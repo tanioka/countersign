@@ -140,7 +140,7 @@ def main():
         bad = 0
         for src, cs, ex in rows:
             f = os.path.join(d, "T.lean")
-            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\n" + ex)
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\n" + ex)
             r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
             if r.returncode != 0 or "error" in r.stdout:
                 bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600])
