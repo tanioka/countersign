@@ -1,0 +1,149 @@
+"""`gen_build_str`(文字列・文字の項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
+Lean の `buildCode`(formal/lean/SirZHeap.lean。`build_ok` が意味保存を示した命令列)と突き合わせる。
+読み込みの命令(`s.ptr`・`s.len` の `ldr`、文字の評価)は `LdOk` が抽象にしているので、同じ命令数の置き物 `movi` に替える
+(飛び先の距離は本物の命令数で数える)。残りの骨組み(初期化・数える段・入る個数の判定・書く段・結果・`b done`・`__`)は、
+1 命令ずつ `I3` に写して `buildCode` と `rfl` で比べる。
+使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzbuild_lean.py   (lean が無ければ飛ばす)
+        SIRZ_OLEAN=<SirZAsm.olean と SirZHeap.olean のある場所> を渡すと、olean の作り直しを省く"""
+import contextlib, io, os, re, shutil, subprocess, sys, tempfile
+import sign_asm as A
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+
+def compile_src(src, charset):
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "t.sn"); open(p, "w").write(src)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            A.main([p, "--no-peephole", "--no-opt", "--charset=" + charset])
+    return buf.getvalue().split("\n")
+
+def body_of(lines):
+    """関数 f の `mov x9, #0` + `str x9, [x29, #T] // 要る長さ` から、`ldp x29` の前(`done` の印の前)まで。(命令, 印)の並び"""
+    ls = [(re.sub(r"//.*", "", l).strip(), l) for l in lines]
+    ls = [(a, l) for a, l in ls if a]
+    st = next(i for i, (a, l) in enumerate(ls) if a == "mov x9, #0" and "要る長さ" in ls[i + 1][1])
+    en = next(i for i, (a, l) in enumerate(ls) if a.startswith("ldp x29, x30") and i > st)
+    return ls[st:en]
+
+def lean_text(lines, kinds):
+    ls = body_of(lines)
+    ins = []; lab = {}                       # ins: (text, comment, 行きたい印 or None)
+    for a, l in ls:
+        if a.endswith(":") : lab[a[:-1]] = len(ins)
+        else: ins.append((a, l))
+    pos = 0
+    tot = int(re.search(r"#(\d+)\]", ins[1][0]).group(1))
+    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
+    def find(pred, s):
+        for i in range(s, len(ins)):
+            if pred(i): return i
+        raise SystemExit("骨組みが見つからない: %d から" % s)
+    out = ["bb (I.movi 9 0)", "bb (I.str 9 %d)" % tot]
+    # 位置 → 出力する文字(置き物は 'PH')。まず骨組みの印を付ける
+    kind = {}     # 命令の添字 → ('ld', 項番号, 段) など
+    i = 2; items = []; cc = {}
+    lds = {}
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % tot and ins[j + 1][0] == "add x9, x9, x12", i)
+            lds[(k, 0)] = (i, e); i = e + 3
+        else:
+            e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
+            lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
+    fit = i
+    slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
+    i = fit + 6
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
+            lds[(k, 1)] = (i, e); i = e + 10
+        else: i += 6
+    res = i
+    ph = {}                                   # 添字 → 置き物
+    for (s, e) in lds.values():
+        for j in range(s, e): ph[j] = True
+    def tr(j):
+        if j in ph: return "bb (I.movi 0 0)"
+        a, l = ins[j]
+        nxt = ins[j + 1][0] if j + 1 < len(ins) else ""
+        def reg(x): return int(x[1:])
+        m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.str %s %s)" % m.groups()
+        m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.ldr %s %s)" % m.groups()
+        m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.addR %s %s %s" % m.groups()
+        m = re.fullmatch(r"add x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.addI %s %s %s" % m.groups()
+        m = re.fullmatch(r"sub x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.subR %s %s %s" % m.groups()
+        m = re.fullmatch(r"lsr x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.lsrI %s %s %s" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
+        if m: return ("I3.cmpH %s %s" if nxt.startswith("b.hi") else "I3.cmpU %s %s") % m.groups()
+        m = re.fullmatch(r"(b\.hi|b\.hs|cbz x(\d+),|b) (\.L\d+)", a.replace("cbz x", "cbz x"))
+        m = re.fullmatch(r"(b\.hi|b\.hs|b) (\.L\d+)", a)
+        if m:
+            t = lab[m.group(2)] - j
+            if m.group(1) == "b.hi": return "I3.bhi %d" % t
+            if m.group(1) == "b.hs": return "I3.bhs %d" % t
+            return "bb (I.b %d)" % t if t > 0 else "I3.base (I2.bk %d)" % (-t)
+        m = re.fullmatch(r"cbz x(\d+), (\.L\d+)", a)
+        if m: return "I3.cbzI %s %d" % (m.group(1), lab[m.group(2)] - j)
+        m = re.fullmatch(r"ldr(b)? w(\d+), \[x(\d+), x(\d+)(, lsl #2)?\]", a)
+        if m: return "I3.ldrS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
+        m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+), x(\d+)(, lsl #2)?\]", a)
+        if m: return "I3.strS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
+        m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+)\]", a)
+        if m: return "I3.strC %d %s %s" % (0 if m.group(1) else 2, m.group(2), m.group(3))
+        m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+), lsl #(\d)", a)
+        if m: return "I3.addL %s %s %s %s" % m.groups()
+        raise SystemExit("写せない命令: " + a)
+    got = [tr(j) for j in range(len(ins))]
+    sh = 2 if any(a == "lsr x1, x1, #2" for a, _ in ins) else 0
+    def phs(k, ph_):
+        s, e = lds[(k, ph_)]; return "(Array.replicate %d (bb (I.movi 0 0)))" % (e - s)
+    its = []
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
+            its.append("BIt.str %s 0 0" % phs(k, 0))
+        else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
+    return sh, tot, scur, sdest, slim, "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
+
+CASES = [
+    ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
+    ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
+    ("f : s t ? (t ' 0) (t ' 1) s\nf `ab` `cd`\n", ["chr", "chr", "str"]),
+    ("f : s t u ? s t u\nf `ab` `cd` `e`\n", ["str", "str", "str"]),
+    ("f : s i ? (s ' i) s\nf `ab` 1\n", ["chr", "str"]),
+]
+
+def main():
+    if not LEAN: print("lean が無いので飛ばす"); return 0
+    rows = []
+    for src, kinds in CASES:
+        for cs in ("ascii", "utf32"):
+            try: lines = compile_src(src, cs)
+            except Exception as e: print("コンパイルできない:", repr(src), cs, e); continue
+            sh, tot, scur, sdest, slim, its, got = lean_text(lines, kinds)
+            rows.append((src, cs, "example : buildCode %d %d %d %d %d %s = %s := by rfl\n" % (sh, tot, scur, sdest, slim, its, got)))
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
+        if not os.environ.get("SIRZ_OLEAN"):
+            for n in ("SirZAsm", "SirZHeap"):
+                subprocess.run([LEAN, "-o", os.path.join(d, n + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % n)], check=True, capture_output=True, env=env)
+        bad = 0
+        for src, cs, ex in rows:
+            f = os.path.join(d, "T.lean")
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\n" + ex)
+            r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
+            if r.returncode != 0 or "error" in r.stdout:
+                bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600])
+    print("連結 %d 個(ascii・utf32)、食い違い %d" % (len(rows), bad)); return 1 if bad else 0
+
+if __name__ == "__main__": sys.exit(main())
