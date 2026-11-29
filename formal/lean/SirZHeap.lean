@@ -35,8 +35,13 @@
   * `copyResCode`・`copyRes_ok`・`copyRes_fail`・`copyRes_acc`(`gen_copy_result`): 累積(器 `cp`/`cl`)を置き場 `sd`(入る個数 `slim`)へ語で写して `x0 = 置き場`・`x1 = 長さ` で返す
     18 命令(`copyLoop` を再利用)。入る(`len ≤ slim`)なら置き場の語が元と同じ・他のメモリと枠は変わらない、入らなければ `x0 = x1 = 0`(`__`)。
     `copyRes_acc` は器の不変条件 `AccInv x cp cl L` から「置き場の語 = `L`・`x1 = L.length`」を出す(`loopH_ok` の出力 `AccInv y ps pl (L ++ appVals)` にそのまま使える)。
+  * `loopHG_ok`・`loopBodyC`・`loopHC_ok`・`selftailHC_fn_ok`(値の枝を累積の写しに置き換えた全体): ループの値の枝(今まで `compileS2` の Int 値)を
+    `copyResCode` に置き換えた本体 `loopBodyC`(条件 `compileC`・`copyResCode`・`b`・実引数・要素・append・並べ替え)を I3 で作り、`loopH_ok` の値の枝を
+    差し替え可能にした一般形 `loopHG_ok`(値の枝のコード長 `vsz` と、その枝の仮定 `hVB` を引数に取る)から、`copyRes_ok/fail` で `hVB` を示して合成した。
+    出力は `CopyOut`(入る: `x0 = 置き場`・`x1 = 長さ`・置き場の語 = `L ++ appVals`、入らない: `x0 = x1 = 0`)。関数全体 `selftailHC_fn_ok` は
+    `fcodeH3_out_at`(`fcodeH3_ok_at` の結論を `Out r h` に一般化したもの。`fcodeH3_ok_at` はその系)に載せた。
   * 範囲: 累積 1 つ。文字列の `commit_grow`(U+0000 を飛ばす append)、複数の累積、`ringcall`(`.rec` を通る関数をまたいだ累積)、
-    `gen_copy_result`(作業領域から置き場へ写す)は `copyRes_*`。
+    `gen_copy_result` の呼び出し側との接続(`sign_asm.py` が出す実際の関数の並び)。
 -/
 import SirZAsm
 open SirZAsm
@@ -2858,10 +2863,10 @@ theorem fcodeHT3_ret (n : Nat) (B : Array I3) : (fcodeHT3 n B)[(1 + n) + B.size 
   rw [this]; rfl
 
 
-theorem fcodeH3_ok_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
+theorem fcodeH3_out_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
     (hG : ∀ (k : Nat) (x : I3), (fcodeH3 a n cp cl el d B)[k]? = some x → P[a + k]? = some x)
     (hcl : cl < n) (hel : el < n) (hcp : cp < n) (hne : cl ≠ cp)
-    (R : Nat → Option Int) (res : Option Int)
+    (R : Nat → Option Int) (Out : (Nat → W) → (Nat → W) → Prop)
     (x : HSt) (hs : x.s.pc = a) (hr : ∀ k < n, k ≠ cp → x.s.r k = encode (R k))
     (hn : (x.s.r cl).toNat + d * (x.s.r el).toNat < 2 ^ 50) (hd : d < 2 ^ 50)
     (hsa : (x.s.r cp).toNat % 8 = 0) (hsrc : x.sp.toNat ≤ (x.s.r cp).toNat)
@@ -2873,10 +2878,12 @@ theorem fcodeH3_ok_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
       AccInv y cp cl L → L.length = (x.s.r cl).toNat →
       (y.h ((y.s.m cp).toNat / 8 - 1)).toNat = (x.s.r cl).toNat + d * (x.s.r el).toNat →
       (y.s.m cp).toNat + 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) < 2 ^ 64 →
+      (y.s.m cp).toNat + 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) ≤ x.sp.toNat →
+      L = (List.range (x.s.r cl).toNat).map (fun j => x.h ((x.s.r cp).toNat / 8 + j)) →
       (∀ (k : Nat) (x' : I3), B[k]? = some x' → P[a + 2 * n + 27 + k]? = some x') →
-      ∃ y' : HSt, Steps3 P y y' ∧ y'.s.pc = a + 2 * n + 27 + B.size ∧ y'.s.r 0 = encode res ∧ y'.s.stk = y.s.stk ∧
+      ∃ y' : HSt, Steps3 P y y' ∧ y'.s.pc = a + 2 * n + 27 + B.size ∧ Out y'.s.r y'.h ∧ y'.s.stk = y.s.stk ∧
         y'.sp = y.sp) :
-    ∃ Z : HSt, Steps3 P x Z ∧ Z.s.pc = x.s.lr ∧ Z.s.r 0 = encode res ∧ Z.s.m = x.s.m ∧ Z.s.lr = x.s.lr ∧
+    ∃ Z : HSt, Steps3 P x Z ∧ Z.s.pc = x.s.lr ∧ Out Z.s.r Z.h ∧ Z.s.m = x.s.m ∧ Z.s.lr = x.s.lr ∧
       Z.s.stk = x.s.stk ∧
       Z.sp.toNat = x.sp.toNat - (((8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) + 15) / 16) * 16 + 16) := by
   have hE0 : ∀ k x', (fcodeH a n cp cl el d #[])[k]? = some x' → k < 1 + n + 24 + 1 → (fcodeH3 a n cp cl el d B)[k]? = some x' := by
@@ -2948,7 +2955,7 @@ theorem fcodeH3_ok_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
       rw [y2m]
       show y.s.m cp = BitVec.ofInt 64 (((y.s.m cp).toNat : Nat) : Int)
       rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]⟩
-    hacc hLl hcap hpt
+    hacc hLl hcap hpt (by rw [y2m, hptr, ysp]; omega) hL
     (fun k x' hk => by
       have hlt : k < B.size := by
         cases Nat.lt_or_ge k B.size with
@@ -2979,12 +2986,42 @@ theorem fcodeH3_ok_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
       rw [fcodeH3_T a n cp cl el d B]; exact fcodeHT3_ret n B)) (Steps3.refl _)
   refine ⟨Z, g1.trans (g2.trans (g3.trans (g4.trans (hbs.trans (g6.trans g7))))), ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [hZ, step3, step2, u2s]
-  · simp [hZ, step3, step2, u2s, br0]
+  · have e1 : Z.s.r = y'.s.r := by simp [hZ, step3, step2, u2s]
+    have e2 : Z.h = y'.h := by simp [hZ, step3, hu2]
+    rw [e1, e2]; exact br0
   · simp [hZ, step3, step2, u2s]
   · simp [hZ, step3, step2, u2s]
   · simp [hZ, step3, step2, u2s]
   · simp [hZ, step3, hu2, bsp, y2sp]; omega
 
+
+
+theorem fcodeH3_ok_at (a n cp cl el d : Nat) (B : Array I3) (P : Array I3)
+    (hG : ∀ (k : Nat) (x : I3), (fcodeH3 a n cp cl el d B)[k]? = some x → P[a + k]? = some x)
+    (hcl : cl < n) (hel : el < n) (hcp : cp < n) (hne : cl ≠ cp)
+    (R : Nat → Option Int) (res : Option Int)
+    (x : HSt) (hs : x.s.pc = a) (hr : ∀ k < n, k ≠ cp → x.s.r k = encode (R k))
+    (hn : (x.s.r cl).toNat + d * (x.s.r el).toNat < 2 ^ 50) (hd : d < 2 ^ 50)
+    (hsa : (x.s.r cp).toNat % 8 = 0) (hsrc : x.sp.toNat ≤ (x.s.r cp).toNat)
+    (hs64 : (x.s.r cp).toNat + 8 * (x.s.r cl).toNat < 2 ^ 64)
+    (hsp : x.sp.toNat % 16 = 0) (hroom : 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) + 32 ≤ x.sp.toNat)
+    (hsp62 : x.sp.toNat + 16 < 2 ^ 62)
+    (hbody : ∀ (y : HSt) (L : List W), y.s.pc = a + 2 * n + 27 → (∀ k < n, k ≠ cp → y.s.m k = encode (R k)) →
+      (∃ p : Nat, p < 2 ^ 62 ∧ y.s.m cp = encode (some (p : Int))) →
+      AccInv y cp cl L → L.length = (x.s.r cl).toNat →
+      (y.h ((y.s.m cp).toNat / 8 - 1)).toNat = (x.s.r cl).toNat + d * (x.s.r el).toNat →
+      (y.s.m cp).toNat + 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) < 2 ^ 64 →
+      (∀ (k : Nat) (x' : I3), B[k]? = some x' → P[a + 2 * n + 27 + k]? = some x') →
+      ∃ y' : HSt, Steps3 P y y' ∧ y'.s.pc = a + 2 * n + 27 + B.size ∧ y'.s.r 0 = encode res ∧ y'.s.stk = y.s.stk ∧
+        y'.sp = y.sp) :
+    ∃ Z : HSt, Steps3 P x Z ∧ Z.s.pc = x.s.lr ∧ Z.s.r 0 = encode res ∧ Z.s.m = x.s.m ∧ Z.s.lr = x.s.lr ∧
+      Z.s.stk = x.s.stk ∧
+      Z.sp.toNat = x.sp.toNat - (((8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) + 15) / 16) * 16 + 16) := by
+  obtain ⟨Z, g, pc, o, rest⟩ := fcodeH3_out_at a n cp cl el d B P hG hcl hel hcp hne R (fun r _ => r 0 = encode res) x hs hr hn hd hsa hsrc hs64 hsp hroom hsp62
+    (fun y L h1 h2 h3 h4 h5 h6 h7 h7' h7'' h8 => by
+      obtain ⟨y', a1, a2, a3, a4, a5⟩ := hbody y L h1 h2 h3 h4 h5 h6 h7 h8
+      exact ⟨y', a1, a2, a3, a4, a5⟩)
+  exact ⟨Z, g, pc, o, rest⟩
 
 theorem gposH_eq (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (v : E) (as elems : List E) (kk a0 : Nat) :
     gposH nov tgt c v as elems a0 = a0 + (part1H nov tgt c v as elems kk a0).size := by
@@ -3385,6 +3422,604 @@ theorem copyRes_acc (P : Array I3) (b cp cl slim sd : Nat)
     obtain ⟨y, g, p, r0, r1, hh, hm, hsp, _, _⟩ := copyRes_fail P b cp cl slim sd hP x hpc (by omega)
     exact ⟨y, g, p, r0, r1, hh, hm, hsp⟩
 
+/-! ### 値の枝を「累積の写し」に置き換えた全体の合成 -/
+
+def lpFoG (nov : AOp → E → E → Bool) (c : Cn) (n vsz : Nat) : Nat := (compileC nov n 0 0 c).size + vsz + 1
+
+def AcG (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as : List E) (vsz a0 : Nat) : Array I2 :=
+  argsCodeL nov as.length tgt (a0 + lpFoG nov c as.length vsz) 0 as
+
+def EcG (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (vsz a0 : Nat) : Array I2 :=
+  argsCodeL nov as.length tgt (a0 + lpFoG nov c as.length vsz + (AcG nov tgt c as vsz a0).size) as.length elems
+
+def gposG (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (vsz a0 : Nat) : Nat :=
+  a0 + lpFoG nov c as.length vsz + (AcG nov tgt c as vsz a0).size + (EcG nov tgt c as elems vsz a0).size
+
+def stG (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (vsz kk a0 : Nat) : Array I2 :=
+  stTail nov as.length 0 as (gposG nov tgt c as elems vsz a0 + (19 + 2 * kk)) a0
+
+/-- 値の枝を除いた「止まる条件」(引数が `Term`) -/
+def LDomG (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (c : Cn) (as : List E) :
+    Nat → (Nat → Option Int) → Prop
+  | 0, _ => False
+  | k + 1, ρ => (ctruth ρ c = false → (∀ x ∈ as, Term Φ Dom ρ x) ∧
+        ((∀ x ∈ as, ∃ z, sem2 Φ ρ x = some z) → LDomG Φ Dom c as k (envOf (as.map (sem2 Φ ρ)))))
+
+set_option maxHeartbeats 1000000 in
+theorem loopHG_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov1 : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (tgt ar : Nat → Nat) (Q : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 Q s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (c : Cn) (as elems : List E)
+    (hc : c.lits) (hcv : c.maxVar ≤ as.length)
+    (has : ∀ x ∈ as, x.lits2 ∧ x.arOk ar ∧ x.maxVar ≤ as.length)
+    (helems : ∀ e ∈ elems, e.lits2 ∧ e.arOk ar ∧ e.maxVar ≤ as.length ∧ lateN e = none)
+    (ps pl kk t1 o a0 vsz : Nat) (P3 : Array I3) (keep : List Nat) (Wf : Nat → W) (Out : List W → (Nat → W) → (Nat → W) → Prop)
+    (hkk : elems.length = kk) (hps : as[ps]? = some (E.var ps)) (hpl : as[pl]? = some (E.op AOp.add (E.var pl) (E.lit kk)))
+    (hpsn : ps < as.length) (hpln : pl < as.length) (h3 : ps ≠ pl) (ht1 : 2 * as.length + kk ≤ t1)
+    (hkeep : ∀ j ∈ keep, j < as.length ∧ as[j]? = some (E.var j))
+    (hAP : ∀ i (hi : i < (appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o).length),
+      P3[gposG nov tgt c as elems vsz a0 + i]? = some (appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o)[i])
+    (hQC : ∀ k x, ((compileC nov as.length 0 (lpFoG nov c as.length vsz) c).map I2.base)[k]? = some x → Q[a0 + k]? = some x)
+    (hQA : ∀ k x, (AcG nov tgt c as vsz a0)[k]? = some x → Q[(a0 + lpFoG nov c as.length vsz) + k]? = some x)
+    (hQE : ∀ k x, (EcG nov tgt c as elems vsz a0)[k]? = some x →
+      Q[(a0 + lpFoG nov c as.length vsz + (AcG nov tgt c as vsz a0).size) + k]? = some x)
+    (hQ3 : ∀ k x, (stG nov tgt c as elems vsz kk a0)[k]? = some x → Q[gposG nov tgt c as elems vsz a0 + (19 + 2 * kk) + k]? = some x)
+    (hPJ : P3[a0 + (compileC nov as.length 0 0 c).size + vsz]? = some (I3.base (I2.base (I.b
+      ((AcG nov tgt c as vsz a0).size + (EcG nov tgt c as elems vsz a0).size + (19 + 2 * kk) + (stG nov tgt c as elems vsz kk a0).size + 1)))))
+    (hQP : ∀ (k : Nat) (x : I2), Q[k]? = some x → x = I2.jmp k ∨ P3[k]? = some (I3.base x))
+    (hVB : ∀ (L : List W) (x : HSt), x.s.pc = a0 + (compileC nov as.length 0 0 c).size → AccInv x ps pl L →
+      (∀ j ∈ keep, x.s.m j = Wf j) → L.length ≤ (x.h ((x.s.m ps).toNat / 8 - 1)).toNat →
+      (x.s.m ps).toNat + 8 * L.length < 2 ^ 64 → L.length < 2 ^ 50 →
+      ∃ y : HSt, Steps3 P3 x y ∧ y.s.pc = a0 + (compileC nov as.length 0 0 c).size + vsz ∧ Out L y.s.r y.h ∧
+        y.s.stk = x.s.stk ∧ y.sp = x.sp) :
+    ∀ k (ρ : Nat → Option Int), (∀ j, InR (ρ j)) → (∀ j, ∃ z, ρ j = some z) → ∀ (x : HSt) (L : List W),
+      LDomG Φ Dom c as k ρ → LOk Φ Dom c as elems k ρ → x.s.pc = a0 → (∀ j < as.length, x.s.m j = encode (ρ j)) →
+      AccInv x ps pl L → ρ ps = some ((x.s.m ps).toNat : Int) → ρ pl = some (L.length : Int) →
+      (∀ j ∈ keep, x.s.m j = Wf j) →
+      L.length + (appVals Φ c as elems k ρ).length ≤ (x.h ((x.s.m ps).toNat / 8 - 1)).toNat →
+      (x.s.m ps).toNat + 8 * (L.length + (appVals Φ c as elems k ρ).length) < 2 ^ 64 →
+      L.length + (appVals Φ c as elems k ρ).length < 2 ^ 50 →
+      ∃ y : HSt, Steps3 P3 x y ∧
+        y.s.pc = gposG nov tgt c as elems vsz a0 + (19 + 2 * kk) + (stG nov tgt c as elems vsz kk a0).size ∧
+        Out (L ++ appVals Φ c as elems k ρ) y.s.r y.h ∧ y.s.stk = x.s.stk ∧ y.sp = x.sp := by
+  intro k
+  induction k with
+  | zero => intro ρ _ _ x L hD; exact absurd hD (by simp [LDomG])
+  | succ k ih =>
+      intro ρ hρ hvs x L hD hOk hs hm hacc hρps hρpl hkw hcap hptr hlen
+      have hCs : (compileC nov as.length 0 (lpFoG nov c as.length vsz) c).size = (compileC nov as.length 0 0 c).size :=
+        compileC_size nov as.length c 0 _ 0
+      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov hnov1 ρ hρ hvs as.length c 0 (lpFoG nov c as.length vsz)
+        { x.s with pc := 0 } hc hcv rfl (by intro j hj; exact hm j hj) (by rw [hCs]; unfold lpFoG; omega)
+      have hCe := embed_at hC Q a0 hs hQC
+      have hCmm : ∀ j < as.length, s1.m j = x.s.m j := fun j hj => by simpa using hcm j (by omega)
+      have hCstk := Steps.ls_eq hC
+      by_cases hct' : ctruth ρ c = true
+      · -- 条件が成り立つ: 値の枝 `hVB`
+        have hpc1 : ({ s1 with pc := s1.pc + a0 } : St).pc = a0 + (compileC nov as.length 0 0 c).size := by
+          simp [hct hct', hCs]; omega
+        have gC := lift2x P3 Q hQP x _ hCe
+        obtain ⟨x1, hx1⟩ : ∃ x1 : HSt, x1 = ⟨{ s1 with pc := s1.pc + a0 }, x.h, x.sp, x.c, x.hb⟩ := ⟨_, rfl⟩
+        rw [← hx1] at gC
+        have x1s : x1.s = { s1 with pc := s1.pc + a0 } := by rw [hx1]
+        have x1h : x1.h = x.h := by rw [hx1]
+        have x1sp : x1.sp = x.sp := by rw [hx1]
+        have hx1m : ∀ j < as.length, x1.s.m j = x.s.m j := fun j hj => by rw [x1s]; exact hCmm j hj
+        have hav : appVals Φ c as elems (k + 1) ρ = [] := by simp [appVals, hct']
+        rw [hav] at hcap hptr hlen
+        simp only [List.append_nil, List.length_nil, Nat.add_zero] at hcap hptr hlen
+        have hacc1 : AccInv x1 ps pl L := accInv_congr (x := x) x1h (hx1m ps hpsn) (hx1m pl hpln) hacc
+        obtain ⟨y, gV, pV, oV, kV, spV⟩ := hVB L x1 (by rw [x1s]; exact hpc1) hacc1
+          (fun j hj => by rw [hx1m j (hkeep j hj).1]; exact hkw j hj)
+          (by rw [x1h, hx1m ps hpsn]; exact hcap) (by rw [hx1m ps hpsn]; exact hptr) hlen
+        obtain ⟨y2, hy2⟩ : ∃ y2, y2 = step3 (I3.base (I2.base (I.b
+          ((AcG nov tgt c as vsz a0).size + (EcG nov tgt c as elems vsz a0).size + (19 + 2 * kk) + (stG nov tgt c as elems vsz kk a0).size + 1)))) y := ⟨_, rfl⟩
+        have g3 : Steps3 P3 y y2 := by
+          rw [hy2]
+          exact Steps3.go' _ _ pV hPJ (Steps3.refl _)
+        have y2pc : y2.s.pc = gposG nov tgt c as elems vsz a0 + (19 + 2 * kk) + (stG nov tgt c as elems vsz kk a0).size := by
+          simp [hy2, step3, step2, step, pV]; unfold gposG lpFoG; omega
+        refine ⟨y2, ((gC.trans gV).trans g3), y2pc, ?_, ?_, ?_⟩
+        · rw [hav, List.append_nil]; simpa [hy2, step3, step2, step] using oV
+        · simp [hy2, step3, step2, step]; rw [kV, x1s]; simpa using hCstk.2
+        · simp [hy2, step3]; rw [spV, x1sp]
+      · have hcf' : ctruth ρ c = false := by simpa using hct'
+        obtain ⟨hall, hallE, hTE, hOk'⟩ : (∀ x ∈ as, ∃ z, sem2 Φ ρ x = some z) ∧ (∀ x ∈ elems, ∃ z, sem2 Φ ρ x = some z) ∧
+            (∀ x ∈ elems, Term Φ Dom ρ x) ∧ LOk Φ Dom c as elems k (envOf (as.map (sem2 Φ ρ))) := by
+          rcases hOk with h | ⟨_, h1, h2, h3, h4⟩
+          · exact absurd h hct'
+          · exact ⟨h1, h2, h3, h4⟩
+        have hDt := hD hcf'
+        have hpc1 : ({ s1 with pc := s1.pc + a0 } : St).pc = a0 + lpFoG nov c as.length vsz := by
+          simp [hcf hcf']; omega
+        have hAc := hQA
+        have hEc := hQE
+        have hcompA : ∀ x ∈ as, ∀ a d, CompOk nov Φ Dom ρ as.length tgt Q x a d := fun x hx =>
+          compileS2_ok nov Φ Dom hΦ hnov ρ hρ hvs as.length tgt ar Q hcall x (has x hx).1 (has x hx).2.1 (has x hx).2.2
+        have hcompE : ∀ x ∈ elems, ∀ a d, CompOk nov Φ Dom ρ as.length tgt Q x a d := fun x hx =>
+          compileS2_ok nov Φ Dom hΦ hnov ρ hρ hvs as.length tgt ar Q hcall x (helems x hx).1 (helems x hx).2.1 (helems x hx).2.2.1
+        obtain ⟨s3, hA3, p3, m3, n3, k3⟩ := args2L_ok nov Φ Dom ρ as.length tgt Q as hcompA hDt.1
+          (a0 + lpFoG nov c as.length vsz) 0 { s1 with pc := s1.pc + a0 } hpc1
+          (by intro j hj; show s1.m j = _; rw [hCmm j hj]; exact hm j hj) hAc
+        obtain ⟨s3e, hE3, p3e, m3e, n3e, k3e⟩ := args2L_ok nov Φ Dom ρ as.length tgt Q elems hcompE hTE
+          (a0 + lpFoG nov c as.length vsz + (AcG nov tgt c as vsz a0).size) as.length s3 p3
+          (by intro j hj; rw [n3 j (by omega)]; show s1.m j = _; rw [hCmm j hj]; exact hm j hj) hEc
+        have g1 := lift2x P3 Q hQP x _ ((hCe.trans hA3).trans hE3)
+        obtain ⟨x1, hx1⟩ : ∃ x1 : HSt, x1 = ⟨s3e, x.h, x.sp, x.c, x.hb⟩ := ⟨_, rfl⟩
+        rw [← hx1] at g1
+        have x1s : x1.s = s3e := by rw [hx1]
+        have x1h : x1.h = x.h := by rw [hx1]
+        have x1sp : x1.sp = x.sp := by rw [hx1]
+        have hx1m : ∀ j < as.length, x1.s.m j = x.s.m j := fun j hj => by
+          rw [x1s, n3e j (by omega), n3 j (by omega)]; show s1.m j = _; exact hCmm j hj
+        have hx1sl : ∀ j (h : j < as.length), lateN as[j] = none → x1.s.m (as.length + j) = encode (sem2 Φ ρ as[j]) :=
+          fun j hj hl => by
+            rw [x1s, n3e (as.length + j) (by omega)]
+            simpa using m3 j hj hl
+        have hx1el : ∀ i (h : i < elems.length), x1.s.m (2 * as.length + i) = encode (sem2 Φ ρ elems[i]) := fun i hi => by
+          have := m3e i hi ((helems _ (List.getElem_mem hi)).2.2.2)
+          rw [x1s, show 2 * as.length + i = as.length + as.length + i by omega]; exact this
+        have hx1stk : x1.s.stk = x.s.stk := by rw [x1s, k3e, k3]; exact hCstk.2
+        obtain ⟨vs, hvsd⟩ : ∃ vs : List W, vs = elems.map (fun e => encode (sem2 Φ ρ e)) := ⟨_, rfl⟩
+        have hvl : vs.length = kk := by rw [hvsd]; simp [hkk]
+        have hvsi : ∀ i (hi : i < vs.length), vs[i] = encode (sem2 Φ ρ (elems[i]'(by omega))) := by
+          intro i hi; subst hvsd; simp
+        have hav : appVals Φ c as elems (k + 1) ρ = vs ++ appVals Φ c as elems k (envOf (as.map (sem2 Φ ρ))) := by
+          rw [hvsd]; simp [appVals, hct']
+        have havl : (appVals Φ c as elems (k + 1) ρ).length = kk + (appVals Φ c as elems k (envOf (as.map (sem2 Φ ρ)))).length := by
+          rw [hav]; simp [hvl]
+        have hLv : (L ++ vs).length = L.length + kk := by simp [hvl]
+        have hxacc : AccInv x1 ps pl L := accInv_congr (x := x) x1h (hx1m ps hpsn) (hx1m pl hpln) hacc
+        obtain ⟨y1, g2, p2', hacc2, hm2ps, hh2, hsp2, hlr2, hstk2, hfr2⟩ :=
+          append_inv P3 (gposG nov tgt c as elems vsz a0) ps pl kk t1 (t1 + 1) (2 * as.length) o hAP x1 (by rw [x1s]; exact p3e)
+            (by omega) (by omega) h3 (by omega) (by omega) (by omega) (by intro i hi; omega) L vs hvl
+            (by intro i hi; rw [hvsi i hi]; exact hx1el i (by omega)) hxacc
+            (by omega) (by rw [hx1m ps hpsn]; omega) (by rw [x1h, hx1m ps hpsn]; omega)
+        obtain ⟨s4, h4, k4, hall4, _⟩ := stI_ok nov Φ hΦ hnov ρ hρ hvs as.length as (fun x hx => (has x hx).1) 0
+          { y1.s with pc := 0 } rfl (by
+            intro j hj hl
+            show y1.s.m (as.length + 0 + j) = _
+            rw [hfr2 _ (by omega) (by omega) (by omega) (by omega)]
+            simpa using hx1sl j hj hl)
+        obtain ⟨hp4, hm4⟩ := hall4 hall
+        have hGS' : ∀ k x, ((stI nov as.length 0 as).map I2.base ++ #[I2.bk (((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) + (stI nov as.length 0 as).size - a0), I2.base (I.movz 0)])[k]? = some x →
+            Q[((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) + k]? = some x := by
+          intro k x hk; exact hQ3 k x (by unfold stG stTail; exact hk)
+        have hGI := place_left hGS'
+        have hGB := place_right hGS'
+        have hpcI : y1.s.pc = ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) := by rw [p2']; omega
+        have h4e := embed_at h4 Q ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) hpcI hGI
+        have hbk : ({ s4 with pc := s4.pc + ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) } : St).pc = ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) + (stI nov as.length 0 as).size := by
+          simp [hp4]; omega
+        obtain ⟨s5, hs5⟩ : ∃ s5, s5 = step2 (I2.bk (((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) + (stI nov as.length 0 as).size - a0))
+            { s4 with pc := s4.pc + ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) } := ⟨_, rfl⟩
+        have g5 : Steps2 Q { s4 with pc := s4.pc + ((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) } s5 := by
+          rw [hs5]
+          exact Steps2.go' _ _ hbk (by simpa using hGB 0 (I2.bk (((gposG nov tgt c as elems vsz a0) + (19 + 2 * kk)) + (stI nov as.length 0 as).size - a0)) (by simp)) (Steps2.refl _)
+        have g4 := lift2x P3 Q hQP y1 s5 (h4e.trans g5)
+        obtain ⟨x2, hx2⟩ : ∃ x2 : HSt, x2 = ⟨s5, y1.h, y1.sp, y1.c, y1.hb⟩ := ⟨_, rfl⟩
+        rw [← hx2] at g4
+        have x2s : x2.s = s5 := by rw [hx2]
+        have x2h : x2.h = y1.h := by rw [hx2]
+        have x2sp : x2.sp = y1.sp := by rw [hx2]
+        have hvsIn : ∀ v' ∈ as.map (sem2 Φ ρ), InR v' := by
+          intro v' hv'; obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hv'
+          exact sem2_inR Φ hΦ ρ hρ x (has x hx).1
+        have hvsAll : ∀ v' ∈ as.map (sem2 Φ ρ), ∃ z, v' = some z := by
+          intro v' hv'; obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hv'
+          exact hall x hx
+        have hvall : (as.map (sem2 Φ ρ)).all Option.isSome = true := (all_some_iff2 Φ ρ as).2 hall
+        have hga : a0 ≤ gposG nov tgt c as elems vsz a0 := by unfold gposG; omega
+        have s5pc : s5.pc = a0 := by
+          rw [hs5]; simp [step2]; rw [hp4]; omega
+        have s5m : ∀ j < as.length, s5.m j = encode (envOf (as.map (sem2 Φ ρ)) j) := by
+          intro j hj
+          have hjl : j < (as.map (sem2 Φ ρ)).length := by simpa using hj
+          rw [envOf_eq _ hvsAll j hjl]
+          rw [hs5]; simp [step2]
+          simpa [List.getElem_map] using hm4 j hj
+        have s5m' : ∀ j (hj : j < as.length), s5.m j = encode (envOf (as.map (sem2 Φ ρ)) j) := s5m
+        have s5stk : s5.stk = s4.stk := by rw [hs5]; simp [step2]
+        have hpsv : as[ps] = E.var ps := by simpa [List.getElem?_eq_getElem hpsn] using hps
+        have hplv : as[pl] = E.op AOp.add (E.var pl) (E.lit kk) := by simpa [List.getElem?_eq_getElem hpln] using hpl
+        have hρ'ps : envOf (as.map (sem2 Φ ρ)) ps = ρ ps := by
+          have hjl : ps < (as.map (sem2 Φ ρ)).length := by simpa using hpsn
+          rw [envOf_eq _ hvsAll ps hjl]; simp [hpsv, sem2]
+        have hLlen : L.length = (x.s.m pl).toNat := hacc.2.2.1.symm
+        have hρ'pl : envOf (as.map (sem2 Φ ρ)) pl = some (((L ++ vs).length : Nat) : Int) := by
+          have hjl : pl < (as.map (sem2 Φ ρ)).length := by simpa using hpln
+          rw [envOf_eq _ hvsAll pl hjl]
+          simp only [List.getElem_map, hplv]
+          rw [pl_next Φ ρ pl kk L.length hρpl (by omega), hLv]
+        have hm5ps : s5.m ps = x.s.m ps := by
+          have := s5m ps hpsn
+          rw [hρ'ps] at this
+          rw [this, hm ps hpsn]
+        have hm5pl : (s5.m pl).toNat = L.length + kk := by
+          have := s5m pl hpln
+          rw [hρ'pl, hLv] at this
+          rw [this]; exact enc_toNat _ (by omega)
+        have hhidx : y1.h ((x.s.m ps).toNat / 8 - 1) = x.h ((x.s.m ps).toNat / 8 - 1) := by
+          have := hh2; rw [hx1m ps hpsn, x1h] at this; exact this
+        have hy1ps : y1.s.m ps = x.s.m ps := by rw [hm2ps, hx1m ps hpsn]
+        have hacc' : AccInv x2 ps pl (L ++ vs) := by
+          obtain ⟨a1, a2, a3, a4⟩ := hacc2
+          refine ⟨?_, ?_, ?_, ?_⟩
+          · rw [x2s, hm5ps]; rw [hy1ps] at a1; exact a1
+          · rw [x2s, hm5ps]; rw [hy1ps] at a2; exact a2
+          · rw [x2s, hm5pl, hLv]
+          · intro i hi
+            have := a4 i hi
+            rw [hy1ps] at this
+            rw [x2h, x2s, hm5ps]; exact this
+        have hvall' : ∀ j, j < as.length → x2.s.m j = encode (envOf (as.map (sem2 Φ ρ)) j) := fun j hj => by
+          rw [x2s]; exact s5m j hj
+        have hDk := hDt.2 hall
+        have hkeep' : ∀ j ∈ keep, x2.s.m j = Wf j := by
+          intro j hj
+          have hjn := (hkeep j hj).1
+          have hsj : as[j] = E.var j := by simpa [List.getElem?_eq_getElem hjn] using (hkeep j hj).2
+          rw [x2s, s5m' j hjn]
+          have : envOf (as.map (sem2 Φ ρ)) j = ρ j := by
+            have hjl : j < (as.map (sem2 Φ ρ)).length := by simpa using hjn
+            rw [envOf_eq _ hvsAll j hjl]; simp [hsj, sem2]
+          rw [this, ← hm j hjn]; exact hkw j hj
+        obtain ⟨y, g6, p6, o6, k6, sp6⟩ := ih (envOf (as.map (sem2 Φ ρ))) (envOf_inR_gen _ hvsIn) (envOf_some _) x2 (L ++ vs)
+          hDk hOk' (by rw [x2s]; exact s5pc) hvall' hacc'
+          (by rw [x2s, hm5ps, hρ'ps]; exact hρps) hρ'pl hkeep'
+          (by rw [x2h, x2s, hm5ps, hhidx, hLv]; omega)
+          (by rw [x2s, hm5ps, hLv]; omega)
+          (by rw [hLv]; omega)
+        have hx2stk : x2.s.stk = x.s.stk := by
+          rw [x2s, s5stk, k4]; show y1.s.stk = _; rw [hstk2, hx1stk]
+        have hx2sp : x2.sp = x.sp := by rw [x2sp, hsp2, x1sp]
+        refine ⟨y, (((g1.trans g2).trans g4).trans g6), p6, ?_, ?_, ?_⟩
+        · rw [hav, ← List.append_assoc]; exact o6
+        · rw [k6, hx2stk]
+        · rw [sp6, hx2sp]
+
+theorem getq {α : Type} (B : Array α) (i j : Nat) (z : α) (h : i = j) (hB : B[i]? = some z) : B[j]? = some z := h ▸ hB
+
+theorem app_pos_left {α : Type} (X Y : Array α) (k : Nat) (z : α) (hk : k < X.size) (hz : X[k]? = some z) :
+    (X ++ Y)[k]? = some z := by rw [arr_left _ _ _ hk]; exact hz
+
+theorem app_pos_right {α : Type} (X Y : Array α) (k : Nat) (z : α) (hz : Y[k]? = some z) :
+    (X ++ Y)[X.size + k]? = some z := by rw [arr_right]; exact hz
+
+/-- 値の枝が「累積を置き場へ写して返す」ブロックのループの本体(`I3`) -/
+def loopBodyC (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (kk a0 ps pl t1 o slim sd : Nat) : Array I3 :=
+  (compileC nov as.length 0 (lpFoG nov c as.length 18) c).map (fun i => I3.base (I2.base i)) ++ copyResCode ps pl slim sd ++
+    #[I3.base (I2.base (I.b ((AcG nov tgt c as 18 a0).size + (EcG nov tgt c as elems 18 a0).size + (19 + 2 * kk) +
+      (stG nov tgt c as elems 18 kk a0).size + 1)))] ++ (AcG nov tgt c as 18 a0).map I3.base ++
+    (EcG nov tgt c as elems 18 a0).map I3.base ++ (appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o).toArray ++
+    (stG nov tgt c as elems 18 kk a0).map I3.base
+
+theorem loopBodyC_size (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (kk a0 ps pl t1 o slim sd : Nat) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd).size =
+      lpFoG nov c as.length 18 + (AcG nov tgt c as 18 a0).size + (EcG nov tgt c as elems 18 a0).size + (19 + 2 * kk) +
+        (stG nov tgt c as elems 18 kk a0).size := by
+  have hCs : (compileC nov as.length 0 (lpFoG nov c as.length 18) c).size = (compileC nov as.length 0 0 c).size :=
+    compileC_size nov as.length c 0 _ 0
+  simp only [loopBodyC, Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.size_toArray, appendCode_length,
+    copyResCode_size, hCs]
+  unfold lpFoG
+  simp only [List.length_cons, List.length_nil]
+
+section pos
+variable (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (c : Cn) (as elems : List E) (kk a0 ps pl t1 o slim sd : Nat)
+
+theorem bodyC_hCs : (compileC nov as.length 0 (lpFoG nov c as.length 18) c).size = (compileC nov as.length 0 0 c).size :=
+  compileC_size nov as.length c 0 _ 0
+
+theorem bodyC_C (k : Nat) (x : I2) (h : ((compileC nov as.length 0 (lpFoG nov c as.length 18) c).map I2.base)[k]? = some x) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[k]? = some (I3.base x) := by
+  have hk : k < (compileC nov as.length 0 (lpFoG nov c as.length 18) c).size := by
+    cases Nat.lt_or_ge k (compileC nov as.length 0 (lpFoG nov c as.length 18) c).size with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_map, Array.getElem?_eq_none h'] at h; cases h
+  rw [Array.getElem?_map] at h
+  obtain ⟨i, hi, rfl⟩ : ∃ i, (compileC nov as.length 0 (lpFoG nov c as.length 18) c)[k]? = some i ∧ x = I2.base i := by
+    cases hh : (compileC nov as.length 0 (lpFoG nov c as.length 18) c)[k]? with
+    | none => rw [hh] at h; cases h
+    | some i => rw [hh] at h; exact ⟨i, rfl, by simpa using h.symm⟩
+  unfold loopBodyC
+  have hz : ((compileC nov as.length 0 (lpFoG nov c as.length 18) c).map (fun i => I3.base (I2.base i)))[k]? = some (I3.base (I2.base i)) := by
+    simp [Array.getElem?_map, hi]
+  refine app_pos_left _ _ _ _ (by simp; omega) (app_pos_left _ _ _ _ (by simp; omega) (app_pos_left _ _ _ _ (by simp; omega)
+    (app_pos_left _ _ _ _ (by simp; omega) (app_pos_left _ _ _ _ (by simp; omega)
+    (app_pos_left _ _ _ _ (by simp; omega) hz)))))
+
+
+theorem bodyC_V (k : Nat) (x : I3) (h : (copyResCode ps pl slim sd)[k]? = some x) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[(compileC nov as.length 0 0 c).size + k]? = some x := by
+  have hk : k < 18 := by
+    cases Nat.lt_or_ge k 18 with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_eq_none (by rw [copyResCode_size]; exact h')] at h; cases h
+  have hCs := bodyC_hCs nov c as
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_
+    (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_right _ _ k x h))))))
+  · simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+  all_goals (simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega)
+
+theorem bodyC_J : (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[(compileC nov as.length 0 0 c).size + 18]? =
+    some (I3.base (I2.base (I.b ((AcG nov tgt c as 18 a0).size + (EcG nov tgt c as elems 18 a0).size + (19 + 2 * kk) +
+      (stG nov tgt c as elems 18 kk a0).size + 1)))) := by
+  have hCs := bodyC_hCs nov c as
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_
+    (app_pos_left _ _ _ _ ?_ (app_pos_right _ _ 0 _ (by simp))))))
+  · simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+  all_goals (simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega)
+
+theorem bodyC_A (k : Nat) (x : I2) (h : (AcG nov tgt c as 18 a0)[k]? = some x) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[lpFoG nov c as.length 18 + k]? = some (I3.base x) := by
+  have hk : k < (AcG nov tgt c as 18 a0).size := by
+    cases Nat.lt_or_ge k (AcG nov tgt c as 18 a0).size with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_eq_none h'] at h; cases h
+  have hCs := bodyC_hCs nov c as
+  have hz : ((AcG nov tgt c as 18 a0).map I3.base)[k]? = some (I3.base x) := by simp [Array.getElem?_map, h]
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_
+    (app_pos_right _ _ k _ hz))))
+  · have hL : lpFoG nov c as.length 18 = (compileC nov as.length 0 0 c).size + 18 + 1 := rfl
+    simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+  all_goals (simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega)
+
+
+theorem bodyC_E (k : Nat) (x : I2) (h : (EcG nov tgt c as elems 18 a0)[k]? = some x) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[lpFoG nov c as.length 18 + (AcG nov tgt c as 18 a0).size + k]? = some (I3.base x) := by
+  have hk : k < (EcG nov tgt c as elems 18 a0).size := by
+    cases Nat.lt_or_ge k (EcG nov tgt c as elems 18 a0).size with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_eq_none h'] at h; cases h
+  have hCs := bodyC_hCs nov c as
+  have hL : lpFoG nov c as.length 18 = (compileC nov as.length 0 0 c).size + 18 + 1 := rfl
+  have hz : ((EcG nov tgt c as elems 18 a0).map I3.base)[k]? = some (I3.base x) := by simp [Array.getElem?_map, h]
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_right _ _ k _ hz)))
+  · simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+  all_goals (simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega)
+
+theorem bodyC_AP (i : Nat) (hi : i < (appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o).length) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[lpFoG nov c as.length 18 + (AcG nov tgt c as 18 a0).size +
+      (EcG nov tgt c as elems 18 a0).size + i]? = some ((appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o)[i]) := by
+  have hCs := bodyC_hCs nov c as
+  have hL : lpFoG nov c as.length 18 = (compileC nov as.length 0 0 c).size + 18 + 1 := rfl
+  have hi' := hi
+  rw [appendCode_length] at hi'
+  have hz : ((appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o).toArray)[i]? = some ((appendCode ps pl kk t1 (t1 + 1) (2 * as.length) o)[i]) := by
+    simp [hi]
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_left _ _ _ _ ?_ (app_pos_right _ _ i _ hz))
+  · simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+  all_goals (simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega)
+
+
+theorem bodyC_S (k : Nat) (x : I2) (h : (stG nov tgt c as elems 18 kk a0)[k]? = some x) :
+    (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[lpFoG nov c as.length 18 + (AcG nov tgt c as 18 a0).size +
+      (EcG nov tgt c as elems 18 a0).size + (19 + 2 * kk) + k]? = some (I3.base x) := by
+  have hk : k < (stG nov tgt c as elems 18 kk a0).size := by
+    cases Nat.lt_or_ge k (stG nov tgt c as elems 18 kk a0).size with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_eq_none h'] at h; cases h
+  have hCs := bodyC_hCs nov c as
+  have hL : lpFoG nov c as.length 18 = (compileC nov as.length 0 0 c).size + 18 + 1 := rfl
+  have hz : ((stG nov tgt c as elems 18 kk a0).map I3.base)[k]? = some (I3.base x) := by simp [Array.getElem?_map, h]
+  unfold loopBodyC
+  refine getq _ _ _ _ ?_ (app_pos_right _ _ k _ hz)
+  simp only [Array.size_append, Array.size_map, Array.size_singleton, List.size_toArray, List.length_singleton, List.length_cons, List.length_nil, appendCode_length, copyResCode_size, hCs] <;> try omega
+
+
+
+def CopyOut (slimW sdW : W) (L : List W) (r : Nat → W) (h : Nat → W) : Prop :=
+  (L.length ≤ slimW.toNat → r 0 = sdW ∧ (r 1).toNat = L.length ∧ ∀ i (hi : i < L.length), h (sdW.toNat / 8 + i) = L[i]) ∧
+  (slimW.toNat < L.length → r 0 = 0 ∧ r 1 = 0)
+
+theorem loopHC_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov1 : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (tgt ar : Nat → Nat) (Q : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 Q s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (c : Cn) (as elems : List E)
+    (hc : c.lits) (hcv : c.maxVar ≤ as.length)
+    (has : ∀ x ∈ as, x.lits2 ∧ x.arOk ar ∧ x.maxVar ≤ as.length)
+    (helems : ∀ e ∈ elems, e.lits2 ∧ e.arOk ar ∧ e.maxVar ≤ as.length ∧ lateN e = none)
+    (ps pl kk t1 o a0 slim sd : Nat) (P3 : Array I3) (Wf : Nat → W)
+    (hkk : elems.length = kk) (hps : as[ps]? = some (E.var ps)) (hpl : as[pl]? = some (E.op AOp.add (E.var pl) (E.lit kk)))
+    (hpsn : ps < as.length) (hpln : pl < as.length) (h3 : ps ≠ pl) (ht1 : 2 * as.length + kk ≤ t1)
+    (hslim : slim < as.length ∧ as[slim]? = some (E.var slim)) (hsd : sd < as.length ∧ as[sd]? = some (E.var sd))
+    (hPB : ∀ (k : Nat) (x' : I3), (loopBodyC nov tgt c as elems kk a0 ps pl t1 o slim sd)[k]? = some x' → P3[a0 + k]? = some x')
+    (hPQ : ∀ (k : Nat) (x : I2), P3[k]? = some (I3.base x) → Q[k]? = some x)
+    (hQP : ∀ (k : Nat) (x : I2), Q[k]? = some x → x = I2.jmp k ∨ P3[k]? = some (I3.base x))
+    (hdisW : (Wf sd).toNat / 8 + (Wf slim).toNat ≤ (Wf ps).toNat / 8 ∨ (Wf ps).toNat / 8 + (Wf slim).toNat ≤ (Wf sd).toNat / 8)
+    (hdaW : (Wf sd).toNat % 8 = 0) (hdW : (Wf sd).toNat + 8 * (Wf slim).toNat < 2 ^ 64) :
+    ∀ k (ρ : Nat → Option Int), (∀ j, InR (ρ j)) → (∀ j, ∃ z, ρ j = some z) → ∀ (x : HSt) (L : List W),
+      LDomG Φ Dom c as k ρ → LOk Φ Dom c as elems k ρ → x.s.pc = a0 → (∀ j < as.length, x.s.m j = encode (ρ j)) →
+      AccInv x ps pl L → ρ ps = some ((x.s.m ps).toNat : Int) → ρ pl = some (L.length : Int) →
+      (∀ j ∈ [ps, slim, sd], x.s.m j = Wf j) →
+      L.length + (appVals Φ c as elems k ρ).length ≤ (x.h ((x.s.m ps).toNat / 8 - 1)).toNat →
+      (x.s.m ps).toNat + 8 * (L.length + (appVals Φ c as elems k ρ).length) < 2 ^ 64 →
+      L.length + (appVals Φ c as elems k ρ).length < 2 ^ 50 →
+      ∃ y : HSt, Steps3 P3 x y ∧
+        y.s.pc = gposG nov tgt c as elems 18 a0 + (19 + 2 * kk) + (stG nov tgt c as elems 18 kk a0).size ∧
+        CopyOut (Wf slim) (Wf sd) (L ++ appVals Φ c as elems k ρ) y.s.r y.h ∧ y.s.stk = x.s.stk ∧ y.sp = x.sp := by
+  have hCs := bodyC_hCs nov c as
+  have hL : lpFoG nov c as.length 18 = (compileC nov as.length 0 0 c).size + 18 + 1 := rfl
+  refine loopHG_ok nov Φ Dom hΦ hnov1 hnov tgt ar Q hcall c as elems hc hcv has helems ps pl kk t1 o a0 18 P3 [ps, slim, sd] Wf
+    (fun L r h => CopyOut (Wf slim) (Wf sd) L r h) hkk hps hpl hpsn hpln h3 ht1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro j hj
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
+    rcases hj with rfl | rfl | rfl
+    · exact ⟨hpsn, hps⟩
+    · exact hslim
+    · exact hsd
+  · intro i hi
+    exact getq _ _ _ _ (by unfold gposG; omega) (hPB _ _ (bodyC_AP nov tgt c as elems kk a0 ps pl t1 o slim sd i hi))
+  · intro k x hx
+    exact hPQ _ _ (hPB _ _ (bodyC_C nov tgt c as elems kk a0 ps pl t1 o slim sd k x hx))
+  · intro k x hx
+    exact hPQ _ _ (getq _ _ _ _ (by omega) (hPB _ _ (bodyC_A nov tgt c as elems kk a0 ps pl t1 o slim sd k x hx)))
+  · intro k x hx
+    exact hPQ _ _ (getq _ _ _ _ (by omega) (hPB _ _ (bodyC_E nov tgt c as elems kk a0 ps pl t1 o slim sd k x hx)))
+  · intro k x hx
+    exact hPQ _ _ (getq _ _ _ _ (by unfold gposG; omega) (hPB _ _ (bodyC_S nov tgt c as elems kk a0 ps pl t1 o slim sd k x hx)))
+  · exact getq _ _ _ _ (by omega) (hPB _ _ (bodyC_J nov tgt c as elems kk a0 ps pl t1 o slim sd))
+  · exact hQP
+  · intro L x hpc hacc hkw hcap hptr hlen
+    have hps' : x.s.m ps = Wf ps := hkw ps (by simp)
+    have hsl : x.s.m slim = Wf slim := hkw slim (by simp)
+    have hsdv : x.s.m sd = Wf sd := hkw sd (by simp)
+    have hP : ∀ k z, (copyResCode ps pl slim sd)[k]? = some z → P3[a0 + (compileC nov as.length 0 0 c).size + k]? = some z := by
+      intro k z hz
+      exact getq _ _ _ _ (by omega) (hPB _ _ (bodyC_V nov tgt c as elems kk a0 ps pl t1 o slim sd k z hz))
+    obtain ⟨a1, a2, a3, a4⟩ := hacc
+    by_cases hfit : L.length ≤ (Wf slim).toNat
+    · have hd' : (x.s.m sd).toNat + 8 * (x.s.m pl).toNat < 2 ^ 64 := by rw [hsdv, a3]; omega
+      have hdis' : (x.s.m sd).toNat / 8 + (x.s.m pl).toNat ≤ (x.s.m ps).toNat / 8 ∨
+          (x.s.m ps).toNat / 8 + (x.s.m pl).toNat ≤ (x.s.m sd).toNat / 8 := by
+        rw [hsdv, hps', a3]; omega
+      obtain ⟨y, g, p, r0, r1, hc, _, hm, hsp, _, hstk⟩ := copyRes_ok P3 (a0 + (compileC nov as.length 0 0 c).size) ps pl slim sd hP x hpc
+        a1 (by rw [hsdv]; exact hdaW) (by omega) hd' hdis' (by rw [hsl, a3]; exact hfit)
+      refine ⟨y, g, p, ⟨fun _ => ⟨by rw [r0, hsdv], by rw [r1, a3], fun i hi => ?_⟩, fun h => by omega⟩, hstk, hsp⟩
+      have := hc i (by rw [a3]; exact hi)
+      rw [hsdv, hps'] at this
+      rw [this]
+      have h4 := a4 i hi
+      rw [hps'] at h4
+      exact h4
+    · obtain ⟨y, g, p, r0, r1, _, hm, hsp, _, hstk⟩ := copyRes_fail P3 (a0 + (compileC nov as.length 0 0 c).size) ps pl slim sd hP x hpc
+        (by rw [hsl, a3]; omega)
+      exact ⟨y, g, p, ⟨fun h => by omega, fun _ => ⟨r0, r1⟩⟩, hstk, hsp⟩
+
+end pos
+
+
+/-- 関数レベルの契約(値の枝を「累積の写し」にしたもの)。入口の `growCode` が器を作り、毎回の要素を `appVals` で足し、
+条件が成り立ったら累積を置き場 `sd`(入る個数 `slim`)へ写して `x0 = 置き場, x1 = 長さ`(入らなければ `0, 0`)で戻る。
+置き場は呼び出し側の枠(`x.sp` 以上)にあり、`slim ≤ 器の容量`。 -/
+theorem selftailHC_fn_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov1 : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (tgt ar : Nat → Nat) (Q : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 Q s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (c : Cn) (as elems : List E)
+    (hc : c.lits) (hcv : c.maxVar ≤ as.length)
+    (has : ∀ x ∈ as, x.lits2 ∧ x.arOk ar ∧ x.maxVar ≤ as.length)
+    (helems : ∀ e ∈ elems, e.lits2 ∧ e.arOk ar ∧ e.maxVar ≤ as.length ∧ lateN e = none)
+    (a cp cl el d kk t1 o slim sd : Nat) (P : Array I3)
+    (hkk : elems.length = kk) (hps : as[cp]? = some (E.var cp)) (hpl : as[cl]? = some (E.op AOp.add (E.var cl) (E.lit kk)))
+    (hne : cl ≠ cp) (ht1 : 2 * as.length + kk ≤ t1)
+    (hslim : slim < as.length ∧ as[slim]? = some (E.var slim)) (hsd : sd < as.length ∧ as[sd]? = some (E.var sd))
+    (hslcp : slim ≠ cp) (hsdcp : sd ≠ cp)
+    (hG : ∀ (k : Nat) (x : I3), (fcodeH3 a as.length cp cl el d
+        (loopBodyC nov tgt c as elems kk (a + 2 * as.length + 27) cp cl t1 o slim sd))[k]? = some x → P[a + k]? = some x)
+    (hQP : ∀ (k : Nat) (x : I2), Q[k]? = some x → x = I2.jmp k ∨ P[k]? = some (I3.base x))
+    (hPQ : ∀ (k : Nat) (x : I2), P[k]? = some (I3.base x) → Q[k]? = some x)
+    (hcl : cl < as.length) (hel : el < as.length) (hcp : cp < as.length)
+    (k : Nat) (vs : List (Option Int)) (hlen : vs.length = as.length) (hall : ∀ w ∈ vs, ∃ z, w = some z) (hin : ∀ w ∈ vs, InR w)
+    (AV : List W)
+    (hD : ∀ p : Nat, p < 2 ^ 62 → LDomG Φ Dom c as k (updCp (envOf vs) cp p))
+    (hOk : ∀ p : Nat, p < 2 ^ 62 → LOk Φ Dom c as elems k (updCp (envOf vs) cp p))
+    (hAV : ∀ p : Nat, p < 2 ^ 62 → appVals Φ c as elems k (updCp (envOf vs) cp p) = AV)
+    (x : HSt) (hs : x.s.pc = a) (hr : ∀ j (h : j < vs.length), j ≠ cp → x.s.r j = encode vs[j])
+    (hvcl : envOf vs cl = some ((x.s.r cl).toNat : Int))
+    (hcapA : (x.s.r cl).toNat + AV.length ≤ (x.s.r cl).toNat + d * (x.s.r el).toNat)
+    (hn : (x.s.r cl).toNat + d * (x.s.r el).toNat < 2 ^ 50) (hd : d < 2 ^ 50)
+    (hsa : (x.s.r cp).toNat % 8 = 0) (hsrc : x.sp.toNat ≤ (x.s.r cp).toNat)
+    (hs64 : (x.s.r cp).toNat + 8 * (x.s.r cl).toNat < 2 ^ 64)
+    (hsp : x.sp.toNat % 16 = 0) (hroom : 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) + 32 ≤ x.sp.toNat)
+    (hsp62 : x.sp.toNat + 16 < 2 ^ 62)
+    (hslimc : (x.s.r slim).toNat ≤ (x.s.r cl).toNat + d * (x.s.r el).toNat)
+    (hdst : x.sp.toNat ≤ (x.s.r sd).toNat) (hda : (x.s.r sd).toNat % 8 = 0)
+    (hdW : (x.s.r sd).toNat + 8 * (x.s.r slim).toNat < 2 ^ 64) :
+    ∃ Z : HSt, Steps3 P x Z ∧ Z.s.pc = x.s.lr ∧
+      CopyOut (x.s.r slim) (x.s.r sd) (((List.range (x.s.r cl).toNat).map (fun j => x.h ((x.s.r cp).toNat / 8 + j))) ++ AV) Z.s.r Z.h ∧
+      Z.s.m = x.s.m ∧ Z.s.lr = x.s.lr ∧ Z.s.stk = x.s.stk ∧
+      Z.sp.toNat = x.sp.toNat - (((8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) + 15) / 16) * 16 + 16) := by
+  have hrr : ∀ k < as.length, k ≠ cp → x.s.r k = encode (envOf vs k) := by
+    intro j hj hjc
+    have hj' : j < vs.length := by omega
+    obtain ⟨z, hz⟩ := hall vs[j] (List.getElem_mem hj')
+    have : envOf vs j = vs[j] := by simp [envOf, List.getElem?_eq_getElem hj', hz]
+    rw [this]; exact hr j hj' hjc
+  have hbb : ∀ (y : HSt) (L : List W), y.s.pc = a + 2 * as.length + 27 → (∀ k < as.length, k ≠ cp → y.s.m k = encode (envOf vs k)) →
+      (∃ p : Nat, p < 2 ^ 62 ∧ y.s.m cp = encode (some (p : Int))) → AccInv y cp cl L → L.length = (x.s.r cl).toNat →
+      (y.h ((y.s.m cp).toNat / 8 - 1)).toNat = (x.s.r cl).toNat + d * (x.s.r el).toNat →
+      (y.s.m cp).toNat + 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) < 2 ^ 64 →
+      (y.s.m cp).toNat + 8 * ((x.s.r cl).toNat + d * (x.s.r el).toNat) ≤ x.sp.toNat →
+      L = (List.range (x.s.r cl).toNat).map (fun j => x.h ((x.s.r cp).toNat / 8 + j)) →
+      (∀ (k : Nat) (x' : I3), (loopBodyC nov tgt c as elems kk (a + 2 * as.length + 27) cp cl t1 o slim sd)[k]? = some x' → P[a + 2 * as.length + 27 + k]? = some x') →
+      ∃ y' : HSt, Steps3 P y y' ∧ y'.s.pc = a + 2 * as.length + 27 + (loopBodyC nov tgt c as elems kk (a + 2 * as.length + 27) cp cl t1 o slim sd).size ∧
+        CopyOut (x.s.r slim) (x.s.r sd) (((List.range (x.s.r cl).toNat).map (fun j => x.h ((x.s.r cp).toNat / 8 + j))) ++ AV) y'.s.r y'.h ∧ y'.s.stk = y.s.stk ∧ y'.sp = y.sp := by
+    intro y L hpc hfr ⟨p, hp, hcp'⟩ hacc hLl hcap hpt hptx hL0 hPB
+    have hpn : (y.s.m cp).toNat = p := by rw [hcp']; exact enc_toNat p (by omega)
+    have hM : (p : Int) ≤ M := by
+      unfold M; have h2 : (p : Int) < 2 ^ 62 := by exact_mod_cast hp
+      omega
+    have hys : y.s.m slim = x.s.r slim := by
+      have h1 := hfr slim hslim.1 hslcp
+      have h2 : envOf vs slim = vs[slim]'(by omega) := by
+        obtain ⟨z, hz⟩ := hall vs[slim] (List.getElem_mem (by omega : slim < vs.length))
+        simp [envOf, List.getElem?_eq_getElem (by omega : slim < vs.length), hz]
+      rw [h1, h2]; exact (hr slim (by omega) hslcp).symm
+    have hyd : y.s.m sd = x.s.r sd := by
+      have h1 := hfr sd hsd.1 hsdcp
+      have h2 : envOf vs sd = vs[sd]'(by omega) := by
+        obtain ⟨z, hz⟩ := hall vs[sd] (List.getElem_mem (by omega : sd < vs.length))
+        simp [envOf, List.getElem?_eq_getElem (by omega : sd < vs.length), hz]
+      rw [h1, h2]; exact (hr sd (by omega) hsdcp).symm
+    have hapl := hAV p hp
+    obtain ⟨u, hu, pu, ru, ku, usp⟩ := loopHC_ok nov Φ Dom hΦ hnov1 hnov tgt ar Q hcall c as elems hc hcv has helems cp cl kk t1 o
+      (a + 2 * as.length + 27) slim sd P y.s.m hkk hps hpl hcp hcl hne.symm ht1 hslim hsd
+      (fun k' x' h => by
+        have := hPB _ _ h
+        rw [show a + 2 * as.length + 27 + k' = a + 2 * as.length + 27 + k' from rfl] at this
+        exact this)
+      hPQ hQP
+      (Or.inr (by have := hacc.1; rw [hys, hyd]; omega))
+      (by rw [hyd]; exact hda) (by rw [hyd, hys]; exact hdW)
+      k (updCp (envOf vs) cp p)
+      (fun j => by
+        unfold updCp; by_cases hj : j = cp
+        · simp [hj]; intro z hz; cases hz; unfold InR at *; constructor <;> omega
+        · simp [hj]; exact envOf_inR_gen vs hin j)
+      (fun j => by
+        unfold updCp; by_cases hj : j = cp
+        · exact ⟨p, by simp [hj]⟩
+        · simp [hj]; exact envOf_some vs j)
+      y L (hD p hp) (hOk p hp) hpc
+      (fun j hj => by
+        unfold updCp; by_cases hjc : j = cp
+        · subst hjc; simpa using hcp'
+        · simp [hjc]; exact hfr j hj hjc)
+      hacc (by rw [hpn]; simp [updCp])
+      (by simp [updCp, hne, hvcl, hLl])
+      (fun j _ => rfl)
+      (by rw [hapl, hLl] at *; omega) (by rw [hpn]; rw [hapl, hLl] at *; omega) (by rw [hapl, hLl] at *; omega)
+    refine ⟨u, hu, ?_, ?_, ku, usp⟩
+    · rw [pu, loopBodyC_size]; unfold gposG; omega
+    · have := ru
+      rw [hapl, hL0, hys, hyd] at this
+      exact this
+  obtain ⟨Z, g, pc, o', rest⟩ := fcodeH3_out_at a as.length cp cl el d _ P hG hcl hel hcp hne (envOf vs)
+    (fun r h => CopyOut (x.s.r slim) (x.s.r sd) (((List.range (x.s.r cl).toNat).map (fun j => x.h ((x.s.r cp).toNat / 8 + j))) ++ AV) r h)
+    x hs hrr hn hd hsa hsrc hs64 hsp hroom hsp62 hbb
+  · exact ⟨Z, g, pc, o', rest⟩
+
 #print axioms copyLoop_ok
 #print axioms growEntry_ok
 #print axioms lift2
@@ -3414,5 +4049,11 @@ theorem copyRes_acc (P : Array I3) (b cp cl slim sd : Nat)
 #print axioms copyRes_ok
 #print axioms copyRes_fail
 #print axioms copyRes_acc
+#print axioms fcodeH3_out_at
+#print axioms loopHG_ok
+#print axioms bodyC_V
+#print axioms loopBodyC_size
+#print axioms loopHC_ok
+#print axioms selftailHC_fn_ok
 
 end SirZH
