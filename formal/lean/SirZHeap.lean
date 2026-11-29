@@ -4927,33 +4927,35 @@ def spellCode (en : Nat) : Array I3 :=
 
 theorem spellCode_size (en : Nat) : (spellCode en).size = 20 := rfl
 
-theorem spell_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellCode en)[k]? = some z → P[b + k]? = some z)
-    (hen : 21 ≤ en) (hen2 : en < 2 ^ 63) (x : HSt) (hpc : x.s.pc = b) :
+theorem spell_core (P : Array I3) (b en : Nat)
+    (hA1 : P[b + 1]? = some (I3.base (I2.base (I.mov 11 0)))) (hA2 : P[b + 2]? = some (I3.base (I2.base (I.cmpI 0 0))))
+    (hA3 : P[b + 3]? = some (I3.cnegLt 0 0)) (hA4 : P[b + 4]? = some (I3.base (I2.base (I.movi 12 10))))
+    (hD : ∀ k z, digLoop[k]? = some z → P[b + 5 + k]? = some z)
+    (hB : ∀ k z, (#[I3.tbzI 11 63 4, I3.base (I2.base (I.movi 10 45)), I3.subI 9 9 1, I3.strC 0 10 9, I3.base (I2.base (I.b 2)),
+        I3.base (I2.base (I.movi 9 en)), I3.base (I2.base (I.movi 12 en)), I3.subR 12 12 9] : Array I3)[k]? = some z → P[b + 12 + k]? = some z)
+    (hen : 21 ≤ en) (hen2 : en < 2 ^ 63) (x : HSt) (hpc : x.s.pc = b + 1) (hx9 : x.s.r 9 = BitVec.ofInt 64 en) :
     ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 20 ∧ (y.s.r 12).toNat = (spellL (x.s.r 0)).length ∧
       (y.s.r 9).toNat + (y.s.r 12).toNat = en ∧
       (∀ j d, (spellL (x.s.r 0))[j]? = some d → y.hb ((y.s.r 9).toNat + j) = BitVec.ofNat 8 d) ∧
       (∀ k, (k < (y.s.r 9).toNat ∨ en ≤ k) → y.hb k = x.hb k) ∧
       y.s.m = x.s.m ∧ y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
-  unfold spellCode at hP
-  obtain ⟨hAD, hB⟩ := hP_split hP
-  obtain ⟨hA, hD⟩ := hP_split hAD
-  simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil] at hD hB
-  obtain ⟨x1, h1⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 9 en))) x := ⟨_, rfl⟩
+  have dls : digLoop.size = 7 := rfl
+  obtain ⟨x1, h1⟩ : ∃ t, t = x := ⟨_, rfl⟩
   obtain ⟨x2, h2⟩ : ∃ t, t = step3 (I3.base (I2.base (I.mov 11 0))) x1 := ⟨_, rfl⟩
   obtain ⟨x3, h3⟩ : ∃ t, t = step3 (I3.base (I2.base (I.cmpI 0 0))) x2 := ⟨_, rfl⟩
   obtain ⟨x4, h4⟩ : ∃ t, t = step3 (I3.cnegLt 0 0) x3 := ⟨_, rfl⟩
   obtain ⟨x5, h5⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 12 10))) x4 := ⟨_, rfl⟩
-  have p1 : x1.s.pc = b + 1 := by simp [h1, step3, step2, step, hpc]
+  have p1 : x1.s.pc = b + 1 := by rw [h1]; exact hpc
   have p2 : x2.s.pc = b + 2 := by simp [h2, step3, step2, step, p1]
   have p3 : x3.s.pc = b + 3 := by simp [h3, step3, step2, step, St.flagsSub, p2]
   have p4 : x4.s.pc = b + 4 := by simp [h4, step3, p3]
   have p5 : x5.s.pc = b + 5 := by simp [h5, step3, step2, step, p4]
   have g5 : Steps3 P x x5 := by
-    have a1 : Steps3 P x x1 := by rw [h1]; exact go1 _ _ hpc (by simpa using hA 0 _ (by simp))
-    have a2 : Steps3 P x1 x2 := by rw [h2]; exact go1 _ _ p1 (by simpa using hA 1 _ (by simp))
-    have a3 : Steps3 P x2 x3 := by rw [h3]; exact go1 _ _ p2 (by simpa using hA 2 _ (by simp))
-    have a4 : Steps3 P x3 x4 := by rw [h4]; exact go1 _ _ p3 (by simpa using hA 3 _ (by simp))
-    have a5 : Steps3 P x4 x5 := by rw [h5]; exact go1 _ _ p4 (by simpa using hA 4 _ (by simp))
+    have a1 : Steps3 P x x1 := by rw [h1]; exact Steps3.refl _
+    have a2 : Steps3 P x1 x2 := by rw [h2]; exact go1 _ _ p1 hA1
+    have a3 : Steps3 P x2 x3 := by rw [h3]; exact go1 _ _ p2 hA2
+    have a4 : Steps3 P x3 x4 := by rw [h4]; exact go1 _ _ p3 hA3
+    have a5 : Steps3 P x4 x5 := by rw [h5]; exact go1 _ _ p4 hA4
     exact a1.trans (a2.trans (a3.trans (a4.trans a5)))
   have r20 : x2.s.r 0 = x.s.r 0 := by simp [h2, h1, step3, step2, step, St.set]
   have e3 : x3.s = St.flagsSub { x2.s with pc := x2.s.pc + 1 } (x2.s.r 0) (immW 0) := by
@@ -4973,7 +4975,7 @@ theorem spell_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellCode en)[k]? =
       rw [this, r30, hlt]; simp
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [h5, step3, step2, step, St.set]; exact e4
-    all_goals simp [h5, h4, h3, h2, h1, step3, step2, step, St.set, St.flagsSub]
+    all_goals simp [h5, h4, h3, h2, h1, hx9, step3, step2, step, St.set, St.flagsSub]
   have dls : digLoop.size = 7 := rfl
   have hv64 : spellAbs (x.s.r 0) < 2 ^ 64 := by unfold spellAbs; exact BitVec.isLt _
   have hdl : (digs (spellAbs (x.s.r 0))).length ≤ 20 := digs_len_le _ 20 (by omega) (by
@@ -5117,7 +5119,141 @@ theorem spell_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellCode en)[k]? =
     · rw [tstk, fu1.2.2.2.2.2.2, ystkx]
 
 
+theorem spell_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellCode en)[k]? = some z → P[b + k]? = some z)
+    (hen : 21 ≤ en) (hen2 : en < 2 ^ 63) (x : HSt) (hpc : x.s.pc = b) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 20 ∧ (y.s.r 12).toNat = (spellL (x.s.r 0)).length ∧
+      (y.s.r 9).toNat + (y.s.r 12).toNat = en ∧
+      (∀ j d, (spellL (x.s.r 0))[j]? = some d → y.hb ((y.s.r 9).toNat + j) = BitVec.ofNat 8 d) ∧
+      (∀ k, (k < (y.s.r 9).toNat ∨ en ≤ k) → y.hb k = x.hb k) ∧
+      y.s.m = x.s.m ∧ y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  unfold spellCode at hP
+  obtain ⟨hAD, hB⟩ := hP_split hP
+  obtain ⟨hA, hD⟩ := hP_split hAD
+  simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil] at hD hB
+  have dls : digLoop.size = 7 := rfl
+  obtain ⟨x1, h1⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 9 en))) x := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by simp [h1, step3, step2, step, hpc]
+  have g1 : Steps3 P x x1 := by rw [h1]; exact go1 _ _ hpc (by simpa using hA 0 _ (by simp))
+  have e9 : x1.s.r 9 = BitVec.ofInt 64 en := by simp [h1, step3, step2, step, St.set]
+  obtain ⟨y, gy, rest⟩ := spell_core P b en (by simpa using hA 1 _ (by simp)) (by simpa using hA 2 _ (by simp))
+    (by simpa using hA 3 _ (by simp)) (by simpa using hA 4 _ (by simp))
+    (fun k z hk => at_pc (hD k z hk) (by omega)) (fun k z hk => at_pc (hB k z hk) (by omega)) hen hen2 x1 p1 e9
+  have r0 : x1.s.r 0 = x.s.r 0 := by simp [h1, step3, step2, step, St.set]
+  have hbx : x1.hb = x.hb := by simp [h1, step3, step2, step]
+  have mx : x1.s.m = x.s.m := by simp [h1, step3, step2, step]
+  have hx : x1.h = x.h := by simp [h1, step3, step2, step]
+  have spx : x1.sp = x.sp := by simp [h1, step3, step2, step]
+  have lrx : x1.s.lr = x.s.lr := by simp [h1, step3, step2, step]
+  have stx : x1.s.stk = x.s.stk := by simp [h1, step3, step2, step]
+  obtain ⟨py, y12, y9, ydig, yfr, ym, yh, ysp, ylr, ystk⟩ := rest
+  refine ⟨y, g1.trans gy, py, ?_, y9, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [y12, r0]
+  · intro j d hj; rw [r0] at ydig; exact ydig j d hj
+  · intro k hk; rw [yfr k hk, hbx]
+  · rw [ym, mx]
+  · rw [yh, hx]
+  · rw [ysp, spx]
+  · rw [ylr, lrx]
+  · rw [ystk, stx]
 
+
+
+/-- 数の項の綴り(`__` になりうる数): `__`(`NICHE`)なら何も書かず長さ 0 -/
+def spellM (n : W) : List Nat := if n = NICHE then [] else spellL n
+
+/-- `__` になりうる数の綴り: `add x9,x29,#end; movz x13,#0x8000,lsl #48; cmp x0,x13; b.eq z; (綴り); z: add x9,x29,#end; …` の 23 命令 -/
+def spellMuCode (en : Nat) : Array I3 :=
+  #[I3.base (I2.base (I.movi 9 en)), I3.base (I2.base (I.movz 13)), I3.base (I2.base (I.cmpR 0 13)), I3.base (I2.base (I.bc Cond.eq 17))] ++
+  (#[I3.base (I2.base (I.mov 11 0)), I3.base (I2.base (I.cmpI 0 0)), I3.cnegLt 0 0, I3.base (I2.base (I.movi 12 10))] ++ digLoop ++
+  #[I3.tbzI 11 63 4, I3.base (I2.base (I.movi 10 45)), I3.subI 9 9 1, I3.strC 0 10 9, I3.base (I2.base (I.b 2)),
+    I3.base (I2.base (I.movi 9 en)), I3.base (I2.base (I.movi 12 en)), I3.subR 12 12 9])
+
+theorem spellMuCode_size (en : Nat) : (spellMuCode en).size = 23 := by
+  have : digLoop.size = 7 := rfl
+  simp [spellMuCode, this]
+
+set_option maxHeartbeats 1000000 in
+theorem spellMu_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellMuCode en)[k]? = some z → P[b + k]? = some z)
+    (hen : 21 ≤ en) (hen2 : en < 2 ^ 63) (x : HSt) (hpc : x.s.pc = b) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 23 ∧ (y.s.r 12).toNat = (spellM (x.s.r 0)).length ∧
+      (y.s.r 9).toNat + (y.s.r 12).toNat = en ∧
+      (∀ j d, (spellM (x.s.r 0))[j]? = some d → y.hb ((y.s.r 9).toNat + j) = BitVec.ofNat 8 d) ∧
+      (∀ k, (k < (y.s.r 9).toNat ∨ en ≤ k) → y.hb k = x.hb k) ∧
+      y.s.m = x.s.m ∧ y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  unfold spellMuCode at hP
+  obtain ⟨hH, hR⟩ := hP_split hP
+  obtain ⟨hAD, hB⟩ := hP_split hR
+  obtain ⟨hA, hD⟩ := hP_split hAD
+  simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil] at hH hD hB
+  have dls : digLoop.size = 7 := rfl
+  obtain ⟨x1, h1⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 9 en))) x := ⟨_, rfl⟩
+  obtain ⟨x2, h2⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movz 13))) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, h3⟩ : ∃ t, t = step3 (I3.base (I2.base (I.cmpR 0 13))) x2 := ⟨_, rfl⟩
+  obtain ⟨x4, h4⟩ : ∃ t, t = step3 (I3.base (I2.base (I.bc Cond.eq 17))) x3 := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by simp [h1, step3, step2, step, hpc]
+  have p2 : x2.s.pc = b + 2 := by simp [h2, step3, step2, step, p1]
+  have p3 : x3.s.pc = b + 3 := by simp [h3, step3, step2, step, St.flagsSub, p2]
+  have g4 : Steps3 P x x4 := by
+    have a1 : Steps3 P x x1 := by rw [h1]; exact go1 _ _ hpc (by simpa using hH 0 _ (by simp))
+    have a2 : Steps3 P x1 x2 := by rw [h2]; exact go1 _ _ p1 (by simpa using hH 1 _ (by simp))
+    have a3 : Steps3 P x2 x3 := by rw [h3]; exact go1 _ _ p2 (by simpa using hH 2 _ (by simp))
+    have a4 : Steps3 P x3 x4 := by rw [h4]; exact go1 _ _ p3 (by simpa using hH 3 _ (by simp))
+    exact a1.trans (a2.trans (a3.trans a4))
+  have f3 : x3.s.r 0 = x.s.r 0 ∧ x3.s.r 9 = BitVec.ofInt 64 en ∧ x3.s.z = decide (x.s.r 0 = NICHE) ∧ x3.hb = x.hb ∧
+      x3.s.m = x.s.m ∧ x3.h = x.h ∧ x3.sp = x.sp ∧ x3.s.lr = x.s.lr ∧ x3.s.stk = x.s.stk := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp [h3, h2, h1, step3, step2, step, St.set, St.flagsSub]
+  have f4 : x4.s.r = x3.s.r ∧ x4.hb = x3.hb ∧ x4.s.m = x3.s.m ∧ x4.h = x3.h ∧ x4.sp = x3.sp ∧ x4.s.lr = x3.s.lr ∧ x4.s.stk = x3.s.stk := by
+    cases hz : x3.s.z <;> simp [h4, step3, step2, step, Cond.holds, hz]
+  by_cases hn : x.s.r 0 = NICHE
+  · have hz : x3.s.z = true := by rw [f3.2.2.1]; simp [hn]
+    have p4 : x4.s.pc = b + 20 := by simp [h4, step3, step2, step, Cond.holds, hz, p3]
+    obtain ⟨z1, hz1⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 9 en))) x4 := ⟨_, rfl⟩
+    obtain ⟨z2, hz2⟩ : ∃ t, t = step3 (I3.base (I2.base (I.movi 12 en))) z1 := ⟨_, rfl⟩
+    obtain ⟨z3, hz3⟩ : ∃ t, t = step3 (I3.subR 12 12 9) z2 := ⟨_, rfl⟩
+    have q1 : z1.s.pc = b + 21 := by simp [hz1, step3, step2, step, p4]
+    have q2 : z2.s.pc = b + 22 := by simp [hz2, step3, step2, step, q1]
+    have q3 : z3.s.pc = b + 23 := by simp [hz3, step3, q2]
+    have gz : Steps3 P x4 z3 := by
+      have a1 : Steps3 P x4 z1 := by rw [hz1]; exact go1 _ _ p4 (at_pc (hB 5 _ (by simp)) (by omega))
+      have a2 : Steps3 P z1 z2 := by rw [hz2]; exact go1 _ _ q1 (at_pc (hB 6 _ (by simp)) (by omega))
+      have a3 : Steps3 P z2 z3 := by rw [hz3]; exact go1 _ _ q2 (at_pc (hB 7 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have e9 : z3.s.r 9 = BitVec.ofInt 64 en := by simp [hz3, hz2, hz1, step3, step2, step, St.set]
+    have e12 : z3.s.r 12 = 0 := by simp [hz3, hz2, hz1, step3, step2, step, St.set]
+    have hen' : (BitVec.ofInt 64 en).toNat = en := by simp [BitVec.toNat_ofInt]; omega
+    refine ⟨z3, g4.trans gz, q3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [e12]; simp [spellM, hn]
+    · rw [e9, e12, hen']; simp
+    · intro j d hj; simp [spellM, hn] at hj
+    · intro k hk
+      simp [hz3, hz2, hz1, step3, step2, step, f4.2.1, f3.2.2.2.1]
+    · simp [hz3, hz2, hz1, step3, step2, step, f4.2.2.1, f3.2.2.2.2.1]
+    · simp [hz3, hz2, hz1, step3, step2, step, f4.2.2.2.1, f3.2.2.2.2.2.1]
+    · simp [hz3, hz2, hz1, step3, step2, step, f4.2.2.2.2.1, f3.2.2.2.2.2.2.1]
+    · simp [hz3, hz2, hz1, step3, step2, step, f4.2.2.2.2.2.1, f3.2.2.2.2.2.2.2.1]
+    · simp [hz3, hz2, hz1, step3, step2, step, f4.2.2.2.2.2.2, f3.2.2.2.2.2.2.2.2]
+  · have hz : x3.s.z = false := by rw [f3.2.2.1]; simp [hn]
+    have p4 : x4.s.pc = b + 4 := by simp [h4, step3, step2, step, Cond.holds, hz, p3]
+    have a0 : P[b + 4]? = some (I3.base (I2.base (I.mov 11 0))) := by simpa using hA 0 _ (by simp)
+    have a1 : P[b + 5]? = some (I3.base (I2.base (I.cmpI 0 0))) := by simpa using hA 1 _ (by simp)
+    have a2 : P[b + 6]? = some (I3.cnegLt 0 0) := by simpa using hA 2 _ (by simp)
+    have a3 : P[b + 7]? = some (I3.base (I2.base (I.movi 12 10))) := by simpa using hA 3 _ (by simp)
+    have r0 : x4.s.r 0 = x.s.r 0 := by rw [f4.1, f3.1]
+    have r9 : x4.s.r 9 = BitVec.ofInt 64 en := by rw [f4.1, f3.2.1]
+    obtain ⟨y, gy, py, y12, y9, ydig, yfr, ym, yh, ysp, ylr, ystk⟩ := spell_core P (b + 3) en (at_pc a0 (by omega)) (at_pc a1 (by omega))
+      (at_pc a2 (by omega)) (at_pc a3 (by omega)) (fun k z hk => at_pc (hD k z hk) (by omega))
+      (fun k z hk => at_pc (hB k z hk) (by omega)) hen hen2 x4 (by omega) r9
+    have hM : spellM (x.s.r 0) = spellL (x.s.r 0) := by simp [spellM, hn]
+    refine ⟨y, g4.trans gy, by omega, ?_, y9, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [y12, r0, hM]
+    · intro j d hj; rw [hM] at hj; rw [r0] at ydig; exact ydig j d hj
+    · intro k hk; rw [yfr k hk, f4.2.1, f3.2.2.2.1]
+    · rw [ym, f4.2.2.1, f3.2.2.2.2.1]
+    · rw [yh, f4.2.2.2.1, f3.2.2.2.2.2.1]
+    · rw [ysp, f4.2.2.2.2.1, f3.2.2.2.2.2.2.1]
+    · rw [ylr, f4.2.2.2.2.2.1, f3.2.2.2.2.2.2.2.1]
+    · rw [ystk, f4.2.2.2.2.2.2, f3.2.2.2.2.2.2.2.2]
 
 /-! ### `gen_build_str`: 文字列・文字の連結(数・呼びの項は別) -/
 
@@ -6424,7 +6560,9 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = 
 #print axioms selftailHC_fn_ok
 #print axioms digLoop_ok
 #print axioms digs_len_le
+#print axioms spell_core
 #print axioms spell_ok
+#print axioms spellMu_ok
 #print axioms cnt_ok
 #print axioms wr_ok
 #print axioms outB_congr
