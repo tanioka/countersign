@@ -6994,6 +6994,70 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array
   · simp [hx8, step3, step2, f7.2.2.2.2.2.1, sp7, sp6, f5.2.2.2.1]
   · simp [hx8, step3, step2, f7.2.2.1]
 
+/-- 数の項の綴りの枠(`hbUpd` が書きうるバイト) -/
+def IntBuf (items : List BIt) (k : Nat) : Prop :=
+  ∃ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items ∧ en - 21 ≤ k ∧ k < en
+
+/-- 本体 `buildCode` が始まる状態の仮定(`build_ok` の状態に関する仮定) -/
+def BuildGood (sh sdest slim : Nat) (Fr : Nat → Prop) (items : List BIt) (x : HSt) : Prop :=
+  (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → r ≤ (x.s.m slim).toNat - cnt items) ∧
+  (∀ j, j < tw items * 2 ^ sh → ¬ Fr ((x.s.m sdest).toNat + j)) ∧
+  (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ Fr k ∧ ∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) ∧
+  (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x.hb k = v) ∧
+  ((x.s.m sdest).toNat + (tw items + 1) * 2 ^ sh < 2 ^ 64) ∧
+  (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * 2 ^ sh < 2 ^ 64 ∧
+      ((x.s.m sdest).toNat + tw items * 2 ^ sh ≤ s.toNat ∨ s.toNat + l.toNat * 2 ^ sh ≤ (x.s.m sdest).toNat)) ∧
+  (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items →
+      (x.s.m sdest).toNat + tw items * 2 ^ sh ≤ en - 21 ∨ en ≤ (x.s.m sdest).toNat)
+
+/-- `callFn_ok` の本体の契約を `build_ok` で満たす(呼ばれる関数の枠の中身が `buildCode` のとき) -/
+theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOk it)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env it)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Fr (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob) :
+    ∀ (P : Array I3), Env P → ∀ (b : Nat),
+      (∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → BuildGood sh sdest slim Fr items x → (∀ k v, sr k = some v → x.hb k = v) →
+        tw items ≤ (x.s.m slim).toNat → ob.length = tw items * 2 ^ sh →
+        ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim cap items).size ∧
+          (y.s.r 1).toNat = tw items ∧
+          (∀ j, j < tw items * 2 ^ sh → ob[j]? = some (y.hb ((x.s.m sdest).toNat + j))) ∧
+          (∀ k, (∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) → ¬ (IntBuf items k ∨ Fr k) → y.hb k = x.hb k) ∧
+          y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  intro P hEnv b hP x hpc hgood hsrx hle hobl
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := hgood
+  obtain ⟨y, gy, py, hs, -, hh, hsp, hstk⟩ := build_ok P sh (2 ^ sh) tot scur sdest slim cap Fr Env hEnv rfl hsh items b hP hL hcell hcc hcapc
+    hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc g1 g2 g3 g4 g5 g6 g7 hsb
+  obtain ⟨-, hr1, hoB, hoT⟩ := hs (by have := cnt_le_tw items; omega)
+  refine ⟨y, gy, py, hr1, ?_, ?_, hh, hsp, hstk⟩
+  · intro j hj
+    rw [← hobsr x.hb hsrx]; exact hoB j hj
+  · intro k hk hnk
+    rw [hoT k hk (fun h => hnk (Or.inr h))]
+    apply hbUpd_other
+    intro ld c0 c1 en n hm
+    refine Classical.byContradiction fun hcon => ?_
+    exact hnk (Or.inl ⟨ld, c0, c1, en, n, hm, by omega, by omega⟩)
+
 #print axioms copyLoop_ok
 #print axioms growEntry_ok
 #print axioms lift2
@@ -7045,6 +7109,7 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array
 #print axioms outB_congr
 #print axioms build_ok
 #print axioms callFn_ok
+#print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
 #print axioms hasCall_of_mem
