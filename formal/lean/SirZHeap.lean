@@ -7474,6 +7474,32 @@ theorem callNestLeaf_ok (sh tot scur sdest slim cap : Nat)
   | _ => trivial
 
 #print axioms callNestLeaf_ok
+/-- 呼びの契約の単調性: 足跡を広げ(`Fr ⊆ Fr'`)、在り処・入口の条件を強めて(`Env' → Env`・`Pr' → Pr`)も契約は保たれる。
+別の呼び先への呼びが混ざるときは、足跡を和・在り処と入口の条件を積にとって揃える -/
+theorem CallOk_mono (sh scur cap : Nat) (Fr Fr' : Nat → Prop) (Env Env' : Array I3 → Prop) (Pr Pr' : Nat → Prop)
+    (hF : ∀ k, Fr k → Fr' k) (hE : ∀ P, Env' P → Env P) (hP : ∀ D, Pr' D → Pr D) :
+    ∀ it, CallOk sh scur cap Fr Env Pr it → CallOk sh scur cap Fr' Env' Pr' it
+  | .call cl r ob sr, h => by
+    intro P b hEn hcl x hpc hPr hsr hr hob
+    obtain ⟨y, gy, py, r1, ob1, fr1, m1, h1, sp1, k1⟩ := h P b (hE P hEn) hcl x hpc (hP _ hPr) hsr hr hob
+    exact ⟨y, gy, py, r1, ob1, fun k hk hnk => fr1 k hk (fun h => hnk (hF k h)), m1, h1, sp1, k1⟩
+  | .str .., _ => trivial
+  | .chr .., _ => trivial
+  | .int .., _ => trivial
+
+
+/-- 2 つの呼び先を持つ呼び元の契約: 片方の呼び先の契約は、足跡の和・在り処と入口の条件の積の契約に持ち上がる -/
+theorem CallOk_join_left (sh scur cap : Nat) (Fr1 Fr2 : Nat → Prop) (Env1 Env2 : Array I3 → Prop) (Pr1 Pr2 : Nat → Prop) (it : BIt)
+    (h : CallOk sh scur cap Fr1 Env1 Pr1 it) :
+    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P => Env1 P ∧ Env2 P) (fun D => Pr1 D ∧ Pr2 D) it :=
+  CallOk_mono sh scur cap Fr1 _ Env1 _ Pr1 _ (fun k h => Or.inl h) (fun P h => h.1) (fun D h => h.1) it h
+
+theorem CallOk_join_right (sh scur cap : Nat) (Fr1 Fr2 : Nat → Prop) (Env1 Env2 : Array I3 → Prop) (Pr1 Pr2 : Nat → Prop) (it : BIt)
+    (h : CallOk sh scur cap Fr2 Env2 Pr2 it) :
+    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P => Env1 P ∧ Env2 P) (fun D => Pr1 D ∧ Pr2 D) it :=
+  CallOk_mono sh scur cap Fr2 _ Env2 _ Pr2 _ (fun k h => Or.inr h) (fun P h => h.2) (fun D h => h.2) it h
+
+#print axioms CallOk_mono
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
