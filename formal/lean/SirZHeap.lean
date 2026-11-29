@@ -7972,4 +7972,79 @@ theorem callLeafArgs_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : 
 
 #print axioms callLeafArgs_ok
 
+
+/-- 呼び先の本体に呼びがあってよい `callLeafQ_ok`(`callNest_ok` の `Q`・`Tmp` 版): 呼び先の仮引数のセル `a`・`l` の値 `V0`・`V1` を
+本体の `ldr` が読み、内側の呼びの契約 `hCO`(足跡 `Frin`・一時セル `Tmpin`・安定なセル `{a,l}`)から、呼び先を呼ぶ `CallOkT` を導く -/
+theorem callNestQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
+    (Frin : Nat → Prop) (Envin : Array I3 → Prop) (Prin : Nat → Prop) (Tmpin : Nat → Prop)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
+    (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hTmb : ∀ j, Tmpin j → j ≠ tot ∧ j ≠ scur ∧ j ≠ sdest ∧ j ≠ slim ∧ j ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → j ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, (k = a ∨ k = l) → j ≠ k))
+    (hal : a ≠ l)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hCO : ∀ it ∈ items, CallOkT sh scur cap Frin Tmpin (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) Envin Prin it)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Frin (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Frin k)
+    (hsrI : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ IntBuf items k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hsub : ∀ cl r ob' sr', BIt.call cl r ob' sr' ∈ items → ∀ k v, sr' k = some v → sr k = some v)
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (args : Array I3) (scur' cap' : Nat) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → (∀ k, SC k → x.s.m k = MC k) → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1)
+    (hEI : ∀ P, FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g P → Envin P) :
+    CallOkT sh scur' cap' (fun k => IntBuf items k ∨ Frin k) Tmp SC MC
+      (FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (NestPr sh Frin Prin items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  refine callFnQ_ok sh scur' cap' (fun k => IntBuf items k ∨ Frin k) (NestPr sh Frin Prin items) Tmp SC MC hTs hTc Envin
+    (fun v0 v1 => v0 = V0 ∧ v1 = V1) args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
+    (buildCode sh tot scur sdest slim cap items) t g (tw items) ob sr sdest slim
+    (fun x2 => (NestPr sh Frin Prin items (x2.s.m sdest).toNat ∧ tw items ≤ (x2.s.m slim).toNat) ∧
+      ∀ k, (k = a ∨ k = l) → x2.s.m k = (if k = a then V0 else if k = l then V1 else 0)) hargs
+    (preMem_ok a l sdest slim V0 V1 hal (fun h => (hSS a (Or.inl rfl)).2.2.1 h) (fun h => (hSS a (Or.inl rfl)).2.2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.2.1 h) hne (NestPr sh Frin Prin items) (tw items) _ ?_ g) hEI ?_
+  · intro x2 hP hr hA hB
+    refine ⟨⟨hP, hr⟩, ?_⟩
+    intro k hk; rcases hk with rfl | rfl
+    · simp [hA]
+    · simp [hal.symm, hB]
+  · intro P hEn hB x2 hpc hgood hsr hr hobl
+    obtain ⟨⟨⟨n2, n3, n5, d6, d7, d8⟩, -⟩, hstab⟩ := hgood
+    have g4 : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x2.hb k = v := by
+      intro cl r ob' sr' hm k v hv
+      rw [hbUpd_other]
+      · exact hsr k v (hsub cl r ob' sr' hm k v hv)
+      · intro ld c0 c1 en n hmi
+        refine Classical.byContradiction fun hcon => ?_
+        exact hsrI cl r ob' sr' hm k v hv ⟨ld, c0, c1, en, n, hmi, by omega, by omega⟩
+    have g1 : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → r ≤ (x2.s.m slim).toNat - cnt items := by
+      intro cl r ob' sr' hm
+      have := call_r_le items cl r ob' sr' hm
+      omega
+    obtain ⟨y, gy, py, hr1, hob', hoT, hh, hsp, hstk⟩ :=
+      buildBody_okQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) sh tot scur sdest slim cap Frin Envin Prin Tmpin hsh items hL hSS hTmb hcell hcc hcapc hcapcc hcapi
+        hCO hob hFs hFi hnd hit his hil hid hen hdj hsb ob sr hobsr P hEn (g + 1 + (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]).size)
+        (fun k z hk => by have := hB k z hk; simpa [Nat.add_assoc] using this) x2 hpc hstab ⟨g1, n2, n3, g4, n5, d6, d7, d8⟩ hsr hr hobl
+    exact ⟨y, gy, by simpa [Nat.add_assoc] using py, hr1, hob', hoT, hh, hsp, hstk⟩
+
+#print axioms callNestQ_ok
+
 end SirZH
