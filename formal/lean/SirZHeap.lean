@@ -46,6 +46,7 @@
     仮定: 元と先が重ならない・桁あふれなし。
   * `copyLoopSN_ok`・`copyBytesNCode`・`copyBytesN_ok`(`copy_bytes` の `narrow`): ascii の元を utf32 の先へ(`ldrb w13,[x11,x14]; str w13,[x9,x14,lsl #2]`。`ldrS 0`・`strS 2`)。
     先の `i` 文字目の 4 バイトは「元の 1 バイト,0,0,0」(`wrb_nar`)、`cur` は `dst + len × 4` に進む。元と先が重ならない・桁あふれなし。
+  * `build_ok`(`gen_build_str` の連結全体: 文字列・文字の項): 初期化 `tot := 0` → 数える段(`cnt_ok`: 文字列は `tot += 長さ`、文字は 0 なら飛ばし `tot += 1`、文字の値は `cc` のセルに預ける) → 入る個数の判定(`ldr tot; ldr slim; cmp; b.hi fail`) → `cur := dest` → 書く段(`wr_ok`: 文字列は `copy_bytes`、文字は `blockS`) → 結果(`x0 = dest`、`x1 = (cur - dest) >> sh`、`b done`)。入るとき(`cnt ≤ slim`)は `x0 = dest`・`x1 = cnt`・`dest` から `cnt × w` バイトが `outB`(項を並べたバイト列)・他のバイトは元のまま。入らないとき(`slim < cnt`)は `x0 = x1 = 0`・バイトは元のまま。`I3.subR` を追加。数の項・ビルダ呼びの項は未対応。
   * 範囲: 累積 1 つ。文字列の `commit_grow`(U+0000 を飛ばす append)、複数の累積、`ringcall`(`.rec` を通る関数をまたいだ累積)、
     `gen_copy_result` の呼び出し側との接続(`sign_asm.py` が出す実際の関数の並び)。
 -/
@@ -79,6 +80,7 @@ inductive I3
   | ldrN (d a : Nat) (n : Nat)         -- ldr xd, [xa, #-n]
   | strP (d a : Nat) (n : Nat)         -- str xd, [xa, #n]
   | addR (d a b : Nat)                 -- add xd, xa, xb
+  | subR (d a b : Nat)                 -- sub xd, xa, xb(旗は変えない)
   | cmpH (a b : Nat)                   -- cmp xa, xb(続く `b.hi` が読む: 旗は「xa > xb(符号なし)」)
   | bhi (t : Nat)                      -- b.hi(旗なら今の命令から t 先へ。前向き)
   | ldrS (sh d a i : Nat)              -- ascii(sh=0): ldrb wd,[xa,xi] / utf32(sh=2): ldr wd,[xa,xi,lsl #2]
@@ -115,6 +117,7 @@ def step3 (i : I3) (x : HSt) : HSt :=
   | .ldrN d a n => { x with s := { (s.set d (x.h ((s.r a - BitVec.ofNat 64 n).toNat / 8))) with pc := s.pc + 1 } }
   | .strP d a n => { x with h := fun k => if k = (s.r a + BitVec.ofNat 64 n).toNat / 8 then s.r d else x.h k, s := { s with pc := s.pc + 1 } }
   | .addR d a b => { x with s := { (s.set d (s.r a + s.r b)) with pc := s.pc + 1 } }
+  | .subR d a b => { x with s := { (s.set d (s.r a - s.r b)) with pc := s.pc + 1 } }
   | .cmpH a b => { x with c := decide ((s.r b).toNat < (s.r a).toNat), s := { s with pc := s.pc + 1 } }
   | .bhi t => if x.c then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
   | .ldrS sh d a i => { x with s := { (s.set d (BitVec.ofNat 64 (rdb x.hb (s.r a + (s.r i <<< sh)).toNat (2 ^ sh)))) with pc := s.pc + 1 } }
@@ -4677,6 +4680,819 @@ theorem copyBytesN_ok (P : Array I3) (b cur : Nat)
 
 
 
+/-! ### `gen_build_str`: 文字列・文字の連結(数・呼びの項は別) -/
+
+/-- 並べる項: 文字列(読み込みのコード `ld` が `x11` = 先頭・`x12` = 長さ を置く)・文字(`ld` が `x0` に文字を置く。値は `cc` のセルに預ける) -/
+inductive BIt
+  | str (ld : Array I3) (src len : W)
+  | chr (ld : Array I3) (cc : Nat) (ch : W)
+
+def BIt.ld : BIt → Array I3
+  | .str ld _ _ => ld
+  | .chr ld _ _ => ld
+
+/-- 項の読み込みコードの契約: どこに置かれても、`m`・`h`・`hb`・`sp`・`lr`・`stk` を変えずに、`x11`/`x12`(文字なら `x0`)へ値を置いて抜ける -/
+def LdOk : BIt → Prop
+  | .str ld s l => ∀ (P : Array I3) (b : Nat), (∀ k z, ld[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + ld.size ∧ y.s.r 11 = s ∧ y.s.r 12 = l ∧ y.s.m = x.s.m ∧ y.h = x.h ∧ y.hb = x.hb ∧
+        y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk
+  | .chr ld _ c => ∀ (P : Array I3) (b : Nat), (∀ k z, ld[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + ld.size ∧ y.s.r 0 = c ∧ y.s.m = x.s.m ∧ y.h = x.h ∧ y.hb = x.hb ∧
+        y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk
+
+/-- 数える段の 1 項: 文字列は長さを足す。文字は値をセルに預け、0(`__`)でなければ 1 を足す -/
+def cntBlk (tot : Nat) : BIt → Array I3
+  | .str ld _ _ => ld ++ #[bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
+  | .chr ld cc _ => ld ++ #[bb (I.str 0 cc), I3.cbzI 0 4, bb (I.ldr 9 tot), I3.addI 9 9 1, bb (I.str 9 tot)]
+
+def cntCode (tot : Nat) : List BIt → Array I3
+  | [] => #[]
+  | it :: r => cntBlk tot it ++ cntCode tot r
+
+/-- 書く段の 1 項: 文字列は `copy_bytes`(読み込みをもう一度)、文字は預けた値を `blockS` で書く -/
+def wrBlk (sh scur : Nat) : BIt → Array I3
+  | .str ld _ _ => ld ++ copyBytesCode sh scur
+  | .chr _ cc _ => (blockS sh scur cc).toArray
+
+def wrCode (sh scur : Nat) : List BIt → Array I3
+  | [] => #[]
+  | it :: r => wrBlk sh scur it ++ wrCode sh scur r
+
+/-- 要る長さ(文字単位): 文字列は長さ、文字は 0 なら 0・さもなくば 1 -/
+def cnt : List BIt → Nat
+  | [] => 0
+  | .str _ _ l :: r => l.toNat + cnt r
+  | .chr _ _ c :: r => (if c = 0 then 0 else 1) + cnt r
+
+/-- 文字を預けるセルの更新 -/
+def ccUpd : List BIt → (Nat → W) → (Nat → W)
+  | [], m => m
+  | .str _ _ _ :: r, m => ccUpd r m
+  | .chr _ cc c :: r, m => ccUpd r (fun j => if j = cc then c else m j)
+
+theorem hP_split {P : Array I3} {b : Nat} {X Y : Array I3}
+    (h : ∀ k z, (X ++ Y)[k]? = some z → P[b + k]? = some z) :
+    (∀ k z, X[k]? = some z → P[b + k]? = some z) ∧ (∀ k z, Y[k]? = some z → P[b + X.size + k]? = some z) := by
+  constructor
+  · intro k z hz
+    have hk : k < X.size := by
+      cases Nat.lt_or_ge k X.size with
+      | inl h' => exact h'
+      | inr h' => rw [Array.getElem?_eq_none h'] at hz; cases hz
+    exact h k z (by rw [arr_left _ _ _ hk]; exact hz)
+  · intro k z hz
+    have := h (X.size + k) z (by rw [arr_right]; exact hz)
+    rwa [← Nat.add_assoc] at this
+
+theorem s3_addR (d a c : Nat) (x : HSt) : step3 (I3.addR d a c) x =
+    { x with s := { (x.s.set d (x.s.r a + x.s.r c)) with pc := x.s.pc + 1 } } := rfl
+
+theorem s3_subR (d a c : Nat) (x : HSt) : step3 (I3.subR d a c) x =
+    { x with s := { (x.s.set d (x.s.r a - x.s.r c)) with pc := x.s.pc + 1 } } := rfl
+
+theorem s3_addI (d a n : Nat) (x : HSt) : step3 (I3.addI d a n) x =
+    { x with s := { (x.s.set d (x.s.r a + BitVec.ofNat 64 n)) with pc := x.s.pc + 1 } } := rfl
+
+theorem s3_str' (a k : Nat) (x : HSt) : step3 (bb (I.str a k)) x =
+    { x with s := { x.s with m := fun i => if i = k then x.s.r a else x.s.m i, pc := x.s.pc + 1 } } := by
+  simp [bb, step3, step2, step]
+
+theorem ccUpd_ne (tot : Nat) : ∀ (items : List BIt) (m m' : Nat → W), (∀ j, j ≠ tot → m j = m' j) →
+    ∀ j, j ≠ tot → ccUpd items m j = ccUpd items m' j := by
+  intro items
+  induction items with
+  | nil => intro m m' h j hj; exact h j hj
+  | cons it rest ih =>
+      intro m m' h j hj
+      cases it with
+      | str ld s l => exact ih m m' h j hj
+      | chr ld cc c =>
+          exact ih _ _ (fun j' hj' => by simp [h j' hj']) j hj
+
+theorem cntCode_size (tot : Nat) (it : BIt) (rest : List BIt) :
+    (cntCode tot (it :: rest)).size = (cntBlk tot it).size + (cntCode tot rest).size := by
+  simp [cntCode]
+
+theorem cnt_ok (tot : Nat) (P : Array I3) :
+    ∀ (items : List BIt) (b : Nat), (∀ k z, (cntCode tot items)[k]? = some z → P[b + k]? = some z) →
+    (∀ it ∈ items, LdOk it) → (∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot) →
+    ∀ x : HSt, x.s.pc = b → (x.s.m tot).toNat + cnt items < 2 ^ 64 →
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (cntCode tot items).size ∧ (y.s.m tot).toNat = (x.s.m tot).toNat + cnt items ∧
+      (∀ j, j ≠ tot → y.s.m j = ccUpd items x.s.m j) ∧ y.h = x.h ∧ y.hb = x.hb ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧
+      y.s.stk = x.s.stk := by
+  intro items
+  induction items with
+  | nil =>
+      intro b hP hL hw x hpc hT
+      exact ⟨x, Steps3.refl _, by simp [cntCode, hpc], by simp [cnt], fun j _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | cons it rest ih =>
+      intro b hP hL hw x hpc hT
+      obtain ⟨hb1, hb2⟩ := hP_split hP
+      have hLr : ∀ it' ∈ rest, LdOk it' := fun it' h => hL it' (List.mem_cons_of_mem _ h)
+      have hwr : ∀ ld cc c, BIt.chr ld cc c ∈ rest → cc ≠ tot := fun ld cc c h => hw ld cc c (List.mem_cons_of_mem _ h)
+      have hLit : LdOk it := hL it (List.mem_cons_self ..)
+      cases it with
+      | str ld s l =>
+          simp only [cntBlk] at hb1 hb2 hLit
+          obtain ⟨hl1, hl2⟩ := hP_split hb1
+          obtain ⟨y1, g1, p1, r11, r12, m1, h1, hb1', sp1, l1, k1⟩ := hLit P b hl1 x hpc
+          simp only [cnt] at hT
+          obtain ⟨t1, ht1⟩ : ∃ t1, t1 = step3 (bb (I.ldr 9 tot)) y1 := ⟨_, rfl⟩
+          obtain ⟨t2, ht2⟩ : ∃ t2, t2 = step3 (I3.addR 9 9 12) t1 := ⟨_, rfl⟩
+          obtain ⟨t3, ht3⟩ : ∃ t3, t3 = step3 (bb (I.str 9 tot)) t2 := ⟨_, rfl⟩
+          have e1 : t1 = { y1 with s := { (y1.s.set 9 (y1.s.m tot)) with pc := y1.s.pc + 1 } } := by rw [ht1]; exact s3_ldr 9 tot y1
+          have e2 : t2 = { t1 with s := { (t1.s.set 9 (t1.s.r 9 + t1.s.r 12)) with pc := t1.s.pc + 1 } } := by rw [ht2, s3_addR]
+          have e3 : t3 = { t2 with s := { t2.s with m := fun i => if i = tot then t2.s.r 9 else t2.s.m i, pc := t2.s.pc + 1 } } := by
+            rw [ht3, s3_str']
+          have pt1 : t1.s.pc = b + ld.size + 1 := by rw [e1]; simp [p1]
+          have pt2 : t2.s.pc = b + ld.size + 2 := by rw [e2]; simp [pt1]
+          have pt3 : t3.s.pc = b + ld.size + 3 := by rw [e3]; simp [pt2]
+          have g2 : Steps3 P y1 t3 := by
+            refine Steps3.go' _ (b + ld.size) p1 (by simpa using hl2 0 _ rfl) ?_
+            rw [← ht1]
+            refine Steps3.go' _ (b + ld.size + 1) pt1 (by simpa using hl2 1 _ rfl) ?_
+            rw [← ht2]
+            refine Steps3.go' _ (b + ld.size + 2) pt2 (by simpa using hl2 2 _ rfl) ?_
+            rw [← ht3]; exact Steps3.refl _
+          have t1m : t1.s.m = x.s.m := by rw [e1]; simpa [St.set] using m1
+          have t1r9 : t1.s.r 9 = x.s.m tot := by rw [e1]; simp [St.set, m1]
+          have t1r12 : t1.s.r 12 = l := by rw [e1]; simpa [St.set] using r12
+          have t2m : t2.s.m = x.s.m := by rw [e2]; simpa [St.set] using t1m
+          have t2r9 : t2.s.r 9 = x.s.m tot + l := by rw [e2]; simp [St.set, t1r9, t1r12]
+          have t3m : t3.s.m = fun i => if i = tot then x.s.m tot + l else x.s.m i := by
+            rw [e3]; funext i; simp [t2r9, t2m]
+          have hsum : (x.s.m tot + l).toNat = (x.s.m tot).toNat + l.toNat := by
+            rw [BitVec.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
+          have fh : t3.h = x.h := by rw [e3, e2, e1]; simpa using h1
+          have fb : t3.hb = x.hb := by rw [e3, e2, e1]; simpa using hb1'
+          have fs : t3.sp = x.sp := by rw [e3, e2, e1]; simpa using sp1
+          have fl : t3.s.lr = x.s.lr := by rw [e3, e2, e1]; simpa using l1
+          have fk : t3.s.stk = x.s.stk := by rw [e3, e2, e1]; simpa using k1
+          obtain ⟨y, gy, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := ih (b + (ld ++ #[bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]).size)
+            (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr t3
+            (by rw [pt3]; simp; omega) (by rw [t3m]; simp only [if_true, hsum]; omega)
+          refine ⟨y, g1.trans (g2.trans gy), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [ypc, cntCode_size]; simp [cntBlk]; omega
+          · have ht : (t3.s.m tot).toNat = (x.s.m tot).toNat + l.toNat := by rw [t3m]; simp only [if_true]; exact hsum
+            rw [ytot, ht]; simp [cnt]; omega
+          · intro j hj
+            rw [ym j hj]
+            simp only [ccUpd]
+            exact ccUpd_ne tot rest _ _ (fun j' hj' => by rw [t3m]; simp [hj']) j hj
+          · rw [yh, fh]
+          · rw [yb, fb]
+          · rw [ysp, fs]
+          · rw [ylr, fl]
+          · rw [ystk, fk]
+      | chr ld cc c =>
+          simp only [cntBlk] at hb1 hb2 hLit
+          obtain ⟨hl1, hl2⟩ := hP_split hb1
+          obtain ⟨y1, g1, p1, r0, m1, h1, hb1', sp1, l1, k1⟩ := hLit P b hl1 x hpc
+          have hcc : cc ≠ tot := hw ld cc c (List.mem_cons_self ..)
+          simp only [cnt] at hT
+          obtain ⟨t1, ht1⟩ : ∃ t1, t1 = step3 (bb (I.str 0 cc)) y1 := ⟨_, rfl⟩
+          have e1 : t1 = { y1 with s := { y1.s with m := fun i => if i = cc then y1.s.r 0 else y1.s.m i, pc := y1.s.pc + 1 } } := by
+            rw [ht1, s3_str']
+          have pt1 : t1.s.pc = b + ld.size + 1 := by rw [e1]; simp [p1]
+          have t1r0 : t1.s.r 0 = c := by rw [e1]; simpa using r0
+          have t1m : t1.s.m = fun i => if i = cc then c else x.s.m i := by rw [e1]; funext i; simp [r0, m1]
+          have t1tot : t1.s.m tot = x.s.m tot := by rw [t1m]; simp [hcc.symm]
+          have fh1 : t1.h = x.h := by rw [e1]; simpa using h1
+          have fb1 : t1.hb = x.hb := by rw [e1]; simpa using hb1'
+          have fs1 : t1.sp = x.sp := by rw [e1]; simpa using sp1
+          have fl1 : t1.s.lr = x.s.lr := by rw [e1]; simpa using l1
+          have fk1 : t1.s.stk = x.s.stk := by rw [e1]; simpa using k1
+          obtain ⟨t2, ht2⟩ : ∃ t2, t2 = step3 (I3.cbzI 0 4) t1 := ⟨_, rfl⟩
+          by_cases hc0 : c = 0
+          · have e2 : t2 = { t1 with s := { t1.s with pc := t1.s.pc + 4 } } := by rw [ht2]; simp [step3, t1r0, hc0]
+            have g2 : Steps3 P y1 t2 := by
+              refine Steps3.go' _ (b + ld.size) p1 (by simpa using hl2 0 _ rfl) ?_
+              rw [← ht1]
+              refine Steps3.go' _ (b + ld.size + 1) pt1 (by simpa using hl2 1 _ rfl) ?_
+              rw [← ht2]; exact Steps3.refl _
+            have pt2 : t2.s.pc = b + ld.size + 5 := by rw [e2]; simp [pt1]
+            have t2m : t2.s.m = fun i => if i = cc then c else x.s.m i := by rw [e2]; simpa using t1m
+            obtain ⟨y, gy, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := ih (b + (ld ++ #[bb (I.str 0 cc), I3.cbzI 0 4, bb (I.ldr 9 tot), I3.addI 9 9 1, bb (I.str 9 tot)]).size)
+              (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr t2
+              (by rw [pt2]; simp; omega) (by rw [t2m]; simp [hcc.symm, hc0] at hT ⊢; omega)
+            refine ⟨y, g1.trans (g2.trans gy), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            · rw [ypc, cntCode_size]; simp [cntBlk]; omega
+            · rw [ytot, t2m]; simp [hcc.symm, hc0, cnt]
+            · intro j hj
+              rw [ym j hj]
+              simp only [ccUpd]
+              rw [t2m]
+            · rw [yh, e2]; simpa using fh1
+            · rw [yb, e2]; simpa using fb1
+            · rw [ysp, e2]; simpa using fs1
+            · rw [ylr, e2]; simpa using fl1
+            · rw [ystk, e2]; simpa using fk1
+          · have e2 : t2 = { t1 with s := { t1.s with pc := t1.s.pc + 1 } } := by
+              rw [ht2]; simp [step3, t1r0]; exact hc0
+            obtain ⟨t3, ht3⟩ : ∃ t3, t3 = step3 (bb (I.ldr 9 tot)) t2 := ⟨_, rfl⟩
+            obtain ⟨t4, ht4⟩ : ∃ t4, t4 = step3 (I3.addI 9 9 1) t3 := ⟨_, rfl⟩
+            obtain ⟨t5, ht5⟩ : ∃ t5, t5 = step3 (bb (I.str 9 tot)) t4 := ⟨_, rfl⟩
+            have pt2 : t2.s.pc = b + ld.size + 2 := by rw [e2]; simp [pt1]
+            have e3 : t3 = { t2 with s := { (t2.s.set 9 (t2.s.m tot)) with pc := t2.s.pc + 1 } } := by rw [ht3]; exact s3_ldr 9 tot t2
+            have e4 : t4 = { t3 with s := { (t3.s.set 9 (t3.s.r 9 + BitVec.ofNat 64 1)) with pc := t3.s.pc + 1 } } := by rw [ht4, s3_addI]
+            have e5 : t5 = { t4 with s := { t4.s with m := fun i => if i = tot then t4.s.r 9 else t4.s.m i, pc := t4.s.pc + 1 } } := by
+              rw [ht5, s3_str']
+            have pt3 : t3.s.pc = b + ld.size + 3 := by rw [e3]; simp [pt2]
+            have pt4 : t4.s.pc = b + ld.size + 4 := by rw [e4]; simp [pt3]
+            have pt5 : t5.s.pc = b + ld.size + 5 := by rw [e5]; simp [pt4]
+            have g2 : Steps3 P y1 t5 := by
+              refine Steps3.go' _ (b + ld.size) p1 (by simpa using hl2 0 _ rfl) ?_
+              rw [← ht1]
+              refine Steps3.go' _ (b + ld.size + 1) pt1 (by simpa using hl2 1 _ rfl) ?_
+              rw [← ht2]
+              refine Steps3.go' _ (b + ld.size + 2) pt2 (by simpa using hl2 2 _ rfl) ?_
+              rw [← ht3]
+              refine Steps3.go' _ (b + ld.size + 3) pt3 (by simpa using hl2 3 _ rfl) ?_
+              rw [← ht4]
+              refine Steps3.go' _ (b + ld.size + 4) pt4 (by simpa using hl2 4 _ rfl) ?_
+              rw [← ht5]; exact Steps3.refl _
+            have t2m : t2.s.m = t1.s.m := by rw [e2]
+            have t3m : t3.s.m = t1.s.m := by rw [e3]; simpa [St.set] using t2m
+            have t3r9 : t3.s.r 9 = x.s.m tot := by rw [e3]; simp [St.set, t2m, t1tot]
+            have t4r9 : t4.s.r 9 = x.s.m tot + BitVec.ofNat 64 1 := by rw [e4]; simp [St.set, t3r9]
+            have t4m : t4.s.m = t1.s.m := by rw [e4]; simpa [St.set] using t3m
+            have t5m : t5.s.m = fun i => if i = tot then x.s.m tot + BitVec.ofNat 64 1 else t1.s.m i := by
+              rw [e5]; funext i; simp [t4r9, t4m]
+            have hc0' : (if c = 0 then 0 else 1) = 1 := if_neg hc0
+            rw [hc0'] at hT
+            have hsum : (x.s.m tot + BitVec.ofNat 64 1).toNat = (x.s.m tot).toNat + 1 := by
+              rw [BitVec.toNat_add]; simp [BitVec.toNat_ofNat]; omega
+            have fh : t5.h = x.h := by rw [e5, e4, e3, e2]; simpa using fh1
+            have fb : t5.hb = x.hb := by rw [e5, e4, e3, e2]; simpa using fb1
+            have fs : t5.sp = x.sp := by rw [e5, e4, e3, e2]; simpa using fs1
+            have fl : t5.s.lr = x.s.lr := by rw [e5, e4, e3, e2]; simpa using fl1
+            have fk : t5.s.stk = x.s.stk := by rw [e5, e4, e3, e2]; simpa using fk1
+            have ht : (t5.s.m tot).toNat = (x.s.m tot).toNat + 1 := by rw [t5m]; simp only [if_true]; exact hsum
+            obtain ⟨y, gy, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := ih (b + (ld ++ #[bb (I.str 0 cc), I3.cbzI 0 4, bb (I.ldr 9 tot), I3.addI 9 9 1, bb (I.str 9 tot)]).size)
+              (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr t5
+              (by rw [pt5]; simp; omega) (by omega)
+            refine ⟨y, g1.trans (g2.trans gy), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            · rw [ypc, cntCode_size]; simp [cntBlk]; omega
+            · rw [ytot, ht]; simp only [cnt]; rw [hc0']; omega
+            · intro j hj
+              rw [ym j hj]
+              simp only [ccUpd]
+              exact ccUpd_ne tot rest _ _ (fun j' hj' => by rw [t5m, t1m]; simp [hj']) j hj
+            · rw [yh, fh]
+            · rw [yb, fb]
+            · rw [ysp, fs]
+            · rw [ylr, fl]
+            · rw [ystk, fk]
+
+/-- 1 項が書く(元の `hb` を見て決まる)バイト列 -/
+def unitBytes (sh : Nat) (hb : Nat → BitVec 8) : BIt → List (BitVec 8)
+  | .str _ s l => (List.range (l.toNat * 2 ^ sh)).map (fun j => hb (s.toNat + j))
+  | .chr _ _ c => if c = 0 then [] else (List.range (2 ^ sh)).map (fun k => BitVec.ofNat 8 (c.toNat / 256 ^ k))
+
+def outB (sh : Nat) (hb : Nat → BitVec 8) : List BIt → List (BitVec 8)
+  | [] => []
+  | it :: r => unitBytes sh hb it ++ outB sh hb r
+
+theorem unitBytes_len (sh : Nat) (hb : Nat → BitVec 8) (it : BIt) :
+    (unitBytes sh hb it).length = (cnt [it]) * 2 ^ sh := by
+  cases it with
+  | str ld s l => simp [unitBytes, cnt]
+  | chr ld cc c =>
+      by_cases h : c = 0
+      · simp [unitBytes, cnt, h]
+      · simp only [unitBytes, cnt, if_neg h]; simp
+
+theorem outB_len (sh : Nat) (hb : Nat → BitVec 8) : ∀ items, (outB sh hb items).length = cnt items * 2 ^ sh := by
+  intro items
+  induction items with
+  | nil => simp [outB, cnt]
+  | cons it rest ih =>
+      have h1 := unitBytes_len sh hb it
+      simp only [outB, List.length_append, ih]
+      rw [h1]
+      cases it with
+      | str ld s l => simp [cnt, Nat.add_mul]
+      | chr ld cc c =>
+          by_cases h : c = 0
+          · simp [cnt, h, Nat.add_mul]
+          · simp only [cnt, if_neg h]; simp [Nat.add_mul]
+
+theorem outB_congr (sh : Nat) (hb hb' : Nat → BitVec 8) : ∀ items : List BIt,
+    (∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → hb' (s.toNat + j) = hb (s.toNat + j)) →
+    outB sh hb' items = outB sh hb items := by
+  intro items
+  induction items with
+  | nil => intro _; rfl
+  | cons it rest ih =>
+      intro h
+      simp only [outB]
+      rw [ih (fun ld s l hm => h ld s l (List.mem_cons_of_mem _ hm))]
+      congr 1
+      cases it with
+      | str ld s l =>
+          simp only [unitBytes]
+          apply List.map_congr_left
+          intro j hj
+          exact h ld s l (List.mem_cons_self ..) j (by simpa using hj)
+      | chr ld cc c => rfl
+
+theorem wrCode_size (sh scur : Nat) (it : BIt) (rest : List BIt) :
+    (wrCode sh scur (it :: rest)).size = (wrBlk sh scur it).size + (wrCode sh scur rest).size := by
+  simp [wrCode]
+
+theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) :
+    ∀ (items : List BIt) (b : Nat), (∀ k z, (wrCode sh scur items)[k]? = some z → P[b + k]? = some z) →
+    (∀ it ∈ items, LdOk it) → (∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ scur) →
+    ∀ x : HSt, x.s.pc = b → (∀ ld cc c, BIt.chr ld cc c ∈ items → x.s.m cc = c) →
+    (x.s.m scur).toNat + (cnt items + 1) * w < 2 ^ 64 →
+    (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * w < 2 ^ 64 ∧
+        ((x.s.m scur).toNat + cnt items * w ≤ s.toNat ∨ s.toNat + l.toNat * w ≤ (x.s.m scur).toNat)) →
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (wrCode sh scur items).size ∧
+      (y.s.m scur).toNat = (x.s.m scur).toNat + cnt items * w ∧ (∀ j, j ≠ scur → y.s.m j = x.s.m j) ∧
+      (∀ j, j < cnt items * w → (outB sh x.hb items)[j]? = some (y.hb ((x.s.m scur).toNat + j))) ∧
+      (∀ k, (∀ j, j < cnt items * w → k ≠ (x.s.m scur).toNat + j) → y.hb k = x.hb k) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  intro items
+  induction items with
+  | nil =>
+      intro b hP hL hw' x hpc hcc hD hdis
+      exact ⟨x, Steps3.refl _, by simp [wrCode, hpc], by simp [cnt], fun j _ => rfl, fun j hj => by simp [cnt] at hj,
+        fun k _ => rfl, rfl, rfl, rfl, rfl⟩
+  | cons it rest ih =>
+      intro b hP hL hw' x hpc hcc hD hdis
+      obtain ⟨hb1, hb2⟩ := hP_split hP
+      have hLr : ∀ it' ∈ rest, LdOk it' := fun it' h => hL it' (List.mem_cons_of_mem _ h)
+      have hwr : ∀ ld cc c, BIt.chr ld cc c ∈ rest → cc ≠ scur := fun ld cc c h => hw' ld cc c (List.mem_cons_of_mem _ h)
+      have hLit : LdOk it := hL it (List.mem_cons_self ..)
+      cases it with
+      | str ld s l =>
+          simp only [wrBlk] at hb1 hb2
+          obtain ⟨hl1, hl2⟩ := hP_split hb1
+          obtain ⟨y1, g1, p1, r11, r12, m1, h1, hb1', sp1, l1, k1⟩ := hLit P b hl1 x hpc
+          have hcn : cnt (BIt.str ld s l :: rest) = l.toNat + cnt rest := rfl
+          rw [hcn] at hD hdis
+          have hds := hdis ld s l (List.mem_cons_self ..)
+          have hm : (l.toNat + cnt rest + 1) * w = l.toNat * w + (cnt rest + 1) * w := by rw [Nat.add_assoc, Nat.add_mul]
+          have hm2 : (l.toNat + cnt rest) * w = l.toNat * w + cnt rest * w := Nat.add_mul ..
+          rw [hm] at hD
+          obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9⟩ := copyBytes_ok P (b + ld.size) sh w scur hw hw0 hrd hl2 y1 p1
+            (by rw [r11, r12]; exact hds.1) (by rw [m1, r12]; omega)
+            (by rw [m1, r11, r12]; rcases hds.2 with h | h
+                · left; rw [hm2] at h; omega
+                · right; exact h)
+          simp only [r11, r12, m1] at q2 q3 q4 q5
+          have hxcc : ∀ ld' cc c, BIt.chr ld' cc c ∈ rest → y2.s.m cc = c := fun ld' cc c hm' => by
+            rw [q3 cc (hwr ld' cc c hm')]; exact hcc ld' cc c (List.mem_cons_of_mem _ hm')
+          have hpc2 : y2.s.pc = b + (ld ++ copyBytesCode sh scur).size := by
+            rw [q1]; simp [copyBytesCode_size]; omega
+          obtain ⟨y, gy, ypc, ym1, ym2, yb1, yb2, yh, ysp, ylr, ystk⟩ := ih (b + (ld ++ copyBytesCode sh scur).size)
+            (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr y2 hpc2 hxcc
+            (by rw [q2]; omega)
+            (fun ld' s' l' hm' => by
+              obtain ⟨hh1, hh2⟩ := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
+              refine ⟨hh1, ?_⟩
+              rw [q2]
+              rcases hh2 with h | h
+              · left; omega
+              · right; omega)
+          have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → y2.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
+            intro ld' s' l' hm' jj hjj
+            rw [hw] at hjj
+            obtain ⟨hh1, hh2⟩ := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
+            rw [q5 (s'.toNat + jj) (by intro j' hj'; rcases hh2 with h | h <;> omega), hb1']
+          have hlen : (unitBytes sh x.hb (BIt.str ld s l)).length = l.toNat * w := by simp [unitBytes, hw]
+          refine ⟨y, g1.trans (g2.trans gy), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [ypc, wrCode_size]; simp [wrBlk, copyBytesCode_size]; omega
+          · rw [ym1, q2, hcn]; omega
+          · intro j hj; rw [ym2 j hj, q3 j hj]
+          · intro j hj
+            rw [hcn] at hj
+            simp only [outB]
+            by_cases hjl : j < l.toNat * w
+            · rw [List.getElem?_append_left (by rw [hlen]; exact hjl)]
+              have hb3 := yb2 ((x.s.m scur).toNat + j) (by intro j' hj'; rw [q2]; omega)
+              rw [hb3, q4 j hjl, hb1']
+              simp [unitBytes, hw, hjl]
+            · rw [List.getElem?_append_right (by rw [hlen]; omega), hlen]
+              have h5 := yb1 (j - l.toNat * w) (by omega)
+              rw [outB_congr sh x.hb y2.hb rest hsrc_ok] at h5
+              rw [h5, q2]
+              congr 2; omega
+          · intro k hk
+            rw [hcn] at hk
+            rw [yb2 k (by intro j' hj'; rw [q2]; exact hk (l.toNat * w + j') (by omega) |> fun h => by omega),
+              q5 k (by intro j hj; exact hk j (by omega)), hb1']
+          · rw [yh, q6, h1]
+          · rw [ysp, q7, sp1]
+          · rw [ylr, q8, l1]
+          · rw [ystk, q9, k1]
+      | chr ld cc c =>
+          simp only [wrBlk] at hb1 hb2
+          have hccne : cc ≠ scur := hw' ld cc c (List.mem_cons_self ..)
+          have hxc : x.s.m cc = c := hcc ld cc c (List.mem_cons_self ..)
+          have hmul : ∀ n : Nat, (n + 1) * w = n * w + w := fun n => by rw [Nat.add_mul]; simp
+          have hq : (x.s.m scur).toNat + w < 2 ^ 64 := by
+            have := hmul (cnt (BIt.chr ld cc c :: rest)); omega
+          obtain ⟨y1, g1, p1, h1, sp1, l1, k1, m1, hz1, hnz1⟩ := blk_ok P b sh w scur cc hw
+            (fun k hk => hb1 k _ (by simp [hk, blockS])) x hpc hccne hq
+          have hrm : ∀ j, j ≠ scur → y1.s.m j = x.s.m j := m1
+          have hxcc : ∀ ld' cc' c', BIt.chr ld' cc' c' ∈ rest → y1.s.m cc' = c' := fun ld' cc' c' hm' => by
+            rw [m1 cc' (hwr ld' cc' c' hm')]; exact hcc ld' cc' c' (List.mem_cons_of_mem _ hm')
+          have hpc1 : y1.s.pc = b + (wrBlk sh scur (BIt.chr ld cc c)).size := by
+            rw [p1]; simp [wrBlk, blockS]
+          by_cases hc0 : c = 0
+          · have hz : (x.s.m cc).toNat = 0 := by rw [hxc, hc0]; rfl
+            obtain ⟨hbq, hmq⟩ := hz1 hz
+            have hcn : cnt (BIt.chr ld cc c :: rest) = cnt rest := by simp only [cnt]; rw [if_pos hc0]; omega
+            rw [hcn] at hD hdis
+            obtain ⟨y, gy, ypc, ym1, ym2, yb1, yb2, yh, ysp, ylr, ystk⟩ := ih (b + (wrBlk sh scur (BIt.chr ld cc c)).size)
+              (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr y1 hpc1 hxcc
+              (by rw [hmq]; have := hmul (cnt rest); omega)
+              (fun ld' s' l' hm' => by
+                have := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
+                rw [hmq]; exact this)
+            refine ⟨y, g1.trans gy, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            · rw [ypc, wrCode_size]; omega
+            · rw [ym1, hmq, hcn]
+            · intro j hj; rw [ym2 j hj, m1 j hj]
+            · intro j hj
+              rw [hcn] at hj
+              have := yb1 j hj
+              rw [hbq, hmq] at this
+              simp only [outB, unitBytes, if_pos hc0, List.nil_append]
+              exact this
+            · intro k hk
+              rw [hcn] at hk
+              rw [yb2 k (by intro j hj; rw [hmq]; exact hk j hj), hbq]
+            · rw [yh, h1]
+            · rw [ysp, sp1]
+            · rw [ylr, l1]
+            · rw [ystk, k1]
+          · have hz : (x.s.m cc).toNat ≠ 0 := by
+              rw [hxc]; intro h; apply hc0; exact BitVec.eq_of_toNat_eq (by simpa using h)
+            obtain ⟨hbq, hmq⟩ := hnz1 hz
+            rw [hxc] at hbq
+            have hcn : cnt (BIt.chr ld cc c :: rest) = 1 + cnt rest := by simp only [cnt]; rw [if_neg hc0]
+            rw [hcn] at hD hdis
+            have hm1 : (1 + cnt rest + 1) * w = w + (cnt rest + 1) * w := by
+              rw [show 1 + cnt rest + 1 = (cnt rest + 1) + 1 by omega, hmul]; omega
+            have hm2 : (1 + cnt rest) * w = w + cnt rest * w := by rw [Nat.add_mul]; simp
+            rw [hm1] at hD
+            obtain ⟨y, gy, ypc, ym1, ym2, yb1, yb2, yh, ysp, ylr, ystk⟩ := ih (b + (wrBlk sh scur (BIt.chr ld cc c)).size)
+              (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr y1 hpc1 hxcc
+              (by rw [hmq]; omega)
+              (fun ld' s' l' hm' => by
+                obtain ⟨hh1, hh2⟩ := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
+                refine ⟨hh1, ?_⟩
+                rw [hmq]
+                rcases hh2 with h | h
+                · left; rw [hm2] at h; omega
+                · right; omega)
+            have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → y1.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
+              intro ld' s' l' hm' jj hjj
+              rw [hw] at hjj
+              obtain ⟨hh1, hh2⟩ := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
+              rw [hbq]
+              unfold wrb
+              rw [if_neg]
+              intro hcn'
+              rcases hh2 with h | h <;> omega
+            refine ⟨y, g1.trans gy, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            · rw [ypc, wrCode_size]; omega
+            · rw [ym1, hmq, hcn]; omega
+            · intro j hj; rw [ym2 j hj, m1 j hj]
+            · intro j hj
+              rw [hcn, hm2] at hj
+              simp only [outB, unitBytes, if_neg hc0]
+              by_cases hjl : j < w
+              · rw [List.getElem?_append_left (by simp [hw]; omega)]
+                have hb3 := yb2 ((x.s.m scur).toNat + j) (by intro j' hj'; rw [hmq]; omega)
+                rw [hb3, hbq]
+                unfold wrb
+                rw [if_pos (by omega)]
+                simp [hw, hjl]
+              · rw [List.getElem?_append_right (by simp [hw]; omega)]
+                have h5 := yb1 (j - w) (by omega)
+                rw [outB_congr sh x.hb y1.hb rest hsrc_ok] at h5
+                simp only [List.length_map, List.length_range, hw]
+                rw [h5, hmq]
+                congr 2; omega
+            · intro k hk
+              rw [hcn, hm2] at hk
+              have hk1 : ∀ j, j < cnt rest * w → k ≠ (y1.s.m scur).toNat + j := by
+                intro j hj; rw [hmq]; exact hk (w + j) (by omega) |> fun h => by omega
+              rw [yb2 k hk1, hbq]
+              unfold wrb
+              rw [if_neg]
+              intro hh
+              exact hk (k - (x.s.m scur).toNat) (by omega) (by omega)
+            · rw [yh, h1]
+            · rw [ysp, sp1]
+            · rw [ylr, l1]
+            · rw [ystk, k1]
+
+/-- 文字を預けるセルの並び -/
+def ccs : List BIt → List Nat
+  | [] => []
+  | .str _ _ _ :: r => ccs r
+  | .chr _ cc _ :: r => cc :: ccs r
+
+theorem mem_ccs (items : List BIt) (ld : Array I3) (cc : Nat) (c : W) (h : BIt.chr ld cc c ∈ items) : cc ∈ ccs items := by
+  induction items with
+  | nil => cases h
+  | cons it rest ih =>
+      cases it with
+      | str l' s' n' =>
+          simp only [ccs]
+          rcases List.mem_cons.mp h with h | h
+          · cases h
+          · exact ih h
+      | chr l' cc' c' =>
+          simp only [ccs]
+          rcases List.mem_cons.mp h with h | h
+          · cases h; exact List.mem_cons_self ..
+          · exact List.mem_cons_of_mem _ (ih h)
+
+theorem ccUpd_other (items : List BIt) (m : Nat → W) (j : Nat) (h : j ∉ ccs items) : ccUpd items m j = m j := by
+  induction items generalizing m with
+  | nil => rfl
+  | cons it rest ih =>
+      cases it with
+      | str l' s' n' => exact ih m (by simpa [ccs] using h)
+      | chr l' cc' c' =>
+          simp only [ccs, List.mem_cons, not_or] at h
+          simp only [ccUpd]
+          rw [ih _ h.2]
+          simp [h.1]
+
+theorem ccUpd_chr (items : List BIt) : (ccs items).Nodup → ∀ (m : Nat → W) ld cc c, BIt.chr ld cc c ∈ items → ccUpd items m cc = c := by
+  induction items with
+  | nil => intro _ m ld cc c h; cases h
+  | cons it rest ih =>
+      intro hnd m ld cc c h
+      cases it with
+      | str l' s' n' =>
+          simp only [ccs] at hnd
+          simp only [ccUpd]
+          rcases List.mem_cons.mp h with h | h
+          · cases h
+          · exact ih hnd m ld cc c h
+      | chr l' cc' c' =>
+          simp only [ccs, List.nodup_cons] at hnd
+          simp only [ccUpd]
+          rcases List.mem_cons.mp h with h | h
+          · cases h
+            rw [ccUpd_other rest _ cc hnd.1]; simp
+          · exact ih hnd.2 _ ld cc c h
+
+def shiftBlk (sh : Nat) : Array I3 := if sh = 0 then #[] else #[I3.lsrI 1 1 sh]
+
+/-- `gen_build_str`(文字列・文字の項だけ)の全体: 要る長さを数える(文字は預ける)→ 置き場に入るか → 入るなら左から書く → `x0` = 先頭・`x1` = 文字数、
+入らなければ何も書かず `x0 = x1 = 0`(`__`) -/
+def buildCode (sh tot scur sdest slim : Nat) (items : List BIt) : Array I3 :=
+  #[bb (I.movi 9 0), bb (I.str 9 tot)] ++ (cntCode tot items ++
+    (#[bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10, I3.bhi ((wrCode sh scur items).size + (shiftBlk sh).size + 7)] ++
+    (#[bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ (wrCode sh scur items ++
+    (#[bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh ++
+    #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]))))))
+
+theorem at_pc {P : Array I3} {pc q : Nat} {z : I3} (h : P[q]? = some z) (e : q = pc) : P[pc]? = some z := e ▸ h
+
+theorem ccs_mem (items : List BIt) (cc : Nat) (h : cc ∈ ccs items) : ∃ ld c, BIt.chr ld cc c ∈ items := by
+  induction items with
+  | nil => cases h
+  | cons it rest ih =>
+      cases it with
+      | str l' s' n' =>
+          simp only [ccs] at h
+          obtain ⟨ld, c, hm⟩ := ih h
+          exact ⟨ld, c, List.mem_cons_of_mem _ hm⟩
+      | chr l' cc' c' =>
+          simp only [ccs, List.mem_cons] at h
+          rcases h with h | h
+          · subst h; exact ⟨l', c', List.mem_cons_self ..⟩
+          · obtain ⟨ld, c, hm⟩ := ih h
+            exact ⟨ld, c, List.mem_cons_of_mem _ hm⟩
+
+theorem ccs_notin (items : List BIt) (j : Nat) (h : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ j) : j ∉ ccs items := by
+  intro hj
+  obtain ⟨ld, c, hm⟩ := ccs_mem items j hj
+  exact h ld j c hm rfl
+
+theorem go1 {P : Array I3} {x : HSt} (i : I3) (k : Nat) (hk : x.s.pc = k) (h : P[k]? = some i) :
+    Steps3 P x (step3 i x) := Steps3.go' i k hk h (Steps3.refl _)
+
+theorem shift_ok (P : Array I3) (sh w : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2) (q : Nat)
+    (hS : ∀ k z, (shiftBlk sh)[k]? = some z → P[q + k]? = some z) (a : HSt) (hpc : a.s.pc = q) :
+    ∃ a' : HSt, Steps3 P a a' ∧ a'.s.pc = q + (shiftBlk sh).size ∧ a'.s.r 0 = a.s.r 0 ∧
+      (a'.s.r 1).toNat = (a.s.r 1).toNat / w ∧
+      a'.h = a.h ∧ a'.hb = a.hb ∧ a'.sp = a.sp ∧ a'.s.lr = a.s.lr ∧ a'.s.stk = a.s.stk := by
+  rcases hsh with rfl | rfl
+  · have : w = 1 := by simpa using hw.symm
+    subst this
+    exact ⟨a, Steps3.refl _, by simp [shiftBlk, hpc], rfl, by simp, rfl, rfl, rfl, rfl, rfl⟩
+  · have : w = 4 := by omega
+    subst this
+    refine ⟨step3 (I3.lsrI 1 1 2) a, go1 _ q hpc (by simpa [shiftBlk] using hS 0 _ (by simp [shiftBlk])), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [shiftBlk, step3, hpc]
+    · simp [step3, St.set]
+    · simp [step3, St.set, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    · simp [step3]
+    · simp [step3]
+    · simp [step3]
+    · simp [step3]
+
+theorem build_ok (P : Array I3) (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
+    (items : List BIt) (b : Nat)
+    (hP : ∀ k z, (buildCode sh tot scur sdest slim items)[k]? = some z → P[b + k]? = some z)
+    (hL : ∀ it ∈ items, LdOk it)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hnd : (ccs items).Nodup)
+    (x : HSt) (hpc : x.s.pc = b)
+    (hD : (x.s.m sdest).toNat + (cnt items + 1) * w < 2 ^ 64)
+    (hdis : ∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * w < 2 ^ 64 ∧
+        ((x.s.m sdest).toNat + cnt items * w ≤ s.toNat ∨ s.toNat + l.toNat * w ≤ (x.s.m sdest).toNat)) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim items).size ∧
+      (cnt items ≤ (x.s.m slim).toNat → y.s.r 0 = x.s.m sdest ∧ (y.s.r 1).toNat = cnt items ∧
+        (∀ j, j < cnt items * w → (outB sh x.hb items)[j]? = some (y.hb ((x.s.m sdest).toNat + j))) ∧
+        (∀ k, (∀ j, j < cnt items * w → k ≠ (x.s.m sdest).toNat + j) → y.hb k = x.hb k)) ∧
+      ((x.s.m slim).toNat < cnt items → y.s.r 0 = 0 ∧ y.s.r 1 = 0 ∧ y.hb = x.hb) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  have hw0 : 0 < w := by rw [← hw]; exact Nat.two_pow_pos sh
+  have hrd : w ≤ 4 := by rcases hsh with h | h <;> subst h <;> omega
+  obtain ⟨htS, htD, hcS, hcD⟩ := hcell
+  have hcle : cnt items ≤ cnt items * w := Nat.le_mul_of_pos_right _ hw0
+  have hmul : (cnt items + 1) * w = cnt items * w + w := by rw [Nat.add_mul]; simp
+  have hcnt64 : cnt items < 2 ^ 64 := by omega
+  have hcsz : (buildCode sh tot scur sdest slim items).size = (cntCode tot items).size + (wrCode sh scur items).size + (shiftBlk sh).size + 14 := by
+    simp [buildCode]; omega
+  unfold buildCode at hP
+  obtain ⟨hA, h1⟩ := hP_split hP
+  obtain ⟨hC, h2⟩ := hP_split h1
+  obtain ⟨hF, h3⟩ := hP_split h2
+  obtain ⟨hPre, h4⟩ := hP_split h3
+  obtain ⟨hW, h5⟩ := hP_split h4
+  obtain ⟨hR, h6⟩ := hP_split h5
+  obtain ⟨hS, hT⟩ := hP_split h6
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at h1 h2 h3 h4 h5 h6 hT hC hF hPre hW hR hS
+  obtain ⟨cs, hcs⟩ : ∃ cs, cs = (cntCode tot items).size := ⟨_, rfl⟩
+  obtain ⟨ws, hws⟩ : ∃ ws, ws = (wrCode sh scur items).size := ⟨_, rfl⟩
+  obtain ⟨ss, hss⟩ : ∃ ss, ss = (shiftBlk sh).size := ⟨_, rfl⟩
+  rw [← hcs, ← hws, ← hss] at hcsz
+  -- 初期化
+  obtain ⟨u1, hu1⟩ : ∃ u1, u1 = step3 (bb (I.movi 9 0)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ u2, u2 = step3 (bb (I.str 9 tot)) u1 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, step3, bb, step2, step, hpc]
+  have g1 : Steps3 P x u1 := by
+    rw [hu1]; exact Steps3.go' (bb (I.movi 9 0)) b hpc (by simpa using hA 0 _ (by simp)) (Steps3.refl _)
+  have g2 : Steps3 P u1 u2 := by
+    rw [hu2]; exact Steps3.go' (bb (I.str 9 tot)) (b + 1) pu1 (by simpa using hA 1 _ (by simp)) (Steps3.refl _)
+  have gi : Steps3 P x u2 := g1.trans g2
+  have pu2 : u2.s.pc = b + 2 := by simp [hu2, step3, bb, step2, step, hu1, hpc]
+  have u2m : u2.s.m = fun i => if i = tot then 0 else x.s.m i := by
+    funext i; simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have u2f : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.lr = x.s.lr ∧ u2.s.stk = x.s.stk := by
+    simp [hu2, hu1, step3, bb, step2, step]
+  have u2tot : u2.s.m tot = 0 := by rw [u2m]; simp
+  obtain ⟨y, gy, py, ty, my, yh, yhb, ysp, ylr, ystk⟩ := cnt_ok tot P items (b + 2)
+    (fun k z hk => at_pc (hC k z hk) (by omega)) hL (fun ld cc c h => (hcc ld cc c h).1) u2 pu2
+    (by rw [u2tot]; simp; omega)
+  rw [← hcs] at py
+  rw [← hws, ← hss] at hF
+  have ty' : (y.s.m tot).toNat = cnt items := by rw [ty, u2tot]; simp
+  have hslim : y.s.m slim = x.s.m slim := by
+    rw [my slim (Ne.symm htS), ccUpd_other items _ slim (ccs_notin items slim (fun ld cc c h => (hcc ld cc c h).2.2.1)), u2m]
+    simp [Ne.symm htS]
+  have hsd : y.s.m sdest = x.s.m sdest := by
+    rw [my sdest (Ne.symm htD), ccUpd_other items _ sdest (ccs_notin items sdest (fun ld cc c h => (hcc ld cc c h).2.2.2)), u2m]
+    simp [Ne.symm htD]
+  have hccv : ∀ ld cc c, BIt.chr ld cc c ∈ items → y.s.m cc = c := fun ld cc c h => by
+    rw [my cc (hcc ld cc c h).1, ccUpd_chr items hnd _ ld cc c h]
+  have yhb' : y.hb = x.hb := by rw [yhb]; exact u2f.2.1
+  have yh' : y.h = x.h := by rw [yh]; exact u2f.1
+  have ysp' : y.sp = x.sp := by rw [ysp]; exact u2f.2.2.1
+  have ylr' : y.s.lr = x.s.lr := by rw [ylr]; exact u2f.2.2.2.1
+  have ystk' : y.s.stk = x.s.stk := by rw [ystk]; exact u2f.2.2.2.2
+  obtain ⟨v1, hv1⟩ : ∃ v, v = step3 (bb (I.ldr 9 tot)) y := ⟨_, rfl⟩
+  obtain ⟨v2, hv2⟩ : ∃ v, v = step3 (bb (I.ldr 10 slim)) v1 := ⟨_, rfl⟩
+  obtain ⟨v3, hv3⟩ : ∃ v, v = step3 (I3.cmpH 9 10) v2 := ⟨_, rfl⟩
+  have pv1 : v1.s.pc = b + 2 + cs + 1 := by simp [hv1, step3, bb, step2, step, py]
+  have pv2 : v2.s.pc = b + 2 + cs + 2 := by simp [hv2, step3, bb, step2, step, pv1]
+  have pv3 : v3.s.pc = b + 2 + cs + 3 := by simp [hv3, step3, bb, step2, step, pv2]
+  have gv : Steps3 P y v3 := by
+    have a1 : Steps3 P y v1 := by rw [hv1]; exact go1 _ _ py (at_pc (hF 0 _ (by simp)) (by omega))
+    have a2 : Steps3 P v1 v2 := by rw [hv2]; exact go1 _ _ pv1 (at_pc (hF 1 _ (by simp)) (by omega))
+    have a3 : Steps3 P v2 v3 := by rw [hv3]; exact go1 _ _ pv2 (at_pc (hF 2 _ (by simp)) (by omega))
+    exact a1.trans (a2.trans a3)
+  have cv3 : v3.c = decide ((x.s.m slim).toNat < cnt items) := by
+    simp [hv3, hv2, hv1, step3, bb, step2, step, St.set, hslim, ty']
+  have v3f : v3.s.m = y.s.m ∧ v3.h = y.h ∧ v3.hb = y.hb ∧ v3.sp = y.sp ∧ v3.s.lr = y.s.lr ∧ v3.s.stk = y.s.stk := by
+    simp [hv3, hv2, hv1, step3, bb, step2, step]
+  by_cases hfit : cnt items ≤ (x.s.m slim).toNat
+  · have c3 : v3.c = false := by rw [cv3]; simp; omega
+    obtain ⟨v4, hv4⟩ : ∃ v, v = step3 (I3.bhi (ws + ss + 7)) v3 := ⟨_, rfl⟩
+    obtain ⟨v5, hv5⟩ : ∃ v, v = step3 (bb (I.ldr 9 sdest)) v4 := ⟨_, rfl⟩
+    obtain ⟨v6, hv6⟩ : ∃ v, v = step3 (bb (I.str 9 scur)) v5 := ⟨_, rfl⟩
+    have pv4 : v4.s.pc = b + 2 + cs + 4 := by simp [hv4, step3, c3, pv3]
+    have pv5 : v5.s.pc = b + 2 + cs + 5 := by simp [hv5, step3, bb, step2, step, pv4]
+    have pv6 : v6.s.pc = b + 2 + cs + 6 := by simp [hv6, step3, bb, step2, step, pv5]
+    have g4 : Steps3 P v3 v6 := by
+      have a1 : Steps3 P v3 v4 := by rw [hv4]; exact go1 _ _ pv3 (at_pc (hF 3 _ (by simp)) (by omega))
+      have a2 : Steps3 P v4 v5 := by rw [hv5]; exact go1 _ _ pv4 (at_pc (hPre 0 _ (by simp)) (by omega))
+      have a3 : Steps3 P v5 v6 := by rw [hv6]; exact go1 _ _ pv5 (at_pc (hPre 1 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have v6m : ∀ j, v6.s.m j = if j = scur then x.s.m sdest else y.s.m j := by
+      intro j; simp [hv6, hv5, hv4, step3, bb, step2, step, St.set, v3f.1, hsd, c3]
+    have v6f : v6.h = x.h ∧ v6.hb = x.hb ∧ v6.sp = x.sp ∧ v6.s.lr = x.s.lr ∧ v6.s.stk = x.s.stk := by
+      simp [hv6, hv5, hv4, step3, bb, step2, step, c3, v3f.2.1, v3f.2.2.1, v3f.2.2.2.1, v3f.2.2.2.2.1, v3f.2.2.2.2.2,
+        yh', yhb', ysp', ylr', ystk']
+    have hcc6 : ∀ ld cc c, BIt.chr ld cc c ∈ items → v6.s.m cc = c := fun ld cc c h => by
+      rw [v6m, if_neg (hcc ld cc c h).2.1, hccv ld cc c h]
+    have hD0 : (v6.s.m scur).toNat = (x.s.m sdest).toNat := by rw [v6m, if_pos rfl]
+    obtain ⟨z, gz, pz, mz, mz', ozb, ozo, zh, zsp, zlr, zstk⟩ := wr_ok P sh w scur hw hw0 hrd items (b + 2 + cs + 6)
+      (fun k q hk => at_pc (hW k q hk) (by omega)) hL (fun ld cc c h => (hcc ld cc c h).2.1) v6 pv6 hcc6
+      (by rw [hD0]; exact hD)
+      (fun ld s l hm => by have := hdis ld s l hm; rw [hD0]; exact this)
+    rw [← hws] at pz
+    rw [hD0] at mz ozb ozo
+    rw [v6f.2.1] at ozb
+    have zsd : z.s.m sdest = x.s.m sdest := by rw [mz' sdest hcD.symm, v6m, if_neg hcD.symm, hsd]
+    obtain ⟨w1, hw1⟩ : ∃ v, v = step3 (bb (I.ldr 0 sdest)) z := ⟨_, rfl⟩
+    obtain ⟨w2, hw2⟩ : ∃ v, v = step3 (bb (I.ldr 1 scur)) w1 := ⟨_, rfl⟩
+    obtain ⟨w3, hw3⟩ : ∃ v, v = step3 (I3.subR 1 1 0) w2 := ⟨_, rfl⟩
+    have pw1 : w1.s.pc = b + 2 + cs + 6 + ws + 1 := by simp [hw1, step3, bb, step2, step, pz]
+    have pw2 : w2.s.pc = b + 2 + cs + 6 + ws + 2 := by simp [hw2, step3, bb, step2, step, pw1]
+    have pw3 : w3.s.pc = b + 2 + cs + 6 + ws + 3 := by simp [hw3, step3, bb, step2, step, pw2]
+    have gw : Steps3 P z w3 := by
+      have a1 : Steps3 P z w1 := by rw [hw1]; exact go1 _ _ pz (at_pc (hR 0 _ (by simp)) (by omega))
+      have a2 : Steps3 P w1 w2 := by rw [hw2]; exact go1 _ _ pw1 (at_pc (hR 1 _ (by simp)) (by omega))
+      have a3 : Steps3 P w2 w3 := by rw [hw3]; exact go1 _ _ pw2 (at_pc (hR 2 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have w3r0 : w3.s.r 0 = x.s.m sdest := by
+      simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd]
+    have w3r1 : (w3.s.r 1).toNat = cnt items * w := by
+      have e : w3.s.r 1 = z.s.m scur - x.s.m sdest := by
+        simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd]
+      rw [e, BitVec.toNat_sub, mz]
+      have := (x.s.m sdest).isLt
+      omega
+    have w3f : w3.h = z.h ∧ w3.hb = z.hb ∧ w3.sp = z.sp ∧ w3.s.lr = z.s.lr ∧ w3.s.stk = z.s.stk := by
+      simp [hw3, hw2, hw1, step3, bb, step2, step]
+    obtain ⟨a', ga, pa, ar0, ar1, ah, ahb, asp, alr, astk⟩ := shift_ok P sh w hw hsh (b + 2 + cs + 6 + ws + 3)
+      (fun k q hk => at_pc (hS k q hk) (by omega)) w3 pw3
+    rw [← hss] at pa
+    obtain ⟨fin, hfin⟩ : ∃ v, v = step3 (bb (I.b 3)) a' := ⟨_, rfl⟩
+    have gf : Steps3 P a' fin := by
+      rw [hfin]; exact go1 _ _ (by omega) (at_pc (hT 0 _ (by simp)) (by omega))
+    have pfin : fin.s.pc = b + (cs + ws + ss + 14) := by
+      simp [hfin, step3, bb, step2, step, pa]; omega
+    have ffin : fin.s.r = a'.s.r ∧ fin.h = a'.h ∧ fin.hb = a'.hb ∧ fin.sp = a'.sp ∧ fin.s.lr = a'.s.lr ∧ fin.s.stk = a'.s.stk := by
+      simp [hfin, step3, bb, step2, step]
+    refine ⟨fin, gi.trans (gy.trans (gv.trans (g4.trans (gz.trans (gw.trans (ga.trans gf)))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [pfin, hcsz]
+    · intro _
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [ffin.1, ar0, w3r0]
+      · rw [ffin.1, ar1, w3r1]; exact Nat.mul_div_cancel _ hw0
+      · intro j hj
+        rw [ffin.2.2.1, ahb, w3f.2.1]
+        have := ozb j hj
+        rw [← hD0] at this ⊢
+        exact this
+      · intro k hk
+        rw [ffin.2.2.1, ahb, w3f.2.1, ozo k hk, v6f.2.1]
+    · intro h; omega
+    · rw [ffin.2.1, ah, w3f.1, zh, v6f.1]
+    · rw [ffin.2.2.2.1, asp, w3f.2.2.1, zsp, v6f.2.2.1]
+    · rw [ffin.2.2.2.2.1, alr, w3f.2.2.2.1, zlr, v6f.2.2.2.1]
+    · rw [ffin.2.2.2.2.2, astk, w3f.2.2.2.2, zstk, v6f.2.2.2.2]
+  · have c3 : v3.c = true := by rw [cv3]; simp; omega
+    obtain ⟨v4, hv4⟩ : ∃ v, v = step3 (I3.bhi (ws + ss + 7)) v3 := ⟨_, rfl⟩
+    obtain ⟨v5, hv5⟩ : ∃ v, v = step3 (bb (I.movi 0 0)) v4 := ⟨_, rfl⟩
+    obtain ⟨v6, hv6⟩ : ∃ v, v = step3 (bb (I.movi 1 0)) v5 := ⟨_, rfl⟩
+    have pv4 : v4.s.pc = b + 2 + cs + 3 + (ws + ss + 7) := by simp [hv4, step3, c3, pv3]
+    have pv5 : v5.s.pc = b + 2 + cs + 3 + (ws + ss + 7) + 1 := by simp [hv5, step3, bb, step2, step, pv4]
+    have pv6 : v6.s.pc = b + 2 + cs + 3 + (ws + ss + 7) + 2 := by simp [hv6, step3, bb, step2, step, pv5]
+    have g4 : Steps3 P v3 v6 := by
+      have a1 : Steps3 P v3 v4 := by rw [hv4]; exact go1 _ _ pv3 (at_pc (hF 3 _ (by simp)) (by omega))
+      have a2 : Steps3 P v4 v5 := by rw [hv5]; exact go1 _ _ pv4 (at_pc (hT 1 _ (by simp)) (by omega))
+      have a3 : Steps3 P v5 v6 := by rw [hv6]; exact go1 _ _ pv5 (at_pc (hT 2 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have v6r : v6.s.r 0 = 0 ∧ v6.s.r 1 = 0 := by
+      simp [hv6, hv5, hv4, step3, bb, step2, step, St.set, c3]
+    have v6f : v6.h = x.h ∧ v6.hb = x.hb ∧ v6.sp = x.sp ∧ v6.s.lr = x.s.lr ∧ v6.s.stk = x.s.stk := by
+      simp [hv6, hv5, hv4, step3, bb, step2, step, c3, v3f.2.1, v3f.2.2.1, v3f.2.2.2.1, v3f.2.2.2.2.1, v3f.2.2.2.2.2,
+        yh', yhb', ysp', ylr', ystk']
+    refine ⟨v6, gi.trans (gy.trans (gv.trans g4)), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [pv6, hcsz]; omega
+    · intro h; omega
+    · intro _; exact ⟨v6r.1, v6r.2, v6f.2.1⟩
+    · exact v6f.1
+    · exact v6f.2.2.1
+    · exact v6f.2.2.2.1
+    · exact v6f.2.2.2.2
+
 #print axioms copyLoop_ok
 #print axioms growEntry_ok
 #print axioms lift2
@@ -4717,5 +5533,10 @@ theorem copyBytesN_ok (P : Array I3) (b cur : Nat)
 #print axioms loopBodyC_size
 #print axioms loopHC_ok
 #print axioms selftailHC_fn_ok
+#print axioms cnt_ok
+#print axioms wr_ok
+#print axioms outB_congr
+#print axioms build_ok
+#print axioms shift_ok
 
 end SirZH
