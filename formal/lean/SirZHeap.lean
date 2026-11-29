@@ -7394,6 +7394,86 @@ theorem callNest_ok (sh tot scur sdest slim cap : Nat) (Frin : Nat → Prop) (En
     exact ⟨y, gy, by simpa [Nat.add_assoc] using py, hr1, hob', hoT, hh, hsp, hstk⟩
 
 #print axioms callNest_ok
+/-- 2 段の呼び: 呼び先 `g` の本体の全部の呼びが同じ葉 `h`(`li`)への呼びで、`g` を呼ぶ `CallOk`(足跡 `IntBuf items ∨ IntBuf li`) -/
+theorem callNestLeaf_ok (sh tot scur sdest slim cap : Nat)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOk it)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (li : List BIt) (ltot lscur lsdest lslim lcap : Nat)
+    (lhL : ∀ it ∈ li, LdOk it)
+    (lhcell : ltot ≠ lslim ∧ ltot ≠ lsdest ∧ lscur ≠ lslim ∧ lscur ≠ lsdest)
+    (lhcc : ∀ ld cc c, BIt.chr ld cc c ∈ li → cc ≠ ltot ∧ cc ≠ lscur ∧ cc ≠ lslim ∧ cc ≠ lsdest)
+    (lhcapc : lcap ≠ ltot ∧ lcap ≠ lscur ∧ lcap ≠ lslim ∧ lcap ≠ lsdest)
+    (lhcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ li → cc ≠ lcap)
+    (lhcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → c0 ≠ lcap ∧ c1 ≠ lcap)
+    (lhnc : ∀ cl r ob sr, BIt.call cl r ob sr ∉ li)
+    (lhnd : (ccs li).Nodup)
+    (lhit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → c0 ≠ ltot ∧ c1 ≠ ltot)
+    (lhis : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → c0 ≠ lscur ∧ c1 ≠ lscur)
+    (lhil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → c0 ≠ lslim ∧ c1 ≠ lslim)
+    (lhid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → c0 ≠ lsdest ∧ c1 ≠ lsdest)
+    (lhen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ li → 21 ≤ en ∧ en < 2 ^ 63)
+    (lhdj : IntDisj li)
+    (lhsb : ∀ ld s l, BIt.str ld s l ∈ li → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ li →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (lhne : lsdest ≠ lslim)
+    (largs lev : Array I3) (lt : Int) (lg : Nat)
+    (lhargs : ∀ (P : Array I3) (b : Nat), (∀ k z, largs[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + largs.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (lhev : ∀ (P : Array I3) (b : Nat), (∀ k z, lev[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + lev.size ∧ x'.s.r 8 = x.s.r 8 ∧ x'.s.r 15 = x.s.r 15 ∧
+        x'.hb = x.hb ∧ x'.h = x.h ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hcalls : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items →
+      cl = callSite largs scur cap lt ∧ r = tw li ∧
+      ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb li = ob)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ IntBuf li (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ IntBuf li k)
+    (hsrI : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ IntBuf items k)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hsub : ∀ cl r ob' sr', BIt.call cl r ob' sr' ∈ items → ∀ k v, sr' k = some v → sr k = some v)
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (args ev : Array I3) (scur' cap' : Nat) (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hev : ∀ (P : Array I3) (b : Nat), (∀ k z, ev[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + ev.size ∧ x'.s.r 8 = x.s.r 8 ∧ x'.s.r 15 = x.s.r 15 ∧
+        x'.hb = x.hb ∧ x'.h = x.h ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hEI : ∀ P, FnEnv args (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g P →
+      FnEnv largs (lev ++ #[bb (I.str 8 lsdest), bb (I.str 15 lslim)]) (buildCode sh ltot lscur lsdest lslim lcap li) scur cap lt lg P) :
+    CallOk sh scur' cap' (fun k => IntBuf items k ∨ IntBuf li k)
+      (FnEnv args (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (NestPr sh (IntBuf li) (LeafPr sh li) items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  refine callNest_ok sh tot scur sdest slim cap (IntBuf li)
+    (FnEnv largs (lev ++ #[bb (I.str 8 lsdest), bb (I.str 15 lslim)]) (buildCode sh ltot lscur lsdest lslim lcap li) scur cap lt lg)
+    (LeafPr sh li) hsh items hL hcell hcc hcapc hcapcc hcapi ?_ hob hFs hFi hsrI hnd hit his hil hid hen hdj hsb hne ob sr hsub hobsr
+    args ev scur' cap' t g hargs hev hEI
+  intro it hit'
+  cases it with
+  | call cl r ob' sr' =>
+    obtain ⟨h1, h2, h3⟩ := hcalls cl r ob' sr' hit'
+    subst h1; subst h2
+    exact callLeaf_ok sh ltot lscur lsdest lslim lcap hsh li lhL lhcell lhcc lhcapc lhcapcc lhcapi lhnc lhnd lhit lhis lhil lhid
+      lhen lhdj lhsb lhne ob' sr' h3 largs lev scur cap lt lg lhargs lhev
+  | _ => trivial
+
+#print axioms callNestLeaf_ok
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
