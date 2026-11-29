@@ -32,8 +32,11 @@
     入口の `growCode` が作る器に対する契約 `fcodeH3_ok_at`(本体には `AccInv y cp cl L`・容量・`ptr` の余地が渡る)。これに `loopH_ok` を載せ
     (`loopBody3` = `part1H`・append の領域・`stH`)、結果・枠・`lr`・フレームが元のまま・`sp` が下がる、を `selftailH_fn_ok` と同じ形で示した。
     `lift2x` の条件は「`Q` の命令は `jmp 自分` か `I3.base`」の 1 つにした。
+  * `copyResCode`・`copyRes_ok`・`copyRes_fail`・`copyRes_acc`(`gen_copy_result`): 累積(器 `cp`/`cl`)を置き場 `sd`(入る個数 `slim`)へ語で写して `x0 = 置き場`・`x1 = 長さ` で返す
+    18 命令(`copyLoop` を再利用)。入る(`len ≤ slim`)なら置き場の語が元と同じ・他のメモリと枠は変わらない、入らなければ `x0 = x1 = 0`(`__`)。
+    `copyRes_acc` は器の不変条件 `AccInv x cp cl L` から「置き場の語 = `L`・`x1 = L.length`」を出す(`loopH_ok` の出力 `AccInv y ps pl (L ++ appVals)` にそのまま使える)。
   * 範囲: 累積 1 つ。文字列の `commit_grow`(U+0000 を飛ばす append)、複数の累積、`ringcall`(`.rec` を通る関数をまたいだ累積)、
-    `gen_copy_result`(作業領域から置き場へ写す)は次。
+    `gen_copy_result`(作業領域から置き場へ写す)は `copyRes_*`。
 -/
 import SirZAsm
 open SirZAsm
@@ -3122,6 +3125,266 @@ theorem selftailHA_fn_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Op
     · rw [ru, hres p hp]
     · exact ku
 
+/-! ### `gen_copy_result`: 累積を置き場へ写して返す -/
+
+/-- `gen_copy_result`(リスト): 累積(器 `cp`/`cl`)を置き場 `sd`(入る個数 `slim`)へ写して `x0 = 置き場, x1 = 長さ` で返す。
+入らなければ `x0 = x1 = 0`(`__`)。 -/
+def copyResCode (cp cl slim sd : Nat) : Array I3 :=
+  #[I3.base (I2.base (I.ldr 0 cp)), I3.base (I2.base (I.ldr 1 cl)), I3.base (I2.base (I.ldr 10 slim)),
+    I3.cmpH 1 10, I3.bhi 12, I3.base (I2.base (I.ldr 12 sd)), I3.base (I2.base (I.movi 14 0))] ++ copyLoop ++
+  #[I3.base (I2.base (I.ldr 0 sd)), I3.base (I2.base (I.ldr 1 cl)), I3.base (I2.base (I.b 3)),
+    I3.base (I2.base (I.movi 0 0)), I3.base (I2.base (I.movi 1 0))]
+
+theorem copyResCode_size (cp cl slim sd : Nat) : (copyResCode cp cl slim sd).size = 18 := by
+  simp [copyResCode, copyLoop_size]
+
+
+theorem copyRes_loop_pos (cp cl slim sd k : Nat) (x : I3) (h : copyLoop[k]? = some x) :
+    (copyResCode cp cl slim sd)[7 + k]? = some x := by
+  have hk : k < copyLoop.size := by
+    cases Nat.lt_or_ge k copyLoop.size with
+    | inl h' => exact h'
+    | inr h' => rw [Array.getElem?_eq_none h'] at h; cases h
+  rw [copyLoop_size] at hk
+  unfold copyResCode
+  rw [arr_left _ _ _ (by simp [copyLoop_size]; omega)]
+  have := arr_right #[I3.base (I2.base (I.ldr 0 cp)), I3.base (I2.base (I.ldr 1 cl)), I3.base (I2.base (I.ldr 10 slim)),
+    I3.cmpH 1 10, I3.bhi 12, I3.base (I2.base (I.ldr 12 sd)), I3.base (I2.base (I.movi 14 0))] copyLoop k
+  simpa using this.trans h
+
+theorem s3_ldr (d k : Nat) (x : HSt) : step3 (I3.base (I2.base (I.ldr d k))) x =
+    { x with s := { (x.s.set d (x.s.m k)) with pc := x.s.pc + 1 } } := rfl
+
+theorem s3_movi (d : Nat) (n : Int) (x : HSt) : step3 (I3.base (I2.base (I.movi d n))) x =
+    { x with s := { (x.s.set d (BitVec.ofInt 64 n)) with pc := x.s.pc + 1 } } := rfl
+
+set_option maxHeartbeats 1000000 in
+/-- 入る(`len ≤ 入る個数`)とき: 置き場へ語を写し、`x0 = 置き場`・`x1 = 長さ`。写した語は元と同じ、他のメモリ・枠は変わらない -/
+theorem copyRes_ok (P : Array I3) (b cp cl slim sd : Nat)
+    (hP : ∀ k x, (copyResCode cp cl slim sd)[k]? = some x → P[b + k]? = some x)
+    (x : HSt) (hpc : x.s.pc = b)
+    (hsa : (x.s.m cp).toNat % 8 = 0) (hda : (x.s.m sd).toNat % 8 = 0)
+    (hs : (x.s.m cp).toNat + 8 * (x.s.m cl).toNat < 2 ^ 64) (hd : (x.s.m sd).toNat + 8 * (x.s.m cl).toNat < 2 ^ 64)
+    (hdis : (x.s.m sd).toNat / 8 + (x.s.m cl).toNat ≤ (x.s.m cp).toNat / 8 ∨
+      (x.s.m cp).toNat / 8 + (x.s.m cl).toNat ≤ (x.s.m sd).toNat / 8)
+    (hfit : (x.s.m cl).toNat ≤ (x.s.m slim).toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 18 ∧ y.s.r 0 = x.s.m sd ∧ y.s.r 1 = x.s.m cl ∧
+      (∀ j, j < (x.s.m cl).toNat → y.h ((x.s.m sd).toNat / 8 + j) = x.h ((x.s.m cp).toNat / 8 + j)) ∧
+      (∀ k, (∀ j, j < (x.s.m cl).toNat → k ≠ (x.s.m sd).toNat / 8 + j) → y.h k = x.h k) ∧
+      y.s.m = x.s.m ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  have e0 : (copyResCode cp cl slim sd)[0]? = some (I3.base (I2.base (I.ldr 0 cp))) := rfl
+  have e1 : (copyResCode cp cl slim sd)[1]? = some (I3.base (I2.base (I.ldr 1 cl))) := rfl
+  have e2 : (copyResCode cp cl slim sd)[2]? = some (I3.base (I2.base (I.ldr 10 slim))) := rfl
+  have e3 : (copyResCode cp cl slim sd)[3]? = some (I3.cmpH 1 10) := rfl
+  have e4 : (copyResCode cp cl slim sd)[4]? = some (I3.bhi 12) := rfl
+  have e5 : (copyResCode cp cl slim sd)[5]? = some (I3.base (I2.base (I.ldr 12 sd))) := rfl
+  have e6 : (copyResCode cp cl slim sd)[6]? = some (I3.base (I2.base (I.movi 14 0))) := rfl
+  have e13 : (copyResCode cp cl slim sd)[13]? = some (I3.base (I2.base (I.ldr 0 sd))) := rfl
+  have e14 : (copyResCode cp cl slim sd)[14]? = some (I3.base (I2.base (I.ldr 1 cl))) := rfl
+  have e15 : (copyResCode cp cl slim sd)[15]? = some (I3.base (I2.base (I.b 3))) := rfl
+  obtain ⟨x1, hx1⟩ : ∃ x1, x1 = step3 (I3.base (I2.base (I.ldr 0 cp))) x := ⟨_, rfl⟩
+  obtain ⟨x2, hx2⟩ : ∃ x2, x2 = step3 (I3.base (I2.base (I.ldr 1 cl))) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, hx3⟩ : ∃ x3, x3 = step3 (I3.base (I2.base (I.ldr 10 slim))) x2 := ⟨_, rfl⟩
+  obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (I3.cmpH 1 10) x3 := ⟨_, rfl⟩
+  obtain ⟨x5, hx5⟩ : ∃ x5, x5 = step3 (I3.bhi 12) x4 := ⟨_, rfl⟩
+  obtain ⟨x6, hx6⟩ : ∃ x6, x6 = step3 (I3.base (I2.base (I.ldr 12 sd))) x5 := ⟨_, rfl⟩
+  obtain ⟨x7, hx7⟩ : ∃ x7, x7 = step3 (I3.base (I2.base (I.movi 14 0))) x6 := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by rw [hx1, s3_ldr]; simp [hpc]
+  have p2 : x2.s.pc = b + 2 := by rw [hx2, s3_ldr]; simp [p1]
+  have p3 : x3.s.pc = b + 3 := by rw [hx3, s3_ldr]; simp [p2]
+  have p4 : x4.s.pc = b + 4 := by rw [hx4]; simp [step3, p3]
+  have m1 : x1.s.m = x.s.m := by rw [hx1, s3_ldr]; rfl
+  have m2 : x2.s.m = x.s.m := by rw [hx2, s3_ldr]; exact m1
+  have m3 : x3.s.m = x.s.m := by rw [hx3, s3_ldr]; exact m2
+  have m4 : x4.s.m = x.s.m := by rw [hx4]; exact m3
+  have r1 : x1.s.r 0 = x.s.m cp := by rw [hx1, s3_ldr]; simp [St.set]
+  have r2 : x2.s.r 1 = x.s.m cl := by rw [hx2, s3_ldr]; simp [St.set, m1]
+  have r2' : x2.s.r 0 = x.s.m cp := by rw [hx2, s3_ldr]; simp [St.set, r1]
+  have r3 : x3.s.r 10 = x.s.m slim := by rw [hx3, s3_ldr]; simp [St.set, m2]
+  have r3' : x3.s.r 1 = x.s.m cl := by rw [hx3, s3_ldr]; simp [St.set, r2]
+  have r3'' : x3.s.r 0 = x.s.m cp := by rw [hx3, s3_ldr]; simp [St.set, r2']
+  have r4a : x4.s.r 0 = x.s.m cp := by rw [hx4]; exact r3''
+  have r4b : x4.s.r 1 = x.s.m cl := by rw [hx4]; exact r3'
+  have c4 : x4.c = false := by
+    rw [hx4]; simp [step3, r3, r3']; omega
+  have h4 : x4.h = x.h := by simp [hx4, hx3, hx2, hx1, s3_ldr, step3]
+  have sp4 : x4.sp = x.sp := by simp [hx4, hx3, hx2, hx1, s3_ldr, step3]
+  have x5s : x5 = { x4 with s := { x4.s with pc := x4.s.pc + 1 } } := by
+    rw [hx5]; simp [step3, c4]
+  have x6s : x6 = { x5 with s := { (x5.s.set 12 (x5.s.m sd)) with pc := x5.s.pc + 1 } } := by rw [hx6, s3_ldr]
+  have x7s : x7 = { x6 with s := { (x6.s.set 14 (BitVec.ofInt 64 0)) with pc := x6.s.pc + 1 } } := by rw [hx7, s3_movi]
+  have p5 : x5.s.pc = b + 5 := by rw [x5s]; simp [p4]
+  have p6 : x6.s.pc = b + 6 := by rw [x6s]; simp [p5]
+  have p7 : x7.s.pc = b + 7 := by rw [x7s]; simp [p6]
+  have m5 : x5.s.m = x.s.m := by rw [x5s]; exact m4
+  have m6 : x6.s.m = x.s.m := by rw [x6s]; exact m5
+  have m7 : x7.s.m = x.s.m := by rw [x7s]; simp [St.set, m6]
+  have h7 : x7.h = x.h := by rw [x7s, x6s, x5s]; exact h4
+  have sp7 : x7.sp = x.sp := by rw [x7s, x6s, x5s]; exact sp4
+  have lr7 : x7.s.lr = x.s.lr := by
+    rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [St.set, step3]
+  have stk7 : x7.s.stk = x.s.stk := by
+    rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [St.set, step3]
+  have rr0 : x7.s.r 0 = x.s.m cp := by
+    rw [x7s, x6s, x5s]; simp [St.set, r4a]
+  have rr1 : x7.s.r 1 = BitVec.ofNat 64 (x.s.m cl).toNat := by
+    rw [x7s, x6s, x5s]; simp [St.set, r4b]
+  have rr12 : x7.s.r 12 = x.s.m sd := by
+    rw [x7s, x6s, x5s]; simp [St.set]; rw [m4]
+  have rr14 : (x7.s.r 14).toNat = 0 := by
+    rw [x7s]; simp [St.set]
+  have g1 : Steps3 P x x7 := by
+    refine Steps3.go' _ b hpc (hP 0 _ e0) ?_
+    rw [← hx1]
+    refine Steps3.go' _ (b + 1) p1 (hP 1 _ e1) ?_
+    rw [← hx2]
+    refine Steps3.go' _ (b + 2) p2 (hP 2 _ e2) ?_
+    rw [← hx3]
+    refine Steps3.go' _ (b + 3) p3 (hP 3 _ e3) ?_
+    rw [← hx4]
+    refine Steps3.go' _ (b + 4) p4 (hP 4 _ e4) ?_
+    rw [← hx5]
+    refine Steps3.go' _ (b + 5) p5 (hP 5 _ e5) ?_
+    rw [← hx6]
+    refine Steps3.go' _ (b + 6) p6 (hP 6 _ e6) ?_
+    rw [← hx7]
+    exact Steps3.refl _
+  obtain ⟨y1, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11⟩ := copyLoop_ok P (b + 7)
+    (fun k x' hk => by
+      have := hP (7 + k) x' (copyRes_loop_pos cp cl slim sd k x' hk)
+      simpa [Nat.add_assoc] using this)
+    (x.s.m cp) (x.s.m sd) (x.s.m cl).toNat hsa hda hs hd hdis ((x.s.m cl).toNat - 0) x7 (by simp [rr14]) (by rw [p7])
+    (by omega) rr0 rr1 (by rw [rr12])
+  have hm1 : y1.s.m = x.s.m := by rw [q6, m7]
+  obtain ⟨y2, hy2⟩ : ∃ y2, y2 = step3 (I3.base (I2.base (I.ldr 0 sd))) y1 := ⟨_, rfl⟩
+  obtain ⟨y3, hy3⟩ : ∃ y3, y3 = step3 (I3.base (I2.base (I.ldr 1 cl))) y2 := ⟨_, rfl⟩
+  obtain ⟨y4, hy4⟩ : ∃ y4, y4 = step3 (I3.base (I2.base (I.b 3))) y3 := ⟨_, rfl⟩
+  have y2s : y2 = { y1 with s := { (y1.s.set 0 (y1.s.m sd)) with pc := y1.s.pc + 1 } } := by rw [hy2, s3_ldr]
+  have y3s : y3 = { y2 with s := { (y2.s.set 1 (y2.s.m cl)) with pc := y2.s.pc + 1 } } := by rw [hy3, s3_ldr]
+  have y4s : y4 = { y3 with s := { y3.s with pc := y3.s.pc + 3 } } := by rw [hy4]; rfl
+  have yp2 : y2.s.pc = b + 14 := by rw [y2s]; simp [q1]
+  have yp3 : y3.s.pc = b + 15 := by rw [y3s]; simp [yp2]
+  have yp4 : y4.s.pc = b + 18 := by rw [y4s]; simp [yp3]
+  have g3 : Steps3 P y1 y4 := by
+    refine Steps3.go' _ (b + 13) (by rw [q1]) (hP 13 _ e13) ?_
+    rw [← hy2]
+    refine Steps3.go' _ (b + 14) yp2 (hP 14 _ e14) ?_
+    rw [← hy3]
+    refine Steps3.go' _ (b + 15) yp3 (hP 15 _ e15) ?_
+    rw [← hy4]
+    exact Steps3.refl _
+  refine ⟨y4, g1.trans (g2.trans g3), yp4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [y4s, y3s, y2s]; simp [St.set, hm1]
+  · rw [y4s, y3s, y2s]; simp [St.set, hm1]
+  · intro j hj
+    rw [y4s, y3s, y2s]
+    have := q3 j (by omega) hj
+    simpa [h7] using this
+  · intro k hk
+    rw [y4s, y3s, y2s]
+    have := q4 k (fun j _ hj => hk j hj)
+    simpa [h7] using this
+  · rw [y4s, y3s, y2s]; simp [St.set, hm1]
+  · rw [y4s, y3s, y2s]; simp [q5, sp7]
+  · rw [y4s, y3s, y2s]; simp [St.set, q7, lr7]
+  · rw [y4s, y3s, y2s]; simp [St.set, q8, stk7]
+
+
+set_option maxHeartbeats 1000000 in
+/-- 入らない(`入る個数 < len`)とき: `x0 = x1 = 0`(`__`)。メモリ・枠は変わらない -/
+theorem copyRes_fail (P : Array I3) (b cp cl slim sd : Nat)
+    (hP : ∀ k x, (copyResCode cp cl slim sd)[k]? = some x → P[b + k]? = some x)
+    (x : HSt) (hpc : x.s.pc = b) (hfail : (x.s.m slim).toNat < (x.s.m cl).toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 18 ∧ y.s.r 0 = 0 ∧ y.s.r 1 = 0 ∧ y.h = x.h ∧
+      y.s.m = x.s.m ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  have e0 : (copyResCode cp cl slim sd)[0]? = some (I3.base (I2.base (I.ldr 0 cp))) := rfl
+  have e1 : (copyResCode cp cl slim sd)[1]? = some (I3.base (I2.base (I.ldr 1 cl))) := rfl
+  have e2 : (copyResCode cp cl slim sd)[2]? = some (I3.base (I2.base (I.ldr 10 slim))) := rfl
+  have e3 : (copyResCode cp cl slim sd)[3]? = some (I3.cmpH 1 10) := rfl
+  have e4 : (copyResCode cp cl slim sd)[4]? = some (I3.bhi 12) := rfl
+  have e16 : (copyResCode cp cl slim sd)[16]? = some (I3.base (I2.base (I.movi 0 0))) := rfl
+  have e17 : (copyResCode cp cl slim sd)[17]? = some (I3.base (I2.base (I.movi 1 0))) := rfl
+  obtain ⟨x1, hx1⟩ : ∃ x1, x1 = step3 (I3.base (I2.base (I.ldr 0 cp))) x := ⟨_, rfl⟩
+  obtain ⟨x2, hx2⟩ : ∃ x2, x2 = step3 (I3.base (I2.base (I.ldr 1 cl))) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, hx3⟩ : ∃ x3, x3 = step3 (I3.base (I2.base (I.ldr 10 slim))) x2 := ⟨_, rfl⟩
+  obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (I3.cmpH 1 10) x3 := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by rw [hx1, s3_ldr]; simp [hpc]
+  have p2 : x2.s.pc = b + 2 := by rw [hx2, s3_ldr]; simp [p1]
+  have p3 : x3.s.pc = b + 3 := by rw [hx3, s3_ldr]; simp [p2]
+  have p4 : x4.s.pc = b + 4 := by rw [hx4]; simp [step3, p3]
+  have m1 : x1.s.m = x.s.m := by rw [hx1, s3_ldr]; rfl
+  have m2 : x2.s.m = x.s.m := by rw [hx2, s3_ldr]; exact m1
+  have m3 : x3.s.m = x.s.m := by rw [hx3, s3_ldr]; exact m2
+  have m4 : x4.s.m = x.s.m := by rw [hx4]; exact m3
+  have r1 : x1.s.r 0 = x.s.m cp := by rw [hx1, s3_ldr]; simp [St.set]
+  have r2 : x2.s.r 1 = x.s.m cl := by rw [hx2, s3_ldr]; simp [St.set, m1]
+  have r2' : x2.s.r 0 = x.s.m cp := by rw [hx2, s3_ldr]; simp [St.set, r1]
+  have r3 : x3.s.r 10 = x.s.m slim := by rw [hx3, s3_ldr]; simp [St.set, m2]
+  have r3' : x3.s.r 1 = x.s.m cl := by rw [hx3, s3_ldr]; simp [St.set, r2]
+  have r3'' : x3.s.r 0 = x.s.m cp := by rw [hx3, s3_ldr]; simp [St.set, r2']
+  have r4a : x4.s.r 0 = x.s.m cp := by rw [hx4]; exact r3''
+  have r4b : x4.s.r 1 = x.s.m cl := by rw [hx4]; exact r3'
+  have c4 : x4.c = true := by
+    rw [hx4]; simp [step3, r3, r3']; omega
+  obtain ⟨x5, hx5⟩ : ∃ x5, x5 = step3 (I3.bhi 12) x4 := ⟨_, rfl⟩
+  have x5s : x5 = { x4 with s := { x4.s with pc := x4.s.pc + 12 } } := by
+    rw [hx5]; simp [step3, c4]
+  have p5 : x5.s.pc = b + 16 := by rw [x5s]; simp [p4]
+  obtain ⟨x6, hx6⟩ : ∃ x6, x6 = step3 (I3.base (I2.base (I.movi 0 0))) x5 := ⟨_, rfl⟩
+  obtain ⟨x7, hx7⟩ : ∃ x7, x7 = step3 (I3.base (I2.base (I.movi 1 0))) x6 := ⟨_, rfl⟩
+  have x6s : x6 = { x5 with s := { (x5.s.set 0 (BitVec.ofInt 64 0)) with pc := x5.s.pc + 1 } } := by rw [hx6, s3_movi]
+  have x7s : x7 = { x6 with s := { (x6.s.set 1 (BitVec.ofInt 64 0)) with pc := x6.s.pc + 1 } } := by rw [hx7, s3_movi]
+  have p6 : x6.s.pc = b + 17 := by rw [x6s]; simp [p5]
+  have p7 : x7.s.pc = b + 18 := by rw [x7s]; simp [p6]
+  have g1 : Steps3 P x x7 := by
+    refine Steps3.go' _ b hpc (hP 0 _ e0) ?_
+    rw [← hx1]
+    refine Steps3.go' _ (b + 1) p1 (hP 1 _ e1) ?_
+    rw [← hx2]
+    refine Steps3.go' _ (b + 2) p2 (hP 2 _ e2) ?_
+    rw [← hx3]
+    refine Steps3.go' _ (b + 3) p3 (hP 3 _ e3) ?_
+    rw [← hx4]
+    refine Steps3.go' _ (b + 4) p4 (hP 4 _ e4) ?_
+    rw [← hx5]
+    refine Steps3.go' _ (b + 16) p5 (hP 16 _ e16) ?_
+    rw [← hx6]
+    refine Steps3.go' _ (b + 17) p6 (hP 17 _ e17) ?_
+    rw [← hx7]
+    exact Steps3.refl _
+  refine ⟨x7, g1, p7, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [x7s, x6s]; simp [St.set]
+  · rw [x7s, x6s]; simp [St.set]
+  · rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [step3]
+  · rw [x7s, x6s, x5s]; simp [St.set]; exact m4
+  · rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [step3]
+  · rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [St.set, step3]
+  · rw [x7s, x6s, x5s, hx4, hx3, hx2, hx1, s3_ldr, s3_ldr, s3_ldr]; simp [St.set, step3]
+
+/-- 器の不変条件 `AccInv x cp cl L` から: 入る(`L.length ≤ 入る個数`)なら、置き場の語が `L` と同じになり `x1 = L.length`。
+入らなければ `x0 = x1 = 0`。 -/
+theorem copyRes_acc (P : Array I3) (b cp cl slim sd : Nat)
+    (hP : ∀ k x, (copyResCode cp cl slim sd)[k]? = some x → P[b + k]? = some x)
+    (x : HSt) (L : List W) (hpc : x.s.pc = b) (hacc : AccInv x cp cl L)
+    (hda : (x.s.m sd).toNat % 8 = 0)
+    (hs : (x.s.m cp).toNat + 8 * L.length < 2 ^ 64) (hd : (x.s.m sd).toNat + 8 * L.length < 2 ^ 64)
+    (hdis : (x.s.m sd).toNat / 8 + L.length ≤ (x.s.m cp).toNat / 8 ∨ (x.s.m cp).toNat / 8 + L.length ≤ (x.s.m sd).toNat / 8) :
+    (L.length ≤ (x.s.m slim).toNat →
+      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 18 ∧ y.s.r 0 = x.s.m sd ∧ (y.s.r 1).toNat = L.length ∧
+        (∀ i (hi : i < L.length), y.h ((x.s.m sd).toNat / 8 + i) = L[i]) ∧ y.s.m = x.s.m ∧ y.sp = x.sp) ∧
+    ((x.s.m slim).toNat < L.length →
+      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 18 ∧ y.s.r 0 = 0 ∧ y.s.r 1 = 0 ∧ y.h = x.h ∧ y.s.m = x.s.m ∧ y.sp = x.sp) := by
+  obtain ⟨a1, a2, a3, a4⟩ := hacc
+  constructor
+  · intro hfit
+    obtain ⟨y, g, p, r0, r1, hc, _, hm, hsp, _, _⟩ := copyRes_ok P b cp cl slim sd hP x hpc a1 hda (by omega) (by omega)
+      (by omega) (by omega)
+    refine ⟨y, g, p, r0, by rw [r1, a3], fun i hi => ?_, hm, hsp⟩
+    rw [hc i (by omega)]; exact a4 i hi
+  · intro hf
+    obtain ⟨y, g, p, r0, r1, hh, hm, hsp, _, _⟩ := copyRes_fail P b cp cl slim sd hP x hpc (by omega)
+    exact ⟨y, g, p, r0, r1, hh, hm, hsp⟩
+
 #print axioms copyLoop_ok
 #print axioms growEntry_ok
 #print axioms lift2
@@ -3148,5 +3411,8 @@ theorem selftailHA_fn_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Op
 #print axioms loopH_ok
 #print axioms fcodeH3_ok_at
 #print axioms selftailHA_fn_ok
+#print axioms copyRes_ok
+#print axioms copyRes_fail
+#print axioms copyRes_acc
 
 end SirZH
