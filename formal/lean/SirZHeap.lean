@@ -5309,9 +5309,9 @@ theorem LdOk_Q (S : Nat → Prop) (M0 : Nat → W) : ∀ it, LdOk it → LdOkQ S
   | .call .., _ => trivial
 
 /-- 器を組み立てて返す呼び(`bl`)の契約: 置き場 `[x8, x8 + r × w)` に `ob` を書いて `x1 = r`(`r` は残りの個数 `cap` のセル以下)、他は変えない -/
-def CallOkT (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) : BIt → Prop
+def CallOkT (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Prop) (Pr : Nat → Prop) : BIt → Prop
   | .call cl r ob sr => ∀ (P : Array I3) (b : Nat), Env P → (∀ k z, cl[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b → Pr (x.s.m scur).toNat →
-      (∀ k v, sr k = some v → x.hb k = v) → r ≤ (x.s.m cap).toNat → ob.length = r * 2 ^ sh →
+      (∀ k v, sr k = some v → x.hb k = v) → r ≤ (x.s.m cap).toNat → ob.length = r * 2 ^ sh → (∀ k, S k → x.s.m k = M0 k) →
       ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + cl.size ∧ (y.s.r 1).toNat = r ∧
         (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x.s.m scur).toNat + j))) ∧
         (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x.s.m scur).toNat + j) → ¬ Fr k → y.hb k = x.hb k) ∧
@@ -5320,7 +5320,7 @@ def CallOkT (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (Env : 
 
 /-- 呼びの契約(呼び元の実引数の一時セル `Tmp` は変わりうる。ほかのセルは元のまま)。`Tmp` が空なら従来の契約 -/
 def CallOk (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) : BIt → Prop :=
-  CallOkT sh scur cap Fr (fun _ => False) Env Pr
+  CallOkT sh scur cap Fr (fun _ => False) (fun _ => False) (fun _ => 0) Env Pr
 
 /-- 数の項の綴り(`spellL`)の長さは 1 以上 21 以下 -/
 theorem spellL_len_pos (n : W) : 0 < (spellL n).length := by
@@ -5919,14 +5919,14 @@ theorem IntCtx_stepFT (scur : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (x y
   exact h7 j hj
 
 /-- 呼びの項の文脈(一時セル `Tmp` つき) -/
-def CallCtxT (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (x : HSt) (items : List BIt) : Prop :=
-  (∀ it ∈ items, CallOkT sh scur cap Fr Tmp Env Pr it) ∧
+def CallCtxT (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Prop) (Pr : Nat → Prop) (x : HSt) (items : List BIt) : Prop :=
+  (∀ it ∈ items, CallOkT sh scur cap Fr Tmp S M0 Env Pr it) ∧
   (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → (r ≤ (x.s.m cap).toNat ∧ ob.length = r * 2 ^ sh) ∧ ∀ k v, sr k = some v → x.hb k = v)
 
-theorem CallCtxT_step (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hcap : cap ≠ scur) (hTcap : ¬ Tmp cap) (x y : HSt) (items rest : List BIt)
-    (hsub : ∀ it ∈ rest, it ∈ items) (hC : CallCtxT sh scur cap Fr Tmp Env Pr x items)
+theorem CallCtxT_step (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Prop) (S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hcap : cap ≠ scur) (hTcap : ¬ Tmp cap) (x y : HSt) (items rest : List BIt)
+    (hsub : ∀ it ∈ rest, it ∈ items) (hC : CallCtxT sh scur cap Fr Tmp S M0 Env Pr x items)
     (hm : ∀ j, j ≠ scur → ¬ Tmp j → y.s.m j = x.s.m j)
-    (hbk : ∀ cl r ob sr, BIt.call cl r ob sr ∈ rest → ∀ k v, sr k = some v → y.hb k = x.hb k) : CallCtxT sh scur cap Fr Tmp Env Pr y rest :=
+    (hbk : ∀ cl r ob sr, BIt.call cl r ob sr ∈ rest → ∀ k v, sr k = some v → y.hb k = x.hb k) : CallCtxT sh scur cap Fr Tmp S M0 Env Pr y rest :=
   ⟨fun it h => hC.1 it (hsub it h), fun cl r ob sr h => by
     have := hC.2 cl r ob sr (hsub _ h)
     rw [hm cap hcap hTcap]; exact ⟨this.1, fun k v hv => by rw [hbk cl r ob sr h k v hv]; exact this.2 k v hv⟩⟩
@@ -5938,7 +5938,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
     (x.s.m scur).toNat + (tw items + 1) * w < 2 ^ 64 →
     (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * w < 2 ^ 64 ∧
         ((x.s.m scur).toNat + tw items * w ≤ s.toNat ∨ s.toNat + l.toNat * w ≤ (x.s.m scur).toNat)) →
-    CallCtxT sh scur cap Fr Tmp Env Pr x items →
+    CallCtxT sh scur cap Fr Tmp S M0 Env Pr x items →
     IntCtx scur x items →
     (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → (x.s.m scur).toNat + tw items * w ≤ en - 21 ∨ en ≤ (x.s.m scur).toNat) →
     (∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * w → ¬ Fr (s.toNat + j)) →
@@ -5997,7 +5997,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
               rcases hh2 with h | h
               · left; omega
               · right; omega)
-            (CallCtxT_step sh scur cap Fr Tmp Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y2 (BIt.str ld s l :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+            (CallCtxT_step sh scur cap Fr Tmp S M0 Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y2 (BIt.str ld s l :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
               (fun j hj _ => by rw [q3 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
               (IntCtx_step scur x y2 (BIt.str ld s l :: rest) rest (x.s.m scur).toNat (l.toNat * w) (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -6072,7 +6072,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
               (fun ld' s' l' hm' => by
                 have := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
                 rw [hmq]; exact this)
-              (CallCtxT_step sh scur cap Fr Tmp Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+              (CallCtxT_step sh scur cap Fr Tmp S M0 Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
                 (fun j hj _ => by rw [m1 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn]; omega))))
                 (IntCtx_step scur x y1 (BIt.chr ld cc c :: rest) rest (x.s.m scur).toNat 0 (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -6128,7 +6128,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
                 rcases hh2 with h | h
                 · left; rw [hm2] at h; omega
                 · right; omega)
-              (CallCtxT_step sh scur cap Fr Tmp Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+              (CallCtxT_step sh scur cap Fr Tmp S M0 Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
                 (fun j hj _ => by rw [m1 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
                 (IntCtx_step scur x y1 (BIt.chr ld cc c :: rest) rest (x.s.m scur).toNat w (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -6278,7 +6278,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
               rcases hh2 with h | h
               · left; rw [hm2] at h; omega
               · right; omega)
-            (CallCtxT_step sh scur cap Fr Tmp Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y2 (BIt.int ld c0 c1 en n :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC (fun j hj _ => by rw [q3 j hj])
+            (CallCtxT_step sh scur cap Fr Tmp S M0 Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x y2 (BIt.int ld c0 c1 en n :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC (fun j hj _ => by rw [q3 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
             (IntCtx_step scur x y2 (BIt.int ld c0 c1 en n :: rest) rest (x.s.m scur).toNat ((spl n).length * w)
               (fun it' h => List.mem_cons_of_mem _ h) hIC (fun j hj => by rw [q3 j hj]) (fun k hk => by rw [q5 k hk])
@@ -6340,7 +6340,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
           obtain ⟨⟨hrK, hobl⟩, hsrx⟩ := hCR cl r ob sr (List.mem_cons_self ..)
           simp only [CallOkT] at hCO
           have hnT : ¬ Tmp scur := fun h => (hTm scur h).1 rfl
-          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b hEnv hl1 x hpc (hPr _ (by omega) (by omega)) hsrx hrK hobl
+          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b hEnv hl1 x hpc (hPr _ (by omega) (by omega)) hsrx hrK hobl hxS
           have hcn : tw (BIt.call cl r ob sr :: rest) = r + tw rest := rfl
           rw [hcn] at hD hdis
           have hm2 : (r + tw rest) * w = r * w + tw rest * w := Nat.add_mul ..
@@ -6385,7 +6385,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
               rcases hh2 with h | h
               · left; rw [hm2] at h; omega
               · right; omega)
-            (CallCtxT_step sh scur cap Fr Tmp Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x z3 (BIt.call cl r ob sr :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) ⟨hCOall, hCR⟩ hmz
+            (CallCtxT_step sh scur cap Fr Tmp S M0 Env Pr hcap (fun hT => (hTm cap hT).2.1 rfl) x z3 (BIt.call cl r ob sr :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) ⟨hCOall, hCR⟩ hmz
             (fun cl' r' ob' sr' hm' k v hv => by
               have h := hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv
               rw [z3f.1]
@@ -6782,7 +6782,7 @@ theorem build_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w tot s
     (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
     (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
     (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
-    (hCO : ∀ it ∈ items, CallOkT sh scur cap Fr Tmp Env Pr it)
+    (hCO : ∀ it ∈ items, CallOkT sh scur cap Fr Tmp S M0 Env Pr it)
     (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
     (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * w → ¬ Fr (s.toNat + j))
     (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
@@ -7116,10 +7116,10 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
     (fun it h => LdOk_Q _ _ it (hL it h)) (fun k hk => hk.elim) (fun j hj => hj.elim) hcell hcc hcapc hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc
     (fun k hk => hk.elim) hrK hFd hFc hsr hPr hD hdis hfr hsb
 
-theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (Tmp : Nat → Prop) (hTs : ¬ Tmp scur) (hTc : ¬ Tmp cap) (EnvIn : Array I3 → Prop) (RQ : W → W → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
+theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur) (hTc : ¬ Tmp cap) (EnvIn : Array I3 → Prop) (RQ : W → W → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
     (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
     (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
-      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
+      ∀ x : HSt, x.s.pc = b → (∀ k, SC k → x.s.m k = MC k) → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
         x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ RQ (x'.s.r 0) (x'.s.r 1))
     (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
       ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → RQ (x1.s.r 0) (x1.s.r 1) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
@@ -7133,8 +7133,8 @@ theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (
           (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x2.s.m sdest).toNat + j))) ∧
           (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
           y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk) :
-    CallOkT sh scur cap Fr Tmp (FnEnv args pre body scur cap t g) Pr (BIt.call (callSite args scur cap t) r ob sr) := by
-  intro P b hEnv hcl x hpc hPrx hsr hr hob
+    CallOkT sh scur cap Fr Tmp SC MC (FnEnv args pre body scur cap t g) Pr (BIt.call (callSite args scur cap t) r ob sr) := by
+  intro P b hEnv hcl x hpc hPrx hsr hr hob hSx
   obtain ⟨hG, hbl⟩ := hEnv
   have hcl' : ∀ k z, (args ++ #[bb (I.ldr 8 scur), bb (I.ldr 15 cap), I3.base (I2.bl t)])[k]? = some z → P[b + k]? = some z := hcl
   obtain ⟨hA, hT⟩ := hP_split hcl'
@@ -7142,7 +7142,7 @@ theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (
   obtain ⟨hPre, hG3⟩ := hP_split hG2
   obtain ⟨hBody, hG4⟩ := hP_split hG3
   have hg : (Int.ofNat (b + args.size + 2) + t).toNat = g := hbl b hcl
-  obtain ⟨x1, g1, p1, m1, h1, hb1, sp1, k1, hq1⟩ := hargs P b hA x hpc
+  obtain ⟨x1, g1, p1, m1, h1, hb1, sp1, k1, hq1⟩ := hargs P b hA x hpc hSx
   obtain ⟨x2, hx2⟩ : ∃ v, v = step3 (bb (I.ldr 8 scur)) x1 := ⟨_, rfl⟩
   obtain ⟨x3, hx3⟩ : ∃ v, v = step3 (bb (I.ldr 15 cap)) x2 := ⟨_, rfl⟩
   obtain ⟨x4, hx4⟩ : ∃ v, v = step3 (I3.base (I2.bl t)) x3 := ⟨_, rfl⟩
@@ -7224,8 +7224,8 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (E
           (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
           y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk) :
     CallOk sh scur cap Fr (FnEnv args pre body scur cap t g) Pr (BIt.call (callSite args scur cap t) r ob sr) := by
-  refine callFnQ_ok sh scur cap Fr Pr (fun _ => False) (fun h => h) (fun h => h) EnvIn (fun _ _ => True) args pre body t g r ob sr sdest slim Good ?_ ?_ hEI hbody
-  · intro P b hA x hpc
+  refine callFnQ_ok sh scur cap Fr Pr (fun _ => False) (fun _ => False) (fun _ => 0) (fun h => h) (fun h => h) EnvIn (fun _ _ => True) args pre body t g r ob sr sdest slim Good ?_ ?_ hEI hbody
+  · intro P b hA x hpc _
     obtain ⟨x', a1, a2, a3, a4, a5, a6, a7⟩ := hargs P b hA x hpc
     exact ⟨x', a1, a2, fun j _ => by rw [a3], a4, a5, a6, a7, trivial⟩
   · intro P hP x1 hpc hm _ hPr hr
@@ -7262,7 +7262,7 @@ theorem buildBody_okQ (S : Nat → Prop) (M0 : Nat → W) (sh tot scur sdest sli
     (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
     (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
     (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
-    (hCO : ∀ it ∈ items, CallOkT sh scur cap Fr Tmp Env Pr it)
+    (hCO : ∀ it ∈ items, CallOkT sh scur cap Fr Tmp S M0 Env Pr it)
     (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
     (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Fr (s.toNat + j))
     (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
@@ -7504,19 +7504,19 @@ theorem callLeafQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
     (hne : sdest ≠ slim)
     (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
     (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
-    (args : Array I3) (scur' cap' : Nat) (Tmp : Nat → Prop) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
+    (args : Array I3) (scur' cap' : Nat) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
     (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
-      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
+      ∀ x : HSt, x.s.pc = b → (∀ k, SC k → x.s.m k = MC k) → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
         x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1) :
-    CallOkT sh scur' cap' (IntBuf items) Tmp
+    CallOkT sh scur' cap' (IntBuf items) Tmp SC MC
       (FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
       (LeafPr sh items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
-  have hCO : ∀ it ∈ items, CallOk sh scur cap (fun _ => False) (fun _ => True) (fun _ => True) it := by
+  have hCO : ∀ it ∈ items, CallOkT sh scur cap (fun _ => False) (fun _ => False) (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) (fun _ => True) (fun _ => True) it := by
     intro it hit'
     cases it with
     | call cl r ob sr => exact absurd hit' (hnc cl r ob sr)
     | _ => trivial
-  refine callFnQ_ok sh scur' cap' (IntBuf items) (LeafPr sh items) Tmp hTs hTc (fun _ => True) (fun v0 v1 => v0 = V0 ∧ v1 = V1) args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
+  refine callFnQ_ok sh scur' cap' (IntBuf items) (LeafPr sh items) Tmp SC MC hTs hTc (fun _ => True) (fun v0 v1 => v0 = V0 ∧ v1 = V1) args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
     (buildCode sh tot scur sdest slim cap items) t g (tw items) ob sr sdest slim
     (fun x2 => BuildGood sh sdest slim (fun _ => False) (fun _ => True) items x2 ∧ ∀ k, (k = a ∨ k = l) → x2.s.m k = (if k = a then V0 else if k = l then V1 else 0)) hargs
     (preMem_ok a l sdest slim V0 V1 hal (fun h => (hSS a (Or.inl rfl)).2.2.1 h) (fun h => (hSS a (Or.inl rfl)).2.2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.2.1 h) hne (LeafPr sh items) (tw items) _ ?_ g) (fun _ _ => trivial) ?_
@@ -7801,8 +7801,8 @@ theorem CallOk_mono (sh scur cap : Nat) (Fr Fr' : Nat → Prop) (Env Env' : Arra
     (hF : ∀ k, Fr k → Fr' k) (hE : ∀ P, Env' P → Env P) (hP : ∀ D, Pr' D → Pr D) :
     ∀ it, CallOk sh scur cap Fr Env Pr it → CallOk sh scur cap Fr' Env' Pr' it
   | .call cl r ob sr, h => by
-    intro P b hEn hcl x hpc hPr hsr hr hob
-    obtain ⟨y, gy, py, r1, ob1, fr1, m1, h1, sp1, k1⟩ := h P b (hE P hEn) hcl x hpc (hP _ hPr) hsr hr hob
+    intro P b hEn hcl x hpc hPr hsr hr hob hS
+    obtain ⟨y, gy, py, r1, ob1, fr1, m1, h1, sp1, k1⟩ := h P b (hE P hEn) hcl x hpc (hP _ hPr) hsr hr hob hS
     exact ⟨y, gy, py, r1, ob1, fun k hk hnk => fr1 k hk (fun h => hnk (hF k h)), m1, h1, sp1, k1⟩
   | .str .., _ => trivial
   | .chr .., _ => trivial
@@ -7876,5 +7876,66 @@ theorem ldIntConst_ok (c0 c1 en : Nat) (mu : Bool) (n : Int) :
 #print axioms ccUpd_int
 #print axioms hbUpd_buf
 #print axioms hbUpd_other
+
+/-- 呼び元の実引数列: `ldr x0,[p]; ldr x1,[q]` で引数を読み、一時セル `u`・`v` に退避して読み戻す -/
+def argsCode (p q u v : Nat) : Array I3 :=
+  #[bb (I.ldr 0 p), bb (I.ldr 1 q), bb (I.str 0 u), bb (I.str 1 v), bb (I.ldr 0 u), bb (I.ldr 1 v)]
+
+theorem argsMem_ok (p q u v : Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
+    (hP : ∀ k z, (argsCode p q u v)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b) :
+    ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + (argsCode p q u v).size ∧
+      (∀ j, j ≠ u → j ≠ v → x'.s.m j = x.s.m j) ∧ x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧
+      x'.s.r 0 = x.s.m p ∧ x'.s.r 1 = x.s.m q := by
+  have h0 : P[b + 0]? = some (bb (I.ldr 0 p)) := hP 0 _ (by simp [argsCode])
+  have h1 : P[b + 1]? = some (bb (I.ldr 1 q)) := hP 1 _ (by simp [argsCode])
+  have h2 : P[b + 2]? = some (bb (I.str 0 u)) := hP 2 _ (by simp [argsCode])
+  have h3 : P[b + 3]? = some (bb (I.str 1 v)) := hP 3 _ (by simp [argsCode])
+  have h4 : P[b + 4]? = some (bb (I.ldr 0 u)) := hP 4 _ (by simp [argsCode])
+  have h5 : P[b + 5]? = some (bb (I.ldr 1 v)) := hP 5 _ (by simp [argsCode])
+  obtain ⟨u1, hu1⟩ : ∃ t, t = step3 (bb (I.ldr 0 p)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ t, t = step3 (bb (I.ldr 1 q)) u1 := ⟨_, rfl⟩
+  obtain ⟨u3, hu3⟩ : ∃ t, t = step3 (bb (I.str 0 u)) u2 := ⟨_, rfl⟩
+  obtain ⟨u4, hu4⟩ : ∃ t, t = step3 (bb (I.str 1 v)) u3 := ⟨_, rfl⟩
+  obtain ⟨u5, hu5⟩ : ∃ t, t = step3 (bb (I.ldr 0 u)) u4 := ⟨_, rfl⟩
+  obtain ⟨u6, hu6⟩ : ∃ t, t = step3 (bb (I.ldr 1 v)) u5 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, bb, step3, step2, step, hpc]
+  have pu2 : u2.s.pc = b + 2 := by simp [hu2, bb, step3, step2, step, pu1]
+  have pu3 : u3.s.pc = b + 3 := by simp [hu3, bb, step3, step2, step, pu2]
+  have pu4 : u4.s.pc = b + 4 := by simp [hu4, bb, step3, step2, step, pu3]
+  have pu5 : u5.s.pc = b + 5 := by simp [hu5, bb, step3, step2, step, pu4]
+  have pu6 : u6.s.pc = b + 6 := by simp [hu6, bb, step3, step2, step, pu5]
+  have gu : Steps3 P x u6 := by
+    have a1 : Steps3 P x u1 := by rw [hu1]; exact go1 _ _ hpc (by simpa using h0)
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ pu1 h1
+    have a3 : Steps3 P u2 u3 := by rw [hu3]; exact go1 _ _ pu2 h2
+    have a4 : Steps3 P u3 u4 := by rw [hu4]; exact go1 _ _ pu3 h3
+    have a5 : Steps3 P u4 u5 := by rw [hu5]; exact go1 _ _ pu4 h4
+    have a6 : Steps3 P u5 u6 := by rw [hu6]; exact go1 _ _ pu5 h5
+    exact a1.trans (a2.trans (a3.trans (a4.trans (a5.trans a6))))
+  refine ⟨u6, gu, by rw [pu6]; simp [argsCode], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro j hju hjv
+    simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, hju, hjv]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv.symm]
+
+
+/-- `callLeafQ_ok` の `hargs`: 実引数列 `argsCode` は、呼び元の安定なセル `p`・`q`(値 `V0`・`V1`)を読んで `x0 = V0`・`x1 = V1` を置き、書き換えるのは一時セル `u`・`v` だけ -/
+theorem argsQ_hargs (p q u v : Nat) (V0 V1 : W) (hpq : p ≠ q) (huv : u ≠ v) :
+    ∀ (P : Array I3) (b : Nat), (∀ k z, (argsCode p q u v)[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → (∀ k, (k = p ∨ k = q) → x.s.m k = (if k = p then V0 else if k = q then V1 else 0)) →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + (argsCode p q u v).size ∧ (∀ j, ¬ (j = u ∨ j = v) → x'.s.m j = x.s.m j) ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1 := by
+  intro P b hP x hpc hS
+  obtain ⟨x', g, pc, m, h, hb, sp, stk, r0, r1⟩ := argsMem_ok p q u v huv P b hP x hpc
+  have hp := hS p (Or.inl rfl)
+  have hq := hS q (Or.inr rfl)
+  simp only [if_true] at hp
+  simp only [hpq.symm, if_false, if_true] at hq
+  exact ⟨x', g, pc, fun j hj => m j (fun h' => hj (Or.inl h')) (fun h' => hj (Or.inr h')), h, hb, sp, stk, by rw [r0, hp], by rw [r1, hq]⟩
+
 
 end SirZH
