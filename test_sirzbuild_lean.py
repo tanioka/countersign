@@ -154,7 +154,7 @@ def lean_text(lines, kinds):
             if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
             its.append("BIt.str %s 0 0" % phs(k, 0))
         elif kd == "int": its.append("BIt.int %s %d %d %d ⟨0, %s⟩" % ((phs(k, 0),) + ic[k]))
-        elif kd == "call": its.append("BIt.call %s 0 []" % phs(k, 1))
+        elif kd == "call": its.append("BIt.call %s 0 [] (fun _ => none)" % phs(k, 1))
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
     return sh, tot, scur, sdest, slim, (cap if hc else tot), "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
