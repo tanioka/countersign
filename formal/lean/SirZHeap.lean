@@ -7500,6 +7500,47 @@ theorem CallOk_join_right (sh scur cap : Nat) (Fr1 Fr2 : Nat → Prop) (Env1 Env
   CallOk_mono sh scur cap Fr2 _ Env2 _ Pr2 _ (fun k h => Or.inr h) (fun P h => h.2) (fun D h => h.2) it h
 
 #print axioms CallOk_mono
+/-- 定数の読み込み: 文字列の先頭・長さを `movi x11, #a; movi x12, #l` で置く読み込みは `LdOk`(状態に依らない) -/
+theorem ldStrConst_ok (a l : Int) :
+    LdOk (BIt.str #[bb (I.movi 11 a), bb (I.movi 12 l)] (BitVec.ofInt 64 a) (BitVec.ofInt 64 l)) := by
+  intro P b hP x hpc
+  obtain ⟨hA, hB⟩ : P[b]? = some (bb (I.movi 11 a)) ∧ P[b + 1]? = some (bb (I.movi 12 l)) :=
+    ⟨hP 0 _ (by simp), hP 1 _ (by simp)⟩
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.movi 11 a)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (bb (I.movi 12 l)) u1 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, bb, step3, step2, step, hpc]
+  have pu2 : u2.s.pc = b + 2 := by simp [hu2, bb, step3, step2, step, pu1]
+  refine ⟨u2, ?_, by simp [pu2], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have a1 : Steps3 P x u1 := by rw [hu1]; exact go1 _ _ hpc hA
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ pu1 hB
+    exact a1.trans a2
+  all_goals simp [hu2, hu1, bb, step3, step2, step, St.set]
+
+/-- 定数の文字: `movi x0, #c` -/
+theorem ldChrConst_ok (cc : Nat) (c : Int) :
+    LdOk (BIt.chr #[bb (I.movi 0 c)] cc (BitVec.ofInt 64 c)) := by
+  intro P b hP x hpc
+  have hA : P[b]? = some (bb (I.movi 0 c)) := hP 0 _ (by simp)
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.movi 0 c)) x := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, bb, step3, step2, step, hpc]
+  refine ⟨u1, ?_, by simp [pu1], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hu1]; exact go1 _ _ hpc hA
+  all_goals simp [hu1, bb, step3, step2, step, St.set]
+
+/-- 定数の数: `movi x0, #n` -/
+theorem ldIntConst_ok (c0 c1 en : Nat) (mu : Bool) (n : Int) :
+    LdOk (BIt.int #[bb (I.movi 0 n)] c0 c1 en ⟨BitVec.ofInt 64 n, mu⟩) := by
+  intro P b hP x hpc
+  have hA : P[b]? = some (bb (I.movi 0 n)) := hP 0 _ (by simp)
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.movi 0 n)) x := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, bb, step3, step2, step, hpc]
+  refine ⟨u1, ?_, by simp [pu1], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hu1]; exact go1 _ _ hpc hA
+  all_goals simp [hu1, bb, step3, step2, step, St.set]
+
+#print axioms ldStrConst_ok
+#print axioms ldChrConst_ok
+#print axioms ldIntConst_ok
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
