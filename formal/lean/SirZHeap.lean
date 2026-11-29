@@ -7076,13 +7076,13 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
     (fun it h => LdOk_Q _ _ it (hL it h)) (fun k hk => hk.elim) hcell hcc hcapc hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc
     (fun k hk => hk.elim) hrK hFd hFc hsr hPr hD hdis hfr hsb
 
-theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (EnvIn : Array I3 → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
+theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (EnvIn : Array I3 → Prop) (RQ : W → W → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
     (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
     (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
       ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
-        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ RQ (x'.s.r 0) (x'.s.r 1))
     (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
-      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → RQ (x1.s.r 0) (x1.s.r 1) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
         x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
         x2.s.stk = x1.s.stk ∧ Good x2)
     (hEI : ∀ P, FnEnv args pre body scur cap t g P → EnvIn P)
@@ -7102,7 +7102,7 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (E
   obtain ⟨hPre, hG3⟩ := hP_split hG2
   obtain ⟨hBody, hG4⟩ := hP_split hG3
   have hg : (Int.ofNat (b + args.size + 2) + t).toNat = g := hbl b hcl
-  obtain ⟨x1, g1, p1, m1, h1, hb1, sp1, k1⟩ := hargs P b hA x hpc
+  obtain ⟨x1, g1, p1, m1, h1, hb1, sp1, k1, hq1⟩ := hargs P b hA x hpc
   obtain ⟨x2, hx2⟩ : ∃ v, v = step3 (bb (I.ldr 8 scur)) x1 := ⟨_, rfl⟩
   obtain ⟨x3, hx3⟩ : ∃ v, v = step3 (bb (I.ldr 15 cap)) x2 := ⟨_, rfl⟩
   obtain ⟨x4, hx4⟩ : ∃ v, v = step3 (I3.base (I2.bl t)) x3 := ⟨_, rfl⟩
@@ -7123,16 +7123,21 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (E
   have r15 : x3.s.r 15 = x.s.m cap := by simp [hx3, hx2, bb, step3, step2, step, St.set, m1]
   have f3 : x3.s.m = x.s.m ∧ x3.h = x.h ∧ x3.hb = x.hb ∧ x3.sp = x.sp ∧ x3.s.stk = x.s.stk := by
     simp [hx3, hx2, bb, step3, step2, step, m1, h1, hb1, sp1, k1]
+  have r01 : x3.s.r 0 = x1.s.r 0 ∧ x3.s.r 1 = x1.s.r 1 := by
+    simp [hx3, hx2, bb, step3, step2, step, St.set]
+  have r01' : x4.s.r 0 = x1.s.r 0 ∧ x4.s.r 1 = x1.s.r 1 := by
+    simp [hx4, step3, step2, r01]
   have f4 : x4.s.m = x.s.m ∧ x4.h = x.h ∧ x4.hb = x.hb ∧ x4.sp = x.sp ∧ x4.s.stk = x.s.stk ∧ x4.s.r 8 = x.s.m scur ∧
       x4.s.r 15 = x.s.m cap ∧ x4.s.lr = b + args.size + 3 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx4, step3, step2, f3, r8, r15, p3] <;> omega
   have f5 : x5.s.m = (fun _ => 0) ∧ x5.h = x.h ∧ x5.hb = x.hb ∧ x5.sp = x.sp ∧ x5.s.stk = (x.s.m, b + args.size + 3) :: x.s.stk ∧
-      x5.s.r 8 = x.s.m scur ∧ x5.s.r 15 = x.s.m cap := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx5, step3, step2, f4]
+      x5.s.r 8 = x.s.m scur ∧ x5.s.r 15 = x.s.m cap ∧ x5.s.r 0 = x1.s.r 0 ∧ x5.s.r 1 = x1.s.r 1 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx5, step3, step2, f4, r01']
   obtain ⟨x6, g56, p6, d6, s6, hb6, h6, sp6, k6, good⟩ := hpre P (fun k z hk => at_pc (hPre k z hk) (by simp <;> omega)) x5 p5 f5.1
-    (by rw [f5.2.2.2.2.2.1]; exact hPrx) (by rw [f5.2.2.2.2.2.2]; exact hr)
+    (by rw [f5.2.2.2.2.2.2.2.1, f5.2.2.2.2.2.2.2.2]; exact hq1)
+    (by rw [f5.2.2.2.2.2.1]; exact hPrx) (by rw [f5.2.2.2.2.2.2.1]; exact hr)
   have hsr' : ∀ k v, sr k = some v → x6.hb k = v := fun k v hv => by rw [hb6, f5.2.2.1]; exact hsr k v hv
-  have hr' : r ≤ (x6.s.m slim).toNat := by rw [s6, f5.2.2.2.2.2.2]; exact hr
+  have hr' : r ≤ (x6.s.m slim).toNat := by rw [s6, f5.2.2.2.2.2.2.1]; exact hr
   obtain ⟨y, gy, py, r1, ob1, fr1, h7, sp7, k7⟩ := hbody P (hEI P ⟨hG, hbl⟩) (fun k z hk => at_pc (hBody k z hk) (by simp <;> omega)) x6 p6 good hsr' hr' hob
   obtain ⟨x7, hx7⟩ : ∃ v, v = step3 (I3.base I2.leave) y := ⟨_, rfl⟩
   obtain ⟨x8, hx8⟩ : ∃ v, v = step3 (I3.base I2.ret) x7 := ⟨_, rfl⟩
@@ -7161,6 +7166,32 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (E
   · simp [hx8, step3, step2, f7.2.2.1]
 
 
+theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (EnvIn : Array I3 → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
+    (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
+        x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
+        x2.s.stk = x1.s.stk ∧ Good x2)
+    (hEI : ∀ P, FnEnv args pre body scur cap t g P → EnvIn P)
+    (hbody : ∀ (P : Array I3), EnvIn P → (∀ k z, body[k]? = some z → P[g + 1 + pre.size + k]? = some z) →
+      ∀ x2 : HSt, x2.s.pc = g + 1 + pre.size → Good x2 → (∀ k v, sr k = some v → x2.hb k = v) →
+        r ≤ (x2.s.m slim).toNat → ob.length = r * 2 ^ sh →
+        ∃ y : HSt, Steps3 P x2 y ∧ y.s.pc = g + 1 + pre.size + body.size ∧ (y.s.r 1).toNat = r ∧
+          (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x2.s.m sdest).toNat + j))) ∧
+          (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
+          y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk) :
+    CallOk sh scur cap Fr (FnEnv args pre body scur cap t g) Pr (BIt.call (callSite args scur cap t) r ob sr) := by
+  refine callFnQ_ok sh scur cap Fr Pr EnvIn (fun _ _ => True) args pre body t g r ob sr sdest slim Good ?_ ?_ hEI hbody
+  · intro P b hA x hpc
+    obtain ⟨x', a1, a2, a3, a4, a5, a6, a7⟩ := hargs P b hA x hpc
+    exact ⟨x', a1, a2, a3, a4, a5, a6, a7, trivial⟩
+  · intro P hP x1 hpc hm _ hPr hr
+    exact hpre P hP x1 hpc hm hPr hr
+
+
 /-- 数の項の綴りの枠(`hbUpd` が書きうるバイト) -/
 def IntBuf (items : List BIt) (k : Nat) : Prop :=
   ∃ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items ∧ en - 21 ≤ k ∧ k < en
@@ -7179,6 +7210,56 @@ def BuildGood (sh sdest slim : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (ite
       (x.s.m sdest).toNat + tw items * 2 ^ sh ≤ en - 21 ∨ en ≤ (x.s.m sdest).toNat)
 
 /-- `callFn_ok` の本体の契約を `build_ok` で満たす(呼ばれる関数の枠の中身が `buildCode` のとき) -/
+theorem buildBody_okQ (S : Nat → Prop) (M0 : Nat → W) (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ S M0 it)
+    (hSS : ∀ k, S k → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env Pr it)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Fr (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob) :
+    ∀ (P : Array I3), Env P → ∀ (b : Nat),
+      (∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → (∀ k, S k → x.s.m k = M0 k) → BuildGood sh sdest slim Fr Pr items x → (∀ k v, sr k = some v → x.hb k = v) →
+        tw items ≤ (x.s.m slim).toNat → ob.length = tw items * 2 ^ sh →
+        ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim cap items).size ∧
+          (y.s.r 1).toNat = tw items ∧
+          (∀ j, j < tw items * 2 ^ sh → ob[j]? = some (y.hb ((x.s.m sdest).toNat + j))) ∧
+          (∀ k, (∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) → ¬ (IntBuf items k ∨ Fr k) → y.hb k = x.hb k) ∧
+          y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  intro P hEnv b hP x hpc hxS hgood hsrx hle hobl
+  obtain ⟨g1, g2, g3, g4, gP, g5, g6, g7⟩ := hgood
+  obtain ⟨y, gy, py, hs, -, hh, hsp, hstk⟩ := build_okQ S M0 P sh (2 ^ sh) tot scur sdest slim cap Fr Env Pr hEnv rfl hsh items b hP hL hSS hcell hcc hcapc
+    hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc hxS g1 g2 g3 g4 gP g5 g6 g7 hsb
+  obtain ⟨-, hr1, hoB, hoT⟩ := hs (by have := cnt_le_tw items; omega)
+  refine ⟨y, gy, py, hr1, ?_, ?_, hh, hsp, hstk⟩
+  · intro j hj
+    rw [← hobsr x.hb hsrx]; exact hoB j hj
+  · intro k hk hnk
+    rw [hoT k hk (fun h => hnk (Or.inr h))]
+    apply hbUpd_other
+    intro ld c0 c1 en n hm
+    refine Classical.byContradiction fun hcon => ?_
+    exact hnk (Or.inl ⟨ld, c0, c1, en, n, hm, by omega, by omega⟩)
+
+
 theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop)
     (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
     (hL : ∀ it ∈ items, LdOk it)
@@ -7212,71 +7293,8 @@ theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env
           (∀ k, (∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) → ¬ (IntBuf items k ∨ Fr k) → y.hb k = x.hb k) ∧
           y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
   intro P hEnv b hP x hpc hgood hsrx hle hobl
-  obtain ⟨g1, g2, g3, g4, gP, g5, g6, g7⟩ := hgood
-  obtain ⟨y, gy, py, hs, -, hh, hsp, hstk⟩ := build_ok P sh (2 ^ sh) tot scur sdest slim cap Fr Env Pr hEnv rfl hsh items b hP hL hcell hcc hcapc
-    hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc g1 g2 g3 g4 gP g5 g6 g7 hsb
-  obtain ⟨-, hr1, hoB, hoT⟩ := hs (by have := cnt_le_tw items; omega)
-  refine ⟨y, gy, py, hr1, ?_, ?_, hh, hsp, hstk⟩
-  · intro j hj
-    rw [← hobsr x.hb hsrx]; exact hoB j hj
-  · intro k hk hnk
-    rw [hoT k hk (fun h => hnk (Or.inr h))]
-    apply hbUpd_other
-    intro ld c0 c1 en n hm
-    refine Classical.byContradiction fun hcon => ?_
-    exact hnk (Or.inl ⟨ld, c0, c1, en, n, hm, by omega, by omega⟩)
+  exact buildBody_okQ (fun _ => False) (fun _ => 0) sh tot scur sdest slim cap Fr Env Pr hsh items (fun it h => LdOk_Q _ _ it (hL it h)) (fun k hk => hk.elim) hcell hcc hcapc hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj hsb ob sr hobsr P hEnv b hP x hpc (fun k hk => hk.elim) hgood hsrx hle hobl
 
-#print axioms copyLoop_ok
-#print axioms growEntry_ok
-#print axioms lift2
-#print axioms pstore3_ok
-#print axioms fcodeH_ok_at
-#print axioms commitL_facts
-#print axioms append_ok
-#print axioms append_inv
-#print axioms append_rounds
-#print axioms copyLoopS_ok
-#print axioms growTailS_ok
-#print axioms growTailL_ok
-#print axioms sumPre_ok
-#print axioms ringEntryL_ok
-#print axioms ringEntryS_ok
-#print axioms rdb_wrb
-#print axioms blk_ok
-#print axioms chars_ok
-#print axioms commitS_ok
-#print axioms selftailH_fn_ok
-#print axioms stuck_eq
-#print axioms lift2x
-#print axioms pl_next
-#print axioms loopH_ok
-#print axioms fcodeH3_ok_at
-#print axioms selftailHA_fn_ok
-#print axioms copyRes_ok
-#print axioms copyRes_fail
-#print axioms copyRes_acc
-#print axioms copyLoopSR_ok
-#print axioms copyBytes_ok
-#print axioms wrb_nar
-#print axioms copyLoopSN_ok
-#print axioms copyBytesN_ok
-#print axioms fcodeH3_out_at
-#print axioms loopHG_ok
-#print axioms bodyC_V
-#print axioms loopBodyC_size
-#print axioms loopHC_ok
-#print axioms selftailHC_fn_ok
-#print axioms digLoop_ok
-#print axioms digs_len_le
-#print axioms spell_core
-#print axioms spell_ok
-#print axioms spellF_ok
-#print axioms spellMu_ok
-#print axioms cnt_ok
-#print axioms wr_ok
-#print axioms outB_congr
-#print axioms build_ok
-#print axioms callFn_ok
 /-- 前処理 `ev ++ [str x8, str x15]`(`ev` = 仮引数の `str` など。`x8`・`x15` を変えない): 新しい枠の置き場・個数のセルに `x8`・`x15` を入れる。
 `callFn_ok` の `hpre` を満たす -/
 theorem pre_ok (ev : Array I3) (sdest slim : Nat) (hne : sdest ≠ slim) (Good : HSt → Prop) (Pr : Nat → Prop) (r : Nat)
@@ -7312,6 +7330,48 @@ theorem pre_ok (ev : Array I3) (sdest slim : Nat) (hne : sdest ≠ slim) (Good :
   · rw [m2]; exact hr
 
 #print axioms pre_ok
+/-- 呼び先の前処理(仮引数 `str x0,[a]; str x1,[l]` と `str x8,[sdest]; str x15,[slim]`): 新しい枠から始めて、仮引数のセルに引数の値、置き場・個数のセルに `x8`・`x15` を入れる -/
+theorem preMem_ok (a l sdest slim : Nat) (V0 V1 : W) (hal : a ≠ l) (had : a ≠ sdest) (has : a ≠ slim) (hld : l ≠ sdest) (hls : l ≠ slim)
+    (hsl : sdest ≠ slim) (Pr : Nat → Prop) (r : Nat) (Good : HSt → Prop)
+    (hgood : ∀ x2 : HSt, Pr (x2.s.m sdest).toNat → r ≤ (x2.s.m slim).toNat → x2.s.m a = V0 → x2.s.m l = V1 → Good x2) (g : Nat) :
+    ∀ (P : Array I3), (∀ k z, (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])[k]? = some z → P[g + 1 + k]? = some z) →
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → (x1.s.r 0 = V0 ∧ x1.s.r 1 = V1) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat →
+      ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]).size ∧
+        x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
+        x2.s.stk = x1.s.stk ∧ Good x2 := by
+  intro P hP x1 hpc _ hV hPr hr
+  have h0 : P[g + 1 + 0]? = some (bb (I.str 0 a)) := hP 0 _ (by simp)
+  have h1 : P[g + 1 + 1]? = some (bb (I.str 1 l)) := hP 1 _ (by simp)
+  have h2 : P[g + 1 + 2]? = some (bb (I.str 8 sdest)) := hP 2 _ (by simp)
+  have h3 : P[g + 1 + 3]? = some (bb (I.str 15 slim)) := hP 3 _ (by simp)
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.str 0 a)) x1 := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (bb (I.str 1 l)) u1 := ⟨_, rfl⟩
+  obtain ⟨u3, hu3⟩ : ∃ v, v = step3 (bb (I.str 8 sdest)) u2 := ⟨_, rfl⟩
+  obtain ⟨u4, hu4⟩ : ∃ v, v = step3 (bb (I.str 15 slim)) u3 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = g + 1 + 1 := by simp [hu1, bb, step3, step2, step, hpc]
+  have pu2 : u2.s.pc = g + 1 + 2 := by simp [hu2, bb, step3, step2, step, pu1]
+  have pu3 : u3.s.pc = g + 1 + 3 := by simp [hu3, bb, step3, step2, step, pu2]
+  have pu4 : u4.s.pc = g + 1 + 4 := by simp [hu4, bb, step3, step2, step, pu3]
+  have gu : Steps3 P x1 u4 := by
+    have a1 : Steps3 P x1 u1 := by rw [hu1]; exact go1 _ _ hpc (by simpa using h0)
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ pu1 h1
+    have a3 : Steps3 P u2 u3 := by rw [hu3]; exact go1 _ _ pu2 h2
+    have a4 : Steps3 P u3 u4 := by rw [hu4]; exact go1 _ _ pu3 h3
+    exact a1.trans (a2.trans (a3.trans a4))
+  have m1 : u4.s.m sdest = x1.s.r 8 := by
+    simp [hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, hsl]
+  have m2 : u4.s.m slim = x1.s.r 15 := by
+    simp [hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set]
+  have ma : u4.s.m a = V0 := by
+    simp [hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, had, has, hV.1, hal]
+  have ml : u4.s.m l = V1 := by
+    simp [hu4, hu3, hu2, hu1, bb, step3, step2, step, hld, hls, hal.symm, hV.2]
+  have fu : u4.hb = x1.hb ∧ u4.h = x1.h ∧ u4.sp = x1.sp ∧ u4.s.stk = x1.s.stk := by
+    simp [hu4, hu3, hu2, hu1, bb, step3, step2, step]
+  refine ⟨u4, gu, by rw [pu4]; simp, m1, m2, fu.1, fu.2.1, fu.2.2.1, fu.2.2.2, hgood u4 ?_ ?_ ma ml⟩
+  · rw [m1]; exact hPr
+  · rw [m2]; exact hr
+
 /-- 葉の呼び先(本体に呼びが無い `buildCode`)の入口の条件: 置き場 `D` だけに依る(`BuildGood` の素・桁あふれの部分) -/
 def LeafPr (sh : Nat) (items : List BIt) (D : Nat) : Prop :=
   (D + (tw items + 1) * 2 ^ sh < 2 ^ 64) ∧
@@ -7378,6 +7438,70 @@ theorem callLeaf_ok (sh tot scur sdest slim cap : Nat)
     exact ⟨y, gy, by simpa [Nat.add_assoc] using py, hr1, hob,
       fun k hk hnk => hoT k hk (fun h => h.elim hnk (fun h' => h')), hh, hsp, hstk⟩
 
+theorem callLeafQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
+    (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hal : a ≠ l)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hnc : ∀ cl r ob sr, BIt.call cl r ob sr ∉ items)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (args : Array I3) (scur' cap' : Nat) (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1) :
+    CallOk sh scur' cap' (IntBuf items)
+      (FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (LeafPr sh items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  have hCO : ∀ it ∈ items, CallOk sh scur cap (fun _ => False) (fun _ => True) (fun _ => True) it := by
+    intro it hit'
+    cases it with
+    | call cl r ob sr => exact absurd hit' (hnc cl r ob sr)
+    | _ => trivial
+  refine callFnQ_ok sh scur' cap' (IntBuf items) (LeafPr sh items) (fun _ => True) (fun v0 v1 => v0 = V0 ∧ v1 = V1) args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
+    (buildCode sh tot scur sdest slim cap items) t g (tw items) ob sr sdest slim
+    (fun x2 => BuildGood sh sdest slim (fun _ => False) (fun _ => True) items x2 ∧ ∀ k, (k = a ∨ k = l) → x2.s.m k = (if k = a then V0 else if k = l then V1 else 0)) hargs
+    (preMem_ok a l sdest slim V0 V1 hal (fun h => (hSS a (Or.inl rfl)).2.2.1 h) (fun h => (hSS a (Or.inl rfl)).2.2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.2.1 h) hne (LeafPr sh items) (tw items) _ ?_ g) (fun _ _ => trivial) ?_
+  · intro x2 hP _ hA hB
+    obtain ⟨p1, p2, p3⟩ := hP
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, p1, p2, p3⟩, ?_⟩
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro j _ h; exact h
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro D _ _; trivial
+    · intro k hk; rcases hk with rfl | rfl
+      · simp [hA]
+      · simp [hal.symm, hB]
+  · intro P _ hB x2 hpc hgood hsr hr hobl
+    obtain ⟨y, gy, py, hr1, hob, hoT, hh, hsp, hstk⟩ :=
+      buildBody_okQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) sh tot scur sdest slim cap (fun _ => False) (fun _ => True) (fun _ => True) hsh items hL hSS hcell hcc hcapc hcapcc hcapi
+        hCO (fun cl r ob sr hm => absurd hm (hnc cl r ob sr)) (fun _ _ _ _ _ => by simp) (fun _ _ _ _ _ _ _ => by simp)
+        hnd hit his hil hid hen hdj hsb ob sr hobsr P trivial (g + 1 + (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]).size)
+        (fun k z hk => by have := hB k z hk; simpa [Nat.add_assoc] using this) x2 hpc hgood.2 hgood.1 hsr hr hobl
+    exact ⟨y, gy, by simpa [Nat.add_assoc] using py, hr1, hob,
+      fun k hk hnk => hoT k hk (fun h => h.elim hnk (fun h' => h')), hh, hsp, hstk⟩
+
+#print axioms callLeafQ_ok
+#print axioms preMem_ok
+#print axioms callFnQ_ok
+#print axioms buildBody_okQ
 #print axioms callLeaf_ok
 /-- 呼び元の全部の呼びが同じ葉の呼び先 `g`(`callLeaf_ok`)への呼びであるとき、`build_ok` の結論が出る
 (`Fr = IntBuf ci`・`Env = FnEnv`・`Pr = LeafPr ci`)。呼び先の仮定は `callLeaf_ok` のもの -/
