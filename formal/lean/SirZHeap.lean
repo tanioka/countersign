@@ -6927,7 +6927,7 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (a
       ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
         x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
     (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
-      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
         x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
         x2.s.stk = x1.s.stk ∧ Good x2)
     (hbody : ∀ (P : Array I3), (∀ k z, body[k]? = some z → P[g + 1 + pre.size + k]? = some z) →
@@ -6974,6 +6974,7 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (a
       x5.s.r 8 = x.s.m scur ∧ x5.s.r 15 = x.s.m cap := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx5, step3, step2, f4]
   obtain ⟨x6, g56, p6, d6, s6, hb6, h6, sp6, k6, good⟩ := hpre P (fun k z hk => at_pc (hPre k z hk) (by simp <;> omega)) x5 p5 f5.1
+    (by rw [f5.2.2.2.2.2.1]; exact hPrx) (by rw [f5.2.2.2.2.2.2]; exact hr)
   have hsr' : ∀ k v, sr k = some v → x6.hb k = v := fun k v hv => by rw [hb6, f5.2.2.1]; exact hsr k v hv
   have hr' : r ≤ (x6.s.m slim).toNat := by rw [s6, f5.2.2.2.2.2.2]; exact hr
   obtain ⟨y, gy, py, r1, ob1, fr1, h7, sp7, k7⟩ := hbody P (fun k z hk => at_pc (hBody k z hk) (by simp <;> omega)) x6 p6 good hsr' hr' hob
@@ -7120,6 +7121,41 @@ theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env
 #print axioms outB_congr
 #print axioms build_ok
 #print axioms callFn_ok
+/-- 前処理 `ev ++ [str x8, str x15]`(`ev` = 仮引数の `str` など。`x8`・`x15` を変えない): 新しい枠の置き場・個数のセルに `x8`・`x15` を入れる。
+`callFn_ok` の `hpre` を満たす -/
+theorem pre_ok (ev : Array I3) (sdest slim : Nat) (hne : sdest ≠ slim) (Good : HSt → Prop) (Pr : Nat → Prop) (r : Nat)
+    (hev : ∀ (P : Array I3) (b : Nat), (∀ k z, ev[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + ev.size ∧ x'.s.r 8 = x.s.r 8 ∧ x'.s.r 15 = x.s.r 15 ∧
+        x'.hb = x.hb ∧ x'.h = x.h ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hgood : ∀ x2 : HSt, Pr (x2.s.m sdest).toNat → r ≤ (x2.s.m slim).toNat → Good x2)
+    (g : Nat) :
+    ∀ (P : Array I3), (∀ k z, (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])[k]? = some z → P[g + 1 + k]? = some z) →
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat →
+      ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]).size ∧
+        x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
+        x2.s.stk = x1.s.stk ∧ Good x2 := by
+  intro P hP x1 hpc _ hPr hr
+  obtain ⟨hE, hS⟩ := hP_split hP
+  obtain ⟨e, ge, pe, r8, r15, hbe, he, spe, ke⟩ := hev P (g + 1) hE x1 hpc
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.str 8 sdest)) e := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (bb (I.str 15 slim)) u1 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = g + 1 + ev.size + 1 := by simp [hu1, bb, step3, step2, step, pe]
+  have pu2 : u2.s.pc = g + 1 + ev.size + 2 := by simp [hu2, bb, step3, step2, step, pu1]
+  have gu : Steps3 P e u2 := by
+    have a1 : Steps3 P e u1 := by rw [hu1]; exact go1 _ _ pe (at_pc (hS 0 _ (by simp)) (by simp <;> omega))
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ pu1 (at_pc (hS 1 _ (by simp)) (by simp <;> omega))
+    exact a1.trans a2
+  have m1 : u2.s.m sdest = x1.s.r 8 := by
+    simp [hu2, hu1, bb, step3, step2, step, St.set, hne, r8]
+  have m2 : u2.s.m slim = x1.s.r 15 := by
+    simp [hu2, hu1, bb, step3, step2, step, St.set, r15]
+  have fu : u2.hb = x1.hb ∧ u2.h = x1.h ∧ u2.sp = x1.sp ∧ u2.s.stk = x1.s.stk := by
+    simp [hu2, hu1, bb, step3, step2, step, hbe, he, spe, ke]
+  refine ⟨u2, ge.trans gu, by rw [pu2]; simp; omega, m1, m2, fu.1, fu.2.1, fu.2.2.1, fu.2.2.2, hgood u2 ?_ ?_⟩
+  · rw [m1]; exact hPr
+  · rw [m2]; exact hr
+
+#print axioms pre_ok
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
