@@ -5257,11 +5257,16 @@ theorem spellMu_ok (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellMuCode en)[k
 
 /-! ### `gen_build_str`: 文字列・文字の連結(数・呼びの項は別) -/
 
+/-- 数の項の数: `x0` に置かれる値 `n` と、`__` になりうるか(`mu`) -/
+structure IN where
+  n : W
+  mu : Bool
+
 /-- 並べる項: 文字列(読み込みのコード `ld` が `x11` = 先頭・`x12` = 長さ を置く)・文字(`ld` が `x0` に文字を置く。値は `cc` のセルに預ける) -/
 inductive BIt
   | str (ld : Array I3) (src len : W)
   | chr (ld : Array I3) (cc : Nat) (ch : W)
-  | int (ld : Array I3) (c0 c1 en : Nat) (n : W)
+  | int (ld : Array I3) (c0 c1 en : Nat) (n : IN)
 
 def BIt.ld : BIt → Array I3
   | .str ld _ _ => ld
@@ -5277,7 +5282,7 @@ def LdOk : BIt → Prop
       ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + ld.size ∧ y.s.r 0 = c ∧ y.s.m = x.s.m ∧ y.h = x.h ∧ y.hb = x.hb ∧
         y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk
   | .int ld _ _ _ n => ∀ (P : Array I3) (b : Nat), (∀ k z, ld[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
-      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + ld.size ∧ y.s.r 0 = n ∧ y.s.m = x.s.m ∧ y.h = x.h ∧ y.hb = x.hb ∧
+      ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + ld.size ∧ y.s.r 0 = n.n ∧ y.s.m = x.s.m ∧ y.h = x.h ∧ y.hb = x.hb ∧
         y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk
 
 /-- 数の項の綴り(`spellL`)の長さは 1 以上 21 以下 -/
@@ -5292,11 +5297,48 @@ theorem spellL_len_le (n : W) : (spellL n).length ≤ 21 := by
     omega)
   split <;> simp <;> omega
 
+/-- 数の項の綴り(`__` になりうる数は `__` のとき長さ 0) -/
+def spl (n : IN) : List Nat := if n.mu then spellM n.n else spellL n.n
+
+theorem spl_len_le (n : IN) : (spl n).length ≤ 21 := by
+  unfold spl; split
+  · unfold spellM; split
+    · simp
+    · exact spellL_len_le _
+  · exact spellL_len_le _
+
+def spSz (n : IN) : Nat := if n.mu then 23 else 20
+
+def spellCodeF (n : IN) (en : Nat) : Array I3 := if n.mu then spellMuCode en else spellCode en
+
+theorem spellCodeF_size (n : IN) (en : Nat) : (spellCodeF n en).size = spSz n := by
+  unfold spellCodeF spSz; split
+  · exact spellMuCode_size en
+  · exact spellCode_size en
+
+theorem spellF_ok (n : IN) (P : Array I3) (b en : Nat) (hP : ∀ k z, (spellCodeF n en)[k]? = some z → P[b + k]? = some z)
+    (hen : 21 ≤ en) (hen2 : en < 2 ^ 63) (x : HSt) (hpc : x.s.pc = b) (hx0 : x.s.r 0 = n.n) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + spSz n ∧ (y.s.r 12).toNat = (spl n).length ∧
+      (y.s.r 9).toNat + (y.s.r 12).toNat = en ∧
+      (∀ j d, (spl n)[j]? = some d → y.hb ((y.s.r 9).toNat + j) = BitVec.ofNat 8 d) ∧
+      (∀ k, (k < (y.s.r 9).toNat ∨ en ≤ k) → y.hb k = x.hb k) ∧
+      y.s.m = x.s.m ∧ y.h = x.h ∧ y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  unfold spellCodeF at hP
+  unfold spSz spl
+  by_cases hm : n.mu = true
+  · rw [if_pos hm] at hP; simp only [hm, if_true]
+    have := spellMu_ok P b en hP hen hen2 x hpc
+    rw [hx0] at this; exact this
+  · rw [if_neg hm] at hP; simp only [hm, if_false]
+    have := spell_ok P b en hP hen hen2 x hpc
+    rw [hx0] at this; exact this
+
+
 /-- 数える段の 1 項: 文字列は長さを足す。文字は値をセルに預け、0(`__`)でなければ 1 を足す -/
 def cntBlk (tot : Nat) : BIt → Array I3
   | .str ld _ _ => ld ++ #[bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
   | .chr ld cc _ => ld ++ #[bb (I.str 0 cc), I3.cbzI 0 4, bb (I.ldr 9 tot), I3.addI 9 9 1, bb (I.str 9 tot)]
-  | .int ld c0 c1 en _ => ld ++ spellCode en ++ #[bb (I.str 9 c0), bb (I.str 12 c1), bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
+  | .int ld c0 c1 en n => ld ++ spellCodeF n en ++ #[bb (I.str 9 c0), bb (I.str 12 c1), bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
 
 def cntCode (tot : Nat) : List BIt → Array I3
   | [] => #[]
@@ -5317,23 +5359,23 @@ def cnt : List BIt → Nat
   | [] => 0
   | .str _ _ l :: r => l.toNat + cnt r
   | .chr _ _ c :: r => (if c = 0 then 0 else 1) + cnt r
-  | .int _ _ _ _ n :: r => (spellL n).length + cnt r
+  | .int _ _ _ _ n :: r => (spl n).length + cnt r
 
 /-- 文字を預けるセルの更新 -/
 def ccUpd : List BIt → (Nat → W) → (Nat → W)
   | [], m => m
   | .str _ _ _ :: r, m => ccUpd r m
   | .chr _ cc c :: r, m => ccUpd r (fun j => if j = cc then c else m j)
-  | .int _ c0 c1 en n :: r, m => ccUpd r (fun j => if j = c1 then BitVec.ofNat 64 (spellL n).length else
-      if j = c0 then BitVec.ofNat 64 (en - (spellL n).length) else m j)
+  | .int _ c0 c1 en n :: r, m => ccUpd r (fun j => if j = c1 then BitVec.ofNat 64 (spl n).length else
+      if j = c0 then BitVec.ofNat 64 (en - (spl n).length) else m j)
 
 /-- 数の項の綴りを書く(枠のバイト `[en - 長さ, en)` へ): 数える段のあとのバイト領域 -/
 def hbUpd : List BIt → (Nat → BitVec 8) → (Nat → BitVec 8)
   | [], hb => hb
   | .str _ _ _ :: r, hb => hbUpd r hb
   | .chr _ _ _ :: r, hb => hbUpd r hb
-  | .int _ _ _ en n :: r, hb => hbUpd r (fun k => if en - (spellL n).length ≤ k ∧ k < en then
-      BitVec.ofNat 8 ((spellL n).getD (k - (en - (spellL n).length)) 0) else hb k)
+  | .int _ _ _ en n :: r, hb => hbUpd r (fun k => if en - (spl n).length ≤ k ∧ k < en then
+      BitVec.ofNat 8 ((spl n).getD (k - (en - (spl n).length)) 0) else hb k)
 
 theorem s3_addR (d a c : Nat) (x : HSt) : step3 (I3.addR d a c) x =
     { x with s := { (x.s.set d (x.s.r a + x.s.r c)) with pc := x.s.pc + 1 } } := rfl
@@ -5545,25 +5587,23 @@ theorem cnt_ok (tot : Nat) (P : Array I3) :
           obtain ⟨y1, g1, p1, r0, m1, h1, hb1', sp1, l1, k1⟩ := hLit P b hl1 x hpc
           obtain ⟨hc0t, hc1t, hen1, hen2⟩ := hi ld c0 c1 en n (List.mem_cons_self ..)
           simp only [cnt] at hT
-          have hL21 := spellL_len_le n
-          have hsz : (ld ++ spellCode en).size = ld.size + 20 := by simp [spellCode_size]
-          have hLp := spellL_len_pos n
-          obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10⟩ := spell_ok P (b + ld.size) en hs2 hen1 hen2 y1 p1
-          rw [r0] at q2 q4
-          have hr9 : y2.s.r 9 = BitVec.ofNat 64 (en - (spellL n).length) :=
+          have hL21 := spl_len_le n
+          have hsz : (ld ++ spellCodeF n en).size = ld.size + spSz n := by simp [spellCodeF_size]
+          obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10⟩ := spellF_ok n P (b + ld.size) en hs2 hen1 hen2 y1 p1 r0
+          have hr9 : y2.s.r 9 = BitVec.ofNat 64 (en - (spl n).length) :=
             BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
-          have hr12 : y2.s.r 12 = BitVec.ofNat 64 (spellL n).length :=
+          have hr12 : y2.s.r 12 = BitVec.ofNat 64 (spl n).length :=
             BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega)
           obtain ⟨t1, ht1⟩ : ∃ t, t = step3 (bb (I.str 9 c0)) y2 := ⟨_, rfl⟩
           obtain ⟨t2, ht2⟩ : ∃ t, t = step3 (bb (I.str 12 c1)) t1 := ⟨_, rfl⟩
           obtain ⟨t3, ht3⟩ : ∃ t, t = step3 (bb (I.ldr 9 tot)) t2 := ⟨_, rfl⟩
           obtain ⟨t4, ht4⟩ : ∃ t, t = step3 (I3.addR 9 9 12) t3 := ⟨_, rfl⟩
           obtain ⟨t5, ht5⟩ : ∃ t, t = step3 (bb (I.str 9 tot)) t4 := ⟨_, rfl⟩
-          have pt1 : t1.s.pc = b + ld.size + 21 := by simp [ht1, bb, step3, step2, step, q1]
-          have pt2 : t2.s.pc = b + ld.size + 22 := by simp [ht2, bb, step3, step2, step, pt1]
-          have pt3 : t3.s.pc = b + ld.size + 23 := by simp [ht3, bb, step3, step2, step, pt2]
-          have pt4 : t4.s.pc = b + ld.size + 24 := by simp [ht4, step3, pt3]
-          have pt5 : t5.s.pc = b + ld.size + 25 := by simp [ht5, bb, step3, step2, step, pt4]
+          have pt1 : t1.s.pc = b + ld.size + spSz n + 1 := by simp [ht1, bb, step3, step2, step, q1]
+          have pt2 : t2.s.pc = b + ld.size + spSz n + 2 := by simp [ht2, bb, step3, step2, step, pt1]
+          have pt3 : t3.s.pc = b + ld.size + spSz n + 3 := by simp [ht3, bb, step3, step2, step, pt2]
+          have pt4 : t4.s.pc = b + ld.size + spSz n + 4 := by simp [ht4, step3, pt3]
+          have pt5 : t5.s.pc = b + ld.size + spSz n + 5 := by simp [ht5, bb, step3, step2, step, pt4]
           have g3 : Steps3 P y2 t5 := by
             have a1 : Steps3 P y2 t1 := by rw [ht1]; exact go1 _ _ (by rw [q1]) (at_pc (hl3 0 _ (by simp)) (by omega))
             have a2 : Steps3 P t1 t2 := by rw [ht2]; exact go1 _ _ pt1 (at_pc (hl3 1 _ (by simp)) (by omega))
@@ -5572,39 +5612,39 @@ theorem cnt_ok (tot : Nat) (P : Array I3) :
             have a5 : Steps3 P t4 t5 := by rw [ht5]; exact go1 _ _ pt4 (at_pc (hl3 4 _ (by simp)) (by omega))
             exact a1.trans (a2.trans (a3.trans (a4.trans a5)))
           have hmx : y2.s.m = x.s.m := by rw [q6, m1]
-          have t5m : t5.s.m = fun i => if i = tot then x.s.m tot + BitVec.ofNat 64 (spellL n).length else
-              if i = c1 then BitVec.ofNat 64 (spellL n).length else if i = c0 then BitVec.ofNat 64 (en - (spellL n).length) else x.s.m i := by
+          have t5m : t5.s.m = fun i => if i = tot then x.s.m tot + BitVec.ofNat 64 (spl n).length else
+              if i = c1 then BitVec.ofNat 64 (spl n).length else if i = c0 then BitVec.ofNat 64 (en - (spl n).length) else x.s.m i := by
             funext i
             simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step, St.set, hr9, hr12, hmx, Ne.symm hc0t, Ne.symm hc1t]
-          have hsum : (x.s.m tot + BitVec.ofNat 64 (spellL n).length).toNat = (x.s.m tot).toNat + (spellL n).length := by
-            rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : (spellL n).length < 2 ^ 64)]
+          have hsum : (x.s.m tot + BitVec.ofNat 64 (spl n).length).toNat = (x.s.m tot).toNat + (spl n).length := by
+            rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : (spl n).length < 2 ^ 64)]
             exact Nat.mod_eq_of_lt (by omega)
-          have t5hb : t5.hb = fun k => if en - (spellL n).length ≤ k ∧ k < en then
-              BitVec.ofNat 8 ((spellL n).getD (k - (en - (spellL n).length)) 0) else x.hb k := by
+          have t5hb : t5.hb = fun k => if en - (spl n).length ≤ k ∧ k < en then
+              BitVec.ofNat 8 ((spl n).getD (k - (en - (spl n).length)) 0) else x.hb k := by
             have e : t5.hb = y2.hb := by simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step, St.set]
             rw [e]; funext k
-            by_cases hk : en - (spellL n).length ≤ k ∧ k < en
+            by_cases hk : en - (spl n).length ≤ k ∧ k < en
             · rw [if_pos hk]
-              have hj : k - (en - (spellL n).length) < (spellL n).length := by omega
-              have hd : (spellL n)[k - (en - (spellL n).length)]? = some ((spellL n).getD (k - (en - (spellL n).length)) 0) := by
+              have hj : k - (en - (spl n).length) < (spl n).length := by omega
+              have hd : (spl n)[k - (en - (spl n).length)]? = some ((spl n).getD (k - (en - (spl n).length)) 0) := by
                 rw [List.getD_eq_getElem?_getD]
                 simp [List.getElem?_eq_getElem hj]
               have := q4 _ _ hd
-              have e9 : (y2.s.r 9).toNat = en - (spellL n).length := by omega
+              have e9 : (y2.s.r 9).toNat = en - (spl n).length := by omega
               rw [e9] at this
-              have e2 : en - (spellL n).length + (k - (en - (spellL n).length)) = k := by omega
+              have e2 : en - (spl n).length + (k - (en - (spl n).length)) = k := by omega
               rw [e2] at this; exact this
             · rw [if_neg hk, q5 k (by omega), hb1']
           have fh : t5.h = x.h := by simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step]; rw [q7, h1]
           have fs : t5.sp = x.sp := by simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step]; rw [q8, sp1]
           have fl : t5.s.lr = x.s.lr := by simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step]; rw [q9, l1]
           have fk : t5.s.stk = x.s.stk := by simp [ht5, ht4, ht3, ht2, ht1, bb, step3, step2, step]; rw [q10, k1]
-          have htot : (t5.s.m tot).toNat = (x.s.m tot).toNat + (spellL n).length := by rw [t5m]; simp only [if_true]; exact hsum
-          obtain ⟨y, gy, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := ih (b + (ld ++ spellCode en ++ #[bb (I.str 9 c0), bb (I.str 12 c1), bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]).size)
+          have htot : (t5.s.m tot).toNat = (x.s.m tot).toNat + (spl n).length := by rw [t5m]; simp only [if_true]; exact hsum
+          obtain ⟨y, gy, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := ih (b + (ld ++ spellCodeF n en ++ #[bb (I.str 9 c0), bb (I.str 12 c1), bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]).size)
             (fun k z hz => by have := hb2 k z hz; exact this) hLr hwr hir t5
-            (by rw [pt5]; simp [spellCode_size]; omega) (by rw [htot]; omega)
+            (by rw [pt5]; simp [spellCodeF_size]; omega) (by rw [htot]; omega)
           refine ⟨y, g1.trans (g2.trans (g3.trans gy)), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · rw [ypc, cntCode_size]; simp [cntBlk, spellCode_size]; omega
+          · rw [ypc, cntCode_size]; simp [cntBlk, spellCodeF_size]; omega
           · rw [ytot, htot]; simp only [cnt]; omega
           · intro j hj
             rw [ym j hj]
@@ -5620,8 +5660,8 @@ theorem cnt_ok (tot : Nat) (P : Array I3) :
 def unitBytes (sh : Nat) (hb : Nat → BitVec 8) : BIt → List (BitVec 8)
   | .str _ s l => (List.range (l.toNat * 2 ^ sh)).map (fun j => hb (s.toNat + j))
   | .chr _ _ c => if c = 0 then [] else (List.range (2 ^ sh)).map (fun k => BitVec.ofNat 8 (c.toNat / 256 ^ k))
-  | .int _ _ _ _ n => (List.range ((spellL n).length * 2 ^ sh)).map (fun j =>
-      if j % 2 ^ sh = 0 then BitVec.ofNat 8 ((spellL n).getD (j / 2 ^ sh) 0) else 0)
+  | .int _ _ _ _ n => (List.range ((spl n).length * 2 ^ sh)).map (fun j =>
+      if j % 2 ^ sh = 0 then BitVec.ofNat 8 ((spl n).getD (j / 2 ^ sh) 0) else 0)
 
 def outB (sh : Nat) (hb : Nat → BitVec 8) : List BIt → List (BitVec 8)
   | [] => []
@@ -5681,8 +5721,8 @@ theorem wrCode_size (sh scur : Nat) (it : BIt) (rest : List BIt) :
 def IntCtx (scur : Nat) (x : HSt) (items : List BIt) : Prop :=
   ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items →
     c0 ≠ scur ∧ c1 ≠ scur ∧ 21 ≤ en ∧ en < 2 ^ 63 ∧
-    x.s.m c0 = BitVec.ofNat 64 (en - (spellL n).length) ∧ x.s.m c1 = BitVec.ofNat 64 (spellL n).length ∧
-    (∀ j, j < (spellL n).length → x.hb (en - (spellL n).length + j) = BitVec.ofNat 8 ((spellL n).getD j 0))
+    x.s.m c0 = BitVec.ofNat 64 (en - (spl n).length) ∧ x.s.m c1 = BitVec.ofNat 64 (spl n).length ∧
+    (∀ j, j < (spl n).length → x.hb (en - (spl n).length + j) = BitVec.ofNat 8 ((spl n).getD j 0))
 
 theorem IntCtx_step (scur : Nat) (x y : HSt) (items rest : List BIt) (D m : Nat)
     (hsub : ∀ it ∈ rest, it ∈ items) (hIC : IntCtx scur x items)
@@ -5691,7 +5731,7 @@ theorem IntCtx_step (scur : Nat) (x y : HSt) (items rest : List BIt) (D m : Nat)
     (hdisj : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ rest → D + m ≤ en - 21 ∨ en ≤ D) : IntCtx scur y rest := by
   intro ld c0 c1 en n hmem
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hIC ld c0 c1 en n (hsub _ hmem)
-  have hL := spellL_len_le n
+  have hL := spl_len_le n
   refine ⟨h1, h2, h3, h4, by rw [hm c0 h1]; exact h5, by rw [hm c1 h2]; exact h6, ?_⟩
   intro j hj
   rw [hhb _ (by intro j' hj'; rcases hdisj ld c0 c1 en n hmem with h | h <;> omega)]
@@ -5925,13 +5965,12 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
           obtain ⟨hl2, hl3⟩ := hP_split hb1
           obtain ⟨hcc0, hcc1, hen1, hen2, hx0, hx1, hxb⟩ := hIC ld c0 c1 en n (List.mem_cons_self ..)
           have hID1 := hID ld c0 c1 en n (List.mem_cons_self ..)
-          have hL21 := spellL_len_le n
-          have hLp := spellL_len_pos n
-          have hcn : cnt (BIt.int ld c0 c1 en n :: rest) = (spellL n).length + cnt rest := rfl
-          have hm2 : ((spellL n).length + cnt rest) * w = (spellL n).length * w + cnt rest * w := Nat.add_mul ..
-          have hm1 : ((spellL n).length + cnt rest + 1) * w = (spellL n).length * w + (cnt rest + 1) * w := by
+          have hL21 := spl_len_le n
+          have hcn : cnt (BIt.int ld c0 c1 en n :: rest) = (spl n).length + cnt rest := rfl
+          have hm2 : ((spl n).length + cnt rest) * w = (spl n).length * w + cnt rest * w := Nat.add_mul ..
+          have hm1 : ((spl n).length + cnt rest + 1) * w = (spl n).length * w + (cnt rest + 1) * w := by
             rw [Nat.add_assoc, Nat.add_mul]
-          have hLw : (spellL n).length ≤ (spellL n).length * w := Nat.le_mul_of_pos_right _ hw0
+          have hLw : (spl n).length ≤ (spl n).length * w := Nat.le_mul_of_pos_right _ hw0
           rw [hcn] at hD hdis hID1
           rw [hm1] at hD
           obtain ⟨t1, ht1⟩ : ∃ t, t = step3 (bb (I.ldr 11 c0)) x := ⟨_, rfl⟩
@@ -5942,19 +5981,19 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
             have a1 : Steps3 P x t1 := by rw [ht1]; exact go1 _ _ hpc (by simpa using hl2 0 _ (by simp))
             have a2 : Steps3 P t1 t2 := by rw [ht2]; exact go1 _ _ pt1 (by simpa using hl2 1 _ (by simp))
             exact a1.trans a2
-          have t2f : t2.s.r 11 = BitVec.ofNat 64 (en - (spellL n).length) ∧ t2.s.r 12 = BitVec.ofNat 64 (spellL n).length ∧
+          have t2f : t2.s.r 11 = BitVec.ofNat 64 (en - (spl n).length) ∧ t2.s.r 12 = BitVec.ofNat 64 (spl n).length ∧
               t2.s.m = x.s.m ∧ t2.hb = x.hb ∧ t2.h = x.h ∧ t2.sp = x.sp ∧ t2.s.lr = x.s.lr ∧ t2.s.stk = x.s.stk := by
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
               simp [ht2, ht1, bb, step3, step2, step, St.set, hx0, hx1]
-          have e11 : (t2.s.r 11).toNat = en - (spellL n).length := by
+          have e11 : (t2.s.r 11).toNat = en - (spl n).length := by
             rw [t2f.1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-          have e12 : (t2.s.r 12).toNat = (spellL n).length := by
+          have e12 : (t2.s.r 12).toNat = (spl n).length := by
             rw [t2f.2.1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
           have hcopy : ∃ y2 : HSt, Steps3 P t2 y2 ∧ y2.s.pc = b + 12 ∧
-              (y2.s.m scur).toNat = (x.s.m scur).toNat + (spellL n).length * w ∧ (∀ j, j ≠ scur → y2.s.m j = x.s.m j) ∧
-              (∀ j, j < (spellL n).length * w → y2.hb ((x.s.m scur).toNat + j) =
-                if j % w = 0 then x.hb (en - (spellL n).length + j / w) else 0) ∧
-              (∀ k, (∀ j, j < (spellL n).length * w → k ≠ (x.s.m scur).toNat + j) → y2.hb k = x.hb k) ∧
+              (y2.s.m scur).toNat = (x.s.m scur).toNat + (spl n).length * w ∧ (∀ j, j ≠ scur → y2.s.m j = x.s.m j) ∧
+              (∀ j, j < (spl n).length * w → y2.hb ((x.s.m scur).toNat + j) =
+                if j % w = 0 then x.hb (en - (spl n).length + j / w) else 0) ∧
+              (∀ k, (∀ j, j < (spl n).length * w → k ≠ (x.s.m scur).toNat + j) → y2.hb k = x.hb k) ∧
               y2.h = x.h ∧ y2.sp = x.sp ∧ y2.s.lr = x.s.lr ∧ y2.s.stk = x.s.stk := by
             have hmeq : t2.s.m = x.s.m := t2f.2.2.1
             have hhbq : t2.hb = x.hb := t2f.2.2.2.1
@@ -6009,7 +6048,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               rcases hh2 with h | h
               · left; rw [hm2] at h; omega
               · right; omega)
-            (IntCtx_step scur x y2 (BIt.int ld c0 c1 en n :: rest) rest (x.s.m scur).toNat ((spellL n).length * w)
+            (IntCtx_step scur x y2 (BIt.int ld c0 c1 en n :: rest) rest (x.s.m scur).toNat ((spl n).length * w)
               (fun it' h => List.mem_cons_of_mem _ h) hIC (fun j hj => by rw [q3 j hj]) (fun k hk => by rw [q5 k hk])
               (fun ld' c0' c1' en' n' hm' => by
                 have := hID ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm')
@@ -6024,7 +6063,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
             rw [hw] at hjj
             obtain ⟨hh1, hh2⟩ := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
             rw [q5 (s'.toNat + jj) (by intro j' hj'; rw [hm2] at hh2; rcases hh2 with h | h <;> omega)]
-          have hlen : (unitBytes sh x.hb (BIt.int ld c0 c1 en n)).length = (spellL n).length * w := by simp [unitBytes, hw]
+          have hlen : (unitBytes sh x.hb (BIt.int ld c0 c1 en n)).length = (spl n).length * w := by simp [unitBytes, hw]
           refine ⟨y, g12.trans (g2.trans gy), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           · rw [ypc, wrCode_size]; omega
           · rw [ym1, q2, hcn]; omega
@@ -6032,26 +6071,26 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
           · intro j hj
             rw [hcn, hm2] at hj
             simp only [outB]
-            by_cases hjl : j < (spellL n).length * w
+            by_cases hjl : j < (spl n).length * w
             · rw [List.getElem?_append_left (by rw [hlen]; exact hjl)]
               have hb3 := yb2 ((x.s.m scur).toNat + j) (by intro j' hj'; rw [q2]; omega)
               rw [hb3, q4 j hjl]
-              have hjw : j / w < (spellL n).length := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hjl)
+              have hjw : j / w < (spl n).length := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hjl)
               have hu : (unitBytes sh x.hb (BIt.int ld c0 c1 en n))[j]? =
-                  some (if j % w = 0 then BitVec.ofNat 8 ((spellL n).getD (j / w) 0) else 0) := by
+                  some (if j % w = 0 then BitVec.ofNat 8 ((spl n).getD (j / w) 0) else 0) := by
                 simp [unitBytes, hw, hjl]
               rw [hu]
               by_cases hmod : j % w = 0
               · simp [hmod, hxb (j / w) hjw]
               · simp [hmod]
             · rw [List.getElem?_append_right (by rw [hlen]; omega), hlen]
-              have h5 := yb1 (j - (spellL n).length * w) (by omega)
+              have h5 := yb1 (j - (spl n).length * w) (by omega)
               rw [outB_congr sh x.hb y2.hb rest hsrc_ok] at h5
               rw [h5, q2]
               congr 2; omega
           · intro k hk
             rw [hcn, hm2] at hk
-            rw [yb2 k (by intro j' hj'; rw [q2]; exact hk ((spellL n).length * w + j') (by omega) |> fun h => by omega),
+            rw [yb2 k (by intro j' hj'; rw [q2]; exact hk ((spl n).length * w + j') (by omega) |> fun h => by omega),
               q5 k (by intro j hj; exact hk j (by omega))]
           · rw [yh, q6]
           · rw [ysp, q7]
@@ -6178,7 +6217,7 @@ theorem ccs_notin (items : List BIt) (j : Nat) (h : ∀ ld cc c, BIt.chr ld cc c
     · exact (h2 ld c0 c1 en n hm).2 hc.symm
 
 theorem ccUpd_int (items : List BIt) : (ccs items).Nodup → ∀ (m : Nat → W) ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items →
-    ccUpd items m c0 = BitVec.ofNat 64 (en - (spellL n).length) ∧ ccUpd items m c1 = BitVec.ofNat 64 (spellL n).length := by
+    ccUpd items m c0 = BitVec.ofNat 64 (en - (spl n).length) ∧ ccUpd items m c1 = BitVec.ofNat 64 (spl n).length := by
   induction items with
   | nil => intro _ m ld c0 c1 en n h; cases h
   | cons it rest ih =>
@@ -6223,7 +6262,7 @@ theorem hbUpd_other (items : List BIt) (hb : Nat → BitVec 8) (k : Nat)
           simp only [hbUpd]
           rw [ih _ hr]
           have := h l' a' b' e' n' (List.mem_cons_self ..)
-          have hL := spellL_len_le n'
+          have hL := spl_len_le n'
           rw [if_neg (by omega)]
 
 def IntDisj : List BIt → Prop
@@ -6234,8 +6273,8 @@ def IntDisj : List BIt → Prop
 
 theorem hbUpd_buf (items : List BIt) : IntDisj items →
     (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en) →
-    ∀ (hb : Nat → BitVec 8) ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ j, j < (spellL n).length →
-      hbUpd items hb (en - (spellL n).length + j) = BitVec.ofNat 8 ((spellL n).getD j 0) := by
+    ∀ (hb : Nat → BitVec 8) ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ j, j < (spl n).length →
+      hbUpd items hb (en - (spl n).length + j) = BitVec.ofNat 8 ((spl n).getD j 0) := by
   induction items with
   | nil => intro _ _ hb ld c0 c1 en n h; cases h
   | cons it rest ih =>
@@ -6260,16 +6299,16 @@ theorem hbUpd_buf (items : List BIt) : IntDisj items →
           simp only [hbUpd]
           rcases List.mem_cons.mp h with h | h
           · cases h
-            have hL := spellL_len_le n
+            have hL := spl_len_le n
             have he := h21 ld c0 c1 en n (List.mem_cons_self ..)
-            have hoth := hbUpd_other rest (fun k => if en - (spellL n).length ≤ k ∧ k < en then
-                BitVec.ofNat 8 ((spellL n).getD (k - (en - (spellL n).length)) 0) else hb k) (en - (spellL n).length + j)
+            have hoth := hbUpd_other rest (fun k => if en - (spl n).length ≤ k ∧ k < en then
+                BitVec.ofNat 8 ((spl n).getD (k - (en - (spl n).length)) 0) else hb k) (en - (spl n).length + j)
               (fun ld' c0' c1' en' n' hm => by
                 have := hd.1 ld' c0' c1' en' n' hm
                 have := h21r ld' c0' c1' en' n' hm
                 omega)
             rw [hoth, if_pos ⟨by omega, by omega⟩]
-            have : en - (spellL n).length + j - (en - (spellL n).length) = j := by omega
+            have : en - (spl n).length + j - (en - (spl n).length) = j := by omega
             rw [this]
           · exact ih hd.2 h21r _ ld c0 c1 en n h j hj
 
@@ -6562,6 +6601,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = 
 #print axioms digs_len_le
 #print axioms spell_core
 #print axioms spell_ok
+#print axioms spellF_ok
 #print axioms spellMu_ok
 #print axioms cnt_ok
 #print axioms wr_ok

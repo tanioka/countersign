@@ -52,8 +52,10 @@ def lean_text(lines, kinds):
         elif kd == "int":
             e = find(lambda j: re.fullmatch(r"add x9, x29, #\d+", ins[j][0]) and "綴りの終わり" in ins[j][1], i)
             lds[(k, 0)] = (i, e)
-            ic[k] = (off(ins[e + 20][0]), off(ins[e + 21][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)))
-            i = e + 25
+            mu = ins[e + 1][0].startswith("movz x13")
+            sz = 23 if mu else 20
+            ic[k] = (off(ins[e + sz][0]), off(ins[e + sz + 1][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)), "true" if mu else "false")
+            i = e + sz + 5
         else:
             e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
             lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
@@ -75,6 +77,10 @@ def lean_text(lines, kinds):
         a, l = ins[j]
         nxt = ins[j + 1][0] if j + 1 < len(ins) else ""
         def reg(x): return int(x[1:])
+        if a == "movz x13, #0x8000, lsl #48": return "bb (I.movz 13)"
+        if a == "cmp x0, x13": return "bb (I.cmpR 0 13)"
+        m = re.fullmatch(r"b\.eq (\.L\d+)", a)
+        if m: return "bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - j)
         m = re.fullmatch(r"add x(9|12), x29, #(\d+)", a)
         if m: return "bb (I.movi %s %s)" % m.groups()
         m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
@@ -138,7 +144,7 @@ def lean_text(lines, kinds):
         if kd == "str":
             if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
             its.append("BIt.str %s 0 0" % phs(k, 0))
-        elif kd == "int": its.append("BIt.int %s %d %d %d 0" % ((phs(k, 0),) + ic[k]))
+        elif kd == "int": its.append("BIt.int %s %d %d %d ⟨0, %s⟩" % ((phs(k, 0),) + ic[k]))
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
     return sh, tot, scur, sdest, slim, "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
@@ -152,6 +158,9 @@ CASES = [
     ("f : n s ? n s\nf 7 `ab`\n", ["int", "str"]),
     ("f : s n t ? s n t\nf `ab` 7 `c`\n", ["str", "int", "str"]),
     ("f : s n m ? s n s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
+    ("f : s n ? s (n + 1)\nf `ab` 7\n", ["str", "int"]),
+    ("f : n s ? (n + 1) s\nf 7 `ab`\n", ["int", "str"]),
+    ("f : s n m ? s (n + 1) s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
     ("f : s n ? s (s ' 0) n\nf `ab` 7\n", ["str", "chr", "int"]),
 ]
 
