@@ -19,6 +19,13 @@ def compile_src(src, charset):
             A.main([p, "--no-peephole", "--no-opt", "--charset=" + charset])
     return buf.getvalue().split("\n")
 
+def fn_lines(lines, fn):
+    """関数 `fn:` の本体の行(次の関数の前まで)。fn が None なら全体"""
+    if fn is None: return lines
+    st = next(i for i, l in enumerate(lines) if l.startswith(fn + ":"))
+    en = next((i for i in range(st + 1, len(lines)) if lines[i].lstrip().startswith(".global")), len(lines))
+    return lines[st:en]
+
 def body_of(lines):
     """関数 f の `mov x9, #0` + `str x9, [x29, #T] // 要る長さ` から、`ldp x29` の前(`done` の印の前)まで。(命令, 印)の並び"""
     ls = [(re.sub(r"//.*", "", l).strip(), l) for l in lines]
@@ -27,8 +34,8 @@ def body_of(lines):
     en = next(i for i, (a, l) in enumerate(ls) if a.startswith("ldp x29, x30") and i > st)
     return ls[st:en]
 
-def lean_text(lines, kinds):
-    ls = body_of(lines)
+def lean_text(lines, kinds, fn=None):
+    ls = body_of(fn_lines(lines, fn))
     ins = []; lab = {}                       # ins: (text, comment, 行きたい印 or None)
     for a, l in ls:
         if a.endswith(":") : lab[a[:-1]] = len(ins)
@@ -158,6 +165,35 @@ def lean_text(lines, kinds):
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
     return sh, tot, scur, sdest, slim, (cap if hc else tot), "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
+def frame_text(lines, fn, kinds):
+    """呼ばれる関数 `fn` の枠全体(`fnFrame`): `enter`(`stp x29,x30` + `mov x29,sp`)・仮引数の `str`・`str x8`・`str x15`・本体・`leave`(`ldp`)・`ret`。
+`fnFrame ev' body = #[enter] ++ (ev' ++ (body ++ #[leave, ret]))` を本物の並びと比べる"""
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
+    ls = [(re.sub(r"//.*", "", l).strip()) for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[1]) and ls[2] == "mov x29, sp", ls[:4]
+    j = 3; ev = []
+    while True:
+        m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", ls[j])
+        if not m or m.group(1) in ("8", "15"): break
+        ev.append("bb (I.str %s %s)" % m.groups()); j += 1
+    assert ls[j] == "str x8, [x29, #%d]" % sdest and ls[j + 1] == "str x15, [x29, #%d]" % slim, ls[j:j + 2]
+    assert ls[-2].startswith("ldp x29, x30, [sp], #") and ls[-1] == "ret", ls[-2:]
+    ex = "fnFrame (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (buildCode %d %d %d %d %d %d %s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]" % (
+        ", ".join(ev), sdest, slim, sh, tot, scur, sdest, slim, cap, its, ", ".join(ev), sdest, slim, got)
+    return ex
+
+def call_site_check(lines, fn, kinds):
+    """呼び元 `fn` の呼びの末尾が `callSite` の `ldr x8,[scur]`・`ldr x15,[cap]`・`bl` であること"""
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ")]
+    assert k, "bl が無い"
+    for i in k:
+        assert ls[i - 2] == "ldr x8, [x29, #%d]" % scur and ls[i - 1] == "ldr x15, [x29, #%d]" % cap, ls[i - 2:i + 1]
+    return len(k)
+
 CASES = [
     ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
     ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
@@ -178,6 +214,11 @@ CASES = [
     ("f : s t i ? (g s) (t ' 0) i\ng : s ? s s\nf `ab` `cd` 5\n", ["call", "chr", "int"]),
 ]
 
+FRAME_CASES = [
+    ("f : s t ? (g s) t\ng : s ? s s\nf `ab` `cd`\n", "f", ["call", "str"], "g", ["str", "str"]),
+    ("f : s t ? s (g t)\ng : s ? s s\nf `ab` `cd`\n", "f", ["str", "call"], "g", ["str", "str"]),
+]
+
 def main():
     if not LEAN: print("lean が無いので飛ばす"); return 0
     rows = []
@@ -187,6 +228,11 @@ def main():
             except Exception as e: print("コンパイルできない:", repr(src), cs, e); continue
             sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds)
             rows.append((src, cs, "example : buildCode %d %d %d %d %d %d %s = %s := by rfl\n" % (sh, tot, scur, sdest, slim, cap, its, got)))
+    for src, fk, fkinds, gn, gkinds in FRAME_CASES:
+        for cs in ("ascii", "utf32"):
+            lines = compile_src(src, cs)
+            call_site_check(lines, fk, fkinds)
+            rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
