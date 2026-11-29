@@ -7,7 +7,8 @@ import sign_asm as A
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
-CASES = ["f : s n ? s n\nf `ab` 7\n", "f : n s ? n s\nf 7 `ab`\n", "f : s n t ? s n t\nf `ab` 7 `c`\n"]
+CASES = ["f : s n ? s n\nf `ab` 7\n", "f : n s ? n s\nf 7 `ab`\n", "f : s n t ? s n t\nf `ab` 7 `c`\n",
+         "f : s n ? s (n + 1)\nf `ab` 7\n", "f : n s ? (n + 1) s\nf 7 `ab`\n"]
 
 def compile_src(src):
     with tempfile.TemporaryDirectory() as d:
@@ -37,6 +38,8 @@ def to_lean(block):
         if re.fullmatch(r"add x(9|12), x29, #%d" % en, a): out.append("bb (I.movi %s %d)" % (a.split()[1][1:-1], en)); continue
         for pat, f in [
             (r"mov x(\d+), x(\d+)", lambda g: "bb (I.mov %s %s)" % g),
+            (r"movz x13, #0x8000, lsl #48", lambda g: "bb (I.movz 13)"),
+            (r"cmp x0, x13", lambda g: "bb (I.cmpR 0 13)"),
             (r"mov x(\d+), #(\d+)", lambda g: "bb (I.movi %s %s)" % g),
             (r"mov w(\d+), #(\d+)", lambda g: "bb (I.movi %s %s)" % g),
             (r"cmp x(\d+), #(\d+)", lambda g: "bb (I.cmpI %s %s)" % g),
@@ -54,6 +57,8 @@ def to_lean(block):
             if m: out.append("I3.cbnzB %s %d" % (m.group(1), -rel(m.group(2)))); continue
             m = re.fullmatch(r"tbz x(\d+), #(\d+), (\.L\d+)", a)
             if m: out.append("I3.tbzI %s %s %d" % (m.group(1), m.group(2), rel(m.group(3)))); continue
+            m = re.fullmatch(r"b\.eq (\.L\d+)", a)
+            if m: out.append("bb (I.bc Cond.eq %d)" % rel(m.group(1))); continue
             m = re.fullmatch(r"b (\.L\d+)", a)
             if m: out.append("bb (I.b %d)" % rel(m.group(1))); continue
             raise SystemExit("写せない命令: " + a)
@@ -64,7 +69,7 @@ def main():
     rows = []
     for src in CASES:
         en, arr = to_lean(spell_block(compile_src(src)))
-        rows.append((src, "example : spellCode %d = %s := by rfl\n" % (en, arr)))
+        rows.append((src, "example : %s %d = %s := by rfl\n" % ("spellMuCode" if "I.movz 13" in arr else "spellCode", en, arr)))
     bad = 0
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
