@@ -192,6 +192,13 @@ def call_site_check(lines, fn, kinds):
     assert k, "bl が無い"
     for i in k:
         assert ls[i - 2] == "ldr x8, [x29, #%d]" % scur and ls[i - 1] == "ldr x15, [x29, #%d]" % cap, ls[i - 2:i + 1]
+        # 実引数列は Lean の `argsCode p q u v`(`ldr x0,[p]; ldr x1,[q]; str x0,[u]; str x1,[v]; ldr x0,[u]; ldr x1,[v]`)そのもの
+        m = [re.fullmatch(r"(ldr|str) x([01]), \[x29, #(\d+)\]", a) for a in ls[i - 8:i - 2]]
+        assert all(m), ls[i - 8:i - 2]
+        ops = [(g.group(1), g.group(2)) for g in m]
+        assert ops == [("ldr", "0"), ("ldr", "1"), ("str", "0"), ("str", "1"), ("ldr", "0"), ("ldr", "1")], ops
+        cp, cq, cu, cv, cu2, cv2 = [int(g.group(3)) for g in m]
+        assert cu == cu2 and cv == cv2 and cu != cv and cp != cq, (cp, cq, cu, cv)
     return len(k)
 
 CASES = [
