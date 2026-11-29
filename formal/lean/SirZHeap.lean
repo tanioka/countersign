@@ -7156,6 +7156,73 @@ theorem pre_ok (ev : Array I3) (sdest slim : Nat) (hne : sdest ≠ slim) (Good :
   · rw [m2]; exact hr
 
 #print axioms pre_ok
+/-- 葉の呼び先(本体に呼びが無い `buildCode`)の入口の条件: 置き場 `D` だけに依る(`BuildGood` の素・桁あふれの部分) -/
+def LeafPr (sh : Nat) (items : List BIt) (D : Nat) : Prop :=
+  (D + (tw items + 1) * 2 ^ sh < 2 ^ 64) ∧
+  (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * 2 ^ sh < 2 ^ 64 ∧
+      (D + tw items * 2 ^ sh ≤ s.toNat ∨ s.toNat + l.toNat * 2 ^ sh ≤ D)) ∧
+  (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → D + tw items * 2 ^ sh ≤ en - 21 ∨ en ≤ D)
+
+/-- 葉の呼び先の `CallOk`: 呼ばれる関数が `enter`・前処理・`buildCode`(呼び無し)・`leave`・`ret` なら、
+呼びの契約が(呼ぶ側の状態の条件 `LeafPr` のもとで)出る。呼び先の足跡は数の枠 `IntBuf items` -/
+theorem callLeaf_ok (sh tot scur sdest slim cap : Nat)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOk it)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hnc : ∀ cl r ob sr, BIt.call cl r ob sr ∉ items)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (args ev : Array I3) (scur' cap' : Nat) (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hev : ∀ (P : Array I3) (b : Nat), (∀ k z, ev[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + ev.size ∧ x'.s.r 8 = x.s.r 8 ∧ x'.s.r 15 = x.s.r 15 ∧
+        x'.hb = x.hb ∧ x'.h = x.h ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk) :
+    CallOk sh scur' cap' (IntBuf items)
+      (FnEnv args (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (LeafPr sh items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  have hCO : ∀ it ∈ items, CallOk sh scur cap (fun _ => False) (fun _ => True) (fun _ => True) it := by
+    intro it hit'
+    cases it with
+    | call cl r ob sr => exact absurd hit' (hnc cl r ob sr)
+    | _ => trivial
+  refine callFn_ok sh scur' cap' (IntBuf items) (LeafPr sh items) args (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
+    (buildCode sh tot scur sdest slim cap items) t g (tw items) ob sr sdest slim
+    (BuildGood sh sdest slim (fun _ => False) (fun _ => True) items) hargs
+    (pre_ok ev sdest slim hne _ (LeafPr sh items) (tw items) hev ?_ g) ?_
+  · intro x2 hP _
+    obtain ⟨p1, p2, p3⟩ := hP
+    refine ⟨?_, ?_, ?_, ?_, ?_, p1, p2, p3⟩
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro j _ h; exact h
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro cl r ob sr hm; exact absurd hm (hnc cl r ob sr)
+    · intro D _ _; trivial
+  · intro P hB x2 hpc hgood hsr hr hobl
+    obtain ⟨y, gy, py, hr1, hob, hoT, hh, hsp, hstk⟩ :=
+      buildBody_ok sh tot scur sdest slim cap (fun _ => False) (fun _ => True) (fun _ => True) hsh items hL hcell hcc hcapc hcapcc hcapi
+        hCO (fun cl r ob sr hm => absurd hm (hnc cl r ob sr)) (fun _ _ _ _ _ => by simp) (fun _ _ _ _ _ _ _ => by simp)
+        hnd hit his hil hid hen hdj hsb ob sr hobsr P trivial (g + 1 + (ev ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]).size)
+        (fun k z hk => by have := hB k z hk; simpa [Nat.add_assoc] using this) x2 hpc hgood hsr hr hobl
+    exact ⟨y, gy, by simpa [Nat.add_assoc] using py, hr1, hob,
+      fun k hk hnk => hoT k hk (fun h => h.elim hnk (fun h' => h')), hh, hsp, hstk⟩
+
+#print axioms callLeaf_ok
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
