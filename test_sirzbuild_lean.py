@@ -1,4 +1,4 @@
-"""`gen_build_str`(文字列・文字の項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
+"""`gen_build_str`(文字列・文字・数の項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
 Lean の `buildCode`(formal/lean/SirZHeap.lean。`build_ok` が意味保存を示した命令列)と突き合わせる。
 読み込みの命令(`s.ptr`・`s.len` の `ldr`、文字の評価)は `LdOk` が抽象にしているので、同じ命令数の置き物 `movi` に替える
 (飛び先の距離は本物の命令数で数える)。残りの骨組み(初期化・数える段・入る個数の判定・書く段・結果・`b done`・`__`)は、
@@ -43,12 +43,17 @@ def lean_text(lines, kinds):
     out = ["bb (I.movi 9 0)", "bb (I.str 9 %d)" % tot]
     # 位置 → 出力する文字(置き物は 'PH')。まず骨組みの印を付ける
     kind = {}     # 命令の添字 → ('ld', 項番号, 段) など
-    i = 2; items = []; cc = {}
+    i = 2; items = []; cc = {}; ic = {}
     lds = {}
     for k, kd in enumerate(kinds):
         if kd == "str":
             e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % tot and ins[j + 1][0] == "add x9, x9, x12", i)
             lds[(k, 0)] = (i, e); i = e + 3
+        elif kd == "int":
+            e = find(lambda j: re.fullmatch(r"add x9, x29, #\d+", ins[j][0]) and "綴りの終わり" in ins[j][1], i)
+            lds[(k, 0)] = (i, e)
+            ic[k] = (off(ins[e + 20][0]), off(ins[e + 21][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)))
+            i = e + 25
         else:
             e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
             lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
@@ -59,6 +64,7 @@ def lean_text(lines, kinds):
         if kd == "str":
             e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
             lds[(k, 1)] = (i, e); i = e + 10
+        elif kd == "int": i += 12
         else: i += 6
     res = i
     ph = {}                                   # 添字 → 置き物
@@ -69,6 +75,26 @@ def lean_text(lines, kinds):
         a, l = ins[j]
         nxt = ins[j + 1][0] if j + 1 < len(ins) else ""
         def reg(x): return int(x[1:])
+        m = re.fullmatch(r"add x(9|12), x29, #(\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
+        if m: return "bb (I.mov %s %s)" % m.groups()
+        m = re.fullmatch(r"mov [xw](\d+), #(-?\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), #(\d+)", a)
+        if m: return "bb (I.cmpI %s %s)" % m.groups()
+        m = re.fullmatch(r"cneg x(\d+), x(\d+), lt", a)
+        if m: return "I3.cnegLt %s %s" % m.groups()
+        m = re.fullmatch(r"udiv x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.udiv %s %s %s" % m.groups()
+        m = re.fullmatch(r"msub x(\d+), x(\d+), x(\d+), x(\d+)", a)
+        if m: return "bb (I.msub %s %s %s %s)" % m.groups()
+        m = re.fullmatch(r"sub x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.subI %s %s %s" % m.groups()
+        m = re.fullmatch(r"cbnz x(\d+), (\.L\d+)", a)
+        if m: return "I3.cbnzB %s %d" % (m.group(1), j - lab[m.group(2)])
+        m = re.fullmatch(r"tbz x(\d+), #(\d+), (\.L\d+)", a)
+        if m: return "I3.tbzI %s %s %d" % (m.group(1), m.group(2), lab[m.group(3)] - j)
         m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
         if m: return "bb (I.movi %s %s)" % m.groups()
         m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
@@ -112,6 +138,7 @@ def lean_text(lines, kinds):
         if kd == "str":
             if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
             its.append("BIt.str %s 0 0" % phs(k, 0))
+        elif kd == "int": its.append("BIt.int %s %d %d %d 0" % ((phs(k, 0),) + ic[k]))
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
     return sh, tot, scur, sdest, slim, "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
@@ -121,6 +148,11 @@ CASES = [
     ("f : s t ? (t ' 0) (t ' 1) s\nf `ab` `cd`\n", ["chr", "chr", "str"]),
     ("f : s t u ? s t u\nf `ab` `cd` `e`\n", ["str", "str", "str"]),
     ("f : s i ? (s ' i) s\nf `ab` 1\n", ["chr", "str"]),
+    ("f : s n ? s n\nf `ab` 7\n", ["str", "int"]),
+    ("f : n s ? n s\nf 7 `ab`\n", ["int", "str"]),
+    ("f : s n t ? s n t\nf `ab` 7 `c`\n", ["str", "int", "str"]),
+    ("f : s n m ? s n s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
+    ("f : s n ? s (s ' 0) n\nf `ab` 7\n", ["str", "chr", "int"]),
 ]
 
 def main():
@@ -140,7 +172,7 @@ def main():
         bad = 0
         for src, cs, ex in rows:
             f = os.path.join(d, "T.lean")
-            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\n" + ex)
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
             r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
             if r.returncode != 0 or "error" in r.stdout:
                 bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600])
