@@ -1,4 +1,4 @@
-"""`gen_build_str`(文字列・文字・数の項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
+"""`gen_build_str`(文字列・文字・数・器を返す呼びの項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
 Lean の `buildCode`(formal/lean/SirZHeap.lean。`build_ok` が意味保存を示した命令列)と突き合わせる。
 読み込みの命令(`s.ptr`・`s.len` の `ldr`、文字の評価)は `LdOk` が抽象にしているので、同じ命令数の置き物 `movi` に替える
 (飛び先の距離は本物の命令数で数える)。残りの骨組み(初期化・数える段・入る個数の判定・書く段・結果・`b done`・`__`)は、
@@ -56,17 +56,26 @@ def lean_text(lines, kinds):
             sz = 23 if mu else 20
             ic[k] = (off(ins[e + sz][0]), off(ins[e + sz + 1][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)), "true" if mu else "false")
             i = e + sz + 5
+        elif kd == "call":
+            pass                                  # 数える段では何もしない(直に書かせる呼びは数に入らない)
         else:
             e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
             lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
     fit = i
-    slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    i = fit + 6
+    hc = "call" in kinds
+    slim = off(ins[fit + 1][0])
+    if hc: cap = off(ins[fit + 5][0])
+    ex = 2 if hc else 0
+    sdest = off(ins[fit + 4 + ex][0]); scur = off(ins[fit + 5 + ex][0])
+    i = fit + 6 + ex
     for k, kd in enumerate(kinds):
         if kd == "str":
             e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
             lds[(k, 1)] = (i, e); i = e + 10
         elif kd == "int": i += 12
+        elif kd == "call":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0].startswith("add x9, x9, x1, lsl"), i)
+            lds[(k, 1)] = (i, e); i = e + 3
         else: i += 6
     res = i
     ph = {}                                   # 添字 → 置き物
@@ -145,8 +154,9 @@ def lean_text(lines, kinds):
             if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
             its.append("BIt.str %s 0 0" % phs(k, 0))
         elif kd == "int": its.append("BIt.int %s %d %d %d ⟨0, %s⟩" % ((phs(k, 0),) + ic[k]))
+        elif kd == "call": its.append("BIt.call %s 0 []" % phs(k, 1))
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
-    return sh, tot, scur, sdest, slim, "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
+    return sh, tot, scur, sdest, slim, (cap if hc else tot), "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
 CASES = [
     ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
@@ -162,6 +172,10 @@ CASES = [
     ("f : n s ? (n + 1) s\nf 7 `ab`\n", ["int", "str"]),
     ("f : s n m ? s (n + 1) s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
     ("f : s n ? s (s ' 0) n\nf `ab` 7\n", ["str", "chr", "int"]),
+    ("f : s t ? (g s) t\ng : s ? s s\nf `ab` `cd`\n", ["call", "str"]),
+    ("f : s t ? s (g t)\ng : s ? s s\nf `ab` `cd`\n", ["str", "call"]),
+    ("f : s t ? s (g t) s\ng : s ? s s\nf `ab` `cd`\n", ["str", "call", "str"]),
+    ("f : s t i ? (g s) (t ' 0) i\ng : s ? s s\nf `ab` `cd` 5\n", ["call", "chr", "int"]),
 ]
 
 def main():
@@ -171,8 +185,8 @@ def main():
         for cs in ("ascii", "utf32"):
             try: lines = compile_src(src, cs)
             except Exception as e: print("コンパイルできない:", repr(src), cs, e); continue
-            sh, tot, scur, sdest, slim, its, got = lean_text(lines, kinds)
-            rows.append((src, cs, "example : buildCode %d %d %d %d %d %s = %s := by rfl\n" % (sh, tot, scur, sdest, slim, its, got)))
+            sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds)
+            rows.append((src, cs, "example : buildCode %d %d %d %d %d %d %s = %s := by rfl\n" % (sh, tot, scur, sdest, slim, cap, its, got)))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
