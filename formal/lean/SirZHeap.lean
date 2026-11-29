@@ -7223,6 +7223,94 @@ theorem callLeaf_ok (sh tot scur sdest slim cap : Nat)
       fun k hk hnk => hoT k hk (fun h => h.elim hnk (fun h' => h')), hh, hsp, hstk⟩
 
 #print axioms callLeaf_ok
+/-- 呼び元の全部の呼びが同じ葉の呼び先 `g`(`callLeaf_ok`)への呼びであるとき、`build_ok` の結論が出る
+(`Fr = IntBuf ci`・`Env = FnEnv`・`Pr = LeafPr ci`)。呼び先の仮定は `callLeaf_ok` のもの -/
+theorem buildLeafCalls_ok (P : Array I3) (sh tot scur sdest slim cap : Nat) (hsh : sh = 0 ∨ sh = 2)
+    (items : List BIt) (b : Nat)
+    -- 呼び先 `g` の本体
+    (ci : List BIt) (ctot cscur csdest cslim ccap : Nat)
+    (chL : ∀ it ∈ ci, LdOk it)
+    (chcell : ctot ≠ cslim ∧ ctot ≠ csdest ∧ cscur ≠ cslim ∧ cscur ≠ csdest)
+    (chcc : ∀ ld cc c, BIt.chr ld cc c ∈ ci → cc ≠ ctot ∧ cc ≠ cscur ∧ cc ≠ cslim ∧ cc ≠ csdest)
+    (chcapc : ccap ≠ ctot ∧ ccap ≠ cscur ∧ ccap ≠ cslim ∧ ccap ≠ csdest)
+    (chcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ ci → cc ≠ ccap)
+    (chcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → c0 ≠ ccap ∧ c1 ≠ ccap)
+    (chnc : ∀ cl r ob sr, BIt.call cl r ob sr ∉ ci)
+    (chnd : (ccs ci).Nodup)
+    (chit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → c0 ≠ ctot ∧ c1 ≠ ctot)
+    (chis : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → c0 ≠ cscur ∧ c1 ≠ cscur)
+    (chil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → c0 ≠ cslim ∧ c1 ≠ cslim)
+    (chid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → c0 ≠ csdest ∧ c1 ≠ csdest)
+    (chen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ ci → 21 ≤ en ∧ en < 2 ^ 63)
+    (chdj : IntDisj ci)
+    (chsb : ∀ ld s l, BIt.str ld s l ∈ ci → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ ci →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (chne : csdest ≠ cslim)
+    (args ev : Array I3) (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hev : ∀ (P : Array I3) (b : Nat), (∀ k z, ev[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+      ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + ev.size ∧ x'.s.r 8 = x.s.r 8 ∧ x'.s.r 15 = x.s.r 15 ∧
+        x'.hb = x.hb ∧ x'.h = x.h ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hEnv : FnEnv args (ev ++ #[bb (I.str 8 csdest), bb (I.str 15 cslim)])
+      (buildCode sh ctot cscur csdest cslim ccap ci) scur cap t g P)
+    -- 呼び元の全部の呼びは `g` への呼び
+    (hcalls : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items →
+      cl = callSite args scur cap t ∧ r = tw ci ∧
+      ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb ci = ob)
+    -- 呼び元の本体
+    (hP : ∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z)
+    (hL : ∀ it ∈ items, LdOk it)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ IntBuf ci (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ IntBuf ci k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (x : HSt) (hpc : x.s.pc = b)
+    (hrK : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → r ≤ (x.s.m slim).toNat - cnt items)
+    (hFd : ∀ j, j < tw items * 2 ^ sh → ¬ IntBuf ci ((x.s.m sdest).toNat + j))
+    (hFc : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v →
+      ¬ IntBuf ci k ∧ ∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j)
+    (hsr : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x.hb k = v)
+    (hPr : ∀ D, (x.s.m sdest).toNat ≤ D → D ≤ (x.s.m sdest).toNat + tw items * 2 ^ sh → LeafPr sh ci D)
+    (hD : (x.s.m sdest).toNat + (tw items + 1) * 2 ^ sh < 2 ^ 64)
+    (hdis : ∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * 2 ^ sh < 2 ^ 64 ∧
+        ((x.s.m sdest).toNat + tw items * 2 ^ sh ≤ s.toNat ∨ s.toNat + l.toNat * 2 ^ sh ≤ (x.s.m sdest).toNat))
+    (hfr : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items →
+        (x.s.m sdest).toNat + tw items * 2 ^ sh ≤ en - 21 ∨ en ≤ (x.s.m sdest).toNat)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim cap items).size ∧
+      (cnt items ≤ (x.s.m slim).toNat → y.s.r 0 = x.s.m sdest ∧ (y.s.r 1).toNat = tw items ∧
+        (∀ j, j < tw items * 2 ^ sh → (outB sh x.hb items)[j]? = some (y.hb ((x.s.m sdest).toNat + j))) ∧
+        (∀ k, (∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) → ¬ IntBuf ci k → y.hb k = hbUpd items x.hb k)) ∧
+      ((x.s.m slim).toNat < cnt items → y.s.r 0 = 0 ∧ y.s.r 1 = 0 ∧ y.hb = hbUpd items x.hb) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  refine build_ok P sh (2 ^ sh) tot scur sdest slim cap (IntBuf ci)
+    (FnEnv args (ev ++ #[bb (I.str 8 csdest), bb (I.str 15 cslim)])
+      (buildCode sh ctot cscur csdest cslim ccap ci) scur cap t g) (LeafPr sh ci) hEnv rfl hsh items b hP hL hcell hcc hcapc
+    hcapcc hcapi ?_ hob hFs hFi hnd hit his hil hid hen hdj x hpc hrK hFd hFc hsr hPr hD hdis hfr hsb
+  intro it hit'
+  cases it with
+  | call cl r ob sr =>
+    obtain ⟨h1, h2, h3⟩ := hcalls cl r ob sr hit'
+    subst h1; subst h2
+    exact callLeaf_ok sh ctot cscur csdest cslim ccap hsh ci chL chcell chcc chcapc chcapcc chcapi chnc chnd chit chis chil chid
+      chen chdj chsb chne ob sr h3 args ev scur cap t g hargs hev
+  | _ => trivial
+
+#print axioms buildLeafCalls_ok
 #print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
