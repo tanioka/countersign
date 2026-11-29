@@ -5289,8 +5289,8 @@ def LdOk : BIt → Prop
   | .call _ _ _ _ => True
 
 /-- 器を組み立てて返す呼び(`bl`)の契約: 置き場 `[x8, x8 + r × w)` に `ob` を書いて `x1 = r`(`r` は残りの個数 `cap` のセル以下)、他は変えない -/
-def CallOk (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) : BIt → Prop
-  | .call cl r ob sr => ∀ (P : Array I3) (b : Nat), Env P → (∀ k z, cl[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b →
+def CallOk (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) : BIt → Prop
+  | .call cl r ob sr => ∀ (P : Array I3) (b : Nat), Env P → (∀ k z, cl[k]? = some z → P[b + k]? = some z) → ∀ x : HSt, x.s.pc = b → Pr (x.s.m scur).toNat →
       (∀ k v, sr k = some v → x.hb k = v) → r ≤ (x.s.m cap).toNat → ob.length = r * 2 ^ sh →
       ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + cl.size ∧ (y.s.r 1).toNat = r ∧
         (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x.s.m scur).toNat + j))) ∧
@@ -5807,32 +5807,33 @@ theorem IntCtx_stepF (scur : Nat) (Fr : Nat → Prop) (x y : HSt) (items rest : 
   exact h7 j hj
 
 /-- 呼びの項の文脈: 契約 `CallOk` と、残りの個数のセルが `r` 以上であること -/
-def CallCtx (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (x : HSt) (items : List BIt) : Prop :=
-  (∀ it ∈ items, CallOk sh scur cap Fr Env it) ∧
+def CallCtx (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (x : HSt) (items : List BIt) : Prop :=
+  (∀ it ∈ items, CallOk sh scur cap Fr Env Pr it) ∧
   (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → (r ≤ (x.s.m cap).toNat ∧ ob.length = r * 2 ^ sh) ∧ ∀ k v, sr k = some v → x.hb k = v)
 
-theorem CallCtx_step (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (hcap : cap ≠ scur) (x y : HSt) (items rest : List BIt)
-    (hsub : ∀ it ∈ rest, it ∈ items) (hC : CallCtx sh scur cap Fr Env x items)
+theorem CallCtx_step (sh scur cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hcap : cap ≠ scur) (x y : HSt) (items rest : List BIt)
+    (hsub : ∀ it ∈ rest, it ∈ items) (hC : CallCtx sh scur cap Fr Env Pr x items)
     (hm : ∀ j, j ≠ scur → y.s.m j = x.s.m j)
-    (hbk : ∀ cl r ob sr, BIt.call cl r ob sr ∈ rest → ∀ k v, sr k = some v → y.hb k = x.hb k) : CallCtx sh scur cap Fr Env y rest :=
+    (hbk : ∀ cl r ob sr, BIt.call cl r ob sr ∈ rest → ∀ k v, sr k = some v → y.hb k = x.hb k) : CallCtx sh scur cap Fr Env Pr y rest :=
   ⟨fun it h => hC.1 it (hsub it h), fun cl r ob sr h => by
     have := hC.2 cl r ob sr (hsub _ h)
     rw [hm cap hcap]; exact ⟨this.1, fun k v hv => by rw [hbk cl r ob sr h k v hv]; exact this.2 k v hv⟩⟩
 
-theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (hsh : sh = 0 ∨ sh = 2) (cap : Nat) (hcap : cap ≠ scur) (Fr : Nat → Prop) (Env : Array I3 → Prop) (hEnv : Env P) :
+theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (hsh : sh = 0 ∨ sh = 2) (cap : Nat) (hcap : cap ≠ scur) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hEnv : Env P) :
     ∀ (items : List BIt) (b : Nat), (∀ k z, (wrCode sh scur items)[k]? = some z → P[b + k]? = some z) →
     (∀ it ∈ items, LdOk it) → (∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ scur) →
     ∀ x : HSt, x.s.pc = b → (∀ ld cc c, BIt.chr ld cc c ∈ items → x.s.m cc = c) →
     (x.s.m scur).toNat + (tw items + 1) * w < 2 ^ 64 →
     (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * w < 2 ^ 64 ∧
         ((x.s.m scur).toNat + tw items * w ≤ s.toNat ∨ s.toNat + l.toNat * w ≤ (x.s.m scur).toNat)) →
-    CallCtx sh scur cap Fr Env x items →
+    CallCtx sh scur cap Fr Env Pr x items →
     IntCtx scur x items →
     (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → (x.s.m scur).toNat + tw items * w ≤ en - 21 ∨ en ≤ (x.s.m scur).toNat) →
     (∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * w → ¬ Fr (s.toNat + j)) →
     (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k) →
     (∀ j, j < tw items * w → ¬ Fr ((x.s.m scur).toNat + j)) →
     (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ Fr k ∧ ∀ j, j < tw items * w → k ≠ (x.s.m scur).toNat + j) →
+    (∀ D, (x.s.m scur).toNat ≤ D → D ≤ (x.s.m scur).toNat + tw items * w → Pr D) →
     ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (wrCode sh scur items).size ∧
       (y.s.m scur).toNat = (x.s.m scur).toNat + tw items * w ∧ (∀ j, j ≠ scur → y.s.m j = x.s.m j) ∧
       (∀ j, j < tw items * w → (outB sh x.hb items)[j]? = some (y.hb ((x.s.m scur).toNat + j))) ∧
@@ -5841,11 +5842,11 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
   intro items
   induction items with
   | nil =>
-      intro b hP hL hw' x hpc hcc hD hdis hCC hIC hID hFs hFi hFd hFc
+      intro b hP hL hw' x hpc hcc hD hdis hCC hIC hID hFs hFi hFd hFc hPr
       exact ⟨x, Steps3.refl _, by simp [wrCode, hpc], by simp [tw], fun j _ => rfl, fun j hj => by simp [tw] at hj,
         fun k _ _ => rfl, rfl, rfl, rfl⟩
   | cons it rest ih =>
-      intro b hP hL hw' x hpc hcc hD hdis hCC hIC hID hFs hFi hFd hFc
+      intro b hP hL hw' x hpc hcc hD hdis hCC hIC hID hFs hFi hFd hFc hPr
       obtain ⟨hb1, hb2⟩ := hP_split hP
       have hLr : ∀ it' ∈ rest, LdOk it' := fun it' h => hL it' (List.mem_cons_of_mem _ h)
       have hwr : ∀ ld cc c, BIt.chr ld cc c ∈ rest → cc ≠ scur := fun ld cc c h => hw' ld cc c (List.mem_cons_of_mem _ h)
@@ -5882,7 +5883,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               rcases hh2 with h | h
               · left; omega
               · right; omega)
-            (CallCtx_step sh scur cap Fr Env hcap x y2 (BIt.str ld s l :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+            (CallCtx_step sh scur cap Fr Env Pr hcap x y2 (BIt.str ld s l :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
               (fun j hj => by rw [q3 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
               (IntCtx_step scur x y2 (BIt.str ld s l :: rest) rest (x.s.m scur).toNat (l.toNat * w) (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -5900,6 +5901,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
             (fun ld' c0' c1' en' n' hm' => hFi ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm'))
             (fun j hj => by have := hFd (l.toNat * w + j) (by rw [hcn, hm2]; omega); rw [q2, Nat.add_assoc]; exact this)
             (fun cl' r' ob' sr' hm' k v hv => ⟨(hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).1, fun j hj => by have := (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 (l.toNat * w + j) (by rw [hcn, hm2]; omega); rw [q2]; omega⟩)
+            (fun D h1 h2 => hPr D (by rw [q2] at h1; omega) (by rw [q2] at h2; rw [hcn, hm2]; omega))
           have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → y2.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
             intro ld' s' l' hm' jj hjj
             rw [hw] at hjj
@@ -5956,7 +5958,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               (fun ld' s' l' hm' => by
                 have := hdis ld' s' l' (List.mem_cons_of_mem _ hm')
                 rw [hmq]; exact this)
-              (CallCtx_step sh scur cap Fr Env hcap x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+              (CallCtx_step sh scur cap Fr Env Pr hcap x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
                 (fun j hj => by rw [m1 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn]; omega))))
                 (IntCtx_step scur x y1 (BIt.chr ld cc c :: rest) rest (x.s.m scur).toNat 0 (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -5971,6 +5973,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               (fun ld' c0' c1' en' n' hm' => hFi ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm'))
               (fun j hj => by have := hFd j (by rw [hcn]; omega); rw [hmq]; exact this)
               (fun cl' r' ob' sr' hm' k v hv => ⟨(hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).1, fun j hj => by have := (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn]; omega); rw [hmq]; omega⟩)
+              (fun D h1 h2 => hPr D (by rw [hmq] at h1; omega) (by rw [hmq] at h2; rw [hcn]; omega))
             refine ⟨y, g1.trans gy, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · rw [ypc, wrCode_size]; omega
             · rw [ym1, hmq, hcn]
@@ -6011,7 +6014,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
                 rcases hh2 with h | h
                 · left; rw [hm2] at h; omega
                 · right; omega)
-              (CallCtx_step sh scur cap Fr Env hcap x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
+              (CallCtx_step sh scur cap Fr Env Pr hcap x y1 (BIt.chr ld cc c :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC
                 (fun j hj => by rw [m1 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
                 (IntCtx_step scur x y1 (BIt.chr ld cc c :: rest) rest (x.s.m scur).toNat w (fun it' h => List.mem_cons_of_mem _ h) hIC
@@ -6030,6 +6033,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               (fun ld' c0' c1' en' n' hm' => hFi ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm'))
               (fun j hj => by have := hFd (w + j) (by rw [hcn, hm2]; omega); rw [hmq, Nat.add_assoc]; exact this)
               (fun cl' r' ob' sr' hm' k v hv => ⟨(hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).1, fun j hj => by have := (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 (w + j) (by rw [hcn, hm2]; omega); rw [hmq]; omega⟩)
+              (fun D h1 h2 => hPr D (by rw [hmq] at h1; omega) (by rw [hmq] at h2; rw [hcn, hm2]; omega))
             have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → y1.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
               intro ld' s' l' hm' jj hjj
               rw [hw] at hjj
@@ -6160,7 +6164,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               rcases hh2 with h | h
               · left; rw [hm2] at h; omega
               · right; omega)
-            (CallCtx_step sh scur cap Fr Env hcap x y2 (BIt.int ld c0 c1 en n :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC (fun j hj => by rw [q3 j hj])
+            (CallCtx_step sh scur cap Fr Env Pr hcap x y2 (BIt.int ld c0 c1 en n :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) hCC (fun j hj => by rw [q3 j hj])
                 (fun cl' r' ob' sr' hm' k v hv => hhbX k (fun j hj => (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 j (by rw [hcn, hm2]; omega))))
             (IntCtx_step scur x y2 (BIt.int ld c0 c1 en n :: rest) rest (x.s.m scur).toNat ((spl n).length * w)
               (fun it' h => List.mem_cons_of_mem _ h) hIC (fun j hj => by rw [q3 j hj]) (fun k hk => by rw [q5 k hk])
@@ -6176,6 +6180,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
             (fun ld' c0' c1' en' n' hm' => hFi ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm'))
             (fun j hj => by have := hFd ((spl n).length * w + j) (by rw [hcn, hm2]; omega); rw [q2, Nat.add_assoc]; exact this)
             (fun cl' r' ob' sr' hm' k v hv => ⟨(hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).1, fun j hj => by have := (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 ((spl n).length * w + j) (by rw [hcn, hm2]; omega); rw [q2]; omega⟩)
+            (fun D h1 h2 => hPr D (by rw [q2] at h1; omega) (by rw [q2] at h2; rw [hcn, hm2]; omega))
           have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → y2.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
             intro ld' s' l' hm' jj hjj
             rw [hw] at hjj
@@ -6220,7 +6225,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
           have hCO := hCOall (BIt.call cl r ob sr) (List.mem_cons_self ..)
           obtain ⟨⟨hrK, hobl⟩, hsrx⟩ := hCR cl r ob sr (List.mem_cons_self ..)
           simp only [CallOk] at hCO
-          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b hEnv hl1 x hpc hsrx hrK hobl
+          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b hEnv hl1 x hpc (hPr _ (by omega) (by omega)) hsrx hrK hobl
           have hcn : tw (BIt.call cl r ob sr :: rest) = r + tw rest := rfl
           rw [hcn] at hD hdis
           have hm2 : (r + tw rest) * w = r * w + tw rest * w := Nat.add_mul ..
@@ -6264,7 +6269,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
               rcases hh2 with h | h
               · left; rw [hm2] at h; omega
               · right; omega)
-            (CallCtx_step sh scur cap Fr Env hcap x z3 (BIt.call cl r ob sr :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) ⟨hCOall, hCR⟩ hmz
+            (CallCtx_step sh scur cap Fr Env Pr hcap x z3 (BIt.call cl r ob sr :: rest) rest (fun it' h => List.mem_cons_of_mem _ h) ⟨hCOall, hCR⟩ hmz
             (fun cl' r' ob' sr' hm' k v hv => by
               have h := hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv
               rw [z3f.1]
@@ -6286,6 +6291,7 @@ theorem wr_ok (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (
             (fun ld' c0' c1' en' n' hm' => hFi ld' c0' c1' en' n' (List.mem_cons_of_mem _ hm'))
             (fun j hj => by have := hFd (r * w + j) (by rw [hcn, hm2]; omega); rw [hmzs, Nat.add_assoc]; exact this)
             (fun cl' r' ob' sr' hm' k v hv => ⟨(hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).1, fun j hj => by have := (hFc cl' r' ob' sr' (List.mem_cons_of_mem _ hm') k v hv).2 (r * w + j) (by rw [hcn, hm2]; omega); rw [hmzs]; omega⟩)
+            (fun D h1 h2 => hPr D (by rw [hmzs] at h1; omega) (by rw [hmzs] at h2; rw [hcn, hm2]; omega))
           have hsrc_ok : ∀ ld' s' l', BIt.str ld' s' l' ∈ rest → ∀ jj, jj < l'.toNat * 2 ^ sh → z3.hb (s'.toNat + jj) = x.hb (s'.toNat + jj) := by
             intro ld' s' l' hm' jj hjj
             rw [hw] at hjj
@@ -6621,7 +6627,7 @@ theorem shift_ok (P : Array I3) (sh w : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨
     · simp [step3]
     · simp [step3]
 
-theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (hEnv : Env P) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
+theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hEnv : Env P) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
     (items : List BIt) (b : Nat)
     (hP : ∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z)
     (hL : ∀ it ∈ items, LdOk it)
@@ -6630,7 +6636,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
     (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
     (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
     (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
-    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env it)
+    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env Pr it)
     (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
     (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * w → ¬ Fr (s.toNat + j))
     (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
@@ -6646,6 +6652,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
     (hFd : ∀ j, j < tw items * w → ¬ Fr ((x.s.m sdest).toNat + j))
     (hFc : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ Fr k ∧ ∀ j, j < tw items * w → k ≠ (x.s.m sdest).toNat + j)
     (hsr : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x.hb k = v)
+    (hPr : ∀ D, (x.s.m sdest).toNat ≤ D → D ≤ (x.s.m sdest).toNat + tw items * w → Pr D)
     (hD : (x.s.m sdest).toNat + (tw items + 1) * w < 2 ^ 64)
     (hdis : ∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * w < 2 ^ 64 ∧
         ((x.s.m sdest).toNat + tw items * w ≤ s.toNat ∨ s.toNat + l.toNat * w ≤ (x.s.m sdest).toNat))
@@ -6811,7 +6818,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
       have := hsb ld s l hm ld' c0 c1 en n hm'
       have hh := hen ld' c0 c1 en n hm'
       omega
-    obtain ⟨z, gz, pz, mz, mz', ozb, ozo, zh, zsp, zstk⟩ := wr_ok P sh w scur hw hw0 hrd hsh cap hcapc.2.1 Fr Env hEnv items (b + 2 + cs + 6 + es)
+    obtain ⟨z, gz, pz, mz, mz', ozb, ozo, zh, zsp, zstk⟩ := wr_ok P sh w scur hw hw0 hrd hsh cap hcapc.2.1 Fr Env Pr hEnv items (b + 2 + cs + 6 + es)
       (fun k q hk => at_pc (hW k q hk) (by omega)) hL (fun ld cc c h => (hcc ld cc c h).2.1) v6 pv6 hcc6
       (by rw [hD0]; exact hD)
       (fun ld s l hm => by have := hdis ld s l hm; rw [hD0]; exact this)
@@ -6819,6 +6826,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
         fun k v hv => by rw [v6f.2.1]; exact hsr cl r ob sr hm k v hv⟩⟩
       hIC6 (fun ld c0 c1 en n hm => by rw [hD0]; exact hfr ld c0 c1 en n hm) hFs hFi (fun j hj => by rw [hD0]; exact hFd j hj)
       (fun cl r ob sr hm k v hv => ⟨(hFc cl r ob sr hm k v hv).1, fun j hj => by rw [hD0]; exact (hFc cl r ob sr hm k v hv).2 j hj⟩)
+      (fun D h1 h2 => hPr D (by rw [hD0] at h1; exact h1) (by rw [hD0] at h2; exact h2))
     rw [← hws] at pz
     rw [hD0] at mz ozb ozo
     rw [v6f.2.1, outB_congr sh x.hb (hbUpd items x.hb) items hsrcB] at ozb
@@ -6898,6 +6906,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
 
 
 
+
 /-- 呼ばれる関数の全体: `enter`・前処理(仮引数の `str` など)・本体・`leave`・`ret` -/
 def fnFrame (pre body : Array I3) : Array I3 :=
   #[I3.base I2.enter] ++ (pre ++ (body ++ #[I3.base I2.leave, I3.base I2.ret]))
@@ -6912,7 +6921,7 @@ def FnEnv (args pre body : Array I3) (scur cap : Nat) (t : Int) (g : Nat) (P : A
   ∀ b, (∀ k z, (callSite args scur cap t)[k]? = some z → P[b + k]? = some z) →
     (Int.ofNat (b + args.size + 2) + t).toNat = g
 
-theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
+theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
     (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
     (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
       ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
@@ -6928,8 +6937,8 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array
           (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x2.s.m sdest).toNat + j))) ∧
           (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
           y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk) :
-    CallOk sh scur cap Fr (FnEnv args pre body scur cap t g) (BIt.call (callSite args scur cap t) r ob sr) := by
-  intro P b hEnv hcl x hpc hsr hr hob
+    CallOk sh scur cap Fr (FnEnv args pre body scur cap t g) Pr (BIt.call (callSite args scur cap t) r ob sr) := by
+  intro P b hEnv hcl x hpc hPrx hsr hr hob
   obtain ⟨hG, hbl⟩ := hEnv
   have hcl' : ∀ k z, (args ++ #[bb (I.ldr 8 scur), bb (I.ldr 15 cap), I3.base (I2.bl t)])[k]? = some z → P[b + k]? = some z := hcl
   obtain ⟨hA, hT⟩ := hP_split hcl'
@@ -6994,16 +7003,18 @@ theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array
   · simp [hx8, step3, step2, f7.2.2.2.2.2.1, sp7, sp6, f5.2.2.2.1]
   · simp [hx8, step3, step2, f7.2.2.1]
 
+
 /-- 数の項の綴りの枠(`hbUpd` が書きうるバイト) -/
 def IntBuf (items : List BIt) (k : Nat) : Prop :=
   ∃ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items ∧ en - 21 ≤ k ∧ k < en
 
 /-- 本体 `buildCode` が始まる状態の仮定(`build_ok` の状態に関する仮定) -/
-def BuildGood (sh sdest slim : Nat) (Fr : Nat → Prop) (items : List BIt) (x : HSt) : Prop :=
+def BuildGood (sh sdest slim : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (items : List BIt) (x : HSt) : Prop :=
   (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → r ≤ (x.s.m slim).toNat - cnt items) ∧
   (∀ j, j < tw items * 2 ^ sh → ¬ Fr ((x.s.m sdest).toNat + j)) ∧
   (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ Fr k ∧ ∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) ∧
   (∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x.hb k = v) ∧
+  (∀ D, (x.s.m sdest).toNat ≤ D → D ≤ (x.s.m sdest).toNat + tw items * 2 ^ sh → Pr D) ∧
   ((x.s.m sdest).toNat + (tw items + 1) * 2 ^ sh < 2 ^ 64) ∧
   (∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * 2 ^ sh < 2 ^ 64 ∧
       ((x.s.m sdest).toNat + tw items * 2 ^ sh ≤ s.toNat ∨ s.toNat + l.toNat * 2 ^ sh ≤ (x.s.m sdest).toNat)) ∧
@@ -7011,7 +7022,7 @@ def BuildGood (sh sdest slim : Nat) (Fr : Nat → Prop) (items : List BIt) (x : 
       (x.s.m sdest).toNat + tw items * 2 ^ sh ≤ en - 21 ∨ en ≤ (x.s.m sdest).toNat)
 
 /-- `callFn_ok` の本体の契約を `build_ok` で満たす(呼ばれる関数の枠の中身が `buildCode` のとき) -/
-theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop)
+theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop)
     (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
     (hL : ∀ it ∈ items, LdOk it)
     (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
@@ -7019,7 +7030,7 @@ theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env
     (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
     (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
     (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
-    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env it)
+    (hCO : ∀ it ∈ items, CallOk sh scur cap Fr Env Pr it)
     (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
     (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Fr (s.toNat + j))
     (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Fr k)
@@ -7036,7 +7047,7 @@ theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env
     (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob) :
     ∀ (P : Array I3), Env P → ∀ (b : Nat),
       (∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z) →
-      ∀ x : HSt, x.s.pc = b → BuildGood sh sdest slim Fr items x → (∀ k v, sr k = some v → x.hb k = v) →
+      ∀ x : HSt, x.s.pc = b → BuildGood sh sdest slim Fr Pr items x → (∀ k v, sr k = some v → x.hb k = v) →
         tw items ≤ (x.s.m slim).toNat → ob.length = tw items * 2 ^ sh →
         ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim cap items).size ∧
           (y.s.r 1).toNat = tw items ∧
@@ -7044,9 +7055,9 @@ theorem buildBody_ok (sh tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env
           (∀ k, (∀ j, j < tw items * 2 ^ sh → k ≠ (x.s.m sdest).toNat + j) → ¬ (IntBuf items k ∨ Fr k) → y.hb k = x.hb k) ∧
           y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
   intro P hEnv b hP x hpc hgood hsrx hle hobl
-  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := hgood
-  obtain ⟨y, gy, py, hs, -, hh, hsp, hstk⟩ := build_ok P sh (2 ^ sh) tot scur sdest slim cap Fr Env hEnv rfl hsh items b hP hL hcell hcc hcapc
-    hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc g1 g2 g3 g4 g5 g6 g7 hsb
+  obtain ⟨g1, g2, g3, g4, gP, g5, g6, g7⟩ := hgood
+  obtain ⟨y, gy, py, hs, -, hh, hsp, hstk⟩ := build_ok P sh (2 ^ sh) tot scur sdest slim cap Fr Env Pr hEnv rfl hsh items b hP hL hcell hcc hcapc
+    hcapcc hcapi hCO hob hFs hFi hnd hit his hil hid hen hdj x hpc g1 g2 g3 g4 gP g5 g6 g7 hsb
   obtain ⟨-, hr1, hoB, hoT⟩ := hs (by have := cnt_le_tw items; omega)
   refine ⟨y, gy, py, hr1, ?_, ?_, hh, hsp, hstk⟩
   · intro j hj
