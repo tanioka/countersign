@@ -8047,4 +8047,87 @@ theorem callNestQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
 
 #print axioms callNestQ_ok
 
+
+/-- 2 段の呼びの端から端: 呼び元 `f` の実引数列 → 呼び先 `g`(本体の呼びは全部、同じ葉 `h`(`Litems`)への、`g` の仮引数のセル `a`・`l` を読む実引数列 `argsCode a l u2 v2` による呼び)
+→ 葉 `h`。`g` を呼ぶ `CallOkT` を、`callNestQ_ok` と `callLeafArgs_ok` から導く -/
+theorem callNestLeafArgs_ok (sh : Nat) (V0 V1 : W) (hsh : sh = 0 ∨ sh = 2) (Ltot Lscur Lsdest Lslim Lcap : Nat) (La Ll : Nat)
+    (Litems : List BIt)
+    (LhL : ∀ it ∈ Litems, LdOkQ (fun k => k = La ∨ k = Ll) (fun k => if k = La then V0 else if k = Ll then V1 else 0) it)
+    (LhSS : ∀ k, (k = La ∨ k = Ll) → k ≠ Ltot ∧ k ≠ Lscur ∧ k ≠ Lsdest ∧ k ≠ Lslim ∧ k ≠ Lcap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ Litems → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → k ≠ c0 ∧ k ≠ c1))
+    (Lhal : La ≠ Ll)
+    (Lhcell : Ltot ≠ Lslim ∧ Ltot ≠ Lsdest ∧ Lscur ≠ Lslim ∧ Lscur ≠ Lsdest)
+    (Lhcc : ∀ ld cc c, BIt.chr ld cc c ∈ Litems → cc ≠ Ltot ∧ cc ≠ Lscur ∧ cc ≠ Lslim ∧ cc ≠ Lsdest)
+    (Lhcapc : Lcap ≠ Ltot ∧ Lcap ≠ Lscur ∧ Lcap ≠ Lslim ∧ Lcap ≠ Lsdest)
+    (Lhcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ Litems → cc ≠ Lcap)
+    (Lhcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → c0 ≠ Lcap ∧ c1 ≠ Lcap)
+    (Lhnc : ∀ cl r Lob Lsr, BIt.call cl r Lob Lsr ∉ Litems)
+    (Lhnd : (ccs Litems).Nodup)
+    (Lhit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → c0 ≠ Ltot ∧ c1 ≠ Ltot)
+    (Lhis : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → c0 ≠ Lscur ∧ c1 ≠ Lscur)
+    (Lhil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → c0 ≠ Lslim ∧ c1 ≠ Lslim)
+    (Lhid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → c0 ≠ Lsdest ∧ c1 ≠ Lsdest)
+    (Lhen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ Litems → 21 ≤ en ∧ en < 2 ^ 63)
+    (Lhdj : IntDisj Litems)
+    (Lhsb : ∀ ld s Ll, BIt.str ld s Ll ∈ Litems → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ Litems →
+        s.toNat + Ll.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (Lhne : Lsdest ≠ Lslim)
+     (tot scur sdest slim cap : Nat) (a l : Nat) (u2 v2 : Nat) (huv2 : u2 ≠ v2) (lt : Int) (lg : Nat)
+    (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
+    (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hTmb : ∀ j, (j = u2 ∨ j = v2) → j ≠ tot ∧ j ≠ scur ∧ j ≠ sdest ∧ j ≠ slim ∧ j ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → j ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, (k = a ∨ k = l) → j ≠ k))
+    (hal : a ≠ l)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ IntBuf Litems (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ IntBuf Litems k)
+    (hsrI : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ IntBuf items k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hsub : ∀ cl r ob' sr', BIt.call cl r ob' sr' ∈ items → ∀ k v, sr' k = some v → sr k = some v)
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+        (hcalls : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items →
+      cl = callSite (argsCode a l u2 v2) scur cap lt ∧ r = tw Litems ∧
+      ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb Litems = ob)
+(args : Array I3) (scur' cap' : Nat) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → (∀ k, SC k → x.s.m k = MC k) → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1)
+    (hEI : ∀ P, FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g P →
+      FnEnv (argsCode a l u2 v2) (#[bb (I.str 0 La), bb (I.str 1 Ll)] ++ #[bb (I.str 8 Lsdest), bb (I.str 15 Lslim)]) (buildCode sh Ltot Lscur Lsdest Lslim Lcap Litems) scur cap lt lg P) :
+    CallOkT sh scur' cap' (fun k => IntBuf items k ∨ IntBuf Litems k) Tmp SC MC
+      (FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (NestPr sh (IntBuf Litems) (LeafPr sh Litems) items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  have hus : scur ≠ u2 ∧ scur ≠ v2 := ⟨fun h => (hTmb u2 (Or.inl rfl)).2.1 h.symm, fun h => (hTmb v2 (Or.inr rfl)).2.1 h.symm⟩
+  have huc : cap ≠ u2 ∧ cap ≠ v2 := ⟨fun h => (hTmb u2 (Or.inl rfl)).2.2.2.2.1 h.symm, fun h => (hTmb v2 (Or.inr rfl)).2.2.2.2.1 h.symm⟩
+  refine callNestQ_ok sh tot scur sdest slim cap a l V0 V1 (IntBuf Litems) (FnEnv (argsCode a l u2 v2) (#[bb (I.str 0 La), bb (I.str 1 Ll)] ++ #[bb (I.str 8 Lsdest), bb (I.str 15 Lslim)]) (buildCode sh Ltot Lscur Lsdest Lslim Lcap Litems) scur cap lt lg) (LeafPr sh Litems) (fun j => j = u2 ∨ j = v2)
+    hsh items hL hSS hTmb hal hcell hcc hcapc hcapcc hcapi ?_ hob hFs hFi hsrI hnd hit his hil hid hen hdj hsb hne ob sr hsub hobsr
+    args scur' cap' Tmp SC MC hTs hTc t g hargs hEI
+  intro it hit'
+  cases it with
+  | call cl r ob' sr' =>
+    obtain ⟨h1, h2, h3⟩ := hcalls cl r ob' sr' hit'
+    subst h1; subst h2
+    exact callLeafArgs_ok sh Ltot Lscur Lsdest Lslim Lcap La Ll V0 V1 hsh Litems LhL LhSS Lhal Lhcell Lhcc Lhcapc Lhcapcc Lhcapi Lhnc Lhnd Lhit Lhis Lhil Lhid
+      Lhen Lhdj Lhsb Lhne ob' sr' h3 a l u2 v2 hal huv2 scur cap hus huc lt lg
+  | _ => trivial
+
+#print axioms callNestLeafArgs_ok
+
 end SirZH
