@@ -6898,6 +6898,102 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
 
 
 
+/-- 呼ばれる関数の全体: `enter`・前処理(仮引数の `str` など)・本体・`leave`・`ret` -/
+def fnFrame (pre body : Array I3) : Array I3 :=
+  #[I3.base I2.enter] ++ (pre ++ (body ++ #[I3.base I2.leave, I3.base I2.ret]))
+
+/-- 呼び元の命令列: 引数の評価・`x8`(置き場)・`x15`(入る個数)・`bl` -/
+def callSite (args : Array I3) (scur cap : Nat) (t : Int) : Array I3 :=
+  args ++ #[bb (I.ldr 8 scur), bb (I.ldr 15 cap), I3.base (I2.bl t)]
+
+/-- 呼び先の在り処: 関数の全体が `g` に載り、呼び元の命令列がどこにあっても `bl` は `g` に飛ぶ -/
+def FnEnv (args pre body : Array I3) (scur cap : Nat) (t : Int) (g : Nat) (P : Array I3) : Prop :=
+  (∀ k z, (fnFrame pre body)[k]? = some z → P[g + k]? = some z) ∧
+  ∀ b, (∀ k z, (callSite args scur cap t)[k]? = some z → P[b + k]? = some z) →
+    (Int.ofNat (b + args.size + 2) + t).toNat = g
+
+theorem callFn_ok (sh scur cap : Nat) (Fr : Nat → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
+    (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ x'.s.m = x.s.m ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk)
+    (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
+        x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
+        x2.s.stk = x1.s.stk ∧ Good x2)
+    (hbody : ∀ (P : Array I3), (∀ k z, body[k]? = some z → P[g + 1 + pre.size + k]? = some z) →
+      ∀ x2 : HSt, x2.s.pc = g + 1 + pre.size → Good x2 → (∀ k v, sr k = some v → x2.hb k = v) →
+        r ≤ (x2.s.m slim).toNat → ob.length = r * 2 ^ sh →
+        ∃ y : HSt, Steps3 P x2 y ∧ y.s.pc = g + 1 + pre.size + body.size ∧ (y.s.r 1).toNat = r ∧
+          (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x2.s.m sdest).toNat + j))) ∧
+          (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
+          y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk) :
+    CallOk sh scur cap Fr (FnEnv args pre body scur cap t g) (BIt.call (callSite args scur cap t) r ob sr) := by
+  intro P b hEnv hcl x hpc hsr hr hob
+  obtain ⟨hG, hbl⟩ := hEnv
+  have hcl' : ∀ k z, (args ++ #[bb (I.ldr 8 scur), bb (I.ldr 15 cap), I3.base (I2.bl t)])[k]? = some z → P[b + k]? = some z := hcl
+  obtain ⟨hA, hT⟩ := hP_split hcl'
+  obtain ⟨hE, hG2⟩ := hP_split hG
+  obtain ⟨hPre, hG3⟩ := hP_split hG2
+  obtain ⟨hBody, hG4⟩ := hP_split hG3
+  have hg : (Int.ofNat (b + args.size + 2) + t).toNat = g := hbl b hcl
+  obtain ⟨x1, g1, p1, m1, h1, hb1, sp1, k1⟩ := hargs P b hA x hpc
+  obtain ⟨x2, hx2⟩ : ∃ v, v = step3 (bb (I.ldr 8 scur)) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, hx3⟩ : ∃ v, v = step3 (bb (I.ldr 15 cap)) x2 := ⟨_, rfl⟩
+  obtain ⟨x4, hx4⟩ : ∃ v, v = step3 (I3.base (I2.bl t)) x3 := ⟨_, rfl⟩
+  obtain ⟨x5, hx5⟩ : ∃ v, v = step3 (I3.base I2.enter) x4 := ⟨_, rfl⟩
+  have p2 : x2.s.pc = b + args.size + 1 := by simp [hx2, bb, step3, step2, step, p1]
+  have p3 : x3.s.pc = b + args.size + 2 := by simp [hx3, bb, step3, step2, step, p2]
+  have p4 : x4.s.pc = g := by
+    rw [← hg]; simp [hx4, step3, step2, p3]
+  have p5 : x5.s.pc = g + 1 := by simp [hx5, step3, step2, p4]
+  have gA : Steps3 P x x4 := by
+    have a1 : Steps3 P x1 x2 := by rw [hx2]; exact go1 _ _ p1 (at_pc (hT 0 _ (by simp)) (by omega))
+    have a2 : Steps3 P x2 x3 := by rw [hx3]; exact go1 _ _ p2 (at_pc (hT 1 _ (by simp)) (by omega))
+    have a3 : Steps3 P x3 x4 := by rw [hx4]; exact go1 _ _ p3 (at_pc (hT 2 _ (by simp)) (by omega))
+    exact g1.trans (a1.trans (a2.trans a3))
+  have g45 : Steps3 P x4 x5 := by rw [hx5]; exact go1 _ _ p4 (at_pc (hE 0 _ (by simp)) (by omega))
+  -- 値
+  have r8 : x3.s.r 8 = x.s.m scur := by simp [hx3, hx2, bb, step3, step2, step, St.set, m1]
+  have r15 : x3.s.r 15 = x.s.m cap := by simp [hx3, hx2, bb, step3, step2, step, St.set, m1]
+  have f3 : x3.s.m = x.s.m ∧ x3.h = x.h ∧ x3.hb = x.hb ∧ x3.sp = x.sp ∧ x3.s.stk = x.s.stk := by
+    simp [hx3, hx2, bb, step3, step2, step, m1, h1, hb1, sp1, k1]
+  have f4 : x4.s.m = x.s.m ∧ x4.h = x.h ∧ x4.hb = x.hb ∧ x4.sp = x.sp ∧ x4.s.stk = x.s.stk ∧ x4.s.r 8 = x.s.m scur ∧
+      x4.s.r 15 = x.s.m cap ∧ x4.s.lr = b + args.size + 3 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx4, step3, step2, f3, r8, r15, p3] <;> omega
+  have f5 : x5.s.m = (fun _ => 0) ∧ x5.h = x.h ∧ x5.hb = x.hb ∧ x5.sp = x.sp ∧ x5.s.stk = (x.s.m, b + args.size + 3) :: x.s.stk ∧
+      x5.s.r 8 = x.s.m scur ∧ x5.s.r 15 = x.s.m cap := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx5, step3, step2, f4]
+  obtain ⟨x6, g56, p6, d6, s6, hb6, h6, sp6, k6, good⟩ := hpre P (fun k z hk => at_pc (hPre k z hk) (by simp <;> omega)) x5 p5 f5.1
+  have hsr' : ∀ k v, sr k = some v → x6.hb k = v := fun k v hv => by rw [hb6, f5.2.2.1]; exact hsr k v hv
+  have hr' : r ≤ (x6.s.m slim).toNat := by rw [s6, f5.2.2.2.2.2.2]; exact hr
+  obtain ⟨y, gy, py, r1, ob1, fr1, h7, sp7, k7⟩ := hbody P (fun k z hk => at_pc (hBody k z hk) (by simp <;> omega)) x6 p6 good hsr' hr' hob
+  obtain ⟨x7, hx7⟩ : ∃ v, v = step3 (I3.base I2.leave) y := ⟨_, rfl⟩
+  obtain ⟨x8, hx8⟩ : ∃ v, v = step3 (I3.base I2.ret) x7 := ⟨_, rfl⟩
+  have hk7 : y.s.stk = (x.s.m, b + args.size + 3) :: x.s.stk := by rw [k7, k6, f5.2.2.2.2.1]
+  have p7 : x7.s.pc = g + 1 + pre.size + body.size + 1 := by simp [hx7, step3, step2, hk7, py]
+  have f7 : x7.s.lr = b + args.size + 3 ∧ x7.s.m = x.s.m ∧ x7.s.stk = x.s.stk ∧ x7.h = y.h ∧ x7.hb = y.hb ∧ x7.sp = y.sp ∧
+      x7.s.r = y.s.r := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx7, step3, step2, hk7]
+  have gz : Steps3 P y x8 := by
+    have a1 : Steps3 P y x7 := by rw [hx7]; exact go1 _ _ py (at_pc (hG4 0 _ (by simp)) (by simp <;> omega))
+    have a2 : Steps3 P x7 x8 := by rw [hx8]; exact go1 _ _ p7 (at_pc (hG4 1 _ (by simp)) (by simp <;> omega))
+    exact a1.trans a2
+  refine ⟨x8, gA.trans (g45.trans (g56.trans (gy.trans gz))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [hx8, step3, step2, f7.1, callSite]; omega
+  · simp [hx8, step3, step2, f7.2.2.2.2.2.2, r1]
+  · intro j hj
+    have := ob1 j hj
+    rw [d6, f5.2.2.2.2.2.1] at this
+    simpa [hx8, step3, step2, f7.2.2.2.2.1] using this
+  · intro k hk hFk
+    have := fr1 k (by intro j hj; rw [d6, f5.2.2.2.2.2.1]; exact hk j hj) hFk
+    simp [hx8, step3, step2, f7.2.2.2.2.1, this, hb6, f5.2.2.1]
+  · simp [hx8, step3, step2, f7.2.1]
+  · simp [hx8, step3, step2, f7.2.2.2.1, h7, h6, f5.2.1]
+  · simp [hx8, step3, step2, f7.2.2.2.2.2.1, sp7, sp6, f5.2.2.2.1]
+  · simp [hx8, step3, step2, f7.2.2.1]
+
 #print axioms copyLoop_ok
 #print axioms growEntry_ok
 #print axioms lift2
@@ -6948,6 +7044,7 @@ theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat �
 #print axioms wr_ok
 #print axioms outB_congr
 #print axioms build_ok
+#print axioms callFn_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
 #print axioms hasCall_of_mem
