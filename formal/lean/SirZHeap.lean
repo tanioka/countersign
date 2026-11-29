@@ -7938,4 +7938,38 @@ theorem argsQ_hargs (p q u v : Nat) (V0 V1 : W) (hpq : p ≠ q) (huv : u ≠ v) 
   exact ⟨x', g, pc, fun j hj => m j (fun h' => hj (Or.inl h')) (fun h' => hj (Or.inr h')), h, hb, sp, stk, by rw [r0, hp], by rw [r1, hq]⟩
 
 
+theorem callLeafArgs_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
+    (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hal : a ≠ l)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hnc : ∀ cl r ob sr, BIt.call cl r ob sr ∉ items)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (p q u v : Nat) (hpq : p ≠ q) (huv : u ≠ v) (scur' cap' : Nat) (hus : scur' ≠ u ∧ scur' ≠ v) (huc : cap' ≠ u ∧ cap' ≠ v) (t : Int) (g : Nat) :
+    CallOkT sh scur' cap' (IntBuf items) (fun j => j = u ∨ j = v) (fun k => k = p ∨ k = q) (fun k => if k = p then V0 else if k = q then V1 else 0)
+      (FnEnv (argsCode p q u v) (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (LeafPr sh items) (BIt.call (callSite (argsCode p q u v) scur' cap' t) (tw items) ob sr) :=
+  callLeafQ_ok sh tot scur sdest slim cap a l V0 V1 hsh items hL hSS hal hcell hcc hcapc hcapcc hcapi hnc hnd hit his hil hid hen hdj hsb hne ob sr hobsr (argsCode p q u v) scur' cap' (fun j => j = u ∨ j = v) (fun k => k = p ∨ k = q) (fun k => if k = p then V0 else if k = q then V1 else 0)
+    (fun h => h.elim (fun h' => hus.1 h') (fun h' => hus.2 h')) (fun h => h.elim (fun h' => huc.1 h') (fun h' => huc.2 h')) t g
+    (fun P b hP x hpc hS => argsQ_hargs p q u v V0 V1 hpq huv P b hP x hpc hS)
+
+#print axioms callLeafArgs_ok
+
 end SirZH
