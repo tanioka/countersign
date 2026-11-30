@@ -8383,6 +8383,33 @@ theorem stkCall_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (rp rl : Nat) (hrr : rp 
   obtain ⟨q1, q2, q3, q4, q5, q6, -⟩ := stkPost_ok rp rl hrr P (b + 7) v hQ hvpc
   refine ⟨h1.trans ((go1 _ (b + 6) h2 hbl).trans (hv.trans q1)), by simpa using q2, q3, q4, q5, q6⟩
 
+/-! ### スタックに置き場を取る道の関数の骨組み(`gen_build_str` の呼びが 2 つ以上の道)
+
+数える段は呼びごとに「実引数の列 `a` → 上界 → 前半 → `bl` → 後半 → `tot` へ結果の長さを足す」、
+書く段は呼びごとに `ldr x11,[rp]; ldr x12,[rl]` → 同じ幅の器の写し `copyBytesCode`(ascii では `int` 項の書く段と同じ)。`capBlk` は無く、置き場は `sub sp` で取る。 -/
+
+def stkCntTail (tot : Nat) : Array I3 := #[bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
+
+def stkCntBlk (sh tot rp rl : Nat) (t : Int) (a : Array I3) : Array I3 :=
+  a ++ ((stkPreL sh).toArray ++ (#[I3.base (I2.bl t)] ++ ((stkPostL rp rl).toArray ++ stkCntTail tot)))
+
+def stkWrBlk (sh scur rp rl : Nat) : Array I3 := #[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ copyBytesCode sh scur
+
+/-- ascii では、スタックの道の書く段は `int` 項の書く段と同じ(utf32 の `int` は ascii の綴りを 4 バイトへ広げるので違い、呼びの結果は同じ幅の写し) -/
+theorem stkWrBlk_int0 (scur rp rl : Nat) : stkWrBlk 0 scur rp rl = wrBlk 0 scur (BIt.int #[] rp rl 0 ⟨0, false⟩) := rfl
+
+def stkBuildCode (sh tot scur sdest slim : Nat) (cnts wrs : Array I3) : Array I3 :=
+  #[bb (I.movi 9 0), bb (I.str 9 tot)] ++ (cnts ++
+    (#[bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10, I3.bhi (wrs.size + (shiftBlk sh).size + 7)] ++
+    (#[bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ (wrs ++
+    (#[bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh ++
+    #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]))))))
+
+/-- 呼びのない項では、スタックの道の骨組みは `buildCode`(`capBlk` なし)と同じ -/
+theorem stkBuildCode_buildCode (sh tot scur sdest slim cap : Nat) (items : List BIt) (h : hasCall items = false) :
+    stkBuildCode sh tot scur sdest slim (cntCode tot items) (wrCode sh scur items) = buildCode sh tot scur sdest slim cap items := by
+  simp [stkBuildCode, buildCode, capBlk, h]
+
 #print axioms stkPre_ok
 #print axioms stkPost_ok
 #print axioms stkCall_ok
