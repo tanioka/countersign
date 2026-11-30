@@ -280,10 +280,19 @@ def stk_whole_check(lines, sh, fn="f"):
     tr = make_tr(ins, lab, set())
     def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
     tot = off(ins[1][0])
-    bls = [i for i, (a, _) in enumerate(ins) if a.startswith("bl ")]
-    assert len(bls) >= 2
-    cnts = []; rps = []; i0 = 2; extra = []; scs = []
-    for b in bls:
+    cnts = []; rps = []; i0 = 2; extra = []; scs = []; ncall = 0
+    GG = "G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none"
+    while not ins[i0][0].startswith("ldr x9,"):
+        if ins[i0][0].startswith("ldr x11,") and ins[i0 + 1][0].startswith("ldr x12,"):
+            # 変数の文字列の項(`varBlk`): `ldr x11,[rp]; ldr x12,[rl]` + 長さを足す 3 命令
+            rp, rl = off(ins[i0][0]), off(ins[i0 + 1][0]); rps.append((rp, rl))
+            assert [ins[i0 + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
+            scs.append("{ isVar := true, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
+            cnts.append("varBlk %d %d %d" % (tot, rp, rl))
+            i0 += 5
+            continue
+        b = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("bl "))
+        ncall += 1
         a_ = ", ".join(tr(j) for j in range(i0, b - 6))
         # 実引数の列(argsCode)+ 上界(boundL)と一致する例
         cells = [off(ins[i0 + k][0]) for k in range(6)]
@@ -296,10 +305,11 @@ def stk_whole_check(lines, sh, fn="f"):
         extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
         rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
-        scs.append("{ p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none }" % (
-            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl))
+        scs.append("{ isVar := false, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
+            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl, GG))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
         i0 = b + 8
+    assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
     wrs = ["stkWrBlk %d %d %d %d" % (sh, scur, rp, rl) for rp, rl in rps]
@@ -407,6 +417,9 @@ def main():
             rows.append(("stkblock", cs, ex))
         sl = compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkwhole", cs, stk_whole_check(sl, 0 if cs == "ascii" else 2)))
+        # 呼びと変数の文字列の項の混在(`varBlk`): `(g s) t (h t)`
+        sv = compile_src("f : s t ? (g s) t (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwholevar", cs, stk_whole_check(sv, 0 if cs == "ascii" else 2)))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
