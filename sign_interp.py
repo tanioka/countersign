@@ -5505,8 +5505,8 @@ def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数�
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0] == ("id", name):
             for a in x[1][1:]:
                 inner = a[1] if isinstance(a, tuple) and a and a[0] == "block" else None
-                if isinstance(inner, tuple) and inner and inner[0] == "seq" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
-                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
+                if isinstance(inner, tuple) and inner and inner[0] in ("seq", "prod") and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
+                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{(' , ' if inner[0] == 'prod' else ' ').join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
         for c in x[1:]:
             if isinstance(c, (list, tuple)): walk(c)
     walk(lam[2])
@@ -5708,11 +5708,140 @@ def parse_source(src, defer=False):
             except Exception: pass
     return nodes
 
+
+# ---- R144: `:` の役は、囲むいちばん内のブロック(置き場)で決まる。役に合わない `:` は読む段で断る(define-not-name・branch-one-line・branch-chain) ----
+NAME_LEFT_OPS = {",", "#", "##", "###", "@", "~"}
+def colon_left_ok(seg):
+    """`:` の左(の1区間)に名前でない項が無いか。名前の並び(`x y`・`x , y`)・鍵の綴りと印(文字列・文字・`#`・`@`・後置 `~`)は §5 Q134 で断らない。演算子の名指し `[+]` も通す(利用者 2026-10-05 の上書き)"""
+    k = 0
+    while k < len(seg):
+        t = seg[k]
+        if t.kind in ("ID", "STR", "CHAR"): k += 1; continue
+        if t.kind == "OP" and t.text in NAME_LEFT_OPS: k += 1; continue
+        if t.kind == "OPEN" and k + 2 < len(seg) + 0 and seg[k + 1].kind == "OP" and seg[k + 2].kind == "CLOSE": k += 3; continue
+        return False
+    return True
+
+def colon_role_error(kind, toks, text):
+    """1つの行(括りの中身も同じ規則)の `:` が置き場の役に合うか。合わなければ断りの SyntaxError、合えば None。同じ行に2つ当たれば、枝の行は branch-chain、ほかは branch-one-line を先に言う(R144・R127)"""
+    parts, cur, d0 = [], [], 0                  # 括りの中の改行(ROWSEP)は行の区切り(欄の行)
+    for t in toks:
+        if t.kind == "OPEN": d0 += 1
+        elif t.kind == "CLOSE": d0 -= 1
+        if d0 == 0 and t.kind == "ROWSEP": parts.append(cur); cur = []
+        else: cur.append(t)
+    parts.append(cur)
+    if len(parts) > 1:
+        for pt in parts:
+            e = colon_role_error(kind, pt, text) if pt else None
+            if e is not None: return e
+        return None
+    colons, qpos, depth = [], None, 0
+    for j, t in enumerate(toks):
+        if t.kind == "OPEN": depth += 1
+        elif t.kind == "CLOSE": depth -= 1
+        elif depth == 0 and t.kind == "OP":
+            if t.text == ":": colons.append(j)
+            elif t.text == "?" and qpos is None: qpos = j
+    def err(code, msg, at):
+        e = SyntaxError(f"{code}: {msg}")
+        t = toks[at] if at < len(toks) else toks[-1]
+        ln_ = getattr(text, "lineno", 0) or t.line
+        if ln_: e.loc = (PARSE_FILE, ln_, t.col)
+        return e
+    if not colons: return None
+    if kind == "param":                          # 仮引数のブロックの行: 名前の検査は param-not-name の領分。1行の本体の後ろの `:` だけ見る
+        if qpos is not None and any(c > qpos for c in colons):
+            return err("branch-one-line", "1行の本体の後ろの `:`(左の頂が `?` の `:`)は本体の外にあり、枝にできません。枝は `?` の直後の字下げのブロックの行に書きます(R144)", next(c for c in colons if c > qpos))
+        return None
+    if kind == "body":
+        if len(colons) >= 2:
+            return err("branch-chain", "枝の行の括りの外に `:` が2つあります。条件を重ねるなら、1つの条件に `&` で書く(`c1 & c2 : v`)か、枝の値のブロックの入れ子に書きます(R144)", colons[1])
+        if qpos is not None and qpos < colons[0]:
+            return err("branch-one-line", "1行の本体の後ろの `:`(左の頂が `?` の `:`)は本体の外にあり、枝にできません。枝は `?` の直後の字下げのブロックの行に書きます(R144)", colons[0])
+        return None
+    prev = -1
+    for c in colons:
+        if qpos is not None and c > qpos:
+            return err("branch-one-line", "1行の本体の後ろの `:`(左の頂が `?` の `:`)は本体の外にあり、枝にできません。枝は `?` の直後の字下げのブロックの行に書きます(R144)", c)
+        seg = toks[prev + 1:c]
+        if seg and not colon_left_ok(seg):
+            return err("define-not-name", f"定義と欄の `:` の左に、名前でない項があります(`{' '.join(x.text for x in seg)}`)。左は名前で、書いた形で見ます(`_` も名前を作りません)。条件で選ぶなら、関数の本体の `?` の直後の字下げのブロックに書きます(R144)", c)
+        prev = c
+    return None
+
+def colon_in_brackets(toks, text):
+    """行の中の括りの中身の `:` を調べる。`?` の左の括り(仮引数・参照の口)は R131 の領分なので見ない"""
+    qpos, depth = None, 0
+    for j, t in enumerate(toks):
+        if t.kind == "OPEN": depth += 1
+        elif t.kind == "CLOSE": depth -= 1
+        elif depth == 0 and t.kind == "OP" and t.text == "?" and qpos is None: qpos = j
+    stack = []
+    for q, t in enumerate(toks):
+        if t.kind == "OPEN": stack.append(q)
+        elif t.kind == "CLOSE" and stack:
+            o = stack.pop()
+            if stack: continue                              # 内側の括りは、外の括りの中身として下で調べる
+            if qpos is not None and o < qpos: continue
+            inner = toks[o + 1:q]
+            e = colon_role_error("bracket", inner, text)
+            if e is None: e = colon_in_brackets(inner, text)
+            if e is not None: return e
+    return None
+
+def colon_scan_block(rows, kind, found):
+    """rows(字下げの行の並び)の `:` の役を調べ、最初に当たった断りを found に入れる。子のブロックの置き場は、親の行の終わりで決める"""
+    j = 0
+    while j < len(rows) and not found:
+        ind, text = rows[j]
+        k = j + 1
+        while k < len(rows) and rows[k][0] > ind: k += 1
+        children = rows[j + 1:k]
+        j = k
+        st = str(text)
+        if st[:1] in (")", "]", "}"): continue
+        try: toks = tokenize(text)
+        except Exception: continue
+        if not toks: continue
+        row_kind = kind
+        if toks[0].kind == "OP" and toks[0].text == "?": row_kind = "body"
+        e = colon_role_error(row_kind, toks, text)
+        if e is not None: found.append(e); return
+        e = colon_in_brackets(toks, text)                 # 括りの中の `:` は欄(行の中の括りはどの深さでも)
+        if e is not None: found.append(e); return
+        if not children: continue
+        last = toks[-1]
+        if ends_with_opener(text): ck = "bracket"
+        elif last.kind == "OP" and last.text == "?": ck = "body"
+        elif last.kind == "OP" and last.text == ":":
+            if kind == "body": ck = "body"
+            elif any(str(r).startswith("?") for _, r in children): ck = "def"
+            else: ck = "struct"
+        elif ends_infix(text): ck = "struct"
+        else: continue
+        if ck == "def":                                  # 仮引数のブロックの行(既定値)は見ない。`?` の行から先は本体
+            base = min(d for d, _ in children)
+            idx = [q for q, (d, r) in enumerate(children) if d == base and str(r).startswith("?")]
+            for q, (d, r) in enumerate(children):
+                if idx and q < idx[0] and not str(r).rstrip().endswith(":"):
+                    try: pt = tokenize(r)
+                    except Exception: continue
+                    e = colon_role_error("param", pt, r)
+                    if e is not None: found.append(e); return
+            for q in idx:
+                end = q + 1
+                while end < len(children) and children[end][0] > base: end += 1
+                colon_scan_block(children[q:end], "body", found)
+                if found: return
+            continue
+        colon_scan_block(children, ck, found)
+
 DEFERRED = []                                  # 解く前の段(仮引数・使う所の `#`)の断り。run が、ファイルのいちばん外の同名(P2)の後で出す
 def refusal_stage(e):
     """R127 の断りの順: 0 閉じていない文字列 / 1 前処理 / 2 前段の文法 / 3 行の文法 / 5 仮引数 / 6 使う所の `#`(4 はファイルのいちばん外の同名で、run が見る)"""
     m = str(e)
-    if m.startswith(("compare-chain", "infix-missing-operand", "pointfree-tree-notation", "operator-unknown", "operator-removed", "infix-mixed-assoc")): return 3
+    if m.startswith(("compare-chain", "infix-missing-operand", "pointfree-tree-notation", "operator-unknown", "operator-removed", "infix-mixed-assoc", "define-not-name", "branch-one-line", "branch-chain")): return 3
     if m.startswith(("param-block-position", "param-not-name", "param-default-bracket")): return 5
     if m.startswith("export-mark-position"): return 6
     if "閉じていない文字列" in m or "文字列が閉じて" in m: return 0
@@ -5734,9 +5863,24 @@ def _parse_source(src, defer=False):
     nodes, lines, i = [], logical_lines(src), 0
     errs = list(PBP_PENDING); PBP_PENDING.clear()               # R134 の置き場の断り(段 5)
     # --strict: 断りの順(R127 の段)のために、行ごとの断りを集めてから、いちばん先の段の物で断る
+    CERR = {}
+    if STRICT_GATES:                                            # R144: `:` の置き場の断り(行ごと。最上位の行の持ち物として)
+        q = 0
+        while q < len(lines):
+            if lines[q][0] == 0:
+                q2 = q + 1
+                while q2 < len(lines) and lines[q2][0] > 0: q2 += 1
+                found = []
+                try: colon_scan_block(lines[q:q2], "file", found)
+                except Exception: found = []
+                if found: CERR[q] = found[0]
+                q = q2
+            else: q += 1
     while i < len(lines):
         i0 = i
         try:
+            if i0 in CERR:
+                children, tail, i = take_block(lines, i0); raise CERR[i0]
             indent, text = lines[i]
             if indent != 0: raise SyntaxError(f"字下げの位置が不正です: {text!r}")
             if text.startswith("?"): raise SyntaxError("? を0桁目に置けません(定義の行より深く字下げします)")
@@ -5895,6 +6039,10 @@ def lam_static(n, env):
         ps = set(outer)
         for sp in lam[1]: ps.update(_param_names_of(sp))
         b = core(lam[2])
+        if b[0] == "cases":                                           # R125・R128・R144: 枝の値に置いた1行の関数(`⇥x > 0 : y ? y + 1`)は、返す所の裸の関数
+            for _c, v_ in b[1]:
+                vv = core(v_)
+                if vv[0] == "lam": emit_at(vv, lambda: info("bare-function-return", BARE_BRANCH_MSG))
         if b[0] == "id" and b[1] not in ps and env.owner(b[1]) is not None:
             f = env.get(b[1])
             if isinstance(f, Closure) and not f.dead and f is not ID:
