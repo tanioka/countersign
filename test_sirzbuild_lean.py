@@ -202,18 +202,21 @@ def call_site_check(lines, fn, kinds):
         assert cu == cu2 and cv == cv2 and cu != cv and cp != cq, (cp, cq, cu, cv)
     return len(k)
 
-def layout_check(lines, allow_dup=False):
-    """全体の並び(`FnEnv_of_layout`): プログラム全体の命令列で、各 `bl X` の相対距離 `t` が `X` の実際の置き場 `g` から
+def layout_check(lines):
+    """全体の並び(`FnEnv_of_layout`・`FnEnvOn_of_layout`): プログラム全体の命令列で、各 `bl X` の相対距離 `t` が `X` の実際の置き場 `g` から
 `t = g - (b0 + 6 + 2)`(`b0` は呼び元の命令列の先頭)になっていること、`g` が関数の入り(`stp x29, x30`)であること、
-`bl` の相対距離まで込めた呼び元の 9 命令の並びが全体でただ 1 つ(`huniq`)であることを確かめ、Lean の等式の例を返す"""
-    ins = []; lab = {}
+`bl` の相対距離まで込めた呼び元の 9 命令の並びが、その呼び元の関数の範囲の中でただ 1 つ(`FnEnvOn_of_layout` の `huniq`)であることを確かめ、
+Lean の等式の例を返す。別の関数に同じ並びがあってもよい(`FnEnv` は呼びの位置ごと)"""
+    ins = []; lab = {}; fn_of = []; cur = None
     for l in lines:
         a = re.sub(r"//.*", "", l).strip()
-        if not a or a.startswith("."): 
-            if a.startswith(".L") and a.endswith(":"): lab[a[:-1]] = len(ins)
+        if not a: continue
+        if a.endswith(":"):
+            lab[a[:-1]] = len(ins)
+            if not a.startswith(".L") and not a.startswith("."): cur = a[:-1]
             continue
-        if a.endswith(":"): lab[a[:-1]] = len(ins); continue
-        ins.append(a)
+        if a.startswith("."): continue
+        ins.append(a); fn_of.append(cur)
     rel = []
     for i, a in enumerate(ins):
         m = re.fullmatch(r"bl (\S+)", a)
@@ -221,14 +224,10 @@ def layout_check(lines, allow_dup=False):
         g = lab[m.group(1)]
         assert ins[g].startswith("stp x29, x30, [sp, #-") and ins[g + 1] == "mov x29, sp", (m.group(1), ins[g:g + 2])
         rel.append((i - 8, i, g, g - i))
-    wins = []
-    for b0, i, g, t in rel:
-        wins.append(tuple(ins[b0:i]) + ("bl %+d" % t,))
+    wins = [(fn_of[i], tuple(ins[b0:i]) + ("bl %+d" % t,)) for b0, i, g, t in rel]
     out = []
     for (b0, i, g, t), w in zip(rel, wins):
-        if wins.count(w) != 1:
-            assert allow_dup, "呼び元の並びが重複: " + repr(w)
-            print("情報: 呼び元の並び(相対距離込み)が全体で重複(FnEnv の一意性が成り立たない配置):", w[-1]); continue
+        assert wins.count(w) == 1, "呼び元の並びが同じ関数の中で重複: " + repr(w)
         out.append("example : (%d : Int) = (%d : Int) - ((%d + 6 + 2 : Nat) : Int) := by decide\n" % (t, g, b0))
     return out
 
@@ -257,7 +256,7 @@ NEST_CASES = [
     ("f : s t ? (g s) t\ng : s ? (h s) s\nh : s ? s s\nf `ab` `cd`\n",
      [("f", ["call", "str"]), ("g", ["call", "str"])], [("g", ["call", "str"]), ("h", ["str", "str"])]),
     # 3 段(f→g→h→k): 呼ぶ側 f・g・h の実引数列と、呼ばれる側 g・h・k の枠(`callChain_ok`・`buildChainCalls_ok` の実コードの形)。
-    # g→h と h→k の呼びは枠の並びが同じで `bl` の距離も同じになり、全体で並びが重複する(`layout_check` の一意性は成り立たない)
+    # g→h と h→k の呼びは枠の並びも `bl` の距離も同じで、全体では並びが重複する(呼びの位置ごとの `FnEnv` なので、各関数の中で 1 つならよい)
     ("f : s t ? (g s) t\ng : s ? (h s) s\nh : s ? (k s) s\nk : s ? s s\nf `ab` `cd`\n",
      [("f", ["call", "str"]), ("g", ["call", "str"]), ("h", ["call", "str"])], [("g", ["call", "str"]), ("h", ["call", "str"]), ("k", ["str", "str"])]),
 ]
@@ -285,7 +284,7 @@ def main():
     for src, callers, frames in NEST_CASES:
         for cs in ("ascii", "utf32"):
             lines = compile_src(src, cs)
-            for ex in layout_check(lines, allow_dup=len(callers) > 2): rows.append((src, cs, ex))
+            for ex in layout_check(lines): rows.append((src, cs, ex))
             for fk, fkinds in callers:
                 assert call_site_check(lines, fk, fkinds) == 1, (fk, cs)
             for gn, gkinds in frames:
