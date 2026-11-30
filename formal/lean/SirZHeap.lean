@@ -10148,6 +10148,45 @@ theorem flat_len (cs : List SCall) (obs : SItem → List (BitVec 8)) (hobs : ∀
   rw [map_obs_eq cs obs hobs, List.length_flatten, List.map_map]
   rfl
 
+/-- 呼び先の本体が、同じ文字列(先頭 `V0`・長さ `V1`)を並べるだけのとき(`g : s ? s s` など)の結果の列。
+`hb0` はその文字列が置かれた `hb`、`n` は項の数 -/
+def strOb (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (n : Nat) : List (BitVec 8) :=
+  (List.replicate n ((List.range (V1.toNat * 2 ^ sh)).map (fun j => hb0 (V0.toNat + j)))).flatten
+
+/-- その結果が頼る `hb` の番地(文字列の範囲)と値 -/
+def strSr (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) : Nat → Option (BitVec 8) :=
+  fun k => if V0.toNat ≤ k ∧ k < V0.toNat + V1.toNat * 2 ^ sh then some (hb0 k) else none
+
+theorem strOb_length (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (items : List BIt)
+    (hit : ∀ it ∈ items, ∃ ld, it = BIt.str ld V0 V1) :
+    (strOb sh hb0 V0 V1 items.length).length = tw items * 2 ^ sh := by
+  induction items with
+  | nil => simp [strOb, tw]
+  | cons it r ih =>
+    obtain ⟨ld, rfl⟩ := hit it List.mem_cons_self
+    have ih' := ih (fun i hi => hit i (List.mem_cons_of_mem _ hi))
+    simp only [strOb, List.length_cons, List.replicate_succ, List.flatten_cons, List.length_append, List.length_map, List.length_range] at ih' ⊢
+    rw [ih']; simp only [tw]; rw [Nat.add_mul]
+
+theorem strOb_outB (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (items : List BIt)
+    (hit : ∀ it ∈ items, ∃ ld, it = BIt.str ld V0 V1) (hb : Nat → BitVec 8)
+    (hhb : ∀ k v, strSr sh hb0 V0 V1 k = some v → hb k = v) :
+    outB sh hb items = strOb sh hb0 V0 V1 items.length := by
+  induction items with
+  | nil => simp [outB, strOb]
+  | cons it r ih =>
+    obtain ⟨ld, rfl⟩ := hit it List.mem_cons_self
+    have ih' := ih (fun i hi => hit i (List.mem_cons_of_mem _ hi))
+    simp only [outB, unitBytes, List.length_cons, strOb, List.replicate_succ, List.flatten_cons] at ih' ⊢
+    rw [ih']
+    congr 1
+    apply List.map_congr_left
+    intro j hj
+    have hj' := List.mem_range.mp hj
+    apply hhb
+    simp only [strSr]
+    rw [if_pos ⟨by omega, by omega⟩]
+
 /-- 置き場を取る道の関数全体(呼びの列 `cs`): 実引数・上界・`bl`・結果の読み取りを `stkBuildCode` で組み立て、`mov sp, x29` で置き場を捨てるまで。
 各呼びの呼び先の鎖(`ChainOk`)の契約から、呼びごとの `ItemOutH`(`stkItemArgs_hI`・`nlvStk_ok`)を出し、
 数える段・書く段(`stkBuildEpi_ok`)に組み立てる。置き場の余地・桁あふれ・呼び先の足跡と入口の条件は、明示した前提として置く。 -/
