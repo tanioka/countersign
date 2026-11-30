@@ -300,7 +300,7 @@ def stk_whole_check(lines, sh, fn="f"):
             assert ins[i0 + 1][0].startswith("add x11, x11, :lo12:") and ins[i0 + 2][0].startswith("mov x12, #")
             assert [ins[i0 + k][0].split()[0] for k in range(3, 6)] == ["ldr", "add", "str"]
             ll = int(ins[i0 + 2][0].split("#")[1])
-            scs.append("{ isVar := true, lit := true, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := 0, rl := 0, t := 0, g := 0, %s }" % (ll, GG))
+            scs.append("{ isVar := true, lit := true, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (ll, 1000 + 2 * len(scs), 1001 + 2 * len(scs), GG))  # rp・rl は使われないダミーの空きセル(互いに素)
             cnts.append("litBlk %d 0 %d" % (tot, ll))
             rps.append(("lit", ll))
             i0 += 6
@@ -340,7 +340,21 @@ def stk_whole_check(lines, sh, fn="f"):
         sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + (
         # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
         "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
-            sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + "".join(extra)
+            sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + "".join(extra) + struct_ex(scs, tot, scur, sdest, slim)
+
+def struct_ex(scs, tot, scur, sdest, slim):
+    """`stkFn_ok` の置き場所の前提(セルの素・一時セル・保護するセル)が、実 asm のセルの値で成り立つことの例(前提が空でない証拠)。
+鎖・足跡・桁あふれなど呼び先に関わる前提は含めない"""
+    cs = "([%s] : List SCall)" % ", ".join(scs)
+    return ("example : let cs := %s; let tot := %d; let scur := %d; let sdest := %d; let slim := %d;\n"
+            "    (∀ c ∈ cs, c.rp ≠ c.rl ∧ c.rp ≠ tot ∧ c.rl ≠ tot ∧ ¬ SCall.W cs c.rp ∧ ¬ SCall.W cs c.rl ∧ ¬ SCall.W cs tot) ∧\n"
+            "    (∀ c ∈ cs, c.rp ≠ scur ∧ c.rl ≠ scur ∧ c.rp ≠ slim ∧ c.rl ≠ slim ∧ c.rp ≠ sdest ∧ c.rl ≠ sdest) ∧\n"
+            "    (¬ SCall.W cs slim ∧ ¬ SCall.W cs sdest) ∧\n"
+            "    (cs.map SCall.item).Pairwise (fun a b : SItem => (a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl) ∧\n"
+            "    (∀ c ∈ cs, c.isVar = false → c.u ≠ c.v) ∧ (∀ c ∈ cs, c.isVar = false → tot ≠ c.u ∧ tot ≠ c.v) ∧\n"
+            "    (∀ c ∈ cs, ∀ k, c.S k → ¬ SCall.W cs k ∧ k ≠ tot ∧ ∀ c' ∈ cs, c'.isVar = false → k ≠ c'.rp ∧ k ≠ c'.rl) := by\n"
+            "  intro cs tot scur sdest slim\n"
+            "  simp [cs, tot, scur, sdest, slim, SCall.W, SCall.S, SCall.item]\n") % (cs, tot, scur, sdest, slim)
 
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
