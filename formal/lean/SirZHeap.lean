@@ -8416,22 +8416,23 @@ theorem stkBuildCode_buildCode (sh tot scur sdest slim cap : Nat) (items : List 
 
 theorem stkSkel_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
     (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
-    (cnts wrs : Array I3) (P : Array I3) (b : Nat) (x : HSt) (L : Nat) (hL64 : L * w < 2 ^ 64)
-    (CN : HSt → HSt → Prop) (WR : HSt → HSt → HSt → HSt → Prop)
+    (cnts wrs : Array I3) (P : Array I3) (b : Nat) (x : HSt) (Lf : HSt → HSt → Nat)
+    (CN : HSt → HSt → Prop) (hL64 : ∀ u y, CN u y → Lf u y * w < 2 ^ 64) (WR : HSt → HSt → HSt → HSt → Prop)
     (hP : ∀ k z, (stkBuildCode sh tot scur sdest slim cnts wrs)[k]? = some z → P[b + k]? = some z)
     (hpc : x.s.pc = b)
-    (hC : ∀ u : HSt, u.s.pc = b + 2 → u.s.m tot = 0 →
+    (hC : ∀ u : HSt, u.s.pc = b + 2 → u.s.m = (fun i => if i = tot then 0 else x.s.m i) →
+      u.h = x.h → u.hb = x.hb → u.sp = x.sp → u.s.stk = x.s.stk →
       ∃ y, Steps3 P u y ∧ y.s.pc = b + 2 + cnts.size ∧ CN u y)
     (hCN : ∀ u y, CN u y → y.s.m slim = u.s.m slim ∧ y.s.m sdest = u.s.m sdest)
     (hW : ∀ u y v : HSt, CN u y → (y.s.m tot).toNat ≤ (y.s.m slim).toNat → v.s.pc = b + 2 + cnts.size + 6 →
       v.s.m scur = y.s.m sdest → (∀ j, j ≠ scur → v.s.m j = y.s.m j) → v.h = y.h → v.hb = y.hb → v.sp = y.sp →
       v.s.lr = y.s.lr → v.s.stk = y.s.stk →
       ∃ z, Steps3 P v z ∧ z.s.pc = b + 2 + cnts.size + 6 + wrs.size ∧ WR u y v z)
-    (hWR : ∀ u y v z, WR u y v z → z.s.m sdest = v.s.m sdest ∧ z.s.m scur = v.s.m sdest + BitVec.ofNat 64 (L * w)) :
+    (hWR : ∀ u y v z, WR u y v z → z.s.m sdest = v.s.m sdest ∧ z.s.m scur = v.s.m sdest + BitVec.ofNat 64 (Lf u y * w)) :
     ∃ u : HSt, Steps3 P x u ∧ u.s.pc = b + 2 ∧ u.s.m = (fun i => if i = tot then 0 else x.s.m i) ∧
       u.h = x.h ∧ u.hb = x.hb ∧ u.sp = x.sp ∧ u.s.stk = x.s.stk ∧
     ∃ y, CN u y ∧ ∃ fin : HSt, Steps3 P u fin ∧ fin.s.pc = b + (stkBuildCode sh tot scur sdest slim cnts wrs).size ∧
-      ((y.s.m tot).toNat ≤ (y.s.m slim).toNat → ∃ v z, WR u y v z ∧ fin.s.r 0 = y.s.m sdest ∧ (fin.s.r 1).toNat = L ∧
+      ((y.s.m tot).toNat ≤ (y.s.m slim).toNat → ∃ v z, WR u y v z ∧ fin.s.r 0 = y.s.m sdest ∧ (fin.s.r 1).toNat = Lf u y ∧
         fin.hb = z.hb ∧ fin.h = z.h ∧ fin.sp = z.sp ∧ fin.s.stk = z.s.stk) ∧
       ((y.s.m slim).toNat < (y.s.m tot).toNat → fin.s.r 0 = 0 ∧ fin.s.r 1 = 0 ∧ fin.hb = y.hb ∧ fin.h = y.h ∧ fin.sp = y.sp ∧ fin.s.stk = y.s.stk) := by
   have hw0 : 0 < w := by rw [← hw]; exact Nat.two_pow_pos sh
@@ -8464,7 +8465,7 @@ theorem stkSkel_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh 
   have u2f : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.lr = x.s.lr ∧ u2.s.stk = x.s.stk := by
     simp [hu2, hu1, step3, bb, step2, step]
   have u2tot : u2.s.m tot = 0 := by rw [u2m]; simp
-  obtain ⟨y, gy, py, hCNy⟩ := hC u2 pu2 u2tot
+  obtain ⟨y, gy, py, hCNy⟩ := hC u2 pu2 u2m u2f.1 u2f.2.1 u2f.2.2.1 u2f.2.2.2.2
   rw [← hcs] at py
   obtain ⟨hyl, hyd⟩ := hCN u2 y hCNy
   have hslim : y.s.m slim = x.s.m slim := by rw [hyl, u2m]; simp [Ne.symm htS]
@@ -8523,11 +8524,11 @@ theorem stkSkel_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh 
       exact a1.trans (a2.trans a3)
     have w3r0 : w3.s.r 0 = y.s.m sdest := by
       simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd, v6sd]
-    have w3r1 : (w3.s.r 1).toNat = L * w := by
-      have e : w3.s.r 1 = BitVec.ofNat 64 (L * w) := by
+    have w3r1 : (w3.s.r 1).toNat = Lf u2 y * w := by
+      have e : w3.s.r 1 = BitVec.ofNat 64 (Lf u2 y * w) := by
         simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd, zsc, v6sd]
         bv_omega
-      rw [e, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hL64
+      rw [e, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (hL64 u2 y hCNy)
     have w3f : w3.h = z.h ∧ w3.hb = z.hb ∧ w3.sp = z.sp ∧ w3.s.lr = z.s.lr ∧ w3.s.stk = z.s.stk := by
       simp [hw3, hw2, hw1, step3, bb, step2, step]
     obtain ⟨a', ga, pa, ar0, ar1, ah, ahb, asp, alr, astk⟩ := shift_ok P sh w hw hsh (b + 2 + cs + 6 + ws + 3)
@@ -8643,6 +8644,377 @@ theorem stkWrBlk_ok (P : Array I3) (b sh w scur rp rl : Nat) (hw : 2 ^ sh = w) (
 #print axioms stkSkel_ok
 #print axioms stkCntTail_ok
 #print axioms stkWrBlk_ok
+
+/-- スタックの道の 1 つの呼びの数える段のブロック全体(実引数の列 `a` → 前半 → `bl` → 後半 → `tot` へ足す)の意味。
+実引数の列の走り・呼ばれる側の走りは契約として仮定する(`AF`・`CE`)。 -/
+theorem stkItem_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t : Int) (a : Array I3)
+    (Wa : Nat → Prop) (htW : ¬ Wa tot) (hrr : rp ≠ rl) (hpt : rp ≠ tot) (hlt : rl ≠ tot)
+    (AF : HSt → HSt → Prop) (CE : HSt → HSt → Prop)
+    (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (stkCntBlk sh tot rp rl t a)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b)
+    (hArgs : ∀ x : HSt, x.s.pc = b → ∃ u1, Steps3 P x u1 ∧ u1.s.pc = b + a.size ∧ AF x u1)
+    (hAF : ∀ x u1, AF x u1 → (∀ j, ¬ Wa j → u1.s.m j = x.s.m j) ∧ u1.h = x.h ∧ u1.hb = x.hb ∧ u1.sp = x.sp ∧ u1.s.stk = x.s.stk)
+    (hCall : ∀ u : HSt, u.s.pc = b + a.size + 6 → ∃ v, Steps3 P (step3 (I3.base (I2.bl t)) u) v ∧ v.s.pc = b + a.size + 7 ∧ CE u v)
+    (hCE : ∀ u v, CE u v → v.s.m = u.s.m ∧ v.sp = u.sp ∧ v.s.stk = u.s.stk ∧ v.h = u.h ∧ (v.s.r 1).toNat ≤ (u.s.r 15).toNat) :
+    ∃ u1 u v y, Steps3 P x y ∧ y.s.pc = b + (stkCntBlk sh tot rp rl t a).size ∧ AF x u1 ∧
+      u = runB (stkPreL sh) u1 ∧ CE u v ∧
+      y.s.m rp = v.s.r 0 ∧ y.s.m rl = v.s.r 1 ∧ y.s.m tot = x.s.m tot + v.s.r 1 ∧
+      (∀ j, ¬ Wa j → j ≠ rp → j ≠ rl → j ≠ tot → y.s.m j = x.s.m j) ∧
+      (v.s.r 1).toNat ≤ (u1.s.r 11).toNat ∧
+      y.h = x.h ∧ y.hb = v.hb ∧ y.sp = x.sp - stkBytes sh (u1.s.r 11) ∧ y.s.stk = x.s.stk := by
+  obtain ⟨u1, g1, p1, haf⟩ := hArgs x hpc
+  obtain ⟨hAm, hAh, hAhb, hAsp, hAstk⟩ := hAF x u1 haf
+  unfold stkCntBlk at hP
+  obtain ⟨hPa, h1⟩ := hP_split hP
+  obtain ⟨hPpre, h2⟩ := hP_split h1
+  obtain ⟨hPbl, h3⟩ := hP_split h2
+  obtain ⟨hPpost, hPtail⟩ := hP_split h3
+  simp only [List.size_toArray, List.length_cons, List.length_nil, stkPreL, stkPostL] at h1 h2 h3 hPpre hPbl hPpost hPtail
+  -- 前半
+  obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11⟩ := stkPre_ok sh hsh P (b + a.size) u1 (fun k z hk => by
+      have := hPpre k z (by simpa [stkPreL] using hk); simpa using this) (by rw [p1])
+  obtain ⟨u, hu⟩ : ∃ u, u = runB (stkPreL sh) u1 := ⟨_, rfl⟩
+  rw [← hu] at q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11
+  have pu : u.s.pc = b + a.size + 6 := q2
+  obtain ⟨v, gv, pv, hce⟩ := hCall u pu
+  obtain ⟨cm, csp, cstk, ch, cle⟩ := hCE u v hce
+  have bl_at : P[b + a.size + 6]? = some (I3.base (I2.bl t)) := by
+    have := hPbl 0 (I3.base (I2.bl t)) (by simp)
+    simpa [Nat.add_assoc, stkPreL] using this
+  have g_u : Steps3 P u (step3 (I3.base (I2.bl t)) u) := go1 _ _ pu bl_at
+  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12⟩ := stkPost_ok rp rl hrr P (b + a.size + 7) v (fun k z hk => by
+      have := hPpost k z (by simpa [stkPostL] using hk); simpa [stkPreL, Nat.add_assoc] using this) pv
+  obtain ⟨w, hw⟩ : ∃ w, w = runB (stkPostL rp rl) v := ⟨_, rfl⟩
+  rw [← hw] at w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12
+  obtain ⟨y, gy, py, ym, ymo, yr12, yr11, yh, yhb, ysp, ystk⟩ := stkCntTail_ok tot P (b + a.size + 11) w (fun k z hk => by
+      have := hPtail k z hk; simpa [stkPreL, stkPostL, Nat.add_assoc] using this) (by rw [w2])
+  have hum : u.s.m = u1.s.m := q8
+  refine ⟨u1, u, v, y, g1.trans (q1.trans (g_u.trans (gv.trans (w1.trans gy)))), ?_, haf, hu, hce, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [py]; simp [stkCntBlk, stkPreL, stkPostL, stkCntTail]; omega
+  · rw [ymo rp hpt, w5]
+  · rw [ymo rl hlt, w6]
+  · rw [ym, w7 tot (Ne.symm hpt) (Ne.symm hlt), w4, cm, hum, hAm tot htW]
+  · intro j hj hjp hjl hjt
+    rw [ymo j hjt, w7 j hjp hjl, cm, hum, hAm j hj]
+  · have := cle; rw [q5] at this; exact this
+  · rw [yh, w10, ch, q9, hAh]
+  · rw [yhb, w11]
+  · exact ⟨by rw [ysp, w9, csp, q3, hAsp], by rw [ystk, w12, cstk, q11, hAstk]⟩
+
+
+/-- スタックの道の 1 つの呼び: 実引数の列(上界まで)`a`・結果の置き場 `rp/rl`・`bl` の距離 `t` -/
+structure SItem where
+  a : Array I3
+  rp : Nat
+  rl : Nat
+  t : Int
+
+def SItem.blk (sh tot : Nat) (it : SItem) : Array I3 := stkCntBlk sh tot it.rp it.rl it.t it.a
+
+def stkCntCode (sh tot : Nat) : List SItem → Array I3
+  | [] => #[]
+  | it :: r => it.blk sh tot ++ stkCntCode sh tot r
+
+def sumL (y : HSt) : List SItem → W
+  | [] => 0
+  | it :: r => y.s.m it.rl + sumL y r
+
+/-- 1 つの呼びのブロックを走らせた結果の形(`stkItem_ok` の結論の枠・`tot`・置き場の部分) -/
+def ItemOut (tot : Nat) (Wa : Nat → Prop) (it : SItem) (x y : HSt) : Prop :=
+  y.s.m tot = x.s.m tot + y.s.m it.rl ∧
+  (∀ j, ¬ Wa j → j ≠ it.rp → j ≠ it.rl → j ≠ tot → y.s.m j = x.s.m j) ∧ y.h = x.h ∧ y.s.stk = x.s.stk
+
+theorem stkCnt_ok (sh tot : Nat) (Wa : Nat → Prop) (Inv : HSt → Prop) (P : Array I3)
+    (its : List SItem)
+    (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
+    (hnd : its.Pairwise (fun a b => a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hI : ∀ it ∈ its, ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
+      (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b + (it.blk sh tot).size ∧ ItemOut tot Wa it x y ∧ Inv y) :
+    ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
+      (∀ k z, (stkCntCode sh tot its)[k]? = some z → P[b + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b + (stkCntCode sh tot its).size ∧
+        y.s.m tot = x.s.m tot + sumL y its ∧
+        (∀ j, ¬ Wa j → j ∉ its.map SItem.rp → j ∉ its.map SItem.rl → j ≠ tot → y.s.m j = x.s.m j) ∧
+        y.h = x.h ∧ y.s.stk = x.s.stk ∧ Inv y := by
+  induction its with
+  | nil =>
+    intro b x hpc hinv _
+    exact ⟨x, Steps3.refl _, by simp [stkCntCode, hpc], by simp [sumL], fun _ _ _ _ _ => rfl, rfl, rfl, hinv⟩
+  | cons it r ih =>
+    intro b x hpc hinv hP
+    have hit : it ∈ it :: r := List.mem_cons_self
+    simp only [stkCntCode] at hP
+    obtain ⟨hP1, hP2⟩ := hP_split hP
+    obtain ⟨y1, g1, p1, ho, hinv1⟩ := hI it hit b x hpc hinv hP1
+    have hnd' := (List.pairwise_cons.mp hnd).2
+    have hd := (List.pairwise_cons.mp hnd).1
+    obtain ⟨y, g2, p2, ht, hoth, hh, hstk, hinv2⟩ := ih (fun it' h => hcell it' (List.mem_cons_of_mem _ h)) hnd'
+      (fun it' h => hI it' (List.mem_cons_of_mem _ h)) (b + (it.blk sh tot).size) y1 p1 hinv1 (fun k z hk => hP2 k z hk)
+    obtain ⟨hrp, hrl, hnt1, hW1, hW2, hWt⟩ := hcell it hit
+    have hrl_y : y.s.m it.rl = y1.s.m it.rl := by
+      apply hoth it.rl hW2
+      · simp only [List.mem_map]; rintro ⟨c, hc, he⟩; exact (hd c hc).2.2.1 he.symm
+      · simp only [List.mem_map]; rintro ⟨c, hc, he⟩; exact (hd c hc).2.2.2 he.symm
+      · exact hnt1
+    refine ⟨y, g1.trans g2, ?_, ?_, ?_, ?_, ?_, hinv2⟩
+    · rw [p2]; simp [stkCntCode]; omega
+    · rw [ht, ho.1, sumL, hrl_y, BitVec.add_assoc]
+    · intro j hj hjp hjl hjt
+      simp only [List.map_cons, List.mem_cons, not_or] at hjp hjl
+      rw [hoth j hj (by simpa using hjp.2) (by simpa using hjl.2) hjt, ho.2.1 j hj hjp.1 hjl.1 hjt]
+    · rw [hh, ho.2.2.1]
+    · rw [hstk, ho.2.2.2]
+
+def stkWrCode (sh scur : Nat) : List SItem → Array I3
+  | [] => #[]
+  | it :: r => stkWrBlk sh scur it.rp it.rl ++ stkWrCode sh scur r
+
+/-- 各呼びの結果の長さ(文字数)の和 -/
+def sumN (m : Nat → W) : List SItem → Nat
+  | [] => 0
+  | it :: r => (m it.rl).toNat + sumN m r
+
+/-- 各呼びの結果(元の領域の文字)を左から並べたもの -/
+def rdSrc (hb : Nat → BitVec 8) (w : Nat) (m : Nat → W) : List SItem → List (BitVec 8)
+  | [] => []
+  | it :: r => (List.range ((m it.rl).toNat * w)).map (fun j => hb ((m it.rp).toNat + j)) ++ rdSrc hb w m r
+
+theorem sumN_congr (m1 m2 : Nat → W) : ∀ r : List SItem, (∀ it ∈ r, m1 it.rl = m2 it.rl) → sumN m1 r = sumN m2 r := by
+  intro r; induction r with
+  | nil => intro _; rfl
+  | cons it r ih => intro h; simp only [sumN]; rw [h it List.mem_cons_self, ih (fun i hi => h i (List.mem_cons_of_mem _ hi))]
+
+theorem rdSrc_length (hb : Nat → BitVec 8) (w : Nat) (m : Nat → W) : ∀ r : List SItem, (rdSrc hb w m r).length = sumN m r * w := by
+  intro r; induction r with
+  | nil => simp [rdSrc, sumN]
+  | cons it r ih => simp [rdSrc, sumN, ih, Nat.add_mul]
+
+theorem rdSrc_congr (hb1 hb2 : Nat → BitVec 8) (w : Nat) (m1 m2 : Nat → W) : ∀ r : List SItem,
+    (∀ it ∈ r, m1 it.rl = m2 it.rl ∧ m1 it.rp = m2 it.rp) →
+    (∀ it ∈ r, ∀ j, j < (m2 it.rl).toNat * w → hb1 ((m2 it.rp).toNat + j) = hb2 ((m2 it.rp).toNat + j)) →
+    rdSrc hb1 w m1 r = rdSrc hb2 w m2 r := by
+  intro r; induction r with
+  | nil => intro _ _; rfl
+  | cons it r ih =>
+    intro hm hb
+    simp only [rdSrc]
+    have h0 := hm it List.mem_cons_self
+    rw [h0.1, h0.2, ih (fun i hi => hm i (List.mem_cons_of_mem _ hi)) (fun i hi => hb i (List.mem_cons_of_mem _ hi))]
+    congr 1
+    apply List.map_congr_left
+    intro j hj
+    exact hb it List.mem_cons_self j (by simpa using hj)
+
+
+theorem stkWr_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (P : Array I3) (its : List SItem)
+    (hcell : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur) :
+    ∀ (b : Nat) (v : HSt), v.s.pc = b → (∀ k z, (stkWrCode sh scur its)[k]? = some z → P[b + k]? = some z) →
+      (∀ it ∈ its, (v.s.m it.rp).toNat + (v.s.m it.rl).toNat * w < 2 ^ 64) →
+      (v.s.m scur).toNat + sumN v.s.m its * w < 2 ^ 64 →
+      (∀ it ∈ its, (v.s.m scur).toNat + sumN v.s.m its * w ≤ (v.s.m it.rp).toNat ∨
+        (v.s.m it.rp).toNat + (v.s.m it.rl).toNat * w ≤ (v.s.m scur).toNat) →
+      ∃ z, Steps3 P v z ∧ z.s.pc = b + (stkWrCode sh scur its).size ∧
+        (z.s.m scur).toNat = (v.s.m scur).toNat + sumN v.s.m its * w ∧ (∀ j, j ≠ scur → z.s.m j = v.s.m j) ∧
+        (∀ j, j < sumN v.s.m its * w → (rdSrc v.hb w v.s.m its)[j]? = some (z.hb ((v.s.m scur).toNat + j))) ∧
+        (∀ k, (∀ j, j < sumN v.s.m its * w → k ≠ (v.s.m scur).toNat + j) → z.hb k = v.hb k) ∧
+        z.h = v.h ∧ z.sp = v.sp ∧ z.s.stk = v.s.stk := by
+  induction its with
+  | nil =>
+    intro b v hpc _ _ _ _
+    exact ⟨v, Steps3.refl _, by simp [stkWrCode, hpc], by simp [sumN], fun _ _ => rfl, fun j hj => by simp [sumN] at hj,
+      fun _ _ => rfl, rfl, rfl, rfl⟩
+  | cons it r ih =>
+    intro b v hpc hP hB hD hdis
+    have hit : it ∈ it :: r := List.mem_cons_self
+    simp only [stkWrCode] at hP
+    obtain ⟨hP1, hP2⟩ := hP_split hP
+    have hsum : sumN v.s.m (it :: r) = (v.s.m it.rl).toNat + sumN v.s.m r := rfl
+    have hcw : (v.s.m it.rl).toNat * w ≤ sumN v.s.m (it :: r) * w := by rw [hsum]; exact Nat.mul_le_mul_right _ (by omega)
+    have hdis1 : (v.s.m scur).toNat + (v.s.m it.rl).toNat * w ≤ (v.s.m it.rp).toNat ∨
+        (v.s.m it.rp).toNat + (v.s.m it.rl).toNat * w ≤ (v.s.m scur).toNat := by
+      rcases hdis it hit with h | h
+      · left; omega
+      · right; exact h
+    obtain ⟨z1, g1, p1, s1, o1, c1, k1, h1, sp1, stk1⟩ := stkWrBlk_ok P b sh w scur it.rp it.rl hw hw0 hrd hP1 v hpc
+      (hB it hit) (by omega) hdis1
+    have hcr : ∀ it' ∈ r, it'.rp ≠ scur ∧ it'.rl ≠ scur := fun i hi => hcell i (List.mem_cons_of_mem _ hi)
+    have hmr : ∀ it' ∈ r, z1.s.m it'.rl = v.s.m it'.rl ∧ z1.s.m it'.rp = v.s.m it'.rp := fun i hi =>
+      ⟨o1 _ (hcr i hi).2, o1 _ (hcr i hi).1⟩
+    have hsr : sumN z1.s.m r = sumN v.s.m r := sumN_congr _ _ r (fun i hi => (hmr i hi).1)
+    have hsumr : sumN v.s.m (it :: r) * w = (v.s.m it.rl).toNat * w + sumN v.s.m r * w := by rw [hsum, Nat.add_mul]
+    obtain ⟨z, g2, p2, s2, o2, c2, k2, h2, sp2, stk2⟩ := ih hcr (b + 12) z1 (by rw [p1]) (fun k q hk => by
+        have := hP2 k q hk; simpa [stkWrBlk, copyBytesCode_size] using this)
+      (fun i hi => by rw [(hmr i hi).1, (hmr i hi).2]; exact hB i (List.mem_cons_of_mem _ hi))
+      (by rw [s1, hsr]; omega)
+      (fun i hi => by
+        rw [(hmr i hi).1, (hmr i hi).2, s1, hsr]
+        rcases hdis i (List.mem_cons_of_mem _ hi) with h | h
+        · left; omega
+        · right; omega)
+    rw [s1, hsr] at s2 c2 k2
+    have hsrcz : ∀ it' ∈ r, ∀ j, j < (v.s.m it'.rl).toNat * w → z1.hb ((v.s.m it'.rp).toNat + j) = v.hb ((v.s.m it'.rp).toNat + j) := by
+      intro i hi j hj
+      apply k1
+      intro j' hj' he
+      rcases hdis i (List.mem_cons_of_mem _ hi) with h | h
+      · omega
+      · omega
+    have hcong : rdSrc z1.hb w z1.s.m r = rdSrc v.hb w v.s.m r :=
+      rdSrc_congr _ _ w _ _ r (fun i hi => hmr i hi) (fun i hi j hj => hsrcz i hi j hj)
+    rw [hcong] at c2
+    refine ⟨z, g1.trans g2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [p2]; simp [stkWrCode, stkWrBlk, copyBytesCode_size]; omega
+    · rw [s2, hsumr]; omega
+    · intro j hj; rw [o2 j hj, o1 j hj]
+    · intro j hj
+      rw [hsumr] at hj
+      simp only [rdSrc]
+      by_cases hj1 : j < (v.s.m it.rl).toNat * w
+      · rw [List.getElem?_append_left (by simpa using hj1)]
+        simp only [List.getElem?_map, List.getElem?_range hj1, Option.map_some]
+        have e1 : z.hb ((v.s.m scur).toNat + j) = z1.hb ((v.s.m scur).toNat + j) :=
+          k2 _ (fun j' hj' => by omega)
+        rw [e1, c1 j hj1]
+      · rw [List.getElem?_append_right (by simpa using (Nat.not_lt.mp hj1))]
+        have := c2 (j - (v.s.m it.rl).toNat * w) (by omega)
+        simp only [List.length_map, List.length_range]
+        rw [this]
+        congr 2
+        omega
+    · intro k hk
+      rw [k2 k (fun j' hj' => by have := hk ((v.s.m it.rl).toNat * w + j') (by omega); omega),
+        k1 k (fun j hj => hk j (by omega))]
+    · rw [h2, h1]
+    · exact ⟨by rw [sp2, sp1], by rw [stk2, stk1]⟩
+
+
+
+theorem sumL_ofNat (y : HSt) : ∀ its : List SItem, sumL y its = BitVec.ofNat 64 (sumN y.s.m its) := by
+  intro its; induction its with
+  | nil => simp [sumL, sumN]
+  | cons it r ih => simp [sumL, sumN, ih, BitVec.ofNat_add]
+
+/-- 数える段の結果(`stkCnt_ok` の結論)-/
+def CNs (tot : Nat) (Wa : Nat → Prop) (Inv : HSt → Prop) (its : List SItem) (u y : HSt) : Prop :=
+  y.s.m tot = u.s.m tot + sumL y its ∧
+  (∀ j, ¬ Wa j → j ∉ its.map SItem.rp → j ∉ its.map SItem.rl → j ≠ tot → y.s.m j = u.s.m j) ∧
+  y.h = u.h ∧ y.s.stk = u.s.stk ∧ Inv y
+
+/-- 書く段の結果(`stkWr_ok` の結論)-/
+def WRs (w scur : Nat) (its : List SItem) (v z : HSt) : Prop :=
+  (z.s.m scur).toNat = (v.s.m scur).toNat + sumN v.s.m its * w ∧ (∀ j, j ≠ scur → z.s.m j = v.s.m j) ∧
+  (∀ j, j < sumN v.s.m its * w → (rdSrc v.hb w v.s.m its)[j]? = some (z.hb ((v.s.m scur).toNat + j))) ∧
+  (∀ k, (∀ j, j < sumN v.s.m its * w → k ≠ (v.s.m scur).toNat + j) → z.hb k = v.hb k) ∧
+  z.h = v.h ∧ z.sp = v.sp ∧ z.s.stk = v.s.stk
+
+theorem stkBuild_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
+    (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
+    (Wa : Nat → Prop) (Inv : HSt → Prop) (P : Array I3) (its : List SItem) (b : Nat) (x : HSt)
+    (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
+    (hcell2 : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur ∧ it.rp ≠ slim ∧ it.rl ≠ slim ∧ it.rp ≠ sdest ∧ it.rl ≠ sdest)
+    (hWa : ¬ Wa slim ∧ ¬ Wa sdest)
+    (hnd : its.Pairwise (fun a b => a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hI : ∀ it ∈ its, ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
+      (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b + (it.blk sh tot).size ∧ ItemOut tot Wa it x y ∧ Inv y)
+    (hInv0 : ∀ u : HSt, u.s.m = (fun i => if i = tot then 0 else x.s.m i) → Inv u)
+    (hov : ∀ u y, CNs tot Wa Inv its u y → sumN y.s.m its * w < 2 ^ 64)
+    (hwr : ∀ u y, CNs tot Wa Inv its u y →
+      (∀ it ∈ its, (y.s.m it.rp).toNat + (y.s.m it.rl).toNat * w < 2 ^ 64) ∧
+      (y.s.m sdest).toNat + sumN y.s.m its * w < 2 ^ 64 ∧
+      (∀ it ∈ its, (y.s.m sdest).toNat + sumN y.s.m its * w ≤ (y.s.m it.rp).toNat ∨
+        (y.s.m it.rp).toNat + (y.s.m it.rl).toNat * w ≤ (y.s.m sdest).toNat))
+    (hP : ∀ k z, (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot its) (stkWrCode sh scur its))[k]? = some z → P[b + k]? = some z)
+    (hpc : x.s.pc = b) :
+    ∃ y fin : HSt, Steps3 P x fin ∧ fin.s.pc = b + (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot its) (stkWrCode sh scur its)).size ∧
+      Inv y ∧
+      (sumN y.s.m its ≤ (y.s.m slim).toNat → fin.s.r 0 = x.s.m sdest ∧ (fin.s.r 1).toNat = sumN y.s.m its ∧
+        (∀ j, j < sumN y.s.m its * w → (rdSrc y.hb w y.s.m its)[j]? = some (fin.hb ((x.s.m sdest).toNat + j)))) ∧
+      ((y.s.m slim).toNat < sumN y.s.m its → fin.s.r 0 = 0 ∧ fin.s.r 1 = 0) := by
+  have hw0 : 0 < w := by rw [← hw]; exact Nat.two_pow_pos sh
+  have hP' := hP
+  unfold stkBuildCode at hP'
+  obtain ⟨hA, h1⟩ := hP_split hP'
+  obtain ⟨hCc, h2⟩ := hP_split h1
+  obtain ⟨hF, h3⟩ := hP_split h2
+  obtain ⟨hPre, h4⟩ := hP_split h3
+  obtain ⟨hWw, h5⟩ := hP_split h4
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at hCc hWw h1 h2 h3 h4
+  have hov' : ∀ u y, CNs tot Wa Inv its u y → sumN y.s.m its < 2 ^ 64 := fun u y h => by
+    have := hov u y h; have : sumN y.s.m its ≤ sumN y.s.m its * w := Nat.le_mul_of_pos_right _ hw0
+    omega
+  have hrd : w ≤ 4 := by rcases hsh with h | h <;> subst h <;> omega
+  have hCn : ∀ u : HSt, u.s.pc = b + 2 → u.s.m = (fun i => if i = tot then 0 else x.s.m i) →
+      u.h = x.h → u.hb = x.hb → u.sp = x.sp → u.s.stk = x.s.stk →
+      ∃ y, Steps3 P u y ∧ y.s.pc = b + 2 + (stkCntCode sh tot its).size ∧ CNs tot Wa Inv its u y := by
+    intro u pu um uh uhb usp ustk
+    obtain ⟨y, g, p, ht, ho, hh, hs, hi⟩ := stkCnt_ok sh tot Wa Inv P its hcell hnd hI (b + 2) u pu (hInv0 u um)
+      (fun k z hk => by have := hCc k z hk; simpa [Nat.add_assoc] using this)
+    exact ⟨y, g, p, ht, ho, hh, hs, hi⟩
+  have hCNs : ∀ u y, CNs tot Wa Inv its u y → y.s.m slim = u.s.m slim ∧ y.s.m sdest = u.s.m sdest := by
+    intro u y hc
+    refine ⟨hc.2.1 slim hWa.1 ?_ ?_ (Ne.symm htS), hc.2.1 sdest hWa.2 ?_ ?_ (Ne.symm htD)⟩
+    · simp only [List.mem_map]; rintro ⟨c, hc', he⟩; exact (hcell2 c hc').2.2.1 he
+    · simp only [List.mem_map]; rintro ⟨c, hc', he⟩; exact (hcell2 c hc').2.2.2.1 he
+    · simp only [List.mem_map]; rintro ⟨c, hc', he⟩; exact (hcell2 c hc').2.2.2.2.1 he
+    · simp only [List.mem_map]; rintro ⟨c, hc', he⟩; exact (hcell2 c hc').2.2.2.2.2 he
+  have hWw' : ∀ u y v : HSt, CNs tot Wa Inv its u y → (y.s.m tot).toNat ≤ (y.s.m slim).toNat →
+      v.s.pc = b + 2 + (stkCntCode sh tot its).size + 6 → v.s.m scur = y.s.m sdest →
+      (∀ j, j ≠ scur → v.s.m j = y.s.m j) → v.h = y.h → v.hb = y.hb → v.sp = y.sp → v.s.lr = y.s.lr → v.s.stk = y.s.stk →
+      ∃ z, Steps3 P v z ∧ z.s.pc = b + 2 + (stkCntCode sh tot its).size + 6 + (stkWrCode sh scur its).size ∧
+        (CNs tot Wa Inv its u y ∧ WRs w scur its v z ∧ v.s.m scur = y.s.m sdest ∧ (∀ j, j ≠ scur → v.s.m j = y.s.m j) ∧ v.hb = y.hb) := by
+    intro u y v hc hfit pv hvs hvo hvh hvhb hvsp hvlr hvstk
+    obtain ⟨hB0, hD0, hdis0⟩ := hwr u y hc
+    have hsv : sumN v.s.m its = sumN y.s.m its := sumN_congr _ _ its (fun it hi => hvo _ (hcell2 it hi).2.1)
+    obtain ⟨z, g, p, s2, o2, c2, k2, h2, sp2, stk2⟩ := stkWr_ok sh w scur hw hw0 hrd P its
+      (fun it hi => ⟨(hcell2 it hi).1, (hcell2 it hi).2.1⟩) (b + 2 + (stkCntCode sh tot its).size + 6) v pv
+      (fun k z hk => by have := hWw k z hk; simpa [Nat.add_assoc] using this)
+      (fun it hi => by rw [hvo _ (hcell2 it hi).1, hvo _ (hcell2 it hi).2.1]; exact hB0 it hi)
+      (by rw [hvs, hsv]; exact hD0)
+      (fun it hi => by
+        rw [hvo _ (hcell2 it hi).1, hvo _ (hcell2 it hi).2.1, hvs, hsv]; exact hdis0 it hi)
+    exact ⟨z, g, p, hc, ⟨s2, o2, c2, k2, h2, sp2, stk2⟩, hvs, hvo, hvhb⟩
+  have hWR' : ∀ u y v z, (CNs tot Wa Inv its u y ∧ WRs w scur its v z ∧ v.s.m scur = y.s.m sdest ∧ (∀ j, j ≠ scur → v.s.m j = y.s.m j) ∧ v.hb = y.hb) →
+      z.s.m sdest = v.s.m sdest ∧ z.s.m scur = v.s.m sdest + BitVec.ofNat 64 (sumN y.s.m its * w) := by
+    intro u y v z ⟨hc, hwr', hvs, hvo, hvhb⟩
+    obtain ⟨hB0, hD0, hdis0⟩ := hwr u y hc
+    have hsv : sumN v.s.m its = sumN y.s.m its := sumN_congr _ _ its (fun it hi => hvo _ (hcell2 it hi).2.1)
+    refine ⟨hwr'.2.1 sdest (Ne.symm hcD), ?_⟩
+    apply BitVec.eq_of_toNat_eq
+    have e1 : (BitVec.ofNat 64 (sumN y.s.m its * w)).toNat = sumN y.s.m its * w := by
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (hov u y hc)
+    rw [BitVec.toNat_add, e1, hwr'.1, hsv, hvs]
+    rw [hvo sdest (Ne.symm hcD)]
+    exact (Nat.mod_eq_of_lt hD0).symm
+  obtain ⟨u, g, pu, um, uh, uhb, usp, ustk, y, hcn, fin, gf, pf, hfit, hno⟩ := stkSkel_ok sh w tot scur sdest slim hw hsh htS htD hcS hcD
+    (stkCntCode sh tot its) (stkWrCode sh scur its) P b x (fun _ y => sumN y.s.m its) (CNs tot Wa Inv its) (fun u y h => hov u y h)
+    (fun u y v z => CNs tot Wa Inv its u y ∧ WRs w scur its v z ∧ v.s.m scur = y.s.m sdest ∧ (∀ j, j ≠ scur → v.s.m j = y.s.m j) ∧ v.hb = y.hb)
+    hP hpc hCn hCNs hWw' hWR'
+  have ytot : (y.s.m tot).toNat = sumN y.s.m its := by
+    rw [hcn.1, um, sumL_ofNat]
+    simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (hov' u y hcn)]
+  have ysd : y.s.m sdest = x.s.m sdest := by rw [(hCNs u y hcn).2, um]; simp [Ne.symm htD]
+  refine ⟨y, fin, g.trans gf, pf, hcn.2.2.2.2, ?_, ?_⟩
+  · intro hle
+    obtain ⟨v, z, ⟨hc2, wr, hvs, hvo, hvhb⟩, r0, r1, fhb, -⟩ := hfit (by rw [ytot]; exact hle)
+    refine ⟨by rw [r0, ysd], r1, ?_⟩
+    intro j hj
+    have hcong : rdSrc y.hb w y.s.m its = rdSrc v.hb w v.s.m its :=
+      rdSrc_congr _ _ w _ _ its (fun it hi => ⟨(hvo _ (hcell2 it hi).2.1).symm, (hvo _ (hcell2 it hi).1).symm⟩)
+        (fun it hi j _ => by rw [hvhb])
+    have hsv : sumN v.s.m its = sumN y.s.m its := sumN_congr _ _ its (fun it hi => hvo _ (hcell2 it hi).2.1)
+    have := wr.2.2.1 j (by rw [hsv]; exact hj)
+    rw [hcong, fhb, ← ysd, ← hvs]
+    exact this
+  · intro hlt
+    obtain ⟨h0, h1, -⟩ := hno (by rw [ytot]; exact hlt)
+    exact ⟨h0, h1⟩
+
+#print axioms stkItem_ok
+#print axioms stkCnt_ok
+#print axioms stkWr_ok
+#print axioms stkBuild_ok
 
 #print axioms stkPre_ok
 #print axioms stkPost_ok
