@@ -244,6 +244,32 @@ def multi_call_shape(lines, fn="f"):
         assert not any(a.startswith("ldr x8, [x29") for a in ls[i - 3:i]), ls[i - 3:i + 1]
     return len(k)
 
+def stk_block_check(lines, sh, fn="f"):
+    """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
+Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(写せない命令があれば失敗)"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ") and a != "bl " + fn]
+    def reg(a): return int(a.strip().lstrip("x"))
+    def num(a): return int(a.strip().lstrip("#"))
+    def cell(a): return (int(re.search(r"#(\d+)", a).group(1)) - 16) // 8
+    def tr(a):
+        if a == "mov x8, sp": return "I3.spAdd 8 0"
+        m = re.match(r"(\w+) (.*)", a); op, r = m.group(1), [t.strip() for t in m.group(2).split(",", 2)]
+        if op == "mov": return "bb (I.mov %d %d)" % (reg(r[0]), reg(r[1]))
+        if op == "lsl": return "I3.lslI %d %d %d" % (reg(r[0]), reg(r[1]), num(r[2]))
+        if op == "add": return "I3.addI %d %d %d" % (reg(r[0]), reg(r[1]), num(r[2]))
+        if op == "and": assert r[2] == "#0xfffffffffffffff0", a; return "I3.alnC %d %d" % (reg(r[0]), reg(r[1]))
+        if op == "sub" and r[0] == "sp": return "I3.subSp %d" % reg(r[2])
+        if op == "str": return "bb (I.str %d %d)" % (reg(r[0]), cell(r[2]))
+        raise AssertionError(a)
+    out = []
+    for i in k:
+        out.append("example : stkPreL %d = [%s] := by rfl\n" % (sh, ", ".join(tr(a) for a in ls[i - 6:i])))
+        post = ls[i + 1:i + 5]
+        out.append("example : stkPostL %d %d = [%s] := by rfl\n" % (cell(post[2]), cell(post[3]), ", ".join(tr(a) for a in post)))
+    return out
+
 CASES = [
     ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
     ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
@@ -303,6 +329,8 @@ def main():
             for gn, gkinds in frames:
                 rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
     for cs in ("ascii", "utf32"):
+        for ex in stk_block_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2):
+            rows.append(("stkblock", cs, ex))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
