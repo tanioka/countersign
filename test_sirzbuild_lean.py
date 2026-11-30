@@ -202,6 +202,34 @@ def call_site_check(lines, fn, kinds):
         assert cu == cu2 and cv == cv2 and cu != cv and cp != cq, (cp, cq, cu, cv)
     return len(k)
 
+def layout_check(lines):
+    """全体の並び(`FnEnv_of_layout`): プログラム全体の命令列で、各 `bl X` の相対距離 `t` が `X` の実際の置き場 `g` から
+`t = g - (b0 + 6 + 2)`(`b0` は呼び元の命令列の先頭)になっていること、`g` が関数の入り(`stp x29, x30`)であること、
+`bl` の相対距離まで込めた呼び元の 9 命令の並びが全体でただ 1 つ(`huniq`)であることを確かめ、Lean の等式の例を返す"""
+    ins = []; lab = {}
+    for l in lines:
+        a = re.sub(r"//.*", "", l).strip()
+        if not a or a.startswith("."): 
+            if a.startswith(".L") and a.endswith(":"): lab[a[:-1]] = len(ins)
+            continue
+        if a.endswith(":"): lab[a[:-1]] = len(ins); continue
+        ins.append(a)
+    rel = []
+    for i, a in enumerate(ins):
+        m = re.fullmatch(r"bl (\S+)", a)
+        if not m: continue
+        g = lab[m.group(1)]
+        assert ins[g].startswith("stp x29, x30, [sp, #-") and ins[g + 1] == "mov x29, sp", (m.group(1), ins[g:g + 2])
+        rel.append((i - 8, i, g, g - i))
+    wins = []
+    for b0, i, g, t in rel:
+        wins.append(tuple(ins[b0:i]) + ("bl %+d" % t,))
+    out = []
+    for (b0, i, g, t), w in zip(rel, wins):
+        assert wins.count(w) == 1, "呼び元の並びが重複: " + repr(w)
+        out.append("example : (%d : Int) = (%d : Int) - ((%d + 6 + 2 : Nat) : Int) := by decide\n" % (t, g, b0))
+    return out
+
 CASES = [
     ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
     ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
@@ -246,10 +274,12 @@ def main():
         for cs in ("ascii", "utf32"):
             lines = compile_src(src, cs)
             call_site_check(lines, fk, fkinds)
+            for ex in layout_check(lines): rows.append((src, cs, ex))
             rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
     for src, callers, frames in NEST_CASES:
         for cs in ("ascii", "utf32"):
             lines = compile_src(src, cs)
+            for ex in layout_check(lines): rows.append((src, cs, ex))
             for fk, fkinds in callers:
                 assert call_site_check(lines, fk, fkinds) == 1, (fk, cs)
             for gn, gkinds in frames:
