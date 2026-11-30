@@ -103,6 +103,7 @@ def make_tr(ins, lab, ph):
         m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
         if m: return "bb (I.ldr %s %s)" % m.groups()
         if a == "mov x8, sp": return "I3.spAdd 8 0"
+        if a == "mov sp, x29": return "I3.spMov 29"
         m = re.fullmatch(r"sub sp, sp, x(\d+)", a)
         if m: return "I3.subSp %s" % m.group(1)
         m = re.fullmatch(r"and x(\d+), x(\d+), #0xfffffffffffffff0", a)
@@ -295,8 +296,15 @@ def stk_whole_check(lines, sh, fn="f"):
     wrs = ["stkWrBlk %d %d %d %d" % (sh, scur, rp, rl) for rp, rl in rps]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
+    # エピローグ: `.L3` の先頭が `mov sp, x29`(`stkBuildEpi_ok` の `spMov 29`)で、本体は `x29` を書かない(`mov x29, sp` は入りだけ)
+    full = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    full = [a for a in full if a]
+    assert full[-4] == ".L3:" and full[-3] == "mov sp, x29" and full[-2].startswith("ldp x29, x30, [sp], #") and full[-1] == "ret", full[-4:]
+    for a, _ in ins:
+        if a in ("mov x29, sp",) or a.startswith("stp x29") or a.startswith("ldp x29"): continue
+        assert not re.match(r"(mov|add|sub|ldr|and|lsl|lsr|mul|udiv|movz|movk|mvn|neg|csel|cneg) x29\b", a), "x29 を書く命令: " + a
     return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
-        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "".join(extra)
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + "".join(extra)
 
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
