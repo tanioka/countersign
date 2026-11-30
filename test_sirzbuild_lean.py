@@ -437,6 +437,11 @@ def main():
         # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
         sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
+        # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
+        sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
+        rows.append(("stkwholevar2", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                     + stk_whole_check(sv2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
