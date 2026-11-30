@@ -95,6 +95,7 @@ inductive I3
   | subI (d a n : Nat)                 -- sub xd, xa, #n
   | tbzI (a k t : Nat)                 -- tbz xa, #k, 今の命令から t 先(前向き。ビット k が 0 なら飛ぶ)
   | cbnzB (a t : Nat)                  -- cbnz xa, 今の命令から t 戻る(0 でなければ飛ぶ)
+  | alnC (d a : Nat)                   -- and xd, xa, #0xfffffffffffffff0(16 バイトへ丸める)
 
 /-- 番地 `a + 8 i` の語の添字 -/
 def widx (a i : W) : Nat := (a + (i <<< 3)).toNat / 8
@@ -138,6 +139,7 @@ def step3 (i : I3) (x : HSt) : HSt :=
   | .tbzI a k t => if (s.r a).getLsbD k = false then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
   | .cbnzB a t => if s.r a ≠ 0 then { x with s := { s with pc := s.pc - t } } else { x with s := { s with pc := s.pc + 1 } }
   | .bhs t => if x.c then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
+  | .alnC d a => { x with s := { (s.set d (s.r a &&& ~~~(15 : W))) with pc := s.pc + 1 } }
 
 inductive Steps3 (p : Array I3) : HSt → HSt → Prop
   | refl (x) : Steps3 p x x
@@ -8281,6 +8283,109 @@ theorem buildMixedCalls_ok {ι : Type} (P : Array I3) (sh tot scur sdest slim ca
         (fun h => h.elim (fun h' => hus.1 h') (fun h' => hus.2 h')) (fun h => h.elim (fun h' => huc.1 h') (fun h' => huc.2 h')) (lt i) (lg i)
         (fun P b hP x hpc hS => argsQ_hargs p q u v V0 V1 hpq huv P b hP x hpc hS) ob' sr' h3 h4 (hEI i))
   | _ => trivial
+
+/-! ### スタックに置き場を取る呼び(2 つ以上の呼びを持つ関数の道)の 1 つの呼びのブロック
+
+実 asm(`sign_asm.py`): 上界 `x11` から返値スロットを `sub sp` で取り、`x8 = sp`・`x15 = 上界` を置いて `bl`、
+戻ったら `x0/x1`(結果の先頭と長さ)を `x11/x12` と枠の 2 つの置き場へ写す。
+```
+mov x9,x11 (utf32: lsl x9,x11,#2) ; add x9,x9,#15 ; and x9,x9,#~15 ; sub sp,sp,x9 ; mov x8,sp ; mov x15,x11
+bl g
+mov x11,x0 ; mov x12,x1 ; str x11,[x29,#rp] ; str x12,[x29,#rl]
+``` -/
+
+def stkPreL (sh : Nat) : List I3 :=
+  [(if sh = 0 then bb (I.mov 9 11) else I3.lslI 9 11 sh), I3.addI 9 9 15, I3.alnC 9 9, I3.subSp 9, I3.spAdd 8 0, bb (I.mov 15 11)]
+
+def stkPostL (rp rl : Nat) : List I3 :=
+  [bb (I.mov 11 0), bb (I.mov 12 1), bb (I.str 11 rp), bb (I.str 12 rl)]
+
+def runB (L : List I3) (x : HSt) : HSt := L.foldl (fun y i => step3 i y) x
+
+/-- 分岐のない命令の並びは、その長さだけ進む -/
+theorem seq_ok (P : Array I3) : ∀ (L : List I3) (b : Nat) (x : HSt),
+    (∀ k z, L[k]? = some z → P[b + k]? = some z) → (∀ i ∈ L, ∀ y, (step3 i y).s.pc = y.s.pc + 1) →
+    x.s.pc = b → Steps3 P x (runB L x) ∧ (runB L x).s.pc = b + L.length := by
+  intro L
+  induction L with
+  | nil => intro b x _ _ hpc; exact ⟨Steps3.refl _, by simp [runB, hpc]⟩
+  | cons i L ih =>
+    intro b x hP hL hpc
+    have h0 : P[b]? = some i := by simpa using hP 0 i (by simp)
+    have hx1 : (step3 i x).s.pc = b + 1 := by rw [hL i (by simp) x, hpc]
+    obtain ⟨h1, h2⟩ := ih (b + 1) (step3 i x) (fun k z hk => by
+        have := hP (k + 1) z (by simpa using hk); simpa [Nat.add_assoc, Nat.add_comm 1 k] using this)
+      (fun j hj => hL j (by simp [hj])) hx1
+    refine ⟨(go1 i b hpc h0).trans h1, ?_⟩
+    simpa [runB, Nat.add_assoc, Nat.add_comm 1] using h2
+
+theorem stkPreL_lin (sh : Nat) : ∀ i ∈ stkPreL sh, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+  intro i hi y
+  simp only [stkPreL, List.mem_cons, List.not_mem_nil, or_false] at hi
+  rcases hi with h | h | h | h | h | h <;> subst h <;>
+    first
+    | (split <;> simp [bb, step3, step2, step, St.set])
+    | simp [bb, step3, step2, step, St.set]
+
+theorem stkPostL_lin (rp rl : Nat) : ∀ i ∈ stkPostL rp rl, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+  intro i hi y
+  simp only [stkPostL, List.mem_cons, List.not_mem_nil, or_false] at hi
+  rcases hi with h | h | h | h <;> subst h <;> simp [bb, step3, step2, step, St.set]
+
+/-- 返値スロットの大きさ: 上界 `v`(個数)× 1 文字のバイト数を 16 バイトへ切り上げる -/
+def stkBytes (sh : Nat) (v : W) : W := ((v <<< sh) + 15) &&& ~~~(15 : W)
+
+/-- 前半: `sp` を `stkBytes` だけ下げ、`x8 = 新しい sp`・`x15 = 上界`。ほかの語・メモリ・枠は変えない -/
+theorem stkPre_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (stkPreL sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) :
+    Steps3 P x (runB (stkPreL sh) x) ∧ (runB (stkPreL sh) x).s.pc = b + 6 ∧
+    (runB (stkPreL sh) x).sp = x.sp - stkBytes sh (x.s.r 11) ∧
+    (runB (stkPreL sh) x).s.r 8 = x.sp - stkBytes sh (x.s.r 11) ∧
+    (runB (stkPreL sh) x).s.r 15 = x.s.r 11 ∧ (runB (stkPreL sh) x).s.r 11 = x.s.r 11 ∧
+    (∀ j, j ≠ 8 → j ≠ 9 → j ≠ 15 → (runB (stkPreL sh) x).s.r j = x.s.r j) ∧
+    (runB (stkPreL sh) x).s.m = x.s.m ∧ (runB (stkPreL sh) x).h = x.h ∧
+    (runB (stkPreL sh) x).hb = x.hb ∧ (runB (stkPreL sh) x).s.stk = x.s.stk := by
+  obtain ⟨h1, h2⟩ := seq_ok P (stkPreL sh) b x hP (stkPreL_lin sh) hpc
+  refine ⟨h1, by simpa [stkPreL] using h2, ?_⟩
+  rcases hsh with rfl | rfl <;>
+    (simp [runB, stkPreL, stkBytes, bb, step3, step2, step, St.set]; intro j h8 h9 h15; simp [h8, h9, h15])
+
+/-- 後半: `x0/x1` を `x11/x12` と枠の置き場 `rp/rl` へ写す -/
+theorem stkPost_ok (rp rl : Nat) (hrr : rp ≠ rl) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (stkPostL rp rl)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) :
+    Steps3 P x (runB (stkPostL rp rl) x) ∧ (runB (stkPostL rp rl) x).s.pc = b + 4 ∧
+    (runB (stkPostL rp rl) x).s.r 11 = x.s.r 0 ∧ (runB (stkPostL rp rl) x).s.r 12 = x.s.r 1 ∧
+    (runB (stkPostL rp rl) x).s.m rp = x.s.r 0 ∧ (runB (stkPostL rp rl) x).s.m rl = x.s.r 1 ∧
+    (∀ k, k ≠ rp → k ≠ rl → (runB (stkPostL rp rl) x).s.m k = x.s.m k) ∧
+    (∀ j, j ≠ 11 → j ≠ 12 → (runB (stkPostL rp rl) x).s.r j = x.s.r j) ∧
+    (runB (stkPostL rp rl) x).sp = x.sp ∧ (runB (stkPostL rp rl) x).h = x.h ∧
+    (runB (stkPostL rp rl) x).hb = x.hb ∧ (runB (stkPostL rp rl) x).s.stk = x.s.stk := by
+  obtain ⟨h1, h2⟩ := seq_ok P (stkPostL rp rl) b x hP (stkPostL_lin rp rl) hpc
+  refine ⟨h1, by simpa [stkPostL] using h2, ?_⟩
+  simp [runB, stkPostL, bb, step3, step2, step, St.set, hrr]
+  constructor <;> (intro k a c; simp [a, c])
+
+
+/-- 1 つの呼びのブロック全体: 前半 → `bl g` → (呼ばれる側が走って `v` に戻る) → 後半。
+呼ばれる側の走りは `v` への `Steps3` として仮定し(その契約は呼ばれる側の関数ごとのもの)、
+戻ったあとの `x11/x12`・置き場 `rp/rl` が `v` の `x0/x1` になることを示す -/
+theorem stkCall_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (rp rl : Nat) (hrr : rp ≠ rl) (t : Int)
+    (P : Array I3) (b : Nat) (x v : HSt)
+    (hP : ∀ k z, (stkPreL sh)[k]? = some z → P[b + k]? = some z)
+    (hbl : P[b + 6]? = some (I3.base (I2.bl t)))
+    (hQ : ∀ k z, (stkPostL rp rl)[k]? = some z → P[b + 7 + k]? = some z)
+    (hpc : x.s.pc = b)
+    (hv : Steps3 P (step3 (I3.base (I2.bl t)) (runB (stkPreL sh) x)) v) (hvpc : v.s.pc = b + 7) :
+    Steps3 P x (runB (stkPostL rp rl) v) ∧ (runB (stkPostL rp rl) v).s.pc = b + 11 ∧
+    (runB (stkPostL rp rl) v).s.r 11 = v.s.r 0 ∧ (runB (stkPostL rp rl) v).s.r 12 = v.s.r 1 ∧
+    (runB (stkPostL rp rl) v).s.m rp = v.s.r 0 ∧ (runB (stkPostL rp rl) v).s.m rl = v.s.r 1 := by
+  obtain ⟨h1, h2, -⟩ := stkPre_ok sh hsh P b x hP hpc
+  obtain ⟨q1, q2, q3, q4, q5, q6, -⟩ := stkPost_ok rp rl hrr P (b + 7) v hQ hvpc
+  refine ⟨h1.trans ((go1 _ (b + 6) h2 hbl).trans (hv.trans q1)), by simpa using q2, q3, q4, q5, q6⟩
+
+#print axioms stkPre_ok
+#print axioms stkPost_ok
+#print axioms stkCall_ok
 
 #print axioms buildMixedCalls_ok
 
