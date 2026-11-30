@@ -10148,6 +10148,14 @@ theorem flat_len (cs : List SCall) (obs : SItem → List (BitVec 8)) (hobs : ∀
   rw [map_obs_eq cs obs hobs, List.length_flatten, List.map_map]
   rfl
 
+/-- 呼び先の枠 `B` が、全体の命令列 `A ++ B ++ C` の中で `A.size` から置かれているなら、`B` の命令は `A.size + k` の位置にある(`hG`) -/
+theorem frame_in_prog (A B C : Array I3) (k : Nat) (z : I3) (h : B[k]? = some z) : (A ++ B ++ C)[A.size + k]? = some z := by
+  have hk : k < B.size := by
+    refine Classical.byContradiction fun hn => ?_
+    rw [Array.getElem?_eq_none (by omega)] at h; simp at h
+  rw [Array.getElem?_append_left (by simp; omega), Array.getElem?_append_right (by omega)]
+  rw [show A.size + k - A.size = k by omega]; exact h
+
 /-- 呼び先の本体が、同じ文字列(先頭 `V0`・長さ `V1`)を並べるだけのとき(`g : s ? s s` など)の結果の列。
 `hb0` はその文字列が置かれた `hb`、`n` は項の数 -/
 def strOb (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (n : Nat) : List (BitVec 8) :=
