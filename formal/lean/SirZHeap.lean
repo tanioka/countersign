@@ -9292,6 +9292,87 @@ theorem stkArgs_ok (p q u v d : Nat) (els : List Nat) (huv : u ≠ v) (P : Array
     · rw [zhb, hb1]
     · rw [zsp, sp1]
     · rw [zstk, stk1]
+/-- `ArgsAF` の走り終わりのメモリを、`x` のメモリと一時セルの値で書いたもの(`u`・`v` に `x の p`・`x の q`) -/
+def mEff (p q u v : Nat) (x : HSt) (j : Nat) : W := if j = u then x.s.m p else if j = v then x.s.m q else x.s.m j
+
+theorem ArgsAF_mem (u v d p q : Nat) (els : List Nat) (huv : u ≠ v) (x u1 : HSt) (h : ArgsAF u v d els p q x u1) :
+    ∀ j, u1.s.m j = mEff p q u v x j := by
+  obtain ⟨-, -, mu, mv, -, mo, -⟩ := h
+  intro j
+  unfold mEff
+  by_cases h1 : j = u
+  · subst h1; simp [mu]
+  · by_cases h2 : j = v
+    · subst h2; simp [h1, mv]
+    · simp [h1, h2]; exact mo j (by simp [h1, h2])
+
+/-- `stkItemFn_hI` の `hAFq`(`RQ`・`r ≤ x11`・置き場のアドレスの条件・`hb` の条件)を、`ArgsAF`(実引数の列 + 上界の走り終わり)から与える。
+`x11 = ringW(走り終わりのメモリ) d els 0 = d × Σ 長さ` は、64 bit で溢れない仮定 `d × Σ < 2^50` のもとで自然数の和と等しく、`r` 以上であることを仮定 `hlen` で言う -/
+theorem argsAF_hAFq (u v d p q : Nat) (els : List Nat) (huv : u ≠ v) (RQ : W → W → Prop) (Pr : Nat → Prop)
+    (sr : Nat → Option (BitVec 8)) (sh r : Nat) (Inv : HSt → Prop) (hd : d < 2 ^ 50)
+    (hRQ : ∀ x, Inv x → RQ (x.s.m p) (x.s.m q))
+    (hlen : ∀ x, Inv x → r ≤ d * (els.map (fun e => (mEff p q u v x e).toNat)).sum ∧
+      d * (els.map (fun e => (mEff p q u v x e).toNat)).sum < 2 ^ 50)
+    (hPr : ∀ x, Inv x → Pr (x.sp - stkBytes sh (ringW (mEff p q u v x) d els 0)).toNat)
+    (hsr : ∀ x, Inv x → ∀ k v', sr k = some v' → x.hb k = v') :
+    ∀ x u1, Inv x → ArgsAF u v d els p q x u1 →
+      RQ (u1.s.r 0) (u1.s.r 1) ∧ r ≤ (u1.s.r 11).toNat ∧
+      Pr (x.sp - stkBytes sh (u1.s.r 11)).toNat ∧ (∀ k v', sr k = some v' → u1.hb k = v') := by
+  intro x u1 hinv haf
+  have hm := ArgsAF_mem u v d p q els huv x u1 haf
+  obtain ⟨a0, a1, -, -, a11, -, -, hb, -, -⟩ := haf
+  have e11 : u1.s.r 11 = ringW (mEff p q u v x) d els 0 := by
+    rw [a11]; exact ringW_congr (mEff p q u v x) u1.s.m d els 0 (fun e _ => hm e)
+  obtain ⟨hr, hb2⟩ := hlen x hinv
+  refine ⟨by rw [a0, a1]; exact hRQ x hinv, ?_, by rw [e11]; exact hPr x hinv, ?_⟩
+  · rw [e11, ringW_nat (mEff p q u v x) d hd els 0 (by simpa using hb2)]; simpa using hr
+  · intro k v' hk; rw [hb]; exact hsr x hinv k v' hk
+
+/-- 具体の命令(`argsCode` ++ `boundL`)から `stkBuild_ok` の `hI` を与える: `stkItemFn_hI` の `AF` を `ArgsAF` にし、`hArgs`(`stkArgs_ok`)・`hAF`・`hAFq`(`argsAF_hAFq`)を埋めたもの -/
+theorem stkItemArgs_hI (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t : Int) (p q u v d : Nat) (els : List Nat) (huv : u ≠ v) (htu : tot ≠ u) (htv : tot ≠ v)
+    (hrr : rp ≠ rl) (hpt : rp ≠ tot) (hlt : rl ≠ tot)
+    (Inv : HSt → Prop) (P : Array I3)
+    (Fr Pr : Nat → Prop) (EnvIn : Array I3 → Nat → Prop) (RQ : W → W → Prop) (pre body : Array I3) (g r : Nat)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
+    (hpre : ∀ (P : Array I3), (∀ k z, pre[k]? = some z → P[g + 1 + k]? = some z) →
+      ∀ x1 : HSt, x1.s.pc = g + 1 → x1.s.m = (fun _ => 0) → RQ (x1.s.r 0) (x1.s.r 1) → Pr (x1.s.r 8).toNat → r ≤ (x1.s.r 15).toNat → ∃ x2 : HSt, Steps3 P x1 x2 ∧ x2.s.pc = g + 1 + pre.size ∧
+        x2.s.m sdest = x1.s.r 8 ∧ x2.s.m slim = x1.s.r 15 ∧ x2.hb = x1.hb ∧ x2.h = x1.h ∧ x2.sp = x1.sp ∧
+        x2.s.stk = x1.s.stk ∧ Good x2)
+    (hbody : ∀ (P : Array I3), EnvOn EnvIn P (g + 1 + pre.size) (g + 1 + pre.size + body.size) → (∀ k z, body[k]? = some z → P[g + 1 + pre.size + k]? = some z) →
+      ∀ x2 : HSt, x2.s.pc = g + 1 + pre.size → Good x2 → (∀ k v, sr k = some v → x2.hb k = v) →
+        r ≤ (x2.s.m slim).toNat → ob.length = r * 2 ^ sh →
+        ∃ y : HSt, Steps3 P x2 y ∧ y.s.pc = g + 1 + pre.size + body.size ∧ (y.s.r 1).toNat = r ∧
+          (∀ j, j < r * 2 ^ sh → ob[j]? = some (y.hb ((x2.s.m sdest).toNat + j))) ∧
+          (∀ k, (∀ j, j < r * 2 ^ sh → k ≠ (x2.s.m sdest).toNat + j) → ¬ Fr k → y.hb k = x2.hb k) ∧
+          y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk)
+    (hEnvB : EnvOn EnvIn P (g + 1 + pre.size) (g + 1 + pre.size + body.size))
+    (hG : ∀ k z, (fnFrame pre body)[k]? = some z → P[g + k]? = some z)
+    (hg' : ∀ b, (∀ k z, (stkCntBlk sh tot rp rl t (argsCode p q u v ++ (boundL d els).toArray))[k]? = some z → P[b + k]? = some z) → (Int.ofNat (b + (argsCode p q u v ++ (boundL d els).toArray).size + 6) + t).toNat = g)
+    (hob : ob.length = r * 2 ^ sh)
+    (hd : d < 2 ^ 50)
+    (hRQ : ∀ x, Inv x → RQ (x.s.m p) (x.s.m q))
+    (hlen : ∀ x, Inv x → r ≤ d * (els.map (fun e => (mEff p q u v x e).toNat)).sum ∧
+      d * (els.map (fun e => (mEff p q u v x e).toNat)).sum < 2 ^ 50)
+    (hPr : ∀ x, Inv x → Pr (x.sp - stkBytes sh (ringW (mEff p q u v x) d els 0)).toNat)
+    (hsr : ∀ x, Inv x → ∀ k v', sr k = some v' → x.hb k = v')
+    (hInvP : ∀ x y, Inv x → ItemOut tot (fun j => j = u ∨ j = v) ⟨argsCode p q u v ++ (boundL d els).toArray, rp, rl, t⟩ x y → Inv y) :
+    ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
+      (∀ k z, (SItem.blk sh tot ⟨argsCode p q u v ++ (boundL d els).toArray, rp, rl, t⟩)[k]? = some z → P[b + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b + (SItem.blk sh tot ⟨argsCode p q u v ++ (boundL d els).toArray, rp, rl, t⟩).size ∧ ItemOut tot (fun j => j = u ∨ j = v) ⟨argsCode p q u v ++ (boundL d els).toArray, rp, rl, t⟩ x y ∧ Inv y := by
+  have hP0 := stkItemFn_hI sh hsh tot rp rl t (argsCode p q u v ++ (boundL d els).toArray) (fun j => j = u ∨ j = v)
+    (by rintro (h | h); exact htu h; exact htv h) hrr hpt hlt Inv (fun x _ u1 => ArgsAF u v d els p q x u1) P
+    (fun b x hpc hinv hP => by
+      obtain ⟨hPa, -⟩ := hP_split hP
+      exact stkArgs_ok p q u v d els huv P b hPa x hpc)
+    (fun x u1 h => by
+      obtain ⟨-, -, -, -, -, mo, hh, hhb, hsp, hstk⟩ := h
+      exact ⟨fun j hj => mo j hj, hh, hhb, hsp, hstk⟩)
+    Fr Pr EnvIn RQ pre body g r ob sr sdest slim Good hpre hbody hEnvB hG hg' hob
+    (fun x u1 hinv h => argsAF_hAFq u v d p q els huv RQ Pr sr sh r Inv hd hRQ hlen hPr hsr x u1 hinv h) hInvP
+  exact hP0
+
+#print axioms argsAF_hAFq
+#print axioms stkItemArgs_hI
 #print axioms boundL_ok
 #print axioms stkArgs_ok
 #print axioms callFn_run
