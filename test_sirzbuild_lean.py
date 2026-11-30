@@ -208,6 +208,7 @@ def frame_text(lines, fn, kinds, nlv=False):
         assert len(ev) == 2 and ev[0].startswith("bb (I.str 0 ") and ev[1].startswith("bb (I.str 1 "), ev
         a_c, l_c = int(ev[0].split()[-1].rstrip(")")), int(ev[1].split()[-1].rstrip(")"))
         G = "(⟨%d, %d, %d, %d, %d, %d, %d, 0, 0, 0, 0, %s⟩ : NLv)" % (tot, scur, sdest, slim, cap, a_c, l_c, its)
+        frame_text.last_G = (sh, G)
         rhs = ex.split(" = ", 1)[1]
         ex = "fnFrame (NLv.pre %s) (NLv.body %d %s) = %s" % (G, sh, G, rhs)
     return ex
@@ -393,6 +394,43 @@ def chain_ex(lines, fn, kinds):
             "  exact ⟨fun hb h => strOb_outB %d hb0 V0 V1 G.items hit hb h, strOb_length %d hb0 V0 V1 G.items hit⟩\n") % (
             G, sh, sh, sh, len(kinds), sh, len(kinds), sh, sh, sh)
 
+def stk_layout_ex(lines, fn="f"):
+    """プログラム全体の並び(`hG`・`hg'`): 関数 `fn` の各呼び `bl X`(スタックの道)について、
+(1) `hg'` の `b + args.size + 6 + t = g`: `bl` の位置 `i`(= `b + args.size + 6`、`b` は実引数の列の先頭)に相対距離 `t = g - i` を足すと、
+`X` の入り(`stp x29, x30`)の位置 `g` になる。(2) `hG`: 呼び先の枠 `fnFrame G.pre (G.body sh)` が、`g` より前の命令列 `A`(`A.size = g`)の直後に置かれていれば、
+全体の命令列 `A ++ 枠 ++ C` の `g + k` の位置にある(`frame_in_prog`)。`g` は実 asm の命令の通し番号"""
+    ins = []; lab = {}
+    for l in lines:
+        a = re.sub(r"//.*", "", l).strip()
+        if not a: continue
+        if a.endswith(":"): lab[a[:-1]] = len(ins); continue
+        if a.startswith("."): continue
+        ins.append(a)
+    out = []; seen = set()
+    f0 = lab[fn]; fend = min([v for k, v in lab.items() if v > f0 and not k.startswith(".")] + [len(ins)])
+    for i in range(f0, fend):
+        m = re.fullmatch(r"bl (\S+)", ins[i])
+        if not m or m.group(1) == fn: continue
+        X = m.group(1); g = lab[X]
+        assert ins[g].startswith("stp x29, x30, [sp, #-") and ins[g + 1] == "mov x29, sp", (X, ins[g:g + 2])
+        # 実引数の列 `argsCode ++ boundL`(6 + 1 + 4 × 要素数 命令)の先頭 `b` を後ろから探す
+        found = None
+        for n in range(0, 8):
+            size = 7 + 4 * n; b = i - 6 - size
+            if b < f0: break
+            if [ins[b + k].split()[0] for k in range(6)] == ["ldr", "ldr", "str", "str", "ldr", "ldr"] and ins[b + 6] == "mov x11, #0":
+                found = (b, size); break
+        assert found, ins[i - 20:i + 1]
+        b, size = found
+        out.append("example : (Int.ofNat (%d + %d + 6) + (%d : Int)).toNat = %d := by decide\n" % (b, size, g - i, g))
+        seen.add((X, g))
+    return out, sorted(seen, key=lambda s: s[1])
+
+def frame_slice_ex(g, G, sh):
+    return ("example (A C : Array I3) (hA : A.size = %d) : ∀ k z, (fnFrame (NLv.pre %s) (NLv.body %d %s))[k]? = some z → "
+            "(A ++ fnFrame (NLv.pre %s) (NLv.body %d %s) ++ C)[%d + k]? = some z := by\n"
+            "  intro k z h; rw [← hA]; exact frame_in_prog A _ C k z h\n") % (g, G, sh, G, G, sh, G, g)
+
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
 Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(写せない命令があれば失敗)"""
@@ -496,6 +534,11 @@ def main():
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
+            exs, called = stk_layout_ex(sl)
+            gpos = dict(called)
+            frame_text(sl, gn, ["str", "str"], nlv=True)
+            shG, GG_ = frame_text.last_G
+            rows.append(("stklayout", cs, "".join(exs) + frame_slice_ex(gpos[gn], GG_, shG)))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
