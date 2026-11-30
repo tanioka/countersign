@@ -274,9 +274,19 @@ def stk_whole_check(lines, sh, fn="f"):
     tot = off(ins[1][0])
     bls = [i for i, (a, _) in enumerate(ins) if a.startswith("bl ")]
     assert len(bls) >= 2
-    cnts = []; rps = []; i0 = 2
+    cnts = []; rps = []; i0 = 2; extra = []
     for b in bls:
         a_ = ", ".join(tr(j) for j in range(i0, b - 6))
+        # 実引数の列(argsCode)+ 上界(boundL)と一致する例
+        cells = [off(ins[i0 + k][0]) for k in range(6)]
+        assert [ins[i0 + k][0].split()[0] for k in range(6)] == ["ldr", "ldr", "str", "str", "ldr", "ldr"]
+        assert ins[i0 + 6][0] == "mov x11, #0"
+        els_ = []; dd = None; j = i0 + 7
+        while j < b - 6:
+            els_.append(off(ins[j][0])); dd = int(ins[j + 1][0].split("#")[1])
+            assert ins[j + 2][0] == "mul x9, x9, x10" and ins[j + 3][0] == "add x11, x11, x9"; j += 4
+        extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
+            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
         rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
         i0 = b + 8
@@ -286,7 +296,7 @@ def stk_whole_check(lines, sh, fn="f"):
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
     return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
-        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got)
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "".join(extra)
 
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、

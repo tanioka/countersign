@@ -7532,7 +7532,7 @@ theorem argsMem_ok (p q u v : Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
     (hP : ∀ k z, (argsCode p q u v)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b) :
     ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + (argsCode p q u v).size ∧
       (∀ j, j ≠ u → j ≠ v → x'.s.m j = x.s.m j) ∧ x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧
-      x'.s.r 0 = x.s.m p ∧ x'.s.r 1 = x.s.m q := by
+      x'.s.r 0 = x.s.m p ∧ x'.s.r 1 = x.s.m q ∧ x'.s.m u = x.s.m p ∧ x'.s.m v = x.s.m q := by
   have h0 : P[b + 0]? = some (bb (I.ldr 0 p)) := hP 0 _ (by simp [argsCode])
   have h1 : P[b + 1]? = some (bb (I.ldr 1 q)) := hP 1 _ (by simp [argsCode])
   have h2 : P[b + 2]? = some (bb (I.str 0 u)) := hP 2 _ (by simp [argsCode])
@@ -7559,7 +7559,7 @@ theorem argsMem_ok (p q u v : Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
     have a5 : Steps3 P u4 u5 := by rw [hu5]; exact go1 _ _ pu4 h4
     have a6 : Steps3 P u5 u6 := by rw [hu6]; exact go1 _ _ pu5 h5
     exact a1.trans (a2.trans (a3.trans (a4.trans (a5.trans a6))))
-  refine ⟨u6, gu, by rw [pu6]; simp [argsCode], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨u6, gu, by rw [pu6]; simp [argsCode], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j hju hjv
     simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, hju, hjv]
   · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
@@ -7568,6 +7568,8 @@ theorem argsMem_ok (p q u v : Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
   · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step]
   · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv]
   · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv.symm]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv, huv.symm]
+  · simp [hu6, hu5, hu4, hu3, hu2, hu1, bb, step3, step2, step, St.set, huv, huv.symm]
 
 
 /-- `callLeafQ_ok` の `hargs`: 実引数列 `argsCode` は、呼び元の安定なセル `p`・`q`(値 `V0`・`V1`)を読んで `x0 = V0`・`x1 = V1` を置き、書き換えるのは一時セル `u`・`v` だけ -/
@@ -7577,7 +7579,7 @@ theorem argsQ_hargs (p q u v : Nat) (V0 V1 : W) (hpq : p ≠ q) (huv : u ≠ v) 
       ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + (argsCode p q u v).size ∧ (∀ j, ¬ (j = u ∨ j = v) → x'.s.m j = x.s.m j) ∧
         x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1 := by
   intro P b hP x hpc hS
-  obtain ⟨x', g, pc, m, h, hb, sp, stk, r0, r1⟩ := argsMem_ok p q u v huv P b hP x hpc
+  obtain ⟨x', g, pc, m, h, hb, sp, stk, r0, r1, -, -⟩ := argsMem_ok p q u v huv P b hP x hpc
   have hp := hS p (Or.inl rfl)
   have hq := hS q (Or.inr rfl)
   simp only [if_true] at hp
@@ -9176,6 +9178,122 @@ theorem stkItemFn_hI (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t :
   have hio : ItemOut tot Wa ⟨a, rp, rl, t⟩ x y := ⟨by rw [htt, hrl], hoth, hh, hstk⟩
   exact ⟨y, gy, py, hio, hInvP x y hinv hio⟩
 
+def bndI (e d : Nat) : List I3 :=
+  [bb (I.ldr 9 e), bb (I.movi 10 d), bb (I.mul 9 9 10), I3.addR 11 11 9]
+
+/-- スタックの道の上界の計算: `x11 = 0` から食う器ごとに `x9 = 長さ; x10 = d; x9 *= x10; x11 += x9` -/
+def boundL (d : Nat) (els : List Nat) : List I3 := bb (I.movi 11 0) :: els.flatMap (fun e => bndI e d)
+
+theorem bndI_nobr (e d : Nat) : ∀ i ∈ bndI e d, nobr i := by
+  intro i hi
+  simp [bndI] at hi
+  rcases hi with rfl | rfl | rfl | rfl <;> simp [nobr, bb]
+
+theorem boundL_nobr (d : Nat) (els : List Nat) : ∀ i ∈ boundL d els, nobr i := by
+  intro i hi
+  simp only [boundL, List.mem_cons, List.mem_flatMap] at hi
+  rcases hi with rfl | ⟨e, _, hi⟩
+  · simp [nobr, bb]
+  · exact bndI_nobr e d i hi
+
+theorem boundL_len (d : Nat) (els : List Nat) : (boundL d els).length = 1 + 4 * els.length := by
+  simp only [boundL, List.length_cons, List.length_flatMap]
+  have : ∀ (l : List Nat), (l.map (fun e => (bndI e d).length)).sum = 4 * l.length := by
+    intro l; induction l with
+    | nil => simp
+    | cons a l ih => simp [bndI] at *; omega
+  rw [this]; omega
+
+theorem bnd_run (d : Nat) : ∀ (els : List Nat) (y : HSt),
+    (runL (els.flatMap (fun e => bndI e d)) y).s.r 11 = ringW y.s.m d els (y.s.r 11) ∧
+    (runL (els.flatMap (fun e => bndI e d)) y).s.m = y.s.m ∧ (runL (els.flatMap (fun e => bndI e d)) y).sp = y.sp ∧
+    (runL (els.flatMap (fun e => bndI e d)) y).h = y.h ∧ (runL (els.flatMap (fun e => bndI e d)) y).hb = y.hb ∧
+    (runL (els.flatMap (fun e => bndI e d)) y).s.lr = y.s.lr ∧ (runL (els.flatMap (fun e => bndI e d)) y).s.stk = y.s.stk ∧
+    (runL (els.flatMap (fun e => bndI e d)) y).s.r 0 = y.s.r 0 ∧ (runL (els.flatMap (fun e => bndI e d)) y).s.r 1 = y.s.r 1 := by
+  intro els
+  induction els with
+  | nil => intro y; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | cons e es ih =>
+      intro y
+      have hrun : runL ((e :: es).flatMap (fun e => bndI e d)) y = runL (es.flatMap (fun e => bndI e d)) (runL (bndI e d) y) := by
+        rw [List.flatMap_cons, runL_append]
+      rw [hrun]
+      obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := ih (runL (bndI e d) y)
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [b1]; rfl
+      · rw [b2]; rfl
+      · rw [b3]; rfl
+      · rw [b4]; rfl
+      · rw [b5]; rfl
+      · rw [b6]; rfl
+      · rw [b7]; rfl
+      · rw [b8]; rfl
+      · rw [b9]; rfl
+
+theorem boundL_ok (P : Array I3) (b : Nat) (d : Nat) (els : List Nat)
+    (hP : ∀ k (hk : k < (boundL d els).length), P[b + k]? = some (boundL d els)[k])
+    (x : HSt) (hpc : x.s.pc = b) :
+    ∃ z, Steps3 P x z ∧ z.s.pc = b + (1 + 4 * els.length) ∧
+      z.s.r 11 = ringW x.s.m d els 0 ∧
+      z.s.m = x.s.m ∧ z.sp = x.sp ∧ z.h = x.h ∧ z.hb = x.hb ∧ z.s.lr = x.s.lr ∧ z.s.stk = x.s.stk ∧
+      z.s.r 0 = x.s.r 0 ∧ z.s.r 1 = x.s.r 1 := by
+  obtain ⟨g, p⟩ := runL_ok P b (boundL d els) x 0 (by simpa using hpc) (boundL_nobr d els) (by simpa using hP)
+  rw [boundL_len] at p
+  obtain ⟨x0, hx0⟩ : ∃ x0, x0 = step3 (bb (I.movi 11 0)) x := ⟨_, rfl⟩
+  have hrun : runL (boundL d els) x = runL (els.flatMap (fun e => bndI e d)) x0 := by
+    rw [hx0]; rfl
+  obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9⟩ := bnd_run d els x0
+  rw [← hrun] at r1 r2 r3 r4 r5 r6 r7 r8 r9
+  have e11 : x0.s.r 11 = 0 := by rw [hx0]; rfl
+  have em : x0.s.m = x.s.m := by rw [hx0]; rfl
+  refine ⟨runL (boundL d els) x, g, by simpa using p, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [r1, e11, em]
+  · rw [r2, em]
+  · rw [r3]; rw [hx0]; rfl
+  · rw [r4]; rw [hx0]; rfl
+  · rw [r5]; rw [hx0]; rfl
+  · rw [r6]; rw [hx0]; rfl
+  · rw [r7]; rw [hx0]; rfl
+  · rw [r8]; rw [hx0]; rfl
+  · rw [r9]; rw [hx0]; rfl
+
+
+theorem ringW_congr (m m' : Nat → W) (d : Nat) : ∀ (els : List Nat) (a : W), (∀ e ∈ els, m' e = m e) → ringW m' d els a = ringW m d els a := by
+  intro els
+  induction els with
+  | nil => intro a _; rfl
+  | cons e es ih =>
+      intro a h
+      simp only [ringW]
+      rw [h e List.mem_cons_self]
+      exact ih _ (fun e' he' => h e' (List.mem_cons_of_mem _ he'))
+
+/-- スタックの道の 1 つの呼びの「実引数の列 + 上界」(`argsCode` ++ `boundL`)を走らせた結果の形(`stkItem_ok` の `AF`)。
+上界は、実引数の列が書いた一時セル(`u = x の p`・`v = x の q`)を含む走り終わりのメモリで数える -/
+def ArgsAF (u v d : Nat) (els : List Nat) (p q : Nat) (x u1 : HSt) : Prop :=
+  u1.s.r 0 = x.s.m p ∧ u1.s.r 1 = x.s.m q ∧ u1.s.m u = x.s.m p ∧ u1.s.m v = x.s.m q ∧
+  u1.s.r 11 = ringW u1.s.m d els 0 ∧
+  (∀ j, ¬ (j = u ∨ j = v) → u1.s.m j = x.s.m j) ∧ u1.h = x.h ∧ u1.hb = x.hb ∧ u1.sp = x.sp ∧ u1.s.stk = x.s.stk
+
+theorem stkArgs_ok (p q u v d : Nat) (els : List Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
+    (hP : ∀ k z, (argsCode p q u v ++ (boundL d els).toArray)[k]? = some z → P[b + k]? = some z)
+    (x : HSt) (hpc : x.s.pc = b) :
+    ∃ u1, Steps3 P x u1 ∧ u1.s.pc = b + (argsCode p q u v ++ (boundL d els).toArray).size ∧ ArgsAF u v d els p q x u1 := by
+  obtain ⟨hP1, hP2⟩ := hP_split hP
+  obtain ⟨x', g1, p1, m1, h1, hb1, sp1, stk1, r0, r1, mu, mv⟩ := argsMem_ok p q u v huv P b hP1 x hpc
+  obtain ⟨z, g2, p2, r11, zm, zsp, zh, zhb, -, zstk, zr0, zr1⟩ := boundL_ok P (b + (argsCode p q u v).size) d els
+    (fun k hk => by
+      exact hP2 k _ (by simp [List.getElem?_eq_getElem hk])) x' p1
+  refine ⟨z, g1.trans g2, ?_, ?_⟩
+  · rw [p2]; simp [boundL_len]; omega
+  · refine ⟨by rw [zr0, r0], by rw [zr1, r1], by rw [zm, mu], by rw [zm, mv], by rw [r11, zm], ?_, ?_, ?_, ?_, ?_⟩
+    · intro j hj; rw [zm]; exact m1 j (fun h => hj (Or.inl h)) (fun h => hj (Or.inr h))
+    · rw [zh, h1]
+    · rw [zhb, hb1]
+    · rw [zsp, sp1]
+    · rw [zstk, stk1]
+#print axioms boundL_ok
+#print axioms stkArgs_ok
 #print axioms callFn_run
 #print axioms stkItemFn_ok
 #print axioms stkItemFn_hI
