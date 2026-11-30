@@ -231,6 +231,19 @@ Lean の等式の例を返す。別の関数に同じ並びがあってもよい
         out.append("example : (%d : Int) = (%d : Int) - ((%d + 6 + 2 : Nat) : Int) := by decide\n" % (t, g, b0))
     return out
 
+def multi_call_shape(lines, fn="f"):
+    """1 つの関数に呼びが 2 つ以上あるとき、`sign_asm.py` は `buildCode`(`gen_build_str`)でなく、呼びごとに `sub sp`・`mov x8, sp` で
+置き場をスタックに取る別の道を通る。`buildMixedCalls_ok` が扱う形(置き場は `[scur]` から読む)とは違うので、いまは実 asm と照合できない。
+その違い(`bl` の前が `mov x8, sp`)を確かめて、限界として固定する"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ") and a != "bl " + fn]
+    assert len(k) >= 2
+    for i in k:
+        assert ls[i - 2] == "mov x8, sp" and ls[i - 1].startswith("mov x15, "), ls[i - 3:i + 1]
+        assert not any(a.startswith("ldr x8, [x29") for a in ls[i - 3:i]), ls[i - 3:i + 1]
+    return len(k)
+
 CASES = [
     ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
     ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
@@ -289,6 +302,8 @@ def main():
                 assert call_site_check(lines, fk, fkinds) == 1, (fk, cs)
             for gn, gkinds in frames:
                 rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
+    for cs in ("ascii", "utf32"):
+        assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
