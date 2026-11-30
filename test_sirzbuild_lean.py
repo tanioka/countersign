@@ -381,7 +381,17 @@ def chain_ex(lines, fn, kinds):
             "    (∀ k, FrC [G] k → k < K) ∧ (∀ D, K ≤ D → D ≤ sp0 → PrC %d [G] D) := by\n"
             "  intro G\n  refine ⟨?_, ?_⟩\n  · intro k hk\n    simp [FrC, IntBuf, G] at hk\n"
             "  · intro D hD hDs\n    simp [PrC, NestPr, FrC, LeafPr, G, tw]\n    refine ⟨by omega, ?_⟩\n    intro ld s l _ h2 h3\n    subst h2 h3\n    omega\n") % (
-            2 ** sh, len(kinds) * 2 ** sh, 2 ** sh, G, sh)
+            2 ** sh, len(kinds) * 2 ** sh, 2 ** sh, G, sh) + (
+            # 結果の列 `ob`(`hobsr`・`hob`): 呼び先の結果は文字列 `V0`・`V1` を項の数だけ並べたもの(`strOb`)で、頼る `hb` の番地は `strSr`
+            "example (V0 V1 : W) (hb0 : Nat → BitVec 8) :\n"
+            "    let G := %s\n"
+            "    (∀ hb : Nat → BitVec 8, (∀ k v, strSr %d hb0 V0 V1 k = some v → hb k = v) → outB %d hb G.items = strOb %d hb0 V0 V1 %d) ∧\n"
+            "    (strOb %d hb0 V0 V1 %d).length = tw G.items * 2 ^ %d := by\n"
+            "  intro G\n"
+            "  have hit : ∀ it ∈ G.items, ∃ ld, it = BIt.str ld V0 V1 := by\n"
+            "    intro it h; simp only [G, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact ⟨_, rfl⟩\n"
+            "  exact ⟨fun hb h => strOb_outB %d hb0 V0 V1 G.items hit hb h, strOb_length %d hb0 V0 V1 G.items hit⟩\n") % (
+            G, sh, sh, sh, len(kinds), sh, len(kinds), sh, sh, sh)
 
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
