@@ -35,60 +35,7 @@ def body_of(lines):
     en = next(i for i, (a, l) in enumerate(ls) if a.startswith("ldp x29, x30") and i > st)
     return ls[st:en]
 
-def lean_text(lines, kinds, fn=None):
-    ls = body_of(fn_lines(lines, fn))
-    ins = []; lab = {}                       # ins: (text, comment, 行きたい印 or None)
-    for a, l in ls:
-        if a.endswith(":") : lab[a[:-1]] = len(ins)
-        else: ins.append((a, l))
-    pos = 0
-    tot = int(re.search(r"#(\d+)\]", ins[1][0]).group(1))
-    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
-    def find(pred, s):
-        for i in range(s, len(ins)):
-            if pred(i): return i
-        raise SystemExit("骨組みが見つからない: %d から" % s)
-    out = ["bb (I.movi 9 0)", "bb (I.str 9 %d)" % tot]
-    # 位置 → 出力する文字(置き物は 'PH')。まず骨組みの印を付ける
-    kind = {}     # 命令の添字 → ('ld', 項番号, 段) など
-    i = 2; items = []; cc = {}; ic = {}
-    lds = {}
-    for k, kd in enumerate(kinds):
-        if kd == "str":
-            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % tot and ins[j + 1][0] == "add x9, x9, x12", i)
-            lds[(k, 0)] = (i, e); i = e + 3
-        elif kd == "int":
-            e = find(lambda j: re.fullmatch(r"add x9, x29, #\d+", ins[j][0]) and "綴りの終わり" in ins[j][1], i)
-            lds[(k, 0)] = (i, e)
-            mu = ins[e + 1][0].startswith("movz x13")
-            sz = 23 if mu else 20
-            ic[k] = (off(ins[e + sz][0]), off(ins[e + sz + 1][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)), "true" if mu else "false")
-            i = e + sz + 5
-        elif kd == "call":
-            pass                                  # 数える段では何もしない(直に書かせる呼びは数に入らない)
-        else:
-            e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
-            lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
-    fit = i
-    hc = "call" in kinds
-    slim = off(ins[fit + 1][0])
-    if hc: cap = off(ins[fit + 5][0])
-    ex = 2 if hc else 0
-    sdest = off(ins[fit + 4 + ex][0]); scur = off(ins[fit + 5 + ex][0])
-    i = fit + 6 + ex
-    for k, kd in enumerate(kinds):
-        if kd == "str":
-            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
-            lds[(k, 1)] = (i, e); i = e + 10
-        elif kd == "int": i += 12
-        elif kd == "call":
-            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0].startswith("add x9, x9, x1, lsl"), i)
-            lds[(k, 1)] = (i, e); i = e + 3
-        else: i += 6
-    res = i
-    ph = {}                                   # 添字 → 置き物
-    for (s, e) in lds.values():
-        for j in range(s, e): ph[j] = True
+def make_tr(ins, lab, ph):
     def tr(j):
         if j in ph: return "bb (I.movi 0 0)"
         a, l = ins[j]
@@ -151,7 +98,76 @@ def lean_text(lines, kinds, fn=None):
         if m: return "I3.strC %d %s %s" % (0 if m.group(1) else 2, m.group(2), m.group(3))
         m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+), lsl #(\d)", a)
         if m: return "I3.addL %s %s %s %s" % m.groups()
+        m = re.fullmatch(r"mul x(\d+), x(\d+), x(\d+)", a)
+        if m: return "bb (I.mul %s %s %s)" % m.groups()
+        m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.ldr %s %s)" % m.groups()
+        if a == "mov x8, sp": return "I3.spAdd 8 0"
+        m = re.fullmatch(r"sub sp, sp, x(\d+)", a)
+        if m: return "I3.subSp %s" % m.group(1)
+        m = re.fullmatch(r"and x(\d+), x(\d+), #0xfffffffffffffff0", a)
+        if m: return "I3.alnC %s %s" % m.groups()
+        m = re.fullmatch(r"lsl x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.lslI %s %s %s" % m.groups()
+        if re.fullmatch(r"bl \w+", a): return "I3.base (I2.bl 0)"
         raise SystemExit("写せない命令: " + a)
+    return tr
+
+def lean_text(lines, kinds, fn=None):
+    ls = body_of(fn_lines(lines, fn))
+    ins = []; lab = {}                       # ins: (text, comment, 行きたい印 or None)
+    for a, l in ls:
+        if a.endswith(":") : lab[a[:-1]] = len(ins)
+        else: ins.append((a, l))
+    pos = 0
+    tot = int(re.search(r"#(\d+)\]", ins[1][0]).group(1))
+    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
+    def find(pred, s):
+        for i in range(s, len(ins)):
+            if pred(i): return i
+        raise SystemExit("骨組みが見つからない: %d から" % s)
+    out = ["bb (I.movi 9 0)", "bb (I.str 9 %d)" % tot]
+    # 位置 → 出力する文字(置き物は 'PH')。まず骨組みの印を付ける
+    kind = {}     # 命令の添字 → ('ld', 項番号, 段) など
+    i = 2; items = []; cc = {}; ic = {}
+    lds = {}
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % tot and ins[j + 1][0] == "add x9, x9, x12", i)
+            lds[(k, 0)] = (i, e); i = e + 3
+        elif kd == "int":
+            e = find(lambda j: re.fullmatch(r"add x9, x29, #\d+", ins[j][0]) and "綴りの終わり" in ins[j][1], i)
+            lds[(k, 0)] = (i, e)
+            mu = ins[e + 1][0].startswith("movz x13")
+            sz = 23 if mu else 20
+            ic[k] = (off(ins[e + sz][0]), off(ins[e + sz + 1][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)), "true" if mu else "false")
+            i = e + sz + 5
+        elif kd == "call":
+            pass                                  # 数える段では何もしない(直に書かせる呼びは数に入らない)
+        else:
+            e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
+            lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
+    fit = i
+    hc = "call" in kinds
+    slim = off(ins[fit + 1][0])
+    if hc: cap = off(ins[fit + 5][0])
+    ex = 2 if hc else 0
+    sdest = off(ins[fit + 4 + ex][0]); scur = off(ins[fit + 5 + ex][0])
+    i = fit + 6 + ex
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
+            lds[(k, 1)] = (i, e); i = e + 10
+        elif kd == "int": i += 12
+        elif kd == "call":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0].startswith("add x9, x9, x1, lsl"), i)
+            lds[(k, 1)] = (i, e); i = e + 3
+        else: i += 6
+    res = i
+    ph = {}                                   # 添字 → 置き物
+    for (s, e) in lds.values():
+        for j in range(s, e): ph[j] = True
+    tr = make_tr(ins, lab, ph)
     got = [tr(j) for j in range(len(ins))]
     sh = 2 if any(a == "lsr x1, x1, #2" for a, _ in ins) else 0
     def phs(k, ph_):
@@ -244,6 +260,34 @@ def multi_call_shape(lines, fn="f"):
         assert not any(a.startswith("ldr x8, [x29") for a in ls[i - 3:i]), ls[i - 3:i + 1]
     return len(k)
 
+def stk_whole_check(lines, sh, fn="f"):
+    """スタックに置き場を取る道の関数全体(`stkBuildCode`・`stkCntBlk`・`stkWrBlk`): 呼びが 2 つの関数 `fn` の `mov x9, #0` から `.L3` の前までの
+実 asm の全命令が、`stkBuildCode` に呼びごとの `stkCntBlk`(実引数の列は実 asm のまま)・`stkWrBlk` を渡したものと `rfl` で一致する例を返す。
+`bl` の距離は `layout_check` の領分なので、ここでは 0 に揃える"""
+    ls = body_of(fn_lines(lines, fn))
+    ins = []; lab = {}
+    for a, l in ls:
+        if a.endswith(":"): lab[a[:-1]] = len(ins)
+        else: ins.append((a, l))
+    tr = make_tr(ins, lab, set())
+    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
+    tot = off(ins[1][0])
+    bls = [i for i, (a, _) in enumerate(ins) if a.startswith("bl ")]
+    assert len(bls) >= 2
+    cnts = []; rps = []; i0 = 2
+    for b in bls:
+        a_ = ", ".join(tr(j) for j in range(i0, b - 6))
+        rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
+        cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
+        i0 = b + 8
+    fit = i0
+    slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
+    wrs = ["stkWrBlk %d %d %d %d" % (sh, scur, rp, rl) for rp, rl in rps]
+    end = lab[".L3"]
+    got = ", ".join(tr(j) for j in range(0, end))
+    return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got)
+
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
 Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(写せない命令があれば失敗)"""
@@ -252,7 +296,7 @@ Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(�
     k = [i for i, a in enumerate(ls) if a.startswith("bl ") and a != "bl " + fn]
     def reg(a): return int(a.strip().lstrip("x"))
     def num(a): return int(a.strip().lstrip("#"))
-    def cell(a): return (int(re.search(r"#(\d+)", a).group(1)) - 16) // 8
+    def cell(a): return int(re.search(r"#(\d+)", a).group(1))
     def tr(a):
         if a == "mov x8, sp": return "I3.spAdd 8 0"
         m = re.match(r"(\w+) (.*)", a); op, r = m.group(1), [t.strip() for t in m.group(2).split(",", 2)]
@@ -331,6 +375,7 @@ def main():
     for cs in ("ascii", "utf32"):
         for ex in stk_block_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2):
             rows.append(("stkblock", cs, ex))
+        rows.append(("stkwhole", cs, stk_whole_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2)))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
