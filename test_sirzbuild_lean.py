@@ -45,6 +45,10 @@ def make_tr(ins, lab, ph):
         if a == "cmp x0, x13": return "bb (I.cmpR 0 13)"
         m = re.fullmatch(r"b\.eq (\.L\d+)", a)
         if m: return "bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - j)
+        m = re.fullmatch(r"adrp x(\d+), [.\w]+", a)
+        if m: return "bb (I.movi %s 0)" % m.group(1)   # 番地 `a` はリンクで決まる値。2 命令(adrp・add :lo12)の和を `a` に取り、ここでは 0
+        m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a)
+        if m: return "I3.addI %s %s 0" % m.groups()
         m = re.fullmatch(r"add x(9|12), x29, #(\d+)", a)
         if m: return "bb (I.movi %s %s)" % m.groups()
         m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
@@ -287,9 +291,19 @@ def stk_whole_check(lines, sh, fn="f"):
             # 変数の文字列の項(`varBlk`): `ldr x11,[rp]; ldr x12,[rl]` + 長さを足す 3 命令
             rp, rl = off(ins[i0][0]), off(ins[i0 + 1][0]); rps.append((rp, rl))
             assert [ins[i0 + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
-            scs.append("{ isVar := true, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
+            scs.append("{ isVar := true, lit := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
             cnts.append("varBlk %d %d %d" % (tot, rp, rl))
             i0 += 5
+            continue
+        if ins[i0][0].startswith("adrp x11,"):
+            # 定数の文字列の項(`litBlk`): `adrp x11; add x11,:lo12; mov x12,#l` + 長さを足す 3 命令
+            assert ins[i0 + 1][0].startswith("add x11, x11, :lo12:") and ins[i0 + 2][0].startswith("mov x12, #")
+            assert [ins[i0 + k][0].split()[0] for k in range(3, 6)] == ["ldr", "add", "str"]
+            ll = int(ins[i0 + 2][0].split("#")[1])
+            scs.append("{ isVar := true, lit := true, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := 0, rl := 0, t := 0, g := 0, %s }" % (ll, GG))
+            cnts.append("litBlk %d 0 %d" % (tot, ll))
+            rps.append(("lit", ll))
+            i0 += 6
             continue
         b = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("bl "))
         ncall += 1
@@ -305,14 +319,14 @@ def stk_whole_check(lines, sh, fn="f"):
         extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
         rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
-        scs.append("{ isVar := false, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
+        scs.append("{ isVar := false, lit := false, la := 0, ll := 0, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl, GG))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
         i0 = b + 8
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    wrs = ["stkWrBlk %d %d %d %d" % (sh, scur, rp, rl) for rp, rl in rps]
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d⟩" % (sh, scur, rl)) if rp == "lit" else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for rp, rl in rps]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
     # エピローグ: `.L3` の先頭が `mov sp, x29`(`stkBuildEpi_ok` の `spMov 29`)で、本体は `x29` を書かない(`mov x29, sp` は入りだけ)
@@ -420,6 +434,9 @@ def main():
         # 呼びと変数の文字列の項の混在(`varBlk`): `(g s) t (h t)`
         sv = compile_src("f : s t ? (g s) t (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkwholevar", cs, stk_whole_check(sv, 0 if cs == "ascii" else 2)))
+        # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
+        sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
