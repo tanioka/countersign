@@ -456,9 +456,9 @@ warns(c, "f : f ? f + 1\nf 1", "name-shadow", only="strict", prelude=False)     
 warns(c, "x : _\ng : x ? x + 1\ng 2", "name-shadow", no=True, only="strict", prelude=False)       # `x : _` は表に入らず、隠す物が無い(R113)
 warns(c, "w : a ? a + 1\nw 2", "name-shadow", no=True, only="strict", prelude=False)
 warns(c, "unused : inc ? inc\ninc : x ? x\n1", "name-shadow", only="strict", prelude=False)       # 呼ばれない本体でも出す
-err(c, "bad : [y] ? y\no : [([bad ? bad 1] 2) : 1]", "branch-outside-match-case", only="strict")      # 仕様 R133 帰結5 の例: 組(キー, 値)のキーの中の入れ子の関数も見る
+err(c, "bad : [y] ? y\no : [([bad ? bad 1] 2) : 1]", "define-not-name", only="strict")      # 仕様 R133 帰結5 の例: 組(キー, 値)のキーの中の入れ子の関数も見る
 warns(c, "f : x ?\n\t(x > 0) : [x ? x] 1\n\t2\nf 1", "name-shadow", only="strict", prelude=False)          # 条件の行の値の中の入れ子の関数
-err(c, "o : [([a a ? a] 2) : 1]", "branch-outside-match-case", only="strict")                          # 組のキーの中の関数の同名(R133・P2)
+err(c, "o : [([a a ? a] 2) : 1]", "define-not-name", only="strict")                          # 組のキーの中の関数の同名(R133・P2)
 gate(c, "a : 1\nf : a a ? a\nf 1 2", "name-duplicate", only="strict", prelude=False)
 gate(c, "f : a a ? a\nf 1 2", "name-duplicate", only="strict", prelude=False); gate(c, "f : [a a] ? a\nf [1 2]", "name-duplicate", only="strict", prelude=False)
 gate(c, "p :\n\t\tx\n\t\tz : [g : y y ? y]\n\t? x\np 1", "name-duplicate", only="strict", prelude=False)      # 既定値の中の関数(R133)
@@ -684,9 +684,15 @@ for e in ("$v2 + 0x3", "$nn + 0x3", "$5 + 0x3", "$[1 2] + 0x3", "$(2 + 3) + 0x3"
 for e in ("$r + 0x3", "$sx + 0x3", "$ff + 0x3", "$nest + 0x3", "$iv + 0x3", "$[[1 2] 3] + 0x3"): gate_not(c, PX + e, only="strict")
 c = law("枝で選ぶ括り", "1行の括りの中に条件の行を書ける(`[5 > 1 : 2]` は 2、偽なら `_`)。`$[5 > 1 : inc]` は `$?`(知らせない)、値を選ぶ `$[5 > 1 : 3]` は値を読む参照")
 PI = "inc : x ? x + 1\n"
-# 2026-11-17: 括りの中の鍵でない `:`(`[5 > 1 : 2]`)は、今の仕様書に決まりが無い(昔の match_case.md・#94 の名前)。仕様に書かれるまで、実装は branch-outside-match-case で止める(実装だけの止め)
-for src_ in ("[5 > 1 : 2]", "[5 < 1 : 2]", PI + "x : [5 > 1 : inc]\nx 3", "[5 > 1 : 2] + 1", PI + "$[5 > 1 : inc]", "$[5 > 1 : 3]"): err(c, src_, "branch-outside-match-case", only="strict")
-for src_ in ("x :\n\t5 < 1 : 2\n\t3 > 1 : 4\n\t9\nx", "x :\n\t5 < 1 : 2\n\t3 < 1 : 4\n\t9\nx", "x :\n\t5 < 1 : 2\n\t3 < 1 : 4\nx"): err(c, src_ + "\n", "branch-outside-match-case", only="strict")      # 字下げで書く複数行の枝で選ぶ括り
+# 2026-11-30: 括りの中の鍵でない `:`(`[5 > 1 : 2]`)は、仕様 R144(2026-11-28)の define-not-name。置き場が括り・構造体のブロックなら `:` は欄で、左は名前(旧い実装だけの止め branch-outside-match-case は外した)
+for src_ in ("[5 > 1 : 2]", "[5 < 1 : 2]", PI + "x : [5 > 1 : inc]\nx 3", "[5 > 1 : 2] + 1", PI + "$[5 > 1 : inc]", "$[5 > 1 : 3]"): err(c, src_, "define-not-name", only="strict")
+for src_ in ("x :\n\t5 < 1 : 2\n\t3 > 1 : 4\n\t9\nx", "x :\n\t5 < 1 : 2\n\t3 < 1 : 4\n\t9\nx", "x :\n\t5 < 1 : 2\n\t3 < 1 : 4\nx"): err(c, src_ + "\n", "define-not-name", only="strict")      # 字下げで書く複数行の枝で選ぶ括り
+# 2026-11-30: R144 `:` の役は囲むいちばん内のブロックで決まる。役に合わない `:` は読む段で断る(仕様の見本)
+for src_, w_ in (("1 > 0 : 3\n", "define-not-name"), ("_ : 5\n", "define-not-name"), ("a : 1 > 0 : 5\n", "define-not-name"), ("a : 1 , b : 2\n", "define-not-name"),
+                 ("s :\n\t1 > 0 : 1\n", "define-not-name"), ("st : x ? [\n\tx > 0 : 1\n\ty : 2\n]\n", "define-not-name"),
+                 ("f : x ? x > 0 : 1\n", "branch-one-line"), ("g :\n\t\tx ? x : 1\n\t? x\n", "branch-one-line"),
+                 ("f : x y ?\n\tx > 0 : y > 0 : 1\n\t0\n", "branch-chain"), ("f : x y ?\n\tx > 0 : 1 | y > 0 : 2\n\t0\n", "branch-chain")): err(c, src_, w_, only="strict")
+gate(c, "f : [x ~xs] ? f [xs , xs]\nf [1]\n", "G7", only="strict")      # R22: `,` で書いた形も G7(仕様 2026-11-28 の見本)
 val(c, "s :\n\ta : 1\n\tb : 2\ns'a", "1")                                                                                                  # 欄の `名前 : 値` は今までどおり構造体
 c = law("派生範囲", "stack_abi §1: `[a ~+ s ~ b]` は刻み付きレンジ、`[a ~+ s]` は開端レンジ(添字で取り出す)。`~-` `~*` `~/` `~^` も同じ作り。レンジの添字でスライス")
 for src, want in (("[0 ~+ 2 ~ 10]", "[0, 2, 4, 6, 8, 10]"), ("[10 ~- 3 ~ 0]", "[10, 7, 4, 1]"), ("[1 ~* 2 ~ 100]", "[1, 2, 4, 8, 16, 32, 64]"), ("[100 ~/ 2 ~ 5]", "[100, 50, 25, 12, 6]"),
