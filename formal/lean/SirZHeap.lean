@@ -96,6 +96,7 @@ inductive I3
   | tbzI (a k t : Nat)                 -- tbz xa, #k, 今の命令から t 先(前向き。ビット k が 0 なら飛ぶ)
   | cbnzB (a t : Nat)                  -- cbnz xa, 今の命令から t 戻る(0 でなければ飛ぶ)
   | alnC (d a : Nat)                   -- and xd, xa, #0xfffffffffffffff0(16 バイトへ丸める)
+  | spMov (a : Nat)                    -- mov sp, xa(`mov sp, x29` = 置き場を捨てて枠の底へ戻す。x29 は `r 29` に持つ)
 
 /-- 番地 `a + 8 i` の語の添字 -/
 def widx (a i : W) : Nat := (a + (i <<< 3)).toNat / 8
@@ -117,6 +118,7 @@ def step3 (i : I3) (x : HSt) : HSt :=
   | .lsrI d a k => { x with s := { (s.set d (s.r a >>> k)) with pc := s.pc + 1 } }
   | .addI d a n => { x with s := { (s.set d (s.r a + BitVec.ofNat 64 n)) with pc := s.pc + 1 } }
   | .subSp a => { x with sp := x.sp - s.r a, s := { s with pc := s.pc + 1 } }
+  | .spMov a => { x with sp := s.r a, s := { s with pc := s.pc + 1 } }
   | .spAdd d n => { x with s := { (s.set d (x.sp + BitVec.ofNat 64 n)) with pc := s.pc + 1 } }
   | .ldrX d a i => { x with s := { (s.set d (x.h (widx (s.r a) (s.r i)))) with pc := s.pc + 1 } }
   | .strX d a i => { x with h := fun k => if k = widx (s.r a) (s.r i) then s.r d else x.h k, s := { s with pc := s.pc + 1 } }
@@ -7052,6 +7054,13 @@ theorem build_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w tot s
 
 
 
+/-- `mov sp, x29`(エピローグ): `sp` が `x29` の値(枠の底)に戻る。ほかの `r`・`m`・`h`・`hb`・`lr`・`stk` は変わらない -/
+theorem epi_ok (P : Array I3) (fin : HSt) (b : Nat) (hpc : fin.s.pc = b) (hP : P[b]? = some (I3.spMov 29)) :
+    ∃ z : HSt, Steps3 P fin z ∧ z.s.pc = b + 1 ∧ z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.s.m = fin.s.m ∧ z.h = fin.h ∧
+      z.hb = fin.hb ∧ z.s.lr = fin.s.lr ∧ z.s.stk = fin.s.stk := by
+  refine ⟨step3 (I3.spMov 29) fin, Steps3.go' _ b hpc hP (Steps3.refl _), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [step3, hpc]
+
 /-- 呼ばれる関数の全体: `enter`・前処理(仮引数の `str` など)・本体・`leave`・`ret` -/
 def fnFrame (pre body : Array I3) : Array I3 :=
   #[I3.base I2.enter] ++ (pre ++ (body ++ #[I3.base I2.leave, I3.base I2.ret]))
@@ -9223,7 +9232,49 @@ theorem stkBuildH_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : s
     obtain ⟨h0, h1, -⟩ := hno (by rw [ytot]; exact hlt)
     exact ⟨h0, h1⟩
 
+/-- 置き場を取る道の組み立て(`stkBuildH_ok`)のあとに `mov sp, x29` を続けた全体: 置き場(`sub sp`)を取ったあとでも、
+`sp` は `x29` の値へ戻る(`x29` を本体が書き換えない前提のもとで、枠の底 = 入ったときの `sp`)。`r 0`・`r 1`・出力の領域 `hb` は組み立ての結果のまま -/
+theorem stkBuildEpi_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
+    (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
+    (Wa : Nat → Prop) (Inv : HSt → Prop) (P : Array I3) (its : List SItem) (obs : SItem → List (BitVec 8)) (b : Nat) (x : HSt)
+    (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
+    (hcell2 : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur ∧ it.rp ≠ slim ∧ it.rl ≠ slim ∧ it.rp ≠ sdest ∧ it.rl ≠ sdest)
+    (hWa : ¬ Wa slim ∧ ¬ Wa sdest)
+    (hnd : its.Pairwise (fun a b => a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hI : ∀ it ∈ its, ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
+      (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b + (it.blk sh tot).size ∧ ItemOutH w tot Wa it (obs it) x y ∧ Inv y)
+    (hInv0 : ∀ u : HSt, u.s.m = (fun i => if i = tot then 0 else x.s.m i) → Inv u)
+    (hov : ∀ u y, (CNs tot Wa Inv its u y ∧ rdSrc y.hb w y.s.m its = (its.map obs).flatten) → sumN y.s.m its * w < 2 ^ 64)
+    (hwr : ∀ u y, (CNs tot Wa Inv its u y ∧ rdSrc y.hb w y.s.m its = (its.map obs).flatten) →
+      (∀ it ∈ its, (y.s.m it.rp).toNat + (y.s.m it.rl).toNat * w < 2 ^ 64) ∧
+      (y.s.m sdest).toNat + sumN y.s.m its * w < 2 ^ 64 ∧
+      (∀ it ∈ its, (y.s.m sdest).toNat + sumN y.s.m its * w ≤ (y.s.m it.rp).toNat ∨
+        (y.s.m it.rp).toNat + (y.s.m it.rl).toNat * w ≤ (y.s.m sdest).toNat))
+    (hP : ∀ k z, (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot its) (stkWrCode sh scur its))[k]? = some z → P[b + k]? = some z)
+    (hE : P[b + (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot its) (stkWrCode sh scur its)).size]? = some (I3.spMov 29))
+    (hpc : x.s.pc = b) :
+    ∃ y fin z : HSt, Steps3 P x z ∧ z.s.pc = b + (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot its) (stkWrCode sh scur its)).size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      Inv y ∧ rdSrc y.hb w y.s.m its = (its.map obs).flatten ∧
+      (sumN y.s.m its ≤ (y.s.m slim).toNat → z.s.r 0 = x.s.m sdest ∧ (z.s.r 1).toNat = sumN y.s.m its ∧
+        (∀ j, j < sumN y.s.m its * w → (rdSrc y.hb w y.s.m its)[j]? = some (z.hb ((x.s.m sdest).toNat + j)))) ∧
+      ((y.s.m slim).toNat < sumN y.s.m its → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  obtain ⟨y, fin, hs, hpf, hy, hrd, h1, h2⟩ := stkBuildH_ok sh w tot scur sdest slim hw hsh htS htD hcS hcD Wa Inv P its obs b x
+    hcell hcell2 hWa hnd hI hInv0 hov hwr hP hpc
+  obtain ⟨z, hz, hpz, hzs, hzr, -, -, hzb, -, -⟩ := epi_ok P fin _ hpf hE
+  have hs' : Steps3 P x z := hs.trans hz
+  refine ⟨y, fin, z, hs', hpz, hzs, hzr, hzb, hy, hrd, ?_, ?_⟩
+  · intro hle
+    obtain ⟨a1, a2, a3⟩ := h1 hle
+    refine ⟨by rw [hzr]; exact a1, by rw [hzr]; exact a2, fun j hj => by rw [hzb]; exact a3 j hj⟩
+  · intro hlt
+    obtain ⟨a1, a2⟩ := h2 hlt
+    exact ⟨by rw [hzr]; exact a1, by rw [hzr]; exact a2⟩
+
 #print axioms stkBuildH_ok
+#print axioms epi_ok
+#print axioms stkBuildEpi_ok
 #print axioms stkCntH_ok
 #print axioms stkBytes_ge
 /-- 呼ばれる側の走り(`callFnQ_ok` の呼ばれる側の部分): `bl` で飛んだ直後の状態 `x4`(`pc = g`)から、`enter`・前処理・本体・`leave`・`ret` を走って
