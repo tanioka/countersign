@@ -275,7 +275,7 @@ def stk_whole_check(lines, sh, fn="f"):
     tot = off(ins[1][0])
     bls = [i for i, (a, _) in enumerate(ins) if a.startswith("bl ")]
     assert len(bls) >= 2
-    cnts = []; rps = []; i0 = 2; extra = []
+    cnts = []; rps = []; i0 = 2; extra = []; scs = []
     for b in bls:
         a_ = ", ".join(tr(j) for j in range(i0, b - 6))
         # 実引数の列(argsCode)+ 上界(boundL)と一致する例
@@ -289,6 +289,8 @@ def stk_whole_check(lines, sh, fn="f"):
         extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
         rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
+        scs.append("{ p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none }" % (
+            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
         i0 = b + 8
     fit = i0
@@ -304,7 +306,10 @@ def stk_whole_check(lines, sh, fn="f"):
         if a in ("mov x29, sp",) or a.startswith("stp x29") or a.startswith("ldp x29"): continue
         assert not re.match(r"(mov|add|sub|ldr|and|lsl|lsr|mul|udiv|movz|movk|mvn|neg|csel|cneg) x29\b", a), "x29 を書く命令: " + a
     return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
-        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + "".join(extra)
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + (
+        # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
+        "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
+            sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + "".join(extra)
 
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
