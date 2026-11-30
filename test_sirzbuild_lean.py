@@ -356,6 +356,33 @@ def struct_ex(scs, tot, scur, sdest, slim):
             "  intro cs tot scur sdest slim\n"
             "  simp [cs, tot, scur, sdest, slim, SCall.W, SCall.S, SCall.item]\n") % (cs, tot, scur, sdest, slim)
 
+def chain_ex(lines, fn, kinds):
+    """呼ばれる関数 `fn`(本体が変数の文字列の項だけ)の鎖 `[G]` が、実 asm のセルの値で `ChainOk`(`stkFn_ok` の `hC`)を満たす例。
+`G` の項は `ldr x11,[a]; ldr x12,[l]` の読み込みで、先頭・長さは仮引数のセルの値 `V0`・`V1`。呼びが無いので鎖は 1 段。
+`cap`・`u2`・`v2` は使われないダミーの空きセル(互いに素)"""
+    assert all(k == "str" for k in kinds), kinds
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    m0 = re.fullmatch(r"str x0, \[x29, #(\d+)\]", ls[3]); m1 = re.fullmatch(r"str x1, \[x29, #(\d+)\]", ls[4])
+    a_c, l_c = int(m0.group(1)), int(m1.group(1))
+    ld = "#[bb (I.ldr 11 %d), bb (I.ldr 12 %d)]" % (a_c, l_c)
+    items = ", ".join("BIt.str %s V0 V1" % ld for _ in kinds)
+    G = "(⟨%d, %d, %d, %d, 1000, %d, %d, 1001, 1002, 0, 0, [%s]⟩ : NLv)" % (tot, scur, sdest, slim, a_c, l_c, items)
+    return ("example (V0 V1 : W) : ChainOk %d V0 V1 [%s] := by\n"
+            "  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, trivial, ?_⟩\n"
+            "  · intro it hit\n"
+            "    simp only [List.mem_cons, List.not_mem_nil, or_false] at hit\n"
+            "    rcases hit with rfl | rfl <;> exact ldStrMem_ok _ _ %d %d (Or.inl rfl) (Or.inr rfl) (by decide)\n"
+            "  all_goals first | (intros; simp_all; done) | (intros; simp_all; omega) | (intros; simp_all [FrC]; done) | (simp [ccs]; done) | (simp [IntDisj]; done)\n") % (sh, G, a_c, l_c) + (
+            # 足跡 `hFrK` と入口の条件 `hPrK`(`K ≤ D ≤ sp` の置き場 `D` で成り立つ。入力の文字列が `K` より下にあるとき)も、同じ `G` で満たせる
+            "example (V0 V1 : W) (K sp0 : Nat) (hs : V0.toNat + V1.toNat * %d ≤ K) (hsp : sp0 + %d * V1.toNat + %d < 2 ^ 64) :\n"
+            "    let G := %s\n"
+            "    (∀ k, FrC [G] k → k < K) ∧ (∀ D, K ≤ D → D ≤ sp0 → PrC %d [G] D) := by\n"
+            "  intro G\n  refine ⟨?_, ?_⟩\n  · intro k hk\n    simp [FrC, IntBuf, G] at hk\n"
+            "  · intro D hD hDs\n    simp [PrC, NestPr, FrC, LeafPr, G, tw]\n    refine ⟨by omega, ?_⟩\n    intro ld s l _ h2 h3\n    subst h2 h3\n    omega\n") % (
+            2 ** sh, len(kinds) * 2 ** sh, 2 ** sh, G, sh)
+
 def stk_block_check(lines, sh, fn="f"):
     """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
 Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(写せない命令があれば失敗)"""
@@ -458,6 +485,7 @@ def main():
                      + stk_whole_check(sv2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
+            rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
