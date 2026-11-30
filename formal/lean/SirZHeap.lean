@@ -10106,6 +10106,59 @@ def SCall.W (cs : List SCall) (j : Nat) : Prop := ∃ c ∈ cs, j = c.u ∨ j = 
 def SCall.S (c : SCall) (k : Nat) : Prop := c.isVar = false ∧ (k = c.p ∨ k = c.q ∨ (k ∈ c.els ∧ k ≠ c.u ∧ k ≠ c.v))
 def SCall.B (sh : Nat) (x0 : HSt) (c : SCall) : Nat := (stkBytes sh (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0)).toNat
 
+/-- `ringW` は、総和が `2^64` に収まるなら桁あふれせず `a + d × 総和` -/
+theorem ringW_toNat (m : Nat → W) (d : Nat) (hd : d < 2 ^ 64) :
+    ∀ (els : List Nat) (a : W), a.toNat + d * (els.map (fun e => (m e).toNat)).sum < 2 ^ 64 →
+      (ringW m d els a).toNat = a.toNat + d * (els.map (fun e => (m e).toNat)).sum := by
+  intro els
+  induction els with
+  | nil => intro a _; simp [ringW]
+  | cons e es ih =>
+    intro a h
+    simp only [List.map_cons, List.sum_cons] at h ⊢
+    have hod : (BitVec.ofInt 64 (d : Int)).toNat = d := by
+      rw [BitVec.toNat_ofInt]; omega
+    have hP : d * ((m e).toNat + (es.map (fun e => (m e).toNat)).sum) = (m e).toNat * d + d * (es.map (fun e => (m e).toNat)).sum := by
+      rw [Nat.mul_add, Nat.mul_comm d]
+    have hb1 : a.toNat + (m e).toNat * d < 2 ^ 64 := by omega
+    have hb2 : (m e).toNat * d < 2 ^ 64 := by omega
+    have hlt : (a + m e * BitVec.ofInt 64 (d : Int)).toNat = a.toNat + (m e).toNat * d := by
+      rw [BitVec.toNat_add, BitVec.toNat_mul, hod, Nat.mod_eq_of_lt hb2]; exact Nat.mod_eq_of_lt hb1
+    simp only [ringW]
+    rw [ih _ (by rw [hlt]; omega), hlt]; omega
+
+/-- `hlen0` の上の条件 `d × 総和 < 2^50` から `hovf0`(`ringW` の値 `× 2^sh + 15 < 2^64`)が出る(`sh ≤ 2`) -/
+theorem hovf0_of (m : Nat → W) (d sh : Nat) (els : List Nat) (hsh : sh = 0 ∨ sh = 2) (hd : d < 2 ^ 50)
+    (h : d * (els.map (fun e => (m e).toNat)).sum < 2 ^ 50) : (ringW m d els 0).toNat * 2 ^ sh + 15 < 2 ^ 64 := by
+  have z : BitVec.toNat (0 : W) = 0 := rfl
+  have e := ringW_toNat m d (by omega) els 0 (by omega)
+  rw [e, z]
+  rcases hsh with rfl | rfl <;> omega
+
+theorem stkBytes_le (v : W) (sh : Nat) (hv : v.toNat * 2 ^ sh + 15 < 2 ^ 64) : (stkBytes sh v).toNat ≤ v.toNat * 2 ^ sh + 15 := by
+  unfold stkBytes
+  have h1 : (v <<< sh).toNat = v.toNat * 2 ^ sh := by
+    rw [BitVec.toNat_shiftLeft]; rw [Nat.shiftLeft_eq]; exact Nat.mod_eq_of_lt (by omega)
+  have h2 : ((v <<< sh) + 15).toNat = v.toNat * 2 ^ sh + 15 := by
+    have h15 : BitVec.toNat (15 : BitVec 64) = 15 := rfl
+    rw [BitVec.toNat_add, h1, h15]; exact Nat.mod_eq_of_lt hv
+  rw [BitVec.toNat_and]
+  exact Nat.le_trans (Nat.and_le_left) (by omega)
+
+/-- 呼びの置き場の大きさ `B` は、入力の長さの総和 `d × 総和` から `d × 総和 × 2^sh + 15` で抑えられる(`hBmax` の数の条件) -/
+theorem B_le_of (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall) (hd : c.d < 2 ^ 50)
+    (h : c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) :
+    c.B sh x0 ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 := by
+  have hov := hovf0_of (mEff c.p c.q c.u c.v x0) c.d sh c.els hsh hd h
+  have e := ringW_toNat (mEff c.p c.q c.u c.v x0) c.d (by omega) c.els 0 (by
+    have z : BitVec.toNat (0 : W) = 0 := rfl
+    omega)
+  have z : BitVec.toNat (0 : W) = 0 := rfl
+  have := stkBytes_le (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0) sh hov
+  unfold SCall.B
+  rw [e, z, Nat.zero_add] at this
+  exact this
+
 /-- 呼びを 1 つ走らせるたびに保たれる不変条件(残りの呼びの数 `n`): 読むセルが元のまま・残りの置き場の余地・読む `hb` が元のまま -/
 def SInv (cs : List SCall) (x0 : HSt) (K Bmax : Nat) (n : Nat) (x : HSt) : Prop :=
   (∀ c ∈ cs, ∀ k, c.S k → x.s.m k = x0.s.m k) ∧ K + n * Bmax ≤ x.sp.toNat ∧
@@ -10245,10 +10298,9 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hg' : ∀ c ∈ cs, c.isVar = false → ∀ b, (∀ k z, (stkCntBlk sh tot c.rp c.rl c.t c.args)[k]? = some z → P[b + k]? = some z) →
       (Int.ofNat (b + c.args.size + 6) + c.t).toNat = c.g)
     (hd : ∀ c ∈ cs, c.isVar = false → c.d < 2 ^ 50)
-    (hovf0 : ∀ c ∈ cs, c.isVar = false → (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0).toNat * 2 ^ sh + 15 < 2 ^ 64)
     (hlen0 : ∀ c ∈ cs, c.isVar = false → tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
       c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50)
-    (hBmax : ∀ c ∈ cs, c.isVar = false → c.B sh x0 ≤ Bmax)
+    (hBmax0 : ∀ c ∈ cs, c.isVar = false → c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ Bmax)
     (hroom0 : K + cs.length * Bmax ≤ x0.sp.toNat)
     (hFrK : ∀ c ∈ cs, c.isVar = false → ∀ k, FrC (c.G :: c.R) k → k < K)
     (hPrK : ∀ c ∈ cs, c.isVar = false → ∀ D, K ≤ D → D ≤ x0.sp.toNat → PrC sh (c.G :: c.R) D)
@@ -10269,6 +10321,10 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
       (sumN y.s.m (cs.map SCall.item) ≤ (y.s.m slim).toNat → z.s.r 0 = x0.s.m sdest ∧ (z.s.r 1).toNat = sumN y.s.m (cs.map SCall.item) ∧
         (∀ j, j < sumN y.s.m (cs.map SCall.item) * w → ((cs.map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m sdest).toNat + j)))) ∧
       ((y.s.m slim).toNat < sumN y.s.m (cs.map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have hBmax : ∀ c ∈ cs, c.isVar = false → c.B sh x0 ≤ Bmax := fun c hc hv =>
+    Nat.le_trans (B_le_of sh hsh x0 c (hd c hc hv) (hlen0 c hc hv).2) (hBmax0 c hc hv)
+  have hovf0 : ∀ c ∈ cs, c.isVar = false → (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0).toNat * 2 ^ sh + 15 < 2 ^ 64 :=
+    fun c hc hv => hovf0_of _ _ _ _ hsh (hd c hc hv) (hlen0 c hc hv).2
   have hndC : ∀ c ∈ cs, ∀ c' ∈ cs, c.isVar = false → c'.isVar = true →
       c'.rp ≠ c.rp ∧ c'.rp ≠ c.rl ∧ c'.rl ≠ c.rp ∧ c'.rl ≠ c.rl := by
     intro c hc c' hc' hv hv'
