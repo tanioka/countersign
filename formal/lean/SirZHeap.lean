@@ -8410,6 +8410,240 @@ theorem stkBuildCode_buildCode (sh tot scur sdest slim cap : Nat) (items : List 
     stkBuildCode sh tot scur sdest slim (cntCode tot items) (wrCode sh scur items) = buildCode sh tot scur sdest slim cap items := by
   simp [stkBuildCode, buildCode, capBlk, h]
 
+/-! ### スタックの道の骨組みの意味(`build_okQ` の `stkBuildCode` 版)
+
+数える段 `CN`・書く段 `WR` は抽象の関係として仮定し、その外側(初期化 → 入るかの判定 → 書く位置の設定 → 結果の長さの出し → 失敗時の `0, 0`)の意味を示す。 -/
+
+theorem stkSkel_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
+    (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
+    (cnts wrs : Array I3) (P : Array I3) (b : Nat) (x : HSt) (L : Nat) (hL64 : L * w < 2 ^ 64)
+    (CN : HSt → HSt → Prop) (WR : HSt → HSt → HSt → HSt → Prop)
+    (hP : ∀ k z, (stkBuildCode sh tot scur sdest slim cnts wrs)[k]? = some z → P[b + k]? = some z)
+    (hpc : x.s.pc = b)
+    (hC : ∀ u : HSt, u.s.pc = b + 2 → u.s.m tot = 0 →
+      ∃ y, Steps3 P u y ∧ y.s.pc = b + 2 + cnts.size ∧ CN u y)
+    (hCN : ∀ u y, CN u y → y.s.m slim = u.s.m slim ∧ y.s.m sdest = u.s.m sdest)
+    (hW : ∀ u y v : HSt, CN u y → (y.s.m tot).toNat ≤ (y.s.m slim).toNat → v.s.pc = b + 2 + cnts.size + 6 →
+      v.s.m scur = y.s.m sdest → (∀ j, j ≠ scur → v.s.m j = y.s.m j) → v.h = y.h → v.hb = y.hb → v.sp = y.sp →
+      v.s.lr = y.s.lr → v.s.stk = y.s.stk →
+      ∃ z, Steps3 P v z ∧ z.s.pc = b + 2 + cnts.size + 6 + wrs.size ∧ WR u y v z)
+    (hWR : ∀ u y v z, WR u y v z → z.s.m sdest = v.s.m sdest ∧ z.s.m scur = v.s.m sdest + BitVec.ofNat 64 (L * w)) :
+    ∃ u : HSt, Steps3 P x u ∧ u.s.pc = b + 2 ∧ u.s.m = (fun i => if i = tot then 0 else x.s.m i) ∧
+      u.h = x.h ∧ u.hb = x.hb ∧ u.sp = x.sp ∧ u.s.stk = x.s.stk ∧
+    ∃ y, CN u y ∧ ∃ fin : HSt, Steps3 P u fin ∧ fin.s.pc = b + (stkBuildCode sh tot scur sdest slim cnts wrs).size ∧
+      ((y.s.m tot).toNat ≤ (y.s.m slim).toNat → ∃ v z, WR u y v z ∧ fin.s.r 0 = y.s.m sdest ∧ (fin.s.r 1).toNat = L ∧
+        fin.hb = z.hb ∧ fin.h = z.h ∧ fin.sp = z.sp ∧ fin.s.stk = z.s.stk) ∧
+      ((y.s.m slim).toNat < (y.s.m tot).toNat → fin.s.r 0 = 0 ∧ fin.s.r 1 = 0 ∧ fin.hb = y.hb ∧ fin.h = y.h ∧ fin.sp = y.sp ∧ fin.s.stk = y.s.stk) := by
+  have hw0 : 0 < w := by rw [← hw]; exact Nat.two_pow_pos sh
+  have hcsz : (stkBuildCode sh tot scur sdest slim cnts wrs).size = cnts.size + wrs.size + (shiftBlk sh).size + 14 := by
+    simp [stkBuildCode]; omega
+  unfold stkBuildCode at hP
+  obtain ⟨hA, h1⟩ := hP_split hP
+  obtain ⟨hC', h2⟩ := hP_split h1
+  obtain ⟨hF, h3⟩ := hP_split h2
+  obtain ⟨hPre, h4⟩ := hP_split h3
+  obtain ⟨hW', h5⟩ := hP_split h4
+  obtain ⟨hR, h6⟩ := hP_split h5
+  obtain ⟨hS, hT⟩ := hP_split h6
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at h1 h2 h3 h4 h5 h6 hT hC' hF hPre hW' hR hS
+  obtain ⟨cs, hcs⟩ : ∃ cs, cs = cnts.size := ⟨_, rfl⟩
+  obtain ⟨ws, hws⟩ : ∃ ws, ws = wrs.size := ⟨_, rfl⟩
+  obtain ⟨ss, hss⟩ : ∃ ss, ss = (shiftBlk sh).size := ⟨_, rfl⟩
+  rw [← hcs, ← hws, ← hss] at hcsz
+  rw [← hws, ← hss] at hF
+  obtain ⟨u1, hu1⟩ : ∃ u1, u1 = step3 (bb (I.movi 9 0)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ u2, u2 = step3 (bb (I.str 9 tot)) u1 := ⟨_, rfl⟩
+  have pu1 : u1.s.pc = b + 1 := by simp [hu1, step3, bb, step2, step, hpc]
+  have g1 : Steps3 P x u1 := by
+    rw [hu1]; exact Steps3.go' (bb (I.movi 9 0)) b hpc (by simpa using hA 0 _ (by simp)) (Steps3.refl _)
+  have g2 : Steps3 P u1 u2 := by
+    rw [hu2]; exact Steps3.go' (bb (I.str 9 tot)) (b + 1) pu1 (by simpa using hA 1 _ (by simp)) (Steps3.refl _)
+  have pu2 : u2.s.pc = b + 2 := by simp [hu2, step3, bb, step2, step, hu1, hpc]
+  have u2m : u2.s.m = fun i => if i = tot then 0 else x.s.m i := by
+    funext i; simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have u2f : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.lr = x.s.lr ∧ u2.s.stk = x.s.stk := by
+    simp [hu2, hu1, step3, bb, step2, step]
+  have u2tot : u2.s.m tot = 0 := by rw [u2m]; simp
+  obtain ⟨y, gy, py, hCNy⟩ := hC u2 pu2 u2tot
+  rw [← hcs] at py
+  obtain ⟨hyl, hyd⟩ := hCN u2 y hCNy
+  have hslim : y.s.m slim = x.s.m slim := by rw [hyl, u2m]; simp [Ne.symm htS]
+  refine ⟨u2, g1.trans g2, pu2, u2m, u2f.1, u2f.2.1, u2f.2.2.1, u2f.2.2.2.2, y, hCNy, ?_⟩
+  obtain ⟨v1, hv1⟩ : ∃ v, v = step3 (bb (I.ldr 9 tot)) y := ⟨_, rfl⟩
+  obtain ⟨v2, hv2⟩ : ∃ v, v = step3 (bb (I.ldr 10 slim)) v1 := ⟨_, rfl⟩
+  obtain ⟨v3, hv3⟩ : ∃ v, v = step3 (I3.cmpH 9 10) v2 := ⟨_, rfl⟩
+  have pv1 : v1.s.pc = b + 2 + cs + 1 := by simp [hv1, step3, bb, step2, step, py]
+  have pv2 : v2.s.pc = b + 2 + cs + 2 := by simp [hv2, step3, bb, step2, step, pv1]
+  have pv3 : v3.s.pc = b + 2 + cs + 3 := by simp [hv3, step3, bb, step2, step, pv2]
+  have gv : Steps3 P y v3 := by
+    have a1 : Steps3 P y v1 := by rw [hv1]; exact go1 _ _ py (at_pc (hF 0 _ (by simp)) (by omega))
+    have a2 : Steps3 P v1 v2 := by rw [hv2]; exact go1 _ _ pv1 (at_pc (hF 1 _ (by simp)) (by omega))
+    have a3 : Steps3 P v2 v3 := by rw [hv3]; exact go1 _ _ pv2 (at_pc (hF 2 _ (by simp)) (by omega))
+    exact a1.trans (a2.trans a3)
+  have cv3 : v3.c = decide ((y.s.m slim).toNat < (y.s.m tot).toNat) := by
+    simp [hv3, hv2, hv1, step3, bb, step2, step, St.set]
+  have v3f : v3.s.m = y.s.m ∧ v3.h = y.h ∧ v3.hb = y.hb ∧ v3.sp = y.sp ∧ v3.s.lr = y.s.lr ∧ v3.s.stk = y.s.stk := by
+    simp [hv3, hv2, hv1, step3, bb, step2, step]
+  by_cases hfit : (y.s.m tot).toNat ≤ (y.s.m slim).toNat
+  · have c3 : v3.c = false := by rw [cv3]; simp; omega
+    obtain ⟨v4, hv4⟩ : ∃ v, v = step3 (I3.bhi (ws + ss + 7)) v3 := ⟨_, rfl⟩
+    have pv4 : v4.s.pc = b + 2 + cs + 4 := by simp [hv4, step3, c3, pv3]
+    have v4s : v4.s.m = v3.s.m ∧ v4.h = v3.h ∧ v4.hb = v3.hb ∧ v4.sp = v3.sp ∧ v4.s.lr = v3.s.lr ∧ v4.s.stk = v3.s.stk := by
+      simp [hv4, step3, c3]
+    obtain ⟨v5, hv5⟩ : ∃ v, v = step3 (bb (I.ldr 9 sdest)) v4 := ⟨_, rfl⟩
+    obtain ⟨v6, hv6⟩ : ∃ v, v = step3 (bb (I.str 9 scur)) v5 := ⟨_, rfl⟩
+    have pv5 : v5.s.pc = b + 2 + cs + 5 := by simp [hv5, step3, bb, step2, step, pv4]
+    have pv6 : v6.s.pc = b + 2 + cs + 6 := by simp [hv6, step3, bb, step2, step, pv5]
+    have g4 : Steps3 P v3 v6 := by
+      have a1 : Steps3 P v3 v4 := by rw [hv4]; exact go1 _ _ pv3 (at_pc (hF 3 _ (by simp)) (by omega))
+      have a2 : Steps3 P v4 v5 := by rw [hv5]; exact go1 _ _ pv4 (at_pc (hPre 0 _ (by simp)) (by omega))
+      have a3 : Steps3 P v5 v6 := by rw [hv6]; exact go1 _ _ pv5 (at_pc (hPre 1 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have v6m : ∀ j, j ≠ scur → v6.s.m j = y.s.m j := by
+      intro j hj
+      simp [hv6, hv5, step3, bb, step2, step, St.set, hj, v4s.1, v3f.1]
+    have v6s : v6.s.m scur = y.s.m sdest := by
+      simp [hv6, hv5, step3, bb, step2, step, St.set, v4s.1, v3f.1]
+    have v6f : v6.h = y.h ∧ v6.hb = y.hb ∧ v6.sp = y.sp ∧ v6.s.lr = y.s.lr ∧ v6.s.stk = y.s.stk := by
+      simp [hv6, hv5, step3, bb, step2, step, v4s.2.1, v4s.2.2.1, v4s.2.2.2.1, v4s.2.2.2.2.1, v4s.2.2.2.2.2, v3f.2.1, v3f.2.2.1, v3f.2.2.2.1, v3f.2.2.2.2.1, v3f.2.2.2.2.2]
+    obtain ⟨z, gz, pz, hWRz⟩ := hW u2 y v6 hCNy hfit (by rw [pv6, hcs]) v6s v6m v6f.1 v6f.2.1 v6f.2.2.1 v6f.2.2.2.1 v6f.2.2.2.2
+    rw [← hcs, ← hws] at pz
+    obtain ⟨zsd, zsc⟩ := hWR u2 y v6 z hWRz
+    have v6sd : v6.s.m sdest = y.s.m sdest := v6m sdest (Ne.symm hcD)
+    obtain ⟨w1, hw1⟩ : ∃ v, v = step3 (bb (I.ldr 0 sdest)) z := ⟨_, rfl⟩
+    obtain ⟨w2, hw2⟩ : ∃ v, v = step3 (bb (I.ldr 1 scur)) w1 := ⟨_, rfl⟩
+    obtain ⟨w3, hw3⟩ : ∃ v, v = step3 (I3.subR 1 1 0) w2 := ⟨_, rfl⟩
+    have pw1 : w1.s.pc = b + 2 + cs + 6 + ws + 1 := by simp [hw1, step3, bb, step2, step, pz]
+    have pw2 : w2.s.pc = b + 2 + cs + 6 + ws + 2 := by simp [hw2, step3, bb, step2, step, pw1]
+    have pw3 : w3.s.pc = b + 2 + cs + 6 + ws + 3 := by simp [hw3, step3, bb, step2, step, pw2]
+    have gw : Steps3 P z w3 := by
+      have a1 : Steps3 P z w1 := by rw [hw1]; exact go1 _ _ pz (at_pc (hR 0 _ (by simp)) (by omega))
+      have a2 : Steps3 P w1 w2 := by rw [hw2]; exact go1 _ _ pw1 (at_pc (hR 1 _ (by simp)) (by omega))
+      have a3 : Steps3 P w2 w3 := by rw [hw3]; exact go1 _ _ pw2 (at_pc (hR 2 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have w3r0 : w3.s.r 0 = y.s.m sdest := by
+      simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd, v6sd]
+    have w3r1 : (w3.s.r 1).toNat = L * w := by
+      have e : w3.s.r 1 = BitVec.ofNat 64 (L * w) := by
+        simp [hw3, hw2, hw1, step3, bb, step2, step, St.set, zsd, zsc, v6sd]
+        bv_omega
+      rw [e, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hL64
+    have w3f : w3.h = z.h ∧ w3.hb = z.hb ∧ w3.sp = z.sp ∧ w3.s.lr = z.s.lr ∧ w3.s.stk = z.s.stk := by
+      simp [hw3, hw2, hw1, step3, bb, step2, step]
+    obtain ⟨a', ga, pa, ar0, ar1, ah, ahb, asp, alr, astk⟩ := shift_ok P sh w hw hsh (b + 2 + cs + 6 + ws + 3)
+      (fun k q hk => at_pc (hS k q hk) (by omega)) w3 pw3
+    rw [← hss] at pa
+    obtain ⟨fin, hfin⟩ : ∃ v, v = step3 (bb (I.b 3)) a' := ⟨_, rfl⟩
+    have gf : Steps3 P a' fin := by
+      rw [hfin]; exact go1 _ _ (by omega) (at_pc (hT 0 _ (by simp)) (by omega))
+    have pfin : fin.s.pc = b + (cs + ws + ss + 14) := by
+      simp [hfin, step3, bb, step2, step, pa]; omega
+    have ffin : fin.s.r = a'.s.r ∧ fin.h = a'.h ∧ fin.hb = a'.hb ∧ fin.sp = a'.sp ∧ fin.s.lr = a'.s.lr ∧ fin.s.stk = a'.s.stk := by
+      simp [hfin, step3, bb, step2, step]
+    refine ⟨fin, gy.trans (gv.trans (g4.trans (gz.trans (gw.trans (ga.trans gf))))), ?_, ?_, ?_⟩
+    · rw [pfin, hcsz]
+    · intro _
+      refine ⟨v6, z, hWRz, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [ffin.1, ar0, w3r0]
+      · rw [ffin.1, ar1, w3r1]; exact Nat.mul_div_cancel _ hw0
+      · rw [ffin.2.2.1, ahb, w3f.2.1]
+      · rw [ffin.2.1, ah, w3f.1]
+      · rw [ffin.2.2.2.1, asp, w3f.2.2.1]
+      · rw [ffin.2.2.2.2.2, astk, w3f.2.2.2.2]
+    · intro h; omega
+  · have c3 : v3.c = true := by rw [cv3]; simp; omega
+    obtain ⟨v4, hv4⟩ : ∃ v, v = step3 (I3.bhi (ws + ss + 7)) v3 := ⟨_, rfl⟩
+    obtain ⟨v5, hv5⟩ : ∃ v, v = step3 (bb (I.movi 0 0)) v4 := ⟨_, rfl⟩
+    obtain ⟨v6, hv6⟩ : ∃ v, v = step3 (bb (I.movi 1 0)) v5 := ⟨_, rfl⟩
+    have pv4 : v4.s.pc = b + 2 + cs + 3 + (ws + ss + 7) := by simp [hv4, step3, c3, pv3]
+    have pv5 : v5.s.pc = b + 2 + cs + 3 + (ws + ss + 7) + 1 := by simp [hv5, step3, bb, step2, step, pv4]
+    have pv6 : v6.s.pc = b + 2 + cs + 3 + (ws + ss + 7) + 2 := by simp [hv6, step3, bb, step2, step, pv5]
+    have g4 : Steps3 P v3 v6 := by
+      have a1 : Steps3 P v3 v4 := by rw [hv4]; exact go1 _ _ pv3 (at_pc (hF 3 _ (by simp)) (by omega))
+      have a2 : Steps3 P v4 v5 := by rw [hv5]; exact go1 _ _ pv4 (at_pc (hT 1 _ (by simp)) (by omega))
+      have a3 : Steps3 P v5 v6 := by rw [hv6]; exact go1 _ _ pv5 (at_pc (hT 2 _ (by simp)) (by omega))
+      exact a1.trans (a2.trans a3)
+    have v6r : v6.s.r 0 = 0 ∧ v6.s.r 1 = 0 := by
+      simp [hv6, hv5, hv4, step3, bb, step2, step, St.set, c3]
+    have v6f : v6.h = y.h ∧ v6.hb = y.hb ∧ v6.sp = y.sp ∧ v6.s.stk = y.s.stk := by
+      simp [hv6, hv5, hv4, step3, bb, step2, step, c3, v3f.2.1, v3f.2.2.1, v3f.2.2.2.1, v3f.2.2.2.2.2]
+    refine ⟨v6, gy.trans (gv.trans g4), ?_, ?_, ?_⟩
+    · rw [pv6, hcsz]; omega
+    · intro h; omega
+    · intro _; exact ⟨v6r.1, v6r.2, v6f.2.1, v6f.1, v6f.2.2.1, v6f.2.2.2⟩
+
+/-- 数える段の末尾(`tot` へ結果の長さ `x12` を足す) -/
+theorem stkCntTail_ok (tot : Nat) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (stkCntTail tot)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 3 ∧ y.s.m tot = x.s.m tot + x.s.r 12 ∧
+      (∀ j, j ≠ tot → y.s.m j = x.s.m j) ∧ y.s.r 12 = x.s.r 12 ∧ y.s.r 11 = x.s.r 11 ∧
+      y.h = x.h ∧ y.hb = x.hb ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.ldr 9 tot)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (I3.addR 9 9 12) u1 := ⟨_, rfl⟩
+  obtain ⟨u3, hu3⟩ : ∃ v, v = step3 (bb (I.str 9 tot)) u2 := ⟨_, rfl⟩
+  have p1 : u1.s.pc = b + 1 := by simp [hu1, step3, bb, step2, step, hpc]
+  have p2 : u2.s.pc = b + 2 := by simp [hu2, step3, p1]
+  have p3 : u3.s.pc = b + 3 := by simp [hu3, step3, bb, step2, step, p2]
+  have g : Steps3 P x u3 := by
+    have a1 : Steps3 P x u1 := by rw [hu1]; exact go1 _ _ hpc (by simpa [stkCntTail] using hP 0 _ (by simp [stkCntTail]))
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ p1 (by simpa [stkCntTail] using hP 1 _ (by simp [stkCntTail]))
+    have a3 : Steps3 P u2 u3 := by rw [hu3]; exact go1 _ _ p2 (by simpa [stkCntTail] using hP 2 _ (by simp [stkCntTail]))
+    exact a1.trans (a2.trans a3)
+  refine ⟨u3, g, p3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [hu3, hu2, hu1, step3, bb, step2, step, St.set]
+  · intro j hj; simp [hu3, hu2, hu1, step3, bb, step2, step, St.set, hj]
+  · simp [hu3, hu2, hu1, step3, bb, step2, step, St.set]
+  · simp [hu3, hu2, hu1, step3, bb, step2, step, St.set]
+  all_goals simp [hu3, hu2, hu1, step3, bb, step2, step]
+
+set_option maxHeartbeats 1000000 in
+theorem stkWrBlk_ok (P : Array I3) (b sh w scur rp rl : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+    (hP : ∀ k z, (stkWrBlk sh scur rp rl)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
+    (hs : (x.s.m rp).toNat + (x.s.m rl).toNat * w < 2 ^ 64) (hd : (x.s.m scur).toNat + (x.s.m rl).toNat * w < 2 ^ 64)
+    (hdis : (x.s.m scur).toNat + (x.s.m rl).toNat * w ≤ (x.s.m rp).toNat ∨
+      (x.s.m rp).toNat + (x.s.m rl).toNat * w ≤ (x.s.m scur).toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 12 ∧ (y.s.m scur).toNat = (x.s.m scur).toNat + (x.s.m rl).toNat * w ∧
+      (∀ j, j ≠ scur → y.s.m j = x.s.m j) ∧
+      (∀ j, j < (x.s.m rl).toNat * w → y.hb ((x.s.m scur).toNat + j) = x.hb ((x.s.m rp).toNat + j)) ∧
+      (∀ k, (∀ j, j < (x.s.m rl).toNat * w → k ≠ (x.s.m scur).toNat + j) → y.hb k = x.hb k) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  unfold stkWrBlk at hP
+  obtain ⟨hA, hB⟩ := hP_split hP
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at hB
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.ldr 11 rp)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (bb (I.ldr 12 rl)) u1 := ⟨_, rfl⟩
+  have p1 : u1.s.pc = b + 1 := by simp [hu1, step3, bb, step2, step, hpc]
+  have p2 : u2.s.pc = b + 2 := by simp [hu2, step3, bb, step2, step, p1]
+  have g : Steps3 P x u2 := by
+    have a1 : Steps3 P x u1 := by rw [hu1]; exact go1 _ _ hpc (by simpa using hA 0 _ (by simp))
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ p1 (by simpa using hA 1 _ (by simp))
+    exact a1.trans a2
+  have r11 : u2.s.r 11 = x.s.m rp := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have r12 : u2.s.r 12 = x.s.m rl := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have m2 : u2.s.m = x.s.m := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have f2 : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.stk = x.s.stk := by
+    simp [hu2, hu1, step3, bb, step2, step]
+  obtain ⟨y, gy, py, ym, ymo, yb1, yb2, yh, ysp, ylr, ystk⟩ := copyBytes_ok P (b + 2) sh w scur hw hw0 hrd
+    (fun k z hk => hB k z hk) u2 p2 (by rw [r11, r12]; exact hs) (by rw [m2, r12]; exact hd) (by rw [m2, r11, r12]; exact hdis)
+  refine ⟨y, g.trans gy, by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [ym, m2, r12]
+  · intro j hj; rw [ymo j hj, m2]
+  · intro j hj
+    have := yb1 j (by rw [r12]; exact hj)
+    rw [m2, r11, f2.2.1] at this
+    exact this
+  · intro k hk
+    have := yb2 k (by intro j hj; rw [r12] at hj; rw [m2]; exact hk j hj)
+    rw [f2.2.1] at this
+    exact this
+  · rw [yh, f2.1]
+  · rw [ysp, f2.2.2.1]
+  · rw [ystk, f2.2.2.2]
+
+#print axioms stkSkel_ok
+#print axioms stkCntTail_ok
+#print axioms stkWrBlk_ok
+
 #print axioms stkPre_ok
 #print axioms stkPost_ok
 #print axioms stkCall_ok
