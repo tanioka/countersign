@@ -23,7 +23,8 @@ def fn_lines(lines, fn):
     """関数 `fn:` の本体の行(次の関数の前まで)。fn が None なら全体"""
     if fn is None: return lines
     st = next(i for i, l in enumerate(lines) if l.startswith(fn + ":"))
-    en = next((i for i in range(st + 1, len(lines)) if lines[i].lstrip().startswith(".global")), len(lines))
+    en = next((i for i in range(st + 1, len(lines))
+               if lines[i].lstrip().startswith(".global") or re.match(r"[A-Za-z_][A-Za-z0-9_.]*:", lines[i]) and not lines[i].startswith(".L")), len(lines))
     return lines[st:en]
 
 def body_of(lines):
@@ -221,6 +222,12 @@ CASES = [
     ("f : s t i ? (g s) (t ' 0) i\ng : s ? s s\nf `ab` `cd` 5\n", ["call", "chr", "int"]),
 ]
 
+# 2 段の呼び f→g→h: 呼ぶ側 f・g の呼びの前の実引数列と、呼ばれる側 g・h の枠を、実 asm と照合する
+NEST_CASES = [
+    ("f : s t ? (g s) t\ng : s ? (h s) s\nh : s ? s s\nf `ab` `cd`\n",
+     [("f", ["call", "str"]), ("g", ["call", "str"])], [("g", ["call", "str"]), ("h", ["str", "str"])]),
+]
+
 FRAME_CASES = [
     ("f : s t ? (g s) t\ng : s ? s s\nf `ab` `cd`\n", "f", ["call", "str"], "g", ["str", "str"]),
     ("f : s t ? s (g t)\ng : s ? s s\nf `ab` `cd`\n", "f", ["str", "call"], "g", ["str", "str"]),
@@ -240,6 +247,13 @@ def main():
             lines = compile_src(src, cs)
             call_site_check(lines, fk, fkinds)
             rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
+    for src, callers, frames in NEST_CASES:
+        for cs in ("ascii", "utf32"):
+            lines = compile_src(src, cs)
+            for fk, fkinds in callers:
+                assert call_site_check(lines, fk, fkinds) == 1, (fk, cs)
+            for gn, gkinds in frames:
+                rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
