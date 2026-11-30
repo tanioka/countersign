@@ -10148,6 +10148,34 @@ theorem flat_len (cs : List SCall) (obs : SItem → List (BitVec 8)) (hobs : ∀
   rw [map_obs_eq cs obs hobs, List.length_flatten, List.map_map]
   rfl
 
+/-- スタックの道の定数の整数の項の数える段(ascii): `mov x0,#n` + 綴り + `str x9,[c0]; str x12,[c1]` + 長さを足す 3 命令 = `cntBlk tot (BIt.int …)`。
+走らせると、`tot` に綴りの長さを足し、`c0`(綴りの先頭 `en - 長さ`)・`c1`(長さ)のセルを書き、綴りのバイトを `hb` の `[en - 長さ, en)` に書く。
+そのほかのセル・`h`・`sp`・`lr`・`stk` は変わらない -/
+theorem stkIntCnt_ok (tot c0 c1 en : Nat) (v : Int) (mu : Bool) (P : Array I3) (b : Nat)
+    (hP : ∀ k z, (cntBlk tot (BIt.int #[bb (I.movi 0 v)] c0 c1 en ⟨BitVec.ofInt 64 v, mu⟩))[k]? = some z → P[b + k]? = some z)
+    (hc0 : c0 ≠ tot) (hc1 : c1 ≠ tot) (hen1 : 21 ≤ en) (hen2 : en < 2 ^ 63)
+    (x : HSt) (hpc : x.s.pc = b)
+    (hT : (x.s.m tot).toNat + (spl ⟨BitVec.ofInt 64 v, mu⟩).length < 2 ^ 64) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (cntBlk tot (BIt.int #[bb (I.movi 0 v)] c0 c1 en ⟨BitVec.ofInt 64 v, mu⟩)).size ∧
+      (y.s.m tot).toNat = (x.s.m tot).toNat + (spl ⟨BitVec.ofInt 64 v, mu⟩).length ∧
+      (∀ j, j ≠ tot → y.s.m j = if j = c1 then BitVec.ofNat 64 (spl ⟨BitVec.ofInt 64 v, mu⟩).length else
+        if j = c0 then BitVec.ofNat 64 (en - (spl ⟨BitVec.ofInt 64 v, mu⟩).length) else x.s.m j) ∧
+      y.h = x.h ∧
+      y.hb = (fun k => if en - (spl ⟨BitVec.ofInt 64 v, mu⟩).length ≤ k ∧ k < en then
+        BitVec.ofNat 8 ((spl ⟨BitVec.ofInt 64 v, mu⟩).getD (k - (en - (spl ⟨BitVec.ofInt 64 v, mu⟩).length)) 0) else x.hb k) ∧
+      y.sp = x.sp ∧ y.s.lr = x.s.lr ∧ y.s.stk = x.s.stk := by
+  have h := cnt_okQ (fun _ => False) (fun _ => 0) tot P [BIt.int #[bb (I.movi 0 v)] c0 c1 en ⟨BitVec.ofInt 64 v, mu⟩] b
+    (by intro k z hz; apply hP k z; simpa [cntCode] using hz)
+    (by intro it hit; simp only [List.mem_singleton] at hit; subst hit; exact LdOk_Q _ _ _ (ldIntConst_ok c0 c1 en mu v))
+    (by intro k hk; exact absurd hk id)
+    (by intro ld cc c h; simp at h)
+    (by intro ld c0' c1' en' n h; simp only [List.mem_singleton, BIt.int.injEq] at h; obtain ⟨-, rfl, rfl, rfl, -⟩ := h; exact ⟨hc0, hc1, hen1, hen2⟩)
+    x hpc (by intro k hk; exact absurd hk id) (by simpa [cnt] using hT)
+  obtain ⟨y, g, ypc, ytot, ym, yh, yb, ysp, ylr, ystk⟩ := h
+  refine ⟨y, g, by simpa [cntCode] using ypc, by simpa [cnt] using ytot, ?_, yh, ?_, ysp, ylr, ystk⟩
+  · intro j hj; rw [ym j hj]; simp [ccUpd]
+  · rw [yb]; simp [hbUpd]
+
 /-- 呼び先の枠 `B` が、全体の命令列 `A ++ B ++ C` の中で `A.size` から置かれているなら、`B` の命令は `A.size + k` の位置にある(`hG`) -/
 theorem frame_in_prog (A B C : Array I3) (k : Nat) (z : I3) (h : B[k]? = some z) : (A ++ B ++ C)[A.size + k]? = some z := by
   have hk : k < B.size := by

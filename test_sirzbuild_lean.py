@@ -285,7 +285,7 @@ def stk_whole_check(lines, sh, fn="f"):
     tr = make_tr(ins, lab, set())
     def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
     tot = off(ins[1][0])
-    cnts = []; rps = []; i0 = 2; extra = []; scs = []; ncall = 0
+    cnts = []; rps = []; i0 = 2; extra = []; scs = []; ncall = 0; has_int = False
     GG = "G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none"
     while not ins[i0][0].startswith("ldr x9,"):
         if ins[i0][0].startswith("ldr x11,") and ins[i0 + 1][0].startswith("ldr x12,"):
@@ -295,6 +295,20 @@ def stk_whole_check(lines, sh, fn="f"):
             scs.append("{ isVar := true, lit := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
             cnts.append("varBlk %d %d %d" % (tot, rp, rl))
             i0 += 5
+            continue
+        if ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0].startswith("add x9, x29, #"):
+            # 定数の整数の項(`cntBlk` の `BIt.int`、ascii のみ): `mov x0,#n` + 綴り(`spellCode en`、20 命令)+ `str x9,[c0]; str x12,[c1]` + 長さを足す 3 命令
+            assert sh == 0, "utf32 の整数は ascii の綴りを広げる別の書く段"
+            n = int(ins[i0][0].split("#")[1]); en = int(ins[i0 + 1][0].split("#")[1])
+            e = i0 + 1 + 20 - 1 + 1                      # 綴りの終わりの次(`spellCode` は 20 命令で `mov x0,#n` の次から)
+            c0, c1 = off(ins[e][0]), off(ins[e + 1][0])
+            assert ins[e][0].startswith("str x9,") and ins[e + 1][0].startswith("str x12,")
+            assert [ins[e + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
+            assert off(ins[e + 2][0]) == tot and off(ins[e + 4][0]) == tot
+            has_int = True
+            cnts.append("cntBlk %d (BIt.int #[bb (I.movi 0 %d)] %d %d %d ⟨BitVec.ofInt 64 %d, false⟩)" % (tot, n, c0, c1, en, n))
+            rps.append((c0, c1))
+            i0 = e + 5
             continue
         if ins[i0][0].startswith("adrp x11,"):
             # 定数の文字列の項(`litBlk`): `adrp x11; add x11,:lo12; mov x12,#l` + 長さを足す 3 命令
@@ -337,8 +351,10 @@ def stk_whole_check(lines, sh, fn="f"):
     for a, _ in ins:
         if a in ("mov x29, sp",) or a.startswith("stp x29") or a.startswith("ldp x29"): continue
         assert not re.match(r"(mov|add|sub|ldr|and|lsl|lsr|mul|udiv|movz|movk|mvn|neg|csel|cneg) x29\b", a), "x29 を書く命令: " + a
-    return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
-        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + (
+    first = "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end)
+    if has_int: return first      # 整数の項の `SItem` はまだ無い(`stkFn_ok` の `cs` には載せない)
+    return first + (
         # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
         "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
             sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + "".join(extra) + struct_ex(scs, tot, scur, sdest, slim)
@@ -526,6 +542,10 @@ def main():
         # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
         sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
+        # 定数の整数の項の混在(`cntBlk` の `BIt.int`。ascii のみ): `(g s) 123 (h t)`
+        if cs == "ascii":
+            si = compile_src("f : s t ? (g s) 123 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+            rows.append(("stkwholeint", cs, stk_whole_check(si, 0)))
         # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
         sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
