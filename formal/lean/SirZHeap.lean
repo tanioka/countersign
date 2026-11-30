@@ -7073,6 +7073,19 @@ def FnEnv (args pre body : Array I3) (scur cap : Nat) (t : Int) (g : Nat) (P : A
   ∀ b, (∀ k z, (callSite args scur cap t)[k]? = some z → P[b + k]? = some z) →
     (Int.ofNat (b + args.size + 2) + t).toNat = g
 
+/-- 全体の並び(配置)から `FnEnv` を得る: 関数の全体が `g` にあり、呼び元の命令列が `b0` に(全体でただ 1 つ)あり、
+`bl` の相対距離 `t` が実際のラベル解決の値 `g - (b0 + args.size + 2)` ならよい。ここで `bl` の飛び先は仮定でなく配置から出る -/
+theorem FnEnv_of_layout (args pre body : Array I3) (scur cap : Nat) (t : Int) (g b0 : Nat) (P : Array I3)
+    (hF : ∀ k z, (fnFrame pre body)[k]? = some z → P[g + k]? = some z)
+    (ht : t = (g : Int) - ((b0 + args.size + 2 : Nat) : Int))
+    (huniq : ∀ b, (∀ k z, (callSite args scur cap t)[k]? = some z → P[b + k]? = some z) → b = b0) :
+    FnEnv args pre body scur cap t g P := by
+  refine ⟨hF, fun b hb => ?_⟩
+  rw [huniq b hb, ht]
+  have : Int.ofNat (b0 + args.size + 2) = ((b0 + args.size + 2 : Nat) : Int) := rfl
+  rw [this]
+  omega
+
 theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hEnv : Env P) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
     (items : List BIt) (b : Nat)
     (hP : ∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z)
