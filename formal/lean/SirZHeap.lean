@@ -8390,4 +8390,206 @@ theorem buildNestLeafArgsCalls_ok (P : Array I3) (sh tot scur sdest slim cap : N
 
 #print axioms buildNestLeafArgsCalls_ok
 
+
+/-! ### 任意の深さの入れ子の呼び(鎖): `f → g1 → g2 → … → gn`(`gn` は呼びを持たない)。各段 `callNestQ_ok` を 1 段ずつ重ねる -/
+
+/-- 鎖の 1 段(呼ばれる関数 1 つ)の名前と置き場: `tot`~`cap` は本体 `buildCode` のセル、`a`・`l` は仮引数のセル、
+`u2`・`v2` は次の段を呼ぶ実引数列 `argsCode a l u2 v2` の一時セル、`mt`・`mg` は次の段への `bl` の相対距離と次の段の置き場 -/
+structure NLv where
+  tot : Nat
+  scur : Nat
+  sdest : Nat
+  slim : Nat
+  cap : Nat
+  a : Nat
+  l : Nat
+  u2 : Nat
+  v2 : Nat
+  mt : Int
+  mg : Nat
+  items : List BIt
+
+/-- 鎖の段の前処理(`enter` のあとの仮引数の `str` と `str x8`・`str x15`) -/
+def NLv.pre (x : NLv) : Array I3 := #[bb (I.str 0 x.a), bb (I.str 1 x.l)] ++ #[bb (I.str 8 x.sdest), bb (I.str 15 x.slim)]
+/-- 鎖の段の本体 -/
+def NLv.body (sh : Nat) (x : NLv) : Array I3 := buildCode sh x.tot x.scur x.sdest x.slim x.cap x.items
+
+/-- 鎖(外側が先頭)の足跡: 各段の数の綴りの置き場の和 -/
+def FrC : List NLv → Nat → Prop
+  | [] => fun _ => False
+  | x :: rest => fun k => IntBuf x.items k ∨ FrC rest k
+
+/-- 鎖の入力の条件: 各段の `NestPr` を重ねたもの -/
+def PrC (sh : Nat) : List NLv → Nat → Prop
+  | [] => fun _ => True
+  | x :: rest => NestPr sh (FrC rest) (PrC sh rest) x.items
+
+/-- 段 `x` の本体から次の段 `y` を呼ぶ呼び先の在り処(次の段がなければ何も言わない) -/
+def EnvOf (sh : Nat) (x : NLv) : List NLv → Array I3 → Prop
+  | [] => fun _ => True
+  | y :: _ => FnEnv (argsCode x.a x.l x.u2 x.v2) y.pre (y.body sh) x.scur x.cap x.mt x.mg
+
+/-- 鎖の 1 段の仮定(`callNestQ_ok` の、その段のセル・項・足跡についての仮定。内側の足跡は `Frin`) -/
+structure NLvOk (sh : Nat) (V0 V1 : W) (x : NLv) (Frin : Nat → Prop) : Prop where
+  hL : ∀ it ∈ x.items, LdOkQ (fun k => k = x.a ∨ k = x.l) (fun k => if k = x.a then V0 else if k = x.l then V1 else 0) it
+  hSS : ∀ k, (k = x.a ∨ k = x.l) → k ≠ x.tot ∧ k ≠ x.scur ∧ k ≠ x.sdest ∧ k ≠ x.slim ∧ k ≠ x.cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ x.items → k ≠ cc) ∧
+    (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → k ≠ c0 ∧ k ≠ c1)
+  hTmb : ∀ j, (j = x.u2 ∨ j = x.v2) → j ≠ x.tot ∧ j ≠ x.scur ∧ j ≠ x.sdest ∧ j ≠ x.slim ∧ j ≠ x.cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ x.items → j ≠ cc) ∧
+    (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, (k = x.a ∨ k = x.l) → j ≠ k)
+  hal : x.a ≠ x.l
+  huv2 : x.u2 ≠ x.v2
+  hcell : x.tot ≠ x.slim ∧ x.tot ≠ x.sdest ∧ x.scur ≠ x.slim ∧ x.scur ≠ x.sdest
+  hcc : ∀ ld cc c, BIt.chr ld cc c ∈ x.items → cc ≠ x.tot ∧ cc ≠ x.scur ∧ cc ≠ x.slim ∧ cc ≠ x.sdest
+  hcapc : x.cap ≠ x.tot ∧ x.cap ≠ x.scur ∧ x.cap ≠ x.slim ∧ x.cap ≠ x.sdest
+  hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ x.items → cc ≠ x.cap
+  hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → c0 ≠ x.cap ∧ c1 ≠ x.cap
+  hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ x.items → ob.length = r * 2 ^ sh
+  hFs : ∀ ld s l, BIt.str ld s l ∈ x.items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Frin (s.toNat + j)
+  hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → ∀ k, en - 21 ≤ k → k < en → ¬ Frin k
+  hsrI : ∀ cl r ob sr, BIt.call cl r ob sr ∈ x.items → ∀ k v, sr k = some v → ¬ IntBuf x.items k
+  hnd : (ccs x.items).Nodup
+  hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → c0 ≠ x.tot ∧ c1 ≠ x.tot
+  his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → c0 ≠ x.scur ∧ c1 ≠ x.scur
+  hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → c0 ≠ x.slim ∧ c1 ≠ x.slim
+  hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → c0 ≠ x.sdest ∧ c1 ≠ x.sdest
+  hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ x.items → 21 ≤ en ∧ en < 2 ^ 63
+  hdj : IntDisj x.items
+  hsb : ∀ ld s l, BIt.str ld s l ∈ x.items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ x.items →
+    s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat
+  hne : x.sdest ≠ x.slim
+
+/-- 鎖全体の仮定: 各段の `NLvOk`、段の呼びの項が次の段への実引数列 `argsCode a l u2 v2` の呼びであること、
+次の段の結果の大きさ・内容との整合、`FnEnv` の連鎖 -/
+def ChainOk (sh : Nat) (V0 V1 : W) : List NLv → Prop
+  | [] => True
+  | x :: rest => NLvOk sh V0 V1 x (FrC rest) ∧ ChainOk sh V0 V1 rest ∧
+      (match rest with
+        | [] => ∀ cl r ob sr, BIt.call cl r ob sr ∉ x.items
+        | y :: rest' =>
+          (∀ cl r ob sr, BIt.call cl r ob sr ∈ x.items →
+            cl = callSite (argsCode x.a x.l x.u2 x.v2) x.scur x.cap x.mt ∧ r = tw y.items ∧
+            (∀ cl2 r2 ob2 sr2, BIt.call cl2 r2 ob2 sr2 ∈ y.items → ∀ k v, sr2 k = some v → sr k = some v) ∧
+            ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb y.items = ob) ∧
+          (∀ P, EnvOf sh x (y :: rest') P → EnvOf sh y rest' P))
+
+/-- 任意の深さの入れ子の呼びの契約: 鎖 `x :: rest` の先頭 `x` を呼ぶ呼び(呼び元の実引数列 `args` は `V0`・`V1` を `x0`・`x1` に置く)は、
+`FrC`・`PrC` のもとで `CallOkT` を満たす。段ごとに `callNestQ_ok` を使う帰納法 -/
+theorem callChain_ok (sh : Nat) (V0 V1 : W) (hsh : sh = 0 ∨ sh = 2) :
+    ∀ (rest : List NLv) (x : NLv), ChainOk sh V0 V1 (x :: rest) →
+    ∀ (args : Array I3) (scur' cap' : Nat) (Tmp SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
+      (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+        ∀ x' : HSt, x'.s.pc = b → (∀ k, SC k → x'.s.m k = MC k) → ∃ x'' : HSt, Steps3 P x' x'' ∧ x''.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x''.s.m j = x'.s.m j) ∧
+          x''.h = x'.h ∧ x''.hb = x'.hb ∧ x''.sp = x'.sp ∧ x''.s.stk = x'.s.stk ∧ x''.s.r 0 = V0 ∧ x''.s.r 1 = V1)
+      (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+      (hsub : ∀ cl r ob' sr', BIt.call cl r ob' sr' ∈ x.items → ∀ k v, sr' k = some v → sr k = some v)
+      (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb x.items = ob)
+      (hEI : ∀ P, FnEnv args x.pre (x.body sh) scur' cap' t g P → EnvOf sh x rest P),
+    CallOkT sh scur' cap' (FrC (x :: rest)) Tmp SC MC (FnEnv args x.pre (x.body sh) scur' cap' t g) (PrC sh (x :: rest))
+      (BIt.call (callSite args scur' cap' t) (tw x.items) ob sr) := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro x hC args scur' cap' Tmp SC MC hTs hTc t g hargs ob sr hsub hobsr hEI
+    obtain ⟨hx, -, hnc⟩ := hC
+    refine callNestQ_ok sh x.tot x.scur x.sdest x.slim x.cap x.a x.l V0 V1 (FrC []) (EnvOf sh x []) (PrC sh []) (fun j => j = x.u2 ∨ j = x.v2) hsh x.items
+      hx.hL hx.hSS hx.hTmb hx.hal hx.hcell hx.hcc hx.hcapc hx.hcapcc hx.hcapi ?_ hx.hob hx.hFs hx.hFi hx.hsrI hx.hnd hx.hit hx.his hx.hil hx.hid hx.hen hx.hdj hx.hsb hx.hne
+      ob sr hsub hobsr args scur' cap' Tmp SC MC hTs hTc t g hargs hEI
+    intro it hit'
+    cases it with
+    | call cl r ob' sr' => exact absurd hit' (hnc cl r ob' sr')
+    | _ => trivial
+  | cons y rest' ih =>
+    intro x hC args scur' cap' Tmp SC MC hTs hTc t g hargs ob sr hsub hobsr hEI
+    obtain ⟨hx, hrest, hcalls, hlink⟩ := hC
+    have hus : x.scur ≠ x.u2 ∧ x.scur ≠ x.v2 := ⟨fun h => (hx.hTmb x.u2 (Or.inl rfl)).2.1 h.symm, fun h => (hx.hTmb x.v2 (Or.inr rfl)).2.1 h.symm⟩
+    have huc : x.cap ≠ x.u2 ∧ x.cap ≠ x.v2 := ⟨fun h => (hx.hTmb x.u2 (Or.inl rfl)).2.2.2.2.1 h.symm, fun h => (hx.hTmb x.v2 (Or.inr rfl)).2.2.2.2.1 h.symm⟩
+    refine callNestQ_ok sh x.tot x.scur x.sdest x.slim x.cap x.a x.l V0 V1 (FrC (y :: rest')) (EnvOf sh x (y :: rest')) (PrC sh (y :: rest')) (fun j => j = x.u2 ∨ j = x.v2) hsh x.items
+      hx.hL hx.hSS hx.hTmb hx.hal hx.hcell hx.hcc hx.hcapc hx.hcapcc hx.hcapi ?_ hx.hob hx.hFs hx.hFi hx.hsrI hx.hnd hx.hit hx.his hx.hil hx.hid hx.hen hx.hdj hx.hsb hx.hne
+      ob sr hsub hobsr args scur' cap' Tmp SC MC hTs hTc t g hargs hEI
+    intro it hit'
+    cases it with
+    | call cl r ob' sr' =>
+      obtain ⟨h1, h2, h3, h4⟩ := hcalls cl r ob' sr' hit'
+      subst h1; subst h2
+      exact ih y hrest (argsCode x.a x.l x.u2 x.v2) x.scur x.cap (fun j => j = x.u2 ∨ j = x.v2) (fun k => k = x.a ∨ k = x.l)
+        (fun k => if k = x.a then V0 else if k = x.l then V1 else 0)
+        (fun h => h.elim (fun h' => hus.1 h') (fun h' => hus.2 h')) (fun h => h.elim (fun h' => huc.1 h') (fun h' => huc.2 h')) x.mt x.mg
+        (fun P b hP x0 hpc hS => argsQ_hargs x.a x.l x.u2 x.v2 V0 V1 hx.hal hx.huv2 P b hP x0 hpc hS) ob' sr' h3 h4 hlink
+    | _ => trivial
+
+#print axioms callChain_ok
+
+
+/-- 呼び元 `f` の本体全体の契約(任意の深さの入れ子): 呼び先が鎖 `g :: rest` の先頭のとき、`build_okQ` の結論を `callChain_ok` から導く。`buildNestLeafArgsCalls_ok` の一般化 -/
+theorem buildChainCalls_ok (P : Array I3) (sh tot scur sdest slim cap : Nat) (V0 V1 : W) (p q u v : Nat) (hpq : p ≠ q) (huv : u ≠ v)
+    (hsh : sh = 0 ∨ sh = 2) (lt : Int) (lg : Nat)
+    (g : NLv) (rest : List NLv) (hC : ChainOk sh V0 V1 (g :: rest))
+    (hEI : ∀ P', FnEnv (argsCode p q u v) g.pre (g.body sh) scur cap lt lg P' → EnvOf sh g rest P')
+    (hEnv : FnEnv (argsCode p q u v) g.pre (g.body sh) scur cap lt lg P)
+    (items : List BIt)
+    (b : Nat)
+    (hcalls : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items →
+      cl = callSite (argsCode p q u v) scur cap lt ∧ r = tw g.items ∧
+      (∀ cl2 r2 ob2 sr2, BIt.call cl2 r2 ob2 sr2 ∈ g.items → ∀ k v, sr2 k = some v → sr k = some v) ∧
+      ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb g.items = ob)
+    (hP : ∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = p ∨ k = q) (fun k => if k = p then V0 else if k = q then V1 else 0) it)
+    (hSS : ∀ k, (k = p ∨ k = q) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hTmb : ∀ j, (j = u ∨ j = v) → j ≠ tot ∧ j ≠ scur ∧ j ≠ sdest ∧ j ≠ slim ∧ j ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → j ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, (k = p ∨ k = q) → j ≠ k))
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * (2 ^ sh) → ¬ FrC (g :: rest) (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ FrC (g :: rest) k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (x : HSt)
+    (hpc : x.s.pc = b)
+    (hxS : ∀ k, (k = p ∨ k = q) → x.s.m k = (if k = p then V0 else if k = q then V1 else 0))
+    (hrK : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → r ≤ (x.s.m slim).toNat - cnt items)
+    (hFd : ∀ j, j < tw items * (2 ^ sh) → ¬ FrC (g :: rest) ((x.s.m sdest).toNat + j))
+    (hFc : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ FrC (g :: rest) k ∧ ∀ j, j < tw items * (2 ^ sh) → k ≠ (x.s.m sdest).toNat + j)
+    (hsr : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → hbUpd items x.hb k = v)
+    (hPr : ∀ D, (x.s.m sdest).toNat ≤ D → D ≤ (x.s.m sdest).toNat + tw items * (2 ^ sh) → PrC sh (g :: rest) D)
+    (hD : (x.s.m sdest).toNat + (tw items + 1) * (2 ^ sh) < 2 ^ 64)
+    (hdis : ∀ ld s l, BIt.str ld s l ∈ items → s.toNat + l.toNat * (2 ^ sh) < 2 ^ 64 ∧
+        ((x.s.m sdest).toNat + tw items * (2 ^ sh) ≤ s.toNat ∨ s.toNat + l.toNat * (2 ^ sh) ≤ (x.s.m sdest).toNat))
+    (hfr : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items →
+        (x.s.m sdest).toNat + tw items * (2 ^ sh) ≤ en - 21 ∨ en ≤ (x.s.m sdest).toNat)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * (2 ^ sh) ≤ en - 21 ∨ en ≤ s.toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (buildCode sh tot scur sdest slim cap items).size ∧
+      (cnt items ≤ (x.s.m slim).toNat → y.s.r 0 = x.s.m sdest ∧ (y.s.r 1).toNat = tw items ∧
+        (∀ j, j < tw items * (2 ^ sh) → (outB sh x.hb items)[j]? = some (y.hb ((x.s.m sdest).toNat + j))) ∧
+        (∀ k, (∀ j, j < tw items * (2 ^ sh) → k ≠ (x.s.m sdest).toNat + j) → ¬ FrC (g :: rest) k → y.hb k = hbUpd items x.hb k)) ∧
+      ((x.s.m slim).toNat < cnt items → y.s.r 0 = 0 ∧ y.s.r 1 = 0 ∧ y.hb = hbUpd items x.hb) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk  := by
+  have hus : scur ≠ u ∧ scur ≠ v := ⟨fun h => (hTmb u (Or.inl rfl)).2.1 h.symm, fun h => (hTmb v (Or.inr rfl)).2.1 h.symm⟩
+  have huc : cap ≠ u ∧ cap ≠ v := ⟨fun h => (hTmb u (Or.inl rfl)).2.2.2.2.1 h.symm, fun h => (hTmb v (Or.inr rfl)).2.2.2.2.1 h.symm⟩
+  refine build_okQ (fun k => k = p ∨ k = q) (fun k => if k = p then V0 else if k = q then V1 else 0) P sh (2 ^ sh) tot scur sdest slim cap
+    (FrC (g :: rest)) (fun P => FnEnv (argsCode p q u v) g.pre (g.body sh) scur cap lt lg P)
+    (PrC sh (g :: rest)) (fun j => j = u ∨ j = v) hEnv rfl hsh items b hP hL hSS hTmb hcell hcc hcapc hcapcc hcapi ?_ hob hFs hFi hnd hit his hil hid hen hdj x hpc hxS hrK hFd hFc hsr hPr hD hdis hfr hsb
+  intro it hit'
+  cases it with
+  | call cl r ob' sr' =>
+    obtain ⟨h1, h2, h3, h4⟩ := hcalls cl r ob' sr' hit'
+    subst h1; subst h2
+    exact callChain_ok sh V0 V1 hsh rest g hC (argsCode p q u v) scur cap (fun j => j = u ∨ j = v) (fun k => k = p ∨ k = q)
+      (fun k => if k = p then V0 else if k = q then V1 else 0)
+      (fun h => h.elim (fun h' => hus.1 h') (fun h' => hus.2 h')) (fun h => h.elim (fun h' => huc.1 h') (fun h' => huc.2 h')) lt lg
+      (fun P b hP x hpc hS => argsQ_hargs p q u v V0 V1 hpq huv P b hP x hpc hS) ob' sr' h3 h4 hEI
+  | _ => trivial
+
+#print axioms buildChainCalls_ok
+
 end SirZH
