@@ -183,7 +183,7 @@ def lean_text(lines, kinds, fn=None):
         else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
     return sh, tot, scur, sdest, slim, (cap if hc else tot), "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
 
-def frame_text(lines, fn, kinds):
+def frame_text(lines, fn, kinds, nlv=False):
     """呼ばれる関数 `fn` の枠全体(`fnFrame`): `enter`(`stp x29,x30` + `mov x29,sp`)・仮引数の `str`・`str x8`・`str x15`・本体・`leave`(`ldp`)・`ret`。
 `fnFrame ev' body = #[enter] ++ (ev' ++ (body ++ #[leave, ret]))` を本物の並びと比べる"""
     sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
@@ -199,6 +199,13 @@ def frame_text(lines, fn, kinds):
     assert ls[-2].startswith("ldp x29, x30, [sp], #") and ls[-1] == "ret", ls[-2:]
     ex = "fnFrame (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (buildCode %d %d %d %d %d %d %s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]" % (
         ", ".join(ev), sdest, slim, sh, tot, scur, sdest, slim, cap, its, ", ".join(ev), sdest, slim, got)
+    if nlv:
+        # 呼び先の鎖の 1 段 `NLv`(`stkFn_ok` の `c.G`)の枠 `fnFrame G.pre (G.body sh)` が実 asm の呼ばれる関数の全体と一致する
+        assert len(ev) == 2 and ev[0].startswith("bb (I.str 0 ") and ev[1].startswith("bb (I.str 1 "), ev
+        a_c, l_c = int(ev[0].split()[-1].rstrip(")")), int(ev[1].split()[-1].rstrip(")"))
+        G = "(⟨%d, %d, %d, %d, %d, %d, %d, 0, 0, 0, 0, %s⟩ : NLv)" % (tot, scur, sdest, slim, cap, a_c, l_c, its)
+        rhs = ex.split(" = ", 1)[1]
+        ex = "fnFrame (NLv.pre %s) (NLv.body %d %s) = %s" % (G, sh, G, rhs)
     return ex
 
 def call_site_check(lines, fn, kinds):
@@ -398,7 +405,10 @@ def main():
     for cs in ("ascii", "utf32"):
         for ex in stk_block_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2):
             rows.append(("stkblock", cs, ex))
-        rows.append(("stkwhole", cs, stk_whole_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2)))
+        sl = compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwhole", cs, stk_whole_check(sl, 0 if cs == "ascii" else 2)))
+        for gn in ("g", "h"):
+            rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
