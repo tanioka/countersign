@@ -7086,6 +7086,33 @@ theorem FnEnv_of_layout (args pre body : Array I3) (scur cap : Nat) (t : Int) (g
   rw [this]
   omega
 
+/-- 再帰の呼びの契約(深さについての帰納法): 呼び先の本体が自分を呼ぶとき、深さ `d` の呼びの契約 `CallOkT … (Pr d) (it d)` は、
+それより浅い呼び(`d' < d`)の契約から出る(`hstep`)。`hstep` は `callNestQ_ok` が、内側の呼びの契約 `hCO` から外側の呼びの契約を導く形そのもの
+(内側の `Pr`・`it` が `Pr d'`・`it d'`、外側が `Pr d`・`it d`)。`Pr d` は「深さ `d` 以下で止まる」入力の条件にあたり、
+`hbase` のように最も浅い所は内側の呼びを使わない。これで、再帰の呼びの契約は `hstep` を示せば全部の深さで成り立つ。 -/
+theorem callRec_ok (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Prop)
+    (Pr : Nat → Nat → Prop) (it : Nat → BIt)
+    (hstep : ∀ d, (∀ d', d' < d → CallOkT sh scur cap Fr Tmp S M0 Env (Pr d') (it d')) →
+      CallOkT sh scur cap Fr Tmp S M0 Env (Pr d) (it d)) :
+    ∀ d, CallOkT sh scur cap Fr Tmp S M0 Env (Pr d) (it d) := by
+  intro d
+  induction d using Nat.strongRecOn with
+  | _ d ih => exact hstep d ih
+
+/-- 深さについて単調な `Pr`(`Pr d' → Pr d`、`d' ≤ d`)なら、深さ `d` の契約は `d' ≤ d` の入力にも使える(`CallOk_mono` の深さ版) -/
+theorem callRec_mono (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Prop)
+    (Pr : Nat → Nat → Prop) (it : BIt) (d d' : Nat) (hPr : ∀ m, Pr d' m → Pr d m)
+    (h : CallOkT sh scur cap Fr Tmp S M0 Env (Pr d) it) :
+    CallOkT sh scur cap Fr Tmp S M0 Env (Pr d') it := by
+  cases it with
+  | call cl r ob sr =>
+      simp only [CallOkT] at h ⊢
+      intro P b hE hP x hpc hPr' hsr hr hob hS
+      exact h P b hE hP x hpc (hPr _ hPr') hsr hr hob hS
+  | str ld s l => simp only [CallOkT]
+  | chr ld cc c => simp only [CallOkT]
+  | int ld c0 c1 en n => simp only [CallOkT]
+
 theorem build_ok (P : Array I3) (sh w tot scur sdest slim cap : Nat) (Fr : Nat → Prop) (Env : Array I3 → Prop) (Pr : Nat → Prop) (hEnv : Env P) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
     (items : List BIt) (b : Nat)
     (hP : ∀ k z, (buildCode sh tot scur sdest slim cap items)[k]? = some z → P[b + k]? = some z)
