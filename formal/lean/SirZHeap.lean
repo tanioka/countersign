@@ -6354,7 +6354,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
           obtain ⟨⟨hrK, hobl⟩, hsrx⟩ := hCR cl r ob sr (List.mem_cons_self ..)
           simp only [CallOkT] at hCO
           have hnT : ¬ Tmp scur := fun h => (hTm scur h).1 rfl
-          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b (hE b (le_refl b) (by rw [wrCode_size]; simp [wrBlk]; omega)) hl1 x hpc (hPr _ (by omega) (by omega)) hsrx hrK hobl hxS
+          obtain ⟨y1, g1, p1, r1, ob1, fr1, m1, h1, sp1, k1⟩ := hCO P b (hE b (Nat.le_refl b) (by rw [wrCode_size]; simp [wrBlk]; omega)) hl1 x hpc (hPr _ (by omega) (by omega)) hsrx hrK hobl hxS
           have hcn : tw (BIt.call cl r ob sr :: rest) = r + tw rest := rfl
           rw [hcn] at hD hdis
           have hm2 : (r + tw rest) * w = r * w + tw rest * w := Nat.add_mul ..
@@ -7085,8 +7085,9 @@ theorem FnEnvOn_of_layout (args pre body : Array I3) (scur cap : Nat) (t : Int) 
     EnvOn (FnEnv args pre body scur cap t g) P lo hi := by
   intro b h1 h2
   refine ⟨hF, fun hb => ?_⟩
-  rw [huniq b h1 h2 hb]
-  exact (FnEnv_of_layout args pre body scur cap t g b0 P hF ht).2 hb
+  have e := huniq b h1 h2 hb
+  cases e
+  exact (FnEnv_of_layout args pre body scur cap t g _ P hF ht).2 hb
 
 /-- 再帰の呼びの契約(深さについての帰納法): 呼び先の本体が自分を呼ぶとき、深さ `d` の呼びの契約 `CallOkT … (Pr d) (it d)` は、
 それより浅い呼び(`d' < d`)の契約から出る(`hstep`)。`hstep` は `callNestQ_ok` が、内側の呼びの契約 `hCO` から外側の呼びの契約を導く形そのもの
@@ -7398,7 +7399,7 @@ theorem callLeafQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
   refine callFnQ_ok sh scur' cap' (IntBuf items) (LeafPr sh items) Tmp SC MC hTs hTc (fun _ _ => True) (fun v0 v1 => v0 = V0 ∧ v1 = V1) args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)])
     (buildCode sh tot scur sdest slim cap items) t g (tw items) ob sr sdest slim
     (fun x2 => BuildGood sh sdest slim (fun _ => False) (fun _ => True) items x2 ∧ ∀ k, (k = a ∨ k = l) → x2.s.m k = (if k = a then V0 else if k = l then V1 else 0)) hargs
-    (preMem_ok a l sdest slim V0 V1 hal (fun h => (hSS a (Or.inl rfl)).2.2.1 h) (fun h => (hSS a (Or.inl rfl)).2.2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.2.1 h) hne (LeafPr sh items) (tw items) _ ?_ g) (fun _ _ _ _ _ => trivial) ?_
+    (preMem_ok a l sdest slim V0 V1 hal (fun h => (hSS a (Or.inl rfl)).2.2.1 h) (fun h => (hSS a (Or.inl rfl)).2.2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.1 h) (fun h => (hSS l (Or.inr rfl)).2.2.2.1 h) hne (LeafPr sh items) (tw items) _ ?_ g) (fun _ _ _ _ _ _ => trivial) ?_
   · intro x2 hP _ hA hB
     obtain ⟨p1, p2, p3⟩ := hP
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, p1, p2, p3⟩, ?_⟩
@@ -7443,11 +7444,11 @@ def NestPr (sh : Nat) (Frin : Nat → Prop) (Prin : Nat → Prop) (items : List 
 /-- 呼びの契約の単調性: 足跡を広げ(`Fr ⊆ Fr'`)、在り処・入口の条件を強めて(`Env' → Env`・`Pr' → Pr`)も契約は保たれる。
 別の呼び先への呼びが混ざるときは、足跡を和・在り処と入口の条件を積にとって揃える -/
 theorem CallOk_mono (sh scur cap : Nat) (Fr Fr' : Nat → Prop) (Env Env' : Array I3 → Nat → Prop) (Pr Pr' : Nat → Prop)
-    (hF : ∀ k, Fr k → Fr' k) (hE : ∀ P, Env' P → Env P) (hP : ∀ D, Pr' D → Pr D) :
+    (hF : ∀ k, Fr k → Fr' k) (hE : ∀ P b, Env' P b → Env P b) (hP : ∀ D, Pr' D → Pr D) :
     ∀ it, CallOk sh scur cap Fr Env Pr it → CallOk sh scur cap Fr' Env' Pr' it
   | .call cl r ob sr, h => by
     intro P b hEn hcl x hpc hPr hsr hr hob hS
-    obtain ⟨y, gy, py, r1, ob1, fr1, m1, h1, sp1, k1⟩ := h P b (hE P hEn) hcl x hpc (hP _ hPr) hsr hr hob hS
+    obtain ⟨y, gy, py, r1, ob1, fr1, m1, h1, sp1, k1⟩ := h P b (hE P b hEn) hcl x hpc (hP _ hPr) hsr hr hob hS
     exact ⟨y, gy, py, r1, ob1, fun k hk hnk => fr1 k hk (fun h => hnk (hF k h)), m1, h1, sp1, k1⟩
   | .str .., _ => trivial
   | .chr .., _ => trivial
@@ -7457,13 +7458,13 @@ theorem CallOk_mono (sh scur cap : Nat) (Fr Fr' : Nat → Prop) (Env Env' : Arra
 /-- 2 つの呼び先を持つ呼び元の契約: 片方の呼び先の契約は、足跡の和・在り処と入口の条件の積の契約に持ち上がる -/
 theorem CallOk_join_left (sh scur cap : Nat) (Fr1 Fr2 : Nat → Prop) (Env1 Env2 : Array I3 → Nat → Prop) (Pr1 Pr2 : Nat → Prop) (it : BIt)
     (h : CallOk sh scur cap Fr1 Env1 Pr1 it) :
-    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P => Env1 P ∧ Env2 P) (fun D => Pr1 D ∧ Pr2 D) it :=
-  CallOk_mono sh scur cap Fr1 _ Env1 _ Pr1 _ (fun k h => Or.inl h) (fun P h => h.1) (fun D h => h.1) it h
+    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P b => Env1 P b ∧ Env2 P b) (fun D => Pr1 D ∧ Pr2 D) it :=
+  CallOk_mono sh scur cap Fr1 _ Env1 _ Pr1 _ (fun k h => Or.inl h) (fun P b h => h.1) (fun D h => h.1) it h
 
 theorem CallOk_join_right (sh scur cap : Nat) (Fr1 Fr2 : Nat → Prop) (Env1 Env2 : Array I3 → Nat → Prop) (Pr1 Pr2 : Nat → Prop) (it : BIt)
     (h : CallOk sh scur cap Fr2 Env2 Pr2 it) :
-    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P => Env1 P ∧ Env2 P) (fun D => Pr1 D ∧ Pr2 D) it :=
-  CallOk_mono sh scur cap Fr2 _ Env2 _ Pr2 _ (fun k h => Or.inr h) (fun P h => h.2) (fun D h => h.2) it h
+    CallOk sh scur cap (fun k => Fr1 k ∨ Fr2 k) (fun P b => Env1 P b ∧ Env2 P b) (fun D => Pr1 D ∧ Pr2 D) it :=
+  CallOk_mono sh scur cap Fr2 _ Env2 _ Pr2 _ (fun k h => Or.inr h) (fun P b h => h.2) (fun D h => h.2) it h
 
 #print axioms CallOk_mono
 /-- 定数の読み込み: 文字列の先頭・長さを `movi x11, #a; movi x12, #l` で置く読み込みは `LdOk`(状態に依らない) -/
@@ -7513,7 +7514,6 @@ theorem ldIntConst_ok (c0 c1 en : Nat) (mu : Bool) (n : Int) :
 #print axioms ldStrMem_ok
 #print axioms ldChrMem_ok
 #print axioms ldIntMem_ok
-#print axioms buildBody_ok
 #print axioms CallCtx_step
 #print axioms IntCtx_stepF
 #print axioms hasCall_of_mem
