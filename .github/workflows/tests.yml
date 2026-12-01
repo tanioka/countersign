@@ -53,6 +53,50 @@ jobs:
           python3 test_spec1117.py
           python3 test_laws.py | tail -20
 
+  # Lean の証明(formal/lean/ の 5 ファイル)を毎回かならず検査する job。Lean の版は formal/lean/lean-toolchain で固定する。
+  # 下の `each` の中の Lean の試験は、lean が無いと「飛ばして正常終了」するので、それだけでは証明を検査した証拠にならない。
+  # ここでは SIRZ_REQUIRE_LEAN=1 で「飛ばす」を失敗にし、`sorry`(sorryAx)が残っていても失敗にする。
+  lean:
+    name: lean (固定した版で 5 ファイルをコンパイル + Lean の試験)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+        run: |
+          set -euo pipefail
+          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
+          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
+          mkdir -p "$HOME/lean"
+          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
+      - name: 5 つの Lean ファイルをコンパイル(エラー・sorry があれば失敗)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/olean
+          export LEAN_PATH=/tmp/olean
+          cd formal/lean
+          ls *.lean | sort > /tmp/lean_files.txt
+          test "$(wc -l < /tmp/lean_files.txt)" = 5
+          for f in SirZ SirZAsm SirZCall SirZBridge SirZHeap; do
+            lean -o "/tmp/olean/$f.olean" "$f.lean" 2>&1 | tee "/tmp/$f.log"
+            if grep -Eq "declaration uses .sorry.|sorryAx" "/tmp/$f.log"; then echo "$f: sorry が残っている"; exit 1; fi
+          done
+      - name: Lean の試験(飛ばさない)
+        env:
+          SIRZ_REQUIRE_LEAN: "1"
+          SIRZ_OLEAN: /tmp/olean
+        run: |
+          set -euo pipefail
+          export SIRZ_LEAN="$HOME/lean/bin/lean"
+          for t in test_sirz_lean test_sirzc_lean test_sirzasm_compile test_sirzbuild_lean test_sirzspell_lean; do
+            echo "== $t"; python3 "$t.py"
+          done
+
   list:
     runs-on: ubuntu-latest
     timeout-minutes: 5

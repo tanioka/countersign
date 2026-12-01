@@ -83,7 +83,7 @@ def sh : I → String
   | .msub d a b c => s!"msub {d} {a} {b} {c}" | .csel d a b c => s!"csel {d} {a} {b} {shc c}"
   | .bc c t => s!"bc {shc c} {t}" | .b t => s!"b {t}" | .movi d n => s!"movi {d} {n}" | .str a k => s!"str {a} {k}" | .ldr d k => s!"ldr {d} {k}" | .neg d a => s!"neg {d} {a}"
 def sh2 : I2 → String
-  | .base i => sh i | .enter => "enter" | .leave => "leave" | .bl t => s!"bl {t}" | .ret => "ret" | .bk t => s!"bk {t}" | .jmp t => s!"jmp {t}"
+  | .base i => sh i | .enter => "enter" | .leave => "leave" | .bl t => s!"bl {t}" | .ret => "ret" | .bk t => s!"bk {t}" | .jmp t => s!"jmp {t}" | .alloca => "alloca"
 def sh2b : I2 → String
   | .bl _ => "bl 0" | i => sh2 i
 def outc (p : Array I2) : IO Unit := IO.println (String.intercalate ";" (p.toList.map sh2b))
@@ -179,7 +179,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
 
 def main(n=60, seed=1):
-    if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 0
+    if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     rnd = random.Random(seed)
     trees = [gen(rnd, rnd.randrange(1, 4)) for _ in range(n)]
     conds = [gen_cn(rnd, rnd.randrange(1, 4)) for _ in range(n)]

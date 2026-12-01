@@ -40,7 +40,7 @@ def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
     exe = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
-    if not exe: print("lean が無いので飛ばす"); return 0
+    if not exe: print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed)
     terms = [gen(r, r.randint(1, 4)) for _ in range(n)]
     py = []
