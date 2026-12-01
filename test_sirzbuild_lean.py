@@ -509,7 +509,7 @@ FRAME_CASES = [
 ]
 
 def main():
-    if not LEAN: print("lean が無いので飛ばす"); return 0
+    if not LEAN: print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     rows = []
     for src, kinds in CASES:
         for cs in ("ascii", "utf32"):

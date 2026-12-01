@@ -65,7 +65,7 @@ def to_lean(block):
     return en, "#[" + ", ".join(out) + "]"
 
 def main():
-    if not LEAN: print("lean が無いので飛ばす"); return 0
+    if not LEAN: print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     rows = []
     for src in CASES:
         en, arr = to_lean(spell_block(compile_src(src)))

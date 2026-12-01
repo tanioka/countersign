@@ -179,7 +179,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
 
 def main(n=60, seed=1):
-    if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 0
+    if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     rnd = random.Random(seed)
     trees = [gen(rnd, rnd.randrange(1, 4)) for _ in range(n)]
     conds = [gen_cn(rnd, rnd.randrange(1, 4)) for _ in range(n)]
