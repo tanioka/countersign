@@ -11852,4 +11852,78 @@ theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
     hP hE hpc
   exact key
 
+/-! ### 具体の配置で閉じる: `exCaller_ok` の配置の仮定(`hF`・`huniq1`・`huniq2`・`hP`・`hE`)を具体の `P` で埋める -/
+
+/-- 「列 `A` が `P` の位置 `b` に載っている」は、`A` の長さ未満の各位置の比較と同じ(有限の確認に落とす) -/
+theorem sub_iff_lt (A P : Array I3) (b : Nat) :
+    (∀ k z, A[k]? = some z → P[b + k]? = some z) ↔ ∀ k, k < A.size → P[b + k]? = A[k]? := by
+  constructor
+  · intro h k hk
+    have : A[k]? = some A[k] := by simp [hk]
+    rw [this]; exact h k _ this
+  · intro h k z hz
+    have hk : k < A.size := by
+      rcases Nat.lt_or_ge k A.size with hk | hk
+      · exact hk
+      · have : A[k]? = none := by simp; omega
+        rw [this] at hz; exact absurd hz (by simp)
+    rw [h k hk]; exact hz
+
+/-- 具体の呼び元: `g = 52` に再帰する関数の枠を置き、深さ `n = 2` で 1 回呼ぶ。セルは 20〜30、`bl` の相対距離は `t = 33` -/
+def cl0 : SCall := exCall 52 2 24 25 26 27 28 29 30 33
+
+def code0 : Array I3 :=
+  stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [cl0.item]) (stkWrCode 0 21 [cl0.item])
+
+/-- 具体の全体の並び: 関数の本体のコード、`mov sp, x29`、再帰する関数の枠(位置 `52`) -/
+def P0 : Array I3 := code0 ++ #[I3.spMov 29] ++ fnFrame exPre exBody
+
+/-- 具体の配置で、`exCaller_ok` の配置の仮定を全部埋めた。残るのは入力のセルの値・置き場の余地・開始位置だけ -/
+theorem exCaller_closed (x0 : HSt) (K : Nat)
+    (hp0 : x0.s.m 24 = 0) (hq0 : x0.s.m 25 = BitVec.ofNat 64 2) (he1 : x0.s.m 28 = 1)
+    (hroom : K + (2 + 16) ≤ x0.sp.toNat) (hsp : x0.sp.toNat + (2 + 2) * (2 + 2) < 2 ^ 64)
+    (hdest : (x0.s.m 22).toNat + (2 + 1) ≤ K) (hpc : x0.s.pc = 0) :
+    ∃ y fin z : HSt, Steps3 P0 x0 z ∧ z.s.pc = 0 + code0.size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv 20 [cl0] x0 K (2 + 16) 0 y ∧ rdSrc y.hb 1 y.s.m ([cl0].map SCall.item) = ([cl0].map SCall.ob).flatten ∧
+      (sumN y.s.m ([cl0].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([cl0].map SCall.item) ∧
+        (∀ j, j < sumN y.s.m ([cl0].map SCall.item) * 1 → (([cl0].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
+      ((y.s.m 23).toNat < sumN y.s.m ([cl0].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P0[52 + k]? = some z := by
+    rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
+  have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item)))[k]? = some z → P0[0 + k]? = some z := by
+    rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
+  have hE : P0[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item))).size]? = some (I3.spMov 29) := by
+    unfold P0 code0 cl0; decide +kernel
+  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → P0[b' + k]? = some z) → b' = 79 := by
+    intro b' h1 h2 h
+    rw [sub_iff_lt] at h
+    have key : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+      unfold P0 code0 cl0; decide +kernel
+    have hB : exBody.size = 40 := by decide
+    have hPr : exPre.size = 4 := by decide
+    exact key b' (by omega) (by omega) h
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 cl0.args)[k]? = some z → P0[b' + k]? = some z) → b' = 2 := by
+    intro b' h
+    rw [sub_iff_lt] at h
+    have hb : b' < P0.size := by
+      rcases Nat.lt_or_ge b' P0.size with hc | hc
+      · exact hc
+      · have h0 := h 0 (by unfold stkCntBlk; simp [stkPreL]; omega)
+        have : P0[b' + 0]? = none := by simp; omega
+        rw [this] at h0
+        unfold cl0 at h0
+        simp [stkCntBlk, stkPreL, exCall, SCall.args] at h0
+    have key : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 cl0.args).size → P0[b' + k]? = (stkCntBlk 0 20 29 30 33 cl0.args)[k]?) → b' = 2 := by
+      unfold P0 code0 cl0; decide +kernel
+    exact key b' (by have : P0.size = 99 := by unfold P0 code0 cl0; decide +kernel
+                     omega) h
+  refine exCaller_ok 52 2 (by decide) 20 21 22 23 24 25 26 27 28 29 30 33 [cl0] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ P0 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
+    (by decide +kernel) hu2 hP hE hpc
+  · intro j hj; omega
+  · intro k hk; omega
+
+
 end SirZH
