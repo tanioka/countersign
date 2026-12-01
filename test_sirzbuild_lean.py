@@ -573,7 +573,9 @@ def main():
             rows.append(("stkwholeint", cs, stk_whole_check(si, 0)))
             # 整数の項が 2 つ(綴りの範囲 `hdD` が自明でない例): `(g s) 123 456 (h t)`
             si2 = compile_src("f : s t ? (g s) 123 456 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
-            rows.append(("stkwholeint2", cs, stk_whole_check(si2, 0)))
+            # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる(`stkwholevar2` と同じ)
+            rows.append(("stkwholeint2", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                         + stk_whole_check(si2, 0).replace(" := by rfl", " := by decide +kernel")))
         # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
         sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
