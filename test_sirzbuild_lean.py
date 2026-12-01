@@ -435,7 +435,19 @@ def chain_ex(lines, fn, kinds):
             "  have hit : ∀ it ∈ G.items, ∃ ld, it = BIt.str ld V0 V1 := by\n"
             "    intro it h; simp only [G, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact ⟨_, rfl⟩\n"
             "  exact ⟨fun hb h => strOb_outB %d hb0 V0 V1 G.items hit hb h, strOb_length %d hb0 V0 V1 G.items hit⟩\n") % (
-            G, sh, sh, sh, len(kinds), sh, len(kinds), sh, sh, sh)
+            G, sh, sh, sh, len(kinds), sh, len(kinds), sh, sh, sh) + (
+            # 実行時の算術の前提(`hd`・`hlen0`・`hBmax0`): `g` を呼ぶ呼び(`d = 項の数`・食う器は長さのコピー `v`)は、入力の長さ `V1 × 項の数 < 2^50` だけで満たされる
+            "example (x0 : HSt) (p q u v : Nat) (huv : u ≠ v) (V0 V1 : W) (hq : x0.s.m q = V1) (hb : V1.toNat * %d < 2 ^ 50) :\n"
+            "    let G := %s\n"
+            "    let c : SCall := { isVar := false, lit := false, isInt := false, la := 0, ll := 0, p := p, q := q, u := u, v := v, d := %d, els := [v], rp := 0, rl := 0, t := 0, g := 0, G := G, R := [], ob := [], sr := fun _ => none }\n"
+            "    c.d < 2 ^ 50 ∧ (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧\n"
+            "      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) ∧\n"
+            "    c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ %d + 15 ≤ 2 ^ 52 + 15 := by\n"
+            "  intro G c\n"
+            "  have hit : ∀ it ∈ c.G.items, ∃ ld, it = BIt.str ld V0 V1 := by\n"
+            "    intro it h; simp only [c, G, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact ⟨_, rfl⟩\n"
+            "  exact strCall_arith %d (by decide) x0 c %d V0 V1 v hit rfl rfl rfl (by show mEff p q u v x0 v = V1; simp [mEff, Ne.symm huv, hq]) (by omega) hb\n") % (
+            len(kinds), G, len(kinds), sh, sh, len(kinds))
 
 def stk_layout_ex(lines, fn="f"):
     """プログラム全体の並び(`hG`・`hg'`): 関数 `fn` の各呼び `bl X`(スタックの道)について、
