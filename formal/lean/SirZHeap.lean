@@ -7137,11 +7137,11 @@ theorem callRec_mono (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat →
 def condCall (k0 : Nat) (inner : Array I3) : Array I3 :=
   #[bb (I.ldr 9 k0), bb (I.movi 1 0), I3.cbzI 9 (inner.size + 1)] ++ inner
 
-theorem condCall_ok (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Nat → Prop)
+theorem condCall_ok (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → W) (Env Env' : Array I3 → Nat → Prop)
     (Pr : Nat → Prop) (k0 : Nat) (hk0 : S k0) (inner : Array I3) (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
-    (hEnv : ∀ P b, Env P b → Env P (b + 3))
+    (hEnv : ∀ P b, Env P b → (∀ k z, (condCall k0 inner)[k]? = some z → P[b + k]? = some z) → Env' P (b + 3))
     (hskip : M0 k0 = 0 → r = 0)
-    (hcont : M0 k0 ≠ 0 → CallOkT sh scur cap Fr Tmp S M0 Env Pr (BIt.call inner r ob sr)) :
+    (hcont : M0 k0 ≠ 0 → CallOkT sh scur cap Fr Tmp S M0 Env' Pr (BIt.call inner r ob sr)) :
     CallOkT sh scur cap Fr Tmp S M0 Env Pr (BIt.call (condCall k0 inner) r ob sr) := by
   intro P b hE hP x hpc hPr hsr hr hob hS
   have hp0 : P[b]? = some (bb (I.ldr 9 k0)) := by
@@ -7200,7 +7200,7 @@ theorem condCall_ok (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → 
     have fb : x3.hb = x.hb := by rw [e3]; exact fb2
     have fs : x3.sp = x.sp := by rw [e3]; exact fs2
     have fk : x3.s.stk = x.s.stk := by rw [e3]; exact fk2
-    obtain ⟨y, gy, ypc, yr1, yob, yhb, ym, yh, ysp, ystk⟩ := hcont hM P (b + 3) (hEnv P b hE)
+    obtain ⟨y, gy, ypc, yr1, yob, yhb, ym, yh, ysp, ystk⟩ := hcont hM P (b + 3) (hEnv P b hE hP)
       (fun k z hk => by have := hP (3 + k) z (by unfold condCall; rw [Array.getElem?_append_right (by simp)]; simpa using hk); simpa [Nat.add_assoc] using this)
       x3 pn (by rw [fm]; exact hPr) (fun k v h => by rw [fb]; exact hsr k v h) (by rw [fm]; exact hr) hob
       (fun k hk => by rw [fm]; exact hS k hk)
@@ -7796,7 +7796,7 @@ theorem callNestQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
 `enter`/`ret` は呼びごとに新しいセルの組(`m := 0`)を作り、戻りで呼び元のセルを戻すので、再帰の呼び先は呼び元の作業セルを壊さない
 (`hTmb` が言うのは内側の呼びの実引数の置き場 `Tmpin` が本体の作業セルに当たらないことだけ)。 -/
 theorem callSelfStep_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
-    (Frin : Nat → Prop) (Envin : Array I3 → Nat → Prop) (Prin : Nat → Prop) (Tmpin : Nat → Prop)
+    (Frin : Nat → Prop) (Envin Env' : Array I3 → Nat → Prop) (Prin : Nat → Prop) (Tmpin : Nat → Prop)
     (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
     (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
     (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
@@ -7811,11 +7811,11 @@ theorem callSelfStep_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : 
     (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
     (k0 : Nat) (hk0 : k0 = a ∨ k0 = l) (inner : Array I3)
     (hshape : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → cl = condCall k0 inner)
-    (hEnv3 : ∀ P b, Envin P b → Envin P (b + 3))
+    (hEnv3 : ∀ P b, Envin P b → (∀ k z, (condCall k0 inner)[k]? = some z → P[b + k]? = some z) → Env' P (b + 3))
     (hskip : ∀ r ob sr, BIt.call (condCall k0 inner) r ob sr ∈ items →
       ((if k0 = a then V0 else if k0 = l then V1 else 0) = 0 → r = 0))
     (hK : ∀ r ob sr, BIt.call (condCall k0 inner) r ob sr ∈ items → (if k0 = a then V0 else if k0 = l then V1 else 0) ≠ 0 →
-      CallOkT sh scur cap Frin Tmpin (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) Envin Prin (BIt.call inner r ob sr))
+      CallOkT sh scur cap Frin Tmpin (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) Env' Prin (BIt.call inner r ob sr))
     (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
     (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Frin (s.toNat + j))
     (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Frin k)
@@ -7847,7 +7847,7 @@ theorem callSelfStep_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : 
     | call cl r ob sr =>
         have hc := hshape cl r ob sr hit
         subst hc
-        exact condCall_ok sh scur cap Frin Tmpin _ _ Envin Prin k0 hk0 inner r ob sr hEnv3 (hskip r ob sr hit) (hK r ob sr hit)
+        exact condCall_ok sh scur cap Frin Tmpin _ _ Envin Env' Prin k0 hk0 inner r ob sr hEnv3 (hskip r ob sr hit) (hK r ob sr hit)
     | str ld s l' => simp only [CallOkT]
     | chr ld cc c => simp only [CallOkT]
     | int ld c0 c1 en n => simp only [CallOkT]
@@ -7862,6 +7862,227 @@ theorem callSelfRec_ok (K : Nat → Prop) (hstep : ∀ n, (n = 0 ∨ K n) → K 
   induction n with
   | zero => exact hstep 0 (Or.inl rfl)
   | succ m ih => exact hstep (m + 1) (Or.inr ih)
+
+deriving instance DecidableEq for I
+deriving instance DecidableEq for I2
+deriving instance DecidableEq for I3
+
+/-! ### 自己再帰する最小の関数の実例(`callSelfStep_ok`・`callSelfRec_ok` の前提を全部満たす)
+
+`g(a, l)`: 文字 `A`(65)を 1 つ書いてから、`l ≠ 0` なら `g(a, l - 1)` の結果を続ける(`l = 0` は内側の呼びを飛ばす)。呼びは `condCall l (callSite args …)`
+(実引数列 `args` = `ldr x0,[a]; ldr x1,[l]; sub x1,x1,#1`)。深さ `m` の呼びが返す器は `A` が `m` 個。
+命令列の配置(`exT = -35`、`condCall` の置き場所の一意性 `exUniq`)は `decide +kernel` で確かめる。前提の充足は任意の深さ `n`(`n + 1 < 2^64`)で
+`callSelfStep_ok` に渡して示す(`exStep`)。実 asm は再帰を出さないので、実 asm との照合は無い。 -/
+
+def exA : Nat := 1
+def exL : Nat := 2
+def exTot : Nat := 3
+def exScur : Nat := 4
+def exSd : Nat := 5
+def exSl : Nat := 6
+def exCap : Nat := 7
+def exCc : Nat := 8
+def exArgs : Array I3 := #[bb (I.ldr 0 exA), bb (I.ldr 1 exL), I3.subI 1 1 1]
+def exC : W := BitVec.ofNat 64 65
+def exLd : Array I3 := #[bb (I.movi 0 65)]
+def exSr : Nat → Option (BitVec 8) := fun _ => none
+def exT : Int := -35
+def exInner : Array I3 := callSite exArgs exScur exCap exT
+def exItems (r : Nat) (ob : List (BitVec 8)) : List BIt :=
+  [BIt.chr exLd exCc exC, BIt.call (condCall exL exInner) r ob exSr]
+def exPre : Array I3 := #[bb (I.str 0 exA), bb (I.str 1 exL)] ++ #[bb (I.str 8 exSd), bb (I.str 15 exSl)]
+def exBody : Array I3 := buildCode 0 exTot exScur exSd exSl exCap (exItems 0 [])
+theorem exBody_eq (r : Nat) (ob : List (BitVec 8)) : buildCode 0 exTot exScur exSd exSl exCap (exItems r ob) = exBody := rfl
+
+def exRO : Nat → Nat × List (BitVec 8)
+  | 0 => (0, [])
+  | n + 1 => (tw (exItems (exRO n).1 (exRO n).2), outB 0 (fun _ => 0) (exItems (exRO n).1 (exRO n).2))
+def exIt (n : Nat) : List BIt := exItems (exRO n).1 (exRO n).2
+def exM (n : Nat) : Nat → W := fun k => if k = exA then 0 else if k = exL then BitVec.ofNat 64 n else 0
+def exFr : Nat → Nat → Prop
+  | 0 => fun _ => False
+  | n + 1 => fun k => IntBuf (exIt n) k ∨ exFr n k
+def exPr : Nat → Nat → Prop
+  | 0 => fun _ => True
+  | n + 1 => NestPr 0 (exFr n) (exPr n) (exIt n)
+def exEnvF (g : Nat) : Array I3 → Nat → Prop := FnEnv exArgs exPre exBody exScur exCap exT g
+def exEnvW (g : Nat) : Array I3 → Nat → Prop := fun P b =>
+  (∀ k z, (fnFrame exPre exBody)[k]? = some z → P[g + k]? = some z) ∧
+  ((∀ k z, (condCall exL exInner)[k]? = some z → P[b + k]? = some z) → (Int.ofNat (b + 3 + exArgs.size + 2) + exT).toNat = g)
+
+theorem exIt_chr (n : Nat) (ld : Array I3) (cc : Nat) (c : W) (h : BIt.chr ld cc c ∈ exIt n) : cc = exCc := by
+  simp [exIt, exItems] at h; exact h.2.1
+theorem exIt_int (n : Nat) (ld : Array I3) (c0 c1 en : Nat) (m : IN) (h : BIt.int ld c0 c1 en m ∈ exIt n) : False := by
+  simp [exIt, exItems] at h
+theorem exIt_str (n : Nat) (ld : Array I3) (s l : W) (h : BIt.str ld s l ∈ exIt n) : False := by
+  simp [exIt, exItems] at h
+theorem exIt_call (n : Nat) (cl : Array I3) (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (h : BIt.call cl r ob sr ∈ exIt n) : cl = condCall exL exInner ∧ r = (exRO n).1 ∧ ob = (exRO n).2 ∧ sr = exSr := by
+  simp [exIt, exItems] at h; exact h
+
+theorem exRO_len : ∀ n, (exRO n).2.length = (exRO n).1 * 2 ^ 0 := by
+  intro n
+  cases n with
+  | zero => simp [exRO]
+  | succ m =>
+      have := outB_len 0 (fun _ => 0) (exIt m) (by
+        intro cl r ob sr h; obtain ⟨-, h2, h3, -⟩ := exIt_call m cl r ob sr h; subst h2; subst h3; exact exRO_len m)
+      simpa [exRO, exIt] using this
+
+theorem exFrame_size : (fnFrame exPre exBody).size = 47 := by decide
+theorem exUniq : ∀ j, j < 47 → (∀ k, k < 9 → j + k < 47 → (fnFrame exPre exBody)[j + k]? = (condCall exL exInner)[k]?) → 5 ≤ j → j = 27 := by
+  decide +kernel
+
+theorem exStep (g : Nat) (n : Nat) (hlt : n + 1 < 2 ^ 64) (hK : n = 0 ∨ (CallOkT 0 exScur exCap (exFr n) (fun _ => False) (fun k => k = exA ∨ k = exL) (exM n) (exEnvF g) (exPr n) (BIt.call exInner (exRO n).1 (exRO n).2 exSr))) :
+    CallOkT 0 exScur exCap (exFr (n + 1)) (fun _ => False) (fun k => k = exA ∨ k = exL) (exM (n + 1)) (exEnvF g) (exPr (n + 1))
+      (BIt.call exInner (exRO (n + 1)).1 (exRO (n + 1)).2 exSr) := by
+  refine callSelfStep_ok 0 exTot exScur exSd exSl exCap exA exL 0 (BitVec.ofNat 64 n) (exFr n) (exEnvW g) (exEnvF g) (exPr n) (fun _ => False) (Or.inl rfl) (exIt n)
+    ?hL ?hSS ?hTmb ?hal ?hcell ?hcc ?hcapc ?hcapcc ?hcapi exL (Or.inr rfl) exInner ?hshape ?hEnv3 ?hskip ?hK
+    ?hob ?hFs ?hFi ?hsrI ?hnd ?hit ?his ?hil ?hid ?hen ?hdj ?hsb ?hne (exRO (n + 1)).2 exSr ?hsub ?hobsr exArgs exScur exCap (fun _ => False) (fun k => k = exA ∨ k = exL) (exM (n + 1)) (fun h => h) (fun h => h) exT g ?hargs ?hEI
+  case hL =>
+    intro it hit
+    simp only [exIt, exItems, List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl
+    · intro P b hP x hpc hS
+      have hp : P[b]? = some (bb (I.movi 0 65)) := by simpa [exLd] using hP 0 (bb (I.movi 0 65)) (by simp [exLd])
+      refine ⟨step3 (bb (I.movi 0 65)) x, Steps3.go' _ b hpc hp (Steps3.refl _), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [bb, step3, step2, step, hpc, exLd, exC, St.set]
+    · trivial
+  case hSS =>
+    intro k hk
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rcases hk with rfl | rfl <;> decide
+    · rcases hk with rfl | rfl <;> decide
+    · rcases hk with rfl | rfl <;> decide
+    · rcases hk with rfl | rfl <;> decide
+    · rcases hk with rfl | rfl <;> decide
+    · intro ld cc c h; rw [exIt_chr n ld cc c h]; rcases hk with rfl | rfl <;> decide
+    · intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hTmb => intro j hj; exact hj.elim
+  case hal => decide
+  case hcell => decide
+  case hcc => intro ld cc c h; rw [exIt_chr n ld cc c h]; decide
+  case hcapc => decide
+  case hcapcc => intro ld cc c h; rw [exIt_chr n ld cc c h]; decide
+  case hcapi => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hshape => intro cl r ob sr h; exact (exIt_call n cl r ob sr h).1
+  case hFs => intro ld s l h; exact (exIt_str n ld s l h).elim
+  case hFi => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hsrI => intro cl r ob sr h k v hv; rw [(exIt_call n cl r ob sr h).2.2.2] at hv; simp [exSr] at hv
+  case hit => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case his => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hil => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hid => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hen => intro ld c0 c1 en m h; exact (exIt_int n ld c0 c1 en m h).elim
+  case hsb => intro ld s l h; exact (exIt_str n ld s l h).elim
+  case hne => decide
+  case hsub => intro cl r ob sr h k v hv; rw [(exIt_call n cl r ob sr h).2.2.2] at hv; exact hv
+  case hnd => simp [exIt, exItems, ccs]
+  case hdj => simp [exIt, exItems, IntDisj]
+  case hob =>
+    intro cl r ob sr h
+    obtain ⟨-, h2, h3, -⟩ := exIt_call n cl r ob sr h
+    subst h2; subst h3
+    exact exRO_len n
+  case hobsr =>
+    intro hb _
+    show outB 0 hb (exIt n) = outB 0 (fun _ => 0) (exIt n)
+    simp [exIt, exItems, outB, unitBytes]
+  case hskip =>
+    intro r ob sr h h0
+    obtain ⟨-, h2, -, -⟩ := exIt_call n _ r ob sr h
+    subst h2
+    simp [exL, exA] at h0
+    have h1 := congrArg BitVec.toNat h0
+    simp at h1
+    have : n = 0 := by omega
+    subst this
+    simp [exRO]
+  case hK =>
+    intro r ob sr h hne
+    obtain ⟨-, h2, h3, h4⟩ := exIt_call n _ r ob sr h
+    subst h2; subst h3; subst h4
+    rcases hK with h0 | hk
+    · subst h0; simp at hne
+    · exact hk
+  case hEnv3 =>
+    intro P b hW hP
+    exact ⟨hW.1, fun _ => hW.2 hP⟩
+  case hargs =>
+    intro P b hP x hpc hS
+    have p0 : P[b]? = some (bb (I.ldr 0 exA)) := by simpa [exArgs] using hP 0 (bb (I.ldr 0 exA)) (by simp [exArgs])
+    have p1 : P[b + 1]? = some (bb (I.ldr 1 exL)) := by simpa [exArgs] using hP 1 (bb (I.ldr 1 exL)) (by simp [exArgs])
+    have p2 : P[b + 2]? = some (I3.subI 1 1 1) := by simpa [exArgs] using hP 2 (I3.subI 1 1 1) (by simp [exArgs])
+    obtain ⟨x1, hx1⟩ : ∃ v, v = step3 (bb (I.ldr 0 exA)) x := ⟨_, rfl⟩
+    obtain ⟨x2, hx2⟩ : ∃ v, v = step3 (bb (I.ldr 1 exL)) x1 := ⟨_, rfl⟩
+    obtain ⟨x3, hx3⟩ : ∃ v, v = step3 (I3.subI 1 1 1) x2 := ⟨_, rfl⟩
+    have q1 : x1.s.pc = b + 1 := by simp [hx1, bb, step3, step2, step, hpc]
+    have q2 : x2.s.pc = b + 2 := by simp [hx2, bb, step3, step2, step, q1]
+    have ha := hS exA (Or.inl rfl)
+    have hl := hS exL (Or.inr rfl)
+    simp [exM, exA, exL] at ha hl
+    refine ⟨x3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · refine Steps3.go' _ b hpc p0 ?_
+      rw [← hx1]; refine Steps3.go' _ (b + 1) q1 p1 ?_
+      rw [← hx2]; refine Steps3.go' _ (b + 2) q2 p2 ?_
+      rw [← hx3]; exact Steps3.refl _
+    · simp [hx3, step3, step2, step, q2, exArgs]
+    · intro j _; simp [hx3, hx2, hx1, bb, step3, step2, step, St.set]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step, St.set, ha, exA, exL]
+    · simp [hx3, hx2, hx1, bb, step3, step2, step, St.set, hl, exA, exL]
+      bv_omega
+  case hEI =>
+    intro P b hF b' hlo hhi
+    have hF' : FnEnv exArgs exPre exBody exScur exCap exT g P b := hF
+    have hsz : (buildCode 0 exTot exScur exSd exSl exCap (exIt n)).size = 40 := by
+      show exBody.size = 40
+      decide
+    have hps : (#[bb (I.str 0 exA), bb (I.str 1 exL)] ++ #[bb (I.str 8 exSd), bb (I.str 15 exSl)] : Array I3).size = 4 := by decide
+    have hCs : (condCall exL exInner).size = 9 := by decide
+    have hFs' : (fnFrame exPre exBody).size = 47 := exFrame_size
+    have has : exArgs.size = 3 := by decide
+    refine ⟨hF'.1, fun hP => ?_⟩
+    rw [hsz, hps] at hhi
+    rw [hps] at hlo
+    have hu := exUniq (b' - g) (by omega) (by
+      intro k hk hjk
+      have h1 : (condCall exL exInner)[k]? = some ((condCall exL exInner)[k]'(by omega)) := Array.getElem?_eq_getElem (by omega)
+      have h2 : (fnFrame exPre exBody)[b' - g + k]? = some ((fnFrame exPre exBody)[b' - g + k]'(by omega)) := Array.getElem?_eq_getElem (by omega)
+      have h3 := hP k _ h1
+      have h4 := hF'.1 (b' - g + k) _ h2
+      have h5 : g + (b' - g + k) = b' + k := by omega
+      rw [h5, h3] at h4
+      rw [h1, h2]
+      have := Option.some.inj h4
+      rw [this]) (by omega)
+    show (Int.ofNat (b' + 3 + exArgs.size + 2) + exT).toNat = g
+    rw [has]
+    simp only [exT, Int.ofNat_eq_coe]
+    omega
+
+/-- 自己再帰する最小の関数(`g(a, l)` = 文字 `A`(65)を 1 つ書き、`l ≠ 0` なら `g(a, l - 1)` の結果を続ける)の呼びの契約: 深さ `m ≥ 1` の呼び(返す器 = `m` 文字)は全部成り立つ -/
+theorem exSelf_ok (g : Nat) : ∀ n, n + 1 < 2 ^ 64 →
+    CallOkT 0 exScur exCap (exFr (n + 1)) (fun _ => False) (fun k => k = exA ∨ k = exL) (exM (n + 1)) (exEnvF g) (exPr (n + 1))
+      (BIt.call exInner (exRO (n + 1)).1 (exRO (n + 1)).2 exSr) := by
+  have := callSelfRec_ok (fun m => m < 2 ^ 64 → CallOkT 0 exScur exCap (exFr m) (fun _ => False) (fun k => k = exA ∨ k = exL) (exM m) (exEnvF g) (exPr m)
+      (BIt.call exInner (exRO m).1 (exRO m).2 exSr)) (by
+    intro n hn hlt
+    refine exStep g n hlt ?_
+    rcases hn with h0 | hk
+    · exact Or.inl h0
+    · exact Or.inr (hk (by omega)))
+  intro n hn
+  exact this n hn
+
+/-- 実例の確認: 深さ 3 の器は 3 文字(`A` が 3 つ)、深さ 0 は空 -/
+example : (exRO 3).1 = 3 := by decide
+example : (exRO 0).1 = 0 := rfl
+#print axioms exSelf_ok
+
 
 
 
