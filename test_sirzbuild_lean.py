@@ -285,7 +285,7 @@ def stk_whole_check(lines, sh, fn="f"):
     tr = make_tr(ins, lab, set())
     def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
     tot = off(ins[1][0])
-    cnts = []; rps = []; i0 = 2; extra = []; scs = []; ncall = 0; has_int = False
+    cnts = []; rps = []; intidx = set(); i0 = 2; extra = []; scs = []; ncall = 0; has_int = False
     GG = "G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none"
     while not ins[i0][0].startswith("ldr x9,"):
         if ins[i0][0].startswith("ldr x11,") and ins[i0 + 1][0].startswith("ldr x12,"):
@@ -297,8 +297,8 @@ def stk_whole_check(lines, sh, fn="f"):
             i0 += 5
             continue
         if ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0].startswith("add x9, x29, #"):
-            # 定数の整数の項(`cntBlk` の `BIt.int`、ascii のみ): `mov x0,#n` + 綴り(`spellCode en`、20 命令)+ `str x9,[c0]; str x12,[c1]` + 長さを足す 3 命令
-            assert sh == 0, "utf32 の整数は ascii の綴りを広げる別の書く段"
+            # 定数の整数の項(`cntBlk` の `BIt.int`): `mov x0,#n` + 綴り(`spellCode en`、20 命令)+ `str x9,[c0]; str x12,[c1]` + 長さを足す 3 命令。
+            # 書く段は ascii は `copyBytesCode`、utf32 は綴りを 1 文字 4 バイトへ広げる `copyBytesNCode`(`stkWrBlkI`)
             n = int(ins[i0][0].split("#")[1]); en = int(ins[i0 + 1][0].split("#")[1])
             e = i0 + 1 + 20 - 1 + 1                      # 綴りの終わりの次(`spellCode` は 20 命令で `mov x0,#n` の次から)
             c0, c1 = off(ins[e][0]), off(ins[e + 1][0])
@@ -307,8 +307,9 @@ def stk_whole_check(lines, sh, fn="f"):
             assert off(ins[e + 2][0]) == tot and off(ins[e + 4][0]) == tot
             has_int = True
             scs.append("{ isVar := true, lit := false, isInt := true, la := %d, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := %d, g := 0, %s }" % (
-                en, c0, c1, n, GG.replace("ob := []", "ob := (spl ⟨BitVec.ofInt 64 %d, false⟩).map (fun n => BitVec.ofNat 8 n)" % n)))
+                en, c0, c1, n, GG.replace("ob := []", "ob := widenL %d ((spl ⟨BitVec.ofInt 64 %d, false⟩).map (fun n => BitVec.ofNat 8 n))" % (2 ** sh, n))))
             cnts.append("cntBlk %d (BIt.int #[bb (I.movi 0 %d)] %d %d %d ⟨BitVec.ofInt 64 %d, false⟩)" % (tot, n, c0, c1, en, n))
+            intidx.add(len(rps))
             rps.append((c0, c1))
             i0 = e + 5
             continue
@@ -343,7 +344,8 @@ def stk_whole_check(lines, sh, fn="f"):
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false⟩" % (sh, scur, rl)) if rp == "lit" else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for rp, rl in rps]
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false⟩" % (sh, scur, rl)) if rp == "lit" else
+           ("stkWrBlkI %d %d %d %d" % (sh, scur, rp, rl)) if i in intidx else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for i, (rp, rl) in enumerate(rps)]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
     # エピローグ: `.L3` の先頭が `mov sp, x29`(`stkBuildEpi_ok` の `spMov 29`)で、本体は `x29` を書かない(`mov x29, sp` は入りだけ)
@@ -386,11 +388,11 @@ def int_ex(scs, sh):
     cs = "([%s] : List SCall)" % ", ".join(scs)
     n = len(scs)
     return ("example : let cs := %s;\n"
-            "    (∀ c ∈ cs, c.isInt = true → c.isVar = true ∧ c.lit = false) ∧ (∀ c ∈ cs, c.isInt = true → %d = 0) ∧\n"
-            "    (∀ c ∈ cs, c.isInt = true → c.ob = (spl ⟨BitVec.ofInt 64 c.t, false⟩).map (fun n => BitVec.ofNat 8 n)) ∧\n"
+            "    (∀ c ∈ cs, c.isInt = true → c.isVar = true ∧ c.lit = false) ∧ (∀ c ∈ cs, c.isInt = true → %d = 0 ∨ %d = 2) ∧\n"
+            "    (∀ c ∈ cs, c.isInt = true → c.ob = widenL %d ((spl ⟨BitVec.ofInt 64 c.t, false⟩).map (fun n => BitVec.ofNat 8 n))) ∧\n"
             "    (∀ c ∈ cs, c.isInt = true → 21 ≤ c.item.en ∧ c.item.en < 2 ^ 63 ∧ c.item.dl ≤ c.item.en ∧ c.item.dl < 2 ^ 50) ∧\n"
             "    cs.length * 2 ^ 50 < 2 ^ 64 ∧ (cs.map SCall.item).Pairwise (fun a b : SItem => SItem.drB a b = true) := by\n"
-            "  intro cs\n  decide +kernel\n") % (cs, sh) + (
+            "  intro cs\n  decide +kernel\n") % (cs, sh, sh, 2 ** sh) + (
             "example : let cs := %s;\n"
             "    (∀ c ∈ cs, ∀ k, c.sr k = none) ∧ (cs.map SCall.item).Pairwise (fun a b : SItem => ∀ k, a.dr k → ¬ b.dr k) := by\n"
             "  intro cs\n  refine ⟨?_, ?_⟩\n"
@@ -567,15 +569,15 @@ def main():
         # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
         sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
-        # 定数の整数の項の混在(`cntBlk` の `BIt.int`。ascii のみ): `(g s) 123 (h t)`
-        if cs == "ascii":
+        # 定数の整数の項の混在(数える段 `cntBlk` の `BIt.int`・書く段 `stkWrBlkI`。utf32 は綴りを 4 バイトへ広げる): `(g s) 123 (h t)`
+        if True:
             si = compile_src("f : s t ? (g s) 123 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
-            rows.append(("stkwholeint", cs, stk_whole_check(si, 0)))
+            rows.append(("stkwholeint", cs, stk_whole_check(si, 0 if cs == "ascii" else 2)))
             # 整数の項が 2 つ(綴りの範囲 `hdD` が自明でない例): `(g s) 123 456 (h t)`
             si2 = compile_src("f : s t ? (g s) 123 456 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
             # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる(`stkwholevar2` と同じ)
             rows.append(("stkwholeint2", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
-                         + stk_whole_check(si2, 0).replace(" := by rfl", " := by decide +kernel")))
+                         + stk_whole_check(si2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
         sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
