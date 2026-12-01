@@ -595,6 +595,13 @@ def main():
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
         rows.append(("stkwholevar2", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                      + stk_whole_check(sv2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+        # 形を広げた照合(実 asm と一致することだけを見る): 3 呼び、整数・定数の文字列・変数が先頭や末尾に来る形、混在。
+        # 項が多いので `rfl` の展開が重く落ちる。命令の等号を決定可能にして kernel に決めさせる
+        for tag, body in (("stkshape3", "(g s) (h t) (g t)"), ("stkshapeintF", "123 (g s) (h t)"), ("stkshapeintL", "(g s) (h t) 123"),
+                          ("stkshapelitF", "`ab` (g s) (h t)"), ("stkshapevarF", "t (g s) (h t)"), ("stkshapemix", "t (g s) `ab` 7 (h t) s")):
+            sx = compile_src("f : s t ? %s\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n" % body, cs)
+            rows.append((tag, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                         + stk_whole_check(sx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
