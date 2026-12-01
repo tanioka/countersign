@@ -8957,8 +8957,15 @@ theorem stkCnt_ok (sh tot : Nat) (Wa : Nat → Prop) (Inv : HSt → Prop) (P : A
 def SItem.wblk (sh scur : Nat) (it : SItem) : Array I3 :=
   if it.ik then stkWrBlk sh scur it.rp it.rl else if it.isLit then #[bb (I.movi 11 it.la), I3.addI 11 11 0, bb (I.movi 12 it.ll)] ++ copyBytesCode sh scur else stkWrBlk sh scur it.rp it.rl
 
-theorem SItem.wblk_size (sh scur : Nat) (it : SItem) (hk : it.ik = false) : (it.wblk sh scur).size = if it.isLit then 13 else 12 := by
-  unfold SItem.wblk; simp only [hk, Bool.false_eq_true, if_false]; split <;> simp_all [copyBytesCode_size, stkWrBlk]
+theorem SItem.wblk_nolit (sh scur : Nat) (it : SItem) (hl : it.isLit = false) : it.wblk sh scur = stkWrBlk sh scur it.rp it.rl := by
+  unfold SItem.wblk; split <;> first | rfl | simp [hl]
+
+theorem SItem.wblk_size (sh scur : Nat) (it : SItem) (hk : it.isLit = true → it.ik = false) : (it.wblk sh scur).size = if it.isLit then 13 else 12 := by
+  by_cases hl : it.isLit = true
+  · have hk' := hk hl
+    unfold SItem.wblk; simp only [hk', Bool.false_eq_true, if_false]; split <;> simp_all [copyBytesCode_size, stkWrBlk]
+  · have hl' : it.isLit = false := by simpa using hl
+    rw [SItem.wblk_nolit sh scur it hl']; simp [hl', stkWrBlk, copyBytesCode_size]
 
 def stkWrCode (sh scur : Nat) : List SItem → Array I3
   | [] => #[]
@@ -9001,7 +9008,7 @@ theorem rdSrc_congr (hb1 hb2 : Nat → BitVec 8) (w : Nat) (m1 m2 : Nat → W) :
     exact hb it List.mem_cons_self j (by simpa using hj)
 
 
-theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (P : Array I3) (b : Nat) (it : SItem) (hk : it.ik = false)
+theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (P : Array I3) (b : Nat) (it : SItem) (hk : it.isLit = true → it.ik = false)
     (hP : ∀ k z, (it.wblk sh scur)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
     (hs : (it.vp x.s.m).toNat + (it.vl x.s.m).toNat * w < 2 ^ 64) (hd : (x.s.m scur).toNat + (it.vl x.s.m).toNat * w < 2 ^ 64)
     (hdis : (x.s.m scur).toNat + (it.vl x.s.m).toNat * w ≤ (it.vp x.s.m).toNat ∨
@@ -9013,7 +9020,7 @@ theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤
       y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
   by_cases hl : it.isLit = true
   · have hP' : ∀ k z, (#[bb (I.movi 11 it.la), I3.addI 11 11 0, bb (I.movi 12 it.ll)] ++ copyBytesCode sh scur)[k]? = some z → P[b + k]? = some z := by
-      intro k z hk'; apply hP k z; simpa [SItem.wblk, hl, hk] using hk'
+      intro k z hk'; apply hP k z; simpa [SItem.wblk, hl, hk hl] using hk'
     have e1 : it.vp x.s.m = BitVec.ofInt 64 it.la := by simp [SItem.vp, hl]
     have e2 : it.vl x.s.m = BitVec.ofInt 64 it.ll := by simp [SItem.vl, hl]
     rw [e1, e2] at hs
@@ -9026,7 +9033,8 @@ theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤
     exact ⟨y, g, by rw [hsz]; exact p, rest⟩
   · have hl' : it.isLit = false := by simpa using hl
     have hP' : ∀ k z, (stkWrBlk sh scur it.rp it.rl)[k]? = some z → P[b + k]? = some z := by
-      intro k z hk'; apply hP k z; simpa [SItem.wblk, hl', hk] using hk'
+      intro k z hk'; apply hP k z
+      rw [SItem.wblk_nolit sh scur it hl']; exact hk'
     have e1 : it.vp x.s.m = x.s.m it.rp := by simp [SItem.vp, hl']
     have e2 : it.vl x.s.m = x.s.m it.rl := by simp [SItem.vl, hl']
     rw [e1, e2] at hs
@@ -9039,7 +9047,7 @@ theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤
     exact ⟨y, g, by rw [hsz]; exact p, rest⟩
 
 theorem stkWr_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (P : Array I3) (its : List SItem)
-    (hcell : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur) (hik : ∀ it ∈ its, it.ik = false) :
+    (hcell : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur) (hik : ∀ it ∈ its, it.isLit = true → it.ik = false) :
     ∀ (b : Nat) (v : HSt), v.s.pc = b → (∀ k z, (stkWrCode sh scur its)[k]? = some z → P[b + k]? = some z) →
       (∀ it ∈ its, (it.vp v.s.m).toNat + (it.vl v.s.m).toNat * w < 2 ^ 64) →
       (v.s.m scur).toNat + sumN v.s.m its * w < 2 ^ 64 →
@@ -9135,7 +9143,7 @@ def CNs (tot : Nat) (Wa : Nat → Prop) (Inv : HSt → Prop) (its : List SItem) 
 /-- 数える段の結果(変数・定数の項と呼びの混在: 枠の保存は呼びの項の `rp`・`rl` を除く)-/
 def CNv (tot : Nat) (Wa : Nat → Prop) (Inv : HSt → Prop) (its : List SItem) (u y : HSt) : Prop :=
   y.s.m tot = u.s.m tot + sumL y its ∧
-  (∀ j, ¬ Wa j → (∀ it ∈ its, it.var = false → j ≠ it.rp ∧ j ≠ it.rl) → j ≠ tot → y.s.m j = u.s.m j) ∧
+  (∀ j, ¬ Wa j → (∀ it ∈ its, it.cw → j ≠ it.rp ∧ j ≠ it.rl) → j ≠ tot → y.s.m j = u.s.m j) ∧
   y.h = u.h ∧ y.s.stk = u.s.stk ∧ Inv y
 
 /-- 書く段の結果(`stkWr_ok` の結論)-/
@@ -9150,7 +9158,7 @@ theorem stkBuild_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh
     (Wa : Nat → Prop) (Inv : HSt → Prop) (P : Array I3) (its : List SItem) (b : Nat) (x : HSt)
     (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
     (hcell2 : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur ∧ it.rp ≠ slim ∧ it.rl ≠ slim ∧ it.rp ≠ sdest ∧ it.rl ≠ sdest)
-    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.ik = false)
+    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.isLit = true → it.ik = false)
     (hnd : its.Pairwise (fun a b => a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
     (hI : ∀ it ∈ its, ∀ (b : Nat) (x : HSt), x.s.pc = b → Inv x →
       (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
@@ -9448,8 +9456,11 @@ theorem stkBuildH_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : s
     (Wa Pf : Nat → Prop) (Inv : Nat → HSt → Prop) (P : Array I3) (its : List SItem) (obs : SItem → List (BitVec 8)) (b : Nat) (x : HSt)
     (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
     (hcell2 : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur ∧ it.rp ≠ slim ∧ it.rl ≠ slim ∧ it.rp ≠ sdest ∧ it.rl ≠ sdest)
-    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.ik = false)
-    (hnd : its.Pairwise (fun a b : SItem => (a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.isLit = true → it.ik = false)
+    (hnd : its.Pairwise (fun a b : SItem => (a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hP4 : ∀ it ∈ its, ∀ k, it.dr k → ¬ Pf k)
+    (hDsp : ∀ n x, Inv n x → ∀ it ∈ its, ∀ k, it.dr k → x.sp.toNat ≤ k)
+    (hdD : its.Pairwise (fun a b : SItem => ∀ k, a.dr k → ¬ b.dr k))
     (hI : ∀ it ∈ its, ∀ (n b : Nat) (x : HSt), x.s.pc = b → Inv (n + 1) x →
       (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
       ∃ y, Steps3 P x y ∧ y.s.pc = b + (it.blk sh tot).size ∧ ItemOutM w tot Wa Pf it (obs it) x y ∧ Inv n y)
@@ -9484,14 +9495,8 @@ theorem stkBuildH_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : s
       u.h = x.h → u.hb = x.hb → u.sp = x.sp → u.s.stk = x.s.stk →
       ∃ y, Steps3 P u y ∧ y.s.pc = b + 2 + (stkCntCode sh tot its).size ∧ (((CNv tot Wa (Inv 0) its u y ∧ rdSrc y.hb w y.s.m its = (its.map obs).flatten) ∧ RgOK w its u y) ∧ (u.s.m = (fun i => if i = tot then 0 else x.s.m i) ∧ u.sp = x.sp)) := by
     intro u pu um uh uhb usp ustk
-    obtain ⟨y, g, p, ht, ho0, hh, hs, hi, -, -, -, hrd, hrg⟩ := stkCntH_ok sh w tot Wa Pf Inv P its obs hcell
-      (hnd.imp_of_mem (fun {a b} ha hb hS hcw => hS (hcw.imp (SItem.cw_var a (hik a ha)) (SItem.cw_var b (hik b hb)))))
-      (fun it hi k hdr => absurd hdr.1 (by simp [hik it hi]))
-      (fun _ _ _ it hi k hdr => absurd hdr.1 (by simp [hik it hi]))
-      (hnd.imp_of_mem (fun {a b} ha _ _ k hdr => absurd hdr.1 (by simp [hik a ha]))) hI (b + 2) u pu (hInv0 u um uh uhb usp ustk)
+    obtain ⟨y, g, p, ht, ho, hh, hs, hi, -, -, -, hrd, hrg⟩ := stkCntH_ok sh w tot Wa Pf Inv P its obs hcell hnd hP4 hDsp hdD hI (b + 2) u pu (hInv0 u um uh uhb usp ustk)
       (fun k z hk => by have := hCc k z hk; simpa [Nat.add_assoc] using this)
-    have ho : ∀ j, ¬ Wa j → (∀ it ∈ its, it.var = false → j ≠ it.rp ∧ j ≠ it.rl) → j ≠ tot → y.s.m j = u.s.m j :=
-      fun j hj hjn hjt => ho0 j hj (fun it hit hcw => hjn it hit (SItem.cw_var it (hik it hit) hcw)) hjt
     exact ⟨y, g, p, ⟨⟨⟨ht, ho, hh, hs, hi⟩, hrd⟩, hrg⟩, um, usp⟩
   have hCNs : ∀ u y, (((CNv tot Wa (Inv 0) its u y ∧ rdSrc y.hb w y.s.m its = (its.map obs).flatten) ∧ RgOK w its u y) ∧ (u.s.m = (fun i => if i = tot then 0 else x.s.m i) ∧ u.sp = x.sp)) → y.s.m slim = u.s.m slim ∧ y.s.m sdest = u.s.m sdest := by
     intro u y hc
@@ -9557,8 +9562,11 @@ theorem stkBuildEpi_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh :
     (Wa Pf : Nat → Prop) (Inv : Nat → HSt → Prop) (P : Array I3) (its : List SItem) (obs : SItem → List (BitVec 8)) (b : Nat) (x : HSt)
     (hcell : ∀ it ∈ its, it.rp ≠ it.rl ∧ it.rp ≠ tot ∧ it.rl ≠ tot ∧ ¬ Wa it.rp ∧ ¬ Wa it.rl ∧ ¬ Wa tot)
     (hcell2 : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur ∧ it.rp ≠ slim ∧ it.rl ≠ slim ∧ it.rp ≠ sdest ∧ it.rl ≠ sdest)
-    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.ik = false)
-    (hnd : its.Pairwise (fun a b : SItem => (a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hWa : ¬ Wa slim ∧ ¬ Wa sdest) (hik : ∀ it ∈ its, it.isLit = true → it.ik = false)
+    (hnd : its.Pairwise (fun a b : SItem => (a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hP4 : ∀ it ∈ its, ∀ k, it.dr k → ¬ Pf k)
+    (hDsp : ∀ n x, Inv n x → ∀ it ∈ its, ∀ k, it.dr k → x.sp.toNat ≤ k)
+    (hdD : its.Pairwise (fun a b : SItem => ∀ k, a.dr k → ¬ b.dr k))
     (hI : ∀ it ∈ its, ∀ (n b : Nat) (x : HSt), x.s.pc = b → Inv (n + 1) x →
       (∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z) →
       ∃ y, Steps3 P x y ∧ y.s.pc = b + (it.blk sh tot).size ∧ ItemOutM w tot Wa Pf it (obs it) x y ∧ Inv n y)
@@ -9579,7 +9587,7 @@ theorem stkBuildEpi_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh :
         (∀ j, j < sumN y.s.m its * w → (rdSrc y.hb w y.s.m its)[j]? = some (z.hb ((x.s.m sdest).toNat + j)))) ∧
       ((y.s.m slim).toNat < sumN y.s.m its → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
   obtain ⟨y, fin, hs, hpf, hy, hrd, h1, h2⟩ := stkBuildH_ok sh w tot scur sdest slim hw hsh htS htD hcS hcD Wa Pf Inv P its obs b x
-    hcell hcell2 hWa hik hnd hI hInv0 hov hwr hP hpc
+    hcell hcell2 hWa hik hnd hP4 hDsp hdD hI hInv0 hov hwr hP hpc
   obtain ⟨z, hz, hpz, hzs, hzr, -, -, hzb, -, -⟩ := epi_ok P fin _ hpf hE
   have hs' : Steps3 P x z := hs.trans hz
   refine ⟨y, fin, z, hs', hpz, hzs, hzr, hzb, hy, hrd, ?_, ?_⟩
@@ -10152,7 +10160,7 @@ structure SCall where
   sr : Nat → Option (BitVec 8)
 
 def SCall.args (c : SCall) : Array I3 := argsCode c.p c.q c.u c.v ++ (boundL c.d c.els).toArray
-def SCall.item (c : SCall) : SItem := ⟨c.args, c.rp, c.rl, c.t, c.isVar, c.lit, c.la, c.ll, c.isInt⟩
+def SCall.item (c : SCall) : SItem := ⟨if c.isInt then #[bb (I.movi 0 c.t)] else c.args, c.rp, c.rl, c.t, c.isVar, c.lit, c.la, c.ll, c.isInt⟩
 /-- どれかの呼びが書く実引数の一時セル -/
 def SCall.W (cs : List SCall) (j : Nat) : Prop := ∃ c ∈ cs, j = c.u ∨ j = c.v
 /-- 呼び `c` が読んで、ほかの呼びが書き換えないセル(`p`・`q`・`els` のうち一時セルでないもの) -/
@@ -10213,10 +10221,11 @@ theorem B_le_of (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall) (hd 
   exact this
 
 /-- 呼びを 1 つ走らせるたびに保たれる不変条件(残りの呼びの数 `n`): 読むセルが元のまま・残りの置き場の余地・読む `hb` が元のまま -/
-def SInv (cs : List SCall) (x0 : HSt) (K Bmax : Nat) (n : Nat) (x : HSt) : Prop :=
+def SInv (tot : Nat) (cs : List SCall) (x0 : HSt) (K Bmax : Nat) (n : Nat) (x : HSt) : Prop :=
   (∀ c ∈ cs, ∀ k, c.S k → x.s.m k = x0.s.m k) ∧ K + n * Bmax ≤ x.sp.toNat ∧
   (∀ c ∈ cs, ∀ k v, c.sr k = some v → x.hb k = v) ∧
-  (∀ c ∈ cs, c.isVar = true → x.s.m c.rp = x0.s.m c.rp ∧ x.s.m c.rl = x0.s.m c.rl) ∧ x.sp.toNat ≤ x0.sp.toNat
+  (∀ c ∈ cs, c.isVar = true → c.isInt = false → x.s.m c.rp = x0.s.m c.rp ∧ x.s.m c.rl = x0.s.m c.rl) ∧ x.sp.toNat ≤ x0.sp.toNat ∧
+  (x.s.m tot).toNat + n * 2 ^ 50 < 2 ^ 64
 
 theorem mEff_stable (cs : List SCall) (x0 x : HSt) (c : SCall) (hc : c ∈ cs) (hv : c.isVar = false) (huv : c.u ≠ c.v)
     (h : ∀ c ∈ cs, ∀ k, c.S k → x.s.m k = x0.s.m k) : ∀ e ∈ c.els, mEff c.p c.q c.u c.v x e = mEff c.p c.q c.u c.v x0 e := by
@@ -10392,12 +10401,23 @@ theorem strOb_outB (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (items : List
 数える段・書く段(`stkBuildEpi_ok`)に組み立てる。置き場の余地・桁あふれ・呼び先の足跡と入口の条件は、明示した前提として置く。 -/
 theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨ sh = 2)
     (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
-    (cs : List SCall) (hnoInt : ∀ c ∈ cs, c.isInt = false) (obs : SItem → List (BitVec 8)) (hobs : ∀ c ∈ cs, obs c.item = c.ob)
+    (cs : List SCall) (obs : SItem → List (BitVec 8)) (hobs : ∀ c ∈ cs, obs c.item = c.ob)
     (P : Array I3) (b : Nat) (x0 : HSt) (K Bmax Tcap : Nat)
     (hcellI : ∀ c ∈ cs, c.rp ≠ c.rl ∧ c.rp ≠ tot ∧ c.rl ≠ tot ∧ ¬ SCall.W cs c.rp ∧ ¬ SCall.W cs c.rl ∧ ¬ SCall.W cs tot)
     (hcell2 : ∀ c ∈ cs, c.rp ≠ scur ∧ c.rl ≠ scur ∧ c.rp ≠ slim ∧ c.rl ≠ slim ∧ c.rp ≠ sdest ∧ c.rl ≠ sdest)
     (hWa : ¬ SCall.W cs slim ∧ ¬ SCall.W cs sdest)
-    (hnd : (cs.map SCall.item).Pairwise (fun a b : SItem => (a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hnd : (cs.map SCall.item).Pairwise (fun a b : SItem => (a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
+    (hvI : ∀ c ∈ cs, c.isInt = true → c.isVar = true ∧ c.lit = false)
+    (hshI : ∀ c ∈ cs, c.isInt = true → sh = 0)
+    (hobI : ∀ c ∈ cs, c.isInt = true → c.ob = (spl ⟨BitVec.ofInt 64 c.t, false⟩).map (fun n => BitVec.ofNat 8 n))
+    (henI : ∀ c ∈ cs, c.isInt = true → 21 ≤ c.item.en ∧ c.item.en < 2 ^ 63 ∧ c.item.dl ≤ c.item.en ∧ c.item.dl < 2 ^ 50)
+    (hsrI : ∀ c ∈ cs, c.isInt = true → ∀ k, c.sr k = none)
+    (hdrI : ∀ c ∈ cs, c.isInt = true → ∀ k, c.item.dr k → x0.sp.toNat ≤ k ∧ ∀ c' ∈ cs, c'.sr k = none)
+    (hdD : (cs.map SCall.item).Pairwise (fun a b : SItem => ∀ k, a.dr k → ¬ b.dr k))
+    (hSI : ∀ c ∈ cs, ∀ k, c.S k → ∀ c' ∈ cs, c'.isInt = true → k ≠ c'.rp ∧ k ≠ c'.rl)
+    (hvlV : ∀ c ∈ cs, c.isVar = true → c.isInt = false → (c.item.vl x0.s.m).toNat < 2 ^ 50)
+    (hvdI : ∀ c ∈ cs, c.isInt = true → (x0.s.m sdest).toNat + Tcap ≤ c.item.en - c.item.dl ∨ c.item.en ≤ (x0.s.m sdest).toNat)
+    (hLn : cs.length * 2 ^ 50 < 2 ^ 64)
     (huv : ∀ c ∈ cs, c.isVar = false → c.u ≠ c.v) (htu : ∀ c ∈ cs, c.isVar = false → tot ≠ c.u ∧ tot ≠ c.v)
     (hS : ∀ c ∈ cs, ∀ k, c.S k → ¬ SCall.W cs k ∧ k ≠ tot ∧ ∀ c' ∈ cs, c'.isVar = false → k ≠ c'.rp ∧ k ≠ c'.rl)
     (hC : ∀ c ∈ cs, c.isVar = false → ChainOk sh (x0.s.m c.p) (x0.s.m c.q) (c.G :: c.R))
@@ -10417,10 +10437,10 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hPrK : ∀ c ∈ cs, c.isVar = false → ∀ D, K ≤ D → D ≤ x0.sp.toNat → PrC sh (c.G :: c.R) D)
     (hsrK : ∀ c ∈ cs, ∀ k v, c.sr k = some v → k < K)
     (hsrFr : ∀ c ∈ cs, c.isVar = false → ∀ c' ∈ cs, ∀ k v, c'.sr k = some v → ¬ FrC (c.G :: c.R) k)
-    (hobV : ∀ c ∈ cs, c.isVar = true → c.ob.length = (c.item.vl x0.s.m).toNat * w)
-    (hsrV : ∀ c ∈ cs, c.isVar = true → ∀ (j : Nat) (hj : j < c.ob.length), c.sr ((c.item.vp x0.s.m).toNat + j) = some c.ob[j])
-    (hvd : ∀ c ∈ cs, c.isVar = true → (x0.s.m sdest).toNat + Tcap ≤ (c.item.vp x0.s.m).toNat ∨ (c.item.vp x0.s.m).toNat + (c.item.vl x0.s.m).toNat * w ≤ (x0.s.m sdest).toNat)
-    (hvov : ∀ c ∈ cs, c.isVar = true → (c.item.vp x0.s.m).toNat + (c.item.vl x0.s.m).toNat * w < 2 ^ 64)
+    (hobV : ∀ c ∈ cs, c.isVar = true → c.isInt = false → c.ob.length = (c.item.vl x0.s.m).toNat * w)
+    (hsrV : ∀ c ∈ cs, c.isVar = true → c.isInt = false → ∀ (j : Nat) (hj : j < c.ob.length), c.sr ((c.item.vp x0.s.m).toNat + j) = some c.ob[j])
+    (hvd : ∀ c ∈ cs, c.isVar = true → c.isInt = false → (x0.s.m sdest).toNat + Tcap ≤ (c.item.vp x0.s.m).toNat ∨ (c.item.vp x0.s.m).toNat + (c.item.vl x0.s.m).toNat * w ≤ (x0.s.m sdest).toNat)
+    (hvov : ∀ c ∈ cs, c.isVar = true → c.isInt = false → (c.item.vp x0.s.m).toNat + (c.item.vl x0.s.m).toNat * w < 2 ^ 64)
     (hsr0 : ∀ c ∈ cs, ∀ k v, c.sr k = some v → x0.hb k = v)
     (hdest : (x0.s.m sdest).toNat + Tcap ≤ K) (hTcap : (cs.map (fun c => c.ob.length)).sum ≤ Tcap)
     (hP : ∀ k z, (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot (cs.map SCall.item)) (stkWrCode sh scur (cs.map SCall.item)))[k]? = some z → P[b + k]? = some z)
@@ -10428,7 +10448,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hpc : x0.s.pc = b) :
     ∃ y fin z : HSt, Steps3 P x0 z ∧ z.s.pc = b + (stkBuildCode sh tot scur sdest slim (stkCntCode sh tot (cs.map SCall.item)) (stkWrCode sh scur (cs.map SCall.item))).size + 1 ∧
       z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
-      SInv cs x0 K Bmax 0 y ∧ rdSrc y.hb w y.s.m (cs.map SCall.item) = (cs.map SCall.ob).flatten ∧
+      SInv tot cs x0 K Bmax 0 y ∧ rdSrc y.hb w y.s.m (cs.map SCall.item) = (cs.map SCall.ob).flatten ∧
       (sumN y.s.m (cs.map SCall.item) ≤ (y.s.m slim).toNat → z.s.r 0 = x0.s.m sdest ∧ (z.s.r 1).toNat = sumN y.s.m (cs.map SCall.item) ∧
         (∀ j, j < sumN y.s.m (cs.map SCall.item) * w → ((cs.map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m sdest).toNat + j)))) ∧
       ((y.s.m slim).toNat < sumN y.s.m (cs.map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
@@ -10436,44 +10456,125 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     Nat.le_trans (B_le_of sh hsh x0 c (hd c hc hv) (hlen0 c hc hv).2) (hBmax0 c hc hv)
   have hovf0 : ∀ c ∈ cs, c.isVar = false → (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0).toNat * 2 ^ sh + 15 < 2 ^ 64 :=
     fun c hc hv => hovf0_of _ _ _ _ hsh (hd c hc hv) (hlen0 c hc hv).2
+  have hndG : ∀ c ∈ cs, ∀ c' ∈ cs, c.item ≠ c'.item → (c.item.cw ∨ c'.item.cw) →
+      c.rp ≠ c'.rp ∧ c.rp ≠ c'.rl ∧ c.rl ≠ c'.rp ∧ c.rl ≠ c'.rl := by
+    intro c hc c' hc' hne hcw
+    have hsym : ∀ a b : SItem, ((a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl) →
+        ((b.cw ∨ a.cw) → b.rp ≠ a.rp ∧ b.rp ≠ a.rl ∧ b.rl ≠ a.rp ∧ b.rl ≠ a.rl) :=
+      fun a b h hv => let ⟨h1, h2, h3, h4⟩ := h hv.symm; ⟨h1.symm, h3.symm, h2.symm, h4.symm⟩
+    exact pw_forall _ hsym _ hnd _ (List.mem_map_of_mem hc) _ (List.mem_map_of_mem hc') hne hcw
   have hndC : ∀ c ∈ cs, ∀ c' ∈ cs, c.isVar = false → c'.isVar = true →
       c'.rp ≠ c.rp ∧ c'.rp ≠ c.rl ∧ c'.rl ≠ c.rp ∧ c'.rl ≠ c.rl := by
     intro c hc c' hc' hv hv'
-    have hsym : ∀ a b : SItem, ((a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl) →
-        ((b.var = false ∨ a.var = false) → b.rp ≠ a.rp ∧ b.rp ≠ a.rl ∧ b.rl ≠ a.rp ∧ b.rl ≠ a.rl) :=
-      fun a b h hv => let ⟨h1, h2, h3, h4⟩ := h hv.symm; ⟨h1.symm, h3.symm, h2.symm, h4.symm⟩
-    refine pw_forall _ hsym _ hnd _ (List.mem_map_of_mem hc') _ (List.mem_map_of_mem hc) ?_ (Or.inr hv)
+    refine hndG c' hc' c hc ?_ (Or.inr (Or.inl hv))
     intro h
     have : c'.isVar = c.isVar := congrArg SItem.var h
     rw [hv, hv'] at this
     exact absurd this (by simp)
-  have hI : ∀ it ∈ cs.map SCall.item, ∀ (n b' : Nat) (x : HSt), x.s.pc = b' → SInv cs x0 K Bmax (n + 1) x →
+  have hndC2 : ∀ c ∈ cs, ∀ c' ∈ cs, c.isInt = true → c'.isInt = false →
+      c'.rp ≠ c.rp ∧ c'.rp ≠ c.rl ∧ c'.rl ≠ c.rp ∧ c'.rl ≠ c.rl := by
+    intro c hc c' hc' hi hi'
+    refine hndG c' hc' c hc ?_ (Or.inr (Or.inr hi))
+    intro h
+    have : c'.isInt = c.isInt := congrArg SItem.ik h
+    rw [hi, hi'] at this
+    exact absurd this (by simp)
+  have hintVV : ∀ c ∈ cs, c.isInt = true → ∀ y : HSt, y.s.m c.rp = BitVec.ofNat 64 (c.item.en - c.item.dl) →
+      y.s.m c.rl = BitVec.ofNat 64 c.item.dl →
+      (c.item.vp y.s.m).toNat = c.item.en - c.item.dl ∧ (c.item.vl y.s.m).toNat = c.item.dl := by
+    intro c hc h y hrp hrl
+    obtain ⟨hv, hl⟩ := hvI c hc h
+    obtain ⟨hen1, hen2, hdl, hdl50⟩ := henI c hc h
+    have hil : c.item.isLit = false := by simp [SItem.isLit, SCall.item, hl]
+    have e1 : c.item.vp y.s.m = y.s.m c.rp := by
+      unfold SItem.vp; rw [if_neg (by simp [hil])]; rfl
+    have e2 : c.item.vl y.s.m = y.s.m c.rl := by
+      unfold SItem.vl; rw [if_neg (by simp [hil])]; rfl
+    constructor
+    · rw [e1, hrp, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+    · rw [e2, hrl, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have hIint : ∀ c ∈ cs, c.isInt = true → ∀ (n b' : Nat) (x : HSt), x.s.pc = b' → SInv tot cs x0 K Bmax (n + 1) x →
+      (∀ k z, (c.item.blk sh tot)[k]? = some z → P[b' + k]? = some z) →
+      ∃ y, Steps3 P x y ∧ y.s.pc = b' + (c.item.blk sh tot).size ∧
+        ItemOutM w tot (SCall.W cs) (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v) c.item (obs c.item) x y ∧ SInv tot cs x0 K Bmax n y := by
+    intro c hc hI0 n b' x hpc' hinv hP'
+    obtain ⟨hv, hl⟩ := hvI c hc hI0
+    have hsh0 := hshI c hc hI0
+    have hw1 : w = 1 := by rw [← hw, hsh0]
+    obtain ⟨hen1, hen2, hdl, hdl50⟩ := henI c hc hI0
+    have hF := hinv.2.2.2.2.2
+    have hs : (n + 1) * 2 ^ 50 = n * 2 ^ 50 + 2 ^ 50 := Nat.succ_mul n _
+    have hT : (x.s.m tot).toNat + c.item.dl < 2 ^ 64 := by omega
+    have hik' : c.item.ik = true := hI0
+    have hv' : c.item.var = true := hv
+    have hl' : c.item.lit = false := hl
+    obtain ⟨y, g1, p1, ho⟩ := stkIntItem_ok sh w tot (SCall.W cs) (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v) c.item hik' hv' hl'
+      (by simp [SCall.item, hI0]) hw1 P b' hP' (hcellI c hc).2.1 (hcellI c hc).2.2.1 (hcellI c hc).1 hen1 hen2 hdl x hpc' hT
+    refine ⟨y, g1, p1, ?_, ?_⟩
+    · rw [hobs c hc, hobI c hc hI0]; exact ho
+    · obtain ⟨hio, -, -, hsp1, -, -, hkP, -, -, hintc⟩ := ho
+      obtain ⟨hcells, hrp, hrl, hysp⟩ := hintc hik'
+      have hrl' : y.s.m c.rl = BitVec.ofNat 64 c.item.dl := hrl
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+      · intro c' hc' k hk
+        have hSk := hS c' hc' k hk
+        have hSi := hSI c' hc' k hk c hc hI0
+        rw [hcells k hSk.2.1 hSi.1 hSi.2]
+        exact hinv.1 c' hc' k hk
+      · rw [hysp]
+        have : (n + 1) * Bmax = n * Bmax + Bmax := Nat.succ_mul n Bmax
+        have := hinv.2.1
+        omega
+      · intro c' hc' k v' hk
+        have hnd' : ¬ c.item.dr k := fun hd => by
+          have := (hdrI c hc hI0 k hd).2 c' hc'
+          rw [this] at hk
+          exact absurd hk (by simp)
+        rw [hkP k ⟨c', hc', v', hk⟩ hnd']
+        exact hinv.2.2.1 c' hc' k v' hk
+      · intro c' hc' hvc' hnc'
+        obtain ⟨d1, d2, d3, d4⟩ := hndC2 c hc c' hc' hI0 hnc'
+        rw [hcells c'.rp (hcellI c' hc').2.1 d1 d2, hcells c'.rl (hcellI c' hc').2.2.1 d3 d4]
+        exact hinv.2.2.2.1 c' hc' hvc' hnc'
+      · rw [hysp]; exact hinv.2.2.2.2.1
+      · have hil : c.item.isLit = false := by simp [SItem.isLit, SCall.item, hl]
+        have e1 : c.item.vl y.s.m = y.s.m c.rl := by
+          unfold SItem.vl; rw [if_neg (by simp [hil])]; rfl
+        have hvlN : (c.item.vl y.s.m).toNat = c.item.dl := by
+          rw [e1, hrl', BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+        have e : (y.s.m tot).toNat = (x.s.m tot).toNat + c.item.dl := by
+          rw [hio.1, BitVec.toNat_add, hvlN]; exact Nat.mod_eq_of_lt (by omega)
+        omega
+  have hI : ∀ it ∈ cs.map SCall.item, ∀ (n b' : Nat) (x : HSt), x.s.pc = b' → SInv tot cs x0 K Bmax (n + 1) x →
       (∀ k z, (it.blk sh tot)[k]? = some z → P[b' + k]? = some z) →
       ∃ y, Steps3 P x y ∧ y.s.pc = b' + (it.blk sh tot).size ∧
-        ItemOutM w tot (SCall.W cs) (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v) it (obs it) x y ∧ SInv cs x0 K Bmax n y := by
+        ItemOutM w tot (SCall.W cs) (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v) it (obs it) x y ∧ SInv tot cs x0 K Bmax n y := by
     intro it hit n b' x hpc' hinv hP'
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hit
+    by_cases hI0 : c.isInt = true
+    · exact hIint c hc hI0 n b' x hpc' hinv hP'
+    have hnI : c.isInt = false := by simpa using hI0
     by_cases hv : c.isVar = true
     · -- 変数の文字列の項
       have hv' : c.item.var = true := hv
-      obtain ⟨y, g1, p1, ym, ymo, yh, yhb, ysp, ystk⟩ := varItem_ok sh tot c.item hv' (hnoInt c hc) P b' x hP' hpc'
+      obtain ⟨y, g1, p1, ym, ymo, yh, yhb, ysp, ystk⟩ := varItem_ok sh tot c.item hv' hnI P b' x hP' hpc'
       have hrpt := (hcellI c hc).2.1
       have hrlt := (hcellI c hc).2.2.1
-      have hx4 := hinv.2.2.2.1 c hc hv
+      have hx4 := hinv.2.2.2.1 c hc hv hnI
       have hyrp : y.s.m c.rp = x0.s.m c.rp := by rw [ymo c.rp hrpt]; exact hx4.1
       have hyrl : y.s.m c.rl = x0.s.m c.rl := by rw [ymo c.rl hrlt]; exact hx4.2
       have hyvp : c.item.vp y.s.m = c.item.vp x0.s.m := SItem.vp_cong _ _ _ hyrp
       have hyvl : c.item.vl y.s.m = c.item.vl x0.s.m := SItem.vl_cong _ _ _ hyrl
       have hxvl : c.item.vl x.s.m = c.item.vl x0.s.m := SItem.vl_cong _ _ _ hx4.2
       refine ⟨y, g1, p1, ?_, ?_⟩
-      · have hlen := hobV c hc hv
+      · have hlen := hobV c hc hv hnI
         refine ⟨⟨?_, fun j _ _ _ hj => ymo j hj, yh, ystk⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · rw [ym, hyvl, hxvl]
         · rw [hobs c hc, hyvl]; exact hlen
         · intro j hj
           rw [hobs c hc] at hj ⊢
           rw [hyvp, yhb]
-          have h1 := hinv.2.2.1 c hc _ _ (hsrV c hc hv j (by simpa using hj))
+          have h1 := hinv.2.2.1 c hc _ _ (hsrV c hc hv hnI j (by simpa using hj))
           rw [h1]
           simp [List.getElem?_eq_getElem (by simpa using hj)]
         · rw [ysp]; exact Nat.le_refl _
@@ -10481,13 +10582,13 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
           left
           rw [hobs c hc] at hj
           rw [hyvp]
-          exact ⟨c, hc, _, hsrV c hc hv j hj⟩
+          exact ⟨c, hc, _, hsrV c hc hv hnI j hj⟩
         · intro k _ _; rw [yhb]
         · intro k _ _; rw [yhb]
         · intro h; exact absurd h (by simp [SCall.item, hv])
         · intro _ _; exact ⟨ymo, ysp⟩
-        · intro h; exact absurd h (by simp [SCall.item, hnoInt c hc])
-      · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        · intro h; exact absurd h (by simp [SCall.item, hnI])
+      · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro c' hc' k hk
           rw [ymo k (hS c' hc' k hk).2.1]
           exact hinv.1 c' hc' k hk
@@ -10497,18 +10598,24 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
           omega
         · intro c' hc' k v' hk
           rw [yhb]; exact hinv.2.2.1 c' hc' k v' hk
-        · intro c' hc' hvc'
+        · intro c' hc' hvc' hnc'
           have h1 := (hcellI c' hc').2.1
           have h2 := (hcellI c' hc').2.2.1
           rw [ymo c'.rp h1, ymo c'.rl h2]
-          exact hinv.2.2.2.1 c' hc' hvc'
-        · rw [ysp]; exact hinv.2.2.2.2
+          exact hinv.2.2.2.1 c' hc' hvc' hnc'
+        · rw [ysp]; exact hinv.2.2.2.2.1
+        · have hF := hinv.2.2.2.2.2
+          have hs : (n + 1) * 2 ^ 50 = n * 2 ^ 50 + 2 ^ 50 := Nat.succ_mul n _
+          have hvl50 : (c.item.vl x.s.m).toNat < 2 ^ 50 := by rw [hxvl]; exact hvlV c hc hv hnI
+          have e : (y.s.m tot).toNat = (x.s.m tot).toNat + (c.item.vl x.s.m).toNat := by
+            rw [ym, BitVec.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
+          omega
     · have hv : c.isVar = false := by simpa using hv
       have hn := nlvStk_ok sh (x0.s.m c.p) (x0.s.m c.q) hsh c.G (FrC c.R) (EnvOf sh c.G c.R) (PrC sh c.R) (hC c hc hv).1
         (chain_hCO sh (x0.s.m c.p) (x0.s.m c.q) hsh c.R c.G (hC c hc hv)) c.ob c.sr (hsub c hc hv) (hobsr c hc hv) c.g
       have key := stkItemArgs_hI sh hsh tot c.rp c.rl c.t c.p c.q c.u c.v c.d c.els (huv c hc hv) (htu c hc hv).1 (htu c hc hv).2
         (hcellI c hc).1 (hcellI c hc).2.1 (hcellI c hc).2.2.1
-        (SInv cs x0 K Bmax (n + 1)) (SInv cs x0 K Bmax n) P (FrC (c.G :: c.R)) (fun D => PrC sh (c.G :: c.R) D ∧ ∀ k, FrC (c.G :: c.R) k → k < D)
+        (SInv tot cs x0 K Bmax (n + 1)) (SInv tot cs x0 K Bmax n) P (FrC (c.G :: c.R)) (fun D => PrC sh (c.G :: c.R) D ∧ ∀ k, FrC (c.G :: c.R) k → k < D)
         (EnvOf sh c.G c.R) (fun a b => a = x0.s.m c.p ∧ b = x0.s.m c.q) c.G.pre (c.G.body sh) c.g (tw c.G.items) c.ob c.sr c.G.sdest c.G.slim
         (NGood sh (x0.s.m c.p) (x0.s.m c.q) c.G (FrC c.R) (PrC sh c.R))
         (fun P' hP'' x1 h1 h2 h3 h4 h5 => hn.1 P' hP'' x1 h1 h2 h3 h4.1 h5) hn.2 (hEnvB c hc hv) (hG c hc hv) (hg' c hc hv) (hob c hc hv) w hw
@@ -10539,7 +10646,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
             rw [hsub']
             have : (n + 1) * Bmax = n * Bmax + Bmax := Nat.succ_mul n Bmax
             omega
-          have hxs := hx.2.2.2.2
+          have hxs := hx.2.2.2.2.1
           exact ⟨hPrK c hc hv _ hK (by omega), fun k hk => Nat.lt_of_lt_of_le (hFrK c hc hv k hk) hK⟩)
         (fun x hx k v' hk => hx.2.2.1 c hc k v' hk)
         (fun x y hx hout hfr => by
@@ -10548,12 +10655,12 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
           have h2 := hx.2.1
           unfold SCall.B at h1
           have hsp := hfr.1
-          have hxs := hx.2.2.2.2
+          have hxs := hx.2.2.2.2.1
           have hK : K ≤ y.sp.toNat := by
             have : (n + 1) * Bmax = n * Bmax + Bmax := Nat.succ_mul n Bmax
             have : 0 ≤ n * Bmax := Nat.zero_le _
             omega
-          refine ⟨?_, ?_, ?_, ?_, ?_⟩
+          refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
           · intro c' hc' k hk
             obtain ⟨hnW, hnt, hnr⟩ := hS c' hc' k hk
             have hnn : ¬ (k = c.u ∨ k = c.v) := fun h => hnW ⟨c, hc, h⟩
@@ -10565,7 +10672,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
             have hkK := hsrK c' hc' k v' hk
             rw [hfr.2 k (hsrFr c hc hv c' hc' k v' hk) (Or.inl (by omega))]
             exact hx.2.2.1 c' hc' k v' hk
-          · intro c' hc' hvc'
+          · intro c' hc' hvc' hnc'
             obtain ⟨d1, d2, d3, d4⟩ := hndC c hc c' hc' hv hvc'
             have e1 := (hcellI c' hc').2.1
             have e2 := (hcellI c' hc').2.2.1
@@ -10574,10 +10681,26 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
             have n1 : ¬ (c'.rp = c.u ∨ c'.rp = c.v) := fun h => e3 ⟨c, hc, h⟩
             have n2 : ¬ (c'.rl = c.u ∨ c'.rl = c.v) := fun h => e4 ⟨c, hc, h⟩
             rw [hout.1.2.1 c'.rp n1 d1 d2 e1, hout.1.2.1 c'.rl n2 d3 d4 e2]
-            exact hx.2.2.2.1 c' hc' hvc'
-          · omega)
+            exact hx.2.2.2.1 c' hc' hvc' hnc'
+          · omega
+          · have hF := hx.2.2.2.2.2
+            have hs : (n + 1) * 2 ^ 50 = n * 2 ^ 50 + 2 ^ 50 := Nat.succ_mul n _
+            have hw0 : 0 < 2 ^ sh := Nat.two_pow_pos sh
+            have hrl50 : (y.s.m c.rl).toNat < 2 ^ 50 := by
+              have h1 := hout.2.2.1
+              have h2 := hob c hc hv
+              rw [← hw] at h1
+              have h3 : (y.s.m c.rl).toNat = tw c.G.items := Nat.eq_of_mul_eq_mul_right hw0 (h1.symm.trans h2)
+              have h4 := hlen0 c hc hv
+              omega
+            have ht : y.s.m tot = x.s.m tot + y.s.m c.rl := by
+              have := hout.1.1
+              simpa [SItem.vl, SItem.isLit] using this
+            have e : (y.s.m tot).toNat = (x.s.m tot).toNat + (y.s.m c.rl).toNat := by
+              rw [ht, BitVec.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
+            omega)
       have hblk : c.item.blk sh tot = SItem.blk sh tot ⟨argsCode c.p c.q c.u c.v ++ (boundL c.d c.els).toArray, c.rp, c.rl, c.t, false, false, 0, 0, false⟩ := by
-        simp [SCall.item, SCall.args, SItem.blk, SItem.isLit, hv, hnoInt c hc]
+        simp [SCall.item, SCall.args, SItem.blk, SItem.isLit, hv, hnI]
       obtain ⟨y, g1, p1, ho, hy⟩ := key b' x hpc' hinv (by rw [← hblk]; exact hP')
       refine ⟨y, g1, by rw [hblk]; exact p1, ?_, hy⟩
       have ho0 : ItemOutH w tot (SCall.W cs) ⟨argsCode c.p c.q c.u c.v ++ (boundL c.d c.els).toArray, c.rp, c.rl, c.t, false, false, 0, 0, false⟩ c.ob x y :=
@@ -10585,7 +10708,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
       have ho' : ItemOutH w tot (SCall.W cs) c.item (obs c.item) x y := by
         rw [hobs c hc]
         exact ItemOutH_item w tot (SCall.W cs) ⟨argsCode c.p c.q c.u c.v ++ (boundL c.d c.els).toArray, c.rp, c.rl, c.t, false, false, 0, 0, false⟩ c.item rfl rfl rfl hv c.ob x y ho0
-      refine ItemOutM_of_H w tot _ _ c.item (obs c.item) x y hv (hnoInt c hc) ho' ?_
+      refine ItemOutM_of_H w tot _ _ c.item (obs c.item) x y hv hnI ho' ?_
       intro k hk
       obtain ⟨c', hc', v, hkv⟩ := hk
       rw [hy.2.2.1 c' hc' k v hkv, hinv.2.2.1 c' hc' k v hkv]
@@ -10599,7 +10722,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     intro it hit
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hit
     exact hcell2 c hc
-  have hsdestOut : ∀ y : HSt, ∀ u : HSt, (∀ j, ¬ SCall.W cs j → (∀ it ∈ cs.map SCall.item, it.var = false → j ≠ it.rp ∧ j ≠ it.rl) → j ≠ tot → y.s.m j = u.s.m j) →
+  have hsdestOut : ∀ y : HSt, ∀ u : HSt, (∀ j, ¬ SCall.W cs j → (∀ it ∈ cs.map SCall.item, it.cw → j ≠ it.rp ∧ j ≠ it.rl) → j ≠ tot → y.s.m j = u.s.m j) →
       y.s.m sdest = u.s.m sdest := by
     intro y u hfr
     apply hfr sdest hWa.2 _ (Ne.symm htD)
@@ -10617,22 +10740,43 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
   have hKx' := x0.sp.isLt
   obtain ⟨y, fin, z, hs, hpz, hzs, hzr, hzb, hy, hrd, h1, h2⟩ := stkBuildEpi_ok sh w tot scur sdest slim hw hsh htS htD hcS hcD (SCall.W cs)
     (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v)
-    (fun n => SInv cs x0 K Bmax n) P (cs.map SCall.item) obs b x0 hcellIt hcell2It hWa (fun it hi => by obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hi; exact hnoInt c hc) hnd hI
+    (fun n => SInv tot cs x0 K Bmax n) P (cs.map SCall.item) obs b x0 hcellIt hcell2It hWa (fun it hi hl => by
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hi
+      by_cases h : c.isInt = true
+      · have := (hvI c hc h).2
+        simp [SCall.item, SItem.isLit, this] at hl
+      · simpa [SCall.item] using h)
+    hnd
+    (fun it hi k hdr => by
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hi
+      have hI0 : c.isInt = true := hdr.1
+      rintro ⟨c', hc', v, hv⟩
+      rw [(hdrI c hc hI0 k hdr).2 c' hc'] at hv
+      exact absurd hv (by simp))
+    (fun n x hx it hi k hdr => by
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hi
+      have hI0 : c.isInt = true := hdr.1
+      have := (hdrI c hc hI0 k hdr).1
+      have := hx.2.2.2.2.1
+      omega)
+    hdD hI
     (fun u um uh uhb usp ustk => by
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro c hc k hk
         rw [congrFun um k]
         simp [(hS c hc k hk).2.1]
       · rw [usp, hlenIts]; exact hroom0
       · intro c hc k v hk
         rw [uhb]; exact hsr0 c hc k v hk
-      · intro c hc _
+      · intro c hc _ _
         have e1 := (hcellI c hc).2.1
         have e2 := (hcellI c hc).2.2.1
         refine ⟨?_, ?_⟩
         · rw [congrFun um c.rp]; simp [e1]
         · rw [congrFun um c.rl]; simp [e2]
-      · rw [usp]; exact Nat.le_refl _)
+      · rw [usp]; exact Nat.le_refl _
+      · have h0 : u.s.m tot = 0 := by rw [congrFun um tot]; simp
+        rw [h0, hlenIts]; simpa using hLn)
     (fun u y h => by
       obtain ⟨⟨⟨hcn, hrd'⟩, hrg⟩, hum, husp⟩ := h
       have hTc := hsumTc y hrd'
@@ -10643,16 +10787,22 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
       have hTc := hsumTc y hrd'
       have ysd := hsdestOut y u hcn.2.1
       have usd : u.s.m sdest = x0.s.m sdest := by rw [congrFun hum sdest]; simp [Ne.symm htD]
-      have h4 : SInv cs x0 K Bmax 0 y := hcn.2.2.2.2
+      have h4 : SInv tot cs x0 K Bmax 0 y := hcn.2.2.2.2
       have hKy : K ≤ y.sp.toNat := by have := h4.2.1; omega
       refine ⟨fun it hit => ?_, ?_, fun it hit => ?_⟩
       · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hit
+        by_cases hint : c.isInt = true
+        · have hw1 : w = 1 := by rw [← hw, hshI c hc hint]
+          obtain ⟨hr1, hr2⟩ := hintVV c hc hint y ((hrg _ hit).2.2 hint).1 ((hrg _ hit).2.2 hint).2
+          have := henI c hc hint
+          rw [hr1, hr2, hw1]; omega
+        have hnI : c.isInt = false := by simpa using hint
         by_cases hv : c.isVar = true
-        · obtain ⟨g1, g2⟩ : y.s.m c.rp = u.s.m c.rp ∧ y.s.m c.rl = u.s.m c.rl := (hrg _ hit).2.1 hv (hnoInt c hc)
+        · obtain ⟨g1, g2⟩ : y.s.m c.rp = u.s.m c.rp ∧ y.s.m c.rl = u.s.m c.rl := (hrg _ hit).2.1 hv hnI
           have e1 : u.s.m c.rp = x0.s.m c.rp := by rw [congrFun hum c.rp]; simp [(hcellI c hc).2.1]
           have e2 : u.s.m c.rl = x0.s.m c.rl := by rw [congrFun hum c.rl]; simp [(hcellI c hc).2.2.1]
           rw [SItem.vp_cong y.s.m x0.s.m c.item (g1.trans e1), SItem.vl_cong y.s.m x0.s.m c.item (g2.trans e2)]
-          exact hvov c hc hv
+          exact hvov c hc hv hnI
         · have hv' : c.isVar = false := by simpa using hv
           have := ((hrg _ hit).1 hv').2
           have hv'' : c.item.var = false := hv'
@@ -10660,12 +10810,22 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
           omega
       · rw [ysd, usd]; omega
       · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hit
+        by_cases hint : c.isInt = true
+        · have hw1 : w = 1 := by rw [← hw, hshI c hc hint]
+          obtain ⟨hr1, hr2⟩ := hintVV c hc hint y ((hrg _ hit).2.2 hint).1 ((hrg _ hit).2.2 hint).2
+          have := henI c hc hint
+          rw [hw1] at hTc
+          rw [ysd, usd, hr1, hr2, hw1]
+          rcases hvdI c hc hint with h | h
+          · left; omega
+          · right; omega
+        have hnI : c.isInt = false := by simpa using hint
         by_cases hv : c.isVar = true
-        · obtain ⟨g1, g2⟩ : y.s.m c.rp = u.s.m c.rp ∧ y.s.m c.rl = u.s.m c.rl := (hrg _ hit).2.1 hv (hnoInt c hc)
+        · obtain ⟨g1, g2⟩ : y.s.m c.rp = u.s.m c.rp ∧ y.s.m c.rl = u.s.m c.rl := (hrg _ hit).2.1 hv hnI
           have e1 : u.s.m c.rp = x0.s.m c.rp := by rw [congrFun hum c.rp]; simp [(hcellI c hc).2.1]
           have e2 : u.s.m c.rl = x0.s.m c.rl := by rw [congrFun hum c.rl]; simp [(hcellI c hc).2.2.1]
           rw [ysd, usd, SItem.vp_cong y.s.m x0.s.m c.item (g1.trans e1), SItem.vl_cong y.s.m x0.s.m c.item (g2.trans e2)]
-          rcases hvd c hc hv with h | h
+          rcases hvd c hc hv hnI with h | h
           · left; omega
           · right; exact h
         · have hv' : c.isVar = false := by simpa using hv

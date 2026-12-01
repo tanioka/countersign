@@ -306,6 +306,7 @@ def stk_whole_check(lines, sh, fn="f"):
             assert [ins[e + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
             assert off(ins[e + 2][0]) == tot and off(ins[e + 4][0]) == tot
             has_int = True
+            scs.append("{ isVar := true, lit := false, isInt := true, la := %d, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := %d, g := 0, %s }" % (en, c0, c1, n, GG))
             cnts.append("cntBlk %d (BIt.int #[bb (I.movi 0 %d)] %d %d %d ⟨BitVec.ofInt 64 %d, false⟩)" % (tot, n, c0, c1, en, n))
             rps.append((c0, c1))
             i0 = e + 5
@@ -353,7 +354,11 @@ def stk_whole_check(lines, sh, fn="f"):
         assert not re.match(r"(mov|add|sub|ldr|and|lsl|lsr|mul|udiv|movz|movk|mvn|neg|csel|cneg) x29\b", a), "x29 を書く命令: " + a
     first = "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
         sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end)
-    if has_int: return first      # 整数の項の `SItem` はまだ無い(`stkFn_ok` の `cs` には載せない)
+    if has_int:
+        # 整数の項(`isInt := true` の `SCall`)を含む呼びの列 `cs` から組んだ `stkBuildCode`(`SCall.item` の `a` は `#[bb (I.movi 0 t)]`)が、実 asm の全命令と `rfl` で一致する
+        return first + (
+            "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
+                sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got))
     return first + (
         # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
         "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
