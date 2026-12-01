@@ -7791,6 +7791,79 @@ theorem callNestQ_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
 
 #print axioms callNestQ_ok
 
+/-- 自己再帰の 1 歩: 本体の呼びが全部 `condCall k0 inner`(条件のセル `k0` が 0 なら飛ばして `r = 0`、さもなくば内側の呼び `inner`)で包まれているとき、
+内側の呼びの契約 `hK`(深さ 1 つ浅い)から、外側の呼びの契約を出す。`callNestQ_ok` の `hCO` を、`condCall_ok` で `hskip`・`hK` から作ったもの。
+`enter`/`ret` は呼びごとに新しいセルの組(`m := 0`)を作り、戻りで呼び元のセルを戻すので、再帰の呼び先は呼び元の作業セルを壊さない
+(`hTmb` が言うのは内側の呼びの実引数の置き場 `Tmpin` が本体の作業セルに当たらないことだけ)。 -/
+theorem callSelfStep_ok (sh tot scur sdest slim cap : Nat) (a l : Nat) (V0 V1 : W)
+    (Frin : Nat → Prop) (Envin : Array I3 → Nat → Prop) (Prin : Nat → Prop) (Tmpin : Nat → Prop)
+    (hsh : sh = 0 ∨ sh = 2) (items : List BIt)
+    (hL : ∀ it ∈ items, LdOkQ (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) it)
+    (hSS : ∀ k, (k = a ∨ k = l) → k ≠ tot ∧ k ≠ scur ∧ k ≠ sdest ∧ k ≠ slim ∧ k ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → k ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → k ≠ c0 ∧ k ≠ c1))
+    (hTmb : ∀ j, Tmpin j → j ≠ tot ∧ j ≠ scur ∧ j ≠ sdest ∧ j ≠ slim ∧ j ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → j ≠ cc) ∧
+      (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, (k = a ∨ k = l) → j ≠ k))
+    (hal : a ≠ l)
+    (hcell : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest)
+    (hcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ tot ∧ cc ≠ scur ∧ cc ≠ slim ∧ cc ≠ sdest)
+    (hcapc : cap ≠ tot ∧ cap ≠ scur ∧ cap ≠ slim ∧ cap ≠ sdest)
+    (hcapcc : ∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ cap)
+    (hcapi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ cap ∧ c1 ≠ cap)
+    (k0 : Nat) (hk0 : k0 = a ∨ k0 = l) (inner : Array I3)
+    (hshape : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → cl = condCall k0 inner)
+    (hEnv3 : ∀ P b, Envin P b → Envin P (b + 3))
+    (hskip : ∀ r ob sr, BIt.call (condCall k0 inner) r ob sr ∈ items →
+      ((if k0 = a then V0 else if k0 = l then V1 else 0) = 0 → r = 0))
+    (hK : ∀ r ob sr, BIt.call (condCall k0 inner) r ob sr ∈ items → (if k0 = a then V0 else if k0 = l then V1 else 0) ≠ 0 →
+      CallOkT sh scur cap Frin Tmpin (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) Envin Prin (BIt.call inner r ob sr))
+    (hob : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ob.length = r * 2 ^ sh)
+    (hFs : ∀ ld s l, BIt.str ld s l ∈ items → ∀ j, j < l.toNat * 2 ^ sh → ¬ Frin (s.toNat + j))
+    (hFi : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → ∀ k, en - 21 ≤ k → k < en → ¬ Frin k)
+    (hsrI : ∀ cl r ob sr, BIt.call cl r ob sr ∈ items → ∀ k v, sr k = some v → ¬ IntBuf items k)
+    (hnd : (ccs items).Nodup)
+    (hit : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ tot ∧ c1 ≠ tot)
+    (his : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ scur ∧ c1 ≠ scur)
+    (hil : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ slim ∧ c1 ≠ slim)
+    (hid : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → c0 ≠ sdest ∧ c1 ≠ sdest)
+    (hen : ∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → 21 ≤ en ∧ en < 2 ^ 63)
+    (hdj : IntDisj items)
+    (hsb : ∀ ld s l, BIt.str ld s l ∈ items → ∀ ld' c0 c1 en n, BIt.int ld' c0 c1 en n ∈ items →
+        s.toNat + l.toNat * 2 ^ sh ≤ en - 21 ∨ en ≤ s.toNat)
+    (hne : sdest ≠ slim)
+    (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hsub : ∀ cl r ob' sr', BIt.call cl r ob' sr' ∈ items → ∀ k v, sr' k = some v → sr k = some v)
+    (hobsr : ∀ hb : Nat → BitVec 8, (∀ k v, sr k = some v → hb k = v) → outB sh hb items = ob)
+    (args : Array I3) (scur' cap' : Nat) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur') (hTc : ¬ Tmp cap') (t : Int) (g : Nat)
+    (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
+      ∀ x : HSt, x.s.pc = b → (∀ k, SC k → x.s.m k = MC k) → ∃ x' : HSt, Steps3 P x x' ∧ x'.s.pc = b + args.size ∧ (∀ j, ¬ Tmp j → x'.s.m j = x.s.m j) ∧
+        x'.h = x.h ∧ x'.hb = x.hb ∧ x'.sp = x.sp ∧ x'.s.stk = x.s.stk ∧ x'.s.r 0 = V0 ∧ x'.s.r 1 = V1)
+    (hEI : ∀ P b, FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g P b → EnvBody Envin P (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) g) :
+    CallOkT sh scur' cap' (fun k => IntBuf items k ∨ Frin k) Tmp SC MC
+      (FnEnv args (#[bb (I.str 0 a), bb (I.str 1 l)] ++ #[bb (I.str 8 sdest), bb (I.str 15 slim)]) (buildCode sh tot scur sdest slim cap items) scur' cap' t g)
+      (NestPr sh Frin Prin items) (BIt.call (callSite args scur' cap' t) (tw items) ob sr) := by
+  have hCO : ∀ it ∈ items, CallOkT sh scur cap Frin Tmpin (fun k => k = a ∨ k = l) (fun k => if k = a then V0 else if k = l then V1 else 0) Envin Prin it := by
+    intro it hit
+    cases it with
+    | call cl r ob sr =>
+        have hc := hshape cl r ob sr hit
+        subst hc
+        exact condCall_ok sh scur cap Frin Tmpin _ _ Envin Prin k0 hk0 inner r ob sr hEnv3 (hskip r ob sr hit) (hK r ob sr hit)
+    | str ld s l' => simp only [CallOkT]
+    | chr ld cc c => simp only [CallOkT]
+    | int ld c0 c1 en n => simp only [CallOkT]
+  exact callNestQ_ok sh tot scur sdest slim cap a l V0 V1 Frin Envin Prin Tmpin hsh items hL hSS hTmb hal hcell hcc hcapc hcapcc hcapi hCO hob hFs hFi hsrI hnd hit his hil hid hen hdj hsb hne ob sr hsub hobsr args scur' cap' Tmp SC MC hTs hTc t g hargs hEI
+
+#print axioms callSelfStep_ok
+
+/-- 自己再帰の呼びの契約(深さ `n + 1` の呼びは、深さ `n` の呼びから。`n = 0` の本体は内側の呼びを飛ばす)。`K n` は「深さ `n` の呼び(返す器 = `n` 段)の契約」で、
+`hstep` は `callSelfStep_ok`(`n = 0` は `hskip` で飛ばす)で示す。深さごとに変わる `V`(実引数)・`items`・`r`・`ob`・`sr`・`Frin`・`Prin` は `K` の中に隠れる(`callRec_ok` と違い `S`・`M0` も深さで変えられる)。 -/
+theorem callSelfRec_ok (K : Nat → Prop) (hstep : ∀ n, (n = 0 ∨ K n) → K (n + 1)) : ∀ n, K (n + 1) := by
+  intro n
+  induction n with
+  | zero => exact hstep 0 (Or.inl rfl)
+  | succ m ih => exact hstep (m + 1) (Or.inr ih)
+
+
 
 /-- 2 段の呼びの端から端: 呼び元 `f` の実引数列 → 呼び先 `g`(本体の呼びは全部、同じ葉 `h`(`Litems`)への、`g` の仮引数のセル `a`・`l` を読む実引数列 `argsCode a l u2 v2` による呼び)
 → 葉 `h`。`g` を呼ぶ `CallOkT` を、`callNestQ_ok` と `callLeafArgs_ok` から導く -/
