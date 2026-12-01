@@ -306,7 +306,8 @@ def stk_whole_check(lines, sh, fn="f"):
             assert [ins[e + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
             assert off(ins[e + 2][0]) == tot and off(ins[e + 4][0]) == tot
             has_int = True
-            scs.append("{ isVar := true, lit := false, isInt := true, la := %d, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := %d, g := 0, %s }" % (en, c0, c1, n, GG))
+            scs.append("{ isVar := true, lit := false, isInt := true, la := %d, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := %d, g := 0, %s }" % (
+                en, c0, c1, n, GG.replace("ob := []", "ob := (spl ⟨BitVec.ofInt 64 %d, false⟩).map (fun n => BitVec.ofNat 8 n)" % n)))
             cnts.append("cntBlk %d (BIt.int #[bb (I.movi 0 %d)] %d %d %d ⟨BitVec.ofInt 64 %d, false⟩)" % (tot, n, c0, c1, en, n))
             rps.append((c0, c1))
             i0 = e + 5
@@ -358,7 +359,7 @@ def stk_whole_check(lines, sh, fn="f"):
         # 整数の項(`isInt := true` の `SCall`)を含む呼びの列 `cs` から組んだ `stkBuildCode`(`SCall.item` の `a` は `#[bb (I.movi 0 t)]`)が、実 asm の全命令と `rfl` で一致する
         return first + (
             "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
-                sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got))
+                sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + struct_ex(scs, tot, scur, sdest, slim) + int_ex(scs, sh)
     return first + (
         # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
         "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
@@ -372,11 +373,30 @@ def struct_ex(scs, tot, scur, sdest, slim):
             "    (∀ c ∈ cs, c.rp ≠ c.rl ∧ c.rp ≠ tot ∧ c.rl ≠ tot ∧ ¬ SCall.W cs c.rp ∧ ¬ SCall.W cs c.rl ∧ ¬ SCall.W cs tot) ∧\n"
             "    (∀ c ∈ cs, c.rp ≠ scur ∧ c.rl ≠ scur ∧ c.rp ≠ slim ∧ c.rl ≠ slim ∧ c.rp ≠ sdest ∧ c.rl ≠ sdest) ∧\n"
             "    (¬ SCall.W cs slim ∧ ¬ SCall.W cs sdest) ∧\n"
-            "    (cs.map SCall.item).Pairwise (fun a b : SItem => (a.var = false ∨ b.var = false) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl) ∧\n"
+            "    (cs.map SCall.item).Pairwise (fun a b : SItem => (a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl) ∧\n"
             "    (∀ c ∈ cs, c.isVar = false → c.u ≠ c.v) ∧ (∀ c ∈ cs, c.isVar = false → tot ≠ c.u ∧ tot ≠ c.v) ∧\n"
             "    (∀ c ∈ cs, ∀ k, c.S k → ¬ SCall.W cs k ∧ k ≠ tot ∧ ∀ c' ∈ cs, c'.isVar = false → k ≠ c'.rp ∧ k ≠ c'.rl) := by\n"
             "  intro cs tot scur sdest slim\n"
-            "  simp [cs, tot, scur, sdest, slim, SCall.W, SCall.S, SCall.item]\n") % (cs, tot, scur, sdest, slim)
+            "  simp [cs, tot, scur, sdest, slim, SCall.W, SCall.S, SCall.item, SItem.cw]\n") % (cs, tot, scur, sdest, slim)
+
+def int_ex(scs, sh):
+    """整数の呼びを含む `cs` で、`stkFn_ok` の整数の呼びの前提(`hvI`・`hshI`・`hobI`・`henI`・`hsrI`・`hdrI` の後半・`hLn`・`hdD`)が、
+実 asm の値で成り立つことの例(前提が空でない証拠)。`hdD`(綴りの範囲 `[en - 長さ, en)` が整数の項どうしで重ならない)は
+`SItem.drB` を `decide +kernel` で決めて `drB_sound` で出す。`hdrI` の前半(綴りの範囲が入口の `sp` 以上)は実行時の前提なので含めない"""
+    cs = "([%s] : List SCall)" % ", ".join(scs)
+    n = len(scs)
+    return ("example : let cs := %s;\n"
+            "    (∀ c ∈ cs, c.isInt = true → c.isVar = true ∧ c.lit = false) ∧ (∀ c ∈ cs, c.isInt = true → %d = 0) ∧\n"
+            "    (∀ c ∈ cs, c.isInt = true → c.ob = (spl ⟨BitVec.ofInt 64 c.t, false⟩).map (fun n => BitVec.ofNat 8 n)) ∧\n"
+            "    (∀ c ∈ cs, c.isInt = true → 21 ≤ c.item.en ∧ c.item.en < 2 ^ 63 ∧ c.item.dl ≤ c.item.en ∧ c.item.dl < 2 ^ 50) ∧\n"
+            "    cs.length * 2 ^ 50 < 2 ^ 64 ∧ (cs.map SCall.item).Pairwise (fun a b : SItem => SItem.drB a b = true) := by\n"
+            "  intro cs\n  decide +kernel\n") % (cs, sh) + (
+            "example : let cs := %s;\n"
+            "    (∀ c ∈ cs, ∀ k, c.sr k = none) ∧ (cs.map SCall.item).Pairwise (fun a b : SItem => ∀ k, a.dr k → ¬ b.dr k) := by\n"
+            "  intro cs\n  refine ⟨?_, ?_⟩\n"
+            "  · intro c hc k\n    simp only [cs, List.mem_cons, List.not_mem_nil, or_false] at hc\n    rcases hc with %s <;> rfl\n"
+            "  · have h : (cs.map SCall.item).Pairwise (fun a b : SItem => SItem.drB a b = true) := by decide +kernel\n"
+            "    exact h.imp (fun h => SItem.drB_sound _ _ h)\n") % (cs, " | ".join(["rfl"] * n))
 
 def chain_ex(lines, fn, kinds):
     """呼ばれる関数 `fn`(本体が変数の文字列の項だけ)の鎖 `[G]` が、実 asm のセルの値で `ChainOk`(`stkFn_ok` の `hC`)を満たす例。
