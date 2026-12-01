@@ -7127,6 +7127,92 @@ theorem callRec_mono (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat →
   | chr ld cc c => simp only [CallOkT]
   | int ld c0 c1 en n => simp only [CallOkT]
 
+/-! ### 分岐つきの呼び(`BIt.cond` は要らない)
+
+再帰の本体は、最も浅い深さだけ内側の呼びを飛ばす。この飛ばしは新しい項の構成子ではなく、既存の呼びの項 `BIt.call cl r ob sr` の
+`cl`(命令列)の中の `cbz` で書ける: `r`・`ob`・`sr` は深さごとの項の族 `it d` が元から持っているので、飛ばす深さは `r = 0` の項になる。
+`condCall_ok` は、条件のセル `k0`(安定なセル。元の値 `M0 k0`)が 0 なら飛ばして `x1 = 0`(`r = 0`)で抜け、0 でなければ内側の呼びの契約へ渡す。 -/
+
+/-- 分岐つきの呼びの命令列: 条件のセル `k0` を読み、`x1 := 0` を置いてから `cbz` で内側の呼びを飛ばす -/
+def condCall (k0 : Nat) (inner : Array I3) : Array I3 :=
+  #[bb (I.ldr 9 k0), bb (I.movi 1 0), I3.cbzI 9 (inner.size + 1)] ++ inner
+
+theorem condCall_ok (sh scur cap : Nat) (Fr Tmp S : Nat → Prop) (M0 : Nat → W) (Env : Array I3 → Nat → Prop)
+    (Pr : Nat → Prop) (k0 : Nat) (hk0 : S k0) (inner : Array I3) (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8))
+    (hEnv : ∀ P b, Env P b → Env P (b + 3))
+    (hskip : M0 k0 = 0 → r = 0)
+    (hcont : M0 k0 ≠ 0 → CallOkT sh scur cap Fr Tmp S M0 Env Pr (BIt.call inner r ob sr)) :
+    CallOkT sh scur cap Fr Tmp S M0 Env Pr (BIt.call (condCall k0 inner) r ob sr) := by
+  intro P b hE hP x hpc hPr hsr hr hob hS
+  have hp0 : P[b]? = some (bb (I.ldr 9 k0)) := by
+    have := hP 0 (bb (I.ldr 9 k0)) (by unfold condCall; rw [Array.getElem?_append_left (by simp)]; rfl); simpa using this
+  have hp1 : P[b + 1]? = some (bb (I.movi 1 0)) := by
+    have := hP 1 (bb (I.movi 1 0)) (by unfold condCall; rw [Array.getElem?_append_left (by simp)]; rfl); simpa using this
+  have hp2 : P[b + 2]? = some (I3.cbzI 9 (inner.size + 1)) := by
+    have := hP 2 (I3.cbzI 9 (inner.size + 1)) (by unfold condCall; rw [Array.getElem?_append_left (by simp)]; rfl); simpa using this
+  obtain ⟨x1, hx1⟩ : ∃ x1, x1 = step3 (bb (I.ldr 9 k0)) x := ⟨_, rfl⟩
+  obtain ⟨x2, hx2⟩ : ∃ x2, x2 = step3 (bb (I.movi 1 0)) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, hx3⟩ : ∃ x3, x3 = step3 (I3.cbzI 9 (inner.size + 1)) x2 := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by rw [hx1]; simp [bb, step3, step2, step, hpc]
+  have p2 : x2.s.pc = b + 2 := by rw [hx2]; simp [bb, step3, step2, step, p1]
+  have g3 : Steps3 P x x3 := by
+    refine Steps3.go' _ b hpc hp0 ?_
+    rw [← hx1]
+    refine Steps3.go' _ (b + 1) p1 hp1 ?_
+    rw [← hx2]
+    refine Steps3.go' _ (b + 2) p2 hp2 ?_
+    rw [← hx3]; exact Steps3.refl _
+  have r9 : x2.s.r 9 = x.s.m k0 := by rw [hx2, hx1]; simp [bb, step3, step2, step, St.set]
+  have fm2 : x2.s.m = x.s.m := by rw [hx2, hx1]; rfl
+  have fh2 : x2.h = x.h := by rw [hx2, hx1]; rfl
+  have fb2 : x2.hb = x.hb := by rw [hx2, hx1]; rfl
+  have fs2 : x2.sp = x.sp := by rw [hx2, hx1]; rfl
+  have fk2 : x2.s.stk = x.s.stk := by rw [hx2, hx1]; rfl
+  have r12 : x2.s.r 1 = 0 := by rw [hx2]; rfl
+  by_cases hz : x.s.m k0 = 0
+  · have hM : M0 k0 = 0 := by rw [← hS k0 hk0]; exact hz
+    have hr0 := hskip hM
+    subst hr0
+    have e3 : x3 = { x2 with s := { x2.s with pc := x2.s.pc + (inner.size + 1) } } := by
+      rw [hx3]; simp [step3, r9, hz]
+    have pz : x3.s.pc = b + 3 + inner.size := by rw [e3]; simp [p2]; omega
+    have r1 : x3.s.r 1 = 0 := by rw [e3]; exact r12
+    have fm : x3.s.m = x.s.m := by rw [e3]; exact fm2
+    have fh : x3.h = x.h := by rw [e3]; exact fh2
+    have fb : x3.hb = x.hb := by rw [e3]; exact fb2
+    have fs : x3.sp = x.sp := by rw [e3]; exact fs2
+    have fk : x3.s.stk = x.s.stk := by rw [e3]; exact fk2
+    refine ⟨x3, g3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [condCall, pz]; omega
+    · simp [r1]
+    · intro j hj; omega
+    · intro k _ _; rw [fb]
+    · intro j _; rw [fm]
+    · exact fh
+    · exact fs
+    · exact fk
+  · have hM : M0 k0 ≠ 0 := by rw [← hS k0 hk0]; exact hz
+    have e3 : x3 = { x2 with s := { x2.s with pc := x2.s.pc + 1 } } := by
+      rw [hx3]; simp only [step3]; rw [if_neg (by rw [r9]; exact hz)]
+    have pn : x3.s.pc = b + 3 := by rw [e3]; simp [p2]
+    have fm : x3.s.m = x.s.m := by rw [e3]; exact fm2
+    have fh : x3.h = x.h := by rw [e3]; exact fh2
+    have fb : x3.hb = x.hb := by rw [e3]; exact fb2
+    have fs : x3.sp = x.sp := by rw [e3]; exact fs2
+    have fk : x3.s.stk = x.s.stk := by rw [e3]; exact fk2
+    obtain ⟨y, gy, ypc, yr1, yob, yhb, ym, yh, ysp, ystk⟩ := hcont hM P (b + 3) (hEnv P b hE)
+      (fun k z hk => by have := hP (3 + k) z (by unfold condCall; rw [Array.getElem?_append_right (by simp)]; simpa using hk); simpa [Nat.add_assoc] using this)
+      x3 pn (by rw [fm]; exact hPr) (fun k v h => by rw [fb]; exact hsr k v h) (by rw [fm]; exact hr) hob
+      (fun k hk => by rw [fm]; exact hS k hk)
+    refine ⟨y, g3.trans gy, ?_, yr1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [condCall, ypc]; omega
+    · intro j hj; have := yob j hj; rw [fm] at this; exact this
+    · intro k hk hF; have := yhb k (by rw [fm] at *; exact hk) hF; rw [this, fb]
+    · intro j hj; have := ym j hj; rw [this, fm]
+    · rw [yh, fh]
+    · rw [ysp, fs]
+    · rw [ystk, fk]
+
 theorem callFnQ_ok (sh scur cap : Nat) (Fr : Nat → Prop) (Pr : Nat → Prop) (Tmp : Nat → Prop) (SC : Nat → Prop) (MC : Nat → W) (hTs : ¬ Tmp scur) (hTc : ¬ Tmp cap) (EnvIn : Array I3 → Nat → Prop) (RQ : W → W → Prop) (args pre body : Array I3) (t : Int) (g : Nat)
     (r : Nat) (ob : List (BitVec 8)) (sr : Nat → Option (BitVec 8)) (sdest slim : Nat) (Good : HSt → Prop)
     (hargs : ∀ (P : Array I3) (b : Nat), (∀ k z, args[k]? = some z → P[b + k]? = some z) →
