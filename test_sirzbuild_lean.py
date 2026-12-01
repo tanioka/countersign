@@ -571,6 +571,9 @@ def main():
         if cs == "ascii":
             si = compile_src("f : s t ? (g s) 123 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
             rows.append(("stkwholeint", cs, stk_whole_check(si, 0)))
+            # 整数の項が 2 つ(綴りの範囲 `hdD` が自明でない例): `(g s) 123 456 (h t)`
+            si2 = compile_src("f : s t ? (g s) 123 456 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+            rows.append(("stkwholeint2", cs, stk_whole_check(si2, 0)))
         # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
         sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
