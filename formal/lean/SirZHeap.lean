@@ -10959,6 +10959,38 @@ theorem strOb_outB (sh : Nat) (hb0 : Nat → BitVec 8) (V0 V1 : W) (items : List
     simp only [strSr]
     rw [if_pos ⟨by omega, by omega⟩]
 
+/-- 同じ文字列(先頭 `V0`・長さ `V1`)だけを並べる呼び先の `tw` は、項の数 × 長さ -/
+theorem tw_str_const (V0 V1 : W) : ∀ items : List BIt, (∀ it ∈ items, ∃ ld, it = BIt.str ld V0 V1) →
+    tw items = items.length * V1.toNat := by
+  intro items; induction items with
+  | nil => intro _; simp [tw]
+  | cons it r ih =>
+    intro h
+    obtain ⟨ld, rfl⟩ := h it List.mem_cons_self
+    have := ih (fun i hi => h i (List.mem_cons_of_mem _ hi))
+    simp only [tw, List.length_cons, this]
+    rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
+
+/-- 実行時の前提の算術: 呼び先が「同じ文字列を `n` 個並べる」(`g : s ? s s` など)で、呼びの上界が `n × 長さ`(`d = n`・食う器は長さのセル 1 つ)のとき、
+`stkFn_ok` の `hd`・`hlen0`・`hBmax0`(`Bmax = 2^52 + 15`)は、入力の長さ `V1` に対する 1 つの条件 `V1 × n < 2^50`(と `n < 2^50`)だけから出る -/
+theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall) (n : Nat) (V0 V1 : W) (e : Nat)
+    (hit : ∀ it ∈ c.G.items, ∃ ld, it = BIt.str ld V0 V1) (hn : c.G.items.length = n) (hd : c.d = n) (hel : c.els = [e])
+    (hV : mEff c.p c.q c.u c.v x0 e = V1) (hn50 : n < 2 ^ 50) (hb : V1.toNat * n < 2 ^ 50) :
+    c.d < 2 ^ 50 ∧
+    (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
+      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) ∧
+    c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ 2 ^ 52 + 15 := by
+  have hs : (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum = V1.toNat := by
+    simp [hel, hV]
+  have ht := tw_str_const V0 V1 c.G.items hit
+  rw [hs, hd]
+  have hm : n * V1.toNat = V1.toNat * n := Nat.mul_comm _ _
+  refine ⟨by omega, ⟨by rw [ht, hn, hm]; exact Nat.le_refl _, by omega⟩, ?_⟩
+  have h2 : 2 ^ sh ≤ 4 := by rcases hsh with h | h <;> subst h <;> decide
+  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 50 * 4 := Nat.mul_le_mul (by omega) h2
+  have : (2 : Nat) ^ 52 = 2 ^ 50 * 4 := by decide
+  omega
+
 /-- 置き場を取る道の関数全体(呼びの列 `cs`): 実引数・上界・`bl`・結果の読み取りを `stkBuildCode` で組み立て、`mov sp, x29` で置き場を捨てるまで。
 各呼びの呼び先の鎖(`ChainOk`)の契約から、呼びごとの `ItemOutH`(`stkItemArgs_hI`・`nlvStk_ok`)を出し、
 数える段・書く段(`stkBuildEpi_ok`)に組み立てる。置き場の余地・桁あふれ・呼び先の足跡と入口の条件は、明示した前提として置く。 -/
