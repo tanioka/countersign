@@ -11643,4 +11643,213 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
 
 #print axioms buildMixedCalls_ok
 
+/-! ### 呼び元側の閉じ込み: 自己再帰する呼び先 `exSC` を呼ぶ関数全体 -/
+
+theorem exC_ne : exC ≠ 0 := by decide
+
+theorem exRO_fst : ∀ n, (exRO n).1 = n
+  | 0 => rfl
+  | n + 1 => by
+    have h := exRO_fst n
+    simp [exRO, exItems, tw, h]
+    split <;> first | omega | exact absurd ‹_› exC_ne
+
+theorem tw_exIt (n : Nat) : tw (exIt n) = n + 1 := by
+  simp [exIt, exItems, tw, exRO_fst]
+  split <;> first | omega | exact absurd ‹_› exC_ne
+
+theorem exFr_false : ∀ n k, ¬ exFr n k
+  | 0, k => fun h => h
+  | n + 1, k => fun h => by
+    rcases h with ⟨ld, c0, c1, en, m, h, -⟩ | h
+    · exact exIt_int n ld c0 c1 en m h
+    · exact exFr_false n k h
+
+theorem exPr_of : ∀ n D, D + (n + 1) * (n + 1) < 2 ^ 64 → exPr n D
+  | 0, D, _ => trivial
+  | n + 1, D, h => by
+    have e : (n + 1 + 1) * (n + 1 + 1) = (n + 1) * (n + 1) + 2 * n + 3 := by
+      simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]; omega
+    have hs : (n + 1) * (n + 1) ≥ n + 1 := Nat.le_mul_of_pos_left _ (by omega)
+    refine ⟨fun j _ => exFr_false n _, ?_, ?_, ?_, ?_, ?_⟩
+    · intro cl r ob sr hm k v hv
+      rw [(exIt_call n cl r ob sr hm).2.2.2] at hv
+      simp [exSr] at hv
+    · intro D' h1 h2
+      rw [tw_exIt] at h2
+      exact exPr_of n D' (by omega)
+    · rw [tw_exIt]; omega
+    · intro ld s l hm; exact (exIt_str n ld s l hm).elim
+    · intro ld c0 c1 en m hm; exact (exIt_int n ld c0 c1 en m hm).elim
+
+theorem exEnvW_on (g b0 lo hi : Nat) (P : Array I3)
+    (hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P[g + k]? = some z)
+    (ht : exT = (g : Int) - ((b0 + 3 + exArgs.size + 2 : Nat) : Int))
+    (huniq : ∀ b, lo ≤ b → b < hi → (∀ k z, (condCall exL exInner)[k]? = some z → P[b + k]? = some z) → b = b0) :
+    EnvOn (exEnvW g) P lo hi := by
+  intro b h1 h2
+  refine ⟨hF, fun hb => ?_⟩
+  have e := huniq b h1 h2 hb
+  subst e
+  have : Int.ofNat (b + 3 + exArgs.size + 2) = ((b + 3 + exArgs.size + 2 : Nat) : Int) := rfl
+  rw [this, ht]
+  omega
+
+def exCall (g n p q u v e rp rl : Nat) (t : Int) : SCall :=
+  { exSC g n with p := p, q := q, u := u, v := v, d := n + 1, els := [e], rp := rp, rl := rl, t := t }
+
+theorem exCall_callee (g n p q u v e rp rl : Nat) (t : Int) (hlt : n + 1 < 2 ^ 64) :
+    (exCall g n p q u v e rp rl t).Callee 0 0 (BitVec.ofNat 64 n) := exCallee g n hlt
+
+/-- 呼び元側の閉じ込み: 自己再帰する関数 `g(a, l)`(`exSC`)を呼ぶ 1 つの呼びだけの関数全体に `stkFn_ok` を当てる。
+呼び先の側(`hC`・`hsub`・`hobsr`・`hob`・`hG`・`hFrK`・`hPrK`・`hsrK`・`hsrFr`・`hsr0`・`hd`・`hlen0`・`hBmax0`)は再帰の値(`exRO`・`exFr`・`exPr`・`exEnvW`)から全部出す。
+残る仮定は呼び元の配置とメモリの値だけ: セルの素(`hUV`・`hRS`・`hPQ`)、入力のセルの値(`hp0`・`hq0`・`he1`)、
+置き場の余地(`hroom`・`hsp`・`hdest`)、呼び先の枠の置き場所と `bl` の位置(`hF`・`ht1`・`huniq1`・`ht2`・`huniq2`・`hP`・`hE`・`hpc`)。 -/
+theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
+    (tot scur sdest slim p q u v e rp rl : Nat) (t : Int) (cs : List SCall) (hcs : cs = [exCall g n p q u v e rp rl t])
+    (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
+    (huv : u ≠ v) (hrr : rp ≠ rl) (hrt : rp ≠ tot) (hlt' : rl ≠ tot)
+    (hUV : ∀ j, (j = rp ∨ j = rl ∨ j = tot ∨ j = slim ∨ j = sdest ∨ j = p ∨ j = q ∨ j = e) → j ≠ u ∧ j ≠ v)
+    (hRS : rp ≠ scur ∧ rl ≠ scur ∧ rp ≠ slim ∧ rl ≠ slim ∧ rp ≠ sdest ∧ rl ≠ sdest)
+    (hPQ : ∀ k, (k = p ∨ k = q ∨ k = e) → k ≠ tot ∧ k ≠ rp ∧ k ≠ rl)
+    (P : Array I3) (b : Nat) (x0 : HSt) (K : Nat)
+    (hp0 : x0.s.m p = 0) (hq0 : x0.s.m q = BitVec.ofNat 64 n) (he1 : x0.s.m e = 1)
+    (hroom : K + (n + 16) ≤ x0.sp.toNat) (hsp : x0.sp.toNat + (n + 2) * (n + 2) < 2 ^ 64)
+    (hdest : (x0.s.m sdest).toNat + (n + 1) ≤ K)
+    (hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P[g + k]? = some z)
+    (b1 : Nat) (ht1 : exT = (g : Int) - ((b1 + 3 + exArgs.size + 2 : Nat) : Int))
+    (huniq1 : ∀ b', g + 1 + exPre.size ≤ b' → b' < g + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → P[b' + k]? = some z) → b' = b1)
+    (b2 : Nat) (ht2 : t = (g : Int) - ((b2 + (exCall g n p q u v e rp rl t).args.size + 6 : Nat) : Int))
+    (huniq2 : ∀ b', (∀ k z, (stkCntBlk 0 tot rp rl t (exCall g n p q u v e rp rl t).args)[k]? = some z → P[b' + k]? = some z) → b' = b2)
+    (hP : ∀ k z, (stkBuildCode 0 tot scur sdest slim (stkCntCode 0 tot (cs.map SCall.item)) (stkWrCode 0 scur (cs.map SCall.item)))[k]? = some z → P[b + k]? = some z)
+    (hE : P[b + (stkBuildCode 0 tot scur sdest slim (stkCntCode 0 tot (cs.map SCall.item)) (stkWrCode 0 scur (cs.map SCall.item))).size]? = some (I3.spMov 29))
+    (hpc : x0.s.pc = b) :
+    ∃ y fin z : HSt, Steps3 P x0 z ∧ z.s.pc = b + (stkBuildCode 0 tot scur sdest slim (stkCntCode 0 tot (cs.map SCall.item)) (stkWrCode 0 scur (cs.map SCall.item))).size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv tot cs x0 K (n + 16) 0 y ∧ rdSrc y.hb 1 y.s.m (cs.map SCall.item) = (cs.map SCall.ob).flatten ∧
+      (sumN y.s.m (cs.map SCall.item) ≤ (y.s.m slim).toNat → z.s.r 0 = x0.s.m sdest ∧ (z.s.r 1).toNat = sumN y.s.m (cs.map SCall.item) ∧
+        (∀ j, j < sumN y.s.m (cs.map SCall.item) * 1 → ((cs.map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m sdest).toNat + j)))) ∧
+      ((y.s.m slim).toNat < sumN y.s.m (cs.map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have hlt64 : n + 1 < 2 ^ 64 := by
+    have : (2 : Nat) ^ 50 < 2 ^ 64 := by decide
+    omega
+  have hmem : ∀ c ∈ cs, c = exCall g n p q u v e rp rl t := by
+    intro c hc; rw [hcs] at hc; simpa using hc
+  have hvF : ∀ c ∈ cs, c.isVar = false := fun c hc => by rw [hmem c hc]; rfl
+  have hiF : ∀ c ∈ cs, c.isInt = false := fun c hc => by rw [hmem c hc]; rfl
+  have hWn : ∀ j, j ≠ u → j ≠ v → ¬ SCall.W cs j := by
+    intro j h1 h2 ⟨c, hc, h⟩
+    rw [hmem c hc] at h
+    rcases h with h | h
+    · exact h1 h
+    · exact h2 h
+  have hWj : ∀ j, (j = rp ∨ j = rl ∨ j = tot ∨ j = slim ∨ j = sdest ∨ j = p ∨ j = q ∨ j = e) → ¬ SCall.W cs j :=
+    fun j hj => hWn j (hUV j hj).1 (hUV j hj).2
+  have hm1 : mEff p q u v x0 e = 1 := by
+    unfold mEff
+    rw [if_neg (hUV e (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))))).1,
+      if_neg (hUV e (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))))).2]
+    exact he1
+  have hsum : ∀ c ∈ cs, (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum = 1 := by
+    intro c hc; rw [hmem c hc]; simp [exCall, hm1]
+  have hbody : (exG g n).body 0 = exBody := exBody_eq (exRO n).1 (exRO n).2
+  have hG : ∀ k z, (fnFrame (exG g n).pre ((exG g n).body 0))[k]? = some z → P[g + k]? = some z := by
+    rw [hbody]; exact hF
+  have hEnv : EnvOn (exEnvW g) P (g + 1 + exPre.size) (g + 1 + exPre.size + exBody.size) :=
+    exEnvW_on g b1 _ _ P hF ht1 huniq1
+  have key := stkFn_ok 0 1 tot scur sdest slim rfl (Or.inl rfl) htS htD hcS hcD cs (fun _ => (exRO (n + 1)).2)
+    (fun c hc => by rw [hmem c hc]; rfl) P b x0 K (n + 16) (n + 1)
+    (fun c hc => by
+      rw [hmem c hc]
+      exact ⟨hrr, hrt, hlt', hWj _ (Or.inl rfl), hWj _ (Or.inr (Or.inl rfl)), hWj _ (Or.inr (Or.inr (Or.inl rfl)))⟩)
+    (fun c hc => by rw [hmem c hc]; exact hRS)
+    ⟨hWj _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))), hWj _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))⟩
+    (by rw [hcs]; exact List.pairwise_singleton _ _)
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (by rw [hcs]; exact List.pairwise_singleton _ _)
+    (fun c hc k hk c' hc' h => by rw [hiF c' hc'] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hvF c hc] at h; exact absurd h (by simp))
+    (fun c hc h => by rw [hiF c hc] at h; exact absurd h (by simp))
+    (by rw [hcs]; simp)
+    (fun c hc _ => by rw [hmem c hc]; exact huv)
+    (fun c hc _ => by rw [hmem c hc]; exact ⟨(hUV tot (Or.inr (Or.inr (Or.inl rfl)))).1, (hUV tot (Or.inr (Or.inr (Or.inl rfl)))).2⟩)
+    (fun c hc k hk => by
+      rw [hmem c hc] at hk
+      have hk' : k = p ∨ k = q ∨ k = e := by
+        rcases hk.2 with h | h | ⟨h, -, -⟩
+        · exact Or.inl h
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr (by simpa [exCall] using h))
+      have hk2 := hPQ k hk'
+      refine ⟨hWj k (by rcases hk' with h | h | h <;> simp [h]), hk2.1, fun c' hc' _ => ?_⟩
+      rw [hmem c' hc']; exact ⟨hk2.2.1, hk2.2.2⟩)
+    (fun c hc _ => by
+      rw [hmem c hc]
+      show (exCall g n p q u v e rp rl t).Callee 0 (x0.s.m p) (x0.s.m q)
+      rw [hp0, hq0]; exact exCall_callee g n p q u v e rp rl t hlt64)
+    (fun c hc _ cl r ob' sr' hm k v hv => by
+      rw [hmem c hc] at hm
+      have hm' : BIt.call cl r ob' sr' ∈ exIt n := hm
+      rw [(exIt_call n cl r ob' sr' hm').2.2.2] at hv
+      simp [exSr] at hv)
+    (fun c hc _ hb _ => by
+      rw [hmem c hc]
+      show outB 0 hb (exIt n) = outB 0 (fun _ => 0) (exIt n)
+      exact outB_congr 0 (fun _ => 0) hb _ (fun ld s l hm => (exIt_str n ld s l hm).elim))
+    (fun c hc _ => by
+      rw [hmem c hc]
+      show (exRO (n + 1)).2.length = tw (exIt n) * 2 ^ 0
+      rw [tw_exIt]
+      have := exRO_len (n + 1)
+      rw [exRO_fst] at this
+      exact this)
+    (fun c hc _ => by
+      rw [hmem c hc]
+      show EnvOn (exEnvW g) P (g + 1 + (exG g n).pre.size) (g + 1 + (exG g n).pre.size + ((exG g n).body 0).size)
+      rw [hbody]; exact hEnv)
+    (fun c hc _ => by rw [hmem c hc]; exact hG)
+    (fun c hc _ b' hb' => by
+      rw [hmem c hc] at hb' ⊢
+      have := huniq2 b' hb'
+      subst this
+      show (Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) + t).toNat = g
+      have e1 : Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) = ((b' + (exCall g n p q u v e rp rl t).args.size + 6 : Nat) : Int) := rfl
+      rw [e1]; omega)
+    (fun c hc _ => by rw [hmem c hc]; show n + 1 < 2 ^ 50; exact hn)
+    (fun c hc _ => by
+      rw [hsum c hc, hmem c hc]
+      show tw (exIt n) ≤ (n + 1) * 1 ∧ (n + 1) * 1 < 2 ^ 50
+      rw [tw_exIt]; omega)
+    (fun c hc _ => by
+      rw [hsum c hc, hmem c hc]
+      show (n + 1) * 1 * 2 ^ 0 + 15 ≤ n + 16
+      omega)
+    (by rw [hcs]; simpa using hroom)
+    (fun c hc _ k hk => by
+      rw [hmem c hc] at hk
+      rcases hk with ⟨ld, c0, c1, en, m, h, -⟩ | h
+      · exact (exIt_int n ld c0 c1 en m h).elim
+      · exact (exFr_false n k h).elim)
+    (fun c hc _ D h1 h2 => by
+      rw [hmem c hc]
+      show exPr (n + 1) D
+      have e : (n + 1 + 1) * (n + 1 + 1) = (n + 2) * (n + 2) := rfl
+      exact exPr_of (n + 1) D (by omega))
+    (fun c hc k v h => by rw [hmem c hc] at h; simp [exCall, exSC, exSr] at h)
+    (fun c hc _ c' hc' k v h => by rw [hmem c' hc'] at h; simp [exCall, exSC, exSr] at h)
+    (fun c hc h _ => by rw [hvF c hc] at h; exact absurd h (by simp))
+    (fun c hc h _ => by rw [hvF c hc] at h; exact absurd h (by simp))
+    (fun c hc h _ => by rw [hvF c hc] at h; exact absurd h (by simp))
+    (fun c hc h _ => by rw [hvF c hc] at h; exact absurd h (by simp))
+    (fun c hc k v h => by rw [hmem c hc] at h; simp [exCall, exSC, exSr] at h)
+    hdest
+    (by rw [hcs]; simp [exCall, exSC]; have := exRO_len (n + 1); rw [exRO_fst] at this; omega)
+    hP hE hpc
+  exact key
+
 end SirZH
