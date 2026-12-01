@@ -358,10 +358,11 @@ def stk_whole_check(lines, sh, fn="f"):
     first = "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
         sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end)
     if has_int:
-        # 整数の項(`isInt := true` の `SCall`)を含む呼びの列 `cs` から組んだ `stkBuildCode`(`SCall.item` の `a` は `#[bb (I.movi 0 t)]`)が、実 asm の全命令と `rfl` で一致する
-        return first + (
+        # 整数の項(`isInt := true` の `SCall`)を含む呼びの列 `cs` から組んだ `stkBuildCode`(`SCall.item` の `a` は `#[bb (I.movi 0 t)]`)が、実 asm の全命令と一致する。
+        # 項が多く `rfl` の展開が重いので、命令の等号を決定可能にして kernel に決めさせる
+        return "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + (first + (
             "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
-                sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + struct_ex(scs, tot, scur, sdest, slim) + int_ex(scs, sh)
+                sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + struct_ex(scs, tot, scur, sdest, slim) + int_ex(scs, sh)).replace(" := by rfl", " := by decide +kernel")
     return first + (
         # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
         "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
@@ -588,8 +589,7 @@ def main():
             # 整数の項が 2 つ(綴りの範囲 `hdD` が自明でない例): `(g s) 123 456 (h t)`
             si2 = compile_src("f : s t ? (g s) 123 456 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
             # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる(`stkwholevar2` と同じ)
-            rows.append(("stkwholeint2", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
-                         + stk_whole_check(si2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+            rows.append(("stkwholeint2", cs, stk_whole_check(si2, 0 if cs == "ascii" else 2)))
         # 同じ仮引数の変数の項が 2 つ: `(g s) s s (h t)`
         sv2 = compile_src("f : s t ? (g s) s s (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         # 項が 4 つだと `rfl` の展開が重く落ちるので、命令の等号を決定可能にして kernel に決めさせる
