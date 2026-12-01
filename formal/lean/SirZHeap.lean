@@ -11926,4 +11926,20 @@ theorem exCaller_closed (x0 : HSt) (K : Nat)
   · intro k hk; omega
 
 
+/-- 具体の初期状態: セル 22(出力先)= 4000、セル 23(上限)= 4100、セル 25(入力の長さ)= 2、セル 28(上界の長さ)= 1、ほかは 0。`sp = 10000` -/
+def x0c : HSt :=
+  { s := { r := fun _ => 0, m := fun k => if k = 22 then 4000 else if k = 23 then 4100 else if k = 25 then 2 else if k = 28 then 1 else 0,
+           z := false, n := false, v := false, pc := 0, lr := 0, stk := [] },
+    h := fun _ => 0, sp := 10000, c := false, hb := fun _ => 0 }
+
+/-- 仮定なしの閉じ込み: 具体の初期状態 `x0c`(`K = 5000`)で、具体の全体の並び `P0` が走り、結果の列を作る -/
+theorem exCaller_final :
+    ∃ y fin z : HSt, Steps3 P0 x0c z ∧ z.s.pc = 0 + code0.size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv 20 [cl0] x0c 5000 (2 + 16) 0 y ∧ rdSrc y.hb 1 y.s.m ([cl0].map SCall.item) = ([cl0].map SCall.ob).flatten ∧
+      (sumN y.s.m ([cl0].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0c.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([cl0].map SCall.item) ∧
+        (∀ j, j < sumN y.s.m ([cl0].map SCall.item) * 1 → (([cl0].map SCall.ob).flatten)[j]? = some (z.hb ((x0c.s.m 22).toNat + j)))) ∧
+      ((y.s.m 23).toNat < sumN y.s.m ([cl0].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) :=
+  exCaller_closed x0c 5000 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl
+
 end SirZH
