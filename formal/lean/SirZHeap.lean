@@ -8837,6 +8837,16 @@ def SItem.dr (it : SItem) (k : Nat) : Prop := it.ik = true ∧ it.en - it.dl ≤
 /-- 数える段で `rp`・`rl` のセルを書き換える項(呼びの項と整数の項。変数・定数の項は書き換えない) -/
 def SItem.cw (it : SItem) : Prop := it.var = false ∨ it.ik = true
 
+/-- 2 つの項の綴りの範囲が重ならないことを判定する(`hdD` の例を `decide +kernel` で出すため。整数の項でないほうは範囲が空) -/
+def SItem.drB (a b : SItem) : Bool := !a.ik || !b.ik || decide (a.en ≤ b.en - b.dl ∨ b.en ≤ a.en - a.dl)
+
+theorem SItem.drB_sound (a b : SItem) (h : SItem.drB a b = true) : ∀ k, a.dr k → ¬ b.dr k := by
+  intro k ha hb
+  obtain ⟨hai, ha1, ha2⟩ := ha
+  obtain ⟨hbi, hb1, hb2⟩ := hb
+  simp [SItem.drB, hai, hbi] at h
+  omega
+
 theorem SItem.cw_var (it : SItem) (hk : it.ik = false) (h : it.cw) : it.var = false := by
   rcases h with h | h
   · exact h
