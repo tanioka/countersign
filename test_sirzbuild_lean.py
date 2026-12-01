@@ -292,7 +292,7 @@ def stk_whole_check(lines, sh, fn="f"):
             # 変数の文字列の項(`varBlk`): `ldr x11,[rp]; ldr x12,[rl]` + 長さを足す 3 命令
             rp, rl = off(ins[i0][0]), off(ins[i0 + 1][0]); rps.append((rp, rl))
             assert [ins[i0 + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
-            scs.append("{ isVar := true, lit := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
+            scs.append("{ isVar := true, lit := false, isInt := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
             cnts.append("varBlk %d %d %d" % (tot, rp, rl))
             i0 += 5
             continue
@@ -315,7 +315,7 @@ def stk_whole_check(lines, sh, fn="f"):
             assert ins[i0 + 1][0].startswith("add x11, x11, :lo12:") and ins[i0 + 2][0].startswith("mov x12, #")
             assert [ins[i0 + k][0].split()[0] for k in range(3, 6)] == ["ldr", "add", "str"]
             ll = int(ins[i0 + 2][0].split("#")[1])
-            scs.append("{ isVar := true, lit := true, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (ll, 1000 + 2 * len(scs), 1001 + 2 * len(scs), GG))  # rp・rl は使われないダミーの空きセル(互いに素)
+            scs.append("{ isVar := true, lit := true, isInt := false, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (ll, 1000 + 2 * len(scs), 1001 + 2 * len(scs), GG))  # rp・rl は使われないダミーの空きセル(互いに素)
             cnts.append("litBlk %d 0 %d" % (tot, ll))
             rps.append(("lit", ll))
             i0 += 6
@@ -334,14 +334,14 @@ def stk_whole_check(lines, sh, fn="f"):
         extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
         rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
-        scs.append("{ isVar := false, lit := false, la := 0, ll := 0, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
+        scs.append("{ isVar := false, lit := false, isInt := false, la := 0, ll := 0, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl, GG))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
         i0 = b + 8
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d⟩" % (sh, scur, rl)) if rp == "lit" else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for rp, rl in rps]
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false⟩" % (sh, scur, rl)) if rp == "lit" else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for rp, rl in rps]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
     # エピローグ: `.L3` の先頭が `mov sp, x29`(`stkBuildEpi_ok` の `spMov 29`)で、本体は `x29` を書かない(`mov x29, sp` は入りだけ)
