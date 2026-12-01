@@ -45,6 +45,8 @@ def make_tr(ins, lab, ph):
         if a == "cmp x0, x13": return "bb (I.cmpR 0 13)"
         m = re.fullmatch(r"b\.eq (\.L\d+)", a)
         if m: return "bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - j)
+        m = re.fullmatch(r"b\.ge (\.L\d+)", a)
+        if m: return "bb (I.bc Cond.ge %d)" % (lab[m.group(1)] - j)
         m = re.fullmatch(r"adrp x(\d+), [.\w]+", a)
         if m: return "bb (I.movi %s 0)" % m.group(1)   # 番地 `a` はリンクで決まる値。2 命令(adrp・add :lo12)の和を `a` に取り、ここでは 0
         m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a)
@@ -323,6 +325,20 @@ def stk_whole_check(lines, sh, fn="f"):
             rps.append(("lit", ll))
             i0 += 6
             continue
+        if ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0] == "mov x11, x0":
+            # 文字の項 `(t ' i)`(`cntBlk` の `BIt.chr`): 読み込み列 `ld`(添字を `x11` に置き、符号つきの範囲検査 `cmp; b.ge; add`・上の検査 `cmp; b.hs` で `ldrb`、外れたら `mov x0,#0`)
+            # + `str x0,[cc]; cbz x0,..; ldr x9,[tot]; add x9,x9,#1; str x9,[tot]`。書く段は `blockS`(`cc` の文字が 0 でなければ 1 文字を書く)
+            jz = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,"))
+            assert ins[jz - 1][0].startswith("str x0,")
+            cc = off(ins[jz - 1][0])
+            assert [ins[jz + 1][0].split()[0], ins[jz + 2][0], ins[jz + 3][0].split()[0]] == ["ldr", "add x9, x9, #1", "str"] and off(ins[jz + 1][0]) == tot and off(ins[jz + 3][0]) == tot
+            assert lab[ins[jz][0].split()[-1]] == jz + 4
+            ld = ", ".join(tr(j) for j in range(i0, jz - 1))
+            scs.append("{ isVar := true, lit := true, isInt := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, isChr := true, ch := 0, ld := #[%s], %s }" % (cc, 1001 + 2 * len(scs), ld, GG))
+            cnts.append("cntBlk %d (BIt.chr #[%s] %d 0)" % (tot, ld, cc))
+            rps.append(("chr", cc))
+            i0 = jz + 4
+            continue
         b = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("bl "))
         ncall += 1
         a_ = ", ".join(tr(j) for j in range(i0, b - 6))
@@ -344,7 +360,8 @@ def stk_whole_check(lines, sh, fn="f"):
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false, false, 0, 0⟩" % (sh, scur, rl)) if rp == "lit" else
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, 0, false, true, %d, 0⟩" % (sh, scur, rl)) if rp == "chr" else
+           ("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false, false, 0, 0⟩" % (sh, scur, rl)) if rp == "lit" else
            ("stkWrBlkI %d %d %d %d" % (sh, scur, rp, rl)) if i in intidx else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for i, (rp, rl) in enumerate(rps)]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
@@ -602,6 +619,10 @@ def main():
             sx = compile_src("f : s t ? %s\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n" % body, cs)
             rows.append((tag, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                          + stk_whole_check(sx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+        # 文字の項 `(t ' 0)` を呼びと混ぜた形(数える段 `cntBlk` の `BIt.chr`・書く段 `blockS`。実 asm の `b.ge` は `I.bc Cond.ge`)
+        sc = compile_src("f : s t ? (g s) (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkshapechr", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                     + stk_whole_check(sc, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))

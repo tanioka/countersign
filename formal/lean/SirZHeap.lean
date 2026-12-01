@@ -10827,9 +10827,11 @@ structure SCall where
   /-- 文字の項(`(t ' i)`)か。そうなら `ch` が文字(`rp` のセルに置かれる) -/
   isChr : Bool := false
   ch : SirZAsm.W := 0
+  /-- 文字の項の読み込み列(添字を範囲検査して `x0` に文字を出す命令。`BIt.chr` の `ld`) -/
+  ld : Array I3 := #[]
 
 def SCall.args (c : SCall) : Array I3 := argsCode c.p c.q c.u c.v ++ (boundL c.d c.els).toArray
-def SCall.item (c : SCall) : SItem := ⟨if c.isInt then #[bb (I.movi 0 c.t)] else c.args, c.rp, c.rl, c.t, c.isVar, c.lit, c.la, c.ll, c.isInt, c.isChr, c.rp, c.ch⟩
+def SCall.item (c : SCall) : SItem := ⟨if c.isInt then #[bb (I.movi 0 c.t)] else if c.isChr then c.ld else c.args, c.rp, c.rl, c.t, c.isVar, c.lit, c.la, c.ll, c.isInt, c.isChr, c.rp, c.ch⟩
 /-- どれかの呼びが書く実引数の一時セル -/
 def SCall.W (cs : List SCall) (j : Nat) : Prop := ∃ c ∈ cs, j = c.u ∨ j = c.v
 /-- 呼び `c` が読んで、ほかの呼びが書き換えないセル(`p`・`q`・`els` のうち一時セルでないもの) -/
@@ -11284,7 +11286,7 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hnd : (cs.map SCall.item).Pairwise (fun a b : SItem => (a.cw ∨ b.cw) → a.rp ≠ b.rp ∧ a.rp ≠ b.rl ∧ a.rl ≠ b.rp ∧ a.rl ≠ b.rl))
     (hIc : ∀ c ∈ cs, c.isInt = true → c.isChr = false)
     (hchrV : ∀ c ∈ cs, c.isChr = true → c.isVar = true ∧ c.lit = true ∧ c.isInt = false ∧ c.ll = (if c.ch = 0 then 0 else 1))
-    (hldC : ∀ c ∈ cs, c.isChr = true → LdOk (BIt.chr c.args c.rp c.ch))
+    (hldC : ∀ c ∈ cs, c.isChr = true → LdOk (BIt.chr c.ld c.rp c.ch))
     (hobC : ∀ c ∈ cs, c.isChr = true → c.ob = (List.range ((if c.ch = 0 then 0 else 1) * w)).map (fun j => BitVec.ofNat 8 (c.ch.toNat / 256 ^ j)))
     (hchrD : ∀ c ∈ cs, c.isChr = true → ∀ c' ∈ cs, c' ≠ c → c.rp ≠ c'.rp ∧ c.rp ≠ c'.rl ∧ c.rl ≠ c'.rp ∧ c.rl ≠ c'.rl)
     (hKw : ∀ c ∈ cs, c.isChr = true → K + w < 2 ^ 64)
@@ -11445,13 +11447,13 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
       · -- 文字の項 `(t ' i)`
         obtain ⟨hv1, hl1, hi1, hll⟩ := hchrV c hc hchr
         have hck' : c.item.ck = true := hchr
-        have hblkc : c.item.blk sh tot = cntBlk tot (BIt.chr c.args c.rp c.ch) := by
+        have hblkc : c.item.blk sh tot = cntBlk tot (BIt.chr c.ld c.rp c.ch) := by
           simp [SItem.blk, SCall.item, hchr, hi1]
         rw [hblkc] at hP' ⊢
         have hF := hinv.2.2.2.2.2
         have hs : (n + 1) * 2 ^ 50 = n * 2 ^ 50 + 2 ^ 50 := Nat.succ_mul n _
         have hT : (x.s.m tot).toNat + 1 < 2 ^ 64 := by omega
-        obtain ⟨y, g, ypc, ycc, ytot, ym, yh, yhb, ysp, ystk⟩ := stkChrCnt_ok tot c.rp c.args c.ch (hldC c hc hchr) (hcellI c hc).2.1 P b' hP' x hpc' hT
+        obtain ⟨y, g, ypc, ycc, ytot, ym, yh, yhb, ysp, ystk⟩ := stkChrCnt_ok tot c.rp c.ld c.ch (hldC c hc hchr) (hcellI c hc).2.1 P b' hP' x hpc' hT
         have hvlv : c.item.vl y.s.m = BitVec.ofInt 64 c.ll := by simp [SItem.vl, SItem.isLit, SCall.item, hv, hl1]
         have hvl : (c.item.vl y.s.m).toNat = (if c.ch = 0 then 0 else 1) := by
           rw [hvlv, hll]; split <;> rfl
