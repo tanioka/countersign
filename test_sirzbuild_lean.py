@@ -344,7 +344,7 @@ def stk_whole_check(lines, sh, fn="f"):
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
-    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false⟩" % (sh, scur, rl)) if rp == "lit" else
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d, false, false, 0, 0⟩" % (sh, scur, rl)) if rp == "lit" else
            ("stkWrBlkI %d %d %d %d" % (sh, scur, rp, rl)) if i in intidx else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for i, (rp, rl) in enumerate(rps)]
     end = lab[".L3"]
     got = ", ".join(tr(j) for j in range(0, end))
