@@ -12159,6 +12159,177 @@ theorem exCaller_final :
       ((y.s.m 23).toNat < sumN y.s.m ([cl0].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) :=
   exCaller_closed x0c 5000 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl
 
+/-! ### 深さ `n` の全称化: `exCaller_final` を任意の `n < 2^20` へ
+
+機械語 `Pn n` は `n` で位置 10 の `movi 10 (n+1)` だけが `P0`(= `Pn 2`)と違う。`codeN n = 先頭 2 命令 ++ args ++ 尾`(`args` は 1 回だけ現れる)から、各位置の一致を出し、
+配置の仮定(`hF`・`hP`・`hE`・`huniq1`・`huniq2`)を `n` に依らず埋める。一意性は位置 10 と `args` の位置 8 を無視した有限の確認(`key1`・`key2`)に落とす。 -/
+
+def clN (n : Nat) : SCall := exCall 52 n 24 25 26 27 28 29 30 33
+def codeN (n : Nat) : Array I3 :=
+  stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [(clN n).item]) (stkWrCode 0 21 [(clN n).item])
+def xN (n : Nat) : I3 := bb (I.movi 10 ((n : Int) + 1))
+def codeT : Array I3 :=
+  (stkPreL 0 ++ [I3.base (I2.bl 33)]).toArray ++
+    ((stkPostL 29 30).toArray ++
+      (stkCntTail 20 ++
+        (#[bb (I.ldr 9 20), bb (I.ldr 10 23), I3.cmpH 9 10,
+            I3.bhi ((stkWrBlk 0 21 29 30).size + (shiftBlk 0).size + 7)] ++
+          (#[bb (I.ldr 9 22), bb (I.str 9 21)] ++
+            (stkWrBlk 0 21 29 30 ++
+              (#[bb (I.ldr 0 22), bb (I.ldr 1 21), I3.subR 1 1 0] ++
+                (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)])))))))
+theorem codeN_eq (n : Nat) : codeN n = #[bb (I.movi 9 0), bb (I.str 9 20)] ++ ((clN n).args ++ codeT) := by
+  unfold codeN stkBuildCode stkCntCode stkWrCode codeT
+  simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
+theorem args_get (n j : Nat) (hj : j ≠ 8) : (clN n).args[j]? = (clN 2).args[j]? := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
+  rcases Nat.lt_or_ge j 11 with h | h
+  · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 9 ∨ j = 10 := by omega
+    rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
+  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
+theorem args_size (n : Nat) : (clN n).args.size = 11 := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
+theorem args_8 (n : Nat) : (clN n).args[8]? = some (xN n) := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI, xN]
+
+theorem codeN_size (n : Nat) : (codeN n).size = (codeN 2).size := by
+  rw [codeN_eq, codeN_eq]; simp [args_size]
+theorem codeN_get (n k : Nat) (hk : k ≠ 10) : (codeN n)[k]? = (codeN 2)[k]? := by
+  rw [codeN_eq, codeN_eq]
+  simp only [Array.getElem?_append, args_size]
+  by_cases h1 : k < 2
+  · simp [h1]
+  · by_cases h2 : k - 2 < 11
+    · simp [h1, h2]; exact args_get n (k - 2) (by omega)
+    · simp [h1, h2]
+theorem codeN_10 (n : Nat) : (codeN n)[10]? = some (xN n) := by
+  rw [codeN_eq]
+  simp only [Array.getElem?_append, args_size]
+  have := args_8 n
+  simpa using this
+
+def Pn (n : Nat) : Array I3 := codeN n ++ #[I3.spMov 29] ++ fnFrame exPre exBody
+theorem Pn2 : Pn 2 = P0 := rfl
+theorem codeN_size51 (n : Nat) : (codeN n).size = 51 := by
+  rw [codeN_size]; decide +kernel
+theorem Pn_get (n k : Nat) (hk : k ≠ 10) : (Pn n)[k]? = P0[k]? := by
+  rw [← Pn2]; unfold Pn
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  by_cases h : k < 51
+  · simp [h]; exact codeN_get n k hk
+  · simp [h]
+theorem Pn_10 (n : Nat) : (Pn n)[10]? = some (xN n) := by
+  unfold Pn
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simpa using codeN_10 n
+theorem Pn_size (n : Nat) : (Pn n).size = 99 := by
+  unfold Pn; simp [codeN_size51]; decide +kernel
+theorem Pn_code (n k : Nat) (z : I3) (h : (codeN n)[k]? = some z) : (Pn n)[k]? = some z := by
+  unfold Pn
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  have : k < 51 := by
+    have := (Array.getElem?_eq_some_iff.mp h).1; have := codeN_size51 n; omega
+  simpa [this] using h
+theorem Pn_sp (n : Nat) : (Pn n)[51]? = some (I3.spMov 29) := by
+  unfold Pn
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp
+theorem Pn_frame (n k : Nat) : (Pn n)[52 + k]? = (fnFrame exPre exBody)[k]? := by
+  unfold Pn
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp
+  rw [if_neg (by omega), if_neg (by omega), show 52 + k - 51 - 1 = k by omega]
+
+theorem key1 : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+  unfold P0 code0 cl0; decide +kernel
+theorem key2 : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 (clN 2).args).size → (k = 8 ∨ b' + k = 10 ∨ P0[b' + k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]?)) → b' = 2 := by
+  unfold P0 code0 cl0 clN; decide +kernel
+
+theorem blk_get (n k : Nat) (hk : k ≠ 8) : (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]? := by
+  simp only [stkCntBlk, Array.getElem?_append, args_size]
+  by_cases h : k < 11
+  · simp [h]; exact args_get n k hk
+  · simp [h]
+
+theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
+    (hp0 : x0.s.m 24 = 0) (hq0 : x0.s.m 25 = BitVec.ofNat 64 n) (he1 : x0.s.m 28 = 1)
+    (hroom : K + (n + 16) ≤ x0.sp.toNat) (hsp : x0.sp.toNat + (n + 2) * (n + 2) < 2 ^ 64)
+    (hdest : (x0.s.m 22).toNat + (n + 1) ≤ K) (hpc : x0.s.pc = 0) :
+    ∃ y fin z : HSt, Steps3 (Pn n) x0 z ∧ z.s.pc = 0 + (codeN n).size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv 20 [clN n] x0 K (n + 16) 0 y ∧ rdSrc y.hb 1 y.s.m ([clN n].map SCall.item) = ([clN n].map SCall.ob).flatten ∧
+      (sumN y.s.m ([clN n].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([clN n].map SCall.item) ∧
+        (∀ j, j < sumN y.s.m ([clN n].map SCall.item) * 1 → (([clN n].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
+      ((y.s.m 23).toNat < sumN y.s.m ([clN n].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → (Pn n)[52 + k]? = some z := by
+    intro k z h; rw [Pn_frame]; exact h
+  have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item)))[k]? = some z → (Pn n)[0 + k]? = some z := by
+    intro k z h; rw [Nat.zero_add]; exact Pn_code n k z h
+  have hE : (Pn n)[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size]? = some (I3.spMov 29) := by
+    have : (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size = 51 := codeN_size51 n
+    rw [this]; exact Pn_sp n
+  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 79 := by
+    intro b' h1 h2 h
+    rw [sub_iff_lt] at h
+    have hB : exBody.size = 40 := by decide
+    have hPr : exPre.size = 4 := by decide
+    refine key1 b' (by omega) (by omega) (fun k hk => ?_)
+    rw [← h k hk, Pn_get n _ (by omega)]
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 2 := by
+    intro b' h
+    rw [sub_iff_lt] at h
+    have hsz : (stkCntBlk 0 20 29 30 33 (clN n).args).size = (stkCntBlk 0 20 29 30 33 (clN 2).args).size := by
+      simp [stkCntBlk, args_size]
+    have hb : b' < 99 := by
+      rcases Nat.lt_or_ge b' 99 with hc | hc
+      · exact hc
+      · have h0 := h 0 (by rw [hsz]; simp [stkCntBlk, stkPreL, args_size]; omega)
+        have : (Pn n)[b' + 0]? = none := by
+          rw [Array.getElem?_eq_none]; rw [Pn_size]; omega
+        rw [this] at h0
+        simp [stkCntBlk, args_size] at h0
+    refine key2 b' (by omega) (fun k hk => ?_)
+    by_cases h8 : k = 8
+    · exact Or.inl h8
+    by_cases h10 : b' + k = 10
+    · exact Or.inr (Or.inl h10)
+    right; right
+    have hk' : k < (stkCntBlk 0 20 29 30 33 (clN n).args).size := by rw [hsz]; exact hk
+    rw [← Pn_get n _ h10, h k hk']
+    exact blk_get n k h8
+  refine exCaller_ok 52 n hn 20 21 22 23 24 25 26 27 28 29 30 33 [clN n] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ (Pn n) 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
+    (by rw [show (exCall 52 n 24 25 26 27 28 29 30 33).args.size = 11 from args_size n]; decide) hu2 hP hE hpc
+  · intro j hj; omega
+  · intro k hk; omega
+
+def x0N (n : Nat) : HSt :=
+  { s := { r := fun _ => 0, m := fun k => if k = 22 then 4000 else if k = 23 then 4100 else if k = 25 then BitVec.ofNat 64 n else if k = 28 then 1 else 0,
+           z := false, n := false, v := false, pc := 0, lr := 0, stk := [] },
+    h := fun _ => 0, sp := BitVec.ofNat 64 (2 ^ 40), c := false, hb := fun _ => 0 }
+
+theorem exCaller_finalN (n : Nat) (hn : n < 2 ^ 20) :
+    ∃ y fin z : HSt, Steps3 (Pn n) (x0N n) z ∧ z.s.pc = 0 + (codeN n).size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv 20 [clN n] (x0N n) (2 ^ 30) (n + 16) 0 y ∧ rdSrc y.hb 1 y.s.m ([clN n].map SCall.item) = ([clN n].map SCall.ob).flatten ∧
+      (sumN y.s.m ([clN n].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = (x0N n).s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([clN n].map SCall.item) ∧
+        (∀ j, j < sumN y.s.m ([clN n].map SCall.item) * 1 → (([clN n].map SCall.ob).flatten)[j]? = some (z.hb (((x0N n).s.m 22).toNat + j)))) ∧
+      ((y.s.m 23).toNat < sumN y.s.m ([clN n].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have hsp : (x0N n).sp.toNat = 2 ^ 40 := by simp [x0N]
+  have h22 : (x0N n).s.m 22 = 4000 := by simp [x0N]
+  have hn2 : (2 : Nat) ^ 20 < 2 ^ 30 := by decide
+  have hp : (2 : Nat) ^ 20 * 2 ^ 20 < 2 ^ 63 := by decide
+  refine exCaller_closedN n (by omega) (x0N n) (2 ^ 30) (by simp [x0N]) (by simp [x0N]) (by simp [x0N]) ?_ ?_ ?_ rfl
+  · rw [hsp]; omega
+  · rw [hsp]; have : (n + 2) * (n + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul (by omega) (by omega)
+    have : (2:Nat) ^ 21 * 2 ^ 21 < 2 ^ 63 := by decide
+    have : (2:Nat) ^ 40 < 2 ^ 63 := by decide
+    omega
+  · rw [h22]; simp; omega
+
+#print axioms exCaller_finalN
+
 /-! ### 文字の項(`(t ' i)`)を置き場を取る道へ入れる(段階 1: 欄・数える段・書く段の補題) -/
 
 /-- 文字の項の数える段・書く段の命令列(`SItem` の `ck` の欄を使う。レジスタの道の `cntBlk (BIt.chr …)`・`blockS` と同じ形) -/
