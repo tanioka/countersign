@@ -73,6 +73,8 @@ def make_tr(ins, lab, ph):
         if m: return "I3.tbzI %s %s %d" % (m.group(1), m.group(2), lab[m.group(3)] - j)
         m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
         if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"movn x(\d+), #(\d+)", a)       # `movn xd, #k` は `mov xd, #(-(k+1))`(負の定数)
+        if m: return "bb (I.movi %s (-%d))" % (m.group(1), int(m.group(2)) + 1)
         m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
         if m: return "bb (I.str %s %s)" % m.groups()
         m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
@@ -326,7 +328,7 @@ def stk_whole_check(lines, sh, fn="f"):
             i0 += 6
             continue
         chlit = ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0].startswith("str x0, [x29, #") and ins[i0 + 2][0].startswith("cbz x0,")   # 定数の文字 `0u61`
-        if chlit or ((ins[i0][0].startswith("mov x0, #") or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0"):
+        if chlit or ((ins[i0][0].startswith(("mov x0, #", "movn x0, #")) or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0"):
             # 文字の項 `(t ' i)`(`cntBlk` の `BIt.chr`): 読み込み列 `ld`(添字を `x11` に置き、符号つきの範囲検査 `cmp; b.ge; add`・上の検査 `cmp; b.hs` で `ldrb`、外れたら `mov x0,#0`)
             # + `str x0,[cc]; cbz x0,..; ldr x9,[tot]; add x9,x9,#1; str x9,[tot]`。書く段は `blockS`(`cc` の文字が 0 でなければ 1 文字を書く)
             jz = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,"))
@@ -636,7 +638,14 @@ def main():
                         ("twov", "f : s n ? (g s) (s ' n) (s ' 1) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
                         ("lit", "f : s t ? (g s) 0u61 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
                         ("litfirst", "f : s t ? 0u61 (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
-                        ("litmix", "f : s t ? (g s) 0u61 (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n")):
+                        ("litmix", "f : s t ? (g s) 0u61 (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("three", "f : s t ? (g s) (t ' 0) (t ' 1) (t ' 2) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("threemix", "f : s t ? (t ' 0) (g s) 0u61 (h t) (t ' 1)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("withint", "f : s t ? (g s) (t ' 0) 12 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("withstr", "f : s t ? (g s) (t ' 0) `xy` (h t) t\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("lastchr", "f : s t ? (g s) (h t) (t ' 0)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("negidx", "f : s t ? (g s) (t ' -1) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("same", "f : s t ? (g s) (t ' 0) (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n")):
             scx = compile_src(src, cs)
             rows.append(("stkshapechr_" + nm, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                          + stk_whole_check(scx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
