@@ -280,9 +280,9 @@ def bEnvF (sh g : Nat) : Array I3 → Nat → Prop := FnEnv bArgs bPre (bBodyAll
 theorem bCall_size (sh : Nat) : (bCall (bT sh)).size = 24 := by
   simp [bCall, pre0, intCall_size, bInner, callSite, bArgs]
 
-theorem bUniq (sh : Nat) (hsh : sh = 0 ∨ sh = 2) : ∀ j, j < (fnFrame bPre (bBodyAll sh)).size →
+theorem bUniq (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) : ∀ j, j < (fnFrame bPre (bBodyAll sh)).size →
     (∀ k, k < 24 → j + k < (fnFrame bPre (bBodyAll sh)).size → (fnFrame bPre (bBodyAll sh))[j + k]? = (bCall (bT sh))[k]?) → 6 ≤ j → j = bOff sh := by
-  rcases hsh with rfl | rfl <;> decide +kernel
+  rcases hsh with rfl | rfl | rfl <;> decide +kernel
 
 
 def bS : Nat → Prop := fun k => k = bSv ∨ k = bLv ∨ k = bN
@@ -315,7 +315,7 @@ theorem LdOkQ_bStr (SV LV V : W) : LdOkQ bS (bM0 SV LV V) (bStr SV LV) := by
 theorem bFrame_size (sh : Nat) : (fnFrame bPre (bBodyAll sh)).size = (bBase sh).size + (bBodyC sh).size + 13 := by
   simp [fnFrame, bBodyAll, brGuard, bPre, Array.size_append]; omega
 
-theorem bEnv_on' (sh g : Nat) (hsh : sh = 0 ∨ sh = 2) (P : Array I3)
+theorem bEnv_on' (sh g : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (P : Array I3)
     (hF1 : ∀ k z, (fnFrame bPre (bBodyAll sh))[k]? = some z → P[g + k]? = some z) :
     EnvOn (bEnvW sh g) P (g + 1 + bPre.size) (g + 1 + bPre.size + (bBodyAll sh).size) := by
   intro b' hlo hhi
@@ -359,7 +359,7 @@ theorem bTmp_ok : ∀ j, (j = bArg ∨ j = bA1 ∨ j = bA2) → j ≠ bTot ∧ j
   · refine ⟨by decide, by decide, by decide, by decide, by decide, ?_⟩; rintro k (rfl | rfl | rfl) <;> decide
   · refine ⟨by decide, by decide, by decide, by decide, by decide, ?_⟩; rintro k (rfl | rfl | rfl) <;> decide
 
-theorem bBuildBase (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (Env : Array I3 → Nat → Prop) (SV LV V : W) (hS : Nat → BitVec 8) :
+theorem bBuildBase (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (Env : Array I3 → Nat → Prop) (SV LV V : W) (hS : Nat → BitVec 8) :
     ∀ (P : Array I3) (b : Nat), EnvOn Env P b (b + (bBase sh).size) →
       (∀ k z, (bBase sh)[k]? = some z → P[b + k]? = some z) →
       ∀ x : HSt, x.s.pc = b → (∀ k, bS k → x.s.m k = bM0 SV LV V k) → BuildGood sh bSd bSl (fun _ => False) (fun _ => True) [bStr SV LV] x →
@@ -412,7 +412,7 @@ theorem bBodyC_eq (sh : Nat) (SV LV : W) (hS : Nat → BitVec 8) (r : Nat) (ob :
     bBodyC sh = buildCode sh bTot bSc bSd bSl bCap (bItems (bT sh) sh SV LV hS r ob) := by
   simp [bBodyC, bItems, bStr, buildCode, cntCode, wrCode, capBlk, cntBlk, wrBlk, hasCall]
 
-theorem bBuildRec (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (Env : Array I3 → Nat → Prop) (Prin : Nat → Prop) (SV LV V : W) (hS : Nat → BitVec 8) (r : Nat) (ob : List (BitVec 8))
+theorem bBuildRec (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (Env : Array I3 → Nat → Prop) (Prin : Nat → Prop) (SV LV V : W) (hS : Nat → BitVec 8) (r : Nat) (ob : List (BitVec 8))
     (hobl : ob.length = r * 2 ^ sh)
     (hcall : CallOkT sh bSc bCap (fun _ => False) (fun j => j = bArg ∨ j = bA1 ∨ j = bA2) bS (bM0 SV LV V) Env Prin (BIt.call (bCall (bT sh)) r ob (bSr sh SV LV hS))) :
     ∀ (P : Array I3) (b : Nat), EnvOn Env P b (b + (bBodyC sh).size) →
@@ -469,7 +469,7 @@ theorem bBuildRec (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (Env : Array I3 → Nat �
     simp [this]
 
 
-theorem bBodyBase (sh g : Nat) (hsh : sh = 0 ∨ sh = 2) (SV LV V : W) (hS : Nat → BitVec 8) (hV : V.toInt < 1) :
+theorem bBodyBase (sh g : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (SV LV V : W) (hS : Nat → BitVec 8) (hV : V.toInt < 1) :
     ∀ (P : Array I3), EnvOn (bEnvW sh g) P (g + 1 + bPre.size) (g + 1 + bPre.size + (bBodyAll sh).size) →
       (∀ k z, (bBodyAll sh)[k]? = some z → P[g + 1 + bPre.size + k]? = some z) →
       ∀ x2 : HSt, x2.s.pc = g + 1 + bPre.size → (bPr sh SV LV hS 0 (x2.s.m bSd).toNat ∧ (∀ k, bS k → x2.s.m k = bM0 SV LV V k)) → (∀ k v, bSr sh SV LV hS k = some v → x2.hb k = v) →
@@ -527,7 +527,7 @@ theorem bBodyBase (sh g : Nat) (hsh : sh = 0 ∨ sh = 2) (SV LV V : W) (hS : Nat
   · rw [ez]; simp only; rw [k1, k4]
 
 
-theorem bBodyRec (sh g : Nat) (hsh : sh = 0 ∨ sh = 2) (SV LV V : W) (hS : Nat → BitVec 8) (hV : 1 ≤ V.toInt) (Prin : Nat → Prop) (r : Nat) (ob : List (BitVec 8))
+theorem bBodyRec (sh g : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (SV LV V : W) (hS : Nat → BitVec 8) (hV : 1 ≤ V.toInt) (Prin : Nat → Prop) (r : Nat) (ob : List (BitVec 8))
     (hobl : ob.length = r * 2 ^ sh)
     (hcall : CallOkT sh bSc bCap (fun _ => False) (fun j => j = bArg ∨ j = bA1 ∨ j = bA2) bS (bM0 SV LV V) (bEnvW sh g) Prin (BIt.call (bCall (bT sh)) r ob (bSr sh SV LV hS))) :
     ∀ (P : Array I3), EnvOn (bEnvW sh g) P (g + 1 + bPre.size) (g + 1 + bPre.size + (bBodyAll sh).size) →
@@ -633,7 +633,7 @@ def bHB (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (v : Nat) : Prop :=
         (∀ k, (∀ j, j < (bR sh SV LV hS v).1 * 2 ^ sh → k ≠ (x2.s.m bSd).toNat + j) → ¬ (fun _ => False) k → y.hb k = x2.hb k) ∧
         y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk
 
-theorem bKC_of_HB (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v + 1 < 2 ^ 62)
+theorem bKC_of_HB (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (v : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hv : v + 1 < 2 ^ 62)
     (hB : bHB sh g SV LV hS v) : bKC sh g SV LV hS v := by
   unfold bKC
   refine callFnQ3_ok sh bSc bCap (fun _ => False) (bPr sh SV LV hS v) (fun _ => False) bKS (bMK SV LV v) (by simp) (by simp) (bEnvW sh g)
@@ -718,11 +718,11 @@ theorem bCallOk (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (w : Nat) (hw :
       · simp [bMK, m0p, bM0, bA1, bA2, bSv, bLv, bN, bArg]
       · simp [bMK, m0p, bM0, bA1, bA2, bSv, bLv, bN, bArg, e]
 
-theorem bHB_zero (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) : bHB sh g SV LV hS 0 := by
+theorem bHB_zero (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) : bHB sh g SV LV hS 0 := by
   intro P hE hP x2 hpc hg hsr hle hob
   exact bBodyBase sh g hsh SV LV (BitVec.ofNat 64 0) hS (by decide) P hE hP x2 hpc hg hsr hle hob
 
-theorem bHB_succ (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (w : Nat) (hsh : sh = 0 ∨ sh = 2) (hw : w + 1 + 1 < 2 ^ 62)
+theorem bHB_succ (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (w : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hw : w + 1 + 1 < 2 ^ 62)
     (hK : bKC sh g SV LV hS w) : bHB sh g SV LV hS (w + 1) := by
   intro P hE hP x2 hpc hg hsr hle hob
   have hV : 1 ≤ (BitVec.ofNat 64 (w + 1)).toInt := by
@@ -731,7 +731,7 @@ theorem bHB_succ (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (w : Nat) (hsh
     (bCallOk sh g SV LV hS w (by omega) hK) P hE hP x2 hpc hg hsr hle hob
 
 /-- 再帰する関数 `g : s n ? …`(深さ `v` = 引数 `n` の値、文字列 `s` は任意の長さ)の、自分への呼びの契約は、任意の深さで成り立つ -/
-theorem bK_all (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) : ∀ v, v + 1 < 2 ^ 62 → bHB sh g SV LV hS v ∧ bKC sh g SV LV hS v := by
+theorem bK_all (sh g : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) : ∀ v, v + 1 < 2 ^ 62 → bHB sh g SV LV hS v ∧ bKC sh g SV LV hS v := by
   intro v
   induction v with
   | zero => intro hv; exact ⟨bHB_zero sh g SV LV hS hsh, bKC_of_HB sh g SV LV hS 0 hsh hv (bHB_zero sh g SV LV hS hsh)⟩
@@ -815,7 +815,7 @@ theorem bPr_of (sh : Nat) (SV LV : W) (hS : Nat → BitVec 8) : ∀ v D, SV.toNa
 
 
 /-- `g`(段 B)を `bl` から直に呼ぶ契約(`x0` = 文字列の ptr、`x1` = その長さ、`x2` = 深さ、`x8` = 置き場、`x15` = 入る個数) -/
-theorem b_call_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (hv : v + 1 < 2 ^ 62) (hB : bHB sh g SV LV hS v)
+theorem b_call_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hv : v + 1 < 2 ^ 62) (hB : bHB sh g SV LV hS v)
     (t : Int) (P : Array I3) (pcb : Nat)
     (hG : ∀ k z, (fnFrame bPre (bBodyAll sh))[k]? = some z → P[g + k]? = some z)
     (hbl : P[pcb]? = some (I3.base (I2.bl t))) (hg : (Int.ofNat pcb + t).toNat = g)
@@ -980,7 +980,7 @@ def hHeadB (sh : Nat) : List I3 := hLaB ++ (clampB ++ (bndV 32 21 18 ++ (bndL 2 
 
 theorem hHeadB_len (sh : Nat) : (hHeadB sh).length = 40 := by simp [hHeadB, hLaB, clampB, bndV, bndL, bndG, stkPreL]
 
-theorem hPrefixB_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
+theorem hPrefixB_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
     (hP : ∀ k z, (hHeadB sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v) :
     ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 40 ∧ x4.s.r 0 = 0 ∧ x4.s.r 1 = BitVec.ofInt 64 2 ∧ x4.s.r 2 = BitVec.ofNat 64 v ∧
       x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (2 * v + 4)) ∧ x4.s.r 15 = BitVec.ofNat 64 (2 * v + 4) ∧
@@ -1054,7 +1054,7 @@ theorem hPrefixB_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^
 
 def hCodeB (sh : Nat) (t : Int) : Array I3 := (hHeadB sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ hTail.toArray))
 
-theorem hCallerB_ok (sh g v : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
+theorem hCallerB_ok (sh g v : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
     (hP : ∀ k z, (hCodeB sh t)[k]? = some z → P[b + k]? = some z)
     (ht : (Int.ofNat (b + 40) + t).toNat = g)
     (hG : ∀ k z, (fnFrame bPre (bBodyAll sh))[k]? = some z → P[g + k]? = some z)
@@ -1075,14 +1075,14 @@ theorem hCallerB_ok (sh g v : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh 
   have hbyt : (stkBytes sh (BitVec.ofNat 64 (2 * v + 4))).toNat < 2 ^ 64 := (stkBytes sh (BitVec.ofNat 64 (2 * v + 4))).isLt
   have hd : (x.sp - stkBytes sh (BitVec.ofNat 64 (2 * v + 4))).toNat = x.sp.toNat - (stkBytes sh (BitVec.ofNat 64 (2 * v + 4))).toNat := by
     exact BitVec.toNat_sub_of_le (BitVec.le_def.mpr (Nat.le_trans (Nat.le_add_right _ _) hroom))
-  have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
+  have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
   have hq : (v + 2) * (v + 2) ≤ 2 ^ 42 := by
     have h1 : v + 2 ≤ 2 ^ 21 := by have : (2:Nat) ^ 20 < 2 ^ 21 := by decide
                                    omega
     calc (v + 2) * (v + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul h1 h1
       _ = 2 ^ 42 := by decide
-  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 4 := Nat.mul_le_mul hq hw
-  have hlt : (2:Nat) ^ 60 + 3 * (2 ^ 42 * 4) < 2 ^ 64 := by decide
+  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 8 := Nat.mul_le_mul hq hw
+  have hlt : (2:Nat) ^ 60 + 3 * (2 ^ 42 * 8) < 2 ^ 64 := by decide
   have hc : (v + 2) * (v + 2) * ((2 + 1) * 2 ^ sh) = 3 * ((v + 2) * (v + 2) * 2 ^ sh) := by
     rw [Nat.mul_left_comm]
   have hPr4 : bPr sh 0 (BitVec.ofInt 64 2) hS v (x4.s.r 8).toNat := by
@@ -1160,16 +1160,16 @@ def hxB (n : Nat) (hS : Nat → BitVec 8) : HSt :=
 theorem hCodeB_size (sh : Nat) (t : Int) : (hCodeB sh t).size = 49 := by
   simp [hCodeB, hHeadB, hLaB, clampB, bndV, bndL, bndG, stkPreL, stkSkipL, hTail]
 
-theorem hFinalB (sh n : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
+theorem hFinalB (sh n : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hn : n < 2 ^ 20) :
     ∃ z : HSt, Steps3 (hPB sh) (hxB n hS) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 (2 * (n + 1)) ∧ z.sp = z.s.r 29 := by
   have hs : (hCodeB sh 9).size = 49 := hCodeB_size sh 9
   have hsp : (hxB n hS).sp.toNat = 2 ^ 40 := by
     simp [hxB, BitVec.toNat_ofNat]
-  have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
+  have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
   have hb := stkBytes_le (BitVec.ofNat 64 (2 * n + 4)) sh (by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-    have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 4 := Nat.mul_le_mul (by omega) hw
-    have : (2:Nat) * 2 ^ 20 * 4 + 16 + 15 < 2 ^ 64 := by decide
+    have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 8 := Nat.mul_le_mul (by omega) hw
+    have : (2:Nat) * 2 ^ 20 * 8 + 16 + 15 < 2 ^ 64 := by decide
     omega)
   obtain ⟨z, g, p, r, s, -⟩ := hCallerB_ok sh 49 n hS hsh hn 9 (hPB sh) 0 (hxB n hS)
     (fun k z hk => by
@@ -1181,8 +1181,8 @@ theorem hFinalB (sh n : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (
     rfl (by simp [hxB])
     (by
       rw [hsp]
-      have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 4 := Nat.mul_le_mul (by omega) hw
-      have : (2:Nat) * 2 ^ 20 * 4 + 16 + 15 + 8 < 2 ^ 40 := by decide
+      have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 8 := Nat.mul_le_mul (by omega) hw
+      have : (2:Nat) * 2 ^ 20 * 8 + 16 + 15 + 8 < 2 ^ 40 := by decide
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hb
       omega)
     (by rw [hsp]; decide)
@@ -1223,7 +1223,7 @@ def hHeadV (sh : Nat) : List I3 := hLaV ++ (clampB ++ (bndV 48 21 18 ++ (bndL 2 
 
 theorem hHeadV_len (sh : Nat) : (hHeadV sh).length = 41 := by simp [hHeadV, hLaV, clampB, bndV, bndL, bndG, stkPreL]
 
-theorem hPrefixV_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
+theorem hPrefixV_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
     (hP : ∀ k z, (hHeadV sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr2 : x.s.r 2 = BitVec.ofNat 64 v)
     (hL : (v + 2) * (x.s.r 1).toNat < 2 ^ 40) :
     ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 41 ∧ x4.s.r 0 = x.s.r 0 ∧ x4.s.r 1 = x.s.r 1 ∧ x4.s.r 2 = BitVec.ofNat 64 v ∧
@@ -1297,12 +1297,12 @@ theorem hPrefixV_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^
 
 def hCodeV (sh : Nat) (t : Int) : Array I3 := (hHeadV sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ hTail.toArray))
 
-theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
+theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
     (hP : ∀ k z, (hCodeV sh t)[k]? = some z → P[b + k]? = some z)
     (ht : (Int.ofNat (b + 41) + t).toNat = g)
     (hG : ∀ k z, (fnFrame bPre (bBodyAll sh))[k]? = some z → P[g + k]? = some z)
     (hpc : x.s.pc = b) (hr0 : x.s.r 0 = SV) (hr1 : x.s.r 1 = LV) (hr2 : x.s.r 2 = BitVec.ofNat 64 v)
-    (hL : (v + 2) * LV.toNat < 2 ^ 40)
+    (hL : (v + 2) * LV.toNat < 2 ^ 38)
     (hroom : (stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).toNat + SV.toNat + LV.toNat * 2 ^ sh ≤ x.sp.toNat) (hsp : x.sp.toNat ≤ 2 ^ 60)
     (hsr : ∀ k v', bSr sh SV LV hS k = some v' → x.hb k = v') :
     ∃ z : HSt, Steps3 P x z ∧ z.s.pc = x.s.lr ∧ z.s.r 0 = BitVec.ofNat 64 ((v + 1) * LV.toNat) ∧ z.sp = z.s.r 29 ∧
@@ -1314,7 +1314,8 @@ theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh
   have hPh' : ∀ k z, (hHeadV sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
   have hbl : P[b + 41]? = some (I3.base (I2.bl t)) := by
     have := hPb 0 (I3.base (I2.bl t)) (by simp); rw [hhs] at this; simpa using this
-  have hL1 : (v + 2) * (x.s.r 1).toNat < 2 ^ 40 := by rw [hr1]; exact hL
+  have h38 : (2:Nat) ^ 38 < 2 ^ 40 := by decide
+  have hL1 : (v + 2) * (x.s.r 1).toNat < 2 ^ 40 := by rw [hr1]; omega
   obtain ⟨x4, g4, p4, r04, r14, r24, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefixV_ok sh hsh v hv P b x hPh' hpc hr2 hL1
   rw [hr1] at r84 r154 sp4
   rw [hr0] at r04
@@ -1323,18 +1324,18 @@ theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh
   have hbyt : (stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).toNat < 2 ^ 64 := (stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).isLt
   have hd : (x.sp - stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).toNat = x.sp.toNat - (stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).toNat := by
     exact BitVec.toNat_sub_of_le (BitVec.le_def.mpr (by omega))
-  have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
+  have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
   have hv21 : v + 2 ≤ 2 ^ 21 := by have : (2:Nat) ^ 20 < 2 ^ 21 := by decide
                                    omega
   have hq : (v + 2) * (v + 2) ≤ 2 ^ 42 := by
     calc (v + 2) * (v + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul hv21 hv21
       _ = 2 ^ 42 := by decide
-  have hT : (v + 2) * ((v + 2) * LV.toNat) ≤ 2 ^ 21 * 2 ^ 40 := Nat.mul_le_mul hv21 (by omega)
+  have hT : (v + 2) * ((v + 2) * LV.toNat) ≤ 2 ^ 21 * 2 ^ 38 := Nat.mul_le_mul hv21 (by omega)
   have hc : (v + 2) * (v + 2) * ((LV.toNat + 1) * 2 ^ sh) = ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh := by
     simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
-  have hc2 : ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh ≤ (2 ^ 21 * 2 ^ 40 + 2 ^ 42) * 4 :=
+  have hc2 : ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh ≤ (2 ^ 21 * 2 ^ 38 + 2 ^ 42) * 8 :=
     Nat.mul_le_mul (Nat.add_le_add hT hq) hw
-  have hlt : (2:Nat) ^ 60 + (2 ^ 21 * 2 ^ 40 + 2 ^ 42) * 4 < 2 ^ 64 := by decide
+  have hlt : (2:Nat) ^ 60 + (2 ^ 21 * 2 ^ 38 + 2 ^ 42) * 8 < 2 ^ 64 := by decide
   have hPr4 : bPr sh SV LV hS v (x4.s.r 8).toNat := by
     rw [r84, hd]
     apply bPr_of sh SV LV hS v _
@@ -1411,27 +1412,27 @@ def hxV (n : Nat) (SV LV : W) (hS : Nat → BitVec 8) : HSt :=
 theorem hCodeV_size (sh : Nat) (t : Int) : (hCodeV sh t).size = 50 := by
   simp [hCodeV, hHeadV, hLaV, clampB, bndV, bndL, bndG, stkPreL, stkSkipL, hTail]
 
-theorem hFinalV (sh n : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20)
-    (hL : (n + 2) * LV.toNat < 2 ^ 40) (hSV : SV.toNat < 2 ^ 50)
+theorem hFinalV (sh n : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hn : n < 2 ^ 20)
+    (hL : (n + 2) * LV.toNat < 2 ^ 38) (hSV : SV.toNat < 2 ^ 50)
     (hsr : ∀ k v', bSr sh SV LV hS k = some v' → hS k = v') :
     ∃ z : HSt, Steps3 (hPV sh) (hxV n SV LV hS) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 ((n + 1) * LV.toNat) ∧ z.sp = z.s.r 29 := by
   have hs : (hCodeV sh 9).size = 50 := hCodeV_size sh 9
   have hsp : (hxV n SV LV hS).sp.toNat = 2 ^ 60 := by
     simp [hxV, BitVec.toNat_ofNat]
-  have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
-  have hm : (n + 2) * LV.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul (by omega) hw
+  have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
+  have hm : (n + 2) * LV.toNat * 2 ^ sh ≤ 2 ^ 38 * 8 := Nat.mul_le_mul (by omega) hw
   have h40 : (2:Nat) ^ 40 < 2 ^ 64 := by decide
-  have h41 : (2:Nat) ^ 40 * 4 + 15 < 2 ^ 64 := by decide
+  have h41 : (2:Nat) ^ 38 * 8 + 15 < 2 ^ 64 := by decide
   have hmod : (BitVec.ofNat 64 ((n + 2) * LV.toNat) : W).toNat = (n + 2) * LV.toNat := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   have hb := stkBytes_le (BitVec.ofNat 64 ((n + 2) * LV.toNat)) sh (by rw [hmod]; omega)
   rw [hmod] at hb
-  have hLw : LV.toNat * 2 ^ sh ≤ 2 ^ 42 := by
-    have : LV.toNat ≤ 2 ^ 40 := by
+  have hLw : LV.toNat * 2 ^ sh ≤ 2 ^ 41 := by
+    have : LV.toNat ≤ 2 ^ 38 := by
       have : LV.toNat ≤ (n + 2) * LV.toNat := Nat.le_mul_of_pos_left _ (by omega)
       omega
-    calc LV.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul this hw
-      _ = 2 ^ 42 := by decide
+    calc LV.toNat * 2 ^ sh ≤ 2 ^ 38 * 8 := Nat.mul_le_mul this hw
+      _ = 2 ^ 41 := by decide
   obtain ⟨z, g, p, r, s, -⟩ := hCallerV_ok sh 50 n SV LV hS hsh hn 9 (hPV sh) 0 (hxV n SV LV hS)
     (fun k z hk => by
       have hl : k < 50 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
@@ -1442,7 +1443,7 @@ theorem hFinalV (sh n : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 �
     rfl (by simp [hxV]) (by simp [hxV]) (by simp [hxV]) hL
     (by
       rw [hsp]
-      have : (2:Nat) ^ 40 * 4 + 15 + 2 ^ 50 + 2 ^ 42 < 2 ^ 60 := by decide
+      have : (2:Nat) ^ 38 * 8 + 15 + 2 ^ 50 + 2 ^ 42 < 2 ^ 60 := by decide
       omega)
     (by omega)
     (fun k v' hk => by simpa [hxV] using hsr k v' hk)
