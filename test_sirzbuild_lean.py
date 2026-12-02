@@ -325,7 +325,8 @@ def stk_whole_check(lines, sh, fn="f"):
             rps.append(("lit", ll))
             i0 += 6
             continue
-        if (ins[i0][0].startswith("mov x0, #") or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0":
+        chlit = ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0].startswith("str x0, [x29, #") and ins[i0 + 2][0].startswith("cbz x0,")   # 定数の文字 `0u61`
+        if chlit or ((ins[i0][0].startswith("mov x0, #") or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0"):
             # 文字の項 `(t ' i)`(`cntBlk` の `BIt.chr`): 読み込み列 `ld`(添字を `x11` に置き、符号つきの範囲検査 `cmp; b.ge; add`・上の検査 `cmp; b.hs` で `ldrb`、外れたら `mov x0,#0`)
             # + `str x0,[cc]; cbz x0,..; ldr x9,[tot]; add x9,x9,#1; str x9,[tot]`。書く段は `blockS`(`cc` の文字が 0 でなければ 1 文字を書く)
             jz = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,"))
@@ -334,8 +335,9 @@ def stk_whole_check(lines, sh, fn="f"):
             assert [ins[jz + 1][0].split()[0], ins[jz + 2][0], ins[jz + 3][0].split()[0]] == ["ldr", "add x9, x9, #1", "str"] and off(ins[jz + 1][0]) == tot and off(ins[jz + 3][0]) == tot
             assert lab[ins[jz][0].split()[-1]] == jz + 4
             ld = ", ".join(tr(j) for j in range(i0, jz - 1))
-            scs.append("{ isVar := true, lit := true, isInt := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, isChr := true, ch := 0, ld := #[%s], %s }" % (cc, 1001 + 2 * len(scs), ld, GG))
-            cnts.append("cntBlk %d (BIt.chr #[%s] %d 0)" % (tot, ld, cc))
+            chv = int(ins[i0][0].split("#")[1].split()[0]) if chlit else 0
+            scs.append("{ isVar := true, lit := true, isInt := false, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, isChr := true, ch := %d, ld := #[%s], %s }" % (1 if chv else 0, cc, 1001 + 2 * len(scs), chv, ld, GG))
+            cnts.append("cntBlk %d (BIt.chr #[%s] %d %d)" % (tot, ld, cc, chv))
             rps.append(("chr", cc))
             i0 = jz + 4
             continue
@@ -631,7 +633,10 @@ def main():
         for nm, src in (("first", "f : s t ? (t ' 0) (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
                         ("two", "f : s t ? (g s) (t ' 0) (t ' 1) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
                         ("conststr", "f : s t ? (g s) (`ab` ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
-                        ("twov", "f : s n ? (g s) (s ' n) (s ' 1) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n")):
+                        ("twov", "f : s n ? (g s) (s ' n) (s ' 1) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
+                        ("lit", "f : s t ? (g s) 0u61 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("litfirst", "f : s t ? 0u61 (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("litmix", "f : s t ? (g s) 0u61 (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n")):
             scx = compile_src(src, cs)
             rows.append(("stkshapechr_" + nm, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                          + stk_whole_check(scx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
