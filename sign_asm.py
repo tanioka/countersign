@@ -1617,7 +1617,8 @@ class FnGen:
                 self.emit("ldr x8, [x29, #%d]" % self.off(inplace[0]), "いま書いている位置へ直に書かせる")
                 self.emit("ldr x15, [x29, #%d]" % self.off(inplace[1]), "そこに入る残りの個数")
             else:
-                self.emit_slot(bd, self.prog.boundk.get(f) if rk == "N" else None, tmps, CW if rk == "S" else 8)
+                if any(isinstance(k_, (int, tuple)) for k_ in bd[1]) and bd[1] and unit_l is None: unit_l = self.prog.label()      # 置き場の大きさが溢れたら、呼び全体が `!_`(置き場は取らずに抜ける)
+                self.emit_slot(bd, self.prog.boundk.get(f) if rk == "N" else None, tmps, CW if rk == "S" else 8, fail=unit_l)
         if fl_mask:
             self.emit("mov x17, #0", "器の実引数の旗をビットで渡す")
             for j, c in mcells.items():
@@ -1672,11 +1673,13 @@ class FnGen:
             if CW == 4: self.emit("lsr x9, x9, #2", "文字数")
             self.emit("str x9, [x29, #%d]" % self.off(t2)); self.free()
 
-    def emit_slot(self, bd, bk, tmps, esz=8):
+    def emit_slot(self, bd, bk, tmps, esz=8, fail=None):
         """返値の置き場を呼ぶ側が取る: `sub sp`、x8 = 置き場、x15 = 入る個数。bd = 上界 konst + Σ coef × ||器||(8 バイトの語の数)。
         入れ子の器(bk が None でない)は、置き場 = [記述子 16 × K][次に書く位置][終わり][内容 M 語]。x15 = K で、
         arena の頭(次に書く位置と終わり)は x8 + 16 × x15 にある(pass4.js emitContentArena)。呼ぶ側が頭を初期化する。"""
         from math import ceil
+        bad = fail
+        if bad is None: self.prog.trap_used = True; bad = ".Ltrap"
         if not bd[1]:
             bd = (ceil(bd[0]), bd[1])
             size = (esz * bd[0] + 15) // 16 * 16
@@ -1693,7 +1696,7 @@ class FnGen:
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[2]][0][0]), "第 %d 引数(Int)の値: 深さの見積もり" % (j[2] + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
                     self.lines.append("%s:" % lk)
-                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("umulh x12, x9, x10", "積の上の語"); self.prog.trap_used = True; self.emit("cbnz x12, .Ltrap", "積が 2^64 を越えた: 置き場が取れない(罠)"); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
+                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("umulh x12, x9, x10", "積の上の語"); self.emit("cbnz x12, %s" % bad, "積が 2^64 を越えた: 置き場が取れない(呼び全体が `!_`)"); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
                 elif isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
@@ -1710,11 +1713,11 @@ class FnGen:
                     self.lines.append("%s:" % le)
                 if c != 1:
                     num, den = (c.numerator, c.denominator) if hasattr(c, "numerator") else (c, 1)
-                    self.emit("mov x10, #%d" % num); self.emit("umulh x12, x9, x10"); self.prog.trap_used = True; self.emit("cbnz x12, .Ltrap", "係数との積が 2^64 を越えた(罠)"); self.emit("mul x9, x9, x10", "係数")
+                    self.emit("mov x10, #%d" % num); self.emit("umulh x12, x9, x10"); self.emit("cbnz x12, %s" % bad, "係数との積が 2^64 を越えた(呼び全体が `!_`)"); self.emit("mul x9, x9, x10", "係数")
                     if den != 1:
                         self.emit("add x9, x9, #%d" % (den - 1)); self.emit("mov x10, #%d" % den); self.emit("udiv x9, x9, x10", "分数の係数 %d/%d(切り上げ)" % (num, den))
-                self.emit("adds x11, x11, x9"); self.prog.trap_used = True; self.emit("b.cs .Ltrap", "上界の和が 2^64 を越えた(罠)")
-            self.emit("lsr x9, x11, #40"); self.prog.trap_used = True; self.emit("cbnz x9, .Ltrap", "置き場が 2^40 語を越える: 取れない(罠。バイト数の溢れも防ぐ)")
+                self.emit("adds x11, x11, x9"); self.emit("b.cs %s" % bad, "上界の和が 2^64 を越えた(呼び全体が `!_`)")
+            self.emit("lsr x9, x11, #40"); self.emit("cbnz x9, %s" % bad, "置き場が 2^40 語を越える: 取れない(`!_`。バイト数の溢れも防ぐ)")
             if esz == 8: self.emit("lsl x9, x11, #3", "バイト数(1 語 8 バイト)")
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
