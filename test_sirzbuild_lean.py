@@ -768,10 +768,10 @@ def main():
         rows.append(("stkwhole", cs, stk_whole_check(sl, 0 if cs == "ascii" else 2)))
         # 呼びと変数の文字列の項の混在(`varBlk`): `(g s) t (h t)`
         sv = compile_src("f : s t ? (g s) t (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
-        rows.append(("stkwholevar", cs, stk_whole_check(sv, 0 if cs == "ascii" else 2)))
+        rows.append(("stkwholevar", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + stk_whole_check(sv, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
         sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
-        rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
+        rows.append(("stkwholelit", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + stk_whole_check(sl2, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         # 定数の整数の項の混在(数える段 `cntBlk` の `BIt.int`・書く段 `stkWrBlkI`。utf32 は綴りを 4 バイトへ広げる): `(g s) 123 (h t)`
         if True:
             si = compile_src("f : s t ? (g s) 123 (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
