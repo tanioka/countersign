@@ -12322,7 +12322,8 @@ def codeN (n : Nat) : Array I3 :=
   stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [(clN n).item]) (stkWrCode 0 21 [(clN n).item])
 def xN (n : Nat) : I3 := bb (I.movi 10 ((n : Int) + 1))
 def codeT : Array I3 :=
-  (stkPreL 0 ++ [I3.base (I2.bl 36)] ++ stkSkipL).toArray ++
+  (stkPreL 0 ++ [I3.base (I2.bl 36)]).toArray ++
+    (stkSkipL.toArray ++
     ((stkPostL 29 30).toArray ++
       (stkCntTail 20 ++
         (#[bb (I.ldr 9 20), bb (I.ldr 10 23), I3.cmpH 9 10,
@@ -12330,7 +12331,7 @@ def codeT : Array I3 :=
           (#[bb (I.ldr 9 22), bb (I.str 9 21)] ++
             (stkWrBlk 0 21 29 30 ++
               (#[bb (I.ldr 0 22), bb (I.ldr 1 21), I3.subR 1 1 0] ++
-                (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)])))))))
+                (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]))))))))
 theorem codeN_eq (n : Nat) : codeN n = #[bb (I.movi 9 0), bb (I.str 9 20)] ++ ((clN n).args ++ codeT) := by
   unfold codeN stkBuildCode stkCntCode stkWrCode codeT
   simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, stkSkipL, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
