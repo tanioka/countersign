@@ -267,7 +267,7 @@ def rec_frame_check(lines, fn):
     return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (%s) (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ %s ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
             % (a_c, ev_s, sdest, slim, blk0, blk, ev_s, sdest, slim, guard, got0, got, got))
 
-def rec_caller_check(lines, fn, sh):
+def rec_caller_check(lines, fn, sh, name="hCodeG"):
     """再帰する関数を呼ぶ呼び元 `fn`(`h : n ? ||g n||`)の全体が Lean の `hCode`(`hCaller_ok` の対象)と一致する。
 本物の並び: `enter`・仮引数の写し(`str/ldr`)・上界(`mov x11,#c; ldr x9,[arg]; cmp x9,#0; b.ge; mov x9,#0; add x11,x11,x9`)・
 置き場を取る前半(`stkPreL`)・`bl`・後半(`mov x9,x0; mov x0,x1; mov sp,x29`)・`ldp`・`ret`。命令ごとに Lean の形へ移して比べる(`bl` の距離 `t` は任意)"""
@@ -290,6 +290,14 @@ def rec_caller_check(lines, fn, sh):
         if m: out.append("I3.addR %s %s %s" % m.groups()); i += 1; continue
         m = re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", a)
         if m: out.append("I3.addsC %s %s %s" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"umulh x(\d+), x(\d+), x(\d+)", a)
+        if m: out.append("I3.umulh %s %s %s" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"mul x(\d+), x(\d+), x(\d+)", a)
+        if m: out.append("bb (I.mul %s %s %s)" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"adrp x(\d+), [.\w]+", a)
+        if m: out.append("bb (I.movi %s 0)" % m.group(1)); i += 1; continue
+        m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a)
+        if m: out.append("I3.addI %s %s 0" % m.groups()); i += 1; continue
         m = re.fullmatch(r"b\.cs (\.L\d+)", a)
         if m: out.append(("CS", m.group(1), len(out))); i += 1; continue
         m = re.fullmatch(r"lsr x(\d+), x(\d+), #(\d+)", a)
@@ -324,7 +332,7 @@ def rec_caller_check(lines, fn, sh):
             elif o[0] == "CB": res.append("I3.cbnzF %s %d" % (o[1], lab[o[2]] - o[3]))
             else: res.append("bb (I.b %d)" % (lab[o[1]] - o[2]))
         else: res.append(o)
-    return "example (t : Int) : hCodeG %d t = #[%s] := by rfl\n" % (sh, ", ".join(res))
+    return "example (t : Int) : %s %d t = #[%s] := by rfl\n" % (name, sh, ", ".join(res))
 
 def int_call_check(lines, fn):
     """再帰する関数 `fn` の自己呼びの中身(`書く位置` の保存の次から `ldr x9,[書く位置]; add x9,x9,x1,lsl` の前まで)が
@@ -833,6 +841,8 @@ def main():
         rows.append(("intcallB", cs, _dd + int_call_check(srecB, "g")))
         rows.append(("recframeB", cs, _dd + "example : " + rec_frame_check(srecB, "g") + " := by decide +kernel\n"))
         rows.append(("reccaller", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + rec_caller_check(srec, "h", 0 if cs == "ascii" else 2)))
+        # 段 B(器の長さの積)の呼び元 `h : n ? ||g `ab` n||` の全体が `hCodeB`(`hCallerB_ok`・`hFinalB` の対象)と一致する
+        rows.append(("reccallerB", cs, _dd + rec_caller_check(srecB, "h", 0 if cs == "ascii" else 2, "hCodeB")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
@@ -845,12 +855,12 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
-            for n in ("SirZAsm", "SirZHeap"):
+            for n in ("SirZAsm", "SirZHeap", "SirZB"):
                 subprocess.run([LEAN, "-o", os.path.join(d, n + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % n)], check=True, capture_output=True, env=env)
         bad = 0
         for src, cs, ex in rows:
             f = os.path.join(d, "T.lean")
-            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nimport SirZB\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
             r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
             if r.returncode != 0 or "error" in r.stdout:
                 bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600], "rc=%s" % r.returncode)
