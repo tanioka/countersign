@@ -225,6 +225,45 @@ def frame_text(lines, fn, kinds, nlv=False):
         ex = "fnFrame (NLv.pre %s) (NLv.body %d %s) = %s" % (G, sh, G, rhs)
     return ex
 
+def rec_frame_check(lines, fn):
+    """自分を末尾でない位置で呼ぶ再帰の関数 `fn`(`g : n ? n < 1 : `a` / (g (n - 1)) `a``)の全体が `gFrame` と一致する。
+本物の並び: `stp; mov x29,sp; str x0 [n]; str x8; str x15; ldr x9,[n]; mov x10,#1; cmp x9,x10; b.ge .L3`(枝の判定 `brGuard`)+ 底の枝(`adrp; add; mov x1,#1; b .L2`)
++ `.L3:` 本体(`buildCode`、呼びの中身は置き物)+ `.L2:` `ldp; ret`。"""
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, ["call", "str"], fn)
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[1]) and ls[2] == "mov x29, sp", ls[:4]
+    j = 3; ev = []
+    while True:
+        m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", ls[j])
+        if not m or m.group(1) in ("8", "15"): break
+        ev.append("bb (I.str %s %s)" % m.groups()); j += 1
+    assert ls[j] == "str x8, [x29, #%d]" % sdest and ls[j + 1] == "str x15, [x29, #%d]" % slim, ls[j:j + 2]
+    j += 2
+    m = re.fullmatch(r"ldr x9, \[x29, #(\d+)\]", ls[j]); assert m, ls[j]
+    a_c = int(m.group(1))
+    assert ls[j + 1] == "mov x10, #1" and ls[j + 2] == "cmp x9, x10", ls[j + 1:j + 3]
+    mg = re.fullmatch(r"b\.ge (\.L\d+)", ls[j + 3]); assert mg, ls[j + 3]
+    j += 4
+    base = []
+    while True:
+        a = ls[j]
+        mb = re.fullmatch(r"b (\.L\d+)", a)
+        if mb: lend = mb.group(1); j += 1; break
+        if re.fullmatch(r"adrp x(\d+), [.\w]+", a): base.append("bb (I.movi %s 0)" % re.fullmatch(r"adrp x(\d+), [.\w]+", a).group(1))
+        elif re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a): base.append("I3.addI %s %s 0" % re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a).groups())
+        elif re.fullmatch(r"mov x(\d+), #(\d+)", a): base.append("bb (I.movi %s %s)" % re.fullmatch(r"mov x(\d+), #(\d+)", a).groups())
+        else: raise SystemExit("底の枝の写せない命令: " + a)
+        j += 1
+    assert ls[j] == mg.group(1) + ":" and ls[j + 1] == "mov x9, #0", ls[j:j + 2]     # `.L3:` が本体の頭
+    assert ls[-3] == lend + ":" or ls[-2] == lend + ":", ls[-4:]
+    assert ls[-2].startswith("ldp x29, x30, [sp], #") and ls[-1] == "ret", ls[-2:]
+    nb = len(base) + 1
+    guard = "#[bb (I.ldr 9 %d), bb (I.movi 10 1), bb (I.cmpR 9 10), bb (I.bc Cond.ge %d)]" % (a_c, nb + 1)
+    blk = "buildCode %d %d %d %d %d %d %s" % (sh, tot, scur, sdest, slim, cap, its)
+    return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) #[%s] (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ #[%s] ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
+            % (a_c, ", ".join(ev), sdest, slim, ", ".join(base), blk, ", ".join(ev), sdest, slim, guard, ", ".join(base), got, got))
+
 def call_site_check(lines, fn, kinds):
     """呼び元 `fn` の呼びの末尾が `callSite` の `ldr x8,[scur]`・`ldr x15,[cap]`・`bl` であること"""
     sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
@@ -665,6 +704,9 @@ def main():
             scx = compile_src(src, cs)
             rows.append(("stkshapechr_" + nm, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                          + stk_whole_check(scx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+        # 自分を末尾でない位置で呼ぶ再帰(段 A)の関数 `g : n ? n < 1 : `a` / (g (n - 1)) `a`` の全体が `gFrame`(枝の判定 + 底の枝 + `buildCode` の本体)と一致する
+        srec = compile_src("g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) `a`\nh : n ? ||g n||\nh 2\n", cs)
+        rows.append(("recframe", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\nexample : " + rec_frame_check(srec, "g") + " := by decide +kernel\n"))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))

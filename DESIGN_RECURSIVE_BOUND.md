@@ -85,3 +85,19 @@ g : n ?
 - 結果: `g : n ? n < 1 : \`a\` / (g (n - 1)) \`a\`` と `g : s n ? n < 1 : s / (g s (n - 1)) \`a\``(足し分が定数)が出る。`(g s (n - 1)) s`(足し分が器の長さ。段 B)・カウンタが下がらない形・1 枝で 2 回呼ぶ形は、今までどおり断る(断りの文は「深さが数で決まる再帰で別の器も撒く枝は…二次になりうる」)。
 - 検収: `test_asm.py` 段 76(長さ・最後の文字・器 + n・2 つの呼び × n = 0, 1, 2, 7, 40, -3)で、エミュレータの答えが処理系と一致。既存の全テストは変わらない。
 - **Lean との照合は、この変更だけでは足りない**: 出た `g` の asm は、引数 `n - 1` を `subs`・`csel`・`cmp`・`b.eq`(「引数が `__` なら呼び全体が `__`」)で作り、`bl g` へ直に書かせる形で、`SCall.args`(`argsCode` = `ldr ldr str str ldr ldr` + `boundL`)の形と違う。`exCaller_closedN` の呼び元(`exCall`)は `argsCode` の形の呼びを扱うので、Int の引数を計算して渡す呼びを `SCall` が表せるようにする Lean の側の拡張(`SCall` に実引数の列を持たせる、`stkFn_ok` の `hsub`・`hobsr` などの対応)が要る。コンパイラの側は、これで照合できる asm が出るところまで。
+
+## 8. Lean の側の拡張(2026-12-02、段階)
+
+出た `g` の asm を調べた結果、本体(`n ≥ 1` の枝)は今の `buildCode`(`[BIt.call …, BIt.str …]`)と**そのまま一致する**(ascii・utf32、呼びの中身は置き物)。違うのは外側と呼びの中身:
+
+1. **外側**: `fnFrame`(枝が無い)でなく、`enter`・前処理・**枝の判定**(`ldr x9,[n]; mov x10,#1; cmp x9,x10; b.ge`)・**底の枝**(`adrp; add; mov x1,#1; b`)・本体・`leave`・`ret`。
+2. **呼びの中身**: 実引数 `n - 1` を `subs`・`csel … vs` で作り、`cmp x9, x13 ; b.eq`(引数が `__` なら `x0 = x1 = 0` で飛ばす)、`ldr x8,[書く位置]; ldr x15,[残り]; bl g`。Lean の `condCall`(`ldr x9,[k0]; mov x1,#0; cbz x9,…`)と形が違う。
+
+段階:
+
+- **段 1(済)**: `brGuard`(枝の判定 4 命令)・`guard_ok`(判定の意味: `n ≥ 1` なら本体の頭 `b + 5 + nb`、でなければ底の枝の頭 `b + 4`、メモリ・ヒープ・スタックは不変、`x9`・`x10` と旗だけが変わる)・`gFrame`(全体の形)を `SirZHeap.lean` に足した。実 asm の照合: `test_sirzbuild_lean.py` の `rec_frame_check`・行 `recframe`(`g` の全体 = `gFrame` + 本体 `buildCode`、ascii・utf32)。公理は propext・Classical.choice・Quot.sound。
+- **段 2**: 呼びの中身の `CallOkT`(`condCall_ok` の兄弟): 引数 `n - 1` の計算(`subs`・`csel`)・`__` の判定・直に書かせる `bl`。`n ≥ 1` の枝では `n - 1` は溢れないので `__` の道は起きない(`hskip` は `n ≥ 1` から出る)。
+- **段 3**: `gFrame` の上の自己再帰の契約(`callSelf_callee`・`exSelf_ok` の兄弟): 深さの帰納法で、底は `guard_ok`(`n < 1`)+ 底の枝の命令、再帰は `guard_ok`(`n ≥ 1`)+ `build_okQ`(本体)+ 段 2 の呼び。
+- **段 4**: 呼び元(`SCall`・`stkFn_ok`・`exCaller_ok`)に、Int の引数を計算して渡す呼び(`argsCode` の形でない実引数の列)を持たせ、`exCaller_closedN`・`exCaller_finalN` の対応を作る。呼び元の呼びの実 asm 照合(`call_site_check` は今 `argsCode` の形だけを見る)も、Int の引数の形に広げる。
+
+段 2〜4 は、再帰の契約をもう一度 `gFrame` の上で組む作業で、今までの再帰の証明(`SIR_SUBSET.md` §9 の再帰の項目群)と同じ規模になる(段ごとに数百行の見積もり)。

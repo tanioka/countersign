@@ -12359,4 +12359,93 @@ theorem exCaller_closedR (n : Nat) (hn : n < 2 ^ 20) (x0 : HSt)
 def SItem.cblk (tot : Nat) (it : SItem) : Array I3 := cntBlk tot (BIt.chr it.a it.cc it.ch)
 def SItem.cwblk (sh scur : Nat) (it : SItem) : Array I3 := (blockS sh scur it.cc).toArray
 
+/-! ### 再帰する関数の枝の判定と全体の形(Lean の側の拡張 段 1)
+
+`sign_asm.py` の再帰の段 A(`DESIGN_RECURSIVE_BOUND.md` §7)が出す `g` は、`n < 1` の枝(底)と `n ≥ 1` の枝(本体 = `buildCode` の `[call; str]`)に分かれる。
+今までの `fnFrame`(枝が無い)でなく、枝の判定 `brGuard`・底の枝・`b` を持つ全体 `gFrame` で表す。 -/
+
+/-- 再帰する関数の枝の判定: `ldr x9,[n]; mov x10,#1; cmp x9,x10; b.ge`(`n ≥ 1` なら底の枝 `nb` 命令と `b` を飛ばして本体へ) -/
+def brGuard (a nb : Nat) : Array I3 := #[bb (I.ldr 9 a), bb (I.movi 10 1), bb (I.cmpR 9 10), bb (I.bc Cond.ge (nb + 2))]
+
+theorem guard_ok (P : Array I3) (b a nb : Nat) (x : HSt)
+    (hP : ∀ k z, (brGuard a nb)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) :
+    ∃ x4 : HSt, Steps3 P x x4 ∧
+      x4.s.pc = (if 1 ≤ (x.s.m a).toInt then b + 5 + nb else b + 4) ∧
+      x4.s.m = x.s.m ∧ x4.h = x.h ∧ x4.hb = x.hb ∧ x4.sp = x.sp ∧ x4.s.stk = x.s.stk ∧
+      (∀ j, j ≠ 9 → j ≠ 10 → x4.s.r j = x.s.r j) := by
+  have hp0 : P[b]? = some (bb (I.ldr 9 a)) := by
+    have := hP 0 (bb (I.ldr 9 a)) (by simp [brGuard]); simpa using this
+  have hp1 : P[b + 1]? = some (bb (I.movi 10 1)) := hP 1 _ (by simp [brGuard])
+  have hp2 : P[b + 2]? = some (bb (I.cmpR 9 10)) := hP 2 _ (by simp [brGuard])
+  have hp3 : P[b + 3]? = some (bb (I.bc Cond.ge (nb + 2))) := hP 3 _ (by simp [brGuard])
+  obtain ⟨x1, hx1⟩ : ∃ x1, x1 = step3 (bb (I.ldr 9 a)) x := ⟨_, rfl⟩
+  obtain ⟨x2, hx2⟩ : ∃ x2, x2 = step3 (bb (I.movi 10 1)) x1 := ⟨_, rfl⟩
+  obtain ⟨x3, hx3⟩ : ∃ x3, x3 = step3 (bb (I.cmpR 9 10)) x2 := ⟨_, rfl⟩
+  obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (bb (I.bc Cond.ge (nb + 2))) x3 := ⟨_, rfl⟩
+  have p1 : x1.s.pc = b + 1 := by rw [hx1]; simp [bb, step3, step2, step, hpc]
+  have p2 : x2.s.pc = b + 2 := by rw [hx2]; simp [bb, step3, step2, step, p1]
+  have p3 : x3.s.pc = b + 3 := by rw [hx3]; simp [bb, step3, step2, step, p2]
+  have g4 : Steps3 P x x4 := by
+    refine Steps3.go' _ b hpc hp0 ?_
+    rw [← hx1]
+    refine Steps3.go' _ (b + 1) p1 hp1 ?_
+    rw [← hx2]
+    refine Steps3.go' _ (b + 2) p2 hp2 ?_
+    rw [← hx3]
+    refine Steps3.go' _ (b + 3) p3 hp3 ?_
+    rw [← hx4]; exact Steps3.refl _
+  have r9 : x3.s.r 9 = x.s.m a := by rw [hx3, hx2, hx1]; simp [bb, step3, step2, step, St.set, St.flagsSub]
+  have r10 : x3.s.r 10 = BitVec.ofInt 64 1 := by rw [hx3, hx2, hx1]; simp [bb, step3, step2, step, St.set, St.flagsSub]
+  have e3 : x3.s = ({ x2.s with pc := x2.s.pc + 1 } : St).flagsSub (x2.s.r 9) (x2.s.r 10) := by
+    rw [hx3]; rfl
+  have hhold : Cond.ge.holds x3.s = decide (1 ≤ (x.s.m a).toInt) := by
+    rw [e3, hold_ge]
+    have h9 : x2.s.r 9 = x.s.m a := by rw [hx2, hx1]; simp [bb, step3, step2, step, St.set]
+    have h10 : x2.s.r 10 = BitVec.ofInt 64 1 := by rw [hx2]; simp [bb, step3, step2, step, St.set]
+    rw [h9, h10]
+    have : (BitVec.ofInt 64 1).toInt = 1 := by decide
+    rw [this]
+  have m3 : x3.s.m = x.s.m := by rw [hx3, hx2, hx1]; simp [bb, step3, step2, step, St.set, St.flagsSub]
+  have h3 : x3.h = x.h := by rw [hx3, hx2, hx1]; rfl
+  have b3 : x3.hb = x.hb := by rw [hx3, hx2, hx1]; rfl
+  have s3 : x3.sp = x.sp := by rw [hx3, hx2, hx1]; rfl
+  have k3 : x3.s.stk = x.s.stk := by rw [hx3, hx2, hx1]; simp [bb, step3, step2, step, St.set, St.flagsSub]
+  have rj3 : ∀ j, j ≠ 9 → j ≠ 10 → x3.s.r j = x.s.r j := by
+    intro j h9 h10; rw [hx3, hx2, hx1]; simp [bb, step3, step2, step, St.set, St.flagsSub, h9, h10]
+  by_cases hh : Cond.ge.holds x3.s = true
+  · have e4 : x4 = { x3 with s := { x3.s with pc := x3.s.pc + (nb + 2) } } := by
+      rw [hx4]; simp only [bb, step3, step2, step, hh, if_true]
+    have hge : 1 ≤ (x.s.m a).toInt := by
+      have := hhold; rw [hh] at this; simpa using this.symm
+    refine ⟨x4, g4, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [e4, if_pos hge]; simp [p3]; omega
+    · rw [e4]; exact m3
+    · rw [e4]; exact h3
+    · rw [e4]; exact b3
+    · rw [e4]; exact s3
+    · rw [e4]; exact k3
+    · intro j h9 h10; rw [e4]; exact rj3 j h9 h10
+  · have e4 : x4 = { x3 with s := { x3.s with pc := x3.s.pc + 1 } } := by
+      have hh' : Cond.ge.holds x3.s = false := by simpa using hh
+      rw [hx4]; simp only [bb, step3, step2, step, hh', Bool.false_eq_true, ↓reduceIte]
+    have hlt : ¬ 1 ≤ (x.s.m a).toInt := by
+      intro hge
+      apply hh
+      rw [hhold]; simpa using hge
+    refine ⟨x4, g4, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [e4, if_neg hlt]; simp [p3]
+    · rw [e4]; exact m3
+    · rw [e4]; exact h3
+    · rw [e4]; exact b3
+    · rw [e4]; exact s3
+    · rw [e4]; exact k3
+    · intro j h9 h10; rw [e4]; exact rj3 j h9 h10
+
+/-- 自分を末尾でない位置で呼ぶ再帰の関数の全体: `enter`・前処理・枝の判定・底の枝・`b`(本体を飛ばして `leave` へ)・本体・`leave`・`ret`。
+`g : n ? n < 1 : \`a\` / (g (n - 1)) \`a\`` の実 asm はこの形(本体は `buildCode` で、呼びの項と文字列の項を持つ)。 -/
+def gFrame (a : Nat) (pre base body : Array I3) : Array I3 :=
+  #[I3.base I2.enter] ++ (pre ++ (brGuard a base.size ++ (base ++ (#[bb (I.b (body.size + 1))] ++ (body ++ #[I3.base I2.leave, I3.base I2.ret])))))
+
+#print axioms guard_ok
+
 end SirZH
