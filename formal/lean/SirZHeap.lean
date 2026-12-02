@@ -2189,9 +2189,9 @@ theorem copyLoopSW_ok (P : Array I3) (b : Nat) (rs rl rd rt : Nat) (hreg : rt �
       obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (I3.strS 3 rt rd 14) x3 := ⟨_, rfl⟩
       have g4 : Steps3 P x3 x4 := by
         rw [hx4]; exact Steps3.go' (I3.strS 3 rt rd 14) (b + 3) p3 (by simpa using hP 3 _ (by simp [copyLoopSW])) (Steps3.refl _)
-      have hadr2 : (x3.s.r rd + (x3.s.r 14 <<< 2)).toNat = dst.toNat + i * 8 := by
+      have hadr2 : (x3.s.r rd + (x3.s.r 14 <<< 3)).toNat = dst.toNat + i * 8 := by
         rw [s3 rd (by omega), s3 14 (by omega), h12]
-        have := addr_nat dst (x.s.r 14) 2 i hi.symm (by simp; omega)
+        have := addr_nat dst (x.s.r 14) 3 i hi.symm (by simp; omega)
         rw [this]
       have f4b : ∀ k, x4.hb k = wrb x.hb (dst.toNat + i * 8) 8 (rdb x.hb (src.toNat + i) 1) k := by
         intro k; simp [hx4, step3, hadr2, f3b, hr3n]
@@ -5001,7 +5001,7 @@ theorem copyBytesW_ok (P : Array I3) (b cur : Nat)
     (by omega) r11 (by rw [r12, BitVec.ofNat_toNat, BitVec.setWidth_eq]) r9
   obtain ⟨y2, hy2⟩ : ∃ y2, y2 = step3 (I3.addL 9 9 12 3) y1 := ⟨_, rfl⟩
   obtain ⟨y3, hy3⟩ : ∃ y3, y3 = step3 (I3.base (I2.base (I.str 9 cur))) y2 := ⟨_, rfl⟩
-  have y2s : y2 = { y1 with s := { (y1.s.set 9 (y1.s.r 9 + (y1.s.r 12 <<< 2))) with pc := y1.s.pc + 1 } } := by rw [hy2, s3_addL]
+  have y2s : y2 = { y1 with s := { (y1.s.set 9 (y1.s.r 9 + (y1.s.r 12 <<< 3))) with pc := y1.s.pc + 1 } } := by rw [hy2, s3_addL]
   have y3s : y3 = { y2 with s := { y2.s with m := fun i => if i = cur then y2.s.r 9 else y2.s.m i, pc := y2.s.pc + 1 } } := by
     rw [hy3, s3_str]
   have y1pc : y1.s.pc = b + 2 + 6 := q1
@@ -5015,10 +5015,10 @@ theorem copyBytesW_ok (P : Array I3) (b cur : Nat)
     exact Steps3.refl _
   have hy1r12 : (y1.s.r 12).toNat = (x.s.r 12).toNat := by
     rw [q11, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hl64
-  have r9y : y2.s.r 9 = x.s.m cur + (y1.s.r 12 <<< 2) := by rw [y2s]; simp [St.set, q12]
+  have r9y : y2.s.r 9 = x.s.m cur + (y1.s.r 12 <<< 3) := by rw [y2s]; simp [St.set, q12]
   have r9n : (y2.s.r 9).toNat = (x.s.m cur).toNat + (x.s.r 12).toNat * 8 := by
     rw [r9y]
-    have := addr_nat (x.s.m cur) (y1.s.r 12) 2 (x.s.r 12).toNat hy1r12 (by simpa using hd)
+    have := addr_nat (x.s.m cur) (y1.s.r 12) 3 (x.s.r 12).toNat hy1r12 (by simpa using hd)
     rw [this]
   have y2m : y2.s.m = y1.s.m := by rw [y2s]; simp [St.set]
   refine ⟨y3, g1.trans (g2.trans g3), py3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -6635,7 +6635,7 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
                 rw [this, hhbq]
           obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9⟩ := hcopy
           have hsz12 : (wrBlk sh scur (BIt.int ld c0 c1 en n)).size = 12 := by
-            simp only [wrBlk]; split <;> simp [copyBytesCode_size, copyBytesNCode_size, copyBytesWCode_size]
+            simp only [wrBlk]; split <;> (try split) <;> simp [copyBytesCode_size, copyBytesNCode_size, copyBytesWCode_size]
           have hpc2 : y2.s.pc = b + (wrBlk sh scur (BIt.int ld c0 c1 en n)).size := by rw [q1, hsz12]
           have hxcc : ∀ ld' cc c', BIt.chr ld' cc c' ∈ rest → y2.s.m cc = c' := fun ld' cc c' hm' => by
             rw [q3 cc (hwr ld' cc c' hm')]; exact hcc ld' cc c' (List.mem_cons_of_mem _ hm')
@@ -9192,7 +9192,7 @@ def stkWrBlkI (sh scur rp rl : Nat) : Array I3 :=
   #[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ (if sh = 2 then copyBytesNCode scur else if sh = 3 then copyBytesWCode scur else copyBytesCode sh scur)
 
 theorem stkWrBlkI_size (sh scur rp rl : Nat) : (stkWrBlkI sh scur rp rl).size = 12 := by
-  unfold stkWrBlkI; split <;> simp [copyBytesCode_size, copyBytesNCode_size, copyBytesWCode_size]
+  unfold stkWrBlkI; split <;> (try split) <;> simp [copyBytesCode_size, copyBytesNCode_size, copyBytesWCode_size]
 
 theorem stkWrBlkI_zero (scur rp rl : Nat) : stkWrBlkI 0 scur rp rl = stkWrBlk 0 scur rp rl := by
   simp [stkWrBlkI, stkWrBlk]
@@ -9525,6 +9525,52 @@ theorem stkWrBlkN_ok (P : Array I3) (b scur rp rl : Nat)
   have f2 : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.stk = x.s.stk := by
     simp [hu2, hu1, step3, bb, step2, step]
   obtain ⟨y, gy, py, ym, ymo, yb1, yb2, yh, ysp, ylr, ystk⟩ := copyBytesN_ok P (b + 2) scur
+    (fun k z hk => hB k z hk) u2 p2 (by rw [r11, r12]; exact hs) (by rw [m2, r12]; exact hd) (by rw [m2, r11, r12]; exact hdis)
+  refine ⟨y, g.trans gy, by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [ym, m2, r12]
+  · intro j hj; rw [ymo j hj, m2]
+  · intro j hj
+    have := yb1 j (by rw [r12]; exact hj)
+    rw [m2, r11, f2.2.1] at this
+    exact this
+  · intro k hk
+    have := yb2 k (by intro j hj; rw [r12] at hj; rw [m2]; exact hk j hj)
+    rw [f2.2.1] at this
+    exact this
+  · rw [yh, f2.1]
+  · rw [ysp, f2.2.2.1]
+  · rw [ystk, f2.2.2.2]
+
+/-- 8バイト幅 の整数の項の書く段: `ldr x11,[rp]; ldr x12,[rl]` + `copyBytesWCode`。元(`rl` 文字・1 文字 1 バイトの綴り)を 1 文字 8 バイト(元の 1 バイト,0×7)へ広げて写す -/
+theorem stkWrBlkW_ok (P : Array I3) (b scur rp rl : Nat)
+    (hP : ∀ k z, (stkWrBlkI 3 scur rp rl)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
+    (hs : (x.s.m rp).toNat + (x.s.m rl).toNat < 2 ^ 64) (hd : (x.s.m scur).toNat + (x.s.m rl).toNat * 8 < 2 ^ 64)
+    (hdis : (x.s.m scur).toNat + (x.s.m rl).toNat * 8 ≤ (x.s.m rp).toNat ∨
+      (x.s.m rp).toNat + (x.s.m rl).toNat ≤ (x.s.m scur).toNat) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + 12 ∧ (y.s.m scur).toNat = (x.s.m scur).toNat + (x.s.m rl).toNat * 8 ∧
+      (∀ j, j ≠ scur → y.s.m j = x.s.m j) ∧
+      (∀ j, j < (x.s.m rl).toNat * 8 → y.hb ((x.s.m scur).toNat + j) =
+        if j % 8 = 0 then x.hb ((x.s.m rp).toNat + j / 8) else 0) ∧
+      (∀ k, (∀ j, j < (x.s.m rl).toNat * 8 → k ≠ (x.s.m scur).toNat + j) → y.hb k = x.hb k) ∧
+      y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk := by
+  have hP2 : ∀ k z, (#[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ copyBytesWCode scur)[k]? = some z → P[b + k]? = some z := by
+    intro k z hk; apply hP k z; simpa [stkWrBlkI] using hk
+  obtain ⟨hA, hB⟩ := hP_split hP2
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at hB
+  obtain ⟨u1, hu1⟩ : ∃ v, v = step3 (bb (I.ldr 11 rp)) x := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ v, v = step3 (bb (I.ldr 12 rl)) u1 := ⟨_, rfl⟩
+  have p1 : u1.s.pc = b + 1 := by simp [hu1, step3, bb, step2, step, hpc]
+  have p2 : u2.s.pc = b + 2 := by simp [hu2, step3, bb, step2, step, p1]
+  have g : Steps3 P x u2 := by
+    have a1 : Steps3 P x u1 := by rw [hu1]; exact go1 _ _ hpc (by simpa using hA 0 _ (by simp))
+    have a2 : Steps3 P u1 u2 := by rw [hu2]; exact go1 _ _ p1 (by simpa using hA 1 _ (by simp))
+    exact a1.trans a2
+  have r11 : u2.s.r 11 = x.s.m rp := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have r12 : u2.s.r 12 = x.s.m rl := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have m2 : u2.s.m = x.s.m := by simp [hu2, hu1, step3, bb, step2, step, St.set]
+  have f2 : u2.h = x.h ∧ u2.hb = x.hb ∧ u2.sp = x.sp ∧ u2.s.stk = x.s.stk := by
+    simp [hu2, hu1, step3, bb, step2, step]
+  obtain ⟨y, gy, py, ym, ymo, yb1, yb2, yh, ysp, ylr, ystk⟩ := copyBytesW_ok P (b + 2) scur
     (fun k z hk => hB k z hk) u2 p2 (by rw [r11, r12]; exact hs) (by rw [m2, r12]; exact hd) (by rw [m2, r11, r12]; exact hdis)
   refine ⟨y, g.trans gy, by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [ym, m2, r12]
@@ -10039,6 +10085,16 @@ theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤
         subst hw4
         subst h2
         obtain ⟨y, g, p, m1, m2, m3, m4, rest⟩ := stkWrBlkN_ok P b scur it.rp it.rl hP' x hpc (by simpa using hs) (by simpa using hd) (by simpa using hdis)
+        refine ⟨y, g, by rw [hsz]; exact p, by rw [e2]; exact m1, m2, ?_, by rw [e2]; exact m4, rest⟩
+        intro j hj
+        rw [e2] at hj
+        have := m3 j hj
+        simp only [SItem.outL, hck, Bool.false_eq_true, if_false, hki, if_true, e1, e2, List.getElem?_map, List.getElem?_range hj, Option.map_some]
+        rw [this]
+      · have hw8 : w = 8 := by rw [← hw, h3]
+        subst hw8
+        subst h3
+        obtain ⟨y, g, p, m1, m2, m3, m4, rest⟩ := stkWrBlkW_ok P b scur it.rp it.rl hP' x hpc (by simpa using hs) (by simpa using hd) (by simpa using hdis)
         refine ⟨y, g, by rw [hsz]; exact p, by rw [e2]; exact m1, m2, ?_, by rw [e2]; exact m4, rest⟩
         intro j hj
         rw [e2] at hj
