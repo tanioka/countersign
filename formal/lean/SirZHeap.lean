@@ -12330,6 +12330,29 @@ theorem exCaller_finalN (n : Nat) (hn : n < 2 ^ 20) :
 
 #print axioms exCaller_finalN
 
+/-! ### 実行時の前提を 1 つの不等式へ
+
+`exCaller_closedN` の置き場の余地の前提(`hroom`・`hsp`・`hdest`)は、上界 `K` を `sp - (n + 16)` に取れば、`sp ≤ 2^60`(スタックポインタが現実の範囲)と「出力先 + `2n + 17` が `sp` に収まる」の 2 つだけになる。
+結果の領域(`n + 1` バイト)と呼び先の枠(`n + 16`)が重ならずに `sp` の下へ収まる、という物理の条件そのもの。 -/
+
+/-- 実行時の前提を 1 つの不等式にまとめた形 -/
+theorem exCaller_closedR (n : Nat) (hn : n < 2 ^ 20) (x0 : HSt)
+    (hp0 : x0.s.m 24 = 0) (hq0 : x0.s.m 25 = BitVec.ofNat 64 n) (he1 : x0.s.m 28 = 1)
+    (hsp : x0.sp.toNat ≤ 2 ^ 60)
+    (hfit : (x0.s.m 22).toNat + 2 * n + 17 ≤ x0.sp.toNat) (hpc : x0.s.pc = 0) :
+    ∃ y fin z : HSt, Steps3 (Pn n) x0 z ∧ z.s.pc = 0 + (codeN n).size + 1 ∧
+      z.sp = fin.s.r 29 ∧ z.s.r = fin.s.r ∧ z.hb = fin.hb ∧
+      SInv 20 [clN n] x0 (x0.sp.toNat - (n + 16)) (n + 16) 0 y ∧ rdSrc y.hb 1 y.s.m ([clN n].map SCall.item) = ([clN n].map SCall.ob).flatten ∧
+      (sumN y.s.m ([clN n].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([clN n].map SCall.item) ∧
+        (∀ j, j < sumN y.s.m ([clN n].map SCall.item) * 1 → (([clN n].map SCall.ob).flatten)[j]? = some (z.hb (((x0.s.m 22).toNat + j))))) ∧
+      ((y.s.m 23).toNat < sumN y.s.m ([clN n].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
+  have h2 : (n + 2) * (n + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul (by omega) (by omega)
+  have h3 : (2:Nat) ^ 21 * 2 ^ 21 < 2 ^ 62 := by decide
+  have h4 : (2:Nat) ^ 60 + 2 ^ 62 < 2 ^ 64 := by decide
+  exact exCaller_closedN n (by have : (2:Nat) ^ 20 < 2 ^ 50 := by decide
+                               omega) x0 (x0.sp.toNat - (n + 16)) hp0 hq0 he1 (by omega) (by omega) (by omega) hpc
+#print axioms exCaller_closedR
+
 /-! ### 文字の項(`(t ' i)`)を置き場を取る道へ入れる(段階 1: 欄・数える段・書く段の補題) -/
 
 /-- 文字の項の数える段・書く段の命令列(`SItem` の `ck` の欄を使う。レジスタの道の `cntBlk (BIt.chr …)`・`blockS` と同じ形) -/
