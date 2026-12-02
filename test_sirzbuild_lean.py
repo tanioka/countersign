@@ -16,7 +16,7 @@ def compile_src(src, charset):
         p = os.path.join(d, "t.sn"); open(p, "w").write(src)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            A.main([p, "--no-peephole", "--no-opt", "--no-guard", "--charset=" + charset])
+            A.main([p, "--no-peephole", "--no-opt", "--charset=" + charset])
     return buf.getvalue().split("\n")
 
 def fn_lines(lines, fn):
@@ -66,7 +66,12 @@ def make_tr(ins, lab, ph):
         m = re.fullmatch(r"sub x(\d+), x(\d+), #(\d+)", a)
         if m: return "I3.subI %s %s %s" % m.groups()
         m = re.fullmatch(r"cbnz x(\d+), (\.L\d+)", a)
+        if m and lab[m.group(2)] > j: return "I3.cbnzF %s %d" % (m.group(1), lab[m.group(2)] - j)     # 検査の飛び先(前向き)
         if m: return "I3.cbnzB %s %d" % (m.group(1), j - lab[m.group(2)])
+        m = re.fullmatch(r"umulh x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.umulh %s %s %s" % m.groups()
+        m = re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", a)
+        if m and nxt.startswith("b.cs"): return "I3.addsC %s %s %s" % m.groups()      # 桁上がりの検査つきの足し算
         m = re.fullmatch(r"tbz x(\d+), #(\d+), (\.L\d+)", a)
         if m: return "I3.tbzI %s %s %d" % (m.group(1), m.group(2), lab[m.group(3)] - j)
         m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
@@ -98,11 +103,11 @@ def make_tr(ins, lab, ph):
         m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
         if m: return ("I3.cmpH %s %s" if nxt.startswith("b.hi") else "I3.cmpU %s %s") % m.groups()
         m = re.fullmatch(r"(b\.hi|b\.hs|cbz x(\d+),|b) (\.L\d+)", a.replace("cbz x", "cbz x"))
-        m = re.fullmatch(r"(b\.hi|b\.hs|b) (\.L\d+)", a)
+        m = re.fullmatch(r"(b\.hi|b\.hs|b\.cs|b) (\.L\d+)", a)
         if m:
             t = lab[m.group(2)] - j
             if m.group(1) == "b.hi": return "I3.bhi %d" % t
-            if m.group(1) == "b.hs": return "I3.bhs %d" % t
+            if m.group(1) in ("b.hs", "b.cs"): return "I3.bhs %d" % t
             return "bb (I.b %d)" % t if t > 0 else "I3.base (I2.bk %d)" % (-t)
         m = re.fullmatch(r"cbz x(\d+), (\.L\d+)", a)
         if m: return "I3.cbzI %s %d" % (m.group(1), lab[m.group(2)] - j)
@@ -283,6 +288,16 @@ def rec_caller_check(lines, fn, sh):
         if m: out.append(("GE", m.group(1), len(out))); i += 1; continue
         m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+)", a)
         if m: out.append("I3.addR %s %s %s" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", a)
+        if m: out.append("I3.addsC %s %s %s" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"b\.cs (\.L\d+)", a)
+        if m: out.append(("CS", m.group(1), len(out))); i += 1; continue
+        m = re.fullmatch(r"lsr x(\d+), x(\d+), #(\d+)", a)
+        if m: out.append("I3.lsrI %s %s %s" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"cbnz x(\d+), (\.L\d+)", a)
+        if m: out.append(("CB", m.group(1), m.group(2), len(out))); i += 1; continue
+        m = re.fullmatch(r"b (\.L\d+)", a)
+        if m: out.append(("B", m.group(1), len(out))); i += 1; continue
         if a == "mov x9, x11": out.append("bb (I.mov 9 11)"); i += 1; continue
         m = re.fullmatch(r"lsl x9, x11, #(\d+)", a)
         if m: out.append("I3.lslI 9 11 %s" % m.group(1)); i += 1; continue
@@ -302,10 +317,14 @@ def rec_caller_check(lines, fn, sh):
     res = []
     for k, o in enumerate(out):
         if isinstance(o, tuple):
-            _, l, at = o; assert lab[l] - at == 2, (l, lab[l], at)
-            res.append("bb (I.bc Cond.ge 2)")
+            if o[0] == "GE":
+                _, l, at = o; assert lab[l] - at == 2, (l, lab[l], at)
+                res.append("bb (I.bc Cond.ge 2)")
+            elif o[0] == "CS": res.append("I3.bhs %d" % (lab[o[1]] - o[2]))
+            elif o[0] == "CB": res.append("I3.cbnzF %s %d" % (o[1], lab[o[2]] - o[3]))
+            else: res.append("bb (I.b %d)" % (lab[o[1]] - o[2]))
         else: res.append(o)
-    return "example (t : Int) : hCode %d t = #[%s] := by rfl\n" % (sh, ", ".join(res))
+    return "example (t : Int) : hCodeG %d t = #[%s] := by rfl\n" % (sh, ", ".join(res))
 
 def int_call_check(lines, fn):
     """再帰する関数 `fn` の自己呼びの中身(`書く位置` の保存の次から `ldr x9,[書く位置]; add x9,x9,x1,lsl` の前まで)が
@@ -495,18 +514,19 @@ def stk_whole_check(lines, sh, fn="f"):
         # 実引数の列(argsCode)+ 上界(boundL)と一致する例
         cells = [off(ins[i0 + k][0]) for k in range(6)]
         assert [ins[i0 + k][0].split()[0] for k in range(6)] == ["ldr", "ldr", "str", "str", "ldr", "ldr"]
-        assert ins[i0 + 6][0] == "mov x11, #0"
-        els_ = []; dd = None; j = i0 + 7
-        while j < b - 6:
+        assert ins[i0 + 6][0] == "mov x11, #0" and ins[i0 + 7][0] == "mov x16, #0"
+        els_ = []; dd = None; j = i0 + 8
+        while ins[j][0].startswith("ldr x9,"):          # 器ごとの検査入りの 7 命令(`bndG`)
             els_.append(off(ins[j][0])); dd = int(ins[j + 1][0].split("#")[1])
-            assert ins[j + 2][0] == "mul x9, x9, x10" and ins[j + 3][0] == "add x11, x11, x9"; j += 4
+            assert ins[j + 2][0].startswith("umulh x12, x9, x10") and ins[j + 3][0].startswith("cbnz x12,") and ins[j + 4][0] == "mul x9, x9, x10" and ins[j + 5][0] == "adds x11, x11, x9" and ins[j + 6][0].startswith("b.cs "); j += 7
+        assert ins[j][0] == "lsr x9, x11, #40" and ins[j + 1][0].startswith("cbnz x9,") and j + 2 == b - 6, (j, b)
         extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
-        rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
+        rp, rl = off(ins[b + 6][0]), off(ins[b + 7][0]); rps.append((rp, rl))
         scs.append("{ isVar := false, lit := false, isInt := false, la := 0, ll := 0, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
             cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl, GG))
         cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
-        i0 = b + 8
+        i0 = b + 11
     assert ncall >= 2
     fit = i0
     slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
@@ -639,7 +659,7 @@ def stk_layout_ex(lines, fn="f"):
         # 実引数の列 `argsCode ++ boundL`(6 + 1 + 4 × 要素数 命令)の先頭 `b` を後ろから探す
         found = None
         for n in range(0, 8):
-            size = 7 + 4 * n; b = i - 6 - size
+            size = 10 + 7 * n; b = i - 6 - size
             if b < f0: break
             if [ins[b + k].split()[0] for k in range(6)] == ["ldr", "ldr", "str", "str", "ldr", "ldr"] and ins[b + 6] == "mov x11, #0":
                 found = (b, size); break
@@ -676,7 +696,10 @@ Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(�
     out = []
     for i in k:
         out.append("example : stkPreL %d = [%s] := by rfl\n" % (sh, ", ".join(tr(a) for a in ls[i - 6:i])))
-        post = ls[i + 1:i + 5]
+        skip = ls[i + 1:i + 6]          # 呼びの後ろの `b done; !_ の置き場(mov x0,#0; mov x1,#0); done:`(`stkSkipL`)
+        assert re.fullmatch(r"b (\.L\d+)", skip[0]) and re.fullmatch(r"\.L\d+:", skip[1]) and skip[2] == "mov x0, #0" and skip[3] == "mov x1, #0" and skip[4] == skip[0].split()[1] + ":", skip
+        out.append("example : stkSkipL = [bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)] := by rfl\n")
+        post = ls[i + 6:i + 10]
         out.append("example : stkPostL %d %d = [%s] := by rfl\n" % (cell(post[2]), cell(post[3]), ", ".join(tr(a) for a in post)))
     return out
 

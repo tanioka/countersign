@@ -13390,11 +13390,7 @@ theorem gPr_of (sh : Nat) : ∀ v D, 2 ^ sh ≤ D → D + (v + 2) * (v + 2) * 2 
 
 def hN : Nat := 16
 def hA : Nat := 24
-def hL1 : List I3 := [I3.base I2.enter, bb (I.str 0 hN), bb (I.ldr 0 hN), bb (I.str 0 hA), bb (I.ldr 0 hA), bb (I.movi 11 2), bb (I.ldr 9 hA)]
-def hMid : List I3 := [bb (I.cmpI 9 0), bb (I.bc Cond.ge 2), bb (I.movi 9 0), I3.addR 11 11 9]
-def hHead (sh : Nat) : List I3 := hL1 ++ (hMid ++ stkPreL sh)
 def hTail : List I3 := [bb (I.mov 9 0), bb (I.mov 0 1), I3.spMov 29, I3.base I2.leave, I3.base I2.ret]
-def hCode (sh : Nat) (t : Int) : Array I3 := (hHead sh).toArray ++ (#[I3.base (I2.bl t)] ++ hTail.toArray)
 
 theorem hPL_split {P : Array I3} {b : Nat} {A B : List I3}
     (h : ∀ k z, (A ++ B)[k]? = some z → P[b + k]? = some z) :
@@ -13408,36 +13404,54 @@ theorem hPL_split {P : Array I3} {b : Nat} {A B : List I3}
     have := h (A.length + k) z (by rw [List.getElem?_append_right (Nat.le_add_right _ _)]; simpa using hk)
     rw [← Nat.add_assoc] at this; exact this
 
-theorem hL1_lin : ∀ i ∈ hL1, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
-  intro i hi y
-  simp [hL1] at hi
-  rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
 
-theorem hPrefix_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
-    (hP : ∀ k z, (hHead sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v) :
-    ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 17 ∧ x4.s.r 0 = BitVec.ofNat 64 v ∧ x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧
+
+theorem ofInt2 : (BitVec.ofInt 64 2 : W).toNat = 2 := by decide
+
+def hL1G : List I3 := [I3.base I2.enter, bb (I.str 0 hN), bb (I.ldr 0 hN), bb (I.str 0 hA), bb (I.ldr 0 hA), bb (I.movi 11 2), bb (I.movi 16 0), bb (I.ldr 9 hA)]
+def hMidG : List I3 := [bb (I.cmpI 9 0), bb (I.bc Cond.ge 2), bb (I.movi 9 0), bb (I.mov 16 9), I3.addsC 11 11 9, I3.bhs 11, I3.lsrI 9 11 40, I3.cbnzF 9 9]
+def hHeadG (sh : Nat) : List I3 := hL1G ++ (hMidG ++ stkPreL sh)
+
+theorem hL1G_lin : ∀ i ∈ hL1G, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+  intro i hi y
+  simp [hL1G] at hi
+  rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
+
+theorem hPrefixG_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (hHeadG sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v) :
+    ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 22 ∧ x4.s.r 0 = BitVec.ofNat 64 v ∧ x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧
       x4.s.r 15 = BitVec.ofNat 64 (v + 2) ∧ x4.sp = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧ x4.hb = x.hb ∧ x4.h = x.h ∧
       x4.s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧ x4.s.r 29 = x.s.r 29 := by
   obtain ⟨hP1, hP2⟩ := hPL_split hP
   obtain ⟨hP3, hP4⟩ := hPL_split hP2
-  have hl1 : hL1.length = 7 := by decide
-  have hm : hMid.length = 4 := by decide
-  obtain ⟨g1, p1⟩ := seq_ok P hL1 b x hP1 hL1_lin hpc
+  have hl1 : hL1G.length = 8 := by decide
+  have hm : hMidG.length = 8 := by decide
+  obtain ⟨g1, p1⟩ := seq_ok P hL1G b x hP1 hL1G_lin hpc
   rw [hl1] at p1
-  have f1 : (runB hL1 x).s.r 0 = BitVec.ofNat 64 v ∧ (runB hL1 x).s.r 9 = BitVec.ofNat 64 v ∧ (runB hL1 x).s.r 11 = BitVec.ofInt 64 2 ∧
-      (runB hL1 x).h = x.h ∧ (runB hL1 x).hb = x.hb ∧ (runB hL1 x).sp = x.sp ∧ (runB hL1 x).s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧
-      (runB hL1 x).s.r 8 = x.s.r 8 ∧ (runB hL1 x).s.r 15 = x.s.r 15 ∧ (runB hL1 x).s.r 29 = x.s.r 29 ∧ (runB hL1 x).s.lr = x.s.lr := by
-    simp [runB, hL1, bb, step3, step2, step, St.set, hr0, hN, hA]
-  obtain ⟨hr0', hr9', hr11', hh1, hb1, hs1, hk1, hr8', hr15', hr29', hlr1⟩ := f1
-  have q0 : P[b + 7]? = some (bb (I.cmpI 9 0)) := by simpa [hl1, hMid] using hP3 0 _ (by simp [hMid])
-  have q1 : P[b + 8]? = some (bb (I.bc Cond.ge 2)) := by simpa [hl1, hMid] using hP3 1 _ (by simp [hMid])
-  have q3 : P[b + 10]? = some (I3.addR 11 11 9) := by
-    have := hP3 3 (I3.addR 11 11 9) (by simp [hMid]); rw [hl1] at this; simpa using this
-  obtain ⟨y0, hy0⟩ : ∃ y, y = runB hL1 x := ⟨_, rfl⟩
-  rw [← hy0] at g1 p1 hr0' hr9' hr11' hh1 hb1 hs1 hk1 hr8' hr15' hr29' hlr1
+  have f1 : (runB hL1G x).s.r 0 = BitVec.ofNat 64 v ∧ (runB hL1G x).s.r 9 = BitVec.ofNat 64 v ∧ (runB hL1G x).s.r 11 = BitVec.ofInt 64 2 ∧
+      (runB hL1G x).h = x.h ∧ (runB hL1G x).hb = x.hb ∧ (runB hL1G x).sp = x.sp ∧ (runB hL1G x).s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧
+      (runB hL1G x).s.r 8 = x.s.r 8 ∧ (runB hL1G x).s.r 15 = x.s.r 15 ∧ (runB hL1G x).s.r 29 = x.s.r 29 ∧ (runB hL1G x).s.lr = x.s.lr ∧
+      (runB hL1G x).c = x.c := by
+    simp [runB, hL1G, bb, step3, step2, step, St.set, hr0, hN, hA]
+  obtain ⟨hr0', hr9', hr11', hh1, hb1, hs1, hk1, hr8', hr15', hr29', hlr1, hc1⟩ := f1
+  obtain ⟨y0, hy0⟩ : ∃ y, y = runB hL1G x := ⟨_, rfl⟩
+  rw [← hy0] at g1 p1 hr0' hr9' hr11' hh1 hb1 hs1 hk1 hr8' hr15' hr29' hlr1 hc1
+  have at_ : ∀ k (i : I3), hMidG[k]? = some i → P[b + 8 + k]? = some i := fun k i hk => by
+    have := hP3 k i hk; rw [hl1] at this; exact this
+  have q0 := at_ 0 (bb (I.cmpI 9 0)) (by simp [hMidG])
+  have q1 := at_ 1 (bb (I.bc Cond.ge 2)) (by simp [hMidG])
+  have q3 := at_ 3 (bb (I.mov 16 9)) (by simp [hMidG])
+  have q4 := at_ 4 (I3.addsC 11 11 9) (by simp [hMidG])
+  have q5 := at_ 5 (I3.bhs 11) (by simp [hMidG])
+  have q6 := at_ 6 (I3.lsrI 9 11 40) (by simp [hMidG])
+  have q7 := at_ 7 (I3.cbnzF 9 9) (by simp [hMidG])
   obtain ⟨x5, hx5⟩ : ∃ y, y = step3 (bb (I.cmpI 9 0)) y0 := ⟨_, rfl⟩
   obtain ⟨x6, hx6⟩ : ∃ y, y = step3 (bb (I.bc Cond.ge 2)) x5 := ⟨_, rfl⟩
-  obtain ⟨x7, hx7⟩ : ∃ y, y = step3 (I3.addR 11 11 9) x6 := ⟨_, rfl⟩
+  obtain ⟨x7, hx7⟩ : ∃ y, y = step3 (bb (I.mov 16 9)) x6 := ⟨_, rfl⟩
+  obtain ⟨x8, hx8⟩ : ∃ y, y = step3 (I3.addsC 11 11 9) x7 := ⟨_, rfl⟩
+  obtain ⟨x9, hx9⟩ : ∃ y, y = step3 (I3.bhs 11) x8 := ⟨_, rfl⟩
+  obtain ⟨x10, hx10⟩ : ∃ y, y = step3 (I3.lsrI 9 11 40) x9 := ⟨_, rfl⟩
+  obtain ⟨x11, hx11⟩ : ∃ y, y = step3 (I3.cbnzF 9 9) x10 := ⟨_, rfl⟩
   have e5 : x5.s = ({ y0.s with pc := y0.s.pc + 1 } : St).flagsSub (y0.s.r 9) (immW 0) := by rw [hx5]; rfl
   have hhold : Cond.ge.holds x5.s = true := by
     rw [e5, hold_ge, hr9']
@@ -13445,51 +13459,98 @@ theorem hPrefix_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 
     have h1 : (BitVec.ofNat 64 v).toInt = (v : Int) := by
       rw [BitVec.toInt_eq_toNat_of_lt (by simp; omega)]; simp; omega
     rw [h0, h1]; simp
-  have p5 : x5.s.pc = b + 8 := by rw [hx5]; simp [bb, step3, step2, step, p1]
-  have p6 : x6.s.pc = b + 10 := by
+  have p5 : x5.s.pc = b + 9 := by rw [hx5]; simp [bb, step3, step2, step, p1]
+  have p6 : x6.s.pc = b + 11 := by
     rw [hx6]; simp only [bb, step3, step2, step, p5]
     have : Cond.ge.holds x5.s = true := hhold
     simp [this]
-  have p7 : x7.s.pc = b + 11 := by rw [hx7]; simp [step3, p6]
-  have g5 : Steps3 P y0 x5 := by rw [hx5]; exact go1 _ _ (by omega) (by simpa using q0)
-  have g6 : Steps3 P x5 x6 := by rw [hx6]; exact go1 _ _ p5 q1
-  have g7 : Steps3 P x6 x7 := by rw [hx7]; exact go1 _ _ p6 q3
-  have f5 : x5.s.r = y0.s.r ∧ x5.h = y0.h ∧ x5.hb = y0.hb ∧ x5.sp = y0.sp ∧ x5.s.stk = y0.s.stk ∧ x5.s.lr = y0.s.lr := by
+  have f5 : x5.s.r = y0.s.r ∧ x5.h = y0.h ∧ x5.hb = y0.hb ∧ x5.sp = y0.sp ∧ x5.s.stk = y0.s.stk ∧ x5.s.lr = y0.s.lr ∧ x5.c = y0.c := by
     rw [hx5]; simp [bb, step3, step2, step, St.flagsSub]
-  have f6 : x6.s.r = x5.s.r ∧ x6.h = x5.h ∧ x6.hb = x5.hb ∧ x6.sp = x5.sp ∧ x6.s.stk = x5.s.stk ∧ x6.s.lr = x5.s.lr := by
+  have f6 : x6.s.r = x5.s.r ∧ x6.h = x5.h ∧ x6.hb = x5.hb ∧ x6.sp = x5.sp ∧ x6.s.stk = x5.s.stk ∧ x6.s.lr = x5.s.lr ∧ x6.c = x5.c := by
     rw [hx6]; simp only [bb, step3, step2, step, hhold]; simp
-  have f7 : x7.s.r 11 = BitVec.ofNat 64 (v + 2) ∧ (∀ j, j ≠ 11 → x7.s.r j = x6.s.r j) ∧ x7.h = x6.h ∧ x7.hb = x6.hb ∧ x7.sp = x6.sp ∧ x7.s.stk = x6.s.stk ∧ x7.s.lr = x6.s.lr := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx7, step3, St.set, f6.1, f5.1, hr9', hr11']
-    · apply BitVec.eq_of_toNat_eq
-      simp [BitVec.toNat_add, BitVec.toNat_ofNat]
-      omega
-    · intro j h h'; exact absurd h' h
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := stkPre_ok sh hsh P (b + 11) x7 (fun k z hk => by
-    have := hP4 k z hk; rw [hl1, hm] at this; simpa [Nat.add_assoc] using this) p7
-  have hx7r : ∀ j, j ≠ 11 → x7.s.r j = y0.s.r j := fun j hj => by rw [f7.2.1 j hj, f6.1, f5.1]
-  have e7 : x7.sp = x.sp ∧ x7.h = x.h ∧ x7.hb = x.hb ∧ x7.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by
+  have g5 : Steps3 P y0 x5 := by rw [hx5]; exact go1 _ _ (by omega) (by simpa using q0)
+  have g6 : Steps3 P x5 x6 := by rw [hx6]; exact go1 _ _ p5 (by simpa [Nat.add_assoc] using q1)
+  have r9' : x6.s.r 9 = BitVec.ofNat 64 v := by rw [f6.1, f5.1, hr9']
+  have r11' : x6.s.r 11 = BitVec.ofInt 64 2 := by rw [f6.1, f5.1, hr11']
+  have p7 : x7.s.pc = b + 12 := by rw [hx7]; simp [bb, step3, step2, step, p6]
+  have g7 : Steps3 P x6 x7 := by rw [hx7]; exact go1 _ _ p6 (by simpa [Nat.add_assoc] using q3)
+  have f7 : x7.s.r 9 = x6.s.r 9 ∧ x7.s.r 11 = x6.s.r 11 ∧ x7.h = x6.h ∧ x7.hb = x6.hb ∧ x7.sp = x6.sp ∧ x7.s.stk = x6.s.stk ∧ x7.s.lr = x6.s.lr ∧ x7.c = x6.c ∧
+      (∀ j, j ≠ 16 → x7.s.r j = x6.s.r j) := by
+    rw [hx7]; simp [bb, step3, step2, step, St.set]; intro j hj; simp [hj]
+  have hvv : v + 2 < 2 ^ 64 := by omega
+  have hsum : (BitVec.ofNat 64 v + BitVec.ofInt 64 2 : W) = BitVec.ofNat 64 (v + 2) := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_add, ofInt2, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]
+  have hsum2 : (2#64 + BitVec.ofNat 64 v : W) = BitVec.ofNat 64 (v + 2) := by
+    apply BitVec.eq_of_toNat_eq
+    have h2 : (2#64 : W).toNat = 2 := by decide
+    rw [BitVec.toNat_add, h2, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]
+    omega
+  have hnc : ¬ (2 ^ 64 ≤ (BitVec.ofNat 64 v : W).toNat + (BitVec.ofInt 64 2 : W).toNat) := by
+    rw [ofInt2, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]; omega
+  have p8 : x8.s.pc = b + 13 := by rw [hx8]; simp [step3, p7]
+  have g8 : Steps3 P x7 x8 := by rw [hx8]; exact go1 _ _ p7 (by simpa [Nat.add_assoc] using q4)
+  have c8 : x8.c = false := by
+    rw [hx8]; simp only [step3]
+    rw [f7.2.1, r11', f7.1, r9']
+    have hm : v % 2 ^ 64 = v := Nat.mod_eq_of_lt (by omega)
+    simp [hm]; omega
+  have r8_11 : x8.s.r 11 = BitVec.ofNat 64 (v + 2) := by
+    rw [hx8]; simp [step3, St.set, f7.2.1, r11', f7.1, r9', hsum, hsum2]
+  have f8 : x8.s.r 9 = BitVec.ofNat 64 v ∧ x8.h = x7.h ∧ x8.hb = x7.hb ∧ x8.sp = x7.sp ∧ x8.s.stk = x7.s.stk ∧ x8.s.lr = x7.s.lr ∧
+      (∀ j, j ≠ 11 → x8.s.r j = x7.s.r j) := by
+    rw [hx8]; simp [step3, St.set, f7.1, r9']; intro j hj; simp [hj]
+  have p9 : x9.s.pc = b + 14 := by rw [hx9]; simp [step3, c8, p8]
+  have g9 : Steps3 P x8 x9 := by rw [hx9]; exact go1 _ _ p8 (by simpa [Nat.add_assoc] using q5)
+  have f9 : x9.s = { x8.s with pc := x8.s.pc + 1 } ∧ x9.h = x8.h ∧ x9.hb = x8.hb ∧ x9.sp = x8.sp ∧ x9.c = x8.c := by
+    rw [hx9]; simp [step3, c8]
+  have sh40 : (BitVec.ofNat 64 (v + 2) >>> 40 : W) = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; simp [BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt hvv]; omega
+  have p10 : x10.s.pc = b + 15 := by rw [hx10]; simp [step3, f9.1, p8]
+  have g10 : Steps3 P x9 x10 := by rw [hx10]; exact go1 _ _ p9 (by simpa [Nat.add_assoc] using q6)
+  have r10_9 : x10.s.r 9 = 0 := by
+    rw [hx10]; simp [step3, St.set, f9.1, r8_11, sh40]
+  have p11 : x11.s.pc = b + 16 := by rw [hx11]; simp [step3, r10_9, p10]
+  have g11 : Steps3 P x10 x11 := by rw [hx11]; exact go1 _ _ p10 (by simpa [Nat.add_assoc] using q7)
+  have f10 : x10.s.r 11 = x9.s.r 11 ∧ (∀ j, j ≠ 9 → x10.s.r j = x9.s.r j) ∧ x10.h = x9.h ∧ x10.hb = x9.hb ∧ x10.sp = x9.sp ∧ x10.s.stk = x9.s.stk := by
+    rw [hx10]; simp [step3, St.set]; intro j hj; simp [hj]
+  have f11 : x11.s.r = x10.s.r ∧ x11.h = x10.h ∧ x11.hb = x10.hb ∧ x11.sp = x10.sp ∧ x11.s.stk = x10.s.stk := by
+    rw [hx11]; simp [step3, r10_9]
+  have r11fin : x11.s.r 11 = BitVec.ofNat 64 (v + 2) := by rw [f11.1, f10.1, f9.1]; simpa using r8_11
+  have rj : ∀ j, j ≠ 9 → j ≠ 11 → j ≠ 16 → x11.s.r j = y0.s.r j := fun j h9 h11 h16 => by
+    rw [f11.1, f10.2.1 j h9, f9.1]; simp only []
+    rw [f8.2.2.2.2.2.2 j h11, f7.2.2.2.2.2.2.2.2 j h16, f6.1, f5.1]
+  have e11 : x11.sp = x.sp ∧ x11.h = x.h ∧ x11.hb = x.hb ∧ x11.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by
     refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [f7.2.2.2.2.1, f6.2.2.2.1, f5.2.2.2.1, hs1]
-    · rw [f7.2.2.1, f6.2.1, f5.2.1, hh1]
-    · rw [f7.2.2.2.1, f6.2.2.1, f5.2.2.1, hb1]
-    · rw [f7.2.2.2.2.2.1, f6.2.2.2.2.1, f5.2.2.2.2.1, hk1]
-  refine ⟨runB (stkPreL sh) x7, g1.trans (g5.trans (g6.trans (g7.trans a1))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [f11.2.2.2.1, f10.2.2.2.2.1, f9.2.2.2.1, f8.2.2.2.1, f7.2.2.2.2.1, f6.2.2.2.1, f5.2.2.2.1, hs1]
+    · rw [f11.2.1, f10.2.2.1, f9.2.1, f8.2.1, f7.2.2.1, f6.2.1, f5.2.1, hh1]
+    · rw [f11.2.2.1, f10.2.2.2.1, f9.2.2.1, f8.2.2.1, f7.2.2.2.1, f6.2.2.1, f5.2.2.1, hb1]
+    · rw [f11.2.2.2.2, f10.2.2.2.2.2, f9.1, f8.2.2.2.2.1, f7.2.2.2.2.2.1, f6.2.2.2.2.1, f5.2.2.2.2.1, hk1]
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := stkPre_ok sh hsh P (b + 16) x11 (fun k z hk => by
+    have := hP4 k z hk; rw [hl1, hm] at this; simpa [Nat.add_assoc] using this) p11
+  refine ⟨runB (stkPreL sh) x11, g1.trans (g5.trans (g6.trans (g7.trans (g8.trans (g9.trans (g10.trans (g11.trans a1))))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [a2]
-  · rw [a7 0 (by decide) (by decide) (by decide), hx7r 0 (by decide), hr0']
-  · rw [a4, f7.1, e7.1]
-  · rw [a5, f7.1]
-  · rw [a3, f7.1, e7.1]
-  · rw [a10, e7.2.2.1]
-  · rw [a9, e7.2.1]
-  · rw [a11, e7.2.2.2]
-  · rw [a7 29 (by decide) (by decide) (by decide), hx7r 29 (by decide), hr29']
+  · rw [a7 0 (by decide) (by decide) (by decide), rj 0 (by decide) (by decide) (by decide), hr0']
+  · rw [a4, r11fin, e11.1]
+  · rw [a5, r11fin]
+  · rw [a3, r11fin, e11.1]
+  · rw [a10, e11.2.2.1]
+  · rw [a9, e11.2.1]
+  · rw [a11, e11.2.2.2]
+  · rw [a7 29 (by decide) (by decide) (by decide), rj 29 (by decide) (by decide) (by decide), hr29']
 
 
-theorem hHead_len (sh : Nat) : (hHead sh).length = 17 := by simp [hHead, hL1, hMid, stkPreL]
 
-theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
-    (hP : ∀ k z, (hCode sh t)[k]? = some z → P[b + k]? = some z)
-    (ht : (Int.ofNat (b + 17) + t).toNat = g)
+
+def hCodeG (sh : Nat) (t : Int) : Array I3 := (hHeadG sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ hTail.toArray))
+
+theorem hHeadG_len (sh : Nat) : (hHeadG sh).length = 22 := by simp [hHeadG, hL1G, hMidG, stkPreL]
+
+theorem hCallerG_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (hCodeG sh t)[k]? = some z → P[b + k]? = some z)
+    (ht : (Int.ofNat (b + 22) + t).toNat = g)
     (hG : ∀ k z, (fnFrame gPre (gBodyAll sh))[k]? = some z → P[g + k]? = some z)
     (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v)
     (hroom : (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat + 2 ^ sh ≤ x.sp.toNat) (hsp : x.sp.toNat ≤ 2 ^ 60)
@@ -13497,12 +13558,13 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
     ∃ z : HSt, Steps3 P x z ∧ z.s.pc = x.s.lr ∧ z.s.r 0 = BitVec.ofNat 64 (v + 1) ∧ z.sp = z.s.r 29 ∧
       z.s.stk = x.s.stk ∧ z.s.m = x.s.m := by
   obtain ⟨hPh, hPr⟩ := hP_split hP
-  obtain ⟨hPb, hPt⟩ := hP_split hPr
-  have hhs : (hHead sh).toArray.size = 17 := by simp [hHead_len]
-  have hPh' : ∀ k z, (hHead sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
-  have hbl : P[b + 17]? = some (I3.base (I2.bl t)) := by
+  obtain ⟨hPb, hPst⟩ := hP_split hPr
+  obtain ⟨hPs, hPt⟩ := hP_split hPst
+  have hhs : (hHeadG sh).toArray.size = 22 := by simp [hHeadG_len]
+  have hPh' : ∀ k z, (hHeadG sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
+  have hbl : P[b + 22]? = some (I3.base (I2.bl t)) := by
     have := hPb 0 (I3.base (I2.bl t)) (by simp); rw [hhs] at this; simpa using this
-  obtain ⟨x4, g4, p4, r04, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefix_ok sh hsh v hv P b x hPh' hpc hr0
+  obtain ⟨x4, g4, p4, r04, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefixG_ok sh hsh v hv P b x hPh' hpc hr0
   have hB := (gK_all sh g hsh v (by omega)).1
   have hbyt : (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat < 2 ^ 64 := (stkBytes sh (BitVec.ofNat 64 (v + 2))).isLt
   have hd : (x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat = x.sp.toNat - (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat := by
@@ -13519,28 +13581,39 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
     rw [r84, hd]
     apply gPr_of sh v _ (by omega)
     omega
-  obtain ⟨z, gz, pz, r1z, mz, hz, spz, kz⟩ := g_call_ok sh g v hsh (by omega) hB t P (b + 17) hG hbl ht x4 p4 r04 hPr4
+  obtain ⟨zc, gzc, pzc, r1z0, mzc, hzc, spzc, kzc⟩ := g_call_ok sh g v hsh (by omega) hB t P (b + 22) hG hbl ht x4 p4 r04 hPr4
     (by rw [hb4]; exact hsr) (by rw [r154]; simp [BitVec.toNat_ofNat]; omega)
-  have hTl : ∀ k z', hTail[k]? = some z' → P[b + 17 + 1 + k]? = some z' := fun k z' hk => by
+  have sk_at : P[b + 23]? = some (bb (I.b 3)) := by
+    have := hPs 0 (bb (I.b 3)) (by simp [stkSkipL]); rw [hhs] at this; simpa using this
+  obtain ⟨z, hzd⟩ : ∃ z, z = step3 (bb (I.b 3)) zc := ⟨_, rfl⟩
+  have gz : Steps3 P x4 z := gzc.trans (by rw [hzd]; exact go1 _ _ pzc sk_at)
+  have pz : z.s.pc = b + 26 := by simp [hzd, bb, step3, step2, step, pzc]
+  have zs : z.s = { zc.s with pc := zc.s.pc + 3 } := by rw [hzd]; simp [bb, step3, step2, step]
+  have r1z : (z.s.r 1).toNat = v + 1 := by rw [zs]; exact r1z0
+  have mz : z.s.m = x4.s.m := by rw [zs]; exact mzc
+  have hz : z.h = x4.h := by rw [hzd]; simp [bb, step3, step2, step, hzc]
+  have spz : z.sp = x4.sp := by rw [hzd]; simp [bb, step3, step2, step, spzc]
+  have kz : z.s.stk = x4.s.stk := by rw [zs]; exact kzc
+  have hTl : ∀ k z', hTail[k]? = some z' → P[b + 22 + 1 + 3 + k]? = some z' := fun k z' hk => by
     have := hPt k z' (by simpa using hk); rw [hhs] at this
-    simpa [Nat.add_assoc] using this
-  have t0 : P[b + 18]? = some (bb (I.mov 9 0)) := by simpa using hTl 0 _ (by simp [hTail])
-  have t1 : P[b + 19]? = some (bb (I.mov 0 1)) := by simpa using hTl 1 _ (by simp [hTail])
-  have t2 : P[b + 20]? = some (I3.spMov 29) := by simpa using hTl 2 _ (by simp [hTail])
-  have t3 : P[b + 21]? = some (I3.base I2.leave) := by simpa using hTl 3 _ (by simp [hTail])
-  have t4 : P[b + 22]? = some (I3.base I2.ret) := by simpa using hTl 4 _ (by simp [hTail])
+    simpa [Nat.add_assoc, stkSkipL] using this
+  have t0 : P[b + 26]? = some (bb (I.mov 9 0)) := by simpa using hTl 0 _ (by simp [hTail])
+  have t1 : P[b + 27]? = some (bb (I.mov 0 1)) := by simpa using hTl 1 _ (by simp [hTail])
+  have t2 : P[b + 28]? = some (I3.spMov 29) := by simpa using hTl 2 _ (by simp [hTail])
+  have t3 : P[b + 29]? = some (I3.base I2.leave) := by simpa using hTl 3 _ (by simp [hTail])
+  have t4 : P[b + 30]? = some (I3.base I2.ret) := by simpa using hTl 4 _ (by simp [hTail])
   obtain ⟨z1, hz1⟩ : ∃ y, y = step3 (bb (I.mov 9 0)) z := ⟨_, rfl⟩
   obtain ⟨z2, hz2⟩ : ∃ y, y = step3 (bb (I.mov 0 1)) z1 := ⟨_, rfl⟩
   obtain ⟨z3, hz3⟩ : ∃ y, y = step3 (I3.spMov 29) z2 := ⟨_, rfl⟩
   obtain ⟨z4, hz4⟩ : ∃ y, y = step3 (I3.base I2.leave) z3 := ⟨_, rfl⟩
   obtain ⟨z5, hz5⟩ : ∃ y, y = step3 (I3.base I2.ret) z4 := ⟨_, rfl⟩
-  have pz1 : z1.s.pc = b + 19 := by simp [hz1, bb, step3, step2, step, pz]
-  have pz2 : z2.s.pc = b + 20 := by simp [hz2, bb, step3, step2, step, pz1]
-  have pz3 : z3.s.pc = b + 21 := by simp [hz3, step3, pz2]
+  have pz1 : z1.s.pc = b + 27 := by simp [hz1, bb, step3, step2, step, pz]
+  have pz2 : z2.s.pc = b + 28 := by simp [hz2, bb, step3, step2, step, pz1]
+  have pz3 : z3.s.pc = b + 29 := by simp [hz3, step3, pz2]
   have kz' : z.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by rw [kz, k4]
   have kz2 : z2.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by simp [hz2, hz1, bb, step3, step2, step, kz']
   have kz3 : z3.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by simp [hz3, hz2, hz1, bb, step3, step2, step, kz']
-  have pz4 : z4.s.pc = b + 22 := by simp [hz4, step3, step2, kz3, pz3]
+  have pz4 : z4.s.pc = b + 30 := by simp [hz4, step3, step2, kz3, pz3]
   have lz4 : z4.s.lr = x.s.lr := by simp [hz4, step3, step2, kz3]
   have s0 : Steps3 P z z1 := by rw [hz1]; exact go1 _ _ pz t0
   have s1 : Steps3 P z1 z2 := by rw [hz2]; exact go1 _ _ pz1 t1
@@ -13563,27 +13636,29 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
   · simp [hz5, step3, step2, m4]
 
 
-#print axioms hCaller_ok
+
+
+#print axioms hCallerG_ok
 
 
 /-! ### プログラム全体の合流(`h` を呼ぶ関数から `g` まで、前提なし)
 
-`hCaller_ok` の前提を、具体の配置 `hP0`(`h` の枠 + `g` の枠、`bl g` の距離 6)と初期状態 `hx0`(`x0 = n`・`sp = 2^40`・0 番地にリテラル)から全部出す(`exCaller_finalN` の兄弟)。 -/
+`hCaller_ok` の前提を、具体の配置 `hP0`(`h` の枠 + `g` の枠、`bl g` の距離 9)と初期状態 `hx0`(`x0 = n`・`sp = 2^40`・0 番地にリテラル)から全部出す(`exCaller_finalN` の兄弟)。 -/
 
-/-- `h` を呼ぶプログラム全体の命令列(`h` の枠 + `g` の枠。`bl g` の距離は 23 - 17 = 6) -/
-def hP0 (sh : Nat) : Array I3 := hCode sh 6 ++ fnFrame gPre (gBodyAll sh)
+/-- `h` を呼ぶプログラム全体の命令列(`h` の枠 + `g` の枠。`bl g` の距離は 31 - 22 = 9) -/
+def hP0 (sh : Nat) : Array I3 := hCodeG sh 9 ++ fnFrame gPre (gBodyAll sh)
 
 /-- 初期状態: `x0 = n`・スタックポインタ `2^40`・ヒープの 0 番地にリテラルのバイト -/
 def hx0 (n : Nat) : HSt :=
   { s := { r := fun j => if j = 0 then BitVec.ofNat 64 n else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := 0, stk := [] },
     h := fun _ => 0, sp := BitVec.ofNat 64 (2 ^ 40), c := false, hb := gLitHb }
 
-theorem hCode_size (sh : Nat) (t : Int) : (hCode sh t).size = 23 := by
-  simp [hCode, hHead, hL1, hMid, stkPreL, hTail]
+theorem hCode_size (sh : Nat) (t : Int) : (hCodeG sh t).size = 31 := by
+  simp [hCodeG, hHeadG, hL1G, hMidG, stkPreL, stkSkipL, hTail]
 
 theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
     ∃ z : HSt, Steps3 (hP0 sh) (hx0 n) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 (n + 1) ∧ z.sp = z.s.r 29 := by
-  have hs : (hCode sh 6).size = 23 := hCode_size sh 6
+  have hs : (hCodeG sh 9).size = 31 := hCode_size sh 9
   have hsp : (hx0 n).sp.toNat = 2 ^ 40 := by
     simp [hx0, BitVec.toNat_ofNat]
   have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
@@ -13592,9 +13667,9 @@ theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
     have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
     have : (2:Nat) ^ 20 * 4 + 8 + 15 < 2 ^ 64 := by decide
     omega)
-  obtain ⟨z, g, p, r, s, -⟩ := hCaller_ok sh 23 n hsh hn 6 (hP0 sh) 0 (hx0 n)
+  obtain ⟨z, g, p, r, s, -⟩ := hCallerG_ok sh 31 n hsh hn 9 (hP0 sh) 0 (hx0 n)
     (fun k z hk => by
-      have hl : k < 23 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
+      have hl : k < 31 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
       simp only [hP0, Nat.zero_add]; rw [Array.getElem?_append_left (by omega)]; exact hk)
     (by simp)
     (fun k z hk => by
