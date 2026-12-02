@@ -10532,7 +10532,8 @@ theorem bndG_run (e d f1 f2 : Nat) (y : HSt) (hd : d < 2 ^ 63)
     (runB (bndG e d f1 f2) y).s.pc = y.s.pc + 7 ∧ (runB (bndG e d f1 f2) y).s.r 11 = y.s.r 11 + y.s.m e * BitVec.ofInt 64 d ∧
     (runB (bndG e d f1 f2) y).s.m = y.s.m ∧ (runB (bndG e d f1 f2) y).sp = y.sp ∧ (runB (bndG e d f1 f2) y).h = y.h ∧
     (runB (bndG e d f1 f2) y).hb = y.hb ∧ (runB (bndG e d f1 f2) y).s.lr = y.s.lr ∧ (runB (bndG e d f1 f2) y).s.stk = y.s.stk ∧
-    (runB (bndG e d f1 f2) y).s.r 0 = y.s.r 0 ∧ (runB (bndG e d f1 f2) y).s.r 1 = y.s.r 1 := by
+    (runB (bndG e d f1 f2) y).s.r 0 = y.s.r 0 ∧ (runB (bndG e d f1 f2) y).s.r 1 = y.s.r 1 ∧
+    (∀ j, j ≠ 9 → j ≠ 10 → j ≠ 11 → j ≠ 12 → (runB (bndG e d f1 f2) y).s.r j = y.s.r j) := by
   have hdo : (BitVec.ofInt 64 (d : Int)).toNat = d := by
     simp [BitVec.toNat_ofInt]; omega
   have hu : BitVec.ofNat 64 ((y.s.m e).toNat * (BitVec.ofInt 64 (d : Int)).toNat / 2 ^ 64) = (0 : W) := umulh_zero _ _ (by rw [hdo]; exact h1)
@@ -10545,7 +10546,10 @@ theorem bndG_run (e d f1 f2 : Nat) (y : HSt) (hd : d < 2 ^ 63)
     have := hu; rw [hdo] at this; simpa using this
   have hm2 : (y.s.m e).toNat * d % 18446744073709551616 = (y.s.m e).toNat * d := Nat.mod_eq_of_lt h1
   have hc3 : ¬ (18446744073709551616 ≤ (y.s.r 11).toNat + (y.s.m e).toNat * d) := by omega
-  simp [runB, bndG, bb, step3, step2, step, St.set, hdm, hu2, hm2, hc3]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals first
+    | (intro j h9 h10 h11 h12; simp [runB, bndG, bb, step3, step2, step, St.set, hdm, hu2, hm2, hc3, h9, h10, h11, h12])
+    | simp [runB, bndG, bb, step3, step2, step, St.set, hdm, hu2, hm2, hc3]
 
 theorem bndG_steps (e d f1 f2 : Nat) (P : Array I3) (b : Nat) (y : HSt) (hd : d < 2 ^ 63)
     (h1 : (y.s.m e).toNat * d < 2 ^ 64) (h2 : (y.s.r 11).toNat + (y.s.m e).toNat * d < 2 ^ 64)
@@ -10582,7 +10586,7 @@ theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3
     (y.s.r 11).toNat + d * (els.map (fun e => (y.s.m e).toNat)).sum < 2 ^ 40 →
     ∃ z, Steps3 P y z ∧ z.s.pc = b + (7 * els.length + 2) ∧ z.s.r 11 = ringW y.s.m d els (y.s.r 11) ∧
       z.s.m = y.s.m ∧ z.sp = y.sp ∧ z.h = y.h ∧ z.hb = y.hb ∧ z.s.lr = y.s.lr ∧ z.s.stk = y.s.stk ∧
-      z.s.r 0 = y.s.r 0 ∧ z.s.r 1 = y.s.r 1 := by
+      z.s.r 0 = y.s.r 0 ∧ z.s.r 1 = y.s.r 1 ∧ (∀ j, j ≠ 9 → j ≠ 10 → j ≠ 11 → j ≠ 12 → z.s.r j = y.s.r j) := by
   intro els
   induction els with
   | nil =>
@@ -10597,7 +10601,10 @@ theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3
       have : k < 2 := by simpa [bndL] using hk
       obtain rfl | rfl : k = 0 ∨ k = 1 := by omega
       all_goals simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc]
-    · simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc, ringW]
+    · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals first
+        | (intro j hj9 hj10 hj11 hj12; simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc, ringW, hj9])
+        | simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc, ringW]
   | cons e es ih =>
     intro P b y hP hpc hg
     have hsum : ((e :: es).map (fun e => (y.s.m e).toNat)).sum = (y.s.m e).toNat + (es.map (fun e => (y.s.m e).toNat)).sum := by simp
@@ -10616,16 +10623,16 @@ theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3
       apply hP k z
       simp only [bndL]
       rw [List.getElem?_append_left (by obtain ⟨hk', _⟩ := List.getElem?_eq_some_iff.mp hk; exact hk')]; exact hk
-    obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ := bndG_run e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) y hd63 h1 h2
+    obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11g⟩ := bndG_run e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) y hd63 h1 h2
     have gb := bndG_steps e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) P b y hd63 h1 h2 hPb hpc
     obtain ⟨y1, hy1⟩ : ∃ y1, y1 = runB (bndG e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10))) y := ⟨_, rfl⟩
-    rw [← hy1] at r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 gb
+    rw [← hy1] at r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11g gb
     have hmul : (y.s.m e * BitVec.ofInt 64 (d : Int)).toNat = (y.s.m e).toNat * d := by
       have hdo : (BitVec.ofInt 64 (d : Int)).toNat = d := by simp [BitVec.toNat_ofInt]; omega
       rw [BitVec.toNat_mul, hdo]; exact Nat.mod_eq_of_lt h1
     have hr11 : (y1.s.r 11).toNat = (y.s.r 11).toNat + (y.s.m e).toNat * d := by
       rw [r2, BitVec.toNat_add, hmul]; exact Nat.mod_eq_of_lt h2
-    obtain ⟨z, gz, pz, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1⟩ := ih P (b + 7) y1
+    obtain ⟨z, gz, pz, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1, zrj⟩ := ih P (b + 7) y1
       (fun k z hk => by
         have := hP (7 + k) z (by
           simp only [bndL]
@@ -10633,7 +10640,7 @@ theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3
         simpa [Nat.add_assoc, Nat.add_comm 7 k, Nat.add_left_comm] using this)
       (by rw [r1, hpc])
       (by rw [hr11, r3]; omega)
-    refine ⟨z, gb.trans gz, by rw [pz]; simp; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨z, gb.trans gz, by rw [pz]; simp; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [z11, r3]; simp only [ringW]; rw [r2]
     · rw [zm, r3]
     · rw [zsp, r4]
@@ -10643,6 +10650,7 @@ theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3
     · rw [zstk, r8]
     · rw [z0, r9]
     · rw [z1, r10]
+    · intro j h9 h10 h11 h12; rw [zrj j h9 h10 h11 h12, r11g j h9 h10 h11 h12]
 
 theorem boundL_len (d : Nat) (els : List Nat) : (boundL d els).length = 7 * els.length + 4 := by
   simp [boundL, bndL_len]
@@ -10673,7 +10681,7 @@ theorem boundL_ok (P : Array I3) (b : Nat) (d : Nat) (els : List Nat) (hd : d < 
   have ehb : x2.hb = x.hb := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
   have elr : x2.s.lr = x.s.lr := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
   have estk : x2.s.stk = x.s.stk := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
-  obtain ⟨z, g2, p2, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1⟩ := bndL_ok d hd els P (b + 2) x2
+  obtain ⟨z, g2, p2, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1, -⟩ := bndL_ok d hd els P (b + 2) x2
     (fun k z hk => by
       have := hP (2 + k) z (by simp only [boundL]; rw [show 2 + k = k + 1 + 1 by omega]; simpa using hk)
       simpa [Nat.add_assoc, Nat.add_comm 2 k] using this)
