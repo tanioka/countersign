@@ -1689,7 +1689,12 @@ class FnGen:
             # 上界 = 定数 + Σ 係数 × ||実引数の器||。実引数の長さは評価済みで、スロットに残っている
             emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん")
             for j, c in sorted(bd[1].items(), key=str):
-                if isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
+                if isinstance(j, tuple) and j[0] == "x":                   # 段 B: ||文字列の引数|| × max(Int の引数, 0)
+                    lk = self.prog.label()
+                    self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[2]][0][0]), "第 %d 引数(Int)の値: 深さの見積もり" % (j[2] + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
+                    self.lines.append("%s:" % lk)
+                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
+                elif isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
                     self.lines.append("%s:" % lk)
@@ -4439,6 +4444,7 @@ class Program:
     @staticmethod
     def argof(key):
         """係数の鍵が指す実引数の番号。"""
+        if isinstance(key, tuple) and key[0] == "x": raise AsmError("器の長さの積(段 B)を含む上界の結果を、別の器へ撒く・受け渡す形はまだ出せません")
         return key if isinstance(key, int) else key[1]
 
     def nest_head(self, x, f):
@@ -4613,11 +4619,13 @@ class Program:
                 if self.retk.get(f) != "L": continue
                 kmax, tmax = 0, {}
                 gr, rec_seen = None, False
+                reck_l = 0
                 growing = self.has_grow(f, body)
                 hm = 0                                          # 輪を 1 辺回る枝が撒く『入れ子の先頭の内側』の数の最大
                 hops = []                                       # 輪を 1 辺回る枝: (相手, その枝が足す個数, 辺で減る器の長さの和)(輪の関数だけ)
                 for v in self.ret_nodes(body):
                     k, t, rec, hop = 0, {}, None, False
+                    rec_k = None
                     heads = []                                  # 入れ子の仮引数の内側 `p ' i` の展開 [(p の番号, i)]
                     hop_x = hop_e = None
                     items = self.builds(v)
@@ -4642,6 +4650,10 @@ class Program:
                                 if gj is not None:
                                     gr = self.merge_gr(f, gr, gj)
                                 rec = ej; rec_seen = True; continue
+                            dn = self.down_index(x, f)
+                            if dn is not None:             # Int のカウンタで深さが決まる自己呼びの展開(段 A の L 版): T(n) = k + T(n-1)
+                                if rec is not None: raise AsmError("%s: 1 つの枝で自分を 2 回呼ぶ形はまだ出せません" % f)
+                                rec, rec_k = dn; rec_seen = True; continue
                             sz = self.spread_size(x, f, items)
                             if sz is None: self.cant("%s: 展開(~)する物の長さが見積もれません(仮引数の器・字面・定数の範囲・定数端のスライスだけ)" % f); continue
                             k += sz[0]
@@ -4656,7 +4668,8 @@ class Program:
                                         t[("m", rec)] = t.get(("m", rec), 0) - 1
                                         if t[("m", rec)] == 0: del t[("m", rec)]
                                         once[("m", rec)] = once.get(("m", rec), 0) + 1
-                            if t: raise AsmError("%s: 食いながら別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % f)
+                            if t: raise AsmError("%s: %s別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % (f, "食いながら" if rec_k is None else "深さが数で決まる再帰で"))
+                            if rec_k is not None: reck_l = max(reck_l, k * rec_k)      # 深さ ≤ n + rec_k(定数ぶんは係数でなく足す)
                             k, t = 0, ({rec: k} if k else {})              # 底 + k × ||食われる器||(k は 1 段で足す個数)
                             for kk, cc in once.items(): t[kk] = t.get(kk, 0) + cc
                         if hop:
@@ -4700,7 +4713,7 @@ class Program:
                     kmax = max(kmax, k)
                     for j, c in t.items(): tmax[j] = max(tmax.get(j, 0), c)
                 ka, ta = self.fresh_extra(f, body, tmax)
-                kmax += ka
+                kmax += ka + reck_l
                 for k, cc in ta.items(): tmax[k] = tmax.get(k, 0) + cc
                 if gr:
                     # 伸びる累積引数(設計者の『撒きながら食う』の累積版): 回る回数は食われる器の長さ以下、1 回で d 個伸びる。
@@ -4973,10 +4986,17 @@ class Program:
             if sz is None: self.cant("連結する文字列の長さが見積もれません(仮引数・字面・名前・定数端のスライス・組み立てる関数の結果だけ)"); continue
             add(sz)
         if not definite and ndef_c < 2: raise AsmError("文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません(全部が消えうると、結果が文字や `__` に変わる)")
+        self.last_rec_xt = {}
         if rec is not None:
-            if t: raise AsmError("%s: %s別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % (f, "食いながら" if rec_k is None else "深さが数で決まる再帰で"))
-            if rec_k is not None: self.last_rec_k = M * rec_k          # 深さ ≤ n + rec_k(定数ぶんは係数でなく足す)
-            M, t = 0, ({rec: M} if M else {})
+            if t and rec_k is None: raise AsmError("%s: 食いながら別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % f)
+            if rec_k is not None:
+                self.last_rec_k = M * rec_k          # 深さ ≤ n + rec_k(定数ぶんは係数でなく足す)
+                tt = {rec: M} if M else {}
+                for j, c in t.items():               # 段 B: 1 段で足す物が仮引数の文字列の長さ ||s|| なら、上界 = 底 + (M + c ||s||) × (max(n, 0) + rec_k)。積の項は鍵 ("x", s の番号, n の番号)
+                    if not isinstance(j, int) or self.pkind[f][j] != "S": raise AsmError("%s: 深さが数で決まる再帰で別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません(器の長さの積は文字列の仮引数だけ出せます)" % f)
+                    tt[("x", j, rec)] = c; self.last_rec_xt[j] = c * rec_k
+                M, t = 0, tt
+            else: M, t = 0, ({rec: M} if M else {})
         if hop:
             if t: raise AsmError("%s: 輪を回りながら別の器も撒く枝は、上界が二次になりうるのでまだ出せません" % f)
             self.last_hop = True
@@ -4984,7 +5004,7 @@ class Program:
 
     def solve_str_slot(self, f, body, rings=None, loc=None):
         """文字列を組み立てて返す関数の置き場(長さの上界 konst + Σ coef×||器||)。L の solve_slots と同じ考え方。"""
-        Mmax, Mt, hops, reck = 0, {}, [], 0
+        Mmax, Mt, hops, reck, xt = 0, {}, [], 0, {}
         rings = rings or {}
         gr, rec_seen = None, False
         growing = self.has_grow(f, body)
@@ -4994,6 +5014,7 @@ class Program:
             if items is not None:
                 M, t = self.str_cost(items, f, rings)
                 reck = max(reck, self.last_rec_k)
+                for j, c in self.last_rec_xt.items(): xt[j] = max(xt.get(j, 0), c)
                 if self.last_rec: rec_seen = True
                 gj = self.last_gr
                 if gj is not None:
@@ -5038,6 +5059,7 @@ class Program:
         ka, ta = self.fresh_extra(f, body, Mt)
         Mmax += ka + reck
         for k, cc in ta.items(): Mt[k] = Mt.get(k, 0) + cc
+        for k, cc in xt.items(): Mt[k] = Mt.get(k, 0) + cc
         if gr:
             Mmax += self.set_grow(f, gr, Mt)
         if f in rings:

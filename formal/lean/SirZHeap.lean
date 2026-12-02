@@ -13411,4 +13411,52 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
 
 #print axioms hCaller_ok
 
+
+/-! ### プログラム全体の合流(`h` を呼ぶ関数から `g` まで、前提なし)
+
+`hCaller_ok` の前提を、具体の配置 `hP0`(`h` の枠 + `g` の枠、`bl g` の距離 6)と初期状態 `hx0`(`x0 = n`・`sp = 2^40`・0 番地にリテラル)から全部出す(`exCaller_finalN` の兄弟)。 -/
+
+/-- `h` を呼ぶプログラム全体の命令列(`h` の枠 + `g` の枠。`bl g` の距離は 23 - 17 = 6) -/
+def hP0 (sh : Nat) : Array I3 := hCode sh 6 ++ fnFrame gPre (gBodyAll sh)
+
+/-- 初期状態: `x0 = n`・スタックポインタ `2^40`・ヒープの 0 番地にリテラルのバイト -/
+def hx0 (n : Nat) : HSt :=
+  { s := { r := fun j => if j = 0 then BitVec.ofNat 64 n else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := 0, stk := [] },
+    h := fun _ => 0, sp := BitVec.ofNat 64 (2 ^ 40), c := false, hb := gLitHb }
+
+theorem hCode_size (sh : Nat) (t : Int) : (hCode sh t).size = 23 := by
+  simp [hCode, hHead, hL1, hMid, stkPreL, hTail]
+
+theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
+    ∃ z : HSt, Steps3 (hP0 sh) (hx0 n) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 (n + 1) ∧ z.sp = z.s.r 29 := by
+  have hs : (hCode sh 6).size = 23 := hCode_size sh 6
+  have hsp : (hx0 n).sp.toNat = 2 ^ 40 := by
+    simp [hx0, BitVec.toNat_ofNat]
+  have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
+  have hb := stkBytes_le (BitVec.ofNat 64 (n + 2)) sh (by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
+    have : (2:Nat) ^ 20 * 4 + 8 + 15 < 2 ^ 64 := by decide
+    omega)
+  obtain ⟨z, g, p, r, s, -⟩ := hCaller_ok sh 23 n hsh hn 6 (hP0 sh) 0 (hx0 n)
+    (fun k z hk => by
+      have hl : k < 23 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
+      simp only [hP0, Nat.zero_add]; rw [Array.getElem?_append_left (by omega)]; exact hk)
+    (by simp)
+    (fun k z hk => by
+      simp only [hP0]; rw [Array.getElem?_append_right (by omega), hs]; simpa using hk)
+    rfl (by simp [hx0])
+    (by
+      rw [hsp]
+      have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
+      have : (2:Nat) ^ 20 * 4 + 8 + 15 + 4 < 2 ^ 40 := by decide
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hb
+      omega)
+    (by rw [hsp]; decide)
+    (fun k v' hk => by
+      simp [gSr] at hk; simp [hx0, hk.2])
+  exact ⟨z, g, by simpa [hx0] using p, r, s⟩
+
+#print axioms hFinal
+
 end SirZH

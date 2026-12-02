@@ -2064,9 +2064,35 @@ for _nm, _src in [("長さ", _G76 + "h : n ? ||g n||\nh %d\n"), ("最後の文�
         try: _a = asm_of(_s)
         except sign_asm.AsmError as _e: check("段76: %s n=%d" % (_nm, _n), "refused: %s" % _e, "ok"); continue
         check("段76: %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(_a), interp(_s))
-check("段76: 器の長さの積(段 B)はまだ断る", refuses("g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : n ? ||g `ab` n||\nh 2\n"), True)
 check("段76: カウンタが下がらない再帰は断る", refuses("g : n ?\n\tn < 1 : `a`\n\t(g n) `a`\nh : n ? ||g n||\nh 2\n"), True)
 check("段76: 1 つの枝で 2 回呼ぶ再帰は断る", refuses("g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) (g (n - 1))\nh : n ? ||g n||\nh 2\n"), True)
+# ---- 段 77: 段 A の L 版(リストを返し、深さが Int のカウンタで決まる自己呼びの展開) ----
+_L77 = "g : n ?\n\tn < 1 : 7 8\n\t(g (n - 1))~ 5\n"
+_L77B = "g : n ?\n\tn < 1 : 7 8\n\t(g (n - 1))~ n\n"
+for _nm, _src in [("長さ", _L77 + "h : n ? ||g n||\nh %d\n"), ("先頭", _L77 + "h : n ? (g n) ' 0\nh %d\n"), ("最後", _L77 + "h : n ? (g n) ' n\nh %d\n"), ("2 番目", _L77 + "h : n ? (g n) ' 1\nh %d\n"),
+                  ("n を足す(長さ)", _L77B + "h : n ? ||g n||\nh %d\n"), ("n を足す(最後)", _L77B + "h : n ? (g n) ' (n + 1)\nh %d\n")]:
+    for _n in (0, 1, 2, 7, 40, -3):
+        _s = _src % _n
+        try: _a = asm_of(_s)
+        except sign_asm.AsmError as _e: check("段77: %s n=%d" % (_nm, _n), "refused: %s" % _e, "ok"); continue
+        check("段77: %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(_a), interp(_s))
+check("段77: 1 つの枝で 2 回呼ぶ L の再帰は断る", refuses("g : n ?\n\tn < 1 : 7 8\n\t(g (n - 1))~ (g (n - 1))~ 5\nh : n ? ||g n||\nh 3\n"), True)
+check("段77: L の段 B(器の長さの積)はまだ断る", refuses("g : xs n ?\n\tn < 1 : xs\n\t(g xs (n - 1))~ xs~ 5\nh : n ? ||g (4 5) n||\nh 3\n"), True)
+check("段77: カウンタが下がらない L の再帰は断る", refuses("g : n ?\n\tn < 1 : 7 8\n\t(g n)~ 5\nh : n ? ||g n||\nh 3\n"), True)
+# ---- 段 78: 段 B(1 段で足す物が文字列の仮引数の長さ。上界 = 底 + (定数 + ||s||) × (max(n, 0) + 定数))。上界の積は呼ぶ側が `mul` で計算する ----
+_B78 = "g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\n"
+for _nm, _src in [("長さ", _B78 + "h : n ? ||g `ab` n||\nh %d\n"), ("先頭", _B78 + "h : n ? ((g `ab` n) ' 0) - 0u61\nh %d\n"), ("最後", _B78 + "h : n ? ((g `ab` n) ' (2 * n + 1)) - 0u62\nh %d\n"),
+                  ("途中", _B78 + "h : n ? ((g `abc` n) ' 3) - 0u61\nh %d\n"), ("器と文字", "g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s `x`\nh : n ? ||g `abc` n||\nh %d\n"),
+                  ("仮引数の器", "g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : s n ? ||g s n||\nh `abc` %d\n"),
+                  ("器 2 つ", "g : s t n ?\n\tn < 1 : s\n\t(g s t (n - 1)) s t\nh : n ? ((g `ab` `xyz` n) ' 4) - 0u78\nh %d\n"),
+                  ("切り出し", "g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) (s ' 1~)\nh : n ? ((g `abc` n) ' 4) - 0u62\nh %d\n")]:
+    for _n in (0, 1, 3, 9, -2):
+        _s = _src % _n
+        try: _a = asm_of(_s)
+        except sign_asm.AsmError as _e: check("段78: %s n=%d" % (_nm, _n), "refused: %s" % _e, "ok"); continue
+        check("段78: %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(_a), interp(_s))
+check("段78: 積の結果を別の器へ撒く形は断る", refuses(_B78 + "k : s n ? (g s n) `x`\nh : n ? ||k `ab` n||\nh 2\n"), True)
+check("段78: 積の結果をそのまま返す関数も断る", refuses(_B78 + "k : s n ? g s n\nh : n ? ||k `ab` n||\nh 2\n"), True)
 
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails)
 sys.exit(1 if fails else 0)
