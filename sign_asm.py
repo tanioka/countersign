@@ -1866,7 +1866,13 @@ class FnGen:
         if vk == "S" and self.name in self.prog.rec_str and self.sret and self.prog.builds(v) is None:
             return self.gen_build_str(v, [("str", self.strip(v))])          # 自己呼びが直に書く先なので、底の行の字面(や引数の文字列)も置き場へ書く(器を作る 1 つの要素として)
         if vk == "L" and self.name in self.prog.rec_list and self.sret and self.prog.builds(v) is None:
-            return self.gen_build(v, [("spread", self.strip(v))])          # 自己呼びが直に書く先なので、底の行の字面(や引数の器)も置き場へ書く(展開する 1 つの要素)
+            vs = self.strip(v)
+            def _li(t):
+                while t[0] == "block": t = t[1]
+                return t[0] == "lit" and isinstance(t[1], int) and not isinstance(t[1], bool)
+            if vs[0] == "seq" and len(vs[1]) >= 2 and all(_li(t) for t in vs[1]):
+                return self.gen_build(v, [("scalar", t) for t in vs[1]])          # 字面だけの底の行は、像を写さず要素を 1 つずつ置き場へ書く(置き場の外の像を返さない)
+            return self.gen_build(v, [("spread", vs)])          # 自己呼びが直に書く先なので、底の行の字面(や引数の器)も置き場へ書く(展開する 1 つの要素)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
         self.load_list(v, "x0", "x1")
