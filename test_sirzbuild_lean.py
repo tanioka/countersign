@@ -43,10 +43,8 @@ def make_tr(ins, lab, ph):
         def reg(x): return int(x[1:])
         if a == "movz x13, #0x8000, lsl #48": return "bb (I.movz 13)"
         if a == "cmp x0, x13": return "bb (I.cmpR 0 13)"
-        m = re.fullmatch(r"b\.eq (\.L\d+)", a)
-        if m: return "bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - j)
-        m = re.fullmatch(r"b\.ge (\.L\d+)", a)
-        if m: return "bb (I.bc Cond.ge %d)" % (lab[m.group(1)] - j)
+        m = re.fullmatch(r"b\.(eq|ne|vs|lt|ge|gt|le) (\.L\d+)", a)      # 前向きの条件つき分岐(`I.bc`)
+        if m: return "bb (I.bc Cond.%s %d)" % (m.group(1), lab[m.group(2)] - j)
         m = re.fullmatch(r"adrp x(\d+), [.\w]+", a)
         if m: return "bb (I.movi %s 0)" % m.group(1)   # 番地 `a` はリンクで決まる値。2 命令(adrp・add :lo12)の和を `a` に取り、ここでは 0
         m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a)
@@ -87,6 +85,16 @@ def make_tr(ins, lab, ph):
         if m: return "I3.subR %s %s %s" % m.groups()
         m = re.fullmatch(r"lsr x(\d+), x(\d+), #(\d+)", a)
         if m: return "I3.lsrI %s %s %s" % m.groups()
+        m = re.fullmatch(r"(smulh|sdiv|subs) x(\d+), x(\d+), x(\d+)", a)
+        if m: return "bb (I.%s %s %s %s)" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), x(\d+), asr #(\d+)", a)
+        if m: return "bb (I.cmpAsr %s %s %s)" % m.groups()
+        m = re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", a)          # 溢れ検査つきの足し算(旗 `v` を立てる)
+        if m: return "bb (I.adds %s %s %s)" % m.groups()
+        m = re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (vs|ne|eq|lt|ge|gt|le)", a)      # 条件つきの選択(溢れたら `__` など)
+        if m: return "bb (I.csel %s %s %s Cond.%s)" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
+        if m and nxt.startswith("b.eq"): return "bb (I.cmpR %s %s)" % m.groups()
         m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
         if m: return ("I3.cmpH %s %s" if nxt.startswith("b.hi") else "I3.cmpU %s %s") % m.groups()
         m = re.fullmatch(r"(b\.hi|b\.hs|cbz x(\d+),|b) (\.L\d+)", a.replace("cbz x", "cbz x"))
@@ -328,7 +336,10 @@ def stk_whole_check(lines, sh, fn="f"):
             i0 += 6
             continue
         chlit = ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0].startswith("str x0, [x29, #") and ins[i0 + 2][0].startswith("cbz x0,")   # 定数の文字 `0u61`
-        if chlit or ((ins[i0][0].startswith(("mov x0, #", "movn x0, #")) or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0"):
+        # 文字の項は、`bl` より前に `cbz x0,`(U+0000 は並びから消える)が来る(呼びの塊には来ない)。読み込み列は添字の式ごとに長さが違う
+        jz0 = next((i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,")), None)
+        b0 = next((i for i in range(i0, len(ins)) if ins[i][0].startswith("bl ")), len(ins))
+        if chlit or (jz0 is not None and jz0 < b0 and ins[jz0 - 1][0].startswith("str x0, [x29, #")):
             # 文字の項 `(t ' i)`(`cntBlk` の `BIt.chr`): 読み込み列 `ld`(添字を `x11` に置き、符号つきの範囲検査 `cmp; b.ge; add`・上の検査 `cmp; b.hs` で `ldrb`、外れたら `mov x0,#0`)
             # + `str x0,[cc]; cbz x0,..; ldr x9,[tot]; add x9,x9,#1; str x9,[tot]`。書く段は `blockS`(`cc` の文字が 0 でなければ 1 文字を書く)
             jz = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,"))
