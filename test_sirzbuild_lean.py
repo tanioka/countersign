@@ -627,6 +627,14 @@ def main():
         scv = compile_src("f : s n ? (g s) (s ' n) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n", cs)
         rows.append(("stkshapechrv", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                      + stk_whole_check(scv, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+        # 文字の項の並びの変種: 先頭に置く・2 つ並べる(定数と変数の添字)・定数の文字列の添字
+        for nm, src in (("first", "f : s t ? (t ' 0) (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("two", "f : s t ? (g s) (t ' 0) (t ' 1) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("conststr", "f : s t ? (g s) (`ab` ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("twov", "f : s n ? (g s) (s ' n) (s ' 1) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n")):
+            scx = compile_src(src, cs)
+            rows.append(("stkshapechr_" + nm, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                         + stk_whole_check(scx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
