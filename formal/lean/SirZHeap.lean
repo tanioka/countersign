@@ -97,6 +97,9 @@ inductive I3
   | cbnzB (a t : Nat)                  -- cbnz xa, 今の命令から t 戻る(0 でなければ飛ぶ)
   | alnC (d a : Nat)                   -- and xd, xa, #0xfffffffffffffff0(16 バイトへ丸める)
   | spMov (a : Nat)                    -- mov sp, xa(`mov sp, x29` = 置き場を捨てて枠の底へ戻す。x29 は `r 29` に持つ)
+  | umulh (d a b : Nat)                -- umulh xd, xa, xb(積の上の 64 ビット。溢れの検査)
+  | cbnzF (a t : Nat)                  -- cbnz xa, 今の命令から t 先(前向き。0 でなければ飛ぶ)
+  | addsC (d a b : Nat)                -- adds xd, xa, xb(桁上がりを旗 `c` に立てる。続く `b.cs` = `bhs` が読む)
 
 /-- 番地 `a + 8 i` の語の添字 -/
 def widx (a i : W) : Nat := (a + (i <<< 3)).toNat / 8
@@ -142,6 +145,9 @@ def step3 (i : I3) (x : HSt) : HSt :=
   | .cbnzB a t => if s.r a ≠ 0 then { x with s := { s with pc := s.pc - t } } else { x with s := { s with pc := s.pc + 1 } }
   | .bhs t => if x.c then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
   | .alnC d a => { x with s := { (s.set d (s.r a &&& ~~~(15 : W))) with pc := s.pc + 1 } }
+  | .umulh d a b => { x with s := { (s.set d (BitVec.ofNat 64 ((s.r a).toNat * (s.r b).toNat / 2 ^ 64))) with pc := s.pc + 1 } }
+  | .cbnzF a t => if s.r a ≠ 0 then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
+  | .addsC d a b => { x with c := decide (2 ^ 64 ≤ (s.r a).toNat + (s.r b).toNat), s := { (s.set d (s.r a + s.r b)) with pc := s.pc + 1 } }
 
 inductive Steps3 (p : Array I3) : HSt → HSt → Prop
   | refl (x) : Steps3 p x x
@@ -350,6 +356,7 @@ def runL (l : List I3) (x : HSt) : HSt := l.foldl (fun y i => step3 i y) x
 def nobr : I3 → Prop
   | .bhs _ => False
   | .bhi _ => False
+  | .cbnzF _ _ => False
   | .cbzI _ _ => False
   | .tbzI _ _ _ => False
   | .cbnzB _ _ => False
@@ -375,6 +382,7 @@ theorem step3_pc (i : I3) (hi : nobr i) (x : HSt) : (step3 i x).s.pc = x.s.pc + 
   | cbzI a t => simp [nobr] at hi
   | tbzI a k t => simp [nobr] at hi
   | cbnzB a t => simp [nobr] at hi
+  | cbnzF a t => simp [nobr] at hi
   | _ => simp [step3, St.set]
 
 theorem runL_ok (P : Array I3) (b : Nat) :
