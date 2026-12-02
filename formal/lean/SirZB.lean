@@ -1081,8 +1081,8 @@ theorem hCallerB_ok (sh g v : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh 
                                    omega
     calc (v + 2) * (v + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul h1 h1
       _ = 2 ^ 42 := by decide
-  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 4 := Nat.mul_le_mul hq hw
-  have hlt : (2:Nat) ^ 60 + 3 * (2 ^ 42 * 4) < 2 ^ 64 := by decide
+  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 8 := Nat.mul_le_mul hq hw
+  have hlt : (2:Nat) ^ 60 + 3 * (2 ^ 42 * 8) < 2 ^ 64 := by decide
   have hc : (v + 2) * (v + 2) * ((2 + 1) * 2 ^ sh) = 3 * ((v + 2) * (v + 2) * 2 ^ sh) := by
     rw [Nat.mul_left_comm]
   have hPr4 : bPr sh 0 (BitVec.ofInt 64 2) hS v (x4.s.r 8).toNat := by
@@ -1168,8 +1168,8 @@ theorem hFinalB (sh n : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 �
   have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
   have hb := stkBytes_le (BitVec.ofNat 64 (2 * n + 4)) sh (by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-    have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 4 := Nat.mul_le_mul (by omega) hw
-    have : (2:Nat) * 2 ^ 20 * 4 + 16 + 15 < 2 ^ 64 := by decide
+    have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 8 := Nat.mul_le_mul (by omega) hw
+    have : (2:Nat) * 2 ^ 20 * 8 + 16 + 15 < 2 ^ 64 := by decide
     omega)
   obtain ⟨z, g, p, r, s, -⟩ := hCallerB_ok sh 49 n hS hsh hn 9 (hPB sh) 0 (hxB n hS)
     (fun k z hk => by
@@ -1181,8 +1181,8 @@ theorem hFinalB (sh n : Nat) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 �
     rfl (by simp [hxB])
     (by
       rw [hsp]
-      have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 4 := Nat.mul_le_mul (by omega) hw
-      have : (2:Nat) * 2 ^ 20 * 4 + 16 + 15 + 8 < 2 ^ 40 := by decide
+      have : (2 * n + 4) * 2 ^ sh ≤ (2 * 2 ^ 20 + 4) * 8 := Nat.mul_le_mul (by omega) hw
+      have : (2:Nat) * 2 ^ 20 * 8 + 16 + 15 + 8 < 2 ^ 40 := by decide
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hb
       omega)
     (by rw [hsp]; decide)
@@ -1302,7 +1302,7 @@ theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh
     (ht : (Int.ofNat (b + 41) + t).toNat = g)
     (hG : ∀ k z, (fnFrame bPre (bBodyAll sh))[k]? = some z → P[g + k]? = some z)
     (hpc : x.s.pc = b) (hr0 : x.s.r 0 = SV) (hr1 : x.s.r 1 = LV) (hr2 : x.s.r 2 = BitVec.ofNat 64 v)
-    (hL : (v + 2) * LV.toNat < 2 ^ 40)
+    (hL : (v + 2) * LV.toNat < 2 ^ 38)
     (hroom : (stkBytes sh (BitVec.ofNat 64 ((v + 2) * LV.toNat))).toNat + SV.toNat + LV.toNat * 2 ^ sh ≤ x.sp.toNat) (hsp : x.sp.toNat ≤ 2 ^ 60)
     (hsr : ∀ k v', bSr sh SV LV hS k = some v' → x.hb k = v') :
     ∃ z : HSt, Steps3 P x z ∧ z.s.pc = x.s.lr ∧ z.s.r 0 = BitVec.ofNat 64 ((v + 1) * LV.toNat) ∧ z.sp = z.s.r 29 ∧
@@ -1314,7 +1314,8 @@ theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh
   have hPh' : ∀ k z, (hHeadV sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
   have hbl : P[b + 41]? = some (I3.base (I2.bl t)) := by
     have := hPb 0 (I3.base (I2.bl t)) (by simp); rw [hhs] at this; simpa using this
-  have hL1 : (v + 2) * (x.s.r 1).toNat < 2 ^ 40 := by rw [hr1]; exact hL
+  have h38 : (2:Nat) ^ 38 < 2 ^ 40 := by decide
+  have hL1 : (v + 2) * (x.s.r 1).toNat < 2 ^ 40 := by rw [hr1]; omega
   obtain ⟨x4, g4, p4, r04, r14, r24, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefixV_ok sh hsh v hv P b x hPh' hpc hr2 hL1
   rw [hr1] at r84 r154 sp4
   rw [hr0] at r04
@@ -1329,12 +1330,12 @@ theorem hCallerV_ok (sh g v : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh
   have hq : (v + 2) * (v + 2) ≤ 2 ^ 42 := by
     calc (v + 2) * (v + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul hv21 hv21
       _ = 2 ^ 42 := by decide
-  have hT : (v + 2) * ((v + 2) * LV.toNat) ≤ 2 ^ 21 * 2 ^ 40 := Nat.mul_le_mul hv21 (by omega)
+  have hT : (v + 2) * ((v + 2) * LV.toNat) ≤ 2 ^ 21 * 2 ^ 38 := Nat.mul_le_mul hv21 (by omega)
   have hc : (v + 2) * (v + 2) * ((LV.toNat + 1) * 2 ^ sh) = ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh := by
     simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
-  have hc2 : ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh ≤ (2 ^ 21 * 2 ^ 40 + 2 ^ 42) * 4 :=
+  have hc2 : ((v + 2) * ((v + 2) * LV.toNat) + (v + 2) * (v + 2)) * 2 ^ sh ≤ (2 ^ 21 * 2 ^ 38 + 2 ^ 42) * 8 :=
     Nat.mul_le_mul (Nat.add_le_add hT hq) hw
-  have hlt : (2:Nat) ^ 60 + (2 ^ 21 * 2 ^ 40 + 2 ^ 42) * 4 < 2 ^ 64 := by decide
+  have hlt : (2:Nat) ^ 60 + (2 ^ 21 * 2 ^ 38 + 2 ^ 42) * 8 < 2 ^ 64 := by decide
   have hPr4 : bPr sh SV LV hS v (x4.s.r 8).toNat := by
     rw [r84, hd]
     apply bPr_of sh SV LV hS v _
@@ -1412,26 +1413,26 @@ theorem hCodeV_size (sh : Nat) (t : Int) : (hCodeV sh t).size = 50 := by
   simp [hCodeV, hHeadV, hLaV, clampB, bndV, bndL, bndG, stkPreL, stkSkipL, hTail]
 
 theorem hFinalV (sh n : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hn : n < 2 ^ 20)
-    (hL : (n + 2) * LV.toNat < 2 ^ 40) (hSV : SV.toNat < 2 ^ 50)
+    (hL : (n + 2) * LV.toNat < 2 ^ 38) (hSV : SV.toNat < 2 ^ 50)
     (hsr : ∀ k v', bSr sh SV LV hS k = some v' → hS k = v') :
     ∃ z : HSt, Steps3 (hPV sh) (hxV n SV LV hS) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 ((n + 1) * LV.toNat) ∧ z.sp = z.s.r 29 := by
   have hs : (hCodeV sh 9).size = 50 := hCodeV_size sh 9
   have hsp : (hxV n SV LV hS).sp.toNat = 2 ^ 60 := by
     simp [hxV, BitVec.toNat_ofNat]
   have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
-  have hm : (n + 2) * LV.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul (by omega) hw
+  have hm : (n + 2) * LV.toNat * 2 ^ sh ≤ 2 ^ 38 * 8 := Nat.mul_le_mul (by omega) hw
   have h40 : (2:Nat) ^ 40 < 2 ^ 64 := by decide
-  have h41 : (2:Nat) ^ 40 * 4 + 15 < 2 ^ 64 := by decide
+  have h41 : (2:Nat) ^ 38 * 8 + 15 < 2 ^ 64 := by decide
   have hmod : (BitVec.ofNat 64 ((n + 2) * LV.toNat) : W).toNat = (n + 2) * LV.toNat := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   have hb := stkBytes_le (BitVec.ofNat 64 ((n + 2) * LV.toNat)) sh (by rw [hmod]; omega)
   rw [hmod] at hb
-  have hLw : LV.toNat * 2 ^ sh ≤ 2 ^ 42 := by
-    have : LV.toNat ≤ 2 ^ 40 := by
+  have hLw : LV.toNat * 2 ^ sh ≤ 2 ^ 41 := by
+    have : LV.toNat ≤ 2 ^ 38 := by
       have : LV.toNat ≤ (n + 2) * LV.toNat := Nat.le_mul_of_pos_left _ (by omega)
       omega
-    calc LV.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul this hw
-      _ = 2 ^ 42 := by decide
+    calc LV.toNat * 2 ^ sh ≤ 2 ^ 38 * 8 := Nat.mul_le_mul this hw
+      _ = 2 ^ 41 := by decide
   obtain ⟨z, g, p, r, s, -⟩ := hCallerV_ok sh 50 n SV LV hS hsh hn 9 (hPV sh) 0 (hxV n SV LV hS)
     (fun k z hk => by
       have hl : k < 50 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
@@ -1442,7 +1443,7 @@ theorem hFinalV (sh n : Nat) (SV LV : W) (hS : Nat → BitVec 8) (hsh : sh = 0 �
     rfl (by simp [hxV]) (by simp [hxV]) (by simp [hxV]) hL
     (by
       rw [hsp]
-      have : (2:Nat) ^ 40 * 4 + 15 + 2 ^ 50 + 2 ^ 42 < 2 ^ 60 := by decide
+      have : (2:Nat) ^ 38 * 8 + 15 + 2 ^ 50 + 2 ^ 42 < 2 ^ 60 := by decide
       omega)
     (by omega)
     (fun k v' hk => by simpa [hxV] using hsr k v' hk)
