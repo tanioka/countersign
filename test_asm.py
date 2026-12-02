@@ -2095,6 +2095,13 @@ for _nm, _src in [("長さ", _B78 + "h : n ? ||g `ab` n||\nh %d\n"), ("先頭", 
 # 置き場の大きさが溢れる・取れないほど大きい深さは、置き場を取らずに呼び全体が `!_`(長さ 0)になる(罠で止まらない)
 for _n in (10 ** 13, 9 * 10 ** 18):
     check("段78: 置き場が取れない深さ n=%d は呼び全体が `!_`" % _n, run_asm(asm_of(_B78 + "h : n ? ||g `ab` n||\nh %d\n" % _n)), run_asm(asm_of(_B78 + "h : n ? 0\nh 0\n")))
+# スタックに収まらない深さ(置き場 + 深さ × 枠)は、落ちずに呼び全体が `!_`(実機相当: qemu-aarch64 があるときだけ)
+import shutil as _sh
+if _sh.which("qemu-aarch64"):
+    for _n, _want in ((5, "12"), (100000, "0")):
+        _r, _d = cli(["--elf=@D/q.out"], _B78 + "h : n ? ||g `ab` n||\nh %d\n" % _n)
+        _q = subprocess.run(["qemu-aarch64", os.path.join(_d, "q.out")], capture_output=True, text=True, timeout=60)
+        check("段78: qemu n=%d" % _n, (_q.returncode, _q.stdout.strip()), (0, _want))
 check("段78: 積の結果を別の器へ撒く形は断る", refuses(_B78 + "k : s n ? (g s n) `x`\nh : n ? ||k `ab` n||\nh 2\n"), True)
 check("段78: 積の結果をそのまま返す関数も断る", refuses(_B78 + "k : s n ? g s n\nh : n ? ||k `ab` n||\nh 2\n"), True)
 

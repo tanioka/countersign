@@ -1618,7 +1618,7 @@ class FnGen:
                 self.emit("ldr x15, [x29, #%d]" % self.off(inplace[1]), "そこに入る残りの個数")
             else:
                 if any(isinstance(k_, (int, tuple)) for k_ in bd[1]) and bd[1] and unit_l is None: unit_l = self.prog.label()      # 置き場の大きさが溢れたら、呼び全体が `!_`(置き場は取らずに抜ける)
-                self.emit_slot(bd, self.prog.boundk.get(f) if rk == "N" else None, tmps, CW if rk == "S" else 8, fail=unit_l)
+                self.emit_slot(bd, self.prog.boundk.get(f) if rk == "N" else None, tmps, CW if rk == "S" else 8, fail=unit_l, callee=f)
         if fl_mask:
             self.emit("mov x17, #0", "器の実引数の旗をビットで渡す")
             for j, c in mcells.items():
@@ -1673,7 +1673,7 @@ class FnGen:
             if CW == 4: self.emit("lsr x9, x9, #2", "文字数")
             self.emit("str x9, [x29, #%d]" % self.off(t2)); self.free()
 
-    def emit_slot(self, bd, bk, tmps, esz=8, fail=None):
+    def emit_slot(self, bd, bk, tmps, esz=8, fail=None, callee=None):
         """返値の置き場を呼ぶ側が取る: `sub sp`、x8 = 置き場、x15 = 入る個数。bd = 上界 konst + Σ coef × ||器||(8 バイトの語の数)。
         入れ子の器(bk が None でない)は、置き場 = [記述子 16 × K][次に書く位置][終わり][内容 M 語]。x15 = K で、
         arena の頭(次に書く位置と終わり)は x8 + 16 × x15 にある(pass4.js emitContentArena)。呼ぶ側が頭を初期化する。"""
@@ -1690,17 +1690,17 @@ class FnGen:
             else: emit_imm(self.lines, "x11", bd[0], "置き場の語数")
         else:
             # 上界 = 定数 + Σ 係数 × ||実引数の器||。実引数の長さは評価済みで、スロットに残っている
-            emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん")
+            emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん"); self.emit("mov x16, #0", "再帰の深さの見積もり(Int の鍵の値)")
             for j, c in sorted(bd[1].items(), key=str):
                 if isinstance(j, tuple) and j[0] == "x":                   # 段 B: ||文字列の引数|| × max(Int の引数, 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[2]][0][0]), "第 %d 引数(Int)の値: 深さの見積もり" % (j[2] + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
-                    self.lines.append("%s:" % lk)
+                    self.lines.append("%s:" % lk); self.emit("mov x16, x9", "深さ")
                     self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("umulh x12, x9, x10", "積の上の語"); self.emit("cbnz x12, %s" % bad, "積が 2^64 を越えた: 置き場が取れない(呼び全体が `!_`)"); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
                 elif isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
-                    self.lines.append("%s:" % lk)
+                    self.lines.append("%s:" % lk); self.emit("mov x16, x9", "深さ")
                 elif isinstance(j, int): self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][1]), "第 %d 引数の器の長さ" % (j + 1))
                 else:
                     # 入れ子の引数: 内側の長さの総和(平らにしたときの要素数)を、記述子を端から辿って数える
@@ -1722,6 +1722,15 @@ class FnGen:
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
             self.emit("add x9, x9, #15"); self.emit("and x9, x9, #0xfffffffffffffff0", "16 バイトへ丸める")
+            if callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
+                # スタックに収まるか: 置き場 + 深さ × 呼び先の枠 が、残り(sp − 限界)を越えるなら、置き場は取らず呼び全体が `!_`
+                fr = "_frame_" + symbol_of(callee); self.prog.frame_refs.add(callee)
+                self.emit("lsr x12, x16, #40"); self.emit("cbnz x12, %s" % bad, "深さが大きすぎる")
+                self.emit("adrp x10, %s" % fr); self.emit("add x10, x10, :lo12:%s" % fr); self.emit("ldr x10, [x10]", "呼び先の枠の大きさ")
+                self.emit("mul x10, x10, x16"); self.emit("add x12, x9, x10", "必要なスタック")
+                self.emit("mov x10, sp"); self.emit("subs x12, x10, x12"); self.emit("b.lo %s" % bad, "スタックを越える")
+                self.emit("adrp x10, _sign_stack_limit"); self.emit("add x10, x10, :lo12:_sign_stack_limit"); self.emit("ldr x10, [x10]")
+                self.emit("cmp x12, x10"); self.emit("b.lo %s" % bad, "スタックの限界を越える(V10 と同じ限界)")
             self.emit("sub sp, sp, x9", "返値スロット。呼ぶ側が実行時の上界で取る")
             self.emit("mov x8, sp")
             if bk is None: self.emit("mov x15, x11", "入る個数")
@@ -2737,6 +2746,7 @@ class FnGen:
     def finish(self, label, export=False):
         cells = self.top
         frame = 16 + ((cells * 8 + 15) // 16) * 16
+        self.prog.frames[self.name] = frame + 64          # 呼び先の枠の見積もり(スタックで渡す実引数・余白を含む)
         head = []
         if export: head.append("\t.global %s" % label)
         head += ["%s:" % label,
@@ -2992,6 +3002,7 @@ class Program:
         self.open_used = False # 終端の無い規則を作る式がある(実装の選択。運び方は gen_open_rule の注)
         self.dyn = {}          # 名前 → 右辺(値が計算で決まる Int の定義。起動で一度だけ評価して .bss のセル _sign_dyn_名前 に置く)
         self.trap_used = False
+        self.frames = {}; self.frame_refs = set()     # 関数ごとの枠の大きさ(置き場の検査が、深さ × 枠を見積もるのに使う)
         self.cwidth = {}          # 名前 → 幅つきの番地の幅(byte)
         self.addr_cells = {}      # 定数の番地 → 最初に使った関数(64 ビットの読み書きが重なる組を知らせる)
         self.estimate = os.environ.get("SIGN_ESTIMATE") != "0"; self.infos = []       # 上界を証明でなく見積もりで通す(仕様: stack_abi.md §4.7)。通した関数は infos に残す
@@ -6847,6 +6858,8 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
             return text
     if real_dev: nodes = add_console_driver(nodes, fps)
     p = Program(nodes); text = p.generate(target, source); LAST_INFOS = list(p.infos)
+    if p.frame_refs:
+        text = text.rstrip("\n") + "\n\t.section .rodata\n\t.balign 8\n" + "".join("_frame_%s:\n\t.quad %d\n" % (symbol_of(f), p.frames.get(f, 512)) for f in sorted(p.frame_refs)) + "\t.text\n"
     if real_dev:
         if target != "linux": raise AsmError("--real-dev は --target=linux のときだけ使えます(装置を Linux のシステムコールへ置き換えるため)")
         text = add_realdev(text)
@@ -6952,7 +6965,7 @@ def generate(nodes, target="bare", *a, **k):
     text = _generate_core(nodes, target, *a, **k)
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
-    deep = "_sign_deep" in text
+    deep = "_sign_deep" in text or "_sign_stack_limit" in text
     code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
             "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
