@@ -113,7 +113,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
         else: open(p, "w").write("f : x y z ?\n\t%s : 1\n\t0\nf 8 2 1\n" % src_cn(cond))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            A.main([p, "--no-peephole", "--no-opt"])
+            A.main([p, "--no-peephole", "--no-opt", "--no-guard"])
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
     ls = [l for l in ls if l]
     if withcall:                            # 呼びを含む式 g の本体(3 つの str のあと ldp の前まで)

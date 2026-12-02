@@ -46,6 +46,7 @@ SHARE = [True]      # 枝をまたぐ共通部分式(sign_fuse.share_exprs)。--
 FUSE = [True]       # 融合変換(sign_fuse.py)。--no-fuse で切る
 LINT = [True]       # 生成した asm の置き場の寿命の検査(sign_lint.py)。--no-lint で切る。違反は警告にとどめ、生成は止めない
 LAST_LINT = []      # 直近の generate の違反の一覧
+GUARD = [True]      # 置き場の溢れ・スタックの検査(`umulh`・`adds`+`b.cs`・`lsr`+`cbnz`・`!_` への合流)。--no-guard で切る(Lean の模型が写す、検査なしの形)
 PEEP = [True]       # ピープホール最適化(sign_peep.py)。--no-peephole で切る
 
 class AsmError(Exception):
@@ -1617,7 +1618,7 @@ class FnGen:
                 self.emit("ldr x8, [x29, #%d]" % self.off(inplace[0]), "いま書いている位置へ直に書かせる")
                 self.emit("ldr x15, [x29, #%d]" % self.off(inplace[1]), "そこに入る残りの個数")
             else:
-                if any(isinstance(k_, (int, tuple)) for k_ in bd[1]) and bd[1] and unit_l is None: unit_l = self.prog.label()      # 置き場の大きさが溢れたら、呼び全体が `!_`(置き場は取らずに抜ける)
+                if GUARD[0] and any(isinstance(k_, (int, tuple)) for k_ in bd[1]) and bd[1] and unit_l is None: unit_l = self.prog.label()      # 置き場の大きさが溢れたら、呼び全体が `!_`(置き場は取らずに抜ける)
                 self.emit_slot(bd, self.prog.boundk.get(f) if rk == "N" else None, tmps, CW if rk == "S" else 8, fail=unit_l, callee=f)
         if fl_mask:
             self.emit("mov x17, #0", "器の実引数の旗をビットで渡す")
@@ -1678,8 +1679,9 @@ class FnGen:
         入れ子の器(bk が None でない)は、置き場 = [記述子 16 × K][次に書く位置][終わり][内容 M 語]。x15 = K で、
         arena の頭(次に書く位置と終わり)は x8 + 16 × x15 にある(pass4.js emitContentArena)。呼ぶ側が頭を初期化する。"""
         from math import ceil
+        guard = GUARD[0]
         bad = fail
-        if bad is None: self.prog.trap_used = True; bad = ".Ltrap"
+        if bad is None and guard: self.prog.trap_used = True; bad = ".Ltrap"
         if not bd[1]:
             bd = (ceil(bd[0]), bd[1])
             size = (esz * bd[0] + 15) // 16 * 16
@@ -1690,17 +1692,22 @@ class FnGen:
             else: emit_imm(self.lines, "x11", bd[0], "置き場の語数")
         else:
             # 上界 = 定数 + Σ 係数 × ||実引数の器||。実引数の長さは評価済みで、スロットに残っている
-            emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん"); self.emit("mov x16, #0", "再帰の深さの見積もり(Int の鍵の値)")
+            emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん")
+            if guard: self.emit("mov x16, #0", "再帰の深さの見積もり(Int の鍵の値)")
             for j, c in sorted(bd[1].items(), key=str):
                 if isinstance(j, tuple) and j[0] == "x":                   # 段 B: ||文字列の引数|| × max(Int の引数, 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[2]][0][0]), "第 %d 引数(Int)の値: 深さの見積もり" % (j[2] + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
-                    self.lines.append("%s:" % lk); self.emit("mov x16, x9", "深さ")
-                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("umulh x12, x9, x10", "積の上の語"); self.emit("cbnz x12, %s" % bad, "積が 2^64 を越えた: 置き場が取れない(呼び全体が `!_`)"); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
+                    self.lines.append("%s:" % lk)
+                    if guard: self.emit("mov x16, x9", "深さ")
+                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1))
+                    if guard: self.emit("umulh x12, x9, x10", "積の上の語"); self.emit("cbnz x12, %s" % bad, "積が 2^64 を越えた: 置き場が取れない(呼び全体が `!_`)")
+                    self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
                 elif isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
-                    self.lines.append("%s:" % lk); self.emit("mov x16, x9", "深さ")
+                    self.lines.append("%s:" % lk)
+                    if guard: self.emit("mov x16, x9", "深さ")
                 elif isinstance(j, int): self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][1]), "第 %d 引数の器の長さ" % (j + 1))
                 else:
                     # 入れ子の引数: 内側の長さの総和(平らにしたときの要素数)を、記述子を端から辿って数える
@@ -1713,16 +1720,19 @@ class FnGen:
                     self.lines.append("%s:" % le)
                 if c != 1:
                     num, den = (c.numerator, c.denominator) if hasattr(c, "numerator") else (c, 1)
-                    self.emit("mov x10, #%d" % num); self.emit("umulh x12, x9, x10"); self.emit("cbnz x12, %s" % bad, "係数との積が 2^64 を越えた(呼び全体が `!_`)"); self.emit("mul x9, x9, x10", "係数")
+                    self.emit("mov x10, #%d" % num)
+                    if guard: self.emit("umulh x12, x9, x10"); self.emit("cbnz x12, %s" % bad, "係数との積が 2^64 を越えた(呼び全体が `!_`)")
+                    self.emit("mul x9, x9, x10", "係数")
                     if den != 1:
                         self.emit("add x9, x9, #%d" % (den - 1)); self.emit("mov x10, #%d" % den); self.emit("udiv x9, x9, x10", "分数の係数 %d/%d(切り上げ)" % (num, den))
-                self.emit("adds x11, x11, x9"); self.emit("b.cs %s" % bad, "上界の和が 2^64 を越えた(呼び全体が `!_`)")
-            self.emit("lsr x9, x11, #40"); self.emit("cbnz x9, %s" % bad, "置き場が 2^40 語を越える: 取れない(`!_`。バイト数の溢れも防ぐ)")
+                if guard: self.emit("adds x11, x11, x9"); self.emit("b.cs %s" % bad, "上界の和が 2^64 を越えた(呼び全体が `!_`)")
+                else: self.emit("add x11, x11, x9")
+            if guard: self.emit("lsr x9, x11, #40"); self.emit("cbnz x9, %s" % bad, "置き場が 2^40 語を越える: 取れない(`!_`。バイト数の溢れも防ぐ)")
             if esz == 8: self.emit("lsl x9, x11, #3", "バイト数(1 語 8 バイト)")
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
             self.emit("add x9, x9, #15"); self.emit("and x9, x9, #0xfffffffffffffff0", "16 バイトへ丸める")
-            if callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
+            if guard and callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
                 # スタックに収まるか: 置き場 + 深さ × 呼び先の枠 が、残り(sp − 限界)を越えるなら、置き場は取らず呼び全体が `!_`
                 fr = "_frame_" + symbol_of(callee); self.prog.frame_refs.add(callee)
                 self.emit("lsr x12, x16, #40"); self.emit("cbnz x12, %s" % bad, "深さが大きすぎる")
@@ -6998,7 +7008,7 @@ def generate(nodes, target="bare", *a, **k):
     return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
 
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict [--no-sir]] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict [--no-sir]] [--no-opt] [--no-peephole] [--no-guard] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -7325,6 +7335,7 @@ def main(argv):
         elif a == "--no-sir": VIA_SIR[0] = False
         elif a == "--via-sir": VIA_SIR[0] = True; VIA_SIR_EXPLICIT[0] = True               # --strict の道を、strict の正規化中間表現(sign_sir)から出す。下げられない形は旧経路(strict_rewrite)
         elif a == "--no-peephole": PEEP[0] = False
+        elif a == "--no-guard": GUARD[0] = False
         elif a == "--no-lint": LINT[0] = False
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-share": SHARE[0] = False

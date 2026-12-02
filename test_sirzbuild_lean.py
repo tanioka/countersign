@@ -16,7 +16,7 @@ def compile_src(src, charset):
         p = os.path.join(d, "t.sn"); open(p, "w").write(src)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            A.main([p, "--no-peephole", "--no-opt", "--charset=" + charset])
+            A.main([p, "--no-peephole", "--no-opt", "--no-guard", "--charset=" + charset])
     return buf.getvalue().split("\n")
 
 def fn_lines(lines, fn):
