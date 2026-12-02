@@ -1693,7 +1693,7 @@ class FnGen:
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[2]][0][0]), "第 %d 引数(Int)の値: 深さの見積もり" % (j[2] + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
                     self.lines.append("%s:" % lk)
-                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
+                    self.emit("ldr x10, [x29, #%d]" % self.off(tmps[j[1]][0][1]), "第 %d 引数の器の長さ" % (j[1] + 1)); self.emit("umulh x12, x9, x10", "積の上の語"); self.prog.trap_used = True; self.emit("cbnz x12, .Ltrap", "積が 2^64 を越えた: 置き場が取れない(罠)"); self.emit("mul x9, x9, x10", "深さ × 器の長さ(段 B)")
                 elif isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
@@ -1710,10 +1710,11 @@ class FnGen:
                     self.lines.append("%s:" % le)
                 if c != 1:
                     num, den = (c.numerator, c.denominator) if hasattr(c, "numerator") else (c, 1)
-                    self.emit("mov x10, #%d" % num); self.emit("mul x9, x9, x10", "係数")
+                    self.emit("mov x10, #%d" % num); self.emit("umulh x12, x9, x10"); self.prog.trap_used = True; self.emit("cbnz x12, .Ltrap", "係数との積が 2^64 を越えた(罠)"); self.emit("mul x9, x9, x10", "係数")
                     if den != 1:
                         self.emit("add x9, x9, #%d" % (den - 1)); self.emit("mov x10, #%d" % den); self.emit("udiv x9, x9, x10", "分数の係数 %d/%d(切り上げ)" % (num, den))
-                self.emit("add x11, x11, x9")
+                self.emit("adds x11, x11, x9"); self.prog.trap_used = True; self.emit("b.cs .Ltrap", "上界の和が 2^64 を越えた(罠)")
+            self.emit("lsr x9, x11, #40"); self.prog.trap_used = True; self.emit("cbnz x9, .Ltrap", "置き場が 2^40 語を越える: 取れない(罠。バイト数の溢れも防ぐ)")
             if esz == 8: self.emit("lsl x9, x11, #3", "バイト数(1 語 8 バイト)")
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
