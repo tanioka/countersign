@@ -2092,6 +2092,9 @@ for _nm, _src in [("長さ", _B78 + "h : n ? ||g `ab` n||\nh %d\n"), ("先頭", 
         try: _a = asm_of(_s)
         except sign_asm.AsmError as _e: check("段78: %s n=%d" % (_nm, _n), "refused: %s" % _e, "ok"); continue
         check("段78: %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(_a), interp(_s))
+# 置き場の大きさが溢れる・取れないほど大きい深さは、置き場を取らずに呼び全体が `!_`(長さ 0)になる(罠で止まらない)
+for _n in (10 ** 13, 9 * 10 ** 18):
+    check("段78: 置き場が取れない深さ n=%d は呼び全体が `!_`" % _n, run_asm(asm_of(_B78 + "h : n ? ||g `ab` n||\nh %d\n" % _n)), run_asm(asm_of(_B78 + "h : n ? 0\nh 0\n")))
 check("段78: 積の結果を別の器へ撒く形は断る", refuses(_B78 + "k : s n ? (g s n) `x`\nh : n ? ||k `ab` n||\nh 2\n"), True)
 check("段78: 積の結果をそのまま返す関数も断る", refuses(_B78 + "k : s n ? g s n\nh : n ? ||k `ab` n||\nh 2\n"), True)
 
