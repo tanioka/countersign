@@ -97,6 +97,9 @@ inductive I3
   | cbnzB (a t : Nat)                  -- cbnz xa, 今の命令から t 戻る(0 でなければ飛ぶ)
   | alnC (d a : Nat)                   -- and xd, xa, #0xfffffffffffffff0(16 バイトへ丸める)
   | spMov (a : Nat)                    -- mov sp, xa(`mov sp, x29` = 置き場を捨てて枠の底へ戻す。x29 は `r 29` に持つ)
+  | umulh (d a b : Nat)                -- umulh xd, xa, xb(積の上の 64 ビット。溢れの検査)
+  | cbnzF (a t : Nat)                  -- cbnz xa, 今の命令から t 先(前向き。0 でなければ飛ぶ)
+  | addsC (d a b : Nat)                -- adds xd, xa, xb(桁上がりを旗 `c` に立てる。続く `b.cs` = `bhs` が読む)
 
 /-- 番地 `a + 8 i` の語の添字 -/
 def widx (a i : W) : Nat := (a + (i <<< 3)).toNat / 8
@@ -142,6 +145,9 @@ def step3 (i : I3) (x : HSt) : HSt :=
   | .cbnzB a t => if s.r a ≠ 0 then { x with s := { s with pc := s.pc - t } } else { x with s := { s with pc := s.pc + 1 } }
   | .bhs t => if x.c then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
   | .alnC d a => { x with s := { (s.set d (s.r a &&& ~~~(15 : W))) with pc := s.pc + 1 } }
+  | .umulh d a b => { x with s := { (s.set d (BitVec.ofNat 64 ((s.r a).toNat * (s.r b).toNat / 2 ^ 64))) with pc := s.pc + 1 } }
+  | .cbnzF a t => if s.r a ≠ 0 then { x with s := { s with pc := s.pc + t } } else { x with s := { s with pc := s.pc + 1 } }
+  | .addsC d a b => { x with c := decide (2 ^ 64 ≤ (s.r a).toNat + (s.r b).toNat), s := { (s.set d (s.r a + s.r b)) with pc := s.pc + 1 } }
 
 inductive Steps3 (p : Array I3) : HSt → HSt → Prop
   | refl (x) : Steps3 p x x
@@ -350,6 +356,7 @@ def runL (l : List I3) (x : HSt) : HSt := l.foldl (fun y i => step3 i y) x
 def nobr : I3 → Prop
   | .bhs _ => False
   | .bhi _ => False
+  | .cbnzF _ _ => False
   | .cbzI _ _ => False
   | .tbzI _ _ _ => False
   | .cbnzB _ _ => False
@@ -375,6 +382,7 @@ theorem step3_pc (i : I3) (hi : nobr i) (x : HSt) : (step3 i x).s.pc = x.s.pc + 
   | cbzI a t => simp [nobr] at hi
   | tbzI a k t => simp [nobr] at hi
   | cbnzB a t => simp [nobr] at hi
+  | cbnzF a t => simp [nobr] at hi
   | _ => simp [step3, St.set]
 
 theorem runL_ok (P : Array I3) (b : Nat) :
@@ -8722,6 +8730,28 @@ theorem seq_ok (P : Array I3) : ∀ (L : List I3) (b : Nat) (x : HSt),
     refine ⟨(go1 i b hpc h0).trans h1, ?_⟩
     simpa [runB, Nat.add_assoc, Nat.add_comm 1] using h2
 
+/-- 分岐を含む並びでも、実際の走りで各命令が `pc + 1` へ進むなら、その長さだけ進む -/
+theorem seqD_ok (P : Array I3) : ∀ (L : List I3) (b : Nat) (x : HSt),
+    (∀ k (hk : k < L.length), (step3 L[k] (runB (L.take k) x)).s.pc = (runB (L.take k) x).s.pc + 1) →
+    (∀ k z, L[k]? = some z → P[b + k]? = some z) → x.s.pc = b →
+    Steps3 P x (runB L x) ∧ (runB L x).s.pc = b + L.length := by
+  intro L
+  induction L with
+  | nil => intro b x _ _ hpc; exact ⟨Steps3.refl _, by simp [runB, hpc]⟩
+  | cons i L ih =>
+    intro b x hl hP hpc
+    have h0 : P[b]? = some i := by simpa using hP 0 i (by simp)
+    have hx1 : (step3 i x).s.pc = b + 1 := by
+      have := hl 0 (by simp); simp [runB] at this; rw [this, hpc]
+    obtain ⟨h1, h2⟩ := ih (b + 1) (step3 i x) (fun k hk => by
+        have := hl (k + 1) (by simpa using hk)
+        simpa [runB] using this)
+      (fun k z hk => by
+        have := hP (k + 1) z (by simpa using hk); simpa [Nat.add_assoc, Nat.add_comm 1 k] using this) hx1
+    refine ⟨(go1 i b hpc h0).trans h1, ?_⟩
+    simpa [runB, Nat.add_assoc, Nat.add_comm 1] using h2
+
+
 theorem stkPreL_lin (sh : Nat) : ∀ i ∈ stkPreL sh, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
   intro i hi y
   simp only [stkPreL, List.mem_cons, List.not_mem_nil, or_false] at hi
@@ -8793,8 +8823,11 @@ theorem stkCall_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (rp rl : Nat) (hrr : rp 
 
 def stkCntTail (tot : Nat) : Array I3 := #[bb (I.ldr 9 tot), I3.addR 9 9 12, bb (I.str 9 tot)]
 
+/-- `bl` の後ろの `b done; !_ の置き場(mov x0,#0; mov x1,#0)`。普通に戻ってきたときは `b 3` で 2 命令を飛び越す -/
+def stkSkipL : List I3 := [bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]
+
 def stkCntBlk (sh tot rp rl : Nat) (t : Int) (a : Array I3) : Array I3 :=
-  a ++ ((stkPreL sh).toArray ++ (#[I3.base (I2.bl t)] ++ ((stkPostL rp rl).toArray ++ stkCntTail tot)))
+  a ++ ((stkPreL sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ ((stkPostL rp rl).toArray ++ stkCntTail tot))))
 
 def stkWrBlk (sh scur rp rl : Nat) : Array I3 := #[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ copyBytesCode sh scur
 
@@ -9180,8 +9213,9 @@ theorem stkItem_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t : I
   obtain ⟨hPa, h1⟩ := hP_split hP
   obtain ⟨hPpre, h2⟩ := hP_split h1
   obtain ⟨hPbl, h3⟩ := hP_split h2
-  obtain ⟨hPpost, hPtail⟩ := hP_split h3
-  simp only [List.size_toArray, List.length_cons, List.length_nil, stkPreL, stkPostL] at h1 h2 h3 hPpre hPbl hPpost hPtail
+  obtain ⟨hPskip, h3'⟩ := hP_split h3
+  obtain ⟨hPpost, hPtail⟩ := hP_split h3'
+  simp only [List.size_toArray, List.length_cons, List.length_nil, stkPreL, stkPostL, stkSkipL] at h1 h2 h3 h3' hPpre hPbl hPskip hPpost hPtail
   -- 前半
   obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11⟩ := stkPre_ok sh hsh P (b + a.size) u1 (fun k z hk => by
       have := hPpre k z (by simpa [stkPreL] using hk); simpa using this) (by rw [p1])
@@ -9194,15 +9228,29 @@ theorem stkItem_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t : I
     have := hPbl 0 (I3.base (I2.bl t)) (by simp)
     simpa [Nat.add_assoc, stkPreL] using this
   have g_u : Steps3 P u (step3 (I3.base (I2.bl t)) u) := go1 _ _ pu bl_at
-  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12⟩ := stkPost_ok rp rl hrr P (b + a.size + 7) v (fun k z hk => by
-      have := hPpost k z (by simpa [stkPostL] using hk); simpa [stkPreL, Nat.add_assoc] using this) pv
-  obtain ⟨w, hw⟩ : ∃ w, w = runB (stkPostL rp rl) v := ⟨_, rfl⟩
+  -- `bl` の後ろの `b 3`(`!_` の置き場を飛び越す)
+  have sk_at : P[b + a.size + 7]? = some (bb (I.b 3)) := by
+    have := hPskip 0 (bb (I.b 3)) (by simp [stkSkipL])
+    simpa [Nat.add_assoc, stkPreL] using this
+  obtain ⟨v', hv'⟩ : ∃ v', v' = step3 (bb (I.b 3)) v := ⟨_, rfl⟩
+  have g_sk : Steps3 P v v' := by rw [hv']; exact go1 _ _ pv sk_at
+  have pv' : v'.s.pc = b + a.size + 10 := by rw [hv']; simp [bb, step3, step2, step, pv]
+  have vr : v'.s.r = v.s.r := by rw [hv']; simp [bb, step3, step2, step]
+  have vm : v'.s.m = v.s.m := by rw [hv']; simp [bb, step3, step2, step]
+  have vsp : v'.sp = v.sp := by rw [hv']; simp [bb, step3, step2, step]
+  have vh : v'.h = v.h := by rw [hv']; simp [bb, step3, step2, step]
+  have vhb : v'.hb = v.hb := by rw [hv']; simp [bb, step3, step2, step]
+  have vstk : v'.s.stk = v.s.stk := by rw [hv']; simp [bb, step3, step2, step]
+  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12⟩ := stkPost_ok rp rl hrr P (b + a.size + 10) v' (fun k z hk => by
+      have := hPpost k z (by simpa [stkPostL] using hk); simpa [stkPreL, stkSkipL, Nat.add_assoc] using this) pv'
+  obtain ⟨w, hw⟩ : ∃ w, w = runB (stkPostL rp rl) v' := ⟨_, rfl⟩
   rw [← hw] at w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12
-  obtain ⟨y, gy, py, ym, ymo, yr12, yr11, yh, yhb, ysp, ystk⟩ := stkCntTail_ok tot P (b + a.size + 11) w (fun k z hk => by
-      have := hPtail k z hk; simpa [stkPreL, stkPostL, Nat.add_assoc] using this) (by rw [w2])
+  try simp only [vr, vm, vsp, vh, vhb, vstk] at w3 w4 w5 w6 w7 w8 w9 w10 w11 w12
+  obtain ⟨y, gy, py, ym, ymo, yr12, yr11, yh, yhb, ysp, ystk⟩ := stkCntTail_ok tot P (b + a.size + 14) w (fun k z hk => by
+      have := hPtail k z hk; simpa [stkPreL, stkSkipL, stkPostL, Nat.add_assoc] using this) (by rw [w2])
   have hum : u.s.m = u1.s.m := q8
-  refine ⟨u1, u, v, y, g1.trans (q1.trans (g_u.trans (gv.trans (w1.trans gy)))), ?_, haf, hu, hce, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [py]; simp [stkCntBlk, stkPreL, stkPostL, stkCntTail]; omega
+  refine ⟨u1, u, v, y, g1.trans (q1.trans (g_u.trans (gv.trans (g_sk.trans (w1.trans gy))))), ?_, haf, hu, hce, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [py]; simp [stkCntBlk, stkPreL, stkSkipL, stkPostL, stkCntTail]; omega
   · rw [ymo rp hpt, w5]
   · rw [ymo rl hlt, w6]
   · rw [ym, w7 tot (Ne.symm hpt) (Ne.symm hlt), w4, cm, hum, hAm tot htW]
@@ -10466,85 +10514,181 @@ theorem stkItemFn_hI (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t :
     rw [hhb, this, hub]
   exact ⟨y, gy, py, hioH, hInvP x y u1' hinv haf' hioH hfr⟩
 
-def bndI (e d : Nat) : List I3 :=
-  [bb (I.ldr 9 e), bb (I.movi 10 d), bb (I.mul 9 9 10), I3.addR 11 11 9]
+/-! ### 検査入りの上界の計算(`emit_slot`)
 
-/-- スタックの道の上界の計算: `x11 = 0` から食う器ごとに `x9 = 長さ; x10 = d; x9 *= x10; x11 += x9` -/
-def boundL (d : Nat) (els : List Nat) : List I3 := bb (I.movi 11 0) :: els.flatMap (fun e => bndI e d)
+実 asm: `mov x11,#0; mov x16,#0` のあと、器ごとに `ldr x9,[e]; mov x10,#d; umulh x12,x9,x10; cbnz x12,F; mul x9,x9,x10; adds x11,x11,x9; b.cs F`、
+最後に `lsr x9,x11,#40; cbnz x9,F`。`F` は `bl` の後ろの `!_` の置き場(`mov x0,#0; mov x1,#0`)。
+検査が通る(積も和も溢れず、上界が 2^40 未満)間は、検査なしの `x11 = ringW ...` と同じ走りになる(`bndG_run`・`bndL_ok`・`boundL_ok`)。
+溢れて `F` へ飛ぶ側の意味はここでは扱わない(仮定で除く)。 -/
 
-theorem bndI_nobr (e d : Nat) : ∀ i ∈ bndI e d, nobr i := by
-  intro i hi
-  simp [bndI] at hi
-  rcases hi with rfl | rfl | rfl | rfl <;> simp [nobr, bb]
+def bndG (e d f1 f2 : Nat) : List I3 :=
+  [bb (I.ldr 9 e), bb (I.movi 10 d), I3.umulh 12 9 10, I3.cbnzF 12 f1, bb (I.mul 9 9 10), I3.addsC 11 11 9, I3.bhs f2]
 
-theorem boundL_nobr (d : Nat) (els : List Nat) : ∀ i ∈ boundL d els, nobr i := by
-  intro i hi
-  simp only [boundL, List.mem_cons, List.mem_flatMap] at hi
-  rcases hi with rfl | ⟨e, _, hi⟩
-  · simp [nobr, bb]
-  · exact bndI_nobr e d i hi
+theorem umulh_zero (a b : W) (h : a.toNat * b.toNat < 2 ^ 64) : BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64) = (0 : W) := by
+  rw [Nat.div_eq_of_lt h]; rfl
 
-theorem boundL_len (d : Nat) (els : List Nat) : (boundL d els).length = 1 + 4 * els.length := by
-  simp only [boundL, List.length_cons, List.length_flatMap]
-  have : ∀ (l : List Nat), (l.map (fun e => (bndI e d).length)).sum = 4 * l.length := by
-    intro l; induction l with
-    | nil => simp
-    | cons a l ih => simp [bndI] at *; omega
-  rw [this]; omega
+theorem bndG_run (e d f1 f2 : Nat) (y : HSt) (hd : d < 2 ^ 63)
+    (h1 : (y.s.m e).toNat * d < 2 ^ 64) (h2 : (y.s.r 11).toNat + (y.s.m e).toNat * d < 2 ^ 64) :
+    (runB (bndG e d f1 f2) y).s.pc = y.s.pc + 7 ∧ (runB (bndG e d f1 f2) y).s.r 11 = y.s.r 11 + y.s.m e * BitVec.ofInt 64 d ∧
+    (runB (bndG e d f1 f2) y).s.m = y.s.m ∧ (runB (bndG e d f1 f2) y).sp = y.sp ∧ (runB (bndG e d f1 f2) y).h = y.h ∧
+    (runB (bndG e d f1 f2) y).hb = y.hb ∧ (runB (bndG e d f1 f2) y).s.lr = y.s.lr ∧ (runB (bndG e d f1 f2) y).s.stk = y.s.stk ∧
+    (runB (bndG e d f1 f2) y).s.r 0 = y.s.r 0 ∧ (runB (bndG e d f1 f2) y).s.r 1 = y.s.r 1 := by
+  have hdo : (BitVec.ofInt 64 (d : Int)).toNat = d := by
+    simp [BitVec.toNat_ofInt]; omega
+  have hu : BitVec.ofNat 64 ((y.s.m e).toNat * (BitVec.ofInt 64 (d : Int)).toNat / 2 ^ 64) = (0 : W) := umulh_zero _ _ (by rw [hdo]; exact h1)
+  have hmul : (y.s.m e * BitVec.ofInt 64 (d : Int)).toNat = (y.s.m e).toNat * d := by
+    rw [BitVec.toNat_mul, hdo]; exact Nat.mod_eq_of_lt h1
+  have hc : ¬ (2 ^ 64 ≤ (y.s.m e * BitVec.ofInt 64 (d : Int)).toNat + (y.s.r 11).toNat) := by
+    rw [hmul]; omega
+  have hdm : d % 18446744073709551616 = d := Nat.mod_eq_of_lt (by omega)
+  have hu2 : BitVec.ofNat 64 ((y.s.m e).toNat * d / 18446744073709551616) = (0 : W) := by
+    have := hu; rw [hdo] at this; simpa using this
+  have hm2 : (y.s.m e).toNat * d % 18446744073709551616 = (y.s.m e).toNat * d := Nat.mod_eq_of_lt h1
+  have hc3 : ¬ (18446744073709551616 ≤ (y.s.r 11).toNat + (y.s.m e).toNat * d) := by omega
+  simp [runB, bndG, bb, step3, step2, step, St.set, hdm, hu2, hm2, hc3]
 
-theorem bnd_run (d : Nat) : ∀ (els : List Nat) (y : HSt),
-    (runL (els.flatMap (fun e => bndI e d)) y).s.r 11 = ringW y.s.m d els (y.s.r 11) ∧
-    (runL (els.flatMap (fun e => bndI e d)) y).s.m = y.s.m ∧ (runL (els.flatMap (fun e => bndI e d)) y).sp = y.sp ∧
-    (runL (els.flatMap (fun e => bndI e d)) y).h = y.h ∧ (runL (els.flatMap (fun e => bndI e d)) y).hb = y.hb ∧
-    (runL (els.flatMap (fun e => bndI e d)) y).s.lr = y.s.lr ∧ (runL (els.flatMap (fun e => bndI e d)) y).s.stk = y.s.stk ∧
-    (runL (els.flatMap (fun e => bndI e d)) y).s.r 0 = y.s.r 0 ∧ (runL (els.flatMap (fun e => bndI e d)) y).s.r 1 = y.s.r 1 := by
+theorem bndG_steps (e d f1 f2 : Nat) (P : Array I3) (b : Nat) (y : HSt) (hd : d < 2 ^ 63)
+    (h1 : (y.s.m e).toNat * d < 2 ^ 64) (h2 : (y.s.r 11).toNat + (y.s.m e).toNat * d < 2 ^ 64)
+    (hP : ∀ k z, (bndG e d f1 f2)[k]? = some z → P[b + k]? = some z) (hpc : y.s.pc = b) :
+    Steps3 P y (runB (bndG e d f1 f2) y) := by
+  have hdo : (BitVec.ofInt 64 (d : Int)).toNat = d := by
+    simp [BitVec.toNat_ofInt]; omega
+  have hdm : d % 18446744073709551616 = d := Nat.mod_eq_of_lt (by omega)
+  have hu2 : BitVec.ofNat 64 ((y.s.m e).toNat * d / 18446744073709551616) = (0 : W) := by
+    have := umulh_zero (y.s.m e) (BitVec.ofInt 64 (d : Int)) (by rw [hdo]; exact h1); rw [hdo] at this; simpa using this
+  have hm2 : (y.s.m e).toNat * d % 18446744073709551616 = (y.s.m e).toNat * d := Nat.mod_eq_of_lt h1
+  have hc3 : ¬ (18446744073709551616 ≤ (y.s.r 11).toNat + (y.s.m e).toNat * d) := by omega
+  refine (seqD_ok P (bndG e d f1 f2) b y ?_ hP hpc).1
+  intro k hk
+  have : k < 7 := by simpa [bndG] using hk
+  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
+  all_goals simp [runB, bndG, bb, step3, step2, step, St.set, hdm, hu2, hm2, hc3, hpc]
+
+
+/-- 検査入りの上界の計算の本体: 器ごとの 7 命令 + 最後の `lsr x9,x11,#40; cbnz x9,F`(`F` は `bl` の後の `!_` の置き場) -/
+def bndL (d : Nat) : List Nat → List I3
+  | [] => [I3.lsrI 9 11 40, I3.cbnzF 9 9]
+  | e :: es => bndG e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) ++ bndL d es
+
+def boundL (d : Nat) (els : List Nat) : List I3 := bb (I.movi 11 0) :: bb (I.movi 16 0) :: bndL d els
+
+theorem bndL_len (d : Nat) : ∀ els : List Nat, (bndL d els).length = 7 * els.length + 2 := by
+  intro els; induction els with
+  | nil => rfl
+  | cons e es ih => simp [bndL, bndG, ih]; omega
+
+theorem bndL_ok (d : Nat) (hd : d < 2 ^ 40) : ∀ (els : List Nat) (P : Array I3) (b : Nat) (y : HSt),
+    (∀ k z, (bndL d els)[k]? = some z → P[b + k]? = some z) → y.s.pc = b →
+    (y.s.r 11).toNat + d * (els.map (fun e => (y.s.m e).toNat)).sum < 2 ^ 40 →
+    ∃ z, Steps3 P y z ∧ z.s.pc = b + (7 * els.length + 2) ∧ z.s.r 11 = ringW y.s.m d els (y.s.r 11) ∧
+      z.s.m = y.s.m ∧ z.sp = y.sp ∧ z.h = y.h ∧ z.hb = y.hb ∧ z.s.lr = y.s.lr ∧ z.s.stk = y.s.stk ∧
+      z.s.r 0 = y.s.r 0 ∧ z.s.r 1 = y.s.r 1 := by
   intro els
   induction els with
-  | nil => intro y; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | nil =>
+    intro P b y hP hpc hg
+    have hr : (y.s.r 11).toNat < 2 ^ 40 := by simpa using hg
+    have h9 : (y.s.r 11 >>> 40) = 0 := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; simp; omega
+    refine ⟨runB (bndL d []) y, ?_, ?_⟩
+    · refine (seqD_ok P (bndL d []) b y ?_ hP hpc).1
+      intro k hk
+      have : k < 2 := by simpa [bndL] using hk
+      obtain rfl | rfl : k = 0 ∨ k = 1 := by omega
+      all_goals simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc]
+    · simp [runB, bndL, bb, step3, step2, step, St.set, h9, hpc, ringW]
   | cons e es ih =>
-      intro y
-      have hrun : runL ((e :: es).flatMap (fun e => bndI e d)) y = runL (es.flatMap (fun e => bndI e d)) (runL (bndI e d) y) := by
-        rw [List.flatMap_cons, runL_append]
-      rw [hrun]
-      obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := ih (runL (bndI e d) y)
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [b1]; rfl
-      · rw [b2]; rfl
-      · rw [b3]; rfl
-      · rw [b4]; rfl
-      · rw [b5]; rfl
-      · rw [b6]; rfl
-      · rw [b7]; rfl
-      · rw [b8]; rfl
-      · rw [b9]; rfl
+    intro P b y hP hpc hg
+    have hsum : ((e :: es).map (fun e => (y.s.m e).toNat)).sum = (y.s.m e).toNat + (es.map (fun e => (y.s.m e).toNat)).sum := by simp
+    rw [hsum] at hg
+    have hd63 : d < 2 ^ 63 := by
+      have : (2:Nat) ^ 40 < 2 ^ 63 := by decide
+      omega
+    have hx : d * ((y.s.m e).toNat + (es.map (fun e => (y.s.m e).toNat)).sum) = (y.s.m e).toNat * d + d * (es.map (fun e => (y.s.m e).toNat)).sum := by
+      rw [Nat.mul_add, Nat.mul_comm d (y.s.m e).toNat]
+    have h40 : (2:Nat) ^ 40 < 2 ^ 64 := by decide
+    rw [hx] at hg
+    have h1 : (y.s.m e).toNat * d < 2 ^ 64 := by omega
+    have h2 : (y.s.r 11).toNat + (y.s.m e).toNat * d < 2 ^ 64 := by omega
+    have hPb : ∀ k z, (bndG e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)))[k]? = some z → P[b + k]? = some z := by
+      intro k z hk
+      apply hP k z
+      simp only [bndL]
+      rw [List.getElem?_append_left (by obtain ⟨hk', _⟩ := List.getElem?_eq_some_iff.mp hk; exact hk')]; exact hk
+    obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ := bndG_run e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) y hd63 h1 h2
+    have gb := bndG_steps e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10)) P b y hd63 h1 h2 hPb hpc
+    obtain ⟨y1, hy1⟩ : ∃ y1, y1 = runB (bndG e d (4 + (7 * es.length + 10)) (1 + (7 * es.length + 10))) y := ⟨_, rfl⟩
+    rw [← hy1] at r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 gb
+    have hmul : (y.s.m e * BitVec.ofInt 64 (d : Int)).toNat = (y.s.m e).toNat * d := by
+      have hdo : (BitVec.ofInt 64 (d : Int)).toNat = d := by simp [BitVec.toNat_ofInt]; omega
+      rw [BitVec.toNat_mul, hdo]; exact Nat.mod_eq_of_lt h1
+    have hr11 : (y1.s.r 11).toNat = (y.s.r 11).toNat + (y.s.m e).toNat * d := by
+      rw [r2, BitVec.toNat_add, hmul]; exact Nat.mod_eq_of_lt h2
+    obtain ⟨z, gz, pz, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1⟩ := ih P (b + 7) y1
+      (fun k z hk => by
+        have := hP (7 + k) z (by
+          simp only [bndL]
+          rw [List.getElem?_append_right (by simp [bndG])]; simpa [bndG] using hk)
+        simpa [Nat.add_assoc, Nat.add_comm 7 k, Nat.add_left_comm] using this)
+      (by rw [r1, hpc])
+      (by rw [hr11, r3]; omega)
+    refine ⟨z, gb.trans gz, by rw [pz]; simp; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [z11, r3]; simp only [ringW]; rw [r2]
+    · rw [zm, r3]
+    · rw [zsp, r4]
+    · rw [zh, r5]
+    · rw [zhb, r6]
+    · rw [zlr, r7]
+    · rw [zstk, r8]
+    · rw [z0, r9]
+    · rw [z1, r10]
 
-theorem boundL_ok (P : Array I3) (b : Nat) (d : Nat) (els : List Nat)
-    (hP : ∀ k (hk : k < (boundL d els).length), P[b + k]? = some (boundL d els)[k])
-    (x : HSt) (hpc : x.s.pc = b) :
-    ∃ z, Steps3 P x z ∧ z.s.pc = b + (1 + 4 * els.length) ∧
+theorem boundL_len (d : Nat) (els : List Nat) : (boundL d els).length = 7 * els.length + 4 := by
+  simp [boundL, bndL_len]
+
+theorem boundL_ok (P : Array I3) (b : Nat) (d : Nat) (els : List Nat) (hd : d < 2 ^ 40)
+    (hP : ∀ k z, (boundL d els)[k]? = some z → P[b + k]? = some z)
+    (x : HSt) (hpc : x.s.pc = b) (hg : d * (els.map (fun e => (x.s.m e).toNat)).sum < 2 ^ 40) :
+    ∃ z, Steps3 P x z ∧ z.s.pc = b + (7 * els.length + 4) ∧
       z.s.r 11 = ringW x.s.m d els 0 ∧
       z.s.m = x.s.m ∧ z.sp = x.sp ∧ z.h = x.h ∧ z.hb = x.hb ∧ z.s.lr = x.s.lr ∧ z.s.stk = x.s.stk ∧
       z.s.r 0 = x.s.r 0 ∧ z.s.r 1 = x.s.r 1 := by
-  obtain ⟨g, p⟩ := runL_ok P b (boundL d els) x 0 (by simpa using hpc) (boundL_nobr d els) (by simpa using hP)
-  rw [boundL_len] at p
-  obtain ⟨x0, hx0⟩ : ∃ x0, x0 = step3 (bb (I.movi 11 0)) x := ⟨_, rfl⟩
-  have hrun : runL (boundL d els) x = runL (els.flatMap (fun e => bndI e d)) x0 := by
-    rw [hx0]; rfl
-  obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9⟩ := bnd_run d els x0
-  rw [← hrun] at r1 r2 r3 r4 r5 r6 r7 r8 r9
-  have e11 : x0.s.r 11 = 0 := by rw [hx0]; rfl
-  have em : x0.s.m = x.s.m := by rw [hx0]; rfl
-  refine ⟨runL (boundL d els) x, g, by simpa using p, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [r1, e11, em]
-  · rw [r2, em]
-  · rw [r3]; rw [hx0]; rfl
-  · rw [r4]; rw [hx0]; rfl
-  · rw [r5]; rw [hx0]; rfl
-  · rw [r6]; rw [hx0]; rfl
-  · rw [r7]; rw [hx0]; rfl
-  · rw [r8]; rw [hx0]; rfl
-  · rw [r9]; rw [hx0]; rfl
-
+  obtain ⟨x2, hx2⟩ : ∃ x2, x2 = runB [bb (I.movi 11 0), bb (I.movi 16 0)] x := ⟨_, rfl⟩
+  have hl : ∀ i ∈ [bb (I.movi 11 0), bb (I.movi 16 0)], ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+    intro i hi y; simp at hi; rcases hi with rfl | rfl <;> simp [bb, step3, step2, step, St.set]
+  obtain ⟨g1, p1⟩ := seq_ok P [bb (I.movi 11 0), bb (I.movi 16 0)] b x (fun k z hk => by
+      apply hP k z; simp only [boundL]
+      match k, hk with
+      | 0, hk => simpa using hk
+      | 1, hk => simpa using hk
+      | k + 2, hk => simp at hk) hl hpc
+  rw [← hx2] at g1 p1
+  have e11 : x2.s.r 11 = 0 := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have em : x2.s.m = x.s.m := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have e0 : x2.s.r 0 = x.s.r 0 := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have e1 : x2.s.r 1 = x.s.r 1 := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have esp : x2.sp = x.sp := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have eh : x2.h = x.h := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have ehb : x2.hb = x.hb := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have elr : x2.s.lr = x.s.lr := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  have estk : x2.s.stk = x.s.stk := by rw [hx2]; simp [runB, bb, step3, step2, step, St.set]
+  obtain ⟨z, g2, p2, z11, zm, zsp, zh, zhb, zlr, zstk, z0, z1⟩ := bndL_ok d hd els P (b + 2) x2
+    (fun k z hk => by
+      have := hP (2 + k) z (by simp only [boundL]; rw [show 2 + k = k + 1 + 1 by omega]; simpa using hk)
+      simpa [Nat.add_assoc, Nat.add_comm 2 k] using this)
+    (by simpa using p1)
+    (by rw [e11, em]; simpa using hg)
+  refine ⟨z, g1.trans g2, by rw [p2]; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [z11, e11, em]
+  · rw [zm, em]
+  · rw [zsp, esp]
+  · rw [zh, eh]
+  · rw [zhb, ehb]
+  · rw [zlr, elr]
+  · rw [zstk, estk]
+  · rw [z0, e0]
+  · rw [z1, e1]
 
 theorem ringW_congr (m m' : Nat → W) (d : Nat) : ∀ (els : List Nat) (a : W), (∀ e ∈ els, m' e = m e) → ringW m' d els a = ringW m d els a := by
   intro els
@@ -10563,15 +10707,26 @@ def ArgsAF (u v d : Nat) (els : List Nat) (p q : Nat) (x u1 : HSt) : Prop :=
   u1.s.r 11 = ringW u1.s.m d els 0 ∧
   (∀ j, ¬ (j = u ∨ j = v) → u1.s.m j = x.s.m j) ∧ u1.h = x.h ∧ u1.hb = x.hb ∧ u1.sp = x.sp ∧ u1.s.stk = x.s.stk
 
+/-- `ArgsAF` の走り終わりのメモリを、`x` のメモリと一時セルの値で書いたもの(`u`・`v` に `x の p`・`x の q`) -/
+def mEff (p q u v : Nat) (x : HSt) (j : Nat) : W := if j = u then x.s.m p else if j = v then x.s.m q else x.s.m j
+
 theorem stkArgs_ok (p q u v d : Nat) (els : List Nat) (huv : u ≠ v) (P : Array I3) (b : Nat)
     (hP : ∀ k z, (argsCode p q u v ++ (boundL d els).toArray)[k]? = some z → P[b + k]? = some z)
-    (x : HSt) (hpc : x.s.pc = b) :
+    (x : HSt) (hpc : x.s.pc = b) (hd : d < 2 ^ 40)
+    (hg : d * (els.map (fun e => (mEff p q u v x e).toNat)).sum < 2 ^ 40) :
     ∃ u1, Steps3 P x u1 ∧ u1.s.pc = b + (argsCode p q u v ++ (boundL d els).toArray).size ∧ ArgsAF u v d els p q x u1 := by
   obtain ⟨hP1, hP2⟩ := hP_split hP
   obtain ⟨x', g1, p1, m1, h1, hb1, sp1, stk1, r0, r1, mu, mv⟩ := argsMem_ok p q u v huv P b hP1 x hpc
-  obtain ⟨z, g2, p2, r11, zm, zsp, zh, zhb, -, zstk, zr0, zr1⟩ := boundL_ok P (b + (argsCode p q u v).size) d els
-    (fun k hk => by
-      exact hP2 k _ (by simp [List.getElem?_eq_getElem hk])) x' p1
+  have hmx : ∀ j, x'.s.m j = mEff p q u v x j := by
+    intro j; unfold mEff
+    by_cases h1' : j = u
+    · subst h1'; simp [mu]
+    · by_cases h2 : j = v
+      · subst h2; simp [h1', mv]
+      · simp [h1', h2]; exact m1 j h1' h2
+  obtain ⟨z, g2, p2, r11, zm, zsp, zh, zhb, -, zstk, zr0, zr1⟩ := boundL_ok P (b + (argsCode p q u v).size) d els hd
+    (fun k z hk => by
+      exact hP2 k z (by simpa using hk)) x' p1 (by simpa [hmx] using hg)
   refine ⟨z, g1.trans g2, ?_, ?_⟩
   · rw [p2]; simp [boundL_len]; omega
   · refine ⟨by rw [zr0, r0], by rw [zr1, r1], by rw [zm, mu], by rw [zm, mv], by rw [r11, zm], ?_, ?_, ?_, ?_, ?_⟩
@@ -10580,8 +10735,6 @@ theorem stkArgs_ok (p q u v d : Nat) (els : List Nat) (huv : u ≠ v) (P : Array
     · rw [zhb, hb1]
     · rw [zsp, sp1]
     · rw [zstk, stk1]
-/-- `ArgsAF` の走り終わりのメモリを、`x` のメモリと一時セルの値で書いたもの(`u`・`v` に `x の p`・`x の q`) -/
-def mEff (p q u v : Nat) (x : HSt) (j : Nat) : W := if j = u then x.s.m p else if j = v then x.s.m q else x.s.m j
 
 theorem ArgsAF_mem (u v d p q : Nat) (els : List Nat) (huv : u ≠ v) (x u1 : HSt) (h : ArgsAF u v d els p q x u1) :
     ∀ j, u1.s.m j = mEff p q u v x j := by
@@ -10645,10 +10798,10 @@ theorem stkItemArgs_hI (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t
     (hob : ob.length = r * 2 ^ sh) (w : Nat) (hw : 2 ^ sh = w) (hFrB : ∀ p, Pr p → ∀ k, Fr k → k < p)
     (hovf : ∀ x, Inv x → (ringW (mEff p q u v x) d els 0).toNat * 2 ^ sh + 15 < 2 ^ 64)
     (hroom : ∀ x, Inv x → (stkBytes sh (ringW (mEff p q u v x) d els 0)).toNat ≤ x.sp.toNat)
-    (hd : d < 2 ^ 50)
+    (hd : d < 2 ^ 40)
     (hRQ : ∀ x, Inv x → RQ (x.s.m p) (x.s.m q))
     (hlen : ∀ x, Inv x → r ≤ d * (els.map (fun e => (mEff p q u v x e).toNat)).sum ∧
-      d * (els.map (fun e => (mEff p q u v x e).toNat)).sum < 2 ^ 50)
+      d * (els.map (fun e => (mEff p q u v x e).toNat)).sum < 2 ^ 40)
     (hPr : ∀ x, Inv x → Pr (x.sp - stkBytes sh (ringW (mEff p q u v x) d els 0)).toNat)
     (hsr : ∀ x, Inv x → ∀ k v', sr k = some v' → x.hb k = v')
     (hInvP : ∀ x y, Inv x → ItemOutH w tot (fun j => j = u ∨ j = v) ⟨argsCode p q u v ++ (boundL d els).toArray, rp, rl, t, false, false, 0, 0, false, false, 0, 0⟩ ob x y →
@@ -10660,14 +10813,14 @@ theorem stkItemArgs_hI (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t
     (by rintro (h | h); exact htu h; exact htv h) hrr hpt hlt Inv Inv2 (fun x _ u1 => ArgsAF u v d els p q x u1) P
     (fun b x hpc hinv hP => by
       obtain ⟨hPa, -⟩ := hP_split hP
-      exact stkArgs_ok p q u v d els huv P b hPa x hpc)
+      exact stkArgs_ok p q u v d els huv P b hPa x hpc hd (hlen x hinv).2)
     (fun x u1 h => by
       obtain ⟨-, -, -, -, -, mo, hh, hhb, hsp, hstk⟩ := h
       exact ⟨fun j hj => mo j hj, hh, hhb, hsp, hstk⟩)
     Fr Pr EnvIn RQ pre body g r ob sr sdest slim Good hpre hbody hEnvB hG hg' hob w hw hFrB
     (fun x u1 hinv h => by rw [ArgsAF_r11 u v d p q els huv x u1 h]; exact hovf x hinv)
     (fun x u1 hinv h => by rw [ArgsAF_r11 u v d p q els huv x u1 h]; exact hroom x hinv)
-    (fun x u1 hinv h => argsAF_hAFq u v d p q els huv RQ Pr sr sh r Inv hd hRQ hlen hPr hsr x u1 hinv h)
+    (fun x u1 hinv h => argsAF_hAFq u v d p q els huv RQ Pr sr sh r Inv (by omega) hRQ (fun x hx => ⟨(hlen x hx).1, Nat.lt_trans (hlen x hx).2 (by decide)⟩) hPr hsr x u1 hinv h)
     (fun x y u1 hinv h hout hfr => hInvP x y hinv hout (by rw [ArgsAF_r11 u v d p q els huv x u1 h] at hfr; exact hfr))
   exact hP0
 
@@ -11257,10 +11410,10 @@ theorem tw_str_const (V0 V1 : W) : ∀ items : List BIt, (∀ it ∈ items, ∃ 
 `stkFn_ok` の `hd`・`hlen0`・`hBmax0`(`Bmax = 2^52 + 15`)は、入力の長さ `V1` に対する 1 つの条件 `V1 × n < 2^50`(と `n < 2^50`)だけから出る -/
 theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall) (n : Nat) (V0 V1 : W) (e : Nat)
     (hit : ∀ it ∈ c.G.items, ∃ ld, it = BIt.str ld V0 V1) (hn : c.G.items.length = n) (hd : c.d = n) (hel : c.els = [e])
-    (hV : mEff c.p c.q c.u c.v x0 e = V1) (hn50 : n < 2 ^ 50) (hb : V1.toNat * n < 2 ^ 50) :
-    c.d < 2 ^ 50 ∧
+    (hV : mEff c.p c.q c.u c.v x0 e = V1) (hn50 : n < 2 ^ 40) (hb : V1.toNat * n < 2 ^ 40) :
+    c.d < 2 ^ 40 ∧
     (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
-      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) ∧
+      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 40) ∧
     c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ 2 ^ 52 + 15 := by
   have hs : (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum = V1.toNat := by
     simp [hel, hV]
@@ -11269,8 +11422,8 @@ theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall
   have hm : n * V1.toNat = V1.toNat * n := Nat.mul_comm _ _
   refine ⟨by omega, ⟨by rw [ht, hn, hm]; exact Nat.le_refl _, by omega⟩, ?_⟩
   have h2 : 2 ^ sh ≤ 4 := by rcases hsh with h | h <;> subst h <;> decide
-  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 50 * 4 := Nat.mul_le_mul (by omega) h2
-  have : (2 : Nat) ^ 52 = 2 ^ 50 * 4 := by decide
+  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul (by omega) h2
+  have : (2 : Nat) ^ 40 * 4 ≤ 2 ^ 52 := by decide
   omega
 
 /-- 置き場を取る道の関数全体(呼びの列 `cs`): 実引数・上界・`bl`・結果の読み取りを `stkBuildCode` で組み立て、`mov sp, x29` で置き場を捨てるまで。
@@ -11310,9 +11463,9 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hG : ∀ c ∈ cs, c.isVar = false → ∀ k z, (fnFrame c.G.pre (c.G.body sh))[k]? = some z → P[c.g + k]? = some z)
     (hg' : ∀ c ∈ cs, c.isVar = false → ∀ b, (∀ k z, (stkCntBlk sh tot c.rp c.rl c.t c.args)[k]? = some z → P[b + k]? = some z) →
       (Int.ofNat (b + c.args.size + 6) + c.t).toNat = c.g)
-    (hd : ∀ c ∈ cs, c.isVar = false → c.d < 2 ^ 50)
+    (hd : ∀ c ∈ cs, c.isVar = false → c.d < 2 ^ 40)
     (hlen0 : ∀ c ∈ cs, c.isVar = false → tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
-      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50)
+      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 40)
     (hBmax0 : ∀ c ∈ cs, c.isVar = false → c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ Bmax)
     (hroom0 : K + cs.length * Bmax ≤ x0.sp.toNat)
     (hFrK : ∀ c ∈ cs, c.isVar = false → ∀ k, c.Fr k → k < K)
@@ -11339,9 +11492,9 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     · rfl
     · have := (hchrV c hc h).1; rw [hv] at this; exact absurd this (by simp)
   have hBmax : ∀ c ∈ cs, c.isVar = false → c.B sh x0 ≤ Bmax := fun c hc hv =>
-    Nat.le_trans (B_le_of sh hsh x0 c (hd c hc hv) (hlen0 c hc hv).2) (hBmax0 c hc hv)
+    Nat.le_trans (B_le_of sh hsh x0 c (Nat.lt_trans (hd c hc hv) (by decide)) (Nat.lt_trans (hlen0 c hc hv).2 (by decide))) (hBmax0 c hc hv)
   have hovf0 : ∀ c ∈ cs, c.isVar = false → (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0).toNat * 2 ^ sh + 15 < 2 ^ 64 :=
-    fun c hc hv => hovf0_of _ _ _ _ hsh (hd c hc hv) (hlen0 c hc hv).2
+    fun c hc hv => hovf0_of _ _ _ _ hsh (Nat.lt_trans (hd c hc hv) (by decide)) (Nat.lt_trans (hlen0 c hc hv).2 (by decide))
   have hndG : ∀ c ∈ cs, ∀ c' ∈ cs, c.item ≠ c'.item → (c.item.cw ∨ c'.item.cw) →
       c.rp ≠ c'.rp ∧ c.rp ≠ c'.rl ∧ c.rl ≠ c'.rp ∧ c.rl ≠ c'.rl := by
     intro c hc c' hc' hne hcw
@@ -11912,7 +12065,7 @@ theorem exCall_callee (g n p q u v e rp rl : Nat) (t : Int) (hlt : n + 1 < 2 ^ 6
 呼び先の側(`hC`・`hsub`・`hobsr`・`hob`・`hG`・`hFrK`・`hPrK`・`hsrK`・`hsrFr`・`hsr0`・`hd`・`hlen0`・`hBmax0`)は再帰の値(`exRO`・`exFr`・`exPr`・`exEnvW`)から全部出す。
 残る仮定は呼び元の配置とメモリの値だけ: セルの素(`hUV`・`hRS`・`hPQ`)、入力のセルの値(`hp0`・`hq0`・`he1`)、
 置き場の余地(`hroom`・`hsp`・`hdest`)、呼び先の枠の置き場所と `bl` の位置(`hF`・`ht1`・`huniq1`・`ht2`・`huniq2`・`hP`・`hE`・`hpc`)。 -/
-theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
+theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 40)
     (tot scur sdest slim p q u v e rp rl : Nat) (t : Int) (cs : List SCall) (hcs : cs = [exCall g n p q u v e rp rl t])
     (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
     (huv : u ≠ v) (hrr : rp ≠ rl) (hrt : rp ≠ tot) (hlt' : rl ≠ tot)
@@ -12037,10 +12190,10 @@ theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
       show (Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) + t).toNat = g
       have e1 : Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) = ((b' + (exCall g n p q u v e rp rl t).args.size + 6 : Nat) : Int) := rfl
       rw [e1]; omega)
-    (fun c hc _ => by rw [hmem c hc]; show n + 1 < 2 ^ 50; exact hn)
+    (fun c hc _ => by rw [hmem c hc]; show n + 1 < 2 ^ 40; exact hn)
     (fun c hc _ => by
       rw [hsum c hc, hmem c hc]
-      show tw (exIt n) ≤ (n + 1) * 1 ∧ (n + 1) * 1 < 2 ^ 50
+      show tw (exIt n) ≤ (n + 1) * 1 ∧ (n + 1) * 1 < 2 ^ 40
       rw [tw_exIt]; omega)
     (fun c hc _ => by
       rw [hsum c hc, hmem c hc]
@@ -12086,13 +12239,13 @@ theorem sub_iff_lt (A P : Array I3) (b : Nat) :
         rw [this] at hz; exact absurd hz (by simp)
     rw [h k hk]; exact hz
 
-/-- 具体の呼び元: `g = 52` に再帰する関数の枠を置き、深さ `n = 2` で 1 回呼ぶ。セルは 20〜30、`bl` の相対距離は `t = 33` -/
-def cl0 : SCall := exCall 52 2 24 25 26 27 28 29 30 33
+/-- 具体の呼び元: `g = 61` に再帰する関数の枠を置き、深さ `n = 2` で 1 回呼ぶ。セルは 20〜30、`bl` の相対距離は `t = 36` -/
+def cl0 : SCall := exCall 61 2 24 25 26 27 28 29 30 36
 
 def code0 : Array I3 :=
   stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [cl0.item]) (stkWrCode 0 21 [cl0.item])
 
-/-- 具体の全体の並び: 関数の本体のコード、`mov sp, x29`、再帰する関数の枠(位置 `52`) -/
+/-- 具体の全体の並び: 関数の本体のコード、`mov sp, x29`、再帰する関数の枠(位置 `61`) -/
 def P0 : Array I3 := code0 ++ #[I3.spMov 29] ++ fnFrame exPre exBody
 
 /-- 具体の配置で、`exCaller_ok` の配置の仮定を全部埋めた。残るのは入力のセルの値・置き場の余地・開始位置だけ -/
@@ -12106,22 +12259,22 @@ theorem exCaller_closed (x0 : HSt) (K : Nat)
       (sumN y.s.m ([cl0].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([cl0].map SCall.item) ∧
         (∀ j, j < sumN y.s.m ([cl0].map SCall.item) * 1 → (([cl0].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
       ((y.s.m 23).toNat < sumN y.s.m ([cl0].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
-  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P0[52 + k]? = some z := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P0[61 + k]? = some z := by
     rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
   have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item)))[k]? = some z → P0[0 + k]? = some z := by
     rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
   have hE : P0[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item))).size]? = some (I3.spMov 29) := by
     unfold P0 code0 cl0; decide +kernel
-  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
-      (∀ k z, (condCall exL exInner)[k]? = some z → P0[b' + k]? = some z) → b' = 79 := by
+  have hu1 : ∀ b', 61 + 1 + exPre.size ≤ b' → b' < 61 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → P0[b' + k]? = some z) → b' = 88 := by
     intro b' h1 h2 h
     rw [sub_iff_lt] at h
-    have key : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+    have key : ∀ b', b' < 110 → 66 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 88 := by
       unfold P0 code0 cl0; decide +kernel
     have hB : exBody.size = 40 := by decide
     have hPr : exPre.size = 4 := by decide
     exact key b' (by omega) (by omega) h
-  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 cl0.args)[k]? = some z → P0[b' + k]? = some z) → b' = 2 := by
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 36 cl0.args)[k]? = some z → P0[b' + k]? = some z) → b' = 2 := by
     intro b' h
     rw [sub_iff_lt] at h
     have hb : b' < P0.size := by
@@ -12132,12 +12285,12 @@ theorem exCaller_closed (x0 : HSt) (K : Nat)
         rw [this] at h0
         unfold cl0 at h0
         simp [stkCntBlk, stkPreL, exCall, SCall.args] at h0
-    have key : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 cl0.args).size → P0[b' + k]? = (stkCntBlk 0 20 29 30 33 cl0.args)[k]?) → b' = 2 := by
+    have key : ∀ b', b' < 130 → (∀ k, k < (stkCntBlk 0 20 29 30 36 cl0.args).size → P0[b' + k]? = (stkCntBlk 0 20 29 30 36 cl0.args)[k]?) → b' = 2 := by
       unfold P0 code0 cl0; decide +kernel
-    exact key b' (by have : P0.size = 99 := by unfold P0 code0 cl0; decide +kernel
+    exact key b' (by have : P0.size = 108 := by unfold P0 code0 cl0; decide +kernel
                      omega) h
-  refine exCaller_ok 52 2 (by decide) 20 21 22 23 24 25 26 27 28 29 30 33 [cl0] rfl (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ P0 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
+  refine exCaller_ok 61 2 (by decide) 20 21 22 23 24 25 26 27 28 29 30 36 [cl0] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ P0 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 88 (by decide +kernel) hu1 2
     (by decide +kernel) hu2 hP hE hpc
   · intro j hj; omega
   · intro k hk; omega
@@ -12164,12 +12317,13 @@ theorem exCaller_final :
 機械語 `Pn n` は `n` で位置 10 の `movi 10 (n+1)` だけが `P0`(= `Pn 2`)と違う。`codeN n = 先頭 2 命令 ++ args ++ 尾`(`args` は 1 回だけ現れる)から、各位置の一致を出し、
 配置の仮定(`hF`・`hP`・`hE`・`huniq1`・`huniq2`)を `n` に依らず埋める。一意性は位置 10 と `args` の位置 8 を無視した有限の確認(`key1`・`key2`)に落とす。 -/
 
-def clN (n : Nat) : SCall := exCall 52 n 24 25 26 27 28 29 30 33
+def clN (n : Nat) : SCall := exCall 61 n 24 25 26 27 28 29 30 36
 def codeN (n : Nat) : Array I3 :=
   stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [(clN n).item]) (stkWrCode 0 21 [(clN n).item])
 def xN (n : Nat) : I3 := bb (I.movi 10 ((n : Int) + 1))
 def codeT : Array I3 :=
-  (stkPreL 0 ++ [I3.base (I2.bl 33)]).toArray ++
+  (stkPreL 0 ++ [I3.base (I2.bl 36)]).toArray ++
+    (stkSkipL.toArray ++
     ((stkPostL 29 30).toArray ++
       (stkCntTail 20 ++
         (#[bb (I.ldr 9 20), bb (I.ldr 10 23), I3.cmpH 9 10,
@@ -12177,81 +12331,81 @@ def codeT : Array I3 :=
           (#[bb (I.ldr 9 22), bb (I.str 9 21)] ++
             (stkWrBlk 0 21 29 30 ++
               (#[bb (I.ldr 0 22), bb (I.ldr 1 21), I3.subR 1 1 0] ++
-                (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)])))))))
+                (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]))))))))
 theorem codeN_eq (n : Nat) : codeN n = #[bb (I.movi 9 0), bb (I.str 9 20)] ++ ((clN n).args ++ codeT) := by
   unfold codeN stkBuildCode stkCntCode stkWrCode codeT
-  simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
-theorem args_get (n j : Nat) (hj : j ≠ 8) : (clN n).args[j]? = (clN 2).args[j]? := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
-  rcases Nat.lt_or_ge j 11 with h | h
-  · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 9 ∨ j = 10 := by omega
-    rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
+  simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, stkSkipL, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
+theorem args_get (n j : Nat) (hj : j ≠ 9) : (clN n).args[j]? = (clN 2).args[j]? := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL]
+  rcases Nat.lt_or_ge j 17 with h | h
+  · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 := by omega
+    rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-theorem args_size (n : Nat) : (clN n).args.size = 11 := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
-theorem args_8 (n : Nat) : (clN n).args[8]? = some (xN n) := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI, xN]
+theorem args_size (n : Nat) : (clN n).args.size = 17 := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL]
+theorem args_9 (n : Nat) : (clN n).args[9]? = some (xN n) := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL, xN]
 
 theorem codeN_size (n : Nat) : (codeN n).size = (codeN 2).size := by
   rw [codeN_eq, codeN_eq]; simp [args_size]
-theorem codeN_get (n k : Nat) (hk : k ≠ 10) : (codeN n)[k]? = (codeN 2)[k]? := by
+theorem codeN_get (n k : Nat) (hk : k ≠ 11) : (codeN n)[k]? = (codeN 2)[k]? := by
   rw [codeN_eq, codeN_eq]
   simp only [Array.getElem?_append, args_size]
   by_cases h1 : k < 2
   · simp [h1]
-  · by_cases h2 : k - 2 < 11
+  · by_cases h2 : k - 2 < 17
     · simp [h1, h2]; exact args_get n (k - 2) (by omega)
     · simp [h1, h2]
-theorem codeN_10 (n : Nat) : (codeN n)[10]? = some (xN n) := by
+theorem codeN_10 (n : Nat) : (codeN n)[11]? = some (xN n) := by
   rw [codeN_eq]
   simp only [Array.getElem?_append, args_size]
-  have := args_8 n
+  have := args_9 n
   simpa using this
 
 def Pn (n : Nat) : Array I3 := codeN n ++ #[I3.spMov 29] ++ fnFrame exPre exBody
 theorem Pn2 : Pn 2 = P0 := rfl
-theorem codeN_size51 (n : Nat) : (codeN n).size = 51 := by
+theorem codeN_size60 (n : Nat) : (codeN n).size = 60 := by
   rw [codeN_size]; decide +kernel
-theorem Pn_get (n k : Nat) (hk : k ≠ 10) : (Pn n)[k]? = P0[k]? := by
+theorem Pn_get (n k : Nat) (hk : k ≠ 11) : (Pn n)[k]? = P0[k]? := by
   rw [← Pn2]; unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
-  by_cases h : k < 51
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
+  by_cases h : k < 60
   · simp [h]; exact codeN_get n k hk
   · simp [h]
-theorem Pn_10 (n : Nat) : (Pn n)[10]? = some (xN n) := by
+theorem Pn_10 (n : Nat) : (Pn n)[11]? = some (xN n) := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simpa using codeN_10 n
-theorem Pn_size (n : Nat) : (Pn n).size = 99 := by
-  unfold Pn; simp [codeN_size51]; decide +kernel
+theorem Pn_size (n : Nat) : (Pn n).size = 108 := by
+  unfold Pn; simp [codeN_size60]; decide +kernel
 theorem Pn_code (n k : Nat) (z : I3) (h : (codeN n)[k]? = some z) : (Pn n)[k]? = some z := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
-  have : k < 51 := by
-    have := (Array.getElem?_eq_some_iff.mp h).1; have := codeN_size51 n; omega
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
+  have : k < 60 := by
+    have := (Array.getElem?_eq_some_iff.mp h).1; have := codeN_size60 n; omega
   simpa [this] using h
-theorem Pn_sp (n : Nat) : (Pn n)[51]? = some (I3.spMov 29) := by
+theorem Pn_sp (n : Nat) : (Pn n)[60]? = some (I3.spMov 29) := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simp
-theorem Pn_frame (n k : Nat) : (Pn n)[52 + k]? = (fnFrame exPre exBody)[k]? := by
+theorem Pn_frame (n k : Nat) : (Pn n)[61 + k]? = (fnFrame exPre exBody)[k]? := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simp
-  rw [if_neg (by omega), if_neg (by omega), show 52 + k - 51 - 1 = k by omega]
+  rw [if_neg (by omega), if_neg (by omega), show 61 + k - 60 - 1 = k by omega]
 
-theorem key1 : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+theorem key1 : ∀ b', b' < 110 → 66 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 88 := by
   unfold P0 code0 cl0; decide +kernel
-theorem key2 : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 (clN 2).args).size → (k = 8 ∨ b' + k = 10 ∨ P0[b' + k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]?)) → b' = 2 := by
+theorem key2 : ∀ b', b' < 130 → (∀ k, k < (stkCntBlk 0 20 29 30 36 (clN 2).args).size → (k = 9 ∨ b' + k = 11 ∨ P0[b' + k]? = (stkCntBlk 0 20 29 30 36 (clN 2).args)[k]?)) → b' = 2 := by
   unfold P0 code0 cl0 clN; decide +kernel
 
-theorem blk_get (n k : Nat) (hk : k ≠ 8) : (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]? := by
+theorem blk_get (n k : Nat) (hk : k ≠ 9) : (stkCntBlk 0 20 29 30 36 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 36 (clN 2).args)[k]? := by
   simp only [stkCntBlk, Array.getElem?_append, args_size]
-  by_cases h : k < 11
+  by_cases h : k < 17
   · simp [h]; exact args_get n k hk
   · simp [h]
 
-theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
+theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 40) (x0 : HSt) (K : Nat)
     (hp0 : x0.s.m 24 = 0) (hq0 : x0.s.m 25 = BitVec.ofNat 64 n) (he1 : x0.s.m 28 = 1)
     (hroom : K + (n + 16) ≤ x0.sp.toNat) (hsp : x0.sp.toNat + (n + 2) * (n + 2) < 2 ^ 64)
     (hdest : (x0.s.m 22).toNat + (n + 1) ≤ K) (hpc : x0.s.pc = 0) :
@@ -12261,28 +12415,28 @@ theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
       (sumN y.s.m ([clN n].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([clN n].map SCall.item) ∧
         (∀ j, j < sumN y.s.m ([clN n].map SCall.item) * 1 → (([clN n].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
       ((y.s.m 23).toNat < sumN y.s.m ([clN n].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
-  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → (Pn n)[52 + k]? = some z := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → (Pn n)[61 + k]? = some z := by
     intro k z h; rw [Pn_frame]; exact h
   have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item)))[k]? = some z → (Pn n)[0 + k]? = some z := by
     intro k z h; rw [Nat.zero_add]; exact Pn_code n k z h
   have hE : (Pn n)[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size]? = some (I3.spMov 29) := by
-    have : (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size = 51 := codeN_size51 n
+    have : (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size = 60 := codeN_size60 n
     rw [this]; exact Pn_sp n
-  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
-      (∀ k z, (condCall exL exInner)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 79 := by
+  have hu1 : ∀ b', 61 + 1 + exPre.size ≤ b' → b' < 61 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 88 := by
     intro b' h1 h2 h
     rw [sub_iff_lt] at h
     have hB : exBody.size = 40 := by decide
     have hPr : exPre.size = 4 := by decide
     refine key1 b' (by omega) (by omega) (fun k hk => ?_)
     rw [← h k hk, Pn_get n _ (by omega)]
-  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 2 := by
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 36 (clN n).args)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 2 := by
     intro b' h
     rw [sub_iff_lt] at h
-    have hsz : (stkCntBlk 0 20 29 30 33 (clN n).args).size = (stkCntBlk 0 20 29 30 33 (clN 2).args).size := by
+    have hsz : (stkCntBlk 0 20 29 30 36 (clN n).args).size = (stkCntBlk 0 20 29 30 36 (clN 2).args).size := by
       simp [stkCntBlk, args_size]
-    have hb : b' < 99 := by
-      rcases Nat.lt_or_ge b' 99 with hc | hc
+    have hb : b' < 108 := by
+      rcases Nat.lt_or_ge b' 108 with hc | hc
       · exact hc
       · have h0 := h 0 (by rw [hsz]; simp [stkCntBlk, stkPreL, args_size]; omega)
         have : (Pn n)[b' + 0]? = none := by
@@ -12290,17 +12444,17 @@ theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
         rw [this] at h0
         simp [stkCntBlk, args_size] at h0
     refine key2 b' (by omega) (fun k hk => ?_)
-    by_cases h8 : k = 8
+    by_cases h8 : k = 9
     · exact Or.inl h8
-    by_cases h10 : b' + k = 10
+    by_cases h10 : b' + k = 11
     · exact Or.inr (Or.inl h10)
     right; right
-    have hk' : k < (stkCntBlk 0 20 29 30 33 (clN n).args).size := by rw [hsz]; exact hk
+    have hk' : k < (stkCntBlk 0 20 29 30 36 (clN n).args).size := by rw [hsz]; exact hk
     rw [← Pn_get n _ h10, h k hk']
     exact blk_get n k h8
-  refine exCaller_ok 52 n hn 20 21 22 23 24 25 26 27 28 29 30 33 [clN n] rfl (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ (Pn n) 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
-    (by rw [show (exCall 52 n 24 25 26 27 28 29 30 33).args.size = 11 from args_size n]; decide) hu2 hP hE hpc
+  refine exCaller_ok 61 n hn 20 21 22 23 24 25 26 27 28 29 30 36 [clN n] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ (Pn n) 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 88 (by decide +kernel) hu1 2
+    (by rw [show (exCall 61 n 24 25 26 27 28 29 30 36).args.size = 17 from args_size n]; decide) hu2 hP hE hpc
   · intro j hj; omega
   · intro k hk; omega
 
@@ -13236,11 +13390,7 @@ theorem gPr_of (sh : Nat) : ∀ v D, 2 ^ sh ≤ D → D + (v + 2) * (v + 2) * 2 
 
 def hN : Nat := 16
 def hA : Nat := 24
-def hL1 : List I3 := [I3.base I2.enter, bb (I.str 0 hN), bb (I.ldr 0 hN), bb (I.str 0 hA), bb (I.ldr 0 hA), bb (I.movi 11 2), bb (I.ldr 9 hA)]
-def hMid : List I3 := [bb (I.cmpI 9 0), bb (I.bc Cond.ge 2), bb (I.movi 9 0), I3.addR 11 11 9]
-def hHead (sh : Nat) : List I3 := hL1 ++ (hMid ++ stkPreL sh)
 def hTail : List I3 := [bb (I.mov 9 0), bb (I.mov 0 1), I3.spMov 29, I3.base I2.leave, I3.base I2.ret]
-def hCode (sh : Nat) (t : Int) : Array I3 := (hHead sh).toArray ++ (#[I3.base (I2.bl t)] ++ hTail.toArray)
 
 theorem hPL_split {P : Array I3} {b : Nat} {A B : List I3}
     (h : ∀ k z, (A ++ B)[k]? = some z → P[b + k]? = some z) :
@@ -13254,36 +13404,54 @@ theorem hPL_split {P : Array I3} {b : Nat} {A B : List I3}
     have := h (A.length + k) z (by rw [List.getElem?_append_right (Nat.le_add_right _ _)]; simpa using hk)
     rw [← Nat.add_assoc] at this; exact this
 
-theorem hL1_lin : ∀ i ∈ hL1, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
-  intro i hi y
-  simp [hL1] at hi
-  rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
 
-theorem hPrefix_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
-    (hP : ∀ k z, (hHead sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v) :
-    ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 17 ∧ x4.s.r 0 = BitVec.ofNat 64 v ∧ x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧
+
+theorem ofInt2 : (BitVec.ofInt 64 2 : W).toNat = 2 := by decide
+
+def hL1G : List I3 := [I3.base I2.enter, bb (I.str 0 hN), bb (I.ldr 0 hN), bb (I.str 0 hA), bb (I.ldr 0 hA), bb (I.movi 11 2), bb (I.movi 16 0), bb (I.ldr 9 hA)]
+def hMidG : List I3 := [bb (I.cmpI 9 0), bb (I.bc Cond.ge 2), bb (I.movi 9 0), bb (I.mov 16 9), I3.addsC 11 11 9, I3.bhs 11, I3.lsrI 9 11 40, I3.cbnzF 9 9]
+def hHeadG (sh : Nat) : List I3 := hL1G ++ (hMidG ++ stkPreL sh)
+
+theorem hL1G_lin : ∀ i ∈ hL1G, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+  intro i hi y
+  simp [hL1G] at hi
+  rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
+
+theorem hPrefixG_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 20) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (hHeadG sh)[k]? = some z → P[b + k]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v) :
+    ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 22 ∧ x4.s.r 0 = BitVec.ofNat 64 v ∧ x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧
       x4.s.r 15 = BitVec.ofNat 64 (v + 2) ∧ x4.sp = x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2)) ∧ x4.hb = x.hb ∧ x4.h = x.h ∧
       x4.s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧ x4.s.r 29 = x.s.r 29 := by
   obtain ⟨hP1, hP2⟩ := hPL_split hP
   obtain ⟨hP3, hP4⟩ := hPL_split hP2
-  have hl1 : hL1.length = 7 := by decide
-  have hm : hMid.length = 4 := by decide
-  obtain ⟨g1, p1⟩ := seq_ok P hL1 b x hP1 hL1_lin hpc
+  have hl1 : hL1G.length = 8 := by decide
+  have hm : hMidG.length = 8 := by decide
+  obtain ⟨g1, p1⟩ := seq_ok P hL1G b x hP1 hL1G_lin hpc
   rw [hl1] at p1
-  have f1 : (runB hL1 x).s.r 0 = BitVec.ofNat 64 v ∧ (runB hL1 x).s.r 9 = BitVec.ofNat 64 v ∧ (runB hL1 x).s.r 11 = BitVec.ofInt 64 2 ∧
-      (runB hL1 x).h = x.h ∧ (runB hL1 x).hb = x.hb ∧ (runB hL1 x).sp = x.sp ∧ (runB hL1 x).s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧
-      (runB hL1 x).s.r 8 = x.s.r 8 ∧ (runB hL1 x).s.r 15 = x.s.r 15 ∧ (runB hL1 x).s.r 29 = x.s.r 29 ∧ (runB hL1 x).s.lr = x.s.lr := by
-    simp [runB, hL1, bb, step3, step2, step, St.set, hr0, hN, hA]
-  obtain ⟨hr0', hr9', hr11', hh1, hb1, hs1, hk1, hr8', hr15', hr29', hlr1⟩ := f1
-  have q0 : P[b + 7]? = some (bb (I.cmpI 9 0)) := by simpa [hl1, hMid] using hP3 0 _ (by simp [hMid])
-  have q1 : P[b + 8]? = some (bb (I.bc Cond.ge 2)) := by simpa [hl1, hMid] using hP3 1 _ (by simp [hMid])
-  have q3 : P[b + 10]? = some (I3.addR 11 11 9) := by
-    have := hP3 3 (I3.addR 11 11 9) (by simp [hMid]); rw [hl1] at this; simpa using this
-  obtain ⟨y0, hy0⟩ : ∃ y, y = runB hL1 x := ⟨_, rfl⟩
-  rw [← hy0] at g1 p1 hr0' hr9' hr11' hh1 hb1 hs1 hk1 hr8' hr15' hr29' hlr1
+  have f1 : (runB hL1G x).s.r 0 = BitVec.ofNat 64 v ∧ (runB hL1G x).s.r 9 = BitVec.ofNat 64 v ∧ (runB hL1G x).s.r 11 = BitVec.ofInt 64 2 ∧
+      (runB hL1G x).h = x.h ∧ (runB hL1G x).hb = x.hb ∧ (runB hL1G x).sp = x.sp ∧ (runB hL1G x).s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧
+      (runB hL1G x).s.r 8 = x.s.r 8 ∧ (runB hL1G x).s.r 15 = x.s.r 15 ∧ (runB hL1G x).s.r 29 = x.s.r 29 ∧ (runB hL1G x).s.lr = x.s.lr ∧
+      (runB hL1G x).c = x.c := by
+    simp [runB, hL1G, bb, step3, step2, step, St.set, hr0, hN, hA]
+  obtain ⟨hr0', hr9', hr11', hh1, hb1, hs1, hk1, hr8', hr15', hr29', hlr1, hc1⟩ := f1
+  obtain ⟨y0, hy0⟩ : ∃ y, y = runB hL1G x := ⟨_, rfl⟩
+  rw [← hy0] at g1 p1 hr0' hr9' hr11' hh1 hb1 hs1 hk1 hr8' hr15' hr29' hlr1 hc1
+  have at_ : ∀ k (i : I3), hMidG[k]? = some i → P[b + 8 + k]? = some i := fun k i hk => by
+    have := hP3 k i hk; rw [hl1] at this; exact this
+  have q0 := at_ 0 (bb (I.cmpI 9 0)) (by simp [hMidG])
+  have q1 := at_ 1 (bb (I.bc Cond.ge 2)) (by simp [hMidG])
+  have q3 := at_ 3 (bb (I.mov 16 9)) (by simp [hMidG])
+  have q4 := at_ 4 (I3.addsC 11 11 9) (by simp [hMidG])
+  have q5 := at_ 5 (I3.bhs 11) (by simp [hMidG])
+  have q6 := at_ 6 (I3.lsrI 9 11 40) (by simp [hMidG])
+  have q7 := at_ 7 (I3.cbnzF 9 9) (by simp [hMidG])
   obtain ⟨x5, hx5⟩ : ∃ y, y = step3 (bb (I.cmpI 9 0)) y0 := ⟨_, rfl⟩
   obtain ⟨x6, hx6⟩ : ∃ y, y = step3 (bb (I.bc Cond.ge 2)) x5 := ⟨_, rfl⟩
-  obtain ⟨x7, hx7⟩ : ∃ y, y = step3 (I3.addR 11 11 9) x6 := ⟨_, rfl⟩
+  obtain ⟨x7, hx7⟩ : ∃ y, y = step3 (bb (I.mov 16 9)) x6 := ⟨_, rfl⟩
+  obtain ⟨x8, hx8⟩ : ∃ y, y = step3 (I3.addsC 11 11 9) x7 := ⟨_, rfl⟩
+  obtain ⟨x9, hx9⟩ : ∃ y, y = step3 (I3.bhs 11) x8 := ⟨_, rfl⟩
+  obtain ⟨x10, hx10⟩ : ∃ y, y = step3 (I3.lsrI 9 11 40) x9 := ⟨_, rfl⟩
+  obtain ⟨x11, hx11⟩ : ∃ y, y = step3 (I3.cbnzF 9 9) x10 := ⟨_, rfl⟩
   have e5 : x5.s = ({ y0.s with pc := y0.s.pc + 1 } : St).flagsSub (y0.s.r 9) (immW 0) := by rw [hx5]; rfl
   have hhold : Cond.ge.holds x5.s = true := by
     rw [e5, hold_ge, hr9']
@@ -13291,51 +13459,98 @@ theorem hPrefix_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (v : Nat) (hv : v < 2 ^ 
     have h1 : (BitVec.ofNat 64 v).toInt = (v : Int) := by
       rw [BitVec.toInt_eq_toNat_of_lt (by simp; omega)]; simp; omega
     rw [h0, h1]; simp
-  have p5 : x5.s.pc = b + 8 := by rw [hx5]; simp [bb, step3, step2, step, p1]
-  have p6 : x6.s.pc = b + 10 := by
+  have p5 : x5.s.pc = b + 9 := by rw [hx5]; simp [bb, step3, step2, step, p1]
+  have p6 : x6.s.pc = b + 11 := by
     rw [hx6]; simp only [bb, step3, step2, step, p5]
     have : Cond.ge.holds x5.s = true := hhold
     simp [this]
-  have p7 : x7.s.pc = b + 11 := by rw [hx7]; simp [step3, p6]
-  have g5 : Steps3 P y0 x5 := by rw [hx5]; exact go1 _ _ (by omega) (by simpa using q0)
-  have g6 : Steps3 P x5 x6 := by rw [hx6]; exact go1 _ _ p5 q1
-  have g7 : Steps3 P x6 x7 := by rw [hx7]; exact go1 _ _ p6 q3
-  have f5 : x5.s.r = y0.s.r ∧ x5.h = y0.h ∧ x5.hb = y0.hb ∧ x5.sp = y0.sp ∧ x5.s.stk = y0.s.stk ∧ x5.s.lr = y0.s.lr := by
+  have f5 : x5.s.r = y0.s.r ∧ x5.h = y0.h ∧ x5.hb = y0.hb ∧ x5.sp = y0.sp ∧ x5.s.stk = y0.s.stk ∧ x5.s.lr = y0.s.lr ∧ x5.c = y0.c := by
     rw [hx5]; simp [bb, step3, step2, step, St.flagsSub]
-  have f6 : x6.s.r = x5.s.r ∧ x6.h = x5.h ∧ x6.hb = x5.hb ∧ x6.sp = x5.sp ∧ x6.s.stk = x5.s.stk ∧ x6.s.lr = x5.s.lr := by
+  have f6 : x6.s.r = x5.s.r ∧ x6.h = x5.h ∧ x6.hb = x5.hb ∧ x6.sp = x5.sp ∧ x6.s.stk = x5.s.stk ∧ x6.s.lr = x5.s.lr ∧ x6.c = x5.c := by
     rw [hx6]; simp only [bb, step3, step2, step, hhold]; simp
-  have f7 : x7.s.r 11 = BitVec.ofNat 64 (v + 2) ∧ (∀ j, j ≠ 11 → x7.s.r j = x6.s.r j) ∧ x7.h = x6.h ∧ x7.hb = x6.hb ∧ x7.sp = x6.sp ∧ x7.s.stk = x6.s.stk ∧ x7.s.lr = x6.s.lr := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hx7, step3, St.set, f6.1, f5.1, hr9', hr11']
-    · apply BitVec.eq_of_toNat_eq
-      simp [BitVec.toNat_add, BitVec.toNat_ofNat]
-      omega
-    · intro j h h'; exact absurd h' h
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := stkPre_ok sh hsh P (b + 11) x7 (fun k z hk => by
-    have := hP4 k z hk; rw [hl1, hm] at this; simpa [Nat.add_assoc] using this) p7
-  have hx7r : ∀ j, j ≠ 11 → x7.s.r j = y0.s.r j := fun j hj => by rw [f7.2.1 j hj, f6.1, f5.1]
-  have e7 : x7.sp = x.sp ∧ x7.h = x.h ∧ x7.hb = x.hb ∧ x7.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by
+  have g5 : Steps3 P y0 x5 := by rw [hx5]; exact go1 _ _ (by omega) (by simpa using q0)
+  have g6 : Steps3 P x5 x6 := by rw [hx6]; exact go1 _ _ p5 (by simpa [Nat.add_assoc] using q1)
+  have r9' : x6.s.r 9 = BitVec.ofNat 64 v := by rw [f6.1, f5.1, hr9']
+  have r11' : x6.s.r 11 = BitVec.ofInt 64 2 := by rw [f6.1, f5.1, hr11']
+  have p7 : x7.s.pc = b + 12 := by rw [hx7]; simp [bb, step3, step2, step, p6]
+  have g7 : Steps3 P x6 x7 := by rw [hx7]; exact go1 _ _ p6 (by simpa [Nat.add_assoc] using q3)
+  have f7 : x7.s.r 9 = x6.s.r 9 ∧ x7.s.r 11 = x6.s.r 11 ∧ x7.h = x6.h ∧ x7.hb = x6.hb ∧ x7.sp = x6.sp ∧ x7.s.stk = x6.s.stk ∧ x7.s.lr = x6.s.lr ∧ x7.c = x6.c ∧
+      (∀ j, j ≠ 16 → x7.s.r j = x6.s.r j) := by
+    rw [hx7]; simp [bb, step3, step2, step, St.set]; intro j hj; simp [hj]
+  have hvv : v + 2 < 2 ^ 64 := by omega
+  have hsum : (BitVec.ofNat 64 v + BitVec.ofInt 64 2 : W) = BitVec.ofNat 64 (v + 2) := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_add, ofInt2, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]
+  have hsum2 : (2#64 + BitVec.ofNat 64 v : W) = BitVec.ofNat 64 (v + 2) := by
+    apply BitVec.eq_of_toNat_eq
+    have h2 : (2#64 : W).toNat = 2 := by decide
+    rw [BitVec.toNat_add, h2, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]
+    omega
+  have hnc : ¬ (2 ^ 64 ≤ (BitVec.ofNat 64 v : W).toNat + (BitVec.ofInt 64 2 : W).toNat) := by
+    rw [ofInt2, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : v < 2 ^ 64)]; omega
+  have p8 : x8.s.pc = b + 13 := by rw [hx8]; simp [step3, p7]
+  have g8 : Steps3 P x7 x8 := by rw [hx8]; exact go1 _ _ p7 (by simpa [Nat.add_assoc] using q4)
+  have c8 : x8.c = false := by
+    rw [hx8]; simp only [step3]
+    rw [f7.2.1, r11', f7.1, r9']
+    have hm : v % 2 ^ 64 = v := Nat.mod_eq_of_lt (by omega)
+    simp [hm]; omega
+  have r8_11 : x8.s.r 11 = BitVec.ofNat 64 (v + 2) := by
+    rw [hx8]; simp [step3, St.set, f7.2.1, r11', f7.1, r9', hsum, hsum2]
+  have f8 : x8.s.r 9 = BitVec.ofNat 64 v ∧ x8.h = x7.h ∧ x8.hb = x7.hb ∧ x8.sp = x7.sp ∧ x8.s.stk = x7.s.stk ∧ x8.s.lr = x7.s.lr ∧
+      (∀ j, j ≠ 11 → x8.s.r j = x7.s.r j) := by
+    rw [hx8]; simp [step3, St.set, f7.1, r9']; intro j hj; simp [hj]
+  have p9 : x9.s.pc = b + 14 := by rw [hx9]; simp [step3, c8, p8]
+  have g9 : Steps3 P x8 x9 := by rw [hx9]; exact go1 _ _ p8 (by simpa [Nat.add_assoc] using q5)
+  have f9 : x9.s = { x8.s with pc := x8.s.pc + 1 } ∧ x9.h = x8.h ∧ x9.hb = x8.hb ∧ x9.sp = x8.sp ∧ x9.c = x8.c := by
+    rw [hx9]; simp [step3, c8]
+  have sh40 : (BitVec.ofNat 64 (v + 2) >>> 40 : W) = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; simp [BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt hvv]; omega
+  have p10 : x10.s.pc = b + 15 := by rw [hx10]; simp [step3, f9.1, p8]
+  have g10 : Steps3 P x9 x10 := by rw [hx10]; exact go1 _ _ p9 (by simpa [Nat.add_assoc] using q6)
+  have r10_9 : x10.s.r 9 = 0 := by
+    rw [hx10]; simp [step3, St.set, f9.1, r8_11, sh40]
+  have p11 : x11.s.pc = b + 16 := by rw [hx11]; simp [step3, r10_9, p10]
+  have g11 : Steps3 P x10 x11 := by rw [hx11]; exact go1 _ _ p10 (by simpa [Nat.add_assoc] using q7)
+  have f10 : x10.s.r 11 = x9.s.r 11 ∧ (∀ j, j ≠ 9 → x10.s.r j = x9.s.r j) ∧ x10.h = x9.h ∧ x10.hb = x9.hb ∧ x10.sp = x9.sp ∧ x10.s.stk = x9.s.stk := by
+    rw [hx10]; simp [step3, St.set]; intro j hj; simp [hj]
+  have f11 : x11.s.r = x10.s.r ∧ x11.h = x10.h ∧ x11.hb = x10.hb ∧ x11.sp = x10.sp ∧ x11.s.stk = x10.s.stk := by
+    rw [hx11]; simp [step3, r10_9]
+  have r11fin : x11.s.r 11 = BitVec.ofNat 64 (v + 2) := by rw [f11.1, f10.1, f9.1]; simpa using r8_11
+  have rj : ∀ j, j ≠ 9 → j ≠ 11 → j ≠ 16 → x11.s.r j = y0.s.r j := fun j h9 h11 h16 => by
+    rw [f11.1, f10.2.1 j h9, f9.1]; simp only []
+    rw [f8.2.2.2.2.2.2 j h11, f7.2.2.2.2.2.2.2.2 j h16, f6.1, f5.1]
+  have e11 : x11.sp = x.sp ∧ x11.h = x.h ∧ x11.hb = x.hb ∧ x11.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by
     refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [f7.2.2.2.2.1, f6.2.2.2.1, f5.2.2.2.1, hs1]
-    · rw [f7.2.2.1, f6.2.1, f5.2.1, hh1]
-    · rw [f7.2.2.2.1, f6.2.2.1, f5.2.2.1, hb1]
-    · rw [f7.2.2.2.2.2.1, f6.2.2.2.2.1, f5.2.2.2.2.1, hk1]
-  refine ⟨runB (stkPreL sh) x7, g1.trans (g5.trans (g6.trans (g7.trans a1))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [f11.2.2.2.1, f10.2.2.2.2.1, f9.2.2.2.1, f8.2.2.2.1, f7.2.2.2.2.1, f6.2.2.2.1, f5.2.2.2.1, hs1]
+    · rw [f11.2.1, f10.2.2.1, f9.2.1, f8.2.1, f7.2.2.1, f6.2.1, f5.2.1, hh1]
+    · rw [f11.2.2.1, f10.2.2.2.1, f9.2.2.1, f8.2.2.1, f7.2.2.2.1, f6.2.2.1, f5.2.2.1, hb1]
+    · rw [f11.2.2.2.2, f10.2.2.2.2.2, f9.1, f8.2.2.2.2.1, f7.2.2.2.2.2.1, f6.2.2.2.2.1, f5.2.2.2.2.1, hk1]
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := stkPre_ok sh hsh P (b + 16) x11 (fun k z hk => by
+    have := hP4 k z hk; rw [hl1, hm] at this; simpa [Nat.add_assoc] using this) p11
+  refine ⟨runB (stkPreL sh) x11, g1.trans (g5.trans (g6.trans (g7.trans (g8.trans (g9.trans (g10.trans (g11.trans a1))))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [a2]
-  · rw [a7 0 (by decide) (by decide) (by decide), hx7r 0 (by decide), hr0']
-  · rw [a4, f7.1, e7.1]
-  · rw [a5, f7.1]
-  · rw [a3, f7.1, e7.1]
-  · rw [a10, e7.2.2.1]
-  · rw [a9, e7.2.1]
-  · rw [a11, e7.2.2.2]
-  · rw [a7 29 (by decide) (by decide) (by decide), hx7r 29 (by decide), hr29']
+  · rw [a7 0 (by decide) (by decide) (by decide), rj 0 (by decide) (by decide) (by decide), hr0']
+  · rw [a4, r11fin, e11.1]
+  · rw [a5, r11fin]
+  · rw [a3, r11fin, e11.1]
+  · rw [a10, e11.2.2.1]
+  · rw [a9, e11.2.1]
+  · rw [a11, e11.2.2.2]
+  · rw [a7 29 (by decide) (by decide) (by decide), rj 29 (by decide) (by decide) (by decide), hr29']
 
 
-theorem hHead_len (sh : Nat) : (hHead sh).length = 17 := by simp [hHead, hL1, hMid, stkPreL]
 
-theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
-    (hP : ∀ k z, (hCode sh t)[k]? = some z → P[b + k]? = some z)
-    (ht : (Int.ofNat (b + 17) + t).toNat = g)
+
+def hCodeG (sh : Nat) (t : Int) : Array I3 := (hHeadG sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ hTail.toArray))
+
+theorem hHeadG_len (sh : Nat) : (hHeadG sh).length = 22 := by simp [hHeadG, hL1G, hMidG, stkPreL]
+
+theorem hCallerG_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ k z, (hCodeG sh t)[k]? = some z → P[b + k]? = some z)
+    (ht : (Int.ofNat (b + 22) + t).toNat = g)
     (hG : ∀ k z, (fnFrame gPre (gBodyAll sh))[k]? = some z → P[g + k]? = some z)
     (hpc : x.s.pc = b) (hr0 : x.s.r 0 = BitVec.ofNat 64 v)
     (hroom : (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat + 2 ^ sh ≤ x.sp.toNat) (hsp : x.sp.toNat ≤ 2 ^ 60)
@@ -13343,12 +13558,13 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
     ∃ z : HSt, Steps3 P x z ∧ z.s.pc = x.s.lr ∧ z.s.r 0 = BitVec.ofNat 64 (v + 1) ∧ z.sp = z.s.r 29 ∧
       z.s.stk = x.s.stk ∧ z.s.m = x.s.m := by
   obtain ⟨hPh, hPr⟩ := hP_split hP
-  obtain ⟨hPb, hPt⟩ := hP_split hPr
-  have hhs : (hHead sh).toArray.size = 17 := by simp [hHead_len]
-  have hPh' : ∀ k z, (hHead sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
-  have hbl : P[b + 17]? = some (I3.base (I2.bl t)) := by
+  obtain ⟨hPb, hPst⟩ := hP_split hPr
+  obtain ⟨hPs, hPt⟩ := hP_split hPst
+  have hhs : (hHeadG sh).toArray.size = 22 := by simp [hHeadG_len]
+  have hPh' : ∀ k z, (hHeadG sh)[k]? = some z → P[b + k]? = some z := fun k z hk => hPh k z (by simpa using hk)
+  have hbl : P[b + 22]? = some (I3.base (I2.bl t)) := by
     have := hPb 0 (I3.base (I2.bl t)) (by simp); rw [hhs] at this; simpa using this
-  obtain ⟨x4, g4, p4, r04, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefix_ok sh hsh v hv P b x hPh' hpc hr0
+  obtain ⟨x4, g4, p4, r04, r84, r154, sp4, hb4, h4, k4, r294⟩ := hPrefixG_ok sh hsh v hv P b x hPh' hpc hr0
   have hB := (gK_all sh g hsh v (by omega)).1
   have hbyt : (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat < 2 ^ 64 := (stkBytes sh (BitVec.ofNat 64 (v + 2))).isLt
   have hd : (x.sp - stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat = x.sp.toNat - (stkBytes sh (BitVec.ofNat 64 (v + 2))).toNat := by
@@ -13365,28 +13581,39 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
     rw [r84, hd]
     apply gPr_of sh v _ (by omega)
     omega
-  obtain ⟨z, gz, pz, r1z, mz, hz, spz, kz⟩ := g_call_ok sh g v hsh (by omega) hB t P (b + 17) hG hbl ht x4 p4 r04 hPr4
+  obtain ⟨zc, gzc, pzc, r1z0, mzc, hzc, spzc, kzc⟩ := g_call_ok sh g v hsh (by omega) hB t P (b + 22) hG hbl ht x4 p4 r04 hPr4
     (by rw [hb4]; exact hsr) (by rw [r154]; simp [BitVec.toNat_ofNat]; omega)
-  have hTl : ∀ k z', hTail[k]? = some z' → P[b + 17 + 1 + k]? = some z' := fun k z' hk => by
+  have sk_at : P[b + 23]? = some (bb (I.b 3)) := by
+    have := hPs 0 (bb (I.b 3)) (by simp [stkSkipL]); rw [hhs] at this; simpa using this
+  obtain ⟨z, hzd⟩ : ∃ z, z = step3 (bb (I.b 3)) zc := ⟨_, rfl⟩
+  have gz : Steps3 P x4 z := gzc.trans (by rw [hzd]; exact go1 _ _ pzc sk_at)
+  have pz : z.s.pc = b + 26 := by simp [hzd, bb, step3, step2, step, pzc]
+  have zs : z.s = { zc.s with pc := zc.s.pc + 3 } := by rw [hzd]; simp [bb, step3, step2, step]
+  have r1z : (z.s.r 1).toNat = v + 1 := by rw [zs]; exact r1z0
+  have mz : z.s.m = x4.s.m := by rw [zs]; exact mzc
+  have hz : z.h = x4.h := by rw [hzd]; simp [bb, step3, step2, step, hzc]
+  have spz : z.sp = x4.sp := by rw [hzd]; simp [bb, step3, step2, step, spzc]
+  have kz : z.s.stk = x4.s.stk := by rw [zs]; exact kzc
+  have hTl : ∀ k z', hTail[k]? = some z' → P[b + 22 + 1 + 3 + k]? = some z' := fun k z' hk => by
     have := hPt k z' (by simpa using hk); rw [hhs] at this
-    simpa [Nat.add_assoc] using this
-  have t0 : P[b + 18]? = some (bb (I.mov 9 0)) := by simpa using hTl 0 _ (by simp [hTail])
-  have t1 : P[b + 19]? = some (bb (I.mov 0 1)) := by simpa using hTl 1 _ (by simp [hTail])
-  have t2 : P[b + 20]? = some (I3.spMov 29) := by simpa using hTl 2 _ (by simp [hTail])
-  have t3 : P[b + 21]? = some (I3.base I2.leave) := by simpa using hTl 3 _ (by simp [hTail])
-  have t4 : P[b + 22]? = some (I3.base I2.ret) := by simpa using hTl 4 _ (by simp [hTail])
+    simpa [Nat.add_assoc, stkSkipL] using this
+  have t0 : P[b + 26]? = some (bb (I.mov 9 0)) := by simpa using hTl 0 _ (by simp [hTail])
+  have t1 : P[b + 27]? = some (bb (I.mov 0 1)) := by simpa using hTl 1 _ (by simp [hTail])
+  have t2 : P[b + 28]? = some (I3.spMov 29) := by simpa using hTl 2 _ (by simp [hTail])
+  have t3 : P[b + 29]? = some (I3.base I2.leave) := by simpa using hTl 3 _ (by simp [hTail])
+  have t4 : P[b + 30]? = some (I3.base I2.ret) := by simpa using hTl 4 _ (by simp [hTail])
   obtain ⟨z1, hz1⟩ : ∃ y, y = step3 (bb (I.mov 9 0)) z := ⟨_, rfl⟩
   obtain ⟨z2, hz2⟩ : ∃ y, y = step3 (bb (I.mov 0 1)) z1 := ⟨_, rfl⟩
   obtain ⟨z3, hz3⟩ : ∃ y, y = step3 (I3.spMov 29) z2 := ⟨_, rfl⟩
   obtain ⟨z4, hz4⟩ : ∃ y, y = step3 (I3.base I2.leave) z3 := ⟨_, rfl⟩
   obtain ⟨z5, hz5⟩ : ∃ y, y = step3 (I3.base I2.ret) z4 := ⟨_, rfl⟩
-  have pz1 : z1.s.pc = b + 19 := by simp [hz1, bb, step3, step2, step, pz]
-  have pz2 : z2.s.pc = b + 20 := by simp [hz2, bb, step3, step2, step, pz1]
-  have pz3 : z3.s.pc = b + 21 := by simp [hz3, step3, pz2]
+  have pz1 : z1.s.pc = b + 27 := by simp [hz1, bb, step3, step2, step, pz]
+  have pz2 : z2.s.pc = b + 28 := by simp [hz2, bb, step3, step2, step, pz1]
+  have pz3 : z3.s.pc = b + 29 := by simp [hz3, step3, pz2]
   have kz' : z.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by rw [kz, k4]
   have kz2 : z2.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by simp [hz2, hz1, bb, step3, step2, step, kz']
   have kz3 : z3.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by simp [hz3, hz2, hz1, bb, step3, step2, step, kz']
-  have pz4 : z4.s.pc = b + 22 := by simp [hz4, step3, step2, kz3, pz3]
+  have pz4 : z4.s.pc = b + 30 := by simp [hz4, step3, step2, kz3, pz3]
   have lz4 : z4.s.lr = x.s.lr := by simp [hz4, step3, step2, kz3]
   have s0 : Steps3 P z z1 := by rw [hz1]; exact go1 _ _ pz t0
   have s1 : Steps3 P z1 z2 := by rw [hz2]; exact go1 _ _ pz1 t1
@@ -13409,27 +13636,29 @@ theorem hCaller_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2) (hv : v < 2 ^ 20) (t
   · simp [hz5, step3, step2, m4]
 
 
-#print axioms hCaller_ok
+
+
+#print axioms hCallerG_ok
 
 
 /-! ### プログラム全体の合流(`h` を呼ぶ関数から `g` まで、前提なし)
 
-`hCaller_ok` の前提を、具体の配置 `hP0`(`h` の枠 + `g` の枠、`bl g` の距離 6)と初期状態 `hx0`(`x0 = n`・`sp = 2^40`・0 番地にリテラル)から全部出す(`exCaller_finalN` の兄弟)。 -/
+`hCaller_ok` の前提を、具体の配置 `hP0`(`h` の枠 + `g` の枠、`bl g` の距離 9)と初期状態 `hx0`(`x0 = n`・`sp = 2^40`・0 番地にリテラル)から全部出す(`exCaller_finalN` の兄弟)。 -/
 
-/-- `h` を呼ぶプログラム全体の命令列(`h` の枠 + `g` の枠。`bl g` の距離は 23 - 17 = 6) -/
-def hP0 (sh : Nat) : Array I3 := hCode sh 6 ++ fnFrame gPre (gBodyAll sh)
+/-- `h` を呼ぶプログラム全体の命令列(`h` の枠 + `g` の枠。`bl g` の距離は 31 - 22 = 9) -/
+def hP0 (sh : Nat) : Array I3 := hCodeG sh 9 ++ fnFrame gPre (gBodyAll sh)
 
 /-- 初期状態: `x0 = n`・スタックポインタ `2^40`・ヒープの 0 番地にリテラルのバイト -/
 def hx0 (n : Nat) : HSt :=
   { s := { r := fun j => if j = 0 then BitVec.ofNat 64 n else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := 0, stk := [] },
     h := fun _ => 0, sp := BitVec.ofNat 64 (2 ^ 40), c := false, hb := gLitHb }
 
-theorem hCode_size (sh : Nat) (t : Int) : (hCode sh t).size = 23 := by
-  simp [hCode, hHead, hL1, hMid, stkPreL, hTail]
+theorem hCode_size (sh : Nat) (t : Int) : (hCodeG sh t).size = 31 := by
+  simp [hCodeG, hHeadG, hL1G, hMidG, stkPreL, stkSkipL, hTail]
 
 theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
     ∃ z : HSt, Steps3 (hP0 sh) (hx0 n) z ∧ z.s.pc = 0 ∧ z.s.r 0 = BitVec.ofNat 64 (n + 1) ∧ z.sp = z.s.r 29 := by
-  have hs : (hCode sh 6).size = 23 := hCode_size sh 6
+  have hs : (hCodeG sh 9).size = 31 := hCode_size sh 9
   have hsp : (hx0 n).sp.toNat = 2 ^ 40 := by
     simp [hx0, BitVec.toNat_ofNat]
   have hw : (2:Nat) ^ sh ≤ 4 := by rcases hsh with rfl | rfl <;> decide
@@ -13438,9 +13667,9 @@ theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2) (hn : n < 2 ^ 20) :
     have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
     have : (2:Nat) ^ 20 * 4 + 8 + 15 < 2 ^ 64 := by decide
     omega)
-  obtain ⟨z, g, p, r, s, -⟩ := hCaller_ok sh 23 n hsh hn 6 (hP0 sh) 0 (hx0 n)
+  obtain ⟨z, g, p, r, s, -⟩ := hCallerG_ok sh 31 n hsh hn 9 (hP0 sh) 0 (hx0 n)
     (fun k z hk => by
-      have hl : k < 23 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
+      have hl : k < 31 := by obtain ⟨h, _⟩ := Array.getElem?_eq_some_iff.mp hk; omega
       simp only [hP0, Nat.zero_add]; rw [Array.getElem?_append_left (by omega)]; exact hk)
     (by simp)
     (fun k z hk => by
