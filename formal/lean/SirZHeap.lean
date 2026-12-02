@@ -9233,8 +9233,8 @@ theorem stkItem_ok (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (tot rp rl : Nat) (t : I
     have := hPskip 0 (bb (I.b 3)) (by simp [stkSkipL])
     simpa [Nat.add_assoc, stkPreL] using this
   obtain ⟨v', hv'⟩ : ∃ v', v' = step3 (bb (I.b 3)) v := ⟨_, rfl⟩
-  have g_sk : Steps3 P v v' := by rw [hv']; exact go1 _ _ pv sk_at (Steps3.refl _)
-  have pv' : v'.s.pc = b + a.size + 10 := by rw [hv']; simp [bb, step3, step2, step, pv]; omega
+  have g_sk : Steps3 P v v' := by rw [hv']; exact go1 _ _ pv sk_at
+  have pv' : v'.s.pc = b + a.size + 10 := by rw [hv']; simp [bb, step3, step2, step, pv]
   have vr : v'.s.r = v.s.r := by rw [hv']; simp [bb, step3, step2, step]
   have vm : v'.s.m = v.s.m := by rw [hv']; simp [bb, step3, step2, step]
   have vsp : v'.sp = v.sp := by rw [hv']; simp [bb, step3, step2, step]
@@ -11410,10 +11410,10 @@ theorem tw_str_const (V0 V1 : W) : ∀ items : List BIt, (∀ it ∈ items, ∃ 
 `stkFn_ok` の `hd`・`hlen0`・`hBmax0`(`Bmax = 2^52 + 15`)は、入力の長さ `V1` に対する 1 つの条件 `V1 × n < 2^50`(と `n < 2^50`)だけから出る -/
 theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall) (n : Nat) (V0 V1 : W) (e : Nat)
     (hit : ∀ it ∈ c.G.items, ∃ ld, it = BIt.str ld V0 V1) (hn : c.G.items.length = n) (hd : c.d = n) (hel : c.els = [e])
-    (hV : mEff c.p c.q c.u c.v x0 e = V1) (hn50 : n < 2 ^ 50) (hb : V1.toNat * n < 2 ^ 50) :
-    c.d < 2 ^ 50 ∧
+    (hV : mEff c.p c.q c.u c.v x0 e = V1) (hn50 : n < 2 ^ 40) (hb : V1.toNat * n < 2 ^ 40) :
+    c.d < 2 ^ 40 ∧
     (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
-      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) ∧
+      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 40) ∧
     c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ 2 ^ 52 + 15 := by
   have hs : (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum = V1.toNat := by
     simp [hel, hV]
@@ -11422,8 +11422,8 @@ theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2) (x0 : HSt) (c : SCall
   have hm : n * V1.toNat = V1.toNat * n := Nat.mul_comm _ _
   refine ⟨by omega, ⟨by rw [ht, hn, hm]; exact Nat.le_refl _, by omega⟩, ?_⟩
   have h2 : 2 ^ sh ≤ 4 := by rcases hsh with h | h <;> subst h <;> decide
-  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 50 * 4 := Nat.mul_le_mul (by omega) h2
-  have : (2 : Nat) ^ 52 = 2 ^ 50 * 4 := by decide
+  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul (by omega) h2
+  have : (2 : Nat) ^ 40 * 4 ≤ 2 ^ 52 := by decide
   omega
 
 /-- 置き場を取る道の関数全体(呼びの列 `cs`): 実引数・上界・`bl`・結果の読み取りを `stkBuildCode` で組み立て、`mov sp, x29` で置き場を捨てるまで。
@@ -11463,9 +11463,9 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     (hG : ∀ c ∈ cs, c.isVar = false → ∀ k z, (fnFrame c.G.pre (c.G.body sh))[k]? = some z → P[c.g + k]? = some z)
     (hg' : ∀ c ∈ cs, c.isVar = false → ∀ b, (∀ k z, (stkCntBlk sh tot c.rp c.rl c.t c.args)[k]? = some z → P[b + k]? = some z) →
       (Int.ofNat (b + c.args.size + 6) + c.t).toNat = c.g)
-    (hd : ∀ c ∈ cs, c.isVar = false → c.d < 2 ^ 50)
+    (hd : ∀ c ∈ cs, c.isVar = false → c.d < 2 ^ 40)
     (hlen0 : ∀ c ∈ cs, c.isVar = false → tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧
-      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50)
+      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 40)
     (hBmax0 : ∀ c ∈ cs, c.isVar = false → c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ sh + 15 ≤ Bmax)
     (hroom0 : K + cs.length * Bmax ≤ x0.sp.toNat)
     (hFrK : ∀ c ∈ cs, c.isVar = false → ∀ k, c.Fr k → k < K)
@@ -11492,9 +11492,9 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
     · rfl
     · have := (hchrV c hc h).1; rw [hv] at this; exact absurd this (by simp)
   have hBmax : ∀ c ∈ cs, c.isVar = false → c.B sh x0 ≤ Bmax := fun c hc hv =>
-    Nat.le_trans (B_le_of sh hsh x0 c (hd c hc hv) (hlen0 c hc hv).2) (hBmax0 c hc hv)
+    Nat.le_trans (B_le_of sh hsh x0 c (Nat.lt_trans (hd c hc hv) (by decide)) (Nat.lt_trans (hlen0 c hc hv).2 (by decide))) (hBmax0 c hc hv)
   have hovf0 : ∀ c ∈ cs, c.isVar = false → (ringW (mEff c.p c.q c.u c.v x0) c.d c.els 0).toNat * 2 ^ sh + 15 < 2 ^ 64 :=
-    fun c hc hv => hovf0_of _ _ _ _ hsh (hd c hc hv) (hlen0 c hc hv).2
+    fun c hc hv => hovf0_of _ _ _ _ hsh (Nat.lt_trans (hd c hc hv) (by decide)) (Nat.lt_trans (hlen0 c hc hv).2 (by decide))
   have hndG : ∀ c ∈ cs, ∀ c' ∈ cs, c.item ≠ c'.item → (c.item.cw ∨ c'.item.cw) →
       c.rp ≠ c'.rp ∧ c.rp ≠ c'.rl ∧ c.rl ≠ c'.rp ∧ c.rl ≠ c'.rl := by
     intro c hc c' hc' hne hcw
@@ -12239,13 +12239,13 @@ theorem sub_iff_lt (A P : Array I3) (b : Nat) :
         rw [this] at hz; exact absurd hz (by simp)
     rw [h k hk]; exact hz
 
-/-- 具体の呼び元: `g = 52` に再帰する関数の枠を置き、深さ `n = 2` で 1 回呼ぶ。セルは 20〜30、`bl` の相対距離は `t = 33` -/
-def cl0 : SCall := exCall 52 2 24 25 26 27 28 29 30 33
+/-- 具体の呼び元: `g = 61` に再帰する関数の枠を置き、深さ `n = 2` で 1 回呼ぶ。セルは 20〜30、`bl` の相対距離は `t = 36` -/
+def cl0 : SCall := exCall 61 2 24 25 26 27 28 29 30 36
 
 def code0 : Array I3 :=
   stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [cl0.item]) (stkWrCode 0 21 [cl0.item])
 
-/-- 具体の全体の並び: 関数の本体のコード、`mov sp, x29`、再帰する関数の枠(位置 `52`) -/
+/-- 具体の全体の並び: 関数の本体のコード、`mov sp, x29`、再帰する関数の枠(位置 `61`) -/
 def P0 : Array I3 := code0 ++ #[I3.spMov 29] ++ fnFrame exPre exBody
 
 /-- 具体の配置で、`exCaller_ok` の配置の仮定を全部埋めた。残るのは入力のセルの値・置き場の余地・開始位置だけ -/
@@ -12259,22 +12259,22 @@ theorem exCaller_closed (x0 : HSt) (K : Nat)
       (sumN y.s.m ([cl0].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([cl0].map SCall.item) ∧
         (∀ j, j < sumN y.s.m ([cl0].map SCall.item) * 1 → (([cl0].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
       ((y.s.m 23).toNat < sumN y.s.m ([cl0].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
-  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P0[52 + k]? = some z := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → P0[61 + k]? = some z := by
     rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
   have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item)))[k]? = some z → P0[0 + k]? = some z := by
     rw [sub_iff_lt]; unfold P0 code0 cl0; decide +kernel
   have hE : P0[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([cl0].map SCall.item)) (stkWrCode 0 21 ([cl0].map SCall.item))).size]? = some (I3.spMov 29) := by
     unfold P0 code0 cl0; decide +kernel
-  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
-      (∀ k z, (condCall exL exInner)[k]? = some z → P0[b' + k]? = some z) → b' = 79 := by
+  have hu1 : ∀ b', 61 + 1 + exPre.size ≤ b' → b' < 61 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → P0[b' + k]? = some z) → b' = 88 := by
     intro b' h1 h2 h
     rw [sub_iff_lt] at h
-    have key : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+    have key : ∀ b', b' < 110 → 66 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 88 := by
       unfold P0 code0 cl0; decide +kernel
     have hB : exBody.size = 40 := by decide
     have hPr : exPre.size = 4 := by decide
     exact key b' (by omega) (by omega) h
-  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 cl0.args)[k]? = some z → P0[b' + k]? = some z) → b' = 2 := by
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 36 cl0.args)[k]? = some z → P0[b' + k]? = some z) → b' = 2 := by
     intro b' h
     rw [sub_iff_lt] at h
     have hb : b' < P0.size := by
@@ -12285,12 +12285,12 @@ theorem exCaller_closed (x0 : HSt) (K : Nat)
         rw [this] at h0
         unfold cl0 at h0
         simp [stkCntBlk, stkPreL, exCall, SCall.args] at h0
-    have key : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 cl0.args).size → P0[b' + k]? = (stkCntBlk 0 20 29 30 33 cl0.args)[k]?) → b' = 2 := by
+    have key : ∀ b', b' < 130 → (∀ k, k < (stkCntBlk 0 20 29 30 36 cl0.args).size → P0[b' + k]? = (stkCntBlk 0 20 29 30 36 cl0.args)[k]?) → b' = 2 := by
       unfold P0 code0 cl0; decide +kernel
-    exact key b' (by have : P0.size = 99 := by unfold P0 code0 cl0; decide +kernel
+    exact key b' (by have : P0.size = 108 := by unfold P0 code0 cl0; decide +kernel
                      omega) h
-  refine exCaller_ok 52 2 (by decide) 20 21 22 23 24 25 26 27 28 29 30 33 [cl0] rfl (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ P0 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
+  refine exCaller_ok 61 2 (by decide) 20 21 22 23 24 25 26 27 28 29 30 36 [cl0] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ P0 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 88 (by decide +kernel) hu1 2
     (by decide +kernel) hu2 hP hE hpc
   · intro j hj; omega
   · intro k hk; omega
@@ -12317,12 +12317,12 @@ theorem exCaller_final :
 機械語 `Pn n` は `n` で位置 10 の `movi 10 (n+1)` だけが `P0`(= `Pn 2`)と違う。`codeN n = 先頭 2 命令 ++ args ++ 尾`(`args` は 1 回だけ現れる)から、各位置の一致を出し、
 配置の仮定(`hF`・`hP`・`hE`・`huniq1`・`huniq2`)を `n` に依らず埋める。一意性は位置 10 と `args` の位置 8 を無視した有限の確認(`key1`・`key2`)に落とす。 -/
 
-def clN (n : Nat) : SCall := exCall 52 n 24 25 26 27 28 29 30 33
+def clN (n : Nat) : SCall := exCall 61 n 24 25 26 27 28 29 30 36
 def codeN (n : Nat) : Array I3 :=
   stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 [(clN n).item]) (stkWrCode 0 21 [(clN n).item])
 def xN (n : Nat) : I3 := bb (I.movi 10 ((n : Int) + 1))
 def codeT : Array I3 :=
-  (stkPreL 0 ++ [I3.base (I2.bl 33)]).toArray ++
+  (stkPreL 0 ++ [I3.base (I2.bl 36)] ++ stkSkipL).toArray ++
     ((stkPostL 29 30).toArray ++
       (stkCntTail 20 ++
         (#[bb (I.ldr 9 20), bb (I.ldr 10 23), I3.cmpH 9 10,
@@ -12334,71 +12334,71 @@ def codeT : Array I3 :=
 theorem codeN_eq (n : Nat) : codeN n = #[bb (I.movi 9 0), bb (I.str 9 20)] ++ ((clN n).args ++ codeT) := by
   unfold codeN stkBuildCode stkCntCode stkWrCode codeT
   simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
-theorem args_get (n j : Nat) (hj : j ≠ 8) : (clN n).args[j]? = (clN 2).args[j]? := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
+theorem args_get (n j : Nat) (hj : j ≠ 9) : (clN n).args[j]? = (clN 2).args[j]? := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL]
   rcases Nat.lt_or_ge j 11 with h | h
-  · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 9 ∨ j = 10 := by omega
-    rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
+  · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 := by omega
+    rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-theorem args_size (n : Nat) : (clN n).args.size = 11 := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI]
-theorem args_8 (n : Nat) : (clN n).args[8]? = some (xN n) := by
-  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndI, xN]
+theorem args_size (n : Nat) : (clN n).args.size = 17 := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL]
+theorem args_9 (n : Nat) : (clN n).args[9]? = some (xN n) := by
+  simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL, xN]
 
 theorem codeN_size (n : Nat) : (codeN n).size = (codeN 2).size := by
   rw [codeN_eq, codeN_eq]; simp [args_size]
-theorem codeN_get (n k : Nat) (hk : k ≠ 10) : (codeN n)[k]? = (codeN 2)[k]? := by
+theorem codeN_get (n k : Nat) (hk : k ≠ 11) : (codeN n)[k]? = (codeN 2)[k]? := by
   rw [codeN_eq, codeN_eq]
   simp only [Array.getElem?_append, args_size]
   by_cases h1 : k < 2
   · simp [h1]
-  · by_cases h2 : k - 2 < 11
+  · by_cases h2 : k - 2 < 17
     · simp [h1, h2]; exact args_get n (k - 2) (by omega)
     · simp [h1, h2]
-theorem codeN_10 (n : Nat) : (codeN n)[10]? = some (xN n) := by
+theorem codeN_10 (n : Nat) : (codeN n)[11]? = some (xN n) := by
   rw [codeN_eq]
   simp only [Array.getElem?_append, args_size]
-  have := args_8 n
+  have := args_9 n
   simpa using this
 
 def Pn (n : Nat) : Array I3 := codeN n ++ #[I3.spMov 29] ++ fnFrame exPre exBody
 theorem Pn2 : Pn 2 = P0 := rfl
-theorem codeN_size51 (n : Nat) : (codeN n).size = 51 := by
+theorem codeN_size60 (n : Nat) : (codeN n).size = 60 := by
   rw [codeN_size]; decide +kernel
-theorem Pn_get (n k : Nat) (hk : k ≠ 10) : (Pn n)[k]? = P0[k]? := by
+theorem Pn_get (n k : Nat) (hk : k ≠ 11) : (Pn n)[k]? = P0[k]? := by
   rw [← Pn2]; unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
-  by_cases h : k < 51
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
+  by_cases h : k < 60
   · simp [h]; exact codeN_get n k hk
   · simp [h]
-theorem Pn_10 (n : Nat) : (Pn n)[10]? = some (xN n) := by
+theorem Pn_10 (n : Nat) : (Pn n)[11]? = some (xN n) := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simpa using codeN_10 n
-theorem Pn_size (n : Nat) : (Pn n).size = 99 := by
-  unfold Pn; simp [codeN_size51]; decide +kernel
+theorem Pn_size (n : Nat) : (Pn n).size = 108 := by
+  unfold Pn; simp [codeN_size60]; decide +kernel
 theorem Pn_code (n k : Nat) (z : I3) (h : (codeN n)[k]? = some z) : (Pn n)[k]? = some z := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
-  have : k < 51 := by
-    have := (Array.getElem?_eq_some_iff.mp h).1; have := codeN_size51 n; omega
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
+  have : k < 60 := by
+    have := (Array.getElem?_eq_some_iff.mp h).1; have := codeN_size60 n; omega
   simpa [this] using h
-theorem Pn_sp (n : Nat) : (Pn n)[51]? = some (I3.spMov 29) := by
+theorem Pn_sp (n : Nat) : (Pn n)[60]? = some (I3.spMov 29) := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simp
-theorem Pn_frame (n k : Nat) : (Pn n)[52 + k]? = (fnFrame exPre exBody)[k]? := by
+theorem Pn_frame (n k : Nat) : (Pn n)[61 + k]? = (fnFrame exPre exBody)[k]? := by
   unfold Pn
-  simp only [Array.append_assoc, Array.getElem?_append, codeN_size51]
+  simp only [Array.append_assoc, Array.getElem?_append, codeN_size60]
   simp
-  rw [if_neg (by omega), if_neg (by omega), show 52 + k - 51 - 1 = k by omega]
+  rw [if_neg (by omega), if_neg (by omega), show 61 + k - 60 - 1 = k by omega]
 
-theorem key1 : ∀ b', b' < 100 → 57 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 79 := by
+theorem key1 : ∀ b', b' < 110 → 66 ≤ b' → (∀ k, k < (condCall exL exInner).size → P0[b' + k]? = (condCall exL exInner)[k]?) → b' = 88 := by
   unfold P0 code0 cl0; decide +kernel
-theorem key2 : ∀ b', b' < 120 → (∀ k, k < (stkCntBlk 0 20 29 30 33 (clN 2).args).size → (k = 8 ∨ b' + k = 10 ∨ P0[b' + k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]?)) → b' = 2 := by
+theorem key2 : ∀ b', b' < 130 → (∀ k, k < (stkCntBlk 0 20 29 30 36 (clN 2).args).size → (k = 9 ∨ b' + k = 11 ∨ P0[b' + k]? = (stkCntBlk 0 20 29 30 36 (clN 2).args)[k]?)) → b' = 2 := by
   unfold P0 code0 cl0 clN; decide +kernel
 
-theorem blk_get (n k : Nat) (hk : k ≠ 8) : (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 33 (clN 2).args)[k]? := by
+theorem blk_get (n k : Nat) (hk : k ≠ 9) : (stkCntBlk 0 20 29 30 36 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 36 (clN 2).args)[k]? := by
   simp only [stkCntBlk, Array.getElem?_append, args_size]
   by_cases h : k < 11
   · simp [h]; exact args_get n k hk
@@ -12414,28 +12414,28 @@ theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
       (sumN y.s.m ([clN n].map SCall.item) ≤ (y.s.m 23).toNat → z.s.r 0 = x0.s.m 22 ∧ (z.s.r 1).toNat = sumN y.s.m ([clN n].map SCall.item) ∧
         (∀ j, j < sumN y.s.m ([clN n].map SCall.item) * 1 → (([clN n].map SCall.ob).flatten)[j]? = some (z.hb ((x0.s.m 22).toNat + j)))) ∧
       ((y.s.m 23).toNat < sumN y.s.m ([clN n].map SCall.item) → z.s.r 0 = 0 ∧ z.s.r 1 = 0) := by
-  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → (Pn n)[52 + k]? = some z := by
+  have hF : ∀ k z, (fnFrame exPre exBody)[k]? = some z → (Pn n)[61 + k]? = some z := by
     intro k z h; rw [Pn_frame]; exact h
   have hP : ∀ k z, (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item)))[k]? = some z → (Pn n)[0 + k]? = some z := by
     intro k z h; rw [Nat.zero_add]; exact Pn_code n k z h
   have hE : (Pn n)[0 + (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size]? = some (I3.spMov 29) := by
-    have : (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size = 51 := codeN_size51 n
+    have : (stkBuildCode 0 20 21 22 23 (stkCntCode 0 20 ([clN n].map SCall.item)) (stkWrCode 0 21 ([clN n].map SCall.item))).size = 60 := codeN_size60 n
     rw [this]; exact Pn_sp n
-  have hu1 : ∀ b', 52 + 1 + exPre.size ≤ b' → b' < 52 + 1 + exPre.size + exBody.size →
-      (∀ k z, (condCall exL exInner)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 79 := by
+  have hu1 : ∀ b', 61 + 1 + exPre.size ≤ b' → b' < 61 + 1 + exPre.size + exBody.size →
+      (∀ k z, (condCall exL exInner)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 88 := by
     intro b' h1 h2 h
     rw [sub_iff_lt] at h
     have hB : exBody.size = 40 := by decide
     have hPr : exPre.size = 4 := by decide
     refine key1 b' (by omega) (by omega) (fun k hk => ?_)
     rw [← h k hk, Pn_get n _ (by omega)]
-  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 33 (clN n).args)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 2 := by
+  have hu2 : ∀ b', (∀ k z, (stkCntBlk 0 20 29 30 36 (clN n).args)[k]? = some z → (Pn n)[b' + k]? = some z) → b' = 2 := by
     intro b' h
     rw [sub_iff_lt] at h
-    have hsz : (stkCntBlk 0 20 29 30 33 (clN n).args).size = (stkCntBlk 0 20 29 30 33 (clN 2).args).size := by
+    have hsz : (stkCntBlk 0 20 29 30 36 (clN n).args).size = (stkCntBlk 0 20 29 30 36 (clN 2).args).size := by
       simp [stkCntBlk, args_size]
-    have hb : b' < 99 := by
-      rcases Nat.lt_or_ge b' 99 with hc | hc
+    have hb : b' < 108 := by
+      rcases Nat.lt_or_ge b' 108 with hc | hc
       · exact hc
       · have h0 := h 0 (by rw [hsz]; simp [stkCntBlk, stkPreL, args_size]; omega)
         have : (Pn n)[b' + 0]? = none := by
@@ -12445,15 +12445,15 @@ theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
     refine key2 b' (by omega) (fun k hk => ?_)
     by_cases h8 : k = 8
     · exact Or.inl h8
-    by_cases h10 : b' + k = 10
+    by_cases h10 : b' + k = 11
     · exact Or.inr (Or.inl h10)
     right; right
-    have hk' : k < (stkCntBlk 0 20 29 30 33 (clN n).args).size := by rw [hsz]; exact hk
+    have hk' : k < (stkCntBlk 0 20 29 30 36 (clN n).args).size := by rw [hsz]; exact hk
     rw [← Pn_get n _ h10, h k hk']
     exact blk_get n k h8
-  refine exCaller_ok 52 n hn 20 21 22 23 24 25 26 27 28 29 30 33 [clN n] rfl (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ (Pn n) 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 79 (by decide +kernel) hu1 2
-    (by rw [show (exCall 52 n 24 25 26 27 28 29 30 33).args.size = 11 from args_size n]; decide) hu2 hP hE hpc
+  refine exCaller_ok 61 n hn 20 21 22 23 24 25 26 27 28 29 30 36 [clN n] rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) ?_ (by decide) ?_ (Pn n) 0 x0 K hp0 hq0 he1 hroom hsp hdest hF 88 (by decide +kernel) hu1 2
+    (by rw [show (exCall 61 n 24 25 26 27 28 29 30 36).args.size = 17 from args_size n]; decide) hu2 hP hE hpc
   · intro j hj; omega
   · intro k hk; omega
 
