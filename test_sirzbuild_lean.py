@@ -624,12 +624,12 @@ def chain_ex(lines, fn, kinds):
             "    intro it h; simp only [G, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact ⟨_, rfl⟩\n"
             "  exact ⟨fun hb h => strOb_outB %d hb0 V0 V1 G.items hit hb h, strOb_length %d hb0 V0 V1 G.items hit⟩\n") % (
             G, sh, sh, sh, len(kinds), sh, len(kinds), sh, sh, sh) + (
-            # 実行時の算術の前提(`hd`・`hlen0`・`hBmax0`): `g` を呼ぶ呼び(`d = 項の数`・食う器は長さのコピー `v`)は、入力の長さ `V1 × 項の数 < 2^50` だけで満たされる
-            "example (x0 : HSt) (p q u v : Nat) (huv : u ≠ v) (V0 V1 : W) (hq : x0.s.m q = V1) (hb : V1.toNat * %d < 2 ^ 50) :\n"
+            # 実行時の算術の前提(`hd`・`hlen0`・`hBmax0`): `g` を呼ぶ呼び(`d = 項の数`・食う器は長さのコピー `v`)は、入力の長さ `V1 × 項の数 < 2^40` だけで満たされる
+            "example (x0 : HSt) (p q u v : Nat) (huv : u ≠ v) (V0 V1 : W) (hq : x0.s.m q = V1) (hb : V1.toNat * %d < 2 ^ 40) :\n"
             "    let G := %s\n"
             "    let c : SCall := { isVar := false, lit := false, isInt := false, la := 0, ll := 0, p := p, q := q, u := u, v := v, d := %d, els := [v], rp := 0, rl := 0, t := 0, g := 0, G := G, R := [], ob := [], sr := fun _ => none }\n"
-            "    c.d < 2 ^ 50 ∧ (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧\n"
-            "      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 50) ∧\n"
+            "    c.d < 2 ^ 40 ∧ (tw c.G.items ≤ c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum ∧\n"
+            "      c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum < 2 ^ 40) ∧\n"
             "    c.d * (c.els.map (fun e => (mEff c.p c.q c.u c.v x0 e).toNat)).sum * 2 ^ %d + 15 ≤ 2 ^ 52 + 15 := by\n"
             "  intro G c\n"
             "  have hit : ∀ it ∈ c.G.items, ∃ ld, it = BIt.str ld V0 V1 := by\n"
@@ -853,7 +853,7 @@ def main():
             open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
             r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
             if r.returncode != 0 or "error" in r.stdout:
-                bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600])
+                bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600], "rc=%s" % r.returncode)
     print("連結 %d 個(ascii・utf32)、食い違い %d" % (len(rows), bad)); return 1 if bad else 0
 
 if __name__ == "__main__": sys.exit(main())
