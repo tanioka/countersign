@@ -307,6 +307,59 @@ def rec_caller_check(lines, fn, sh):
         else: res.append(o)
     return "example (t : Int) : hCode %d t = #[%s] := by rfl\n" % (sh, ", ".join(res))
 
+def int_call_check(lines, fn):
+    """再帰する関数 `fn` の自己呼びの中身(`書く位置` の保存の次から `ldr x9,[書く位置]; add x9,x9,x1,lsl` の前まで)が
+Lean の `pre0 ++ intCall n arg (callSite args scur cap t)` と一致する。`pre0` は実引数の器の写し(あれば)、`args` は呼び先へ渡す実引数の読み込み。
+Int の実引数の計算(`subs`・`csel … vs`)・`__` の判定・`bl`・`b +3`・`x0 = x1 = 0` までが `intCall_ok` の形そのもの。"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    st = next(i for i, a in enumerate(ls) if a.startswith("bl ")) 
+    # 書く位置の保存(`str x9, [x29, #sc]` の直前が `ldr x9, [x29, #sd]`)のうち、`bl` の直前のもの
+    k = max(i for i in range(st) if re.fullmatch(r"str x9, \[x29, #\d+\]", ls[i]) and re.fullmatch(r"ldr x9, \[x29, #\d+\]", ls[i - 1]))
+    sc = int(re.search(r"#(\d+)", ls[k]).group(1))
+    en = next(i for i in range(st, len(ls)) if ls[i] == "ldr x9, [x29, #%d]" % sc and ls[i + 1].startswith("add x9, x9, x1, lsl"))
+    reg = ls[k + 1:en]
+    lab = {}; ins = []
+    for a in reg:
+        if re.fullmatch(r"\.L\d+:", a): lab[a[:-1]] = len(ins)
+        else: ins.append(a)
+    lab_end = len(ins)
+    out = []
+    for i, a in enumerate(ins):
+        m = re.fullmatch(r"(str|ldr) x(\d+), \[x29, #(\d+)\]", a)
+        if m: out.append("bb (I.%s %s %s)" % m.groups()); continue
+        m = re.fullmatch(r"mov x(\d+), #(\d+)", a)
+        if m: out.append("bb (I.movi %s %s)" % m.groups()); continue
+        m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
+        if m: out.append("bb (I.mov %s %s)" % m.groups()); continue
+        m = re.fullmatch(r"movz x(\d+), #0x8000, lsl #48", a)
+        if m: out.append("bb (I.movz %s)" % m.group(1)); continue
+        m = re.fullmatch(r"subs x(\d+), x(\d+), x(\d+)", a)
+        if m: out.append("bb (I.subs %s %s %s)" % m.groups()); continue
+        m = re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), vs", a)
+        if m: out.append("bb (I.csel %s %s %s Cond.vs)" % m.groups()); continue
+        m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
+        if m: out.append("bb (I.cmpR %s %s)" % m.groups()); continue
+        m = re.fullmatch(r"b\.eq (\.L\d+)", a)
+        if m: out.append("bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - i)); continue
+        m = re.fullmatch(r"b (\.L\d+)", a)
+        if m: out.append("bb (I.b %d)" % (lab.get(m.group(1), lab_end) - i)); continue
+        if re.fullmatch(r"bl \w+", a): out.append("I3.base (I2.bl t)"); continue
+        raise AssertionError("未対応の命令: " + a)
+    i0 = next(i for i in range(len(ins) - 1) if re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i]) and ins[i + 1] == "mov x9, x0")
+    n_c = int(re.search(r"#(\d+)", ins[i0]).group(1))
+    ia = next(i for i, a in enumerate(ins) if re.fullmatch(r"str x0, \[x29, #\d+\]", a) and i > i0)
+    arg_c = int(re.search(r"#(\d+)", ins[ia]).group(1))
+    ib = next(i for i, a in enumerate(ins) if a.startswith("b.eq"))
+    ibl = next(i for i, a in enumerate(ins) if a.startswith("bl "))
+    scur_c = int(re.search(r"#(\d+)", ins[ibl - 2]).group(1)); cap_c = int(re.search(r"#(\d+)", ins[ibl - 1]).group(1))
+    assert scur_c == sc, (scur_c, sc)
+    args = out[ib + 1:ibl - 2]
+    pre0 = out[:i0]
+    lhs = ("#[%s] ++ " % ", ".join(pre0) if pre0 else "") + "intCall %d %d (callSite #[%s] %d %d t)" % (n_c, arg_c, ", ".join(args), scur_c, cap_c)
+    t0 = "(-5 : Int)"       # `bl` の距離は任意(ここでは決定可能にするため具体の値)
+    return "example : %s = #[%s] := by decide +kernel\n" % (lhs.replace("callSite", "callSite").replace(" t)", " %s)" % t0), ", ".join(out).replace("(I2.bl t)", "(I2.bl %s)" % t0))
+
 def call_site_check(lines, fn, kinds):
     """呼び元 `fn` の呼びの末尾が `callSite` の `ldr x8,[scur]`・`ldr x15,[cap]`・`bl` であること"""
     sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
@@ -750,6 +803,12 @@ def main():
         # 自分を末尾でない位置で呼ぶ再帰(段 A)の関数 `g : n ? n < 1 : `a` / (g (n - 1)) `a`` の全体が `gFrame`(枝の判定 + 底の枝 + `buildCode` の本体)と一致する
         srec = compile_src("g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) `a`\nh : n ? ||g n||\nh 2\n", cs)
         rows.append(("recframe", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\nexample : " + rec_frame_check(srec, "g") + " := by decide +kernel\n"))
+        # 自己呼びの中身(Int の実引数の計算・`__` の判定・`bl`)が `intCall` の形そのもの。器の引数を持つ形(段 B)は実引数の器の写し `pre0` つき
+        srecB = compile_src("g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : n ? ||g `ab` n||\nh 2\n", cs)
+        _dd = "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+        rows.append(("intcall", cs, _dd + int_call_check(srec, "g")))
+        rows.append(("intcallB", cs, _dd + int_call_check(srecB, "g")))
+        rows.append(("recframeB", cs, _dd + "example : " + rec_frame_check(srecB, "g") + " := by decide +kernel\n"))
         rows.append(("reccaller", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + rec_caller_check(srec, "h", 0 if cs == "ascii" else 2)))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
