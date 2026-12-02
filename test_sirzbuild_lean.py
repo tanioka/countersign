@@ -656,7 +656,12 @@ def main():
                         ("withstr", "f : s t ? (g s) (t ' 0) `xy` (h t) t\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
                         ("lastchr", "f : s t ? (g s) (h t) (t ' 0)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
                         ("negidx", "f : s t ? (g s) (t ' -1) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
-                        ("same", "f : s t ? (g s) (t ' 0) (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n")):
+                        ("same", "f : s t ? (g s) (t ' 0) (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n"),
+                        ("exadd", "f : s n ? (g s) (s ' (n + 1)) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
+                        ("exmul", "f : s n ? (g s) (s ' (n * 2 - 1)) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
+                        ("exdiv", "f : s n ? (g s) (s ' (n / 2)) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
+                        ("exmod", "f : s n ? (g s) (s ' (n % 2)) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n"),
+                        ("exsub", "f : s n ? (g s) (s ' (n - 1)) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n")):
             scx = compile_src(src, cs)
             rows.append(("stkshapechr_" + nm, cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                          + stk_whole_check(scx, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
