@@ -1835,6 +1835,8 @@ class FnGen:
         if vk == "L" and self.prog.builds(v) is not None: return self.gen_build(v)
         if vk == "N" and self.prog.builds(v) is not None: return self.gen_build_nest(v)
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
+        if vk == "S" and self.name in self.prog.rec_str and self.sret and self.prog.builds(v) is None:
+            return self.gen_build_str(v, [("str", self.strip(v))])          # 自己呼びが直に書く先なので、底の行の字面(や引数の文字列)も置き場へ書く(器を作る 1 つの要素として)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
         self.load_list(v, "x0", "x1")
@@ -2233,18 +2235,20 @@ class FnGen:
         self.lines.append("%s:" % le)
         self.emit("add x9, x9, x12, lsl #%d" % csh()); self.emit("str x9, [x29, #%d]" % self.off(cur))
 
-    def gen_build_str(self, n):
+    def gen_build_str(self, n, plan_override=None):
         """文字列の連結 `a b`(文字列・文字の並置。余積): もらった置き場(x8)へ左から 1 バイトずつ書く。x0 = 先頭、x1 = 長さ。
         `__` の要素(長さ 0 の文字列・U+0000 の文字)は並びから消える(何も足さない)。器を組み立てて返す関数の結果は、
         先に呼んで置き場へ写す。要る長さを先に数え、もらった個数(x15)に入らなければ何も書かずに `__`。"""
         if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
         plan = []
-        for it in self.prog.builds(n):
-            ty, x = self.prog.item_info(it)
-            xs = self.strip(x); kx = self.prog.kind(xs, self.kinds)
-            if ty != "scalar" or kx not in ("S", "C", "I"): raise AsmError("文字列の連結で並べられるのは、文字列・文字・数だけです")
-            plan.append(("chr", xs) if kx == "C" else ("int", xs) if kx == "I" else ("call", xs) if self.prog.builder_call(xs) else ("str", xs))
-        self.prog.str_cost(self.prog.builds(n), None if self.name == "_.main" else self.name)
+        if plan_override is not None: plan = plan_override
+        else:
+            for it in self.prog.builds(n):
+                ty, x = self.prog.item_info(it)
+                xs = self.strip(x); kx = self.prog.kind(xs, self.kinds)
+                if ty != "scalar" or kx not in ("S", "C", "I"): raise AsmError("文字列の連結で並べられるのは、文字列・文字・数だけです")
+                plan.append(("chr", xs) if kx == "C" else ("int", xs) if kx == "I" else ("call", xs) if self.prog.builder_call(xs) else ("str", xs))
+            self.prog.str_cost(self.prog.builds(n), None if self.name == "_.main" else self.name)
         fail, done = self.prog.label(), self.prog.label()
         bc = [i for i, (kd, d) in enumerate(plan) if kd == "call"]
         inpl = bc[0] if len(bc) == 1 else None            # 器を組み立てて返す呼びが 1 つだけなら、置き場を取らずに直に書かせる
@@ -2988,6 +2992,7 @@ class Program:
         self.part_used = False
         self.sp = set()
         self.grow = {}        # 関数 → (累積を伸ばす引数, 1 回で伸びる個数, 食う引数)
+        self.rec_str = set()  # 自分を末尾でない位置で呼んで文字列を組み立てる関数(深さが Int のカウンタで決まる再帰)。底の行の字面も置き場へ書く
         self.nlabel = 0
         self.par_nsites = 0; self.par_used = set(); self.spec_used = set()          # --par: 並列の候補の所の数・包みが要る関数
         self.ret_maybe = {}    # 関数 → 返値が `__` になりうるか(溢れの `__` も数える)
@@ -5021,6 +5026,15 @@ class Program:
             else: continue
             Mmax = max(Mmax, M)
             for j, c in t.items(): Mt[j] = max(Mt.get(j, 0), c)
+        if rec_seen:
+            self.rec_str.add(f)
+            for v in self.ret_nodes(body):
+                if self.builds(v) is not None or v == ("id", "__") or (v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns): continue
+                if self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) != "S": continue
+                sz = self.size_of(v, f)
+                if sz is None: self.cant("%s: 底の行の文字列の長さが見積もれません" % f); continue
+                Mmax = max(Mmax, sz[0])
+                for j, c in sz[1].items(): Mt[j] = max(Mt.get(j, 0), c)
         ka, ta = self.fresh_extra(f, body, Mt)
         Mmax += ka + reck
         for k, cc in ta.items(): Mt[k] = Mt.get(k, 0) + cc
