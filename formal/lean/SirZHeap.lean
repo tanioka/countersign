@@ -1540,8 +1540,8 @@ theorem copyLoopS_ok (P : Array I3) (b : Nat) (sh w : Nat) (hw : 2 ^ sh = w) (hw
         rw [r3, BitVec.toNat_ofNat]
         apply Nat.mod_eq_of_lt
         have := rdb_lt x.hb w (src.toNat + i * w)
-        have h256 : 256 ^ w ≤ 256 ^ 4 := Nat.pow_le_pow_right (by omega) hrd
-        have : (256 : Nat) ^ 4 < 2 ^ 64 := by decide
+        have h256 : 256 ^ w ≤ 256 ^ 8 := Nat.pow_le_pow_right (by omega) hrd
+        have : (256 : Nat) ^ 8 ≤ 2 ^ 64 := by decide
         omega
       obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (I3.strS sh 3 12 14) x3 := ⟨_, rfl⟩
       have g4 : Steps3 P x3 x4 := by
@@ -1741,8 +1741,8 @@ theorem copyLoopSR_ok (P : Array I3) (b : Nat) (sh w rs rl rd rt : Nat) (hreg : 
         rw [r3, BitVec.toNat_ofNat]
         apply Nat.mod_eq_of_lt
         have := rdb_lt x.hb w (src.toNat + i * w)
-        have h256 : 256 ^ w ≤ 256 ^ 4 := Nat.pow_le_pow_right (by omega) hrd
-        have : (256 : Nat) ^ 4 < 2 ^ 64 := by decide
+        have h256 : 256 ^ w ≤ 256 ^ 8 := Nat.pow_le_pow_right (by omega) hrd
+        have : (256 : Nat) ^ 8 ≤ 2 ^ 64 := by decide
         omega
       obtain ⟨x4, hx4⟩ : ∃ x4, x4 = step3 (I3.strS sh rt rd 14) x3 := ⟨_, rfl⟩
       have g4 : Steps3 P x3 x4 := by
@@ -5411,7 +5411,7 @@ def wrBlk (sh scur : Nat) : BIt → Array I3
   | .call cl _ _ _ => cl ++ #[bb (I.ldr 9 scur), I3.addL 9 9 1 sh, bb (I.str 9 scur)]
   | .str ld _ _ => ld ++ copyBytesCode sh scur
   | .chr _ cc _ => (blockS sh scur cc).toArray
-  | .int _ c0 c1 _ _ => #[bb (I.ldr 11 c0), bb (I.ldr 12 c1)] ++ (if sh = 0 then copyBytesCode 0 scur else copyBytesNCode scur)
+  | .int _ c0 c1 _ _ => #[bb (I.ldr 11 c0), bb (I.ldr 12 c1)] ++ (if sh = 2 then copyBytesNCode scur else copyBytesCode sh scur)
 
 def wrCode (sh scur : Nat) : List BIt → Array I3
   | [] => #[]
@@ -6277,6 +6277,21 @@ theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : N
               have hcp : ∀ k z, (copyBytesNCode scur)[k]? = some z → P[(b + 2) + k]? = some z := fun k z hk =>
                 at_pc (hl3 k z (by simpa using hk)) (by simp <;> omega)
               obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9⟩ := copyBytesN_ok P (b + 2) scur hcp t2 pt2
+                (by rw [e11, e12]; omega) (by rw [hmeq, e12]; omega)
+                (by rw [hmeq, e11, e12]; omega)
+              rw [hmeq, e12] at q2
+              refine ⟨y2, g2, by omega, by omega, fun j hj => by rw [q3 j hj, hmeq], fun j hj => ?_, fun k hk => ?_,
+                by rw [q6, hhq], by rw [q7, hspq], by rw [q8, hlrq], by rw [q9, hskq]⟩
+              · have := q4 j (by rw [e12]; omega)
+                rw [hmeq] at this
+                rw [this, hhbq, e11]
+              · have := q5 k (by rw [hmeq, e12]; exact hk)
+                rw [this, hhbq]
+            · have hw8 : w = 8 := by omega
+              subst hw8
+              have hcp : ∀ k z, (copyBytesCode 3 scur)[k]? = some z → P[(b + 2) + k]? = some z := fun k z hk =>
+                at_pc (hl3 k z (by simpa using hk)) (by simp <;> omega)
+              obtain ⟨y2, g2, q1, q2, q3, q4, q5, q6, q7, q8, q9⟩ := copyBytes_ok P (b + 2) 3 8 scur hw hw0 hrd hcp t2 pt2
                 (by rw [e11, e12]; omega) (by rw [hmeq, e12]; omega)
                 (by rw [hmeq, e11, e12]; omega)
               rw [hmeq, e12] at q2
@@ -8843,7 +8858,7 @@ def stkWrBlk (sh scur rp rl : Nat) : Array I3 := #[bb (I.ldr 11 rp), bb (I.ldr 1
 
 /-- 整数の項(`ik`)の書く段: 綴り(ascii の `rl` 文字)を `sh = 0` は同じ幅で、`sh = 2` は 1 文字 4 バイトへ広げて写す(`wrBlk` の `int` の場合と同じ) -/
 def stkWrBlkI (sh scur rp rl : Nat) : Array I3 :=
-  #[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ (if sh = 0 then copyBytesCode 0 scur else copyBytesNCode scur)
+  #[bb (I.ldr 11 rp), bb (I.ldr 12 rl)] ++ (if sh = 2 then copyBytesNCode scur else copyBytesCode sh scur)
 
 theorem stkWrBlkI_size (sh scur rp rl : Nat) : (stkWrBlkI sh scur rp rl).size = 12 := by
   unfold stkWrBlkI; split <;> simp [copyBytesCode_size, copyBytesNCode_size]
@@ -11298,7 +11313,7 @@ theorem widenL_one (l : List (BitVec 8)) : widenL 1 l = l := by
 /-- 定数の整数の項の数える段(`SItem.blk` で `ik = true`)を走らせると `ItemOutM` になる(ascii、`w = 1`)。
 結果の文字 `ob` は綴りの文字、`rp`・`rl` のセルは定数(`en - 長さ`・`長さ`)、`hb` は綴りの範囲 `it.dr` だけが変わる -/
 theorem stkIntItem_ok (sh w tot : Nat) (Wa Pf : Nat → Prop) (it : SItem) (hik : it.ik = true) (hvar : it.var = true) (hlit : it.lit = false) (hck : it.ck = false)
-    (ha : it.a = #[bb (I.movi 0 it.t)]) (hw : w = 1 ∨ w = 4) (P : Array I3) (b : Nat)
+    (ha : it.a = #[bb (I.movi 0 it.t)]) (hw : w = 1 ∨ w = 4 ∨ w = 8) (P : Array I3) (b : Nat)
     (hP : ∀ k z, (it.blk sh tot)[k]? = some z → P[b + k]? = some z)
     (hc0 : it.rp ≠ tot) (hc1 : it.rl ≠ tot) (hrr : it.rp ≠ it.rl) (hen1 : 21 ≤ it.en) (hen2 : it.en < 2 ^ 63) (hdl : it.dl ≤ it.en)
     (x : HSt) (hpc : x.s.pc = b) (hT : (x.s.m tot).toNat + it.dl < 2 ^ 64) :
@@ -11557,10 +11572,11 @@ theorem stkFn_ok (sh w tot scur sdest slim : Nat) (hw : 2 ^ sh = w) (hsh : sh = 
         ItemOutM w tot (SCall.W cs) (fun k => ∃ c' ∈ cs, ∃ v, c'.sr k = some v) c.item (obs c.item) x y ∧ SInv tot cs x0 K Bmax n y := by
     intro c hc hI0 n b' x hpc' hinv hP'
     obtain ⟨hv, hl⟩ := hvI c hc hI0
-    have hw1 : w = 1 ∨ w = 4 := by
+    have hw1 : w = 1 ∨ w = 4 ∨ w = 8 := by
       rcases hsh with h | h | h
       · left; rw [← hw, h]
-      · right; rw [← hw, h]
+      · right; left; rw [← hw, h]
+      · right; right; rw [← hw, h]
     obtain ⟨hen1, hen2, hdl, hdl50⟩ := henI c hc hI0
     have hF := hinv.2.2.2.2.2
     have hs : (n + 1) * 2 ^ 50 = n * 2 ^ 50 + 2 ^ 50 := Nat.succ_mul n _
