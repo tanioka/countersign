@@ -325,7 +325,7 @@ def stk_whole_check(lines, sh, fn="f"):
             rps.append(("lit", ll))
             i0 += 6
             continue
-        if ins[i0][0].startswith("mov x0, #") and ins[i0 + 1][0] == "mov x11, x0":
+        if (ins[i0][0].startswith("mov x0, #") or re.fullmatch(r"ldr x0, \[x29, #\d+\]", ins[i0][0])) and ins[i0 + 1][0] == "mov x11, x0":
             # 文字の項 `(t ' i)`(`cntBlk` の `BIt.chr`): 読み込み列 `ld`(添字を `x11` に置き、符号つきの範囲検査 `cmp; b.ge; add`・上の検査 `cmp; b.hs` で `ldrb`、外れたら `mov x0,#0`)
             # + `str x0,[cc]; cbz x0,..; ldr x9,[tot]; add x9,x9,#1; str x9,[tot]`。書く段は `blockS`(`cc` の文字が 0 でなければ 1 文字を書く)
             jz = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("cbz x0,"))
@@ -623,6 +623,10 @@ def main():
         sc = compile_src("f : s t ? (g s) (t ' 0) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
         rows.append(("stkshapechr", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
                      + stk_whole_check(sc, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
+        # 添字が変数の文字の項 `(s ' n)`(添字を `ldr x0,[n のセル]` で読む)を呼びと混ぜた形
+        scv = compile_src("f : s n ? (g s) (s ' n) (h s)\ng : s ? s s\nh : s ? s s\nf `ab` 1\n", cs)
+        rows.append(("stkshapechrv", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+                     + stk_whole_check(scv, 0 if cs == "ascii" else 2).replace(" := by rfl", " := by decide +kernel")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
