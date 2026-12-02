@@ -1434,7 +1434,7 @@ theorem copyLoopS_ok (P : Array I3) (b : Nat) (sh w : Nat) (hw : 2 ^ sh = w) (hw
     (hP : ∀ k x, (copyLoopS sh)[k]? = some x → P[b + k]? = some x)
     (src dst : W) (len : Nat)
     (hs : src.toNat + len * w < 2 ^ 64) (hd : dst.toNat + len * w < 2 ^ 64)
-    (hdis : dst.toNat + len * w ≤ src.toNat ∨ src.toNat + len * w ≤ dst.toNat) (hrd : w ≤ 4) :
+    (hdis : dst.toNat + len * w ≤ src.toNat ∨ src.toNat + len * w ≤ dst.toNat) (hrd : w ≤ 8) :
     ∀ (m : Nat) (x : HSt), len - (x.s.r 14).toNat = m → x.s.pc = b → (x.s.r 14).toNat ≤ len →
       x.s.r 0 = src → x.s.r 1 = BitVec.ofNat 64 len → x.s.r 12 = dst →
       ∃ y, Steps3 P x y ∧ y.s.pc = b + 6 ∧ (y.s.r 14).toNat = len ∧
@@ -1634,7 +1634,7 @@ theorem copyLoopSR_ok (P : Array I3) (b : Nat) (sh w rs rl rd rt : Nat) (hreg : 
     (hP : ∀ k x, (copyLoopSR sh rs rl rd rt)[k]? = some x → P[b + k]? = some x)
     (src dst : W) (len : Nat)
     (hs : src.toNat + len * w < 2 ^ 64) (hd : dst.toNat + len * w < 2 ^ 64)
-    (hdis : dst.toNat + len * w ≤ src.toNat ∨ src.toNat + len * w ≤ dst.toNat) (hrd : w ≤ 4) :
+    (hdis : dst.toNat + len * w ≤ src.toNat ∨ src.toNat + len * w ≤ dst.toNat) (hrd : w ≤ 8) :
     ∀ (m : Nat) (x : HSt), len - (x.s.r 14).toNat = m → x.s.pc = b → (x.s.r 14).toNat ≤ len →
       x.s.r rs = src → x.s.r rl = BitVec.ofNat 64 len → x.s.r rd = dst →
       ∃ y, Steps3 P x y ∧ y.s.pc = b + 6 ∧ (y.s.r 14).toNat = len ∧
@@ -2110,7 +2110,7 @@ theorem growCodeS_last (cp cl sh : Nat) : (growCodeS cp cl sh)[18]? = some (I3.b
 /-- 文字列の入口の後ろ半分(`pre_grow` の文字列の枝): `x9 = n`(文字数)から作業領域を取り、累積を文字ごとに写し、仮引数を作業領域へ向ける。
 `w = 2^sh`(ascii 1・utf32 4)バイト幅。領域は `sp` から `((n·w+15)/16)×16 + 16` バイト下で、先頭の 8 バイト前(語のメモリ `h`)に `n` が入る。
 元の文字列(`sp` 以上)・`sp` 以上のバイト・ほかの枠・`lr`・フレームは変わらない。 -/
-theorem growTailS_ok (P : Array I3) (b : Nat) (cp cl sh w nN : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+theorem growTailS_ok (P : Array I3) (b : Nat) (cp cl sh w nN : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8)
     (hP : ∀ k x, (growCodeS cp cl sh)[k]? = some x → P[b + k]? = some x)
     (x : HSt) (hpc : x.s.pc = b) (hR9 : x.s.r 9 = BitVec.ofNat 64 nN)
     (hn : nN * w < 2 ^ 50) (hlen : (x.s.m cl).toNat ≤ nN)
@@ -2512,7 +2512,7 @@ theorem ringEntryL_ok (P : Array I3) (b : Nat) (cp cl d : Nat) (els : List Nat)
 
 
 /-- 輪(文字列): 食う器が `els` の入口の全体。`sh`(ascii 0・utf32 2)のバイト幅 `w = 2^sh`、文字数 `T = ||acc|| + d × Σ(食う器の長さ)` -/
-theorem ringEntryS_ok (P : Array I3) (b : Nat) (cp cl d : Nat) (els : List Nat) (sh w : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+theorem ringEntryS_ok (P : Array I3) (b : Nat) (cp cl d : Nat) (els : List Nat) (sh w : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8)
     (hP : ∀ k x, (ringCodeS cp cl d els sh)[k]? = some x → P[b + k]? = some x)
     (x : HSt) (hpc : x.s.pc = b) (hd : d < 2 ^ 50)
     (hn : (x.s.m cl).toNat + d * (els.map (fun e => (x.s.m e).toNat)).sum < 2 ^ 50)
@@ -4505,7 +4505,7 @@ set_option maxHeartbeats 1000000 in
 /-- `copy_bytes` の正しさ: 元 `x11`(`len = x12` 個・1 個 `w = 2^sh` バイト)を、`cur` が持つ位置 `dst` へ写す。
 写した領域は元と同じ、他の文字列領域・`h`・`sp`・`lr`・`stk` は変わらない。`cur` は `dst + len × w` に進み、他のセルは変わらない。
 元と先が重ならない・桁あふれなし(`hdis`・`hs`・`hd`)。 -/
-theorem copyBytes_ok (P : Array I3) (b sh w cur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+theorem copyBytes_ok (P : Array I3) (b sh w cur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8)
     (hP : ∀ k x, (copyBytesCode sh cur)[k]? = some x → P[b + k]? = some x)
     (x : HSt) (hpc : x.s.pc = b)
     (hs : (x.s.r 11).toNat + (x.s.r 12).toNat * w < 2 ^ 64) (hd : (x.s.m cur).toNat + (x.s.r 12).toNat * w < 2 ^ 64)
@@ -5955,7 +5955,7 @@ theorem CallCtxT_step (sh scur cap : Nat) (Fr : Nat → Prop) (Tmp : Nat → Pro
     have := hC.2 cl r ob sr (hsub _ h)
     rw [hm cap hcap hTcap]; exact ⟨this.1, fun k v hv => by rw [hbk cl r ob sr h k v hv]; exact this.2 k v hv⟩⟩
 
-theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (cap : Nat) (hcap : cap ≠ scur) (Fr : Nat → Prop) (Env : Array I3 → Nat → Prop) (Pr : Nat → Prop) (Tmp : Nat → Prop) :
+theorem wr_okQ (S : Nat → Prop) (M0 : Nat → W) (P : Array I3) (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (cap : Nat) (hcap : cap ≠ scur) (Fr : Nat → Prop) (Env : Array I3 → Nat → Prop) (Pr : Nat → Prop) (Tmp : Nat → Prop) :
     ∀ (items : List BIt) (b : Nat), EnvOn Env P b (b + (wrCode sh scur items).size) → (∀ k z, (wrCode sh scur items)[k]? = some z → P[b + k]? = some z) →
     (∀ it ∈ items, LdOkQ S M0 it) → (∀ k, S k → k ≠ scur) → (∀ j, Tmp j → j ≠ scur ∧ j ≠ cap ∧ (∀ ld cc c, BIt.chr ld cc c ∈ items → j ≠ cc) ∧ (∀ ld c0 c1 en n, BIt.int ld c0 c1 en n ∈ items → j ≠ c0 ∧ j ≠ c1) ∧ (∀ k, S k → j ≠ k)) → (∀ ld cc c, BIt.chr ld cc c ∈ items → cc ≠ scur) →
     ∀ x : HSt, x.s.pc = b → (∀ k, S k → x.s.m k = M0 k) → (∀ ld cc c, BIt.chr ld cc c ∈ items → x.s.m cc = c) →
@@ -6762,6 +6762,16 @@ theorem shift_ok (P : Array I3) (sh w : Nat) (hw : 2 ^ sh = w) (hsh : sh = 0 ∨
   · have : w = 4 := by omega
     subst this
     refine ⟨step3 (I3.lsrI 1 1 2) a, go1 _ q hpc (by simpa [shiftBlk] using hS 0 _ (by simp [shiftBlk])), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [shiftBlk, step3, hpc]
+    · simp [step3, St.set]
+    · simp [step3, St.set, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    · simp [step3]
+    · simp [step3]
+    · simp [step3]
+    · simp [step3]
+  · have : w = 8 := by omega
+    subst this
+    refine ⟨step3 (I3.lsrI 1 1 3) a, go1 _ q hpc (by simpa [shiftBlk] using hS 0 _ (by simp [shiftBlk])), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [shiftBlk, step3, hpc]
     · simp [step3, St.set]
     · simp [step3, St.set, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
@@ -9045,7 +9055,7 @@ theorem stkCntTail_ok (tot : Nat) (P : Array I3) (b : Nat) (x : HSt)
   all_goals simp [hu3, hu2, hu1, step3, bb, step2, step]
 
 set_option maxHeartbeats 1000000 in
-theorem stkWrBlk_ok (P : Array I3) (b sh w scur rp rl : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+theorem stkWrBlk_ok (P : Array I3) (b sh w scur rp rl : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8)
     (hP : ∀ k z, (stkWrBlk sh scur rp rl)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
     (hs : (x.s.m rp).toNat + (x.s.m rl).toNat * w < 2 ^ 64) (hd : (x.s.m scur).toNat + (x.s.m rl).toNat * w < 2 ^ 64)
     (hdis : (x.s.m scur).toNat + (x.s.m rl).toNat * w ≤ (x.s.m rp).toNat ∨
@@ -9091,7 +9101,7 @@ theorem stkWrBlk_ok (P : Array I3) (b sh w scur rp rl : Nat) (hw : 2 ^ sh = w) (
 #print axioms stkSkel_ok
 #print axioms stkCntTail_ok
 
-theorem stkWrLit_ok (P : Array I3) (b sh w scur : Nat) (a l : Int) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4)
+theorem stkWrLit_ok (P : Array I3) (b sh w scur : Nat) (a l : Int) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8)
     (hP : ∀ k z, (#[bb (I.movi 11 a), I3.addI 11 11 0, bb (I.movi 12 l)] ++ copyBytesCode sh scur)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
     (hs : (BitVec.ofInt 64 a).toNat + (BitVec.ofInt 64 l).toNat * w < 2 ^ 64) (hd : (x.s.m scur).toNat + (BitVec.ofInt 64 l).toNat * w < 2 ^ 64)
     (hdis : (x.s.m scur).toNat + (BitVec.ofInt 64 l).toNat * w ≤ (BitVec.ofInt 64 a).toNat ∨
@@ -9582,7 +9592,7 @@ theorem stkChrWr_ok (sh w scur cc : Nat) (hw : 2 ^ sh = w) (P : Array I3) (b : N
     (fun k hk => hP k _ (by simp [List.getElem?_eq_getElem (show k < (blockS sh scur cc).length by simp [blockS]; omega)]; rfl)) x hpc hdc hq
   exact ⟨y, g, by simpa [blockS] using p, rest⟩
 
-theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (P : Array I3) (b : Nat) (it : SItem) (hk : it.isLit = true → it.ik = false)
+theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (P : Array I3) (b : Nat) (it : SItem) (hk : it.isLit = true → it.ik = false)
     (hchr : it.ck = true → it.var = true ∧ it.lit = true ∧ it.ll = (if it.ch = 0 then 0 else 1))
     (hP : ∀ k z, (it.wblk sh scur)[k]? = some z → P[b + k]? = some z) (x : HSt) (hpc : x.s.pc = b)
     (hcc : it.ck = true → it.cc ≠ scur ∧ x.s.m it.cc = it.ch) (hq : it.ck = true → (x.s.m scur).toNat + w < 2 ^ 64)
@@ -9710,7 +9720,7 @@ theorem wrItem_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤
       simp only [SItem.outL, hck, hki', Bool.false_eq_true, if_false, e1, e2, List.getElem?_map, List.getElem?_range hj, Option.map_some]
       rw [this]
 
-theorem stkWr_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 4) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (P : Array I3) (its : List SItem)
+theorem stkWr_ok (sh w scur : Nat) (hw : 2 ^ sh = w) (hw0 : 0 < w) (hrd : w ≤ 8) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (P : Array I3) (its : List SItem)
     (hcell : ∀ it ∈ its, it.rp ≠ scur ∧ it.rl ≠ scur) (hik : ∀ it ∈ its, it.isLit = true → it.ik = false)
     (hchr : ∀ it ∈ its, it.ck = true → it.var = true ∧ it.lit = true ∧ it.ll = (if it.ch = 0 then 0 else 1))
     (hccn : ∀ it ∈ its, it.ck = true → it.cc ≠ scur) :
@@ -10144,6 +10154,7 @@ theorem stkBytes_ge (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (v : W) (h :
   unfold stkBytes
   have e : ((v <<< sh) + 15#64).toNat = v.toNat * 2 ^ sh + 15 := by
     rcases hsh with rfl | rfl | rfl
+    · simp at h ⊢; bv_omega
     · simp at h ⊢; bv_omega
     · simp at h ⊢; bv_omega
   have := and15_ge ((v <<< sh) + 15#64)
@@ -11430,8 +11441,8 @@ theorem strCall_arith (sh : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (x0 : HSt)
   have hm : n * V1.toNat = V1.toNat * n := Nat.mul_comm _ _
   refine ⟨by omega, ⟨by rw [ht, hn, hm]; exact Nat.le_refl _, by omega⟩, ?_⟩
   have h2 : 2 ^ sh ≤ 8 := by rcases hsh with h | h | h <;> subst h <;> decide
-  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 40 * 4 := Nat.mul_le_mul (by omega) h2
-  have : (2 : Nat) ^ 40 * 4 ≤ 2 ^ 52 := by decide
+  have h3 : n * V1.toNat * 2 ^ sh ≤ 2 ^ 40 * 8 := Nat.mul_le_mul (by omega) h2
+  have : (2 : Nat) ^ 40 * 8 ≤ 2 ^ 52 := by decide
   omega
 
 /-- 置き場を取る道の関数全体(呼びの列 `cs`): 実引数・上界・`bl`・結果の読み取りを `stkBuildCode` で組み立て、`mov sp, x29` で置き場を捨てるまで。
@@ -13583,8 +13594,8 @@ theorem hCallerG_ok (sh g v : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hv : v 
                                    omega
     calc (v + 2) * (v + 2) ≤ 2 ^ 21 * 2 ^ 21 := Nat.mul_le_mul h1 h1
       _ = 2 ^ 42 := by decide
-  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 4 := Nat.mul_le_mul hq (by rcases hsh with rfl | rfl | rfl <;> decide)
-  have hlt42 : (2:Nat) ^ 42 * 4 = 2 ^ 44 := by decide
+  have hq2 : (v + 2) * (v + 2) * 2 ^ sh ≤ 2 ^ 42 * 8 := Nat.mul_le_mul hq (by rcases hsh with rfl | rfl | rfl <;> decide)
+  have hlt42 : (2:Nat) ^ 42 * 8 = 2 ^ 45 := by decide
   have hPr4 : gPr sh v (x4.s.r 8).toNat := by
     rw [r84, hd]
     apply gPr_of sh v _ (by omega)
@@ -13672,8 +13683,8 @@ theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hn : n < 2 ^ 2
   have hw : (2:Nat) ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
   have hb := stkBytes_le (BitVec.ofNat 64 (n + 2)) sh (by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-    have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
-    have : (2:Nat) ^ 20 * 4 + 8 + 15 < 2 ^ 64 := by decide
+    have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 8 := Nat.mul_le_mul (by omega) hw
+    have : (2:Nat) ^ 20 * 8 + 16 + 15 < 2 ^ 64 := by decide
     omega)
   obtain ⟨z, g, p, r, s, -⟩ := hCallerG_ok sh 31 n hsh hn 9 (hP0 sh) 0 (hx0 n)
     (fun k z hk => by
@@ -13685,8 +13696,8 @@ theorem hFinal (sh n : Nat) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3) (hn : n < 2 ^ 2
     rfl (by simp [hx0])
     (by
       rw [hsp]
-      have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 4 := Nat.mul_le_mul (by omega) hw
-      have : (2:Nat) ^ 20 * 4 + 8 + 15 + 4 < 2 ^ 40 := by decide
+      have : (n + 2) * 2 ^ sh ≤ (2 ^ 20 + 2) * 8 := Nat.mul_le_mul (by omega) hw
+      have : (2:Nat) ^ 20 * 8 + 16 + 15 + 4 < 2 ^ 40 := by decide
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hb
       omega)
     (by rw [hsp]; decide)
