@@ -849,10 +849,10 @@ def main():
         # リスト(L)を返す再帰の呼び元 `h : n ? ||g n||`: 要素は 1 語(8 バイト)なので `sh = 3`
         if cs == "ascii":
             srecL = compile_src("g : n ?\n\tn < 1 : 7 8\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh 2\n", cs)
-            # 違いは上界の定数 1 命令だけ(文字列版は 2 = 底 1 + 1 段。L は底の像が置き場の外にあるので 1)。ほかの 30 命令は `hCodeG 3` と同じ
+            # 違いは上界の定数 1 命令だけ(文字列版は 2 = 底 1 + 1 段。L は底 2 要素 + 1 段 = 3)。ほかの 30 命令は `hCodeG 3` と同じ
             _chk = rec_caller_check(srecL, "h", 3)
             assert "hCodeG 3 t =" in _chk
-            rows.append(("reccallerL", cs, _dd + _chk.replace("hCodeG 3 t =", "(hCodeG 3 t).set! 5 (bb (I.movi 11 1)) =")))
+            rows.append(("reccallerL", cs, _dd + _chk.replace("hCodeG 3 t =", "(hCodeG 3 t).set! 5 (bb (I.movi 11 3)) =")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
