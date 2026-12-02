@@ -96,8 +96,12 @@ g : n ?
 段階:
 
 - **段 1(済)**: `brGuard`(枝の判定 4 命令)・`guard_ok`(判定の意味: `n ≥ 1` なら本体の頭 `b + 5 + nb`、でなければ底の枝の頭 `b + 4`、メモリ・ヒープ・スタックは不変、`x9`・`x10` と旗だけが変わる)・`gFrame`(全体の形)を `SirZHeap.lean` に足した。実 asm の照合: `test_sirzbuild_lean.py` の `rec_frame_check`・行 `recframe`(`g` の全体 = `gFrame` + 本体 `buildCode`、ascii・utf32)。公理は propext・Classical.choice・Quot.sound。
-- **段 2**: 呼びの中身の `CallOkT`(`condCall_ok` の兄弟): 引数 `n - 1` の計算(`subs`・`csel`)・`__` の判定・直に書かせる `bl`。`n ≥ 1` の枝では `n - 1` は溢れないので `__` の道は起きない(`hskip` は `n ≥ 1` から出る)。
-- **段 3**: `gFrame` の上の自己再帰の契約(`callSelf_callee`・`exSelf_ok` の兄弟): 深さの帰納法で、底は `guard_ok`(`n < 1`)+ 底の枝の命令、再帰は `guard_ok`(`n ≥ 1`)+ `build_okQ`(本体)+ 段 2 の呼び。
-- **段 4**: 呼び元(`SCall`・`stkFn_ok`・`exCaller_ok`)に、Int の引数を計算して渡す呼び(`argsCode` の形でない実引数の列)を持たせ、`exCaller_closedN`・`exCaller_finalN` の対応を作る。呼び元の呼びの実 asm 照合(`call_site_check` は今 `argsCode` の形だけを見る)も、Int の引数の形に広げる。
+- **段 2(済)**: `intCall`・`intCall_ok`。呼びの中身の `CallOkT`(`condCall_ok` の兄弟): 引数 `n - 1` の計算(`subs`・`csel`)・`__` の判定・直に書かせる `bl`。`n ≥ 1` の枝では `n - 1` は溢れないので `__` の道は起きない(`hskip` は `n ≥ 1` から出る)。
+- **段 3(済、`gK_all`)**: `gFrame` の上の自己再帰の契約(`callSelf_callee`・`exSelf_ok` の兄弟): 深さの帰納法で、底は `guard_ok`(`n < 1`)+ 底の枝の命令、再帰は `guard_ok`(`n ≥ 1`)+ `build_okQ`(本体)+ 段 2 の呼び。
+- **段 4(済、`hCaller_ok`)**: 呼び元(`SCall`・`stkFn_ok`・`exCaller_ok`)に、Int の引数を計算して渡す呼び(`argsCode` の形でない実引数の列)を持たせ、`exCaller_closedN`・`exCaller_finalN` の対応を作る。呼び元の呼びの実 asm 照合(`call_site_check` は今 `argsCode` の形だけを見る)も、Int の引数の形に広げる。
 
 段 2〜4 は、再帰の契約をもう一度 `gFrame` の上で組む作業で、今までの再帰の証明(`SIR_SUBSET.md` §9 の再帰の項目群)と同じ規模になる(段ごとに数百行の見積もり)。
+
+**実装中に見つけたコンパイラの誤り**: 底の枝が文字列を返すとき、返すポインタが書き先の領域を指さず中身が違っていた(`rec_str` で修正、`test_asm.py` 段 76 に内容検査)。Lean の照合(底の枝を `buildCode` の形で見る)で初めて表に出た。
+
+**段 4 の結果**: 呼び元は `SCall`・`stkFn_ok` の拡張ではなく、`h` 専用の閉じた定理 `hCaller_ok` として作った(`h` の asm は `stkBuildCode` の形でなく、上界の計算・置き場・`bl`・長さの取り出しが並ぶだけ。`g` の契約(`gHB`)を `bl` から直に使う `g_call_ok` で足りる)。一般の `SCall` への組み込み(別の呼び元の形・複数の呼び)は未了。

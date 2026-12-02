@@ -227,42 +227,85 @@ def frame_text(lines, fn, kinds, nlv=False):
 
 def rec_frame_check(lines, fn):
     """自分を末尾でない位置で呼ぶ再帰の関数 `fn`(`g : n ? n < 1 : `a` / (g (n - 1)) `a``)の全体が `gFrame` と一致する。
-本物の並び: `stp; mov x29,sp; str x0 [n]; str x8; str x15; ldr x9,[n]; mov x10,#1; cmp x9,x10; b.ge .L3`(枝の判定 `brGuard`)+ 底の枝(`adrp; add; mov x1,#1; b .L2`)
-+ `.L3:` 本体(`buildCode`、呼びの中身は置き物)+ `.L2:` `ldp; ret`。"""
-    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, ["call", "str"], fn)
-    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
-    ls = [a for a in ls if a]
+本物の並び: `stp; mov x29,sp; str x0 [n]; str x8; str x15; ldr x9,[n]; mov x10,#1; cmp x9,x10; b.ge .L3`(枝の判定 `brGuard`)+ 底の枝(字面だけの `buildCode`: 器を作って置き場へ書く)
++ `b .L2` + `.L3:` 本体(`buildCode`、呼びの中身は置き物)+ `.L2:` `ldp; ret`。"""
+    rl = [l for l in fn_lines(lines, fn) if re.sub(r"//.*", "", l).strip()]
+    ls = [re.sub(r"//.*", "", l).strip() for l in rl]
     assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[1]) and ls[2] == "mov x29, sp", ls[:4]
     j = 3; ev = []
     while True:
         m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", ls[j])
         if not m or m.group(1) in ("8", "15"): break
         ev.append("bb (I.str %s %s)" % m.groups()); j += 1
-    assert ls[j] == "str x8, [x29, #%d]" % sdest and ls[j + 1] == "str x15, [x29, #%d]" % slim, ls[j:j + 2]
+    m8 = re.fullmatch(r"str x8, \[x29, #(\d+)\]", ls[j]); m15 = re.fullmatch(r"str x15, \[x29, #(\d+)\]", ls[j + 1]); assert m8 and m15, ls[j:j + 2]
+    sdest, slim = int(m8.group(1)), int(m15.group(1))
     j += 2
     m = re.fullmatch(r"ldr x9, \[x29, #(\d+)\]", ls[j]); assert m, ls[j]
     a_c = int(m.group(1))
     assert ls[j + 1] == "mov x10, #1" and ls[j + 2] == "cmp x9, x10", ls[j + 1:j + 3]
     mg = re.fullmatch(r"b\.ge (\.L\d+)", ls[j + 3]); assert mg, ls[j + 3]
     j += 4
-    base = []
-    while True:
-        a = ls[j]
-        mb = re.fullmatch(r"b (\.L\d+)", a)
-        if mb: lend = mb.group(1); j += 1; break
-        if re.fullmatch(r"adrp x(\d+), [.\w]+", a): base.append("bb (I.movi %s 0)" % re.fullmatch(r"adrp x(\d+), [.\w]+", a).group(1))
-        elif re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a): base.append("I3.addI %s %s 0" % re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a).groups())
-        elif re.fullmatch(r"mov x(\d+), #(\d+)", a): base.append("bb (I.movi %s %s)" % re.fullmatch(r"mov x(\d+), #(\d+)", a).groups())
-        else: raise SystemExit("底の枝の写せない命令: " + a)
-        j += 1
-    assert ls[j] == mg.group(1) + ":" and ls[j + 1] == "mov x9, #0", ls[j:j + 2]     # `.L3:` が本体の頭
+    assert ls[j] == "mov x9, #0", ls[j]                                  # 底の枝は字面だけの `buildCode`
+    k = next(i for i in range(j, len(ls) - 1) if re.fullmatch(r"b \.L\d+", ls[i]) and ls[i + 1] == mg.group(1) + ":")
+    lend = ls[k].split()[1]
+    assert ls[k + 1] == mg.group(1) + ":" and ls[k + 2] == "mov x9, #0", ls[k:k + 3]     # `.L3:` が本体の頭
     assert ls[-3] == lend + ":" or ls[-2] == lend + ":", ls[-4:]
     assert ls[-2].startswith("ldp x29, x30, [sp], #") and ls[-1] == "ret", ls[-2:]
-    nb = len(base) + 1
-    guard = "#[bb (I.ldr 9 %d), bb (I.movi 10 1), bb (I.cmpR 9 10), bb (I.bc Cond.ge %d)]" % (a_c, nb + 1)
+    fake = ["\tldp x29, x30, [sp], #0"]
+    sh0, tot0, scur0, sd0, sl0, cap0, its0, got0 = lean_text(rl[j:k] + fake, ["str"], None)
+    sh, tot, scur, sdest2, slim2, cap, its, got = lean_text(rl[k + 2:len(rl) - 2] + fake, ["call", "str"], None)
+    assert (sh0, tot0, scur0, sd0, sl0) == (sh, tot, scur, sdest, slim) and sdest2 == sdest and slim2 == slim, (sh0, tot0, scur0, sd0, sl0)
+    ev_s = ", ".join(ev)
+    guard = "#[bb (I.ldr 9 %d), bb (I.movi 10 1), bb (I.cmpR 9 10), bb (I.bc Cond.ge (%s.size + 2))]" % (a_c, "(" + got0 + ")")
+    blk0 = "buildCode %d %d %d %d %d %d %s" % (sh0, tot0, scur0, sd0, sl0, cap, its0)
     blk = "buildCode %d %d %d %d %d %d %s" % (sh, tot, scur, sdest, slim, cap, its)
-    return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) #[%s] (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ #[%s] ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
-            % (a_c, ", ".join(ev), sdest, slim, ", ".join(base), blk, ", ".join(ev), sdest, slim, guard, ", ".join(base), got, got))
+    return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (%s) (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ %s ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
+            % (a_c, ev_s, sdest, slim, blk0, blk, ev_s, sdest, slim, guard, got0, got, got))
+
+def rec_caller_check(lines, fn, sh):
+    """再帰する関数を呼ぶ呼び元 `fn`(`h : n ? ||g n||`)の全体が Lean の `hCode`(`hCaller_ok` の対象)と一致する。
+本物の並び: `enter`・仮引数の写し(`str/ldr`)・上界(`mov x11,#c; ldr x9,[arg]; cmp x9,#0; b.ge; mov x9,#0; add x11,x11,x9`)・
+置き場を取る前半(`stkPreL`)・`bl`・後半(`mov x9,x0; mov x0,x1; mov sp,x29`)・`ldp`・`ret`。命令ごとに Lean の形へ移して比べる(`bl` の距離 `t` は任意)"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a][1:]
+    out = []; i = 0; lab = {}
+    while i < len(ls):
+        a = ls[i]
+        if re.fullmatch(r"\.L\d+:", a): lab[a[:-1]] = len(out); i += 1; continue
+        if re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", a): assert ls[i + 1] == "mov x29, sp"; out.append("I3.base I2.enter"); i += 2; continue
+        m = re.fullmatch(r"(str|ldr) x(\d+), \[x29, #(\d+)\]", a)
+        if m: out.append("bb (I.%s %s %s)" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"mov x(\d+), #(\d+)", a)
+        if m: out.append("bb (I.movi %s %s)" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"cmp x(\d+), #(\d+)", a)
+        if m: out.append("bb (I.cmpI %s %s)" % m.groups()); i += 1; continue
+        m = re.fullmatch(r"b\.ge (\.L\d+)", a)
+        if m: out.append(("GE", m.group(1), len(out))); i += 1; continue
+        m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+)", a)
+        if m: out.append("I3.addR %s %s %s" % m.groups()); i += 1; continue
+        if a == "mov x9, x11": out.append("bb (I.mov 9 11)"); i += 1; continue
+        m = re.fullmatch(r"lsl x9, x11, #(\d+)", a)
+        if m: out.append("I3.lslI 9 11 %s" % m.group(1)); i += 1; continue
+        m = re.fullmatch(r"add x9, x9, #15", a)
+        if m: out.append("I3.addI 9 9 15"); i += 1; continue
+        if a == "and x9, x9, #0xfffffffffffffff0": out.append("I3.alnC 9 9"); i += 1; continue
+        if a == "sub sp, sp, x9": out.append("I3.subSp 9"); i += 1; continue
+        if a == "mov x8, sp": out.append("I3.spAdd 8 0"); i += 1; continue
+        if a == "mov x15, x11": out.append("bb (I.mov 15 11)"); i += 1; continue
+        if re.fullmatch(r"bl \w+", a): out.append("I3.base (I2.bl t)"); i += 1; continue
+        m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
+        if m: out.append("bb (I.mov %s %s)" % m.groups()); i += 1; continue
+        if a == "mov sp, x29": out.append("I3.spMov 29"); i += 1; continue
+        if a.startswith("ldp x29, x30, [sp], #"): out.append("I3.base I2.leave"); i += 1; continue
+        if a == "ret": out.append("I3.base I2.ret"); i += 1; continue
+        raise AssertionError("未対応の命令: " + a)
+    res = []
+    for k, o in enumerate(out):
+        if isinstance(o, tuple):
+            _, l, at = o; assert lab[l] - at == 2, (l, lab[l], at)
+            res.append("bb (I.bc Cond.ge 2)")
+        else: res.append(o)
+    return "example (t : Int) : hCode %d t = #[%s] := by rfl\n" % (sh, ", ".join(res))
 
 def call_site_check(lines, fn, kinds):
     """呼び元 `fn` の呼びの末尾が `callSite` の `ldr x8,[scur]`・`ldr x15,[cap]`・`bl` であること"""
@@ -707,6 +750,7 @@ def main():
         # 自分を末尾でない位置で呼ぶ再帰(段 A)の関数 `g : n ? n < 1 : `a` / (g (n - 1)) `a`` の全体が `gFrame`(枝の判定 + 底の枝 + `buildCode` の本体)と一致する
         srec = compile_src("g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) `a`\nh : n ? ||g n||\nh 2\n", cs)
         rows.append(("recframe", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\nexample : " + rec_frame_check(srec, "g") + " := by decide +kernel\n"))
+        rows.append(("reccaller", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + rec_caller_check(srec, "h", 0 if cs == "ascii" else 2)))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
