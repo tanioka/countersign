@@ -843,6 +843,9 @@ def main():
         rows.append(("reccaller", cs, "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n" + rec_caller_check(srec, "h", 0 if cs == "ascii" else 2)))
         # 段 B(器の長さの積)の呼び元 `h : n ? ||g `ab` n||` の全体が `hCodeB`(`hCallerB_ok`・`hFinalB` の対象)と一致する
         rows.append(("reccallerB", cs, _dd + rec_caller_check(srecB, "h", 0 if cs == "ascii" else 2, "hCodeB")))
+        # 呼び元が文字列の仮引数 `s` をそのまま渡す形 `h : s n ? ||g s n||` の全体が `hCodeV`(`hCallerV_ok`・`hFinalV` の対象)と一致する
+        srecV = compile_src("g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : s n ? ||g s n||\nh `ab` 2\n", cs)
+        rows.append(("reccallerV", cs, _dd + rec_caller_check(srecV, "h", 0 if cs == "ascii" else 2, "hCodeV")))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
