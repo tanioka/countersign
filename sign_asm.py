@@ -3855,6 +3855,24 @@ class Program:
             return None
         return eaten
 
+    def down_index(self, x, f):
+        """x が f 自身の呼びで、Int の仮引数 n を `n - c`(c ≥ 1)で下げ、ほかの仮引数は同じ物のまま渡し、
+        この呼びの場で n ≥ L と分かる(`counter_down`)なら (n の番号, 呼びの回数に足す定数)。そうでなければ None。
+        自分を末尾でない位置で呼ぶ再帰の深さが Int のカウンタで決まる形(DESIGN_RECURSIVE_BOUND.md 段 A)。"""
+        x = self.strip(x)
+        if not (f in self.fns and x[0] == "seq" and x[1][0] == ("id", f)): return None
+        args = x[1][1:]
+        if len(args) != len(self.fns[f]): return None
+        dj = None
+        for j, a in enumerate(args):
+            if self.strip(a) == ("id", self.fns[f][j]): continue
+            if self.pkind[f][j] != "I" or dj is not None: return None
+            dj = j
+        if dj is None: return None
+        cd = self.counter_down(f, args)
+        if cd is None or cd[0] != dj: return None
+        return (dj, cd[1][1])
+
     def same_or_shrunk(self, a, f, j):
         """f の自分への呼びの第 j 引数 a が、仮引数のまま、か、その末尾切り出し(同じか短い)か。短くなる方向なら返る器の上界は変わらない。"""
         if self.strip(a) == ("id", self.fns[f][j]): return True
@@ -4900,6 +4918,7 @@ class Program:
         1 つは `__` にならない文字列が要る(全部が消えうると、結果が文字や `__` に変わる)。"""
         env = dict(zip(self.fns[f], self.pkind[f])) if f in self.fns else {}
         M, t, definite, rec, hop, ndef_c = 0, {}, False, None, False, 0
+        rec_k = None; self.last_rec_k = 0
         def add(sz, c=1):
             nonlocal M
             M += c * sz[0]
@@ -4924,6 +4943,11 @@ class Program:
                 gj = self.grow_check(f, self.strip(x)[1][1:])
                 if gj is not None: self.last_gr = gj
                 rec = ej; self.last_rec = True; continue
+            dn = self.down_index(x, f) if (kx == "S" and ej is None and f in self.fns) else None
+            if dn is not None:                               # Int のカウンタで深さが決まる自己呼び: T(n) = k + T(n-1)(段 A。1 段で足す物が定数だけのとき)
+                if rec is not None: raise AsmError("%s: 1 つの枝で自分を 2 回呼ぶ形はまだ出せません" % f)
+                if self.str_definite(x): definite = True
+                rec, rec_k = dn[0], dn[1]; self.last_rec = True; continue
             if kx == "C":
                 M += 1
                 if not self.maybe(x): ndef_c += 1
@@ -4945,7 +4969,8 @@ class Program:
             add(sz)
         if not definite and ndef_c < 2: raise AsmError("文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません(全部が消えうると、結果が文字や `__` に変わる)")
         if rec is not None:
-            if t: raise AsmError("%s: 食いながら別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % f)
+            if t: raise AsmError("%s: %s別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % (f, "食いながら" if rec_k is None else "深さが数で決まる再帰で"))
+            if rec_k is not None: self.last_rec_k = M * rec_k          # 深さ ≤ n + rec_k(定数ぶんは係数でなく足す)
             M, t = 0, ({rec: M} if M else {})
         if hop:
             if t: raise AsmError("%s: 輪を回りながら別の器も撒く枝は、上界が二次になりうるのでまだ出せません" % f)
@@ -4954,7 +4979,7 @@ class Program:
 
     def solve_str_slot(self, f, body, rings=None, loc=None):
         """文字列を組み立てて返す関数の置き場(長さの上界 konst + Σ coef×||器||)。L の solve_slots と同じ考え方。"""
-        Mmax, Mt, hops = 0, {}, []
+        Mmax, Mt, hops, reck = 0, {}, [], 0
         rings = rings or {}
         gr, rec_seen = None, False
         growing = self.has_grow(f, body)
@@ -4963,6 +4988,7 @@ class Program:
             self.last_hop = False; self.last_rec = False; self.last_gr = None
             if items is not None:
                 M, t = self.str_cost(items, f, rings)
+                reck = max(reck, self.last_rec_k)
                 if self.last_rec: rec_seen = True
                 gj = self.last_gr
                 if gj is not None:
@@ -4996,7 +5022,7 @@ class Program:
             Mmax = max(Mmax, M)
             for j, c in t.items(): Mt[j] = max(Mt.get(j, 0), c)
         ka, ta = self.fresh_extra(f, body, Mt)
-        Mmax += ka
+        Mmax += ka + reck
         for k, cc in ta.items(): Mt[k] = Mt.get(k, 0) + cc
         if gr:
             Mmax += self.set_grow(f, gr, Mt)

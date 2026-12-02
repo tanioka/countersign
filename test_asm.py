@@ -2053,5 +2053,19 @@ def _refuses_u32(src):
     return False
 check("段75: utf32 でもサロゲートの字面は断る", _refuses_u32("0uD800\n"), True)
 
+# ---- 段 76: 自分を末尾でない位置で呼び、深さが Int のカウンタで決まる再帰の上界(DESIGN_RECURSIVE_BOUND.md 段 A) ----
+_G76 = "g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) `a`\n"
+_G76B = "g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) `a`\n"
+for _nm, _src in [("長さ", _G76 + "h : n ? ||g n||\nh %d\n"), ("最後の文字", _G76 + "h : n ? ((g n) ' n) - 0u61\nh %d\n"),
+                  ("器 + n", _G76B + "h : n ? ||g `xy` n||\nh %d\n"), ("2 つの呼び", _G76 + "h : n ? ||g n|| + ||g (n + 1)||\nh %d\n")]:
+    for _n in (0, 1, 2, 7, 40, -3):
+        _s = _src % _n
+        try: _a = asm_of(_s)
+        except sign_asm.AsmError as _e: check("段76: %s n=%d" % (_nm, _n), "refused: %s" % _e, "ok"); continue
+        check("段76: %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(_a), interp(_s))
+check("段76: 器の長さの積(段 B)はまだ断る", refuses("g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : n ? ||g `ab` n||\nh 2\n"), True)
+check("段76: カウンタが下がらない再帰は断る", refuses("g : n ?\n\tn < 1 : `a`\n\t(g n) `a`\nh : n ? ||g n||\nh 2\n"), True)
+check("段76: 1 つの枝で 2 回呼ぶ再帰は断る", refuses("g : n ?\n\tn < 1 : `a`\n\t(g (n - 1)) (g (n - 1))\nh : n ? ||g n||\nh 2\n"), True)
+
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails)
 sys.exit(1 if fails else 0)
