@@ -15,7 +15,7 @@ def compile_src(src):
         p = os.path.join(d, "t.sn"); open(p, "w").write(src)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            A.main([p, "--no-peephole", "--no-opt", "--no-guard"])
+            A.main([p, "--no-peephole", "--no-opt"])
     return buf.getvalue().split("\n")
 
 def spell_block(lines):
