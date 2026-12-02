@@ -12065,7 +12065,7 @@ theorem exCall_callee (g n p q u v e rp rl : Nat) (t : Int) (hlt : n + 1 < 2 ^ 6
 呼び先の側(`hC`・`hsub`・`hobsr`・`hob`・`hG`・`hFrK`・`hPrK`・`hsrK`・`hsrFr`・`hsr0`・`hd`・`hlen0`・`hBmax0`)は再帰の値(`exRO`・`exFr`・`exPr`・`exEnvW`)から全部出す。
 残る仮定は呼び元の配置とメモリの値だけ: セルの素(`hUV`・`hRS`・`hPQ`)、入力のセルの値(`hp0`・`hq0`・`he1`)、
 置き場の余地(`hroom`・`hsp`・`hdest`)、呼び先の枠の置き場所と `bl` の位置(`hF`・`ht1`・`huniq1`・`ht2`・`huniq2`・`hP`・`hE`・`hpc`)。 -/
-theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
+theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 40)
     (tot scur sdest slim p q u v e rp rl : Nat) (t : Int) (cs : List SCall) (hcs : cs = [exCall g n p q u v e rp rl t])
     (htS : tot ≠ slim) (htD : tot ≠ sdest) (hcS : scur ≠ slim) (hcD : scur ≠ sdest)
     (huv : u ≠ v) (hrr : rp ≠ rl) (hrt : rp ≠ tot) (hlt' : rl ≠ tot)
@@ -12190,10 +12190,10 @@ theorem exCaller_ok (g n : Nat) (hn : n + 1 < 2 ^ 50)
       show (Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) + t).toNat = g
       have e1 : Int.ofNat (b' + (exCall g n p q u v e rp rl t).args.size + 6) = ((b' + (exCall g n p q u v e rp rl t).args.size + 6 : Nat) : Int) := rfl
       rw [e1]; omega)
-    (fun c hc _ => by rw [hmem c hc]; show n + 1 < 2 ^ 50; exact hn)
+    (fun c hc _ => by rw [hmem c hc]; show n + 1 < 2 ^ 40; exact hn)
     (fun c hc _ => by
       rw [hsum c hc, hmem c hc]
-      show tw (exIt n) ≤ (n + 1) * 1 ∧ (n + 1) * 1 < 2 ^ 50
+      show tw (exIt n) ≤ (n + 1) * 1 ∧ (n + 1) * 1 < 2 ^ 40
       rw [tw_exIt]; omega)
     (fun c hc _ => by
       rw [hsum c hc, hmem c hc]
@@ -12333,10 +12333,10 @@ def codeT : Array I3 :=
                 (shiftBlk 0 ++ #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)])))))))
 theorem codeN_eq (n : Nat) : codeN n = #[bb (I.movi 9 0), bb (I.str 9 20)] ++ ((clN n).args ++ codeT) := by
   unfold codeN stkBuildCode stkCntCode stkWrCode codeT
-  simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
+  simp [SCall.item, clN, exCall, exSC, SItem.blk, SItem.wblk, stkCntBlk, stkSkipL, SItem.isLit, stkCntCode, stkWrCode, Array.append_assoc]
 theorem args_get (n j : Nat) (hj : j ≠ 9) : (clN n).args[j]? = (clN 2).args[j]? := by
   simp [clN, exCall, SCall.args, exSC, SirZH.argsCode, boundL, bndG, bndL]
-  rcases Nat.lt_or_ge j 11 with h | h
+  rcases Nat.lt_or_ge j 17 with h | h
   · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 := by omega
     rcases this with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
@@ -12400,11 +12400,11 @@ theorem key2 : ∀ b', b' < 130 → (∀ k, k < (stkCntBlk 0 20 29 30 36 (clN 2)
 
 theorem blk_get (n k : Nat) (hk : k ≠ 9) : (stkCntBlk 0 20 29 30 36 (clN n).args)[k]? = (stkCntBlk 0 20 29 30 36 (clN 2).args)[k]? := by
   simp only [stkCntBlk, Array.getElem?_append, args_size]
-  by_cases h : k < 11
+  by_cases h : k < 17
   · simp [h]; exact args_get n k hk
   · simp [h]
 
-theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
+theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 40) (x0 : HSt) (K : Nat)
     (hp0 : x0.s.m 24 = 0) (hq0 : x0.s.m 25 = BitVec.ofNat 64 n) (he1 : x0.s.m 28 = 1)
     (hroom : K + (n + 16) ≤ x0.sp.toNat) (hsp : x0.sp.toNat + (n + 2) * (n + 2) < 2 ^ 64)
     (hdest : (x0.s.m 22).toNat + (n + 1) ≤ K) (hpc : x0.s.pc = 0) :
@@ -12443,7 +12443,7 @@ theorem exCaller_closedN (n : Nat) (hn : n + 1 < 2 ^ 50) (x0 : HSt) (K : Nat)
         rw [this] at h0
         simp [stkCntBlk, args_size] at h0
     refine key2 b' (by omega) (fun k hk => ?_)
-    by_cases h8 : k = 8
+    by_cases h8 : k = 9
     · exact Or.inl h8
     by_cases h10 : b' + k = 11
     · exact Or.inr (Or.inl h10)
