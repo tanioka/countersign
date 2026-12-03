@@ -872,10 +872,10 @@ def main():
         # リスト(L)を返す再帰の呼び元 `h : n ? ||g n||`: 要素は 1 語(8 バイト)なので `sh = 3`
         if cs == "ascii":
             srecL = compile_src("g : n ?\n\tn < 1 : 7 8\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh 2\n", cs)
-            # 違いは上界の定数 1 命令だけ(文字列版は 2 = 底 1 + 1 段。L は底 2 要素 + 1 段 = 3)。ほかの 30 命令は `hCodeG 3` と同じ
+            # 違いは上界の定数 1 命令だけ(文字列版は 2 = 底 1 + 1 段。L は底 2 要素 + 1 段 = 3 = |cb| + 1)。`lCode 3 3 t`(`lCaller_ok`・`lFinal` の対象)と一致する
             _chk = rec_caller_check(srecL, "h", 3)
             assert "hCodeG 3 t =" in _chk
-            rows.append(("reccallerL", cs, _dd + _chk.replace("hCodeG 3 t =", "(hCodeG 3 t).set! 5 (bb (I.movi 11 3)) =")))
+            rows.append(("reccallerL", cs, _dd + _chk.replace("hCodeG 3 t =", "lCode 3 3 t =")))
             # L の `g` の全体(底 `7 8`・本体 `(g (n - 1))~ 5`)が `lFrame`(`SirZL.lean`)と一致する。底が変数を含む形(`7 n`)は要素の写しが違うので別
             rows.append(("reclframeL", cs, _dd + l_frame_check(srecL, "g", [7, 8], [5])))
             srecL2 = compile_src("g : n ?\n\tn < 1 : 3 4 9\n\t(g (n - 1))~ 1 2\nh : n ? ||g n||\nh 2\n", cs)
