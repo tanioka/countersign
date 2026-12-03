@@ -77,3 +77,11 @@ M3(窓)と M2(生存)を合わせると「窓の置き換え + a は死んでい
 - 検査器 `winOK a W W'`: 書かれるレジスタ(a を除く)と旗の式が `W` と `W'` で文字通り同じで、どの式も入力の a を使っていない(`noA`)ことを調べる。
 - **`winOK_sound`**: 検査を通れば `∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g)`。これは `window_sound` の `hwin` そのもの。P2〜P5 の形(畳み込み・伝播・付け替え・自己 mov)は `decide` で検査を通り、誤った置き換えは通らない(例を `SirZSym.lean` に置いた)。
 - 残り: (1) P1(`str` の後の `ldr` の転送)は、窓に `str` を入れる(記号の枠に書き込みを持つ)拡張が要る。 (2) 証明書 `WCert` の検査器(pc の集合の有限な検査 + 健全性)。 (3) Python 側で、実出力の前後の asm を窓に分けて Lean の検査に渡す(`test_sirzbuild_lean.py` の方式)。 (4) 逆向き・M4・M5。
+
+## 検証器の完成: SirZCert と peep_validate.py
+
+- `SirZCert.lean`: 窓ごとの生存証明書 `certB`(各後続 pc が S に入るか a が書き込まれるか)と、全体の判定 `peepOK`(wf・nb・窓検査 `winOK`・証明書)。
+  `peep_valid` により `peepOK = true` なら、元と最適化後の labeled program は停止時に観測同値(`ObsEq`)。
+- `SirZSym` は `str` を扱えるようにした(窓内で書いたスロットを後で `mov` に置換する最適化を検査できる)。`SirZProg` の窓条件は `plain` から `nb` に変更。
+- `peep_validate.py`: sign_asm.py の最適化前/後のアセンブリを関数ごとに差分し、窓を順に適用して中間列を作り、各窓について `example : peepOK ... := by decide` を出力する(Lean が検査)。
+  `f : a b ? a * 3 + b - 1` は 2 窓とも検証済み。未対応命令を含む関数・順序づけできない窓は報告してスキップする(保証の対象外であることを明示)。

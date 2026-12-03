@@ -55,20 +55,31 @@ def lrun (P : List Item) : Nat → FSt → FSt
   | 0, f => f
   | n + 1, f => if f.pc < P.length then lrun P n (lstep P f) else f
 
+/-- 分岐でない命令 -/
+def FI.nb : FI → Bool
+  | .bc _ _ => false
+  | .b _ => false
+  | _ => true
+
+theorem plain_nb (i : FI) (h : i.plain = true) : i.nb = true := by cases i <;> simp_all [FI.plain, FI.nb]
+
+theorem fstep_pc_nb (i : FI) (f : FSt) (h : i.nb = true) : (fstep i f).pc = f.pc + 1 := by
+  cases i <;> simp_all [FI.nb, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
+
 theorem fstep_pc_plain (i : FI) (f : FSt) (h : i.plain = true) : (fstep i f).pc = f.pc + 1 := by
   cases i <;> simp_all [FI.plain, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
 
-theorem fexec_pc (W : List FI) (hp : ∀ i ∈ W, i.plain = true) : ∀ f, (fexec W f).pc = f.pc + W.length := by
+theorem fexec_pc (W : List FI) (hp : ∀ i ∈ W, i.nb = true) : ∀ f, (fexec W f).pc = f.pc + W.length := by
   induction W with
   | nil => intro f; rfl
   | cons i l ih =>
     intro f
     simp only [fexec, List.length_cons]
-    rw [ih (fun j hj => hp j (List.mem_cons_of_mem _ hj)), fstep_pc_plain i f (hp i (List.mem_cons_self ..))]
+    rw [ih (fun j hj => hp j (List.mem_cons_of_mem _ hj)), fstep_pc_nb i f (hp i (List.mem_cons_self ..))]
     omega
 
 /-- 窓の中を `m` 歩進むと、`fexec W` の結果になる -/
-theorem lrun_window (W : List FI) (hp : ∀ i ∈ W, i.plain = true) :
+theorem lrun_window (W : List FI) (hp : ∀ i ∈ W, i.nb = true) :
     ∀ (pre post : List Item) (k : Nat) (f : FSt) (P : List Item), P = pre ++ (W.map Item.ins ++ post) → f.pc = pre.length →
       lrun P (W.length + k) f = lrun P k (fexec W f) := by
   induction W with
@@ -78,7 +89,7 @@ theorem lrun_window (W : List FI) (hp : ∀ i ∈ W, i.plain = true) :
     have hlt : f.pc < P.length := by rw [hP]; simp [hf]
     have hget : P[f.pc]? = some (Item.ins i) := by rw [hP, hf]; simp
     have e1 : lstep P f = fstep i f := by unfold lstep; rw [hget]
-    have hpc := fstep_pc_plain i f (hp i (List.mem_cons_self ..))
+    have hpc := fstep_pc_nb i f (hp i (List.mem_cons_self ..))
     rw [show (i :: l).length + k = (l.length + k) + 1 by simp; omega]
     simp only [lrun, hlt, if_true, e1]
     have := ih (fun j hj => hp j (List.mem_cons_of_mem _ hj)) (pre ++ [Item.ins i]) post k (fstep i f) P
@@ -131,17 +142,6 @@ theorem lidx_phi (pre post : List Item) (W W' : List FI) (l : Nat) :
     rw [phi_post _ _ _ _ (by omega)]
     refine ⟨by omega, Or.inr (by omega)⟩
 
-
-/-- 分岐でない命令 -/
-def FI.nb : FI → Bool
-  | .bc _ _ => false
-  | .b _ => false
-  | _ => true
-
-theorem plain_nb (i : FI) (h : i.plain = true) : i.nb = true := by cases i <;> simp_all [FI.plain, FI.nb]
-
-theorem fstep_pc_nb (i : FI) (f : FSt) (h : i.nb = true) : (fstep i f).pc = f.pc + 1 := by
-  cases i <;> simp_all [FI.nb, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
 
 def Item.wf : Item → Bool
   | .ins i => i.nb
@@ -199,7 +199,7 @@ theorem holds_eq (a : Nat) (f f' : FSt) (h : DEq f f' ∨ DEqEx a f f') (c : FCo
   simp [FCond.holds, h3, h4, h5, h6]
 
 theorem wrel_step (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat → Prop)
-    (hpre : ∀ it ∈ pre, it.wf = true) (hpost : ∀ it ∈ post, it.wf = true) (hW : ∀ i ∈ W, i.plain = true)
+    (hpre : ∀ it ∈ pre, it.wf = true) (hpost : ∀ it ∈ post, it.wf = true) (hW : ∀ i ∈ W, i.nb = true)
     (hm : 0 < W.length) (hc : WCert pre post W a L S) (f f' : FSt)
     (hR : WRel pre post W W' a L S f f') (hlt : f.pc < (pre ++ (W.map Item.ins ++ post)).length) (hne : f.pc ≠ pre.length) :
     WRel pre post W W' a L S (lstep (pre ++ (W.map Item.ins ++ post)) f) (lstep (pre ++ (W'.map Item.ins ++ post)) f') := by
@@ -214,7 +214,7 @@ theorem wrel_step (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat �
     simp only [List.mem_append, List.mem_map] at hmem
     rcases hmem with h | ⟨i, hi, rfl⟩ | h
     · exact hpre _ h
-    · exact plain_nb i (hW i hi)
+    · exact hW i hi
     · exact hpost _ h
   -- 次の位置の性質
   have hnext : ∀ g g' : FSt, (g.pc = f.pc + 1 ∧ g'.pc = f'.pc + 1) ∨
@@ -317,11 +317,11 @@ theorem wrel_step (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat �
       · exact Or.inr ⟨hd.1, hw _ rfl⟩
 
 
-theorem lrun_window_pc (W : List FI) (hp : ∀ i ∈ W, i.plain = true) (pre post : List Item) (f : FSt) (hf : f.pc = pre.length)
+theorem lrun_window_pc (W : List FI) (hp : ∀ i ∈ W, i.nb = true) (pre post : List Item) (f : FSt) (hf : f.pc = pre.length)
     (j : Nat) (hj : j ≤ W.length) : (lrun (pre ++ (W.map Item.ins ++ post)) j f).pc = pre.length + j := by
   have hP : pre ++ (W.map Item.ins ++ post) = pre ++ ((W.take j).map Item.ins ++ ((W.drop j).map Item.ins ++ post)) := by
     rw [← List.append_assoc (List.map _ _), ← List.map_append, List.take_append_drop]
-  have hp' : ∀ i ∈ W.take j, i.plain = true := fun i hi => hp i (List.mem_of_mem_take hi)
+  have hp' : ∀ i ∈ W.take j, i.nb = true := fun i hi => hp i (List.mem_of_mem_take hi)
   have hl : (W.take j).length = j := by simp; omega
   have := lrun_window (W.take j) hp' pre ((W.drop j).map Item.ins ++ post) 0 f _ hP hf
   rw [hl, Nat.add_zero] at this
@@ -331,7 +331,7 @@ theorem lrun_window_pc (W : List FI) (hp : ∀ i ∈ W, i.plain = true) (pre pos
 
 theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat → Prop)
     (hpre : ∀ it ∈ pre, it.wf = true) (hpost : ∀ it ∈ post, it.wf = true)
-    (hW : ∀ i ∈ W, i.plain = true) (hW' : ∀ i ∈ W', i.plain = true) (hm : 0 < W.length)
+    (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true) (hm : 0 < W.length)
     (hwin : ∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g))
     (hc : WCert pre post W a L S) (hS0 : S pre.length) :
     ∀ n f f', WRel pre post W W' a L S f f' → (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc →

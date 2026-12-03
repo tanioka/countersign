@@ -77,7 +77,7 @@ def symstep (i : FI) (s : SS) : SS :=
   | .neg d u => s.set d (.sub (.cst 0) (s.r u))
   | .bc _ _ => s
   | .b _ => s
-  | .str _ _ => s
+  | .str u k => { s with m := fun i => if i = k then s.r u else s.m i }
 
 def symrun : List FI → SS → SS
   | [], s => s
@@ -119,11 +119,20 @@ theorem sound_fadd {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (a b : E) (v
   intro c; simp [SS.fl, fstate, FSt.flagsAdd, FCond.holds]
   cases c <;> rfl
 
-theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp : i.plain = true) :
+theorem sound_str {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (u k : Nat) (v : W) (hv : v = eval f0 (s.r u)) :
+    Sound f0 { s with m := fun i => if i = k then s.r u else s.m i } { f with m := fun i => if i = k then v else f.m i } := by
+  obtain ⟨hr, hm, hc⟩ := h
+  refine ⟨hr, ?_, hc⟩
+  intro k'
+  by_cases e : k' = k
+  · subst e; simp [hv]
+  · simp [e, hm k']
+
+theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp : i.nb = true) :
     Sound f0 (symstep i s) (fstep i f) := by
   have hr := h.1
   have hp1 := sound_pc h (f.pc + 1)
-  cases i <;> simp only [FI.plain] at hp <;> simp only [symstep, fstep]
+  cases i <;> simp only [FI.nb] at hp <;> simp only [symstep, fstep]
   · exact sound_set hp1 _ _ _ rfl
   · exact sound_set hp1 _ _ _ (hr _)
   · exact sound_fsub hp1 _ _ _ _ (hr _) (hr _)
@@ -145,12 +154,12 @@ theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp
   · exact absurd hp (by simp)
   · exact absurd hp (by simp)
   · exact sound_set hp1 _ _ _ rfl
-  · exact absurd hp (by simp)
+  · exact sound_str hp1 _ _ _ (hr _)
   · exact sound_set hp1 _ _ _ (h.2.1 _)
   · exact sound_set hp1 _ _ _ (by simp [eval, hr])
 
 
-theorem sound_run (W : List FI) (hp : ∀ i ∈ W, i.plain = true) :
+theorem sound_run (W : List FI) (hp : ∀ i ∈ W, i.nb = true) :
     ∀ (f0 : FSt) (s : SS) (f : FSt), Sound f0 s f → Sound f0 (symrun W s) (fexec W f) := by
   induction W with
   | nil => intro f0 s f h; exact h
@@ -232,21 +241,38 @@ theorem symrun_frame (W : List FI) (x : Nat) (h : x ∉ dests W) : ∀ s : SS, (
     simp only [symrun]
     rw [ih hl, symstep_frame i s x hx]
 
-theorem symrun_m (W : List FI) (hp : ∀ i ∈ W, i.plain = true) : ∀ s : SS, (symrun W s).m = s.m := by
+def FI.store : FI → Option Nat
+  | .str _ k => some k
+  | _ => none
+
+def stores (W : List FI) : List Nat := W.filterMap FI.store
+
+theorem symstep_mframe (i : FI) (s : SS) (k : Nat) (h : k ∉ (i.store).toList) : (symstep i s).m k = s.m k := by
+  cases i <;> simp_all [FI.store, symstep, SS.set, SS.fl, eq_comm]
+
+theorem symrun_mframe (W : List FI) (k : Nat) (h : k ∉ stores W) : ∀ s : SS, (symrun W s).m k = s.m k := by
   induction W with
   | nil => intro s; rfl
   | cons i l ih =>
     intro s
+    simp only [stores, List.filterMap_cons] at h
+    have hx : k ∉ (i.store).toList := by
+      intro hm; apply h; cases hd : i.store with
+      | none => simp [hd] at hm
+      | some d => simp [hd] at hm ⊢; exact Or.inl hm
+    have hl : k ∉ stores l := by
+      intro hm; apply h; cases hd : i.store <;> simp [hd]
+      · simpa [stores] using hm
+      · exact Or.inr (by simpa [stores] using hm)
     simp only [symrun]
-    rw [ih (fun j hj => hp j (List.mem_cons_of_mem _ hj))]
-    have := hp i (List.mem_cons_self ..)
-    cases i <;> simp_all [FI.plain, symstep, SS.set, SS.fl]
+    rw [ih hl, symstep_mframe i s k hx]
 
 def winOK (a : Nat) (W W' : List FI) : Bool :=
   let s := symrun W SS.init
   let s' := symrun W' SS.init
   (dests W ++ dests W').all (fun x => x == a || (s.r x == s'.r x && noA a (s.r x))) &&
-    s.k == s'.k && s.a == s'.a && s.b == s'.b && noA a s.a && noA a s.b
+    s.k == s'.k && s.a == s'.a && s.b == s'.b && noA a s.a && noA a s.b &&
+    (stores W ++ stores W').all (fun k => s.m k == s'.m k && noA a (s.m k))
 
 
 theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
@@ -256,7 +282,7 @@ theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
   exact ⟨hn, hz, hc, hv⟩
 
 /-- 窓の検査器の健全性: 検査を通れば、`a` だけが違う入力に対して `a` だけが違う出力 -/
-theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.plain = true) (hW' : ∀ i ∈ W', i.plain = true)
+theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
     (h : winOK a W W' = true) : ∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
   intro f g hd
   have hf := sound_run W hW f SS.init f (sound_init f)
@@ -264,7 +290,7 @@ theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.plain = true
   generalize hs : symrun W SS.init = s at hf
   generalize hs' : symrun W' SS.init = s' at hg
   simp only [winOK, hs, hs', Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨hall, hk⟩, ha⟩, hb⟩, hna⟩, hnb⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨hall, hk⟩, ha⟩, hb⟩, hna⟩, hnb⟩, hmm⟩ := h
   have hreg : ∀ x, x ≠ a → s.r x = s'.r x ∧ noA a (s.r x) = true := by
     intro x hx
     by_cases hmem : x ∈ dests W ++ dests W'
@@ -278,9 +304,17 @@ theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.plain = true
       rw [hs] at e1; rw [hs'] at e2
       rw [e1, e2]
       exact ⟨rfl, by simp [SS.init, noA, hx]⟩
-  have hm1 := symrun_m W hW SS.init
-  have hm2 := symrun_m W' hW' SS.init
-  rw [hs] at hm1; rw [hs'] at hm2
+  have hmem : ∀ k, s.m k = s'.m k ∧ noA a (s.m k) = true := by
+    intro k
+    by_cases hmk : k ∈ stores W ++ stores W'
+    · exact hmm k hmk
+    · have h1 : k ∉ stores W := fun e => hmk (List.mem_append_left _ e)
+      have h2 : k ∉ stores W' := fun e => hmk (List.mem_append_right _ e)
+      have e1 := symrun_mframe W k h1 SS.init
+      have e2 := symrun_mframe W' k h2 SS.init
+      rw [hs] at e1; rw [hs'] at e2
+      rw [e1, e2]
+      exact ⟨rfl, rfl⟩
   have hfl : ∀ c : FCond, c.holds (fexec W f) = c.holds (fexec W' g) := by
     intro c
     rw [hf.2.2 c, hg.2.2 c, hk, ha, hb]
@@ -291,8 +325,7 @@ theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.plain = true
   · intro x hx
     rw [hf.1 x, hg.1 x, (hreg x hx).1, eval_congr a f g hd _ (by rw [← (hreg x hx).1]; exact (hreg x hx).2)]
   · funext k
-    rw [hf.2.1 k, hg.2.1 k, hm1, hm2]
-    simp [SS.init, eval, hd.2.1]
+    rw [hf.2.1 k, hg.2.1 k, (hmem k).1, eval_congr a f g hd _ (by rw [← (hmem k).1]; exact (hmem k).2)]
 
 
 /-! ## 検査器の例(`sign_peep.py` の置き換えの形) -/
