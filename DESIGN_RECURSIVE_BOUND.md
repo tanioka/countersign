@@ -133,3 +133,7 @@ g : n ?
 - そうでなければ(上界の検査 `.L16` へ落ちる、または積が `2^64` を越える)`r0 = 0` で戻り、`sp = r29`、スタックと `m` は呼び出し前と同じ。
 - 残る環境の仮定: 置き場が取れること(`hroom`、成功側のみ)と `x.sp ≤ 2^60`。`k ≥ 1`(再帰側の `ct` が空でない)。
 - `lCodeG c [] sh t = lCode c sh t`、`lCodeG c (blkK k) sh t = lCodeK c k sh t` を示した。
+
+### プログラム全体の全域版(lProgTotal)
+
+`lProgG c sh cb ct blk n`(枠 ++ `lCodeG` ++ `main`、`n : Int` は任意)について、`lProgTotal` を証明した(標準公理のみ)。`main` から `h` を呼び、`wOf (ofInt n)·k + c < 2^40` なら `r0 = lcnt cb ct (wOf n)`、そうでなければ `r0 = 0` で `y.lr` へ戻る。`lProgG c sh cb ct (blkK k) n = lProg c k sh cb ct n`(`lProgG_blkK`)。前提は置き場の余地(成功側)と `sp ≤ 2^60`。これで `lProgFinal` は `|n| < 2^20` の特別な場合になる(別証明のまま残してある)。
