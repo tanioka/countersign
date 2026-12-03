@@ -264,16 +264,34 @@ def run_lean(stmts, olean, lean=None):
     return r.returncode == 0, r.stdout + r.stderr
 
 def collect(src):
-    """ソース 1 つ → {関数名: (文の並び, 理由)}。最適化前 = --no-peephole --no-opt、後 = SIGN_OPT=0(覗き穴のみ)"""
+    """ソース 1 つ → {関数名: (文の並び, 理由)}。最適化前 = --no-peephole --no-opt、後 = SIGN_OPT=0(覗き穴のみ)。
+    覗き穴の各パス(sign_peep.TRACE)の後の列を順にたどり、隣り合う 2 つの列ごとに窓を検証する(1 つの窓で変わるレジスタを 1 つに保つため)"""
+    import sign_peep as SP
     pre = fn_bodies(compile_src(src, ["--no-peephole", "--no-opt"]))
-    post = fn_bodies(compile_src(src, [], {"SIGN_OPT": "0"}))
+    SP.TRACE[0] = []
+    try: final = fn_bodies(compile_src(src, [], {"SIGN_OPT": "0"}))
+    finally: tr_all, SP.TRACE[0] = SP.TRACE[0], None
+    chains = {}
+    for tr in tr_all:
+        bs = [fn_bodies(l) for l in tr]
+        names = [n for n in bs[0] if not n.startswith(".L")]
+        if len(names) != 1: continue
+        chains[names[0]] = [x[names[0]] for x in bs]
     out = {}
     for f in pre:
-        if f not in post: continue
-        b1, b2 = body_only(pre[f]), body_only(post[f])
-        if b1 is None or b2 is None: out[f] = ([], "本体なし"); continue
-        if b1 == b2: out[f] = ([], "変化なし"); continue
-        out[f] = validate_function(b1, b2)
+        if f not in final: continue
+        bodies = chains.get(f, [pre[f], final[f]])
+        bodies = bodies + ([final[f]] if bodies[-1] != final[f] else [])
+        steps = [body_only(x) for x in bodies]
+        if any(x is None for x in steps): out[f] = ([], "本体なし"); continue
+        if steps[0] == steps[-1]: out[f] = ([], "変化なし"); continue
+        stmts, why = [], None
+        for x, y in zip(steps, steps[1:]):
+            if x == y: continue
+            st, why = validate_function(x, y)
+            stmts += st
+            if why: break
+        out[f] = (stmts, why)
     return out
 
 if __name__ == "__main__":

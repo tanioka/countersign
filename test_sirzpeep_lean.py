@@ -14,6 +14,7 @@ g 4 5
 h 3
 """
 MUST = ["f"]
+MIN_REAL = 60
 
 def main():
     lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
@@ -27,6 +28,17 @@ def main():
     for f, (st, why) in res.items():
         print(f, "検証" if why is None else why, len(st))
         if why is None: stmts += st; ok_fns.append(f)
+    # 実プログラム(リポジトリの *.sn)。検証できた関数は全部 Lean に検査させ、できた数が下限を割ったら失敗(退行の検出)
+    import glob
+    here = os.path.dirname(os.path.abspath(__file__)); nreal = nskip = 0
+    for p in sorted(glob.glob(os.path.join(here, "*.sn"))):
+        try: r = V.collect(open(p).read())
+        except BaseException: continue
+        for f, (st, why) in r.items():
+            if why is None: stmts += st; nreal += 1
+            elif why != "変化なし": nskip += 1
+    print("実プログラム: 検証 %d 関数、対象外 %d 関数" % (nreal, nskip))
+    if nreal < MIN_REAL: print("検証できた関数が少ない(下限 %d)" % MIN_REAL); return 1
     miss = [f for f in MUST if f not in ok_fns]
     if miss: print("検証できなかった:", miss); return 1
     ok, msg = V.run_lean(stmts, olean, lean)
