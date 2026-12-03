@@ -9,6 +9,8 @@ open SirZAsm SirZF
 文字通り同じで、どの式も `a` の入力を使っていなければ、`a` だけが違う入力に対しても
 `a` だけが違う出力になる(`winOK_sound`)。`SirZPeep.lean` の置き換え P1〜P5 は、どれもこの検査を通る。
 -/
+-- 大きな帰納型 `FI` の `_` つきの match で、等式定理が作れなくなるのを避ける
+set_option backward.match.sparseCases false
 namespace SirZF
 
 inductive E
@@ -18,6 +20,7 @@ inductive E
   | add (x y : E) | sub (x y : E) | mul (x y : E) | smulh (x y : E) | sdiv (x y : E)
   | msub (x y z : E)                    -- z - x * y
   | sra (x : E) (sh : Nat)
+  | lsr (x : E) (sh : Nat)
   | cselS (c : FCond) (k : Nat) (a b : E) (x y : E)   -- 旗の出どころ (k, a, b) での条件つきの選択
   deriving DecidableEq
 
@@ -39,6 +42,7 @@ def eval (f0 : FSt) : E → W
   | .sdiv x y => sdivW (eval f0 x) (eval f0 y)
   | .msub x y z => eval f0 z - eval f0 x * eval f0 y
   | .sra x sh => (eval f0 x).sshiftRight sh
+  | .lsr x sh => eval f0 x >>> sh
   | .cselS c k a b x y => if c.holds (fstate f0 k (eval f0 a) (eval f0 b)) then eval f0 x else eval f0 y
 
 structure SS where
@@ -86,6 +90,8 @@ def symstep (i : FI) (s : SS) : SS :=
   | .bc _ _ => s
   | .b _ => s
   | .str u k => { s with m := fun i => if i = k then s.r u else s.m i }
+  | .shi d a sh left => s.set d (if left then .mul (s.r a) (.cst (BitVec.ofNat 64 (2 ^ sh))) else .lsr (s.r a) sh)
+  | .pldx d p q sh sz => s.set d (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 37))) (.mul (.add (s.r p) (.mul (s.r q) (.cst (BitVec.ofNat 64 (2 ^ sh))))) (.cst (BitVec.ofNat 64 41)))) (.cst (BitVec.ofNat 64 sz)))
   | .pld d p sz => s.set d (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 37))) (.mul (s.r p) (.cst (BitVec.ofNat 64 41)))) (.cst (BitVec.ofNat 64 sz)))
   | .pst v p sz => { s with m := fun k => if k = WORLD then .add (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 43))) (.mul (s.r p) (.cst (BitVec.ofNat 64 47)))) (.mul (s.r v) (.cst (BitVec.ofNat 64 53)))) (.cst (BitVec.ofNat 64 sz)) else s.m k }
   | .call id => symcall id s
@@ -169,6 +175,14 @@ theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp
   cases i
   case call id => exact sound_call h id
   case pst v p sz => exact sound_pst h v p sz
+  case shi d a sh left =>
+    simp only [symstep, fstep]
+    cases left
+    · exact sound_set hp1 _ _ _ (by simp [eval, hr a])
+    · exact sound_set hp1 _ _ _ (by simp [eval, hr a])
+  case pldx d p q sh sz =>
+    simp only [symstep, fstep]
+    exact sound_set hp1 _ _ _ (by simp [eval, hr p, hr q, h.2.1 WORLD])
   case pld d p sz =>
     simp only [symstep, fstep]
     exact sound_set hp1 _ _ _ (by simp [eval, hr p, h.2.1 WORLD])
@@ -220,6 +234,7 @@ def noA (a : Nat) : E → Bool
   | .sdiv x y => noA a x && noA a y
   | .msub x y z => noA a x && noA a y && noA a z
   | .sra x _ => noA a x
+  | .lsr x _ => noA a x
   | .cselS _ _ p q x y => noA a p && noA a q && noA a x && noA a y
 
 theorem fstate_holds (a : Nat) (f g : FSt) (h : DEqEx a f g) (k : Nat) (va vb : W) (c : FCond) :
@@ -245,6 +260,7 @@ theorem eval_congr (a : Nat) (f g : FSt) (h : DEqEx a f g) : ∀ e : E, noA a e 
   | sdiv x y ihx ihy => intro hn; simp [noA] at hn; simp [eval, ihx hn.1, ihy hn.2]
   | msub x y z ihx ihy ihz => intro hn; simp [noA] at hn; simp [eval, ihx hn.1.1, ihy hn.1.2, ihz hn.2]
   | sra x sh ihx => intro hn; simp [noA] at hn; simp [eval, ihx hn]
+  | lsr x sh ihx => intro hn; simp [noA] at hn; simp [eval, ihx hn]
   | cselS c k p q x y ihp ihq ihx ihy =>
     intro hn; simp [noA] at hn
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hn
@@ -257,7 +273,7 @@ def FI.dest : FI → List Nat
   | .addsI d _ _ => [d] | .subsI d _ _ => [d] | .add d _ _ => [d] | .sub d _ _ => [d]
   | .addI d _ _ => [d] | .subI d _ _ => [d] | .mul d _ _ => [d] | .smulh d _ _ => [d]
   | .sdiv d _ _ => [d] | .msub d _ _ _ => [d] | .csel d _ _ _ => [d] | .movi d _ => [d]
-  | .ldr d _ => [d] | .neg d _ => [d] | .pld d _ _ => [d]
+  | .ldr d _ => [d] | .neg d _ => [d] | .pld d _ _ => [d] | .shi d _ _ _ => [d] | .pldx d _ _ _ _ => [d]
   | .call _ => List.range 19
   | _ => []
 

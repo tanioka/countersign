@@ -7,6 +7,8 @@ open SirZAsm SirZF
 実際の asm は分岐をラベルで書く。ラベルを要素に持つ命令列 `Item` の上で実行を定め、
 窓(分岐もラベルも含まない一続き)を置き換えても、分岐先の解決が壊れないことを示す。
 -/
+-- 大きな帰納型 `FI` の `_` つきの match で、等式定理が作れなくなるのを避ける
+set_option backward.match.sparseCases false
 namespace SirZF
 
 inductive Item

@@ -10,6 +10,8 @@ open SirZAsm SirZF
 a が後で読まれないこと(`_dead_after`)は M2(基本ブロックと生存解析)で扱い、ここでは
 「a 以外が等しい」までを示す。
 -/
+-- 大きな帰納型 `FI` の `_` つきの match で、等式定理が作れなくなるのを避ける
+set_option backward.match.sparseCases false
 namespace SirZF
 
 /-- pc 以外が等しい -/
@@ -56,6 +58,8 @@ def FI.wr : FI → Nat → Bool
   | .neg d' _, d => d' == d
   | .pld d' _ _, d => d' == d
   | .pst _ _ _, _ => false
+  | .shi d' _ _ _, d => d' == d
+  | .pldx d' _ _ _ _, d => d' == d
   | .call _, d => decide (d < 19)
 
 /-- 呼び・ポインタ経由の読み書きではない命令(P4 の補題はこれに限る) -/
@@ -63,6 +67,8 @@ def FI.noext : FI → Bool
   | .call _ => false
   | .pld _ _ _ => false
   | .pst _ _ _ => false
+  | .shi _ _ _ _ => false
+  | .pldx _ _ _ _ _ => false
   | _ => true
 
 /-- 窓に入れてよい命令: 分岐でも `str` でもない -/
@@ -157,6 +163,8 @@ def FI.rd : FI → Nat → Bool
   | .neg _ u, x => u == x
   | .pld _ q _, x => q == x
   | .pst u q _, x => u == x || q == x
+  | .shi _ u _ _, x => u == x
+  | .pldx _ q r _ _, x => q == x || r == x
   | .call _, x => decide (x < 8)
 
 theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m WORLD = g.m WORLD) :
@@ -293,6 +301,8 @@ def FI.subst (σ : Nat → Nat) : FI → FI
   | .ldr d k => .ldr d k
   | .neg d u => .neg d (σ u)
   | .pld d q sz => .pld d (σ q) sz
+  | .shi d u sh l => .shi d (σ u) sh l
+  | .pldx d q r sh sz => .pldx d (σ q) (σ r) sh sz
   | .pst u q sz => .pst (σ u) (σ q) sz
   | .call id => .call id
 
@@ -376,6 +386,8 @@ def FI.rename (σ : Nat → Nat) : FI → FI
   | .ldr d k => .ldr (σ d) k
   | .neg d u => .neg (σ d) (σ u)
   | .pld d q sz => .pld (σ d) (σ q) sz
+  | .shi d u sh l => .shi (σ d) (σ u) sh l
+  | .pldx d q r sh sz => .pldx (σ d) (σ q) (σ r) sh sz
   | .pst u q sz => .pst (σ u) (σ q) sz
   | .call id => .call id
 
@@ -433,6 +445,8 @@ theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : i.noext = true) 
   case call id => simp [FI.noext] at hnc
   case pld d q sz => simp [FI.noext] at hnc
   case pst u q sz => simp [FI.noext] at hnc
+  case shi d u sh l => simp [FI.noext] at hnc
+  case pldx d q r sh sz => simp [FI.noext] at hnc
   all_goals (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff] at hwB hrB)
   all_goals
     simp only [fstep, FI.rename]

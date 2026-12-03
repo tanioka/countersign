@@ -125,3 +125,9 @@ SirZSym の `symcall` は同じ形の項(`mixE`)を作るので、窓の前後�
 間に書き・呼びが無ければ 1 回目と同じ項(読みの冗長除去が検査できる)。間に書きがあれば項が違うので通らない。
 前提(TCB)は呼びと同じ(枠と世界は重ならない。`[x29]`・`[sp]` 基点とアドレスを取る関数は未対応)。P4 の補題(`step_rename` ほか)は `FI.noext`(呼び・ポインタ読み書きでない)に限る。
 結果: 検証済みの関数 116 → 182(1062 文、全部 Lean の検査を通る。`run_lean` は文を分けて並列に検査。ローカル 2 コアで約 8 分)。
+
+### シフトと添字つきの読み(2026-12-03)
+`FI.shi d a sh left`(`lsl`: 2^sh 倍、`lsr`: 論理右シフト)と `FI.pldx d p q sh sz`(`ldr xd,[xp, xq, lsl #sh]`。アドレス = xp + xq·2^sh)を足した。
+式 `E` に `lsr` を足した(`lsl` は定数倍なので既存の `mul`)。
+Lean の注意: `FI` の構成子が 28 を超えると、`_` つきの match(`FI.store`・`FI.plain` など)の等式定理を Lean が作れなくなる(`Nat.hasNotBit` を使う疎な場合分け)。
+`set_option backward.match.sparseCases false`(SirZPeep・SirZProg・SirZSym)で避けている。

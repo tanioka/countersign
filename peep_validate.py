@@ -115,6 +115,14 @@ def parse_ins(a):
     if m: d, u = map(int, m.groups()); return Op("FI.neg %d %d" % (d, u), [u], [d], sym=("neg", d, u))
     m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
     if m: d, k = map(int, m.groups()); return Op("FI.ldr %d %d" % (d, k), [], [d], sym=("ldr", d, k))
+    m = re.fullmatch(r"(lsl|lsr) x(\d+), x(\d+), #(\d+)", a)
+    if m and int(m.group(4)) < 64:
+        d, u, sh = int(m.group(2)), int(m.group(3)), int(m.group(4)); left = m.group(1) == "lsl"
+        return Op("FI.shi %d %d %d %s" % (d, u, sh, "true" if left else "false"), [u], [d], sym=(m.group(1), d, u, sh))
+    m = re.fullmatch(r"ldr x(\d+), \[x(\d+), x(\d+), lsl #(\d+)\]", a)
+    if m and int(m.group(2)) not in (29, 31) and int(m.group(3)) not in (29, 31) and int(m.group(4)) < 64:
+        d, p, q, sh = map(int, m.groups())
+        return Op("FI.pldx %d %d %d %d 8" % (d, p, q, sh), [p, q], [d], sym=("pldx", d, p, q, sh, 8))
     m = re.fullmatch(r"(ldr|ldrb) ([xw])(\d+), \[x(\d+)\]", a)
     if m and int(m.group(4)) not in (29, 31):
         d, p = int(m.group(3)), int(m.group(4)); sz = 1 if m.group(1) == "ldrb" else (8 if m.group(2) == "x" else 4)
@@ -164,6 +172,10 @@ def sym_run(ops, facts=()):
         elif t == "neg": r[s[1]] = ("sub", ("cst", 0), R(s[2]))
         elif t == "ldr": r[s[1]] = Mm(s[2])
         elif t == "str": mem[s[2]] = R(s[1])
+        elif t == "lsl": r[s[1]] = ("mul", R(s[2]), ("cst", (1 << s[3]) % M64))
+        elif t == "lsr": r[s[1]] = ("lsr", R(s[2]), s[3])
+        elif t == "pldx":
+            r[s[1]] = ("add", ("add", ("mul", Mm(WORLD), ("cst", 37)), ("mul", ("add", R(s[2]), ("mul", R(s[3]), ("cst", (1 << s[4]) % M64))), ("cst", 41))), ("cst", s[5]))
         elif t == "pld":
             r[s[1]] = ("add", ("add", ("mul", Mm(WORLD), ("cst", 37)), ("mul", R(s[2]), ("cst", 41))), ("cst", s[3]))
         elif t == "pst":
@@ -179,7 +191,7 @@ def uses_a(t, a):
     if t[0] == "inp": return t[1] == a
     if t[0] in ("memv", "cst"): return False
     if t[0] == "csel": return uses_a(t[2][1], a) or uses_a(t[2][2], a) or uses_a(t[3], a) or uses_a(t[4], a)
-    if t[0] == "sra": return uses_a(t[1], a)
+    if t[0] in ("sra", "lsr"): return uses_a(t[1], a)
     if t[0] == "mix": return any(uses_a(x, a) for x in t[2]) or uses_a(t[3], a)
     return any(uses_a(x, a) for x in t[1:])
 
