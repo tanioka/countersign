@@ -90,6 +90,8 @@ inductive FI
   | str (a k : Nat)
   | ldr (d k : Nat)
   | neg (d a : Nat)
+  | pld (d p sz : Nat)                 -- ldr xd,[xp]: 世界の枠 `m WORLD` とアドレス xp から決まる値(sz はバイト数)
+  | pst (v p sz : Nat)                 -- str xv,[xp]: 世界の枠を (世界, アドレス, 値) から決まる値に更新
   | call (id : Nat)                    -- bl: 呼び先 id。x0〜x7 と「世界」の枠だけを読み、x0〜x18・旗・世界を決まった関数で書く(DESIGN_OPT_PROOF.md)
 
 def fstep (i : FI) (s : FSt) : FSt :=
@@ -119,6 +121,8 @@ def fstep (i : FI) (s : FSt) : FSt :=
   | .str a k => { s' with m := fun i => if i = k then s.r a else s.m i }
   | .ldr d k => s'.set d (s.m k)
   | .neg d a => s'.set d (0 - s.r a)
+  | .pld d p sz => s'.set d (s.m WORLD * BitVec.ofNat 64 37 + s.r p * BitVec.ofNat 64 41 + BitVec.ofNat 64 sz)
+  | .pst v p sz => { s' with m := fun k => if k = WORLD then s.m WORLD * BitVec.ofNat 64 43 + s.r p * BitVec.ofNat 64 47 + s.r v * BitVec.ofNat 64 53 + BitVec.ofNat 64 sz else s.m k }
   | .call id =>
     let t : FSt := { s' with r := fun x => if x < 19 then callmix id s + BitVec.ofNat 64 x else s.r x }
     ({ t with m := fun k => if k = WORLD then callmix id s * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
