@@ -51,6 +51,7 @@ class Op:
     def __init__(s, fi, rd, wr, kind="ins", **kw): s.fi = fi; s.rd = set(rd); s.wr = set(wr); s.kind = kind; s.__dict__.update(kw)
 
 ADDR = {}
+FAILS = []                                  # 検証できなかった窓(前の列, 後の列)。調査用
 MAXP = 1000                                  # 検査する列(前+窓+後)の最大長
 
 def parse(ls, labs=None):
@@ -78,6 +79,8 @@ def parse(ls, labs=None):
         if m and m.group(1) in CONDS: ops.append(Op(None, [], [], "bcL", c=CONDS[m.group(1)], n=lab(m.group(2)))); continue
         m = re.fullmatch(r"b (\S+)", a)
         if m: ops.append(Op(None, [], [], "bL", n=lab(m.group(1)))); continue
+        m = re.fullmatch(r"(tbz|tbnz) x(\d+), #(\d+), (\S+)", a)
+        if m and int(m.group(3)) < 64: ops.append(Op(None, [int(m.group(2))], [], "tbzL", nz=(m.group(1) == "tbnz"), r=int(m.group(2)), b=int(m.group(3)), n=lab(m.group(4)))); continue
         m = re.fullmatch(r"(cbz|cbnz) x(\d+), (\S+)", a)
         if m: ops.append(Op(None, [int(m.group(2))], [], "cbzL", nz=(m.group(1) == "cbnz"), r=int(m.group(2)), n=lab(m.group(3)))); continue
         m = re.fullmatch(r"adrpadd x(\d+), (\.L\w+)", a)
@@ -157,6 +160,8 @@ def parse_ins(a):
         v = int(m.group(3)); p = 31 if m.group(4) == "sp" else int(m.group(4)[1:]); off = int(m.group(5))
         sz = (1 if m.group(1) == "strb" else (8 if m.group(2) == "x" else 4)) + 16 * off
         return Op("FI.pst %d %d %d" % (v, p, sz), [v, p], [], sym=("pst", v, p, sz), store=WORLD)
+    if a == "wfi":                      # 割り込み待ち: 世界だけが変わる命令として、世界トークンの更新(特別なサイズ)で表す
+        return Op("FI.pst 31 31 7777777", [31], [], sym=("pst", 31, 31, 7777777), store=WORLD)
     m = re.fullmatch(r"bl ([\w.$]+)", a)
     if m:
         cid = CALLID.setdefault(m.group(1), len(CALLID) + 1)
@@ -167,6 +172,8 @@ def parse_ins(a):
 
 # ---- 記号実行の鏡(Lean の `symrun`・`winOK` と同じ)。窓ごとの a の選び・証明書 S の計算に使う。最後に決めるのは Lean の `decide` ----
 M64 = 1 << 64
+CB = 4000000000          # 事実の第 2 成分が CB 以上なら定数 (j - CB)(Lean の `CB`・`FSt.fv`)
+fterm = lambda j: ("cst", j - CB) if j >= CB else ("memv", j)
 WORLD = 1000000
 CALLID = {}         # 呼び先の名前 → 番号(Lean の `FI.call id`)
 
@@ -174,7 +181,7 @@ def sym_run(ops, facts=()):
     r = {}; mem = {}; fl = [0, ("cst", 0), ("cst", 0)]
     fm = {}
     for x, j in facts: fm.setdefault(x, j)          # Lean の find?(最初の一致)と同じ
-    R = lambda x: r.get(x, ("memv", fm[x]) if x in fm else ("inp", x))
+    R = lambda x: r.get(x, fterm(fm[x]) if x in fm else ("inp", x))
     Mm = lambda k: mem.get(k, ("memv", k))
     for o in ops:
         s = o.sym; t = s[0]
@@ -225,7 +232,7 @@ def win_ok(a, W, W2, facts=()):
     s, sm, sf = sym_run(W, facts); s2, sm2, sf2 = sym_run(W2, facts)
     fm = {}
     for x, j in facts: fm.setdefault(x, j)
-    dflt = lambda x: ("memv", fm[x]) if x in fm else ("inp", x)
+    dflt = lambda x: fterm(fm[x]) if x in fm else ("inp", x)
     for x in set(s) | set(s2):
         if x == a: continue
         t, t2 = s.get(x, dflt(x)), s2.get(x, dflt(x))
@@ -243,6 +250,7 @@ def out_facts(o, fs):
     t = o.sym[0]
     if t == "str": return kept | {(o.sym[1], o.sym[2])}
     if t == "ldr": return kept | {(o.sym[1], o.sym[2])}
+    if t == "movi": return kept | {(o.sym[1], CB + o.sym[2] % M64)}
     if t == "mov": return kept | {(o.sym[1], p[1]) for p in fs if p[0] == o.sym[2]}
     return kept
 
@@ -255,7 +263,7 @@ def facts_for(P):
     uni = set()
     for o in P:
         if o.kind == "ins" and o.sym[0] in ("str", "ldr"): uni.add((o.sym[1], o.sym[2]))
-    slots = {j for _, j in uni}
+    slots = {j for _, j in uni} | {CB + o.sym[2] % M64 for o in P if o.kind == "ins" and o.sym[0] == "movi"}
     regs = {x for o in P for x in (o.wr | o.rd)} | {x for x, _ in uni}
     uni = {(x, j) for x in regs for j in slots}
     F = [set(uni) for _ in range(n + 1)]
@@ -290,6 +298,7 @@ def min_facts(P, n0, N):
                     if o.kind != "ins": need.add(p); continue
                     t = o.sym[0]
                     if t in ("str", "ldr") and p == (o.sym[1], o.sym[2]): continue          # この命令が作る事実
+                    if t == "movi" and p == (o.sym[1], CB + o.sym[2] % M64): continue
                     if t == "mov" and p[0] == o.sym[1]: need.add((o.sym[2], p[1])); continue
                     if p[0] in o.wr or getattr(o, "store", None) == p[1]: return None      # 壊される
                     need.add(p)
@@ -306,7 +315,7 @@ def item_succ(P, k, labidx):
     o = P[k]
     if o.kind == "bcL": return [labidx.get(o.n, len(P)), k + 1]
     if o.kind == "bL": return [labidx.get(o.n, len(P))]
-    if o.kind == "cbzL": return [labidx.get(o.n, len(P)), k + 1]
+    if o.kind in ("cbzL", "tbzL"): return [labidx.get(o.n, len(P)), k + 1]
     return [k + 1]
 
 def find_cert(P, n0, m, a):
@@ -335,6 +344,7 @@ def lean_item(o):
     if o.kind == "ins": return "Item.ins (%s)" % o.fi
     if o.kind == "lab": return "Item.lab %d" % o.n
     if o.kind == "bcL": return "Item.bcL FCond.%s %d" % (o.c, o.n)
+    if o.kind == "tbzL": return "Item.tbzL %s %d %d %d" % ("true" if o.nz else "false", o.r, o.b, o.n)
     if o.kind == "cbzL": return "Item.cbzL %s %d %d" % ("true" if o.nz else "false", o.r, o.n)
     return "Item.bL %d" % o.n
 
@@ -424,7 +434,9 @@ def validate_function(pre_ls, post_ls):
                     if done: break
                 if done: progress = True; break
             if progress: break
-        if not progress: return stmts, "順序をつけられない窓(%d 個)" % len(todo)
+        if not progress:
+            FAILS.extend([segs[i][1], segs[i][2]] for i in todo)
+            return stmts, "順序をつけられない窓(%d 個)" % len(todo)
     return stmts, None
 
 
