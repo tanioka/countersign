@@ -35,3 +35,20 @@
 - `emb : I → FI`、`Rel`(抽象状態 ↔ 忠実な状態。C だけ自由)。`step_sim`(1 命令)・`steps_sim`(実行全体)で、`SirZAsm` の実行が忠実な機械の実行に写る。sorry なし、公理は `propext`/`Quot.sound` のみ。
 - 旗 C の根拠: `cmp_hs`(符号なし ≥)・`cmp_hi`(符号なし >)・`cmp_lt`(符号つき <)・`cmp_eq`。
 - 未了(M1 の残り): `I3`(ヒープ・符号なし比較等)の埋め込み、`make_tr` が最適化後の出力を訳せるようにすること(`cmp` と分岐の間に別命令が入る場合)。
+
+## M3 第一段の結果(`formal/lean/SirZPeep.lean`)
+
+`sign_peep.py` の 5 つの置き換えを、忠実な機械 `FSt` の上の窓の定理として証明した(sorry なし、公理は `propext`/`Quot.sound` 程度)。
+窓は分岐を含まない命令列 `fexec`。命令数(pc)は変わるので「同じ」は pc 以外が等しいこと(`DEq`)、または A だけが違うこと(`DEqEx A`)。
+
+| 置き換え | 定理 |
+|---|---|
+| P1 保存→読み込みの転送 | `p1_same`(同じレジスタ: ldr を消す)・`p1_mov`(別のレジスタ: ldr → mov) |
+| P2 即値の畳み込み | `p2_sub`・`p2_add`・`p2_cmp`(`mov xA,#n; 窓; sub/add/cmp … xA` → `#n`) |
+| P3 コピーの伝播 | `p3_copy`(`mov xA,xB; 窓` → 窓の中の A の読みを B に。`step_subst`・`fexec_subst`) |
+| P4 定義の付け替え | `p4_retarget`(`A を作る i0; 窓; mov xB,xA` → A を B に書き換え。`step_def`・`step_rename`・`fexec_rename`) |
+| P5 `mov x,x` の削除 | `p5_selfmov` |
+
+窓の条件(窓が A/B を読まない・書かない、`str` や分岐を含まない)は、`sign_peep.py` が窓を探す条件とそのまま対応する。
+残り: (1) 「A がこのあと読まれない(`_dead_after`)」ので `DEqEx A` が実際の観測の等しさになること = M2(基本ブロックと生存解析)、
+(2) 実際の出力の窓が上の形をしていることの照合(translation validation の検査器。`test_sirzbuild_lean.py` の方式)。
