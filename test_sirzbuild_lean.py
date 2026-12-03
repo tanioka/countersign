@@ -99,7 +99,7 @@ def make_tr(ins, lab, ph):
         m = re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (vs|ne|eq|lt|ge|gt|le)", a)      # 条件つきの選択(溢れたら `__` など)
         if m: return "bb (I.csel %s %s %s Cond.%s)" % m.groups()
         m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
-        if m and nxt.startswith("b.eq"): return "bb (I.cmpR %s %s)" % m.groups()
+        if m and (nxt.startswith("b.eq") or nxt.startswith("b.ge")): return "bb (I.cmpR %s %s)" % m.groups()
         m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
         if m: return ("I3.cmpH %s %s" if nxt.startswith("b.hi") else "I3.cmpU %s %s") % m.groups()
         m = re.fullmatch(r"(b\.hi|b\.hs|cbz x(\d+),|b) (\.L\d+)", a.replace("cbz x", "cbz x"))
@@ -115,6 +115,8 @@ def make_tr(ins, lab, ph):
         if m: return "I3.ldrS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
         m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+), x(\d+)(, lsl #2)?\]", a)
         if m: return "I3.strS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
+        m = re.fullmatch(r"str x(\d+), \[x(\d+)\]", a)          # 語(8 バイト)の要素の書き込み(L)
+        if m: return "I3.strC 3 %s %s" % m.groups()
         m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+)\]", a)
         if m: return "I3.strC %d %s %s" % (0 if m.group(1) else 2, m.group(2), m.group(3))
         m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+), lsl #(\d)", a)
@@ -266,6 +268,27 @@ def rec_frame_check(lines, fn):
     blk = "buildCode %d %d %d %d %d %d %s" % (sh, tot, scur, sdest, slim, cap, its)
     return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (%s) (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ %s ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
             % (a_c, ev_s, sdest, slim, blk0, blk, ev_s, sdest, slim, guard, got0, got, got))
+
+def l_frame_check(lines, fn, cb, ct, sh=3):
+    """L(リスト)を返す再帰の関数 `fn`(`g : n ? n < 1 : 7 8 / (g (n - 1))~ 5`)の全体が `lFrame`(`SirZL.lean`)と一致する。
+    実 asm の全命令を 1 つずつ Lean の形へ移して比べる(`bl` の距離 `t` は任意)。底の枝の要素 `cb`・本体の呼びの後の要素 `ct` は定数の並び"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a][1:]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[0]) and ls[1] == "mov x29, sp", ls[:2]
+    ins = [("ENTER", "")]; lab = {}
+    for a in ls[2:]:
+        if a.endswith(":"): lab[a[:-1]] = len(ins)
+        else: ins.append((a, ""))
+    tr = make_tr(ins, lab, {})
+    out = []
+    for j, (a, _) in enumerate(ins):
+        if a == "ENTER": out.append("I3.base I2.enter")
+        elif a.startswith("ldp x29, x30, [sp], #"): out.append("I3.base I2.leave")
+        elif a == "ret": out.append("I3.base I2.ret")
+        else: out.append(tr(j))
+    lst = lambda xs: "[" + ", ".join(str(x) for x in xs) + "]"
+    # `bl` の距離 `t` は並びに依らない(`lFrame` の中で `gCall t` に入るだけ)ので、`t = 0` で比べる(変数のままだと `rfl` が重い)
+    return "example : lFrame %d %s %s 0 = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), ", ".join(out))
 
 def rec_caller_check(lines, fn, sh, name="hCodeG"):
     """再帰する関数を呼ぶ呼び元 `fn`(`h : n ? ||g n||`)の全体が Lean の `hCode`(`hCaller_ok` の対象)と一致する。
@@ -853,6 +876,10 @@ def main():
             _chk = rec_caller_check(srecL, "h", 3)
             assert "hCodeG 3 t =" in _chk
             rows.append(("reccallerL", cs, _dd + _chk.replace("hCodeG 3 t =", "(hCodeG 3 t).set! 5 (bb (I.movi 11 3)) =")))
+            # L の `g` の全体(底 `7 8`・本体 `(g (n - 1))~ 5`)が `lFrame`(`SirZL.lean`)と一致する。底が変数を含む形(`7 n`)は要素の写しが違うので別
+            rows.append(("reclframeL", cs, _dd + l_frame_check(srecL, "g", [7, 8], [5])))
+            srecL2 = compile_src("g : n ?\n\tn < 1 : 3 4 9\n\t(g (n - 1))~ 1 2\nh : n ? ||g n||\nh 2\n", cs)
+            rows.append(("reclframeL2", cs, _dd + l_frame_check(srecL2, "g", [3, 4, 9], [1, 2])))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
@@ -865,12 +892,12 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):
-            for n in ("SirZAsm", "SirZHeap", "SirZB"):
+            for n in ("SirZAsm", "SirZHeap", "SirZB", "SirZL"):
                 subprocess.run([LEAN, "-o", os.path.join(d, n + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % n)], check=True, capture_output=True, env=env)
         bad = 0
         for src, cs, ex in rows:
             f = os.path.join(d, "T.lean")
-            open(f, "w").write("import SirZAsm\nimport SirZHeap\nimport SirZB\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nimport SirZB\nimport SirZL\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
             r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
             if r.returncode != 0 or "error" in r.stdout:
                 bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600], "rc=%s" % r.returncode)
