@@ -20,34 +20,65 @@ def Item.succs (P : List Item) : Item → Nat → List Nat
 theorem succs_iff (P : List Item) (it : Item) (k k' : Nat) : it.Succ P k k' ↔ k' ∈ it.succs P k := by
   cases it <;> simp [Item.Succ, Item.succs]
 
-def certB (pre post : List Item) (W : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat) : Bool :=
+/-- 位置つきの全称(項目・その位置の事実・次の位置の事実 を 1 回なめる。`Fs.getD` の引き直しを避ける) -/
+def allIdx2 {β : Type} (g : Nat → Item → β → β → Bool) (d : β) : Nat → List Item → List β → Bool
+  | _, [], _ => true
+  | k, x :: xs, fs => g k x (fs.headD d) (fs.tail.headD d) && allIdx2 g d (k + 1) xs fs.tail
+
+theorem allIdx2_get {β : Type} (g : Nat → Item → β → β → Bool) (d : β) : ∀ (xs : List Item) (fs : List β) (j : Nat),
+    allIdx2 g d j xs fs = true → ∀ k it, xs[k]? = some it → g (j + k) it (fs.getD k d) (fs.getD (k + 1) d) = true := by
+  intro xs
+  induction xs with
+  | nil => intro fs j _ k it h; simp at h
+  | cons x xs ih =>
+    intro fs j h k it hk
+    simp only [allIdx2, Bool.and_eq_true] at h
+    cases k with
+    | zero =>
+      simp at hk; subst hk
+      cases fs with
+      | nil => simpa using h.1
+      | cons f fs => cases fs <;> simpa using h.1
+    | succ k =>
+      simp only [List.getElem?_cons_succ] at hk
+      have := ih fs.tail (j + 1) h.2 k it hk
+      rw [show j + 1 + k = j + (k + 1) by omega] at this
+      cases fs with
+      | nil => simpa using this
+      | cons f fs => simpa using this
+
+theorem ite_getD {β : Type} (Fs : List β) (d : β) (k s : Nat) :
+    (if s == k + 1 then Fs.getD (k + 1) d else Fs.getD s d) = Fs.getD s d := by
+  by_cases h : s = k + 1
+  · subst h; simp
+  · simp [h]
+
+def certB (pre post : List Item) (W : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool) : Bool :=
   let P := pre ++ (W.map Item.ins ++ post)
   let n0 := pre.length
   let m := W.length
-  let inS := fun k => decide (k < P.length) && !T.contains k
-  (List.range P.length).all (fun k =>
-    T.contains k ||
+  let n := P.length
+  let inS := fun k => decide (k < n) && !Tb.getD k false
+  allIdx2 (fun k it Tk Tn =>
+    Tk ||
     ((decide (k < n0) || k == n0 || decide (n0 + m ≤ k)) &&
-    (if k == n0 then inS (n0 + m) || (decide (P.length ≤ n0 + m) && !Lb a)
-     else match P[k]? with
-       | some it => !it.rd a && (it.wr a || (it.succs P k).all (fun k' => inS k' || (decide (P.length ≤ k') && !Lb a)))
-       | none => false)))
+    (if k == n0 then inS (n0 + m) || (decide (n ≤ n0 + m) && !Lb a)
+     else !it.rd a && (it.wr a || (it.succs P k).all (fun k' =>
+       (decide (k' < n) && !(if k' == k + 1 then Tn else Tb.getD k' false)) || (decide (n ≤ k') && !Lb a)))))) false 0 P Tb
 
-/-- `T` は「`a` が死んでいると言えない pc」(補集合)。`S` = プログラム内の pc で `T` に入らないもの -/
-theorem certB_sound (pre post : List Item) (W : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat)
-    (h : certB pre post W a Lb T = true) :
-    WCert pre post W a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ k ∉ T) := by
+/-- `Tb` は「`a` が死んでいると言えない pc」の印(長さ n の Bool 列)。`S` = プログラム内の pc で印の無いもの -/
+theorem certB_sound (pre post : List Item) (W : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool)
+    (h : certB pre post W a Lb Tb = true) :
+    WCert pre post W a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) := by
   intro k hk
-  have h1 := List.all_eq_true.mp h k (List.mem_range.mpr hk.1)
-  have hkT : T.contains k = false := by
-    cases hc : T.contains k
-    · rfl
-    · exact absurd (List.contains_iff_mem.mp hc) hk.2
+  obtain ⟨it, hg⟩ : ∃ it, (pre ++ (W.map Item.ins ++ post))[k]? = some it := ⟨_, List.getElem?_eq_getElem hk.1⟩
+  have h1 := allIdx2_get _ _ _ _ 0 h k it hg
+  simp only [Nat.zero_add, ite_getD] at h1
+  have hkT : Tb.getD k false = false := hk.2
   simp only [hkT, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at h1
   obtain ⟨hpos, hrest⟩ := h1
-  have hinS : ∀ k', (k' < (pre ++ (W.map Item.ins ++ post)).length ∧ T.contains k' = false) →
-      k' < (pre ++ (W.map Item.ins ++ post)).length ∧ k' ∉ T := fun k' hk' =>
-    ⟨hk'.1, fun hm => by have := List.contains_iff_mem.mpr hm; rw [this] at hk'; exact absurd hk'.2 (by decide)⟩
+  have hinS : ∀ k', (k' < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k' false = false) →
+      k' < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k' false = false := fun k' hk' => hk'
   refine ⟨hk.1, ?_, ?_, ?_⟩
   · rcases hpos with (h | h) | h
     · exact Or.inl h
@@ -63,31 +94,28 @@ theorem certB_sound (pre post : List Item) (W : List FI) (a : Nat) (Lb : Nat →
   · intro hk0
     try dsimp only at hrest
     rw [if_neg hk0] at hrest
-    cases hg : (pre ++ (W.map Item.ins ++ post))[k]? with
-    | none => simp [hg] at hrest
-    | some it =>
-      simp only [hg, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hrest
-      obtain ⟨hrd, hw⟩ := hrest
-      refine ⟨it, rfl, hrd, ?_⟩
-      rcases hw with hw | hw
-      · exact Or.inl hw
-      · right
-        intro k' hk'
-        have := List.all_eq_true.mp hw k' ((succs_iff _ it k k').mp hk')
-        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
-        rcases this with h2 | ⟨h2, h3⟩
-        · exact Or.inl (hinS _ h2)
-        · exact Or.inr ⟨h2, by simp [h3]⟩
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hrest
+    obtain ⟨hrd, hw⟩ := hrest
+    refine ⟨it, hg, hrd, ?_⟩
+    rcases hw with hw | hw
+    · exact Or.inl hw
+    · right
+      intro k' hk'
+      have := List.all_eq_true.mp hw k' ((succs_iff _ it k k').mp hk')
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
+      rcases this with h2 | ⟨h2, h3⟩
+      · exact Or.inl (hinS _ h2)
+      · exact Or.inr ⟨h2, by simp [h3]⟩
 
 def wfB (l : List Item) : Bool := l.all Item.wf
 
 /-- 窓 1 つの置き換えの検査(記号実行 + 証明書)。通れば、置き換え前の実行が止まるなら、置き換え後も止まり出力は同じ -/
-def peepOK (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat) : Bool :=
+def peepOK (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool) : Bool :=
   wfB pre && wfB post && W.all FI.nb && W'.all FI.nb && decide (0 < W.length) &&
-    winOK a W W' && !T.contains pre.length && certB pre post W a Lb T
+    winOK a W W' && !Tb.getD pre.length false && certB pre post W a Lb Tb
 
-theorem peep_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat)
-    (h : peepOK pre post W W' a Lb T = true) :
+theorem peep_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool)
+    (h : peepOK pre post W W' a Lb Tb = true) :
     ∀ n f, f.pc = 0 → (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc →
       ∃ n', (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f).pc ∧
         ObsEq (fun x => Lb x = true) (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f) := by
@@ -97,13 +125,13 @@ theorem peep_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat �
   have hpost' : ∀ it ∈ post, it.wf = true := fun it hit => List.all_eq_true.mp hpost it hit
   have hW1 : ∀ i ∈ W, i.nb = true := fun i hi => List.all_eq_true.mp hW i hi
   have hW1' : ∀ i ∈ W', i.nb = true := fun i hi => List.all_eq_true.mp hW' i hi
-  have hc := certB_sound pre post W a Lb T hcert
+  have hc := certB_sound pre post W a Lb Tb hcert
   intro n f hf hend
-  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ k ∉ T) f f := by
+  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) f f := by
     refine ⟨?_, Or.inl (by omega), Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     rw [hf, phi_pre _ _ _ _ (by omega)]
-  exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ k ∉ T) (fun _ => True) (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) hpre' hpost' hW1 hW1' hm
-    (fun f g _ => winOK_sound a W W' hW1 hW1' hwin f g) hc (⟨by simp only [List.length_append, List.length_map]; omega, fun hmT => by have := List.contains_iff_mem.mpr hmT; rw [this] at hS0; exact absurd hS0 (by decide)⟩) n f f trivial hR hend
+  exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) (fun _ => True) (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) hpre' hpost' hW1 hW1' hm
+    (fun f g _ => winOK_sound a W W' hW1 hW1' hwin f g) hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n f f trivial hR hend
 
 /-! ## 合流点をまたぐ事実の不変量 `invOK`
 
@@ -164,11 +192,10 @@ def itemOut : Item → List Fact → List Fact
 
 def invOK (P : List Item) (Fs : List (List Fact)) : Bool :=
   (Fs.getD 0 []).isEmpty &&
-  (List.range P.length).all (fun k =>
-    match P[k]? with
-    | some it => (it.succs P k).all (fun s => !decide (s < P.length) ||
-        (Fs.getD s []).all (fun p => (itemOut it (Fs.getD k [])).contains p))
-    | none => false)
+  allIdx2 (fun k it Fk Fn =>
+    let o := itemOut it Fk
+    (it.succs P k).all (fun s => !decide (s < P.length) ||
+      (if s == k + 1 then Fn else Fs.getD s []).all (fun p => o.contains p))) [] 0 P Fs
 
 def InvF (P : List Item) (Fs : List (List Fact)) (f : FSt) : Prop :=
   f.pc < P.length → ∀ p ∈ Fs.getD f.pc [], f.r p.1 = f.m p.2
@@ -177,10 +204,11 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
     ∀ f, InvF P Fs f → InvF P Fs (lstep P f) := by
   intro f hf
   by_cases hl : f.pc < P.length
-  · have hk := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 f.pc (List.mem_range.mpr hl)
-    obtain ⟨it, hit⟩ : ∃ it, P[f.pc]? = some it := ⟨_, List.getElem?_eq_getElem hl⟩
-    rw [hit] at hk
-    dsimp only at hk
+  · obtain ⟨it, hit⟩ : ∃ it, P[f.pc]? = some it := ⟨_, List.getElem?_eq_getElem hl⟩
+    have hk := allIdx2_get _ _ _ _ _ (Bool.and_eq_true_iff.mp h).2 f.pc it hit
+    simp only [Nat.zero_add] at hk
+    try dsimp only at hk
+    simp only [ite_getD] at hk
     have hfk := hf hl
     intro hl2
     have hsucc : (lstep P f).pc ∈ it.succs P f.pc := by
@@ -218,13 +246,13 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
     rw [this]; exact hf
 
 /-- 事実つきの窓の置き換えの検査。`Fs` は各 pc の事実(`invOK` で検査)、窓の入口の事実を窓の検査に使う -/
-def peepOKI (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat) (Fs : List (List Fact)) : Bool :=
+def peepOKI (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool) (Fs : List (List Fact)) : Bool :=
   wfB pre && wfB post && W.all FI.nb && W'.all FI.nb && decide (0 < W.length) &&
-    winOKF ((Fs.getD pre.length []).filter (fun p => p.1 != a)) a W W' && !T.contains pre.length &&
-    certB pre post W a Lb T && invOK (pre ++ (W.map Item.ins ++ post)) Fs
+    winOKF ((Fs.getD pre.length []).filter (fun p => p.1 != a)) a W W' && !Tb.getD pre.length false &&
+    certB pre post W a Lb Tb && invOK (pre ++ (W.map Item.ins ++ post)) Fs
 
-theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (T : List Nat) (Fs : List (List Fact))
-    (h : peepOKI pre post W W' a Lb T Fs = true) :
+theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool) (Fs : List (List Fact))
+    (h : peepOKI pre post W W' a Lb Tb Fs = true) :
     ∀ n f, f.pc = 0 → (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc →
       ∃ n', (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f).pc ∧
         ObsEq (fun x => Lb x = true) (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f) := by
@@ -234,7 +262,7 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
   have hpost' : ∀ it ∈ post, it.wf = true := fun it hit => List.all_eq_true.mp hpost it hit
   have hW1 : ∀ i ∈ W, i.nb = true := fun i hi => List.all_eq_true.mp hW i hi
   have hW1' : ∀ i ∈ W', i.nb = true := fun i hi => List.all_eq_true.mp hW' i hi
-  have hc := certB_sound pre post W a Lb T hcert
+  have hc := certB_sound pre post W a Lb Tb hcert
   have hwfP : ∀ it ∈ (pre ++ (W.map Item.ins ++ post)), it.wf = true := by
     intro it hit
     simp only [List.mem_append, List.mem_map] at hit
@@ -244,7 +272,7 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
     · exact hpost' it h1
   have hlen : (pre ++ (W.map Item.ins ++ post)).length = pre.length + W.length + post.length := by simp; omega
   intro n f hf hend
-  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ k ∉ T) f f := by
+  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) f f := by
     refine ⟨?_, Or.inl (by omega), Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     rw [hf, phi_pre _ _ _ _ (by omega)]
   have hI0 : InvF (pre ++ (W.map Item.ins ++ post)) Fs f := by
@@ -252,7 +280,7 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
     have := (Bool.and_eq_true_iff.mp hinv).1
     simp only [hf, List.isEmpty_iff] at this hp
     rw [this] at hp; simp at hp
-  exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ k ∉ T)
+  exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false)
     (InvF (pre ++ (W.map Item.ins ++ post)) Fs) (fun f => ∀ p ∈ Fs.getD pre.length [], f.r p.1 = f.m p.2)
     (invF_step _ Fs hwfP hinv)
     (fun f hI hpc => hI (by omega) |> fun h => by rw [hpc] at h; exact h)
@@ -261,31 +289,31 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
       (fun p hp => by
         have := List.mem_filter.mp hp
         exact ⟨by simpa using this.2, hΦ p this.1⟩) hd)
-    hc (⟨by simp only [List.length_append, List.length_map]; omega, fun hmT => by have := List.contains_iff_mem.mpr hmT; rw [this] at hS0; exact absurd hS0 (by decide)⟩) n f f hI0 hR hend
+    hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n f f hI0 hR hend
 
 /-! ## 例 -/
 
 -- 直線: mov x9,#5; sub x0,x1,x9  →  sub x0,x1,#5(x9 は出力でない)
-example : peepOK [] [] [FI.movi 9 5, FI.sub 0 1 9] [FI.subI 0 1 (BitVec.ofInt 64 5)] 9 (fun x => decide (x < 9)) [1] = true := by decide
+example : peepOK [] [] [FI.movi 9 5, FI.sub 0 1 9] [FI.subI 0 1 (BitVec.ofInt 64 5)] 9 (fun x => decide (x < 9)) [false, true] = true := by decide
 
 -- ループ(ラベルと後ろからの分岐): L0: mov x9,#1; subs x0,x0,x9; b.ne L0  →  L0: subs x0,x0,#1; b.ne L0
 example : peepOK [Item.lab 0] [Item.bcL FCond.ne 0] [FI.movi 9 1, FI.subs 0 0 9] [FI.subsI 0 0 (BitVec.ofInt 64 1)] 9
-    (fun x => decide (x < 9)) [2] = true := by decide
+    (fun x => decide (x < 9)) [false, false, true, false] = true := by decide
 
 -- x9 が出力(L に入る)なら通らない
-example : peepOK [] [] [FI.movi 9 5, FI.sub 0 1 9] [FI.subI 0 1 (BitVec.ofInt 64 5)] 9 (fun x => decide (x < 10)) [1] = false := by decide
+example : peepOK [] [] [FI.movi 9 5, FI.sub 0 1 9] [FI.subI 0 1 (BitVec.ofInt 64 5)] 9 (fun x => decide (x < 10)) [false, true] = false := by decide
 
 
 -- P1: str x1,[k]; mov x9,#5; ldr x2,[k]  →  str x1,[k]; mov x9,#5; mov x2,x1(窓に `str` を含める)
-example : peepOK [] [] [FI.str 1 3, FI.movi 9 5, FI.ldr 2 3] [FI.str 1 3, FI.movi 9 5, FI.mov 2 1] 9 (fun x => decide (x < 9)) [1, 2] = true := by decide
+example : peepOK [] [] [FI.str 1 3, FI.movi 9 5, FI.ldr 2 3] [FI.str 1 3, FI.movi 9 5, FI.mov 2 1] 9 (fun x => decide (x < 9)) [false, true, true] = true := by decide
 -- 窓の途中で別の値を書いたら通らない
-example : peepOK [] [] [FI.str 1 3, FI.str 4 3, FI.ldr 2 3] [FI.str 1 3, FI.str 4 3, FI.mov 2 1] 9 (fun x => decide (x < 9)) [1, 2] = false := by decide
+example : peepOK [] [] [FI.str 1 3, FI.str 4 3, FI.ldr 2 3] [FI.str 1 3, FI.str 4 3, FI.mov 2 1] 9 (fun x => decide (x < 9)) [false, true, true] = false := by decide
 
 -- 合流点をまたぐ事実: str x0,[24]; mov x9,#1; L5: ldr x0,[24] を消す(x0 = 枠 24 が入口で成り立つ)
-example : peepOKI [Item.ins (FI.str 0 24), Item.ins (FI.movi 9 1), Item.lab 5] [] [FI.ldr 0 24] [] 9 (fun x => decide (x < 9)) [0, 1, 2]
+example : peepOKI [Item.ins (FI.str 0 24), Item.ins (FI.movi 9 1), Item.lab 5] [] [FI.ldr 0 24] [] 9 (fun x => decide (x < 9)) [true, true, true, false]
     [[], [(0, 24)], [(0, 24)], [(0, 24)]] = true := by decide
 -- 事実が成り立たない(間に x0 を書く)なら通らない
-example : peepOKI [Item.ins (FI.str 0 24), Item.ins (FI.movi 0 1), Item.lab 5] [] [FI.ldr 0 24] [] 9 (fun x => decide (x < 9)) [0, 1, 2]
+example : peepOKI [Item.ins (FI.str 0 24), Item.ins (FI.movi 0 1), Item.lab 5] [] [FI.ldr 0 24] [] 9 (fun x => decide (x < 9)) [true, true, true, false]
     [[], [(0, 24)], [(0, 24)], [(0, 24)]] = false := by decide
 
 end SirZF
