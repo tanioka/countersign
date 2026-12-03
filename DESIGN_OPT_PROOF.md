@@ -131,3 +131,5 @@ SirZSym の `symcall` は同じ形の項(`mixE`)を作るので、窓の前後�
 式 `E` に `lsr` を足した(`lsl` は定数倍なので既存の `mul`)。
 Lean の注意: `FI` の構成子が 28 を超えると、`_` つきの match(`FI.store`・`FI.plain` など)の等式定理を Lean が作れなくなる(`Nat.hasNotBit` を使う疎な場合分け)。
 `set_option backward.match.sparseCases false`(SirZPeep・SirZProg・SirZSym)で避けている。
+結果: 検証済みの関数 182 → 199(1214 文、全部 Lean の検査を通る)。文は `decide +kernel` で検査する(カーネルだけが評価する。`native_decide` ではない)。
+全部の検査はローカル 2 コアで 30 分近くかかる(大きい関数の文は 1 文で 10 秒以上)。
