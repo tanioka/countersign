@@ -340,10 +340,10 @@ def validate_function(pre_ls, post_ls):
                         S = find_cert(P, len(pre), len(W), a_)
                         if S is None: continue
                         if use_f:
-                            stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide\n" % (
+                            stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide +kernel\n" % (
                                 lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fs)))
                         else:
-                            stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide\n" % (
+                            stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide +kernel\n" % (
                                 lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
                         for q in range(j, k + 1):
                             segs[q][3] = "new"
