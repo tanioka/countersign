@@ -14,7 +14,7 @@ g 4 5
 h 3
 """
 MUST = ["f"]
-MIN_REAL = 170
+MIN_REAL = 190
 
 def main():
     lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
