@@ -267,9 +267,35 @@ theorem symrun_mframe (W : List FI) (k : Nat) (h : k ∉ stores W) : ∀ s : SS,
     simp only [symrun]
     rw [ih hl, symstep_mframe i s k hx]
 
-def winOK (a : Nat) (W W' : List FI) : Bool :=
-  let s := symrun W SS.init
-  let s' := symrun W' SS.init
+/-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x の値 = 枠 j の値」を入れた初期の記号の状態 -/
+def SS.initF (fs : List (Nat × Nat)) : SS :=
+  { SS.init with r := fun x => match fs.find? (fun p => p.1 == x) with
+      | some p => E.memv p.2
+      | none => E.inp x }
+
+theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.r p.1 = f0.m p.2) :
+    Sound f0 (SS.initF fs) f0 := by
+  refine ⟨fun x => ?_, fun k => rfl, fun c => rfl⟩
+  simp only [SS.initF]
+  cases hf : fs.find? (fun p => p.1 == x) with
+  | none => rfl
+  | some p =>
+    have h1 := List.mem_of_find?_eq_some hf
+    have h2 := List.find?_some hf
+    simp only [beq_iff_eq] at h2
+    simp only [eval]
+    rw [← h2]; exact h p h1
+
+theorem noA_initF (fs : List (Nat × Nat)) (a x : Nat) (hx : x ≠ a) : noA a ((SS.initF fs).r x) = true := by
+  simp only [SS.initF]
+  cases hf : fs.find? (fun p => p.1 == x) with
+  | none => simp [noA, hx]
+  | some p => simp [noA]
+
+/-- 事実つきの窓の検査: `fs` は入口で成り立つ事実(`a` についての事実は入れない) -/
+def winOKF (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) : Bool :=
+  let s := symrun W (SS.initF fs)
+  let s' := symrun W' (SS.initF fs)
   (dests W ++ dests W').all (fun x => x == a || (s.r x == s'.r x && noA a (s.r x))) &&
     s.k == s'.k && s.a == s'.a && s.b == s'.b && noA a s.a && noA a s.b &&
     (stores W ++ stores W').all (fun k => s.m k == s'.m k && noA a (s.m k))
@@ -282,14 +308,15 @@ theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
   exact ⟨hn, hz, hc, hv⟩
 
 /-- 窓の検査器の健全性: 検査を通れば、`a` だけが違う入力に対して `a` だけが違う出力 -/
-theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
-    (h : winOK a W W' = true) : ∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
-  intro f g hd
-  have hf := sound_run W hW f SS.init f (sound_init f)
-  have hg := sound_run W' hW' g SS.init g (sound_init g)
-  generalize hs : symrun W SS.init = s at hf
-  generalize hs' : symrun W' SS.init = s' at hg
-  simp only [winOK, hs, hs', Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
+    (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ f.r p.1 = f.m p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
+  intro f g hfs hd
+  have hgs : ∀ p ∈ fs, g.r p.1 = g.m p.2 := fun p hp => by rw [← hd.1 p.1 (hfs p hp).1, ← hd.2.1]; exact (hfs p hp).2
+  have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2))
+  have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs)
+  generalize hs : symrun W (SS.initF fs) = s at hf
+  generalize hs' : symrun W' (SS.initF fs) = s' at hg
+  simp only [winOKF, hs, hs', Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨hall, hk⟩, ha⟩, hb⟩, hna⟩, hnb⟩, hmm⟩ := h
   have hreg : ∀ x, x ≠ a → s.r x = s'.r x ∧ noA a (s.r x) = true := by
     intro x hx
@@ -299,19 +326,19 @@ theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (
       · exact ⟨h1.1, h1.2⟩
     · have h1 : x ∉ dests W := fun e => hmem (List.mem_append_left _ e)
       have h2 : x ∉ dests W' := fun e => hmem (List.mem_append_right _ e)
-      have e1 := symrun_frame W x h1 SS.init
-      have e2 := symrun_frame W' x h2 SS.init
+      have e1 := symrun_frame W x h1 (SS.initF fs)
+      have e2 := symrun_frame W' x h2 (SS.initF fs)
       rw [hs] at e1; rw [hs'] at e2
       rw [e1, e2]
-      exact ⟨rfl, by simp [SS.init, noA, hx]⟩
+      exact ⟨rfl, noA_initF fs a x hx⟩
   have hmem : ∀ k, s.m k = s'.m k ∧ noA a (s.m k) = true := by
     intro k
     by_cases hmk : k ∈ stores W ++ stores W'
     · exact hmm k hmk
     · have h1 : k ∉ stores W := fun e => hmk (List.mem_append_left _ e)
       have h2 : k ∉ stores W' := fun e => hmk (List.mem_append_right _ e)
-      have e1 := symrun_mframe W k h1 SS.init
-      have e2 := symrun_mframe W' k h2 SS.init
+      have e1 := symrun_mframe W k h1 (SS.initF fs)
+      have e2 := symrun_mframe W' k h2 (SS.initF fs)
       rw [hs] at e1; rw [hs'] at e2
       rw [e1, e2]
       exact ⟨rfl, rfl⟩
@@ -327,6 +354,12 @@ theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (
   · funext k
     rw [hf.2.1 k, hg.2.1 k, (hmem k).1, eval_congr a f g hd _ (by rw [← (hmem k).1]; exact (hmem k).2)]
 
+
+def winOK (a : Nat) (W W' : List FI) : Bool := winOKF [] a W W'
+
+theorem winOK_sound (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
+    (h : winOK a W W' = true) : ∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) :=
+  fun f g hd => winOKF_sound [] a W W' hW hW' h f g (fun _ hp => absurd hp (by simp)) hd
 
 /-! ## 検査器の例(`sign_peep.py` の置き換えの形) -/
 

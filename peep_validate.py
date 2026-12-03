@@ -109,9 +109,11 @@ def parse_ins(a):
 # ---- 記号実行の鏡(Lean の `symrun`・`winOK` と同じ)。窓ごとの a の選び・証明書 S の計算に使う。最後に決めるのは Lean の `decide` ----
 M64 = 1 << 64
 
-def sym_run(ops):
+def sym_run(ops, facts=()):
     r = {}; mem = {}; fl = [0, ("cst", 0), ("cst", 0)]
-    R = lambda x: r.get(x, ("inp", x))
+    fm = {}
+    for x, j in facts: fm.setdefault(x, j)          # Lean の find?(最初の一致)と同じ
+    R = lambda x: r.get(x, ("memv", fm[x]) if x in fm else ("inp", x))
     Mm = lambda k: mem.get(k, ("memv", k))
     for o in ops:
         s = o.sym; t = s[0]
@@ -144,17 +146,57 @@ def uses_a(t, a):
     if t[0] == "sra": return uses_a(t[1], a)
     return any(uses_a(x, a) for x in t[1:])
 
-def win_ok(a, W, W2):
-    s, sm, sf = sym_run(W); s2, sm2, sf2 = sym_run(W2)
+def win_ok(a, W, W2, facts=()):
+    s, sm, sf = sym_run(W, facts); s2, sm2, sf2 = sym_run(W2, facts)
+    fm = {}
+    for x, j in facts: fm.setdefault(x, j)
+    dflt = lambda x: ("memv", fm[x]) if x in fm else ("inp", x)
     for x in set(s) | set(s2):
         if x == a: continue
-        t, t2 = s.get(x, ("inp", x)), s2.get(x, ("inp", x))
+        t, t2 = s.get(x, dflt(x)), s2.get(x, dflt(x))
         if t != t2 or uses_a(t, a): return False
     if sf != sf2 or uses_a(sf[1], a) or uses_a(sf[2], a): return False
     for k in set(sm) | set(sm2):
         t, t2 = sm.get(k, ("memv", k)), sm2.get(k, ("memv", k))
         if t != t2 or uses_a(t, a): return False
     return True
+
+def out_facts(o, fs):
+    """Lean の outF の鏡: 命令 o を実行した後に成り立つ事実(fs は事実の集合)"""
+    if o.kind != "ins": return set(fs)
+    kept = {p for p in fs if p[0] not in o.wr and getattr(o, "store", None) != p[1]}
+    t = o.sym[0]
+    if t == "str": return kept | {(o.sym[1], o.sym[2])}
+    if t == "ldr": return kept | {(o.sym[1], o.sym[2])}
+    if t == "mov": return kept | {(o.sym[1], p[1]) for p in fs if p[0] == o.sym[2]}
+    return kept
+
+def facts_for(P):
+    """各 pc の入口で成り立つ『レジスタ = 枠』の事実(前向きの最大不動点)。0 番は空。Lean の invOK を満たす"""
+    n = len(P)
+    labidx = {}
+    for i, o in enumerate(P):
+        if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
+    uni = set()
+    for o in P:
+        if o.kind == "ins" and o.sym[0] in ("str", "ldr"): uni.add((o.sym[1], o.sym[2]))
+    slots = {j for _, j in uni}
+    regs = {x for o in P for x in (o.wr | o.rd)} | {x for x, _ in uni}
+    uni = {(x, j) for x in regs for j in slots}
+    F = [set(uni) for _ in range(n + 1)]
+    F[0] = set()
+    ch = True
+    while ch:
+        ch = False
+        for k in range(n):
+            out = out_facts(P[k], F[k])
+            for s2 in item_succ(P, k, labidx):
+                if s2 < n and not F[s2] <= out:
+                    F[s2] &= out; ch = True
+    return [sorted(F[k]) for k in range(n)]
+
+def lean_facts(Fs):
+    return "[" + ", ".join("[" + ", ".join("(%d, %d)" % p for p in f) + "]" for f in Fs) + "]"
 
 def live_obs(x): return x < 9 or x > 12          # 出力として観測するレジスタ(x9〜x12 は作業用)
 
@@ -237,16 +279,28 @@ def validate_function(pre_ls, post_ls):
                 P = pre + W + post
                 cand = sorted({x for o in W + W2 for x in o.wr}) + [9, 10, 11, 12, 8, 7, 6, 5, 4, 3, 2, 1, 0]
                 done = False
+                Fs = None
                 for a_ in cand:
-                    if not win_ok(a_, W, W2): continue
-                    S = find_cert(P, len(pre), len(W), a_)
-                    if S is None: continue
-                    stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide\n" % (
-                        lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
-                    for q in range(j, k + 1):
-                        segs[q][3] = "new"
-                        if q in todo: todo.remove(q)
-                    done = True; break
+                    for use_f in (False, True):
+                        if use_f:
+                            if Fs is None: Fs = facts_for(P)
+                            fac = [p for p in Fs[len(pre)] if p[0] != a_]
+                            if not fac: continue
+                        else: fac = []
+                        if not win_ok(a_, W, W2, fac): continue
+                        S = find_cert(P, len(pre), len(W), a_)
+                        if S is None: continue
+                        if use_f:
+                            stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide\n" % (
+                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fs)))
+                        else:
+                            stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide\n" % (
+                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
+                        for q in range(j, k + 1):
+                            segs[q][3] = "new"
+                            if q in todo: todo.remove(q)
+                        done = True; break
+                    if done: break
                 if done: progress = True; break
             if progress: break
         if not progress: return stmts, "順序をつけられない窓(%d 個)" % len(todo)
