@@ -42,8 +42,23 @@ theorem step_wr_eq (i : FI) (a : Nat) (hr : i.rd a = false) (hw : i.wr a = true)
     (h : DEqEx a f g) (hp : f.pc = g.pc) : fstep i f = fstep i g := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   have hc : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
-  cases i <;> simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff, beq_iff_eq] at hw hr <;>
-    try (exfalso; simp_all; done)
+  cases i
+  case call id =>
+    have hr8 : 8 ≤ a := by simpa [FI.rd] using hr
+    have ha19 : a < 19 := by simpa [FI.wr] using hw
+    have hcm := callmix_eq id f g (fun k hk => h1 k (by omega)) (by rw [h2])
+    have hr' : (fun x => if x < 19 then callmix id f + BitVec.ofNat 64 x else f.r x) = fun x => if x < 19 then callmix id g + BitVec.ofNat 64 x else g.r x := by
+      funext x
+      by_cases hl : x < 19
+      · simp [hl, hcm]
+      · simp [hl, h1 x (by omega)]
+    simp [fstep, FSt.flagsSub, hcm, h2, hp]
+    funext x
+    by_cases hl : x < 19
+    · simp [hl]
+    · simp [hl, h1 x (by omega)]
+  all_goals (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff, beq_iff_eq] at hw hr)
+  all_goals (try (exfalso; simp_all; done))
   all_goals (try obtain rfl := hw)
   all_goals (simp only [fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, FSt.mk.injEq, h2, h3, h4, h5, h6, hp, and_true, true_and])
   all_goals (try (simp_all))

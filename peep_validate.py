@@ -55,16 +55,29 @@ def parse(ls, labs=None):
     def lab(n):
         if n not in labs: labs[n] = len(labs)
         return labs[n]
-    ops = []
+    ops = []; kc = {}                       # kc: レジスタ → 直前の movz/movk で決まった定数(movk を movi の定数に畳む)
     for a in ls:
-        if a.endswith(":"): ops.append(Op(None, [], [], "lab", n=lab(a[:-1]))); continue
+        if a.endswith(":"): ops.append(Op(None, [], [], "lab", n=lab(a[:-1]))); kc.clear(); continue
         R = lambda x: int(x[1:])
+        m = re.fullmatch(r"movz x(\d+), #(0x[0-9a-fA-F]+|\d+)(?:, lsl #(\d+))?", a)
+        if m and not (m.group(2) == "0x8000" and m.group(3) == "48"):
+            d = int(m.group(1)); v = (int(m.group(2), 0) << int(m.group(3) or 0)) % M64
+            kc[d] = v; sv = v - M64 if v >= 1 << 63 else v
+            ops.append(Op("FI.movi %d (%d)" % (d, sv), [], [d], sym=("movi", d, sv))); continue
+        m = re.fullmatch(r"movk x(\d+), #(0x[0-9a-fA-F]+|\d+)(?:, lsl #(\d+))?", a)
+        if m:
+            d = int(m.group(1))
+            if d not in kc: return None
+            sh = int(m.group(3) or 0); v = (kc[d] & ~(0xffff << sh) | (int(m.group(2), 0) << sh)) % M64
+            kc[d] = v; sv = v - M64 if v >= 1 << 63 else v
+            ops.append(Op("FI.movi %d (%d)" % (d, sv), [], [d], sym=("movi", d, sv))); continue
         m = re.fullmatch(r"b\.(\w+) (\S+)", a)
         if m and m.group(1) in CONDS: ops.append(Op(None, [], [], "bcL", c=CONDS[m.group(1)], n=lab(m.group(2)))); continue
         m = re.fullmatch(r"b (\S+)", a)
         if m: ops.append(Op(None, [], [], "bL", n=lab(m.group(1)))); continue
         o = parse_ins(a)
         if o is None: return None
+        for d in o.wr: kc.pop(d, None)
         ops.append(o)
     return ops, labs
 
@@ -102,12 +115,18 @@ def parse_ins(a):
     if m: d, u = map(int, m.groups()); return Op("FI.neg %d %d" % (d, u), [u], [d], sym=("neg", d, u))
     m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
     if m: d, k = map(int, m.groups()); return Op("FI.ldr %d %d" % (d, k), [], [d], sym=("ldr", d, k))
+    m = re.fullmatch(r"bl ([\w.$]+)", a)
+    if m:
+        cid = CALLID.setdefault(m.group(1), len(CALLID) + 1)
+        return Op("FI.call %d" % cid, range(8), range(19), sym=("call", cid), store=WORLD, flags=True)
     m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
     if m: u, k = map(int, m.groups()); return Op("FI.str %d %d" % (u, k), [u], [], sym=("str", u, k), store=k)
     return None
 
 # ---- 記号実行の鏡(Lean の `symrun`・`winOK` と同じ)。窓ごとの a の選び・証明書 S の計算に使う。最後に決めるのは Lean の `decide` ----
 M64 = 1 << 64
+WORLD = 1000000
+CALLID = {}         # 呼び先の名前 → 番号(Lean の `FI.call id`)
 
 def sym_run(ops, facts=()):
     r = {}; mem = {}; fl = [0, ("cst", 0), ("cst", 0)]
@@ -137,6 +156,11 @@ def sym_run(ops, facts=()):
         elif t == "neg": r[s[1]] = ("sub", ("cst", 0), R(s[2]))
         elif t == "ldr": r[s[1]] = Mm(s[2])
         elif t == "str": mem[s[2]] = R(s[1])
+        elif t == "call":
+            mix = ("mix", s[1], tuple(R(i) for i in range(8)), Mm(WORLD))
+            for x in range(19): r[x] = ("add", mix, ("cst", x))
+            mem[WORLD] = ("add", ("mul", mix, ("cst", 31)), ("cst", 1))
+            fl[:] = [1, ("cst", 0), ("cst", 0)]
     return r, mem, tuple(fl)
 
 def uses_a(t, a):
@@ -144,6 +168,7 @@ def uses_a(t, a):
     if t[0] in ("memv", "cst"): return False
     if t[0] == "csel": return uses_a(t[2][1], a) or uses_a(t[2][2], a) or uses_a(t[3], a) or uses_a(t[4], a)
     if t[0] == "sra": return uses_a(t[1], a)
+    if t[0] == "mix": return any(uses_a(x, a) for x in t[2]) or uses_a(t[3], a)
     return any(uses_a(x, a) for x in t[1:])
 
 def win_ok(a, W, W2, facts=()):

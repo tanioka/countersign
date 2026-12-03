@@ -56,6 +56,15 @@ def FSt.flagsAdd (s : FSt) (a b : W) : FSt :=
 def FSt.flagsSub (s : FSt) (a b : W) : FSt :=
   { s with n := (a - b).msb, z := decide (a - b = 0), c := carrySub a b, v := a.ssubOverflow b }
 
+/-- 呼びの「世界」(ヒープ・外の記憶の全体)を表す枠の番号。`m WORLD` は呼びとポインタ経由の操作だけが変える -/
+def WORLD : Nat := 1000000
+
+/-- 呼びの出力のもと。引数 x0〜x7 と世界の値だけで決まる。式 `E` の側(SirZSym)も同じ形の項を作る -/
+def callmix (id : Nat) (s : FSt) : W :=
+  s.r 0 * BitVec.ofNat 64 3 + s.r 1 * BitVec.ofNat 64 5 + s.r 2 * BitVec.ofNat 64 7 + s.r 3 * BitVec.ofNat 64 11 +
+  s.r 4 * BitVec.ofNat 64 13 + s.r 5 * BitVec.ofNat 64 17 + s.r 6 * BitVec.ofNat 64 19 + s.r 7 * BitVec.ofNat 64 23 +
+  s.m WORLD * BitVec.ofNat 64 29 + BitVec.ofNat 64 id
+
 inductive FI
   | movz (d : Nat)
   | mov (d s : Nat)
@@ -81,6 +90,7 @@ inductive FI
   | str (a k : Nat)
   | ldr (d k : Nat)
   | neg (d a : Nat)
+  | call (id : Nat)                    -- bl: 呼び先 id。x0〜x7 と「世界」の枠だけを読み、x0〜x18・旗・世界を決まった関数で書く(DESIGN_OPT_PROOF.md)
 
 def fstep (i : FI) (s : FSt) : FSt :=
   let s' := { s with pc := s.pc + 1 }
@@ -109,6 +119,9 @@ def fstep (i : FI) (s : FSt) : FSt :=
   | .str a k => { s' with m := fun i => if i = k then s.r a else s.m i }
   | .ldr d k => s'.set d (s.m k)
   | .neg d a => s'.set d (0 - s.r a)
+  | .call id =>
+    let t : FSt := { s' with r := fun x => if x < 19 then callmix id s + BitVec.ofNat 64 x else s.r x }
+    ({ t with m := fun k => if k = WORLD then callmix id s * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
 
 inductive FSteps (p : Array FI) : FSt → FSt → Prop
   | refl (s) : FSteps p s s

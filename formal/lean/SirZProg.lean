@@ -164,7 +164,8 @@ def Item.Succ (P : List Item) : Item → Nat → Nat → Prop
 theorem step_deq (i : FI) (f g : FSt) (h : DEq f g) : DEq (fstep i f) (fstep i g) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   have hc : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
-  cases i <;> simp [fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEq, h1, h2, h3, h4, h5, h6, hc]
+  have hcm : ∀ id, callmix id f = callmix id g := by intro id; simp only [callmix, h1, h2]
+  cases i <;> simp [fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEq, h1, h2, h3, h4, h5, h6, hc, hcm]
   all_goals (try (split <;> simp [DEq, h1, h2, h3, h4, h5, h6]))
 
 theorem deq_deqex (a : Nat) (f g : FSt) (h : DEq f g) : DEqEx a f g :=
