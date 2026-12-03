@@ -2620,4 +2620,87 @@ theorem lCodeG_blkK (c k sh : Nat) (t : Int) : lCodeG c (blkK k) sh t = lCodeK c
 #print axioms lCallerG_total
 #print axioms lgW_call_ok
 
+/-! ## プログラム全体の全域版 -/
+
+theorem lCodeG_size (c : Nat) (blk : List I3) (sh : Nat) (t : Int) : (lCodeG c blk sh t).size = 31 + blk.length := by
+  simp [lCodeG, lHeadG_len, stkSkipL, hTail]; omega
+
+def lMainG (L : Nat) (n : Int) : Array I3 :=
+  #[I3.base I2.enter, bb (I.movi 0 n), I3.base (I2.bl (-((L : Int) + 33))), I3.base I2.leave, I3.base I2.ret]
+
+def lProgG (c sh : Nat) (cb ct : List Int) (blk : List I3) (n : Int) : Array I3 :=
+  lFr sh cb ct ++ (lCodeG c blk sh (-(((lFr sh cb ct).size : Int) + 22 + blk.length)) ++ lMainG blk.length n)
+
+theorem lProgTotal (sh : Nat) (cb ct : List Int) (c k : Nat) (blk : List I3) (spec : BlkSpec blk k)
+    (hc : c ≤ 2 ^ 20) (hk1 : 1 ≤ k) (hcc : c = cb.length + ct.length) (hct : ct.length = k) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3)
+    (n : Int) (y : HSt) (hpc : y.s.pc = (lFr sh cb ct).size + 31 + blk.length)
+    (hroom : wOf (BitVec.ofInt 64 n) * k + c < 2 ^ 40 →
+      (stkBytes sh (BitVec.ofNat 64 (wOf (BitVec.ofInt 64 n) * k + c))).toNat + 2 ^ sh ≤ (y.sp).toNat)
+    (hsp : y.sp.toNat ≤ 2 ^ 60) :
+    ∃ z : HSt, Steps3 (lProgG c sh cb ct blk n) y z ∧ z.s.pc = y.s.lr ∧
+      z.s.r 0 = (if wOf (BitVec.ofInt 64 n) * k + c < 2 ^ 40 then BitVec.ofNat 64 (lcnt cb ct (wOf (BitVec.ofInt 64 n))) else 0#64) := by
+  have hs : (lCodeG c blk sh (-(((lFr sh cb ct).size : Int) + 22 + blk.length))).size = 31 + blk.length := lCodeG_size c blk sh _
+  have hm5 : (lMainG blk.length n).size = 5 := rfl
+  have hPm : ∀ j z, (lMainG blk.length n)[j]? = some z → (lProgG c sh cb ct blk n)[(lFr sh cb ct).size + (31 + blk.length) + j]? = some z := fun j z h => by
+    simp only [lProgG]
+    rw [Array.getElem?_append_right (by omega)]
+    rw [show (lFr sh cb ct).size + (31 + blk.length) + j - (lFr sh cb ct).size = (31 + blk.length) + j by omega]
+    rw [Array.getElem?_append_right (by omega), hs]
+    simpa using h
+  have hPc : ∀ i z, (lCodeG c blk sh (-(((lFr sh cb ct).size : Int) + 22 + blk.length)))[i]? = some z → (lProgG c sh cb ct blk n)[(lFr sh cb ct).size + i]? = some z := fun i z h => by
+    simp only [lProgG]
+    rw [Array.getElem?_append_right (by omega)]
+    rw [show (lFr sh cb ct).size + i - (lFr sh cb ct).size = i by omega]
+    have hl : i < 31 + blk.length := by obtain ⟨h', _⟩ := Array.getElem?_eq_some_iff.mp h; exact hs ▸ h'
+    rw [Array.getElem?_append_left (by omega)]; exact h
+  have hPg : ∀ i z, (fnFrame gPre (lBA sh cb ct))[i]? = some z → (lProgG c sh cb ct blk n)[0 + i]? = some z := fun i z h => by
+    simp only [lProgG, Nat.zero_add]
+    rw [Array.getElem?_append_left (by obtain ⟨h', _⟩ := Array.getElem?_eq_some_iff.mp h; exact h')]
+    exact h
+  have e0 := hPm 0 (I3.base I2.enter) (by simp [lMainG])
+  have e1 := hPm 1 (bb (I.movi 0 n)) (by simp [lMainG])
+  have e2 := hPm 2 (I3.base (I2.bl (-((blk.length : Int) + 33)))) (by simp [lMainG])
+  have e3 := hPm 3 (I3.base I2.leave) (by simp [lMainG])
+  have e4 := hPm 4 (I3.base I2.ret) (by simp [lMainG])
+  obtain ⟨y1, hy1⟩ : ∃ w, w = step3 (I3.base I2.enter) y := ⟨_, rfl⟩
+  obtain ⟨y2, hy2⟩ : ∃ w, w = step3 (bb (I.movi 0 n)) y1 := ⟨_, rfl⟩
+  obtain ⟨x, hx⟩ : ∃ w, w = step3 (I3.base (I2.bl (-((blk.length : Int) + 33)))) y2 := ⟨_, rfl⟩
+  have p1 : y1.s.pc = (lFr sh cb ct).size + 32 + blk.length := by simp [hy1, step3, step2, hpc]; omega
+  have p2 : y2.s.pc = (lFr sh cb ct).size + 33 + blk.length := by simp [hy2, bb, step3, step2, step, p1]; omega
+  have px : x.s.pc = (lFr sh cb ct).size := by simp [hx, step3, step2, p2]; omega
+  have g1 : Steps3 (lProgG c sh cb ct blk n) y y1 := by rw [hy1]; exact go1 _ _ hpc (by simpa [Nat.add_assoc] using e0)
+  have g2 : Steps3 (lProgG c sh cb ct blk n) y1 y2 := by rw [hy2]; exact go1 _ _ p1 (by rw [show (lFr sh cb ct).size + 32 + blk.length = (lFr sh cb ct).size + (31 + blk.length) + 1 by omega]; exact e1)
+  have g3 : Steps3 (lProgG c sh cb ct blk n) y2 x := by rw [hx]; exact go1 _ _ p2 (by rw [show (lFr sh cb ct).size + 33 + blk.length = (lFr sh cb ct).size + (31 + blk.length) + 2 by omega]; exact e2)
+  have xr0 : x.s.r 0 = BitVec.ofInt 64 n := by simp [hx, hy2, bb, step3, step2, step, St.set]
+  have xsp : x.sp = y.sp := by simp [hx, hy2, hy1, bb, step3, step2, step]
+  have xlr : x.s.lr = (lFr sh cb ct).size + 34 + blk.length := by simp [hx, step3, step2, p2]; omega
+  have xstk : x.s.stk = (y.s.m, y.s.lr) :: y.s.stk := by simp [hx, hy2, hy1, bb, step3, step2, step]
+  obtain ⟨z, gz, pz, rz, spz, stz, mz⟩ := lCallerG_total sh cb ct c k 0 blk spec hc hk1 hcc hct hsh (BitVec.ofInt 64 n)
+    (-(((lFr sh cb ct).size : Int) + 22 + blk.length))
+    (lProgG c sh cb ct blk n) (lFr sh cb ct).size x
+    hPc (by show (((((lFr sh cb ct).size + 22 + blk.length : Nat) : Int)) + -(((lFr sh cb ct).size : Int) + 22 + blk.length)).toNat = 0; omega) hPg px xr0
+    (by rw [xsp]; exact hroom) (by rw [xsp]; exact hsp)
+  have q3 : z.s.pc = (lFr sh cb ct).size + 34 + blk.length := by rw [pz, xlr]
+  obtain ⟨z1, hz1⟩ : ∃ w, w = step3 (I3.base I2.leave) z := ⟨_, rfl⟩
+  obtain ⟨z2, hz2⟩ : ∃ w, w = step3 (I3.base I2.ret) z1 := ⟨_, rfl⟩
+  have stz' : z.s.stk = (y.s.m, y.s.lr) :: y.s.stk := by rw [stz, xstk]
+  have r1 : z1.s.pc = (lFr sh cb ct).size + 35 + blk.length := by simp [hz1, step3, step2, stz', q3]; omega
+  have l1 : z1.s.lr = y.s.lr := by simp [hz1, step3, step2, stz']
+  have k1 : z1.s.r = z.s.r := by simp [hz1, step3, step2, stz']
+  have s1 : Steps3 (lProgG c sh cb ct blk n) z z1 := by rw [hz1]; exact go1 _ _ q3 (by rw [show (lFr sh cb ct).size + 34 + blk.length = (lFr sh cb ct).size + (31 + blk.length) + 3 by omega]; exact e3)
+  have s2 : Steps3 (lProgG c sh cb ct blk n) z1 z2 := by rw [hz2]; exact go1 _ _ r1 (by rw [show (lFr sh cb ct).size + 35 + blk.length = (lFr sh cb ct).size + (31 + blk.length) + 4 by omega]; exact e4)
+  refine ⟨z2, g1.trans (g2.trans (g3.trans (gz.trans (s1.trans s2)))), ?_, ?_⟩
+  · simp [hz2, step3, step2, l1]
+  · simp [hz2, step3, step2, k1, rz]
+
+theorem lProgG_blkK (c sh : Nat) (cb ct : List Int) (k n : Nat) :
+    lProgG c sh cb ct (blkK k) n = lProg c k sh cb ct n := by
+  have h4 : (blkK k).length = 4 := rfl
+  have e : (-(((lFr sh cb ct).size : Int) + 22 + ((blkK k).length : Int))) = -(((lFr sh cb ct).size : Int) + 26) := by rw [h4]; omega
+  simp only [lProgG, lProg, lMainG, lMainC, h4, lCodeG_blkK]
+  rw [show (-(((lFr sh cb ct).size : Int) + 22 + ((4:Nat):Int))) = -(((lFr sh cb ct).size : Int) + 26) by omega]
+  rfl
+
+#print axioms lProgTotal
+
 end SirZH
