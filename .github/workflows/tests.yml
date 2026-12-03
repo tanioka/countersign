@@ -81,8 +81,8 @@ jobs:
           export LEAN_PATH=/tmp/olean
           cd formal/lean
           ls *.lean | sort > /tmp/lean_files.txt
-          test "$(wc -l < /tmp/lean_files.txt)" = 12
-          for f in SirZ SirZAsm SirZFaith SirZPeep SirZLive SirZProg SirZSym SirZCall SirZBridge SirZHeap SirZB SirZL; do
+          test "$(wc -l < /tmp/lean_files.txt)" = 13
+          for f in SirZ SirZAsm SirZFaith SirZPeep SirZLive SirZProg SirZSym SirZCert SirZCall SirZBridge SirZHeap SirZB SirZL; do
             lean -o "/tmp/olean/$f.olean" "$f.lean" 2>&1 | tee "/tmp/$f.log"
             if grep -Eq "declaration uses .sorry.|sorryAx" "/tmp/$f.log"; then echo "$f: sorry が残っている"; exit 1; fi
           done
@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           export SIRZ_LEAN="$HOME/lean/bin/lean"
-          for t in test_sirz_lean test_sirzc_lean test_sirzasm_compile test_sirzbuild_lean test_sirzspell_lean; do
+          for t in test_sirz_lean test_sirzc_lean test_sirzasm_compile test_sirzbuild_lean test_sirzspell_lean test_sirzpeep_lean; do
             echo "== $t"; python3 "$t.py"
           done
 

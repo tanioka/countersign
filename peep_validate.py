@@ -1,0 +1,293 @@
+"""peep_validate.py — `sign_peep.py`(覗き穴)の実出力を、Lean の検査器 `peepOK`(formal/lean/SirZCert.lean)に渡す。
+
+`--no-peephole --no-opt`(前)と、`SIGN_OPT=0` の覗き穴だけの出力(後)を関数ごとに取り、差分(窓)ごとに
+  前のプログラム ──(窓 W を W' に置き換え)──> 次のプログラム
+の列に分けて、各段が `peepOK pre post W W' a Lb S`(記号実行で W と W' が a を除いて同じ結果 + a がこのあと読まれない証明書)を満たすことを
+Lean で `decide` する。`peep_valid`(健全性)により、各段で「止まるなら止まり、出力は同じ」。
+扱う命令は忠実な機械 `FI`(SirZFaith.lean)の範囲(スカラ・枠・分岐・ラベル)。呼び・ヒープの命令を含む関数は対象外(数を報告する)。
+"""
+import contextlib, io, os, re, shutil, subprocess, sys, tempfile, difflib
+import sign_asm as A
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+
+CONDS = {"eq": "eq", "ne": "ne", "cs": "cs", "hs": "cs", "cc": "cc", "lo": "cc", "mi": "mi", "pl": "pl", "vs": "vs", "vc": "vc",
+         "hi": "hi", "ls": "ls", "ge": "ge", "lt": "lt", "gt": "gt", "le": "le"}
+
+def compile_src(src, flags, env=None):
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "t.sn"); open(p, "w").write(src)
+        buf = io.StringIO(); old = dict(os.environ)
+        if env: os.environ.update(env)
+        try:
+            A.PEEP[0] = True
+            with contextlib.redirect_stdout(buf):
+                A.main([p, "--charset=ascii"] + flags)
+        finally:
+            os.environ.clear(); os.environ.update(old)
+    return buf.getvalue().split("\n")
+
+def fn_bodies(lines):
+    """関数名 → 命令・ラベルの行(コメントを除く)。`ldp x29` の手前まで・入口(`stp`・`mov x29`)の後から"""
+    out = {}; cur = None
+    for l in lines:
+        t = re.sub(r"//.*", "", l).strip()
+        if not t: continue
+        if re.fullmatch(r"[A-Za-z_][\w.$]*:", t) and not t.startswith(".L"):
+            cur = t[:-1]; out[cur] = []; continue
+        if cur is not None: out[cur].append(t)
+    return out
+
+def body_only(ls):
+    """プロローグ・エピローグを除く(`mov x29, sp` の後 ~ `ldp x29, x30` の前)。無ければ None"""
+    st = next((i for i, a in enumerate(ls) if a == "mov x29, sp"), None)
+    en = next((i for i, a in enumerate(ls) if a.startswith("ldp x29, x30") or a.startswith("mov sp, x29")), None)
+    if st is None or en is None or en <= st: return None
+    return ls[st + 1:en]
+
+# 命令の木: ("ins", "FI.mov 1 2") ・ ("lab", n) ・ ("bcL", cond, n) ・ ("bL", n)。解析した情報(読む・書くレジスタ)も持つ
+class Op:
+    def __init__(s, fi, rd, wr, kind="ins", **kw): s.fi = fi; s.rd = set(rd); s.wr = set(wr); s.kind = kind; s.__dict__.update(kw)
+
+def parse(ls, labs=None):
+    if labs is None: labs = {}
+    def lab(n):
+        if n not in labs: labs[n] = len(labs)
+        return labs[n]
+    ops = []
+    for a in ls:
+        if a.endswith(":"): ops.append(Op(None, [], [], "lab", n=lab(a[:-1]))); continue
+        R = lambda x: int(x[1:])
+        m = re.fullmatch(r"b\.(\w+) (\S+)", a)
+        if m and m.group(1) in CONDS: ops.append(Op(None, [], [], "bcL", c=CONDS[m.group(1)], n=lab(m.group(2)))); continue
+        m = re.fullmatch(r"b (\S+)", a)
+        if m: ops.append(Op(None, [], [], "bL", n=lab(m.group(1)))); continue
+        o = parse_ins(a)
+        if o is None: return None
+        ops.append(o)
+    return ops, labs
+
+def parse_ins(a):
+    R = lambda x: int(x[1:])
+    m = re.fullmatch(r"movz x(\d+), #0x8000, lsl #48", a)
+    if m: return Op("FI.movz %s" % m.group(1), [], [int(m.group(1))], sym=("movz", int(m.group(1))))
+    m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
+    if m: d, u = map(int, m.groups()); return Op("FI.mov %d %d" % (d, u), [u], [d], sym=("mov", d, u))
+    m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
+    if m: d = int(m.group(1)); return Op("FI.movi %d (%s)" % (d, m.group(2)), [], [d], sym=("movi", d, int(m.group(2))))
+    m = re.fullmatch(r"movn x(\d+), #(\d+)", a)
+    if m: d = int(m.group(1)); n = -(int(m.group(2)) + 1); return Op("FI.movi %d (%d)" % (d, n), [], [d], sym=("movi", d, n))
+    m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
+    if m: u, v = map(int, m.groups()); return Op("FI.cmpR %d %d" % (u, v), [u, v], [], sym=("cmpR", u, v), flags=True)
+    m = re.fullmatch(r"cmp x(\d+), #(\d+)", a)
+    if m: u = int(m.group(1)); n = int(m.group(2)); return Op("FI.cmpI %d (BitVec.ofInt 64 %d)" % (u, n), [u], [], sym=("cmpI", u, n), flags=True)
+    m = re.fullmatch(r"cmp x(\d+), x(\d+), asr #(\d+)", a)
+    if m: u, v, sh = map(int, m.groups()); return Op("FI.cmpAsr %d %d %d" % (u, v, sh), [u, v], [], sym=("cmpAsr", u, v, sh), flags=True)
+    m = re.fullmatch(r"(adds|subs|add|sub) x(\d+), x(\d+), x(\d+)", a)
+    if m: o = m.group(1); d, u, v = map(int, m.groups()[1:]); return Op("FI.%s %d %d %d" % (o, d, u, v), [u, v], [d], sym=(o, d, u, v), flags=o.endswith("s"))
+    m = re.fullmatch(r"(adds|subs|add|sub) x(\d+), x(\d+), #(\d+)", a)
+    if m:
+        o = m.group(1); d, u, n = map(int, m.groups()[1:])
+        return Op("FI.%sI %d %d (BitVec.ofInt 64 %d)" % (o, d, u, n), [u], [d], sym=(o + "I", d, u, n), flags=o.endswith("s"))
+    m = re.fullmatch(r"(mul|smulh|sdiv) x(\d+), x(\d+), x(\d+)", a)
+    if m: o = m.group(1); d, u, v = map(int, m.groups()[1:]); return Op("FI.%s %d %d %d" % (o, d, u, v), [u, v], [d], sym=(o, d, u, v))
+    m = re.fullmatch(r"msub x(\d+), x(\d+), x(\d+), x(\d+)", a)
+    if m: d, u, v, w = map(int, m.groups()); return Op("FI.msub %d %d %d %d" % (d, u, v, w), [u, v, w], [d], sym=("msub", d, u, v, w))
+    m = re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (\w+)", a)
+    if m and m.group(4) in CONDS:
+        d, u, v = map(int, m.groups()[:3]); c = CONDS[m.group(4)]
+        return Op("FI.csel %d %d %d FCond.%s" % (d, u, v, c), [u, v], [d], sym=("csel", d, u, v, c), usesflags=True)
+    m = re.fullmatch(r"neg x(\d+), x(\d+)", a)
+    if m: d, u = map(int, m.groups()); return Op("FI.neg %d %d" % (d, u), [u], [d], sym=("neg", d, u))
+    m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
+    if m: d, k = map(int, m.groups()); return Op("FI.ldr %d %d" % (d, k), [], [d], sym=("ldr", d, k))
+    m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
+    if m: u, k = map(int, m.groups()); return Op("FI.str %d %d" % (u, k), [u], [], sym=("str", u, k), store=k)
+    return None
+
+# ---- 記号実行の鏡(Lean の `symrun`・`winOK` と同じ)。窓ごとの a の選び・証明書 S の計算に使う。最後に決めるのは Lean の `decide` ----
+M64 = 1 << 64
+
+def sym_run(ops):
+    r = {}; mem = {}; fl = [0, ("cst", 0), ("cst", 0)]
+    R = lambda x: r.get(x, ("inp", x))
+    Mm = lambda k: mem.get(k, ("memv", k))
+    for o in ops:
+        s = o.sym; t = s[0]
+        if t == "movz": r[s[1]] = ("cst", 1 << 63)
+        elif t == "mov": r[s[1]] = R(s[2])
+        elif t == "movi": r[s[1]] = ("cst", s[2] % M64)
+        elif t == "cmpR": fl[:] = [1, R(s[1]), R(s[2])]
+        elif t == "cmpI": fl[:] = [1, R(s[1]), ("cst", s[2] % M64)]
+        elif t == "cmpAsr": fl[:] = [1, R(s[1]), ("sra", R(s[2]), s[3])]
+        elif t in ("adds", "subs", "add", "sub"):
+            d, u, v = s[1:]; ru, rv = R(u), R(v)
+            r[d] = (t[:3] if t.startswith("add") else "sub", ru, rv)
+            if t.endswith("s"): fl[:] = [2 if t == "adds" else 1, ru, rv]
+        elif t in ("addsI", "subsI", "addI", "subI"):
+            d, u, n = s[1:]; ru = R(u); c = ("cst", n % M64)
+            r[d] = ("add" if t.startswith("add") else "sub", ru, c)
+            if t.endswith("sI"): fl[:] = [2 if t == "addsI" else 1, ru, c]
+        elif t in ("mul", "smulh", "sdiv"): r[s[1]] = (t, R(s[2]), R(s[3]))
+        elif t == "msub": r[s[1]] = ("msub", R(s[2]), R(s[3]), R(s[4]))
+        elif t == "csel": r[s[1]] = ("csel", s[4], tuple(fl), R(s[2]), R(s[3]))
+        elif t == "neg": r[s[1]] = ("sub", ("cst", 0), R(s[2]))
+        elif t == "ldr": r[s[1]] = Mm(s[2])
+        elif t == "str": mem[s[2]] = R(s[1])
+    return r, mem, tuple(fl)
+
+def uses_a(t, a):
+    if t[0] == "inp": return t[1] == a
+    if t[0] in ("memv", "cst"): return False
+    if t[0] == "csel": return uses_a(t[2][1], a) or uses_a(t[2][2], a) or uses_a(t[3], a) or uses_a(t[4], a)
+    if t[0] == "sra": return uses_a(t[1], a)
+    return any(uses_a(x, a) for x in t[1:])
+
+def win_ok(a, W, W2):
+    s, sm, sf = sym_run(W); s2, sm2, sf2 = sym_run(W2)
+    for x in set(s) | set(s2):
+        if x == a: continue
+        t, t2 = s.get(x, ("inp", x)), s2.get(x, ("inp", x))
+        if t != t2 or uses_a(t, a): return False
+    if sf != sf2 or uses_a(sf[1], a) or uses_a(sf[2], a): return False
+    for k in set(sm) | set(sm2):
+        t, t2 = sm.get(k, ("memv", k)), sm2.get(k, ("memv", k))
+        if t != t2 or uses_a(t, a): return False
+    return True
+
+def live_obs(x): return x < 9 or x > 12          # 出力として観測するレジスタ(x9〜x12 は作業用)
+
+def item_succ(P, k, labidx):
+    o = P[k]
+    if o.kind == "bcL": return [labidx.get(o.n, len(P)), k + 1]
+    if o.kind == "bL": return [labidx.get(o.n, len(P))]
+    return [k + 1]
+
+def find_cert(P, n0, m, a):
+    """a がこのあと読まれない pc の集合 S(最大不動点)。S に n0 が入らなければ None"""
+    labidx = {}
+    for i, o in enumerate(P):
+        if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
+    n = len(P)
+    S = {k for k in range(n) if k < n0 or k == n0 or k >= n0 + m}
+    ok_end = not live_obs(a)
+    changed = True
+    while changed:
+        changed = False
+        for k in sorted(S):
+            if k == n0: good = (n0 + m) in S or (n <= n0 + m and ok_end)
+            else:
+                o = P[k]
+                if a in o.rd: good = False
+                elif a in o.wr: good = True
+                else: good = all((k2 in S) or (n <= k2 and ok_end) for k2 in item_succ(P, k, labidx))
+            if not good: S.discard(k); changed = True
+    return sorted(S) if n0 in S else None
+
+
+def lean_item(o):
+    if o.kind == "ins": return "Item.ins (%s)" % o.fi
+    if o.kind == "lab": return "Item.lab %d" % o.n
+    if o.kind == "bcL": return "Item.bcL FCond.%s %d" % (o.c, o.n)
+    return "Item.bL %d" % o.n
+
+def lean_list(ops, ins_only=False):
+    return "[" + ", ".join(("(%s)" % o.fi) if ins_only else "(%s)" % lean_item(o) for o in ops) + "]"
+
+def split_regions(pre_ls, post_ls, labs):
+    """差分を『単位』の並びに分ける。変わらない命令は 1 命令ずつ、変わった部分は 1 塊(前の並び・後の並び)。None なら扱えない命令がある"""
+    a, b = parse(pre_ls, labs), parse(post_ls, labs)
+    if a is None or b is None: return None
+    pa, pb = a[0], b[0]
+    sm = difflib.SequenceMatcher(None, pre_ls, post_ls, autojunk=False)
+    units = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for q in range(i1, i2): units.append(["eq", [pa[q]], [pa[q]], "old"])
+        else: units.append(["rg", pa[i1:i2], pb[j1:j2], "old"])
+    return units
+
+def cur_prog(segs, upto=None):
+    out = []
+    for sg in segs[:upto]:
+        out += sg[2] if sg[3] == "new" else sg[1]
+    return out
+
+def validate_function(pre_ls, post_ls):
+    """(段の Lean 文の並び, 失敗の理由) を返す。窓が 1 つの差分で足りないとき(前の `mov` からの伝播など)は、
+    前後の変わらない命令も含めて広げる(分岐・ラベルをまたがない範囲)"""
+    labs = {}
+    segs = split_regions(pre_ls, post_ls, labs)
+    if segs is None: return [], "未対応の命令"
+    stmts = []
+    def ver(sg, new): return sg[2] if (new or sg[3] == "new") else sg[1]
+    todo = [i for i, sg in enumerate(segs) if sg[0] == "rg"]
+    while todo:
+        progress = False
+        for i in list(todo):
+            n = len(segs)
+            spans = sorted(((j, k) for j in range(0, i + 1) for k in range(i, n)), key=lambda jk: (jk[1] - jk[0], jk))
+            for j, k in spans:
+                span = segs[j:k + 1]
+                W = [o for sg in span for o in ver(sg, False)]
+                W2 = [o for sg in span for o in ver(sg, True)]
+                if not W or any(o.kind != "ins" for o in W + W2): continue
+                pre = cur_prog(segs, j); post = cur_prog(segs[k + 1:])
+                P = pre + W + post
+                cand = sorted({x for o in W + W2 for x in o.wr}) + [9, 10, 11, 12, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+                done = False
+                for a_ in cand:
+                    if not win_ok(a_, W, W2): continue
+                    S = find_cert(P, len(pre), len(W), a_)
+                    if S is None: continue
+                    stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide\n" % (
+                        lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
+                    for q in range(j, k + 1):
+                        segs[q][3] = "new"
+                        if q in todo: todo.remove(q)
+                    done = True; break
+                if done: progress = True; break
+            if progress: break
+        if not progress: return stmts, "順序をつけられない窓(%d 個)" % len(todo)
+    return stmts, None
+
+
+PREAMBLE = "import SirZCert\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+
+def run_lean(stmts, olean, lean=None):
+    """Lean に文を検査させる。(成功か, 出力)"""
+    lean = lean or LEAN
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(stmts))
+        r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=1800)
+    return r.returncode == 0, r.stdout + r.stderr
+
+def collect(src):
+    """ソース 1 つ → {関数名: (文の並び, 理由)}。最適化前 = --no-peephole --no-opt、後 = SIGN_OPT=0(覗き穴のみ)"""
+    pre = fn_bodies(compile_src(src, ["--no-peephole", "--no-opt"]))
+    post = fn_bodies(compile_src(src, [], {"SIGN_OPT": "0"}))
+    out = {}
+    for f in pre:
+        if f not in post: continue
+        b1, b2 = body_only(pre[f]), body_only(post[f])
+        if b1 is None or b2 is None: out[f] = ([], "本体なし"); continue
+        if b1 == b2: out[f] = ([], "変化なし"); continue
+        out[f] = validate_function(b1, b2)
+    return out
+
+if __name__ == "__main__":
+    import sys
+    olean = os.environ.get("SIRZ_OLEAN")
+    tot = {"検証": 0, "変化なし": 0, "未対応": 0}
+    allst = []
+    for path in sys.argv[1:]:
+        for f, (st, why) in collect(open(path).read()).items():
+            tag = "変化なし" if why == "変化なし" else ("検証" if why is None else "未対応")
+            tot[tag] += 1
+            if why is None: allst += st
+            print("%s %s: %s%s" % (os.path.basename(path), f, tag, "" if why in (None, "変化なし") else " (" + why + ")"))
+    print(tot, "文 %d" % len(allst))
+    if olean and LEAN and allst:
+        ok, msg = run_lean(allst, olean)
+        print("Lean:", "OK" if ok else "NG\n" + msg[:2000]); sys.exit(0 if ok else 1)
