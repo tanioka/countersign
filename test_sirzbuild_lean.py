@@ -269,6 +269,16 @@ def rec_frame_check(lines, fn):
     return ("gFrame %d (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (%s) (%s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ %s ++ #[bb (I.b ((%s).size + 1))] ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]"
             % (a_c, ev_s, sdest, slim, blk0, blk, ev_s, sdest, slim, guard, got0, got, got))
 
+def self_bl_dist(lines, fn):
+    """関数 `fn` の中の自分への `bl fn` の距離(頭の `stp`・`mov x29,sp` は `enter` 1 命令。ラベルは数えない)。頭へ戻る分なので負"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a][1:]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[0]) and ls[1] == "mov x29, sp", ls[:2]
+    body = [a for a in ls[2:] if not a.endswith(":")]
+    ibl = [j + 1 for j, a in enumerate(body) if a == "bl " + fn]
+    assert len(ibl) == 1, ibl
+    return -ibl[0]
+
 def l_frame_check(lines, fn, cb, ct, sh=3):
     """L(リスト)を返す再帰の関数 `fn`(`g : n ? n < 1 : 7 8 / (g (n - 1))~ 5`)の全体が `lFrame`(`SirZL.lean`)と一致する。
     実 asm の全命令を 1 つずつ Lean の形へ移して比べる(`bl` の距離 `t` は任意)。底の枝の要素 `cb`・本体の呼びの後の要素 `ct` は定数の並び"""
@@ -281,14 +291,53 @@ def l_frame_check(lines, fn, cb, ct, sh=3):
         else: ins.append((a, ""))
     tr = make_tr(ins, lab, {})
     out = []
+    # 自分を呼ぶ `bl` の距離 = 関数の頭(ENTER は添字 0)へ戻る分。実 asm の並びから数え、Lean の `lT`(`SirZL.lean`)と一致することを見る
+    ibl = [j for j, (a, _) in enumerate(ins) if a == "bl " + fn]
+    assert len(ibl) == 1, ibl
     for j, (a, _) in enumerate(ins):
         if a == "ENTER": out.append("I3.base I2.enter")
         elif a.startswith("ldp x29, x30, [sp], #"): out.append("I3.base I2.leave")
         elif a == "ret": out.append("I3.base I2.ret")
+        elif j == ibl[0]: out.append("I3.base (I2.bl (%d))" % (-j))
         else: out.append(tr(j))
     lst = lambda xs: "[" + ", ".join(str(x) for x in xs) + "]"
-    # `bl` の距離 `t` は並びに依らない(`lFrame` の中で `gCall t` に入るだけ)ので、`t = 0` で比べる(変数のままだと `rfl` が重い)
-    return "example : lFrame %d %s %s 0 = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), ", ".join(out))
+    return "example : lFrame %d %s %s (lT %d %s) = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), sh, lst(cb), ", ".join(out))
+
+def l_prog_check(lines, cb, ct, n, sh=3):
+    """実 asm 全体(`g` → `h` → `_.main` の並び)が `lProg`(`SirZL.lean`。`lProgFinal` の対象)と一致する。
+`g` は `l_frame_check`、`h` は `rec_caller_check`、`main` は `enter; mov x0,#n; bl h; ldp; ret` を 1 命令ずつ Lean の形へ移し、
+`bl` の距離は実 asm の並びから数える(`h → g` は g の命令数 + 26 戻り、`main → h` は 37 戻る)。上界の定数は `c = |cb| + |ct|`、積の係数は `k = |ct|`"""
+    pos = {f: next(i for i, l in enumerate(lines) if l.strip() == f + ":") for f in ("g", "h", "_.main")}
+    assert pos["g"] < pos["h"] < pos["_.main"], pos
+    gtxt = l_frame_check(lines, "g", cb, ct, sh)
+    garr = gtxt[gtxt.index("#[") + 2: gtxt.rindex("] := by")]
+    gn = garr.count("), ") + garr.count("I3.") + 0  # 数え直しは下で行う
+    # 命令数: トップレベルのカンマで数える
+    def count(a):
+        d = 0; c = 1
+        for ch in a:
+            if ch in "([": d += 1
+            elif ch in ")]": d -= 1
+            elif ch == "," and d == 0: c += 1
+        return c
+    F = count(garr)
+    k = len(ct); c = len(cb) + k
+    htxt = rec_caller_check(lines, "h", sh, "hCodeG")  # k = 1 は `lCode`(積なし 31 命令)、k ≥ 2 は `lCodeK`(積の 4 命令入り 35 命令)
+    harr = htxt[htxt.index("#[") + 2: htxt.rindex("] := by")]
+    assert count(harr) == (35 if k >= 2 else 31), count(harr)
+    assert "I3.base (I2.bl t)" in harr
+    blpos = (26 if k >= 2 else 22)
+    harr = harr.replace("I3.base (I2.bl t)", "I3.base (I2.bl (%d))" % (-(F + blpos)))
+    ml = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, "_.main")]
+    ml = [a for a in ml if a][1:]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ml[0]) and ml[1:] == ["mov x29, sp", "mov x0, #%d" % n, "bl h"] + [m for m in ml[4:]], ml
+    assert ml[4].startswith("ldp x29, x30, [sp], #") and ml[5] == "ret" and len(ml) == 6, ml
+    hl = 35 if k >= 2 else 31
+    marr = "I3.base I2.enter, bb (I.movi 0 %d), I3.base (I2.bl (-%d)), I3.base I2.leave, I3.base I2.ret" % (n, hl + 2)
+    lst = lambda xs: "[" + ", ".join(str(x) for x in xs) + "]"
+    if k >= 2:
+        return "example : lProg %d %d %d %s %s %d = #[%s, %s, %s] := by decide +kernel\n" % (c, k, sh, lst(cb), lst(ct), n, garr, harr, marr)
+    return "example : lProg1 %d %d %s %s %d = #[%s, %s, %s] := by decide +kernel\n" % (c, sh, lst(cb), lst(ct), n, garr, harr, marr)
 
 def rec_caller_check(lines, fn, sh, name="hCodeG"):
     """再帰する関数を呼ぶ呼び元 `fn`(`h : n ? ||g n||`)の全体が Lean の `hCode`(`hCaller_ok` の対象)と一致する。
@@ -860,6 +909,10 @@ def main():
         # 自己呼びの中身(Int の実引数の計算・`__` の判定・`bl`)が `intCall` の形そのもの。器の引数を持つ形(段 B)は実引数の器の写し `pre0` つき
         srecB = compile_src("g : s n ?\n\tn < 1 : s\n\t(g s (n - 1)) s\nh : n ? ||g `ab` n||\nh 2\n", cs)
         _dd = "deriving instance DecidableEq for I\nderiving instance DecidableEq for I2\nderiving instance DecidableEq for I3\n"
+        # 自己呼びの `bl` の距離が、証明の模型の `gT`・`bT`(`gOff`・`bOff` から数えた値)と一致する(一致しないと証明が実 asm に当たらない)
+        _shs = 0 if cs == "ascii" else 2
+        rows.append(("selfblA", cs, "example : gT %d = %d := by decide +kernel\n" % (_shs, self_bl_dist(srec, "g"))))
+        rows.append(("selfblB", cs, "example : bT %d = %d := by decide +kernel\n" % (_shs, self_bl_dist(srecB, "g"))))
         rows.append(("intcall", cs, _dd + int_call_check(srec, "g")))
         rows.append(("intcallB", cs, _dd + int_call_check(srecB, "g")))
         rows.append(("recframeB", cs, _dd + "example : " + rec_frame_check(srecB, "g") + " := by decide +kernel\n"))
@@ -880,6 +933,13 @@ def main():
             rows.append(("reclframeL", cs, _dd + l_frame_check(srecL, "g", [7, 8], [5])))
             srecL2 = compile_src("g : n ?\n\tn < 1 : 3 4 9\n\t(g (n - 1))~ 1 2\nh : n ? ||g n||\nh 2\n", cs)
             rows.append(("reclframeL2", cs, _dd + l_frame_check(srecL2, "g", [3, 4, 9], [1, 2])))
+            # 末尾が 2 語(k = 2)の呼び元は、上界に積を取る 4 命令が入る形 `lCodeK c k 3 t`(c = |cb| + k = 5)。`lCallerK_ok`・`lFinalK` の対象
+            _chk2 = rec_caller_check(srecL2, "h", 3)
+            assert "hCodeG 3 t =" in _chk2
+            rows.append(("reccallerL2", cs, _dd + _chk2.replace("hCodeG 3 t =", "lCodeK 5 2 3 t =")))
+            # 実 asm 全体(`g` → `h` → `main`)が `lProg`(`lProgFinal` の対象)と一致する。`|ct| = 1` の形と `|ct| = 2` の形
+            rows.append(("lprogL", cs, _dd + l_prog_check(srecL, [7, 8], [5], 2)))
+            rows.append(("lprogL2", cs, _dd + l_prog_check(srecL2, [3, 4, 9], [1, 2], 2)))
         for gn in ("g", "h"):
             rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
             rows.append(("stkchain", cs, chain_ex(sl, gn, ["str", "str"])))
