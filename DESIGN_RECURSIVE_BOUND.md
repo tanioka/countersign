@@ -137,3 +137,11 @@ g : n ?
 ### プログラム全体の全域版(lProgTotal)
 
 `lProgG c sh cb ct blk n`(枠 ++ `lCodeG` ++ `main`、`n : Int` は任意)について、`lProgTotal` を証明した(標準公理のみ)。`main` から `h` を呼び、`wOf (ofInt n)·k + c < 2^40` なら `r0 = lcnt cb ct (wOf n)`、そうでなければ `r0 = 0` で `y.lr` へ戻る。`lProgG c sh cb ct (blkK k) n = lProg c k sh cb ct n`(`lProgG_blkK`)。前提は置き場の余地(成功側)と `sp ≤ 2^60`。これで `lProgFinal` は `|n| < 2^20` の特別な場合になる(別証明のまま残してある)。
+
+### 底が変数を含む形(`7 n`)の基礎(2026-12-03、`SirZL.lean`)
+
+実 asm(`g : n ? n < 1 : 7 n / (g (n - 1))~ 5`)の底の枝は、定数の要素 `mov x0,#7` の後に変数の要素 `ldr x0,[x29,#16]`(`n`)を同じ `blockT` で書く。要素の命令が `movi` から `ldr` に変わるだけで、命令数・並びは同じ。
+
+- `LIt.var cell`(`ldr x0,[cell]` + `blockT`)を足し、`lWrV_run`(`x.m cell = v` なら末尾が定数 `v.toInt` のときと同じ結果)・`lBuildV_ok`(`lBuildSc_ok` の変数入り版)・`lBaseV`・`lBaseV_ok`(`cs ++ [(x.m gN).toInt]` を書く)を証明した(標準公理のみ)。
+- `lBodyAllV`・`lFrameV`(`7 n` の `g` の全体)を定義し、実 asm と一致を照合した(`reclframeLV`、ascii・utf32)。`lBaseV_size`: 大きさは `lBase sh (cs ++ [0])` と同じ。
+- 未了(次の段): `lBodyBase`・`lHB`・`lKC`・`lK_all`・`lUniq`・`lEnv_on` を `lBodyAllV` へ通すこと。再帰の底では `x.m gN = 0`(引数が 0 に達する)なので内容は `cs ++ [0]`、負の入力では `cs ++ [V.toInt]`。`lBase` を使う箇所(約 33 か所)に底の枝を抽象する引数を足す機械的な改造になる。

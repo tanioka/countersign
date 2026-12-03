@@ -279,7 +279,7 @@ def self_bl_dist(lines, fn):
     assert len(ibl) == 1, ibl
     return -ibl[0]
 
-def l_frame_check(lines, fn, cb, ct, sh=3):
+def l_frame_check(lines, fn, cb, ct, sh=3, var=False):
     """L(リスト)を返す再帰の関数 `fn`(`g : n ? n < 1 : 7 8 / (g (n - 1))~ 5`)の全体が `lFrame`(`SirZL.lean`)と一致する。
     実 asm の全命令を 1 つずつ Lean の形へ移して比べる(`bl` の距離 `t` は任意)。底の枝の要素 `cb`・本体の呼びの後の要素 `ct` は定数の並び"""
     ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
@@ -301,6 +301,9 @@ def l_frame_check(lines, fn, cb, ct, sh=3):
         elif j == ibl[0]: out.append("I3.base (I2.bl (%d))" % (-j))
         else: out.append(tr(j))
     lst = lambda xs: "[" + ", ".join(str(x) for x in xs) + "]"
+    if var:
+        # 底が `cb` の後に変数 `n` を置く形: `lFrameV`(`lBaseV`)。`lT` の位置は底の要素が 1 つ多い定数の底と同じ大きさ
+        return "example : lFrameV %d %s %s (lT %d %s) = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), sh, lst(cb + [0]), ", ".join(out))
     return "example : lFrame %d %s %s (lT %d %s) = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), sh, lst(cb), ", ".join(out))
 
 def l_prog_check(lines, cb, ct, n, sh=3):
@@ -933,6 +936,9 @@ def main():
             rows.append(("reclframeL", cs, _dd + l_frame_check(srecL, "g", [7, 8], [5])))
             srecL2 = compile_src("g : n ?\n\tn < 1 : 3 4 9\n\t(g (n - 1))~ 1 2\nh : n ? ||g n||\nh 2\n", cs)
             rows.append(("reclframeL2", cs, _dd + l_frame_check(srecL2, "g", [3, 4, 9], [1, 2])))
+            # 底が変数を含む形 `7 n`(要素 `n` は `ldr x0,[x29,#16]` で読む)の `g` が `lFrameV`(`lBaseV`)と一致する
+            srecLV = compile_src("g : n ?\n\tn < 1 : 7 n\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh 2\n", cs)
+            rows.append(("reclframeLV", cs, _dd + l_frame_check(srecLV, "g", [7], [5], var=True)))
             # 末尾が 2 語(k = 2)の呼び元は、上界に積を取る 4 命令が入る形 `lCodeK c k 3 t`(c = |cb| + k = 5)。`lCallerK_ok`・`lFinalK` の対象
             _chk2 = rec_caller_check(srecL2, "h", 3)
             assert "hCodeG 3 t =" in _chk2
