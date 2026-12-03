@@ -28,6 +28,26 @@ def lWr (sh scur : Nat) : List LIt → Array I3
   | [] => #[]
   | it :: r => it.wr sh scur ++ lWr sh scur r
 
+/-- 変数 `n`(`gN`)の要素の目印。64 ビットの定数としては現れない値(`BitVec.ofInt 64 varMark = 0`)。
+`cb` の中の `varMark` は、コードでは `ldr x0,[gN]` + `blockT`(変数を書く)、内容では `gN` の値になる(`substV`) -/
+def varMark : Int := 2 ^ 64
+
+def LIt.ofC (c : Int) : LIt := if c = varMark then LIt.var gN else LIt.sc c
+
+/-- `cb` の目印を値 `v` に置き換えた内容 -/
+def substV (cs : List Int) (v : Int) : List Int := cs.map (fun c => if c = varMark then v else c)
+
+theorem substV_length (cs : List Int) (v : Int) : (substV cs v).length = cs.length := by simp [substV]
+
+theorem substV_id (cs : List Int) (v : Int) (h : ∀ c ∈ cs, c ≠ varMark) : substV cs v = cs := by
+  induction cs with
+  | nil => rfl
+  | cons c r ih =>
+    simp only [substV, List.map_cons, List.cons.injEq]
+    exact ⟨by simp [h c (by simp)], by simpa [substV] using ih (fun d hd => h d (by simp [hd]))⟩
+
+theorem ofInt_varMark : BitVec.ofInt 64 varMark = BitVec.ofInt 64 0 := by decide +kernel
+
 def lHasCall : List LIt → Bool
   | [] => false
   | .call _ :: _ => true
@@ -45,9 +65,9 @@ def lBuild (sh tot scur sdest slim cap k : Nat) (items : List LIt) : Array I3 :=
     (#[bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh ++
     #[bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)]))))))
 
-/-- 底の枝: 定数 `cb` の並び -/
+/-- 底の枝: 定数 `cb` の並び(`varMark` の要素は変数 `n` を書く) -/
 def lBase (sh : Nat) (cb : List Int) : Array I3 :=
-  lBuild sh gTot gSc gSd gSl gCap cb.length (cb.map LIt.sc)
+  lBuild sh gTot gSc gSd gSl gCap cb.length (cb.map LIt.ofC)
 
 /-- 本体: 自己呼び + 定数 `ct` の並び -/
 def lBodyC (sh : Nat) (ct : List Int) (t : Int) : Array I3 :=
@@ -156,38 +176,52 @@ theorem lWr_pc1 (sh scur : Nat) (cs : List Int) : ∀ i ∈ (lWr sh scur (cs.map
       rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
     · exact ih i hi y
 
-theorem lHasCall_scv (cs : List Int) (cell : Nat) : lHasCall (cs.map LIt.sc ++ [LIt.var cell]) = false := by
+theorem lHasCall_ofC (cs : List Int) : lHasCall (cs.map LIt.ofC) = false := by
   induction cs with
   | nil => rfl
-  | cons c r ih => simp [lHasCall, ih]
-
-theorem lWr_size_scv (sh scur : Nat) (cs : List Int) (cell : Nat) : (lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])).size = 5 * (cs.length + 1) := by
-  induction cs with
-  | nil => simp [lWr, LIt.wr, blockT]
   | cons c r ih =>
-    simp only [List.map_cons, List.cons_append, lWr, Array.size_append] at ih ⊢
-    rw [ih]; simp [LIt.wr, blockT]; omega
+    simp only [List.map_cons, LIt.ofC]
+    split <;> simp [lHasCall, ih]
 
-theorem lWrV_pc1 (sh scur : Nat) (cs : List Int) (cell : Nat) : ∀ i ∈ (lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])).toList, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+theorem lWr_size_ofC (sh scur : Nat) (cs : List Int) : (lWr sh scur (cs.map LIt.ofC)).size = 5 * cs.length := by
   induction cs with
-  | nil =>
-    intro i hi y
-    simp [lWr, LIt.wr, blockT] at hi
-    rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
+  | nil => simp [lWr]
+  | cons c r ih =>
+    simp only [List.map_cons, lWr, Array.size_append, List.length_cons] at ih ⊢
+    rw [ih]
+    by_cases h : c = varMark <;> simp [LIt.ofC, h, LIt.wr, blockT] <;> omega
+
+theorem lWr_pc1_ofC (sh scur : Nat) (cs : List Int) : ∀ i ∈ (lWr sh scur (cs.map LIt.ofC)).toList, ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
+  induction cs with
+  | nil => intro i hi; simp [lWr] at hi
   | cons c r ih =>
     intro i hi y
-    simp only [List.map_cons, List.cons_append, lWr, Array.toList_append, List.mem_append] at hi
+    simp only [List.map_cons, lWr, Array.toList_append, List.mem_append] at hi
     rcases hi with hi | hi
-    · simp [LIt.wr, blockT] at hi
-      rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
+    · by_cases h : c = varMark
+      · simp [LIt.ofC, h, LIt.wr, blockT] at hi
+        rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
+      · simp [LIt.ofC, h, LIt.wr, blockT] at hi
+        rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
     · exact ih i hi y
 
-/-- 変数の要素を末尾に持つ書き込み: `x.m cell = v` なら、末尾が定数 `v.toInt` のときと同じ結果 -/
-theorem lWrV_run (sh scur cell : Nat) (hne : cell ≠ scur) : ∀ (cs : List Int) (x y : HSt) (v : W), x.s.m cell = v →
-    (x.s.m scur).toNat + (cs.length + 1) * 2 ^ sh < 2 ^ 64 →
-    y = runB (lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])).toList x →
-    y.s.pc = x.s.pc + 5 * (cs.length + 1) ∧ y.hb = wrAll (2 ^ sh) x.hb (x.s.m scur).toNat (cs ++ [v.toInt]) ∧
-    y.s.m = (fun i => if i = scur then x.s.m scur + BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh) else x.s.m i) ∧
+theorem lWr_notgt_ofC (sh scur : Nat) (cs : List Int) : ∀ z ∈ (lWr sh scur (cs.map LIt.ofC)).toList, z ≠ bb (I.bc Cond.eq 6) := by
+  induction cs with
+  | nil => intro z hz; simp [lWr] at hz
+  | cons c r ih =>
+    intro z hz
+    simp only [List.map_cons, lWr, Array.toList_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    · by_cases h : c = varMark <;> simp [LIt.ofC, h, LIt.wr, blockT] at hz <;>
+        rcases hz with rfl | rfl | rfl | rfl | rfl <;> simp [bb]
+    · exact ih z hz
+
+/-- 変数入りの書き込み: `x.m gN = v` なら、`varMark` を `v.toInt` に置き換えた定数のときと同じ結果 -/
+theorem lWrC_run (sh scur : Nat) (hne : gN ≠ scur) : ∀ (cs : List Int) (x y : HSt) (v : W), x.s.m gN = v →
+    (x.s.m scur).toNat + cs.length * 2 ^ sh < 2 ^ 64 →
+    y = runB (lWr sh scur (cs.map LIt.ofC)).toList x →
+    y.s.pc = x.s.pc + 5 * cs.length ∧ y.hb = wrAll (2 ^ sh) x.hb (x.s.m scur).toNat (substV cs v.toInt) ∧
+    y.s.m = (fun i => if i = scur then x.s.m scur + BitVec.ofNat 64 (cs.length * 2 ^ sh) else x.s.m i) ∧
     y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk ∧ y.s.lr = x.s.lr ∧ y.c = x.c ∧ y.s.z = x.s.z ∧ y.s.n = x.s.n ∧ y.s.v = x.s.v ∧
     (∀ i, i ≠ 0 → i ≠ 9 → y.s.r i = x.s.r i) := by
   intro cs
@@ -195,38 +229,35 @@ theorem lWrV_run (sh scur cell : Nat) (hne : cell ≠ scur) : ∀ (cs : List Int
   | nil =>
     intro x y v hv hq hy
     subst hy
-    have := lSc_run sh scur v.toInt x
-    have e : runB (lWr sh scur (([] : List Int).map LIt.sc ++ [LIt.var cell])).toList x = runB ((LIt.sc v.toInt).wr sh scur).toList x := by
-      simp [lWr, LIt.wr, blockT, runB, bb, step3, step2, step, St.set, hv, BitVec.ofInt_toInt]
-    rw [e]
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := this
-    refine ⟨?_, ?_, ?_, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩
-    · simpa using a1
-    · simpa [wrAll] using a2
-    · simpa using a3
+    simp [lWr, runB, wrAll, substV]
+    funext i; split <;> simp_all
   | cons c r ih =>
     intro x y v hv hq hy
     subst hy
-    simp only [List.map_cons, List.cons_append, lWr, Array.toList_append, runB_append]
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := lSc_run sh scur c x
-    generalize hx1 : runB ((LIt.sc c).wr sh scur).toList x = x1 at a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12
+    simp only [List.map_cons, lWr, Array.toList_append, runB_append]
+    have key : runB ((LIt.ofC c).wr sh scur).toList x = runB ((LIt.sc (if c = varMark then v.toInt else c)).wr sh scur).toList x := by
+      by_cases h : c = varMark
+      · simp [LIt.ofC, h, LIt.wr, blockT, runB, bb, step3, step2, step, St.set, hv, BitVec.ofInt_toInt]
+      · simp [LIt.ofC, h]
+    rw [key]
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := lSc_run sh scur (if c = varMark then v.toInt else c) x
+    generalize hx1 : runB ((LIt.sc (if c = varMark then v.toInt else c)).wr sh scur).toList x = x1 at a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12
     simp only [List.length_cons] at hq
     have e0 : (r.length + 1) * 2 ^ sh = r.length * 2 ^ sh + 2 ^ sh := by rw [Nat.add_mul]; simp
-    have e1 : (r.length + 1 + 1) * 2 ^ sh = (r.length + 1) * 2 ^ sh + 2 ^ sh := by rw [Nat.add_mul (r.length + 1) 1]; simp
     have hs : 2 ^ sh < 2 ^ 64 := by omega
     have hm : (x1.s.m scur).toNat = (x.s.m scur).toNat + 2 ^ sh := by
-      rw [a3]; simp only [if_true]
+      rw [a3]; simp only [ite_true]
       rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hs, Nat.mod_eq_of_lt (by omega)]
-    have hq1 : (x1.s.m scur).toNat + (r.length + 1) * 2 ^ sh < 2 ^ 64 := by
+    have hq1 : (x1.s.m scur).toNat + r.length * 2 ^ sh < 2 ^ 64 := by
       rw [hm]; omega
-    have hv1 : x1.s.m cell = v := by rw [a3]; simp [hne, hv]
+    have hv1 : x1.s.m gN = v := by rw [a3]; simp [hne, hv]
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := ih x1 _ v hv1 hq1 rfl
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [b1, a1]; simp only [List.length_cons]; omega
-    · rw [b2, a2, hm]; simp [wrAll]
+    · rw [b2, a2, hm]; simp [wrAll, substV]
     · rw [b3, a3]; funext i
       by_cases hi : i = scur
-      · subst hi; simp only [if_true]
+      · subst hi; simp only [ite_true]
         rw [BitVec.add_assoc, ← BitVec.ofNat_add]
         congr 2
         simp only [List.length_cons]; omega
@@ -255,6 +286,7 @@ theorem lBuildSc_toList (sh tot scur sdest slim cap k : Nat) (cs : List Int) :
         [bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh).toList) ++
       [bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)] := by
   simp [lBuild, lCap, lHasCall_sc, Array.toList_append]
+
 
 theorem guarded_ok (P : Array I3) (b : Nat) (L1 M T : List I3) (t : Nat)
     (hP : ∀ j z, (L1 ++ [I3.bhi t] ++ M ++ T)[j]? = some z → P[b + j]? = some z)
@@ -458,43 +490,41 @@ theorem lBuildSc_ok (sh tot scur sdest slim cap k : Nat) (cs : List Int) (hk : k
   · simp only []; rw [dv, fcv, wv, fav, f1v]
   · intro i h0 h1 h9 h10
     simp only []; rw [dr i h1, fcr i h0 h1, wr i h0 h9, far i h9, f1r i h9 h10]
-
-theorem lBuildV_toList (sh tot scur sdest slim cap k : Nat) (cs : List Int) (cell : Nat) :
-    (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell])).toList =
+theorem lBuildC_toList (sh tot scur sdest slim cap k : Nat) (cs : List Int) :
+    (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC)).toList =
       [bb (I.movi 9 k), bb (I.str 9 tot), bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10] ++
-      [I3.bhi ((lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])).size + (shiftBlk sh).size + 7 + 0)] ++
-      ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ (lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])).toList ++
+      [I3.bhi ((lWr sh scur (cs.map LIt.ofC)).size + (shiftBlk sh).size + 7 + 0)] ++
+      ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ (lWr sh scur (cs.map LIt.ofC)).toList ++
         [bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh).toList) ++
       [bb (I.b 3), bb (I.movi 0 0), bb (I.movi 1 0)] := by
-  simp [lBuild, lCap, lHasCall_scv, Array.toList_append]
+  simp [lBuild, lCap, lHasCall_ofC, Array.toList_append]
 
 set_option maxHeartbeats 2000000 in
-theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk : k = cs.length + 1)
-    (hcell : cell ≠ tot ∧ cell ≠ scur)
+theorem lBuildC_ok (sh tot scur sdest slim cap k : Nat) (cs : List Int) (hk : k = cs.length) (hv : gN ≠ tot ∧ gN ≠ scur)
     (hcell0 : tot ≠ slim ∧ tot ≠ sdest ∧ scur ≠ slim ∧ scur ≠ sdest ∧ scur ≠ tot)
     (P : Array I3) (b : Nat)
-    (hP : ∀ j z, (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell]))[j]? = some z → P[b + j]? = some z)
+    (hP : ∀ j z, (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC))[j]? = some z → P[b + j]? = some z)
     (x : HSt) (hpc : x.s.pc = b)
-    (hle : (cs.length + 1) ≤ (x.s.m slim).toNat) (hov : (x.s.m sdest).toNat + (cs.length + 1) * 2 ^ sh < 2 ^ 64) (hsh : sh < 64) :
-    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell])).size ∧
-      y.hb = wrAll (2 ^ sh) x.hb (x.s.m sdest).toNat (cs ++ [(x.s.m cell).toInt]) ∧ y.s.r 0 = x.s.m sdest ∧ (y.s.r 1).toNat = (cs.length + 1) ∧
-      y.s.m = (fun i => if i = scur then x.s.m sdest + BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh) else if i = tot then BitVec.ofNat 64 (cs.length + 1) else x.s.m i) ∧
+    (hle : cs.length ≤ (x.s.m slim).toNat) (hov : (x.s.m sdest).toNat + cs.length * 2 ^ sh < 2 ^ 64) (hsh : sh < 64) :
+    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC)).size ∧
+      y.hb = wrAll (2 ^ sh) x.hb (x.s.m sdest).toNat (substV cs (x.s.m gN).toInt) ∧ y.s.r 0 = x.s.m sdest ∧ (y.s.r 1).toNat = cs.length ∧
+      y.s.m = (fun i => if i = scur then x.s.m sdest + BitVec.ofNat 64 (cs.length * 2 ^ sh) else if i = tot then BitVec.ofNat 64 cs.length else x.s.m i) ∧
       y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk ∧ y.s.lr = x.s.lr ∧ y.s.z = x.s.z ∧ y.s.n = x.s.n ∧ y.s.v = x.s.v ∧
       (∀ i, i ≠ 0 → i ≠ 1 → i ≠ 9 → i ≠ 10 → y.s.r i = x.s.r i) := by
   obtain ⟨c1, c2, c3, c4, c5⟩ := hcell0
-  have hlen : (cs.length + 1) < 2 ^ 64 := by
+  have hlen : cs.length < 2 ^ 64 := by
     have : 1 ≤ 2 ^ sh := Nat.one_le_two_pow
-    have : (cs.length + 1) ≤ (cs.length + 1) * 2 ^ sh := Nat.le_mul_of_pos_right _ (by omega)
+    have : cs.length ≤ cs.length * 2 ^ sh := Nat.le_mul_of_pos_right _ (by omega)
     omega
-  have hTL := lBuildV_toList sh tot scur sdest slim cap k cs cell
-  have hP' : ∀ j z, (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell])).toList[j]? = some z → P[b + j]? = some z := by
+  have hTL := lBuildC_toList sh tot scur sdest slim cap k cs
+  have hP' : ∀ j z, (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC)).toList[j]? = some z → P[b + j]? = some z := by
     intro j z hz; apply hP j z; simpa using hz
-  have hWrun := lWrV_run sh scur cell hcell.2 cs
-  have hWpc := lWrV_pc1 sh scur cs cell
+  have hWrun := lWrC_run sh scur hv.2 cs
+  have hWpc := lWr_pc1_ofC sh scur cs
   have hSpc := shiftBlk_pc1 sh
-  generalize hWr : (lWr sh scur (cs.map LIt.sc ++ [LIt.var cell])) = Wr at hTL hP' hWrun hWpc
+  generalize hWr : (lWr sh scur (cs.map LIt.ofC)) = Wr at hTL hP' hWrun hWpc
   have hkI : BitVec.toNat (BitVec.ofInt 64 (k : Int)) = k := by
-    rw [hk]; simp only [BitVec.ofInt_natCast, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlen
+    rw [hk]; simp [BitVec.toNat_ofInt]; exact hlen
   have hL1 : ∀ i ∈ ([bb (I.movi 9 k), bb (I.str 9 tot), bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10] : List I3), ∀ y, (step3 i y).s.pc = y.s.pc + 1 := by
     intro i hi y; simp at hi
     rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [bb, step3, step2, step]
@@ -510,7 +540,7 @@ theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk
   have hc : (runB [bb (I.movi 9 k), bb (I.str 9 tot), bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10] x).c = false := by
     simp [runB, bb, step3, step2, step, St.set, c1.symm, hkI]
     rw [Nat.mod_eq_of_lt (by omega)]; omega
-  have hTL2 : (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell])).toList =
+  have hTL2 : (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC)).toList =
       [bb (I.movi 9 k), bb (I.str 9 tot), bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10] ++
       [I3.bhi (Wr.size + (shiftBlk sh).size + 7 + 0)] ++
       ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ Wr.toList ++
@@ -559,10 +589,10 @@ theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk
   obtain ⟨fam, fahb, fah, fasp, fastk, falr, fac, faz, fan, fav, fapc, far⟩ := fa
   have mas : xa.s.m scur = x.s.m sdest := by rw [fam]; simp
   generalize hxb : runB Wr.toList xa = xb at g1 g2
-  obtain ⟨wpc, whb, wm, wh, wsp, wstk, wlr, wc, wz, wn, wv, wr⟩ := hWrun xa xb (x.s.m cell) (by rw [fam, f1]; simp [hcell.1, hcell.2, hcell.1.symm, hcell.2.symm]) (by rw [mas]; exact hov) hxb.symm
+  obtain ⟨wpc, whb, wm, wh, wsp, wstk, wlr, wc, wz, wn, wv, wr⟩ := hWrun xa xb (x.s.m gN) (by rw [fam, f1]; simp [hv.1, hv.2, hv.1.symm, hv.2.symm]) (by rw [mas]; exact hov) hxb.symm
   have mb_sd : xb.s.m sdest = x.s.m sdest := by
     rw [wm]; simp [c4.symm, fam, m1sd]
-  have mb_sc : xb.s.m scur = x.s.m sdest + BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh) := by
+  have mb_sc : xb.s.m scur = x.s.m sdest + BitVec.ofNat 64 (cs.length * 2 ^ sh) := by
     rw [wm]; simp [mas]
   generalize hxc : runB [bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] xb = xc at g1 g2
   have fc : xc.s.m = xb.s.m ∧ xc.hb = xb.hb ∧ xc.h = xb.h ∧ xc.sp = xb.sp ∧ xc.s.stk = xb.s.stk ∧ xc.s.lr = xb.s.lr ∧ xc.s.z = xb.s.z ∧
@@ -586,16 +616,16 @@ theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk
       simp only [runB, List.foldl_cons, List.foldl_nil, step3, bb, step2, step, St.set]
       simp [h0, h1]
   obtain ⟨fcm, fchb, fch, fcsp, fcstk, fclr, fcz, fcn, fcv, fcpc, fcr0, fcr1, fcr⟩ := fc
-  have hr1 : xc.s.r 1 = BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh) := by
+  have hr1 : xc.s.r 1 = BitVec.ofNat 64 (cs.length * 2 ^ sh) := by
     rw [fcr1, mb_sc, mb_sd, bv_cancel]
-  have hr1n : (BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh)).toNat = (cs.length + 1) * 2 ^ sh := by
+  have hr1n : (BitVec.ofNat 64 (cs.length * 2 ^ sh)).toNat = cs.length * 2 ^ sh := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hov)
   -- 最後の `b 3` と、旗の列
   have hPb3 := sub_of P b _ ([bb (I.movi 9 k), bb (I.str 9 tot), bb (I.ldr 9 tot), bb (I.ldr 10 slim), I3.cmpH 9 10] ++
       [I3.bhi (Wr.size + (shiftBlk sh).size + 7 + 0)] ++ ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ Wr.toList ++
         [bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh).toList)) [bb (I.b 3)] [bb (I.movi 0 0), bb (I.movi 1 0)]
     (by rw [hTL2]; simp [List.append_assoc]) hP'
-  have hsz : (lBuild sh tot scur sdest slim cap k (cs.map LIt.sc ++ [LIt.var cell])).size = 5 + 1 + ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ Wr.toList ++
+  have hsz : (lBuild sh tot scur sdest slim cap k (cs.map LIt.ofC)).size = 5 + 1 + ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ Wr.toList ++
         [bb (I.ldr 0 sdest), bb (I.ldr 1 scur), I3.subR 1 1 0] ++ (shiftBlk sh).toList).length + 3 := by
     rw [← Array.length_toList, hTL2]; simp only [List.length_append, List.length_cons, List.length_nil]
   have hb3 : P[b + 5 + 1 + ([bb (I.ldr 9 sdest), bb (I.str 9 scur)] ++ Wr.toList ++
@@ -610,8 +640,8 @@ theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk
     rw [g2]; simp only [List.length_cons, List.length_nil]
   have hs : step3 (bb (I.b 3)) x3 = { x3 with s := { x3.s with pc := x3.s.pc + 3 } } := by
     simp [bb, step3, step2, step]
-  have hofI : BitVec.ofInt 64 (k : Int) = BitVec.ofNat 64 (cs.length + 1) := by rw [hk]; simp only [BitVec.ofInt_natCast]
-  have hdiv : (cs.length + 1) * 2 ^ sh / 2 ^ sh = (cs.length + 1) := Nat.mul_div_cancel _ (Nat.two_pow_pos sh)
+  have hofI : BitVec.ofInt 64 (k : Int) = BitVec.ofNat 64 cs.length := by rw [hk]; simp
+  have hdiv : cs.length * 2 ^ sh / 2 ^ sh = cs.length := Nat.mul_div_cancel _ (Nat.two_pow_pos sh)
   refine ⟨{ x3 with s := { x3.s with pc := x3.s.pc + 3 } }, by rw [← hs]; exact g1.trans hy1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only []; rw [g2, hsz]; simp only [List.length_cons, List.length_nil]; omega
   · simp only []; rw [dhb, fchb, whb, fahb, f1h, mas]
@@ -634,42 +664,19 @@ theorem lBuildV_ok (sh tot scur sdest slim cap k cell : Nat) (cs : List Int) (hk
     simp only []; rw [dr i h1, fcr i h0 h1, wr i h0 h9, far i h9, f1r i h9 h10]
 
 
+
 /-- 底の枝 `lBase` の契約(`lBuildSc_ok` の `gTot/gSc/gSd/gSl/gCap` への具体化) -/
 theorem lBase_ok (sh : Nat) (cb : List Int) (P : Array I3) (b : Nat)
     (hP : ∀ j z, (lBase sh cb)[j]? = some z → P[b + j]? = some z)
     (x : HSt) (hpc : x.s.pc = b)
     (hle : cb.length ≤ (x.s.m gSl).toNat) (hov : (x.s.m gSd).toNat + cb.length * 2 ^ sh < 2 ^ 64) (hsh : sh < 64) :
     ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (lBase sh cb).size ∧
-      y.hb = wrAll (2 ^ sh) x.hb (x.s.m gSd).toNat cb ∧ y.s.r 0 = x.s.m gSd ∧ (y.s.r 1).toNat = cb.length ∧
+      y.hb = wrAll (2 ^ sh) x.hb (x.s.m gSd).toNat (substV cb (x.s.m gN).toInt) ∧ y.s.r 0 = x.s.m gSd ∧ (y.s.r 1).toNat = cb.length ∧
       y.s.m = (fun i => if i = gSc then x.s.m gSd + BitVec.ofNat 64 (cb.length * 2 ^ sh) else if i = gTot then BitVec.ofNat 64 cb.length else x.s.m i) ∧
       y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk ∧ y.s.lr = x.s.lr ∧ y.s.z = x.s.z ∧ y.s.n = x.s.n ∧ y.s.v = x.s.v ∧
       (∀ i, i ≠ 0 → i ≠ 1 → i ≠ 9 → i ≠ 10 → y.s.r i = x.s.r i) :=
-  lBuildSc_ok sh gTot gSc gSd gSl gCap cb.length cb rfl (by decide) P b hP x hpc hle hov hsh
+  lBuildC_ok sh gTot gSc gSd gSl gCap cb.length cb rfl (by decide) (by decide) P b hP x hpc hle hov hsh
 
-
-/-- 底が `cs` の後に変数 `n`(`gN`)を置く形(`7 n`)の枝 -/
-def lBaseV (sh : Nat) (cs : List Int) : Array I3 :=
-  lBuild sh gTot gSc gSd gSl gCap (cs.length + 1) (cs.map LIt.sc ++ [LIt.var gN])
-
-/-- 変数入りの底の枝の契約: `x.m gN` の値を末尾の要素として書く(`lBase_ok` の `cb = cs ++ [(x.m gN).toInt]` と同じ結果) -/
-theorem lBaseV_ok (sh : Nat) (cs : List Int) (P : Array I3) (b : Nat)
-    (hP : ∀ j z, (lBaseV sh cs)[j]? = some z → P[b + j]? = some z)
-    (x : HSt) (hpc : x.s.pc = b)
-    (hle : cs.length + 1 ≤ (x.s.m gSl).toNat) (hov : (x.s.m gSd).toNat + (cs.length + 1) * 2 ^ sh < 2 ^ 64) (hsh : sh < 64) :
-    ∃ y : HSt, Steps3 P x y ∧ y.s.pc = b + (lBaseV sh cs).size ∧
-      y.hb = wrAll (2 ^ sh) x.hb (x.s.m gSd).toNat (cs ++ [(x.s.m gN).toInt]) ∧ y.s.r 0 = x.s.m gSd ∧ (y.s.r 1).toNat = cs.length + 1 ∧
-      y.s.m = (fun i => if i = gSc then x.s.m gSd + BitVec.ofNat 64 ((cs.length + 1) * 2 ^ sh) else if i = gTot then BitVec.ofNat 64 (cs.length + 1) else x.s.m i) ∧
-      y.h = x.h ∧ y.sp = x.sp ∧ y.s.stk = x.s.stk ∧ y.s.lr = x.s.lr ∧ y.s.z = x.s.z ∧ y.s.n = x.s.n ∧ y.s.v = x.s.v ∧
-      (∀ i, i ≠ 0 → i ≠ 1 → i ≠ 9 → i ≠ 10 → y.s.r i = x.s.r i) :=
-  lBuildV_ok sh gTot gSc gSd gSl gCap (cs.length + 1) gN cs rfl (by decide) (by decide) P b hP x hpc hle hov hsh
-
-#print axioms lBaseV_ok
-
-def lBodyAllV (sh : Nat) (cs ct : List Int) (t : Int) : Array I3 :=
-  brGuard gN (lBaseV sh cs).size ++ (lBaseV sh cs ++ (#[bb (I.b ((lBodyC sh ct t).size + 1))] ++ lBodyC sh ct t))
-
-/-- 底が `cs` の後に変数 `n` を置く形の `g` の全体 -/
-def lFrameV (sh : Nat) (cs ct : List Int) (t : Int) : Array I3 := fnFrame gPre (lBodyAllV sh cs ct t)
 
 /-! ## 自己呼びを含む場合(本体 `lBodyC`)
 
@@ -1080,10 +1087,10 @@ theorem sb_notgt (sh : Nat) : ∀ z ∈ (shiftBlk sh).toList, z ≠ tgt := by
 theorem lBase_notgt (sh : Nat) (cb : List Int) : ∀ z ∈ (lBase sh cb).toList, z ≠ tgt := by
   intro z hz hzt
   subst hzt
-  rw [lBase, lBuildSc_toList] at hz
+  rw [lBase, lBuildC_toList] at hz
   simp [List.mem_append, tgt, bb] at hz
   rcases hz with hz | hz
-  · exact lWr_notgt sh gSc cb _ (by simpa [tgt, bb] using hz) rfl
+  · exact lWr_notgt_ofC sh gSc cb _ (by simpa [tgt, bb] using hz) rfl
   · exact sb_notgt sh _ (by simpa [tgt, bb] using hz) rfl
 
 theorem lFrame_split (sh : Nat) (cb ct : List Int) (t : Int) :
@@ -1208,6 +1215,20 @@ theorem lob_len (sh : Nat) (cb ct : List Int) : ∀ v, (lob sh cb ct v).length =
   | v + 1 => by
       simp only [lob, lcnt, List.length_append, lob_len sh cb ct v, lbytes_length, Nat.add_mul]
 
+theorem lbytes_substV0 (w : Nat) (cb : List Int) : lbytes w (substV cb 0) = lbytes w cb := by
+  induction cb with
+  | nil => rfl
+  | cons c r ih =>
+    simp only [substV, List.map_cons] at ih ⊢
+    simp only [lbytes, List.map_cons, List.flatten_cons] at ih ⊢
+    rw [ih]
+    by_cases h : c = varMark
+    · simp [h, ofInt_varMark]
+    · simp [h]
+
+theorem lob_substV0 (sh : Nat) (cb ct : List Int) : lob sh (substV cb (0#64).toInt) ct 0 = lob sh cb ct 0 := by
+  simp [lob, lbytes_substV0]
+
 /-- 深さ `v` までの全部の像が入る番地の条件(桁溢れしない) -/
 def lPr (sh : Nat) (cb ct : List Int) (v d : Nat) : Prop := d + lcnt cb ct v * 2 ^ sh < 2 ^ 64
 
@@ -1284,7 +1305,7 @@ theorem lBodyBase (sh : Nat) (cb ct : List Int) (g : Nat) (hsh : sh < 64) (V : W
       ∀ x2 : HSt, x2.s.pc = g + 1 + gPre.size → (lPr sh cb ct 0 (x2.s.m gSd).toNat ∧ x2.s.m gN = V) →
         lcnt cb ct 0 ≤ (x2.s.m gSl).toNat →
         ∃ y : HSt, Steps3 P x2 y ∧ y.s.pc = g + 1 + gPre.size + (lBA sh cb ct).size ∧ (y.s.r 1).toNat = lcnt cb ct 0 ∧
-          (∀ j, j < lcnt cb ct 0 * 2 ^ sh → (lob sh cb ct 0)[j]? = some (y.hb ((x2.s.m gSd).toNat + j))) ∧
+          (∀ j, j < lcnt cb ct 0 * 2 ^ sh → (lob sh (substV cb V.toInt) ct 0)[j]? = some (y.hb ((x2.s.m gSd).toNat + j))) ∧
           (∀ k, (∀ j, j < lcnt cb ct 0 * 2 ^ sh → k ≠ (x2.s.m gSd).toNat + j) → y.hb k = x2.hb k) ∧
           y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk := by
   intro P hP x2 hpc ⟨hpr, hV2⟩ hle
@@ -1309,22 +1330,23 @@ theorem lBodyBase (sh : Nat) (cb ct : List Int) (g : Nat) (hsh : sh < 64) (V : W
   have ez : z = { y with s := { y.s with pc := y.s.pc + ((lBodyC sh ct (lT sh cb)).size + 1) } } := by rw [hz]; simp [bb, step3, step2, step]
   have hbs := lBA_size sh cb ct
   have hsd : (x4.s.m gSd) = x2.s.m gSd := by rw [m4]
+  have hxn : x4.s.m gN = V := by rw [m4]; exact hV2
   refine ⟨z, (g4.trans gy).trans gz, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [ez]; simp [py, hbs]; omega
   · rw [ez]; simpa [hlcnt] using yr1
   · intro j hj
     rw [ez]; simp only
-    rw [yhb, hsd, hb4]
-    simpa [lob] using wrAll_at (2 ^ sh) cb x2.hb (x2.s.m gSd).toNat j (by simpa [hlcnt] using hj)
+    rw [yhb, hsd, hb4, hxn]
+    simpa [lob] using wrAll_at (2 ^ sh) (substV cb V.toInt) x2.hb (x2.s.m gSd).toNat j (by simpa [hlcnt, substV_length] using hj)
   · intro k hk
     rw [ez]; simp only
-    rw [yhb, hsd, hb4]
+    rw [yhb, hsd, hb4, hxn]
     rcases Nat.lt_or_ge k (x2.s.m gSd).toNat with h1 | h1
     · exact wrAll_lt _ _ _ _ _ h1
     · rcases Nat.lt_or_ge k ((x2.s.m gSd).toNat + cb.length * 2 ^ sh) with h2 | h2
       · exfalso
         exact hk (k - (x2.s.m gSd).toNat) (by simp only [hlcnt]; omega) (by omega)
-      · exact wrAll_ge _ _ _ _ _ h2
+      · exact wrAll_ge _ _ _ _ _ (by rw [substV_length]; omega)
   · rw [ez]; simp only; rw [yh, h4]
   · rw [ez]; simp only; rw [ysp, sp4]
   · rw [ez]; simp only; rw [ystk, k4]
@@ -1447,7 +1469,7 @@ theorem lHB_succ (sh : Nat) (cb ct : List Int) (g w : Nat) (hsh : sh < 64) (hw :
 theorem lHB_zero (sh : Nat) (cb ct : List Int) (g : Nat) (hsh : sh < 64) : lHB sh cb ct g 0 := by
   intro P hE hP x2 hpc hg hsr hle hob
   obtain ⟨y, gy, py, r1, ob1, fr1, h1, sp1, k1⟩ := lBodyBase sh cb ct g hsh (BitVec.ofNat 64 0) (by decide) P hP x2 hpc hg hle
-  exact ⟨y, gy, py, r1, ob1, fun k hk _ => fr1 k hk, h1, sp1, k1⟩
+  exact ⟨y, gy, py, r1, fun j hj => by simpa [lob, lbytes_substV0] using ob1 j hj, fun k hk _ => fr1 k hk, h1, sp1, k1⟩
 
 /-- 再帰する L の関数 `g`(深さ `v` = 引数の値)の本体の契約と、自分への呼びの契約は、任意の深さで成り立つ -/
 theorem lK_all (sh : Nat) (cb ct : List Int) (g : Nat) (hsh : sh < 64) : ∀ v, v + 1 < 2 ^ 62 → lHB sh cb ct g v ∧ lKC sh cb ct g v := by
@@ -2342,9 +2364,9 @@ def lHBV (sh : Nat) (cb ct : List Int) (g : Nat) (V : W) : Prop :=
     (∀ k z, (lBA sh cb ct)[k]? = some z → P[g + 1 + gPre.size + k]? = some z) →
     ∀ x2 : HSt, x2.s.pc = g + 1 + gPre.size → (lPr sh cb ct 0 (x2.s.m gSd).toNat ∧ x2.s.m gN = V) →
       (∀ k v', (fun _ => (none : Option (BitVec 8))) k = some v' → x2.hb k = v') →
-      lcnt cb ct 0 ≤ (x2.s.m gSl).toNat → (lob sh cb ct 0).length = lcnt cb ct 0 * 2 ^ sh →
+      lcnt cb ct 0 ≤ (x2.s.m gSl).toNat → (lob sh (substV cb V.toInt) ct 0).length = lcnt cb ct 0 * 2 ^ sh →
       ∃ y : HSt, Steps3 P x2 y ∧ y.s.pc = g + 1 + gPre.size + (lBA sh cb ct).size ∧ (y.s.r 1).toNat = lcnt cb ct 0 ∧
-        (∀ j, j < lcnt cb ct 0 * 2 ^ sh → (lob sh cb ct 0)[j]? = some (y.hb ((x2.s.m gSd).toNat + j))) ∧
+        (∀ j, j < lcnt cb ct 0 * 2 ^ sh → (lob sh (substV cb V.toInt) ct 0)[j]? = some (y.hb ((x2.s.m gSd).toNat + j))) ∧
         (∀ k, (∀ j, j < lcnt cb ct 0 * 2 ^ sh → k ≠ (x2.s.m gSd).toNat + j) → ¬ (fun _ => False) k → y.hb k = x2.hb k) ∧
         y.h = x2.h ∧ y.sp = x2.sp ∧ y.s.stk = x2.s.stk
 
@@ -2386,7 +2408,7 @@ theorem lgN_call_ok (sh : Nat) (cb ct : List Int) (g : Nat) (V : W) (hsh : sh < 
   have hsr' : ∀ k v', (fun _ => (none : Option (BitVec 8))) k = some v' → x6.hb k = v' := fun k v' hv' => by simp at hv'
   have hr' : (lcnt cb ct 0) ≤ (x6.s.m gSl).toNat := by rw [s6, f5.2.2.2.2.2.2.1]; exact hlim
   obtain ⟨y, gy, py, r1, -, -, h7, sp7, k7⟩ := hB P (lEnv_on sh cb ct g P hG)
-    (fun k z hk => at_pc (hBody k z hk) (by simp <;> omega)) x6 p6 good hsr' hr' (lob_len sh cb ct 0)
+    (fun k z hk => at_pc (hBody k z hk) (by simp <;> omega)) x6 p6 good hsr' hr' (by rw [lob_len]; simp [lcnt, substV_length])
   obtain ⟨x7, hx7⟩ : ∃ v, v = step3 (I3.base I2.leave) y := ⟨_, rfl⟩
   obtain ⟨x8, hx8⟩ : ∃ v, v = step3 (I3.base I2.ret) x7 := ⟨_, rfl⟩
   have hk7 : y.s.stk = (x.s.m, pcb + 1) :: x.s.stk := by rw [k7, k6, f5.2.2.2.2.1]
@@ -2990,15 +3012,14 @@ theorem lProgG_blkK (c sh : Nat) (cb ct : List Int) (k n : Nat) :
 
 #print axioms lProgTotal
 
-theorem lBaseV_size (sh : Nat) (cs : List Int) : (lBaseV sh cs).size = (lBase sh (cs ++ [0])).size := by
-  have h1 : lHasCall (cs.map LIt.sc ++ [LIt.sc 0]) = false := by
-    have := lHasCall_sc (cs ++ [0])
-    simp only [List.map_append, List.map_cons, List.map_nil] at this
-    exact this
-  have h2 : (lWr sh gSc (cs.map LIt.sc ++ [LIt.sc 0])).size = 5 * (cs.length + 1) := by
-    have := lWr_size_sc sh gSc (cs ++ [0])
-    simp only [List.map_append, List.map_cons, List.map_nil, List.length_append, List.length_cons, List.length_nil] at this
-    omega
-  simp [lBaseV, lBase, lBuild, lCap, lHasCall_scv, List.map_append, h1, h2, lWr_size_scv]
+/-- 実例: `g : n ? n < 1 : 7 n / (g (n - 1))~ 5`・`h : n ? ||g n||`(底に変数 `n` を含む)。実 asm 全体は `lProg1 3 3 [7, varMark] [5] n`(`test_sirzbuild_lean.py` の `lprogLV`)。
+`h n` は長さ `2 + n` のリストの長さ、つまり `2 + n` を返す -/
+theorem lProgFinal_7n (n : Nat) (hn : n < 2 ^ 20) (y : HSt)
+    (hpc : y.s.pc = (lFr 3 [7, varMark] [5]).size + 31) (hsp : y.sp = BitVec.ofNat 64 (2 ^ 40)) :
+    ∃ z : HSt, Steps3 (lProg1 3 3 [7, varMark] [5] n) y z ∧ z.s.pc = y.s.lr ∧ z.s.r 0 = BitVec.ofNat 64 (2 + n) := by
+  have := lProgFinal1 3 [7, varMark] [5] 3 n (by decide) (by decide) (by decide) (Or.inr (Or.inr rfl)) hn y hpc hsp
+  simpa [lcnt_eq, Nat.add_comm] using this
+
+#print axioms lProgFinal_7n
 
 end SirZH
