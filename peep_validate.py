@@ -51,7 +51,7 @@ class Op:
     def __init__(s, fi, rd, wr, kind="ins", **kw): s.fi = fi; s.rd = set(rd); s.wr = set(wr); s.kind = kind; s.__dict__.update(kw)
 
 ADDR = {}
-MAXP = 400                                  # 検査する列(前+窓+後)の最大長
+MAXP = 1000                                  # 検査する列(前+窓+後)の最大長
 
 def parse(ls, labs=None):
     if labs is None: labs = {}
@@ -410,6 +410,7 @@ def validate_function(pre_ls, post_ls):
                         if len(P) > MAXP: continue          # 大きすぎる窓は Lean のカーネルがメモリを使い切るので対象外
                         S = find_cert(P, len(pre), len(W), a_)
                         if S is None: continue
+                        S = "[" + ", ".join("true" if k in set(S) else "false" for k in range(len(P))) + "]"   # 印(長さ n の Bool 列)
                         if use_f:
                             stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide +kernel\n" % (
                                 lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fm)))
@@ -430,17 +431,21 @@ def validate_function(pre_ls, post_ls):
 PREAMBLE = "import SirZCert\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 def run_lean(stmts, olean, lean=None):
-    """Lean に文を検査させる(文を分けて並列に)。(成功か, 出力)"""
+    """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
     import concurrent.futures
     lean = lean or LEAN
     nw = max(1, min(os.cpu_count() or 1, 8))
-    chunks = [stmts[i::nw] for i in range(nw) if stmts[i::nw]]
+    chunks, cur, size = [], [], 0
+    for st in sorted(stmts, key=len, reverse=True):
+        cur.append(st); size += len(st)
+        if size >= 120000 or len(cur) >= 60: chunks.append(cur); cur, size = [], 0
+    if cur: chunks.append(cur)
     def one(ch):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(ch))
             r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=3000)
-        return r.returncode == 0, r.stdout + r.stderr
-    with concurrent.futures.ThreadPoolExecutor(len(chunks) or 1) as ex:
+        return r.returncode == 0, r.stdout + r.stderr + ("" if r.returncode == 0 else "\n(lean の終了コード %d)" % r.returncode)
+    with concurrent.futures.ThreadPoolExecutor(nw) as ex:
         res = list(ex.map(one, chunks))
     return all(ok for ok, _ in res), "".join(m for ok, m in res if not ok)
 
