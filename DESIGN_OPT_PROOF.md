@@ -28,3 +28,10 @@
 
 ## 今回
 計画と測定のみ。Lean の証明は M1 から。
+
+## M1 の結果(`formal/lean/SirZFaith.lean`)
+
+- `FSt`(レジスタ・枠・旗 N Z C V・pc)と ARM の条件コード全部(`FCond`、`hi/ls/cs/cc/mi/pl/vc` を含む)、`fstep`(スカラ命令一式 + 新しく `adds/subs` の即値形 `addsI/subsI`)。旗 C は足し算の桁上がり(`carryAdd`)・引き算の借りなし(`carrySub`)。
+- `emb : I → FI`、`Rel`(抽象状態 ↔ 忠実な状態。C だけ自由)。`step_sim`(1 命令)・`steps_sim`(実行全体)で、`SirZAsm` の実行が忠実な機械の実行に写る。sorry なし、公理は `propext`/`Quot.sound` のみ。
+- 旗 C の根拠: `cmp_hs`(符号なし ≥)・`cmp_hi`(符号なし >)・`cmp_lt`(符号つき <)・`cmp_eq`。
+- 未了(M1 の残り): `I3`(ヒープ・符号なし比較等)の埋め込み、`make_tr` が最適化後の出力を訳せるようにすること(`cmp` と分岐の間に別命令が入る場合)。
