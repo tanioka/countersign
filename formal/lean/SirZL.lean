@@ -2284,4 +2284,196 @@ theorem lHeadPre_ok (c : Nat) (hc : c ≤ 2 ^ 20) (V : W) (P : Array I3) (b : Na
 #print axioms lTailK_fail
 #print axioms lHeadPre_ok
 
+/-! ## 一般の積の枠での前置部(全域性の足場) -/
+
+theorem hPL_join {P : Array I3} {b : Nat} {A B : List I3}
+    (ha : ∀ k z, A[k]? = some z → P[b + k]? = some z) (hb : ∀ k z, B[k]? = some z → P[b + A.length + k]? = some z) :
+    ∀ k z, (A ++ B)[k]? = some z → P[b + k]? = some z := by
+  intro k z hk
+  rcases Nat.lt_or_ge k A.length with h | h
+  · rw [List.getElem?_append_left h] at hk; exact ha k z hk
+  · rw [List.getElem?_append_right h] at hk
+    have := hb (k - A.length) z hk
+    rwa [show b + A.length + (k - A.length) = b + k by omega] at this
+
+/-- 積の枠(`blkK k` か、`k = 1` の空)の契約: 通る側(`r9 ← r9 * k`)と、積が `2^64` を越えて失敗側(`.L16`)へ飛ぶ側 -/
+structure BlkSpec (blk : List I3) (k : Nat) : Prop where
+  ok : ∀ (P : Array I3) (b : Nat) (y : HSt), (∀ i z, blk[i]? = some z → P[b + i]? = some z) → y.s.pc = b →
+    (y.s.r 9).toNat * k < 2 ^ 64 →
+    ∃ yd : HSt, Steps3 P y yd ∧ yd.s.pc = b + blk.length ∧ yd.s.r 9 = BitVec.ofNat 64 ((y.s.r 9).toNat * k) ∧
+      (∀ j, j ≠ 9 → j ≠ 10 → j ≠ 12 → yd.s.r j = y.s.r j) ∧ yd.s.m = y.s.m ∧ yd.sp = y.sp ∧ yd.h = y.h ∧ yd.hb = y.hb ∧
+      yd.s.lr = y.s.lr ∧ yd.s.stk = y.s.stk
+  fail : ∀ (P : Array I3) (b : Nat) (y : HSt), (∀ i z, blk[i]? = some z → P[b + i]? = some z) → y.s.pc = b →
+    2 ^ 64 ≤ (y.s.r 9).toNat * k →
+    ∃ yf : HSt, Steps3 P y yf ∧ yf.s.pc = b + blk.length + 12 ∧
+      (∀ j, j ≠ 9 → j ≠ 10 → j ≠ 12 → yf.s.r j = y.s.r j) ∧ yf.s.m = y.s.m ∧ yf.sp = y.sp ∧ yf.h = y.h ∧ yf.hb = y.hb ∧
+      yf.s.lr = y.s.lr ∧ yf.s.stk = y.s.stk
+
+theorem blkNil_spec : BlkSpec [] 1 where
+  ok := fun P b y _ hpc hlt => ⟨y, Steps3.refl _, by simp [hpc], by simp [BitVec.ofNat_toNat], fun _ _ _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  fail := fun P b y _ hpc hge => by
+    exfalso
+    have := (y.s.r 9).isLt
+    omega
+
+theorem blkK_spec (k : Nat) (hk : k ≤ 2 ^ 20) : BlkSpec (blkK k) k where
+  ok := fun P b y hP hpc h1 => by
+    obtain ⟨g, p, r9, rj, m, sp, h, hb, lr, stk⟩ := kblk_steps k hk P b y h1 hP hpc
+    exact ⟨_, g, by simpa [blkK] using p, r9, rj, m, sp, h, hb, lr, stk⟩
+  fail := fun P b y hP hpc hge => by
+    have hko : (BitVec.ofInt 64 (k:Int) : W).toNat = k := ofIntc k hk
+    have hkm : k % 18446744073709551616 = k := Nat.mod_eq_of_lt (by omega)
+    have q0 := hP 0 (bb (I.movi 10 (k:Int))) (by simp [blkK])
+    have q1 := hP 1 (I3.umulh 12 9 10) (by simp [blkK])
+    have q2 := hP 2 (I3.cbnzF 12 14) (by simp [blkK])
+    obtain ⟨y1, hy1⟩ : ∃ w, w = step3 (bb (I.movi 10 (k:Int))) y := ⟨_, rfl⟩
+    obtain ⟨y2, hy2⟩ : ∃ w, w = step3 (I3.umulh 12 9 10) y1 := ⟨_, rfl⟩
+    obtain ⟨y3, hy3⟩ : ∃ w, w = step3 (I3.cbnzF 12 14) y2 := ⟨_, rfl⟩
+    have p1 : y1.s.pc = b + 1 := by rw [hy1]; simp [bb, step3, step2, step, hpc]
+    have p2 : y2.s.pc = b + 2 := by rw [hy2]; simp [step3, p1]
+    have g1 : Steps3 P y y1 := by rw [hy1]; exact go1 _ _ hpc (by simpa using q0)
+    have g2 : Steps3 P y1 y2 := by rw [hy2]; exact go1 _ _ p1 (by simpa using q1)
+    have r1_9 : y1.s.r 9 = y.s.r 9 := by rw [hy1]; simp [bb, step3, step2, step, St.set]
+    have r1_10 : y1.s.r 10 = BitVec.ofInt 64 (k:Int) := by rw [hy1]; simp [bb, step3, step2, step, St.set]
+    have hne : y2.s.r 12 ≠ 0 := by
+      rw [hy2]; simp only [step3, St.set]
+      rw [r1_9, r1_10]
+      simp only [if_true, ne_eq]
+      intro h
+      have h2 := congrArg BitVec.toNat h
+      rw [BitVec.toNat_ofNat, hko] at h2
+      have hlt : (y.s.r 9).toNat * k / 2 ^ 64 % 2 ^ 64 = (y.s.r 9).toNat * k / 2 ^ 64 := by
+        apply Nat.mod_eq_of_lt
+        have h1 := (y.s.r 9).isLt
+        have : (y.s.r 9).toNat * k < 2 ^ 64 * 2 ^ 64 := by
+          have hkl : k < 2 ^ 64 := by omega
+          exact Nat.mul_lt_mul'' h1 hkl
+        exact (Nat.div_lt_iff_lt_mul (by decide)).mpr this
+      simp at h2
+      rw [hlt] at h2
+      have : 2 ^ 64 ≤ (y.s.r 9).toNat * k := hge
+      have := Nat.div_pos this (by decide)
+      omega
+    have hne' : ¬ (y2.s.r 12 = 0#64) := hne
+    have p3 : y3.s.pc = b + 16 := by rw [hy3]; simp [step3, hne', p2]
+    have g3 : Steps3 P y2 y3 := by rw [hy3]; exact go1 _ _ p2 (by simpa using q2)
+    refine ⟨y3, g1.trans (g2.trans g3), by simpa [blkK] using p3, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro j h9 h10 h12
+      rw [hy3]; simp [step3, hne']
+      rw [hy2]; simp [step3, St.set, h12]
+      rw [hy1]; simp [bb, step3, step2, step, St.set, h10]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+    · rw [hy3]; simp [step3, hne']; rw [hy2]; simp [step3, St.set]; rw [hy1]; simp [bb, step3, step2, step, St.set]
+
+
+def lHeadG (c : Nat) (blk : List I3) (sh : Nat) : List I3 := lL1 c ++ (lMid0 ++ (blk ++ (tl4 ++ stkPreL sh)))
+
+def lCodeG (c : Nat) (blk : List I3) (sh : Nat) (t : Int) : Array I3 :=
+  (lHeadG c blk sh).toArray ++ (#[I3.base (I2.bl t)] ++ (stkSkipL.toArray ++ hTail.toArray))
+
+theorem lHeadG_len (c : Nat) (blk : List I3) (sh : Nat) : (lHeadG c blk sh).length = 22 + blk.length := by
+  simp [lHeadG, lL1, lMid0, tl4, stkPreL]; omega
+
+/-- 前置部(通る側): `x0 = V` から、上界 `wOf V * k + c < 2^40` なら置き場を取り `x8`・`x15` を置いて `bl` の位置へ -/
+theorem lPrefixG_ok (c : Nat) (blk : List I3) (k sh : Nat) (spec : BlkSpec blk k) (hc : c ≤ 2 ^ 20) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3)
+    (V : W) (hB : wOf V * k + c < 2 ^ 40) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ i z, (lHeadG c blk sh)[i]? = some z → P[b + i]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = V) :
+    ∃ x4 : HSt, Steps3 P x x4 ∧ x4.s.pc = b + 22 + blk.length ∧ x4.s.r 0 = V ∧
+      x4.s.r 8 = x.sp - stkBytes sh (BitVec.ofNat 64 (wOf V * k + c)) ∧ x4.s.r 15 = BitVec.ofNat 64 (wOf V * k + c) ∧
+      x4.sp = x.sp - stkBytes sh (BitVec.ofNat 64 (wOf V * k + c)) ∧ x4.hb = x.hb ∧ x4.h = x.h ∧
+      x4.s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧ x4.s.r 29 = x.s.r 29 := by
+  obtain ⟨hP1, hP2⟩ := hPL_split hP
+  obtain ⟨hP3, hP4⟩ := hPL_split hP2
+  obtain ⟨hP5, hP6⟩ := hPL_split hP4
+  have hl1 : (lL1 c).length = 8 := by simp [lL1]
+  have hm : lMid0.length = 4 := rfl
+  have hw : wOf V * k < 2 ^ 40 := by omega
+  obtain ⟨xd, g1, p1, r9, r11, r0, r29, sp, h, hb, stk, lr⟩ := lHeadPre_ok c hc V P b x
+    (hPL_join hP1 hP3) hpc hr0
+  have hwlt : wOf V < 2 ^ 64 := by
+    have := V.isLt
+    unfold wOf; split <;> omega
+  have hmod : wOf V % 2 ^ 64 = wOf V := Nat.mod_eq_of_lt hwlt
+  have hr9 : xd.s.r 9 = BitVec.ofNat 64 (wOf V) := r9
+  have hxt : (xd.s.r 9).toNat = wOf V := by rw [hr9, BitVec.toNat_ofNat, hmod]
+  have hwl : (xd.s.r 9).toNat * k < 2 ^ 64 := by
+    rw [hxt]
+    have : (2:Nat) ^ 40 < 2 ^ 64 := by decide
+    omega
+  obtain ⟨yd, g2, p2, q9, qj, qm, qsp, qh, qhb, qlr, qstk⟩ := spec.ok P (b + 12) xd
+    (fun i z hi => by
+      have := hP5 i z hi
+      rwa [show b + (lL1 c).length + lMid0.length + i = b + 12 + i by rw [hl1, hm]] at this) (by simpa using p1) hwl
+  rw [hxt] at q9
+  have hy11 : yd.s.r 11 = BitVec.ofInt 64 (c:Int) := by rw [qj 11 (by omega) (by omega) (by omega)]; exact r11
+  obtain ⟨x4, g3, p3, a0, a8, a15, asp, ahb, ah, astk, a29⟩ := lTailK_ok c sh (wOf V * k) hc hsh hB P (b + 12 + blk.length) yd
+    (fun i z hi => by
+      have := hP6 i z hi
+      rwa [show b + (lL1 c).length + lMid0.length + blk.length + i = b + 12 + blk.length + i by rw [hl1, hm]] at this)
+    (by simpa using p2) q9 hy11
+  refine ⟨x4, g1.trans (g2.trans g3), by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [a0, qj 0 (by omega) (by omega) (by omega)]; exact r0
+  · rw [a8, qsp, sp]
+  · exact a15
+  · rw [asp, qsp, sp]
+  · rw [ahb, qhb, hb]
+  · rw [ah, qh, h]
+  · rw [astk, qstk, stk]
+  · rw [a29, qj 29 (by omega) (by omega) (by omega)]; exact r29
+
+
+/-- 前置部(失敗側): 上界 `wOf V * k + c ≥ 2^40` なら `.L16` の位置(`b + 24 + blk.length`)へ。置き場は取らない -/
+theorem lPrefixG_fail (c : Nat) (blk : List I3) (k sh : Nat) (spec : BlkSpec blk k) (hc : c ≤ 2 ^ 20)
+    (V : W) (hB : 2 ^ 40 ≤ wOf V * k + c) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ i z, (lHeadG c blk sh)[i]? = some z → P[b + i]? = some z) (hpc : x.s.pc = b) (hr0 : x.s.r 0 = V) :
+    ∃ xf : HSt, Steps3 P x xf ∧ xf.s.pc = b + 24 + blk.length ∧ xf.sp = x.sp ∧ xf.h = x.h ∧ xf.hb = x.hb ∧
+      xf.s.stk = (x.s.m, x.s.lr) :: x.s.stk ∧ xf.s.r 29 = x.s.r 29 := by
+  obtain ⟨hP1, hP2⟩ := hPL_split hP
+  obtain ⟨hP3, hP4⟩ := hPL_split hP2
+  obtain ⟨hP5, hP6⟩ := hPL_split hP4
+  have hl1 : (lL1 c).length = 8 := by simp [lL1]
+  have hm : lMid0.length = 4 := rfl
+  have hwlt : wOf V < 2 ^ 64 := by
+    have := V.isLt
+    unfold wOf; split <;> omega
+  have hmod : wOf V % 2 ^ 64 = wOf V := Nat.mod_eq_of_lt hwlt
+  obtain ⟨xd, g1, p1, r9, r11, r0, r29, sp, h, hb, stk, lr⟩ := lHeadPre_ok c hc V P b x
+    (hPL_join hP1 hP3) hpc hr0
+  have hr9 : xd.s.r 9 = BitVec.ofNat 64 (wOf V) := r9
+  have hxt : (xd.s.r 9).toNat = wOf V := by rw [hr9, BitVec.toNat_ofNat, hmod]
+  have hblk : ∀ i z, blk[i]? = some z → P[b + 12 + i]? = some z := fun i z hi => by
+    have := hP5 i z hi
+    rwa [show b + (lL1 c).length + lMid0.length + i = b + 12 + i by rw [hl1, hm]] at this
+  have hP6' : ∀ i z, tl4[i]? = some z → P[b + 12 + blk.length + i]? = some z := fun i z hi => by
+    have := hP6 i z (by rw [List.getElem?_append_left (by simp [tl4] at hi ⊢; exact (List.getElem?_eq_some_iff.mp hi).1)]; exact hi)
+    rwa [show b + (lL1 c).length + lMid0.length + blk.length + i = b + 12 + blk.length + i by rw [hl1, hm]] at this
+  rcases Nat.lt_or_ge ((xd.s.r 9).toNat * k) (2 ^ 64) with hl | hg
+  · obtain ⟨yd, g2, p2, q9, qj, qm, qsp, qh, qhb, qlr, qstk⟩ := spec.ok P (b + 12) xd hblk (by simpa using p1) hl
+    rw [hxt] at q9 hl
+    have hy11 : yd.s.r 11 = BitVec.ofInt 64 (c:Int) := by rw [qj 11 (by omega) (by omega) (by omega)]; exact r11
+    obtain ⟨yf, g3, p3, fj, fsp, fh, fhb, fstk, flr, fm⟩ := lTailK_fail c (wOf V * k) hc hl (by omega) P (b + 12 + blk.length) yd hP6'
+      (by simpa using p2) q9 hy11
+    refine ⟨yf, g1.trans (g2.trans g3), by omega, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [fsp, qsp, sp]
+    · rw [fh, qh, h]
+    · rw [fhb, qhb, hb]
+    · rw [fstk, qstk, stk]
+    · rw [fj 29 (by omega) (by omega), qj 29 (by omega) (by omega) (by omega)]; exact r29
+  · obtain ⟨yf, g2, p2, fj, fm, fsp, fh, fhb, flr, fstk⟩ := spec.fail P (b + 12) xd hblk (by simpa using p1) hg
+    refine ⟨yf, g1.trans g2, by omega, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [fsp, sp]
+    · rw [fh, h]
+    · rw [fhb, hb]
+    · rw [fstk, stk]
+    · rw [fj 29 (by omega) (by omega) (by omega)]; exact r29
+
+
+#print axioms blkK_spec
+#print axioms lPrefixG_ok
+#print axioms lPrefixG_fail
+
 end SirZH
