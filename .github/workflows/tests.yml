@@ -81,8 +81,8 @@ jobs:
           export LEAN_PATH=/tmp/olean
           cd formal/lean
           ls *.lean | sort > /tmp/lean_files.txt
-          test "$(wc -l < /tmp/lean_files.txt)" = 10
-          for f in SirZ SirZAsm SirZFaith SirZPeep SirZLive SirZCall SirZBridge SirZHeap SirZB SirZL; do
+          test "$(wc -l < /tmp/lean_files.txt)" = 11
+          for f in SirZ SirZAsm SirZFaith SirZPeep SirZLive SirZProg SirZCall SirZBridge SirZHeap SirZB SirZL; do
             lean -o "/tmp/olean/$f.olean" "$f.lean" 2>&1 | tee "/tmp/$f.log"
             if grep -Eq "declaration uses .sorry.|sorryAx" "/tmp/$f.log"; then echo "$f: sorry が残っている"; exit 1; fi
           done
