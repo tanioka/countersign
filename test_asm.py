@@ -2102,6 +2102,14 @@ if _sh.which("qemu-aarch64"):
         _r, _d = cli(["--elf=@D/q.out"], _B78 + "h : n ? ||g `ab` n||\nh %d\n" % _n)
         _q = subprocess.run(["qemu-aarch64", os.path.join(_d, "q.out")], capture_output=True, text=True, timeout=60)
         check("段78: qemu n=%d" % _n, (_q.returncode, _q.stdout.strip()), (0, _want))
+# 深さが Int で決まる L の再帰: 底の行(字面・変数を含む並び)も置き場へ直に書くので、自己呼びの後に『像の写し』の分岐(`cbz x1`・`cmp x0, x9`)が無い
+for _nm, _body in (("字面だけの底", "7 8"), ("変数を含む底", "7 n")):
+    _t = asm_of("g : n ?\n\tn < 1 : %s\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh 2\n" % _body)
+    _g = _t[_t.index("\ng:"):_t.index("\nh:")]
+    check("段79: L の再帰 %s: 像の写しの分岐が無い" % _nm, ("cmp x0, x9" in _g, "cbz x1" in _g, "Llist" in _g), (False, False, False))
+    for _n in (0, 1, 2, 9):
+        _s = "g : n ?\n\tn < 1 : %s\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh %d\n" % (_body, _n)
+        check("段79: L の再帰 %s n=%d: 答えが処理系と一致" % (_nm, _n), run_asm(asm_of(_s)), interp(_s))
 check("段78: 積の結果を別の器へ撒く形は断る", refuses(_B78 + "k : s n ? (g s n) `x`\nh : n ? ||k `ab` n||\nh 2\n"), True)
 check("段78: 積の結果をそのまま返す関数も断る", refuses(_B78 + "k : s n ? g s n\nh : n ? ||k `ab` n||\nh 2\n"), True)
 

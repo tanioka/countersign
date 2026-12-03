@@ -1865,6 +1865,14 @@ class FnGen:
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
         if vk == "S" and self.name in self.prog.rec_str and self.sret and self.prog.builds(v) is None:
             return self.gen_build_str(v, [("str", self.strip(v))])          # 自己呼びが直に書く先なので、底の行の字面(や引数の文字列)も置き場へ書く(器を作る 1 つの要素として)
+        if vk == "L" and self.name in self.prog.rec_list and self.sret and self.prog.builds(v) is None:
+            vs = self.strip(v)
+            def _li(t):
+                while t[0] == "block": t = t[1]
+                return t[0] == "lit" and isinstance(t[1], int) and not isinstance(t[1], bool)
+            if vs[0] == "seq" and len(vs[1]) >= 2 and all(_li(t) for t in vs[1]):
+                return self.gen_build(v, [("scalar", t) for t in vs[1]])          # 字面だけの底の行は、像を写さず要素を 1 つずつ置き場へ書く(置き場の外の像を返さない)
+            return self.gen_build(v, [("spread", vs)])          # 自己呼びが直に書く先なので、底の行の字面(や引数の器)も置き場へ書く(展開する 1 つの要素)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
         self.load_list(v, "x0", "x1")
@@ -2112,17 +2120,17 @@ class FnGen:
         self.lines.append("%s:" % le)
         self.emit("str x9, [x29, #%d]" % self.off(cur), "書く位置を進める")
 
-    def gen_build(self, n):
+    def gen_build(self, n, items_override=None):
         """要素を式で組み立てて(`x~` は展開して繋いで)返す: もらった置き場(x8)へ左から書き、x0 = 先頭、x1 = 個数。
         要る個数を先に数えて、もらった個数(x15)に入らなければ何も書かずに器を作らない(`__`。stack_abi.md §4.7)。
         展開が器を組み立てて返す関数の呼び(`(f xs)~`。再帰を含む)で、そういう呼びがその並びに 1 つだけなら、その関数には新しい置き場を取らずに
         いま書いている位置へ直に書かせる(入る個数は『全体 - 先に数えた分』)。上界は呼び先の上界で足りる。
         ほかの呼びは先に 1 度だけ呼んで結果を写す(2 度呼ぶと再帰が指数になる)。"""
         if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
-        items = self.prog.builds(n)
+        items = items_override if items_override is not None else self.prog.builds(n)
         infos = []
         for it in items:
-            ty, x = self.prog.item_info(it)
+            ty, x = (it if items_override is not None else self.prog.item_info(it))
             kx = self.prog.kind(x, self.kinds)
             if ty == "scalar":
                 if kx != "I": raise AsmError("並びの要素にリストがあります(入れ子)。平らに繋ぐには `xs~` と展開してください(`xs ys` は入れ子、`xs~ ys~` が連結。operator_table.md の unshift / concat)")
@@ -2175,6 +2183,11 @@ class FnGen:
                 self.lines.append("%s:" % sk)
             elif i == inpl:
                 self.gen_call(self.strip(x), False, (self.scur, cap))
+                if self.name in self.prog.rec_list and self.strip(x)[0] == "seq" and self.strip(x)[1][0] == ("id", self.name):
+                    # 自分への呼び(底も置き場へ書く関数): 結果は必ず置き場の中。像の写しは要らない
+                    self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("add x9, x9, x1, lsl #3", "返ってきた個数ぶん位置を進める(`__` なら 0)")
+                    self.emit("str x9, [x29, #%d]" % self.off(self.scur))
+                    continue
                 ski, dni = self.prog.label(), self.prog.label()
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(0 個)は進めない")
                 self.emit("cmp x0, x9"); self.emit("b.eq %s" % ski, "置き場に直に書いてきた")
@@ -3022,6 +3035,7 @@ class Program:
         self.part_used = False
         self.sp = set()
         self.grow = {}        # 関数 → (累積を伸ばす引数, 1 回で伸びる個数, 食う引数)
+        self.rec_list = set()  # 自分を末尾でない位置で呼んで L を組み立てる関数(深さが Int のカウンタで決まる再帰)。底の行の字面も置き場へ書き、自己呼びの後の『像の写し』は要らない
         self.rec_str = set()  # 自分を末尾でない位置で呼んで文字列を組み立てる関数(深さが Int のカウンタで決まる再帰)。底の行の字面も置き場へ書く
         self.nlabel = 0
         self.par_nsites = 0; self.par_used = set(); self.spec_used = set()          # --par: 並列の候補の所の数・包みが要る関数
@@ -4644,6 +4658,7 @@ class Program:
                 if self.retk.get(f) != "L": continue
                 kmax, tmax = 0, {}
                 gr, rec_seen = None, False
+                rec_dn = False
                 reck_l = 0
                 growing = self.has_grow(f, body)
                 hm = 0                                          # 輪を 1 辺回る枝が撒く『入れ子の先頭の内側』の数の最大
@@ -4678,7 +4693,7 @@ class Program:
                             dn = self.down_index(x, f)
                             if dn is not None:             # Int のカウンタで深さが決まる自己呼びの展開(段 A の L 版): T(n) = k + T(n-1)
                                 if rec is not None: raise AsmError("%s: 1 つの枝で自分を 2 回呼ぶ形はまだ出せません" % f)
-                                rec, rec_k = dn; rec_seen = True; continue
+                                rec, rec_k = dn; rec_seen = True; rec_dn = True; continue
                             sz = self.spread_size(x, f, items)
                             if sz is None: self.cant("%s: 展開(~)する物の長さが見積もれません(仮引数の器・字面・定数の範囲・定数端のスライスだけ)" % f); continue
                             k += sz[0]
@@ -4737,6 +4752,21 @@ class Program:
                     else: continue
                     kmax = max(kmax, k)
                     for j, c in t.items(): tmax[j] = max(tmax.get(j, 0), c)
+                if rec_dn:
+                    # 深さが Int で決まる自己呼び(L): 底の行の字面(や引数の器)も置き場へ書く(自己呼びが直に書く先なので、像のアドレスだけを返さない)。
+                    # 全部の返す枝が『組み立てる・`__`・自分への呼び』のときだけ(ほかの関数の結果を返す枝があれば、その像は置き場の外かもしれない)
+                    rnodes = list(self.ret_nodes(body))
+                    if all(self.builds(v) is not None or v == ("id", "__") or (v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] == f) or
+                           (not (v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns) and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) == "L")
+                           for v in rnodes):
+                        ok_base = True
+                        for v in rnodes:
+                            if self.builds(v) is not None or v == ("id", "__") or (v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] == f): continue
+                            sz = self.size_of(v, f)
+                            if sz is None: self.cant("%s: 底の行の器の長さが見積もれません" % f); ok_base = False; continue
+                            kmax = max(kmax, sz[0])
+                            for j, c in sz[1].items(): tmax[j] = max(tmax.get(j, 0), c)
+                        if ok_base: self.rec_list.add(f)
                 ka, ta = self.fresh_extra(f, body, tmax)
                 kmax += ka + reck_l
                 for k, cc in ta.items(): tmax[k] = tmax.get(k, 0) + cc
