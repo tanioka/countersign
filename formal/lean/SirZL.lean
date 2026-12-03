@@ -2476,4 +2476,148 @@ theorem lPrefixG_fail (c : Nat) (blk : List I3) (k sh : Nat) (spec : BlkSpec blk
 #print axioms lPrefixG_ok
 #print axioms lPrefixG_fail
 
+theorem lHTail_run (P : Array I3) (b : Nat) (z : HSt) (m0 : _) (lr0 : _) (s0 : _)
+    (hP : ∀ i w, hTail[i]? = some w → P[b + i]? = some w) (hpc : z.s.pc = b)
+    (hstk : z.s.stk = (m0, lr0) :: s0) :
+    ∃ z5 : HSt, Steps3 P z z5 ∧ z5.s.pc = lr0 ∧ z5.s.r 0 = z.s.r 1 ∧ z5.sp = z5.s.r 29 ∧ z5.s.stk = s0 ∧ z5.s.m = m0 := by
+  have t0 : P[b]? = some (bb (I.mov 9 0)) := by simpa using hP 0 _ (by simp [hTail])
+  have t1 : P[b + 1]? = some (bb (I.mov 0 1)) := by simpa using hP 1 _ (by simp [hTail])
+  have t2 : P[b + 2]? = some (I3.spMov 29) := by simpa using hP 2 _ (by simp [hTail])
+  have t3 : P[b + 3]? = some (I3.base I2.leave) := by simpa using hP 3 _ (by simp [hTail])
+  have t4 : P[b + 4]? = some (I3.base I2.ret) := by simpa using hP 4 _ (by simp [hTail])
+  obtain ⟨z1, hz1⟩ : ∃ y, y = step3 (bb (I.mov 9 0)) z := ⟨_, rfl⟩
+  obtain ⟨z2, hz2⟩ : ∃ y, y = step3 (bb (I.mov 0 1)) z1 := ⟨_, rfl⟩
+  obtain ⟨z3, hz3⟩ : ∃ y, y = step3 (I3.spMov 29) z2 := ⟨_, rfl⟩
+  obtain ⟨z4, hz4⟩ : ∃ y, y = step3 (I3.base I2.leave) z3 := ⟨_, rfl⟩
+  obtain ⟨z5, hz5⟩ : ∃ y, y = step3 (I3.base I2.ret) z4 := ⟨_, rfl⟩
+  have pz1 : z1.s.pc = b + 1 := by simp [hz1, bb, step3, step2, step, hpc]
+  have pz2 : z2.s.pc = b + 2 := by simp [hz2, bb, step3, step2, step, pz1]
+  have pz3 : z3.s.pc = b + 3 := by simp [hz3, step3, pz2]
+  have kz2 : z2.s.stk = (m0, lr0) :: s0 := by simp [hz2, hz1, bb, step3, step2, step, hstk]
+  have kz3 : z3.s.stk = (m0, lr0) :: s0 := by simp [hz3, hz2, hz1, bb, step3, step2, step, hstk]
+  have pz4 : z4.s.pc = b + 4 := by simp [hz4, step3, step2, kz3, pz3]
+  have lz4 : z4.s.lr = lr0 := by simp [hz4, step3, step2, kz3]
+  have s0' : Steps3 P z z1 := by rw [hz1]; exact go1 _ _ hpc t0
+  have s1 : Steps3 P z1 z2 := by rw [hz2]; exact go1 _ _ pz1 t1
+  have s2 : Steps3 P z2 z3 := by rw [hz3]; exact go1 _ _ pz2 t2
+  have s3 : Steps3 P z3 z4 := by rw [hz4]; exact go1 _ _ pz3 t3
+  have s4 : Steps3 P z4 z5 := by rw [hz5]; exact go1 _ _ pz4 t4
+  have r1' : z2.s.r 0 = z.s.r 1 := by simp [hz2, hz1, bb, step3, step2, step, St.set]
+  have m4 : z4.s.m = m0 := by simp [hz4, step3, step2, kz3]
+  refine ⟨z5, s0'.trans (s1.trans (s2.trans (s3.trans s4))), ?_, ?_, ?_, ?_, ?_⟩
+  · simp [hz5, step3, step2, lz4]
+  · have : z4.s.r 0 = z.s.r 1 := by
+      have e3 : z3.s.r 0 = z.s.r 1 := by simp [hz3, step3, r1']
+      simp [hz4, step3, step2, kz3, e3]
+    simp only [hz5, step3, step2, this]
+  · simp [hz5, step3, step2, hz4, hz3, kz2]
+  · simp [hz5, step3, step2, hz4, kz3]
+  · simp [hz5, step3, step2, m4]
+
+theorem lgW_call_ok (sh : Nat) (cb ct : List Int) (g : Nat) (V : W) (hsh : sh < 64) (hV : wOf V + 1 < 2 ^ 62)
+    (t : Int) (P : Array I3) (pcb : Nat)
+    (hG : ∀ k z, (fnFrame gPre (lBA sh cb ct))[k]? = some z → P[g + k]? = some z)
+    (hbl : P[pcb]? = some (I3.base (I2.bl t))) (hg : (Int.ofNat pcb + t).toNat = g)
+    (x : HSt) (hpc : x.s.pc = pcb) (hr0 : x.s.r 0 = V)
+    (hPr : lPr sh cb ct (wOf V) (x.s.r 8).toNat)
+    (hlim : (lcnt cb ct (wOf V)) ≤ (x.s.r 15).toNat) :
+    ∃ z : HSt, Steps3 P x z ∧ z.s.pc = pcb + 1 ∧ (z.s.r 1).toNat = (lcnt cb ct (wOf V)) ∧ z.s.m = x.s.m ∧
+      z.h = x.h ∧ z.sp = x.sp ∧ z.s.stk = x.s.stk := by
+  by_cases hneg : V.toInt < 1
+  · have hc := BitVec.toInt_eq_toNat_cond V
+    have hw : wOf V = 0 := by unfold wOf; split <;> split at hc <;> omega
+    rw [hw] at hPr hlim ⊢
+    exact lgN_call_ok sh cb ct g V hsh (lHBV_of sh cb ct g hsh V hneg) t P pcb hG hbl hg x hpc hr0 hPr hlim
+  · have hc := BitVec.toInt_eq_toNat_cond V
+    have hw : wOf V = V.toNat := by unfold wOf; split <;> split at hc <;> omega
+    rw [hw] at hPr hlim hV ⊢
+    exact lg_call_ok sh cb ct g V.toNat hsh hV ((lK_all sh cb ct g hsh V.toNat hV).1) t P pcb hG hbl hg x hpc
+      (by rw [hr0]; simp) hPr hlim
+
+theorem lCallerG_total (sh : Nat) (cb ct : List Int) (c k g : Nat) (blk : List I3) (spec : BlkSpec blk k)
+    (hc : c ≤ 2 ^ 20) (hk1 : 1 ≤ k) (hcc : c = cb.length + ct.length) (hct : ct.length = k) (hsh : sh = 0 ∨ sh = 2 ∨ sh = 3)
+    (V : W) (t : Int) (P : Array I3) (b : Nat) (x : HSt)
+    (hP : ∀ i z, (lCodeG c blk sh t)[i]? = some z → P[b + i]? = some z)
+    (ht : (Int.ofNat (b + 22 + blk.length) + t).toNat = g)
+    (hG : ∀ i z, (fnFrame gPre (lBA sh cb ct))[i]? = some z → P[g + i]? = some z)
+    (hpc : x.s.pc = b) (hr0 : x.s.r 0 = V)
+    (hroom : wOf V * k + c < 2 ^ 40 → (stkBytes sh (BitVec.ofNat 64 (wOf V * k + c))).toNat + 2 ^ sh ≤ x.sp.toNat)
+    (hsp : x.sp.toNat ≤ 2 ^ 60) :
+    ∃ z : HSt, Steps3 P x z ∧ z.s.pc = x.s.lr ∧
+      z.s.r 0 = (if wOf V * k + c < 2 ^ 40 then BitVec.ofNat 64 (lcnt cb ct (wOf V)) else 0#64) ∧ z.sp = z.s.r 29 ∧
+      z.s.stk = x.s.stk ∧ z.s.m = x.s.m := by
+  obtain ⟨hPh, hPr⟩ := hP_split hP
+  obtain ⟨hPb, hPst⟩ := hP_split hPr
+  obtain ⟨hPs, hPt⟩ := hP_split hPst
+  have hhs : (lHeadG c blk sh).toArray.size = 22 + blk.length := by simp [lHeadG_len c blk sh]
+  have hPh' : ∀ i z, (lHeadG c blk sh)[i]? = some z → P[b + i]? = some z := fun i z hi => hPh i z (by simpa using hi)
+  have sk : ∀ i z, stkSkipL[i]? = some z → P[b + 22 + blk.length + 1 + i]? = some z := fun i z hi => by
+    have := hPs i z (by simpa using hi); rw [hhs] at this
+    simpa [Nat.add_assoc] using this
+  have hTl : ∀ i z, hTail[i]? = some z → P[b + 22 + blk.length + 1 + 3 + i]? = some z := fun i z hi => by
+    have := hPt i z (by simpa using hi); rw [hhs] at this
+    simpa [Nat.add_assoc, stkSkipL] using this
+  by_cases hB : wOf V * k + c < 2 ^ 40
+  · simp only [hB, ite_true]
+    have hbl : P[b + 22 + blk.length]? = some (I3.base (I2.bl t)) := by
+      have := hPb 0 (I3.base (I2.bl t)) (by simp); rw [hhs] at this; simpa [Nat.add_assoc] using this
+    obtain ⟨x4, g4, p4, r04, r84, r154, sp4, hb4, h4, k4, r294⟩ := lPrefixG_ok c blk k sh spec hc hsh V hB P b x hPh' hpc hr0
+    have hroom' := hroom hB
+    have hbyt0 : (stkBytes sh (BitVec.ofNat 64 (wOf V * k + c))).toNat < 2 ^ 64 := (stkBytes sh (BitVec.ofNat 64 (wOf V * k + c))).isLt
+    have hd : (x.sp - stkBytes sh (BitVec.ofNat 64 (wOf V * k + c))).toNat = x.sp.toNat - (stkBytes sh (BitVec.ofNat 64 (wOf V * k + c))).toNat := by
+      exact BitVec.toNat_sub_of_le (BitVec.le_def.mpr (Nat.le_trans (Nat.le_add_right _ _) hroom'))
+    have hlc : lcnt cb ct (wOf V) + ct.length = wOf V * k + c := by rw [lcnt_eq, hct]; omega
+    have hlt : lcnt cb ct (wOf V) < 2 ^ 40 := by omega
+    have hw8 : 2 ^ sh ≤ 8 := by rcases hsh with rfl | rfl | rfl <;> decide
+    have hm8 : lcnt cb ct (wOf V) * 2 ^ sh ≤ 2 ^ 40 * 8 := Nat.mul_le_mul (by omega) hw8
+    have h60 : (2:Nat) ^ 60 + 2 ^ 40 * 8 < 2 ^ 64 := by decide
+    have hPr4 : lPr sh cb ct (wOf V) (x4.s.r 8).toNat := by
+      rw [r84, hd]
+      unfold lPr
+      omega
+    obtain ⟨zc, gzc, pzc, r1z0, mzc, hzc, spzc, kzc⟩ := lgW_call_ok sh cb ct g V (by rcases hsh with rfl | rfl | rfl <;> decide)
+      (by have := Nat.mul_le_mul_left (wOf V) hk1; omega) t P (b + 22 + blk.length) hG hbl ht x4 p4 r04 hPr4
+      (by rw [r154]; simp [BitVec.toNat_ofNat]; omega)
+    have sk_at : P[b + 22 + blk.length + 1]? = some (bb (I.b 3)) := by simpa using sk 0 _ (by simp [stkSkipL])
+    obtain ⟨z, hzd⟩ : ∃ z, z = step3 (bb (I.b 3)) zc := ⟨_, rfl⟩
+    have gz : Steps3 P x4 z := gzc.trans (by rw [hzd]; exact go1 _ _ pzc sk_at)
+    have pz : z.s.pc = b + 22 + blk.length + 4 := by simp [hzd, bb, step3, step2, step, pzc]; try omega
+    have zs : z.s = { zc.s with pc := zc.s.pc + 3 } := by rw [hzd]; simp [bb, step3, step2, step]
+    have r1z : (z.s.r 1).toNat = lcnt cb ct (wOf V) := by rw [zs]; exact r1z0
+    have mz : z.s.m = x4.s.m := by rw [zs]; exact mzc
+    have kz : z.s.stk = x4.s.stk := by rw [zs]; exact kzc
+    have kz' : z.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by rw [kz, k4]
+    obtain ⟨z5, g5, p5, r5, s5, k5, m5⟩ := lHTail_run P (b + 22 + blk.length + 4) z x.s.m x.s.lr x.s.stk
+      (fun i w hi => by simpa [Nat.add_assoc] using hTl i w hi) pz kz'
+    refine ⟨z5, g4.trans (gz.trans g5), p5, ?_, s5, k5, m5⟩
+    rw [r5]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_ofNat, r1z]
+    omega
+  · simp only [hB, ite_false]
+    have hB' : 2 ^ 40 ≤ wOf V * k + c := by omega
+    obtain ⟨xf, g4, p4, sp4, h4, hb4, k4, r294⟩ := lPrefixG_fail c blk k sh spec hc V hB' P b x hPh' hpc hr0
+    have m1 : P[b + 22 + blk.length + 1 + 1]? = some (bb (I.movi 0 0)) := by simpa using sk 1 _ (by simp [stkSkipL])
+    have m2 : P[b + 22 + blk.length + 1 + 2]? = some (bb (I.movi 1 0)) := by simpa using sk 2 _ (by simp [stkSkipL])
+    obtain ⟨y1, hy1⟩ : ∃ y, y = step3 (bb (I.movi 0 0)) xf := ⟨_, rfl⟩
+    obtain ⟨y2, hy2⟩ : ∃ y, y = step3 (bb (I.movi 1 0)) y1 := ⟨_, rfl⟩
+    have py1 : y1.s.pc = b + 22 + blk.length + 3 := by simp [hy1, bb, step3, step2, step, p4]; try omega
+    have py2 : y2.s.pc = b + 22 + blk.length + 4 := by simp [hy2, bb, step3, step2, step, py1]
+    have s1 : Steps3 P xf y1 := by rw [hy1]; exact go1 _ _ (by omega) (by rw [show b + 22 + blk.length + 1 + 1 = b + 24 + blk.length by omega] at m1; exact m1)
+    have s2 : Steps3 P y1 y2 := by rw [hy2]; exact go1 _ _ py1 (by rw [show b + 22 + blk.length + 1 + 2 = b + 22 + blk.length + 3 by omega] at m2; exact m2)
+    have ky : y2.s.stk = (x.s.m, x.s.lr) :: x.s.stk := by simp [hy2, hy1, bb, step3, step2, step, k4]
+    have r1y : y2.s.r 1 = 0#64 := by simp [hy2, bb, step3, step2, step, St.set]
+    obtain ⟨z5, g5, p5, r5, s5, k5, m5⟩ := lHTail_run P (b + 22 + blk.length + 4) y2 x.s.m x.s.lr x.s.stk
+      (fun i w hi => by simpa [Nat.add_assoc] using hTl i w hi) py2 ky
+    exact ⟨z5, g4.trans (s1.trans (s2.trans g5)), p5, by rw [r5, r1y], s5, k5, m5⟩
+
+theorem lCodeG_nil (c sh : Nat) (t : Int) : lCodeG c [] sh t = lCode c sh t := by
+  simp [lCodeG, lHeadG, lCode, lHead, hMidG, lMid0, tl4]
+
+theorem lCodeG_blkK (c k sh : Nat) (t : Int) : lCodeG c (blkK k) sh t = lCodeK c k sh t := by
+  simp [lCodeG, lHeadG, lCodeK, lHeadK]
+
+#print axioms lCallerG_total
+#print axioms lgW_call_ok
+
 end SirZH
