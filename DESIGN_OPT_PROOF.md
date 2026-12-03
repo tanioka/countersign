@@ -133,3 +133,10 @@ Lean の注意: `FI` の構成子が 28 を超えると、`_` つきの match(`F
 `set_option backward.match.sparseCases false`(SirZPeep・SirZProg・SirZSym)で避けている。
 結果: 検証済みの関数 182 → 199(1214 文、全部 Lean の検査を通る)。文は `decide +kernel` で検査する(カーネルだけが評価する。`native_decide` ではない)。
 全部の検査はローカル 2 コアで 30 分近くかかる(大きい関数の文は 1 文で 10 秒以上)。
+
+## 検査の高速化(certB を補集合 T に)
+
+`certB` の証明書を「読まれない pc の集合 S」から、その補集合 T(範囲内で S に入らない pc)に変えた。
+S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重かったが、T は小さいので走査が軽くなる。
+`certB_sound` は `WCert … (fun k => k < len ∧ k ∉ T)` を返す。`peep_validate.py` は T を出力する。
+結果: 199 関数・1214 文すべて Lean OK(全体時間は約30分から短縮)。`invOK` の O(n²) 走査は未最適化(残課題)。

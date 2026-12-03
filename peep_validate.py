@@ -244,6 +244,33 @@ def facts_for(P):
                     F[s2] &= out; ch = True
     return [sorted(F[k]) for k in range(n)]
 
+def min_facts(P, n0, N):
+    """窓の入口 n0 で N が成り立つのに必要な最小の事実(後ろ向きに伝える)。0 番に事実が要る(= 証明できない)なら None。
+    Lean の invOK(各辺 Fs[s] ⊆ out(Fs[k]))を満たす最小の Fs を作るので、検査が小さくて済む"""
+    n = len(P)
+    labidx = {}
+    for i, o in enumerate(P):
+        if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
+    F = [set() for _ in range(n + 1)]
+    F[n0] = set(N)
+    ch = True
+    while ch:
+        ch = False
+        for k in range(n):
+            o = P[k]; need = set()
+            for s2 in item_succ(P, k, labidx):
+                if s2 >= n: continue
+                for p in F[s2]:
+                    if o.kind != "ins": need.add(p); continue
+                    t = o.sym[0]
+                    if t in ("str", "ldr") and p == (o.sym[1], o.sym[2]): continue          # この命令が作る事実
+                    if t == "mov" and p[0] == o.sym[1]: need.add((o.sym[2], p[1])); continue
+                    if p[0] in o.wr or getattr(o, "store", None) == p[1]: return None      # 壊される
+                    need.add(p)
+            if not need <= F[k]: F[k] |= need; ch = True
+    if F[0]: return None
+    return [sorted(F[k]) for k in range(n)]
+
 def lean_facts(Fs):
     return "[" + ", ".join("[" + ", ".join("(%d, %d)" % p for p in f) + "]" for f in Fs) + "]"
 
@@ -256,7 +283,7 @@ def item_succ(P, k, labidx):
     return [k + 1]
 
 def find_cert(P, n0, m, a):
-    """a がこのあと読まれない pc の集合 S(最大不動点)。S に n0 が入らなければ None"""
+    """a がこのあと読まれない pc の集合 S(最大不動点)の補集合 T を返す。n0 が S に入らなければ None"""
     labidx = {}
     for i, o in enumerate(P):
         if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
@@ -274,7 +301,7 @@ def find_cert(P, n0, m, a):
                 elif a in o.wr: good = True
                 else: good = all((k2 in S) or (n <= k2 and ok_end) for k2 in item_succ(P, k, labidx))
             if not good: S.discard(k); changed = True
-    return sorted(S) if n0 in S else None
+    return [k for k in range(n) if k not in S] if n0 in S else None  # 補集 T
 
 
 def lean_item(o):
@@ -333,15 +360,19 @@ def validate_function(pre_ls, post_ls):
                     for use_f in (False, True):
                         if use_f:
                             if Fs is None: Fs = facts_for(P)
-                            fac = [p for p in Fs[len(pre)] if p[0] != a_]
-                            if not fac: continue
+                            rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))}
+                            N = [p for p in Fs[len(pre)] if p[0] != a_ and p[0] in rd_]
+                            if not N: continue
+                            Fm = min_facts(P, len(pre), N)
+                            if Fm is None: continue
+                            fac = Fm[len(pre)]
                         else: fac = []
                         if not win_ok(a_, W, W2, fac): continue
                         S = find_cert(P, len(pre), len(W), a_)
                         if S is None: continue
                         if use_f:
                             stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide +kernel\n" % (
-                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fs)))
+                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fm)))
                         else:
                             stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide +kernel\n" % (
                                 lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
