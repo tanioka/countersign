@@ -15,6 +15,7 @@ def Item.succs (P : List Item) : Item → Nat → List Nat
   | .lab _, k => [k + 1]
   | .bcL _ l, k => [lidx P l, k + 1]
   | .bL l, k => [lidx P l]
+  | .cbzL _ _ l, k => [lidx P l, k + 1]
 
 theorem succs_iff (P : List Item) (it : Item) (k k' : Nat) : it.Succ P k k' ↔ k' ∈ it.succs P k := by
   cases it <;> simp [Item.Succ, Item.succs]
@@ -189,6 +190,7 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
         simp [lstep, hit, Item.succs, fstep_pc_nb i f hnb]
       | lab l => simp [lstep, hit, Item.succs]
       | bcL c l => unfold lstep; rw [hit]; simp only [Item.succs]; split <;> simp
+      | cbzL nz r l => unfold lstep; rw [hit]; simp only [Item.succs]; split <;> simp
       | bL l => simp [lstep, hit, Item.succs]
     have h1 := List.all_eq_true.mp hk _ hsucc
     simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h1
@@ -204,6 +206,9 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
         exact this
       | lab l => simp only [itemOut] at hp'; simp only [lstep, hit]; exact hfk p hp'
       | bcL c l =>
+        simp only [itemOut] at hp'
+        unfold lstep; rw [hit]; simp only []; split <;> exact hfk p hp'
+      | cbzL nz r l =>
         simp only [itemOut] at hp'
         unfold lstep; rw [hit]; simp only []; split <;> exact hfk p hp'
       | bL l => simp only [itemOut] at hp'; simp only [lstep, hit]; exact hfk p hp'

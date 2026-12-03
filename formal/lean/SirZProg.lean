@@ -16,6 +16,7 @@ inductive Item
   | lab (l : Nat)           -- ラベル(何もしない)
   | bcL (c : FCond) (l : Nat)
   | bL (l : Nat)
+  | cbzL (nz : Bool) (r l : Nat)   -- cbz(nz=false)/cbnz(nz=true): 分岐は r = 0 の判定だけ(旗は読まない)
 
 def Item.isLab (l : Nat) : Item → Bool
   | .lab l' => l' == l
@@ -30,6 +31,7 @@ def lstep (P : List Item) (f : FSt) : FSt :=
   | some (.lab _) => { f with pc := f.pc + 1 }
   | some (.bcL c l) => if c.holds f then { f with pc := lidx P l } else { f with pc := f.pc + 1 }
   | some (.bL l) => { f with pc := lidx P l }
+  | some (.cbzL nz r l) => if decide (f.r r = 0) = !nz then { f with pc := lidx P l } else { f with pc := f.pc + 1 }
   | none => f
 
 /-- 止まるまでの実行(pc がプログラムの外に出たら終わり) -/
@@ -151,6 +153,7 @@ def Item.wf : Item → Bool
 
 def Item.rd (a : Nat) : Item → Bool
   | .ins i => i.rd a
+  | .cbzL _ r _ => a == r
   | _ => false
 
 def Item.wr (a : Nat) : Item → Bool
@@ -162,6 +165,7 @@ def Item.Succ (P : List Item) : Item → Nat → Nat → Prop
   | .lab _, k, k' => k' = k + 1
   | .bcL _ l, k, k' => k' = lidx P l ∨ k' = k + 1
   | .bL l, k, k' => k' = lidx P l
+  | .cbzL _ _ l, k, k' => k' = lidx P l ∨ k' = k + 1
 
 theorem step_deq (i : FI) (f g : FSt) (h : DEq f g) : DEq (fstep i f) (fstep i g) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
@@ -303,6 +307,40 @@ theorem wrel_step (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat �
       · exact Or.inl hd
       · have hS1 := hS' hd
         obtain ⟨hrd, hwr⟩ := hcertinfo hd.1 hS1
+        rcases hwr with hw | hw
+        · exact absurd hw (by simp [Item.wr])
+        · exact Or.inr ⟨hd.1, hw _ (Or.inr rfl)⟩
+  | cbzL nz r l =>
+    simp only [lstep, hit, hit']
+    have hrd : ∀ hd : DEqEx a f f', S f.pc → f.r r = f'.r r := by
+      intro hd hS1
+      obtain ⟨hr, _⟩ := hcertinfo hd hS1
+      have : a ≠ r := by intro e; subst e; simp [Item.rd] at hr
+      exact hd.1 r (Ne.symm this)
+    have hrd' : f.r r = f'.r r := by
+      rcases hst with hd | hd
+      · rw [hd.1]
+      · exact hrd hd.1 (hS' hd)
+    rw [← hrd']
+    by_cases hh : decide (f.r r = 0) = !nz
+    · simp only [hh, ite_true]
+      have hn := hnext { f with pc := lidx (pre ++ (W.map Item.ins ++ post)) l } { f' with pc := lidx (pre ++ (W'.map Item.ins ++ post)) l }
+        (Or.inr ⟨l, rfl, rfl⟩)
+      refine ⟨hn.1, hn.2, ?_⟩
+      rcases hst with hd | hd
+      · exact Or.inl hd
+      · have hS1 := hS' hd
+        obtain ⟨hrd2, hwr⟩ := hcertinfo hd.1 hS1
+        rcases hwr with hw | hw
+        · exact absurd hw (by simp [Item.wr])
+        · exact Or.inr ⟨hd.1, hw _ (Or.inl rfl)⟩
+    · simp only [hh, ite_false]
+      have hn := hnext { f with pc := f.pc + 1 } { f' with pc := f'.pc + 1 } (Or.inl ⟨rfl, rfl⟩)
+      refine ⟨hn.1, hn.2, ?_⟩
+      rcases hst with hd | hd
+      · exact Or.inl hd
+      · have hS1 := hS' hd
+        obtain ⟨hrd2, hwr⟩ := hcertinfo hd.1 hS1
         rcases hwr with hw | hw
         · exact absurd hw (by simp [Item.wr])
         · exact Or.inr ⟨hd.1, hw _ (Or.inr rfl)⟩

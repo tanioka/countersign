@@ -140,3 +140,12 @@ Lean の注意: `FI` の構成子が 28 を超えると、`_` つきの match(`F
 S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重かったが、T は小さいので走査が軽くなる。
 `certB_sound` は `WCert … (fun k => k < len ∧ k ∉ T)` を返す。`peep_validate.py` は T を出力する。
 結果: 199 関数・1214 文すべて Lean OK(全体時間は約30分から短縮)。`invOK` の O(n²) 走査は未最適化(残課題)。
+
+## cbz/cbnz・番地定数・sp の命令
+
+- `Item.cbzL (nz) (r) (l)`(cbz/cbnz)を Item に追加。分岐は `r = 0` の判定だけ(旗は読まない)。`Item.rd a = (a == r)` なので、
+  窓が a を読む分岐をまたぐ置き換えは証明書で拒否される。`window_sound`・`certB_sound` に cbzL の場合を追加(証明済み)。
+- `adrp xD, .LN` + `add xD, xD, :lo12:.LN` は 1 本の擬似命令にし、ラベルごとに別々の定数(`FI.movi`)にする。
+  **前提(TCB)**: 実際の番地はリンク後に決まる。検証は選んだ定数のもとで通るだけで、最適化が番地の値に依存しないことは証明していない。
+- sp はレジスタ 31 として扱う(`sub/add sp, sp, #N`・`mov xN, sp`・`mov sp, xN`)。`[sp, #N]` 経由のメモリはまだ未対応。
+- 結果: 実プログラム 210 関数・1265 文がすべて Lean OK(全体 7 分程度)。残る対象外 65 関数は主に浮動小数・SIMD、`str [sp,#N]`、`wfi`、`tbz`。
