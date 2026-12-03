@@ -301,15 +301,15 @@ def l_frame_check(lines, fn, cb, ct, sh=3, var=False):
         elif j == ibl[0]: out.append("I3.base (I2.bl (%d))" % (-j))
         else: out.append(tr(j))
     lst = lambda xs: "[" + ", ".join(str(x) for x in xs) + "]"
-    if var:
-        # 底が `cb` の後に変数 `n` を置く形: `lFrameV`(`lBaseV`)。`lT` の位置は底の要素が 1 つ多い定数の底と同じ大きさ
-        return "example : lFrameV %d %s %s (lT %d %s) = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), sh, lst(cb + [0]), ", ".join(out))
+    # 底の要素に変数 `n` を含む形: `cb` の `None` が変数(目印 `varMark = 2^64`。`ldr x0,[x29,#16]` で読む)
+    cb = [2 ** 64 if c is None else c for c in cb]
     return "example : lFrame %d %s %s (lT %d %s) = #[%s] := by decide +kernel\n" % (sh, lst(cb), lst(ct), sh, lst(cb), ", ".join(out))
 
 def l_prog_check(lines, cb, ct, n, sh=3):
     """実 asm 全体(`g` → `h` → `_.main` の並び)が `lProg`(`SirZL.lean`。`lProgFinal` の対象)と一致する。
 `g` は `l_frame_check`、`h` は `rec_caller_check`、`main` は `enter; mov x0,#n; bl h; ldp; ret` を 1 命令ずつ Lean の形へ移し、
 `bl` の距離は実 asm の並びから数える(`h → g` は g の命令数 + 26 戻り、`main → h` は 37 戻る)。上界の定数は `c = |cb| + |ct|`、積の係数は `k = |ct|`"""
+    cb = [2 ** 64 if c is None else c for c in cb]
     pos = {f: next(i for i, l in enumerate(lines) if l.strip() == f + ":") for f in ("g", "h", "_.main")}
     assert pos["g"] < pos["h"] < pos["_.main"], pos
     gtxt = l_frame_check(lines, "g", cb, ct, sh)
@@ -936,9 +936,11 @@ def main():
             rows.append(("reclframeL", cs, _dd + l_frame_check(srecL, "g", [7, 8], [5])))
             srecL2 = compile_src("g : n ?\n\tn < 1 : 3 4 9\n\t(g (n - 1))~ 1 2\nh : n ? ||g n||\nh 2\n", cs)
             rows.append(("reclframeL2", cs, _dd + l_frame_check(srecL2, "g", [3, 4, 9], [1, 2])))
-            # 底が変数を含む形 `7 n`(要素 `n` は `ldr x0,[x29,#16]` で読む)の `g` が `lFrameV`(`lBaseV`)と一致する
+            # 底が変数を含む形 `7 n`(要素 `n` は `ldr x0,[x29,#16]` で読む)の `g` が `lFrame sh [7, varMark] …` と一致する
             srecLV = compile_src("g : n ?\n\tn < 1 : 7 n\n\t(g (n - 1))~ 5\nh : n ? ||g n||\nh 2\n", cs)
-            rows.append(("reclframeLV", cs, _dd + l_frame_check(srecLV, "g", [7], [5], var=True)))
+            rows.append(("reclframeLV", cs, _dd + l_frame_check(srecLV, "g", [7, None], [5], var=True)))
+            # 実 asm 全体(`g` → `h` → `main`)も `lProg`(`lProgFinal`・`lProgTotal` の対象)と一致する
+            rows.append(("lprogLV", cs, _dd + l_prog_check(srecLV, [7, None], [5], 2)))
             # 末尾が 2 語(k = 2)の呼び元は、上界に積を取る 4 命令が入る形 `lCodeK c k 3 t`(c = |cb| + k = 5)。`lCallerK_ok`・`lFinalK` の対象
             _chk2 = rec_caller_check(srecL2, "h", 3)
             assert "hCodeG 3 t =" in _chk2

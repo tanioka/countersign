@@ -138,10 +138,11 @@ g : n ?
 
 `lProgG c sh cb ct blk n`(枠 ++ `lCodeG` ++ `main`、`n : Int` は任意)について、`lProgTotal` を証明した(標準公理のみ)。`main` から `h` を呼び、`wOf (ofInt n)·k + c < 2^40` なら `r0 = lcnt cb ct (wOf n)`、そうでなければ `r0 = 0` で `y.lr` へ戻る。`lProgG c sh cb ct (blkK k) n = lProg c k sh cb ct n`(`lProgG_blkK`)。前提は置き場の余地(成功側)と `sp ≤ 2^60`。これで `lProgFinal` は `|n| < 2^20` の特別な場合になる(別証明のまま残してある)。
 
-### 底が変数を含む形(`7 n`)の基礎(2026-12-03、`SirZL.lean`)
+### 底が変数を含む形(`7 n`)(2026-12-03、`SirZL.lean`、#226 の基礎 → 深さの帰納法まで通した)
 
-実 asm(`g : n ? n < 1 : 7 n / (g (n - 1))~ 5`)の底の枝は、定数の要素 `mov x0,#7` の後に変数の要素 `ldr x0,[x29,#16]`(`n`)を同じ `blockT` で書く。要素の命令が `movi` から `ldr` に変わるだけで、命令数・並びは同じ。
+実 asm(`g : n ? n < 1 : 7 n / (g (n - 1))~ 5`)の底の枝は、定数の要素 `mov x0,#7` の後に変数の要素 `ldr x0,[x29,#16]`(`n`)を同じ `blockT` で書く。命令の種類が `movi` → `ldr` に変わるだけで、命令数・並びは同じ。
 
-- `LIt.var cell`(`ldr x0,[cell]` + `blockT`)を足し、`lWrV_run`(`x.m cell = v` なら末尾が定数 `v.toInt` のときと同じ結果)・`lBuildV_ok`(`lBuildSc_ok` の変数入り版)・`lBaseV`・`lBaseV_ok`(`cs ++ [(x.m gN).toInt]` を書く)を証明した(標準公理のみ)。
-- `lBodyAllV`・`lFrameV`(`7 n` の `g` の全体)を定義し、実 asm と一致を照合した(`reclframeLV`、ascii・utf32)。`lBaseV_size`: 大きさは `lBase sh (cs ++ [0])` と同じ。
-- 未了(次の段): `lBodyBase`・`lHB`・`lKC`・`lK_all`・`lUniq`・`lEnv_on` を `lBodyAllV` へ通すこと。再帰の底では `x.m gN = 0`(引数が 0 に達する)なので内容は `cs ++ [0]`、負の入力では `cs ++ [V.toInt]`。`lBase` を使う箇所(約 33 か所)に底の枝を抽象する引数を足す機械的な改造になる。
+- 変数の要素は `cb` の中の目印 `varMark = 2^64`(64 ビットの定数としては現れず、`BitVec.ofInt 64 varMark = 0`)で表す。コードでは `LIt.ofC`(`varMark` なら `LIt.var gN` = `ldr x0,[gN]` + `blockT`、それ以外は `LIt.sc`)、内容では `substV cb v`(`varMark` を `gN` の値 `v` に置き換えた並び)。定数だけの底(`varMark` を含まない)では `substV cb v = cb`(`substV_id`)で、従来の定理はそのまま使える。
+- 証明した: `lWrC_run`(`x.m gN = v` なら、`varMark` を `v.toInt` に置いた定数のときと同じ結果)・`lBuildC_ok`・`lBase_ok`(内容 `substV cb (x.m gN).toInt`)・`lBase_notgt`・`lBodyBase`(内容 `lob sh (substV cb V.toInt) ct 0`)。再帰の底では引数が 0 に達するので `gN = 0`、`lob` の内容は `varMark` のままで同じ(`lbytes_substV0`・`lob_substV0`)。したがって `lHB_zero`・`lK_all` と、その上の `lFinal`・`lFinalK`・`lProgFinal`・`lProgFinal1`・`lCallerG_total`・`lProgTotal` は、`cb` が `varMark` を含んでいてもそのまま成り立つ。負の入力は `lHBV`(内容 `substV cb V.toInt`)・`lgN_call_ok` で、`n` 自身が像に入る。
+- 実例: `lProgFinal_7n`(`g` の底が `7 n` の全体、`h n = 2 + n`)。実 asm の `g` 全体・プログラム全体と一致を照合した(`reclframeLV`・`lprogLV`、ascii・utf32)。
+- 残る底の形: 字面だけで像のアドレスを返す形(`7 8` を `.Llist0` で返す形。コンパイラの `--no-opt` では出ない)。
