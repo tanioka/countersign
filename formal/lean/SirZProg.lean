@@ -329,18 +329,32 @@ theorem lrun_window_pc (W : List FI) (hp : ∀ i ∈ W, i.nb = true) (pre post :
   simp only [lrun]
   rw [fexec_pc _ hp', hf, hl]
 
+theorem inv_lrun (P : List Item) (Inv : FSt → Prop) (hIs : ∀ f, Inv f → Inv (lstep P f)) :
+    ∀ m f, Inv f → Inv (lrun P m f) := by
+  intro m
+  induction m with
+  | zero => intro f h; exact h
+  | succ m ih =>
+    intro f h
+    simp only [lrun]
+    by_cases hl : f.pc < P.length
+    · rw [if_pos hl]; exact ih _ (hIs f h)
+    · rw [if_neg hl]; exact h
+
 theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat → Prop)
+    (Inv Φ : FSt → Prop) (hIs : ∀ f, Inv f → Inv (lstep (pre ++ (W.map Item.ins ++ post)) f))
+    (hIΦ : ∀ f, Inv f → f.pc = pre.length → Φ f)
     (hpre : ∀ it ∈ pre, it.wf = true) (hpost : ∀ it ∈ post, it.wf = true)
     (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true) (hm : 0 < W.length)
-    (hwin : ∀ f g, DEqEx a f g → DEqEx a (fexec W f) (fexec W' g))
+    (hwin : ∀ f g, Φ f → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g))
     (hc : WCert pre post W a L S) (hS0 : S pre.length) :
-    ∀ n f f', WRel pre post W W' a L S f f' → (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc →
+    ∀ n f f', Inv f → WRel pre post W W' a L S f f' → (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc →
       ∃ n', (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f').pc ∧
         ObsEq L (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f') := by
   intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
-  intro f f' hR hend
+  intro f f' hInv hR hend
   have hlen : (pre ++ (W.map Item.ins ++ post)).length = pre.length + W.length + post.length := by simp; omega
   obtain ⟨hpc, hout, hst⟩ := hR
   by_cases hge : (pre ++ (W.map Item.ins ++ post)).length ≤ f.pc
@@ -365,7 +379,7 @@ theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Na
           rcases hst with hd | hd
           · exact deq_deqex a _ _ hd
           · exact hd.1
-        have hw := hwin f f' hde
+        have hw := hwin f f' (hIΦ f hInv hent) hde
         have hcS := hc _ hS0
         have hhole := hcS.2.2.1 rfl
         have hg1 : (fexec W f).pc = pre.length + W.length := by rw [fexec_pc W hW, hent]
@@ -375,7 +389,7 @@ theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Na
           · rw [hg2, hg1, phi_post _ _ _ _ (by omega)]; omega
           · rw [hg1]; exact hhole
         rw [e1] at hend ⊢
-        obtain ⟨n1, h1, h2⟩ := ih (n - W.length) (by omega) _ _ hR2 hend
+        obtain ⟨n1, h1, h2⟩ := ih (n - W.length) (by omega) _ _ (by have := inv_lrun _ Inv hIs W.length f hInv; rwa [show lrun (pre ++ (W.map Item.ins ++ post)) W.length f = fexec W f from by have := lrun_window W hW pre post 0 f _ rfl hent; simpa [lrun] using this] at this) hR2 hend
         refine ⟨W'.length + n1, ?_, ?_⟩
         · rw [lrun_window W' hW' pre post n1 f' _ rfl hf']; exact h1
         · rw [lrun_window W' hW' pre post n1 f' _ rfl hf']; exact h2
@@ -403,7 +417,7 @@ theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Na
         have e1 : lrun (pre ++ (W.map Item.ins ++ post)) (n1 + 1) f = lrun (pre ++ (W.map Item.ins ++ post)) n1 (lstep (pre ++ (W.map Item.ins ++ post)) f) := by
           simp only [lrun, hlt, dite_true]; rfl
         rw [e1] at hend ⊢
-        obtain ⟨n2, h1, h2⟩ := ih n1 (by omega) _ _ hstep hend
+        obtain ⟨n2, h1, h2⟩ := ih n1 (by omega) _ _ (hIs f hInv) hstep hend
         refine ⟨n2 + 1, ?_, ?_⟩
         · simp only [lrun, hlt', dite_true]; exact h1
         · simp only [lrun, hlt', dite_true]; exact h2
