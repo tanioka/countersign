@@ -1,0 +1,36 @@
+"""覗き穴最適化の翻訳検証(formal/lean/SirZCert.lean の `peepOK`)。
+sign_asm.py の最適化前(--no-peephole --no-opt)と覗き穴のみ(SIGN_OPT=0)の出力を関数ごとに窓へ分け、
+各窓を Lean の `peepOK ... := by decide` に検査させる。`peepOK` が真なら `peep_valid` により観測同値。
+未対応の命令を含む関数は検証の対象外(数を出す)。
+使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> python3 test_sirzpeep_lean.py"""
+import os, shutil, sys
+import peep_validate as V
+
+SRC = """f : a b ? a * 3 + b - 1
+g : a b ? a * b + a - b
+h : a ? a * 7 + a * 7
+f 4 5
+g 4 5
+h 3
+"""
+MUST = ["f"]
+
+def main():
+    lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+    if not lean:
+        if os.environ.get("SIRZ_REQUIRE_LEAN"): print("lean が無い"); return 1
+        print("lean が無いので飛ばす"); return 0
+    olean = os.environ.get("SIRZ_OLEAN")
+    if not olean: print("SIRZ_OLEAN が必要(SirZCert.olean のある場所)"); return 1
+    res = V.collect(SRC)
+    stmts, ok_fns = [], []
+    for f, (st, why) in res.items():
+        print(f, "検証" if why is None else why, len(st))
+        if why is None: stmts += st; ok_fns.append(f)
+    miss = [f for f in MUST if f not in ok_fns]
+    if miss: print("検証できなかった:", miss); return 1
+    ok, msg = V.run_lean(stmts, olean, lean)
+    print("Lean:", "OK(%d 文)" % len(stmts) if ok else "NG\n" + msg[:3000])
+    return 0 if ok else 1
+
+if __name__ == "__main__": sys.exit(main())

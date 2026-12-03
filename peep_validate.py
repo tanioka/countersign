@@ -251,3 +251,43 @@ def validate_function(pre_ls, post_ls):
             if progress: break
         if not progress: return stmts, "順序をつけられない窓(%d 個)" % len(todo)
     return stmts, None
+
+
+PREAMBLE = "import SirZCert\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+
+def run_lean(stmts, olean, lean=None):
+    """Lean に文を検査させる。(成功か, 出力)"""
+    lean = lean or LEAN
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(stmts))
+        r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=1800)
+    return r.returncode == 0, r.stdout + r.stderr
+
+def collect(src):
+    """ソース 1 つ → {関数名: (文の並び, 理由)}。最適化前 = --no-peephole --no-opt、後 = SIGN_OPT=0(覗き穴のみ)"""
+    pre = fn_bodies(compile_src(src, ["--no-peephole", "--no-opt"]))
+    post = fn_bodies(compile_src(src, [], {"SIGN_OPT": "0"}))
+    out = {}
+    for f in pre:
+        if f not in post: continue
+        b1, b2 = body_only(pre[f]), body_only(post[f])
+        if b1 is None or b2 is None: out[f] = ([], "本体なし"); continue
+        if b1 == b2: out[f] = ([], "変化なし"); continue
+        out[f] = validate_function(b1, b2)
+    return out
+
+if __name__ == "__main__":
+    import sys
+    olean = os.environ.get("SIRZ_OLEAN")
+    tot = {"検証": 0, "変化なし": 0, "未対応": 0}
+    allst = []
+    for path in sys.argv[1:]:
+        for f, (st, why) in collect(open(path).read()).items():
+            tag = "変化なし" if why == "変化なし" else ("検証" if why is None else "未対応")
+            tot[tag] += 1
+            if why is None: allst += st
+            print("%s %s: %s%s" % (os.path.basename(path), f, tag, "" if why in (None, "変化なし") else " (" + why + ")"))
+    print(tot, "文 %d" % len(allst))
+    if olean and LEAN and allst:
+        ok, msg = run_lean(allst, olean)
+        print("Lean:", "OK" if ok else "NG\n" + msg[:2000]); sys.exit(0 if ok else 1)
