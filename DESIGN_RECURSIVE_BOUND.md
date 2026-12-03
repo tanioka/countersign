@@ -124,3 +124,12 @@ g : n ?
 - **L の呼び元の一般化 `|ct| = k`(2026-12-03、`SirZL.lean`、sorry なし)**: 実 asm は末尾が 2 語以上のとき上界に積(`mov x10,#k; umulh x12,x9,x10; cbnz x12,.L16; mul x9,x9,x10`)を入れる(`c + n·k`、`c = |cb| + k`)。`lCodeK c k sh t`(35 命令)・`kblk_steps`(積の 4 命令)・`lTailK_ok`(和・上限の検査と `stkPreL`)・`lPrefixK_ok`・`lCallerK_ok`・`lFinalK` を証明(`k ≤ 2^15`・`n < 2^20`。積・和・上限の検査が通ることを示す)。実 asm の `reccallerL2` 行が `lCodeK 5 2 3 t` と一致。
 - **実 asm の並び全体 `lProgFinal`・`lProgFinal1`(2026-12-03)**: `g` → `h` → `_.main` の並び(`lProg`・`lProg1`。`h → g` の `bl` は `-(|g| + 26)`(`k = 1` は 22)、`main → h` は `-(35 + 2)`(`k = 1` は `-(31 + 2)`)。`main` の `enter; mov x0,#n; bl h; leave; ret`)を `lFr` ・`lCodeK`・`lMainC` で並べ、`main` から走らせると `x0 = |cb| + n·|ct|` で戻り元の `lr` へ戻る。`lprogL`・`lprogL2` 行が、実 asm 全体の命令列が `lProg1`・`lProg` と一致することを見る。
 - **自己呼びの `bl` の距離の照合(2026-12-03)**: これまで `l_frame_check`・`rec_frame_check` は `bl` の距離を任意(0)で比べていたので、模型の `lT`・`gT`・`bT` が実 asm の距離と一致することは見ていなかった(証明が実 asm に当たらない隙があった)。`l_frame_check` は実 asm の距離を数えて `lT` と一致させ、`selfblA`・`selfblB` 行で `gT`・`bT` が実測(ascii: -72・-77、utf32: -73・-78)と一致することを見る。
+
+### L の呼び出し側の全域化(lCallerG_total)
+
+`h` の前置部を積の枠 `blk`(`[]` か `blkK k`)について一般化し(`BlkSpec`: 通る側・`2^64` 超えで失敗側)、`lPrefixG_ok`/`lPrefixG_fail` と、全体の `lCallerG_total` を証明した(いずれも標準公理のみ)。
+
+- `wOf V * k + c < 2^40` なら `r0 = lcnt cb ct (wOf V)`(`V` が負なら `wOf V = 0`)。大きい引数も含む(`lK_all` は `v + 1 < 2^62` で足りる)。
+- そうでなければ(上界の検査 `.L16` へ落ちる、または積が `2^64` を越える)`r0 = 0` で戻り、`sp = r29`、スタックと `m` は呼び出し前と同じ。
+- 残る環境の仮定: 置き場が取れること(`hroom`、成功側のみ)と `x.sp ≤ 2^60`。`k ≥ 1`(再帰側の `ct` が空でない)。
+- `lCodeG c [] sh t = lCode c sh t`、`lCodeG c (blkK k) sh t = lCodeK c k sh t` を示した。
