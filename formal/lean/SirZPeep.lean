@@ -54,18 +54,21 @@ def FI.wr : FI → Nat → Bool
   | .str _ _, _ => false
   | .ldr d' _, d => d' == d
   | .neg d' _, d => d' == d
+  | .call _, d => decide (d < 19)
 
 /-- 窓に入れてよい命令: 分岐でも `str` でもない -/
 def FI.plain : FI → Bool
   | .bc _ _ => false
   | .b _ => false
   | .str _ _ => false
+  | .call _ => false
   | _ => true
 
 theorem fstep_r_frame (i : FI) (f : FSt) (d : Nat) (h : i.wr d = false) : (fstep i f).r d = f.r d := by
   cases i <;> simp_all [FI.wr, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
   all_goals (try (intro e; exact absurd e.symm ‹_›))
   all_goals (try (split <;> simp_all))
+  all_goals (try (intro hlt; omega))
 
 theorem fstep_m_frame (i : FI) (f : FSt) (h : i.plain = true) : (fstep i f).m = f.m := by
   cases i <;> simp_all [FI.plain, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
@@ -142,6 +145,13 @@ def FI.rd : FI → Nat → Bool
   | .str u _, x => u == x
   | .ldr _ _, _ => false
   | .neg _ u, x => u == x
+  | .call _, x => decide (x < 8)
+
+theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m WORLD = g.m WORLD) :
+    callmix id f = callmix id g := by
+  simp only [callmix]
+  rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide), h 4 (by decide), h 5 (by decide),
+    h 6 (by decide), h 7 (by decide), hm]
 
 /-- 読まない命令は、レジスタ a だけが違う 2 つの状態を、a だけが違う状態へ写す -/
 theorem step_deqex (i : FI) (a : Nat) (hr : i.rd a = false) (f g : FSt) (h : DEqEx a f g) :
@@ -158,6 +168,11 @@ theorem step_deqex (i : FI) (a : Nat) (hr : i.rd a = false) (f g : FSt) (h : DEq
     split
     · split <;> rfl
     · exact h1 j hj
+  | call id =>
+    have hcm : callmix id f = callmix id g := callmix_eq id f g (fun k hk => h1 k (by simp [FI.rd] at hr; omega)) (by rw [h2])
+    refine ⟨fun i hi => ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [fstep, FSt.flagsSub, hcm, h1 i hi]
+    all_goals simp [fstep, FSt.flagsSub, hcm, h2]
   | _ =>
   simp_all [FI.rd, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEqEx, FCond.holds]
   all_goals (try (intro i hi; split <;> simp_all))
@@ -265,6 +280,7 @@ def FI.subst (σ : Nat → Nat) : FI → FI
   | .str u k => .str (σ u) k
   | .ldr d k => .ldr d k
   | .neg d u => .neg d (σ u)
+  | .call id => .call id
 
 /-- A を B に置き換える -/
 def sig (A B : Nat) (x : Nat) : Nat := if x = A then B else x
@@ -285,7 +301,16 @@ theorem step_subst (A B : Nat) (hAB : B ≠ A) (i : FI) (hwA : i.wr A = false) (
   have sigA : sig A B A = B := by simp [sig]
   have symA : ∀ d, ¬ d = A → (A = d) = False := fun d h => eq_false (Ne.symm h)
   have symB : ∀ d, ¬ d = B → (B = d) = False := fun d h => eq_false (Ne.symm h)
-  cases i <;> (try simp only [FI.wr, beq_eq_false_iff_ne, ne_eq] at hwA hwB) <;> simp +contextual [hwA, hwB, sigA, symA, symB, hsig, hcond, sym, hA0, FI.wr, FI.subst, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEqEx, h2, h3, h4, h5, h6]
+  cases i
+  case call id =>
+    have hA19 : ¬ A < 19 := by simpa [FI.wr] using hwA
+    have hB19 : ¬ B < 19 := by simpa [FI.wr] using hwB
+    have hcm : callmix id g = callmix id h := callmix_eq id g h (fun k hk => h1 k (by omega)) (by rw [h2])
+    refine ⟨⟨fun i hi => ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+    · by_cases hl : i < 19 <;> simp [FI.subst, fstep, FSt.flagsSub, hcm, hl, h1 i hi]
+    all_goals simp [FI.subst, fstep, FSt.flagsSub, hcm, h2, hA19, hB19, he]
+  all_goals (try simp only [FI.wr, beq_eq_false_iff_ne, ne_eq] at hwA hwB)
+  all_goals simp +contextual [hwA, hwB, sigA, symA, symB, hsig, hcond, sym, hA0, FI.wr, FI.subst, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEqEx, h2, h3, h4, h5, h6]
   all_goals (try (simp +contextual [h1, he]))
   all_goals (try (intro i hi; split <;> simp [hr, h1 i hi]))
   all_goals (try (simp [hr]))
@@ -336,6 +361,7 @@ def FI.rename (σ : Nat → Nat) : FI → FI
   | .str u k => .str (σ u) k
   | .ldr d k => .ldr (σ d) k
   | .neg d u => .neg (σ d) (σ u)
+  | .call id => .call id
 
 /-- P4 の不変条件: A 以外は同じ、B を A の代わりに使った側は `h.r B = g.r A` -/
 def Inv4 (A B : Nat) (g h : FSt) : Prop :=
@@ -378,7 +404,7 @@ theorem inv4_str {A B : Nat} {g h : FSt} (hi : Inv4 A B g h) (k : Nat) (v v' : W
   exact ⟨h1, hB, by simp [h2], h3, h4, h5, h6⟩
 
 
-theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hrB : i.rd B = false) (hwB : i.wr B = false)
+theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI.call id) (hrB : i.rd B = false) (hwB : i.wr B = false)
     (g h : FSt) (hi : Inv4 A B g h) : Inv4 A B (fstep i g) (fstep (i.rename (sig A B)) h) := by
   have hr : ∀ x, x ≠ B → g.r x = h.r (sig A B x) := by
     intro x hx; unfold sig; by_cases e : x = A
@@ -387,7 +413,10 @@ theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hrB : i.rd B = false) 
   have hcond : ∀ c : FCond, c.holds g = c.holds h := by
     intro c; simp [FCond.holds, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, hi.2.2.2.2.2.2]
   have hp := inv4_pc hi (g.pc + 1) (h.pc + 1)
-  cases i <;> (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff] at hwB hrB) <;>
+  cases i
+  case call id => exact absurd rfl (hnc id)
+  all_goals (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff] at hwB hrB)
+  all_goals
     simp only [fstep, FI.rename]
   · exact inv4_set hp hAB _ hwB _ _ rfl
   · exact inv4_set hp hAB _ hwB _ _ (hr _ hrB)
@@ -419,7 +448,7 @@ theorem inv4_defset {A B : Nat} (hAB : B ≠ A) (f : FSt) (v : W) : Inv4 A B (f.
   · intro x hx1 hx2; simp [FSt.set, hx1, hx2]
   · simp [FSt.set, hAB, Ne.symm hAB]
 
-theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hrA : i.rd A = false) (hwA : i.wr A = true) (f : FSt) :
+theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI.call id) (hrA : i.rd A = false) (hwA : i.wr A = true) (f : FSt) :
     Inv4 A B (fstep i f) (fstep (i.rename (sig A B)) f) := by
   have hsig : ∀ u, u ≠ A → sig A B u = u := by intro u hu; simp [sig, hu]
   have sigA : sig A B A = B := by simp [sig]
@@ -445,22 +474,22 @@ theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hrA : i.rd A = false) (hw
   · simp only [fstep, FI.rename, sigA]; exact inv4_defset hAB _ _
   · simp only [fstep, FI.rename, sigA, hsig _ hrA]; exact inv4_defset hAB _ _
 
-theorem fexec_rename (A B : Nat) (hAB : B ≠ A) (w : List FI) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) :
+theorem fexec_rename (A B : Nat) (hAB : B ≠ A) (w : List FI) (hnc : ∀ i ∈ w, ∀ id, i ≠ FI.call id) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) :
     ∀ g h, Inv4 A B g h → Inv4 A B (fexec w g) (fexec (w.map (FI.rename (sig A B))) h) := by
   induction w with
   | nil => intro g h hi; exact hi
   | cons i l ih =>
     intro g h hi
-    exact ih (fun j hj => hr j (List.mem_cons_of_mem _ hj)) (fun j hj => hw j (List.mem_cons_of_mem _ hj)) _ _
-      (step_rename A B hAB i (hr i (List.mem_cons_self ..)) (hw i (List.mem_cons_self ..)) g h hi)
+    exact ih (fun j hj => hnc j (List.mem_cons_of_mem _ hj)) (fun j hj => hr j (List.mem_cons_of_mem _ hj)) (fun j hj => hw j (List.mem_cons_of_mem _ hj)) _ _
+      (step_rename A B hAB i (hnc i (List.mem_cons_self ..)) (hr i (List.mem_cons_self ..)) (hw i (List.mem_cons_self ..)) g h hi)
 
 /-- P4 定義の付け替え: `A を作る命令 i0; 窓; mov xB,xA` → `B を作る i0'; 窓'`(A を B に書き換え。窓は B を読まず書かない。
 i0 は A を読まない。i0 自身は B を読んでもよい)。A だけが違う -/
-theorem p4_retarget (A B : Nat) (hAB : B ≠ A) (i0 : FI) (hrA : i0.rd A = false) (hwA : i0.wr A = true)
-    (w : List FI) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) (f : FSt) :
+theorem p4_retarget (A B : Nat) (hAB : B ≠ A) (i0 : FI) (hnc0 : ∀ id, i0 ≠ FI.call id) (hrA : i0.rd A = false) (hwA : i0.wr A = true)
+    (w : List FI) (hncw : ∀ i ∈ w, ∀ id, i ≠ FI.call id) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) (f : FSt) :
     DEqEx A (fexec (i0 :: (w ++ [FI.mov B A])) f) (fexec ((i0 :: w).map (FI.rename (sig A B))) f) := by
-  have h0 := step_def A B hAB i0 hrA hwA f
-  have h1 := fexec_rename A B hAB w hr hw _ _ h0
+  have h0 := step_def A B hAB i0 hnc0 hrA hwA f
+  have h1 := fexec_rename A B hAB w hncw hr hw _ _ h0
   simp only [fexec, fexec_append, List.map_cons]
   generalize fexec w (fstep i0 f) = G at *
   generalize fexec (w.map (FI.rename (sig A B))) (fstep (i0.rename (sig A B)) f) = H at *

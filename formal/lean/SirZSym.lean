@@ -52,6 +52,14 @@ def SS.init : SS := { r := E.inp, m := E.memv, k := 0, a := E.cst 0, b := E.cst 
 def SS.set (s : SS) (d : Nat) (e : E) : SS := { s with r := fun i => if i = d then e else s.r i }
 def SS.fl (s : SS) (k : Nat) (a b : E) : SS := { s with k := k, a := a, b := b }
 
+/-- 呼びの出力のもと(`callmix` の式) -/
+def mixE (id : Nat) (s : SS) : E := (.add (.add (.add (.add (.add (.add (.add (.add (.add (.mul (s.r 0) (.cst (BitVec.ofNat 64 3))) (.mul (s.r 1) (.cst (BitVec.ofNat 64 5)))) (.mul (s.r 2) (.cst (BitVec.ofNat 64 7)))) (.mul (s.r 3) (.cst (BitVec.ofNat 64 11)))) (.mul (s.r 4) (.cst (BitVec.ofNat 64 13)))) (.mul (s.r 5) (.cst (BitVec.ofNat 64 17)))) (.mul (s.r 6) (.cst (BitVec.ofNat 64 19)))) (.mul (s.r 7) (.cst (BitVec.ofNat 64 23)))) (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 29)))) (.cst (BitVec.ofNat 64 id)))
+
+def symcall (id : Nat) (s : SS) : SS :=
+  { r := fun x => if x < 19 then .add (mixE id s) (.cst (BitVec.ofNat 64 x)) else s.r x,
+    m := fun k => if k = WORLD then .add (.mul (mixE id s) (.cst (BitVec.ofNat 64 31))) (.cst 1) else s.m k,
+    k := 1, a := .cst 0, b := .cst 0 }
+
 def symstep (i : FI) (s : SS) : SS :=
   match i with
   | .movz d => s.set d (.cst NICHE)
@@ -78,6 +86,7 @@ def symstep (i : FI) (s : SS) : SS :=
   | .bc _ _ => s
   | .b _ => s
   | .str u k => { s with m := fun i => if i = k then s.r u else s.m i }
+  | .call id => symcall id s
 
 def symrun : List FI → SS → SS
   | [], s => s
@@ -128,11 +137,29 @@ theorem sound_str {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (u k : Nat) (
   · subst e; simp [hv]
   · simp [e, hm k']
 
+theorem sound_call {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (id : Nat) :
+    Sound f0 (symcall id s) (fstep (FI.call id) f) := by
+  obtain ⟨hr, hm, hc⟩ := h
+  have hmx : eval f0 (mixE id s) = callmix id f := by
+    simp [mixE, callmix, eval, hr, hm WORLD]
+  refine ⟨fun x => ?_, fun k => ?_, fun c => ?_⟩
+  · by_cases hl : x < 19
+    · simp [fstep, symcall, eval, hmx, hl, FSt.flagsSub]
+    · simp [fstep, symcall, eval, hl, hr x, FSt.flagsSub]
+  · by_cases hl : k = WORLD
+    · simp [fstep, symcall, eval, hmx, hl, FSt.flagsSub]
+    · simp [fstep, symcall, eval, hl, hm k, FSt.flagsSub]
+  · simp [fstep, symcall, eval, fstate, FSt.flagsSub, FCond.holds]
+    try (cases c <;> rfl)
+
 theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp : i.nb = true) :
     Sound f0 (symstep i s) (fstep i f) := by
   have hr := h.1
   have hp1 := sound_pc h (f.pc + 1)
-  cases i <;> simp only [FI.nb] at hp <;> simp only [symstep, fstep]
+  cases i
+  case call id => exact sound_call h id
+  all_goals simp only [FI.nb] at hp
+  all_goals simp only [symstep, fstep]
   · exact sound_set hp1 _ _ _ rfl
   · exact sound_set hp1 _ _ _ (hr _)
   · exact sound_fsub hp1 _ _ _ _ (hr _) (hr _)
@@ -211,44 +238,40 @@ theorem eval_congr (a : Nat) (f g : FSt) (h : DEqEx a f g) : ∀ e : E, noA a e 
     rw [fstate_holds a f g h k, ihp h1, ihq h2, ihx h3, ihy h4]
 
 
-def FI.dest : FI → Option Nat
-  | .movz d => some d | .mov d _ => some d | .adds d _ _ => some d | .subs d _ _ => some d
-  | .addsI d _ _ => some d | .subsI d _ _ => some d | .add d _ _ => some d | .sub d _ _ => some d
-  | .addI d _ _ => some d | .subI d _ _ => some d | .mul d _ _ => some d | .smulh d _ _ => some d
-  | .sdiv d _ _ => some d | .msub d _ _ _ => some d | .csel d _ _ _ => some d | .movi d _ => some d
-  | .ldr d _ => some d | .neg d _ => some d
-  | _ => none
+def FI.dest : FI → List Nat
+  | .movz d => [d] | .mov d _ => [d] | .adds d _ _ => [d] | .subs d _ _ => [d]
+  | .addsI d _ _ => [d] | .subsI d _ _ => [d] | .add d _ _ => [d] | .sub d _ _ => [d]
+  | .addI d _ _ => [d] | .subI d _ _ => [d] | .mul d _ _ => [d] | .smulh d _ _ => [d]
+  | .sdiv d _ _ => [d] | .msub d _ _ _ => [d] | .csel d _ _ _ => [d] | .movi d _ => [d]
+  | .ldr d _ => [d] | .neg d _ => [d]
+  | .call _ => List.range 19
+  | _ => []
 
-def dests (W : List FI) : List Nat := W.filterMap FI.dest
+def dests (W : List FI) : List Nat := W.flatMap FI.dest
 
-theorem symstep_frame (i : FI) (s : SS) (x : Nat) (h : x ∉ (i.dest).toList) : (symstep i s).r x = s.r x := by
-  cases i <;> simp_all [FI.dest, symstep, SS.set, SS.fl, eq_comm]
+theorem symstep_frame (i : FI) (s : SS) (x : Nat) (h : x ∉ i.dest) : (symstep i s).r x = s.r x := by
+  cases i <;> simp_all [FI.dest, symstep, symcall, SS.set, SS.fl, eq_comm]
+  all_goals (try (intro hlt; omega))
 
 theorem symrun_frame (W : List FI) (x : Nat) (h : x ∉ dests W) : ∀ s : SS, (symrun W s).r x = s.r x := by
   induction W with
   | nil => intro s; rfl
   | cons i l ih =>
     intro s
-    simp only [dests, List.filterMap_cons] at h
-    have hx : x ∉ (i.dest).toList := by
-      intro hm; apply h; cases hd : i.dest with
-      | none => simp [hd] at hm
-      | some d => simp [hd] at hm ⊢; exact Or.inl hm
-    have hl : x ∉ dests l := by
-      intro hm; apply h; cases hd : i.dest <;> simp [hd]
-      · simpa [dests] using hm
-      · exact Or.inr (by simpa [dests] using hm)
+    simp only [dests, List.flatMap_cons, List.mem_append, not_or] at h
+    have hl : x ∉ dests l := h.2
     simp only [symrun]
-    rw [ih hl, symstep_frame i s x hx]
+    rw [ih hl, symstep_frame i s x h.1]
 
 def FI.store : FI → Option Nat
   | .str _ k => some k
+  | .call _ => some WORLD
   | _ => none
 
 def stores (W : List FI) : List Nat := W.filterMap FI.store
 
 theorem symstep_mframe (i : FI) (s : SS) (k : Nat) (h : k ∉ (i.store).toList) : (symstep i s).m k = s.m k := by
-  cases i <;> simp_all [FI.store, symstep, SS.set, SS.fl, eq_comm]
+  cases i <;> simp_all [FI.store, symstep, symcall, SS.set, SS.fl, eq_comm]
 
 theorem symrun_mframe (W : List FI) (k : Nat) (h : k ∉ stores W) : ∀ s : SS, (symrun W s).m k = s.m k := by
   induction W with
@@ -376,5 +399,11 @@ example : winOK 9 [FI.movi 9 7, FI.cmpR 1 9] [FI.cmpI 1 (BitVec.ofInt 64 7)] = t
 -- 間違った置き換えは通らない(x9 を後で使う・値が違う)
 example : winOK 9 [FI.movi 9 5, FI.sub 0 1 9] [FI.subI 0 1 (BitVec.ofInt 64 6)] = false := by decide
 example : winOK 9 [FI.mov 9 1, FI.add 0 9 2] [FI.add 0 9 2] = false := by decide
+
+-- 呼び: 呼びが上書きするレジスタ(x9)への事前の書き込みは消せる。呼びが読むレジスタ(x0)は消せない
+example : winOK 9 [FI.movi 9 1, FI.call 3] [FI.call 3] = true := by decide
+example : winOK 0 [FI.movi 0 1, FI.call 3] [FI.call 3] = false := by decide
+-- 呼びの先が違えば通らない
+example : winOK 9 [FI.call 3] [FI.call 4] = false := by decide
 
 end SirZF
