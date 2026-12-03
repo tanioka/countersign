@@ -66,6 +66,10 @@ inductive FI
   | subs (d a b : Nat)
   | addsI (d a : Nat) (n : W)          -- adds xd, xa, #n
   | subsI (d a : Nat) (n : W)          -- subs xd, xa, #n
+  | add (d a b : Nat)                  -- add xd, xa, xb(旗は変えない)
+  | sub (d a b : Nat)
+  | addI (d a : Nat) (n : W)           -- add xd, xa, #n(旗は変えない)
+  | subI (d a : Nat) (n : W)
   | mul (d a b : Nat)
   | smulh (d a b : Nat)
   | sdiv (d a b : Nat)
@@ -90,6 +94,10 @@ def fstep (i : FI) (s : FSt) : FSt :=
   | .subs d a b => (s'.set d (s.r a - s.r b)).flagsSub (s.r a) (s.r b)
   | .addsI d a n => (s'.set d (s.r a + n)).flagsAdd (s.r a) n
   | .subsI d a n => (s'.set d (s.r a - n)).flagsSub (s.r a) n
+  | .add d a b => s'.set d (s.r a + s.r b)
+  | .sub d a b => s'.set d (s.r a - s.r b)
+  | .addI d a n => s'.set d (s.r a + n)
+  | .subI d a n => s'.set d (s.r a - n)
   | .mul d a b => s'.set d (s.r a * s.r b)
   | .smulh d a b => s'.set d (smulh (s.r a) (s.r b))
   | .sdiv d a b => s'.set d (sdivW (s.r a) (s.r b))
