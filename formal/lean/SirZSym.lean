@@ -86,6 +86,8 @@ def symstep (i : FI) (s : SS) : SS :=
   | .bc _ _ => s
   | .b _ => s
   | .str u k => { s with m := fun i => if i = k then s.r u else s.m i }
+  | .pld d p sz => s.set d (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 37))) (.mul (s.r p) (.cst (BitVec.ofNat 64 41)))) (.cst (BitVec.ofNat 64 sz)))
+  | .pst v p sz => { s with m := fun k => if k = WORLD then .add (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 43))) (.mul (s.r p) (.cst (BitVec.ofNat 64 47)))) (.mul (s.r v) (.cst (BitVec.ofNat 64 53)))) (.cst (BitVec.ofNat 64 sz)) else s.m k }
   | .call id => symcall id s
 
 def symrun : List FI → SS → SS
@@ -152,12 +154,24 @@ theorem sound_call {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (id : Nat) :
   · simp [fstep, symcall, eval, fstate, FSt.flagsSub, FCond.holds]
     try (cases c <;> rfl)
 
+theorem sound_pst {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (v p sz : Nat) :
+    Sound f0 (symstep (FI.pst v p sz) s) (fstep (FI.pst v p sz) f) := by
+  obtain ⟨hr, hm, hc⟩ := h
+  refine ⟨hr, fun k => ?_, hc⟩
+  by_cases hl : k = WORLD
+  · simp [fstep, symstep, eval, hl, hm WORLD, hr p, hr v]
+  · simp [fstep, symstep, hl, hm k]
+
 theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp : i.nb = true) :
     Sound f0 (symstep i s) (fstep i f) := by
   have hr := h.1
   have hp1 := sound_pc h (f.pc + 1)
   cases i
   case call id => exact sound_call h id
+  case pst v p sz => exact sound_pst h v p sz
+  case pld d p sz =>
+    simp only [symstep, fstep]
+    exact sound_set hp1 _ _ _ (by simp [eval, hr p, h.2.1 WORLD])
   all_goals simp only [FI.nb] at hp
   all_goals simp only [symstep, fstep]
   · exact sound_set hp1 _ _ _ rfl
@@ -243,7 +257,7 @@ def FI.dest : FI → List Nat
   | .addsI d _ _ => [d] | .subsI d _ _ => [d] | .add d _ _ => [d] | .sub d _ _ => [d]
   | .addI d _ _ => [d] | .subI d _ _ => [d] | .mul d _ _ => [d] | .smulh d _ _ => [d]
   | .sdiv d _ _ => [d] | .msub d _ _ _ => [d] | .csel d _ _ _ => [d] | .movi d _ => [d]
-  | .ldr d _ => [d] | .neg d _ => [d]
+  | .ldr d _ => [d] | .neg d _ => [d] | .pld d _ _ => [d]
   | .call _ => List.range 19
   | _ => []
 
@@ -266,6 +280,7 @@ theorem symrun_frame (W : List FI) (x : Nat) (h : x ∉ dests W) : ∀ s : SS, (
 def FI.store : FI → Option Nat
   | .str _ k => some k
   | .call _ => some WORLD
+  | .pst _ _ _ => some WORLD
   | _ => none
 
 def stores (W : List FI) : List Nat := W.filterMap FI.store

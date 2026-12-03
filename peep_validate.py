@@ -115,6 +115,14 @@ def parse_ins(a):
     if m: d, u = map(int, m.groups()); return Op("FI.neg %d %d" % (d, u), [u], [d], sym=("neg", d, u))
     m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
     if m: d, k = map(int, m.groups()); return Op("FI.ldr %d %d" % (d, k), [], [d], sym=("ldr", d, k))
+    m = re.fullmatch(r"(ldr|ldrb) ([xw])(\d+), \[x(\d+)\]", a)
+    if m and int(m.group(4)) not in (29, 31):
+        d, p = int(m.group(3)), int(m.group(4)); sz = 1 if m.group(1) == "ldrb" else (8 if m.group(2) == "x" else 4)
+        return Op("FI.pld %d %d %d" % (d, p, sz), [p], [d], sym=("pld", d, p, sz))
+    m = re.fullmatch(r"(str|strb) ([xw])(\d+), \[x(\d+)\]", a)
+    if m and int(m.group(4)) not in (29, 31):
+        v, p = int(m.group(3)), int(m.group(4)); sz = 1 if m.group(1) == "strb" else (8 if m.group(2) == "x" else 4)
+        return Op("FI.pst %d %d %d" % (v, p, sz), [v, p], [], sym=("pst", v, p, sz), store=WORLD)
     m = re.fullmatch(r"bl ([\w.$]+)", a)
     if m:
         cid = CALLID.setdefault(m.group(1), len(CALLID) + 1)
@@ -156,6 +164,10 @@ def sym_run(ops, facts=()):
         elif t == "neg": r[s[1]] = ("sub", ("cst", 0), R(s[2]))
         elif t == "ldr": r[s[1]] = Mm(s[2])
         elif t == "str": mem[s[2]] = R(s[1])
+        elif t == "pld":
+            r[s[1]] = ("add", ("add", ("mul", Mm(WORLD), ("cst", 37)), ("mul", R(s[2]), ("cst", 41))), ("cst", s[3]))
+        elif t == "pst":
+            mem[WORLD] = ("add", ("add", ("add", ("mul", Mm(WORLD), ("cst", 43)), ("mul", R(s[2]), ("cst", 47))), ("mul", R(s[1]), ("cst", 53))), ("cst", s[3]))
         elif t == "call":
             mix = ("mix", s[1], tuple(R(i) for i in range(8)), Mm(WORLD))
             for x in range(19): r[x] = ("add", mix, ("cst", x))
@@ -335,12 +347,19 @@ def validate_function(pre_ls, post_ls):
 PREAMBLE = "import SirZCert\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 def run_lean(stmts, olean, lean=None):
-    """Lean に文を検査させる。(成功か, 出力)"""
+    """Lean に文を検査させる(文を分けて並列に)。(成功か, 出力)"""
+    import concurrent.futures
     lean = lean or LEAN
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(stmts))
-        r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=1800)
-    return r.returncode == 0, r.stdout + r.stderr
+    nw = max(1, min(os.cpu_count() or 1, 8))
+    chunks = [stmts[i::nw] for i in range(nw) if stmts[i::nw]]
+    def one(ch):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(ch))
+            r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=3000)
+        return r.returncode == 0, r.stdout + r.stderr
+    with concurrent.futures.ThreadPoolExecutor(len(chunks) or 1) as ex:
+        res = list(ex.map(one, chunks))
+    return all(ok for ok, _ in res), "".join(m for ok, m in res if not ok)
 
 def collect(src):
     """ソース 1 つ → {関数名: (文の並び, 理由)}。最適化前 = --no-peephole --no-opt、後 = SIGN_OPT=0(覗き穴のみ)。

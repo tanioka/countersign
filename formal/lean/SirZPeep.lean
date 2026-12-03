@@ -54,13 +54,23 @@ def FI.wr : FI → Nat → Bool
   | .str _ _, _ => false
   | .ldr d' _, d => d' == d
   | .neg d' _, d => d' == d
+  | .pld d' _ _, d => d' == d
+  | .pst _ _ _, _ => false
   | .call _, d => decide (d < 19)
+
+/-- 呼び・ポインタ経由の読み書きではない命令(P4 の補題はこれに限る) -/
+def FI.noext : FI → Bool
+  | .call _ => false
+  | .pld _ _ _ => false
+  | .pst _ _ _ => false
+  | _ => true
 
 /-- 窓に入れてよい命令: 分岐でも `str` でもない -/
 def FI.plain : FI → Bool
   | .bc _ _ => false
   | .b _ => false
   | .str _ _ => false
+  | .pst _ _ _ => false
   | .call _ => false
   | _ => true
 
@@ -145,6 +155,8 @@ def FI.rd : FI → Nat → Bool
   | .str u _, x => u == x
   | .ldr _ _, _ => false
   | .neg _ u, x => u == x
+  | .pld _ q _, x => q == x
+  | .pst u q _, x => u == x || q == x
   | .call _, x => decide (x < 8)
 
 theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m WORLD = g.m WORLD) :
@@ -280,6 +292,8 @@ def FI.subst (σ : Nat → Nat) : FI → FI
   | .str u k => .str (σ u) k
   | .ldr d k => .ldr d k
   | .neg d u => .neg d (σ u)
+  | .pld d q sz => .pld d (σ q) sz
+  | .pst u q sz => .pst (σ u) (σ q) sz
   | .call id => .call id
 
 /-- A を B に置き換える -/
@@ -361,6 +375,8 @@ def FI.rename (σ : Nat → Nat) : FI → FI
   | .str u k => .str (σ u) k
   | .ldr d k => .ldr (σ d) k
   | .neg d u => .neg (σ d) (σ u)
+  | .pld d q sz => .pld (σ d) (σ q) sz
+  | .pst u q sz => .pst (σ u) (σ q) sz
   | .call id => .call id
 
 /-- P4 の不変条件: A 以外は同じ、B を A の代わりに使った側は `h.r B = g.r A` -/
@@ -404,7 +420,7 @@ theorem inv4_str {A B : Nat} {g h : FSt} (hi : Inv4 A B g h) (k : Nat) (v v' : W
   exact ⟨h1, hB, by simp [h2], h3, h4, h5, h6⟩
 
 
-theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI.call id) (hrB : i.rd B = false) (hwB : i.wr B = false)
+theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : i.noext = true) (hrB : i.rd B = false) (hwB : i.wr B = false)
     (g h : FSt) (hi : Inv4 A B g h) : Inv4 A B (fstep i g) (fstep (i.rename (sig A B)) h) := by
   have hr : ∀ x, x ≠ B → g.r x = h.r (sig A B x) := by
     intro x hx; unfold sig; by_cases e : x = A
@@ -414,7 +430,9 @@ theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI
     intro c; simp [FCond.holds, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, hi.2.2.2.2.2.2]
   have hp := inv4_pc hi (g.pc + 1) (h.pc + 1)
   cases i
-  case call id => exact absurd rfl (hnc id)
+  case call id => simp [FI.noext] at hnc
+  case pld d q sz => simp [FI.noext] at hnc
+  case pst u q sz => simp [FI.noext] at hnc
   all_goals (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff] at hwB hrB)
   all_goals
     simp only [fstep, FI.rename]
@@ -448,12 +466,12 @@ theorem inv4_defset {A B : Nat} (hAB : B ≠ A) (f : FSt) (v : W) : Inv4 A B (f.
   · intro x hx1 hx2; simp [FSt.set, hx1, hx2]
   · simp [FSt.set, hAB, Ne.symm hAB]
 
-theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI.call id) (hrA : i.rd A = false) (hwA : i.wr A = true) (f : FSt) :
+theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : i.noext = true) (hrA : i.rd A = false) (hwA : i.wr A = true) (f : FSt) :
     Inv4 A B (fstep i f) (fstep (i.rename (sig A B)) f) := by
   have hsig : ∀ u, u ≠ A → sig A B u = u := by intro u hu; simp [sig, hu]
   have sigA : sig A B A = B := by simp [sig]
   cases i <;> simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff, beq_iff_eq] at hwA hrA <;>
-    try (exfalso; simp_all; done)
+    try (exfalso; simp_all [FI.noext]; done)
   all_goals (try obtain rfl := hwA)
   · simp only [fstep, FI.rename, sigA]; exact inv4_defset hAB _ _
   · simp only [fstep, FI.rename, sigA, hsig _ hrA]; exact inv4_defset hAB _ _
@@ -474,7 +492,7 @@ theorem step_def (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : ∀ id, i ≠ FI.ca
   · simp only [fstep, FI.rename, sigA]; exact inv4_defset hAB _ _
   · simp only [fstep, FI.rename, sigA, hsig _ hrA]; exact inv4_defset hAB _ _
 
-theorem fexec_rename (A B : Nat) (hAB : B ≠ A) (w : List FI) (hnc : ∀ i ∈ w, ∀ id, i ≠ FI.call id) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) :
+theorem fexec_rename (A B : Nat) (hAB : B ≠ A) (w : List FI) (hnc : ∀ i ∈ w, i.noext = true) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) :
     ∀ g h, Inv4 A B g h → Inv4 A B (fexec w g) (fexec (w.map (FI.rename (sig A B))) h) := by
   induction w with
   | nil => intro g h hi; exact hi
@@ -485,8 +503,8 @@ theorem fexec_rename (A B : Nat) (hAB : B ≠ A) (w : List FI) (hnc : ∀ i ∈ 
 
 /-- P4 定義の付け替え: `A を作る命令 i0; 窓; mov xB,xA` → `B を作る i0'; 窓'`(A を B に書き換え。窓は B を読まず書かない。
 i0 は A を読まない。i0 自身は B を読んでもよい)。A だけが違う -/
-theorem p4_retarget (A B : Nat) (hAB : B ≠ A) (i0 : FI) (hnc0 : ∀ id, i0 ≠ FI.call id) (hrA : i0.rd A = false) (hwA : i0.wr A = true)
-    (w : List FI) (hncw : ∀ i ∈ w, ∀ id, i ≠ FI.call id) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) (f : FSt) :
+theorem p4_retarget (A B : Nat) (hAB : B ≠ A) (i0 : FI) (hnc0 : i0.noext = true) (hrA : i0.rd A = false) (hwA : i0.wr A = true)
+    (w : List FI) (hncw : ∀ i ∈ w, i.noext = true) (hr : ∀ i ∈ w, i.rd B = false) (hw : ∀ i ∈ w, i.wr B = false) (f : FSt) :
     DEqEx A (fexec (i0 :: (w ++ [FI.mov B A])) f) (fexec ((i0 :: w).map (FI.rename (sig A B))) f) := by
   have h0 := step_def A B hAB i0 hnc0 hrA hwA f
   have h1 := fexec_rename A B hAB w hncw hr hw _ _ h0
