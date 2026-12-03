@@ -50,6 +50,8 @@ def body_only(ls):
 class Op:
     def __init__(s, fi, rd, wr, kind="ins", **kw): s.fi = fi; s.rd = set(rd); s.wr = set(wr); s.kind = kind; s.__dict__.update(kw)
 
+ADDR = {}
+
 def parse(ls, labs=None):
     if labs is None: labs = {}
     def lab(n):
@@ -75,6 +77,13 @@ def parse(ls, labs=None):
         if m and m.group(1) in CONDS: ops.append(Op(None, [], [], "bcL", c=CONDS[m.group(1)], n=lab(m.group(2)))); continue
         m = re.fullmatch(r"b (\S+)", a)
         if m: ops.append(Op(None, [], [], "bL", n=lab(m.group(1)))); continue
+        m = re.fullmatch(r"(cbz|cbnz) x(\d+), (\S+)", a)
+        if m: ops.append(Op(None, [int(m.group(2))], [], "cbzL", nz=(m.group(1) == "cbnz"), r=int(m.group(2)), n=lab(m.group(3)))); continue
+        m = re.fullmatch(r"adrpadd x(\d+), (\.L\w+)", a)
+        if m:                               # adrp + add :lo12: の対は、ラベルごとの別々の定数(リンク後の番地の代わり)にする
+            d = int(m.group(1)); v = ADDR.setdefault(m.group(2), 0x10000000 + 0x1000 * (len(ADDR) + 1))
+            kc.pop(d, None)
+            ops.append(Op("FI.movi %d (%d)" % (d, v), [], [d], sym=("movi", d, v))); continue
         o = parse_ins(a)
         if o is None: return None
         for d in o.wr: kc.pop(d, None)
@@ -85,6 +94,12 @@ def parse_ins(a):
     R = lambda x: int(x[1:])
     m = re.fullmatch(r"movz x(\d+), #0x8000, lsl #48", a)
     if m: return Op("FI.movz %s" % m.group(1), [], [int(m.group(1))], sym=("movz", int(m.group(1))))
+    m = re.fullmatch(r"(sub|add) sp, sp, #(\d+)", a)
+    if m: o = m.group(1); n = int(m.group(2)); return Op("FI.%sI 31 31 (BitVec.ofInt 64 %d)" % (o, n), [31], [31], sym=(o + "I", 31, 31, n))
+    m = re.fullmatch(r"mov x(\d+), sp", a)
+    if m and m.group(1) != "29": d = int(m.group(1)); return Op("FI.mov %d 31" % d, [31], [d], sym=("mov", d, 31))
+    m = re.fullmatch(r"mov sp, x(\d+)", a)
+    if m: u = int(m.group(1)); return Op("FI.mov 31 %d" % u, [u], [31], sym=("mov", 31, u))
     m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
     if m: d, u = map(int, m.groups()); return Op("FI.mov %d %d" % (d, u), [u], [d], sym=("mov", d, u))
     m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
@@ -280,6 +295,7 @@ def item_succ(P, k, labidx):
     o = P[k]
     if o.kind == "bcL": return [labidx.get(o.n, len(P)), k + 1]
     if o.kind == "bL": return [labidx.get(o.n, len(P))]
+    if o.kind == "cbzL": return [labidx.get(o.n, len(P)), k + 1]
     return [k + 1]
 
 def find_cert(P, n0, m, a):
@@ -308,13 +324,25 @@ def lean_item(o):
     if o.kind == "ins": return "Item.ins (%s)" % o.fi
     if o.kind == "lab": return "Item.lab %d" % o.n
     if o.kind == "bcL": return "Item.bcL FCond.%s %d" % (o.c, o.n)
+    if o.kind == "cbzL": return "Item.cbzL %s %d %d" % ("true" if o.nz else "false", o.r, o.n)
     return "Item.bL %d" % o.n
 
 def lean_list(ops, ins_only=False):
     return "[" + ", ".join(("(%s)" % o.fi) if ins_only else "(%s)" % lean_item(o) for o in ops) + "]"
 
+def fuse_adrp(ls):
+    """`adrp xD, .LN` と直後の `add xD, xD, :lo12:.LN` を 1 行の擬似命令 `adrpadd xD, .LN` にする(対でなければそのまま)"""
+    out = []; i = 0
+    while i < len(ls):
+        m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", ls[i])
+        if m and i + 1 < len(ls) and re.fullmatch(r"add x%s, x%s, :lo12:%s" % (m.group(1), m.group(1), re.escape(m.group(2))), ls[i + 1]):
+            out.append("adrpadd x%s, %s" % (m.group(1), m.group(2))); i += 2
+        else: out.append(ls[i]); i += 1
+    return out
+
 def split_regions(pre_ls, post_ls, labs):
     """差分を『単位』の並びに分ける。変わらない命令は 1 命令ずつ、変わった部分は 1 塊(前の並び・後の並び)。None なら扱えない命令がある"""
+    pre_ls, post_ls = fuse_adrp(pre_ls), fuse_adrp(post_ls)
     a, b = parse(pre_ls, labs), parse(post_ls, labs)
     if a is None or b is None: return None
     pa, pb = a[0], b[0]
