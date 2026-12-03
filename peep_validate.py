@@ -51,6 +51,7 @@ class Op:
     def __init__(s, fi, rd, wr, kind="ins", **kw): s.fi = fi; s.rd = set(rd); s.wr = set(wr); s.kind = kind; s.__dict__.update(kw)
 
 ADDR = {}
+MAXP = 400                                  # 検査する列(前+窓+後)の最大長
 
 def parse(ls, labs=None):
     if labs is None: labs = {}
@@ -145,6 +146,16 @@ def parse_ins(a):
     m = re.fullmatch(r"(str|strb) ([xw])(\d+), \[x(\d+)\]", a)
     if m and int(m.group(4)) not in (29, 31):
         v, p = int(m.group(3)), int(m.group(4)); sz = 1 if m.group(1) == "strb" else (8 if m.group(2) == "x" else 4)
+        return Op("FI.pst %d %d %d" % (v, p, sz), [v, p], [], sym=("pst", v, p, sz), store=WORLD)
+    m = re.fullmatch(r"(ldr|ldrb) ([xw])(\d+), \[(x\d+|sp), #(\d+)\]", a)
+    if m and m.group(4) != "x29":       # オフセットつき: sz に 16*オフセットを足して (世界, 番地, オフセット) ごとに別の値にする
+        d = int(m.group(3)); p = 31 if m.group(4) == "sp" else int(m.group(4)[1:]); off = int(m.group(5))
+        sz = (1 if m.group(1) == "ldrb" else (8 if m.group(2) == "x" else 4)) + 16 * off
+        return Op("FI.pld %d %d %d" % (d, p, sz), [p], [d], sym=("pld", d, p, sz))
+    m = re.fullmatch(r"(str|strb) ([xw])(\d+), \[(x\d+|sp), #(\d+)\]", a)
+    if m and m.group(4) != "x29":
+        v = int(m.group(3)); p = 31 if m.group(4) == "sp" else int(m.group(4)[1:]); off = int(m.group(5))
+        sz = (1 if m.group(1) == "strb" else (8 if m.group(2) == "x" else 4)) + 16 * off
         return Op("FI.pst %d %d %d" % (v, p, sz), [v, p], [], sym=("pst", v, p, sz), store=WORLD)
     m = re.fullmatch(r"bl ([\w.$]+)", a)
     if m:
@@ -396,6 +407,7 @@ def validate_function(pre_ls, post_ls):
                             fac = Fm[len(pre)]
                         else: fac = []
                         if not win_ok(a_, W, W2, fac): continue
+                        if len(P) > MAXP: continue          # 大きすぎる窓は Lean のカーネルがメモリを使い切るので対象外
                         S = find_cert(P, len(pre), len(W), a_)
                         if S is None: continue
                         if use_f:
