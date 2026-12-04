@@ -203,3 +203,7 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 - `lidx_bElim`: 任意のラベル m について `psiB (lidx 旧 m) = lidx 新 m`。`rb_step`: `b L` の位置以外は 1 歩が 1 歩に対応(6 種の項目)。`b L` は新では 0 歩(空回り `rb_stutter`)。
 - `bElim_sound`: 前向き(旧が止まれば新も止まる)と逆向き(新が止まれば旧も止まる)の両方で、止まった状態は pc 以外が全部等しい(`DEq`)。検査器 `bElimOK`(全項目が壊れていない・`pre` に `L` が無い)と `bElimOK_valid`。
 - `peep_validate.py` が窓 `[bL] → []` で直後が `lab L` のとき `bElimOK` の文を出す。`backoff.sn` の `wait_ms` が検証に入った(265 関数)。残りの対象外は 13 関数(分岐の反転 `b.c L0; b L1; L0:`、`mov xN; cbz xN` → `cbz`、基本ブロックをまたぐ複写伝播、未対応命令 1)。
+
+## 分岐を含む窓その 2: `mov xd, xs; cbz xd, L` → `cbz xs, L`(`SirZBr.lean`)
+
+2 段に分ける。(1) `cbz` の operand を xd から xs に替える(`mov xd, xs` は残す): `cbzSubOK`/`cbzSub_run`。cbz はラベルではないので、そこへ着くのは直前の `mov` の直後だけ(`lidx_cp_ne`: ラベルの位置は cbz の位置にならない)。そこでは xd = xs が成り立つ(不変量)ので、前後のプログラム(同じ長さ)の実行は pc も含めて完全に一致する(`lrun` が等しい)。(2) 残った `mov xd, xs` の除去(xd が以後読まれない)は既存の `peepOK`。`peep_validate.py` が窓 `[mov d s; cbz d] → [cbz s]` を (1)+(2) に分けて検査する。`suika_flat.sn` の 6 関数が検証に入った(271 関数)。残りの対象外は 7 関数(分岐の反転、基本ブロックをまたぐ複写伝播、未対応命令)。
