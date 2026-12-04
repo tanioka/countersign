@@ -412,7 +412,11 @@ def validate_function(pre_ls, post_ls):
                             rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))}
                             N = [p for p in Fs[len(pre)] if p[0] != a_ and p[0] in rd_]
                             if not N: continue
-                            Fm = min_facts(P, len(pre), N)
+                            Fm = None
+                            for sub in [[p] for p in N] + ([N] if len(N) > 1 else []):    # 1 つの事実で足りるものから試す(余計な事実は証明を壊すことがある)
+                                Fm = min_facts(P, len(pre), sub)
+                                if Fm is not None and win_ok(a_, W, W2, Fm[len(pre)]): break
+                                Fm = None
                             if Fm is None: continue
                             fac = Fm[len(pre)]
                         else: fac = []
@@ -435,7 +439,7 @@ def validate_function(pre_ls, post_ls):
                 if done: progress = True; break
             if progress: break
         if not progress:
-            FAILS.extend([segs[i][1], segs[i][2]] for i in todo)
+            FAILS.extend([segs[i][1], segs[i][2], cur_prog(segs, i), cur_prog(segs[i + 1:])] for i in todo)
             return stmts, "順序をつけられない窓(%d 個)" % len(todo)
     return stmts, None
 
