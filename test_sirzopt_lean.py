@@ -6,6 +6,7 @@ import glob, os, shutil, sys
 import peep_validate as V
 
 MIN_REAL = 12
+STAGE = os.environ.get("SIRZ_OPT_STAGE", "dce")          # 検証する段(dce・avail)
 SUBSET = ["backoff.sn", "n2.sn", "n3.sn", "fib_bench.sn", "animate.sn", "draw_circle.sn"]      # 既定は CI の時間のための部分集合。全部は SIRZ_OPT_ALL=1(約 1 時間、148 関数・1555 文)
 
 def main():
@@ -19,12 +20,12 @@ def main():
     files = sys.argv[1:] or (sorted(glob.glob(os.path.join(here, "*.sn"))) if os.environ.get("SIRZ_OPT_ALL") else [os.path.join(here, f) for f in SUBSET])
     stmts = []; nok = nskip = 0
     for p in files:
-        try: r = V.collect_dce(open(p).read())
+        try: r = V.collect_dce(open(p).read(), STAGE)
         except BaseException: continue
         for f, (st, why) in r.items():
             if why is None: stmts += st; nok += 1
             else: nskip += 1; print("対象外", os.path.basename(p), f, why)
-    print("dce 段: 検証 %d 関数、対象外 %d 関数、文 %d" % (nok, nskip, len(stmts)))
+    print("%s 段: 検証 %d 関数、対象外 %d 関数、文 %d" % (STAGE, nok, nskip, len(stmts)))
     if not sys.argv[1:] and not os.environ.get("SIRZ_OPT_ALL") and nok < MIN_REAL: print("検証できた関数が少ない"); return 1
     ok, msg = V.run_lean(stmts, olean, lean)
     print("Lean:", "OK" if ok else "NG\n" + msg[:3000])
