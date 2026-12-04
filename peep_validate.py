@@ -187,7 +187,8 @@ def parse_ins(a):
 # ---- 記号実行の鏡(Lean の `symrun`・`winOK` と同じ)。窓ごとの a の選び・証明書 S の計算に使う。最後に決めるのは Lean の `decide` ----
 M64 = 1 << 64
 CB = 4000000000          # 事実の第 2 成分が CB 以上なら定数 (j - CB)(Lean の `CB`・`FSt.fv`)
-fterm = lambda j: ("cst", j - CB) if j >= CB else ("memv", j)
+CB2 = CB + (1 << 64)     # 事実の第 2 成分が CB2 以上ならレジスタ j - CB2(レジスタ = レジスタ。Lean の `CB2`)
+fterm = lambda j: ("inp", j - CB2) if j >= CB2 else (("cst", j - CB) if j >= CB else ("memv", j))
 WORLD = 1000000
 CALLID = {}         # 呼び先の名前 → 番号(Lean の `FI.call id`)
 
@@ -257,19 +258,43 @@ def win_ok(a, W, W2, facts=()):
         if t != t2 or uses_a(t, a): return False
     return True
 
+def _kept(o, p):
+    return p[0] not in o.wr and getattr(o, "store", None) != p[1] and (p[1] < CB2 or (p[1] - CB2) not in o.wr)
+
+def out_why(o, fs):
+    """Lean の outF の鏡: 命令 o を実行した後に成り立つ事実 → それを導くのに使う fs の事実の集合(最小のものを 1 つ選ぶ)。
+    生成される事実(根拠が空 or fs の 1 つ)を先に、そうでなければ保たれる事実(自分自身)"""
+    if o.kind != "ins": return {p: frozenset([p]) for p in fs}
+    out = {}
+    t = o.sym[0]
+    if t == "str":
+        x, j = o.sym[1], o.sym[2]
+        if j < CB:
+            out[(x, j)] = frozenset()
+            for q in fs:
+                if q[0] == x and q[1] >= CB2: out.setdefault((q[1] - CB2, j), frozenset([q]))
+    elif t == "ldr":
+        if o.sym[2] < CB: out[(o.sym[1], o.sym[2])] = frozenset()
+    elif t == "movi":
+        out[(o.sym[1], CB + o.sym[2] % M64)] = frozenset()
+    elif t == "mov" and o.sym[1] != o.sym[2]:
+        d, y = o.sym[1], o.sym[2]
+        out[(d, CB2 + y)] = frozenset(); out[(y, CB2 + d)] = frozenset()
+        for q in fs:
+            if q[0] == y: out.setdefault((d, q[1]), frozenset([q]))
+        for q in fs:
+            if q[1] >= CB2 and q[1] - CB2 == y and q[0] != d:
+                out.setdefault((q[0], CB2 + d), frozenset([q])); out.setdefault((d, CB2 + q[0]), frozenset([q]))
+    for p in fs:
+        if _kept(o, p): out.setdefault(p, frozenset([p]))
+    return out
+
 def out_facts(o, fs):
     """Lean の outF の鏡: 命令 o を実行した後に成り立つ事実(fs は事実の集合)"""
-    if o.kind != "ins": return set(fs)
-    kept = {p for p in fs if p[0] not in o.wr and getattr(o, "store", None) != p[1]}
-    t = o.sym[0]
-    if t == "str": return kept | {(o.sym[1], o.sym[2])}
-    if t == "ldr": return kept | {(o.sym[1], o.sym[2])}
-    if t == "movi": return kept | {(o.sym[1], CB + o.sym[2] % M64)}
-    if t == "mov": return kept | {(o.sym[1], p[1]) for p in fs if p[0] == o.sym[2]}
-    return kept
+    return set(out_why(o, fs))
 
 def facts_for(P):
-    """各 pc の入口で成り立つ『レジスタ = 枠』の事実(前向きの最大不動点)。0 番は空。Lean の invOK を満たす"""
+    """各 pc の入口で成り立つ事実(『レジスタ = 枠・定数・レジスタ』)の前向きの最大不動点。0 番は空。Lean の invOK を満たす"""
     n = len(P)
     labidx = {}
     for i, o in enumerate(P):
@@ -280,6 +305,7 @@ def facts_for(P):
     slots = {j for _, j in uni} | {CB + o.sym[2] % M64 for o in P if o.kind == "ins" and o.sym[0] == "movi"}
     regs = {x for o in P for x in (o.wr | o.rd)} | {x for x, _ in uni}
     uni = {(x, j) for x in regs for j in slots}
+    uni |= {(x, CB2 + y) for x in regs for y in regs if x != y}
     F = [set(uni) for _ in range(n + 1)]
     F[0] = set()
     ch = True
@@ -292,30 +318,27 @@ def facts_for(P):
                     F[s2] &= out; ch = True
     return [sorted(F[k]) for k in range(n)]
 
-def min_facts(P, n0, N):
+def min_facts(P, n0, N, Fmax=None):
     """窓の入口 n0 で N が成り立つのに必要な最小の事実(後ろ向きに伝える)。0 番に事実が要る(= 証明できない)なら None。
     Lean の invOK(各辺 Fs[s] ⊆ out(Fs[k]))を満たす最小の Fs を作るので、検査が小さくて済む"""
     n = len(P)
     labidx = {}
     for i, o in enumerate(P):
         if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
+    if Fmax is None: Fmax = facts_for(P)
     F = [set() for _ in range(n + 1)]
     F[n0] = set(N)
     ch = True
     while ch:
         ch = False
         for k in range(n):
-            o = P[k]; need = set()
+            why = out_why(P[k], set(Fmax[k]))
+            need = set()
             for s2 in item_succ(P, k, labidx):
                 if s2 >= n: continue
                 for p in F[s2]:
-                    if o.kind != "ins": need.add(p); continue
-                    t = o.sym[0]
-                    if t in ("str", "ldr") and p == (o.sym[1], o.sym[2]): continue          # この命令が作る事実
-                    if t == "movi" and p == (o.sym[1], CB + o.sym[2] % M64): continue
-                    if t == "mov" and p[0] == o.sym[1]: need.add((o.sym[2], p[1])); continue
-                    if p[0] in o.wr or getattr(o, "store", None) == p[1]: return None      # 壊される
-                    need.add(p)
+                    if p not in why: return None
+                    need |= why[p]
             if not need <= F[k]: F[k] |= need; ch = True
     if F[0]: return None
     return [sorted(F[k]) for k in range(n)]
@@ -505,15 +528,15 @@ def validate_function(pre_ls, post_ls):
                         if use_f:
                             if Fs is None: Fs = facts_for(P)
                             rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))}
-                            N = [p for p in Fs[len(pre)] if p[0] != a_ and p[0] in rd_]
+                            N = [p for p in Fs[len(pre)] if p[0] != a_ and p[1] != CB2 + a_ and p[0] in rd_]
                             if not N: continue
                             Fm = None
                             for sub in [[p] for p in N] + ([N] if len(N) > 1 else []):    # 1 つの事実で足りるものから試す(余計な事実は証明を壊すことがある)
-                                Fm = min_facts(P, len(pre), sub)
-                                if Fm is not None and win_ok(a_, W, W2, Fm[len(pre)]): break
+                                Fm = min_facts(P, len(pre), sub, Fs)
+                                if Fm is not None and win_ok(a_, W, W2, [p for p in Fm[len(pre)] if p[0] != a_ and p[1] != CB2 + a_]): break
                                 Fm = None
                             if Fm is None: continue
-                            fac = Fm[len(pre)]
+                            fac = [p for p in Fm[len(pre)] if p[0] != a_ and p[1] != CB2 + a_]
                         else: fac = []
                         if not win_ok(a_, W, W2, fac): continue
                         if len(P) > MAXP: continue          # 大きすぎる窓は Lean のカーネルがメモリを使い切るので対象外
@@ -608,7 +631,7 @@ if __name__ == "__main__":
         print("Lean:", "OK" if ok else "NG\n" + msg[:2000]); sys.exit(0 if ok else 1)
 
 
-def collect_dce(src):
+def collect_dce(src, stage="dce"):
     """sign_opt の dce 段(`avail` の後の列 → `dce` の後の列)だけを検証する。{関数名: (文の並び, 理由)}。
     他の段(avail・promote・licm・並べ替え)は未対応なので、この関数は 1 本の鎖の検証ではなく、dce の各段の検証。"""
     import sign_opt as SO
@@ -616,10 +639,10 @@ def collect_dce(src):
     try: compile_src(src, [])
     finally: trs, SO.STAGE[0] = SO.STAGE[0], None
     OBS[0] = 18
-    try: return _collect_dce(trs)
+    try: return _collect_dce(trs, stage)
     finally: OBS[0] = 12
 
-def _collect_dce(trs):
+def _collect_dce(trs, stage="dce"):
     out = {}
     for tr in trs:
         try: names = [n for n in fn_bodies(tr[0][1]) if not n.startswith(".L")]
@@ -627,7 +650,7 @@ def _collect_dce(trs):
         if len(names) != 1: continue
         f = names[0]; stmts, why = [], None; n_st = 0
         for (n0, a), (n1, b) in zip(tr, tr[1:]):
-            if n1 != "dce" or a == b: continue
+            if n1 != stage or a == b: continue
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
             st, why = validate_function(xa, xb)
