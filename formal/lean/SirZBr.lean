@@ -944,4 +944,76 @@ theorem extOK_valid (A : List Item) (x : Nat) (E : List Item) (h : extOK A x E =
     intro f h; refine ⟨?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiE; simp
   exact ⟨fun n f h => re_fwd A E x hwf hE n f f (hR f h), fun n' f h => re_rev A E x hwf hE n' f f (hR f h)⟩
 
+/-! ## 事実つきの `cbz` の読み替え(avail)
+
+入口で `r = r'`(事実 `(r, CB2 + r')`)が成り立つなら、`cbz xr, L` を `cbz xr', L` に替えても実行は(旗・レジスタ・枠・pc まで)同じ。 -/
+
+def cbzSubFOK (pre post : List Item) (nz : Bool) (r r' l : Nat) (Fs : List (List Fact)) : Bool :=
+  wfB pre && wfB post && decide (r < SL) && (Fs.getD pre.length []).contains (r, CB2 + r') &&
+    invOK (pre ++ (Item.cbzL nz r l :: post)) Fs
+
+theorem sw_get (pre post : List Item) (x y : Item) (i : Nat) (h : i ≠ pre.length) :
+    (pre ++ (x :: post))[i]? = (pre ++ (y :: post))[i]? := by
+  by_cases hi : i < pre.length
+  · rw [List.getElem?_append_left hi, List.getElem?_append_left hi]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+    have : i - pre.length = (i - pre.length - 1) + 1 := by omega
+    rw [this]; simp
+
+theorem sw_lidx (pre post : List Item) (x y : Item) (hx : ∀ l, x.isLab l = false) (hy : ∀ l, y.isLab l = false) (l : Nat) :
+    lidx (pre ++ (x :: post)) l = lidx (pre ++ (y :: post)) l := by
+  unfold lidx
+  rw [List.findIdx_append, List.findIdx_append]
+  simp [List.findIdx_cons, hx, hy]
+
+theorem cbzSubF_run (pre post : List Item) (nz : Bool) (r r' l : Nat) (Fs : List (List Fact))
+    (h : cbzSubFOK pre post nz r r' l Fs = true) :
+    ∀ n f, f.pc = 0 → lrun (pre ++ (Item.cbzL nz r l :: post)) n f = lrun (pre ++ (Item.cbzL nz r' l :: post)) n f := by
+  simp only [cbzSubFOK, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨hpre, hpost⟩, hrl⟩, hfact⟩, hinv⟩ := h
+  have hrl' : r < SL := by simpa using hrl
+  have hwf : ∀ it ∈ pre ++ (Item.cbzL nz r l :: post), it.wf = true := by
+    intro it hit
+    simp only [List.mem_append, List.mem_cons] at hit
+    rcases hit with h1 | h1 | h1
+    · exact List.all_eq_true.mp hpre it h1
+    · subst h1; rfl
+    · exact List.all_eq_true.mp hpost it h1
+  have hlen : (pre ++ (Item.cbzL nz r l :: post)).length = (pre ++ (Item.cbzL nz r' l :: post)).length := by simp
+  have hI := invF_step _ Fs hwf hinv
+  have key : ∀ n f, InvF (pre ++ (Item.cbzL nz r l :: post)) Fs f →
+      lrun (pre ++ (Item.cbzL nz r l :: post)) n f = lrun (pre ++ (Item.cbzL nz r' l :: post)) n f := by
+    intro n
+    induction n with
+    | zero => intro f _; rfl
+    | succ n ih =>
+      intro f hf
+      have hs : lstep (pre ++ (Item.cbzL nz r l :: post)) f = lstep (pre ++ (Item.cbzL nz r' l :: post)) f := by
+        have hl : ∀ m, lidx (pre ++ (Item.cbzL nz r l :: post)) m = lidx (pre ++ (Item.cbzL nz r' l :: post)) m :=
+          fun m => sw_lidx pre post _ _ (fun _ => rfl) (fun _ => rfl) m
+        by_cases hp : f.pc = pre.length
+        · have hlt : f.pc < (pre ++ (Item.cbzL nz r l :: post)).length := by simp [hp]
+          have e := hf hlt
+          have hm : (r, CB2 + r') ∈ Fs.getD f.pc [] := by rw [hp]; exact List.contains_iff_mem.mp hfact
+          have e2 := e _ hm
+          simp only [fv_reg, fl_reg _ _ hrl'] at e2
+          have g1 : (pre ++ (Item.cbzL nz r l :: post))[f.pc]? = some (Item.cbzL nz r l) := by
+            rw [hp, List.getElem?_append_right (by omega)]; simp
+          have g2 : (pre ++ (Item.cbzL nz r' l :: post))[f.pc]? = some (Item.cbzL nz r' l) := by
+            rw [hp, List.getElem?_append_right (by omega)]; simp
+          unfold lstep; rw [g1, g2]; simp only []; rw [e2, hl l]
+        · unfold lstep; rw [sw_get pre post _ (Item.cbzL nz r' l) f.pc hp]; simp only [hl]
+      by_cases hc : f.pc < (pre ++ (Item.cbzL nz r l :: post)).length
+      · have hc' : f.pc < (pre ++ (Item.cbzL nz r' l :: post)).length := by rw [← hlen]; exact hc
+        simp only [lrun, hc, hc', ite_true]
+        rw [← hs]; exact ih _ (hI f hf)
+      · have hc' : ¬ f.pc < (pre ++ (Item.cbzL nz r' l :: post)).length := by rw [← hlen]; exact hc
+        simp only [lrun, hc, hc', ite_false]
+  intro n f hf
+  apply key
+  intro _ p hp
+  have := (Bool.and_eq_true_iff.mp hinv).1
+  simp only [hf, List.isEmpty_iff] at this hp
+  rw [this] at hp; simp at hp
+
 end SirZF

@@ -333,42 +333,84 @@ theorem fv_reg (f : FSt) (z : Nat) : f.fv (CB2 + z) = f.r z := by
   have h2 : ¬ (CB2 + z < CB2) := by omega
   simp [FSt.fv, h1, h2]
 
-/-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x の値 = 枠 j の値(または定数)」を入れた初期の記号の状態 -/
-def SS.initF (fs : List (Nat × Nat)) : SS :=
-  { SS.init with r := fun x => match fs.find? (fun p => p.1 == x) with
-      | some p => if p.2 < CB then E.memv p.2 else if p.2 < CB2 then E.cst (BitVec.ofNat 64 (p.2 - CB)) else E.inp (p.2 - CB2)
-      | none => E.inp x }
+/-- 事実の第 1 成分 `x`: `x < SL` ならレジスタ x、そうでなければ枠 `x - SL`(枠 = 定数/レジスタ/枠の事実。avail のデッドストア・定数の枠) -/
+def SL : Nat := 1000
+def FSt.fl (f : FSt) (x : Nat) : W := if x < SL then f.r x else f.m (x - SL)
 
-theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.r p.1 = f0.fv p.2) :
+theorem fl_reg (f : FSt) (x : Nat) (h : x < SL) : f.fl x = f.r x := by simp [FSt.fl, h]
+theorem fl_slot (f : FSt) (k : Nat) : f.fl (SL + k) = f.m k := by
+  have : ¬ (SL + k < SL) := by omega
+  simp [FSt.fl, this]
+
+/-- 事実の第 2 成分に対応する記号の式 -/
+def fvE (j : Nat) : E := if j < CB then E.memv j else if j < CB2 then E.cst (BitVec.ofNat 64 (j - CB)) else E.inp (j - CB2)
+
+theorem eval_fvE (f0 : FSt) (j : Nat) : eval f0 (fvE j) = f0.fv j := by
+  unfold fvE FSt.fv
+  by_cases hc : j < CB
+  · simp [hc, eval]
+  · by_cases hc2 : j < CB2
+    · simp [hc, hc2, eval]
+    · simp [hc, hc2, eval]
+
+theorem noA_fvE (a j : Nat) (h : j ≠ CB2 + a) : noA a (fvE j) = true := by
+  unfold fvE
+  by_cases hc : j < CB
+  · simp [hc, noA]
+  · by_cases hc2 : j < CB2
+    · simp [hc, hc2, noA]
+    · simp only [hc, hc2, ite_false, noA, bne_iff_ne, ne_eq]; omega
+
+/-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x(`x ≥ SL` なら枠 x − SL)の値 = 枠 j の値(または定数・レジスタ)」を入れた初期の記号の状態 -/
+def SS.initF (fs : List (Nat × Nat)) : SS :=
+  { SS.init with
+    r := fun x => if x < SL then (match fs.find? (fun p => p.1 == x) with | some p => fvE p.2 | none => E.inp x) else E.inp x
+    m := fun k => match fs.find? (fun p => p.1 == SL + k) with | some p => fvE p.2 | none => E.memv k }
+
+theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.fl p.1 = f0.fv p.2) :
     Sound f0 (SS.initF fs) f0 := by
-  refine ⟨fun x => ?_, fun k => rfl, fun c => rfl⟩
-  simp only [SS.initF]
-  cases hf : fs.find? (fun p => p.1 == x) with
-  | none => rfl
-  | some p =>
-    have h1 := List.mem_of_find?_eq_some hf
-    have h2 := List.find?_some hf
-    simp only [beq_iff_eq] at h2
-    have h3 := h p h1
-    rw [h2] at h3
-    simp only [FSt.fv] at h3
-    by_cases hc : p.2 < CB
-    · simp only [hc, ite_true, eval] at h3 ⊢; first | exact h3 | exact h3.symm
-    · by_cases hc2 : p.2 < CB2
-      · simp only [hc, hc2, ite_true, ite_false, eval] at h3 ⊢; first | exact h3 | exact h3.symm
-      · simp only [hc, hc2, ite_false, eval] at h3 ⊢; first | exact h3 | exact h3.symm
+  refine ⟨fun x => ?_, fun k => ?_, fun c => rfl⟩
+  · simp only [SS.initF]
+    by_cases hx : x < SL
+    · simp only [hx, ite_true]
+      cases hf : fs.find? (fun p => p.1 == x) with
+      | none => rfl
+      | some p =>
+        have h1 := List.mem_of_find?_eq_some hf
+        have h2 := List.find?_some hf
+        simp only [beq_iff_eq] at h2
+        have h3 := h p h1
+        rw [h2] at h3
+        simp only [FSt.fl, hx, ite_true] at h3
+        rw [eval_fvE]; exact h3
+    · simp only [hx, ite_false, eval]
+  · simp only [SS.initF]
+    cases hf : fs.find? (fun p => p.1 == SL + k) with
+    | none => rfl
+    | some p =>
+      have h1 := List.mem_of_find?_eq_some hf
+      have h2 := List.find?_some hf
+      simp only [beq_iff_eq] at h2
+      have h3 := h p h1
+      rw [h2] at h3
+      have hx : ¬ (SL + k < SL) := by omega
+      simp only [FSt.fl, hx, ite_false, Nat.add_sub_cancel_left] at h3
+      rw [eval_fvE]; exact h3
 
 theorem noA_initF (fs : List (Nat × Nat)) (a x : Nat) (hx : x ≠ a) (hfa : ∀ p ∈ fs, p.2 ≠ CB2 + a) : noA a ((SS.initF fs).r x) = true := by
   simp only [SS.initF]
-  cases hf : fs.find? (fun p => p.1 == x) with
-  | none => simp [noA, hx]
-  | some p =>
-    have h1 := hfa p (List.mem_of_find?_eq_some hf)
-    by_cases hc : p.2 < CB
-    · simp [noA, hc]
-    · by_cases hc2 : p.2 < CB2
-      · simp [noA, hc, hc2]
-      · simp only [hc, hc2, ite_false, noA, bne_iff_ne, ne_eq]; omega
+  by_cases hs : x < SL
+  · simp only [hs, ite_true]
+    cases hf : fs.find? (fun p => p.1 == x) with
+    | none => simp [noA, hx]
+    | some p => exact noA_fvE a _ (hfa p (List.mem_of_find?_eq_some hf))
+  · simp [hs, noA, hx]
+
+theorem noA_initFm (fs : List (Nat × Nat)) (a k : Nat) (hfa : ∀ p ∈ fs, p.2 ≠ CB2 + a) : noA a ((SS.initF fs).m k) = true := by
+  simp only [SS.initF]
+  cases hf : fs.find? (fun p => p.1 == SL + k) with
+  | none => simp [noA]
+  | some p => exact noA_fvE a _ (hfa p (List.mem_of_find?_eq_some hf))
 
 /-- 事実つきの窓の検査: `fs` は入口で成り立つ事実(`a` についての事実は入れない) -/
 def winOKF (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) : Bool :=
@@ -387,11 +429,15 @@ theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
 
 /-- 窓の検査器の健全性: 検査を通れば、`a` だけが違う入力に対して `a` だけが違う出力 -/
 theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
-    (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ p.2 ≠ CB2 + a ∧ f.r p.1 = f.fv p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
+    (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ p.2 ≠ CB2 + a ∧ f.fl p.1 = f.fv p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
   intro f g hfs hd
   have hfa : ∀ p ∈ fs, p.2 ≠ CB2 + a := fun p hp => (hfs p hp).2.1
-  have hgs : ∀ p ∈ fs, g.r p.1 = g.fv p.2 := fun p hp => by
-    rw [← hd.1 p.1 (hfs p hp).1]
+  have hgs : ∀ p ∈ fs, g.fl p.1 = g.fv p.2 := fun p hp => by
+    have e1 : g.fl p.1 = f.fl p.1 := by
+      unfold FSt.fl
+      by_cases hs : p.1 < SL
+      · simp only [hs, ite_true]; exact (hd.1 _ (hfs p hp).1).symm
+      · simp only [hs, ite_false]; rw [hd.2.1]
     have : g.fv p.2 = f.fv p.2 := by
       by_cases h1 : p.2 < CB
       · simp [FSt.fv, h1, hd.2.1]
@@ -400,7 +446,7 @@ theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : �
         · have := hfa p hp
           simp only [FSt.fv, h1, h2, ite_false]
           exact (hd.1 _ (by omega)).symm
-    rw [this]; exact (hfs p hp).2.2
+    rw [e1, this]; exact (hfs p hp).2.2
   have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2.2))
   have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs)
   generalize hs : symrun W (SS.initF fs) = s at hf
@@ -430,7 +476,7 @@ theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : �
       have e2 := symrun_mframe W' k h2 (SS.initF fs)
       rw [hs] at e1; rw [hs'] at e2
       rw [e1, e2]
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, noA_initFm fs a k hfa⟩
   have hfl : ∀ c : FCond, c.holds (fexec W f) = c.holds (fexec W' g) := by
     intro c
     rw [hf.2.2 c, hg.2.2 c, hk, ha, hb]
