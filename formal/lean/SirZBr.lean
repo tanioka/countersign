@@ -949,7 +949,7 @@ theorem extOK_valid (A : List Item) (x : Nat) (E : List Item) (h : extOK A x E =
 入口で `r = r'`(事実 `(r, CB2 + r')`)が成り立つなら、`cbz xr, L` を `cbz xr', L` に替えても実行は(旗・レジスタ・枠・pc まで)同じ。 -/
 
 def cbzSubFOK (pre post : List Item) (nz : Bool) (r r' l : Nat) (Fs : List (List Fact)) : Bool :=
-  wfB pre && wfB post && (Fs.getD pre.length []).contains (r, CB2 + r') &&
+  wfB pre && wfB post && decide (r < SL) && (Fs.getD pre.length []).contains (r, CB2 + r') &&
     invOK (pre ++ (Item.cbzL nz r l :: post)) Fs
 
 theorem sw_get (pre post : List Item) (x y : Item) (i : Nat) (h : i ≠ pre.length) :
@@ -970,7 +970,8 @@ theorem cbzSubF_run (pre post : List Item) (nz : Bool) (r r' l : Nat) (Fs : List
     (h : cbzSubFOK pre post nz r r' l Fs = true) :
     ∀ n f, f.pc = 0 → lrun (pre ++ (Item.cbzL nz r l :: post)) n f = lrun (pre ++ (Item.cbzL nz r' l :: post)) n f := by
   simp only [cbzSubFOK, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨hpre, hpost⟩, hfact⟩, hinv⟩ := h
+  obtain ⟨⟨⟨⟨hpre, hpost⟩, hrl⟩, hfact⟩, hinv⟩ := h
+  have hrl' : r < SL := by simpa using hrl
   have hwf : ∀ it ∈ pre ++ (Item.cbzL nz r l :: post), it.wf = true := by
     intro it hit
     simp only [List.mem_append, List.mem_cons] at hit
@@ -995,7 +996,7 @@ theorem cbzSubF_run (pre post : List Item) (nz : Bool) (r r' l : Nat) (Fs : List
           have e := hf hlt
           have hm : (r, CB2 + r') ∈ Fs.getD f.pc [] := by rw [hp]; exact List.contains_iff_mem.mp hfact
           have e2 := e _ hm
-          simp only [fv_reg] at e2
+          simp only [fv_reg, fl_reg _ _ hrl'] at e2
           have g1 : (pre ++ (Item.cbzL nz r l :: post))[f.pc]? = some (Item.cbzL nz r l) := by
             rw [hp, List.getElem?_append_right (by omega)]; simp
           have g2 : (pre ++ (Item.cbzL nz r' l :: post))[f.pc]? = some (Item.cbzL nz r' l) := by
