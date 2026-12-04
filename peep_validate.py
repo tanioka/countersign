@@ -417,6 +417,16 @@ def validate_function(pre_ls, post_ls):
                         segs.insert(i + 1, ["eq", [c1], [c1], "old"])
                         todo[:] = [t + 1 if t > i else t for t in todo]
                         progress = True; break
+            # 分岐の反転 `b.c L0; b L1; L0:` → `b.!c L1; L0:`(SirZBr.lean の invBrOK)
+            if [o.kind for o in segs[i][1]] == ["bcL", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"]:
+                NEG = {"eq": "ne", "ne": "eq", "cs": "cc", "cc": "cs", "mi": "pl", "pl": "mi", "vs": "vc", "vc": "vs",
+                       "hi": "ls", "ls": "hi", "ge": "lt", "lt": "ge", "gt": "le", "le": "gt"}
+                b0, b1, b2 = segs[i][1][0], segs[i][1][1], segs[i][2][0]
+                pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:])
+                if NEG.get(b0.c) == b2.c and b2.n == b1.n and post_ and post_[0].kind == "lab" and post_[0].n == b0.n \
+                        and not any(o.kind == "lab" and o.n == b0.n for o in pre_) and len(pre_) + len(post_) + 2 <= MAXP:
+                    stmts.append("example : invBrOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_[1:]), b0.n))
+                    segs[i][3] = "new"; todo.remove(i); progress = True; break
             # `b L; L:` の除去(窓が分岐を含む: SirZBr.lean の bElimOK)
             if [o.kind for o in segs[i][1]] == ["bL"] and not segs[i][2]:
                 pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); l_ = segs[i][1][0].n
