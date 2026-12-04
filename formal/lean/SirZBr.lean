@@ -380,4 +380,348 @@ theorem cbzSubOK_valid (A B : List Item) (r r' : Nat) (nz : Bool) (l : Nat) (h :
   · intro it hit; unfold cbzSubOK at h; exact List.all_eq_true.mp h it hit
   · intro h0; omega
 
+/-! ## 分岐を含む窓その 3: 分岐の反転 `b.c L0; b L1; L0:` → `b.!c L1; L0:` -/
+
+def FCond.neg : FCond → FCond
+  | .eq => .ne | .ne => .eq | .cs => .cc | .cc => .cs | .mi => .pl | .pl => .mi
+  | .vs => .vc | .vc => .vs | .hi => .ls | .ls => .hi | .ge => .lt | .lt => .ge
+  | .gt => .le | .le => .gt
+
+theorem holds_neg (c : FCond) (s : FSt) : c.neg.holds s = !c.holds s := by
+  cases c <;> simp [FCond.neg, FCond.holds] <;> cases s.n <;> cases s.v <;> simp
+
+def OI (pre post' : List Item) (c : FCond) (l0 l1 : Nat) : List Item :=
+  pre ++ (Item.bcL c l0 :: Item.bL l1 :: Item.lab l0 :: post')
+def NI (pre post' : List Item) (c : FCond) (l0 l1 : Nat) : List Item :=
+  pre ++ (Item.bcL c.neg l1 :: Item.lab l0 :: post')
+
+theorem lidx_inv (pre post' : List Item) (c : FCond) (l0 l1 : Nat) (_hpre : ∀ x ∈ pre, x.isLab l0 = false) (m : Nat) :
+    psiB pre.length (lidx (OI pre post' c l0 l1) m) = lidx (NI pre post' c l0 l1) m := by
+  unfold OI NI
+  by_cases h : ∃ x ∈ pre, x.isLab m = true
+  · rw [lidx_append_left _ _ _ h, lidx_append_left _ _ _ h]
+    have : lidx pre m < pre.length := by unfold lidx; rw [List.findIdx_lt_length]; exact h
+    unfold psiB; split <;> omega
+  · have h' : ∀ x ∈ pre, x.isLab m = false := by
+      intro x hx; cases e : x.isLab m
+      · rfl
+      · exact absurd ⟨x, hx, e⟩ h
+    rw [lidx_append_right _ _ _ h', lidx_append_right _ _ _ h']
+    have e1 : lidx (Item.bcL c l0 :: Item.bL l1 :: Item.lab l0 :: post') m = lidx (Item.lab l0 :: post') m + 2 := by
+      unfold lidx; simp [List.findIdx_cons, Item.isLab]
+    have e2 : lidx (Item.bcL c.neg l1 :: Item.lab l0 :: post') m = lidx (Item.lab l0 :: post') m + 1 := by
+      unfold lidx; simp [List.findIdx_cons, Item.isLab]
+    rw [e1, e2]; unfold psiB; split <;> omega
+
+theorem lidx_inv_l0 (pre post' : List Item) (c : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false) :
+    lidx (OI pre post' c l0 l1) l0 = pre.length + 2 := by
+  unfold OI; rw [lidx_append_right _ _ _ hpre]; unfold lidx; simp [List.findIdx_cons, Item.isLab]
+
+theorem lidx_inv_l0N (pre post' : List Item) (c : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false) :
+    lidx (NI pre post' c l0 l1) l0 = pre.length + 1 := by
+  unfold NI; rw [lidx_append_right _ _ _ hpre]; unfold lidx; simp [List.findIdx_cons, Item.isLab]
+
+theorem ri_item (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hwf : ∀ it ∈ pre ++ post', it.wf = true) (f g : FSt)
+    (hR : RB pre.length f g) (hlt : f.pc < (OI pre post' c0 l0 l1).length) (hne : f.pc ≠ pre.length)
+    (hne2 : f.pc ≠ pre.length + 1) :
+    ∃ it, (OI pre post' c0 l0 l1)[f.pc]? = some it ∧ (NI pre post' c0 l0 l1)[g.pc]? = some it ∧ it.wf = true := by
+  have hg := hR.1
+  unfold OI NI at *
+  by_cases hp : f.pc < pre.length
+  · have e : g.pc = f.pc := by rw [hg]; unfold psiB; simp; omega
+    have hl : pre[f.pc]? = some pre[f.pc] := List.getElem?_eq_getElem hp
+    refine ⟨pre[f.pc], ?_, ?_, hwf _ (List.mem_append_left _ (List.getElem_mem hp))⟩
+    · rw [List.getElem?_append_left hp]; exact hl
+    · rw [e, List.getElem?_append_left hp]; exact hl
+  · have e : g.pc = f.pc - 1 := by rw [hg]; unfold psiB; split <;> omega
+    have hlt' : f.pc - 2 - pre.length < (Item.lab l0 :: post').length := by
+      simp at hlt ⊢; omega
+    have hl : f.pc - pre.length = (f.pc - 2 - pre.length) + 2 := by omega
+    have hl2 : g.pc - pre.length = (f.pc - 2 - pre.length) + 1 := by omega
+    refine ⟨(Item.lab l0 :: post')[f.pc - 2 - pre.length], ?_, ?_, ?_⟩
+    · rw [List.getElem?_append_right (by omega), hl, List.getElem?_cons_succ, List.getElem?_cons_succ,
+        List.getElem?_eq_getElem hlt']
+    · rw [List.getElem?_append_right (by omega), hl2, List.getElem?_cons_succ, List.getElem?_eq_getElem hlt']
+    · have hm := List.getElem_mem hlt'
+      simp only [List.mem_cons] at hm
+      rcases hm with h | h
+      · rw [h]; rfl
+      · exact hwf _ (List.mem_append_right _ h)
+
+theorem ri_step (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false)
+    (hwf : ∀ it ∈ pre ++ post', it.wf = true) (f g : FSt)
+    (hR : RB pre.length f g) (hlt : f.pc < (OI pre post' c0 l0 l1).length) (hne : f.pc ≠ pre.length) (hne2 : f.pc ≠ pre.length + 1) :
+    RB pre.length (lstep (OI pre post' c0 l0 l1) f) (lstep (NI pre post' c0 l0 l1) g) := by
+  obtain ⟨it, hO, hN, hw⟩ := ri_item pre post' c0 l0 l1 hwf f g hR hlt hne hne2
+  have hg := hR.1
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR.2
+  have hnx : psiB pre.length (f.pc + 1) = g.pc + 1 := by
+    rw [hg]; unfold psiB; split <;> split <;> omega
+  have hc : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
+  cases it with
+  | ins i =>
+    have hnb : i.nb = true := hw
+    simp only [lstep, hO, hN]
+    refine ⟨?_, step_deq i f g ⟨h1, h2, h3, h4, h5, h6⟩⟩
+    rw [fstep_pc_nb i f hnb, fstep_pc_nb i g hnb]; exact hnx.symm ▸ rfl
+  | lab m =>
+    simp only [lstep, hO, hN]
+    exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+  | bcL c m =>
+    simp only [lstep, hO, hN, ← hc c]
+    by_cases hh : c.holds f = true
+    · simp only [hh, ite_true]
+      exact ⟨(lidx_inv pre post' c0 l0 l1 hpre m).symm, h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh, ite_false]
+      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+  | bL m =>
+    simp only [lstep, hO, hN]
+    exact ⟨(lidx_inv pre post' c0 l0 l1 hpre m).symm, h1, h2, h3, h4, h5, h6⟩
+  | tbzL nz r b m =>
+    have e : f.r r = g.r r := by rw [h1]
+    simp only [lstep, hO, hN, ← e]
+    by_cases hh : (f.r r).getLsbD b = nz
+    · simp only [hh, ite_true]
+      exact ⟨(lidx_inv pre post' c0 l0 l1 hpre m).symm, h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh, ite_false]
+      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+  | cbzL nz r m =>
+    have e : f.r r = g.r r := by rw [h1]
+    simp only [lstep, hO, hN, ← e]
+    by_cases hh : decide (f.r r = 0) = !nz
+    · simp only [hh, ite_true]
+      exact ⟨(lidx_inv pre post' c0 l0 l1 hpre m).symm, h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh, ite_false]
+      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+
+
+theorem oi_len (pre post' : List Item) (c : FCond) (l0 l1 : Nat) :
+    (OI pre post' c l0 l1).length = (NI pre post' c l0 l1).length + 1 := by
+  simp [OI, NI]; omega
+
+theorem oi_get0 (pre post' : List Item) (c : FCond) (l0 l1 : Nat) :
+    (OI pre post' c l0 l1)[pre.length]? = some (Item.bcL c l0) := by
+  unfold OI; rw [List.getElem?_append_right (by omega)]; simp
+
+theorem oi_get1 (pre post' : List Item) (c : FCond) (l0 l1 : Nat) :
+    (OI pre post' c l0 l1)[pre.length + 1]? = some (Item.bL l1) := by
+  unfold OI; rw [List.getElem?_append_right (by omega)]; simp
+
+theorem ni_get0 (pre post' : List Item) (c : FCond) (l0 l1 : Nat) :
+    (NI pre post' c l0 l1)[pre.length]? = some (Item.bcL c.neg l1) := by
+  unfold NI; rw [List.getElem?_append_right (by omega)]; simp
+
+theorem lidx_inv_ne (pre post' : List Item) (c : FCond) (l0 l1 : Nat) (m : Nat) :
+    lidx (OI pre post' c l0 l1) m ≠ pre.length + 1 := by
+  unfold OI
+  by_cases h : ∃ x ∈ pre, x.isLab m = true
+  · rw [lidx_append_left _ _ _ h]
+    have : lidx pre m < pre.length := by unfold lidx; rw [List.findIdx_lt_length]; exact h
+    omega
+  · have h' : ∀ x ∈ pre, x.isLab m = false := by
+      intro x hx; cases e : x.isLab m
+      · rfl
+      · exact absurd ⟨x, hx, e⟩ h
+    rw [lidx_append_right _ _ _ h']
+    have e1 : lidx (Item.bcL c l0 :: Item.bL l1 :: Item.lab l0 :: post') m = lidx (Item.lab l0 :: post') m + 2 := by
+      unfold lidx; simp [List.findIdx_cons, Item.isLab]
+    omega
+
+theorem ri_head (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false)
+    (f g : FSt) (hR : RB pre.length f g) (hp : f.pc = pre.length) :
+    (c0.holds f = true → lstep (OI pre post' c0 l0 l1) f = { f with pc := pre.length + 2 } ∧
+        lstep (NI pre post' c0 l0 l1) g = { g with pc := pre.length + 1 } ∧
+        RB pre.length { f with pc := pre.length + 2 } { g with pc := pre.length + 1 }) ∧
+    (c0.holds f = false → lstep (OI pre post' c0 l0 l1) f = { f with pc := pre.length + 1 } ∧
+        lstep (OI pre post' c0 l0 l1) { f with pc := pre.length + 1 } = { f with pc := lidx (OI pre post' c0 l0 l1) l1 } ∧
+        lstep (NI pre post' c0 l0 l1) g = { g with pc := lidx (NI pre post' c0 l0 l1) l1 } ∧
+        RB pre.length { f with pc := lidx (OI pre post' c0 l0 l1) l1 } { g with pc := lidx (NI pre post' c0 l0 l1) l1 }) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR.2
+  have hg : g.pc = pre.length := by rw [hR.1, hp]; unfold psiB; simp
+  have hc : c0.holds f = c0.holds g := by simp [FCond.holds, h3, h4, h5, h6]
+  have hn : c0.neg.holds g = !c0.holds f := by rw [holds_neg, hc]
+  constructor
+  · intro hh
+    have eN : lstep (NI pre post' c0 l0 l1) g = { g with pc := pre.length + 1 } := by
+      unfold lstep; rw [hg, ni_get0]; simp only [hn, hh]; simp [hg]
+    refine ⟨?_, eN, ?_, ?_⟩
+    · unfold lstep; rw [hp, oi_get0]; simp only [hh, ite_true]; rw [lidx_inv_l0 pre post' c0 l0 l1 hpre]
+    · show pre.length + 1 = psiB pre.length (pre.length + 2); unfold psiB; simp
+    · exact ⟨h1, h2, h3, h4, h5, h6⟩
+  · intro hh
+    have eN : lstep (NI pre post' c0 l0 l1) g = { g with pc := lidx (NI pre post' c0 l0 l1) l1 } := by
+      unfold lstep; rw [hg, ni_get0]; simp only [hn, hh]; simp
+    have e1 : lstep (OI pre post' c0 l0 l1) f = { f with pc := pre.length + 1 } := by
+      unfold lstep; rw [hp, oi_get0]; simp only [hh]; simp [hp]
+    refine ⟨e1, ?_, eN, ?_, ?_⟩
+    · unfold lstep; simp only [oi_get1]
+    · exact (lidx_inv pre post' c0 l0 l1 hpre l1).symm
+    · exact ⟨h1, h2, h3, h4, h5, h6⟩
+
+theorem oi_wf (pre post' : List Item) (c : FCond) (l0 l1 : Nat) (hwf : ∀ it ∈ pre ++ post', it.wf = true) :
+    ∀ it ∈ OI pre post' c l0 l1, it.wf = true := by
+  intro it hit
+  unfold OI at hit
+  simp only [List.mem_append, List.mem_cons] at hit
+  rcases hit with h | h | h | h | h
+  · exact hwf it (List.mem_append_left _ h)
+  · subst h; rfl
+  · subst h; rfl
+  · subst h; rfl
+  · exact hwf it (List.mem_append_right _ h)
+
+/-- 旧の 1 歩のあと pc が `b L1` の位置にならない -/
+theorem ri_ne (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hwf : ∀ it ∈ pre ++ post', it.wf = true)
+    (f : FSt) (hlt : f.pc < (OI pre post' c0 l0 l1).length) (hne : f.pc ≠ pre.length) :
+    (lstep (OI pre post' c0 l0 l1) f).pc ≠ pre.length + 1 := by
+  rcases lstep_pc_cases _ (oi_wf pre post' c0 l0 l1 hwf) f hlt with h | ⟨m, h⟩
+  · omega
+  · rw [h]; exact lidx_inv_ne pre post' c0 l0 l1 m
+
+theorem ri_fwd_aux (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false)
+    (hwf : ∀ it ∈ pre ++ post', it.wf = true) :
+    ∀ n f g, RB pre.length f g → f.pc ≠ pre.length + 1 →
+      (OI pre post' c0 l0 l1).length ≤ (lrun (OI pre post' c0 l0 l1) n f).pc →
+      ∃ n', (NI pre post' c0 l0 l1).length ≤ (lrun (NI pre post' c0 l0 l1) n' g).pc ∧
+        DEq (lrun (OI pre post' c0 l0 l1) n f) (lrun (NI pre post' c0 l0 l1) n' g) := by
+  have hlen := oi_len pre post' c0 l0 l1
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro f g hR hn1 hend
+    by_cases hlt : f.pc < (OI pre post' c0 l0 l1).length
+    · obtain ⟨n0, rfl⟩ : ∃ n0, n = n0 + 1 := by
+        cases n with
+        | zero => simp only [lrun] at hend; omega
+        | succ n0 => exact ⟨n0, rfl⟩
+      have e1 : lrun (OI pre post' c0 l0 l1) (n0 + 1) f = lrun (OI pre post' c0 l0 l1) n0 (lstep (OI pre post' c0 l0 l1) f) := by
+        simp [lrun, hlt]
+      have hg : g.pc < (NI pre post' c0 l0 l1).length := by
+        have := hR.1; unfold psiB at this; split at this <;> simp [OI, NI] at hlt ⊢ <;> omega
+      by_cases hp : f.pc = pre.length
+      · obtain ⟨hH1, hH2⟩ := ri_head pre post' c0 l0 l1 hpre f g hR hp
+        by_cases hh : c0.holds f = true
+        · obtain ⟨eO, eN, hR2⟩ := hH1 hh
+          rw [e1, eO] at hend ⊢
+          have hne : ({ f with pc := pre.length + 2 } : FSt).pc ≠ pre.length + 1 := by
+            show pre.length + 2 ≠ _; omega
+          obtain ⟨n', h1, h2⟩ := ih n0 (by omega) _ _ hR2 hne hend
+          refine ⟨n' + 1, ?_, ?_⟩
+          · simp only [lrun, hg, ite_true, eN]; exact h1
+          · simp only [lrun, hg, ite_true, eN]; exact h2
+        · have hh' : c0.holds f = false := by simpa using hh
+          obtain ⟨eO, eO2, eN, hR2⟩ := hH2 hh'
+          rw [e1, eO] at hend ⊢
+          have hlt2 : ({ f with pc := pre.length + 1 } : FSt).pc < (OI pre post' c0 l0 l1).length := by
+            show pre.length + 1 < _; simp [OI] at hlen ⊢
+          cases n0 with
+          | zero => simp only [lrun] at hend; simp [OI] at hend
+          | succ n1 =>
+            have e2 : lrun (OI pre post' c0 l0 l1) (n1 + 1) { f with pc := pre.length + 1 } =
+                lrun (OI pre post' c0 l0 l1) n1 { f with pc := lidx (OI pre post' c0 l0 l1) l1 } := by
+              simp only [lrun, hlt2, ite_true]; rw [eO2]
+            rw [e2] at hend ⊢
+            have hne := lidx_inv_ne pre post' c0 l0 l1 l1
+            obtain ⟨n', h1, h2⟩ := ih n1 (by omega) _ _ hR2 hne hend
+            refine ⟨n' + 1, ?_, ?_⟩
+            · simp only [lrun, hg, ite_true, eN]; exact h1
+            · simp only [lrun, hg, ite_true, eN]; exact h2
+      · have hR2 := ri_step pre post' c0 l0 l1 hpre hwf f g hR hlt hp hn1
+        have hne := ri_ne pre post' c0 l0 l1 hwf f hlt hp
+        rw [e1] at hend ⊢
+        obtain ⟨n', h1, h2⟩ := ih n0 (by omega) _ _ hR2 hne hend
+        refine ⟨n' + 1, ?_, ?_⟩
+        · simp only [lrun, hg, ite_true]; exact h1
+        · simp only [lrun, hg, ite_true]; exact h2
+    · have e1 := lrun_stop (OI pre post' c0 l0 l1) f (by omega) n
+      rw [e1] at hend ⊢
+      refine ⟨0, ?_, hR.2⟩
+      simp only [lrun]
+      rw [hR.1]; unfold psiB; split <;> omega
+
+theorem ri_rev_aux (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (hpre : ∀ x ∈ pre, x.isLab l0 = false)
+    (hwf : ∀ it ∈ pre ++ post', it.wf = true) :
+    ∀ n' f g, RB pre.length f g → f.pc ≠ pre.length + 1 →
+      (NI pre post' c0 l0 l1).length ≤ (lrun (NI pre post' c0 l0 l1) n' g).pc →
+      ∃ n, (OI pre post' c0 l0 l1).length ≤ (lrun (OI pre post' c0 l0 l1) n f).pc ∧
+        DEq (lrun (OI pre post' c0 l0 l1) n f) (lrun (NI pre post' c0 l0 l1) n' g) := by
+  have hlen := oi_len pre post' c0 l0 l1
+  intro n'
+  induction n' with
+  | zero =>
+    intro f g hR hn1 hend
+    simp only [lrun] at hend
+    refine ⟨0, ?_, hR.2⟩
+    simp only [lrun]
+    have h := hR.1; unfold psiB at h; split at h <;> simp [NI, OI] at hend hlen ⊢ <;> omega
+  | succ n' ih =>
+    intro f g hR hn1 hend
+    by_cases hg : g.pc < (NI pre post' c0 l0 l1).length
+    · have hlt : f.pc < (OI pre post' c0 l0 l1).length := by
+        have := hR.1; unfold psiB at this; split at this <;> omega
+      have e1 : lrun (NI pre post' c0 l0 l1) (n' + 1) g = lrun (NI pre post' c0 l0 l1) n' (lstep (NI pre post' c0 l0 l1) g) := by
+        simp [lrun, hg]
+      rw [e1] at hend ⊢
+      by_cases hp : f.pc = pre.length
+      · obtain ⟨hH1, hH2⟩ := ri_head pre post' c0 l0 l1 hpre f g hR hp
+        by_cases hh : c0.holds f = true
+        · obtain ⟨eO, eN, hR2⟩ := hH1 hh
+          rw [eN] at hend ⊢
+          have hne : ({ f with pc := pre.length + 2 } : FSt).pc ≠ pre.length + 1 := by
+            show pre.length + 2 ≠ _; omega
+          obtain ⟨n, h1, h2⟩ := ih _ _ hR2 hne hend
+          refine ⟨n + 1, ?_, ?_⟩
+          · simp only [lrun, hlt, ite_true, eO]; exact h1
+          · simp only [lrun, hlt, ite_true, eO]; exact h2
+        · have hh' : c0.holds f = false := by simpa using hh
+          obtain ⟨eO, eO2, eN, hR2⟩ := hH2 hh'
+          rw [eN] at hend ⊢
+          have hlt2 : ({ f with pc := pre.length + 1 } : FSt).pc < (OI pre post' c0 l0 l1).length := by
+            show pre.length + 1 < _; simp [OI] at hlen ⊢
+          have hne := lidx_inv_ne pre post' c0 l0 l1 l1
+          obtain ⟨n, h1, h2⟩ := ih _ _ hR2 hne hend
+          have e2 : lrun (OI pre post' c0 l0 l1) (n + 2) f = lrun (OI pre post' c0 l0 l1) n { f with pc := lidx (OI pre post' c0 l0 l1) l1 } := by
+            show lrun _ ((n + 1) + 1) f = _
+            simp only [lrun, hlt, ite_true, eO]
+            simp only [lrun, hlt2, ite_true, eO2]
+          refine ⟨n + 2, ?_, ?_⟩
+          · rw [e2]; exact h1
+          · rw [e2]; exact h2
+      · have hR2 := ri_step pre post' c0 l0 l1 hpre hwf f g hR hlt hp hn1
+        have hne := ri_ne pre post' c0 l0 l1 hwf f hlt hp
+        obtain ⟨n, h1, h2⟩ := ih _ _ hR2 hne hend
+        refine ⟨n + 1, ?_, ?_⟩
+        · simp only [lrun, hlt, ite_true]; exact h1
+        · simp only [lrun, hlt, ite_true]; exact h2
+    · have e1 := lrun_stop (NI pre post' c0 l0 l1) g (by omega) (n' + 1)
+      rw [e1] at hend ⊢
+      refine ⟨0, ?_, hR.2⟩
+      simp only [lrun]
+      have h := hR.1; unfold psiB at h; split at h <;> simp [NI, OI] at hg hlen ⊢ <;> omega
+
+def invBrOK (pre post' : List Item) (l0 : Nat) : Bool :=
+  pre.all (fun x => x.wf && !x.isLab l0) && post'.all (fun x => x.wf)
+
+theorem invBrOK_valid (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (h : invBrOK pre post' l0 = true) :
+    (∀ n f, f.pc = 0 → (OI pre post' c0 l0 l1).length ≤ (lrun (OI pre post' c0 l0 l1) n f).pc →
+      ∃ n', (NI pre post' c0 l0 l1).length ≤ (lrun (NI pre post' c0 l0 l1) n' f).pc ∧
+        DEq (lrun (OI pre post' c0 l0 l1) n f) (lrun (NI pre post' c0 l0 l1) n' f)) ∧
+    (∀ n' f, f.pc = 0 → (NI pre post' c0 l0 l1).length ≤ (lrun (NI pre post' c0 l0 l1) n' f).pc →
+      ∃ n, (OI pre post' c0 l0 l1).length ≤ (lrun (OI pre post' c0 l0 l1) n f).pc ∧
+        DEq (lrun (OI pre post' c0 l0 l1) n f) (lrun (NI pre post' c0 l0 l1) n' f)) := by
+  unfold invBrOK at h
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨h1, h2⟩ := h
+  have hpre : ∀ x ∈ pre, x.isLab l0 = false := fun x hx => (h1 x hx).2
+  have hwf : ∀ it ∈ pre ++ post', it.wf = true := by
+    intro it hit
+    rcases List.mem_append.mp hit with h | h
+    · exact (h1 it h).1
+    · exact h2 it h
+  have hR : ∀ f : FSt, f.pc = 0 → RB pre.length f f := by
+    intro f h; refine ⟨?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiB; simp
+  have hn : ∀ f : FSt, f.pc = 0 → f.pc ≠ pre.length + 1 := by intro f h; omega
+  exact ⟨fun n f h => ri_fwd_aux pre post' c0 l0 l1 hpre hwf n f f (hR f h) (hn f h),
+         fun n' f h => ri_rev_aux pre post' c0 l0 l1 hpre hwf n' f f (hR f h) (hn f h)⟩
+
 end SirZF

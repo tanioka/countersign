@@ -207,3 +207,7 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 ## 分岐を含む窓その 2: `mov xd, xs; cbz xd, L` → `cbz xs, L`(`SirZBr.lean`)
 
 2 段に分ける。(1) `cbz` の operand を xd から xs に替える(`mov xd, xs` は残す): `cbzSubOK`/`cbzSub_run`。cbz はラベルではないので、そこへ着くのは直前の `mov` の直後だけ(`lidx_cp_ne`: ラベルの位置は cbz の位置にならない)。そこでは xd = xs が成り立つ(不変量)ので、前後のプログラム(同じ長さ)の実行は pc も含めて完全に一致する(`lrun` が等しい)。(2) 残った `mov xd, xs` の除去(xd が以後読まれない)は既存の `peepOK`。`peep_validate.py` が窓 `[mov d s; cbz d] → [cbz s]` を (1)+(2) に分けて検査する。`suika_flat.sn` の 6 関数が検証に入った(271 関数)。残りの対象外は 7 関数(分岐の反転、基本ブロックをまたぐ複写伝播、未対応命令)。
+
+## 分岐を含む窓その 3: 分岐の反転(`SirZBr.lean`)
+
+`pre ++ [b.c L0, b L1, L0:] ++ post'` → `pre ++ [b.!c L1, L0:] ++ post'`(`L0` は `pre` に無い)。旧の `b.c` の位置の 1 歩(条件が成り立てば `L0:` へ = 新では素通り、成り立たなければ `b L1` を経て L1 へ = 新では `b.!c` が直接 L1 へ)が新の 1 歩に対応する。`FCond.neg`・`holds_neg`、pc の対応 `psiB`(`b.c` の位置と `L0:` 以降)、`ri_head`(位置の 1 歩)、`ri_step`(それ以外)、`ri_fwd_aux`・`ri_rev_aux`(前向き・逆向き)、検査器 `invBrOK` と `invBrOK_valid`(止まった状態は pc 以外が全部等しい)。`peep_validate.py` が窓 `[bcL, bL] → [bcL]` で対応する条件(反転)と直後の `lab L0` を確かめて文を出す。`animate.sn` の `frame`、`fib_bench.sn` の `fib` が検証に入った(273 関数)。残りの対象外は 5 関数(`_.main` の窓: 旧に無い塊が新に現れる形、複写伝播、未対応命令)。
