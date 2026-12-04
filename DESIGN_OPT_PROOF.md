@@ -220,3 +220,13 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 ## 最後の未対応命令: `ldrb wd, [xp, xq]`
 
 レジスタオフセットの 1 バイト読みを `FI.pldx d p q 0 1`(シフト 0、幅 1)として扱う(既存の `ldrb wd,[xp]` が `FI.pld ... 1` なのと同じ世界モデル)。`sys_demo.sn` の `putstr` が検証に入り、リポジトリの `*.sn` の実出力は 278 関数すべてが Lean OK(対象外 0)になった。
+
+## M4 第一段: デッドコード(dce)段の検証(`dsCertOK`)
+
+`sign_opt.py` の `STAGE` フックで dce の前後のプログラムを取り出し、`peep_validate.py` が `SirZDs.dsCertOK` の検査を `decide +kernel` で出す。`test_sirzopt_lean.py` が検査する。
+
+- 証明書: 消した `str a k` について、スロット k が以降どの経路でも読まれない pc の集合 S(各項目が k を読まず、`str _ k` か、後続がすべて S の中か範囲外)を `allIdx2` の 1 回の走査で検査する。
+- 関係 RS は「pc 以外が等しい」または「スロット k だけ異なり、かつ pc が S の中」。消した文の stutter 歩は `SX (p+1)` を要する。順方向・逆方向とも `DEqM k` を結論とする。
+- 観測: sign_opt の検証では x9〜x18 を観測しない(モデルでは `bl` が x0〜x18 を壊す)。スロット(フレーム)は観測しない。
+- 試験: 既定は 13 関数の部分集合(数秒)。`SIRZ_OPT_ALL=1` で全 `*.sn`(148 関数・1555 文、約 1 時間)。
+- 残り: avail / promote / licm / schedule、M5。
