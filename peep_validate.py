@@ -152,6 +152,10 @@ def parse_ins(a):
     if m and int(m.group(2)) not in (29, 31) and int(m.group(3)) not in (29, 31) and int(m.group(4)) < 64:
         d, p, q, sh = map(int, m.groups())
         return Op("FI.pldx %d %d %d %d 8" % (d, p, q, sh), [p, q], [d], sym=("pldx", d, p, q, sh, 8))
+    m = re.fullmatch(r"ldrb w(\d+), \[x(\d+), x(\d+)\]", a)      # ldrb wd,[xp,xq]: 1 バイト、シフト 0
+    if m and int(m.group(2)) not in (29, 31) and int(m.group(3)) not in (29, 31):
+        d, p, q = map(int, m.groups())
+        return Op("FI.pldx %d %d %d 0 1" % (d, p, q), [p, q], [d], sym=("pldx", d, p, q, 0, 1))
     m = re.fullmatch(r"(ldr|ldrb) ([xw])(\d+), \[x(\d+)\]", a)
     if m and int(m.group(4)) not in (29, 31):
         d, p = int(m.group(3)), int(m.group(4)); sz = 1 if m.group(1) == "ldrb" else (8 if m.group(2) == "x" else 4)
