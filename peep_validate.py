@@ -464,6 +464,19 @@ def validate_function(pre_ls, post_ls):
                         segs.insert(i + 1, ["eq", [c1], [c1], "old"])
                         todo[:] = [t + 1 if t > i else t for t in todo]
                         progress = True; break
+            # 事実つきの `cbz` の読み替え(SirZBr.lean の cbzSubFOK): `cbz xr, L` → `cbz xr', L`(入口で r = r' が成り立つ)
+            if [o.kind for o in segs[i][1]] == ["cbzL"] and [o.kind for o in segs[i][2]] == ["cbzL"]:
+                c0, c1 = segs[i][1][0], segs[i][2][0]
+                if c0.nz == c1.nz and c0.n == c1.n and c0.r != c1.r:
+                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + segs[i][1] + post_
+                    if len(P_) <= MAXP:
+                        Fmax_ = facts_for(P_)
+                        if (c0.r, CB2 + c1.r) in Fmax_[len(pre_)]:
+                            Fm_ = min_facts(P_, len(pre_), [(c0.r, CB2 + c1.r)], Fmax_)
+                            if Fm_ is not None:
+                                stmts.append("example : cbzSubFOK %s %s %s %d %d %d %s = true := by decide +kernel\n" % (
+                                    lean_list(pre_), lean_list(post_), "true" if c0.nz else "false", c0.r, c1.r, c0.n, lean_facts(Fm_)))
+                                segs[i][3] = "new"; todo.remove(i); progress = True; break
             # 分岐の反転 `b.c L0; b L1; L0:` → `b.!c L1; L0:`(SirZBr.lean の invBrOK)
             if [o.kind for o in segs[i][1]] == ["bcL", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"]:
                 NEG = {"eq": "ne", "ne": "eq", "cs": "cc", "cc": "cs", "mi": "pl", "pl": "mi", "vs": "vc", "vc": "vs",
