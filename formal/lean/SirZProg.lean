@@ -501,4 +501,103 @@ theorem window_sound (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Na
         · simp only [lrun, hlt', dite_true]; exact h1
         · simp only [lrun, hlt', dite_true]; exact h2
 
+/-- `window_sound` の逆向き: 置き換え後のプログラムが止まるなら、置き換え前も止まり、出力は同じ。
+(置き換え後の歩数 `n'` と、条件つきの測度 `2 n' + [入口]` で帰納する。`W'` が空のとき入口で歩数が減らないため) -/
+theorem window_sound_rev (pre post : List Item) (W W' : List FI) (a : Nat) (L S : Nat → Prop)
+    (Inv Φ : FSt → Prop) (hIs : ∀ f, Inv f → Inv (lstep (pre ++ (W.map Item.ins ++ post)) f))
+    (hIΦ : ∀ f, Inv f → f.pc = pre.length → Φ f)
+    (hpre : ∀ it ∈ pre, it.wf = true) (hpost : ∀ it ∈ post, it.wf = true)
+    (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true) (hm : 0 < W.length)
+    (hwin : ∀ f g, Φ f → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g))
+    (hc : WCert pre post W a L S) (hS0 : S pre.length) :
+    ∀ n' f f', Inv f → WRel pre post W W' a L S f f' → (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f').pc →
+      ∃ n, (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc ∧
+        ObsEq L (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f') := by
+  have key : ∀ μ n' f f', 2 * n' + (if f.pc = pre.length then 1 else 0) = μ → Inv f →
+      WRel pre post W W' a L S f f' → (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f').pc →
+      ∃ n, (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc ∧
+        ObsEq L (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f') := by
+    intro μ
+    induction μ using Nat.strongRecOn with
+    | _ μ ih =>
+    intro n' f f' hμ hInv hR hend
+    have hlen : (pre ++ (W.map Item.ins ++ post)).length = pre.length + W.length + post.length := by simp; omega
+    have hlen' : (pre ++ (W'.map Item.ins ++ post)).length = pre.length + W'.length + post.length := by simp; omega
+    obtain ⟨hpc, hout, hst⟩ := hR
+    by_cases hge : (pre ++ (W.map Item.ins ++ post)).length ≤ f.pc
+    · -- 置き換え前がすでに止まっている(置き換え後も止まっている)
+      refine ⟨0, ?_, ?_⟩
+      · simpa [lrun] using hge
+      · have hge' : (pre ++ (W'.map Item.ins ++ post)).length ≤ f'.pc := by
+          rw [hpc, phi_post _ _ _ _ (by simp at hge; omega)]
+          simp at hge ⊢; omega
+        rw [lrun_stop _ _ hge, lrun_stop _ _ hge']
+        rcases hst with hd | ⟨hde, hS | ⟨_, hL⟩⟩
+        · exact ⟨fun x _ => by rw [hd.1], hd.2.1⟩
+        · exact absurd (hc _ hS).1 (by omega)
+        · exact ⟨fun x hx => hde.1 x (fun e => by subst e; exact hL hx), hde.2.1⟩
+    · have hlt : f.pc < (pre ++ (W.map Item.ins ++ post)).length := by omega
+      by_cases hent : f.pc = pre.length
+      · -- 窓に入る
+        have hf' : f'.pc = pre.length := by rw [hpc, hent, phi_pre _ _ _ _ (by omega)]
+        by_cases hnm : W'.length ≤ n'
+        · have e1 := lrun_window W' hW' pre post (n' - W'.length) f' _ rfl hf'
+          rw [show W'.length + (n' - W'.length) = n' by omega] at e1
+          have hde : DEqEx a f f' := by
+            rcases hst with hd | hd
+            · exact deq_deqex a _ _ hd
+            · exact hd.1
+          have hw := hwin f f' (hIΦ f hInv hent) hde
+          have hcS := hc _ hS0
+          have hhole := hcS.2.2.1 rfl
+          have hg1 : (fexec W f).pc = pre.length + W.length := by rw [fexec_pc W hW, hent]
+          have hg2 : (fexec W' f').pc = pre.length + W'.length := by rw [fexec_pc W' hW', hf']
+          have hR2 : WRel pre post W W' a L S (fexec W f) (fexec W' f') := by
+            refine ⟨?_, Or.inr (by omega), Or.inr ⟨hw, ?_⟩⟩
+            · rw [hg2, hg1, phi_post _ _ _ _ (by omega)]; omega
+            · rw [hg1]; exact hhole
+          have hInv2 : Inv (fexec W f) := by
+            have := inv_lrun _ Inv hIs W.length f hInv
+            rwa [show lrun (pre ++ (W.map Item.ins ++ post)) W.length f = fexec W f from by
+              have := lrun_window W hW pre post 0 f _ rfl hent; simpa [lrun] using this] at this
+          rw [e1] at hend ⊢
+          obtain ⟨n1, h1, h2⟩ := ih (2 * (n' - W'.length) + (if (fexec W f).pc = pre.length then 1 else 0)) (by
+              have hne2 : ¬ (pre.length + W.length = pre.length) := by omega
+              rw [if_pos hent] at hμ
+              rw [hg1, if_neg hne2]; omega) (n' - W'.length) (fexec W f) (fexec W' f') rfl hInv2 hR2 hend
+          refine ⟨W.length + n1, ?_, ?_⟩
+          · rw [lrun_window W hW pre post n1 f _ rfl hent]; exact h1
+          · rw [lrun_window W hW pre post n1 f _ rfl hent]; exact h2
+        · exfalso
+          have := lrun_window_pc W' hW' pre post f' hf' n' (by omega)
+          omega
+      · -- 窓の外の 1 歩
+        have hR1 : WRel pre post W W' a L S f f' := ⟨hpc, hout, hst⟩
+        have hstep := wrel_step pre post W W' a L S hpre hpost hW hm hc f f' hR1 hlt hent
+        have hout' : f.pc < pre.length ∨ pre.length + W.length ≤ f.pc := by omega
+        have hit : ∃ it, (pre ++ (W.map Item.ins ++ post))[f.pc]? = some it := ⟨_, List.getElem?_eq_getElem hlt⟩
+        obtain ⟨it, hit⟩ := hit
+        have hit' : (pre ++ (W'.map Item.ins ++ post))[f'.pc]? = some it := by
+          rw [hpc, ← getElem_outside pre post W W' _ hout']; exact hit
+        have hlt' : f'.pc < (pre ++ (W'.map Item.ins ++ post)).length := by
+          have := List.getElem?_eq_some_iff.mp hit'
+          exact this.1
+        cases n' with
+        | zero =>
+          exfalso
+          have : lrun (pre ++ (W'.map Item.ins ++ post)) 0 f' = f' := rfl
+          rw [this] at hend
+          omega
+        | succ n1 =>
+          have e1 : lrun (pre ++ (W'.map Item.ins ++ post)) (n1 + 1) f' = lrun (pre ++ (W'.map Item.ins ++ post)) n1 (lstep (pre ++ (W'.map Item.ins ++ post)) f') := by
+            simp only [lrun, hlt', dite_true]; rfl
+          rw [e1] at hend ⊢
+          obtain ⟨n2, h1, h2⟩ := ih (2 * n1 + (if (lstep (pre ++ (W.map Item.ins ++ post)) f).pc = pre.length then 1 else 0)) (by
+              rw [if_neg hent] at hμ; split <;> omega) n1 _ _ rfl (hIs f hInv) hstep hend
+          refine ⟨n2 + 1, ?_, ?_⟩
+          · simp only [lrun, hlt, dite_true]; exact h1
+          · simp only [lrun, hlt, dite_true]; exact h2
+  intro n' f f' hInv hR hend
+  exact key _ n' f f' rfl hInv hR hend
+
 end SirZF
