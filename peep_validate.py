@@ -404,6 +404,13 @@ def validate_function(pre_ls, post_ls):
         progress = False
         for i in list(todo):
             n = len(segs)
+            # `b L; L:` の除去(窓が分岐を含む: SirZBr.lean の bElimOK)
+            if [o.kind for o in segs[i][1]] == ["bL"] and not segs[i][2]:
+                pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); l_ = segs[i][1][0].n
+                if post_ and post_[0].kind == "lab" and post_[0].n == l_ and not any(o.kind == "lab" and o.n == l_ for o in pre_) \
+                        and len(pre_) + len(post_) <= MAXP:
+                    stmts.append("example : bElimOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_[1:]), l_))
+                    segs[i][3] = "new"; todo.remove(i); progress = True; break
             spans = sorted(((j, k) for j in range(0, i + 1) for k in range(i, n)), key=lambda jk: (jk[1] - jk[0], jk))
             for j, k in spans:
                 span = segs[j:k + 1]
@@ -454,7 +461,7 @@ def validate_function(pre_ls, post_ls):
     return stmts, None
 
 
-PREAMBLE = "import SirZCert\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+PREAMBLE = "import SirZBr\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""

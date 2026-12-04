@@ -196,3 +196,10 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 - `SirZProg.lean`: `window_sound_rev`。測度 `2*n' + (窓の入口なら 1 else 0)` の整礎帰納法。旧が既に止まっていれば n=0。窓の入口では旧は W、新は W' を走らせ(新が W' 分進めないなら矛盾)、`WRel` と `Inv` を保って再帰。窓の外は `wrel_step` で 1 歩ずつ。
 - `SirZCert.lean`: `peep_valid_rev`・`peepI_valid_rev`。前向きと同じ検査 (`peepOK`/`peepOKI`) から逆向きが出る(検査器は変えない)。
 - 前向きと合わせると、検査を通した窓の置き換えは「停止性と観測される出力を両方向で保つ」。公理は propext・Classical.choice・Quot.sound のみ、`sorry` 無し。
+
+## 分岐を含む窓その 1: `b L; L:` の除去(`SirZBr.lean`)
+
+`pre ++ [b L, L:] ++ post'` → `pre ++ [L:] ++ post'`(`L` のラベルは `pre` に無い)。窓が分岐を含むので `window_sound` の枠(窓は分岐なし)とは別に、pc の対応 `psiB`(`b L` の位置は新の `L:` に、後ろは 1 つ前に)と状態の対応 `RB`(pc 以外が全部等しい)で直接証明した。
+- `lidx_bElim`: 任意のラベル m について `psiB (lidx 旧 m) = lidx 新 m`。`rb_step`: `b L` の位置以外は 1 歩が 1 歩に対応(6 種の項目)。`b L` は新では 0 歩(空回り `rb_stutter`)。
+- `bElim_sound`: 前向き(旧が止まれば新も止まる)と逆向き(新が止まれば旧も止まる)の両方で、止まった状態は pc 以外が全部等しい(`DEq`)。検査器 `bElimOK`(全項目が壊れていない・`pre` に `L` が無い)と `bElimOK_valid`。
+- `peep_validate.py` が窓 `[bL] → []` で直後が `lab L` のとき `bElimOK` の文を出す。`backoff.sn` の `wait_ms` が検証に入った(265 関数)。残りの対象外は 13 関数(分岐の反転 `b.c L0; b L1; L0:`、`mov xN; cbz xN` → `cbz`、基本ブロックをまたぐ複写伝播、未対応命令 1)。
