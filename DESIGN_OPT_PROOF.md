@@ -230,3 +230,9 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 - 観測: sign_opt の検証では x9〜x18 を観測しない(モデルでは `bl` が x0〜x18 を壊す)。スロット(フレーム)は観測しない。
 - 試験: 既定は 13 関数の部分集合(数秒)。`SIRZ_OPT_ALL=1` で全 `*.sn`(148 関数・1555 文、約 1 時間)。
 - 残り: avail / promote / licm / schedule、M5。
+
+## M4 第二段: avail 段へ向けた事実の拡張(レジスタ = レジスタ)
+
+窓の入口の事実 `(x, j)` に第 3 の範囲を足した。`j ≥ CB2 = CB + 2^64` は「レジスタ x = レジスタ j − CB2」。`SirZSym.lean` の `FSt.fv`・`SS.initF`・`winOKF_sound`、`SirZCert.lean` の `keptF`・`extraF`・`outF_sound` を拡張した(`mov d y` で同値類をつなぐ、`str x j` は x と同値なレジスタにも枠の事実を与える、参照先のレジスタが書かれたら事実は消える)。窓の検査は `a` を参照する事実を使わない。
+- 結果: 覗き穴の試験は 278 関数・2386 文のまま通る。`SIRZ_OPT_STAGE=avail python3 test_sirzopt_lean.py backoff.sn n2.sn` は 4 関数のうち 2 関数(35 文)が Lean で通る。残りは「順序をつけられない窓」(共通部分式 `mul`/`smulh` の置き換えなど、式の事実が要るもの)。
+- 残り: 式の事実、avail の全関数、promote / licm / schedule、M5。avail の検査は 2 ファイルで十数分かかるので、CI には入れていない。
