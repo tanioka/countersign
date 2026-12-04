@@ -386,6 +386,8 @@ def split_regions(pre_ls, post_ls, labs):
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal":
             for q in range(i1, i2): units.append(["eq", [pa[q]], [pa[q]], "old"])
+        elif tag == "delete":                       # 連続する削除は 1 命令ずつの窓にする(1 つずつ検証できる)
+            for q in range(i1, i2): units.append(["rg", [pa[q]], [], "old"])
         else: units.append(["rg", pa[i1:i2], pb[j1:j2], "old"])
     return units
 

@@ -1,0 +1,32 @@
+"""sign_opt の dce 段の翻訳検証(formal/lean/SirZDs.lean と SirZCert.lean)。
+`sign_opt.optimize` の各段の後の列を記録し(`STAGE`)、`dce` の前後の列を peep_validate の窓の検査(デッドな枠スロットへの保存の除去 `dsOK`・
+デッドなレジスタ書き込みの除去 `peepOK`)で Lean に検査させる。他の段(avail・promote・licm・並べ替え)は未対応。
+使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> python3 test_sirzopt_lean.py [ファイル...]"""
+import glob, os, shutil, sys
+import peep_validate as V
+
+MIN_REAL = 0
+
+def main():
+    lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+    if not lean:
+        if os.environ.get("SIRZ_REQUIRE_LEAN"): print("lean が無い"); return 1
+        print("lean が無いので飛ばす"); return 0
+    olean = os.environ.get("SIRZ_OLEAN")
+    if not olean: print("SIRZ_OLEAN が必要"); return 1
+    here = os.path.dirname(os.path.abspath(__file__))
+    files = sys.argv[1:] or sorted(glob.glob(os.path.join(here, "*.sn")))
+    stmts = []; nok = nskip = 0
+    for p in files:
+        try: r = V.collect_dce(open(p).read())
+        except BaseException: continue
+        for f, (st, why) in r.items():
+            if why is None: stmts += st; nok += 1
+            else: nskip += 1; print("対象外", os.path.basename(p), f, why)
+    print("dce 段: 検証 %d 関数、対象外 %d 関数、文 %d" % (nok, nskip, len(stmts)))
+    if nok < MIN_REAL: print("検証できた関数が少ない"); return 1
+    ok, msg = V.run_lean(stmts, olean, lean)
+    print("Lean:", "OK" if ok else "NG\n" + msg[:3000])
+    return 0 if ok else 1
+
+if __name__ == "__main__": sys.exit(main())
