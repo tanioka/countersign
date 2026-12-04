@@ -211,3 +211,8 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 ## 分岐を含む窓その 3: 分岐の反転(`SirZBr.lean`)
 
 `pre ++ [b.c L0, b L1, L0:] ++ post'` → `pre ++ [b.!c L1, L0:] ++ post'`(`L0` は `pre` に無い)。旧の `b.c` の位置の 1 歩(条件が成り立てば `L0:` へ = 新では素通り、成り立たなければ `b L1` を経て L1 へ = 新では `b.!c` が直接 L1 へ)が新の 1 歩に対応する。`FCond.neg`・`holds_neg`、pc の対応 `psiB`(`b.c` の位置と `L0:` 以降)、`ri_head`(位置の 1 歩)、`ri_step`(それ以外)、`ri_fwd_aux`・`ri_rev_aux`(前向き・逆向き)、検査器 `invBrOK` と `invBrOK_valid`(止まった状態は pc 以外が全部等しい)。`peep_validate.py` が窓 `[bcL, bL] → [bcL]` で対応する条件(反転)と直後の `lab L0` を確かめて文を出す。`animate.sn` の `frame`、`fib_bench.sn` の `fib` が検証に入った(273 関数)。残りの対象外は 5 関数(`_.main` の窓: 旧に無い塊が新に現れる形、複写伝播、未対応命令)。
+
+## 分岐を含む窓その 4: 末尾への到達不能な塊の追加(`SirZBr.lean`)
+
+最適化後の関数の末尾に `.Ltrap: mov x16,#1; .Ltrap_halt: wfi; b .Ltrap_halt` が付く(`_.main`)。旧 `O` が無条件分岐 `b x` で終わり(素通りで塊に入らない)、足す塊 `E` のラベルが `O` のどの分岐の行き先でもなければ、プログラムの外へ出る pc が `O.length` から `O.length + E.length` に変わるだけで、実行は 1 歩ずつ対応する(`psiE`・`re_step`・`re_fwd`・`re_rev`)。検査器 `extOK`、`extOK_valid`(前向き・逆向き、止まった状態は pc 以外が全部等しい)。
+これで `*.sn` の対象外は `sys_demo.sn` の `putstr`(未対応の命令 1 つ)だけになった。検証できた関数は 277。基本ブロックをまたぐ複写伝播は、いまの `*.sn` の出力では現れていない(出る形になったら別の窓として扱う)。

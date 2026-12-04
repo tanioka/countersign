@@ -724,4 +724,224 @@ theorem invBrOK_valid (pre post' : List Item) (c0 : FCond) (l0 l1 : Nat) (h : in
   exact ⟨fun n f h => ri_fwd_aux pre post' c0 l0 l1 hpre hwf n f f (hR f h) (hn f h),
          fun n' f h => ri_rev_aux pre post' c0 l0 l1 hpre hwf n' f f (hR f h) (hn f h)⟩
 
+/-! ## 分岐を含む窓その 4: 末尾に到達できない塊を足す(`.Ltrap: mov x16,#1; .Ltrap_halt: wfi; b .Ltrap_halt`)
+
+旧 `O` は無条件分岐で終わり(素通りで塊に入らない)、足す塊 `E` のラベルは `O` のどの分岐の行き先でもない。
+するとプログラムの外へ出る pc は `O.length` から `O.length + E.length` に変わるだけで、実行は 1 歩ずつ対応する。 -/
+
+def Item.tg (m : Nat) : Item → Bool
+  | .bcL _ l => l == m
+  | .bL l => l == m
+  | .tbzL _ _ _ l => l == m
+  | .cbzL _ _ l => l == m
+  | _ => false
+
+def psiE (n e k : Nat) : Nat := if k < n then k else k + e
+
+def RE (n e : Nat) (f g : FSt) : Prop := g.pc = psiE n e f.pc ∧ DEq f g
+
+theorem lidx_ext (O E : List Item) (m : Nat) (hm : ∀ x ∈ E, x.isLab m = false) :
+    psiE O.length E.length (lidx O m) = lidx (O ++ E) m := by
+  by_cases h : ∃ x ∈ O, x.isLab m = true
+  · rw [lidx_append_left _ _ _ h]
+    have : lidx O m < O.length := by unfold lidx; rw [List.findIdx_lt_length]; exact h
+    unfold psiE; simp [this]
+  · have h' : ∀ x ∈ O, x.isLab m = false := by
+      intro x hx; cases e : x.isLab m
+      · rfl
+      · exact absurd ⟨x, hx, e⟩ h
+    rw [lidx_append_right _ _ _ h']
+    have e1 : lidx O m = O.length := by
+      unfold lidx; exact List.findIdx_eq_length.mpr (fun x hx => by rw [h' x hx])
+    have e2 : lidx E m = E.length := by
+      unfold lidx; exact List.findIdx_eq_length.mpr (fun x hx => by rw [hm x hx])
+    rw [e1, e2]; unfold psiE; simp
+
+theorem re_step (A E : List Item) (x : Nat) (hwf : ∀ it ∈ A ++ [Item.bL x], it.wf = true)
+    (hE : ∀ it ∈ A ++ [Item.bL x], ∀ m, it.tg m = true → ∀ y ∈ E, y.isLab m = false)
+    (f g : FSt) (hR : RE (A ++ [Item.bL x]).length E.length f g) (hlt : f.pc < (A ++ [Item.bL x]).length) :
+    RE (A ++ [Item.bL x]).length E.length (lstep (A ++ [Item.bL x]) f) (lstep ((A ++ [Item.bL x]) ++ E) g) := by
+  have hg : g.pc = f.pc := by rw [hR.1]; unfold psiE; rw [if_pos hlt]
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR.2
+  have hO : (A ++ [Item.bL x])[f.pc]? = some (A ++ [Item.bL x])[f.pc] := List.getElem?_eq_getElem hlt
+  have hN : ((A ++ [Item.bL x]) ++ E)[g.pc]? = (A ++ [Item.bL x])[f.pc]? := by
+    rw [hg, List.getElem?_append_left hlt]
+  generalize (A ++ [Item.bL x])[f.pc] = it at hO
+  have hmem := List.mem_of_getElem? hO
+  have hw := hwf it hmem
+  rw [hO] at hN
+  -- 素通りの先は塊に入らない
+  have hfall : (∃ y, it = Item.bL y) ∨ f.pc + 1 < (A ++ [Item.bL x]).length := by
+    by_cases hl : f.pc + 1 < (A ++ [Item.bL x]).length
+    · exact Or.inr hl
+    · left
+      have : f.pc = A.length := by simp at hlt hl; omega
+      rw [this, List.getElem?_append_right (by omega)] at hO
+      simp at hO
+      exact ⟨x, hO.symm⟩
+  have hnx : f.pc + 1 < (A ++ [Item.bL x]).length → g.pc + 1 = psiE (A ++ [Item.bL x]).length E.length (f.pc + 1) := by
+    intro h; rw [hg]; unfold psiE; rw [if_pos h]
+  have hc : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
+  have hj : ∀ m, it.tg m = true → lidx ((A ++ [Item.bL x]) ++ E) m =
+      psiE (A ++ [Item.bL x]).length E.length (lidx (A ++ [Item.bL x]) m) := fun m hm => (lidx_ext _ _ m (hE it hmem m hm)).symm
+  cases it with
+  | ins i =>
+    have hnb : i.nb = true := hw
+    have hl : f.pc + 1 < (A ++ [Item.bL x]).length := by
+      rcases hfall with ⟨y, hy⟩ | h
+      · cases hy
+      · exact h
+    simp only [lstep, hO, hN]
+    refine ⟨?_, step_deq i f g ⟨h1, h2, h3, h4, h5, h6⟩⟩
+    rw [fstep_pc_nb i f hnb, fstep_pc_nb i g hnb]; exact hnx hl
+  | lab m =>
+    have hl : f.pc + 1 < (A ++ [Item.bL x]).length := by
+      rcases hfall with ⟨y, hy⟩ | h
+      · cases hy
+      · exact h
+    simp only [lstep, hO, hN]
+    exact ⟨hnx hl, h1, h2, h3, h4, h5, h6⟩
+  | bcL c m =>
+    have hl : f.pc + 1 < (A ++ [Item.bL x]).length := by
+      rcases hfall with ⟨y, hy⟩ | h
+      · cases hy
+      · exact h
+    simp only [lstep, hO, hN, ← hc c]
+    by_cases hh : c.holds f = true
+    · simp only [hh, ite_true]
+      exact ⟨hj m (by simp [Item.tg]), h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh]
+      exact ⟨hnx hl, h1, h2, h3, h4, h5, h6⟩
+  | bL m =>
+    simp only [lstep, hO, hN]
+    exact ⟨hj m (by simp [Item.tg]), h1, h2, h3, h4, h5, h6⟩
+  | tbzL nz r b m =>
+    have hl : f.pc + 1 < (A ++ [Item.bL x]).length := by
+      rcases hfall with ⟨y, hy⟩ | h
+      · cases hy
+      · exact h
+    have e : f.r r = g.r r := by rw [h1]
+    simp only [lstep, hO, hN, ← e]
+    by_cases hh : (f.r r).getLsbD b = nz
+    · simp only [hh, ite_true]
+      exact ⟨hj m (by simp [Item.tg]), h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh]
+      exact ⟨hnx hl, h1, h2, h3, h4, h5, h6⟩
+  | cbzL nz r m =>
+    have hl : f.pc + 1 < (A ++ [Item.bL x]).length := by
+      rcases hfall with ⟨y, hy⟩ | h
+      · cases hy
+      · exact h
+    have e : f.r r = g.r r := by rw [h1]
+    simp only [lstep, hO, hN, ← e]
+    by_cases hh : decide (f.r r = 0) = !nz
+    · simp only [hh, ite_true]
+      exact ⟨hj m (by simp [Item.tg]), h1, h2, h3, h4, h5, h6⟩
+    · simp only [hh]
+      exact ⟨hnx hl, h1, h2, h3, h4, h5, h6⟩
+
+theorem re_fwd (A E : List Item) (x : Nat) (hwf : ∀ it ∈ A ++ [Item.bL x], it.wf = true)
+    (hE : ∀ it ∈ A ++ [Item.bL x], ∀ m, it.tg m = true → ∀ y ∈ E, y.isLab m = false) :
+    ∀ n f g, RE (A ++ [Item.bL x]).length E.length f g →
+      (A ++ [Item.bL x]).length ≤ (lrun (A ++ [Item.bL x]) n f).pc →
+      ∃ n', ((A ++ [Item.bL x]) ++ E).length ≤ (lrun ((A ++ [Item.bL x]) ++ E) n' g).pc ∧
+        DEq (lrun (A ++ [Item.bL x]) n f) (lrun ((A ++ [Item.bL x]) ++ E) n' g) := by
+  intro n
+  induction n with
+  | zero =>
+    intro f g hR hend
+    simp only [lrun] at hend
+    refine ⟨0, ?_, hR.2⟩
+    simp only [lrun]
+    rw [hR.1]; unfold psiE; rw [if_neg (by omega)]; simp at hend ⊢; omega
+  | succ n ih =>
+    intro f g hR hend
+    by_cases hlt : f.pc < (A ++ [Item.bL x]).length
+    · have hg : g.pc < ((A ++ [Item.bL x]) ++ E).length := by
+        rw [hR.1]; unfold psiE; rw [if_pos hlt]; simp at hlt ⊢; omega
+      have e1 : lrun (A ++ [Item.bL x]) (n + 1) f = lrun (A ++ [Item.bL x]) n (lstep (A ++ [Item.bL x]) f) := by
+        simp only [lrun, hlt, ite_true]
+      rw [e1] at hend ⊢
+      obtain ⟨n', h1, h2⟩ := ih _ _ (re_step A E x hwf hE f g hR hlt) hend
+      refine ⟨n' + 1, ?_, ?_⟩
+      · simp only [lrun, hg, ite_true]; exact h1
+      · simp only [lrun, hg, ite_true]; exact h2
+    · have e1 := lrun_stop (A ++ [Item.bL x]) f (by omega) (n + 1)
+      rw [e1] at hend ⊢
+      refine ⟨0, ?_, hR.2⟩
+      simp only [lrun]
+      rw [hR.1]; unfold psiE; rw [if_neg hlt]; simp at hlt ⊢; omega
+
+theorem re_rev (A E : List Item) (x : Nat) (hwf : ∀ it ∈ A ++ [Item.bL x], it.wf = true)
+    (hE : ∀ it ∈ A ++ [Item.bL x], ∀ m, it.tg m = true → ∀ y ∈ E, y.isLab m = false) :
+    ∀ n' f g, RE (A ++ [Item.bL x]).length E.length f g →
+      ((A ++ [Item.bL x]) ++ E).length ≤ (lrun ((A ++ [Item.bL x]) ++ E) n' g).pc →
+      ∃ n, (A ++ [Item.bL x]).length ≤ (lrun (A ++ [Item.bL x]) n f).pc ∧
+        DEq (lrun (A ++ [Item.bL x]) n f) (lrun ((A ++ [Item.bL x]) ++ E) n' g) := by
+  intro n'
+  induction n' with
+  | zero =>
+    intro f g hR hend
+    simp only [lrun] at hend
+    refine ⟨0, ?_, hR.2⟩
+    simp only [lrun]
+    refine Classical.byContradiction (fun hlt => ?_)
+    have h := hR.1; unfold psiE at h
+    rw [if_pos (by omega)] at h
+    simp at hend hlt h ⊢; omega
+  | succ n' ih =>
+    intro f g hR hend
+    by_cases hlt : f.pc < (A ++ [Item.bL x]).length
+    · have hg : g.pc < ((A ++ [Item.bL x]) ++ E).length := by
+        rw [hR.1]; unfold psiE; rw [if_pos hlt]; simp at hlt ⊢; omega
+      have e1 : lrun ((A ++ [Item.bL x]) ++ E) (n' + 1) g = lrun ((A ++ [Item.bL x]) ++ E) n' (lstep ((A ++ [Item.bL x]) ++ E) g) := by
+        simp only [lrun, hg, ite_true]
+      rw [e1] at hend ⊢
+      obtain ⟨n, h1, h2⟩ := ih _ _ (re_step A E x hwf hE f g hR hlt) hend
+      refine ⟨n + 1, ?_, ?_⟩
+      · simp only [lrun, hlt, ite_true]; exact h1
+      · simp only [lrun, hlt, ite_true]; exact h2
+    · have hg : ¬ g.pc < ((A ++ [Item.bL x]) ++ E).length := by
+        rw [hR.1]; unfold psiE; rw [if_neg hlt]; simp at hlt ⊢; omega
+      have e1 := lrun_stop ((A ++ [Item.bL x]) ++ E) g (by omega) (n' + 1)
+      rw [e1] at hend ⊢
+      refine ⟨0, by show _ ≤ f.pc; omega, hR.2⟩
+
+def extOK (A : List Item) (x : Nat) (E : List Item) : Bool :=
+  (A ++ [Item.bL x]).all (fun it => it.wf) &&
+  E.all (fun y => match y with
+    | .lab m => (A ++ [Item.bL x]).all (fun it => !it.tg m)
+    | _ => true)
+
+theorem extOK_valid (A : List Item) (x : Nat) (E : List Item) (h : extOK A x E = true) :
+    (∀ n f, f.pc = 0 → (A ++ [Item.bL x]).length ≤ (lrun (A ++ [Item.bL x]) n f).pc →
+      ∃ n', ((A ++ [Item.bL x]) ++ E).length ≤ (lrun ((A ++ [Item.bL x]) ++ E) n' f).pc ∧
+        DEq (lrun (A ++ [Item.bL x]) n f) (lrun ((A ++ [Item.bL x]) ++ E) n' f)) ∧
+    (∀ n' f, f.pc = 0 → ((A ++ [Item.bL x]) ++ E).length ≤ (lrun ((A ++ [Item.bL x]) ++ E) n' f).pc →
+      ∃ n, (A ++ [Item.bL x]).length ≤ (lrun (A ++ [Item.bL x]) n f).pc ∧
+        DEq (lrun (A ++ [Item.bL x]) n f) (lrun ((A ++ [Item.bL x]) ++ E) n' f)) := by
+  unfold extOK at h
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  obtain ⟨h1, h2⟩ := h
+  have hwf : ∀ it ∈ A ++ [Item.bL x], it.wf = true := h1
+  have hE : ∀ it ∈ A ++ [Item.bL x], ∀ m, it.tg m = true → ∀ y ∈ E, y.isLab m = false := by
+    intro it hit m hm y hy
+    have := h2 y hy
+    cases y with
+    | lab m' =>
+      have h3 : (A ++ [Item.bL x]).all (fun it => !it.tg m') = true := h2 (Item.lab m') hy
+      have h4 := List.all_eq_true.mp h3 it hit
+      simp only [Item.isLab]
+      refine Classical.byContradiction (fun hne => ?_)
+      have : m' = m := by simpa using hne
+      subst this; rw [hm] at h4; exact absurd h4 (by simp)
+    | ins _ => rfl
+    | bcL _ _ => rfl
+    | bL _ => rfl
+    | tbzL _ _ _ _ => rfl
+    | cbzL _ _ _ => rfl
+  have hR : ∀ f : FSt, f.pc = 0 → RE (A ++ [Item.bL x]).length E.length f f := by
+    intro f h; refine ⟨?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiE; simp
+  exact ⟨fun n f h => re_fwd A E x hwf hE n f f (hR f h), fun n' f h => re_rev A E x hwf hE n' f f (hR f h)⟩
+
 end SirZF
