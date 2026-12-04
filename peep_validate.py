@@ -323,7 +323,8 @@ def min_facts(P, n0, N):
 def lean_facts(Fs):
     return "[" + ", ".join("[" + ", ".join("(%d, %d)" % p for p in f) + "]" for f in Fs) + "]"
 
-def live_obs(x): return x < 9 or x > 12          # 出力として観測するレジスタ(x9〜x12 は作業用)
+OBS = [12]      # 観測しないレジスタは x9〜OBS[0]。覗き穴の検証は x9〜x12(作業用)、sign_opt の検証は x9〜x18(呼び出しで壊れてよいレジスタ)
+def live_obs(x): return x < 9 or x > OBS[0]          # 出力として観測するレジスタ
 
 def item_succ(P, k, labidx):
     o = P[k]
@@ -367,6 +368,14 @@ def lean_list(ops, ins_only=False):
 
 def fuse_adrp(ls):
     """`adrp xD, .LN` と直後の `add xD, xD, :lo12:.LN` を 1 行の擬似命令 `adrpadd xD, .LN` にする(対でなければそのまま)"""
+    ex = []
+    for l in ls:                       # stp/ldp xA, xB, [x29, #N] は 8 バイトの保存・読みの 2 つ(N と N+8)
+        m = re.fullmatch(r"(stp|ldp) x(\d+), x(\d+), \[x29, #(\d+)\]", l)
+        if m and int(m.group(2)) not in (29, 30) and int(m.group(3)) not in (29, 30):
+            op = "str" if m.group(1) == "stp" else "ldr"; n = int(m.group(4))
+            ex += ["%s x%s, [x29, #%d]" % (op, m.group(2), n), "%s x%s, [x29, #%d]" % (op, m.group(3), n + 8)]
+        else: ex.append(l)
+    ls = ex
     out = []; i = 0
     while i < len(ls):
         m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", ls[i])
@@ -442,15 +451,31 @@ def validate_function(pre_ls, post_ls):
                         and not any(o.kind == "lab" and o.n == b0.n for o in pre_) and len(pre_) + len(post_) + 2 <= MAXP:
                     stmts.append("example : invBrOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_[1:]), b0.n))
                     segs[i][3] = "new"; todo.remove(i); progress = True; break
-            # デッドな枠スロットへの保存の除去(SirZDs.lean の dsOK): 窓 `[str xa,[x29,#k]] → []` で、k を読む命令が 1 つも無い
+            # デッドな枠スロットへの保存の除去(SirZDs.lean の dsCertOK): 窓 `[str xa,[x29,#k]] → []`。
+            # 証明書 S = スロット k がこの先で読まれない位置(最大不動点)。直後の位置が S に入っていること
             if len(segs[i][1]) == 1 and not segs[i][2] and segs[i][1][0].kind == "ins":
                 md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(segs[i][1][0].fi))
                 if md:
-                    kk = int(md.group(2)); pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:])
-                    rd_k = any(o.kind == "ins" and re.fullmatch(r"FI\.ldr \d+ %d" % kk, str(o.fi)) for o in pre_ + post_)
-                    if post_ and not rd_k and len(pre_) + len(post_) <= MAXP:
-                        stmts.append("example : dsOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_), kk))
-                        segs[i][3] = "new"; todo.remove(i); progress = True; break
+                    aa, kk = int(md.group(1)), int(md.group(2))
+                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + segs[i][1] + post_
+                    nP = len(P_)
+                    if post_ and nP <= MAXP:
+                        labidx_ = {}
+                        for q, o in enumerate(P_):
+                            if o.kind == "lab" and o.n not in labidx_: labidx_[o.n] = q
+                        def rdk(o): return o.kind == "ins" and re.fullmatch(r"FI\.ldr \d+ %d" % kk, str(o.fi)) is not None
+                        def strk(o): return o.kind == "ins" and re.fullmatch(r"FI\.str \d+ %d" % kk, str(o.fi)) is not None
+                        S_ = set(range(nP)); ch_ = True
+                        while ch_:
+                            ch_ = False
+                            for q in sorted(S_):
+                                o = P_[q]
+                                good = (not rdk(o)) and (strk(o) or all((q2 in S_) or q2 >= nP for q2 in item_succ(P_, q, labidx_)))
+                                if not good: S_.discard(q); ch_ = True
+                        if len(pre_) + 1 in S_:
+                            Tb_ = "[" + ", ".join("false" if q in S_ else "true" for q in range(nP)) + "]"
+                            stmts.append("example : dsCertOK %s %s %d %d %s = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_), aa, kk, Tb_))
+                            segs[i][3] = "new"; todo.remove(i); progress = True; break
             # 末尾に到達できない塊を足す(SirZBr.lean の extOK: 旧は無条件分岐で終わり、足す塊のラベルは旧のどの分岐の行き先でもない)
             if not segs[i][1] and segs[i][2] and i == len(segs) - 1:
                 pre_ = cur_prog(segs, i)
@@ -472,7 +497,7 @@ def validate_function(pre_ls, post_ls):
                 if not W or any(o.kind != "ins" for o in W + W2): continue
                 pre = cur_prog(segs, j); post = cur_prog(segs[k + 1:])
                 P = pre + W + post
-                cand = sorted({x for o in W + W2 for x in o.wr}) + [9, 10, 11, 12, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+                cand = sorted({x for o in W + W2 for x in o.wr}) + list(range(9, OBS[0] + 1)) + [8, 7, 6, 5, 4, 3, 2, 1, 0]
                 done = False
                 Fs = None
                 for a_ in cand:
@@ -496,11 +521,11 @@ def validate_function(pre_ls, post_ls):
                         if S is None: continue
                         S = "[" + ", ".join("true" if k in set(S) else "false" for k in range(len(P))) + "]"   # 印(長さ n の Bool 列)
                         if use_f:
-                            stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s %s = true := by decide +kernel\n" % (
-                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S, lean_facts(Fm)))
+                            stmts.append("example : peepOKI %s %s %s %s %d (fun x => decide (x < 9 ∨ %d < x)) %s %s = true := by decide +kernel\n" % (
+                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, OBS[0], S, lean_facts(Fm)))
                         else:
-                            stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ 12 < x)) %s = true := by decide +kernel\n" % (
-                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, S))
+                            stmts.append("example : peepOK %s %s %s %s %d (fun x => decide (x < 9 ∨ %d < x)) %s = true := by decide +kernel\n" % (
+                                lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), a_, OBS[0], S))
                         for q in range(j, k + 1):
                             segs[q][3] = "new"
                             if q in todo: todo.remove(q)
@@ -590,6 +615,11 @@ def collect_dce(src):
     SO.STAGE[0] = []
     try: compile_src(src, [])
     finally: trs, SO.STAGE[0] = SO.STAGE[0], None
+    OBS[0] = 18
+    try: return _collect_dce(trs)
+    finally: OBS[0] = 12
+
+def _collect_dce(trs):
     out = {}
     for tr in trs:
         try: names = [n for n in fn_bodies(tr[0][1]) if not n.startswith(".L")]

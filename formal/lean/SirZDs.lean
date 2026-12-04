@@ -87,75 +87,175 @@ theorem rm_item (pre post : List Item) (a k : Nat) (hwf : ∀ it ∈ pre ++ post
     · rw [List.getElem?_append_right (by omega), hl, List.getElem?_cons_succ, List.getElem?_eq_getElem hlt']
     · rw [e, List.getElem?_append_right (by omega), List.getElem?_eq_getElem hlt']
 
-theorem rm_step (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
-    (hrd : ∀ it ∈ pre ++ post, it.rdSlot k = false) (f g : FSt)
-    (hR : RM k pre.length f g) (hlt : f.pc < (OD pre post a k).length) (hne : f.pc ≠ pre.length) :
-    RM k pre.length (lstep (OD pre post a k) f) (lstep (ND pre post) g) := by
+theorem str_pc (a k : Nat) (f : FSt) : (fstep (FI.str a k) f).pc = f.pc + 1 := fstep_pc_nb (FI.str a k) f rfl
+
+/-! ## 道ごとのスロットの生死(証明書つき)
+
+`S` は「スロット k がこの先で読まれない」旧プログラムの位置の集合。`S q` の命令は k を読まず、k を書く(`str _ k`)か、
+行き先がすべて `S`(かプログラムの外)にある。 -/
+
+def SCert (pre post : List Item) (a k : Nat) (S : Nat → Prop) : Prop :=
+  ∀ q, S q → ∃ it, (OD pre post a k)[q]? = some it ∧ it.rdSlot k = false ∧
+    ((∃ a', it = Item.ins (FI.str a' k)) ∨ ∀ q', it.Succ (OD pre post a k) q q' → S q' ∨ (OD pre post a k).length ≤ q')
+
+def SX (pre post : List Item) (a k : Nat) (S : Nat → Prop) (q : Nat) : Prop := S q ∨ (OD pre post a k).length ≤ q
+
+def RS (k p : Nat) (T : Nat → Prop) (f g : FSt) : Prop :=
+  g.pc = psiB p f.pc ∧ (DEq f g ∨ (DEqM k f g ∧ T f.pc))
+
+theorem deq_deqM (k : Nat) (f g : FSt) (h : DEq f g) : DEqM k f g :=
+  ⟨h.1, fun j _ => by rw [h.2.1], h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩
+
+theorem str_deq (a' k : Nat) (f g : FSt) (h : DEqM k f g) : DEq (fstep (FI.str a' k) f) (fstep (FI.str a' k) g) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  refine ⟨h1, ?_, h3, h4, h5, h6⟩
+  show (fun i => if i = k then f.r a' else f.m i) = fun i => if i = k then g.r a' else g.m i
+  funext i; split
+  · rw [h1]
+  · exact h2 i (by assumption)
+
+theorem rs_step (pre post : List Item) (a k : Nat) (S : Nat → Prop) (hk : k ≠ WORLD)
+    (hwf : ∀ it ∈ pre ++ post, it.wf = true) (hc : SCert pre post a k S) (f g : FSt)
+    (hR : RS k pre.length (SX pre post a k S) f g) (hlt : f.pc < (OD pre post a k).length) (hne : f.pc ≠ pre.length) :
+    RS k pre.length (SX pre post a k S) (lstep (OD pre post a k) f) (lstep (ND pre post) g) := by
   obtain ⟨it, hO, hN, hmem⟩ := rm_item pre post a k hwf f g pre.length rfl hR.1 hlt hne
   have hw := hwf it hmem
   have hg := hR.1
-  have hR2 := hR.2
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR.2
   have hnx : psiB pre.length (f.pc + 1) = g.pc + 1 := by
     rw [hg]; unfold psiB; split <;> split <;> omega
-  have hc : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
+  have hrel := hR.2
+  have hM : DEqM k f g := by
+    rcases hrel with h | h
+    · exact deq_deqM k f g h
+    · exact h.1
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hM
+  have hMM : DEqM k f g := ⟨h1, h2, h3, h4, h5, h6⟩
+  have hcf : ∀ c : FCond, c.holds f = c.holds g := by intro c; simp [FCond.holds, h3, h4, h5, h6]
+  have hcert : SX pre post a k S f.pc → it.rdSlot k = false ∧ ((∃ a', it = Item.ins (FI.str a' k)) ∨
+      ∀ q', it.Succ (OD pre post a k) f.pc q' → SX pre post a k S q') := by
+    intro hS
+    rcases hS with hS | hS
+    · obtain ⟨it2, h2', h3', h4'⟩ := hc f.pc hS
+      rw [hO] at h2'; cases h2'
+      exact ⟨h3', h4'⟩
+    · exact absurd hlt (by omega)
+  -- 結果の組み立て
+  have mk : ∀ f2 g2 : FSt, g2.pc = psiB pre.length f2.pc → (DEq f g → DEq f2 g2) →
+      (SX pre post a k S f.pc → DEq f2 g2 ∨ (DEqM k f2 g2 ∧ SX pre post a k S f2.pc)) →
+      RS k pre.length (SX pre post a k S) f2 g2 := by
+    intro f2 g2 hp hL hRr
+    refine ⟨hp, ?_⟩
+    rcases hrel with h | h
+    · exact Or.inl (hL h)
+    · exact hRr h.2
   cases it with
   | ins i =>
     have hnb : i.nb = true := hw
-    have hr : i.rdSlot k = false := hrd _ hmem
     simp only [lstep, hO, hN]
-    refine ⟨?_, step_deqM i k hk hr f g hR.2⟩
-    rw [fstep_pc_nb i f hnb, fstep_pc_nb i g hnb]; exact hnx.symm
+    have hpc1 := fstep_pc_nb i f hnb
+    refine mk _ _ ?_ (fun h => step_deq i f g h) ?_
+    · rw [hpc1, fstep_pc_nb i g hnb]; exact hnx.symm
+    · intro hS
+      obtain ⟨hrd, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · injection e with e; subst e; exact Or.inl (str_deq a' k f g hMM)
+      · exact Or.inr ⟨step_deqM i k hk (by simpa [Item.rdSlot] using hrd) f g hMM, by rw [hpc1]; exact hx _ rfl⟩
   | lab m =>
     simp only [lstep, hO, hN]
-    exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+    refine mk _ _ hnx.symm (fun h => h) ?_
+    intro hS
+    obtain ⟨_, hx⟩ := hcert hS
+    rcases hx with ⟨a', e⟩ | hx
+    · cases e
+    · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ rfl⟩
   | bcL c m =>
-    simp only [lstep, hO, hN, ← hc c]
+    simp only [lstep, hO, hN, ← hcf c]
     by_cases hh : c.holds f = true
     · simp only [hh, ite_true]
-      exact ⟨(lidx_del pre post a k m).symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ (lidx_del pre post a k m).symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inl rfl)⟩
     · simp only [hh]
-      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ hnx.symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inr rfl)⟩
   | bL m =>
     simp only [lstep, hO, hN]
-    exact ⟨(lidx_del pre post a k m).symm, h1, h2, h3, h4, h5, h6⟩
+    refine mk _ _ (lidx_del pre post a k m).symm (fun h => h) ?_
+    intro hS
+    obtain ⟨_, hx⟩ := hcert hS
+    rcases hx with ⟨a', e⟩ | hx
+    · cases e
+    · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ rfl⟩
   | tbzL nz r b m =>
     have e : f.r r = g.r r := by rw [h1]
     simp only [lstep, hO, hN, ← e]
     by_cases hh : (f.r r).getLsbD b = nz
     · simp only [hh, ite_true]
-      exact ⟨(lidx_del pre post a k m).symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ (lidx_del pre post a k m).symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inl rfl)⟩
     · simp only [hh]
-      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ hnx.symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inr rfl)⟩
   | cbzL nz r m =>
     have e : f.r r = g.r r := by rw [h1]
     simp only [lstep, hO, hN, ← e]
     by_cases hh : decide (f.r r = 0) = !nz
     · simp only [hh, ite_true]
-      exact ⟨(lidx_del pre post a k m).symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ (lidx_del pre post a k m).symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inl rfl)⟩
     · simp only [hh]
-      exact ⟨hnx.symm, h1, h2, h3, h4, h5, h6⟩
+      refine mk _ _ hnx.symm (fun h => h) ?_
+      intro hS
+      obtain ⟨_, hx⟩ := hcert hS
+      rcases hx with ⟨a', e⟩ | hx
+      · cases e
+      · exact Or.inr ⟨⟨h1, h2, h3, h4, h5, h6⟩, hx _ (Or.inr rfl)⟩
 
-theorem rm_stutter (pre post : List Item) (a k : Nat) (f g : FSt)
-    (hR : RM k pre.length f g) (hp : f.pc = pre.length) :
-    lstep (OD pre post a k) f = fstep (FI.str a k) f ∧ RM k pre.length (fstep (FI.str a k) f) g := by
+theorem rs_deqM (k p : Nat) (T : Nat → Prop) (f g : FSt) (h : RS k p T f g) : DEqM k f g := by
+  rcases h.2 with h | h
+  · exact deq_deqM k f g h
+  · exact h.1
+
+theorem rs_stutter (pre post : List Item) (a k : Nat) (S : Nat → Prop) (hS1 : SX pre post a k S (pre.length + 1)) (f g : FSt)
+    (hR : RS k pre.length (SX pre post a k S) f g) (hp : f.pc = pre.length) :
+    lstep (OD pre post a k) f = fstep (FI.str a k) f ∧ RS k pre.length (SX pre post a k S) (fstep (FI.str a k) f) g := by
   have e : lstep (OD pre post a k) f = fstep (FI.str a k) f := by
     unfold lstep; rw [hp, od_get_p]
   refine ⟨e, ?_, ?_⟩
   · have hg := hR.1
     show g.pc = psiB pre.length (f.pc + 1)
     rw [hg, hp]; unfold psiB; simp
-  · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR.2
-    refine ⟨h1, ?_, h3, h4, h5, h6⟩
-    intro j hj
-    show (if j = k then f.r a else f.m j) = g.m j
-    rw [if_neg hj]; exact h2 j hj
+  · refine Or.inr ⟨?_, ?_⟩
+    · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rs_deqM _ _ _ _ _ hR
+      refine ⟨h1, ?_, h3, h4, h5, h6⟩
+      intro j hj
+      show (if j = k then f.r a else f.m j) = g.m j
+      rw [if_neg hj]; exact h2 j hj
+    · show SX pre post a k S (f.pc + 1)
+      rw [hp]; exact hS1
 
-theorem str_pc (a k : Nat) (f : FSt) : (fstep (FI.str a k) f).pc = f.pc + 1 := fstep_pc_nb (FI.str a k) f rfl
-
-theorem ds_fwd_aux (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
-    (hrd : ∀ it ∈ pre ++ post, it.rdSlot k = false) :
-    ∀ n f g, RM k pre.length f g → (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc →
+theorem ds2_fwd_aux (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
+    (S : Nat → Prop) (hc : SCert pre post a k S) (hS1 : SX pre post a k S (pre.length + 1)) :
+    ∀ n f g, RS k pre.length (SX pre post a k S) f g → (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc →
       ∃ n', (ND pre post).length ≤ (lrun (ND pre post) n' g).pc ∧
         DEqM k (lrun (OD pre post a k) n f) (lrun (ND pre post) n' g) := by
   have hlen := od_len pre post a k
@@ -164,7 +264,7 @@ theorem ds_fwd_aux (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : 
   | zero =>
     intro f g hR hend
     simp only [lrun] at hend
-    refine ⟨0, ?_, hR.2⟩
+    refine ⟨0, ?_, rs_deqM _ _ _ _ _ hR⟩
     simp only [lrun]
     have : pre.length < f.pc := by simp [OD] at hend; omega
     rw [hR.1]; unfold psiB; split <;> omega
@@ -175,10 +275,10 @@ theorem ds_fwd_aux (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : 
         simp [lrun, hlt]
       rw [e1] at hend ⊢
       by_cases hp : f.pc = pre.length
-      · obtain ⟨e, hR2⟩ := rm_stutter pre post a k f g hR hp
+      · obtain ⟨e, hR2⟩ := rs_stutter pre post a k S hS1 f g hR hp
         rw [e] at hend ⊢
         exact ih _ g hR2 hend
-      · have hR2 := rm_step pre post a k hk hwf hrd f g hR hlt hp
+      · have hR2 := rs_step pre post a k S hk hwf hc f g hR hlt hp
         have hg : g.pc < (ND pre post).length := by
           have := hR.1; unfold psiB at this; split at this <;> simp [OD, ND] at hlt ⊢ <;> omega
         obtain ⟨n', h1, h2⟩ := ih _ _ hR2 hend
@@ -187,37 +287,37 @@ theorem ds_fwd_aux (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : 
         · simp only [lrun, hg, ite_true]; exact h2
     · have e1 := lrun_stop (OD pre post a k) f (by omega) (n + 1)
       rw [e1] at hend ⊢
-      refine ⟨0, ?_, hR.2⟩
+      refine ⟨0, ?_, rs_deqM _ _ _ _ _ hR⟩
       simp only [lrun]
       rw [hR.1]; unfold psiB; split <;> omega
 
-theorem rm_adv (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
-    (hrd : ∀ it ∈ pre ++ post, it.rdSlot k = false) (f g : FSt) (hR : RM k pre.length f g)
+theorem rs_adv (pre post : List Item) (a k : Nat) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
+    (S : Nat → Prop) (hc : SCert pre post a k S) (hS1 : SX pre post a k S (pre.length + 1)) (f g : FSt) (hR : RS k pre.length (SX pre post a k S) f g)
     (hg : g.pc < (ND pre post).length) :
     ∃ n0 f2, (n0 = 1 ∨ n0 = 2) ∧ (∀ n, lrun (OD pre post a k) (n + n0) f = lrun (OD pre post a k) n f2) ∧
-      RM k pre.length f2 (lstep (ND pre post) g) := by
+      RS k pre.length (SX pre post a k S) f2 (lstep (ND pre post) g) := by
   have hlen := od_len pre post a k
   have hf : f.pc < (OD pre post a k).length := by
     have := hR.1; unfold psiB at this; split at this <;> omega
   by_cases hp : f.pc = pre.length
-  · obtain ⟨e, hR2⟩ := rm_stutter pre post a k f g hR hp
+  · obtain ⟨e, hR2⟩ := rs_stutter pre post a k S hS1 f g hR hp
     have hpc := str_pc a k f
     have hgp : g.pc = pre.length := by rw [hR.1, hp]; unfold psiB; simp
     have hf1 : (fstep (FI.str a k) f).pc < (OD pre post a k).length := by
       rw [hpc, hp]; simp [OD, ND] at hg ⊢; omega
     have hne : (fstep (FI.str a k) f).pc ≠ pre.length := by rw [hpc]; omega
-    refine ⟨2, _, Or.inr rfl, ?_, rm_step pre post a k hk hwf hrd _ g hR2 hf1 hne⟩
+    refine ⟨2, _, Or.inr rfl, ?_, rs_step pre post a k S hk hwf hc _ g hR2 hf1 hne⟩
     intro n
     show lrun _ ((n + 1) + 1) f = _
     simp only [lrun, hf, ite_true, e]
     simp only [lrun, hf1, ite_true]
-  · refine ⟨1, _, Or.inl rfl, ?_, rm_step pre post a k hk hwf hrd f g hR hf hp⟩
+  · refine ⟨1, _, Or.inl rfl, ?_, rs_step pre post a k S hk hwf hc f g hR hf hp⟩
     intro n
     simp only [lrun, hf, ite_true]
 
-theorem ds_rev_aux (pre post : List Item) (a k : Nat) (hpost : 0 < post.length) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
-    (hrd : ∀ it ∈ pre ++ post, it.rdSlot k = false) :
-    ∀ n' f g, RM k pre.length f g → (ND pre post).length ≤ (lrun (ND pre post) n' g).pc →
+theorem ds2_rev_aux (pre post : List Item) (a k : Nat) (hpost : 0 < post.length) (hk : k ≠ WORLD) (hwf : ∀ it ∈ pre ++ post, it.wf = true)
+    (S : Nat → Prop) (hc : SCert pre post a k S) (hS1 : SX pre post a k S (pre.length + 1)) :
+    ∀ n' f g, RS k pre.length (SX pre post a k S) f g → (ND pre post).length ≤ (lrun (ND pre post) n' g).pc →
       ∃ n, (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc ∧
         DEqM k (lrun (OD pre post a k) n f) (lrun (ND pre post) n' g) := by
   have hlen := od_len pre post a k
@@ -226,7 +326,7 @@ theorem ds_rev_aux (pre post : List Item) (a k : Nat) (hpost : 0 < post.length) 
   | zero =>
     intro f g hR hend
     simp only [lrun] at hend
-    refine ⟨0, ?_, hR.2⟩
+    refine ⟨0, ?_, rs_deqM _ _ _ _ _ hR⟩
     simp only [lrun]
     have h := hR.1; unfold psiB at h; split at h <;> simp [ND, OD] at hend hlen ⊢ <;> omega
   | succ n' ih =>
@@ -235,35 +335,87 @@ theorem ds_rev_aux (pre post : List Item) (a k : Nat) (hpost : 0 < post.length) 
     · have e1 : lrun (ND pre post) (n' + 1) g = lrun (ND pre post) n' (lstep (ND pre post) g) := by
         simp [lrun, hg]
       rw [e1] at hend ⊢
-      obtain ⟨n0, f2, _, hk2, hR2⟩ := rm_adv pre post a k hk hwf hrd f g hR hg
+      obtain ⟨n0, f2, _, hk2, hR2⟩ := rs_adv pre post a k hk hwf S hc hS1 f g hR hg
       obtain ⟨n, h1, h2⟩ := ih f2 _ hR2 hend
       refine ⟨n + n0, ?_, ?_⟩
       · rw [hk2]; exact h1
       · rw [hk2]; exact h2
     · have e1 := lrun_stop (ND pre post) g (by omega) (n' + 1)
       rw [e1] at hend ⊢
-      refine ⟨0, ?_, hR.2⟩
+      refine ⟨0, ?_, rs_deqM _ _ _ _ _ hR⟩
       simp only [lrun]
       have h := hR.1; unfold psiB at h; split at h <;> simp [ND, OD] at hg hlen ⊢ <;> omega
 
-def dsOK (pre post : List Item) (k : Nat) : Bool :=
-  decide (k ≠ WORLD) && decide (0 < post.length) && (pre ++ post).all (fun x => x.wf && !x.rdSlot k)
 
-theorem dsOK_valid (pre post : List Item) (a k : Nat) (h : dsOK pre post k = true) :
+def slotNext (P : List Item) : Item → Nat → List Nat
+  | .ins _, q => [q + 1]
+  | .lab _, q => [q + 1]
+  | .bcL _ l, q => [lidx P l, q + 1]
+  | .bL l, _ => [lidx P l]
+  | .tbzL _ _ _ l, q => [lidx P l, q + 1]
+  | .cbzL _ _ l, q => [lidx P l, q + 1]
+
+theorem succ_mem (P : List Item) (it : Item) (q q' : Nat) (h : it.Succ P q q') : q' ∈ slotNext P it q := by
+  cases it <;> simp_all [Item.Succ, slotNext]
+
+def isStrK (k : Nat) : Item → Bool
+  | .ins (.str _ k') => k' == k
+  | _ => false
+
+/-- 検査器: `Tb q = false` の位置の集合が証明書 `S`(`Tb` に無い位置は「証明できない」) -/
+def dsCertOK (pre post : List Item) (a k : Nat) (Tb : List Bool) : Bool :=
+  decide (k ≠ WORLD) && decide (0 < post.length) && (pre ++ post).all (fun x => x.wf) &&
+  !(Tb.getD (pre.length + 1) true) &&
+  (List.range (OD pre post a k).length).all (fun q =>
+    Tb.getD q true ||
+    (match (OD pre post a k)[q]? with
+     | some it => !it.rdSlot k &&
+         (isStrK k it || (slotNext (OD pre post a k) it q).all (fun q' => decide ((OD pre post a k).length ≤ q') || !(Tb.getD q' true)))
+     | none => false))
+
+theorem dsCertOK_valid (pre post : List Item) (a k : Nat) (Tb : List Bool) (h : dsCertOK pre post a k Tb = true) :
     (∀ n f, f.pc = 0 → (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc →
       ∃ n', (ND pre post).length ≤ (lrun (ND pre post) n' f).pc ∧
         DEqM k (lrun (OD pre post a k) n f) (lrun (ND pre post) n' f)) ∧
     (∀ n' f, f.pc = 0 → (ND pre post).length ≤ (lrun (ND pre post) n' f).pc →
       ∃ n, (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc ∧
         DEqM k (lrun (OD pre post a k) n f) (lrun (ND pre post) n' f)) := by
-  unfold dsOK at h
-  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
-  obtain ⟨⟨hk, hpost⟩, h1⟩ := h
-  have hwf : ∀ it ∈ pre ++ post, it.wf = true := fun it hit => (h1 it hit).1
-  have hrd : ∀ it ∈ pre ++ post, it.rdSlot k = false := fun it hit => (h1 it hit).2
-  have hR : ∀ f : FSt, f.pc = 0 → RM k pre.length f f := by
-    intro f h; refine ⟨?_, ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiB; simp
-  exact ⟨fun n f h => ds_fwd_aux pre post a k hk hwf hrd n f f (hR f h),
-         fun n' f h => ds_rev_aux pre post a k hpost hk hwf hrd n' f f (hR f h)⟩
+  unfold dsCertOK at h
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq, Bool.or_eq_true] at h
+  obtain ⟨⟨⟨⟨hk, hpost⟩, hwf'⟩, hS1'⟩, hall⟩ := h
+  have hwf : ∀ it ∈ pre ++ post, it.wf = true := hwf'
+  let S : Nat → Prop := fun q => q < (OD pre post a k).length ∧ Tb.getD q true = false
+  have hlenO := od_len pre post a k
+  have hS1 : SX pre post a k S (pre.length + 1) := by
+    refine Or.inl ⟨?_, hS1'⟩
+    simp [OD]; omega
+  have hc : SCert pre post a k S := by
+    intro q ⟨hq, hTb⟩
+    have := hall q (List.mem_range.mpr hq)
+    rcases this with h | h
+    · rw [hTb] at h; exact absurd h (by simp)
+    · have hit : ∃ it, (OD pre post a k)[q]? = some it := ⟨_, List.getElem?_eq_getElem hq⟩
+      obtain ⟨it, hit⟩ := hit
+      rw [hit] at h
+      simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+      obtain ⟨hrd, hx⟩ := h
+      refine ⟨it, hit, hrd, ?_⟩
+      rcases hx with hx | hx
+      · left
+        cases it with
+        | ins i => cases i <;> simp [isStrK] at hx ⊢; subst hx; rfl
+        | _ => simp [isStrK] at hx
+      · right
+        intro q' hq'
+        have := hx q' (succ_mem _ it q q' hq')
+        rcases this with h | h
+        · exact Or.inr h
+        · by_cases hl : q' < (OD pre post a k).length
+          · exact Or.inl ⟨hl, h⟩
+          · exact Or.inr (by omega)
+  have hR : ∀ f : FSt, f.pc = 0 → RS k pre.length (SX pre post a k S) f f := by
+    intro f h; refine ⟨?_, Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiB; simp
+  exact ⟨fun n f h => ds2_fwd_aux pre post a k hk hwf S hc hS1 n f f (hR f h),
+         fun n' f h => ds2_rev_aux pre post a k hpost hk hwf S hc hS1 n' f f (hR f h)⟩
 
 end SirZF
