@@ -381,6 +381,15 @@ def split_regions(pre_ls, post_ls, labs):
     a, b = parse(pre_ls, labs), parse(post_ls, labs)
     if a is None or b is None: return None
     pa, pb = a[0], b[0]
+    # 後が前の部分列(削除だけ)なら、最も早く合わせる(difflib は削除と置換を混ぜた窓にすることがある)
+    j = 0; keep = []
+    for q, ln in enumerate(pre_ls):
+        if j < len(post_ls) and ln == post_ls[j]: keep.append(q); j += 1
+    if j == len(post_ls) and len(post_ls) < len(pre_ls):
+        units = []; ks = set(keep)
+        for q in range(len(pre_ls)):
+            units.append(["eq", [pa[q]], [pa[q]], "old"] if q in ks else ["rg", [pa[q]], [], "old"])
+        return units
     sm = difflib.SequenceMatcher(None, pre_ls, post_ls, autojunk=False)
     units = []
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
