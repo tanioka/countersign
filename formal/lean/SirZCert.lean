@@ -171,11 +171,11 @@ def extraF : FI → List Fact → List Fact
   | .str x j, fs =>
     if j < CB ∧ x < SL then
       (x, j) :: (fs.filter (fun p => p.1 == x && decide (CB2 ≤ p.2) && decide (p.2 - CB2 < SL))).map (fun p => (p.2 - CB2, j)) ++
-        (fs.filter (fun p => p.1 == x && decide (CB ≤ p.2) && decide (p.2 < CB2))).map (fun p => (SL + j, p.2))
+        (fs.filter (fun p => p.1 == x && decide (p.2 < CB2))).map (fun p => (SL + j, p.2))
     else []
   | .ldr d j, fs =>
     if j < CB ∧ d < SL then
-      (d, j) :: (fs.filter (fun p => p.1 == SL + j && decide (CB ≤ p.2) && decide (p.2 < CB2))).map (fun p => (d, p.2))
+      (d, j) :: (fs.filter (fun p => p.1 == SL + j && decide (p.2 < CB2))).map (fun p => (d, p.2))
     else []
   | .movi d n, _ => if d < SL then [(d, CB + (BitVec.ofInt 64 n).toNat)] else []
   | .mov d y, fs =>
@@ -252,11 +252,12 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
         · subst hp
           simp [fstep, FSt.set, FSt.fv, fl_reg _ _ hj.2, hm, hj.1]
         · have e := h q hq1
-          obtain ⟨⟨hq3, hq4⟩, hq5⟩ := hq2
+          obtain ⟨hq3, hq5⟩ := hq2
           rw [hq3, fl_slot] at e
           have hc : (fstep (FI.ldr d j) f).fv q.2 = f.fv q.2 := by
-            have c1 : ¬ q.2 < CB := by omega
-            simp [FSt.fv, c1, hq5]
+            by_cases c1 : q.2 < CB
+            · simp [FSt.fv, c1, hm]
+            · simp [FSt.fv, c1, hq5]
           rw [fl_reg _ _ hj.2, hc]
           simp [fstep, FSt.set, e]
       · simp [hj] at hp
@@ -273,13 +274,17 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
           rw [fl_reg _ _ hq5, fv_slot _ _ hj.1]
           simp [fstep, e]
         · have e := h q hq1
-          obtain ⟨⟨hq3, hq4⟩, hq5⟩ := hq2
+          obtain ⟨hq3, hq5⟩ := hq2
           rw [hq3, fl_reg _ _ hj.2] at e
-          have c1 : ¬ q.2 < CB := by omega
-          have c2 : q.2 < CB2 := hq5
-          have hc : (fstep (FI.str x j) f).fv q.2 = f.fv q.2 := by simp [FSt.fv, c1, c2]
-          rw [fl_slot, hc, ← e]
-          simp [fstep]
+          by_cases c1 : q.2 < CB
+          · rw [fl_slot, fv_slot _ _ c1]
+            rw [fv_slot _ _ c1] at e
+            by_cases hqj : q.2 = j
+            · simp [fstep, hqj]
+            · simp [fstep, hqj, e]
+          · have hc : (fstep (FI.str x j) f).fv q.2 = f.fv q.2 := by simp [FSt.fv, c1, hq5]
+            rw [fl_slot, hc, ← e]
+            simp [fstep]
       · simp [hj] at hp
     case movi d n =>
       by_cases hd : d < SL
