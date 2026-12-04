@@ -431,6 +431,15 @@ def validate_function(pre_ls, post_ls):
                         and not any(o.kind == "lab" and o.n == b0.n for o in pre_) and len(pre_) + len(post_) + 2 <= MAXP:
                     stmts.append("example : invBrOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_[1:]), b0.n))
                     segs[i][3] = "new"; todo.remove(i); progress = True; break
+            # デッドな枠スロットへの保存の除去(SirZDs.lean の dsOK): 窓 `[str xa,[x29,#k]] → []` で、k を読む命令が 1 つも無い
+            if len(segs[i][1]) == 1 and not segs[i][2] and segs[i][1][0].kind == "ins":
+                md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(segs[i][1][0].fi))
+                if md:
+                    kk = int(md.group(2)); pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:])
+                    rd_k = any(o.kind == "ins" and re.fullmatch(r"FI\.ldr \d+ %d" % kk, str(o.fi)) for o in pre_ + post_)
+                    if post_ and not rd_k and len(pre_) + len(post_) <= MAXP:
+                        stmts.append("example : dsOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_), kk))
+                        segs[i][3] = "new"; todo.remove(i); progress = True; break
             # 末尾に到達できない塊を足す(SirZBr.lean の extOK: 旧は無条件分岐で終わり、足す塊のラベルは旧のどの分岐の行き先でもない)
             if not segs[i][1] and segs[i][2] and i == len(segs) - 1:
                 pre_ = cur_prog(segs, i)
@@ -494,7 +503,7 @@ def validate_function(pre_ls, post_ls):
     return stmts, None
 
 
-PREAMBLE = "import SirZBr\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+PREAMBLE = "import SirZDs\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
@@ -561,3 +570,27 @@ if __name__ == "__main__":
     if olean and LEAN and allst:
         ok, msg = run_lean(allst, olean)
         print("Lean:", "OK" if ok else "NG\n" + msg[:2000]); sys.exit(0 if ok else 1)
+
+
+def collect_dce(src):
+    """sign_opt の dce 段(`avail` の後の列 → `dce` の後の列)だけを検証する。{関数名: (文の並び, 理由)}。
+    他の段(avail・promote・licm・並べ替え)は未対応なので、この関数は 1 本の鎖の検証ではなく、dce の各段の検証。"""
+    import sign_opt as SO
+    SO.STAGE[0] = []
+    try: compile_src(src, [])
+    finally: trs, SO.STAGE[0] = SO.STAGE[0], None
+    out = {}
+    for tr in trs:
+        try: names = [n for n in fn_bodies(tr[0][1]) if not n.startswith(".L")]
+        except BaseException: continue
+        if len(names) != 1: continue
+        f = names[0]; stmts, why = [], None; n_st = 0
+        for (n0, a), (n1, b) in zip(tr, tr[1:]):
+            if n1 != "dce" or a == b: continue
+            xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
+            if xa is None or xb is None: why = "本体なし"; break
+            st, why = validate_function(xa, xb)
+            stmts += st; n_st += 1
+            if why: break
+        if n_st or why: out[f] = (stmts, why)
+    return out
