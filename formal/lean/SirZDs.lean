@@ -364,14 +364,13 @@ def isStrK (k : Nat) : Item → Bool
 
 /-- 検査器: `Tb q = false` の位置の集合が証明書 `S`(`Tb` に無い位置は「証明できない」) -/
 def dsCertOK (pre post : List Item) (a k : Nat) (Tb : List Bool) : Bool :=
+  let P := OD pre post a k
   decide (k ≠ WORLD) && decide (0 < post.length) && (pre ++ post).all (fun x => x.wf) &&
   !(Tb.getD (pre.length + 1) true) &&
-  (List.range (OD pre post a k).length).all (fun q =>
-    Tb.getD q true ||
-    (match (OD pre post a k)[q]? with
-     | some it => !it.rdSlot k &&
-         (isStrK k it || (slotNext (OD pre post a k) it q).all (fun q' => decide ((OD pre post a k).length ≤ q') || !(Tb.getD q' true)))
-     | none => false))
+  allIdx2 (fun q it Tq Tn =>
+    Tq || (!it.rdSlot k &&
+      (isStrK k it || (slotNext P it q).all (fun q' =>
+        decide (P.length ≤ q') || !(if q' == q + 1 then Tn else Tb.getD q' true))))) true 0 P Tb
 
 theorem dsCertOK_valid (pre post : List Item) (a k : Nat) (Tb : List Bool) (h : dsCertOK pre post a k Tb = true) :
     (∀ n f, f.pc = 0 → (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc →
@@ -381,9 +380,9 @@ theorem dsCertOK_valid (pre post : List Item) (a k : Nat) (Tb : List Bool) (h : 
       ∃ n, (OD pre post a k).length ≤ (lrun (OD pre post a k) n f).pc ∧
         DEqM k (lrun (OD pre post a k) n f) (lrun (ND pre post) n' f)) := by
   unfold dsCertOK at h
-  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq, Bool.or_eq_true] at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨hk, hpost⟩, hwf'⟩, hS1'⟩, hall⟩ := h
-  have hwf : ∀ it ∈ pre ++ post, it.wf = true := hwf'
+  have hwf : ∀ it ∈ pre ++ post, it.wf = true := List.all_eq_true.mp hwf'
   let S : Nat → Prop := fun q => q < (OD pre post a k).length ∧ Tb.getD q true = false
   have hlenO := od_len pre post a k
   have hS1 : SX pre post a k S (pre.length + 1) := by
@@ -391,28 +390,26 @@ theorem dsCertOK_valid (pre post : List Item) (a k : Nat) (Tb : List Bool) (h : 
     simp [OD]; omega
   have hc : SCert pre post a k S := by
     intro q ⟨hq, hTb⟩
-    have := hall q (List.mem_range.mpr hq)
-    rcases this with h | h
-    · rw [hTb] at h; exact absurd h (by simp)
-    · have hit : ∃ it, (OD pre post a k)[q]? = some it := ⟨_, List.getElem?_eq_getElem hq⟩
-      obtain ⟨it, hit⟩ := hit
-      rw [hit] at h
-      simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, List.all_eq_true, decide_eq_true_eq] at h
-      obtain ⟨hrd, hx⟩ := h
-      refine ⟨it, hit, hrd, ?_⟩
-      rcases hx with hx | hx
-      · left
-        cases it with
-        | ins i => cases i <;> simp [isStrK] at hx ⊢; subst hx; rfl
-        | _ => simp [isStrK] at hx
-      · right
-        intro q' hq'
-        have := hx q' (succ_mem _ it q q' hq')
-        rcases this with h | h
-        · exact Or.inr h
-        · by_cases hl : q' < (OD pre post a k).length
-          · exact Or.inl ⟨hl, h⟩
-          · exact Or.inr (by omega)
+    obtain ⟨it, hit⟩ : ∃ it, (OD pre post a k)[q]? = some it := ⟨_, List.getElem?_eq_getElem hq⟩
+    have h1 := allIdx2_get _ _ _ _ 0 hall q it hit
+    simp only [Nat.zero_add, ite_getD] at h1
+    rw [hTb] at h1
+    simp only [Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, List.all_eq_true, decide_eq_true_eq] at h1
+    obtain ⟨hrd, hx⟩ := h1
+    refine ⟨it, hit, hrd, ?_⟩
+    rcases hx with hx | hx
+    · left
+      cases it with
+      | ins i => cases i <;> simp [isStrK] at hx ⊢; subst hx; rfl
+      | _ => simp [isStrK] at hx
+    · right
+      intro q' hq'
+      have := hx q' (succ_mem _ it q q' hq')
+      rcases this with h | h
+      · exact Or.inr h
+      · by_cases hl : q' < (OD pre post a k).length
+        · exact Or.inl ⟨hl, h⟩
+        · exact Or.inr (by omega)
   have hR : ∀ f : FSt, f.pc = 0 → RS k pre.length (SX pre post a k S) f f := by
     intro f h; refine ⟨?_, Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩; rw [h]; unfold psiB; simp
   exact ⟨fun n f h => ds2_fwd_aux pre post a k hk hwf S hc hS1 n f f (hR f h),
