@@ -404,6 +404,19 @@ def validate_function(pre_ls, post_ls):
         progress = False
         for i in list(todo):
             n = len(segs)
+            # `mov xd, xs; cbz xd, L` → `mov xd, xs; cbz xs, L`(直後の xd = xs。SirZBr.lean の cbzSubOK)。その後の mov の除去は通常の窓
+            sg = segs[i]
+            if [o.kind for o in sg[1]] == ["ins", "cbzL"] and [o.kind for o in sg[2]] == ["cbzL"]:
+                mm = re.fullmatch(r"FI\.mov (\d+) (\d+)", str(sg[1][0].fi))
+                c0, c1 = sg[1][1], sg[2][0]
+                if mm and c0.r == int(mm.group(1)) and c1.r == int(mm.group(2)) and c0.nz == c1.nz and c0.n == c1.n:
+                    A_ = cur_prog(segs, i); B_ = cur_prog(segs[i + 1:])
+                    if len(A_) + len(B_) + 2 <= MAXP:
+                        stmts.append("example : cbzSubOK %s %s = true := by decide +kernel\n" % (lean_list(A_), lean_list(B_)))
+                        segs[i] = ["rg", [sg[1][0]], [], "old"]
+                        segs.insert(i + 1, ["eq", [c1], [c1], "old"])
+                        todo[:] = [t + 1 if t > i else t for t in todo]
+                        progress = True; break
             # `b L; L:` の除去(窓が分岐を含む: SirZBr.lean の bElimOK)
             if [o.kind for o in segs[i][1]] == ["bL"] and not segs[i][2]:
                 pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); l_ = segs[i][1][0].n

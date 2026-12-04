@@ -253,4 +253,131 @@ theorem bElimOK_valid (pre post' : List Item) (l : Nat) (h : bElimOK pre post' l
     · exact (h1 it h).1
     · exact h2 it h
 
+/-! ## 分岐を含む窓その 2: `mov xd, xs; cbz xd, L` → `mov xd, xs; cbz xs, L`(直後なので xd = xs)
+
+`cbz` の直前が `mov` なら、cbz に着くのは `mov` の直後だけ(cbz はラベルではない)ので、そこでは xd = xs。
+置き換え前後のプログラムは同じ長さで、実行は pc も含めて完全に一致する。
+その後 `mov` を消す(xd が死んでいれば)のは既存の `peepOK` の仕事。 -/
+
+def CP (A B : List Item) (r r' : Nat) (nz : Bool) (c l : Nat) : List Item :=
+  A ++ (Item.ins (FI.mov r r') :: Item.cbzL nz c l :: B)
+
+theorem cp_len (A B : List Item) (r r' : Nat) (nz : Bool) (c c' l : Nat) :
+    (CP A B r r' nz c l).length = (CP A B r r' nz c' l).length := by simp [CP]
+
+theorem lidx_cp (A B : List Item) (r r' : Nat) (nz : Bool) (c c' l m : Nat) :
+    lidx (CP A B r r' nz c l) m = lidx (CP A B r r' nz c' l) m := by
+  unfold lidx CP; simp only [List.findIdx_append, List.findIdx_cons, Item.isLab]; rfl
+
+theorem lidx_cp_ne (A B : List Item) (r r' : Nat) (nz : Bool) (c l m : Nat) :
+    lidx (CP A B r r' nz c l) m ≠ A.length + 1 := by
+  unfold CP
+  by_cases h : ∃ x ∈ A, x.isLab m = true
+  · rw [lidx_append_left _ _ _ h]
+    have : lidx A m < A.length := by unfold lidx; rw [List.findIdx_lt_length]; exact h
+    omega
+  · have h' : ∀ x ∈ A, x.isLab m = false := by
+      intro x hx; cases e : x.isLab m
+      · rfl
+      · exact absurd ⟨x, hx, e⟩ h
+    rw [lidx_append_right _ _ _ h']
+    have : lidx (Item.ins (FI.mov r r') :: Item.cbzL nz c l :: B) m = lidx B m + 2 := by
+      unfold lidx; simp [List.findIdx_cons, Item.isLab]
+    omega
+
+theorem lstep_pc_cases (P : List Item) (hwf : ∀ it ∈ P, it.wf = true) (f : FSt) (h : f.pc < P.length) :
+    (lstep P f).pc = f.pc + 1 ∨ ∃ m, (lstep P f).pc = lidx P m := by
+  obtain ⟨it, hit⟩ : ∃ it, P[f.pc]? = some it := ⟨_, List.getElem?_eq_getElem h⟩
+  have hw := hwf it (List.mem_of_getElem? hit)
+  cases it with
+  | ins i => left; simp only [lstep, hit]; exact fstep_pc_nb i f hw
+  | lab m => left; simp only [lstep, hit]
+  | bcL c m => simp only [lstep, hit]; split <;> simp <;> exact Or.inr ⟨m, rfl⟩
+  | bL m => right; simp only [lstep, hit]; exact ⟨m, rfl⟩
+  | tbzL nz r b m => simp only [lstep, hit]; split <;> simp <;> exact Or.inr ⟨m, rfl⟩
+  | cbzL nz r m => simp only [lstep, hit]; split <;> simp <;> exact Or.inr ⟨m, rfl⟩
+
+theorem lstep_congr (P Q : List Item) (f : FSt) (hg : P[f.pc]? = Q[f.pc]?) (hl : ∀ m, lidx P m = lidx Q m) :
+    lstep P f = lstep Q f := by
+  unfold lstep; rw [hg]; simp only [hl]
+
+theorem cp_get (A B : List Item) (r r' : Nat) (nz : Bool) (c c' l j : Nat) (hj : j ≠ A.length + 1) :
+    (CP A B r r' nz c l)[j]? = (CP A B r r' nz c' l)[j]? := by
+  unfold CP
+  by_cases h : j < A.length
+  · rw [List.getElem?_append_left h, List.getElem?_append_left h]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+    obtain ⟨d, hd⟩ : ∃ d, j - A.length = d := ⟨_, rfl⟩
+    rw [hd]
+    match d, hd with
+    | 0, _ => rfl
+    | 1, hd => omega
+    | d + 2, _ => simp
+
+theorem cbzSub_run (A B : List Item) (r r' : Nat) (nz : Bool) (l : Nat) (hwf : ∀ it ∈ A ++ B, it.wf = true) :
+    ∀ n f, (f.pc = A.length + 1 → f.r r = f.r r') →
+      lrun (CP A B r r' nz r l) n f = lrun (CP A B r r' nz r' l) n f := by
+  have hlen := cp_len A B r r' nz r r' l
+  have hwfP : ∀ it ∈ CP A B r r' nz r l, it.wf = true := by
+    intro it hit
+    unfold CP at hit
+    simp only [List.mem_append, List.mem_cons] at hit
+    rcases hit with h | h | h | h
+    · exact hwf it (List.mem_append_left _ h)
+    · subst h; rfl
+    · subst h; rfl
+    · exact hwf it (List.mem_append_right _ h)
+  have hget : (CP A B r r' nz r l)[A.length + 1]? = some (Item.cbzL nz r l) := by
+    unfold CP; rw [List.getElem?_append_right (by omega)]; simp
+  have hget' : (CP A B r r' nz r' l)[A.length + 1]? = some (Item.cbzL nz r' l) := by
+    unfold CP; rw [List.getElem?_append_right (by omega)]; simp
+  have hmov : (CP A B r r' nz r l)[A.length]? = some (Item.ins (FI.mov r r')) := by
+    unfold CP; rw [List.getElem?_append_right (by omega)]; simp
+  -- 1 歩が一致
+  have hstep : ∀ f : FSt, (f.pc = A.length + 1 → f.r r = f.r r') →
+      lstep (CP A B r r' nz r l) f = lstep (CP A B r r' nz r' l) f := by
+    intro f hI
+    by_cases hk : f.pc = A.length + 1
+    · have e := hI hk
+      unfold lstep; rw [hk, hget, hget']
+      simp only [e, lidx_cp A B r r' nz r r' l]
+    · exact lstep_congr _ _ f (cp_get A B r r' nz r r' l _ hk) (lidx_cp A B r r' nz r r' l)
+  -- 不変量は保たれる
+  have hpres : ∀ f : FSt, (f.pc = A.length + 1 → f.r r = f.r r') →
+      ((lstep (CP A B r r' nz r l) f).pc = A.length + 1 → (lstep (CP A B r r' nz r l) f).r r = (lstep (CP A B r r' nz r l) f).r r') := by
+    intro f hI h2
+    by_cases hlt : f.pc < (CP A B r r' nz r l).length
+    · rcases lstep_pc_cases _ hwfP f hlt with h | ⟨m, h⟩
+      · have hf : f.pc = A.length := by omega
+        have e : lstep (CP A B r r' nz r l) f = fstep (FI.mov r r') f := by
+          unfold lstep; rw [hf, hmov]
+        rw [e]; simp [fstep, FSt.set]
+      · exact absurd (h ▸ h2) (lidx_cp_ne A B r r' nz r l m)
+    · have e : lstep (CP A B r r' nz r l) f = f := by
+        unfold lstep
+        have : (CP A B r r' nz r l)[f.pc]? = none := List.getElem?_eq_none (by omega)
+        rw [this]
+      rw [e] at h2 ⊢; exact hI h2
+  intro n
+  induction n with
+  | zero => intro f _; rfl
+  | succ n ih =>
+    intro f hI
+    by_cases hlt : f.pc < (CP A B r r' nz r l).length
+    · have hlt' : f.pc < (CP A B r r' nz r' l).length := by omega
+      simp only [lrun, hlt, hlt', ite_true]
+      rw [← hstep f hI]
+      exact ih _ (hpres f hI)
+    · have hlt' : ¬ f.pc < (CP A B r r' nz r' l).length := by omega
+      simp [lrun, hlt, hlt']
+
+def cbzSubOK (A B : List Item) : Bool := (A ++ B).all (fun x => x.wf)
+
+theorem cbzSubOK_valid (A B : List Item) (r r' : Nat) (nz : Bool) (l : Nat) (h : cbzSubOK A B = true) :
+    ∀ n f, f.pc = 0 → lrun (CP A B r r' nz r l) n f = lrun (CP A B r r' nz r' l) n f := by
+  intro n f hf
+  apply cbzSub_run
+  · intro it hit; unfold cbzSubOK at h; exact List.all_eq_true.mp h it hit
+  · intro h0; omega
+
 end SirZF
