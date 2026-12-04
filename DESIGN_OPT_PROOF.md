@@ -189,3 +189,10 @@ S は大きな関数でほぼ全 pc になり `contains` 走査が O(n²) で重
 `ldp x29, x30, [sp], #N`(と続く `ret` / 外への `b`)を `b .EXIT`(ラベルが無い = プログラムの外)にして、関数の終わりまで全部を検査する。
 出口では従来どおり `live_obs`(x0〜x8、x13 以降、x31)を観測する。
 結果: 実プログラム **264 関数・2212 文**がすべて Lean OK(約 15 分)。対象外 14 関数は、分岐を含む窓(分岐の反転・`b L; L:` の除去・`mov xN; cbz xN` → `cbz`)と、基本ブロックをまたぐ複写伝播など。
+
+## window_sound の逆向き(`window_sound_rev`、`peep_valid_rev`、`peepI_valid_rev`)
+
+`window_sound` は「置き換え前が止まれば置き換え後も止まり、出力が同じ」(前向き)。逆向きは「置き換え後が止まれば置き換え前も止まり、出力が同じ」。
+- `SirZProg.lean`: `window_sound_rev`。測度 `2*n' + (窓の入口なら 1 else 0)` の整礎帰納法。旧が既に止まっていれば n=0。窓の入口では旧は W、新は W' を走らせ(新が W' 分進めないなら矛盾)、`WRel` と `Inv` を保って再帰。窓の外は `wrel_step` で 1 歩ずつ。
+- `SirZCert.lean`: `peep_valid_rev`・`peepI_valid_rev`。前向きと同じ検査 (`peepOK`/`peepOKI`) から逆向きが出る(検査器は変えない)。
+- 前向きと合わせると、検査を通した窓の置き換えは「停止性と観測される出力を両方向で保つ」。公理は propext・Classical.choice・Quot.sound のみ、`sorry` 無し。

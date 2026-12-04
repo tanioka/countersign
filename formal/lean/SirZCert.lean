@@ -134,6 +134,26 @@ theorem peep_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat �
   exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) (fun _ => True) (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) hpre' hpost' hW1 hW1' hm
     (fun f g _ => winOK_sound a W W' hW1 hW1' hwin f g) hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n f f trivial hR hend
 
+/-- 逆向き: 置き換え後が止まるなら置き換え前も止まり、出力は同じ -/
+theorem peep_valid_rev (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool)
+    (h : peepOK pre post W W' a Lb Tb = true) :
+    ∀ n' f, f.pc = 0 → (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f).pc →
+      ∃ n, (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc ∧
+        ObsEq (fun x => Lb x = true) (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f) := by
+  simp only [peepOK, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpre, hpost⟩, hW⟩, hW'⟩, hm⟩, hwin⟩, hS0⟩, hcert⟩ := h
+  have hpre' : ∀ it ∈ pre, it.wf = true := fun it hit => List.all_eq_true.mp hpre it hit
+  have hpost' : ∀ it ∈ post, it.wf = true := fun it hit => List.all_eq_true.mp hpost it hit
+  have hW1 : ∀ i ∈ W, i.nb = true := fun i hi => List.all_eq_true.mp hW i hi
+  have hW1' : ∀ i ∈ W', i.nb = true := fun i hi => List.all_eq_true.mp hW' i hi
+  have hc := certB_sound pre post W a Lb Tb hcert
+  intro n' f hf hend
+  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) f f := by
+    refine ⟨?_, Or.inl (by omega), Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    rw [hf, phi_pre _ _ _ _ (by omega)]
+  exact window_sound_rev pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) (fun _ => True) (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) hpre' hpost' hW1 hW1' hm
+    (fun f g _ => winOK_sound a W W' hW1 hW1' hwin f g) hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n' f f trivial hR hend
+
 /-! ## 合流点をまたぐ事実の不変量 `invOK`
 
 事実 `(x, j)` は「レジスタ x の値 = 枠 j の値」。各 pc に事実の並び `Fs[pc]` を付け、各辺(後続)で保たれることを検査する。
@@ -313,6 +333,47 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
         have := List.mem_filter.mp hp
         exact ⟨by simpa using this.2, hΦ p this.1⟩) hd)
     hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n f f hI0 hR hend
+
+/-- 逆向き: 置き換え後が止まるなら置き換え前も止まり、出力は同じ -/
+theorem peepI_valid_rev (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat → Bool) (Tb : List Bool) (Fs : List (List Fact))
+    (h : peepOKI pre post W W' a Lb Tb Fs = true) :
+    ∀ n' f, f.pc = 0 → (pre ++ (W'.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W'.map Item.ins ++ post)) n' f).pc →
+      ∃ n, (pre ++ (W.map Item.ins ++ post)).length ≤ (lrun (pre ++ (W.map Item.ins ++ post)) n f).pc ∧
+        ObsEq (fun x => Lb x = true) (lrun (pre ++ (W.map Item.ins ++ post)) n f) (lrun (pre ++ (W'.map Item.ins ++ post)) n' f) := by
+  simp only [peepOKI, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hpre, hpost⟩, hW⟩, hW'⟩, hm⟩, hwin⟩, hS0⟩, hcert⟩, hinv⟩ := h
+  have hpre' : ∀ it ∈ pre, it.wf = true := fun it hit => List.all_eq_true.mp hpre it hit
+  have hpost' : ∀ it ∈ post, it.wf = true := fun it hit => List.all_eq_true.mp hpost it hit
+  have hW1 : ∀ i ∈ W, i.nb = true := fun i hi => List.all_eq_true.mp hW i hi
+  have hW1' : ∀ i ∈ W', i.nb = true := fun i hi => List.all_eq_true.mp hW' i hi
+  have hc := certB_sound pre post W a Lb Tb hcert
+  have hwfP : ∀ it ∈ (pre ++ (W.map Item.ins ++ post)), it.wf = true := by
+    intro it hit
+    simp only [List.mem_append, List.mem_map] at hit
+    rcases hit with h1 | ⟨i, hi, rfl⟩ | h1
+    · exact hpre' it h1
+    · exact hW1 i hi
+    · exact hpost' it h1
+  have hlen : (pre ++ (W.map Item.ins ++ post)).length = pre.length + W.length + post.length := by simp; omega
+  intro n' f hf hend
+  have hR : WRel pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false) f f := by
+    refine ⟨?_, Or.inl (by omega), Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    rw [hf, phi_pre _ _ _ _ (by omega)]
+  have hI0 : InvF (pre ++ (W.map Item.ins ++ post)) Fs f := by
+    intro _ p hp
+    have := (Bool.and_eq_true_iff.mp hinv).1
+    simp only [hf, List.isEmpty_iff] at this hp
+    rw [this] at hp; simp at hp
+  exact window_sound_rev pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false)
+    (InvF (pre ++ (W.map Item.ins ++ post)) Fs) (fun f => ∀ p ∈ Fs.getD pre.length [], f.r p.1 = f.fv p.2)
+    (invF_step _ Fs hwfP hinv)
+    (fun f hI hpc => hI (by omega) |> fun h => by rw [hpc] at h; exact h)
+    hpre' hpost' hW1 hW1' hm
+    (fun f g hΦ hd => winOKF_sound _ a W W' hW1 hW1' hwin f g
+      (fun p hp => by
+        have := List.mem_filter.mp hp
+        exact ⟨by simpa using this.2, hΦ p this.1⟩) hd)
+    hc (⟨by simp only [List.length_append, List.length_map]; omega, by simpa using hS0⟩) n' f f hI0 hR hend
 
 /-! ## 例 -/
 
