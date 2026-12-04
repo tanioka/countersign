@@ -321,13 +321,17 @@ theorem symrun_mframe (W : List FI) (k : Nat) (h : k ∉ stores W) : ∀ s : SS,
     simp only [symrun]
     rw [ih hl, symstep_mframe i s k hx]
 
-/-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x の値 = 枠 j の値」を入れた初期の記号の状態 -/
+/-- 事実の第 2 成分 `j`: `j < CB` なら枠 j、そうでなければ定数 `j - CB` -/
+def CB : Nat := 4000000000
+def FSt.fv (f : FSt) (j : Nat) : W := if j < CB then f.m j else BitVec.ofNat 64 (j - CB)
+
+/-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x の値 = 枠 j の値(または定数)」を入れた初期の記号の状態 -/
 def SS.initF (fs : List (Nat × Nat)) : SS :=
   { SS.init with r := fun x => match fs.find? (fun p => p.1 == x) with
-      | some p => E.memv p.2
+      | some p => if p.2 < CB then E.memv p.2 else E.cst (BitVec.ofNat 64 (p.2 - CB))
       | none => E.inp x }
 
-theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.r p.1 = f0.m p.2) :
+theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.r p.1 = f0.fv p.2) :
     Sound f0 (SS.initF fs) f0 := by
   refine ⟨fun x => ?_, fun k => rfl, fun c => rfl⟩
   simp only [SS.initF]
@@ -337,14 +341,18 @@ theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.r 
     have h1 := List.mem_of_find?_eq_some hf
     have h2 := List.find?_some hf
     simp only [beq_iff_eq] at h2
-    simp only [eval]
-    rw [← h2]; exact h p h1
+    have h3 := h p h1
+    rw [h2] at h3
+    simp only [FSt.fv] at h3
+    by_cases hc : p.2 < CB
+    · simp only [hc, ite_true, eval] at h3 ⊢; first | exact h3 | exact h3.symm
+    · simp only [hc, ite_false, eval] at h3 ⊢; first | exact h3 | exact h3.symm
 
 theorem noA_initF (fs : List (Nat × Nat)) (a x : Nat) (hx : x ≠ a) : noA a ((SS.initF fs).r x) = true := by
   simp only [SS.initF]
   cases hf : fs.find? (fun p => p.1 == x) with
   | none => simp [noA, hx]
-  | some p => simp [noA]
+  | some p => by_cases hc : p.2 < CB <;> simp [noA, hc]
 
 /-- 事実つきの窓の検査: `fs` は入口で成り立つ事実(`a` についての事実は入れない) -/
 def winOKF (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) : Bool :=
@@ -363,9 +371,9 @@ theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
 
 /-- 窓の検査器の健全性: 検査を通れば、`a` だけが違う入力に対して `a` だけが違う出力 -/
 theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
-    (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ f.r p.1 = f.m p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
+    (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ f.r p.1 = f.fv p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
   intro f g hfs hd
-  have hgs : ∀ p ∈ fs, g.r p.1 = g.m p.2 := fun p hp => by rw [← hd.1 p.1 (hfs p hp).1, ← hd.2.1]; exact (hfs p hp).2
+  have hgs : ∀ p ∈ fs, g.r p.1 = g.fv p.2 := fun p hp => by rw [← hd.1 p.1 (hfs p hp).1, show g.fv p.2 = f.fv p.2 by simp [FSt.fv, hd.2.1]]; exact (hfs p hp).2
   have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2))
   have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs)
   generalize hs : symrun W (SS.initF fs) = s at hf

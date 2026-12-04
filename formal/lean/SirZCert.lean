@@ -16,6 +16,7 @@ def Item.succs (P : List Item) : Item → Nat → List Nat
   | .bcL _ l, k => [lidx P l, k + 1]
   | .bL l, k => [lidx P l]
   | .cbzL _ _ l, k => [lidx P l, k + 1]
+  | .tbzL _ _ _ l, k => [lidx P l, k + 1]
 
 theorem succs_iff (P : List Item) (it : Item) (k k' : Nat) : it.Succ P k k' ↔ k' ∈ it.succs P k := by
   cases it <;> simp [Item.Succ, Item.succs]
@@ -145,8 +146,9 @@ def keptF (i : FI) (fs : List Fact) : List Fact :=
   fs.filter (fun p => !i.wr p.1 && (i.store != some p.2))
 
 def extraF : FI → List Fact → List Fact
-  | .str x j, _ => [(x, j)]
-  | .ldr d j, _ => [(d, j)]
+  | .str x j, _ => if j < CB then [(x, j)] else []
+  | .ldr d j, _ => if j < CB then [(d, j)] else []
+  | .movi d n, _ => [(d, CB + (BitVec.ofInt 64 n).toNat)]
   | .mov d y, fs => (fs.filter (fun p => p.1 == y)).map (fun p => (d, p.2))
   | _, _ => []
 
@@ -161,8 +163,8 @@ theorem fstep_m_none (i : FI) (f : FSt) (h : i.store = none) : (fstep i f).m = f
   funext k
   exact fstep_m_at i f k (by simp [h])
 
-theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.r q.1 = f.m q.2) :
-    ∀ p ∈ outF i fs, (fstep i f).r p.1 = (fstep i f).m p.2 := by
+theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.r q.1 = f.fv q.2) :
+    ∀ p ∈ outF i fs, (fstep i f).r p.1 = (fstep i f).fv p.2 := by
   intro p hp
   simp only [outF, List.mem_append] at hp
   rcases hp with hp | hp
@@ -173,17 +175,34 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.r q.
       have hm := fstep_m_none (FI.mov d y) f rfl
       have := h q hq
       rw [hqy] at this
-      simp [fstep, FSt.set, hm, this]
+      simp [fstep, FSt.set, FSt.fv, hm, this] at this ⊢
     case ldr d j =>
-      simp only [List.mem_singleton] at hp; subst hp
-      have hm := fstep_m_none (FI.ldr d j) f rfl
-      simp [fstep, FSt.set, hm]
+      by_cases hj : j < CB
+      · simp only [hj, ite_true, List.mem_singleton] at hp; subst hp
+        have hm := fstep_m_none (FI.ldr d j) f rfl
+        simp [fstep, FSt.set, FSt.fv, hm, hj]
+      · simp [hj] at hp
     case str x j =>
+      by_cases hj : j < CB
+      · simp only [hj, ite_true, List.mem_singleton] at hp; subst hp
+        simp [fstep, FSt.fv, hj]
+      · simp [hj] at hp
+    case movi d n =>
       simp only [List.mem_singleton] at hp; subst hp
-      simp [fstep]
+      have hm := fstep_m_none (FI.movi d n) f rfl
+      have hn : ¬ (CB + (BitVec.ofInt 64 n).toNat < CB) := by omega
+      have e : (fstep (FI.movi d n) f).r d = BitVec.ofInt 64 n := by simp [fstep, FSt.set]
+      have e2 : FSt.fv (fstep (FI.movi d n) f) (CB + (BitVec.ofInt 64 n).toNat) = BitVec.ofNat 64 (BitVec.ofInt 64 n).toNat := by
+        unfold FSt.fv; rw [if_neg hn]; simp
+      show (fstep (FI.movi d n) f).r d = FSt.fv (fstep (FI.movi d n) f) (CB + (BitVec.ofInt 64 n).toNat)
+      rw [e, e2, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   · simp only [keptF, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true'] at hp
     obtain ⟨hq, hw, hs⟩ := hp
-    rw [fstep_r_frame i f p.1 hw, fstep_m_at i f p.2 (by simpa using hs)]
+    have hfv : (fstep i f).fv p.2 = f.fv p.2 := by
+      by_cases hc : p.2 < CB
+      · simp only [FSt.fv, hc, ite_true]; exact fstep_m_at i f p.2 (by simpa using hs)
+      · simp [FSt.fv, hc]
+    rw [fstep_r_frame i f p.1 hw, hfv]
     exact h p hq
 
 def itemOut : Item → List Fact → List Fact
@@ -198,7 +217,7 @@ def invOK (P : List Item) (Fs : List (List Fact)) : Bool :=
       (if s == k + 1 then Fn else Fs.getD s []).all (fun p => o.contains p))) [] 0 P Fs
 
 def InvF (P : List Item) (Fs : List (List Fact)) (f : FSt) : Prop :=
-  f.pc < P.length → ∀ p ∈ Fs.getD f.pc [], f.r p.1 = f.m p.2
+  f.pc < P.length → ∀ p ∈ Fs.getD f.pc [], f.r p.1 = f.fv p.2
 
 theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, it.wf = true) (h : invOK P Fs = true) :
     ∀ f, InvF P Fs f → InvF P Fs (lstep P f) := by
@@ -219,6 +238,7 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
       | lab l => simp [lstep, hit, Item.succs]
       | bcL c l => unfold lstep; rw [hit]; simp only [Item.succs]; split <;> simp
       | cbzL nz r l => unfold lstep; rw [hit]; simp only [Item.succs]; split <;> simp
+      | tbzL nz r b l => unfold lstep; rw [hit]; simp only [Item.succs]; split <;> simp
       | bL l => simp [lstep, hit, Item.succs]
     have h1 := List.all_eq_true.mp hk _ hsucc
     simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h1
@@ -237,6 +257,9 @@ theorem invF_step (P : List Item) (Fs : List (List Fact)) (hwf : ∀ it ∈ P, i
         simp only [itemOut] at hp'
         unfold lstep; rw [hit]; simp only []; split <;> exact hfk p hp'
       | cbzL nz r l =>
+        simp only [itemOut] at hp'
+        unfold lstep; rw [hit]; simp only []; split <;> exact hfk p hp'
+      | tbzL nz r b l =>
         simp only [itemOut] at hp'
         unfold lstep; rw [hit]; simp only []; split <;> exact hfk p hp'
       | bL l => simp only [itemOut] at hp'; simp only [lstep, hit]; exact hfk p hp'
@@ -281,7 +304,7 @@ theorem peepI_valid (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : Nat 
     simp only [hf, List.isEmpty_iff] at this hp
     rw [this] at hp; simp at hp
   exact window_sound pre post W W' a (fun x => Lb x = true) (fun k => k < (pre ++ (W.map Item.ins ++ post)).length ∧ Tb.getD k false = false)
-    (InvF (pre ++ (W.map Item.ins ++ post)) Fs) (fun f => ∀ p ∈ Fs.getD pre.length [], f.r p.1 = f.m p.2)
+    (InvF (pre ++ (W.map Item.ins ++ post)) Fs) (fun f => ∀ p ∈ Fs.getD pre.length [], f.r p.1 = f.fv p.2)
     (invF_step _ Fs hwfP hinv)
     (fun f hI hpc => hI (by omega) |> fun h => by rw [hpc] at h; exact h)
     hpre' hpost' hW1 hW1' hm
