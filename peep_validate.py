@@ -427,6 +427,12 @@ def validate_function(pre_ls, post_ls):
                         and not any(o.kind == "lab" and o.n == b0.n for o in pre_) and len(pre_) + len(post_) + 2 <= MAXP:
                     stmts.append("example : invBrOK %s %s %d = true := by decide +kernel\n" % (lean_list(pre_), lean_list(post_[1:]), b0.n))
                     segs[i][3] = "new"; todo.remove(i); progress = True; break
+            # 末尾に到達できない塊を足す(SirZBr.lean の extOK: 旧は無条件分岐で終わり、足す塊のラベルは旧のどの分岐の行き先でもない)
+            if not segs[i][1] and segs[i][2] and i == len(segs) - 1:
+                pre_ = cur_prog(segs, i)
+                if pre_ and pre_[-1].kind == "bL" and len(pre_) + len(segs[i][2]) <= MAXP:
+                    stmts.append("example : extOK %s %d %s = true := by decide +kernel\n" % (lean_list(pre_[:-1]), pre_[-1].n, lean_list(segs[i][2])))
+                    segs[i][3] = "new"; todo.remove(i); progress = True; break
             # `b L; L:` の除去(窓が分岐を含む: SirZBr.lean の bElimOK)
             if [o.kind for o in segs[i][1]] == ["bL"] and not segs[i][2]:
                 pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); l_ = segs[i][1][0].n
