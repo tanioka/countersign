@@ -40,11 +40,21 @@ def fn_bodies(lines):
     return out
 
 def body_only(ls):
-    """プロローグ・エピローグを除く(`mov x29, sp` の後 ~ `ldp x29, x30` の前)。無ければ None"""
+    """プロローグ(`mov x29, sp` まで)を除き、関数の終わりまで。エピローグ `ldp x29, x30, [sp], #N` とそれに続く `ret`/外への `b` は
+    「関数の外へ出る」分岐 `b .EXIT`(ラベルが無い = プログラムの外)にする。出口では x0〜x8・x13〜 を観測する(`live_obs`)。
+    1 つ目のエピローグの後ろにある基本ブロックも含める。`mov x29, sp` か `ldp x29, x30` が無ければ None"""
     st = next((i for i, a in enumerate(ls) if a == "mov x29, sp"), None)
-    en = next((i for i, a in enumerate(ls) if a.startswith("ldp x29, x30") or a.startswith("mov sp, x29")), None)
-    if st is None or en is None or en <= st: return None
-    return ls[st + 1:en]
+    if st is None: return None
+    out = []; seen_ldp = False; i = st + 1
+    while i < len(ls):
+        a = ls[i]
+        if a.startswith(".") and not a.endswith(":"): break            # .size・.section などの指示行で終わり
+        if a.startswith("ldp x29, x30"):
+            seen_ldp = True; out.append("b .EXIT")
+            if i + 1 < len(ls) and (ls[i + 1] == "ret" or (ls[i + 1].startswith("b ") and not ls[i + 1].split()[1].startswith(".L"))): i += 1
+        else: out.append(a)
+        i += 1
+    return out if seen_ldp and out else None
 
 # 命令の木: ("ins", "FI.mov 1 2") ・ ("lab", n) ・ ("bcL", cond, n) ・ ("bL", n)。解析した情報(読む・書くレジスタ)も持つ
 class Op:
