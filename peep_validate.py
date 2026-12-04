@@ -278,13 +278,13 @@ def out_why(o, fs):
             for q in fs:
                 if q[0] == x and q[1] >= CB2 and q[1] - CB2 < SL: out.setdefault((q[1] - CB2, j), frozenset([q]))
             for q in fs:
-                if q[0] == x and CB <= q[1] < CB2: out.setdefault((SL + j, q[1]), frozenset([q]))
+                if q[0] == x and q[1] < CB2: out.setdefault((SL + j, q[1]), frozenset([q]))
     elif t == "ldr":
         d, j = o.sym[1], o.sym[2]
         if j < CB and d < SL:
             out[(d, j)] = frozenset()
             for q in fs:
-                if q[0] == SL + j and CB <= q[1] < CB2: out.setdefault((d, q[1]), frozenset([q]))
+                if q[0] == SL + j and q[1] < CB2: out.setdefault((d, q[1]), frozenset([q]))
     elif t == "movi":
         if o.sym[1] < SL: out[(o.sym[1], CB + o.sym[2] % M64)] = frozenset()
     elif t == "mov" and o.sym[1] != o.sym[2] and o.sym[1] < SL and o.sym[2] < SL:
@@ -318,7 +318,7 @@ def facts_for(P):
     uni = {(x, j) for x in regs for j in slots}
     uni |= {(x, CB2 + y) for x in regs for y in regs if x != y}
     consts = {CB + o.sym[2] % M64 for o in P if o.kind == "ins" and o.sym[0] == "movi"}
-    uni |= {(SL + k, c) for k in {j for _, j in uni0} for c in consts}
+    uni |= {(SL + k, c) for k in {j for _, j in uni0} for c in consts | {j for _, j in uni0}}
     F = [set(uni) for _ in range(n + 1)]
     F[0] = set()
     ch = True
