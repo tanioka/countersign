@@ -702,6 +702,9 @@ def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
             hi = i
             while hi + 1 < n and isins(segs[hi + 1]): hi += 1
             spans = sorted(((j, k) for j in range(lo, i + 1) for k in range(i, hi + 1) if k - j < MAXSPAN[0]), key=lambda jk: (jk[1] - jk[0], jk))
+            if not USE_FACTS[0]:      # 並べ替え: 直線の区間で変わった塊を全部含む窓を先に試す(命令が遠くへ動くとき。幅の上限を超えてよい)
+                rgs = [t for t in range(lo, hi + 1) if segs[t][0] == "rg" and segs[t][3] == "old"]
+                if rgs and rgs[-1] - rgs[0] >= MAXSPAN[0] and rgs[0] <= i <= rgs[-1]: spans = [(rgs[0], rgs[-1])] + spans
             for j, k in spans:
                 span = segs[j:k + 1]
                 W = [o for sg in span for o in ver(sg, False)]
