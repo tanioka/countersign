@@ -843,7 +843,9 @@ def optimize(lines):
         return sign_peep.optimize(lines)
     out = [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]
     out = sign_peep.optimize(out)
+    if tr is not None: tr.append(("peep2", list(out)))
     if os.environ.get("SIGN_SCHED", "1") != "0":
         try: out = schedule(out)
         except Bail: pass
+    if tr is not None: tr.append(("sched", list(out)))
     return out

@@ -642,6 +642,8 @@ def validate_function(pre_ls, post_ls):
                 span = segs[j:k + 1]
                 W = [o for sg in span for o in ver(sg, False)]
                 W2 = [o for sg in span for o in ver(sg, True)]
+                if not W and W2 and j == k == i and all(o.kind == "ins" for o in W2):
+                    W, W2 = W2, []          # 命令を足すだけの塊は、足した後の列から命令を消す窓として検証する(デッドな書き込みの追加。licm のヘッダ前への複写)
                 if not W or any(o.kind != "ins" for o in W + W2): continue
                 pre = cur_prog(segs, j); post = cur_prog(segs[k + 1:])
                 P = pre + W + post
