@@ -586,7 +586,7 @@ def explode_promote(segs):
         for o in rests: out.append(["rg", [], [o], "old"])
     return out
 
-def validate_function(pre_ls, post_ls, Fa=None, Fb=None):
+def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     """(段の Lean 文の並び, 失敗の理由) を返す。窓が 1 つの差分で足りないとき(前の `mov` からの伝播など)は、
     前後の変わらない命令も含めて広げる(分岐・ラベルをまたがない範囲)"""
     labs = {}
@@ -754,6 +754,48 @@ def validate_function(pre_ls, post_ls, Fa=None, Fb=None):
 
 
 PREAMBLE = "import SirZDs\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+
+
+def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
+    """_validate_function0 に、1 つの窓で足りないときの分解を足す: 差分の塊の旧に `ldr d,[k]`、新に `mov d,r`(r は入口で枠 k と等しい)があるとき、
+    (1) 塊の先頭に `mov d,r` を足す(デッドな書き込みの追加)、(2) `ldr d,[k]` を消す(コピーの事実による冗長除去)、(3) 残りの差分、の 3 手に分けて検証する"""
+    st, why = _validate_function0(pre_ls, post_ls, Fa, Fb)
+    if not why or depth >= 30 or Fa is not None or not str(why).startswith("順序をつけられない窓"): return st, why
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, pre_ls, post_ls, autojunk=False).get_opcodes():
+        if tag != "replace": continue
+        # `ldr xd,[k]; cbz xd,L` → `cbz xr,L`(入口で r = 枠 k): ldr → mov(コピーの事実)、cbz の読み替え(cbzSubFOK)、mov の除去(デッドな書き込み)の 3 手
+        if i2 - i1 == 2 and j2 - j1 == 1:
+            try: o1 = parse([pre_ls[i1]], {})[0][0]; o2 = parse([pre_ls[i1 + 1]], {}, )[0][0]; n1 = parse([post_ls[j1]], {})[0][0]
+            except BaseException: continue
+            m = re.fullmatch(r"FI\.ldr (\d+) (\d+)", str(o1.fi))
+            if m and o2.kind == "cbzL" and n1.kind == "cbzL" and o2.r == int(m.group(1)) and n1.r != o2.r:
+                mid1 = pre_ls[:i1] + ["mov x%d, x%d" % (o2.r, n1.r)] + pre_ls[i1 + 1:]
+                mid2 = pre_ls[:i1] + ["mov x%d, x%d" % (o2.r, n1.r), post_ls[j1]] + pre_ls[i1 + 2:]
+                tot = []; ok = True
+                for x, y in ((pre_ls, mid1), (mid1, mid2), (mid2, post_ls)):
+                    a_, w_ = validate_function(x, y, None, None, depth + 1)
+                    tot += a_
+                    if w_: ok = False; break
+                if ok: return tot, None
+        for p in range(i1, i2):
+            try: po = parse([pre_ls[p]], {})[0][0]
+            except BaseException: continue
+            m = re.fullmatch(r"FI\.ldr (\d+) (\d+)", str(po.fi))
+            if not m: continue
+            d = int(m.group(1))
+            for q in range(j1, j2):
+                try: qo = parse([post_ls[q]], {})[0][0]
+                except BaseException: continue
+                if not re.fullmatch(r"FI\.mov %d \d+" % d, str(qo.fi)): continue
+                mid1 = pre_ls[:i1] + [post_ls[q]] + pre_ls[i1:]
+                mid2 = mid1[:p + 1] + mid1[p + 2:]
+                tot = []; ok = True
+                for x, y in ((pre_ls, mid1), (mid1, mid2), (mid2, post_ls)):
+                    a_, w_ = validate_function(x, y, None, None, depth + 1)
+                    tot += a_
+                    if w_: ok = False; break
+                if ok: return tot, None
+    return st, why
 
 def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
