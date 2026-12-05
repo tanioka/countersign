@@ -325,27 +325,56 @@ theorem symrun_mframe (W : List FI) (k : Nat) (h : k ∉ stores W) : ∀ s : SS,
 def CB : Nat := 4000000000
 /-- さらに `j ≥ CB2` なら「レジスタ `j - CB2` の値」(レジスタ = レジスタの事実。avail の置き換えの検証) -/
 def CB2 : Nat := CB + 18446744073709551616
-/-- さらに `j ≥ CB3` なら二項演算の式: `t = j - CB3` として `op = t / 4096`(0:+ 1:− 2:× その他:smulh)、レジスタ `t / 64 % 64` と `t % 64` -/
+/-- さらに `j ≥ CB3` なら二項演算の式: `t = j - CB3` として `op = t / KK`(0:+ 1:− 2:× その他:smulh)、
+被演算子 `t / K % K` と `t % K`(どちらも `CB3` 未満の事実の第 2 成分 = 枠・定数・レジスタ) -/
 def CB3 : Nat := CB2 + 18446744073709551616
+def K : Nat := 36893488151419103232
+def KK : Nat := 1361129467978901759048851255583072845824
+theorem K_eq : K = CB3 := by unfold K CB3 CB2 CB; rfl
+theorem KK_eq : KK = K * K := by unfold KK K; rfl
+theorem cb_lt : CB < CB2 := by unfold CB2 CB; omega
+theorem cb2_lt : CB2 < CB3 := by unfold CB3; omega
 def opEval (op : Nat) (x y : W) : W := match op with | 0 => x + y | 1 => x - y | 2 => x * y | _ => smulh x y
-def expCode (op a b : Nat) : Nat := CB3 + (op * 64 + a) * 64 + b
-def FSt.fv (f : FSt) (j : Nat) : W :=
-  if j < CB then f.m j else if j < CB2 then BitVec.ofNat 64 (j - CB)
-  else if j < CB3 then f.r (j - CB2)
-  else opEval ((j - CB3) / 4096) (f.r ((j - CB3) / 64 % 64)) (f.r ((j - CB3) % 64))
+def expCode (op j1 j2 : Nat) : Nat := CB3 + (op * KK + j1 * K + j2)
+def expOp (j : Nat) : Nat := (j - CB3) / KK
+def expA (j : Nat) : Nat := (j - CB3) / K % K
+def expB (j : Nat) : Nat := (j - CB3) % K
+theorem expOp_code (op j1 j2 : Nat) (h1 : j1 < K) (h2 : j2 < K) : expOp (expCode op j1 j2) = op := by
+  unfold expOp expCode; unfold K KK at *; omega
+theorem expA_code (op j1 j2 : Nat) (h1 : j1 < K) (h2 : j2 < K) : expA (expCode op j1 j2) = j1 := by
+  unfold expA expCode; unfold K KK at *; omega
+theorem expB_code (op j1 j2 : Nat) (h1 : j1 < K) (h2 : j2 < K) : expB (expCode op j1 j2) = j2 := by
+  unfold expB expCode; unfold K KK at *; omega
+theorem expCode_ge (op j1 j2 : Nat) : CB3 ≤ expCode op j1 j2 := by unfold expCode; omega
 
+/-- 被演算子(`CB3` 未満の事実の第 2 成分)の値 -/
+def FSt.fv0 (f : FSt) (j : Nat) : W :=
+  if j < CB then f.m j else if j < CB2 then BitVec.ofNat 64 (j - CB) else f.r (j - CB2)
+def FSt.fv (f : FSt) (j : Nat) : W :=
+  if j < CB3 then f.fv0 j else opEval (expOp j) (f.fv0 (expA j)) (f.fv0 (expB j))
+
+/-- 被演算子 `o` がレジスタ `a` か -/
+def opdR (o a : Nat) : Bool := decide (CB2 ≤ o) && decide (o < CB3) && (o - CB2 == a)
 /-- 事実の第 2 成分がレジスタ `a` を参照するか -/
 def refsReg (j a : Nat) : Bool :=
-  (decide (CB2 ≤ j) && decide (j < CB3) && (j - CB2 == a)) ||
-  (decide (CB3 ≤ j) && ((j - CB3) / 64 % 64 == a || (j - CB3) % 64 == a))
+  (decide (j < CB3) && opdR j a) || (decide (CB3 ≤ j) && (opdR (expA j) a || opdR (expB j) a))
 
-theorem fv_slot (f : FSt) (j : Nat) (h : j < CB) : f.fv j = f.m j := by simp [FSt.fv, h]
+theorem fv_lt (f : FSt) (j : Nat) (h : j < CB3) : f.fv j = f.fv0 j := by simp [FSt.fv, h]
+theorem fv_slot (f : FSt) (j : Nat) (h : j < CB) : f.fv j = f.m j := by
+  have h3 : j < CB3 := by have := cb_lt; have := cb2_lt; omega
+  simp [FSt.fv, FSt.fv0, h, h3]
 theorem fv_reg (f : FSt) (z : Nat) (hz : z < 18446744073709551616) : f.fv (CB2 + z) = f.r z := by
   have h1 : ¬ (CB2 + z < CB) := by unfold CB2 CB; omega
   have h2 : ¬ (CB2 + z < CB2) := by omega
   have h3 : CB2 + z < CB3 := by unfold CB3; omega
-  simp [FSt.fv, h1, h2, h3]
-theorem fv_const (f g : FSt) (j : Nat) (h1 : ¬ j < CB) (h2 : j < CB2) : f.fv j = g.fv j := by simp [FSt.fv, h1, h2]
+  simp [FSt.fv, FSt.fv0, h1, h2, h3]
+theorem fv_const (f g : FSt) (j : Nat) (h1 : ¬ j < CB) (h2 : j < CB2) : f.fv j = g.fv j := by
+  have h3 : j < CB3 := by have := cb2_lt; omega
+  simp [FSt.fv, FSt.fv0, h1, h2, h3]
+theorem fv_exp (f : FSt) (op j1 j2 : Nat) (h1 : j1 < K) (h2 : j2 < K) :
+    f.fv (expCode op j1 j2) = opEval op (f.fv0 j1) (f.fv0 j2) := by
+  have h3 : ¬ (expCode op j1 j2 < CB3) := by have := expCode_ge op j1 j2; omega
+  simp only [FSt.fv, h3, ite_false, expOp_code _ _ _ h1 h2, expA_code _ _ _ h1 h2, expB_code _ _ _ h1 h2]
 
 /-- 事実の第 1 成分 `x`: `x < SL` ならレジスタ x、そうでなければ枠 `x - SL`(枠 = 定数/レジスタ/枠の事実。avail のデッドストア・定数の枠) -/
 def SL : Nat := 1000
@@ -358,10 +387,10 @@ theorem fl_slot (f : FSt) (k : Nat) : f.fl (SL + k) = f.m k := by
 
 /-- 事実の第 2 成分に対応する記号の式 -/
 def opE (op : Nat) (x y : E) : E := match op with | 0 => E.add x y | 1 => E.sub x y | 2 => E.mul x y | _ => E.smulh x y
+def fvE0 (j : Nat) : E :=
+  if j < CB then E.memv j else if j < CB2 then E.cst (BitVec.ofNat 64 (j - CB)) else E.inp (j - CB2)
 def fvE (j : Nat) : E :=
-  if j < CB then E.memv j else if j < CB2 then E.cst (BitVec.ofNat 64 (j - CB))
-  else if j < CB3 then E.inp (j - CB2)
-  else opE ((j - CB3) / 4096) (E.inp ((j - CB3) / 64 % 64)) (E.inp ((j - CB3) % 64))
+  if j < CB3 then fvE0 j else opE (expOp j) (fvE0 (expA j)) (fvE0 (expB j))
 
 theorem eval_opE (f0 : FSt) (op : Nat) (x y : E) : eval f0 (opE op x y) = opEval op (eval f0 x) (eval f0 y) := by
   unfold opE opEval
@@ -371,50 +400,68 @@ theorem eval_opE (f0 : FSt) (op : Nat) (x y : E) : eval f0 (opE op x y) = opEval
   | 2 => simp [eval]
   | n + 3 => simp [eval]
 
-theorem eval_fvE (f0 : FSt) (j : Nat) : eval f0 (fvE j) = f0.fv j := by
-  unfold fvE FSt.fv
+theorem eval_fvE0 (f0 : FSt) (j : Nat) : eval f0 (fvE0 j) = f0.fv0 j := by
+  unfold fvE0 FSt.fv0
   by_cases hc : j < CB
   · simp [hc, eval]
   · by_cases hc2 : j < CB2
     · simp [hc, hc2, eval]
-    · by_cases hc3 : j < CB3
-      · simp [hc, hc2, hc3, eval]
-      · simp only [hc, hc2, hc3, ite_false]; rw [eval_opE]; simp [eval]
+    · simp [hc, hc2, eval]
+
+theorem eval_fvE (f0 : FSt) (j : Nat) : eval f0 (fvE j) = f0.fv j := by
+  unfold fvE FSt.fv
+  by_cases hc : j < CB3
+  · simp [hc, eval_fvE0]
+  · simp only [hc, ite_false]; rw [eval_opE, eval_fvE0, eval_fvE0]
 
 theorem refsReg_reg (a j : Nat) (h : refsReg j a = false) (x : CB2 ≤ j) (y : j < CB3) : j - CB2 ≠ a := by
   intro e
-  have : refsReg j a = true := by simp [refsReg, x, y, e]
+  have : refsReg j a = true := by simp [refsReg, opdR, x, y, e]
   rw [this] at h; exact absurd h (by simp)
 
 theorem refsReg_exp (a j : Nat) (h : refsReg j a = false) (x : CB3 ≤ j) :
-    (j - CB3) / 64 % 64 ≠ a ∧ (j - CB3) % 64 ≠ a := by
-  constructor
-  · intro e
-    have : refsReg j a = true := by simp [refsReg, x, e]
-    rw [this] at h; exact absurd h (by simp)
-  · intro e
-    have : refsReg j a = true := by simp [refsReg, x, e]
-    rw [this] at h; exact absurd h (by simp)
+    opdR (expA j) a = false ∧ opdR (expB j) a = false := by
+  have hn : decide (j < CB3) = false := by simp; omega
+  have hx : decide (CB3 ≤ j) = true := by simpa using x
+  simp only [refsReg, hn, hx, Bool.false_and, Bool.false_or, Bool.true_and, Bool.or_eq_false_iff] at h
+  exact h
 
 theorem noA_opE (a op : Nat) (x y : E) (hx : noA a x = true) (hy : noA a y = true) : noA a (opE op x y) = true := by
   unfold opE
   split <;> simp [noA, hx, hy]
 
+theorem expA_lt (j : Nat) : expA j < CB3 := by unfold expA; rw [← K_eq]; exact Nat.mod_lt _ (by unfold K; omega)
+theorem expB_lt (j : Nat) : expB j < CB3 := by unfold expB; rw [← K_eq]; exact Nat.mod_lt _ (by unfold K; omega)
+
+theorem noA_fvE0 (a o : Nat) (ho : o < CB3) (h : opdR o a = false) : noA a (fvE0 o) = true := by
+  unfold fvE0
+  by_cases hc : o < CB
+  · simp [hc, noA]
+  · by_cases hc2 : o < CB2
+    · simp [hc, hc2, noA]
+    · by_cases hc3 : o < CB3
+      · have : o - CB2 ≠ a := by
+          intro e
+          have : opdR o a = true := by simp [opdR, e, hc3, show CB2 ≤ o by omega]
+          rw [this] at h; exact absurd h (by simp)
+        simp only [hc, hc2, ite_false, noA]
+        simpa using this
+      · exact absurd ho hc3
+
 theorem noA_fvE (a j : Nat) (h : refsReg j a = false) : noA a (fvE j) = true := by
   unfold fvE
-  by_cases hc : j < CB
-  · simp [hc, noA]
-  · by_cases hc2 : j < CB2
-    · simp [hc, hc2, noA]
-    · by_cases hc3 : j < CB3
-      · have := refsReg_reg a j h (by omega) hc3
-        simp only [hc, hc2, hc3, ite_true, ite_false, noA]
-        simpa using this
-      · have h3 := refsReg_exp a j h (by omega)
-        simp only [hc, hc2, hc3, ite_false]
-        apply noA_opE
-        · simp only [noA, bne_iff_ne, ne_eq]; exact h3.1
-        · simp only [noA, bne_iff_ne, ne_eq]; exact h3.2
+  by_cases hc : j < CB3
+  · simp only [hc, ite_true]
+    apply noA_fvE0 _ _ hc
+    have : opdR j a = false := by
+      simp only [refsReg, hc, decide_true, Bool.true_and] at h
+      cases h' : opdR j a with
+      | false => rfl
+      | true => rw [h'] at h; simp at h
+    exact this
+  · have h3 := refsReg_exp a j h (by omega)
+    simp only [hc, ite_false]
+    exact noA_opE _ _ _ _ (noA_fvE0 _ _ (expA_lt j) h3.1) (noA_fvE0 _ _ (expB_lt j) h3.2)
 
 /-- 窓の入口で成り立つ事実 `(x, j)` = 「レジスタ x(`x ≥ SL` なら枠 x − SL)の値 = 枠 j の値(または定数・レジスタ)」を入れた初期の記号の状態 -/
 def SS.initF (fs : List (Nat × Nat)) : SS :=
@@ -482,29 +529,41 @@ theorem holds_fields (f g : FSt) (h : ∀ c : FCond, c.holds f = c.holds g) :
   simp only [FCond.holds] at hn hz hc hv
   exact ⟨hn, hz, hc, hv⟩
 
+theorem fv0_deq (a : Nat) (f g : FSt) (hd : DEqEx a f g) (o : Nat) (ho : o < CB3) (h : opdR o a = false) : g.fv0 o = f.fv0 o := by
+  unfold FSt.fv0
+  by_cases h1 : o < CB
+  · simp [h1, hd.2.1]
+  · by_cases h2 : o < CB2
+    · simp [h1, h2]
+    · simp only [h1, h2, ite_false]
+      have : o - CB2 ≠ a := by
+        intro e
+        have : opdR o a = true := by simp [opdR, e, ho, show CB2 ≤ o by omega]
+        rw [this] at h; exact absurd h (by simp)
+      exact (hd.1 _ this).symm
+
 /-- 窓の検査器の健全性: 検査を通れば、`a` だけが違う入力に対して `a` だけが違う出力 -/
 theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : ∀ i ∈ W, i.nb = true) (hW' : ∀ i ∈ W', i.nb = true)
     (h : winOKF fs a W W' = true) : ∀ f g, (∀ p ∈ fs, p.1 ≠ a ∧ refsReg p.2 a = false ∧ f.fl p.1 = f.fv p.2) → DEqEx a f g → DEqEx a (fexec W f) (fexec W' g) := by
   intro f g hfs hd
   have hfa : ∀ p ∈ fs, refsReg p.2 a = false := fun p hp => (hfs p hp).2.1
   have hgs : ∀ p ∈ fs, g.fl p.1 = g.fv p.2 := fun p hp => by
+    have hfa' := hfa p hp
     have e1 : g.fl p.1 = f.fl p.1 := by
       unfold FSt.fl
       by_cases hs : p.1 < SL
       · simp only [hs, ite_true]; exact (hd.1 _ (hfs p hp).1).symm
       · simp only [hs, ite_false]; rw [hd.2.1]
     have : g.fv p.2 = f.fv p.2 := by
-      by_cases h1 : p.2 < CB
-      · simp [FSt.fv, h1, hd.2.1]
-      · by_cases h2 : p.2 < CB2
-        · simp [FSt.fv, h1, h2]
-        · by_cases h3 : p.2 < CB3
-          · have := refsReg_reg a p.2 (hfa p hp) (by omega) h3
-            simp only [FSt.fv, h1, h2, h3, ite_false, ite_true]
-            exact (hd.1 _ (by omega)).symm
-          · have h4 := refsReg_exp a p.2 (hfa p hp) (by omega)
-            simp only [FSt.fv, h1, h2, h3, ite_false]
-            rw [hd.1 _ h4.1, hd.1 _ h4.2]
+      by_cases h3 : p.2 < CB3
+      · rw [fv_lt _ _ h3, fv_lt _ _ h3]
+        apply fv0_deq a f g hd _ h3
+        have hn : decide (CB3 ≤ p.2) = false := by simp; omega
+        simp only [refsReg, h3, hn, decide_true, Bool.true_and, Bool.false_and, Bool.or_false] at hfa'
+        exact hfa'
+      · have h4 := refsReg_exp a p.2 (hfa p hp) (by omega)
+        simp only [FSt.fv, h3, ite_false]
+        rw [fv0_deq a f g hd _ (expA_lt _) h4.1, fv0_deq a f g hd _ (expB_lt _) h4.2]
     rw [e1, this]; exact (hfs p hp).2.2
   have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2.2))
   have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs)

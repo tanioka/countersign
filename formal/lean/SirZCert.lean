@@ -162,28 +162,28 @@ theorem peep_valid_rev (pre post : List Item) (W W' : List FI) (a : Nat) (Lb : N
 
 abbrev Fact := Nat × Nat
 
+/-- 被演算子 `o` が `i` の書くレジスタか -/
+def opdW (i : FI) (o : Nat) : Bool := decide (CB2 ≤ o) && decide (o < CB3) && i.wr (o - CB2)
 /-- 事実の第 2 成分が参照するレジスタを命令 `i` が書くか -/
 def refsW (i : FI) (j : Nat) : Bool :=
-  (decide (CB2 ≤ j) && decide (j < CB3) && i.wr (j - CB2)) ||
-  (decide (CB3 ≤ j) && (i.wr ((j - CB3) / 64 % 64) || i.wr ((j - CB3) % 64)))
-
-theorem fv_exp (f : FSt) (op a b : Nat) (ha : a < 64) (hb : b < 64) : f.fv (CB3 + (op * 64 + a) * 64 + b) = opEval op (f.r a) (f.r b) := by
-  have h1 : ¬ (CB3 + (op * 64 + a) * 64 + b < CB) := by unfold CB3 CB2 CB; omega
-  have h2 : ¬ (CB3 + (op * 64 + a) * 64 + b < CB2) := by unfold CB3 CB2 CB; omega
-  have h3 : ¬ (CB3 + (op * 64 + a) * 64 + b < CB3) := by omega
-  have e1 : (CB3 + (op * 64 + a) * 64 + b - CB3) / 4096 = op := by omega
-  have e2 : (CB3 + (op * 64 + a) * 64 + b - CB3) / 64 % 64 = a := by omega
-  have e3 : (CB3 + (op * 64 + a) * 64 + b - CB3) % 64 = b := by omega
-  simp only [FSt.fv, h1, h2, h3, ite_false, e1, e2, e3]
+  (decide (j < CB3) && opdW i j) || (decide (CB3 ≤ j) && (opdW i (expA j) || opdW i (expB j)))
+/-- 事実の第 2 成分が参照する枠に `st` が書くか -/
+def refsS (st : Option Nat) (j : Nat) : Bool := (st == some j) || (decide (CB3 ≤ j) && (st == some (expA j) || st == some (expB j)))
 
 def keptF (i : FI) (fs : List Fact) : List Fact :=
-  fs.filter (fun p => !i.wr p.1 && (i.store != some p.2) && !refsW i p.2 && (decide (p.1 < SL) || i.store != some (p.1 - SL)))
+  fs.filter (fun p => !i.wr p.1 && !refsS i.store p.2 && !refsW i p.2 && (decide (p.1 < SL) || i.store != some (p.1 - SL)))
+
+/-- 被演算子の候補: レジスタ `x` そのもの(`d ≠ x`)と、`x` の事実の第 2 成分(`d` を参照しないもの) -/
+def opdTerms (fs : List Fact) (d x : Nat) : List Nat :=
+  (if d == x then [] else [CB2 + x]) ++ (fs.filter (fun p => p.1 == x && decide (p.2 < CB3) && !refsReg p.2 d)).map (fun p => p.2)
+
+def expF2 (op d a b : Nat) (fs : List Fact) : List Fact :=
+  if d < SL ∧ a < SL ∧ b < SL then
+    (opdTerms fs d a).flatMap (fun j1 => (opdTerms fs d b).map (fun j2 => (d, expCode op j1 j2)))
+  else []
 
 /-- 事実 `(x, CB2 + z)` は「レジスタ x = レジスタ z」。`mov d y` の後は d と y の同値類をつなぐ。
 事実 `(SL + k, c)`(`c` は定数)は「枠 k = 定数」。`str` は定数を持つレジスタの値を枠に移し、`ldr` は枠の定数をレジスタに移す(avail の置き換えの検証) -/
-def expF (op d a b : Nat) : List Fact :=
-  if d < SL ∧ a < 64 ∧ b < 64 ∧ d ≠ a ∧ d ≠ b then [(d, CB3 + (op * 64 + a) * 64 + b)] else []
-
 def extraF : FI → List Fact → List Fact
   | .str x j, fs =>
     if j < CB ∧ x < SL then
@@ -199,10 +199,10 @@ def extraF : FI → List Fact → List Fact
     if d == y || !decide (d < SL) || !decide (y < SL) then [] else
       [(d, CB2 + y), (y, CB2 + d)] ++ (fs.filter (fun p => p.1 == y && (decide (p.2 < CB3) || !refsReg p.2 d))).map (fun p => (d, p.2)) ++
         (fs.filter (fun p => decide (CB2 ≤ p.2) && decide (p.2 < CB3) && p.2 - CB2 == y && p.1 != d && decide (p.1 < SL))).flatMap (fun p => [(p.1, CB2 + d), (d, CB2 + p.1)])
-  | .add d a b, _ => expF 0 d a b
-  | .sub d a b, _ => expF 1 d a b
-  | .mul d a b, _ => expF 2 d a b
-  | .smulh d a b, _ => expF 3 d a b
+  | .add d a b, fs => expF2 0 d a b fs
+  | .sub d a b, fs => expF2 1 d a b fs
+  | .mul d a b, fs => expF2 2 d a b fs
+  | .smulh d a b, fs => expF2 3 d a b fs
   | _, _ => []
 
 def outF (i : FI) (fs : List Fact) : List Fact := extraF i fs ++ keptF i fs
@@ -216,17 +216,85 @@ theorem fstep_m_none (i : FI) (f : FSt) (h : i.store = none) : (fstep i f).m = f
   funext k
   exact fstep_m_at i f k (by simp [h])
 
-theorem expF_sound (op d a b : Nat) (f f' : FSt) (hr : ∀ x, f'.r x = if x = d then opEval op (f.r a) (f.r b) else f.r x)
-    (p : Fact) (hp : p ∈ expF op d a b) : f'.fl p.1 = f'.fv p.2 := by
-  unfold expF at hp
-  by_cases hc : d < SL ∧ a < 64 ∧ b < 64 ∧ d ≠ a ∧ d ≠ b
+theorem fv_lt2 (f : FSt) (j : Nat) (h : j < CB2) : f.fv j = f.fv0 j := fv_lt f j (by have := cb2_lt; omega)
+
+theorem fv0_frame (f f' : FSt) (d o : Nat) (hm : f'.m = f.m) (hr : ∀ y, y ≠ d → f'.r y = f.r y) (ho : o < CB3)
+    (hn : opdR o d = false) : f'.fv0 o = f.fv0 o := by
+  unfold FSt.fv0
+  by_cases h1 : o < CB
+  · simp [h1, hm]
+  · by_cases h2 : o < CB2
+    · simp [h1, h2]
+    · simp only [h1, h2, ite_false]
+      apply hr
+      intro e
+      have : opdR o d = true := by simp [opdR, e, ho, show CB2 ≤ o by omega]
+      rw [this] at hn; exact absurd hn (by simp)
+
+theorem fv0_kept (i : FI) (f : FSt) (o : Nat) (ho : o < CB3) (hw : opdW i o = false) (hs : (i.store != some o) = true) :
+    (fstep i f).fv0 o = f.fv0 o := by
+  unfold FSt.fv0
+  by_cases h1 : o < CB
+  · simp only [h1, ite_true]; exact fstep_m_at i f o hs
+  · by_cases h2 : o < CB2
+    · simp [h1, h2]
+    · simp only [h1, h2, ite_false]
+      apply fstep_r_frame
+      cases h6 : i.wr (o - CB2) with
+      | false => rfl
+      | true =>
+        have : opdW i o = true := by simp [opdW, h6, ho, show CB2 ≤ o by omega]
+        rw [this] at hw; exact absurd hw (by simp)
+
+theorem opdTerms_mem (fs : List Fact) (d x j : Nat) (hx : x < SL) (h : j ∈ opdTerms fs d x) :
+    (j = CB2 + x ∧ d ≠ x) ∨ (∃ q ∈ fs, q.1 = x ∧ q.2 = j ∧ j < CB3 ∧ refsReg j d = false) := by
+  unfold opdTerms at h
+  rcases List.mem_append.mp h with h | h
+  · left
+    by_cases hd : d == x
+    · simp [hd] at h
+    · simp only [hd, Bool.false_eq_true, ite_false, List.mem_singleton] at h
+      exact ⟨h, by simpa using hd⟩
+  · right
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp h
+    obtain ⟨hq1, hq2⟩ := List.mem_filter.mp hq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Bool.not_eq_true'] at hq2
+    exact ⟨q, hq1, hq2.1.1, rfl, hq2.1.2, hq2.2⟩
+
+theorem opd_val (fs : List Fact) (f f' : FSt) (d x o : Nat) (hm : f'.m = f.m) (hr : ∀ y, y ≠ d → f'.r y = f.r y)
+    (hx : x < SL) (h : ∀ q ∈ fs, f.fl q.1 = f.fv q.2) (ho : o ∈ opdTerms fs d x) : f'.fv0 o = f.r x ∧ o < CB3 := by
+  have hxb : x < 18446744073709551616 := by unfold SL at hx; omega
+  rcases opdTerms_mem fs d x o hx ho with ⟨h1, h2⟩ | ⟨q, hq, hq1, hq2, hq3, hq4⟩
+  · subst h1
+    have hlt : CB2 + x < CB3 := by unfold CB3; omega
+    refine ⟨?_, hlt⟩
+    have e1 : f'.fv0 (CB2 + x) = f'.r x := by rw [← fv_lt _ _ hlt, fv_reg _ _ hxb]
+    rw [e1]; exact hr x (Ne.symm h2)
+  · subst hq2
+    have e := h q hq
+    rw [hq1, fl_reg _ _ hx, fv_lt _ _ hq3] at e
+    have hn : opdR q.2 d = false := by
+      cases h6 : opdR q.2 d with
+      | false => rfl
+      | true =>
+        have : refsReg q.2 d = true := by simp [refsReg, hq3, h6]
+        rw [this] at hq4; exact absurd hq4 (by simp)
+    exact ⟨by rw [fv0_frame f f' d _ hm hr hq3 hn]; exact e.symm, hq3⟩
+
+theorem expF2_sound (fs : List Fact) (op d a b : Nat) (f f' : FSt) (hm : f'.m = f.m)
+    (hr : ∀ x, f'.r x = if x = d then opEval op (f.r a) (f.r b) else f.r x)
+    (h : ∀ q ∈ fs, f.fl q.1 = f.fv q.2) (p : Fact) (hp : p ∈ expF2 op d a b fs) : f'.fl p.1 = f'.fv p.2 := by
+  unfold expF2 at hp
+  by_cases hc : d < SL ∧ a < SL ∧ b < SL
   · rw [if_pos hc] at hp
-    simp only [List.mem_singleton] at hp
-    subst hp
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hc
-    simp only [fl_reg _ _ h1]
-    rw [fv_exp _ _ _ _ h2 h3, hr, hr, hr]
-    simp [h4, h5, Ne.symm h4, Ne.symm h5]
+    obtain ⟨j1, hj1, hp⟩ := List.mem_flatMap.mp hp
+    obtain ⟨j2, hj2, rfl⟩ := List.mem_map.mp hp
+    have hr' : ∀ y, y ≠ d → f'.r y = f.r y := fun y hy => by rw [hr]; simp [hy]
+    obtain ⟨v1, l1⟩ := opd_val fs f f' d a j1 hm hr' hc.2.1 h hj1
+    obtain ⟨v2, l2⟩ := opd_val fs f f' d b j2 hm hr' hc.2.2 h hj2
+    simp only [fl_reg _ _ hc.1]
+    rw [fv_exp _ _ _ _ (by rw [K_eq]; exact l1) (by rw [K_eq]; exact l2), v1, v2, hr]
+    simp
   · simp [hc] at hp
 
 theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q.1 = f.fv q.2) :
@@ -259,7 +327,7 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
               by_cases c1 : q.2 < CB
               · rw [fv_slot _ _ c1]; rw [fv_slot _ _ c1] at e; rw [hm]; exact e
               · by_cases c2 : q.2 < CB2
-                · have : (fstep (FI.mov d y) f).fv q.2 = f.fv q.2 := by simp [FSt.fv, c1, c2]
+                · have : (fstep (FI.mov d y) f).fv q.2 = f.fv q.2 := by rw [fv_lt2 _ _ c2, fv_lt2 _ _ c2]; simp [FSt.fv0, c1, c2]
                   rw [this]; exact e
                 · by_cases c3' : q.2 < CB3
                   · obtain ⟨z, hz⟩ : ∃ z, q.2 = CB2 + z := ⟨q.2 - CB2, by omega⟩
@@ -273,9 +341,13 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
                       · exact absurd h5 c3'
                       · exact h5
                     have h4 := refsReg_exp d q.2 hrf (by omega)
-                    have h4a : f.r d = f.r d := rfl
-                    simp only [FSt.fv, c1, c2, c3', ite_false, hr, h4.1, h4.2, if_false] at e ⊢
-                    exact e
+                    have hr' : ∀ y', y' ≠ d → (fstep (FI.mov d y) f).r y' = f.r y' := fun y' hy => by rw [hr]; simp [hy]
+                    have n1 : opdR (expA q.2) d = false := h4.1
+                    have n2 : opdR (expB q.2) d = false := h4.2
+                    have hfv : (fstep (FI.mov d y) f).fv q.2 = f.fv q.2 := by
+                      simp only [FSt.fv, c3', ite_false]
+                      rw [fv0_frame f _ d _ hm hr' (expA_lt _) n1, fv0_frame f _ d _ hm hr' (expB_lt _) n2]
+                    rw [hfv]; exact e
           · obtain ⟨q, hq, hpq⟩ := List.mem_flatMap.mp hp
             obtain ⟨hq1, hq2⟩ := List.mem_filter.mp hq
             simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, bne_iff_ne, ne_eq] at hq2
@@ -296,14 +368,15 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
         have hm := fstep_m_none (FI.ldr d j) f rfl
         rcases hp with hp | ⟨q, ⟨hq1, hq2⟩, rfl⟩
         · subst hp
-          simp [fstep, FSt.set, FSt.fv, fl_reg _ _ hj.2, hm, hj.1]
+          rw [fl_reg _ _ hj.2, fv_slot _ _ hj.1, hm]; simp [fstep, FSt.set]
         · have e := h q hq1
           obtain ⟨hq3, hq5⟩ := hq2
           rw [hq3, fl_slot] at e
           have hc : (fstep (FI.ldr d j) f).fv q.2 = f.fv q.2 := by
+            rw [fv_lt2 _ _ hq5, fv_lt2 _ _ hq5]
             by_cases c1 : q.2 < CB
-            · simp [FSt.fv, c1, hm]
-            · simp [FSt.fv, c1, hq5]
+            · simp [FSt.fv0, c1, hm]
+            · simp [FSt.fv0, c1, hq5]
           rw [fl_reg _ _ hj.2, hc]
           simp [fstep, FSt.set, e]
       · simp [hj] at hp
@@ -312,7 +385,7 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
       · simp only [hj, and_self, ite_true, List.mem_cons, List.mem_append, List.mem_map, List.mem_filter, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hp
         rcases hp with (hp | ⟨q, ⟨hq1, hq2⟩, rfl⟩) | ⟨q, ⟨hq1, hq2⟩, rfl⟩
         · subst hp
-          simp [fstep, FSt.fv, fl_reg _ _ hj.2, hj.1]
+          rw [fl_reg _ _ hj.2, fv_slot _ _ hj.1]; simp [fstep]
         · have e := h q hq1
           obtain ⟨⟨⟨hq3, hq4⟩, hq4'⟩, hq5⟩ := hq2
           have hz : q.2 = CB2 + (q.2 - CB2) := by omega
@@ -329,7 +402,7 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
             by_cases hqj : q.2 = j
             · simp [fstep, hqj]
             · simp [fstep, hqj, e]
-          · have hc : (fstep (FI.str x j) f).fv q.2 = f.fv q.2 := by simp [FSt.fv, c1, hq5]
+          · have hc : (fstep (FI.str x j) f).fv q.2 = f.fv q.2 := by rw [fv_lt2 _ _ hq5, fv_lt2 _ _ hq5]; simp [FSt.fv0, c1, hq5]
             rw [fl_slot, hc, ← e]
             simp [fstep]
       · simp [hj] at hp
@@ -343,45 +416,48 @@ theorem outF_sound (i : FI) (fs : List Fact) (f : FSt) (h : ∀ q ∈ fs, f.fl q
           unfold CB2; omega
         have e : (fstep (FI.movi d n) f).r d = BitVec.ofInt 64 n := by simp [fstep, FSt.set]
         have e2 : FSt.fv (fstep (FI.movi d n) f) (CB + (BitVec.ofInt 64 n).toNat) = BitVec.ofNat 64 (BitVec.ofInt 64 n).toNat := by
-          unfold FSt.fv; rw [if_neg hn, if_pos hn2]; simp
+          rw [fv_lt2 _ _ hn2]; unfold FSt.fv0; rw [if_neg hn, if_pos hn2]; simp
         show (fstep (FI.movi d n) f).fl d = FSt.fv (fstep (FI.movi d n) f) (CB + (BitVec.ofInt 64 n).toNat)
         rw [fl_reg _ _ hd, e, e2, BitVec.ofNat_toNat, BitVec.setWidth_eq]
       · simp [hd] at hp
-    case add d a b => exact expF_sound 0 d a b f _ (fun x => by simp [fstep, SirZF.FSt.set, opEval]) p hp
-    case sub d a b => exact expF_sound 1 d a b f _ (fun x => by simp [fstep, SirZF.FSt.set, opEval]) p hp
-    case mul d a b => exact expF_sound 2 d a b f _ (fun x => by simp [fstep, SirZF.FSt.set, opEval]) p hp
-    case smulh d a b => exact expF_sound 3 d a b f _ (fun x => by simp [fstep, SirZF.FSt.set, opEval]) p hp
+    case add d a b => exact expF2_sound fs 0 d a b f _ (fstep_m_none (FI.add d a b) f rfl) (fun x => by simp [fstep, SirZF.FSt.set, opEval]) h p hp
+    case sub d a b => exact expF2_sound fs 1 d a b f _ (fstep_m_none (FI.sub d a b) f rfl) (fun x => by simp [fstep, SirZF.FSt.set, opEval]) h p hp
+    case mul d a b => exact expF2_sound fs 2 d a b f _ (fstep_m_none (FI.mul d a b) f rfl) (fun x => by simp [fstep, SirZF.FSt.set, opEval]) h p hp
+    case smulh d a b => exact expF2_sound fs 3 d a b f _ (fstep_m_none (FI.smulh d a b) f rfl) (fun x => by simp [fstep, SirZF.FSt.set, opEval]) h p hp
   · simp only [keptF, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_true_eq] at hp
     obtain ⟨hq, ⟨⟨hw, hs⟩, hw2⟩, hw4⟩ := hp
     have hw2' : refsW i p.2 = false := by simpa using hw2
     have hfv : (fstep i f).fv p.2 = f.fv p.2 := by
-      by_cases hc : p.2 < CB
-      · simp only [FSt.fv, hc, ite_true]; exact fstep_m_at i f p.2 (by simpa using hs)
-      · by_cases hc2 : p.2 < CB2
-        · simp [FSt.fv, hc, hc2]
-        · by_cases hc3 : p.2 < CB3
-          · have hw3 : i.wr (p.2 - CB2) = false := by
-              cases h6 : i.wr (p.2 - CB2) with
-              | false => rfl
-              | true =>
-                have h7 : refsW i p.2 = true := by simp [refsW, show CB2 ≤ p.2 by omega, hc3, h6]
-                rw [h7] at hw2'; exact absurd hw2' (by simp)
-            simp only [FSt.fv, hc, hc2, hc3, ite_false, ite_true]
-            exact fstep_r_frame i f _ hw3
-          · have hw3 : i.wr ((p.2 - CB3) / 64 % 64) = false ∧ i.wr ((p.2 - CB3) % 64) = false := by
-              constructor
-              · cases h6 : i.wr ((p.2 - CB3) / 64 % 64) with
-                | false => rfl
-                | true =>
-                  have h7 : refsW i p.2 = true := by simp [refsW, show CB3 ≤ p.2 by omega, h6]
-                  rw [h7] at hw2'; exact absurd hw2' (by simp)
-              · cases h6 : i.wr ((p.2 - CB3) % 64) with
-                | false => rfl
-                | true =>
-                  have h7 : refsW i p.2 = true := by simp [refsW, show CB3 ≤ p.2 by omega, h6]
-                  rw [h7] at hw2'; exact absurd hw2' (by simp)
-            simp only [FSt.fv, hc, hc2, hc3, ite_false]
-            rw [fstep_r_frame i f _ hw3.1, fstep_r_frame i f _ hw3.2]
+      by_cases hc3 : p.2 < CB3
+      · rw [fv_lt _ _ hc3, fv_lt _ _ hc3]
+        have h7 : opdW i p.2 = false := by
+          cases h : opdW i p.2 with
+          | false => rfl
+          | true => simp [refsW, hc3, h] at hw2'
+        have hs1 : (i.store != some p.2) = true := by
+          cases h6 : (i.store == some p.2) with
+          | true => simp [refsS, h6] at hs
+          | false => simp [bne, h6]
+        exact fv0_kept i f p.2 hc3 h7 hs1
+      · have hge : decide (CB3 ≤ p.2) = true := by simp; omega
+        have hA : opdW i (expA p.2) = false := by
+          cases h : opdW i (expA p.2) with
+          | false => rfl
+          | true => simp [refsW, hc3, h, hge] at hw2'
+        have hB : opdW i (expB p.2) = false := by
+          cases h : opdW i (expB p.2) with
+          | false => rfl
+          | true => simp [refsW, hc3, h, hge] at hw2'
+        have sA : (i.store != some (expA p.2)) = true := by
+          cases h6 : (i.store == some (expA p.2)) with
+          | true => simp [refsS, h6, hge] at hs
+          | false => simp [bne, h6]
+        have sB : (i.store != some (expB p.2)) = true := by
+          cases h6 : (i.store == some (expB p.2)) with
+          | true => simp [refsS, h6, hge] at hs
+          | false => simp [bne, h6]
+        simp only [FSt.fv, hc3, ite_false]
+        rw [fv0_kept i f _ (expA_lt _) hA sA, fv0_kept i f _ (expB_lt _) hB sB]
     have hfl : (fstep i f).fl p.1 = f.fl p.1 := by
       by_cases hs1 : p.1 < SL
       · rw [fl_reg _ _ hs1, fl_reg _ _ hs1]; exact fstep_r_frame i f p.1 hw

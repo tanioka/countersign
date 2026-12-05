@@ -190,21 +190,28 @@ M64 = 1 << 64
 CB = 4000000000          # 事実の第 2 成分が CB 以上なら定数 (j - CB)(Lean の `CB`・`FSt.fv`)
 SL = 1000                # 事実の第 1 成分が SL 以上なら枠 x - SL(枠 = 定数/レジスタの事実。Lean の `SL`・`FSt.fl`)
 CB2 = CB + (1 << 64)     # 事実の第 2 成分が CB2 以上ならレジスタ j - CB2(レジスタ = レジスタ。Lean の `CB2`)
-CB3 = CB2 + (1 << 64)    # 事実の第 2 成分が CB3 以上なら二項演算の式(Lean の `CB3`・`expCode`): t = j - CB3, op = t // 4096, a = t // 64 % 64, b = t % 64
+CB3 = CB2 + (1 << 64)    # 事実の第 2 成分が CB3 以上なら二項演算の式(Lean の `CB3`・`expCode`): t = j - CB3, op = t // KK, 被演算子 t // K % K と t % K(どちらも CB3 未満の第 2 成分)
+K = CB3; KK = CB3 * CB3
 EXPOP = ["add", "sub", "mul", "smulh"]
-expcode = lambda op, a, b: CB3 + (op * 64 + a) * 64 + b
+expcode = lambda op, j1, j2: CB3 + op * KK + j1 * K + j2
+def fterm0(j):
+    if j >= CB2: return ("inp", j - CB2)
+    return ("cst", j - CB) if j >= CB else ("memv", j)
 def fterm(j):
     if j >= CB3:
         t = j - CB3
-        return (EXPOP[min(t // 4096, 3)], ("inp", t // 64 % 64), ("inp", t % 64))
-    if j >= CB2: return ("inp", j - CB2)
-    return ("cst", j - CB) if j >= CB else ("memv", j)
+        return (EXPOP[min(t // KK, 3)], fterm0(t // K % K), fterm0(t % K))
+    return fterm0(j)
+def opd_r(o, a): return CB2 <= o < CB3 and o - CB2 == a
+def exp_opds(j):
+    t = j - CB3
+    return t // K % K, t % K
 def refs_reg(j, a):
     """Lean の `refsReg`: 事実の第 2 成分がレジスタ a を参照するか"""
     if j >= CB3:
-        t = j - CB3
-        return t // 64 % 64 == a or t % 64 == a
-    return j >= CB2 and j - CB2 == a
+        o1, o2 = exp_opds(j)
+        return opd_r(o1, a) or opd_r(o2, a)
+    return opd_r(j, a)
 WORLD = 1000000
 CALLID = {}         # 呼び先の名前 → 番号(Lean の `FI.call id`)
 
@@ -277,13 +284,25 @@ def win_ok(a, W, W2, facts=()):
 
 def refs_w(o, j):
     if j >= CB3:
-        t = j - CB3
-        return (t // 64 % 64) in o.wr or (t % 64) in o.wr
-    return j >= CB2 and (j - CB2) in o.wr
+        o1, o2 = exp_opds(j)
+        return any(CB2 <= x < CB3 and (x - CB2) in o.wr for x in (o1, o2))
+    return CB2 <= j < CB3 and (j - CB2) in o.wr
+
+def refs_s(st, j):
+    if st is None: return False
+    if st == j: return True
+    return j >= CB3 and st in exp_opds(j)
 
 def _kept(o, p):
-    return (p[0] not in o.wr and getattr(o, "store", None) != p[1] and not refs_w(o, p[1])
+    return (p[0] not in o.wr and not refs_s(getattr(o, "store", None), p[1]) and not refs_w(o, p[1])
             and (p[0] < SL or getattr(o, "store", None) != p[0] - SL))
+
+def opd_terms(fs, d, x):
+    """Lean の `opdTerms`: [(被演算子の第 2 成分, 根拠の事実 or None)]"""
+    out = [] if d == x else [(CB2 + x, None)]
+    for q in fs:
+        if q[0] == x and q[1] < CB3 and not refs_reg(q[1], d): out.append((q[1], q))
+    return out
 
 def out_why(o, fs):
     """Lean の outF の鏡: 命令 o を実行した後に成り立つ事実 → それを導くのに使う fs の事実の集合(最小のものを 1 つ選ぶ)。
@@ -317,7 +336,13 @@ def out_why(o, fs):
                 out.setdefault((q[0], CB2 + d), frozenset([q])); out.setdefault((d, CB2 + q[0]), frozenset([q]))
     elif t in EXPOP:
         d, a, b = o.sym[1], o.sym[2], o.sym[3]
-        if d < SL and a < 64 and b < 64 and d != a and d != b: out[(d, expcode(EXPOP.index(t), a, b))] = frozenset()
+        if d < SL and a < SL and b < SL:
+            ta, tb = opd_terms(fs, d, a), opd_terms(fs, d, b)
+            for j1, w1 in ta:
+                for j2, w2 in tb:
+                    w = frozenset(q for q in (w1, w2) if q is not None)
+                    k = (d, expcode(EXPOP.index(t), j1, j2))
+                    if k not in out or len(w) < len(out[k]): out[k] = w
     for p in fs:
         if _kept(o, p): out.setdefault(p, frozenset([p]))
     return out
@@ -340,23 +365,35 @@ def facts_for(P):
     uni0 = set(uni)
     uni = {(x, j) for x in regs for j in slots}
     uni |= {(x, CB2 + y) for x in regs for y in regs if x != y}
-    for o in P:
-        if o.kind == "ins" and o.sym[0] in EXPOP and len(o.sym) > 3 and all(isinstance(v, int) for v in o.sym[1:4]):
-            d_, a_, b_ = o.sym[1:4]
-            if d_ < SL and a_ < 64 and b_ < 64 and d_ != a_ and d_ != b_:
-                uni |= {(x, expcode(EXPOP.index(o.sym[0]), a_, b_)) for x in regs if x != a_ and x != b_}
     consts = {CB + o.sym[2] % M64 for o in P if o.kind == "ins" and o.sym[0] == "movi"}
     uni |= {(SL + k, c) for k in {j for _, j in uni0} for c in consts | {j for _, j in uni0}}
+    def fix(F):
+        ch = True
+        while ch:
+            ch = False
+            for k in range(n):
+                out = out_facts(P[k], F[k])
+                for s2 in item_succ(P, k, labidx):
+                    if s2 < n and not F[s2] <= out:
+                        F[s2] &= out; ch = True
+        return F
     F = [set(uni) for _ in range(n + 1)]
     F[0] = set()
-    ch = True
-    while ch:
-        ch = False
-        for k in range(n):
-            out = out_facts(P[k], F[k])
-            for s2 in item_succ(P, k, labidx):
-                if s2 < n and not F[s2] <= out:
-                    F[s2] &= out; ch = True
+    fix(F)
+    # 式の事実: 基本の事実の不動点から、各 `add/sub/mul/smulh d a b` で生成されうる式を全レジスタの候補に足して、もう一度不動点を取る
+    exu = set()
+    for k, o in enumerate(P):
+        if o.kind == "ins" and o.sym[0] in EXPOP and len(o.sym) > 3 and all(isinstance(v, int) for v in o.sym[1:4]):
+            d_, a_, b_ = o.sym[1:4]
+            if d_ < SL and a_ < SL and b_ < SL:
+                for j1, _ in opd_terms(F[k], d_, a_):
+                    for j2, _ in opd_terms(F[k], d_, b_):
+                        exu.add(expcode(EXPOP.index(o.sym[0]), j1, j2))
+    if exu:
+        ex_all = {(x, c) for x in regs for c in exu}
+        F2 = [F[k] | ex_all for k in range(n)] + [set(F[n]) | ex_all]
+        F2[0] = set()
+        F = fix(F2)
     return [sorted(F[k]) for k in range(n)]
 
 _MF = {}
@@ -523,13 +560,16 @@ def validate_function(pre_ls, post_ls):
                         segs.insert(i + 1, ["eq", [c1], [c1], "old"])
                         todo[:] = [t + 1 if t > i else t for t in todo]
                         progress = True; break
-            # 窓の末尾が cbz の読み替えで、手前が命令だけの塊(`ldr xd, k; cbz xd, L` → `mov xd, xs; cbz xs, L` など)なら、命令の窓と cbz の読み替えに分ける
+            # 塊の中に cbz の読み替えが 1 つだけあり、他が命令だけなら、前の命令の窓・cbz の読み替え・後の命令の窓に分ける
             k1, k2 = [o.kind for o in segs[i][1]], [o.kind for o in segs[i][2]]
-            if len(k1) > 1 and len(k2) > 1 and k1[-1] == "cbzL" and k2[-1] == "cbzL" and set(k1[:-1]) == {"ins"} and set(k2[:-1]) == {"ins"}:
-                sg = segs[i]
-                segs[i] = ["rg", sg[1][:-1], sg[2][:-1], "old"]
-                segs.insert(i + 1, ["rg", sg[1][-1:], sg[2][-1:], "old"])
-                todo[:] = [t + 1 if t > i else t for t in todo]; todo.append(i + 1); todo.sort()
+            if k1.count("cbzL") == 1 and k2.count("cbzL") == 1 and set(k1) <= {"ins", "cbzL"} and set(k2) <= {"ins", "cbzL"} and len(k1) + len(k2) > 2:
+                sg = segs[i]; i1, i2 = k1.index("cbzL"), k2.index("cbzL")
+                parts = [["rg", sg[1][:i1], sg[2][:i2], "old"], ["rg", sg[1][i1:i1 + 1], sg[2][i2:i2 + 1], "old"], ["rg", sg[1][i1 + 1:], sg[2][i2 + 1:], "old"]]
+                parts = [p for p in parts if p[1] or p[2]]
+                segs[i:i + 1] = parts
+                todo[:] = [t for t in todo if t != i]
+                todo[:] = [t + len(parts) - 1 if t > i else t for t in todo]
+                todo.extend(range(i, i + len(parts))); todo.sort()
                 progress = True; break
             # 事実つきの `cbz` の読み替え(SirZBr.lean の cbzSubFOK): `cbz xr, L` → `cbz xr', L`(入口で r = r' が成り立つ)
             if [o.kind for o in segs[i][1]] == ["cbzL"] and [o.kind for o in segs[i][2]] == ["cbzL"]:
@@ -653,7 +693,7 @@ def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
     import concurrent.futures
     lean = lean or LEAN
-    nw = max(1, min(os.cpu_count() or 1, 8))
+    nw = max(1, min(os.cpu_count() or 1, int(os.environ.get("SIRZ_LEAN_JOBS", "3"))))
     chunks, cur, size = [], [], 0
     for st in sorted(stmts, key=len, reverse=True):
         cur.append(st); size += len(st)
