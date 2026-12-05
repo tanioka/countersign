@@ -523,6 +523,14 @@ def validate_function(pre_ls, post_ls):
                         segs.insert(i + 1, ["eq", [c1], [c1], "old"])
                         todo[:] = [t + 1 if t > i else t for t in todo]
                         progress = True; break
+            # 窓の末尾が cbz の読み替えで、手前が命令だけの塊(`ldr xd, k; cbz xd, L` → `mov xd, xs; cbz xs, L` など)なら、命令の窓と cbz の読み替えに分ける
+            k1, k2 = [o.kind for o in segs[i][1]], [o.kind for o in segs[i][2]]
+            if len(k1) > 1 and len(k2) > 1 and k1[-1] == "cbzL" and k2[-1] == "cbzL" and set(k1[:-1]) == {"ins"} and set(k2[:-1]) == {"ins"}:
+                sg = segs[i]
+                segs[i] = ["rg", sg[1][:-1], sg[2][:-1], "old"]
+                segs.insert(i + 1, ["rg", sg[1][-1:], sg[2][-1:], "old"])
+                todo[:] = [t + 1 if t > i else t for t in todo]; todo.append(i + 1); todo.sort()
+                progress = True; break
             # 事実つきの `cbz` の読み替え(SirZBr.lean の cbzSubFOK): `cbz xr, L` → `cbz xr', L`(入口で r = r' が成り立つ)
             if [o.kind for o in segs[i][1]] == ["cbzL"] and [o.kind for o in segs[i][2]] == ["cbzL"]:
                 c0, c1 = segs[i][1][0], segs[i][2][0]
