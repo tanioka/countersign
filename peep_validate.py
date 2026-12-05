@@ -99,6 +99,17 @@ def parse(ls, labs=None):
             d = int(m.group(1)); v = ADDR.setdefault(m.group(2), 0x10000000 + 0x1000 * (len(ADDR) + 1))
             kc.pop(d, None)
             ops.append(Op("FI.movi %d (%d)" % (d, v), [], [d], sym=("movi", d, v))); continue
+        m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", a)
+        if m:                               # 対から離れた adrp(並べ替えの後): 番地の定数そのものを入れる(次の `add :lo12:` は +0。TCB: 番地の模型)
+            d = int(m.group(1)); v = ADDR.setdefault(m.group(2), 0x10000000 + 0x1000 * (len(ADDR) + 1))
+            kc.pop(d, None)
+            ops.append(Op("FI.movi %d (%d)" % (d, v), [], [d], sym=("movi", d, v))); continue
+        m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:(\.L\w+)", a)
+        if m and m.group(1) == m.group(2):
+            o = parse_ins("add x%s, x%s, #0" % (m.group(1), m.group(1)))
+            if o is None: return None
+            for d in o.wr: kc.pop(d, None)
+            ops.append(o); continue
         o = parse_ins(a)
         if o is None: return None
         for d in o.wr: kc.pop(d, None)
@@ -498,9 +509,7 @@ def fuse_adrp(ls):
     out = []; i = 0
     while i < len(ls):
         m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", ls[i])
-        if m and i + 1 < len(ls) and re.fullmatch(r"add x%s, x%s, :lo12:%s" % (m.group(1), m.group(1), re.escape(m.group(2))), ls[i + 1]):
-            out.append("adrpadd x%s, %s" % (m.group(1), m.group(2))); i += 2
-        else: out.append(ls[i]); i += 1
+        out.append(ls[i]); i += 1          # adrp と add :lo12: は融合しない(並べ替えで離れうるので、どちらも 1 命令として扱う。parse 参照)
     return out
 
 def split_regions(pre_ls, post_ls, labs):
@@ -584,6 +593,14 @@ def validate_function(pre_ls, post_ls):
                                 stmts.append("example : cbzSubFOK %s %s %s %d %d %d %s = true := by decide +kernel\n" % (
                                     lean_list(pre_), lean_list(post_), "true" if c0.nz else "false", c0.r, c1.r, c0.n, lean_facts(Fm_)))
                                 segs[i][3] = "new"; todo.remove(i); progress = True; break
+            # `b.c L0; mov xd, xd; b L1; L0:` → `b.!c L1; L0:`: 間の自己コピー(何もしない)を先に窓として消し、残りを分岐の反転にする
+            if [o.kind for o in segs[i][1]] == ["bcL", "ins", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"] \
+                    and re.fullmatch(r"FI\.mov (\d+) \1", str(segs[i][1][1].fi)):
+                sg = segs[i]
+                segs[i:i + 1] = [["rg", [sg[1][1]], [], "old"], ["rg", [sg[1][0], sg[1][2]], sg[2], "old"]]
+                todo[:] = [t + 1 if t > i else t for t in todo if t != i]
+                todo.extend([i, i + 1]); todo.sort()
+                progress = True; break
             # 分岐の反転 `b.c L0; b L1; L0:` → `b.!c L1; L0:`(SirZBr.lean の invBrOK)
             if [o.kind for o in segs[i][1]] == ["bcL", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"]:
                 NEG = {"eq": "ne", "ne": "eq", "cs": "cc", "cc": "cs", "mi": "pl", "pl": "mi", "vs": "vc", "vc": "vs",
