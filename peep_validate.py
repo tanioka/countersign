@@ -828,7 +828,7 @@ def collect_dce(src, stage="dce"):
     SO.STAGE[0] = []
     try: compile_src(src, [])
     finally: trs, SO.STAGE[0] = SO.STAGE[0], None
-    OBS[0] = 18; MAXSPAN[0] = 48 if stage == "sched" else 16
+    OBS[0] = 18; MAXSPAN[0] = 16
     try: return _collect_dce(trs, stage)
     finally: OBS[0] = 12; MAXSPAN[0] = 10 ** 9
 
@@ -844,6 +844,10 @@ def _collect_dce(trs, stage="dce"):
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
             st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f])) if stage == "promote" else validate_function(xa, xb)
+            if why and stage == "sched" and MAXSPAN[0] < 48:      # 遠くへ動かした命令がある関数だけ、窓を広げてやり直す(広げると遅い)
+                old = MAXSPAN[0]; MAXSPAN[0] = 48
+                try: st, why = validate_function(xa, xb)
+                finally: MAXSPAN[0] = old
             stmts += st; n_st += 1
             if why: break
         if n_st or why: out[f] = (stmts, why)
