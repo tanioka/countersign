@@ -828,7 +828,7 @@ def collect_dce(src, stage="dce"):
     SO.STAGE[0] = []
     try: compile_src(src, [])
     finally: trs, SO.STAGE[0] = SO.STAGE[0], None
-    OBS[0] = 18; MAXSPAN[0] = 16
+    OBS[0] = 18; MAXSPAN[0] = 48 if stage == "sched" else 16
     try: return _collect_dce(trs, stage)
     finally: OBS[0] = 12; MAXSPAN[0] = 10 ** 9
 
