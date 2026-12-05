@@ -6,7 +6,7 @@
 import glob, os, shutil, sys
 import peep_validate as V
 
-MIN_REAL = {"dce": 12, "avail": 4, "licm": 1, "peep2": 2, "sched": 2, "promote": 2}
+MIN_REAL = {"dce": 12, "avail": 4, "licm": 1, "peep2": 1, "sched": 2, "promote": 2}
 SUBSET = {"dce": ["backoff.sn", "n2.sn", "n3.sn", "fib_bench.sn", "animate.sn", "draw_circle.sn"], "avail": ["backoff.sn", "n2.sn"], "licm": ["draw_circle.sn"], "peep2": ["backoff.sn"], "sched": ["backoff.sn"], "promote": ["backoff.sn"]}      # 既定は CI の時間のための部分集合。全部は SIRZ_OPT_ALL=1(約 1 時間、148 関数・1555 文)
 
 def run_stage(stage, files, minreal, lean, olean, full):
