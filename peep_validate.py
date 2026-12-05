@@ -190,7 +190,21 @@ M64 = 1 << 64
 CB = 4000000000          # 事実の第 2 成分が CB 以上なら定数 (j - CB)(Lean の `CB`・`FSt.fv`)
 SL = 1000                # 事実の第 1 成分が SL 以上なら枠 x - SL(枠 = 定数/レジスタの事実。Lean の `SL`・`FSt.fl`)
 CB2 = CB + (1 << 64)     # 事実の第 2 成分が CB2 以上ならレジスタ j - CB2(レジスタ = レジスタ。Lean の `CB2`)
-fterm = lambda j: ("inp", j - CB2) if j >= CB2 else (("cst", j - CB) if j >= CB else ("memv", j))
+CB3 = CB2 + (1 << 64)    # 事実の第 2 成分が CB3 以上なら二項演算の式(Lean の `CB3`・`expCode`): t = j - CB3, op = t // 4096, a = t // 64 % 64, b = t % 64
+EXPOP = ["add", "sub", "mul", "smulh"]
+expcode = lambda op, a, b: CB3 + (op * 64 + a) * 64 + b
+def fterm(j):
+    if j >= CB3:
+        t = j - CB3
+        return (EXPOP[min(t // 4096, 3)], ("inp", t // 64 % 64), ("inp", t % 64))
+    if j >= CB2: return ("inp", j - CB2)
+    return ("cst", j - CB) if j >= CB else ("memv", j)
+def refs_reg(j, a):
+    """Lean の `refsReg`: 事実の第 2 成分がレジスタ a を参照するか"""
+    if j >= CB3:
+        t = j - CB3
+        return t // 64 % 64 == a or t % 64 == a
+    return j >= CB2 and j - CB2 == a
 WORLD = 1000000
 CALLID = {}         # 呼び先の名前 → 番号(Lean の `FI.call id`)
 
@@ -261,8 +275,14 @@ def win_ok(a, W, W2, facts=()):
         if t != t2 or uses_a(t, a): return False
     return True
 
+def refs_w(o, j):
+    if j >= CB3:
+        t = j - CB3
+        return (t // 64 % 64) in o.wr or (t % 64) in o.wr
+    return j >= CB2 and (j - CB2) in o.wr
+
 def _kept(o, p):
-    return (p[0] not in o.wr and getattr(o, "store", None) != p[1] and (p[1] < CB2 or (p[1] - CB2) not in o.wr)
+    return (p[0] not in o.wr and getattr(o, "store", None) != p[1] and not refs_w(o, p[1])
             and (p[0] < SL or getattr(o, "store", None) != p[0] - SL))
 
 def out_why(o, fs):
@@ -276,7 +296,7 @@ def out_why(o, fs):
         if j < CB and x < SL:
             out[(x, j)] = frozenset()
             for q in fs:
-                if q[0] == x and q[1] >= CB2 and q[1] - CB2 < SL: out.setdefault((q[1] - CB2, j), frozenset([q]))
+                if q[0] == x and CB2 <= q[1] < CB3 and q[1] - CB2 < SL: out.setdefault((q[1] - CB2, j), frozenset([q]))
             for q in fs:
                 if q[0] == x and q[1] < CB2: out.setdefault((SL + j, q[1]), frozenset([q]))
     elif t == "ldr":
@@ -291,10 +311,13 @@ def out_why(o, fs):
         d, y = o.sym[1], o.sym[2]
         out[(d, CB2 + y)] = frozenset(); out[(y, CB2 + d)] = frozenset()
         for q in fs:
-            if q[0] == y: out.setdefault((d, q[1]), frozenset([q]))
+            if q[0] == y and (q[1] < CB3 or not refs_reg(q[1], d)): out.setdefault((d, q[1]), frozenset([q]))
         for q in fs:
-            if q[1] >= CB2 and q[1] - CB2 == y and q[0] != d and q[0] < SL:
+            if CB2 <= q[1] < CB3 and q[1] - CB2 == y and q[0] != d and q[0] < SL:
                 out.setdefault((q[0], CB2 + d), frozenset([q])); out.setdefault((d, CB2 + q[0]), frozenset([q]))
+    elif t in EXPOP:
+        d, a, b = o.sym[1], o.sym[2], o.sym[3]
+        if d < SL and a < 64 and b < 64 and d != a and d != b: out[(d, expcode(EXPOP.index(t), a, b))] = frozenset()
     for p in fs:
         if _kept(o, p): out.setdefault(p, frozenset([p]))
     return out
@@ -317,6 +340,11 @@ def facts_for(P):
     uni0 = set(uni)
     uni = {(x, j) for x in regs for j in slots}
     uni |= {(x, CB2 + y) for x in regs for y in regs if x != y}
+    for o in P:
+        if o.kind == "ins" and o.sym[0] in EXPOP and len(o.sym) > 3 and all(isinstance(v, int) for v in o.sym[1:4]):
+            d_, a_, b_ = o.sym[1:4]
+            if d_ < SL and a_ < 64 and b_ < 64 and d_ != a_ and d_ != b_:
+                uni |= {(x, expcode(EXPOP.index(o.sym[0]), a_, b_)) for x in regs if x != a_ and x != b_}
     consts = {CB + o.sym[2] % M64 for o in P if o.kind == "ins" and o.sym[0] == "movi"}
     uni |= {(SL + k, c) for k in {j for _, j in uni0} for c in consts | {j for _, j in uni0}}
     F = [set(uni) for _ in range(n + 1)]
@@ -577,15 +605,15 @@ def validate_function(pre_ls, post_ls):
                         if use_f:
                             if Fs is None: Fs = facts_for(P)
                             rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))} | {SL + o.sym[2] for o in W + W2 if o.kind == "ins" and o.sym[0] in ("ldr", "str")}
-                            N = [p for p in Fs[len(pre)] if p[0] != a_ and p[1] != CB2 + a_ and p[0] in rd_]
+                            N = [p for p in Fs[len(pre)] if p[0] != a_ and not refs_reg(p[1], a_) and p[0] in rd_]
                             if not N: continue
                             Fm = None
                             for sub in [[p] for p in N] + [[p, q] for ii, p in enumerate(N) for q in N[ii + 1:] if p[0] != q[0]][:60] + ([N] if len(N) > 1 else []):    # 1 つの事実で足りるものから試す(余計な事実は証明を壊すことがある)
                                 Fm = min_facts(P, len(pre), sub, Fs)
-                                if Fm is not None and win_ok(a_, W, W2, [p for p in Fm[len(pre)] if p[0] != a_ and p[1] != CB2 + a_]): break
+                                if Fm is not None and win_ok(a_, W, W2, [p for p in Fm[len(pre)] if p[0] != a_ and not refs_reg(p[1], a_)]): break
                                 Fm = None
                             if Fm is None: continue
-                            fac = [p for p in Fm[len(pre)] if p[0] != a_ and p[1] != CB2 + a_]
+                            fac = [p for p in Fm[len(pre)] if p[0] != a_ and not refs_reg(p[1], a_)]
                         else: fac = []
                         if not win_ok(a_, W, W2, fac): continue
                         if len(P) > MAXP: continue          # 大きすぎる窓は Lean のカーネルがメモリを使い切るので対象外
