@@ -543,12 +543,57 @@ def cur_prog(segs, upto=None):
         out += sg[2] if sg[3] == "new" else sg[1]
     return out
 
-def validate_function(pre_ls, post_ls):
+ARGBASE = 100000     # promote の検証: 積み上げ引数([x29,#o]、o ≥ 枠の大きさ F)の枠の番号は ARGBASE + (o - F)。枠を大きくしても同じ番号になる(局所の枠は x29 から数えた k のまま)
+
+def frame_of(ls):
+    """関数の行から枠の大きさ F(エピローグ `ldp x29, x30, [sp], #F`)。無ければ None"""
+    for a in ls:
+        m = re.fullmatch(r"ldp x29, x30, \[sp\], #(\d+)", a)
+        if m: return int(m.group(1))
+    return None
+
+def norm_frame(ls, F):
+    """`[x29, #o]`(o ≥ F)を `[x29, #(ARGBASE + o - F)]` に書き換える(積み上げ引数を枠の大きさによらない番号にする)"""
+    def f(l):
+        return re.sub(r"\[x29, #(\d+)\]", lambda m: "[x29, #%d]" % (ARGBASE + int(m.group(1)) - F) if int(m.group(1)) >= F else m.group(0), l)
+    return [f(l) for l in ls]
+
+PROMO = re.compile(r"FI\.(str|ldr|mov) (\d+) (\d+)")
+def explode_promote(segs):
+    """promote の塊を小さな単位に分ける: 保存(`str xc,[枠]`)・復元(`ldr xc,[枠]`)の追加、`str xN,[k]` → `mov xc,xN`(= `mov` の追加 + `str` の除去)、`ldr xM,[k]` → `mov xM,xc`"""
+    out = []
+    for sg in segs:
+        if sg[0] != "rg" or not sg[2] or not all(o.kind == "ins" for o in sg[1] + sg[2]): out.append(sg); continue
+        O, N = sg[1], sg[2]
+        mm = lambda o: PROMO.fullmatch(str(o.fi))
+        if any(mm(o) is None for o in O + N): out.append(sg); continue
+        saves = [o for o in N if mm(o).group(1) == "str" and 19 <= int(mm(o).group(2)) <= 28]
+        rests = [o for o in N if mm(o).group(1) == "ldr" and 19 <= int(mm(o).group(2)) <= 28]
+        rest = [o for o in N if o not in saves and o not in rests]
+        pairs = []
+        ok = len(rest) == len(O)
+        for a, b in zip(O, rest):
+            ma, mb = mm(a), mm(b)
+            if ok and ma.group(1) == "str" and mb.group(1) == "mov" and mb.group(3) == ma.group(2) and 19 <= int(mb.group(2)) <= 28: pairs.append(("st", a, b))
+            elif ok and ma.group(1) == "ldr" and mb.group(1) == "mov" and mb.group(2) == ma.group(2) and 19 <= int(mb.group(3)) <= 28: pairs.append(("ld", a, b))
+            else: ok = False
+        if not ok or not (saves or rests or pairs): out.append(sg); continue
+        for o in saves: out.append(["rg", [], [o], "old"])
+        for kd, a, b in pairs:
+            if kd == "st": out.append(["rg", [a], [], "old"]); out.append(["rg", [], [b], "old"])
+            else: out.append(["rg", [a], [b], "old"])
+        for o in rests: out.append(["rg", [], [o], "old"])
+    return out
+
+def validate_function(pre_ls, post_ls, Fa=None, Fb=None):
     """(段の Lean 文の並び, 失敗の理由) を返す。窓が 1 つの差分で足りないとき(前の `mov` からの伝播など)は、
     前後の変わらない命令も含めて広げる(分岐・ラベルをまたがない範囲)"""
     labs = {}
+    promo = Fa is not None and Fb is not None and Fa != Fb
+    if promo: pre_ls, post_ls = norm_frame(pre_ls, Fa), norm_frame(post_ls, Fb)
     segs = split_regions(pre_ls, post_ls, labs)
     if segs is None: return [], "未対応の命令"
+    if promo: segs = explode_promote(segs)
     stmts = []
     def ver(sg, new): return sg[2] if (new or sg[3] == "new") else sg[1]
     todo = [i for i, sg in enumerate(segs) if sg[0] == "rg"]
@@ -613,11 +658,12 @@ def validate_function(pre_ls, post_ls):
                     segs[i][3] = "new"; todo.remove(i); progress = True; break
             # デッドな枠スロットへの保存の除去(SirZDs.lean の dsCertOK): 窓 `[str xa,[x29,#k]] → []`。
             # 証明書 S = スロット k がこの先で読まれない位置(最大不動点)。直後の位置が S に入っていること
-            if len(segs[i][1]) == 1 and not segs[i][2] and segs[i][1][0].kind == "ins":
-                md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(segs[i][1][0].fi))
+            dsw = segs[i][1] if (len(segs[i][1]) == 1 and not segs[i][2]) else (segs[i][2] if (len(segs[i][2]) == 1 and not segs[i][1]) else None)    # 足すだけの塊(promote の保存)は、足した後の列から消す窓として検査する
+            if dsw is not None and dsw[0].kind == "ins":
+                md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(dsw[0].fi))
                 if md:
                     aa, kk = int(md.group(1)), int(md.group(2))
-                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + segs[i][1] + post_
+                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + dsw + post_
                     nP = len(P_)
                     if post_ and nP <= MAXP:
                         labidx_ = {}
@@ -797,7 +843,7 @@ def _collect_dce(trs, stage="dce"):
             if n1 != stage or a == b: continue
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
-            st, why = validate_function(xa, xb)
+            st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f])) if stage == "promote" else validate_function(xa, xb)
             stmts += st; n_st += 1
             if why: break
         if n_st or why: out[f] = (stmts, why)
