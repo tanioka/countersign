@@ -693,7 +693,7 @@ def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
     import concurrent.futures
     lean = lean or LEAN
-    nw = max(1, min(os.cpu_count() or 1, 8))
+    nw = max(1, min(os.cpu_count() or 1, int(os.environ.get("SIRZ_LEAN_JOBS", "3"))))
     chunks, cur, size = [], [], 0
     for st in sorted(stmts, key=len, reverse=True):
         cur.append(st); size += len(st)
