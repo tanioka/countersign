@@ -1,0 +1,95 @@
+/-!
+# スタックで渡す実引数(9 語目から)の呼び出し規約
+
+`sign_asm.py` は 9 語目からの実引数を AAPCS64 のとおりスタックで渡す(`gen_call_core` の `extra`、`finish` の仮引数の写し):
+- 呼ぶ側: `sub sp, sp, #area`(`area = 16 × ⌈k/2⌉`、`k` は語数)→ `ldr x9,[x29,#..]; str x9,[sp,#8j]`(`j < k`)→ `bl f` → `add sp, sp, #area`。
+- 呼ばれる側(フレーム `frame` バイト): `stp x29, x30, [sp, #-frame]!; mov x29, sp` のあと、`ldr x9,[x29, #frame + 8j]`(呼ぶ側の `sp` の所の第 `j` 語)を自分のスロットへ写す。
+ここで証明するのはこの規約の算術と記憶: (1) 呼ばれる側が読む番地は呼ぶ側が書いた番地で、第 `j` 語に当たる値が読める。
+(2) 呼ぶ側の置き場は 16 バイトに揃い、`sp` は呼びの前後で元に戻る。(3) 呼ばれる側のスロット(`[x29+16, x29+frame)`)はスタック引数の領域(`[x29+frame, ..)`)と重ならない。
+(4) 呼ばれる側のフレームの書き込みは、呼ぶ側の置き場と呼ぶ側のフレームに触れない(フレームの下に収まる)。
+`SirZAsm`・`SirZHeap` の呼びの契約の模型(`St` に `sp` と呼ぶ側の置き場が無い)は変えない。
+-/
+namespace SirZStkArg
+
+abbrev W := BitVec 64
+/-- 番地つきの記憶(語単位。番地は 8 の倍数のものだけ使う) -/
+abbrev Mem := Nat → W
+
+def store (m : Mem) (a : Nat) (v : W) : Mem := fun x => if x = a then v else m x
+
+/-- スタックで渡す語数 `k` の置き場の大きさ(バイト): 16 バイトに切り上げ -/
+def area (k : Nat) : Nat := 16 * ((k + 1) / 2)
+
+/-- 呼ぶ側が `sp1` から 8 バイトずつ `args` を書く -/
+def push (m : Mem) (sp1 : Nat) : List W → Nat → Mem
+  | [], _ => m
+  | v :: vs, j => push (store m (sp1 + 8 * j) v) sp1 vs (j + 1)
+
+theorem area_mod (k : Nat) : area k % 16 = 0 := by unfold area; omega
+theorem area_ge (k : Nat) : 8 * k ≤ area k := by unfold area; omega
+
+/-- 書いた番地は `[sp1 + 8 j0, sp1 + 8 (j0 + n))` の中だけが変わる(それより下・上は元のまま) -/
+theorem push_frame (m : Mem) (sp1 : Nat) (args : List W) (j0 : Nat) (x : Nat)
+    (hx : x < sp1 + 8 * j0 ∨ sp1 + 8 * (j0 + args.length) ≤ x) : push m sp1 args j0 x = m x := by
+  induction args generalizing m j0 with
+  | nil => rfl
+  | cons v vs ih =>
+    simp only [push]
+    simp only [List.length_cons] at hx
+    rw [ih _ _ (by omega)]
+    simp only [store]
+    split
+    · omega
+    · rfl
+
+/-- 第 `j` 語(`j < n`)の番地に、第 `j` 語が書かれている(`j0 + j` の番地は `args[j]`) -/
+theorem push_read (m : Mem) (sp1 : Nat) (args : List W) (j0 : Nat) (j : Nat) (hj : j < args.length) :
+    push m sp1 args j0 (sp1 + 8 * (j0 + j)) = args[j] := by
+  induction args generalizing m j0 j with
+  | nil => simp at hj
+  | cons v vs ih =>
+    simp only [push]
+    cases j with
+    | zero =>
+      rw [push_frame _ _ _ _ _ (Or.inl (by omega))]
+      simp [store]
+    | succ j =>
+      have := ih (store m (sp1 + 8 * j0) v) (j0 + 1) j (by simpa using hj)
+      rw [show j0 + 1 + j = j0 + (j + 1) by omega] at this
+      simpa using this
+
+/-- 呼ばれる側が読む番地: フレーム `frame` を取ったあとの `x29 = sp1 - frame`、`ldr x9,[x29, #frame + 8 j]` -/
+def calleeAddr (sp1 frame j : Nat) : Nat := (sp1 - frame) + (frame + 8 * j)
+
+/-- (1) 呼ばれる側が `[x29, #frame + 8 j]` から読む値は、呼ぶ側が書いた第 `j` 語 -/
+theorem callee_reads (m : Mem) (sp1 frame : Nat) (args : List W) (h : frame ≤ sp1) (j : Nat) (hj : j < args.length) :
+    push m sp1 args 0 (calleeAddr sp1 frame j) = args[j] := by
+  have e : calleeAddr sp1 frame j = sp1 + 8 * (0 + j) := by unfold calleeAddr; omega
+  rw [e]; exact push_read m sp1 args 0 j hj
+
+/-- (2) `sp` は呼びの前後で元に戻り、置き場は 16 バイトの倍数(`sp0` が 16 バイトに揃っていれば `sp1` も) -/
+theorem sp_restored (sp0 k : Nat) (h : area k ≤ sp0) : (sp0 - area k) + area k = sp0 := by omega
+theorem sp_aligned (sp0 k : Nat) (h0 : sp0 % 16 = 0) (h : area k ≤ sp0) : (sp0 - area k) % 16 = 0 := by
+  have := area_mod k; omega
+
+/-- フレームの大きさ(`finish` の `frame = 16 + ⌈8·cells/16⌉·16`)は 16 の倍数で、スロット `i < cells` のバイト範囲 `[16 + 8 i, 16 + 8 i + 8)` が `[16, frame)` に収まる -/
+def frameOf (cells : Nat) : Nat := 16 + ((cells * 8 + 15) / 16) * 16
+theorem frameOf_mod (cells : Nat) : frameOf cells % 16 = 0 := by unfold frameOf; omega
+theorem slot_in_frame (cells i : Nat) (h : i < cells) : 16 + 8 * i + 8 ≤ frameOf cells := by unfold frameOf; omega
+
+/-- (3) 呼ばれる側のスロット(`i < cells`)の番地は、スタック引数の番地と重ならない(`x29` からの相対) -/
+theorem slot_ne_stackarg (cells i j : Nat) (h : i < cells) : 16 + 8 * i ≠ frameOf cells + 8 * j := by
+  have := slot_in_frame cells i h; omega
+
+/-- (4) 呼ばれる側のフレームの中(`[sp1 - frame, sp1)`)の番地への書き込みは、呼ぶ側の置き場 `[sp1, sp0)` を変えない -/
+theorem frame_write_disjoint (sp0 sp1 frame a : Nat) (h : sp1 - frame ≤ a ∧ a < sp1) (_hs : sp1 ≤ sp0) :
+    ∀ x, sp1 ≤ x → x < sp0 → x ≠ a := by
+  intro x h1 h2; omega
+
+/-- 呼ぶ側の置き場全体(`push` の結果)が呼ばれる側のフレームへの書き込み(フレームの下)で変わらない:
+`m'` がフレームの外(`[sp1 - frame, sp1)` の外)で `m` と同じなら、置き場は両方で同じ値を読む -/
+theorem args_survive (m m' : Mem) (sp1 frame : Nat) (hf : ∀ x, x < sp1 - frame ∨ sp1 ≤ x → m' x = m x) (j : Nat) :
+    m' (calleeAddr sp1 frame j) = m (calleeAddr sp1 frame j) := by
+  apply hf; unfold calleeAddr; omega
+
+end SirZStkArg
