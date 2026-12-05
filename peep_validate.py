@@ -62,6 +62,7 @@ class Op:
 
 ADDR = {}
 FAILS = []                                  # 検証できなかった窓(前の列, 後の列)。調査用
+USE_FACTS = [True]                           # False なら窓の検査で事実(facts_for)を使わない(並べ替えの段は事実なしで足り、事実の計算が重い)
 MAXSPAN = [10 ** 9]                          # 窓に広げる区画数の上限(sign_opt の段の検証では小さくする)
 MAXP = 1000                                  # 検査する列(前+窓+後)の最大長
 
@@ -714,7 +715,7 @@ def validate_function(pre_ls, post_ls, Fa=None, Fb=None):
                 done = False
                 Fs = None
                 for a_ in cand:
-                    for use_f in (False, True):
+                    for use_f in ((False, True) if USE_FACTS[0] else (False,)):
                         if use_f:
                             if Fs is None: Fs = facts_for(P)
                             rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))} | {SL + o.sym[2] for o in W + W2 if o.kind == "ins" and o.sym[0] in ("ldr", "str")}
@@ -841,13 +842,20 @@ def _collect_dce(trs, stage="dce"):
         f = names[0]; stmts, why = [], None; n_st = 0
         for (n0, a), (n1, b) in zip(tr, tr[1:]):
             if n1 != stage or a == b: continue
+            if os.environ.get("SIRZ_TRACE"): print("fn", f, flush=True)
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
-            st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f])) if stage == "promote" else validate_function(xa, xb)
-            if why and stage == "sched" and MAXSPAN[0] < 48:      # 遠くへ動かした命令がある関数だけ、窓を広げてやり直す(広げると遅い)
-                old = MAXSPAN[0]; MAXSPAN[0] = 48
-                try: st, why = validate_function(xa, xb)
-                finally: MAXSPAN[0] = old
+            if stage == "promote": st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f]))
+            elif stage == "sched":
+                # 並べ替えは事実なしで足りることが多い(事実の計算は重い)。失敗したら窓を広げ、それでも駄目なら事実つきでやり直す
+                old = MAXSPAN[0]
+                try:
+                    for uf, sp in ((False, old), (False, 48)) + (((True, old),) if len(xa) < 80 else ()):     # 事実の計算は重いので、小さい関数だけ:
+                        USE_FACTS[0] = uf; MAXSPAN[0] = max(old, sp)
+                        st, why = validate_function(xa, xb)
+                        if not why: break
+                finally: USE_FACTS[0] = True; MAXSPAN[0] = old
+            else: st, why = validate_function(xa, xb)
             stmts += st; n_st += 1
             if why: break
         if n_st or why: out[f] = (stmts, why)
