@@ -586,6 +586,41 @@ def explode_promote(segs):
         for o in rests: out.append(["rg", [], [o], "old"])
     return out
 
+_FLAGS = [("f", "N"), ("f", "Z"), ("f", "C"), ("f", "V")]
+_KNOWN = {"movz", "mov", "movi", "cmpR", "cmpI", "cmpAsr", "adds", "subs", "add", "sub", "addI", "subI", "addsI", "subsI", "mul", "smulh", "sdiv", "msub",
+          "csel", "neg", "ldr", "str", "lsl", "lsr", "pldx", "pld", "pst", "call"}
+
+def fp(o):
+    """命令の足跡(読む場所・書く場所)。Lean の FI.rdL・FI.wrL と同じか、それより大きく取る(Python が通したものは Lean も通る)。未知の命令は None"""
+    if o.kind != "ins" or o.sym[0] not in _KNOWN: return None
+    n = o.sym[0]
+    rd = {("r", x) for x in o.rd}; wr = {("r", x) for x in o.wr}
+    if getattr(o, "flags", False): wr |= set(_FLAGS)
+    if getattr(o, "usesflags", False): rd |= set(_FLAGS)
+    if n == "ldr": rd.add(("m", o.sym[2]))
+    if n == "str": wr.add(("m", o.sym[2]))
+    if n in ("pld", "pldx", "pst", "call"): rd.add(("m", WORLD))
+    if n in ("pst", "call"): wr.add(("m", WORLD))
+    return rd, wr
+
+def indep(a, b):
+    """Lean の Indep a b(a の書き先は b の読み先にも書き先にも無く、b の書き先は a の読み先に無い)"""
+    fa, fb = fp(a), fp(b)
+    if fa is None or fb is None: return False
+    return not (fa[1] & (fb[0] | fb[1])) and not (fb[1] & fa[0])
+
+def swap_plan(W, W2):
+    """W を W2 に並べ替える、隣り合う入れ替えの位置の並び(各入れ替えで Indep が成り立つもの)。並べ替えでない・衝突があれば None"""
+    if len(W) != len(W2) or sorted(str(o.fi) for o in W) != sorted(str(o.fi) for o in W2): return None
+    cur = list(W); ps = []
+    for t in range(len(W2)):
+        p = next((q for q in range(t, len(cur)) if str(cur[q].fi) == str(W2[t].fi)), None)
+        if p is None: return None
+        for q in range(p - 1, t - 1, -1):
+            if not indep(cur[q], cur[q + 1]): return None
+            cur[q], cur[q + 1] = cur[q + 1], cur[q]; ps.append(q)
+    return ps
+
 def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     """(段の Lean 文の並び, 失敗の理由) を返す。窓が 1 つの差分で足りないとき(前の `mov` からの伝播など)は、
     前後の変わらない命令も含めて広げる(分岐・ラベルをまたがない範囲)"""
@@ -716,6 +751,21 @@ def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
                 P = pre + W + post
                 cand = sorted({x for o in W + W2 for x in o.wr}) + list(range(9, OBS[0] + 1)) + [8, 7, 6, 5, 4, 3, 2, 1, 0]
                 done = False
+                # 命令の並べ替えだけの窓は、足跡の衝突が無い入れ替えの列として検査する(SirZSwap.lean の schedOK。記号実行より小さい)
+                ps = swap_plan(W, W2) if (W and W2 and len(P) <= MAXP) else None
+                if ps is not None and ps:
+                    for a_ in [99] + cand:
+                        if any(a_ in o.rd for o in W): continue
+                        S = find_cert(P, len(pre), len(W), a_)
+                        if S is None: continue
+                        S = "[" + ", ".join("true" if k in set(S) else "false" for k in range(len(P))) + "]"
+                        stmts.append("example : schedOK %s %s %s %s %s %d (fun x => decide (x < 9 ∨ %d < x)) %s = true := by decide +kernel\n" % (
+                            lean_list(pre), lean_list(post), lean_list(W, True), lean_list(W2, True), "[" + ", ".join(map(str, ps)) + "]", a_, OBS[0], S))
+                        for q in range(j, k + 1):
+                            segs[q][3] = "new"
+                            if q in todo: todo.remove(q)
+                        done = True; break
+                    if done: progress = True; break
                 Fs = None
                 for a_ in cand:
                     for use_f in ((False, True) if USE_FACTS[0] else (False,)):
@@ -756,7 +806,7 @@ def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     return stmts, None
 
 
-PREAMBLE = "import SirZDs\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+PREAMBLE = "import SirZDs\nimport SirZSwap\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 
 def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
