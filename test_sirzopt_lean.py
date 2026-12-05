@@ -1,13 +1,13 @@
 """sign_opt の dce 段・avail 段の翻訳検証(formal/lean/SirZDs.lean と SirZCert.lean)。
 `sign_opt.optimize` の各段の後の列を記録し(`STAGE`)、`dce` の前後の列を peep_validate の窓の検査(デッドな枠スロットへの保存の除去 `dsOK`・
-デッドなレジスタ書き込みの除去 `peepOK`)で Lean に検査させる。avail 段は事実(レジスタ = 枠・定数・レジスタ)つきの窓で検査する。他の段(promote・licm・並べ替え)は未対応。
-全部は SIRZ_OPT_ALL=1(段ごとに時間がかかる)、1 段だけは SIRZ_OPT_STAGE=dce|avail。
+デッドなレジスタ書き込みの除去 `peepOK`)で Lean に検査させる。avail 段は事実(レジスタ = 枠・定数・レジスタ)つきの窓で検査する。licm 段は『ヘッダ前に同じ命令を足す(デッドな書き込みの追加)+ ループ内の同じ命令を消す(式・コピーの事実による冗長除去)』の 2 手で検査する。peep2 段は sign_opt の後の覗き穴、sched 段は並べ替え(ブロックの最終の記号の状態が等しいことを窓として検査)。promote 段は『積み上げ引数の枠の番号を枠の大きさによらない番号にして、保存・復元の追加(デッドな保存・冗長な読み)、str → mov の置き換え(デッドな書き込みの追加 + 保存の除去)、ldr → mov(コピーの事実)』に分けて検査する。
+全部は SIRZ_OPT_ALL=1(段ごとに時間がかかる)、1 段だけは SIRZ_OPT_STAGE=dce|avail|licm|peep2|sched|promote。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> python3 test_sirzopt_lean.py [ファイル...]"""
 import glob, os, shutil, sys
 import peep_validate as V
 
-MIN_REAL = {"dce": 12, "avail": 4}
-SUBSET = {"dce": ["backoff.sn", "n2.sn", "n3.sn", "fib_bench.sn", "animate.sn", "draw_circle.sn"], "avail": ["backoff.sn", "n2.sn"]}      # 既定は CI の時間のための部分集合。全部は SIRZ_OPT_ALL=1(約 1 時間、148 関数・1555 文)
+MIN_REAL = {"dce": 12, "avail": 4, "licm": 1, "peep2": 1, "sched": 2, "promote": 2}
+SUBSET = {"dce": ["backoff.sn", "n2.sn", "n3.sn", "fib_bench.sn", "animate.sn", "draw_circle.sn"], "avail": ["backoff.sn", "n2.sn"], "licm": ["draw_circle.sn"], "peep2": ["backoff.sn"], "sched": ["backoff.sn"], "promote": ["backoff.sn"]}      # 既定は CI の時間のための部分集合。全部は SIRZ_OPT_ALL=1(約 1 時間、148 関数・1555 文)
 
 def run_stage(stage, files, minreal, lean, olean, full):
     stmts = []; nok = nskip = 0
@@ -32,7 +32,7 @@ def main():
     if not olean: print("SIRZ_OLEAN が必要"); return 1
     here = os.path.dirname(os.path.abspath(__file__))
     allf = bool(os.environ.get("SIRZ_OPT_ALL"))
-    stages = [os.environ["SIRZ_OPT_STAGE"]] if os.environ.get("SIRZ_OPT_STAGE") else ["dce", "avail"]
+    stages = [os.environ["SIRZ_OPT_STAGE"]] if os.environ.get("SIRZ_OPT_STAGE") else ["dce", "avail", "licm", "peep2", "sched", "promote"]
     rc = 0
     for st in stages:
         files = sys.argv[1:] or (sorted(glob.glob(os.path.join(here, "*.sn"))) if allf else [os.path.join(here, f) for f in SUBSET[st]])

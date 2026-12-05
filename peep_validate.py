@@ -62,6 +62,7 @@ class Op:
 
 ADDR = {}
 FAILS = []                                  # 検証できなかった窓(前の列, 後の列)。調査用
+USE_FACTS = [True]                           # False なら窓の検査で事実(facts_for)を使わない(並べ替えの段は事実なしで足り、事実の計算が重い)
 MAXSPAN = [10 ** 9]                          # 窓に広げる区画数の上限(sign_opt の段の検証では小さくする)
 MAXP = 1000                                  # 検査する列(前+窓+後)の最大長
 
@@ -99,6 +100,17 @@ def parse(ls, labs=None):
             d = int(m.group(1)); v = ADDR.setdefault(m.group(2), 0x10000000 + 0x1000 * (len(ADDR) + 1))
             kc.pop(d, None)
             ops.append(Op("FI.movi %d (%d)" % (d, v), [], [d], sym=("movi", d, v))); continue
+        m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", a)
+        if m:                               # 対から離れた adrp(並べ替えの後): 番地の定数そのものを入れる(次の `add :lo12:` は +0。TCB: 番地の模型)
+            d = int(m.group(1)); v = ADDR.setdefault(m.group(2), 0x10000000 + 0x1000 * (len(ADDR) + 1))
+            kc.pop(d, None)
+            ops.append(Op("FI.movi %d (%d)" % (d, v), [], [d], sym=("movi", d, v))); continue
+        m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:(\.L\w+)", a)
+        if m and m.group(1) == m.group(2):
+            o = parse_ins("add x%s, x%s, #0" % (m.group(1), m.group(1)))
+            if o is None: return None
+            for d in o.wr: kc.pop(d, None)
+            ops.append(o); continue
         o = parse_ins(a)
         if o is None: return None
         for d in o.wr: kc.pop(d, None)
@@ -498,9 +510,7 @@ def fuse_adrp(ls):
     out = []; i = 0
     while i < len(ls):
         m = re.fullmatch(r"adrp x(\d+), (\.L\w+)", ls[i])
-        if m and i + 1 < len(ls) and re.fullmatch(r"add x%s, x%s, :lo12:%s" % (m.group(1), m.group(1), re.escape(m.group(2))), ls[i + 1]):
-            out.append("adrpadd x%s, %s" % (m.group(1), m.group(2))); i += 2
-        else: out.append(ls[i]); i += 1
+        out.append(ls[i]); i += 1          # adrp と add :lo12: は融合しない(並べ替えで離れうるので、どちらも 1 命令として扱う。parse 参照)
     return out
 
 def split_regions(pre_ls, post_ls, labs):
@@ -534,12 +544,57 @@ def cur_prog(segs, upto=None):
         out += sg[2] if sg[3] == "new" else sg[1]
     return out
 
-def validate_function(pre_ls, post_ls):
+ARGBASE = 100000     # promote の検証: 積み上げ引数([x29,#o]、o ≥ 枠の大きさ F)の枠の番号は ARGBASE + (o - F)。枠を大きくしても同じ番号になる(局所の枠は x29 から数えた k のまま)
+
+def frame_of(ls):
+    """関数の行から枠の大きさ F(エピローグ `ldp x29, x30, [sp], #F`)。無ければ None"""
+    for a in ls:
+        m = re.fullmatch(r"ldp x29, x30, \[sp\], #(\d+)", a)
+        if m: return int(m.group(1))
+    return None
+
+def norm_frame(ls, F):
+    """`[x29, #o]`(o ≥ F)を `[x29, #(ARGBASE + o - F)]` に書き換える(積み上げ引数を枠の大きさによらない番号にする)"""
+    def f(l):
+        return re.sub(r"\[x29, #(\d+)\]", lambda m: "[x29, #%d]" % (ARGBASE + int(m.group(1)) - F) if int(m.group(1)) >= F else m.group(0), l)
+    return [f(l) for l in ls]
+
+PROMO = re.compile(r"FI\.(str|ldr|mov) (\d+) (\d+)")
+def explode_promote(segs):
+    """promote の塊を小さな単位に分ける: 保存(`str xc,[枠]`)・復元(`ldr xc,[枠]`)の追加、`str xN,[k]` → `mov xc,xN`(= `mov` の追加 + `str` の除去)、`ldr xM,[k]` → `mov xM,xc`"""
+    out = []
+    for sg in segs:
+        if sg[0] != "rg" or not sg[2] or not all(o.kind == "ins" for o in sg[1] + sg[2]): out.append(sg); continue
+        O, N = sg[1], sg[2]
+        mm = lambda o: PROMO.fullmatch(str(o.fi))
+        if any(mm(o) is None for o in O + N): out.append(sg); continue
+        saves = [o for o in N if mm(o).group(1) == "str" and 19 <= int(mm(o).group(2)) <= 28]
+        rests = [o for o in N if mm(o).group(1) == "ldr" and 19 <= int(mm(o).group(2)) <= 28]
+        rest = [o for o in N if o not in saves and o not in rests]
+        pairs = []
+        ok = len(rest) == len(O)
+        for a, b in zip(O, rest):
+            ma, mb = mm(a), mm(b)
+            if ok and ma.group(1) == "str" and mb.group(1) == "mov" and mb.group(3) == ma.group(2) and 19 <= int(mb.group(2)) <= 28: pairs.append(("st", a, b))
+            elif ok and ma.group(1) == "ldr" and mb.group(1) == "mov" and mb.group(2) == ma.group(2) and 19 <= int(mb.group(3)) <= 28: pairs.append(("ld", a, b))
+            else: ok = False
+        if not ok or not (saves or rests or pairs): out.append(sg); continue
+        for o in saves: out.append(["rg", [], [o], "old"])
+        for kd, a, b in pairs:
+            if kd == "st": out.append(["rg", [a], [], "old"]); out.append(["rg", [], [b], "old"])
+            else: out.append(["rg", [a], [b], "old"])
+        for o in rests: out.append(["rg", [], [o], "old"])
+    return out
+
+def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     """(段の Lean 文の並び, 失敗の理由) を返す。窓が 1 つの差分で足りないとき(前の `mov` からの伝播など)は、
     前後の変わらない命令も含めて広げる(分岐・ラベルをまたがない範囲)"""
     labs = {}
+    promo = Fa is not None and Fb is not None and Fa != Fb
+    if promo: pre_ls, post_ls = norm_frame(pre_ls, Fa), norm_frame(post_ls, Fb)
     segs = split_regions(pre_ls, post_ls, labs)
     if segs is None: return [], "未対応の命令"
+    if promo: segs = explode_promote(segs)
     stmts = []
     def ver(sg, new): return sg[2] if (new or sg[3] == "new") else sg[1]
     todo = [i for i, sg in enumerate(segs) if sg[0] == "rg"]
@@ -584,6 +639,14 @@ def validate_function(pre_ls, post_ls):
                                 stmts.append("example : cbzSubFOK %s %s %s %d %d %d %s = true := by decide +kernel\n" % (
                                     lean_list(pre_), lean_list(post_), "true" if c0.nz else "false", c0.r, c1.r, c0.n, lean_facts(Fm_)))
                                 segs[i][3] = "new"; todo.remove(i); progress = True; break
+            # `b.c L0; mov xd, xd; b L1; L0:` → `b.!c L1; L0:`: 間の自己コピー(何もしない)を先に窓として消し、残りを分岐の反転にする
+            if [o.kind for o in segs[i][1]] == ["bcL", "ins", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"] \
+                    and re.fullmatch(r"FI\.mov (\d+) \1", str(segs[i][1][1].fi)):
+                sg = segs[i]
+                segs[i:i + 1] = [["rg", [sg[1][1]], [], "old"], ["rg", [sg[1][0], sg[1][2]], sg[2], "old"]]
+                todo[:] = [t + 1 if t > i else t for t in todo if t != i]
+                todo.extend([i, i + 1]); todo.sort()
+                progress = True; break
             # 分岐の反転 `b.c L0; b L1; L0:` → `b.!c L1; L0:`(SirZBr.lean の invBrOK)
             if [o.kind for o in segs[i][1]] == ["bcL", "bL"] and [o.kind for o in segs[i][2]] == ["bcL"]:
                 NEG = {"eq": "ne", "ne": "eq", "cs": "cc", "cc": "cs", "mi": "pl", "pl": "mi", "vs": "vc", "vc": "vs",
@@ -596,11 +659,12 @@ def validate_function(pre_ls, post_ls):
                     segs[i][3] = "new"; todo.remove(i); progress = True; break
             # デッドな枠スロットへの保存の除去(SirZDs.lean の dsCertOK): 窓 `[str xa,[x29,#k]] → []`。
             # 証明書 S = スロット k がこの先で読まれない位置(最大不動点)。直後の位置が S に入っていること
-            if len(segs[i][1]) == 1 and not segs[i][2] and segs[i][1][0].kind == "ins":
-                md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(segs[i][1][0].fi))
+            dsw = segs[i][1] if (len(segs[i][1]) == 1 and not segs[i][2]) else (segs[i][2] if (len(segs[i][2]) == 1 and not segs[i][1]) else None)    # 足すだけの塊(promote の保存)は、足した後の列から消す窓として検査する
+            if dsw is not None and dsw[0].kind == "ins":
+                md = re.fullmatch(r"FI\.str (\d+) (\d+)", str(dsw[0].fi))
                 if md:
                     aa, kk = int(md.group(1)), int(md.group(2))
-                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + segs[i][1] + post_
+                    pre_ = cur_prog(segs, i); post_ = cur_prog(segs[i + 1:]); P_ = pre_ + dsw + post_
                     nP = len(P_)
                     if post_ and nP <= MAXP:
                         labidx_ = {}
@@ -638,10 +702,15 @@ def validate_function(pre_ls, post_ls):
             hi = i
             while hi + 1 < n and isins(segs[hi + 1]): hi += 1
             spans = sorted(((j, k) for j in range(lo, i + 1) for k in range(i, hi + 1) if k - j < MAXSPAN[0]), key=lambda jk: (jk[1] - jk[0], jk))
+            if not USE_FACTS[0]:      # 並べ替え: 直線の区間で変わった塊を全部含む窓を先に試す(命令が遠くへ動くとき。幅の上限を超えてよい)
+                rgs = [t for t in range(lo, hi + 1) if segs[t][0] == "rg" and segs[t][3] == "old"]
+                if rgs and rgs[-1] - rgs[0] >= MAXSPAN[0] and rgs[0] <= i <= rgs[-1]: spans = [(rgs[0], rgs[-1])] + spans
             for j, k in spans:
                 span = segs[j:k + 1]
                 W = [o for sg in span for o in ver(sg, False)]
                 W2 = [o for sg in span for o in ver(sg, True)]
+                if not W and W2 and j == k == i and all(o.kind == "ins" for o in W2):
+                    W, W2 = W2, []          # 命令を足すだけの塊は、足した後の列から命令を消す窓として検証する(デッドな書き込みの追加。licm のヘッダ前への複写)
                 if not W or any(o.kind != "ins" for o in W + W2): continue
                 pre = cur_prog(segs, j); post = cur_prog(segs[k + 1:])
                 P = pre + W + post
@@ -649,7 +718,7 @@ def validate_function(pre_ls, post_ls):
                 done = False
                 Fs = None
                 for a_ in cand:
-                    for use_f in (False, True):
+                    for use_f in ((False, True) if USE_FACTS[0] else (False,)):
                         if use_f:
                             if Fs is None: Fs = facts_for(P)
                             rd_ = {x for o in W + W2 for x in (set(o.rd) | set(o.wr))} | {SL + o.sym[2] for o in W + W2 if o.kind == "ins" and o.sym[0] in ("ldr", "str")}
@@ -688,6 +757,48 @@ def validate_function(pre_ls, post_ls):
 
 
 PREAMBLE = "import SirZDs\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+
+
+def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
+    """_validate_function0 に、1 つの窓で足りないときの分解を足す: 差分の塊の旧に `ldr d,[k]`、新に `mov d,r`(r は入口で枠 k と等しい)があるとき、
+    (1) 塊の先頭に `mov d,r` を足す(デッドな書き込みの追加)、(2) `ldr d,[k]` を消す(コピーの事実による冗長除去)、(3) 残りの差分、の 3 手に分けて検証する"""
+    st, why = _validate_function0(pre_ls, post_ls, Fa, Fb)
+    if not why or depth >= 30 or Fa is not None or not str(why).startswith("順序をつけられない窓"): return st, why
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, pre_ls, post_ls, autojunk=False).get_opcodes():
+        if tag != "replace": continue
+        # `ldr xd,[k]; cbz xd,L` → `cbz xr,L`(入口で r = 枠 k): ldr → mov(コピーの事実)、cbz の読み替え(cbzSubFOK)、mov の除去(デッドな書き込み)の 3 手
+        if i2 - i1 == 2 and j2 - j1 == 1:
+            try: o1 = parse([pre_ls[i1]], {})[0][0]; o2 = parse([pre_ls[i1 + 1]], {}, )[0][0]; n1 = parse([post_ls[j1]], {})[0][0]
+            except BaseException: continue
+            m = re.fullmatch(r"FI\.ldr (\d+) (\d+)", str(o1.fi))
+            if m and o2.kind == "cbzL" and n1.kind == "cbzL" and o2.r == int(m.group(1)) and n1.r != o2.r:
+                mid1 = pre_ls[:i1] + ["mov x%d, x%d" % (o2.r, n1.r)] + pre_ls[i1 + 1:]
+                mid2 = pre_ls[:i1] + ["mov x%d, x%d" % (o2.r, n1.r), post_ls[j1]] + pre_ls[i1 + 2:]
+                tot = []; ok = True
+                for x, y in ((pre_ls, mid1), (mid1, mid2), (mid2, post_ls)):
+                    a_, w_ = validate_function(x, y, None, None, depth + 1)
+                    tot += a_
+                    if w_: ok = False; break
+                if ok: return tot, None
+        for p in range(i1, i2):
+            try: po = parse([pre_ls[p]], {})[0][0]
+            except BaseException: continue
+            m = re.fullmatch(r"FI\.ldr (\d+) (\d+)", str(po.fi))
+            if not m: continue
+            d = int(m.group(1))
+            for q in range(j1, j2):
+                try: qo = parse([post_ls[q]], {})[0][0]
+                except BaseException: continue
+                if not re.fullmatch(r"FI\.mov %d \d+" % d, str(qo.fi)): continue
+                mid1 = pre_ls[:i1] + [post_ls[q]] + pre_ls[i1:]
+                mid2 = mid1[:p + 1] + mid1[p + 2:]
+                tot = []; ok = True
+                for x, y in ((pre_ls, mid1), (mid1, mid2), (mid2, post_ls)):
+                    a_, w_ = validate_function(x, y, None, None, depth + 1)
+                    tot += a_
+                    if w_: ok = False; break
+                if ok: return tot, None
+    return st, why
 
 def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
@@ -776,9 +887,20 @@ def _collect_dce(trs, stage="dce"):
         f = names[0]; stmts, why = [], None; n_st = 0
         for (n0, a), (n1, b) in zip(tr, tr[1:]):
             if n1 != stage or a == b: continue
+            if os.environ.get("SIRZ_TRACE"): print("fn", f, flush=True)
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
-            st, why = validate_function(xa, xb)
+            if stage == "promote": st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f]))
+            elif stage == "sched":
+                # 並べ替えは事実なしで足りることが多い(事実の計算は重い)。失敗したら窓を広げ、それでも駄目なら事実つきでやり直す
+                old = MAXSPAN[0]
+                try:
+                    for uf, sp in ((False, old), (False, 48)) + (((True, old),) if len(xa) < 80 else ()):     # 事実の計算は重いので、小さい関数だけ:
+                        USE_FACTS[0] = uf; MAXSPAN[0] = max(old, sp)
+                        st, why = validate_function(xa, xb)
+                        if not why: break
+                finally: USE_FACTS[0] = True; MAXSPAN[0] = old
+            else: st, why = validate_function(xa, xb)
             stmts += st; n_st += 1
             if why: break
         if n_st or why: out[f] = (stmts, why)
