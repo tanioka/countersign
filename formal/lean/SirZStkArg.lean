@@ -218,4 +218,67 @@ theorem pure_sim (ARGBASE sp1 F : Nat) (i : FI) (h : pureI i = true) (s : FSt) :
   unfold toAbs
   rw [fstep_pure_m i h, fstep_pure_keep i h]
 
+/-! ## 世界の命令(`pld`・`pst`・`pldx`・`call`)
+
+スロット番号の機械の世界の枠 `m WORLD` は、実機では 1 つの番地 `wa = view WORLD` の記憶として持つ。実機の意味は `fstep` の式の `s.m WORLD` を `s.m wa` に読み替えたもの。
+`WORLD` も有効な番号(`ARGBASE ≤ WORLD`)とする。 -/
+
+/-- 状態 `a`・`b` が、レジスタ・旗・`pc` と有効な番号の記憶で一致する -/
+def AbsEq (ARGBASE F : Nat) (a b : FSt) : Prop :=
+  a.pc = b.pc ∧ a.r = b.r ∧ a.n = b.n ∧ a.z = b.z ∧ a.c = b.c ∧ a.v = b.v ∧ ∀ k, (k < F ∨ ARGBASE ≤ k) → a.m k = b.m k
+
+/-- 世界の枠を番地 `wa` に置いた見方(`callmix` 用) -/
+def wview (wa : Nat) (s : FSt) : FSt := { s with m := fun k => if k = WORLD then s.m wa else s.m k }
+
+def realPld (d p sz wa : Nat) (s : FSt) : FSt :=
+  { s with pc := s.pc + 1, r := fun i => if i = d then s.m wa * BitVec.ofNat 64 37 + s.r p * BitVec.ofNat 64 41 + BitVec.ofNat 64 sz else s.r i }
+
+def realPldx (d p q sh sz wa : Nat) (s : FSt) : FSt :=
+  { s with pc := s.pc + 1, r := fun i => if i = d then s.m wa * BitVec.ofNat 64 37 + (s.r p + s.r q * BitVec.ofNat 64 (2 ^ sh)) * BitVec.ofNat 64 41 + BitVec.ofNat 64 sz else s.r i }
+
+def realPst (v p sz wa : Nat) (s : FSt) : FSt :=
+  { s with pc := s.pc + 1, m := fun x => if x = wa then s.m wa * BitVec.ofNat 64 43 + s.r p * BitVec.ofNat 64 47 + s.r v * BitVec.ofNat 64 53 + BitVec.ofNat 64 sz else s.m x }
+
+def realCall (id wa : Nat) (s : FSt) : FSt :=
+  let t : FSt := { s with pc := s.pc + 1, r := fun x => if x < 19 then callmix id (wview wa s) + BitVec.ofNat 64 x else s.r x }
+  ({ t with m := fun k => if k = wa then callmix id (wview wa s) * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
+
+theorem pld_sim (ARGBASE sp1 F d p sz : Nat) (s : FSt) :
+    AbsEq ARGBASE F (fstep (.pld d p sz) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realPld d p sz (view ARGBASE sp1 F WORLD) s)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+
+theorem pldx_sim (ARGBASE sp1 F d p q sh sz : Nat) (s : FSt) :
+    AbsEq ARGBASE F (fstep (.pldx d p q sh sz) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realPldx d p q sh sz (view ARGBASE sp1 F WORLD) s)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+
+/-- 世界の枠の番地への書き込みは、番号 `WORLD` の書き込みに対応する -/
+theorem abs_world_store (ARGBASE sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (hW : ARGBASE ≤ WORLD)
+    (m : Nat → W) (v : W) (k : Nat) (hk : k < F ∨ ARGBASE ≤ k) :
+    absMem ARGBASE sp1 F (fun x => if x = view ARGBASE sp1 F WORLD then v else m x) k
+      = if k = WORLD then v else absMem ARGBASE sp1 F m k := by
+  unfold absMem
+  by_cases e : k = WORLD
+  · subst e; simp
+  · have : view ARGBASE sp1 F k ≠ view ARGBASE sp1 F WORLD :=
+      fun e' => e (view_inj ARGBASE sp1 F k WORLD hF hk (Or.inr hW) hA e')
+    simp [e, this]
+
+theorem pst_sim (ARGBASE sp1 F v p sz : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (hW : ARGBASE ≤ WORLD) (s : FSt) :
+    AbsEq ARGBASE F (fstep (.pst v p sz) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realPst v p sz (view ARGBASE sp1 F WORLD) s)) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  simp only [fstep, toAbs, realPst]
+  rw [abs_world_store ARGBASE sp1 F hF hA hW _ _ k hk]
+  by_cases e : k = WORLD
+  · subst e; simp [absMem]
+  · simp [e, absMem]
+
+theorem call_sim (ARGBASE sp1 F id : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (hW : ARGBASE ≤ WORLD) (s : FSt) :
+    AbsEq ARGBASE F (fstep (.call id) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realCall id (view ARGBASE sp1 F WORLD) s)) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  simp only [fstep, toAbs, realCall, FSt.flagsSub]
+  rw [abs_world_store ARGBASE sp1 F hF hA hW _ _ k hk]
+  by_cases e : k = WORLD
+  · subst e; simp [absMem, wview, callmix]
+  · simp [e, absMem]
+
 end SirZStkArg
