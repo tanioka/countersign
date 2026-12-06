@@ -1,5 +1,5 @@
 """sign_opt の並べ替え(`schedule`)の依存解析を、ランダムな直線の本体で検査する(翻訳検証)。
-ランダムな関数(`mov`/`add`/`sub`/`mul`/`ldr`/`str`、枠スロット [x29,#16..]、レジスタ x0〜x3・x9〜x12)を作り、`sign_opt.schedule` で並べ替え、
+ランダムな関数(`mov`/`add`/`sub`/`mul`/`ldr`/`str`/`cmp`/`csel`/`adds`(旗)、枠スロット [x29,#16..]、レジスタ x0〜x3・x9〜x12)を作り、`sign_opt.schedule` で並べ替え、
 前後を peep_validate の並べ替え窓の検査(SirZSwap の `schedOK`)で Lean に通す。並べ替えが依存を落としていれば、検査が通らない。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> [SIRZ_FUZZ_N=60] python3 test_sirzsched_fuzz.py"""
 import os, random, shutil, sys
@@ -12,7 +12,7 @@ SLOTS = [16, 24, 32, 40, 48]
 def gen_body(rng, n):
     out = []
     for _ in range(n):
-        k = rng.randrange(7)
+        k = rng.randrange(10)
         d, a, b = rng.choice(REGS), rng.choice(REGS), rng.choice(REGS)
         o = rng.choice(SLOTS)
         if k == 0: out.append("mov x%d, #%d" % (d, rng.randrange(1, 50)))
@@ -21,7 +21,10 @@ def gen_body(rng, n):
         elif k == 3: out.append("sub x%d, x%d, x%d" % (d, a, b))
         elif k == 4: out.append("mul x%d, x%d, x%d" % (d, a, b))
         elif k == 5: out.append("ldr x%d, [x29, #%d]" % (d, o))
-        else: out.append("str x%d, [x29, #%d]" % (d, o))
+        elif k == 6: out.append("str x%d, [x29, #%d]" % (d, o))
+        elif k == 7: out.append("cmp x%d, x%d" % (a, b))
+        elif k == 8: out.append("csel x%d, x%d, x%d, %s" % (d, a, b, rng.choice(["eq", "ne", "lt", "ge"])))
+        else: out.append("adds x%d, x%d, x%d" % (d, a, b))
     return out
 
 def gen_fn(rng, n):
@@ -33,7 +36,15 @@ M64 = (1 << 64) - 1
 def run_asm(lines, regs, mem):
     """前の列と後の列の意味の一致を確かめる独立の小さな解釈器(Lean の検査とは別の見張り)"""
     import re
-    r = dict(regs); m = dict(mem)
+    r = dict(regs); m = dict(mem); fl = {"z": False, "n": False, "v": False, "c": False}
+    sg = lambda x: x - (1 << 64) if x >> 63 else x
+    def setf(a, b, sub):
+        res = ((a - b) if sub else (a + b)) & M64
+        fl["z"] = res == 0; fl["n"] = bool(res >> 63)
+        t = (sg(a) - sg(b)) if sub else (sg(a) + sg(b))
+        fl["v"] = not (-(1 << 63) <= t < (1 << 63))
+        fl["c"] = (a >= b) if sub else ((a + b) >> 64 != 0)
+        return res
     for l in lines:
         l = l.strip()
         if m_ := re.fullmatch(r"mov x(\d+), #(\d+)", l): r[int(m_.group(1))] = int(m_.group(2))
@@ -41,9 +52,14 @@ def run_asm(lines, regs, mem):
         elif m_ := re.fullmatch(r"(add|sub|mul) x(\d+), x(\d+), x(\d+)", l):
             a, b = r[int(m_.group(3))], r[int(m_.group(4))]
             r[int(m_.group(2))] = ((a + b) if m_.group(1) == "add" else (a - b) if m_.group(1) == "sub" else (a * b)) & M64
+        elif m_ := re.fullmatch(r"cmp x(\d+), x(\d+)", l): setf(r[int(m_.group(1))], r[int(m_.group(2))], True)
+        elif m_ := re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", l): r[int(m_.group(1))] = setf(r[int(m_.group(2))], r[int(m_.group(3))], False)
+        elif m_ := re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (\w+)", l):
+            c = {"eq": fl["z"], "ne": not fl["z"], "lt": fl["n"] != fl["v"], "ge": fl["n"] == fl["v"]}[m_.group(4)]
+            r[int(m_.group(1))] = r[int(m_.group(2))] if c else r[int(m_.group(3))]
         elif m_ := re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", l): r[int(m_.group(1))] = m[int(m_.group(2))]
         elif m_ := re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", l): m[int(m_.group(2))] = r[int(m_.group(1))]
-    return r, m
+    return r, m, fl
 
 def same_semantics(rng, pre, post):
     body = lambda ls: [l for l in ls if l.strip() and not l.endswith(":") and not l.strip().startswith(("stp", "ldp", "ret", "mov x29"))]
