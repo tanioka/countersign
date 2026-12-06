@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           export SIRZ_LEAN="$HOME/lean/bin/lean"
-          for t in test_sirz_lean test_sirzc_lean test_sirzasm_compile test_sirzbuild_lean test_sirzspell_lean test_sirzpeep_lean test_sirzopt_lean; do
+          for t in test_sirz_lean test_sirzc_lean test_sirzasm_compile test_sirzbuild_lean test_sirzspell_lean test_sirzpeep_lean test_sirzopt_lean test_sirzsched_fuzz; do
             echo "== $t"; python3 "$t.py"
           done
 
