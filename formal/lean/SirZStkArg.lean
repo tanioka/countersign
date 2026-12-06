@@ -92,4 +92,24 @@ theorem args_survive (m m' : Mem) (sp1 frame : Nat) (hf : ∀ x, x < sp1 - frame
     m' (calleeAddr sp1 frame j) = m (calleeAddr sp1 frame j) := by
   apply hf; unfold calleeAddr; omega
 
+/-! ## `norm_frame` の健全性(枠の大きさが違っても積み上げ引数は同じ番地)
+
+`peep_validate.norm_frame` は `[x29, #o]`(`o ≥ F`)を `ARGBASE + (o - F)` 番に書き換える。promote は枠を大きく(保存の枠を足す)ので、
+最適化の前後で `F` が違う。同じ呼び出し元(同じ `sp1`)の下では `x29 = sp1 - F` なので、積み上げ引数の絶対番地は `sp1 + (o - F)` で `F` によらない。
+局所のスロット(`o < F`)は `sp1` より下で、どの積み上げ引数(`≥ sp1`)とも重ならない。 -/
+
+/-- 積み上げ引数 `o ≥ F` の絶対番地は `sp1 + (o - F)` -/
+theorem norm_addr (sp1 F o : Nat) (hF : F ≤ sp1) (ho : F ≤ o) : (sp1 - F) + o = sp1 + (o - F) := by omega
+
+/-- 前後で枠が `Fa`・`Fb`、正規化後の番号が同じ(`oa - Fa = ob - Fb`)なら、絶対番地は同じ -/
+theorem norm_agree (sp1 Fa Fb oa ob : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hoa : Fa ≤ oa) (hob : Fb ≤ ob)
+    (h : oa - Fa = ob - Fb) : (sp1 - Fa) + oa = (sp1 - Fb) + ob := by omega
+
+/-- 局所のスロット(`o < F`)の絶対番地は `sp1` より下: 積み上げ引数(`≥ sp1`)とは重ならない -/
+theorem local_below (sp1 F o : Nat) (hF : F ≤ sp1) (ho : o < F) : (sp1 - F) + o < sp1 := by omega
+
+/-- 前後で局所のスロットの番地が違っても(`Fa ≠ Fb`)、局所と積み上げ引数は互いに素 -/
+theorem local_ne_arg (sp1 F o Fb ob : Nat) (hF : F ≤ sp1) (hFb : Fb ≤ sp1) (ho : o < F) (hob : Fb ≤ ob) :
+    (sp1 - F) + o ≠ (sp1 - Fb) + ob := by omega
+
 end SirZStkArg
