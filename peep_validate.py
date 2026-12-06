@@ -958,7 +958,7 @@ def promote_body(xa, xb, Fa, Fb, full=True):
             else: out.append([x, x + 1])
         return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
     wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
-    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
     if not full: return [stmt], None
     st, why = validate_function(A0, A, 10 ** 9, 10 ** 9 + 16)   # 行は正規化済みなので枠の補正は不要(大きな値で補正を無効にし、Fa ≠ Fb で promote の分解を使う)。 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
     if why: return [], "保存・復元を足す操作を検査できない: %s" % why
@@ -977,7 +977,7 @@ def run_lean(stmts, olean, lean=None):
     if cur: chunks.append(cur)
     def one(ch):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(ch))
+            p = os.path.join(d, "pv.lean"); open(p, "w").write(PREAMBLE + "".join(ch)); (os.environ.get("PV_KEEP") and shutil.copy(p, os.environ["PV_KEEP"] + "/pv%d.lean" % id(ch)))
             r = subprocess.run([lean, p], env=dict(os.environ, LEAN_PATH=olean), capture_output=True, text=True, timeout=3000)
         return r.returncode == 0, r.stdout + r.stderr + ("" if r.returncode == 0 else "\n(lean の終了コード %d)" % r.returncode)
     with concurrent.futures.ThreadPoolExecutor(nw) as ex:
