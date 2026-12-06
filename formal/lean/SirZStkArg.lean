@@ -424,4 +424,105 @@ theorem rfi_r29 (A sp1 F : Nat) (i : FI) (hk : keep29 i) (s : FSt) : (rfi A sp1 
     | call id => simp [rfi, realCall, FSt.flagsSub]
     | _ => exact absurd (by simp [pureI]) hp
 
+/-! ## 命令列の実行への持ち上げ(3): `rlstep` と `RHalts` -/
+
+theorem holds_m (c : FCond) (f : FSt) (g : Nat → W) : c.holds { f with m := g } = c.holds f := by
+  cases c <;> rfl
+
+/-- 命令でない項目(ラベル・分岐)の 1 歩は、記憶を触らず、記憶の入れ替えと可換 -/
+theorem lstep_nonins (P : List Item) (f : FSt) (g : Nat → W) (h : ∀ i, P[f.pc]? ≠ some (.ins i)) :
+    lstep P { f with m := g } = { lstep P f with m := g } ∧ (lstep P f).m = f.m ∧ (lstep P f).r = f.r := by
+  unfold lstep
+  cases hP : P[f.pc]? with
+  | none => simp [hP]
+  | some it =>
+    cases it with
+    | ins i => exact absurd hP (h i)
+    | lab l => simp [hP]
+    | bcL c l => simp [hP, holds_m] <;> (try split) <;> (try simp)
+    | bL l => simp [hP]
+    | tbzL nz r b l => simp [hP] <;> (try split) <;> (try simp)
+    | cbzL nz r l => simp [hP] <;> (try split) <;> (try simp)
+
+/-- 実機の 1 項目 -/
+def rlstep (A sp1 F : Nat) (P : List Item) (s : FSt) : FSt :=
+  match P[s.pc]? with
+  | some (.ins i) => rfi A sp1 F i s
+  | _ => lstep P s
+
+/-- 命令の項目は、読み書きするスロットが有効で `x29` を書かない -/
+def PV (A F : Nat) (P : List Item) : Prop := ∀ p i, P[p]? = some (.ins i) → slotsOK A F i ∧ keep29 i
+
+theorem rlstep_r29 (A sp1 F : Nat) (P : List Item) (hv : PV A F P) (s : FSt) : (rlstep A sp1 F P s).r 29 = s.r 29 := by
+  unfold rlstep
+  cases hP : P[s.pc]? with
+  | none => simp [lstep, hP]
+  | some it =>
+    cases it with
+    | ins i => exact rfi_r29 A sp1 F i (hv s.pc i hP).2 s
+    | _ =>
+      have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+      simp only [hP]
+      have := (lstep_nonins P s s.m hn).2.2
+      rw [this]
+
+theorem nonins_sim (A sp1 F : Nat) (P : List Item) (s a : FSt) (h : AbsEq A F a (toAbs A sp1 F s))
+    (hn : ∀ i, P[s.pc]? ≠ some (.ins i)) : AbsEq A F (lstep P a) (toAbs A sp1 F (lstep P s)) := by
+  have hpc : a.pc = s.pc := h.1
+  have hna : ∀ i, P[a.pc]? ≠ some (.ins i) := fun i => by rw [hpc]; exact hn i
+  have K : lstep P (toAbs A sp1 F s) = { lstep P a with m := (toAbs A sp1 F s).m } :=
+    (congrArg (lstep P) h.eta).trans (lstep_nonins P a _ hna).1
+  have K2 : lstep P (toAbs A sp1 F s) = toAbs A sp1 F (lstep P s) := by
+    unfold toAbs
+    rw [(lstep_nonins P s _ hn).1, (lstep_nonins P s _ hn).2.1]
+  have E : toAbs A sp1 F (lstep P s) = { lstep P a with m := (toAbs A sp1 F s).m } := K2.symm.trans K
+  rw [E]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  show (lstep P a).m k = (toAbs A sp1 F s).m k
+  rw [(lstep_nonins P a _ hna).2.1]
+  exact h.2.2.2.2.2.2 k hk
+
+theorem rlstep_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P)
+    (s a : FSt) (h29 : (s.r 29).toNat = sp1 - F) (h : AbsEq A F a (toAbs A sp1 F s)) :
+    AbsEq A F (lstep P a) (toAbs A sp1 F (rlstep A sp1 F P s)) := by
+  have hpc : a.pc = s.pc := h.1
+  cases hP : P[s.pc]? with
+  | none =>
+    have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+    have e2 : rlstep A sp1 F P s = lstep P s := by simp [rlstep, hP]
+    rw [e2]; exact nonins_sim A sp1 F P s a h hn
+  | some it =>
+    cases it with
+    | ins i =>
+      have e1 : lstep P a = fstep i a := by simp [lstep, hpc, hP]
+      have e2 : rlstep A sp1 F P s = rfi A sp1 F i s := by simp [rlstep, hP]
+      rw [e1, e2]
+      exact (fstep_congr A F hW i (hv s.pc i hP).1 a _ h).trans (rfi_sim A sp1 F hF hA hW i (hv s.pc i hP).1 s h29)
+    | _ =>
+      have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+      have e2 : rlstep A sp1 F P s = lstep P s := by simp [rlstep, hP]
+      rw [e2]; exact nonins_sim A sp1 F P s a h hn
+
+/-- 実機の実行(`pc` がプログラムの外に出たら終わり) -/
+inductive RHalts (A sp1 F : Nat) (P : List Item) : FSt → FSt → Prop
+  | stop (s : FSt) (h : P.length ≤ s.pc) : RHalts A sp1 F P s s
+  | step (s t : FSt) (h : s.pc < P.length) : RHalts A sp1 F P (rlstep A sp1 F P s) t → RHalts A sp1 F P s t
+
+/-- スロット番号の機械の実行 `Halts P a g` は、`a` に対応する実機の状態 `s` からの実機の実行に対応する -/
+theorem halts_real (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P)
+    (a g : FSt) (hh : Halts P a g) :
+    ∀ s, (s.r 29).toNat = sp1 - F → AbsEq A F a (toAbs A sp1 F s) →
+      ∃ t, RHalts A sp1 F P s t ∧ AbsEq A F g (toAbs A sp1 F t) := by
+  induction hh with
+  | stop f h =>
+    intro s _ hs
+    exact ⟨s, RHalts.stop s (by have := hs.1; simp [toAbs] at this; omega), hs⟩
+  | step f f2 h _ ih =>
+    intro s h29 hs
+    have hsim := rlstep_sim A sp1 F hF hA hW P hv s f h29 hs
+    have h29' : ((rlstep A sp1 F P s).r 29).toNat = sp1 - F := by rw [rlstep_r29 A sp1 F P hv s]; exact h29
+    obtain ⟨t, ht, hg⟩ := ih (rlstep A sp1 F P s) h29' hsim
+    have hlt : s.pc < P.length := by have := hs.1; simp [toAbs] at this; omega
+    exact ⟨t, RHalts.step s t hlt ht, hg⟩
+
 end SirZStkArg
