@@ -631,7 +631,7 @@ def prologue (F : Nat) (s : FSt) : FSt :=
   { s with
     r := fun i => if i = 29 then sp' else if i = 31 then sp' else s.r i
     m := fun a => if a = sp'.toNat then s.r 29 else if a = sp'.toNat + 8 then s.r 30 else s.m a
-    pc := s.pc + 2 }
+    pc := s.pc }      -- 本体 `P` の `pc` は入口の 2 命令を数えない(本体は番号 0 から)
 
 /-- 入口のあと `x29 = sp1 - F`(`F ≤ sp1`。語の幅で折り返さない) -/
 theorem prologue_x29 (F : Nat) (s : FSt) (h : F ≤ (s.r 31).toNat) :
@@ -986,7 +986,7 @@ theorem entry_ev (F : Nat) (f e : FSt) : Ev f (entryAbs F f e) :=
   ⟨rfl, fun x h1 h2 => by simp [entryAbs, h1, h2], rfl, rfl, rfl, rfl, rfl⟩
 
 theorem entry_absEq (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (f e : FSt)
-    (hea : (e.r 31).toNat = sp1) (hpc : f.pc = e.pc + 2)
+    (hea : (e.r 31).toNat = sp1) (hpc : f.pc = e.pc)
     (hr : ∀ x, x ≠ 29 → x ≠ 31 → f.r x = e.r x) (hn : f.n = e.n) (hz : f.z = e.z) (hc : f.c = e.c) (hv : f.v = e.v)
     (hargs : ∀ k, A ≤ k → f.m k = e.m (sp1 + (k - A)))
     (hloc : ∀ k, k < F → f.m k = (prologue F e).m (sp1 - F + k)) :
@@ -1284,5 +1284,49 @@ theorem daCheck_sound (A : Nat) (P : List Item) (D : List (List Nat)) (h : daChe
     rcases this.2 t ht k hk with h1 | h1
     · exact Or.inl h1
     · exact Or.inr h1⟩
+
+/-- 入口の後の引数スロットは、呼び元の `[sp1 + 8j]` の語(`F` によらない) -/
+theorem entry_arg (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (e : FSt) (hea : (e.r 31).toNat = sp1)
+    (k : Nat) (hk : A ≤ k) : (toAbs A sp1 F (prologue F e)).m k = e.m (sp1 + (k - A)) := by
+  have hsp' : ((e.r 31 - BitVec.ofNat 64 F)).toNat = sp1 - F := by
+    have := prologue_x29 F e (by omega)
+    simp only [prologue, if_true] at this
+    rw [this, hea]
+  have hv' : view A sp1 F k = sp1 + (k - A) := by unfold view; split <;> omega
+  simp only [toAbs, absMem, hv', prologue]
+  have h1 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat := by rw [hsp']; omega
+  have h2 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat + 8 := by rw [hsp']; omega
+  rw [if_neg h1, if_neg h2]
+
+/-- 関数 1 つの `promote`(前 `P`・枠 `Fa`、後 `Q`・枠 `Fb`)を、呼び元の状態 `ea`・`eb`(同じ `sp1`・同じ引数・同じレジスタ)から始めた実機の実行で。
+局所スロットのごみは前後で違ってよい(`Q` は確定代入の証明書 `DQ`)。 -/
+theorem promote_function (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (hspP : SP P) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (p : Nat) (i : FI), Q[p]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (g : FSt) (hh : Halts P (toAbs A sp1 Fa (prologue Fa ea)) g) :
+    ∃ ta tb, RHalts A sp1 Fa P (prologue Fa ea) ta ∧ RHalts A sp1 Fb Q (prologue Fb eb) tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → (A ≤ n ∨ n ∈ DQ.getD Q.length []) → Fresh ws (.mem n) = true →
+        ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  have rx : ∀ F (e : FSt) x, x ≠ 29 → x ≠ 31 → (prologue F e).r x = e.r x := by
+    intro F e x h1 h2; simp [prologue, h1, h2]
+  refine promote_real_ev_da A sp1 Fa Fb hFa hFb hAa hAb hW ws P Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0 hnbQ
+    (toAbs A sp1 Fa (prologue Fa ea)) g hh (by simp [toAbs, prologue, hpa])
+    (toAbs A sp1 Fa (prologue Fa ea)) (toAbs A sp1 Fb (prologue Fb eb)) (Ev.refl _)
+    (by simp [toAbs, prologue, hpa, hpb]) (fun x h1 h2 => by simp only [toAbs]; rw [rx _ _ x h1 h2, rx _ _ x h1 h2]; exact hr x h1 h2)
+    (by simp [toAbs, prologue, hn]) (by simp [toAbs, prologue, hz]) (by simp [toAbs, prologue, hc]) (by simp [toAbs, prologue, hv])
+    (fun k hk => ?_) (prologue Fa ea) (prologue Fb eb)
+    (by rw [prologue_x29 Fa ea (by omega), hea]) (by rw [prologue_x29 Fb eb (by omega), heb])
+    (AbsEq.refl _ _ _) (AbsEq.refl _ _ _)
+  rw [entry_arg A sp1 Fa hF16a hFa hAa ea hea k hk, entry_arg A sp1 Fb hF16b hFb hAb eb heb k hk]
+  exact hargs (k - A)
 
 end SirZStkArg
