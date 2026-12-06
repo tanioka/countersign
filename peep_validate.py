@@ -15,9 +15,13 @@ LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
 CONDS = {"eq": "eq", "ne": "ne", "cs": "cs", "hs": "cs", "cc": "cc", "lo": "cc", "mi": "mi", "pl": "pl", "vs": "vs", "vc": "vc",
          "hi": "hi", "ls": "ls", "ge": "ge", "lt": "lt", "gt": "gt", "le": "le"}
 
+SRC_DIR = [None]   # 取り込む `*.sn` を探す場所(元のソースのあるフォルダ)。None なら一時フォルダ(取り込みの無いソースだけ)
+
 def compile_src(src, flags, env=None):
+    d0 = SRC_DIR[0]
     with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "t.sn"); open(p, "w").write(src)
+        p = os.path.join(d0 or d, ".pv_%d.sn" % os.getpid() if d0 else "t.sn")
+        open(p, "w").write(src)
         buf = io.StringIO(); old = dict(os.environ)
         if env: os.environ.update(env)
         try:
@@ -26,6 +30,9 @@ def compile_src(src, flags, env=None):
                 A.main([p, "--charset=ascii"] + flags)
         finally:
             os.environ.clear(); os.environ.update(old)
+            if d0:
+                try: os.remove(p)
+                except OSError: pass
     return buf.getvalue().split("\n")
 
 def fn_bodies(lines):
@@ -1024,13 +1031,13 @@ if __name__ == "__main__":
         print("Lean:", "OK" if ok else "NG\n" + msg[:2000]); sys.exit(0 if ok else 1)
 
 
-def collect_dce(src, stage="dce"):
+def collect_dce(src, stage="dce", srcdir=None):
     """sign_opt の dce 段(`avail` の後の列 → `dce` の後の列)だけを検証する。{関数名: (文の並び, 理由)}。
     他の段(avail・promote・licm・並べ替え)は未対応なので、この関数は 1 本の鎖の検証ではなく、dce の各段の検証。"""
     import sign_opt as SO
-    SO.STAGE[0] = []
+    SO.STAGE[0] = []; SRC_DIR[0] = srcdir
     try: compile_src(src, [])
-    finally: trs, SO.STAGE[0] = SO.STAGE[0], None
+    finally: trs, SO.STAGE[0] = SO.STAGE[0], None; SRC_DIR[0] = None
     OBS[0] = 18; MAXSPAN[0] = 16
     try: return _collect_dce(trs, stage)
     finally: OBS[0] = 12; MAXSPAN[0] = 10 ** 9

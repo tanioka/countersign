@@ -13,7 +13,7 @@ SUBSET = {"dce": ["backoff.sn", "n2.sn", "n3.sn", "fib_bench.sn", "animate.sn", 
 def run_stage(stage, files, minreal, lean, olean, full):
     stmts = []; nok = nskip = 0
     for p in files:
-        try: r = V.collect_dce(open(p).read(), stage)
+        try: r = V.collect_dce(open(p).read(), stage, os.path.dirname(os.path.abspath(p)))
         except BaseException: continue
         for f, (st, why) in r.items():
             if why is None: stmts += st; nok += 1
