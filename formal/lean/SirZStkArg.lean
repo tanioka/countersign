@@ -1,6 +1,7 @@
 import SirZFaith
 import SirZProg
 import SirZSwap
+import SirZPromote
 
 /-!
 # スタックで渡す実引数(9 語目から)の呼び出し規約
@@ -524,5 +525,45 @@ theorem halts_real (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ W
     obtain ⟨t, ht, hg⟩ := ih (rlstep A sp1 F P s) h29' hsim
     have hlt : s.pc < P.length := by have := hs.1; simp [toAbs] at this; omega
     exact ⟨t, RHalts.step s t hlt ht, hg⟩
+
+/-! ## promote の主定理を実機の状態で(枠の大きさが前後で違ってよい)
+
+前 `P`(枠 `Fa`)と後 `Q`(枠 `Fb`)は同じ呼び出し元の下(同じ `sp1`)で、`x29` はそれぞれ `sp1 - Fa`・`sp1 - Fb`。
+抽象の状態 `f`(スロット番号の記憶)が前後の実機の始状態 `sa`・`sb` の両方に `AbsEq` で対応するとき、
+前の実行が抽象で止まるなら、前後の実機の実行はどちらも止まり、終了状態で `pc`・網でないレジスタ・網でない有効なスロット(絶対番地は `view` で枠ごとに別)が等しい。 -/
+
+theorem promote_real (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0)
+    (sa sb : FSt) (ha29 : (sa.r 29).toNat = sp1 - Fa) (hb29 : (sb.r 29).toNat = sp1 - Fb)
+    (hfa : AbsEq A Fa f (toAbs A sp1 Fa sa)) (hfb : AbsEq A Fb f (toAbs A sp1 Fb sb)) :
+    ∃ ta tb, RHalts A sp1 Fa P sa ta ∧ RHalts A sp1 Fb Q sb tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → Fresh ws (.mem n) = true → ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  obtain ⟨g', hg', hpc, hfresh, hexit⟩ := promote_valid ws P Q hok f g hh hf
+  obtain ⟨ta, hta, hga⟩ := halts_real A sp1 Fa hFa hAa hW P hvP f g hh sa ha29 hfa
+  obtain ⟨tb, htb, hgb⟩ := halts_real A sp1 Fb hFb hAb hW Q hvQ f g' hg' sb hb29 hfb
+  refine ⟨ta, tb, hta, htb, ?_, ?_, ?_, ?_⟩
+  · have h1 : g.pc = ta.pc := hga.1
+    have h2 : g'.pc = tb.pc := hgb.1
+    omega
+  · intro x hx
+    have := hfresh (.reg x) hx
+    have h1 : g.r x = ta.r x := congrFun hga.2.1 x
+    have h2 : g'.r x = tb.r x := congrFun hgb.2.1 x
+    simp only [FSt.get] at this
+    rw [← h1, ← h2]; exact this
+  · intro n hna hnb hx
+    have := hfresh (.mem n) hx
+    have h1 : g.m n = ta.m (view A sp1 Fa n) := hga.2.2.2.2.2.2 n hna
+    have h2 : g'.m n = tb.m (view A sp1 Fb n) := hgb.2.2.2.2.2.2 n hnb
+    simp only [FSt.get] at this
+    rw [← h1, ← h2]; exact this
+  · intro hp w hw hE
+    have h1 : g.r w.r = ta.r w.r := congrFun hga.2.1 w.r
+    have h2 : g'.r w.r = tb.r w.r := congrFun hgb.2.1 w.r
+    rw [← h1, ← h2]; exact hexit hp w hw hE
 
 end SirZStkArg
