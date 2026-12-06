@@ -125,4 +125,22 @@ theorem view_inj (ARGBASE sp1 F n m : Nat) (hF : F ≤ sp1) (hn : n < F ∨ ARGB
 theorem view_arg (ARGBASE sp1 Fa Fb n : Nat) (hn : ARGBASE ≤ n) : view ARGBASE sp1 Fa n = view ARGBASE sp1 Fb n := by
   unfold view; split <;> first | omega | rfl
 
+/-- 実際の記憶 `rm`(番地 → 語)を、検証側のスロット番号の記憶に見る: `absMem rm n = rm (view n)` -/
+def absMem (ARGBASE sp1 F : Nat) (rm : Mem) : Nat → W := fun n => rm (view ARGBASE sp1 F n)
+
+/-- 実際の記憶への書き込み(`x29` 相対のスロット `n`)は、スロット番号の記憶の書き込みに対応する(単射性があるので他の番号は変わらない) -/
+theorem abs_store (ARGBASE sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (rm : Mem) (n : Nat) (v : W)
+    (hn : n < F ∨ ARGBASE ≤ n) (k : Nat) (hk : k < F ∨ ARGBASE ≤ k) :
+    absMem ARGBASE sp1 F (store rm (view ARGBASE sp1 F n) v) k = if k = n then v else absMem ARGBASE sp1 F rm k := by
+  unfold absMem store
+  by_cases h : k = n
+  · subst h; simp
+  · have : view ARGBASE sp1 F k ≠ view ARGBASE sp1 F n := fun e => h (view_inj ARGBASE sp1 F k n hF hk hn hA e)
+    simp [this, h]
+
+/-- 前後で枠が違っても、引数の番号の記憶は同じ実際の記憶から同じ値に見える -/
+theorem abs_arg_agree (ARGBASE sp1 Fa Fb : Nat) (rm : Mem) (n : Nat) (hn : ARGBASE ≤ n) :
+    absMem ARGBASE sp1 Fa rm n = absMem ARGBASE sp1 Fb rm n := by
+  unfold absMem; rw [view_arg ARGBASE sp1 Fa Fb n hn]
+
 end SirZStkArg
