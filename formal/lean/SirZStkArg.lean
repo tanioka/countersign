@@ -112,4 +112,17 @@ theorem local_below (sp1 F o : Nat) (hF : F ≤ sp1) (ho : o < F) : (sp1 - F) + 
 theorem local_ne_arg (sp1 F o Fb ob : Nat) (hF : F ≤ sp1) (hFb : Fb ≤ sp1) (ho : o < F) (hob : Fb ≤ ob) :
     (sp1 - F) + o ≠ (sp1 - Fb) + ob := by omega
 
+/-- 検証側のスロット番号 `n`(局所なら `x29` からの相対 `o < F`、積み上げ引数なら `ARGBASE + (o - F)`)の絶対番地。
+`F` は枠の大きさ、`sp1` は呼び出し直後の `sp`(`x29 = sp1 - F`) -/
+def view (ARGBASE sp1 F n : Nat) : Nat := if n < ARGBASE then (sp1 - F) + n else sp1 + (n - ARGBASE)
+
+/-- 番号から番地への対応は単射(局所は `sp1` より下、引数は `sp1` 以上。`F ≤ sp1`、局所の番号は `F` 未満) -/
+theorem view_inj (ARGBASE sp1 F n m : Nat) (hF : F ≤ sp1) (hn : n < F ∨ ARGBASE ≤ n) (hm : m < F ∨ ARGBASE ≤ m)
+    (hA : F ≤ ARGBASE) (h : view ARGBASE sp1 F n = view ARGBASE sp1 F m) : n = m := by
+  unfold view at h; split at h <;> split at h <;> omega
+
+/-- 引数の番号の番地は枠によらない: 前後で枠が違っても、同じ番号は同じ番地 -/
+theorem view_arg (ARGBASE sp1 Fa Fb n : Nat) (hn : ARGBASE ≤ n) : view ARGBASE sp1 Fa n = view ARGBASE sp1 Fb n := by
+  unfold view; split <;> first | omega | rfl
+
 end SirZStkArg
