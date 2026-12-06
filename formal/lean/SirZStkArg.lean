@@ -583,4 +583,42 @@ theorem promote_real (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (
     have h2 : g'.r w.r = tb.r w.r := congrFun hgb.2.1 w.r
     rw [← h1, ← h2]; exact hexit hp w hw hE
 
+/-! ## `PV` の検査器(Python が出す `decide +kernel` の文のための計算できる版) -/
+
+def slotsOKb (A F : Nat) : FI → Bool
+  | .ldr _ n => decide (n < F ∨ A ≤ n)
+  | .str _ n => decide (n < F ∨ A ≤ n)
+  | _ => true
+
+def keep29b : FI → Bool
+  | .ldr d _ => decide (29 ≠ d)
+  | .str .. => true
+  | .pld d .. => decide (29 ≠ d)
+  | .pldx d .. => decide (29 ≠ d)
+  | .pst .. => true
+  | .call .. => true
+  | i => i.nb && !(i.wrL.contains (Loc.reg 29))
+
+def itemPVb (A F : Nat) : Item → Bool
+  | .ins i => slotsOKb A F i && keep29b i
+  | _ => true
+
+/-- 命令の項目すべてを検査する -/
+def pvCheck (A F : Nat) (P : List Item) : Bool := P.all (itemPVb A F)
+
+theorem slotsOKb_sound (A F : Nat) (i : FI) (h : slotsOKb A F i = true) : slotsOK A F i := by
+  cases i <;> simp_all [slotsOKb, slotsOK]
+
+theorem keep29b_sound (i : FI) (h : keep29b i = true) : keep29 i := by
+  cases i <;> simp_all [keep29b, keep29]
+
+/-- 検査が通れば `PV`(`rlstep_sim`・`halts_real`・`promote_real` の前提) -/
+theorem pvCheck_sound (A F : Nat) (P : List Item) (h : pvCheck A F P = true) : PV A F P := by
+  intro p i hp
+  unfold pvCheck at h
+  have hm : Item.ins i ∈ P := List.mem_of_getElem? hp
+  have := List.all_eq_true.mp h _ hm
+  simp only [itemPVb, Bool.and_eq_true] at this
+  exact ⟨slotsOKb_sound A F i this.1, keep29b_sound i this.2⟩
+
 end SirZStkArg

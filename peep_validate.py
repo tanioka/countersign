@@ -814,7 +814,7 @@ def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     return stmts, None
 
 
-PREAMBLE = "import SirZDs\nimport SirZSwap\nimport SirZPromote\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+PREAMBLE = "import SirZDs\nimport SirZSwap\nimport SirZPromote\nimport SirZStkArg\nopen SirZAsm SirZF SirZStkArg\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 
 def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
@@ -958,7 +958,7 @@ def promote_body(xa, xb, Fa, Fb, full=True):
             else: out.append([x, x + 1])
         return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
     wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
-    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), " ∧ exitOK ws P = true" if full else "")
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
     if not full: return [stmt], None
     st, why = validate_function(A0, A, 10 ** 9, 10 ** 9 + 16)   # 行は正規化済みなので枠の補正は不要(大きな値で補正を無効にし、Fa ≠ Fb で promote の分解を使う)。 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
     if why: return [], "保存・復元を足す操作を検査できない: %s" % why
