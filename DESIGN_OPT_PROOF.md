@@ -335,4 +335,4 @@ sched 段の窓の検査(記号実行の一致)に加えて、「隣り合う独
 
 ### `PV` の検査(2026-12-06)
 `promote_real` の前提 `PV`(命令のスロット番号が有効で `x29` を書かない)を、計算できる検査器 `pvCheck`(`SirZStkArg.lean`)と `pvCheck_sound : pvCheck A F P = true → PV A F P` にした。`peep_validate.promote_body` の文は `pvCheck ARGBASE Fb P = true ∧ pvCheck ARGBASE Fb Q = true` も確かめる(前の列 `P` は保存・復元の行を足したもので、その枠は後の枠 `Fb`)。
-まだ前提のままのもの: `x29 = sp1 - F`(`mov x29,sp` と枠の確保から導く機械の層がない)。前の元の列と `P` の同値は、窓の検査 `validate_function` で別に見ている(スロット番号の水準)。
+`x29 = sp1 - F` は入口の 2 命令(`stp x29,x30,[sp,#-F]!`・`mov x29,sp`)の合成 `prologue` から導いた(`prologue_x29`、`promote_real_entry`)。まだ前提のままのもの: 抽象の始状態 `f` と入口の実機状態の対応 `AbsEq`(引数の置き場が呼ぶ側の書いた値であること。`SirZStkArg` の呼び出し規約と結ぶ作業)、出口の `ldp x29,x30,[sp],#F` と戻り。前の元の列と `P` の同値は、窓の検査 `validate_function` で別に見ている(スロット番号の水準)。

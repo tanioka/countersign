@@ -621,4 +621,41 @@ theorem pvCheck_sound (A F : Nat) (P : List Item) (h : pvCheck A F P = true) : P
   simp only [itemPVb, Bool.and_eq_true] at this
   exact ⟨slotsOKb_sound A F i this.1, keep29b_sound i this.2⟩
 
+/-! ## 入口の `stp x29, x30, [sp, #-F]!` と `mov x29, sp`(`x29 = sp1 - F` の導出)
+
+`sp` は `r 31`(語として持つ)。`sp1` は呼び出し直後の `sp`(入口の値)。 -/
+
+/-- 入口の 2 命令 `stp x29, x30, [sp, #-F]!`・`mov x29, sp` の合成した働き -/
+def prologue (F : Nat) (s : FSt) : FSt :=
+  let sp' := s.r 31 - BitVec.ofNat 64 F
+  { s with
+    r := fun i => if i = 29 then sp' else if i = 31 then sp' else s.r i
+    m := fun a => if a = sp'.toNat then s.r 29 else if a = sp'.toNat + 8 then s.r 30 else s.m a
+    pc := s.pc + 2 }
+
+/-- 入口のあと `x29 = sp1 - F`(`F ≤ sp1`。語の幅で折り返さない) -/
+theorem prologue_x29 (F : Nat) (s : FSt) (h : F ≤ (s.r 31).toNat) :
+    ((prologue F s).r 29).toNat = (s.r 31).toNat - F := by
+  have hF : F < 2 ^ 64 := Nat.lt_of_le_of_lt h (s.r 31).isLt
+  simp only [prologue, if_true]
+  rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hF]
+  have := (s.r 31).isLt
+  have h2 : 2 ^ 64 - F + (s.r 31).toNat = ((s.r 31).toNat - F) + 2 ^ 64 := by omega
+  rw [h2, Nat.add_mod_right]
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- `promote_real` を入口の状態から言う: 前後とも入口の `sp` は同じ `sp1`、`x29` は入口の 2 命令で決まる -/
+theorem promote_real_entry (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1)
+    (hfa : AbsEq A Fa f (toAbs A sp1 Fa (prologue Fa ea))) (hfb : AbsEq A Fb f (toAbs A sp1 Fb (prologue Fb eb))) :
+    ∃ ta tb, RHalts A sp1 Fa P (prologue Fa ea) ta ∧ RHalts A sp1 Fb Q (prologue Fb eb) tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → Fresh ws (.mem n) = true → ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) :=
+  promote_real A sp1 Fa Fb hFa hFb hAa hAb hW ws P Q hok hvP hvQ f g hh hf (prologue Fa ea) (prologue Fb eb)
+    (by rw [prologue_x29 Fa ea (by omega), hea]) (by rw [prologue_x29 Fb eb (by omega), heb]) hfa hfb
+
 end SirZStkArg
