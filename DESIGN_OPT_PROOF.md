@@ -302,8 +302,9 @@ sched 段の窓の検査(記号実行の一致)に加えて、「隣り合う独
 - 上の lockstep 定理を作ると、いまの「保存・復元・str→mov・ldr→mov の窓への分解」を 1 つの検査に置き換えられる(Python は網と色を `S`・`T` として出す)。見積もり: Lean は 400〜600 行、Python は `analysis` の網の復元が要る。
 - 前提(TCB)は変わらない: 呼びが `x19` 以降を保つこと、`[x29,#N]` が他のメモリと重ならないこと。
 
-### M5 第二段(2026-12-06): `SirZPromote.lean` — 1 つの網の promote の一般の定理(証明済み・sorry なし)
-- `rwItem r k`(`str x,[k]`→`mov r,x`、`ldr x,[k]`→`mov x,r`)、関係 `PRel`、検査 `itemOK`/`promoteOK`(Bool、`decide +kernel` で通る)。
-- `step_rel`(1 歩の lockstep)→ `lrun_rel` → `halts_rel` → **`promote_valid`**: 検査が通れば `P.map (rwItem r k)` は `P` と同じ終わり方をし、終了状態は `reg r`・`mem k` を除いて等しい。
-- 検査の中身: `str x,[k]`・`ldr x,[k]` の `x ≠ r`、`ldr` の pc は `S` の中、辺 `p→q` で `q ∈ S` なら `p ∈ S`(`str` は例外)、他の命令は足跡に `reg r`・`mem k` を含まない(`clean`)、`cbz`/`tbz` の対象は `r` でない、`0 ∉ S`。
-- まだ無いもの: (a) Python 側の網・色の復元と `S` の出力(いまの promote の検査は従来の窓の分解のまま)、(b) レジスタを複数の網で共有する場合(網の外で `r` が死んでいる証明書 `T`)、(c) 入口の保存・出口の復元の窓との接続。
+### M5 第二段(2026-12-06): `SirZPromote.lean` — promote の一般の定理(複数の網・レジスタ共有を含む。証明済み・sorry なし)
+- 実際の出力(backoff の `waited` など)は、スロット 24 と 40 が同じ `x20` に割り当てられるなどレジスタを共有するので、定理は最初から複数の網で述べた: `Web {k, r, S}`(スロット・レジスタ・網が生きている pc の集合)の一覧 `ws`。
+- `rwItem ws`(`str x,[k]`→`mov r,x`、`ldr x,[k]`→`mov x,r`)、関係 `PRel`(網のレジスタ・スロット以外が等しい・`w.S pc` なら `r` の値 = `m k`)、検査 `itemOK`/`promoteOK`(Bool、`decide +kernel` で通る)。
+- `step_rel`(1 歩の lockstep)→ `lrun_rel` → `halts_rel` → **`promote_valid`**: 検査が通れば `P.map (rwItem ws)` は `P` と同じ終わり方をし、終了状態は網のレジスタ・スロット以外で等しい。
+- 検査の中身: `str x,[k_w]` は `x` がどの網のレジスタでもなく、他の網 `w'` については辺の条件と「`r` を共有するなら `w'.S` は次の pc に入っていない」。`ldr x,[k_w]` は `x` がどの網のレジスタでもなく `pc ∈ w.S`。他の命令は足跡に網のレジスタ・スロットを含まない。`cbz`/`tbz` の対象は網のレジスタでない。辺 `p→q` で `q ∈ w.S` なら `p ∈ w.S`(その網の `str` だけは例外)。`0 ∉ w.S`。スロットは網ごとに異なる。
+- まだ無いもの: (a) Python 側の網の復元と `S` の出力(いまの promote の検査は従来の窓の分解のまま)、(b) 入口の保存(`stp`/`str`)・出口の復元(`ldp`/`ldr`)と、枠の拡大による積み上げ引数のずれの扱い(本体だけを `P` に取り、これらは別の窓で検査する想定)。
