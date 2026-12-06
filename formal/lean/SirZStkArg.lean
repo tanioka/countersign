@@ -191,4 +191,31 @@ theorem str_sim (ARGBASE sp1 F a n : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) 
   · have : view ARGBASE sp1 F k ≠ view ARGBASE sp1 F n := fun e' => e (view_inj ARGBASE sp1 F k n hF hk hn hA e')
     simp [e, this]
 
+/-! ## 記憶を触らない命令(`ldr`・`str`・世界の命令・`call` 以外)
+
+これらの `fstep` は `m` を読まず・書かないので、実機の状態でもスロット番号の機械でも同じ。 -/
+
+/-- 記憶(`m`)を読み書きしない命令 -/
+def pureI : FI → Bool
+  | .ldr .. => false
+  | .str .. => false
+  | .pld .. => false
+  | .pst .. => false
+  | .pldx .. => false
+  | .call .. => false
+  | _ => true
+
+theorem fstep_pure_m (i : FI) (h : pureI i = true) (s : FSt) (g : Nat → W) :
+    fstep i { s with m := g } = { fstep i s with m := g } := by
+  cases i <;> first | exact absurd h (by simp [pureI]) | rfl | (simp only [fstep, FCond.holds]; split <;> rfl)
+
+theorem fstep_pure_keep (i : FI) (h : pureI i = true) (s : FSt) : (fstep i s).m = s.m := by
+  cases i <;> first | exact absurd h (by simp [pureI]) | rfl | (simp only [fstep, FCond.holds]; split <;> rfl)
+
+/-- 記憶を触らない命令は `toAbs` と可換: `fstep i (toAbs s) = toAbs (fstep i s)` -/
+theorem pure_sim (ARGBASE sp1 F : Nat) (i : FI) (h : pureI i = true) (s : FSt) :
+    fstep i (toAbs ARGBASE sp1 F s) = toAbs ARGBASE sp1 F (fstep i s) := by
+  unfold toAbs
+  rw [fstep_pure_m i h, fstep_pure_keep i h]
+
 end SirZStkArg
