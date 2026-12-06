@@ -58,6 +58,7 @@ def run_asm(lines, regs, mem):
             a, b = r[int(m_.group(3))], int(m_.group(4))
             r[int(m_.group(2))] = ((a + b) if m_.group(1) == "add" else (a - b)) & M64
         elif m_ := re.fullmatch(r"adds x(\d+), x(\d+), #(\d+)", l): r[int(m_.group(1))] = setf(r[int(m_.group(2))], int(m_.group(3)), False)
+        elif m_ := re.fullmatch(r"cmp x(\d+), #(\d+)", l): setf(r[int(m_.group(1))], int(m_.group(2)), True)
         elif m_ := re.fullmatch(r"cmp x(\d+), x(\d+)", l): setf(r[int(m_.group(1))], r[int(m_.group(2))], True)
         elif m_ := re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", l): r[int(m_.group(1))] = setf(r[int(m_.group(2))], r[int(m_.group(3))], False)
         elif m_ := re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (\w+)", l):
@@ -86,8 +87,28 @@ def check_uses():
         got = {i for i in range(31) if e.use >> i & 1}
         assert got == want, (text, got, want)
 
+def check_optimize(N=120, seed=20261207):
+    """最適化全体(SO.optimize)の意味保存を、乱数の関数と独立な解釈器で見る。"""
+    rng = random.Random(seed); changed = 0
+    body = lambda ls: [l for l in ls if l.strip() and not l.strip().endswith(":") and not l.strip().startswith(("stp", "ldp", "ret", "mov x29", "sub sp", "add sp"))]
+    obs = list(range(9)) + list(range(19, 31))
+    for i in range(N):
+        pre = gen_fn(rng, rng.randrange(6, 24))
+        post = SO.optimize(pre)
+        if post == pre: continue
+        changed += 1
+        for _ in range(6):
+            regs = {x: rng.randrange(1 << 64) for x in range(31)}; mem = {o: rng.randrange(1 << 64) for o in SLOTS}
+            r1, m1, _f = run_asm(body(pre), regs, mem); r2, m2, _f = run_asm(body(post), regs, mem)
+            p1 = {k: v for k, v in m1.items() if isinstance(k, tuple)}; p2 = {k: v for k, v in m2.items() if isinstance(k, tuple)}
+            if any(r1[x] != r2[x] for x in obs) or p1 != p2:
+                print("optimize が意味を変えた", i); print("\n".join(pre)); print("---"); print("\n".join(post)); return False
+    print("optimize 全体: 変わったもの %d / %d(意味は全部一致)" % (changed, N))
+    return changed >= N // 6
+
 def main():
     check_uses()
+    if not check_optimize(): return 1
     lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
     if not lean:
         if os.environ.get("SIRZ_REQUIRE_LEAN"): print("lean が無い"); return 1
