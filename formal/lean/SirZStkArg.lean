@@ -1,4 +1,6 @@
 import SirZFaith
+import SirZProg
+import SirZSwap
 
 /-!
 # スタックで渡す実引数(9 語目から)の呼び出し規約
@@ -361,5 +363,65 @@ theorem fstep_congr (A F : Nat) (hW : A ≤ WORLD) (i : FI) (hi : slotsOK A F i)
   obtain ⟨_, _, _, _, _, _, hm⟩ := h
   rw [e]
   exact fstep_congr_aux A F hW i hi a b.m hm
+
+/-! ## 命令列の実行への持ち上げ(2): 実機の 1 命令 `rfi`・1 項目 `rlstep` と実行 -/
+
+/-- 実機の 1 命令(`x29` 相対の `ldr`/`str`・世界の枠の番地。ほかは `fstep` のまま) -/
+def rfi (A sp1 F : Nat) : FI → FSt → FSt
+  | .ldr d n, s => realLdr d (slotOff A F n) s
+  | .str x n, s => realStr x (slotOff A F n) s
+  | .pld d p sz, s => realPld d p sz (view A sp1 F WORLD) s
+  | .pldx d p q sh sz, s => realPldx d p q sh sz (view A sp1 F WORLD) s
+  | .pst v p sz, s => realPst v p sz (view A sp1 F WORLD) s
+  | .call id, s => realCall id (view A sp1 F WORLD) s
+  | i, s => fstep i s
+
+/-- `x29` を書かない命令 -/
+def keep29 : FI → Prop
+  | .ldr d _ => 29 ≠ d
+  | .str .. => True
+  | .pld d .. => 29 ≠ d
+  | .pldx d .. => 29 ≠ d
+  | .pst .. => True
+  | .call .. => True
+  | i => i.nb = true ∧ Loc.reg 29 ∉ i.wrL
+
+theorem AbsEq.refl (A F : Nat) (a : FSt) : AbsEq A F a a := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+
+theorem rfi_pure (A sp1 F : Nat) (i : FI) (h : pureI i = true) (s : FSt) : rfi A sp1 F i s = fstep i s := by
+  cases i <;> first | exact absurd h (by simp [pureI]) | rfl
+
+theorem rfi_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (i : FI) (hs : slotsOK A F i)
+    (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) :
+    AbsEq A F (fstep i (toAbs A sp1 F s)) (toAbs A sp1 F (rfi A sp1 F i s)) := by
+  by_cases hp : pureI i = true
+  · rw [rfi_pure A sp1 F i hp, pure_sim A sp1 F i hp]; exact AbsEq.refl A F _
+  · cases i with
+    | ldr d n => simp only [rfi]; rw [ldr_sim A sp1 F d n hF s h29]; exact AbsEq.refl A F _
+    | str x n =>
+      simp only [rfi]
+      obtain ⟨h1, h2, h3⟩ := str_sim A sp1 F x n hF hA hs s h29
+      exact ⟨h1, h2, rfl, rfl, rfl, rfl, h3⟩
+    | pld d p sz => simp only [rfi]; exact pld_sim A sp1 F d p sz s
+    | pldx d p q sh sz => simp only [rfi]; exact pldx_sim A sp1 F d p q sh sz s
+    | pst v p sz => simp only [rfi]; exact pst_sim A sp1 F v p sz hF hA hW s
+    | call id => simp only [rfi]; exact call_sim A sp1 F id hF hA hW s
+    | _ => exact absurd (by simp [pureI]) hp
+
+theorem rfi_r29 (A sp1 F : Nat) (i : FI) (hk : keep29 i) (s : FSt) : (rfi A sp1 F i s).r 29 = s.r 29 := by
+  by_cases hp : pureI i = true
+  · rw [rfi_pure A sp1 F i hp]
+    have hk' : i.nb = true ∧ Loc.reg 29 ∉ i.wrL := by
+      cases i <;> first | exact hk | exact absurd hp (by simp [pureI])
+    have := fstep_frame i hk'.1 s (.reg 29) hk'.2
+    simpa [FSt.get] using this
+  · cases i with
+    | ldr d n => simp [rfi, realLdr, hk]
+    | str x n => simp [rfi, realStr]
+    | pld d p sz => simp [rfi, realPld, hk]
+    | pldx d p q sh sz => simp [rfi, realPldx, hk]
+    | pst v p sz => simp [rfi, realPst]
+    | call id => simp [rfi, realCall, FSt.flagsSub]
+    | _ => exact absurd (by simp [pureI]) hp
 
 end SirZStkArg
