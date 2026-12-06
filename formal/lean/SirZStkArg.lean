@@ -316,4 +316,50 @@ theorem pure_congr (A F : Nat) (i : FI) (hi : pureI i = true) (a b : FSt) (h : A
   simp only [fstep_pure_keep i hi]
   exact hm k hk
 
+/-- 記憶 `g` が `a` の記憶と有効な番号で一致するとき、`a` と `{a with m := g}` から 1 命令進めた状態は `AbsEq` -/
+theorem fstep_congr_aux (A F : Nat) (hW : A ≤ WORLD) (i : FI) (hi : slotsOK A F i) (a : FSt) (g : Nat → W)
+    (hm : ∀ k, (k < F ∨ A ≤ k) → a.m k = g k) :
+    AbsEq A F (fstep i a) (fstep i { a with m := g }) := by
+  by_cases hp : pureI i = true
+  · have := pure_congr A F i hp a { a with m := g } ⟨rfl, rfl, rfl, rfl, rfl, rfl, hm⟩
+    exact this
+  · have hw : a.m WORLD = g WORLD := hm WORLD (Or.inr hW)
+    cases i with
+    | ldr d n =>
+      have hn := hm n hi
+      refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, fun k hk => hm k hk⟩
+      simp only [fstep, FSt.set]
+      rw [hn]
+    | str x n =>
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+      simp only [fstep]
+      by_cases e : k = n <;> simp [e, hm k hk]
+    | pld d p sz =>
+      refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, fun k hk => hm k hk⟩
+      simp only [fstep, FSt.set]
+      rw [hw]
+    | pldx d p q sh sz =>
+      refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, fun k hk => hm k hk⟩
+      simp only [fstep, FSt.set]
+      rw [hw]
+    | pst v p sz =>
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+      simp only [fstep]
+      by_cases e : k = WORLD <;> simp [e, hw, hm k hk]
+    | call id =>
+      have hcm : callmix id { a with m := g } = callmix id a := by
+        simp only [callmix]; rw [hw]
+      simp only [fstep, FSt.flagsSub, hcm]
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+      by_cases e : k = WORLD <;> simp [e, hm k hk]
+    | _ => exact absurd (by simp [pureI]) hp
+
+/-- 1 命令は `AbsEq` を保つ(読み書きするスロットが有効、`WORLD` も有効) -/
+theorem fstep_congr (A F : Nat) (hW : A ≤ WORLD) (i : FI) (hi : slotsOK A F i) (a b : FSt) (h : AbsEq A F a b) :
+    AbsEq A F (fstep i a) (fstep i b) := by
+  have e := h.eta
+  obtain ⟨_, _, _, _, _, _, hm⟩ := h
+  rw [e]
+  exact fstep_congr_aux A F hW i hi a b.m hm
+
 end SirZStkArg
