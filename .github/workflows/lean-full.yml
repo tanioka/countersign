@@ -1,0 +1,55 @@
+# 最適化の翻訳検証を、コーパスの全ファイル(*.sn)について Lean で通す(手動の実行のみ。数時間かかるので毎回の試験には入れない)。
+# 毎回の試験(tests.yml の lean job)は部分集合だけを通す。ここは「全部が Lean で通る」ことの確認で、段ごとに別の job。
+name: lean-full
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: lean 全コーパス (${{ matrix.stage }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [dce, avail, licm, peep2, sched, promote, promote_body]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+        run: |
+          set -euo pipefail
+          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
+          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
+          mkdir -p "$HOME/lean"
+          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
+      - name: 6 つの Lean ファイルをコンパイル(エラー・sorry があれば失敗)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/olean
+          export LEAN_PATH=/tmp/olean
+          cd formal/lean
+          ls *.lean | sort > /tmp/lean_files.txt
+          test "$(wc -l < /tmp/lean_files.txt)" = 18
+          for f in SirZ SirZAsm SirZFaith SirZPeep SirZLive SirZProg SirZSym SirZCert SirZBr SirZDs SirZSwap SirZPromote SirZStkArg SirZCall SirZBridge SirZHeap SirZB SirZL; do
+            lean -o "/tmp/olean/$f.olean" "$f.lean" 2>&1 | tee "/tmp/$f.log"
+            if grep -Eq "declaration uses .sorry.|sorryAx" "/tmp/$f.log"; then echo "$f: sorry が残っている"; exit 1; fi
+          done
+      - name: 全コーパスを Lean で検査(段 ${{ matrix.stage }})
+        env:
+          SIRZ_REQUIRE_LEAN: "1"
+          SIRZ_OLEAN: /tmp/olean
+          SIRZ_OPT_ALL: "1"
+          SIRZ_OPT_STAGE: ${{ matrix.stage }}
+        run: |
+          set -euo pipefail
+          export SIRZ_LEAN="$HOME/lean/bin/lean"
+          python3 test_sirzopt_lean.py
