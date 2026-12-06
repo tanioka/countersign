@@ -972,4 +972,46 @@ theorem spCheck_sound (P : List Item) (h : spCheck P = true) : SP P := by
   | cbzL nz r l => simp only [itemSPb, Bool.and_eq_true, decide_eq_true_eq] at this; exact this
   | _ => trivial
 
+/-! ## 入口の状態と抽象の始状態の対応(呼び出し規約)
+
+呼び元の状態 `e`(入口の直前、`sp = sp1`)から、入口 2 命令の後 `prologue F e` の抽象の見え方(`toAbs`)に、`x29`・`sp` だけ差し替えた抽象の始状態 `entryAbs F f e` が `AbsEq` で対応する。
+条件は呼び出し規約そのもの: 引数のスロット(番号 `≥ A`)の値は呼び元が `[sp1 + 8j]` に置いた語、レジスタ・旗は入口のまま、局所のスロットは入口の時点の記憶。
+局所のスロットは枠の大きさ `F` ごとに別の番地なので、`Fa ≠ Fb` の両方に当てはまるのは、本体が初期化前の局所を読まないときだけ
+(その検査 = 読む前に必ず書く、は未了。`hloc` が前提として残る)。 -/
+
+def entryAbs (F : Nat) (f e : FSt) : FSt :=
+  { f with r := fun i => if i = 29 then (prologue F e).r 29 else if i = 31 then (prologue F e).r 31 else f.r i }
+
+theorem entry_ev (F : Nat) (f e : FSt) : Ev f (entryAbs F f e) :=
+  ⟨rfl, fun x h1 h2 => by simp [entryAbs, h1, h2], rfl, rfl, rfl, rfl, rfl⟩
+
+theorem entry_absEq (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (f e : FSt)
+    (hea : (e.r 31).toNat = sp1) (hpc : f.pc = e.pc + 2)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → f.r x = e.r x) (hn : f.n = e.n) (hz : f.z = e.z) (hc : f.c = e.c) (hv : f.v = e.v)
+    (hargs : ∀ k, A ≤ k → f.m k = e.m (sp1 + (k - A)))
+    (hloc : ∀ k, k < F → f.m k = (prologue F e).m (sp1 - F + k)) :
+    AbsEq A F (entryAbs F f e) (toAbs A sp1 F (prologue F e)) := by
+  have hsp : ((prologue F e).r 29).toNat = sp1 - F := by rw [prologue_x29 F e (by omega), hea]
+  have hsp' : ((e.r 31 - BitVec.ofNat 64 F)).toNat = sp1 - F := by
+    have := prologue_x29 F e (by omega)
+    simp only [prologue, if_true] at this
+    rw [this, hea]
+  refine ⟨by simp [entryAbs, toAbs, prologue, hpc], ?_, hn, hz, hc, hv, ?_⟩
+  · funext x
+    by_cases h29 : x = 29
+    · subst h29; simp [entryAbs, toAbs]
+    · by_cases h31 : x = 31
+      · subst h31; simp [entryAbs, toAbs]
+      · simp [entryAbs, toAbs, prologue, h29, h31, hr x h29 h31]
+  · intro k hk
+    simp only [entryAbs, toAbs, absMem]
+    rcases hk with hk | hk
+    · rw [hloc k hk]; unfold view; split <;> first | rfl | (exfalso; omega)
+    · have hv' : view A sp1 F k = sp1 + (k - A) := by unfold view; split <;> omega
+      rw [hv', hargs k hk]
+      simp only [prologue]
+      have h1 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat := by rw [hsp']; omega
+      have h2 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat + 8 := by rw [hsp']; omega
+      rw [if_neg h1, if_neg h2]
+
 end SirZStkArg
