@@ -1329,4 +1329,364 @@ theorem promote_function (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤
   rw [entry_arg A sp1 Fa hF16a hFa hAa ea hea k hk, entry_arg A sp1 Fb hF16b hFb hAb eb heb k hk]
   exact hargs (k - A)
 
+/-! ## 食い違いを許すレジスタの集合 `T`(`mov x8, sp` など)
+
+`Ev` を一般化する。`x29`・`sp` のほかに、集合 `T` のレジスタも食い違ってよい(`pc` ごとの証明書 `Tc`)。
+`sp` を読んで `x8` に入れる命令は、`x8` を `T` に入れる。呼びは `x0〜x18` を書くので、次の呼びで `x8` は `T` から出る。
+食い違うレジスタを読む命令は、書く先も食い違う(`T'` に入れる)か、書かない。旗・記憶・分岐の判定は食い違うレジスタを読まない。 -/
+
+def regsOf (l : List Loc) : List Nat := l.filterMap fun | .reg k => some k | _ => none
+
+/-- 命令の読むレジスタが、`x29`・`sp`・`T` でない(読んだ値は 2 つの状態で等しい) -/
+def cleanRd (i : FI) (T : List Nat) : Bool :=
+  (regsOf i.rdL).all fun k => !T.contains k && decide (k ≠ 29) && decide (k ≠ 31)
+
+/-- 命令 `i` が `T`(前)・`T'`(後)で関係を保つ検査 -/
+def insOKb (i : FI) (T T' : List Nat) : Bool :=
+  i.nb && (i.wrL.all fun l => match l with
+      | .reg d => decide (d = 29) || decide (d = 31) || T'.contains d || cleanRd i T
+      | _ => cleanRd i T) &&
+    T.all fun r => i.wrL.contains (Loc.reg r) || T'.contains r
+
+/-- `x29`・`sp`・`T` を除いて等しい -/
+def EvT (a b : FSt) (T : List Nat) : Prop :=
+  a.pc = b.pc ∧ (∀ x, x ≠ 29 → x ≠ 31 → x ∉ T → a.r x = b.r x) ∧ a.n = b.n ∧ a.z = b.z ∧ a.c = b.c ∧ a.v = b.v ∧ a.m = b.m
+
+theorem EvT.get {a b : FSt} {T : List Nat} (h : EvT a b T) (l : Loc) (hl : ∀ k, l = Loc.reg k → k ≠ 29 ∧ k ≠ 31 ∧ k ∉ T) :
+    a.get l = b.get l := by
+  obtain ⟨_, hr, hn, hz, hc, hv, hm⟩ := h
+  cases l with
+  | reg k => exact hr k (hl k rfl).1 (hl k rfl).2.1 (hl k rfl).2.2
+  | mem k => simp [FSt.get, hm]
+  | fN => simp [FSt.get, hn]
+  | fZ => simp [FSt.get, hz]
+  | fC => simp [FSt.get, hc]
+  | fV => simp [FSt.get, hv]
+
+theorem EvT.of_get {a b : FSt} {T : List Nat} (hpc : a.pc = b.pc)
+    (h : ∀ l, (∀ k, l = Loc.reg k → k ≠ 29 ∧ k ≠ 31 ∧ k ∉ T) → a.get l = b.get l) : EvT a b T := by
+  refine ⟨hpc, fun x h1 h2 h3 => h (.reg x) (fun k hk => by injection hk with e; subst e; exact ⟨h1, h2, h3⟩), ?_, ?_, ?_, ?_, ?_⟩
+  · have := h .fN (fun k hk => by cases hk); simp only [FSt.get] at this; by_cases ha : a.n <;> by_cases hb : b.n <;> simp_all
+  · have := h .fZ (fun k hk => by cases hk); simp only [FSt.get] at this; by_cases ha : a.z <;> by_cases hb : b.z <;> simp_all
+  · have := h .fC (fun k hk => by cases hk); simp only [FSt.get] at this; by_cases ha : a.c <;> by_cases hb : b.c <;> simp_all
+  · have := h .fV (fun k hk => by cases hk); simp only [FSt.get] at this; by_cases ha : a.v <;> by_cases hb : b.v <;> simp_all
+  · funext k; exact h (.mem k) (fun k' hk => by cases hk)
+
+theorem fstep_EvT (i : FI) (T T' : List Nat) (hi : insOKb i T T' = true) (a b : FSt) (h : EvT a b T) :
+    EvT (fstep i a) (fstep i b) T' := by
+  simp only [insOKb, Bool.and_eq_true, List.all_eq_true] at hi
+  obtain ⟨⟨hnb, hw⟩, hc'⟩ := hi
+  have hc : ∀ r ∈ T, Loc.reg r ∈ i.wrL ∨ r ∈ T' := fun r hr => by
+    have := hc' r hr
+    simpa [Bool.or_eq_true, List.contains_iff_mem] using this
+  have hclean : cleanRd i T = true → ∀ l ∈ i.rdL, a.get l = b.get l := by
+    intro hcl l hl
+    apply h.get
+    intro k hk; subst hk
+    simp only [cleanRd, List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hcl
+    have := hcl k (by simp only [regsOf, List.mem_filterMap]; exact ⟨_, hl, rfl⟩)
+    exact ⟨this.1.2, this.2, by intro hh; have := this.1.1; simp_all⟩
+  refine EvT.of_get (by rw [fstep_pc_nb i a hnb, fstep_pc_nb i b hnb, h.1]) (fun l hl => ?_)
+  by_cases hwl : l ∈ i.wrL
+  · apply fstep_reads i hnb a b _ l hwl
+    cases l with
+    | reg d =>
+      have hd := hl d rfl
+      have this : (decide (d = 29) || decide (d = 31) || T'.contains d || cleanRd i T) = true := hw _ hwl
+      simp only [Bool.or_eq_true, decide_eq_true_eq, List.contains_iff_mem] at this
+      rcases this with ((h1 | h1) | h1) | h1
+      · exact absurd h1 hd.1
+      · exact absurd h1 hd.2.1
+      · exact absurd h1 hd.2.2
+      · exact hclean h1
+    | mem k =>
+      have this : cleanRd i T = true := hw _ hwl
+      exact hclean this
+    | fN => exact hclean (hw _ hwl)
+    | fZ => exact hclean (hw _ hwl)
+    | fC => exact hclean (hw _ hwl)
+    | fV => exact hclean (hw _ hwl)
+  · rw [fstep_frame i hnb a l hwl, fstep_frame i hnb b l hwl]
+    apply h.get
+    intro k hk; subst hk
+    obtain ⟨h1, h2, h3⟩ := hl k rfl
+    refine ⟨h1, h2, fun hT => ?_⟩
+    rcases hc k hT with h4 | h4
+    · exact hwl h4
+    · exact h3 h4
+
+def tcRd (Tc : List (List Nat)) (p : Nat) (n : Nat) : Item → Prop
+  | .ins i => insOKb i (Tc.getD p []) (Tc.getD (min (p + 1) n) []) = true
+  | .tbzL _ r _ _ => r ≠ 29 ∧ r ≠ 31 ∧ r ∉ Tc.getD p []
+  | .cbzL _ r _ => r ≠ 29 ∧ r ≠ 31 ∧ r ∉ Tc.getD p []
+  | _ => True
+
+def tcSub (P : List Item) (Tc : List (List Nat)) (p : Nat) : Item → Prop
+  | .ins _ => True
+  | it => ∀ t ∈ succs P p it, ∀ x ∈ Tc.getD p [], x ∈ Tc.getD (min t P.length) []
+
+/-- 食い違いレジスタの証明書の整合(長さ `P.length + 1`、最後が出口) -/
+def TcOK (P : List Item) (Tc : List (List Nat)) : Prop :=
+  Tc.length = P.length + 1 ∧ ∀ (p : Nat) (it : Item), P[p]? = some it → tcRd Tc p P.length it ∧ tcSub P Tc p it
+
+theorem lstep_EvT (P : List Item) (Tc : List (List Nat)) (hT : TcOK P Tc) (a b : FSt)
+    (h : EvT a b (Tc.getD (min a.pc P.length) [])) (hlt : a.pc < P.length) :
+    EvT (lstep P a) (lstep P b) (Tc.getD (min (lstep P a).pc P.length) []) := by
+  have hpc : a.pc = b.pc := h.1
+  have hmin : min a.pc P.length = a.pc := Nat.min_eq_left (by omega)
+  rw [hmin] at h
+  obtain ⟨it, hit⟩ : ∃ it, P[a.pc]? = some it := ⟨P[a.pc], by simp [hlt]⟩
+  obtain ⟨hrd, hsub⟩ := hT.2 a.pc it hit
+  have hit' : P[b.pc]? = some it := by rw [← hpc]; exact hit
+  obtain ⟨_, hr, hn, hz, hc, hv, hm⟩ := h
+  have h' : EvT a b (Tc.getD a.pc []) := ⟨hpc, hr, hn, hz, hc, hv, hm⟩
+  -- pc だけ変える場合
+  have fin : ∀ t, (∀ x ∈ Tc.getD a.pc [], x ∈ Tc.getD (min t P.length) []) →
+      EvT { a with pc := t } { b with pc := t } (Tc.getD (min t P.length) []) := by
+    intro t ht
+    exact ⟨rfl, fun x h1 h2 h3 => hr x h1 h2 (fun hh => h3 (ht x hh)), hn, hz, hc, hv, hm⟩
+  cases it with
+  | ins i =>
+    simp only [lstep, hit, hit']
+    have hrd' : insOKb i (Tc.getD a.pc []) (Tc.getD (min (a.pc + 1) P.length) []) = true := hrd
+    have hf := fstep_EvT i _ _ hrd' a b h'
+    have hnb : i.nb = true := by simp only [insOKb, Bool.and_eq_true] at hrd'; exact hrd'.1.1
+    have e : (fstep i a).pc = a.pc + 1 := fstep_pc_nb i a hnb
+    rw [e]
+    exact hf
+  | lab l =>
+    simp only [lstep, hit, hit']; rw [← hpc]
+    exact fin _ (fun x hx => hsub (a.pc + 1) (by simp [succs]) x hx)
+  | bL l =>
+    simp only [lstep, hit, hit']
+    exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+  | bcL c l =>
+    simp only [lstep, hit, hit', ← holds_eq c a b hn hz hc hv]
+    rw [← hpc]
+    split
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+  | tbzL nz r bt l =>
+    have e : b.r r = a.r r := (hr r hrd.1 hrd.2.1 hrd.2.2).symm
+    simp only [lstep, hit, hit', e]
+    rw [← hpc]
+    split
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+  | cbzL nz r l =>
+    have e : b.r r = a.r r := (hr r hrd.1 hrd.2.1 hrd.2.2).symm
+    simp only [lstep, hit, hit', e]
+    rw [← hpc]
+    split
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+    · exact fin _ (fun x hx => hsub _ (by simp [succs]) x hx)
+
+theorem Halts_EvT (P : List Item) (Tc : List (List Nat)) (hT : TcOK P Tc) {a g : FSt} (hh : Halts P a g) :
+    ∀ b, EvT a b (Tc.getD (min a.pc P.length) []) →
+      ∃ g', Halts P b g' ∧ EvT g g' (Tc.getD (min g.pc P.length) []) := by
+  induction hh with
+  | stop f h => intro b hb; exact ⟨b, Halts.stop b (by rw [← hb.1]; exact h), hb⟩
+  | step f f2 h _ ih =>
+    intro b hb
+    obtain ⟨g', hg', hE⟩ := ih (lstep P b) (lstep_EvT P Tc hT f b hb h)
+    exact ⟨g', Halts.step b g' (by rw [← hb.1]; exact h) hg', hE⟩
+
+/-- `promote_real_ev_da` の、`mov x8, sp` など `sp` を読む命令を許す版: `SP` のかわりに食い違いレジスタの証明書 `TP`・`TQ`
+(`TcOK`)を使う。結論のレジスタの一致は、出口で食い違いうるレジスタを除く。 -/
+theorem promote_real_evt (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (TP TQ : List (List Nat)) (hTP : TcOK P TP) (hTQ : TcOK Q TQ)
+    (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31 ∧ w.r ∉ TP.getD P.length [] ∧ w.r ∉ TQ.getD Q.length [])
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (p : Nat) (i : FI), Q[p]? = some (Item.ins i) → i.nb = true)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0) (fa fb : FSt) (hEa : EvT f fa (TP.getD 0 []))
+    (hbpc : fb.pc = f.pc) (hbr : ∀ x, x ≠ 29 → x ≠ 31 → f.r x = fb.r x)
+    (hbn : f.n = fb.n) (hbz : f.z = fb.z) (hbc : f.c = fb.c) (hbv : f.v = fb.v) (hbm : ∀ k, A ≤ k → f.m k = fb.m k)
+    (sa sb : FSt) (ha29 : (sa.r 29).toNat = sp1 - Fa) (hb29 : (sb.r 29).toNat = sp1 - Fb)
+    (hfa : AbsEq A Fa fa (toAbs A sp1 Fa sa)) (hfb : AbsEq A Fb fb (toAbs A sp1 Fb sb)) :
+    ∃ ta tb, RHalts A sp1 Fa P sa ta ∧ RHalts A sp1 Fb Q sb tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → x ∉ TP.getD P.length [] → x ∉ TQ.getD Q.length [] → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → (A ≤ n ∨ n ∈ DQ.getD Q.length []) → Fresh ws (.mem n) = true →
+        ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  obtain ⟨g', hg', hpc, hfresh, hexit⟩ := promote_valid ws P Q hok f g hh hf
+  have hfa' : EvT f fa (TP.getD (min f.pc P.length) []) := by
+    have : min f.pc P.length = 0 := by simp [hf]
+    rw [this]; exact hEa
+  obtain ⟨ga, hga, hEga⟩ := Halts_EvT P TP hTP hh fa hfa'
+  let f' : FSt := { f with r := fb.r }
+  have hEf' : EvT f f' (TQ.getD (min f.pc Q.length) []) :=
+    ⟨rfl, fun x h1 h2 _ => hbr x h1 h2, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨g1, hg1, hEg1⟩ := Halts_EvT Q TQ hTQ hg' f' hEf'
+  have hinv : DInv A Q DQ f' fb := by
+    refine ⟨by simp [f', hbpc], rfl, hbn, hbz, hbc, hbv, fun k hk => ?_⟩
+    have : min f'.pc Q.length = 0 := by simp [f', hf]
+    rw [this, hDQ0] at hk
+    rcases hk with hk | hk
+    · exact hbm k hk
+    · cases hk
+  obtain ⟨gb, hgb, hDg⟩ := Halts_DA A hW Q DQ hDQ hnbQ hg1 fb hinv
+  obtain ⟨ta, hta, hta'⟩ := halts_real A sp1 Fa hFa hAa hW P hvP fa ga hga sa ha29 hfa
+  obtain ⟨tb, htb, htb'⟩ := halts_real A sp1 Fb hFb hAb hW Q hvQ fb gb hgb sb hb29 hfb
+  have hexP : P.length ≤ g.pc := Halts_exit P hh
+  have hexQ : Q.length ≤ g'.pc := Halts_exit Q hg'
+  have hex : Q.length ≤ g1.pc := Halts_exit Q hg1
+  have hminq : min g1.pc Q.length = Q.length := Nat.min_eq_right hex
+  have hminP : min g.pc P.length = P.length := Nat.min_eq_right hexP
+  have hminQ' : min g'.pc Q.length = Q.length := Nat.min_eq_right hexQ
+  rw [hminP] at hEga
+  rw [hminQ'] at hEg1
+  refine ⟨ta, tb, hta, htb, ?_, ?_, ?_, ?_⟩
+  · have h1 : ga.pc = ta.pc := hta'.1
+    have h2 : gb.pc = tb.pc := htb'.1
+    have e1 : g.pc = ga.pc := hEga.1
+    have e2 : g'.pc = g1.pc := hEg1.1
+    have e3 : g1.pc = gb.pc := hDg.1
+    omega
+  · intro x h29 h31 hxP hxQ hx
+    have := hfresh (.reg x) hx
+    have h1 : ga.r x = ta.r x := congrFun hta'.2.1 x
+    have h2 : gb.r x = tb.r x := congrFun htb'.2.1 x
+    have e1 : g.r x = ga.r x := hEga.2.1 x h29 h31 hxP
+    have e2 : g'.r x = g1.r x := hEg1.2.1 x h29 h31 hxQ
+    have e3 : g1.r x = gb.r x := congrFun hDg.2.1 x
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact this
+  · intro n hna hnb hq hx
+    have := hfresh (.mem n) hx
+    have h1 : ga.m n = ta.m (view A sp1 Fa n) := hta'.2.2.2.2.2.2 n hna
+    have h2 : gb.m n = tb.m (view A sp1 Fb n) := htb'.2.2.2.2.2.2 n hnb
+    have e1 : g.m = ga.m := hEga.2.2.2.2.2.2
+    have e2 : g'.m = g1.m := hEg1.2.2.2.2.2.2
+    have e3 : g1.m n = gb.m n := hDg.2.2.2.2.2.2 n (by rw [hminq]; exact hq)
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact this
+  · intro hp w hw hE
+    obtain ⟨hw1, hw2, hw3, hw4⟩ := hws w hw
+    have h1 : ga.r w.r = ta.r w.r := congrFun hta'.2.1 w.r
+    have h2 : gb.r w.r = tb.r w.r := congrFun htb'.2.1 w.r
+    have e1 : g.r w.r = ga.r w.r := hEga.2.1 w.r hw1 hw2 hw3
+    have e2 : g'.r w.r = g1.r w.r := hEg1.2.1 w.r hw1 hw2 hw4
+    have e3 : g1.r w.r = gb.r w.r := congrFun hDg.2.1 w.r
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact hexit hp w hw hE
+
+def tcSubb (P : List Item) (Tc : List (List Nat)) (p : Nat) (it : Item) : Bool :=
+  (succs P p it).all fun t => (Tc.getD p []).all fun x => (Tc.getD (min t P.length) []).contains x
+
+def tcItemb (P : List Item) (Tc : List (List Nat)) (p : Nat) : Item → Bool
+  | .ins i => insOKb i (Tc.getD p []) (Tc.getD (min (p + 1) P.length) [])
+  | .tbzL nz r b l => decide (r ≠ 29) && decide (r ≠ 31) && !(Tc.getD p []).contains r && tcSubb P Tc p (.tbzL nz r b l)
+  | .cbzL nz r l => decide (r ≠ 29) && decide (r ≠ 31) && !(Tc.getD p []).contains r && tcSubb P Tc p (.cbzL nz r l)
+  | it => tcSubb P Tc p it
+
+def tcCheck (P : List Item) (Tc : List (List Nat)) : Bool :=
+  (Tc.length == P.length + 1) && (List.range P.length).all fun p =>
+    match P[p]? with
+    | none => true
+    | some it => tcItemb P Tc p it
+
+theorem tcCheck_sound (P : List Item) (Tc : List (List Nat)) (h : tcCheck P Tc = true) : TcOK P Tc := by
+  simp only [tcCheck, Bool.and_eq_true, beq_iff_eq] at h
+  refine ⟨h.1, fun p it hp => ?_⟩
+  have hlt : p < P.length := (List.getElem?_eq_some_iff.mp hp).1
+  have := List.all_eq_true.mp h.2 p (List.mem_range.mpr hlt)
+  rw [hp] at this
+  have sub : ∀ it, tcSubb P Tc p it = true → tcSub P Tc p it := by
+    intro it hs
+    cases it with
+    | ins _ => trivial
+    | _ =>
+      simp only [tcSubb, List.all_eq_true, List.contains_iff_mem] at hs
+      exact fun t ht x hx => hs t ht x hx
+  cases it with
+  | ins i => exact ⟨this, trivial⟩
+  | lab l => exact ⟨trivial, sub _ this⟩
+  | bcL c l => exact ⟨trivial, sub _ this⟩
+  | bL l => exact ⟨trivial, sub _ this⟩
+  | tbzL nz r bt l =>
+    simp only [tcItemb, Bool.and_eq_true, decide_eq_true_eq] at this
+    refine ⟨⟨this.1.1.1, this.1.1.2, fun hh => ?_⟩, sub _ this.2⟩
+    have := this.1.2
+    simp only [Bool.not_eq_true'] at this
+    have h2 := List.contains_iff_mem.mpr hh
+    rw [h2] at this; cases this
+  | cbzL nz r l =>
+    simp only [tcItemb, Bool.and_eq_true, decide_eq_true_eq] at this
+    refine ⟨⟨this.1.1.1, this.1.1.2, fun hh => ?_⟩, sub _ this.2⟩
+    have := this.1.2
+    simp only [Bool.not_eq_true'] at this
+    have h2 := List.contains_iff_mem.mpr hh
+    rw [h2] at this; cases this
+
+def tcOut (i : FI) (T : List Nat) : List Nat :=
+  T.filter (fun r => !(i.wrL.contains (Loc.reg r))) ++
+    (regsOf i.wrL).filter fun d => decide (d ≠ 29) && decide (d ≠ 31) && !cleanRd i T
+
+def tcOutItem (T : List Nat) : Item → List Nat
+  | .ins i => tcOut i T
+  | _ => T
+
+/-- 食い違いレジスタの証明書の 1 回の更新(各 `pc` の出力を後続に足す) -/
+def tcStep (P : List Item) (Tc : List (List Nat)) : List (List Nat) :=
+  (List.range (P.length + 1)).map fun t =>
+    ((Tc.getD t []) ++ ((List.range P.length).flatMap fun p =>
+      match P[p]? with
+      | none => []
+      | some it => if (succs P p it).any (fun s => min s P.length == t) then tcOutItem (Tc.getD p []) it else [])).eraseDups
+
+/-- 証明書を計算で作る(最小不動点を `fuel` 回の更新で。収束しなければ検査 `tcCheck` が落ちるだけ) -/
+def tcGen (P : List Item) : Nat → List (List Nat)
+  | 0 => List.replicate (P.length + 1) []
+  | n + 1 => tcStep P (tcGen P n)
+
+theorem EvT.refl (a : FSt) (T : List Nat) : EvT a a T := ⟨rfl, fun _ _ _ _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `promote_function` の、`mov x8, sp` など `sp` を読む命令を許す版(`SP` のかわりに食い違いレジスタの証明書 `TP`・`TQ`) -/
+theorem promote_function_t (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (TP TQ : List (List Nat)) (hTP : TcOK P TP) (hTQ : TcOK Q TQ)
+    (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31 ∧ w.r ∉ TP.getD P.length [] ∧ w.r ∉ TQ.getD Q.length [])
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (g : FSt) (hh : Halts P (toAbs A sp1 Fa (prologue Fa ea)) g) :
+    ∃ ta tb, RHalts A sp1 Fa P (prologue Fa ea) ta ∧ RHalts A sp1 Fb Q (prologue Fb eb) tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → x ∉ TP.getD P.length [] → x ∉ TQ.getD Q.length [] → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → (A ≤ n ∨ n ∈ DQ.getD Q.length []) → Fresh ws (.mem n) = true →
+        ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  have rx : ∀ F (e : FSt) x, x ≠ 29 → x ≠ 31 → (prologue F e).r x = e.r x := by
+    intro F e x h1 h2; simp [prologue, h1, h2]
+  have hnbQ : ∀ (p : Nat) (i : FI), Q[p]? = some (Item.ins i) → i.nb = true := by
+    intro p i hp
+    have h1 : insOKb i (TQ.getD p []) (TQ.getD (min (p + 1) Q.length) []) = true := (hTQ.2 p _ hp).1
+    simp only [insOKb, Bool.and_eq_true] at h1; exact h1.1.1
+  refine promote_real_evt A sp1 Fa Fb hFa hFb hAa hAb hW ws P Q hok hvP hvQ TP TQ hTP hTQ hws DQ hDQ hDQ0 hnbQ
+    (toAbs A sp1 Fa (prologue Fa ea)) g hh (by simp [toAbs, prologue, hpa])
+    (toAbs A sp1 Fa (prologue Fa ea)) (toAbs A sp1 Fb (prologue Fb eb)) (EvT.refl _ _)
+    (by simp [toAbs, prologue, hpa, hpb]) (fun x h1 h2 => by simp only [toAbs]; rw [rx _ _ x h1 h2, rx _ _ x h1 h2]; exact hr x h1 h2)
+    (by simp [toAbs, prologue, hn]) (by simp [toAbs, prologue, hz]) (by simp [toAbs, prologue, hc]) (by simp [toAbs, prologue, hv])
+    (fun k hk => ?_) (prologue Fa ea) (prologue Fb eb)
+    (by rw [prologue_x29 Fa ea (by omega), hea]) (by rw [prologue_x29 Fb eb (by omega), heb])
+    (AbsEq.refl _ _ _) (AbsEq.refl _ _ _)
+  rw [entry_arg A sp1 Fa hF16a hFa hAa ea hea k hk, entry_arg A sp1 Fb hF16b hFb hAb eb heb k hk]
+  exact hargs (k - A)
+
+def wsOKb (ws : List Web) (P Q : List Item) (TP TQ : List (List Nat)) : Bool :=
+  ws.all fun w => decide (w.r ≠ 29) && decide (w.r ≠ 31) && !(TP.getD P.length []).contains w.r && !(TQ.getD Q.length []).contains w.r
+
+theorem wsOKb_sound (ws : List Web) (P Q : List Item) (TP TQ : List (List Nat)) (h : wsOKb ws P Q TP TQ = true) :
+    ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31 ∧ w.r ∉ TP.getD P.length [] ∧ w.r ∉ TQ.getD Q.length [] := by
+  intro w hw
+  have := List.all_eq_true.mp h w hw
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := this
+  refine ⟨h1, h2, fun hh => ?_, fun hh => ?_⟩
+  · rw [List.contains_iff_mem.mpr hh] at h3; cases h3
+  · rw [List.contains_iff_mem.mpr hh] at h4; cases h4
+
 end SirZStkArg
