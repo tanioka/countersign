@@ -281,4 +281,39 @@ theorem call_sim (ARGBASE sp1 F id : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) 
   · subst e; simp [absMem, wview, callmix]
   · simp [e, absMem]
 
+/-! ## 命令列の実行への持ち上げ(1): 一致 `AbsEq` を 1 命令で保つ -/
+
+/-- 命令の読み書きするスロットの番号が有効(局所 `< F` か引数 `≥ ARGBASE`) -/
+def slotsOK (ARGBASE F : Nat) : FI → Prop
+  | .ldr _ n => n < F ∨ ARGBASE ≤ n
+  | .str _ n => n < F ∨ ARGBASE ≤ n
+  | _ => True
+
+theorem AbsEq.symm {A F : Nat} {a b : FSt} (h : AbsEq A F a b) : AbsEq A F b a := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm, h6.symm, fun k hk => (h7 k hk).symm⟩
+
+theorem AbsEq.trans {A F : Nat} {a b c : FSt} (h : AbsEq A F a b) (h' : AbsEq A F b c) : AbsEq A F a c := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := h'
+  exact ⟨h1.trans g1, h2.trans g2, h3.trans g3, h4.trans g4, h5.trans g5, h6.trans g6, fun k hk => (h7 k hk).trans (g7 k hk)⟩
+
+/-- `AbsEq` なら、`b` は `a` の記憶だけを取り替えたもの -/
+theorem AbsEq.eta {A F : Nat} {a b : FSt} (h : AbsEq A F a b) : b = { a with m := b.m } := by
+  obtain ⟨hp, hr, hn, hz, hc, hv, _⟩ := h
+  cases a; cases b
+  simp only at hp hr hn hz hc hv ⊢
+  subst hp hr hn hz hc hv
+  rfl
+
+/-- 記憶を触らない命令は `AbsEq` を保つ -/
+theorem pure_congr (A F : Nat) (i : FI) (hi : pureI i = true) (a b : FSt) (h : AbsEq A F a b) :
+    AbsEq A F (fstep i a) (fstep i b) := by
+  have e := h.eta
+  obtain ⟨hp, hr, hn, hz, hc, hv, hm⟩ := h
+  rw [e, fstep_pure_m i hi a b.m]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  simp only [fstep_pure_keep i hi]
+  exact hm k hk
+
 end SirZStkArg
