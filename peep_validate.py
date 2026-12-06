@@ -951,7 +951,10 @@ def promote_body(xa, xb, Fa, Fb, full=True):
         return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
     wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
     stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), " ∧ exitOK ws P = true" if full else "")
-    return [stmt], None
+    if not full: return [stmt], None
+    st, why = validate_function(A0, A, Fa, Fb)   # 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
+    if why: return [], "保存・復元を足す操作を検査できない: %s" % why
+    return [stmt] + st, None
 
 
 def run_lean(stmts, olean, lean=None):
