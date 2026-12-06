@@ -806,7 +806,7 @@ def _validate_function0(pre_ls, post_ls, Fa=None, Fb=None):
     return stmts, None
 
 
-PREAMBLE = "import SirZDs\nimport SirZSwap\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
+PREAMBLE = "import SirZDs\nimport SirZSwap\nimport SirZPromote\nopen SirZAsm SirZF\nset_option maxRecDepth 100000\nset_option maxHeartbeats 4000000\n"
 
 
 def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
@@ -849,6 +849,76 @@ def validate_function(pre_ls, post_ls, Fa=None, Fb=None, depth=0):
                     if w_: ok = False; break
                 if ok: return tot, None
     return st, why
+
+
+# ---- promote の一般の定理(SirZPromote.lean)への出力 ----
+_SAVE = re.compile(r"(stp|ldp) x(\d+), x(\d+), \[x29, #(\d+)\]|(str|ldr) x(\d+), \[x29, #(\d+)\]")
+_STR = re.compile(r"str x(\d+), \[x29, #(\d+)\]")
+_LDR = re.compile(r"ldr x(\d+), \[x29, #(\d+)\]")
+_MOV = re.compile(r"mov x(\d+), x(\d+)")
+
+def _is_save(l, Fa):
+    """プロローグの保存・エピローグの復元(x19〜x28 を枠の拡張部分 [x29,#N≥Fa] に出し入れする行)"""
+    m = _SAVE.fullmatch(l)
+    if not m: return False
+    if m.group(1): return all(19 <= int(m.group(i)) <= 28 for i in (2, 3)) and int(m.group(4)) >= Fa
+    return 19 <= int(m.group(6)) <= 28 and int(m.group(7)) >= Fa
+
+def promote_body(xa, xb, Fa, Fb):
+    """promote の前後の本体(`body_only`)から、SirZPromote の `promoteOK ws P Q` の文を作る。
+    保存・復元と積み上げ引数のずれは取り除く(別の窓の仕事)。{文, 理由}"""
+    if Fa is None or Fb is None: return [], "枠が分からない"
+    A = norm_frame(xa, Fa); B = [l for l in norm_frame(xb, Fb) if not _is_save(l, Fa)]
+    if len(A) != len(B): return [], "行数が合わない(%d と %d)" % (len(A), len(B))
+    labs = {}
+    pa, pb = parse(A, labs), parse(B, labs)
+    if pa is None or pb is None or len(pa[0]) != len(pb[0]): return [], "解析できない"
+    P, Q = pa[0], pb[0]
+    webs = {}                                   # (k, r) → その網の str・ldr の pc の集合
+    for p, (oa, ob) in enumerate(zip(P, Q)):
+        if oa.kind == ob.kind and lean_item(oa) == lean_item(ob): continue
+        fa = oa.fi.split() if oa.kind == "ins" else []; fb = ob.fi.split() if ob.kind == "ins" else []
+        if len(fa) == 3 and len(fb) == 3 and fa[0] == "FI.str" and fb[0] == "FI.mov" and fb[2] == fa[1] and 19 <= int(fb[1]) <= 28:
+            webs.setdefault((int(fa[2]), int(fb[1])), set()).add(p)
+        elif len(fa) == 3 and len(fb) == 3 and fa[0] == "FI.ldr" and fb[0] == "FI.mov" and fb[1] == fa[1] and 19 <= int(fb[2]) <= 28:
+            webs.setdefault((int(fa[2]), int(fb[2])), set()).add(p)
+        else: return [], "対応しない項目 %d: %s ↔ %s" % (p, oa.fi if oa.kind == "ins" else oa.kind, ob.fi if ob.kind == "ins" else ob.kind)
+    if not webs: return [], "変化なし"
+    labidx = {}
+    for i, o in enumerate(P):
+        if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
+    n = len(P)
+    def slotop(o, k):
+        return o.kind == "ins" and o.fi.startswith("FI.str ") and int(o.fi.split()[2]) == k
+    S = {w: set(range(1, n)) for w in webs}     # 最大不動点(入口は外)
+    preds = {q: [] for q in range(n)}
+    for p, o in enumerate(P):
+        for q in item_succ(P, p, labidx):
+            if q < n: preds[q].append(p)
+    def prom_str(p, w2=None):                   # p が網(w2 か、どれか)の `str`(レジスタ化された書き込み)
+        return [w for w, pcs in webs.items() if p in pcs and slotop(P[p], w[0]) and (w2 is None or w == w2)]
+    def unp_str(p, k):                          # p がスロット k への、レジスタ化されなかった `str`
+        return slotop(P[p], k) and not prom_str(p)
+    def kills(p, w):                            # p が網 w の値を壊す: 別の網の `str` が同じレジスタか同じスロットを書く・レジスタ化されない `str` が同じスロットを書く
+        return any(w2 != w and (w2[1] == w[1] or w2[0] == w[0]) for w2 in prom_str(p)) or unp_str(p, w[0])
+    changed = True
+    while changed:
+        changed = False
+        for w in webs:
+            for q in sorted(S[w]):
+                good = all(prom_str(p, w) or (p in S[w] and not kills(p, w)) for p in preds[q])
+                if not good: S[w].discard(q); changed = True
+    M = {k: set(range(n)) for k in {k for k, _ in webs}}      # 枠 m k が元の列と変換後の列で等しい pc の最大不動点
+    changed = True
+    while changed:
+        changed = False
+        for k in M:
+            for q in sorted(M[k]):
+                good = all(unp_str(p, k) or (p in M[k] and not any(w[0] == k for w in prom_str(p))) for p in preds[q])
+                if not good: M[k].discard(q); changed = True
+    wl = ", ".join("⟨%d, %d, %s, %s, %s⟩" % (k, r, "[" + ", ".join(map(str, sorted(S[(k, r)]))) + "]", "[" + ", ".join(map(str, sorted(M[k]))) + "]", "[" + ", ".join(map(str, sorted(webs[(k, r)]))) + "]") for (k, r) in sorted(webs))
+    return ["example : promoteOK [%s] %s %s = true := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q))], None
+
 
 def run_lean(stmts, olean, lean=None):
     """Lean に文を検査させる。メモリが積み上がらないよう、大きさの合計がほぼ同じの小さな塊に分け、2 本までの Lean を並列に走らせる。(成功か, 出力)"""
@@ -936,11 +1006,12 @@ def _collect_dce(trs, stage="dce"):
         if len(names) != 1: continue
         f = names[0]; stmts, why = [], None; n_st = 0
         for (n0, a), (n1, b) in zip(tr, tr[1:]):
-            if n1 != stage or a == b: continue
+            if n1 != ("promote" if stage == "promote_body" else stage) or a == b: continue
             if os.environ.get("SIRZ_TRACE"): print("fn", f, flush=True)
             xa, xb = body_only(fn_bodies(a)[f]), body_only(fn_bodies(b)[f])
             if xa is None or xb is None: why = "本体なし"; break
-            if stage == "promote": st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f]))
+            if stage == "promote_body": st, why = promote_body(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f]))
+            elif stage == "promote": st, why = validate_function(xa, xb, frame_of(fn_bodies(a)[f]), frame_of(fn_bodies(b)[f]))
             elif stage == "sched":
                 # 並べ替えは事実なしで足りることが多い(事実の計算は重い)。失敗したら窓を広げ、それでも駄目なら事実つきでやり直す
                 old = MAXSPAN[0]
