@@ -658,4 +658,136 @@ theorem promote_real_entry (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ 
   promote_real A sp1 Fa Fb hFa hFb hAa hAb hW ws P Q hok hvP hvQ f g hh hf (prologue Fa ea) (prologue Fb eb)
     (by rw [prologue_x29 Fa ea (by omega), hea]) (by rw [prologue_x29 Fb eb (by omega), heb]) hfa hfb
 
+/-! ## 出口 `ldp x29, x30, [sp], #F`: 本体が入口の保存領域と `sp` を壊さない
+
+保存領域は `[sp1 - F, sp1 - F + 16)`(`x29`・`x30` の保存先)。本体の `str` は番号 16 以上(枠の局所は 16 から)、世界の枠は `sp1` 以上。 -/
+
+/-- `sp`(`r 31`)を書かない命令 -/
+def keep31 : FI → Prop
+  | .ldr d _ => 31 ≠ d
+  | .str .. => True
+  | .pld d .. => 31 ≠ d
+  | .pldx d .. => 31 ≠ d
+  | .pst .. => True
+  | .call .. => True
+  | i => i.nb = true ∧ Loc.reg 31 ∉ i.wrL
+
+/-- 保存領域(`str` の番号は 16 以上) -/
+def noSave : FI → Prop
+  | .str _ n => 16 ≤ n
+  | _ => True
+
+theorem rfi_r31 (A sp1 F : Nat) (i : FI) (hk : keep31 i) (s : FSt) : (rfi A sp1 F i s).r 31 = s.r 31 := by
+  by_cases hp : pureI i = true
+  · rw [rfi_pure A sp1 F i hp]
+    have hk' : i.nb = true ∧ Loc.reg 31 ∉ i.wrL := by
+      cases i <;> first | exact hk | exact absurd hp (by simp [pureI])
+    have := fstep_frame i hk'.1 s (.reg 31) hk'.2
+    simpa [FSt.get] using this
+  · cases i with
+    | ldr d n => have h' : 31 ≠ d := hk
+                 simp [rfi, realLdr, h']
+    | str x n => simp [rfi, realStr]
+    | pld d p sz => have h' : 31 ≠ d := hk
+                    simp [rfi, realPld, h']
+    | pldx d p q sh sz => have h' : 31 ≠ d := hk
+                          simp [rfi, realPldx, h']
+    | pst v p sz => simp [rfi, realPst]
+    | call id => simp [rfi, realCall, FSt.flagsSub]
+    | _ => exact absurd (by simp [pureI]) hp
+
+/-- 1 命令は、保存領域の 2 語(`a0`・`a0 + 8`、`a0 = sp1 - F`)を書き換えない -/
+theorem rfi_saved (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (i : FI)
+    (hn : noSave i) (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) :
+    (rfi A sp1 F i s).m (sp1 - F) = s.m (sp1 - F) ∧ (rfi A sp1 F i s).m (sp1 - F + 8) = s.m (sp1 - F + 8) := by
+  by_cases hp : pureI i = true
+  · rw [rfi_pure A sp1 F i hp, fstep_pure_keep i hp]; exact ⟨rfl, rfl⟩
+  · cases i with
+    | ldr d n => exact ⟨rfl, rfl⟩
+    | str x n =>
+      have h16 : 16 ≤ slotOff A F n := by unfold slotOff; split <;> first | omega | (have : 16 ≤ n := hn; omega)
+      simp only [rfi, realStr, h29]
+      constructor <;> (have : 16 ≤ slotOff A F n := h16; split <;> first | rfl | omega)
+    | pld d p sz => exact ⟨rfl, rfl⟩
+    | pldx d p q sh sz => exact ⟨rfl, rfl⟩
+    | pst v p sz =>
+      have hv : view A sp1 F WORLD = sp1 + (WORLD - A) := by unfold view; split <;> omega
+      simp only [rfi, realPst, hv]
+      constructor <;> (split <;> first | rfl | omega)
+    | call id =>
+      have hv : view A sp1 F WORLD = sp1 + (WORLD - A) := by unfold view; split <;> omega
+      simp only [rfi, realCall, FSt.flagsSub, hv]
+      constructor <;> (split <;> first | rfl | omega)
+    | _ => exact absurd (by simp [pureI]) hp
+
+/-- 命令の項目は、保存領域と `sp` を壊さない -/
+def PS (P : List Item) : Prop := ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → noSave i ∧ keep31 i
+
+/-- 実行中ずっと保たれるもの: `x29`・`sp`・保存領域の 2 語 -/
+def Inv (sp1 F : Nat) (r31 : W) (v0 v1 : W) (s : FSt) : Prop :=
+  (s.r 29).toNat = sp1 - F ∧ s.r 31 = r31 ∧ s.m (sp1 - F) = v0 ∧ s.m (sp1 - F + 8) = v1
+
+theorem rlstep_inv (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item)
+    (hv : PV A F P) (hps : PS P) (r31 v0 v1 : W) (s : FSt) (h : Inv sp1 F r31 v0 v1 s) :
+    Inv sp1 F r31 v0 v1 (rlstep A sp1 F P s) := by
+  obtain ⟨h29, h31, hm0, hm1⟩ := h
+  have e29 := rlstep_r29 A sp1 F P hv s
+  refine ⟨by rw [e29]; exact h29, ?_, ?_, ?_⟩
+  all_goals
+    unfold rlstep
+    cases hP : P[s.pc]? with
+    | none =>
+      have hn : ∀ i, P[s.pc]? ≠ some (Item.ins i) := fun i e => by rw [hP] at e; cases e
+      have a1 := (lstep_nonins P s s.m hn).2.1
+      have a2 := (lstep_nonins P s s.m hn).2.2
+      simp only [hP]
+      first | (rw [a2]; exact h31) | (rw [a1]; exact hm0) | (rw [a1]; exact hm1)
+    | some it =>
+      cases it with
+      | ins i =>
+        simp only [hP]
+        have hk := hps s.pc i hP
+        have hs3 := rfi_r31 A sp1 F i hk.2 s
+        have hsv := rfi_saved A sp1 F hF16 hF hA hW i hk.1 s h29
+        first | (rw [hs3]; exact h31) | (rw [hsv.1]; exact hm0) | (rw [hsv.2]; exact hm1)
+      | _ =>
+        have hn : ∀ i, P[s.pc]? ≠ some (Item.ins i) := fun i e => by rw [hP] at e; cases e
+        have a1 := (lstep_nonins P s s.m hn).2.1
+        have a2 := (lstep_nonins P s s.m hn).2.2
+        simp only [hP]
+        first | (rw [a2]; exact h31) | (rw [a1]; exact hm0) | (rw [a1]; exact hm1)
+
+theorem RHalts_inv (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item)
+    (hv : PV A F P) (hps : PS P) (r31 v0 v1 : W) {s t : FSt} (hr : RHalts A sp1 F P s t)
+    (h : Inv sp1 F r31 v0 v1 s) : Inv sp1 F r31 v0 v1 t := by
+  induction hr with
+  | stop s _ => exact h
+  | step s t _ _ ih => exact ih (rlstep_inv A sp1 F hF16 hF hA hW P hv hps r31 v0 v1 s h)
+
+/-- 出口の `ldp x29, x30, [sp], #F` -/
+def epilogue (F : Nat) (s : FSt) : FSt :=
+  { s with
+    r := fun i => if i = 29 then s.m (s.r 31).toNat else if i = 30 then s.m ((s.r 31).toNat + 8)
+      else if i = 31 then s.r 31 + BitVec.ofNat 64 F else s.r i
+    pc := s.pc + 2 }
+
+theorem prologue_sp (F : Nat) (s : FSt) (h : F ≤ (s.r 31).toNat) :
+    ((prologue F s).r 31).toNat = (s.r 31).toNat - F := by
+  have h29 := prologue_x29 F s h
+  simpa [prologue] using h29
+
+/-- 入口 `ea` から本体を走らせて終わった状態 `t` に出口を行うと、`x29`・`x30`・`sp` は入口の値に戻る -/
+theorem epilogue_restores (sp1 F : Nat) (hF : F ≤ sp1) (ea t : FSt) (hea : (ea.r 31).toNat = sp1)
+    (hI : Inv sp1 F ((prologue F ea).r 31) (ea.r 29) (ea.r 30) t) :
+    (epilogue F t).r 29 = ea.r 29 ∧ (epilogue F t).r 30 = ea.r 30 ∧ (epilogue F t).r 31 = ea.r 31 := by
+  obtain ⟨_, h31, hm0, hm1⟩ := hI
+  have hsp : ((prologue F ea).r 31).toNat = sp1 - F := by rw [prologue_sp F ea (by omega), hea]
+  have ht : (t.r 31).toNat = sp1 - F := by rw [h31]; exact hsp
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [epilogue, if_true, ht]; exact hm0
+  · simp only [epilogue, ht]; simpa using hm1
+  · simp only [epilogue, h31, prologue]
+    simp only [if_neg (by decide : ¬ (31 = 29)), if_pos rfl]
+    exact BitVec.sub_add_cancel _ _
+
 end SirZStkArg
