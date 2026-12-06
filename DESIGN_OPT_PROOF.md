@@ -326,3 +326,9 @@ sched 段の窓の検査(記号実行の一致)に加えて、「隣り合う独
 
 ### 取り込みのあるソースの検証(2026-12-06)
 `peep_validate.compile_src` は一時フォルダに `t.sn` を書いてコンパイルしていたため、`std.sn` などを取り込むソース(15 本)は「取り込むファイルが見つかりません」で全部検証の外に落ちていた(対象外にも数えられず、静かに抜けていた)。元のソースのあるフォルダに一時のファイルを作ってコンパイルするよう直した(`SRC_DIR`、`collect_dce(src, stage, srcdir)`)。`i2c_scan.sn`・`spi_loopback.sn` が各 11 関数ぶん検証の対象に入った(Python 側。Lean での通過は CI の部分集合には含めていない)。ASCII 以外の文字を含むソースは、ascii で出せなければ utf32 でやり直す(`CHARSET`)ので、`echo_server.sn`・`http_get.sn`・`iot_demo.sn` も対象に入った。`ldr wd,[xp,xq,lsl #n]`(4 バイトの添字つき読み)も `pldx`(サイズ 4)として扱う。まだ抜けるもの: レジスタ同士のビット演算(`and`・`orr`・`eor`・`lsl`・`asr` の `xd, xn, xm` 形。`iot_demo.sn` の `aht_*` 5 関数)。`FI` に命令を足して `fstep`・`FI.rdL`・`FI.wrL` と SirZ の定理を広げる作業が要る。
+
+### 全コーパスの Lean 検査の結果(2026-12-06、`lean-full`、`main` の 1 つの版)
+7 段(dce・avail・licm・peep2・sched・promote・promote_body)すべてが、コーパスの全 `*.sn`(取り込みのあるソース・非 ASCII のソースを含む)で Lean を通った(実行 47624714397。最長は promote の約 3.6 時間)。
+毎回の CI(`tests.yml` の lean job)は部分集合だけを通す。全体は手動の `lean-full`(`workflow_dispatch`)で確認する。
+対象外として残るもの: レジスタ同士のビット演算を含む関数(`iot_demo.sn` の `aht_*` 5 本。`FI` に命令を足す作業が要る)。
+訂正: #268〜#280 の間、`SirZStkArg.lean` は `SirZF` を開いておらずコンパイルできなかった(#281 で修正)。その間「CI で Lean が通った」とした記録は誤りで、PR の確認は個々のチェックの件数ではなくワークフロー全体の結論で行う。
