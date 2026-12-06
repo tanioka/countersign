@@ -1,3 +1,5 @@
+import SirZFaith
+
 /-!
 # スタックで渡す実引数(9 語目から)の呼び出し規約
 
@@ -142,5 +144,51 @@ theorem abs_store (ARGBASE sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (r
 theorem abs_arg_agree (ARGBASE sp1 Fa Fb : Nat) (rm : Mem) (n : Nat) (hn : ARGBASE ≤ n) :
     absMem ARGBASE sp1 Fa rm n = absMem ARGBASE sp1 Fb rm n := by
   unfold absMem; rw [view_arg ARGBASE sp1 Fa Fb n hn]
+
+/-! ## `x29` 相対の実機の `ldr`・`str` と、スロット番号の機械 `fstep` の対応
+
+実機側の状態は `FSt`(`m` が番地 → 語の実際の記憶、`r 29` が `x29`)。`ldr xd,[x29,#o]`・`str xa,[x29,#o]` を実機の意味で定義し、
+`toAbs`(記憶をスロット番号の記憶に見る)越しに `fstep (.ldr d n)`・`fstep (.str a n)` と一致することを示す。 -/
+
+/-- スロット番号 `n` の `x29` からのバイト差 `o`(局所は `n`、積み上げ引数は `n - ARGBASE + F`) -/
+def slotOff (ARGBASE F n : Nat) : Nat := if n < ARGBASE then n else (n - ARGBASE) + F
+
+/-- 実機の `ldr xd, [x29, #o]` -/
+def realLdr (d o : Nat) (s : FSt) : FSt :=
+  { s with pc := s.pc + 1, r := fun i => if i = d then s.m ((s.r 29).toNat + o) else s.r i }
+
+/-- 実機の `str xa, [x29, #o]` -/
+def realStr (a o : Nat) (s : FSt) : FSt :=
+  { s with pc := s.pc + 1, m := fun x => if x = (s.r 29).toNat + o then s.r a else s.m x }
+
+/-- 実機の状態をスロット番号の機械の状態に見る -/
+def toAbs (ARGBASE sp1 F : Nat) (s : FSt) : FSt := { s with m := absMem ARGBASE sp1 F s.m }
+
+theorem view_eq_x29 (ARGBASE sp1 F n : Nat) (hF : F ≤ sp1) (x29 : Nat) (h : x29 = sp1 - F) :
+    view ARGBASE sp1 F n = x29 + slotOff ARGBASE F n := by
+  unfold view slotOff; subst h; split <;> omega
+
+/-- `ldr`: `x29 = sp1 - F` のとき、スロット番号の機械の `ldr xd,[n]` は実機の `ldr xd,[x29,#o]` と対応する -/
+theorem ldr_sim (ARGBASE sp1 F d n : Nat) (hF : F ≤ sp1) (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) :
+    fstep (.ldr d n) (toAbs ARGBASE sp1 F s) = toAbs ARGBASE sp1 F (realLdr d (slotOff ARGBASE F n) s) := by
+  have hv := view_eq_x29 ARGBASE sp1 F n hF _ h29
+  simp only [fstep, FSt.set, toAbs, realLdr, absMem]
+  rw [hv]
+
+/-- `str`: 有効なスロット番号(局所 `< F` または引数 `≥ ARGBASE`)の記憶は一致する。ほかの成分は等しい -/
+theorem str_sim (ARGBASE sp1 F a n : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (hn : n < F ∨ ARGBASE ≤ n)
+    (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) :
+    (fstep (.str a n) (toAbs ARGBASE sp1 F s)).pc = (toAbs ARGBASE sp1 F (realStr a (slotOff ARGBASE F n) s)).pc ∧
+    (fstep (.str a n) (toAbs ARGBASE sp1 F s)).r = (toAbs ARGBASE sp1 F (realStr a (slotOff ARGBASE F n) s)).r ∧
+    ∀ k, (k < F ∨ ARGBASE ≤ k) →
+      (fstep (.str a n) (toAbs ARGBASE sp1 F s)).m k = (toAbs ARGBASE sp1 F (realStr a (slotOff ARGBASE F n) s)).m k := by
+  have hv := view_eq_x29 ARGBASE sp1 F n hF _ h29
+  refine ⟨rfl, rfl, fun k hk => ?_⟩
+  simp only [fstep, toAbs, realStr, absMem]
+  rw [← hv]
+  by_cases e : k = n
+  · subst e; simp
+  · have : view ARGBASE sp1 F k ≠ view ARGBASE sp1 F n := fun e' => e (view_inj ARGBASE sp1 F k n hF hk hn hA e')
+    simp [e, this]
 
 end SirZStkArg
