@@ -502,6 +502,20 @@ def lean_item(o):
     if o.kind == "cbzL": return "Item.cbzL %s %d %d" % ("true" if o.nz else "false", o.r, o.n)
     return "Item.bL %d" % o.n
 
+_SP_WRITES_ONE = {"movz", "mov", "add", "sub", "addI", "subI", "mul", "smulh", "sdiv", "msub", "csel", "movi", "neg", "shi", "ldr"}   # 書くのがレジスタ 1 つだけの命令
+def sp_safe(ops):
+    """`x29`・`sp`(29・31)を読む命令は `sp` だけを書く(Lean の `spCheck` より保守的: 疑わしければ False)。promote の実機の定理(枠の大きさが前後で違う)の前提 `SP`"""
+    for o in ops:
+        if o.kind == "ins":
+            m = re.match(r"FI\.(\w+)((?:\s+(?:\d+|\([^()]*\)|true|false|FCond\.\w+))*)\s*$", o.fi)
+            if not m: return False
+            toks = re.findall(r"\([^()]*\)|\S+", m.group(2))
+            regs = [t for t in toks if t.isdigit()]
+            if not any(t in ("29", "31") for t in regs): continue
+            if not (m.group(1) in _SP_WRITES_ONE and regs and regs[0] == "31"): return False
+        elif o.kind in ("tbzL", "cbzL") and o.r in (29, 31): return False
+    return True
+
 def lean_list(ops, ins_only=False):
     return "[" + ", ".join(("(%s)" % o.fi) if ins_only else "(%s)" % lean_item(o) for o in ops) + "]"
 
@@ -958,7 +972,8 @@ def promote_body(xa, xb, Fa, Fb, full=True):
             else: out.append([x, x + 1])
         return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
     wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
-    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
+    if full and not (sp_safe(P) and sp_safe(Q)): return [], "x29・sp を読む命令(`mov x, sp` など)がある: 枠の大きさが前後で違う実機の定理(SP)の対象外"
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true ∧ spCheck P = true ∧ spCheck Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
     if not full: return [stmt], None
     st, why = validate_function(A0, A, 10 ** 9, 10 ** 9 + 16)   # 行は正規化済みなので枠の補正は不要(大きな値で補正を無効にし、Fa ≠ Fb で promote の分解を使う)。 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
     if why: return [], "保存・復元を足す操作を検査できない: %s" % why

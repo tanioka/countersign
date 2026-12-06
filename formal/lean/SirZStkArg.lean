@@ -775,4 +775,201 @@ theorem psCheck_sound (P : List Item) (h : psCheck P = true) : PS P := by
   simp only [itemPSb] at this
   exact noSaveb_sound i this
 
+/-! ## 枠の大きさが前後で違うときの始状態: `x29`・`sp` を除いて等しい `Ev`
+
+入口 `prologue F` は `x29`・`sp` を `sp1 - F` にするので、前後(`Fa ≠ Fb`)の実機の始状態は `x29`・`sp` が違う。
+抽象の状態 `f` を `AbsEq` で両方に対応させるのは不可能(`AbsEq` はレジスタ全体の一致を求める)。
+そこで `x29`・`sp` だけ違う抽象の状態 `fa`・`fb` を使う。本体が `x29`・`sp` を読む命令を、`sp` だけを書くものに限れば、
+抽象の実行は `x29`・`sp` の値によらない(`Ev` を保つ)。 -/
+
+/-- `x29`・`sp`(`r 29`・`r 31`)を除いて等しい -/
+def Ev (a b : FSt) : Prop :=
+  a.pc = b.pc ∧ (∀ x, x ≠ 29 → x ≠ 31 → a.r x = b.r x) ∧ a.n = b.n ∧ a.z = b.z ∧ a.c = b.c ∧ a.v = b.v ∧ a.m = b.m
+
+theorem Ev.refl (a : FSt) : Ev a a := ⟨rfl, fun _ _ _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Ev.get {a b : FSt} (h : Ev a b) (l : Loc) (h29 : l ≠ .reg 29) (h31 : l ≠ .reg 31) : a.get l = b.get l := by
+  obtain ⟨_, hr, hn, hz, hc, hv, hm⟩ := h
+  cases l with
+  | reg k => exact hr k (fun e => h29 (by rw [e])) (fun e => h31 (by rw [e]))
+  | mem k => simp [FSt.get, hm]
+  | fN => simp [FSt.get, hn]
+  | fZ => simp [FSt.get, hz]
+  | fC => simp [FSt.get, hc]
+  | fV => simp [FSt.get, hv]
+
+theorem Ev.of_get {a b : FSt} (hpc : a.pc = b.pc) (h : ∀ l, l ≠ .reg 29 → l ≠ .reg 31 → a.get l = b.get l) : Ev a b := by
+  refine ⟨hpc, fun x h1 h2 => h (.reg x) (fun e => h1 (by injection e)) (fun e => h2 (by injection e)), ?_, ?_, ?_, ?_, ?_⟩
+  · have := h .fN (by simp) (by simp); simp only [FSt.get] at this; by_cases ha : a.n <;> by_cases hb : b.n <;> simp_all
+  · have := h .fZ (by simp) (by simp); simp only [FSt.get] at this; by_cases ha : a.z <;> by_cases hb : b.z <;> simp_all
+  · have := h .fC (by simp) (by simp); simp only [FSt.get] at this; by_cases ha : a.c <;> by_cases hb : b.c <;> simp_all
+  · have := h .fV (by simp) (by simp); simp only [FSt.get] at this; by_cases ha : a.v <;> by_cases hb : b.v <;> simp_all
+  · funext k; exact h (.mem k) (by simp) (by simp)
+
+/-- `x29`・`sp` を読む命令は `sp` だけを書く(分岐でない) -/
+def spOK (i : FI) : Prop :=
+  i.nb = true ∧ ((Loc.reg 29 ∈ i.rdL ∨ Loc.reg 31 ∈ i.rdL) → ∀ l ∈ i.wrL, l = Loc.reg 31)
+
+theorem fstep_Ev (i : FI) (hi : spOK i) (a b : FSt) (h : Ev a b) : Ev (fstep i a) (fstep i b) := by
+  obtain ⟨hnb, hc⟩ := hi
+  refine Ev.of_get (by rw [fstep_pc_nb i a hnb, fstep_pc_nb i b hnb, h.1]) (fun l h29 h31 => ?_)
+  by_cases hw : l ∈ i.wrL
+  · have hrd : Loc.reg 29 ∉ i.rdL ∧ Loc.reg 31 ∉ i.rdL := by
+      constructor <;> intro hh
+      · exact h31 (hc (Or.inl hh) l hw)
+      · exact h31 (hc (Or.inr hh) l hw)
+    apply fstep_reads i hnb a b _ l hw
+    intro l' hl'
+    exact h.get l' (fun e => hrd.1 (e ▸ hl')) (fun e => hrd.2 (e ▸ hl'))
+  · rw [fstep_frame i hnb a l hw, fstep_frame i hnb b l hw]
+    exact h.get l h29 h31
+
+/-- 項目の条件: 命令は `spOK`、`tbz`/`cbz` は `x29`・`sp` を読まない -/
+def itemSP : Item → Prop
+  | .ins i => spOK i
+  | .tbzL _ r _ _ => r ≠ 29 ∧ r ≠ 31
+  | .cbzL _ r _ => r ≠ 29 ∧ r ≠ 31
+  | _ => True
+
+def SP (P : List Item) : Prop := ∀ (p : Nat) (it : Item), P[p]? = some it → itemSP it
+
+theorem holds_Ev (c : FCond) (a b : FSt) (h : Ev a b) : c.holds a = c.holds b := by
+  apply holds_congr
+  intro l hl
+  apply h.get l
+  · intro e; rw [e] at hl; cases c <;> simp [FCond.rdL] at hl
+  · intro e; rw [e] at hl; cases c <;> simp [FCond.rdL] at hl
+
+theorem lstep_Ev (P : List Item) (hsp : SP P) (a b : FSt) (h : Ev a b) : Ev (lstep P a) (lstep P b) := by
+  have hpc : a.pc = b.pc := h.1
+  obtain ⟨_, hr, hn, hz, hc, hv, hm⟩ := h
+  have h' : Ev a b := ⟨hpc, hr, hn, hz, hc, hv, hm⟩
+  unfold lstep
+  rw [← hpc]
+  cases hP : P[a.pc]? with
+  | none => exact h'
+  | some it =>
+    have hit := hsp a.pc it hP
+    cases it with
+    | ins i => exact fstep_Ev i hit a b h'
+    | lab l => exact ⟨by simp [hpc], hr, hn, hz, hc, hv, hm⟩
+    | bcL c l =>
+      have := holds_Ev c a b h'
+      simp only [this]
+      split <;> exact ⟨by simp [hpc], hr, hn, hz, hc, hv, hm⟩
+    | bL l => exact ⟨rfl, hr, hn, hz, hc, hv, hm⟩
+    | tbzL nz r bt l =>
+      have e : a.r r = b.r r := hr r hit.1 hit.2
+      simp only [e]
+      split <;> exact ⟨rfl, hr, hn, hz, hc, hv, hm⟩
+    | cbzL nz r l =>
+      have e : a.r r = b.r r := hr r hit.1 hit.2
+      simp only [e]
+      split <;> exact ⟨by simp [hpc], hr, hn, hz, hc, hv, hm⟩
+
+/-- 抽象の実行は `x29`・`sp` の値によらない -/
+theorem Halts_Ev (P : List Item) (hsp : SP P) {a g : FSt} (hh : Halts P a g) :
+    ∀ a', Ev a a' → ∃ g', Halts P a' g' ∧ Ev g g' := by
+  induction hh with
+  | stop f h => intro a' ha; exact ⟨a', Halts.stop a' (by rw [← ha.1]; exact h), ha⟩
+  | step f f2 h _ ih =>
+    intro a' ha
+    obtain ⟨g', hg', hE⟩ := ih (lstep P a') (lstep_Ev P hsp f a' ha)
+    exact ⟨g', Halts.step a' g' (by rw [← ha.1]; exact h) hg', hE⟩
+
+/-- `promote_real` の、枠の大きさが前後で違ってよい版: 抽象の始状態は `x29`・`sp` を除いて `f` と等しい `fa`・`fb`(前後の実機の始状態にそれぞれ `AbsEq`)。
+前後の列は `SP`(`x29`・`sp` を読む命令は `sp` だけを書く)を満たし、網のレジスタは `x29`・`sp` でない。 -/
+theorem promote_real_ev (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (hspP : SP P) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0) (fa fb : FSt) (hEa : Ev f fa) (hEb : Ev f fb)
+    (sa sb : FSt) (ha29 : (sa.r 29).toNat = sp1 - Fa) (hb29 : (sb.r 29).toNat = sp1 - Fb)
+    (hfa : AbsEq A Fa fa (toAbs A sp1 Fa sa)) (hfb : AbsEq A Fb fb (toAbs A sp1 Fb sb)) :
+    ∃ ta tb, RHalts A sp1 Fa P sa ta ∧ RHalts A sp1 Fb Q sb tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → Fresh ws (.mem n) = true → ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  obtain ⟨g', hg', hpc, hfresh, hexit⟩ := promote_valid ws P Q hok f g hh hf
+  obtain ⟨ga, hga, hEga⟩ := Halts_Ev P hspP hh fa hEa
+  obtain ⟨gb, hgb, hEgb⟩ := Halts_Ev Q hspQ hg' fb hEb
+  obtain ⟨ta, hta, hta'⟩ := halts_real A sp1 Fa hFa hAa hW P hvP fa ga hga sa ha29 hfa
+  obtain ⟨tb, htb, htb'⟩ := halts_real A sp1 Fb hFb hAb hW Q hvQ fb gb hgb sb hb29 hfb
+  refine ⟨ta, tb, hta, htb, ?_, ?_, ?_, ?_⟩
+  · have h1 : ga.pc = ta.pc := hta'.1
+    have h2 : gb.pc = tb.pc := htb'.1
+    have e1 : g.pc = ga.pc := hEga.1
+    have e2 : g'.pc = gb.pc := hEgb.1
+    omega
+  · intro x h29 h31 hx
+    have := hfresh (.reg x) hx
+    have h1 : ga.r x = ta.r x := congrFun hta'.2.1 x
+    have h2 : gb.r x = tb.r x := congrFun htb'.2.1 x
+    have e1 : g.r x = ga.r x := hEga.2.1 x h29 h31
+    have e2 : g'.r x = gb.r x := hEgb.2.1 x h29 h31
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e2]; exact this
+  · intro n hna hnb hx
+    have := hfresh (.mem n) hx
+    have h1 : ga.m n = ta.m (view A sp1 Fa n) := hta'.2.2.2.2.2.2 n hna
+    have h2 : gb.m n = tb.m (view A sp1 Fb n) := htb'.2.2.2.2.2.2 n hnb
+    have e1 : g.m = ga.m := hEga.2.2.2.2.2.2
+    have e2 : g'.m = gb.m := hEgb.2.2.2.2.2.2
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e2]; exact this
+  · intro hp w hw hE
+    have h1 : ga.r w.r = ta.r w.r := congrFun hta'.2.1 w.r
+    have h2 : gb.r w.r = tb.r w.r := congrFun htb'.2.1 w.r
+    have e1 : g.r w.r = ga.r w.r := hEga.2.1 w.r (hws w hw).1 (hws w hw).2
+    have e2 : g'.r w.r = gb.r w.r := hEgb.2.1 w.r (hws w hw).1 (hws w hw).2
+    rw [← h1, ← h2, ← e1, ← e2]; exact hexit hp w hw hE
+
+/-- `promote_real_ev` の入口版: 始状態は入口 2 命令(`prologue`)の後 -/
+theorem promote_real_entry_ev (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (hspP : SP P) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0) (fa fb : FSt) (hEa : Ev f fa) (hEb : Ev f fb)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1)
+    (hfa : AbsEq A Fa fa (toAbs A sp1 Fa (prologue Fa ea))) (hfb : AbsEq A Fb fb (toAbs A sp1 Fb (prologue Fb eb))) :
+    ∃ ta tb, RHalts A sp1 Fa P (prologue Fa ea) ta ∧ RHalts A sp1 Fb Q (prologue Fb eb) tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → Fresh ws (.mem n) = true → ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) :=
+  promote_real_ev A sp1 Fa Fb hFa hFb hAa hAb hW ws P Q hok hvP hvQ hspP hspQ hws f g hh hf fa fb hEa hEb
+    (prologue Fa ea) (prologue Fb eb)
+    (by rw [prologue_x29 Fa ea (by omega), hea]) (by rw [prologue_x29 Fb eb (by omega), heb]) hfa hfb
+
+def spOKb (i : FI) : Bool :=
+  i.nb && (!(i.rdL.contains (Loc.reg 29) || i.rdL.contains (Loc.reg 31)) || i.wrL.all (fun l => decide (l = Loc.reg 31)))
+
+def itemSPb : Item → Bool
+  | .ins i => spOKb i
+  | .tbzL _ r _ _ => decide (r ≠ 29) && decide (r ≠ 31)
+  | .cbzL _ r _ => decide (r ≠ 29) && decide (r ≠ 31)
+  | _ => true
+
+def spCheck (P : List Item) : Bool := P.all itemSPb
+
+theorem spOKb_sound (i : FI) (h : spOKb i = true) : spOK i := by
+  simp only [spOKb, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+  refine ⟨h.1, fun hr l hl => ?_⟩
+  rcases h.2 with h2 | h2
+  · exfalso
+    simp only [Bool.or_eq_false_iff] at h2
+    rcases hr with hr | hr
+    · have := List.contains_iff_mem.mpr hr; rw [h2.1] at this; cases this
+    · have := List.contains_iff_mem.mpr hr; rw [h2.2] at this; cases this
+  · exact of_decide_eq_true (List.all_eq_true.mp h2 l hl)
+
+theorem spCheck_sound (P : List Item) (h : spCheck P = true) : SP P := by
+  intro p it hp
+  have hm : it ∈ P := List.mem_of_getElem? hp
+  have := List.all_eq_true.mp h _ hm
+  cases it with
+  | ins i => exact spOKb_sound i this
+  | tbzL nz r b l => simp only [itemSPb, Bool.and_eq_true, decide_eq_true_eq] at this; exact this
+  | cbzL nz r l => simp only [itemSPb, Bool.and_eq_true, decide_eq_true_eq] at this; exact this
+  | _ => trivial
+
 end SirZStkArg
