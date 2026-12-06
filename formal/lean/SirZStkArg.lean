@@ -2,6 +2,7 @@ import SirZFaith
 import SirZProg
 import SirZSwap
 import SirZPromote
+open SirZAsm SirZF
 
 /-!
 # スタックで渡す実引数(9 語目から)の呼び出し規約
@@ -208,12 +209,28 @@ def pureI : FI → Bool
   | .call .. => false
   | _ => true
 
+theorem holds_m (c : FCond) (f : FSt) (g : Nat → W) : c.holds { f with m := g } = c.holds f := by
+  cases c <;> rfl
+
 theorem fstep_pure_m (i : FI) (h : pureI i = true) (s : FSt) (g : Nat → W) :
     fstep i { s with m := g } = { fstep i s with m := g } := by
-  cases i <;> first | exact absurd h (by simp [pureI]) | rfl | (simp only [fstep, FCond.holds]; split <;> rfl)
+  cases i with
+  | bc c t =>
+    have hh := holds_m c s g
+    simp only [fstep, hh]
+    by_cases hc : c.holds s = true <;> simp [hc]
+  | csel d a b c =>
+    have hh := holds_m c s g
+    simp only [fstep, hh] <;> rfl
+  | _ => first | (simp [pureI] at h; done) | rfl
 
 theorem fstep_pure_keep (i : FI) (h : pureI i = true) (s : FSt) : (fstep i s).m = s.m := by
-  cases i <;> first | exact absurd h (by simp [pureI]) | rfl | (simp only [fstep, FCond.holds]; split <;> rfl)
+  cases i with
+  | bc c t =>
+    simp only [fstep]
+    by_cases hc : c.holds s = true <;> simp [hc]
+  | csel d a b c => simp only [fstep] <;> rfl
+  | _ => first | (simp [pureI] at h; done) | rfl
 
 /-- 記憶を触らない命令は `toAbs` と可換: `fstep i (toAbs s) = toAbs (fstep i s)` -/
 theorem pure_sim (ARGBASE sp1 F : Nat) (i : FI) (h : pureI i = true) (s : FSt) :
@@ -390,7 +407,7 @@ def keep29 : FI → Prop
 theorem AbsEq.refl (A F : Nat) (a : FSt) : AbsEq A F a a := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
 
 theorem rfi_pure (A sp1 F : Nat) (i : FI) (h : pureI i = true) (s : FSt) : rfi A sp1 F i s = fstep i s := by
-  cases i <;> first | exact absurd h (by simp [pureI]) | rfl
+  cases i <;> first | (simp [pureI] at h; done) | rfl
 
 theorem rfi_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (i : FI) (hs : slotsOK A F i)
     (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) :
@@ -417,21 +434,21 @@ theorem rfi_r29 (A sp1 F : Nat) (i : FI) (hk : keep29 i) (s : FSt) : (rfi A sp1 
     have := fstep_frame i hk'.1 s (.reg 29) hk'.2
     simpa [FSt.get] using this
   · cases i with
-    | ldr d n => simp [rfi, realLdr, hk]
+    | ldr d n => have h' : 29 ≠ d := hk
+                 simp [rfi, realLdr, h']
     | str x n => simp [rfi, realStr]
-    | pld d p sz => simp [rfi, realPld, hk]
-    | pldx d p q sh sz => simp [rfi, realPldx, hk]
+    | pld d p sz => have h' : 29 ≠ d := hk
+                    simp [rfi, realPld, h']
+    | pldx d p q sh sz => have h' : 29 ≠ d := hk
+                          simp [rfi, realPldx, h']
     | pst v p sz => simp [rfi, realPst]
     | call id => simp [rfi, realCall, FSt.flagsSub]
     | _ => exact absurd (by simp [pureI]) hp
 
 /-! ## 命令列の実行への持ち上げ(3): `rlstep` と `RHalts` -/
 
-theorem holds_m (c : FCond) (f : FSt) (g : Nat → W) : c.holds { f with m := g } = c.holds f := by
-  cases c <;> rfl
-
 /-- 命令でない項目(ラベル・分岐)の 1 歩は、記憶を触らず、記憶の入れ替えと可換 -/
-theorem lstep_nonins (P : List Item) (f : FSt) (g : Nat → W) (h : ∀ i, P[f.pc]? ≠ some (.ins i)) :
+theorem lstep_nonins (P : List Item) (f : FSt) (g : Nat → W) (h : ∀ i, P[f.pc]? ≠ some (Item.ins i)) :
     lstep P { f with m := g } = { lstep P f with m := g } ∧ (lstep P f).m = f.m ∧ (lstep P f).r = f.r := by
   unfold lstep
   cases hP : P[f.pc]? with
@@ -452,7 +469,7 @@ def rlstep (A sp1 F : Nat) (P : List Item) (s : FSt) : FSt :=
   | _ => lstep P s
 
 /-- 命令の項目は、読み書きするスロットが有効で `x29` を書かない -/
-def PV (A F : Nat) (P : List Item) : Prop := ∀ p i, P[p]? = some (.ins i) → slotsOK A F i ∧ keep29 i
+def PV (A F : Nat) (P : List Item) : Prop := ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → slotsOK A F i ∧ keep29 i
 
 theorem rlstep_r29 (A sp1 F : Nat) (P : List Item) (hv : PV A F P) (s : FSt) : (rlstep A sp1 F P s).r 29 = s.r 29 := by
   unfold rlstep
@@ -462,25 +479,25 @@ theorem rlstep_r29 (A sp1 F : Nat) (P : List Item) (hv : PV A F P) (s : FSt) : (
     cases it with
     | ins i => exact rfi_r29 A sp1 F i (hv s.pc i hP).2 s
     | _ =>
-      have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+      have hn : ∀ i, P[s.pc]? ≠ some (Item.ins i) := fun i e => by rw [hP] at e; cases e
       simp only [hP]
       have := (lstep_nonins P s s.m hn).2.2
       rw [this]
 
 theorem nonins_sim (A sp1 F : Nat) (P : List Item) (s a : FSt) (h : AbsEq A F a (toAbs A sp1 F s))
-    (hn : ∀ i, P[s.pc]? ≠ some (.ins i)) : AbsEq A F (lstep P a) (toAbs A sp1 F (lstep P s)) := by
+    (hn : ∀ i, P[s.pc]? ≠ some (Item.ins i)) : AbsEq A F (lstep P a) (toAbs A sp1 F (lstep P s)) := by
   have hpc : a.pc = s.pc := h.1
-  have hna : ∀ i, P[a.pc]? ≠ some (.ins i) := fun i => by rw [hpc]; exact hn i
+  have hna : ∀ i, P[a.pc]? ≠ some (Item.ins i) := fun i => by rw [hpc]; exact hn i
   have K : lstep P (toAbs A sp1 F s) = { lstep P a with m := (toAbs A sp1 F s).m } :=
-    (congrArg (lstep P) h.eta).trans (lstep_nonins P a _ hna).1
+    (congrArg (lstep P) h.eta).trans (lstep_nonins P a (toAbs A sp1 F s).m hna).1
   have K2 : lstep P (toAbs A sp1 F s) = toAbs A sp1 F (lstep P s) := by
     unfold toAbs
-    rw [(lstep_nonins P s _ hn).1, (lstep_nonins P s _ hn).2.1]
+    rw [(lstep_nonins P s (absMem A sp1 F s.m) hn).1, (lstep_nonins P s s.m hn).2.1]
   have E : toAbs A sp1 F (lstep P s) = { lstep P a with m := (toAbs A sp1 F s).m } := K2.symm.trans K
   rw [E]
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
   show (lstep P a).m k = (toAbs A sp1 F s).m k
-  rw [(lstep_nonins P a _ hna).2.1]
+  rw [(lstep_nonins P a (toAbs A sp1 F s).m hna).2.1]
   exact h.2.2.2.2.2.2 k hk
 
 theorem rlstep_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P)
@@ -489,7 +506,7 @@ theorem rlstep_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ W
   have hpc : a.pc = s.pc := h.1
   cases hP : P[s.pc]? with
   | none =>
-    have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+    have hn : ∀ i, P[s.pc]? ≠ some (Item.ins i) := fun i e => by rw [hP] at e; cases e
     have e2 : rlstep A sp1 F P s = lstep P s := by simp [rlstep, hP]
     rw [e2]; exact nonins_sim A sp1 F P s a h hn
   | some it =>
@@ -500,7 +517,7 @@ theorem rlstep_sim (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ W
       rw [e1, e2]
       exact (fstep_congr A F hW i (hv s.pc i hP).1 a _ h).trans (rfi_sim A sp1 F hF hA hW i (hv s.pc i hP).1 s h29)
     | _ =>
-      have hn : ∀ i, P[s.pc]? ≠ some (.ins i) := fun i e => by rw [hP] at e; cases e
+      have hn : ∀ i, P[s.pc]? ≠ some (Item.ins i) := fun i e => by rw [hP] at e; cases e
       have e2 : rlstep A sp1 F P s = lstep P s := by simp [rlstep, hP]
       rw [e2]; exact nonins_sim A sp1 F P s a h hn
 
