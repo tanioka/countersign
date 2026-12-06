@@ -15,6 +15,7 @@ LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
 CONDS = {"eq": "eq", "ne": "ne", "cs": "cs", "hs": "cs", "cc": "cc", "lo": "cc", "mi": "mi", "pl": "pl", "vs": "vs", "vc": "vc",
          "hi": "hi", "ls": "ls", "ge": "ge", "lt": "lt", "gt": "gt", "le": "le"}
 
+CHARSET = ["ascii"]
 SRC_DIR = [None]   # 取り込む `*.sn` を探す場所(元のソースのあるフォルダ)。None なら一時フォルダ(取り込みの無いソースだけ)
 
 def compile_src(src, flags, env=None):
@@ -27,7 +28,7 @@ def compile_src(src, flags, env=None):
         try:
             A.PEEP[0] = True
             with contextlib.redirect_stdout(buf):
-                A.main([p, "--charset=ascii"] + flags)
+                A.main([p, "--charset=" + CHARSET[0]] + flags)
         finally:
             os.environ.clear(); os.environ.update(old)
             if d0:
@@ -168,10 +169,10 @@ def parse_ins(a):
     if m and int(m.group(4)) < 64:
         d, u, sh = int(m.group(2)), int(m.group(3)), int(m.group(4)); left = m.group(1) == "lsl"
         return Op("FI.shi %d %d %d %s" % (d, u, sh, "true" if left else "false"), [u], [d], sym=(m.group(1), d, u, sh))
-    m = re.fullmatch(r"ldr x(\d+), \[x(\d+), x(\d+), lsl #(\d+)\]", a)
-    if m and int(m.group(2)) not in (29, 31) and int(m.group(3)) not in (29, 31) and int(m.group(4)) < 64:
-        d, p, q, sh = map(int, m.groups())
-        return Op("FI.pldx %d %d %d %d 8" % (d, p, q, sh), [p, q], [d], sym=("pldx", d, p, q, sh, 8))
+    m = re.fullmatch(r"ldr ([xw])(\d+), \[x(\d+), x(\d+), lsl #(\d+)\]", a)
+    if m and int(m.group(3)) not in (29, 31) and int(m.group(4)) not in (29, 31) and int(m.group(5)) < 64:
+        d, p, q, sh = map(int, m.groups()[1:]); sz = 8 if m.group(1) == "x" else 4
+        return Op("FI.pldx %d %d %d %d %d" % (d, p, q, sh, sz), [p, q], [d], sym=("pldx", d, p, q, sh, sz))
     m = re.fullmatch(r"ldrb w(\d+), \[x(\d+), x(\d+)\]", a)      # ldrb wd,[xp,xq]: 1 バイト、シフト 0
     if m and int(m.group(2)) not in (29, 31) and int(m.group(3)) not in (29, 31):
         d, p, q = map(int, m.groups())
@@ -1035,9 +1036,14 @@ def collect_dce(src, stage="dce", srcdir=None):
     """sign_opt の dce 段(`avail` の後の列 → `dce` の後の列)だけを検証する。{関数名: (文の並び, 理由)}。
     他の段(avail・promote・licm・並べ替え)は未対応なので、この関数は 1 本の鎖の検証ではなく、dce の各段の検証。"""
     import sign_opt as SO
-    SO.STAGE[0] = []; SRC_DIR[0] = srcdir
-    try: compile_src(src, [])
-    finally: trs, SO.STAGE[0] = SO.STAGE[0], None; SRC_DIR[0] = None
+    SRC_DIR[0] = srcdir
+    try:
+        for cs in ("ascii", "utf32"):          # ASCII 以外の文字を含むソースは ascii では出せないので utf32 でやり直す
+            CHARSET[0] = cs; SO.STAGE[0] = []
+            try: compile_src(src, [])
+            finally: trs, SO.STAGE[0] = SO.STAGE[0], None
+            if trs: break
+    finally: CHARSET[0] = "ascii"; SRC_DIR[0] = None
     OBS[0] = 18; MAXSPAN[0] = 16
     try: return _collect_dce(trs, stage)
     finally: OBS[0] = 12; MAXSPAN[0] = 10 ** 9
