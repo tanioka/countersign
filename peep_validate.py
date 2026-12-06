@@ -864,19 +864,32 @@ def _is_save(l, Fa):
     if m.group(1): return all(19 <= int(m.group(i)) <= 28 for i in (2, 3)) and int(m.group(4)) >= Fa
     return 19 <= int(m.group(6)) <= 28 and int(m.group(7)) >= Fa
 
-def promote_body(xa, xb, Fa, Fb):
-    """promote の前後の本体(`body_only`)から、SirZPromote の `promoteOK ws P Q` の文を作る。
-    保存・復元と積み上げ引数のずれは取り除く(別の窓の仕事)。{文, 理由}"""
+def promote_body(xa, xb, Fa, Fb, full=True):
+    """promote の前後の本体(`body_only`)から、SirZPromote の `promoteOK ws P Q = true ∧ exitOK ws P = true` の文を作る。
+    入口の保存・出口の復元(`str/ldr xr,[枠の拡張部分]`)は、前の列にも同じ行を足した列 `P` との比較にする(足す操作は窓の検査 `validate_function` で別に検査する)。
+    積み上げ引数の番号は枠の大きさによらない番号にそろえる。`full=False` なら保存・復元を取り除いた本体だけを比べる(`exitOK` なし)。{文, 理由}"""
     if Fa is None or Fb is None: return [], "枠が分からない"
-    A = norm_frame(xa, Fa); B = [l for l in norm_frame(xb, Fb) if not _is_save(l, Fa)]
-    if len(A) != len(B): return [], "行数が合わない(%d と %d)" % (len(A), len(B))
+    A0 = norm_frame(xa, Fa); B = norm_frame(xb, Fb)
+    B = fuse_adrp(B)                            # stp/ldp を 2 つの str/ldr にする
+    A0 = fuse_adrp(A0)
+    nonsave = [l for l in B if not _is_save(l, Fa)]
+    if len(A0) != len(nonsave): return [], "行数が合わない(%d と %d)" % (len(A0), len(nonsave))
+    it = iter(A0)
+    if full: A = [l if _is_save(l, Fa) else next(it) for l in B]      # 前の列に、後の列と同じ保存・復元を同じ位置に足す
+    else: A = A0; B = nonsave
     labs = {}
     pa, pb = parse(A, labs), parse(B, labs)
     if pa is None or pb is None or len(pa[0]) != len(pb[0]): return [], "解析できない"
     P, Q = pa[0], pb[0]
     webs = {}                                   # (k, r) → その網の str・ldr の pc の集合
+    saves = {}                                  # (N, r) → 保存・復元の pc の集合(保存先の枠 N は「r を退避する網」)
     for p, (oa, ob) in enumerate(zip(P, Q)):
-        if oa.kind == ob.kind and lean_item(oa) == lean_item(ob): continue
+        if oa.kind == ob.kind and lean_item(oa) == lean_item(ob):
+            if oa.kind == "ins" and full:
+                fa = oa.fi.split()
+                if len(fa) == 3 and fa[0] in ("FI.str", "FI.ldr") and 19 <= int(fa[1]) <= 28 and int(fa[2]) >= 0:
+                    saves.setdefault((int(fa[2]), int(fa[1])), set()).add(p)
+            continue
         fa = oa.fi.split() if oa.kind == "ins" else []; fb = ob.fi.split() if ob.kind == "ins" else []
         if len(fa) == 3 and len(fb) == 3 and fa[0] == "FI.str" and fb[0] == "FI.mov" and fb[2] == fa[1] and 19 <= int(fb[1]) <= 28:
             webs.setdefault((int(fa[2]), int(fb[1])), set()).add(p)
@@ -884,23 +897,28 @@ def promote_body(xa, xb, Fa, Fb):
             webs.setdefault((int(fa[2]), int(fb[2])), set()).add(p)
         else: return [], "対応しない項目 %d: %s ↔ %s" % (p, oa.fi if oa.kind == "ins" else oa.kind, ob.fi if ob.kind == "ins" else ob.kind)
     if not webs: return [], "変化なし"
+    for (N, r) in saves:                        # 保存先の枠が、網のスロットと重ならない
+        if any(k == N for k, _ in webs): return [], "保存先の枠 %d が網のスロットと重なる" % N
+    allw = list(webs) + [w for w in saves if w not in webs]          # 網と、保存の網(S・pcs が空)
     labidx = {}
     for i, o in enumerate(P):
         if o.kind == "lab" and o.n not in labidx: labidx[o.n] = i
     n = len(P)
     def slotop(o, k):
         return o.kind == "ins" and o.fi.startswith("FI.str ") and int(o.fi.split()[2]) == k
-    S = {w: set(range(1, n)) for w in webs}     # 最大不動点(入口は外)
-    preds = {q: [] for q in range(n)}
+    def ldrop(o, r):
+        return o.kind == "ins" and o.fi.startswith("FI.ldr ") and int(o.fi.split()[1]) == r
+    S = {w: set(range(1, n)) if w in webs else set() for w in allw}     # 最大不動点(入口は外)
+    preds = {q: [] for q in range(n + 1)}
     for p, o in enumerate(P):
         for q in item_succ(P, p, labidx):
-            if q < n: preds[q].append(p)
+            if q <= n: preds[q].append(p)
     def prom_str(p, w2=None):                   # p が網(w2 か、どれか)の `str`(レジスタ化された書き込み)
         return [w for w, pcs in webs.items() if p in pcs and slotop(P[p], w[0]) and (w2 is None or w == w2)]
     def unp_str(p, k):                          # p がスロット k への、レジスタ化されなかった `str`
         return slotop(P[p], k) and not prom_str(p)
-    def kills(p, w):                            # p が網 w の値を壊す: 別の網の `str` が同じレジスタか同じスロットを書く・レジスタ化されない `str` が同じスロットを書く
-        return any(w2 != w and (w2[1] == w[1] or w2[0] == w[0]) for w2 in prom_str(p)) or unp_str(p, w[0])
+    def kills(p, w):                            # p が網 w の値を壊す: 別の網の `str` が同じレジスタか同じスロットを書く・レジスタ化されない `str` が同じスロットを書く・同じレジスタへの復元
+        return any(w2 != w and (w2[1] == w[1] or w2[0] == w[0]) for w2 in prom_str(p)) or unp_str(p, w[0]) or ldrop(P[p], w[1])
     changed = True
     while changed:
         changed = False
@@ -908,7 +926,7 @@ def promote_body(xa, xb, Fa, Fb):
             for q in sorted(S[w]):
                 good = all(prom_str(p, w) or (p in S[w] and not kills(p, w)) for p in preds[q])
                 if not good: S[w].discard(q); changed = True
-    M = {k: set(range(n)) for k in {k for k, _ in webs}}      # 枠 m k が元の列と変換後の列で等しい pc の最大不動点
+    M = {k: set(range(n + 1)) for k in {k for k, _ in allw}}      # 枠 m k が元の列と変換後の列で等しい pc の最大不動点
     changed = True
     while changed:
         changed = False
@@ -916,8 +934,24 @@ def promote_body(xa, xb, Fa, Fb):
             for q in sorted(M[k]):
                 good = all(unp_str(p, k) or (p in M[k] and not any(w[0] == k for w in prom_str(p))) for p in preds[q])
                 if not good: M[k].discard(q); changed = True
-    wl = ", ".join("⟨%d, %d, %s, %s, %s⟩" % (k, r, "[" + ", ".join(map(str, sorted(S[(k, r)]))) + "]", "[" + ", ".join(map(str, sorted(M[k]))) + "]", "[" + ", ".join(map(str, sorted(webs[(k, r)]))) + "]") for (k, r) in sorted(webs))
-    return ["example : promoteOK [%s] %s %s = true := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q))], None
+    E = {r: set(range(n + 1)) for r in {r for _, r in allw}}      # レジスタ r が元の列と変換後の列で等しい pc(入口と、r への復元の後)
+    changed = True
+    while changed:
+        changed = False
+        for r in E:
+            for q in sorted(E[r]):
+                good = all(ldrop(P[p], r) or (p in E[r] and not any(w[1] == r for w in prom_str(p))) for p in preds[q])
+                if not good: E[r].discard(q); changed = True
+    L = lambda xs: "[" + ", ".join(map(str, sorted(xs))) + "]"
+    def RG(xs):                                 # pc の集合 → 区間 [a, b) の並び(長い列を短く表す)
+        out = []
+        for x in sorted(xs):
+            if out and out[-1][1] == x: out[-1][1] = x + 1
+            else: out.append([x, x + 1])
+        return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
+    wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), " ∧ exitOK ws P = true" if full else "")
+    return [stmt], None
 
 
 def run_lean(stmts, olean, lean=None):
