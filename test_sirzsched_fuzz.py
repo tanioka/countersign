@@ -54,6 +54,10 @@ def run_asm(lines, regs, mem):
         elif m_ := re.fullmatch(r"(add|sub|mul) x(\d+), x(\d+), x(\d+)", l):
             a, b = r[int(m_.group(3))], r[int(m_.group(4))]
             r[int(m_.group(2))] = ((a + b) if m_.group(1) == "add" else (a - b) if m_.group(1) == "sub" else (a * b)) & M64
+        elif m_ := re.fullmatch(r"(add|sub) x(\d+), x(\d+), #(\d+)", l):
+            a, b = r[int(m_.group(3))], int(m_.group(4))
+            r[int(m_.group(2))] = ((a + b) if m_.group(1) == "add" else (a - b)) & M64
+        elif m_ := re.fullmatch(r"adds x(\d+), x(\d+), #(\d+)", l): r[int(m_.group(1))] = setf(r[int(m_.group(2))], int(m_.group(3)), False)
         elif m_ := re.fullmatch(r"cmp x(\d+), x(\d+)", l): setf(r[int(m_.group(1))], r[int(m_.group(2))], True)
         elif m_ := re.fullmatch(r"adds x(\d+), x(\d+), x(\d+)", l): r[int(m_.group(1))] = setf(r[int(m_.group(2))], r[int(m_.group(3))], False)
         elif m_ := re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (\w+)", l):
@@ -63,6 +67,7 @@ def run_asm(lines, regs, mem):
         elif m_ := re.fullmatch(r"str x(\d+), \[x(\d+)\]", l): m[("p", r[int(m_.group(2))])] = r[int(m_.group(1))]
         elif m_ := re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", l): r[int(m_.group(1))] = m[int(m_.group(2))]
         elif m_ := re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", l): m[int(m_.group(2))] = r[int(m_.group(1))]
+        else: raise ValueError("解釈できない命令: " + l)
     return r, m, fl
 
 def same_semantics(rng, pre, post):
