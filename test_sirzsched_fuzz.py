@@ -1,5 +1,5 @@
 """sign_opt の並べ替え(`schedule`)の依存解析を、ランダムな直線の本体で検査する(翻訳検証)。
-ランダムな関数(`mov`/`add`/`sub`/`mul`/`ldr`/`str`/`cmp`/`csel`/`adds`(旗)、枠スロット [x29,#16..]、レジスタ x0〜x3・x9〜x12)を作り、`sign_opt.schedule` で並べ替え、
+ランダムな関数(`mov`/`add`/`sub`/`mul`/`ldr`/`str`/`cmp`/`csel`/`adds`(旗)/`ldr`・`str` の `[xN]`(別名の分からないポインタ)、枠スロット [x29,#16..]、レジスタ x0〜x3・x9〜x12)を作り、`sign_opt.schedule` で並べ替え、
 前後を peep_validate の並べ替え窓の検査(SirZSwap の `schedOK`)で Lean に通す。並べ替えが依存を落としていれば、検査が通らない。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> [SIRZ_FUZZ_N=60] python3 test_sirzsched_fuzz.py"""
 import os, random, shutil, sys
@@ -12,7 +12,7 @@ SLOTS = [16, 24, 32, 40, 48]
 def gen_body(rng, n):
     out = []
     for _ in range(n):
-        k = rng.randrange(10)
+        k = rng.randrange(12)
         d, a, b = rng.choice(REGS), rng.choice(REGS), rng.choice(REGS)
         o = rng.choice(SLOTS)
         if k == 0: out.append("mov x%d, #%d" % (d, rng.randrange(1, 50)))
@@ -24,7 +24,9 @@ def gen_body(rng, n):
         elif k == 6: out.append("str x%d, [x29, #%d]" % (d, o))
         elif k == 7: out.append("cmp x%d, x%d" % (a, b))
         elif k == 8: out.append("csel x%d, x%d, x%d, %s" % (d, a, b, rng.choice(["eq", "ne", "lt", "ge"])))
-        else: out.append("adds x%d, x%d, x%d" % (d, a, b))
+        elif k == 9: out.append("adds x%d, x%d, x%d" % (d, a, b))
+        elif k == 10: out.append("ldr x%d, [x%d]" % (d, a))        # 別名の分からない読み(ポインタ)
+        else: out.append("str x%d, [x%d]" % (d, a))                # 別名の分からない書き(ポインタ)
     return out
 
 def gen_fn(rng, n):
@@ -57,6 +59,8 @@ def run_asm(lines, regs, mem):
         elif m_ := re.fullmatch(r"csel x(\d+), x(\d+), x(\d+), (\w+)", l):
             c = {"eq": fl["z"], "ne": not fl["z"], "lt": fl["n"] != fl["v"], "ge": fl["n"] == fl["v"]}[m_.group(4)]
             r[int(m_.group(1))] = r[int(m_.group(2))] if c else r[int(m_.group(3))]
+        elif m_ := re.fullmatch(r"ldr x(\d+), \[x(\d+)\]", l): r[int(m_.group(1))] = m.get(("p", r[int(m_.group(2))]), (r[int(m_.group(2))] * 0x9E3779B97F4A7C15 + 12345) & M64)
+        elif m_ := re.fullmatch(r"str x(\d+), \[x(\d+)\]", l): m[("p", r[int(m_.group(2))])] = r[int(m_.group(1))]
         elif m_ := re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", l): r[int(m_.group(1))] = m[int(m_.group(2))]
         elif m_ := re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", l): m[int(m_.group(2))] = r[int(m_.group(1))]
     return r, m, fl
@@ -68,7 +72,17 @@ def same_semantics(rng, pre, post):
         if run_asm(body(pre), regs, mem) != run_asm(body(post), regs, mem): return False
     return True
 
+def check_uses():
+    """回帰: 同じレジスタが 2 度出る命令(`str x3, [x3]`・`cmp x1, x1`)の使用レジスタを数え落とさない(以前は和で数えていて桁が上がった)"""
+    for text, want in (("str x3, [x3]", {3}), ("cmp x1, x1", {1}), ("str x3, [x4]", {3, 4})):
+        fn = SO.Fn(["f:", "\tstp x29, x30, [sp, #-64]!", "\tmov x29, sp", "\t" + text, "\tldp x29, x30, [sp], #64", "\tret"])
+        a = SO.Analysis(fn)
+        e = a.eff[a.idx[2]]
+        got = {i for i in range(31) if e.use >> i & 1}
+        assert got == want, (text, got, want)
+
 def main():
+    check_uses()
     lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
     if not lean:
         if os.environ.get("SIRZ_REQUIRE_LEAN"): print("lean が無い"); return 1

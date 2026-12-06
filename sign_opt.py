@@ -127,6 +127,13 @@ class Fn:
 
 
 # ---- 命令の効果 ----
+def rbits(ops):
+    """オペランド列が読むレジスタのビットの和集合(同じレジスタが 2 度出ても繰り上がらない: `str x3, [x3]`・`cmp x1, x1`)"""
+    b = 0
+    for o in ops: b |= regbits(o)
+    return b
+
+
 def regbits(o):
     b = 0
     for _, n in _regs(o): b |= 1 << n
@@ -171,7 +178,7 @@ def effect(fn, i, slotbit, wbit=None):
         d = ops[0]
         if not re.fullmatch(r"[xw]\d+", d):
             if d in ("sp", "x29"):
-                e.use = sum(regbits(o) for o in ops[1:]); e.defs = 0; e.unk = True; return e
+                e.use = rbits(ops[1:]); e.defs = 0; e.unk = True; return e
             e.unk = True; e.use = ALLREG; return e
         e.use = 0
         for o in ops[1:]: e.use |= regbits(o)
@@ -181,13 +188,13 @@ def effect(fn, i, slotbit, wbit=None):
         if mn in FLAGUSE: e.use |= F_BIT
         e.rm = int(d[1:]) < 29
         return e
-    if mn in CMPS: e.use = sum(regbits(o) for o in ops); e.defs = F_BIT; e.rm = True; return e
-    if mn in CCMPS: e.use = sum(regbits(o) for o in ops) | F_BIT; e.defs = F_BIT; e.rm = True; return e
+    if mn in CMPS: e.use = rbits(ops); e.defs = F_BIT; e.rm = True; return e
+    if mn in CCMPS: e.use = rbits(ops) | F_BIT; e.defs = F_BIT; e.rm = True; return e
     if mn in sign_peep.LOADS and len(ops) == 2 and ops[1].startswith("[") and re.fullmatch(r"[xw]\d+", ops[0]):
         e.use = regbits(ops[1]); e.defs = regbits(ops[0])
         e.rm = bool(re.match(r"^\[x29[,\]]", ops[1]))           # フレームの読みは副作用なし(ほかの番地の読みは残す)
         return e
-    if mn in sign_peep.STORES and len(ops) == 2: e.use = sum(regbits(o) for o in ops); return e
+    if mn in sign_peep.STORES and len(ops) == 2: e.use = rbits(ops); return e
     if mn in ("stp", "ldp") and len(ops) == 3 and ops[2].startswith("["):
         if mn == "stp": e.use = regbits(ops[0]) | regbits(ops[1]) | regbits(ops[2])
         else: e.use = regbits(ops[2]); e.defs = regbits(ops[0]) | regbits(ops[1])
