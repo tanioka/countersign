@@ -1014,4 +1014,275 @@ theorem entry_absEq (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F �
       have h2 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat + 8 := by rw [hsp']; omega
       rw [if_neg h1, if_neg h2]
 
+/-! ## 局所スロットの確定代入(読む前に必ず書く)
+
+局所スロット(番号 `< F`)の初期値は枠ごとに別の番地の「ごみ」。本体が初期化前の局所を読まなければ、実行はその値によらない。
+証明書 `D`(`pc` ごとの「書き済みの番号」の集合、長さ `P.length + 1`、最後は出口)を Python が出し、Lean が整合を検査する。
+`D[t]` は、`t` に来る全ての `p` について `D[p]` と `p` が書く番号の和に含まれる(必ず書き済み)。 -/
+
+def slotRd : FI → List Nat
+  | .ldr _ k => [k]
+  | _ => []
+
+def slotWr : FI → List Nat
+  | .str _ k => [k]
+  | _ => []
+
+theorem cond_nomem (c : FCond) (k : Nat) : Loc.mem k ∉ c.rdL := by cases c <;> simp [FCond.rdL]
+
+theorem rd_mem (i : FI) (k : Nat) (h : Loc.mem k ∈ i.rdL) : k ∈ slotRd i ∨ k = WORLD := by
+  cases i <;> simp_all [FI.rdL, slotRd, cond_nomem]
+
+theorem wr_mem (i : FI) (k : Nat) (h : k ∈ slotWr i) : Loc.mem k ∈ i.wrL := by
+  cases i <;> simp_all [FI.wrL, slotWr]
+
+def itemRd : Item → List Nat
+  | .ins i => slotRd i
+  | _ => []
+
+def itemWr : Item → List Nat
+  | .ins i => slotWr i
+  | _ => []
+
+def succs (P : List Item) (p : Nat) : Item → List Nat
+  | .ins _ => [p + 1]
+  | .lab _ => [p + 1]
+  | .bcL _ l => [p + 1, lidx P l]
+  | .bL l => [lidx P l]
+  | .tbzL _ _ _ l => [p + 1, lidx P l]
+  | .cbzL _ _ l => [p + 1, lidx P l]
+
+/-- 証明書の整合: 読む番号は引数(`≥ A`)か書き済み。後続 `t` の書き済みは、`p` の書き済み + `p` が書く番号に含まれる -/
+def DAok (A : Nat) (P : List Item) (D : List (List Nat)) : Prop :=
+  D.length = P.length + 1 ∧ ∀ (p : Nat) (it : Item), P[p]? = some it →
+    (∀ k ∈ itemRd it, A ≤ k ∨ k ∈ D.getD p []) ∧
+    ∀ t ∈ succs P p it, ∀ k ∈ D.getD (min t P.length) [], k ∈ D.getD p [] ∨ k ∈ itemWr it
+
+/-- 2 つの抽象の状態の関係: レジスタ・旗・`pc` が等しく、引数と書き済みの番号の記憶が等しい -/
+def DInv (A : Nat) (P : List Item) (D : List (List Nat)) (a b : FSt) : Prop :=
+  a.pc = b.pc ∧ a.r = b.r ∧ a.n = b.n ∧ a.z = b.z ∧ a.c = b.c ∧ a.v = b.v ∧
+  ∀ k, (A ≤ k ∨ k ∈ D.getD (min a.pc P.length) []) → a.m k = b.m k
+
+theorem fstep_DA (A : Nat) (hW : A ≤ WORLD) (i : FI) (hnb : i.nb = true) (Dp Dq : List Nat)
+    (hrd : ∀ k ∈ slotRd i, A ≤ k ∨ k ∈ Dp) (hwr : ∀ k ∈ Dq, k ∈ Dp ∨ k ∈ slotWr i)
+    (a b : FSt) (hpc : a.pc = b.pc) (hr : a.r = b.r) (hn : a.n = b.n) (hz : a.z = b.z) (hc : a.c = b.c) (hv : a.v = b.v)
+    (hm : ∀ k, (A ≤ k ∨ k ∈ Dp) → a.m k = b.m k) :
+    (fstep i a).pc = (fstep i b).pc ∧ (fstep i a).r = (fstep i b).r ∧ (fstep i a).n = (fstep i b).n ∧
+    (fstep i a).z = (fstep i b).z ∧ (fstep i a).c = (fstep i b).c ∧ (fstep i a).v = (fstep i b).v ∧
+    ∀ k, (A ≤ k ∨ k ∈ Dq) → (fstep i a).m k = (fstep i b).m k := by
+  -- 引数と書き済みの番号の `get` は一致
+  have hag : ∀ l, (∀ k, l = Loc.mem k → A ≤ k ∨ k ∈ Dp) → a.get l = b.get l := by
+    intro l hl
+    cases l with
+    | reg x => simp [FSt.get, hr]
+    | mem k => simpa [FSt.get] using hm k (hl k rfl)
+    | fN => simp [FSt.get, hn]
+    | fZ => simp [FSt.get, hz]
+    | fC => simp [FSt.get, hc]
+    | fV => simp [FSt.get, hv]
+  have hrdag : ∀ l ∈ i.rdL, a.get l = b.get l := by
+    intro l hl
+    apply hag
+    intro k hk
+    subst hk
+    rcases rd_mem i k hl with h | h
+    · exact hrd k h
+    · left; rw [h]; exact hW
+  have hall : ∀ l, (∀ k, l = Loc.mem k → A ≤ k ∨ k ∈ Dp ∨ k ∈ slotWr i) → (fstep i a).get l = (fstep i b).get l := by
+    intro l hl
+    by_cases hw : l ∈ i.wrL
+    · exact fstep_reads i hnb a b hrdag l hw
+    · rw [fstep_frame i hnb a l hw, fstep_frame i hnb b l hw]
+      apply hag
+      intro k hk
+      subst hk
+      rcases hl k rfl with h | h | h
+      · exact Or.inl h
+      · exact Or.inr h
+      · exact absurd (wr_mem i k h) hw
+  refine ⟨by rw [fstep_pc_nb i a hnb, fstep_pc_nb i b hnb, hpc], ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · funext x; exact hall (.reg x) (fun k hk => by cases hk)
+  · have := hall .fN (fun k hk => by cases hk); simp only [FSt.get] at this
+    by_cases h1 : (fstep i a).n <;> by_cases h2 : (fstep i b).n <;> simp_all
+  · have := hall .fZ (fun k hk => by cases hk); simp only [FSt.get] at this
+    by_cases h1 : (fstep i a).z <;> by_cases h2 : (fstep i b).z <;> simp_all
+  · have := hall .fC (fun k hk => by cases hk); simp only [FSt.get] at this
+    by_cases h1 : (fstep i a).c <;> by_cases h2 : (fstep i b).c <;> simp_all
+  · have := hall .fV (fun k hk => by cases hk); simp only [FSt.get] at this
+    by_cases h1 : (fstep i a).v <;> by_cases h2 : (fstep i b).v <;> simp_all
+  · intro k hk
+    have := hall (.mem k) (fun k' hk' => by
+      injection hk' with e; subst e
+      rcases hk with h | h
+      · exact Or.inl h
+      · rcases hwr k h with h' | h'
+        · exact Or.inr (Or.inl h')
+        · exact Or.inr (Or.inr h'))
+    simpa [FSt.get] using this
+
+theorem holds_eq (c : FCond) (a b : FSt) (hn : a.n = b.n) (hz : a.z = b.z) (hc : a.c = b.c) (hv : a.v = b.v) :
+    c.holds a = c.holds b := by
+  cases c <;> simp [FCond.holds, hn, hz, hc, hv]
+
+theorem lstep_DA (A : Nat) (hW : A ≤ WORLD) (P : List Item) (D : List (List Nat)) (hD : DAok A P D)
+    (hnb : ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → i.nb = true)
+    (a b : FSt) (h : DInv A P D a b) (hlt : a.pc < P.length) : DInv A P D (lstep P a) (lstep P b) := by
+  obtain ⟨hpc, hr, hn, hz, hc, hv, hm⟩ := h
+  have hmin : min a.pc P.length = a.pc := Nat.min_eq_left (by omega)
+  rw [hmin] at hm
+  obtain ⟨it, hit⟩ : ∃ it, P[a.pc]? = some it := ⟨P[a.pc], by simp [hlt]⟩
+  obtain ⟨hrd, hsu⟩ := hD.2 a.pc it hit
+  have hit' : P[b.pc]? = some it := by rw [← hpc]; exact hit
+  -- 項目が命令でないとき、`pc` を `t` にしただけの 2 状態は関係を保つ
+  have fin : ∀ t, t ∈ succs P a.pc it → itemWr it = [] →
+      DInv A P D { a with pc := t } { b with pc := t } := by
+    intro t ht hw
+    refine ⟨rfl, hr, hn, hz, hc, hv, fun k hk => ?_⟩
+    rcases hk with hk | hk
+    · exact hm k (Or.inl hk)
+    · rcases hsu t ht k hk with h1 | h1
+      · exact hm k (Or.inr h1)
+      · rw [hw] at h1; cases h1
+  cases it with
+  | ins i =>
+    have hnbi := hnb a.pc i hit
+    simp only [lstep, hit, hit']
+    have hsu1 := hsu (a.pc + 1) (by simp [succs])
+    have hf := fstep_DA A hW i hnbi (D.getD a.pc []) (D.getD (min (a.pc + 1) P.length) [])
+      (fun k hk => hrd k hk) (fun k hk => by simpa [itemWr] using hsu1 k hk) a b hpc hr hn hz hc hv hm
+    obtain ⟨f1, f2, f3, f4, f5, f6, f7⟩ := hf
+    refine ⟨f1, f2, f3, f4, f5, f6, fun k hk => ?_⟩
+    have e : (fstep i a).pc = a.pc + 1 := fstep_pc_nb i a hnbi
+    rw [e] at hk
+    exact f7 k hk
+  | lab l => simp only [lstep, hit, hit']; rw [← hpc]; exact fin _ (by simp [succs]) rfl
+  | bL l => simp only [lstep, hit, hit']; exact fin _ (by simp [succs]) rfl
+  | bcL c l =>
+    simp only [lstep, hit, hit', ← holds_eq c a b hn hz hc hv]
+    rw [← hpc]
+    split
+    · exact fin _ (by simp [succs]) rfl
+    · exact fin _ (by simp [succs]) rfl
+  | tbzL nz r bt l =>
+    have e : b.r r = a.r r := by rw [hr]
+    simp only [lstep, hit, hit', e]
+    rw [← hpc]
+    split
+    · exact fin _ (by simp [succs]) rfl
+    · exact fin _ (by simp [succs]) rfl
+  | cbzL nz r l =>
+    have e : b.r r = a.r r := by rw [hr]
+    simp only [lstep, hit, hit', e]
+    rw [← hpc]
+    split
+    · exact fin _ (by simp [succs]) rfl
+    · exact fin _ (by simp [succs]) rfl
+
+/-- 確定代入の証明書があれば、局所の初期値だけが違う 2 つの始状態からの実行は、止まり方が同じで、
+終わりの状態は レジスタ・旗・`pc`・引数・出口の書き済みの番号で等しい -/
+theorem Halts_DA (A : Nat) (hW : A ≤ WORLD) (P : List Item) (D : List (List Nat)) (hD : DAok A P D)
+    (hnb : ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → i.nb = true) {a g : FSt} (hh : Halts P a g) :
+    ∀ b, DInv A P D a b → ∃ g', Halts P b g' ∧ DInv A P D g g' := by
+  induction hh with
+  | stop f h => intro b hb; exact ⟨b, Halts.stop b (by rw [← hb.1]; exact h), hb⟩
+  | step f f2 h _ ih =>
+    intro b hb
+    obtain ⟨g', hg', hE⟩ := ih (lstep P b) (lstep_DA A hW P D hD hnb f b hb h)
+    exact ⟨g', Halts.step b g' (by rw [← hb.1]; exact h) hg', hE⟩
+
+theorem Halts_exit (P : List Item) {a g : FSt} (hh : Halts P a g) : P.length ≤ g.pc := by
+  induction hh with
+  | stop f h => exact h
+  | step f f2 h _ ih => exact ih
+
+/-- `promote_real_ev` の、後の列 `Q` の始状態の局所スロットが前と違ってよい版(確定代入の証明書 `DQ` つき)。
+後の抽象の始状態 `fb` は、`f` と レジスタ・旗・`pc` が `x29`・`sp` を除いて等しく、引数が等しい(局所は何でもよい)。
+結論の記憶の一致は、引数と `Q` の出口で書き済みの番号に限る。 -/
+theorem promote_real_ev_da (A sp1 Fa Fb : Nat) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1) (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (hspP : SP P) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (p : Nat) (i : FI), Q[p]? = some (Item.ins i) → i.nb = true)
+    (f g : FSt) (hh : Halts P f g) (hf : f.pc = 0) (fa fb : FSt) (hEa : Ev f fa)
+    (hbpc : fb.pc = f.pc) (hbr : ∀ x, x ≠ 29 → x ≠ 31 → f.r x = fb.r x)
+    (hbn : f.n = fb.n) (hbz : f.z = fb.z) (hbc : f.c = fb.c) (hbv : f.v = fb.v) (hbm : ∀ k, A ≤ k → f.m k = fb.m k)
+    (sa sb : FSt) (ha29 : (sa.r 29).toNat = sp1 - Fa) (hb29 : (sb.r 29).toNat = sp1 - Fb)
+    (hfa : AbsEq A Fa fa (toAbs A sp1 Fa sa)) (hfb : AbsEq A Fb fb (toAbs A sp1 Fb sb)) :
+    ∃ ta tb, RHalts A sp1 Fa P sa ta ∧ RHalts A sp1 Fb Q sb tb ∧
+      ta.pc = tb.pc ∧
+      (∀ x, x ≠ 29 → x ≠ 31 → Fresh ws (.reg x) = true → ta.r x = tb.r x) ∧
+      (∀ n, (n < Fa ∨ A ≤ n) → (n < Fb ∨ A ≤ n) → (A ≤ n ∨ n ∈ DQ.getD Q.length []) → Fresh ws (.mem n) = true →
+        ta.m (view A sp1 Fa n) = tb.m (view A sp1 Fb n)) ∧
+      (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → ta.r w.r = tb.r w.r) := by
+  obtain ⟨g', hg', hpc, hfresh, hexit⟩ := promote_valid ws P Q hok f g hh hf
+  obtain ⟨ga, hga, hEga⟩ := Halts_Ev P hspP hh fa hEa
+  -- 後の列: まず `x29`・`sp` を `fb` のものに(`Ev`)、次に局所の記憶を `fb` のものに(`DInv`)
+  let f' : FSt := { f with r := fb.r }
+  have hEf' : Ev f f' := ⟨rfl, fun x h1 h2 => hbr x h1 h2, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨g1, hg1, hEg1⟩ := Halts_Ev Q hspQ hg' f' hEf'
+  have hinv : DInv A Q DQ f' fb := by
+    refine ⟨by simp [f', hbpc], rfl, hbn, hbz, hbc, hbv, fun k hk => ?_⟩
+    have : min f'.pc Q.length = 0 := by simp [f', hf]
+    rw [this, hDQ0] at hk
+    rcases hk with hk | hk
+    · exact hbm k hk
+    · cases hk
+  obtain ⟨gb, hgb, hDg⟩ := Halts_DA A hW Q DQ hDQ hnbQ hg1 fb hinv
+  obtain ⟨ta, hta, hta'⟩ := halts_real A sp1 Fa hFa hAa hW P hvP fa ga hga sa ha29 hfa
+  obtain ⟨tb, htb, htb'⟩ := halts_real A sp1 Fb hFb hAb hW Q hvQ fb gb hgb sb hb29 hfb
+  have hex : Q.length ≤ g1.pc := Halts_exit Q hg1
+  have hminq : min g1.pc Q.length = Q.length := Nat.min_eq_right hex
+  refine ⟨ta, tb, hta, htb, ?_, ?_, ?_, ?_⟩
+  · have h1 : ga.pc = ta.pc := hta'.1
+    have h2 : gb.pc = tb.pc := htb'.1
+    have e1 : g.pc = ga.pc := hEga.1
+    have e2 : g'.pc = g1.pc := hEg1.1
+    have e3 : g1.pc = gb.pc := hDg.1
+    omega
+  · intro x h29 h31 hx
+    have := hfresh (.reg x) hx
+    have h1 : ga.r x = ta.r x := congrFun hta'.2.1 x
+    have h2 : gb.r x = tb.r x := congrFun htb'.2.1 x
+    have e1 : g.r x = ga.r x := hEga.2.1 x h29 h31
+    have e2 : g'.r x = g1.r x := hEg1.2.1 x h29 h31
+    have e3 : g1.r x = gb.r x := congrFun hDg.2.1 x
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact this
+  · intro n hna hnb hq hx
+    have := hfresh (.mem n) hx
+    have h1 : ga.m n = ta.m (view A sp1 Fa n) := hta'.2.2.2.2.2.2 n hna
+    have h2 : gb.m n = tb.m (view A sp1 Fb n) := htb'.2.2.2.2.2.2 n hnb
+    have e1 : g.m = ga.m := hEga.2.2.2.2.2.2
+    have e2 : g'.m = g1.m := hEg1.2.2.2.2.2.2
+    have e3 : g1.m n = gb.m n := hDg.2.2.2.2.2.2 n (by rw [hminq]; exact hq)
+    simp only [FSt.get] at this
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact this
+  · intro hp w hw hE
+    have h1 : ga.r w.r = ta.r w.r := congrFun hta'.2.1 w.r
+    have h2 : gb.r w.r = tb.r w.r := congrFun htb'.2.1 w.r
+    have e1 : g.r w.r = ga.r w.r := hEga.2.1 w.r (hws w hw).1 (hws w hw).2
+    have e2 : g'.r w.r = g1.r w.r := hEg1.2.1 w.r (hws w hw).1 (hws w hw).2
+    have e3 : g1.r w.r = gb.r w.r := congrFun hDg.2.1 w.r
+    rw [← h1, ← h2, ← e1, ← e3, ← e2]; exact hexit hp w hw hE
+
+def daCheck (A : Nat) (P : List Item) (D : List (List Nat)) : Bool :=
+  (D.length == P.length + 1) && (List.range P.length).all fun p =>
+    match P[p]? with
+    | none => true
+    | some it =>
+      (itemRd it).all (fun k => decide (A ≤ k) || (D.getD p []).contains k) &&
+      (succs P p it).all fun t => (D.getD (min t P.length) []).all fun k => (D.getD p []).contains k || (itemWr it).contains k
+
+theorem daCheck_sound (A : Nat) (P : List Item) (D : List (List Nat)) (h : daCheck A P D = true) : DAok A P D := by
+  simp only [daCheck, Bool.and_eq_true, beq_iff_eq] at h
+  refine ⟨h.1, fun p it hp => ?_⟩
+  have hlt : p < P.length := (List.getElem?_eq_some_iff.mp hp).1
+  have := List.all_eq_true.mp h.2 p (List.mem_range.mpr hlt)
+  rw [hp] at this
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.contains_iff_mem] at this
+  exact ⟨fun k hk => this.1 k hk, fun t ht k hk => by
+    rcases this.2 t ht k hk with h1 | h1
+    · exact Or.inl h1
+    · exact Or.inr h1⟩
+
 end SirZStkArg

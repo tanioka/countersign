@@ -516,6 +516,39 @@ def sp_safe(ops):
         elif o.kind in ("tbzL", "cbzL") and o.r in (29, 31): return False
     return True
 
+def da_cert(ops, A):
+    """確定代入の証明書: `pc` ごとの「必ず書き済みの局所スロット」(前向きの必ず解析の最大不動点)。長さ len+1(最後が出口)。
+    局所(番号 < A)を読む `ldr` が、書き済みでないかもしれなければ None(初期値のごみを読みうる)"""
+    n = len(ops)
+    lab = {}
+    for i, o in enumerate(ops):
+        if o.kind == "lab": lab.setdefault(o.n, i)
+    def succ(p, o):
+        if o.kind in ("ins", "lab"): return [p + 1]
+        t = lab.get(o.n, n)
+        return [t] if o.kind == "bL" else [p + 1, t]
+    def rd(o):
+        m = re.match(r"FI\.ldr (\d+) (\d+)$", o.fi) if o.kind == "ins" else None
+        return int(m.group(2)) if m else None
+    def wr(o):
+        m = re.match(r"FI\.str (\d+) (\d+)$", o.fi) if o.kind == "ins" else None
+        return int(m.group(2)) if m else None
+    allk = frozenset(wr(o) for o in ops if wr(o) is not None)
+    D = [allk] * (n + 1); D[0] = frozenset()
+    changed = True
+    while changed:
+        changed = False
+        for p, o in enumerate(ops):
+            out = D[p] | ({wr(o)} if wr(o) is not None else set())
+            for t in succ(p, o):
+                t = min(t, n)
+                if t != 0 and not D[t] <= out:
+                    D[t] = D[t] & out; changed = True
+    for p, o in enumerate(ops):
+        k = rd(o)
+        if k is not None and k < A and k not in D[p]: return None
+    return [sorted(d) for d in D]
+
 def lean_list(ops, ins_only=False):
     return "[" + ", ".join(("(%s)" % o.fi) if ins_only else "(%s)" % lean_item(o) for o in ops) + "]"
 
@@ -973,7 +1006,9 @@ def promote_body(xa, xb, Fa, Fb, full=True):
         return "[" + ", ".join("(%d, %d)" % tuple(r) for r in out) + "]"
     wl = ", ".join("⟨%d, %d, %s, %s, %s, %s⟩" % (k, r, RG(S[(k, r)]), RG(M[k]), RG(E[r]), L(webs.get((k, r), ()))) for (k, r) in sorted(allw))
     if full and not (sp_safe(P) and sp_safe(Q)): return [], "x29・sp を読む命令(`mov x, sp` など)がある: 枠の大きさが前後で違う実機の定理(SP)の対象外"
-    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true ∧ spCheck P = true ∧ spCheck Q = true" % (ARGBASE, Fb, ARGBASE, Fb)) if full else "")
+    DQ = da_cert(Q, ARGBASE) if full else None
+    if full and DQ is None: return [], "初期化前かもしれない局所スロットを読む(確定代入を示せない): 枠の大きさが前後で違う実機の定理の対象外"
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; let DQ : List (List Nat) := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), str(DQ).replace("frozenset", "") if DQ is not None else "[]", (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true ∧ spCheck P = true ∧ spCheck Q = true ∧ daCheck %d Q DQ = true ∧ DQ.getD 0 [] = []" % (ARGBASE, Fb, ARGBASE, Fb, ARGBASE)) if full else "")
     if not full: return [stmt], None
     st, why = validate_function(A0, A, 10 ** 9, 10 ** 9 + 16)   # 行は正規化済みなので枠の補正は不要(大きな値で補正を無効にし、Fa ≠ Fb で promote の分解を使う)。 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
     if why: return [], "保存・復元を足す操作を検査できない: %s" % why
