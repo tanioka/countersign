@@ -498,3 +498,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `hX_leaf`・`hIB_path`・`hnb_leaf`: 呼び先がすべて `fcode`(葉)で本体の後ろ(`p.size < tgt f`)に置かれた本体では、`no_back` の仮定がすべて成り立ち、`callContract_pathreach` の `hnb`(入口から着く道の上で本体の位置は戻らない)が出る。引数の値には依らない。
 
 これで残るのは、引数コード(`compileS2`)の出口の項(`hsite` の `sa`: 位置 `j` で引数が符号化された値)を `CompOk` の結論と最初に着く道から出すことと、本体が先頭にない場合(位置のずらし)。
+
+### B2 の残り: 呼びの位置の引数(`hsite` の `sa`)の設計メモ
+
+`callContract_pathreach` が要る「到達可能な呼び点 `j`(`p[j] = call id`)で、引数レジスタ x0〜x(ar-1) が符号化された値 `vs`」は、実際のコードでは `siteTail`(`tailIL` ++ `bl` ++ …)の先頭 `tailIL` が作る。したがって取り出すべき状態は「`tailIL` を走り終えた、`bl` の位置の状態」で、`compileS2` の入れ子の部分式の走りの途中にある。
+- いまの `CompOk` は最後の状態だけを言う。必要なのは強化版 `CompOkS`: 部分式 `e` の列 `[a, a+|e|)` について、`CompOk` の結論に加えて、`e` の中の各呼び `call f as`(列の位置 `j`、`Path` で最初に着く)について、その位置に着く状態 `sa`(入口 `s` から `RunIn [a, a+|e|)` で着く)が、引数レジスタ x0〜x(ar-1) = `encode (sem2 as[k])`(`ar f = |as|`)を持つ、を言うこと。
+- `compileS2_ok` の帰納法(`neg`・`op2_simple`・`op2_gen`・`cmp2`・`call1`・`call2` と、その補助 `prep2_ok`・`argPh_ok`・`callEnd_ok`・`tail_okL`)のすべての場合で、部分式の `CompOkS` から親の `CompOkS` を作る(位置は `a` からのずれ、状態は前の部分式の出口)。呼びの位置の引数は `callEnd_ok` の `tail_okL` の結論 `A` から出る。
+- これと `fcode_runIn_any`(呼び先が戻る)、`hnb_leaf`(後戻りしない)を合わせると、`hsite` の引数の項が `reach_args_path` で全到達状態に広がる。
+- 本体が先頭にない場合(位置のずらし)は `Embed` を `P2[off + j]` に一般化し、`Path`/`RunIn` の位置を `off` だけずらす。呼びの位置の `Path` の `n`(本体の終わり)も `off + p.size` になる。
