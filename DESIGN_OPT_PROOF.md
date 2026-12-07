@@ -466,3 +466,10 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `StableR P2 j K`: 位置 `j` に戻って来ても x0〜x(K-1) は変わらない。`reach_args_at_site`: 引数を作るコードが位置 `j` に着いた状態(引数が `vals`)と `StableR` があれば、到達可能な `pc = j` のすべての状態で引数レジスタは `vals`(最初に着く状態の一意性 `Path.det` による)。
 - `callContract_reach`: 呼び点ごとの仮定 `hsite`(引数 `vs`・`InR`・引数コードの到達・`StableR`・呼び先の契約)から、到達可能な状態を `Inv` とする `CallContract (kapPhi Φ ar)` を作る。復号した引数リストが `vs` に一致することは `decode_encode` と `List.ext_getElem`。
 - まだ残る: `hsite` の各項を実関数の `CompOk` の結論・呼び先の `call1_ok` の `hcall` から出すこと、`StableR`/`Stable` を fcode の形から示すこと、オフセット 0 でない本体、B3(out/stk と x29 鎖)。
+
+### B2 の進み 11: 呼び先の走りは自分の範囲の中だけ(`SirZCallH.lean`)
+
+- `Steps2` は「着く」だけで、呼び先の走りが本体の終わり `p.size` を途中で踏まないことは言えなかった(`CallContract` が要る「最初に着く」)。そこで `RunIn P lo hi s t`(`t` の手前の状態の `pc` がすべて `[lo, hi)`)を導入: `trans`・`mono`・`embed`(呼びのない列の埋め込み)・`toPath`(範囲の外の番地 `n` について `Path P n`)。
+- `fcode_runIn`: `fcode_ok_at` と同じ結論に、走りが `[a, a+|fcode|)` の中という `RunIn` を足した版(最後の `ret` の手前まで範囲の中)。`fcode_path`: 範囲の外の番地について最初に着く道。
+- `callContract_reach_path`: `callContract_reach` の呼び先の契約を `Path` の形で受ける版(`hcall` の「着く」から出口の一意性の言い足しが要らない)。
+- まだ残る: `StableR`(呼び点に戻らない)の fcode の形からの証明、`hsite` の引数コードの項(`CompOk` の結論の使い方)、本体が先頭にない場合、B3。
