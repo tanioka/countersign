@@ -481,3 +481,9 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - 仮定として残る: 呼び先の配置(範囲が `p.size+1` 以降)、`Inv` の閉じ方、引数コードの出口が `p.size` に着く前の道であること。次は `real_call_body_returns_reach` を `Path` 版の到達可能性で言い直すこと。
 
 `SirZCallI` の続き: `real_call_body_returns_path`(`Inv` を「入口から `p.size` の手前まで最初に着く道で着く状態」にした本体の橋。`Stable` が要らない)と `callContract_pathreach`(`StableR` の代わりに `no_back` の結論 `hnb` を使って、呼び点ごとの仮定 `hsite` から `CallContract (kapPhi Φ ar)` を作る)。残る仮定: `hnb`(`no_back` の `hX`/`hIB` を満たすこと = 呼び先の配置と範囲)、`hsite` の引数コード・呼び先の契約の項を `CompOk` と `call1_ok` から出すこと。
+
+### B2 の進み 13: 呼び先が `fcode` のときの呼び先の項(`SirZCallJ.lean`)と、まだ閉じていない円
+
+- `callee_leaf_path`: `hcall_leaf` の `Path` 版。呼びの位置 `j` の `bl t`(飛び先 `tgt f`)で入り `fcode` を走って `j+1` に戻る。走りは `fcode` の範囲の中なので、範囲の外の番地 `pn`(本体の終わり)を踏まない最初に着く道(配置の仮定: `∀ f, pn < tgt f`)。結論の `x0 = encode (leafΦ body f vs)`、`m` は呼ぶ前のまま。`callContract_pathreach` の `hsite` の呼び先の項に、そのまま使える。
+- **まだ閉じていない円(正直に)**: `no_back` の `hX`(呼び先が範囲の中を走って戻る)は、呼びの位置の状態で引数が符号化された値のときにしか `fcode_path` から出ない。ところが引数が符号化された値であること(`reach_args_path`)は `no_back` から出る。到達した状態すべてで引数が正しい、を言うには次のどちらかが要る: (a) 呼び先の走りがレジスタのごみに依らず範囲の中で戻ること(`compileS` の出力の分岐がすべて前向きという構造の補題。`compileS` の尾 `tplW`/`cmpTail`/`opB` ごとの場合分けで長い)、または (b) 引数コード(`compileS2`)の走りが自分の範囲 `[a, j)` の中という `RunIn` 版の `CompOk`(`fcode_runIn` と同様の拡張)で、最初に着く状態が `sa` だと言うこと。いずれも未了。
+- 本体が先頭にない場合(位置のずらし)も未了。
