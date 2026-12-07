@@ -506,3 +506,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `compileS2_ok` の帰納法(`neg`・`op2_simple`・`op2_gen`・`cmp2`・`call1`・`call2` と、その補助 `prep2_ok`・`argPh_ok`・`callEnd_ok`・`tail_okL`)のすべての場合で、部分式の `CompOkS` から親の `CompOkS` を作る(位置は `a` からのずれ、状態は前の部分式の出口)。呼びの位置の引数は `callEnd_ok` の `tail_okL` の結論 `A` から出る。
 - これと `fcode_runIn_any`(呼び先が戻る)、`hnb_leaf`(後戻りしない)を合わせると、`hsite` の引数の項が `reach_args_path` で全到達状態に広がる。
 - 本体が先頭にない場合(位置のずらし)は `Embed` を `P2[off + j]` に一般化し、`Path`/`RunIn` の位置を `off` だけずらす。呼びの位置の `Path` の `n`(本体の終わり)も `off + p.size` になる。
+
+**精密化(呼びの位置の引数 `CompOkS` の主張の形)**: 呼びの位置を列挙するのは `compileS2` の入れ子(`PL`/`PR`・`lateN`・位置のずれ)で煩雑なので、`Steps2` の決定性から「走りの途中の状態」で言う。
+
+> `SitesOk e a d` := `CompOk` の前提のもとで、出口 `s'`(`CompOk` が作る)と、`Steps2 P s c ∧ Steps2 P c s'` かつ `a ≤ c.pc < a + |code|` かつ `P[c.pc]? = some (.bl t)` を満たす任意の `c` について、`∃ f vs, (tgt f : Int) = c.pc + t ∧ vs.length = ar f ∧ (∀ v ∈ vs, ∃ z, v = some z) ∧ (∀ k < ar f, c.r k = encode vs[k]) ∧ Dom f vs`。
+
+- 合成は `Steps2.cmp`(同じ状態から出る 2 つの走りは一方が他方の先、決定性)で足りる: 親の走りが `s → s1 → s'` なら、途中の `c` は `s1` の手前か先。手前は子 1 の `SitesOk`、先は子 2 の `SitesOk`(子 2 の入口は `s1`)。呼び自身の節では、引数の相(`argPh_ok`)・尾 `tailIL`(`tail_okL` の `A`)・`bl` の位置の 3 つに分かれる。
+- 呼び先の走りの途中の状態は範囲 `[a, a+|code|)` の外(呼び先の契約を `RunIn`(呼び先の範囲 `[tgt f, tgt f + |fcode|)`、本体の範囲と交わらない)で受ける)なので、`bl` の位置の `c` は呼びの尾の `bl` 自身。
+- これが取れれば、`hsite` の `sa` は「`pc = j` の最初の状態」(`steps2_first_hit`)とその前の `Steps2` から作れ、`Path`(本体の終わりの手前)への変換は `SitesOk` の「途中の `c`」が出口 `s'` の手前にあることから出る。
