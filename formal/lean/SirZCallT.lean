@@ -86,17 +86,17 @@ theorem leave_stkrel (A F F0 : Nat) (Fs : List Nat) (m0 : Nat → SirZAsm.W) (l0
   · intro k hk; rw [hm, h29]; exact h4 k hk
   · rw [hm, h29]; exact h5
 
-/-- **本体を走ったあとの出口**: 入口 `prologue F e` のあと本体が `sp1`(入口の `sp`)以上の番地を変えず、保存領域 `[x29']`・`[x29'+8]`
+/-- **本体を走ったあとの出口**: 入口 `prologue F e` のあと本体が `T`(`sp1 ≤ T ≤ 呼ぶ側の x29`)以上の番地を変えず、保存領域 `[x29']`・`[x29'+8]`
 と `x29` を保ったまま状態 `t` に着いたなら、`epilogue F t` は呼ぶ側の `x29`・`x30 = s.lr`・局所 `s.m` を戻し、残りの鎖は `stk` と合う。 -/
 theorem body_leave_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → SirZAsm.W) × Nat)) (s : St) (e t : FSt)
     (hF : F ≤ (e.r 31).toNat) (hF0A : F0 ≤ A)
-    (hsp : (e.r 31).toNat ≤ (e.r 29).toNat)
+    (T : Nat) (hT : (e.r 31).toNat ≤ T) (hsp : T ≤ (e.r 29).toNat)
     (hlr : e.r 30 = BitVec.ofNat 64 s.lr)
     (hloc : ∀ k < F0, e.m ((e.r 29).toNat + k) = s.m k)
     (hSR : StkRel A e.m (e.r 29).toNat Fs stk)
     (ht29 : t.r 29 = (prologue F e).r 29)
     (htm0 : t.m ((e.r 31).toNat - F) = e.r 29) (htm8 : t.m ((e.r 31).toNat - F + 8) = e.r 30)
-    (htabove : ∀ a, (e.r 31).toNat ≤ a → t.m a = e.m a) (hF16 : 16 ≤ F) :
+    (htabove : ∀ a, T ≤ a → t.m a = e.m a) (hF16 : 16 ≤ F) :
     (epilogue F t).r 29 = e.r 29 ∧ (epilogue F t).r 30 = BitVec.ofNat 64 s.lr ∧
     (∀ k < F0, t.m ((e.r 29).toNat + k) = s.m k) ∧ StkRel A t.m (e.r 29).toNat Fs stk := by
   have hsep : ((e.r 31).toNat - F) + 16 ≤ (e.r 29).toNat := by omega
@@ -115,7 +115,7 @@ theorem body_leave_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → S
       have := hloc k hk
       exact this
     · rw [htm0]
-      exact StkRel_congr A e.m t.m (e.r 31).toNat (fun a ha => htabove a ha) Fs stk _ hsp hSR
+      exact StkRel_congr A e.m t.m T (fun a ha => htabove a ha) Fs stk _ hsp hSR
   obtain ⟨b1, b2, b3, b4⟩ := leave_stkrel A F F0 Fs s.m s.lr stk t hT
   have h29 : (epilogue F t).r 29 = e.r 29 := by
     simp only [epilogue, if_true, ht29']; rw [htm0]
@@ -125,5 +125,98 @@ theorem body_leave_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → S
     rw [h29, b2] at this; exact this
   · have := b4
     rw [h29, b2] at this; exact this
+
+/-! ## 本体の書き込みの範囲(`WORLD` の番地まで)
+
+実機の 1 命令が書く番地は、局所の枠(`sp1` 未満)・積んだ引数のスロット(`sp1 + (n - A)`)・世界の枠(`sp1 + (WORLD - A)`)のどれか。
+スロットの番号が `WORLD` 以下なら、`T = sp1 + (WORLD - A) + 1` 以上の番地は変わらない。 -/
+
+/-- 書くスロットの番号が `WORLD` 以下 -/
+def inW : FI → Prop
+  | .str _ n => n ≤ WORLD
+  | _ => True
+
+theorem rfi_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (i : FI) (hn : inW i) (hs : slotsOK A F i)
+    (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) (a : Nat) (ha : sp1 + (WORLD - A) + 1 ≤ a) :
+    (rfi A sp1 F i s).m a = s.m a := by
+  by_cases hp : pureI i = true
+  · rw [rfi_pure A sp1 F i hp, fstep_pure_keep i hp]
+  · cases i with
+    | ldr d n => rfl
+    | str x n =>
+      have hn' : n ≤ WORLD := hn
+      simp only [rfi, realStr, h29]
+      rw [if_neg]
+      have hs' : n < F ∨ A ≤ n := hs
+      unfold slotOff; split <;> omega
+    | pld d p sz => rfl
+    | pldx d p q sh sz => rfl
+    | pst v p sz =>
+      have hv : view A sp1 F WORLD = sp1 + (WORLD - A) := by unfold view; split <;> omega
+      simp only [rfi, realPst, hv]
+      rw [if_neg (by omega)]
+    | call id =>
+      have hv : view A sp1 F WORLD = sp1 + (WORLD - A) := by unfold view; split <;> omega
+      simp only [rfi, realCall, FSt.flagsSub, hv]
+      rw [if_neg (by omega)]
+    | _ => exact absurd (by simp [pureI]) hp
+
+def PW (P : List Item) : Prop := ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → inW i
+
+theorem rlstep_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P) (hw : PW P)
+    (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) (a : Nat) (ha : sp1 + (WORLD - A) + 1 ≤ a) :
+    (rlstep A sp1 F P s).m a = s.m a := by
+  unfold rlstep
+  cases hP : P[s.pc]? with
+  | none => have := (lstep_nonins P s s.m (fun i e => by rw [hP] at e; cases e)).2.1; simp only [hP]; rw [this]
+  | some it =>
+    cases it with
+    | ins i => simp only [hP]; exact rfi_above A sp1 F hF hA hW i (hw s.pc i hP) (hv s.pc i hP).1 s h29 a ha
+    | _ =>
+      have := (lstep_nonins P s s.m (fun i e => by rw [hP] at e; cases e)).2.1
+      simp only [hP]; rw [this]
+
+theorem RHalts_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P) (hw : PW P)
+    {s t : FSt} (hr : RHalts A sp1 F P s t) (h29 : (s.r 29).toNat = sp1 - F) (a : Nat) (ha : sp1 + (WORLD - A) + 1 ≤ a) :
+    t.m a = s.m a := by
+  induction hr with
+  | stop s _ => rfl
+  | step s t _ _ ih =>
+    have e29 := rlstep_r29 A sp1 F P hv s
+    rw [ih (by rw [e29]; exact h29), rlstep_above A sp1 F hF hA hW P hv hw s h29 a ha]
+
+/-- **実機の呼び先の本体の実行と鎖**: 入口 `prologue F e` から本体 `P` を実機で走らせて `t` に着いたなら、`epilogue F t` は呼ぶ側の `x29`・`x30 = s.lr`・
+局所 `s.m` を戻し、残りの鎖は `stk` と合う。本体の書き込みが `T = sp1 + (WORLD - A) + 1` 未満に収まる(`PV`・`PS`・`PW`)ことと、`T ≤ 呼ぶ側の x29` が前提。 -/
+theorem real_body_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → SirZAsm.W) × Nat)) (s : St) (e t : FSt)
+    (P : List Item) (hv : PV A F P) (hps : PS P) (hw : PW P)
+    (hF16 : 16 ≤ F) (hF : F ≤ (e.r 31).toNat) (hFA : F ≤ A) (hW : A ≤ WORLD) (hF0A : F0 ≤ A)
+    (hsp : (e.r 31).toNat + (WORLD - A) + 1 ≤ (e.r 29).toNat)
+    (hlr : e.r 30 = BitVec.ofNat 64 s.lr)
+    (hloc : ∀ k < F0, e.m ((e.r 29).toNat + k) = s.m k)
+    (hSR : StkRel A e.m (e.r 29).toNat Fs stk)
+    (hr : RHalts A (e.r 31).toNat F P (prologue F e) t) :
+    (epilogue F t).r 29 = e.r 29 ∧ (epilogue F t).r 30 = BitVec.ofNat 64 s.lr ∧
+    (∀ k < F0, t.m ((e.r 29).toNat + k) = s.m k) ∧ StkRel A t.m (e.r 29).toNat Fs stk := by
+  have hx : ((prologue F e).r 29).toNat = (e.r 31).toNat - F := prologue_x29 F e hF
+  have h31 : ((e.r 31) - BitVec.ofNat 64 F).toNat = (e.r 31).toNat - F := by
+    have := prologue_x29 F e hF
+    simpa [prologue] using this
+  have hm0 : (prologue F e).m ((e.r 31).toNat - F) = e.r 29 := by
+    simp only [prologue, h31]; simp
+  have hm8 : (prologue F e).m ((e.r 31).toNat - F + 8) = e.r 30 := by
+    simp only [prologue, h31]
+    rw [if_neg (by omega)]; simp
+  have hI := RHalts_inv A (e.r 31).toNat F hF16 hF hFA hW P hv hps ((prologue F e).r 29) (e.r 29) (e.r 30) hx hr
+    ⟨rfl, by rw [hm0], by rw [hm8]⟩
+  obtain ⟨i29, i0, i1⟩ := hI
+  have hsame : ∀ a, (e.r 31).toNat - F + 16 ≤ a → (prologue F e).m a = e.m a := by
+    intro a ha
+    simp only [prologue, h31]
+    rw [if_neg (by omega), if_neg (by omega)]
+  exact body_leave_stkrel A F F0 Fs stk s e t hF hF0A ((e.r 31).toNat + (WORLD - A) + 1) (by omega) hsp hlr hloc hSR
+    i29 i0 i1
+    (fun a ha => by
+      rw [RHalts_above A (e.r 31).toNat F hF hFA hW P hv hw hr (by rw [hx]) a (by omega)]
+      exact hsame a (by omega)) hF16
 
 end SirZStk
