@@ -366,3 +366,30 @@ Python 側: `da_cert`(前向きの必ず解析の最大不動点)が `D` を作�
 
 `SP`(`x29`・`sp` を読む命令は `sp` だけを書く)を一般化して、`x29`・`sp` のほかに `pc` ごとの集合 `T` のレジスタも食い違ってよいとする関係 `EvT` を作った(`sp` を読んで `x8` に入れる命令は `x8` を `T` に入れ、呼びが `x0〜x18` を書いて `x8` が出ていく、という流れを許す)。`fstep_EvT`・`lstep_EvT`・`Halts_EvT`・検査関数 `tcCheck`(`tcCheck_sound`)・計算で証明書を作る `tcGen`・`promote_function_t` まで証明した。
 **ただし `mov x8, sp` の関数には効かなかった**: 実コードでは `x8` は呼びで上書きされる前に `str x8, [slot]` で局所スロットに保存され、後で引数として呼び先に渡る(引数領域へのポインタ)。つまり `sp` 相対の値が記憶と呼びの引数に流れ込む。これは枠の大きさで本当に値が変わるので、「値が食い違うレジスタ」では足りず、アドレスの値を「枠の基準からの差」として追う関係(`x29` 相対)が要る。`Python` の出力は `SP`(`spCheck`)のままとし、`mov x8, sp` の関数は対象外のまま。`EvT` の一式は将来のための一般化として残す。
+
+## 橋 (1) の設計: `I2` 層の実行を実機 `FSt` の実行に写す(2026-12-07)
+
+### 何が足りないか
+`site_ok`/`site_okS` の呼ばれる側の契約 `hF` は、スロット機械 `St`・`Steps2`(`I2` の層: `enter`/`leave`/`bl`/`ret`・`out`・積んだ枠 `stk`)の上で「`F` を返す」と言う。最適化の定理(`promote_function`)は実機 `FSt` の `RHalts`(`Item` のラベル付きプログラム、`prologue`/`epilogue`、`x29` 相対)の上で「前 `P` と後 `Q` が同じ」と言う。前 → 後の値の移しは済(`callee_transport`、#296)。残るのは `P`(コンパイル結果)の `St` 上の実行を `FSt` 上の実行に写すこと。
+
+### 分かったこと(設計の核)
+1. **呼び(`call id`)は `FSt` では解釈されない関数**: `fstep (.call id)` は `callmix id s`(`x0〜x7` と世界の枠の決まった混ぜ関数)で `x0〜x18`・旗・世界を書く。`F`(SIR の意味)は `FSt` のどこにも無い。よって「`P` が実機で `F` を返す」は、**呼びを含まない本体(葉)**にしか言えない。呼びを含む本体では、`St` 側の値の意味と `FSt` 側の `callmix` を結ぶ約束が別に要る。
+2. `St.m`(今の枠のスロット)と `FSt.m`(スロット番号の記憶)は `SirZF.Rel` で直に等しい(`s.m = f.m`)。`enter`/`leave` は本体の外(`prologue`/`epilogue` が実機側で担う)。本体 `I2.base i` の列は `emb : I → FI` で写る(`step_sim`・`steps_sim` は済、ただし `FI` の配列の `pc` 添字の上)。
+3. `FSt` の `Halts` は `Item` の列(ラベル `lab` が `pc` を 1 つ使い、分岐は `bcL`/`bL` がラベルを引く)の上。`steps_sim` は `FI` の配列(分岐は相対位置)の上。この 2 つの間の対応(ラベル化 `labelize`: 配列の位置 → `Item` の位置)が最初の欠け。
+
+### 段階
+- **B1(葉の本体、`call` を含まない)**:
+  1. `labelize : Array I → List Item`(分岐の飛び先にラベルを挿し、`bc c t` → `bcL c l`、`b t` → `bL l`)と、位置の対応 `pos : Nat → Nat`(配列の位置 → `Item` の位置)。
+  2. `lstep_labelize`: `Rel s f` かつ `f.pc = pos s.pc` のとき、`Item` の 1 歩 = `step` の 1 歩(ラベルを跨ぐ `pc` の進み方を含む)。
+  3. `halts_of_steps`: `Steps p s s'` なら `Halts (labelize p) f g` で `Rel s' g`(`steps_sim` の `Item` 版)。
+  4. 葉の `site_ok` の `hF`(本体 + `leave`/`ret`)を、`prologue`/`epilogue` と `toAbs` を通して `RHalts` に結ぶ: `halts_real` の逆向き(`St` の止まり → `Halts` → `RHalts`)と、`entry_out`(`out` = 呼び元の `[sp1 + j]`)で引数スロット `k ≥ A` を結ぶ。
+  5. 結論: 葉の関数 `P`(`PV`・`SP`・`DAok` を満たす)について、`hF` の形の契約が `Q`(最適化後)の実機の実行で成り立つ(`callee_transport` を使う)。
+- **B2(呼びを含む本体)**: `call` の解釈を引数にする。`fstep` の `call` を `callmix` 固定でなく、呼び先 `id` ごとの**託宣** `κ : Nat → FSt → W`(`x0〜x7` と世界だけに依存する、という性質つき)で一般化する。`promote_*` の定理は `callmix` を「`x0〜x7`・世界だけの関数」としてしか使わない(`hcm` の形)ので、`κ` の性質を仮定にして同じ証明が通る見込み。そのうえで `St` 側の `hF`(呼び先の `F`)を `κ` で解釈する対応(`κ id s` の `x0` = `encode (F …)`)を呼び出し点ごとの前提にする。これは `SirZStkArg`・`SirZProg`・`SirZPromote`・`SirZSwap` を巻き込む改修で、**B1 より大きい**。
+- **B3(`out` と積んだ枠)**: `hF` の呼び先が `out` から読む引数(`entry_out`)と、`stk`(呼び元の枠の保存)が `prologue`/`epilogue` の保存領域と合うこと。`stk` は実機では `x29` の鎖で、`epilogue_restores` が `x29`・`x30`・`sp` の復元を言う。
+
+### 順序の勧め
+B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で、`call` を含まないので `κ` の一般化なしに「`P` が `F` を返す」が `FSt` 上で言える。B2 は B1 の後、`call` を含む関数(再帰・連鎖)の側を実機に持ち上げるときに行う。
+
+### 限界(今の時点で言えないこと)
+- 呼びを含む本体の `St` 上の値(`F`)と最適化の実機上の同値は、B2 まで**別々の定理**で、1 つの定理にはつながっていない。
+- 「`St` の `enter`/`leave` が実機の `prologue`/`epilogue` と同じ振る舞い」(`x29`・`x30` の鎖)は `epilogue_restores` が個々に言うだけで、`stk` との対応としては未了(B3)。
