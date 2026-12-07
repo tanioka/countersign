@@ -393,3 +393,6 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### 限界(今の時点で言えないこと)
 - 呼びを含む本体の `St` 上の値(`F`)と最適化の実機上の同値は、B2 まで**別々の定理**で、1 つの定理にはつながっていない。
 - 「`St` の `enter`/`leave` が実機の `prologue`/`epilogue` と同じ振る舞い」(`x29`・`x30` の鎖)は `epilogue_restores` が個々に言うだけで、`stk` との対応としては未了(B3)。
+
+### B1 の進み(2026-12-07): `SirZBody.lean`
+`labelize`(位置 `i` → `Item` の位置 `2i` のラベルと `2i+1` の命令、分岐は `bcL`/`bL`)、`lfrom_lab`/`lfrom_ins`/`lfrom_findIdx`(位置とラベルの引き)、`nb_sim`(分岐でない命令)、`sim_one`(ラベルと命令の 2 歩 = `step` の 1 歩、分岐を含む)、`sim_steps`、`body_halts`: `I` の列 `p` の `Steps p s s'`(`p.size ≤ s'.pc`)は `Halts (labelize p) f g` に写り、レジスタ・枠・旗が合う(`RelX`)。公理は標準の 3 つ、`sorry` 無し。未了: 4.(`prologue`/`epilogue`・`toAbs`・`entry_out` を通して `hF` の形の契約を実機の `RHalts` に結ぶ)と 5.(最適化後 `Q` の契約)。
