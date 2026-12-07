@@ -433,3 +433,10 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 残: (1) `CalleeRun` の連なりとしての本物の `I2` の実行 → `StepsN`(`bl` 〜 `ret` の位置の対応)、(2) 証明書 `D` を Python が出して `DAC` を `decide +kernel` で検査、(3) `body_haltsGC` と合わせた最終の定理。
 
 `dacb`/`dacb_sound`/`autoD`/`dacFinalb`(`SirZCallD.lean`): 生存解析の検査器と証明書の自動生成(前向きだけの分岐)。`test_sirzasm_compile.py` が `compileS2` の出力(呼びを含む式)を `IC` に直し(`toIC`)、`dacFinalb` を `decide +kernel` で検査する(`SIRZ_OLEAN` のとき)。負例(呼びの後に x1 を読む列)は偽になる。
+
+### B2 の進み 5(`SirZCallE.lean`: 呼びを含む本体の橋の完成)
+
+- (b) `call_body_returns`: ごみを選べる実行 `StepsN κ p s s2` が `x0 = v` で止まり、`DAC`(最後に x0)なら、ラベル付け `P` の神託つき忠実実行 `HaltsK κ P` が止まり `x0 = v`(`stepsN_to_IC` + `body_haltsGC`)。
+- (a) `real_run_collapse`: `Embed`(本体が `P2` の先頭に入る)・`Fwd`(分岐は前向き)・`CallContract`(`bl` から入ると戻り先に `x0 = κ`・枠不変で戻る)の下で、本物の `I2` の実行と `StepsN` が同時にできる。
+- 合わせた `real_call_body_returns`: `CompOk` の結論の形(入口から出口まで走って `x0 = v`)から、忠実機械の `x0 = v`。
+- **隙間(正直に)**: `hdet`(出口の一意性: 本物の実行が本体を抜ける状態の `x0` は 1 つ)は仮定のまま。本体のあとのコードが本体の出口へ戻って来ないこと(`bk` の無い直線の出口)から出るはずだが、まだ示していない。`CallContract` の中身(各呼び先の `CalleeRun`)は個々の関数ごとに `call1_ok` の `hcall` から作る。`Embed` は先頭 0 番から(途中からは `Steps2.embed` 型のずらしが要る)。
