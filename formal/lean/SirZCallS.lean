@@ -797,4 +797,80 @@ theorem body_bridge_rec (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : N
   exact real_call_body_returns_path (kapPhi Φ ar) ar h8 (kapPhi_argDepA _ _) P2 p hE hF s0 hC P hlab D hD hD0 hs0
     (encode (sem2 Φ ρ e)) s' ⟨hpg.toPath, hpc, hr0⟩ f hrel hf0
 
+/-- 燃料つきの関数の表: `k` 段まで展開(燃料が尽きたら `none`) -/
+def PhiF (body : Nat → SirZAsm.E) : Nat → Nat → List (Option Int) → Option Int
+  | 0 => fun _ _ => none
+  | k + 1 => fun f vs => sem2 (PhiF body k) (envOf vs) (body f)
+
+/-- 尺度 `μ` で燃料を決めた関数の表 -/
+def PhiM (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) : Nat → List (Option Int) → Option Int :=
+  fun f vs => PhiF body (μ f vs + 1) f vs
+
+/-- 燃料 `j` の表が、尺度 `< j` の呼びで `PhiM` と一致するなら、止まる式の `sem2` も一致する -/
+theorem sem2_phiF_congr (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) (j m : Nat)
+    (hA : ∀ g ws, μ g ws < j → PhiF body j g ws = PhiM body μ g ws) (hmj : m ≤ j) (ρ : Nat → Option Int) :
+    ∀ e : SirZAsm.E, Term (PhiM body μ) (fun g ws => μ g ws < m) ρ e →
+      sem2 (PhiF body j) ρ e = sem2 (PhiM body μ) ρ e := by
+  intro e
+  induction e with
+  | lit _ => intro _; rfl
+  | var _ => intro _; rfl
+  | op o l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | neg e ih => intro h; simp only [sem2]; rw [ih h]
+  | cmp c l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | call1 f a ih =>
+    intro h
+    simp only [sem2]
+    rw [ih h.1]
+    unfold callSem
+    split
+    · rename_i hall
+      have hd := h.2 (by
+        intro v hv; simp only [List.mem_singleton] at hv; subst hv
+        have := List.all_eq_true.mp hall (sem2 (PhiM body μ) ρ a) (by simp)
+        cases hx : sem2 (PhiM body μ) ρ a with
+        | none => rw [hx] at this; simp at this
+        | some z => exact ⟨z, rfl⟩)
+      exact hA f _ (by have : μ f [sem2 (PhiM body μ) ρ a] < m := hd; omega)
+    · rfl
+  | call2 f a b iha ihb =>
+    intro h
+    simp only [sem2]
+    rw [iha h.1, ihb h.2.1]
+    unfold callSem
+    split
+    · rename_i hall
+      have hd := h.2.2 (by
+        intro v hv
+        have := List.all_eq_true.mp hall v hv
+        cases hx : v with
+        | none => rw [hx] at this; simp at this
+        | some z => exact ⟨z, rfl⟩)
+      exact hA f _ (by have : μ f [sem2 (PhiM body μ) ρ a, sem2 (PhiM body μ) ρ b] < m := hd; omega)
+    · rfl
+
+/-- **関数の表の実在(再帰あり)**: 各関数の本体が尺度の下がる呼びしかしない(`hterm`)なら、
+燃料でつくった `PhiM` は本体の意味の方程式を満たす。 -/
+theorem phiM_eq (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat)
+    (hterm : ∀ f vs, Term (PhiM body μ) (fun g ws => μ g ws < μ f vs) (envOf vs) (body f)) :
+    ∀ f vs, PhiM body μ f vs = sem2 (PhiM body μ) (envOf vs) (body f) := by
+  have hA : ∀ k, ∀ g ws, μ g ws < k → PhiF body k g ws = PhiM body μ g ws := by
+    intro k
+    induction k using Nat.strongRecOn with
+    | _ k ih =>
+      intro g ws hg
+      cases k with
+      | zero => omega
+      | succ k =>
+        have h1 : PhiM body μ g ws = sem2 (PhiF body (μ g ws)) (envOf ws) (body g) := rfl
+        have h2 : PhiF body (k + 1) g ws = sem2 (PhiF body k) (envOf ws) (body g) := rfl
+        rw [h2, h1]
+        have e1 := sem2_phiF_congr body μ k (μ g ws) (ih k (by omega)) (by omega) (envOf ws) (body g) (hterm g ws)
+        have e2 := sem2_phiF_congr body μ (μ g ws) (μ g ws) (ih (μ g ws) (by omega)) (Nat.le_refl _) (envOf ws) (body g) (hterm g ws)
+        rw [e1, e2]
+  intro f vs
+  have h1 : PhiM body μ f vs = sem2 (PhiF body (μ f vs)) (envOf vs) (body f) := rfl
+  rw [h1]
+  exact sem2_phiF_congr body μ (μ f vs) (μ f vs) (hA _) (Nat.le_refl _) (envOf vs) (body f) (hterm f vs)
+
 end SirZBody
