@@ -183,4 +183,68 @@ theorem hcallG_rank (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
       have : envOf vs j = vs[j] := by simp [envOf, List.getElem?_eq_getElem hj', hz]
       rw [this]; exact hreg j hj'
 
+/-- `HCallG`(呼び先の走り)から、`callContract_sfact` の `hcal` を作る(`Path` を `p.size` を踏まない形に) -/
+theorem hcal_of_hcallG (Φ : Nat → List (Option Int) → Option Int) (C : CCtx) (P2 : Array I2) (p : Array IC)
+    (hcall : HCallG Φ C P2) (hCR : ∀ x, C.CR x → p.size < x) :
+    ∀ (c : St) t f (vs : List (Option Int)), c.pc < p.size → P2[c.pc]? = some (.bl t) →
+      (Int.ofNat c.pc + t).toNat = C.tgt f → vs.length = C.ar f → (∀ v ∈ vs, ∃ z, v = some z) →
+      (∀ v ∈ vs, InR v) → (∀ k (h : k < vs.length), c.r k = encode vs[k]) → C.Dom f vs →
+      ∃ s'', Path P2 p.size (step2 (.bl t) c) s'' ∧ s''.pc = c.pc + 1 ∧ s''.r 0 = encode (Φ f vs) ∧ s''.m = c.m := by
+  intro c t f vs hlt hbl hjt hlen hall hin hreg hD
+  obtain ⟨s'', hpg, hpc, hr0, hm, _, _⟩ := hcall f vs (step2 (.bl t) c) (by show (Int.ofNat c.pc + t).toNat = _; exact hjt)
+    (by intro h; have := hCR _ h; have h2 : (step2 (.bl t) c).lr = c.pc + 1 := rfl; omega)
+    hlen hall hin (by intro k hk; simpa [step2] using hreg k hk) hD
+  refine ⟨s'', ?_, by rw [hpc]; rfl, hr0, by rw [hm]; simp [step2]⟩
+  have hpg' : PathG P2 p.size (fun x => C.CR x.pc) (step2 (.bl t) c) s'' := by
+    refine hpg.lift ?_
+    intro x hx; have := hCR _ hx; omega
+  exact hpg'.toPath
+
+/-- **本体の橋(呼び先が呼びを含んでよい、呼びの DAG)**: 呼び先 `f` は `fcodeG`(仮引数の `str`・本体 `compileS2`・`leave`・`ret`)で、
+本体は自分より順位の低い関数しか呼ばない。`Φ` は呼び先の本体の意味の方程式 `hΦeq` を満たす(再帰の無い呼びの DAG の不動点)。 -/
+theorem body_bridge_dag (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (body : Nat → SirZAsm.E) (ar tgt rk : Nat → Nat) (K : Nat) (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
+    (hΦeq : ∀ f (vs : List (Option Int)), vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      Φ f vs = sem2 Φ (envOf vs) (body f))
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f ∧ callsLt rk (rk f) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (hdisj : ∀ f g, f ≠ g → tgt f + fLen nov body ar tgt f ≤ tgt g ∨ tgt g + fLen nov body ar tgt g ≤ tgt f)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
+    (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base) (hcl : callsLt rk K e)
+    (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
+    (hG : ∀ k x, (compileS2 nov base tgt 0 d e)[k]? = some x → P2[0 + k]? = some x)
+    (hpsz : (compileS2 nov base tgt 0 d e).size = p.size)
+    (hCR : ∀ f, rk f < K → p.size < tgt f)
+    (hinj : ∀ f g, tgt f = tgt g → f = g)
+    (hmap : ∀ j id t, p[j]? = some (IC.call id) → P2[j]? = some (I2.bl t) → (Int.ofNat j + t).toNat = tgt id)
+    (s0 : St) (hs0 : s0.pc = 0) (hm : ∀ k < base, s0.m k = encode (ρ k))
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK (kapPhi Φ ar) P f g ∧ g.r 0 = encode (sem2 Φ ρ e) := by
+  have hCRK : ∀ x, (CtxK nov body ar tgt rk K).CR x → p.size < x := by
+    intro x ⟨g, hg, h1, _⟩
+    have := hCR g hg
+    have h2 : (CtxK nov body ar tgt rk K).tgt g = tgt g := rfl
+    omega
+  have hcall := hcallG_rank nov Φ hΦ hnov body ar tgt rk P2 hΦeq hb hP hdisj K
+  have hok := compileS2_okG nov Φ hΦ hnov ρ hρ hvs base (CtxK nov body ar tgt rk K) P2 hcall e hl har hv 0 d
+  have hG' : ∀ k x, (compileS2 nov base (CtxK nov body ar tgt rk K).tgt 0 d e)[k]? = some x → P2[0 + k]? = some x := hG
+  have hpsz' : (compileS2 nov base (CtxK nov body ar tgt rk K).tgt 0 d e).size = p.size := hpsz
+  obtain ⟨s', hpg, hpc, hr0, _, _⟩ := hok s0 (by rw [hs0]) hm hG'
+    (term_of_callsLt Φ rk K ρ e hcl) (by
+      intro x hx; have := hCRK x hx; rw [hpsz']; omega)
+  rw [hpsz'] at hpg hpc
+  simp only [Nat.zero_add] at hpg hpc
+  have hSF := sfact_of_pathG P2 (CtxK nov body ar tgt rk K) p.size s0 s' hpg hpc hCRK
+  have hC := callContract_sfact Φ ar (CtxK nov body ar tgt rk K) (fun _ => rfl) P2 p s0 hSF
+    (by
+      intro j h id t hx ht
+      exact hmap j id t (by rw [Array.getElem?_eq_getElem h]; rw [hx]) ht)
+    hinj
+    (hcal_of_hcallG Φ (CtxK nov body ar tgt rk K) P2 p hcall hCRK)
+  exact real_call_body_returns_path (kapPhi Φ ar) ar h8 (kapPhi_argDepA _ _) P2 p hE hF s0 hC P hlab D hD hD0 hs0
+    (encode (sem2 Φ ρ e)) s' ⟨hpg.toPath, hpc, hr0⟩ f hrel hf0
+
 end SirZBody
