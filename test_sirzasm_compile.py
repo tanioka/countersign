@@ -72,6 +72,16 @@ def lean_cn(c):
     if c[0] == "val": return "(Cn.val %s)" % lean_term(c[1])
     return "(Cn.%s %s %s)" % (c[0], lean_cn(c[1]), lean_cn(c[2]))
 
+# 行つきの再帰(2 引数の関数 g。自分を呼ぶ): (Sign の本体, Lean の行)
+RCFUNS = [
+    ("\t(x > 0) : x * (g (x - 1) y)\n\t1\n",
+     "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1))) (Rows.dflt (E.lit 1)))"),
+    ("\t(x > 0) : (g (x - 1) y) + y\n\t0\n",
+     "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1)) (E.var 1)) (Rows.dflt (E.lit 0)))"),
+    ("\t((x > 0) & (y > 0)) : (g (x - 1) (y - 1)) + 1\n\tx\n",
+     "(Rows.row (Cn.and (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (Cn.val (E.cmp .gt (E.var 1) (E.lit 0)))) (E.op .add (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.op .sub (E.var 1) (E.lit 1))) (E.lit 1)) (Rows.dflt (E.var 0)))"),
+]
+
 HEAD = r'''import SirZAsm
 open SirZAsm
 def shc : Cond → String
@@ -103,10 +113,11 @@ def lean_rows(t):
     for c, v in reversed(t[1]): r = "(Rows.row %s %s %s)" % (lean_cn(c), lean_term(v), r)
     return r
 
-def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False):
+def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, rsrc=None):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn")
-        if withcall or cfull: open(p, "w").write("f : p q ? p + q\ng : x y z ? %s\ng 8 2 1\n" % src(e))
+        if rsrc is not None: open(p, "w").write(rsrc); cfull = True
+        elif withcall or cfull: open(p, "w").write("f : p q ? p + q\ng : x y z ? %s\ng 8 2 1\n" % src(e))
         elif site is not None: open(p, "w").write("f : p q ? p + q\ng : x y z ? (f (%s) (%s)) + 1\ng 8 2 1\n" % (src(site[0]), src(site[1])))
         elif e is not None and e[0] == "rows": open(p, "w").write("f : x y z ?\n%sf 8 2 1\n" % src_rows(e))
         elif cond is None: open(p, "w").write("f : x y z ? %s\nf 8 2 1\n" % src(e))
@@ -215,24 +226,30 @@ def main(n=60, seed=1):
     pitems = []
     items = []                                  # (見出し, 式の木か条件の木, asm の出力, 枠の底)
     skipped = 0
-    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns]:
+    if not os.environ.get("SIRZ_OLEAN"): RCF = []
+    else: RCF = RCFUNS
+    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
+            elif t[0] == "rcfun": want, base = asm_body(None, rsrc="g : x y ?\n%sg 8 2\n" % t[1][0])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
-        pitems.append(LAST_ITEMS if t[0] not in ("fun", "cfun") and not isc else None)
-        items.append(("呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
+        pitems.append(LAST_ITEMS if t[0] not in ("fun", "cfun", "rcfun") and not isc else None)
+        items.append(("再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZAsm.olean"), os.path.join(HERE, "formal/lean/SirZAsm.lean")], check=True, capture_output=True, env=env)
-        prog = HEAD + "".join(
+        olean0 = os.environ.get("SIRZ_OLEAN")
+        if olean0: env = dict(env, LEAN_PATH=d + os.pathsep + olean0)
+        prog = (HEAD.replace("import SirZAsm\nopen SirZAsm", "import SirZAsm\nimport SirZCallU\nopen SirZAsm SirZBody") if olean0 else HEAD) + "".join(
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
+            else "#eval outc (fcodeG 2 (compileR2 novR 2 (fun _ => 0) 0 4 %s))\n" % t[1][1] if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
             else "#eval out2 (fcode novR 3 %s)\n" % (lean_term(t[1])) if t[0] == "fun"
