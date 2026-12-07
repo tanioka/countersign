@@ -451,3 +451,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `CallContract` に状態の条件 `Inv`(呼びの位置で成り立つ条件: 引数のレジスタが符号化された値、など)を足し、`real_run_collapse`/`real_call_body_returns`/`real_call_body_returns'` に `Inv` とその保存(`hIB`: 普通の命令、`hIC`: 呼び。呼びの後は `x0 = κ`・枠不変だけが分かる)を引数にした。`Inv = True` なら元の形。
 - `steps2_to_path`(「着く」の道が `n` 番地へ終点でしか着かないなら `Path`)、`callContract_of_hcall`(`call1_ok` の `hcall` の形 + 呼び先の道が途中で `n` に着かない、から `CallContract`)、`kapPhi`(関数 `Φ` の返す値を神託にする: 引数 x0〜x(ar-1) を復号して `Φ` に渡し符号化)と `kapPhi_argDepA`。
 - **残る本丸(正直に)**: `Inv` が実際に呼びの位置で成り立つこと(引数を作るコードが、引数のレジスタに `encode (sem …)` の符号化された値を置くこと)を、`hIB`/`hIC` の保存として示すこと。これは `CompOk` の引数を作る部分(`argPh_ok`)と同じ内容で、ごみを選べる実行(`StepsN`)の上で言い直す必要がある。
+
+### B2 の進み 8(到達可能性を `Inv` にする)
+
+`Inv c := Steps2 P2 s0 c`(入口から本物の実行で着く状態)にすると、普通の命令・呼びの後の保存(`hIB`/`hIC`)は自動で成り立つ(`Path.toSteps2`、`hIC` に呼びの道 `Path` を渡すよう変えた)。`real_call_body_returns_reach`: 残る仮定は「到達可能な呼びの位置の状態で、呼び先が契約どおりに戻ること」(`CallContract (Steps2 P2 s0)`)だけ。これは `call1_ok` の `hcall` を使い、その前提(引数のレジスタが符号化された値で `Dom` を満たす)を到達可能な状態に対して言うことで作る。引数の値は、引数式の `CompOk` の結論(`r0 = encode (sem2 …)`)と出口の一意性(`Path.det`)から出る見込みで、式の構造(`argCode`/`siteTail`)に沿った帰納が要る。式の形ごと(リテラル引数の呼びから)に進める。

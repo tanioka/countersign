@@ -113,8 +113,8 @@ theorem step_pc_fwd (x : I) (n : Nat) (hx : match x with | .bc _ t => 1 ≤ t �
 theorem real_run_collapse (Inv : St → Prop) (κ : Nat → FSt → SirZAsm.W) (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
     (hC : CallContract Inv κ P2 p)
     (hIB : ∀ (c : St) x, c.pc < p.size → p[c.pc]? = some (IC.base x) → Inv c → Inv (step x c))
-    (hIC : ∀ (c c'' : St) id, c.pc < p.size → p[c.pc]? = some (IC.call id) → Inv c → c''.pc = c.pc + 1 →
-      c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'') :
+    (hIC : ∀ (c c'' : St) id t, c.pc < p.size → p[c.pc]? = some (IC.call id) → P2[c.pc]? = some (I2.bl t) → Inv c →
+      Path P2 p.size (step2 (.bl t) c) c'' → c''.pc = c.pc + 1 → c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'') :
     ∀ k (s : St), Inv s → s.pc ≤ p.size → p.size - s.pc ≤ k → ∃ s3, Path P2 p.size s s3 ∧ StepsN κ p s s3 ∧ s3.pc = p.size := by
   intro k
   induction k with
@@ -156,7 +156,7 @@ theorem real_run_collapse (Inv : St → Prop) (κ : Nat → FSt → SirZAsm.W) (
           exact ⟨hp, hr0, fun k hk => by rw [hm]⟩
         by_cases hend : s''.pc = p.size
         · refine ⟨s'', Path.go s s'' (by omega) hsz (by rw [hget]; exact h1), StepsN.step s s'' s'' hstepN (StepsN.stop s'' (by omega)), hend⟩
-        · obtain ⟨s3, h3, hN, hend3⟩ := ih s'' (hIC s s'' id hs (hq _ hx) hI hp hr0 hm) (by omega) (by omega)
+        · obtain ⟨s3, h3, hN, hend3⟩ := ih s'' (hIC s s'' id t hs (hq _ hx) ht hI h1 hp hr0 hm) (by omega) (by omega)
           exact ⟨s3, Path.go s s3 (by omega) hsz (by rw [hget]; exact h1.trans hend h3), StepsN.step s s'' s3 hstepN hN, hend3⟩
     · exact ⟨s, Path.here s, StepsN.stop s (by omega), by omega⟩
 
@@ -165,8 +165,8 @@ theorem real_run_collapse (Inv : St → Prop) (κ : Nat → FSt → SirZAsm.W) (
 theorem real_call_body_returns (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (h8 : ∀ id, ar id ≤ 8) (hκ : ArgDepA ar κ)
     (Inv : St → Prop) (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p) (hC : CallContract Inv κ P2 p)
     (hIB : ∀ (c : St) x, c.pc < p.size → p[c.pc]? = some (IC.base x) → Inv c → Inv (step x c))
-    (hIC : ∀ (c c'' : St) id, c.pc < p.size → p[c.pc]? = some (IC.call id) → Inv c → c''.pc = c.pc + 1 →
-      c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'')
+    (hIC : ∀ (c c'' : St) id t, c.pc < p.size → p[c.pc]? = some (IC.call id) → P2[c.pc]? = some (I2.bl t) → Inv c →
+      Path P2 p.size (step2 (.bl t) c) c'' → c''.pc = c.pc + 1 → c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'')
     (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
     (s : St) (hI0 : Inv s) (hs0 : s.pc = 0) (v : SirZAsm.W) (s' : St) (hreal : Path P2 p.size s s' ∧ s'.pc = p.size ∧ s'.r 0 = v)
     (f : FSt) (hrel : RelX s f) (hf0 : f.pc = 0) :
@@ -195,8 +195,8 @@ def Stable (P2 : Array I2) (n : Nat) : Prop :=
 theorem real_call_body_returns' (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (h8 : ∀ id, ar id ≤ 8) (hκ : ArgDepA ar κ)
     (Inv : St → Prop) (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p) (hC : CallContract Inv κ P2 p) (hS : Stable P2 p.size)
     (hIB : ∀ (c : St) x, c.pc < p.size → p[c.pc]? = some (IC.base x) → Inv c → Inv (step x c))
-    (hIC : ∀ (c c'' : St) id, c.pc < p.size → p[c.pc]? = some (IC.call id) → Inv c → c''.pc = c.pc + 1 →
-      c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'')
+    (hIC : ∀ (c c'' : St) id t, c.pc < p.size → p[c.pc]? = some (IC.call id) → P2[c.pc]? = some (I2.bl t) → Inv c →
+      Path P2 p.size (step2 (.bl t) c) c'' → c''.pc = c.pc + 1 → c''.r 0 = κ id (liftF c) → c''.m = c.m → Inv c'')
     (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
     (s : St) (hI0 : Inv s) (hs0 : s.pc = 0) (v : SirZAsm.W) (s' : St) (hreal : Steps2 P2 s s' ∧ s'.pc = p.size ∧ s'.r 0 = v)
     (f : FSt) (hrel : RelX s f) (hf0 : f.pc = 0) :
@@ -242,6 +242,32 @@ theorem kapPhi_argDepA (Φ : Nat → List (Option Int) → Option Int) (ar : Nat
   unfold kapPhi
   rw [hm]
 
+theorem Path.toSteps2 {P2 : Array I2} {n : Nat} {s t : St} (h : Path P2 n s t) : Steps2 P2 s t := by
+  induction h with
+  | here s => exact Steps2.refl s
+  | go s t hn hlt _ ih => exact Steps2.step s t hlt ih
+
+/-- **到達可能性を条件にした版**: `Inv` は「入口 `s0` から本物の実行で着く状態」。普通の命令・呼びの後の保存は自動で成り立つので、
+残る仮定は「到達可能な呼びの位置の状態で、呼び先が契約どおりに戻ること」(`call1_ok` の `hcall` + 引数が符号化された値であること)だけ。 -/
+theorem real_call_body_returns_reach (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (h8 : ∀ id, ar id ≤ 8) (hκ : ArgDepA ar κ)
+    (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p) (s0 : St)
+    (hC : CallContract (fun c => Steps2 P2 s0 c) κ P2 p) (hS : Stable P2 p.size)
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (hs0 : s0.pc = 0) (v : SirZAsm.W) (s' : St) (hreal : Steps2 P2 s0 s' ∧ s'.pc = p.size ∧ s'.r 0 = v)
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK κ P f g ∧ g.r 0 = v := by
+  refine real_call_body_returns' κ ar h8 hκ (fun c => Steps2 P2 s0 c) P2 p hE hF hC hS ?_ ?_ P hlab D hD hD0 s0
+    (Steps2.refl s0) hs0 v s' hreal f hrel hf0
+  · intro c x hlt hq hI
+    have hEj := hE c.pc hlt
+    have hx : p[c.pc] = IC.base x := by
+      have := Array.getElem?_eq_some_iff.mp hq
+      exact this.2
+    rw [hx] at hEj
+    simp only at hEj
+    exact hI.trans (Steps2.go' (.base x) c.pc rfl hEj (Steps2.refl _))
+  · intro c c'' id t hlt hq ht hI hp _ _ _
+    exact hI.trans (Steps2.go' (.bl t) c.pc rfl ht hp.toSteps2)
+
 end SirZBody
-#print axioms SirZBody.callContract_of_hcall
-#print axioms SirZBody.kapPhi_argDepA
+#print axioms SirZBody.real_call_body_returns_reach
