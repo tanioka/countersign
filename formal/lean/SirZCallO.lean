@@ -200,4 +200,133 @@ theorem op2_simple_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Na
   · intro j hj; simp only []; rw [m2]; exact m1 j hj
   · simp only []; rw [hls.2]; exact k1
 
+
+theorem op2_gen_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
+    (base : Nat) (C : CCtx) (P : Array I2) (o : AOp) (l r : SirZAsm.E) (a d : Nat) (hl : l.lits2) (hr : r.lits2)
+    (hsr : simpleR r = false)
+    (ihl : CompOkG nov Φ ρ base C P l a d)
+    (ihr : ∀ a', CompOkG nov Φ ρ base C P r a' (d + 1)) :
+    CompOkG nov Φ ρ base C P (.op o l r) a d := by
+  intro s hs hm hG hTm hcr
+  have hc : compileS2 nov base C.tgt a d (.op o l r) = compileS2 nov base C.tgt a d l ++ #[I2.base (I.str 0 (base + d))]
+      ++ compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r
+      ++ (#[I.mov 10 0, I.ldr 9 (base + d)] ++ tplW o (mb nov l) (mb nov r) (nzlit r)).map I2.base := by
+    simp [compileS2, hsr]
+  rw [hc] at hG hcr ⊢
+  have hG1 := place_left hG
+  have hG2 := place_left hG1
+  have hGl := place_left hG2
+  have hTsz : 0 < (#[I.mov 10 0, I.ldr 9 (base + d)] ++ tplW o (mb nov l) (mb nov r) (nzlit r)).size := by
+    have h2 : (#[I.mov 10 0, I.ldr 9 (base + d)] : Array I).size = 2 := rfl
+    simp only [Array.size_append]; omega
+  have hNsz : (compileS2 nov base C.tgt a d l ++ #[I2.base (I.str 0 (base + d))]
+      ++ compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r
+      ++ (#[I.mov 10 0, I.ldr 9 (base + d)] ++ tplW o (mb nov l) (mb nov r) (nzlit r)).map I2.base).size
+      = (compileS2 nov base C.tgt a d l).size + 1 + (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size
+        + (#[I.mov 10 0, I.ldr 9 (base + d)] ++ tplW o (mb nov l) (mb nov r) (nzlit r)).size := by
+    simp only [Array.size_append, Array.size_map, Array.size_singleton]
+  rw [hNsz] at hcr ⊢
+  obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ihl s hs hm hGl hTm.1
+    (fun x hx => by have := hcr x hx; omega)
+  have hin : InR (sem2 Φ ρ l) := sem2_inR Φ hΦ ρ hρ l hl
+  have hin' : InR (sem2 Φ ρ r) := sem2_inR Φ hΦ ρ hρ r hr
+  obtain ⟨s2, hs2⟩ : ∃ s2, s2 = step (I.str 0 (base + d)) s1 := ⟨_, rfl⟩
+  have e2pc : s2.pc = a + (compileS2 nov base C.tgt a d l).size + 1 := by simp [hs2, step, p1]
+  have hgs : P[a + (compileS2 nov base C.tgt a d l).size]? = some (I2.base (I.str 0 (base + d))) := by
+    simpa using place_right hG2 0 _ (by simp)
+  have s2m : ∀ j, s2.m j = if j = base + d then s1.r 0 else s1.m j := by intro j; simp [hs2, step]
+  have s2ls := step_ls (I.str 0 (base + d)) s1
+  obtain ⟨s3, h3, p3, r3, m3, k3⟩ := ihr (a + (compileS2 nov base C.tgt a d l).size + 1) s2 e2pc (by
+    intro k hk
+    have : k ≠ base + d := by omega
+    rw [s2m, if_neg this, m1 k (by omega)]; exact hm k hk) (by simpa [Nat.add_assoc] using place_right hG1) hTm.2
+    (fun x hx => by have := hcr x hx; omega)
+  obtain ⟨s4, h4, q4, r4, m4⟩ := opTailN_ok ρ o (mb nov l) (mb nov r) r (base + d) (sem2 Φ ρ l) (sem2 Φ ρ r)
+    { s3 with pc := 0 } rfl r3 (by
+      have a1 : s3.m (base + d) = s2.m (base + d) := m3 (base + d) (by omega)
+      show s3.m (base + d) = _
+      rw [a1, s2m, if_pos rfl, r1]) hin hin'
+    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs l hl hf)
+    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs r hr hf)
+    (fun hf => by have := nzlit_simple r hf; rw [hsr] at this; cases this)
+  have hls := Steps.ls_eq h4
+  have hq4 := q4
+  generalize (#[I.mov 10 0, I.ldr 9 (base + d)] ++ tplW o (mb nov l) (mb nov r) (nzlit r)) = T at *
+  have h6 := embed_atG h4 P C (a + (compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size)
+    p3 (by simpa [Nat.add_assoc] using place_right hG) a
+    (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))
+    (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))
+    (by omega) (by omega) (Or.inr (by omega))
+  have hcrN : ∀ x, C.CR x → x ≠ a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size) :=
+    fun x hx => by have := hcr x hx; omega
+  have hlift : ∀ {a' e' : Nat} {s0 t0 : St}, a ≤ a' → e' ≤ a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size) →
+      PathG P e' (GN P C a' e') s0 t0 → PathG P (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))
+      (GN P C a (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))) s0 t0 := by
+    intro a' e' s0 t0 ha he h
+    exact (h.mono (fun c hc => GN_mono ha he hc)).lift (fun c hc => GN_ne (fun x hx => hcrN x hx) hc)
+  have h1' := hlift (a' := a) (e' := a + (compileS2 nov base C.tgt a d l).size) (Nat.le_refl _) (by omega) h1
+  have h3' := hlift (a' := a + (compileS2 nov base C.tgt a d l).size + 1)
+    (e' := a + (compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size) (by omega) (by omega) h3
+  have hstr : PathG P (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))
+      (GN P C a (a + ((compileS2 nov base C.tgt a d l).size + 1 +
+      (compileS2 nov base C.tgt (a + (compileS2 nov base C.tgt a d l).size + 1) (d + 1) r).size + T.size))) s1 s2 := by
+    rw [hs2]
+    exact PathG.go' (I2.base (I.str 0 (base + d))) (a + (compileS2 nov base C.tgt a d l).size) p1 hgs (by omega)
+      (Or.inl ⟨by omega, by omega, SFact_of_base (c := s1) (by rw [p1]; exact hgs)⟩) (PathG.here _)
+  refine ⟨_, h1'.trans (by omega) (hstr.trans (by omega) (h3'.trans (by omega) h6)), ?_, ?_, ?_, ?_⟩
+  · dsimp only; have := hq4; omega
+  · simp only []; rw [r4]; rfl
+  · intro j hj; simp only []; rw [m4]
+    show s3.m j = _
+    rw [m3 j (by omega), s2m, if_neg (by omega)]; exact m1 j hj
+  · simp only []; rw [hls.2]; show s3.stk = _; rw [k3]; rw [hs2, s2ls.2]; exact k1
+
+
+theorem neg2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
+    (base : Nat) (C : CCtx) (P : Array I2) (e : SirZAsm.E) (a d : Nat) (he : e.lits2) (hne : ∀ n, e ≠ .lit n)
+    (ih : CompOkG nov Φ ρ base C P e a d) : CompOkG nov Φ ρ base C P (.neg e) a d := by
+  intro s hs hm hG hTm hcr
+  rw [compileS2_neg nov base C.tgt a d e hne] at hG hcr ⊢
+  have hsz : 0 < ((negTail (mb nov e)).map I2.base).size := by
+    simp only [Array.size_map]; cases mb nov e <;> simp [negTail]
+  obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ih s hs hm (place_left hG) hTm
+    (fun x hx => by have := hcr x hx; simp only [Array.size_append] at this; omega)
+  have hin : InR (sem2 Φ ρ e) := sem2_inR Φ hΦ ρ hρ e he
+  have hT := negTail_ok (mb nov e) { s1 with pc := 0 } rfl (sem2 Φ ρ e) hin r1
+    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs e he hf)
+  have h5 : Steps (negTail (mb nov e)) { s1 with pc := 0 } (run (negTail (mb nov e)) 10 { s1 with pc := 0 }) :=
+    run_steps _ _ _
+  have hb := place_right hG
+  have hls := Steps.ls_eq h5
+  have hTpc := hT.2.1
+  simp only [Array.size_append] at hcr ⊢
+  have h6 := embed_atG h5 P C (a + (compileS2 nov base C.tgt a d e).size) p1 (by simpa using hb) a
+    (a + ((compileS2 nov base C.tgt a d e).size + ((negTail (mb nov e)).map I2.base).size))
+    (a + ((compileS2 nov base C.tgt a d e).size + ((negTail (mb nov e)).map I2.base).size))
+    (by omega) (by simp only [Array.size_map]; omega) (Or.inr (by simp only [Array.size_map]; omega))
+  have h1' : PathG P (a + ((compileS2 nov base C.tgt a d e).size + ((negTail (mb nov e)).map I2.base).size))
+      (GN P C a (a + ((compileS2 nov base C.tgt a d e).size + ((negTail (mb nov e)).map I2.base).size))) s s1 :=
+    (h1.mono (fun c hc => GN_mono (Nat.le_refl _) (by omega) hc)).lift
+      (fun c hc => GN_ne (fun x hx => by have := hcr x hx; omega) hc)
+  refine ⟨_, h1'.trans (by omega) h6, ?_, ?_, ?_, ?_⟩
+  · simp only [Array.size_map] at hTpc ⊢; omega
+  · simp only []; rw [hT.1]; simp [sem2]
+  · intro j hj; simp only []; rw [hT.2.2]; exact m1 j hj
+  · simp only []; rw [hls.2]; exact k1
+
 end SirZBody
