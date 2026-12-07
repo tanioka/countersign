@@ -396,3 +396,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 
 ### B1 の進み(2026-12-07): `SirZBody.lean`
 `labelize`(位置 `i` → `Item` の位置 `2i` のラベルと `2i+1` の命令、分岐は `bcL`/`bL`)、`lfrom_lab`/`lfrom_ins`/`lfrom_findIdx`(位置とラベルの引き)、`nb_sim`(分岐でない命令)、`sim_one`(ラベルと命令の 2 歩 = `step` の 1 歩、分岐を含む)、`sim_steps`、`body_halts`: `I` の列 `p` の `Steps p s s'`(`p.size ≤ s'.pc`)は `Halts (labelize p) f g` に写り、レジスタ・枠・旗が合う(`RelX`)。公理は標準の 3 つ、`sorry` 無し。未了: 4.(`prologue`/`epilogue`・`toAbs`・`entry_out` を通して `hF` の形の契約を実機の `RHalts` に結ぶ)と 5.(最適化後 `Q` の契約)。
+
+### B1 の進み 2(2026-12-07): `leaf_real`(`SirZBody.lean`)
+`leaf_real`: 前 `P = labelize p`(`call` を含まない本体)が、入口の実機の状態 `toAbs A sp1 Fa (prologue Fa ea)` から作ったスロット機械の状態 `stOf …` で止まり `x0 = v` を返す(`hspec`)なら、最適化後の `Q` も実機で止まり `x0 = v`(`Fresh ws (.reg 0)`)。`body_halts`(`St` → `Halts`)と `callee_transport`(前 → 後)の合成。公理は標準の 3 つ、`sorry` 無し。
+**`hspec` の中身は作る側の責任**(次の課題 B1-5): (a) 入口の状態 `stOf f0` の `m` は実機のごみの局所スロットを含む。`hspec` はごみに依らずに言う必要がある(コンパイル結果の確定代入。`DAok` の `P` 版)。(b) 引数は `x0〜x7` と、スロット `k ≥ A` の `out` から読む(`entry_out`)。(c) `I2` の `enter`/`leave`/`ret` を外した本体だけの `Steps`(`enter` は枠を 0 で初期化するが実機は初期化しない)。
