@@ -550,3 +550,6 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - **次**: 入口の記憶に `kapPhi` の表を置く `htbl` を満たす構成、`PV`・`PS`・`PW`・`hsp` を実際の昇格後の関数の検査(Python)から出すこと、`out`(積んだ引数)の対応、オフセット≠0 の本体、引数 8 個超。
 - **進み(#339〜)**: `SirZCallZ`(#339 merge 済み、`body_real_stkrel`)。`SirZCallZ2`: 表の置き場 `TblAt κ A sp1 m`(`callee_transport_K` の `htbl` の名前)と、**`tblAt_prologue`**(入口の `prologue` は表を壊さない)・**`tblAt_rhalts`**(本体の実機の走りも表を壊さない。`RHalts_above` と `ORC > WORLD` から)。表は入口に一度置けば呼び先の出口まで残り、入れ子の呼びでも使える。表そのもの(`κ = kapPhi` の値)を実機の入口の記憶に置くことは、呼びの模型 `callmix` が表を読む設計上の仮定で、証明で消せない(環境の約束として明記)。CI は 45 ファイル。
 - **次**: `PV`・`PS`・`PW`・`hsp` を実際の昇格後の関数の検査(Python)から出す、`out`(積んだ引数)の対応、オフセット≠0 の本体、引数 8 個超。
+- **進み(#340〜)**: `SirZCallZ3`: 判定器 `nbCheck`(昇格後 `Q` の命令が分岐でなく枠 `str` が表に触れない = `hnbQ`)・`strCheck`(`P` の枠 `str` が表に触れない = `hstrP`)と健全性、`peep_validate.py` の文に追加(全段 `Lean: OK`)。**`outrel_tbl_consistent`**: 積んだ引数 `OutRel` と表 `TblAt` は、`n + A ≤ ORC` なら同じ入口の記憶で同時に成り立つ(前提が空虚でない)。`out` との対応は `entry_out`・`outrel_hargs`(`SirZStkArg`)で `hargs` を出す形で既に橋に入る。CI は 46 ファイル。
+- **環境の仮定(証明で消せない)**: 表 `κ` の値が実機の入口の記憶に置かれていること(模型 `callmix` が表を読む設計)、世界の枠が呼ぶ側の `x29` より下にあること(`hsp`)。
+- **次**: 実際の関数ごとの `hterm`(尺度の下がり)を Python が出す形、本体がオフセット≠0 の場合、引数 8 個超。
