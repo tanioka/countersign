@@ -873,4 +873,40 @@ theorem phiM_eq (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → N
   rw [h1]
   exact sem2_phiF_congr body μ (μ f vs) (μ f vs) (hA _) (Nat.le_refl _) (envOf vs) (body f) (hterm f vs)
 
+theorem PhiF_inR (body : Nat → SirZAsm.E) (hl : ∀ f, (body f).lits2) :
+    ∀ k f vs, (∀ v ∈ vs, InR v) → InR (PhiF body k f vs) := by
+  intro k
+  induction k with
+  | zero => intro f vs _; intro z hz; simp [PhiF] at hz
+  | succ k ih =>
+    intro f vs hvs
+    exact sem2_inR _ ih _ (envOf_inR_gen vs hvs) _ (hl f)
+
+theorem PhiM_inR (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) (hl : ∀ f, (body f).lits2) :
+    ∀ f vs, (∀ v ∈ vs, InR v) → InR (PhiM body μ f vs) :=
+  fun f vs h => PhiF_inR body hl _ f vs h
+
+/-- **閉じた形(再帰あり)**: 関数の表は `PhiM body μ`。`hΦ`・`hΦeq` は要らない。 -/
+theorem body_bridge_rec_closed (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)     (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (K : Nat)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 (PhiM body μ) ρ l = some a → sem2 (PhiM body μ) ρ r = some b → ∃ z, arithInt o a b = some z)
+    (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f)
+    (hterm : ∀ f vs, Term (PhiM body μ) (fun g ws => μ g ws < μ f vs) (envOf vs) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
+    (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base)
+    (het : Term (PhiM body μ) (fun g ws => μ g ws < K) ρ e)
+    (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
+    (hG : ∀ k x, (compileS2 nov base tgt 0 d e)[k]? = some x → P2[0 + k]? = some x)
+    (hpsz : (compileS2 nov base tgt 0 d e).size = p.size)
+    (hCR : ∀ f, p.size < tgt f)
+    (hinj : ∀ f g, tgt f = tgt g → f = g)
+    (hmap : ∀ j id t, p[j]? = some (IC.call id) → P2[j]? = some (I2.bl t) → (Int.ofNat j + t).toNat = tgt id)
+    (s0 : St) (hs0 : s0.pc = 0) (hm : ∀ k < base, s0.m k = encode (ρ k))
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK (kapPhi (PhiM body μ) ar) P f g ∧ g.r 0 = encode (sem2 (PhiM body μ) ρ e) := by
+  refine body_bridge_rec nov (PhiM body μ) (fun f vs h => PhiM_inR body μ (fun f => (hb f).1) f vs h) hnov body ar tgt μ K h8 P2
+    (fun f vs _ _ _ => phiM_eq body μ hterm f vs) hb (fun f vs _ _ _ => hterm f vs) hP ρ hρ hvs base d e hl har hv het p hE hF hG hpsz hCR hinj hmap s0 hs0 hm P hlab D hD hD0 f hrel hf0
+
 end SirZBody
