@@ -41,5 +41,20 @@ example : nbCheck [Item.ins (.ldr 0 3), Item.ins (.str 1 2)] = true := by decide
 example : strCheck [Item.ins (.str 1 2), Item.ins (.b 4)] = true := by decide +kernel
 example : nbCheck [Item.ins (.b 4)] = false := by decide +kernel
 example : strCheck [Item.ins (.str 1 4000000)] = false := by decide +kernel
+/-- 非空虚性: 積んだ引数 `OutRel` と表 `TblAt` は同じ入口の記憶で同時に成り立つ(`n + A ≤ ORC`) -/
+theorem outrel_tbl_consistent (κ : Nat → FSt → SirZAsm.W) (A sp1 n : Nat) (hn : n + A ≤ ORC)
+    (out : Nat → SirZAsm.W) (e0 : FSt) :
+    ∃ e : FSt, e.r = e0.r ∧ OutRel out e sp1 n ∧ TblAt κ A sp1 e.m := by
+  refine ⟨{ e0 with m := fun a => if a < sp1 then e0.m a else if a - sp1 < n then out (a - sp1)
+      else if ORC ≤ a - sp1 + A then tblF κ (a - sp1 + A) else e0.m a }, rfl, ?_, ?_⟩
+  · intro j hj
+    simp only [Nat.not_lt.mpr (Nat.le_add_right sp1 j), if_false, Nat.add_sub_cancel_left, hj, if_true]
+  · intro c hc
+    have h1 : ¬ sp1 + (c - A) < sp1 := by omega
+    have h2 : ¬ sp1 + (c - A) - sp1 < n := by omega
+    have h3 : ORC ≤ sp1 + (c - A) - sp1 + A := by omega
+    simp only [h1, h2, h3, if_false, if_true]
+    have : sp1 + (c - A) - sp1 + A = c := by omega
+    rw [this]
 
 end SirZF
