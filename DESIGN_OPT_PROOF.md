@@ -458,5 +458,5 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 
 ### B2 の進み 9(`SirZCallF.lean`: 字面を引数にした呼びの実例)
 
-本体 `movi x0,m; movi x1,n; bl f`(`compileS2` の「遅い字面」の呼びの形)で、`real_call_body_returns'` の仮定がすべて満たされる具体例 `lit2_call_returns`: 引数のレジスタが符号化された値であること(`lit2Inv`)は pc ごとの状態の述語として命令ごとに保存され、呼び先の契約は `call1_ok` の `hcall` の形(`hcallee`)で受け、`κ = kapPhi Φ` の値と一致する(`decode_encode`)。ラベル付け(`lit2_lab`)・`Embed`・`Fwd`・保存は手で、生存解析 `dacFinalb` は具体の `m n f` で `decide +kernel`。正例(`lit2P 3 5 0`)・負例(引数 1 つで x1 を読む呼び)付き。
+本体 `movi x0,m; movi x1,n; bl f`(`compileS2` の「遅い字面」の呼びの形)で、`real_call_body_returns'` の仮定がすべて満たされる具体例 `lit2_call_returns`: 引数のレジスタが符号化された値であること(`lit2Inv`)は pc ごとの状態の述語として命令ごとに保存され、呼び先の契約は `call1_ok` の `hcall` の形(`hcallee`)で受け、`κ = kapPhi Φ` の値と一致する(`decode_encode`)。ラベル付け(`lit2_lab`)・`Embed`・`Fwd`・保存は手で、生存解析 `dacFinalb` は具体の `m n f` で `decide +kernel`。正例(`lit2P 3 5 0`)・負例(呼びの後に x1 を読む本体)付き。
 これで「呼びを含む本体 → 実機側の `P` は `F` を返す」の道が、最も単純な呼びの形で端から端まで通った。一般の式(引数が式、入れ子の呼び、`cmp`/`op` の中の呼び)は、同じ `Inv` の保存を `argCode`/`siteTail` に沿って言う必要がある。

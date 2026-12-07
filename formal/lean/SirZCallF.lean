@@ -143,5 +143,7 @@ end SirZBody
 
 /-- 空虚さの点検: 具体の `m n f` で、`dacFinalb` の検査が実際に通る -/
 example : dacFinalb (fun _ => 2) (lit2P 3 5 0) = true := by decide +kernel
-/-- 負例: 引数が 1 つしか無い本体(x1 を読む呼び)は通らない -/
-example : dacFinalb (fun _ => 2) #[.base (I.movi 0 3), .call 0] = false := by decide +kernel
+/-- 負例: 呼びの後に x1(呼び先が不定にするレジスタ)を読む本体は通らない -/
+example : dacFinalb (fun _ => 1) #[.call 0, .base (I.mov 0 1)] = false := by decide +kernel
+/-- 正例: 呼びの後は x0 だけを読む -/
+example : dacFinalb (fun _ => 1) #[.base (I.movi 0 3), .call 0, .base (I.neg 0 0)] = true := by decide +kernel
