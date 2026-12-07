@@ -236,6 +236,7 @@ structure St where
   pc : Nat
   lr : Nat                             -- x30(戻り先)
   stk : List ((Nat → W) × Nat)         -- 積んだフレーム(呼ぶ側の枠と x30)
+  out : Nat → W := fun _ => 0          -- 呼ぶ側の出力引数領域 `[sp, #8j]`(9 語目以降の実引数。呼び先からは `[x29, #frame+8j]`)
 
 def St.set (s : St) (d : Nat) (x : W) : St := { s with r := fun i => if i = d then x else s.r i }
 
@@ -2630,6 +2631,7 @@ inductive I2
   | bk (t : Nat)                       -- b(今の命令から t 戻る。自分への末尾呼びの `b entry`)
   | jmp (t : Nat)                      -- b(絶対位置 t へ。兄弟への末尾呼びの `b g`)
   | alloca                             -- sub sp(作業領域を取る。Int だけを運ぶこの模型では、見える状態は変わらない)
+  | sto (a j : Nat)                    -- str xa, [sp, #8j](9 語目以降の実引数を出力引数領域 `out j` へ)
 
 def step2 (i : I2) (s : St) : St :=
   match i with
@@ -2643,6 +2645,7 @@ def step2 (i : I2) (s : St) : St :=
   | .bk t => { s with pc := s.pc - t }
   | .jmp t => { s with pc := t }
   | .alloca => { s with pc := s.pc + 1 }
+  | .sto a j => { s with pc := s.pc + 1, out := fun i => if i = j then s.r a else s.out i }
 
 inductive Steps2 (p : Array I2) : St → St → Prop
   | refl (s) : Steps2 p s s
@@ -3205,6 +3208,186 @@ theorem pre_ok (nov : AOp → E → E → Bool)
       obtain ⟨z, hz⟩ := hall a ha
       rw [hn'] at hz; cases hz
 
+/-- 呼びの前処理(実引数の評価・見張り・最初の `L` 個を `x0..` へ)。`X` は、`ldr` と `bl` の間に入る命令の数(9 語目以降を積む分) -/
+def siteIG (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L X : Nat) : Array I :=
+  argsCode nov base as 0 ++
+    ((if as.any (mb nov) then #[I.movz 13] else #[]) ++
+      guardCode nov base as 0 ((guardCode nov base as 0 0).size + L + X + 2) ++ loadCode base L)
+
+theorem pre_okG (nov : AOp → E → E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (as : List E) (hl : ∀ a ∈ as, a.lits ∧ a.maxVar ≤ base) (L X : Nat) (hLle : L ≤ as.length) (s : St) (hs : s.pc = 0)
+    (hm : ∀ k < base, s.m k = encode (ρ k)) :
+    ∃ s', Steps (siteIG nov base as L X) s s' ∧ s'.lr = s.lr ∧ s'.stk = s.stk ∧ (∀ k < base, s'.m k = s.m k) ∧
+      ((∀ a ∈ as, ∃ z, sem ρ a = some z) →
+        s'.pc = (siteIG nov base as L X).size ∧ (∀ k (h : k < as.length), k < L → s'.r k = encode (sem ρ as[k])) ∧
+          ∀ k (h : k < as.length), s'.m (base + k) = encode (sem ρ as[k])) ∧
+      ((∃ a ∈ as, sem ρ a = none) → s'.pc = (siteIG nov base as L X).size + X + 2) := by
+  have hlits : ∀ a ∈ as, a.lits := fun a ha => (hl a ha).1
+  obtain ⟨s1, h1, p1, sl1, pr1, l1, k1⟩ := args_ok nov hnov ρ hρ hvs base as 0 s hl hs hm
+  obtain ⟨t, ht⟩ : ∃ t : St, t = { s1 with pc := 0 } := ⟨_, rfl⟩
+  have hslot : ∀ k (h : k < as.length), t.m (base + k) = encode (sem ρ as[k]) := by
+    intro k h; rw [ht]; simpa using sl1 k h
+  have hmb : ∀ a ∈ as, mb nov a = false → ∃ z, sem ρ a = some z :=
+    fun a ha hf => mb_sound nov hnov ρ hρ hvs a (hlits a ha) hf
+  by_cases hany : as.any (mb nov) = true
+  · have hsite : siteIG nov base as L X = argsCode nov base as 0 ++
+        ((#[I.movz 13] ++ guardCode nov base as 0 ((guardCode nov base as 0 0).size + L + X + 2)) ++ loadCode base L) := by
+      simp [siteIG, hany]
+    obtain ⟨u1, hu1, up, ur13, ur, um⟩ := L_movz13 #[I.movz 13] (by simp) (by simp) t (by rw [ht])
+    have hu1ls := Steps.ls_eq hu1
+    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok nov hnov ρ hρ hvs base as 0
+      ((guardCode nov base as 0 0).size + L + X + 2) { u1 with pc := 0 } hlits
+      (by rw [guardCode_size]; omega) rfl ur13 (by
+        intro j hj; show u1.m _ = _; rw [um]; simpa using hslot j hj)
+    have hMG := Steps.append hu1 (by simp [up]) hg
+    have hGs : (guardCode nov base as 0 ((guardCode nov base as 0 0).size + L + X + 2)).size
+        = (guardCode nov base as 0 0).size := guardCode_size nov base as 0 _
+    by_cases hall : ∀ a ∈ as, ∃ z, sem ρ a = some z
+    · have gp := gall hall
+      obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_ok base (fun k => (as[k]?.map (sem ρ)).getD none) L
+        { s2 with pc := 0 } rfl (by
+          intro k hk
+          show s2.m _ = _
+          rw [gm]; show u1.m _ = _; rw [um]
+          have := hslot k (by omega)
+          simp [List.getElem?_eq_getElem (show k < as.length by omega)]; exact this)
+      have hTL := Steps.append hMG (by simp [gp, hGs]; omega) hL
+      rw [ht] at hTL
+      have hAll := Steps.append h1 p1 hTL
+      refine ⟨_, by rw [hsite]; exact hAll, ?_, ?_, ?_, ?_, ?_⟩
+      · show sL.lr = _; rw [ll]; show s2.lr = _; rw [gl]; show u1.lr = _; rw [hu1ls.1]; rw [ht]; exact l1
+      · show sL.stk = _; rw [lk]; show s2.stk = _; rw [gk]; show u1.stk = _; rw [hu1ls.2]; rw [ht]; exact k1
+      · intro k hk
+        show sL.m k = _; rw [lm]; show s2.m k = _; rw [gm]; show u1.m k = _; rw [um, ht]
+        show s1.m k = _; exact pr1 k (by omega)
+      · intro _
+        refine ⟨?_, ?_⟩
+        · show sL.pc + _ + _ = _
+          rw [lp, hsite]; simp [hGs, loadCode_size]; omega
+        · refine ⟨?_, ?_⟩
+          · intro k hk hkL
+            show sL.r k = _
+            have := lr k hkL
+            rw [this]; simp [List.getElem?_eq_getElem hk]
+          · intro k hk
+            show sL.m _ = _
+            rw [lm]; show s2.m _ = _
+            rw [gm]; show u1.m _ = _; rw [um]
+            have := hslot k hk
+            simpa using this
+      · intro hex
+        obtain ⟨a, ha, hn⟩ := hex
+        obtain ⟨z, hz⟩ := hall a ha
+        rw [hn] at hz; cases hz
+    · have hex : ∃ a ∈ as, sem ρ a = none := Classical.byContradiction (fun hn => hall (fun a ha => by
+        cases h : sem ρ a with
+        | none => exact absurd ⟨a, ha, h⟩ hn
+        | some z => exact ⟨z, rfl⟩))
+      have gp := gnone hex
+      have hTL := (hMG.left (loadCode base L))
+      rw [ht] at hTL
+      have hAll := Steps.append h1 p1 hTL
+      refine ⟨_, by rw [hsite]; exact hAll, ?_, ?_, ?_, ?_, ?_⟩
+      · show s2.lr = _; rw [gl]; show u1.lr = _; rw [hu1ls.1]; rw [ht]; exact l1
+      · show s2.stk = _; rw [gk]; show u1.stk = _; rw [hu1ls.2]; rw [ht]; exact k1
+      · intro k hk
+        show s2.m k = _; rw [gm]; show u1.m k = _; rw [um, ht]
+        show s1.m k = _; exact pr1 k (by omega)
+      · intro hall'; exact absurd hall' hall
+      · intro _
+        show s2.pc + 1 + _ = _
+        rw [gp, hsite]; simp [hGs, loadCode_size]; omega
+  · have hn : ∀ a ∈ as, mb nov a = false := by
+      intro a ha
+      cases h : mb nov a with
+      | false => rfl
+      | true => exact absurd (by simp [List.any_eq_true]; exact ⟨a, ha, h⟩) hany
+    have hG : guardCode nov base as 0 ((guardCode nov base as 0 0).size + L + X + 2) = #[] :=
+      guardCode_nil nov base as 0 _ hn
+    have hsite : siteIG nov base as L X = argsCode nov base as 0 ++ loadCode base L := by
+      simp [siteIG, hany, hG]
+    have hall : ∀ a ∈ as, ∃ z, sem ρ a = some z := fun a ha => hmb a ha (hn a ha)
+    obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_ok base (fun k => (as[k]?.map (sem ρ)).getD none) L
+      t (by rw [ht]) (by
+        intro k hk
+        have := hslot k (by omega)
+        simp [List.getElem?_eq_getElem (show k < as.length by omega)]; exact this)
+    rw [ht] at hL
+    have hAll := Steps.append h1 p1 hL
+    refine ⟨_, by rw [hsite]; exact hAll, ?_, ?_, ?_, ?_, ?_⟩
+    · show sL.lr = _; rw [ll, ht]; exact l1
+    · show sL.stk = _; rw [lk, ht]; exact k1
+    · intro k hk
+      show sL.m k = _; rw [lm, ht]; exact pr1 k (by omega)
+    · intro _
+      refine ⟨?_, ?_, ?_⟩
+      · show sL.pc + _ = _
+        rw [lp, hsite]; simp [loadCode_size]; omega
+      · intro k hk hkL
+        show sL.r k = _
+        rw [lr k hkL]; simp [List.getElem?_eq_getElem hk]
+      · intro k hk
+        show sL.m _ = _
+        rw [lm]; exact hslot k hk
+    · intro hex
+      obtain ⟨a, ha, hn'⟩ := hex
+      obtain ⟨z, hz⟩ := hall a ha
+      rw [hn'] at hz; cases hz
+
+/-- 9 語目以降の実引数: 枠の `base + L + j` を `x9` に読んで `[sp, #8j]` に書く(`j < n`) -/
+def stkCode (base L : Nat) : Nat → Array I2
+  | 0 => #[]
+  | n + 1 => stkCode base L n ++ #[I2.base (I.ldr 9 (base + L + n)), I2.sto 9 n]
+
+theorem stkCode_size (base L n : Nat) : (stkCode base L n).size = 2 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [stkCode, ih]; omega
+
+theorem stk_ok (base L : Nat) (v : Nat → Option Int) (P : Array I2) (a0 : Nat) :
+    ∀ (n : Nat), (∀ k x, (stkCode base L n)[k]? = some x → P[a0 + k]? = some x) →
+    ∀ (s : St), s.pc = a0 → (∀ j < n, s.m (base + L + j) = encode (v j)) →
+      ∃ s', Steps2 P s s' ∧ s'.pc = a0 + 2 * n ∧ (∀ j < n, s'.out j = encode (v j)) ∧ s'.m = s.m ∧
+        s'.lr = s.lr ∧ s'.stk = s.stk ∧ (∀ k, k ≠ 9 → s'.r k = s.r k) := by
+  intro n
+  induction n with
+  | zero =>
+    intro _ s hs _
+    exact ⟨s, Steps2.refl s, by simp [hs], by simp, rfl, rfl, rfl, fun _ _ => rfl⟩
+  | succ n ih =>
+    intro hG s hs hm
+    have hG' : ∀ k x, (stkCode base L n)[k]? = some x → P[a0 + k]? = some x := by
+      intro k x hk
+      apply hG k x
+      have : k < (stkCode base L n).size := (Array.getElem?_eq_some_iff.mp hk).1
+      simp [stkCode, Array.getElem?_append, this]
+      exact (Array.getElem?_eq_some_iff.mp hk).2
+    obtain ⟨t, ht, tp, tO, tm, tl, tk, tr⟩ := ih hG' s hs (fun j hj => hm j (by omega))
+    have hsz := stkCode_size base L n
+    have g1 : P[a0 + 2 * n]? = some (I2.base (I.ldr 9 (base + L + n))) := by
+      apply hG (2 * n) _ (by simp [stkCode, Array.getElem?_append, hsz])
+    have g2 : P[a0 + (2 * n + 1)]? = some (I2.sto 9 n) := by
+      apply hG (2 * n + 1) _ (by simp [stkCode, Array.getElem?_append, hsz, Array.getElem?_push])
+    obtain ⟨u1, hu1⟩ : ∃ u1, u1 = step2 (I2.base (I.ldr 9 (base + L + n))) t := ⟨_, rfl⟩
+    obtain ⟨u2, hu2⟩ : ∃ u2, u2 = step2 (I2.sto 9 n) u1 := ⟨_, rfl⟩
+    have s1 : Steps2 P t u1 := by
+      rw [hu1]; exact Steps2.go' _ (a0 + 2 * n) (by rw [tp]) g1 (Steps2.refl _)
+    have s2 : Steps2 P u1 u2 := by
+      rw [hu2]; exact Steps2.go' _ (a0 + (2 * n + 1)) (by simp [hu1, step2, step, tp]; omega) g2 (Steps2.refl _)
+    have hmn : t.m (base + L + n) = encode (v n) := by rw [tm]; exact hm n (by omega)
+    refine ⟨u2, ht.trans (s1.trans s2), ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [hu2, hu1, step2, step, St.set, tp]; omega
+    · intro j hj
+      by_cases hjn : j = n
+      · subst hjn; simp [hu2, hu1, step2, step, St.set, hmn]
+      · simp [hu2, hu1, step2, step, St.set, hjn]; exact tO j (by omega)
+    · simp [hu2, hu1, step2, step, St.set, tm]
+    · simp [hu2, hu1, step2, step, St.set, tl]
+    · simp [hu2, hu1, step2, step, St.set, tk]
+    · intro k hk; simp [hu2, hu1, step2, step, St.set, hk, tr k hk]
+
 def site (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (t : Int) : Array I2 :=
   (siteI nov base as).map I2.base ++ #[I2.bl t] ++
     (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
@@ -3316,6 +3499,161 @@ theorem site_ok (nov : AOp → E → E → Bool)
       simp [callSem, this]
     refine ⟨u3, hemb.trans g3, ?_, ?_, ?_, ?_⟩
     · simp [hu3, step2, step, hu0pc, site_size, hany]; omega
+    · rw [hcs]; simp [hu3, step2, step, St.set, hu0]; rfl
+    · intro k hk; simp [hu3, step2, step, St.set, hu0]; exact hm1 k hk
+    · simp [hu3, step2, step, St.set, hu0, hstk]
+
+/-- 呼び出し点(9 語目以降の実引数あり): 最初の `L` 個はレジスタ、残りは出力引数領域 `out` へ -/
+def siteS (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int) : Array I2 :=
+  (siteIG nov base as L (2 * (as.length - L))).map I2.base ++ stkCode base L (as.length - L) ++ #[I2.bl t] ++
+    (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
+
+theorem siteS_size (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int) :
+    (siteS nov base as L t).size = (siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1 +
+      (if as.any (mb nov) then 2 else 0) := by
+  unfold siteS; split <;> simp [stkCode_size] <;> omega
+
+theorem siteS_pre (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int) (i : Nat)
+    (hi : i < (siteIG nov base as L (2 * (as.length - L))).size) :
+    (siteS nov base as L t)[i]? = some (I2.base (siteIG nov base as L (2 * (as.length - L)))[i]) := by
+  unfold siteS; split <;> simp [Array.getElem?_append, hi]
+
+theorem siteS_stk (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int) (k : Nat)
+    (hk : k < 2 * (as.length - L)) :
+    (siteS nov base as L t)[(siteIG nov base as L (2 * (as.length - L))).size + k]? =
+      (stkCode base L (as.length - L))[k]? := by
+  have hk' : k < (stkCode base L (as.length - L)).size := by rw [stkCode_size]; exact hk
+  unfold siteS; split <;> simp [Array.getElem?_append, stkCode_size, hk, Array.getElem?_push, Nat.ne_of_lt hk,
+    Array.getElem?_eq_getElem hk']
+
+theorem siteS_bl (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int) :
+    (siteS nov base as L t)[(siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L)]? =
+      some (I2.bl t) := by
+  unfold siteS; split <;> simp [Array.getElem?_append, stkCode_size, Array.getElem_push]
+
+theorem siteS_b2 (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int)
+    (h : as.any (mb nov) = true) :
+    (siteS nov base as L t)[(siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1]? =
+      some (I2.base (I.b 2)) := by
+  unfold siteS; simp only [h, if_true]
+  have hsz : (Array.map I2.base (siteIG nov base as L (2 * (as.length - L))) ++ stkCode base L (as.length - L) ++
+      #[I2.bl t]).size = (siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1 := by simp [stkCode_size]; omega
+  rw [Array.getElem?_append_right (by rw [hsz]; omega), hsz]
+  rw [show (siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1 - ((siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1) = 0 by omega]
+  rfl
+
+theorem siteS_mz (nov : AOp → E → E → Bool) (base : Nat) (as : List E) (L : Nat) (t : Int)
+    (h : as.any (mb nov) = true) :
+    (siteS nov base as L t)[(siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 2]? =
+      some (I2.base (I.movz 0)) := by
+  unfold siteS; simp only [h, if_true]
+  have hsz : (Array.map I2.base (siteIG nov base as L (2 * (as.length - L))) ++ stkCode base L (as.length - L) ++
+      #[I2.bl t]).size = (siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1 := by simp [stkCode_size]; omega
+  rw [Array.getElem?_append_right (by rw [hsz]; omega), hsz]
+  rw [show (siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 2 - ((siteIG nov base as L (2 * (as.length - L))).size + 2 * (as.length - L) + 1) = 1 by omega]
+  rfl
+
+theorem site_okS (nov : AOp → E → E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (as : List E) (hl : ∀ a ∈ as, a.lits ∧ a.maxVar ≤ base) (L : Nat) (hLle : L ≤ as.length) (hL8 : L ≤ 8)
+    (P : Array I2) (a0 af : Nat) (F : List (Option Int) → Option Int) (t : Int)
+    (ht : t = (af : Int) - ((a0 : Int) + ((siteIG nov base as L (2 * (as.length - L))).size : Nat) + ((2 * (as.length - L)) : Nat)))
+    (hG : ∀ k x, (siteS nov base as L t)[k]? = some x → P[a0 + k]? = some x)
+    (hF : ∀ s : St, s.pc = af → (∀ a ∈ as, ∃ z, sem ρ a = some z) →
+      (∀ k (h : k < as.length), k < L → s.r k = encode (sem ρ as[k])) →
+      (∀ j (h : L + j < as.length), s.out j = encode (sem ρ as[L + j])) →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (F (as.map (sem ρ))) ∧ s'.m = s.m ∧
+        s'.lr = s.lr ∧ s'.stk = s.stk)
+    (s : St) (hs : s.pc = a0) (hm : ∀ k < base, s.m k = encode (ρ k)) :
+    ∃ s', Steps2 P s s' ∧ s'.pc = a0 + (siteS nov base as L t).size ∧
+      s'.r 0 = encode (callSem F (as.map (sem ρ))) ∧ (∀ k < base, s'.m k = s.m k) ∧ s'.stk = s.stk := by
+  obtain ⟨s0, hs0⟩ : ∃ s0 : St, s0 = { s with pc := 0 } := ⟨_, rfl⟩
+  obtain ⟨s1, h1, l1, k1, m1, A, B⟩ := pre_okG nov hnov ρ hρ hvs base as hl L (2 * (as.length - L)) hLle s0 (by rw [hs0]) (by rw [hs0]; exact hm)
+  have hemb := Steps2.embed h1 P a0 (emb_hP _ _ _ (fun i hi => hG i _ (siteS_pre nov base as L t i hi)))
+  have e0 : ({ s0 with pc := s0.pc + a0 } : St) = s := by
+    rw [hs0]; cases s; simp_all
+  rw [e0] at hemb
+  obtain ⟨u0, hu0⟩ : ∃ u0 : St, u0 = { s1 with pc := s1.pc + a0 } := ⟨_, rfl⟩
+  rw [← hu0] at hemb
+  have hlits : ∀ a ∈ as, a.lits := fun a ha => (hl a ha).1
+  have hm1 : ∀ k < base, s1.m k = s.m k := by intro k hk; rw [m1 k hk, hs0]
+  have hstk : s1.stk = s.stk := by rw [k1, hs0]
+  by_cases hall : ∀ a ∈ as, ∃ z, sem ρ a = some z
+  · obtain ⟨hpc1, hr1, hsl1⟩ := A hall
+    have hu0pc : u0.pc = a0 + (siteIG nov base as L (2 * (as.length - L))).size := by rw [hu0]; simp [hpc1]; omega
+    have hPs : ∀ k x, (stkCode base L (as.length - L))[k]? = some x → P[a0 + (siteIG nov base as L (2 * (as.length - L))).size + k]? = some x := by
+      intro k x hk
+      have hk2 : k < 2 * (as.length - L) := by
+        have := (Array.getElem?_eq_some_iff.mp hk).1
+        rw [stkCode_size] at this; exact this
+      have := hG ((siteIG nov base as L (2 * (as.length - L))).size + k) x (by rw [siteS_stk nov base as L t k hk2]; exact hk)
+      rwa [← Nat.add_assoc] at this
+    obtain ⟨w, hw, wp, wo, wm, wl, wk, wr⟩ := stk_ok base L (fun j => (as[L + j]?.map (sem ρ)).getD none) P
+      (a0 + (siteIG nov base as L (2 * (as.length - L))).size) (as.length - L) hPs u0 hu0pc (by
+        intro j hj
+        have h1' : L + j < as.length := by omega
+        have := hsl1 (L + j) h1'
+        simp [hu0, List.getElem?_eq_getElem h1', Nat.add_assoc] at this ⊢
+        exact this)
+    obtain ⟨u1, hu1⟩ : ∃ u1, u1 = step2 (I2.bl t) w := ⟨_, rfl⟩
+    have u1pc : u1.pc = af := by
+      simp [hu1, step2, wp]; omega
+    have u1lr : u1.lr = a0 + (siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 1 := by simp [hu1, step2, wp, wl, hu0]
+    have g1 : Steps2 P w u1 := by
+      rw [hu1]; exact Steps2.go' _ (a0 + (siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L))) (by rw [wp])
+        (by simpa [Nat.add_assoc] using hG _ _ (siteS_bl nov base as L t)) (Steps2.refl _)
+    obtain ⟨u2, g2, p2, r2, m2, l2, k2⟩ := hF u1 u1pc hall (by
+      intro k hk hkL
+      have hk9 : k ≠ 9 := by omega
+      simp [hu1, step2, wr k hk9, hu0]; exact hr1 k hk hkL) (by
+      intro j hj
+      have := wo j (by omega)
+      simp [hu1, step2]; rw [this]; simp [List.getElem?_eq_getElem hj])
+    have hvall : (as.map (sem ρ)).all Option.isSome = true := (all_some_iff ρ as).2 hall
+    have hcs : callSem F (as.map (sem ρ)) = F (as.map (sem ρ)) := by simp [callSem, hvall]
+    have u2pc : u2.pc = a0 + (siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 1 := by rw [p2, u1lr]
+    have hmk : ∀ k < base, u2.m k = s.m k := by
+      intro k hk; rw [m2]; simp [hu1, step2, wm, hu0]; exact hm1 k hk
+    have hstk2 : u2.stk = s.stk := by rw [k2]; simp [hu1, step2, wk, hu0, hstk]
+    by_cases hany : as.any (mb nov) = true
+    · obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.b 2)) u2 := ⟨_, rfl⟩
+      have g3 : Steps2 P u2 u3 := by
+        rw [hu3]; exact Steps2.go' _ (a0 + ((siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 1)) (by rw [u2pc]; omega)
+          (hG _ _ (siteS_b2 nov base as L t hany)) (Steps2.refl _)
+      refine ⟨u3, hemb.trans (hw.trans (g1.trans (g2.trans g3))), ?_, ?_, ?_, ?_⟩
+      · simp [hu3, step2, step, u2pc, siteS_size, hany]; omega
+      · rw [hcs]; simp [hu3, step2, step, r2]
+      · intro k hk; simp [hu3, step2, step]; exact hmk k hk
+      · simp [hu3, step2, step, hstk2]
+    · refine ⟨u2, hemb.trans (hw.trans (g1.trans g2)), ?_, ?_, hmk, hstk2⟩
+      · rw [u2pc, siteS_size]; simp [hany]; omega
+      · rw [hcs]; exact r2
+  · have hex : ∃ a ∈ as, sem ρ a = none := Classical.byContradiction (fun hn => hall (fun a ha => by
+      cases h : sem ρ a with
+      | none => exact absurd ⟨a, ha, h⟩ hn
+      | some z => exact ⟨z, rfl⟩))
+    have hpc1 := B hex
+    have hany : as.any (mb nov) = true := by
+      obtain ⟨a, ha, hn⟩ := hex
+      cases h : mb nov a with
+      | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
+      | false =>
+          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs a (hlits a ha) h
+          rw [hn] at hz; cases hz
+    have hu0pc : u0.pc = a0 + ((siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 2) := by rw [hu0]; simp [hpc1]; omega
+    obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
+    have g3 : Steps2 P u0 u3 := by
+      rw [hu3]; exact Steps2.go' _ (a0 + ((siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 2)) hu0pc
+        (hG _ _ (siteS_mz nov base as L t hany)) (Steps2.refl _)
+    have hcs : callSem F (as.map (sem ρ)) = none := by
+      have : (as.map (sem ρ)).all Option.isSome = false := by
+        cases h : (as.map (sem ρ)).all Option.isSome with
+        | false => rfl
+        | true => exact absurd ((all_some_iff ρ as).1 h) hall
+      simp [callSem, this]
+    refine ⟨u3, hemb.trans g3, ?_, ?_, ?_, ?_⟩
+    · simp [hu3, step2, step, hu0pc, siteS_size, hany]; omega
     · rw [hcs]; simp [hu3, step2, step, St.set, hu0]; rfl
     · intro k hk; simp [hu3, step2, step, St.set, hu0]; exact hm1 k hk
     · simp [hu3, step2, step, St.set, hu0, hstk]

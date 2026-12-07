@@ -376,6 +376,7 @@ theorem step3_pc (i : I3) (hi : nobr i) (x : HSt) : (step3 i x).s.pc = x.s.pc + 
       cases j with
       | base i0 => cases i0 <;> simp [nobr] at hi <;> simp [step3, step2, step, St.set, St.flagsSub]
       | alloca => simp [step3, step2]
+      | sto _ _ => simp [step3, step2]
       | _ => simp [nobr] at hi
   | bhs t => simp [nobr] at hi
   | bhi t => simp [nobr] at hi
