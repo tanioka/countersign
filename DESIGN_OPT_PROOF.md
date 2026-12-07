@@ -441,3 +441,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - 合わせた `real_call_body_returns`: `CompOk` の結論の形(入口から出口まで走って `x0 = v`)から、忠実機械の `x0 = v`。
 - **出口の一意性(`hdet`)は仮定から定理へ**: 「本体の終わり `n` 番地に最初に着く道」`Path P2 n s t`(`t` の手前はどれも `pc ≠ n`)を導入し、`Path.det`(最初に着く状態は 1 つ)、`Path.trans` を示した。`CallContract` は呼び先の道も `n` 番地に着かないことを言い(呼び先は本体の終わりの番地に着かない)、`Fwd` は分岐の飛び先が `≤ n` を言う。`real_run_collapse` は `Path` と `StepsN` を同時に作り、`real_call_body_returns` は出口 `s'` を `Path P2 n s s'`(`CompOk` が作る「最初の出口」)で受ける。
 - **残る仮定(正直に)**: (1) 出口を `Path`(最初に着く)の形で受ける: 実際の `CompOk` の結論は「着く」だけなので、本体が直線で `n` に最初に着くことを `CompOk` の側で言い足す(または本体のあとが `bk` で戻らないことから導く)。(2) `CallContract` の中身(各呼び先の `CalleeRun`)は関数ごとに `call1_ok` の `hcall` から作る。(3) `Embed` は先頭 0 番から(途中からは `Steps2.embed` 型のずらしが要る)。
+
+### B2 の進み 6(`CompOk` の結論の形で受ける)
+
+`steps2_first_hit`(「着く」`Steps2` から「最初に着く」`Path` へ)、`Stable P2 n`(出口の後で `n` 番地に戻って来ても `x0` は変わらない)、`real_call_body_returns'`: 出口 `s'` を `CompOk` の結論の形(`Steps2` で `pc = |p|`、`x0 = v`)で受け、`Stable` の下で忠実機械の `x0 = v`。残る仮定は `Stable`(本体のあとのコードが出口へ戻らない、または戻っても `x0` を保つ)に一本化された。`CompOk` の側を `Path` 形にし直す大きな変更は不要。
