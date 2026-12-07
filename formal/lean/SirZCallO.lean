@@ -76,7 +76,7 @@ structure CCtx where
 /-- 呼び(`bl`)の位置の状態では、引数レジスタが引数の値(すべて整数)の符号化で、定義域に入っている -/
 def SFact (P : Array I2) (C : CCtx) (c : St) : Prop :=
   ∀ t, P[c.pc]? = some (I2.bl t) → ∃ f vs, (Int.ofNat c.pc + t).toNat = C.tgt f ∧ vs.length = C.ar f ∧
-    (∀ v ∈ vs, ∃ z, v = some z) ∧ (∀ k (h : k < vs.length), c.r k = encode vs[k]) ∧ C.Dom f vs
+    (∀ v ∈ vs, ∃ z, v = some z) ∧ (∀ v ∈ vs, InR v) ∧ (∀ k (h : k < vs.length), c.r k = encode vs[k]) ∧ C.Dom f vs
 
 /-- 式のコードの範囲 `[a, e)` の状態(呼びの位置なら `SFact`)、または呼び先の走りの範囲の状態 -/
 def GN (P : Array I2) (C : CCtx) (a e : Nat) (c : St) : Prop :=
@@ -509,8 +509,11 @@ theorem callEnd_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
       intro t ht
       rw [hu0pc, hbl] at ht
       cases ht
-      refine ⟨f, as.map (sem2 Φ ρ), ?_, by simp [har], hallsome, ?_, hD hall⟩
+      refine ⟨f, as.map (sem2 Φ ρ), ?_, by simp [har], hallsome, ?_, ?_, hD hall⟩
       · rw [hu0pc]; simp only [Int.ofNat_eq_natCast]; omega
+      · intro v hv
+        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hv
+        exact sem2_inR Φ hΦ ρ hρ a (hl a ha)
       · intro k hk
         have hk' : k < as.length := by simpa using hk
         simp [hu0, List.getElem_map]; exact hr1 k hk'
