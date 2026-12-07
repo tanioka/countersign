@@ -413,3 +413,31 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B2 の土台(`SirZCallK.lean`)
 
 `callmix` を神託 `κ : Nat → FSt → W` に一般化した `callK`/`fstepK`/`lstepK`/`HaltsK`(既存の定理は触らない)。`κ := callmix` で元の `fstep`/`Halts` と一致(`fstepK_callmix`, `haltsK_callmix`)、`callmix_argDep`(出力は x0〜x7 と世界だけで決まる)、`callK_x0`。次: 呼びを含む `I2` の本体の写し(`bl` の先の本体が `ret` で返ったときの x0 が `κ id` に等しい、という呼び先の契約を仮定として)。
+
+### B2 の進み(`SirZCallB.lean`)
+
+呼び先の実行(`bl`〜`ret`)を抽象側では「値 `v` が決める 1 歩」`callV v` にまとめる。`callV_rel`: `RelX s f` なら `callV (κ id f) s` と `callK κ id f` は `RelX` で対応。`oracle_agree`(`ArgDep κ` なら `κ id f = κ id (liftF s)`)、`IC`(`base i`/`call id`)と `stepIC_sim`(分岐でない命令と呼びの 1 歩の対応)。残: (1) ラベル・分岐を含む本体全体(`sim_oneG`/`body_haltsG` の `IC` 版)、(2) 呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される。x1〜x18 の値は捨てる = 垃圾への独立性 `DAok`)= B2b/B3。
+
+### B2 の進み 2(`SirZCallC.lean`)
+
+呼びを含む本体(`IC` の列)の橋: `LabOKC`/`InvGK`/`sim_oneGC`/`sim_stepsGC`/`endGC`/`body_haltsGC`。`St` 側の止まる実行 `StepsIC κ p`(呼びは `callV` の 1 歩)が、神託つき `HaltsK κ P` に写る。呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される)は次の段(B2b)。
+
+### B2 の進み 3(呼び先の契約)
+
+`CalleeRun P s s' v`(`call1_ok` の `hcall` の形: `bl`〜`ret` で戻り先、`x0 = v`、枠・`lr`・`stk` 不変)と `AgreeCall`、`callV_contract`(契約の下の本物の戻り状態は、まとめた 1 歩 `callV v s` と `x0`・枠(`WORLD` 以外)・`lr`・`stk` で合う)。
+**残る隙間(正直に)**: 本物の呼び先は `x1〜x18`・旗・世界の枠を不定にする(契約は言わない)ので、`callV` が置く「`v + 番号`」とは合わない。`StepsIC`(`callV`)の世界の `RelX` を `I2` の本物の実行に結ぶには、「呼びの後のコードはそれらを読む前に書く」という生存解析(B3 の `DAok` 型の検査、Python が出す)が要る。`body_haltsGC` は `callV` の機械の上、`callV_contract` は本物との合う所まで。両者をつなぐ生存解析が次。
+
+### B2 の進み 4(生存解析 `SirZCallD.lean`)
+
+呼びの後のごみ(x1〜・旗・世界の枠)を、後のコードが読まないことの検査。場所 `RL`(レジスタ・旗)、`rdI`/`wrI`(読む・書く)、証明書 `D`(位置ごとの書き済み)の整合 `DAC`(後続の書き済み ⊆ 残る書き済み(呼びは何も残らない)+ 書く場所、呼びは `x0`・`x0..x(ar-1)` を読む)。`stepIC_agree`/`stepN_agree`(1 歩)、`stepsN_agree`(実行全体)、`stepsN_r0`: 呼びのごみを選べる実行(`StepN`: 呼びは `x0 = κ`・枠不変・`pc+1` だけを言う)2 つは、止まったとき `x0` が同じ。これで `callV` の 1 つの選び方(忠実機械)と、本物の呼び先のごみの選び方の違いが、結果に出ない。
+残: (1) `CalleeRun` の連なりとしての本物の `I2` の実行 → `StepsN`(`bl` 〜 `ret` の位置の対応)、(2) 証明書 `D` を Python が出して `DAC` を `decide +kernel` で検査、(3) `body_haltsGC` と合わせた最終の定理。
+
+`dacb`/`dacb_sound`/`autoD`/`dacFinalb`(`SirZCallD.lean`): 生存解析の検査器と証明書の自動生成(前向きだけの分岐)。`test_sirzasm_compile.py` が `compileS2` の出力(呼びを含む式)を `IC` に直し(`toIC`)、`dacFinalb` を `decide +kernel` で検査する(`SIRZ_OLEAN` のとき)。負例(呼びの後に x1 を読む列)は偽になる。
+
+### B2 の進み 5(`SirZCallE.lean`: 呼びを含む本体の橋の完成)
+
+- (b) `call_body_returns`: ごみを選べる実行 `StepsN κ p s s2` が `x0 = v` で止まり、`DAC`(最後に x0)なら、ラベル付け `P` の神託つき忠実実行 `HaltsK κ P` が止まり `x0 = v`(`stepsN_to_IC` + `body_haltsGC`)。
+- (a) `real_run_collapse`: `Embed`(本体が `P2` の先頭に入る)・`Fwd`(分岐は前向き)・`CallContract`(`bl` から入ると戻り先に `x0 = κ`・枠不変で戻る)の下で、本物の `I2` の実行と `StepsN` が同時にできる。
+- 合わせた `real_call_body_returns`: `CompOk` の結論の形(入口から出口まで走って `x0 = v`)から、忠実機械の `x0 = v`。
+- **出口の一意性(`hdet`)は仮定から定理へ**: 「本体の終わり `n` 番地に最初に着く道」`Path P2 n s t`(`t` の手前はどれも `pc ≠ n`)を導入し、`Path.det`(最初に着く状態は 1 つ)、`Path.trans` を示した。`CallContract` は呼び先の道も `n` 番地に着かないことを言い(呼び先は本体の終わりの番地に着かない)、`Fwd` は分岐の飛び先が `≤ n` を言う。`real_run_collapse` は `Path` と `StepsN` を同時に作り、`real_call_body_returns` は出口 `s'` を `Path P2 n s s'`(`CompOk` が作る「最初の出口」)で受ける。
+- **残る仮定(正直に)**: (1) 出口を `Path`(最初に着く)の形で受ける: 実際の `CompOk` の結論は「着く」だけなので、本体が直線で `n` に最初に着くことを `CompOk` の側で言い足す(または本体のあとが `bk` で戻らないことから導く)。(2) `CallContract` の中身(各呼び先の `CalleeRun`)は関数ごとに `call1_ok` の `hcall` から作る。(3) `Embed` は先頭 0 番から(途中からは `Steps2.embed` 型のずらしが要る)。
