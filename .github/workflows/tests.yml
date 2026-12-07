@@ -145,10 +145,10 @@ jobs:
       - uses: actions/checkout@v4
       - id: ls
         run: |
-          echo "tests=$(ls test_*.py | python3 -c 'import sys,json; print(json.dumps(sorted(l.strip() for l in sys.stdin)))')" >> "$GITHUB_OUTPUT"
+          echo "tests=$(python3 ci_matrix.py)" >> "$GITHUB_OUTPUT"
 
   each:
-    name: ${{ matrix.test }}
+    name: ${{ matrix.t.name }}
     needs: [smoke, list]
     runs-on: ubuntu-latest
     # 遅い試験(test_pure_nq・test_pure_str・test_pure_ls・test_asm_spec・test_asm_strict は 5〜10 分以上)があるので長めにとる
@@ -156,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(needs.list.outputs.tests) }}
+        t: ${{ fromJSON(needs.list.outputs.tests) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -164,5 +164,13 @@ jobs:
           python-version: "3.13"
       - name: AArch64 のリンカ(ld.lld。ELF を作る試験が使う。clang は runner に入っている)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
-      - name: ${{ matrix.test }}
-        run: python3 "${{ matrix.test }}"
+      - name: ${{ matrix.t.name }}
+        run: |
+          # 束の中の試験は 1 本が落ちても残りを走らせ、落ちた試験をまとめて報告する
+          fail=""
+          for t in ${{ matrix.t.tests }}; do
+            echo "::group::$t"
+            if ! python3 "$t"; then fail="$fail $t"; fi
+            echo "::endgroup::"
+          done
+          if [ -n "$fail" ]; then echo "落ちた試験:$fail"; exit 1; fi
