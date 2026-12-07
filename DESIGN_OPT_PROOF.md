@@ -514,3 +514,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - 合成は `Steps2.cmp`(同じ状態から出る 2 つの走りは一方が他方の先、決定性)で足りる: 親の走りが `s → s1 → s'` なら、途中の `c` は `s1` の手前か先。手前は子 1 の `SitesOk`、先は子 2 の `SitesOk`(子 2 の入口は `s1`)。呼び自身の節では、引数の相(`argPh_ok`)・尾 `tailIL`(`tail_okL` の `A`)・`bl` の位置の 3 つに分かれる。
 - 呼び先の走りの途中の状態は範囲 `[a, a+|code|)` の外(呼び先の契約を `RunIn`(呼び先の範囲 `[tgt f, tgt f + |fcode|)`、本体の範囲と交わらない)で受ける)なので、`bl` の位置の `c` は呼びの尾の `bl` 自身。
 - これが取れれば、`hsite` の `sa` は「`pc = j` の最初の状態」(`steps2_first_hit`)とその前の `Steps2` から作れ、`Path`(本体の終わりの手前)への変換は `SitesOk` の「途中の `c`」が出口 `s'` の手前にあることから出る。
+
+### B2 の進み 15: `CompOk` の出口を「最初に着く道」にする(`SirZCallM`・`SirZCallN`)
+
+- `SirZCallM`: `steps2_cmp`(同じ状態から出る 2 つの走りは一方が他方の先)、`steps2_split_between`。
+- `SirZCallN`: **`compileS2_ok` を書き直さずに**、出口 `e = a + |code|` の命令を `jmp e`(自己ループ)に替えた列 `selfLoopAt P e` で `compileS2_ok` を走らせる。出口にいる状態は動かない(`selfLoopAt_fixed`)ので、`CompOk` が作る出口は最初に着く状態に一致し(`steps2_first_hit`)、その手前の道は `P` の `Path P e`(`path_of_selfLoop`)。呼び先の契約は範囲つき(`RunIn P (lo f) (hi f)`、出口を含まない)で受ける(`RunIn.congr`: 範囲で `P` と同じ列では走りが同じ)。
+  `compileS2_path`: `CompOk` の結論(`x0 = encode (sem2 ρ e)`・枠・`stk`)に加えて、出口に最初に着く道 `Path P e s s'`。これで `real_call_body_returns_path` の `hreal`(`Path P2 p.size s0 s'`)が、本体全体の `CompOk` から出る(本体の終わり = 出口)。
+- 範囲つきの呼び先の契約は葉の呼び先なら `fcode_runIn`(`SirZCallH`)から出る(範囲 `[tgt f, tgt f + |fcode|)`、本体の後ろ)。
+- まだ残る: 呼びの位置 `j` の引数(`hsite` の `sa`)。`compileS2_path` を部分式に適用する同じ手(出口を位置 `j` の自己ループ)で、その位置に最初に着く状態を取れるかを調べる。
