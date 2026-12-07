@@ -1348,6 +1348,48 @@ theorem promote_function (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤
   rw [entry_arg A sp1 Fa hF16a hFa hAa ea hea k hk, entry_arg A sp1 Fb hF16b hFb hAb eb heb k hk]
   exact hargs (k - A)
 
+/-- 実機の実行は決定的: 同じ状態から止まる状態は 1 つ -/
+theorem RHalts_det (A sp1 F : Nat) (P : List Item) {s t t' : FSt} (h : RHalts A sp1 F P s t) (h' : RHalts A sp1 F P s t') :
+    t = t' := by
+  induction h with
+  | stop s hs =>
+    cases h' with
+    | stop _ _ => rfl
+    | step _ _ hlt _ => omega
+  | step s t hlt _ ih =>
+    cases h' with
+    | stop _ hs => omega
+    | step _ _ _ h2 => exact ih h2
+
+/-- **値の橋(前 → 後)**: 前の `P` がスロット番号の機械で `g` に止まり `x0` が `v` なら、
+後の `Q` も実機で止まり、`x0` が web の外(`Fresh`)である限り `x0` は同じ `v`。
+`promote_function` の結論に `halts_real` と `RHalts_det` を合わせて、前の実行の値を後の実行に移す。 -/
+theorem callee_transport (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P Q : List Item) (hok : promoteOK ws P Q = true) (hvP : PV A Fa P) (hvQ : PV A Fb Q)
+    (hspP : SP P) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (p : Nat) (i : FI), Q[p]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (g : FSt) (hh : Halts P (toAbs A sp1 Fa (prologue Fa ea)) g)
+    (v : W) (hg0 : g.r 0 = v) (hfresh : Fresh ws (.reg 0) = true) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = v := by
+  obtain ⟨ta, tb, hta, htb, _, hreg, _⟩ := promote_function A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws P Q hok hvP hvQ
+    hspP hspQ hws DQ hDQ hDQ0 hnbQ ea eb hea heb hpa hpb hr hn hz hc hv hargs g hh
+  have hsp' : ((prologue Fa ea).r 29).toNat = sp1 - Fa := by
+    rw [prologue_x29 Fa ea (by omega), hea]
+  obtain ⟨t', ht', hab⟩ := halts_real A sp1 Fa hFa hAa hW P hvP _ g hh (prologue Fa ea) hsp' (AbsEq.refl _ _ _)
+  have hta' : ta = t' := RHalts_det A sp1 Fa P hta ht'
+  subst hta'
+  refine ⟨tb, htb, ?_⟩
+  have h0 : ta.r 0 = tb.r 0 := hreg 0 (by omega) (by omega) hfresh
+  rw [← h0, ← hg0]
+  have := hab.2.1
+  simp only [toAbs] at this
+  exact (congrFun this 0).symm
+
 /-! ## 食い違いを許すレジスタの集合 `T`(`mov x8, sp` など)
 
 `Ev` を一般化する。`x29`・`sp` のほかに、集合 `T` のレジスタも食い違ってよい(`pc` ごとの証明書 `Tc`)。
