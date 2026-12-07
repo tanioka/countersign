@@ -178,7 +178,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
     stores = [int(o.split()[2]) for o in out if o.startswith("str 0 ")]
     global LAST_ITEMS
     LAST_ITEMS = None
-    if cond is None and not full and site is None and not withcall:
+    if cond is None and not full:
         lid = {n: i + 1 for i, n in enumerate(labels)}
         def lit(o):
             w = o.split(); return "(I.%s %s)" % (w[0], " ".join("Cond.%s" % x if x in CMPS_ASM else ("(%s)" % x if x.startswith("-") else x) for x in w[1:]))
@@ -188,6 +188,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
             op, _, rest = l.partition(" ")
             if op.startswith("b."): its.append(".bcL (embC .%s) %d" % (op[2:], lid[rest.strip()]))
             elif op == "b": its.append(".bL %d" % lid[rest.strip()])
+            elif op == "bl": its.append(".ins (FI.call 0)")
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
         LAST_ITEMS = "[" + ", ".join(its) + "]"
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
@@ -216,7 +217,7 @@ def main(n=60, seed=1):
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
-        pitems.append(LAST_ITEMS if t[0] not in ("ce", "site", "fun") and not isc else None)
+        pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
         items.append(("呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
@@ -236,13 +237,17 @@ def main(n=60, seed=1):
         ex = []
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
+            if t[0] in ("ce", "site"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))
+                comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
+                ex.append("example : (match (%s).mapM toIC with | some p => labOKbC (%s : List Item) p | none => false) = true := by decide +kernel\n" % (comp, P))
+                continue
             comp = "compileR novR %d 0 %s" % (b, lean_rows(t)) if t[0] == "rows" else "compileS novR %d 0 %s" % (b, lean_term(t))
             ex.append("example : labOKb (%s : List Item) (%s) = true := by decide +kernel\n" % (P, comp))
         for (_, t, isc, _, b) in items:         # 呼びを含む式: 呼びの後のごみ(x1〜・旗)を読まないこと(生存解析 dacFinalb)
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZCallD\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZCallQ\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
