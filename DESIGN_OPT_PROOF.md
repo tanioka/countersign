@@ -487,3 +487,14 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `callee_leaf_path`: `hcall_leaf` の `Path` 版。呼びの位置 `j` の `bl t`(飛び先 `tgt f`)で入り `fcode` を走って `j+1` に戻る。走りは `fcode` の範囲の中なので、範囲の外の番地 `pn`(本体の終わり)を踏まない最初に着く道(配置の仮定: `∀ f, pn < tgt f`)。結論の `x0 = encode (leafΦ body f vs)`、`m` は呼ぶ前のまま。`callContract_pathreach` の `hsite` の呼び先の項に、そのまま使える。
 - **まだ閉じていない円(正直に)**: `no_back` の `hX`(呼び先が範囲の中を走って戻る)は、呼びの位置の状態で引数が符号化された値のときにしか `fcode_path` から出ない。ところが引数が符号化された値であること(`reach_args_path`)は `no_back` から出る。到達した状態すべてで引数が正しい、を言うには次のどちらかが要る: (a) 呼び先の走りがレジスタのごみに依らず範囲の中で戻ること(`compileS` の出力の分岐がすべて前向きという構造の補題。`compileS` の尾 `tplW`/`cmpTail`/`opB` ごとの場合分けで長い)、または (b) 引数コード(`compileS2`)の走りが自分の範囲 `[a, j)` の中という `RunIn` 版の `CompOk`(`fcode_runIn` と同様の拡張)で、最初に着く状態が `sa` だと言うこと。いずれも未了。
 - 本体が先頭にない場合(位置のずらし)も未了。
+
+### B2 の進み 14: 円を閉じる(ごみに依らない呼び先の走り、`SirZCallL.lean`)
+
+前の節の (a) を実現した。引数が正しいことに頼らずに、呼び先 `fcode` の走りが範囲の中で戻ることを示す。
+- `FwdI q`(分岐 `bc`/`b` はすべて前向きで `q` の終わりまで)と補題: `single`・`append`(相対の飛び先なのでずらしに依らない)・`fwdb`(判定器)と `fwdb_sound`。`negTail`・`tplW`(`AOp × Bool³`)は `decide`、`cmpTail` は分岐でない `vi` の下で全場合を `simp`。
+- `fwd_compileS`: `compileS` の出力は、どの式・どの枠でも `FwdI`(式の構造帰納法)。
+- `fwd_runs`: `FwdI` の列は、どんな状態(ごみのレジスタ・旗)から入っても終わりに着く。
+- `fcode_runIn_any`: `fcode` の入口にどんな状態で入っても、走りは範囲 `[a, a+|fcode|)` の中で、`ret` で `lr` に戻り、`lr`・`m`・`stk` は元のまま(値は言わない)。
+- `hX_leaf`・`hIB_path`・`hnb_leaf`: 呼び先がすべて `fcode`(葉)で本体の後ろ(`p.size < tgt f`)に置かれた本体では、`no_back` の仮定がすべて成り立ち、`callContract_pathreach` の `hnb`(入口から着く道の上で本体の位置は戻らない)が出る。引数の値には依らない。
+
+これで残るのは、引数コード(`compileS2`)の出口の項(`hsite` の `sa`: 位置 `j` で引数が符号化された値)を `CompOk` の結論と最初に着く道から出すことと、本体が先頭にない場合(位置のずらし)。
