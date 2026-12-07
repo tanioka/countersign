@@ -417,3 +417,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B2 の進み(`SirZCallB.lean`)
 
 呼び先の実行(`bl`〜`ret`)を抽象側では「値 `v` が決める 1 歩」`callV v` にまとめる。`callV_rel`: `RelX s f` なら `callV (κ id f) s` と `callK κ id f` は `RelX` で対応。`oracle_agree`(`ArgDep κ` なら `κ id f = κ id (liftF s)`)、`IC`(`base i`/`call id`)と `stepIC_sim`(分岐でない命令と呼びの 1 歩の対応)。残: (1) ラベル・分岐を含む本体全体(`sim_oneG`/`body_haltsG` の `IC` 版)、(2) 呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される。x1〜x18 の値は捨てる = 垃圾への独立性 `DAok`)= B2b/B3。
+
+### B2 の進み 2(`SirZCallC.lean`)
+
+呼びを含む本体(`IC` の列)の橋: `LabOKC`/`InvGK`/`sim_oneGC`/`sim_stepsGC`/`endGC`/`body_haltsGC`。`St` 側の止まる実行 `StepsIC κ p`(呼びは `callV` の 1 歩)が、神託つき `HaltsK κ P` に写る。呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される)は次の段(B2b)。
