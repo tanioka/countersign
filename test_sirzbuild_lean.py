@@ -957,6 +957,10 @@ def main():
             shG, GG_ = frame_text.last_G
             rows.append(("stklayout", cs, "".join(exs) + frame_slice_ex(gpos[gn], GG_, shG)))
         assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
+    sh = os.environ.get("SIRZ_SHARD")          # 例 "1/4": 連結の行を 4 つに分けた 2 番目(並列の CI 用。行ごとに独立)
+    if sh:
+        i, n = map(int, sh.split("/")); assert 0 <= i < n
+        rows = rows[i::n]
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
         if not os.environ.get("SIRZ_OLEAN"):

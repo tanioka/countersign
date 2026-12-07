@@ -92,14 +92,28 @@ jobs:
   # Lean の試験は、上でコンパイルした olean を受け取って 1 つずつ並列に走らせる(遅い 2 つが全体の時間を決める)。
   # SIRZ_REQUIRE_LEAN=1 なので、lean が無くて「飛ばして正常終了」することはない。
   lean-test:
-    name: lean ${{ matrix.test }}
+    name: lean ${{ matrix.test }} ${{ matrix.shard }}
     needs: lean
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        test: [test_sirz_lean, test_sirzc_lean, test_sirzasm_compile, test_sirzbuild_lean, test_sirzspell_lean, test_sirzpeep_lean, test_sirzopt_lean, test_sirzsched_fuzz]
+        # 遅い 2 本(test_sirzbuild_lean・test_sirzpeep_lean)は行・文ごとに独立なので SIRZ_SHARD で分ける
+        include:
+          - {test: test_sirz_lean, shard: ""}
+          - {test: test_sirzc_lean, shard: ""}
+          - {test: test_sirzasm_compile, shard: ""}
+          - {test: test_sirzspell_lean, shard: ""}
+          - {test: test_sirzopt_lean, shard: ""}
+          - {test: test_sirzsched_fuzz, shard: ""}
+          - {test: test_sirzbuild_lean, shard: "0/4"}
+          - {test: test_sirzbuild_lean, shard: "1/4"}
+          - {test: test_sirzbuild_lean, shard: "2/4"}
+          - {test: test_sirzbuild_lean, shard: "3/4"}
+          - {test: test_sirzpeep_lean, shard: "0/3"}
+          - {test: test_sirzpeep_lean, shard: "1/3"}
+          - {test: test_sirzpeep_lean, shard: "2/3"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -122,6 +136,7 @@ jobs:
         env:
           SIRZ_REQUIRE_LEAN: "1"
           SIRZ_OLEAN: /tmp/olean
+          SIRZ_SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
           export SIRZ_LEAN="$HOME/lean/bin/lean"
