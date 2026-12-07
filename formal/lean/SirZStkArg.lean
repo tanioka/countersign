@@ -1750,4 +1750,36 @@ theorem wsOKb_sound (ws : List Web) (P Q : List Item) (TP TQ : List (List Nat)) 
   · rw [List.contains_iff_mem.mpr hh] at h3; cases h3
   · rw [List.contains_iff_mem.mpr hh] at h4; cases h4
 
+
+/-! ## 本体の書き込みの範囲の前提 `PW`(書くスロットの番号が `WORLD` 以下)とその検査器 -/
+
+/-- 書くスロットの番号が `WORLD` 以下 -/
+def inW : FI → Prop
+  | .str _ n => n ≤ WORLD
+  | _ => True
+
+def PW (P : List Item) : Prop := ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → inW i
+
+/-- `PW` の検査器(実際の関数の最適化後の `Q` について Python が `decide +kernel` の文にできる) -/
+def inWb : FI → Bool
+  | .str _ n => decide (n ≤ WORLD)
+  | _ => true
+
+def itemPWb : Item → Bool
+  | .ins i => inWb i
+  | _ => true
+
+def pwCheck (P : List Item) : Bool := P.all itemPWb
+
+theorem inWb_sound (i : FI) (h : inWb i = true) : inW i := by
+  cases i <;> simp_all [inWb, inW]
+
+theorem pwCheck_sound (P : List Item) (h : pwCheck P = true) : PW P := by
+  intro p i hp
+  have hm : Item.ins i ∈ P := List.mem_of_getElem? hp
+  have := List.all_eq_true.mp h _ hm
+  simp only [itemPWb] at this
+  exact inWb_sound i this
+
 end SirZStkArg
+

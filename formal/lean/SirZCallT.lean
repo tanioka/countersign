@@ -131,11 +131,6 @@ theorem body_leave_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → S
 実機の 1 命令が書く番地は、局所の枠(`sp1` 未満)・積んだ引数のスロット(`sp1 + (n - A)`)・世界の枠(`sp1 + (WORLD - A)`)のどれか。
 スロットの番号が `WORLD` 以下なら、`T = sp1 + (WORLD - A) + 1` 以上の番地は変わらない。 -/
 
-/-- 書くスロットの番号が `WORLD` 以下 -/
-def inW : FI → Prop
-  | .str _ n => n ≤ WORLD
-  | _ => True
-
 theorem rfi_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (i : FI) (hn : inW i) (hs : slotsOK A F i)
     (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) (a : Nat) (ha : sp1 + (WORLD - A) + 1 ≤ a) :
     (rfi A sp1 F i s).m a = s.m a := by
@@ -160,8 +155,6 @@ theorem rfi_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WO
       simp only [rfi, realCall, FSt.flagsSub, hv]
       rw [if_neg (by omega)]
     | _ => exact absurd (by simp [pureI]) hp
-
-def PW (P : List Item) : Prop := ∀ (p : Nat) (i : FI), P[p]? = some (Item.ins i) → inW i
 
 theorem rlstep_above (A sp1 F : Nat) (hF : F ≤ sp1) (hA : F ≤ A) (hW : A ≤ WORLD) (P : List Item) (hv : PV A F P) (hw : PW P)
     (s : FSt) (h29 : (s.r 29).toNat = sp1 - F) (a : Nat) (ha : sp1 + (WORLD - A) + 1 ≤ a) :
@@ -219,26 +212,6 @@ theorem real_body_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → Si
       rw [RHalts_above A (e.r 31).toNat F hF hFA hW P hv hw hr (by rw [hx]) a (by omega)]
       exact hsame a (by omega)) hF16
 
-/-- `PW` の検査器(実際の関数の最適化後の `Q` について Python が `decide +kernel` の文にできる) -/
-def inWb : FI → Bool
-  | .str _ n => decide (n ≤ WORLD)
-  | _ => true
-
-def itemPWb : Item → Bool
-  | .ins i => inWb i
-  | _ => true
-
-def pwCheck (P : List Item) : Bool := P.all itemPWb
-
-theorem inWb_sound (i : FI) (h : inWb i = true) : inW i := by
-  cases i <;> simp_all [inWb, inW]
-
-theorem pwCheck_sound (P : List Item) (h : pwCheck P = true) : PW P := by
-  intro p i hp
-  have hm : Item.ins i ∈ P := List.mem_of_getElem? hp
-  have := List.all_eq_true.mp h _ hm
-  simp only [itemPWb] at this
-  exact inWb_sound i this
 
 /-- **葉の呼び先の本体の橋(実機・鎖つき)**: `leaf_realG` の結論(最適化後 `Q` が実機で止まり `x0 = v`)に、`epilogue` のあと呼ぶ側の `x29`・`x30`・局所が戻り、鎖が `stk` と合うことを足す。 -/
 theorem leaf_real_stkrel (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
