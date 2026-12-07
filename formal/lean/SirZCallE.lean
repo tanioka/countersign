@@ -170,5 +170,31 @@ theorem real_call_body_returns (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Na
   have hv : s3.r 0 = v := by rw [heq]; exact hreal.2.2
   exact call_body_returns κ ar h8 hκ p P hlab D hD hD0 s s3 v hN (by omega) hv hs0 f hrel hf0
 
+/-- 「着く」(`Steps2`)から「最初に着く」(`Path`)へ: `n` 番地に着く実行は、その手前に最初に着く状態を持つ -/
+theorem steps2_first_hit {P2 : Array I2} {n : Nat} {s s' : St} (h : Steps2 P2 s s') (hn : s'.pc = n) :
+    ∃ s'', Path P2 n s s'' ∧ s''.pc = n ∧ Steps2 P2 s'' s' := by
+  induction h with
+  | refl s => exact ⟨s, Path.here s, hn, Steps2.refl s⟩
+  | step s s2 hlt rest ih =>
+    by_cases hs : s.pc = n
+    · exact ⟨s, Path.here s, hs, Steps2.step s s2 hlt rest⟩
+    · obtain ⟨u, hp, hu, hr⟩ := ih hn
+      exact ⟨u, Path.go s u hs hlt hp, hu, hr⟩
+
+/-- 出口の後で `n` 番地に戻って来ても `x0` は変わらない(本体のあとのコードが本体の出口へ戻らない、または戻っても `x0` を保つ) -/
+def Stable (P2 : Array I2) (n : Nat) : Prop :=
+  ∀ u v : St, Steps2 P2 u v → u.pc = n → v.pc = n → v.r 0 = u.r 0
+
+/-- **`CompOk` の結論の形で受ける版**: 出口 `s'` は「着く」(`Steps2`)だけでよい。`Stable` の下で、最初に着く出口の `x0` も `v` -/
+theorem real_call_body_returns' (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (h8 : ∀ id, ar id ≤ 8) (hκ : ArgDepA ar κ)
+    (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p) (hC : CallContract κ P2 p) (hS : Stable P2 p.size)
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (s : St) (hs0 : s.pc = 0) (v : SirZAsm.W) (s' : St) (hreal : Steps2 P2 s s' ∧ s'.pc = p.size ∧ s'.r 0 = v)
+    (f : FSt) (hrel : RelX s f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK κ P f g ∧ g.r 0 = v := by
+  obtain ⟨s'', hp, hpc, hs''⟩ := steps2_first_hit hreal.1 hreal.2.1
+  refine real_call_body_returns κ ar h8 hκ P2 p hE hF hC P hlab D hD hD0 s hs0 v s'' ⟨hp, hpc, ?_⟩ f hrel hf0
+  rw [← hreal.2.2]; exact (hS s'' s' hs'' hpc hreal.2.1).symm
+
 end SirZBody
-#print axioms SirZBody.real_call_body_returns
+#print axioms SirZBody.real_call_body_returns'
