@@ -1008,7 +1008,7 @@ def promote_body(xa, xb, Fa, Fb, full=True):
     if full and not (sp_safe(P) and sp_safe(Q)): return [], "x29・sp を読む命令(`mov x, sp` など)がある: 枠の大きさが前後で違う実機の定理(SP)の対象外"
     DQ = da_cert(Q, ARGBASE) if full else None
     if full and DQ is None: return [], "初期化前かもしれない局所スロットを読む(確定代入を示せない): 枠の大きさが前後で違う実機の定理の対象外"
-    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; let DQ : List (List Nat) := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), str(DQ).replace("frozenset", "") if DQ is not None else "[]", (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true ∧ spCheck P = true ∧ spCheck Q = true ∧ daCheck %d Q DQ = true ∧ DQ.getD 0 [] = []" % (ARGBASE, Fb, ARGBASE, Fb, ARGBASE)) if full else "")
+    stmt = "example : let ws : List Web := [%s]; let P : List Item := %s; let Q : List Item := %s; let DQ : List (List Nat) := %s; promoteOK ws P Q = true%s := by decide +kernel\n" % (wl, lean_list(P), lean_list(Q), str(DQ).replace("frozenset", "") if DQ is not None else "[]", (" ∧ exitOK ws P = true ∧ pvCheck %d %d P = true ∧ pvCheck %d %d Q = true ∧ psCheck P = true ∧ psCheck Q = true ∧ pwCheck P = true ∧ pwCheck Q = true ∧ spCheck P = true ∧ spCheck Q = true ∧ daCheck %d Q DQ = true ∧ DQ.getD 0 [] = []" % (ARGBASE, Fb, ARGBASE, Fb, ARGBASE)) if full else "")
     if not full: return [stmt], None
     st, why = validate_function(A0, A, 10 ** 9, 10 ** 9 + 16)   # 行は正規化済みなので枠の補正は不要(大きな値で補正を無効にし、Fa ≠ Fb で promote の分解を使う)。 前の列 → 保存・復元を足した列 `P`(レジスタ r は前の列で使われず、枠 N は読まれないので恒等)。窓の検査
     if why: return [], "保存・復元を足す操作を検査できない: %s" % why
