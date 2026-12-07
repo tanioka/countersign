@@ -409,3 +409,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B1 の進み 4(一般ラベル)
 
 `LabOK P p`(`P` の非ラベル項目が `p` と 1 対 1、分岐先は `nlcount` で一致)の下で `body_haltsG` / `leaf_compiledG`。実 asm の形(分岐の飛び先にだけラベル)の `P` を `labOKb`(判定器)+`labOKb_sound` で `decide +kernel` により検査できる。残: Python から実際の `P`,`p` に対して `labOKb` の文を出す。
+
+### B2 の土台(`SirZCallK.lean`)
+
+`callmix` を神託 `κ : Nat → FSt → W` に一般化した `callK`/`fstepK`/`lstepK`/`HaltsK`(既存の定理は触らない)。`κ := callmix` で元の `fstep`/`Halts` と一致(`fstepK_callmix`, `haltsK_callmix`)、`callmix_argDep`(出力は x0〜x7 と世界だけで決まる)、`callK_x0`。次: 呼びを含む `I2` の本体の写し(`bl` の先の本体が `ret` で返ったときの x0 が `κ id` に等しい、という呼び先の契約を仮定として)。
