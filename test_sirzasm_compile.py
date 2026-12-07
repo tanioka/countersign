@@ -103,10 +103,10 @@ def lean_rows(t):
     for c, v in reversed(t[1]): r = "(Rows.row %s %s %s)" % (lean_cn(c), lean_term(v), r)
     return r
 
-def asm_body(e, cond=None, full=False, site=None, withcall=False):
+def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn")
-        if withcall: open(p, "w").write("f : p q ? p + q\ng : x y z ? %s\ng 8 2 1\n" % src(e))
+        if withcall or cfull: open(p, "w").write("f : p q ? p + q\ng : x y z ? %s\ng 8 2 1\n" % src(e))
         elif site is not None: open(p, "w").write("f : p q ? p + q\ng : x y z ? (f (%s) (%s)) + 1\ng 8 2 1\n" % (src(site[0]), src(site[1])))
         elif e is not None and e[0] == "rows": open(p, "w").write("f : x y z ?\n%sf 8 2 1\n" % src_rows(e))
         elif cond is None: open(p, "w").write("f : x y z ? %s\nf 8 2 1\n" % src(e))
@@ -116,7 +116,12 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
             A.main([p, "--no-peephole", "--no-opt"])
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
     ls = [l for l in ls if l]
-    if withcall:                            # 呼びを含む式 g の本体(3 つの str のあと ldp の前まで)
+    if cfull:                               # 呼びを含む関数 g の全体: `stp`(enter)・仮引数の str・本体・`ldp`(leave)・`ret`
+        a = ls.index("g:")
+        body = ls[a + 1:]
+        body = body[:next(i for i, l in enumerate(body) if l == "ret") + 1]
+        body = [l for l in body if l != "mov x29, sp"]
+    elif withcall:                          # 呼びを含む式 g の本体(3 つの str のあと ldp の前まで)
         a = ls.index("g:")
         body = ls[a + 1:]
         body = body[body.index("mov x29, sp") + 1:][3:]
@@ -178,7 +183,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
     stores = [int(o.split()[2]) for o in out if o.startswith("str 0 ")]
     global LAST_ITEMS
     LAST_ITEMS = None
-    if cond is None and not full:
+    if cond is None and not full and not cfull:
         lid = {n: i + 1 for i, n in enumerate(labels)}
         def lit(o):
             w = o.split(); return "(I.%s %s)" % (w[0], " ".join("Cond.%s" % x if x in CMPS_ASM else ("(%s)" % x if x.startswith("-") else x) for x in w[1:]))
@@ -206,19 +211,21 @@ def main(n=60, seed=1):
             if t[0] != "lit" and not (t[0] == "neg" and t[1][0] == "lit"): return t
     sites = [("site", nonlit(), nonlit()) for _ in range(n // 2)]
     ctrees = [gen_c(rnd, rnd.randrange(1, 3)) for _ in range(n // 2)]
+    cfuns = [gen_c(rnd, rnd.randrange(1, 3)) for _ in range(n // 3)]
     pitems = []
     items = []                                  # (見出し, 式の木か条件の木, asm の出力, 枠の底)
     skipped = 0
-    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees]:
+    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
+            elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
-        pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
-        items.append(("呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
+        pitems.append(LAST_ITEMS if t[0] not in ("fun", "cfun") and not isc else None)
+        items.append(("呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZAsm.olean"), os.path.join(HERE, "formal/lean/SirZAsm.lean")], check=True, capture_output=True, env=env)
@@ -226,6 +233,7 @@ def main(n=60, seed=1):
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
+            else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
             else "#eval out2 (fcode novR 3 %s)\n" % (lean_term(t[1])) if t[0] == "fun"
             else "#eval out (compileS novR %d 0 %s)\n" % (b, lean_term(t)) for _, t, isc, _, b in items)
@@ -258,7 +266,7 @@ def main(n=60, seed=1):
         if want != g:
             bad += 1
             if bad <= 3: print("食い違い:", name, "(底 %d)" % b, "\n  asm :", want, "\n  lean:", g)
-    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
+    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None
