@@ -92,4 +92,71 @@ theorem reach_args_path {P2 : Array I2} {n : Nat} {Inv : St → Prop} {s0 sa : S
   subst heq
   exact hv k hk
 
+
+theorem Path.step_here {P : Array I2} {n : Nat} {c : St} (hn : c.pc ≠ n) (hlt : c.pc < P.size) :
+    Path P n c (step2 P[c.pc] c) := Path.go c _ hn hlt (Path.here _)
+
+/-- **`Path` 版の到達可能性で言い直した本体の橋**: `Inv` は「入口 `s0` から本体の終わりの手前まで、最初に着く道で着く状態」。
+`Stable` は要らない(後戻りしないことは `no_back` が受け持つ)。 -/
+theorem real_call_body_returns_path (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (h8 : ∀ id, ar id ≤ 8) (hκ : ArgDepA ar κ)
+    (P2 : Array I2) (p : Array IC) (hE : Embed P2 p) (hF : Fwd p) (s0 : St)
+    (hC : CallContract (fun c => Path P2 p.size s0 c) κ P2 p)
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (hs0 : s0.pc = 0) (v : SirZAsm.W) (s' : St) (hreal : Path P2 p.size s0 s' ∧ s'.pc = p.size ∧ s'.r 0 = v)
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK κ P f g ∧ g.r 0 = v := by
+  refine real_call_body_returns κ ar h8 hκ (fun c => Path P2 p.size s0 c) P2 p hE hF hC ?_ ?_ P hlab D hD hD0 s0
+    (Path.here s0) hs0 v s' hreal f hrel hf0
+  · intro c x hlt hq hI
+    have hEj := hE c.pc hlt
+    have hx : p[c.pc] = IC.base x := (Array.getElem?_eq_some_iff.mp hq).2
+    rw [hx] at hEj
+    simp only at hEj
+    have hsz : c.pc < P2.size := (Array.getElem?_eq_some_iff.mp hEj).1
+    have hg : P2[c.pc] = .base x := (Array.getElem?_eq_some_iff.mp hEj).2
+    have := Path.step_here (P := P2) (n := p.size) (c := c) (by omega) hsz
+    rw [hg] at this
+    exact hI.trans (by omega) this
+  · intro c c'' id t hlt hq ht hI hp _ _ _
+    have hsz : c.pc < P2.size := (Array.getElem?_eq_some_iff.mp ht).1
+    have hg : P2[c.pc] = .bl t := (Array.getElem?_eq_some_iff.mp ht).2
+    have h1 : Path P2 p.size c c'' := by
+      have := Path.go c c'' (n := p.size) (by omega) hsz (by rw [hg]; exact hp)
+      exact this
+    exact hI.trans (by omega) h1
+
+
+/-- **呼び点ごとの仮定から、`Path` 版の到達可能性の `CallContract`**: `StableR` の代わりに `no_back` の結論(`hnb`)を使う -/
+theorem callContract_pathreach (Φ : Nat → List (Option Int) → Option Int) (ar : Nat → Nat)
+    (P2 : Array I2) (p : Array IC) (s0 : St)
+    (hnb : ∀ a b : St, Path P2 p.size s0 a → a.pc < p.size → Path P2 p.size a b → b.pc < p.size →
+      a.pc ≤ b.pc ∧ (a.pc = b.pc → a = b))
+    (hsite : ∀ j (h : j < p.size) id t, p[j] = .call id → P2[j]? = some (.bl t) →
+      ∃ vs : List (Option Int), vs.length = ar id ∧ (∀ v ∈ vs, InR v) ∧
+        (∃ sa, Path P2 p.size s0 sa ∧ sa.pc = j ∧ ∀ k, k < ar id → sa.r k = encode (vs.getD k none)) ∧
+        ∀ s : St, s.pc = j → (∀ k, k < ar id → s.r k = encode (vs.getD k none)) →
+          ∃ s'', Path P2 p.size (step2 (.bl t) s) s'' ∧ s''.pc = j + 1 ∧ s''.r 0 = encode (Φ id vs) ∧
+            s''.m = s.m) :
+    CallContract (fun c => Path P2 p.size s0 c) (kapPhi Φ ar) P2 p := by
+  intro j h id t hx ht s hI hpc
+  obtain ⟨vs, hlen, hR, ⟨sa, hsa, hsaj, hsav⟩, hcal⟩ := hsite j h id t hx ht
+  have hv := reach_args_path (Inv := fun c => Path P2 p.size s0 c) (vals := fun k => encode (vs.getD k none))
+    (hnb := hnb) h hsa hsaj hsa (fun c hc => hc) hsav s hI hpc
+  obtain ⟨s'', h1, h2, h3, h4⟩ := hcal s hpc hv
+  refine ⟨s'', h1, h2, ?_, h4⟩
+  rw [h3]
+  unfold kapPhi
+  congr 1
+  congr 1
+  apply List.ext_getElem
+  · simp [hlen]
+  · intro k hk1 hk2
+    simp only [List.getElem_map, List.getElem_range]
+    have hkv : k < vs.length := hk1
+    have hk : k < ar id := by omega
+    have : (liftF s).r k = s.r k := rfl
+    rw [this, hv k hk]
+    have hg : vs.getD k none = vs[k] := by simp [List.getD, hkv]
+    rw [hg, decode_encode _ (hR _ (List.getElem_mem hkv))]
+
 end SirZBody

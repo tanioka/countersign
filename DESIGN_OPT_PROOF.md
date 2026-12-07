@@ -479,3 +479,5 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `no_back`: 前向きの分岐だけの本体 `p`(`Fwd`)と、呼びが範囲 `[p.size+1, hi)` の中を走って `j+1` に戻る(`RunIn`)という仮定の下で、本体の終わりに着くまでの道(`Path`)の上、本体の中の位置は戻らず、同じ位置に着けば同じ状態。証明は `p.size - pc` の帰納法で、呼びは `RunIn.cmp`(範囲の中にいるか、戻り先の先で続く)で飛ばす。
 - `Path.cmp`(同じ状態から出る 2 つの道は一方が他方の先)、`reach_args_path`: 引数を作るコードが位置 `j` に着いた状態で引数が `vals` なら、入口から着く道の上で位置 `j` にいるどの状態でも引数は `vals`。`StableR`(`Steps2` で全体を見る版)より弱い仮定で済む。
 - 仮定として残る: 呼び先の配置(範囲が `p.size+1` 以降)、`Inv` の閉じ方、引数コードの出口が `p.size` に着く前の道であること。次は `real_call_body_returns_reach` を `Path` 版の到達可能性で言い直すこと。
+
+`SirZCallI` の続き: `real_call_body_returns_path`(`Inv` を「入口から `p.size` の手前まで最初に着く道で着く状態」にした本体の橋。`Stable` が要らない)と `callContract_pathreach`(`StableR` の代わりに `no_back` の結論 `hnb` を使って、呼び点ごとの仮定 `hsite` から `CallContract (kapPhi Φ ar)` を作る)。残る仮定: `hnb`(`no_back` の `hX`/`hIB` を満たすこと = 呼び先の配置と範囲)、`hsite` の引数コード・呼び先の契約の項を `CompOk` と `call1_ok` から出すこと。
