@@ -421,3 +421,8 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B2 の進み 2(`SirZCallC.lean`)
 
 呼びを含む本体(`IC` の列)の橋: `LabOKC`/`InvGK`/`sim_oneGC`/`sim_stepsGC`/`endGC`/`body_haltsGC`。`St` 側の止まる実行 `StepsIC κ p`(呼びは `callV` の 1 歩)が、神託つき `HaltsK κ P` に写る。呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される)は次の段(B2b)。
+
+### B2 の進み 3(呼び先の契約)
+
+`CalleeRun P s s' v`(`call1_ok` の `hcall` の形: `bl`〜`ret` で戻り先、`x0 = v`、枠・`lr`・`stk` 不変)と `AgreeCall`、`callV_contract`(契約の下の本物の戻り状態は、まとめた 1 歩 `callV v s` と `x0`・枠(`WORLD` 以外)・`lr`・`stk` で合う)。
+**残る隙間(正直に)**: 本物の呼び先は `x1〜x18`・旗・世界の枠を不定にする(契約は言わない)ので、`callV` が置く「`v + 番号`」とは合わない。`StepsIC`(`callV`)の世界の `RelX` を `I2` の本物の実行に結ぶには、「呼びの後のコードはそれらを読む前に書く」という生存解析(B3 の `DAok` 型の検査、Python が出す)が要る。`body_haltsGC` は `callV` の機械の上、`callV_contract` は本物との合う所まで。両者をつなぐ生存解析が次。

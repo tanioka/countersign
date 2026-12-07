@@ -231,5 +231,26 @@ theorem body_haltsGC (κ : Nat → FSt → SirZAsm.W) (hκ : ArgDep κ) (P : Lis
   refine ⟨f', lstepsK_haltsK κ P f f' (hsk.trans hl) ?_, hI'.1⟩
   rw [endGC P p hP s' f' hI' hend]; exact Nat.le_refl _
 
+/-! ### B2 の 2: 呼び先の契約 -/
+
+/-- 呼び先の契約(`call1_ok` の `hcall` が与える形): `bl` から `ret` まで走って、戻り先(`s.lr`)で、`x0 = v`・枠・`lr`・積んだフレームがそのまま -/
+def CalleeRun (P : Array I2) (s s' : St) (v : SirZAsm.W) : Prop :=
+  Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = v ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk
+
+/-- 契約の下の本物の戻り状態 `s'` と、まとめた 1 歩 `callV v s` が合う所: `x0`、枠(世界の枠 `WORLD` 以外)、`lr`、`stk`。
+(`x1〜x18`・旗・世界の枠は、本物の呼び先では不定 = 契約が言わない。それらを後のコードが読まないことは別に示す: B3 の生存解析) -/
+def AgreeCall (s' t : St) : Prop :=
+  s'.r 0 = t.r 0 ∧ (∀ k, k ≠ WORLD → s'.m k = t.m k) ∧ s'.lr = t.lr ∧ s'.stk = t.stk
+
+theorem callV_contract (P : Array I2) (s s' : St) (v : SirZAsm.W) (h : CalleeRun P s s' v) :
+    AgreeCall s' { callV v s with pc := s.lr, lr := s.lr } := by
+  obtain ⟨_, _, hr0, hm, hlr, hstk⟩ := h
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [callV, St.flagsSub, hr0]
+  · intro k hk; simp [callV, St.flagsSub, hm, hk]
+  · simp [hlr]
+  · simp [callV, St.flagsSub, hstk]
+
 end SirZBody
 #print axioms SirZBody.body_haltsGC
+#print axioms SirZBody.callV_contract
