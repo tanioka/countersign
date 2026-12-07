@@ -528,4 +528,5 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 `CompOk` の結論に「走りの途中の状態すべてが `GN`(式のコードの範囲 `[a, e)` の状態は、呼び `bl` の位置なら引数レジスタが引数の値の符号化で `Dom` に入る(`SFact`)。または呼び先の走りの範囲 `CR`)」を持たせた `CompOkG` を作り、`compileS2_ok` の帰納法を場合ごとに移す。到達可能な呼びの位置の状態がこの道の上にあれば(`PathG.mem_prefix`)、その状態の引数が正しいことが、後戻りしないことの議論なしに出る。
 - 土台: `PathG`(`trans`・`mono`・`lift`(`n` を替える)・`toPath`・`go'`)、`RunIn.toPathG`、`embed_atG`(呼びのない列の埋め込み)、`GN`・`GN_mono`・`GN_ne`、`SFact_of_base`。
 - 場合: 全部できた(`lit_G`・`var_G`・`neglit_G`・`op2_simple_okG`・`op2_gen_okG`・`neg2_okG`・`prep2_okG`・`cmp2_okG`・`argPh_okG`・`callEnd_okG`・`call1_okG`・`call2_okG`)と、その帰納法 `compileS2_okG`。呼び先の前提は `HCallG`(呼び先の走りを `PathG`(`fun c => C.CR c.pc`)で渡す)。`callEnd_okG` が `bl` の位置で `SFact`(`f`・引数の並び・`Dom` つき)を示す。引数のどれかが未定義なら `bl` を飛ばす道(`movz 0`)を通る。
-- 残り: `PathG.mem_prefix` で到達可能な呼びの位置すべての `SFact` を出し、`callee_leaf_path`・`callContract_pathreach` と合わせて最終の定理にする。呼びを含む呼び先・再帰、オフセット≠0、B3。
+- `SirZCallP.lean`: `sfact_of_pathG`(`PathG.mem_prefix` で到達可能な呼びの位置すべての `SFact`)、`callContract_sfact`(`SFact` から `CallContract`。着かない呼びも扱える)、`hcal_leaf`(葉の `fcode` の呼び先)、そして **`body_bridge_leaf`**(`compileS2` の本体 + 葉の呼び先 + `HaltsK` の橋。`hsite` の引数の項は不要。axioms は標準の 3 つだけ)。
+- 残り: 呼びを含む呼び先・再帰、本体がオフセット≠0 のとき、B3(`out`/`stk` と x29 の連鎖)、`p`(`IC` 列)を `compileS2` の出力から作る部分(`hpsz`・`Embed`・`LabOKC`・`DAC` を実物で確かめる)。

@@ -452,7 +452,7 @@ theorem cmp2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → 
 
 /-- 呼びの先の走りの前提(`PathG` 版): 走りの途中の状態はすべて `CR` の番地にいる -/
 def HCallG (Φ : Nat → List (Option Int) → Option Int) (C : CCtx) (P : Array I2) : Prop :=
-  ∀ f (vs : List (Option Int)) (s : St), s.pc = C.tgt f → vs.length = C.ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+  ∀ f (vs : List (Option Int)) (s : St), s.pc = C.tgt f → ¬ C.CR s.lr → vs.length = C.ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
     (∀ k (h : k < vs.length), s.r k = encode vs[k]) → C.Dom f vs →
     ∃ s', PathG P s.lr (fun c => C.CR c.pc) s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk
 
@@ -467,6 +467,7 @@ theorem callEnd_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
     (a0 N n : Nat) (ha0 : a0 ≤ a') (hN : a' + (siteTail nov base C.tgt a' d f as).size ≤ N)
     (hn : n < a' ∨ a' + (siteTail nov base C.tgt a' d f as).size ≤ n)
     (hne : ∀ c, GN P C a0 N c → c.pc ≠ n)
+    (hcrS : ∀ x, C.CR x → ¬ (a' ≤ x ∧ x ≤ a' + (siteTail nov base C.tgt a' d f as).size))
     (s : St) (hs : s.pc = a') (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
     ∃ s', PathG P n (GN P C a0 N) s s' ∧ s'.pc = a' + (siteTail nov base C.tgt a' d f as).size ∧
       s'.r 0 = encode (callSem (Φ f) (as.map (sem2 Φ ρ))) ∧ s'.m = s.m ∧ s'.stk = s.stk := by
@@ -517,7 +518,7 @@ theorem callEnd_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
       · intro k hk
         have hk' : k < as.length := by simpa using hk
         simp [hu0, List.getElem_map]; exact hr1 k hk'
-    obtain ⟨u2, g2, p2, r2, m2, l2, k2⟩ := hcall f (as.map (sem2 Φ ρ)) u1 u1pc (by simp [har]) hallsome (by
+    obtain ⟨u2, g2, p2, r2, m2, l2, k2⟩ := hcall f (as.map (sem2 Φ ρ)) u1 u1pc (by rw [u1lr]; intro hx; have := hcrS _ hx; rw [hsz] at this; omega) (by simp [har]) hallsome (by
       intro v hv
       obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hv
       exact sem2_inR Φ hΦ ρ hρ a (hl a ha)) hargs (hD hall)
@@ -643,6 +644,7 @@ theorem call1_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat →
     a (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
     (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
     (by omega) (by omega) (Or.inr (by omega)) (fun c hc => GN_ne (fun y hy => by have := hcr y hy; omega) hc)
+    (fun y hy => by have := hcr y hy; omega)
     s1 p1
     (by intro j hj hn; simp at hj; subst hj; simpa using hs1 hn)
   refine ⟨s3, h1.trans (by omega) h3, ?_, ?_, ?_, ?_⟩
@@ -694,7 +696,8 @@ theorem call2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat →
     (by intro hh; apply hTm.2.2; intro v hv; simp at hv; cases hv with | inl h => subst h; exact hh x (by simp) | inr h => subst h; exact hh y (by simp))
     (by rw [← hS]; simpa [Array.size_append, Nat.add_assoc] using place_right hG)
     a (a + (AX.size + AY.size + ST.size)) (a + (AX.size + AY.size + ST.size))
-    (by omega) (by rw [← hS]; omega) (Or.inr (by rw [← hS]; omega)) (fun c hc => GN_ne hcrN hc) s2 p2
+    (by omega) (by rw [← hS]; omega) (Or.inr (by rw [← hS]; omega)) (fun c hc => GN_ne hcrN hc)
+    (fun y hy => by rw [← hS]; have := hcr y hy; omega) s2 p2
     (by
       intro j hj hn
       have hj' : j = 0 ∨ j = 1 := by simp at hj; omega
