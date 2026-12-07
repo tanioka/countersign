@@ -400,3 +400,8 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B1 の進み 2(2026-12-07): `leaf_real`(`SirZBody.lean`)
 `leaf_real`: 前 `P = labelize p`(`call` を含まない本体)が、入口の実機の状態 `toAbs A sp1 Fa (prologue Fa ea)` から作ったスロット機械の状態 `stOf …` で止まり `x0 = v` を返す(`hspec`)なら、最適化後の `Q` も実機で止まり `x0 = v`(`Fresh ws (.reg 0)`)。`body_halts`(`St` → `Halts`)と `callee_transport`(前 → 後)の合成。公理は標準の 3 つ、`sorry` 無し。
 **`hspec` の中身は作る側の責任**(次の課題 B1-5): (a) 入口の状態 `stOf f0` の `m` は実機のごみの局所スロットを含む。`hspec` はごみに依らずに言う必要がある(コンパイル結果の確定代入。`DAok` の `P` 版)。(b) 引数は `x0〜x7` と、スロット `k ≥ A` の `out` から読む(`entry_out`)。(c) `I2` の `enter`/`leave`/`ret` を外した本体だけの `Steps`(`enter` は枠を 0 で初期化するが実機は初期化しない)。
+
+### B1 の進み 3(2026-12-07): `leafBody_spec`・`leaf_compiled`(`SirZBody.lean`)
+- `leafBody nov n e = pstore n ++ compileS nov n 0 e`(葉の関数の本体、`enter`/`leave`/`ret` を外したもの)。`leafBody_spec`: `x0〜x(n-1)` に引数の符号化があれば、**枠のごみに依らず**(`fcode_ok_at` と同じく `m` に何も仮定しない。`pstore` が枠 `0〜n-1` を書いてから式が読む)止まり `x0 = encode (sem ρ e)`。
+- `leaf_compiled`(`n ≤ 8`): `leaf_real` に `leafBody_spec` を入れて、`hspec` を消した形。葉の式 `e` のコンパイル結果から、最適化後 `Q` の実機の `x0` まで 1 つの定理でつながる。公理は標準の 3 つ、`sorry` 無し。
+- **限界(空虚さの点検、未了)**: `leaf_compiled` の前提 `promoteOK ws (labelize p) Q`・`PV`・`SP` は、`labelize p`(**全位置にラベルを置いた** `Item` 列)についての前提。ところが Python(`peep_validate.py`)が出す前 `P` は実 asm のラベル(分岐の飛び先だけ)で作った `Item` 列で、`labelize` の出力とは別の列。このままでは `leaf_compiled` の前提を実 asm の `P` で満たせない。直し方は次のどちらか: (a) `body_halts` を「ラベルを消すと `p` になる任意の `Item` 列」に一般化する(ラベル除去 `erase` と、位置の対応を `ipc` から `erase` の位置に取り替える)。(b) 検査の側で `labelize` の列を `P` として出す。(a) が本筋。

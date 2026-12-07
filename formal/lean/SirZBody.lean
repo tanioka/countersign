@@ -249,7 +249,58 @@ theorem leaf_real (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (h
   exact SirZStkArg.callee_transport A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws (labelize p) Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0
     hnbQ ea eb hea heb hpa hpb hr hn hz hc hv hargs g hh v (by rw [← hr0]; exact (congrFun hrx.1 0).symm) hfresh
 
+/-! ## コンパイル結果の葉(`call` を含まない式 `e`)の本体 -/
+
+/-- 葉の関数の本体(`enter`/`leave`/`ret` を外したもの): 仮引数の写し + 式 `e` -/
+def leafBody (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (n : Nat) (e : SirZAsm.E) : Array I := pstore n ++ compileS nov n 0 e
+
+/-- **葉の本体の意味**: `x0〜x(n-1)` に引数 `ρ 0〜ρ (n-1)` の符号化があれば、枠 `m` の中身(ごみ)に依らず、
+本体は止まり `x0 = encode (sem ρ e)`。仮引数の写し `pstore` が枠 `0〜n-1` を書いてから式が読む。 -/
+theorem leafBody_spec (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (n : Nat) (e : SirZAsm.E)
+    (hl : e.lits) (hv : e.maxVar ≤ n) (s : St) (hs : s.pc = 0) (hr : ∀ k < n, s.r k = encode (ρ k)) :
+    ∃ s', Steps (leafBody nov n e) s s' ∧ (leafBody nov n e).size ≤ s'.pc ∧ s'.r 0 = encode (sem ρ e) := by
+  obtain ⟨t, ht, pt, rt, mt1, _, _, _⟩ := pstore_nostr_m n s hs
+  obtain ⟨u, hu, pu, ru, _, _⟩ := compileS_ok nov hnov ρ hρ hvs n e 0 { t with pc := 0 } hl hv rfl (by
+    intro k hk
+    show t.m k = _
+    rw [mt1 k hk]; exact hr k hk)
+  have hall := Steps.append' ht (by rw [pt, pstore_size]) hu pu
+  refine ⟨_, hall, ?_, ?_⟩
+  · simp [leafBody]
+  · simpa using ru
+
+/-- **コンパイル結果の葉の橋(B1 の結論)**: 葉の式 `e` のコンパイル結果 `leafBody` から、`ea`(引数 `ρ 0〜ρ (n-1)` が
+`x0〜x(n-1)`、`n ≤ 8`)の入口で最適化後 `Q` を実機で走らせると、止まり `x0 = encode (sem ρ e)`。 -/
+theorem leaf_compiled (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (n : Nat) (hn8 : n ≤ 8) (e : SirZAsm.E)
+    (hl : e.lits) (hv : e.maxVar ≤ n)
+    (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (Q : List Item) (hok : promoteOK ws (labelize (leafBody nov n e)) Q = true)
+    (hvP : PV A Fa (labelize (leafBody nov n e))) (hvQ : PV A Fb Q)
+    (hspP : SP (labelize (leafBody nov n e))) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (q : Nat) (i : FI), Q[q]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv' : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (harg : ∀ k < n, ea.r k = encode (ρ k))
+    (hfresh : Fresh ws (.reg 0) = true) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = encode (sem ρ e) := by
+  refine leaf_real A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws (leafBody nov n e) Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0
+    hnbQ ea eb hea heb hpa hpb hr hn hz hc hv' hargs (encode (sem ρ e)) ?_ hfresh
+  refine leafBody_spec nov hnov ρ hρ hvs n e hl hv _ (by simp [stOf]) ?_
+  intro k hk
+  have h29 : k ≠ 29 := by omega
+  have h31 : k ≠ 31 := by omega
+  simp [stOf, toAbs, prologue, h29, h31, harg k hk]
+
 end SirZBody
 
 #print axioms SirZBody.body_halts
 #print axioms SirZBody.leaf_real
+#print axioms SirZBody.leafBody_spec
+#print axioms SirZBody.leaf_compiled
