@@ -118,11 +118,24 @@ theorem fstep_frame (i : FI) (hnb : i.nb = true) (s : FSt) : ∀ l, l ∉ i.wrL 
   cases i <;> try (simp [FI.nb] at hnb; done)
   all_goals (cases l <;> simp_all [fstep, FSt.get, FSt.set, FSt.flagsSub, FSt.flagsAdd, FI.wrL, allFlags] <;> (try rfl) <;> (try (intro hh; omega)))
 
-theorem fstep_reads (i : FI) (hnb : i.nb = true) (s t : FSt) (h : ∀ l ∈ i.rdL, s.get l = t.get l) :
+theorem callmix_tbl (id : Nat) (s t : FSt)
+    (h : s.r 0 = t.r 0 ∧ s.r 1 = t.r 1 ∧ s.r 2 = t.r 2 ∧ s.r 3 = t.r 3 ∧ s.r 4 = t.r 4 ∧ s.r 5 = t.r 5 ∧ s.r 6 = t.r 6 ∧ s.r 7 = t.r 7 ∧ s.m WORLD = t.m WORLD)
+    (htb : ∀ k, ORC ≤ k → s.m k = t.m k) : callmix id s = callmix id t := by
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, hw⟩ := h
+  simp only [callmix, h0, h1, h2, h3, h4, h5, h6, h7, hw]
+  exact htb _ (by unfold ORC; omega)
+
+/-- `nb` の命令は神託の表(`ORC` 以上の番地)を書き換えない -/
+theorem fstep_tbl (i : FI) (hnb : i.nb = true) (s : FSt) : ∀ k, ORC ≤ k → (fstep i s).m k = s.m k := by
+  intro k hk
+  have hw : k ≠ WORLD := by unfold WORLD; unfold ORC at hk; omega
+  cases i <;> simp [FI.nb] at hnb <;> simp [fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, hw] <;> (try omega)
+
+theorem fstep_reads (i : FI) (hnb : i.nb = true) (s t : FSt) (htb : ∀ k, ORC ≤ k → s.m k = t.m k) (h : ∀ l ∈ i.rdL, s.get l = t.get l) :
     ∀ l ∈ i.wrL, (fstep i s).get l = (fstep i t).get l := by
   intro l hl
   cases i <;> try (simp [FI.nb] at hnb; done)
-  all_goals (cases l <;> simp_all [fstep, FSt.get, FSt.set, FSt.flagsSub, FSt.flagsAdd, FI.wrL, FI.rdL, allFlags] <;> (try rfl) <;> (try (rw [holds_congr _ s t h.2.2])) <;> (try (obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, hw⟩ := h; simp [callmix, h0, h1, h2, h3, h4, h5, h6, h7, hw])))
+  all_goals (cases l <;> simp_all [fstep, FSt.get, FSt.set, FSt.flagsSub, FSt.flagsAdd, FI.wrL, FI.rdL, allFlags] <;> (try rfl) <;> (try (rw [holds_congr _ s t h.2.2])) <;> (try (have hc : ∀ id, callmix id s = callmix id t := fun id => callmix_tbl id s t h htb; simp [hc])))
 
 
 theorem FSt.ext_get (s t : FSt) (hpc : s.pc = t.pc) (h : ∀ l, s.get l = t.get l) : s = t := by
@@ -154,10 +167,10 @@ theorem fstep_swap (i j : FI) (hi : i.nb = true) (hj : j.nb = true) (h : Indep i
     by_cases hli : l ∈ i.wrL
     · obtain ⟨hr, hw⟩ := a1 l hli
       rw [fstep_frame j hj _ l hw]
-      exact (fstep_reads i hi (fstep j s) s (fun l' hl' => fstep_frame j hj s l' (fun hh => a2 l' hh hl')) l hli).symm
+      exact (fstep_reads i hi (fstep j s) s (fun k hk => fstep_tbl j hj s k hk) (fun l' hl' => fstep_frame j hj s l' (fun hh => a2 l' hh hl')) l hli).symm
     · by_cases hlj : l ∈ j.wrL
       · rw [fstep_frame i hi _ l hli]
-        exact fstep_reads j hj (fstep i s) s (fun l' hl' => fstep_frame i hi s l' (fun hh => (a1 l' hh).1 hl')) l hlj
+        exact fstep_reads j hj (fstep i s) s (fun k hk => fstep_tbl i hi s k hk) (fun l' hl' => fstep_frame i hi s l' (fun hh => (a1 l' hh).1 hl')) l hlj
       · rw [fstep_frame j hj _ l hlj, fstep_frame i hi _ l hli, fstep_frame i hi _ l hli, fstep_frame j hj _ l hlj]
 
 

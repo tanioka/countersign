@@ -167,7 +167,7 @@ def FI.rd : FI → Nat → Bool
   | .pldx _ q r _ _, x => q == x || r == x
   | .call _, x => decide (x < 8)
 
-theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m WORLD = g.m WORLD) :
+theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m = g.m) :
     callmix id f = callmix id g := by
   simp only [callmix]
   rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide), h 4 (by decide), h 5 (by decide),

@@ -61,11 +61,23 @@ def lrun (P : List Item) : Nat → FSt → FSt
   | 0, f => f
   | n + 1, f => if f.pc < P.length then lrun P n (lstep P f) else f
 
-/-- 分岐でない命令 -/
-def FI.nb : FI → Bool
+/-- 分岐でない命令(分岐の `bc`・`b` 以外) -/
+def FI.nbr : FI → Bool
   | .bc _ _ => false
   | .b _ => false
   | _ => true
+
+/-- 分岐でなく、かつ枠 `str` は神託の表(`ORC` 以上)に触れない -/
+def FI.nb : FI → Bool
+  | .bc _ _ => false
+  | .b _ => false
+  | .str _ k => decide (k < ORC)
+  | _ => true
+
+theorem nb_nbr (i : FI) (h : i.nb = true) : i.nbr = true := by cases i <;> simp_all [FI.nb, FI.nbr]
+
+theorem fstep_pc_nbr (i : FI) (f : FSt) (h : i.nbr = true) : (fstep i f).pc = f.pc + 1 := by
+  cases i <;> simp_all [FI.nbr, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd]
 
 theorem plain_nb (i : FI) (h : i.plain = true) : i.nb = true := by cases i <;> simp_all [FI.plain, FI.nb]
 

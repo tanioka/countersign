@@ -59,11 +59,17 @@ def FSt.flagsSub (s : FSt) (a b : W) : FSt :=
 /-- 呼びの「世界」(ヒープ・外の記憶の全体)を表す枠の番号。`m WORLD` は呼びとポインタ経由の操作だけが変える -/
 def WORLD : Nat := 1000000
 
-/-- 呼びの出力のもと。引数 x0〜x7 と世界の値だけで決まる。式 `E` の側(SirZSym)も同じ形の項を作る -/
+/-- 神託の表の置き場の底(`WORLD` より上。枠 `str`・世界 `m WORLD` はここに触れない) -/
+def ORC : Nat := 4000000
+
+/-- 呼びの引数(id・x0〜x7・世界)を 2^64 進の数字として並べた一意な番号 -/
+def encO (id : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 aw : W) : Nat :=
+  [a0, a1, a2, a3, a4, a5, a6, a7, aw].foldl (fun acc a => acc * 2 ^ 64 + a.toNat) id
+
+/-- 呼びの出力のもと: 記憶の「神託の表」の、引数 x0〜x7 と世界の値で決まる番地の値。
+表は記憶 `m` の一部なので、`m` が等しい 2 状態では出力も等しい。式 `E` の側(SirZSym)も同じ番地を読む項を作る -/
 def callmix (id : Nat) (s : FSt) : W :=
-  s.r 0 * BitVec.ofNat 64 3 + s.r 1 * BitVec.ofNat 64 5 + s.r 2 * BitVec.ofNat 64 7 + s.r 3 * BitVec.ofNat 64 11 +
-  s.r 4 * BitVec.ofNat 64 13 + s.r 5 * BitVec.ofNat 64 17 + s.r 6 * BitVec.ofNat 64 19 + s.r 7 * BitVec.ofNat 64 23 +
-  s.m WORLD * BitVec.ofNat 64 29 + BitVec.ofNat 64 id
+  s.m (ORC + encO id (s.r 0) (s.r 1) (s.r 2) (s.r 3) (s.r 4) (s.r 5) (s.r 6) (s.r 7) (s.m WORLD))
 
 inductive FI
   | movz (d : Nat)

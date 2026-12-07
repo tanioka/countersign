@@ -83,11 +83,11 @@ def ipc (n j : Nat) : Nat := 2 * min j n
 theorem relx_rel (s : St) (f : FSt) (h : RelX s f) : Rel s { f with pc := s.pc } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, rfl⟩
 
-theorem fstep_setpc (i : FI) (hnb : i.nb = true) (f : FSt) (q : Nat) :
+theorem fstep_setpc (i : FI) (hnb : i.nbr = true) (f : FSt) (q : Nat) :
     fstep i { f with pc := q } = { fstep i f with pc := q + 1 } := by
   cases i with
   | csel d a b c => cases c <;> simp_all [FI.nb, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, FCond.holds] <;> rfl
-  | _ => simp_all [FI.nb, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, FCond.holds, callmix]
+  | _ => simp_all [FI.nbr, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, FCond.holds, callmix]
 
 /-- 分岐でない命令 -/
 def nbI : I → Bool
@@ -95,8 +95,8 @@ def nbI : I → Bool
   | .b _ => false
   | _ => true
 
-theorem emb_nb (x : I) (h : nbI x = true) : (emb x).nb = true := by
-  cases x <;> simp_all [nbI, emb, FI.nb]
+theorem emb_nb (x : I) (h : nbI x = true) : (emb x).nbr = true := by
+  cases x <;> simp_all [nbI, emb, FI.nbr]
 
 /-- 非分岐の命令: `Item` の `ins (emb x)` の 1 歩は `step x` に対応 -/
 theorem nb_sim (x : I) (hx : nbI x = true) (s : St) (f : FSt) (h : RelX s f) :

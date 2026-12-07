@@ -22,6 +22,7 @@ inductive E
   | sra (x : E) (sh : Nat)
   | lsr (x : E) (sh : Nat)
   | cselS (c : FCond) (k : Nat) (a b : E) (x y : E)   -- 旗の出どころ (k, a, b) での条件つきの選択
+  | orc (id : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 aw : E)   -- 呼びの神託の表の読み(引数の式の値で決まる番地)
   deriving DecidableEq
 
 /-- 旗の出どころ: 0 = 入力のまま、1 = `subs`/`cmp`(a b)、2 = `adds`(a b) -/
@@ -44,6 +45,7 @@ def eval (f0 : FSt) : E → W
   | .sra x sh => (eval f0 x).sshiftRight sh
   | .lsr x sh => eval f0 x >>> sh
   | .cselS c k a b x y => if c.holds (fstate f0 k (eval f0 a) (eval f0 b)) then eval f0 x else eval f0 y
+  | .orc id a0 a1 a2 a3 a4 a5 a6 a7 aw => f0.m (ORC + encO id (eval f0 a0) (eval f0 a1) (eval f0 a2) (eval f0 a3) (eval f0 a4) (eval f0 a5) (eval f0 a6) (eval f0 a7) (eval f0 aw))
 
 structure SS where
   r : Nat → E
@@ -57,7 +59,7 @@ def SS.set (s : SS) (d : Nat) (e : E) : SS := { s with r := fun i => if i = d th
 def SS.fl (s : SS) (k : Nat) (a b : E) : SS := { s with k := k, a := a, b := b }
 
 /-- 呼びの出力のもと(`callmix` の式) -/
-def mixE (id : Nat) (s : SS) : E := (.add (.add (.add (.add (.add (.add (.add (.add (.add (.mul (s.r 0) (.cst (BitVec.ofNat 64 3))) (.mul (s.r 1) (.cst (BitVec.ofNat 64 5)))) (.mul (s.r 2) (.cst (BitVec.ofNat 64 7)))) (.mul (s.r 3) (.cst (BitVec.ofNat 64 11)))) (.mul (s.r 4) (.cst (BitVec.ofNat 64 13)))) (.mul (s.r 5) (.cst (BitVec.ofNat 64 17)))) (.mul (s.r 6) (.cst (BitVec.ofNat 64 19)))) (.mul (s.r 7) (.cst (BitVec.ofNat 64 23)))) (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 29)))) (.cst (BitVec.ofNat 64 id)))
+def mixE (id : Nat) (s : SS) : E := .orc id (s.r 0) (s.r 1) (s.r 2) (s.r 3) (s.r 4) (s.r 5) (s.r 6) (s.r 7) (s.m WORLD)
 
 def symcall (id : Nat) (s : SS) : SS :=
   { r := fun x => if x < 19 then .add (mixE id s) (.cst (BitVec.ofNat 64 x)) else s.r x,
@@ -145,11 +147,17 @@ theorem sound_str {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (u k : Nat) (
   · subst e; simp [hv]
   · simp [e, hm k']
 
-theorem sound_call {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (id : Nat) :
+/-- 記号の記憶の、神託の表の番地(`ORC` 以上)は入力のまま -/
+def TblOK (s : SS) : Prop := ∀ k, ORC ≤ k → s.m k = E.memv k
+
+theorem sound_call {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (hs : TblOK s) (id : Nat) :
     Sound f0 (symcall id s) (fstep (FI.call id) f) := by
   obtain ⟨hr, hm, hc⟩ := h
   have hmx : eval f0 (mixE id s) = callmix id f := by
-    simp [mixE, callmix, eval, hr, hm WORLD]
+    have e1 := hm (ORC + encO id (f.r 0) (f.r 1) (f.r 2) (f.r 3) (f.r 4) (f.r 5) (f.r 6) (f.r 7) (f.m WORLD))
+    rw [hs _ (by omega)] at e1
+    simp only [mixE, callmix, eval, ← hr, ← hm WORLD]
+    exact e1.symm
   refine ⟨fun x => ?_, fun k => ?_, fun c => ?_⟩
   · by_cases hl : x < 19
     · simp [fstep, symcall, eval, hmx, hl, FSt.flagsSub]
@@ -168,12 +176,22 @@ theorem sound_pst {f0 : FSt} {s : SS} {f : FSt} (h : Sound f0 s f) (v p sz : Nat
   · simp [fstep, symstep, eval, hl, hm WORLD, hr p, hr v]
   · simp [fstep, symstep, hl, hm k]
 
-theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp : i.nb = true) :
+/-- 表の番地は、`nb` の命令(`str` の枠は `ORC` 未満)で書き換わらない -/
+theorem symstep_tbl (s : SS) (hs : TblOK s) (i : FI) (hp : i.nb = true) : TblOK (symstep i s) := by
+  intro k hk
+  have hw : k ≠ WORLD := by unfold WORLD; unfold ORC at hk; omega
+  cases i <;> simp only [symstep, FI.nb, SS.set, SS.fl, symcall] at hp ⊢ <;> (try simp only [hw, if_false, hs k hk])
+  case str u kk =>
+    have : k ≠ kk := by simp at hp; omega
+    simp [this, hs k hk]
+  all_goals first | exact hs k hk | skip
+
+theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (hs : TblOK s) (i : FI) (hp : i.nb = true) :
     Sound f0 (symstep i s) (fstep i f) := by
   have hr := h.1
   have hp1 := sound_pc h (f.pc + 1)
   cases i
-  case call id => exact sound_call h id
+  case call id => exact sound_call h hs id
   case pst v p sz => exact sound_pst h v p sz
   case shi d a sh left =>
     simp only [symstep, fstep]
@@ -215,12 +233,13 @@ theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (i : FI) (hp
 
 
 theorem sound_run (W : List FI) (hp : ∀ i ∈ W, i.nb = true) :
-    ∀ (f0 : FSt) (s : SS) (f : FSt), Sound f0 s f → Sound f0 (symrun W s) (fexec W f) := by
+    ∀ (f0 : FSt) (s : SS) (f : FSt), Sound f0 s f → TblOK s → Sound f0 (symrun W s) (fexec W f) := by
   induction W with
-  | nil => intro f0 s f h; exact h
+  | nil => intro f0 s f h _; exact h
   | cons i l ih =>
-    intro f0 s f h
-    exact ih (fun j hj => hp j (List.mem_cons_of_mem _ hj)) f0 _ _ (sound_step f0 s f h i (hp i (List.mem_cons_self ..)))
+    intro f0 s f h hs
+    exact ih (fun j hj => hp j (List.mem_cons_of_mem _ hj)) f0 _ _ (sound_step f0 s f h hs i (hp i (List.mem_cons_self ..)))
+      (symstep_tbl s hs i (hp i (List.mem_cons_self ..)))
 
 /-- 式 `e` が入力のレジスタ `a` を使っていない -/
 def noA (a : Nat) : E → Bool
@@ -236,6 +255,7 @@ def noA (a : Nat) : E → Bool
   | .sra x _ => noA a x
   | .lsr x _ => noA a x
   | .cselS _ _ p q x y => noA a p && noA a q && noA a x && noA a y
+  | .orc _ a0 a1 a2 a3 a4 a5 a6 a7 aw => noA a a0 && noA a a1 && noA a a2 && noA a a3 && noA a a4 && noA a a5 && noA a a6 && noA a a7 && noA a aw
 
 theorem fstate_holds (a : Nat) (f g : FSt) (h : DEqEx a f g) (k : Nat) (va vb : W) (c : FCond) :
     c.holds (fstate f k va vb) = c.holds (fstate g k va vb) := by
@@ -266,6 +286,11 @@ theorem eval_congr (a : Nat) (f g : FSt) (h : DEqEx a f g) : ∀ e : E, noA a e 
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hn
     simp only [eval]
     rw [fstate_holds a f g h k, ihp h1, ihq h2, ihx h3, ihy h4]
+  | orc id a0 a1 a2 a3 a4 a5 a6 a7 aw i0 i1 i2 i3 i4 i5 i6 i7 iw =>
+    intro hn; simp only [noA, Bool.and_eq_true] at hn
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨n0, n1⟩, n2⟩, n3⟩, n4⟩, n5⟩, n6⟩, n7⟩, nw⟩ := hn
+    simp only [eval]
+    rw [i0 n0, i1 n1, i2 n2, i3 n3, i4 n4, i5 n5, i6 n6, i7 n7, iw nw, h.2.1]
 
 
 def FI.dest : FI → List Nat
@@ -467,7 +492,7 @@ theorem noA_fvE (a j : Nat) (h : refsReg j a = false) : noA a (fvE j) = true := 
 def SS.initF (fs : List (Nat × Nat)) : SS :=
   { SS.init with
     r := fun x => if x < SL then (match fs.find? (fun p => p.1 == x) with | some p => fvE p.2 | none => E.inp x) else E.inp x
-    m := fun k => match fs.find? (fun p => p.1 == SL + k) with | some p => fvE p.2 | none => E.memv k }
+    m := fun k => if k < ORC then (match fs.find? (fun p => p.1 == SL + k) with | some p => fvE p.2 | none => E.memv k) else E.memv k }
 
 theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.fl p.1 = f0.fv p.2) :
     Sound f0 (SS.initF fs) f0 := by
@@ -487,17 +512,26 @@ theorem sound_initF (fs : List (Nat × Nat)) (f0 : FSt) (h : ∀ p ∈ fs, f0.fl
         rw [eval_fvE]; exact h3
     · simp only [hx, ite_false, eval]
   · simp only [SS.initF]
-    cases hf : fs.find? (fun p => p.1 == SL + k) with
-    | none => rfl
-    | some p =>
-      have h1 := List.mem_of_find?_eq_some hf
-      have h2 := List.find?_some hf
-      simp only [beq_iff_eq] at h2
-      have h3 := h p h1
-      rw [h2] at h3
-      have hx : ¬ (SL + k < SL) := by omega
-      simp only [FSt.fl, hx, ite_false, Nat.add_sub_cancel_left] at h3
-      rw [eval_fvE]; exact h3
+    by_cases hkO : k < ORC
+    · simp only [hkO, ite_true]
+      cases hf : fs.find? (fun p => p.1 == SL + k) with
+      | none => rfl
+      | some p =>
+        have h1 := List.mem_of_find?_eq_some hf
+        have h2 := List.find?_some hf
+        simp only [beq_iff_eq] at h2
+        have h3 := h p h1
+        rw [h2] at h3
+        have hx : ¬ (SL + k < SL) := by omega
+        simp only [FSt.fl, hx, ite_false, Nat.add_sub_cancel_left] at h3
+        rw [eval_fvE]; exact h3
+    · simp only [hkO, ite_false, eval]
+
+theorem tblOK_initF (fs : List (Nat × Nat)) : TblOK (SS.initF fs) := by
+  intro k hk
+  simp only [SS.initF]
+  have : ¬ k < ORC := by omega
+  simp [this]
 
 theorem noA_initF (fs : List (Nat × Nat)) (a x : Nat) (hx : x ≠ a) (hfa : ∀ p ∈ fs, refsReg p.2 a = false) : noA a ((SS.initF fs).r x) = true := by
   simp only [SS.initF]
@@ -510,9 +544,12 @@ theorem noA_initF (fs : List (Nat × Nat)) (a x : Nat) (hx : x ≠ a) (hfa : ∀
 
 theorem noA_initFm (fs : List (Nat × Nat)) (a k : Nat) (hfa : ∀ p ∈ fs, refsReg p.2 a = false) : noA a ((SS.initF fs).m k) = true := by
   simp only [SS.initF]
-  cases hf : fs.find? (fun p => p.1 == SL + k) with
-  | none => simp [noA]
-  | some p => exact noA_fvE a _ (hfa p (List.mem_of_find?_eq_some hf))
+  by_cases hkO : k < ORC
+  · simp only [hkO, ite_true]
+    cases hf : fs.find? (fun p => p.1 == SL + k) with
+    | none => simp [noA]
+    | some p => exact noA_fvE a _ (hfa p (List.mem_of_find?_eq_some hf))
+  · simp [hkO, noA]
 
 /-- 事実つきの窓の検査: `fs` は入口で成り立つ事実(`a` についての事実は入れない) -/
 def winOKF (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) : Bool :=
@@ -565,8 +602,8 @@ theorem winOKF_sound (fs : List (Nat × Nat)) (a : Nat) (W W' : List FI) (hW : �
         simp only [FSt.fv, h3, ite_false]
         rw [fv0_deq a f g hd _ (expA_lt _) h4.1, fv0_deq a f g hd _ (expB_lt _) h4.2]
     rw [e1, this]; exact (hfs p hp).2.2
-  have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2.2))
-  have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs)
+  have hf := sound_run W hW f (SS.initF fs) f (sound_initF fs f (fun p hp => (hfs p hp).2.2)) (tblOK_initF fs)
+  have hg := sound_run W' hW' g (SS.initF fs) g (sound_initF fs g hgs) (tblOK_initF fs)
   generalize hs : symrun W (SS.initF fs) = s at hf
   generalize hs' : symrun W' (SS.initF fs) = s' at hg
   simp only [winOKF, hs, hs', Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h

@@ -259,9 +259,13 @@ def realPldx (d p q sh sz wa : Nat) (s : FSt) : FSt :=
 def realPst (v p sz wa : Nat) (s : FSt) : FSt :=
   { s with pc := s.pc + 1, m := fun x => if x = wa then s.m wa * BitVec.ofNat 64 43 + s.r p * BitVec.ofNat 64 47 + s.r v * BitVec.ofNat 64 53 + BitVec.ofNat 64 sz else s.m x }
 
-def realCall (id wa : Nat) (s : FSt) : FSt :=
-  let t : FSt := { s with pc := s.pc + 1, r := fun x => if x < 19 then callmix id (wview wa s) + BitVec.ofNat 64 x else s.r x }
-  ({ t with m := fun k => if k = wa then callmix id (wview wa s) * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
+/-- 実機側の呼びの出力のもと: 神託の表の番地(番号 `ORC + …`)を番地の対応 `v` で読む -/
+def callmixV (v : Nat → Nat) (id : Nat) (s : FSt) : W :=
+  s.m (v (ORC + encO id (s.r 0) (s.r 1) (s.r 2) (s.r 3) (s.r 4) (s.r 5) (s.r 6) (s.r 7) (s.m WORLD)))
+
+def realCall (id wa : Nat) (v : Nat → Nat) (s : FSt) : FSt :=
+  let t : FSt := { s with pc := s.pc + 1, r := fun x => if x < 19 then callmixV v id (wview wa s) + BitVec.ofNat 64 x else s.r x }
+  ({ t with m := fun k => if k = wa then callmixV v id (wview wa s) * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
 
 theorem pld_sim (ARGBASE sp1 F d p sz : Nat) (s : FSt) :
     AbsEq ARGBASE F (fstep (.pld d p sz) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realPld d p sz (view ARGBASE sp1 F WORLD) s)) :=
@@ -292,13 +296,26 @@ theorem pst_sim (ARGBASE sp1 F v p sz : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBAS
   · subst e; simp [absMem]
   · simp [e, absMem]
 
+theorem callmix_abs (ARGBASE sp1 F id : Nat) (hW : ARGBASE ≤ WORLD) (s : FSt) :
+    callmix id (toAbs ARGBASE sp1 F s) = callmixV (view ARGBASE sp1 F) id (wview (view ARGBASE sp1 F WORLD) s) := by
+  have hw : (toAbs ARGBASE sp1 F s).m WORLD = s.m (view ARGBASE sp1 F WORLD) := rfl
+  have hW' : ARGBASE ≤ 1000000 := hW
+  have hv : ∀ n, ARGBASE ≤ n → view ARGBASE sp1 F n = sp1 + (n - ARGBASE) := fun n hn => by unfold view; simp; omega
+  simp only [callmix, callmixV, toAbs, wview, absMem, FSt.mk.injEq]
+  have hne : view ARGBASE sp1 F (ORC + encO id (s.r 0) (s.r 1) (s.r 2) (s.r 3) (s.r 4) (s.r 5) (s.r 6) (s.r 7) (s.m (view ARGBASE sp1 F WORLD))) ≠ WORLD := by
+    rw [hv _ (by unfold ORC; omega)]; unfold ORC WORLD; omega
+  simp [hne, hw]
+
 theorem call_sim (ARGBASE sp1 F id : Nat) (hF : F ≤ sp1) (hA : F ≤ ARGBASE) (hW : ARGBASE ≤ WORLD) (s : FSt) :
-    AbsEq ARGBASE F (fstep (.call id) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realCall id (view ARGBASE sp1 F WORLD) s)) := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+    AbsEq ARGBASE F (fstep (.call id) (toAbs ARGBASE sp1 F s)) (toAbs ARGBASE sp1 F (realCall id (view ARGBASE sp1 F WORLD) (view ARGBASE sp1 F) s)) := by
+  have hcmA := callmix_abs ARGBASE sp1 F id hW s
+  simp only [toAbs] at hcmA
+  refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  · simp only [fstep, toAbs, realCall, FSt.flagsSub, hcmA]
   simp only [fstep, toAbs, realCall, FSt.flagsSub]
   rw [abs_world_store ARGBASE sp1 F hF hA hW _ _ k hk]
   by_cases e : k = WORLD
-  · subst e; simp [absMem, wview, callmix]
+  · subst e; simp [absMem, wview, hcmA]
   · simp [e, absMem]
 
 /-! ## 命令列の実行への持ち上げ(1): 一致 `AbsEq` を 1 命令で保つ -/
@@ -369,6 +386,7 @@ theorem fstep_congr_aux (A F : Nat) (hW : A ≤ WORLD) (i : FI) (hi : slotsOK A 
     | call id =>
       have hcm : callmix id { a with m := g } = callmix id a := by
         simp only [callmix]; rw [hw]
+        exact (hm _ (Or.inr (by have := hW; unfold WORLD at this; unfold ORC; omega))).symm
       simp only [fstep, FSt.flagsSub, hcm]
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ?_⟩
       by_cases e : k = WORLD <;> simp [e, hm k hk]
@@ -391,7 +409,7 @@ def rfi (A sp1 F : Nat) : FI → FSt → FSt
   | .pld d p sz, s => realPld d p sz (view A sp1 F WORLD) s
   | .pldx d p q sh sz, s => realPldx d p q sh sz (view A sp1 F WORLD) s
   | .pst v p sz, s => realPst v p sz (view A sp1 F WORLD) s
-  | .call id, s => realCall id (view A sp1 F WORLD) s
+  | .call id, s => realCall id (view A sp1 F WORLD) (view A sp1 F) s
   | i, s => fstep i s
 
 /-- `x29` を書かない命令 -/
@@ -818,7 +836,7 @@ theorem fstep_Ev (i : FI) (hi : spOK i) (a b : FSt) (h : Ev a b) : Ev (fstep i a
       constructor <;> intro hh
       · exact h31 (hc (Or.inl hh) l hw)
       · exact h31 (hc (Or.inr hh) l hw)
-    apply fstep_reads i hnb a b _ l hw
+    apply fstep_reads i hnb a b (fun k _ => by rw [h.2.2.2.2.2.2]) _ l hw
     intro l' hl'
     exact h.get l' (fun e => hrd.1 (e ▸ hl')) (fun e => hrd.2 (e ▸ hl'))
   · rw [fstep_frame i hnb a l hw, fstep_frame i hnb b l hw]
@@ -1091,7 +1109,7 @@ theorem fstep_DA (A : Nat) (hW : A ≤ WORLD) (i : FI) (hnb : i.nb = true) (Dp D
   have hall : ∀ l, (∀ k, l = Loc.mem k → A ≤ k ∨ k ∈ Dp ∨ k ∈ slotWr i) → (fstep i a).get l = (fstep i b).get l := by
     intro l hl
     by_cases hw : l ∈ i.wrL
-    · exact fstep_reads i hnb a b hrdag l hw
+    · exact fstep_reads i hnb a b (fun k hk => hm k (Or.inl (by have := hW; unfold WORLD at this; unfold ORC at hk; omega))) hrdag l hw
     · rw [fstep_frame i hnb a l hw, fstep_frame i hnb b l hw]
       apply hag
       intro k hk
@@ -1449,7 +1467,7 @@ theorem fstep_EvT (i : FI) (T T' : List Nat) (hi : insOKb i T T' = true) (a b : 
     exact ⟨this.1.2, this.2, by intro hh; have := this.1.1; simp_all⟩
   refine EvT.of_get (by rw [fstep_pc_nb i a hnb, fstep_pc_nb i b hnb, h.1]) (fun l hl => ?_)
   by_cases hwl : l ∈ i.wrL
-  · apply fstep_reads i hnb a b _ l hwl
+  · apply fstep_reads i hnb a b (fun k _ => by rw [h.2.2.2.2.2.2]) _ l hwl
     cases l with
     | reg d =>
       have hd := hl d rfl
