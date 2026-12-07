@@ -51,4 +51,23 @@ theorem sfact_of_pathG (P : Array I2) (C : CCtx) (n : Nat) (s0 t : St)
     · exact hs
     · have := hCR _ hcr; omega
 
+/-- 呼び先が葉の `fcode` のとき、`callContract_sfact` の `hcal` が成り立つ(`Φ = leafΦ body`) -/
+theorem hcal_leaf (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (body : Nat → SirZAsm.E) (ar : Nat → Nat) (C : CCtx) (hCar : ∀ f, C.ar f = ar f) (P2 : Array I2) (p : Array IC)
+    (hb : ∀ f, (body f).lits ∧ (body f).maxVar ≤ ar f)
+    (hP : ∀ f k x, (fcode nov (ar f) (body f))[k]? = some x → P2[C.tgt f + k]? = some x)
+    (hgt : ∀ f, p.size < C.tgt f) :
+    ∀ (c : St) t f (vs : List (Option Int)), c.pc < p.size → P2[c.pc]? = some (.bl t) →
+      (Int.ofNat c.pc + t).toNat = C.tgt f → vs.length = C.ar f → (∀ v ∈ vs, ∃ z, v = some z) →
+      (∀ v ∈ vs, InR v) → (∀ k (h : k < vs.length), c.r k = encode vs[k]) → C.Dom f vs →
+      ∃ s'', Path P2 p.size (step2 (.bl t) c) s'' ∧ s''.pc = c.pc + 1 ∧ s''.r 0 = encode (leafΦ body f vs) ∧ s''.m = c.m := by
+  intro c t f vs _ _ hjt hlen hall hin hreg _
+  exact callee_leaf_path nov hnov body ar C.tgt P2 hb hP p.size hgt f vs (by rw [← hCar]; exact hlen) hall hin c c.pc t hjt rfl
+    (by
+      intro k hk
+      have hk' : k < vs.length := by rw [hlen, hCar]; exact hk
+      have hg : vs.getD k none = vs[k] := by simp [List.getD, hk']
+      rw [hg]; exact hreg k hk')
+
 end SirZBody
