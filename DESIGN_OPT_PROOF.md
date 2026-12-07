@@ -431,3 +431,5 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 
 呼びの後のごみ(x1〜・旗・世界の枠)を、後のコードが読まないことの検査。場所 `RL`(レジスタ・旗)、`rdI`/`wrI`(読む・書く)、証明書 `D`(位置ごとの書き済み)の整合 `DAC`(後続の書き済み ⊆ 残る書き済み(呼びは何も残らない)+ 書く場所、呼びは `x0`・`x0..x(ar-1)` を読む)。`stepIC_agree`/`stepN_agree`(1 歩)、`stepsN_agree`(実行全体)、`stepsN_r0`: 呼びのごみを選べる実行(`StepN`: 呼びは `x0 = κ`・枠不変・`pc+1` だけを言う)2 つは、止まったとき `x0` が同じ。これで `callV` の 1 つの選び方(忠実機械)と、本物の呼び先のごみの選び方の違いが、結果に出ない。
 残: (1) `CalleeRun` の連なりとしての本物の `I2` の実行 → `StepsN`(`bl` 〜 `ret` の位置の対応)、(2) 証明書 `D` を Python が出して `DAC` を `decide +kernel` で検査、(3) `body_haltsGC` と合わせた最終の定理。
+
+`dacb`/`dacb_sound`/`autoD`/`dacFinalb`(`SirZCallD.lean`): 生存解析の検査器と証明書の自動生成(前向きだけの分岐)。`test_sirzasm_compile.py` が `compileS2` の出力(呼びを含む式)を `IC` に直し(`toIC`)、`dacFinalb` を `decide +kernel` で検査する(`SIRZ_OLEAN` のとき)。負例(呼びの後に x1 を読む列)は偽になる。

@@ -247,5 +247,68 @@ theorem stepsN_r0 (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : Arg
   rw [hmin] at hr
   exact hr _ hD0
 
+/-! ### 検査器 `dacb` と、証明書を作る `autoD`(Python は `dacb ar p (autoD ar p) = true` を `decide +kernel` の文にする) -/
+
+instance : Inhabited IC := ⟨.call 0⟩
+
+def slotOKb : IC → Bool
+  | .base (.str _ k) => k != WORLD
+  | .base (.ldr _ k) => k != WORLD
+  | _ => true
+
+def dacb (ar : Nat → Nat) (p : Array IC) (D : List (List RL)) : Bool :=
+  (D.length == p.size + 1) && (List.range p.size).all (fun j =>
+    match p[j]? with
+    | none => false
+    | some x => (rdIC ar x).all (fun k => (D.getD j []).contains k) &&
+        (succsIC x j).all (fun t => (D.getD (min t p.size) []).all (fun k => (srcIC x (D.getD j [])).contains k || (wrIC x).contains k)) &&
+        slotOKb x)
+
+theorem dacb_sound (ar : Nat → Nat) (p : Array IC) (D : List (List RL)) (h : dacb ar p D = true) : DAC ar p D := by
+  simp only [dacb, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at h
+  obtain ⟨hl, hj⟩ := h
+  refine ⟨hl, fun j hjs => ?_⟩
+  have := hj j hjs
+  rw [Array.getElem?_eq_getElem hjs] at this
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at this
+  obtain ⟨⟨h1, h2⟩, h3⟩ := this
+  refine ⟨fun k hk => h1 k hk, fun t ht k hk => h2 t ht k hk, ?_⟩
+  revert h3
+  cases hx : p[j] with
+  | call _ => simp [slotOKb, slotOKIC]
+  | base i => cases i <;> simp [slotOKb, slotOKIC, slotOKI]
+
+def allRegs : List RL := (List.range 32).map RL.r ++ FLAGS
+
+def interL (a b : List RL) : List RL := a.filter (fun k => b.contains k)
+
+/-- 前向きだけの分岐の上の「必ず書き済み」の解析: 入口は全レジスタ・旗(2 つの実行は入口で同じ状態)、合流は共通部分 -/
+def autoD (p : Array IC) : List (List RL) :=
+  let n := p.size
+  let init : Array (Option (List RL)) := (Array.replicate (n + 1) none).set! 0 (some allRegs)
+  let fin := (List.range n).foldl (fun acc j =>
+    match acc[j]! with
+    | none => acc
+    | some Dj =>
+      let x := p[j]!
+      let out := srcIC x Dj ++ wrIC x
+      (succsIC x j).foldl (fun acc t =>
+        let t' := min t n
+        match acc[t']! with
+        | none => acc.set! t' (some out)
+        | some d => acc.set! t' (some (interL d out))) acc) init
+  fin.toList.map (fun o => o.getD [])
+
+/-- 検査の実際の使い方: `x0` が最後に書き済み -/
+def dacFinalb (ar : Nat → Nat) (p : Array IC) : Bool :=
+  dacb ar p (autoD p) && ((autoD p).getD p.size []).contains (.r 0)
+
+def toIC : I2 → Option IC
+  | .base i => some (.base i)
+  | .bl _ => some (.call 0)
+  | _ => none
+
+example : dacFinalb (fun _ => 2) #[.base (I.ldr 0 3), .base (I.str 0 4), .base (I.ldr 0 5), .base (I.mov 1 0), .call 0, .base (I.adds 0 0 1)] = false := by decide +kernel
+
 end SirZBody
-#print axioms SirZBody.stepsN_r0
+#print axioms SirZBody.dacb_sound
