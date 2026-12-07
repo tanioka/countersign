@@ -405,3 +405,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - `leafBody nov n e = pstore n ++ compileS nov n 0 e`(葉の関数の本体、`enter`/`leave`/`ret` を外したもの)。`leafBody_spec`: `x0〜x(n-1)` に引数の符号化があれば、**枠のごみに依らず**(`fcode_ok_at` と同じく `m` に何も仮定しない。`pstore` が枠 `0〜n-1` を書いてから式が読む)止まり `x0 = encode (sem ρ e)`。
 - `leaf_compiled`(`n ≤ 8`): `leaf_real` に `leafBody_spec` を入れて、`hspec` を消した形。葉の式 `e` のコンパイル結果から、最適化後 `Q` の実機の `x0` まで 1 つの定理でつながる。公理は標準の 3 つ、`sorry` 無し。
 - **限界(空虚さの点検、未了)**: `leaf_compiled` の前提 `promoteOK ws (labelize p) Q`・`PV`・`SP` は、`labelize p`(**全位置にラベルを置いた** `Item` 列)についての前提。ところが Python(`peep_validate.py`)が出す前 `P` は実 asm のラベル(分岐の飛び先だけ)で作った `Item` 列で、`labelize` の出力とは別の列。このままでは `leaf_compiled` の前提を実 asm の `P` で満たせない。直し方は次のどちらか: (a) `body_halts` を「ラベルを消すと `p` になる任意の `Item` 列」に一般化する(ラベル除去 `erase` と、位置の対応を `ipc` から `erase` の位置に取り替える)。(b) 検査の側で `labelize` の列を `P` として出す。(a) が本筋。
+
+### B1 の進み 4(一般ラベル)
+
+`LabOK P p`(`P` の非ラベル項目が `p` と 1 対 1、分岐先は `nlcount` で一致)の下で `body_haltsG` / `leaf_compiledG`。実 asm の形(分岐の飛び先にだけラベル)の `P` を `labOKb`(判定器)+`labOKb_sound` で `decide +kernel` により検査できる。残: Python から実際の `P`,`p` に対して `labOKb` の文を出す。
