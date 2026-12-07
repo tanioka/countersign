@@ -176,6 +176,20 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False):
         assert out[-3] == "movi 0 1" and out[-1] == "movi 0 0", out[-3:]
         out = out[:-3]
     stores = [int(o.split()[2]) for o in out if o.startswith("str 0 ")]
+    global LAST_ITEMS
+    LAST_ITEMS = None
+    if cond is None and not full and site is None and not withcall:
+        lid = {n: i + 1 for i, n in enumerate(labels)}
+        def lit(o):
+            w = o.split(); return "(I.%s %s)" % (w[0], " ".join("Cond.%s" % x if x in CMPS_ASM else ("(%s)" % x if x.startswith("-") else x) for x in w[1:]))
+        its = []
+        for l in body:
+            if l.endswith(":"): its.append(".lab %d" % lid[l[:-1]]); continue
+            op, _, rest = l.partition(" ")
+            if op.startswith("b."): its.append(".bcL (embC .%s) %d" % (op[2:], lid[rest.strip()]))
+            elif op == "b": its.append(".bL %d" % lid[rest.strip()])
+            else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
+        LAST_ITEMS = "[" + ", ".join(its) + "]"
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
 
 def main(n=60, seed=1):
@@ -191,6 +205,7 @@ def main(n=60, seed=1):
             if t[0] != "lit" and not (t[0] == "neg" and t[1][0] == "lit"): return t
     sites = [("site", nonlit(), nonlit()) for _ in range(n // 2)]
     ctrees = [gen_c(rnd, rnd.randrange(1, 3)) for _ in range(n // 2)]
+    pitems = []
     items = []                                  # (見出し, 式の木か条件の木, asm の出力, 枠の底)
     skipped = 0
     for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees]:
@@ -201,6 +216,7 @@ def main(n=60, seed=1):
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
+        pitems.append(LAST_ITEMS if t[0] not in ("ce", "site", "fun") and not isc else None)
         items.append(("呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
@@ -214,6 +230,19 @@ def main(n=60, seed=1):
             else "#eval out (compileS novR %d 0 %s)\n" % (b, lean_term(t)) for _, t, isc, _, b in items)
         f = os.path.join(d, "T.lean"); open(f, "w").write(prog)
         res = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
+    lab_bad = 0; lab_n = 0
+    olean = os.environ.get("SIRZ_OLEAN")
+    if olean:                                   # 実 asm の項目列 P と Lean の出力 p が LabOK を満たす(判定器 labOKb を kernel で)
+        ex = []
+        for (_, t, isc, _, b), P in zip(items, pitems):
+            if P is None: continue
+            comp = "compileR novR %d 0 %s" % (b, lean_rows(t)) if t[0] == "rows" else "compileS novR %d 0 %s" % (b, lean_term(t))
+            ex.append("example : labOKb (%s : List Item) (%s) = true := by decide +kernel\n" % (P, comp))
+        lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
+        open(lf, "w").write("import SirZBody\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
+        lab_n = len(ex); lab_bad = r2.stdout.count("error")
+        if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
     got = [l for l in res.stdout.split("\n") if l]
     if len(got) != len(items): print("Lean の出力が足りない:", res.stdout[-500:], res.stderr[-500:]); return 1
     bad = 0
@@ -221,8 +250,10 @@ def main(n=60, seed=1):
         if want != g:
             bad += 1
             if bad <= 3: print("食い違い:", name, "(底 %d)" % b, "\n  asm :", want, "\n  lean:", g)
-    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個(出せない %d)、食い違い %d" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), skipped, bad)); return 1 if bad else 0
+    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
 
+CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
+LAST_ITEMS = None
 AsmErrorLike = (A.AsmError, SystemExit, StopIteration, ValueError)
 if __name__ == "__main__":
     sys.exit(main(*(int(a) for a in sys.argv[1:3])))

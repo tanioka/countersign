@@ -298,9 +298,429 @@ theorem leaf_compiled (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)
   have h31 : k ≠ 31 := by omega
   simp [stOf, toAbs, prologue, h29, h31, harg k hk]
 
+/-! ## 一般のラベル付け(実 asm の `Item` 列): ラベルを消すと `p` になる列
+
+Python が出す前 `P` は、分岐の飛び先にだけラベルがある `Item` 列で、`labelize p`(全位置にラベル)とは別。
+ラベルでない項目だけを数える `nlcount`、次のラベルでない項目の位置 `nextNL`、`P` が `p` のラベル付けであること `LabOK`
+を定め、`body_halts` を一般化する。 -/
+
+def isNL : Item → Bool
+  | .lab _ => false
+  | _ => true
+
+/-- 位置 `q` より前のラベルでない項目の数(= `p` の位置) -/
+def nlcount (P : List Item) (q : Nat) : Nat := (P.take q).countP isNL
+
+/-- 位置 `q` 以降で最初のラベルでない項目の位置(無ければ列の長さ) -/
+def nextNL : List Item → Nat → Nat
+  | [], _ => 0
+  | x :: xs, 0 => if isNL x then 0 else nextNL xs 0 + 1
+  | _ :: xs, q + 1 => nextNL xs q + 1
+
+theorem nextNL_le (P : List Item) (q : Nat) : q ≤ nextNL P q ∨ P.length ≤ q := by
+  induction P generalizing q with
+  | nil => simp
+  | cons x xs ih =>
+    cases q with
+    | zero => simp
+    | succ q =>
+      have := ih q
+      simp only [nextNL, List.length_cons]; omega
+
+theorem nextNL_le_len (P : List Item) (q : Nat) : nextNL P q ≤ P.length := by
+  induction P generalizing q with
+  | nil => simp [nextNL]
+  | cons x xs ih =>
+    cases q with
+    | zero =>
+      have := ih 0
+      simp only [nextNL, List.length_cons]
+      by_cases h : isNL x <;> simp [h] <;> omega
+    | succ q =>
+      have := ih q
+      simp only [nextNL, List.length_cons]; omega
+
+theorem nextNL_ge (P : List Item) (q : Nat) (h : P.length ≤ q) : nextNL P q = P.length := by
+  induction P generalizing q with
+  | nil => simp [nextNL]
+  | cons x xs ih =>
+    cases q with
+    | zero => simp at h
+    | succ q => simp only [nextNL, List.length_cons]; rw [ih q (by simpa using h)]
+
+theorem nextNL_nl (P : List Item) (q : Nat) (x : Item) (h : P[q]? = some x) (hx : isNL x = true) : nextNL P q = q := by
+  induction P generalizing q with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases q with
+    | zero => simp at h; subst h; simp [nextNL, hx]
+    | succ q => simp only [nextNL]; rw [ih q (by simpa using h)]
+
+theorem nextNL_lab (P : List Item) (q : Nat) (l : Nat) (h : P[q]? = some (.lab l)) : nextNL P q = nextNL P (q + 1) := by
+  induction P generalizing q with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases q with
+    | zero => simp at h; subst h; simp [nextNL, isNL]
+    | succ q => simp only [nextNL]; rw [ih q (by simpa using h)]
+
+theorem nlcount_succ (P : List Item) (q : Nat) (x : Item) (h : P[q]? = some x) :
+    nlcount P (q + 1) = nlcount P q + (if isNL x then 1 else 0) := by
+  have hq : q < P.length := (List.getElem?_eq_some_iff.mp h).1
+  unfold nlcount
+  rw [List.take_succ, List.countP_append]
+  simp [h]
+
+theorem nlcount_nextNL (P : List Item) (q : Nat) : nlcount P (nextNL P q) = nlcount P q := by
+  induction P generalizing q with
+  | nil => simp [nlcount, nextNL]
+  | cons y ys ih =>
+    cases q with
+    | zero =>
+      by_cases hy : isNL y = true
+      · simp [nextNL, hy]
+      · have hy' : isNL y = false := by simpa using hy
+        simp only [nextNL, hy', Bool.false_eq_true, ↓reduceIte]
+        have := ih 0
+        simp [nlcount, List.take_succ_cons, hy'] at this ⊢
+        exact this
+    | succ q =>
+      have := ih q
+      simp only [nextNL]
+      simp [nlcount, List.take_succ_cons, List.countP_cons] at this ⊢
+      omega
+
+/-- ラベルを飛ばす: `pc = q`(列の中)から、ラベルを `lstep` で通り過ぎて次のラベルでない項目に着く -/
+theorem skip_labs (P : List Item) (f : FSt) (hq : f.pc ≤ P.length) :
+    LSteps P f { f with pc := nextNL P f.pc } := by
+  have key : ∀ m : Nat, ∀ f : FSt, P.length - f.pc ≤ m → f.pc ≤ P.length → LSteps P f { f with pc := nextNL P f.pc } := by
+    intro m
+    induction m with
+    | zero =>
+      intro f hm hq
+      have : f.pc = P.length := by omega
+      have e : nextNL P f.pc = f.pc := by
+        rw [nextNL_ge P f.pc (by omega)]; omega
+      rw [e]
+      exact LSteps.refl _
+    | succ m ih =>
+      intro f hm hq
+      by_cases hlt : f.pc < P.length
+      · obtain ⟨x, hx⟩ : ∃ x, P[f.pc]? = some x := ⟨P[f.pc], List.getElem?_eq_getElem hlt⟩
+        cases x with
+        | lab l =>
+          have h1 : lstep P f = { f with pc := f.pc + 1 } := by simp [lstep, hx]
+          have h2 := ih { f with pc := f.pc + 1 } (by simp; omega) (by simp; omega)
+          rw [nextNL_lab P f.pc l hx]
+          exact LSteps.step f _ hlt (by rw [h1]; simpa using h2)
+        | _ =>
+          rw [nextNL_nl P f.pc _ hx (by simp [isNL])]
+          exact LSteps.refl _
+      · have : f.pc = P.length := by omega
+        have e : nextNL P f.pc = f.pc := by
+          rw [nextNL_ge P f.pc (by omega)]; omega
+        rw [e]
+        exact LSteps.refl _
+  exact key _ f (Nat.le_refl _) hq
+
+theorem nlcount_le (P : List Item) (q : Nat) : nlcount P q ≤ (P.filter isNL).length := by
+  unfold nlcount
+  rw [← List.countP_eq_length_filter]
+  exact (List.take_sublist q P).countP_le
+
+/-- 列の中のラベルでない項目 `x`(位置 `q`)は、ラベルを除いた列の `nlcount P q` 番目 -/
+theorem filter_index (P : List Item) (q : Nat) (x : Item) (h : P[q]? = some x) (hx : isNL x = true) :
+    (P.filter isNL)[nlcount P q]? = some x := by
+  induction P generalizing q with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases q with
+    | zero =>
+      simp at h; subst h
+      simp [nlcount, hx]
+    | succ q =>
+      have := ih q (by simpa using h)
+      by_cases hy : isNL y = true
+      · simp [nlcount, List.take_succ_cons, List.countP_cons, hy, List.filter_cons] at this ⊢
+        exact this
+      · have hy' : isNL y = false := by simpa using hy
+        simp [nlcount, List.take_succ_cons, List.countP_cons, hy', List.filter_cons] at this ⊢
+        exact this
+
+/-- `Item` 列 `P` が `p` のラベル付けであること: ラベルを除くと長さが `p` と同じで、各位置の項目が `p` の命令に対応し、
+分岐のラベルは、ラベルの前のラベルでない項目の数 = `p` の飛び先の位置(`j + t`)に置かれている -/
+def ItemOK (P : List Item) (j : Nat) : Option Item → I → Prop
+  | some (.ins i), x => nbI x = true ∧ emb x = i
+  | some (.bcL c l), .bc c' t => embC c' = c ∧ nlcount P (lidx P l) = j + t
+  | some (.bL l), .b t => nlcount P (lidx P l) = j + t
+  | _, _ => False
+
+def LabOK (P : List Item) (p : Array I) : Prop :=
+  (P.filter isNL).length = p.size ∧ ∀ j (hj : j < p.size), ItemOK P j (P.filter isNL)[j]? p[j]
+
+theorem nextNL_spec (P : List Item) (q : Nat) (h : nextNL P q < P.length) :
+    ∃ x, P[nextNL P q]? = some x ∧ isNL x = true := by
+  induction P generalizing q with
+  | nil => simp [nextNL] at h
+  | cons y ys ih =>
+    cases q with
+    | zero =>
+      by_cases hy : isNL y = true
+      · exact ⟨y, by simp [nextNL, hy], hy⟩
+      · have hy' : isNL y = false := by simpa using hy
+        simp only [nextNL, hy', Bool.false_eq_true, ↓reduceIte] at h ⊢
+        obtain ⟨x, hx, hx2⟩ := ih 0 (by simp at h; omega)
+        exact ⟨x, by simpa using hx, hx2⟩
+    | succ q =>
+      simp only [nextNL] at h ⊢
+      obtain ⟨x, hx, hx2⟩ := ih q (by simp at h; omega)
+      exact ⟨x, by simpa using hx, hx2⟩
+
+theorem nextNL_idem (P : List Item) (q : Nat) : nextNL P (nextNL P q) = nextNL P q := by
+  have hle := nextNL_le_len P q
+  by_cases h : nextNL P q < P.length
+  · obtain ⟨x, hx, hx2⟩ := nextNL_spec P q h
+    exact nextNL_nl P _ x hx hx2
+  · rw [nextNL_ge P _ (by omega)]; omega
+
+/-- 一般のラベル付けの不変条件: 実機の `pc` はラベルでない項目(または列の終わり)にいて、そこまでのラベルでない項目の数が `St` の `pc` -/
+def InvG (P : List Item) (s : St) (f : FSt) : Prop :=
+  RelX s f ∧ f.pc ≤ P.length ∧ nextNL P f.pc = f.pc ∧ nlcount P f.pc = s.pc
+
+theorem nextNL_ge_self (P : List Item) (q : Nat) (h : q ≤ P.length) : q ≤ nextNL P q := by
+  rcases nextNL_le P q with h1 | h1
+  · exact h1
+  · rw [nextNL_ge P q h1]; omega
+
+theorem lidx_le (P : List Item) (l : Nat) : lidx P l ≤ P.length := by
+  unfold lidx; exact List.findIdx_le_length
+
+theorem sim_oneG (P : List Item) (p : Array I) (hP : LabOK P p) (s : St) (f : FSt) (hk : s.pc < p.size)
+    (h : InvG P s f) :
+    ∃ f2, LSteps P f f2 ∧ InvG P (step p[s.pc] s) f2 := by
+  obtain ⟨hrx, hle, hnx, hnc⟩ := h
+  obtain ⟨hlen, hitem⟩ := hP
+  have hlt : f.pc < P.length := by
+    cases Nat.lt_or_ge f.pc P.length with
+    | inl h => exact h
+    | inr hc =>
+      exfalso
+      have : f.pc = P.length := by omega
+      have h2 : nlcount P P.length = (P.filter isNL).length := by
+        unfold nlcount; rw [List.take_length, List.countP_eq_length_filter]
+      have h3 : nlcount P f.pc = (P.filter isNL).length := by rw [this]; exact h2
+      omega
+  obtain ⟨x0, hx0⟩ : ∃ x, P[f.pc]? = some x := ⟨P[f.pc], List.getElem?_eq_getElem hlt⟩
+  have hx0nl : isNL x0 = true := by
+    cases x0 with
+    | lab l =>
+      rw [nextNL_lab P f.pc l hx0] at hnx
+      have := nextNL_ge_self P (f.pc + 1) hlt
+      omega
+    | _ => rfl
+  have hfi := filter_index P f.pc x0 hx0 hx0nl
+  rw [hnc] at hfi
+  have hit := hitem s.pc hk
+  rw [hfi] at hit
+  have hcnt : nlcount P (f.pc + 1) = s.pc + 1 := by rw [nlcount_succ P f.pc x0 hx0]; simp [hx0nl, hnc]
+  have hle1 : f.pc + 1 ≤ P.length := hlt
+  generalize hx : p[s.pc] = x at hit
+  -- 着いた先 `q`(`≤ |P|`)から、ラベルを飛ばして `InvG` を作る共通の部分
+  have fin : ∀ (g : FSt) (s2 : St), RelX s2 g → g.pc ≤ P.length → nlcount P g.pc = s2.pc →
+      LSteps P g { g with pc := nextNL P g.pc } ∧ InvG P s2 { g with pc := nextNL P g.pc } := by
+    intro g s2 hr hgl hnc2
+    refine ⟨skip_labs P g hgl, hr, nextNL_le_len P _, nextNL_idem P _, ?_⟩
+    simp only [nlcount_nextNL]; exact hnc2
+  by_cases hnb : nbI x = true
+  · cases x0 with
+    | ins i =>
+      obtain ⟨_, hei⟩ := (by simpa [ItemOK, hnb] using hit : nbI x = true ∧ emb x = i)
+      subst hei
+      have hf1 : lstep P f = fstep (emb x) f := by simp [lstep, hx0]
+      obtain ⟨hr2, hp2⟩ := nb_sim x hnb s f hrx
+      have hstep : (step x s).pc = s.pc + 1 := step_pc_nb x hnb s
+      obtain ⟨hl, hI⟩ := fin (fstep (emb x) f) (step x s) hr2 (by rw [hp2]; exact hle1) (by rw [hp2, hcnt, hstep])
+      exact ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), hI⟩
+    | _ =>
+      revert hit hnb
+      cases x <;> simp [ItemOK, nbI]
+  · cases x0 with
+    | bcL c l =>
+      cases x with
+      | bc c' t =>
+        obtain ⟨hc, hlbl⟩ : embC c' = c ∧ nlcount P (lidx P l) = s.pc + t := by simpa [ItemOK] using hit
+        subst hc
+        have hch : (embC c').holds f = c'.holds s := by
+          have := embC_holds c' s { f with pc := s.pc } (relx_rel s f hrx)
+          rwa [fcond_pc] at this
+        have hf1 : lstep P f = (if (embC c').holds f then { f with pc := lidx P l } else { f with pc := f.pc + 1 }) := by
+          simp [lstep, hx0]
+        rw [hch] at hf1
+        by_cases hh : c'.holds s = true
+        · rw [if_pos hh] at hf1
+          obtain ⟨hl, hI⟩ := fin { f with pc := lidx P l } { s with pc := s.pc + t } hrx (lidx_le P l)
+            (by simp [hlbl])
+          have hs : step (I.bc c' t) s = { s with pc := s.pc + t } := by simp [step, hh]
+          rw [hx] at *
+          refine ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), ?_⟩
+          rw [hs]; exact hI
+        · have hh' : c'.holds s = false := by simpa using hh
+          rw [if_neg (by simp [hh'])] at hf1
+          obtain ⟨hl, hI⟩ := fin { f with pc := f.pc + 1 } { s with pc := s.pc + 1 } hrx hle1 (by simp [hcnt])
+          have hs : step (I.bc c' t) s = { s with pc := s.pc + 1 } := by simp [step, hh']
+          rw [hx] at *
+          refine ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), ?_⟩
+          rw [hs]; exact hI
+      | _ => simp [ItemOK] at hit
+    | bL l =>
+      cases x with
+      | b t =>
+        have hlbl : nlcount P (lidx P l) = s.pc + t := by simpa [ItemOK] using hit
+        have hf1 : lstep P f = { f with pc := lidx P l } := by simp [lstep, hx0]
+        obtain ⟨hl, hI⟩ := fin { f with pc := lidx P l } { s with pc := s.pc + t } hrx (lidx_le P l) (by simp [hlbl])
+        have hs : step (I.b t) s = { s with pc := s.pc + t } := by simp [step]
+        rw [hx] at *
+        refine ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), ?_⟩
+        rw [hs]; exact hI
+      | _ => simp [ItemOK] at hit
+    | ins i =>
+      have : nbI x = true ∧ emb x = i := by simpa [ItemOK] using hit
+      exact absurd this.1 hnb
+    | _ => simp [ItemOK] at hit
+
+theorem sim_stepsG (P : List Item) (p : Array I) (hP : LabOK P p) (s s' : St) (hs : Steps p s s') :
+    ∀ f, InvG P s f → ∃ f', LSteps P f f' ∧ InvG P s' f' := by
+  induction hs with
+  | refl s => intro f h; exact ⟨f, LSteps.refl _, h⟩
+  | step s s3 hk _ ih =>
+    intro f h
+    obtain ⟨f2, hl2, hI2⟩ := sim_oneG P p hP s f hk h
+    obtain ⟨f3, hl3, hI3⟩ := ih f2 hI2
+    exact ⟨f3, hl2.trans hl3, hI3⟩
+
+/-- 数え終わったら、実機の `pc` は列の終わり -/
+theorem endG (P : List Item) (p : Array I) (hP : LabOK P p) (s : St) (f : FSt) (h : InvG P s f) (hend : p.size ≤ s.pc) :
+    f.pc = P.length := by
+  obtain ⟨_, hle, hnx, hnc⟩ := h
+  have hlen := hP.1
+  cases Nat.lt_or_ge f.pc P.length with
+  | inr hc => omega
+  | inl hlt =>
+    exfalso
+    obtain ⟨x, hx⟩ : ∃ x, P[f.pc]? = some x := ⟨P[f.pc], List.getElem?_eq_getElem hlt⟩
+    have hnl : isNL x = true := by
+      cases x with
+      | lab l =>
+        rw [nextNL_lab P f.pc l hx] at hnx
+        have := nextNL_ge_self P (f.pc + 1) hlt
+        omega
+      | _ => rfl
+    have h1 := nlcount_succ P f.pc x hx
+    have h2 := nlcount_le P (f.pc + 1)
+    simp [hnl] at h1
+    omega
+
+/-- **一般のラベル付けの `body_halts`**: `P` が `p` のラベル付け(`LabOK`)なら、`St` の止まる実行は `P` の `Halts` に写る -/
+theorem body_haltsG (P : List Item) (p : Array I) (hP : LabOK P p) (s s' : St) (hs : Steps p s s') (hs0 : s.pc = 0)
+    (hend : p.size ≤ s'.pc) (f : FSt) (h : RelX s f) (hp : f.pc = 0) :
+    ∃ g, Halts P f g ∧ RelX s' g := by
+  have hsk := skip_labs P f (by omega)
+  have hI : InvG P s { f with pc := nextNL P f.pc } := by
+    refine ⟨h, nextNL_le_len P _, ?_, ?_⟩
+    · simp only; exact nextNL_idem P _
+    · simp only; rw [nlcount_nextNL, hp, hs0]; simp [nlcount]
+  obtain ⟨f', hl, hI'⟩ := sim_stepsG P p hP s s' hs _ hI
+  refine ⟨f', lsteps_halts P f f' (hsk.trans hl) ?_, hI'.1⟩
+  rw [endG P p hP s' f' hI' hend]; exact Nat.le_refl _
+
+/-- **葉の関数の橋**: 前 `P = P`(`call` を含まない本体 `p`)が、入口の実機の状態 `f0 = toAbs … (prologue …)` から
+スロット機械 `St` 上で止まり `x0 = v` を返す(`hspec`。ごみの局所スロットに依らないこと、`x0〜x7` と
+`out` から引数を読むことは、この仮定を作る側が言う)なら、最適化後の `Q` も実機で止まり `x0 = v`(web の外のとき)。 -/
+theorem leaf_realG (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P : List Item) (p : Array I) (hlab : LabOK P p) (Q : List Item) (hok : promoteOK ws (P) Q = true)
+    (hvP : PV A Fa (P)) (hvQ : PV A Fb Q)
+    (hspP : SP (P)) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (q : Nat) (i : FI), Q[q]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (v : SirZAsm.W) (hspec : ∃ s', Steps p (stOf (toAbs A sp1 Fa (prologue Fa ea))) s' ∧ p.size ≤ s'.pc ∧ s'.r 0 = v)
+    (hfresh : Fresh ws (.reg 0) = true) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = v := by
+  obtain ⟨s', hs, hend, hr0⟩ := hspec
+  have hp0 : (toAbs A sp1 Fa (prologue Fa ea)).pc = 0 := by simp [toAbs, prologue, hpa]
+  obtain ⟨g, hh, hrx⟩ := body_haltsG P p hlab _ s' hs (by simp [stOf]) hend _ (relx_stOf _) hp0
+  exact SirZStkArg.callee_transport A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws (P) Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0
+    hnbQ ea eb hea heb hpa hpb hr hn hz hc hv hargs g hh v (by rw [← hr0]; exact (congrFun hrx.1 0).symm) hfresh
+
+/-- **コンパイル結果の葉の橋(B1 の結論)**: 葉の式 `e` のコンパイル結果 `leafBody` から、`ea`(引数 `ρ 0〜ρ (n-1)` が
+`x0〜x(n-1)`、`n ≤ 8`)の入口で最適化後 `Q` を実機で走らせると、止まり `x0 = encode (sem ρ e)`。 -/
+theorem leaf_compiledG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (n : Nat) (hn8 : n ≤ 8) (e : SirZAsm.E)
+    (hl : e.lits) (hv : e.maxVar ≤ n)
+    (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P : List Item) (hlab : LabOK P (leafBody nov n e)) (Q : List Item) (hok : promoteOK ws (P) Q = true)
+    (hvP : PV A Fa (P)) (hvQ : PV A Fb Q)
+    (hspP : SP (P)) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (q : Nat) (i : FI), Q[q]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv' : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (harg : ∀ k < n, ea.r k = encode (ρ k))
+    (hfresh : Fresh ws (.reg 0) = true) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = encode (sem ρ e) := by
+  refine leaf_realG A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws P (leafBody nov n e) hlab Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0
+    hnbQ ea eb hea heb hpa hpb hr hn hz hc hv' hargs (encode (sem ρ e)) ?_ hfresh
+  refine leafBody_spec nov hnov ρ hρ hvs n e hl hv _ (by simp [stOf]) ?_
+  intro k hk
+  have h29 : k ≠ 29 := by omega
+  have h31 : k ≠ 31 := by omega
+  simp [stOf, toAbs, prologue, h29, h31, harg k hk]
+
+/-! ### 検査器 `labOKb`(Python が `by decide +kernel` の文にする) -/
+
+def itemOKb (P : List Item) (j : Nat) : Option Item → I → Bool
+  | some (.ins i), x => nbI x && decide (emb x = i)
+  | some (.bcL c l), .bc c' t => decide (embC c' = c) && decide (nlcount P (lidx P l) = j + t)
+  | some (.bL l), .b t => decide (nlcount P (lidx P l) = j + t)
+  | _, _ => false
+
+theorem itemOKb_sound (P : List Item) (j : Nat) (o : Option Item) (x : I) (h : itemOKb P j o x = true) : ItemOK P j o x := by
+  cases o with
+  | none => simp [itemOKb] at h
+  | some it =>
+    cases it with
+    | ins i => simpa [itemOKb, ItemOK] using h
+    | lab l => simp [itemOKb] at h
+    | bcL c l => cases x <;> simp_all [itemOKb, ItemOK]
+    | bL l => cases x <;> simp_all [itemOKb, ItemOK]
+    | tbzL nz r b l => simp [itemOKb] at h
+    | cbzL nz r l => simp [itemOKb] at h
+
+def labOKb (P : List Item) (p : Array I) : Bool :=
+  decide ((P.filter isNL).length = p.size) &&
+    (List.range p.size).all (fun j => match p[j]? with
+      | some x => itemOKb P j (P.filter isNL)[j]? x
+      | none => false)
+
+theorem labOKb_sound (P : List Item) (p : Array I) (h : labOKb P p = true) : LabOK P p := by
+  simp only [labOKb, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at h
+  refine ⟨h.1, fun j hj => ?_⟩
+  have := h.2 j hj
+  rw [Array.getElem?_eq_getElem hj] at this
+  exact itemOKb_sound _ _ _ _ this
+
 end SirZBody
 
-#print axioms SirZBody.body_halts
-#print axioms SirZBody.leaf_real
-#print axioms SirZBody.leafBody_spec
-#print axioms SirZBody.leaf_compiled
+namespace SirZBody
+def pEx : Array I := #[I.cmpI 0 1, I.bc .eq 2, I.movz 0, I.movz 1]
+def PEx : List Item := [.ins (emb (I.cmpI 0 1)), .bcL (embC .eq) 7, .ins (emb (I.movz 0)), .lab 7, .ins (emb (I.movz 1))]
+/-- 空虚さの点検: 実 asm の形(分岐の飛び先にだけラベル)の `P` が検査を通る例 -/
+example : labOKb PEx pEx = true := by decide +kernel
+end SirZBody
+
