@@ -70,4 +70,20 @@ theorem enter_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → SirZAs
   · rw [m0]
     exact StkRel_congr A e.m _ ((e.r 31).toNat - F + 16) hsame Fs stk _ hsep hSR
 
+/-- **`leave` は `epilogue` に対応する**: 鎖が `(m0, l0) :: rest` と合うとき、`epilogue` のあと `x29` は呼ぶ側の `x29`、`x30` は `l0`、
+呼ぶ側の局所 `k < F0` は `m0 k`、残りの鎖は `rest` と合う(記憶は変わらない)。 -/
+theorem leave_stkrel (A F F0 : Nat) (Fs : List Nat) (m0 : Nat → SirZAsm.W) (l0 : Nat) (rest : List ((Nat → SirZAsm.W) × Nat))
+    (e : FSt) (hSR : StkRel A e.m (e.r 29).toNat (F0 :: Fs) ((m0, l0) :: rest)) :
+    (epilogue F e).r 30 = BitVec.ofNat 64 l0 ∧
+    (epilogue F e).m = e.m ∧
+    (∀ k < F0, (epilogue F e).m (((epilogue F e).r 29).toNat + k) = m0 k) ∧
+    StkRel A (epilogue F e).m ((epilogue F e).r 29).toNat Fs rest := by
+  obtain ⟨h1, _, _, h4, h5⟩ := hSR
+  have h29 : (epilogue F e).r 29 = e.m (e.r 29).toNat := by simp [epilogue]
+  have h30 : (epilogue F e).r 30 = e.m ((e.r 29).toNat + 8) := by simp [epilogue]
+  have hm : (epilogue F e).m = e.m := rfl
+  refine ⟨by rw [h30]; exact h1, hm, ?_, ?_⟩
+  · intro k hk; rw [hm, h29]; exact h4 k hk
+  · rw [hm, h29]; exact h5
+
 end SirZStk
