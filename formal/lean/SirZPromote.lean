@@ -120,7 +120,14 @@ theorem clean_fresh (ws : List Web) (i : FI) (h : clean ws i = true) : ∀ l ∈
   simp only [clean, List.all_eq_true] at h
   exact h l hl
 
-theorem plain_rel (ws : List Web) (i : FI) (hnb : i.nb = true) (hc : clean ws i = true)
+theorem fresh_tbl (ws : List Web) (hwk : ∀ w ∈ ws, w.k < ORC) (k : Nat) (hk : ORC ≤ k) : Fresh ws (.mem k) = true := by
+  simp only [Fresh, List.all_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq]
+  intro w hw
+  refine ⟨by simp, ?_⟩
+  have := hwk w hw
+  intro h; injection h with h; omega
+
+theorem plain_rel (ws : List Web) (hwk : ∀ w ∈ ws, w.k < ORC) (i : FI) (hnb : i.nb = true) (hc : clean ws i = true)
     (s s' : FSt) (h : PRel ws s s') (he : Edge ws s.pc (s.pc + 1)) :
     PRel ws (fstep i s) (fstep i s') := by
   obtain ⟨hpc, hg, hS, hM, hE⟩ := h
@@ -128,7 +135,7 @@ theorem plain_rel (ws : List Web) (i : FI) (hnb : i.nb = true) (hc : clean ws i 
   have hp1 := fstep_pc i hnb s
   have hp2 := fstep_pc i hnb s'
   have hr : ∀ l ∈ i.rdL, s.get l = s'.get l := fun l hl => hg l (hcl l (List.mem_append_left _ hl))
-  have hw := fstep_reads i hnb s s' hr
+  have hw := fstep_reads i hnb s s' (fun k hk => hg (.mem k) (fresh_tbl ws hwk k hk)) hr
   refine ⟨by rw [hp1, hp2, hpc], ?_, ?_, ?_, ?_⟩
   · intro l h1
     by_cases hl : l ∈ i.wrL
@@ -241,8 +248,9 @@ theorem webAt_some (ws : List Web) (p k : Nat) (w : Web) (h : webAt ws p k = som
   unfold webAt at h
   exact ⟨List.mem_of_find?_eq_some h, by have := List.find?_some h; simp only [Bool.and_eq_true, beq_iff_eq] at this; exact this.1⟩
 
-theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
+theorem step_rel (ws : List Web) (hwk : ∀ w ∈ ws, w.k < ORC) (P Q : List Item) (hQ : Rw ws P Q)
     (hP : ∀ p (h : p < P.length), itemOK ws P p P[p] = true)
+    (hstrO : ∀ p (h : p < P.length) a k', P[p] = Item.ins (FI.str a k') → k' < ORC)
     (f f' : FSt) (h : PRel ws f f') (hlt : f.pc < P.length) :
     PRel ws (lstep P f) (lstep Q f') := by
   have hpc := h.1
@@ -252,7 +260,8 @@ theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
     rw [← hpc]; exact hQ.2 _ hlt
   unfold lstep
   rw [e1, e2]
-  generalize P[f.pc] = it at hit ⊢
+  have hso : ∀ a k', P[f.pc] = Item.ins (FI.str a k') → k' < ORC := hstrO f.pc hlt
+  generalize P[f.pc] = it at hit hso ⊢
   obtain ⟨hpc, hg, hS, hM, hE⟩ := h
   have h0 : PRel ws f f' := ⟨hpc, hg, hS, hM, hE⟩
   have hgr : ∀ x, (∀ w ∈ ws, x ≠ w.r) → f.r x = f'.r x := fun x hx =>
@@ -333,7 +342,7 @@ theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
             simpa using hE w' hw' hed
         · have hman' : ws.any (fun w => w.k == k') = false := by simpa using hman
           simp only [rwItem, hwo, itemOK, hman', Bool.false_eq_true, if_false, Bool.and_eq_true] at hit ⊢
-          have := plain_rel ws (.str a k') rfl hit.1 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
+          have := plain_rel ws hwk (.str a k') (by simp [FI.nb, hso a k' rfl]) hit.1 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
           simpa [lstep, e1, e2, hpc] using this
       | some w =>
         obtain ⟨hw, hwk⟩ := webAt_some ws f.pc k' w hwo
@@ -446,7 +455,7 @@ theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
               simp [FSt.set, hrd, hE w' hw' hed]
         · have hman' : ws.any (fun w => w.k == k') = false := by simpa using hman
           simp only [rwItem, hwo, itemOK, hman', Bool.false_eq_true, if_false, Bool.and_eq_true] at hit ⊢
-          have := plain_rel ws (.ldr d k') rfl hit.1 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
+          have := plain_rel ws hwk (.ldr d k') rfl hit.1 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
           simpa [lstep, e1, e2, hpc] using this
       | some w =>
         obtain ⟨hw, hwk⟩ := webAt_some ws f.pc k' w hwo
@@ -483,7 +492,7 @@ theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
     | _ =>
       all_goals
         simp only [rwItem, itemOK, Bool.and_eq_true] at hit ⊢
-        have := plain_rel ws _ hit.1.1 hit.1.2 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
+        have := plain_rel ws hwk _ hit.1.1 hit.1.2 f f' h0 (edge_of ws P f.pc _ hit.2 _ (by simp [succs]))
         simpa [lstep, e1, e2, hpc] using this
   | lab l =>
     simp only [rwItem, itemOK] at hit ⊢
@@ -518,8 +527,9 @@ theorem step_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
     · exact jump_rel ws f f' h0 (lidx P l) (he _ (by simp [succs]))
     · exact jump_rel ws f f' h0 (f.pc + 1) (he _ (by simp [succs]))
 
-theorem lrun_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
-    (hP : ∀ p (h : p < P.length), itemOK ws P p P[p] = true) :
+theorem lrun_rel (ws : List Web) (hwk : ∀ w ∈ ws, w.k < ORC) (P Q : List Item) (hQ : Rw ws P Q)
+    (hP : ∀ p (h : p < P.length), itemOK ws P p P[p] = true)
+    (hstrO : ∀ p (h : p < P.length) a k', P[p] = Item.ins (FI.str a k') → k' < ORC) :
     ∀ n f f', PRel ws f f' → PRel ws (lrun P n f) (lrun Q n f') := by
   intro n
   induction n with
@@ -530,13 +540,14 @@ theorem lrun_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
     by_cases hlt : f.pc < P.length
     · have e : f'.pc < P.length := h.1 ▸ hlt
       rw [if_pos hlt, if_pos e]
-      exact ih _ _ (step_rel ws P Q hQ hP f f' h hlt)
+      exact ih _ _ (step_rel ws hwk P Q hQ hP hstrO f f' h hlt)
     · have e : ¬ f'.pc < P.length := h.1 ▸ hlt
       rw [if_neg hlt, if_neg e]; exact h
 
 /-- 止まる実行の対応 -/
-theorem halts_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
+theorem halts_rel (ws : List Web) (hwk : ∀ w ∈ ws, w.k < ORC) (P Q : List Item) (hQ : Rw ws P Q)
     (hP : ∀ p (h : p < P.length), itemOK ws P p P[p] = true)
+    (hstrO : ∀ p (h : p < P.length) a k', P[p] = Item.ins (FI.str a k') → k' < ORC)
     (f g : FSt) (hh : Halts P f g) :
     ∀ f', PRel ws f f' → ∃ g', Halts Q f' g' ∧ PRel ws g g' := by
   induction hh with
@@ -545,12 +556,13 @@ theorem halts_rel (ws : List Web) (P Q : List Item) (hQ : Rw ws P Q)
     exact ⟨f', Halts.stop f' (by simpa [hQ.1, ← hr.1] using h), hr⟩
   | step f f2 h _ ih =>
     intro f' hr
-    obtain ⟨g', hg', hg⟩ := ih _ (step_rel ws P Q hQ hP f f' hr h)
+    obtain ⟨g', hg', hg⟩ := ih _ (step_rel ws hwk P Q hQ hP hstrO f f' hr h)
     exact ⟨g', Halts.step f' _ (by simpa [hQ.1, ← hr.1] using h) hg', hg⟩
 
 /-- 検査(Bool): 入口の pc は網の外・`Q` は `P` の各 pc を `rwItem` したもの・全命令が `itemOK` -/
 def promoteOK (ws : List Web) (P Q : List Item) : Bool :=
-  ws.all (fun w => !w.has 0) && decide (Q.length = P.length) &&
+  ws.all (fun w => !w.has 0) && ws.all (fun w => decide (w.k < ORC)) &&
+  P.all (fun it => match it with | .ins (.str _ k) => decide (k < ORC) | _ => true) && decide (Q.length = P.length) &&
   (List.range P.length).all (fun p => decide (Q[p]? = (P[p]?).map (rwItem ws p)) &&
     match P[p]? with | some it => itemOK ws P p it | none => true)
 
@@ -561,7 +573,13 @@ theorem promote_valid (ws : List Web) (P Q : List Item) (h : promoteOK ws P Q = 
     ∃ g', Halts Q f g' ∧ g.pc = g'.pc ∧ (∀ l, Fresh ws l = true → g.get l = g'.get l) ∧
       (g.pc = P.length → ∀ w ∈ ws, w.hasE P.length = true → g.r w.r = g'.r w.r) := by
   simp only [promoteOK, Bool.and_eq_true, List.all_eq_true, List.mem_range, Bool.not_eq_true', decide_eq_true_eq] at h
-  obtain ⟨⟨h0, hlen⟩, hP⟩ := h
+  obtain ⟨⟨⟨⟨h0, hwk'⟩, hstr'⟩, hlen⟩, hP⟩ := h
+  have hwk : ∀ w ∈ ws, w.k < ORC := hwk'
+  have hstrO : ∀ p (hp : p < P.length) a k', P[p] = Item.ins (FI.str a k') → k' < ORC := by
+    intro p hp a k' he
+    have := hstr' P[p] (List.getElem_mem hp)
+    rw [he] at this
+    simpa using this
   have hQ : Rw ws P Q := ⟨hlen, fun p hp => by
     have := (hP p hp).1
     simpa [List.getElem?_eq_getElem hp] using this⟩
@@ -570,7 +588,7 @@ theorem promote_valid (ws : List Web) (P Q : List Item) (h : promoteOK ws P Q = 
     have := (hP p hp).2
     simpa [List.getElem?_eq_getElem hp] using this
   have hr : PRel ws f f := ⟨rfl, fun _ _ => rfl, fun w hw hh => by rw [hf] at hh; rw [h0 w hw] at hh; exact absurd hh (by simp), fun _ _ _ => rfl, fun _ _ _ => rfl⟩
-  obtain ⟨g', hg', hrel⟩ := halts_rel ws P Q hQ hP' f g hh f hr
+  obtain ⟨g', hg', hrel⟩ := halts_rel ws hwk P Q hQ hP' hstrO f g hh f hr
   exact ⟨g', hg', hrel.1, hrel.2.1, fun hpc w hw hE => by simpa [hpc] using hrel.2.2.2.2 w hw (by rw [hpc]; exact hE)⟩
 
 -- 動作の確認: x1 を枠 5 に退避して x2 に戻す → x19 経由

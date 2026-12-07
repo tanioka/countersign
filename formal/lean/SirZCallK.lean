@@ -58,9 +58,11 @@ theorem haltsK_callmix {P : List Item} {f g : FSt} : HaltsK callmix P f g ↔ Ha
 def ArgDep (κ : Nat → FSt → W) : Prop :=
   ∀ id (f g : FSt), (∀ i, i < 8 → f.r i = g.r i) → f.m WORLD = g.m WORLD → κ id f = κ id g
 
-theorem callmix_argDep : ArgDep callmix := by
-  intro id f g h hw
+/-- `callmix` は引数・世界のほかに記憶の神託の表にも依る(表が等しい状態では引数だけで決まる) -/
+theorem callmix_argDep_tbl (id : Nat) (f g : FSt) (h : ∀ i, i < 8 → f.r i = g.r i) (hw : f.m WORLD = g.m WORLD)
+    (ht : ∀ k, ORC ≤ k → f.m k = g.m k) : callmix id f = callmix id g := by
   simp only [callmix, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega), h 4 (by omega), h 5 (by omega), h 6 (by omega), h 7 (by omega), hw]
+  exact ht _ (by omega)
 
 /-- 呼びの後の x0 は神託の値 -/
 theorem callK_x0 (κ : Nat → FSt → W) (id : Nat) (f : FSt) : (callK κ id f).r 0 = κ id f := by
@@ -68,4 +70,3 @@ theorem callK_x0 (κ : Nat → FSt → W) (id : Nat) (f : FSt) : (callK κ id f)
 
 end SirZF
 #print axioms SirZF.haltsK_callmix
-#print axioms SirZF.callmix_argDep
