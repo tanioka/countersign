@@ -413,3 +413,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B2 の土台(`SirZCallK.lean`)
 
 `callmix` を神託 `κ : Nat → FSt → W` に一般化した `callK`/`fstepK`/`lstepK`/`HaltsK`(既存の定理は触らない)。`κ := callmix` で元の `fstep`/`Halts` と一致(`fstepK_callmix`, `haltsK_callmix`)、`callmix_argDep`(出力は x0〜x7 と世界だけで決まる)、`callK_x0`。次: 呼びを含む `I2` の本体の写し(`bl` の先の本体が `ret` で返ったときの x0 が `κ id` に等しい、という呼び先の契約を仮定として)。
+
+### B2 の進み(`SirZCallB.lean`)
+
+呼び先の実行(`bl`〜`ret`)を抽象側では「値 `v` が決める 1 歩」`callV v` にまとめる。`callV_rel`: `RelX s f` なら `callV (κ id f) s` と `callK κ id f` は `RelX` で対応。`oracle_agree`(`ArgDep κ` なら `κ id f = κ id (liftF s)`)、`IC`(`base i`/`call id`)と `stepIC_sim`(分岐でない命令と呼びの 1 歩の対応)。残: (1) ラベル・分岐を含む本体全体(`sim_oneG`/`body_haltsG` の `IC` 版)、(2) 呼び先の契約(`bl`〜`ret` の本物の実行が `callV` に抽象される。x1〜x18 の値は捨てる = 垃圾への独立性 `DAok`)= B2b/B3。
