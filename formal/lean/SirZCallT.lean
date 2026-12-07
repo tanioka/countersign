@@ -240,4 +240,31 @@ theorem pwCheck_sound (P : List Item) (h : pwCheck P = true) : PW P := by
   simp only [itemPWb] at this
   exact inWb_sound i this
 
+/-- **葉の呼び先の本体の橋(実機・鎖つき)**: `leaf_realG` の結論(最適化後 `Q` が実機で止まり `x0 = v`)に、`epilogue` のあと呼ぶ側の `x29`・`x30`・局所が戻り、鎖が `stk` と合うことを足す。 -/
+theorem leaf_real_stkrel (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (P : List Item) (p : Array I) (hlab : LabOK P p) (Q : List Item) (hok : promoteOK ws (P) Q = true)
+    (hvP : PV A Fa (P)) (hvQ : PV A Fb Q)
+    (hspP : SP (P)) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (q : Nat) (i : FI), Q[q]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (v : SirZAsm.W) (hspec : ∃ s', Steps p (stOf (toAbs A sp1 Fa (prologue Fa ea))) s' ∧ p.size ≤ s'.pc ∧ s'.r 0 = v)
+    (hfresh : Fresh ws (.reg 0) = true)
+    (F0 : Nat) (Fs : List Nat) (stk : List ((Nat → SirZAsm.W) × Nat)) (s : St) (hF0A : F0 ≤ A) (hQw : PW Q) (hQs : PS Q)
+    (hsp : sp1 + (WORLD - A) + 1 ≤ (eb.r 29).toNat)
+    (hlr : eb.r 30 = BitVec.ofNat 64 s.lr)
+    (hloc : ∀ k < F0, eb.m ((eb.r 29).toNat + k) = s.m k)
+    (hSR : StkRel A eb.m (eb.r 29).toNat Fs stk) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = v ∧
+      (epilogue Fb tb).r 29 = eb.r 29 ∧ (epilogue Fb tb).r 30 = BitVec.ofNat 64 s.lr ∧
+      (∀ k < F0, tb.m ((eb.r 29).toNat + k) = s.m k) ∧ StkRel A tb.m (eb.r 29).toNat Fs stk := by
+  obtain ⟨tb, hrun, hx0⟩ := leaf_realG A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws P p hlab Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0 hnbQ
+    ea eb hea heb hpa hpb hr hn hz hc hv hargs v hspec hfresh
+  have hsp' : (eb.r 31).toNat + (WORLD - A) + 1 ≤ (eb.r 29).toNat := by rw [heb]; exact hsp
+  refine ⟨tb, hrun, hx0, ?_⟩
+  exact real_body_stkrel A Fb F0 Fs stk s eb tb Q hvQ hQs hQw hF16b (by rw [heb]; exact hFb) hAb hW hF0A hsp' hlr hloc hSR (by rw [heb]; exact hrun)
+
 end SirZStk
