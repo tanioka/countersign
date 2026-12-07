@@ -194,7 +194,16 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
     stores = [int(o.split()[2]) for o in out if o.startswith("str 0 ")]
     global LAST_ITEMS
     LAST_ITEMS = None
-    if cond is None and not full and not cfull:
+    cf_off = 0
+    if cfull:                               # 関数全体の本体だけ(先頭の stp と仮引数の str、末尾の ldp・ret を外す)の項目列
+        nparam = 2 if rsrc is not None else 3
+        cf_off = 1 + nparam
+        nonlab = [l for l in body if not l.endswith(":")]
+        first = body.index(nonlab[cf_off])
+        last = max(i for i, l in enumerate(body) if l.startswith("ldp"))
+        body_all, body = body, body[first:last]
+        out_all, out = out, out[cf_off:len(out) - 2]
+    if cond is None and not full:
         lid = {n: i + 1 for i, n in enumerate(labels)}
         def lit(o):
             w = o.split(); return "(I.%s %s)" % (w[0], " ".join("Cond.%s" % x if x in CMPS_ASM else ("(%s)" % x if x.startswith("-") else x) for x in w[1:]))
@@ -207,6 +216,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             elif op == "bl": its.append(".ins (FI.call 0)")
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
         LAST_ITEMS = "[" + ", ".join(its) + "]"
+    if cfull: out = out_all
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
 
 def main(n=60, seed=1):
@@ -238,7 +248,7 @@ def main(n=60, seed=1):
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
-        pitems.append(LAST_ITEMS if t[0] not in ("fun", "cfun", "rcfun") and not isc else None)
+        pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
         items.append(("再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
@@ -262,8 +272,8 @@ def main(n=60, seed=1):
         ex = []
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
-            if t[0] in ("ce", "site"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))
-                comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
+            if t[0] in ("ce", "site", "cfun", "rcfun"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))。cfun・rcfun は関数全体の本体の部分
+                comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR 2 (fun _ => 0) 0 4 %s" % t[1][1]) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
                 ex.append("example : (match (%s).mapM toIC with | some p => labOKbC (%s : List Item) p | none => false) = true := by decide +kernel\n" % (comp, P))
                 continue
             comp = "compileR novR %d 0 %s" % (b, lean_rows(t)) if t[0] == "rows" else "compileS novR %d 0 %s" % (b, lean_term(t))
@@ -272,7 +282,7 @@ def main(n=60, seed=1):
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZCallQ\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZCallU\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
