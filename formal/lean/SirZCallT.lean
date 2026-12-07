@@ -86,4 +86,44 @@ theorem leave_stkrel (A F F0 : Nat) (Fs : List Nat) (m0 : Nat → SirZAsm.W) (l0
   · intro k hk; rw [hm, h29]; exact h4 k hk
   · rw [hm, h29]; exact h5
 
+/-- **本体を走ったあとの出口**: 入口 `prologue F e` のあと本体が `sp1`(入口の `sp`)以上の番地を変えず、保存領域 `[x29']`・`[x29'+8]`
+と `x29` を保ったまま状態 `t` に着いたなら、`epilogue F t` は呼ぶ側の `x29`・`x30 = s.lr`・局所 `s.m` を戻し、残りの鎖は `stk` と合う。 -/
+theorem body_leave_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → SirZAsm.W) × Nat)) (s : St) (e t : FSt)
+    (hF : F ≤ (e.r 31).toNat) (hF0A : F0 ≤ A)
+    (hsp : (e.r 31).toNat ≤ (e.r 29).toNat)
+    (hlr : e.r 30 = BitVec.ofNat 64 s.lr)
+    (hloc : ∀ k < F0, e.m ((e.r 29).toNat + k) = s.m k)
+    (hSR : StkRel A e.m (e.r 29).toNat Fs stk)
+    (ht29 : t.r 29 = (prologue F e).r 29)
+    (htm0 : t.m ((e.r 31).toNat - F) = e.r 29) (htm8 : t.m ((e.r 31).toNat - F + 8) = e.r 30)
+    (htabove : ∀ a, (e.r 31).toNat ≤ a → t.m a = e.m a) (hF16 : 16 ≤ F) :
+    (epilogue F t).r 29 = e.r 29 ∧ (epilogue F t).r 30 = BitVec.ofNat 64 s.lr ∧
+    (∀ k < F0, t.m ((e.r 29).toNat + k) = s.m k) ∧ StkRel A t.m (e.r 29).toNat Fs stk := by
+  have hsep : ((e.r 31).toNat - F) + 16 ≤ (e.r 29).toNat := by omega
+  have hx : ((prologue F e).r 29).toNat = (e.r 31).toNat - F := prologue_x29 F e hF
+  have hE := enter_stkrel A F F0 Fs stk s e hF hF0A hsep hlr hloc hSR
+  rw [hx] at hE
+  have ht29' : (t.r 29).toNat = (e.r 31).toNat - F := by rw [ht29]; exact hx
+  have hT : StkRel A t.m (t.r 29).toNat (F0 :: Fs) ((s.m, s.lr) :: stk) := by
+    rw [ht29']
+    obtain ⟨_, _, h3, h4, h5⟩ := hE
+    have hm0 := htm0
+    have hm8 := htm8
+    refine ⟨by rw [htm8, hlr], by rw [htm0]; exact hsep, h3, ?_, ?_⟩
+    · intro k hk
+      rw [htm0, htabove _ (by omega)]
+      have := hloc k hk
+      exact this
+    · rw [htm0]
+      exact StkRel_congr A e.m t.m (e.r 31).toNat (fun a ha => htabove a ha) Fs stk _ hsp hSR
+  obtain ⟨b1, b2, b3, b4⟩ := leave_stkrel A F F0 Fs s.m s.lr stk t hT
+  have h29 : (epilogue F t).r 29 = e.r 29 := by
+    simp only [epilogue, if_true, ht29']; rw [htm0]
+  refine ⟨h29, b1, ?_, ?_⟩
+  · intro k hk
+    have := b3 k hk
+    rw [h29, b2] at this; exact this
+  · have := b4
+    rw [h29, b2] at this; exact this
+
 end SirZStk
