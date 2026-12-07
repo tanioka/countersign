@@ -709,4 +709,77 @@ theorem call2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat →
   · intro j hj; rw [m5, m2 j (by omega)]; exact m1 j hj
   · rw [k5, k2]; exact k1
 
+theorem var_G (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int)
+    (base : Nat) (C : CCtx) (P : Array I2) (k : Nat) (hv : k < base) (a d : Nat) :
+    CompOkG nov Φ ρ base C P (.var k) a d := by
+  intro s hs hm hG _ _
+  have hg : P[a]? = some (I2.base (I.ldr 0 k)) := by simpa [compileS2] using hG 0 _ (by simp [compileS2])
+  refine ⟨step (I.ldr 0 k) s, ?_, ?_, ?_, ?_, ?_⟩
+  · refine PathG.go' (I2.base (I.ldr 0 k)) a hs hg (by simp [compileS2]) ?_ (PathG.here _)
+    left
+    exact ⟨by omega, by simp [compileS2, hs], SFact_of_base (c := s) (by rw [hs]; exact hg)⟩
+  · simp [step, St.set, hs, compileS2]
+  · simp [step, St.set, sem2, hm k (by omega)]
+  · intro j _; simp [step, St.set]
+  · simp [step, St.set]
+
+theorem neglit_G (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int)
+    (base : Nat) (C : CCtx) (P : Array I2) (n : Int) (hl : (SirZAsm.E.lit n).lits2) (a d : Nat) :
+    CompOkG nov Φ ρ base C P (.neg (.lit n)) a d := by
+  intro s hs hm hG _ _
+  have hl' : -M ≤ n ∧ n ≤ M := hl
+  have hc : clamp n = some n := by simp [clamp, hl']
+  have hg : P[a]? = some (I2.base (I.movi 0 (-n))) := by
+    simpa [compileS2] using hG 0 _ (by simp [compileS2])
+  refine ⟨step (I.movi 0 (-n)) s, ?_, ?_, ?_, ?_, ?_⟩
+  · refine PathG.go' (I2.base (I.movi 0 (-n))) a hs hg (by simp [compileS2]) ?_ (PathG.here _)
+    left
+    exact ⟨by omega, by simp [compileS2, hs], SFact_of_base (c := s) (by rw [hs]; exact hg)⟩
+  · simp [step, St.set, hs, compileS2]
+  · simp [step, St.set, sem2, hc, encode]
+  · intro j _; simp [step, St.set]
+  · simp [step, St.set]
+
+theorem compileS2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (C : CCtx) (P : Array I2) (hcall : HCallG Φ C P) :
+    ∀ (e : SirZAsm.E), e.lits2 → e.arOk C.ar → e.maxVar ≤ base → ∀ a d, CompOkG nov Φ ρ base C P e a d := by
+  intro e
+  induction e with
+  | lit n => intro hl _ _ a d; exact lit_G nov Φ ρ base C P n hl a d
+  | var k =>
+      intro _ _ hv a d
+      exact var_G nov Φ ρ base C P k (by simp only [SirZAsm.E.maxVar] at hv; omega) a d
+  | neg e ih =>
+      intro hl har hv a d
+      by_cases hlit : ∃ n, e = .lit n
+      · obtain ⟨n, rfl⟩ := hlit
+        exact neglit_G nov Φ ρ base C P n hl a d
+      · exact neg2_okG nov Φ hΦ hnov ρ hρ hvs base C P e a d hl (fun n h => hlit ⟨n, h⟩)
+          (ih hl har (by simpa [SirZAsm.E.maxVar] using hv) a d)
+  | cmp c l r ihl ihr =>
+      intro hl har hv a d
+      exact cmp2_okG nov Φ hΦ hnov ρ hρ hvs base C P c l r a d hl.1 hl.2
+        (by simp only [SirZAsm.E.maxVar] at hv; omega) (by simp only [SirZAsm.E.maxVar] at hv; omega)
+        (ihl hl.1 har.1 (by simp only [SirZAsm.E.maxVar] at hv; omega)) (ihr hl.2 har.2 (by simp only [SirZAsm.E.maxVar] at hv; omega))
+  | op o l r ihl ihr =>
+      intro hl har hv a d
+      by_cases hsr : simpleR r = true
+      · exact op2_simple_okG nov Φ hΦ hnov ρ hρ hvs base C P o l r a d hl.1 hl.2
+          (by simp only [SirZAsm.E.maxVar] at hv; omega) hsr (ihl hl.1 har.1 (by simp only [SirZAsm.E.maxVar] at hv; omega) a d)
+      · have hsr' : simpleR r = false := by simpa using hsr
+        exact op2_gen_okG nov Φ hΦ hnov ρ hρ hvs base C P o l r a d hl.1 hl.2 hsr'
+          (ihl hl.1 har.1 (by simp only [SirZAsm.E.maxVar] at hv; omega) a d)
+          (fun a' => ihr hl.2 har.2 (by simp only [SirZAsm.E.maxVar] at hv; omega) a' (d + 1))
+  | call1 f x ih =>
+      intro hl har hv a d
+      exact call1_okG nov Φ hΦ hnov ρ hρ hvs base C P hcall f x a d har.1 hl (ih hl har.2 (by simpa [SirZAsm.E.maxVar] using hv) a d)
+  | call2 f x y ihx ihy =>
+      intro hl har hv a d
+      exact call2_okG nov Φ hΦ hnov ρ hρ hvs base C P hcall f x y a d har.1 hl.1 hl.2
+        (ihx hl.1 har.2.1 (by simp only [SirZAsm.E.maxVar] at hv; omega) a d)
+        (fun a' => ihy hl.2 har.2.2 (by simp only [SirZAsm.E.maxVar] at hv; omega) a' (d + 1))
+
 end SirZBody
