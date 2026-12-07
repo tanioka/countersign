@@ -445,3 +445,9 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### B2 の進み 6(`CompOk` の結論の形で受ける)
 
 `steps2_first_hit`(「着く」`Steps2` から「最初に着く」`Path` へ)、`Stable P2 n`(出口の後で `n` 番地に戻って来ても `x0` は変わらない)、`real_call_body_returns'`: 出口 `s'` を `CompOk` の結論の形(`Steps2` で `pc = |p|`、`x0 = v`)で受け、`Stable` の下で忠実機械の `x0 = v`。残る仮定は `Stable`(本体のあとのコードが出口へ戻らない、または戻っても `x0` を保つ)に一本化された。`CompOk` の側を `Path` 形にし直す大きな変更は不要。
+
+### B2 の進み 7(契約の組み立て)
+
+- `CallContract` に状態の条件 `Inv`(呼びの位置で成り立つ条件: 引数のレジスタが符号化された値、など)を足し、`real_run_collapse`/`real_call_body_returns`/`real_call_body_returns'` に `Inv` とその保存(`hIB`: 普通の命令、`hIC`: 呼び。呼びの後は `x0 = κ`・枠不変だけが分かる)を引数にした。`Inv = True` なら元の形。
+- `steps2_to_path`(「着く」の道が `n` 番地へ終点でしか着かないなら `Path`)、`callContract_of_hcall`(`call1_ok` の `hcall` の形 + 呼び先の道が途中で `n` に着かない、から `CallContract`)、`kapPhi`(関数 `Φ` の返す値を神託にする: 引数 x0〜x(ar-1) を復号して `Φ` に渡し符号化)と `kapPhi_argDepA`。
+- **残る本丸(正直に)**: `Inv` が実際に呼びの位置で成り立つこと(引数を作るコードが、引数のレジスタに `encode (sem …)` の符号化された値を置くこと)を、`hIB`/`hIC` の保存として示すこと。これは `CompOk` の引数を作る部分(`argPh_ok`)と同じ内容で、ごみを選べる実行(`StepsN`)の上で言い直す必要がある。
