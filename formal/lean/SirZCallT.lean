@@ -219,4 +219,25 @@ theorem real_body_stkrel (A F F0 : Nat) (Fs : List Nat) (stk : List ((Nat → Si
       rw [RHalts_above A (e.r 31).toNat F hF hFA hW P hv hw hr (by rw [hx]) a (by omega)]
       exact hsame a (by omega)) hF16
 
+/-- `PW` の検査器(実際の関数の最適化後の `Q` について Python が `decide +kernel` の文にできる) -/
+def inWb : FI → Bool
+  | .str _ n => decide (n ≤ WORLD)
+  | _ => true
+
+def itemPWb : Item → Bool
+  | .ins i => inWb i
+  | _ => true
+
+def pwCheck (P : List Item) : Bool := P.all itemPWb
+
+theorem inWb_sound (i : FI) (h : inWb i = true) : inW i := by
+  cases i <;> simp_all [inWb, inW]
+
+theorem pwCheck_sound (P : List Item) (h : pwCheck P = true) : PW P := by
+  intro p i hp
+  have hm : Item.ins i ∈ P := List.mem_of_getElem? hp
+  have := List.all_eq_true.mp h _ hm
+  simp only [itemPWb] at this
+  exact inWb_sound i this
+
 end SirZStk
