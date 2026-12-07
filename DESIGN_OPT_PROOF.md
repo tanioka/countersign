@@ -522,3 +522,9 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
   `compileS2_path`: `CompOk` の結論(`x0 = encode (sem2 ρ e)`・枠・`stk`)に加えて、出口に最初に着く道 `Path P e s s'`。これで `real_call_body_returns_path` の `hreal`(`Path P2 p.size s0 s'`)が、本体全体の `CompOk` から出る(本体の終わり = 出口)。
 - 範囲つきの呼び先の契約は葉の呼び先なら `fcode_runIn`(`SirZCallH`)から出る(範囲 `[tgt f, tgt f + |fcode|)`、本体の後ろ)。
 - まだ残る: 呼びの位置 `j` の引数(`hsite` の `sa`)。`compileS2_path` を部分式に適用する同じ手(出口を位置 `j` の自己ループ)で、その位置に最初に着く状態を取れるかを調べる。
+
+### B2 の進み 16: 不変条件つきの最初に着く道 `PathG`(`SirZCallO.lean`、作業中)
+
+`CompOk` の結論に「走りの途中の状態すべてが `GN`(式のコードの範囲 `[a, e)` の状態は、呼び `bl` の位置なら引数レジスタが引数の値の符号化で `Dom` に入る(`SFact`)。または呼び先の走りの範囲 `CR`)」を持たせた `CompOkG` を作り、`compileS2_ok` の帰納法を場合ごとに移す。到達可能な呼びの位置の状態がこの道の上にあれば(`PathG.mem_prefix`)、その状態の引数が正しいことが、後戻りしないことの議論なしに出る。
+- 土台: `PathG`(`trans`・`mono`・`lift`(`n` を替える)・`toPath`・`go'`)、`RunIn.toPathG`、`embed_atG`(呼びのない列の埋め込み)、`GN`・`GN_mono`・`GN_ne`、`SFact_of_base`。
+- 場合: `lit_G`、`op2_simple_okG`(左の子 + 尾)まで。残り: `neg`、`op2_gen`、`cmp2`(`prep2`・`cmpRest`)、`call1`・`call2`(`argPh`・`callEnd`: 尾 `tailIL` の終わりの状態で `SFact` を示すのが要)、そして `compileS2_ok` の帰納法(`compileS2_okG`)。
