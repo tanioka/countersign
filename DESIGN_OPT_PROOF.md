@@ -439,4 +439,5 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 - (b) `call_body_returns`: ごみを選べる実行 `StepsN κ p s s2` が `x0 = v` で止まり、`DAC`(最後に x0)なら、ラベル付け `P` の神託つき忠実実行 `HaltsK κ P` が止まり `x0 = v`(`stepsN_to_IC` + `body_haltsGC`)。
 - (a) `real_run_collapse`: `Embed`(本体が `P2` の先頭に入る)・`Fwd`(分岐は前向き)・`CallContract`(`bl` から入ると戻り先に `x0 = κ`・枠不変で戻る)の下で、本物の `I2` の実行と `StepsN` が同時にできる。
 - 合わせた `real_call_body_returns`: `CompOk` の結論の形(入口から出口まで走って `x0 = v`)から、忠実機械の `x0 = v`。
-- **隙間(正直に)**: `hdet`(出口の一意性: 本物の実行が本体を抜ける状態の `x0` は 1 つ)は仮定のまま。本体のあとのコードが本体の出口へ戻って来ないこと(`bk` の無い直線の出口)から出るはずだが、まだ示していない。`CallContract` の中身(各呼び先の `CalleeRun`)は個々の関数ごとに `call1_ok` の `hcall` から作る。`Embed` は先頭 0 番から(途中からは `Steps2.embed` 型のずらしが要る)。
+- **出口の一意性(`hdet`)は仮定から定理へ**: 「本体の終わり `n` 番地に最初に着く道」`Path P2 n s t`(`t` の手前はどれも `pc ≠ n`)を導入し、`Path.det`(最初に着く状態は 1 つ)、`Path.trans` を示した。`CallContract` は呼び先の道も `n` 番地に着かないことを言い(呼び先は本体の終わりの番地に着かない)、`Fwd` は分岐の飛び先が `≤ n` を言う。`real_run_collapse` は `Path` と `StepsN` を同時に作り、`real_call_body_returns` は出口 `s'` を `Path P2 n s s'`(`CompOk` が作る「最初の出口」)で受ける。
+- **残る仮定(正直に)**: (1) 出口を `Path`(最初に着く)の形で受ける: 実際の `CompOk` の結論は「着く」だけなので、本体が直線で `n` に最初に着くことを `CompOk` の側で言い足す(または本体のあとが `bk` で戻らないことから導く)。(2) `CallContract` の中身(各呼び先の `CalleeRun`)は関数ごとに `call1_ok` の `hcall` から作る。(3) `Embed` は先頭 0 番から(途中からは `Steps2.embed` 型のずらしが要る)。
