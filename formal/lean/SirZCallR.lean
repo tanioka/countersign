@@ -247,4 +247,85 @@ theorem body_bridge_dag (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : N
   exact real_call_body_returns_path (kapPhi Φ ar) ar h8 (kapPhi_argDepA _ _) P2 p hE hF s0 hC P hlab D hD hD0 hs0
     (encode (sem2 Φ ρ e)) s' ⟨hpg.toPath, hpc, hr0⟩ f hrel hf0
 
+/-- 順位でつくる関数の表: `k` 段まで(順位 `< k` の関数だけ定まり、他は `none`) -/
+def PhiRk (body : Nat → SirZAsm.E) (rk : Nat → Nat) : Nat → Nat → List (Option Int) → Option Int
+  | 0 => fun _ _ => none
+  | k + 1 => fun f vs => if rk f = k then sem2 (PhiRk body rk k) (envOf vs) (body f) else PhiRk body rk k f vs
+
+theorem sem2_congr_lt (Φ1 Φ2 : Nat → List (Option Int) → Option Int) (rk : Nat → Nat) (k : Nat)
+    (h : ∀ g ws, rk g < k → Φ1 g ws = Φ2 g ws) (ρ : Nat → Option Int) :
+    ∀ e : SirZAsm.E, callsLt rk k e → sem2 Φ1 ρ e = sem2 Φ2 ρ e := by
+  intro e
+  induction e with
+  | lit _ => intro _; rfl
+  | var _ => intro _; rfl
+  | op o l r ihl ihr => intro hc; simp only [sem2]; rw [ihl hc.1, ihr hc.2]
+  | neg e ih => intro hc; simp only [sem2]; rw [ih hc]
+  | cmp c l r ihl ihr => intro hc; simp only [sem2]; rw [ihl hc.1, ihr hc.2]
+  | call1 f a ih => intro hc; simp only [sem2]; rw [ih hc.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
+  | call2 f a b iha ihb => intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
+
+theorem PhiRk_stable (body : Nat → SirZAsm.E) (rk : Nat → Nat) (j : Nat) :
+    ∀ k, j ≤ k → ∀ g ws, rk g < j → PhiRk body rk k g ws = PhiRk body rk j g ws := by
+  intro k
+  induction k with
+  | zero => intro hjk g ws hg; omega
+  | succ k ih =>
+    intro hjk g ws hg
+    by_cases hjk' : j = k + 1
+    · rw [hjk']
+    · have hne : rk g ≠ k := by omega
+      show (if rk g = k then _ else _) = _
+      rw [if_neg hne]
+      exact ih (by omega) g ws hg
+
+theorem PhiRk_eq (body : Nat → SirZAsm.E) (rk : Nat → Nat) (K : Nat)
+    (hcl : ∀ f, callsLt rk (rk f) (body f)) (f : Nat) (hf : rk f < K) (vs : List (Option Int)) :
+    PhiRk body rk K f vs = sem2 (PhiRk body rk K) (envOf vs) (body f) := by
+  have h1 : PhiRk body rk K f vs = PhiRk body rk (rk f + 1) f vs := PhiRk_stable body rk (rk f + 1) K (by omega) f vs (by omega)
+  have h2 : PhiRk body rk (rk f + 1) f vs = sem2 (PhiRk body rk (rk f)) (envOf vs) (body f) := by
+    show (if rk f = rk f then _ else _) = _
+    rw [if_pos rfl]
+  rw [h1, h2]
+  apply sem2_congr_lt _ _ rk (rk f) _ _ _ (hcl f)
+  intro g ws hg
+  rw [PhiRk_stable body rk (rk g + 1) K (by omega) g ws (by omega),
+    PhiRk_stable body rk (rk g + 1) (rk f) (by omega) g ws (by omega)]
+
+theorem PhiRk_inR (body : Nat → SirZAsm.E) (rk : Nat → Nat) (hl : ∀ f, (body f).lits2) :
+    ∀ k f vs, (∀ v ∈ vs, InR v) → InR (PhiRk body rk k f vs) := by
+  intro k
+  induction k with
+  | zero => intro f vs _; intro z hz; simp [PhiRk] at hz
+  | succ k ih =>
+    intro f vs hvs
+    show InR (if rk f = k then _ else _)
+    by_cases h : rk f = k
+    · rw [if_pos h]; exact sem2_inR _ ih _ (envOf_inR_gen vs hvs) _ (hl f)
+    · rw [if_neg h]; exact ih f vs hvs
+
+/-- **閉じた形**: 関数の表は `PhiRk body rk K`(順位による定義)。`hΦ`・`hΦeq` は要らない。 -/
+theorem body_bridge_dag_closed (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (body : Nat → SirZAsm.E) (ar tgt rk : Nat → Nat)
+    (K : Nat) (hK : ∀ f, rk f < K)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 (PhiRk body rk K) ρ l = some a → sem2 (PhiRk body rk K) ρ r = some b → ∃ z, arithInt o a b = some z)
+    (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f ∧ callsLt rk (rk f) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (hdisj : ∀ f g, f ≠ g → tgt f + fLen nov body ar tgt f ≤ tgt g ∨ tgt g + fLen nov body ar tgt g ≤ tgt f)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
+    (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base) (hcl : callsLt rk K e)
+    (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
+    (hG : ∀ k x, (compileS2 nov base tgt 0 d e)[k]? = some x → P2[0 + k]? = some x)
+    (hpsz : (compileS2 nov base tgt 0 d e).size = p.size)
+    (hCR : ∀ f, p.size < tgt f)
+    (hinj : ∀ f g, tgt f = tgt g → f = g)
+    (hmap : ∀ j id t, p[j]? = some (IC.call id) → P2[j]? = some (I2.bl t) → (Int.ofNat j + t).toNat = tgt id)
+    (s0 : St) (hs0 : s0.pc = 0) (hm : ∀ k < base, s0.m k = encode (ρ k))
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK (kapPhi (PhiRk body rk K) ar) P f g ∧ g.r 0 = encode (sem2 (PhiRk body rk K) ρ e) :=
+  body_bridge_dag nov (PhiRk body rk K) (PhiRk_inR body rk (fun f => (hb f).1) K) hnov body ar tgt rk K h8 P2
+    (fun f vs _ _ _ => PhiRk_eq body rk K (fun f => (hb f).2.2.2) f (hK f) vs) hb hP hdisj ρ hρ hvs base d e hl har hv hcl p hE hF hG hpsz
+    (fun f _ => hCR f) hinj hmap s0 hs0 hm P hlab D hD hD0 f hrel hf0
+
 end SirZBody
