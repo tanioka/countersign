@@ -576,4 +576,76 @@ theorem callEnd_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
     · simp [hu3, step2, step, St.set, hu0, m1]
     · simp [hu3, step2, step, St.set, hu0, k1]
 
+theorem argPh_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (ρ : Nat → Option Int) (base : Nat) (C : CCtx) (P : Array I2) (e : SirZAsm.E) (a dd : Nat)
+    (ih : CompOkG nov Φ ρ base C P e a dd) (a0 N n : Nat) (ha0 : a0 ≤ a)
+    (hN : a + (argCode nov base C.tgt a dd e).size ≤ N) (hn : n < a ∨ a + (argCode nov base C.tgt a dd e).size ≤ n)
+    (hne : ∀ c, GN P C a0 N c → c.pc ≠ n) :
+    ∀ s : St, s.pc = a → (∀ k < base, s.m k = encode (ρ k)) →
+      (∀ k x, (argCode nov base C.tgt a dd e)[k]? = some x → P[a + k]? = some x) → Term Φ C.Dom ρ e →
+      (∀ x, C.CR x → ¬ (a ≤ x ∧ x ≤ a + (argCode nov base C.tgt a dd e).size)) →
+      ∃ s', PathG P n (GN P C a0 N) s s' ∧ s'.pc = a + (argCode nov base C.tgt a dd e).size ∧
+        (lateN e = none → s'.m (base + dd) = encode (sem2 Φ ρ e)) ∧
+        (∀ j < base + dd, s'.m j = s.m j) ∧ s'.stk = s.stk := by
+  intro s hs hm hG hT hcr
+  by_cases hl : (lateN e).isSome = true
+  · refine ⟨s, PathG.here _, by simp [argCode, hl, hs], ?_, fun _ _ => rfl, rfl⟩
+    intro hn; simp [hn] at hl
+  · have hn' : lateN e = none := by simpa using hl
+    have hc : argCode nov base C.tgt a dd e = compileS2 nov base C.tgt a dd e ++ #[I2.base (I.str 0 (base + dd))] := by
+      simp [argCode, hl]
+    rw [hc] at hG hcr hN hn ⊢
+    simp only [Array.size_append, Array.size_singleton] at hcr hN hn ⊢
+    have hG1 := place_left hG
+    obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ih s hs hm hG1 hT (fun x hx => by have := hcr x hx; omega)
+    obtain ⟨s2, hs2⟩ : ∃ s2, s2 = step (I.str 0 (base + dd)) s1 := ⟨_, rfl⟩
+    have hget : P[a + (compileS2 nov base C.tgt a dd e).size]? = some (I2.base (I.str 0 (base + dd))) := by
+      simpa using place_right hG 0 _ (by simp)
+    have h1' : PathG P n (GN P C a0 N) s s1 :=
+      (h1.mono (fun c hc => GN_mono (by omega) (by omega) hc)).lift (fun c hc => hne c hc)
+    have hstr : PathG P n (GN P C a0 N) s1 s2 := by
+      rw [hs2]
+      refine PathG.go' (I2.base (I.str 0 (base + dd))) (a + (compileS2 nov base C.tgt a dd e).size) p1 hget
+        (by omega) (Or.inl ⟨by omega, by omega, SFact_of_base (by rw [p1]; exact hget)⟩) ?_
+      exact PathG.here _
+    have s2m : ∀ j, s2.m j = if j = base + dd then s1.r 0 else s1.m j := by intro j; simp [hs2, step]
+    refine ⟨s2, h1'.trans (by omega) hstr, by simp [hs2, step, p1]; omega, ?_, ?_, ?_⟩
+    · intro _; rw [s2m, if_pos rfl, r1]
+    · intro j hj; rw [s2m, if_neg (by omega)]; exact m1 j hj
+    · rw [hs2, (step_ls _ _).2]; exact k1
+
+theorem call1_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (C : CCtx) (P : Array I2) (hcall : HCallG Φ C P)
+    (f : Nat) (x : SirZAsm.E) (a d : Nat) (har : C.ar f = 1) (hx : x.lits2) (ih : CompOkG nov Φ ρ base C P x a d) :
+    CompOkG nov Φ ρ base C P (.call1 f x) a d := by
+  intro s hs hm hG hTm hcr
+  have hc : compileS2 nov base C.tgt a d (.call1 f x) = argCode nov base C.tgt a d x
+      ++ siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x] := by simp [compileS2, argCode]
+  rw [hc] at hG hcr ⊢
+  simp only [Array.size_append] at hcr ⊢
+  have hsz0 : 0 < (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size := by
+    rw [siteTail_size]; omega
+  obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_okG nov Φ ρ base C P x a d ih a
+    (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
+    (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
+    (Nat.le_refl _) (by omega) (Or.inr (by omega)) (fun c hc => GN_ne (fun y hy => by have := hcr y hy; omega) hc)
+    s hs hm (place_left hG) hTm.1 (fun y hy => by have := hcr y hy; omega)
+  obtain ⟨s3, h3, p3, r3, m3, k3⟩ := callEnd_okG nov Φ hΦ hnov ρ hρ hvs base C P hcall [x]
+    (by intro a ha; simp at ha; subst ha; exact hx) d f _ (by simpa using har)
+    (by intro hh; apply hTm.2; intro v hv; simp at hv; subst hv; exact hh x (by simp))
+    (by simpa [Nat.add_assoc] using place_right hG)
+    a (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
+    (a + ((argCode nov base C.tgt a d x).size + (siteTail nov base C.tgt (a + (argCode nov base C.tgt a d x).size) d f [x]).size))
+    (by omega) (by omega) (Or.inr (by omega)) (fun c hc => GN_ne (fun y hy => by have := hcr y hy; omega) hc)
+    s1 p1
+    (by intro j hj hn; simp at hj; subst hj; simpa using hs1 hn)
+  refine ⟨s3, h1.trans (by omega) h3, ?_, ?_, ?_, ?_⟩
+  · rw [p3]; omega
+  · rw [r3]; rfl
+  · intro j hj; rw [m3]; exact m1 j hj
+  · rw [k3]; exact k1
+
 end SirZBody
