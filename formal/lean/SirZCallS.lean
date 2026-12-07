@@ -591,4 +591,144 @@ theorem compileS2_okN (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat
         (ihx hl.1 har.2.1 (by simp only [SirZAsm.E.maxVar] at hv; omega) a d)
         (fun a' => ihy hl.2 har.2.2 (by simp only [SirZAsm.E.maxVar] at hv; omega) a' (d + 1))
 
+theorem fcodeN_pathG (n : Nat) (B : Array I2) (P : Array I2) (a : Nat) (G : St → Prop)
+    (hG : ∀ k x, (fcodeG n B)[k]? = some x → P[a + k]? = some x)
+    (R : Nat → Option Int) (res : Option Int) (nx : Nat)
+    (hnx : nx < a ∨ a + (fcodeG n B).size ≤ nx)
+    (hGr : ∀ c : St, a ≤ c.pc → c.pc < a + (fcodeG n B).size → G c)
+    (hne : ∀ c, G c → c.pc ≠ nx)
+    (hbody : ∀ s : St, s.pc = a + 1 + n → (∀ k < n, s.m k = encode (R k)) →
+      (∀ k x, B[k]? = some x → P[a + 1 + n + k]? = some x) →
+      ∃ s', PathG P nx G s s' ∧ s'.pc = a + 1 + n + B.size ∧ s'.r 0 = encode res ∧ s'.stk = s.stk)
+    (s : St) (hs : s.pc = a) (hr : ∀ k < n, s.r k = encode (R k)) :
+    ∃ s', PathG P nx G s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode res ∧ s'.m = s.m ∧
+      s'.lr = s.lr ∧ s'.stk = s.stk := by
+  have hsz := fG_size n B
+  obtain ⟨s1, hs1⟩ : ∃ s1, s1 = step2 I2.enter s := ⟨_, rfl⟩
+  have e1 : s1.pc = a + 1 := by simp [hs1, step2, hs]
+  have e1r : s1.r = s.r := by simp [hs1, step2]
+  have e1k : s1.stk = (s.m, s.lr) :: s.stk := by simp [hs1, step2]
+  have e1l : s1.lr = s.lr := by simp [hs1, step2]
+  have g1 : RunIn P a (a + (fcodeG n B).size) s s1 := by
+    rw [hs1]; exact RunIn.go' I2.enter a hs (by simpa using hG 0 _ (fG_enter n B)) (Nat.le_refl _) (by omega) (RunIn.refl _)
+  obtain ⟨t, ht, pt, rt, mt1, mt2, lt1, kt1⟩ := pstore_nostr_m n { s1 with pc := 0 } rfl
+  have hst := RunIn.embed ht P (a + 1) (emb_hP _ _ _ (fun i hi => by
+    have := hG _ _ (fG_stores n B i hi)
+    simpa [Nat.add_assoc] using this))
+  have hs1eq : ({ s1 with pc := 0 + (a + 1) } : St) = s1 := by cases s1; simp_all
+  have hst' : RunIn P a (a + (fcodeG n B).size) s1 { t with pc := t.pc + (a + 1) } := by
+    have := hst; simp only [hs1eq] at this ⊢
+    exact this.mono (by omega) (by rw [pstore_size]; omega)
+  have htpc : ({ t with pc := t.pc + (a + 1) } : St).pc = a + 1 + n := by simp [pt]; omega
+  obtain ⟨u, hu, pu, ru, ku⟩ := hbody { t with pc := t.pc + (a + 1) } htpc (by
+      intro k hk
+      show t.m k = _
+      rw [mt1 k hk]; show s1.r k = _; rw [e1r]; exact hr k hk)
+    (fun k x hk => by
+      have := hG _ _ (by
+        have hlt : k < B.size := by
+          cases Nat.lt_or_ge k B.size with
+          | inl h => exact h
+          | inr h => simp [Array.getElem?_eq_none h] at hk
+        rw [fG_body n B k hlt]; simp [Array.getElem?_eq_getElem hlt] at hk; rw [hk])
+      simpa [Nat.add_assoc] using this)
+  have hstk : u.stk = (s.m, s.lr) :: s.stk := by simp [ku, kt1, e1k]
+  have hu1pc : u.pc = a + ((1 + n) + B.size) := by rw [pu]; omega
+  let u2 := step2 I2.leave u
+  have hu2 : u2 = { u with pc := u.pc + 1, m := s.m, lr := s.lr, stk := s.stk } := by
+    simp [u2, step2, hstk]
+  have g3 : RunIn P a (a + (fcodeG n B).size) u u2 :=
+    RunIn.go' I2.leave _ hu1pc (hG _ _ (fG_leave n B)) (by omega) (by omega) (RunIn.refl _)
+  have hu2pc : u2.pc = a + ((1 + n) + B.size + 1) := by simp [hu2, hu1pc]; omega
+  have g4 : RunIn P a (a + (fcodeG n B).size) u2 (step2 I2.ret u2) :=
+    RunIn.go' I2.ret _ hu2pc (hG _ _ (fG_ret n B)) (by omega) (by omega) (RunIn.refl _)
+  have p1 : PathG P nx G s { t with pc := t.pc + (a + 1) } :=
+    ((g1.trans hst').toPathG hnx hGr)
+  have p2 : PathG P nx G { t with pc := t.pc + (a + 1) } u := hu
+  have p3 : PathG P nx G u (step2 I2.ret u2) := (g3.trans g4).toPathG hnx hGr
+  refine ⟨step2 I2.ret u2, p1.trans (by omega) (p2.trans (by omega) p3), ?_, ?_, ?_, ?_, ?_⟩
+  · simp [step2, hu2]
+  · simp [step2, hu2, ru]
+  · simp [step2, hu2]
+  · simp [step2, hu2]
+  · simp [step2, hu2]
+
+
+/-- 引数の尺度 `μ` で止まりを言う文脈: `Dom` は「尺度 `< k`」、`CR` は全関数の範囲 -/
+def CtxM (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat)
+    (μ : Nat → List (Option Int) → Nat) (k : Nat) : CCtx where
+  tgt := tgt
+  ar := ar
+  Dom := fun f vs => μ f vs < k
+  CR := fun x => ∃ g, tgt g ≤ x ∧ x < tgt g + fLen nov body ar tgt g
+
+/-- **自分を呼んでもよい呼び先の走り**: 呼び先の本体は、引数が値のとき、自分の尺度より小さい尺度でしか呼ばない(`hterm`)。
+`k` についての強い帰納法で、尺度 `< k` の呼びがすべて `HCallN` を満たす。 -/
+theorem hcallN_meas (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (P2 : Array I2)
+    (hΦeq : ∀ f (vs : List (Option Int)), vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      Φ f vs = sem2 Φ (envOf vs) (body f))
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f)
+    (hterm : ∀ f (vs : List (Option Int)), vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      Term Φ (fun g ws => μ g ws < μ f vs) (envOf vs) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x) :
+    ∀ k, HCallN Φ (CtxM nov body ar tgt μ k) P2 := by
+  intro k
+  induction k using Nat.strongRecOn with
+  | _ k ih =>
+    intro f vs s hpc hlen hall hin hreg hDom n hn
+    have hlt : μ f vs < k := hDom
+    have hlen' : vs.length = ar f := hlen
+    have hvs' : ∀ j, ∃ z, envOf vs j = some z := by
+      intro j; unfold envOf
+      cases h : vs[j]? with
+      | none => exact ⟨0, rfl⟩
+      | some v => cases v with
+        | none => exact ⟨0, rfl⟩
+        | some z => exact ⟨z, rfl⟩
+    have hsz := fG_size (ar f) (fBody nov body ar tgt f)
+    have hlenF : fLen nov body ar tgt f = 1 + ar f + (fBody nov body ar tgt f).size + 2 := hsz
+    have hCtx := ih (μ f vs) hlt
+    obtain ⟨hl, har, hv⟩ := hb f
+    have hnr : n < tgt f ∨ tgt f + (fcodeG (ar f) (fBody nov body ar tgt f)).size ≤ n := by
+      rcases Nat.lt_or_ge n (tgt f) with h1 | h1
+      · exact Or.inl h1
+      · rcases Nat.lt_or_ge n (tgt f + (fcodeG (ar f) (fBody nov body ar tgt f)).size) with h2 | h2
+        · exact absurd rfl (hn { s with pc := n } ⟨f, h1, h2⟩)
+        · exact Or.inr h2
+    refine fcodeN_pathG (ar f) (fBody nov body ar tgt f) P2 (tgt f) (fun c => (CtxM nov body ar tgt μ k).CR c.pc)
+      (hP f) (envOf vs) (Φ f vs) n hnr ?_ (fun c hc => hn c hc) ?_ s hpc ?_
+    · intro c h1 h2
+      exact ⟨f, h1, by simpa [fLen] using h2⟩
+    · intro t ht hm hGB
+      have hok := compileS2_okN nov Φ hΦ hnov (envOf vs) (envOf_inR_gen vs hin) hvs' (ar f) (CtxM nov body ar tgt μ (μ f vs)) P2
+        hCtx (body f) hl har hv (tgt f + 1 + ar f) 0
+      have hsB : (compileS2 nov (ar f) (CtxM nov body ar tgt μ (μ f vs)).tgt (tgt f + 1 + ar f) 0 (body f)).size = (fBody nov body ar tgt f).size := rfl
+      obtain ⟨u, hpg, hupc, hur, hum, huk⟩ := hok t ht hm hGB (hterm f vs hlen' hall hin)
+        (tgt f + 1 + ar f) (tgt f + 1 + ar f + (fBody nov body ar tgt f).size) n (Nat.le_refl _)
+        (by rw [hsB]; omega) (by rw [hsB]; omega)
+        (by
+          intro c hc
+          rcases hc with ⟨h1, h2, _⟩ | ⟨g, hg1, hg2⟩
+          · exact hn c ⟨f, by have : (CtxM nov body ar tgt μ (μ f vs)).tgt f = tgt f := rfl; omega, by
+              show c.pc < tgt f + fLen nov body ar tgt f
+              omega⟩
+          · exact hn c ⟨g, hg1, hg2⟩)
+      refine ⟨u, ?_, hupc, ?_, huk⟩
+      · refine hpg.mono ?_
+        intro c hc
+        rcases hc with ⟨h1, h2, _⟩ | ⟨g, hg1, hg2⟩
+        · exact ⟨f, by have : (CtxM nov body ar tgt μ (μ f vs)).tgt f = tgt f := rfl; omega, by
+            show c.pc < tgt f + fLen nov body ar tgt f
+            omega⟩
+        · exact ⟨g, hg1, hg2⟩
+      · rw [hur, hΦeq f vs hlen' hall hin]
+    · intro j hj
+      have hj' : j < vs.length := by omega
+      obtain ⟨z, hz⟩ := hall vs[j] (List.getElem_mem hj')
+      have : envOf vs j = vs[j] := by simp [envOf, List.getElem?_eq_getElem hj', hz]
+      rw [this]; exact hreg j hj'
+
 end SirZBody
