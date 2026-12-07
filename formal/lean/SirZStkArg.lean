@@ -1298,6 +1298,25 @@ theorem entry_arg (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤
   have h2 : sp1 + (k - A) ≠ (e.r 31 - BitVec.ofNat 64 F).toNat + 8 := by rw [hsp']; omega
   rw [if_neg h1, if_neg h2]
 
+/-- 呼ぶ側の出力引数領域 `out`(`SirZAsm` の `St.out`)と実機械のメモリの対応:
+`out j` は実メモリの `[sp1 + 8j]` の語(語の添字で `sp1 + j`)。`n` 個の実引数が積まれている。 -/
+def OutRel (out : Nat → W) (e : FSt) (sp1 n : Nat) : Prop := ∀ j < n, e.m (sp1 + j) = out j
+
+/-- 入口の後の引数スロット `k ≥ A` は、`OutRel` の下で `out (k - A)`。 -/
+theorem entry_out (A sp1 F : Nat) (hF16 : 16 ≤ F) (hF : F ≤ sp1) (hA : F ≤ A) (e : FSt) (hea : (e.r 31).toNat = sp1)
+    (out : Nat → W) (n : Nat) (h : OutRel out e sp1 n) (k : Nat) (hk : A ≤ k) (hkn : k - A < n) :
+    (toAbs A sp1 F (prologue F e)).m k = out (k - A) := by
+  rw [entry_arg A sp1 F hF16 hF hA e hea k hk]; exact h _ hkn
+
+/-- 呼ぶ側の 2 つの状態(最適化の前後)の積んだ引数が `out` と合い、`n` 語より先のメモリが同じなら、
+`promote_function` の `hargs` が出る。 -/
+theorem outrel_hargs (out : Nat → W) (ea eb : FSt) (sp1 n : Nat) (ha : OutRel out ea sp1 n) (hb : OutRel out eb sp1 n)
+    (hrest : ∀ j, n ≤ j → ea.m (sp1 + j) = eb.m (sp1 + j)) : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j) := by
+  intro j
+  by_cases hj : j < n
+  · rw [ha j hj, hb j hj]
+  · exact hrest j (by omega)
+
 /-- 関数 1 つの `promote`(前 `P`・枠 `Fa`、後 `Q`・枠 `Fb`)を、呼び元の状態 `ea`・`eb`(同じ `sp1`・同じ引数・同じレジスタ)から始めた実機の実行で。
 局所スロットのごみは前後で違ってよい(`Q` は確定代入の証明書 `DQ`)。 -/
 theorem promote_function (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
