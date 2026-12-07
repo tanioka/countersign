@@ -731,4 +731,182 @@ theorem hcallN_meas (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat �
       have : envOf vs j = vs[j] := by simp [envOf, List.getElem?_eq_getElem hj', hz]
       rw [this]; exact hreg j hj'
 
+/-- `HCallN` から `callContract_sfact` の `hcal` を作る(停止の番地は `p.size`) -/
+theorem hcal_of_hcallN (Φ : Nat → List (Option Int) → Option Int) (C : CCtx) (P2 : Array I2) (p : Array IC)
+    (hcall : HCallN Φ C P2) (hCR : ∀ x, C.CR x → p.size < x) :
+    ∀ (c : St) t f (vs : List (Option Int)), c.pc < p.size → P2[c.pc]? = some (.bl t) →
+      (Int.ofNat c.pc + t).toNat = C.tgt f → vs.length = C.ar f → (∀ v ∈ vs, ∃ z, v = some z) →
+      (∀ v ∈ vs, InR v) → (∀ k (h : k < vs.length), c.r k = encode vs[k]) → C.Dom f vs →
+      ∃ s'', Path P2 p.size (step2 (.bl t) c) s'' ∧ s''.pc = c.pc + 1 ∧ s''.r 0 = encode (Φ f vs) ∧ s''.m = c.m := by
+  intro c t f vs hlt hbl hjt hlen hall hin hreg hD
+  obtain ⟨s'', hpg, hpc, hr0, hm, _, _⟩ := hcall f vs (step2 (.bl t) c) (by show (Int.ofNat c.pc + t).toNat = _; exact hjt)
+    hlen hall hin (by intro k hk; simpa [step2] using hreg k hk) hD p.size
+    (by intro x hx; have := hCR _ hx; omega)
+  refine ⟨s'', hpg.toPath, by rw [hpc]; rfl, hr0, by rw [hm]; simp [step2]⟩
+
+/-- **本体の橋(自分を呼んでもよい呼び先)**: 呼び先の本体は尺度の下がる呼びしかしない(`hterm`)。 -/
+theorem body_bridge_rec (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (K : Nat)
+    (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
+    (hΦeq : ∀ f (vs : List (Option Int)), vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      Φ f vs = sem2 Φ (envOf vs) (body f))
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f)
+    (hterm : ∀ f (vs : List (Option Int)), vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      Term Φ (fun g ws => μ g ws < μ f vs) (envOf vs) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
+    (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base)
+    (het : Term Φ (fun g ws => μ g ws < K) ρ e)
+    (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
+    (hG : ∀ k x, (compileS2 nov base tgt 0 d e)[k]? = some x → P2[0 + k]? = some x)
+    (hpsz : (compileS2 nov base tgt 0 d e).size = p.size)
+    (hCR : ∀ f, p.size < tgt f)
+    (hinj : ∀ f g, tgt f = tgt g → f = g)
+    (hmap : ∀ j id t, p[j]? = some (IC.call id) → P2[j]? = some (I2.bl t) → (Int.ofNat j + t).toNat = tgt id)
+    (s0 : St) (hs0 : s0.pc = 0) (hm : ∀ k < base, s0.m k = encode (ρ k))
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK (kapPhi Φ ar) P f g ∧ g.r 0 = encode (sem2 Φ ρ e) := by
+  have hCRK : ∀ x, (CtxM nov body ar tgt μ K).CR x → p.size < x := by
+    intro x ⟨g, h1, _⟩
+    have := hCR g
+    have h2 : (CtxM nov body ar tgt μ K).tgt g = tgt g := rfl
+    omega
+  have hcall := hcallN_meas nov Φ hΦ hnov body ar tgt μ P2 hΦeq hb hterm hP K
+  have hok := compileS2_okN nov Φ hΦ hnov ρ hρ hvs base (CtxM nov body ar tgt μ K) P2 hcall e hl har hv 0 d
+  have hG' : ∀ k x, (compileS2 nov base (CtxM nov body ar tgt μ K).tgt 0 d e)[k]? = some x → P2[0 + k]? = some x := hG
+  have hpsz' : (compileS2 nov base (CtxM nov body ar tgt μ K).tgt 0 d e).size = p.size := hpsz
+  obtain ⟨s', hpg, hpc, hr0, _, _⟩ := hok s0 (by rw [hs0]) hm hG' het 0 p.size p.size (Nat.le_refl _)
+    (by rw [hpsz']; omega) (Or.inr (by rw [hpsz']; omega))
+    (by
+      intro c hc
+      rcases hc with ⟨_, h2, _⟩ | h
+      · omega
+      · have := hCRK _ h; omega)
+  rw [hpsz'] at hpc
+  simp only [Nat.zero_add] at hpg hpc
+  have hSF := sfact_of_pathG P2 (CtxM nov body ar tgt μ K) p.size s0 s' hpg hpc hCRK
+  have hC := callContract_sfact Φ ar (CtxM nov body ar tgt μ K) (fun _ => rfl) P2 p s0 hSF
+    (by
+      intro j h id t hx ht
+      exact hmap j id t (by rw [Array.getElem?_eq_getElem h]; rw [hx]) ht)
+    hinj
+    (hcal_of_hcallN Φ (CtxM nov body ar tgt μ K) P2 p hcall hCRK)
+  exact real_call_body_returns_path (kapPhi Φ ar) ar h8 (kapPhi_argDepA _ _) P2 p hE hF s0 hC P hlab D hD hD0 hs0
+    (encode (sem2 Φ ρ e)) s' ⟨hpg.toPath, hpc, hr0⟩ f hrel hf0
+
+/-- 燃料つきの関数の表: `k` 段まで展開(燃料が尽きたら `none`) -/
+def PhiF (body : Nat → SirZAsm.E) : Nat → Nat → List (Option Int) → Option Int
+  | 0 => fun _ _ => none
+  | k + 1 => fun f vs => sem2 (PhiF body k) (envOf vs) (body f)
+
+/-- 尺度 `μ` で燃料を決めた関数の表 -/
+def PhiM (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) : Nat → List (Option Int) → Option Int :=
+  fun f vs => PhiF body (μ f vs + 1) f vs
+
+/-- 燃料 `j` の表が、尺度 `< j` の呼びで `PhiM` と一致するなら、止まる式の `sem2` も一致する -/
+theorem sem2_phiF_congr (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) (j m : Nat)
+    (hA : ∀ g ws, μ g ws < j → PhiF body j g ws = PhiM body μ g ws) (hmj : m ≤ j) (ρ : Nat → Option Int) :
+    ∀ e : SirZAsm.E, Term (PhiM body μ) (fun g ws => μ g ws < m) ρ e →
+      sem2 (PhiF body j) ρ e = sem2 (PhiM body μ) ρ e := by
+  intro e
+  induction e with
+  | lit _ => intro _; rfl
+  | var _ => intro _; rfl
+  | op o l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | neg e ih => intro h; simp only [sem2]; rw [ih h]
+  | cmp c l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | call1 f a ih =>
+    intro h
+    simp only [sem2]
+    rw [ih h.1]
+    unfold callSem
+    split
+    · rename_i hall
+      have hd := h.2 (by
+        intro v hv; simp only [List.mem_singleton] at hv; subst hv
+        have := List.all_eq_true.mp hall (sem2 (PhiM body μ) ρ a) (by simp)
+        cases hx : sem2 (PhiM body μ) ρ a with
+        | none => rw [hx] at this; simp at this
+        | some z => exact ⟨z, rfl⟩)
+      exact hA f _ (by have : μ f [sem2 (PhiM body μ) ρ a] < m := hd; omega)
+    · rfl
+  | call2 f a b iha ihb =>
+    intro h
+    simp only [sem2]
+    rw [iha h.1, ihb h.2.1]
+    unfold callSem
+    split
+    · rename_i hall
+      have hd := h.2.2 (by
+        intro v hv
+        have := List.all_eq_true.mp hall v hv
+        cases hx : v with
+        | none => rw [hx] at this; simp at this
+        | some z => exact ⟨z, rfl⟩)
+      exact hA f _ (by have : μ f [sem2 (PhiM body μ) ρ a, sem2 (PhiM body μ) ρ b] < m := hd; omega)
+    · rfl
+
+/-- **関数の表の実在(再帰あり)**: 各関数の本体が尺度の下がる呼びしかしない(`hterm`)なら、
+燃料でつくった `PhiM` は本体の意味の方程式を満たす。 -/
+theorem phiM_eq (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat)
+    (hterm : ∀ f vs, Term (PhiM body μ) (fun g ws => μ g ws < μ f vs) (envOf vs) (body f)) :
+    ∀ f vs, PhiM body μ f vs = sem2 (PhiM body μ) (envOf vs) (body f) := by
+  have hA : ∀ k, ∀ g ws, μ g ws < k → PhiF body k g ws = PhiM body μ g ws := by
+    intro k
+    induction k using Nat.strongRecOn with
+    | _ k ih =>
+      intro g ws hg
+      cases k with
+      | zero => omega
+      | succ k =>
+        have h1 : PhiM body μ g ws = sem2 (PhiF body (μ g ws)) (envOf ws) (body g) := rfl
+        have h2 : PhiF body (k + 1) g ws = sem2 (PhiF body k) (envOf ws) (body g) := rfl
+        rw [h2, h1]
+        have e1 := sem2_phiF_congr body μ k (μ g ws) (ih k (by omega)) (by omega) (envOf ws) (body g) (hterm g ws)
+        have e2 := sem2_phiF_congr body μ (μ g ws) (μ g ws) (ih (μ g ws) (by omega)) (Nat.le_refl _) (envOf ws) (body g) (hterm g ws)
+        rw [e1, e2]
+  intro f vs
+  have h1 : PhiM body μ f vs = sem2 (PhiF body (μ f vs)) (envOf vs) (body f) := rfl
+  rw [h1]
+  exact sem2_phiF_congr body μ (μ f vs) (μ f vs) (hA _) (Nat.le_refl _) (envOf vs) (body f) (hterm f vs)
+
+theorem PhiF_inR (body : Nat → SirZAsm.E) (hl : ∀ f, (body f).lits2) :
+    ∀ k f vs, (∀ v ∈ vs, InR v) → InR (PhiF body k f vs) := by
+  intro k
+  induction k with
+  | zero => intro f vs _; intro z hz; simp [PhiF] at hz
+  | succ k ih =>
+    intro f vs hvs
+    exact sem2_inR _ ih _ (envOf_inR_gen vs hvs) _ (hl f)
+
+theorem PhiM_inR (body : Nat → SirZAsm.E) (μ : Nat → List (Option Int) → Nat) (hl : ∀ f, (body f).lits2) :
+    ∀ f vs, (∀ v ∈ vs, InR v) → InR (PhiM body μ f vs) :=
+  fun f vs h => PhiF_inR body hl _ f vs h
+
+/-- **閉じた形(再帰あり)**: 関数の表は `PhiM body μ`。`hΦ`・`hΦeq` は要らない。 -/
+theorem body_bridge_rec_closed (nov : AOp → SirZAsm.E → SirZAsm.E → Bool)     (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (K : Nat)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 (PhiM body μ) ρ l = some a → sem2 (PhiM body μ) ρ r = some b → ∃ z, arithInt o a b = some z)
+    (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
+    (hb : ∀ f, (body f).lits2 ∧ (body f).arOk ar ∧ (body f).maxVar ≤ ar f)
+    (hterm : ∀ f vs, Term (PhiM body μ) (fun g ws => μ g ws < μ f vs) (envOf vs) (body f))
+    (hP : ∀ f k x, (fcodeG (ar f) (fBody nov body ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
+    (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base)
+    (het : Term (PhiM body μ) (fun g ws => μ g ws < K) ρ e)
+    (p : Array IC) (hE : Embed P2 p) (hF : Fwd p)
+    (hG : ∀ k x, (compileS2 nov base tgt 0 d e)[k]? = some x → P2[0 + k]? = some x)
+    (hpsz : (compileS2 nov base tgt 0 d e).size = p.size)
+    (hCR : ∀ f, p.size < tgt f)
+    (hinj : ∀ f g, tgt f = tgt g → f = g)
+    (hmap : ∀ j id t, p[j]? = some (IC.call id) → P2[j]? = some (I2.bl t) → (Int.ofNat j + t).toNat = tgt id)
+    (s0 : St) (hs0 : s0.pc = 0) (hm : ∀ k < base, s0.m k = encode (ρ k))
+    (P : List Item) (hlab : LabOKC P p) (D : List (List RL)) (hD : DAC ar p D) (hD0 : RL.r 0 ∈ D.getD p.size [])
+    (f : FSt) (hrel : RelX s0 f) (hf0 : f.pc = 0) :
+    ∃ g, HaltsK (kapPhi (PhiM body μ) ar) P f g ∧ g.r 0 = encode (sem2 (PhiM body μ) ρ e) := by
+  refine body_bridge_rec nov (PhiM body μ) (fun f vs h => PhiM_inR body μ (fun f => (hb f).1) f vs h) hnov body ar tgt μ K h8 P2
+    (fun f vs _ _ _ => phiM_eq body μ hterm f vs) hb (fun f vs _ _ _ => hterm f vs) hP ρ hρ hvs base d e hl har hv het p hE hF hG hpsz hCR hinj hmap s0 hs0 hm P hlab D hD hD0 f hrel hf0
+
 end SirZBody
