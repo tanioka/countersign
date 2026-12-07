@@ -41,6 +41,12 @@ def main():
     if nreal < MIN_REAL: print("検証できた関数が少ない(下限 %d)" % MIN_REAL); return 1
     miss = [f for f in MUST if f not in ok_fns]
     if miss: print("検証できなかった:", miss); return 1
+    nall = len(stmts)
+    sh = os.environ.get("SIRZ_SHARD")          # 例 "1/3": 文を 3 つに分けた 2 番目(並列の CI 用。文ごとに独立)
+    if sh:
+        i, n = map(int, sh.split("/")); assert 0 <= i < n
+        stmts = stmts[i::n]
+        print("分割 %s: %d 文のうち %d 文" % (sh, nall, len(stmts)))
     ok, msg = V.run_lean(stmts, olean, lean)
     print("Lean:", "OK(%d 文)" % len(stmts) if ok else "NG\n" + msg[:3000])
     return 0 if ok else 1
