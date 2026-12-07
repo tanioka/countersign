@@ -1,6 +1,7 @@
 import SirZFaith
 import SirZProg
-open SirZAsm SirZF
+import SirZStkArg
+open SirZAsm SirZF SirZStkArg
 
 /-!
 # 橋 (1) の段階 B1: 葉の本体(`call` を含まない `I` の列)の実行を `Item` の列の実行に写す
@@ -217,6 +218,38 @@ theorem body_halts (p : Array I) (s s' : St) (hs : Steps p s s') (hend : p.size 
   refine ⟨g, lsteps_halts _ _ _ hl ?_, hr⟩
   rw [hpg, hlen]; unfold ipc; omega
 
+/-! ## 葉の関数の実機への橋(B1 の結論) -/
+
+/-- 実機(スロット番号の機械)の状態 `f` から、スロット機械 `St` の入口の状態を作る(`pc = 0`・積んだ枠なし) -/
+def stOf (f : FSt) : St :=
+  { r := f.r, m := f.m, z := f.z, n := f.n, v := f.v, pc := 0, lr := 0, stk := [] }
+
+theorem relx_stOf (f : FSt) : RelX (stOf f) f := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **葉の関数の橋**: 前 `P = labelize p`(`call` を含まない本体 `p`)が、入口の実機の状態 `f0 = toAbs … (prologue …)` から
+スロット機械 `St` 上で止まり `x0 = v` を返す(`hspec`。ごみの局所スロットに依らないこと、`x0〜x7` と
+`out` から引数を読むことは、この仮定を作る側が言う)なら、最適化後の `Q` も実機で止まり `x0 = v`(web の外のとき)。 -/
+theorem leaf_real (A sp1 Fa Fb : Nat) (hF16a : 16 ≤ Fa) (hF16b : 16 ≤ Fb) (hFa : Fa ≤ sp1) (hFb : Fb ≤ sp1)
+    (hAa : Fa ≤ A) (hAb : Fb ≤ A) (hW : A ≤ WORLD)
+    (ws : List Web) (p : Array I) (Q : List Item) (hok : promoteOK ws (labelize p) Q = true)
+    (hvP : PV A Fa (labelize p)) (hvQ : PV A Fb Q)
+    (hspP : SP (labelize p)) (hspQ : SP Q) (hws : ∀ w ∈ ws, w.r ≠ 29 ∧ w.r ≠ 31)
+    (DQ : List (List Nat)) (hDQ : DAok A Q DQ) (hDQ0 : DQ.getD 0 [] = [])
+    (hnbQ : ∀ (q : Nat) (i : FI), Q[q]? = some (Item.ins i) → i.nb = true)
+    (ea eb : FSt) (hea : (ea.r 31).toNat = sp1) (heb : (eb.r 31).toNat = sp1) (hpa : ea.pc = 0) (hpb : eb.pc = 0)
+    (hr : ∀ x, x ≠ 29 → x ≠ 31 → ea.r x = eb.r x) (hn : ea.n = eb.n) (hz : ea.z = eb.z) (hc : ea.c = eb.c) (hv : ea.v = eb.v)
+    (hargs : ∀ j, ea.m (sp1 + j) = eb.m (sp1 + j))
+    (v : SirZAsm.W) (hspec : ∃ s', Steps p (stOf (toAbs A sp1 Fa (prologue Fa ea))) s' ∧ p.size ≤ s'.pc ∧ s'.r 0 = v)
+    (hfresh : Fresh ws (.reg 0) = true) :
+    ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = v := by
+  obtain ⟨s', hs, hend, hr0⟩ := hspec
+  have hp0 : (toAbs A sp1 Fa (prologue Fa ea)).pc = ipc p.size (stOf (toAbs A sp1 Fa (prologue Fa ea))).pc := by
+    simp [toAbs, prologue, hpa, stOf, ipc]
+  obtain ⟨g, hh, hrx⟩ := body_halts p _ s' hs hend _ (relx_stOf _) hp0
+  exact SirZStkArg.callee_transport A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws (labelize p) Q hok hvP hvQ hspP hspQ hws DQ hDQ hDQ0
+    hnbQ ea eb hea heb hpa hpb hr hn hz hc hv hargs g hh v (by rw [← hr0]; exact (congrFun hrx.1 0).symm) hfresh
+
 end SirZBody
 
 #print axioms SirZBody.body_halts
+#print axioms SirZBody.leaf_real
