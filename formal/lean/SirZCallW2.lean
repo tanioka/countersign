@@ -16,6 +16,10 @@ def μG (i : Nat) (_ : Nat) (ws : List (Option Int)) : Nat :=
   | some z => z.toNat
   | none => 0
 
+/-- 死んだ関数(番号 `≥ nf`)の尺度には `K0` を足す(`hLive` のため)。生きた関数の尺度は `μG i` のまま -/
+def μN (nf K0 i : Nat) (g : Nat) (ws : List (Option Int)) : Nat :=
+  μG i g ws + (if g < nf then 0 else K0)
+
 /-- 条件 `x_i > 0` -/
 def gcmp (i : Nat) : SirZAsm.E → Bool
   | .cmp .gt (.var j) (.lit 0) => decide (j = i)
@@ -33,19 +37,19 @@ def subk (i : Nat) : SirZAsm.E → Bool
   | _ => false
 
 /-- 呼びは `g = true`(`x_i > 0` が分かっている所)だけ、尺度の位置の引数が `x_i - k` -/
-def DAb (i : Nat) (g : Bool) : SirZAsm.E → Bool
+def DAb (i nf : Nat) (g : Bool) : SirZAsm.E → Bool
   | .lit _ => true
   | .var _ => true
-  | .op _ l r => DAb i g l && DAb i g r
-  | .neg e => DAb i g e
-  | .cmp _ l r => DAb i g l && DAb i g r
-  | .call1 _ a => g && decide (i = 0) && subk i a
-  | .call2 _ a b => g && ((decide (i = 0) && subk i a && DAb i g b) || (decide (i = 1) && DAb i g a && subk i b))
+  | .op _ l r => DAb i nf g l && DAb i nf g r
+  | .neg e => DAb i nf g e
+  | .cmp _ l r => DAb i nf g l && DAb i nf g r
+  | .call1 f a => g && decide (f < nf) && decide (i = 0) && subk i a
+  | .call2 f a b => g && decide (f < nf) && ((decide (i = 0) && subk i a && DAb i nf g b) || (decide (i = 1) && DAb i nf g a && subk i b))
 
-def RDA (i : Nat) : Rows → Bool
+def RDA (i nf : Nat) : Rows → Bool
   | .nil => true
-  | .dflt e => DAb i false e
-  | .row c v rest => DAb i (gcn i c) v && RDA i rest
+  | .dflt e => DAb i nf false e
+  | .row c v rest => DAb i nf (gcn i c) v && RDA i nf rest
 
 theorem gcn_sound (i : Nat) (ρ : Nat → Option Int) :
     ∀ c : Cn, gcn i c = true → ctruth ρ c = true → ∃ z, ρ i = some z ∧ 0 < z := by
@@ -107,9 +111,9 @@ theorem subk_dec (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ :
     split at hw' <;> simp_all <;> omega
   | _ => simp [subk] at ha
 
-theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ : Nat → Option Int) (z : Int)
-    (hz : ρ i = some z) (g : Bool) (hg : g = true → 0 < z) :
-    ∀ e : SirZAsm.E, DAb i g e = true → Term Φ (fun g' ws => μG i g' ws < z.toNat) ρ e := by
+theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i nf K0 B : Nat) (ρ : Nat → Option Int) (z : Int)
+    (hz : ρ i = some z) (hzb : z.toNat ≤ B) (g : Bool) (hg : g = true → 0 < z) :
+    ∀ e : SirZAsm.E, DAb i nf g e = true → Term Φ (fun g' ws => μN nf K0 i g' ws < B) ρ e := by
   intro e
   induction e with
   | lit n => intro _; trivial
@@ -122,7 +126,7 @@ theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ :
   | call1 f a ih =>
     intro h
     simp only [DAb, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨hg', hi⟩, ha⟩ := h
+    obtain ⟨⟨⟨hg', hf⟩, hi⟩, ha⟩ := h
     subst hi
     have hp := hg hg'
     refine ⟨?_, ?_⟩
@@ -133,16 +137,16 @@ theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ :
     · intro hv
       obtain ⟨w, hw⟩ := hv _ (List.mem_singleton_self _)
       have := subk_dec Φ 0 ρ z hz hp a ha w hw
-      show μG 0 f [sem2 Φ ρ a] < z.toNat
-      rw [hw]; simpa [μG] using this
+      show μN nf K0 0 f [sem2 Φ ρ a] < B
+      rw [hw]; unfold μN; rw [if_pos hf]; simp [μG]; omega
   | call2 f a b iha ihb =>
     intro h
     simp only [DAb, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    obtain ⟨hg', h⟩ := h
+    obtain ⟨⟨hg', hf⟩, h⟩ := h
     have hp := hg hg'
     rcases h with ⟨⟨hi, ha⟩, hb⟩ | ⟨⟨hi, ha⟩, hb⟩
     · subst hi
-      have hTa : Term Φ (fun g' ws => μG 0 g' ws < z.toNat) ρ a := by
+      have hTa : Term Φ (fun g' ws => μN nf K0 0 g' ws < B) ρ a := by
         cases a with
         | op o l r => cases o <;> cases l <;> cases r <;> simp [subk] at ha <;> exact ⟨trivial, trivial⟩
         | _ => simp [subk] at ha
@@ -150,10 +154,10 @@ theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ :
       intro hv
       obtain ⟨w, hw⟩ := hv (sem2 Φ ρ a) (by simp)
       have := subk_dec Φ 0 ρ z hz hp a ha w hw
-      show μG 0 f [sem2 Φ ρ a, sem2 Φ ρ b] < z.toNat
-      rw [hw]; simpa [μG] using this
+      show μN nf K0 0 f [sem2 Φ ρ a, sem2 Φ ρ b] < B
+      rw [hw]; unfold μN; rw [if_pos hf]; simp [μG]; omega
     · subst hi
-      have hTb : Term Φ (fun g' ws => μG 1 g' ws < z.toNat) ρ b := by
+      have hTb : Term Φ (fun g' ws => μN nf K0 1 g' ws < B) ρ b := by
         cases b with
         | op o l r => cases o <;> cases l <;> cases r <;> simp [subk] at hb <;> exact ⟨trivial, trivial⟩
         | _ => simp [subk] at hb
@@ -161,23 +165,23 @@ theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ :
       intro hv
       obtain ⟨w, hw⟩ := hv (sem2 Φ ρ b) (by simp)
       have := subk_dec Φ 1 ρ z hz hp b hb w hw
-      show μG 1 f [sem2 Φ ρ a, sem2 Φ ρ b] < z.toNat
-      rw [hw]; simpa [μG] using this
+      show μN nf K0 1 f [sem2 Φ ρ a, sem2 Φ ρ b] < B
+      rw [hw]; unfold μN; rw [if_pos hf]; simp [μG]; omega
 
-theorem termR_RDA (Φ : Nat → List (Option Int) → Option Int) (i : Nat) (ρ : Nat → Option Int) (z : Int)
-    (hz : ρ i = some z) :
-    ∀ r : Rows, RDA i r = true → TermR Φ (fun g' ws => μG i g' ws < z.toNat) ρ r := by
+theorem termR_RDA (Φ : Nat → List (Option Int) → Option Int) (i nf K0 B : Nat) (ρ : Nat → Option Int) (z : Int)
+    (hz : ρ i = some z) (hzb : z.toNat ≤ B) :
+    ∀ r : Rows, RDA i nf r = true → TermR Φ (fun g' ws => μN nf K0 i g' ws < B) ρ r := by
   intro r
   induction r with
   | nil => intro _; trivial
   | dflt e =>
     intro h
-    exact term_DAb Φ i ρ z hz false (by intro h; cases h) e h
+    exact term_DAb Φ i nf K0 B ρ z hz hzb false (by intro h; cases h) e h
   | row c v rest ih =>
     intro h
     simp only [RDA, Bool.and_eq_true] at h
     refine ⟨fun hc => ?_, fun _ => ih h.2⟩
-    refine term_DAb Φ i ρ z hz (gcn i c) (fun hg => ?_) v h.1
+    refine term_DAb Φ i nf K0 B ρ z hz hzb (gcn i c) (fun hg => ?_) v h.1
     obtain ⟨z', hz', hp⟩ := gcn_sound i ρ c hg hc
     rw [hz] at hz'; cases hz'; exact hp
 
@@ -192,26 +196,37 @@ theorem μG_envOf (i : Nat) (f : Nat) (vs : List (Option Int)) (z : Int) (hz : e
     | none => simp [h] at hz; subst hz; simp [List.getD, h]
     | some w => simp [h] at hz; subst hz; simp [List.getD, h]
 
-/-- **尺度の判定器から `hterm`**: すべての関数の本体が `RDA i` を通れば、`body_bridge_recR_closed` の `hterm` が(尺度 `μG i` で)成り立つ -/
-theorem hterm_of_RDA (rbody : Nat → Rows) (i : Nat) (h : ∀ f, RDA i (rbody f) = true)
+/-- **尺度の判定器から `hterm`**: すべての関数の本体が `RDA i nf` を通れば、`body_bridge_recR_closed` の `hterm` が
+尺度 `μN nf K0 i`(生きた関数 `< nf` は引数 `i` の値、死んだ関数は `K0` を足す)で成り立つ -/
+theorem hterm_of_RDA (rbody : Nat → Rows) (i nf K0 : Nat) (h : ∀ f, RDA i nf (rbody f) = true)
     (Φ : Nat → List (Option Int) → Option Int) :
-    ∀ f vs, TermR Φ (fun g ws => μG i g ws < μG i f vs) (envOf vs) (rbody f) := by
+    ∀ f vs, TermR Φ (fun g ws => μN nf K0 i g ws < μN nf K0 i f vs) (envOf vs) (rbody f) := by
   intro f vs
   obtain ⟨z, hz⟩ := envOf_some vs i
-  rw [μG_envOf i f vs z hz]
-  exact termR_RDA Φ i (envOf vs) z hz _ (h f)
+  have hb : z.toNat ≤ μN nf K0 i f vs := by
+    unfold μN; rw [μG_envOf i f vs z hz]; omega
+  exact termR_RDA Φ i nf K0 _ (envOf vs) z hz hb _ (h f)
+
+/-- `hLive`: 尺度が `K0` 未満なら生きた関数 -/
+theorem μN_live (nf K0 i f : Nat) (vs : List (Option Int)) (h : μN nf K0 i f vs < K0) : f < nf := by
+  by_cases hc : f < nf
+  · exact hc
+  · exfalso
+    unfold μN at h
+    rw [if_neg hc] at h
+    omega
 
 /-- 階乗型は判定器を通る(`fact_hterm` の一般化の例) -/
-example : RDA 0 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
+example : RDA 0 1 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
     (.op .mul (.var 0) (.call1 0 (.op .sub (.var 0) (.lit 1)))) (.dflt (.lit 1))) = true := by decide +kernel
 /-- Python の `RCFUNS` の 3 本も通る(尺度は引数 0。3 本目は引数 0 と 1 の両方が減る) -/
-example : RDA 0 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
+example : RDA 0 1 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
     (.op .mul (.var 0) (.call2 0 (.op .sub (.var 0) (.lit 1)) (.var 1))) (.dflt (.lit 1))) = true := by decide +kernel
-example : RDA 0 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
+example : RDA 0 1 (.row (.val (.cmp .gt (.var 0) (.lit 0)))
     (.op .add (.call2 0 (.op .sub (.var 0) (.lit 1)) (.var 1)) (.var 1)) (.dflt (.lit 0))) = true := by decide +kernel
-example : RDA 0 (.row (.and (.val (.cmp .gt (.var 0) (.lit 0))) (.val (.cmp .gt (.var 1) (.lit 0))))
+example : RDA 0 1 (.row (.and (.val (.cmp .gt (.var 0) (.lit 0))) (.val (.cmp .gt (.var 1) (.lit 0))))
     (.op .add (.call2 0 (.op .sub (.var 0) (.lit 1)) (.op .sub (.var 1) (.lit 1))) (.lit 1)) (.dflt (.var 0))) = true := by decide +kernel
 /-- ガードの無い再帰(止まらない)は通らない -/
-example : RDA 0 (.dflt (.call1 0 (.var 0))) = false := by decide +kernel
+example : RDA 0 1 (.dflt (.call1 0 (.var 0))) = false := by decide +kernel
 
 end SirZBody
