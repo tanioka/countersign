@@ -71,12 +71,12 @@ jobs:
           tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
           "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
-      - name: Lean ファイル(58 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
+      - name: Lean ファイル(59 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
         run: |
           set -euo pipefail
           mkdir -p /tmp/olean
           export LEAN_PATH=/tmp/olean
-          python3 formal/lean/ci_compile.py /tmp/olean 58
+          python3 formal/lean/ci_compile.py /tmp/olean 59
       - uses: actions/upload-artifact@v4
         with:
           name: olean
