@@ -90,6 +90,14 @@ RCFUNS = [
      "(Rows.row (Cn.and (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (Cn.val (E.cmp .gt (E.var 1) (E.lit 0)))) (E.op .add (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.op .sub (E.var 1) (E.lit 1))) (E.lit 1)) (Rows.dflt (E.var 0)))"),
 ]
 
+# 自分への末尾呼びのループ形(c : v、そうでなければ g as): (Sign の本体, c, v, as(Lean), 引数の個数)。実 asm の出力と loopCode の出力を突き合わせる
+LPFUNS = [
+    ("\t(x <= 0) : y\n\tg (x - 1) (y + x)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2),
+    ("\t(x <= 0) : y\n\tg (x - 1) (y * 2)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .mul (E.var 1) (E.lit 2)]", 2),
+]
+
 HEAD = r'''import SirZAsm
 open SirZAsm
 def shc : Cond → String
@@ -197,7 +205,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
         elif op == "msub": out.append("msub %d %d %d %d" % tuple(r(x) for x in a))
         elif op == "csel": out.append("csel %d %d %d %s" % (r(a[0]), r(a[1]), r(a[2]), a[3]))
         elif op.startswith("b."): out.append("bc %s %d" % (op[2:], labels[rest.strip()] - cur))
-        elif op == "b": out.append("b %d" % (labels[rest.strip()] - cur))
+        elif op == "b": out.append(("b %d" if labels[rest.strip()] - cur > 0 else "bk %d") % abs(labels[rest.strip()] - cur))   # 後ろ向きは bk(自分への末尾呼びの `b entry`)
         else: raise SystemExit("知らない命令: " + l)
     if cond is not None:                    # 条件の後ろの `mov x0, #1`・`b 終わり`・`mov x0, #0` は外す(外れの飛び先は条件の大きさ + 2)
         assert out[-3] == "movi 0 1" and out[-1] == "movi 0 0", out[-3:]
@@ -249,18 +257,19 @@ def main(n=60, seed=1):
     skipped = 0
     if not os.environ.get("SIRZ_OLEAN"): RCF = []
     else: RCF = RCFUNS
-    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF]:
+    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [("lpfun", x) for x in (LPFUNS if os.environ.get("SIRZ_OLEAN") else [])]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
+            elif t[0] == "lpfun": want, base = asm_body(None, rsrc="g : %s ?\n%sg %s\n" % (" ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
         pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
-        items.append(("再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
+        items.append(("ループ形の関数 " + t[1][0] if t[0] == "lpfun" else "再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZAsm.olean"), os.path.join(HERE, "formal/lean/SirZAsm.lean")], check=True, capture_output=True, env=env)
@@ -270,6 +279,7 @@ def main(n=60, seed=1):
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
+            else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
             else "#eval outc (fcodeG %d (compileR2 novR %d (fun _ => 0) 0 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
@@ -283,6 +293,11 @@ def main(n=60, seed=1):
         ex = []
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
+            if t[0] == "lpfun":                                  # ループ形: LC の列にして labOKbL(後ろ向き分岐は `.bL`)と fwdbL
+                lc = "loopCode novR (fun _ => 0) %s %s %s %d" % (t[1][1], t[1][2], t[1][3], 1 + t[1][4])
+                ex.append("example : (match (%s).mapM toLC with | some q => labOKbL (%s : List Item) q | none => false) = true := by decide +kernel\n" % (lc, "[.lab 1, " + P[1:]))   # ループの頭の .L1 は仮引数の str の直後(本体の外)にあるので足す
+                ex.append("example : (match (%s).mapM toLC with | some q => fwdbL q | none => false) = true := by decide +kernel\n" % lc)
+                continue
             if t[0] in ("ce", "site", "cfun", "rcfun"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))。cfun・rcfun は関数全体の本体の部分
                 comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR %d (fun _ => 0) 0 4 %s" % (rar(t), t[1][1])) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
                 ex.append("example : (match (%s).mapM toIC with | some p => labOKbC (%s : List Item) p | none => false) = true := by decide +kernel\n" % (comp, P))
@@ -300,7 +315,7 @@ def main(n=60, seed=1):
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZCallW9\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZLoopD\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
@@ -311,7 +326,7 @@ def main(n=60, seed=1):
         if want != g:
             bad += 1
             if bad <= 3: print("食い違い:", name, "(底 %d)" % b, "\n  asm :", want, "\n  lean:", g)
-    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・再帰の行つき関数 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
+    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・再帰の行つき関数 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF) + (len(LPFUNS) if olean else 0), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None
