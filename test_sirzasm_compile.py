@@ -73,14 +73,15 @@ def lean_cn(c):
     return "(Cn.%s %s %s)" % (c[0], lean_cn(c[1]), lean_cn(c[2]))
 
 # 行つきの再帰(2 引数の関数 g。自分を呼ぶ): (Sign の本体, Lean の行)
-# 1 引数の再帰の行(Lean の行のみ。`rec_real_chk` の前提 `rChk arN 1`・`RDA 0 1` を検査する)
-RCF1 = [
-    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 1)))",
-    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 0)))",
-    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 2))) (E.lit 1)) (Rows.dflt (E.lit 0)))",
-    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1))) (Rows.dflt (E.var 0)))",
-]
 RCFUNS = [
+    # 1 引数(第 3 要素 = 引数の個数)
+    ("\t(x > 0) : x * (g (x - 1))\n\t1\n",
+     "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 1)))", 1),
+    ("\t(x > 0) : x + (g (x - 1))\n\t0\n",
+     "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 0)))", 1),
+    ("\t(x > 0) : (g (x - 2)) + 1\n\t0\n",
+     "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 2))) (E.lit 1)) (Rows.dflt (E.lit 0)))", 1),
+    # 末尾呼び `(x > 0) : g (x - 1)` は実 asm が自分への末尾呼びをループ(b)にするので、Lean の模型(bl)と食い違う。模型の範囲外(DESIGN_OPT_PROOF.md)
     ("\t(x > 0) : x * (g (x - 1) y)\n\t1\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1))) (Rows.dflt (E.lit 1)))"),
     ("\t(x > 0) : (g (x - 1) y) + y\n\t0\n",
@@ -120,7 +121,10 @@ def lean_rows(t):
     for c, v in reversed(t[1]): r = "(Rows.row %s %s %s)" % (lean_cn(c), lean_term(v), r)
     return r
 
-def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, rsrc=None):
+def rar(t):
+    return t[1][2] if len(t[1]) > 2 else 2
+
+def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, rsrc=None, rar=2):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn")
         if rsrc is not None: open(p, "w").write(rsrc); cfull = True
@@ -203,7 +207,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
     LAST_ITEMS = None
     cf_off = 0
     if cfull:                               # 関数全体の本体だけ(先頭の stp と仮引数の str、末尾の ldp・ret を外す)の項目列
-        nparam = 2 if rsrc is not None else 3
+        nparam = rar if rsrc is not None else 3
         cf_off = 1 + nparam
         nonlab = [l for l in body if not l.endswith(":")]
         first = body.index(nonlab[cf_off])
@@ -250,7 +254,7 @@ def main(n=60, seed=1):
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
-            elif t[0] == "rcfun": want, base = asm_body(None, rsrc="g : x y ?\n%sg 8 2\n" % t[1][0])
+            elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
@@ -266,7 +270,7 @@ def main(n=60, seed=1):
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
-            else "#eval outc (fcodeG 2 (compileR2 novR 2 (fun _ => 0) 0 4 %s))\n" % t[1][1] if t[0] == "rcfun"
+            else "#eval outc (fcodeG %d (compileR2 novR %d (fun _ => 0) 0 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
             else "#eval out2 (fcode novR 3 %s)\n" % (lean_term(t[1])) if t[0] == "fun"
@@ -280,7 +284,7 @@ def main(n=60, seed=1):
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
             if t[0] in ("ce", "site", "cfun", "rcfun"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))。cfun・rcfun は関数全体の本体の部分
-                comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR 2 (fun _ => 0) 0 4 %s" % t[1][1]) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
+                comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR %d (fun _ => 0) 0 4 %s" % (rar(t), t[1][1])) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
                 ex.append("example : (match (%s).mapM toIC with | some p => labOKbC (%s : List Item) p | none => false) = true := by decide +kernel\n" % (comp, P))
                 ex.append("example : (match (%s).mapM toIC with | some p => fwdbC p | none => false) = true := by decide +kernel\n" % comp)   # Fwd(分岐は前向きで本体の中。fwdbC_sound)
                 continue
@@ -289,8 +293,9 @@ def main(n=60, seed=1):
         for (_, t, isc, _, b) in items:         # 再帰の行つき関数: 尺度が下がること(判定器 RDA。hterm_of_RDA で body_bridge_recR_closed の hterm になる)
             if t[0] == "rcfun":
                 ex.append("example : RDA 0 1 (%s) = true := by decide +kernel\n" % t[1][1])
-        for r1 in RCF1:                         # 1 引数の再帰: rec_real_chk の前提(語の範囲 rChk と尺度 RDA)
-            ex.append("example : rChk arN 1 (%s) = true ∧ RDA 0 1 (%s) = true := by decide +kernel\n" % (r1, r1))
+        for (_, t, isc, _, b) in items:         # 1 引数の再帰: rec_real_chk の前提(語の範囲 rChk)。尺度 RDA は上で検査済み
+            if t[0] == "rcfun" and rar(t) == 1:
+                ex.append("example : rChk arN 1 (%s) = true := by decide +kernel\n" % t[1][1])
         for (_, t, isc, _, b) in items:         # 呼びを含む式: 呼びの後のごみ(x1〜・旗)を読まないこと(生存解析 dacFinalb)
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
