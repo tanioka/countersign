@@ -99,6 +99,8 @@ LPFUNS = [
     # 呼びを含む(第 6 要素 = 先に置く呼び先の定義、第 7 要素 = 呼び先の引数の個数)
     ("\t(x <= 0) : y\n\tg ((f x) - 1) (y + x)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\n", 1),
+    ("\t(x <= 0) : y\n\tg ((f x) - 2) (y + x)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 2), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\n", 1),
 ]
 
 HEAD = r'''import SirZAsm
