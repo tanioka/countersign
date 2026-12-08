@@ -36,13 +36,14 @@ open SirZBody in
 /-- **再帰・行つきの本体の正しさを実機へ**: `body_bridge_recR_closed` の前提と、昇格後の実機の入口の前提から、
 昇格後の本体 `Q` を実機で走らせると、`x0` に `encode (sem2 …)` を入れて止まる。 -/
 theorem body_real_recR_closed (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (rbody : Nat → Rows)
-    (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (K : Nat)
+    (ar tgt : Nat → Nat) (μ : Nat → List (Option Int) → Nat) (nf K : Nat)
+    (hLive : ∀ f vs, μ f vs < K → f < nf)
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 (PhiMR rbody μ) ρ l = some a → sem2 (PhiMR rbody μ) ρ r = some b → ∃ z, arithInt o a b = some z)
     (hnov1 : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
     (h8 : ∀ id, ar id ≤ 8) (P2 : Array I2)
     (hb : ∀ f, rowsLits2 (rbody f) ∧ rowsArOk ar (rbody f) ∧ (rbody f).maxVar ≤ ar f)
     (hterm : ∀ f vs, TermR (PhiMR rbody μ) (fun g ws => μ g ws < μ f vs) (envOf vs) (rbody f))
-    (hP : ∀ f k x, (fcodeG (ar f) (fBodyR nov rbody ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
+    (hP : ∀ f, f < nf → ∀ k x, (fcodeG (ar f) (fBodyR nov rbody ar tgt f))[k]? = some x → P2[tgt f + k]? = some x)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat)
     (e : SirZAsm.E) (hl : e.lits2) (har : e.arOk ar) (hv : e.maxVar ≤ base)
     (het : Term (PhiMR rbody μ) (fun g ws => μ g ws < K) ρ e)
@@ -68,7 +69,7 @@ theorem body_real_recR_closed (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (
     (hrel : RelX s0 (toAbs A sp1 Fa (prologue Fa ea)))
     (hfresh : Fresh ws (.reg 0) = true) :
     ∃ tb, RHalts A sp1 Fb Q (prologue Fb eb) tb ∧ tb.r 0 = encode (sem2 (PhiMR rbody μ) ρ e) := by
-  obtain ⟨g, hh, hg⟩ := body_bridge_recR_closed nov rbody ar tgt μ K hnov hnov1 h8 P2 hb hterm hP ρ hρ hvs base d e hl har hv het
+  obtain ⟨g, hh, hg⟩ := body_bridge_recR_closed nov rbody ar tgt μ nf K hLive hnov hnov1 h8 P2 hb hterm hP ρ hρ hvs base d e hl har hv het
     p hE hF hG hpsz hCR hinj hmap s0 hs0 hm P hlab D hD hD0 (toAbs A sp1 Fa (prologue Fa ea)) hrel hpa
   exact body_to_real (PhiMR rbody μ) ar h8 A sp1 Fa Fb hF16a hF16b hFa hFb hAa hAb hW ws P Q hok hvP hvQ hspP hspQ hws hstrP
     DQ hDQ hDQ0 hnbQ ea eb hea heb hpa hpb hr hn hz hc hv' hargs htbl g hh _ hg hfresh
