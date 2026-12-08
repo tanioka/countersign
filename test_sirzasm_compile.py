@@ -96,6 +96,9 @@ LPFUNS = [
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2),
     ("\t(x <= 0) : y\n\tg (x - 1) (y * 2)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .mul (E.var 1) (E.lit 2)]", 2),
+    # 呼びを含む(第 6 要素 = 先に置く呼び先の定義、第 7 要素 = 呼び先の引数の個数)
+    ("\t(x <= 0) : y\n\tg ((f x) - 1) (y + x)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\n", 1),
 ]
 
 HEAD = r'''import SirZAsm
@@ -263,7 +266,7 @@ def main(n=60, seed=1):
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
-            elif t[0] == "lpfun": want, base = asm_body(None, rsrc="g : %s ?\n%sg %s\n" % (" ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
+            elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%sg %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
@@ -297,7 +300,7 @@ def main(n=60, seed=1):
                 lc = "loopCode novR (fun _ => 0) %s %s %s %d" % (t[1][1], t[1][2], t[1][3], 1 + t[1][4])
                 ex.append("example : (match (%s).mapM toLC with | some q => labOKbL (%s : List Item) q | none => false) = true := by decide +kernel\n" % (lc, "[.lab 1, " + P[1:]))   # ループの頭の .L1 は仮引数の str の直後(本体の外)にあるので足す
                 ex.append("example : (match (%s).mapM toLC with | some q => fwdbL q | none => false) = true := by decide +kernel\n" % lc)
-                ex.append("example : (match (%s).mapM toLC with | some q => dacFinalbL (fun _ => %d) q | none => false) = true := by decide +kernel\n" % (lc, t[1][4]))   # 呼びのごみを読まない証明書(DACL)と x0 が最後に書き済み
+                ex.append("example : (match (%s).mapM toLC with | some q => dacFinalbL (fun _ => %d) q | none => false) = true := by decide +kernel\n" % (lc, t[1][6] if len(t[1]) > 6 else 0))   # 呼びのごみを読まない証明書(DACL)と x0 が最後に書き済み
                 continue
             if t[0] in ("ce", "site", "cfun", "rcfun"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))。cfun・rcfun は関数全体の本体の部分
                 comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR %d (fun _ => 0) 0 4 %s" % (rar(t), t[1][1])) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
