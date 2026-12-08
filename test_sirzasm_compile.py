@@ -81,7 +81,7 @@ RCFUNS = [
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 0)))", 1),
     ("\t(x > 0) : (g (x - 2)) + 1\n\t0\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 2))) (E.lit 1)) (Rows.dflt (E.lit 0)))", 1),
-    # 末尾呼び `(x > 0) : g (x - 1)` は実 asm が自分への末尾呼びをループ(b)にするので、Lean の模型(bl)と食い違う。模型の範囲外(DESIGN_OPT_PROOF.md)
+    # 末尾呼び `(x > 0) : g (x - 1)` は実 asm が自分への末尾呼びをループ(b)にするので、橋の鎖の経路(compileR2 の bl)と食い違う。ループ形は loopCode の経路で、橋の鎖にはまだ載っていない(DESIGN_OPT_PROOF.md)
     ("\t(x > 0) : x * (g (x - 1) y)\n\t1\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1))) (Rows.dflt (E.lit 1)))"),
     ("\t(x > 0) : (g (x - 1) y) + y\n\t0\n",
