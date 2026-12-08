@@ -73,6 +73,13 @@ def lean_cn(c):
     return "(Cn.%s %s %s)" % (c[0], lean_cn(c[1]), lean_cn(c[2]))
 
 # 行つきの再帰(2 引数の関数 g。自分を呼ぶ): (Sign の本体, Lean の行)
+# 1 引数の再帰の行(Lean の行のみ。`rec_real_chk` の前提 `rChk arN 1`・`RDA 0 1` を検査する)
+RCF1 = [
+    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 1)))",
+    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 0)))",
+    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 2))) (E.lit 1)) (Rows.dflt (E.lit 0)))",
+    "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1))) (Rows.dflt (E.var 0)))",
+]
 RCFUNS = [
     ("\t(x > 0) : x * (g (x - 1) y)\n\t1\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1))) (Rows.dflt (E.lit 1)))"),
@@ -282,11 +289,13 @@ def main(n=60, seed=1):
         for (_, t, isc, _, b) in items:         # 再帰の行つき関数: 尺度が下がること(判定器 RDA。hterm_of_RDA で body_bridge_recR_closed の hterm になる)
             if t[0] == "rcfun":
                 ex.append("example : RDA 0 1 (%s) = true := by decide +kernel\n" % t[1][1])
+        for r1 in RCF1:                         # 1 引数の再帰: rec_real_chk の前提(語の範囲 rChk と尺度 RDA)
+            ex.append("example : rChk arN 1 (%s) = true ∧ RDA 0 1 (%s) = true := by decide +kernel\n" % (r1, r1))
         for (_, t, isc, _, b) in items:         # 呼びを含む式: 呼びの後のごみ(x1〜・旗)を読まないこと(生存解析 dacFinalb)
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZCallW3\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZCallW9\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
