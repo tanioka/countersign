@@ -101,6 +101,9 @@ LPFUNS = [
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\n", 1),
     ("\t(x <= 0) : y\n\tg ((f x) - 2) (y + x)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 2), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\n", 1),
+    # 呼び先が 2 つ(f が 0、h が 1)
+    ("\t(x <= 0) : y\n\tg ((h (f x)) - 4) (y + x)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 1 (E.call1 0 (E.var 0))) (E.lit 4), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? p + 1\nh : p ? p + 2\n", 1),
 ]
 
 HEAD = r'''import SirZAsm
@@ -216,8 +219,9 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
         assert out[-3] == "movi 0 1" and out[-1] == "movi 0 0", out[-3:]
         out = out[:-3]
     stores = [int(o.split()[2]) for o in out if o.startswith("str 0 ")]
-    global LAST_ITEMS
+    global LAST_ITEMS, CALLEE_IDS
     LAST_ITEMS = None
+    CALLEE_IDS = {n: i for i, n in enumerate(re.findall(r"^(\w+) :", rsrc, re.M)[:-1])} if rsrc is not None else {}
     cf_off = 0
     if cfull:                               # 関数全体の本体だけ(先頭の stp と仮引数の str、末尾の ldp・ret を外す)の項目列
         nparam = rar if rsrc is not None else 3
@@ -237,7 +241,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             op, _, rest = l.partition(" ")
             if op.startswith("b."): its.append(".bcL (embC .%s) %d" % (op[2:], lid[rest.strip()]))
             elif op == "b": its.append(".bL %d" % lid[rest.strip()])
-            elif op == "bl": its.append(".ins (FI.call 0)")
+            elif op == "bl": its.append(".ins (FI.call %d)" % CALLEE_IDS.get(rest.strip(), 0))   # 呼び先の番号 = 定義順(g 以外)
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
         LAST_ITEMS = "[" + ", ".join(its) + "]"
     if cfull: out = out_all
@@ -299,10 +303,10 @@ def main(n=60, seed=1):
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
             if t[0] == "lpfun":                                  # ループ形: LC の列にして labOKbL(後ろ向き分岐は `.bL`)と fwdbL
-                lc = "loopCode novR (fun _ => 0) %s %s %s %d" % (t[1][1], t[1][2], t[1][3], 1 + t[1][4])
-                ex.append("example : (match (%s).mapM toLC with | some q => labOKbL (%s : List Item) q | none => false) = true := by decide +kernel\n" % (lc, "[.lab 1, " + P[1:]))   # ループの頭の .L1 は仮引数の str の直後(本体の外)にあるので足す
-                ex.append("example : (match (%s).mapM toLC with | some q => fwdbL q | none => false) = true := by decide +kernel\n" % lc)
-                ex.append("example : (match (%s).mapM toLC with | some q => dacFinalbL (fun _ => %d) q | none => false) = true := by decide +kernel\n" % (lc, t[1][6] if len(t[1]) > 6 else 0))   # 呼びのごみを読まない証明書(DACL)と x0 が最後に書き済み
+                lc = "toLCs (fun a => a / 10) %d (loopCode novR (fun f => 10 * f) %s %s %s %d)" % (1 + t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4])
+                ex.append("example : (match %s with | some q => labOKbL (%s : List Item) q | none => false) = true := by decide +kernel\n" % (lc, "[.lab 1, " + P[1:]))   # ループの頭の .L1 は仮引数の str の直後(本体の外)にあるので足す
+                ex.append("example : (match %s with | some q => fwdbL q | none => false) = true := by decide +kernel\n" % lc)
+                ex.append("example : (match %s with | some q => dacFinalbL (fun _ => %d) q | none => false) = true := by decide +kernel\n" % (lc, t[1][6] if len(t[1]) > 6 else 0))   # 呼びのごみを読まない証明書(DACL)と x0 が最後に書き済み
                 continue
             if t[0] in ("ce", "site", "cfun", "rcfun"):          # 呼びを含む: IC の列にして labOKbC(呼びは .ins (FI.call id))。cfun・rcfun は関数全体の本体の部分
                 comp = ("compileS2 novR %d (fun _ => 0) 0 0 %s" % (b, lean_term(t[1]))) if t[0] == "ce" else ("compileS2 novR 3 (fun _ => 0) 4 0 %s" % lean_term(t[1])) if t[0] == "cfun" else ("compileR2 novR %d (fun _ => 0) 0 4 %s" % (rar(t), t[1][1])) if t[0] == "rcfun" else ("site novR 3 [%s, %s] 0" % (lean_term(t[1]), lean_term(t[2])))
@@ -321,7 +325,7 @@ def main(n=60, seed=1):
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZLoopF\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZLoopJ\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
