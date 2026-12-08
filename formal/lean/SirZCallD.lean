@@ -94,15 +94,12 @@ def AgreeD (p : Array IC) (D : List (List RL)) (s t : St) : Prop :=
 def ArgDepA (ar : Nat → Nat) (κ : Nat → FSt → SirZAsm.W) : Prop :=
   ∀ id (f g : FSt), (∀ i, i < ar id → f.r i = g.r i) → κ id f = κ id g
 
-theorem stepIC_agree (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : ArgDepA ar κ) (p : Array IC) (D : List (List RL))
-    (hD : DAC ar p D) (s t : St) (hs : s.pc < p.size) (h : AgreeD p D s t) :
-    AgreeD p D (stepIC κ p[s.pc] s) (stepIC κ p[s.pc] t) := by
-  obtain ⟨hpc, hr, hm⟩ := h
-  obtain ⟨hlen, hall⟩ := hD
-  obtain ⟨hrd, hsucc, hsl⟩ := hall s.pc hs
-  have hmin : min s.pc p.size = s.pc := Nat.min_eq_left (Nat.le_of_lt hs)
-  rw [hmin] at hr
-  generalize hx : p[s.pc] = x at hrd hsucc hsl
+theorem stepIC_agree1 (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : ArgDepA ar κ) (x : IC) (Dj : List RL) (Dn : Nat → List RL)
+    (s t : St) (hrd : ∀ k ∈ rdIC ar x, k ∈ Dj)
+    (hsucc : ∀ q ∈ succsIC x s.pc, ∀ k ∈ Dn q, k ∈ srcIC x Dj ∨ k ∈ wrIC x) (hsl : slotOKIC x)
+    (hpc : s.pc = t.pc) (hr : ∀ k ∈ Dj, RegAt s t k) (hm : ∀ k, k ≠ WORLD → s.m k = t.m k) :
+    (stepIC κ x s).pc = (stepIC κ x t).pc ∧ (∀ k ∈ Dn (stepIC κ x s).pc, RegAt (stepIC κ x s) (stepIC κ x t) k) ∧
+      (∀ k, k ≠ WORLD → (stepIC κ x s).m k = (stepIC κ x t).m k) := by
   cases x with
   | call id =>
     have hv : κ id (liftF s) = κ id (liftF t) := hκ id _ _ (fun i hi => by
@@ -122,24 +119,24 @@ theorem stepIC_agree (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : 
   | base x =>
     by_cases hnb : nbI x = true
     · have hsl' : slotOKI x := hsl
-      have hrd' : ∀ k ∈ rdI x, k ∈ D.getD s.pc [] := hrd
-      have hwr : ∀ k ∈ D.getD (min (s.pc + 1) p.size) [], k ∈ D.getD s.pc [] ∨ k ∈ wrI x := by
+      have hrd' : ∀ k ∈ rdI x, k ∈ Dj := hrd
+      have hwr : ∀ k ∈ Dn (s.pc + 1), k ∈ Dj ∨ k ∈ wrI x := by
         intro k hk
         have := hsucc (s.pc + 1) (by cases x <;> simp_all [succsIC, nbI]) k hk
         simpa [wrIC, srcIC] using this
       obtain ⟨h1, h2, h3⟩ := step_agree x hnb _ _ hrd' hwr hsl' s t hr hm hpc
       have e1 : (step x s).pc = s.pc + 1 := step_pc_nb x hnb s
       refine ⟨h3, ?_, h2⟩
-      show ∀ k ∈ D.getD (min (step x s).pc p.size) [], _
+      show ∀ k ∈ Dn (step x s).pc, _
       rw [e1]; exact h1
     · cases x with
       | bc c' t0 =>
-        have hfl : ∀ k ∈ FLAGS, k ∈ D.getD s.pc [] := fun k hk => hrd k (by simp [rdIC, rdI, hk])
+        have hfl : ∀ k ∈ FLAGS, k ∈ Dj := fun k hk => hrd k (by simp [rdIC, rdI, hk])
         have hn : s.n = t.n := by simpa [RegAt] using hr .fn (hfl _ (by simp [FLAGS]))
         have hz : s.z = t.z := by simpa [RegAt] using hr .fz (hfl _ (by simp [FLAGS]))
         have hv : s.v = t.v := by simpa [RegAt] using hr .fv (hfl _ (by simp [FLAGS]))
         have hh := holds_agree c' s t hn hz hv
-        have key : ∀ q, (q = s.pc + 1 ∨ q = s.pc + t0) → ∀ k ∈ D.getD (min q p.size) [], RegAt s t k := by
+        have key : ∀ q, (q = s.pc + 1 ∨ q = s.pc + t0) → ∀ k ∈ Dn (q), RegAt s t k := by
           intro q hq k hk
           apply hr
           have := hsucc q (by rcases hq with h | h <;> simp [succsIC, h]) k hk
@@ -157,7 +154,7 @@ theorem stepIC_agree (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : 
             intro k hk
             exact key _ (Or.inl rfl) k (by simpa using hk), hm⟩
       | b t0 =>
-        have key : ∀ k ∈ D.getD (min (s.pc + t0) p.size) [], RegAt s t k := by
+        have key : ∀ k ∈ Dn (s.pc + t0), RegAt s t k := by
           intro k hk
           apply hr
           have := hsucc (s.pc + t0) (by simp [succsIC]) k hk
@@ -165,6 +162,16 @@ theorem stepIC_agree (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : 
         simp only [stepIC, step]
         exact ⟨by simp [hpc], key, hm⟩
       | _ => simp [nbI] at hnb
+
+theorem stepIC_agree (κ : Nat → FSt → SirZAsm.W) (ar : Nat → Nat) (hκ : ArgDepA ar κ) (p : Array IC) (D : List (List RL))
+    (hD : DAC ar p D) (s t : St) (hs : s.pc < p.size) (h : AgreeD p D s t) :
+    AgreeD p D (stepIC κ p[s.pc] s) (stepIC κ p[s.pc] t) := by
+  obtain ⟨hpc, hr, hm⟩ := h
+  obtain ⟨hlen, hall⟩ := hD
+  obtain ⟨hrd, hsucc, hsl⟩ := hall s.pc hs
+  have hmin : min s.pc p.size = s.pc := Nat.min_eq_left (Nat.le_of_lt hs)
+  rw [hmin] at hr
+  exact stepIC_agree1 κ ar hκ p[s.pc] (D.getD s.pc []) (fun q => D.getD (min q p.size) []) s t hrd hsucc hsl hpc hr hm
 
 /-! ### ごみを選べる 1 歩(本物の呼び先)と、2 つの実行が合うこと -/
 
