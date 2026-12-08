@@ -379,4 +379,34 @@ theorem loop_example6 : ∃ g, HaltsK κ6 itemsEx5 f05 g ∧ g.r 0 = encode (LΦ
 
 #print axioms loop_example6
 
+/-- 呼び先のコードの証明書を自動で作る: 入口は `[x0]`、前向きだけの分岐の上で合流は共通部分(`autoD` の呼び先版) -/
+def autoDC (C : Array I2) : List (List RL) :=
+  let n := C.size - 2
+  let init : Array (Option (List RL)) := (Array.replicate (C.size + 1) none).set! 0 (some [RL.r 0])
+  let fin := (List.range n).foldl (fun acc j =>
+    match acc[j]! with
+    | none => acc
+    | some Dj =>
+      let (out, ts) := match C.getD j I2.ret with
+        | .base i => (Dj ++ wrI i, succs2 j i)
+        | _ => (Dj, [j + 1])
+      ts.foldl (fun acc t =>
+        let t' := min t n
+        match acc[t']! with
+        | none => acc.set! t' (some out)
+        | some d => acc.set! t' (some (interL d out))) acc) init
+  fin.toList.map (fun o => o.getD [])
+
+theorem fcG_auto : calleeChk fcG (autoDC fcG) = true := by decide +kernel
+
+/-- 自動の証明書が、いろいろな形の呼び先(直線・分岐あり・入れ子)で検査を通る -/
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)))) = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1)))) = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2)))) = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2)))) = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0)))) = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5))) (autoDC (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5)))) = true := by decide +kernel
+/-- 2 引数の呼び先は、`x1` を入口で読むので、このコードの検査(入口は `x0` だけ)は通らない -/
+example : calleeChk (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) (autoDC (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1)))) = false := by decide +kernel
+
 end SirZBody
