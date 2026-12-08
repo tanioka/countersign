@@ -135,4 +135,30 @@ theorem fact_bridge
   · simp [eMain, E.arOk, arN]
   · simp [eMain, E.maxVar]
 
+/-- `fact 5` の主の本体の実 asm の項目列: `mov x0, #5 ; bl fact` -/
+def PN : List Item := [.ins (emb (I.movi 0 5)), .ins (FI.call 0)]
+/-- 生存解析の証明書: 呼びの手前で `x0` が生きていて、終わりでも `x0`(返値)が生きている -/
+def DN : List (List RL) := [[], [RL.r 0], [RL.r 0]]
+
+theorem labN : LabOKC PN pN := labOKbC_sound PN pN (by decide +kernel)
+theorem dacN : DAC arN pN DN := dacb_sound arN pN DN (by decide +kernel)
+theorem hD0N : RL.r 0 ∈ DN.getD pN.size [] := by
+  have : pN.size = 2 := pN_size
+  rw [this]; decide
+
+/-- **階乗 `fact 5` の橋(機械の前提も具体化)**: 主の本体の実 asm `PN` と生存解析 `DN` が前提を満たすので、
+入口が `pc = 0` なら、どんな入口の状態からでも `HaltsK (kapPhi …)` で止まり、`x0 = encode (fact 5 の値)`。 -/
+theorem fact_bridge_all (s0 : St) (hs0 : s0.pc = 0) (f0 : FSt) :
+    ∃ g, HaltsK (kapPhi (PhiMR rbodyN μFN) arN) PN
+        { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, pc := 0 } g ∧
+      g.r 0 = encode (sem2 (PhiMR rbodyN μFN) (fun _ => some (0 : Int)) eMain) :=
+  fact_bridge s0 hs0 (by intro k hk; omega) PN labN DN dacN hD0N
+    { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, pc := 0 }
+    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl
+
+end SirZBody
+
+namespace SirZBody
+/-- `fact_bridge_all` の値は実際に 120 -/
+example : sem2 (PhiMR rbodyN μFN) (fun _ => some (0 : Int)) eMain = some 120 := by decide +kernel
 end SirZBody
