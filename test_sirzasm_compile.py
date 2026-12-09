@@ -329,11 +329,14 @@ def main(n=60, seed=1):
         for (_, t, isc, _, b) in items:         # 1 引数の再帰: rec_real_chk の前提(語の範囲 rChk)。尺度 RDA は上で検査済み
             if t[0] == "rcfun" and rar(t) == 1:
                 ex.append("example : rChk arN 1 (%s) = true := by decide +kernel\n" % t[1][1])
+        for (_, t, isc, _, b) in items:         # 2 引数の再帰: rec_real_chk2 の前提(語の範囲 rChk arN2 2)。尺度 RDA 0 1 は上で検査済み
+            if t[0] == "rcfun" and rar(t) == 2:
+                ex.append("example : rChk arN2 2 (%s) = true := by decide +kernel\n" % t[1][1])
         for (_, t, isc, _, b) in items:         # 呼びを含む式: 呼びの後のごみ(x1〜・旗)を読まないこと(生存解析 dacFinalb)
             if t[0] == "ce":
                 ex.append("example : (match (compileS2 novR %d (fun _ => 0) 0 0 %s).mapM toIC with | some p => dacFinalb (fun _ => 2) p | none => false) = true := by decide +kernel\n" % (b, lean_term(t[1])))
         lf = os.path.join(d2 := tempfile.mkdtemp(), "L.lean")
-        open(lf, "w").write("import SirZLoopJ\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
+        open(lf, "w").write("import SirZLoopM\nimport SirZCallW10\nopen SirZAsm SirZF SirZBody\n" + "".join(ex))
         r2 = subprocess.run([LEAN, lf], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=olean))
         lab_n = len(ex); lab_bad = r2.stdout.count("error")
         if lab_bad: print("LabOK の検査が通らない:", r2.stdout[:600], r2.stderr[:300])
