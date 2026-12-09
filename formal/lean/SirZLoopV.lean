@@ -46,7 +46,7 @@ theorem callEnd_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : N
     (Stp : St → Prop) (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
-      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → (∀ u : St, u.stk = s.stk → ¬ Stp u) → Dom f vs →
       ∃ s', StepsS P Stp s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
     (as : List SirZAsm.E) (hl : ∀ a ∈ as, a.lits2) (d f a' : Nat) (har : ar f = as.length)
     (hD : (∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → Dom f (as.map (sem2 Φ ρ)))
@@ -91,7 +91,7 @@ theorem callEnd_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : N
       exact sem2_inR Φ hΦ ρ hρ a (hl a ha)) (by
       intro k hk
       have hk' : k < as.length := by simpa using hk
-      simp [hu1, step2, hu0, List.getElem_map]; exact hr1 k hk') (hD hall)
+      simp [hu1, step2, hu0, List.getElem_map]; exact hr1 k hk') (fun u hu => hns u (hu.trans (by rw [hu1]; simp [step2, hu0k]))) (hD hall)
     have hvall : (as.map (sem2 Φ ρ)).all Option.isSome = true := (all_some_iff2 Φ ρ as).2 hall
     have hcs : callSem (Φ f) (as.map (sem2 Φ ρ)) = Φ f (as.map (sem2 Φ ρ)) := by simp [callSem, hvall]
     have u2pc : u2.pc = a' + (tailIL nov base d as).size + 1 := by rw [p2, u1lr]
@@ -184,7 +184,7 @@ theorem call1_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat
     (Stp : St → Prop) (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
-      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → (∀ u : St, u.stk = s.stk → ¬ Stp u) → Dom f vs →
       ∃ s', StepsS P Stp s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
     (f : Nat) (x : SirZAsm.E) (a d : Nat) (har : ar f = 1) (hx : x.lits2) (ih : CompOkS nov Φ Dom Stp ρ base tgt P x a d) :
     CompOkS nov Φ Dom Stp ρ base tgt P (.call1 f x) a d := by
@@ -391,7 +391,7 @@ theorem call2_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat
     (Stp : St → Prop) (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
-      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → (∀ u : St, u.stk = s.stk → ¬ Stp u) → Dom f vs →
       ∃ s', StepsS P Stp s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
     (f : Nat) (x y : SirZAsm.E) (a d : Nat) (har : ar f = 2) (hx : x.lits2) (hy : y.lits2)
     (ihx : CompOkS nov Φ Dom Stp ρ base tgt P x a d) (ihy : ∀ a', CompOkS nov Φ Dom Stp ρ base tgt P y a' (d + 1)) :
@@ -434,7 +434,7 @@ theorem compileS2_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ :
     (Stp : St → Prop) (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
-      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → (∀ u : St, u.stk = s.stk → ¬ Stp u) → Dom f vs →
       ∃ s', StepsS P Stp s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) :
     ∀ (e : SirZAsm.E), e.lits2 → e.arOk ar → e.maxVar ≤ base → ∀ a d, CompOkS nov Φ Dom Stp ρ base tgt P e a d := by
   intro e
@@ -496,5 +496,199 @@ theorem compileS2_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ :
         (ihx hl.1 har.2.1 (by simp only [E.maxVar] at hv; omega) a d)
         (fun a' => ihy hl.2 har.2.2 (by simp only [E.maxVar] at hv; omega) a' (d + 1))
 
+theorem args2L_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (Stp : St → Prop) (ρ : Nat → Option Int) (base : Nat) (tgt : Nat → Nat) (P : Array I2) :
+    ∀ (as : List SirZAsm.E), (∀ x ∈ as, ∀ a d, CompOkS nov Φ Dom Stp ρ base tgt P x a d) → (∀ x ∈ as, Term Φ Dom ρ x) →
+    ∀ (a d : Nat) (s : St), s.pc = a → (∀ u : St, u.stk = s.stk → ¬ Stp u) → (∀ k < base, s.m k = encode (ρ k)) →
+      (∀ k x, (argsCodeL nov base tgt a d as)[k]? = some x → P[a + k]? = some x) →
+      ∃ s', StepsS P Stp s s' ∧ s'.pc = a + (argsCodeL nov base tgt a d as).size ∧
+        (∀ i (h : i < as.length), lateN as[i] = none → s'.m (base + d + i) = encode (sem2 Φ ρ as[i])) ∧
+        (∀ j < base + d, s'.m j = s.m j) ∧ s'.stk = s.stk := by
+  intro as
+  induction as with
+  | nil =>
+      intro _ _ a d s hs _ _ _
+      exact ⟨s, StepsS.refl _, by simp [argsCodeL, hs], by simp, by simp, rfl⟩
+  | cons x xs ih =>
+      intro hc ht a d s hs hns hm hG
+      have hG0 : ∀ k y, (argCode nov base tgt a d x ++
+          argsCodeL nov base tgt (a + (argCode nov base tgt a d x).size) (d + 1) xs)[k]? = some y → P[a + k]? = some y := by
+        simpa [argsCodeL] using hG
+      obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_ok_deep nov Φ Dom Stp ρ base tgt P x a d (hc x (by simp) a d) s hs hns hm
+        (place_left hG0) (ht x (by simp))
+      obtain ⟨s3, h3, p3, n3, m3, k3⟩ := ih (fun y hy => hc y (by simp [hy])) (fun y hy => ht y (by simp [hy]))
+        (a + (argCode nov base tgt a d x).size) (d + 1) s1 p1 (fun u hu => hns u (hu.trans k1)) (by
+          intro k hk; rw [m1 k (by omega)]; exact hm k hk)
+        (by simpa [Nat.add_assoc] using place_right hG0)
+      refine ⟨s3, h1.trans h3, ?_, ?_, ?_, ?_⟩
+      · rw [p3]; simp [argsCodeL]; omega
+      · intro i hi hn
+        cases i with
+        | zero =>
+            simp only [Nat.add_zero]
+            rw [m3 (base + d) (by omega)]; exact hs1 (by simpa using hn)
+        | succ i =>
+            have := n3 i (by simpa using hi) (by simpa using hn)
+            have e : base + d + (i + 1) = base + (d + 1) + i := by omega
+            rw [e, this]; simp
+      · intro j hj; rw [m3 j (by omega)]; exact m1 j hj
+      · rw [k3]; exact k1
+
+theorem loop_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (Stp : St → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov1 : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (tgt ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → (∀ u : St, u.stk = s.stk → ¬ Stp u) → Dom f vs →
+      ∃ s', StepsS P Stp s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (c : Cn) (v : SirZAsm.E) (as : List SirZAsm.E)
+    (hc : c.lits) (hcv : c.maxVar ≤ as.length)
+    (hv : v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ as.length) (has : ∀ x ∈ as, x.lits2 ∧ x.arOk ar ∧ x.maxVar ≤ as.length)
+    (a0 : Nat) (hG : ∀ k x, (loopCode nov tgt c v as a0)[k]? = some x → P[a0 + k]? = some x) :
+    ∀ k (ρ : Nat → Option Int), (∀ j, InR (ρ j)) → (∀ j, ∃ z, ρ j = some z) → ∀ (s : St),
+      LDom Φ Dom c v as k ρ → s.pc = a0 → (∀ u : St, u.stk = s.stk → ¬ Stp u) → (∀ j < as.length, s.m j = encode (ρ j)) →
+      ∃ s', StepsS P Stp s s' ∧ s'.pc = a0 + (loopCode nov tgt c v as a0).size ∧
+        s'.r 0 = encode (LΦ Φ c v as k ρ) ∧ s'.stk = s.stk := by
+  intro k
+  induction k with
+  | zero => intro ρ _ _ s hD; exact absurd hD (by simp [LDom])
+  | succ k ih =>
+      intro ρ hρ hvs s hD hs hns hm
+      obtain ⟨V, hV⟩ : ∃ V, V = lpV nov tgt c v as.length a0 := ⟨_, rfl⟩
+      obtain ⟨A, hA⟩ : ∃ A, A = argsCodeL nov as.length tgt (a0 + lpFo nov tgt c v as.length a0) 0 as := ⟨_, rfl⟩
+      obtain ⟨St', hSt⟩ : ∃ St', St' = stTail nov as.length 0 as (a0 + lpFo nov tgt c v as.length a0 + A.size) a0 := ⟨_, rfl⟩
+      have hCs : (compileC nov as.length 0 (lpFo nov tgt c v as.length a0) c).size = (compileC nov as.length 0 0 c).size :=
+        compileC_size nov as.length c 0 _ 0
+      have hFo : lpFo nov tgt c v as.length a0 = (compileC nov as.length 0 0 c).size + V.size + 1 := by
+        rw [hV]; rfl
+      have hlc : loopCode nov tgt c v as a0 =
+          ((compileC nov as.length 0 (lpFo nov tgt c v as.length a0) c).map I2.base ++ V) ++
+            #[I2.base (I.b ((A ++ St').size + 1))] ++ (A ++ St') := by
+        simp only [loopCode, lpT, loopT, hV, hA, hSt]
+      have hVs : V = compileS2 nov as.length tgt (a0 + (compileC nov as.length 0 0 c).size) 0 v := by rw [hV]; rfl
+      rw [hlc] at hG
+      have hG1 := place_left hG
+      have hG2 := place_left hG1
+      have hGC := place_left hG2
+      have hGV : ∀ k x, V[k]? = some x → P[(a0 + ((compileC nov as.length 0 (lpFo nov tgt c v as.length a0) c).map I2.base).size) + k]? = some x :=
+        place_right hG2
+      have hGJ := place_right hG1
+      have hGT := place_right hG
+      -- 条件
+      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov hnov1 ρ hρ hvs as.length c 0 (lpFo nov tgt c v as.length a0)
+        { s with pc := 0 } hc hcv rfl (by intro j hj; exact hm j hj) (by rw [hCs, hFo]; omega)
+      have hCe := embed_atS hns hC P a0 hs hGC
+      have hCmm : ∀ j < as.length, s1.m j = s.m j := fun j hj => by simpa using hcm j (by omega)
+      have hCstk := Steps.ls_eq hC
+      have hns1 : ∀ u : St, u.stk = s1.stk → ¬ Stp u := fun u hu => hns u (hu.trans hCstk.2)
+      by_cases hct' : ctruth ρ c = true
+      · -- 条件が成り立つ: 値 `v`
+        have hpc1 : ({ s1 with pc := s1.pc + a0 } : St).pc = a0 + (compileC nov as.length 0 0 c).size := by
+          simp [hct hct', hCs]; omega
+        have hcomp := compileS2_ok_deep nov Φ Dom hΦ hnov Stp ρ hρ hvs as.length tgt ar P hcall v hv.1 hv.2.1 hv.2.2
+          (a0 + (compileC nov as.length 0 0 c).size) 0
+        obtain ⟨s2, h2, p2, r2, _, k2⟩ := hcomp { s1 with pc := s1.pc + a0 } hpc1 hns1
+          (by intro j hj; show s1.m j = _; rw [hCmm j hj]; exact hm j hj)
+          (by
+            intro k x hk
+            rw [← hVs] at hk
+            have := hGV k x hk
+            simpa [hCs, Nat.add_assoc] using this)
+          ((hD.1 hct'))
+        rw [← hVs] at p2
+        have hJpos : s2.pc = a0 + ((compileC nov as.length 0 (lpFo nov tgt c v as.length a0) c).map I2.base ++ V).size := by
+          rw [p2]; simp [hCs]; omega
+        have g3 : StepsS P Stp s2 (step (I.b ((A ++ St').size + 1)) s2) :=
+          StepsS.go' (hns _ (k2.trans hCstk.2)) (I2.base (I.b ((A ++ St').size + 1))) _ hJpos (by simpa using hGJ 0 _ (by simp)) (StepsS.refl _)
+        refine ⟨_, ((hCe.trans h2).trans g3), ?_, ?_, ?_⟩
+        · rw [hlc]; simp [step, hJpos, hCs]; omega
+        · simp [step, r2, LΦ, hct']
+        · simp [step]; rw [k2]; simp [hCstk.2]
+      · have hcf' : ctruth ρ c = false := by simpa using hct'
+        have hpc1 : ({ s1 with pc := s1.pc + a0 } : St).pc = a0 + lpFo nov tgt c v as.length a0 := by
+          simp [hcf hcf']; omega
+        have hFo' : a0 + ((compileC nov as.length 0 (lpFo nov tgt c v as.length a0) c).map I2.base ++ V ++
+            #[I2.base (I.b ((A ++ St').size + 1))]).size = a0 + lpFo nov tgt c v as.length a0 := by
+          simp only [Array.size_append, Array.size_map, Array.size_singleton, hCs]; omega
+        have hGT' : ∀ k x, (A ++ St')[k]? = some x → P[(a0 + lpFo nov tgt c v as.length a0) + k]? = some x := by
+          intro k x hk; have := hGT k x hk; rw [hFo'] at this; exact this
+        have hGA := place_left hGT'
+        have hGS := place_right hGT'
+        have hGS' : ∀ k x, ((stI nov as.length 0 as).map I2.base ++ #[I2.bk (a0 + lpFo nov tgt c v as.length a0 + A.size + (stI nov as.length 0 as).size - a0), I2.base (I.movz 0)])[k]? = some x →
+            P[(a0 + lpFo nov tgt c v as.length a0 + A.size) + k]? = some x := by
+          have := hGS; rw [hSt] at this; unfold stTail at this; exact this
+        have hGI := place_left hGS'
+        have hGB := place_right hGS'
+        have hcompA : ∀ x ∈ as, ∀ a d, CompOkS nov Φ Dom Stp ρ as.length tgt P x a d := fun x hx =>
+          compileS2_ok_deep nov Φ Dom hΦ hnov Stp ρ hρ hvs as.length tgt ar P hcall x (has x hx).1 (has x hx).2.1 (has x hx).2.2
+        have hDt := hD.2 hcf'
+        obtain ⟨s3, h3, p3, m3, n3, k3⟩ := args2L_ok_deep nov Φ Dom Stp ρ as.length tgt P as hcompA hDt.1
+          (a0 + lpFo nov tgt c v as.length a0) 0 { s1 with pc := s1.pc + a0 } hpc1 hns1
+          (by intro j hj; show s1.m j = _; rw [hCmm j hj]; exact hm j hj)
+          (by rw [← hA]; exact hGA)
+        rw [← hA] at p3
+        obtain ⟨s4, h4, k4, hall4, hnone4⟩ := stI_ok nov Φ hΦ hnov ρ hρ hvs as.length as (fun x hx => (has x hx).1) 0
+          { s3 with pc := 0 } rfl (by intro j hj hn; exact m3 j hj hn)
+        have hs3stk : s3.stk = s.stk := by rw [k3]; exact hCstk.2
+        have h4e := embed_atS (fun u hu => hns u (hu.trans hs3stk)) h4 P (a0 + lpFo nov tgt c v as.length a0 + A.size) p3 hGI
+        have hs4stk : s4.stk = s3.stk := k4
+        by_cases hall : ∀ x ∈ as, ∃ z, sem2 Φ ρ x = some z
+        · obtain ⟨hp4, hm4⟩ := hall4 hall
+          have hbk : ({ s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) } : St).pc =
+              (a0 + lpFo nov tgt c v as.length a0 + A.size) + (stI nov as.length 0 as).size := by
+            simp [hp4]; omega
+          obtain ⟨s5, hs5⟩ : ∃ s5, s5 = step2 (I2.bk (a0 + lpFo nov tgt c v as.length a0 + A.size + (stI nov as.length 0 as).size - a0))
+              { s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) } := ⟨_, rfl⟩
+          have g5 : StepsS P Stp { s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) } s5 := by
+            rw [hs5]
+            exact StepsS.go' (hns _ (hs4stk.trans hs3stk)) _ _ hbk (by simpa using hGB 0 (I2.bk (a0 + lpFo nov tgt c v as.length a0 + A.size + (stI nov as.length 0 as).size - a0)) (by simp)) (StepsS.refl _)
+          have hvsIn : ∀ v' ∈ as.map (sem2 Φ ρ), InR v' := by
+            intro v' hv'; obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hv'
+            exact sem2_inR Φ hΦ ρ hρ x (has x hx).1
+          have hvsAll : ∀ v' ∈ as.map (sem2 Φ ρ), ∃ z, v' = some z := by
+            intro v' hv'; obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hv'
+            exact hall x hx
+          obtain ⟨s6, h6, p6, r6, k6⟩ := ih (envOf (as.map (sem2 Φ ρ))) (envOf_inR_gen _ hvsIn) (envOf_some _) s5
+            ((hDt.2 hall))
+            (by
+              rw [hs5]; simp [step2]
+              have : a0 + lpFo nov tgt c v as.length a0 + A.size + (stI nov as.length 0 as).size -
+                  (a0 + lpFo nov tgt c v as.length a0 + A.size + (stI nov as.length 0 as).size - a0) = a0 := by
+                omega
+              rw [hp4]; omega)
+            (fun u hu => hns u (hu.trans (by rw [hs5]; simp [step2, hs4stk, hs3stk])))
+            (by
+              intro j hj
+              have hjl : j < (as.map (sem2 Φ ρ)).length := by simpa using hj
+              rw [envOf_eq _ hvsAll j hjl]
+              rw [hs5]; simp [step2]
+              simpa [List.getElem_map] using hm4 j hj)
+          have hvall : (as.map (sem2 Φ ρ)).all Option.isSome = true := (all_some_iff2 Φ ρ as).2 hall
+          refine ⟨s6, ((hCe.trans h3).trans (h4e.trans (g5.trans h6))), ?_, ?_, ?_⟩
+          · exact p6
+          · rw [r6]; simp [LΦ, hcf', callSem, hvall]
+          · rw [k6, hs5]; simp [step2, hs3stk, hs4stk]
+        · have hex : ∃ x ∈ as, sem2 Φ ρ x = none := Classical.byContradiction (fun hn => hall (fun x hx => by
+            cases h : sem2 Φ ρ x with
+            | none => exact absurd ⟨x, hx, h⟩ hn
+            | some z => exact ⟨z, rfl⟩))
+          have hp4 := hnone4 hex
+          have hmz : ({ s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) } : St).pc =
+              (a0 + lpFo nov tgt c v as.length a0 + A.size) + (stI nov as.length 0 as).size + 1 := by
+            simp [hp4]; omega
+          have hb1 : (a0 + lpFo nov tgt c v as.length a0 + A.size) + (stI nov as.length 0 as).size + 1 =
+              (a0 + lpFo nov tgt c v as.length a0 + A.size) + ((stI nov as.length 0 as).map I2.base).size + 1 := by simp
+          have g5 : StepsS P Stp { s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) }
+              (step (I.movz 0) { s4 with pc := s4.pc + (a0 + lpFo nov tgt c v as.length a0 + A.size) }) :=
+            StepsS.go' (hns _ (hs4stk.trans hs3stk)) (I2.base (I.movz 0)) _ hmz (by
+              have := hGB 1 (I2.base (I.movz 0)) (by simp)
+              simpa [hb1, Nat.add_assoc] using this) (StepsS.refl _)
+          have hnall : ¬ (as.map (sem2 Φ ρ)).all Option.isSome = true := fun h => hall ((all_some_iff2 Φ ρ as).1 h)
+          refine ⟨_, ((hCe.trans h3).trans (h4e.trans g5)), ?_, ?_, ?_⟩
+          · rw [hlc]; simp [step, hp4, hSt, stTail_size, hCs]; omega
+          · simp [step, St.set, LΦ, hcf', callSem, hnall, encode]
+          · simp [step, St.set, hs4stk, hs3stk]
+
 end SirZBody
-#print axioms SirZBody.compileS2_ok_deep
+#print axioms SirZBody.loop_ok_deep
