@@ -122,6 +122,11 @@ LPFUNS = [
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.call2 0 (E.var 0) (E.var 1)]", 2, "f : p q ? p + q\n", 2),
 ]
 
+# 呼び先が入れ子の関数(自分の本体の中で別の関数を呼ぶ)。実機の例 SirZLoopZ の外側の呼び先 `cOutR`(呼びは h = id 0)。(式, 引数の個数, 先に置く定義)
+NFUNS = [
+    ("\t(p) : (h p) + 1\n", "E.op .add (E.call1 0 (E.var 0)) (E.lit 1)", 1, "h : p ? p + 1\n"),
+]
+
 HEAD = r'''import SirZAsm
 open SirZAsm
 def shc : Cond → String
@@ -284,19 +289,20 @@ def main(n=60, seed=1):
     skipped = 0
     if not os.environ.get("SIRZ_OLEAN"): RCF = []
     else: RCF = RCFUNS
-    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [("lpfun", x) for x in (LPFUNS if os.environ.get("SIRZ_OLEAN") else [])]:
+    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [("lpfun", x) for x in (LPFUNS if os.environ.get("SIRZ_OLEAN") else [])] + [("nfun", x) for x in NFUNS]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
             elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%sg %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
+            elif t[0] == "nfun": want, base = asm_body(None, rsrc="%sg : p ? %s\ng 5\n" % (t[1][3], "(h p) + 1"), rar=t[1][2])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
         except AsmErrorLike: skipped += 1; continue
         pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
-        items.append(("ループ形の関数 " + t[1][0] if t[0] == "lpfun" else "再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
+        items.append(("入れ子の呼び先の関数 " + t[1][1] if t[0] == "nfun" else "ループ形の関数 " + t[1][0] if t[0] == "lpfun" else "再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZAsm.olean"), os.path.join(HERE, "formal/lean/SirZAsm.lean")], check=True, capture_output=True, env=env)
@@ -307,6 +313,7 @@ def main(n=60, seed=1):
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
             else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
+            else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 %s))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
             else "#eval outc (fcodeG %d (compileR2 novR %d (fun _ => 0) 0 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
@@ -320,6 +327,7 @@ def main(n=60, seed=1):
         ex = []
         for (_, t, isc, _, b), P in zip(items, pitems):
             if P is None: continue
+            if t[0] == "nfun": continue
             if t[0] == "lpfun":                                  # ループ形: LC の列にして labOKbL(後ろ向き分岐は `.bL`)と fwdbL
                 lc = "toLCs (fun a => a / 10) %d (loopCode novR (fun f => 10 * f) %s %s %s %d)" % (1 + t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4])
                 ex.append("example : (match %s with | some q => labOKbL (%s : List Item) q | none => false) = true := by decide +kernel\n" % (lc, "[.lab 1, " + P[1:]))   # ループの頭の .L1 は仮引数の str の直後(本体の外)にあるので足す
