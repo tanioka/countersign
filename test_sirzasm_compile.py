@@ -313,7 +313,7 @@ def main(n=60, seed=1):
             else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
             else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
-            else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 %s))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
+            else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 (%s)))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
             else "#eval outc (fcodeG %d (compileR2 novR %d (fun _ => 0) 0 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
