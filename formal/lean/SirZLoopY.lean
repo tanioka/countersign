@@ -117,6 +117,7 @@ theorem enc_dec_eq (a b : Int) (ha1 : -1000 ≤ a) (ha2 : a ≤ 1000) (hb1 : -10
 theorem enc_dec_niche (a : Int) (h1 : -1000 ≤ a) (h2 : a ≤ 1000) : decide (encode (some a) = NICHE) = false := by
   simp [enc_ne_niche a h1 h2]
 
+-- BEGIN FR (formal/lean/gen_fr.py が `def itemsR` から生成する。手で直さない)
 def FR : Nat → Int → St → Prop
   | 2, x, c => (0 ≤ x ∧ x ≤ 1000 ∧ c.m 0 = encode (some (x)))
   | 3, x, c => (0 ≤ x ∧ x ≤ 1000 ∧ c.m 0 = encode (some (x)) ∧ c.r 9 = encode (some (x)))
@@ -619,6 +620,7 @@ theorem qs_50 (c : St) (x : Int) (hk : c.pc = 50) (h : FR 50 x c) : ∃ x', FR (
 theorem qs_52 (c : St) (x : Int) (hk : c.pc = 52) (h : FR 52 x c) : ∃ x', FR (step (I.movz 0) c).pc x' (step (I.movz 0) c) := by
   have h' : False := by simpa [FR] using h
   exact h'.elim
+-- END FR
 
 def bodyR : Array I2 := loopCode novR0 tgtR cR vR [asR0] (0 + 1 + 1)
 def P2R : Array I2 := fcodeG 1 bodyR

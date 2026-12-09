@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""SirZLoopY.lean の表 FR と各命令の保存の補題を、同じファイルの `def itemsR`(Python が出した命令列)から生成する。
+  python3 formal/lean/gen_fr.py --check   … BEGIN FR〜END FR が生成物と一致するか(CI 用)
+  python3 formal/lean/gen_fr.py --write   … その区間を作り直す
+生成物が間違っていても Lean の補題が通らないので信頼は要らない。手で直した食い違いを --check が検出する。"""
+import sys,io,contextlib,re,os
+LF=os.environ.get('GEN_FR_LEAN') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'SirZLoopY.lean')
+SYM = 'import re,sys,json\n_m=re.search(r\'def itemsR[^\\n]*:= \\[\\.lab 1\\] \\+\\+ (\\[.*\\])\\n\',open(LF).read())\ntxt=_m.group(1).strip()[1:-1]\n# split items at top-level commas\nitems=[];depth=0;cur=\'\'\nfor ch in txt:\n    if ch==\'(\' : depth+=1\n    if ch==\')\' : depth-=1\n    if ch==\',\' and depth==0:\n        items.append(cur.strip());cur=\'\'\n    else: cur+=ch\nitems.append(cur.strip())\n# build instruction list with labels\nins=[];labs={}\nfor it in items:\n    if it.startswith(\'.lab\'):\n        labs[int(it.split()[1])]=len(ins)\n    else: ins.append(it)\nprint(len(ins),labs,file=sys.stderr)\ndef parse(it):\n    m=re.match(r\'\\.ins \\(emb \\(I\\.(\\w+)([^)]*)\\)\\)$\',it)\n    if m: return (m.group(1),m.group(2).split())\n    m=re.match(r\'\\.ins \\(FI\\.call (\\d+)\\)\',it)\n    if m: return (\'call\',[m.group(1)])\n    m=re.match(r\'\\.bcL \\(embC \\.(\\w+)\\) (\\d+)\',it)\n    if m: return (\'bc\',[m.group(1),int(m.group(2))])\n    m=re.match(r\'\\.bL (\\d+)\',it)\n    if m: return (\'bL\',[int(m.group(1))])\n    raise Exception(it)\nP=[parse(i) for i in ins]\nA=2\nfor k,p in enumerate(P): print(A+k,p)\nprint({k:A+v for k,v in labs.items()})\n\n# ---- symbolic execution ----\ndef aff(v):\n    a,b=v\n    if a==0: return f"({b}:Int)"\n    s="x" if a==1 else f"{a} * x"\n    if b>0: s+=f" + {b}"\n    elif b<0: s+=f" - {-b}"\n    return s\ndef pyaff(v):\n    a,b=v; return f"({a}*x+{b})"\nclass S:\n    def __init__(s):\n        s.r={}; s.m={0:(\'E\',1,0)}; s.z=None; s.n=None; s.v=None; s.lo=0; s.hi=1000\n    def copy(s):\n        t=S(); t.r=dict(s.r); t.m=dict(s.m); t.z=s.z;t.n=s.n;t.v=s.v;t.lo=s.lo;t.hi=s.hi; return t\ndef val(s,e):  # e is python expr string over x, or bool\n    if isinstance(e,bool): return e\n    vs={eval(e,{\'x\':xx}) for xx in range(s.lo,s.hi+1)}\n    return vs.pop() if len(vs)==1 else None\ndef flagexpr(a,b,kind):\n    # a,b are (\'E\',coef,const)\n    d=(a[1]-b[1],a[2]-b[2])\n    if kind==\'z\': return (f"({pyaff((a[1],a[2]))}=={pyaff((b[1],b[2]))})", f"decide (({aff((a[1],a[2]))}) = ({aff((b[1],b[2]))}))")\n    if kind==\'n\': return (f"({pyaff(d)}<0)", f"decide (({aff(d)}) < 0)")\ndef setflags_sub(s,a,b):\n    if a is None or b is None or a[0]==\'U\' or b[0]==\'U\': s.z=s.n=s.v=None; return\n    if a[0]==\'N\' and b[0]==\'N\': s.z=(True,\'true\'); s.n=None; s.v=None; return\n    if a[0]==\'N\' or b[0]==\'N\': s.z=(False,\'false\'); s.n=None; s.v=None; return\n    z=flagexpr(a,b,\'z\'); n=flagexpr(a,b,\'n\')\n    s.z=z; s.n=n; s.v=(False,\'false\')\ndef flag_lean(s,f):\n    if f is None: return None\n    pyv,lean=f\n    c=val(s,pyv) if not isinstance(pyv,bool) else pyv\n    if c is True: return \'true\'\n    if c is False: return \'false\'\n    return lean\ndef condval(s,cd):\n    def fv(f):\n        if f is None: return None\n        pyv,_=f\n        return val(s,pyv) if not isinstance(pyv,bool) else pyv\n    z=fv(s.z); n=fv(s.n); v=fv(s.v)\n    if cd==\'eq\': return z\n    if cd==\'ne\': return None if z is None else (not z)\n    if cd==\'gt\':\n        if z is None or n is None or v is None: return None\n        return (not z) and (n==v)\n    raise Exception(cd)\ndef facts(s):\n    out=[f"{s.lo} ≤ x", f"x ≤ {s.hi}"]\n    for k in sorted(s.m):\n        v=s.m[k]\n        if v and v[0]==\'E\': out.append(f"c.m {k} = encode (some ({aff(v[1:])}))")\n    for d in sorted(s.r):\n        v=s.r[d]\n        if v is None: continue\n        if v[0]==\'E\': out.append(f"c.r {d} = encode (some ({aff(v[1:])}))")\n        elif v[0]==\'N\': out.append(f"c.r {d} = NICHE")\n    for nm,f in ((\'z\',s.z),(\'n\',s.n),(\'v\',s.v)):\n        l=flag_lean(s,f)\n        if l: out.append(f"c.{nm} = {l}")\n    return out\nFACT={}   # pc -> facts list\ndef run(pc,s,depth=0):\n    while True:\n        if pc>=A+len(P):  # end\n            FACT.setdefault(pc,facts(s)) if False else None\n            FACT[pc]=[]  # True\n            return\n        if pc in FACT and FACT[pc]!=facts(s):\n            # merge point: require same facts\n            if FACT[pc]!=facts(s): print("MERGE MISMATCH",pc,FACT[pc],facts(s),file=sys.stderr)\n            return\n        FACT[pc]=facts(s)\n        op,a=P[pc-A]\n        if op==\'ldr\': s.r[int(a[0])]=s.m.get(int(a[1]))\n        elif op==\'movi\': s.r[int(a[0])]=(\'E\',0,int(a[1]))\n        elif op==\'mov\': s.r[int(a[0])]=s.r.get(int(a[1]))\n        elif op==\'movz\': s.r[int(a[0])]=(\'N\',)\n        elif op==\'cmpR\': setflags_sub(s,s.r.get(int(a[0])),s.r.get(int(a[1])))\n        elif op in(\'subs\',\'adds\'):\n            va,vb=s.r.get(int(a[1])),s.r.get(int(a[2]))\n            if op==\'subs\':\n                res=(\'E\',va[1]-vb[1],va[2]-vb[2])\n            else: res=(\'E\',va[1]+vb[1],va[2]+vb[2])\n            # flags: z = (res==0), n=(res<0), v=false\n            r=(res[1],res[2])\n            s.z=(f"({pyaff(r)}==0)",f"decide (({aff(r)}) = 0)"); s.n=(f"({pyaff(r)}<0)",f"decide (({aff(r)}) < 0)"); s.v=(False,\'false\')\n            s.r[int(a[0])]=res\n        elif op==\'csel\':\n            d,ra,rb,cd=int(a[0]),int(a[1]),int(a[2]),a[3]\n            assert cd==\'Cond.vs\'\n            vv=None if s.v is None else (s.v[0] if isinstance(s.v[0],bool) else val(s,s.v[0]))\n            assert vv is False\n            s.r[d]=s.r.get(rb)\n        elif op==\'str\': s.m[int(a[1])]=s.r.get(int(a[0]))\n        elif op==\'call\':\n            s.r={0:(\'E\',0,0)}; s.z=s.n=s.v=None\n            # memory facts stay\n        elif op==\'bL\':\n            if a[0]==1:\n                return\n            pc=A+labs[a[0]]; continue\n        elif op==\'bc\':\n            cd,lab=a; tgt=A+labs[lab]\n            cv=condval(s,cd)\n            if cv is None:\n                # fork on x\n                t=s.copy(); f=s\n                # find split: evaluate cond per x\n                xs=range(s.lo,s.hi+1)\n                tx=[xx for xx in xs if True]\n                # compute truth per x by re-evaluating flags\n                def truth(xx):\n                    def fv(f_): return None if f_ is None else (f_[0] if isinstance(f_[0],bool) else eval(f_[0],{\'x\':xx}))\n                    z,n,v=fv(s.z),fv(s.n),fv(s.v)\n                    return {\'eq\':z,\'ne\':not z,\'gt\':(not z) and (n==v)}[cd]\n                tr=[xx for xx in xs if truth(xx)]; fa=[xx for xx in xs if not truth(xx)]\n                assert tr and fa and tr==list(range(tr[0],tr[-1]+1)) and fa==list(range(fa[0],fa[-1]+1))\n                t.lo,t.hi=tr[0],tr[-1]; f.lo,f.hi=fa[0],fa[-1]\n                run(tgt,t,depth+1)\n                pc+=1; continue\n            elif cv: pc=tgt; continue\n            else: pc+=1; continue\n        else: raise Exception(op)\n        pc+=1\ns0=S(); s0.m={0:(\'E\',1,0)}\nrun(A,s0)\nfor pc in range(A,A+len(P)+1):\n    print(pc, FACT.get(pc,\'UNREACHABLE\'))\n'
+import sys,io,contextlib
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    exec(SYM)
+n=len(P)
+def lean_instr(k):
+    op,a=P[k-A]
+    if op in('ldr','mov','cmpR','str'): return f"I.{op} {a[0]} {a[1]}"
+    if op=='movi': return f"I.movi {a[0]} ({a[1]})"
+    if op=='movz': return f"I.movz {a[0]}"
+    if op in('subs','adds'): return f"I.{op} {a[0]} {a[1]} {a[2]}"
+    if op=='csel': return f"I.csel {a[0]} {a[1]} {a[2]} Cond.vs"
+    if op=='bc':
+        tgt=A+labs[a[1]]; return f"I.bc Cond.{a[0]} {tgt-k}"
+    if op=='bL':
+        tgt=A+labs[a[0]]; return f"I.b {tgt-k}"
+    raise Exception(op)
+def fr_def_line(k):
+    f=FACT.get(k)
+    if f is None: return "False"
+    if f==[]: return "True"
+    return "(" + " ∧ ".join(f) + ")"
+def nflat(k):
+    f=FACT.get(k)
+    return None if f is None else len(f)
+out=[]
+out.append("def FR : Nat → Int → St → Prop")
+for k in range(A,A+n+1):
+    out.append(f"  | {k}, x, c => {fr_def_line(k)}")
+out.append("  | _, _, _ => True")
+FRDEF="\n".join(out)
+HYPS=lambda m: ", ".join(f"h{i}" for i in range(m))
+SIMP="(first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, {h}, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))))"
+def lemma(k):
+    op,a=P[k-A]
+    X=lean_instr(k)
+    f=FACT.get(k); m=0 if f is None else len(f)
+    s=[f"theorem qs_{k} (c : St) (x : Int) (hk : c.pc = {k}) (h : FR {k} x c) : ∃ x', FR (step ({X}) c).pc x' (step ({X}) c) := by"]
+    if f is None:
+        s.append("  have h' : False := by simpa [FR] using h"); s.append("  exact h'.elim"); return "\n".join(s)
+    pat="⟨"+", ".join(f"h{i}" for i in range(m))+"⟩" if m>1 else "h0"
+    if m==0: pat="_"
+    if op!='bc':
+        if op=='bL':
+            tgt=A+labs[a[0]]
+            nxt=tgt
+        else: nxt=k+1
+        s.append("  refine ⟨x, ?_⟩")
+        s.append(f"  have e : (step ({X}) c).pc = {nxt} := by simp [step, hk]; try omega")
+        s.append("  rw [e]")
+        g=FACT.get(nxt)
+        if g is not None and len(g)==0:
+            s.append("  simp only [FR]"); return "\n".join(s)
+        s.append("  simp only [FR] at h ⊢")
+        s.append(f"  obtain {pat} := h")
+        if g is None:
+            s.append("  exfalso; sorry"); return "\n".join(s)
+        if len(g)==0: s.append("  trivial"); return "\n".join(s)
+        s.append("  refine ⟨"+", ".join("?_" for _ in g)+"⟩" if len(g)>1 else "  refine ?_")
+        s.append("  all_goals "+SIMP.format(h=HYPS(m)))
+        return "\n".join(s)
+    cd,lab=a; tgt=A+labs[lab]
+    s.append("  simp only [FR] at h")
+    s.append(f"  obtain {pat} := h")
+    s.append(f"  by_cases hc : Cond.{cd}.holds c = true")
+    for taken in (True,False):
+        nxt=tgt if taken else k+1
+        g=FACT.get(nxt)
+        s.append("  · " if taken else "  · ")
+        ind="    "
+        if g is None:
+            s[-1]+="exfalso"
+            s.append(ind+"simp (disch := omega) [Cond.holds, "+HYPS(m)+"] at hc"+("" if not taken else ""))
+            s.append(ind+"try omega")
+            continue
+        # feasible
+        s[-1]+="refine ⟨x, ?_⟩"
+        s.append(ind+"have hca := hc")
+        s.append(ind+"try simp (disch := omega) [Cond.holds, "+HYPS(m)+"] at hca")
+        if taken:
+            s.append(ind+f"have e : (step ({X}) c).pc = {tgt} := by simp [step, hc, hk]; try omega")
+        else:
+            s.append(ind+f"have e : (step ({X}) c).pc = {k+1} := by simp [step, hc, hk]")
+        s.append(ind+"rw [e]")
+        s.append(ind+"simp only [FR]")
+        if len(g)==0: s.append(ind+"trivial"); continue
+        s.append(ind+"refine ⟨"+", ".join("?_" for _ in g)+"⟩" if len(g)>1 else ind+"refine ?_")
+        s.append(ind+"all_goals "+SIMP.format(h=HYPS(m)+", hc, hca"))
+    return "\n".join(s)
+lems=[]
+for k in range(A,A+n):
+    op,a=P[k-A]
+    if op=='call' or (op=='bL' and a[0]==1): continue
+    lems.append(lemma(k))
+BLOCK=FRDEF+"\n\n"+"\n\n".join(lems)
+
+if __name__=='__main__':
+    src=open(LF).read()
+    i=src.index('-- BEGIN FR'); i=src.index('\n',i)+1; j=src.index('-- END FR\n')
+    want=BLOCK.rstrip('\n')+'\n'
+    if '--write' in sys.argv:
+        open(LF,'w').write(src[:i]+want+src[j:]); print('written')
+    elif src[i:j]!=want:
+        print('FR の区間が生成物と違う: --write で作り直す'); sys.exit(1)
+    else:
+        print('FR 一致', len(P), '命令')
