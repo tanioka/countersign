@@ -260,6 +260,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             elif op == "bl": its.append(".ins (FI.call %d)" % CALLEE_IDS.get(rest.strip(), 0))   # 呼び先の番号 = 定義順(g 以外)
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
         LAST_ITEMS = "[" + ", ".join(its) + "]"
+        ALL_ITEMS.add(LAST_ITEMS)
         if os.environ.get("SIRZ_DUMP"): open("/tmp/items_%d_%d.txt" % (len(its), len(rsrc or "")), "w").write(LAST_ITEMS)
     if cfull: out = out_all
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
@@ -362,10 +363,20 @@ def main(n=60, seed=1):
         if want != g:
             bad += 1
             if bad <= 3: print("食い違い:", name, "(底 %d)" % b, "\n  asm :", want, "\n  lean:", g)
+    # Lean の実例が使っている命令列(itemsX・itemsR)が、いま Python が出す命令列と一字一句同じか
+    import re as _re
+    here = os.path.dirname(os.path.abspath(__file__))
+    for fn, nm in ((("SirZLoopX.lean", "itemsX"), ("SirZLoopY.lean", "itemsR")) if olean else ()):
+        pth = os.path.join(here, "formal", "lean", fn)
+        if not os.path.exists(pth): continue
+        m = _re.search(r"def " + nm + r"[^\n]*:= \[\.lab 1\] \+\+ (\[.*\])\n", open(pth).read())
+        if not m or m.group(1) not in ALL_ITEMS:
+            print("Lean の", nm, "が Python の出す命令列と違う(", fn, ")"); bad += 1
     print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・再帰の行つき関数 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF) + (len(LPFUNS) if olean else 0), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None
+ALL_ITEMS = set()
 AsmErrorLike = (A.AsmError, SystemExit, StopIteration, ValueError)
 if __name__ == "__main__":
     sys.exit(main(*(int(a) for a in sys.argv[1:3])))
