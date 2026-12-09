@@ -286,4 +286,117 @@ theorem calleeK_ok (C : Array I2) (D : List (List RL)) (ar : Nat) (arIn : Nat �
   · simp [step2, hu2]
   · simp [step2, hu2]
 
+/-- 検査器(呼びを許す版) -/
+def calleeChkK (C : Array I2) (D : List (List RL)) (ar : Nat) (b : Nat) (idOf : Nat → Nat) (arIn : Nat → Nat) : Bool :=
+  decide (3 ≤ C.size) && decide (C.getD 0 I2.ret = I2.enter) && decide (C.getD (C.size - 2) I2.ret = I2.leave) &&
+  decide (C.getD (C.size - 1) I2.ret = I2.ret) && (D.getD 0 []).all (fun k => (List.range ar).any (fun i => decide (k = RL.r i))) &&
+  (D.getD (C.size - 2) []).contains (RL.r 0) && (D.getD 1 []).all (fun k => (D.getD 0 []).contains k) &&
+  (List.range (C.size - 2)).all (fun j => decide (j = 0) ||
+    match C.getD j I2.ret with
+    | .base i => (rdI i).all (fun k => (D.getD j []).contains k) && slotB i &&
+        (succs2 j i).all (fun t => decide (j < t) && decide (t ≤ C.size - 2) &&
+          (D.getD t []).all (fun k => (D.getD j []).contains k || (wrI i).contains k))
+    | .bl t => (List.range (arIn (idOf (Int.ofNat (b + j) + t).toNat))).all (fun i => (D.getD j []).contains (RL.r i)) &&
+        (D.getD (j + 1) []).all (fun k => decide (k = RL.r 0))
+    | _ => false)
+
+theorem calleeChkK_sound (C : Array I2) (D : List (List RL)) (ar b : Nat) (idOf arIn : Nat → Nat)
+    (h : calleeChkK C D ar b idOf arIn = true) : CCK C D ar b idOf arIn := by
+  simp only [calleeChkK, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.contains_iff_mem, List.mem_range] at h
+  obtain ⟨hA, h8⟩ := h
+  obtain ⟨hB, h7⟩ := hA
+  obtain ⟨hC, h6⟩ := hB
+  obtain ⟨hD, h5⟩ := hC
+  obtain ⟨hE, h4⟩ := hD
+  obtain ⟨hF, h3⟩ := hE
+  obtain ⟨h1, h2⟩ := hF
+  refine ⟨h1, h2, h3, h4, fun k hk => by have := h5 k hk; simpa using this, h6, fun k hk => h7 k hk, fun j hj1 hj2 => ?_⟩
+  have := h8 j hj2
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+  rcases this with h0 | this
+  · omega
+  · revert this
+    cases hx : C.getD j I2.ret with
+    | base i =>
+      intro this
+      simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, decide_eq_true_eq, Bool.or_eq_true] at this
+      obtain ⟨⟨a1, a2⟩, a3⟩ := this
+      refine Or.inl ⟨i, rfl, ?_, fun k hk => a1 k hk, fun t ht => ?_⟩
+      · cases i <;> simp [slotB, slotOKI] at a2 ⊢ <;> exact a2
+      · obtain ⟨⟨b1, b2⟩, b3⟩ := a3 t ht
+        exact ⟨b1, b2, b3⟩
+    | bl t =>
+      intro this
+      simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, decide_eq_true_eq, List.mem_range] at this
+      obtain ⟨a1, a2⟩ := this
+      exact Or.inr ⟨t, rfl, fun i hi => a1 i hi, fun k hk => a2 k hk⟩
+    | _ => intro this; simp at this
+
+/-- 証明書の自動生成(呼びを許す版): 呼びの後に書き済みなのは `x0` だけ -/
+def autoDCK (C : Array I2) (ar : Nat) : List (List RL) :=
+  let n := C.size - 2
+  let init : Array (Option (List RL)) := (Array.replicate (C.size + 1) none).set! 0 (some ((List.range ar).map RL.r))
+  let fin := (List.range n).foldl (fun acc j =>
+    match acc[j]! with
+    | none => acc
+    | some Dj =>
+      let (out, ts) := match C.getD j I2.ret with
+        | .base i => (Dj ++ wrI i, succs2 j i)
+        | .bl _ => ([RL.r 0], [j + 1])
+        | _ => (Dj, [j + 1])
+      ts.foldl (fun acc t =>
+        let t' := min t n
+        match acc[t']! with
+        | none => acc.set! t' (some out)
+        | some d => acc.set! t' (some (interL d out))) acc) init
+  fin.toList.map (fun o => o.getD [])
+
+/-! ## 実例: 外側の呼び先 `cOut`(`leaf` を呼んで 2 倍にする) -/
+
+/-- 内側の呼び先: `x + 1` -/
+def hLeaf : Array I2 := fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1))
+/-- 外側の呼び先: `enter; bl hLeaf; x0 = x0 + x0; leave; ret` -/
+def cOut : Array I2 := #[I2.enter, I2.bl (Int.ofNat 4), I2.base (I.adds 0 0 0), I2.leave, I2.ret]
+def PNx : Array I2 := cOut ++ hLeaf
+def idOfN : Nat → Nat := fun _ => 0
+def arInN : Nat → Nat := fun _ => 1
+def κN : Nat → FSt → SirZAsm.W := fun _ f => κC hLeaf 1 f
+
+theorem hLeaf_size : hLeaf.size = 10 := by decide +kernel
+theorem hLeaf_chk : calleeChk hLeaf (autoDC hLeaf 1) 1 = true := by decide +kernel
+theorem cOut_chk : calleeChkK cOut (autoDCK cOut 1) 1 0 idOfN arInN = true := by decide +kernel
+
+theorem PN_leaf (i : Nat) (hi : i < hLeaf.size) : PNx.getD (5 + i) I2.ret = hLeaf.getD i I2.ret := by
+  have : PNx[5 + i]? = hLeaf[i]? := by
+    simp only [PNx, cOut]
+    rw [Array.getElem?_append_right (by simp)]; simp
+  simp [Array.getD_eq_getD_getElem?, this]
+
+theorem PNx_out (i : Nat) (hi : i < cOut.size) : PNx.getD (0 + i) I2.ret = cOut.getD i I2.ret := by
+  have : PNx[0 + i]? = cOut[i]? := by
+    simp only [PNx]; rw [Array.getElem?_append_left (by simpa using hi)]; simp
+  simp only [Nat.zero_add] at this ⊢
+  simp [Array.getD_eq_getD_getElem?, this]
+
+theorem PNx_inner : InnerOK PNx cOut 0 κN idOfN := by
+  intro j t hj s hs
+  have hjt : j = 1 ∧ t = 4 := by
+    rcases j with _ | _ | _ | _ | _ | j <;> simp [cOut, Array.getD_eq_getD_getElem?] at hj ⊢
+    exact hj.symm
+  obtain ⟨rfl, rfl⟩ := hjt
+  have hst : (step2 (.bl 4) s).pc = 5 := by simp [step2, hs]
+  obtain ⟨s'', a1, a2, a3, a4, a5⟩ := calleeA_ok hLeaf (autoDC hLeaf 1) 1 hLeaf_chk PNx 5
+    (fun i hi => PN_leaf i hi) (by simp [PNx, cOut, hLeaf_size]) s 4 hst
+  exact ⟨s'', a1, a2, by simpa [κN] using a3, a4, a5⟩
+
+/-- **呼び先の中の呼び**: 外側の呼び先 `cOut`(0 番地)へ `bl` で入ると、戻り先に着き、`x0 = κCK`、記憶・スタックは元のまま -/
+theorem nested_example (s : St) (t : Int) (hst : (step2 (.bl t) s).pc = 0) :
+    ∃ s'', Steps2 PNx (step2 (.bl t) s) s'' ∧ s''.pc = s.pc + 1 ∧ s''.r 0 = κCK cOut 1 κN idOfN 0 (liftF s) ∧
+      s''.m = s.m ∧ s''.stk = s.stk :=
+  calleeK_ok cOut (autoDCK cOut 1) 1 arInN idOfN κN (fun _ f g h => by
+      simp only [κN]; exact κC_argdep hLeaf 1 f g h)
+    PNx 0 (calleeChkK_sound _ _ _ _ _ _ cOut_chk) PNx_out (by simp [PNx, cOut, hLeaf_size]) PNx_inner s t hst
+
+#print axioms nested_example
+
 end SirZBody
