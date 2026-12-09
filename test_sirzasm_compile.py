@@ -127,6 +127,8 @@ NFUNS = [
     ("(h p) + 1", "E.op .add (E.call1 0 (E.var 0)) (E.lit 1)", 1, "h : p ? p + 1\n"),
     # 呼び先が 2 つの別の関数を呼ぶ(SirZLoopZ3 の cTopM)
     ("(h p) + (k p)", "E.op .add (E.call1 0 (E.var 0)) (E.call1 1 (E.var 0))", 1, "h : p ? p + 1\nk : p ? p + 2\n"),
+    # 引数の個数の違う 2 つの葉を呼ぶ(SirZLoopZ4 の cTopM4。k は 2 引数)
+    ("(h p) + (k p 5)", "E.op .add (E.call1 0 (E.var 0)) (E.call2 1 (E.var 0) (E.lit 5))", 1, "h : p ? p + 1\nk : p q ? p + q\n"),
 ]
 
 HEAD = r'''import SirZAsm
