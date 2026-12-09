@@ -1069,5 +1069,75 @@ theorem hreal_genR (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
   have := LΦ_val z.toNat z h0 h1 rfl
   rw [this]
 
+def f0R (z : Int) : FSt := { r := (s0R z).r, m := (s0R z).m, n := false, z := false, c := false, v := false, pc := 0 }
+def itemsR : List SirZF.Item := [.lab 1] ++ [.ins (emb (I.ldr 9 0)), .ins (emb (I.movi 10 0)), .ins (emb (I.cmpR 9 10)), .bcL (embC .gt) 2, .ins (emb (I.movi 0 0)), .bL 9, .lab 2, .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 1)), .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 2)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 2)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 3, .ins (emb (I.ldr 0 2)), .ins (FI.call 0), .bL 4, .lab 3, .ins (emb (I.movz 0)), .lab 4, .ins (emb (I.mov 10 0)), .ins (emb (I.ldr 9 1)), .ins (emb (I.movz 13)), .ins (emb (I.cmpR 9 13)), .bcL (embC .ne) 5, .ins (emb (I.mov 0 10)), .bL 7, .lab 5, .ins (emb (I.cmpR 10 13)), .bcL (embC .ne) 6, .ins (emb (I.mov 0 9)), .bL 7, .lab 6, .ins (emb (I.movz 13)), .ins (emb (I.adds 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .lab 7, .ins (emb (I.str 0 1)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 1)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 8, .ins (emb (I.ldr 9 1)), .ins (emb (I.str 9 0)), .bL 1, .lab 8, .ins (emb (I.movz 0)), .lab 9]
+
+theorem hκ_R : ArgDepA (fun _ => 1) κR := fun _ _ _ _ => rfl
+
+theorem bl_t {p : Nat} {t : Int} (h : P2R[p]? = some (I2.bl t)) : t = -(p : Int) := by
+  have := (List.all_eq_true.mp blOKR_t) p (List.mem_range.mpr (P2R_idx h))
+  rw [h] at this; simp at this; exact this.1
+
+theorem hC_R (s0 : St) (q : Array LC) (hsz : q.size = bodyR.size) :
+    CallContractS (fun c => Steps2 P2R s0 c ∧ c.stk = s0.stk ∧ QR c) κR P2R 2 q (StopLen (2 + q.size) s0.stk.length) := by
+  intro j h id t hq' hP s hI hpc
+  have h27 : s.pc = 27 := by rw [hpc]; exact bl_at hP
+  have ht : t = -((2 + j : Nat) : Int) := bl_t hP
+  obtain ⟨x, hF⟩ := hI.2.2
+  rw [h27] at hF
+  simp only [FR] at hF
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := hF
+  have hst : (step2 (.bl t) s).pc = 0 := by
+    show (Int.ofNat s.pc + t).toNat = 0
+    rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
+  have hbr : (step2 (.bl t) s).r 0 = encode (some (x - 1)) := a5
+  obtain ⟨s'', m, hp, h1, h2, h3, h4, h5⟩ := fn_deepR (x - 1) (by omega) (by omega) (step2 (.bl t) s) hst hbr
+  have hlr : (step2 (.bl t) s).lr = 2 + j + 1 := by simp [step2, hpc]
+  refine ⟨m, s'', ?_, by rw [h1, hlr], by rw [h2]; rfl, h3, h5⟩
+  have hstk : (step2 (.bl t) s).stk = s0.stk := hI.2.1
+  have e1 : (0 + 1 + [asR0].length + (loopCode novR0 tgtR cR vR [asR0] (0 + 1 + [asR0].length)).size) = 2 + q.size := by
+    rw [hsz]; simp [bodyR]
+  rw [hstk, e1] at hp
+  exact hp
+
+/-- **一般の入力**: `0 ≤ z ≤ 1000` の任意の `z` で、`g x = if x ≤ 0 then 0 else g ((x-1) + g (x-1))`(呼びの引数 `x-1` が定数でない)の実機の走り(枠の底の戻り先 55)と、Python が出した命令列 `itemsR` の抽象機械が同じ `x0` で止まる -/
+theorem loop_exampleR (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
+    ∃ g, HaltsK κR itemsR (f0R z) g ∧ g.r 0 = encode (LΦ Φr cR vR [asR0] (z.toNat + 1) (envOf [some z])) := by
+  have hs : (toLCs idX 2 bodyR).isSome = true := by decide +kernel
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hs
+  have hF : fwdbL q = true := by
+    have : (match toLCs idX 2 bodyR with | some q => fwdbL q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hL : labOKbL itemsR q = true := by
+    have : (match toLCs idX 2 bodyR with | some q => labOKbL itemsR q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hD : dacFinalbL (fun _ => 1) q = true := by
+    have : (match toLCs idX 2 bodyR with | some q => dacFinalbL (fun _ => 1) q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hsz : q.size = bodyR.size := by
+    have : (match toLCs idX 2 bodyR with | some q => decide (q.size = bodyR.size) | none => false) = true := by decide +kernel
+    rw [hq] at this; simpa using this
+  simp only [dacFinalbL, Bool.and_eq_true, List.contains_iff_mem] at hD
+  rw [LΦ_val z.toNat z h0 h1 rfl]
+  obtain ⟨s', hpath, hpc, hr, hstk⟩ := hreal_genR z h0 h1
+  have hq51 : q.size = 51 := by rw [hsz]; exact bodyR_size
+  have he : 2 + q.size = eR := by rw [hsz]; rfl
+  refine loop_real_chkL3 κR (fun _ => 1) (fun _ => by decide) hκ_R P2R 2 q
+    (embedL_of_toLCs idX P2R bodyR 2 q hq hG_R) hF (s0R z) QR ⟨z, by
+      show FR 2 z (s0R z)
+      simp only [FR]; exact ⟨h0, h1, by simp [s0R]⟩⟩ (fun c x _ _ _ => (step_ls x c).2)
+    (fun c x hge hlt hP hQ => qbase c x hge (by omega) hP hQ)
+    (fun c t hge hlt hP hQ => by
+      have := (List.all_eq_true.mp bkOKR_t) c.pc (List.mem_range.mpr (P2R_idx hP))
+      rw [hP] at this; simp at this
+      exact qbk c t this.1 this.2 hQ)
+    (fun c c'' id t hge hlt hq' hP hQ hpc hr hm hk => qcall c c'' (bl_at hP) hQ hpc hr hm)
+    (hC_R (s0R z) q hsz)
+    itemsR hL (autoDL q) hD.1 hD.2 (by simp [s0R]) (encode (some 0)) s'
+    ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0R z) ?_ rfl
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end SirZBody
+
+#print axioms SirZBody.loop_exampleR
+#print axioms SirZBody.loop_real_chkL3
