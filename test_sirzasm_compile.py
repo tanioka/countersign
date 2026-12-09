@@ -108,6 +108,9 @@ LPFUNS = [
     # 呼び先が分岐を持つ(p > 0 なら p、でなければ niche。11 命令に bc le)
     ("\t(x <= 0) : y\n\tg ((f x) - 1) (y + x)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? (p > 0)\n", 1),
+    # 呼び先が入れ子(f は x + 1 の呼び先 h を呼んで 2 倍にする形の関数。ここでは f の本体だけ、ループの asm は呼び先の中身に依らない)
+    ("\t(x <= 0) : y\n\tg (x - 1) (y + (f x))\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .add (E.var 1) (E.call1 0 (E.var 0))]", 2, "f : p ? (p + 1) + (p + 1)\n", 1),
     # 呼び先が 2 引数(入口で x0・x1 を読む)
     ("\t(x <= 0) : y\n\tg (x - 1) (f x y)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.call2 0 (E.var 0) (E.var 1)]", 2, "f : p q ? p + q\n", 2),
