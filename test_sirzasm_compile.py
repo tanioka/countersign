@@ -131,6 +131,8 @@ NFUNS = [
     ("(h p) + (k p 5)", "E.op .add (E.call1 0 (E.var 0)) (E.call2 1 (E.var 0) (E.lit 5))", 1, "h : p ? p + 1\nk : p q ? p + q\n"),
     # 呼び先の 1 つが入れ子の関数(SirZLoopZ5 の cTopM5。m は h を呼ぶ)
     ("(m p) + (k p)", "E.op .add (E.call1 0 (E.var 0)) (E.call1 1 (E.var 0))", 1, "h : p ? p + 1\nm : p ? (h p) + 1\nk : p ? p + 2\n"),
+    # 3 段の入れ子(SirZLoopZ6 の cA6。呼び先 m → n → h)
+    ("(m p) + 1", "E.op .add (E.call1 0 (E.var 0)) (E.lit 1)", 1, "h : p ? p + 1\nn : p ? (h p) + 1\nm : p ? (n p) + 1\n"),
 ]
 
 HEAD = r'''import SirZAsm
