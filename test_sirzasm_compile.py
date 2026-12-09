@@ -108,6 +108,9 @@ LPFUNS = [
     # 呼び先が分岐を持つ(p > 0 なら p、でなければ niche。11 命令に bc le)
     ("\t(x <= 0) : y\n\tg ((f x) - 1) (y + x)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.call1 0 (E.var 0)) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2, "f : p ? (p > 0)\n", 1),
+    # 呼び先が 2 引数(入口で x0・x1 を読む)
+    ("\t(x <= 0) : y\n\tg (x - 1) (f x y)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.call2 0 (E.var 0) (E.var 1)]", 2, "f : p q ? p + q\n", 2),
 ]
 
 HEAD = r'''import SirZAsm
@@ -248,7 +251,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             elif op == "bl": its.append(".ins (FI.call %d)" % CALLEE_IDS.get(rest.strip(), 0))   # 呼び先の番号 = 定義順(g 以外)
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
         LAST_ITEMS = "[" + ", ".join(its) + "]"
-        if os.environ.get("SIRZ_DUMP"): open("/tmp/items_%d.txt" % len(its), "w").write(LAST_ITEMS)
+        if os.environ.get("SIRZ_DUMP"): open("/tmp/items_%d_%d.txt" % (len(its), len(rsrc or "")), "w").write(LAST_ITEMS)
     if cfull: out = out_all
     return ";".join(out), (min(stores) if stores else 3)      # 預けた枠のいちばん小さい番号 = 枠の底(行の条件では、器の都合で 3 でないことがある)
 

@@ -43,15 +43,15 @@ def slotB (i : I) : Bool := match i with
   | _ => true
 
 /-- 呼び先のコードの検査の意味: `enter`・(前向き分岐だけの `I` の列)・`leave`・`ret`。入口で書き済みなのは `x0` だけ -/
-def CC (C : Array I2) (D : List (List RL)) : Prop :=
+def CC (C : Array I2) (D : List (List RL)) (ar : Nat) : Prop :=
   3 ≤ C.size ∧ C.getD 0 I2.ret = I2.enter ∧ C.getD (C.size - 2) I2.ret = I2.leave ∧ C.getD (C.size - 1) I2.ret = I2.ret ∧
-  (∀ k ∈ D.getD 0 [], k = RL.r 0) ∧ RL.r 0 ∈ D.getD (C.size - 2) [] ∧ (∀ k ∈ D.getD 1 [], k ∈ D.getD 0 []) ∧
+  (∀ k ∈ D.getD 0 [], ∃ i, i < ar ∧ k = RL.r i) ∧ RL.r 0 ∈ D.getD (C.size - 2) [] ∧ (∀ k ∈ D.getD 1 [], k ∈ D.getD 0 []) ∧
   ∀ j, 1 ≤ j → j < C.size - 2 → ∃ i, C.getD j I2.ret = I2.base i ∧ slotOKI i ∧ (∀ k ∈ rdI i, k ∈ D.getD j []) ∧
     ∀ t ∈ succs2 j i, j < t ∧ t ≤ C.size - 2 ∧ ∀ k ∈ D.getD t [], k ∈ D.getD j [] ∨ k ∈ wrI i
 
-def calleeChk (C : Array I2) (D : List (List RL)) : Bool :=
+def calleeChk (C : Array I2) (D : List (List RL)) (ar : Nat) : Bool :=
   decide (3 ≤ C.size) && decide (C.getD 0 I2.ret = I2.enter) && decide (C.getD (C.size - 2) I2.ret = I2.leave) &&
-  decide (C.getD (C.size - 1) I2.ret = I2.ret) && (D.getD 0 []).all (fun k => decide (k = RL.r 0)) &&
+  decide (C.getD (C.size - 1) I2.ret = I2.ret) && (D.getD 0 []).all (fun k => (List.range ar).any (fun i => decide (k = RL.r i))) &&
   (D.getD (C.size - 2) []).contains (RL.r 0) && (D.getD 1 []).all (fun k => (D.getD 0 []).contains k) &&
   (List.range (C.size - 2)).all (fun j => decide (j = 0) ||
     match C.getD j I2.ret with
@@ -60,7 +60,7 @@ def calleeChk (C : Array I2) (D : List (List RL)) : Bool :=
           (D.getD t []).all (fun k => (D.getD j []).contains k || (wrI i).contains k))
     | _ => false)
 
-theorem calleeChk_sound (C : Array I2) (D : List (List RL)) (h : calleeChk C D = true) : CC C D := by
+theorem calleeChk_sound (C : Array I2) (D : List (List RL)) (ar : Nat) (h : calleeChk C D ar = true) : CC C D ar := by
   simp only [calleeChk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.contains_iff_mem, List.mem_range] at h
   obtain ⟨hA, h8⟩ := h
   obtain ⟨hB, h7⟩ := hA
@@ -69,7 +69,7 @@ theorem calleeChk_sound (C : Array I2) (D : List (List RL)) (h : calleeChk C D =
   obtain ⟨hE, h4⟩ := hD
   obtain ⟨hF, h3⟩ := hE
   obtain ⟨h1, h2⟩ := hF
-  refine ⟨h1, h2, h3, h4, fun k hk => by simpa using h5 k hk, h6, fun k hk => h7 k hk, fun j hj1 hj2 => ?_⟩
+  refine ⟨h1, h2, h3, h4, fun k hk => by have := h5 k hk; simpa using this, h6, fun k hk => h7 k hk, fun j hj1 hj2 => ?_⟩
   have := h8 j hj2
   simp only [Bool.or_eq_true, decide_eq_true_eq] at this
   rcases this with h0 | this
@@ -101,7 +101,7 @@ def Inv (C : Array I2) (D : List (List RL)) (b : Nat) (X : List ((Nat → SirZAs
   1 ≤ tn.pc ∧ tn.pc ≤ C.size - 2 ∧ sn.pc = tn.pc + b ∧ (∀ k ∈ D.getD tn.pc [], RegAt sn tn k) ∧
   (∀ k, k ≠ WORLD → sn.m k = tn.m k) ∧ sn.stk = X ∧ sn.lr = L ∧ tn.stk = Y ∧ tn.lr = L'
 
-theorem inv_step (C : Array I2) (D : List (List RL)) (hcc : CC C D) (P : Array I2) (b : Nat)
+theorem inv_step (C : Array I2) (D : List (List RL)) (ar : Nat) (hcc : CC C D ar) (P : Array I2) (b : Nat)
     (hP : ∀ i < C.size, P.getD (b + i) I2.ret = C.getD i I2.ret)
     (X : List ((Nat → SirZAsm.W) × Nat)) (L : Nat) (Y : List ((Nat → SirZAsm.W) × Nat)) (L' : Nat) (sn tn : St)
     (hI : Inv C D b X L Y L' sn tn) (hlt : tn.pc < C.size - 2) :
@@ -156,7 +156,7 @@ theorem inv_step (C : Array I2) (D : List (List RL)) (hcc : CC C D) (P : Array I
       | exact fun k hk => by have := e3 k hk; simp [wrI] at this; exact g4 k this
       | exact g5 | exact g6 | exact g7 | exact g8 | exact g9
 
-theorem callee_reach (C : Array I2) (D : List (List RL)) (hcc : CC C D) (P : Array I2) (b : Nat)
+theorem callee_reach (C : Array I2) (D : List (List RL)) (ar : Nat) (hcc : CC C D ar) (P : Array I2) (b : Nat)
     (hP : ∀ i < C.size, P.getD (b + i) I2.ret = C.getD i I2.ret)
     (X : List ((Nat → SirZAsm.W) × Nat)) (L : Nat) (Y : List ((Nat → SirZAsm.W) × Nat)) (L' : Nat) :
     ∀ k (sn tn : St), C.size - 2 - tn.pc ≤ k → Inv C D b X L Y L' sn tn →
@@ -173,7 +173,7 @@ theorem callee_reach (C : Array I2) (D : List (List RL)) (hcc : CC C D) (P : Arr
     by_cases hend : tn.pc = C.size - 2
     · exact ⟨0, hI, hend, fun i hi => absurd hi (by omega), fun i hi => absurd hi (by omega), by omega⟩
     · have hlt : tn.pc < C.size - 2 := by have := hI.2.1; omega
-      obtain ⟨i, hPi, hCi, hI', hgt⟩ := inv_step C D hcc P b hP X L Y L' sn tn hI hlt
+      obtain ⟨i, hPi, hCi, hI', hgt⟩ := inv_step C D ar hcc P b hP X L Y L' sn tn hI hlt
       obtain ⟨n, hn1, hn2, hn3, hn4, hn5⟩ := ih (step i sn) (step i tn) (by omega) hI'
       refine ⟨n + 1, ?_, ?_, ?_, ?_, by omega⟩
       · rw [exec_step P n sn (I2.base i) hPi, exec_step C n tn (I2.base i) hCi]; exact hn1
@@ -190,8 +190,8 @@ theorem callee_reach (C : Array I2) (D : List (List RL)) (hcc : CC C D) (P : Arr
         | succ j => rw [exec_step C j tn (I2.base i) hCi]; exact hn4 j (by omega)
 
 /-- 標準の入口の状態: `x0` だけを持つ(他のレジスタ・旗・記憶は 0・偽、積んだフレームも無い) -/
-def canon (x : SirZAsm.W) : St :=
-  { r := fun i => if i = 0 then x else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := 0, stk := [] }
+def canon (f : Nat → SirZAsm.W) (ar : Nat) : St :=
+  { r := fun i => if i < ar then f i else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := 0, stk := [] }
 
 /-- `leave` の手前(`pc = size - 2`)まで走らせる -/
 def runL (C : Array I2) : Nat → St → St
@@ -199,10 +199,13 @@ def runL (C : Array I2) : Nat → St → St
   | n + 1, s => if s.pc = C.size - 2 then s else runL C n (step2 (C.getD s.pc I2.ret) s)
 
 /-- 一般の呼び先の神託: 標準の状態から `leave` の手前まで走らせたときの `x0`。`x0` だけの関数なので `ArgDepA` は構成から出る -/
-def κC (C : Array I2) (f : FSt) : SirZAsm.W := (runL C C.size (canon (f.r 0))).r 0
+def κC (C : Array I2) (ar : Nat) (f : FSt) : SirZAsm.W := (runL C C.size (canon f.r ar)).r 0
 
-theorem κC_argdep (C : Array I2) : ∀ (f g : FSt), f.r 0 = g.r 0 → κC C f = κC C g := by
-  intro f g h; simp [κC, h]
+theorem κC_argdep (C : Array I2) (ar : Nat) : ∀ (f g : FSt), (∀ i, i < ar → f.r i = g.r i) → κC C ar f = κC C ar g := by
+  intro f g h
+  have : canon f.r ar = canon g.r ar := by
+    simp only [canon]; congr 1; funext i; by_cases hi : i < ar <;> simp [hi, h i]
+  simp [κC, this]
 
 theorem runL_exec (C : Array I2) : ∀ n (t : St) (fuel : Nat), n ≤ fuel → (exec C n t).pc = C.size - 2 →
     (∀ i < n, (exec C i t).pc < C.size - 2) → runL C fuel t = exec C n t := by
@@ -232,13 +235,13 @@ theorem steps2_one (P : Array I2) (s : St) (i : I2) (h : s.pc < P.size) (hi : P.
 
 /-- **一般の呼び先**: 検査 `calleeChk` が通る呼び先 `C`(`P` の `b` 番地)へ `bl` で入った結果。戻り先に着き、`x0 = κC C`、記憶は元のまま。
 他のレジスタ・旗・記憶は何でもよい。 -/
-theorem calleeA_ok (C : Array I2) (D : List (List RL)) (hchk : calleeChk C D = true) (P : Array I2) (b : Nat)
+theorem calleeA_ok (C : Array I2) (D : List (List RL)) (ar : Nat) (hchk : calleeChk C D ar = true) (P : Array I2) (b : Nat)
     (hP : ∀ i < C.size, P.getD (b + i) I2.ret = C.getD i I2.ret) (hsz : b + C.size ≤ P.size)
     (s : St) (t : Int) (hst : (step2 (.bl t) s).pc = b) :
-    ∃ s'', Steps2 P (step2 (.bl t) s) s'' ∧ s''.pc = s.pc + 1 ∧ s''.r 0 = κC C (liftF s) ∧ s''.m = s.m := by
-  have hcc := calleeChk_sound C D hchk
+    ∃ s'', Steps2 P (step2 (.bl t) s) s'' ∧ s''.pc = s.pc + 1 ∧ s''.r 0 = κC C ar (liftF s) ∧ s''.m = s.m := by
+  have hcc := calleeChk_sound C D ar hchk
   obtain ⟨h3, hc0, hcl, hcr, hd0, hdr, hd1, hbody⟩ := hcc
-  have hcc' : CC C D := ⟨h3, hc0, hcl, hcr, hd0, hdr, hd1, hbody⟩
+  have hcc' : CC C D ar := ⟨h3, hc0, hcl, hcr, hd0, hdr, hd1, hbody⟩
   obtain ⟨s0, hs0⟩ : ∃ s0, s0 = step2 (.bl t) s := ⟨_, rfl⟩
   have s0pc : s0.pc = b := by rw [hs0]; exact hst
   have s0r : s0.r = s.r := by simp [hs0, step2]
@@ -246,7 +249,7 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (hchk : calleeChk C D = t
   have s0k : s0.stk = s.stk := by simp [hs0, step2]
   have s0l : s0.lr = s.pc + 1 := by simp [hs0, step2]
   obtain ⟨s1, hs1⟩ : ∃ s1, s1 = step2 I2.enter s0 := ⟨_, rfl⟩
-  obtain ⟨t0, ht0⟩ : ∃ t0, t0 = canon (s.r 0) := ⟨_, rfl⟩
+  obtain ⟨t0, ht0⟩ : ∃ t0, t0 = canon s.r ar := ⟨_, rfl⟩
   obtain ⟨t1, ht1⟩ : ∃ t1, t1 = step2 I2.enter t0 := ⟨_, rfl⟩
   have s1pc : s1.pc = b + 1 := by simp [hs1, step2, s0pc]
   have t1pc : t1.pc = 1 := by simp [ht1, step2, ht0, canon]
@@ -254,13 +257,12 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (hchk : calleeChk C D = t
     refine ⟨by omega, by omega, by omega, ?_, ?_, ?_, ?_, rfl, rfl⟩
     · intro k hk
       have hk0 := hd1 k (by rw [t1pc] at hk; exact hk)
-      have := hd0 k hk0
-      subst this
-      simp [RegAt, hs1, ht1, step2, s0r, ht0, canon]
+      obtain ⟨i, hi, rfl⟩ := hd0 k hk0
+      simp [RegAt, hs1, ht1, step2, s0r, ht0, canon, hi]
     · intro k _; simp [hs1, ht1, step2]
     · simp [hs1, step2, s0m, s0k, s0l]
     · simp [hs1, step2, s0l]
-  obtain ⟨n, hn1, hn2, hn3, hn4, hn5⟩ := callee_reach C D hcc' P b hP _ _ _ _ C.size s1 t1 (by omega) hI
+  obtain ⟨n, hn1, hn2, hn3, hn4, hn5⟩ := callee_reach C D ar hcc' P b hP _ _ _ _ C.size s1 t1 (by omega) hI
   have hPb : P.getD b I2.ret = I2.enter := by simpa using (hP 0 (by omega)).trans hc0
   have g1 : Steps2 P s0 s1 := by
     rw [hs1]; exact steps2_one P s0 I2.enter (by omega) (by rw [s0pc]; exact hPb)
@@ -282,7 +284,7 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (hchk : calleeChk C D = t
     rw [hs0] at g1; exact g1.trans (g2.trans (g3'.trans g4))
   · simp [step2, hu2]
   · have hr0 : u.r 0 = (exec C n t1).r 0 := u4 (RL.r 0) (by rw [hn2]; exact hdr)
-    have hk : κC C (liftF s) = (exec C n t1).r 0 := by
+    have hk : κC C ar (liftF s) = (exec C n t1).r 0 := by
       have e1 : exec C (n + 1) t0 = exec C n t1 := by
         rw [exec_step C n t0 I2.enter (by rw [ht0]; exact hc0), ← ht1]
       have e2 : runL C C.size t0 = exec C (n + 1) t0 := by
@@ -290,7 +292,7 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (hchk : calleeChk C D = t
         cases i with
         | zero => show t0.pc < C.size - 2; rw [ht0]; show 0 < C.size - 2; omega
         | succ j => rw [exec_step C j t0 I2.enter (by rw [ht0]; exact hc0), ← ht1]; exact hn4 j (by omega)
-      have e3 : κC C (liftF s) = (runL C C.size t0).r 0 := by simp [κC, liftF, ht0]
+      have e3 : κC C ar (liftF s) = (runL C C.size t0).r 0 := by simp [κC, liftF, ht0]
       rw [e3, e2, e1]
     rw [hk, ← hr0]; simp [step2, hu2]
   · simp [step2, hu2]
@@ -300,9 +302,9 @@ def DG : List (List RL) :=
   [[.r 0], [.r 0], [.r 0], [.r 0, .r 9], [.r 0, .r 9, .r 10], [.r 0, .r 9, .r 10, .fn, .fz, .fv],
    [.r 0, .r 9, .r 10, .fn, .fz, .fv], [.r 0, .r 9, .r 10, .fn, .fz, .fv], [.r 0, .r 9, .r 10, .fn, .fz, .fv], [.r 0], [], []]
 
-theorem fcG_chk : calleeChk fcG DG = true := by decide +kernel
+theorem fcG_chk : calleeChk fcG DG 1 = true := by decide +kernel
 
-def κ6 : Nat → FSt → SirZAsm.W := fun _ f => κC fcG f
+def κ6 : Nat → FSt → SirZAsm.W := fun _ f => κC fcG 1 f
 
 def callPosOK6 (q : Array LC) (c : Array I2) : Bool :=
   (List.range q.size).all (fun j => match q[j]?, c[j]? with
@@ -363,7 +365,7 @@ theorem loop_example6 : ∃ g, HaltsK κ6 itemsEx5 f05 g ∧ g.r 0 = encode (LΦ
     have hst : (step2 (.bl t) s).pc = 0 := by
       show (Int.ofNat s.pc + t).toNat = 0
       rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
-    obtain ⟨s'', a1, a2, a3, a4⟩ := calleeA_ok fcG DG fcG_chk P2Ex5 0 (fun i hi => P2Ex5_getD_G i (by rw [fcG_size] at hi; exact hi)) (by rw [hP2, fcG_size]; omega) s t hst
+    obtain ⟨s'', a1, a2, a3, a4⟩ := calleeA_ok fcG DG 1 fcG_chk P2Ex5 0 (fun i hi => P2Ex5_getD_G i (by rw [fcG_size] at hi; exact hi)) (by rw [hP2, fcG_size]; omega) s t hst
     exact ⟨s'', a1, by rw [a2, hpc], by simpa [κ6] using a3, a4⟩
   have hav : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2Ex5[14 + j]? = some (.bl t) → ∀ s : St, Steps2 P2Ex5 s05 s → s.pc = 14 + j →
       ∀ s'', Steps2 P2Ex5 (step2 (.bl t) s) s'' → s''.pc = 14 + j + 1 →
@@ -372,7 +374,7 @@ theorem loop_example6 : ∃ g, HaltsK κ6 itemsEx5 f05 g ∧ g.r 0 = encode (LΦ
     obtain ⟨_, _, _, hj⟩ := hcp j h id he
     exact hav_of_size P2Ex5 14 q.size j hP2 hj s'' hpc2 u hu hupc
   refine loop_real_chk' κ6 (fun _ => 1) (fun _ => by decide)
-    (fun id f g h => by simpa [κ6] using κC_argdep fcG f g (h 0 Nat.one_pos)) P2Ex5 14 q
+    (fun id f g h => by simpa [κ6] using κC_argdep fcG 1 f g h) P2Ex5 14 q
     (embedL_of_toLCs idOf5 P2Ex5 bodyEx5 14 q hq hG_Ex5) hF s05 hcall hav hS itemsEx5 hL (autoDL q) hD.1 hD.2 (by simp [s05]) _ s'
     ⟨h1, by omega, h3⟩ f05 ?_ rfl
   simp [RelX, relS, s05, f05]
@@ -380,9 +382,9 @@ theorem loop_example6 : ∃ g, HaltsK κ6 itemsEx5 f05 g ∧ g.r 0 = encode (LΦ
 #print axioms loop_example6
 
 /-- 呼び先のコードの証明書を自動で作る: 入口は `[x0]`、前向きだけの分岐の上で合流は共通部分(`autoD` の呼び先版) -/
-def autoDC (C : Array I2) : List (List RL) :=
+def autoDC (C : Array I2) (ar : Nat) : List (List RL) :=
   let n := C.size - 2
-  let init : Array (Option (List RL)) := (Array.replicate (C.size + 1) none).set! 0 (some [RL.r 0])
+  let init : Array (Option (List RL)) := (Array.replicate (C.size + 1) none).set! 0 (some ((List.range ar).map RL.r))
   let fin := (List.range n).foldl (fun acc j =>
     match acc[j]! with
     | none => acc
@@ -397,16 +399,155 @@ def autoDC (C : Array I2) : List (List RL) :=
         | some d => acc.set! t' (some (interL d out))) acc) init
   fin.toList.map (fun o => o.getD [])
 
-theorem fcG_auto : calleeChk fcG (autoDC fcG) = true := by decide +kernel
+theorem fcG_auto : calleeChk fcG (autoDC fcG 1) 1 = true := by decide +kernel
 
 /-- 自動の証明書が、いろいろな形の呼び先(直線・分岐あり・入れ子)で検査を通る -/
-example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)))) = true := by decide +kernel
-example : calleeChk (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1)))) = true := by decide +kernel
-example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2)))) = true := by decide +kernel
-example : calleeChk (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2)))) = true := by decide +kernel
-example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0)))) = true := by decide +kernel
-example : calleeChk (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5))) (autoDC (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5)))) = true := by decide +kernel
-/-- 2 引数の呼び先は、`x1` を入口で読むので、このコードの検査(入口は `x0` だけ)は通らない -/
-example : calleeChk (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) (autoDC (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1)))) = false := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) 1) 1 = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) (autoDC (fcode novR 1 (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1))) 1) 1 = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 2))) 1) 1 = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2))) (autoDC (fcode novR 1 (SirZAsm.E.op .mul (SirZAsm.E.var 0) (SirZAsm.E.lit 2))) 1) 1 = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0))) (autoDC (fcode novR 1 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 0))) 1) 1 = true := by decide +kernel
+example : calleeChk (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5))) (autoDC (fcode novR 1 (SirZAsm.E.cmp .le (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) (SirZAsm.E.lit 5))) 1) 1 = true := by decide +kernel
+/-- 2 引数の呼び先は、入口を `x0` だけとして検査すると通らず(`x1` を読む)、入口を `x0`・`x1` とすれば通る -/
+example : calleeChk (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) (autoDC (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) 1) 1 = false := by decide +kernel
+example : calleeChk (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) (autoDC (fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))) 2) 2 = true := by decide +kernel
+
+/-- **実例(2 引数の呼び先)**: `g (x - 1) (f x y)`、`f p q = p + q`。呼び先は入口で `x0`・`x1` を読む -/
+def fcP : Array I2 := fcode novR 2 (SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1))
+theorem fcP_size : fcP.size = 11 := by decide +kernel
+theorem fcP_chk : calleeChk fcP (autoDC fcP 2) 2 = true := by decide +kernel
+
+def asEx7 : List SirZAsm.E := [SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1), SirZAsm.E.call2 0 (SirZAsm.E.var 0) (SirZAsm.E.var 1)]
+def tgt7 : Nat → Nat := fun _ => 0
+def bodyP : SirZAsm.E := SirZAsm.E.op .add (SirZAsm.E.var 0) (SirZAsm.E.var 1)
+def body7 : Nat → SirZAsm.E := fun _ => bodyP
+def Φ7 : Nat → List (Option Int) → Option Int := leafΦ body7
+def idOf7 : Nat → Nat := fun _ => 0
+def κ7 : Nat → FSt → SirZAsm.W := fun _ f => κC fcP 2 f
+def bodyEx7 : Array I2 := loopCode novR tgt7 cEx vEx asEx7 14
+def P2Ex7 : Array I2 := fcP ++ #[I2.ret, I2.ret, I2.ret] ++ bodyEx7
+def s07 : St := { r := fun _ => 0, m := fun j => encode (ρEx j), z := false, n := false, v := false, pc := 14, lr := 0, stk := [] }
+def f07 : FSt := { r := s07.r, m := s07.m, n := false, z := false, c := false, v := false, pc := 0 }
+def itemsEx7 : List SirZF.Item := [.lab 1, .ins (emb (I.ldr 9 0)), .ins (emb (I.movi 10 0)), .ins (emb (I.cmpR 9 10)), .bcL (embC .gt) 2, .ins (emb (I.ldr 0 1)), .bL 4, .lab 2, .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 2)), .ins (emb (I.ldr 0 0)), .ins (emb (I.str 0 3)), .ins (emb (I.ldr 0 1)), .ins (emb (I.str 0 4)), .ins (emb (I.ldr 0 3)), .ins (emb (I.ldr 1 4)), .ins (FI.call 0), .ins (emb (I.str 0 3)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 2)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 3, .ins (emb (I.ldr 9 3)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 3, .ins (emb (I.ldr 9 2)), .ins (emb (I.str 9 0)), .ins (emb (I.ldr 9 3)), .ins (emb (I.str 9 1)), .bL 1, .lab 3, .ins (emb (I.movz 0)), .lab 4]
+
+theorem P2Ex7_size : P2Ex7.size = 14 + bodyEx7.size := by simp [P2Ex7, fcP_size]; omega
+
+theorem P2Ex7_getD_G (i : Nat) (hi : i < 11) : P2Ex7.getD (0 + i) I2.ret = fcP.getD i I2.ret := by
+  have hi' : i < fcP.size := by rw [fcP_size]; exact hi
+  have e : P2Ex7[0 + i]? = fcP[i]? := by
+    simp only [P2Ex7, Nat.zero_add]
+    rw [Array.getElem?_append_left (by simp; omega), Array.getElem?_append_left hi']
+  simp only [Array.getD_eq_getD_getElem?, e]
+
+theorem hG_Ex7 : ∀ k x, bodyEx7[k]? = some x → P2Ex7[14 + k]? = some x := by
+  intro k x h
+  have hs : (fcP ++ #[I2.ret, I2.ret, I2.ret]).size = 14 := by simp [fcP_size]
+  have e1 : P2Ex7[14 + k]? = bodyEx7[k]? := by
+    simp only [P2Ex7, Array.getElem?_append, hs]
+    rw [if_neg (by omega)]
+    simp
+  rw [e1]; exact h
+
+theorem hb_7 : ∀ f : Nat, (body7 f).lits ∧ (body7 f).maxVar ≤ (fun _ => 2) f := by
+  intro f; simp [body7, bodyP, E.lits, E.maxVar, M]
+
+theorem hP_7 : ∀ (f : Nat) k x, (fcode novR ((fun _ => 2) f) (body7 f))[k]? = some x → P2Ex7[tgt7 f + k]? = some x := by
+  intro f k x h
+  simp only [body7, tgt7, Nat.zero_add] at h ⊢
+  have hk : k < fcP.size := by
+    have := (Array.getElem?_eq_some_iff.mp h).1; simpa [fcP, bodyP] using this
+  have h' : fcP[k]? = some x := h
+  simp only [P2Ex7]
+  rw [Array.getElem?_append_left (by simp; omega), Array.getElem?_append_left hk]; exact h'
+
+theorem ex7_ldom : LDom Φ7 (fun _ _ => True) cEx vEx asEx7 3 ρEx := by
+  simp (config := {decide := true}) [LDom, vEx, asEx7, Term, ρEx, sem2, envOf, sem, arith, arithInt, clamp, Φ7, leafΦ, body7, bodyP, callSem, cmpSem, CmpOp.holds]
+
+theorem ex7_reach : ∃ s', Steps2 P2Ex7 s07 s' ∧ s'.pc = 14 + bodyEx7.size ∧
+    s'.r 0 = encode (LΦ Φ7 cEx vEx asEx7 3 ρEx) := by
+  obtain ⟨s', h1, h2, h3, _⟩ := loop_ok novR Φ7 (fun _ _ => True)
+    (leafΦ_inR body7 (fun f => (hb_7 f).1)) novR_sound (novR_sound2 _) tgt7 (fun _ => 2) P2Ex7
+    (hcall_leaf novR (fun _ _ => True) novR_sound body7 (fun _ => 2) tgt7 P2Ex7 hb_7 hP_7)
+    cEx vEx asEx7 (by simp [cEx, Cn.lits, E.lits, M]) (by simp [cEx, Cn.maxVar, E.maxVar, asEx7])
+    (by simp [vEx, E.lits2, E.arOk, E.maxVar, asEx7])
+    (by intro x hx; simp [asEx7] at hx; rcases hx with rfl | rfl <;> simp [E.lits2, E.arOk, E.maxVar, asEx7, M]) 14 hG_Ex7
+    3 ρEx (fun j z hz => by simp [ρEx] at hz; subst hz; split <;> simp [M]) (fun j => ⟨_, rfl⟩) s07 ex7_ldom rfl
+    (fun j hj => by simp [s07])
+  exact ⟨s', h1, h2, h3⟩
+
+def callPosOK7 (q : Array LC) (c : Array I2) : Bool :=
+  (List.range q.size).all (fun j => match q[j]?, c[j]? with
+    | some (.ic (.call id)), some (.bl t) =>
+        decide (id = 0) && decide (t = -((14 + j : Nat) : Int)) && decide (j + 1 < q.size)
+    | some (.ic (.call _)), _ => false
+    | _, _ => true)
+
+/-- **実例**: 分岐を持つ呼び先(`p > 0` なら `p`、でなければ niche。11 命令に `bc le`)を呼ぶ末尾呼びループ -/
+theorem loop_example7 : ∃ g, HaltsK κ7 itemsEx7 f07 g ∧ g.r 0 = encode (LΦ Φ7 cEx vEx asEx7 3 ρEx) := by
+  obtain ⟨s', h1, h2, h3⟩ := ex7_reach
+  have hs : (toLCs idOf7 14 bodyEx7).isSome = true := by decide +kernel
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hs
+  have hF : fwdbL q = true := by
+    have : (match toLCs idOf7 14 bodyEx7 with | some q => fwdbL q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hL : labOKbL itemsEx7 q = true := by
+    have : (match toLCs idOf7 14 bodyEx7 with | some q => labOKbL itemsEx7 q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hD : dacFinalbL (fun _ => 2) q = true := by
+    have : (match toLCs idOf7 14 bodyEx7 with | some q => dacFinalbL (fun _ => 2) q | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hC : callPosOK7 q bodyEx7 = true := by
+    have : (match toLCs idOf7 14 bodyEx7 with | some q => callPosOK7 q bodyEx7 | none => false) = true := by decide +kernel
+    rwa [hq] at this
+  have hsz : q.size = bodyEx7.size := by
+    have : (match toLCs idOf7 14 bodyEx7 with | some q => decide (q.size = bodyEx7.size) | none => false) = true := by decide +kernel
+    rw [hq] at this; simpa using this
+  have hP2 : P2Ex7.size = 14 + q.size := by rw [hsz, P2Ex7_size]
+  have hcp : ∀ j (h : j < q.size) id, q[j] = .ic (.call id) → ∃ t, bodyEx7[j]? = some (.bl t) ∧
+      (id = 0 ∧ t = -((14 + j : Nat) : Int)) ∧ j + 1 < q.size := by
+    intro j h id he
+    have := (List.all_eq_true.mp hC) j (List.mem_range.mpr h)
+    rw [Array.getElem?_eq_getElem h, he] at this
+    cases hb : bodyEx7[j]? with
+    | none => rw [hb] at this; simp at this
+    | some x =>
+      rw [hb] at this
+      cases x <;> simp at this
+      case bl t => exact ⟨t, rfl, ⟨this.1.1, this.1.2⟩, this.2⟩
+  simp only [dacFinalbL, Bool.and_eq_true, List.contains_iff_mem] at hD
+  have hS : Stable P2Ex7 (14 + q.size) := by
+    intro u v huv hu hv
+    cases huv with
+    | refl => rfl
+    | step _ _ hlt _ => exact absurd hlt (by omega)
+  have hcall : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2Ex7[14 + j]? = some (.bl t) → ∀ s : St, Steps2 P2Ex7 s07 s → s.pc = 14 + j →
+      ∃ s'', Steps2 P2Ex7 (step2 (.bl t) s) s'' ∧ s''.pc = 14 + j + 1 ∧ s''.r 0 = κ7 id (liftF s) ∧ s''.m = s.m := by
+    intro j h id t he hP s _ hpc
+    obtain ⟨t', hb, ⟨_, ht⟩, _⟩ := hcp j h id he
+    have hP' : P2Ex7[14 + j]? = some (.bl t') := by
+      have hs' : (fcP ++ #[I2.ret, I2.ret, I2.ret]).size = 14 := by simp [fcP_size]
+      simp only [P2Ex7, Array.getElem?_append, hs']
+      rw [if_neg (by omega)]
+      simpa using hb
+    have : t = t' := by rw [hP'] at hP; simpa using hP.symm
+    subst this
+    have hst : (step2 (.bl t) s).pc = 0 := by
+      show (Int.ofNat s.pc + t).toNat = 0
+      rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
+    obtain ⟨s'', a1, a2, a3, a4⟩ := calleeA_ok fcP (autoDC fcP 2) 2 fcP_chk P2Ex7 0 (fun i hi => P2Ex7_getD_G i (by rw [fcP_size] at hi; exact hi)) (by rw [hP2, fcP_size]; omega) s t hst
+    exact ⟨s'', a1, by rw [a2, hpc], by simpa [κ7] using a3, a4⟩
+  have hav : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2Ex7[14 + j]? = some (.bl t) → ∀ s : St, Steps2 P2Ex7 s07 s → s.pc = 14 + j →
+      ∀ s'', Steps2 P2Ex7 (step2 (.bl t) s) s'' → s''.pc = 14 + j + 1 →
+      ∀ u, Steps2 P2Ex7 (step2 (.bl t) s) u → Steps2 P2Ex7 u s'' → u.pc = 14 + q.size → u = s'' := by
+    intro j h id t he _ s _ _ s'' _ hpc2 u _ hu hupc
+    obtain ⟨_, _, _, hj⟩ := hcp j h id he
+    exact hav_of_size P2Ex7 14 q.size j hP2 hj s'' hpc2 u hu hupc
+  refine loop_real_chk' κ7 (fun _ => 2) (fun _ => by decide)
+    (fun id f g h => by simpa [κ7] using κC_argdep fcP 2 f g h) P2Ex7 14 q
+    (embedL_of_toLCs idOf7 P2Ex7 bodyEx7 14 q hq hG_Ex7) hF s07 hcall hav hS itemsEx7 hL (autoDL q) hD.1 hD.2 (by simp [s07]) _ s'
+    ⟨h1, by omega, h3⟩ f07 ?_ rfl
+  simp [RelX, relS, s07, f07]
+
+#print axioms loop_example7
 
 end SirZBody
