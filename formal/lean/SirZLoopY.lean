@@ -766,5 +766,308 @@ theorem qbk (c : St) (t : Nat) (hpc : c.pc = 51) (ht : t = 49) (hQ : QR c) : QR 
   rw [e]
   simp only [FR]
   exact ⟨by omega, by omega, a2⟩
+def eR : Nat := 2 + bodyR.size
+def κR : Nat → FSt → SirZAsm.W := fun _ _ => encode (some 0)
+theorem fn_deepR (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.pc = 0) (hr : s.r 0 = encode (some z)) :
+    ∃ s' m, PathS P2R (StopLen (0 + 1 + [asR0].length + (loopCode novR0 tgtR cR vR [asR0] (0 + 1 + [asR0].length)).size) s.stk.length) m s s' ∧
+      s'.pc = s.lr ∧ s'.r 0 = encode (some 0) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk := by
+  have hM := M_big
+  have := selftail_rec_ok_deep novR0 Φr (fun f vs _ => by
+      cases vs with
+      | nil => intro w h; simp [Φr] at h
+      | cons a t => cases t with
+        | cons _ _ => intro w h; simp [Φr] at h
+        | nil => cases a with
+          | none => intro w h; simp [Φr] at h
+          | some y => intro w h; simp only [Φr] at h; split at h <;> simp at h <;> subst h <;> omega)
+    (fun o l r h => by simp [novR0] at h) (fun o l r h => by simp [novR0] at h) tgtR arR P2R 0
+    (fun _ _ => False) 
+    cR vR [asR0] (by simp [cR, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [cR, Cn.maxVar, SirZAsm.E.maxVar])
+    (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+    (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
+        simp [asR0, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+    0 rfl rfl (fun k x h => by simpa [P2R, bodyR] using h)
+    (fun n f vs s0 hf hpc hl ha hr hreg hns hdm => hdm.elim)
+    (fun vs => match vs with | [some w] => w.toNat | _ => 0) (fun vs => ∃ w, vs = [some w] ∧ 0 ≤ w ∧ w ≤ 1000)
+    (fun vs => (match vs with | [some w] => w.toNat | _ => 0) + 1)
+    (by rintro vs ⟨w, rfl, h0, h1⟩
+        exact LDom_val w w.toNat w h0 (Int.le_refl _) h1 rfl)
+    (by rintro vs ⟨w, rfl, h0, h1⟩
+        simp only [Φr, if_pos h0]
+        exact (LΦ_val w.toNat w h0 h1 rfl).symm)
+  obtain ⟨s', m, hp, h1, h2, h3, h4, h5⟩ := this [some z] s hs rfl (by intro w hw; simp at hw; subst hw; exact ⟨z, rfl⟩)
+    (by intro w hw; simp at hw; subst hw; intro y hy; cases hy; omega)
+    (by intro j hj; simp at hj; subst hj; simpa using hr) ⟨z, rfl, hz0, hz1⟩
+  exact ⟨s', m, hp, h1, by simpa [Φr, hz0] using h2, h3, h4, h5⟩
+
+theorem hG_R : ∀ k x, bodyR[k]? = some x → P2R[2 + k]? = some x := by
+  intro k x h
+  have hk : k < bodyR.size := Classical.byContradiction fun hh => by
+    rw [Array.getElem?_eq_none (by omega)] at h; cases h
+  have := fG_body 1 bodyR k hk
+  have e : 1 + 1 + k = 2 + k := by omega
+  rw [e] at this
+  show (fcodeG 1 bodyR)[2 + k]? = some x
+  rw [this]
+  rw [Array.getElem?_eq_getElem hk] at h
+  simpa using h
+
+
+def GoodR (c : St) : Prop := (c.lr = 28 ∨ c.lr = 55) ∧ (∀ fr ∈ c.stk, fr.2 = 28 ∨ fr.2 = 55)
+
+def okIR (k : Nat) : I2 → Bool
+  | .bl _ => decide (k + 1 = 28) || decide (k + 1 = 55)
+  | _ => true
+
+theorem good_stepR (i : I2) (k : Nat) (h : okIR k i = true) (c : St) (hc : GoodR c) (hk : c.pc = k) : GoodR (step2 i c) := by
+  obtain ⟨h1, h2⟩ := hc
+  cases i with
+  | base x => have hl := step_ls x c; exact ⟨by show (step x c).lr = 28 ∨ (step x c).lr = 55; rw [hl.1]; exact h1, by show ∀ fr ∈ (step x c).stk, fr.2 = 28 ∨ fr.2 = 55; rw [hl.2]; exact h2⟩
+  | enter =>
+    refine ⟨by simpa [step2] using h1, ?_⟩
+    intro fr hfr
+    simp only [step2, List.mem_cons] at hfr
+    rcases hfr with rfl | hfr
+    · exact h1
+    · exact h2 fr hfr
+  | leave =>
+    cases hs : c.stk with
+    | nil =>
+      have e : step2 I2.leave c = { c with pc := c.pc + 1 } := by simp [step2, hs]
+      rw [e]
+      exact ⟨h1, fun fr hfr => absurd hfr (by simp [hs])⟩
+    | cons fr rest =>
+      have hf := h2 fr (by rw [hs]; simp)
+      have e : step2 I2.leave c = { c with pc := c.pc + 1, m := fr.1, lr := fr.2, stk := rest } := by
+        obtain ⟨m0, l0⟩ := fr; simp [step2, hs]
+      rw [e]
+      exact ⟨hf, fun x hx => h2 x (by rw [hs]; exact List.mem_cons_of_mem _ hx)⟩
+  | bl t =>
+    simp [okIR] at h
+    exact ⟨by simp [step2]; omega, by simpa [step2] using h2⟩
+  | ret => exact ⟨by simpa [step2] using h1, by simpa [step2] using h2⟩
+  | bk t => exact ⟨h1, h2⟩
+  | jmp t => exact ⟨h1, h2⟩
+  | alloca => exact ⟨h1, h2⟩
+  | sto a j => exact ⟨h1, h2⟩
+
+def allOKR : Bool := (List.range P2R.size).all (fun k => match P2R[k]? with | some i => okIR k i | none => false)
+theorem allOKR_t : allOKR = true := by decide +kernel
+/-- 枠の積みの不変条件: 空なら関数の後ろ(`pc ≥ 54`)で、`pc = 54` なら `lr = 55`。空でなければ一番下の枠の戻り先は 55 -/
+def Good2R (c : St) : Prop :=
+  GoodR c ∧ (c.stk = [] → 54 ≤ c.pc ∧ (c.pc = 54 → c.lr = 55)) ∧ (c.stk ≠ [] → (c.stk.getLast?.map Prod.snd = some 55))
+
+def okSR (k : Nat) : I2 → Bool
+  | .leave => decide (k = 53)
+  | .ret => decide (k = 54)
+  | _ => decide (k < 54)
+
+theorem good2_stepR (i : I2) (k : Nat) (h1 : okIR k i = true) (h2 : okSR k i = true) (c : St) (hc : Good2R c) (hk : c.pc = k) :
+    Good2R (step2 i c) := by
+  obtain ⟨hg, hs1, hs2⟩ := hc
+  have hg' := good_stepR i k h1 c hg hk
+  have hne : ∀ (j : Nat), k < 54 → c.stk ≠ [] := fun j hj e => by have := (hs1 e).1; omega
+  cases i with
+  | leave =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hne' : c.stk ≠ [] := fun e => by have := (hs1 e).1; omega
+    cases hs : c.stk with
+    | nil => exact absurd hs hne'
+    | cons fr rest =>
+      have e : step2 I2.leave c = { c with pc := c.pc + 1, m := fr.1, lr := fr.2, stk := rest } := by
+        obtain ⟨m0, l0⟩ := fr; simp [step2, hs]
+      rw [e] at hg' ⊢
+      refine ⟨hg', fun hr => ?_, fun hr => ?_⟩
+      · subst hr
+        have := hs2 (by rw [hs]; simp)
+        rw [hs] at this
+        simp [List.getLast?] at this
+        refine ⟨by simp; omega, fun _ => ?_⟩
+        simpa using this
+      · have := hs2 (by rw [hs]; simp)
+        rw [hs] at this
+        cases rest with
+        | nil => exact absurd rfl hr
+        | cons r1 rs => simpa [List.getLast?_cons_cons] using this
+  | ret =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    refine ⟨hg', fun hr => ?_, fun hr => ?_⟩
+    · have hr' : c.stk = [] := hr
+      have := hs1 hr'
+      have hl := this.2 (by omega)
+      show 54 ≤ c.lr ∧ (c.lr = 54 → _)
+      omega
+    · exact hs2 hr
+  | enter =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 (by omega)
+    refine ⟨hg', fun hr => by simp [step2] at hr, fun _ => ?_⟩
+    have := hs2 hn
+    cases hs : c.stk with
+    | nil => exact absurd hs hn
+    | cons r1 rs => rw [hs] at this; simpa [step2, hs, List.getLast?_cons_cons] using this
+  | base x =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    have hl := step_ls x c
+    refine ⟨hg', fun hr => absurd (by have hr' : (step x c).stk = [] := hr; rw [hl.2] at hr'; exact hr') hn, fun _ => ?_⟩
+    show (step x c).stk.getLast?.map Prod.snd = some 55
+    rw [hl.2]; exact hs2 hn
+  | bl t =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    refine ⟨hg', fun hr => absurd hr hn, fun _ => ?_⟩
+    exact hs2 hn
+  | bk t =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | jmp t =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | alloca =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | sto a j =>
+    simp only [okSR, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+
+def allOKSR : Bool := (List.range P2R.size).all (fun k => match P2R[k]? with | some i => okSR k i | none => false)
+theorem allOKSR_t : allOKSR = true := by decide +kernel
+
+theorem good2_reachR {s t : St} (hs : Good2R s) (h : Steps2 P2R s t) : Good2R t := by
+  induction h with
+  | refl s => exact hs
+  | step s s2 hlt _ ih =>
+    refine ih (good2_stepR _ s.pc ?_ ?_ s hs rfl)
+    · have := (List.all_eq_true.mp allOKR_t) s.pc (List.mem_range.mpr hlt)
+      rw [Array.getElem?_eq_getElem hlt] at this
+      simpa using this
+    · have := (List.all_eq_true.mp allOKSR_t) s.pc (List.mem_range.mpr hlt)
+      rw [Array.getElem?_eq_getElem hlt] at this
+      simpa using this
+
+def s0R (z : Int) : St := { r := fun _ => 0, m := fun j => if j = 0 then encode (some z) else 0, z := false, n := false, v := false, pc := 2, lr := 55, stk := [(fun _ => 0, 55)] }
+
+theorem good2_s0R (z : Int) : Good2R (s0R z) := by
+  refine ⟨⟨by simp [s0R], ?_⟩, fun h => absurd h (by simp [s0R]), fun _ => ?_⟩
+  · intro fr hfr; simp [s0R] at hfr; subst hfr; simp
+  · simp [s0R, List.getLast?]
+theorem P2R_leave : P2R[53]? = some I2.leave := by decide +kernel
+theorem P2R_ret : P2R[54]? = some I2.ret := by decide +kernel
+theorem P2R_get (p : Nat) (h : p < P2R.size) (i : I2) (h' : P2R[p]? = some i) : P2R[p] = i := by
+  rw [Array.getElem?_eq_getElem h] at h'; simpa using h'
+
+
+/-- 出口 `pc = 53` に深さ 1 で着いた状態から先へ進んで再び `pc = 53` にいるなら、動いていない(`leave`・`ret` で関数の外へ出る) -/
+theorem arrive_uniqueR {s'' s' : St} (hg : Good2R s'') (hpc : s''.pc = 53) (hlen : s''.stk.length ≤ 1)
+    (h : Steps2 P2R s'' s') (hp' : s'.pc = 53) : s' = s'' := by
+  cases h with
+  | refl => rfl
+  | step _ _ hlt h1 =>
+    exfalso
+    obtain ⟨hg0, hs1, hs2⟩ := hg
+    have hne : s''.stk ≠ [] := fun e => by have := (hs1 e).1; omega
+    obtain ⟨fr, hfr⟩ : ∃ fr, s''.stk = [fr] := by
+      cases hs : s''.stk with
+      | nil => exact absurd hs hne
+      | cons a rest =>
+        cases rest with
+        | nil => exact ⟨a, rfl⟩
+        | cons _ _ => rw [hs] at hlen; simp at hlen
+    have h42 : fr.2 = 55 := by
+      have := hs2 hne
+      rw [hfr] at this
+      simpa [List.getLast?] using this
+    have e0 := P2R_get _ hlt I2.leave (by rw [hpc]; exact P2R_leave)
+    rw [e0] at h1
+    have e1 : step2 I2.leave s'' = { s'' with pc := s''.pc + 1, m := fr.1, lr := fr.2, stk := [] } := by
+      obtain ⟨m0, l0⟩ := fr; simp [step2, hfr]
+    rw [e1] at h1
+    cases h1 with
+    | refl => simp at hp'; omega
+    | step _ _ hlt2 h2 =>
+      have hh : (({ s'' with pc := s''.pc + 1, m := fr.1, lr := fr.2, stk := [] } : St)).pc = 54 := by simp [hpc]
+      have e2 := P2R_get _ hlt2 I2.ret (by rw [hh]; exact P2R_ret)
+      rw [e2] at h2
+      cases h2 with
+      | refl => simp [step2, h42] at hp'
+      | step _ _ hlt3 _ => simp [step2, h42, P2R_size] at hlt3
+
+
+theorem hreal_genR (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
+    ∃ s', (∃ k, PathS P2R (StopLen eR (s0R z).stk.length) k (s0R z) s') ∧ s'.pc = eR ∧ s'.r 0 = encode (some 0) ∧ s'.stk = (s0R z).stk := by
+  have hM := M_big
+  have hb : eR = 0 + 1 + [asR0].length + (loopCode novR0 tgtR cR vR [asR0] (0 + 1 + [asR0].length)).size := by
+    simp [eR, bodyR]
+  obtain ⟨s', hst, hpc, hr, hstk⟩ := loop_ok_deep novR0 Φr
+    (fun f ws => if f = 0 then (∃ w, ws = [some w] ∧ 0 ≤ w ∧ w ≤ 1000) ∧ (match ws with | [some w] => w.toNat | _ => 0) < z.toNat else False)
+    (StopLen eR 0)
+    (fun f vs _ => by
+      cases vs with
+      | nil => intro w h; simp [Φr] at h
+      | cons a t => cases t with
+        | cons _ _ => intro w h; simp [Φr] at h
+        | nil => cases a with
+          | none => intro w h; simp [Φr] at h
+          | some y => intro w h; simp only [Φr] at h; split at h <;> simp at h <;> subst h <;> omega)
+    (fun o l r h => by simp [novR0] at h) (fun o l r h => by simp [novR0] at h) tgtR arR P2R
+    (fun f vs s hpc hl ha hin hreg hns hdom => by
+      by_cases hf : f = 0
+      · simp only [hf, if_true] at hdom
+        obtain ⟨⟨w, rfl, hw0, hw1⟩, _⟩ := hdom
+        have hs0 : s.pc = 0 := by simpa [tgtR] using hpc
+        obtain ⟨s', m, hp, a1, a2, a3, a4, a5⟩ := fn_deepR w hw0 hw1 s hs0 (by simpa using hreg 0 (by simp))
+        refine ⟨s', ⟨m, PathS.mono (fun u hu => ?_) hp⟩, a1, ?_, a3, a4, a5⟩
+        · rw [← hb]; exact StopLen.mono (Nat.zero_le _) u hu
+        · rw [a2]; simp [Φr, hw0]
+      · simp [hf] at hdom)
+    cR vR [asR0] (by simp [cR, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [cR, Cn.maxVar, SirZAsm.E.maxVar])
+    (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+    (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
+        simp [asR0, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+    2 (fun k x h => by simpa [bodyR] using hG_R k x h)
+    (z.toNat + 1) (envOf [some z]) (fun j => by
+      intro w hw
+      simp only [envOf] at hw
+      cases hj : [some z][j]? with
+      | none => simp [hj] at hw; omega
+      | some o => cases o with
+        | none => simp [hj] at hw; omega
+        | some y =>
+          simp [hj] at hw; subst hw
+          have : j = 0 := by
+            by_cases hj0 : j = 0
+            · exact hj0
+            · simp [List.getElem?_cons, hj0] at hj
+          subst this; simp at hj; subst hj; omega)
+    (fun j => by simp only [envOf]; cases [some z][j]? with
+      | none => exact ⟨0, rfl⟩
+      | some o => cases o with
+        | none => exact ⟨0, rfl⟩
+        | some y => exact ⟨y, rfl⟩) (s0R z)
+    (LDom_val z z.toNat z h0 (Int.le_refl _) h1 rfl) rfl
+    (fun u hu hu' => by
+      have : u.stk.length = 1 := by rw [hu]; rfl
+      have h2 := hu'.2; omega)
+    (fun j hj => by
+      simp at hj; subst hj; simp [s0R, envOf])
+  have hst2 := hst.toSteps2
+  have hlen : s'.stk.length ≤ 1 := by rw [hstk]; simp [s0R]
+  have hpc' : s'.pc = eR := by rw [hpc]; simp [eR, bodyR]
+  obtain ⟨k, s'', hp, hpc2, hr2⟩ := pathS_of_steps2_hit (Stp := StopLen eR 1) hst2 ⟨hpc', hlen⟩
+  have hg := good2_reachR (good2_s0R z) hp.toSteps2
+  have he : eR = 53 := by decide +kernel
+  have hu : s' = s'' := arrive_uniqueR hg (by rw [← he]; exact hpc2.1) hpc2.2 hr2 (by rw [hpc', he])
+  subst hu
+  have e : (s0R z).stk.length = 1 := by simp [s0R]
+  refine ⟨s', ⟨k, by rw [e]; exact hp⟩, hpc', ?_, hstk⟩
+  rw [hr]
+  have := LΦ_val z.toNat z h0 h1 rfl
+  rw [this]
+
 
 end SirZBody
