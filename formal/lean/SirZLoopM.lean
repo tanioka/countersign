@@ -238,7 +238,7 @@ theorem steps2_one (P : Array I2) (s : St) (i : I2) (h : s.pc < P.size) (hi : P.
 theorem calleeA_ok (C : Array I2) (D : List (List RL)) (ar : Nat) (hchk : calleeChk C D ar = true) (P : Array I2) (b : Nat)
     (hP : ∀ i < C.size, P.getD (b + i) I2.ret = C.getD i I2.ret) (hsz : b + C.size ≤ P.size)
     (s : St) (t : Int) (hst : (step2 (.bl t) s).pc = b) :
-    ∃ s'', Steps2 P (step2 (.bl t) s) s'' ∧ s''.pc = s.pc + 1 ∧ s''.r 0 = κC C ar (liftF s) ∧ s''.m = s.m := by
+    ∃ s'', Steps2 P (step2 (.bl t) s) s'' ∧ s''.pc = s.pc + 1 ∧ s''.r 0 = κC C ar (liftF s) ∧ s''.m = s.m ∧ s''.stk = s.stk := by
   have hcc := calleeChk_sound C D ar hchk
   obtain ⟨h3, hc0, hcl, hcr, hd0, hdr, hd1, hbody⟩ := hcc
   have hcc' : CC C D ar := ⟨h3, hc0, hcl, hcr, hd0, hdr, hd1, hbody⟩
@@ -279,7 +279,7 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (ar : Nat) (hchk : callee
   have u2pc : u2s.pc = b + (C.size - 1) := by rw [hu2]; simp [upc]; omega
   have hPr : P.getD u2s.pc I2.ret = I2.ret := by rw [u2pc]; exact (hP (C.size - 1) (by omega)).trans hcr
   have g4 : Steps2 P u2s (step2 I2.ret u2s) := steps2_one P u2s _ (by omega) hPr
-  refine ⟨step2 I2.ret u2s, ?_, ?_, ?_, ?_⟩
+  refine ⟨step2 I2.ret u2s, ?_, ?_, ?_, ?_, ?_⟩
   · have g3' : Steps2 P u u2s := by rw [hu2s]; exact g3
     rw [hs0] at g1; exact g1.trans (g2.trans (g3'.trans g4))
   · simp [step2, hu2]
@@ -295,6 +295,7 @@ theorem calleeA_ok (C : Array I2) (D : List (List RL)) (ar : Nat) (hchk : callee
       have e3 : κC C ar (liftF s) = (runL C C.size t0).r 0 := by simp [κC, liftF, ht0]
       rw [e3, e2, e1]
     rw [hk, ← hr0]; simp [step2, hu2]
+  · simp [step2, hu2]
   · simp [step2, hu2]
 
 /-- `fcG`(`p > 0`、11 命令)の証明書: 位置ごとの書き済みの場所 -/
@@ -365,7 +366,7 @@ theorem loop_example6 : ∃ g, HaltsK κ6 itemsEx5 f05 g ∧ g.r 0 = encode (LΦ
     have hst : (step2 (.bl t) s).pc = 0 := by
       show (Int.ofNat s.pc + t).toNat = 0
       rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
-    obtain ⟨s'', a1, a2, a3, a4⟩ := calleeA_ok fcG DG 1 fcG_chk P2Ex5 0 (fun i hi => P2Ex5_getD_G i (by rw [fcG_size] at hi; exact hi)) (by rw [hP2, fcG_size]; omega) s t hst
+    obtain ⟨s'', a1, a2, a3, a4, -⟩ := calleeA_ok fcG DG 1 fcG_chk P2Ex5 0 (fun i hi => P2Ex5_getD_G i (by rw [fcG_size] at hi; exact hi)) (by rw [hP2, fcG_size]; omega) s t hst
     exact ⟨s'', a1, by rw [a2, hpc], by simpa [κ6] using a3, a4⟩
   have hav : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2Ex5[14 + j]? = some (.bl t) → ∀ s : St, Steps2 P2Ex5 s05 s → s.pc = 14 + j →
       ∀ s'', Steps2 P2Ex5 (step2 (.bl t) s) s'' → s''.pc = 14 + j + 1 →
@@ -534,7 +535,7 @@ theorem loop_example7 : ∃ g, HaltsK κ7 itemsEx7 f07 g ∧ g.r 0 = encode (LΦ
     have hst : (step2 (.bl t) s).pc = 0 := by
       show (Int.ofNat s.pc + t).toNat = 0
       rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
-    obtain ⟨s'', a1, a2, a3, a4⟩ := calleeA_ok fcP (autoDC fcP 2) 2 fcP_chk P2Ex7 0 (fun i hi => P2Ex7_getD_G i (by rw [fcP_size] at hi; exact hi)) (by rw [hP2, fcP_size]; omega) s t hst
+    obtain ⟨s'', a1, a2, a3, a4, -⟩ := calleeA_ok fcP (autoDC fcP 2) 2 fcP_chk P2Ex7 0 (fun i hi => P2Ex7_getD_G i (by rw [fcP_size] at hi; exact hi)) (by rw [hP2, fcP_size]; omega) s t hst
     exact ⟨s'', a1, by rw [a2, hpc], by simpa [κ7] using a3, a4⟩
   have hav : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2Ex7[14 + j]? = some (.bl t) → ∀ s : St, Steps2 P2Ex7 s07 s → s.pc = 14 + j →
       ∀ s'', Steps2 P2Ex7 (step2 (.bl t) s) s'' → s''.pc = 14 + j + 1 →
