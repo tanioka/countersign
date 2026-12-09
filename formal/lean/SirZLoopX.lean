@@ -158,21 +158,6 @@ theorem fn_deepX (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.p
 def sinitX : St := { r := fun j => if j = 0 then encode (some 2) else 0, m := fun _ => 0, z := false, n := false, v := false, pc := 0, lr := P2X.size, stk := [] }
 def s0X : St := exec P2X 2 sinitX
 
-theorem exec_of_steps2 (p : Array I2) {s t : St} (h : Steps2 p s t) : ∃ n, t = exec p n s ∧ ∀ i < n, (exec p i s).pc < p.size := by
-  induction h with
-  | refl s => exact ⟨0, rfl, fun i hi => by omega⟩
-  | step s s2 hlt _ ih =>
-    obtain ⟨n, h1, h2⟩ := ih
-    refine ⟨n + 1, ?_, fun i hi => ?_⟩
-    · have : p[s.pc] = p.getD s.pc I2.ret := by simp [Array.getD, hlt]
-      rw [this] at h1; simpa [exec] using h1
-    · cases i with
-      | zero => simpa [exec] using hlt
-      | succ i =>
-        have : p[s.pc] = p.getD s.pc I2.ret := by simp [Array.getD, hlt]
-        rw [this] at h2
-        simpa [exec] using h2 i (by omega)
-
 theorem pathS_exec (p : Array I2) (Stp : St → Prop) : ∀ (n : Nat) (s : St), (∀ i < n, ¬ Stp (exec p i s) ∧ (exec p i s).pc < p.size) →
     PathS p Stp n s (exec p n s) := by
   intro n
@@ -187,10 +172,6 @@ theorem pathS_exec (p : Array I2) (Stp : St → Prop) : ∀ (n : Nat) (s : St), 
     rw [this]
     exact ih _ (fun i hi => by simpa [exec] using h (i + 1) (by omega))
 
-def runOKX (N : Nat) : Bool := (List.range N).all (fun i => decide ((exec P2X i s0X).pc < P2X.size))
-
-theorem run_end : (exec P2X 90 s0X).pc = P2X.size := by decide +kernel
-
 def eX : Nat := 2 + bodyX.size
 
 /-- 具体的な走りで見る事実: 最初に外(深さ 0 の関数の後ろ)へ着くのは 88 命令目で、そこで `x0 = 0`。それまでは `StopLen eX 1` に当たらず範囲内 -/
@@ -200,12 +181,6 @@ theorem endX_t : (exec P2X 88 s0X).pc = eX ∧ (exec P2X 88 s0X).stk.length ≤ 
   decide +kernel
 set_option maxRecDepth 200000 in
 theorem endX_stk : (exec P2X 88 s0X).stk = s0X.stk := by with_unfolding_all rfl
-
-/-- 呼び `bl` の所では引数の `x0` は 0 -/
-def callArgOKX : Bool := (List.range 91).all (fun n => match P2X[(exec P2X n s0X).pc]? with
-  | some (.bl _) => decide ((exec P2X n s0X).r 0 = encode (some 0))
-  | _ => true)
-theorem callArgOKX_t : callArgOKX = true := by decide +kernel
 
 def blOKX : Bool := (List.range P2X.size).all (fun p => match P2X[p]? with
   | some (.bl t) => decide (t = -(p : Int))
@@ -229,17 +204,139 @@ theorem hG_X : ∀ k x, bodyX[k]? = some x → P2X[2 + k]? = some x := by
   rw [Array.getElem?_eq_getElem hk] at h
   simpa using h
 
+/-- 到達可能状態の不変条件: 戻り先 `lr` とスタックの枠の戻り先は 17(呼びの次)か 42(関数の外)、呼びの所(16)では `x0 = 0` -/
+def GoodX (c : St) : Prop :=
+  (c.lr = 17 ∨ c.lr = 42) ∧ (∀ fr ∈ c.stk, fr.2 = 17 ∨ fr.2 = 42) ∧ (c.pc = 16 → c.r 0 = encode (some 0))
+
+def okI (k : Nat) : I2 → Bool
+  | .base (.bc _ t) => decide (k + t ≠ 16) && decide (k + 1 ≠ 16)
+  | .base (.b t) => decide (k + t ≠ 16)
+  | .base (.movi d n) => (decide (d = 0) && decide (n = 0)) || decide (k + 1 ≠ 16)
+  | .base _ => decide (k + 1 ≠ 16)
+  | .enter => decide (k + 1 ≠ 16)
+  | .leave => decide (k + 1 ≠ 16)
+  | .alloca => decide (k + 1 ≠ 16)
+  | .sto _ _ => decide (k + 1 ≠ 16)
+  | .bl t => decide ((Int.ofNat k + t).toNat ≠ 16) && (decide (k + 1 = 17) || decide (k + 1 = 42))
+  | .ret => true
+  | .bk t => decide (k - t ≠ 16)
+  | .jmp t => decide (t ≠ 16)
+
+theorem good_step_base (x : I) (k : Nat) (h : okI k (.base x) = true) (c : St) (hc : GoodX c) (hk : c.pc = k) :
+    GoodX (step x c) := by
+  obtain ⟨h1, h2, h3⟩ := hc
+  have hl := (step_ls x c)
+  refine ⟨by rw [hl.1]; exact h1, by rw [hl.2]; exact h2, ?_⟩
+  cases x with
+  | movz d => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | mov d a => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | cmpR a b => simp [okI] at h; simp [step, St.flagsSub, hk]; intro e; omega
+  | cmpI a n => simp [okI] at h; simp [step, St.flagsSub, hk]; intro e; omega
+  | cmpAsr a b sh => simp [okI] at h; simp [step, St.flagsSub, hk]; intro e; omega
+  | adds d a b => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | subs d a b => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | mul d a b => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | smulh d a b => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | sdiv d a b => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | msub d a b c' => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | csel d a b c' => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | bc cd t =>
+    simp [okI] at h
+    simp only [step]
+    split
+    · simp [hk]; intro e; omega
+    · simp [hk]; intro e; omega
+  | b t => simp [okI] at h; simp [step, hk]; intro e; omega
+  | movi d n =>
+    simp [okI] at h
+    by_cases hd : d = 0 ∧ n = 0
+    · obtain ⟨rfl, rfl⟩ := hd
+      simp [step, St.set, encode]
+    · have : k + 1 ≠ 16 := by
+        rcases h with h | h <;> first | omega | exact absurd h hd
+      simp [step, St.set, hk]; intro e; omega
+  | str a k' => simp [okI] at h; simp [step, hk]; intro e; omega
+  | ldr d k' => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+  | neg d a => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
+
+theorem good_step (i : I2) (k : Nat) (h : okI k i = true) (c : St) (hc : GoodX c) (hk : c.pc = k) : GoodX (step2 i c) := by
+  cases i with
+  | base x => exact good_step_base x k h c hc hk
+  | enter =>
+    obtain ⟨h1, h2, h3⟩ := hc
+    simp [okI] at h
+    refine ⟨by simpa [step2] using h1, ?_, by simp [step2, hk]; intro e; omega⟩
+    intro fr hfr
+    simp only [step2, List.mem_cons] at hfr
+    rcases hfr with rfl | hfr
+    · exact h1
+    · exact h2 fr hfr
+  | leave =>
+    obtain ⟨h1, h2, h3⟩ := hc
+    simp only [okI, decide_eq_true_eq, ne_eq] at h
+    cases hs : c.stk with
+    | nil =>
+      have e : step2 I2.leave c = { c with pc := c.pc + 1 } := by simp [step2, hs]
+      rw [e]
+      refine ⟨h1, fun fr hfr => ?_, fun e' => ?_⟩
+      · exact absurd hfr (by simp [hs])
+      · exfalso; simp at e'; omega
+    | cons fr rest =>
+      have hf := h2 fr (by rw [hs]; simp)
+      have e : step2 I2.leave c = { c with pc := c.pc + 1, m := fr.1, lr := fr.2, stk := rest } := by
+        obtain ⟨m0, l0⟩ := fr; simp [step2, hs]
+      rw [e]
+      refine ⟨hf, fun x hx => h2 x (by rw [hs]; exact List.mem_cons_of_mem _ hx), fun e' => ?_⟩
+      exfalso; simp at e'; omega
+  | bl t =>
+    obtain ⟨h1, h2, h3⟩ := hc
+    simp [okI] at h
+    refine ⟨by simp [step2]; omega, by simpa [step2] using h2, ?_⟩
+    simp [step2, hk]; intro e; omega
+  | ret =>
+    obtain ⟨h1, h2, h3⟩ := hc
+    refine ⟨by simpa [step2] using h1, by simpa [step2] using h2, ?_⟩
+    simp [step2]; intro e; omega
+  | bk t => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
+  | jmp t => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2]; intro e; omega
+  | alloca => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
+  | sto a j => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
+
+def allOKX : Bool := (List.range P2X.size).all (fun k => match P2X[k]? with | some i => okI k i | none => false)
+theorem allOKX_t : allOKX = true := by decide +kernel
+
+theorem good_reach {s t : St} (hs : GoodX s) (h : Steps2 P2X s t) : GoodX t := by
+  induction h with
+  | refl s => exact hs
+  | step s s2 hlt _ ih =>
+    refine ih (good_step _ s.pc ?_ s hs rfl)
+    have := (List.all_eq_true.mp allOKX_t) s.pc (List.mem_range.mpr hlt)
+    rw [Array.getElem?_eq_getElem hlt] at this
+    simpa using this
+
+theorem good_s0X : GoodX s0X := by
+  refine ⟨by decide +kernel, ?_, by decide +kernel⟩
+  intro fr hfr
+  have h42 : (s0X.stk.map Prod.snd) = [42] := by decide +kernel
+  have := List.mem_map_of_mem (f := Prod.snd) hfr
+  rw [h42] at this
+  simp at this
+  exact Or.inr this
+
+def blPosX : Bool := (List.range P2X.size).all (fun p => match P2X[p]? with
+  | some (.bl _) => decide (p = 16)
+  | _ => true)
+theorem blPosX_t : blPosX = true := by decide +kernel
+
 theorem hC_X (q : Array LC) (hq : toLCs idX 2 bodyX = some q) (hsz : q.size = bodyX.size) :
     CallContractS (fun c => Steps2 P2X s0X c ∧ c.stk = s0X.stk) κX P2X 2 q (StopLen (2 + q.size) s0X.stk.length) := by
   intro j h id t hq' hP s hI hpc
-  obtain ⟨n, hn, hlt⟩ := exec_of_steps2 P2X hI.1
-  have hn90 : n ≤ 90 := Classical.byContradiction fun hh => by
-    have := hlt 90 (by omega)
-    rw [run_end] at this; omega
-  have hr0 : s.r 0 = encode (some 0) := by
-    have := (List.all_eq_true.mp callArgOKX_t) n (List.mem_range.mpr (by omega))
-    rw [← hn, hpc, hP] at this
-    simpa using this
+  have h16 : s.pc = 16 := by
+    have := (List.all_eq_true.mp blPosX_t) (2 + j) (List.mem_range.mpr (Classical.byContradiction fun hh => by
+      rw [Array.getElem?_eq_none (by simp [P2X, fcodeG, bodyX] at hh ⊢; omega)] at hP; cases hP))
+    rw [hP] at this
+    simpa [hpc] using this
+  have hr0 : s.r 0 = encode (some 0) := (good_reach good_s0X hI.1).2.2 h16
   have ht : t = -((2 + j : Nat) : Int) := by
     have := (List.all_eq_true.mp blOKX_t) (2 + j) (List.mem_range.mpr (Classical.byContradiction fun hh => by
       rw [Array.getElem?_eq_none (by simp [P2X, fcodeG, bodyX] at hh ⊢; omega)] at hP; cases hP))
