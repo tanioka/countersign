@@ -184,5 +184,40 @@ theorem real_loop_returns_reachS (κ : Nat → FSt → SirZAsm.W) (ar : Nat → 
   · intro c c'' id t m hge hlt hq ht hI hp _ _ _ hk
     exact ⟨hI.1.trans (Steps2.go' (.bl t) c.pc rfl ht hp.toSteps2), by rw [hk]; exact hI.2⟩
 
+/-- `Steps2` の道が途中で止まる条件 `Stp` に当たらない(当たるのは終点だけ)なら、`PathS` の道になる -/
+theorem pathS_of_steps2_avoid {P2 : Array I2} {Stp : St → Prop} {s t : St} (h : Steps2 P2 s t)
+    (H : ∀ u, Steps2 P2 s u → Steps2 P2 u t → Stp u → u = t) : ∃ k, PathS P2 Stp k s t := by
+  classical
+  induction h with
+  | refl s => exact ⟨0, PathS.here s⟩
+  | step s s2 hlt rest ih =>
+    by_cases hs : Stp s
+    · have := H s (Steps2.refl s) (Steps2.step s s2 hlt rest) hs
+      subst this
+      exact ⟨0, PathS.here _⟩
+    · obtain ⟨k, hk⟩ := ih (fun u h1 h2 hu => H u (Steps2.step s u hlt h1) h2 hu)
+      exact ⟨k + 1, PathS.go k s s2 hs hlt hk⟩
+
+/-- **呼びの契約(`Steps2` 版 → `PathS` 版)**: 各呼びで、呼び先が `Steps2` で `x0 = κ`・枠不変・スタック不変で戻り先に戻り、
+その道が `StopAt (a+|q|) X0` に途中で当たらない(深いスタックで終わり番地を通るのは構わない)なら `CallContractS`。 -/
+theorem callContractS_of_steps2 (Inv : St → Prop) (κ : Nat → FSt → SirZAsm.W) (P2 : Array I2) (a : Nat) (q : Array LC)
+    (X0 : List ((Nat → SirZAsm.W) × Nat))
+    (hcall : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2[a + j]? = some (.bl t) → ∀ s : St, Inv s → s.pc = a + j →
+      ∃ s'', Steps2 P2 (step2 (.bl t) s) s'' ∧ s''.pc = a + j + 1 ∧ s''.r 0 = κ id (liftF s) ∧ s''.m = s.m ∧ s''.stk = s.stk)
+    (hav : ∀ j (h : j < q.size) id t, q[j] = .ic (.call id) → P2[a + j]? = some (.bl t) → ∀ s : St, Inv s → s.pc = a + j →
+      ∀ s'', Steps2 P2 (step2 (.bl t) s) s'' → s''.pc = a + j + 1 →
+      ∀ u, Steps2 P2 (step2 (.bl t) s) u → Steps2 P2 u s'' → StopAt (a + q.size) X0 u → u = s'') :
+    CallContractS Inv κ P2 a q (StopAt (a + q.size) X0) := by
+  intro j h id t hq hP s hI hpc
+  obtain ⟨s'', h1, h2, h3, h4, h5⟩ := hcall j h id t hq hP s hI hpc
+  obtain ⟨m, hm⟩ := pathS_of_steps2_avoid h1 (hav j h id t hq hP s hI hpc s'' h1 h2)
+  exact ⟨m, s'', hm, h2, h3, h4, h5⟩
+
+/-- 旧 `hav`(終わり番地に着かない)は、深さ対応の `hav` を含む: `pc = e` に着かないなら `StopAt e X0` にも着かない。
+(旧 `hav` の形は「着くなら終点」なので、`StopAt` は `pc = e` を含意する分だけ弱い仮定で済む。) -/
+theorem hav_of_hav_pc (P2 : Array I2) (e : Nat) (X0 : List ((Nat → SirZAsm.W) × Nat)) (s'' : St)
+    (H : ∀ u : St, Steps2 P2 u s'' → u.pc = e → u = s'') :
+    ∀ u : St, Steps2 P2 u s'' → StopAt e X0 u → u = s'' := fun u hu h => H u hu h.1
+
 end SirZBody
-#print axioms SirZBody.real_loop_returns_reachS
+#print axioms SirZBody.callContractS_of_steps2
