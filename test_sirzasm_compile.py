@@ -117,6 +117,9 @@ LPFUNS = [
     # 自分への非末尾呼びの引数が定数(`g 0`)。実機の例(SirZLoopX)の元
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g 0))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.lit 0))]", 1),
+    # 呼び先がループ形(SirZLoopZ7 の h x = if x <= 0 then 0 else h (x - 1)。呼び元は g ((x-1) + (h (x-1))))
+    ("\t(x <= 0) : 0\n\tg (x - 1)\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .sub (E.var 0) (E.lit 1)]", 1),
     # 呼び先が 2 引数(入口で x0・x1 を読む)
     ("\t(x <= 0) : y\n\tg (x - 1) (f x y)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.call2 0 (E.var 0) (E.var 1)]", 2, "f : p q ? p + q\n", 2),
