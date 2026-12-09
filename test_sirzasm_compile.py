@@ -124,7 +124,9 @@ LPFUNS = [
 
 # 呼び先が入れ子の関数(自分の本体の中で別の関数を呼ぶ)。実機の例 SirZLoopZ の外側の呼び先 `cOutR`(呼びは h = id 0)。(式, 引数の個数, 先に置く定義)
 NFUNS = [
-    ("\t(p) : (h p) + 1\n", "E.op .add (E.call1 0 (E.var 0)) (E.lit 1)", 1, "h : p ? p + 1\n"),
+    ("(h p) + 1", "E.op .add (E.call1 0 (E.var 0)) (E.lit 1)", 1, "h : p ? p + 1\n"),
+    # 呼び先が 2 つの別の関数を呼ぶ(SirZLoopZ3 の cTopM)
+    ("(h p) + (k p)", "E.op .add (E.call1 0 (E.var 0)) (E.call1 1 (E.var 0))", 1, "h : p ? p + 1\nk : p ? p + 2\n"),
 ]
 
 HEAD = r'''import SirZAsm
@@ -296,7 +298,7 @@ def main(n=60, seed=1):
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
             elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%sg %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
-            elif t[0] == "nfun": want, base = asm_body(None, rsrc="%sg : p ? %s\ng 5\n" % (t[1][3], "(h p) + 1"), rar=t[1][2])
+            elif t[0] == "nfun": want, base = asm_body(None, rsrc="%sg : p ? %s\ng 5\n" % (t[1][3], t[1][0]), rar=t[1][2])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
             else: want, base = asm_body(None, t) if isc else asm_body(t)
