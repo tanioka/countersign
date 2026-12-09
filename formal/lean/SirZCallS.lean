@@ -1,6 +1,11 @@
 import SirZCallR
 open SirZAsm SirZF SirZStkArg SirZBody
 
+/-! ## ⚠ 空虚な形(使わない)
+`body_bridge_rec`・`body_bridge_rec_closed`は、前提 `hP : ∀ f …`(全ての関数番号 `f` で本体が `tgt f` 番地にある)と `tgt` の単射性を併せると、有限の `P2` では同時に満たせず、**結論が空虚**になる(2026-12-08 に発見)。
+修理済みの形は `SirZCallV`・`SirZCallY`(`f < nf` に限る)と、その実例 `SirZCallW5`〜`W10`(`fact_bridge_all`・`rec_real_chk`・`rec_real_chk2`)。
+この定理を新しい橋の証明に使わないこと(個々の段の補題は正しく、使ってよい)。`DESIGN_OPT_PROOF.md` の「欠陥の発見(2026-12-08)」を参照。 -/
+
 /-!
 # 停止の番地 `n` を出口から切り離した `CompOkN`(再帰の呼びを通す)
 
