@@ -12,7 +12,7 @@ namespace SirZBody
 
 def c8 : Cn := Cn.val (SirZAsm.E.cmp .le (SirZAsm.E.var 0) (SirZAsm.E.lit 1))
 
-def asR8 : SirZAsm.E := asR0
+def asR8 : SirZAsm.E := SirZAsm.E.op .add sub1 (SirZAsm.E.call1 0 sub1)
 
 theorem asR8_val (z : Int) (h1 : 1 ≤ z) (h2 : z ≤ 1000) : sem2 Φr (envOf [some z]) asR8 = some (z - 1) := asR_val z h1 h2
 
@@ -67,7 +67,7 @@ theorem LDom_val8 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 
       · intro x hx
         simp only [List.mem_singleton] at hx
         subst hx
-        simp only [asR8, asR0, sub1, Term]
+        simp only [asR8, sub1, Term]
         refine ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, fun _ => ?_⟩
         have hs1 : sem2 Φr (envOf [some z]) (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) = some (z - 1) := sub1_val z (by omega) (by omega)
         rw [hs1]
