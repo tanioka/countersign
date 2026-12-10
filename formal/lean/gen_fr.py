@@ -39,8 +39,12 @@ for k in range(A,A+n+1):
 out.append("  | _, _, _ => True")
 FRDEF="\n".join(out)
 HYPS=lambda m: ", ".join(f"h{i}" for i in range(m))
+SUBS=os.environ.get("GEN_FR_SUBS","")   # 追加の定義名(Z10 では `sub2`)。`sub1, ` の後ろに入る
+LITS=os.environ.get("GEN_FR_LITS","")
+LITS=LITS+", " if LITS else ""
+SUBS=SUBS+", " if SUBS else ""   # 追加のリテラル補題(Z10 では `enc_lit2`)。`enc_lit1, ` の後ろに入る
 EXTRA=os.environ.get("GEN_FR_EXTRA","")   # 追加の締め(Z8 では分岐の条件が含意の形で残るので `; try (split <;> first | omega | simp_all)`)
-SIMP="(first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, {h}, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega)))" + EXTRA + ")"
+SIMP="(first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, {lits}Cond.holds, {h}, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega)))" + EXTRA + ")"
 def lemma(k):
     op,a=P[k-A]
     X=lean_instr(k)
@@ -67,7 +71,7 @@ def lemma(k):
             s.append("  exfalso; sorry"); return "\n".join(s)
         if len(g)==0: s.append("  trivial"); return "\n".join(s)
         s.append("  refine ⟨"+", ".join("?_" for _ in g)+"⟩" if len(g)>1 else "  refine ?_")
-        s.append("  all_goals "+SIMP.format(h=HYPS(m)))
+        s.append("  all_goals "+SIMP.format(h=HYPS(m),lits=LITS))
         return "\n".join(s)
     cd,lab=a; tgt=A+labs[lab]
     s.append("  simp only [FR] at h")
@@ -95,7 +99,7 @@ def lemma(k):
         s.append(ind+"simp only [FR]")
         if len(g)==0: s.append(ind+"trivial"); continue
         s.append(ind+"refine ⟨"+", ".join("?_" for _ in g)+"⟩" if len(g)>1 else ind+"refine ?_")
-        s.append(ind+"all_goals "+SIMP.format(h=HYPS(m)+", hc, hca"))
+        s.append(ind+"all_goals "+SIMP.format(h=HYPS(m)+", hc, hca",lits=LITS))
     return "\n".join(s)
 lems=[]
 for k in range(A,A+n):
@@ -172,7 +176,7 @@ def sc_params():
     assert len(r0)==1
     sf=os.environ.get('GEN_FR_SFX','')
     return {'S':sf,'N':str(n),'CALL':str(kc),'RET1':str(kc+1),'BK':str(kb),'BKT':str(kb-A),'LEAVE':str(A+n),'RETI':str(A+n+1),'SIZE':str(A+n+2),
-            'OBT':", ".join(f"a{i}" for i in range(len(fa))),'R0':str(r0[0])}
+            'OBT':", ".join(f"a{i}" for i in range(len(fa))),'R0':str(r0[0]),'SUBS':SUBS}
 def sc_block(tag):
     tpl=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'selfcall.tpl')).read()
     i=tpl.index('-- TPL '+tag+'\n')+len('-- TPL '+tag+'\n'); j=tpl.index('\n-- TPL END',i)
