@@ -661,3 +661,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 
 `call2_ok` を引数の個数について一般にした `callN_ok`: `callN f args` のコードを走ると、`x0` に `sem2` の値、枠 `base+d` 未満・スタックは元のまま。引数の積み込みは `args2L_ok`、呼びの尾は `callEnd_ok`(どちらも個数に一般)。橋の補題 `compileArgs_eq`(鎖のコード = `argsCodeL`)・`semArgs_eq`(鎖の意味 = `map sem2`)。わざと結論の pc を 1 ずらして落ちることも確認済み。
 **限り(正直に)**: `Term`/`lits2`/`arOk` は `callN` でまだ偽のため、`CompOk` の形ではなく引数ごとの `Term` と呼びの停止条件を明示した形で述べてあり、**`compileS2_ok`(式全体の帰納)にはまだ組み込んでいない**(段階 3b: 述語を本物にし、式と鎖の同時帰納で `compileS2_ok` と深さ対応版 `compileS2_ok_deep` などに `callN` の場合を足す)。
+
+### 引数 9 個以上への道(項目 3)・段階 3b: `compileS2_ok` が `callN` を含む式を扱う
+
+`compileS2_ok_both`(式と鎖の同時帰納)を証明し、`callN` を含む式(引数に `call1`/`call2`/四則を含んでもよい)のコードが `CompOk` を満たすことを示した。`callN` を扱う述語は別名 `E.lits2c`・`E.arOkc`(鎖は `litsAc`・`arOkAc`、`Term` は `TermA` との相互再帰で本物にした)。
+**旧い `E.lits2`・`E.arOk` は `callN` を含む式を対象外のまま残し**、旧名の定理(`sem2_inR`・`call1_ok`・`call2_ok`・`callEnd_ok`・`tail_okL`・`mb_sound2`・`guard_ok2`・`simpleR_lits`・`compileS2_ok`)は新しい `…c` の定理への薄い包み(`lits2_c`・`arOk_c` で変換)にした。これで、下流(橋・再帰・ループ・ヒープ)の定理は書き換えずに済んでいる。
+`Term` が本物になったので、`Term` を前提に式で帰納する定理(`term_mono`・`sem2_phiF_congr`・`sem2_congr_dom`)は `callN` の場合を鎖の帰納つきで証明した(`…_both`)。
+`SirZArgN.lean`: `call9_premises`(9 引数の呼び `f7(1,…,9)` の前提が実際に成り立つ。引数の個数を 8 にすると落ちることを確認)、`call9_ok`(`compileS2_ok_both` を 9 引数の式に当てはめた `CompOk`)。
+**限り(正直に)**: 下流の層(`compileS2_okG`・`compileS2_ok_deep`・ループ/再帰の橋・`SirZBridge` の評価器の逆向き)は旧い述語のままなので、`callN` を含む関数本体はまだそこを通らない。通すには層ごとに `callN` の場合(段階 4 以降)が要る。

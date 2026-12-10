@@ -3800,18 +3800,26 @@ def semArgs (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option
   | _ => []
 end
 
+mutual
 /-- 呼びを許す版の `lits`(字面が範囲の中) -/
-def E.lits2 : E → Prop
+def E.lits2c : E → Prop
   | .lit n => -M ≤ n ∧ n ≤ M
   | .var _ => True
-  | .op _ l r => l.lits2 ∧ r.lits2
-  | .neg e => e.lits2
-  | .cmp _ l r => l.lits2 ∧ r.lits2
-  | .call1 _ a => a.lits2
-  | .call2 _ a b => a.lits2 ∧ b.lits2
+  | .op _ l r => l.lits2c ∧ r.lits2c
+  | .neg e => e.lits2c
+  | .cmp _ l r => l.lits2c ∧ r.lits2c
+  | .call1 _ a => a.lits2c
+  | .call2 _ a b => a.lits2c ∧ b.lits2c
   | .anil => False
   | .acons _ _ => False
-  | .callN _ _ => False
+  | .callN _ args => args.litsAc
+
+/-- 実引数の鎖の `lits2c`(各引数が `lits2c`) -/
+def E.litsAc : E → Prop
+  | .acons a r => a.lits2c ∧ r.litsAc
+  | .anil => True
+  | _ => False
+end
 
 theorem sem2_lits (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) :
     ∀ e : E, e.lits → sem2 Φ ρ e = sem ρ e
@@ -3823,33 +3831,60 @@ theorem sem2_lits (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → 
   | .call1 _ _, h => h.elim
   | .call2 _ _ _, h => h.elim
 
-theorem lits_lits2 : ∀ e : E, e.lits → e.lits2
+theorem lits_lits2c : ∀ e : E, e.lits → e.lits2c
   | .lit n, h => h
   | .var k, _ => trivial
-  | .op o l r, h => ⟨lits_lits2 l h.1, lits_lits2 r h.2⟩
-  | .neg e, h => lits_lits2 e h
-  | .cmp c l r, h => ⟨lits_lits2 l h.1, lits_lits2 r h.2⟩
+  | .op o l r, h => ⟨lits_lits2c l h.1, lits_lits2c r h.2⟩
+  | .neg e, h => lits_lits2c e h
+  | .cmp c l r, h => ⟨lits_lits2c l h.1, lits_lits2c r h.2⟩
   | .call1 _ _, h => h.elim
   | .call2 _ _ _, h => h.elim
 
-theorem sem2_inR (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) : ∀ e : E, e.lits2 → InR (sem2 Φ ρ e)
+mutual
+theorem sem2_inRc (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) : ∀ e : E, e.lits2c → InR (sem2 Φ ρ e)
   | .lit n, _ => InR_clamp n
   | .var k, _ => hρ k
-  | .op o l r, h => InR_arith o _ _ (sem2_inR Φ hΦ ρ hρ l h.1) (sem2_inR Φ hΦ ρ hρ r h.2)
-  | .neg e, h => InR_neg _ (sem2_inR Φ hΦ ρ hρ e h)
-  | .cmp c l r, h => InR_cmp c _ _ (sem2_inR Φ hΦ ρ hρ l h.1)
+  | .op o l r, h => InR_arith o _ _ (sem2_inRc Φ hΦ ρ hρ l h.1) (sem2_inRc Φ hΦ ρ hρ r h.2)
+  | .neg e, h => InR_neg _ (sem2_inRc Φ hΦ ρ hρ e h)
+  | .cmp c l r, h => InR_cmp c _ _ (sem2_inRc Φ hΦ ρ hρ l h.1)
   | .call1 f a, h => by
-      have hin := sem2_inR Φ hΦ ρ hρ a h
+      have hin := sem2_inRc Φ hΦ ρ hρ a h
       unfold sem2 callSem; split
       · exact hΦ _ _ (by intro v hv; simp at hv; subst hv; exact hin)
       · intro z hz; cases hz
   | .call2 f a b, h => by
-      have hin := sem2_inR Φ hΦ ρ hρ a h.1
-      have hin' := sem2_inR Φ hΦ ρ hρ b h.2
+      have hin := sem2_inRc Φ hΦ ρ hρ a h.1
+      have hin' := sem2_inRc Φ hΦ ρ hρ b h.2
       unfold sem2 callSem; split
       · exact hΦ _ _ (by intro v hv; simp at hv; cases hv with | inl h => subst h; exact hin | inr h => subst h; exact hin')
       · intro z hz; cases hz
+  | .callN f args, h => by
+      have hin := semArgs_inR Φ hΦ ρ hρ args h
+      unfold sem2 callSem; split
+      · exact hΦ _ _ hin
+      · intro z hz; cases hz
+  | .anil, h => by simp [E.lits2c] at h
+  | .acons _ _, h => by simp [E.lits2c] at h
+
+/-- 実引数の鎖の値は、どれも範囲の中 -/
+theorem semArgs_inR (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) : ∀ args : E, args.litsAc → ∀ v ∈ semArgs Φ ρ args, InR v
+  | .acons a r, h, v, hv => by
+      simp only [semArgs, List.mem_cons] at hv
+      cases hv with
+      | inl hv => subst hv; exact sem2_inRc Φ hΦ ρ hρ a h.1
+      | inr hv => exact semArgs_inR Φ hΦ ρ hρ r h.2 v hv
+  | .anil, _, v, hv => by simp [semArgs] at hv
+  | .lit _, h, _, _ => by simp [E.litsAc] at h
+  | .var _, h, _, _ => by simp [E.litsAc] at h
+  | .op _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .neg _, h, _, _ => by simp [E.litsAc] at h
+  | .cmp _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .call1 _ _, h, _, _ => by simp [E.litsAc] at h
+  | .call2 _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .callN _ _, h, _, _ => by simp [E.litsAc] at h
+end
 
 theorem cst_sound2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) : ∀ (e : E) (v : Int), cst e = some v → sem2 Φ ρ e = some v
   | .lit n, v, h => by simpa [cst, sem2] using h
@@ -3901,7 +3936,7 @@ theorem novR_sound2 (Φ : Nat → List (Option Int) → Option Int) : ∀ o l r,
           | some z => exact ⟨z, rfl⟩
 
 
-theorem nzlit_lits : ∀ r : E, nzlit r = true → r.lits2 → r.lits
+theorem nzlit_lits : ∀ r : E, nzlit r = true → r.lits2c → r.lits
   | .lit n, _, h => h
   | .neg (.lit n), _, h => h
   | .var _, h, _ => by simp [nzlit] at h
@@ -3916,17 +3951,17 @@ theorem nzlit_lits : ∀ r : E, nzlit r = true → r.lits2 → r.lits
   | .neg (.call1 _ _), h, _ => by simp [nzlit] at h
   | .neg (.call2 _ _ _), h, _ => by simp [nzlit] at h
 
-theorem mb_sound2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+theorem mb_sound2c (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int)
     (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hv : ∀ k, ∃ z, ρ k = some z) :
-    ∀ e : E, e.lits2 → mb nov e = false → ∃ z, sem2 Φ ρ e = some z
+    ∀ e : E, e.lits2c → mb nov e = false → ∃ z, sem2 Φ ρ e = some z
   | .lit n, h, _ => by
       have h' : -M ≤ n ∧ n ≤ M := h
       exact ⟨n, by simp [sem2, clamp, h']⟩
   | .var k, _, _ => hv k
   | .neg e, h, hm => by
-      obtain ⟨z, hz⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hv e h (by simpa [mb] using hm)
+      obtain ⟨z, hz⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hv e h (by simpa [mb] using hm)
       exact ⟨-z, by simp [sem2, hz]⟩
   | .call1 _ _, _, hm => by simp [mb] at hm
   | .call2 _ _ _, _, hm => by simp [mb] at hm
@@ -3943,7 +3978,7 @@ theorem mb_sound2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
         cases hsl : sem2 Φ ρ l with
         | none => exact ⟨n, by show arith o (sem2 Φ ρ l) (sem2 Φ ρ r) = some n; rw [hsl, hn']; rfl⟩
         | some a =>
-            obtain ⟨z, hz⟩ := arithInt_nz o a n (hsl ▸ sem2_inR Φ hΦ ρ hρ l hl') hn hd
+            obtain ⟨z, hz⟩ := arithInt_nz o a n (hsl ▸ sem2_inRc Φ hΦ ρ hρ l hl') hn hd
             exact ⟨z, by show arith o (sem2 Φ ρ l) (sem2 Φ ρ r) = some z; rw [hsl, hn']; simpa [arith] using hz⟩
       · have hm' : (!nov o l r || (mb nov l && mb nov r)) = false := by
           cases o <;> first | simpa [mb] using hm | (exfalso; exact hd (by simp))
@@ -3951,12 +3986,12 @@ theorem mb_sound2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
         obtain ⟨hn, hlr⟩ := hm'
         have hk := hnov o l r hn ρ
         by_cases hml : mb nov l = false
-        · obtain ⟨a, ha⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hv l hl' hml
+        · obtain ⟨a, ha⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hv l hl' hml
           cases hsr : sem2 Φ ρ r with
           | none => exact ⟨a, by simp [sem2, ha, hsr, arith]⟩
           | some b => obtain ⟨z, hz⟩ := hk a b ha hsr; exact ⟨z, by simp [sem2, ha, hsr, arith, hz]⟩
         · have hmr : mb nov r = false := by simpa [hml] using hlr
-          obtain ⟨b, hb⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hv r hr' hmr
+          obtain ⟨b, hb⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hv r hr' hmr
           cases hsl : sem2 Φ ρ l with
           | none => exact ⟨b, by simp [sem2, hb, hsl, arith]⟩
           | some a => obtain ⟨z, hz⟩ := hk a b hsl hb; exact ⟨z, by simp [sem2, hb, hsl, arith, hz]⟩
@@ -4187,6 +4222,7 @@ theorem opTailN_ok (ρ : Nat → Option Int) (o : AOp) (ml mr : Bool) (r : E) (s
   · simp only []; rw [hmm]; simp [s5, s4, u, step, St.set]
 
 
+mutual
 /-- 呼びが止まる条件: 呼びの節で、引数がすべて値なら `Dom f 引数` が成り立つ(`Dom` は「`f` がこの引数で止まる」) -/
 def Term (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int) : E → Prop
   | .lit _ => True
@@ -4199,7 +4235,15 @@ def Term (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Op
       ((∀ v ∈ [sem2 Φ ρ a, sem2 Φ ρ b], ∃ z, v = some z) → Dom f [sem2 Φ ρ a, sem2 Φ ρ b])
   | .anil => False
   | .acons _ _ => False
-  | .callN _ _ => False
+  | .callN f args => TermA Φ Dom ρ args ∧
+      ((∀ v ∈ semArgs Φ ρ args, ∃ z, v = some z) → Dom f (semArgs Φ ρ args))
+
+/-- 実引数の鎖の `Term`(各引数が `Term`) -/
+def TermA (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int) : E → Prop
+  | .acons a r => Term Φ Dom ρ a ∧ TermA Φ Dom ρ r
+  | .anil => True
+  | _ => False
+end
 
 /-- `compileS2` の保存(部分木の仮定の形)。`P` の `a` 番目に置かれた列を走ると、`x0` に `sem2` の表し方、`base+d` 未満の枠・積んだフレームは元のまま -/
 def CompOk (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int)
@@ -4219,14 +4263,14 @@ theorem compileS2_neg (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat �
 theorem neg2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
-    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (e : E) (a d : Nat) (he : e.lits2) (hne : ∀ n, e ≠ .lit n)
+    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (e : E) (a d : Nat) (he : e.lits2c) (hne : ∀ n, e ≠ .lit n)
     (ih : CompOk nov Φ Dom ρ base tgt P e a d) : CompOk nov Φ Dom ρ base tgt P (.neg e) a d := by
   intro s hs hm hG hTm
   rw [compileS2_neg nov base tgt a d e hne] at hG ⊢
   obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ih s hs hm (place_left hG) hTm
-  have hin : InR (sem2 Φ ρ e) := sem2_inR Φ hΦ ρ hρ e he
+  have hin : InR (sem2 Φ ρ e) := sem2_inRc Φ hΦ ρ hρ e he
   have hT := negTail_ok (mb nov e) { s1 with pc := 0 } rfl (sem2 Φ ρ e) hin r1
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs e he hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs e he hf)
   have h5 : Steps (negTail (mb nov e)) { s1 with pc := 0 } (run (negTail (mb nov e)) 10 { s1 with pc := 0 }) :=
     run_steps _ _ _
   have hb := place_right hG
@@ -4239,7 +4283,7 @@ theorem neg2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int)
   · simp only []; rw [hls.2]; exact k1
 
 
-theorem simpleR_lits : ∀ r : E, simpleR r = true → r.lits2 → r.lits
+theorem simpleR_litsc : ∀ r : E, simpleR r = true → r.lits2c → r.lits
   | .lit n, _, h => h
   | .var _, _, _ => trivial
   | .neg (.lit n), _, h => h
@@ -4272,7 +4316,7 @@ theorem nzlit_simple : ∀ r : E, nzlit r = true → simpleR r = true
 theorem op2_simple_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
-    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (o : AOp) (l r : E) (a d : Nat) (hl : l.lits2) (hr : r.lits2)
+    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (o : AOp) (l r : E) (a d : Nat) (hl : l.lits2c) (hr : r.lits2c)
     (hv : r.maxVar ≤ base) (hsr : simpleR r = true) (ih : CompOk nov Φ Dom ρ base tgt P l a d) :
     CompOk nov Φ Dom ρ base tgt P (.op o l r) a d := by
   intro s hs hm hG hTm
@@ -4281,13 +4325,13 @@ theorem op2_simple_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Optio
     simp [compileS2, hsr]
   rw [hc] at hG ⊢
   obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ih s hs hm (place_left hG) hTm.1
-  have hrl := simpleR_lits r hsr hr
-  have hin : InR (sem2 Φ ρ l) := sem2_inR Φ hΦ ρ hρ l hl
+  have hrl := simpleR_litsc r hsr hr
+  have hin : InR (sem2 Φ ρ l) := sem2_inRc Φ hΦ ρ hρ l hl
   obtain ⟨s2, h2, q2, r2, m2⟩ := opTailS_ok ρ hρ base o (mb nov l) (mb nov r) r (sem2 Φ ρ l) hsr hrl hv
     { s1 with pc := 0 } rfl (by intro k hk; show s1.m k = _; rw [m1 k (by omega)]; exact hm k hk) r1 hin
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs l hl hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs l hl hf)
     (fun hf => by
-      obtain ⟨z, hz⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hvs r hr hf
+      obtain ⟨z, hz⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hvs r hr hf
       exact ⟨z, by rw [← sem2_lits Φ ρ r hrl]; exact hz⟩)
   have h6 := embed_at h2 P (a + (compileS2 nov base tgt a d l).size) p1 (by simpa using place_right hG)
   have hls := Steps.ls_eq h2
@@ -4301,7 +4345,7 @@ theorem op2_simple_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Optio
 theorem op2_gen_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
-    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (o : AOp) (l r : E) (a d : Nat) (hl : l.lits2) (hr : r.lits2)
+    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (o : AOp) (l r : E) (a d : Nat) (hl : l.lits2c) (hr : r.lits2c)
     (hsr : simpleR r = false)
     (ihl : CompOk nov Φ Dom ρ base tgt P l a d)
     (ihr : ∀ a', CompOk nov Φ Dom ρ base tgt P r a' (d + 1)) :
@@ -4316,8 +4360,8 @@ theorem op2_gen_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
   have hG2 := place_left hG1
   have hGl := place_left hG2
   obtain ⟨s1, h1, p1, r1, m1, k1⟩ := ihl s hs hm hGl hTm.1
-  have hin : InR (sem2 Φ ρ l) := sem2_inR Φ hΦ ρ hρ l hl
-  have hin' : InR (sem2 Φ ρ r) := sem2_inR Φ hΦ ρ hρ r hr
+  have hin : InR (sem2 Φ ρ l) := sem2_inRc Φ hΦ ρ hρ l hl
+  have hin' : InR (sem2 Φ ρ r) := sem2_inRc Φ hΦ ρ hρ r hr
   -- str
   obtain ⟨s2, hs2⟩ : ∃ s2, s2 = step (I.str 0 (base + d)) s1 := ⟨_, rfl⟩
   have e2pc : s2.pc = a + (compileS2 nov base tgt a d l).size + 1 := by simp [hs2, step, p1]
@@ -4336,8 +4380,8 @@ theorem op2_gen_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
       have a1 : s3.m (base + d) = s2.m (base + d) := m3 (base + d) (by omega)
       show s3.m (base + d) = _
       rw [a1, s2m, if_pos rfl, r1]) hin hin'
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs l hl hf)
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs r hr hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs l hl hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs r hr hf)
     (fun hf => by have := nzlit_simple r hf; rw [hsr] at this; cases this)
   have h6 := embed_at h4 P (a + (compileS2 nov base tgt a d l).size + 1 + (compileS2 nov base tgt (a + (compileS2 nov base tgt a d l).size + 1) (d + 1) r).size)
     p3 (by simpa [Nat.add_assoc] using place_right hG)
@@ -4450,7 +4494,7 @@ theorem prep2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
 theorem cmp2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
-    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (c : CmpOp) (l r : E) (a d : Nat) (hl : l.lits2) (hr : r.lits2)
+    (base : Nat) (tgt : Nat → Nat) (P : Array I2) (c : CmpOp) (l r : E) (a d : Nat) (hl : l.lits2c) (hr : r.lits2c)
     (hvl : l.maxVar ≤ base) (hvr : r.maxVar ≤ base)
     (ihl : ∀ a d, CompOk nov Φ Dom ρ base tgt P l a d) (ihr : ∀ a d, CompOk nov Φ Dom ρ base tgt P r a d) :
     CompOk nov Φ Dom ρ base tgt P (.cmp c l r) a d := by
@@ -4472,14 +4516,14 @@ theorem cmp2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int)
   obtain ⟨sA, hA, pA, mA, eA, kA⟩ := prep2_ok nov Φ Dom ρ base tgt P l a d (ihl a d) _ rfl s hs hm hGL hTm.1
   obtain ⟨sB, hB, pB, mB, eB, kB⟩ := prep2_ok nov Φ Dom ρ base tgt P r _ d1 (ihr _ d1) _ rfl sA
     pA (by intro k hk; rw [mA k (by omega)]; exact hm k hk) hGR hTm.2
-  have hin : InR (sem2 Φ ρ l) := sem2_inR Φ hΦ ρ hρ l hl
-  have hin' : InR (sem2 Φ ρ r) := sem2_inR Φ hΦ ρ hρ r hr
+  have hin : InR (sem2 Φ ρ l) := sem2_inRc Φ hΦ ρ hρ l hl
+  have hin' : InR (sem2 Φ ρ r) := sem2_inRc Φ hΦ ρ hρ r hr
   obtain ⟨sC, hC, qC, rC, mC⟩ := cmpRest_ok ρ base d d1 c (mb nov l) (mb nov r) l r (sem2 Φ ρ l) (sem2 Φ ρ r)
-    (fun h => ⟨simpleR_lits l h hl, hvl, (sem2_lits Φ ρ l (simpleR_lits l h hl))⟩)
-    (fun h => ⟨simpleR_lits r h hr, hvr, (sem2_lits Φ ρ r (simpleR_lits r h hr))⟩)
+    (fun h => ⟨simpleR_litsc l h hl, hvl, (sem2_lits Φ ρ l (simpleR_litsc l h hl))⟩)
+    (fun h => ⟨simpleR_litsc r h hr, hvr, (sem2_lits Φ ρ r (simpleR_litsc r h hr))⟩)
     hin hin'
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs l hl hf)
-    (fun hf => mb_sound2 nov Φ hΦ hnov ρ hρ hvs r hr hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs l hl hf)
+    (fun hf => mb_sound2c nov Φ hΦ hnov ρ hρ hvs r hr hf)
     { sB with pc := 0 } rfl (by intro k hk; show sB.m k = _; rw [mB k (by (show k < base + d1; simp only [d1]; split <;> omega)), mA k (by omega)]; exact hm k hk)
     (fun hf => by
       have h1 : d1 = d + 1 := by simp [d1, hf]
@@ -4496,10 +4540,10 @@ theorem cmp2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int)
   · have hls := Steps.ls_eq hC
     simp only []; rw [hls.2]; show sB.stk = _; rw [kB, kA]
 
-theorem guard_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+theorem guard_ok2c (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
-    ∀ (as : List E) (i fo : Nat) (s : St), (∀ a ∈ as, a.lits2) →
+    ∀ (as : List E) (i fo : Nat) (s : St), (∀ a ∈ as, a.lits2c) →
       (guardCode nov base as i fo).size ≤ fo → s.pc = 0 → s.r 13 = NICHE →
       (∀ j (h : j < as.length), mb nov as[j] = true → s.m (base + i + j) = encode (sem2 Φ ρ as[j])) →
       ∃ s', Steps (guardCode nov base as i fo) s s' ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk ∧
@@ -4549,7 +4593,7 @@ theorem guard_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
             · intro _; rw [hp]; omega
         | some z =>
             have hx : encode (sem2 Φ ρ a) ≠ NICHE := by
-              rw [hsa]; exact encode_ne_niche z (hsa ▸ sem2_inR Φ hΦ ρ hρ a hla)
+              rw [hsa]; exact encode_ne_niche z (hsa ▸ sem2_inRc Φ hΦ ρ hρ a hla)
             have hp := hne hx
             obtain ⟨s3, h3, m3, l3, k3, r3, a3, b3⟩ := ih (i + 1) (fo - 3) { t2 with pc := 0 }
               (fun b hb' => hl b (by simp [hb'])) (by omega) rfl r13' (by
@@ -4580,7 +4624,7 @@ theorem guard_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
               rw [this]; omega
       · have hb' : mb nov a = false := by simpa using hb
         have hg : guardCode nov base (a :: as) i fo = guardCode nov base as (i + 1) fo := by simp [guardCode, hb']
-        obtain ⟨z, hz⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hvs a hla hb'
+        obtain ⟨z, hz⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hvs a hla hb'
         obtain ⟨s3, h3, m3, l3, k3, r3, a3, b3⟩ := ih (i + 1) fo s (fun b hb'' => hl b (by simp [hb''])) (by rw [hg] at hsz; exact hsz) hs h13 hmt
         refine ⟨s3, by rw [hg]; exact h3, m3, l3, k3, r3, ?_, ?_⟩
         · intro hall; rw [hg]; exact a3 (fun b hb'' => hall b (by simp [hb'']))
@@ -4661,7 +4705,7 @@ theorem loads_okL (base d : Nat) (lt : Nat → Option Int) (v : Nat → Option I
 theorem tail_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
-    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d : Nat) (s : St) (hs : s.pc = 0)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2c) (d : Nat) (s : St) (hs : s.pc = 0)
     (hslot : ∀ j (h : j < as.length), s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
     ∃ s', Steps (tailI nov base d as) s s' ∧ s'.stk = s.stk ∧ s'.m = s.m ∧
       ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
@@ -4673,7 +4717,7 @@ theorem tail_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
       simp [tailI, hany]
     obtain ⟨u1, hu1, up, ur13, ur, um⟩ := L_movz13 #[I.movz 13] (by simp) (by simp) s hs
     have hu1ls := Steps.ls_eq hu1
-    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2 nov Φ hΦ hnov ρ hρ hvs base as d
+    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2c nov Φ hΦ hnov ρ hρ hvs base as d
       ((guardCode nov base as d 0).size + as.length + 2) { u1 with pc := 0 } hl
       (by rw [guardCode_size]; omega) rfl ur13 (by
         intro j hj _; show u1.m _ = _; rw [um]; exact hslot j hj)
@@ -4727,7 +4771,7 @@ theorem tail_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
     have hsite : tailI nov base d as = loadCodeD base d as.length := by
       simp [tailI, hany, hG]
     have hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z := fun a ha =>
-      mb_sound2 nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
+      mb_sound2c nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
     obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_okD base d (fun k => (as[k]?.map (sem2 Φ ρ)).getD none) as.length
       s hs (by
         intro k hk
@@ -4745,10 +4789,10 @@ theorem tail_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
       rw [hn'] at hz; cases hz
 
 
-theorem tail_okL (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+theorem tail_okLc (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
-    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d : Nat) (s : St) (hs : s.pc = 0)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2c) (d : Nat) (s : St) (hs : s.pc = 0)
     (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
     ∃ s', Steps (tailIL nov base d as) s s' ∧ s'.stk = s.stk ∧ s'.m = s.m ∧
       ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
@@ -4760,7 +4804,7 @@ theorem tail_okL (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
       simp [tailIL, hany]
     obtain ⟨u1, hu1, up, ur13, ur, um⟩ := L_movz13 #[I.movz 13] (by simp) (by simp) s hs
     have hu1ls := Steps.ls_eq hu1
-    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2 nov Φ hΦ hnov ρ hρ hvs base as d
+    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2c nov Φ hΦ hnov ρ hρ hvs base as d
       ((guardCode nov base as d 0).size + as.length + 2) { u1 with pc := 0 } hl
       (by rw [guardCode_size]; omega) rfl ur13 (by
         intro j hj hmj; show u1.m _ = _; rw [um]; exact hslot j hj (by cases hh : lateN as[j] with | none => rfl | some c => exact absurd (lateN_mb nov _ c hh) (by simpa using hmj)))
@@ -4817,7 +4861,7 @@ theorem tail_okL (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
     have hsite : tailIL nov base d as = loadCodeL base d (lateAt as) as.length := by
       simp [tailIL, hany, hG]
     have hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z := fun a ha =>
-      mb_sound2 nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
+      mb_sound2c nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
     obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_okL base d (lateAt as) (fun k => (as[k]?.map (sem2 Φ ρ)).getD none) as.length
       s hs (by
         intro k hk hlk
@@ -4866,20 +4910,20 @@ theorem all_some_iff2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat 
     (as.map (sem2 Φ ρ)).all Option.isSome = true ↔ ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z := by
   simp [List.all_eq_true, Option.isSome_iff_exists]
 
-theorem callEnd_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+theorem callEnd_okc (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
-    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d f a' : Nat) (har : ar f = as.length)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2c) (d f a' : Nat) (har : ar f = as.length)
     (hD : (∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → Dom f (as.map (sem2 Φ ρ)))
     (hG : ∀ k x, (siteTail nov base tgt a' d f as)[k]? = some x → P[a' + k]? = some x)
     (s : St) (hs : s.pc = a') (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
     ∃ s', Steps2 P s s' ∧ s'.pc = a' + (siteTail nov base tgt a' d f as).size ∧
       s'.r 0 = encode (callSem (Φ f) (as.map (sem2 Φ ρ))) ∧ s'.m = s.m ∧ s'.stk = s.stk := by
-  obtain ⟨s1, h1, k1, m1, A, B⟩ := tail_okL nov Φ hΦ hnov ρ hρ hvs base as hl d { s with pc := 0 } rfl
+  obtain ⟨s1, h1, k1, m1, A, B⟩ := tail_okLc nov Φ hΦ hnov ρ hρ hvs base as hl d { s with pc := 0 } rfl
     (by intro j hj hn; exact hslot j hj hn)
   have hT : ∀ k x, ((tailIL nov base d as).map I2.base)[k]? = some x → P[a' + k]? = some x := by
     intro k x hk
@@ -4912,7 +4956,7 @@ theorem callEnd_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
       exact hall a ha) (by
       intro v hv
       obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hv
-      exact sem2_inR Φ hΦ ρ hρ a (hl a ha)) (by
+      exact sem2_inRc Φ hΦ ρ hρ a (hl a ha)) (by
       intro k hk
       have hk' : k < as.length := by simpa using hk
       simp [hu1, step2, hu0, List.getElem_map]; exact hr1 k hk') (hD hall)
@@ -4944,7 +4988,7 @@ theorem callEnd_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
       cases h : mb nov a with
       | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
       | false =>
-          obtain ⟨z, hz⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hvs a (hl a ha) h
+          obtain ⟨z, hz⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hvs a (hl a ha) h
           rw [hn] at hz; cases hz
     have hu0pc : u0.pc = a' + ((tailIL nov base d as).size + 2) := by rw [hu0]; simp [hpc1]; omega
     obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
@@ -4997,21 +5041,21 @@ theorem argPh_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
     · intro j hj; rw [s2m, if_neg (by omega)]; exact m1 j hj
     · rw [hs2, (step_ls _ _).2]; exact k1
 
-theorem call1_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+theorem call1_okc (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
-    (f : Nat) (x : E) (a d : Nat) (har : ar f = 1) (hx : x.lits2) (ih : CompOk nov Φ Dom ρ base tgt P x a d) :
+    (f : Nat) (x : E) (a d : Nat) (har : ar f = 1) (hx : x.lits2c) (ih : CompOk nov Φ Dom ρ base tgt P x a d) :
     CompOk nov Φ Dom ρ base tgt P (.call1 f x) a d := by
   intro s hs hm hG hTm
   have hc : compileS2 nov base tgt a d (.call1 f x) = argCode nov base tgt a d x
       ++ siteTail nov base tgt (a + (argCode nov base tgt a d x).size) d f [x] := by simp [compileS2, argCode]
   rw [hc] at hG ⊢
   obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_ok nov Φ Dom ρ base tgt P x a d ih s hs hm (place_left hG) hTm.1
-  obtain ⟨s3, h3, p3, r3, m3, k3⟩ := callEnd_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall [x]
+  obtain ⟨s3, h3, p3, r3, m3, k3⟩ := callEnd_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall [x]
     (by intro a ha; simp at ha; subst ha; exact hx) d f _ (by simpa using har)
     (by intro hh; apply hTm.2; intro v hv; simp at hv; subst hv; exact hh x (by simp))
     (by simpa [Nat.add_assoc] using place_right hG) s1 p1
@@ -5022,14 +5066,14 @@ theorem call1_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
   · intro j hj; rw [m3]; exact m1 j hj
   · rw [k3]; exact k1
 
-theorem call2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+theorem call2_okc (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
-    (f : Nat) (x y : E) (a d : Nat) (har : ar f = 2) (hx : x.lits2) (hy : y.lits2)
+    (f : Nat) (x y : E) (a d : Nat) (har : ar f = 2) (hx : x.lits2c) (hy : y.lits2c)
     (ihx : CompOk nov Φ Dom ρ base tgt P x a d) (ihy : ∀ a', CompOk nov Φ Dom ρ base tgt P y a' (d + 1)) :
     CompOk nov Φ Dom ρ base tgt P (.call2 f x y) a d := by
   intro s hs hm hG hTm
@@ -5044,7 +5088,7 @@ theorem call2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
   obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_ok nov Φ Dom ρ base tgt P x a d ihx s hs hm hGx hTm.1
   obtain ⟨s2, h2, p2, hs2, m2, k2⟩ := argPh_ok nov Φ Dom ρ base tgt P y _ (d + 1) (ihy _) s1 p1
     (by intro k hk; rw [m1 k (by omega)]; exact hm k hk) (by simpa [Nat.add_assoc] using place_right hG1) hTm.2.1
-  obtain ⟨s5, h5, p5, r5, m5, k5⟩ := callEnd_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall [x, y]
+  obtain ⟨s5, h5, p5, r5, m5, k5⟩ := callEnd_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall [x, y]
     (by intro a ha; simp at ha; cases ha with | inl h => subst h; exact hx | inr h => subst h; exact hy) d f _ (by simpa using har)
     (by intro hh; apply hTm.2.2; intro v hv; simp at hv; cases hv with | inl h => subst h; exact hh x (by simp) | inr h => subst h; exact hh y (by simp))
     (by simpa [Nat.add_assoc] using place_right hG) s2 p2
@@ -5066,30 +5110,181 @@ theorem call2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
   · rw [k5, k2]; exact k1
 
 
+mutual
 /-- 呼びの引数の個数が、関数の仮引数の個数 `ar f` に合っている -/
-def E.arOk (ar : Nat → Nat) : E → Prop
+def E.arOkc (ar : Nat → Nat) : E → Prop
   | .lit _ => True
   | .var _ => True
-  | .op _ l r => l.arOk ar ∧ r.arOk ar
-  | .neg e => e.arOk ar
-  | .cmp _ l r => l.arOk ar ∧ r.arOk ar
-  | .call1 f a => ar f = 1 ∧ a.arOk ar
-  | .call2 f a b => ar f = 2 ∧ a.arOk ar ∧ b.arOk ar
+  | .op _ l r => l.arOkc ar ∧ r.arOkc ar
+  | .neg e => e.arOkc ar
+  | .cmp _ l r => l.arOkc ar ∧ r.arOkc ar
+  | .call1 f a => ar f = 1 ∧ a.arOkc ar
+  | .call2 f a b => ar f = 2 ∧ a.arOkc ar ∧ b.arOkc ar
   | .anil => False
   | .acons _ _ => False
-  | .callN _ _ => False
+  | .callN f args => ar f = args.argList.length ∧ args.arOkAc ar
 
-theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+/-- 実引数の鎖の `arOkc` -/
+def E.arOkAc (ar : Nat → Nat) : E → Prop
+  | .acons a r => a.arOkc ar ∧ r.arOkAc ar
+  | .anil => True
+  | _ => False
+end
+
+/-- `b g` の実引数の前置き: 遅い字面の引数は何もしない(`argCode`) -/
+def argsCodeL (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → List E → Array I2
+  | _, _, [] => #[]
+  | a, d, x :: xs => argCode nov base tgt a d x ++
+      argsCodeL nov base tgt (a + (argCode nov base tgt a d x).size) (d + 1) xs
+
+theorem args2L_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (ρ : Nat → Option Int) (base : Nat) (tgt : Nat → Nat) (P : Array I2) :
+    ∀ (as : List E), (∀ x ∈ as, ∀ a d, CompOk nov Φ Dom ρ base tgt P x a d) → (∀ x ∈ as, Term Φ Dom ρ x) →
+    ∀ (a d : Nat) (s : St), s.pc = a → (∀ k < base, s.m k = encode (ρ k)) →
+      (∀ k x, (argsCodeL nov base tgt a d as)[k]? = some x → P[a + k]? = some x) →
+      ∃ s', Steps2 P s s' ∧ s'.pc = a + (argsCodeL nov base tgt a d as).size ∧
+        (∀ i (h : i < as.length), lateN as[i] = none → s'.m (base + d + i) = encode (sem2 Φ ρ as[i])) ∧
+        (∀ j < base + d, s'.m j = s.m j) ∧ s'.stk = s.stk := by
+  intro as
+  induction as with
+  | nil =>
+      intro _ _ a d s hs _ _
+      exact ⟨s, Steps2.refl _, by simp [argsCodeL, hs], by simp, by simp, rfl⟩
+  | cons x xs ih =>
+      intro hc ht a d s hs hm hG
+      have hG0 : ∀ k y, (argCode nov base tgt a d x ++
+          argsCodeL nov base tgt (a + (argCode nov base tgt a d x).size) (d + 1) xs)[k]? = some y → P[a + k]? = some y := by
+        simpa [argsCodeL] using hG
+      obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_ok nov Φ Dom ρ base tgt P x a d (hc x (by simp) a d) s hs hm
+        (place_left hG0) (ht x (by simp))
+      obtain ⟨s3, h3, p3, n3, m3, k3⟩ := ih (fun y hy => hc y (by simp [hy])) (fun y hy => ht y (by simp [hy]))
+        (a + (argCode nov base tgt a d x).size) (d + 1) s1 p1 (by
+          intro k hk; rw [m1 k (by omega)]; exact hm k hk)
+        (by simpa [Nat.add_assoc] using place_right hG0)
+      refine ⟨s3, h1.trans h3, ?_, ?_, ?_, ?_⟩
+      · rw [p3]; simp [argsCodeL]; omega
+      · intro i hi hn
+        cases i with
+        | zero =>
+            simp only [Nat.add_zero]
+            rw [m3 (base + d) (by omega)]; exact hs1 (by simpa using hn)
+        | succ i =>
+            have := n3 i (by simpa using hi) (by simpa using hn)
+            have e : base + d + (i + 1) = base + (d + 1) + i := by omega
+            rw [e, this]; simp
+      · intro j hj; rw [m3 j (by omega)]; exact m1 j hj
+      · rw [k3]; exact k1
+
+
+theorem compileArgs_eq (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) :
+    ∀ (args : E) (a d : Nat), compileArgs nov base tgt a d args = argsCodeL nov base tgt a d args.argList
+  | .acons x r, a, d => by
+      simp only [compileArgs, E.argList, argsCodeL, argCode, compileArgs_eq nov base tgt r]
+  | .lit _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .var _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .op _ _ _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .neg _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .cmp _ _ _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .call1 _ _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .call2 _ _ _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .anil, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+  | .callN _ _, _, _ => by simp [compileArgs, E.argList, argsCodeL]
+
+theorem semArgs_eq (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) :
+    ∀ (args : E), semArgs Φ ρ args = args.argList.map (sem2 Φ ρ)
+  | .acons x r => by simp [semArgs, E.argList, semArgs_eq Φ ρ r]
+  | .lit _ => by simp [semArgs, E.argList]
+  | .var _ => by simp [semArgs, E.argList]
+  | .op _ _ _ => by simp [semArgs, E.argList]
+  | .neg _ => by simp [semArgs, E.argList]
+  | .cmp _ _ _ => by simp [semArgs, E.argList]
+  | .call1 _ _ => by simp [semArgs, E.argList]
+  | .call2 _ _ _ => by simp [semArgs, E.argList]
+  | .anil => by simp [semArgs, E.argList]
+  | .callN _ _ => by simp [semArgs, E.argList]
+
+theorem callN_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (f : Nat) (args : E) (a d : Nat) (har : ar f = args.argList.length) (hl : ∀ x ∈ args.argList, x.lits2c)
+    (hc : ∀ x ∈ args.argList, ∀ a d, CompOk nov Φ Dom ρ base tgt P x a d) :
+    ∀ s : St, s.pc = a → (∀ k < base, s.m k = encode (ρ k)) →
+      (∀ k x, (compileS2 nov base tgt a d (.callN f args))[k]? = some x → P[a + k]? = some x) →
+      (∀ x ∈ args.argList, Term Φ Dom ρ x) →
+      ((∀ v ∈ semArgs Φ ρ args, ∃ z, v = some z) → Dom f (semArgs Φ ρ args)) →
+      ∃ s', Steps2 P s s' ∧ s'.pc = a + (compileS2 nov base tgt a d (.callN f args)).size ∧
+        s'.r 0 = encode (sem2 Φ ρ (.callN f args)) ∧ (∀ j < base + d, s'.m j = s.m j) ∧ s'.stk = s.stk := by
+  intro s hs hm hG hT hD
+  have hcode : compileS2 nov base tgt a d (.callN f args) = argsCodeL nov base tgt a d args.argList
+      ++ siteTail nov base tgt (a + (argsCodeL nov base tgt a d args.argList).size) d f args.argList := by
+    simp [compileS2, compileArgs_eq]
+  rw [hcode] at hG ⊢
+  obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := args2L_ok nov Φ Dom ρ base tgt P args.argList hc hT a d s hs hm (place_left hG)
+  obtain ⟨s5, h5, p5, r5, m5, k5⟩ := callEnd_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall args.argList hl d f _ har
+    (by intro hh; rw [← semArgs_eq]; apply hD; intro v hv; rw [semArgs_eq] at hv
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hv
+        exact hh x hx)
+    (place_right hG) s1 p1 hs1
+  refine ⟨s5, h1.trans h5, ?_, ?_, ?_, ?_⟩
+  · rw [p5]; simp only [Array.size_append]; omega
+  · rw [r5]; simp [sem2, semArgs_eq]
+  · intro j hj; rw [m5]; exact m1 j hj
+  · rw [k5]; exact k1
+
+
+/-- 実引数の鎖の `lits2c` から、各引数の `lits2c` -/
+theorem litsA_list : ∀ args : E, args.litsAc → ∀ x ∈ args.argList, x.lits2c
+  | .acons a r, h, x, hx => by
+      simp only [E.argList, List.mem_cons] at hx
+      cases hx with
+      | inl hx => subst hx; exact h.1
+      | inr hx => exact litsA_list r h.2 x hx
+  | .anil, _, x, hx => by simp [E.argList] at hx
+  | .lit _, h, _, _ => by simp [E.litsAc] at h
+  | .var _, h, _, _ => by simp [E.litsAc] at h
+  | .op _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .neg _, h, _, _ => by simp [E.litsAc] at h
+  | .cmp _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .call1 _ _, h, _, _ => by simp [E.litsAc] at h
+  | .call2 _ _ _, h, _, _ => by simp [E.litsAc] at h
+  | .callN _ _, h, _, _ => by simp [E.litsAc] at h
+
+/-- 実引数の鎖の `Term` から、各引数の `Term` -/
+theorem termA_list (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int) :
+    ∀ args : E, TermA Φ Dom ρ args → ∀ x ∈ args.argList, Term Φ Dom ρ x
+  | .acons a r, h, x, hx => by
+      simp only [E.argList, List.mem_cons] at hx
+      cases hx with
+      | inl hx => subst hx; exact h.1
+      | inr hx => exact termA_list Φ Dom ρ r h.2 x hx
+  | .anil, _, x, hx => by simp [E.argList] at hx
+  | .lit _, h, _, _ => by simp [TermA] at h
+  | .var _, h, _, _ => by simp [TermA] at h
+  | .op _ _ _, h, _, _ => by simp [TermA] at h
+  | .neg _, h, _, _ => by simp [TermA] at h
+  | .cmp _ _ _, h, _, _ => by simp [TermA] at h
+  | .call1 _ _, h, _, _ => by simp [TermA] at h
+  | .call2 _ _ _, h, _, _ => by simp [TermA] at h
+  | .callN _ _, h, _, _ => by simp [TermA] at h
+
+theorem compileS2_ok_both (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) :
-    ∀ (e : E), e.lits2 → e.arOk ar → e.maxVar ≤ base → ∀ a d, CompOk nov Φ Dom ρ base tgt P e a d := by
+    ∀ (e : E), (e.lits2c → e.arOkc ar → e.maxVar ≤ base → ∀ a d, CompOk nov Φ Dom ρ base tgt P e a d) ∧
+      (e.litsAc → e.arOkAc ar → e.maxVar ≤ base → ∀ x ∈ e.argList, ∀ a d, CompOk nov Φ Dom ρ base tgt P x a d) := by
   intro e
   induction e with
   | lit n =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
       intro hl _ _ a d s hs hm hG _
       have hl' : -M ≤ n ∧ n ≤ M := hl
       have hc : clamp n = some n := by simp [clamp, hl']
@@ -5100,6 +5295,7 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
       · intro j _; simp [step, St.set]
       · simp [step, St.set]
   | var k =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
       intro _ _ hv a d s hs hm hG _
       have hg : P[a]? = some (I2.base (I.ldr 0 k)) := by simpa [compileS2] using hG 0 _ (by simp [compileS2])
       refine ⟨step (I.ldr 0 k) s, Steps2.go' (I2.base (I.ldr 0 k)) a hs hg (Steps2.refl _), ?_, ?_, ?_, ?_⟩
@@ -5108,6 +5304,8 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
       · intro j _; simp [step, St.set]
       · simp [step, St.set]
   | neg e ih =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
+      replace ih := ih.1
       intro hl har hv a d
       by_cases hlit : ∃ n, e = .lit n
       · obtain ⟨n, rfl⟩ := hlit
@@ -5124,11 +5322,17 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
       · exact neg2_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt P e a d hl (fun n h => hlit ⟨n, h⟩)
           (ih hl har (by simpa [E.maxVar] using hv) a d)
   | cmp c l r ihl ihr =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
+      replace ihl := ihl.1
+      replace ihr := ihr.1
       intro hl har hv a d
       exact cmp2_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt P c l r a d hl.1 hl.2
         (by simp only [E.maxVar] at hv; omega) (by simp only [E.maxVar] at hv; omega)
         (ihl hl.1 har.1 (by simp only [E.maxVar] at hv; omega)) (ihr hl.2 har.2 (by simp only [E.maxVar] at hv; omega))
   | op o l r ihl ihr =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
+      replace ihl := ihl.1
+      replace ihr := ihr.1
       intro hl har hv a d
       by_cases hsr : simpleR r = true
       · exact op2_simple_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt P o l r a d hl.1 hl.2
@@ -5138,16 +5342,175 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
           (ihl hl.1 har.1 (by simp only [E.maxVar] at hv; omega) a d)
           (fun a' => ihr hl.2 har.2 (by simp only [E.maxVar] at hv; omega) a' (d + 1))
   | call1 f x ih =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
+      replace ih := ih.1
       intro hl har hv a d
-      exact call1_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x a d har.1 hl (ih hl har.2 (by simpa [E.maxVar] using hv) a d)
+      exact call1_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x a d har.1 hl (ih hl har.2 (by simpa [E.maxVar] using hv) a d)
   | call2 f x y ihx ihy =>
+      refine ⟨?_, fun h => by simp [E.litsAc] at h⟩
+      replace ihx := ihx.1
+      replace ihy := ihy.1
       intro hl har hv a d
-      exact call2_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x y a d har.1 hl.1 hl.2
+      exact call2_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x y a d har.1 hl.1 hl.2
         (ihx hl.1 har.2.1 (by simp only [E.maxVar] at hv; omega) a d)
         (fun a' => ihy hl.2 har.2.2 (by simp only [E.maxVar] at hv; omega) a' (d + 1))
-  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
-  | acons a r _ _ => intro hl; exact hl.elim
-  | callN f a _ => intro hl; exact hl.elim
+
+  | anil =>
+      exact ⟨fun h => by simp [E.lits2c] at h, fun _ _ _ x hx => by simp [E.argList] at hx⟩
+  | acons x r ihx ihr =>
+      refine ⟨fun h => by simp [E.lits2c] at h, fun hl har hv y hy => ?_⟩
+      simp only [E.argList, List.mem_cons] at hy
+      rcases hy with rfl | hy
+      · exact ihx.1 hl.1 har.1 (by simp only [E.maxVar] at hv; omega)
+      · exact ihr.2 hl.2 har.2 (by simp only [E.maxVar] at hv; omega) y hy
+  | callN f args ih =>
+      refine ⟨fun hl har hv a d => ?_, fun h => by simp [E.litsAc] at h⟩
+      have hA := ih.2 hl har.2 (by simpa [E.maxVar] using hv)
+      intro s hs hm hG hTm
+      obtain ⟨hTA, hD⟩ := hTm
+      exact callN_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f args a d har.1 (litsA_list args hl)
+        (fun x hx a d => hA x hx a d) s hs hm hG (termA_list Φ Dom ρ args hTA) hD
+
+/-- 呼びを許す版の `lits`(旧: `callN` を含む式は対象外) -/
+def E.lits2 : E → Prop
+  | .lit n => -M ≤ n ∧ n ≤ M
+  | .var _ => True
+  | .op _ l r => l.lits2 ∧ r.lits2
+  | .neg e => e.lits2
+  | .cmp _ l r => l.lits2 ∧ r.lits2
+  | .call1 _ a => a.lits2
+  | .call2 _ a b => a.lits2 ∧ b.lits2
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
+
+/-- 呼びの引数の個数が、関数の仮引数の個数 `ar f` に合っている(旧: `callN` を含む式は対象外) -/
+def E.arOk (ar : Nat → Nat) : E → Prop
+  | .lit _ => True
+  | .var _ => True
+  | .op _ l r => l.arOk ar ∧ r.arOk ar
+  | .neg e => e.arOk ar
+  | .cmp _ l r => l.arOk ar ∧ r.arOk ar
+  | .call1 f a => ar f = 1 ∧ a.arOk ar
+  | .call2 f a b => ar f = 2 ∧ a.arOk ar ∧ b.arOk ar
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
+
+theorem lits2_c : ∀ e : E, e.lits2 → e.lits2c
+  | .lit _, h => h
+  | .var _, _ => trivial
+  | .op _ l r, h => ⟨lits2_c l h.1, lits2_c r h.2⟩
+  | .neg e, h => lits2_c e h
+  | .cmp _ l r, h => ⟨lits2_c l h.1, lits2_c r h.2⟩
+  | .call1 _ a, h => lits2_c a h
+  | .call2 _ a b, h => ⟨lits2_c a h.1, lits2_c b h.2⟩
+  | .anil, h => h.elim
+  | .acons _ _, h => h.elim
+  | .callN _ _, h => h.elim
+
+theorem arOk_c (ar : Nat → Nat) : ∀ e : E, e.arOk ar → e.arOkc ar
+  | .lit _, _ => trivial
+  | .var _, _ => trivial
+  | .op _ l r, h => ⟨arOk_c ar l h.1, arOk_c ar r h.2⟩
+  | .neg e, h => arOk_c ar e h
+  | .cmp _ l r, h => ⟨arOk_c ar l h.1, arOk_c ar r h.2⟩
+  | .call1 _ a, h => ⟨h.1, arOk_c ar a h.2⟩
+  | .call2 _ a b, h => ⟨h.1, arOk_c ar a h.2.1, arOk_c ar b h.2.2⟩
+  | .anil, h => h.elim
+  | .acons _ _, h => h.elim
+  | .callN _ _, h => h.elim
+
+theorem lits_lits2 : ∀ e : E, e.lits → e.lits2
+  | .lit n, h => h
+  | .var k, _ => trivial
+  | .op o l r, h => ⟨lits_lits2 l h.1, lits_lits2 r h.2⟩
+  | .neg e, h => lits_lits2 e h
+  | .cmp c l r, h => ⟨lits_lits2 l h.1, lits_lits2 r h.2⟩
+  | .call1 _ _, h => h.elim
+  | .call2 _ _ _, h => h.elim
+
+theorem simpleR_lits : ∀ r : E, simpleR r = true → r.lits2 → r.lits := fun r h hl => simpleR_litsc r h (lits2_c r hl)
+
+theorem sem2_inR (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) : ∀ e : E, e.lits2 → InR (sem2 Φ ρ e) := fun e h => sem2_inRc Φ hΦ ρ hρ e (lits2_c e h)
+
+theorem mb_sound2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hv : ∀ k, ∃ z, ρ k = some z) :
+    ∀ e : E, e.lits2 → mb nov e = false → ∃ z, sem2 Φ ρ e = some z := fun e h hm => mb_sound2c nov Φ hΦ hnov ρ hρ hv e (lits2_c e h) hm
+
+theorem guard_ok2 (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
+    ∀ (as : List E) (i fo : Nat) (s : St), (∀ a ∈ as, a.lits2) →
+      (guardCode nov base as i fo).size ≤ fo → s.pc = 0 → s.r 13 = NICHE →
+      (∀ j (h : j < as.length), mb nov as[j] = true → s.m (base + i + j) = encode (sem2 Φ ρ as[j])) →
+      ∃ s', Steps (guardCode nov base as i fo) s s' ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk ∧
+        s'.r 13 = NICHE ∧
+        ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → s'.pc = (guardCode nov base as i fo).size) ∧
+        ((∃ a ∈ as, sem2 Φ ρ a = none) → s'.pc = fo) := fun as i fo s hl hsz hpc hr hm => guard_ok2c nov Φ hΦ hnov ρ hρ hvs base as i fo s (fun a ha => lits2_c a (hl a ha)) hsz hpc hr hm
+
+
+theorem tail_okL (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d : Nat) (s : St) (hs : s.pc = 0)
+    (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps (tailIL nov base d as) s s' ∧ s'.stk = s.stk ∧ s'.m = s.m ∧
+      ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
+        s'.pc = (tailIL nov base d as).size ∧ ∀ k (h : k < as.length), s'.r k = encode (sem2 Φ ρ as[k])) ∧
+      ((∃ a ∈ as, sem2 Φ ρ a = none) → s'.pc = (tailIL nov base d as).size + 2) := tail_okLc nov Φ hΦ hnov ρ hρ hvs base as (fun a ha => lits2_c a (hl a ha)) d s hs hslot
+
+
+theorem callEnd_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d f a' : Nat) (har : ar f = as.length)
+    (hD : (∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → Dom f (as.map (sem2 Φ ρ)))
+    (hG : ∀ k x, (siteTail nov base tgt a' d f as)[k]? = some x → P[a' + k]? = some x)
+    (s : St) (hs : s.pc = a') (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps2 P s s' ∧ s'.pc = a' + (siteTail nov base tgt a' d f as).size ∧
+      s'.r 0 = encode (callSem (Φ f) (as.map (sem2 Φ ρ))) ∧ s'.m = s.m ∧ s'.stk = s.stk := callEnd_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall as (fun a ha => lits2_c a (hl a ha)) d f a' har hD hG s hs hslot
+
+
+theorem call1_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (f : Nat) (x : E) (a d : Nat) (har : ar f = 1) (hx : x.lits2) (ih : CompOk nov Φ Dom ρ base tgt P x a d) :
+    CompOk nov Φ Dom ρ base tgt P (.call1 f x) a d := call1_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x a d har (lits2_c x hx) ih
+
+
+theorem call2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (f : Nat) (x y : E) (a d : Nat) (har : ar f = 2) (hx : x.lits2) (hy : y.lits2)
+    (ihx : CompOk nov Φ Dom ρ base tgt P x a d) (ihy : ∀ a', CompOk nov Φ Dom ρ base tgt P y a' (d + 1)) :
+    CompOk nov Φ Dom ρ base tgt P (.call2 f x y) a d := call2_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x y a d har (lits2_c x hx) (lits2_c y hy) ihx ihy
+
+
+theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) :
+    ∀ (e : E), e.lits2 → e.arOk ar → e.maxVar ≤ base → ∀ a d, CompOk nov Φ Dom ρ base tgt P e a d :=
+  fun e hl har hv a d => (compileS2_ok_both nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall e).1 (lits2_c e hl) (arOk_c ar e har) hv a d
 
 
 theorem envOf_inR_gen (vs : List (Option Int)) (hv : ∀ v ∈ vs, InR v) (k : Nat) : InR (envOf vs k) := by
@@ -5420,51 +5783,91 @@ theorem compileS2_fuel_ok (nov : AOp → E → E → Bool)
 
 
 /-- 関数表 `Φ`,`Φ'` が「`Dom` で止まる呼びでは `Φ'` も止まり同じ値」なら、式の木でも同じ(止まる条件 `Term` と意味 `sem2`) -/
+theorem term_mono_both (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom' : Nat → List (Option Int) → Prop)
+    (H : ∀ f vs, Dom f vs → Dom' f vs ∧ Φ' f vs = Φ f vs) (ρ : Nat → Option Int) (e : E) :
+    (Term Φ Dom ρ e → Term Φ' Dom' ρ e ∧ sem2 Φ' ρ e = sem2 Φ ρ e) ∧
+    (TermA Φ Dom ρ e → TermA Φ' Dom' ρ e ∧ semArgs Φ' ρ e = semArgs Φ ρ e) := by
+  induction e with
+  | lit n =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    intro _; exact ⟨trivial, rfl⟩
+  | var k =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    intro _; exact ⟨trivial, rfl⟩
+  | neg e ih =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ih := ih.1
+    intro h; obtain ⟨h1, h2⟩ := ih h
+    exact ⟨h1, by simp [sem2, h2]⟩
+  | op o l r ihl ihr =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ihl := ihl.1
+    replace ihr := ihr.1
+    intro h; obtain ⟨hl1, hl2⟩ := ihl h.1; obtain ⟨hr1, hr2⟩ := ihr h.2
+    exact ⟨⟨hl1, hr1⟩, by simp [sem2, hl2, hr2]⟩
+  | cmp c l r ihl ihr =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ihl := ihl.1
+    replace ihr := ihr.1
+    intro h; obtain ⟨hl1, hl2⟩ := ihl h.1; obtain ⟨hr1, hr2⟩ := ihr h.2
+    exact ⟨⟨hl1, hr1⟩, by simp [sem2, hl2, hr2]⟩
+  | call1 f a ih =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ih := ih.1
+    intro h; obtain ⟨ha1, ha2⟩ := ih h.1
+    have hD : (∀ v ∈ [sem2 Φ' ρ a], ∃ z, v = some z) → Dom' f [sem2 Φ' ρ a] := by
+      rw [ha2]; intro hs; exact (H _ _ (h.2 hs)).1
+    refine ⟨⟨ha1, hD⟩, ?_⟩
+    simp only [sem2, ha2, callSem]
+    by_cases hv : [sem2 Φ ρ a].all Option.isSome = true
+    · have hs : ∀ v ∈ [sem2 Φ ρ a], ∃ z, v = some z := by
+        intro v hv'; simp at hv'; subst hv'; simpa [Option.isSome_iff_exists] using hv
+      rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2 hs)).2
+    · rw [if_neg hv, if_neg hv]
+  | call2 f a b iha ihb =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace iha := iha.1
+    replace ihb := ihb.1
+    intro h; obtain ⟨ha1, ha2⟩ := iha h.1; obtain ⟨hb1, hb2⟩ := ihb h.2.1
+    have hD : (∀ v ∈ [sem2 Φ' ρ a, sem2 Φ' ρ b], ∃ z, v = some z) → Dom' f [sem2 Φ' ρ a, sem2 Φ' ρ b] := by
+      rw [ha2, hb2]; intro hs; exact (H _ _ (h.2.2 hs)).1
+    refine ⟨⟨ha1, hb1, hD⟩, ?_⟩
+    simp only [sem2, ha2, hb2, callSem]
+    by_cases hv : [sem2 Φ ρ a, sem2 Φ ρ b].all Option.isSome = true
+    · have hs : ∀ v ∈ [sem2 Φ ρ a, sem2 Φ ρ b], ∃ z, v = some z := by
+        intro v hv'; simp at hv'
+        simp [Option.isSome_iff_exists] at hv
+        cases hv' with
+        | inl h1 => subst h1; exact hv.1
+        | inr h1 => subst h1; exact hv.2
+      rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2.2 hs)).2
+    · rw [if_neg hv, if_neg hv]
+  | anil =>
+    refine ⟨fun h => by simp [Term] at h, fun _ => ⟨trivial, rfl⟩⟩
+  | acons x r ihx ihr =>
+    refine ⟨fun h => by simp [Term] at h, fun h => ?_⟩
+    obtain ⟨hx1, hx2⟩ := ihx.1 h.1
+    obtain ⟨hr1, hr2⟩ := ihr.2 h.2
+    exact ⟨⟨hx1, hr1⟩, by simp [semArgs, hx2, hr2]⟩
+  | callN f args ih =>
+    refine ⟨fun h => ?_, fun h => by simp [TermA] at h⟩
+    obtain ⟨hA, hD⟩ := h
+    obtain ⟨hA', hs⟩ := ih.2 hA
+    refine ⟨⟨hA', ?_⟩, ?_⟩
+    · rw [hs]; intro hsm; exact (H _ _ (hD hsm)).1
+    · simp only [sem2, hs, callSem]
+      by_cases hv : (semArgs Φ ρ args).all Option.isSome = true
+      · have hs' : ∀ v ∈ semArgs Φ ρ args, ∃ z, v = some z := by
+          intro v hv'
+          have := List.all_eq_true.mp hv v hv'
+          simpa [Option.isSome_iff_exists] using this
+        rw [if_pos hv, if_pos hv]; exact (H _ _ (hD hs')).2
+      · rw [if_neg hv, if_neg hv]
+
 theorem term_mono (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom' : Nat → List (Option Int) → Prop)
     (H : ∀ f vs, Dom f vs → Dom' f vs ∧ Φ' f vs = Φ f vs) (ρ : Nat → Option Int) :
-    ∀ e : E, Term Φ Dom ρ e → Term Φ' Dom' ρ e ∧ sem2 Φ' ρ e = sem2 Φ ρ e := by
-  intro e
-  induction e with
-  | lit n => intro _; exact ⟨trivial, rfl⟩
-  | var k => intro _; exact ⟨trivial, rfl⟩
-  | neg e ih =>
-      intro h; obtain ⟨h1, h2⟩ := ih h
-      exact ⟨h1, by simp [sem2, h2]⟩
-  | op o l r ihl ihr =>
-      intro h; obtain ⟨hl1, hl2⟩ := ihl h.1; obtain ⟨hr1, hr2⟩ := ihr h.2
-      exact ⟨⟨hl1, hr1⟩, by simp [sem2, hl2, hr2]⟩
-  | cmp c l r ihl ihr =>
-      intro h; obtain ⟨hl1, hl2⟩ := ihl h.1; obtain ⟨hr1, hr2⟩ := ihr h.2
-      exact ⟨⟨hl1, hr1⟩, by simp [sem2, hl2, hr2]⟩
-  | call1 f a ih =>
-      intro h; obtain ⟨ha1, ha2⟩ := ih h.1
-      have hD : (∀ v ∈ [sem2 Φ' ρ a], ∃ z, v = some z) → Dom' f [sem2 Φ' ρ a] := by
-        rw [ha2]; intro hs; exact (H _ _ (h.2 hs)).1
-      refine ⟨⟨ha1, hD⟩, ?_⟩
-      simp only [sem2, ha2, callSem]
-      by_cases hv : [sem2 Φ ρ a].all Option.isSome = true
-      · have hs : ∀ v ∈ [sem2 Φ ρ a], ∃ z, v = some z := by
-          intro v hv'; simp at hv'; subst hv'; simpa [Option.isSome_iff_exists] using hv
-        rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2 hs)).2
-      · rw [if_neg hv, if_neg hv]
-  | call2 f a b iha ihb =>
-      intro h; obtain ⟨ha1, ha2⟩ := iha h.1; obtain ⟨hb1, hb2⟩ := ihb h.2.1
-      have hD : (∀ v ∈ [sem2 Φ' ρ a, sem2 Φ' ρ b], ∃ z, v = some z) → Dom' f [sem2 Φ' ρ a, sem2 Φ' ρ b] := by
-        rw [ha2, hb2]; intro hs; exact (H _ _ (h.2.2 hs)).1
-      refine ⟨⟨ha1, hb1, hD⟩, ?_⟩
-      simp only [sem2, ha2, hb2, callSem]
-      by_cases hv : [sem2 Φ ρ a, sem2 Φ ρ b].all Option.isSome = true
-      · have hs : ∀ v ∈ [sem2 Φ ρ a, sem2 Φ ρ b], ∃ z, v = some z := by
-          intro v hv'; simp at hv'
-          simp [Option.isSome_iff_exists] at hv
-          cases hv' with
-          | inl h1 => subst h1; exact hv.1
-          | inr h1 => subst h1; exact hv.2
-        rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2.2 hs)).2
-      · rw [if_neg hv, if_neg hv]
-  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
-  | acons a r _ _ => intro h; exact h.elim
-  | callN f a _ => intro h; exact h.elim
+    ∀ e : E, Term Φ Dom ρ e → Term Φ' Dom' ρ e ∧ sem2 Φ' ρ e = sem2 Φ ρ e :=
+  fun e => (term_mono_both Φ Φ' Dom Dom' H ρ e).1
 
 /-- 燃料を 1 段増やしても、止まる呼びは止まったまま・値も同じ -/
 theorem ΦF_step (body : Nat → E) :
@@ -5763,50 +6166,6 @@ def stTail (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) (a' ent
 theorem stTail_size (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) (a' entry : Nat) :
     (stTail nov base d as a' entry).size = (stI nov base d as).size + 2 := by
   simp [stTail]
-
-/-- `b g` の実引数の前置き: 遅い字面の引数は何もしない(`argCode`) -/
-def argsCodeL (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → List E → Array I2
-  | _, _, [] => #[]
-  | a, d, x :: xs => argCode nov base tgt a d x ++
-      argsCodeL nov base tgt (a + (argCode nov base tgt a d x).size) (d + 1) xs
-
-theorem args2L_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
-    (ρ : Nat → Option Int) (base : Nat) (tgt : Nat → Nat) (P : Array I2) :
-    ∀ (as : List E), (∀ x ∈ as, ∀ a d, CompOk nov Φ Dom ρ base tgt P x a d) → (∀ x ∈ as, Term Φ Dom ρ x) →
-    ∀ (a d : Nat) (s : St), s.pc = a → (∀ k < base, s.m k = encode (ρ k)) →
-      (∀ k x, (argsCodeL nov base tgt a d as)[k]? = some x → P[a + k]? = some x) →
-      ∃ s', Steps2 P s s' ∧ s'.pc = a + (argsCodeL nov base tgt a d as).size ∧
-        (∀ i (h : i < as.length), lateN as[i] = none → s'.m (base + d + i) = encode (sem2 Φ ρ as[i])) ∧
-        (∀ j < base + d, s'.m j = s.m j) ∧ s'.stk = s.stk := by
-  intro as
-  induction as with
-  | nil =>
-      intro _ _ a d s hs _ _
-      exact ⟨s, Steps2.refl _, by simp [argsCodeL, hs], by simp, by simp, rfl⟩
-  | cons x xs ih =>
-      intro hc ht a d s hs hm hG
-      have hG0 : ∀ k y, (argCode nov base tgt a d x ++
-          argsCodeL nov base tgt (a + (argCode nov base tgt a d x).size) (d + 1) xs)[k]? = some y → P[a + k]? = some y := by
-        simpa [argsCodeL] using hG
-      obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := argPh_ok nov Φ Dom ρ base tgt P x a d (hc x (by simp) a d) s hs hm
-        (place_left hG0) (ht x (by simp))
-      obtain ⟨s3, h3, p3, n3, m3, k3⟩ := ih (fun y hy => hc y (by simp [hy])) (fun y hy => ht y (by simp [hy]))
-        (a + (argCode nov base tgt a d x).size) (d + 1) s1 p1 (by
-          intro k hk; rw [m1 k (by omega)]; exact hm k hk)
-        (by simpa [Nat.add_assoc] using place_right hG0)
-      refine ⟨s3, h1.trans h3, ?_, ?_, ?_, ?_⟩
-      · rw [p3]; simp [argsCodeL]; omega
-      · intro i hi hn
-        cases i with
-        | zero =>
-            simp only [Nat.add_zero]
-            rw [m3 (base + d) (by omega)]; exact hs1 (by simpa using hn)
-        | succ i =>
-            have := n3 i (by simpa using hi) (by simpa using hn)
-            have e : base + d + (i + 1) = base + (d + 1) + i := by omega
-            rw [e, this]; simp
-      · intro j hj; rw [m3 j (by omega)]; exact m1 j hj
-      · rw [k3]; exact k1
 
 def loopT (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (as : List E) (T0 entry : Nat) : Array I2 :=
   argsCodeL nov base tgt T0 0 as ++ stTail nov base 0 as (T0 + (argsCodeL nov base tgt T0 0 as).size) entry
