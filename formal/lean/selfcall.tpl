@@ -2,7 +2,7 @@
 theorem bodyR_size@S@ : bodyR@S@.size = @N@ := by decide +kernel
 theorem P2R_size@S@ : P2R@S@.size = @SIZE@ := by decide +kernel
 def blOKR@S@ : Bool := (List.range P2R@S@.size).all (fun p => match P2R@S@[p]? with
-  | some (.bl t) => decide (t = -(p : Int) ∧ p = @CALL@)
+  | some (.bl t) => decide (t = -(p : Int) ∧ @CALLP@)
   | _ => true)
 theorem blOKR_t@S@ : blOKR@S@ = true := by decide +kernel
 def bkOKR@S@ : Bool := (List.range P2R@S@.size).all (fun p => match P2R@S@[p]? with
@@ -10,7 +10,7 @@ def bkOKR@S@ : Bool := (List.range P2R@S@.size).all (fun p => match P2R@S@[p]? w
   | _ => true)
 theorem bkOKR_t@S@ : bkOKR@S@ = true := by decide +kernel
 theorem P2R_idx@S@ {p : Nat} {i : I2} (h : P2R@S@[p]? = some i) : p < P2R@S@.size := (Array.getElem?_eq_some_iff.mp h).1
-theorem bl_at@S@ {p : Nat} {t : Int} (h : P2R@S@[p]? = some (I2.bl t)) : p = @CALL@ := by
+theorem bl_at@S@ {p : Nat} {t : Int} (h : P2R@S@[p]? = some (I2.bl t)) : @CALLP@ := by
 -- TPL END
 -- TPL SC2A
 def eR@S@ : Nat := 2 + bodyR@S@.size
@@ -59,16 +59,16 @@ theorem hG_R@S@ : ∀ k x, bodyR@S@[k]? = some x → P2R@S@[2 + k]? = some x := 
   simpa using h
 
 
-def GoodR@S@ (c : St) : Prop := (c.lr = @RET1@ ∨ c.lr = @SIZE@) ∧ (∀ fr ∈ c.stk, fr.2 = @RET1@ ∨ fr.2 = @SIZE@)
+def GoodR@S@ (c : St) : Prop := (@LRD[c.lr]@) ∧ (∀ fr ∈ c.stk, @LRD[fr.2]@)
 
 def okIR@S@ (k : Nat) : I2 → Bool
-  | .bl _ => decide (k + 1 = @RET1@) || decide (k + 1 = @SIZE@)
+  | .bl _ => @OKRET@
   | _ => true
 
 theorem good_stepR@S@ (i : I2) (k : Nat) (h : okIR@S@ k i = true) (c : St) (hc : GoodR@S@ c) (hk : c.pc = k) : GoodR@S@ (step2 i c) := by
   obtain ⟨h1, h2⟩ := hc
   cases i with
-  | base x => have hl := step_ls x c; exact ⟨by show (step x c).lr = @RET1@ ∨ (step x c).lr = @SIZE@; rw [hl.1]; exact h1, by show ∀ fr ∈ (step x c).stk, fr.2 = @RET1@ ∨ fr.2 = @SIZE@; rw [hl.2]; exact h2⟩
+  | base x => have hl := step_ls x c; exact ⟨by show @LRD[(step x c).lr]@; rw [hl.1]; exact h1, by show ∀ fr ∈ (step x c).stk, @LRD[fr.2]@; rw [hl.2]; exact h2⟩
   | enter =>
     refine ⟨by simpa [step2] using h1, ?_⟩
     intro fr hfr
@@ -328,6 +328,7 @@ theorem bl_t@S@ {p : Nat} {t : Int} (h : P2R@S@[p]? = some (I2.bl t)) : t = -(p 
 theorem hC_R@S@ (s0 : St) (q : Array LC) (hsz : q.size = bodyR@S@.size) :
     CallContractS (fun c => Steps2 P2R@S@ s0 c ∧ c.stk = s0.stk ∧ QR@S@ c) κR P2R@S@ 2 q (StopLen (2 + q.size) s0.stk.length) := by
   intro j h id t hq' hP s hI hpc
+-- IF1
   have h27 : s.pc = @CALL@ := by rw [hpc]; exact bl_at@S@ hP
   have ht : t = -((2 + j : Nat) : Int) := bl_t@S@ hP
   obtain ⟨x, hF⟩ := hI.2.2
@@ -339,6 +340,17 @@ theorem hC_R@S@ (s0 : St) (q : Array LC) (hsz : q.size = bodyR@S@.size) :
     rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
   have hbr : (step2 (.bl t) s).r 0 = encode (some (x - 1)) := a@R0@
   obtain ⟨s'', m, hp, h1, h2, h3, h4, h5⟩ := fn_deepR@S@ (x - 1) (by omega) (by omega) (step2 (.bl t) s) hst hbr
+-- IFN
+  have hcall : @CALLS_OR@ := by rw [hpc]; exact bl_at@S@ hP
+  have ht : t = -((2 + j : Nat) : Int) := bl_t@S@ hP
+  obtain ⟨x, hF⟩ := hI.2.2
+  have hst : (step2 (.bl t) s).pc = 0 := by
+    show (Int.ofNat s.pc + t).toNat = 0
+    rw [hpc, ht]; simp [Int.ofNat_eq_natCast]; omega
+  obtain ⟨y, hy0, hy1, hbr⟩ : ∃ y : Int, 0 ≤ y ∧ y ≤ 1000 ∧ (step2 (.bl t) s).r 0 = encode (some y) := by
+@CALLCASES@
+  obtain ⟨s'', m, hp, h1, h2, h3, h4, h5⟩ := fn_deepR@S@ y hy0 hy1 (step2 (.bl t) s) hst hbr
+-- ENDIF
   have hlr : (step2 (.bl t) s).lr = 2 + j + 1 := by simp [step2, hpc]
   refine ⟨m, s'', ?_, by rw [h1, hlr], by rw [h2]; rfl, h3, h5⟩
   have hstk : (step2 (.bl t) s).stk = s0.stk := hI.2.1

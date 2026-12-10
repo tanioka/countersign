@@ -633,3 +633,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 `x` が 2 ずつ減るため燃料との対応を `z.toNat ≤ n` にした(`LΦ_val10_le`・`LDom_val10_le`)。FR・qbase・qcall・qbk・組み立ては `gen_fr.py` が生成する
 (`GEN_FR_SUBS=sub2`・`GEN_FR_LITS=enc_lit2` で追加の定義名とリテラル補題を渡す)。確認: Lean は標準の公理 3 つだけ、Python の食い違い 0・LabOK 87(失敗 0)、
 `RET1` の定数を 28→29 に壊したコピー(/tmp)は Lean がエラー 2。
+
+## 自己呼びの一般化 5: 自己呼びが 2 つ(SirZLoopZ11)
+
+`g x = if x ≤ 1 then 0 else g ((g (x - 1)) + (g (x - 2)))`。呼びの番地が 2 つ(20・36)、戻り先が 2 つ(21・37)。
+`gen_fr.py`・`selfcall.tpl` を複数の呼びに一般化した: 呼びの番地の集合 `CALLP`、戻り先の集合 `@LRD[..]@`(`GoodR`・`okIR`)、`qcall`(番地の場合分け)、
+`hC` の呼びごとの引数(`x-1`・`x-2` を FR の `c.r 0` の事実から取る)を生成する。呼びが 1 つのときの生成物は変わらない(Y 以外の Z8〜Z10 で `--check` 一致)。
+手書きは値の理論(`asR11`・`asR11_val`・`LΦ_zero`・`LΦ_val11`・`LDom_zero`・`LDom_val11`)だけ。末尾呼びの引数が 0 になるので尺度の帰納は 1 段で済む。
+確認: Lean は標準の公理 3 つだけ、Python の食い違い 0・LabOK 90(失敗 0)、戻り先 37→38 に壊したコピー(/tmp)は Lean がエラー 2。

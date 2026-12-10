@@ -132,26 +132,35 @@ def qbase_block():
     return "\n".join(out)
 
 def qc_block():
-    """qcall(呼びの所の事実から戻りの所の事実)と qbk(後ろ向き分岐の所から先頭の事実)を生成する。"""
+    """qcall(呼びの所の事実から戻りの所の事実)と qbk(後ろ向き分岐の所から先頭の事実)を生成する。呼びが複数なら qcall は番地の場合分け。"""
     sf=os.environ.get('GEN_FR_SFX','')
-    kc=[A+i for i,(op,a) in enumerate(P) if op=='call']
+    kcs=[A+i for i,(op,a) in enumerate(P) if op=='call']
     kb=[A+i for i,(op,a) in enumerate(P) if op=='bL' and a[0]==1]
-    assert len(kc)==1 and len(kb)==1, "呼び 1 つ・後ろ向き分岐 1 つの形だけ"
-    kc=kc[0]; kb=kb[0]
+    assert len(kcs)>=1 and len(kb)==1, "呼び 1 つ以上・後ろ向き分岐 1 つの形だけ"
+    kb=kb[0]
     def conj(k): return FACT[k]
-    fa=conj(kc); fb=conj(kc+1)
-    names=[f"a{i}" for i in range(len(fa))]
-    parts=[]
-    for f in fb:
-        if f=="c.r 0 = encode (some ((0:Int)))": parts.append("hr")
-        elif f in fa:
-            nm=names[fa.index(f)]
-            parts.append(f"by rw [hm]; exact {nm}" if f.startswith("c.m ") else nm)
-        else: raise Exception("qcall: 対応する事実が無い: "+f)
-    out=[f"theorem qcall{sf} (c c'' : St) (hpc : c.pc = {kc}) (hQ : QR{sf} c) (h1 : c''.pc = c.pc + 1) (hr : c''.r 0 = encode (some 0)) (hm : c''.m = c.m) : QR{sf} c'' := by",
-         "  obtain ⟨x, h⟩ := hQ","  rw [hpc] at h",f"  simp only [FR{sf}] at h",
-         "  obtain ⟨"+", ".join(names)+"⟩ := h","  refine ⟨x, ?_⟩","  rw [h1, hpc]",f"  simp only [FR{sf}]",
-         "  exact ⟨"+", ".join(parts)+"⟩",""]
+    def body(kc,ind):
+        fa=conj(kc); fb=conj(kc+1)
+        names=[f"a{i}" for i in range(len(fa))]
+        parts=[]
+        for f in fb:
+            if f=="c.r 0 = encode (some ((0:Int)))": parts.append("hr")
+            elif f in fa:
+                nm=names[fa.index(f)]
+                parts.append(f"by rw [hm]; exact {nm}" if f.startswith("c.m ") else nm)
+            else: raise Exception("qcall: 対応する事実が無い: "+f)
+        return [ind+"obtain ⟨x, h⟩ := hQ",ind+"rw [hpc] at h",ind+f"simp only [FR{sf}] at h",
+                ind+"obtain ⟨"+", ".join(names)+"⟩ := h",ind+"refine ⟨x, ?_⟩",ind+"rw [h1, hpc]",ind+f"simp only [FR{sf}]",
+                ind+"exact ⟨"+", ".join(parts)+"⟩"]
+    if len(kcs)==1:
+        out=[f"theorem qcall{sf} (c c'' : St) (hpc : c.pc = {kcs[0]}) (hQ : QR{sf} c) (h1 : c''.pc = c.pc + 1) (hr : c''.r 0 = encode (some 0)) (hm : c''.m = c.m) : QR{sf} c'' := by"]
+        out+=body(kcs[0],"  ")+[""]
+    else:
+        out=[f"theorem qcall{sf} (c c'' : St) (hpc0 : "+" ∨ ".join(f"c.pc = {k}" for k in kcs)+f") (hQ : QR{sf} c) (h1 : c''.pc = c.pc + 1) (hr : c''.r 0 = encode (some 0)) (hm : c''.m = c.m) : QR{sf} c'' := by",
+             "  rcases hpc0 with "+" | ".join("hpc" for _ in kcs)]
+        for k in kcs:
+            bl=body(k,"    "); bl[0]="  · "+bl[0].lstrip(); out+=bl
+        out+=[""]
     # qbk: 新しい x' は FR(kb) の `c.m 0 = encode (some (E))` の E
     fk=conj(kb); nk=[f"a{i}" for i in range(len(fk))]
     m0=[f for f in fk if f.startswith("c.m 0 = encode (some (")]
@@ -169,19 +178,46 @@ def qc_block():
     return "\n".join(out)
 
 def sc_params():
-    kc=[A+i for i,(op,a) in enumerate(P) if op=='call'][0]
+    kcs=[A+i for i,(op,a) in enumerate(P) if op=='call']
     kb=[A+i for i,(op,a) in enumerate(P) if op=='bL' and a[0]==1][0]
-    fa=FACT[kc]
-    r0=[i for i,f in enumerate(fa) if f.startswith("c.r 0 = encode")]
-    assert len(r0)==1
     sf=os.environ.get('GEN_FR_SFX','')
-    return {'S':sf,'N':str(n),'CALL':str(kc),'RET1':str(kc+1),'BK':str(kb),'BKT':str(kb-A),'LEAVE':str(A+n),'RETI':str(A+n+1),'SIZE':str(A+n+2),
-            'OBT':", ".join(f"a{i}" for i in range(len(fa))),'R0':str(r0[0]),'SUBS':SUBS}
+    SIZE=A+n+2
+    rets=[k+1 for k in kcs]+[SIZE]
+    def lrd(x): return " ∨ ".join(f"{x} = {r}" for r in rets)
+    def argE(k):
+        r0=[f for f in FACT[k] if f.startswith("c.r 0 = encode")]
+        assert len(r0)==1
+        return r0[0][len("c.r 0 = encode (some ("):-2], [i for i,f in enumerate(FACT[k]) if f.startswith("c.r 0 = encode")][0]
+    fa=FACT[kcs[0]]
+    _,r0i=argE(kcs[0])
+    if len(kcs)==1:
+        callp=f"p = {kcs[0]}"; calls_or=f"s.pc = {kcs[0]}"
+    else:
+        callp="("+" ∨ ".join(f"p = {k}" for k in kcs)+")"; calls_or=" ∨ ".join(f"s.pc = {k}" for k in kcs)
+    cases=[]
+    if len(kcs)>1:
+        cases.append("    rcases hcall with "+" | ".join("h27" for _ in kcs))
+        for k in kcs:
+            E,ri=argE(k); fk=FACT[k]
+            cases+=["    · rw [h27] at hF","      simp only [FR%s] at hF"%sf,"      obtain ⟨"+", ".join(f"a{i}" for i in range(len(fk)))+"⟩ := hF",
+                    f"      exact ⟨{E}, by omega, by omega, a{ri}⟩"]
+    return {'S':sf,'N':str(n),'CALL':str(kcs[0]),'RET1':str(kcs[0]+1),'BK':str(kb),'BKT':str(kb-A),'LEAVE':str(A+n),'RETI':str(A+n+1),'SIZE':str(SIZE),
+            'OBT':", ".join(f"a{i}" for i in range(len(fa))),'R0':str(r0i),'SUBS':SUBS,
+            'CALLP':callp,'CALLS_OR':calls_or,'CALLCASES':"\n".join(cases),
+            'OKRET':" || ".join(f"decide (k + 1 = {r})" for r in rets),'_LRD':lrd}
 def sc_block(tag):
     tpl=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'selfcall.tpl')).read()
     i=tpl.index('-- TPL '+tag+'\n')+len('-- TPL '+tag+'\n'); j=tpl.index('\n-- TPL END',i)
     t=tpl[i:j]
-    for k,v in sc_params().items(): t=t.replace('@'+k+'@',v)
+    ps=sc_params(); multi=len([1 for (op,a) in P if op=='call'])>1
+    # 呼び 1 つ(IF1)/複数(IFN)の場合分け
+    while '-- IF1\n' in t:
+        x=t.index('-- IF1\n'); y=t.index('-- IFN\n',x); z=t.index('-- ENDIF\n',y)
+        one=t[x+len('-- IF1\n'):y]; many=t[y+len('-- IFN\n'):z]
+        t=t[:x]+(many if multi else one)+t[z+len('-- ENDIF\n'):]
+    t=re.sub(r"@LRD\[(.*?)\]@",lambda m:ps['_LRD'](m.group(1)),t)
+    for k,v in ps.items():
+        if k!='_LRD': t=t.replace('@'+k+'@',v)
     return t
 def region(src,tag):
     i=src.index('-- BEGIN '+tag); i=src.index('\n',i)+1; j=src.index('-- END '+tag+'\n'); return i,j
