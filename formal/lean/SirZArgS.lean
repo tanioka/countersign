@@ -152,4 +152,67 @@ theorem tail_okS (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
 
 
 
+
+/-! ### 呼びの尾 `siteTailS` の番地(段階 4c-2) -/
+
+theorem siteTailS_size (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) :
+    (siteTailS nov base tgt a' d f as).size =
+      (tailILS nov base d as).size + 2 * (as.length - 8) + 1 + (if as.any (mb nov) then 2 else 0) := by
+  unfold siteTailS; split <;> simp [stkCode_size] <;> omega
+
+theorem siteTailS_pre (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) (i : Nat)
+    (hi : i < (tailILS nov base d as).size) :
+    (siteTailS nov base tgt a' d f as)[i]? = some (I2.base (tailILS nov base d as)[i]) := by
+  unfold siteTailS
+  have hk := stkCode_size base (d + 8) (as.length - 8)
+  split <;>
+  · rw [Array.getElem?_append_left (by simp [hk] <;> omega), Array.getElem?_append_left (by simp [hk] <;> omega),
+      Array.getElem?_append_left (by simp <;> omega)]
+    simp [hi]
+
+theorem siteTailS_stk (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) (i : Nat)
+    (hi : i < 2 * (as.length - 8)) :
+    (siteTailS nov base tgt a' d f as)[(tailILS nov base d as).size + i]? = (stkCode base (d + 8) (as.length - 8))[i]? := by
+  unfold siteTailS
+  have hk := stkCode_size base (d + 8) (as.length - 8)
+  split <;>
+  · rw [Array.getElem?_append_left (by simp [hk] <;> omega), Array.getElem?_append_left (by simp [hk] <;> omega),
+      Array.getElem?_append_right (by simp <;> omega)]
+    simp
+
+theorem siteTailS_bl (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) :
+    (siteTailS nov base tgt a' d f as)[(tailILS nov base d as).size + 2 * (as.length - 8)]? =
+      some (I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))) := by
+  unfold siteTailS
+  have hk := stkCode_size base (d + 8) (as.length - 8)
+  split <;>
+  · rw [Array.getElem?_append_left (by simp [hk] <;> omega), Array.getElem?_append_right (by simp [hk])]
+    simp [hk]
+
+theorem siteTailS_b2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E)
+    (h : as.any (mb nov) = true) :
+    (siteTailS nov base tgt a' d f as)[(tailILS nov base d as).size + 2 * (as.length - 8) + 1]? = some (I2.base (I.b 2)) := by
+  unfold siteTailS
+  have hk := stkCode_size base (d + 8) (as.length - 8)
+  simp only [h, ite_true]
+  rw [Array.getElem?_append_right (by simp [hk] <;> omega)]
+  have e : (tailILS nov base d as).size + 2 * (as.length - 8) + 1 -
+      (((tailILS nov base d as).map I2.base ++ stkCode base (d + 8) (as.length - 8) ++
+        #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))]).size) = 0 := by
+    simp [hk]; omega
+  rw [e]; rfl
+
+theorem siteTailS_mz (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E)
+    (h : as.any (mb nov) = true) :
+    (siteTailS nov base tgt a' d f as)[(tailILS nov base d as).size + 2 * (as.length - 8) + 2]? = some (I2.base (I.movz 0)) := by
+  unfold siteTailS
+  have hk := stkCode_size base (d + 8) (as.length - 8)
+  simp only [h, ite_true]
+  rw [Array.getElem?_append_right (by simp [hk] <;> omega)]
+  have e : (tailILS nov base d as).size + 2 * (as.length - 8) + 2 -
+      (((tailILS nov base d as).map I2.base ++ stkCode base (d + 8) (as.length - 8) ++
+        #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))]).size) = 1 := by
+    simp [hk]; omega
+  rw [e]; rfl
+
 end SirZArgS
