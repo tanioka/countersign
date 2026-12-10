@@ -674,3 +674,7 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 
 モデルは `callN` の実引数を `x0, x1, …`(9 個目以降は `x8, x9, …`)に読み込む。実機(AArch64)の引数レジスタは `x0〜x7` の 8 個までで、`x9`・`x10`・`x13` は見張りの一時領域なので、9 個以上のレジスタ渡しは実機の呼び出し規約とは違う。そのため #415・#416 の「9 引数の例」は**モデルの中の定義の確認**であって、実機に忠実な 9 引数の呼びではなかった。`arOkc` の `callN` に「引数 ≤ 8」を足し(`compileS2_ok_both` が言うのは実機に忠実な呼びだけ)、例は 8 引数(`call8_premises`・`call8_ok`、9 引数が `arOkc` を満たさないことの `call9_not_arOk`)に直した。`call9_sem`・`call9_code_size` は `sem2`・`compileS2` の定義がモデルの中で動くことの確認と明記した。
 9 個目以降は、スタック渡し(`SirZStkArg` の `stkCode`・`site_okS`・`OutRel`)を `siteTail`・`callEnd_ok` の側に作って初めて言える(項目 3・段階 4)。必要な作業: 9 個目以降の引数を遅い字面にしない(枠の `base+d+i` から `x9` 経由で `[sp, #8j]` へ)、見張りが全引数を覆う、呼び先の契約 `hcall` に `out` の内容(`OutRel`)を足す。
+
+### 項目 3・段階 4a: スタック渡しの呼びの尾 `siteTailS`(`SirZArgS.lean`)
+`siteTailS` は `siteTail` の一般化。先頭 8 個を `x0..x7`(`loadCodeL`)、残りを `stkCode base (d+8) (n-8)`(`ldr x9; sto x9, j`)で渡し、見張りは全引数を見る。遅い字面は添字 < 8 のみ(`lateAtS`)。見張りの飛び先 `fo` はスタックへの書きの分だけ後ろへ。**`siteTailS_eq`: 引数 ≤ 8 なら既存の `siteTail` と同じコード**。わざと `lateAtS` の境目を 7 にすると証明が落ちる(確認済み、commit せず)。
+**限り(4b 以降)**: まだ `compileS2`・`compileArgs`(9 個目以降を枠に評価して置く)に載せていない。`callNS_ok`(`OutRel` つき)・Python での実 asm 照合は未着手。
