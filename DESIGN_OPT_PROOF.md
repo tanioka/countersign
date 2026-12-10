@@ -669,3 +669,8 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 `Term` が本物になったので、`Term` を前提に式で帰納する定理(`term_mono`・`sem2_phiF_congr`・`sem2_congr_dom`)は `callN` の場合を鎖の帰納つきで証明した(`…_both`)。
 `SirZArgN.lean`: `call9_premises`(9 引数の呼び `f7(1,…,9)` の前提が実際に成り立つ。引数の個数を 8 にすると落ちることを確認)、`call9_ok`(`compileS2_ok_both` を 9 引数の式に当てはめた `CompOk`)。
 **限り(正直に)**: 下流の層(`compileS2_okG`・`compileS2_ok_deep`・ループ/再帰の橋・`SirZBridge` の評価器の逆向き)は旧い述語のままなので、`callN` を含む関数本体はまだそこを通らない。通すには層ごとに `callN` の場合(段階 4 以降)が要る。
+
+### 訂正(項目 3・段階 3b): 実機に忠実なのは 8 引数まで
+
+モデルは `callN` の実引数を `x0, x1, …`(9 個目以降は `x8, x9, …`)に読み込む。実機(AArch64)の引数レジスタは `x0〜x7` の 8 個までで、`x9`・`x10`・`x13` は見張りの一時領域なので、9 個以上のレジスタ渡しは実機の呼び出し規約とは違う。そのため #415・#416 の「9 引数の例」は**モデルの中の定義の確認**であって、実機に忠実な 9 引数の呼びではなかった。`arOkc` の `callN` に「引数 ≤ 8」を足し(`compileS2_ok_both` が言うのは実機に忠実な呼びだけ)、例は 8 引数(`call8_premises`・`call8_ok`、9 引数が `arOkc` を満たさないことの `call9_not_arOk`)に直した。`call9_sem`・`call9_code_size` は `sem2`・`compileS2` の定義がモデルの中で動くことの確認と明記した。
+9 個目以降は、スタック渡し(`SirZStkArg` の `stkCode`・`site_okS`・`OutRel`)を `siteTail`・`callEnd_ok` の側に作って初めて言える(項目 3・段階 4)。必要な作業: 9 個目以降の引数を遅い字面にしない(枠の `base+d+i` から `x9` 経由で `[sp, #8j]` へ)、見張りが全引数を覆う、呼び先の契約 `hcall` に `out` の内容(`OutRel`)を足す。
