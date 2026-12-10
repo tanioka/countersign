@@ -215,4 +215,135 @@ theorem siteTailS_mz (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat �
     simp [hk]; omega
   rw [e]; rfl
 
+
+/-! ### 呼びの終わり `callEndS_okc`(段階 4c-3): 引数 9 個以上(スタック渡し)
+`tail_okS` で `x0..x7` に読み、`stk_ok` で 9 個目以降を `s.out` に書き、`bl` で呼び先に入る。
+呼び先の契約 `hcall` は、`x0..x7` の値に加えて **`s.out j = encode vs[8+j]`**(スタックに積んだ実引数)を受け取る。 -/
+
+theorem callEndS_okc (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), k < 8 → s.r k = encode vs[k]) →
+      (∀ j (h : 8 + j < vs.length), s.out j = encode vs[8 + j]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2c) (d f a' : Nat) (har : ar f = as.length)
+    (hD : (∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → Dom f (as.map (sem2 Φ ρ)))
+    (hG : ∀ k x, (siteTailS nov base tgt a' d f as)[k]? = some x → P[a' + k]? = some x)
+    (s : St) (hs : s.pc = a') (hslot : ∀ j (h : j < as.length), lateAtS as j = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps2 P s s' ∧ s'.pc = a' + (siteTailS nov base tgt a' d f as).size ∧
+      s'.r 0 = encode (callSem (Φ f) (as.map (sem2 Φ ρ))) ∧ s'.m = s.m ∧ s'.stk = s.stk := by
+  obtain ⟨s1, h1, k1, m1, A, B⟩ := tail_okS nov Φ hΦ hnov ρ hρ hvs base as hl d { s with pc := 0 } rfl
+    (by intro j hj hn; exact hslot j hj hn)
+  have hT : ∀ k x, ((tailILS nov base d as).map I2.base)[k]? = some x → P[a' + k]? = some x := by
+    intro k x hk
+    apply hG
+    have hlt : k < (tailILS nov base d as).size := by
+      cases Nat.lt_or_ge k (tailILS nov base d as).size with
+      | inl h => exact h
+      | inr h => simp [Array.getElem?_eq_none (by simpa using h)] at hk
+    have hpre := siteTailS_pre nov base tgt a' d f as k hlt
+    rw [hpre]
+    simp [Array.getElem?_eq_getElem hlt] at hk
+    rw [hk]
+  have hemb := embed_at h1 P a' hs hT
+  obtain ⟨u0, hu0⟩ : ∃ u0 : St, u0 = { s1 with pc := s1.pc + a' } := ⟨_, rfl⟩
+  rw [← hu0] at hemb
+  have hsz := siteTailS_size nov base tgt a' d f as
+  by_cases hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z
+  · obtain ⟨hpc1, hr1⟩ := A hall
+    have hu0pc : u0.pc = a' + (tailILS nov base d as).size := by rw [hu0]; simp [hpc1]; omega
+    -- 9 個目以降をスタックに書く
+    have hGstk : ∀ k x, (stkCode base (d + 8) (as.length - 8))[k]? = some x →
+        P[(a' + (tailILS nov base d as).size) + k]? = some x := by
+      intro k x hk
+      have hlt : k < 2 * (as.length - 8) := by
+        have := (Array.getElem?_eq_some_iff.mp hk).1
+        rw [stkCode_size] at this; exact this
+      have := hG ((tailILS nov base d as).size + k) x (by rw [siteTailS_stk nov base tgt a' d f as k hlt]; exact hk)
+      simpa [Nat.add_assoc] using this
+    have hmS : ∀ j < as.length - 8, u0.m (base + (d + 8) + j) = encode ((fun j => (as[8 + j]?.map (sem2 Φ ρ)).getD none) j) := by
+      intro j hj
+      have hj' : 8 + j < as.length := by omega
+      have := hslot (8 + j) hj' (by simp [lateAtS]; intro h; omega)
+      have e : base + (d + 8) + j = base + d + (8 + j) := by omega
+      rw [e, hu0]; simp [m1, List.getElem?_eq_getElem hj']
+      exact this
+    obtain ⟨w, hw, wp, wo, wm, wl, wk, wr⟩ := stk_ok base (d + 8) (fun j => (as[8 + j]?.map (sem2 Φ ρ)).getD none) P
+      (a' + (tailILS nov base d as).size) (as.length - 8) hGstk u0 hu0pc hmS
+    obtain ⟨u1, hu1⟩ : ∃ u1, u1 = step2 (I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))) w := ⟨_, rfl⟩
+    have hwpc : w.pc = a' + ((tailILS nov base d as).size + 2 * (as.length - 8)) := by rw [wp]; omega
+    have u1pc : u1.pc = tgt f := by
+      simp [hu1, step2, wp]; omega
+    have u1lr : u1.lr = a' + ((tailILS nov base d as).size + 2 * (as.length - 8)) + 1 := by
+      simp [hu1, step2, wp]; omega
+    have g1 : Steps2 P w u1 := by
+      rw [hu1]; exact Steps2.go' _ (a' + ((tailILS nov base d as).size + 2 * (as.length - 8))) hwpc
+        (hG _ _ (siteTailS_bl nov base tgt a' d f as)) (Steps2.refl _)
+    obtain ⟨u2, g2, p2, r2, m2, l2, k2⟩ := hcall f (as.map (sem2 Φ ρ)) u1 u1pc (by simp [har]) (by
+      intro v hv
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hv
+      exact hall a ha) (by
+      intro v hv
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hv
+      exact sem2_inRc Φ hΦ ρ hρ a (hl a ha)) (by
+      intro k hk hk8
+      have hk' : k < as.length := by simpa using hk
+      have hk9 : k ≠ 9 := by omega
+      simp [hu1, step2, wr k hk9, hu0, List.getElem_map]; exact hr1 k hk' hk8) (by
+      intro j hj
+      have hj' : 8 + j < as.length := by simpa using hj
+      have := wo j (by omega)
+      simp [hu1, step2, this, List.getElem?_eq_getElem hj', List.getElem_map]) (hD hall)
+    have hvall : (as.map (sem2 Φ ρ)).all Option.isSome = true := (all_some_iff2 Φ ρ as).2 hall
+    have hcs : callSem (Φ f) (as.map (sem2 Φ ρ)) = Φ f (as.map (sem2 Φ ρ)) := by simp [callSem, hvall]
+    have u2pc : u2.pc = a' + ((tailILS nov base d as).size + 2 * (as.length - 8)) + 1 := by rw [p2, u1lr]
+    have hmk : u2.m = s.m := by rw [m2]; simp [hu1, step2, wm, hu0, m1]
+    have hstk2 : u2.stk = s.stk := by rw [k2]; simp [hu1, step2, wk, hu0, k1]
+    by_cases hany : as.any (mb nov) = true
+    · obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.b 2)) u2 := ⟨_, rfl⟩
+      have g3 : Steps2 P u2 u3 := by
+        rw [hu3]; exact Steps2.go' _ (a' + ((tailILS nov base d as).size + 2 * (as.length - 8) + 1)) (by rw [u2pc]; omega)
+          (hG _ _ (siteTailS_b2 nov base tgt a' d f as hany)) (Steps2.refl _)
+      refine ⟨u3, (hemb.trans hw).trans (g1.trans (g2.trans g3)), ?_, ?_, ?_, ?_⟩
+      · simp [hu3, step2, step, u2pc, hsz, hany]; omega
+      · rw [hcs]; simp [hu3, step2, step, r2]
+      · simp [hu3, step2, step, hmk]
+      · simp [hu3, step2, step, hstk2]
+    · refine ⟨u2, (hemb.trans hw).trans (g1.trans g2), ?_, ?_, hmk, hstk2⟩
+      · rw [u2pc, hsz]; simp [hany]; omega
+      · rw [hcs]; exact r2
+  · have hex : ∃ a ∈ as, sem2 Φ ρ a = none := Classical.byContradiction (fun hn => hall (fun a ha => by
+      cases h : sem2 Φ ρ a with
+      | none => exact absurd ⟨a, ha, h⟩ hn
+      | some z => exact ⟨z, rfl⟩))
+    have hpc1 := B hex
+    have hany : as.any (mb nov) = true := by
+      obtain ⟨a, ha, hn⟩ := hex
+      cases h : mb nov a with
+      | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
+      | false =>
+          obtain ⟨z, hz⟩ := mb_sound2c nov Φ hΦ hnov ρ hρ hvs a (hl a ha) h
+          rw [hn] at hz; cases hz
+    have hu0pc : u0.pc = a' + ((tailILS nov base d as).size + 2 * (as.length - 8) + 2) := by rw [hu0]; simp [hpc1]; omega
+    obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
+    have g3 : Steps2 P u0 u3 := by
+      rw [hu3]; exact Steps2.go' _ (a' + ((tailILS nov base d as).size + 2 * (as.length - 8) + 2)) hu0pc
+        (hG _ _ (siteTailS_mz nov base tgt a' d f as hany)) (Steps2.refl _)
+    have hcs : callSem (Φ f) (as.map (sem2 Φ ρ)) = none := by
+      have : (as.map (sem2 Φ ρ)).all Option.isSome = false := by
+        cases h : (as.map (sem2 Φ ρ)).all Option.isSome with
+        | false => rfl
+        | true => exact absurd ((all_some_iff2 Φ ρ as).1 h) hall
+      simp [callSem, this]
+    refine ⟨u3, hemb.trans g3, ?_, ?_, ?_, ?_⟩
+    · simp [hu3, step2, step, hu0pc, hsz, hany]; omega
+    · rw [hcs]; simp [hu3, step2, step, St.set, hu0]; rfl
+    · simp [hu3, step2, step, St.set, hu0, m1]
+    · simp [hu3, step2, step, St.set, hu0, k1]
+
 end SirZArgS
+#print axioms SirZArgS.callEndS_okc
+#print axioms SirZArgS.tail_okS
