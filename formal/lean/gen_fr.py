@@ -2,6 +2,8 @@
 """SirZLoopY.lean の表 FR と各命令の保存の補題を、同じファイルの `def itemsR`(Python が出した命令列)から生成する。
   python3 formal/lean/gen_fr.py --check   … BEGIN FR〜END FR が生成物と一致するか(CI 用)
   python3 formal/lean/gen_fr.py --write   … その区間を作り直す
+  2 つ目以降の関数(SirZLoopZ8 など): 環境変数 GEN_FR_LEAN(対象ファイル)・GEN_FR_SFX(名前の接尾辞。FR8・qs8_k・qbase8)・GEN_FR_EXTRA(保存の補題の締めの追加)。
+  対象ファイルに `-- BEGIN QB`〜`-- END QB` があれば、命令ごとの場合分けの `qbase` も生成する。
 生成物が間違っていても Lean の補題が通らないので信頼は要らない。手で直した食い違いを --check が検出する。"""
 import sys,io,contextlib,re,os
 LF=os.environ.get('GEN_FR_LEAN') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'SirZLoopY.lean')
@@ -37,7 +39,8 @@ for k in range(A,A+n+1):
 out.append("  | _, _, _ => True")
 FRDEF="\n".join(out)
 HYPS=lambda m: ", ".join(f"h{i}" for i in range(m))
-SIMP="(first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, {h}, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))))"
+EXTRA=os.environ.get("GEN_FR_EXTRA","")   # 追加の締め(Z8 では分岐の条件が含意の形で残るので `; try (split <;> first | omega | simp_all)`)
+SIMP="(first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, {h}, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega)))" + EXTRA + ")"
 def lemma(k):
     op,a=P[k-A]
     X=lean_instr(k)
@@ -103,13 +106,39 @@ BLOCK=FRDEF+"\n\n"+"\n\n".join(lems)
 SFX=os.environ.get('GEN_FR_SFX','')   # 名前の接尾辞(2 つ目以降の関数用: FR8・qs8_k)
 if SFX: BLOCK=re.sub(r"\bFR\b","FR"+SFX,BLOCK).replace("theorem qs_","theorem qs"+SFX+"_")
 
+def qbase_block():
+    """qbase(命令ごとの場合分け。命令の字面は P2 の番地から決まる)を生成する。P2 は fcodeG 1 body で、本体は番地 A から。"""
+    sf=os.environ.get('GEN_FR_SFX','')
+    out=[f"theorem qbase{sf} (c : St) (x : I) (hge : 2 ≤ c.pc) (hlt : c.pc < {A+n}) (hP : P2R{sf}[c.pc]? = some (I2.base x)) (hQ : QR{sf} c) : QR{sf} (step x c) := by",
+         "  obtain ⟨x0, h⟩ := hQ"]
+    pcs=list(range(A,A+n))
+    out.append("  have hd : "+" ∨ ".join(f"c.pc = {k}" for k in pcs)+" := by omega")
+    out.append("  rcases hd with "+" | ".join("hk" for _ in pcs))
+    for k in pcs:
+        op,a=P[k-A]
+        if op=='call':
+            out.append(f"  · exfalso; rw [hk] at hP; have e : P2R{sf}[{k}]? = some (I2.bl (-{k})) := by decide +kernel")
+            out.append("    rw [e] at hP; cases hP")
+        elif op=='bL' and a[0]==1:
+            out.append(f"  · exfalso; rw [hk] at hP; have e : P2R{sf}[{k}]? = some (I2.bk {k-A}) := by decide +kernel")
+            out.append("    rw [e] at hP; cases hP")
+        else:
+            out.append(f"  · rw [hk] at hP h; have e : P2R{sf}[{k}]? = some (I2.base ({lean_instr(k)})) := by decide +kernel")
+            out.append(f"    rw [e] at hP; cases hP; exact qs{sf}_{k} c x0 hk h")
+    return "\n".join(out)
+def region(src,tag):
+    i=src.index('-- BEGIN '+tag); i=src.index('\n',i)+1; j=src.index('-- END '+tag+'\n'); return i,j
 if __name__=='__main__':
     src=open(LF).read()
-    i=src.index('-- BEGIN FR'); i=src.index('\n',i)+1; j=src.index('-- END FR\n')
-    want=BLOCK.rstrip('\n')+'\n'
+    want_all=[('FR',BLOCK.rstrip('\n')+'\n')]
+    if '-- BEGIN QB' in src: want_all.append(('QB',qbase_block()+'\n'))
     if '--write' in sys.argv:
-        open(LF,'w').write(src[:i]+want+src[j:]); print('written')
-    elif src[i:j]!=want:
-        print('FR の区間が生成物と違う: --write で作り直す'); sys.exit(1)
+        for tag,want in want_all:
+            i,j=region(src,tag); src=src[:i]+want+src[j:]
+        open(LF,'w').write(src); print('written')
     else:
-        print('FR 一致', len(P), '命令')
+        for tag,want in want_all:
+            i,j=region(src,tag)
+            if src[i:j]!=want:
+                print(tag,'の区間が生成物と違う: --write で作り直す'); sys.exit(1)
+        print('FR 一致', len(P), '命令', '(QB も)' if len(want_all)>1 else '')
