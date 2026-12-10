@@ -74,7 +74,7 @@ theorem LDom_val9 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 
         simp only [List.mem_singleton] at hx
         subst hx
         simp only [asR9, sub1, Term]
-        refine ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, fun _ => ?_⟩
+        refine ⟨⟨⟨trivial, trivial⟩, fun _ => ?_⟩, trivial, trivial⟩
         have hs1 : sem2 Φr (envOf [some z]) (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) = some (z - 1) := sub1_val z (by omega) (by omega)
         rw [hs1]
         simp only [if_true]
