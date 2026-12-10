@@ -100,6 +100,8 @@ for k in range(A,A+n):
     if op=='call' or (op=='bL' and a[0]==1): continue
     lems.append(lemma(k))
 BLOCK=FRDEF+"\n\n"+"\n\n".join(lems)
+SFX=os.environ.get('GEN_FR_SFX','')   # 名前の接尾辞(2 つ目以降の関数用: FR8・qs8_k)
+if SFX: BLOCK=re.sub(r"\bFR\b","FR"+SFX,BLOCK).replace("theorem qs_","theorem qs"+SFX+"_")
 
 if __name__=='__main__':
     src=open(LF).read()

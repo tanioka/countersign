@@ -114,6 +114,9 @@ LPFUNS = [
     # ループの中の自分への非末尾呼び(末尾呼びの引数の中に `g (x - 1)`。自分は番地 0。loopCode の `tgt` は `fun _ => 0`)
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g (x - 1)))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))]", 1),
+    # 条件の定数が違う自己呼び(SirZLoopZ8: `x <= 1` で 0。SirZLoopY の命令列とは比較の定数だけが違う)
+    ("\t(x <= 1) : 0\n\tg ((x - 1) + (g (x - 1)))\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 1)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))]", 1),
     # 自分への非末尾呼びの引数が定数(`g 0`)。実機の例(SirZLoopX)の元
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g 0))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.lit 0))]", 1),
