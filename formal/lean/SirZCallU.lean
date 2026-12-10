@@ -79,7 +79,9 @@ theorem compileS2_size_pos (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (bas
   induction e with
   | anil => intro a d; simp [compileS2]
   | acons a r _ _ => intro a d; simp [compileS2]
-  | callN f a _ => intro a d; simp [compileS2, siteTail]; omega
+  | callN f args _ =>
+    intro a d
+    by_cases h : args.argList.length ≤ 8 <;> simp [compileS2, h, siteTail, siteTailS] <;> omega
   | lit n => intro a d; simp [compileS2]
   | var k => intro a d; simp [compileS2]
   | neg e ih =>
