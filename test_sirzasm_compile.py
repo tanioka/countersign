@@ -120,6 +120,9 @@ LPFUNS = [
     # 呼びが先で引き算が後(SirZLoopZ9: `g ((g (x - 1)) + (x - 1))`。Z8 と呼びの番地・戻り先が違う)
     ("\t(x <= 1) : 0\n\tg ((g (x - 1)) + (x - 1))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 1)))", "(E.lit 0)", "[E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 1))) (E.op .sub (E.var 0) (E.lit 1))]", 1),
+    # 末尾呼びの引数が x - 2(SirZLoopZ10: `g ((x - 2) + (g (x - 1)))`。条件 x ≤ 1 の外なので x - 2 ≥ 0)
+    ("\t(x <= 1) : 0\n\tg ((x - 2) + (g (x - 1)))\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 1)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 2)) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))]", 1),
     # 自分への非末尾呼びの引数が定数(`g 0`)。実機の例(SirZLoopX)の元
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g 0))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.lit 0))]", 1),
