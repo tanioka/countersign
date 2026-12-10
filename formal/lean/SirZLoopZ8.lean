@@ -706,6 +706,7 @@ theorem qbase8 (c : St) (x : I) (hge : 2 ≤ c.pc) (hlt : c.pc < 53) (hP : P2R8[
   · rw [hk] at hP h; have e : P2R8[52]? = some (I2.base (I.movz 0)) := by decide +kernel
     rw [e] at hP; cases hP; exact qs8_52 c x0 hk h
 -- END QB
+-- BEGIN QC (gen_fr.py が生成する。手で直さない)
 theorem qcall8 (c c'' : St) (hpc : c.pc = 27) (hQ : QR8 c) (h1 : c''.pc = c.pc + 1) (hr : c''.r 0 = encode (some 0)) (hm : c''.m = c.m) : QR8 c'' := by
   obtain ⟨x, h⟩ := hQ
   rw [hpc] at h
@@ -727,6 +728,7 @@ theorem qbk8 (c : St) (t : Nat) (hpc : c.pc = 51) (ht : t = 49) (hQ : QR8 c) : Q
   rw [e]
   simp only [FR8]
   exact ⟨by omega, by omega, a2⟩
+-- END QC
 def eR8 : Nat := 2 + bodyR8.size
 theorem fn_deepR8 (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.pc = 0) (hr : s.r 0 = encode (some z)) :
     ∃ s' m, PathS P2R8 (StopLen (0 + 1 + [asR0].length + (loopCode novR0 tgtR c8 vR [asR0] (0 + 1 + [asR0].length)).size) s.stk.length) m s s' ∧

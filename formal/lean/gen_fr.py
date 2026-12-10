@@ -126,12 +126,50 @@ def qbase_block():
             out.append(f"  · rw [hk] at hP h; have e : P2R{sf}[{k}]? = some (I2.base ({lean_instr(k)})) := by decide +kernel")
             out.append(f"    rw [e] at hP; cases hP; exact qs{sf}_{k} c x0 hk h")
     return "\n".join(out)
+
+def qc_block():
+    """qcall(呼びの所の事実から戻りの所の事実)と qbk(後ろ向き分岐の所から先頭の事実)を生成する。"""
+    sf=os.environ.get('GEN_FR_SFX','')
+    kc=[A+i for i,(op,a) in enumerate(P) if op=='call']
+    kb=[A+i for i,(op,a) in enumerate(P) if op=='bL' and a[0]==1]
+    assert len(kc)==1 and len(kb)==1, "呼び 1 つ・後ろ向き分岐 1 つの形だけ"
+    kc=kc[0]; kb=kb[0]
+    def conj(k): return FACT[k]
+    fa=conj(kc); fb=conj(kc+1)
+    names=[f"a{i}" for i in range(len(fa))]
+    parts=[]
+    for f in fb:
+        if f=="c.r 0 = encode (some ((0:Int)))": parts.append("hr")
+        elif f in fa:
+            nm=names[fa.index(f)]
+            parts.append(f"by rw [hm]; exact {nm}" if f.startswith("c.m ") else nm)
+        else: raise Exception("qcall: 対応する事実が無い: "+f)
+    out=[f"theorem qcall{sf} (c c'' : St) (hpc : c.pc = {kc}) (hQ : QR{sf} c) (h1 : c''.pc = c.pc + 1) (hr : c''.r 0 = encode (some 0)) (hm : c''.m = c.m) : QR{sf} c'' := by",
+         "  obtain ⟨x, h⟩ := hQ","  rw [hpc] at h",f"  simp only [FR{sf}] at h",
+         "  obtain ⟨"+", ".join(names)+"⟩ := h","  refine ⟨x, ?_⟩","  rw [h1, hpc]",f"  simp only [FR{sf}]",
+         "  exact ⟨"+", ".join(parts)+"⟩",""]
+    # qbk: 新しい x' は FR(kb) の `c.m 0 = encode (some (E))` の E
+    fk=conj(kb); nk=[f"a{i}" for i in range(len(fk))]
+    m0=[f for f in fk if f.startswith("c.m 0 = encode (some (")]
+    assert len(m0)==1
+    E=m0[0][len("c.m 0 = encode (some ("):-2]
+    fr0=conj(A)  # 先頭: 0 ≤ x ∧ x ≤ 1000 ∧ c.m 0 = encode (some (x))
+    ps=[]
+    for f in fr0:
+        if f.startswith("c.m 0 ="): ps.append(nk[fk.index(m0[0])])
+        else: ps.append("by omega")
+    out+=[f"theorem qbk{sf} (c : St) (t : Nat) (hpc : c.pc = {kb}) (ht : t = {kb-A}) (hQ : QR{sf} c) : QR{sf} {{ c with pc := c.pc - t }} := by",
+          "  obtain ⟨x, h⟩ := hQ","  rw [hpc] at h",f"  simp only [FR{sf}] at h",
+          "  obtain ⟨"+", ".join(nk)+"⟩ := h",f"  refine ⟨{E}, ?_⟩",f"  have e : c.pc - t = {A} := by omega",
+          f"  show FR{sf} (c.pc - t) ({E}) _","  rw [e]",f"  simp only [FR{sf}]","  exact ⟨"+", ".join(ps)+"⟩"]
+    return "\n".join(out)
 def region(src,tag):
     i=src.index('-- BEGIN '+tag); i=src.index('\n',i)+1; j=src.index('-- END '+tag+'\n'); return i,j
 if __name__=='__main__':
     src=open(LF).read()
     want_all=[('FR',BLOCK.rstrip('\n')+'\n')]
     if '-- BEGIN QB' in src: want_all.append(('QB',qbase_block()+'\n'))
+    if '-- BEGIN QC' in src: want_all.append(('QC',qc_block()+'\n'))
     if '--write' in sys.argv:
         for tag,want in want_all:
             i,j=region(src,tag); src=src[:i]+want+src[j:]

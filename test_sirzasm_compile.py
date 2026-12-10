@@ -117,6 +117,9 @@ LPFUNS = [
     # 条件の定数が違う自己呼び(SirZLoopZ8: `x <= 1` で 0。SirZLoopY の命令列とは比較の定数だけが違う)
     ("\t(x <= 1) : 0\n\tg ((x - 1) + (g (x - 1)))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 1)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))]", 1),
+    # 呼びが先で引き算が後(SirZLoopZ9: `g ((g (x - 1)) + (x - 1))`。Z8 と呼びの番地・戻り先が違う)
+    ("\t(x <= 1) : 0\n\tg ((g (x - 1)) + (x - 1))\n",
+     "(Cn.val (E.cmp .le (E.var 0) (E.lit 1)))", "(E.lit 0)", "[E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 1))) (E.op .sub (E.var 0) (E.lit 1))]", 1),
     # 自分への非末尾呼びの引数が定数(`g 0`)。実機の例(SirZLoopX)の元
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g 0))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.lit 0))]", 1),
@@ -388,7 +391,7 @@ def main(n=60, seed=1):
     # Lean の実例が使っている命令列(itemsX・itemsR)が、いま Python が出す命令列と一字一句同じか
     import re as _re
     here = os.path.dirname(os.path.abspath(__file__))
-    for fn, nm in ((("SirZLoopX.lean", "itemsX"), ("SirZLoopY.lean", "itemsR"), ("SirZLoopZ8.lean", "itemsR8")) if olean else ()):
+    for fn, nm in ((("SirZLoopX.lean", "itemsX"), ("SirZLoopY.lean", "itemsR"), ("SirZLoopZ8.lean", "itemsR8"), ("SirZLoopZ9.lean", "itemsR9")) if olean else ()):
         pth = os.path.join(here, "formal", "lean", fn)
         if not os.path.exists(pth): continue
         m = _re.search(r"def " + nm + r"[^\n]*:= \[\.lab 1\] \+\+ (\[.*\])\n", open(pth).read())
