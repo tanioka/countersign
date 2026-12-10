@@ -31,7 +31,7 @@ theorem fn_deepR@S@ (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : 
     c@S@ vR [asR@S@] (by simp [c@S@, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c@S@, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR@S@, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR@S@, sub1, @SUBS@SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     0 rfl rfl (fun k x h => by simpa [P2R@S@, bodyR@S@] using h)
     (fun n f vs s0 hf hpc hl ha hr hreg hns hdm => hdm.elim)
     (fun vs => match vs with | [some w] => w.toNat | _ => 0) (fun vs => ∃ w, vs = [some w] ∧ 0 ≤ w ∧ w ≤ 1000)
@@ -274,7 +274,7 @@ theorem hreal_genR@S@ (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     c@S@ vR [asR@S@] (by simp [c@S@, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c@S@, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR@S@, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR@S@, sub1, @SUBS@SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     2 (fun k x h => by simpa [bodyR@S@] using hG_R@S@ k x h)
     (z.toNat + 1) (envOf [some z]) (fun j => by
       intro w hw

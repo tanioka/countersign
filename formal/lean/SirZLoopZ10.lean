@@ -10,6 +10,8 @@ open SirZAsm SirZF SirZStkArg SirZBody
 -/
 namespace SirZBody
 
+theorem enc_lit2 : (2#64 : SirZAsm.W) = encode (some (2:Int)) := by simp [encode]
+
 def c10 : Cn := Cn.val (SirZAsm.E.cmp .le (SirZAsm.E.var 0) (SirZAsm.E.lit 1))
 
 def sub2 : SirZAsm.E := SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 2)
@@ -165,7 +167,7 @@ theorem qs10_2 (c : St) (x : Int) (hk : c.pc = 2) (h : FR10 2 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_3 (c : St) (x : Int) (hk : c.pc = 3) (h : FR10 3 x c) : ∃ x', FR10 (step (I.movi 10 (1)) c).pc x' (step (I.movi 10 (1)) c) := by
   refine ⟨x, ?_⟩
@@ -174,7 +176,7 @@ theorem qs10_3 (c : St) (x : Int) (hk : c.pc = 3) (h : FR10 3 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_4 (c : St) (x : Int) (hk : c.pc = 4) (h : FR10 4 x c) : ∃ x', FR10 (step (I.cmpR 9 10) c).pc x' (step (I.cmpR 9 10) c) := by
   refine ⟨x, ?_⟩
@@ -183,7 +185,7 @@ theorem qs10_4 (c : St) (x : Int) (hk : c.pc = 4) (h : FR10 4 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_5 (c : St) (x : Int) (hk : c.pc = 5) (h : FR10 5 x c) : ∃ x', FR10 (step (I.bc Cond.gt 3) c).pc x' (step (I.bc Cond.gt 3) c) := by
   simp only [FR10] at h
@@ -196,7 +198,7 @@ theorem qs10_5 (c : St) (x : Int) (hk : c.pc = 5) (h : FR10 5 x c) : ∃ x', FR1
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
   · refine ⟨x, ?_⟩
     have hca := hc
     try simp (disch := omega) [Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7] at hca
@@ -204,7 +206,7 @@ theorem qs10_5 (c : St) (x : Int) (hk : c.pc = 5) (h : FR10 5 x c) : ∃ x', FR1
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_6 (c : St) (x : Int) (hk : c.pc = 6) (h : FR10 6 x c) : ∃ x', FR10 (step (I.movi 0 (0)) c).pc x' (step (I.movi 0 (0)) c) := by
   refine ⟨x, ?_⟩
@@ -213,7 +215,7 @@ theorem qs10_6 (c : St) (x : Int) (hk : c.pc = 6) (h : FR10 6 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_7 (c : St) (x : Int) (hk : c.pc = 7) (h : FR10 7 x c) : ∃ x', FR10 (step (I.b 46) c).pc x' (step (I.b 46) c) := by
   refine ⟨x, ?_⟩
@@ -228,7 +230,7 @@ theorem qs10_8 (c : St) (x : Int) (hk : c.pc = 8) (h : FR10 8 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_9 (c : St) (x : Int) (hk : c.pc = 9) (h : FR10 9 x c) : ∃ x', FR10 (step (I.mov 9 0) c).pc x' (step (I.mov 9 0) c) := by
   refine ⟨x, ?_⟩
@@ -237,7 +239,7 @@ theorem qs10_9 (c : St) (x : Int) (hk : c.pc = 9) (h : FR10 9 x c) : ∃ x', FR1
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_10 (c : St) (x : Int) (hk : c.pc = 10) (h : FR10 10 x c) : ∃ x', FR10 (step (I.movi 10 (2)) c).pc x' (step (I.movi 10 (2)) c) := by
   refine ⟨x, ?_⟩
@@ -246,7 +248,7 @@ theorem qs10_10 (c : St) (x : Int) (hk : c.pc = 10) (h : FR10 10 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_11 (c : St) (x : Int) (hk : c.pc = 11) (h : FR10 11 x c) : ∃ x', FR10 (step (I.movz 13) c).pc x' (step (I.movz 13) c) := by
   refine ⟨x, ?_⟩
@@ -255,7 +257,7 @@ theorem qs10_11 (c : St) (x : Int) (hk : c.pc = 11) (h : FR10 11 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_12 (c : St) (x : Int) (hk : c.pc = 12) (h : FR10 12 x c) : ∃ x', FR10 (step (I.subs 9 9 10) c).pc x' (step (I.subs 9 9 10) c) := by
   refine ⟨x, ?_⟩
@@ -264,7 +266,7 @@ theorem qs10_12 (c : St) (x : Int) (hk : c.pc = 12) (h : FR10 12 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_13 (c : St) (x : Int) (hk : c.pc = 13) (h : FR10 13 x c) : ∃ x', FR10 (step (I.csel 0 13 9 Cond.vs) c).pc x' (step (I.csel 0 13 9 Cond.vs) c) := by
   refine ⟨x, ?_⟩
@@ -273,7 +275,7 @@ theorem qs10_13 (c : St) (x : Int) (hk : c.pc = 13) (h : FR10 13 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_14 (c : St) (x : Int) (hk : c.pc = 14) (h : FR10 14 x c) : ∃ x', FR10 (step (I.str 0 1) c).pc x' (step (I.str 0 1) c) := by
   refine ⟨x, ?_⟩
@@ -282,7 +284,7 @@ theorem qs10_14 (c : St) (x : Int) (hk : c.pc = 14) (h : FR10 14 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_15 (c : St) (x : Int) (hk : c.pc = 15) (h : FR10 15 x c) : ∃ x', FR10 (step (I.ldr 0 0) c).pc x' (step (I.ldr 0 0) c) := by
   refine ⟨x, ?_⟩
@@ -291,7 +293,7 @@ theorem qs10_15 (c : St) (x : Int) (hk : c.pc = 15) (h : FR10 15 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_16 (c : St) (x : Int) (hk : c.pc = 16) (h : FR10 16 x c) : ∃ x', FR10 (step (I.mov 9 0) c).pc x' (step (I.mov 9 0) c) := by
   refine ⟨x, ?_⟩
@@ -300,7 +302,7 @@ theorem qs10_16 (c : St) (x : Int) (hk : c.pc = 16) (h : FR10 16 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_17 (c : St) (x : Int) (hk : c.pc = 17) (h : FR10 17 x c) : ∃ x', FR10 (step (I.movi 10 (1)) c).pc x' (step (I.movi 10 (1)) c) := by
   refine ⟨x, ?_⟩
@@ -309,7 +311,7 @@ theorem qs10_17 (c : St) (x : Int) (hk : c.pc = 17) (h : FR10 17 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_18 (c : St) (x : Int) (hk : c.pc = 18) (h : FR10 18 x c) : ∃ x', FR10 (step (I.movz 13) c).pc x' (step (I.movz 13) c) := by
   refine ⟨x, ?_⟩
@@ -318,7 +320,7 @@ theorem qs10_18 (c : St) (x : Int) (hk : c.pc = 18) (h : FR10 18 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_19 (c : St) (x : Int) (hk : c.pc = 19) (h : FR10 19 x c) : ∃ x', FR10 (step (I.subs 9 9 10) c).pc x' (step (I.subs 9 9 10) c) := by
   refine ⟨x, ?_⟩
@@ -327,7 +329,7 @@ theorem qs10_19 (c : St) (x : Int) (hk : c.pc = 19) (h : FR10 19 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_20 (c : St) (x : Int) (hk : c.pc = 20) (h : FR10 20 x c) : ∃ x', FR10 (step (I.csel 0 13 9 Cond.vs) c).pc x' (step (I.csel 0 13 9 Cond.vs) c) := by
   refine ⟨x, ?_⟩
@@ -336,7 +338,7 @@ theorem qs10_20 (c : St) (x : Int) (hk : c.pc = 20) (h : FR10 20 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_21 (c : St) (x : Int) (hk : c.pc = 21) (h : FR10 21 x c) : ∃ x', FR10 (step (I.str 0 2) c).pc x' (step (I.str 0 2) c) := by
   refine ⟨x, ?_⟩
@@ -345,7 +347,7 @@ theorem qs10_21 (c : St) (x : Int) (hk : c.pc = 21) (h : FR10 21 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_22 (c : St) (x : Int) (hk : c.pc = 22) (h : FR10 22 x c) : ∃ x', FR10 (step (I.movz 13) c).pc x' (step (I.movz 13) c) := by
   refine ⟨x, ?_⟩
@@ -354,7 +356,7 @@ theorem qs10_22 (c : St) (x : Int) (hk : c.pc = 22) (h : FR10 22 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_23 (c : St) (x : Int) (hk : c.pc = 23) (h : FR10 23 x c) : ∃ x', FR10 (step (I.ldr 9 2) c).pc x' (step (I.ldr 9 2) c) := by
   refine ⟨x, ?_⟩
@@ -363,7 +365,7 @@ theorem qs10_23 (c : St) (x : Int) (hk : c.pc = 23) (h : FR10 23 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_24 (c : St) (x : Int) (hk : c.pc = 24) (h : FR10 24 x c) : ∃ x', FR10 (step (I.cmpR 9 13) c).pc x' (step (I.cmpR 9 13) c) := by
   refine ⟨x, ?_⟩
@@ -372,7 +374,7 @@ theorem qs10_24 (c : St) (x : Int) (hk : c.pc = 24) (h : FR10 24 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_25 (c : St) (x : Int) (hk : c.pc = 25) (h : FR10 25 x c) : ∃ x', FR10 (step (I.bc Cond.eq 4) c).pc x' (step (I.bc Cond.eq 4) c) := by
   simp only [FR10] at h
@@ -388,7 +390,7 @@ theorem qs10_25 (c : St) (x : Int) (hk : c.pc = 25) (h : FR10 25 x c) : ∃ x', 
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_26 (c : St) (x : Int) (hk : c.pc = 26) (h : FR10 26 x c) : ∃ x', FR10 (step (I.ldr 0 2) c).pc x' (step (I.ldr 0 2) c) := by
   refine ⟨x, ?_⟩
@@ -397,7 +399,7 @@ theorem qs10_26 (c : St) (x : Int) (hk : c.pc = 26) (h : FR10 26 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_28 (c : St) (x : Int) (hk : c.pc = 28) (h : FR10 28 x c) : ∃ x', FR10 (step (I.b 2) c).pc x' (step (I.b 2) c) := by
   refine ⟨x, ?_⟩
@@ -406,7 +408,7 @@ theorem qs10_28 (c : St) (x : Int) (hk : c.pc = 28) (h : FR10 28 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_29 (c : St) (x : Int) (hk : c.pc = 29) (h : FR10 29 x c) : ∃ x', FR10 (step (I.movz 0) c).pc x' (step (I.movz 0) c) := by
   have h' : False := by simpa [FR10] using h
@@ -419,7 +421,7 @@ theorem qs10_30 (c : St) (x : Int) (hk : c.pc = 30) (h : FR10 30 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_31 (c : St) (x : Int) (hk : c.pc = 31) (h : FR10 31 x c) : ∃ x', FR10 (step (I.ldr 9 1) c).pc x' (step (I.ldr 9 1) c) := by
   refine ⟨x, ?_⟩
@@ -428,7 +430,7 @@ theorem qs10_31 (c : St) (x : Int) (hk : c.pc = 31) (h : FR10 31 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_32 (c : St) (x : Int) (hk : c.pc = 32) (h : FR10 32 x c) : ∃ x', FR10 (step (I.movz 13) c).pc x' (step (I.movz 13) c) := by
   refine ⟨x, ?_⟩
@@ -437,7 +439,7 @@ theorem qs10_32 (c : St) (x : Int) (hk : c.pc = 32) (h : FR10 32 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_33 (c : St) (x : Int) (hk : c.pc = 33) (h : FR10 33 x c) : ∃ x', FR10 (step (I.cmpR 9 13) c).pc x' (step (I.cmpR 9 13) c) := by
   refine ⟨x, ?_⟩
@@ -446,7 +448,7 @@ theorem qs10_33 (c : St) (x : Int) (hk : c.pc = 33) (h : FR10 33 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_34 (c : St) (x : Int) (hk : c.pc = 34) (h : FR10 34 x c) : ∃ x', FR10 (step (I.bc Cond.ne 3) c).pc x' (step (I.bc Cond.ne 3) c) := by
   simp only [FR10] at h
@@ -459,7 +461,7 @@ theorem qs10_34 (c : St) (x : Int) (hk : c.pc = 34) (h : FR10 34 x c) : ∃ x', 
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
   · exfalso
     simp (disch := omega) [Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9] at hc
     try omega
@@ -479,7 +481,7 @@ theorem qs10_37 (c : St) (x : Int) (hk : c.pc = 37) (h : FR10 37 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_38 (c : St) (x : Int) (hk : c.pc = 38) (h : FR10 38 x c) : ∃ x', FR10 (step (I.bc Cond.ne 3) c).pc x' (step (I.bc Cond.ne 3) c) := by
   simp only [FR10] at h
@@ -492,7 +494,7 @@ theorem qs10_38 (c : St) (x : Int) (hk : c.pc = 38) (h : FR10 38 x c) : ∃ x', 
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
   · exfalso
     simp (disch := omega) [Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9] at hc
     try omega
@@ -512,7 +514,7 @@ theorem qs10_41 (c : St) (x : Int) (hk : c.pc = 41) (h : FR10 41 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_42 (c : St) (x : Int) (hk : c.pc = 42) (h : FR10 42 x c) : ∃ x', FR10 (step (I.adds 9 9 10) c).pc x' (step (I.adds 9 9 10) c) := by
   refine ⟨x, ?_⟩
@@ -521,7 +523,7 @@ theorem qs10_42 (c : St) (x : Int) (hk : c.pc = 42) (h : FR10 42 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_43 (c : St) (x : Int) (hk : c.pc = 43) (h : FR10 43 x c) : ∃ x', FR10 (step (I.csel 0 13 9 Cond.vs) c).pc x' (step (I.csel 0 13 9 Cond.vs) c) := by
   refine ⟨x, ?_⟩
@@ -530,7 +532,7 @@ theorem qs10_43 (c : St) (x : Int) (hk : c.pc = 43) (h : FR10 43 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_44 (c : St) (x : Int) (hk : c.pc = 44) (h : FR10 44 x c) : ∃ x', FR10 (step (I.str 0 1) c).pc x' (step (I.str 0 1) c) := by
   refine ⟨x, ?_⟩
@@ -539,7 +541,7 @@ theorem qs10_44 (c : St) (x : Int) (hk : c.pc = 44) (h : FR10 44 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_45 (c : St) (x : Int) (hk : c.pc = 45) (h : FR10 45 x c) : ∃ x', FR10 (step (I.movz 13) c).pc x' (step (I.movz 13) c) := by
   refine ⟨x, ?_⟩
@@ -548,7 +550,7 @@ theorem qs10_45 (c : St) (x : Int) (hk : c.pc = 45) (h : FR10 45 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_46 (c : St) (x : Int) (hk : c.pc = 46) (h : FR10 46 x c) : ∃ x', FR10 (step (I.ldr 9 1) c).pc x' (step (I.ldr 9 1) c) := by
   refine ⟨x, ?_⟩
@@ -557,7 +559,7 @@ theorem qs10_46 (c : St) (x : Int) (hk : c.pc = 46) (h : FR10 46 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_47 (c : St) (x : Int) (hk : c.pc = 47) (h : FR10 47 x c) : ∃ x', FR10 (step (I.cmpR 9 13) c).pc x' (step (I.cmpR 9 13) c) := by
   refine ⟨x, ?_⟩
@@ -566,7 +568,7 @@ theorem qs10_47 (c : St) (x : Int) (hk : c.pc = 47) (h : FR10 47 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_48 (c : St) (x : Int) (hk : c.pc = 48) (h : FR10 48 x c) : ∃ x', FR10 (step (I.bc Cond.eq 4) c).pc x' (step (I.bc Cond.eq 4) c) := by
   simp only [FR10] at h
@@ -582,7 +584,7 @@ theorem qs10_48 (c : St) (x : Int) (hk : c.pc = 48) (h : FR10 48 x c) : ∃ x', 
     rw [e]
     simp only [FR10]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+    all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, hc, hca, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_49 (c : St) (x : Int) (hk : c.pc = 49) (h : FR10 49 x c) : ∃ x', FR10 (step (I.ldr 9 1) c).pc x' (step (I.ldr 9 1) c) := by
   refine ⟨x, ?_⟩
@@ -591,7 +593,7 @@ theorem qs10_49 (c : St) (x : Int) (hk : c.pc = 49) (h : FR10 49 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_50 (c : St) (x : Int) (hk : c.pc = 50) (h : FR10 50 x c) : ∃ x', FR10 (step (I.str 9 0) c).pc x' (step (I.str 9 0) c) := by
   refine ⟨x, ?_⟩
@@ -600,7 +602,7 @@ theorem qs10_50 (c : St) (x : Int) (hk : c.pc = 50) (h : FR10 50 x c) : ∃ x', 
   simp only [FR10] at h ⊢
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
+  all_goals (first | omega | (simp (disch := omega) [step, St.set, St.flagsSub, cmpV, enc_zero', enc_lit1, enc_lit2, Cond.holds, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, enc_sub, enc_add, enc_eq0_iff, enc_msb, enc_ssub_ov, enc_sadd_ov, enc_dec_eq, enc_dec_niche]; try (first | omega | exact enc_eq0_iff _ (by omega) (by omega))); try (split <;> first | omega | simp_all))
 
 theorem qs10_52 (c : St) (x : Int) (hk : c.pc = 52) (h : FR10 52 x c) : ∃ x', FR10 (step (I.movz 0) c).pc x' (step (I.movz 0) c) := by
   have h' : False := by simpa [FR10] using h
@@ -777,7 +779,7 @@ theorem fn_deepR10 (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s
     c10 vR [asR10] (by simp [c10, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c10, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR10, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR10, sub1, sub2, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     0 rfl rfl (fun k x h => by simpa [P2R10, bodyR10] using h)
     (fun n f vs s0 hf hpc hl ha hr hreg hns hdm => hdm.elim)
     (fun vs => match vs with | [some w] => w.toNat | _ => 0) (fun vs => ∃ w, vs = [some w] ∧ 0 ≤ w ∧ w ≤ 1000)
@@ -1020,7 +1022,7 @@ theorem hreal_genR10 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     c10 vR [asR10] (by simp [c10, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c10, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR10, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR10, sub1, sub2, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     2 (fun k x h => by simpa [bodyR10] using hG_R10 k x h)
     (z.toNat + 1) (envOf [some z]) (fun j => by
       intro w hw
