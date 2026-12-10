@@ -593,6 +593,7 @@ theorem qs9_52 (c : St) (x : Int) (hk : c.pc = 52) (h : FR9 52 x c) : ∃ x', FR
 def bodyR9 : Array I2 := loopCode novR0 tgtR c9 vR [asR9] (0 + 1 + 1)
 def P2R9 : Array I2 := fcodeG 1 bodyR9
 def QR9 (c : St) : Prop := ∃ x, FR9 c.pc x c
+-- BEGIN SC1 (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 theorem bodyR_size9 : bodyR9.size = 51 := by decide +kernel
 theorem P2R_size9 : P2R9.size = 55 := by decide +kernel
 def blOKR9 : Bool := (List.range P2R9.size).all (fun p => match P2R9[p]? with
@@ -605,6 +606,7 @@ def bkOKR9 : Bool := (List.range P2R9.size).all (fun p => match P2R9[p]? with
 theorem bkOKR_t9 : bkOKR9 = true := by decide +kernel
 theorem P2R_idx9 {p : Nat} {i : I2} (h : P2R9[p]? = some i) : p < P2R9.size := (Array.getElem?_eq_some_iff.mp h).1
 theorem bl_at9 {p : Nat} {t : Int} (h : P2R9[p]? = some (I2.bl t)) : p = 20 := by
+-- END SC1
   have := (List.all_eq_true.mp blOKR_t9) p (List.mem_range.mpr (P2R_idx9 h))
   rw [h] at this; simp at this; exact this.2
 
@@ -739,6 +741,7 @@ theorem qbk9 (c : St) (t : Nat) (hpc : c.pc = 51) (ht : t = 49) (hQ : QR9 c) : Q
   simp only [FR9]
   exact ⟨by omega, by omega, a2⟩
 -- END QC
+-- BEGIN SC2A (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 def eR9 : Nat := 2 + bodyR9.size
 theorem fn_deepR9 (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.pc = 0) (hr : s.r 0 = encode (some z)) :
     ∃ s' m, PathS P2R9 (StopLen (0 + 1 + [asR9].length + (loopCode novR0 tgtR c9 vR [asR9] (0 + 1 + [asR9].length)).size) s.stk.length) m s s' ∧
@@ -1042,7 +1045,9 @@ theorem hreal_genR9 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
   rw [this]
 
 def f0R9 (z : Int) : FSt := { r := (s0R9 z).r, m := (s0R9 z).m, n := false, z := false, c := false, v := false, pc := 0 }
+-- END SC2A
 def itemsR9 : List SirZF.Item := [.lab 1] ++ [.ins (emb (I.ldr 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.cmpR 9 10)), .bcL (embC .gt) 2, .ins (emb (I.movi 0 0)), .bL 9, .lab 2, .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 1)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 1)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 3, .ins (emb (I.ldr 0 1)), .ins (FI.call 0), .bL 4, .lab 3, .ins (emb (I.movz 0)), .lab 4, .ins (emb (I.str 0 1)), .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.mov 10 0)), .ins (emb (I.ldr 9 1)), .ins (emb (I.movz 13)), .ins (emb (I.cmpR 9 13)), .bcL (embC .ne) 5, .ins (emb (I.mov 0 10)), .bL 7, .lab 5, .ins (emb (I.cmpR 10 13)), .bcL (embC .ne) 6, .ins (emb (I.mov 0 9)), .bL 7, .lab 6, .ins (emb (I.movz 13)), .ins (emb (I.adds 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .lab 7, .ins (emb (I.str 0 1)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 1)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 8, .ins (emb (I.ldr 9 1)), .ins (emb (I.str 9 0)), .bL 1, .lab 8, .ins (emb (I.movz 0)), .lab 9]
+-- BEGIN SC2B (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 
 theorem hκ_R9 : ArgDepA (fun _ => 1) κR := fun _ _ _ _ => rfl
 
@@ -1113,3 +1118,4 @@ theorem loop_exampleZ9 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
 end SirZBody
 
 #print axioms SirZBody.loop_exampleZ9
+-- END SC2B

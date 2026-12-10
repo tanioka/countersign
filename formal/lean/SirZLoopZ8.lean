@@ -12,6 +12,10 @@ namespace SirZBody
 
 def c8 : Cn := Cn.val (SirZAsm.E.cmp .le (SirZAsm.E.var 0) (SirZAsm.E.lit 1))
 
+def asR8 : SirZAsm.E := asR0
+
+theorem asR8_val (z : Int) (h1 : 1 ≤ z) (h2 : z ≤ 1000) : sem2 Φr (envOf [some z]) asR8 = some (z - 1) := asR_val z h1 h2
+
 theorem c8_true (z : Int) (h : z ≤ 1) (h2 : -1000 ≤ z) : ctruth (envOf [some z]) c8 = true := by
   have hM := M_big
   have e : clamp (1 : Int) = some 1 := by simp [clamp]; omega
@@ -22,7 +26,7 @@ theorem c8_false (z : Int) (h : 2 ≤ z) (h1 : z ≤ 1000) : ctruth (envOf [some
   have e : clamp (1 : Int) = some 1 := by simp [clamp]; omega
   simp [c8, ctruth, sem, envOf, cmpSem, e, CmpOp.holds]; omega
 
-theorem LΦ_val8 : ∀ n (z : Int), 0 ≤ z → z ≤ 1000 → z.toNat = n → LΦ Φr c8 vR [asR0] (n + 1) (envOf [some z]) = some 0 := by
+theorem LΦ_val8 : ∀ n (z : Int), 0 ≤ z → z ≤ 1000 → z.toNat = n → LΦ Φr c8 vR [asR8] (n + 1) (envOf [some z]) = some 0 := by
   intro n
   induction n with
   | zero =>
@@ -37,12 +41,12 @@ theorem LΦ_val8 : ∀ n (z : Int), 0 ≤ z → z ≤ 1000 → z.toNat = n → L
     · have hz2 : 2 ≤ z := by omega
       have ih' := ih (z - 1) (by omega) (by omega) (by omega)
       rw [LΦ, if_neg (by rw [c8_false z hz2 h1]; simp)]
-      simp only [List.map_cons, List.map_nil, asR_val z (by omega) h1, callSem, List.all_cons, List.all_nil, Option.isSome_some, Bool.and_self, if_true]
+      simp only [List.map_cons, List.map_nil, asR8_val z (by omega) h1, callSem, List.all_cons, List.all_nil, Option.isSome_some, Bool.and_self, if_true]
       exact ih'
 
 theorem LDom_val8 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 1000 → z.toNat = n →
     LDom Φr (fun f ws => if f = 0 then (∃ w, ws = [some w] ∧ 0 ≤ w ∧ w ≤ 1000) ∧ (match ws with | [some w] => w.toNat | _ => 0) < z0.toNat else False)
-      c8 vR [asR0] (n + 1) (envOf [some z]) := by
+      c8 vR [asR8] (n + 1) (envOf [some z]) := by
   intro n
   induction n with
   | zero =>
@@ -63,7 +67,7 @@ theorem LDom_val8 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 
       · intro x hx
         simp only [List.mem_singleton] at hx
         subst hx
-        simp only [asR0, sub1, Term]
+        simp only [asR8, asR0, sub1, Term]
         refine ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, fun _ => ?_⟩
         have hs1 : sem2 Φr (envOf [some z]) (SirZAsm.E.op .sub (SirZAsm.E.var 0) (SirZAsm.E.lit 1)) = some (z - 1) := sub1_val z (by omega) (by omega)
         rw [hs1]
@@ -72,7 +76,7 @@ theorem LDom_val8 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 
         show (z - 1).toNat < z0.toNat
         omega
       · simp only [List.map_cons, List.map_nil]
-        rw [asR_val z (by omega) (by omega)]
+        rw [asR8_val z (by omega) (by omega)]
         exact ih (z - 1) (by omega) (by omega) h2 (by omega)
 
 -- BEGIN FR (formal/lean/gen_fr.py が `def itemsR8` から生成する。手で直さない)
@@ -580,9 +584,10 @@ theorem qs8_52 (c : St) (x : Int) (hk : c.pc = 52) (h : FR8 52 x c) : ∃ x', FR
   exact h'.elim
 -- END FR
 
-def bodyR8 : Array I2 := loopCode novR0 tgtR c8 vR [asR0] (0 + 1 + 1)
+def bodyR8 : Array I2 := loopCode novR0 tgtR c8 vR [asR8] (0 + 1 + 1)
 def P2R8 : Array I2 := fcodeG 1 bodyR8
 def QR8 (c : St) : Prop := ∃ x, FR8 c.pc x c
+-- BEGIN SC1 (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 theorem bodyR_size8 : bodyR8.size = 51 := by decide +kernel
 theorem P2R_size8 : P2R8.size = 55 := by decide +kernel
 def blOKR8 : Bool := (List.range P2R8.size).all (fun p => match P2R8[p]? with
@@ -595,6 +600,7 @@ def bkOKR8 : Bool := (List.range P2R8.size).all (fun p => match P2R8[p]? with
 theorem bkOKR_t8 : bkOKR8 = true := by decide +kernel
 theorem P2R_idx8 {p : Nat} {i : I2} (h : P2R8[p]? = some i) : p < P2R8.size := (Array.getElem?_eq_some_iff.mp h).1
 theorem bl_at8 {p : Nat} {t : Int} (h : P2R8[p]? = some (I2.bl t)) : p = 27 := by
+-- END SC1
   have := (List.all_eq_true.mp blOKR_t8) p (List.mem_range.mpr (P2R_idx8 h))
   rw [h] at this; simp at this; exact this.2
 
@@ -729,9 +735,10 @@ theorem qbk8 (c : St) (t : Nat) (hpc : c.pc = 51) (ht : t = 49) (hQ : QR8 c) : Q
   simp only [FR8]
   exact ⟨by omega, by omega, a2⟩
 -- END QC
+-- BEGIN SC2A (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 def eR8 : Nat := 2 + bodyR8.size
 theorem fn_deepR8 (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.pc = 0) (hr : s.r 0 = encode (some z)) :
-    ∃ s' m, PathS P2R8 (StopLen (0 + 1 + [asR0].length + (loopCode novR0 tgtR c8 vR [asR0] (0 + 1 + [asR0].length)).size) s.stk.length) m s s' ∧
+    ∃ s' m, PathS P2R8 (StopLen (0 + 1 + [asR8].length + (loopCode novR0 tgtR c8 vR [asR8] (0 + 1 + [asR8].length)).size) s.stk.length) m s s' ∧
       s'.pc = s.lr ∧ s'.r 0 = encode (some 0) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk := by
   have hM := M_big
   have := selftail_rec_ok_deep novR0 Φr (fun f vs _ => by
@@ -744,10 +751,10 @@ theorem fn_deepR8 (z : Int) (hz0 : 0 ≤ z) (hz1 : z ≤ 1000) (s : St) (hs : s.
           | some y => intro w h; simp only [Φr] at h; split at h <;> simp at h <;> subst h <;> omega)
     (fun o l r h => by simp [novR0] at h) (fun o l r h => by simp [novR0] at h) tgtR arR P2R8 0
     (fun _ _ => False) 
-    c8 vR [asR0] (by simp [c8, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c8, Cn.maxVar, SirZAsm.E.maxVar])
+    c8 vR [asR8] (by simp [c8, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c8, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR0, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR8, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     0 rfl rfl (fun k x h => by simpa [P2R8, bodyR8] using h)
     (fun n f vs s0 hf hpc hl ha hr hreg hns hdm => hdm.elim)
     (fun vs => match vs with | [some w] => w.toNat | _ => 0) (fun vs => ∃ w, vs = [some w] ∧ 0 ≤ w ∧ w ≤ 1000)
@@ -963,7 +970,7 @@ theorem arrive_uniqueR8 {s'' s' : St} (hg : Good2R8 s'') (hpc : s''.pc = 53) (hl
 theorem hreal_genR8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     ∃ s', (∃ k, PathS P2R8 (StopLen eR8 (s0R8 z).stk.length) k (s0R8 z) s') ∧ s'.pc = eR8 ∧ s'.r 0 = encode (some 0) ∧ s'.stk = (s0R8 z).stk := by
   have hM := M_big
-  have hb : eR8 = 0 + 1 + [asR0].length + (loopCode novR0 tgtR c8 vR [asR0] (0 + 1 + [asR0].length)).size := by
+  have hb : eR8 = 0 + 1 + [asR8].length + (loopCode novR0 tgtR c8 vR [asR8] (0 + 1 + [asR8].length)).size := by
     simp [eR8, bodyR8]
   obtain ⟨s', hst, hpc, hr, hstk⟩ := loop_ok_deep novR0 Φr
     (fun f ws => if f = 0 then (∃ w, ws = [some w] ∧ 0 ≤ w ∧ w ≤ 1000) ∧ (match ws with | [some w] => w.toNat | _ => 0) < z.toNat else False)
@@ -987,10 +994,10 @@ theorem hreal_genR8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
         · rw [← hb]; exact StopLen.mono (Nat.zero_le _) u hu
         · rw [a2]; simp [Φr, hw0]
       · simp [hf] at hdom)
-    c8 vR [asR0] (by simp [c8, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c8, Cn.maxVar, SirZAsm.E.maxVar])
+    c8 vR [asR8] (by simp [c8, SirZAsm.Cn.lits, SirZAsm.E.lits]; omega) (by simp [c8, Cn.maxVar, SirZAsm.E.maxVar])
     (by simp [vR, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        simp [asR0, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
+        simp [asR8, sub1, SirZAsm.E.lits2, SirZAsm.E.arOk, SirZAsm.E.maxVar, arR]; omega)
     2 (fun k x h => by simpa [bodyR8] using hG_R8 k x h)
     (z.toNat + 1) (envOf [some z]) (fun j => by
       intro w hw
@@ -1032,7 +1039,9 @@ theorem hreal_genR8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
   rw [this]
 
 def f0R8 (z : Int) : FSt := { r := (s0R8 z).r, m := (s0R8 z).m, n := false, z := false, c := false, v := false, pc := 0 }
+-- END SC2A
 def itemsR8 : List SirZF.Item := [.lab 1] ++ [.ins (emb (I.ldr 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.cmpR 9 10)), .bcL (embC .gt) 2, .ins (emb (I.movi 0 0)), .bL 9, .lab 2, .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 1)), .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.movz 13)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .ins (emb (I.str 0 2)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 2)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 3, .ins (emb (I.ldr 0 2)), .ins (FI.call 0), .bL 4, .lab 3, .ins (emb (I.movz 0)), .lab 4, .ins (emb (I.mov 10 0)), .ins (emb (I.ldr 9 1)), .ins (emb (I.movz 13)), .ins (emb (I.cmpR 9 13)), .bcL (embC .ne) 5, .ins (emb (I.mov 0 10)), .bL 7, .lab 5, .ins (emb (I.cmpR 10 13)), .bcL (embC .ne) 6, .ins (emb (I.mov 0 9)), .bL 7, .lab 6, .ins (emb (I.movz 13)), .ins (emb (I.adds 9 9 10)), .ins (emb (I.csel 0 13 9 Cond.vs)), .lab 7, .ins (emb (I.str 0 1)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 1)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 8, .ins (emb (I.ldr 9 1)), .ins (emb (I.str 9 0)), .bL 1, .lab 8, .ins (emb (I.movz 0)), .lab 9]
+-- BEGIN SC2B (gen_fr.py が selfcall.tpl から生成する。手で直さない)
 
 theorem hκ_R8 : ArgDepA (fun _ => 1) κR := fun _ _ _ _ => rfl
 
@@ -1057,14 +1066,14 @@ theorem hC_R8 (s0 : St) (q : Array LC) (hsz : q.size = bodyR8.size) :
   have hlr : (step2 (.bl t) s).lr = 2 + j + 1 := by simp [step2, hpc]
   refine ⟨m, s'', ?_, by rw [h1, hlr], by rw [h2]; rfl, h3, h5⟩
   have hstk : (step2 (.bl t) s).stk = s0.stk := hI.2.1
-  have e1 : (0 + 1 + [asR0].length + (loopCode novR0 tgtR c8 vR [asR0] (0 + 1 + [asR0].length)).size) = 2 + q.size := by
+  have e1 : (0 + 1 + [asR8].length + (loopCode novR0 tgtR c8 vR [asR8] (0 + 1 + [asR8].length)).size) = 2 + q.size := by
     rw [hsz]; simp [bodyR8]
   rw [hstk, e1] at hp
   exact hp
 
 /-- **一般の入力**: `0 ≤ z ≤ 1000` の任意の `z` で、`g x = if x ≤ 0 then 0 else g ((x-1) + g (x-1))`(呼びの引数 `x-1` が定数でない)の実機の走り(枠の底の戻り先 55)と、Python が出した命令列 `itemsR8` の抽象機械が同じ `x0` で止まる -/
 theorem loop_exampleZ8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
-    ∃ g, HaltsK κR itemsR8 (f0R8 z) g ∧ g.r 0 = encode (LΦ Φr c8 vR [asR0] (z.toNat + 1) (envOf [some z])) := by
+    ∃ g, HaltsK κR itemsR8 (f0R8 z) g ∧ g.r 0 = encode (LΦ Φr c8 vR [asR8] (z.toNat + 1) (envOf [some z])) := by
   have hs : (toLCs idX 2 bodyR8).isSome = true := by decide +kernel
   obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hs
   have hF : fwdbL q = true := by
@@ -1103,3 +1112,4 @@ theorem loop_exampleZ8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
 end SirZBody
 
 #print axioms SirZBody.loop_exampleZ8
+-- END SC2B
