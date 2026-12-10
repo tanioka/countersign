@@ -94,20 +94,34 @@ theorem hcallN_measR (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat 
 
 
 /-- 一般の 2 つの関数の表 `F`・`G` が、尺度 `< m` の呼びで一致するなら、`G` で止まる式の `sem2` は一致する -/
-theorem sem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Nat → List (Option Int) → Nat) (m : Nat)
-    (hA : ∀ g ws, μ g ws < m → F g ws = G g ws) (ρ : Nat → Option Int) :
-    ∀ e : SirZAsm.E, Term G (fun g ws => μ g ws < m) ρ e → sem2 F ρ e = sem2 G ρ e := by
-  intro e
+theorem sem2_congr_dom_both (F G : Nat → List (Option Int) → Option Int) (μ : Nat → List (Option Int) → Nat) (m : Nat)
+    (hA : ∀ g ws, μ g ws < m → F g ws = G g ws) (ρ : Nat → Option Int) (e : SirZAsm.E) :
+    (Term G (fun g ws => μ g ws < m) ρ e → sem2 F ρ e = sem2 G ρ e) ∧
+    (TermA G (fun g ws => μ g ws < m) ρ e → semArgs F ρ e = semArgs G ρ e) := by
   induction e with
-  | anil => intro h; exact h.elim
-  | acons a r _ _ => intro h; exact h.elim
-  | callN f a _ => intro h; exact h.elim
-  | lit _ => intro _; rfl
-  | var _ => intro _; rfl
-  | op o l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
-  | neg e ih => intro h; simp only [sem2]; rw [ih h]
-  | cmp c l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | lit _ =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    intro _; rfl
+  | var _ =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    intro _; rfl
+  | op o l r ihl ihr =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ihl := ihl.1
+    replace ihr := ihr.1
+    intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
+  | neg e ih =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ih := ih.1
+    intro h; simp only [sem2]; rw [ih h]
+  | cmp c l r ihl ihr =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ihl := ihl.1
+    replace ihr := ihr.1
+    intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
   | call1 f a ih =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace ih := ih.1
     intro h
     simp only [sem2]
     rw [ih h.1]
@@ -123,6 +137,9 @@ theorem sem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Na
       exact hA f _ hd
     · rfl
   | call2 f a b iha ihb =>
+    refine ⟨?_, fun h => by simp [TermA] at h⟩
+    replace iha := iha.1
+    replace ihb := ihb.1
     intro h
     simp only [sem2]
     rw [iha h.1, ihb h.2.1]
@@ -137,6 +154,32 @@ theorem sem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Na
         | some z => exact ⟨z, rfl⟩)
       exact hA f _ hd
     · rfl
+  | anil => exact ⟨fun h => by simp [Term] at h, fun _ => by simp [semArgs]⟩
+  | acons x r ihx ihr =>
+    refine ⟨fun h => by simp [Term] at h, fun h => ?_⟩
+    simp only [semArgs]
+    rw [ihx.1 h.1, ihr.2 h.2]
+  | callN f args ih =>
+    refine ⟨fun h => ?_, fun h => by simp [TermA] at h⟩
+    obtain ⟨hAr, hD⟩ := h
+    simp only [sem2]
+    rw [ih.2 hAr]
+    unfold callSem
+    split
+    · rename_i hall
+      have hd := hD (by
+        intro v hv
+        have := List.all_eq_true.mp hall v hv
+        cases hx : v with
+        | none => rw [hx] at this; simp at this
+        | some z => exact ⟨z, rfl⟩)
+      exact hA f _ hd
+    · rfl
+
+theorem sem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Nat → List (Option Int) → Nat) (m : Nat)
+    (hA : ∀ g ws, μ g ws < m → F g ws = G g ws) (ρ : Nat → Option Int) :
+    ∀ e : SirZAsm.E, Term G (fun g ws => μ g ws < m) ρ e → sem2 F ρ e = sem2 G ρ e :=
+  fun e => (sem2_congr_dom_both F G μ m hA ρ e).1
 
 theorem rowsSem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Nat → List (Option Int) → Nat) (m : Nat)
     (hA : ∀ g ws, μ g ws < m → F g ws = G g ws) (ρ : Nat → Option Int) :
