@@ -15,21 +15,6 @@ open SirZAsm
 
 namespace SirZArgS
 
-/-- 添字 `< 8` の引数だけが遅い字面になれる -/
-def lateAtS (as : List E) (k : Nat) : Option Int := if k < 8 then lateAt as k else none
-
-/-- 呼びの尾の `I` の部分(`x0..x7` への読みまで)。`fo` の飛び先はスタックへの書き `2*(n-8)` 個の後ろ -/
-def tailILS (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) : Array I :=
-  (if as.any (mb nov) then #[I.movz 13] else #[]) ++
-    guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2) ++
-      loadCodeL base d (lateAtS as) (min 8 as.length)
-
-/-- スタック渡しの呼びの尾 -/
-def siteTailS (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) : Array I2 :=
-  (tailILS nov base d as).map I2.base ++ stkCode base (d + 8) (as.length - 8) ++
-    #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))] ++
-    (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
-
 theorem loadCodeL_congr (base d : Nat) (l1 l2 : Nat → Option Int) :
     ∀ n, (∀ k, k < n → l1 k = l2 k) → loadCodeL base d l1 n = loadCodeL base d l2 n := by
   intro n
