@@ -1079,6 +1079,9 @@ inductive E
   | cmp (c : CmpOp) (l r : E)
   | call1 (f : Nat) (a : E)           -- 呼び(引数 1 個)。意味は `sem2`(関数表 Φ を取る)。`sem`(呼びの無い式の意味)では使わない(`E.lits` が偽)
   | call2 (f : Nat) (a b : E)         -- 呼び(引数 2 個)
+  | anil                               -- 実引数の鎖の終わり(`callN` の中だけで使う)
+  | acons (a rest : E)                 -- 実引数の鎖(`callN` の中だけで使う)
+  | callN (f : Nat) (args : E)         -- 呼び(引数 n 個。`args` は `acons`/`anil` の鎖)
 
 /-- 意味(`!_` を含む)。変数の値は環境 `ρ` -/
 def sem (ρ : Nat → Option Int) : E → Option Int
@@ -1089,6 +1092,9 @@ def sem (ρ : Nat → Option Int) : E → Option Int
   | .cmp c l r => cmpSem c (sem ρ l) (sem ρ r)
   | .call1 _ _ => none                 -- 呼びは `sem2` で。ここは使わない(`E.lits` が偽)
   | .call2 _ _ _ => none
+  | .anil => none
+  | .acons _ _ => none
+  | .callN _ _ => none
 
 def E.lits : E → Prop
   | .lit n => -M ≤ n ∧ n ≤ M
@@ -1098,6 +1104,9 @@ def E.lits : E → Prop
   | .cmp _ l r => l.lits ∧ r.lits
   | .call1 _ _ => False
   | .call2 _ _ _ => False
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 def E.maxVar : E → Nat
   | .lit _ => 0
@@ -1107,6 +1116,9 @@ def E.maxVar : E → Nat
   | .cmp _ l r => max l.maxVar r.maxVar
   | .call1 _ a => a.maxVar
   | .call2 _ a b => max a.maxVar b.maxVar
+  | .anil => 0
+  | .acons a r => max a.maxVar r.maxVar
+  | .callN _ a => a.maxVar
 
 def InR (v : Option Int) : Prop := ∀ z, v = some z → -M ≤ z ∧ z ≤ M
 
@@ -1230,6 +1242,9 @@ def mb (nov : AOp → E → E → Bool) : E → Bool
   | .cmp _ _ _ => true
   | .call1 _ _ => true
   | .call2 _ _ _ => true
+  | .anil => true
+  | .acons _ _ => true
+  | .callN _ _ => true
   | .op o l r =>
       match o with
       | .add | .sub | .mul => !nov o l r || (mb nov l && mb nov r)
@@ -1266,6 +1281,9 @@ theorem nz_sem (ρ : Nat → Option Int) (r : E) (hr : r.lits) (hf : nzlit r = t
   cases r with
   | call1 f a => simp [nzlit] at hf
   | call2 f a b => simp [nzlit] at hf
+  | anil => simp [nzlit] at hf
+  | acons x y => simp [nzlit] at hf
+  | callN f1 x => simp [nzlit] at hf
   | lit n =>
       have hn : n ≠ 0 := by simpa [nzlit] using hf
       have h2 : -M ≤ n ∧ n ≤ M := hr
@@ -1277,6 +1295,9 @@ theorem nz_sem (ρ : Nat → Option Int) (r : E) (hr : r.lits) (hf : nzlit r = t
       cases e with
       | call1 f a => simp [nzlit] at hf
       | call2 f a b => simp [nzlit] at hf
+      | anil => simp [nzlit] at hf
+      | acons x y => simp [nzlit] at hf
+      | callN f1 x => simp [nzlit] at hf
       | lit n =>
           have hn : n ≠ 0 := by simpa [nzlit] using hf
           have h2 : -M ≤ n ∧ n ≤ M := hr
@@ -1422,6 +1443,9 @@ def simpleR : E → Bool
   | .cmp _ _ _ => false
   | .call1 _ _ => false
   | .call2 _ _ _ => false
+  | .anil => false
+  | .acons _ _ => false
+  | .callN _ _ => false
 
 /-- 字面・変数を、レジスタ `d` に置く命令(`sign_asm.py` の `load`) -/
 def rldD (d : Nat) : E → I
@@ -1433,6 +1457,9 @@ def rldD (d : Nat) : E → I
   | .cmp _ _ _ => I.movi d 0
   | .call1 _ _ => I.movi d 0
   | .call2 _ _ _ => I.movi d 0
+  | .anil => I.movi d 0
+  | .acons _ _ => I.movi d 0
+  | .callN _ _ => I.movi d 0
 
 def rld (e : E) : I := rldD 10 e
 
@@ -1666,6 +1693,9 @@ def compileS (nov : AOp → E → E → Bool) (base : Nat) : Nat → E → Array
   | _, .neg (.lit n) => #[I.movi 0 (-n)]
   | _, .call1 _ _ => #[]               -- 呼びは `compileS2`(`I2` の列)で。ここは使わない
   | _, .call2 _ _ _ => #[]
+  | _, .anil => #[]
+  | _, .acons _ _ => #[]
+  | _, .callN _ _ => #[]
   | d, .neg e => compileS nov base d e ++ negTail (mb nov e)
   | d, .cmp c l r =>
       let d1 := if simpleR l = true then d else d + 1
@@ -1687,6 +1717,9 @@ theorem rldD_ok (ρ : Nat → Option Int) (base : Nat) (d : Nat) (r : E) (hsr : 
   cases r with
   | call1 f a => simp [simpleR] at hsr
   | call2 f a b => simp [simpleR] at hsr
+  | anil => simp [simpleR] at hsr
+  | acons x y => simp [simpleR] at hsr
+  | callN f1 x => simp [simpleR] at hsr
   | lit n =>
       have h2 : -M ≤ n ∧ n ≤ M := hlr
       have hc : clamp n = some n := by simp [clamp, h2]
@@ -1702,6 +1735,9 @@ theorem rldD_ok (ρ : Nat → Option Int) (base : Nat) (d : Nat) (r : E) (hsr : 
       cases e with
       | call1 f a => simp [simpleR] at hsr
       | call2 f a b => simp [simpleR] at hsr
+      | anil => simp [simpleR] at hsr
+      | acons x y => simp [simpleR] at hsr
+      | callN f1 x => simp [simpleR] at hsr
       | lit n =>
           have h2 : -M ≤ n ∧ n ≤ M := hlr
           have hc : clamp n = some n := by simp [clamp, h2]
@@ -1727,6 +1763,9 @@ theorem ldOp_eq (ρ : Nat → Option Int) (base : Nat) (e : E) (dst slot : Nat) 
     cases e with
     | call1 f a => simp [simpleR] at h
     | call2 f a b => simp [simpleR] at h
+    | anil => simp [simpleR] at h
+    | acons x y => simp [simpleR] at h
+    | callN f1 x => simp [simpleR] at h
     | lit n =>
         have h2 : -M ≤ n ∧ n ≤ M := hl
         have hc : clamp n = some n := by simp [clamp, h2]
@@ -1740,6 +1779,9 @@ theorem ldOp_eq (ρ : Nat → Option Int) (base : Nat) (e : E) (dst slot : Nat) 
         cases e with
         | call1 f a => simp [simpleR] at h
         | call2 f a b => simp [simpleR] at h
+        | anil => simp [simpleR] at h
+        | acons x y => simp [simpleR] at h
+        | callN f1 x => simp [simpleR] at h
         | lit n =>
             have h2 : -M ≤ n ∧ n ≤ M := hl
             have hc : clamp n = some n := by simp [clamp, h2]
@@ -1790,6 +1832,9 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
   induction e with
   | call1 f a _ => intro d s hl; exact hl.elim
   | call2 f a b _ _ => intro d s hl; exact hl.elim
+  | anil => intro d s hl; exact hl.elim
+  | acons x y _ _ => intro d s hl; exact hl.elim
+  | callN f1 x _ => intro d s hl; exact hl.elim
   | lit n =>
       intro d s hl _ hs _
       have hl' : -M ≤ n ∧ n ≤ M := hl
@@ -2026,6 +2071,9 @@ def cst : E → Option Int
   | .cmp _ _ _ => none
   | .call1 _ _ => none
   | .call2 _ _ _ => none
+  | .anil => none
+  | .acons _ _ => none
+  | .callN _ _ => none
   | .neg e => (cst e).map (fun a => -a)
   | .op o l r =>
       match o with
@@ -2354,6 +2402,9 @@ theorem compileC_size (nov : AOp → E → E → Bool) (base : Nat) :
           rw [condTail_size c _ _ (fo - _) (fo' - _)]
       | call1 f a => simp only [compileC]; split <;> simp
       | call2 f a b => simp only [compileC]; split <;> simp
+      | anil => simp only [compileC]; split <;> simp
+      | acons x y => simp only [compileC]; split <;> simp
+      | callN f1 x => simp only [compileC]; split <;> simp
       | lit n => simp only [compileC]; split <;> simp
       | var k => simp only [compileC]; split <;> simp
       | op o l r => simp only [compileC]; split <;> simp
@@ -2378,6 +2429,9 @@ theorem compileC_val (nov : AOp → E → E → Bool) (base d fo : Nat) (e : E) 
   | cmp c l r => exact absurd rfl (hnc c l r)
   | call1 f a => simp [compileC]
   | call2 f a b => simp [compileC]
+  | anil => simp [compileC]
+  | acons x y => simp [compileC]
+  | callN f1 x => simp [compileC]
   | lit n => simp [compileC]
   | var k => simp [compileC]
   | op o l r => simp [compileC]
@@ -3730,6 +3784,9 @@ def sem2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option In
   | .cmp c l r => cmpSem c (sem2 Φ ρ l) (sem2 Φ ρ r)
   | .call1 f a => callSem (Φ f) [sem2 Φ ρ a]
   | .call2 f a b => callSem (Φ f) [sem2 Φ ρ a, sem2 Φ ρ b]
+  | .anil => none                      -- 鎖は `callN` の中だけ。単独では未対応
+  | .acons _ _ => none
+  | .callN _ _ => none                 -- (段階 1: `callN` の意味は未実装。`lits2` が偽なので定理の対象外)
 
 /-- 呼びを許す版の `lits`(字面が範囲の中) -/
 def E.lits2 : E → Prop
@@ -3740,6 +3797,9 @@ def E.lits2 : E → Prop
   | .cmp _ l r => l.lits2 ∧ r.lits2
   | .call1 _ a => a.lits2
   | .call2 _ a b => a.lits2 ∧ b.lits2
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 theorem sem2_lits (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) :
     ∀ e : E, e.lits → sem2 Φ ρ e = sem ρ e
@@ -3985,6 +4045,9 @@ def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) 
       let Y : Array I2 := if (lateN y).isSome then #[] else
         compileS2 nov base tgt (a + X.size) (d + 1) y ++ #[I2.base (I.str 0 (base + (d + 1)))]
       X ++ Y ++ siteTail nov base tgt (a + X.size + Y.size) d f [x, y]
+  | _, _, .anil => #[]                  -- (段階 1: `callN` のコードは未実装)
+  | _, _, .acons _ _ => #[]
+  | _, _, .callN _ _ => #[]
 
 /-! ### 置かれ方の補助 -/
 
@@ -4109,6 +4172,9 @@ def Term (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Op
   | .call1 f a => Term Φ Dom ρ a ∧ ((∀ v ∈ [sem2 Φ ρ a], ∃ z, v = some z) → Dom f [sem2 Φ ρ a])
   | .call2 f a b => Term Φ Dom ρ a ∧ Term Φ Dom ρ b ∧
       ((∀ v ∈ [sem2 Φ ρ a, sem2 Φ ρ b], ∃ z, v = some z) → Dom f [sem2 Φ ρ a, sem2 Φ ρ b])
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 /-- `compileS2` の保存(部分木の仮定の形)。`P` の `a` 番目に置かれた列を走ると、`x0` に `sem2` の表し方、`base+d` 未満の枠・積んだフレームは元のまま -/
 def CompOk (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int)
@@ -4984,6 +5050,9 @@ def E.arOk (ar : Nat → Nat) : E → Prop
   | .cmp _ l r => l.arOk ar ∧ r.arOk ar
   | .call1 f a => ar f = 1 ∧ a.arOk ar
   | .call2 f a b => ar f = 2 ∧ a.arOk ar ∧ b.arOk ar
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
@@ -5051,6 +5120,9 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
       exact call2_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x y a d har.1 hl.1 hl.2
         (ihx hl.1 har.2.1 (by simp only [E.maxVar] at hv; omega) a d)
         (fun a' => ihy hl.2 har.2.2 (by simp only [E.maxVar] at hv; omega) a' (d + 1))
+  | anil => intro hl; exact hl.elim
+  | acons a r _ _ => intro hl; exact hl.elim
+  | callN f a _ => intro hl; exact hl.elim
 
 
 theorem envOf_inR_gen (vs : List (Option Int)) (hv : ∀ v ∈ vs, InR v) (k : Nat) : InR (envOf vs k) := by
@@ -5365,6 +5437,9 @@ theorem term_mono (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom' 
           | inr h1 => subst h1; exact hv.2
         rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2.2 hs)).2
       · rw [if_neg hv, if_neg hv]
+  | anil => intro h; exact h.elim
+  | acons a r _ _ => intro h; exact h.elim
+  | callN f a _ => intro h; exact h.elim
 
 /-- 燃料を 1 段増やしても、止まる呼びは止まったまま・値も同じ -/
 theorem ΦF_step (body : Nat → E) :
