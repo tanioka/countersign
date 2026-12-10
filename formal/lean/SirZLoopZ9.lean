@@ -6,18 +6,28 @@ open SirZAsm SirZF SirZStkArg SirZBody
 
 `g x = if x ≤ 1 then 0 else g ((x - 1) + g (x - 1))`。`SirZLoopY` の関数とは、条件の定数 `0 → 1` だけが違う。
 命令ごとの事実の表 `FR9` と保存の補題 `qs9_k` は `gen_fr.py`(環境変数 `GEN_FR_LEAN` と `GEN_FR_ITEMS` で対象を選ぶ)が Python の出した命令列から生成する。
-手書きは、値の理論 `LΦ_val9`・`LDom_val9`(条件の真偽の補題 `c8_true`・`c8_false` から)と、`SirZLoopY` から写した組み立てだけ。
+手書きは、値の理論 `LΦ_val9`・`LDom_val9`(条件の真偽の補題 `c9_true`・`c9_false` から)と、`SirZLoopY` から写した組み立てだけ。
 -/
 namespace SirZBody
 
 def c9 : Cn := Cn.val (SirZAsm.E.cmp .le (SirZAsm.E.var 0) (SirZAsm.E.lit 1))
 
-theorem c8_true (z : Int) (h : z ≤ 1) (h2 : -1000 ≤ z) : ctruth (envOf [some z]) c9 = true := by
+def asR9 : SirZAsm.E := SirZAsm.E.op .add (SirZAsm.E.call1 0 sub1) sub1
+
+theorem asR9_val (z : Int) (h1 : 1 ≤ z) (h2 : z ≤ 1000) : sem2 Φr (envOf [some z]) asR9 = some (z - 1) := by
+  have hM := M_big
+  have e1 : clamp (z - 1) = some (z - 1) := by simp [clamp]; omega
+  have e3 : clamp (0 + (z - 1)) = some (z - 1) := by simp [clamp]; omega
+  have hs := sub1_val z h1 h2
+  simp only [asR9, sem2, hs, callSem, List.all_cons, List.all_nil, Option.isSome_some, Bool.and_self, if_true, Φr,
+    show 0 ≤ z - 1 by omega, arith, arithInt, e3]
+
+theorem c9_true (z : Int) (h : z ≤ 1) (h2 : -1000 ≤ z) : ctruth (envOf [some z]) c9 = true := by
   have hM := M_big
   have e : clamp (1 : Int) = some 1 := by simp [clamp]; omega
   simp [c9, ctruth, sem, envOf, cmpSem, e, CmpOp.holds, h]
 
-theorem c8_false (z : Int) (h : 2 ≤ z) (h1 : z ≤ 1000) : ctruth (envOf [some z]) c9 = false := by
+theorem c9_false (z : Int) (h : 2 ≤ z) (h1 : z ≤ 1000) : ctruth (envOf [some z]) c9 = false := by
   have hM := M_big
   have e : clamp (1 : Int) = some 1 := by simp [clamp]; omega
   simp [c9, ctruth, sem, envOf, cmpSem, e, CmpOp.holds]; omega
@@ -28,15 +38,15 @@ theorem LΦ_val9 : ∀ n (z : Int), 0 ≤ z → z ≤ 1000 → z.toNat = n → L
   | zero =>
     intro z h0 h1 hz
     have := M_big
-    simp [LΦ, c8_true z (by omega) (by omega), vR, sem2, clamp]; omega
+    simp [LΦ, c9_true z (by omega) (by omega), vR, sem2, clamp]; omega
   | succ n ih =>
     intro z h0 h1 hz
     by_cases hz1 : z ≤ 1
     · have := M_big
-      simp [LΦ, c8_true z hz1 (by omega), vR, sem2, clamp]; omega
+      simp [LΦ, c9_true z hz1 (by omega), vR, sem2, clamp]; omega
     · have hz2 : 2 ≤ z := by omega
       have ih' := ih (z - 1) (by omega) (by omega) (by omega)
-      rw [LΦ, if_neg (by rw [c8_false z hz2 h1]; simp)]
+      rw [LΦ, if_neg (by rw [c9_false z hz2 h1]; simp)]
       simp only [List.map_cons, List.map_nil, asR9_val z (by omega) h1, callSem, List.all_cons, List.all_nil, Option.isSome_some, Bool.and_self, if_true]
       exact ih'
 
@@ -48,17 +58,17 @@ theorem LDom_val9 (z0 : Int) : ∀ n (z : Int), 0 ≤ z → z ≤ z0 → z0 ≤ 
   | zero =>
     intro z h0 h1 h2 hz
     refine ⟨fun _ => by simp [vR, Term], fun h => ?_⟩
-    have := c8_true z (by omega) (by omega)
+    have := c9_true z (by omega) (by omega)
     simp [this] at h
   | succ n ih =>
     intro z h0 h1 h2 hz
     by_cases hz1 : z ≤ 1
     · refine ⟨fun _ => by simp [vR, Term], fun h => ?_⟩
-      have := c8_true z hz1 (by omega)
+      have := c9_true z hz1 (by omega)
       simp [this] at h
     · have hz2 : 2 ≤ z := by omega
       refine ⟨fun h => ?_, fun _ => ⟨?_, fun _ => ?_⟩⟩
-      · have := c8_false z hz2 (by omega)
+      · have := c9_false z hz2 (by omega)
         rw [this] at h; cases h
       · intro x hx
         simp only [List.mem_singleton] at hx
