@@ -394,7 +394,7 @@ def main(n=60, seed=1):
     # Lean の実例が使っている命令列(itemsX・itemsR)が、いま Python が出す命令列と一字一句同じか
     import re as _re
     here = os.path.dirname(os.path.abspath(__file__))
-    for fn, nm in ((("SirZLoopX.lean", "itemsX"), ("SirZLoopY.lean", "itemsR"), ("SirZLoopZ8.lean", "itemsR8"), ("SirZLoopZ9.lean", "itemsR9")) if olean else ()):
+    for fn, nm in ((("SirZLoopX.lean", "itemsX"), ("SirZLoopY.lean", "itemsR"), ("SirZLoopZ8.lean", "itemsR8"), ("SirZLoopZ9.lean", "itemsR9"), ("SirZLoopZ10.lean", "itemsR10")) if olean else ()):
         pth = os.path.join(here, "formal", "lean", fn)
         if not os.path.exists(pth): continue
         m = _re.search(r"def " + nm + r"[^\n]*:= \[\.lab 1\] \+\+ (\[.*\])\n", open(pth).read())
