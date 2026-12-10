@@ -106,6 +106,9 @@ theorem eL_sound : ∀ e, eL e = true → e.lits := by
 
 theorem eA_sound (ar : Nat → Nat) : ∀ e, eA ar e = true → e.lits2 ∧ e.arOk ar := by
   intro e; induction e with
+  | anil => intro h; simp [eA] at h
+  | acons a r _ _ => intro h; simp [eA] at h
+  | callN f a _ => intro h; simp [eA] at h
   | lit n => intro h; exact ⟨litB_sound n h, trivial⟩
   | var k => intro _; exact ⟨trivial, trivial⟩
   | op o l r ihl ihr => intro h; simp [eA] at h; exact ⟨⟨(ihl h.1).1, (ihr h.2).1⟩, (ihl h.1).2, (ihr h.2).2⟩
