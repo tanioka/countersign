@@ -4061,6 +4061,21 @@ def siteTail (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (
   (tailIL nov base d as).map I2.base ++ #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailIL nov base d as).size : Nat)))] ++
     (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
 
+/-- 添字 `< 8` の引数だけが遅い字面になれる(9 個目以降はスタックに書くので枠に置く) -/
+def lateAtS (as : List E) (k : Nat) : Option Int := if k < 8 then lateAt as k else none
+
+/-- スタック渡しの呼びの尾の `I` の部分(`x0..x7` への読みまで)。見張りの飛び先はスタックへの書き `2*(n-8)` 個の後ろ -/
+def tailILS (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) : Array I :=
+  (if as.any (mb nov) then #[I.movz 13] else #[]) ++
+    guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2) ++
+      loadCodeL base d (lateAtS as) (min 8 as.length)
+
+/-- スタック渡しの呼びの尾: 先頭 8 個は `x0..x7`、残りは `stkCode`(`ldr x9; sto x9, j`)、そして `bl` -/
+def siteTailS (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) : Array I2 :=
+  (tailILS nov base d as).map I2.base ++ stkCode base (d + 8) (as.length - 8) ++
+    #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))] ++
+    (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
+
 mutual
 /-- 呼びを含む式のコード(`compileS` と同じ骨組み。`a` はこの列の絶対位置、`tgt` は関数の位置) -/
 def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → E → Array I2
@@ -4096,8 +4111,12 @@ def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) 
   | _, _, .anil => #[I2.base (I.movi 0 0)]   -- (段階 1: `callN` のコードは未実装。空でない列を置く)
   | _, _, .acons _ _ => #[I2.base (I.movi 0 0)]
   | a, d, .callN f args =>
-      let X := compileArgs nov base tgt a d args
-      X ++ siteTail nov base tgt (a + X.size) d f args.argList
+      if args.argList.length ≤ 8 then
+        let X := compileArgs nov base tgt a d args
+        X ++ siteTail nov base tgt (a + X.size) d f args.argList
+      else
+        let X := compileArgsS nov base tgt 0 a d args
+        X ++ siteTailS nov base tgt (a + X.size) d f args.argList
 
 /-- 実引数の鎖のコード: 各引数(遅い字面でなければ)を評価して枠の `base+d+i` に置く -/
 def compileArgs (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → E → Array I2
@@ -4106,6 +4125,14 @@ def compileArgs (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat
         compileS2 nov base tgt a d x ++ #[I2.base (I.str 0 (base + d))]
       X ++ compileArgs nov base tgt (a + X.size) (d + 1) r
   | _, _, _ => #[]
+
+/-- 9 個以上の引数用(`i` は引数の添字): 添字 `≥ 8` の引数は字面でも枠に評価して置く -/
+def compileArgsS (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → Nat → E → Array I2
+  | i, a, d, .acons x r =>
+      let X : Array I2 := if i < 8 && (lateN x).isSome then #[] else
+        compileS2 nov base tgt a d x ++ #[I2.base (I.str 0 (base + d))]
+      X ++ compileArgsS nov base tgt (i + 1) (a + X.size) (d + 1) r
+  | _, _, _, _ => #[]
 end
 
 
@@ -5211,7 +5238,7 @@ theorem callN_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
-    (f : Nat) (args : E) (a d : Nat) (har : ar f = args.argList.length) (hl : ∀ x ∈ args.argList, x.lits2c)
+    (f : Nat) (args : E) (a d : Nat) (har : ar f = args.argList.length) (hle : args.argList.length ≤ 8) (hl : ∀ x ∈ args.argList, x.lits2c)
     (hc : ∀ x ∈ args.argList, ∀ a d, CompOk nov Φ Dom ρ base tgt P x a d) :
     ∀ s : St, s.pc = a → (∀ k < base, s.m k = encode (ρ k)) →
       (∀ k x, (compileS2 nov base tgt a d (.callN f args))[k]? = some x → P[a + k]? = some x) →
@@ -5222,7 +5249,7 @@ theorem callN_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
   intro s hs hm hG hT hD
   have hcode : compileS2 nov base tgt a d (.callN f args) = argsCodeL nov base tgt a d args.argList
       ++ siteTail nov base tgt (a + (argsCodeL nov base tgt a d args.argList).size) d f args.argList := by
-    simp [compileS2, compileArgs_eq]
+    simp [compileS2, hle, compileArgs_eq]
   rw [hcode] at hG ⊢
   obtain ⟨s1, h1, p1, hs1, m1, k1⟩ := args2L_ok nov Φ Dom ρ base tgt P args.argList hc hT a d s hs hm (place_left hG)
   obtain ⟨s5, h5, p5, r5, m5, k5⟩ := callEnd_okc nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall args.argList hl d f _ har
@@ -5368,7 +5395,7 @@ theorem compileS2_ok_both (nov : AOp → E → E → Bool) (Φ : Nat → List (O
       have hA := ih.2 hl har.2.2 (by simpa [E.maxVar] using hv)
       intro s hs hm hG hTm
       obtain ⟨hTA, hD⟩ := hTm
-      exact callN_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f args a d har.1 (litsA_list args hl)
+      exact callN_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f args a d har.1 har.2.1 (litsA_list args hl)
         (fun x hx a d => hA x hx a d) s hs hm hG (termA_list Φ Dom ρ args hTA) hD
 
 /-- 呼びを許す版の `lits`(旧: `callN` を含む式は対象外) -/

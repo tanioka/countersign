@@ -50,10 +50,10 @@ def vargs : Nat → E
   | 0 => .anil
   | n+1 => .acons (.var n) (vargs n)
 
-/-- 9 引数の呼びのコードの大きさ(モデルの中の定義の確認。実機に忠実なのは 8 引数まで): 引数の積み込みが 18 命令、全体 28 命令 -/
+/-- 9 引数の呼びのコードの大きさ(モデルの中の定義の確認。実機に忠実なのは 8 引数まで): 引数の積み込みが 18 命令、全体 29 命令(段階 4b 以降: 先頭 8 個は x0..x7 に読み、9 個目は `ldr x9; sto x9, 0` でスタックへ、そして `bl`) -/
 theorem call9_code_size :
     (compileArgs (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (vargs 9)).size = 18 ∧
-    (compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 7 (vargs 9))).size = 28 := by
+    (compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 7 (vargs 9))).size = 29 := by
   decide +kernel
 
 
