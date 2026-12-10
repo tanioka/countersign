@@ -99,6 +99,9 @@ theorem sem2_congr_dom (F G : Nat → List (Option Int) → Option Int) (μ : Na
     ∀ e : SirZAsm.E, Term G (fun g ws => μ g ws < m) ρ e → sem2 F ρ e = sem2 G ρ e := by
   intro e
   induction e with
+  | anil => intro h; exact h.elim
+  | acons a r _ _ => intro h; exact h.elim
+  | callN f a _ => intro h; exact h.elim
   | lit _ => intro _; rfl
   | var _ => intro _; rfl
   | op o l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
