@@ -75,12 +75,14 @@ jobs:
         run: python3 formal/lean/gen_fr.py --check
       - name: 表 FR8・qbase8(SirZLoopZ8)が命令列 itemsR8 から生成したものと一致するか
         run: GEN_FR_LEAN=formal/lean/SirZLoopZ8.lean GEN_FR_SFX=8 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
-      - name: Lean ファイル(88 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
+      - name: 表 FR9・qbase9・qcall9・qbk9(SirZLoopZ9)が命令列 itemsR9 から生成したものと一致するか
+        run: GEN_FR_LEAN=formal/lean/SirZLoopZ9.lean GEN_FR_SFX=9 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
+      - name: Lean ファイル(89 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
         run: |
           set -euo pipefail
           mkdir -p /tmp/olean
           export LEAN_PATH=/tmp/olean
-          python3 formal/lean/ci_compile.py /tmp/olean 88
+          python3 formal/lean/ci_compile.py /tmp/olean 89
       - uses: actions/upload-artifact@v4
         with:
           name: olean
