@@ -76,6 +76,40 @@ theorem BlOK_siteTail (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : N
       rw [Array.getElem?_eq_none (by simp)] at h; cases h
 
 
+theorem BlOK_stkCode (tgt : Nat → Nat) (S : List Nat) (base L : Nat) :
+    ∀ (n a : Nat), BlOK tgt S a (stkCode base L n) := by
+  intro n
+  induction n with
+  | zero => intro a; intro j t h; simp [stkCode] at h
+  | succ n ih =>
+    intro a
+    simp only [stkCode]
+    refine BlOK_append _ _ _ _ _ (ih a) ?_
+    intro j t h
+    by_cases hh : j < 2
+    · have : j = 0 ∨ j = 1 := by omega
+      rcases this with rfl | rfl <;> simp at h
+    · rw [Array.getElem?_eq_none (by simp; omega)] at h; cases h
+
+theorem BlOK_siteTailS (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat)
+    (as : List SirZAsm.E) (S : List Nat) (hf : f ∈ S) : BlOK tgt S a' (siteTailS nov base tgt a' d f as) := by
+  unfold siteTailS
+  refine BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_base _ _ _ _) (BlOK_stkCode _ _ _ _ _ _)) ?_) ?_
+  · apply BlOK_single _ _ _ _ f hf
+    simp [Array.size_map, stkCode_size]
+    omega
+  · split
+    · intro j t h
+      have : (#[I2.base (I.b 2), I2.base (I.movz 0)] : Array I2)[j]? = some (I2.bl t) := h
+      have hj : j < 2 := by
+        by_cases hh : j < 2
+        · exact hh
+        · rw [Array.getElem?_eq_none (by simp; omega)] at this; cases this
+      have : j = 0 ∨ j = 1 := by omega
+      rcases this with rfl | rfl <;> simp at h
+    · intro j t h
+      rw [Array.getElem?_eq_none (by simp)] at h; cases h
+
 theorem BlOK_one (tgt : Nat → Nat) (S : List Nat) (a : Nat) (i : SirZAsm.I) : BlOK tgt S a #[I2.base i] := by
   intro j t h
   have hj : j = 0 := by
@@ -101,16 +135,17 @@ theorem BlOK_push (tgt : Nat → Nat) (S : List Nat) (a : Nat) (A : Array I2) (i
 
 theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) (tgt : Nat → Nat) (e : SirZAsm.E) :
     (∀ a d, BlOK tgt (callIds e) a (compileS2 nov base tgt a d e)) ∧
-    (∀ a d, BlOK tgt (callIds e) a (compileArgs nov base tgt a d e)) := by
+    ((∀ a d, BlOK tgt (callIds e) a (compileArgs nov base tgt a d e)) ∧
+      (∀ i a d, BlOK tgt (callIds e) a (compileArgsS nov base tgt i a d e))) := by
   induction e with
   | lit n =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
   | var k =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
   | neg e ih =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     replace ih := ih.1
     intro a d
     match e, ih with
@@ -125,7 +160,7 @@ theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) 
     | .acons x y, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
     | .callN f x, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
   | cmp c l r ihl ihr =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     replace ihl := ihl.1
     replace ihr := ihr.1
     intro a d
@@ -138,7 +173,7 @@ theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) 
       refine BlOK_append _ _ _ _ _ (BlOK_mono _ ?_ (ihr _ _)) (BlOK_one _ _ _ _)
       intro f hf; simp [callIds, hf]
   | op o l r ihl ihr =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     replace ihl := ihl.1
     replace ihr := ihr.1
     intro a d
@@ -152,7 +187,7 @@ theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) 
       refine BlOK_append _ _ _ _ _ (BlOK_one _ _ _ _) ?_
       refine BlOK_append _ _ _ _ _ (BlOK_mono _ hr (ihr _ _)) (BlOK_base _ _ _ _)
   | call1 f x ih =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     replace ih := ih.1
     intro a d
     simp only [compileS2]
@@ -160,7 +195,7 @@ theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) 
     apply BlOK_cond
     exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ih a d)) (BlOK_one _ _ _ _)
   | call2 f x y ihx ihy =>
-    refine ⟨?_, fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _⟩
+    refine ⟨?_, ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩⟩
     replace ihx := ihx.1
     replace ihy := ihy.1
     intro a d
@@ -175,22 +210,32 @@ theorem BlOK_both (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) 
     · apply BlOK_cond
       exact BlOK_append _ _ _ _ _ (BlOK_mono _ hy (ihy _ _)) (BlOK_one _ _ _ _)
   | anil =>
-    refine ⟨fun a d => ?_, fun a d => ?_⟩
+    refine ⟨fun a d => ?_, ?_⟩
     · simp only [compileS2]; exact BlOK_one _ _ _ _
-    · simp only [compileArgs]; exact BlOK_empty _ _ _
+    · exact ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩
   | acons x r ihx ihr =>
-    refine ⟨fun a d => ?_, fun a d => ?_⟩
+    refine ⟨fun a d => ?_, ?_⟩
     · simp only [compileS2]; exact BlOK_one _ _ _ _
-    · simp only [compileArgs]
-      refine BlOK_append _ _ _ _ _ ?_ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihr.2 _ _))
-      apply BlOK_cond
-      exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihx.1 a d)) (BlOK_one _ _ _ _)
+    · refine ⟨fun a d => ?_, fun i a d => ?_⟩
+      · simp only [compileArgs]
+        refine BlOK_append _ _ _ _ _ ?_ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihr.2.1 _ _))
+        apply BlOK_cond
+        exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihx.1 a d)) (BlOK_one _ _ _ _)
+      · simp only [compileArgsS]
+        refine BlOK_append _ _ _ _ _ ?_ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihr.2.2 _ _ _))
+        apply BlOK_cond
+        exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ihx.1 a d)) (BlOK_one _ _ _ _)
   | callN f x ih =>
-    refine ⟨fun a d => ?_, fun a d => ?_⟩
+    refine ⟨fun a d => ?_, ?_⟩
     · simp only [compileS2]
-      exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ih.2 a d))
-        (BlOK_siteTail nov base tgt _ d f _ _ (by simp [callIds]))
-    · simp only [compileArgs]; exact BlOK_empty _ _ _
+      by_cases h : x.argList.length ≤ 8
+      · simp only [h, if_true]
+        exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ih.2.1 a d))
+          (BlOK_siteTail nov base tgt _ d f _ _ (by simp [callIds]))
+      · simp only [h, if_false]
+        exact BlOK_append _ _ _ _ _ (BlOK_mono _ (by intro g hg; simp [callIds, hg]) (ih.2.2 0 a d))
+          (BlOK_siteTailS nov base tgt _ d f _ _ (by simp [callIds]))
+    · exact ⟨fun a d => by simp only [compileArgs]; exact BlOK_empty _ _ _, fun i a d => by simp only [compileArgsS]; exact BlOK_empty _ _ _⟩
 
 theorem BlOK_compileS2 (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) (tgt : Nat → Nat) (e : SirZAsm.E) :
     ∀ a d, BlOK tgt (callIds e) a (compileS2 nov base tgt a d e) := (BlOK_both nov base tgt e).1
