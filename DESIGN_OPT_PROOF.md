@@ -641,3 +641,11 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 `hC` の呼びごとの引数(`x-1`・`x-2` を FR の `c.r 0` の事実から取る)を生成する。呼びが 1 つのときの生成物は変わらない(Y 以外の Z8〜Z10 で `--check` 一致)。
 手書きは値の理論(`asR11`・`asR11_val`・`LΦ_zero`・`LΦ_val11`・`LDom_zero`・`LDom_val11`)だけ。末尾呼びの引数が 0 になるので尺度の帰納は 1 段で済む。
 確認: Lean は標準の公理 3 つだけ、Python の食い違い 0・LabOK 90(失敗 0)、戻り先 37→38 に壊したコピー(/tmp)は Lean がエラー 2。
+
+## 引数 9 個以上への道(項目 3)・段階 1: 式 `E` に `callN` を足す(2026-12-10)
+
+`SirZAsm.E` に `anil`・`acons a rest`・`callN f args`(引数の鎖を取る n 引数の呼び)を足した。**この段階では意味を変えない**: 3 つの構成子は `lits2`・`arOk`・`Term`・`TermG` が偽(定理の対象外)、
+`sem`・`sem2` は `none`、`compileS` は `#[]`、`compileS2` は空でない 1 命令(`movi 0 0`。「式のコードは空でない」を保つため)で、`maxVar`・`callIds`・`tr`(`SirZCall` の項への写し)だけは本来の定義にした。
+既存の定理は、新しい場合を「前提が偽」で閉じる腕を足すだけで通る(`SirZAsm`・`SirZBridge`・`SirZCallL/O/R/S/U/V/W2/W7/W9`・`SirZLoopV` ほか)。
+**次の段階**: `callN` の意味(`sem2`)・`lits2`・`arOk`・`Term`・`TermG` を実装し、`compileS2` を `siteTail` に載せて `callN_ok` を証明する(`call2_ok` を引数の個数について一般にする)。
+その後、スタック渡し(`stkCode`・`site_okS`)を `compileS2_ok` につなぐ。
