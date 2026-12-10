@@ -5122,7 +5122,7 @@ def E.arOkc (ar : Nat → Nat) : E → Prop
   | .call2 f a b => ar f = 2 ∧ a.arOkc ar ∧ b.arOkc ar
   | .anil => False
   | .acons _ _ => False
-  | .callN f args => ar f = args.argList.length ∧ args.arOkAc ar
+  | .callN f args => ar f = args.argList.length ∧ args.argList.length ≤ 8 ∧ args.arOkAc ar   -- 実機(AArch64)の引数レジスタは x0〜x7 の 8 個まで
 
 /-- 実引数の鎖の `arOkc` -/
 def E.arOkAc (ar : Nat → Nat) : E → Prop
@@ -5365,7 +5365,7 @@ theorem compileS2_ok_both (nov : AOp → E → E → Bool) (Φ : Nat → List (O
       · exact ihr.2 hl.2 har.2 (by simp only [E.maxVar] at hv; omega) y hy
   | callN f args ih =>
       refine ⟨fun hl har hv a d => ?_, fun h => by simp [E.litsAc] at h⟩
-      have hA := ih.2 hl har.2 (by simpa [E.maxVar] using hv)
+      have hA := ih.2 hl har.2.2 (by simpa [E.maxVar] using hv)
       intro s hs hm hG hTm
       obtain ⟨hTA, hD⟩ := hTm
       exact callN_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f args a d har.1 (litsA_list args hl)

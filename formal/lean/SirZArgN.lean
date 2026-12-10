@@ -38,7 +38,8 @@ def args9 : E :=
 
 theorem args9_len : args9.argList.length = 9 := by decide
 
-/-- 9 引数の呼びの意味: 関数表が引数の和を返すなら 45(空虚でないことの確認) -/
+/-- 9 引数の呼びの意味: 関数表が引数の和を返すなら 45(`sem2` の定義がモデルの中で動くことの確認。
+実機の引数レジスタは 8 個までなので、9 個目以降を実機に写すにはスタック渡し(項目 3・段階 4)が要る) -/
 theorem call9_sem :
     sem2 (fun _ vs => some ((vs.map (fun v => v.getD 0)).foldl (· + ·) 0)) (fun _ => none)
       (.callN 7 args9) = some 45 := by
@@ -49,7 +50,7 @@ def vargs : Nat → E
   | 0 => .anil
   | n+1 => .acons (.var n) (vargs n)
 
-/-- 9 引数の呼びのコード: 引数の積み込みが 18 命令、呼びの尾を含めて 28 命令 -/
+/-- 9 引数の呼びのコードの大きさ(モデルの中の定義の確認。実機に忠実なのは 8 引数まで): 引数の積み込みが 18 命令、全体 28 命令 -/
 theorem call9_code_size :
     (compileArgs (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (vargs 9)).size = 18 ∧
     (compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 7 (vargs 9))).size = 28 := by
@@ -62,24 +63,33 @@ theorem call9_code_size :
 `Term`/`lits2`/`arOk` は `callN` でまだ偽なので、`CompOk`(`Term` を含む)の形ではなく、引数ごとの `Term` と呼びの停止条件を明示した形で述べる。 -/
 
 
-/-- 9 引数の呼び `f7(1,…,9)` について、`compileS2_ok_both` の前提(字面・引数の個数・変数の範囲)が実際に成り立つ(空虚でない確認) -/
-theorem call9_premises :
-    (E.callN 7 args9).lits2c ∧ (E.callN 7 args9).arOkc (fun _ => 9) ∧ (E.callN 7 args9).maxVar ≤ 0 := by
-  refine ⟨?_, ?_, ?_⟩ <;>
-    simp [args9, E.lits2c, E.litsAc, E.arOkc, E.arOkAc, E.argList, E.maxVar, M]
+/-- 8 引数の呼び `f7(1,…,8)`(実機の引数レジスタ `x0〜x7` をちょうど使い切る) -/
+def args8 : E :=
+  .acons (.lit 1) (.acons (.lit 2) (.acons (.lit 3) (.acons (.lit 4) (.acons (.lit 5)
+    (.acons (.lit 6) (.acons (.lit 7) (.acons (.lit 8) .anil)))))))
 
-/-- 9 引数の呼びの意味保存(`compileS2_ok_both` の `callN` の場合を、実際の式に当てはめたもの) -/
-theorem call9_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+/-- 8 引数の呼び `f7(1,…,8)` について、`compileS2_ok_both` の前提(字面・引数の個数と 8 以下・変数の範囲)が実際に成り立つ(空虚でない確認)。
+9 個にすると `arOkc` の「8 以下」が成り立たない(`call9_not_arOk`) -/
+theorem call8_premises :
+    (E.callN 7 args8).lits2c ∧ (E.callN 7 args8).arOkc (fun _ => 8) ∧ (E.callN 7 args8).maxVar ≤ 0 := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp [args8, E.lits2c, E.litsAc, E.arOkc, E.arOkAc, E.argList, E.maxVar, M]
+
+theorem call9_not_arOk : ¬ (E.callN 7 args9).arOkc (fun _ => 9) := by
+  simp [args9, E.arOkc, E.argList]
+
+/-- 8 引数の呼びの意味保存(`compileS2_ok_both` の `callN` の場合を、実際の式に当てはめたもの) -/
+theorem call8_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
     (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
     (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
     (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (P : Array I2)
-    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = (fun _ => 9) f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = (fun _ => 8) f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
       ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) (a d : Nat) :
-    CompOk nov Φ Dom ρ base tgt P (.callN 7 args9) a d :=
-  (compileS2_ok_both nov Φ Dom hΦ hnov ρ hρ hvs base tgt (fun _ => 9) P hcall (.callN 7 args9)).1
-    call9_premises.1 call9_premises.2.1 (by have := call9_premises.2.2; omega) a d
+    CompOk nov Φ Dom ρ base tgt P (.callN 7 args8) a d :=
+  (compileS2_ok_both nov Φ Dom hΦ hnov ρ hρ hvs base tgt (fun _ => 8) P hcall (.callN 7 args8)).1
+    call8_premises.1 call8_premises.2.1 (by have := call8_premises.2.2; omega) a d
 
 end SirZArgN
 
@@ -88,6 +98,7 @@ end SirZArgN
 #print axioms SirZArgN.call9_sem
 #print axioms SirZArgN.call9_code_size
 #print axioms SirZAsm.callN_ok
-#print axioms SirZArgN.call9_premises
-#print axioms SirZArgN.call9_ok
+#print axioms SirZArgN.call8_premises
+#print axioms SirZArgN.call9_not_arOk
+#print axioms SirZArgN.call8_ok
 #print axioms SirZAsm.compileS2_ok_both
