@@ -4045,9 +4045,9 @@ def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) 
       let Y : Array I2 := if (lateN y).isSome then #[] else
         compileS2 nov base tgt (a + X.size) (d + 1) y ++ #[I2.base (I.str 0 (base + (d + 1)))]
       X ++ Y ++ siteTail nov base tgt (a + X.size + Y.size) d f [x, y]
-  | _, _, .anil => #[]                  -- (段階 1: `callN` のコードは未実装)
-  | _, _, .acons _ _ => #[]
-  | _, _, .callN _ _ => #[]
+  | _, _, .anil => #[I2.base (I.movi 0 0)]   -- (段階 1: `callN` のコードは未実装。空でない列を置く)
+  | _, _, .acons _ _ => #[I2.base (I.movi 0 0)]
+  | _, _, .callN _ _ => #[I2.base (I.movi 0 0)]
 
 /-! ### 置かれ方の補助 -/
 
