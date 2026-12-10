@@ -91,6 +91,9 @@ theorem eL_sound : ∀ e, eL e = true → e.lits := by
   | cmp c l r ihl ihr => intro h; simp [eL] at h; exact ⟨ihl h.1, ihr h.2⟩
   | call1 f a _ => intro h; simp [eL] at h
   | call2 f a b _ _ => intro h; simp [eL] at h
+  | anil => intro h; simp [eL] at h
+  | acons x1 x2 _ _ => intro h; simp [eL] at h
+  | callN f1 x1 _ => intro h; simp [eL] at h
 
 theorem eA_sound (ar : Nat → Nat) : ∀ e, eA ar e = true → e.lits2 ∧ e.arOk ar := by
   intro e; induction e with
@@ -113,6 +116,9 @@ theorem eV_sound (mv : Nat) : ∀ e, eV mv e = true → e.maxVar ≤ mv := by
   | cmp c l r ihl ihr => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := ihl h.1; have h2 := ihr h.2; omega
   | call1 f a ih => intro h; exact ih h
   | call2 f a b iha ihb => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega
+  | anil => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega
+  | acons x1 x2 _ _ => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega
+  | callN f1 x1 _ => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega
 
 theorem cL_sound : ∀ c, cL c = true → c.lits := by
   intro c; induction c with
