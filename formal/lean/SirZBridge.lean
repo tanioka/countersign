@@ -34,6 +34,9 @@ def tr : SirZAsm.E → SirZC.T
   | .cmp c l r => .cmp (cC c) (tr l) (tr r)
   | .call1 f a => .call f (.acons (tr a) .anil)
   | .call2 f a b => .call f (.acons (tr a) (.acons (tr b) .anil))
+  | .anil => .anil
+  | .acons a r => .acons (tr a) (tr r)
+  | .callN f a => .call f (tr a)
 
 theorem arith_eq (o : SirZAsm.AOp) (x y : Option Int) :
     SirZC.arith (cA o) x y = SirZAsm.arith o x y := by
@@ -60,12 +63,18 @@ def TermG (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (O
   | .call1 f a => TermG Φ Dom ρ a ∧ ¬ pfOf Φ ρ a ∧ ((∀ v ∈ [sem2 Φ ρ a], ∃ z, v = some z) → Dom f [sem2 Φ ρ a])
   | .call2 f a b => TermG Φ Dom ρ a ∧ TermG Φ Dom ρ b ∧ ¬ pfOf Φ ρ a ∧ ¬ pfOf Φ ρ b ∧
       ((∀ v ∈ [sem2 Φ ρ a, sem2 Φ ρ b], ∃ z, v = some z) → Dom f [sem2 Φ ρ a, sem2 Φ ρ b])
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 theorem termG_mono (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom' : Nat → List (Option Int) → Prop)
     (H : ∀ f vs, Dom f vs → Dom' f vs ∧ Φ' f vs = Φ f vs) (ρ : Nat → Option Int) :
     ∀ e : E, TermG Φ Dom ρ e → TermG Φ' Dom' ρ e ∧ sem2 Φ' ρ e = sem2 Φ ρ e ∧ (pfOf Φ' ρ e ↔ pfOf Φ ρ e) := by
   intro e
   induction e with
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
+  | acons a r _ _ => intro h; exact h.elim
+  | callN f a _ => intro h; exact h.elim
   | lit n => intro _; exact ⟨trivial, rfl, Iff.rfl⟩
   | var k => intro _; exact ⟨trivial, rfl, Iff.rfl⟩
   | neg e ih =>
@@ -169,6 +178,9 @@ theorem tree_sound_fs (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
       ∃ r, SirZC.Ev fs SirZC.selLeft ρT (tr e) r ∧ SirZC.co r = some (sem2 Φ ρE e) ∧ (r = .pf → pfOf Φ ρE e) := by
   intro e
   induction e with
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
+  | acons a r _ _ => intro hl; exact hl.elim
+  | callN f a _ => intro hl; exact hl.elim
   | lit n =>
       intro _ _ _ _
       exact ⟨_, SirZC.Ev.int n, rfl, fun h => by cases h⟩
@@ -388,7 +400,7 @@ theorem complete_aux (ar : Nat → Nat) (body : Nat → E)
   case rowCFallP => vac
   case anil ρ =>
       constructor
-      · intro ρE e he; cases e <;> simp [tr] at he
+      · intro ρE e he; cases e <;> simp [tr] at he <;> (intro hl; exact hl.elim)
       · intro ρE es he hl hv hI
         cases es with
         | nil => exact ⟨0, by simp, by simp⟩
@@ -459,7 +471,7 @@ theorem complete_aux (ar : Nat → Nat) (body : Nat → E)
       · intro ρE es he; cases es <;> simp [trs] at he
   case acons ρ a r' x l h1 h2 iha ihr =>
       constructor
-      · intro ρE e he; cases e <;> simp [tr] at he
+      · intro ρE e he; cases e <;> simp [tr] at he <;> (intro hl; exact hl.elim)
       · intro ρE es he hl hv hI
         cases es with
         | nil => simp [trs] at he
@@ -518,6 +530,7 @@ theorem complete_aux (ar : Nat → Nat) (body : Nat → E)
           · cases hn with
             | inl h => simp [SirZC.co, sem2, callSem, h]
             | inr h => simp [SirZC.co, sem2, callSem, h]
+        · exact hl.elim
       · intro ρE es he; cases es <;> simp [trs] at he
   case callRun ρ f as l k bd rb h1 h2 h3 h4 h5 ih1 ih5 =>
       constructor
@@ -604,6 +617,7 @@ theorem complete_aux (ar : Nat → Nat) (body : Nat → E)
             simpa [ΦF, hz1, hz2] using this.symm
           · exfalso
             simp [pfOf, a2, b2, hz1, hz2] at hp
+        · exact hl.elim
       · intro ρE es he; cases es <;> simp [trs] at he
 
 /-- 評価器の規則 `Ev` から `ΦF` の側へ: 呼びの本体が `Ev` で値に評価されるなら、ある燃料で止まり(`DomG`)、同じ値 -/
@@ -638,6 +652,9 @@ theorem termG_term (Φ : Nat → List (Option Int) → Option Int) (Dom Dom' : N
     ∀ e : E, TermG Φ Dom ρ e → Term Φ Dom' ρ e := by
   intro e
   induction e with
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
+  | acons a r _ _ => intro h; exact h.elim
+  | callN f a _ => intro h; exact h.elim
   | lit n => intro _; trivial
   | var k => intro _; trivial
   | neg e ih => intro h; exact ih h
@@ -913,6 +930,9 @@ theorem tree_complete_fs (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.
       TermG Φ Dom ρE e ∧ SirZC.co r = some (sem2 Φ ρE e) ∧ (r = .pf ↔ pfOf Φ ρE e) := by
   intro e
   induction e with
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
+  | acons a r _ _ => intro hl; exact hl.elim
+  | callN f a _ => intro hl; exact hl.elim
   | lit n =>
       intro _ _ ρT r _ h
       simp only [tr] at h

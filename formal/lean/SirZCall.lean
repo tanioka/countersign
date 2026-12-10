@@ -337,7 +337,7 @@ theorem ev_sound (fs : Fs) (sel : Sel) : ∀ (n : Nat) (ρ : Env) (t : T) (r : R
         · subst h1; exact Ev.rowCHit Hc hx (IH _ _ _ hr (by simp) (by simp))
         · exact Ev.rowCFallP Hc hx (IH _ _ _ hr (by simp) (by simp)) (IH _ _ _ h1 hu hf)
         all_goals (subst h1; first | exact absurd rfl hu | exact absurd rfl hf)
-    | anil => simp only [ev, andR, orR, rowR, consR, callR] at h; subst h; exact Ev.anil
+    | anil => first | (intro hh; exact hh.elim) | (simp only [ev, andR, orR, rowR, consR, callR] at h; subst h; exact Ev.anil)
     | acons a rest =>
       simp only [ev, andR, orR, rowR, consR, callR] at h
       rcases hr : ev fs sel n ρ a with x | _ | l | _ | _ <;> rw [hr] at h <;> try simp only at h
@@ -513,7 +513,7 @@ theorem ev_mono (fs : Fs) (sel : Sel) : ∀ (n m : Nat), n ≤ m → ∀ (ρ : E
       cases x with
       | none => exact IH _ _
       | some _ => exact rowR_mono (IH _ _) (IH _ _)
-    | anil => right; simp [ev]
+    | anil => first | (intro hh; exact hh.elim) | (right; simp [ev])
     | acons a r => simp only [ev]; exact consR_mono (IH _ _) (IH _ _)
     | call f as => simp only [ev]; exact callR_mono (IH _ _) fun l b => IH _ _
 
@@ -542,7 +542,7 @@ theorem Ev_complete (fs : Fs) (sel : Sel) {ρ : Env} {t : T} {r : Res} (h : Ev f
   | int k => exact ⟨1, by simp [ev]⟩
   | void => exact ⟨1, by simp [ev]⟩
   | var i => exact ⟨1, by simp [ev]⟩
-  | anil => exact ⟨1, by simp [ev]⟩
+  | anil => first | (intro hh; exact hh.elim) | (exact ⟨1, by simp [ev]⟩)
   | op _ hx _ hy iha ihb =>
     obtain ⟨n1, h1⟩ := iha; obtain ⟨n2, h2⟩ := ihb
     refine ⟨max n1 n2 + 1, ?_⟩

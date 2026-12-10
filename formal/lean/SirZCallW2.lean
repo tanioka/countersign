@@ -45,6 +45,9 @@ def DAb (i nf : Nat) (g : Bool) : SirZAsm.E → Bool
   | .cmp _ l r => DAb i nf g l && DAb i nf g r
   | .call1 f a => g && decide (f < nf) && decide (i = 0) && subk i a
   | .call2 f a b => g && decide (f < nf) && ((decide (i = 0) && subk i a && DAb i nf g b) || (decide (i = 1) && DAb i nf g a && subk i b))
+  | .anil => false
+  | .acons _ _ => false
+  | .callN _ _ => false
 
 def RDA (i nf : Nat) : Rows → Bool
   | .nil => true
@@ -116,6 +119,9 @@ theorem term_DAb (Φ : Nat → List (Option Int) → Option Int) (i nf K0 B : Na
     ∀ e : SirZAsm.E, DAb i nf g e = true → Term Φ (fun g' ws => μN nf K0 i g' ws < B) ρ e := by
   intro e
   induction e with
+  | anil => intro h; exact absurd h (by simp [DAb])
+  | acons a r _ _ => intro h; exact absurd h (by simp [DAb])
+  | callN f a _ => intro h; exact absurd h (by simp [DAb])
   | lit n => intro _; trivial
   | var k => intro _; trivial
   | op o l r ihl ihr =>

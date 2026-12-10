@@ -106,6 +106,9 @@ theorem fwd_compileS (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Na
   | var k => intro d; exact FwdI.single _ (by simp [isBr])
   | call1 f a _ => intro d; simp only [compileS]; exact fwdb_sound (by decide)
   | call2 f a b _ _ => intro d; simp only [compileS]; exact fwdb_sound (by decide)
+  | anil => first | (intro hh; exact hh.elim) | (intro d; simp only [compileS]; exact fwdb_sound (by decide))
+  | acons x1 x2 _ _ => first | (intro hh; exact hh.elim) | (intro d; simp only [compileS]; exact fwdb_sound (by decide))
+  | callN f1 x1 _ => first | (intro hh; exact hh.elim) | (intro d; simp only [compileS]; exact fwdb_sound (by decide))
   | neg e ih =>
       intro d
       cases e with

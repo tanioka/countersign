@@ -439,6 +439,9 @@ theorem compileS2_ok_deep (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ :
     ∀ (e : SirZAsm.E), e.lits2 → e.arOk ar → e.maxVar ≤ base → ∀ a d, CompOkS nov Φ Dom Stp ρ base tgt P e a d := by
   intro e
   induction e with
+  | anil => intro hl; exact hl.elim
+  | acons a r _ _ => intro hl; exact hl.elim
+  | callN f a _ => intro hl; exact hl.elim
   | lit n =>
       intro hl _ _ a d s hs hns hm hG _
       have hl' : -M ≤ n ∧ n ≤ M := hl

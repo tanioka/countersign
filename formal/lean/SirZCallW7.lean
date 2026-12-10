@@ -10,6 +10,9 @@ def callIds : SirZAsm.E → List Nat
   | .cmp _ l r => callIds l ++ callIds r
   | .call1 f x => f :: callIds x
   | .call2 f x y => f :: (callIds x ++ callIds y)
+  | .anil => []
+  | .acons a r => callIds a ++ callIds r
+  | .callN f x => f :: callIds x
 
 /-- 列 `c`(絶対位置 `a` から)のどの `bl t` も、`S` のどれかの関数 `f` の位置 `tgt f` を指す -/
 def BlOK (tgt : Nat → Nat) (S : List Nat) (a : Nat) (c : Array I2) : Prop :=
@@ -101,6 +104,9 @@ theorem BlOK_compileS2 (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : 
   induction e with
   | lit n => intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
   | var k => intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
+  | anil => intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
+  | acons x y _ _ => intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
+  | callN f x _ => intro a d; simp only [compileS2]; exact BlOK_one _ _ _ _
   | neg e ih =>
     intro a d
     match e, ih with
@@ -111,6 +117,9 @@ theorem BlOK_compileS2 (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : 
     | .cmp c l r, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
     | .call1 f x, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
     | .call2 f x y, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
+    | .anil, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
+    | .acons x y, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
+    | .callN f x, ih => simp only [compileS2]; exact BlOK_append _ _ _ _ _ (ih a d) (BlOK_base _ _ _ _)
   | cmp c l r ihl ihr =>
     intro a d
     simp only [compileS2]
