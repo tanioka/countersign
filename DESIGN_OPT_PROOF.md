@@ -678,3 +678,17 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 ### 項目 3・段階 4a: スタック渡しの呼びの尾 `siteTailS`(`SirZArgS.lean`)
 `siteTailS` は `siteTail` の一般化。先頭 8 個を `x0..x7`(`loadCodeL`)、残りを `stkCode base (d+8) (n-8)`(`ldr x9; sto x9, j`)で渡し、見張りは全引数を見る。遅い字面は添字 < 8 のみ(`lateAtS`)。見張りの飛び先 `fo` はスタックへの書きの分だけ後ろへ。**`siteTailS_eq`: 引数 ≤ 8 なら既存の `siteTail` と同じコード**。わざと `lateAtS` の境目を 7 にすると証明が落ちる(確認済み、commit せず)。
 **限り(4b 以降)**: まだ `compileS2`・`compileArgs`(9 個目以降を枠に評価して置く)に載せていない。`callNS_ok`(`OutRel` つき)・Python での実 asm 照合は未着手。
+
+### 項目 3・段階 4 の限り: 模型のコードと実 asm の形の違い(実 asm を見て確認、`test_stkarg.py` の `src_for(9)`)
+`sign_asm.py --no-peephole --no-opt` が 9 引数の呼びに出す呼び元は次の形:
+```
+mov x1..x7, #字面      // 先頭 8 個(字面は遅い引数)
+sub sp, sp, #16        // スタックで渡す実引数の置き場(呼びの直前)
+mov x9, #9 ; str x9, [sp, #0]   // 9 個目が字面なら即値を x9 に入れて書く
+bl g
+add sp, sp, #16        // 呼びのあとで戻す
+```
+Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味保存の定理は模型について**。実 asm との命令単位の一致は未検査):
+1. **`sub sp`/`add sp` が模型にない**: 模型の `sto j` は `s.out j` に書くだけで、`sp` の増減(置き場の確保と解放)を持たない(`SirZStkArg` の `siteS` も同じ抽象)。呼び先の `[x29, #frame+8j]` の読みとの対応は `OutRel`/`entry_out` の算術の段で扱っている。
+2. **9 個目以降の字面**: 実 asm は遅い引数として `mov x9, #c; str x9, [sp,#8j]`(枠を経由しない)。模型の `compileArgsS` は添字 ≥ 8 を字面でも枠に評価して置き、`stkCode` が `ldr x9, 枠` で読む。意味は同じだが命令列は違う(模型を実 asm に寄せるなら `stkCode` に遅い字面の版を足す)。
+3. これらが段階 4e(Python での実 asm 照合)の最初の作業: まず `stkCode` の遅い字面版と `sp` の増減を模型に入れ、`call9_code_size` を実 asm の命令数と突き合わせる。
