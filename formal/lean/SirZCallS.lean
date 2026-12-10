@@ -562,6 +562,9 @@ theorem compileS2_okN (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat
     ∀ (e : SirZAsm.E), e.lits2 → e.arOk C.ar → e.maxVar ≤ base → ∀ a d, CompOkN nov Φ ρ base C P e a d := by
   intro e
   induction e with
+  | anil => intro hl; exact hl.elim
+  | acons a r _ _ => intro hl; exact hl.elim
+  | callN f a _ => intro hl; exact hl.elim
   | lit n => intro hl _ _ a d; exact lit_N nov Φ ρ base C P n hl a d
   | var k =>
       intro _ _ hv a d
@@ -818,6 +821,9 @@ theorem sem2_phiF_congr (body : Nat → SirZAsm.E) (μ : Nat → List (Option In
       sem2 (PhiF body j) ρ e = sem2 (PhiM body μ) ρ e := by
   intro e
   induction e with
+  | anil => intro h; exact h.elim
+  | acons a r _ _ => intro h; exact h.elim
+  | callN f a _ => intro h; exact h.elim
   | lit _ => intro _; rfl
   | var _ => intro _; rfl
   | op o l r ihl ihr => intro h; simp only [sem2]; rw [ihl h.1, ihr h.2]
