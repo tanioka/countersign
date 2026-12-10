@@ -656,3 +656,8 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 `SirZArgN.lean` で、引数 1 個・2 個の `callN` が `call1`/`call2` と **同じ意味・同じコード**(`callN1_sem`/`callN2_sem`/`callN1_code`/`callN2_code`)、9 引数でも動くこと(`call9_sem`: 和が 45、`call9_code_size`: 引数の積み込み 18 命令・全体 28 命令)を確認した(わざと 28→29 にして落ちることも確認済み)。
 前提のない定理には `callN` の本物の証明が要った: `SirZCallU.compileS2_size_pos`(尾が空でない)、`SirZCallW7.BlOK_compileS2`(`BlOK_both`: 式と鎖の同時帰納)。
 **限り**: `lits2`・`arOk`・`Term`・`TermG` は `callN` でまだ偽。`compileS2_ok` は `callN` を含む式を扱わない(段階 3 で `callN_ok` を証明して本物にする)。
+
+### 引数 9 個以上への道(項目 3)・段階 3a: `callN_ok`(`SirZArgN.lean`)
+
+`call2_ok` を引数の個数について一般にした `callN_ok`: `callN f args` のコードを走ると、`x0` に `sem2` の値、枠 `base+d` 未満・スタックは元のまま。引数の積み込みは `args2L_ok`、呼びの尾は `callEnd_ok`(どちらも個数に一般)。橋の補題 `compileArgs_eq`(鎖のコード = `argsCodeL`)・`semArgs_eq`(鎖の意味 = `map sem2`)。わざと結論の pc を 1 ずらして落ちることも確認済み。
+**限り(正直に)**: `Term`/`lits2`/`arOk` は `callN` でまだ偽のため、`CompOk` の形ではなく引数ごとの `Term` と呼びの停止条件を明示した形で述べてあり、**`compileS2_ok`(式全体の帰納)にはまだ組み込んでいない**(段階 3b: 述語を本物にし、式と鎖の同時帰納で `compileS2_ok` と深さ対応版 `compileS2_ok_deep` などに `callN` の場合を足す)。
