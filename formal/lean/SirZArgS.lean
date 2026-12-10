@@ -37,4 +37,119 @@ theorem siteTailS_eq (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat �
     simp [tailILS, tailIL, h1, h2, hL]
   simp [siteTailS, siteTail, hT, h2, stkCode]
 
+
+/-! ### 呼びの尾の `I` の部分(見張り + `x0..x7` への読み)の正しさ `tail_okS`(段階 4c-1)
+見張りは全引数を見て、読みは先頭 8 個だけ。見張りが落ちる場合は、スタックへの書き・`bl`・`b 2` の後ろの `movz 0` へ飛ぶ(`+ 2*(n-8) + 2`)。 -/
+
+theorem lateAtS_lt (as : List E) (k : Nat) (hk : k < as.length) (h8 : k < 8) : lateAtS as k = lateN as[k] := by
+  simp [lateAtS, h8, lateAt_get as k hk]
+
+theorem lateAtS_none_of_nmb (nov : AOp → E → E → Bool) (as : List E) (j : Nat) (hj : j < as.length)
+    (h : mb nov as[j] = true) : lateAtS as j = none := by
+  by_cases h8 : j < 8
+  · rw [lateAtS_lt as j hj h8]
+    cases hh : lateN as[j] with
+    | none => rfl
+    | some c => have := lateN_mb nov _ c hh; rw [h] at this; cases this
+  · simp [lateAtS, h8]
+
+theorem tail_okS (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2c) (d : Nat) (s : St) (hs : s.pc = 0)
+    (hslot : ∀ j (h : j < as.length), lateAtS as j = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps (tailILS nov base d as) s s' ∧ s'.stk = s.stk ∧ s'.m = s.m ∧
+      ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
+        s'.pc = (tailILS nov base d as).size ∧ ∀ k (h : k < as.length) (hk : k < 8), s'.r k = encode (sem2 Φ ρ as[k])) ∧
+      ((∃ a ∈ as, sem2 Φ ρ a = none) → s'.pc = (tailILS nov base d as).size + 2 * (as.length - 8) + 2) := by
+  by_cases hany : as.any (mb nov) = true
+  · have hsite : tailILS nov base d as =
+        (#[I.movz 13] ++ guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2)) ++ loadCodeL base d (lateAtS as) (min 8 as.length) := by
+      simp [tailILS, hany]
+    obtain ⟨u1, hu1, up, ur13, ur, um⟩ := L_movz13 #[I.movz 13] (by simp) (by simp) s hs
+    have hu1ls := Steps.ls_eq hu1
+    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2c nov Φ hΦ hnov ρ hρ hvs base as d
+      ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2) { u1 with pc := 0 } hl
+      (by rw [guardCode_size]; omega) rfl ur13 (by
+        intro j hj hmj; show u1.m _ = _; rw [um]; exact hslot j hj (lateAtS_none_of_nmb nov as j hj hmj))
+    have hMG := Steps.append hu1 (by simp [up]) hg
+    have hGs : (guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2)).size
+        = (guardCode nov base as d 0).size := guardCode_size nov base as d _
+    by_cases hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z
+    · have gp := gall hall
+      obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_okL base d (lateAtS as) (fun k => (as[k]?.map (sem2 Φ ρ)).getD none) (min 8 as.length)
+        { s2 with pc := 0 } rfl (by
+          intro k hk hlk
+          have hk' : k < as.length := by omega
+          show s2.m _ = _
+          rw [gm]; show u1.m _ = _; rw [um]
+          have := hslot k hk' hlk
+          simp [List.getElem?_eq_getElem hk']; exact this) (by
+          intro k hk c hc
+          have hk' : k < as.length := by omega
+          rw [lateAtS_lt as k hk' (by omega)] at hc
+          simp [List.getElem?_eq_getElem hk', lateN_sem Φ ρ _ c hc])
+      have hTL := Steps.append hMG (by simp [gp, hGs]; omega) hL
+      refine ⟨_, by rw [hsite]; exact hTL, ?_, ?_, ?_, ?_⟩
+      · show sL.stk = _; rw [lk]; show s2.stk = _; rw [gk]; show u1.stk = _; rw [hu1ls.2]
+      · show sL.m = _; rw [lm]; show s2.m = _; rw [gm]; show u1.m = _; rw [um]
+      · intro _
+        refine ⟨?_, ?_⟩
+        · show sL.pc + _ = _
+          rw [lp, hsite]; simp [hGs, loadCodeL_size]; omega
+        · intro k hk hk8
+          show sL.r k = _
+          rw [lr k (by omega)]; simp [List.getElem?_eq_getElem hk]
+      · intro hex
+        obtain ⟨a, ha, hn⟩ := hex
+        obtain ⟨z, hz⟩ := hall a ha
+        rw [hn] at hz; cases hz
+    · have hex : ∃ a ∈ as, sem2 Φ ρ a = none := Classical.byContradiction (fun hn => hall (fun a ha => by
+        cases h : sem2 Φ ρ a with
+        | none => exact absurd ⟨a, ha, h⟩ hn
+        | some z => exact ⟨z, rfl⟩))
+      have gp := gnone hex
+      have hTL := (hMG.left (loadCodeL base d (lateAtS as) (min 8 as.length)))
+      refine ⟨_, by rw [hsite]; exact hTL, ?_, ?_, ?_, ?_⟩
+      · show s2.stk = _; rw [gk]; show u1.stk = _; rw [hu1ls.2]
+      · show s2.m = _; rw [gm]; show u1.m = _; rw [um]
+      · intro hall'; exact absurd hall' hall
+      · intro _
+        show s2.pc + 1 = _
+        rw [gp, hsite]; simp [hGs, loadCodeL_size]; omega
+  · have hn : ∀ a ∈ as, mb nov a = false := by
+      intro a ha
+      cases h : mb nov a with
+      | false => rfl
+      | true => exact absurd (by simp [List.any_eq_true]; exact ⟨a, ha, h⟩) hany
+    have hG : guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2) = #[] :=
+      guardCode_nil nov base as d _ hn
+    have hsite : tailILS nov base d as = loadCodeL base d (lateAtS as) (min 8 as.length) := by
+      simp [tailILS, hany, hG]
+    have hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z := fun a ha =>
+      mb_sound2c nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
+    obtain ⟨sL, hL, lp, lr, lm, ll, lk⟩ := loads_okL base d (lateAtS as) (fun k => (as[k]?.map (sem2 Φ ρ)).getD none) (min 8 as.length)
+      s hs (by
+        intro k hk hlk
+        have hk' : k < as.length := by omega
+        have := hslot k hk' hlk
+        simp [List.getElem?_eq_getElem hk']; exact this) (by
+        intro k hk c hc
+        have hk' : k < as.length := by omega
+        rw [lateAtS_lt as k hk' (by omega)] at hc
+        simp [List.getElem?_eq_getElem hk', lateN_sem Φ ρ _ c hc])
+    refine ⟨sL, by rw [hsite]; exact hL, lk, lm, ?_, ?_⟩
+    · intro _
+      refine ⟨?_, ?_⟩
+      · rw [lp, hsite]; simp [loadCodeL_size]
+      · intro k hk hk8
+        rw [lr k (by omega)]; simp [List.getElem?_eq_getElem hk]
+    · intro hex
+      obtain ⟨a, ha, hn'⟩ := hex
+      obtain ⟨z, hz⟩ := hall a ha
+      rw [hn'] at hz; cases hz
+
+
+
+
 end SirZArgS
