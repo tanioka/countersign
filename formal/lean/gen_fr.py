@@ -163,6 +163,22 @@ def qc_block():
           "  obtain ⟨"+", ".join(nk)+"⟩ := h",f"  refine ⟨{E}, ?_⟩",f"  have e : c.pc - t = {A} := by omega",
           f"  show FR{sf} (c.pc - t) ({E}) _","  rw [e]",f"  simp only [FR{sf}]","  exact ⟨"+", ".join(ps)+"⟩"]
     return "\n".join(out)
+
+def sc_params():
+    kc=[A+i for i,(op,a) in enumerate(P) if op=='call'][0]
+    kb=[A+i for i,(op,a) in enumerate(P) if op=='bL' and a[0]==1][0]
+    fa=FACT[kc]
+    r0=[i for i,f in enumerate(fa) if f.startswith("c.r 0 = encode")]
+    assert len(r0)==1
+    sf=os.environ.get('GEN_FR_SFX','')
+    return {'S':sf,'N':str(n),'CALL':str(kc),'RET1':str(kc+1),'BK':str(kb),'BKT':str(kb-A),'LEAVE':str(A+n),'RETI':str(A+n+1),'SIZE':str(A+n+2),
+            'OBT':", ".join(f"a{i}" for i in range(len(fa))),'R0':str(r0[0])}
+def sc_block(tag):
+    tpl=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'selfcall.tpl')).read()
+    i=tpl.index('-- TPL '+tag+'\n')+len('-- TPL '+tag+'\n'); j=tpl.index('\n-- TPL END',i)
+    t=tpl[i:j]
+    for k,v in sc_params().items(): t=t.replace('@'+k+'@',v)
+    return t
 def region(src,tag):
     i=src.index('-- BEGIN '+tag); i=src.index('\n',i)+1; j=src.index('-- END '+tag+'\n'); return i,j
 if __name__=='__main__':
@@ -170,6 +186,8 @@ if __name__=='__main__':
     want_all=[('FR',BLOCK.rstrip('\n')+'\n')]
     if '-- BEGIN QB' in src: want_all.append(('QB',qbase_block()+'\n'))
     if '-- BEGIN QC' in src: want_all.append(('QC',qc_block()+'\n'))
+    for tg in ('SC1','SC2A','SC2B'):
+        if '-- BEGIN '+tg in src: want_all.append((tg,sc_block(tg)+'\n'))
     if '--write' in sys.argv:
         for tag,want in want_all:
             i,j=region(src,tag); src=src[:i]+want+src[j:]
