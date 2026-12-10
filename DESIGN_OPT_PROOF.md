@@ -649,3 +649,10 @@ B1(葉)から。葉は `iot_demo.sn` などのコーパスの関数の大半で�
 既存の定理は、新しい場合を「前提が偽」で閉じる腕を足すだけで通る(`SirZAsm`・`SirZBridge`・`SirZCallL/O/R/S/U/V/W2/W7/W9`・`SirZLoopV` ほか)。
 **次の段階**: `callN` の意味(`sem2`)・`lits2`・`arOk`・`Term`・`TermG` を実装し、`compileS2` を `siteTail` に載せて `callN_ok` を証明する(`call2_ok` を引数の個数について一般にする)。
 その後、スタック渡し(`stkCode`・`site_okS`)を `compileS2_ok` につなぐ。
+
+### 引数 9 個以上への道(項目 3)・段階 2: `callN` の意味とコードの定義
+
+`E.callN f args` の意味 `sem2`(実引数の鎖の意味 `semArgs` との相互再帰)とコード `compileS2`(鎖のコード `compileArgs` と `siteTail` の相互再帰、`E.argList` で鎖を式の並びにする)を実際に定義した(`SirZAsm.lean`)。
+`SirZArgN.lean` で、引数 1 個・2 個の `callN` が `call1`/`call2` と **同じ意味・同じコード**(`callN1_sem`/`callN2_sem`/`callN1_code`/`callN2_code`)、9 引数でも動くこと(`call9_sem`: 和が 45、`call9_code_size`: 引数の積み込み 18 命令・全体 28 命令)を確認した(わざと 28→29 にして落ちることも確認済み)。
+前提のない定理には `callN` の本物の証明が要った: `SirZCallU.compileS2_size_pos`(尾が空でない)、`SirZCallW7.BlOK_compileS2`(`BlOK_both`: 式と鎖の同時帰納)。
+**限り**: `lits2`・`arOk`・`Term`・`TermG` は `callN` でまだ偽。`compileS2_ok` は `callN` を含む式を扱わない(段階 3 で `callN_ok` を証明して本物にする)。

@@ -3775,6 +3775,12 @@ theorem call_fcode_ok (nov : AOp → E → E → Bool)
 呼びのある式の木は、絶対位置の `Steps2`(大きな列 `P`)で扱う。呼びの無い部分(`neg`/`op`/`cmp` の尾など)は、今までの `Steps` の補題を `embed_at` で `P` の道にして使う。
 呼び先の契約(`hcall`: 引数が全部値なら `ret` で戻り、`x0` に `Φ f 引数`、枠・`stk` は元のまま)は仮定に取る。 -/
 
+/-- 実引数の鎖 `acons x (acons y … anil)` を式の並びにする(鎖でなければ空) -/
+def E.argList : E → List E
+  | .acons a r => a :: r.argList
+  | _ => []
+
+mutual
 /-- 呼びを含む式の意味。関数表 `Φ f vs`(引数が全部値のときの `f` の答え)を取る -/
 def sem2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) : E → Option Int
   | .lit n => clamp n
@@ -3786,7 +3792,13 @@ def sem2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option In
   | .call2 f a b => callSem (Φ f) [sem2 Φ ρ a, sem2 Φ ρ b]
   | .anil => none                      -- 鎖は `callN` の中だけ。単独では未対応
   | .acons _ _ => none
-  | .callN _ _ => none                 -- (段階 1: `callN` の意味は未実装。`lits2` が偽なので定理の対象外)
+  | .callN f args => callSem (Φ f) (semArgs Φ ρ args)   -- 段階 2: 意味を定義(`lits2` は段階 3 まで偽のまま)
+
+/-- 実引数の鎖の意味(左から順の値の並び) -/
+def semArgs (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) : E → List (Option Int)
+  | .acons a r => sem2 Φ ρ a :: semArgs Φ ρ r
+  | _ => []
+end
 
 /-- 呼びを許す版の `lits`(字面が範囲の中) -/
 def E.lits2 : E → Prop
@@ -4014,6 +4026,7 @@ def siteTail (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (
   (tailIL nov base d as).map I2.base ++ #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailIL nov base d as).size : Nat)))] ++
     (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
 
+mutual
 /-- 呼びを含む式のコード(`compileS` と同じ骨組み。`a` はこの列の絶対位置、`tgt` は関数の位置) -/
 def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → E → Array I2
   | _, _, .lit n => #[I2.base (I.movi 0 n)]
@@ -4047,7 +4060,19 @@ def compileS2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) 
       X ++ Y ++ siteTail nov base tgt (a + X.size + Y.size) d f [x, y]
   | _, _, .anil => #[I2.base (I.movi 0 0)]   -- (段階 1: `callN` のコードは未実装。空でない列を置く)
   | _, _, .acons _ _ => #[I2.base (I.movi 0 0)]
-  | _, _, .callN _ _ => #[I2.base (I.movi 0 0)]
+  | a, d, .callN f args =>
+      let X := compileArgs nov base tgt a d args
+      X ++ siteTail nov base tgt (a + X.size) d f args.argList
+
+/-- 実引数の鎖のコード: 各引数(遅い字面でなければ)を評価して枠の `base+d+i` に置く -/
+def compileArgs (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → E → Array I2
+  | a, d, .acons x r =>
+      let X : Array I2 := if (lateN x).isSome then #[] else
+        compileS2 nov base tgt a d x ++ #[I2.base (I.str 0 (base + d))]
+      X ++ compileArgs nov base tgt (a + X.size) (d + 1) r
+  | _, _, _ => #[]
+end
+
 
 /-! ### 置かれ方の補助 -/
 
