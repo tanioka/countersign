@@ -1281,7 +1281,7 @@ theorem nz_sem (ρ : Nat → Option Int) (r : E) (hr : r.lits) (hf : nzlit r = t
   cases r with
   | call1 f a => simp [nzlit] at hf
   | call2 f a b => simp [nzlit] at hf
-  | anil => simp [nzlit] at hf
+  | anil => first | (intro hh; exact hh.elim) | (simp [nzlit] at hf)
   | acons x y => simp [nzlit] at hf
   | callN f1 x => simp [nzlit] at hf
   | lit n =>
@@ -1295,7 +1295,7 @@ theorem nz_sem (ρ : Nat → Option Int) (r : E) (hr : r.lits) (hf : nzlit r = t
       cases e with
       | call1 f a => simp [nzlit] at hf
       | call2 f a b => simp [nzlit] at hf
-      | anil => simp [nzlit] at hf
+      | anil => first | (intro hh; exact hh.elim) | (simp [nzlit] at hf)
       | acons x y => simp [nzlit] at hf
       | callN f1 x => simp [nzlit] at hf
       | lit n =>
@@ -1717,7 +1717,7 @@ theorem rldD_ok (ρ : Nat → Option Int) (base : Nat) (d : Nat) (r : E) (hsr : 
   cases r with
   | call1 f a => simp [simpleR] at hsr
   | call2 f a b => simp [simpleR] at hsr
-  | anil => simp [simpleR] at hsr
+  | anil => first | (intro hh; exact hh.elim) | (simp [simpleR] at hsr)
   | acons x y => simp [simpleR] at hsr
   | callN f1 x => simp [simpleR] at hsr
   | lit n =>
@@ -1735,7 +1735,7 @@ theorem rldD_ok (ρ : Nat → Option Int) (base : Nat) (d : Nat) (r : E) (hsr : 
       cases e with
       | call1 f a => simp [simpleR] at hsr
       | call2 f a b => simp [simpleR] at hsr
-      | anil => simp [simpleR] at hsr
+      | anil => first | (intro hh; exact hh.elim) | (simp [simpleR] at hsr)
       | acons x y => simp [simpleR] at hsr
       | callN f1 x => simp [simpleR] at hsr
       | lit n =>
@@ -1763,7 +1763,7 @@ theorem ldOp_eq (ρ : Nat → Option Int) (base : Nat) (e : E) (dst slot : Nat) 
     cases e with
     | call1 f a => simp [simpleR] at h
     | call2 f a b => simp [simpleR] at h
-    | anil => simp [simpleR] at h
+    | anil => first | (intro hh; exact hh.elim) | (simp [simpleR] at h)
     | acons x y => simp [simpleR] at h
     | callN f1 x => simp [simpleR] at h
     | lit n =>
@@ -1779,7 +1779,7 @@ theorem ldOp_eq (ρ : Nat → Option Int) (base : Nat) (e : E) (dst slot : Nat) 
         cases e with
         | call1 f a => simp [simpleR] at h
         | call2 f a b => simp [simpleR] at h
-        | anil => simp [simpleR] at h
+        | anil => first | (intro hh; exact hh.elim) | (simp [simpleR] at h)
         | acons x y => simp [simpleR] at h
         | callN f1 x => simp [simpleR] at h
         | lit n =>
@@ -1832,7 +1832,7 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
   induction e with
   | call1 f a _ => intro d s hl; exact hl.elim
   | call2 f a b _ _ => intro d s hl; exact hl.elim
-  | anil => intro d s hl; exact hl.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro d s hl; exact hl.elim)
   | acons x y _ _ => intro d s hl; exact hl.elim
   | callN f1 x _ => intro d s hl; exact hl.elim
   | lit n =>
@@ -2402,7 +2402,7 @@ theorem compileC_size (nov : AOp → E → E → Bool) (base : Nat) :
           rw [condTail_size c _ _ (fo - _) (fo' - _)]
       | call1 f a => simp only [compileC]; split <;> simp
       | call2 f a b => simp only [compileC]; split <;> simp
-      | anil => simp only [compileC]; split <;> simp
+      | anil => first | (intro hh; exact hh.elim) | (simp only [compileC]; split <;> simp)
       | acons x y => simp only [compileC]; split <;> simp
       | callN f1 x => simp only [compileC]; split <;> simp
       | lit n => simp only [compileC]; split <;> simp
@@ -2429,7 +2429,7 @@ theorem compileC_val (nov : AOp → E → E → Bool) (base d fo : Nat) (e : E) 
   | cmp c l r => exact absurd rfl (hnc c l r)
   | call1 f a => simp [compileC]
   | call2 f a b => simp [compileC]
-  | anil => simp [compileC]
+  | anil => first | (intro hh; exact hh.elim) | (simp [compileC])
   | acons x y => simp [compileC]
   | callN f1 x => simp [compileC]
   | lit n => simp [compileC]
@@ -5120,7 +5120,7 @@ theorem compileS2_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option
       exact call2_ok nov Φ Dom hΦ hnov ρ hρ hvs base tgt ar P hcall f x y a d har.1 hl.1 hl.2
         (ihx hl.1 har.2.1 (by simp only [E.maxVar] at hv; omega) a d)
         (fun a' => ihy hl.2 har.2.2 (by simp only [E.maxVar] at hv; omega) a' (d + 1))
-  | anil => intro hl; exact hl.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
   | acons a r _ _ => intro hl; exact hl.elim
   | callN f a _ => intro hl; exact hl.elim
 
@@ -5437,7 +5437,7 @@ theorem term_mono (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom' 
           | inr h1 => subst h1; exact hv.2
         rw [if_pos hv, if_pos hv]; exact (H _ _ (h.2.2 hs)).2
       · rw [if_neg hv, if_neg hv]
-  | anil => intro h; exact h.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
   | acons a r _ _ => intro h; exact h.elim
   | callN f a _ => intro h; exact h.elim
 

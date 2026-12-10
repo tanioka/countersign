@@ -754,7 +754,7 @@ theorem compileS2_okG (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (Φ : Nat
     ∀ (e : SirZAsm.E), e.lits2 → e.arOk C.ar → e.maxVar ≤ base → ∀ a d, CompOkG nov Φ ρ base C P e a d := by
   intro e
   induction e with
-  | anil => intro hl; exact hl.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
   | acons a r _ _ => intro hl; exact hl.elim
   | callN f a _ => intro hl; exact hl.elim
   | lit n => intro hl _ _ a d; exact lit_G nov Φ ρ base C P n hl a d

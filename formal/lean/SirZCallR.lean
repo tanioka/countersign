@@ -85,6 +85,9 @@ def callsLt (rk : Nat → Nat) (k : Nat) : SirZAsm.E → Prop
   | .cmp _ l r => callsLt rk k l ∧ callsLt rk k r
   | .call1 f a => rk f < k ∧ callsLt rk k a
   | .call2 f a b => rk f < k ∧ callsLt rk k a ∧ callsLt rk k b
+  | .anil => False
+  | .acons _ _ => False
+  | .callN _ _ => False
 
 theorem term_of_callsLt (Φ : Nat → List (Option Int) → Option Int) (rk : Nat → Nat) (k : Nat) (ρ : Nat → Option Int) :
     ∀ e : SirZAsm.E, callsLt rk k e → Term Φ (fun f _ => rk f < k) ρ e := by
@@ -97,9 +100,9 @@ theorem term_of_callsLt (Φ : Nat → List (Option Int) → Option Int) (rk : Na
   | cmp _ l r ihl ihr => intro h; exact ⟨ihl h.1, ihr h.2⟩
   | call1 f a ih => intro h; exact ⟨ih h.2, fun _ => h.1⟩
   | call2 f a b iha ihb => intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩
-  | anil => intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩
-  | acons x1 x2 _ _ => intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩
-  | callN f1 x1 _ => intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩)
+  | acons x1 x2 _ _ => first | (intro hh; exact hh.elim) | (intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩)
+  | callN f1 x1 _ => first | (intro hh; exact hh.elim) | (intro h; exact ⟨iha h.2.1, ihb h.2.2, fun _ => h.1⟩)
 
 /-- 関数 `f` の本体のコード(仮引数の枠 `ar f` の後ろ、`tgt f + 1 + ar f` 番から) -/
 def fBody (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (body : Nat → SirZAsm.E) (ar tgt : Nat → Nat) (f : Nat) : Array I2 :=
@@ -272,9 +275,9 @@ theorem sem2_congr_lt (Φ1 Φ2 : Nat → List (Option Int) → Option Int) (rk :
   | cmp c l r ihl ihr => intro hc; simp only [sem2]; rw [ihl hc.1, ihr hc.2]
   | call1 f a ih => intro hc; simp only [sem2]; rw [ih hc.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
   | call2 f a b iha ihb => intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
-  | anil => intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
-  | acons x1 x2 _ _ => intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
-  | callN f1 x1 _ => intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)]
+  | anil => first | (intro hh; exact hh.elim) | (intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)])
+  | acons x1 x2 _ _ => first | (intro hh; exact hh.elim) | (intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)])
+  | callN f1 x1 _ => first | (intro hh; exact hh.elim) | (intro hc; simp only [sem2]; rw [iha hc.2.1, ihb hc.2.2, show Φ1 f = Φ2 f from funext (fun ws => h f ws hc.1)])
 
 theorem PhiRk_stable (body : Nat → SirZAsm.E) (rk : Nat → Nat) (j : Nat) :
     ∀ k, j ≤ k → ∀ g ws, rk g < j → PhiRk body rk k g ws = PhiRk body rk j g ws := by

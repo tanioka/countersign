@@ -72,7 +72,7 @@ theorem termG_mono (Φ Φ' : Nat → List (Option Int) → Option Int) (Dom Dom'
     ∀ e : E, TermG Φ Dom ρ e → TermG Φ' Dom' ρ e ∧ sem2 Φ' ρ e = sem2 Φ ρ e ∧ (pfOf Φ' ρ e ↔ pfOf Φ ρ e) := by
   intro e
   induction e with
-  | anil => intro h; exact h.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
   | acons a r _ _ => intro h; exact h.elim
   | callN f a _ => intro h; exact h.elim
   | lit n => intro _; exact ⟨trivial, rfl, Iff.rfl⟩
@@ -178,7 +178,7 @@ theorem tree_sound_fs (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
       ∃ r, SirZC.Ev fs SirZC.selLeft ρT (tr e) r ∧ SirZC.co r = some (sem2 Φ ρE e) ∧ (r = .pf → pfOf Φ ρE e) := by
   intro e
   induction e with
-  | anil => intro hl; exact hl.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
   | acons a r _ _ => intro hl; exact hl.elim
   | callN f a _ => intro hl; exact hl.elim
   | lit n =>
@@ -652,7 +652,7 @@ theorem termG_term (Φ : Nat → List (Option Int) → Option Int) (Dom Dom' : N
     ∀ e : E, TermG Φ Dom ρ e → Term Φ Dom' ρ e := by
   intro e
   induction e with
-  | anil => intro h; exact h.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro h; exact h.elim)
   | acons a r _ _ => intro h; exact h.elim
   | callN f a _ => intro h; exact h.elim
   | lit n => intro _; trivial
@@ -930,7 +930,7 @@ theorem tree_complete_fs (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.
       TermG Φ Dom ρE e ∧ SirZC.co r = some (sem2 Φ ρE e) ∧ (r = .pf ↔ pfOf Φ ρE e) := by
   intro e
   induction e with
-  | anil => intro hl; exact hl.elim
+  | anil => first | (intro hh; exact hh.elim) | (intro hl; exact hl.elim)
   | acons a r _ _ => intro hl; exact hl.elim
   | callN f a _ => intro hl; exact hl.elim
   | lit n =>
