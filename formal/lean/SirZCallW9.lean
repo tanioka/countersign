@@ -45,6 +45,9 @@ def eL : SirZAsm.E → Bool
   | .cmp _ l r => eL l && eL r
   | .call1 _ _ => false
   | .call2 _ _ _ => false
+  | .anil => false
+  | .acons _ _ => false
+  | .callN _ _ => false
 
 def eA (ar : Nat → Nat) : SirZAsm.E → Bool
   | .lit n => litB n
@@ -54,6 +57,9 @@ def eA (ar : Nat → Nat) : SirZAsm.E → Bool
   | .cmp _ l r => eA ar l && eA ar r
   | .call1 f a => decide (ar f = 1) && eA ar a
   | .call2 f a b => decide (ar f = 2) && eA ar a && eA ar b
+  | .anil => false
+  | .acons _ _ => false
+  | .callN _ _ => false
 
 def eV (mv : Nat) : SirZAsm.E → Bool
   | .lit _ => true
@@ -63,6 +69,9 @@ def eV (mv : Nat) : SirZAsm.E → Bool
   | .cmp _ l r => eV mv l && eV mv r
   | .call1 _ a => eV mv a
   | .call2 _ a b => eV mv a && eV mv b
+  | .anil => true
+  | .acons a r => eV mv a && eV mv r
+  | .callN _ a => eV mv a
 
 def cL : Cn → Bool
   | .val e => eL e
@@ -116,9 +125,9 @@ theorem eV_sound (mv : Nat) : ∀ e, eV mv e = true → e.maxVar ≤ mv := by
   | cmp c l r ihl ihr => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := ihl h.1; have h2 := ihr h.2; omega
   | call1 f a ih => intro h; exact ih h
   | call2 f a b iha ihb => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega
-  | anil => first | (intro hh; exact hh.elim) | (intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega)
-  | acons x1 x2 _ _ => first | (intro hh; exact hh.elim) | (intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega)
-  | callN f1 x1 _ => first | (intro hh; exact hh.elim) | (intro h; simp [eV] at h; simp [E.maxVar]; have h1 := iha h.1; have h2 := ihb h.2; omega)
+  | anil => intro h; simp [E.maxVar]
+  | acons x1 x2 ih1 ih2 => intro h; simp [eV] at h; simp [E.maxVar]; have h1 := ih1 h.1; have h2 := ih2 h.2; omega
+  | callN f1 x1 ih1 => intro h; simp [eV] at h; simp [E.maxVar]; exact ih1 h
 
 theorem cL_sound : ∀ c, cL c = true → c.lits := by
   intro c; induction c with
