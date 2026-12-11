@@ -728,3 +728,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(10): 呼ばれる側の入口の照合(`test_stkarg.shape_callee`)
 仮引数 9〜11 個の関数 `g` の入口(`stp`、`str x0..x7`、スタック引数を枠へ取り込む `ldr x9,[x29,#frame+8j]; str x9,[x29,#16+8(8+j)]`)が、Lean の `fcodeG 8 (ldoCode k)` の先頭(`enter`、`str xi s_i`、`ldo x9 j; str x9 s(8+j)`)と命令の並びまで一致する(`ldo` の `j` は `(o-frame)/8`、枠の位置は `(o-16)/8` に直して比べる)。照合側の `ldo` の番号を 1 ずらすと 3 件とも落ちることを確認。限り: 本体 `B`・出口(`leave`/`ret`)・スタック引数が 12 個以上の入口は照合していない。
+
+### 項目 3・段階 4e(11): 実機への橋(`loop_real_chkL'`)と `…_deepS` の関係(調べた結果)
+`loop_real_chkL'`・`real_loop_returns_reachL`(`SirZLoopW`)は、呼び先の契約を `CallContractS`(抽象機械側の `κ` と、実機の `StopLen` に途中で当たらない道)で受け、`h8 : ∀ id, ar id ≤ 8` と `ArgDepA ar κ` を仮定にもつ。これらは `compileS2` の述語(`lits2`/`arOk`)を含まないので、**引数 8 個までの `callN` を含む本体は、`selftail_rec_ok_deepS`(`SirZArgZ`)が出す道をそのまま `hC` に渡せる**(橋そのものの載せ替えは不要)。9 個以上の呼びを橋の向こう側(抽象機械 `FSt`・神託 `κ`)で扱うには、`FSt` と `κ` がスタック引数(`s.out`)を持つ必要があり、`h8` を外すことになる。これは `SirZLoopX〜Z11` の表と検査器(`FR`・`gen_fr.py`)にも波及する大きな変更で、未着手。方針の選択肢: (a) 橋は 8 個までのままにして、9 個以上は「コンパイラ層(`…_deepS`)の定理」として止める(現状)、(b) `FSt` に `out` を足して橋を拡張する。
