@@ -58,6 +58,11 @@ def main():
     ]))
     check("式: 四則・割り算の 0・あまり・大小・絶対値・負の数", vals, [20, 0, 2, -3, 4, 9, -5, 0])
     check("式: 生成が ok(エラーなし)", err, "")
+    # --- 「クリックされたとき」は左ボタンだけ ---
+    pc = proj(["a"]); pc["scripts"].append({"id": 3, "x": 0, "y": 200, "hat": "click", "body": [SET("a", OP("+", V("a"), N(1)))]})
+    for btn, want in ((1, 1), (3, 0), (2, 0)):
+        vals, err, con, src = play(pc, frames=8, script=f"100:md:{btn}:10:20")
+        check(f"クリック: ボタン {btn} で帽子が{'動く' if want else '動かない'}", (vals, err), ([want], ""))
     # --- 条件 ---
     def branch(cond, then=1, els=2):
         return play(proj(["r"], tick=[{"t": "if", "c": cond, "then": [SET("r", N(then))], "else": [SET("r", N(els))]}]))[0][0]
@@ -149,7 +154,7 @@ def main():
     check("イベント: キーが離されたとき", play(ev([hat("keyup", [SET("r", N(7))], "a")]), frames=30, script="100:kd:a,200:ku:a")[0][0], 7)
     vals, err, con, src = play(ev([hat("click", [SET("r", {"t": "mx"}), SET("s", {"t": "my"})])]), frames=30, script="100:md:1:33:44")
     check("イベント: クリックされたとき(マウスの x y)", vals, [33, 44])
-    check("イベント: クリックのボタン", play(ev([hat("click", [SET("r", {"t": "mb"})])]), frames=30, script="100:md:3:5:6")[0][0], 3)
+    check("イベント: クリックのボタン", play(ev([hat("click", [SET("r", {"t": "mb"})])]), frames=30, script="100:md:1:5:6")[0][0], 1)
     check("イベント: マウスが動いたとき", play(ev([hat("mouse", [SET("r", {"t": "mx"}), SET("s", {"t": "my"})])]), frames=30, script="100:mm:12:34")[0], [12, 34])
     check("イベント: マウスの位置は毎こまの帽子からも読める", play({"vars": ["r"], "scripts": [hat("tick", [SET("r", {"t": "my"})]), hat("mouse", [])]}, frames=30, script="100:mm:12:34")[0][0], 34)
     vals, err, con, src = play(ev([hat("key", [{"t": "stop"}], "q")]), frames=50, script="100:kd:q")
