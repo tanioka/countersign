@@ -459,6 +459,11 @@ def ui():
             check("画面: スプライトを消す", pg.locator("#palette .sprow", has_text="ほし").count(), 0)
             pg.click("#btnPrev"); pg.wait_for_function("!document.querySelector('#stage').hidden", timeout=30000)
             check("画面: スプライトを使ったゲームもプレビューできる", pg.evaluate("document.querySelector('#stage').src.startsWith('data:image/png')") and "エラー" not in pg.inner_text("#status"), True)
+            # 見本に戻す: エラーなく、変数・ブロックが見本どおりになる
+            pg.click("#btnEx"); pg.wait_for_timeout(400)
+            check("画面: 見本に戻すと変数が見本の5個になる", pg.locator("#palette .chip").count(), 5)
+            check("画面: 見本に戻すとスクリプトが5本になる", pg.locator("#wsin .blk.hat").count(), 5)
+            check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:
