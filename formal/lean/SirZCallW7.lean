@@ -76,14 +76,14 @@ theorem BlOK_siteTail (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : N
       rw [Array.getElem?_eq_none (by simp)] at h; cases h
 
 
-theorem BlOK_stkCode (tgt : Nat → Nat) (S : List Nat) (base L : Nat) :
-    ∀ (n a : Nat), BlOK tgt S a (stkCode base L n) := by
+theorem BlOK_stkCode (tgt : Nat → Nat) (S : List Nat) (base L : Nat) (lt : Nat → Option Int) :
+    ∀ (n a : Nat), BlOK tgt S a (stkCodeL base L lt n) := by
   intro n
   induction n with
-  | zero => intro a; intro j t h; simp [stkCode] at h
+  | zero => intro a; intro j t h; simp [stkCodeL] at h
   | succ n ih =>
     intro a
-    simp only [stkCode]
+    simp only [stkCodeL]
     refine BlOK_append _ _ _ _ _ (ih a) ?_
     intro j t h
     by_cases hh : j < 2
@@ -91,12 +91,21 @@ theorem BlOK_stkCode (tgt : Nat → Nat) (S : List Nat) (base L : Nat) :
       rcases this with rfl | rfl <;> simp at h
     · rw [Array.getElem?_eq_none (by simp; omega)] at h; cases h
 
+theorem BlOK_alloca (tgt : Nat → Nat) (S : List Nat) (b : Nat) : BlOK tgt S b #[I2.alloca] := by
+  intro j t h
+  by_cases hh : j < 1
+  · have : j = 0 := by omega
+    subst this; simp at h
+  · rw [Array.getElem?_eq_none (by simp; omega)] at h; cases h
+
 theorem BlOK_siteTailS (nov : AOp → SirZAsm.E → SirZAsm.E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat)
     (as : List SirZAsm.E) (S : List Nat) (hf : f ∈ S) : BlOK tgt S a' (siteTailS nov base tgt a' d f as) := by
   unfold siteTailS
-  refine BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_base _ _ _ _) (BlOK_stkCode _ _ _ _ _ _)) ?_) ?_
+  refine BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _ (BlOK_append _ _ _ _ _
+    (BlOK_append _ _ _ _ _ (BlOK_base _ _ _ _) (BlOK_alloca _ _ _)) (BlOK_stkCode _ _ _ _ _ _ _)) ?_)
+    (BlOK_alloca _ _ _)) ?_
   · apply BlOK_single _ _ _ _ f hf
-    simp [Array.size_map, stkCode_size]
+    simp [Array.size_map, stkCodeL_size]
     omega
   · split
     · intro j t h

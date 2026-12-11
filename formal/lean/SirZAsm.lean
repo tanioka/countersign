@@ -3400,6 +3400,17 @@ theorem stkCode_size (base L n : Nat) : (stkCode base L n).size = 2 * n := by
   | zero => rfl
   | succ n ih => simp [stkCode, ih]; omega
 
+/-- 9 個目以降の実引数(遅い字面なら `movi x9, c`、さもなくば枠の `ldr x9`)を `[sp, #8j]` に書く。命令数は `stkCode` と同じ -/
+def stkCodeL (base L : Nat) (lt : Nat → Option Int) : Nat → Array I2
+  | 0 => #[]
+  | n + 1 => stkCodeL base L lt n ++
+      #[I2.base (match lt n with | some c => I.movi 9 c | none => I.ldr 9 (base + L + n)), I2.sto 9 n]
+
+theorem stkCodeL_size (base L : Nat) (lt : Nat → Option Int) (n : Nat) : (stkCodeL base L lt n).size = 2 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [stkCodeL, ih]; omega
+
 theorem stk_ok (base L : Nat) (v : Nat → Option Int) (P : Array I2) (a0 : Nat) :
     ∀ (n : Nat), (∀ k x, (stkCode base L n)[k]? = some x → P[a0 + k]? = some x) →
     ∀ (s : St), s.pc = a0 → (∀ j < n, s.m (base + L + j) = encode (v j)) →
@@ -4061,19 +4072,19 @@ def siteTail (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (
   (tailIL nov base d as).map I2.base ++ #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailIL nov base d as).size : Nat)))] ++
     (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
 
-/-- 添字 `< 8` の引数だけが遅い字面になれる(9 個目以降はスタックに書くので枠に置く) -/
-def lateAtS (as : List E) (k : Nat) : Option Int := if k < 8 then lateAt as k else none
+/-- 遅い字面(`lateN`)になれる引数(9 個目以降も、実 asm と同じく `mov x9, #c` で渡す) -/
+def lateAtS (as : List E) (k : Nat) : Option Int := lateAt as k
 
-/-- スタック渡しの呼びの尾の `I` の部分(`x0..x7` への読みまで)。見張りの飛び先はスタックへの書き `2*(n-8)` 個の後ろ -/
+/-- スタック渡しの呼びの尾の `I` の部分(`x0..x7` への読みまで)。見張りの飛び先は、`sub sp`・スタックへの書き `2*(n-8)` 個・`bl`・`add sp` の後ろ -/
 def tailILS (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) : Array I :=
   (if as.any (mb nov) then #[I.movz 13] else #[]) ++
-    guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 2) ++
+    guardCode nov base as d ((guardCode nov base as d 0).size + min 8 as.length + 2 * (as.length - 8) + 4) ++
       loadCodeL base d (lateAtS as) (min 8 as.length)
 
-/-- スタック渡しの呼びの尾: 先頭 8 個は `x0..x7`、残りは `stkCode`(`ldr x9; sto x9, j`)、そして `bl` -/
+/-- スタック渡しの呼びの尾: 先頭 8 個は `x0..x7`、`sub sp`(`alloca`)、残りは `stkCodeL`(`ldr`/`movi x9; sto x9, j`)、`bl`、`add sp`(`alloca`) -/
 def siteTailS (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) (a' d f : Nat) (as : List E) : Array I2 :=
-  (tailILS nov base d as).map I2.base ++ stkCode base (d + 8) (as.length - 8) ++
-    #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 2 * (as.length - 8) : Nat)))] ++
+  (tailILS nov base d as).map I2.base ++ #[I2.alloca] ++ stkCodeL base (d + 8) (fun j => lateAt as (8 + j)) (as.length - 8) ++
+    #[I2.bl ((tgt f : Int) - ((a' : Int) + ((tailILS nov base d as).size + 1 + 2 * (as.length - 8) : Nat)))] ++ #[I2.alloca] ++
     (if as.any (mb nov) then #[I2.base (I.b 2), I2.base (I.movz 0)] else #[])
 
 mutual
@@ -4129,7 +4140,7 @@ def compileArgs (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat
 /-- 9 個以上の引数用(`i` は引数の添字): 添字 `≥ 8` の引数は字面でも枠に評価して置く -/
 def compileArgsS (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → Nat → E → Array I2
   | i, a, d, .acons x r =>
-      let X : Array I2 := if i < 8 && (lateN x).isSome then #[] else
+      let X : Array I2 := if (lateN x).isSome then #[] else
         compileS2 nov base tgt a d x ++ #[I2.base (I.str 0 (base + d))]
       X ++ compileArgsS nov base tgt (i + 1) (a + X.size) (d + 1) r
   | _, _, _, _ => #[]
