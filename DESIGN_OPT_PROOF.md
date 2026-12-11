@@ -707,3 +707,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 - 呼び先の入口は `fcodeG 8 (ldoCode k ++ 本体)`(`enter`、`str x0..x7`、`ldo x9,j; str x9,(8+j)`(j<k)、本体、`leave`、`ret`)。`ldoCode_ok`、`fcodeG_ok_atO`(`fcodeG_ok_at` に出力引数領域が変わらないことを足した複製)、**`calleeS_ok`**(`hcallB` の形の結論)。
 - **具体例 `g9_hcallB`**: `g a0…a8 = a8`(本体 `ldr x0,[枠 8]`)が、`x0..x7` と `s.out 0` から `x0 = 9 個目` で戻る。`g9_nonvacuous` で前提が満たせること、本体を `ldr x0,[枠 7]` に変えると落ちることを確認。
 - 限り: 模型の `out` は 1 本の領域で、呼び先の中でさらに 9 個以上の呼びをすると上書きされうる(呼び先の呼びの前後で `out` を保つ契約は未検査)。実 asm との照合(呼び先側)・下位層の ≥9 引数対応は残り。
+
+### 項目 3・段階 4e(4): `callN` の深さ対応(切片 1、`SirZArgV.lean`)
+`callEnd_ok_deep`・`callN_ok` を複製して、**`callEnd_okc_deep`・`callN_ok_deep`**(引数 ≤ 8 の `callN` の意味保存を `StepsS` で運ぶ)を作った。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `≤ 8` を `≤ 7` に変えると落ちる。限り: 9 個以上の深さ版(`stkL_ok` の `StepsS` 版が要る)、`CompOkS`/`compileS2_ok_deep` への `callN` の場合の組み込み、`compileS2_okG`、ループ/再帰の橋は未了。
