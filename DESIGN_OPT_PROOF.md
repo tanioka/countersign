@@ -725,3 +725,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(9): 変数の実引数 9〜11 個の呼びの照合(`test_stkarg.check_shape`)
 引数がすべて変数 `x` の 9・10・11 個の呼びで、Lean の `compileS2 (callN …)` の命令の並び(実引数を枠に置く `ldr x0 sK; str x0 sK'`、`x0..x7` への積み込み、`sub sp`、`ldr x9 sK; str x9 [sp,#8j]`、`bl`、`add sp`)が実 asm と一致する(枠の位置は `(o-16)/8` の番号に直して比べる)。模型側の `sto` の番地を壊すと落ちることを確認。限り: 算術を含む引数(`adds`/`csel` と見張り)・見張りの命令・`bl` の相対番地は照合していない。
+
+### 項目 3・段階 4e(10): 呼ばれる側の入口の照合(`test_stkarg.shape_callee`)
+仮引数 9〜11 個の関数 `g` の入口(`stp`、`str x0..x7`、スタック引数を枠へ取り込む `ldr x9,[x29,#frame+8j]; str x9,[x29,#16+8(8+j)]`)が、Lean の `fcodeG 8 (ldoCode k)` の先頭(`enter`、`str xi s_i`、`ldo x9 j; str x9 s(8+j)`)と命令の並びまで一致する(`ldo` の `j` は `(o-frame)/8`、枠の位置は `(o-16)/8` に直して比べる)。照合側の `ldo` の番号を 1 ずらすと 3 件とも落ちることを確認。限り: 本体 `B`・出口(`leave`/`ret`)・スタック引数が 12 個以上の入口は照合していない。

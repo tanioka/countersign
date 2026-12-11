@@ -52,17 +52,20 @@ def check(n):
 
 SHAPE_LEAN = '''import SirZAsm
 import SirZArgN
+import SirZArgU
 open SirZAsm
 def lits : Nat → Nat → E
   | 0, _ => .anil
   | n+1, v => .acons (.lit v) (lits n (v+1))
 def sh : I2 → String
-  | .base (.movi d n) => s!"mov x{d} #{n}" | .base (.ldr d k) => s!"ldr x{d} s{k}" | .base (.str a k) => s!"str x{a} s{k}" | .alloca => "sp" | .sto a j => s!"str x{a} {8*j}" | .bl _ => "bl" | _ => "?"
+  | .base (.movi d n) => s!"mov x{d} #{n}" | .base (.ldr d k) => s!"ldr x{d} s{k}" | .base (.str a k) => s!"str x{a} s{k}" | .alloca => "sp" | .sto a j => s!"str x{a} {8*j}" | .bl _ => "bl" | .enter => "enter" | .ldo d j => s!"ldo x{d} {j}" | _ => "?"
 #eval (List.range 4).map fun k => (String.intercalate ";" ((compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 0 (lits (9+k) 2))).toList.map sh))
 def vars : Nat → E
   | 0 => .anil
   | n+1 => .acons (.var 0) (vars n)
 #eval (List.range 3).map fun k => (String.intercalate ";" ((compileS2 (fun _ _ _ => false) 1 (fun _ => 100) 0 0 (.callN 0 (vars (9+k)))).toList.map sh))
+open SirZArgU in
+#eval (List.range 3).map fun k => (String.intercalate ";" (((fcodeG 8 (ldoCode (k+1))).toList.take (1 + 8 + 2 * (k+1))).map sh))
 '''
 
 def shape_asm(n):
@@ -95,6 +98,22 @@ def shape_asm_vars(n):
         if t.startswith("add sp"): break
     return ";".join(out)
 
+def shape_callee(n):
+    """呼ばれる側 g の入口(stp から、スタック引数を枠へ取り込む列の終わりまで)を、Lean の `fcodeG 8 (ldoCode k)` の `sh` と同じ記法にする。
+    `ldr x9,[x29,#frame+8j]` は `ldo x9 j`、`str xD,[x29,#o]` は `str xD s((o-16)/8)`"""
+    ls = compile_src("g : %s ? a0\nf : x ? g %s\nf 1\n" % (" ".join("a%d" % i for i in range(n)), " ".join(str(i + 2) for i in range(n))))
+    i0 = next(i for i, l in enumerate(ls) if l.startswith("g:"))
+    frame = int(re.search(r"stp x29, x30, \[sp, #-(\d+)\]!", ls[i0 + 1]).group(1))
+    out = ["enter"]
+    for l in ls[i0 + 2:]:
+        t = l.split("//")[0].strip()
+        if t == "mov x29, sp": continue
+        if m := re.match(r"str (x\d+), \[x29, #(\d+)\]$", t): out.append("str %s s%d" % (m.group(1), (int(m.group(2)) - 16) // 8))
+        elif m := re.match(r"ldr (x9), \[x29, #(\d+)\]$", t): out.append("ldo %s %d" % (m.group(1), (int(m.group(2)) - frame) // 8))
+        else: break
+        if len(out) == 1 + 8 + 2 * (n - 8): break
+    return ";".join(out)
+
 def check_shape():
     """Lean の模型(compileS2 の callN、引数 9〜12 個の字面)の出力が実 asm と命令の並びまで同じ(SIRZ_LEAN・SIRZ_OLEAN があるときだけ)"""
     import subprocess
@@ -105,8 +124,12 @@ def check_shape():
         r = subprocess.run([lean, f], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=ol))
     got = re.findall(r'"([^"]*)"', r.stdout)
     bad = 0
-    if len(got) != 7: print("Lean の出力が読めない:", r.stdout[:300], r.stderr[:300]); return 1
-    for k, g in enumerate(got[4:]):
+    if len(got) != 10: print("Lean の出力が読めない:", r.stdout[:300], r.stderr[:300]); return 1
+    for k, g in enumerate(got[7:]):
+        w = shape_callee(9 + k)
+        ok = (g == w)
+        print("引数 %d 個: 呼ばれる側の入口(ldo と枠への取り込み)の形 %s" % (9 + k, "一致" if ok else "NG\n  asm :" + w + "\n  lean:" + g)); bad += not ok
+    for k, g in enumerate(got[4:7]):
         w = shape_asm_vars(9 + k)
         ok = (g == w)
         print("引数 %d 個(変数): 模型と実 asm の形 %s" % (9 + k, "一致" if ok else "NG\n  asm :" + w + "\n  lean:" + g)); bad += not ok
