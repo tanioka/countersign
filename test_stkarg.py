@@ -57,8 +57,12 @@ def lits : Nat → Nat → E
   | 0, _ => .anil
   | n+1, v => .acons (.lit v) (lits n (v+1))
 def sh : I2 → String
-  | .base (.movi d n) => s!"mov x{d} #{n}" | .alloca => "sp" | .sto a j => s!"str x{a} {8*j}" | .bl _ => "bl" | _ => "?"
+  | .base (.movi d n) => s!"mov x{d} #{n}" | .base (.ldr d k) => s!"ldr x{d} s{k}" | .base (.str a k) => s!"str x{a} s{k}" | .alloca => "sp" | .sto a j => s!"str x{a} {8*j}" | .bl _ => "bl" | _ => "?"
 #eval (List.range 4).map fun k => (String.intercalate ";" ((compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 0 (lits (9+k) 2))).toList.map sh))
+def vars : Nat → E
+  | 0 => .anil
+  | n+1 => .acons (.var 0) (vars n)
+#eval (List.range 3).map fun k => (String.intercalate ";" ((compileS2 (fun _ _ _ => false) 1 (fun _ => 100) 0 0 (.callN 0 (vars (9+k)))).toList.map sh))
 '''
 
 def shape_asm(n):
@@ -75,6 +79,22 @@ def shape_asm(n):
         if t.startswith("add sp") : break
     return ";".join(out)
 
+def shape_asm_vars(n):
+    """引数がすべて変数 x の呼び(9 個以上)。実 asm の枠の位置 `[x29,#o]` は、枠の番号 (o-16)/8 に直して Lean の `ldr/str xD sK` と並べる"""
+    ls = compile_src("g : %s ? a0\nf : x ? g %s\nf 1\n" % (" ".join("a%d" % i for i in range(n)), " ".join("x" for _ in range(n))))
+    j0 = next(i for i, l in enumerate(ls) if l.startswith("f:"))
+    out, started = [], False
+    for l in ls[j0:]:
+        t = l.split("//")[0].strip()
+        if not started:
+            started = t.startswith("str x0, [x29, #16]"); continue   # 仮引数の保存まで読み飛ばす
+        if m := re.match(r"(ldr|str) (x\d+), \[x29, #(\d+)\]$", t): out.append("%s %s s%d" % (m.group(1), m.group(2), (int(m.group(3)) - 16) // 8))
+        elif re.match(r"(sub|add) sp, sp, #\d+$", t): out.append("sp")
+        elif m := re.match(r"str (x9), \[sp, #(\d+)\]$", t): out.append("str %s %d" % (m.group(1), int(m.group(2))))
+        elif t.startswith("bl g"): out.append("bl")
+        if t.startswith("add sp"): break
+    return ";".join(out)
+
 def check_shape():
     """Lean の模型(compileS2 の callN、引数 9〜12 個の字面)の出力が実 asm と命令の並びまで同じ(SIRZ_LEAN・SIRZ_OLEAN があるときだけ)"""
     import subprocess
@@ -85,7 +105,12 @@ def check_shape():
         r = subprocess.run([lean, f], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=ol))
     got = re.findall(r'"([^"]*)"', r.stdout)
     bad = 0
-    if len(got) != 4: print("Lean の出力が読めない:", r.stdout[:300], r.stderr[:300]); return 1
+    if len(got) != 7: print("Lean の出力が読めない:", r.stdout[:300], r.stderr[:300]); return 1
+    for k, g in enumerate(got[4:]):
+        w = shape_asm_vars(9 + k)
+        ok = (g == w)
+        print("引数 %d 個(変数): 模型と実 asm の形 %s" % (9 + k, "一致" if ok else "NG\n  asm :" + w + "\n  lean:" + g)); bad += not ok
+    got = got[:4]
     for k, g in enumerate(got):
         w = shape_asm(9 + k)
         # Lean の字面は右から左(先頭の引数が x0 でなく…)の並びではなく、実 asm と同じ引数の順に並べてある
