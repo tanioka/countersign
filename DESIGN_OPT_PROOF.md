@@ -719,3 +719,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(7): ループの橋 `loop_ok_deep` への `callN` の組み込み(切片 4、`SirZArgY.lean`)
 `loop_ok_deep`(`SirZLoopV`)の複製 **`loop_ok_deepS`**: 値 `v`・実引数 `as` の式が `callN`(8 個まで・9 個以上)を含んでもよい(`lits2c`・`arOkS`、契約 `hcall`/`hcallB`)。式の意味保存は `compileS2_ok_deepS`、自分への末尾呼びの尾は `stI_okc`(`stI_ok` の `lits2c` 版の複製)。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `hcall` の `ar f ≤ 8` を `≤ 9` に変えると落ちる。限り: これを使う `SirZLoopW` 以降(`StopLen` 版の `selftail_fn_ok_deep`・`selftail_rec_ok_deep`・`loop_real_chkL'`)・`compileS2_okG`(非深さ版の鎖 `SirZCallO` 〜)への接続は未了。
+
+### 項目 3・段階 4e(8): 自分への非末尾呼びの深さ版への `callN` の組み込み(切片 5、`SirZArgZ.lean`)
+`selftail_fn_ok_deep`・`selftail_rec_ok_deep`(`SirZLoopW`)の複製 **`selftail_fn_ok_deepS`・`selftail_rec_ok_deepS`**: 値・実引数が `callN`(8 個まで・9 個以上)を含んでもよい(`loop_ok_deepS` を使う。他の関数への呼びの契約は `hcall`/`hcall0`(`ar f ≤ 8`)と `hcallB`/`hcall0B`(`8 < ar f`、`s.out` つき))。自分への呼びは `ar self ≤ 8`(`har8`)に限る: 9 個以上の自己呼びは、強い帰納法の仮定に `s.out` を載せる必要があり未了。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `har8` を `≤ 9` に変えると落ちる。限り: `loop_real_chkL'`(実機への橋)以降・`compileS2_okG` 側の鎖・実例は未了。
