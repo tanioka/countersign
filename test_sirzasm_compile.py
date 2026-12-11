@@ -403,6 +403,9 @@ def main(n=60, seed=1):
         m = _re.search(r"def " + nm + r"[^\n]*:= \[\.lab 1\] \+\+ (\[.*\])\n", open(pth).read())
         if not m or m.group(1) not in ALL_ITEMS:
             print("Lean の", nm, "が Python の出す命令列と違う(", fn, ")"); bad += 1
+    if olean:   # 9 個以上の引数の呼び: 模型(compileS2 の callN)の積み込みの並びが実 asm と同じか(test_stkarg.check_shape)
+        import test_stkarg
+        bad += test_stkarg.check_shape()
     print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・再帰の行つき関数 %d 個(出せない %d)、食い違い %d, LabOK 検査 %d 個(失敗 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF) + (len(LPFUNS) if olean else 0), skipped, bad, lab_n, lab_bad)); return 1 if (bad or lab_bad) else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
