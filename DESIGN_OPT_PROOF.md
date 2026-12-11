@@ -710,3 +710,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(4): `callN` の深さ対応(切片 1、`SirZArgV.lean`)
 `callEnd_ok_deep`・`callN_ok` を複製して、**`callEnd_okc_deep`・`callN_ok_deep`**(引数 ≤ 8 の `callN` の意味保存を `StepsS` で運ぶ)を作った。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `≤ 8` を `≤ 7` に変えると落ちる。限り: 9 個以上の深さ版(`stkL_ok` の `StepsS` 版が要る)、`CompOkS`/`compileS2_ok_deep` への `callN` の場合の組み込み、`compileS2_okG`、ループ/再帰の橋は未了。
+
+### 項目 3・段階 4e(5): 9 個以上の引数の呼びの深さ対応(切片 2、`SirZArgW.lean`)
+`stkL_ok`・`callEndS_okc`・`argPhS_ok`・`args2S_ok`・`callNS_ok` を `StepsS` で運ぶ版に複製した(`…_deep`)。**`callNS_ok_deep`** は、9 個以上の引数の `callN` の意味保存を深さ対応で述べる(呼び先の契約 `hcallB` に `∀ u, u.stk = s.stk → ¬ Stp u` を足した形)。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `¬ ≤ 8` を `¬ ≤ 9` に変えると落ちる。限り: `CompOkS`/`compileS2_ok_deep` への `callN` の場合の組み込み(`callN_ok_deep`・`callNS_ok_deep` を使う)、`compileS2_okG`、ループ/再帰の橋への接続は未了。
