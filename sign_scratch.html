@@ -97,7 +97,6 @@ dialog#spdlg::backdrop{background:rgba(0,0,0,.45)}
 .dlgrow input[type=text],.dlgrow input[type=number]{border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:var(--card);min-height:28px}
 .dlgrow input[type=number]{width:60px}
 .dlgmain{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
-.script .scdel{position:absolute;top:-9px;right:-9px;width:20px;height:20px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:inherit;font-size:13px;line-height:1;cursor:pointer;z-index:2}
 canvas#spcv{image-rendering:pixelated;border:1px solid var(--line);touch-action:none;cursor:crosshair;max-width:100%;background:var(--card)}
 .swatches{display:grid;grid-template-columns:repeat(8,28px);gap:4px}
 .sw{width:28px;height:28px;border:2px solid var(--line);border-radius:5px;padding:0}
@@ -891,8 +890,6 @@ function render() {
       const h = hatEl(sc, changed); h._script = sc; h._hat = true;
       box.appendChild(h);
     }
-    { const dx = el("button", "scdel", "×"); dx.title = "このスクリプトを消す"; dx.setAttribute("aria-label", "このスクリプトを消す");
-      dx.addEventListener("click", () => { P.scripts = P.scripts.filter(x => x !== sc); changed(true); }); box.appendChild(dx); }   // 帽子の「はじまり」「イベント」も消せるように(棚へ戻す以外の手段)
     const st = stackEl(sc.body, changed); st._script = sc; box.appendChild(st);
     if (!sc.hat) box.appendChild(el("div", "note", "上に「はじめに」「毎こま」かイベントの帽子をつけると動きます"));
     wsin.appendChild(box);
@@ -1023,7 +1020,7 @@ function startDrag(t, e) {
   // ゴースト
   ghostEl = el("div"); ghostEl.id = "ghost";
   if (item.type === "hat") ghostEl.appendChild(hatEl(item.spec, () => {}));
-  else if (item.type === "script") { ghostEl.appendChild(t.cloneNode(true)); }
+  else if (item.type === "script") { const bx = t.closest(".script"); const c = bx.cloneNode(true); c.style.left = "0"; c.style.top = "0"; c.style.position = "static"; c.style.opacity = "1"; ghostEl.appendChild(c); if (bx) bx.style.visibility = "hidden"; item.box = bx; }
   else if (item.type === "rep") ghostEl.appendChild(blockEl(item.obj, {inline: true, onChange: () => {}}));
   else { const s = el("div", "stack"); item.blocks.forEach(b => s.appendChild(blockEl(b, {onChange: () => {}}))); ghostEl.appendChild(s); }
   document.body.appendChild(ghostEl);
@@ -1041,8 +1038,7 @@ function onMove(e) {
   moveGhost(e);
   if (drag.type === "script") {
     drag.script.x = Math.max(0, drag.sx + e.clientX - drag.ox); drag.script.y = Math.max(0, drag.sy + e.clientY - drag.oy);
-    ghostEl.style.display = "none";
-    const box = [...wsin.children].find(b => b._script === drag.script); if (box) { box.style.left = drag.script.x + "px"; box.style.top = drag.script.y + "px"; }
+    const box = drag.box; if (box) { box.style.left = drag.script.x + "px"; box.style.top = drag.script.y + "px"; }   // 実体は隠したまま位置だけ追う。見える方はゴースト(壁に止められず棚まで持っていける)
     return;
   }
   const tg = findTarget(e); showTarget(tg); drag.target = tg;
