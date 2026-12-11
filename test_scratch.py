@@ -75,9 +75,9 @@ def main():
     check("マウス: 帽子がなくても「マウスのボタン」が効く(右ボタン 3)", (vals, err), ([7, 8, 3], ""))
     vals, err, con, src = play(pm, frames=20, script="100:md:1:7:8,200:mu:1:7:8")
     check("マウス: ボタンを離すと 0 に戻る", (vals[2], err), (0, ""))
-    # --- 「クリックされたとき」はどのボタンでも動く(実窓で左の番号が 1 とは限らない) ---
+    # --- 「クリックされたとき」は左ボタンだけ ---
     pc = proj(["a"]); pc["scripts"].append({"id": 3, "x": 0, "y": 200, "hat": "click", "body": [SET("a", OP("+", V("a"), N(1)))]})
-    for btn, want in ((1, 1), (3, 1), (2, 1)):
+    for btn, want in ((1, 1), (3, 0), (2, 0)):
         vals, err, con, src = play(pc, frames=8, script=f"100:md:{btn}:10:20")
         check(f"クリック: ボタン {btn} で帽子が{'動く' if want else '動かない'}", (vals, err), ([want], ""))
     # --- 条件 ---

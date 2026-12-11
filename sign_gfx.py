@@ -260,6 +260,7 @@ class Display(DevMem):
             return f
         root.bind("<KeyPress>", ev(1)); root.bind("<KeyRelease>", ev(2)); root.bind("<Motion>", ev(3))
         root.bind("<ButtonPress>", ev(4)); root.bind("<ButtonRelease>", ev(5))
+        root.bind("<Button-1>", ev(4), add="+")   # take_focus が <Button-1> を結んでいると、Tk はより細かい指定の方だけを呼び、<ButtonPress> へは左ボタンが届かない。左ボタンはここで受ける
 
     def pump(self):
         w = self.win
