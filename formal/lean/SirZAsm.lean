@@ -2686,6 +2686,7 @@ inductive I2
   | jmp (t : Nat)                      -- b(絶対位置 t へ。兄弟への末尾呼びの `b g`)
   | alloca                             -- sub sp(作業領域を取る。Int だけを運ぶこの模型では、見える状態は変わらない)
   | sto (a j : Nat)                    -- str xa, [sp, #8j](9 語目以降の実引数を出力引数領域 `out j` へ)
+  | ldo (d j : Nat)                    -- ldr xd, [x29, #frame+8j](呼び先が、呼び元の出力引数領域 `out j` を読む)
 
 def step2 (i : I2) (s : St) : St :=
   match i with
@@ -2700,6 +2701,7 @@ def step2 (i : I2) (s : St) : St :=
   | .jmp t => { s with pc := t }
   | .alloca => { s with pc := s.pc + 1 }
   | .sto a j => { s with pc := s.pc + 1, out := fun i => if i = j then s.r a else s.out i }
+  | .ldo d j => { s with pc := s.pc + 1, r := fun k => if k = d then s.out j else s.r k }
 
 inductive Steps2 (p : Array I2) : St → St → Prop
   | refl (s) : Steps2 p s s

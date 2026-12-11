@@ -948,6 +948,7 @@ theorem good_stepR11 (i : I2) (k : Nat) (h : okIR11 k i = true) (c : St) (hc : G
   | jmp t => exact ⟨h1, h2⟩
   | alloca => exact ⟨h1, h2⟩
   | sto a j => exact ⟨h1, h2⟩
+  | ldo d j => exact ⟨h1, h2⟩
 
 def allOKR11 : Bool := (List.range P2R11.size).all (fun k => match P2R11[k]? with | some i => okIR11 k i | none => false)
 theorem allOKR_t11 : allOKR11 = true := by decide +kernel
@@ -1029,6 +1030,10 @@ theorem good2_stepR11 (i : I2) (k : Nat) (h1 : okIR11 k i = true) (h2 : okSR11 k
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okSR11, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okSR11, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩

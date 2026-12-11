@@ -825,6 +825,7 @@ theorem good_stepR9 (i : I2) (k : Nat) (h : okIR9 k i = true) (c : St) (hc : Goo
   | jmp t => exact ⟨h1, h2⟩
   | alloca => exact ⟨h1, h2⟩
   | sto a j => exact ⟨h1, h2⟩
+  | ldo d j => exact ⟨h1, h2⟩
 
 def allOKR9 : Bool := (List.range P2R9.size).all (fun k => match P2R9[k]? with | some i => okIR9 k i | none => false)
 theorem allOKR_t9 : allOKR9 = true := by decide +kernel
@@ -906,6 +907,10 @@ theorem good2_stepR9 (i : I2) (k : Nat) (h1 : okIR9 k i = true) (h2 : okSR9 k i 
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okSR9, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okSR9, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩

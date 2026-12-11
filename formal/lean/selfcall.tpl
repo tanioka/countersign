@@ -96,6 +96,7 @@ theorem good_stepR@S@ (i : I2) (k : Nat) (h : okIR@S@ k i = true) (c : St) (hc :
   | jmp t => exact ⟨h1, h2⟩
   | alloca => exact ⟨h1, h2⟩
   | sto a j => exact ⟨h1, h2⟩
+  | ldo d j => exact ⟨h1, h2⟩
 
 def allOKR@S@ : Bool := (List.range P2R@S@.size).all (fun k => match P2R@S@[k]? with | some i => okIR@S@ k i | none => false)
 theorem allOKR_t@S@ : allOKR@S@ = true := by decide +kernel
@@ -177,6 +178,10 @@ theorem good2_stepR@S@ (i : I2) (k : Nat) (h1 : okIR@S@ k i = true) (h2 : okSR@S
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okSR@S@, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okSR@S@, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩

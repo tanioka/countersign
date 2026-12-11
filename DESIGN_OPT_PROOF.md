@@ -701,3 +701,9 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(2): Python での照合(`test_stkarg.check_shape`、`test_sirzasm_compile` から呼ぶ)
 字面 9〜12 個の呼びについて、Lean の模型 `compileS2 (callN …)` の出力(`movi`/`alloca`/`sto`/`bl` の並び)と、実 asm(`mov #字面`/`sub sp`/`str x9,[sp,#8j]`/`bl`/`add sp`)の並びが一致する。模型側を壊す(`sto` の番地を 4j にする)と落ちることを確認済み。字面でない引数(変数など)・`bl` の相対番地・見張りの命令は照合していない(残り)。
+
+### 項目 3・段階 4e(3): 9 個以上を受け取る具体的な呼び先(`SirZArgU.lean`)
+- 模型に `I2.ldo d j`(`ldr xd, [x29,#frame+8j]` = 出力引数領域 `out j` を読む)を足した(`SirZAsm`。`SirZHeap`・`SirZLoopX/Y/Z7〜Z11`・`gen_fr` の雛形には `sto` と同じ扱いの場合を足しただけ)。
+- 呼び先の入口は `fcodeG 8 (ldoCode k ++ 本体)`(`enter`、`str x0..x7`、`ldo x9,j; str x9,(8+j)`(j<k)、本体、`leave`、`ret`)。`ldoCode_ok`、`fcodeG_ok_atO`(`fcodeG_ok_at` に出力引数領域が変わらないことを足した複製)、**`calleeS_ok`**(`hcallB` の形の結論)。
+- **具体例 `g9_hcallB`**: `g a0…a8 = a8`(本体 `ldr x0,[枠 8]`)が、`x0..x7` と `s.out 0` から `x0 = 9 個目` で戻る。`g9_nonvacuous` で前提が満たせること、本体を `ldr x0,[枠 7]` に変えると落ちることを確認。
+- 限り: 模型の `out` は 1 本の領域で、呼び先の中でさらに 9 個以上の呼びをすると上書きされうる(呼び先の呼びの前後で `out` を保つ契約は未検査)。実 asm との照合(呼び先側)・下位層の ≥9 引数対応は残り。
