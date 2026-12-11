@@ -459,6 +459,13 @@ def ui():
             check("画面: スプライトを消す", pg.locator("#palette .sprow", has_text="ほし").count(), 0)
             pg.click("#btnPrev"); pg.wait_for_function("!document.querySelector('#stage').hidden", timeout=30000)
             check("画面: スプライトを使ったゲームもプレビューできる", pg.evaluate("document.querySelector('#stage').src.startsWith('data:image/png')") and "エラー" not in pg.inner_text("#status"), True)
+            # 帽子(はじまり・イベント)は「×」でも消せる
+            hh = pg.locator("#palette .blk.hat").nth(6); hh.scroll_into_view_if_needed(); hb = hh.bounding_box()
+            nh = pg.locator("#wsin .blk.hat").count()
+            pg.mouse.move(hb["x"] + 8, hb["y"] + 8); pg.mouse.down(); pg.mouse.move(900, 700, steps=10); pg.mouse.up(); pg.wait_for_timeout(250)
+            check("画面: 棚の帽子を置くと増える", pg.locator("#wsin .blk.hat").count(), nh + 1)
+            pg.locator("#wsin .script .scdel").last.click(); pg.wait_for_timeout(250)
+            check("画面: 帽子の×でスクリプトが消える", pg.locator("#wsin .blk.hat").count(), nh)
             # 見本に戻す: エラーなく、変数・ブロックが見本どおりになる
             pg.click("#btnEx"); pg.wait_for_timeout(400)
             check("画面: 見本に戻すと変数が見本の5個になる", pg.locator("#palette .chip").count(), 5)
