@@ -520,7 +520,7 @@ ovl : a aw b bw ?
     const useBtn = hasClick || /"t":"mb"/.test(pj);
     if (useBtn) {
       const track = [safe("(MB # b)")];
-      if (hasClick) evFns.push(`on_click : x y b ?\n\tb = 1 : ${seqOf([...track, ...clickParts, "(chk 0)"])}\n\t${seqOf([...track, "0"])}`);   // 帽子は左ボタン(1)だけ。右(3)・中(2)ではボタンを覚えるだけ
+      if (hasClick) evFns.push(`on_click : x y b ? ${seqOf([...track, ...clickParts, "(chk 0)"])}`);   // どのボタンでも動く(実窓で左ボタンの番号が 1 とは限らなかったため、番号で絞らない)
       else evFns.push(`on_click : x y b ? ${seqOf([...track, "0"])}`);
       evFns.push(`on_release : x y b ? ${seqOf([safe("(MB # 0)"), "0"])}`);
     }
