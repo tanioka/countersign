@@ -731,3 +731,20 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(11): 実機への橋(`loop_real_chkL'`)と `…_deepS` の関係(調べた結果)
 `loop_real_chkL'`・`real_loop_returns_reachL`(`SirZLoopW`)は、呼び先の契約を `CallContractS`(抽象機械側の `κ` と、実機の `StopLen` に途中で当たらない道)で受け、`h8 : ∀ id, ar id ≤ 8` と `ArgDepA ar κ` を仮定にもつ。これらは `compileS2` の述語(`lits2`/`arOk`)を含まないので、**引数 8 個までの `callN` を含む本体は、`selftail_rec_ok_deepS`(`SirZArgZ`)が出す道をそのまま `hC` に渡せる**(橋そのものの載せ替えは不要)。9 個以上の呼びを橋の向こう側(抽象機械 `FSt`・神託 `κ`)で扱うには、`FSt` と `κ` がスタック引数(`s.out`)を持つ必要があり、`h8` を外すことになる。これは `SirZLoopX〜Z11` の表と検査器(`FR`・`gen_fr.py`)にも波及する大きな変更で、未着手。方針の選択肢: (a) 橋は 8 個までのままにして、9 個以上は「コンパイラ層(`…_deepS`)の定理」として止める(現状)、(b) `FSt` に `out` を足して橋を拡張する。
+
+### 項目 3・段階 4e(12): 実機の橋を 9 個以上の引数へ広げる設計(調査。実装は未着手)
+**調べたこと**(2026-12-12)。橋に 9 個以上の呼びの本体を通すには、次の 4 か所が要る。
+1. **本体の命令の層が足りない**: 橋(`toLC`・`LC`・`IC`)が受ける本体の命令は `LC.ic (IC.base (i : I))`・`IC.call id`・`LC.back` だけ。9 個以上の呼びのコードにある `I2.alloca`(`sub/add sp`)・`I2.sto`(`str x9,[sp,#8j]`)・(呼び先側の)`I2.ldo` は `I` の外にあり、本体が橋に入れない。
+2. **抽象機械(`FSt`)に `out` が無い**: `FSt` は `r m n z c v pc` だけ。神託 `κ id f` は `f.r`(x0〜x7)と世界の枠にしか依らない(`ArgDep`・`ArgDepA`・`callmix`)。`argDep_of_A` が `h8`(`ar ≤ 8`)を使うのはこのため。
+3. **データ依存の証明書 `DAC` が `RL.r k` しか読まない**: `rdIC ar (call id) = (range (ar id)).map RL.r`。`ar id > 8` だと x8 以降(実機では一時レジスタ)を引数として読むことになり、検査が通らない。
+4. **対応の関係 `RelX`・`AgreeD`・`RegAt`** が `out` を含まない(`RelX s f := s.r = f.r ∧ s.m = f.m ∧ …`)。
+
+**影響範囲**(数えた値): `IC.call` を含むファイル 21(40 か所)、`FI.call` 28(42 か所)、`| call id` 15、`FSt` を使うファイル 64、`h8` を引数に持つ定理は `SirZCallE`・`SirZCallY`・`SirZLoopB/C/F/S/W`・`SirZLoopY/Z8〜Z11`(各 70 か所超、表 `FR` に `h8` が載る)ほか。#423〜#425 で `I2` に 1 命令(`ldo`)足したときでも約 10 ファイルに場合が要った。
+
+**案(最小の足し方)**:
+- 案 A(推奨): `FSt.m` の予約番地 `OUTB + j` を `out j` の写しとする。`IC` に `alloca`(何もしない)と `sto a j`(`f.m (OUTB+j) := f.r a`、`St` 側は `s.out j := s.r a`)を足し、`FI` にも同じ命令を足す。神託の依存を `ArgDepA` の一般化 `ArgDepB ar κ`(x0〜x7 と、`ar id > 8` なら `f.m (OUTB+j)`(j < ar id − 8))にし、`h8` を外す。`DAC` は `rdIC` に `RL.o j`(`out` の j 番)を足し、`sto` が書き `call` が読む。`RelX` に `∀ j, s.out j = f.m (OUTB+j)` を足した `RelXo` を使う。
+- 案 B: 呼び 1 回の全体(`alloca; sto…; bl; alloca`)を 1 つの抽象命令 `IC.callS id n` に畳む。層は増えないが、`LC`・番地(1 命令 = 複数の実命令)の対応 `EmbedL` が崩れ、橋全体の作り直しになる。
+- どちらも、既存の大きな定理は触らず複製する方式(`…_deepS`)は使えない(型 `FSt`/`IC` が全層を貫く)。**`SirZAsm`・`SirZCallB`・`SirZFaith` から下流の全ファイルに場合を足す作業**で、CI の Lean 100 ファイルのほぼ全部に及ぶ。
+
+**見積もり**: 命令を足す(案 A)だけで 40〜60 か所の場合追加と全体ビルドの往復(手元で 1 回 1 時間前後)。そのうえで `ArgDepB`・`DAC`・`RelXo` の証明の作り直しと、`h8` を載せている `SirZLoopY/Z8〜Z11` の表の再生成。複数セッションの作業になる。
+**判断**: 利用者の指示(2026-12-12「橋を広げて」)を受けて着手する場合の最初の切片は、(1) `FI`・`IC` に `sto`/`alloca` を足して全体ビルドを通す(意味は変えない)、(2) `RelXo` と `ArgDepB`、(3) `DAC` の `RL.o`、(4) `h8` を外した `loop_real_chkL'` の版、の順。
