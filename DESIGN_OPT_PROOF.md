@@ -722,3 +722,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 ### 項目 3・段階 4e(8): 自分への非末尾呼びの深さ版への `callN` の組み込み(切片 5、`SirZArgZ.lean`)
 `selftail_fn_ok_deep`・`selftail_rec_ok_deep`(`SirZLoopW`)の複製 **`selftail_fn_ok_deepS`・`selftail_rec_ok_deepS`**: 値・実引数が `callN`(8 個まで・9 個以上)を含んでもよい(`loop_ok_deepS` を使う。他の関数への呼びの契約は `hcall`/`hcall0`(`ar f ≤ 8`)と `hcallB`/`hcall0B`(`8 < ar f`、`s.out` つき))。自分への呼びは `ar self ≤ 8`(`har8`)に限る: 9 個以上の自己呼びは、強い帰納法の仮定に `s.out` を載せる必要があり未了。公理は propext・Classical.choice・Quot.sound のみ。壊し検査: `har8` を `≤ 9` に変えると落ちる。限り: `loop_real_chkL'`(実機への橋)以降・`compileS2_okG` 側の鎖・実例は未了。
+
+### 項目 3・段階 4e(9): 変数の実引数 9〜11 個の呼びの照合(`test_stkarg.check_shape`)
+引数がすべて変数 `x` の 9・10・11 個の呼びで、Lean の `compileS2 (callN …)` の命令の並び(実引数を枠に置く `ldr x0 sK; str x0 sK'`、`x0..x7` への積み込み、`sub sp`、`ldr x9 sK; str x9 [sp,#8j]`、`bl`、`add sp`)が実 asm と一致する(枠の位置は `(o-16)/8` の番号に直して比べる)。模型側の `sto` の番地を壊すと落ちることを確認。限り: 算術を含む引数(`adds`/`csel` と見張り)・見張りの命令・`bl` の相対番地は照合していない。
