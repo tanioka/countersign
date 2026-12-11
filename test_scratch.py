@@ -58,6 +58,15 @@ def main():
     ]))
     check("式: 四則・割り算の 0・あまり・大小・絶対値・負の数", vals, [20, 0, 2, -3, 4, 9, -5, 0])
     check("式: 生成が ok(エラーなし)", err, "")
+    # --- マウスの動きが続いても、クリックは押し出されない(動きは 1 つにまとめる) ---
+    import sign_gfx as _g
+    _i = _g.Input()
+    for k in range(300): _i.push(_g.MM, 0, k, k)
+    _i.push(_g.MD, 1, 9, 9)
+    check("マウス: 動きが続いても行列は 動き 1 + クリック 1", [e[0] for e in _i.q], [_g.MM, _g.MD])
+    pj2 = proj(["a"], tick=[]); pj2["scripts"].append({"id": 3, "x": 0, "y": 200, "hat": "mouse", "body": [SET("a", OP("+", V("a"), N(1)))]})
+    vals, err, con, src = play(pj2, frames=30, script=",".join(f"{100 + k}:mm:{k}:{k}" for k in range(5)))
+    check("マウス: 動いたとき帽子が動く(1 こまにまとめて 1 回以上)", (vals[0] >= 1, err), (True, ""))
     # --- マウスの部品は、帽子がなくても効く ---
     pm = proj(["a", "b", "c"], tick=[SET("a", {"t": "mx"}), SET("b", {"t": "my"}), SET("c", {"t": "mb"})])
     vals, err, con, src = play(pm, frames=20, script="100:mm:5:6")
