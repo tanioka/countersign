@@ -698,3 +698,6 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 - 違い 1: `siteTailS` に `I2.alloca`(`sub sp,sp,#16` / `add sp,sp,#16`。意味の上では何もしない)を呼びの前後に入れた。命令列は `見張り+先頭8個の積み込み, alloca, stkCodeL, bl, alloca, (戻り値の分岐)`。`bl` の飛び先の算術もそれに合わせた。
 - 結果: 9 引数の呼び(`vargs 9`)の大きさは 29 → 31 命令(`call9_code_size`)。`siteTailS_eq`(旧 `siteTail` との等式)は形が違うので廃止。`callNS_ok` 系は `stkL_ok`(`stk_ok` の遅い字面版)で再証明。
 - 限り: 模型の `alloca` は `sp` を動かさない(意味は `OutRel` の算術の段)。実 asm との命令単位の照合(Python)・下流の層の ≥9 引数対応は 4e の残り。
+
+### 項目 3・段階 4e(2): Python での照合(`test_stkarg.check_shape`、`test_sirzasm_compile` から呼ぶ)
+字面 9〜12 個の呼びについて、Lean の模型 `compileS2 (callN …)` の出力(`movi`/`alloca`/`sto`/`bl` の並び)と、実 asm(`mov #字面`/`sub sp`/`str x9,[sp,#8j]`/`bl`/`add sp`)の並びが一致する。模型側を壊す(`sto` の番地を 4j にする)と落ちることを確認済み。字面でない引数(変数など)・`bl` の相対番地・見張りの命令は照合していない(残り)。

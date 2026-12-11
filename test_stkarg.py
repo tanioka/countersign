@@ -50,12 +50,56 @@ def check(n):
     if not re.match(r"\s*add sp, sp, #%d\b" % area, body[bl + 1]): fail.append("bl の直後が add sp,sp,#%d でない: %s" % (area, body[bl + 1]))
     return fail
 
+SHAPE_LEAN = '''import SirZAsm
+import SirZArgN
+open SirZAsm
+def lits : Nat → Nat → E
+  | 0, _ => .anil
+  | n+1, v => .acons (.lit v) (lits n (v+1))
+def sh : I2 → String
+  | .base (.movi d n) => s!"mov x{d} #{n}" | .alloca => "sp" | .sto a j => s!"str x{a} {8*j}" | .bl _ => "bl" | _ => "?"
+#eval (List.range 4).map fun k => (String.intercalate ";" ((compileS2 (fun _ _ _ => false) 0 (fun _ => 100) 0 0 (.callN 0 (lits (9+k) 2))).toList.map sh))
+'''
+
+def shape_asm(n):
+    """実 asm の f の呼び元(引数の積み込みから bl の後の add sp まで)を、Lean の模型の `sh` と同じ記法の列にする"""
+    ls = compile_src("g : %s ? a0\nf : x ? g %s\nf 1\n" % (" ".join("a%d" % i for i in range(n)), " ".join(str(i + 2) for i in range(n))))
+    j0 = next(i for i, l in enumerate(ls) if l.startswith("f:"))
+    out = []
+    for l in ls[j0:]:
+        t = l.split("//")[0].strip()
+        if m := re.match(r"mov (x\d+), #(\d+)$", t): out.append("mov %s #%s" % m.groups())
+        elif re.match(r"(sub|add) sp, sp, #\d+$", t): out.append("sp")
+        elif m := re.match(r"str (x9), \[sp, #(\d+)\]$", t): out.append("str %s %s" % m.groups())
+        elif t.startswith("bl g"): out.append("bl")
+        if t.startswith("add sp") : break
+    return ";".join(out)
+
+def check_shape():
+    """Lean の模型(compileS2 の callN、引数 9〜12 個の字面)の出力が実 asm と命令の並びまで同じ(SIRZ_LEAN・SIRZ_OLEAN があるときだけ)"""
+    import subprocess
+    lean, ol = os.environ.get("SIRZ_LEAN"), os.environ.get("SIRZ_OLEAN")
+    if not (lean and ol): print("(模型の形の照合は SIRZ_LEAN・SIRZ_OLEAN がないので省略)"); return 0
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "S.lean"); open(f, "w").write(SHAPE_LEAN)
+        r = subprocess.run([lean, f], capture_output=True, text=True, env=dict(os.environ, LEAN_PATH=ol))
+    got = re.findall(r'"([^"]*)"', r.stdout)
+    bad = 0
+    if len(got) != 4: print("Lean の出力が読めない:", r.stdout[:300], r.stderr[:300]); return 1
+    for k, g in enumerate(got):
+        w = shape_asm(9 + k)
+        # Lean の字面は右から左(先頭の引数が x0 でなく…)の並びではなく、実 asm と同じ引数の順に並べてある
+        ok = (g == w)
+        print("引数 %d 個: 模型と実 asm の積み込みの形 %s" % (9 + k, "一致" if ok else "NG\n  asm :" + w + "\n  lean:" + g)); bad += not ok
+    return bad
+
 def main():
     bad = 0
     for n in range(9, 16):
         f = check(n)
         print("引数 %d 個(スタック %d 語): %s" % (n, n - 8, "OK" if not f else "NG " + "; ".join(f)))
         bad += bool(f)
+    bad += check_shape()
     print("食い違い %d" % bad)
     return 1 if bad else 0
 
