@@ -1289,7 +1289,7 @@ $("#file").addEventListener("change", async e => {
   catch (er) { setStatus("開けませんでした: " + er.message, "bad"); }
   e.target.value = "";
 });
-$("#btnEx").addEventListener("click", () => { P = exampleClean(); render(); schedule(); setStatus("見本に戻しました"); });
+$("#btnEx").addEventListener("click", () => { P = normalizeProject(exampleClean()); render(); schedule(); setStatus("見本に戻しました"); });
 
 (async function init() {
   let saved = null;
