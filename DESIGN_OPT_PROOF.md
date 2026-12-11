@@ -692,3 +692,9 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 1. **`sub sp`/`add sp` が模型にない**: 模型の `sto j` は `s.out j` に書くだけで、`sp` の増減(置き場の確保と解放)を持たない(`SirZStkArg` の `siteS` も同じ抽象)。呼び先の `[x29, #frame+8j]` の読みとの対応は `OutRel`/`entry_out` の算術の段で扱っている。
 2. **9 個目以降の字面**: 実 asm は遅い引数として `mov x9, #c; str x9, [sp,#8j]`(枠を経由しない)。模型の `compileArgsS` は添字 ≥ 8 を字面でも枠に評価して置き、`stkCode` が `ldr x9, 枠` で読む。意味は同じだが命令列は違う(模型を実 asm に寄せるなら `stkCode` に遅い字面の版を足す)。
 3. これらが段階 4e(Python での実 asm 照合)の最初の作業: まず `stkCode` の遅い字面版と `sp` の増減を模型に入れ、`call9_code_size` を実 asm の命令数と突き合わせる。
+
+### 項目 3・段階 4e(1): 模型を実 asm の形に寄せた(#422 の違い 1・2 を解消)
+- 違い 2: `stkCodeL`(`SirZAsm.lean`)を追加。9 個目以降が遅い字面なら `movi x9, c; sto x9, j`、そうでなければ `ldr x9, 枠; sto x9, j`。`compileArgsS` は添字によらず字面を遅くする(実 asm と同じ)。`lateAtS` は `lateAt` と同じ。
+- 違い 1: `siteTailS` に `I2.alloca`(`sub sp,sp,#16` / `add sp,sp,#16`。意味の上では何もしない)を呼びの前後に入れた。命令列は `見張り+先頭8個の積み込み, alloca, stkCodeL, bl, alloca, (戻り値の分岐)`。`bl` の飛び先の算術もそれに合わせた。
+- 結果: 9 引数の呼び(`vargs 9`)の大きさは 29 → 31 命令(`call9_code_size`)。`siteTailS_eq`(旧 `siteTail` との等式)は形が違うので廃止。`callNS_ok` 系は `stkL_ok`(`stk_ok` の遅い字面版)で再証明。
+- 限り: 模型の `alloca` は `sp` を動かさない(意味は `OutRel` の算術の段)。実 asm との命令単位の照合(Python)・下流の層の ≥9 引数対応は 4e の残り。
