@@ -158,6 +158,7 @@ def okSZ (k : Nat) : I2 → Bool
   | .jmp t => (decide (k < 54) && (decide (t < 56) || decide (78 < t))) || (decide (56 ≤ k) && decide (k ≤ 78))
   | .alloca => decide (k < 54) || (decide (56 ≤ k) && decide (k ≤ 78))
   | .sto _ _ => decide (k < 54) || (decide (56 ≤ k) && decide (k ≤ 78))
+  | .ldo _ _ => decide (k < 54) || (decide (56 ≤ k) && decide (k ≤ 78))
 
 def allOKZ : Bool := (List.range P2Z.size).all (fun k => match P2Z[k]? with | some i => okIZ k i && okSZ k i | none => false)
 theorem allOKZ_t : allOKZ = true := by decide +kernel
@@ -270,6 +271,13 @@ theorem good2_stepZ (i : I2) (k : Nat) (h1 : okIZ k i = true) (h2 : okSZ k i = t
     simp only [step2]
     omega
   | sto a j =>
+    simp only [okSZ, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h2
+    have hstk : c.stk ≠ [] := fun e => by rcases hne e with h | h <;> omega
+    refine ⟨⟨hl, hf⟩, fun e => absurd e hstk, fun _ => hs2 hstk, fun hlen => ?_⟩
+    have hn := hs3 hlen
+    simp only [step2]
+    omega
+  | ldo d j =>
     simp only [okSZ, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h2
     have hstk : c.stk ≠ [] := fun e => by rcases hne e with h | h <;> omega
     refine ⟨⟨hl, hf⟩, fun e => absurd e hstk, fun _ => hs2 hstk, fun hlen => ?_⟩

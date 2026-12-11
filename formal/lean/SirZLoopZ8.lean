@@ -819,6 +819,7 @@ theorem good_stepR8 (i : I2) (k : Nat) (h : okIR8 k i = true) (c : St) (hc : Goo
   | jmp t => exact ⟨h1, h2⟩
   | alloca => exact ⟨h1, h2⟩
   | sto a j => exact ⟨h1, h2⟩
+  | ldo d j => exact ⟨h1, h2⟩
 
 def allOKR8 : Bool := (List.range P2R8.size).all (fun k => match P2R8[k]? with | some i => okIR8 k i | none => false)
 theorem allOKR_t8 : allOKR8 = true := by decide +kernel
@@ -900,6 +901,10 @@ theorem good2_stepR8 (i : I2) (k : Nat) (h1 : okIR8 k i = true) (h2 : okSR8 k i 
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okSR8, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okSR8, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩

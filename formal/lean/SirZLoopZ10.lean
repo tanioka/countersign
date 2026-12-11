@@ -844,6 +844,7 @@ theorem good_stepR10 (i : I2) (k : Nat) (h : okIR10 k i = true) (c : St) (hc : G
   | jmp t => exact ⟨h1, h2⟩
   | alloca => exact ⟨h1, h2⟩
   | sto a j => exact ⟨h1, h2⟩
+  | ldo d j => exact ⟨h1, h2⟩
 
 def allOKR10 : Bool := (List.range P2R10.size).all (fun k => match P2R10[k]? with | some i => okIR10 k i | none => false)
 theorem allOKR_t10 : allOKR10 = true := by decide +kernel
@@ -925,6 +926,10 @@ theorem good2_stepR10 (i : I2) (k : Nat) (h1 : okIR10 k i = true) (h2 : okSR10 k
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okSR10, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okSR10, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩

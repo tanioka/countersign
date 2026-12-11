@@ -217,6 +217,7 @@ def okI (k : Nat) : I2 → Bool
   | .leave => decide (k + 1 ≠ 16)
   | .alloca => decide (k + 1 ≠ 16)
   | .sto _ _ => decide (k + 1 ≠ 16)
+  | .ldo _ _ => decide (k + 1 ≠ 16)
   | .bl t => decide ((Int.ofNat k + t).toNat ≠ 16) && (decide (k + 1 = 17) || decide (k + 1 = 42))
   | .ret => true
   | .bk t => decide (k - t ≠ 16)
@@ -301,6 +302,7 @@ theorem good_step (i : I2) (k : Nat) (h : okI k i = true) (c : St) (hc : GoodX c
   | jmp t => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2]; intro e; omega
   | alloca => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
   | sto a j => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
+  | ldo d j => obtain ⟨h1, h2, h3⟩ := hc; simp [okI] at h; refine ⟨h1, h2, ?_⟩; simp [step2, hk]; intro e; omega
 
 def allOKX : Bool := (List.range P2X.size).all (fun k => match P2X[k]? with | some i => okI k i | none => false)
 theorem allOKX_t : allOKX = true := by decide +kernel
@@ -433,6 +435,10 @@ theorem good2_step (i : I2) (k : Nat) (h1 : okI k i = true) (h2 : okS k i = true
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
   | sto a j =>
+    simp only [okS, decide_eq_true_eq] at h2
+    have hn := hne 0 h2
+    exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
+  | ldo d j =>
     simp only [okS, decide_eq_true_eq] at h2
     have hn := hne 0 h2
     exact ⟨hg', fun hr => absurd hr hn, fun _ => hs2 hn⟩
