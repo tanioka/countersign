@@ -58,6 +58,14 @@ def main():
     ]))
     check("式: 四則・割り算の 0・あまり・大小・絶対値・負の数", vals, [20, 0, 2, -3, 4, 9, -5, 0])
     check("式: 生成が ok(エラーなし)", err, "")
+    # --- マウスの部品は、帽子がなくても効く ---
+    pm = proj(["a", "b", "c"], tick=[SET("a", {"t": "mx"}), SET("b", {"t": "my"}), SET("c", {"t": "mb"})])
+    vals, err, con, src = play(pm, frames=20, script="100:mm:5:6")
+    check("マウス: 帽子がなくても「マウスの x y」が動く", (vals[:2], err), ([5, 6], ""))
+    vals, err, con, src = play(pm, frames=20, script="100:md:3:7:8")
+    check("マウス: 帽子がなくても「マウスのボタン」が効く(右ボタン 3)", (vals, err), ([7, 8, 3], ""))
+    vals, err, con, src = play(pm, frames=20, script="100:md:1:7:8,200:mu:1:7:8")
+    check("マウス: ボタンを離すと 0 に戻る", (vals[2], err), (0, ""))
     # --- 「クリックされたとき」は左ボタンだけ ---
     pc = proj(["a"]); pc["scripts"].append({"id": 3, "x": 0, "y": 200, "hat": "click", "body": [SET("a", OP("+", V("a"), N(1)))]})
     for btn, want in ((1, 1), (3, 0), (2, 0)):
