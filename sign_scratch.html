@@ -1008,11 +1008,11 @@ function startDrag(t, e) {
   } else if (t._reporter) {
     const slot = t.parentElement;
     if (!slot._owner) return;                                          // 棚の部品は上で処理済み
-    item = {type: "rep", obj: slot._owner[slot._key]};
+    item = {type: "rep", obj: slot._owner[slot._key], orig: {owner: slot._owner, key: slot._key}};   // orig: 動かさずに離したときの戻し先
     slot._owner[slot._key] = slot.dataset.kind === "b" ? null : N(0);
   } else if (t._cmd) {
     const holder = t._inArr ? t : t.parentElement, arr = holder._inArr, i = arr.indexOf(t._obj);
-    item = {type: "chain", blocks: arr.splice(i)};                      // 下に続くブロックごと持つ
+    item = {type: "chain", blocks: arr.splice(i), orig: {arr, i}};      // 下に続くブロックごと持つ(orig: 動かさずに離したときの戻し先)
   }
   if (!item) return;
   e.preventDefault();
@@ -1109,6 +1109,12 @@ function onUp(e) {
   const overPalette = e.clientX < pr.right && e.clientY > pr.top && e.clientY < pr.bottom && e.clientX > pr.left;
   if (it.type === "script") { if (overPalette) P.scripts = P.scripts.filter(s => s !== it.script); changed(true); return; }
   if (overPalette) { changed(true); return; }                            // 棚へ戻す = 消す
+  // つかんだ置き場のブロックを、置き場所のないところで離した(クリック・ダブルクリックで動かさなかったときも)ら、元の位置へ戻す。消すのは棚の上で離したときだけ
+  if (it.orig && !tg) {
+    if (it.type === "rep") it.orig.owner[it.orig.key] = it.obj;
+    else it.orig.arr.splice(it.orig.i, 0, ...it.blocks);
+    changed(true); return;
+  }
   if (it.type === "rep") {
     if (tg && tg.kind === "slot") tg.el._owner[tg.el._key] = it.obj;
   } else if (it.type === "chain") {
