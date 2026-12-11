@@ -515,7 +515,7 @@ ovl : a aw b bw ?
     const evFns = [keyFn("key", "on_key"), keyFn("keyup", "on_keyup")];
     const clickParts = hats("click"), mouseParts = hats("mouse"), relParts = [];
     if ((proj.scripts || []).some(s => s.hat === "click"))
-      evFns.push(`on_click : x y b ? ${seqOf([safe("(MX # x)"), safe("(MY # y)"), safe("(MB # b)"), ...clickParts, "(chk 0)"])}`);
+      evFns.push(`on_click : x y b ?\n\tb = 1 : ${seqOf([safe("(MX # x)"), safe("(MY # y)"), safe("(MB # b)"), ...clickParts, "(chk 0)"])}\n\t0`);   // 左ボタン(1)だけ。右(3)・中(2)では動かさない
     if ((proj.scripts || []).some(s => s.hat === "mouse"))
       evFns.push(`on_mouse : x y ? ${seqOf([safe("(MX # x)"), safe("(MY # y)"), ...mouseParts, "(chk 0)"])}`);
     // 時計のアラーム: 「n ミリ秒ごと」「はじまって n ミリ秒後」の帽子。番号は上から 1, 2, …。設定のハッシュが変わると、次のこまで取り消して付け直す
