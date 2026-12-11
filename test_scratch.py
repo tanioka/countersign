@@ -373,6 +373,14 @@ def ui():
             blk = pg.locator("#wsin .blk.cmd", has_text="四角").last; blk.scroll_into_view_if_needed(); bb = blk.bounding_box()
             pg.mouse.move(bb["x"] + 8, bb["y"] + 8); pg.mouse.down(); pg.mouse.move(bb["x"] - 100, bb["y"], steps=4); pg.mouse.move(120, 300, steps=8); pg.mouse.up(); pg.wait_for_timeout(250)
             check("画面: ブロックを棚へ戻すと消える", code().count("(rect "), n0)
+            # 置いたブロックをクリック・ダブルクリックしても(動かさなければ)消えない
+            blk = pg.locator("#wsin .blk.cmd", has_text="四角").first; blk.scroll_into_view_if_needed(); bb = blk.bounding_box()
+            n1 = code().count("(rect "); nb1 = pg.locator("#wsin .blk").count()
+            pg.mouse.click(bb["x"] + 8, bb["y"] + 8); pg.wait_for_timeout(200)
+            check("画面: 置いたブロックをクリックしても消えない", (code().count("(rect "), pg.locator("#wsin .blk").count()), (n1, nb1))
+            blk = pg.locator("#wsin .blk.cmd", has_text="四角").first; bb = blk.bounding_box()
+            pg.mouse.dblclick(bb["x"] + 8, bb["y"] + 8); pg.wait_for_timeout(250)
+            check("画面: 置いたブロックをダブルクリックしても消えない", (code().count("(rect "), pg.locator("#wsin .blk").count()), (n1, nb1))
             # 数の穴へ打ち込む
             inp = pg.locator("#wsin .blk.cmd", has_text="四角").first.locator("input[type=text]").first
             inp.fill("33"); pg.wait_for_timeout(200)
