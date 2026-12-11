@@ -376,8 +376,8 @@ ovl : a aw b bw ?
           }
         }
         case "clcount": if (!sprites.length) return "0"; usedClone = true; return `(clcnt${spi(e.s) + 1} 0)`;
-        case "mx": return "(@MX)";
-        case "my": return "(@MY)";
+        case "mx": return "(@(inp + 0x20))";
+        case "my": return "(@(inp + 0x24))";
         case "mb": return "(@MB)";
         default: return "0";
       }
@@ -514,17 +514,17 @@ ovl : a aw b bw ?
     };
     const evFns = [keyFn("key", "on_key"), keyFn("keyup", "on_keyup")];
     const clickParts = hats("click"), mouseParts = hats("mouse"), relParts = [];
-    // マウス: 「マウスの x/y/ボタン」の部品か、クリック・マウスの帽子があれば、動き・ボタンを受け取って MX MY MB に覚える(帽子がなくても部品は効く)
+    // マウス: 位置(マウスの x y)は入力装置が覚えているのを直接読む。ボタンの番号(1 左・2 中・3 右)は、クリックの出来事で MB に覚える
     const pj = JSON.stringify(proj.scripts || []);
     const hasClick = (proj.scripts || []).some(s => s.hat === "click"), hasMouse = (proj.scripts || []).some(s => s.hat === "mouse");
-    const useMouse = hasClick || hasMouse || /"t":"(mx|my|mb)"/.test(pj);
-    if (useMouse) {
-      const track = [safe("(MX # x)"), safe("(MY # y)"), safe("(MB # b)")];
-      if (hasClick) evFns.push(`on_click : x y b ?\n\tb = 1 : ${seqOf([...track, ...clickParts, "(chk 0)"])}\n\t${seqOf([...track, "0"])}`);   // 帽子は左ボタン(1)だけ。右(3)・中(2)では位置とボタンを覚えるだけ
+    const useBtn = hasClick || /"t":"mb"/.test(pj);
+    if (useBtn) {
+      const track = [safe("(MB # b)")];
+      if (hasClick) evFns.push(`on_click : x y b ?\n\tb = 1 : ${seqOf([...track, ...clickParts, "(chk 0)"])}\n\t${seqOf([...track, "0"])}`);   // 帽子は左ボタン(1)だけ。右(3)・中(2)ではボタンを覚えるだけ
       else evFns.push(`on_click : x y b ? ${seqOf([...track, "0"])}`);
       evFns.push(`on_release : x y b ? ${seqOf([safe("(MB # 0)"), "0"])}`);
-      evFns.push(`on_mouse : x y ? ${seqOf([safe("(MX # x)"), safe("(MY # y)"), ...mouseParts, "(chk 0)"])}`);
     }
+    if (hasMouse) evFns.push(`on_mouse : x y ? ${seqOf([...mouseParts, "(chk 0)"])}`);   // 動くたびに呼ばれるので、帽子があるときだけ
     // 時計のアラーム: 「n ミリ秒ごと」「はじまって n ミリ秒後」の帽子。番号は上から 1, 2, …。設定のハッシュが変わると、次のこまで取り消して付け直す
     const timerHats = (proj.scripts || []).filter(s => s.hat === "every" || s.hat === "after").sort(byY).slice(0, 16);
     const tmMs = s => Math.max(s.hat === "every" ? 1 : 0, Math.trunc(Number(s.ms && s.ms.v)) || 0);

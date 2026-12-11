@@ -366,6 +366,7 @@ class Input:
         elif kind == MM: self.mx, self.my = x, y
         elif kind == MD: self.btn |= 1 << (code - 1); self.mx, self.my = x, y
         elif kind == MU: self.btn &= ~(1 << (code - 1)); self.mx, self.my = x, y
+        if kind == MM and self.q and self.q[-1][0] == MM: self.q.pop()      # 動きだけが続くときは最後の 1 つにまとめる(クリックなどが押し出されない)
         self.q.append((kind, code, x, y))
         del self.q[:-256]
 
