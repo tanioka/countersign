@@ -749,9 +749,9 @@ function exCatch() {                                                  // 落ち�
     scripts: [
       {id: 1, x: 20, y: 20, hat: "init", body: [{t: "set", v: "px", e: N(40)}, {t: "set", v: "bx", e: {t: "rand", a: N(88)}}, {t: "set", v: "by", e: N(0)}, {t: "set", v: "点", e: N(0)}]},
       {id: 2, x: 20, y: 190, hat: "tick", body: [
-        // 台の速さ: 四角は 40 こまで落ちきる(2 ずつ × 40)。いちばん遠い所(台が端・四角が反対の端)でも 73 画素ほど。1 こま 2 画素なら 37 こまで届く(1 では届かない)
-        {t: "if", c: {t: "key", k: "right"}, then: [{t: "change", v: "px", e: N(2)}], else: []},
-        {t: "if", c: {t: "key", k: "left"}, then: [{t: "change", v: "px", e: N(-2)}], else: []},
+        // 台の速さ: 四角は 40 こまで落ちきる(2 ずつ × 40)。いちばん遠い所(台が端・四角が反対の端)でも 73 画素ほど。1 こま 3 画素なら 25 こまで届く(2 でぎりぎり 37 こま=人には厳しかった。1 では届かない)
+        {t: "if", c: {t: "key", k: "right"}, then: [{t: "change", v: "px", e: N(3)}], else: []},
+        {t: "if", c: {t: "key", k: "left"}, then: [{t: "change", v: "px", e: N(-3)}], else: []},
         {t: "change", v: "by", e: N(2)},
         {t: "if", c: CMPX(">=", V("by"), N(80)), then: [
           {t: "if", c: hit, then: [{t: "change", v: "点", e: N(1)}], else: [{t: "set", v: "点", e: N(0)}]},

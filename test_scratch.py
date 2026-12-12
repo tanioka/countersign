@@ -502,7 +502,7 @@ def ui():
                 vals, err, con, src = play(pj, frames=120, script="100:kd:28,300:md:1:30:30,400:mm:20:20")
                 check(f"見本 {ex}: 120 こま動いてエラーなし", (err, "tick" in src), ("", True))
                 if ex == "catch":
-                    # 台の速さ: 押しつづけて、いちばん遠い所からでもぎりぎり受けられる(1 こま 2 画素)。1 画素では受けられない
+                    # 台の速さ: 押しつづけて、いちばん遠い所からでも余裕をもって受けられる(1 こま 3 画素=25 こま)。1 画素では受けられない
                     def far(px0, bx0, key, step=None):
                         q = json.loads(json.dumps(pj))
                         q["scripts"][0]["body"][0]["e"] = {"t": "n", "v": str(px0)}; q["scripts"][0]["body"][1]["e"] = {"t": "n", "v": str(bx0)}
@@ -511,7 +511,8 @@ def ui():
                         return play(q, frames=41, script=f"0:kd:{key}")[0][3]
                     check("見本 catch: 台が左端・四角が右端でも → を押しつづければ受けられる", far(0, 87, 29), 1)
                     check("見本 catch: 台が右端・四角が左端でも ← を押しつづければ受けられる", far(80, 0, 28), 1)
-                    check("見本 catch: 1 こま 1 画素では間に合わない(速さはぎりぎり)", (far(0, 87, 29, 1), far(80, 0, 28, 1)), (0, 0))
+                    check("見本 catch: 1 こま 2 画素でも(ぎりぎりだが)間に合う", (far(0, 87, 29, 2), far(80, 0, 28, 2)), (1, 1))
+                    check("見本 catch: 1 こま 1 画素では間に合わない", (far(0, 87, 29, 1), far(80, 0, 28, 1)), (0, 0))
                     check("見本 catch: 押さなければ受けられない", play(pj, frames=1, script="")[0][3], 0)
                     # 台(px)を動かさないと、落ちるたびに点は 0 に戻る。台の上で受ければ点が増える
                     vals2, err2, _, _ = play(pj, frames=300, script="")
