@@ -2308,6 +2308,20 @@ class FnGen:
         if n[0] == "seq" and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]):
             return self.load_nstack(n, rp, rl)
         if n[0] == "rslice": return self.load_rslice(n, rp, rl)
+        if n[0] == "rmat":                                    # 規則を Int のリストとして置き場に並べる(要素は 2^20 個まで。それより多いと罠)
+            self.load_rule(n[1], "x0", "x1", "x2")
+            self.emit_rule_count("x0", "x1", "x2", "x14")
+            self.prog.trap_used = True
+            self.emit("mov x12, #1048576"); self.emit("cmp x14, x12"); self.emit("b.hi .Ltrap", "置き場に並べる規則が長すぎる(実装の選択: 罠)")
+            self.emit("lsl x12, x14, #3"); self.emit("add x12, x12, #15"); self.emit("and x12, x12, #0xfffffffffffffff0")
+            self.emit("sub sp, sp, x12", "規則の要素の置き場(この関数が返るまで)"); self.alloca += 1
+            lp_, ld_ = self.prog.label(), self.prog.label()
+            self.emit("mov x15, #0")
+            self.lines.append("%s:" % lp_); self.emit("cmp x15, x14"); self.emit("b.hs %s" % ld_)
+            self.emit("str x0, [sp, x15, lsl #3]"); self.emit("add x0, x0, x1"); self.emit("add x15, x15, #1"); self.emit("b %s" % lp_)
+            self.lines.append("%s:" % ld_)
+            self.emit("mov %s, sp" % rp); self.emit("mov %s, x14" % rl, "並べた規則")
+            return
         if n[0] == "prod" and id(n) in self.prog.__dict__.get("prod_fflat", {}): return self.load_flat_build(self.prog.prod_fflat[id(n)], rp, rl)
         if n[0] == "ntail":                                   # `xs ' -k~`(長さが実行時): 長さ L ≥ k なら L - k 番目からの視点、足りなければ `!_`(長さ 0)
             self.load_list(n[1], "x9", "x10")
@@ -2411,7 +2425,7 @@ class FnGen:
             return self.gen_list_rep(n[2], n[3], rp, rl)
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
-        if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G") and self.prog.kind(n[3], self.kinds) == "I":
+        if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G", "R") and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
             self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
@@ -2647,6 +2661,7 @@ class FnGen:
         self.lines.append("%s:" % done_)
 
     def gen_list_nestop(self, op, l, c, rp, rl):
+        if self.prog.kind(l, self.kinds) == "R": l = ("rmat", l)      # 規則(範囲)は要素を置き場に並べてから(処理系: `(1 ~ 5) / 2` は [[1, 2], [3, 4, 5]])
         """器の入れ子の繰り返し `l ^ c`(c 個の l を並べた入れ子)と分け `l / c`(丈 ||l|| / c の群に分ける。余りは最後の群。type_system §3.2)。
         答えは記述子 {ptr, len} の表で、内側は l の中を指す(写さない。器は書き換わらない)。表はこの関数の置き場に `sub sp` で取る。
         c が `!_`・0 以下なら空(`!_`)。`/` は丈が 0(||l|| < c)だと元の器(入れ子でない)になり、種類が実行時に変わるので、長さが出す時に分かって ||l|| ≥ c の時だけ出す。"""
@@ -3794,6 +3809,7 @@ class FnGen:
         if v[0] == "lift1": return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
+        if v[0] == "bin" and v[1] in ("^", "/") and self.prog.kind(v[2], self.kinds) == "R" and self.prog.kind(v[3], self.kinds) == "I": return True   # 規則を並べた置き場
         if v[0] == "prod" and id(v) in self.prog.__dict__.get("prod_fflat", {}): return True     # 数どうしの Float の積(load_flat_build)
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
@@ -8981,6 +8997,7 @@ class Program:
         if FLOAT_ON[0] and k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "G" and self.kind(n[3], env) in ("I", "?") and (self.flist_values(n[2]) is not None or self.strip(n[2])[0] == "id" and self.strip(n[2])[1] in self.__dict__.get("flists", ()) or self.fbuild_ok(n[2], env)):
             self.nest_mark("G")
             return "N"     # Float のリストの字面の入れ子の繰り返し・分け(gen_list_nestop。内側は元の器を指すので、語の幅は Int と同じ)
+        if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "R" and self.kind(n[3], env) in ("I", "?") and not self.open_used: return "N"     # 規則の入れ子の繰り返し・分け(要素を置き場に並べる)
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
             return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
@@ -15080,6 +15097,10 @@ def inline_nest_ret(nodes):
             def argok_(pk, a_):
                 if pk[0] == "n": return intish(a_) or unb(a_)[:1] == ("id",) and unb(a_)[1] in structdefs
                 u_ = unb(a_)                                   # `[~xs]` には数の並び(2 個以上)の字面の器: xs は器そのもの
+                def rng_(r):                                   # 端が数の規則(範囲)`a ~ b`: xs は規則そのもの(R142 の撒きは無い。口が `[~xs]` だけ)
+                    r = unb(r)
+                    return r[:2] == ("bin", "~") and len(r) == 4 and (intish(r[2]) or rng_(r[2])) and intish(r[3])
+                if len(ps_) == 1 and rng_(u_): return True
                 return u_[0] == "seq" and isinstance(u_[1], list) and len(u_[1]) >= 2 and all(intish(y_) for y_ in u_[1]) and not (unb(u_[1][0])[:1] == ("id",) and unb(u_[1][0])[1] in cand)
             if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])):
                 ch[0] = True
