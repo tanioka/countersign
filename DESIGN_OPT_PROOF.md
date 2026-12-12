@@ -748,3 +748,7 @@ Lean の模型(`siteTailS`・`compileArgsS`、#418〜#421)との違い(**意味�
 
 **見積もり**: 命令を足す(案 A)だけで 40〜60 か所の場合追加と全体ビルドの往復(手元で 1 回 1 時間前後)。そのうえで `ArgDepB`・`DAC`・`RelXo` の証明の作り直しと、`h8` を載せている `SirZLoopY/Z8〜Z11` の表の再生成。複数セッションの作業になる。
 **判断**: 利用者の指示(2026-12-12「橋を広げて」)を受けて着手する場合の最初の切片は、(1) `FI`・`IC` に `sto`/`alloca` を足して全体ビルドを通す(意味は変えない)、(2) `RelXo` と `ArgDepB`、(3) `DAC` の `RL.o`、(4) `h8` を外した `loop_real_chkL'` の版、の順。
+
+#### 4e(12) 追記: `FSt` に `out` を足す試み(取りやめ、2026-12-12)
+案 A の「`FSt` に `out : Nat → W := fun _ => 0` を足す」を試した。`SirZFaith`・`SirZPeep` は通るが、次の `SirZLive` で、`FSt` の外延性で等しさを示す証明(`f.out = g.out` が目標に増える)が壊れた。同じ形の証明は `SirZLive` 以降に多く、足すたびに全部に 1 行ずつ要る。**この足し方は取りやめた**。
+代わりの案 A'(次の切片の候補): `FSt` は変えず、橋の境界でだけ「`out` を `m` の予約番地へ写した見え方」`withOut s := { s with m := fun k => if OUTB ≤ k ∧ k < OUTB + K then s.out (k - OUTB) else s.m k }` を使う。`I2.sto a j` の一歩は、`withOut` を通すと忠実な `FI.str a (OUTB + j)` の一歩と対応し、`alloca` は `FI.mov 9 9`(何も変えない)と対応する。普通の `I`(`slotOKI` で枠の番号が `OUTB` 未満)は `withOut` と交換できる。これなら `RelX`・`FSt`・既存の外延性の証明は無傷で、`IC`/`LC` に `sto`/`alloca` を足す分(21 ファイル・40 か所前後の場合追加)と、`ArgDepB`・`DAC` の `out` の読みだけが残る。
