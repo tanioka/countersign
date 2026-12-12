@@ -180,23 +180,23 @@ const GEN = (() => {
 
 gfx : 0x9100000
 inp : 0x9300000
-color : gfx + 0x08
-px : gfx + 0x0C
-py : gfx + 0x10
-cmd : gfx + 0x14
-arg0 : gfx + 0x18
-arg1 : gfx + 0x1C
+g_color : gfx + 0x08
+g_x : gfx + 0x0C
+g_y : gfx + 0x10
+g_cmd : gfx + 0x14
+g_arg0 : gfx + 0x18
+g_arg1 : gfx + 0x1C
 tmid : 0x9200008
 tmafter : 0x920000C
 tmevery : 0x9200010
 tmcancel : 0x9200014
-src : gfx + 0x28
-scale : gfx + 0x30
-flip : gfx + 0x34
-count : inp + 0x00
-etype : inp + 0x04
-ecode : inp + 0x08
-pop : inp + 0x14
+g_src : gfx + 0x28
+g_scale : gfx + 0x30
+g_flip : gfx + 0x34
+ev_count : inp + 0x00
+ev_type : inp + 0x04
+ev_code : inp + 0x08
+ev_pop : inp + 0x14
 SEED : 0x1FFFF0
 TMV : 0x1FFFD4
 MQN : 0x1FFFD8
@@ -230,10 +230,10 @@ ne : a b ?
 	a > b : 1
 	(1 < 0)
 
-clear : c ? seq2 (color # c) (cmd # 2)
-rect : x y w h c ? seq8 (color # c) (px # x) (py # y) (arg0 # w) (arg1 # h) (cmd # 5) 0 0
-line : x y x2 y2 c ? seq8 (color # c) (px # x) (py # y) (arg0 # x2) (arg1 # y2) (cmd # 4) 0 0
-present : z ? cmd # 3
+clear : c ? seq2 (g_color # c) (g_cmd # 2)
+rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
+line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
+present : z ? g_cmd # 3
 
 mask : d ?
 	d = 0 : 63
@@ -256,10 +256,10 @@ rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
 rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
 
 drain : q ?
-	@count = 0 : q
-	@etype = 6 : seq2 (pop # 0) (0 - 1)
-	@etype = 1 & @ecode = 113 : seq2 (pop # 0) (0 - 1)
-	seq2 (pop # 0) (drain q)
+	@ev_count = 0 : q
+	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
+	@ev_type = 1 & @ev_code = 113 : seq2 (ev_pop # 0) (0 - 1)
+	seq2 (ev_pop # 0) (drain q)
 fin : z ?
 	(@QUIT) = 1 : 0 - 1
 	drain 0
@@ -301,7 +301,8 @@ ovl : a aw b bw ?
   const lit = v => { let n = Math.trunc(Number(v)); if (!Number.isFinite(n)) n = 0; return n < 0 ? `(0 - ${-n})` : String(n); };
   const col = v => { const m = /^#([0-9a-fA-F]{6})$/.exec(String(v || "")); return m ? "0x" + m[1].toUpperCase() : "0x000000"; };
 
-  function generate(proj) { return fixBlank(generateRaw(proj)); }
+  function generate(proj) { return fixBlank(generateRaw(proj).code); }
+  function varNames(proj) { return generateRaw(proj).names; }       // 変数(proj.vars の並び)ごとの、Sign での名前
   // --strict: いちばん外の定義が字下げのブロックで終わったら、次の行の前に空行を1行置く(alpha1/README「定義の終わりの空行」)
   function fixBlank(code) {
     const ls = code.split("\n"), out = [];
@@ -316,7 +317,8 @@ ovl : a aw b bw ?
     const helpers = [];
     let nh = 0;
     const vidx = name => { let i = vars.indexOf(name); if (i < 0) { vars.push(name); i = vars.length - 1; } return i; };
-    const vn = name => "v" + (vidx(name) + 1);                       // 変数 i 番目の番地の名前(v1, v2, …)
+    const VP = i => "\uE000" + i + "\uE001";                         // 変数 i 番目の仮の名前(最後に、ほかの名前と重ならない本当の名前に替える)
+    const vn = name => VP(vidx(name));
     const msgs = [...(proj.msgs || [])];
     const mi = name => { let i = msgs.indexOf(name); if (i < 0) { msgs.push(name); i = msgs.length - 1; } return i; };
     let usedSend = false, usedClone = false;
@@ -339,7 +341,7 @@ ovl : a aw b bw ?
       switch (e.t) {
         case "n": return lit(e.v);
         case "c": return col(e.v);
-        case "v": return `(@${vn(e.v)})`;
+        case "v": return vn(e.v);
         case "op": {
           const a = ex(e.a), b = ex(e.b);
           if (e.o === "/") return `((${a} / ${b}) | 0)`;
@@ -440,8 +442,8 @@ ovl : a aw b bw ?
     const safe = s => `(${s} | 0)`;                                   // 単位 __ を引数に渡すと関数が死ぬので、どの文も 0 以上の値で返す
     function st(s) {                                                  // 1 つのブロック
       switch (s.t) {
-        case "set": return safe(`(${vn(s.v)} # ${ex(s.e)})`);
-        case "change": return safe(`(${vn(s.v)} # ((@${vn(s.v)}) + ${ex(s.e)}))`);
+        case "set": return safe(`($${vn(s.v)} # ${ex(s.e)})`);
+        case "change": return safe(`($${vn(s.v)} # (${vn(s.v)} + ${ex(s.e)}))`);
         case "clear": return safe(`(clear ${ex(s.c)})`);
         case "rect": return safe(`(rect ${ex(s.x)} ${ex(s.y)} ${ex(s.w)} ${ex(s.h)} ${ex(s.c)})`);
         case "line": return safe(`(line ${ex(s.x)} ${ex(s.y)} ${ex(s.x2)} ${ex(s.y2)} ${ex(s.c)})`);
@@ -498,7 +500,7 @@ ovl : a aw b bw ?
         case "for": {
           const name = "blk" + (++nh);
           const body = seqOf((s.body || []).map(st));
-          helpers.push(`${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t(seq3 (${vn(s.v)} # i) ${body} 0) : ${name} (i + 1)`);
+          helpers.push(`${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t(seq3 ($${vn(s.v)} # i) ${body} 0) : ${name} (i + 1)`);
           return safe(`(${name} 0)`);
         }
         default: return "0";
@@ -548,7 +550,7 @@ ovl : a aw b bw ?
                    ...[0, 1, 2, 3].map(d => `CK${d} : ${hx(0x1FFFC0 + 4 * d)}`), ""];
       sprites.forEach((sp, i) => {
         const n = i + 1, f = (g, k) => cfld(i, g, k);
-        out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (px # ${f(FX, "k")}) (py # ${f(FY, "k")}) (arg0 # ${sp.w}) (arg1 # ${sp.h}) (src # (${hx(lay[i].base)} + ((${f(FC, "k")} % ${lay[i].n}) * ${4 * sp.w * sp.h}))) (scale # ${f(FS, "k")}) (flip # ${f(FF, "k")}) (cmd # 6) 0\n\t0`);
+        out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (g_x # ${f(FX, "k")}) (g_y # ${f(FY, "k")}) (g_arg0 # ${sp.w}) (g_arg1 # ${sp.h}) (g_src # (${hx(lay[i].base)} + ((${f(FC, "k")} % ${lay[i].n}) * ${4 * sp.w * sp.h}))) (g_scale # ${f(FS, "k")}) (g_flip # ${f(FF, "k")}) (g_cmd # 6) 0\n\t0`);
         out.push(`clfree${n} : k ?\n\tk >= ${CLN} : 0 - 1\n\t${f(FA, "k")} = 1 : clfree${n} (k + 1)\n\tk`);
         out.push(`clhat${n} : z ? ${cloneHatBodies[i]}`);
         out.push(`clmk${n} : x y k o ?\n\tk < 0 : 0\n\t${seqOf([safe(`(${cadr(i, FX, "k")} # x)`), safe(`(${cadr(i, FY, "k")} # y)`), safe(`(${cadr(i, FS, "k")} # (@S${n}S))`), safe(`(${cadr(i, FF, "k")} # (@S${n}F))`),
@@ -579,12 +581,11 @@ ovl : a aw b bw ?
       const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 0x1FFE00",
         "ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (i * 4)) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0",
         "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c])}`).join("\n") + "\n\t0",
-        "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (color # col) (px # x) (py # y) (arg0 # 5) (arg1 # 7) (src # FTB) (scale # k) (seq3 (flip # 4) (cmd # 6) ((flip # 0) | 0))"];
-      textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(scale # 1)")])}`));
+        "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
+      textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(g_scale # 1)")])}`));
       return out.join("\n") + "\n\n";
     };
     const events = evFns.filter(Boolean);
-    const varInit = vars.map((_, i) => null);                         // (変数は使われた分が増えるので、最後に作る)
     let src = PRELUDE;
     if (proj.restart) src += "\n`再起動: " + String(proj.restart).replace(/[^0-9A-Za-z]/g, "") + "`\n";   // 見本の切り替えなどで変わる目印。ゲーム機はこれが変わると init をやり直す
     const body = [];
@@ -602,18 +603,31 @@ ovl : a aw b bw ?
         arts.push(`ART${i + 1}_${c + 1} : [${rows.map(r => "`" + r + "`").join(" , ")}]`);
         loads.push(`(ldart 0x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} ART${i + 1}_${c + 1} 0)`);
       }));
-      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (px # (@S${i + 1}X)) (py # (@S${i + 1}Y)) (arg0 # ${s.w}) (arg1 # ${s.h}) (src # (0x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (scale # (@S${i + 1}S)) (flip # (@S${i + 1}F)) (cmd # 6) 0\n\t0`));
+      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (0x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
       return "`スプライトの絵(. は透明、a〜p は 16 色)と状態`\n" + consts.join("\n") + "\n\n" + SPLIB + "\n" + arts.join("\n") + "\n\n"
         + `loadart : z ? ${seqOf([...loads, safe(`(ARTV # ${artHash})`)])}\nartchk : z ?\n\t(@ARTV) = ${artHash} : 0\n\tloadart 0\n\n` + draws.join("\n\n") + "\n\n";
     };
-    const initFn = () => `init : z ? ${seqOf([safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`(v${i + 1} # 0)`)), ...initParts])}`;
+    const initFn = () => `init : z ? ${seqOf([safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`($${VP(i)} # 0)`)), ...initParts])}`;
     const tickFn = () => `tick : z ? ${seqOf([...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit, ...tickParts, safe("(present 0)"), events.length ? "(chk 0)" : "(fin 0)"])}`;   // 出来事の帽子があれば、ゲーム機が出来事を読む(自分で drain しない)
     // 変数の番地(使われた順で増えるので、式の生成が済んだあとに並べる)
     const init = initFn(), tick = tickFn();
-    const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}\`\nv${i + 1} : ${"0x" + (VARS0 + 4 * i).toString(16).toUpperCase()}`).join("\n");
-    return src + "\n" + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + (consts ? consts + "\n\n" : "") + (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
+    // 変数の名前: 半角の英数字で、ほかの名前(部品・仮引数)と重ならなければ、ブロックの名前のまま。そうでなければ v1, v2, …(元の名前はコメントに書く)
+    const pre = src + "\n" + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs();
+    const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
+    const taken = new Set((pre + post).replace(/\uE000\d+\uE001/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
+    const names = [];
+    vars.forEach((n, i) => {
+      const ok = nm => !taken.has(nm) && !names.includes(nm) && !/^[ux][0-9a-f]*$/i.test(nm);
+      let id = /^[A-Za-z][A-Za-z0-9_]*$/.test(n) && ok(n) ? n : "v" + (i + 1);
+      while (!ok(id)) id += "_";
+      names.push(id);
+    });
+    const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0`).join("\n");
+    const carry = vars.length ? "`変数の名前(ソースを直して保存しても、値は引き継ぐ): " + names.join(" ") + "`\n" : "";
+    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]);
+    return {code: out, names};
   }
-  return {generate, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE};
+  return {generate, varNames, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE};
 })();
 if (typeof module !== "undefined") module.exports = GEN;
 </script>

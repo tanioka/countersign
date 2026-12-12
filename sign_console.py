@@ -99,6 +99,11 @@ class Console:
         rid = m.group(1) if m else None
         if self.env is not None and rid is not None and rid != self.rid: self.inited = False
         self.rid = rid
+        m = re.search(r"^`変数の名前\(ソースを直して保存しても、値は引き継ぐ\): ([^`]*)`", src, re.M)   # ブロックのページが書く、値を持つ名前の一覧
+        if m and self.env is not None:
+            for nm in m.group(1).split():
+                old = self.env.vars.get(nm)
+                if isinstance(old, int) and not isinstance(old, bool) and isinstance(env.vars.get(nm), int): env.vars[nm] = old   # 定義は初めの値(0)。直して保存しても、いまの値のまま続ける
         self.env, self.mtime, self.paused = env, mtime, False
         self.ignored = len(nodes) - len(defs)
         self.loads += 1
