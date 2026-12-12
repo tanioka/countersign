@@ -514,6 +514,16 @@ def ui():
                     check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
                     vals5, err5, _, _ = play(pj, frames=300, script="4000:md:1:5:5")
                     check("見本 watch: クリックで 0 に戻る", (vals5[0] < vals4[0], err5), (True, ""))
+            # 見本を切り替えると、ゲーム機が init をやり直せるよう、再起動の目印が変わる。ブロックの編集では変わらない
+            rid = lambda: json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))["restart"]
+            pg.select_option("#exSel", "catch"); pg.wait_for_timeout(1300); r1 = rid()
+            pg.select_option("#exSel", "ghost"); pg.wait_for_timeout(1300); r2 = rid()
+            check("画面: 見本を切り替えると再起動の目印が変わる", r1 != r2, True)
+            check("画面: 生成した Sign に再起動の目印が入る", f"`再起動: {r2}`" in gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))), True)
+            pg.fill("#palette .varbox input", "ぼう"); pg.click("#palette .varbox button"); pg.wait_for_timeout(400)
+            check("画面: ブロックを編集しても再起動の目印は変わらない", rid(), r2)
+            pg.click("#btnEx"); pg.wait_for_timeout(1300)
+            check("画面: 見本に戻すと再起動の目印が変わる", rid() != r2, True)
             pg.select_option("#exSel", "ball"); pg.wait_for_timeout(500)
             check("画面: ページにエラーがない", errs, [])
             b.close()
