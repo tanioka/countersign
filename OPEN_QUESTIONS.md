@@ -121,9 +121,9 @@
 
 なお、順序の比べの畳み `[>] 3 5`(strict は 5)は value_spec V6(点なしの比べは min・max)どおりで、問いではない。asm が合わせていないだけなので、`--asm --strict` では名指しで断っている(`strict_divergences` の 5 番目)。asm に min・max の畳みを入れれば合わせられる。
 
-## 2026-12-13 追記: 名前つきの変数への書き込み `$名前 # 値` が --strict で効かない(設計者へ)
-- 根拠(johnny-shaman/Sign 3d91c456〔2026-11-22〕の documents/ja-jp/impl): core/system_semantics.md 36〜40 行・56〜60 行は `$heap_ptr # next`(「heap_ptr 変数のアドレス($)を取得し、そこに next を書き込む」)、68 行は `$x # y` → `adr x0, x_addr; … str y, [x0]`。memory/memory_management.md 43 行は「変数へ書き込む場合は `$var # val` のように明示的にアドレスを取得する必要がある」。ただし例の変数は `heap_ptr` のような置き場を持つもので、`px : 0` のように値を名前に束縛しただけの物に当てはまるかは、明記が見つからない。
-- 設計者の実験コア(johnny-shaman/Sign main aec2e9e8 の experimental/core)は、`examples/demo-io.ts` で `p5 : 5` ⏎ `q : $p5` ⏎ `q # 7`(値の束縛 `p5` のアドレスを取り、そこへ書く)を例にし、`test/compile.test.ts` で `$inc # 5`(関数のアドレスは書き込み先ではない)を断る。値の束縛へ `$` でアドレスを取る読みは、この実験コアと合う。ただし書き込みの答えは V12(値の段では「まだ」)で、繰り返す書き込みの例は見つからない。
-- 既定のモードの処理系は、`px : 0` のあと `$px # (px + 2)` で px が 2 になる。`--strict` は `dollar-non-function`(`$` は関数だけを持ち上げる。alpha1 の R99・R100〔推論。設計者の答えではない〕)の警告を出し、この `$px` を `!_` にするので書き込みが起きない。実装はどちらも変えていない(仕様は設計者のもの)。
-- 問い: 名前に束縛した値(関数でない)の `$名前` は「束縛そのもののアドレス」か、「関数の持ち上げ」だけか。前者なら strict が `$px # 値` を通す必要がある。
-- 影響: ブロックで作るゲーム(sign_scratch.html)が出す Sign は、変数をこの形で書く(2026-12-13 から)。見本と実行例は既定のモードで書く決めなので、既定では動く。
+## 2026-12-13 追記: 値に束縛した名前への `$名前 # 値` — 仕様の二つの記述の食い違い(設計者へ)
+- **alpha1 の規則(coproduct_spec §4.7 R99、「92%(U・U〔答え〕・R)」。designer_questions_2026-11-21 の C6 は「答えあり」)**: `$` が受けるのは射(関数)だけで例外は無い。値の名前に当てた `$vs` は `!_`(dollar-non-function)。よって `px : 0` ⏎ `$px # 1` は書き込みが起きない。実装(`--strict`)はこのとおり。
+- **documents/ja-jp/impl の記述**: syntax/operator_table.md 32〜34 行は「`$名前付き識別子`(`$Red`、`$b`)は binding(変数)自体のアドレス。C++ の `&b`」(例は関数 `Red : _`)。core/system_semantics.md 36〜40・56〜60・68 行は `$heap_ptr # next`、memory/memory_management.md 43 行は「変数へ書き込む場合は `$var # val`」。設計者の実験コア(johnny-shaman/Sign main aec2e9e8 の experimental/core、examples/demo-io.ts)も `p5 : 5` ⏎ `q : $p5` ⏎ `q # 7` を例にする。
+- 二つは、値の束縛(関数でない名前)の `$名前` を「束縛のアドレス」と読むか「`!_`」と読むかで割れる。documents/ が上位で、alpha1 の R は推論を含む(R99 は答えを含む)ので、遅れの可能性を含めて問う。
+- **実装の今の扱い**: 実装は変えていない。ブロックのゲームが出す Sign は、`$名前 # 値` を使わず、仕様が確かに認める形(番地に付けた名前 `px : 0x200000`、`px # 値`、`@px`。設計者の experimental の `cell : 0x80010000` ⏎ `w : cell # …` と同じ形)で変数を書く。語幅は 8 バイトなので、番地は 8 バイトずつ離す。
+- 問い: 値の束縛に付ける `$名前` は何か(束縛のアドレスなら、`px : 0` ⏎ `$px # 1` が書ける形になる)。

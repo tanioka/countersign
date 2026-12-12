@@ -32,9 +32,12 @@ def proj(vars_, init=(), tick=(), ):
     return {"vars": list(vars_), "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": list(init)}, {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": list(tick)}]}
 
 def names_of(src):
-    """生成した Sign が値を持つ変数に付けた名前(proj["vars"] の並び)。"""
-    nm = re.search(r"^`変数の名前\(.*?\): ([^`]*)`", src, re.M)
-    return nm.group(1).split() if nm else []
+    """生成した Sign が変数の置き場に付けた名前(proj["vars"] の並び)。"""
+    return re.findall(r"^`変数 [^`]*`\n(\w+) : 0x[0-9A-F]+$", src, re.M)
+
+def vcell(i):
+    """i 番目の変数の置き場(8 バイトずつ)。"""
+    return 0x200000 + 8 * i
 
 def play(p, frames=1, script="", read=()):
     """生成して動かし、変数の値(vars の並び順)を返す。"""
@@ -46,8 +49,7 @@ def play(p, frames=1, script="", read=()):
     for _ in range(frames):
         if not con.frame(): break
         timer.write(4, 16)                                   # 仮想の時計を 1 こま分進める
-    names = names_of(src)
-    vals = [con.env.vars.get(n) for n in names[:len(p["vars"])]]
+    vals = [si.MEMORY.get(vcell(i)) for i in range(len(p["vars"]))]
     return vals, out.getvalue(), con, src
 
 def main():
@@ -64,12 +66,12 @@ def main():
     ]))
     check("式: 四則・割り算の 0・あまり・大小・絶対値・負の数", vals, [20, 0, 2, -3, 4, 9, -5, 0])
     check("式: 生成が ok(エラーなし)", err, "")
-    # --- 変数は名前つきの整数(`px : 0`、書き込みは `$px # 値`)。番地(0x2000..)は使わない ---
+    # --- 変数は、8 バイトずつ離した番地に付けた名前(仕様の書ける形。`$名前 # 値` は値の名前では !_ なので使わない) ---
     vp = proj(["px", "点", "x", "rect", "a b"], init=[SET("px", N(5)), SET("点", N(7)), SET("x", N(1))], tick=[{"t": "change", "v": "px", "e": V("点")}])
     vsrc = gen(vp); vn = names_of(vsrc)
     check("変数: 半角英数字の名前はそのまま(px)", vn[0], "px")
     check("変数: 日本語・部品の名前・仮引数の名前・空白入りは v1 のような別名(重ならない)", (vn[1:], len(set(vn))), (["v2", "v3", "v4", "v5"], 5))
-    check("変数: `名前 : 0` と `$名前 # 値` で書く(番地を使わない)", ("\npx : 0\n" in vsrc, "$px # (px + v2)" in vsrc, "0x200000" in vsrc, "(@px)" in vsrc), (True, True, False, False))
+    check("変数: 8 バイトずつ離した番地に名前を付ける(`px : 0x200000`、書くのは `px # 値`、読むのは `@px`)", ("\npx : 0x200000\n" in vsrc, "(px # ((@px) + (@v2)))" in vsrc, "\nv2 : 0x200008\n" in vsrc, "$px" in vsrc), (True, True, True, False))
     check("変数: 日本語の名前はコメントで元の名前を示す", "`変数 点(Sign の名前は v2)`" in vsrc, True)
     vals, err, con, src = play(vp, frames=3)
     check("変数: 動かして値が入る(px = 5 + 7×3, 点 = 7)", (vals[:2], err), ([26, 7], ""))
@@ -77,7 +79,7 @@ def main():
     IFB = {"t": "if", "c": CMP(">", V("px"), N(3)), "then": [SET("px", N(1)), {"t": "change", "v": "px", "e": N(2)}], "else": [SET("px", N(9))]}
     cp = proj(["px"], init=[SET("px", N(5))], tick=[{"t": "rect", "x": V("px"), "y": N(1), "w": N(2), "h": N(3), "c": {"t": "c", "v": "#ff0000"}}, IFB])
     csrc = gen(cp)
-    check("対応: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t ((rect px 1 2 3 0xFF0000) | 0)\n" in csrc, "`px を 5 にする`\n\t (($px # 5) | 0)\n" in csrc), (True, True))
+    check("対応: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t ((rect (@px) 1 2 3 0xFF0000) | 0)\n" in csrc, "`px を 5 にする`\n\t ((px # 5) | 0)\n" in csrc), (True, True))
     check("対応: もし のブロックは、文言・「そうなら」「そうでなければ」・中の文のコメントつき", all(x in csrc for x in ["`ブロック「もし px > 3 なら」`", "`  そうなら`", "`  そうでなければ`", "`px を 1 にする`", "`px を 2 ずつ変える`", "`px を 9 にする`"]), True)
     check("対応: tick の先頭に帽子のコメント。seqN は文の数", ("「毎こま」の帽子" in csrc, "tick : z ? seq4\n" in csrc), (True, True))
     vals, err, con, src = play(cp, frames=1)
@@ -267,7 +269,7 @@ def main():
     # 絵を直して保存 → 続きから動いたまま絵が変わる(init は走らない)
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn")
     base = sprj([SPR("a", ["e"])], init=[SS("a", 3, 3), SET("r", N(0))], tick=[BG, SD("a"), {"t": "change", "v": "r", "e": N(1)}], vars_=["r"])
-    open(path, "w", encoding="utf-8").write(gen(base)); rn = names_of(gen(base))[0]
+    open(path, "w", encoding="utf-8").write(gen(base)); rn = vcell(0)
     disp, timer, inp = sc.setup("null:96x96", True, ""); out = io.StringIO()
     con = sc.Console(path, 60, False, out); con.display, con.timer = disp, timer
     for _ in range(3): con.frame(); timer.write(4, 16)
@@ -275,7 +277,7 @@ def main():
     base["sprites"] = [SPR("a", ["h"])]
     open(path, "w", encoding="utf-8").write(gen(base)); os.utime(path, (time.time() + 5, time.time() + 5))
     for _ in range(3): con.frame(); timer.write(4, 16)
-    check("スプライト: 絵を直すと続きから変わる(変数 r は 0 に戻らない)", (before, disp.pix[3 * 96 + 3], con.env.vars.get(rn), out.getvalue().count("エラー")), (YEL, BLU, 6, 0))
+    check("スプライト: 絵を直すと続きから変わる(変数 r は 0 に戻らない)", (before, disp.pix[3 * 96 + 3], si.MEMORY.get(rn), out.getvalue().count("エラー")), (YEL, BLU, 6, 0))
     big = SPR("a", ["e" * 16] * 16)
     px, *_ = shot(sprj([big], init=[SS("a", 0, 0)], tick=[BG, SD("a")]))
     check("スプライト: 16×16 まで", (px(0, 0), px(15, 15), px(16, 16)), (YEL, YEL, 0))
@@ -301,14 +303,14 @@ def main():
     # 周期を直して保存 → 付け直される(変数は続きから)
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn")
     q = {"vars": ["r"], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "tick", "body": []}, TH("every", 100, inc("r"))]}
-    open(path, "w", encoding="utf-8").write(gen(q)); rn = names_of(gen(q))[0]
+    open(path, "w", encoding="utf-8").write(gen(q)); rn = vcell(0)
     disp, timer, inp = sc.setup("null:96x96", True, ""); out = io.StringIO()
     con = sc.Console(path, 60, False, out); con.display, con.timer = disp, timer
     for _ in range(20): con.frame(); timer.write(4, 16)
-    r1 = con.env.vars.get(rn)
+    r1 = si.MEMORY.get(rn)
     q["scripts"][1] = TH("every", 20, inc("r")); open(path, "w", encoding="utf-8").write(gen(q)); os.utime(path, (time.time() + 5, time.time() + 5))
     for _ in range(20): con.frame(); timer.write(4, 16)
-    r2 = con.env.vars.get(rn)
+    r2 = si.MEMORY.get(rn)
     check("時計: 周期を直して保存すると付け直される(r は戻らない)", (r1, r2 - r1 >= 14, out.getvalue().count("エラー")), (3, True, 0))
     tsrc = gen(q); open(path, "w", encoding="utf-8").write(tsrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=60)

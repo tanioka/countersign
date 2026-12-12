@@ -180,8 +180,8 @@ const GEN = (() => {
 
 \`このファイルの並び: 道具(画面・入力・乱数) → 変数 → ブロックの中身(blk…) → init → tick → 出来事の帽子\`
 \`読み方\`
-\`  名前 : 値         名前を決める(変数は 名前 : 0 のように、はじめの値を書く)\`
-\`  $名前 # 値        変数に値を入れる(@番地 は、番地の中身を読む)\`
+\`  名前 : 値         名前を決める(変数は 名前 : 0x200000 のように、置き場の番地に名前を付ける)\`
+\`  番地 # 値         番地へ値を書く(変数は、番地に付けた名前で 名前 # 値。@番地 は、番地の中身を読む)\`
 \`  seqN a b c …      a b c … を上から順に実行して、最後の値を返す(1 行に 1 つ書いて、ブロックの文言をコメントにしてある)\`
 \`  (文 | 0)          文の答えが無(!_)でも 0 にして、つぎの文へ進む\`
 \`  条件 : 値         条件が成り立てば値(行を上から見て、最初に成り立った行が答え)\`
@@ -356,7 +356,7 @@ ovl : a aw b bw ?
       switch (e.t) {
         case "n": return lit(e.v);
         case "c": return col(e.v);
-        case "v": return vn(e.v);
+        case "v": return `(@${vn(e.v)})`;
         case "op": {
           const a = ex(e.a), b = ex(e.b);
           if (e.o === "/") return `((${a} / ${b}) | 0)`;
@@ -539,8 +539,8 @@ ovl : a aw b bw ?
     const safe = s => `(${s} | 0)`;                                   // 単位 __ を引数に渡すと関数が死ぬので、どの文も 0 以上の値で返す
     function st(s) {                                                  // 1 つのブロック
       switch (s.t) {
-        case "set": return safe(`($${vn(s.v)} # ${ex(s.e)})`);
-        case "change": return safe(`($${vn(s.v)} # (${vn(s.v)} + ${ex(s.e)}))`);
+        case "set": return safe(`(${vn(s.v)} # ${ex(s.e)})`);
+        case "change": return safe(`(${vn(s.v)} # ((@${vn(s.v)}) + ${ex(s.e)}))`);
         case "clear": return safe(`(clear ${ex(s.c)})`);
         case "rect": return safe(`(rect ${ex(s.x)} ${ex(s.y)} ${ex(s.w)} ${ex(s.h)} ${ex(s.c)})`);
         case "line": return safe(`(line ${ex(s.x)} ${ex(s.y)} ${ex(s.x2)} ${ex(s.y2)} ${ex(s.c)})`);
@@ -598,7 +598,7 @@ ovl : a aw b bw ?
           const name = "blk" + (++nh);
           const bi = stl(s.body), inner = "blk" + (++nh);
           helpers.push(`\`ブロック「${lbl(T(s))}」の 1 回分の中身\`\n` + rowOf(`${inner} : z ? `, bi, "\t "));
-          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t(seq3 ($${vn(s.v)} # i) (${inner} 0) 0) : ${name} (i + 1)`);
+          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t(seq3 (${vn(s.v)} # i) (${inner} 0) 0) : ${name} (i + 1)`);
           return safe(`(${name} 0)`);
         }
         default: return "0";
@@ -707,7 +707,7 @@ ovl : a aw b bw ?
         + `loadart : z ? ${seqOf([...loads, safe(`(ARTV # ${artHash})`)])}\nartchk : z ?\n\t(@ARTV) = ${artHash} : 0\n\tloadart 0\n\n` + draws.join("\n\n") + "\n\n";
     };
     const initFn = () => {
-      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`($${VP(i)} # 0)`))];
+      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
       return "`「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`\n" + rowOf("init : z ? ", [{code: seqOf(setup), label: "準備(ブロックではありません)"}, ...initParts], "\t ");
     };
     const tickFn = () => {
@@ -729,8 +729,8 @@ ovl : a aw b bw ?
       while (!ok(id)) id += "_";
       names.push(id);
     });
-    const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0`).join("\n");
-    const carry = vars.length ? "`変数の名前(ソースを直して保存しても、値は引き継ぐ): " + names.join(" ") + "`\n" : "";
+    const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0x${(0x200000 + 8 * i).toString(16).toUpperCase()}`).join("\n");
+    const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
     const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]);
     return {code: out, names};
   }
