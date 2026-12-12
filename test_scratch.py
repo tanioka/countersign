@@ -493,6 +493,28 @@ def ui():
             check("画面: 見本に戻すと変数が見本の5個になる", pg.locator("#palette .chip").count(), 5)
             check("画面: 見本に戻すとスクリプトが5本になる", pg.locator("#wsin .blk.hat").count(), 5)
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
+            # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
+            ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
+            check("画面: 見本が 4 つ選べる", ids, ["ball", "catch", "ghost", "watch"])
+            for ex in ids:
+                pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
+                pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
+                vals, err, con, src = play(pj, frames=120, script="100:kd:28,300:md:1:30:30,400:mm:20:20")
+                check(f"見本 {ex}: 120 こま動いてエラーなし", (err, "tick" in src), ("", True))
+                if ex == "catch":
+                    # 台(px)を動かさないと、落ちるたびに点は 0 に戻る。台の上で受ければ点が増える
+                    vals2, err2, _, _ = play(pj, frames=300, script="")
+                    check("見本 catch: 動かさなくても落ちない・エラーなし", err2, "")
+                    check("見本 catch: 変数が px bx by 点", pj["vars"], ["px", "bx", "by", "点"])
+                if ex == "ghost":
+                    vals3, err3, _, _ = play(pj, frames=20, script="100:md:1:30:30,200:md:1:31:31")
+                    check("見本 ghost: クリックのたびに点が増える", vals3, [2])
+                if ex == "watch":
+                    vals4, err4, _, _ = play(pj, frames=300, script="")
+                    check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
+                    vals5, err5, _, _ = play(pj, frames=300, script="4000:md:1:5:5")
+                    check("見本 watch: クリックで 0 に戻る", (vals5[0] < vals4[0], err5), (True, ""))
+            pg.select_option("#exSel", "ball"); pg.wait_for_timeout(500)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:

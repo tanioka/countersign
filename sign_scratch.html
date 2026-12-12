@@ -115,6 +115,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
     <button class="btn" id="btnSn">.sn を保存</button>
     <button class="btn" id="btnJson">作品を保存</button>
     <button class="btn" id="btnLoad">作品を開く</button>
+    <select id="exSel" class="btn" aria-label="見本を選ぶ" title="見本を選ぶ(選ぶとその見本を開く)"></select>
     <button class="btn" id="btnEx">見本に戻す</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
@@ -737,6 +738,57 @@ function example() {
   };
 }
 const exampleClean = example;
+
+/* ---------- 見本のゲーム(「見本」の選びから開く) ---------- */
+const V = n => ({t: "v", v: n}), OPX = (o, a, b) => ({t: "op", o, a, b}), CMPX = (o, a, b) => ({t: "cmp", o, a, b});
+function exCatch() {                                                  // 落ちてくる四角を ← → の台でつかまえる
+  const hit = {t: "and", a: CMPX(">", OPX("+", V("bx"), N(8)), V("px")), b: CMPX("<", V("bx"), OPX("+", V("px"), N(16)))};
+  return {
+    vars: ["px", "bx", "by", "点"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [{t: "set", v: "px", e: N(40)}, {t: "set", v: "bx", e: {t: "rand", a: N(88)}}, {t: "set", v: "by", e: N(0)}, {t: "set", v: "点", e: N(0)}]},
+      {id: 2, x: 20, y: 190, hat: "tick", body: [
+        {t: "change", v: "by", e: N(2)},
+        {t: "if", c: CMPX(">=", V("by"), N(80)), then: [
+          {t: "if", c: hit, then: [{t: "change", v: "点", e: N(1)}], else: [{t: "set", v: "点", e: N(0)}]},
+          {t: "set", v: "by", e: N(0)}, {t: "set", v: "bx", e: {t: "rand", a: N(88)}}], else: []},
+        {t: "if", c: CMPX("<", V("px"), N(0)), then: [{t: "set", v: "px", e: N(0)}], else: []},
+        {t: "if", c: CMPX(">", V("px"), N(80)), then: [{t: "set", v: "px", e: N(80)}], else: []},
+        {t: "clear", c: C("#101830")},
+        {t: "rect", x: V("bx"), y: V("by"), w: N(8), h: N(8), c: C("#ffcc00")},
+        {t: "rect", x: V("px"), y: N(88), w: N(16), h: N(4), c: C("#ffffff")},
+        {t: "num", e: V("点"), x: N(2), y: N(2), c: C("#66ff99")}]},
+      {id: 3, x: 330, y: 20, hat: "key", k: "left", body: [{t: "change", v: "px", e: N(-6)}]},
+      {id: 4, x: 330, y: 110, hat: "key", k: "right", body: [{t: "change", v: "px", e: N(6)}]},
+    ], sprites: [], next: 5};
+}
+function exGhost() {                                                  // おばけがマウスについてくる。クリックで点が増えて見た目が変わる
+  return {
+    vars: ["点"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [{t: "set", v: "点", e: N(0)}]},
+      {id: 2, x: 20, y: 110, hat: "tick", body: [
+        {t: "clear", c: C("#203040")},
+        {t: "spset", s: "おばけ", x: OPX("-", {t: "mx"}, N(4)), y: OPX("-", {t: "my"}, N(4))},
+        {t: "spdraw", s: "おばけ"},
+        {t: "num", e: V("点"), x: N(2), y: N(2), c: C("#ffffff")}]},
+      {id: 3, x: 330, y: 20, hat: "click", body: [{t: "change", v: "点", e: N(1)}, {t: "spnext", s: "おばけ"}]},
+    ], sprites: [ghostSprite()], next: 4};
+}
+function exWatch() {                                                  // 1 秒ごとに数が増える。クリックで 0 に戻る
+  return {
+    vars: ["秒"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [{t: "set", v: "秒", e: N(0)}]},
+      {id: 2, x: 20, y: 110, hat: "tick", body: [
+        {t: "clear", c: C("#101830")},
+        {t: "num", e: V("秒"), x: N(40), y: N(30), c: C("#ffffff")},
+        {t: "rect", x: N(0), y: N(60), w: OPX("*", OPX("%", V("秒"), N(12)), N(8)), h: N(6), c: C("#66ccff")}]},
+      {id: 3, x: 330, y: 20, hat: "every", ms: N(1000), body: [{t: "change", v: "秒", e: N(1)}]},
+      {id: 4, x: 330, y: 110, hat: "click", body: [{t: "set", v: "秒", e: N(0)}]},
+    ], sprites: [], next: 5};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
@@ -1295,7 +1347,11 @@ $("#file").addEventListener("change", async e => {
   catch (er) { setStatus("開けませんでした: " + er.message, "bad"); }
   e.target.value = "";
 });
-$("#btnEx").addEventListener("click", () => { P = normalizeProject(exampleClean()); render(); schedule(); setStatus("見本に戻しました"); });
+const exSel = $("#exSel");
+EXAMPLES.forEach(([id, name]) => { const o = el("option", "", name); o.value = id; exSel.appendChild(o); });
+const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; P = normalizeProject(e[2]()); render(); schedule(); setStatus(msg + "(" + e[1] + ")"); };
+$("#btnEx").addEventListener("click", () => loadExample("見本に戻しました"));
+exSel.addEventListener("change", () => loadExample("見本を開きました"));
 
 (async function init() {
   let saved = null;
