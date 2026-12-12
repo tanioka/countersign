@@ -73,6 +73,16 @@ def main():
     write(DEMO + "\n")
     con.frame()
     check("--reinit は保存のたびに init を呼ぶ(位置が初めに戻る)", si.MEMORY.get(0x3000) <= 20 * 16 + 80, True)
+    # 再起動の目印(`再起動: ID`)が変わると、保存でも init をやり直す。変わらなければ続きから
+    write(DEMO + "\n`再起動: a1`\n")
+    con, out = make()
+    for _ in range(5): con.frame()
+    write(DEMO.replace("GRAV : 1", "GRAV : 0") + "\n`再起動: a1`\n")
+    con.frame()
+    check("再起動の目印が同じなら init はやり直さない", si.MEMORY.get(0x3000) > 20 * 16 + 80, True)
+    write(DEMO + "\n`再起動: b2`\n")
+    con.frame()
+    check("再起動の目印が変わると init をやり直す(位置が初めに戻る)", si.MEMORY.get(0x3000) <= 20 * 16 + 80, True)
     # 定義でない行は読まない
     write(DEMO + "\nX # 9999\n")
     con, out = make()

@@ -586,6 +586,7 @@ ovl : a aw b bw ?
     const events = evFns.filter(Boolean);
     const varInit = vars.map((_, i) => null);                         // (変数は使われた分が増えるので、最後に作る)
     let src = PRELUDE;
+    if (proj.restart) src += "\n`再起動: " + String(proj.restart).replace(/[^0-9A-Za-z]/g, "") + "`\n";   // 見本の切り替えなどで変わる目印。ゲーム機はこれが変わると init をやり直す
     const body = [];
     const artHash = hashOf(JSON.stringify(sprites.map(s => [s.w, s.h, s.costumes])));
     const spInit = sprites.length ? [...sprites.flatMap((_, i) => [`${"S" + (i + 1)}X`, `${"S" + (i + 1)}Y`, `${"S" + (i + 1)}S`, `${"S" + (i + 1)}F`, `${"S" + (i + 1)}C`, `${"S" + (i + 1)}H`]
@@ -796,7 +797,8 @@ function ghostSprite() {
     ["..eeee..", ".eeeeee.", "eebbebbe", "eebaebae", "eeeeeeee", "eeeeeeee", "ee.ee.ee", "e..ee..e"],
     ["..eeee..", ".eeeeee.", "eebbebbe", "eebaebae", "eeeeeeee", "eeeeeeee", ".ee..ee.", "ee....ee"]]};
 }
-function normalizeProject(p) { p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
+const newRestart = () => Date.now().toString(36);
+function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
 
 /* ---------- 描画(モデル → DOM) ---------- */
 const palette = $("#palette"), wsin = $("#wsin"), wsEl = $("#ws");
@@ -1343,13 +1345,13 @@ $("#btnJson").addEventListener("click", () => download("blocks_game.json", JSON.
 $("#btnLoad").addEventListener("click", () => $("#file").click());
 $("#file").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.scripts) || !Array.isArray(p.vars)) throw new Error("作品の形ではありません"); P = normalizeProject(p); render(); schedule(); setStatus("開きました: " + f.name, "ok"); }
+  try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.scripts) || !Array.isArray(p.vars)) throw new Error("作品の形ではありません"); P = normalizeProject(p); P.restart = newRestart(); render(); schedule(); setStatus("開きました: " + f.name, "ok"); }
   catch (er) { setStatus("開けませんでした: " + er.message, "bad"); }
   e.target.value = "";
 });
 const exSel = $("#exSel");
 EXAMPLES.forEach(([id, name]) => { const o = el("option", "", name); o.value = id; exSel.appendChild(o); });
-const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; P = normalizeProject(e[2]()); render(); schedule(); setStatus(msg + "(" + e[1] + ")"); };
+const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; P = normalizeProject(e[2]()); P.restart = newRestart(); render(); schedule(); setStatus(msg + "(" + e[1] + ")"); };
 $("#btnEx").addEventListener("click", () => loadExample("見本に戻しました"));
 exSel.addEventListener("change", () => loadExample("見本を開きました"));
 

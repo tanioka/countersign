@@ -39,7 +39,7 @@
   (tick の実行中に起きたら、そのこまで止めて、次に保存して直るまで待つ。状態は残る)。
   最初から壊れていたら、直して保存するまで待つ。
 """
-import os, sys, time
+import os, re, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_interp as si
@@ -55,6 +55,7 @@ class Console:
         self.env, self.mtime, self.paused, self.inited = None, None, False, False
         self.frames, self.loads, self.ignored, self.errors = 0, 0, 0, 0
         self.display = None
+        self.rid = None
         self.timer = None
         self.inp = None
         self.down = set()                                           # いま押されているキー(自動繰り返しを見分ける)
@@ -94,6 +95,10 @@ class Console:
             self.report(e)
             self.say("  → 前の定義のまま続けます。直して保存してください" if self.env else "  → 直して保存してください")
             return False
+        m = re.search(r"^`再起動: ([0-9A-Za-z]+)`", src, re.M)          # ブロックのページが見本を切り替えたときなどに変える目印。変わったら init をやり直す
+        rid = m.group(1) if m else None
+        if self.env is not None and rid is not None and rid != self.rid: self.inited = False
+        self.rid = rid
         self.env, self.mtime, self.paused = env, mtime, False
         self.ignored = len(nodes) - len(defs)
         self.loads += 1
