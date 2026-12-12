@@ -73,6 +73,23 @@ def main():
     check("変数: 日本語の名前はコメントで元の名前を示す", "`変数 点(Sign の名前は v2)`" in vsrc, True)
     vals, err, con, src = play(vp, frames=3)
     check("変数: 動かして値が入る(px = 5 + 7×3, 点 = 7)", (vals[:2], err), ([26, 7], ""))
+    # --- ブロックとの対応: 1 行に 1 つの文、前の行にブロックの文言のコメント ---
+    IFB = {"t": "if", "c": CMP(">", V("px"), N(3)), "then": [SET("px", N(1)), {"t": "change", "v": "px", "e": N(2)}], "else": [SET("px", N(9))]}
+    cp = proj(["px"], init=[SET("px", N(5))], tick=[{"t": "rect", "x": V("px"), "y": N(1), "w": N(2), "h": N(3), "c": {"t": "c", "v": "#ff0000"}}, IFB])
+    csrc = gen(cp)
+    check("対応: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t ((rect px 1 2 3 0xFF0000) | 0)\n" in csrc, "`px を 5 にする`\n\t (($px # 5) | 0)\n" in csrc), (True, True))
+    check("対応: もし のブロックは、文言・「そうなら」「そうでなければ」・中の文のコメントつき", all(x in csrc for x in ["`ブロック「もし px > 3 なら」`", "`  そうなら`", "`  そうでなければ`", "`px を 1 にする`", "`px を 2 ずつ変える`", "`px を 9 にする`"]), True)
+    check("対応: tick の先頭に帽子のコメント。seqN は文の数", ("「毎こま」の帽子" in csrc, "tick : z ? seq4\n" in csrc), (True, True))
+    vals, err, con, src = play(cp, frames=1)
+    check("対応: 動かしてもとの意味のまま(px=5>3 → 1 → 3)", (vals, err), ([3], ""))
+    many = proj(["px"], init=[], tick=[{"t": "change", "v": "px", "e": N(1)}] * 30)
+    vals, err, con, src = play(many, frames=1)
+    check("対応: 文が 30 個(seq26 を越える並び)も動く", (vals, err, "seq26 : a b c" in gen(many)), ([30], "", True))
+    big12 = proj(["px"], init=[], tick=[{"t": "change", "v": "px", "e": N(1)}] * 12)
+    vals, err, con, src = play(big12, frames=2)
+    check("対応: 文が 12 個(seq11・seq12 を足す)も動く", (vals, err, "seq12 : a b c" in gen(big12)), ([24], "", True))
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "c.sn"), "w", encoding="utf-8").write(csrc), os.path.join(d, "c.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60, input="")
+    check("対応: 生成した Sign は --strict でも構文エラーなし", "エラー" in r.stderr, False)
     # --- マウスの動きが続いても、クリックは押し出されない(動きは 1 つにまとめる) ---
     import sign_gfx as _g
     _i = _g.Input()
@@ -430,7 +447,7 @@ def ui():
             newhat.locator("select").select_option("space"); pg.wait_for_timeout(100)
             nb = newhat.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="ゲームをおわる").first, (nb["x"] + 14, nb["y"] + nb["height"] + 12), (10, 10))
-            check("画面: 帽子の下にブロックを積むと on_key に入る", "code = 32 :" in code() and "(QUIT # 1)" in code(), True)
+            check("画面: 帽子の下にブロックを積むと on_key に入る", "code = KEY_SPACE :" in code() and "KEY_SPACE : 32" in code() and "(QUIT # 1)" in code(), True)
             hn = pg.locator("#wsin .blk.hat").count()
             drag(pg.locator("#palette .blk.hat", has_text="ミリ秒ごと").first, (wb["x"] + wb["width"] - 140, wb["y"] + 330), (10, 10))
             check("画面: 「ミリ秒ごと」の帽子を置くと増える", pg.locator("#wsin .blk.hat").count(), hn + 1)
