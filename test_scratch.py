@@ -416,6 +416,9 @@ def ui():
             b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1500, "height": 1000})
             errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"http://127.0.0.1:{port}/scratch"); pg.wait_for_timeout(400)
+            cb = pg.evaluate("""() => [...document.querySelectorAll('#palette .cblk')].map(w => { const h = w.querySelector('.head'), f = w.querySelector('.foot'), r = w.querySelector('.arm'); const cs = e => getComputedStyle(e); return [h.textContent.trim(), cs(h).backgroundColor, cs(f).backgroundColor, cs(r).borderLeftColor]; })""")
+            check("画面: 棚の C 形のブロック(もし・くりかえし・各クローンについて)は、頭・腕・足が同じ色", [(n, h == f == r) for n, h, f, r in cb if "各クローン" in n or "もし" in n], [(n, True) for n, h, f, r in cb if "各クローン" in n or "もし" in n])
+            check("画面: 棚に「各クローンについて」がある", any("各クローン" in n for n, *_ in cb), True)
             check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (pg.inner_text("#code").rstrip("\n") + "\n"), True)
             code = lambda: pg.inner_text("#code")
             def drag(src, dst_xy, offset=(8, 8)):
