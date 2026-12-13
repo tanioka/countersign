@@ -182,8 +182,8 @@ const GEN = (() => {
 \`読み方\`
 \`  名前 : 値         名前を決める(変数は 名前 : 0x200000 のように、置き場の番地に名前を付ける)\`
 \`  番地 # 値         番地へ値を書く(変数は、番地に付けた名前で 名前 # 値。@番地 は、番地の中身を読む)\`
-\`  seqN a b c …      a b c … を上から順に実行して、最後の値を返す(1 行に 1 つ書いて、ブロックの文言をコメントにしてある)\`
-\`  (文 | 0)          文の答えが無(!_)でも 0 にして、つぎの文へ進む\`
+\`  条件の無い行だけの関数(手続き)   行を上から順に行い、最後の行の値を返す(tick・init など。1 行に 1 つのブロック)\`
+\`  seq2・seq3 …      道具の中で使う、式を順に評価して最後の値を返す関数\`
 \`  条件 : 値         条件が成り立てば値(行を上から見て、最初に成り立った行が答え)\`
 
 gfx : 0x9100000
@@ -522,21 +522,22 @@ ovl : a aw b bw ?
         default: return "";
       }
     };
-    // 文の並びは、1 行に 1 つの文(行の頭を TAB と空白にすると前の行の続き)。文ごとにブロックの文言のコメントを前の行に置く
-    let maxSeq = 10;
-    function stack(items, pad) {                                      // items: [{code, label}]。head は seqN(または 1 つだけの文)、body は続きの行
-      if (items.length === 0) return {head: "0", body: [], pre: []};
-      if (items.length === 1) return {head: items[0].code, body: [], pre: items[0].label ? ["`" + lbl(items[0].label) + "`"] : []};
-      let its = items;
-      if (its.length > 26) its = [...items.slice(0, 25), {code: seqOf(items.slice(25).map(i => i.code)), label: items.slice(25).map(i => i.label).filter(Boolean).join("、")}];
-      maxSeq = Math.max(maxSeq, its.length);
-      const body = [];
-      its.forEach(i => { if (i.label) body.push("`" + lbl(i.label) + "`"); body.push(pad + i.code); });
-      return {head: "seq" + its.length, body, pre: []};
+    // 文の並びは、条件の無い行だけの関数(手続き、R76)に書く: 行を上から順に行い、最後の行の値を返す。文ごとにブロックの文言のコメントを前の行(行頭)に置く
+    const uw = new Map(), multi = new Map();                          // safe の中身 / 2 行になる文の行
+    const bare = c => uw.has(c) ? uw.get(c) : c;                      // 行にするときは、値を 0 にする `| 0` を外す
+    const rowsFor = c => multi.get(c) || [bare(c)];
+    const label = t => "`" + lbl(t) + "`";
+    const procRows = (items, pad = "\t") => items.length ? items.flatMap(i => [...(i.label ? [label(i.label)] : []), ...rowsFor(i.code).map(r => pad + r)]) : [pad + "0"];
+    const procDef = (head, items) => [head, ...procRows(items)].join("\n");
+    function branchTo(name, items, why, par) {                             // 枝の行の値: 文が 1 つならその文。複数なら、手続きに分けて呼ぶ
+      const rows = items.flatMap(i => rowsFor(i.code));
+      if (rows.length === 0) return {pre: [], value: "0"};
+      if (rows.length === 1) return {pre: items.filter(i => i.label).slice(0, 1).map(i => label(i.label)), value: rows[0]};
+      helpers.push((why ? label(why) + "\n" : "") + procDef(`${name} : ${par || "z"} ?`, items));
+      return {pre: [], value: `${name} ${par || "0"}`};
     }
-    const rowOf = (lead, items, pad) => { const k = stack(items, pad); return [...k.pre, lead + k.head, ...k.body].join("\n"); };   // lead: 「tick : z ? 」「\t条件 : 」「\t」
     const stl = list => (list || []).map(b => ({code: st(b), label: T(b)}));
-    const safe = s => `(${s} | 0)`;                                   // 単位 __ を引数に渡すと関数が死ぬので、どの文も 0 以上の値で返す
+    const safe = s => { const r = `(${s} | 0)`; uw.set(r, s); return r; };                                   // 単位 __ を引数に渡すと関数が死ぬので、どの文も 0 以上の値で返す
     function st(s) {                                                  // 1 つのブロック
       switch (s.t) {
         case "set": return safe(`(${vn(s.v)} # ${ex(s.e)})`);
@@ -566,7 +567,8 @@ ovl : a aw b bw ?
           fdepth++; ctx.push({i, cell});
           const bodyItems = stl(s.body);
           ctx.pop(); fdepth--;
-          helpers.push(`\`ブロック「${lbl(T(s))}」の中身(いる枠だけ)\`\n${inner} : z ?\n` + rowOf(`\t(${cfld(i, FA, `(@${cell})`)} = 1) : `, bodyItems, "\t\t ") + "\n\t0");
+          const bt = branchTo(inner + "_body", bodyItems, `ブロック「${T(s)}」の中身`);
+          helpers.push(`\`ブロック「${lbl(T(s))}」の中身(いる枠だけ)\`\n${inner} : z ?\n` + [...bt.pre, `\t(${cfld(i, FA, `(@${cell})`)} = 1) : ${bt.value}`, "\t0"].join("\n"));
           helpers.push(`${name} : i ?\n\t(i >= ${CLN}) : 0\n\t(seq3 ((${cell} # i) | 0) (${inner} 0) 0) : ${name} (i + 1)`);
           return safe(`(${name} 0)`);
         }
@@ -577,12 +579,13 @@ ovl : a aw b bw ?
           if (s.t === "cldel") return w(FA, 0);
           if (s.t === "cldraw") return safe(`(cldraw${c.i + 1} ${sl})`);
           if (s.t === "clnext") return w(FC, `((${cfld(c.i, FC, sl)} + 1) % ${lay[c.i].n})`);
-          if (s.t === "clset") return seqOf([w(FX, ex(s.x)), w(FY, ex(s.y))]);
-          return seqOf([w(FX, `(${cfld(c.i, FX, sl)} + ${ex(s.x)})`), w(FY, `(${cfld(c.i, FY, sl)} + ${ex(s.y)})`)]);
+          const two = ps => { const r = seqOf(ps); multi.set(r, ps.map(bare)); return r; };
+          if (s.t === "clset") return two([w(FX, ex(s.x)), w(FY, ex(s.y))]);
+          return two([w(FX, `(${cfld(c.i, FX, sl)} + ${ex(s.x)})`), w(FY, `(${cfld(c.i, FY, sl)} + ${ex(s.y)})`)]);
         }
         case "spdraw": return sprites.length ? safe(`(sdraw${spi(s.s) + 1} 0)`) : "0";
-        case "spset": return sprites.length ? seqOf([safe(`(${SP(s.s, "X")} # ${ex(s.x)})`), safe(`(${SP(s.s, "Y")} # ${ex(s.y)})`)]) : "0";
-        case "spmove": return sprites.length ? seqOf([safe(`(${SP(s.s, "X")} # ((@${SP(s.s, "X")}) + ${ex(s.x)}))`), safe(`(${SP(s.s, "Y")} # ((@${SP(s.s, "Y")}) + ${ex(s.y)}))`)]) : "0";
+        case "spset": { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ${ex(s.x)})`), safe(`(${SP(s.s, "Y")} # ${ex(s.y)})`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
+        case "spmove": { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ((@${SP(s.s, "X")}) + ${ex(s.x)}))`), safe(`(${SP(s.s, "Y")} # ((@${SP(s.s, "Y")}) + ${ex(s.y)}))`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
         case "spscale": return sprites.length ? safe(`(${SP(s.s, "S")} # (mx2 1 (mn2 ${MAXSIDE} ${ex(s.e)})))`) : "0";
         case "spflip": return sprites.length ? safe(`(${SP(s.s, "F")} # ${Math.max(0, Math.min(3, Math.trunc(Number(s.f)) || 0))})`) : "0";
         case "spcost": return sprites.length ? safe(`(${SP(s.s, "C")} # (mx2 0 (${ex(s.e)} - 1)))`) : "0";
@@ -591,14 +594,15 @@ ovl : a aw b bw ?
         case "if": {
           const name = "blk" + (++nh);
           const ti = stl(s.then), ei = stl(s.else);
-          helpers.push(`\`ブロック「${lbl(T(s))}」\`\n${name} : z ?\n\`  そうなら\`\n` + rowOf(`\t${cond(s.c)} : `, ti, "\t\t ") + "\n" + (ei.length ? "`  そうでなければ`\n" : "`  そうでなければ(何もしない)`\n") + rowOf("\t", ei, "\t "));
+          const tb = branchTo(name + "_then", ti, `ブロック「${T(s)}」の「そうなら」`), eb = branchTo(name + "_else", ei, `ブロック「${T(s)}」の「そうでなければ」`);
+          helpers.push([label(`ブロック「${T(s)}」`), `${name} : z ?`, label("  そうなら"), ...tb.pre, `\t${cond(s.c)} : ${tb.value}`, label(ei.length ? "  そうでなければ" : "  そうでなければ(何もしない)"), ...eb.pre, `\t${eb.value}`].join("\n"));
           return safe(`(${name} 0)`);
         }
         case "for": {
           const name = "blk" + (++nh);
-          const bi = stl(s.body), inner = "blk" + (++nh);
-          helpers.push(`\`ブロック「${lbl(T(s))}」の 1 回分の中身\`\n` + rowOf(`${inner} : z ? `, bi, "\t "));
-          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t(seq3 (${vn(s.v)} # i) (${inner} 0) 0) : ${name} (i + 1)`);
+          const bi = stl(s.body), step = name + "_step";
+          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t${step} i`);
+          helpers.push(procDef(`${step} : i ?`, [{code: `(${vn(s.v)} # i)`, label: `${s.v} を i にする`}, ...bi, {code: `(${name} (i + 1))`, label: "つぎの i へ(くり返し)"}]));
           return safe(`(${name} 0)`);
         }
         default: return "0";
@@ -612,7 +616,10 @@ ovl : a aw b bw ?
     const keyFn = (hat, name) => {                                     // キーの帽子: 押されたキーごとの行
       const ks = [...new Set((proj.scripts || []).filter(s => s.hat === hat).map(s => s.k || "left"))];
       if (!ks.length) return null;
-      return `${name} : code ?\n` + ks.map(k => `\`キー「${KN[k] || k}」が${hat === "key" ? "押された" : "離された"}とき\`\n` + rowOf(`\tcode = ${kn(k)} : `, [...hats(hat, k), chkItem], "\t\t ")).join("\n") + "\n\t0";
+      return `${name} : code ?\n` + ks.map(k => {
+        const b = branchTo(`${name}_${String(k).replace(/\W/g, "_")}`, [...hats(hat, k), chkItem], `キー「${KN[k] || k}」が${hat === "key" ? "押された" : "離された"}ときの中身`);
+        return [label(`キー「${KN[k] || k}」が${hat === "key" ? "押された" : "離された"}とき`), ...b.pre, `\tcode = ${kn(k)} : ${b.value}`].join("\n");
+      }).join("\n") + "\n\t0";
     };
     const evFns = [keyFn("key", "on_key"), keyFn("keyup", "on_keyup")];
     const clickParts = hats("click"), mouseParts = hats("mouse"), relParts = [];
@@ -622,26 +629,31 @@ ovl : a aw b bw ?
     const useBtn = hasClick || /"t":"mb"/.test(pj);
     if (useBtn) {
       const track = [{code: safe("(MB # b)"), label: "押したボタンの番号(1 左・2 中・3 右)を MB に覚える"}];
-      if (hasClick) evFns.push(`on_click : x y b ?\n\`「クリックされたとき」の帽子。左ボタン(b = 1)だけ\`\n` + rowOf("\tb = 1 : ", [...track, ...clickParts, chkItem], "\t\t ") + "\n" + rowOf("\t", [...track, {code: "0", label: ""}], "\t "));   // 帽子は左ボタン(1)だけ。右(3)・中(2)ではボタンを覚えるだけ
-      else evFns.push(`on_click : x y b ?\n` + rowOf("\t", [...track, {code: "0", label: ""}], "\t "));
-      evFns.push(`on_release : x y b ?\n` + rowOf("\t", [{code: safe("(MB # 0)"), label: "ボタンを離したので MB を 0 にする"}, {code: "0", label: ""}], "\t "));
+      const dflt = [label(track[0].label), `\t${bare(track[0].code)}`];
+      if (hasClick) { const b = branchTo("on_click_body", [...track, ...clickParts, chkItem], "「クリックされたとき」の中身", "b"); evFns.push([`on_click : x y b ?`, label("「クリックされたとき」の帽子。左ボタン(b = 1)だけ"), ...b.pre, `\tb = 1 : ${b.value}`, ...dflt].join("\n")); }   // 帽子は左ボタン(1)だけ。右(3)・中(2)ではボタンを覚えるだけ
+      else evFns.push(procDef("on_click : x y b ?", track));
+      evFns.push(procDef("on_release : x y b ?", [{code: safe("(MB # 0)"), label: "ボタンを離したので MB を 0 にする"}]));
     }
-    if (hasMouse) evFns.push(`\`「マウスが動いたとき」の帽子\`\non_mouse : x y ?\n` + rowOf("\t", [...mouseParts, chkItem], "\t "));   // 動くたびに呼ばれるので、帽子があるときだけ
+    if (hasMouse) evFns.push(label("「マウスが動いたとき」の帽子") + "\n" + procDef("on_mouse : x y ?", [...mouseParts, chkItem]));   // 動くたびに呼ばれるので、帽子があるときだけ
     // 時計のアラーム: 「n ミリ秒ごと」「はじまって n ミリ秒後」の帽子。番号は上から 1, 2, …。設定のハッシュが変わると、次のこまで取り消して付け直す
     const timerHats = (proj.scripts || []).filter(s => s.hat === "every" || s.hat === "after").sort(byY).slice(0, 16);
     const tmMs = s => Math.max(s.hat === "every" ? 1 : 0, Math.trunc(Number(s.ms && s.ms.v)) || 0);
     const tmHash = hashOf(JSON.stringify(timerHats.map(s => [s.hat, tmMs(s)])));
-    if (timerHats.length) evFns.push(`on_timer : id ?\n` + timerHats.map((s, i) => `\`${s.hat === "every" ? `${X(s.ms, true)} ミリ秒ごと` : `はじまって ${X(s.ms, true)} ミリ秒後(1 回)`}\`\n` + rowOf(`\tid = ${i + 1} : `, [...stl(s.body), chkItem], "\t\t ")).join("\n") + "\n\t0");
+
+    if (timerHats.length) evFns.push(`on_timer : id ?\n` + timerHats.map((s, i) => {
+      const b = branchTo(`on_timer_${i + 1}`, [...stl(s.body), chkItem], `${s.hat === "every" ? `${X(s.ms, true)} ミリ秒ごと` : `はじまって ${X(s.ms, true)} ミリ秒後(1 回)`}の中身`);
+      return [label(s.hat === "every" ? `${X(s.ms, true)} ミリ秒ごと` : `はじまって ${X(s.ms, true)} ミリ秒後(1 回)`), ...b.pre, `\tid = ${i + 1} : ${b.value}`].join("\n");
+    }).join("\n") + "\n\t0");
     const tmInit = timerHats.length ? [safe("(tmchk 0)")] : [];
     const tmDefs = () => !timerHats.length ? "" : "`時計のアラーム`\n" + `tmreg : z ? ${seqOf([...Array.from({length: 16}, (_, k) => safe(`(tmcancel # ${k + 1})`)),
         ...timerHats.flatMap((s, i) => [safe(`(tmid # ${i + 1})`), safe(`(${s.hat === "every" ? "tmevery" : "tmafter"} # ${tmMs(s)})`)]), safe(`(TMV # ${tmHash})`)])}\ntmchk : z ?\n\t(@TMV) = ${tmHash} : 0\n\ttmreg 0\n\n`;
     // クローン: 「クローンができたとき」の帽子(中では「このクローン」= 作られた枠。番地 CK3 に枠の番号を入れて走らせる)
     const cloneHatBodies = sprites.map((_, i) => {
       const hs = (proj.scripts || []).filter(s => s.hat === "onclone" && spi(s.s) === i).sort(byY);
-      if (!hs.length) return "0";
+      if (!hs.length) return null;
       ctx.push({i, cell: "CK3"});
-      const body = seqOf([...hs.flatMap(h => (h.body || []).map(st)), "0"]);
-      ctx.pop(); return body;
+      const items = stl(hs.flatMap(h => h.body || []));
+      ctx.pop(); return items;
     });
     const clDefs = () => {
       if (!usedClone || !sprites.length) return "";
@@ -651,7 +663,7 @@ ovl : a aw b bw ?
         const n = i + 1, f = (g, k) => cfld(i, g, k);
         out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (g_x # ${f(FX, "k")}) (g_y # ${f(FY, "k")}) (g_arg0 # ${sp.w}) (g_arg1 # ${sp.h}) (g_src # (${hx(lay[i].base)} + ((${f(FC, "k")} % ${lay[i].n}) * ${4 * sp.w * sp.h}))) (g_scale # ${f(FS, "k")}) (g_flip # ${f(FF, "k")}) (g_cmd # 6) 0\n\t0`);
         out.push(`clfree${n} : k ?\n\tk >= ${CLN} : 0 - 1\n\t${f(FA, "k")} = 1 : clfree${n} (k + 1)\n\tk`);
-        out.push(`clhat${n} : z ? ${cloneHatBodies[i]}`);
+        out.push((cloneHatBodies[i] ? label("「クローンができたとき」の帽子(このクローンは、作られた枠)") + "\n" : "") + (cloneHatBodies[i] ? procDef(`clhat${n} : z ?`, cloneHatBodies[i]) : `clhat${n} : z ? 0`));
         out.push(`clmk${n} : x y k o ?\n\tk < 0 : 0\n\t${seqOf([safe(`(${cadr(i, FX, "k")} # x)`), safe(`(${cadr(i, FY, "k")} # y)`), safe(`(${cadr(i, FS, "k")} # (@S${n}S))`), safe(`(${cadr(i, FF, "k")} # (@S${n}F))`),
           safe(`(${cadr(i, FC, "k")} # (@S${n}C))`), safe(`(${cadr(i, FH, "k")} # 1)`), safe(`(${cadr(i, FA, "k")} # 1)`), safe("(CK3 # k)"), `(clhat${n} 0)`, safe("(CK3 # o)")])}`);
         out.push(`clmake${n} : x y ? clmk${n} x y (clfree${n} 0) (@CK3)`);
@@ -665,7 +677,8 @@ ovl : a aw b bw ?
     const mhDefs = msgHats.map((s, i) => {
       const M = mi(s.m), k = sprites.findIndex(x => x.name === s.me) + 1;
       const c = k ? `(((v / 32) = ${M}) & (((v % 32) = 0) | ((v % 32) = ${k})))` : `((v / 32) = ${M})`;
-      return `\`メッセージ「${lbl(s.m)}」を${k ? lbl(s.me) + "が" : ""}受け取ったとき\`\nmh${i + 1} : v ?\n` + rowOf(`\t${c} : `, [...stl(s.body), {code: "0", label: ""}], "\t\t ") + "\n\t0";
+      const b = branchTo(`mh${i + 1}_body`, [...stl(s.body), {code: "0", label: ""}], `メッセージ「${s.m}」を受け取ったときの中身`);
+      return [label(`メッセージ「${s.m}」を${k ? s.me + "が" : ""}受け取ったとき`), `mh${i + 1} : v ?`, ...b.pre, `\t${c} : ${b.value}`, "\t0"].join("\n");
     });
     const msgOn = () => usedSend || msgHats.length > 0;
     const msgDefs = () => !msgOn() ? "" : "`メッセージ(送った物は待ち行列に入り、次のこまの頭に受け取る帽子が走る。64 個まで)`\n" + [
@@ -708,18 +721,17 @@ ovl : a aw b bw ?
     };
     const initFn = () => {
       const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
-      return "`「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`\n" + rowOf("init : z ? ", [{code: seqOf(setup), label: "準備(ブロックではありません)"}, ...initParts], "\t ");
+      return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : ""})), ...initParts]);
     };
     const tickFn = () => {
       const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit];
-      return "`「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`\n" + rowOf("tick : z ? ", [...(pre.length ? [{code: seqOf(pre), label: "準備(メッセージ・スプライトの絵・時計。ブロックではありません)"}] : []), ...tickParts, {code: safe("(present 0)"), label: "画面に出す(毎こまの終わり)"}, events.length ? chkItem : {code: "(fin 0)", label: "ゲームをおわるか確かめて、たまった出来事を捨てる"}], "\t ");   // 出来事の帽子があれば、ゲーム機が出来事を読む(自分で drain しない)
+      return label("「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する") + "\n" + procDef("tick : z ?", [...pre.map((c, k) => ({code: c, label: k === 0 ? "準備(メッセージ・スプライトの絵・時計。ブロックではありません)" : ""})), ...tickParts, {code: safe("(present 0)"), label: "画面に出す(毎こまの終わり)"}, events.length ? chkItem : {code: "(fin 0)", label: "ゲームをおわるか確かめて、たまった出来事を捨てる"}]);   // 出来事の帽子があれば、ゲーム機が出来事を読む(自分で drain しない)
     };
     // 変数の番地(使われた順で増えるので、式の生成が済んだあとに並べる)
     const init = initFn(), tick = tickFn();
     // 変数の名前: 半角の英数字で、ほかの名前(部品・仮引数)と重ならなければ、ブロックの名前のまま。そうでなければ v1, v2, …(元の名前はコメントに書く)
-    const seqMore = maxSeq > 10 ? "`文が多い並びのための seq(最後の値を返す)`\n" + Array.from({length: maxSeq - 10}, (_, k) => { const n = 11 + k, ps = "abcdefghijklmnopqrstuvwxyz".slice(0, n).split(""); return `seq${n} : ${ps.join(" ")} ? ${ps[n - 1]}`; }).join("\n") + "\n\n" : "";
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
-    const pre = src + "\n" + seqMore + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs();
+    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs();
     const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
     const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
     const names = [];
