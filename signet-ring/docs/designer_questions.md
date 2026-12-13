@@ -552,6 +552,24 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 - 【実装】の今: 既定のモードは読む。`--strict` は definition-end-blank-line(いちばん外の定義が字下げのブロックで終わったら空行)で止まる。
 - 問い: この空行は Sign の決まりか(`--strict` の検査を残すか)。experimental の例が空行なしで書かれているのは、決まりが変わった・緩んだのか。
 
+## N38 並びの読みが experimental と documents/ で違う(2026-12-13、Sign d67433a7、experimental/core の evaluate.ts)
+
+N35・N36 を入れて、設計者の selfhost(Sign による Sign コンパイラ)の 7 本がこちらのインタープリタで読み込めるようになった。そこで main.sn に prog1.sn の原文(符号の列)を `src` として渡して `bytes` を走らせたが、字句解析の答え `lexed` の形が崩れ(`[[[[…0]]]]`)、`bytes` は `!_` になった。selfhost は cons のセル(`[[x, y], …]`)と `push : [~acc] x ? acc [x]`(「相手を括りで渡すと、列でも1要素のまま残る」)に頼っていて、並びの読みが documents/ と違う。設計者の experimental/core の evaluate.ts(evaluateProgram)と、こちら(documents/ の list_model.md §2.2 に従う)を同じ式で比べた。
+
+| 式 | experimental/core | こちら(documents/ list_model.md §2.2) |
+| --- | --- | --- |
+| `[1 2] [3 4]` | `[1 2] [3 4]`(括りは要素 1 つ) | `[1, 2, 3, 4]`(§2.2「同じ階どうしは平らに繋がる」の例そのもの) |
+| `m [5 6]`(`m : 1 2 , 3 4`) | `[1 2] [3 4] [5 6]` | `[[1, 2], [3, 4], [5, 6]]`(§2.2 の表と同じ) |
+| `m 5 6` | `[1 2] [3 4] 5 6`(数は上げない) | `[[1, 2], [3, 4], [5], [6]]`(§2.2 の表: 5・6 は長さ 1 の行に揃う) |
+| `[x] y`(`x : [1 2]`・`y : [3 4]`) | `[1 2] 3 4` | `[1, 2, 3, 4]`(`[x] ≅ x`) |
+| `(a , 99) ' 1`(`a : [10 20 30]`) | `99` | `[99]`(行に揃えた長さ 1 の器) |
+| `((a , 99) ' 1) + 10` | `109` | `!_`(実行時の長さ 1 の器と数) |
+| `f 5`(`f : [~xs] ? xs`) | `5` | `[5]` |
+
+- documents/ の list\_model.md §2.2 は「括りは内を解いて外す(`[x] ≅ x`)」「括らない項は全部、いちばん深い項の階に揃えてから左から積む」「同じ階どうしは平らに繋がる(`[1 2] [3 4] = 1 2 3 4`)」。experimental は、括った項を 1 つの要素として残し、浅い項を上げない。
+- 【実装】の今: documents/ に従う(変えていない)。selfhost の prog4 の `fst2 (a , 99)`(109)・prog5 の `un bb`(10)が設計者の試験と違うのも、この差による(N35 に書いた)。
+- 問い: 並びの読みは experimental の読み(括りは要素 1 つ・上げない)に変わったのか(documents/ の遅れか)。変わったなら、list\_model.md §2.2 の表・`[x] ≅ x`・階の揃えはどうなるか。変わっていないなら、selfhost の `push`・cons のセルの書き方は documents/ の読みでは別の値になる。
+
 ## 設計者に渡す問いの一覧(2026-12-04 夜の時点で開いている物)
 
 上の節までで閉じた問いは除いた。番号の節に、例・【実装】の今・見た所がある。
@@ -581,5 +599,6 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 | N35 | 入れ子の仮引数 `[[x y] z] ?`(experimental の prog4・prog5)は Sign の形か | 【実装だけ】で読む(2026-12-13、experimental/core の読みに合わせた) |
 | N36 | 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と公開の印 `#foo:`(experimental の prog6)は Sign の形か | 撒き `名前@~` を【実装だけ】で読む(隣の `名前.sn`。2026-12-13)。引き・持つは止める |
 | N37 | 字下げのブロックで終わる定義の後の空行は決まりか(experimental の例は空行なし) | `--strict` は空行が無いと止まる |
+| N38 | 並びの読み: experimental は括りを要素 1 つに残し浅い項を上げない(`[1 2] [3 4]` は 2 要素)。documents/ list_model.md §2.2 は平らに繋ぐ(4 要素)。どちらが今の Sign か | documents/ に従う |
 
 文書の直しだけを頼む物(答えは条文から出た): 文字列の比べ(categorical\_truth.md §7.2 の表)、N15(type\_system.md §2)、N21(operator\_table.md 332 行・type\_system.md 1822 行)、N22・N28(function\_guide.md 359 行)、N26(list\_model.md 264 行)、N29・N30(reference.md 1132 行ほか)、N32 の後半(list\_model.md 178 行の `|[1 ~ 1000000]|`)、遅れの一覧(spec\_lag\_list.md)。
