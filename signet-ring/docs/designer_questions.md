@@ -543,7 +543,8 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 ### N36 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と、公開の印 `#foo:`
 - 例: prog6.sn(`Foo@~` で撒く、`bar : foo @ Foo@` で 1 つ引く、`lib : Foo@` で持つ、`lib ' 1`)、prog6-foo.sn(`#foo: x?` ⏎ `x + 1`、`#answer: base + 2`。`#` の無い `secret` は公開しない)。試験(selfhost.test.ts)は名前 `Foo` に源を結びつけて渡している。
 - documents/: 取り込みは文字列の道筋 `` `path`@~ ``(impl/build/entry_point.md・build_system.md・syntax/grammar.pegjs)だけ。名前のパッケージ・`#` の公開の印・`foo @ Foo@`・`Foo@` を値として持つ形は見当たらない。
-- 【実装】の今: インタープリタは `Foo@` を標準ライブラリの取り込みとして「未実装」で止まる。コンパイラは「取り込むファイル名が字面でない形」で断る。
+- 【実装】の今: 2026-12-13 に、撒き `名前@~` だけを documents/ を待たずにインタープリタ・コンパイラへ入れた(利用者の決め。【実装だけ】)。名前は、取り込む側のファイルの隣の `名前.sn` に結びつける(selfhost の `tools@~` は tools.sn。設計者の試験は名前と源を手で渡している)。撒くのは、文字列の道筋の取り込みと同じく `#` の公開の定義だけ(公開の関数が使う公開でない定義は、関数の中から見える)。引き `foo @ Foo@`・持つ `lib : Foo@` は、experimental/core でも今は止める形(「a package is used by the @~ spread only, for now」)なので、入れていない(処理系はその旨を知らせて止まる)。これで設計者の selfhost の 7 本(main.sn まで)が読み込める。
+- experimental との違い(【実装】の今のまま): 取り込みと取り込む側の定義の同名は、こちらは P2(設計者の答え 2026-11-25)で両方使わず `!_`、experimental/core は取り込む側が勝つ。公開の定義が使う公開でない定義(prog6-foo の `base`)を、experimental/core は取り込む側にも定義として撒く(撒く集まりは公開の定義と、それが引く名前の閉包)。こちらは撒かない(公開の関数の中からだけ見える)。
 - 問い: 名前のパッケージは Sign の形か。名前とファイル(源)の結びつけ方、`#` の無い定義は外から見えないのか、`Foo@` を値として持った時の `lib ' 1` の並び(定義の順か、公開した物だけか)。
 
 ### N37 字下げのブロックで終わる定義の後の空行
@@ -578,7 +579,7 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 | N33 | 比べの点なし `[>] 3 100` は中置の連鎖比較(`!_`)か、R31 の max(`100`)か | R31 の min・max |
 | N34 | 中置の比べが成り立った時、左辺が 0・1 なら右辺か(documents: 値で決める、alpha1 V6: いつも左、experimental/core: 字面の単位の形だけ右) | alpha1 V6(いつも左) |
 | N35 | 入れ子の仮引数 `[[x y] z] ?`(experimental の prog4・prog5)は Sign の形か | 【実装だけ】で読む(2026-12-13、experimental/core の読みに合わせた) |
-| N36 | 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と公開の印 `#foo:`(experimental の prog6)は Sign の形か | 文字列の道筋の取り込みだけ |
+| N36 | 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と公開の印 `#foo:`(experimental の prog6)は Sign の形か | 撒き `名前@~` を【実装だけ】で読む(隣の `名前.sn`。2026-12-13)。引き・持つは止める |
 | N37 | 字下げのブロックで終わる定義の後の空行は決まりか(experimental の例は空行なし) | `--strict` は空行が無いと止まる |
 
 文書の直しだけを頼む物(答えは条文から出た): 文字列の比べ(categorical\_truth.md §7.2 の表)、N15(type\_system.md §2)、N21(operator\_table.md 332 行・type\_system.md 1822 行)、N22・N28(function\_guide.md 359 行)、N26(list\_model.md 264 行)、N29・N30(reference.md 1132 行ほか)、N32 の後半(list\_model.md 178 行の `|[1 ~ 1000000]|`)、遅れの一覧(spec\_lag\_list.md)。

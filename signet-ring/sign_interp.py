@@ -5608,6 +5608,9 @@ def _ev(n, env):
         if n[1] == "~": return expand(v)
         return import_file(v)
     if k == "importspread":
+        if n[1][:1] == ("id",) and len(n[1]) == 2 and env.owner(n[1][1]) is None and n[1][1] not in BUILTINS:
+            # 名前のパッケージ `tools@~`(【実装だけ】N36。設計者の experimental に合わせる): 取り込む側のファイルの隣の `名前.sn` を撒く
+            return SpreadStruct(import_file(n[1][1] + ".sn", True, pkg=n[1][1]))
         return SpreadStruct(import_file(ev(n[1], env), True))
     if k == "addr":
         if n[1][0] == "id" and n[1][1] == "__": return UNIT           # $__ = __
@@ -6465,9 +6468,9 @@ MODULES = {}                                   # 絶対パス → ファイル�
 IMPORT_NOTED = set()
 IMPORT_FAILED = []                             # 失敗した import のパス(診断 information の材料)
 
-def import_file(path, spread=False):           # spread: `f`@~ はファイルの全定義を展開する
+def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイルの全定義を展開する。pkg: 名前のパッケージ(`tools@~`)の名前
     import os
-    if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装")
+    if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `foo @ Foo@`・持つ `lib : Foo@` は設計者の experimental でも今は止める形)")
     importer = IMPORT_STACK[-1] if IMPORT_STACK else ""
     base = os.path.dirname(importer) if importer else os.getcwd()
     full = os.path.abspath(os.path.join(base, path))
