@@ -540,7 +540,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 4 つ選べる", ids, ["ball", "catch", "ghost", "watch"])
+            check("画面: 見本が 5 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -566,6 +566,16 @@ def ui():
                 if ex == "ghost":
                     vals3, err3, _, _ = play(pj, frames=20, script="100:md:1:30:30,200:md:1:31:31")
                     check("見本 ghost: クリックのたびに点が増える", vals3, [2])
+                if ex == "shoot":
+                    check("見本 shoot: 変数とメッセージと絵", (pj["vars"], pj["msgs"], [s["name"] for s in pj["sprites"]]), (["px", "点", "かず", "おわり"], ["あたり", "ゲームオーバー", "もういちど"], ["てき", "たま"]))
+                    v6, e6, _, s6 = play(pj, frames=300, script="")
+                    check("見本 shoot: 何もしなければ、てきが下まで来てゲームオーバー(おわり = 1)。エラーなし", (v6[3], e6), (1, ""))
+                    q = json.loads(json.dumps(pj)); q["scripts"][0]["body"].append({"t": "clmake", "s": "てき", "x": N(40), "y": N(30)})
+                    v7, e7, _, _ = play(q, frames=40, script="100:kd:32")
+                    check("見本 shoot: スペースでうったたまがてきに当たると、あたりのメッセージで点が 1 になる", (v7[1], e7), (1, ""))
+                    v8, e8, _, _ = play(pj, frames=300, script="4600:md:1:5:5")
+                    check("見本 shoot: ゲームオーバーのあとクリックすると、もういちどのメッセージで最初に戻る", (v8[1], v8[2] < 40, v8[3], e8), (0, True, 0, ""))
+                    check("見本 shoot: 生成した Sign は --strict でも構文エラーなし", "エラー" in subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "s.sn"), "w", encoding="utf-8").write(s6), os.path.join(d, "s.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60).stderr, False)
                 if ex == "watch":
                     vals4, err4, _, _ = play(pj, frames=300, script="")
                     check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
