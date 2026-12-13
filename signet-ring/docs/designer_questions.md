@@ -529,6 +529,27 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 - **食い違い**: 三つとも違う。例: `x : 5` で `0 < x` は documents 5・alpha1 0・core 5。`0 < 5` は documents 5・alpha1 0・core 0。`a : 1` で `a < 5` は documents 5・alpha1 1・core 1。`1 <= x`(x = 5)は documents 5・alpha1 1・core 5。documents は alpha1 の決めより古く遅れの見込みだが、core の新しい読みは alpha1 とも違う。どの読みが Sign の決めかが欲しい。
 - **【実装】の今**: インタープリタ・コンパイラとも alpha1 V6(いつも左。`0 < 5` は 0)。sign\_interp.py の witness。変えれば比べを含むほぼ全部の試験の答えが変わるので、決めを待つ。
 
+## N35〜N37 設計者の experimental(Sign による Sign コンパイラ)の例で使われ、documents/ に書かれていない形(2026-12-13、Sign d67433a7)
+
+設計者が experimental/core/selfhost/ で Sign による Sign コンパイラ(対象は alpha1)を書き始めている。その例 experimental/core/selfhost/spec/prog1〜7.sn を、こちらのインタープリタ・コンパイラで動かし、test/selfhost.test.ts の期待値と比べた(prog1・2・3・7 は全部一致、prog4・5 は下の N35 の行を除いて一致)。次の 3 つは例で使われているが、documents/ には書かれていない(documents/ の遅れの可能性)。documents/ が最上位なので、【実装】は今のまま(実装しない)。
+
+### N35 入れ子の仮引数 `[[x y] z] ?`
+- 例: prog4.sn の `fst2 : [[x y] z] ?` ⏎ `x + z`(`fst2 (a, 99)` が 109)、prog5.sn の `un : [[p q] r s] ?`(`un bb` が 10。`bb : [x] y`)。
+- documents/: 仮引数の括り `[x ~xs]` はあるが、括りの中に括りを書く形は見当たらない(ja-jp・en-us を `[[` で探した)。
+- 【実装】の今: インタープリタ・コンパイラとも読めない(「仮引数の閉じ括弧がありません」)。
+- 問い: 入れ子の仮引数は Sign の形か(documents/ に足すか)。足すなら、実引数の形が合わない時(`fst2 5`・`fst2 [1]`)の答え。
+
+### N36 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と、公開の印 `#foo:`
+- 例: prog6.sn(`Foo@~` で撒く、`bar : foo @ Foo@` で 1 つ引く、`lib : Foo@` で持つ、`lib ' 1`)、prog6-foo.sn(`#foo: x?` ⏎ `x + 1`、`#answer: base + 2`。`#` の無い `secret` は公開しない)。試験(selfhost.test.ts)は名前 `Foo` に源を結びつけて渡している。
+- documents/: 取り込みは文字列の道筋 `` `path`@~ ``(impl/build/entry_point.md・build_system.md・syntax/grammar.pegjs)だけ。名前のパッケージ・`#` の公開の印・`foo @ Foo@`・`Foo@` を値として持つ形は見当たらない。
+- 【実装】の今: インタープリタは `Foo@` を標準ライブラリの取り込みとして「未実装」で止まる。コンパイラは「取り込むファイル名が字面でない形」で断る。
+- 問い: 名前のパッケージは Sign の形か。名前とファイル(源)の結びつけ方、`#` の無い定義は外から見えないのか、`Foo@` を値として持った時の `lib ' 1` の並び(定義の順か、公開した物だけか)。
+
+### N37 字下げのブロックで終わる定義の後の空行
+- 例: prog4.sn は `sum2 : [x y] ?` ⏎ `x + y` の直後に空行なしで次の定義 `sum3 : …` を書く(prog6-foo.sn も同じ)。
+- 【実装】の今: 既定のモードは読む。`--strict` は definition-end-blank-line(いちばん外の定義が字下げのブロックで終わったら空行)で止まる。
+- 問い: この空行は Sign の決まりか(`--strict` の検査を残すか)。experimental の例が空行なしで書かれているのは、決まりが変わった・緩んだのか。
+
 ## 設計者に渡す問いの一覧(2026-12-04 夜の時点で開いている物)
 
 上の節までで閉じた問いは除いた。番号の節に、例・【実装】の今・見た所がある。
@@ -555,5 +576,8 @@ Discussions の例(2026-03 ごろ)より documents/ の方が新しいことは�
 | N32 | 器・文字・文字列の絶対値(`\|[1 -2]\|`)は `!_` か、要素ごとの絶対値か | 数でなければ `!_` |
 | N33 | 比べの点なし `[>] 3 100` は中置の連鎖比較(`!_`)か、R31 の max(`100`)か | R31 の min・max |
 | N34 | 中置の比べが成り立った時、左辺が 0・1 なら右辺か(documents: 値で決める、alpha1 V6: いつも左、experimental/core: 字面の単位の形だけ右) | alpha1 V6(いつも左) |
+| N35 | 入れ子の仮引数 `[[x y] z] ?`(experimental の prog4・prog5)は Sign の形か | 読めない |
+| N36 | 名前のパッケージ `Foo@~`・`foo @ Foo@`・`lib : Foo@` と公開の印 `#foo:`(experimental の prog6)は Sign の形か | 文字列の道筋の取り込みだけ |
+| N37 | 字下げのブロックで終わる定義の後の空行は決まりか(experimental の例は空行なし) | `--strict` は空行が無いと止まる |
 
 文書の直しだけを頼む物(答えは条文から出た): 文字列の比べ(categorical\_truth.md §7.2 の表)、N15(type\_system.md §2)、N21(operator\_table.md 332 行・type\_system.md 1822 行)、N22・N28(function\_guide.md 359 行)、N26(list\_model.md 264 行)、N29・N30(reference.md 1132 行ほか)、N32 の後半(list\_model.md 178 行の `|[1 ~ 1000000]|`)、遅れの一覧(spec\_lag\_list.md)。
