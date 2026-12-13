@@ -721,7 +721,7 @@ ovl : a aw b bw ?
     };
     const initFn = () => {
       const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
-      return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : ""})), ...initParts]);
+      return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : (vars.length && k === setup.length - vars.length ? "変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)" : "")})), ...initParts]);
     };
     const tickFn = () => {
       const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit];
@@ -852,7 +852,7 @@ function example() {
     vars: ["x", "y", "vx", "vy", "点"],
     scripts: [
       {id: 1, x: 20, y: 20, hat: "init", body: [
-        {t: "set", v: "x", e: N(40)}, {t: "set", v: "y", e: N(10)}, {t: "set", v: "vx", e: N(2)}, {t: "set", v: "vy", e: N(0)}]},
+        {t: "set", v: "x", e: N(40)}, {t: "set", v: "y", e: N(10)}, {t: "set", v: "vx", e: N(2)}, {t: "set", v: "vy", e: N(0)}, {t: "set", v: "点", e: N(0)}]},
       {id: 2, x: 20, y: 210, hat: "tick", body: [
         {t: "change", v: "vy", e: N(1)},
         {t: "change", v: "x", e: V("vx")}, {t: "change", v: "y", e: V("vy")},
