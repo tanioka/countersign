@@ -1760,3 +1760,12 @@ tc03: strict=7            default=7            sasm=7
 tc04: strict=9            default=9            sasm=9             
 tc05: strict=[2, 3, 7]    default=[2, 3, 7]    sasm=[2, 3, 7]     
 tc06: strict=[20, 30, 20, 30] default=[20, 30, 20, 30] sasm=[20, 30, 20, 30]
+ls01: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
+ls03: strict=[5, 9]       default=[5, 9]       sasm=END trap        <<<
+ls04: strict=[7]          default=[7]          sasm=[7]           
+ls06: strict=3            default=3            sasm=3             
+ls11: strict=[[5], [5], [6], [6]] default=[[5], [5], [6], [6]] sasm=[[5], [5], [6], [6]]
+ls12: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
+ls13: strict=[[9], [5], [5]] default=[[9], [5], [5]] sasm=[[9], [5], [5]]
+ls14: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
+ls15: strict=[[5], [5], [5], [5]] default=[[5], [5], [5], [5]] sasm=[[5], [5], [5], [5]]
