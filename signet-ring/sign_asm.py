@@ -12158,6 +12158,10 @@ def spread_rewrite(nodes, ns):
         lastd = t == 0 and ps[-1][0] == "destr" and (f, n_ - 1) not in SPREAD_POS
         pre = [("name", "__spa%d" % i, None) for i in range(k)]
         post = [("name", "__spb%d" % i, None) for i in range(t)]
+        if t > 0 and ps[-1][0] == "destr" and L != m:
+            # 最後の括りの口は、器の残りと後ろの実引数を全部繋いで受ける(処理系の rest_pend: `pair [(@a) 5] [6]` の bs は [5 6] の残り)。
+            # 余りを答えのあとに積む形・長さを確かめて罠にする形では読みが違うので、まだ出さない
+            raise AsmError("器(リスト・文字列)を %s の %d 番目の裸の口へ渡し、後ろの実引数が最後の括りの口へ繋がる形は、器から前から要素を取る読みで、まだ出せません" % (f, k + 1))
         args = [("id", "__spa%d" % i) for i in range(k)]
         xs = ("id", "__spxs")
         for j in range(m):
@@ -15148,7 +15152,7 @@ def spread_inline_(nodes):
     """呼びの実引数にある、名前の付いた整数の字面の器(`la : 100 7 -5`)を要素に書き開く(`gf la z` → `gf 100 7 -5 z`)。
     受ける関数は仮引数が全部裸の名前の利用者の関数で、器は前から要素を取って口を埋める(list_cheat_sheet 2026-11-21)ので、
     要素を並べて書いたのと同じ読み。名前が仮引数・別の定義で隠れていれば開かない。"""
-    lits_, cnt_, fns_ = {}, {}, {}
+    lits_, cnt_, fns_, pars_ = {}, {}, {}, {}
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str):
             cnt_[n[1]] = cnt_.get(n[1], 0) + 1
@@ -15156,9 +15160,30 @@ def spread_inline_(nodes):
             if isinstance(r_, tuple) and r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) >= 2 and all(isinstance(z, tuple) and (z[:1] == ("lit",) and len(z) == 2 and type(z[1]) is int or z[:1] == ("neg",) and isinstance(z[1], tuple) and z[1][:1] == ("lit",) and len(z[1]) == 2 and type(z[1][1]) is int) for z in r_[1]):
                 lits_[n[1]] = r_[1]
             if isinstance(r_, tuple) and r_[:1] == ("lam",) and all(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is None for q in r_[1]):
-                fns_[n[1]] = len(r_[1])
+                fns_[n[1]] = len(r_[1]); pars_[n[1]] = r_[1]
+            elif isinstance(r_, tuple) and r_[:1] == ("lam",) and r_[1] and r_[1][-1][:1] == ("destr",) and r_[1][-1][2] and all(isinstance(q, tuple) and (q[:1] == ("name",) and len(q) > 2 and q[2] is None or q[:1] == ("destr",) and len(q) > 4 and isinstance(q[1], list) and len(q[1]) == 1 and not q[3] and not q[4]) for q in r_[1]):
+                # 括りの口を含む関数(`pair : [a ~as] [b ~bs]`): 器は前から要素を取って口を埋め(括りの口も要素 1 つを受ける)、最後の括りの口は残りを全部受ける
+                # (処理系: `pair [1 2 3] [10 20]` と `pair 1 2 3 [10 20]` は同じ)。最後が残りを受ける括りなら余りは積まない
+                fns_[n[1]] = 10 ** 9; pars_[n[1]] = r_[1]
     lits_ = {k: v for k, v in lits_.items() if cnt_[k] == 1}; fns_ = {k: v for k, v in fns_.items() if cnt_[k] == 1}
-    if not lits_ or not fns_: return None
+    def nzlit_(z):                                     # 実引数に書いた器の要素: `!_` にならない数(字面・番地が字面のメモリの読み)
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        if isinstance(z, tuple) and z[:1] == ("neg",): return nzlit_(z[1])
+        if isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and type(z[1]) is int: return True
+        return isinstance(z, tuple) and z[:1] == ("input",) and isinstance(z[1], tuple) and z[1][:1] == ("lit",)
+    def inl_(z, ps, k):                                # 実引数に直に書いた器 `[(@a) 2 (@b)]`(要素が全部 `!_` にならない数)を k 番目の口へ渡すなら、その要素
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        if not (isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and len(z[1]) >= 2 and all(nzlit_(y) for y in z[1]) and len(z) == 2): return None
+        h_ = z[1][0]
+        while isinstance(h_, tuple) and h_[:1] == ("block",) and len(h_) == 2: h_ = h_[1]
+        if h_[:1] == ("input",):                       # 頭がメモリの読みの並びは長さが見えない器(処理系 R143): 決まった口 2 つ以上へ届くなら `!_` なので開かない
+            r_ = 0
+            for q in ps[k:]:
+                if q[:1] == ("destr",) and q is ps[-1]: break
+                r_ += 1
+            if r_ >= 2: return None
+        return z[1]
+    if not fns_: return None
     ch_ = [False]
     def w(x, sh, top=False):
         if isinstance(x, list): return [w(y, sh) for y in x]
@@ -15168,10 +15193,20 @@ def spread_inline_(nodes):
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "block" and len(x) == 2: return ("block", w(x[1], sh, top))
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
-            its_ = [x[1][0]]; nl_ = 0
+            its_ = [x[1][0]]; nl_ = 0; n_ = fns_[x[1][0][1]]
             for z in x[1][1:]:
                 if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in lits_ and z[1] not in sh: its_.extend(lits_[z[1]]); nl_ += 1
+                elif (len(its_) - 1 < n_ or n_ == 10 ** 9) and inl_(z, pars_[x[1][0][1]], min(len(its_) - 1, len(pars_[x[1][0][1]]) - 1)) is not None:
+                    its_.extend(inl_(z, pars_[x[1][0][1]], min(len(its_) - 1, len(pars_[x[1][0][1]]) - 1))); nl_ += 1      # 最後の括りの口は残りを全部繋ぐので、そこへ来る器も開いてよい
                 else: its_.append(w(z, sh))
+            if nl_ and n_ == 10 ** 9:                  # 最後の括りの口が残りを全部受ける: 残りは 1 つの器にまとめて渡す(`pair 1 [2 3 10 20]`)
+                np_ = len(pars_[x[1][0][1]])
+                if len(its_) - 1 > np_:
+                    if not all(nzlit_(z) for z in its_[np_:]):
+                        return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])
+                    its_ = its_[:np_] + [("block", ("seq", its_[np_:]))]
+                ch_[0] = True
+                return ("seq", its_) + tuple(x[2:])
             n_ = fns_[x[1][0][1]]
             if nl_ and len(its_) - 1 > n_ and not top:
                 return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])      # 余りの積み(長さ 1 でも器)は最上位の行でだけ出せる(stk_): ほかの所では開かない
