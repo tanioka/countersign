@@ -1747,3 +1747,10 @@ rm14: strict=5000         default=5000         sasm=5000
 rm15: strict=[9]          default=[9]          sasm=[9]           
 rm16: strict=2500         default=2500         sasm=2500          
 rm17: strict=1            default=1            sasm=1             
+xp01: strict=90           default=90           sasm=90            
+xp02: strict=50           default=50           sasm=50            
+xp03: strict=90           default=90           sasm=90            
+xp04: strict=10           default=10           sasm=10            
+xp05: strict=0            default=0            sasm=0             
+xp06: strict=7            default=7            sasm=7             
+xp07: strict=[20, 30, 9]  default=[20, 30, 9]  sasm=ASMERR t.sn: 出せません: s2: 展開(~)する物の長さが見積もれません(仮引数の器・字面・定数の範囲・定数端のスライス  <<<
