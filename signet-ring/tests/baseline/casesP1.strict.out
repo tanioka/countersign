@@ -1838,3 +1838,27 @@ rz26: strict=3            default=3            sasm=3
 rz27: strict=!_           default=!_           sasm=!_            
 rz28: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        
 rz29: strict=3            default=3            sasm=3             
+pp01: strict=1            default=1            sasm=1             
+pp02: strict=2            default=2            sasm=2             
+pp03: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+pp04: strict=[[1, 2], [1]] default=[[1, 2], [1]] sasm=[[1, 2], [1]] 
+pp05: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+pp06: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+pp07: strict=!_           default=!_           sasm=!_            
+pp08: strict=[1]          default=[1]          sasm=[1]           
+pp09: strict=[[1, 5]]     default=[[1, 5]]     sasm=[[1, 5]]      
+pp10: strict=[[1], [1, 5]] default=[[1], [1, 5]] sasm=[[1], [1, 5]] 
+pp11: strict=[1]          default=[1]          sasm=[1]           
+pp12: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+pp13: strict=1            default=1            sasm=1             
+pp14: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+pp15: strict=[[1, 2], [3]] default=[[1, 2], [3]] sasm=[[1, 2], [3]] 
+pp16: strict=[[1, 2], [3]] default=[[1, 2], [3]] sasm=[[1, 2], [3]] 
+pp17: strict=[[5], [5, 5]] default=[[5], [5, 5]] sasm=[[5], [5, 5]] 
+pp18: strict=[[1], [1, 1]] default=[[1], [1, 1]] sasm=[[1], [1, 1]] 
+pp19: strict=[[3, 3]]     default=[[3, 3]]     sasm=[[3, 3]]      
+pp20: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+pp21: strict=[5, 5]       default=[5, 5]       sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+pp22: strict=[[7, 1], [0]] default=[[7, 1], [0]] sasm=[[7, 1], [0]] 
+pp23: strict=[[1, 2]]     default=[[1, 2], [9223372036854775808]] sasm=[[1, 2]]      
+pp24: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
