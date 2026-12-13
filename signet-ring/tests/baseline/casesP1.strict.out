@@ -1786,3 +1786,26 @@ se08: strict=4            default=4            sasm=4
 se09: strict=9            default=9            sasm=9             
 se10: strict=5            default=5            sasm=5             
 se11: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+il01: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+il02: strict=[5, 6, 7]    default=[5, 6, 7]    sasm=[5, 6, 7]     
+il03: strict=0            default=0            sasm=0             
+il04: strict=10           default=10           sasm=10            
+il05: strict=[3, 4, 5]    default=[3, 4, 5]    sasm=[3, 4, 5]     
+il06: strict=6            default=6            sasm=6             
+il07: strict=!_           default=!_           sasm=!_            
+il08: strict=[6, 3, 1]    default=[6, 3, 1]    sasm=[6, 3, 1]     
+il09: strict=7            default=7            sasm=7             
+il10: strict=[5, 2]       default=[5, 2]       sasm=[5, 2]        
+il11: strict=-23          default=-23          sasm=-23           
+il12: strict=!_           default=!_           sasm=!_            
+il13: strict=!_           default=!_           sasm=!_            
+il14: strict=!_           default=!_           sasm=!_            
+il15: strict=-2           default=-2           sasm=-2            
+il16: strict=6            default=6            sasm=6             
+il17: strict=9            default=9            sasm=9             
+il18: strict=8            default=8            sasm=8             
+il19: strict=2            default=2            sasm=2             
+il20: strict=5            default=5            sasm=5             
+il21: strict=8            default=8            sasm=8             
+il22: strict=6            default=6            sasm=6             
+il23: strict=[6, 1, 2]    default=[6, 1, 2]    sasm=[6, 1, 2]     
