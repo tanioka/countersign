@@ -4549,6 +4549,9 @@ class FnGen:
                 if any(self.strip(x) == ("id", "__") for t, x in sub) and all(t == "scalar" and (self.strip(x) == ("id", "__") or self.strip(x)[0] == "lit" and isinstance(self.strip(x)[1], int) or self.prog.kind(self.strip(x), self.kinds) in ("I", "D") and not self.mu(x)) for t, x in sub):
                     if fm_: fk_ = {(i_, sum(1 for t_, x_ in sub[:k_] if self.strip(x_) != ("id", "__"))) if i_ == len(plan) else (i_, k_): v_ for (i_, k_), v_ in fk_.items()}
                     sub = [(t, x) for t, x in sub if self.strip(x) != ("id", "__")]      # 字面の要素と `__` だけの器(`~5`・積の Int の因子): `__` は消え、残る字面で器の長さが決まる(要素1つでも器)
+                if not fm_ and len(sub) == 2 and all(t == "scalar" for t, x in sub) and self.strip(sub[1][1]) == ("id", "__") and self.mu(sub[0][1]) and self.prog.kind(sub[0][1], self.kinds) == "I":
+                    # 積の Int の因子 `x , …`(要素 1 つの行 `[x __]`)で x が `!_` になりうる: `!_` の因子は行ごと消える(処理系 `(1 2) , (3 < 2)` は [[1, 2]])
+                    plan.append(("row1m", sub[0][1])); continue
                 if any(t == "scalar" and self.mu(x) for t, x in sub) and sum(1 for t, x in sub if t == "scalar" and not self.mu(x)) < 2:
                     raise AsmError("入れ子の内側の要素が `__` になりうる形は、`__` にならない要素が 2 個以上あるときだけ出せます(全部が消えると内側が `__` に、1 個だけ残ると内側が Int になり、入れ子の種類が実行時に変わる)")
                 plan.append(("build", sub))
@@ -4565,7 +4568,7 @@ class FnGen:
                 mv = self.prog.check_view(xs)
                 plan.append(("viewm" if mv else "view", xs))
         K = len(plan)
-        dyn = any(kd in ("viewm", "callm") for kd, _ in plan)      # 消えうる内側があれば、記述子の数は実行時に決まる(段は変わらない。1 個だけ残っても入れ子、全部消えれば `__`)
+        dyn = any(kd in ("viewm", "callm", "row1m") for kd, _ in plan)      # 消えうる内側があれば、記述子の数は実行時に決まる(段は変わらない。1 個だけ残っても入れ子、全部消えれば `__`)
         fail, done = self.prog.label(), self.prog.label()
         tot, cur = self.tmp(), self.tmp()          # 要る内容の語数 / 内側のリストの始まり
         cells = {}                                 # 呼びの結果(ptr, len)を預けるセル
@@ -4573,6 +4576,7 @@ class FnGen:
             if kd in ("call", "callm"): cells[i] = (self.tmp(), self.tmp())
         mc = {}                                    # `__` になりうる内側の要素 (内側の番号, 位置) → 値を 1 度だけ評価して預けるセル
         for i, (kd, d) in enumerate(plan):
+            if kd == "row1m": mc[(i, 0)] = self.tmp()
             if kd == "build":
                 for k, (t, x) in enumerate(d):
                     if t == "scalar" and self.mu(x): mc[(i, k)] = self.tmp()
@@ -4585,6 +4589,12 @@ class FnGen:
                 self.emit("str x0, [x29, #%d]" % self.off(cells[i][0]), "結果の先頭(この関数の一時の置き場)"); self.emit("str x1, [x29, #%d]" % self.off(cells[i][1]), "結果の長さ")
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x1", "写す長さを足す")
                 self.emit("str x9, [x29, #%d]" % self.off(tot))
+            elif kd == "row1m":
+                sk = self.prog.label()
+                self.gen(d); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, 0)]), "`!_` になりうる行の要素(1 度だけ評価)")
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "`!_` の因子は行ごと消える")
+                self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
+                self.lines.append("%s:" % sk)
             elif kd == "build":
                 for k, (t, x) in enumerate(d):
                     if (i, k) in mc:
@@ -4642,6 +4652,10 @@ class FnGen:
                             self.spread_copy(x, self.scon)
                 self.emit("ldr x11, [x29, #%d]" % self.off(cur)); self.emit("ldr x10, [x29, #%d]" % self.off(self.scon))
                 self.emit("sub x12, x10, x11"); self.emit("lsr x12, x12, #3", "内側のリストの長さ")
+            elif kd == "row1m":
+                self.emit("ldr x0, [x29, #%d]" % self.off(mc[(i, 0)])); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skipl, "`!_` の因子は行ごと消える")
+                self.emit("ldr x11, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x11]", "要素 1 つの行")
+                self.emit("add x9, x11, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon)); self.emit("mov x12, #1", "行の長さ 1")
             elif kd == "sc":
                 self.gen(d)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x9]", "スカラーの値のセル")
@@ -4657,7 +4671,7 @@ class FnGen:
                 self.emit("add x13, x13, #1"); self.emit("str x13, [x29, #%d]" % self.off(di))
             else:
                 self.emit("str x11, [x9, #%d]" % (16 * i), "記述子 %d の ptr" % i); self.emit("str x12, [x9, #%d]" % (16 * i + 8), "記述子 %d の len" % i)
-            if kd in ("viewm", "callm"): self.lines.append("%s:" % skipl)
+            if kd in ("viewm", "callm", "row1m"): self.lines.append("%s:" % skipl)
         if dyn:                                    # 全部が消えたら、積は `__`
             self.emit("ldr x13, [x29, #%d]" % self.off(di)); self.emit("cbz x13, %s" % fail, "内側が全部消えた積は `__`")
         self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x10, [x29, #%d]" % self.off(self.slim))
@@ -9108,7 +9122,7 @@ class Program:
                 self.__dict__.setdefault("prod_nest_g", set()).add(id(n))
                 self.nest_mark("G")
                 return "N"
-            if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and "L" in ks_ and all(k_ == "L" or (k_ == "I" and (ilit_(y) or not self.maybe(y))) for k_, y in zip(ks_, n[1])):
+            if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and "L" in ks_ and all(k_ == "L" or (k_ == "I" and True) for k_, y in zip(ks_, n[1])):
                 # 数の因子は要素 1 つのリスト(処理系: `x , [2 3]` は [[1], [2, 3]])。`!_` にならない式だけ(`!_` の因子は消えて行が減る)
                 for i_, (k_, y) in enumerate(zip(ks_, n[1])):      # Int の字面の因子は要素1つのリスト(`(f 1) , 9` は [[..] [9]])
                     if k_ == "I":
