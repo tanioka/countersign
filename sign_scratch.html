@@ -874,6 +874,7 @@ function example() {
 const exampleClean = example;
 
 /* ---------- 見本のゲーム(「見本」の選びから開く) ---------- */
+const AND = (a, b) => ({t: "and", a, b});
 const V = n => ({t: "v", v: n}), OPX = (o, a, b) => ({t: "op", o, a, b}), CMPX = (o, a, b) => ({t: "cmp", o, a, b});
 function exCatch() {                                                  // 落ちてくる四角を ← → の台でつかまえる
   const hit = {t: "and", a: CMPX(">", OPX("+", V("bx"), N(8)), V("px")), b: CMPX("<", V("bx"), OPX("+", V("px"), N(16)))};
@@ -923,7 +924,51 @@ function exWatch() {                                                  // 1 秒�
       {id: 4, x: 330, y: 110, hat: "click", body: [{t: "set", v: "秒", e: N(0)}]},
     ], sprites: [], next: 5};
 }
-const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch]];
+function exShoot() {                                                  // スペースでたまをうつ。てきのクローンが落ちてくる。メッセージで点・ゲームオーバー・やり直しを伝える
+  const SEND = m => ({t: "send", m, to: ""}), IF = (c, then) => ({t: "if", c, then, else: []});
+  const CLY = {t: "cl", p: "y"}, SETV = (v, n) => ({t: "set", v, e: N(n)}), ALIVE = CMPX("=", V("おわり"), N(0)), OVER = CMPX("=", V("おわり"), N(1));
+  return {
+    vars: ["px", "点", "かず", "おわり"],
+    msgs: ["あたり", "ゲームオーバー", "もういちど"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [SETV("px", 40), SETV("点", 0), SETV("かず", 0), SETV("おわり", 0)]},
+      {id: 2, x: 20, y: 190, hat: "tick", body: [
+        // てきは 40 こまに 1 ひき、上のランダムな所に出す。おわったら出さない
+        IF(ALIVE, [{t: "change", v: "かず", e: N(1)}]),
+        IF(CMPX(">=", V("かず"), N(40)), [SETV("かず", 0), {t: "clmake", s: "てき", x: {t: "rand", a: N(80)}, y: N(0)}]),
+        IF(AND(ALIVE, {t: "key", k: "right"}), [{t: "change", v: "px", e: N(2)}]),
+        IF(AND(ALIVE, {t: "key", k: "left"}), [{t: "change", v: "px", e: N(-2)}]),
+        IF(CMPX("<", V("px"), N(0)), [SETV("px", 0)]),
+        IF(CMPX(">", V("px"), N(80)), [SETV("px", 80)]),
+        {t: "clear", c: C("#101830")},
+        // てき: 描いて、1 こまに 1 画素落とす。たまに触れたら消えて「あたり」、下まで来たら「ゲームオーバー」
+        {t: "clfor", s: "てき", body: [
+          {t: "cldraw"},
+          IF(ALIVE, [{t: "clmove", x: N(0), y: N(1)}, {t: "clnext"}]),
+          IF({t: "cltouchc", s: "たま"}, [SEND("あたり"), {t: "cldel"}]),
+          IF(CMPX(">=", CLY, N(88)), [SEND("ゲームオーバー"), {t: "cldel"}])]},
+        // たま: 描いて、1 こまに 3 画素のぼる。上の外に出たら消す
+        {t: "clfor", s: "たま", body: [
+          {t: "cldraw"}, {t: "clmove", x: N(0), y: N(-3)},
+          IF(CMPX("<", CLY, N(0)), [{t: "cldel"}])]},
+        {t: "rect", x: V("px"), y: N(88), w: N(16), h: N(4), c: C("#ffffff")},
+        {t: "num", e: V("点"), x: N(2), y: N(2), c: C("#66ff99")},
+        IF(OVER, [{t: "text", txt: "GAME OVER", x: N(14), y: N(40), k: N(1), c: C("#ff6666")}])]},
+      {id: 3, x: 330, y: 20, hat: "key", k: "space", body: [IF(ALIVE, [{t: "clmake", s: "たま", x: OPX("+", V("px"), N(7)), y: N(84)}])]},
+      {id: 4, x: 330, y: 110, hat: "click", body: [IF(OVER, [SEND("もういちど")])]},
+      {id: 5, x: 330, y: 200, hat: "onmsg", m: "あたり", me: "", body: [{t: "change", v: "点", e: N(1)}]},
+      {id: 6, x: 330, y: 290, hat: "onmsg", m: "ゲームオーバー", me: "", body: [SETV("おわり", 1)]},
+      {id: 7, x: 330, y: 380, hat: "onmsg", m: "もういちど", me: "", body: [
+        SETV("おわり", 0), SETV("点", 0), SETV("かず", 0), SETV("px", 40), {t: "cldelall", s: "てき"}, {t: "cldelall", s: "たま"}]},
+    ],
+    sprites: [
+      {name: "てき", w: 8, h: 8, costumes: [
+        ["..f..f..", "...ff...", "..ffff..", ".ff..ff.", "ffffffff", "f.ffff.f", "f.f..f.f", "...ff..."],
+        ["..f..f..", "f..ff..f", "f.ffff.f", "ff.ff.ff", "ffffffff", ".ffffff.", "..f..f..", ".f....f."]]},
+      {name: "たま", w: 2, h: 6, costumes: [["ee", "ee", "ee", "ee", "dd", "dd"]]}],
+    next: 8};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
