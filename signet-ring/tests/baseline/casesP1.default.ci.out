@@ -1777,3 +1777,12 @@ np05: strict=5            default=5            sasm=5
 np06: strict=3            default=3            sasm=3             
 np07: strict=3            default=3            sasm=3             
 np08: strict=14           default=14           sasm=14            
+se01: strict=5            default=5            sasm=5             
+se02: strict=3.5          default=3.5          sasm=3.5           
+se03: strict=0            default=0            sasm=0             
+se04: strict=2.5          default=2.5          sasm=2.5           
+se06: strict=-14          default=-14          sasm=-14           
+se08: strict=4            default=4            sasm=4             
+se09: strict=9            default=9            sasm=9             
+se10: strict=5            default=5            sasm=5             
+se11: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
