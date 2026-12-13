@@ -20,14 +20,14 @@ ev_pop : inp + 0x14
 mouse_x : inp + 0x20
 mouse_y : inp + 0x24
 keys : inp + 0x100
-SEED : 0x1FFFF0
-TMV : 0x1FFFD4
-MQN : 0x1FFFD8
+SEED : 0x1FFF58
+TMV : 0x1FFF28
+MQN : 0x1FFF30
 MQB : 0x1FFC00
-QUIT : 0x1FFFF4
-MX : 0x1FFFE0
-MY : 0x1FFFE4
-MB : 0x1FFFE8
+QUIT : 0x1FFF60
+MX : 0x1FFF40
+MY : 0x1FFF48
+MB : 0x1FFF50
 
 seq2 : a b ? b
 seq3 : a b c ? c
@@ -101,13 +101,13 @@ chk : z ?
 KEY_LEFT : 28
 KEY_RIGHT : 29
 
-ARTV : 0x1FFFD0
+ARTV : 0x1FFF20
 S1X : 0x1F0000
-S1Y : 0x1F0004
-S1S : 0x1F0008
-S1F : 0x1F000C
-S1C : 0x1F0010
-S1H : 0x1F0014
+S1Y : 0x1F0008
+S1S : 0x1F0010
+S1F : 0x1F0018
+S1C : 0x1F0020
+S1H : 0x1F0028
 
 pcol : ch ?
 	ch = 0u61 : 0x000000
