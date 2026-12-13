@@ -12018,7 +12018,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 nn_ = litfold(nodes)
                 done_.add("litfold")
                 if nn_ is not None: nodes = nn_; continue
-            m_ = re.match(r"(\S+): 値が字面でない定義はまだ出せません$", str(e))
+            m_ = re.match(r"(\S+): 値が字面でない定義はまだ出せません(?:$|\()", str(e))      # check_dyn の断り(理由つき)も、純粋な右辺なら関数に直して引くたびに走らせる
             if not m_ or m_.group(1) in done_ or len(done_) >= 64: raise
             nn_ = funcify_def(nodes, m_.group(1))
             if nn_ is None: raise
