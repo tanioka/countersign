@@ -71,14 +71,19 @@ shutil.copy(os.path.join(HERE, "chime.wav"), os.path.join(ROOT, "日本語.wav")
 # --- Windows の代役(偽の winsound) ---
 class FakeWinsound:
     SND_FILENAME, SND_ASYNC, SND_MEMORY, SND_PURGE = 0x20000, 1, 4, 0x40
-    calls = []
+    calls, sizes = [], []
     @classmethod
-    def PlaySound(cls, a, flags): cls.calls.append((a if isinstance(a, (str, type(None))) else "<%d バイト>" % len(a), flags))
+    def PlaySound(cls, a, flags):
+        if flags & cls.SND_MEMORY and flags & cls.SND_ASYNC: raise RuntimeError("Cannot play asynchronously from memory")   # 本物の winsound と同じ
+        cls.calls.append((a if isinstance(a, (str, type(None))) else "<%d バイト>" % len(a), flags))
+        if isinstance(a, str) and os.path.basename(a).startswith("tmp"): cls.sizes.append(os.path.getsize(a))     # 一時ファイルの中身の大きさ(鳴らす瞬間)
 sys.modules["winsound"] = FakeWinsound
 wb = A.make_backend("winsound"); d = dev(wb); put(d, "chime.wav")
 go(d, 1); go(d, 2); go(d, 3)
-check("Windows(winsound): ファイル・メモリ・止める の呼び方", [(c[0] if c[0] is None or c[0].startswith("<") else os.path.basename(c[0]), c[1]) for c in FakeWinsound.calls],
-      [("chime.wav", 0x20001), ("<%d バイト>" % len(A.tone_wav(440, 200, 100)), 5), (None, 0x40)])
+check("Windows(winsound): ファイル・音(一時ファイルにして非同期)・止める の呼び方", [(None if c[0] is None else "<一時>" if os.path.basename(c[0]).startswith("tmp") else os.path.basename(c[0]), c[1]) for c in FakeWinsound.calls],
+      [("chime.wav", 0x20001), (None, 0x40), ("<一時>", 0x20001), (None, 0x40)])
+check("Windows(winsound): 音は「メモリで非同期」にせず(RuntimeError になる)、一時ファイルに 440Hz の WAV を書いて鳴らす", FakeWinsound.sizes, [len(A.tone_wav(440, 200, 100))])
+check("Windows(winsound): 止めたあと、一時ファイルは残らない(close で消す)", (wb.close(), wb.tmp)[1], None)
 check("Windows: 自動(auto)選びは winsound", A.make_backend("auto").name, "winsound")
 del sys.modules["winsound"]; sys.modules["winsound"] = None            # import できない状態(Linux)
 
