@@ -1769,3 +1769,11 @@ ls12: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
 ls13: strict=[[9], [5], [5]] default=[[9], [5], [5]] sasm=[[9], [5], [5]]
 ls14: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
 ls15: strict=[[5], [5], [5], [5]] default=[[5], [5], [5], [5]] sasm=[[5], [5], [5], [5]]
+np01: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+np02: strict=[3, 2, 2]    default=[3, 2, 2]    sasm=[3, 2, 2]     
+np03: strict=9            default=9            sasm=9             
+np04: strict=!_           default=!_           sasm=!_            
+np05: strict=5            default=5            sasm=5             
+np06: strict=3            default=3            sasm=3             
+np07: strict=3            default=3            sasm=3             
+np08: strict=14           default=14           sasm=14            
