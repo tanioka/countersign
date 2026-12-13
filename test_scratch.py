@@ -416,6 +416,7 @@ def ui():
             b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1500, "height": 1000})
             errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"http://127.0.0.1:{port}/scratch"); pg.wait_for_timeout(400)
+            check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (pg.inner_text("#code").rstrip("\n") + "\n"), True)
             code = lambda: pg.inner_text("#code")
             def drag(src, dst_xy, offset=(8, 8)):
                 src.scroll_into_view_if_needed(); pg.wait_for_timeout(80)
@@ -595,4 +596,12 @@ else:
             import traceback; traceback.print_exc(); bad += 1
     si.run_with_big_stack(guarded)
     if os.environ.get("SIGN_NO_UI") != "1": ui()
+
+def _alive(path, sec=4):
+    try:
+        subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=none"], capture_output=True, timeout=sec); return False
+    except subprocess.TimeoutExpired:
+        return True
+check("clone 直後: 置いてある blocks_game.sn を sign_console.py で動かすと、すぐ終わらず動き続ける", _alive(os.path.join(HERE, "sign_projects", "blocks_game.sn")), True)
+
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)
