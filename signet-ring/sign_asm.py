@@ -17481,6 +17481,19 @@ def strict_lower(nodes, comp_only=False):
                 if cp is not None and cp[0] == "closed": return cp[1]
                 return ("seq", items) + tuple(n[2:])
             return tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
+        if n[0] == "bin" and len(n) == 4 and n[1] in ("|", "&"):
+            def nz_(y):                                # `!_` にならない項: 数の字面・番地が字面のメモリの読み・その符号の反転
+                while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+                if isinstance(y, tuple) and y[:1] == ("neg",): return nz_(y[1])
+                if isinstance(y, tuple) and y[:1] == ("lit",) and len(y) == 2 and isinstance(y[1], (int, float)) and not isinstance(y[1], bool): return True
+                return isinstance(y, tuple) and y[:1] == ("input",) and isinstance(y[1], tuple) and y[1][:1] == ("lit",)
+            def plain_(y):                             # 関数になりえない項(名前・点なしの節・関数を含まない): `3 & inc` は処理系で関数の選びの読みになる
+                if isinstance(y, list): return all(plain_(z) for z in y)
+                if not isinstance(y, tuple) or not y: return True
+                if y[0] in ("id", "sec", "lam", "addr"): return False
+                return all(plain_(z) for z in y[1:] if isinstance(z, (tuple, list)))
+            if nz_(n[2]) and (n[1] == "|" or plain_(n[3])):      # 左が `!_` にならない選び: `a | b` は a、`a & b` は b(処理系: `(@a) | 2.5` は a、`(@a) & 2.5` は 2.5)
+                return low(n[2]) if n[1] == "|" else low(n[3])
         if n[0] == "bin" and len(n) == 4 and n[1] == "'" and isinstance(n[3], tuple) and n[3][:2] == ("post", "~") and len(n[3]) == 3:
             x_ = n[3][2]
             lit_ = isinstance(x_, tuple) and ((x_[0] == "lit" and type(x_[1]) is int) or (x_[0] == "neg" and isinstance(x_[1], tuple) and x_[1][0] == "lit" and type(x_[1][1]) is int))
