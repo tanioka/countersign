@@ -94,6 +94,11 @@ def main():
     check("手続き: くり返し(blkN の i を 1 ずつ。blkN_step が行を順に行う)  s = 0..3 → px = 6 + 40", (vals[0], err, "blk1_step : i ?" in gen(fb)), (46, "", True))
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "c.sn"), "w", encoding="utf-8").write(csrc), os.path.join(d, "c.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60, input="")
     check("手続き: 生成した Sign は --strict でも構文エラーなし(R130 の「枝のある本体の裸の行」も出ない)", ("エラー" in r.stderr, "body-bare-row-between" in r.stderr), (False, False))
+    # --- 変数の初期化: 準備で全部 0(ブロックではない)。変数の行の前にコメント。見本はどれも、ブロックでも 0 にする ---
+    ip = gen(proj(["px", "s"], init=[SET("px", N(5))]))
+    check("初期化: 準備で変数をすべて 0 にし、その行の前に「ブロックではありません」のコメント", ("`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`\n\t(px # 0)\n\t(v2 # 0)\n" in ip, ip.index("(px # 0)") < ip.index("(px # 5)")), (True, True))
+    m = re.search(r"function example\(\) \{[\s\S]*?\n\}\n", HTML).group(0)
+    check("初期化: ボールの見本は、使う変数(点も)を はじめに のブロックで 0 や初期値にする", all(('{t: "set", v: "%s"' % v) in m.split("hat: \"tick\"")[0] for v in ["x", "y", "vx", "vy", "点"]), True)
     # --- マウスの動きが続いても、クリックは押し出されない(動きは 1 つにまとめる) ---
     import sign_gfx as _g
     _i = _g.Input()
