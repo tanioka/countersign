@@ -4258,9 +4258,11 @@ class Parser:
     def parse_param(self):
         t = self.next()
         if t.kind == "OPEN" and self.peek() is not None and self.peek().kind == "OPEN":      # `[[y : _]]`・`([y : _])` : 重ねた括りは中の括りと同じ([x] ≅ x)
+            j_ = self.i
             inner = self.parse_param()
-            if self.peek() is None or self.peek().kind != "CLOSE": raise SyntaxError("仮引数の閉じ括弧がありません")
-            self.next(); return inner
+            if self.peek() is not None and self.peek().kind == "CLOSE":
+                self.next(); return inner
+            self.i = j_                        # 括りの中に括りと他の項: 入れ子の仮引数 `[[x y] z]`(下の並びで読む。【実装だけ】N35)
         if t.kind == "OPEN":
             names, rest, after, dflts = [], None, [], {}
             while self.peek() is not None and self.peek().kind != "CLOSE":
@@ -4278,6 +4280,15 @@ class Parser:
                     unit_default_gate(names[-1], dflts[names[-1]])
                     nx = self.peek()
                     if nx is not None and nx.kind not in ("CLOSE", "ID") and not self.is_op(nx, "~"): raise SyntaxError("括りの中の既定値は1項で書きます(`[x : 1]`)。式なら括ります(`[x : (1 + 1)]`)")
+                elif u.kind == "OPEN":                 # 入れ子の仮引数 `[[x y] z] ?`: その要素をまた並びとして読む。隠れた名前で受け、本体の名前を添字の式に書き換える
+                    # 【実装だけ】documents/ に無い(N35)。設計者の experimental/core(R64 の pattern。要素が無ければ `!_`、余りは読まない、`~name` は残りの並び)に合わせる
+                    self.i -= 1
+                    sub_ = self.parse_param()
+                    if sub_[0] != "destr": raise SyntaxError("入れ子の仮引数の括りは名前の並びで書きます")
+                    NEST_SEQ[0] += 1
+                    h_ = "_nest%d" % NEST_SEQ[0]
+                    NESTP[h_] = sub_
+                    (after if rest else names).append(h_)
                 elif self.is_op(u, ":") and rest: raise Gate("G22: 残りを受ける名前に既定値は付けられません(R67。既定値の括りは残りを受ける括り(参照の口)ではなく、括りの外の ~x と同じ廃止の綴り)。`[x ~xs]` と括って書きます")
                 elif STRICT_GATES and u.kind != "ID" and self.colon_in_bracket():      # R131 が先(`x [#z : 1]` は param-default-bracket。設計者の試験の順)
                     raise r131_error(None)
@@ -6540,6 +6551,59 @@ def parse_source(src, defer=False):
             except Exception: pass
     return nodes
 
+NESTP = {}                                     # 入れ子の仮引数の隠れた名前 → その括りの spec(parse_param が作り、nest_desugar が本体を書き換える)
+NEST_SEQ = [0]
+def nest_desugar(nodes):
+    """入れ子の仮引数 `[[x y] z] ?`(【実装だけ】N35。設計者の experimental/core の R64 の pattern)を、外の括りの隠れた名前を添字で引く式に書き換える:
+    x は `(_nestK ' 0)`、y は `(_nestK ' 1)`、中の `~t` は `(_nestK ' n~)`。要素が無ければ添字が `!_`(設計者の「要素が無ければ `!_`」と同じ)。
+    内側の関数の仮引数が同じ名前なら、その中は書き換えない(内側が勝つ)。`p ' y` の裸の鍵(欄の名前)は書き換えない"""
+    if not NESTP: return nodes
+    def bind(spec, base, mp):
+        names, rest = spec[1], spec[2]
+        if (len(spec) > 3 and spec[3]) or (len(spec) > 4 and spec[4]): raise SyntaxError("入れ子の仮引数の括りの中の既定値・残りの後ろの名前はまだ読めません(【実装だけ】N35)")
+        for i, nm in enumerate(names):
+            e = ("block", ("bin", "'", base, ("lit", i)))
+            if nm in NESTP: bind(NESTP[nm], e, mp)
+            else: mp[nm] = e
+        if rest: mp[rest] = ("block", ("bin", "'", base, ("post", "~", ("lit", len(names)))))
+    def pnames(sp):
+        if sp[0] == "name": return [sp[1]]
+        if sp[0] == "destr": return list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else [])
+        return []
+    def sub(n, mp):
+        if not mp: return n
+        if isinstance(n, list): return [sub(c, mp) for c in n]
+        if not isinstance(n, tuple) or not n: return n
+        k = n[0]
+        if not isinstance(k, str): return tuple(sub(c, mp) for c in n)
+        if k == "id": return mp.get(n[1], n) if len(n) == 2 else n
+        if k == "lam":
+            inner = {a: b for a, b in mp.items() if not any(a in pnames(sp) for sp in n[1])}
+            return (k, n[1], sub(n[2], inner)) + tuple(n[3:])
+        if k == "bin" and len(n) > 3 and n[1] == "'" and isinstance(n[3], tuple) and n[3][:1] == ("id",):
+            return (k, n[1], sub(n[2], mp), n[3]) + tuple(n[4:])
+        if k == "bin" and len(n) > 3 and n[1] == "@" and isinstance(n[2], tuple) and n[2][:1] == ("id",):
+            return (k, n[1], n[2], sub(n[3], mp)) + tuple(n[4:])
+        return tuple(sub(c, mp) if isinstance(c, (list, tuple)) else c for c in n)
+    def walk(n):
+        if isinstance(n, list):
+            r_ = [walk(c) for c in n]
+            return n if all(a is b for a, b in zip(r_, n)) else r_
+        if not isinstance(n, tuple) or not n: return n
+        ch_ = [walk(c) if isinstance(c, (list, tuple)) else c for c in n]
+        n2 = n if all(a is b for a, b in zip(ch_, n)) else tuple(ch_)
+        if n2 and n2[0] == "lam" and isinstance(n2[1], list):
+            mp = {}
+            for sp in n2[1]:
+                if sp[0] == "destr":
+                    for nm in list(sp[1]) + list(sp[4] if len(sp) > 4 else []):
+                        if nm in NESTP: bind(NESTP[nm], ("id", nm), mp)
+            if mp: n2 = (n2[0], n2[1], sub(n2[2], mp)) + tuple(n2[3:])
+        p_ = POS.get(id(n))
+        if p_ is not None and n2 is not n: POS[id(n2)] = p_; POS_KEEP.append(n2)
+        return n2
+    return walk(nodes)
+
 DEFERRED = []                                  # 解く前の段(仮引数・使う所の `#`)の断り。run が、ファイルのいちばん外の同名(P2)の後で出す
 def refusal_stage(e):
     """R127 の断りの順: 0 閉じていない文字列 / 1 前処理 / 2 前段の文法 / 3 行の文法 / 5 仮引数 / 6 使う所の `#`(4 はファイルのいちばん外の同名で、run が見る)"""
@@ -6720,7 +6784,7 @@ def _parse_source(src, defer=False):
         while k < len(errs) and _err_line(errs[k]) <= pd.loc[1]: k += 1
         errs.insert(k, pd)
     if errs: raise_by_stage(errs, defer)
-    return nodes
+    return nest_desugar(nodes)
 
 
 LEVEL_COVER = {}                               # 仮引数に当てた `$`(`$f`・`$@f`)を値の演算子の被演算子に置いた節 id → 演算子。呼んだときの dollar-non-function も level-mismatch で指す(R99)
