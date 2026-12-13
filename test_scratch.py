@@ -606,6 +606,10 @@ def _overlaps(src):
 check("番地: 道具の置き場(SEED・MX・CK・スプライトの状態など)は 8 バイトずつ離れていて、語(8 バイト)と重ならない",
       _overlaps(open(os.path.join(HERE, "sign_projects", "blocks_game.sn"), encoding="utf-8").read()), [])
 
+_g = open(os.path.join(HERE, "sign_projects", "blocks_game.sn"), encoding="utf-8").read()
+check("番地: 装置の欄(gfx・inp・時計)は 4 バイトの語として 4x で宣言する(0x だと 8 バイトで隣と重なる)",
+      [("gfx : 4x9100000" in _g), ("inp : 4x9300000" in _g), all(f"{n} : 4x92000" in _g for n in ["tmid", "tmafter", "tmevery", "tmcancel"]), "gfx : 0x" in _g, "inp : 0x" in _g], [True, True, True, False, False])
+
 def _alive(path, sec=4):
     try:
         subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=none"], capture_output=True, timeout=sec); return False
