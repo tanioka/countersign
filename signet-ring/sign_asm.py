@@ -7996,6 +7996,26 @@ class Program:
             if kx_ == "R":                               # 規則の展開: 要素の数は実行で決まる。見積もり(BUDGET 個)にし、入らなければ行の打ち切り(V10)
                 self.__dict__.setdefault("count_est", set()).add(f if f is not None else "_.main")
                 return (BUDGET_SLOTS[0], {})
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and self.strip(x[1][0])[:1] == ("id",):
+            g_ = self.strip(x[1][0])[1]
+            dp_ = self.__dict__.setdefault("_size_call_depth", [0])
+            if g_ in self.fns and g_ in self.bodies and g_ != f and len(x[1]) - 1 == len(self.fns[g_]) and dp_[0] < 8:
+                # 器を返す関数の呼び: 本体の答えの上界(g の仮引数の長さの式)に、実引数の上界を当てる(`tl : [h ~t] ? t` の `tl a` は ||a|| 以下)
+                dp_[0] += 1
+                try:
+                    b_ = self.bodies[g_]
+                    while isinstance(b_, tuple) and (b_[:1] == ("block",) and len(b_) == 2 or b_[:1] == ("cases",) and len(b_[1]) == 1 and b_[1][0][0] is None):
+                        b_ = b_[1] if b_[0] == "block" else b_[1][0][1]
+                    r_ = self.size_of(b_, g_) if isinstance(b_, tuple) and b_[0] not in ("cases", "seq") else None
+                    if r_ is not None and all(isinstance(k_, int) for k_ in r_[1]):
+                        c_, co_ = r_[0], {}
+                        for k_, v_ in r_[1].items():
+                            ra_ = self.size_of(x[1][1 + k_], f)
+                            if ra_ is None: c_ = None; break
+                            c_ += v_ * ra_[0]
+                            for k2_, v2_ in ra_[1].items(): co_[k2_] = co_.get(k2_, 0) + v_ * v2_
+                        if c_ is not None: return (c_, co_)
+                finally: dp_[0] -= 1
         if x[0] == "id" and x[1] in self.lists: return (len(self.lists[x[1]][1]), {})
         if x[0] == "id" and x[1] in self.strs: return (len(self.strs[x[1]][1]), {})
         if x[0] == "id" and x[1] in self.nests: return (self.nests[x[1]][2], {})
