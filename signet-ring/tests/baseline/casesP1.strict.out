@@ -1809,3 +1809,32 @@ il20: strict=5            default=5            sasm=5
 il21: strict=8            default=8            sasm=8             
 il22: strict=6            default=6            sasm=6             
 il23: strict=[6, 1, 2]    default=[6, 1, 2]    sasm=[6, 1, 2]     
+rz01: strict=11           default=11           sasm=11            
+rz02: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz03: strict=[[3], [3]]   default=[[3], [3]]   sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`/` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz04: strict=!_           default=!_           sasm=!_            
+rz05: strict=3            default=3            sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz06: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz07: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz08: strict=[1, 3, 1, 3] default=[1, 3, 1, 3] sasm=[1, 3, 1, 3]  
+rz09: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz10: strict=[[2], [3]]   default=[[2], [3]]   sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`/` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz11: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
+rz12: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+rz13: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz14: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz15: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz16: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz17: strict=[[3, 3], [3, 3]] default=[[3, 3], [3, 3]] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`^` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+rz18: strict=[1, 3, 1, 3] default=[1, 3, 1, 3] sasm=[1, 3, 1, 3]  
+rz19: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+rz20: strict=2            default=2            sasm=2             
+rz21: strict=3            default=3            sasm=3             
+rz22: strict=3            default=3            sasm=3             
+rz23: strict=3            default=3            sasm=3             
+rz24: strict=2            default=2            sasm=2             
+rz25: strict=3            default=3            sasm=3             
+rz26: strict=3            default=3            sasm=3             
+rz27: strict=!_           default=!_           sasm=!_            
+rz28: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        
+rz29: strict=3            default=3            sasm=3             

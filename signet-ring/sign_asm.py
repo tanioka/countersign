@@ -1818,6 +1818,10 @@ class FnGen:
             except AsmError: kl_ = kr_ = None
             cl_ = kl_ == "L" and kr_ in ("I", "L") and self.coll(l)
             cr_ = kr_ == "L" and kl_ in ("I", "L") and self.coll(r)
+            if cl_ and op in ("*", "/", "^"):
+                # 左の器の繰り返し・分け: 長さ 2 以上なら器の繰り返し・分けの器(処理系 `[(k 1) 3] * 2` は [3, 3, 3, 3])、1 つ残れば数の算術。
+                # 値の段で `!_` にすると違う値になるので、まだ出さない
+                raise AsmError("`!_` が消えて 1 つ残りうる並びを、`%s` で繰り返す・分ける形(長さで器の繰り返しか数の算術かが変わる)は、まだ出せません" % op)
             if cl_ or cr_:
                 # 書いた並びの `!_` が消えて1つ残る答え(Program.collapsible)は、長さ1なら要素を値として計算する(operator_table 10.0)。
                 # 長さが1でなければ器を算術に使う形で、式ごと `!_`
@@ -15220,6 +15224,39 @@ def spread_inline_(nodes):
     out_ = [n if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lits_ else w(n, frozenset(), not (isinstance(n, tuple) and n[:1] in (("def",), ("export",), ("import",), ("opdef",)))) for n in nodes]
     return out_ if ch_[0] else None
 
+STACK_LIST = [False]                                   # 余りを積む呼びを途中の値に置いて断った時だけ True: `(k a b 3)` を書き並べた器 `[(k a b) 3]` に直す
+
+def stack_list_(nodes):
+    """仮引数が全部裸の名前の関数へ、口より多い実引数を渡す呼び `(k a b 3)`(k は引数 2 個)を、答えと余りを書き並べた器 `[(k a b) 3]` に直す。
+    処理系は答えのあとに余りを積む(R142)ので、書き並べた器と同じ読み(`(k 1 2 3) * 2` も `[(k 1 2) 3] * 2` も [3, 3, 3, 3]、
+    答えが `!_` なら消えて 1 個残れば Int: `(k 1 0 3) * 2` は 6)。最上位の行の答えはもとの形のまま(stk_ で出せる)。名前が隠れていれば直さない"""
+    cnt_, fns_ = {}, {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str):
+            cnt_[n[1]] = cnt_.get(n[1], 0) + 1
+            r_ = n[2]
+            if isinstance(r_, tuple) and r_[:1] == ("lam",) and r_[1] and all(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is None for q in r_[1]):
+                fns_[n[1]] = len(r_[1])
+    fns_ = {k: v for k, v in fns_.items() if cnt_[k] == 1}
+    if not fns_: return None
+    ch_ = [False]
+    def w(x, sh, top=False):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "block" and len(x) == 2: return ("block", w(x[1], sh, top))
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
+            n_ = fns_[x[1][0][1]]; its_ = [x[1][0]] + [w(z, sh) for z in x[1][1:]]
+            if len(its_) - 1 > n_ and not top:
+                ch_[0] = True
+                return ("seq", [("block", ("seq", its_[:n_ + 1]))] + its_[n_ + 1:])
+            return ("seq", its_)
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    out_ = [w(n, frozenset(), not (isinstance(n, tuple) and n[:1] in (("def",), ("export",), ("import",), ("opdef",)))) for n in nodes]
+    return out_ if ch_[0] else None
+
 FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
 
 def pure_stack_fold(nodes):
@@ -17903,6 +17940,10 @@ def main(argv):
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
             nodes_ = f_
+        if STACK_LIST[0]:
+            f_ = stack_list_(nodes_)
+            if not f_: raise AsmError("直す余りの積みがありません")
+            nodes_ = f_
         if SPREAD_INLINE[0]:
             f_ = spread_inline_(nodes_)
             if not f_: raise AsmError("書き開く器がありません")
@@ -18001,6 +18042,17 @@ def main(argv):
             finally: NEST_INLINE[0] = False
             if r_ == 0:
                 print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
+                return 0
+        if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
+            import io, contextlib
+            buf_ = io.StringIO(); STACK_LIST[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: STACK_LIST[0] = False
+            if r_ == 0:
+                print("information: %s: 余りを積む呼びを、答えと余りを書き並べた器に直して出しました" % path, file=sys.stderr)
                 return 0
         if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
             import io, contextlib
