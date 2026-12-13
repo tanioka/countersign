@@ -5354,6 +5354,8 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         if n[0] != "importspread": out.append(n); continue
         p = n[1]
         while p[0] == "block": p = p[1]
+        if p[:1] == ("id",) and len(p) == 2 and not any(x[0] == "def" and x[1] == p[1] for x in nodes):
+            p = ("lit", p[1] + ".sn")                  # 名前のパッケージ `tools@~`(【実装だけ】N36): 取り込む側のファイルの隣の `名前.sn`(処理系と同じ)
         if not (p[0] == "lit" and isinstance(p[1], str)): raise AsmError("取り込むファイル名が字面でない形はまだ出せません")
         full = os.path.abspath(os.path.join(base, p[1]))
         if full in stack: raise AsmError("import が循環しています: %s" % p[1])
