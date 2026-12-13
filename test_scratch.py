@@ -600,6 +600,12 @@ else:
     si.run_with_big_stack(guarded)
     if os.environ.get("SIGN_NO_UI") != "1": ui()
 
+def _overlaps(src):
+    a = sorted((int(m.group(2), 16), m.group(1)) for m in re.finditer(r"^(\w+) : 0x([0-9A-F]+)$", src, re.M) if int(m.group(2), 16) < 0x400000)
+    return [(x[1], y[1]) for x, y in zip(a, a[1:]) if y[0] - x[0] < 8]
+check("番地: 道具の置き場(SEED・MX・CK・スプライトの状態など)は 8 バイトずつ離れていて、語(8 バイト)と重ならない",
+      _overlaps(open(os.path.join(HERE, "sign_projects", "blocks_game.sn"), encoding="utf-8").read()), [])
+
 def _alive(path, sec=4):
     try:
         subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=none"], capture_output=True, timeout=sec); return False

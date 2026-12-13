@@ -208,14 +208,14 @@ ev_pop : inp + 0x14
 mouse_x : inp + 0x20
 mouse_y : inp + 0x24
 keys : inp + 0x100
-SEED : 0x1FFFF0
-TMV : 0x1FFFD4
-MQN : 0x1FFFD8
+SEED : 0x1FFF58
+TMV : 0x1FFF28
+MQN : 0x1FFF30
 MQB : 0x1FFC00
-QUIT : 0x1FFFF4
-MX : 0x1FFFE0
-MY : 0x1FFFE4
-MB : 0x1FFFE8
+QUIT : 0x1FFF60
+MX : 0x1FFF40
+MY : 0x1FFF48
+MB : 0x1FFF50
 
 seq2 : a b ? b
 seq3 : a b c ? c
@@ -280,8 +280,8 @@ chk : z ?
 `;
 
   /* スプライト: 絵は 1 画素 1 語(0xRRGGBB、透明は -1)で番地に置き、装置の BLIT(命令 6)で描く。
-     状態(x y 大きさ 向き 見た目 表示)は 1 つにつき 6 語、番地 SPB + 32*番号。 */
-  const SPB = 0x1F0000, ARTV = 0x1FFFD0, IMG0 = 0x400000, MAXSP = 16, MAXSIDE = 16;
+     状態(x y 大きさ 向き 見た目 表示)は 1 つにつき 6 語、番地 SPB + 64*番号(8 バイトずつ)。 */
+  const SPB = 0x1F0000, ARTV = 0x1FFF20, IMG0 = 0x400000, MAXSP = 16, MAXSIDE = 16;
   const PAL16 = ["#000000", "#ffffff", "#e0453a", "#f0912a", "#f5d90a", "#3fb950", "#1f8a70", "#2aa8e0",
                  "#2155d4", "#7a4bd8", "#c24ec4", "#ff9fb2", "#8a5a2b", "#d9b38c", "#8892a0", "#3a3f48"];
   const PALCH = "abcdefghijklmnop";                                   // 絵の文字: . は透明、a〜p が上の 16 色
@@ -340,11 +340,11 @@ ovl : a aw b bw ?
     const textBlocks = [];                                           // 「文字」ブロックごとの文(関数 ftN を作る)
     const ctx = [];                                                    // 「このクローン」が指す先 {i: スプライト番号, cell: 何番目かを入れた番地の名前}。各クローンについて・できたとき の中だけ有効
     let fdepth = 0;
-    const CLB = 0x1F4000, CLS = 0x200, CLN = 16;                       // クローンの枠: スプライト i の k 番目 = CLB + 0x200*i + 32*k(x y 大きさ 向き 見た目 表示 いる)
+    const CLB = 0x1F4000, CLS = 0x400, CLN = 16;                       // クローンの枠: スプライト i の k 番目 = CLB + 0x400*i + 64*k(x y 大きさ 向き 見た目 表示 いる)
     const hx = n => "0x" + n.toString(16).toUpperCase();
-    const cadr = (i, f, slot) => `(${hx(CLB + CLS * i + f)} + (${slot} * 32))`;
+    const cadr = (i, f, slot) => `(${hx(CLB + CLS * i + f)} + (${slot} * 64))`;
     const cfld = (i, f, slot) => `(@${cadr(i, f, slot)})`;
-    const FX = 0, FY = 4, FS = 8, FF = 12, FC = 16, FH = 20, FA = 24;
+    const FX = 0, FY = 8, FS = 16, FF = 24, FC = 32, FH = 40, FA = 48;
     const sprites = (proj.sprites || []).slice(0, MAXSP).map(cleanSprite);
     let imgOff = IMG0;
     const lay = sprites.map(s => { const o = {base: imgOff, n: s.costumes.length}; imgOff += 4 * s.w * s.h * s.costumes.length; return o; });
@@ -658,7 +658,7 @@ ovl : a aw b bw ?
     const clDefs = () => {
       if (!usedClone || !sprites.length) return "";
       const out = ["`クローン(スプライトごとに 16 個の枠。枠の状態は 1 つにつき x y 大きさ 向き 見た目 表示 いる の 7 語、32 バイト刻み)`",
-                   ...[0, 1, 2, 3].map(d => `CK${d} : ${hx(0x1FFFC0 + 4 * d)}`), ""];
+                   ...[0, 1, 2, 3].map(d => `CK${d} : ${hx(0x1FFF00 + 8 * d)}`), ""];
       sprites.forEach((sp, i) => {
         const n = i + 1, f = (g, k) => cfld(i, g, k);
         out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (g_x # ${f(FX, "k")}) (g_y # ${f(FY, "k")}) (g_arg0 # ${sp.w}) (g_arg1 # ${sp.h}) (g_src # (${hx(lay[i].base)} + ((${f(FC, "k")} % ${lay[i].n}) * ${4 * sp.w * sp.h}))) (g_scale # ${f(FS, "k")}) (g_flip # ${f(FF, "k")}) (g_cmd # 6) 0\n\t0`);
@@ -682,10 +682,10 @@ ovl : a aw b bw ?
     });
     const msgOn = () => usedSend || msgHats.length > 0;
     const msgDefs = () => !msgOn() ? "" : "`メッセージ(送った物は待ち行列に入り、次のこまの頭に受け取る帽子が走る。64 個まで)`\n" + [
-      "msend : v ?\n\t(@MQN) >= 64 : 0\n\tseq3 (((MQB + ((@MQN) * 4)) # v) | 0) ((MQN # ((@MQN) + 1)) | 0) 0",
+      "msend : v ?\n\t(@MQN) >= 64 : 0\n\tseq3 (((MQB + ((@MQN) * 8)) # v) | 0) ((MQN # ((@MQN) + 1)) | 0) 0",
       `onm : v ? ${seqOf([...msgHats.map((_, i) => `(mh${i + 1} v)`), "0"])}`,
-      "mcompact : j n m ?\n\t(n + j) >= m : ((MQN # (m - n)) | 0)\n\tseq2 (((MQB + (j * 4)) # (@(MQB + ((n + j) * 4)))) | 0) (mcompact (j + 1) n m)",
-      "mrun : i n ?\n\ti >= n : mcompact 0 n (@MQN)\n\tseq2 (onm (@(MQB + (i * 4)))) (mrun (i + 1) n)",
+      "mcompact : j n m ?\n\t(n + j) >= m : ((MQN # (m - n)) | 0)\n\tseq2 (((MQB + (j * 8)) # (@(MQB + ((n + j) * 8)))) | 0) (mcompact (j + 1) n m)",
+      "mrun : i n ?\n\ti >= n : mcompact 0 n (@MQN)\n\tseq2 (onm (@(MQB + (i * 8)))) (mrun (i + 1) n)",
       "mdisp : z ? mrun 0 (@MQN)", ...mhDefs].join("\n") + "\n\n";
     const textDefs = () => {
       if (!textBlocks.length) return "";
@@ -708,7 +708,7 @@ ovl : a aw b bw ?
     const spDefs = () => {
       if (!sprites.length) return "";
       const consts = [`ARTV : 0x${ARTV.toString(16).toUpperCase()}`];
-      sprites.forEach((_, i) => ["X", "Y", "S", "F", "C", "H"].forEach((k, j) => consts.push(`S${i + 1}${k} : 0x${(SPB + 32 * i + 4 * j).toString(16).toUpperCase()}`)));
+      sprites.forEach((_, i) => ["X", "Y", "S", "F", "C", "H"].forEach((k, j) => consts.push(`S${i + 1}${k} : 0x${(SPB + 64 * i + 8 * j).toString(16).toUpperCase()}`)));
       const arts = [], loads = [], draws = [];
       sprites.forEach((s, i) => s.costumes.forEach((rows, c) => {
         const cb = lay[i].base + 4 * s.w * s.h * c;
