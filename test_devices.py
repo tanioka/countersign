@@ -58,6 +58,8 @@ r, d = blit([A, B, C, D, 0x123456, F], 3, 2, 0, 0, extra=f"t : {G_ + 0x2C} # {0x
 check("BLIT: TRANS の色は透明", d.pix[1 * 8 + 1], 0)
 r, d = blit([A, -1, C, D, 5, F], 3, 2, 0, 0)
 check("BLIT: 負の語は透明", (d.pix[1], d.pix[1 * 8 + 1]), (0, 5))
+r, d = blit([A, 0xFFFFFFFF, C, D, 0x80000000, F], 3, 2, 0, 0)
+check("BLIT: 32 ビットの語に入れた -1 を符号なしで読んだ値(0xFFFFFFFF・0x80000000 以上)も透明", (d.pix[1], d.pix[1 * 8 + 1]), (0, 0))
 r, d = blit([A, B, C, D, 5, F], 3, 2, 0, 0, extra=f"f : {G_ + 0x34} # 1\n")
 check("BLIT: 左右反転", (d.pix[0], d.pix[2], d.pix[1 * 8 + 0], d.pix[1 * 8 + 2]), (C, A, F, D))
 r, d = blit([A, B, C, D, 5, F], 3, 2, 0, 0, extra=f"f : {G_ + 0x34} # 2\n")

@@ -690,7 +690,7 @@ ovl : a aw b bw ?
     const textDefs = () => {
       if (!textBlocks.length) return "";
       const used = [...new Set(textBlocks.flat())].filter(c => c !== 32).sort((a, b) => a - b);
-      const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 0x1FFE00",
+      const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 4x1FFE00",
         "ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (i * 4)) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0",
         "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c])}`).join("\n") + "\n\t0",
         "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
@@ -713,9 +713,9 @@ ovl : a aw b bw ?
       sprites.forEach((s, i) => s.costumes.forEach((rows, c) => {
         const cb = lay[i].base + 4 * s.w * s.h * c;
         arts.push(`ART${i + 1}_${c + 1} : [${rows.map(r => "`" + r + "`").join(" , ")}]`);
-        loads.push(`(ldart 0x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} ART${i + 1}_${c + 1} 0)`);
+        loads.push(`(ldart 4x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} ART${i + 1}_${c + 1} 0)`);
       }));
-      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (0x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
+      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (4x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
       return "`スプライトの絵(. は透明、a〜p は 16 色)と状態`\n" + consts.join("\n") + "\n\n" + SPLIB + "\n" + arts.join("\n") + "\n\n"
         + `loadart : z ? ${seqOf([...loads, safe(`(ARTV # ${artHash})`)])}\nartchk : z ?\n\t(@ARTV) = ${artHash} : 0\n\tloadart 0\n\n` + draws.join("\n\n") + "\n\n";
     };

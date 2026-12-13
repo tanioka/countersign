@@ -23,7 +23,7 @@ Sign のプログラムは、番地への書き込み `#` と読み出し `@` �
     CMD 5 RECT    (X,Y) から 幅 ARG0 高さ ARG1 を COLOR で塗る
     CMD 6 BLIT    スプライト。番地 SRC に置いた 幅 ARG0 × 高さ ARG1 の絵(1 画素 1 語、0xRRGGBB、行を上から・左から並べる)を (X,Y) に描く
     base + 0x28  SRC     RW  BLIT の絵の先頭の番地(インタープリタのメモリ)
-    base + 0x2C  TRANS   RW  透明にする色(この色の画素は描かない。未設定か負なら無し)。未書き込みの語・負の語・Int でない語は、いつも透明
+    base + 0x2C  TRANS   RW  透明にする色(この色の画素は描かない。未設定か負なら無し)。未書き込みの語・負の語(32 ビットの語に入れた負を符号なしで読んだ 0x80000000 以上も)・Int でない語は、いつも透明
     base + 0x30  SCALE   RW  拡大(整数、既定 1。1 画素を SCALE×SCALE の四角で描く)
     base + 0x34  FLIP    RW  向き。ビット 0 で左右、ビット 1 で上下を反転(既定 0)。ビット 2(値 4)は「型抜き」:
                          0 でない語を、語の色ではなく COLOR で描く(0・負・未書き込みは透明)。文字(font.sn)がこれで描く
@@ -166,7 +166,7 @@ class Display(DevMem):
             for col in range(w):
                 sx = w - 1 - col if flip & 1 else col
                 v = mem.get(src + 4 * (sr * w + sx))
-                if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v == trans: continue
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v >= 0x80000000 or v == trans: continue      # 32 ビットの語に入れた -1 を符号なしで読むと 0xFFFFFFFF。負と同じに透明
                 if flip & 4:
                     if v == 0: continue
                     v = r.get(R_COLOR, 0)
