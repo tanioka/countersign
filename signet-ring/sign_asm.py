@@ -8896,6 +8896,7 @@ class Program:
         if not isinstance(u, tuple) or not u: return False
         if u[0] in ("id", "lift1"): return True
         if u[0] == "bin" and u[1] == "'": return True
+        if u[0] == "lift1": return True                 # 数を長さ 1 の器に持ち上げた物(置き場に 1 語)
         if u[0] == "bin" and u[1] == "*" and len(u) == 4 and self.rep_left(u[2]) and self.kind(u[2], {}) == "L" and self.kind(u[3], {}) in ("I", "?"):
             return True                                 # 器の繰り返し(gen_list_rep。置き場に写した器)をまた繰り返す・分ける
         if u[0] == "seq" and u[1] and isinstance(u[1][0], tuple) and u[1][0][:1] == ("id",) and isinstance(u[1][0][1], str):
@@ -15121,10 +15122,14 @@ def inline_nest_ret(nodes):
                     r = unb(r)
                     return r[:2] == ("bin", "~") and len(r) == 4 and (intish(r[2]) or rng_(r[2])) and intish(r[3])
                 if len(ps_) == 1 and rng_(u_): return True
+                if len(ps_) == 1 and u_[0] != "seq" and intish(a_): return True      # 数 1 つ: xs は要素 1 つの器 [a](処理系: `f : [~xs] ? xs ^ 2` の `f 5` は [[5], [5]])
                 return u_[0] == "seq" and isinstance(u_[1], list) and len(u_[1]) >= 2 and all(intish(y_) for y_ in u_[1]) and not (unb(u_[1][0])[:1] == ("id",) and unb(u_[1][0])[1] in cand)
             if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])):
                 ch[0] = True
-                return ("block", sub(b_, {pk[1]: a_ for pk, a_ in zip(ps_, x[1][1:])}))
+                def av_(pk, a_):
+                    if pk[0] != "n" and unb(a_)[0] != "seq" and intish(a_): return ("lift1", a_)
+                    return a_
+                return ("block", sub(b_, {pk[1]: av_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])}))
         return x
     out = []
     for nd in nodes:
