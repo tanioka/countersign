@@ -1945,3 +1945,15 @@ cr17: strict=6            default=6            sasm=6
 cr18: strict=0            default=0            sasm=0             
 cr19: strict=!_           default=!_           sasm=!_            
 cr20: strict=5            default=5            sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+cv01: strict=`xx`         default=`xx`         sasm=`xx`          
+cv02: strict=`hhh`        default=`hhh`        sasm=`hhh`         
+cv03: strict=!_           default=!_           sasm=!_            
+cv04: strict=!_           default=!_           sasm=!_            
+cv05: strict=`x`          default=`x`          sasm=`x`           
+cv06: strict=3            default=3            sasm=3             
+cv07: strict=\x           default=\x           sasm=\x            
+cv08: strict=`aaab`       default=`aaab`       sasm=ASMERR t.sn: 出せません: 連結する文字列の長さが見積もれません(仮引数・字面・名前・定数端のスライス・組み立てる関数の結  <<<
+cv09: strict=`zzz`        default=`zzz`        sasm=`zzz`         
+cv10: strict=!_           default=!_           sasm=!_            
+cv11: strict=`bb`         default=`bb`         sasm=`bb`          
+cv12: strict=`abxx`       default=`abxx`       sasm=ASMERR t.sn: 出せません: 連結する文字列の長さが見積もれません(仮引数・字面・名前・定数端のスライス・組み立てる関数の結  <<<

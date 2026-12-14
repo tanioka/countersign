@@ -2440,6 +2440,8 @@ class FnGen:
             return self.gen_list_rep(n[2], n[3], rp, rl)
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
+        if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "C" and self.prog.kind(n, self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
+            return self.gen_list_rep(("lit", chr(self.prog.char_const(n[2]))), n[3], rp, rl, byte=True)      # 字面の文字は長さ 1 の文字列
         if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G", "R") and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
         if n[0] == "liftk":                            # 写像の答え 1 つの器: 写した値が `!_` でも要素として残す(処理系の写像は `!_` の答えを器に残す)
@@ -9108,6 +9110,8 @@ class Program:
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "R" and self.kind(n[3], env) in ("I", "?") and not self.open_used: return "N"     # 規則の入れ子の繰り返し・分け(要素を置き場に並べる)
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
             return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
+        if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C" and self.kind(n[3], env) in ("I", "?") and isinstance(self.char_const(n[2]), int) and 0 < self.char_const(n[2]) < 128 and CW == 1:
+            return "S"     # 字面の文字の繰り返し(回数が実行時): 長さ 1 の文字列の繰り返しと同じ(gen_list_rep のバイトの写し。処理系 `\x * 2` は `xx`)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
         if k == "bin" and n[1] == "|" and len(n) == 4 and "C" in (self.kind(n[2], env), self.kind(n[3], env)):
             kl_, kr_ = self.kind(n[2], env), self.kind(n[3], env)
