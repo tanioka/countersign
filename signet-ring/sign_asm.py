@@ -15344,6 +15344,55 @@ def post_scalar_(nodes):
         return tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
     return [w(n) for n in nodes]
 
+STR_LIFT = [False]                                     # 文字列の連結を途中の値に置いて断った時だけ True: 連結を返す補助の関数に括り出す
+
+def str_lift_(nodes):
+    """途中の値(演算の項・長さ `||…||` の中)に置いた文字列の連結 `((@a) \a 9) ' 0` を、連結を返す補助の関数 `_strl_N` に括り出して呼ぶ。
+    組み立てた器は関数の返値の位置でなら作れる。連結の中の仮引数は補助へ渡す(なければ使わない口 1 つに 0 を渡す)。
+    括り出すのは、部品が全部、数・文字・文字列の字面、番地が字面のメモリの読み、関数の呼び、仮引数の時で、文字・文字列の字面がある時だけ"""
+    fns_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
+    def un_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return z
+    def part_(z, sh):
+        z = un_(z)
+        if isinstance(z, tuple) and z[:1] == ("neg",) and len(z) == 2: return part_(z[1], sh)
+        if isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], (int, str)) and not isinstance(z[1], bool): return True
+        if isinstance(z, tuple) and z[:1] == ("input",) and len(z) == 2 and isinstance(z[1], tuple) and z[1][:1] == ("lit",): return True
+        if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in sh: return True
+        if isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in fns_ and z[1][0][1] not in sh:
+            return all(part_(q, sh) for q in z[1][1:])
+        return False
+    def cat_(z, sh):
+        z = un_(z)
+        return isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and len(z[1]) >= 2 and not (z[1][0][:1] == ("id",) and (z[1][0][1] in fns_ or z[1][0][1] in sh)) \
+            and all(part_(q, sh) for q in z[1]) and any(isinstance(un_(q), tuple) and un_(q)[:1] == ("lit",) and isinstance(un_(q)[1], str) for q in z[1])
+    defs_ = []
+    def ids_(z, sh, acc):
+        if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in sh and z[1] not in acc: acc.append(z[1])
+        if isinstance(z, (tuple, list)):
+            for y in z:
+                if isinstance(y, (tuple, list)): ids_(y, sh, acc)
+        return acc
+    def lift_(z, sh):
+        fv_ = ids_(z, sh, [])
+        nm_ = "_strl_%d" % len(defs_)
+        ps_ = [("name", v, None) for v in fv_] or [("name", "_strl_z", None)]
+        defs_.append(("def", nm_, ("lam", ps_, un_(z))))
+        return ("block", ("seq", [("id", nm_)] + ([("id", v) for v in fv_] or [("lit", 0)])))
+    def w(x, sh):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "bin" and len(x) == 4:
+            return ("bin", x[1], lift_(x[2], sh) if cat_(x[2], sh) else w(x[2], sh), lift_(x[3], sh) if cat_(x[3], sh) else w(x[3], sh))
+        if x[0] == "norm" and len(x) == 2: return ("norm", lift_(x[1], sh) if cat_(x[1], sh) else w(x[1], sh))
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [w(n, frozenset()) for n in nodes]
+    return defs_ + out if defs_ else None
+
 STR_FLAT = [False]                                     # 内側の文字列の連結を途中の値に置いて断った時だけ True: `((@a) \a) 9` を `(@a) \a 9` に開く
 
 def str_flat_(nodes):
@@ -18099,6 +18148,10 @@ def main(argv):
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
             nodes_ = f_
+        if STR_LIFT[0]:
+            f_ = str_lift_(nodes_)
+            if not f_: raise AsmError("括り出す文字列の連結がありません")
+            nodes_ = f_
         if STR_FLAT[0]:
             f_ = str_flat_(nodes_)
             if not f_: raise AsmError("開く文字列の連結がありません")
@@ -18205,6 +18258,17 @@ def main(argv):
             finally: NEST_INLINE[0] = False
             if r_ == 0:
                 print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
+                return 0
+        if not STR_LIFT[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):
+            import io, contextlib
+            buf_ = io.StringIO(); STR_LIFT[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: STR_LIFT[0] = False
+            if r_ == 0:
+                print("information: %s: 途中の値の文字列の連結を、補助の関数に括り出して出しました" % path, file=sys.stderr)
                 return 0
         if not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
             import io, contextlib
