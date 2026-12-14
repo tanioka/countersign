@@ -463,6 +463,12 @@ def expand_aliases(nodes):
             a1 = args[0]
             while a1[0] == "block" and len(a1) == 2: a1 = a1[1]
             if a1[0] == "prod" and len(a1) == 2 and len(a1[1]) >= 2 and all(scal_(y) for y in a1[1]): args = list(a1[1])
+        if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) == 1:
+            a1 = args[0]
+            while a1[0] == "block" and len(a1) == 2: a1 = a1[1]
+            if a1[0] == "input" and len(a1) == 2 and a1[1][:1] == ("lit",):
+                # 数 1 つ(番地が字面のメモリの読み)を畳む: 畳む相手がないので、その数そのもの(処理系 `[==] (@a)`・`[+] (@a)`・`[,] (@a)` は a)
+                return args[0]
         if kind in ("right", "left") and opd is not None and len(sec) > 4 and sec[4]: return map_apply(kind, op, opd, args)
         # 畳む点なしの比べ・`!=`・`[&]`・`[|]`(R31): 書いた実引数を書いた順に1回ずつ評価してから畳む(短絡しない)。比べは min・max・全部等しい(fold_cmp)で、
         # 中置の連鎖比較とは違う。コード生成(gen_secfold)が実引数を預けてから畳む。中の木は解析(`!_` になりうるか・域・種類)のための形
@@ -15265,6 +15271,24 @@ def spread_inline_(nodes):
     out_ = [n if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lits_ else w(n, frozenset(), not (isinstance(n, tuple) and n[:1] in (("def",), ("export",), ("import",), ("opdef",)))) for n in nodes]
     return out_ if ch_[0] else None
 
+def post_scalar_(nodes):
+    """数を撒く `(@a)~`(番地が字面のメモリの読み・Int の字面)は、その数そのもの(処理系 `(@a)~ + 1` は 6、`inc (@a)~` は inc a)。
+    引く `'`・`@` の鍵の `x~` は末尾の切り出しなので直さない。前置の `~x`(器に持ち上げる)も直さない"""
+    def sc_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        if isinstance(z, tuple) and z[:1] == ("neg",) and len(z) == 2: return sc_(z[1])
+        if isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and type(z[1]) is int: return True
+        return isinstance(z, tuple) and z[:1] == ("input",) and len(z) == 2 and isinstance(z[1], tuple) and z[1][:1] == ("lit",)
+    def w(x):
+        if isinstance(x, list): return [w(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "post" and len(x) == 3 and x[1] == "~" and sc_(x[2]): return x[2]
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):       # 鍵の `x~` は切り出し(`'` は右、`@` は左が鍵)
+            k_ = lambda y: y if isinstance(y, tuple) and y[:2] == ("post", "~") else w(y)
+            return ("bin", x[1], k_(x[2]), k_(x[3]))
+        return tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
+    return [w(n) for n in nodes]
+
 STACK_LIST = [False]                                   # 余りを積む呼びを途中の値に置いて断った時だけ True: `(k a b 3)` を書き並べた器 `[(k a b) 3]` に直す
 
 def stack_list_(nodes):
@@ -17976,7 +18000,7 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = sign_interp.parse_source(src)
+        nodes_ = post_scalar_(sign_interp.parse_source(src))
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")

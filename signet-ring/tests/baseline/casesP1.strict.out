@@ -1897,3 +1897,25 @@ mq12: strict=[10]         default=[10]         sasm=END trap        <<<
 mq13: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
 mq14: strict=[[10]]       default=[[10]]       sasm=[[10]]        
 mq15: strict=[[10, 12]]   default=[[10, 12]]   sasm=[[10, 12]]    
+pz01: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+pz02: strict=2            default=2            sasm=2             
+pz03: strict=6            default=6            sasm=6             
+pz04: strict=18           default=18           sasm=18            
+pz05: strict=6            default=6            sasm=6             
+pz06: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+pz07: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+pz08: strict=8            default=8            sasm=8             
+pz09: strict=8            default=8            sasm=8             
+pz10: strict=[6, 4]       default=[6, 4]       sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+pz11: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(lift)   <<<
+pz12: strict=-10          default=-10          sasm=-10           
+pz13: strict=8            default=8            sasm=8             
+fs01: strict=3            default=3            sasm=3             
+fs02: strict=30           default=30           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec) [関数 gd の中]   <<<
+fs03: strict=3            default=3            sasm=3             
+fs04: strict=4            default=4            sasm=4             
+fs05: strict=6            default=6            sasm=6             
+fs06: strict=2            default=2            sasm=2             
+fs07: strict=3            default=3            sasm=3             
+fs08: strict=3            default=3            sasm=3             
+fs09: strict=-3           default=-3           sasm=-3            
