@@ -22,7 +22,7 @@ def emulate(src, specs, wd=None):
     finally: os.chdir(old)
 def tmp_src(name, src):
     d = tempfile.mkdtemp(); p = os.path.join(d, name)
-    for f in ("std.sn", "aht25.sn", "sqlite.sn", "mqtt.sn"):          # `名前`@~ は同じフォルダを見る
+    for f in ("std.sn", "aht25.sn", "sqlite.sn", "mqtt.sn", "sentinel"):          # `名前`@~ は同じフォルダを見る(sentinel/judge.sn は iot_demo が使う)
         os.symlink(os.path.join(HERE, f), os.path.join(d, f))
     open(p, "w", encoding="utf-8").write(src); return p
 

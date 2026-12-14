@@ -95,6 +95,15 @@ db.close()
 r2, root2 = demo(b.port, ["--i2c=aht25:-3,40", "--gpio=fake"], cycles=2, period=200)
 db = sqlite3.connect(os.path.join(root2, "iot.db")); n1 = db.execute("SELECT count(*) FROM readings").fetchone()[0]; db.close()
 check("別のフォルダなら別の記録", n1, 2)
+# センサー故障(-40〜85 ℃ の外): 判定 judge が 2 を返し、警報として LED を点けて知らせる(しきい値 30.00 ℃ より大きくても小さくても)
+for temp in ("90", "-45"):
+    bf = B.Broker(port=0, out=io.StringIO())
+    rf, _ = demo(bf.port, [f"--i2c=aht25:{temp},61", "--gpio=fake"], cycles=2, period=200)
+    ledf = [p for t, p in bf.pubs if t == "sign/iot/led"]
+    check(f"センサー故障({temp} ℃): 知らせて LED を点ける(1 を 1 回だけ送る)", (rf.returncode, "センサー故障" in rf.stdout, ledf), (0, True, [b"1"]))
+bn = B.Broker(port=0, out=io.StringIO())
+rn, _ = demo(bn.port, ["--i2c=aht25:85,61", "--gpio=fake"], cycles=1, period=200)
+check("85 ℃ ちょうどは故障ではない(しきい値 30 ℃ を超えた警報)", ("センサー故障" in rn.stdout, [p for t, p in bn.pubs if t == "sign/iot/led"]), (False, [b"1"]))
 # 同じフォルダで 2 回
 def twice():
     out = []
