@@ -35,6 +35,36 @@ for t, want in CASES:
     except Exception as e: got = ("例外", str(e)[:50])
     if sv != want or got != want: bad += 1; print("NG", repr(t), "strict", sv, "asm", got, "のはず", want)
 
+# ---- V10: 末尾呼びの行の値が __ になりうるとき(linux の出力で突き合わせる。strict の読みの値と同じこと) ----
+# 実引数が溢れて __ になったら、その行の値は __ なので次の行へ落ちる(既定の行が最後の形は、末尾呼びのまま出す)。
+# 呼び先の返値が __ になりうる末尾呼びは(呼び先が自分へ戻らなければ)末尾にせず呼び、返値が __ なら次の行へ落とす。
+MX_ = "9223372036854775807"
+V10G = "g : n a ?\n\tn < 1 : a\n\tn > 0 : g (n - 1) (a + %s)\n\t77\n\n" % MX_
+V10H = "h : x ? x + %s\n\nk : x ?\n\tx > 5 : h (x - 6)\n\tx > 0 : 42\n\t3\n\n" % MX_
+V10N = "g : n a ?\n\tn < 1 : a\n\tn > 0 : g (n - 1) (a + %s)\n\n" % MX_                  # 既定の行が無い: 最後の行の値が __ のままで良い
+V10C = "g : n a ?\n\tn < 1 : a\n\tn > 5 : g (n - 1) (a + %s)\n\tg (n - 1) (a + %s)\n\n" % (MX_, MX_)    # 回る形
+for t_, want_ in [(V10G + "g 1 0\n", MX_), (V10G + "g 2 1\n", "77"), (V10G + "g 3 0\n", "77"),
+                  (V10H + "k 6\n", MX_), (V10H + "k 7\n", "42"), (V10H + "k 0\n", "3"),
+                  (V10N + "g 0 5\n", "5"), (V10N + "g 2 1\n", "__"),
+                  (V10C + "g 0 5\n", "断り"), (V10C + "g 7 0\n", "断り")]:
+    sv_ = strict_val(t_)[1]
+    if want_ not in (None, "断り") and str(sv_) != want_: bad += 1; print("NG strict の値が想定と違う", repr(t_[-12:]), sv_, want_)
+    for nop_ in ("", "3"):                  # "3" = 書き換え 3(行から後ろを `(c & v) | 次` にする)を切る。取り込んだ std.sn などは書き換えを通らないので、その道(gen_cases の V10)をここで通す
+        os.environ["SIGN_NOPATCH"] = nop_
+        try:
+            try: tree_, _r = sign_asm.strict_rewrite(S.parse_source(t_)); r_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)
+            except sign_asm.AsmError as e: r_ = ("断り", str(e))
+            except Exception as e: r_ = ("例外", str(e)[:40])
+        finally: os.environ.pop("SIGN_NOPATCH", None)
+        if r_[0] == "断り":
+            if want_ != "断り" or "V10" not in r_[1]: bad += 1; print("NG 断り", repr(t_[-12:]), nop_, r_)
+            continue
+        if want_ == "断り":
+            if nop_ == "3": bad += 1; print("NG 回る形が断られない", repr(t_[-12:]), r_)
+            continue                                    # 書き換え 3 が効く道(nop_ = "")では、行が `|` の形になり別の道で出せる
+        got_ = r_[1].strip() if r_[0] == "exit" else r_
+        if str(got_) != str(sv_) and not (str(sv_) == "__" and got_ in ("", "!_", "__")): bad += 1; print("NG V10 末尾呼び", repr(t_[-12:]), nop_, "strict", sv_, "asm", r_)
+
 # ---- 部分適用(`!_` の実引数が消えて、関数が後ろの値を受け取る。R83・R84)。流れの値を、strict の読みと文字列で突き合わせる ----
 # 後ろに値が続く呼びは、`!_` の実引数が実行時に決まるなら、条件の行で枝を分けて出す(strict_call_check)。分けられない形(後ろが 1 つだけ・`~` が付く・実引数の途中で余る)は、
 # 実引数が実際に `!_` になったときだけ罠(x16=3)で止める(出ない入力は strict と同じ答え)。出せない形は断る。余った関数は関数の境界を越えない。

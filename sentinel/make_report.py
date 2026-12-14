@@ -128,7 +128,7 @@ def build(out_path):
 <li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
 <li>Lean の模型と、実際に出てくる命令の対応は、Python の照合(<code>test_sirzasm_compile.py</code> など)で見ています。「実際に出た命令」自体を Lean で証明したのではありません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>
-<ul><li>装置を触る部分(AHT25 の読み出し、GPIO、SQLite、MQTT)。インタープリタでの動作だけで、SIR・Lean の範囲に入っていません。<code>iot_demo.sn</code> 全体は <code>--strict</code> では機械語に出せません(標準ライブラリの <code>std_copy</code> が V10 で断られます)。</li>
+<ul><li>装置を触る部分(AHT25 の読み出し、GPIO、SQLite、MQTT)。インタープリタでの動作だけで、SIR・Lean の範囲に入っていません。<code>iot_demo.sn</code> 全体は <code>--asm --strict --charset=utf32</code>(SIR を通らない別の道)で機械語に出せ、偽の装置で処理系と同じ振る舞いをすることを試験で確かめていますが、<code>--via-sir</code> では SIR がメモリ(<code>#</code>・<code>@</code>)・装置・日本語の文字列を扱えないため、SIR を通らない道のままです。</li>
 <li>「Sign 言語仕様そのものの証明」ではありません。SIR の部分言語の模型と、検査器が通した組についてだけです。</li>
 <li>環境の約束(証明で消せないもの): 呼び先が <code>x19</code> 以降を保つこと、スタックの上限など。</li>
 <li>センサーの値そのものの正しさ(AHT25 の誤差・故障の検出の網羅)は、この判定が受け取る値より前の話です。</li></ul></div>

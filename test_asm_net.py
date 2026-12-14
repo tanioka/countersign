@@ -14,8 +14,13 @@ def check(name, want, got):
 def interp(path, flags, cwd=None):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), path] + flags, capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=cwd or HERE)
     return r.stdout.decode("utf-8", "replace")
-def emulate(src, specs, wd=None):
-    asm = sign_asm.generate(sign_interp.parse_source(src), "linux", charset="utf32")
+def emulate(src, specs, wd=None, strict=False):
+    tree = sign_interp.parse_source(src)
+    if strict:                                   # --asm --strict と同じ道(書き換え + strict の断り)。取り込んだ std.sn なども V10 の道で出す
+        sign_asm.STRICT[0] = True
+        tree, _rest = sign_asm.strict_rewrite(tree)
+    try: asm = sign_asm.generate(tree, "linux", charset="utf32")
+    finally: sign_asm.STRICT[0] = False
     old = os.getcwd()
     if wd: os.chdir(wd)
     try: return emu_dev.run_emulated(asm, specs + ["charset=utf32"], b"", wd)
@@ -87,12 +92,13 @@ def iot_run(kind):
     def push(): br.wait(lambda: br.subs); br.publish_all("sign/iot/cmd/threshold", b"2000")
     threading.Thread(target=push, daemon=True).start()
     if kind == "i": out = interp(p, ["--i2c=aht25:23.5,61", "--gpio=fake:quiet", "--db=" + wd, "--net=local"], cwd=wd)
-    else: out = emulate(src, ["i2c=aht25:23.5,61", "gpio=fake:quiet", "db=" + wd, "net=local", "rtimer"], wd)
+    else: out = emulate(src, ["i2c=aht25:23.5,61", "gpio=fake:quiet", "db=" + wd, "net=local", "rtimer"], wd, strict=(kind == "s"))
     try: rows = [r[1:] for r in sqlite3.connect(os.path.join(wd, "iot.db")).execute("select * from readings")]     # 時刻(ms)は実時間なので比べない
     except Exception as ex: rows = [str(ex)]
     pubs = list(br.pubs); br.stop(); return out, rows, pubs
-a, b = iot_run("i"), iot_run("e")
+a, b, c = iot_run("i"), iot_run("e"), iot_run("s")
 check("iot_demo: 標準出力・DB の行・MQTT へ出したものが処理系と一致", a, b)
+check("iot_demo: --strict で出した機械語も同じ(std.sn・mqtt.sn などが V10 の末尾呼びの道で出る)", a, c)
 check("iot_demo: しきい値が変わり、6 件記録した", ("しきい値を変えた(×100): 2000" in b[0], len(b[1])), (True, 6))
 
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails)

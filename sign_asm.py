@@ -1580,7 +1580,7 @@ class FnGen:
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
                 self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
             if unit_l:
-                self.lines.append("%s:" % unit_l); self.call_unit(rk, args, gws)
+                self.lines.append("%s:" % unit_l); self.unit_exit(n, tail, rk, args, gws)
             return
         sib = (tail and f != self.name and self.entry and not gws and not fl_relay and not fl_mask and not ringcall
                and not self.sret and not self.alloca and not self.pre_alloca and self.name not in self.prog.maskfns
@@ -1597,7 +1597,7 @@ class FnGen:
             self.emit("@@EPILOGUE", "フレームを戻す")
             self.emit("b %s" % symbol_of(f), "兄弟への末尾呼び出し")
             if unit_l:
-                self.lines.append("%s:" % unit_l); self.call_unit(rk, args, gws)
+                self.lines.append("%s:" % unit_l); self.unit_exit(n, tail, rk, args, gws)
             return
         for gw in gws: self.commit_grow(gw)
         r = 0; extra = []
@@ -1641,7 +1641,7 @@ class FnGen:
             self.emit("b %s" % done)
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
                 self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
-            self.lines.append("%s:" % unit_l); self.call_unit(rk, args, gws)
+            self.lines.append("%s:" % unit_l); self.unit_exit(n, tail, rk, args, gws)
             self.lines.append("%s:" % done)
         if fl_relay:
             self.emit("ldr x2, [x29, #%d]" % self.off(fcell), "旗を置き直す"); self.free()
@@ -1759,6 +1759,14 @@ class FnGen:
     # ---- 分岐 ----
     INV = {"lt": "ge", "ge": "lt", "le": "gt", "gt": "le", "eq": "ne", "ne": "eq"}
     CC = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "=": "eq", "!=": "ne", "==": "eq", "!==": "ne"}     # 符号あり(Int)の条件コード。operator_table.js の asm 欄
+
+    def unit_exit(self, n, tail, rk, args, gws):
+        """実引数が `__` だった呼びの出口。strict の V10 で、末尾呼びの行(後ろに行がある)なら、結果の `__` を返さず次の行へ落とす。"""
+        s = getattr(self, "v10_site", None)
+        if tail and s and n[1][0][1] == s[0]:
+            if gws or rk != "I": raise AsmError("行の値が __ になりうる末尾呼びは、次の行へ落とせないので出せません(V10)")
+            self.emit("b %s" % s[1], "実引数が __ なら、この行の値は __: 次の行へ落ちる(V10)"); s[2] = True
+        else: self.call_unit(rk, args, gws)
 
     def call_unit(self, rk, args, gws):
         """呼びの引数が `__` だったときの結果。規則(R)は `__` を運べないので、引数が溢れの `__` にだけなりうる(溢れ以外の理由では `__` にならない)なら、
@@ -2581,7 +2589,27 @@ class FnGen:
                 continue
             self.gen_cond(cond, nxt)
             if STRICT[0] and vk == "I" and self.mu(val):                  # V10: 行は `c & v | 次の行`。値が `__` なら次の行へ落ちる
-                if self.is_call(val) and tail: raise AsmError("行の値が __ になりうる末尾呼びは、次の行へ落とせないので出せません(V10)")
+                if self.is_call(val) and tail:
+                    # 最後の行(既定の行が無い)なら、値が __ でも「次の行へ落ちた」結果と同じ __ なので、そのまま末尾呼びで出す。
+                    # 後ろに行があるときは、呼び先の返値が __ にならず(落とす先が無い)、__ になりうるのが実引数だけのとき、
+                    # 実引数が __ の出口(呼び全体が __)を次の行へ向ける(呼びの前に分かるので、末尾呼びのまま出せる)。
+                    if i == len(rows) - 1: self.gen_any(val, tail, vk); self.emit("b %s" % end); self.lines.append("%s:" % nxt); continue
+                    hv = self.strip(val)[1][0][1]
+                    if self.prog.ret_maybe.get(hv, False):
+                        # 呼び先の返値が __ になりうると、末尾呼びでは返値を見て次の行へ落とせない。呼び先が自分へ戻ってこない(ぐるぐる回らない)なら、
+                        # 末尾にせず普通に呼び、返値が __ なら次の行へ落とす(積み上がるのは 1 段だけ)。回る形は断る
+                        if self.prog.reaches(hv, self.name): raise AsmError("行の値が __ になりうる末尾呼びは、次の行へ落とせないので出せません(V10)")
+                        self.gen_any(val, False, vk)
+                        self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "値が __ なら次の行へ")
+                        self.emit("b %s" % end); self.lines.append("%s:" % nxt)
+                        continue
+                    self.v10_site = [hv, nxt, False]
+                    try: self.gen_any(val, tail, vk)
+                    finally: site, self.v10_site = self.v10_site, None
+                    if not site[2]: raise AsmError("行の値が __ になりうる末尾呼びは、次の行へ落とせないので出せません(V10)")
+                    self.emit("b %s" % end)
+                    self.lines.append("%s:" % nxt)
+                    continue
                 self.gen_any(val, False, vk)
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "値が __ なら次の行へ")
             else: self.gen_any(val, tail, vk)
@@ -3039,6 +3067,7 @@ class Program:
         self.rec_str = set()  # 自分を末尾でない位置で呼んで文字列を組み立てる関数(深さが Int のカウンタで決まる再帰)。底の行の字面も置き場へ書く
         self.nlabel = 0
         self.par_nsites = 0; self.par_used = set(); self.spec_used = set()          # --par: 並列の候補の所の数・包みが要る関数
+        self.prec_cases = set()
         self.ret_maybe = {}    # 関数 → 返値が `__` になりうるか(溢れの `__` も数える)
         self.ret_maybe_h = {}  # 同じく、溢れ以外の理由だけ
         self.maybe_ids_h = set()
@@ -5535,6 +5564,7 @@ class Program:
         if k == "cases":
             rows = n[1]
             if not rows or rows[-1][0] is not None: return True
+            if STRICT[0] and id(n) in self.prec_cases: return m(rows[-1][1])       # V10: 値が __ の行は次の行へ落ちる。__ で終わるのは既定の行の値が __ のときだけ
             return any(m(v) for _, v in rows)
         if k == "seq":
             items = n[1]
@@ -5602,8 +5632,35 @@ class Program:
             if n[0] != "def": walk(n)
         return found[0]
 
+    def reaches(self, g, f):
+        """関数 g の本体から、関数 f へ(名前で)辿り着けるか。g == f も真。"""
+        cache = self.__dict__.setdefault("_reach_cache", {})
+        if (g, f) in cache: return cache[(g, f)]
+        seen, work = set(), [g]
+        def refs(x, out):
+            if isinstance(x, tuple):
+                if len(x) == 2 and x[0] == "id" and x[1] in self.fns: out.add(x[1])
+                else:
+                    for y in x: refs(y, out)
+            elif isinstance(x, list):
+                for y in x: refs(y, out)
+        while work:
+            h = work.pop()
+            if h == f: cache[(g, f)] = True; return True
+            if h in seen: continue
+            seen.add(h)
+            out = set(); refs(self.bodies.get(h, ()), out)
+            work.extend(out - seen)
+        cache[(g, f)] = False
+        return False
+
     def solve_maybe(self):
         """関数ごとの『返値が __ になりうるか』を、動かなくなるまで繰り返して決める(増える一方なので止まる)。"""
+        self.prec_cases = set()                  # 返値が Int の関数の本体の行の並び(gen_cases が V10 で値が __ の行を次へ落とせる所)
+        for f, body in self.live_bodies():
+            b = body
+            while b[0] == "block": b = b[1]
+            if b[0] == "cases" and self.retk.get(f) == "I": self.prec_cases.add(id(b))
         for ovf, tab in ((False, self.ret_maybe_h), (True, self.ret_maybe)):
             changed = True
             while changed:
