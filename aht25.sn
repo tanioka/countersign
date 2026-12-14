@@ -56,8 +56,12 @@ aht_crc : i c ?
 
 aht_crcb : c k ?
 	k = 0 : c
-	(c && 0x80) > 0 : aht_crcb (((c << 1) ;; 0x31) && 255) (k - 1)
-	aht_crcb ((c << 1) && 255) (k - 1)
+	aht_crcb (aht_crcs c) (k - 1)
+
+`CRC の 1 ビット分。最上位ビットが立っていれば多項式 0x31 を掛ける。(--strict で出せるよう、2 行の末尾呼びにせず値の行に分けてある)`
+aht_crcs : c ?
+	(c && 0x80) > 0 : ((c << 1) ;; 0x31) && 255
+	(c << 1) && 255
 
 aht25_measure : z ? aht_meas2 (aht_cmd3 0xAC 0x33 0x00)
 aht_meas2 : r ?
