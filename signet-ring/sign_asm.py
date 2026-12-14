@@ -1829,7 +1829,7 @@ class FnGen:
             except AsmError: kl_ = kr_ = None
             cl_ = kl_ == "L" and kr_ in ("I", "L") and self.coll(l)
             cr_ = kr_ == "L" and kl_ in ("I", "L") and self.coll(r)
-            if cl_ and op in ("*", "/", "^"):
+            if cl_ and op in ("*", "/", "^") and not (getattr(self, "_crep_ok", None) is n):
                 # 左の器の繰り返し・分け: 長さ 2 以上なら器の繰り返し・分けの器(処理系 `[(k 1) 3] * 2` は [3, 3, 3, 3])、1 つ残れば数の算術。
                 # 値の段で `!_` にすると違う値になるので、まだ出さない
                 raise AsmError("`!_` が消えて 1 つ残りうる並びを、`%s` で繰り返す・分ける形(長さで器の繰り返しか数の算術かが変わる)は、まだ出せません" % op)
@@ -2768,7 +2768,32 @@ class FnGen:
         self.lines.append("%s:" % fail); self.unit_result("N")
         self.lines.append("%s:" % done)
 
-    def gen_list_rep(self, l, c, rp, rl, byte=False):
+    def gen_crep_top(self, e):
+        """最上位の `l * c`(Program.crep_top): 残った長さが 1 以下なら数の積を長さ 1 の器(旗 x2 = 1)に、2 以上なら器の繰り返し(旗 0)"""
+        e = self.prog.strip(e); l, c = e[2], e[3]
+        rep_, done_, nil_ = self.prog.label(), self.prog.label(), self.prog.label()
+        self.load_list(l, "x9", "x10")
+        self.emit("cmp x10, #1"); self.emit("b.hi %s" % rep_, "2 つ以上残れば器の繰り返し(x9・x10 はそのまま繰り返しへ)")
+        key_ = ("crep", id(e)); cell_ = self.tmp(); self.cse[key_] = cell_; self.cse_def.add(key_)
+        z_ = self.prog.label()
+        self.niche(); self.emit("mov x0, x13", "残りが 0 なら `!_`(単位元)"); self.emit("cbz x10, %s" % z_); self.emit("ldr x0, [x9]", "残った 1 つ")
+        self.lines.append("%s:" % z_); self.emit("str x0, [x29, #%d]" % self.off(cell_))
+        sc_ = ("bin", "*", ("block", ("bin", "'", l, ("lit", 0)), "ref", key_), c)      # 読みの形は解析のためだけ。値は置いた 1 つを読む(l を 2 度評価しない)
+        self._crep_ok = None
+        self.gen(sc_)
+        self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nil_)
+        self.emit("sub sp, sp, #16", "数の答えを長さ 1 の器に"); self.emit("str x0, [sp]"); self.alloca += 1
+        self.emit("mov x0, sp"); self.emit("mov x1, #1"); self.emit("mov x2, #1", "旗: 長さ 1 の器は値(処理系は数)"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % nil_)
+        self.emit("mov x0, #0"); self.emit("mov x1, #0"); self.emit("mov x2, #0", "`!_`"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % rep_)
+        self._crep_ok = e
+        try: self.gen_list_rep(l, c, "x0", "x1", pre=True)
+        finally: self._crep_ok = None
+        self.emit("mov x2, #0", "旗: 器の繰り返し")
+        self.lines.append("%s:" % done_)
+
+    def gen_list_rep(self, l, c, rp, rl, byte=False, pre=False):
         """器の繰り返し `l * c`(type_system: `s * n`、インタープリタの binop の a * b)。答えの長さ ||l|| × c は実行時に決まるので、
         この関数の置き場に `sub sp` で取って写す(関数が返るまで生きる)。c が `!_` なら l のまま(Int の `!_` は単位元)、c が 0 以下・l が空なら空(`!_`)。
         `!_` の要素もそのまま写す(インタープリタと同じ)。5000 万要素を超える器は、インタープリタはエラーで止まる(実装の守り)。
@@ -2777,7 +2802,7 @@ class FnGen:
         L_ = len(self.prog.lists[u_[1]][1]) if u_[0] == "id" and u_[1] in self.prog.lists else None
         if c_ is not None and L_ is not None and L_ * c_ > 50000000:
             raise AsmError("器の繰り返しの答えが大きすぎます(5000 万要素を超える。インタープリタも止まる)")
-        self.load_list(l, "x9", "x10")
+        if not pre: self.load_list(l, "x9", "x10")          # pre: 呼ぶ側が x9・x10 に器を読んである(gen_crep_top)
         a_, b_ = self.tmp(), self.tmp()
         self.emit("str x9, [x29, #%d]" % self.off(a_), "繰り返す器"); self.emit("str x10, [x29, #%d]" % self.off(b_))
         self.gen(c)
@@ -7512,6 +7537,17 @@ class Program:
             if not any((self.strip(z)[0] == "lit") or (self.strip(z)[0] == "id" and self.strip(z)[1] in ps) for z in r[1]): return False
         return True
 
+    def crep_top(self, e):
+        """最上位の答え `l * c` で、l が `!_` の消えて 1 つ(以下)残りうる書いた並び(collapsible)、c が Int の時(l・c はどちらも 1 度だけ評価する)。
+        処理系は残った長さで読みが変わる: 2 つ以上なら器の繰り返し(`[(k 1) 3] * 2` は [3, 3, 3, 3])、1 つなら数の積、0 なら `!_ * c` = c(`!_` は単位元)。
+        出す時は実行時に長さを見て分け、数の答えは長さ 1 の器に旗(x2 = 1)を付けて運ぶ(FLAGGED。dt・処理系とも長さ 1 の器は値)"""
+        e = self.strip(e)
+        if not (e[0] == "bin" and len(e) == 4 and e[1] == "*"): return False
+        try:
+            return self.collapsible(e[2]) and self.kind(e[3], {}) == "I" and self.kind(e[2], {}) == "L" \
+                and not getattr(self, "row_cut", False) and not getattr(self, "count_est", None) and not self.deep_check
+        except AsmError: return False
+
     def collapsible(self, n, depth=0):
         """書いた空白の並び(余積)で、`!_` の要素が実行時に消えると要素が1つしか残らない形か(その答え、それを返す関数の呼び)。
         仕様では空白の並びの `!_` は恒等射で落ち(operator_table 10.0)、残った1つは値そのもの(`(p x) 7` は p x が `!_` なら 7)。
@@ -11341,6 +11377,8 @@ class Program:
         if self.deep_check: self.row_cut = True
         for i, e in enumerate(exprs):
             if i > 0 and at_(i): g.gen_dyn_init(at_(i))          # 源の順: 前の行の副作用(メモリの書き・印字)のあとで評価する
+            if i == len(exprs) - 1 and self.crep_top(e):
+                g.gen_crep_top(e); top = "L"; self.flagged = True; continue
             tk = self.kind(e, {})
             if i < len(exprs) - 1 and tk != "I" and self.effect_free(e): continue      # 捨てる行(V9)で外に何も起こさない器の行は走らせない(止まらない計算も、次の行は走る、V10)
             if cut_:
