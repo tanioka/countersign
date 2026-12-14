@@ -7,7 +7,17 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT); sys.setrecursionlimit(20000)
 SIGN = os.path.join(ROOT, "sign.py")
 LO, HI = -6000, 10000                          # 温度 ×100 を、-60.00〜100.00 ℃ の全部(16001 通り)
-LIMITS = [-4000, -1, 0, 2500, 3000, 8500, 9000]  # しきい値(×100)
+LIMITS = [-4001, -4000, -3999, -1, 0, 2500, 2999, 3000, 3001, 8499, 8500, 8501, 9000, 100000, -100000, 10**15, -10**15]   # インタープリタで見るしきい値(×100)。境目・範囲の外・桁の大きい値
+M = 1000000007
+def score_closed(l):                           # しきい値 l の 1 本分の和を、式で求める(数え上げではなく等差数列の和。判定とは別の道で、基準になる)
+    def S(a, b): return 0 if a > b else (b - a + 1) * (a + b + 12002) // 2            # Σ (t + 6001), t = a..b
+    a1 = max(l + 1, -4000)                                                           # 1(しきい値超え)は、-4000..8500 のうち t > l
+    n1 = max(0, 8500 - a1 + 1); n2 = (-4001 - LO + 1) + (HI - 8501 + 1)
+    return S(a1, 8500) + 2 * (S(LO, -4001) + S(8501, HI)) + n1 * 10**9 + n2 * 10**14
+def oracle_all(llo, lhi):                      # 全しきい値を畳んだ値(Sign の sweepall と同じ畳み方)
+    c = 0
+    for l in range(llo, lhi + 1): c = (c * 31 + score_closed(l) % M) % M
+    return c
 
 def oracle(t, limit):                          # 手計算の基準(仕様の文章どおり。Sign には依らない)
     return 2 if t < -4000 or t > 8500 else 1 if t > limit else 0
@@ -59,6 +69,7 @@ def asm_of(src, tmp):
 def build(out_path):
     src_file = os.path.join(HERE, "judge.sn"); src = open(src_file, encoding="utf-8").read()
     judge_only = src[:src.index("`Test driver")].rstrip()
+    assert all(score_closed(l) == oracle_sweep(l) for l in (-7000, -4001, -4000, 0, 3000, 8499, 8500, 10001, 10**15)), "基準の式が数え上げと合わない"
     tmp = tempfile.mkdtemp(); eng = Engines(tmp); rows = []; all_ok = True
     for L in LIMITS:                                              # 全数の試験
         p = eng.make("sw%d" % (L + 10000), "(println_int (sweep (0 - 6000) 10000 %s))" % (L if L >= 0 else "(0 - %d)" % -L), src_file)
@@ -66,6 +77,11 @@ def build(out_path):
         cc = c[0] if isinstance(c, tuple) else c
         ok = (a == want, b == want, cc == want if c is not None else None); all_ok &= all(x is not False for x in ok)
         rows.append((L, want, a, b, cc, ok, (c[1] if isinstance(c, tuple) else None) if c is not None else "none"))
+    # 全しきい値(LO..HI のすべて)× 全温度(LO..HI のすべて)。機械語だけ(インタープリタでは時間がかかりすぎる)
+    NL = HI - LO + 1
+    pa = eng.make("all", "(println_int (sweepall (0 - 6000) 10000 (0 - 6000) 10000))", src_file); want_all = str(oracle_all(LO, HI)); ca = eng.aarch64(pa)
+    all_res = (want_all, ca[0] if isinstance(ca, tuple) else ca, (ca[0] == want_all) if isinstance(ca, tuple) else None)
+    all_ok &= all_res[2] is not False
     cases = []                                                    # 境目の 1 点ずつ
     for t in (-4001, -4000, -3999, 2999, 3000, 3001, 8499, 8500, 8501):
         body = "(println_int (judge %s 3000))" % (t if t >= 0 else "(0 - %d)" % -t)
@@ -94,8 +110,10 @@ def build(out_path):
 <h2>3. 生成した AArch64 の命令(<code>judge</code> だけ)</h2><pre>{e(asm)}</pre>
 <p>生成の道: {'<span class="ok">SIR 経由</span>(--strict --via-sir)' if via else '<span class="ng">旧経路</span>'}。全体は {asm_lines} 行(実行時ライブラリを含む)。 <code>-4000</code> の計算で、溢れたら <code>__</code> にする命令(<code>csel … vs</code>)が入っていることが分かります。</p>
 <h2>4. 試験の結果(入力の全数)</h2>
-<p>温度 {LO}〜{HI}(= {LO/100:.2f}〜{HI/100:.2f} ℃)の <b>{HI-LO+1} 通りすべて</b>を、しきい値ごとに判定し、(1 の個数・2 の個数・重みつきの和)を 1 つの整数にまとめて、手計算の基準(Python)と照らしました。</p>
+<p>温度 {LO}〜{HI}(= {LO/100:.2f}〜{HI/100:.2f} ℃)の <b>{HI-LO+1} 通りすべて</b>を、下の {len(LIMITS)} 通りのしきい値(境目の前後・範囲の外・桁の大きい値)ごとに判定し、(1 の個数・2 の個数・重みつきの和)を 1 つの整数にまとめて、手計算の基準(Python)と照らしました。</p>
 <table><tr><th>しきい値(×100)</th><th>インタープリタ(既定)</th><th>インタープリタ(--strict)</th><th>AArch64(qemu)</th><th>機械語の生成の道</th></tr>{trs}</table>
+<h3>しきい値のすべて × 温度のすべて(AArch64)</h3>
+<p>しきい値も {LO}〜{HI} の<b>{NL} 通りすべて</b>、温度も {NL} 通りすべて(= <b>{NL*NL:,} 通り</b>の判定)を、コンパイルした AArch64 の機械語 1 本で走らせ、しきい値ごとの結果を 1 つの値に畳んで(<code>c = (c*31 + 1本分の和 % 1000000007) % 1000000007</code>)、式で求めた基準と照らしました: {okmark(all_res[2])}(基準 {all_res[0]} / 機械語 {e(str(all_res[1]))})。インタープリタでは時間がかかりすぎるので、上の表の {len(LIMITS)} 通りのしきい値だけです。</p>
 <h3>境目の 1 点ずつ(しきい値 3000 = 30.00 ℃)</h3>
 <table><tr><th>温度(×100)</th><th>しきい値</th><th>正しい答え(基準)</th><th>インタープリタ</th><th>AArch64(qemu)</th></tr>{ctr}</table>
 <h3>この試験が働くことの確認</h3>
@@ -105,8 +123,9 @@ def build(out_path):
 <ul><li>SIR の部分言語(整数式・if・呼び・変数)から機械語への<b>翻訳の模型</b>(<code>compileS2</code>)が意味を保つこと。呼びは引数 8 個まで(レジスタ渡し)、9 個以上(スタック渡し)も式全体の定理まで。<code>judge</code> の形(整数の比べと if だけ、呼びなし)はこの部分言語の中です。</li>
 <li>最適化は、前後の組を検査器が通したものだけについて(translation validation)。</li></ul></div>
 <div class="box tested"><b>試験で確かめたこと</b>(証明ではありません)
-<ul><li>上の表のとおり、温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通りで、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
-<li><b>しきい値を変えた他の値</b>、および温度が上の範囲の外の値は、まだ全数では見ていません。</li>
+<ul><li>温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通り(境目の前後・範囲の外・±10<sup>15</sup>)で、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
+<li>しきい値 {LO}〜{HI} のすべて × 温度のすべて(= {NL*NL:,} 通り)で、AArch64 が式で求めた基準と一致(インタープリタは時間がかかりすぎるので、これは見ていません)。</li>
+<li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
 <li>Lean の模型と、実際に出てくる命令の対応は、Python の照合(<code>test_sirzasm_compile.py</code> など)で見ています。「実際に出た命令」自体を Lean で証明したのではありません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>
 <ul><li>装置を触る部分(AHT25 の読み出し、GPIO、SQLite、MQTT)。インタープリタでの動作だけで、SIR・Lean の範囲に入っていません。<code>iot_demo.sn</code> 全体は <code>--strict</code> では機械語に出せません(標準ライブラリの <code>std_copy</code> が V10 で断られます)。</li>

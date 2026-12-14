@@ -19,6 +19,7 @@ html = open(out, encoding="utf-8").read()
 check("レポート: 全数・境目・インタープリタ 2 つ(・qemu があれば AArch64)が基準と一致し、壊した判定も検出できた", ok, True)
 check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経路" in html), (True, False))
 check("レポート: 保証の範囲の 3 つの枠(証明・試験・範囲外)が入っている", all(c in html for c in ("box proved", "box tested", "box none")), True)
+check("レポート: しきい値のすべて × 温度のすべて(2 億 5603 万通り)の節がある", ("しきい値のすべて × 温度のすべて" in html, "256,032,001" in html or "256,032,001" in html.replace("，", ",")), (True, True))
 check("レポート: 壊した判定の検出", "検出できました" in html, True)
 check("レポート: 不一致は 0 件", html.count("不一致") == 0 or "総合: <b>すべて一致" in html and html.count('class="ng"') == 0, True)
 # qemu-aarch64 が無い環境(CI の runner)の代役: 機械語は「未実施」と書き、「旧経路」とは書かない
