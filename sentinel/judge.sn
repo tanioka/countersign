@@ -18,3 +18,9 @@ score : t r ?
 	r = 1 : (t + 6001) + 1000000000
 	(2 * (t + 6001)) + 100000000000000
 
+`Every limit llo..lhi: for each limit sweep all t in lo..hi, fold the per-limit score into one Int with a hash (mod 1000000007).`
+sweepall : lo hi llo lhi ? sweepall2 lo hi llo lhi 0
+sweepall2 : lo hi l lhi c ?
+	l > lhi : c
+	sweepall2 lo hi (l + 1) lhi (((c * 31) + ((sweep lo hi l) % 1000000007)) % 1000000007)
+
