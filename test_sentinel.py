@@ -21,4 +21,10 @@ check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経
 check("レポート: 保証の範囲の 3 つの枠(証明・試験・範囲外)が入っている", all(c in html for c in ("box proved", "box tested", "box none")), True)
 check("レポート: 壊した判定の検出", "検出できました" in html, True)
 check("レポート: 不一致は 0 件", html.count("不一致") == 0 or "総合: <b>すべて一致" in html and html.count('class="ng"') == 0, True)
+# qemu-aarch64 が無い環境(CI の runner)の代役: 機械語は「未実施」と書き、「旧経路」とは書かない
+_orig = shutil.which
+shutil.which = lambda n, *a, **k: None if n == "qemu-aarch64" else _orig(n, *a, **k)
+out2 = os.path.join(tempfile.mkdtemp(), "noq.html"); ok2 = M.build(out2); h2 = open(out2, encoding="utf-8").read()
+shutil.which = _orig
+check("qemu が無い環境: 照合は通り、機械語は「未実施」と書き、生成の道を「旧経路」と誤って書かない", (ok2, "未実施" in h2, "旧経路" in h2), (True, True, False))
 print("\n" + ("全部通った" if not bad else "%d 件 食い違い" % bad)); sys.exit(1 if bad else 0)

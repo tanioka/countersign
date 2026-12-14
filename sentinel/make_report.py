@@ -65,7 +65,7 @@ def build(out_path):
         want = str(oracle_sweep(L)); a = eng.interp(p, False); b = eng.interp(p, True); c = eng.aarch64(p)
         cc = c[0] if isinstance(c, tuple) else c
         ok = (a == want, b == want, cc == want if c is not None else None); all_ok &= all(x is not False for x in ok)
-        rows.append((L, want, a, b, cc, ok, isinstance(c, tuple) and c[1]))
+        rows.append((L, want, a, b, cc, ok, (c[1] if isinstance(c, tuple) else None) if c is not None else "none"))
     cases = []                                                    # 境目の 1 点ずつ
     for t in (-4001, -4000, -3999, 2999, 3000, 3001, 8499, 8500, 8501):
         body = "(println_int (judge %s 3000))" % (t if t >= 0 else "(0 - %d)" % -t)
@@ -81,7 +81,7 @@ def build(out_path):
     shutil.rmtree(tmp, ignore_errors=True)
     e = html.escape
     def okmark(b): return '<span class="none">未実施(qemu-aarch64 が無い)</span>' if b is None else '<span class="ok">一致</span>' if b else '<span class="ng">不一致</span>'
-    trs = "".join("<tr><td>%d (%.2f ℃)</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (L, L / 100, okmark(o[0]), okmark(o[1]), okmark(o[2]), "SIR 経由" if v else "旧経路") for L, w, a, b, cc, o, v in rows)
+    trs = "".join("<tr><td>%d (%.2f ℃)</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (L, L / 100, okmark(o[0]), okmark(o[1]), okmark(o[2]), "(qemu が無いので機械語は未実施)" if v == "none" else "SIR 経由" if v else "旧経路") for L, w, a, b, cc, o, v in rows)
     ctr = "".join("<tr><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (t, 3000, {"0": "0 正常", "1": "1 しきい値超え", "2": "2 センサー故障"}[w], a, cc) for t, w, a, cc, ok in cases)
     doc = f"""<!doctype html><meta charset="utf-8"><title>Sign Sentinel 検証レポート</title>
 <style>body{{font:15px/1.7 system-ui,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;color:#222}}h1{{font-size:1.5em}}h2{{margin-top:2em;border-bottom:2px solid #ddd}}pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:13px}}table{{border-collapse:collapse}}td,th{{border:1px solid #ccc;padding:.3em .7em}}.ok{{color:#0a7d2c;font-weight:bold}}.ng{{color:#c00;font-weight:bold}}.box{{border:1px solid #ccc;padding:.5em 1em;margin:.5em 0}}.proved{{border-left:6px solid #0a7d2c}}.tested{{border-left:6px solid #d89b00}}.none{{border-left:6px solid #c00}}</style>
