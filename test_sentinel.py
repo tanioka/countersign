@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Sign Sentinel(sentinel/)の試験。判定 judge.sn を、手計算の基準・インタープリタ(既定・--strict)・AArch64(qemu があれば)で全数照合し、レポートが書けることを見る。python test_sentinel.py"""
+import os, sys, re, tempfile, shutil
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "sentinel"))
+import make_report as M
+bad = 0
+def check(name, got, want):
+    global bad
+    ok = got == want; bad += not ok
+    print(("ok  " if ok else "NG  ") + name)
+    if not ok: print("    得た:", got); print("    期待:", want)
+
+src = open(os.path.join(HERE, "sentinel", "judge.sn"), encoding="utf-8").read()
+check("judge.sn は ASCII だけ(既定の文字集合でコンパイルできる)", all(ord(c) < 128 for c in src), True)
+check("手計算の基準: 境目", [M.oracle(t, 3000) for t in (-4001, -4000, 3000, 3001, 8500, 8501)], [2, 0, 0, 1, 0 + 1, 2])
+out = os.path.join(tempfile.mkdtemp(), "report.html")
+ok = M.build(out)
+html = open(out, encoding="utf-8").read()
+check("レポート: 全数・境目・インタープリタ 2 つ(・qemu があれば AArch64)が基準と一致し、壊した判定も検出できた", ok, True)
+check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経路" in html), (True, False))
+check("レポート: 保証の範囲の 3 つの枠(証明・試験・範囲外)が入っている", all(c in html for c in ("box proved", "box tested", "box none")), True)
+check("レポート: 壊した判定の検出", "検出できました" in html, True)
+check("レポート: 不一致は 0 件", html.count("不一致") == 0 or "総合: <b>すべて一致" in html and html.count('class="ng"') == 0, True)
+# qemu-aarch64 が無い環境(CI の runner)の代役: 機械語は「未実施」と書き、「旧経路」とは書かない
+_orig = shutil.which
+shutil.which = lambda n, *a, **k: None if n == "qemu-aarch64" else _orig(n, *a, **k)
+out2 = os.path.join(tempfile.mkdtemp(), "noq.html"); ok2 = M.build(out2); h2 = open(out2, encoding="utf-8").read()
+shutil.which = _orig
+check("qemu が無い環境: 照合は通り、機械語は「未実施」と書き、生成の道を「旧経路」と誤って書かない", (ok2, "未実施" in h2, "旧経路" in h2), (True, True, False))
+print("\n" + ("全部通った" if not bad else "%d 件 食い違い" % bad)); sys.exit(1 if bad else 0)

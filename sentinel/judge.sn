@@ -1,0 +1,20 @@
+`Sign Sentinel: alarm judgement. Pure functions only (no devices).`
+`t = temperature x100 (C), limit = threshold x100. Result: 0 normal, 1 over limit, 2 sensor fault.`
+`AHT25 measures -40..85 C, so a reading outside -4000..8500 is a fault, not a temperature.`
+judge : t limit ?
+	t < (0 - 4000) : 2
+	t > 8500 : 2
+	t > limit : 1
+	0
+
+`Test driver: sweep t over lo..hi for one limit; one Int = weighted sum + 10^9 * (number of 1) + 10^14 * (number of 2).`
+sweep : lo hi limit ? sweep2 lo hi limit 0
+sweep2 : t hi limit c ?
+	t > hi : c
+	sweep2 (t + 1) hi limit (c + (score t (judge t limit)))
+
+score : t r ?
+	r = 0 : 0
+	r = 1 : (t + 6001) + 1000000000
+	(2 * (t + 6001)) + 100000000000000
+
