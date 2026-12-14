@@ -2476,6 +2476,14 @@ class FnGen:
             self.lines.append("%s:" % u); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "範囲の外は __(len = 0)")
             self.lines.append("%s:" % d)
             return
+        if self.prog.one_read(n) and self.prog.kind(n, self.kinds) == "I":
+            if self.name != "_.main": raise AsmError("メモリの読みを要素 1 つのリストとして渡す形は、最上位の呼びでだけ出せます")
+            cs_ = self.prog.__dict__.setdefault("one_cells", [])
+            lab_ = "_sign_one%d" % len(cs_); cs_.append(lab_)
+            self.gen(n); self.emit("mov x14, x0")
+            self.emit("adrp %s, %s" % (rp, lab_)); self.emit("add %s, %s, :lo12:%s" % (rp, rp, lab_))
+            self.emit("str x14, [%s]" % rp, "読んだ値を要素 1 つのリストの置き場へ(R24: 1 要素のリスト ≅ Int)"); emit_imm(self.lines, rl, 1, "len = 1")
+            return
         ov = self.prog.one_elem(n)
         if ov is not None and self.prog.kind(n, self.kinds) == "I":          # Int の字面 ≅ 要素 1 個のリスト(リストを受ける仮引数へ渡す)
             label = self.prog.rodata_label([ov])
@@ -7404,8 +7412,15 @@ class Program:
             return (n[2], a, b)
         return None
 
+    def one_read(self, a):
+        """a が番地が字面のメモリの読み `(@0x10000)`(`!_` にならない Int。1 要素のリスト ≅ Int)なら True。
+        出す時に最上位(_.main)の静かな 1 語の置き場へ値を書き、要素 1 つのリストとして渡す(呼ぶ所が最上位の時だけ)"""
+        a = self.strip(a)
+        return a[0] == "input" and len(a) == 2 and self.strip(a[1])[0] == "lit" and isinstance(self.strip(a[1])[1], int)
+
     def one_elem(self, a):
         """a が Int の字面か定数名(1 要素のリスト ≅ Int)ならその値、でなければ None。"""
+        if self.one_read(a): return 0
         a = self.strip(a)
         if a[0] == "lit" and isinstance(a[1], int) and not isinstance(a[1], bool): return int_literal(a)
         if a[0] == "id" and isinstance(self.consts.get(a[1]), int): return self.consts[a[1]]
@@ -11395,6 +11410,8 @@ class Program:
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
             out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
+        for lab_ in getattr(self, "one_cells", []):
+            out += ["\t.section .bss", "\t.balign 8", "%s:" % lab_, "\t.skip 8", "\t.text", ""]
         for lab_, ws_ in getattr(self, "vconsts", []):
             out += ["\t.section .rodata", "\t.balign 8", "%s:" % lab_] + ["\t.quad %d" % w_ for w_ in ws_] + ["\t.text", ""]
         if getattr(self, "mix_used", False):

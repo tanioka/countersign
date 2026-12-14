@@ -1862,3 +1862,23 @@ pp21: strict=[5, 5]       default=[5, 5]       sasm=ASMERR t.sn: 出せません
 pp22: strict=[[7, 1], [0]] default=[[7, 1], [0]] sasm=[[7, 1], [0]] 
 pp23: strict=[[1, 2]]     default=[[1, 2], [9223372036854775808]] sasm=[[1, 2]]      
 pp24: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+ac01: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
+ac02: strict=[0, 1, 2, 3, 4, 5, 7] default=[0, 1, 2, 3, 4, 5, 7] sasm=ASMERR t.sn: 出せません: 展開(~)する物の長さが見積もれません(字面・定数の範囲・定数端のスライスだけ)   <<<
+ac03: strict=[2, 2, 5]    default=[2, 2, 5]    sasm=[2, 2, 5]     
+ac04: strict=[2, 2, 5]    default=[2, 2, 5]    sasm=[2, 2, 5]     
+ac05: strict=!_           default=!_           sasm=!_            
+ac06: strict=!_           default=!_           sasm=!_            
+ac07: strict=[1, 9, 2, 4, 9] default=[1, 9, 2, 4, 9] sasm=[1, 9, 2, 4, 9]
+ac08: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
+ac09: strict=[1, 1, 2, 4, 1] default=[1, 1, 2, 4, 1] sasm=[1, 1, 2, 4, 1]
+ac10: strict=[2, 2, 8]    default=[2, 2, 8]    sasm=[2, 2, 8]     
+ac11: strict=2            default=2            sasm=2             
+ac12: strict=5            default=5            sasm=5             
+ac13: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
+ac14: strict=0            default=0            sasm=0             
+ac15: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2, 4, 3, 6]
+ac16: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=[0, 101, 102, 103]
+ac17: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=[0, 99, 1, 2, 3]
+ac18: strict=!_           default=!_           sasm=!_            
+ac19: strict=[1, 7, 7]    default=[1, 7, 7]    sasm=[1, 7, 7]     
+ac20: strict=[1, 2, 2, 2] default=[1, 2, 2, 2] sasm=[1, 2, 2, 2]  
