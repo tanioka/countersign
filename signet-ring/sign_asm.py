@@ -8695,6 +8695,18 @@ class Program:
         if self.str_value(x) is not None: return True
         if x[0] == "bin" and x[1] == "'": return self.slice_of(x) is not None and self.slice_in_range(x)
         if x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns: return not self.unit_possible(x[1][0][1])
+        if x[0] == "seq" and len(x) == 2 and not (x[1][0][0] == "id" and x[1][0][1] in self.fns):
+            # 内側の文字列の連結 `((@a) \a)`: 消えない部品(`__` にならない文字・数、`__` にならない文字列)が 1 つでもあれば、答えは空でない
+            # (種類が文字列なのは内側の連結の見積もりが確かめる。1 文字だけ残る形は罠)
+            try:
+                if self.kind(x, {}) != "S": return False
+                for it_ in x[1]:
+                    ty_, y_ = self.item_info(it_)
+                    if ty_ != "scalar": return False
+                    k_ = self.kind(y_, {})
+                    if k_ in ("C", "I") and not self.maybe(y_): return True
+                    if k_ == "S" and self.str_definite(y_): return True
+            except AsmError: return False
         return False
 
     def str_cost(self, items, f, rings=None):
@@ -15332,6 +15344,45 @@ def post_scalar_(nodes):
         return tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
     return [w(n) for n in nodes]
 
+STR_FLAT = [False]                                     # 内側の文字列の連結を途中の値に置いて断った時だけ True: `((@a) \a) 9` を `(@a) \a 9` に開く
+
+def str_flat_(nodes):
+    """文字列の連結の中の括った連結 `((@a) \a) 9` を、外の連結に開く(`(@a) \a 9`)。並べる連結は結合的(処理系 `(1 \a) 9` も `1 \a 9` も `1a9`、
+    部品が `__` で消えても要素ごとに消えるので同じ: `((t \a) 1) 9` も `(t \a) 1 9` も [1, 9])。
+    開くのは、内と外の並びの部品が全部、数・文字・文字列の字面、番地が字面のメモリの読み、関数の呼び(頭が関数の名前)の時で、内の並びに文字・文字列の字面か関数の呼びがある時だけ"""
+    fns_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
+    def un_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return z
+    def part_(z):
+        z = un_(z)
+        if isinstance(z, tuple) and z[:1] == ("neg",) and len(z) == 2: return part_(z[1])
+        if isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], (int, str)) and not isinstance(z[1], bool): return True
+        if isinstance(z, tuple) and z[:1] == ("input",) and len(z) == 2 and isinstance(z[1], tuple) and z[1][:1] == ("lit",): return True
+        if isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in fns_: return True
+        return False
+    def cat_(z):                                        # 連結の並び(頭が関数の名前でない)
+        z = un_(z)
+        return isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and len(z[1]) >= 2 and not (z[1][0][:1] == ("id",) and z[1][0][1] in fns_)
+    def chr_(z):
+        z = un_(z)
+        return isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], str)
+    ch_ = [False]
+    def w(x):
+        if isinstance(x, list): return [w(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        x = tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
+        if cat_(x) and len(x) == 2 and x[0] == "seq" and any(cat_(y) for y in x[1]):
+            out_ = []
+            for y in x[1]:
+                if cat_(y) and all(part_(q) for q in un_(y)[1]) and any(chr_(q) or un_(q)[:1] == ("seq",) for q in un_(y)[1]): out_.extend(un_(y)[1]); ch_[0] = True
+                elif part_(y) or cat_(y): out_.append(y)
+                else: return x
+            return ("seq", out_)
+        return x
+    out = [w(n) for n in nodes]
+    return out if ch_[0] else None
+
 STACK_LIST = [False]                                   # 余りを積む呼びを途中の値に置いて断った時だけ True: `(k a b 3)` を書き並べた器 `[(k a b) 3]` に直す
 
 def stack_list_(nodes):
@@ -18048,6 +18099,10 @@ def main(argv):
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
             nodes_ = f_
+        if STR_FLAT[0]:
+            f_ = str_flat_(nodes_)
+            if not f_: raise AsmError("開く文字列の連結がありません")
+            nodes_ = f_
         if STACK_LIST[0]:
             f_ = stack_list_(nodes_)
             if not f_: raise AsmError("直す余りの積みがありません")
@@ -18150,6 +18205,17 @@ def main(argv):
             finally: NEST_INLINE[0] = False
             if r_ == 0:
                 print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
+                return 0
+        if not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
+            import io, contextlib
+            buf_ = io.StringIO(); STR_FLAT[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: STR_FLAT[0] = False
+            if r_ == 0:
+                print("information: %s: 括った文字列の連結を、外の連結に開いて出しました" % path, file=sys.stderr)
                 return 0
         if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
             import io, contextlib
