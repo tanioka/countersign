@@ -558,9 +558,14 @@ def expand_aliases(nodes):
                         l_ = ("seq", [("id", "_secm_0"), l_])
                     else: l_ = ("lift1", l_)                 # 要素 1 つの写像(中身と同じ形に書き直してある): 長さ 1 の器に持ち上げる
                     return (t[0], t[1], l_, rw(t[3]))
-                if ml_ and t[1] == "^":
+                if ml_ and t[1] in ("^", "/"):
                     l_ = rw(t[2]); u_ = l_
                     while isinstance(u_, tuple) and u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+                    a1_ = u_[1][1] if u_[0] == "seq" and len(u_[1]) == 2 and isinstance(u_[1][0], tuple) and u_[1][0][:1] == ("id",) and str(u_[1][0][1]).startswith("_secm_") else None
+                    while isinstance(a1_, tuple) and a1_[0] == "block" and len(a1_) == 2: a1_ = a1_[1]
+                    if isinstance(a1_, tuple) and a1_[:1] == ("input",) and len(a1_) == 2 and isinstance(a1_[1], tuple) and a1_[1][:1] == ("lit",):
+                        # 実引数 1 つ(番地が字面のメモリの読み)の写像: 答えは長さ 1 の器で、写した値が `!_` でも要素として残る(処理系 `([/ 0,] 5) ^ 2` は [[!_], [!_]])
+                        return (t[0], t[1], ("liftk", u_), rw(t[3]))
                     if (u_[0] == "block" and len(u_) > 3 and u_[2] == "secmap") or (u_[0] == "seq" and u_[1][:1] and isinstance(u_[1][0], tuple) and u_[1][0][:1] == ("id",)):
                         xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
                         l_ = ("seq", [("id", "_secm_0"), l_])
@@ -2431,6 +2436,11 @@ class FnGen:
             return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
         if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G", "R") and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
+        if n[0] == "liftk":                            # 写像の答え 1 つの器: 写した値が `!_` でも要素として残す(処理系の写像は `!_` の答えを器に残す)
+            self.gen(n[1])
+            self.emit("sub sp, sp, #16", "長さ 1 の器の置き場"); self.emit("str x0, [sp]")
+            self.emit("mov %s, sp" % rp); self.emit("mov %s, #1" % rl); self.alloca += 1
+            return
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
             self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
             if self.mu(n[1]): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % e_)
@@ -2943,7 +2953,7 @@ class FnGen:
         while x[0] == "block" and len(x) == 2: x = x[1]
         if x[0] == "block" and len(x) > 4 and x[2] == "secmap" and x[4]: return False         # 必ず当てられる写像(字面の実引数がある): 答えの器の長さ 0 は要素が消えただけ(`[< 0,] a 1`)
         if x[0] == "block" and len(x) > 3 and x[2] == "secmap": return True                  # 要素を並べた写像(`[* 2,] 5`)
-        if x[0] == "lift1": return True                # 長さ 1 の器に持ち上げた物(計算の答えの器)
+        if x[0] in ("lift1", "liftk"): return True     # 長さ 1 の器に持ち上げた物(計算の答えの器)
         if x[0] == "bin" and x[1] == "&" and isinstance(x[2], tuple) and x[2][0] == "block" and len(x[2]) > 3 and x[2][2] == "sh" \
                 and isinstance(x[2][3], tuple) and x[2][3][:1] == ("secmap",): return True       # 計算の答え 1 つを写す写像(`[* 2,] (a + 1)`)
         x = self.prog.strip(x)
@@ -3818,7 +3828,7 @@ class FnGen:
     def rt_alloc(self, v):
         """v が、この関数の置き場(`sub sp`)に作る器か(gen_list_rep・gen_list_nestop・lift1)。関数から返すと置き場が消える"""
         while v[0] == "block" and len(v) == 2: v = v[1]
-        if v[0] == "lift1": return True
+        if v[0] in ("lift1", "liftk"): return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
         if v[0] == "bin" and v[1] in ("^", "/") and self.prog.kind(v[2], self.kinds) == "R" and self.prog.kind(v[3], self.kinds) == "I": return True   # 規則を並べた置き場
@@ -8002,7 +8012,7 @@ class Program:
         入れ子を展開すると内側が平らに繋がるので、要素数は内側の長さの総和になる(外側の個数だけでは測れない)。"""
         while x[0] == "block": x = x[1]
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return (max(x[1], 0), {})          # 回る回数を Int で見積もる引数(定数)
-        if x[0] == "lift1": return (1, {})                       # 数を持ち上げた長さ 1 の器
+        if x[0] in ("lift1", "liftk"): return (1, {})            # 数を持ち上げた長さ 1 の器
         if x[0] == "ntail": return self.size_of(x[1], f)          # 負の末尾: 元の器の長さ以下
         if x[0] == "rslice":                                       # 端が実行時のスライス: 範囲の中の番号は -L..L-1 の 2L 通り以下
             r_ = self.size_of(x[1], f)
@@ -8929,7 +8939,7 @@ class Program:
         u = l
         while isinstance(u, tuple) and u and u[0] == "block" and len(u) == 2: u = u[1]
         if not isinstance(u, tuple) or not u: return False
-        if u[0] in ("id", "lift1"): return True
+        if u[0] in ("id", "lift1", "liftk"): return True
         if u[0] == "bin" and u[1] == "'": return True
         if u[0] == "lift1": return True                 # 数を長さ 1 の器に持ち上げた物(置き場に 1 語)
         if u[0] == "bin" and u[1] == "*" and len(u) == 4 and self.rep_left(u[2]) and self.kind(u[2], {}) == "L" and self.kind(u[3], {}) in ("I", "?"):
@@ -8957,7 +8967,7 @@ class Program:
         """返す値 v が、関数の置き場に作る平らな器(lift1・器 * Int)か。呼ぶ側の置き場へ写して返す"""
         while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
         if not isinstance(v, tuple) or not v: return False
-        if v[0] == "lift1": return True
+        if v[0] in ("lift1", "liftk"): return True
         env_ = dict(zip(self.fns[f], self.pkind[f]))
         try: return v[0] == "bin" and v[1] == "*" and self.kind(v, env_) == "L" and self.kind(v[2], env_) == "L"
         except AsmError: return False
@@ -8970,7 +8980,7 @@ class Program:
         if k == "ordc": return "I"                     # 文字の符号位置を Int として読む(`n + c`。文字の `!_` は `!_`)
         if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.kind(n[3], env) == "C" and self.kind(n[2], env) == "I":
             return "I"                                 # Int ⊕ Char は Int(処理系: 数として読む `arith(op, n, ord(c))`、type_system.md §3.6 の文字の域)
-        if k == "lift1": return "L"                    # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)
+        if k in ("lift1", "liftk"): return "L"         # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数

@@ -1282,13 +1282,13 @@ oy13: strict=[0x10, 7]    default=[0x10, 7]    sasm=ASMERR t.sn: 出せません
 oy14: strict=0x10         default=0x10         sasm=0x10          
 oy15: strict=7            default=7            sasm=7             
 oy16: strict=!_           default=!_           sasm=!_            
-oy17: strict=[[10]]       default=[[10]]       sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `/` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の  <<<
+oy17: strict=[[10]]       default=[[10]]       sasm=[[10]]        
 oy18: strict=[10, 10]     default=[10, 10]     sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
-oy19: strict=[[10], [10]] default=[[10], [10]] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `^` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
+oy19: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
 oy20: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
 oy21: strict=[[10, 1], [10, 1]] default=[[10, 1], [10, 1]] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 oy22: strict=[7]          default=[7]          sasm=[7]           
-oy23: strict=[[7], [7], [7]] default=[[7], [7], [7]] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `^` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
+oy23: strict=[[7], [7], [7]] default=[[7], [7], [7]] sasm=[[7], [7], [7]]
 oy24: strict=[10, 10]     default=[10, 10]     sasm=[10, 10]      
 oy25: strict=[10, 10]     default=[10, 10]     sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
 oy26: strict=[10, 10]     default=[10, 10]     sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
@@ -1882,3 +1882,18 @@ ac17: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=[0, 99, 1, 2, 3]
 ac18: strict=!_           default=!_           sasm=!_            
 ac19: strict=[1, 7, 7]    default=[1, 7, 7]    sasm=[1, 7, 7]     
 ac20: strict=[1, 2, 2, 2] default=[1, 2, 2, 2] sasm=[1, 2, 2, 2]  
+mq01: strict=[[!_], [!_]] default=[[18446744073709551614], [18446744073709551614]] sasm=[[!_], [!_]]  
+mq02: strict=[[!_]]       default=[[18446744073709551614]] sasm=[[!_]]        
+mq03: strict=!_           default=!_           sasm=!_            
+mq04: strict=[[4], [4], [4]] default=[[4], [4], [4]] sasm=[[4], [4], [4]]
+mq05: strict=[4]          default=[4]          sasm=[4]           
+mq06: strict=4            default=4            sasm=4             
+mq07: strict=[10]         default=[10]         sasm=END trap        <<<
+mq08: strict=!_           default=!_           sasm=!_            
+mq09: strict=[[6], [6]]   default=[[6], [6]]   sasm=[[6], [6]]    
+mq10: strict=[[-3]]       default=[[-3]]       sasm=[[-3]]        
+mq11: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+mq12: strict=[10]         default=[10]         sasm=END trap        <<<
+mq13: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+mq14: strict=[[10]]       default=[[10]]       sasm=[[10]]        
+mq15: strict=[[10, 12]]   default=[[10, 12]]   sasm=[[10, 12]]    
