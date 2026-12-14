@@ -4172,3 +4172,5 @@ spec-track が 11/29・11/30 に失敗した原因は、仕様の `coproduct_spe
 - `iot_demo.sn` は既定の文字集合では `--asm` に出せない(日本語のコメントが ASCII 外)。`--charset=utf32` なら出せるが、`--strict` では標準ライブラリ `std_copy` が V10 で断られ、SIR 経由にならない。
 - そこで判定だけを `sentinel/judge.sn`(ASCII のみ・純粋)に切り出し、`sentinel/make_report.py` が ソース・SIR・AArch64 の命令・全数の試験・保証の範囲を 1 枚の HTML にする。試験は test_sentinel.py。
 - `--strict` のインタープリタは、定義でない行の値を表示しない(V9)。レポートの試験は `println_int` で出し、strict のときだけ `` `std.sn`@~ `` を取り込んだ写しで動かす(取り込みは、ファイルのあるフォルダから探す)。
+- 2026-12-14: iot_demo.sn の LED の判定を `sentinel/judge.sn` の `judge` に置き換えた(`led_apply` → `led_by`)。範囲(-40〜85 ℃)の外は故障として知らせ、LED を点ける(安全側)。
+
