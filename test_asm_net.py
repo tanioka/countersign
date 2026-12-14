@@ -101,5 +101,12 @@ check("iot_demo: 標準出力・DB の行・MQTT へ出したものが処理系�
 check("iot_demo: --strict で出した機械語も同じ(std.sn・mqtt.sn などが V10 の末尾呼びの道で出る)", a, c)
 check("iot_demo: しきい値が変わり、6 件記録した", ("しきい値を変えた(×100): 2000" in b[0], len(b[1])), (True, 6))
 
+# ---- 乱数: rand_seed を呼ばない(種の番地が書かれていない)ときも、インタープリタと機械語で同じ値(未書込みの読みは、インタープリタでは単位・機械語では 0) ----
+rsrc = "`std.sn`@~\nseq3 (println_int (rand_int 1000)) (println_int (rand_int 1000)) (println_int (rand_int 1000))\n"
+p = tmp_src("rnd.sn", rsrc)
+a, b = interp(p, []), emulate(rsrc, [], os.path.dirname(p))
+check("rand_int: 種を決めない最初の値が、インタープリタと機械語で一致", a.split()[:3], b[0].split()[:3] if isinstance(b, tuple) else b.split()[:3])
+check("rand_int: 種を決めない最初の値は、既定の種 12345 から(rand_seed 12345 と同じ)", a.split()[0], interp(tmp_src("rnd2.sn", "`std.sn`@~\nseq2 (rand_seed 12345) (println_int (rand_int 1000))\n"), []).split()[0])
+
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails)
 sys.exit(1 if fails else 0)
