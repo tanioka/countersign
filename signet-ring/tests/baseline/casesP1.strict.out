@@ -1919,3 +1919,9 @@ fs06: strict=2            default=2            sasm=2
 fs07: strict=3            default=3            sasm=3             
 fs08: strict=3            default=3            sasm=3             
 fs09: strict=-3           default=-3           sasm=-3            
+sb01: strict=3            default=3            sasm=3             
+sb02: strict=[-10, 1]     default=[-10, 1]     sasm=[-10, 1]      
+sb03: strict=[-9, 20]     default=[-9, 20]     sasm=[-9, 20]      
+sb04: strict=3            default=3            sasm=3             
+sb05: strict=[1, 7]       default=[1, 7]       sasm=ASMERR t.sn: 出せません: 器を繋いで pair の最後の括りの口へ残りを渡す呼びで、後ろの実引数が字面でない形はまだ出せ  <<<
+sb06: strict=4            default=4            sasm=4             
