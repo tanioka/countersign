@@ -15208,6 +15208,7 @@ def spread_inline_(nodes):
         if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str):
             cnt_[n[1]] = cnt_.get(n[1], 0) + 1
             r_ = n[2]
+            while isinstance(r_, tuple) and r_[:1] == ("block",) and len(r_) == 2 and isinstance(r_[1], tuple) and r_[1][:1] == ("seq",): r_ = r_[1]      # `xs : [10 20]` も `xs : 10 20` と同じ
             if isinstance(r_, tuple) and r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) >= 2 and all(isinstance(z, tuple) and (z[:1] == ("lit",) and len(z) == 2 and type(z[1]) is int or z[:1] == ("neg",) and isinstance(z[1], tuple) and z[1][:1] == ("lit",) and len(z[1]) == 2 and type(z[1][1]) is int) for z in r_[1]):
                 lits_[n[1]] = r_[1]
             if isinstance(r_, tuple) and r_[:1] == ("lam",) and all(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is None for q in r_[1]):
