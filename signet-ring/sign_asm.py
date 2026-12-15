@@ -978,6 +978,29 @@ class FnGen:
     def gen_fcmp(self, n, false_label):
         """Float の比べ(項の片方が Float)。false_label があれば外れでそこへ飛ぶ。無ければ値: 成り立てば左の値(Float に揃えた値)、外れは `!_`"""
         ops_, os_ = n[2], n[1]
+        if len(ops_) == 2 and len(os_) == 3 and (set(ops_) <= {"<", "<="} or set(ops_) <= {">", ">="}):
+            # 向きの揃った 3 項の範囲 `a < b <= c`(処理系の比べの連鎖で通すのはこの形だけ): 両方成り立てば真ん中の値(その種類のまま: `0.5 < 1 <= 2.5` は 1)、外れは `!_`
+            km_ = self.prog.kind(os_[1], self.kinds)
+            if false_label is None and km_ not in ("I", "D"): raise AsmError("Float の比べの連鎖の真ん中が数でない形はまだ出せません")
+            u_, d_ = (false_label or self.prog.label()), self.prog.label()
+            ta, tb, tm = self.tmp(), self.tmp(), self.tmp()
+            self.fload(os_[0], "d0", u_); self.emit("str d0, [x29, #%d]" % self.off(ta))
+            self.fload(os_[1], "d0", u_); self.emit("str d0, [x29, #%d]" % self.off(tb)); self.emit("str x0, [x29, #%d]" % self.off(tm), "真ん中の Int(答え)")
+            self.fload(os_[2], "d1", u_)
+            for i_, (l_, r_) in enumerate(((ta, tb), (tb, None))):
+                self.emit("ldr d2, [x29, #%d]" % self.off(l_))
+                if r_ is not None: self.emit("ldr d3, [x29, #%d]" % self.off(r_)); self.emit("fcmp d2, d3")
+                else: self.emit("fcmp d2, d1")
+                inv_ = {"<": "pl", "<=": "hi", ">": "le", ">=": "lt"}[ops_[i_]]
+                self.emit("b.%s %s" % (inv_, u_)); self.emit("b.vs %s" % u_, "NaN との比べも外れ")
+            self.free(); self.free(); self.free()
+            if false_label is not None: return
+            if km_ == "D": self.emit("ldr d0, [x29, #%d]" % self.off(tb)); self.fstore()
+            else: self.emit("ldr x0, [x29, #%d]" % self.off(tm))
+            self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.niche(); self.emit("mov x0, x13", "外れは `!_`")
+            self.lines.append("%s:" % d_)
+            return
         if len(ops_) != 1 or ops_[0] not in ("<", "<=", ">", ">=", "=", "=="): raise AsmError("Float の比べ `%s` はまだ出せません" % " ".join(ops_))
         kl_ = self.prog.kind(os_[0], self.kinds)
         if false_label is None and kl_ == "I" and len(os_) == 2:       # 左が Int・右が Float の比べの値: Float で比べ、成り立てば左の Int
@@ -9154,6 +9177,9 @@ class Program:
             if (k == "cmp" and len(n[1]) == 2 and n[2][0] not in ("!=", "!==")) or (k == "bin" and n[1] == "=="):
                 ks_ = [self.kind(o_, env) for o_ in (n[1] if k == "cmp" else [n[2], n[3]])]
                 if "S" in ks_ and "C" in ks_: return "C"        # 文字列と文字の比べ: 成り立てば長さ1の文字列 = 文字(R24)
+            if FLOAT_ON[0] and k == "cmp" and len(n[1]) == 3 and len(n[2]) == 2 and any(self.kind(o_, env) == "D" for o_ in n[1]):
+                km_ = self.kind(n[1][1], env)                    # Float の比べの 3 項の範囲: 成り立てば真ん中の値
+                if km_ in ("I", "D"): return km_
             if FLOAT_ON[0] and self.kind(first, env) == "D": return "D"      # Float の比べ: 成り立てば左の値(Float)
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "L"]: return "L"
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "I"]: return "L"      # 器と数の構造比較: 成り立てば左の器
