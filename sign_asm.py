@@ -7329,6 +7329,29 @@ def strict_rewrite(tree):
     rest = []
     funcs = {n[1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[2], tuple) and n[2][0] == "lam"}
     vals = {n[1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and not (isinstance(n[2], tuple) and n[2][0] == "lam")}
+    lamdefs = {n[1]: n[2] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[2], tuple) and n[2][0] == "lam"}
+    def tree_eq(a, b):                                                          # 関数の番地の同一性は木の同一性(双模倣)で、定義の名前は入らない(R62 の 3 つ目の段落。U〔答え〕2026-11-14)
+        def eq(x, y, e1, e2, assume):
+            if isinstance(x, list) or isinstance(y, list):
+                return isinstance(x, list) and isinstance(y, list) and len(x) == len(y) and all(eq(p_, q_, e1, e2, assume) for p_, q_ in zip(x, y))
+            if not isinstance(x, tuple) or not isinstance(y, tuple): return x == y
+            if x[:1] == ("id",) and y[:1] == ("id",) and len(x) == 2 and len(y) == 2:
+                n1, n2 = x[1], y[1]
+                if n1 in e1 or n2 in e2: return n1 in e1 and n2 in e2 and e1[n1] == e2[n2]
+                if n1 == n2: return True
+                if n1 in lamdefs and n2 in lamdefs:
+                    if (n1, n2) in assume: return True
+                    return eq(lamdefs[n1], lamdefs[n2], {}, {}, assume | {(n1, n2)})
+                return False
+            if x[:1] == ("lam",) and y[:1] == ("lam",) and len(x) >= 3 and len(y) >= 3 and isinstance(x[1], list) and isinstance(y[1], list):
+                if len(x[1]) != len(y[1]) or x[3:] != y[3:]: return False
+                n1 = [q[1] if isinstance(q, tuple) and len(q) > 1 else None for q in x[1]]; n2 = [q[1] if isinstance(q, tuple) and len(q) > 1 else None for q in y[1]]
+                if None in n1 or None in n2: return False
+                f1 = dict(e1); f2 = dict(e2); base = len(e1) + len(e2) + 1000 * len(assume)
+                for i, (a1, a2) in enumerate(zip(n1, n2)): f1[a1] = f2[a2] = (id(x), i) if False else ("p", len(e1), i, len(assume))
+                return all(eq(q1, q2, f1, f2, assume) for q1, q2 in zip(x[1], y[1])) and eq(x[2], y[2], f1, f2, assume)
+            return len(x) == len(y) and x[:1] == y[:1] and all(eq(p_, q_, e1, e2, assume) for p_, q_ in zip(x[1:], y[1:]))
+        return a == b or (a in lamdefs and b in lamdefs and eq(lamdefs[a], lamdefs[b], {}, {}, {(a, b)}))
     def src(n):
         try: return SI.node_src(n)
         except Exception: return repr(n)[:60]
@@ -7408,7 +7431,7 @@ def strict_rewrite(tree):
             tl, tr_ = aty(l, params), aty(r, params)
             if tl == tr_ == "F":
                 a_, b_ = unwrap(unwrap(l)[1]), unwrap(unwrap(r)[1])
-                return "F" if (k == "bin" and n[1] == "==" and a_ == b_) else ("X" if k == "cmp" else None)
+                return "F" if (k == "bin" and n[1] == "==" and tree_eq(a_[1], b_[1])) else ("X" if k == "cmp" else None)
             if "F" in (tl, tr_) and (tl in ("I", "A", "X") or tr_ in ("I", "A", "X")): return "X"
             if k == "bin": return None
         if k == "bin" and len(n) == 4 and n[1] in ARITH or k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2][0] in ("<", "<=", ">", ">=", "==", "!==", "="):
@@ -7471,6 +7494,11 @@ def strict_rewrite(tree):
             f_, as_ = n[1][0][1], n[1][1:]
             if len(as_) > arity2[f_] and all(isinstance(a, tuple) and a[0] == "lit" and len(a) == 2 for a in as_):
                 return ("prod", [("block", ("seq", [n[1][0]] + as_[:arity2[f_]]))] + list(as_[arity2[f_]:]))
+        if "22" not in off and k == "bin" and len(n) == 4 and n[1] in ("==", "!==") and aty(n[2], params) == "F" and aty(n[3], params) == "F":     # 22. 関数の番地どうしの比べは木の同一性(R62)。外れる側は ただの `!_`(`($inc == $double) + 1` は 1)
+            a_, b_ = unwrap(unwrap(n[2])[1]), unwrap(unwrap(n[3])[1])
+            if a_[:1] == ("id",) and b_[:1] == ("id",) and a_[1] in lamdefs and b_[1] in lamdefs and a_[1] not in params and b_[1] not in params:
+                same = tree_eq(a_[1], b_[1])
+                if (n[1] == "==") != same: return ("id", "__")
         if "21" not in off and k == "bin" and len(n) == 4 and n[1] == "#" and aty(n[2], params) == "F" and pure_(n[3]): return ("id", "__")      # 関数の番地の場所には書けない(R62)
         if "16" not in off and k == "bin" and len(n) == 4 and n[1] == "'" and aty(n[2], params) == "F" and isinstance(unwrap(n[3]), tuple) and unwrap(n[3])[0] == "lit" and len(unwrap(n[3])) == 2 and isinstance(unwrap(n[3])[1], int) and unwrap(n[3])[1] >= 1: return ("id", "__")      # `$inc ' 1`(0 と -1 は関数自身): 関数の番地に要素は無い(R102)
         if "16" not in off and k == "bin" and len(n) == 4 and (n[1] in ARITH or n[1] in ("'", "#")):          # 16. 値の演算子の被演算子の素の関数(`inc + 1` は 1、`inc ' 0`・`inc # 5` は !_。R87・R62)。裸の関数は値としては !_
