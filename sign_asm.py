@@ -7697,6 +7697,17 @@ def strict_rewrite(tree):
                 if e[0] == "lam":
                     ps = params | {q[1] for q in e[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
                     return (e[0], e[1], rw(e[2], ps)) + tuple(e[3:])
+                if e[0] == "seq" and isinstance(e[1], list) and len(e[1]) >= 2 and isinstance(e[1][0], tuple) and e[1][0][:1] == ("id",) and e[1][0][1] in funcs and e[1][0][1] not in params:       # 呼びの実引数の位置で、欄に無い名前・穴で引く形は `!_`(消える。R26・R112。G22 は枝の条件と値・既定値だけ)
+                    def miss(a):
+                        a_ = unwrap(a)
+                        if isinstance(a_, tuple) and a_[0] == "bin" and len(a_) == 4 and a_[1] in ("'", "@"):
+                            sv_, key_ = (unwrap(a_[2]), unwrap(a_[3])) if a_[1] == "'" else (unwrap(a_[3]), unwrap(a_[2]))
+                            if isinstance(sv_, tuple) and sv_[:1] == ("id",) and sv_[1] in sdefs and sv_[1] not in params and isinstance(key_, tuple):
+                                if _is_hole(key_): return True
+                                if key_[0] == "id" and key_[1] not in params and key_[1] not in dict(sdefs[sv_[1]]): return True
+                        return False
+                    if any(miss(a) for a in e[1][1:]):
+                        return rw((e[0], [e[1][0]] + [a for a in e[1][1:] if not miss(a)]) + tuple(e[2:]), params)
                 if e[0] == "bin" and len(e) == 4 and e[1] == "'":
                     sv, key = unwrap(e[2]), unwrap(e[3])
                     if isinstance(sv, tuple) and sv[:1] == ("id",) and sv[1] in sdefs and sv[1] not in params and isinstance(key, tuple):
