@@ -52,6 +52,14 @@ for t_, want_ in [(PRE_ + "3 ; 4\n", "__"), (PRE_ + "inc ; 3\n", "3"), (PRE_ + "
     tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
     got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
     if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
+for t_, want_ in [(PRE_ + "|inc| 5\n", "5"), (PRE_ + "|_| inc\n", "__"), (PRE_ + "|$inc|\n", "__"), (PRE_ + "|0 - 5|\n", "5"), (PRE_ + "|3 - 5|\n", "2"), (PRE_ + "|7|\n", "7"), (PRE_ + "|(3 < 2)|\n", "__")]:     # 11. `|…|`
+    S.STRICT_GATES = True
+    try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
+    finally: S.STRICT_GATES = False
+    sv_ = "__" if sv_ == "!_" else sv_
+    tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
+    got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
+    if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
 for t_, want_ in [("-_ 5\n", "5"), ("(_ | _) 5\n", "5"), ("(_ | (3 < 2)) 5\n", "5"), ("(_ | 3) 5\n", "[3, 5]")]:
     S.STRICT_GATES = True
     try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"

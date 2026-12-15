@@ -7379,6 +7379,14 @@ def strict_rewrite(tree):
             if kl == "v" and kr == "f": return l_
             if (kl, kr) in (("f", "f"), ("v", "v")): return ("id", "__")
             return ("bin", ";", l_, r_)
+        if k == "abs" and "11" not in off:                           # 11. `|…|`: 値でない物(`_`・関数・関数の番地 `$f`)の絶対値は単位(R27・R62。strict は `|inc| 5` が 5、`|_| w` が `!_`)
+            x_ = unwrap(n[1])
+            if _is_hole(x_) or (isinstance(x_, tuple) and x_[0] == "id" and x_[1] in funcs and x_[1] not in params) \
+                    or (isinstance(x_, tuple) and x_[0] == "addr" and isinstance(x_[1], tuple) and x_[1][0] == "id" and x_[1][1] in funcs and x_[1][1] not in params):
+                return ("id", "__")
+            e_ = tr(n[1], params)
+            if not has_call(e_) and not (isinstance(unwrap(e_), tuple) and unwrap(e_)[0] == "lit" and len(unwrap(e_)) > 2):     # 呼びを含まない Int の式は `(e < 0) & (0 - e) | e`(単位は単位のまま。番地の字面は別の話)
+                return ("bin", "|", ("bin", "&", ("cmp", [e_, ("lit", 0)], ["<"]), ("bin", "-", ("lit", 0), e_)), e_)
         if k == "struct" and "8" not in off:                     # 8. 欄ブロック(`k : v` の並びの括り)。strict は欄の名前で引く(`p ' a`)。機械語に欄の表が無く、鍵が名前だと 1 で `__` に書き換わって答えが `!_` になるので断る(SIR_VALUES.md S3)
             rest.append((8, "欄ブロック(構造体)。strict は欄の名前で引く。機械語は欄の表を持たない", src(n)))
         if k == "norm" and "7" not in off:                       # 7. `||g 実引数||` の実引数が `!_` になりうる: g は余った関数(部分適用)になり、`||関数||` は囲みごと `!_`(仕様 R27)。機械語は 0 を返すので断る
