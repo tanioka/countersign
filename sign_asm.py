@@ -7448,6 +7448,16 @@ def strict_rewrite(tree):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "16" not in off and k == "bin" and len(n) == 4 and (n[1] in ARITH or n[1] in ("'", "#")):          # 16. 値の演算子の被演算子の素の関数(`inc + 1` は 1、`inc ' 0`・`inc # 5` は !_。R87・R62)。裸の関数は値としては !_
+            isbf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
+            lf, rf = isbf(n[2]), isbf(n[3] if n[1] not in ("'", "#") else None)
+            if lf and n[1] == "'" and pure_(n[3]): return ("id", "__")                                      # 関数の欄・要素は無い
+            if lf or rf:
+                other = n[3] if lf else n[2]
+                if (lf and rf) or aty(other, params) in ("A", "F", "X") and n[1] in ARITH:
+                    if pure_(other) or isbf(other): return ("id", "__") if aty(other, params) in ("A", "F", "X") else ("bin", n[1], ("id", "__") if lf else tr(n[2], params), ("id", "__") if rf else tr(n[3], params))
+                else:
+                    return ("bin", n[1], ("id", "__") if lf else tr(n[2], params), ("id", "__") if rf else tr(n[3], params))
         if "15" not in off and k == "prod" and isinstance(n[1], list):                       # 15. 積の中の素の関数: 値が無ければ消える(関数だけの積は !_ 、関数 1 つなら その関数)、値が有れば関数は消える(R61・R136・V4)
             es = [tr(e, params) for e in n[1]]
             isf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
