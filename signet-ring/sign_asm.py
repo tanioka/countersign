@@ -15533,7 +15533,8 @@ STR_LIFT = [False]                                     # 文字列の連結を�
 def str_lift_(nodes):
     """途中の値(演算の項・長さ `||…||` の中)に置いた文字列の連結 `((@a) \a 9) ' 0` を、連結を返す補助の関数 `_strl_N` に括り出して呼ぶ。
     組み立てた器は関数の返値の位置でなら作れる。連結の中の仮引数は補助へ渡す(なければ使わない口 1 つに 0 を渡す)。
-    括り出すのは、部品が全部、数・文字・文字列の字面、番地が字面のメモリの読み、関数の呼び、仮引数の時で、文字・文字列の字面がある時だけ"""
+    括り出すのは、部品が全部、数・文字・文字列の字面、番地が字面のメモリの読み、関数の呼び、仮引数、それらの数の演算の時で、
+    文字・文字列の字面か数の演算の要素がある時だけ(`[((@a) + (@b)) 3] * 2` の器も、補助の返値で組み立てる)"""
     fns_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
     def un_(z):
         while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
@@ -15546,11 +15547,15 @@ def str_lift_(nodes):
         if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in sh: return True
         if isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in fns_ and z[1][0][1] not in sh:
             return all(part_(q, sh) for q in z[1][1:])
+        if isinstance(z, tuple) and z[:1] == ("bin",) and len(z) == 4 and z[1] in ("+", "-", "*", "/", "%"): return part_(z[2], sh) and part_(z[3], sh)      # 数の演算の要素(`[((@a) + 1) 3] * 2`)
         return False
+    def arith_(q):
+        q = un_(q)
+        return isinstance(q, tuple) and q[:1] == ("bin",) and len(q) == 4 and q[1] in ("+", "-", "*", "/", "%")
     def cat_(z, sh):
         z = un_(z)
         return isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and len(z[1]) >= 2 and not (z[1][0][:1] == ("id",) and (z[1][0][1] in fns_ or z[1][0][1] in sh)) \
-            and all(part_(q, sh) for q in z[1]) and any(isinstance(un_(q), tuple) and un_(q)[:1] == ("lit",) and isinstance(un_(q)[1], str) for q in z[1])
+            and all(part_(q, sh) for q in z[1]) and any(isinstance(un_(q), tuple) and un_(q)[:1] == ("lit",) and isinstance(un_(q)[1], str) or arith_(q) for q in z[1])
     defs_ = []
     def ids_(z, sh, acc):
         if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in sh and z[1] not in acc: acc.append(z[1])
