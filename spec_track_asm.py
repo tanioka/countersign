@@ -28,6 +28,7 @@ def compile_run(prog):
         S.STRICT_GATES = True
         tree = S.parse_source(prog)
         tree, _rest = sign_asm.strict_rewrite(tree)
+        if _rest: return ("refuse", _rest[0][1][:70])                  # 実コマンドと同じく、直せなかった形は断る
         asm = sign_asm.generate(tree, "linux")
         r = emu["run_asm"](asm, linux=True)
         if r[0] == "trap": return ("trap", None)

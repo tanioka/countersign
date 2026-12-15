@@ -7273,6 +7273,9 @@ def strict_divergences(tree):
         if f not in seen: seen.add(f); out.append(f)
     return out
 
+def _is_hole(n):
+    return isinstance(n, tuple) and (n == ("hole",) or n == ("not", ("hole",)))
+
 def strict_rewrite(tree):
     """--strict --asm(2026-11-18): 別の道。既定の読みで解くコンパイラに、--strict(仕様の読み)の答えを出させるため、
     構文木を strict の読みと同じ答えになる形へ書き換えてから generate に渡す(既定の道は変えない)。
@@ -7281,6 +7284,7 @@ def strict_rewrite(tree):
       3. 最後でない行 `c : v` の値 v が `!_` になりうる(呼び出し・比べ・`/` `%` など) → その行から後ろを `(c & v) | (次の行以降)` に(strict は `!_` なら次の行へ進む。R128)
       6. 順序の比べの畳み `[>] a b …`(実引数 2 つ以上、字面の整数か名前だけ)→ `((a op b) | b) op c) | c …`(strict は max/min。`a op b` は成り立てば a、外れれば `!_`)
       5. `a != b`・`a !== b` → `(a == a) & (b == b) & (a != b)`(どちらかが `!_` なら `!_`。既定の道の `!=` は void を「違う」と読む)
+      9. 値の位置の `_`(hole)→ `__`(strict は単位と同じ値。V7・R87)
       4. 行の左が名前だけ `y : …`(y は仮引数かファイルの値) → 左を `(y | y)` に(条件の行と読ませる。R128)。仮引数でもファイルの定義でもない名前は直せない
     戻り値: (書き換えた木, 直せなかった形の [(番号, 説明, 式の綴り)])"""
     import sign_interp as SI, os
@@ -7345,6 +7349,17 @@ def strict_rewrite(tree):
             if not (isinstance(l_, tuple) and l_[0] == "lit" and isinstance(r_, tuple) and r_[0] == "lit"):
                 return ("bin", "&", ("bin", "==", l_, l_), ("bin", "&", ("bin", "==", r_, r_), ("cmp", [l_, r_], ["!="])))
             return ("cmp", [l_, r_], ["!="])
+        if (k == "hole" or (k == "not" and n[1] == ("hole",))) and "9" not in off: return ("id", "__")      # 9. 値の位置の `_`(恒等射)は、strict では単位 `!_` と同じ値(`1 & _` は !_、`_ + 1` は 1、`(_ | 3) 5` は 3 5。V7・R87)
+        if k == "def" and len(n) >= 3 and n[2] in (("hole",), ("not", ("hole",))): return n  # `i : _` の定義は別の形(ここでは触らない)
+        if k == "bin" and len(n) == 4 and "9" not in off and n[1] in ("'", "@") and _is_hole(n[2] if n[1] == "'" else n[3]):
+            return ("id", "__")                                       # 単位から取り出すものは無い(`_ ' 0` は !_)
+        if k == "norm" and "9" not in off and _is_hole(unwrap(n[1])):
+            rest.append((9, "`||_||`(恒等射のノルム)。strict の値(1)の根拠が仕様の例だけで、機械語はまだ読めない", src(n)))
+        if k == "prod" and "9" not in off and any(_is_hole(unwrap(y)) for y in n[1]):   # 積の単位律: 単位の項は消える(`_ , 1 , 2` は 1 , 2、`_ , 5` は 5、`_ , _` は単位)
+            items = [tr(y, params) for y in n[1] if not _is_hole(unwrap(y))]
+            return ("id", "__") if not items else items[0] if len(items) == 1 else ("prod", items)
+        if k == "seq" and "9" not in off and any(_is_hole(y) for y in n[1][1:]):   # 関数への実引数の `_` は括りの関数の穴(R46、G5)で別の話。今までどおり断る
+            return (k, [tr(y, params) if not _is_hole(y) else y for y in n[1]]) + tuple(n[2:])
         if k == "struct" and "8" not in off:                     # 8. 欄ブロック(`k : v` の並びの括り)。strict は欄の名前で引く(`p ' a`)。機械語に欄の表が無く、鍵が名前だと 1 で `__` に書き換わって答えが `!_` になるので断る(SIR_VALUES.md S3)
             rest.append((8, "欄ブロック(構造体)。strict は欄の名前で引く。機械語は欄の表を持たない", src(n)))
         if k == "norm" and "7" not in off:                       # 7. `||g 実引数||` の実引数が `!_` になりうる: g は余った関数(部分適用)になり、`||関数||` は囲みごと `!_`(仕様 R27)。機械語は 0 を返すので断る
