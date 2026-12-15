@@ -25,7 +25,7 @@ NOW : 4x09200000
 ST : 0x500000
 TB : 4x00600000
 
-`状態の置き場(Int は 8 バイトの語): ST+0 しきい値(×100)  ST+8 LED の今(0・1。2 = まだ分からない)  ST+16 DB の h  ST+24 MQTT の h`
+`状態の置き場(Int は 8 バイトの語): ST+0x0 しきい値(×100)  ST+0x8 LED の今(0・1。2 = まだ分からない)  ST+0x10 DB の h  ST+0x18 MQTT の h`
 
 tcp : z ? seq2 (str_put TB HOST) (mq_net 1 TB (str_len TB) PORT 0 0 0)
 say : msg n ? seq3 (print msg) (println_int n) n
@@ -37,14 +37,14 @@ summary : db ? summary2 (db_prep db `SELECT count(*), min(t), max(t) FROM readin
 summary2 : s ? seq5 (print `記録 件数・最低・最高(×100): `) (db_step s) (db_print_row s) (db_done s) 0
 
 `==================== LED ====================`
-led_pin : v ? seq2 ((GPIO + (4 * LED_PIN)) # v) 0
+led_pin : v ? seq2 ((GPIO + (STD_W4 * LED_PIN)) # v) 0
 led_pub : v ?
-	v = 1 : mqtt_publish (@(ST + 24)) `sign/iot/led` `1` 0 1
-	mqtt_publish (@(ST + 24)) `sign/iot/led` `0` 0 1
+	v = 1 : mqtt_publish (@(ST + 0x18)) `sign/iot/led` `1` 0 1
+	mqtt_publish (@(ST + 0x18)) `sign/iot/led` `0` 0 1
 
 led_to : v ?
-	(@(ST + 8)) = v : 0
-	(seq3 ((ST + 8) # v) (led_pin v) (led_pub v)) : 0
+	(@(ST + 0x8)) = v : 0
+	(seq3 ((ST + 0x8) # v) (led_pin v) (led_pub v)) : 0
 
 `警報の判定は sentinel/judge.sn の judge(0 正常・1 しきい値超え・2 センサー故障)。検証レポートは sentinel/make_report.py`
 led_apply : t ? led_by (judge t (@ST))
@@ -68,14 +68,14 @@ on_cmd : n ?
 wait : until ? wait2 until (until - (@NOW))
 wait2 : until left ?
 	left <= 0 : 0
-	wait3 until (mqtt_poll (@(ST + 24)) left)
+	wait3 until (mqtt_poll (@(ST + 0x18)) left)
 
 wait3 : until r ?
 	r < 0 : r
 	(on_msg r) : wait until
 
 `==================== 測って送る ====================`
-publish_all : z ? seq3 (mqtt_publish_int (@(ST + 24)) `sign/iot/temp` (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 24)) `sign/iot/hum` (aht25_hum 0) 0 1) 0
+publish_all : z ? seq3 (mqtt_publish_int (@(ST + 0x18)) `sign/iot/temp` (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 0x18)) `sign/iot/hum` (aht25_hum 0) 0 1) 0
 
 step : i ?
 	(CYCLES > 0) & (i >= CYCLES) : 0
@@ -87,7 +87,7 @@ step2 : i m ?
 
 step_err : i e ? next i
 step3 : i ms ?
-	(seq6 (log_add (@(ST + 16)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 24))) 0) : next i
+	(seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0) : next i
 
 next : i ? next2 i (wait ((@NOW) + PERIOD))
 next2 : i w ?
@@ -108,7 +108,7 @@ run2 : h rc ?
 
 run3 : h db ?
 	db < 0 : say `データベースが開けません: ` db
-	(seq6 ((ST + 24) # h) ((ST + 16) # db) ((ST + 8) # 2) (db_exec db `CREATE TABLE IF NOT EXISTS readings(ms INTEGER, t INTEGER, h INTEGER)`) (mqtt_subscribe h `sign/iot/cmd/#` 0) 0) : run4 h db (aht25_init 0)
+	(seq6 ((ST + 0x18) # h) ((ST + 0x10) # db) ((ST + 0x8) # 2) (db_exec db `CREATE TABLE IF NOT EXISTS readings(ms INTEGER, t INTEGER, h INTEGER)`) (mqtt_subscribe h `sign/iot/cmd/#` 0) 0) : run4 h db (aht25_init 0)
 
 run4 : h db r ?
 	r < 0 : say `センサーが使えません: ` r

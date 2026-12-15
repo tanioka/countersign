@@ -63,7 +63,8 @@ for t_, want_ in [(PRE_ + "|inc| 5\n", "5"), (PRE_ + "|_| inc\n", "__"), (PRE_ +
 PRE2_ = "vs : 5\n\ninc : x ? x + 1\n\ndouble : x ? x * 2\n\n"
 for t_, want_ in [(PRE2_ + "$vs\n", "__"), (PRE2_ + "$inc + 1\n", "__"), (PRE2_ + "$inc * 2\n", "__"), (PRE2_ + "$inc < $double\n", "__"), (PRE2_ + "$vs + 0x10\n", "__"),
                   (PRE2_ + "$vs + 1\n", "1"), (PRE2_ + "$vs | 5\n", "5"), (PRE2_ + "v : $inc + 1\n\nv + 2\n", "__"), (PRE2_ + "t : y ? $inc + 1\n\n(t 1) + 2\n", "__"),
-                  (PRE2_ + "$vs ' 0\n", "__"), (PRE2_ + "$inc ; 3\n", "__")]:     # 14. 関数の番地・値の名前への `$` と算術(R62・R99)
+                  (PRE2_ + "$vs ' 0\n", "__"), (PRE2_ + "$inc ; 3\n", "__"),
+                  ("W : 0x4\n\nb : 0x620000\n\nn : 2\n\n(b + (W * n)) # 7\n\n@(b + (W * n))\n", "7")]:     # 14. 関数の番地・値の名前への `$` と算術(R62・R99)
     S.STRICT_GATES = True
     try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
     finally: S.STRICT_GATES = False

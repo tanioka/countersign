@@ -33,16 +33,16 @@ s32 : v ?
 	v
 
 `ネットワーク装置を呼ぶ(番号 n と引数 a〜f)`
-mq_net : n a b c d e f ? seq9 (MQ_NET # n) ((MQ_NET + 4) # a) ((MQ_NET + 8) # b) ((MQ_NET + 12) # c) ((MQ_NET + 16) # d) ((MQ_NET + 20) # e) ((MQ_NET + 24) # f) ((MQ_NET + 0x20) # 1) (s32 (@(MQ_NET + 0x24)))
+mq_net : n a b c d e f ? seq9 (MQ_NET # n) ((MQ_NET + 0x4) # a) ((MQ_NET + 0x8) # b) ((MQ_NET + 0xC) # c) ((MQ_NET + 0x10) # d) ((MQ_NET + 0x14) # e) ((MQ_NET + 0x18) # f) ((MQ_NET + 0x20) # 1) (s32 (@(MQ_NET + 0x24)))
 
 `==================== 組み立て(p の off 番目から。書いたあとの off を返す) ====================`
-mq_b : p off v ? seq2 ((p + (off * 4)) # v) (off + 1)
+mq_b : p off v ? seq2 ((p + (STD_W4 * off)) # v) (off + 1)
 mq_u16 : p off v ? mq_b p (mq_b p off ((v >> 8) && 255)) (v && 255)
 `メモリの文字列 s を「長さ 2 バイト + 中身」で`
 mq_mem : p off s ? mq_mem2 p (mq_u16 p off (str_len s)) s (str_len s)
-mq_mem2 : p off s n ? seq2 (arr_copy (p + (off * 4)) s n) (off + n)
+mq_mem2 : p off s n ? seq2 (arr_copy (p + (STD_W4 * off)) s n) (off + n)
 `n バイトをそのまま`
-mq_raw : p off s n ? seq2 (arr_copy (p + (off * 4)) s n) (off + n)
+mq_raw : p off s n ? seq2 (arr_copy (p + (STD_W4 * off)) s n) (off + n)
 `残りの長さ(1〜3 バイトの可変長)`
 mq_rl : p off n ?
 	n < 128 : mq_b p off n
@@ -51,7 +51,7 @@ mq_rl : p off n ?
 
 `本文 MQ_BODY の n バイトに、先頭 b0 と残りの長さをつけて送る。0 か -errno`
 mq_frame : h b0 n ? mq_frame2 h n (mq_rl MQ_OUT (mq_b MQ_OUT 0 b0) n)
-mq_frame2 : h n off ? seq2 (arr_copy (MQ_OUT + (off * 4)) MQ_BODY n) (mq_chk (mq_net 2 h MQ_OUT (off + n) 0 0 0))
+mq_frame2 : h n off ? seq2 (arr_copy (MQ_OUT + (STD_W4 * off)) MQ_BODY n) (mq_chk (mq_net 2 h MQ_OUT (off + n) 0 0 0))
 mq_chk : r ?
 	r < 0 : r
 	0
@@ -70,10 +70,10 @@ mq_rd2 : h dst n got r ?
 	mq_rd h dst n (got + r)
 
 `残りの長さを読む。値か負`
-mq_rlr : h mult acc ? mq_rlr2 h mult acc (mq_rd h (MQ_HDR + 4) 1 0)
+mq_rlr : h mult acc ? mq_rlr2 h mult acc (mq_rd h (MQ_HDR + 0x4) 1 0)
 mq_rlr2 : h mult acc r ?
 	r < 0 : r
-	mq_rlr3 h mult acc (@(MQ_HDR + 4))
+	mq_rlr3 h mult acc (@(MQ_HDR + 0x4))
 
 mq_rlr3 : h mult acc b ?
 	mult > 2097152 : 0 - 74
@@ -98,23 +98,23 @@ mq_pk3 : h b0 n r ?
 	b0 >> 4
 
 `PUBLISH の中身を MQ_TOPIC・MQ_PAYLOAD へ。QoS 1 には PUBACK を返す。3 を返す`
-mq_pub : h b0 n ? mq_pub2 h b0 n (((@MQ_BODY) << 8) || (@(MQ_BODY + 4)))
+mq_pub : h b0 n ? mq_pub2 h b0 n (((@MQ_BODY) << 8) || (@(MQ_BODY + 0x4)))
 mq_pub2 : h b0 n tl ?
 	tl > 2000 : 0 - 90
 	(tl + 2) > n : 0 - 74
 	((((b0 >> 1) && 3) > 0) & ((tl + 4) > n)) : 0 - 74
-	seq5 (arr_copy MQ_TOPIC (MQ_BODY + 8) tl) ((MQ_TOPIC + (tl * 4)) # 0) (mq_pub_ack h b0 tl) (mq_pub_pay b0 n tl) 3
+	seq5 (arr_copy MQ_TOPIC (MQ_BODY + 0x8) tl) ((MQ_TOPIC + (STD_W4 * tl)) # 0) (mq_pub_ack h b0 tl) (mq_pub_pay b0 n tl) 3
 
 mq_pub_ack : h b0 tl ?
-	((b0 >> 1) && 3) = 1 : mq_puback h (@(MQ_BODY + ((tl + 2) * 4))) (@(MQ_BODY + ((tl + 3) * 4)))
+	((b0 >> 1) && 3) = 1 : mq_puback h (@(MQ_BODY + (STD_W4 * (tl + 2)))) (@(MQ_BODY + (STD_W4 * (tl + 3))))
 	0
 
-mq_puback : h hi lo ? seq5 ((MQ_OUT + 0) # 0x40) ((MQ_OUT + 4) # 2) ((MQ_OUT + 8) # hi) ((MQ_OUT + 12) # lo) (mq_net 2 h MQ_OUT 4 0 0 0)
+mq_puback : h hi lo ? seq5 ((MQ_OUT + 0x0) # 0x40) ((MQ_OUT + 0x4) # 2) ((MQ_OUT + 0x8) # hi) ((MQ_OUT + 0xC) # lo) (mq_net 2 h MQ_OUT 4 0 0 0)
 mq_pub_pay : b0 n tl ?
 	((b0 >> 1) && 3) > 0 : mq_pay2 n (tl + 4)
 	mq_pay2 n (tl + 2)
 
-mq_pay2 : n start ? seq3 (arr_copy MQ_PAYLOAD (MQ_BODY + (start * 4)) (n - start)) ((MQ_PAYLOAD + ((n - start) * 4)) # 0) (MQ_PLEN # (n - start))
+mq_pay2 : n start ? seq3 (arr_copy MQ_PAYLOAD (MQ_BODY + (start * 0x4)) (n - start)) ((MQ_PAYLOAD + ((n - start) * 4)) # 0) (MQ_PLEN # (n - start))
 
 `種類 want のパケットが来るまで待つ(来たメッセージは PUBACK だけ返して捨てる)。want か負`
 mq_wait : h want ? mq_wait2 h want (mqtt_poll h 5000)
@@ -151,7 +151,7 @@ mq_conn3 : h r ?
 
 mq_conn4 : h r ?
 	r < 0 : r
-	(@MQ_HDR) = 0x20 : @(MQ_HDR + 12)
+	(@MQ_HDR) = 0x20 : @(MQ_HDR + 0xC)
 	0 - 74
 
 mqtt_connect : h id keep ? mq_conn h (mq_lit MQ_S1 id) 0 0 keep
@@ -197,10 +197,10 @@ mq_sb3 : h r ?
 
 mq_sb4 : r ?
 	r < 0 : r
-	@(MQ_BODY + 8)
+	@(MQ_BODY + 0x8)
 
 mqtt_subscribe : h filter qos ? mqtt_subscribe_mem h (mq_lit MQ_S1 filter) qos
 
 `==================== 保つ・閉じる ====================`
-mqtt_ping : h ? seq3 ((MQ_OUT + 0) # 0xC0) ((MQ_OUT + 4) # 0) (mq_chk (mq_net 2 h MQ_OUT 2 0 0 0))
-mqtt_disconnect : h ? seq3 ((MQ_OUT + 0) # 0xE0) ((MQ_OUT + 4) # 0) (mq_chk (mq_net 2 h MQ_OUT 2 0 0 0))
+mqtt_ping : h ? seq3 ((MQ_OUT + 0x0) # 0xC0) ((MQ_OUT + 0x4) # 0) (mq_chk (mq_net 2 h MQ_OUT 2 0 0 0))
+mqtt_disconnect : h ? seq3 ((MQ_OUT + 0x0) # 0xE0) ((MQ_OUT + 0x4) # 0) (mq_chk (mq_net 2 h MQ_OUT 2 0 0 0))

@@ -7407,6 +7407,7 @@ def strict_rewrite(tree):
             if (tl, tr_) == ("A", "A"): return {"+": "A", "-": "A", "&&": "A", "||": "A", ";;": "A", "%": "A", "/": "I"}.get(op, "X")
             nn = unwrap(r)
             if tl == "A" and op in ("*", "<<") and tr_ == "I" and isinstance(nn, tuple) and nn[0] == "lit" and nn[1] >= 0: return "A"
+            if tl == "A" and op in ("*", "<<") and tr_ == "I" and not (isinstance(nn, tuple) and nn[0] == "lit"): return None      # 番地 * 実行時の数: 負でなければ番地(R62)。符号は実行時にしか分からないので、型は決めず、そのまま出す
             return "X"
         return None
     def pure_(n):
