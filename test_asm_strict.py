@@ -25,6 +25,12 @@ CASES = [   # (源, strict の値)
     ("[<=] 4 2 9\n", ("ok", 2)),
     ("f : a b c ?\n\t[>] a b c\n\nf 7 2 9\n", ("ok", 9)),
     ("f : a b ?\n\t[<] a b\n\nf 7 2\n", ("ok", 2)),
+    ("1 & _\n", ("ok", "__")),                                                                          # 9. 値の位置の `_` は単位と同じ値(V7・R87)
+    ("_ + 1\n", ("ok", 1)),
+    ("(1 & _) | 5\n", ("ok", 5)),
+    ("_ , 5\n", ("ok", 5)),                                                                              # 積の単位律
+    ("5 , _\n", ("ok", 5)),
+    ("_ ' 0\n", ("ok", "__")),                                                                          # 単位からは取り出せない
 ]
 bad = 0
 for t, want in CASES:
@@ -34,6 +40,15 @@ for t, want in CASES:
     except sign_asm.StrictRefusal: got = ("断り", 6)
     except Exception as e: got = ("例外", str(e)[:50])
     if sv != want or got != want: bad += 1; print("NG", repr(t), "strict", sv, "asm", got, "のはず", want)
+
+# 9. の続き: 単位の後ろに値が続く形は、bare では読めない(前から。`__ 5`)ので linux の出力で突き合わせる
+for t_, want_ in [("-_ 5\n", "5"), ("(_ | _) 5\n", "5"), ("(_ | (3 < 2)) 5\n", "5"), ("(_ | 3) 5\n", "[3, 5]")]:
+    S.STRICT_GATES = True
+    try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
+    finally: S.STRICT_GATES = False
+    tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
+    got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
+    if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
 
 # ---- V10: 末尾呼びの行の値が __ になりうるとき(linux の出力で突き合わせる。strict の読みの値と同じこと) ----
 # 実引数が溢れて __ になったら、その行の値は __ なので次の行へ落ちる(既定の行が最後の形は、末尾呼びのまま出す)。
