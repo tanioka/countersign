@@ -5040,6 +5040,13 @@ def _ev_seq_tail(items, env, pre, vals, marks, holes, has_in):
         strict_gate("G7: 既定値のある関数の部分適用の後ろの `_` は、消える印(R138)か既定値のある口の既定値(R83)か決まりません(`(gq 1) _`)。評価する所(行の根・比べの被演算子)の外では読みが割れます(R110、§5 Q80 (a))")
     if STRICT_GATES and len(items) >= 3 and isinstance(vals[0], Closure) and vals[0].hof and _hof_inner_mark(items, vals[0].hof):
         strict_gate("G5: 既定値のある関数から作った穴の関数の穴を全部埋めた後ろに書いた `_` は、着く口が数えられません(R138。穴の口の `_` は値の口で消えます)")
+    if STRICT_GATES and len(items) >= 3 and type(vals[0]) is Closure and vals[0].params is not None and not vals[0].variadic and not has_defaults(vals[0]) \
+            and not getattr(vals[0], "foldsec", False):
+        us_ = [i for i in range(1, len(items)) if items[i] == MARK or i in holes]
+        if len(us_) >= 2 and max(us_) > arity(vals[0]) - len(vals[0].args):
+            # alpha1 R46・R34: 書いた `_` が 2 つ以上あって、どれかが頭の口の外にある並び(`inc 5 _ 6 _`・`add 1 _ _`・`inc _ _`)は、
+            # 穴と読むか恒等射と読むかが割れるので断る(alpha1 も断る)。口の中だけの穴(`add _ _`)は R34 の穴の関数
+            raise Gate("G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・`add 1 _ _`)。口の外の `_` を恒等射と読むのは、`_` が1つだけの並びです(R46)")
     if STRICT_GATES and len(items) >= 2:
         _u = unit_law(items, vals, env)                                  # R138: 値の口の書いた `_`・`[]` は単位律で消える(穴は `!_` だけ)
         if _u is not None:
@@ -5132,9 +5139,8 @@ def closed_identity(items, vals, holes):
     return fold_couple(vals[:-1])
 def id_holes_ok(holes, remain):
     """alpha1 R46: 書いた `_` を恒等射と読んでよい並び: 頭の口の中の `_` は、頭の最後の口(`_` の前の項で口が1つだけ残った所)に当たる物だけ。
-    口の外の `_` は恒等射(並びの返す所の id)。`_` が2つ続く所(`inc 5 _ _`)は割れるので除く"""
-    if any(b - a == 1 for a, b in zip(holes, holes[1:])): return False
-    return all(p == remain or p > remain for p in holes) and any(True for _ in holes)
+    口の外の `_` は恒等射(並びの返す所の id)。`_` が2つ以上ある並び(`inc 5 _ _`・`add 1 _ 2 _`・`inc 5 _ 6 _`)は、alpha1 も断る(G7・G13 のまま)"""
+    return len(holes) == 1 and holes[0] >= remain
 def apply_marks(f, items, vals, marks, holes):
     k = len(items) - 1                                           # 頭の実引数の数(_ と !_ も数える)
     if f.variadic:

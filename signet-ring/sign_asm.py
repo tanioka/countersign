@@ -15426,6 +15426,31 @@ def post_scalar_(nodes):
         return tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
     return [w(n) for n in nodes]
 
+def id_hole_(nodes):
+    """並びの中の `_` が 1 つだけで、頭の関数(ファイルの素の関数)の最後の口か口の外にある形(`inc _ inc 5`・`add 1 2 3 _`・`double inc 5 _`)は、
+    `_` を恒等射と読む(alpha1 R46・R138。処理系 apply_marks の id_holes_ok)。恒等射は単位律で消えるので、`_` を除いた並びにする。
+    `_` が並びの終わりで口の中(`add 1 _`)は穴の関数(R34)なので直さない"""
+    ar_ = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("lam",):
+            ps_ = n[2][1]
+            if ps_ and all(isinstance(q, tuple) and q[0] == "name" and q[2] is None for q in ps_): ar_[n[1]] = len(ps_)
+    def w(x, sh):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) >= 3:
+            sh2 = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return (x[0], x[1]) + tuple(w(y, sh2) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 3:
+            its = x[1]; h = its[0]
+            hs = [i for i, y in enumerate(its) if y == ("hole",) or y == ("not", ("hole",))]
+            if h[:1] == ("id",) and h[1] in ar_ and h[1] not in sh and len(hs) == 1:
+                p_ = hs[0]; a_ = ar_[h[1]]
+                if p_ > a_ or p_ == a_ and p_ < len(its) - 1:
+                    return w(("seq", its[:p_] + its[p_ + 1:]), sh)
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    return [w(n, frozenset()) for n in nodes]
+
 STR_LIFT = [False]                                     # 文字列の連結を途中の値に置いて断った時だけ True: 連結を返す補助の関数に括り出す
 
 def str_lift_(nodes):
@@ -18225,7 +18250,7 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = post_scalar_(sign_interp.parse_source(src))
+        nodes_ = id_hole_(post_scalar_(sign_interp.parse_source(src)))
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
