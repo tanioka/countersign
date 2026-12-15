@@ -7302,6 +7302,17 @@ def _has_addr_lit(n):
             elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
     return False
 
+def _walk(n):
+    stack = [n]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, tuple) and x:
+            yield x
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): stack.append(y)
+        elif isinstance(x, list):
+            stack.extend(y for y in x if isinstance(y, (tuple, list)))
+
 def strict_rewrite(tree):
     """--strict --asm(2026-11-18): 別の道。既定の読みで解くコンパイラに、--strict(仕様の読み)の答えを出させるため、
     構文木を strict の読みと同じ答えになる形へ書き換えてから generate に渡す(既定の道は変えない)。
@@ -7601,6 +7612,48 @@ def strict_rewrite(tree):
                 return (n[0], n[1], sub(n[2], ps)) + tuple(n[3:])
             return (n[0],) + tuple(sub(y, shadow) for y in n[1:])
         tree = [sub(n, frozenset()) for n in tree if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in holes and _is_hole(n[2]))]
+    if "17" not in off:                                         # 17. 欄ブロック `s : [a : 1 , b : …]` を `s ' 0`・`s ' b` で引く形は、欄の値(同じ括りの欄の名前は値に置き換える)に書き換える。使われなくなった定義は落とす(R26・R115・R133)
+        def fields_of(d):
+            v = d[2] if isinstance(d, tuple) and len(d) == 3 else None
+            if isinstance(v, tuple) and v and v[0] == "struct" and isinstance(v[1], list) and all(isinstance(x, tuple) and len(x) == 2 and isinstance(x[0], str) for x in v[1]): return [(x[0], x[1]) for x in v[1]]
+            u = unwrap(v)
+            if isinstance(v, tuple) and v and v[0] == "block" and isinstance(u, tuple) and u and u[0] == "def" and isinstance(u[1], str) and len(u) == 3: return [(u[1], u[2])]
+            return None
+        sdefs = {}
+        for n in tree:
+            if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and n[1] not in sdefs:
+                f_ = fields_of(n)
+                if f_ is not None and len({a for a, _ in f_}) == len(f_) and not any(_has_addr_lit(v) for _, v in f_): sdefs[n[1]] = f_
+        if sdefs:
+            def fsub(e, env, shadow, depth=0):
+                if isinstance(e, list): return [fsub(x, env, shadow, depth) for x in e]
+                if not isinstance(e, tuple) or not e: return e
+                if e[0] == "id" and e[1] in env and e[1] not in shadow and depth < 8: return fsub(env[e[1]], env, shadow, depth + 1)
+                if e[0] == "lam":
+                    ps = shadow | {q[1] for q in e[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+                    return (e[0], e[1], fsub(e[2], env, ps, depth)) + tuple(e[3:])
+                return (e[0],) + tuple(fsub(y, env, shadow, depth) for y in e[1:])
+            def rw(e, params):
+                if isinstance(e, list): return [rw(x, params) for x in e]
+                if not isinstance(e, tuple) or not e: return e
+                if e[0] == "lam":
+                    ps = params | {q[1] for q in e[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+                    return (e[0], e[1], rw(e[2], ps)) + tuple(e[3:])
+                if e[0] == "bin" and len(e) == 4 and e[1] == "'":
+                    sv, key = unwrap(e[2]), unwrap(e[3])
+                    if isinstance(sv, tuple) and sv[:1] == ("id",) and sv[1] in sdefs and sv[1] not in params and isinstance(key, tuple):
+                        fl = sdefs[sv[1]]; env = dict(fl); hit = None
+                        if key[0] == "lit" and len(key) == 2 and isinstance(key[1], int) and not isinstance(key[1], bool) and 0 <= key[1] < len(fl): hit = fl[key[1]][1]
+                        elif key[0] == "id" and key[1] not in params and key[1] in env: hit = env[key[1]]
+                        if hit is not None:
+                            v_ = fsub(hit, env, frozenset())
+                            if not any(isinstance(x, tuple) and x[:1] == ("id",) and x[1] in params for x in _walk(v_)): return rw(v_, params)
+                return (e[0],) + tuple(rw(y, params) for y in e[1:])
+            tree2 = [rw(n, set()) if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in sdefs and fields_of(n) is not None) else n for n in tree]
+            def used(name, ns):
+                return any(isinstance(x, tuple) and x[:1] == ("id",) and x[1] == name for n in ns for x in _walk(n))
+            drop = {nm for nm in sdefs if not used(nm, [n for n in tree2 if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] == nm)])}
+            tree = [n for n in tree2 if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in drop and fields_of(n) is not None)]
     out = [tr(n, set()) for n in tree]
     for f in strict_divergences(out):                           # 書き換えて残った形(たとえば逆適用 `c f x`)は断る
         if f[0] != 4 and f not in rest: rest.append(f)
