@@ -7358,8 +7358,27 @@ def strict_rewrite(tree):
         if k == "prod" and "9" not in off and any(_is_hole(unwrap(y)) for y in n[1]):   # 積の単位律: 単位の項は消える(`_ , 1 , 2` は 1 , 2、`_ , 5` は 5、`_ , _` は単位)
             items = [tr(y, params) for y in n[1] if not _is_hole(unwrap(y))]
             return ("id", "__") if not items else items[0] if len(items) == 1 else ("prod", items)
+        if k == "seq" and "10" not in off and n[1] and isinstance(n[1][0], tuple) and n[1][0][0] == "block":      # `(…) 5` の括りが書き換えて関数名1つになったら、括りを外して普通の呼びにする
+            h_ = tr(n[1][0], params)
+            if isinstance(h_, tuple) and h_[0] == "block" and isinstance(h_[1], tuple) and h_[1][0] == "id" and h_[1][1] in funcs and h_[1][1] not in params:
+                return ("seq", [h_[1]] + [tr(y, params) for y in n[1][1:]]) + tuple(n[2:])
         if k == "seq" and "9" not in off and any(_is_hole(y) for y in n[1][1:]):   # 関数への実引数の `_` は括りの関数の穴(R46、G5)で別の話。今までどおり断る
             return (k, [tr(y, params) if not _is_hole(y) else y for y in n[1]]) + tuple(n[2:])
+        if k == "bin" and len(n) == 4 and n[1] == ";" and "10" not in off:      # 10. `a ; b`(V7): 片方だけが値ならその値、両方値か両方 `!_` なら `!_`。関数の辺は値の数に入らない(`inc ; 3` は 3、`inc ; double`・`3 ; 4` は `!_`)。静的に決まる組だけ出す
+            l_, r_ = tr(n[2], params), tr(n[3], params)
+            def kind(x):
+                x = unwrap(x)
+                if _is_hole(x) or x == ("id", "__"): return "u"
+                if isinstance(x, tuple) and x[0] == "lit" and isinstance(x[1], int): return "v"
+                if isinstance(x, tuple) and x[0] == "id" and x[1] in funcs and x[1] not in params: return "f"
+                return "?"
+            kl, kr = kind(l_), kind(r_)
+            if kl == "u" and kr != "?": return r_ if kr != "u" else ("id", "__")
+            if kr == "u" and kl != "?": return l_
+            if kl == "f" and kr == "v": return r_
+            if kl == "v" and kr == "f": return l_
+            if (kl, kr) in (("f", "f"), ("v", "v")): return ("id", "__")
+            return ("bin", ";", l_, r_)
         if k == "struct" and "8" not in off:                     # 8. 欄ブロック(`k : v` の並びの括り)。strict は欄の名前で引く(`p ' a`)。機械語に欄の表が無く、鍵が名前だと 1 で `__` に書き換わって答えが `!_` になるので断る(SIR_VALUES.md S3)
             rest.append((8, "欄ブロック(構造体)。strict は欄の名前で引く。機械語は欄の表を持たない", src(n)))
         if k == "norm" and "7" not in off:                       # 7. `||g 実引数||` の実引数が `!_` になりうる: g は余った関数(部分適用)になり、`||関数||` は囲みごと `!_`(仕様 R27)。機械語は 0 を返すので断る

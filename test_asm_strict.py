@@ -42,6 +42,16 @@ for t, want in CASES:
     if sv != want or got != want: bad += 1; print("NG", repr(t), "strict", sv, "asm", got, "のはず", want)
 
 # 9. の続き: 単位の後ろに値が続く形は、bare では読めない(前から。`__ 5`)ので linux の出力で突き合わせる
+PRE_ = "inc : x ? x + 1\ndouble : x ? x * 2\n\n"
+for t_, want_ in [(PRE_ + "3 ; 4\n", "__"), (PRE_ + "inc ; 3\n", "3"), (PRE_ + "3 ; inc\n", "3"), (PRE_ + "(inc ; double) 5\n", "5"),
+                  (PRE_ + "(inc ; double ; double) 5\n", "10"), (PRE_ + "5 ; _\n", "5"), (PRE_ + "_ ; _\n", "__")]:     # 10. `;`(V7)
+    S.STRICT_GATES = True
+    try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
+    finally: S.STRICT_GATES = False
+    sv_ = "__" if sv_ == "!_" else sv_
+    tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
+    got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
+    if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
 for t_, want_ in [("-_ 5\n", "5"), ("(_ | _) 5\n", "5"), ("(_ | (3 < 2)) 5\n", "5"), ("(_ | 3) 5\n", "[3, 5]")]:
     S.STRICT_GATES = True
     try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
