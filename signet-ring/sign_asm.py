@@ -15480,6 +15480,54 @@ def id_hole_(nodes):
         return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
     return [w(n, frozenset()) for n in nodes]
 
+def fn_arg_compose_(nodes):
+    """呼びの口に置いた裸の関数の名前は、左から当てる合成(R11。処理系 `double inc 5` は inc (double 5) の 11、`ap inc 3 4` は inc (ap 3 4)、
+    `add 1 inc 2 3` は `(inc (add 1 2)) 3`)。頭も口の関数も、ファイルの素の関数(仮引数が全部名前、口の関数は口 1 つ)の時だけ、
+    口の関数を抜いた呼びを口の関数で包む形に書き直す。頭の口が埋まった後ろの関数(`inc 5 double`)は直さない"""
+    ar_ = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("lam",):
+            ps_ = n[2][1]
+            if ps_ and all(isinstance(q, tuple) and q[0] == "name" and q[2] is None for q in ps_): ar_[n[1]] = len(ps_)
+    cnt_ = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): cnt_[n[1]] = cnt_.get(n[1], 0) + 1
+    ar_ = {k: v for k, v in ar_.items() if cnt_.get(k) == 1}
+    def fn1_(y, sh):
+        while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+        return isinstance(y, tuple) and y[:1] == ("id",) and y[1] in ar_ and y[1] not in sh and ar_[y[1]] == 1
+    def w(x, sh):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) >= 3:
+            sh2 = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return (x[0], x[1]) + tuple(w(y, sh2) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 2 and isinstance(x[1][0], tuple) and x[1][0][:1] == ("block",) and len(x[1][0]) == 2:
+            u_ = x[1][0][1]                                # `(ap inc (@a)) 4` は `ap inc (@a) 4`(口の残る呼びに後ろの値が入る)
+            if isinstance(u_, tuple) and u_[:1] == ("seq",) and len(u_) == 2 and isinstance(u_[1], list) and len(u_[1]) >= 2 and isinstance(u_[1][0], tuple) \
+                    and u_[1][0][:1] == ("id",) and u_[1][0][1] in ar_ and u_[1][0][1] not in sh and any(fn1_(y, sh) for y in u_[1][1:]) \
+                    and sum(1 for y in u_[1][1:] if not fn1_(y, sh)) < ar_[u_[1][0][1]]:
+                return w(("seq", list(u_[1]) + list(x[1][1:])), sh)
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 3:
+            h = x[1][0]
+            if isinstance(h, tuple) and h[:1] == ("id",) and h[1] in ar_ and h[1] not in sh:
+                n_ = ar_[h[1]]; vals, gs, k = [], [], 1
+                its = x[1]
+                while k < len(its) and len(vals) < n_:
+                    if fn1_(its[k], sh): gs.append(its[k])
+                    elif isinstance(its[k], tuple) and its[k][:1] == ("id",) and its[k][1] in ar_ and its[k][1] not in sh: return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+                    else: vals.append(its[k])
+                    k += 1
+                if gs and len(vals) == n_:
+                    inner = ("seq", [h] + [w(v, sh) for v in vals])
+                    for g in gs:
+                        while g[:1] == ("block",) and len(g) == 2: g = g[1]
+                        inner = ("seq", [g, ("block", inner)])
+                    rest = [w(y, sh) for y in its[k:]]
+                    return ("seq", [("block", inner)] + rest) if rest else inner
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    return [w(n, frozenset()) for n in nodes]
+
 STR_LIFT = [False]                                     # 文字列の連結を途中の値に置いて断った時だけ True: 連結を返す補助の関数に括り出す
 
 def str_lift_(nodes):
@@ -18279,7 +18327,7 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = id_hole_(post_scalar_(sign_interp.parse_source(src)))
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(sign_interp.parse_source(src))))
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
