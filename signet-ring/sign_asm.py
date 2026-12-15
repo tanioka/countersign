@@ -4645,6 +4645,12 @@ class FnGen:
                 mv = self.prog.check_view(xs)
                 plan.append(("viewm" if mv else "view", xs))
         K = len(plan)
+        n_ = n
+        while n_[0] == "block": n_ = n_[1]
+        if n_[0] == "prod" and any(kd in ("viewm", "callm", "row1m") for kd, _ in plan) and sum(1 for kd, _ in plan if kd not in ("viewm", "callm", "row1m")) < 2:
+            # alpha1 V4(2026-12-15 から alpha1 が上): `,` の辺が `!_` で消えて 1 つだけ残ると `,` は消え、その辺がそのまま値(`1 2 , (3 < 2)` は `1 2`)。
+            # 残る辺の数が実行時に決まり、入れ子か平らかが変わるので断る
+            raise AsmError("積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4: 1 つ残れば `,` が消えて平らになり、入れ子かどうかが実行時に変わる)")
         dyn = any(kd in ("viewm", "callm", "row1m") for kd, _ in plan)      # 消えうる内側があれば、記述子の数は実行時に決まる(段は変わらない。1 個だけ残っても入れ子、全部消えれば `__`)
         fail, done = self.prog.label(), self.prog.label()
         tot, cur = self.tmp(), self.tmp()          # 要る内容の語数 / 内側のリストの始まり
@@ -7580,7 +7586,7 @@ class Program:
         """書いた空白の並び(余積)で、`!_` の要素が実行時に消えると要素が1つしか残らない形か(その答え、それを返す関数の呼び)。
         仕様では空白の並びの `!_` は恒等射で落ち(operator_table 10.0)、残った1つは値そのもの(`(p x) 7` は p x が `!_` なら 7)。
         出す側は長さ1の器で持つので、器と値で答えが変わる所(算術・大小の比べ)で長さを見て値に戻す(unwrap1)。
-        `,` の並び(`x , !_` は x 1つの List、※3)・器の切り出し(長さ1でも器、list_model §2.5)・撒いた余りの積み(mkrowN_q)は当たらない"""
+        数だけの `,` の並びも同じ(alpha1 V4: 1 辺だけ残れば `,` は消える。前は ※3 で x 1つの List)。器の切り出し(長さ1でも器、list_model §2.5)・撒いた余りの積み(mkrowN_q)は当たらない"""
         if depth > 6 or not isinstance(n, tuple) or not n: return False
         while n[0] == "block" and len(n) == 2: n = n[1]
         if n[0] == "seq" and n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns:
@@ -7594,7 +7600,7 @@ class Program:
                     try: memo[g] = self.collapsible_ret(b, depth + 1)
                     finally: self.cur_fn = oc_
             return memo[g]
-        if n[0] != "seq": return False
+        if n[0] != "seq" and not (n[0] == "prod" and id(n) in getattr(self, "prod_scalar", set())): return False      # 数だけの `,` も、1 辺だけ残れば `,` が消えて値(alpha1 V4、2026-12-15)
         if any(isinstance(it, tuple) and it and it[0] == "block" and len(it) > 2 and it[2] == "restc" for it in n[1]): return False      # 器の余りの積み(R142)
         its = self.builds(n)
         if its is None or any(isinstance(it, tuple) and it[:2] == ("post", "~") for it in n[1]): return False
@@ -14614,8 +14620,11 @@ def pre_lower(nodes, layer=None):
                 if len(its) == 1:
                     u1 = unb(its[0])
                     fn1 = (u1[0] == "id" and u1[1] in FNAMES and u1[1] not in SH2[0]) or (u1[0] == "seq" and u1[1] and unb(u1[1][0])[0] == "id" and unb(u1[1][0])[1] in FNAMES)
+                    idn_ = {nd[1] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and unb(nd[2]) in (("hole",), ("not", ("hole",)))}      # `i : _`(id の別名)
+                    if u1 in (("hole",), ("not", ("hole",))) or u1[0] == "id" and u1[1] in idn_ or u1[0] == "seq" and u1[1] and unb(u1[1][0])[0] == "id" and unb(u1[1][0])[1] in idn_:
+                        return ("prod", its) + tuple(x[2:])  # id の辺(`w , _`・`w , i i`): 値ではないので、前と同じ積の形で出す(根なら `!_`、当てれば id)
                     if fn1: return its[0]                       # 関数の辺が1つ残れば、その辺が鎖の置かれた所に立つ(V4 の 2。`(inc , (3 < 2)) 5` は 6)
-                    return ("prod", its) + tuple(x[2:])      # 値の辺は 1 つ残っても `,` が段を保つ(`x , !_` は x 1つの List(T)。数の辺も同じ。type_system.md §2・operator_table.md ※3、2026-12-01)
+                    return ("block", its[0]) if u1[0] == "seq" else its[0]      # 値の辺が 1 つ残っても `,` は消え、その辺がそのまま値(alpha1 V4、2026-12-15 から alpha1 が上。`1 2 , (3 < 2)` は `1 2`。前は段を保った)
                 return ("prod", its) + tuple(x[2:])
         if x[0] == "lift":
             if cunit(x[1]): return U_NODE                        # `~!_` は `!_`
