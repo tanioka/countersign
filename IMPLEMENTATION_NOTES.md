@@ -4199,3 +4199,9 @@ spec-track が 11/29・11/30 に失敗した原因は、仕様の `coproduct_spe
 - 結果(値・断りを期待する 362 件): 設計者の実装は 一致 220(60.8%)・食い違い 106・未実装(`interpret-not-yet`)36。未実装を除くと 67.5%。私たちの `--strict` は 352(97.2%)・食い違い 10。知らせの名前を期待する 175 件では、設計者の実装は 67 件が一致(多くは知らせを出さない。README も知らせは範囲外と書く)。
 - 読み方: 設計者の実装は「alpha1 の置き換えではない」小さな核で、字下げの引数ブロック・`|…|`・`$`/`@` の番地の意味などは範囲外。alpha1 の R の例は、設計者の新しい裁定で上書きされていることがある(例: R26 の `inc (5 ' 1) 5`、alpha1 は 6、設計者の実装は関数を返す)。この数字は優劣ではなく、「alpha1 の見本にどれだけ合うか」。権威は documents/ が上。
 - 機能の違い(README と実測): 設計者の実装は TypeScript、出力先は WASM(memory64)・RISC-V・LLVM・wasm2llvm、Sign で書いた `compiler.sn` が自分自身をコンパイルする固定点、`.st` 型ファイル(Cell/Sink/Stream)。コンパイル段の整数は f64(2^53 まで厳密)・飽和。私たちは Python、出力先は AArch64、整数は 64 ビット厳密で溢れは `!_`(`--strict`)、装置(GUI・音・GPIO・I2C・ネット)まで実装、SIR の整数部分集合を Lean で証明。整数の読みの違いは `OPEN_QUESTIONS.md` の M5。
+
+## font_demo / std_demo の --strict 出力(V10 を避ける書き換え)
+
+`std_iins`/`std_ishift`、`std_rl2`、`font_text2` は、最後の行が「値が `__` になりうる呼び」で、`--strict` では次の行へ落とせず断っていた。
+最後の行を末尾呼びにし、途中の `#` の結果は `| 0` で単位にならない値へ寄せて、挙動を変えずに出せる形へ直した
+(`std_ishift_next`、`std_rl3` を追加)。`font_demo.sn` と `std_demo.sn` は `--asm --strict` で出せる。試験は `test_asm_strict.py` 末尾。

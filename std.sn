@@ -204,10 +204,12 @@ std_iisort : p n i ?
 
 std_iins : p j key ?
 	(j > 0) & ((@(p + (STD_W8 * (j - 1)))) > key) : std_ishift p j key
-	seq2 ((p + (STD_W8 * j)) # key) 0
+	seq2 (((p + (STD_W8 * j)) # key) | 0) 0
 
-std_ishift : p j key ?
-	((p + (STD_W8 * j)) # (@(p + (STD_W8 * (j - 1))))) : std_iins p (j - 1) key
+`1 つ後ろへ写し、1 つ前から続ける。w は写した結果(| 0 で単位にならない)。strict の V10 で出せるよう、最後の行を末尾呼びにしてある`
+std_ishift : p j key ? std_ishift_next p j key (((p + (STD_W8 * j)) # (@(p + (STD_W8 * (j - 1))))) | 0)
+
+std_ishift_next : p j key w ? std_iins p ((j - 1) | 0) key
 
 `==================== メモリの文字列(str) ====================`
 `Sign の文字列 s を dst へ写す。0 で終え、長さを返す(ASCII 以外の文字があると __)`
@@ -442,14 +444,17 @@ std_pil : l i ?
 `1 行を dst へ読む(改行・CR は入れず、0 で終える)。長さを返す。何も読めずに入力が終わっていたら -1。mxn - 1 文字で切る(残りは次の呼び出しで)`
 read_line : dst mxn ? std_rl dst mxn 0
 std_rl : dst mxn i ?
-	i >= (mxn - 1) : seq2 ((dst + (STD_W4 * i)) # 0) i
+	i >= (mxn - 1) : seq2 (((dst + (STD_W4 * i)) # 0) | 0) i
 	std_rl2 dst mxn i ((@STD_UART) | (0 - 1))
 
 std_rl2 : dst mxn i c ?
-	c < 0 : seq2 ((dst + (STD_W4 * i)) # 0) (std_eofval i)
-	c = 10 : seq2 ((dst + (STD_W4 * i)) # 0) i
+	c < 0 : seq2 (((dst + (STD_W4 * i)) # 0) | 0) (std_eofval i)
+	c = 10 : seq2 (((dst + (STD_W4 * i)) # 0) | 0) i
 	c = 13 : std_rl dst mxn i
-	((dst + (STD_W4 * i)) # c) : std_rl dst mxn (i + 1)
+	std_rl3 dst mxn i (((dst + (STD_W4 * i)) # c) | 0)
+
+`1 字を入れて次へ。w は入れた結果(| 0 で単位にならない)。strict の V10 で出せるよう、最後の行を末尾呼びにしてある`
+std_rl3 : dst mxn i w ? std_rl dst mxn ((i + 1) | 0)
 
 std_eofval : i ?
 	i = 0 : 0 - 1

@@ -126,8 +126,8 @@ font_char : c x y sc col ?
 font_text : s x y sc col ? font_text2 s x x y sc col
 font_text2 : s x0 x y sc col ?
 	(@s) = 0 : x
-	(@s) = 10 : font_text2 (s + 4) x0 x0 (y + (8 * sc)) sc col
-	font_text2 (s + 4) x0 (font_char (@s) x y sc col) y sc col
+	(@s) = 10 : font_text2 ((s + 4) | 0) x0 x0 ((y + (8 * sc)) | 0) sc col
+	font_text2 ((s + 4) | 0) x0 ((font_char (@s) x y sc col) | 0) y sc col
 
 font_print : lit x y sc col ? seq2 (str_put FONT_STR lit) (font_text FONT_STR x y sc col)
 font_int : n x y sc col ? seq2 (str_int FONT_STR n) (font_text FONT_STR x y sc col)

@@ -191,5 +191,14 @@ for idx, (name, t) in enumerate(ns["STR_CASES"]):
     except _TO: bad += 1; print("NG 時間切れ", name)
     finally: signal.alarm(0)
 print("文字列・リストの表:", tally2)
+# 添付の std.sn / font.sn は、--strict の V10(値が __ になりうる末尾呼び)を避けた形で書く。
+# font_demo.sn / std_demo.sn が --strict で出せることを守る(リポジトリの SN 本体を読む)
+import subprocess
+for demo in ("font_demo.sn", "std_demo.sn"):
+    r = subprocess.run([sys.executable, "sign.py", "--asm", "--strict", demo, "--charset=utf32",
+                        "--target=linux", "-o", "/tmp/_v10_demo.s"], capture_output=True, text=True, timeout=300)
+    if "出せません" in r.stdout + r.stderr or r.returncode:
+        bad += 1; print("NG strict で出せない:", demo, (r.stdout + r.stderr)[-200:])
+    else: print("ok  strict で出せる:", demo)
 print("全部 ok" if not bad else "NG %d 件" % bad)
 sys.exit(1 if bad else 0)
