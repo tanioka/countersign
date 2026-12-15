@@ -2099,3 +2099,31 @@ fq19§0x10000 # 1⏎0x10008 # 2⏎inc : x ? x + 1⏎(inc | ((@0x10000) < (@0x100
 fq20§0x10000 # 3⏎0x10008 # 2⏎inc : x ? x + 1⏎(inc | ((@0x10000) < (@0x10008))) ((@0x10000) > 5)
 fq21§0x10000 # 3⏎0x10008 # 2⏎inc : x ? x + 1⏎((inc | ((@0x10000) < (@0x10008))) 5) + 1
 fq22§0x10000 # 1⏎0x10008 # 2⏎inc : x ? x + 1⏎((inc | ((@0x10000) < (@0x10008))) 5) ' 1
+fc01§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc (@0x10000) 4
+fc02§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc (@0x10000) 4 5
+fc03§0x10000 # 3⏎inc : x ? x + 1⏎add : a b ? a + b⏎add 1 inc (@0x10000) 3
+fc04§0x10000 # 3⏎inc : x ? x + 1⏎double : x ? x * 2⏎double inc inc (@0x10000)
+fc05§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? g x⏎ap inc (@0x10000)
+fc06§0x10000 # 3⏎add : a b ? a + b⏎inc : x ? x + 1⏎add inc (@0x10000)
+fc07§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? g x⏎f : y ? ap inc y 1⏎f (@0x10000)
+fc08§0x10000 # 3⏎inc : x ? x + 1⏎add : a b ? a + b⏎f : y ? add y inc 2⏎f (@0x10000)
+fc09§0x10000 # 3⏎inc : x ? x + 1⏎add : a b ? a + b⏎((add (@0x10000) inc 2) + 1)
+fc10§0x10000 # 3⏎inc : x ? x + 1⏎add : a b ? a + b⏎add (@0x10000) (3 < 2) inc 2
+fc11§0x10000 # 3⏎inc : x ? x + 1⏎tw : g x ? g (g x)⏎tw inc (@0x10000)
+fc12§0x10000 # 3⏎inc : x ? x + 1⏎double : x ? x * 2⏎inc (@0x10000) double
+fd01§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc (inc (@0x10000)) 4
+fd02§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc ((@0x10000) + 1) 4
+fd03§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc ((@0x10000) > 5) 4
+fd04§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc ((@0x10000) > 1) 4
+fd05§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎(ap inc (@0x10000)) 4
+fd06§0x10000 # 3⏎add : a b ? a + b⏎ap : g x y ? x⏎ap add (@0x10000) 1 2
+fd07§0x10000 # 3⏎add : a b ? a + b⏎ap : g x ? x⏎ap add (@0x10000) 4
+fd08§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? g x⏎((ap inc) (@0x10000)) 4
+fd09§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎f : y ? (ap inc y) 4⏎f (@0x10000)
+fd10§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap (inc) (@0x10000) 4
+fd11§inc : x ? x + 1⏎ap : g x ? x⏎ap inc 3 4
+fd12§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc 4 (@0x10000)
+fd13§0x10000 # 3⏎inc : x ? x + 1⏎ap : g x ? x⏎ap inc (@0x10000) 4
+fd14§0x10000 # 3⏎inc : x ? x + 1⏎sub : a b ? a - b⏎sub inc (@0x10000) 10
+fd20§dbl : x ? x * 2⏎add : a b ? a + b⏎sub : a b ? a - b⏎sub dbl add 1 2 3
+fd21§inc : x ? x + 1⏎ap : g x ? x⏎ap inc 3 4

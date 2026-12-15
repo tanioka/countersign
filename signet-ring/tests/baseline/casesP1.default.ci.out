@@ -2099,3 +2099,31 @@ fq19: strict=1            default=1            sasm=1
 fq20: strict=!_           default=!_           sasm=!_            
 fq21: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
 fq22: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+fc01: strict=5            default=5            sasm=5             
+fc02: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+fc03: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+fc04: strict=8            default=8            sasm=8             
+fc05: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません   <<<
+fc06: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません   <<<
+fc07: strict=[4, 1]       default=[4, 1]       sasm=[4, 1]        
+fc08: strict=6            default=6            sasm=6             
+fc09: strict=7            default=7            sasm=7             
+fc10: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません   <<<
+fc11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません   <<<
+fc12: strict=4            default=4            sasm=4             
+fd01: strict=5            default=5            sasm=5             
+fd02: strict=5            default=5            sasm=5             
+fd03: strict=!_           default=!_           sasm=!_            
+fd04: strict=5            default=5            sasm=5             
+fd05: strict=5            default=5            sasm=5             
+fd06: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
+fd07: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
+fd08: strict=[4, 4]       default=[4, 4]       sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を inc の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(l  <<<
+fd09: strict=5            default=5            sasm=5             
+fd10: strict=5            default=5            sasm=5             
+fd11: strict=5            default=5            sasm=5             
+fd12: strict=4            default=4            sasm=4             
+fd13: strict=5            default=5            sasm=5             
+fd14: strict=-6           default=-6           sasm=-6            
+fd20: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 関数 dbl を値として使う形(部分適用・関数値)はまだ出せません   <<<
+fd21: strict=5            default=5            sasm=5             
