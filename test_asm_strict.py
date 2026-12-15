@@ -60,6 +60,21 @@ for t_, want_ in [(PRE_ + "|inc| 5\n", "5"), (PRE_ + "|_| inc\n", "__"), (PRE_ +
     tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
     got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
     if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
+PRE2_ = "vs : 5\n\ninc : x ? x + 1\n\ndouble : x ? x * 2\n\n"
+for t_, want_ in [(PRE2_ + "$vs\n", "__"), (PRE2_ + "$inc + 1\n", "__"), (PRE2_ + "$inc * 2\n", "__"), (PRE2_ + "$inc < $double\n", "__"), (PRE2_ + "$vs + 0x10\n", "__"),
+                  (PRE2_ + "$vs + 1\n", "1"), (PRE2_ + "$vs | 5\n", "5"), (PRE2_ + "v : $inc + 1\n\nv + 2\n", "__"), (PRE2_ + "t : y ? $inc + 1\n\n(t 1) + 2\n", "__"),
+                  (PRE2_ + "$vs ' 0\n", "__"), (PRE2_ + "$inc ; 3\n", "__")]:     # 14. 関数の番地・値の名前への `$` と算術(R62・R99)
+    S.STRICT_GATES = True
+    try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
+    finally: S.STRICT_GATES = False
+    sv_ = "__" if sv_ == "!_" else sv_
+    tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
+    got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
+    if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
+try:                                                                                                              # 循環(name-cycle)は `$` を単位に変えて隠さない
+    t_ = "v : f9 1\n\nf9 : x ? @[$v]\n\nv\n"; tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_)); sign_asm.generate(tree_, "linux"); got_ = "出た"
+except Exception: got_ = "断り"
+if got_ != "断り": bad += 1; print("NG 循環を隠した")
 for t_, want_ in [("0x10 + 1\n", "__"), ("0x10 - 0x20\n", "__"), ("0x20 - 0x10\n", "16"), ("0x4 * 0x2\n", "__"), ("(0x4 * 0x2) + 1\n", "__"), ("(0x10 + 1) * 2\n", "__"),
                   ("-(0x10)\n", "__"), ("0x4 * 3\n", "12"), ("(0x20 - 0x10) / 0x8\n", "2"), ("(0x20 - 0x10) / 0x3\n", "__"), ("0x10 / 2\n", "__"), ("0x4 * (3 < 2)\n", "__"),
                   ("[+] 0x10 (3 < 2)\n", "__"), ("p : 0x10\n\nq : 0x20\n\n(q - p) / 0x8\n", "2"), ("p : 0x10\n\np + 1\n", "__")]:     # 14. 番地(Address)の算術(R62・R98)

@@ -7359,12 +7359,36 @@ def strict_rewrite(tree):
     #   番地と数の混ぜ・番地どうしの `*`・`-(番地)`・`番地!` は !_ で、その !_ は外の値の演算子と比べに運ばれる(吸う)。型は "A"(番地)・"I"(数)・"X"(運ばれる !_)・None(分からない)。
     ARITH = ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^")
     atype_env = {}
+    def refs_of(n):                                                     # 定義の中で名前を指す所(`$名前` の中も含む)
+        out, stack = set(), [n]
+        while stack:
+            x = stack.pop()
+            if not isinstance(x, tuple) or not x: continue
+            if x[0] == "id" and isinstance(x[1], str): out.add(x[1])
+            for y in x[1:]:
+                if isinstance(y, tuple): stack.append(y)
+                elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
+        return out
+    defs_ = {d[1]: refs_of(d[2]) for d in tree if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str)}
+    def cyclic(nm):                                                     # 自分に戻る依存(name-cycle)の名前は、`$` を単位に変えて隠さない
+        seen, stack = set(), list(defs_.get(nm, ()))
+        while stack:
+            x = stack.pop()
+            if x == nm: return True
+            if x in seen or x not in defs_: continue
+            seen.add(x); stack.extend(defs_[x])
+        return False
+    valnames = {d[1] for d in tree if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and not (isinstance(d[2], tuple) and d[2] and d[2][0] in ("lam", "cases")) and not cyclic(d[1])}
     def aty(n, params):
         n = unwrap(n)
         if not isinstance(n, tuple) or not n: return None
         k = n[0]
+        if k == "seq": return seq_ty(n, params)
         if k == "lit": return "A" if len(n) > 2 and n[2] == "Address" else ("I" if isinstance(n[1], int) and not isinstance(n[1], bool) and len(n) == 2 else None)
         if k == "id": return atype_env.get(n[1]) if n[1] not in params else None
+        if k == "addr" and isinstance(unwrap(n[1]), tuple) and unwrap(n[1])[0] == "id" and unwrap(n[1])[1] not in params:      # `$f`: 関数の番地は "F"、値の名前への `$` は単位 "U"(R99。dollar-non-function)
+            nm_ = unwrap(n[1])[1]
+            return "F" if nm_ in funcs else ("U" if nm_ in atype_env or nm_ in valnames else None)
         if k == "neg" or (k == "post" and n[1] == "!"):
             x = aty(n[1] if k == "neg" else n[2], params)
             return "X" if x in ("A", "X") else ("I" if x == "I" and k == "neg" else None)
@@ -7372,6 +7396,11 @@ def strict_rewrite(tree):
             op, l, r = (n[1], n[2], n[3]) if k == "bin" else (n[2][0], n[1][0], n[1][1])
             tl, tr_ = aty(l, params), aty(r, params)
             if "X" in (tl, tr_): return "X"
+            if "F" in (tl, tr_) and not (tl == tr_ == "F" and k == "cmp" and op in ("==", "!==", "=")):    # 関数の番地との算術・比べは !_(R62。`$inc + 1`・`$inc * 2`・`$inc < $double`)。`$f == $g` は別の話
+                return "X" if (tl is not None and tr_ is not None) else None
+            if "U" in (tl, tr_) and "A" in (tl, tr_): return "X"            # 値の名前への `$` の !_ は、番地の算術が吸う(`$vs + 0x10`)
+            if tl == "U" and tr_ == "U" and k == "bin": return "X"
+            if "U" in (tl, tr_): return None
             if tl is None or tr_ is None: return None
             if k == "cmp": return "A" if (tl, tr_) == ("A", "A") else ("X" if "A" in (tl, tr_) else None)
             if (tl, tr_) == ("I", "I"): return "I"
@@ -7385,20 +7414,32 @@ def strict_rewrite(tree):
         while stack:
             x = stack.pop()
             if not isinstance(x, tuple) or not x: continue
-            if x[0] in ("seq", "lam") or (x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@")) or x[0] in ("addr", "input"): return False
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and isinstance(x[1][0], tuple) and x[1][0][:1] == ("id",) and x[1][0][1] in funcx:      # 答えが運ばれた !_ の関数の呼び(効果は無い)
+                stack.extend(y for y in x[1][1:] if isinstance(y, tuple)); continue
+            if x[0] in ("seq", "lam") or (x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@")) or x[0] == "input" or (x[0] == "addr" and not (isinstance(x[1], tuple) and x[1][:1] == ("id",))): return False
             for y in x[1:]:
                 if isinstance(y, tuple): stack.append(y)
                 elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
         return True
+    funcx = set()                                                       # 本体が 1 つの式で、型が X(運ばれる !_)の関数。呼びの答えも X
+    def seq_ty(n, params):
+        x = unwrap(n)
+        if isinstance(x, tuple) and x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and isinstance(unwrap(x[1][0]), tuple) and unwrap(x[1][0])[:1] == ("id",) \
+                and unwrap(x[1][0])[1] in funcx and unwrap(x[1][0])[1] not in params and all(pure_(y) for y in x[1][1:]): return "X"
+        return None
     if "14" not in off:
+        for d in tree:
+            if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and len(d[2]) == 3 \
+                    and aty(d[2][2], {q[1] for q in d[2][1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}) == "X": funcx.add(d[1])
         for d in tree:
             if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and not (isinstance(d[2], tuple) and d[2] and d[2][0] in ("lam", "cases")):
                 ty_ = aty(d[2], set())
-                if ty_ in ("A", "I"): atype_env[d[1]] = ty_
+                if ty_ in ("A", "I", "X"): atype_env[d[1]] = ty_
     def tr(n, params):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "14" not in off and k == "addr" and aty(n, params) == "U": return ("id", "__")                                          # 値の名前への `$` は !_(R99)
         if "14" not in off and (k in ("bin", "cmp", "neg", "post")) and aty(n, params) == "X" and pure_(n): return ("id", "__")      # 14. 番地の算術が !_ になる形は、そのまま !_
         if "14" not in off and k == "bin" and len(n) == 4 and n[1] in ("-", "/") and (aty(n[2], params), aty(n[3], params)) == ("A", "A"):
             l_, r_ = tr(n[2], params), tr(n[3], params)
@@ -7431,7 +7472,7 @@ def strict_rewrite(tree):
             return ("cmp", [l_, r_], ["!="])
         if (k == "hole" or (k == "not" and n[1] == ("hole",))) and "9" not in off: return ("id", "__")      # 9. 値の位置の `_`(恒等射)は、strict では単位 `!_` と同じ値(`1 & _` は !_、`_ + 1` は 1、`(_ | 3) 5` は 3 5。V7・R87)
         if k == "def" and len(n) >= 3 and n[2] in (("hole",), ("not", ("hole",))): return n  # `i : _` の定義は別の形(ここでは触らない)
-        if k == "bin" and len(n) == 4 and "9" not in off and n[1] in ("'", "@") and (_is_hole(n[2] if n[1] == "'" else n[3]) or (n[2] if n[1] == "'" else n[3]) == ("id", "__")):
+        if k == "bin" and len(n) == 4 and "9" not in off and n[1] in ("'", "@") and (_is_hole(n[2] if n[1] == "'" else n[3]) or (n[2] if n[1] == "'" else n[3]) == ("id", "__") or (aty(n[2] if n[1] == "'" else n[3], params) == "U")):
             return ("id", "__")                                       # 単位から取り出すものは無い(`_ ' 0` は !_)
         if k == "norm" and "9" not in off and _is_hole(unwrap(n[1])):
             rest.append((9, "`||_||`(恒等射のノルム)。strict の値(1)の根拠が仕様の例だけで、機械語はまだ読めない", src(n)))
@@ -7461,6 +7502,7 @@ def strict_rewrite(tree):
                 x = unwrap(x)
                 if _is_hole(x) or x == ("id", "__"): return "u"
                 if isinstance(x, tuple) and x[0] == "lit" and isinstance(x[1], int): return "v"
+                if isinstance(x, tuple) and x[0] == "addr" and isinstance(unwrap(x[1]), tuple) and unwrap(x[1])[:1] == ("id",) and unwrap(x[1])[1] in funcs and unwrap(x[1])[1] not in params: return "v"     # 関数の番地は値
                 if isinstance(x, tuple) and x[0] == "id" and x[1] in funcs and x[1] not in params: return "f"
                 return "?"
             kl, kr = kind(l_), kind(r_)
