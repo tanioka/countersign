@@ -7402,13 +7402,13 @@ def strict_rewrite(tree):
             return "F" if nm_ in funcs else ("U" if nm_ in atype_env or nm_ in valnames else None)
         if k == "neg" or (k == "post" and n[1] == "!"):
             x = aty(n[1] if k == "neg" else n[2], params)
-            return "X" if x in ("A", "X") else ("I" if x == "I" and k == "neg" else None)
+            return "X" if x in ("A", "X", "F") else ("I" if x == "I" and k == "neg" else None)
         if (k == "bin" and len(n) == 4 and n[1] in ("==", "!==")) or (k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2] == ["="]):      # 関数の番地の同一性の比べ(R62)。数・番地とは番地と数の混ぜで !_。同じ名前どうしの `==` は左(`$f`)。名前の違う関数どうしは木の同一性が要る(双模倣)ので、決めない
             l, r = (n[2], n[3]) if k == "bin" else (n[1][0], n[1][1])
             tl, tr_ = aty(l, params), aty(r, params)
             if tl == tr_ == "F":
                 a_, b_ = unwrap(unwrap(l)[1]), unwrap(unwrap(r)[1])
-                return "F" if (k == "bin" and n[1] == "==" and a_ == b_) else None
+                return "F" if (k == "bin" and n[1] == "==" and a_ == b_) else ("X" if k == "cmp" else None)
             if "F" in (tl, tr_) and (tl in ("I", "A", "X") or tr_ in ("I", "A", "X")): return "X"
             if k == "bin": return None
         if k == "bin" and len(n) == 4 and n[1] in ARITH or k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2][0] in ("<", "<=", ">", ">=", "==", "!==", "="):
@@ -7464,6 +7464,7 @@ def strict_rewrite(tree):
             f_, as_ = n[1][0][1], n[1][1:]
             if len(as_) > arity2[f_] and all(isinstance(a, tuple) and a[0] == "lit" and len(a) == 2 for a in as_):
                 return ("prod", [("block", ("seq", [n[1][0]] + as_[:arity2[f_]]))] + list(as_[arity2[f_]:]))
+        if "16" not in off and k == "bin" and len(n) == 4 and n[1] == "'" and aty(n[2], params) == "F" and isinstance(unwrap(n[3]), tuple) and unwrap(n[3])[0] == "lit" and len(unwrap(n[3])) == 2 and isinstance(unwrap(n[3])[1], int) and unwrap(n[3])[1] >= 1: return ("id", "__")      # `$inc ' 1`(0 と -1 は関数自身): 関数の番地に要素は無い(R102)
         if "16" not in off and k == "bin" and len(n) == 4 and (n[1] in ARITH or n[1] in ("'", "#")):          # 16. 値の演算子の被演算子の素の関数(`inc + 1` は 1、`inc ' 0`・`inc # 5` は !_。R87・R62)。裸の関数は値としては !_
             isbf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
             lf, rf = isbf(n[2]), isbf(n[3] if n[1] not in ("'", "#") else None)
