@@ -7392,6 +7392,14 @@ def strict_rewrite(tree):
         if k == "neg" or (k == "post" and n[1] == "!"):
             x = aty(n[1] if k == "neg" else n[2], params)
             return "X" if x in ("A", "X") else ("I" if x == "I" and k == "neg" else None)
+        if (k == "bin" and len(n) == 4 and n[1] in ("==", "!==")) or (k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2] == ["="]):      # 関数の番地の同一性の比べ(R62)。数・番地とは番地と数の混ぜで !_。同じ名前どうしの `==` は左(`$f`)。名前の違う関数どうしは木の同一性が要る(双模倣)ので、決めない
+            l, r = (n[2], n[3]) if k == "bin" else (n[1][0], n[1][1])
+            tl, tr_ = aty(l, params), aty(r, params)
+            if tl == tr_ == "F":
+                a_, b_ = unwrap(unwrap(l)[1]), unwrap(unwrap(r)[1])
+                return "F" if (k == "bin" and n[1] == "==" and a_ == b_) else None
+            if "F" in (tl, tr_) and (tl in ("I", "A", "X") or tr_ in ("I", "A", "X")): return "X"
+            if k == "bin": return None
         if k == "bin" and len(n) == 4 and n[1] in ARITH or k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2][0] in ("<", "<=", ">", ">=", "==", "!==", "="):
             op, l, r = (n[1], n[2], n[3]) if k == "bin" else (n[2][0], n[1][0], n[1][1])
             tl, tr_ = aty(l, params), aty(r, params)
