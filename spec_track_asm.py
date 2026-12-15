@@ -54,7 +54,7 @@ def used_pre(text, names):
         if nm in words and nm not in names: out += "\n".join(b) + "\n\n"
     return out
 
-stat = {"一致": 0, "出せない": 0, "食い違い": 0, "断り一致": 0, "断り食い違い": 0, "壊れ": 0, "対象外": 0}
+stat = {"一致": 0, "表記違い": 0, "出せない": 0, "食い違い": 0, "断り一致": 0, "断り食い違い": 0, "壊れ": 0, "対象外": 0}
 rows = []
 for doc in ns["HEAD"]:
     for n, rule, srcx, defs, right, kind, pre_skip in items(doc):
@@ -69,6 +69,7 @@ for doc in ns["HEAD"]:
             if st == "ok":
                 got = A.norm_out(out); want = exp[1]
                 if got == want or (want == ["!_"] and got in ([], ["__"], ["!_"])): k = "一致"
+                elif len(want) == 1 and re.fullmatch(r"0x[0-9A-Fa-f]+", want[0]) and len(got) == 1 and re.fullmatch(r"-?\d+", got[0]) and int(got[0]) == int(want[0], 16): k = "表記違い"      # 値は同じで、番地を 10 進で出している
                 else: k = "食い違い"
             elif st == "refuse": k = "出せない"
             else: k = "壊れ"
@@ -76,12 +77,12 @@ for doc in ns["HEAD"]:
             if st == "refuse": k = "断り一致"
             elif st == "ok": k = "断り食い違い"
             else: k = "壊れ"
-        stat[k] += 1; rows.append((doc, rule, n, srcx[:70].replace("\n", " ⏎ "), k, out if st != "refuse" else out))
-cmp_ = stat["一致"] + stat["出せない"] + stat["食い違い"] + stat["断り一致"] + stat["断り食い違い"] + stat["壊れ"]
+        stat[k] += 1; rows.append((doc, rule, n, srcx[:70].replace("\n", " ⏎ "), k, out if st != "refuse" else out, exp))
+cmp_ = stat["一致"] + stat["表記違い"] + stat["出せない"] + stat["食い違い"] + stat["断り一致"] + stat["断り食い違い"] + stat["壊れ"]
 print("仕様リポジトリ HEAD %s" % rev)
 print("コンパイラ(--asm --strict)× 仕様の見本: " + " / ".join("%s %d" % (k, v) for k, v in stat.items()) + "  (突き合わせた見本 %d)" % cmp_)
 by = {}
-for doc, rule, n, s, k, o in rows: by.setdefault(rule, {}).setdefault(k, 0); by[rule][k] += 1
+for doc, rule, n, s, k, o, _e in rows: by.setdefault(rule, {}).setdefault(k, 0); by[rule][k] += 1
 if verbose:
-    for doc, rule, n, s, k, o in rows:
-        if k in ("食い違い", "断り食い違い", "壊れ"): print("%s L%d %s [%s] → %s" % (rule, n, s, k, str(o)[:60]))
+    for doc, rule, n, s, k, o, e_ in rows:
+        if k in ("食い違い", "断り食い違い", "壊れ"): print("%s L%d %s [%s] → %s(仕様: %s)" % (rule, n, s, k, str(o)[:40], str(e_[1])[:40] if e_ else "?"))

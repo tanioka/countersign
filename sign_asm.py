@@ -7354,10 +7354,64 @@ def strict_rewrite(tree):
         c, e = rows[0]
         if len(rows) == 1: return e if c is None else ("bin", "&", c, e)
         return ("bin", "|", ("bin", "&", c, e), chain(rows[1:]))
+    # 14. 番地(Address)の種類(alpha1 R62・R98)。静的に番地と分かる項(`0x…` の字面と、それだけで決まる定義の名前)の算術:
+    #   番地 ± 番地は番地、番地 * 数(非負の字面)・番地 << 数は番地、番地どうしの `/` は Int(割り切れなければ !_)、`%`・`&&`・`||`・`;;` は番地。
+    #   番地と数の混ぜ・番地どうしの `*`・`-(番地)`・`番地!` は !_ で、その !_ は外の値の演算子と比べに運ばれる(吸う)。型は "A"(番地)・"I"(数)・"X"(運ばれる !_)・None(分からない)。
+    ARITH = ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^")
+    atype_env = {}
+    def aty(n, params):
+        n = unwrap(n)
+        if not isinstance(n, tuple) or not n: return None
+        k = n[0]
+        if k == "lit": return "A" if len(n) > 2 and n[2] == "Address" else ("I" if isinstance(n[1], int) and not isinstance(n[1], bool) and len(n) == 2 else None)
+        if k == "id": return atype_env.get(n[1]) if n[1] not in params else None
+        if k == "neg" or (k == "post" and n[1] == "!"):
+            x = aty(n[1] if k == "neg" else n[2], params)
+            return "X" if x in ("A", "X") else ("I" if x == "I" and k == "neg" else None)
+        if k == "bin" and len(n) == 4 and n[1] in ARITH or k == "cmp" and len(n) == 3 and len(n[1]) == 2 and n[2][0] in ("<", "<=", ">", ">=", "==", "!==", "="):
+            op, l, r = (n[1], n[2], n[3]) if k == "bin" else (n[2][0], n[1][0], n[1][1])
+            tl, tr_ = aty(l, params), aty(r, params)
+            if "X" in (tl, tr_): return "X"
+            if tl is None or tr_ is None: return None
+            if k == "cmp": return "A" if (tl, tr_) == ("A", "A") else ("X" if "A" in (tl, tr_) else None)
+            if (tl, tr_) == ("I", "I"): return "I"
+            if (tl, tr_) == ("A", "A"): return {"+": "A", "-": "A", "&&": "A", "||": "A", ";;": "A", "%": "A", "/": "I"}.get(op, "X")
+            nn = unwrap(r)
+            if tl == "A" and op in ("*", "<<") and tr_ == "I" and isinstance(nn, tuple) and nn[0] == "lit" and nn[1] >= 0: return "A"
+            return "X"
+        return None
+    def pure_(n):
+        stack = [n]
+        while stack:
+            x = stack.pop()
+            if not isinstance(x, tuple) or not x: continue
+            if x[0] in ("seq", "lam") or (x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@")) or x[0] in ("addr", "input"): return False
+            for y in x[1:]:
+                if isinstance(y, tuple): stack.append(y)
+                elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
+        return True
+    if "14" not in off:
+        for d in tree:
+            if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and not (isinstance(d[2], tuple) and d[2] and d[2][0] in ("lam", "cases")):
+                ty_ = aty(d[2], set())
+                if ty_ in ("A", "I"): atype_env[d[1]] = ty_
     def tr(n, params):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "14" not in off and (k in ("bin", "cmp", "neg", "post")) and aty(n, params) == "X" and pure_(n): return ("id", "__")      # 14. 番地の算術が !_ になる形は、そのまま !_
+        if "14" not in off and k == "bin" and len(n) == 4 and n[1] in ("-", "/") and (aty(n[2], params), aty(n[3], params)) == ("A", "A"):
+            l_, r_ = tr(n[2], params), tr(n[3], params)
+            if n[1] == "-": return ("bin", "&", ("cmp", [r_, l_], ["<="]), ("bin", "-", l_, r_))                         # 負は !_
+            return ("bin", "&", ("cmp", [("bin", "%", l_, r_), ("lit", 0)], ["=="]), ("bin", "/", l_, r_))                  # 割り切れなければ !_(0 で割れば % が !_)
+        if "14" not in off and k == "bin" and len(n) == 4 and n[1] in ARITH and pure_(n):                          # 番地の算術は、片方が !_ になりうれば !_(吸う。`0x4 * (3 < 2)` は !_)
+            tl_, tr2_ = aty(n[2], params), aty(n[3], params)
+            if (tl_ == "A" and tr2_ is None and maybe_void(n[3])) or (tr2_ == "A" and tl_ is None and maybe_void(n[2])):
+                l_, r_ = tr(n[2], params), tr(n[3], params)
+                return ("bin", "&", l_, ("bin", "&", r_, ("bin", n[1], l_, r_)))
+        if "14" not in off and k == "seq" and len(n[1]) == 3 and isinstance(n[1][0], tuple) and n[1][0][0] == "sec" and len(n[1][0]) >= 5 \
+                and n[1][0][1] == "fold" and n[1][0][2] in ARITH and n[1][0][3] is None and not n[1][0][4] and "A" in (aty(n[1][1], params), aty(n[1][2], params)):
+            return tr(("bin", n[1][0][2], n[1][1], n[1][2]), params)                                           # `[+] a b` は `a + b`(番地が絡む時だけ。上の規則に載せる)
         if k == "lam":
             ps = set(params) | {q[1] for q in n[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
             return (k, n[1], tr(n[2], ps)) + tuple(n[3:])
