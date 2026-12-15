@@ -2014,3 +2014,19 @@ yc21: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: �
 yc22: strict=[[9, 2], [1.0, 2.0]] default=[[9, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
 yc23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
 yc24: strict=[[3, 4], [1.0, 1.0]] default=[[3, 4], [1.0, 1.0]] sasm=[[3, 4], [1.0, 1.0]]
+fe01: strict=0.5          default=0.5          sasm=0.5           
+fe02: strict=1            default=1            sasm=1             
+fe03: strict=1            default=1            sasm=1             
+fe04: strict=1.5          default=1.5          sasm=1.5           
+fe05: strict=1.5          default=1.5          sasm=1.5           
+fe06: strict=!_           default=!_           sasm=!_            
+fe07: strict=!_           default=!_           sasm=!_            
+fe08: strict=!_           default=!_           sasm=!_            
+fe09: strict=2            default=2            sasm=2             
+fe10: strict=!_           default=!_           sasm=!_            
+fe11: strict=11           default=11           sasm=11            
+fe12: strict=7            default=7            sasm=7             
+fe13: strict=8            default=8            sasm=8             
+fe14: strict=-0.0         default=-0.0         sasm=-0.0          
+fe15: strict=1            default=1            sasm=1             
+fe16: strict=!_           default=!_           sasm=!_            
