@@ -1182,8 +1182,8 @@ sw19: strict=`\1`         default=`\1`         sasm=`\1`
 sw20: strict=\\           default=\\           sasm=\\            
 sw21: strict=`\15`        default=`\15`        sasm=`\15`         
 sw22: strict=\\           default=\\           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-dr1: strict=34           default=34           sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-dr2: strict=[31, 5]      default=[31, 5]      sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+dr1: strict=34           default=34           sasm=34            
+dr2: strict=[31, 5]      default=[31, 5]      sasm=[31, 5]       
 dr3: strict=31           default=31           sasm=31            
 dr4: strict=103          default=103          sasm=103           
 dr5: strict=6            default=6            sasm=6             
@@ -1229,16 +1229,16 @@ nb28: strict=[5, 2]       default=[5, 2]       sasm=[5, 2]
 nb100: strict=!_           default=!_           sasm=!_            
 nb101: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
 nb102: strict=18           default=18           sasm=18            
-oq1: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq2: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq3: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq4: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq5: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq6: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq8: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq9: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq10: strict=[3, 5]       default=[3, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq1: strict=6            default=6            sasm=6             
+oq2: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq3: strict=6            default=6            sasm=6             
+oq4: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq5: strict=6            default=6            sasm=6             
+oq6: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq7: strict=6            default=6            sasm=6             
+oq8: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq9: strict=6            default=6            sasm=6             
+oq10: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
 oq11: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
 oq12: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
 oq13: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
@@ -1257,15 +1257,15 @@ oq25: strict=[[1], [2], [3], [4], [9]] default=[[1], [2], [3], [4], [9]] sasm=[[
 oq26: strict=4            default=4            sasm=4             
 oq27: strict=3            default=3            sasm=3             
 oq28: strict=2            default=2            sasm=2             
-oq29: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq30: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq31: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq32: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
-oq33: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq29: strict=6            default=6            sasm=6             
+oq30: strict=6            default=6            sasm=6             
+oq31: strict=6            default=6            sasm=6             
+oq32: strict=6            default=6            sasm=6             
+oq33: strict=6            default=6            sasm=6             
 oq34: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 既定値のある関数の呼びと、実行時に `!_` になりうる値を `|`・`,`・`;` で組んで  <<<
 oq35: strict=!_           default=!_           sasm=!_            
 oq36: strict=-5           default=-5           sasm=-5            
-oq37: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq37: strict=6            default=6            sasm=6             
 oy1: strict=0x10         default=0x10         sasm=0x10          
 oy2: strict=17           default=17           sasm=17            
 oy3: strict=0x10         default=0x10         sasm=0x10          
@@ -2077,3 +2077,25 @@ hz21: strict=12           default=12           sasm=12
 hz22: strict=14           default=14           sasm=14            
 hz23: strict=9            default=9            sasm=9             
 hz24: strict=7            default=7            sasm=7             
+fq01: strict=6            default=6            sasm=6             
+fq02: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq03: strict=6            default=6            sasm=6             
+fq04: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq05: strict=6            default=6            sasm=6             
+fq06: strict=[2, 5]       default=[2, 5]       sasm=[2, 5]        
+fq07: strict=6            default=6            sasm=6             
+fq08: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq09: strict=6            default=6            sasm=6             
+fq10: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq11: strict=6            default=6            sasm=6             
+fq12: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq13: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq14: strict=6            default=6            sasm=6             
+fq15: strict=[1, 5, 6]    default=[1, 5, 6]    sasm=[1, 5, 6]     
+fq16: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+fq17: strict=!_           default=!_           sasm=!_            
+fq18: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+fq19: strict=1            default=1            sasm=1             
+fq20: strict=!_           default=!_           sasm=!_            
+fq21: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+fq22: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
