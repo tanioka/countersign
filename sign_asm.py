@@ -7358,6 +7358,17 @@ def strict_rewrite(tree):
         if k == "prod" and "9" not in off and any(_is_hole(unwrap(y)) for y in n[1]):   # 積の単位律: 単位の項は消える(`_ , 1 , 2` は 1 , 2、`_ , 5` は 5、`_ , _` は単位)
             items = [tr(y, params) for y in n[1] if not _is_hole(unwrap(y))]
             return ("id", "__") if not items else items[0] if len(items) == 1 else ("prod", items)
+        if k == "seq" and "12" not in off and n[1] and isinstance(n[1][0], tuple) and n[1][0][0] == "sec" and len(n[1][0]) >= 5 and not n[1][0][4]:   # 12. 点なしの `[&] a b c`・`[|] a b c`(左から畳む)、`[' k] v`(= `v ' k`)
+            h_, args_ = n[1][0], [tr(y, params) for y in n[1][1:]]
+            def fn_(y):                                                  # 関数の辺(名前・仮引数・無名関数)は畳みの値に入らない(`[&] 1 w 3` は 3)ので、ここでは扱わない
+                y = unwrap(y)
+                return isinstance(y, tuple) and (y[0] == "lam" or (y[0] == "id" and y != ("id", "__") and (y[1] in funcs or y[1] in params)))
+            if h_[1] == "fold" and h_[2] in ("&", "|") and h_[3] is None and len(args_) >= 2 and not any(fn_(y) for y in args_):
+                r_ = args_[0]
+                for y in args_[1:]: r_ = ("bin", h_[2], r_, y)
+                return r_
+            if h_[1] == "right" and h_[2] == "'" and len(args_) == 1 and isinstance(h_[3], tuple) and h_[3][0] == "lit":
+                return ("bin", "'", args_[0], h_[3])
         if k == "seq" and "10" not in off and n[1] and isinstance(n[1][0], tuple) and n[1][0][0] == "block":      # `(…) 5` の括りが書き換えて関数名1つになったら、括りを外して普通の呼びにする
             h_ = tr(n[1][0], params)
             if isinstance(h_, tuple) and h_[0] == "block" and isinstance(h_[1], tuple) and h_[1][0] == "id" and h_[1][1] in funcs and h_[1][1] not in params:
