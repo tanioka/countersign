@@ -7276,6 +7276,18 @@ def strict_divergences(tree):
 def _is_hole(n):
     return isinstance(n, tuple) and (n == ("hole",) or n == ("not", ("hole",)))
 
+def _has_addr_lit(n):
+    """番地の字面(`0x10`。lit に 'Address' の印)を含むか。"""
+    stack = [n]
+    while stack:
+        x = stack.pop()
+        if not isinstance(x, tuple) or not x: continue
+        if x[0] == "lit" and len(x) > 2 and x[2] == "Address": return True
+        for y in x[1:]:
+            if isinstance(y, tuple): stack.append(y)
+            elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
+    return False
+
 def strict_rewrite(tree):
     """--strict --asm(2026-11-18): 別の道。既定の読みで解くコンパイラに、--strict(仕様の読み)の答えを出させるため、
     構文木を strict の読みと同じ答えになる形へ書き換えてから generate に渡す(既定の道は変えない)。
@@ -7351,7 +7363,7 @@ def strict_rewrite(tree):
             return ("cmp", [l_, r_], ["!="])
         if (k == "hole" or (k == "not" and n[1] == ("hole",))) and "9" not in off: return ("id", "__")      # 9. 値の位置の `_`(恒等射)は、strict では単位 `!_` と同じ値(`1 & _` は !_、`_ + 1` は 1、`(_ | 3) 5` は 3 5。V7・R87)
         if k == "def" and len(n) >= 3 and n[2] in (("hole",), ("not", ("hole",))): return n  # `i : _` の定義は別の形(ここでは触らない)
-        if k == "bin" and len(n) == 4 and "9" not in off and n[1] in ("'", "@") and _is_hole(n[2] if n[1] == "'" else n[3]):
+        if k == "bin" and len(n) == 4 and "9" not in off and n[1] in ("'", "@") and (_is_hole(n[2] if n[1] == "'" else n[3]) or (n[2] if n[1] == "'" else n[3]) == ("id", "__")):
             return ("id", "__")                                       # 単位から取り出すものは無い(`_ ' 0` は !_)
         if k == "norm" and "9" not in off and _is_hole(unwrap(n[1])):
             rest.append((9, "`||_||`(恒等射のノルム)。strict の値(1)の根拠が仕様の例だけで、機械語はまだ読めない", src(n)))
@@ -7423,6 +7435,29 @@ def strict_rewrite(tree):
                     return ("cases", rows[:i] + [(None, chain(rows[i:]))])
             return ("cases", rows)
         return (k,) + tuple(tr(y, params) for y in n[1:])
+    holes = {n[1] for n in tree if "13" not in off and isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and _is_hole(n[2])}     # 13. `i : _`(恒等射の名前): strict では `_` と同じ値。定義を落として、名前を `__` に置き換える
+    def has_addr_of(n, names):
+        stack = [n]
+        while stack:
+            x = stack.pop()
+            if not isinstance(x, tuple) or not x: continue
+            if x[0] == "addr" and isinstance(x[1], tuple) and x[1][:1] == ("id",) and x[1][1] in names: return True
+            for y in x[1:]:
+                if isinstance(y, tuple): stack.append(y)
+                elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
+        return False
+    holes = {h for h in holes if not any(has_addr_of(n, {h}) for n in tree)}      # `$i`(恒等射の番地)は別の話
+    if any(_has_addr_lit(n) for n in tree): holes = set()                          # 番地の字面と混ざる形は、番地の型(M1〜M4)が決まるまで断る
+    if holes:
+        def sub(n, shadow):
+            if isinstance(n, list): return [sub(x, shadow) for x in n]
+            if not isinstance(n, tuple) or not n: return n
+            if n[0] == "id" and n[1] in holes and n[1] not in shadow: return ("id", "__")
+            if n[0] == "lam":
+                ps = shadow | {q[1] for q in n[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+                return (n[0], n[1], sub(n[2], ps)) + tuple(n[3:])
+            return (n[0],) + tuple(sub(y, shadow) for y in n[1:])
+        tree = [sub(n, frozenset()) for n in tree if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in holes and _is_hole(n[2]))]
     out = [tr(n, set()) for n in tree]
     for f in strict_divergences(out):                           # 書き換えて残った形(たとえば逆適用 `c f x`)は断る
         if f[0] != 4 and f not in rest: rest.append(f)
