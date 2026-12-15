@@ -1990,3 +1990,27 @@ ix13: strict=!_           default=!_           sasm=!_
 ix14: strict=3            default=3            sasm=3             
 ix15: strict=\y           default=\y           sasm=\y            
 ix16: strict=\9           default=\9           sasm=\9            
+yc01: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
+yc02: strict=2            default=2            sasm=2             
+yc03: strict=2            default=2            sasm=2             
+yc04: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+yc05: strict=1.0          default=1.0          sasm=1.0           
+yc06: strict=[[1.0, 1.5], [2.5, 3.5]] default=[[1.0, 1.5], [2.5, 3.5]] sasm=[[1.0, 1.5], [2.5, 3.5]]
+yc07: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+yc08: strict=!_           default=!_           sasm=!_            
+yc09: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
+yc10: strict=2            default=2            sasm=2             
+yc11: strict=!_           default=!_           sasm=!_            
+yc12: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Int のリストの行と F  <<<
+yc13: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Int のリストの行と F  <<<
+yc14: strict=[[1, 2], [1.0, 2.0], [3, 4]] default=[[1, 2], [1.0, 2.0], [3, 4]] sasm=[[1, 2], [1.0, 2.0], [3, 4]]
+yc15: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Float の `+` は  <<<
+yc16: strict=1.0          default=1.0          sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: xs: 値が字面でない定義  <<<
+yc17: strict=[[2.0], [1.0, 2.0]] default=[[9223372036854775808, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc18: strict=1.5          default=1.5          sasm=1.5           
+yc19: strict=[[1.5], [1, 1], [2.5, 3.5]] default=[[1.5], [1, 1], [2.5, 3.5]] sasm=[[1.5], [1, 1], [2.5, 3.5]]
+yc20: strict=3            default=3            sasm=3             
+yc21: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc22: strict=[[9, 2], [1.0, 2.0]] default=[[9, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc24: strict=[[3, 4], [1.0, 1.0]] default=[[3, 4], [1.0, 1.0]] sasm=[[3, 4], [1.0, 1.0]]
