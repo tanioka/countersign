@@ -937,7 +937,17 @@ class FnGen:
                 raise AsmError("`#` の書き込みは、番地も値も Int か文字の形だけ出せます。リスト・文字列(器)を番地へ書く形は、仕様の参照コンパイラも『書ける値はレジスタ1本ぶんです』と断ります(alpha/javascript/pass4.js)。器は要素ごとに `out # (s ' i)` と書く(idiom_to_instructions.md §1.3)[番地 %s・値 %s: %r # %r]" % (self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds), l, r))
             self.gen(l)                                 # 番地を先に評価し、値をあとに評価する(R107)
             fin = self.prog.label() if self.mu(l) else None
-            if fin: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % fin, "番地が __ なら答えは __(右は評価しない。処理系と同じ)")
+            if fin and self.simple(r):
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % fin, "番地が !_ なら答えは !_(右は効果の無い項なので評価しない)")
+            elif fin:                                   # `#` の右は、左が !_ でも評価する(alpha1 R116、operator_table.md の規範)。右の書き込みなどの効果は起きて、答えは !_
+                cont_ = self.prog.label()
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % cont_)
+                rs0 = r
+                while rs0[0] == "block": rs0 = rs0[1]
+                if self.prog.kind(r, self.kinds) == "C": self.gen_char_value(rs0)
+                else: self.gen(r)
+                self.niche("x0"); self.emit("b %s" % fin)
+                self.lines.append("%s:" % cont_)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "番地")
             rs = r
             while rs[0] == "block": rs = rs[1]
@@ -947,7 +957,7 @@ class FnGen:
             self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
             skip = self.prog.label()
             if self.mu(r):
-                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "値が __ なら何も書かない(番地は返る)")
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "値が !_ なら何も書かず、答えも !_(alpha1: 書く値が void の `#` は void。処理系・設計者の裁定と同じ。operator_table.md の「番地を返す」は alpha1 より前の記述)")
             wd = self.addr_width(l)
             rdev = REALDEV[0] and wd not in (1, 2)
             if rdev:                                    # --real-dev: 装置の番地(0x9000000 以上)は実機の中継ルーチンへ
@@ -960,8 +970,12 @@ class FnGen:
             elif CW == 4 and self.prog.kind(r, self.kinds) == "C": self.emit("str w0, [x9]", "Char は charset(utf32)の幅 4 byte で書く(value_representation.md §5.5。装置の UART 模擬はこれを UTF-8 にして出す。Int は 8 byte でその下位 1 byte)")
             else: self.emit("str x0, [x9]", "64 ビットで書く(装置・普通のメモリの区別は処理系の仮想装置の領分。実機では番地が実在することが前提)")
             if rdev: self.lines.append("%s:" % de)
-            self.lines.append("%s:" % skip)
             self.emit("mov x0, x9", "答えは番地")
+            if self.mu(r):
+                end_ = self.prog.label(); self.emit("b %s" % end_)
+                self.lines.append("%s:" % skip); self.niche("x0")
+                self.lines.append("%s:" % end_)
+            else: self.lines.append("%s:" % skip)
             if fin: self.lines.append("%s:" % fin)
             return
         if op == "-" and self.prog.kind(l, self.kinds) == "C" and self.prog.kind(r, self.kinds) == "C":
@@ -5550,7 +5564,7 @@ class Program:
                 while rr[0] == "block": rr = rr[1]
                 nonzero = (rr[0] == "lit" and rr[1] != 0) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)
                 return (m(l) and m(r)) or not nonzero
-            if op == "#": return m(l)                # 番地が答え。左が __ なら __(右は評価しない)
+            if op == "#": return m(l) or m(r)        # 番地が答え。左が !_ か、書く値が !_ なら !_(alpha1。documents/ の「値が void でも番地を返す」は古い)
             if op == "|": return m(l) and m(r)
             if op == "&": return m(l) or m(r)
             if op == "'":
