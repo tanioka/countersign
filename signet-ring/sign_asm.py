@@ -3845,6 +3845,23 @@ class FnGen:
 
     def gen_any(self, v, tail, vk):
         """種類 vk の値になる項を x0(と x1)へ。旗を運ぶ関数(最上位で『1 個だけ残ると Int』になりうる結果を作る)は、返すたびに x2 に旗を置く。"""
+        if vk == "L" and self.__dict__.get("_topsel") and self.strip(v)[0] != "cases":
+            # 最上位の枝分かれで、枝が数か器か(処理系は値で決まる): 数の枝は長さ 1 の器に旗(x2 = 1)を付けて運び、器の枝は旗 0
+            # (1 つだけ残りうる並びの枝は、長さ 1 なら旗 1)。`!_` の数の枝は長さ 0 の器(`!_`)
+            if self.prog.kind(v, self.kinds) == "I":
+                nil_, ok_ = self.prog.label(), self.prog.label()
+                self.gen(v); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nil_)
+                self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("str x0, [x9]", "数の枝の答えを置き場の先頭に")
+                self.emit("mov x0, x9"); self.emit("mov x1, #1"); self.emit("mov x2, #1", "旗: 長さ 1 の器は値(処理系は数)"); self.emit("b %s" % ok_)
+                self.lines.append("%s:" % nil_); self.emit("mov x0, #0"); self.emit("mov x1, #0"); self.emit("mov x2, #0", "`!_`")
+                self.lines.append("%s:" % ok_)
+                return
+            self._gen_any(v, tail, vk)
+            b_ = self.prog.builds(v)
+            if not self.prog.stack_top(v) and (self.prog.may_single(v, self.prog.sp, self.prog.relay) or b_ is not None and any(self.mu(it) for it in b_)):
+                self.emit("cmp x1, #1"); self.emit("cset x2, eq", "1 つだけ残った並びは値(旗 1)")
+            else: self.emit("mov x2, #0", "旗: 器")
+            return
         self._gen_any(v, tail, vk)
         if vk == "L" and self.name in self.prog.flagfns:
             w = self.strip(v)
@@ -11435,6 +11452,14 @@ class Program:
                     k += sz[0]
             from math import ceil
             mb = ceil(k)
+        if mb is None and exprs and self.kind(exprs[-1], {}) == "L" and self.strip(exprs[-1])[0] == "cases":
+            # 最上位の枝分かれ(`(inc | ((@a) < (@b))) (@c)` を解いた形)の枝が器を組み立てる: 置き場の上界は枝ごとの要素の数の最大
+            k_ = 0
+            for _, v_ in self.strip(exprs[-1])[1]:
+                b_ = self.builds(v_)
+                if b_ is not None and all(self.item_info(it)[0] == "scalar" for it in b_): k_ = max(k_, len(b_))
+                elif self.kind(v_, {}) == "I": k_ = max(k_, 1)
+            if k_: mb = k_
         mbs = None                 # 最上位の式が文字列の連結なら長さの上界
         if exprs and self.kind(exprs[-1], {}) == "S" and self.builds(exprs[-1]) is not None:
             M, t = self.str_cost(self.builds(exprs[-1]), "_.main")
@@ -11509,7 +11534,11 @@ class Program:
                 g.emit("mov x8, sp"); g.emit("mov x15, #%d" % mb)
                 g.emit("str x8, [x29, #%d]" % g.off(g.sdest)); g.emit("str x15, [x29, #%d]" % g.off(g.slim))
                 g.alloca += 1
-                g.gen_build(e)
+                if self.strip(e)[0] == "cases":                   # 最上位の枝分かれ: 枝ごとに組み立て、数の枝は旗つきの長さ 1 の器(rowval)
+                    g._topsel = True; self.flagged = True
+                    try: g.gen_any(e, False, "L")
+                    finally: g._topsel = False
+                else: g.gen_build(e)
             elif tk == "S" and mbs is not None:
                 g.emit_slot((mbs, {}), None, [], CW)
                 g.emit("str x8, [x29, #%d]" % g.off(g.sdest)); g.emit("str x15, [x29, #%d]" % g.off(g.slim))
