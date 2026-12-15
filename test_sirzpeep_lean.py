@@ -14,7 +14,7 @@ g 4 5
 h 3
 """
 MUST = ["f"]
-MIN_REAL = 276
+MIN_REAL = 259    # 276 → 259(2026-12-15): `#` の答えが「書く値が !_ なら !_」になり(alpha1)、clear・rect・line など 19 関数は結果を使うので `mov x0, x9` を消せなくなった(書き換える所が減っただけで、検証の失敗ではない)
 
 def main():
     lean = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
