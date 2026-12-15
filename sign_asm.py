@@ -7471,6 +7471,7 @@ def strict_rewrite(tree):
             f_, as_ = n[1][0][1], n[1][1:]
             if len(as_) > arity2[f_] and all(isinstance(a, tuple) and a[0] == "lit" and len(a) == 2 for a in as_):
                 return ("prod", [("block", ("seq", [n[1][0]] + as_[:arity2[f_]]))] + list(as_[arity2[f_]:]))
+        if "21" not in off and k == "bin" and len(n) == 4 and n[1] == "#" and aty(n[2], params) == "F" and pure_(n[3]): return ("id", "__")      # 関数の番地の場所には書けない(R62)
         if "16" not in off and k == "bin" and len(n) == 4 and n[1] == "'" and aty(n[2], params) == "F" and isinstance(unwrap(n[3]), tuple) and unwrap(n[3])[0] == "lit" and len(unwrap(n[3])) == 2 and isinstance(unwrap(n[3])[1], int) and unwrap(n[3])[1] >= 1: return ("id", "__")      # `$inc ' 1`(0 と -1 は関数自身): 関数の番地に要素は無い(R102)
         if "16" not in off and k == "bin" and len(n) == 4 and (n[1] in ARITH or n[1] in ("'", "#")):          # 16. 値の演算子の被演算子の素の関数(`inc + 1` は 1、`inc ' 0`・`inc # 5` は !_。R87・R62)。裸の関数は値としては !_
             isbf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
@@ -7627,6 +7628,20 @@ def strict_rewrite(tree):
                 return (n[0], n[1], sub(n[2], ps)) + tuple(n[3:])
             return (n[0],) + tuple(sub(y, shadow) for y in n[1:])
         tree = [sub(n, frozenset()) for n in tree if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in holes and _is_hole(n[2]))]
+    if "21" not in off:                                         # 21. `g9 : $inc`(関数の番地の別名)は、使う所を `$inc` に置き換えて定義を落とす(R62。`g9 + 1` は !_)
+        fa_ = {n[1]: unwrap(n[2])[1][1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and isinstance(unwrap(n[2]), tuple) and unwrap(n[2])[0] == "addr"
+               and isinstance(unwrap(n[2])[1], tuple) and unwrap(n[2])[1][:1] == ("id",) and unwrap(n[2])[1][1] in funcs and n[1] not in funcs}
+        if fa_ and not any(_has_addr_lit(n) for n in tree):
+            def fsb(e, shadow):
+                if isinstance(e, list): return [fsb(x, shadow) for x in e]
+                if not isinstance(e, tuple) or not e: return e
+                if e[0] == "addr" and isinstance(e[1], tuple) and e[1][:1] == ("id",) and e[1][1] in fa_ and e[1][1] not in shadow: return ("addr", ("id", fa_[e[1][1]]))      # `$g9` は `$inc` と同じ番地
+                if e[0] == "id" and e[1] in fa_ and e[1] not in shadow: return ("addr", ("id", fa_[e[1]]))
+                if e[0] == "lam":
+                    ps = shadow | {q[1] for q in e[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+                    return (e[0], e[1], fsb(e[2], ps)) + tuple(e[3:])
+                return (e[0],) + tuple(fsb(y, shadow) for y in e[1:])
+            tree = [fsb(n, frozenset()) for n in tree if not (isinstance(n, tuple) and n and n[0] == "def" and n[1] in fa_ and n[2] is not None and isinstance(unwrap(n[2]), tuple) and unwrap(n[2])[0] == "addr")]
     if "17" not in off:                                         # 17. 欄ブロック `s : [a : 1 , b : …]` を `s ' 0`・`s ' b` で引く形は、欄の値(同じ括りの欄の名前は値に置き換える)に書き換える。使われなくなった定義は落とす(R26・R115・R133)
         def fields_of(d):
             v = d[2] if isinstance(d, tuple) and len(d) == 3 else None
