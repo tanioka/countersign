@@ -4571,11 +4571,14 @@ class FnGen:
             try: fm_ = fm_ or FLOAT_ON[0] and self.prog.kind(self.strip(self.prog.item_info(it)[1]), self.kinds) == "G"
             except AsmError: pass
         fk_ = {}                                   # (内側の番号, 位置) → 要素の種類(Float の入れ子で I を上げる・D の -0.0 の印を戻す)
+        ymix_ = fm_ and id(self.strip(n)) in self.prog.__dict__.get("prod_nest_y", ())      # 揃わない積(Int の行と Float の行): 行ごとに上げるかを決める
+        fm0_ = fm_
         for it in items:
             ty, x = self.prog.item_info(it)
             if ty != "scalar": raise AsmError("入れ子の並びの中の展開(~)はまだ出せません(リストとスカラーが混ざる。平らにするなら `xs~ ys~`)")
             xs = self.strip(x)
             kx = self.prog.kind(xs, self.kinds)
+            if ymix_: fm_ = kx == "G"                  # Float の行だけ内側の数を Float へ上げる。Int の行は Int の語のまま(作り終えた器の中身は昇格させない)
             if fm_ and kx == "L": raise AsmError("入れ子の行に Int のリストと Float のリストが混ざる形はまだ出せません(行ごとに要素の型が違う)")
             if fm_ and kx == "G": kx = "L"
             if kx == "I":                                  # スカラーの要素: 内容の領域に 1 語を置き、記述子は {そのセル | 1, 1}(ptr の bit0 が印)
@@ -9101,7 +9104,11 @@ class Program:
                 return self.kind(e_, env)                             # 選んだのが入れ子の並び: その並びの種類
             lk = self.kind(n[2], env)
             if lk == "N":
-                if self.nest_ik == "Y": raise AsmError("Int のリストの行と Float のリストの行が並ぶ入れ子(揃わない積、構造体)の行は、字面の添字でだけ引けます(行ごとに種類が違うため)")
+                if self.nest_ik == "Y":
+                    yr_ = self.yrow(n[2], kk_)
+                    if yr_ is not None: return yr_
+                    raise AsmError("Int のリストの行と Float のリストの行が並ぶ入れ子(揃わない積、構造体)の行は、字面の添字でだけ引けます(行ごとに種類が違うため。"
+                                   "実行時の添字で引いて外へ出すのは、どの行から来たかを値と運ぶことになる: type_system.md「実行時の添字で引くとき、断る形がある」)")
                 if self.nest_ik == "X": raise AsmError("文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先の種類が変わる)")
                 if self.ndepth(n[2], env) > 1: return "N"      # 3 段以上の入れ子の途中の段: まだ入れ子
                 return "S" if self.nest_ik == "S" else ("G" if self.nest_ik == "G" else "L")      # Float の入れ子の行は Float のリスト
@@ -9204,6 +9211,22 @@ class Program:
                 self.prod_nest.add(id(n)); self._keep_prod = getattr(self, "_keep_prod", []); self._keep_prod.append(n)
                 self.__dict__.setdefault("prod_nest_g", set()).add(id(n))
                 self.nest_mark("G")
+                return "N"
+            if FLOAT_ON[0] and id(n) in self.__dict__.get("prod_nest_y", ()):
+                self.nest_mark("Y")
+                return "N"
+            if FLOAT_ON[0] and len(ks_) >= 2 and "L" in ks_ and set(ks_) & {"G", "D"} and set(ks_) <= {"L", "G", "D"} and getattr(self, "cur_fn", None) in (None, "_.main") \
+                    and all(k_ == "L" and self.yrow_int_ok(y, env) or k_ == "D" and not self.maybe(y) or k_ == "G" and (self.flist_values(y) is not None or self.fbuild_ok(y, env)) for k_, y in zip(ks_, n[1])):
+                for i_, (k_, y) in enumerate(zip(ks_, n[1])):      # Float の数の因子は Float の要素 1 つの行(`[1.5] , …` の `[1.5]` は 1.5)
+                    if k_ == "D":
+                        while y[0] == "block" and len(y) == 2: y = y[1]
+                        n[1][i_] = ("seq", [y, ("id", "__")])
+                # Int のリストと Float のリストの積: 揃わない積(Struct、type_system.md §2「作り終えた器の中身は昇格させない」)。
+                # 行の種類は字面の位置で決まるので、最上位の式でだけ出す(引けるのは字面の添字だけ。実行時の添字で外へ出すのは RTTI で断る)
+                if not hasattr(self, "prod_nest"): self.prod_nest = set()
+                self.prod_nest.add(id(n)); self._keep_prod = getattr(self, "_keep_prod", []); self._keep_prod.append(n)
+                self.__dict__.setdefault("prod_nest_y", set()).add(id(n))
+                self.nest_mark("Y")
                 return "N"
             if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and "L" in ks_ and all(k_ == "L" or (k_ == "I" and True) for k_, y in zip(ks_, n[1])):
                 # 数の因子は要素 1 つのリスト(処理系: `x , [2 3]` は [[1], [2, 3]])。`!_` にならない式だけ(`!_` の因子は消えて行が減る)
@@ -9475,7 +9498,7 @@ class Program:
                     self._cur_f = f if any(p_.startswith("_d") for p_ in self.fns[f]) else None      # 器を丸ごと受ける口(括りの口)を持つ関数だけ: 自分を呼ぶ枝の種類を他の枝で決める
                     try: rk = self.kind(body, env)
                     finally: self._cur_f = None
-                    if rk == "N" and self.nest_ik == "Y":      # 行の型が揃わない積を関数から返す: 行の種類が呼ぶ側で決まらない
+                    if rk == "N" and self.nest_ik == "Y" and f != "_.main" and not re.fullmatch(r"mkrow\d+_q", f):      # 最上位の行を持ち上げた補助(mkrowN_q)は最上位の式と同じ      # 行の型が揃わない積を関数から返す: 行の種類が呼ぶ側で決まらない
                         raise AsmError("Int のリストの行と Float のリストの行が並ぶ積(揃わない、構造体)は、最上位の式でだけ出せます(関数から返すと行の種類が呼ぶ側で決まらない)")
                     if rk != "?" and self.retk.get(f) != rk: self.retk[f] = rk; changed = True
         self._solving = False
@@ -10317,6 +10340,30 @@ class Program:
                 pj = j
             else: return None
         return pj
+
+    def yrow_int_ok(self, y, env):
+        """揃わない積の Int の行 y が、実行時に長さ 1 の値へ潰れない形か: Int のリストの字面・名前、か要素が 2 つ以上で全部 `!_` にならない Int の書いた並び。
+        書いた並びの `!_` が消えて 1 つ残ると数になり、数の因子は Float の行へ上がる(処理系 `[!_ 2] , [1.0 2.0]` は [[2.0], [1.0, 2.0]])ので、潰れうる行は断る"""
+        if self.list_values(y) is not None: return True
+        u = self.strip(y)
+        if u[0] == "id" and u[1] in self.lists and u[1] not in self.__dict__.get("flists", ()): return True
+        if u[0] == "seq" and len(u) == 2 and len(u[1]) >= 2 and not (u[1][0][0] == "id" and u[1][0][1] in self.fns):
+            try: return all(self.item_info(z)[0] == "scalar" and self.kind(self.item_info(z)[1], env) == "I" and not self.maybe(self.item_info(z)[1]) for z in u[1])
+            except AsmError: return False
+        return False
+
+    def yrow(self, p, k):
+        """揃わない積(prod_nest_y。行に実行時の値が入る)を字面の添字 k で引いた行の種類("L" = Int の行・"G" = Float の行。範囲の外は長さ 0 の "L" = `!_`)。
+        積が最上位の行を持ち上げた補助(mkrowN_q)の本体でもよい。分からなければ None"""
+        if k is None: return None
+        p = self.strip(p)
+        if p[0] == "seq" and len(p[1]) == 2 and p[1][0][0] == "id" and re.fullmatch(r"mkrow\d+_q", p[1][0][1] or "") and p[1][0][1] in getattr(self, "bodies", {}):
+            p = self.strip(self.bodies[p[1][0][1]])
+        if p[0] != "prod" or id(p) not in self.__dict__.get("prod_nest_y", ()): return None
+        it_ = p[1]
+        if not -len(it_) <= k < len(it_): return "L"      # 範囲の外: 長さ 0 の行(`!_`)。load_list の取り出しの道で範囲を見る
+        k_ = self.kind(it_[k], {})
+        return k_ if k_ in ("L", "G") else None
 
     def stack_top(self, x):
         """x が撒いた余りの積み(印 "stack" の並び)か、それを本体にした最上位の行の包み(`mkrowN_q 0`)か。長さ 1 でも器(処理系は `[x]`)"""
