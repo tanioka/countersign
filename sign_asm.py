@@ -7455,10 +7455,15 @@ def strict_rewrite(tree):
             if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and not (isinstance(d[2], tuple) and d[2] and d[2][0] in ("lam", "cases")):
                 ty_ = aty(d[2], set())
                 if ty_ in ("A", "I", "X"): atype_env[d[1]] = ty_
+    arity2 = {d[1]: len(d[2][1]) for d in tree if isinstance(d, tuple) and d and d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][0] == "lam" and all(isinstance(q, tuple) and len(q) > 1 and (len(q) < 3 or q[2] is None) for q in d[2][1])}
     def tr(n, params):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "18" not in off and k == "seq" and isinstance(n[1], list) and len(n[1]) >= 3 and isinstance(n[1][0], tuple) and n[1][0][:1] == ("id",) and n[1][0][1] in arity2 and n[1][0][1] not in params:       # 18. 余った実引数: `inc 3 4` は `(inc 3) , 4`(construct。R35)。実引数が字面だけのとき
+            f_, as_ = n[1][0][1], n[1][1:]
+            if len(as_) > arity2[f_] and all(isinstance(a, tuple) and a[0] == "lit" and len(a) == 2 for a in as_):
+                return ("prod", [("block", ("seq", [n[1][0]] + as_[:arity2[f_]]))] + list(as_[arity2[f_]:]))
         if "16" not in off and k == "bin" and len(n) == 4 and (n[1] in ARITH or n[1] in ("'", "#")):          # 16. 値の演算子の被演算子の素の関数(`inc + 1` は 1、`inc ' 0`・`inc # 5` は !_。R87・R62)。裸の関数は値としては !_
             isbf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
             lf, rf = isbf(n[2]), isbf(n[3] if n[1] not in ("'", "#") else None)
