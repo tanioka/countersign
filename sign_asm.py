@@ -7448,6 +7448,20 @@ def strict_rewrite(tree):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "15" not in off and k == "prod" and isinstance(n[1], list):                       # 15. 積の中の素の関数: 値が無ければ消える(関数だけの積は !_ 、関数 1 つなら その関数)、値が有れば関数は消える(R61・R136・V4)
+            es = [tr(e, params) for e in n[1]]
+            isf = lambda e: (lambda u: isinstance(u, tuple) and u[:1] == ("id",) and u[1] in funcs and u[1] not in params)(unwrap(e))
+            isv = lambda e: unwrap(e) == ("id", "__")
+            fs_ = [e for e in es if isf(e)]
+            if fs_:
+                rest_ = [e for e in es if not isf(e) and not isv(e)]
+                ms_ = [e for e in rest_ if maybe_void(e)]
+                fpart = fs_[0] if len(fs_) == 1 else ("id", "__")
+                if not rest_: return fpart
+                if any(not (isinstance(unwrap(e), tuple) and unwrap(e)[0] in ("lit", "str") or maybe_void(e)) for e in rest_): return (k, es) + tuple(n[2:])      # 値かどうか分からない物(仮引数など)が混じる形は決めない
+                if len(ms_) < len(rest_): return rest_[0] if len(rest_) == 1 else ("prod", rest_)                  # 値が有る
+                m_ = rest_[0] if len(rest_) == 1 else ("prod", rest_)
+                return ("bin", "|", m_, fpart)                                                                      # 値かもしれない物だけ: 値が有ればそれ、無ければ関数の分
         if "14" not in off and k == "addr" and aty(n, params) == "U": return ("id", "__")                                          # 値の名前への `$` は !_(R99)
         if "14" not in off and (k in ("bin", "cmp", "neg", "post")) and aty(n, params) == "X" and pure_(n): return ("id", "__")      # 14. 番地の算術が !_ になる形は、そのまま !_
         if "14" not in off and k == "bin" and len(n) == 4 and n[1] in ("-", "/") and (aty(n[2], params), aty(n[3], params)) == ("A", "A"):
