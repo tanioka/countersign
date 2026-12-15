@@ -7460,6 +7460,13 @@ def strict_rewrite(tree):
         if isinstance(n, list): return [tr(x, params) for x in n]
         if not isinstance(n, tuple) or not n: return n
         k = n[0]
+        if "20" not in off and k == "seq" and isinstance(n[1], list) and len(n[1]) >= 2 and isinstance(n[1][0], tuple) and n[1][0][:1] == ("id",) and n[1][0][1] in funcs and n[1][0][1] not in params:       # 20. 実引数が `!_` と分かる物は落ちる(`inc ($vs) 5` は `inc 5`。R112・R26)。値が無いので実引数の並びから消える
+            a2 = [tr(a, params) for a in n[1][1:]]
+            if not any(_is_hole(unwrap(a)) or (isinstance(unwrap(a), tuple) and unwrap(a)[:1] == ("id",) and unwrap(a)[1] == "__") for a in n[1][1:]) and any(unwrap(a) == ("id", "__") for a in a2) and not all(unwrap(a) == ("id", "__") for a in a2):      # 穴 `_` の実引数は別(部分適用。G5)
+                return ("seq", [tr(n[1][0], params)] + [a for a in a2 if unwrap(a) != ("id", "__")]) + tuple(n[2:])
+        if "20" not in off and k == "bin" and len(n) == 4 and n[1] == "'":                              # 要素の無い取り出し: Int の字面の `5 ' 1`・範囲の外の字面の列 `[1 2] ' 5` は !_(R26)
+            c_, i_ = unwrap(n[2]), unwrap(n[3])
+            if isinstance(c_, tuple) and c_[0] == "lit" and len(c_) == 2 and isinstance(c_[1], int) and isinstance(i_, tuple) and i_[0] in ("lit", "id") and (i_[0] == "id" and i_[1] not in params or i_[0] == "lit" and len(i_) == 2 and isinstance(i_[1], int) and i_[1] >= 1): return ("id", "__")
         if "18" not in off and k == "seq" and isinstance(n[1], list) and len(n[1]) >= 3 and isinstance(n[1][0], tuple) and n[1][0][:1] == ("id",) and n[1][0][1] in arity2 and n[1][0][1] not in params:       # 18. 余った実引数: `inc 3 4` は `(inc 3) , 4`(construct。R35)。実引数が字面だけのとき
             f_, as_ = n[1][0][1], n[1][1:]
             if len(as_) > arity2[f_] and all(isinstance(a, tuple) and a[0] == "lit" and len(a) == 2 for a in as_):
