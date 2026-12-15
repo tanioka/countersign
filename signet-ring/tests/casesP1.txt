@@ -2063,3 +2063,17 @@ hz07§inc : x ? x + 1⏎inc 5 _ _
 hz08§add : x y ? x + y⏎inc : x ? x + 1⏎add _ inc 5
 hz09§inc : x ? x + 1⏎(_ inc) 5
 hz10§double : x ? x * 2⏎((3 < 2) double) 3
+hz11§add : x y ? x + y⏎(add 1 _) 5
+hz12§inc : x ? x + 1⏎inc 5 _ 6
+hz13§inc : x ? x + 1⏎(inc 5 _) 3
+hz14§add : x y ? x + y⏎add 1 2 _ 3 _
+hz15§inc : x ? x + 1⏎inc 5 _ 6 _
+hz16§add : x y ? x + y⏎add 1 _ _
+hz17§add : x y ? x + y⏎(add _ _) 1 2
+hz18§0x10000 # 4⏎inc : x ? x + 1⏎inc _ inc (@0x10000)
+hz19§inc : x ? x + 1⏎inc _ _
+hz20§add : x y ? x + y⏎add _ 1 _
+hz21§add : x y ? x + y⏎double : x ? x * 2⏎add 1 _ double 5
+hz22§sub : x y ? x - y⏎double : x ? x * 2⏎sub 10 _ double 3
+hz23§0x10000 # 4⏎double : x ? x * 2⏎inc : x ? x + 1⏎double inc (@0x10000) _
+hz24§inc : x ? x + 1⏎f : x ? inc _ inc x⏎f 5

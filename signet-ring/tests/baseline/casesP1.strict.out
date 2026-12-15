@@ -2053,13 +2053,27 @@ va20: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません
 va21: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4:   <<<
 va22: strict=!_           default=!_           sasm=!_            
 va23: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
-hz01: strict=[3, 3]       default=[3, 3]       sasm=ASMERR t.sn: 出せません: add は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せませ  <<<
-hz02: strict=11           default=11           sasm=ASMERR t.sn: 出せません: double は引数 1 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出  <<<
-hz03: strict=7            default=7            sasm=ASMERR t.sn: 出せません: inc は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せませ  <<<
+hz01: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+hz02: strict=11           default=11           sasm=11            
+hz03: strict=7            default=7            sasm=7             
 hz04: strict=-1           default=-1           sasm=-1            
-hz05: strict=7            default=7            sasm=ASMERR t.sn: 出せません: add は引数 2 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せませ  <<<
-hz06: strict=[7, 6]       default=[7, 6]       sasm=ASMERR t.sn: 出せません: inc は引数 1 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せませ  <<<
-hz07: strict=ERR G7: 外の `!_` が2つ並んでいます(`inc 5 !_ !_`。閉じた後ろの恒等射は1つだけ default=6            sasm=6               <<<
+hz05: strict=7            default=7            sasm=7             
+hz06: strict=[7, 6]       default=[7, 6]       sasm=[7, 6]        
+hz07: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=6            sasm=6               <<<
 hz08: strict=ERR G7: 関数や撒く項が混ざった並びの _ / !_ は読みが決まりません   → 修正案: 関数を名 default=ERR G5: 書いた _ の読みが決まらない位置   → 修正案: `_` を外すか、関数に名前を付けて引 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 hz09: strict=6            default=6            sasm=6             
 hz10: strict=6            default=6            sasm=6             
+hz11: strict=6            default=6            sasm=6             
+hz12: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+hz13: strict=[6, 3]       default=[6, 3]       sasm=[6, 3]        
+hz14: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=[3, 3]       sasm=ASMERR t.sn: 出せません: add は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
+hz15: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=[6, 6]       sasm=ASMERR t.sn: 出せません: inc は引数 1 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
+hz16: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=!_              <<<
+hz17: strict=3            default=3            sasm=3             
+hz18: strict=6            default=6            sasm=6             
+hz19: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=!_              <<<
+hz20: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
+hz21: strict=12           default=12           sasm=12            
+hz22: strict=14           default=14           sasm=14            
+hz23: strict=9            default=9            sasm=9             
+hz24: strict=7            default=7            sasm=7             
