@@ -37,7 +37,7 @@ summary : db ? summary2 (db_prep db `SELECT count(*), min(t), max(t) FROM readin
 summary2 : s ? seq5 (print `記録 件数・最低・最高(×100): `) (db_step s) (db_print_row s) (db_done s) 0
 
 `==================== LED ====================`
-led_pin : v ? seq2 ((GPIO + (0x4 * LED_PIN)) # v) 0
+led_pin : v ? seq2 ((GPIO + (STD_W4 * LED_PIN)) # v) 0
 led_pub : v ?
 	v = 1 : mqtt_publish (@(ST + 0x18)) `sign/iot/led` `1` 0 1
 	mqtt_publish (@(ST + 0x18)) `sign/iot/led` `0` 0 1
