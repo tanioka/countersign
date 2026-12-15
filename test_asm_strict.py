@@ -60,6 +60,16 @@ for t_, want_ in [(PRE_ + "|inc| 5\n", "5"), (PRE_ + "|_| inc\n", "__"), (PRE_ +
     tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
     got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
     if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
+for t_, want_ in [("0x10 + 1\n", "__"), ("0x10 - 0x20\n", "__"), ("0x20 - 0x10\n", "16"), ("0x4 * 0x2\n", "__"), ("(0x4 * 0x2) + 1\n", "__"), ("(0x10 + 1) * 2\n", "__"),
+                  ("-(0x10)\n", "__"), ("0x4 * 3\n", "12"), ("(0x20 - 0x10) / 0x8\n", "2"), ("(0x20 - 0x10) / 0x3\n", "__"), ("0x10 / 2\n", "__"), ("0x4 * (3 < 2)\n", "__"),
+                  ("[+] 0x10 (3 < 2)\n", "__"), ("p : 0x10\n\nq : 0x20\n\n(q - p) / 0x8\n", "2"), ("p : 0x10\n\np + 1\n", "__")]:     # 14. 番地(Address)の算術(R62・R98)
+    S.STRICT_GATES = True
+    try: r_ = S.run(t_); sv_ = S.show(r_[-1]) if r_ else "!_"
+    finally: S.STRICT_GATES = False
+    sv_ = "__" if sv_ == "!_" else (str(int(sv_, 16)) if sv_.startswith("0x") else sv_)       # 番地は 10 進で比べる(機械語は番地を数で出す)
+    tree_, rest_ = sign_asm.strict_rewrite(S.parse_source(t_))
+    got_ = ns["run_asm"](sign_asm.generate(tree_, "linux"), linux=True)[1].strip() if not rest_ else "断り"
+    if sv_ != want_ or got_ != want_: bad += 1; print("NG", repr(t_), "strict", sv_, "asm", got_, "のはず", want_)
 for t_, want_ in [("0x600000 # (3 < 2)\n", "__"), ("(3 < 2) # 7\n", "__"), ("(0x600010 # (3 < 2)) | 4\n", "4"),                         # 書く値が void の `#` は void(alpha1。番地は返らない)
                   ("((3 < 2) # (0x610000 # 5)) | (@0x610000)\n", "5")]:                                                    # `#` の右は、左が void でも評価する(R116)
     S.STRICT_GATES = True
