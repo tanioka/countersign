@@ -18,11 +18,11 @@ AHT_BUF : 4x007C0000
 AHT_RES : 0x007C0100
 
 `I2C 装置を呼ぶ(アドレス 0x38、命令 cmd、送る長さ n、読み返す長さ rn)。戻りは長さか -errno`
-aht_i2c : cmd n rn ? seq6 ((AHT_I2C + 0) # 0x38) ((AHT_I2C + 4) # AHT_BUF) ((AHT_I2C + 8) # n) ((AHT_I2C + 12) # rn) ((AHT_I2C + 0x14) # cmd) (@(AHT_I2C + 0x18))
+aht_i2c : cmd n rn ? seq6 ((AHT_I2C + 0x0) # 0x38) ((AHT_I2C + 0x4) # AHT_BUF) ((AHT_I2C + 0x8) # n) ((AHT_I2C + 0xC) # rn) ((AHT_I2C + 0x14) # cmd) (@(AHT_I2C + 0x18))
 aht_wait : ms ? seq2 (AHT_TMR # ms) 0
 
 aht_cmd1 : c ? seq2 (AHT_BUF # c) (aht_i2c 1 1 0)
-aht_cmd3 : a b c ? seq4 (AHT_BUF # a) ((AHT_BUF + 4) # b) ((AHT_BUF + 8) # c) (aht_i2c 1 3 0)
+aht_cmd3 : a b c ? seq4 (AHT_BUF # a) ((AHT_BUF + 0x4) # b) ((AHT_BUF + 0x8) # c) (aht_i2c 1 3 0)
 
 `状態バイトを読む。値か負`
 aht_status : z ? aht_status2 (seq2 (AHT_BUF # 0x71) (aht_i2c 3 1 1))
@@ -37,7 +37,7 @@ aht_init2 : r ?
 
 aht_init3 : w st ?
 	st < 0 : st
-	(st && 0x18) = 0x18 : 0
+	(st && 24) = 24 : 0
 	aht_init4 (aht_cmd3 0xBE 0x08 0x00)
 
 aht_init4 : r ?
@@ -46,13 +46,13 @@ aht_init4 : r ?
 
 aht_init5 : w st ?
 	st < 0 : st
-	(st && 0x08) = 0x08 : 0
+	(st && 8) = 8 : 0
 	0 - 5
 
 `CRC-8(多項式 0x31、初期値 0xFF)。buf の 0〜5 番目の上`
 aht_crc : i c ?
 	i >= 6 : c
-	aht_crc (i + 1) (aht_crcb (c ;; (@(AHT_BUF + (i * 4)))) 8)
+	aht_crc (i + 1) (aht_crcb (c ;; (@(AHT_BUF + (STD_W4 * i)))) 8)
 
 aht_crcb : c k ?
 	k = 0 : c
@@ -60,7 +60,7 @@ aht_crcb : c k ?
 
 `CRC の 1 ビット分。最上位ビットが立っていれば多項式 0x31 を掛ける。(--strict で出せるよう、2 行の末尾呼びにせず値の行に分けてある)`
 aht_crcs : c ?
-	(c && 0x80) > 0 : ((c << 1) ;; 0x31) && 255
+	(c && 128) > 0 : ((c << 1) ;; 49) && 255
 	(c << 1) && 255
 
 aht25_measure : z ? aht_meas2 (aht_cmd3 0xAC 0x33 0x00)
@@ -72,31 +72,31 @@ aht_meas2 : r ?
 aht_poll : w k ? aht_poll2 k (aht_i2c 2 7 0)
 aht_poll2 : k r ?
 	r < 0 : r
-	((@AHT_BUF) && 0x80) = 0 : aht_check (aht_crc 0 255)
+	((@AHT_BUF) && 128) = 0 : aht_check (aht_crc 0 255)
 	k >= 10 : 0 - 110
 	aht_poll (aht_wait 10) (k + 1)
 
 aht_check : c ?
-	c = (@(AHT_BUF + 24)) : aht_calc 0
+	c = (@(AHT_BUF + 0x18)) : aht_calc 0
 	0 - 74
 
 aht_calc : z ? aht_store (aht_rh 0) (aht_tp 0)
 `20 ビットの生の値`
-aht_rh : z ? (((@(AHT_BUF + 4)) << 12) || ((@(AHT_BUF + 8)) << 4)) || ((@(AHT_BUF + 12)) >> 4)
-aht_tp : z ? (((((@(AHT_BUF + 12)) && 15) << 16) || ((@(AHT_BUF + 16)) << 8)) || (@(AHT_BUF + 20)))
+aht_rh : z ? (((@(AHT_BUF + 0x4)) << 12) || ((@(AHT_BUF + 0x8)) << 4)) || ((@(AHT_BUF + 0xC)) >> 4)
+aht_tp : z ? (((((@(AHT_BUF + 0xC)) && 15) << 16) || ((@(AHT_BUF + 0x10)) << 8)) || (@(AHT_BUF + 0x14)))
 `湿度 = 生 / 2^20 × 100 %、温度 = 生 / 2^20 × 200 - 50 ℃(0.01 単位で四捨五入)`
-aht_store : rh tp ? seq3 (AHT_RES # ((((tp * 20000) + 524288) >> 20) - 5000)) ((AHT_RES + 8) # (((rh * 10000) + 524288) >> 20)) 0
+aht_store : rh tp ? seq3 (AHT_RES # ((((tp * 20000) + 524288) >> 20) - 5000)) ((AHT_RES + 0x8) # (((rh * 10000) + 524288) >> 20)) 0
 
 aht25_temp : z ? @AHT_RES
-aht25_hum : z ? @(AHT_RES + 8)
+aht25_hum : z ? @(AHT_RES + 0x8)
 
 `0.01 単位の整数 v を 25.43 の形に`
 aht25_fmt : dst v ?
-	v < 0 : seq2 (dst # 45) (1 + (aht_fmtp (dst + 4) (0 - v)))
+	v < 0 : seq2 (dst # 45) (1 + (aht_fmtp (dst + 0x4) (0 - v)))
 	aht_fmtp dst v
 
 aht_fmtp : dst v ? aht_fmtp2 dst v (str_int dst (v / 100))
-aht_fmtp2 : dst v n ? seq5 ((dst + (n * 4)) # 46) ((dst + ((n + 1) * 4)) # (48 + ((v % 100) / 10))) ((dst + ((n + 2) * 4)) # (48 + (v % 10))) ((dst + ((n + 3) * 4)) # 0) (n + 3)
+aht_fmtp2 : dst v n ? seq5 ((dst + (STD_W4 * n)) # 46) ((dst + (STD_W4 * (n + 1))) # (48 + ((v % 100) / 10))) ((dst + (STD_W4 * (n + 2))) # (48 + (v % 10))) ((dst + (STD_W4 * (n + 3))) # 0) (n + 3)
 
 aht25_show : z ? seq6 (print `T=`) (aht_pr (aht25_temp 0)) (print ` C RH=`) (aht_pr (aht25_hum 0)) (println ` %`) 0
 aht_pr : v ? seq2 (aht25_fmt (AHT_RES + 0x100) v) (print_mem (AHT_RES + 0x100))

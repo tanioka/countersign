@@ -25,7 +25,7 @@ db_s32 : v ?
 	v >= 2147483648 : v - 4294967296
 	v
 
-db_call : n a b c d ? seq7 (DB_DEV # n) ((DB_DEV + 4) # a) ((DB_DEV + 8) # b) ((DB_DEV + 12) # c) ((DB_DEV + 16) # d) ((DB_DEV + 0x20) # 1) (db_s32 (@(DB_DEV + 0x24)))
+db_call : n a b c d ? seq7 (DB_DEV # n) ((DB_DEV + 0x4) # a) ((DB_DEV + 0x8) # b) ((DB_DEV + 0xC) # c) ((DB_DEV + 0x10) # d) ((DB_DEV + 0x20) # 1) (db_s32 (@(DB_DEV + 0x24)))
 
 `Sign の文字列 s を buf へ写して、その番地を返す(長すぎたり ASCII 以外なら __)。装置は読んですぐ自分の中へ取り込むので、buf は使い回してよい`
 db_str : buf s lim ? db_str2 buf s lim ||s||
