@@ -290,6 +290,10 @@ def undef_note(env, nm):
     if nm == "__" or nm in BUILTINS or env.owner(nm) is not None: return
     if STRICT_GATES: return                    # R21: 読む段が書いた所で name-undefined を出す。運んだ先と呼んだ所では足さない
     info("undefined-name", f"`{nm}`: " + UNDEF_MSG)
+def root_id_unit(n):
+    """V4(alpha1): 評価する所に丸ごと残った id は `!_`(`i i`・`(_ | lz 3)`・`(i ; lz 3)`)。定義の行と、`!` の答え(`!($inc + 1)` の `_`)は除く"""
+    while isinstance(n, tuple) and n and n[0] == "block" and len(n) == 2: n = n[1]
+    return isinstance(n, tuple) and n and n[0] in ("seq", "bin", "prod", "id")
 def written_id(n, seen):
     """n は書いた恒等射か(`_`・括った `(_)`・恒等射を右辺に持つ名前 `i : _`・`x : i`)"""
     while isinstance(n, tuple) and n and n[0] == "block": n = n[1]
@@ -2186,6 +2190,8 @@ def run_fixed_(g):
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
+        if STRICT_GATES and not g.native and r is ID and root_id_unit(g.body if not (isinstance(g.body, tuple) and g.body[:1] == ("cases",)) else ("seq", [])):
+            r = UNIT                                                       # V4(alpha1): 本体の返す所に丸ごと残った id も `!_`(`t : n ? _`・`t : n ? i i`。知らせない、R48)
         if STRICT_GATES and not g.native and r is ID and default_row_id(g.body):      # R125(law_map 段26): 枝の後の既定の行に書いた `_` は返す所の裸の関数で `!_`
             info("bare-function-return", BARE_RETURN_MSG + "(枝の後の既定の行の `_`)"); r = UNIT
         if STRICT_GATES and not g.native and (isinstance(r, Struct) or (isinstance(r, list) and not isinstance(r, str) and any(isinstance(x, Struct) for x in r))) and r:
@@ -2991,7 +2997,9 @@ def resolve_fold(vs):
                 if out is not None: settle(out[1])
         elif STRICT_GATES and NOFILL[0] and acc is ID and pre is None and is_unit(x) and not isinstance(x, (list, Stream)): continue   # R95・R137(523e682): 恒等射が `!_` だけを受けたら、何も受けていない恒等射(評価する所の外。`v : i w` の v は i、`1 & (i w)` は R48。根の `i w` は `(unit i)` で `!_`)
         elif isinstance(x, Closure):                     # R47: 値の後ろの関数は積む。いちばん上の値は取らない
-            pre, acc = acc, Pipe(x)
+            # V3(alpha1): いちばん上が値の時に来た `!_` は並びの単位で消える。下に残った `!_` も同じで、関数の下に積まない
+            # (`((3 < 2) double) 3` は `double 3` の 6。積むと、括りの中で閉じた関数が「値の上の余ったラムダ」として消えていた)
+            pre, acc = (None if is_unit(acc) and not isinstance(acc, (list, Stream)) else acc), Pipe(x)
         else: acc = join(acc, x)
     if isinstance(acc, Pipe):
         v = acc.close()
@@ -5072,6 +5080,8 @@ def _ev_seq_tail(items, env, pre, vals, marks, holes, has_in):
     if items[0][0] == "input" and any(isinstance(v, Closure) for v in vals[1:]) and not _known_at(items[0], env):
         pass                                                           # R126: G6 は廃止
     if STRICT_GATES and not marks and sorted(holes) == [0] and len(items) >= 2:     # V2(e1a9e30): 頭に書いた id は受けた物をそのまま返す(`_ 5` は 5、`_ (cd (q - 1))`。名前の i と同じ)
+        if isinstance(vals[1], Closure) and vals[1] is not ID and not getattr(vals[1], "foldsec", False):
+            return fold_couple(list(vals[1:])) if len(vals) >= 3 else vals[1]      # R74: id で始まる合成は単位律で id が消える(`(_ inc) 5` は `inc 5` の 6。名前の `(i inc) 5` と同じ)
         return fold_couple([ID] + list(vals[1:]))
     if STRICT_GATES and holes and not marks and 0 not in holes and isinstance(vals[0], Closure) and vals[0].params \
             and vals[0].params[-1][0] == "destr" and not vals[0].variadic:     # R46・R121: 最後の口が参照の口の括りの関数では、後ろの `_` も並びの残りに入り、口の穴(`fp 1 _`・`fp 1 _ , 2`)
@@ -5120,6 +5130,11 @@ def closed_identity(items, vals, holes):
         return fold_couple([ID if i in holes else v for i, v in enumerate(vals)])
     if holes != [len(items) - 1] or len(items) - 1 - j - 1 != remain or remain < 1: return None
     return fold_couple(vals[:-1])
+def id_holes_ok(holes, remain):
+    """alpha1 R46: 書いた `_` を恒等射と読んでよい並び: 頭の口の中の `_` は、頭の最後の口(`_` の前の項で口が1つだけ残った所)に当たる物だけ。
+    口の外の `_` は恒等射(並びの返す所の id)。`_` が2つ続く所(`inc 5 _ _`)は割れるので除く"""
+    if any(b - a == 1 for a, b in zip(holes, holes[1:])): return False
+    return all(p == remain or p > remain for p in holes) and any(True for _ in holes)
 def apply_marks(f, items, vals, marks, holes):
     k = len(items) - 1                                           # 頭の実引数の数(_ と !_ も数える)
     if f.variadic:
@@ -5161,6 +5176,10 @@ def apply_marks(f, items, vals, marks, holes):
     others = [i for i in range(1, len(items)) if i not in marks and i not in holes]
     if STRICT_GATES and (marks or holes) and any(isinstance(vals[i], Stream) for i in others) and not has_defaults(f):
         raise Gate("G13: 撒く項のある並びの穴は読みません(R16・R34。`go _ vs~`)。穴を実引数で埋めるか、撒く項を外します")
+    if STRICT_GATES and holes and not marks and not defaulted and not any(isinstance(vals[i], Stream) for i in others) and id_holes_ok(holes, remain):
+        # alpha1 R46・V2(2026-12-15 から alpha1 が上): 口が1つだけ残った所の `_` と、口の外の `_` は恒等射と同じ(`inc _ inc 5` は 7、`add 1 _ inc 5` は 7、
+        # `double inc 5 _` は 11、`add 1 2 3 _` は `3 3`)。口が2つ以上残った所の `_`(`add _ inc 5`)は G7 のまま
+        return fold_couple([f] + [ID if i in holes else vals[i] for i in range(1, len(items))])
     if any(isinstance(vals[i], (Closure, Stream)) for i in others):
         raise Gate("G7: 関数や撒く項が混ざった並びの _ / !_ は読みが決まりません" if holes else "G5: 書いた _ の読みが決まらない位置")
     def curry(pos, tail=False, limit=None):
@@ -5473,7 +5492,10 @@ def _ev(n, env):
                 elif any(isinstance(v, Closure) for v in vs) and not (holes and sum(1 for q in n[1] if q != ("hole",) and not (pre_ids and q == ("not", ("hole",)))) == 1):
                     strict_gate("G3: 関数を含む括らない並びを , の直の被演算子にできません(括ります)")
                     out.append(fold_couple(vs))
-                else: out.append(fold_couple(vs))
+                else:
+                    _fv_ = fold_couple(vs)
+                    # V4 の 1(R61): 辺に丸ごと立った id の並び(`i i` は id)も単位でなく関数の辺(`x : i i , (3 < 2)` の x は id で、`(x ; inc) 5` は 5)
+                    out.append(FnEdge(ID) if STRICT_GATES and _fv_ is ID and all(v is ID for v in vs) else _fv_)
             # `,` の辺の後置 `~` も1段下ろすだけ(list_model.md §3.2・operator_table.md・coproduct_resolver.md、2026-11-21「1階の並びに付けた `xs~` は `xs` と同じ値」)。
             # 1階の器の要素を `,` の並びへ撒く読み(type_system.md §2 の囲み、2026-10-12)は 11-20 の μ の決まりより古い(designer_questions.md N15)
             elif STRICT_GATES:                                                     # R61・R124: 丸ごと残った関数は `_`(既定値の口だけが開いていれば埋める)
@@ -5498,13 +5520,16 @@ def _ev(n, env):
             out = _nout
         # `,` は段を保つ: `!_` で辺が1つだけ残っても、`x , !_` は x の型 T の List(T) で長さ 1(type_system.md §2「カンマの並び」・operator_table.md ※3、
         # 2026-11-12。長さは値であって型ではないので、短くなっても段は変わらない。原理8「段を変えるのは書き方であって、長さではない」)。
-        # 残った辺が数でも同じ(2026-12-01。前は数の辺だけ数のまま返していた)。alpha1 の value_spec の `1 2 , (3 < 2)` は `1 2` は推論(R)で、documents/ が上。
+        # 残った辺が数でも同じ(2026-12-01。前は数の辺だけ数のまま返していた)。→ 2026-12-15 から alpha1 が上: 辺が1つだけ残れば `,` は無くなる(下の V4 の 2・4)。
         # 関数の辺が1つ残る形(`(inc , (3 < 2)) 5` は 6、V4 の 2)は上の FnEdge の所で、ここには来ない
         if holes or dropped or (STRICT_GATES and any(v is ID for v in out)):
             _had_id = any(v is ID for v in out)
             out = [v for v in out if v is not ID]                          # R71: 名前の恒等射(`i : !_`)も _ に吸われる。R61: 恒等射は `,` の単位(`i , 5` は 5)
             if not out: return UNIT       # R61(2026-11-13): 単位だけの鎖は空の積で `,` の単位の `!_`(`_ , _ ; 7` は 7)。前は R45 の「両方とも恒等射なら恒等射」。 R45: 両方とも恒等射なら恒等射(1 × 1 ≅ 1)。`_` が混ざれば R71 のとおり `_`
             if len(out) == 1 and not isinstance(out[0], Stream): return out[0]
+        if STRICT_GATES:                                                     # V4 の 2・4(alpha1。2026-12-15 から alpha1 が documents/ より上): `!_` の辺が単位で消えて
+            _left = [v for v in out if not is_unit(v)]                          # 辺が1つだけ残れば、`,` は無くなりその辺が立つ(`1 2 , (3 < 2)` は `1 2`、`1 , (3 < 2)` は 1)
+            if len(_left) == 1 and len(_left) < len(out) and not isinstance(_left[0], Stream): return _left[0]
         return product(out)
     if k == "cmp":
         if STRICT_GATES: eval_place(n[1][0]); eval_place(n[1][1])
@@ -7374,7 +7399,7 @@ def run(src, env=None):
             v = UNIT
         finally:
             if rn_ is not None: env.running.discard(rn_)
-        if STRICT_GATES and v is ID and written_id(node, set()): v = UNIT     # R29・V4: 行の根に丸ごと残った恒等射(`_`・`i`・`(i)`・`x : i` の x)は `(unit _)` で `!_`。`!` の答えの `_`(`!($inc + 1)`)は残す
+        if STRICT_GATES and v is ID and (written_id(node, set()) or root_id_unit(node)): v = UNIT     # R29・V4: 行の根に丸ごと残った恒等射(`_`・`i`・`(i)`・`x : i` の x、`i i`・`(_ | lz 3)` も)は `(unit _)` で `!_`。`!` の答えの `_`(`!($inc + 1)`)は残す
         if STRICT_GATES and isinstance(v, Closure) and node[0] not in ("def", "export", "opdef"):
             if not v.dead: warn("leftover-lambda", LEFTOVER_MSG)  # R48: 余ったラムダ(部分適用・穴・合成も)は知らせる
             v = UNIT                                              # R42: 評価する所の終わりに残った未評価のラムダは _
