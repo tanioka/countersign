@@ -7488,6 +7488,8 @@ def strict_rewrite(tree):
                 if len(ms_) < len(rest_): return rest_[0] if len(rest_) == 1 else ("prod", rest_)                  # 値が有る
                 m_ = rest_[0] if len(rest_) == 1 else ("prod", rest_)
                 return ("bin", "|", m_, fpart)                                                                      # 値かもしれない物だけ: 値が有ればそれ、無ければ関数の分
+        if "19" not in off and k == "addr" and isinstance(unwrap(n[1]), tuple) and unwrap(n[1])[0] in ("prod", "bin", "cmp", "lit", "addr", "neg", "abs") and pure_(n[1]):       # 19. 関数でない物に当てた `$` は `!_`(R99 dollar-non-function。`$[inc , double]`・`$[inc + 1]`・`$$vs`・`$(1 & inc)`)
+            return ("id", "__")
         if "14" not in off and k == "addr" and aty(n, params) == "U": return ("id", "__")                                          # 値の名前への `$` は !_(R99)
         if "14" not in off and (k in ("bin", "cmp", "neg", "post")) and aty(n, params) == "X" and pure_(n): return ("id", "__")      # 14. 番地の算術が !_ になる形は、そのまま !_
         if "14" not in off and k == "bin" and len(n) == 4 and n[1] in ("-", "/") and (aty(n[2], params), aty(n[3], params)) == ("A", "A"):
