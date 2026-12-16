@@ -2157,3 +2157,18 @@ dq15§0x10000 # 7⏎p :⏎	a : (@0x10000)⏎	b : 2⏎⏎f : s ? s ' a⏎(f p) + 
 dq16§0x10000 # 7⏎p :⏎	a : (@0x10000)⏎	b : 2⏎⏎f : s ? s⏎f p
 dq17§0x10000 # 7⏎p :⏎	a : (@0x10000) > 9⏎	b : 2⏎⏎(p ' a) (p ' b)
 dq18§0x10000 # 7⏎p :⏎	a : (@0x10000)⏎	b : 2⏎⏎f : s ? s ' (@0x10000)⏎f p
+ci01§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎mk 1 2
+ci02§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎(mk 1 2) ' y
+ci03§0x10000 # 1⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎(mk 1 2) ' (@0x10000)
+ci04§0x10000 # 0⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎(ln (mk 1 2) (mk 4 6)) ' e ' (@0x10000)
+ci05§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎ln (mk 1 2) (mk 4 6)
+ci06§0x10000 # 5⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎(mk (@0x10000) 2) ' x
+ci07§0x10000 # 3⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎f : s ? (s ' x) + (s ' y)⏎f (mk 1 2)
+ci08§0x10000 # 1⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎||(mk 1 2)||
+ci09§0x10000 # 1⏎mk : a ? [⏎⇥x : a⏎⇥y : 7⏎]⏎((mk 3) ' (@0x10000)) * 2
+mx09§mk : a b ? [⏎⇥u : a⏎⇥v : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : [⏎⇥⇥x : 4⏎⇥⇥y : 5⏎⇥]⏎⏎(pt ' q ' x) + (pt ' p)
+mx10§mk : a ? a + 1⏎pt :⏎⇥p : 3⏎⇥q : [⏎⇥⇥x : 4⏎⇥⇥y : 5⏎⇥]⏎⏎(pt ' q ' x) + (pt ' p)
+mx11§mk : a ? a + 1⏎pt :⏎⇥p : 3⏎⇥q : [⏎⇥⇥x : 4⏎⇥⇥y : 5⏎⇥]⏎⏎(pt ' q ' x) + 1
+mx12§mk : a ? a + 1⏎pt :⏎⇥p : 3⏎⇥q : 5⏎⏎(pt ' q) + (pt ' p)
+mx04§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : [⏎⇥⇥x : 4⏎⇥⇥y : 5⏎⇥]⏎⏎(pt ' q ' x) + (pt ' p)
+ci10§0x10000 # 1⏎mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎x : ln (mk 1 2) (mk 4 6)⏎(x ' e ' (@0x10000)) + (x ' s ' x)

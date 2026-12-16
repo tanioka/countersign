@@ -1308,13 +1308,13 @@ oy39: strict=[[1], [2]]   default=[[1], [2]]   sasm=[[1], [2]]
 oy40: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 oy41: strict=2            default=2            sasm=2             
 oy42: strict=[[[1, 2], [3, 4]], [[9]]] default=[[[1, 2], [3, 4]], [[9]]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
-oy43: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 構造体の欄 s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません   <<<
-oy44: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 構造体の欄 s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません   <<<
-oy45: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 構造体の欄 s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません   <<<
+oy43: strict=4            default=4            sasm=4             
+oy44: strict=4            default=4            sasm=4             
+oy45: strict=4            default=4            sasm=4             
 oy46: strict=3            default=3            sasm=3             
-oy47: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 構造体の欄 s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません   <<<
+oy47: strict=4            default=4            sasm=4             
 oy48: strict=4            default=4            sasm=4             
-oy49: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 構造体の欄 s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません   <<<
+oy49: strict=4            default=4            sasm=4             
 oy50: strict=4            default=4            sasm=4             
 oy51: strict=4            default=4            sasm=4             
 oy52: strict=4            default=4            sasm=4             
@@ -2157,3 +2157,18 @@ dq15: strict=9            default=9            sasm=9
 dq16: strict=[a: 7, b: 2] default=[a: 7, b: 2] sasm=[a: 7, b: 2]  
 dq17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: p$a: 値が字面でない定義はまだ出せません   <<<
 dq18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+ci01: strict=[x: 1, y: 2] default=[x: 1, y: 2] sasm=[x: 1, y: 2]  
+ci02: strict=2            default=2            sasm=2             
+ci03: strict=2            default=2            sasm=2             
+ci04: strict=4            default=4            sasm=4             
+ci05: strict=[s: [x: 1, y: 2], e: [x: 4, y: 6]] default=[s: [x: 1, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 1, y: 2], e: [x: 4, y: 6]]
+ci06: strict=5            default=5            sasm=5             
+ci07: strict=3            default=3            sasm=3             
+ci08: strict=2            default=2            sasm=2             
+ci09: strict=14           default=14           sasm=14            
+mx09: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 混ざる入れ子(スカラーとリストの行)の要素を算術の項に使う形はまだ出せません(要素がスカラーか  <<<
+mx10: strict=7            default=7            sasm=7             
+mx11: strict=5            default=5            sasm=5             
+mx12: strict=8            default=8            sasm=8             
+mx04: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 混ざる入れ子(スカラーとリストの行)の要素を算術の項に使う形はまだ出せません(要素がスカラーか  <<<
+ci10: strict=7            default=7            sasm=7             
