@@ -2235,3 +2235,58 @@ hd30§lz : n ? n < 0⏎id : n ? n⏎double : x ? x * 2⏎t : n ? (lz n , 5 , dou
 hd31§lz : n ? n < 0⏎id : n ? n⏎double : x ? x * 2⏎t : n ? (lz n , 5 , double) 5⏎t (0 - 3)
 hd32§lz : n ? n < 0⏎i : _⏎inc : x ? x + 1⏎t : n ? ((_ | lz n) ; (lz n ; (_ | lz n))) 5⏎t 3
 hd33§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (7 | (inc , lz n)) 5⏎t 3
+vq01§inc : x ? x + 1⏎double : x ? x * 2⏎inc , (inc | double)
+vq02§inc : x ? x + 1⏎double : x ? x * 2⏎t : n ? inc , (inc | (3 < 2))⏎t 3
+vq03§lz : n ? n < 0⏎inc : x ? x + 1⏎lz 3 , (inc ; inc)
+vq04§lz : n ? n < 0⏎inc : x ? x + 1⏎(lz (0 - 3)) , (inc ; 5)
+vq05§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (_ | lz n) , (_ ; inc)⏎t 3
+vq06§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (_ | lz n) , (_ ; inc)⏎t (0 - 3)
+vq07§inc : x ? x + 1⏎_ , inc , inc
+vq08§inc : x ? x + 1⏎3 , inc , 4
+vq09§inc : x ? x + 1⏎(3 , inc , 4) ' 1
+vq10§inc : x ? x + 1⏎t : n ? n , inc⏎t 3
+vq11§inc : x ? x + 1⏎t : n ? (n > 2) | inc⏎t 1
+vq12§_ , 5
+vq13§inc : x ? x + 1⏎(_ , inc) 5
+vq14§1 , _ , 2
+vq15§f3 : a b c ? a + b + c⏎_ , f3 1 2
+vq16§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎i + 1
+vq17§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 2 i
+vq18§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 2 3 i
+vq19§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎d 1 2 i
+vq20§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎sub (3 < 2) 1 2 i
+vq21§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎0 < 5 i
+vq22§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎i , f3 1 2
+vq23§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 2 [i]
+vq24§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 2 3 [i]
+vq25§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎d 1 2 [i]
+vq26§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎sub (3 < 2) 1 2 [i]
+vq27§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎0 < 5 [i]
+vq28§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎[i] , f3 1 2
+vq29§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎f3 1 2 , i i
+vq30§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 2 (i i)
+vq31§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎d 1 2 (i i)
+vq32§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎sub (3 < 2) 1 2 (i i)
+vq33§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎0 < 5 (i i)
+vq34§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎(i i) , f3 1 2
+vq35§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 i 5
+vq36§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 [i] 5
+vq37§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎add 1 (i i) 5
+vq38§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? inc , inc , i⏎t 3
+vq39§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? inc , _ , i i⏎t 3
+vq40§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? inc , i , inc⏎t 3
+vq41§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? inc , i i⏎t 3
+vq42§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? inc , i i , _⏎t 3
+vq43§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? _ , inc , i i⏎t 3
+vq44§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? _ , _ , i⏎t 3
+vq45§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? _ , i⏎t 3
+vq46§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? _ , i , _⏎t 3
+vq47§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? _ , i i , inc⏎t 3
+vq48§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i⏎t 3
+vq49§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i , inc , inc⏎t 3
+vq50§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i , _⏎t 3
+vq51§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i , _ , _⏎t 3
+vq52§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i i , inc⏎t 3
+vq53§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i i , inc , _⏎t 3
+vq54§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i i , _ , inc⏎t 3
+vq55§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎i == 1

@@ -2200,7 +2200,7 @@ hc19: strict=6            default=6            sasm=ASMERR t.sn: 出せません
 hc20: strict=5            default=5            sasm=ASMERR 知らせ: name-shadow: 仮引数 `x` はファイルの定義 `x`を隠します。この関数の中の `x` は仮引数  <<<
 hc21: strict=6            default=6            sasm=6             
 hc22: strict=3            default=3            sasm=3             
-hc23: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません [関数 w の中]   <<<
+hc23: strict=5            default=5            sasm=5             
 hc24: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 hc25: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 hc26: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
@@ -2235,3 +2235,58 @@ hd30: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]
 hd31: strict=[-3, 5, 5]   default=[-3, 5, 5]   sasm=[-3, 5, 5]    
 hd32: strict=5            default=5            sasm=5             
 hd33: strict=[7, 5]       default=[7, 5]       sasm=[7, 5]        
+vq01: strict=!_           default=!_           sasm=!_            
+vq02: strict=!_           default=!_           sasm=!_            
+vq03: strict=!_           default=!_           sasm=!_            
+vq04: strict=[-3, 5]      default=[-3, 5]      sasm=[-3, 5]       
+vq05: strict=!_           default=!_           sasm=!_            
+vq06: strict=-3           default=-3           sasm=-3            
+vq07: strict=!_           default=!_           sasm=!_            
+vq08: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+vq09: strict=4            default=4            sasm=4             
+vq10: strict=3            default=3            sasm=3             
+vq11: strict=!_           default=!_           sasm=!_            
+vq12: strict=5            default=5            sasm=5             
+vq13: strict=5            default=5            sasm=5             
+vq14: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+vq15: strict=!_           default=!_           sasm=!_            
+vq16: strict=1            default=1            sasm=1             
+vq17: strict=3            default=3            sasm=3             
+vq18: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+vq19: strict=[10, 2]      default=[10, 2]      sasm=[10, 2]       
+vq20: strict=-1           default=-1           sasm=-1            
+vq21: strict=0            default=0            sasm=0             
+vq22: strict=!_           default=!_           sasm=!_            
+vq23: strict=3            default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq24: strict=[3, 3]       default=[3, 3]       sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq25: strict=[10, 2]      default=[10, 2]      sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq26: strict=-1           default=-1           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq27: strict=0            default=0            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq28: strict=!_           default=!_           sasm=!_            
+vq29: strict=!_           default=!_           sasm=!_            
+vq30: strict=3            default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq31: strict=[10, 2]      default=[10, 2]      sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq32: strict=-1           default=-1           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq33: strict=0            default=0            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
+vq34: strict=!_           default=!_           sasm=!_            
+vq35: strict=6            default=6            sasm=6             
+vq36: strict=6            default=6            sasm=6             
+vq37: strict=6            default=6            sasm=6             
+vq38: strict=!_           default=!_           sasm=!_            
+vq39: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq40: strict=!_           default=!_           sasm=!_            
+vq41: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq42: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq43: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq44: strict=!_           default=!_           sasm=!_            
+vq45: strict=!_           default=!_           sasm=!_            
+vq46: strict=!_           default=!_           sasm=!_            
+vq47: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq48: strict=!_           default=!_           sasm=!_            
+vq49: strict=!_           default=!_           sasm=!_            
+vq50: strict=!_           default=!_           sasm=!_            
+vq51: strict=!_           default=!_           sasm=!_            
+vq52: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq53: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq54: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
+vq55: strict=!_           default=!_           sasm=!_            
