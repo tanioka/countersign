@@ -18315,6 +18315,41 @@ def strict_lower(nodes, comp_only=False):
         if L[0] == "V" and R[0] == "V": return ("U",)                          # `;`: 両方とも値なら `!_`
         if L[0] == "F" and R[0] == "F": return ("U",)
         return L if L[0] == "V" else R
+    def recur_(x):
+        """呼ぶ関数が(ほかの関数を通しても)自分を呼びうる: 葉を前もって評価すると止まらないことがある"""
+        def calls_(y, acc):
+            if isinstance(y, list):
+                for z in y: calls_(z, acc)
+            elif isinstance(y, tuple) and y:
+                if y[0] == "id" and len(y) == 2 and y[1] in bodies_: acc.add(y[1])
+                for z in y[1:]:
+                    if isinstance(z, (tuple, list)): calls_(z, acc)
+            return acc
+        for f in calls_(x, set()):
+            seen, todo = set(), [f]
+            while todo:
+                g = todo.pop()
+                for h in calls_(bodies_[g][2], set()):
+                    if h == f: return True
+                    if h not in seen: seen.add(h); todo.append(h)
+        return False
+    def exact_rows_(keys, out, res_):
+        """葉の `!_` かどうかの組み合わせごとの行。条件は組をちょうど言う(`!_` でない葉はそのまま、`!_` の葉は `(葉 ; 1)`:
+        葉が `!_` なら 1、そうでなければ `!_`)ので、行は互いに重ならない。選んだ行の値が `!_` なら(枝の値の `!_` は次の行へ、R128)
+        どの行にも当たらず、最後の `!_` になる。答えが `!_` の組は行を作らない"""
+        import itertools
+        rows = []
+        for m in range(len(keys), -1, -1):
+            for S in itertools.combinations(range(len(keys)), m):
+                asg = {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)}
+                r_ = res_(asg)
+                if r_ is None: continue
+                c_ = None
+                for i, k_ in enumerate(keys):
+                    t_ = out[k_] if i in S else ("bin", ";", ("block", out[k_]), ("lit", 1))
+                    c_ = t_ if c_ is None else ("bin", "&", ("block", c_), ("block", t_))
+                rows.append((c_, r_))
+        return rows
     def head_chain2_(h, args):
         """頭の鎖を、実行時に `!_` になりうる葉(4 つまで、書き込みを含まない式)の組み合わせごとに読み、枝分かれにする。
         関数の辺が無い・読めない葉がある時は None"""
@@ -18341,19 +18376,15 @@ def strict_lower(nodes, comp_only=False):
             if r[0] == "U": return args[0] if len(args) == 1 else ("seq", list(args))
             if r[0] == "F": return ("seq", [r[1]] + list(args))
             return ("seq", [("block", r[1])] + list(args))
-        # 枝は入れ子にせず平らに並べる(入れ子の枝で答えの種類が混ざる形は出す側が揃えない): 「`!_` でない」と置く葉の組を、多い順に試す。
-        # 組 S の行に来た時、S を含むもっと大きい組の行は外れているので、S の外の葉は `!_`(S の葉が全部 `!_` でないから)
-        import itertools
-        rows, seen_ = [], set()
-        for m in range(len(keys), -1, -1):
+        if any(recur_(x) for x in out.values()): raise AsmError("適用の頭の鎖で、`!_` かどうかで読みが変わる辺が、自分を呼びうる関数の呼びです。まだ出せません(前もって評価すると止まらないことがある。V4・V7)")
+        rs_ = []
+        for m in range(len(keys), -1, -1):                # 答えがどの組でも同じなら、枝分かれにしない
+            import itertools
             for S in itertools.combinations(range(len(keys)), m):
-                asg = {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)}
-                r_ = app_(hsolve_(t, asg))
-                c_ = None
-                for i in S: c_ = out[keys[i]] if c_ is None else ("bin", "&", ("block", c_), ("block", out[keys[i]]))
-                rows.append((c_, r_))
-        if all(r == rows[-1][1] for _, r in rows): return rows[-1][1]
-        return ("cases", rows)
+                rs_.append(app_(hsolve_(t, {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)})))
+        if all(r == rs_[0] for r in rs_): return rs_[0]
+        rows = exact_rows_(keys, out, lambda asg: app_(hsolve_(t, asg)))
+        return ("cases", rows + [(None, UNIT_NODE)])
     def vchain2_(x, root=False):
         """値として評価する所の `,`・`|`・`;`・`&` の鎖に関数の辺がある時、V4・V7 で読む(関数が残れば `!_`、R76・R125)。
         実行時に `!_` になりうる値の辺(4 つまで、書き込みを含まない式)は、組み合わせごとの平らな枝分かれにする。読めなければ None(前からの読み)"""
@@ -18362,21 +18393,19 @@ def strict_lower(nodes, comp_only=False):
         if t is None or not fl[0] or len(out) > 4 or not all(pure_(z) for z in out.values()): return None
         keys = list(out)
         hasf_ = [False]
-        def val_(r):
-            if r[0] == "F": hasf_[0] = True
-            if r[0] != "V": return UNIT_NODE                 # 値の所に残った関数・`!_` は `!_`
-            return ("block", r[1])
         import itertools
-        rows = []
+        allr_ = []
         for m in range(len(keys), -1, -1):
             for S in itertools.combinations(range(len(keys)), m):
-                asg = {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)}
-                c_ = None
-                for i in S: c_ = out[keys[i]] if c_ is None else ("bin", "&", ("block", c_), ("block", out[keys[i]]))
-                rows.append((c_, val_(hsolve_(t, asg))))
+                r_ = hsolve_(t, {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)})
+                if r_[0] == "F": hasf_[0] = True
+                allr_.append(r_)
         if hasf_[0] and not root: return None                 # 関数が残りうる鎖は、根・返す所でなければ関数の値かもしれない(前からの読み)
-        if all(r == rows[-1][1] for _, r in rows): return rows[-1][1]
-        return ("cases", rows)
+        if all(r[0] != "V" for r in allr_): return UNIT_NODE     # どの組でも値が残らない(値の所の関数・`!_` は `!_`)
+        if len(set(repr(r) for r in allr_)) == 1: return ("block", allr_[0][1])
+        if any(recur_(z) for z in out.values()): return None
+        rows = exact_rows_(keys, out, lambda asg: (lambda r: ("block", r[1]) if r[0] == "V" else None)(hsolve_(t, asg)))
+        return ("cases", rows + [(None, UNIT_NODE)])
     def chainv_(y):
         y = unb(y)
         return isinstance(y, tuple) and y and (y[0] == "prod" or y[0] == "bin" and len(y) == 4 and y[1] in ("|", ";", "&"))

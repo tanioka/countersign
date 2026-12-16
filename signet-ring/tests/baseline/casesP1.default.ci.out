@@ -2290,3 +2290,11 @@ vq52: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません
 vq53: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
 vq54: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 t の中]   <<<
 vq55: strict=!_           default=!_           sasm=!_            
+bd01: strict=9            default=9            sasm=9             
+bd02: strict=0            default=0            sasm=0             
+bd03: strict=!_           default=!_           sasm=!_            
+bd04: strict=!_           default=!_           sasm=!_            
+bd05: strict=!_           default=!_           sasm=!_            
+bd06: strict=6            default=6            sasm=6             
+bd07: strict=[-3, 5]      default=[-3, 5]      sasm=[-3, 5]       
+bd08: strict=!_           default=!_           sasm=!_            

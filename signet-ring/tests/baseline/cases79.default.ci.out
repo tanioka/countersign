@@ -666,7 +666,7 @@ k666: strict=!_           default=!_           sasm=!_
 k667: strict=5            default=5            sasm=5             
 k668: strict=6            default=6            sasm=6             
 k669: strict=10           default=10           sasm=10            
-k670: strict=[9, 5]       default=[9, 5]       sasm=[9, 5]        
+k670: strict=[9, 5]       default=[9, 5]       sasm=ASMERR t.sn: 出せません: 適用の頭の鎖で、`!_` かどうかで読みが変わる辺が、自分を呼びうる関数の呼びです。まだ出せま  <<<
 k671: strict=5            default=5            sasm=5             
 k672: strict=6            default=6            sasm=6             
 k673: strict=5            default=5            sasm=5             
