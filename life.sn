@@ -1,0 +1,69 @@
+`life.sn — ライフゲーム(コンウェイ)。画面いっぱいの升目で、生きた升が世代ごとに増えたり消えたりする。端は反対側とつながっている(トーラス)`
+`  python3 sign_console.py life.sn --display=window:4:128x96      (窓。何かキーを押すと、新しい種をまく。q か 閉じる で終わる)`
+`  窓なしの確認: --display=png:life{n}.png:128x96 --frames=20(こまごとに絵を書き出す)`
+`  規則: 生きた升は、まわり 8 升のうち生きた升が 2 か 3 なら生き残る。死んだ升は、ちょうど 3 なら生まれる`
+`  動かしたまま、下の DENSITY(種をまく割合 %)や色を書き換えて保存すると、続きから変わる`
+
+`std.sn`@~
+
+W : 32
+H : 24
+N : W * H
+CELL : 4
+DENSITY : 30
+LIVE : 0r60E070
+DEAD : 0r102018
+
+`升目は 2 枚。A がいまの世代、B に次の世代を作ってから A へ写す(std.sn の arr_ は 4 バイト刻みなので、番地は幅 4 の 4x… で書く)`
+A : 4x00500000
+B : 4x00510000
+
+gfx : 0x9100000
+color : gfx + 0x08
+px : gfx + 0x0C
+py : gfx + 0x10
+cmd : gfx + 0x14
+arg0 : gfx + 0x18
+arg1 : gfx + 0x1C
+
+`(x, y) の升。端を越えたら反対側から数える`
+at : x y ? arr_get A ((((y + H) % H) * W) + ((x + W) % W))
+
+`まわり 8 升の生きた数`
+around : x y ? (at (x - 1) (y - 1)) + (at x (y - 1)) + (at (x + 1) (y - 1)) + (at (x - 1) y) + (at (x + 1) y) + (at (x - 1) (y + 1)) + (at x (y + 1)) + (at (x + 1) (y + 1))
+
+`次の世代の 1 升(a はいまの升、n はまわりの生きた数)`
+rule : a n ?
+	n = 3 : 1
+	(a = 1) & (n = 2) : 1
+	0
+
+`i 番目の升から最後まで、次の世代を B に作る`
+step : i ?
+	i >= N : 0
+	(arr_set B i (rule (arr_get A i) (around (i % W) (i / W)))) : step (i + 1)
+
+`種をまく(DENSITY % の升を生かす)`
+coin : r ?
+	r < DENSITY : 1
+	0
+
+seed : i ?
+	i >= N : 0
+	(arr_set A i (coin (rand_int 100))) : seed (i + 1)
+
+`生きた升を四角で描く`
+cell : i ? seq8 (color # LIVE) (px # (CELL * (i % W))) (py # (CELL * (i / W))) (arg0 # (CELL - 1)) (arg1 # (CELL - 1)) (cmd # 5) 0 0
+paint : i a ?
+	a = 1 : cell i
+	0
+
+draw : i ?
+	i >= N : 0
+	(paint i (arr_get A i)) : draw (i + 1)
+
+init : z ? seq2 (rand_seed 2026) (seed 0)
+
+tick : z ? seq7 (step 0) (arr_copy A B N) (color # DEAD) (cmd # 2) (draw 0) (cmd # 3) 0
+
+on_key : k ? seed 0

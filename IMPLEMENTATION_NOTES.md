@@ -4367,3 +4367,6 @@ spec_track_designer.py(設計者の値の段)と spec_track_asm.py(コンパイ�
 ring-of-signs/signet-ring の `test_laws_1113.json`・`test_laws_1117.json`(源 → 期待の値、133 件)を `signet_laws/` に写し、`spec_track_laws.py` でコンパイラ(`--asm --strict`)に当てた。signet-ring は alpha1 を作り直した別系統で、コードは別物なので移さず、**期待値だけ**を取り込む(ring-of-signs の countersign/ はこちらより古い写しで、取り込む物は無かった)。
 - 一致 70 → 75、断り 51、食い違い 12 → 7。直した 5 件(補正 24): 算術の区間を番地・値への `$` に当てた形(`[+ 1] $vs`・`[+ 1] $5`)は `!_`、`$5 + 0x10`(`$` を当てた字面)と `$$inc + 1`(関数の番地への `$` の `$`)は番地の算術が `!_` を吸う、`0x10 + 0r5`(UInt の字面は Int の算術では Int、番地と並ぶと `!_`)。仕様の見本は一致 163 → 164。
 - 残る 7 件は、`8x00F8` という綴り、`$$inc ' 0`(番地の取り出し)、`inc` を定義しない前書き、`/ 1.5` を含む形(期待が alpha1 の文面と合うか未確認)。signet-ring の読みが alpha1 の文面と同じとは限らないので、実装は合わせず `spec_track_laws.py -v` で見えるままにする。
+
+### signet-ring の見本の取り込み(2026-12-16)
+signet-ring/samples にあってこちらに無かった 7 本のうち、life・lt・morse_led・rot13・se・sort_viz の 6 本を取り込み、`--asm --strict --charset=utf32 --target=linux` で出せることを test_asm_strict.py で守る。`mt.sn`(morse_led の別版)は文字列を値として返す形があり、コンパイラは断る(「リスト・文字列・文字を値として使う形」)ので、取り込まない。見本の `std.sn` ほかは、こちらの版(strict の V10 を避けた形)のまま。

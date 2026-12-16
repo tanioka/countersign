@@ -281,7 +281,7 @@ print("文字列・リストの表:", tally2)
 # 添付の std.sn / font.sn は、--strict の V10(値が __ になりうる末尾呼び)を避けた形で書く。
 # font_demo.sn / std_demo.sn が --strict で出せることを守る(リポジトリの SN 本体を読む)
 import subprocess
-for demo in ("font_demo.sn", "std_demo.sn"):
+for demo in ("font_demo.sn", "std_demo.sn", "life.sn", "lt.sn", "morse_led.sn", "rot13.sn", "se.sn", "sort_viz.sn"):      # 後ろの 7 つは signet-ring の見本(2026-12-16 取り込み)
     r = subprocess.run([sys.executable, "sign.py", "--asm", "--strict", demo, "--charset=utf32",
                         "--target=linux", "-o", "/tmp/_v10_demo.s"], capture_output=True, text=True, timeout=300)
     if "出せません" in r.stdout + r.stderr or r.returncode:
