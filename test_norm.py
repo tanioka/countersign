@@ -25,12 +25,14 @@ for p, want in D["cases"]:
     if got is None: no += 1
     else: ok += got == want; check(repr(p), got == want, "評価器 %s こちら %s" % (want, got))
 print("一致 %d・断り %d" % (ok, no))
-check("出せる数が減った", ok >= 600, ok)
+check("出せる数が減った", ok >= 921, ok)
 P = "inc : x ? x + 1\ndouble : x ? x * 2\nadd : x y ? x + y\nlz : n ? n < 0\nid : n ? n\ni : _\n"
 for p, want in (("t : n ? (inc , double , (add 1 ; lz n)) 5\nt 3", "5"), ("t : n ? (inc , double , (add 1 ; lz n)) 5\nt -3", "[-3, 5]"), ("double inc 5", "11"), ("5 inc 3", "[5, 4]"), ("w : inc , (3 < 2)\nw 5", "6"),
                 ("t : n ? (lz n) double\nt -2", "-2"), ("t : n ? (id n , inc) 5\nt 3", "[3, 5]"), ("t : n ? (lz n , inc) 5\nt 3", "6"), ("double + 4", "4"), ("(inc , nope) 5", "6"),
                 ("f : n ? (n < 1 & 9) | (inc , f (n - 1))\nf 300", "9")):
     got, why = asm(P + p); check("手の例 " + repr(p), got == want, (got, why))
+for p, want in (("la : 3 5\n(la * (3 < 2) , 4) ; inc", "4"), ("c : \\d\n(c + (3 < 2) , 4) ; inc", "4"), ("||inc||", "!_"), ("la : 3 5\nla * (3 < 2)", "!_")):      # 器・文字の算術と、絶対値の中の関数: 断ってもよいが、値を出すなら正しいこと
+    got, why = asm(P + p); check("誤った値を出さない " + repr(p), got in (None, want), got)
 # 仕様が断る形は、前段が畳んでも断る
 for p in ("add _ 1 _", "add _ inc 5", "pr : x ?\n\ty : x + 1\n\ty * 2\n\npr 3"):
     got, why = asm(P + p); check("断りのまま " + repr(p), got is None, got)

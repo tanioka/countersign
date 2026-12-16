@@ -134,7 +134,7 @@ class Norm:
                         f = self.fold(ca + cb if op == "+" else ca - cb if op == "-" else ca * cb)
                         return k(f if f else U, kn)
                     return self.split(("block", ("bin", op, wrap(a), wrap(b))), kn, k)
-                return self.two(l, r, ps, kn, b2, k, True)
+                return self.two(l, r, ps, kn, b2, k, op)
             if op == "&":
                 return self.E(l, ps, kn, lambda a, kn: self.E(r, ps, kn, lambda b, kn: k(b if b[0] == "V" else U, kn)) if a[0] == "V" else k(U, kn))
             if op == "|":
@@ -173,6 +173,12 @@ class Norm:
             return st(0, [], None, False, kn)
         raise Bail()
     def no(self): raise Bail()
+    def isint(self, v):
+        """Int と字面で分かる値か(字面・演算・比べの答え・字面の定義の名前)"""
+        v = unwrap(v)
+        if v[0] == "id": return v[1] in self.vals and v[1] not in self.dup and self.const(unwrap(self.vals[v[1]])) is not None
+        if v[0] == "bin" and v[1] in OPS: return all(y == VOID or self.isint(y) for y in v[2:])
+        return self.const(v) is not None
     def gates(self, x, ps):
         """仕様が断る形(穴の数の G7・G13、番地の呼びの G20)は畳まない。後段の検査に元の形を見せる"""
         hs = [i for i, y in enumerate(x[1]) if is_hole(y)]; n = len(x[1]); h = x[1][0]
@@ -181,12 +187,15 @@ class Norm:
         if hs and hs[0] == n - 1 and h[:1] == ("id",) and h[1] in self.lams and self.arity.get(h[1]) != 1: raise Bail()
         if self.addr and unwrap(h)[:1] == ("id",) and unwrap(h)[1] in ps: raise Bail()
     def valued(self, t): return t[0] in ("V", "U") if t[0] != "?" else self.valued(t[2]) and self.valued(t[3])
-    def two(self, l, r, ps, kn, f, k, arith=False):
-        """演算・比べの 2 項。比べは、どちらかが値でなければ `!_`。算術は、値でない項(`!_`・関数・恒等射)が消えて、残る方がそのまま答え(`double + 4` は 4)"""
+    def two(self, l, r, ps, kn, f, k, arith=None):
+        """演算・比べの 2 項(arith は算術の印)。比べは、どちらかが値でなければ `!_`。算術は、値でない項(`!_`・関数・恒等射)が消えて、残る方がそのまま答え(`double + 4` は 4)"""
         def both(a, b, kn):
             if any(o[0] == "V" and self.isbox(o[1]) for o in (a, b)): raise Bail()      # 器の演算は後段に任せる
             if a[0] == "V" and b[0] == "V": return f(a[1], b[1], kn)
-            return k(U if not arith else a if a[0] == "V" else b if b[0] == "V" else U, kn)
+            v = a if a[0] == "V" else b
+            if not arith or v[0] != "V": return k(U, kn)
+            if self.isint(v[1]): return k(v, kn)
+            return self.split(("block", ("bin", arith, *((wrap(v[1]), VOID) if v is a else (VOID, wrap(v[1]))))), kn, k)      # 数と限らない値(器・文字なら `la * !_` は `!_`)は、演算のまま後段に読ませる
         return self.E(l, ps, kn, lambda a, kn: self.E(r, ps, kn, lambda b, kn: both(a, b, kn)))
     def feed(self, cur, v, kn, k):
         """関数の葉 cur に値 v を 1 つ渡す。続きは ("V",e)・U・("F",…)"""
@@ -296,7 +305,7 @@ class Norm:
         if x[0] == "addr" or x[0] == "id" and x[1] not in self.funcval: return x      # 名前だけの所(欄の鍵 `p ' a` など)は触らない
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"): return x[:2] + tuple(y if unwrap(y)[:1] == ("id",) else self.val(y, ps) for y in x[2:])
         if x[0] == "lam": return self.lam(x, ps)
-        if isinstance(x[0], str) and x[0] not in ("seq", "prod", "bin", "block", "cmp", "neg", "not", "abs", "norm", "post", "input", "cases"): return x      # 構造体(欄の名前が内側の範囲。R133)など、知らない節の中は触らない
+        if isinstance(x[0], str) and x[0] not in ("seq", "prod", "bin", "block", "cmp", "cases"): return x      # 構造体(欄の名前が内側の範囲。R133)や、残った関数と `!_` で答えの違う節(`||inc||` は `!_`、`||(3 < 2)||` は 0)の中は触らない
         if x[0] in ("seq", "prod", "bin", "block", "id", "cmp", "neg") and self.odd(x, ps):
             try: return self.check(("block", self.expr(self.tree_of(x, ps))))
             except (Bail, RecursionError): pass
