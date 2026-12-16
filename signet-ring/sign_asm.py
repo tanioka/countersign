@@ -5736,20 +5736,22 @@ def lift_lambdas(nodes):
             for z in x: ids(z, acc)
         elif isinstance(x, list):
             for z in x: ids(z, acc)
-    def rw(x):
+    def rw(x, sc=frozenset()):
         if isinstance(x, tuple) and x:
-            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if x[0] == "lam" and len(x) >= 3:              # 外の関数の仮引数(最上位の名前を隠す物も)を数える
+                sc = sc | {p_[1] for p_ in (x[1] or []) if isinstance(p_, tuple) and len(p_) > 1 and isinstance(p_[1], str)}
+            y = tuple(rw(z, sc) if isinstance(z, (tuple, list)) else z for z in x)
             if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
                 h = y[1][0]
                 while isinstance(h, tuple) and h[:1] == ("block",) and len(h) == 2: h = h[1]
                 if h[:1] == ("lam",) and len(h) == 3 and all(isinstance(p_, tuple) and p_[:1] == ("name",) and len(p_) == 3 and p_[2] is None for p_ in h[1]):
                     ps = {p_[1] for p_ in h[1]}; acc = set(); ids(h[2], acc)
-                    if acc <= (ps | top | {"__"}):
+                    if acc <= (ps | top | {"__"}) and not ((acc - ps) & sc):      # 外の仮引数が隠す最上位の名前(`mk : inc ? [x ? inc + x] 5` の inc)を使う時は持ち上げない
                         cnt[0] += 1; nm = "_lam%d_" % cnt[0]
                         out.append(("def", nm, h))
                         return ("seq", [("id", nm)] + list(y[1][1:])) + y[2:]
             return y
-        if isinstance(x, list): return [rw(z) for z in x]
+        if isinstance(x, list): return [rw(z, sc) for z in x]
         return x
     body = [rw(n) for n in nodes]
     return out + body
@@ -17533,9 +17535,16 @@ def drop_fn_factors(nodes):
             sc2 = sc | pn(x[1])
             return (x[0], x[1]) + tuple(walk(y, sc2) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "addr": return x
-        if x[0] == "seq" and len(x) >= 2 and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("prod",):
-            h = unb(x[1][0])
-            return ("seq", [("block", ("prod", [walk(y, sc) for y in h[1]]) + tuple(h[2:]))] + [walk(y, sc) for y in x[1][1:]]) + tuple(x[2:])
+        if x[0] == "def" and len(x) == 3 and isinstance(x[1], str) and isinstance(unb(x[2]), tuple) and unb(x[2])[:1] == ("prod",) and any(isfn(y, sc) for y in unb(x[2])[1]):
+            return x                                   # 定義の右辺は評価する所でない: 関数の辺は関数のまま(`w : inc , (3 < 2)` の w は inc。V4 の 2)
+        if x[0] == "seq" and len(x) >= 2 and isinstance(x[1], list) and x[1] and (unb(x[1][0])[:1] == ("prod",) or unb(x[1][0])[:1] == ("bin",) and len(unb(x[1][0])) == 4 and unb(x[1][0])[1] in ("|", ";", "&")):
+            # 適用の頭の鎖(`(inc | ((3 < 2) , double)) 5`)は、中の括りの `,`・`|`・`;`・`&` も鎖の一部(V4・V7 で読む。strict_lower の head_chain_)。中の積の関数の因子は消さない
+            def hw(y):
+                u = unb(y)
+                if isinstance(u, tuple) and u[:1] == ("prod",) and len(u) >= 2 and isinstance(u[1], list): return ("block", ("prod", [hw(z) for z in u[1]]) + tuple(u[2:]))
+                if isinstance(u, tuple) and u[:1] == ("bin",) and len(u) == 4 and u[1] in ("|", ";", "&"): return ("block", ("bin", u[1], hw(u[2]), hw(u[3])))
+                return walk(y, sc)
+            return ("seq", [hw(x[1][0])] + [walk(y, sc) for y in x[1][1:]]) + tuple(x[2:])
         if x[0] == "prod" and len(x) >= 2 and isinstance(x[1], list) and len(x) == 2 and any(isfn(y, sc) for y in x[1]):
             keep = [walk(y, sc) for y in x[1] if not isfn(y, sc)]
             if not keep: return UNIT_
@@ -18181,6 +18190,82 @@ def strict_lower(nodes, comp_only=False):
         y = unb(x)
         if isinstance(y, tuple) and y and y[0] == "seq" and compose(y[1]) == ("open",) and all(lit_only(a) or (unb(a)[0] == "id") for a in y[1]): return UNIT_NODE     # 閉じきらない合成は関数(根・値の所では `!_`)
         return x
+    def pure_(x, seen=None):
+        """書き込み(`#`)を含まない式(呼ぶ関数の本体も)。2 度評価してよい"""
+        seen = set() if seen is None else seen
+        if isinstance(x, list): return all(pure_(z, seen) for z in x)
+        if not isinstance(x, tuple) or not x: return True
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#": return False
+        if x[0] == "id" and len(x) == 2 and x[1] in bodies_ and x[1] not in seen:
+            seen.add(x[1])
+            if not pure_(bodies_[x[1]][2], seen): return False
+        return all(pure_(z, seen) for z in x[1:] if isinstance(z, (tuple, list)))
+    def hred_(x, fl):
+        """適用の頭に置いた `,`・`|`・`;`・`&` の鎖を V4・V7 で読む: ("F", 関数)・("U",)・("V", 値の式。実行時に `!_` もある)・
+        ("MF", 値の式 v, 関数 f)(v が `!_` でなければ v、`!_` なら f)。読めなければ None。関数の辺に出会えば fl[0] = True"""
+        x = unb(x)
+        if not isinstance(x, tuple) or not x: return None
+        if edge_kind(x) == "f" and not (x[0] in ("prod", "bin")): fl[0] = True; return ("F", surv(x))
+        if x[0] == "seq" and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity and isinstance(arity[unb(x[1][0])[1]], int) \
+                and 0 < len(x[1]) - 1 < arity[unb(x[1][0])[1]] and all(lit_only(a) and not const_unit(a) for a in x[1][1:]):
+            fl[0] = True; return ("F", x)                          # 口の残る適用(`add 1`)も丸ごとの関数
+        if const_unit(x) or x == ("id", "__"): return ("U",)
+        if x[0] == "seq" and x[1] and all(is_id(z) for z in x[1]): fl[0] = True; return ("F", HOLE_NODE)      # id の並び(`i i`)も丸ごとの関数(恒等射)
+        if x[0] == "prod" and isinstance(x[1], list):
+            rs = [hred_(e, fl) for e in x[1]]
+            if any(r is None for r in rs): return None
+            rs = [r for r in rs if r[0] != "U"]                    # V4 の 1: `!_` の辺は消える
+            if not rs: return ("U",)
+            if len(rs) == 1: return rs[0]                          # V4 の 2
+            fs = [r for r in rs if r[0] == "F"]; vs = [r for r in rs if r[0] == "V"]; ms = [r for r in rs if r[0] == "MF"]
+            if ms:
+                if len(ms) == 1 and not vs and fs: return ("V", ms[0][1])      # v があれば関数は一斉に `!_`、無ければ関数が 2 つ以上で `!_`
+                return None
+            if not vs: return ("U",)                               # V4 の 3: 2 つ以上の関数は一斉に `!_`
+            if len(vs) == 1: return ("MF", vs[0][1], fs[0][1]) if len(fs) == 1 else vs[0]
+            if fs: return None
+            return ("V", ("prod", [v[1] for v in vs]) + tuple(x[2:]))
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";", "&"):
+            L, R = hred_(x[2], fl), hred_(x[3], fl)
+            if L is None or R is None: return None
+            op = x[1]
+            if op == "&":
+                if L[0] in ("U", "F") or R[0] in ("U", "F"): return ("U",)      # 左が `!_`・丸ごとの関数、右が `!_`・丸ごとの関数(値の所の関数は `!_`)
+                if L[0] == "V" and R[0] == "V": return ("V", ("bin", "&", L[1], R[1]))
+                if L[0] == "MF" and R[0] == "V": return ("V", ("bin", "&", L[1], R[1]))
+                return None
+            if L[0] == "U": return R
+            if R[0] == "U": return L
+            if L[0] == "F" and R[0] == "F": return ("U",)
+            if L[0] == "F" and R[0] == "V": return ("MF", R[1], L[1])
+            if L[0] == "V" and R[0] == "F": return ("MF", L[1], R[1])
+            if L[0] == "V" and R[0] == "V": return ("V", ("bin", op, L[1], R[1]))
+            if L[0] == "F" and R[0] == "MF": return ("V", R[1])
+            if L[0] == "MF" and R[0] == "F": return ("V", L[1])
+            return None
+        if fnish(x) or _node_kinds(x) & {"lam", "addr", "faddr", "sec"}: return None      # 関数の番地・点なしの節などは、前からの読みに任せる
+        return ("V", x)
+    def head_chain_(items):
+        """`(inc | lz n) 5` のように、適用の頭が関数の辺を含む鎖なら、V4・V7 の読みで並びを直す(直せなければ断る)。関数の辺が無ければ None"""
+        h = unb(items[0])
+        if not (isinstance(h, tuple) and h and (h[0] == "prod" or h[0] == "bin" and len(h) == 4 and h[1] in ("|", ";", "&"))): return None
+        fl = [False]
+        r = hred_(h, fl)
+        if not fl[0]: return None
+        if r is None:
+            def rt_(y):                                   # 鎖の葉に、字面でない値(呼び・仮引数・メモリの読み・比べ)がある
+                y = unb(y)
+                if isinstance(y, tuple) and y and (y[0] == "prod" or y[0] == "bin" and len(y) == 4 and y[1] in ("|", ";", "&")):
+                    return any(rt_(z) for z in (y[1] if y[0] == "prod" else y[2:]))
+                return not (lit_only(y) or edge_kind(y) is not None or fnish(y) or is_id(y) or _node_kinds(y) & {"lam", "addr", "faddr", "sec"})
+            if not rt_(h): return None                    # 字面と関数だけの鎖は、前からの読み(fn_chain ほか)に任せる
+            raise AsmError("適用の頭の `,`・`|`・`;`・`&` の鎖に関数の辺があり、値の辺が実行時に `!_` になりうる形のうち、読みを畳めない物はまだ出せません(V4・V7)")
+        args = list(items[1:])
+        if r[0] == "U": return args[0] if len(args) == 1 else ("seq", args)
+        if r[0] == "F": return ("seq", [r[1]] + args)
+        if r[0] == "V": return ("seq", [("block", r[1])] + args)
+        if not pure_(r[1]): raise AsmError("適用の頭の鎖で、`!_` かどうかで関数か値かが決まる辺が、書き込みを含む式です。まだ出せません(V4・V7)")
+        return ("cases", [(r[1], ("seq", [("block", r[1])] + args)), (None, ("seq", [r[2]] + args))])
     def low(n, head=False):
         if isinstance(n, list): return [low(x) for x in n]
         if not isinstance(n, tuple) or not n: return n
@@ -18191,6 +18276,8 @@ def strict_lower(nodes, comp_only=False):
                 if cp is not None and cp[0] == "closed": return cp[1]
                 return ("seq", items) + tuple(n[2:])
             return tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
+        if head and n[0] == "block" and len(n) == 2 and not (_node_kinds(n[1]) & {"lam", "addr", "faddr", "sec"}):      # 括った頭(`(inc | lz n) 5`)も適用の頭: 値の所の読み(関数の辺を消す vchain)を当てない
+            return ("block", low(n[1], True))
         if n[0] == "bin" and len(n) == 4 and n[1] in ("|", "&"):
             def nz_(y):                                # `!_` にならない項: 数の字面・番地が字面のメモリの読み・その符号の反転
                 while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
@@ -18266,6 +18353,9 @@ def strict_lower(nodes, comp_only=False):
             return (n[0], m)
         if n[0] == "cases":
             return (n[0], [(None if c is None else unitize(low(c)), unitize(low(v))) for c, v in n[1]]) + tuple(n[2:])
+        if n[0] == "seq" and len(n[1]) >= 2:
+            hc_ = head_chain_(list(n[1]))
+            if hc_ is not None: return low(hc_)
         if n[0] == "seq":
             sp_ = fsplit_(list(n[1])) or vsplit_(list(n[1]))
             if sp_ is not None:                        # 値の並びの項の呼びの実引数が実行時に `!_` になりうる: 値なら書いたとおり、`!_` なら外して口の残った呼びが後ろを取る(alpha1 R83・V3)
@@ -18286,6 +18376,9 @@ def strict_lower(nodes, comp_only=False):
             n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
             items = [low(x, i == 0) for i, x in enumerate(n[1])]
             while len(items) >= 2 and const_unit(items[0]): items = items[1:]      # V3: 頭の `!_` は消える(`(3 < 2) 3` は 3)
+            if len(items) >= 2 and unb(items[0])[:1] in (("lit",), ("input",)) and any(unb(x) == ("id", "__") or const_unit(x) for x in items[1:]):
+                items = [items[0]] + [x for x in items[1:] if not (unb(x) == ("id", "__") or const_unit(x))]      # V3: 値の並びの字面の `!_`(定義の無い名前も、R21)は消える(`2 nope` は 2)
+                if len(items) == 1: return items[0]
             cp = compose(items)
             if cp is not None and cp[0] == "closed": return cp[1]                  # R47 の2: `inc dbl 3` は dbl (inc 3)
             if items:

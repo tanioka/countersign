@@ -2178,3 +2178,41 @@ lz03§0x10000 # 7⏎v0 + 1⏎0x10000 # 9⏎v0 : (@0x10000)⏎v0
 lz04§0x10000 # 7⏎f : x ? x + v1⏎(f 1) (f 2)⏎v0 : (@0x10000)⏎v1 : v0 * 2⏎v1
 lz05§0x10000 # 7⏎f : x ? x + v0⏎g : n ?⏎⇥n < 1 : 0⏎⇥(f n) + (g (n - 1))⏎⏎g 3⏎0x10000 # 1⏎v0 : (@0x10000)⏎v0
 lz06§0x10000 # 7⏎f : x ? x + v0⏎g : n ?⏎⇥n < 1 : 0⏎⇥(f n) + (g (n - 1))⏎⏎g 3⏎0x10000 # 1⏎v0 : (@0x10000)⏎g 1
+hc01§0x10000 # 3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎(inc | (lz (@0x10000))) 5
+hc02§0x10000 # 3⏎inc : x ? x + 1⏎(inc | ((@0x10000) < 0)) 5
+hc03§0x10000 # 3⏎inc : x ? x + 1⏎t : n ? (inc | (n < 0)) 5⏎t (@0x10000)
+hc04§0x10000 # 3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (inc | lz n) 5⏎t (@0x10000)
+hc05§inc : x ? x + 1⏎lz : n ? n < 0⏎(inc | lz 3) 5
+hc06§inc : x ? x + 1⏎(inc | (3 < 2)) 5
+hc07§inc : x ? x + 1⏎(inc | nope) 5
+hc08§0x10000 # -1⏎lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (inc | lz n) 5⏎t (@0x10000)
+hc09§0x10000 # -1⏎lz : n ? n < 0⏎inc : x ? x + 1⏎(inc | (lz (@0x10000))) 5
+hc10§0x10000 # -1⏎inc : x ? x + 1⏎t : n ? (inc | (n < 0)) 5⏎t (@0x10000)
+hc11§0x10000 # 3⏎inc : x ? x + 1⏎double : x ? x * 2⏎t : y ? (y > 0 & inc | double) 5⏎t (@0x10000)
+hc12§inc : x ? x + 1⏎add : x y ? x + y⏎(add 1 , inc) 5
+hc13§inc : x ? x + 1⏎add : x y ? x + y⏎(inc ; add 1) 5
+hc14§0x10000 # 3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎double : x ? x * 2⏎(double | ((3 < 2) , lz (@0x10000))) 5
+hc15§0x10000 # -3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎double : x ? x * 2⏎(double | ((3 < 2) , lz (@0x10000))) 5
+hc16§0x10000 # 3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎(inc , lz (@0x10000) , lz (@0x10000)) 5
+hc17§0x10000 # -3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎(inc , lz (@0x10000) , lz (@0x10000)) 5
+hc18§0x10000 # 3⏎lz : n ? n < 0⏎inc : x ? x + 1⏎(inc ; (lz (@0x10000) , lz (@0x10000))) 5
+hc19§inc : x ? x + 1⏎w : inc , (1 / 0)⏎w 5
+hc20§inc : x ? x + 1⏎double : x ? x * 2⏎x : inc , (3 < 2)⏎(x ; double) 5
+hc21§inc : x ? x + 1⏎w : inc , (3 < 2) , (3 < 2)⏎w 5
+hc22§inc : x ? x + 1⏎w : inc , 3⏎w
+hc23§inc : x ? x + 1⏎double : x ? x * 2⏎w : inc , double⏎w 5
+hc24§inc : x ? x + 1⏎inc 1 , 2 (nope)
+hc25§inc : x ? x + 1⏎inc 1 , 2 (3 < 2)
+hc26§inc : x ? x + 1⏎inc 1 , 2
+hc27§mk : inc ? [x ? inc + x] 5⏎mk 10
+hc28§2 (nope)
+hc29§inc : x ? x + 1⏎mk : inc ? [x ? inc + x] 5⏎mk 10
+hc30§mk : inc ? [x ? inc + x] 5⏎mk 10
+hc31§inc : x ? x + 1⏎mk : y ? [x ? y + x] 5⏎mk 10
+hc32§inc : x ? x + 1⏎mk : inc ? inc + 5⏎mk 10
+hc40§inc : x ? x + 1⏎double : x ? x * 2⏎(inc | ((3 < 2) , double)) 5
+hc41§inc : x ? x + 1⏎double : x ? x * 2⏎(double ; ((3 < 2) , inc)) 5
+hc42§lz : n ? n < 0⏎inc : x ? x + 1⏎double : x ? x * 2⏎t : n ? (double | ((3 < 2) , lz n)) 5⏎t 3
+hc43§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (lz n , (inc , lz n)) 5⏎t 3
+hc44§inc : x ? x + 1⏎add : x y ? x + y⏎(inc ; add 1) 5
+hc45§inc : x ? x + 1⏎i : _⏎(i i , inc) 5
