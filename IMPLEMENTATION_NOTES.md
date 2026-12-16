@@ -4370,3 +4370,8 @@ ring-of-signs/signet-ring の `test_laws_1113.json`・`test_laws_1117.json`(源 
 
 ### signet-ring の見本の取り込み(2026-12-16)
 signet-ring/samples にあってこちらに無かった 7 本のうち、life・lt・morse_led・rot13・se・sort_viz の 6 本を取り込み、`--asm --strict --charset=utf32 --target=linux` で出せることを test_asm_strict.py で守る。`mt.sn`(morse_led の別版)は文字列を値として返す形があり、コンパイラは断る(「リスト・文字列・文字を値として使う形」)ので、取り込まない。見本の `std.sn` ほかは、こちらの版(strict の V10 を避けた形)のまま。
+
+### alpha1 の試験(約 18000 本)との突き合わせの道具(2026-12-16)
+設計者の alpha1 には、答え付きの試験(`alpha1/javascript/test/interpret.test.js`、重ねを除いて約 18179 本)がある。alpha1 が最上位の拠り所なので、こちらの strict の評価器とコンパイラをこれに当てるのがいちばん確かな食い違い探しになる。signet-ring の `tools/alpha1_cmp.py` と同じやり方を、こちらの道具にした。
+- `tools/alpha1_dump.mjs`: 試験が走らせる全部のソースと答えを JSON 行に書き出す(peggy が要る: `cd alpha1/javascript && npm install`、そのあと `node tools/alpha1_dump.mjs <Sign のリポジトリ> alpha1_cases.jsonl`)。この作業場は npm の取得ができないので、書き出しはまだ走らせていない(利用者の環境で走らせてもらう)。
+- `spec_track_alpha1.py`: その JSON 行を `interp`(strict の評価器)か `asm`(`--asm --strict`)に当て、一致・断り・食い違い・壊れを数える(`-v` で一覧)。小さな手書きの JSON 行で動くことは確かめた。
