@@ -1815,9 +1815,9 @@ rz03: strict=[[3], [3]]   default=[[3], [3]]   sasm=ASMERR t.sn: 出せません
 rz04: strict=!_           default=!_           sasm=!_            
 rz05: strict=3            default=3            sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
 rz06: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
-rz07: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+rz07: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
 rz08: strict=[1, 3, 1, 3] default=[1, 3, 1, 3] sasm=[1, 3, 1, 3]  
-rz09: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+rz09: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=[2, 3, 2, 3]  
 rz10: strict=[[2], [3]]   default=[[2], [3]]   sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`/` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
 rz11: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
 rz12: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
@@ -2127,3 +2127,15 @@ fd13: strict=5            default=5            sasm=5
 fd14: strict=-6           default=-6           sasm=-6            
 fd20: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 関数 dbl を値として使う形(部分適用・関数値)はまだ出せません   <<<
 fd21: strict=5            default=5            sasm=5             
+bl01: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
+bl02: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=[2, 3, 2, 3]  
+bl03: strict=[5, 3, 5, 3] default=[5, 3, 5, 3] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`*` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
+bl04: strict=3            default=3            sasm=3             
+bl05: strict=!_           default=!_           sasm=!_            
+bl06: strict=12           default=12           sasm=12            
+bl07: strict=6            default=6            sasm=6             
+bl08: strict=1            default=1            sasm=1             
+bl09: strict=2            default=2            sasm=2             
+bl10: strict=6            default=[9223372036854775808, 3, 9223372036854775808, 3] sasm=6             
+bl11: strict=[10, 3, 10, 3] default=[10, 3, 10, 3] sasm=[10, 3, 10, 3]
+bl12: strict=1            default=1            sasm=1             
