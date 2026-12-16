@@ -72,5 +72,17 @@ for opt in (["--strict"], ["--strict", "--no-sir"], []):
         check("知らせの行: %s %s" % (name, opt), ok and a.strip().splitlines()[-1] == last, "%r %r" % (got, a[-160:]))
 a, text = asm_run(DEEP + "s 400000\n", limit=400_000_000)
 check("位置の分からない木では行番号を出さない", "(line" not in a and "[line" not in a and "resource-depth" in a, a[:300])
+# --work-limit=N(V10・V11): 計算の量の上限。付けなければ数えない
+W = "up : x ?\n\tup (x + 1)\n\ncnt : n ?\n\tn = 0 : 0\n\tcnt (n - 1)\n\nsm : n ?\n\tn < 1 : 0\n\tn + (sm (n - 1))\n\nev : n ?\n\tn = 0 : 0\n\tod (n - 1)\n\nod : n ?\n\tn = 0 : 1\n\tev (n - 1)\n\n"
+for opt in (["--strict"], ["--strict", "--no-sir"], []):
+    for src, last, told in (("up 0", "__", 1), ("(up 0) | 3", "__", 1), ("3 | (up 0)", "3", 0), ("up 0\n0x100 # 5\n@0x100", "5", 1), ("cnt 900", "0", 0), ("cnt 1100", "__", 1), ("sm 900", "405450", 0), ("sm 1100", "__", 1),
+                            ("ev 600", "0", 0), ("ev 1200", "__", 1), ("v : up 0\nv | 3", "__", 2), ("v : up 0\n5 | v", "5", 1), ("(cnt 700) + (cnt 700)", "__", 1), ("0x100 # (cnt 700)\ncnt 700", "0", 0)):
+        a = cli(W + src + "\n", "--work-limit=1000", *opt)
+        check("--work-limit %r %s" % (src, opt), a.strip().splitlines()[-1] == last and a.count("resource-work") == told and "resource-depth" not in a, a[-200:])
+a = cli(DEEP + "v : s 400000\nv | 3\n", "--strict", "--work-limit")
+check("--work-limit があっても、深さの打ち切りは深さの知らせ", a.count("resource-depth") == 2 and "resource-work" not in a and a.strip().endswith("__"), a[-300:])
+a = cli(W + "cnt 5\n", "--strict"); check("付けなければ前のまま", a.strip() == "0", a[-100:])
+for o in ("--work-limit=0", "--work-limit=x", "--work-limit=-3"): check("N の誤り " + o, cli("3\n", o).startswith("出せない エラー: --work-limit"), o)
+check("--par とは併せられない", cli(W + "cnt 5\n", "--work-limit=9", "--par=2").startswith("出せない") and "--par" in cli(W + "cnt 5\n", "--work-limit=9", "--par=2"), "")
 print("全部 ok" if not FAIL else "失敗 %d 件: %s" % (len(FAIL), ", ".join(FAIL)))
 sys.exit(1 if FAIL else 0)
