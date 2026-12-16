@@ -7529,11 +7529,15 @@ def strict_rewrite(tree):
         if not isinstance(n, tuple) or not n: return None
         k = n[0]
         if k == "seq": return seq_ty(n, params)
-        if k == "lit": return "A" if len(n) > 2 and n[2] == "Address" else ("I" if isinstance(n[1], int) and not isinstance(n[1], bool) and len(n) == 2 else None)
+        if k == "lit": return "A" if len(n) > 2 and n[2] == "Address" else ("I" if isinstance(n[1], int) and not isinstance(n[1], bool) and (len(n) == 2 or n[2] == "UInt") else None)
         if k == "id": return atype_env.get(n[1]) if n[1] not in params else None
         if k == "addr" and isinstance(unwrap(n[1]), tuple) and unwrap(n[1])[0] == "id" and unwrap(n[1])[1] not in params:      # `$f`: 関数の番地は "F"、値の名前への `$` は単位 "U"(R99。dollar-non-function)
             nm_ = unwrap(n[1])[1]
             return "F" if nm_ in funcs else ("U" if nm_ in atype_env or nm_ in valnames else None)
+        if k == "addr" and "24" not in off and isinstance(unwrap(n[1]), tuple):                  # 24. `$5`・`$$inc` は R99 の `!_`(関数でない物への `$`)。番地の算術はこの `!_` を吸う(`$5 + 0x10`・`$$inc + 1` は `!_`)
+            u_ = unwrap(n[1])
+            if u_[0] == "lit" and len(u_) == 2: return "U"
+            if u_[0] == "addr" and aty(u_, params) == "F": return "X"
         if k == "neg" or (k == "post" and n[1] == "!"):
             x = aty(n[1] if k == "neg" else n[2], params)
             return "X" if x in ("A", "X", "F") else ("I" if x == "I" and k == "neg" else None)
@@ -7570,7 +7574,7 @@ def strict_rewrite(tree):
             if not isinstance(x, tuple) or not x: continue
             if x[0] == "seq" and isinstance(x[1], list) and x[1] and isinstance(x[1][0], tuple) and x[1][0][:1] == ("id",) and x[1][0][1] in funcx:      # 答えが運ばれた !_ の関数の呼び(効果は無い)
                 stack.extend(y for y in x[1][1:] if isinstance(y, tuple)); continue
-            if x[0] in ("seq", "lam") or (x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@")) or x[0] == "input" or (x[0] == "addr" and not (isinstance(x[1], tuple) and x[1][:1] == ("id",))): return False
+            if x[0] in ("seq", "lam") or (x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@")) or x[0] == "input" or (x[0] == "addr" and not (isinstance(x[1], tuple) and x[1][:1] == ("id",)) and not ("24" not in off and aty(x, set()) in ("U", "X"))): return False
             for y in x[1:]:
                 if isinstance(y, tuple): stack.append(y)
                 elif isinstance(y, list): stack.extend(z for z in y if isinstance(z, tuple))
@@ -7649,6 +7653,10 @@ def strict_rewrite(tree):
             if (tl_ == "A" and tr2_ is None and maybe_void(n[3])) or (tr2_ == "A" and tl_ is None and maybe_void(n[2])):
                 l_, r_ = tr(n[2], params), tr(n[3], params)
                 return ("bin", "&", l_, ("bin", "&", r_, ("bin", n[1], l_, r_)))
+        if "24" not in off and k == "seq" and len(n[1]) == 2 and isinstance(n[1][0], tuple) and n[1][0][0] == "sec" and len(n[1][0]) >= 5 and n[1][0][2] in ARITH and n[1][0][3] is not None and not n[1][0][4] \
+                and n[1][0][1] in ("right", "left") and aty(n[1][1], params) in ("A", "F", "U", "X") and pure_(n[1][1]) \
+                and (aty(n[1][1], params) != "A" or aty(("bin", n[1][0][2], n[1][1], n[1][0][3]) if n[1][0][1] == "right" else ("bin", n[1][0][2], n[1][0][3], n[1][1]), params) in ("X", "U")):                  # 24. 算術の区間を番地(や関数の番地・値への `$`)に当てた形は `!_`
+            return ("id", "__")                                                       # 番地(`!_` の番地も)に当てた算術の区間は `!_`(`[+ 1] $vs`・`[+ 1] $5`・`[+ 0x10] 0x20`)
         if "14" not in off and k == "seq" and len(n[1]) == 3 and isinstance(n[1][0], tuple) and n[1][0][0] == "sec" and len(n[1][0]) >= 5 \
                 and n[1][0][1] == "fold" and n[1][0][2] in ARITH and n[1][0][3] is None and not n[1][0][4] and "A" in (aty(n[1][1], params), aty(n[1][2], params)):
             return tr(("bin", n[1][0][2], n[1][1], n[1][2]), params)                                           # `[+] a b` は `a + b`(番地が絡む時だけ。上の規則に載せる)
