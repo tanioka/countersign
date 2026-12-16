@@ -84,5 +84,15 @@ check("--work-limit があっても、深さの打ち切りは深さの知らせ
 a = cli(W + "cnt 5\n", "--strict"); check("付けなければ前のまま", a.strip() == "0", a[-100:])
 for o in ("--work-limit=0", "--work-limit=x", "--work-limit=-3"): check("N の誤り " + o, cli("3\n", o).startswith("出せない エラー: --work-limit"), o)
 check("--par とは併せられない", cli(W + "cnt 5\n", "--work-limit=9", "--par=2").startswith("出せない") and "--par" in cli(W + "cnt 5\n", "--work-limit=9", "--par=2"), "")
+# 打ち切りの要る行が 1 つも無くても、数える命令の置き場と飛び先が出ていること(疑似機械は読まない名前を見逃すので、.s の字面で見る)
+import re
+for opt in (["--strict", "--no-sir"], ["--strict"], []):
+    for src in ("3 | (up 0)", "up 0", "3"):
+        open("/tmp/_wl.sn", "w", encoding="utf-8").write(W + src + "\n")
+        import sign_asm, contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): sign_asm.main(["/tmp/_wl.sn", "--target=linux", "--work-limit=1000", "-o", "/tmp/_wl.s", *opt])
+        t = open("/tmp/_wl.s", encoding="utf-8").read()
+        lost = sorted(n for n in set(re.findall(r"(?<![\w.])_sign_\w+", re.sub(r"//.*", "", t))) if not re.search(r"(?m)^\s*%s:|\.(?:comm|lcomm|set|equ)\s+%s\b" % (n, n), t))
+        check("指す名前がすべて出ている: %r %s" % (src, opt), not lost, lost)
 print("全部 ok" if not FAIL else "失敗 %d 件: %s" % (len(FAIL), ", ".join(FAIL)))
 sys.exit(1 if FAIL else 0)
