@@ -7199,7 +7199,7 @@ def generate(nodes, target="bare", *a, **k):
     finally: ROWPOS[0] = None                              # 位置の表は、読んだ木 1 つの分だけ(別の木の生成に古い行を出さない)
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
-    deep = "_sign_deep" in text or "_sign_stack_limit" in text or ".Ltrap_cut" in text or "_sign_row_mark" in text
+    deep = "_sign_deep" in text or "_sign_stack_limit" in text or ".Ltrap_cut" in text or "_sign_row_mark" in text or "_sign_work_left" in text      # 打ち切りの要る行が無くても、数える命令があれば置き場と飛び先が要る
     code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
             "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
