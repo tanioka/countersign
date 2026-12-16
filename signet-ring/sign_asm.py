@@ -15092,9 +15092,20 @@ def pre_lower(nodes, layer=None):
             return any(unb(y)[0] == "seq" and unb(y)[1] and unb(unb(y)[1][0])[0] == "id" and unb(unb(y)[1][0])[1] in fnames for y in u[1]) \
                 or any(isinstance(y, tuple) and y and y[0] == "block" and builds_expr(unb(y)) for y in u[1])     # 括った並びの中で組み立てる(`(5 (f 1)) 9`): 外側ごと包む
         return False
+    def chainh_(y):
+        y = unb(y)
+        return isinstance(y, tuple) and y and (y[0] == "prod" or y[0] == "bin" and len(y) == 4 and y[1] in ("|", ";", "&"))
+    def hwrap_(y):                                     # 適用の頭の鎖(`(inc | (lz 3 , (_ | lz 3))) 5`): 中の積も鎖の一部(V4・V7)なので包まない
+        u = unb(y)
+        if isinstance(u, tuple) and u[:1] == ("prod",) and isinstance(u[1], list): return ("block", ("prod", [hwrap_(z) for z in u[1]]) + tuple(u[2:]))
+        if isinstance(u, tuple) and u[:1] == ("bin",) and len(u) == 4 and u[1] in ("|", ";", "&"): return ("block", ("bin", u[1], hwrap_(u[2]), hwrap_(u[3])))
+        if isinstance(u, tuple) and u[:1] == ("seq",) and isinstance(u[1], list): return ("seq", [wrap(z) for z in u[1]]) + tuple(u[2:])      # 鎖の葉の並び(`(lz 5) double`)そのものは包まない
+        return wrap(y)
     def wrap(x):
         if isinstance(x, list): return [wrap(y) for y in x]
         if not isinstance(x, tuple) or not x or x[0] == "lam": return x
+        if x[0] == "seq" and len(x) >= 2 and isinstance(x[1], list) and len(x[1]) >= 2 and chainh_(x[1][0]):
+            return ("seq", [hwrap_(x[1][0])] + [wrap(y) for y in x[1][1:]]) + tuple(x[2:])
         u = unb(x)
         if builds_expr(u):
             hk[0] += 1
@@ -18245,7 +18256,108 @@ def strict_lower(nodes, comp_only=False):
             return None
         if fnish(x) or _node_kinds(x) & {"lam", "addr", "faddr", "sec"}: return None      # 関数の番地・点なしの節などは、前からの読みに任せる
         return ("V", x)
+    def hleaves_(x, fl, out):
+        """頭の鎖の葉を分ける: ("F", 関数)・("U",)・("K", 値。`!_` にならない字面)・("M", 値。実行時に `!_` もある)。読めない葉があれば None"""
+        x = unb(x)
+        if not isinstance(x, tuple) or not x: return None
+        if x[0] == "prod" and isinstance(x[1], list):
+            cs = [hleaves_(e, fl, out) for e in x[1]]
+            return None if any(c is None for c in cs) else ("prod", cs)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";", "&"):
+            l, r = hleaves_(x[2], fl, out), hleaves_(x[3], fl, out)
+            return None if l is None or r is None else ("op", x[1], l, r)
+        if is_id(x) or edge_kind(x) == "f": fl[0] = True; return ("F", surv(x) if not is_id(x) else HOLE_NODE)
+        if x[0] == "seq" and x[1] and all(is_id(z) for z in x[1]): fl[0] = True; return ("F", HOLE_NODE)
+        if x[0] == "seq" and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity and isinstance(arity[unb(x[1][0])[1]], int) \
+                and 0 < len(x[1]) - 1 < arity[unb(x[1][0])[1]] and all(lit_only(a) and not const_unit(a) for a in x[1][1:]):
+            fl[0] = True; return ("F", x)
+        if const_unit(x) or x == ("id", "__"): return ("U",)
+        if fnish(x) or _node_kinds(x) & {"lam", "addr", "faddr", "sec"}: return None
+        if x[0] == "seq" and any(edge_kind(z) == "f" or is_id(z) for z in x[1][1:]) and not (unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity): return None      # 値の後ろの関数(`(lz 5) double`: 頭が `!_` なら関数)
+        if lit_only(x): return ("K", x)
+        k_ = repr(x)
+        if k_ not in out: out[k_] = x
+        return ("M", k_)
+    def hsolve_(t, asg):
+        """葉の `!_` かどうかを決めた鎖を V4・V7 で読む: ("F", f)・("U",)・("V", 値の式)"""
+        if t[0] == "F": return t
+        if t[0] == "U": return t
+        if t[0] == "K": return ("V", t[1])
+        if t[0] == "M": return ("V", asg[t[1]]) if asg[t[1]] is not None else ("U",)
+        if t[0] == "prod":
+            rs = [r for r in (hsolve_(c, asg) for c in t[1]) if r[0] != "U"]      # V4 の 1
+            if not rs: return ("U",)
+            if len(rs) == 1: return rs[0]                                       # V4 の 2
+            vs = [r[1] for r in rs if r[0] == "V"]                              # V4 の 3: 関数は一斉に `!_`
+            if not vs: return ("U",)
+            return ("V", vs[0]) if len(vs) == 1 else ("V", ("prod", vs))
+        op, L, R = t[1], hsolve_(t[2], asg), hsolve_(t[3], asg)
+        if op == "&":
+            if L[0] != "V": return ("U",)                                      # 左が `!_`・丸ごとの関数
+            return R if R[0] == "V" else ("U",)                                # 右に丸ごと残った関数は `!_`
+        if L[0] == "U": return R                                               # V7: `!_` の辺は単位で消える
+        if R[0] == "U": return L
+        if op == "|":
+            if L[0] == "V": return L                                           # 左が値なら左
+            return R if R[0] == "V" else ("U",)                                # 左が関数: 右が値なら右、右も関数なら `!_`
+        if L[0] == "V" and R[0] == "V": return ("U",)                          # `;`: 両方とも値なら `!_`
+        if L[0] == "F" and R[0] == "F": return ("U",)
+        return L if L[0] == "V" else R
+    def head_chain2_(h, args):
+        """頭の鎖を、実行時に `!_` になりうる葉(4 つまで、書き込みを含まない式)の組み合わせごとに読み、枝分かれにする。
+        関数の辺が無い・読めない葉がある時は None"""
+        fl, out = [False], {}
+        t = hleaves_(h, fl, out)
+        if not fl[0]: return None
+        if t is None: return "?"
+        if len(out) > 4: raise AsmError("適用の頭の `,`・`|`・`;`・`&` の鎖に、実行時に `!_` になりうる値の辺が 5 つ以上ある形はまだ出せません(V4・V7)")
+        if not all(pure_(x) for x in out.values()): raise AsmError("適用の頭の鎖で、`!_` かどうかで読みが変わる辺が、書き込みを含む式です。まだ出せません(V4・V7)")
+        keys = list(out)
+        def app0_(r): return r
+        def scal_(v):                                 # 1 つの数になる値(字面、本体が並び・積・器を作らない関数の呼び)
+            v = unb(v)
+            if lit_only(v): return True
+            if v[:1] == ("seq",) and v[1] and unb(v[1][0])[:1] == ("id",) and unb(v[1][0])[1] in bodies_ and len(v[1]) - 1 == arity.get(unb(v[1][0])[1]):
+                return not (_node_kinds(bodies_[unb(v[1][0])[1]][2]) & {"seq", "prod", "list", "struct", "lam", "nrow", "lift1", "addr", "sec"})
+            return False
+        def app_(r):
+            if r[0] == "V" and isinstance(r[1], tuple) and r[1][:1] == ("prod",) and all(scal_(v) for v in r[1][1]):
+                r = ("V", ("seq", [("block", v) for v in r[1][1]]))      # V4 の 4: 辺がどれも 1 つの値なら 1 次元(平らな並び)
+            if r[0] == "V" and isinstance(r[1], tuple) and r[1][:1] == ("prod",):
+                # 値の辺が 2 つ以上残る組み合わせ(`,` が残る入れ子の器)は、枝ごとに入れ子か平らかが変わるのでまだ出せない
+                raise AsmError("適用の頭の `,` の鎖で、値の辺が 2 つ以上残りうる形はまだ出せません(入れ子かどうかが実行時に変わる。V4)")
+            if r[0] == "U": return args[0] if len(args) == 1 else ("seq", list(args))
+            if r[0] == "F": return ("seq", [r[1]] + list(args))
+            return ("seq", [("block", r[1])] + list(args))
+        # 枝は入れ子にせず平らに並べる(入れ子の枝で答えの種類が混ざる形は出す側が揃えない): 「`!_` でない」と置く葉の組を、多い順に試す。
+        # 組 S の行に来た時、S を含むもっと大きい組の行は外れているので、S の外の葉は `!_`(S の葉が全部 `!_` でないから)
+        import itertools
+        rows, seen_ = [], set()
+        for m in range(len(keys), -1, -1):
+            for S in itertools.combinations(range(len(keys)), m):
+                asg = {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)}
+                r_ = app_(hsolve_(t, asg))
+                c_ = None
+                for i in S: c_ = out[keys[i]] if c_ is None else ("bin", "&", ("block", c_), ("block", out[keys[i]]))
+                rows.append((c_, r_))
+        if all(r == rows[-1][1] for _, r in rows): return rows[-1][1]
+        return ("cases", rows)
     def head_chain_(items):
+        h0_ = unb(items[0])
+        if isinstance(h0_, tuple) and h0_ and (h0_[0] == "prod" or h0_[0] == "bin" and len(h0_) == 4 and h0_[1] in ("|", ";", "&")):
+            r2_ = head_chain2_(h0_, list(items[1:]))
+            if r2_ == "?":                                # 読めない葉(値の後ろの関数・関数の番地ほか)がある
+                def rt_(y):                               # 鎖の葉に、字面でない値(呼び・仮引数・メモリの読み・比べ)がある
+                    y = unb(y)
+                    if isinstance(y, tuple) and y and (y[0] == "prod" or y[0] == "bin" and len(y) == 4 and y[1] in ("|", ";", "&")):
+                        return any(rt_(z) for z in (y[1] if y[0] == "prod" else y[2:]))
+                    if isinstance(y, tuple) and y[:1] == ("seq",): return any(rt_(z) for z in y[1])
+                    return not (lit_only(y) or edge_kind(y) is not None or fnish(y) or is_id(y) or _node_kinds(y) & {"lam", "addr", "faddr", "sec"})
+                if not rt_(h0_): return None              # 字面と関数だけの鎖は、前からの読み(fn_chain ほか)に任せる
+                raise AsmError("適用の頭の `,`・`|`・`;`・`&` の鎖に関数の辺があり、値の辺が実行時に `!_` になりうる形のうち、読みを畳めない物はまだ出せません(V4・V7)")
+            return r2_
+        return None
+    def head_chain1_(items):
         """`(inc | lz n) 5` のように、適用の頭が関数の辺を含む鎖なら、V4・V7 の読みで並びを直す(直せなければ断る)。関数の辺が無ければ None"""
         h = unb(items[0])
         if not (isinstance(h, tuple) and h and (h[0] == "prod" or h[0] == "bin" and len(h) == 4 and h[1] in ("|", ";", "&"))): return None

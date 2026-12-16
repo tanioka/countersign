@@ -2216,3 +2216,22 @@ hc42§lz : n ? n < 0⏎inc : x ? x + 1⏎double : x ? x * 2⏎t : n ? (double | 
 hc43§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (lz n , (inc , lz n)) 5⏎t 3
 hc44§inc : x ? x + 1⏎add : x y ? x + y⏎(inc ; add 1) 5
 hc45§inc : x ? x + 1⏎i : _⏎(i i , inc) 5
+hd01§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (inc , lz n , id n) 5⏎t 3
+hd02§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (inc , lz n , id n) 5⏎(t 3) ' 2
+hd03§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (inc , lz n , id n) 5⏎||(t 3)||
+hd04§id : n ? n⏎t : n ? (id n) 5⏎(t 3) ' 2
+hd05§lz : n ? n < 0⏎id : n ? n⏎t : n ?⏎⇥lz n : 7⏎⇥(id n) 5⏎⏎(t 3) ' 2
+hd06§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (lz n | (inc , id n)) 5⏎||(t 3)||
+hd07§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (lz n | (inc , id n)) 5⏎t 3
+hd08§lz : n ? n < 0⏎double : x ? x * 2⏎inc : x ? x + 1⏎((lz 5) double | inc) 3
+hd09§lz : n ? n < 0⏎i : _⏎inc : x ? x + 1⏎(inc | (lz 3 , (_ | lz 3))) 5
+hd10§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (inc | lz n) 5⏎||(t (0 - 3))||
+hd11§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (inc | lz n) 5⏎||(t 3)||
+hd12§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ?⏎⇥lz n : (lz n) 5⏎⇥id n : (id n) 5⏎⇥inc 5⏎⏎t 3
+hd13§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ?⏎⇥id n : (id n) 5⏎⇥inc 5⏎⏎t 3
+hd14§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ?⏎⇥lz n : 7 5⏎⇥id n : 3 5⏎⇥inc 5⏎⏎t 3
+hd15§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ?⏎⇥lz n : 7 5⏎⇥id n : 3 5⏎⇥inc 5⏎⏎||(t 3)||
+hd30§lz : n ? n < 0⏎id : n ? n⏎double : x ? x * 2⏎t : n ? (lz n , 5 , double) 5⏎t 3
+hd31§lz : n ? n < 0⏎id : n ? n⏎double : x ? x * 2⏎t : n ? (lz n , 5 , double) 5⏎t (0 - 3)
+hd32§lz : n ? n < 0⏎i : _⏎inc : x ? x + 1⏎t : n ? ((_ | lz n) ; (lz n ; (_ | lz n))) 5⏎t 3
+hd33§lz : n ? n < 0⏎id : n ? n⏎inc : x ? x + 1⏎t : n ? (7 | (inc , lz n)) 5⏎t 3
