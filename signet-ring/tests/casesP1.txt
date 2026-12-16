@@ -2290,3 +2290,11 @@ vq52§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y�
 vq53§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i i , inc , _⏎t 3
 vq54§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎lz : n ? n < 0⏎id : n ? n⏎i : _⏎t : n ? i i , _ , inc⏎t 3
 vq55§inc : x ? x + 1⏎double : x ? x * 2⏎d : x ? x * 10⏎add : x y ? x + y⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎pp : x ? x , x⏎i : _⏎i == 1
+bd01§inc : x ? x + 1⏎double : x ? x * 2⏎add : x y ? x + y⏎lo4 : n ? (n < 1 & 9) | (inc , double , (add 1 | lo4 (n - 1)))⏎lo4 0
+bd02§inc : x ? x + 1⏎lk : n ? (n < 1 | inc | lk (n - 1))⏎lk 0
+bd03§id : n ? n⏎inc : x ? x + 1⏎t : n ? inc | (7 ; id n)⏎t 3
+bd04§id : n ? n⏎inc : x ? x + 1⏎t : n ? inc | (id n ; id n)⏎t 3
+bd05§id : n ? n⏎inc : x ? x + 1⏎t : n ? id n ; (inc | 7)⏎t 3
+bd06§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (lz n | inc) 5⏎t 3
+bd07§lz : n ? n < 0⏎inc : x ? x + 1⏎t : n ? (lz n | inc) 5⏎t (0 - 3)
+bd08§lz : n ? n < 0⏎inc : x ? x + 1⏎lz5 : n ? n < 0⏎t : n ? (inc | lz n) (lz5 n)⏎t 3
