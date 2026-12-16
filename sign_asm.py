@@ -7338,7 +7338,7 @@ def strict_divergences(tree):
       5. 順序の比べの畳み `[>]`・`[<]`・`[>=]`・`[<=]`(strict は偽でも右の数を返す)。実引数が 2 つ以上で字面の整数・名前だけの形は strict_rewrite が最大・最小に書き直すので断らない(`_fold_minmax`)。器 1 個の畳み `[>] xs`・計算を含む実引数・名前に束ねた `[>]` は断る
       6. 計算で `!_` になりうる実引数を持つ、関数の呼び(strict は実引数が消えて関数が余る。asm は呼び全体が `!_`)。木の段ではなく、コード生成の終わり(`Program.strict_call_check`)で、末尾の位置・余った関数を返しうる関数の不動点・範囲内の証明を使って調べる(`StrictRefusal`)
     戻り値: [(番号, 説明, 式の綴り)]"""
-    import sign_interp as SI
+    import sign_interp as SI, sign_norm
     found = []; handled = set()
     funcs = {n[1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[2], tuple) and n[2][0] == "lam"}
     vals = {n[1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and not (isinstance(n[2], tuple) and n[2][0] == "lam")}
@@ -7413,7 +7413,7 @@ def strict_divergences(tree):
             for i, (cond, expr) in enumerate(rows):
                 if cond is not None and isinstance(cond, tuple) and cond[0] == "id":
                     found.append((4, "行の左が名前だけ `%s : …`(strict は条件の行、既定は局所の定義。R128)" % cond[1], src(cond) + " : " + src(expr)))
-                if i < len(rows) - 1 and cond is not None and maybe_void(expr):
+                if i < len(rows) - 1 and cond is not None and maybe_void(expr) and repr(n) not in sign_norm.SURE:
                     found.append((3, "最後でない行の値が `!_` になりうる(strict は消えて次の行へ進み、既定は `!_` を返して止まる。R128)", src(cond) + " : " + src(expr)))
         for y in n[1:]:
             if isinstance(y, tuple): walk(y, params)
@@ -7683,6 +7683,9 @@ def id_edges(tree, holes, unwrap, src, rest):
                 es2 = [es[0]] + [e for e in es[1:] if unwrap(e) == UNIT_ or kind(e, ps) != "u"]
                 if head or len(es2) - 1 >= arity[h_[1]]: es = es2     # 口が残って頭にも立たない呼びは、今までどおり `!_` の実引数で出す(答えは同じ `!_`)
             while len(es) >= 2 and kind(es[-1], ps) == "f" and kind(("seq", es[:-1]) if len(es) > 2 else es[0], ps) == "v": es = es[:-1]      # 値の後ろの関数は余って消える(`(4 | 3) inc` は 4。逆適用は廃止、R47・R48)
+            if len(es) >= 2 and kind(es[-1], ps) == "f" and isinstance(unwrap(es[0]), tuple) and kind(es[0], ps) in ("m", "?") and unwrap(es[0])[0] in ("seq", "cmp", "bin") \
+                    and not mayfn(es[0], ps):                     # `(lz n) double`: 値なら関数は余り、`!_` なら関数が残る。後段は逆向きに当てる(誤答)ので断る
+                rest.append((25, "値か `!_` か実行時に決まる式の後ろに関数が余る形(逆適用は廃止。R47・R48)", src(x))); return x
             if len(es) < len(x[1]): return go(("seq", es) + tuple(x[2:]) if len(es) >= 2 else es[0], ps, head)
         if k == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and not (isinstance(unwrap(x[1][0]), tuple) and unwrap(x[1][0])[:1] == ("id",) and unwrap(x[1][0])[1] in lams) \
                 and kind(x[1][0], ps) == "?" and mayfn(x[1][0], ps) and not direct(x[1][0]):
@@ -8035,15 +8038,16 @@ def strict_rewrite(tree):
                     and isinstance(m, tuple) and m[0] == "id" and m[1] in funcs and m[1] not in params:
                 return tr(h, params)
         if k == "cases":
-            rows = []
+            rows = []; sure_ = "26" not in off and repr(n) in sign_norm.SURE      # 前段(26)が組んだ枝は、値が必ずある
             for c, e in n[1]:
                 if isinstance(c, tuple) and c[0] == "id" and c[1] != "__" and "4" not in off:           # `__` は字面の void(未定義の名前ではない。行は外れる)
                     if c[1] in params or c[1] in vals: c = ("bin", "|", c, c)
                     else: rest.append((4, "行の左が名前だけ `%s : …`(仮引数でもファイルの定義でもない名前。strict では未定義)" % c[1], src(c) + " : " + src(e)))
                 rows.append((tr(c, params) if c is not None else None, tr(e, params)))
             for i, (c, e) in enumerate(rows[:-1]):
-                if "3" not in off and c is not None and (maybe_void(e) or has_call(e)):
+                if "3" not in off and not sure_ and c is not None and (maybe_void(e) or has_call(e)):
                     return ("cases", rows[:i] + [(None, chain(rows[i:]))])
+            if sure_: sign_norm.SURE.add(repr(("cases", rows)))             # 書き換えた後の綴りも(strict_divergences が見る)
             return ("cases", rows)
         return (k,) + tuple(tr(y, params) for y in n[1:])
     holes = {n[1] for n in tree if "13" not in off and isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and _is_hole(n[2])}     # 13. `i : _`(恒等射の名前): strict では `_` と同じ値。定義を落として、名前を `__` に置き換える
@@ -8059,6 +8063,10 @@ def strict_rewrite(tree):
         return False
     holes = {h for h in holes if not any(has_addr_of(n, {h}) for n in tree)}      # `$i`(恒等射の番地)は別の話
     if any(_has_addr_lit(n) for n in tree): holes = set()                          # 番地の字面と混ざる形は、番地の型(M1〜M4)が決まるまで断る
+    import sign_norm
+    if "26" not in off:                                                         # 26. 関数・恒等射・`!_` の混じる式を一階の式に(sign_norm.py)
+        tree = sign_norm.normalize(tree)
+        funcs |= {n[1] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[2], tuple) and n[2][0] == "lam"}
     if "25" not in off: tree = id_edges(tree, holes, unwrap, src, rest)           # 25. `,`・`|`・`;` の辺の恒等射は関数の辺
     if holes:
         def sub(n, shadow):
@@ -8179,6 +8187,7 @@ def main(argv):
         sign_interp.CHARSET[0] = charset
         _tree = sign_interp.parse_source(src)
         ROWPOS[0] = source_rows(_tree)
+        import sign_norm; sign_norm.UNDEF.clear()
         _sir_done = False
         if STRICT[0] and VIA_SIR[0]:
             import sign_sir
@@ -8223,6 +8232,9 @@ def main(argv):
         print("%s: 式が深すぎて読めません" % path, file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr); return 1
+    if STRICT[0]:
+        import sign_norm
+        for nm_ in sorted(sign_norm.UNDEF): print("warning: name-undefined: `%s` は定義がありません。値は `!_` です(R21)" % nm_, file=sys.stderr)
     for fn_, why_ in LAST_INFOS: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
     if bundle:
         import shutil
