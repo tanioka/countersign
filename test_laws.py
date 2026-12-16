@@ -1092,14 +1092,17 @@ val(c, "p :\n\ta : b\n\tb : a\np", "[a: !_, b: !_]", only="strict", prelude=Fals
 c = law("V10/V11", "value_spec V10: 入れ子の深さが上限に届けば _ と information resource-depth。V11: 0 で割る・負の指数の冪は information")
 if not os.environ.get("SIGN_OPT"): warns(c, "deep : n ?\n\tn = 0 : 0\n\t1 + (deep (n - 1))\ndeep 100000", "resource-depth", only="strict", prelude=False)      # --opt は定数の呼び出しを静的に畳むので深さの上限に当たらない
 val(c, "deep : n ?\n\tn = 0 : 0\n\t1 + (deep (n - 1))\ndeep 100", "100", only="strict", prelude=False)
-# V10: 止まらない輪は計算の量の上限で止まる(重かった行を名指し。行ごとに数え直す)
+# V10・V11: 計算の量が上限を超えれば、走っている行の答えが `!_` で、次の行は走る(知らせは行ごとに 1 回。量は行ごとに数え直す)
 S.WORK_LIMIT[0] = 20000
-err_word = None
-try:
-    S.STRICT_GATES = True; S.run(_fixblank("up : x ? up (x + 1)\nup 0"))
-except S.WorkLimit as e: err_word = str(e)
-finally: S.WORK_LIMIT[0] = 5000000; S.STRICT_GATES = False
-c.append(("raw", err_word is not None and err_word.startswith("interpret-work-limit: 2 行目"), f"interpret-work-limit が出るはずが {err_word!r}", {}))
+UP_ = "up : x ? up (x + 1)\ncnt : n ?\n\tn = 0 : 0\n\tcnt (n - 1)\n\n"
+for src, want_, told_ in (("up 0", "!_", 1), ("up 0\n7", "7", 1), ("(up 0) | 3", "!_", 1), ("3 | (up 0)", "3", 0), ("up 0\nup 1", "!_", 2), ("cnt 15000\ncnt 15000", "0", 0),
+                          ("v : up 0\nv | 3", "!_", 2), ("v : up 0\n5 | v", "5", 1), ("(cnt 15000) + (cnt 15001)", "!_", 1)):
+    S.STRICT_GATES = True; S.WARNINGS.clear()
+    try: r = S.run(_fixblank(UP_ + src)); got_ = (S.show(r[-1]), [w[0] for w in S.WARNINGS].count("resource-work"))
+    except BaseException as e: got_ = (type(e).__name__, str(e)[:60])
+    finally: S.STRICT_GATES = False
+    c.append(("raw", got_ == (want_, told_), f"{src!r}: {(want_, told_)} のはずが {got_!r}", {}))
+S.WORK_LIMIT[0] = 5000000
 # V10・V12: 同じ状態へ戻る末尾の輪(アイドル)は、輪を回さず interpret-not-yet で止める(Brent)。有限の輪・値の変わる輪は止めない
 def _stop_of(src):
     S.STRICT_GATES = True
@@ -1117,7 +1120,7 @@ for src, want_stop in (("f : n ? 1 + (f n)\nf 3", True), ("f : n ?\n\tn > 5 : n\
     if os.environ.get("SIGN_OPT") and src.startswith("f : n ?\n\tn > 5"): continue      # --opt は静的に畳むので、この形は計算の量の上限で止まる
     r = _stop_of(src)     # 答えを出している途中の呼び出しを同じ実引数で呼ぶ輪と、値の定義の輪
     c.append(("raw", (r is not None and r.startswith("interpret-not-yet: ")) == want_stop, f"{src!r}: 輪の停止 {want_stop} のはずが {r!r}", {}))
-# 既定にも同じ検出(2026-11-06 に入れた。深さの上限 resource-depth と計算の量の上限 interpret-work-limit は --strict だけ)。既定は末尾の輪を 16 回に 1 回だけ調べる
+# 既定にも同じ検出(2026-11-06 に入れた。深さの上限 resource-depth と計算の量の上限 resource-work は --strict だけ)。既定は末尾の輪を 16 回に 1 回だけ調べる
 def _stop_default(src):
     S.STRICT_GATES = False
     try:

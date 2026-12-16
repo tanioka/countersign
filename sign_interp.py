@@ -178,7 +178,7 @@ def warn(kind, msg, operand=False):
         WARNINGS.append((kind, msg))               # 同じ知らせは1回
         WARN_LINES[(kind, msg)] = CURLINE[0]
 
-INFO_KINDS = {"bare-function-return", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
+INFO_KINDS = {"bare-function-return", "resource-depth", "resource-work", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
 BARE_RETURN_MSG = "本体の返す所に裸の関数が残り、_ を返します(R125)。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
 def info(kind, msg):
     INFO_KINDS.add(kind); warn(kind, msg)
@@ -1778,12 +1778,16 @@ def run_destr_loop(g):
         else:
             return None, cur()
 
-class WorkLimit(BaseException):                # value_spec V10: 1行の計算の量の上限(実装の都合で `_` にせず、重かった行を名指しして止める。途中で握りつぶされない BaseException)
+class WorkLimit(BaseException):                # value_spec V10・V12: 止まらない輪と分かった所で、行を名指しして止める(interpret-not-yet。途中で握りつぶされない BaseException)。計算の量の上限は RowCut
     pass
 WORK = [0]
 EFFECTS = [0]                                  # 副作用(組み込みの呼び出し・メモリの書き込み・`@` の読み)の回数。数が動いた間は「同じ状態へ戻った」と言わない
 class RowCut(BaseException):
-    """入れ子の深さの打ち切り(value_spec V10)。値にせず、走っているいちばん外の行まで抜ける(`|`・`,` でも捕まらない)。その行の答えは `!_` で、次の行は走る"""
+    """入れ子の深さと計算の量の打ち切り(value_spec V10)。値にせず、走っているいちばん外の行まで抜ける(`|`・`,` でも捕まらない)。その行の答えは `!_` で、次の行は走る"""
+def row_cut(kind, why, hint):
+    """V10・V11: 打ち切りを知らせて(走っている行ごとに 1 回)、走っている行まで抜ける"""
+    info(kind, f"{why}打ち切りました。走っている行{f'({ROW_LINE[0]} 行目)' if ROW_LINE[0] else ''}の答えは !_ です(定義の行なら覚えず、後で引かれたらまた走ります。V10・V11)。{hint}")
+    raise RowCut()
 class Idle:
     """value_spec V10: 末尾の輪が前に通った状態(関数と実引数)へ戻れば止まらない輪(アイドル)。Brent の方法で、メモリ O(1) で見つける。"""
     __slots__ = ("saved", "eff", "power", "lam")
@@ -1819,8 +1823,7 @@ def work_tick():
     if STRICT_GATES and FUEL[0] is None:
         WORK[0] += 1
         if WORK[0] > WORK_LIMIT[0]:
-            ln = ROW_LINE[0]
-            raise WorkLimit(f"interpret-work-limit: {str(ln) + ' 行目の' if ln else ''}計算の量が上限({WORK_LIMIT[0]:,} 回)に届きました。止まらない輪かもしれません(末尾の輪が同じ状態へ戻らない形。V10)")
+            row_cut("resource-work", f"計算の量が上限({WORK_LIMIT[0]:,} 回)を超えたので", "止まらない輪(末尾の輪が同じ状態へ戻らない形)か、重い計算です")
 DEPTH = [0]                                    # 末尾でない呼び出しの入れ子の深さ(--strict。value_spec V10)
 DEPTH_LIMIT = [0]                              # 上限(実装の都合。再帰の上限から決める)。0 は未計算
 def depth_limit():
@@ -1833,8 +1836,7 @@ def run_fixed(g):
         d = DEPTH[0]
         if d >= depth_limit():                               # V10: 入れ子の深さが上限に届けば、走っている行を打ち切る(行の答えが `!_`)と information(Python のスタックの溢れに頼らない)
             DOP[0] = _saved; NOFILL[0] = _nf
-            info("resource-depth", f"入れ子の深さが上限({depth_limit()} 段)に届いたので打ち切りました。走っている行{f'({ROW_LINE[0]} 行目)' if ROW_LINE[0] else ''}の答えは !_ です(定義の行なら覚えず、後で引かれたらまた走ります。V10・V11)。再帰は末尾の呼び出しにすると深さを使いません")
-            raise RowCut()
+            row_cut("resource-depth", f"入れ子の深さが上限({depth_limit()} 段)に届いたので", "再帰は末尾の呼び出しにすると深さを使いません")
         akey = None
         if FUEL[0] is None and not g.native:                 # V10: 答えを出している途中の呼び出しを、同じ関数・同じ実引数でもう一度呼ぶ輪(呼び出しは関数と実引数で決まる)
             akey = (id(g.body), id(g.env), state_key(g.args))
@@ -2065,6 +2067,10 @@ def _tail_edge(n, env):
     return ev_tail(call, env)
 def _tail_ids(items, env):
     """V2・V10: 呼び出しの前後の恒等射と、後ろの `!_` の項は消えるので、残る呼び出しが返す所(`_ (f x)`・`f x _`・`f x (3 < 2)`)。対象外は None"""
+    if items[0][0] == "id":                                        # いちばん多い形(口の数ちょうどの呼び)は、すぐ対象外と分かる
+        f = env.get(items[0][1])
+        if f is not ID and (type(f) is not Closure or f.params is None or 1 + len(f.params) - len(f.args) >= len(items)): return None
+    elif items[0][0] not in ("hole", "not"): return None
     isid = lambda m: m in (MARK, HOLE) or (m[0] == "id" and env.get(m[1]) is ID)
     a, b = 0, len(items)
     while a < b and isid(items[a]): a += 1
@@ -2212,7 +2218,7 @@ def trial_read_body(g, spec, env):
     """R122: 計算の `!_` を空の器で受けた括りの関数は、値の段が本体を読まずに `!_` にするが、読む段(木の段)は空と分からず本体を読む。
     本体を、括りの名前を値(頭)と空の器(残り)として読み、書いた行の知らせだけを出す(値は捨てる。書き込みの無い本体だけ)"""
     if TRIAL[0] or "#" in repr(g.body) or "input" in repr(g.body): return
-    nw_ = len(WARNINGS); TRIAL[0] = True
+    nw_ = len(WARNINGS); w_ = WORK[0]; TRIAL[0] = True
     try:
         e2 = Env(g.env)
         for j, sp_ in enumerate(g.params):
@@ -2227,7 +2233,7 @@ def trial_read_body(g, spec, env):
         finally: NOFILL[0] = _nf
     except RowCut: del WARNINGS[nw_:]                # 試しの読みの打ち切りは、走っている行の打ち切りではない
     except Exception: pass
-    finally: TRIAL[0] = False
+    finally: TRIAL[0] = False; WORK[0] = w_        # 試しの読みの量は、走っている行に数えない
 def bind_destr(spec, a, env):
     names, rest = spec[1], spec[2]
     if STRICT_GATES and not rest and isinstance(a, list) and not isinstance(a, Struct) and len(a) > len(names) + len(spec[4] if len(spec) > 4 else []):
