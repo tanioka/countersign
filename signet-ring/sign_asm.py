@@ -15528,6 +15528,142 @@ def fn_arg_compose_(nodes):
         return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
     return [w(n, frozenset()) for n in nodes]
 
+def dyn_struct_(nodes):
+    """欄の値が計算で決まる構造体の定義(`p :⏎⇥a : (@a)⏎⇥b : 2`)で、使う所が全部字面の鍵の取り出し(`p ' a`・`p ' 0`)か、
+    仮引数を字面の鍵の取り出しにだけ使う関数への実引数(`f p`。f の `s ' a`)なら、欄ごとの値の定義 `p$a` に分け、
+    取り出しをその名前に置く(関数は、取り出しを置いた写し `f$ds<n>` を作り、構造体の口には 0 を渡して呼ぶ)。
+    構造体の欄は `!_` でも位置が保たれる(処理系 `[a: !_, b: 2] ' 1` は 2)ので、欄の値は何でもよい。
+    欄の中で同じ構造体の欄の名前(`c : d`)を引く所も分けた名前に置く。値の定義は元の定義の位置に並べる(起動のとき順に評価)"""
+    def un_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return z
+    def litv_(z):
+        z = un_(z)
+        return isinstance(z, tuple) and (z[:1] == ("lit",) or z[:1] == ("neg",) and un_(z[1])[:1] == ("lit",))
+    def has_(x, pred):
+        if pred(x): return True
+        if isinstance(x, (tuple, list)): return any(has_(y, pred) for y in x)
+        return False
+    def plain_fields_(fs):
+        """欄が全部、数の式(関数・構造体・器の字面・Float の字面を含まない)で、同じ構造体の欄を引くのは前に書いた欄だけ(`aa : rr + 1⏎rr : aa + 1` の輪は除く)"""
+        names = [f[0] for f in fs]
+        for i, (fn_, fv_) in enumerate(fs):
+            if has_(fv_, lambda z: isinstance(z, tuple) and z[:1] in (("lam",), ("struct",), ("list",), ("sec",), ("addr",)) or isinstance(z, float) or isinstance(z, tuple) and z[:1] == ("lit",) and len(z) >= 2 and not isinstance(z[1], int)):
+                return False
+            if has_(fv_, lambda z: isinstance(z, tuple) and z[:1] == ("id",) and z[1] in names[i:]): return False
+        return True
+    cand, lams, cnt = {}, {}, {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str):
+            cnt[n[1]] = cnt.get(n[1], 0) + 1
+            if isinstance(n[2], tuple) and n[2][:1] == ("lam",) and n[2][1] and all(isinstance(q, tuple) and q[0] == "name" and q[2] is None for q in n[2][1]):
+                lams[n[1]] = n[2]
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
+                and isinstance(n[2][1], list) and n[2][1] and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in n[2][1]) \
+                and not all(litv_(f[1]) for f in n[2][1]) and plain_fields_(n[2][1]):
+            cand[n[1]] = [f[0] for f in n[2][1]]
+    cand = {k: v for k, v in cand.items() if cnt.get(k) == 1}
+    lams = {k: v for k, v in lams.items() if cnt.get(k) == 1}
+    if not cand: return None
+    def keyn_(fs, k):
+        k = un_(k)
+        if k[:1] == ("id",) and k[1] in fs: return k[1]
+        if k[:1] == ("lit",) and type(k[1]) is int and 0 <= k[1] < len(fs): return fs[k[1]]
+        return None
+    def only_keys(x, v, fs):                            # 本体で名前 v を字面の鍵の取り出しにだけ使う
+        if isinstance(x, list): return all(only_keys(y, v, fs) for y in x)
+        if not isinstance(x, tuple) or not x: return True
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2]) == ("id", v) and keyn_(fs, x[3]): return only_keys(x[3], v, fs)
+        if x == ("id", v): return False
+        if x[0] == "lam" and any(isinstance(q, tuple) and len(q) > 1 and q[1] == v for q in (x[1] or [])): return True
+        return all(only_keys(y, v, fs) for y in x[1:] if isinstance(y, (tuple, list)))
+    def callp_(x):                                      # 呼び `f … p …` で、p の口を鍵の取り出しにだけ使う: [(位置, p)]
+        if not (isinstance(x, tuple) and x[:1] == ("seq",) and len(x) == 2 and isinstance(x[1], list) and x[1] and un_(x[1][0])[:1] == ("id",)): return None
+        f = un_(x[1][0])[1]
+        if f not in lams: return None
+        ps = lams[f][1]
+        if len(x[1]) - 1 != len(ps): return None
+        hits = [(i, un_(a)[1]) for i, a in enumerate(x[1][1:]) if un_(a)[:1] == ("id",) and un_(a)[1] in cand]
+        if not hits: return None
+        for i, p_ in hits:
+            if not only_keys(list(lams[f][2:]), ps[i][1], cand[p_]): return None
+        return f, hits
+    bad = set()
+    def chk(x):
+        if isinstance(x, list):
+            for y in x: chk(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2])[:1] == ("id",) and un_(x[2])[1] in cand and keyn_(cand[un_(x[2])[1]], x[3]):
+            chk(x[3]); return
+        c_ = callp_(x)
+        if c_ is not None:
+            for i, a in enumerate(x[1][1:]):
+                if i not in [h[0] for h in c_[1]]: chk(a)
+            return
+        if x[0] == "id" and x[1] in cand: bad.add(x[1]); return
+        if x[0] == "lam":
+            for q in (x[1] or []):
+                if isinstance(q, tuple) and len(q) > 1 and q[1] in cand: bad.add(q[1])
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): chk(y)
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in cand:
+            for f in n[2][1]: chk(f[1])
+            continue
+        chk(n)
+    ok = {p for p in cand if p not in bad}
+    if not ok: return None
+    clones, cdefs = {}, []
+    def subst(x, m):                                    # 本体の `s ' k` を分けた名前に
+        if isinstance(x, list): return [subst(y, m) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2])[:1] == ("id",) and un_(x[2])[1] in m:
+            v, p_ = un_(x[2])[1], m[un_(x[2])[1]]
+            return ("id", "%s$%s" % (p_, keyn_(cand[p_], x[3])))
+        if x[0] == "lam" and any(isinstance(q, tuple) and len(q) > 1 and q[1] in m for q in (x[1] or [])):
+            m = {k: v for k, v in m.items() if not any(isinstance(q, tuple) and len(q) > 1 and q[1] == k for q in (x[1] or []))}
+        return tuple(subst(y, m) if isinstance(y, (tuple, list)) else y for y in x)
+    def rw(x, sib=None):
+        if isinstance(x, list): return [rw(y, sib) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2])[:1] == ("id",) and un_(x[2])[1] in ok and keyn_(cand[un_(x[2])[1]], x[3]):
+            return ("id", "%s$%s" % (un_(x[2])[1], keyn_(cand[un_(x[2])[1]], x[3])))
+        c_ = callp_(x)
+        if c_ is not None and all(p_ in ok for _, p_ in c_[1]):
+            f, hits = c_; key = (f, tuple(hits))
+            if key not in clones:
+                nm = "%s$ds%d" % (f, len(clones)); clones[key] = nm
+                ps = lams[f][1]; hi = dict(hits)
+                m = {ps[i][1]: p_ for i, p_ in hits}
+                cdefs.append(("def", nm, ("lam", list(ps)) + tuple(subst(y, m) for y in lams[f][2:])))      # 口の数は変えない(構造体の口には 0 を渡す)
+            hi = dict(hits)
+            return ("seq", [("id", clones[key])] + [("lit", 0) if i in hi else rw(a, sib) for i, a in enumerate(x[1][1:])])
+        if sib and x[0] == "id" and x[1] in sib: return ("id", sib[x[1]])
+        return tuple(rw(y, sib) if isinstance(y, (tuple, list)) else y for y in x)
+    out = []
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in ok:
+            sib = {}
+            for fn_, fv_ in n[2][1]:
+                out.append(("def", "%s$%s" % (n[1], fn_), rw(fv_, dict(sib))))
+                sib[fn_] = "%s$%s" % (n[1], fn_)
+            continue
+        out.append(rw(n))
+    if cdefs:                                           # 写しは、写した関数の定義の後ろに置く
+        out2 = []
+        for n in out:
+            out2.append(n)
+            if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lams:
+                out2.extend(d for (f, _), d in zip(clones.keys(), cdefs) if f == n[1])
+        out = out2
+    return out
+
+def dyn_struct_safe_(nodes):
+    """dyn_struct_ が読めない形(想定外の木)で止まったら、書き直さずに元の木で進む"""
+    try: return dyn_struct_(nodes)
+    except (TypeError, KeyError, IndexError, AttributeError): return None
+
 STR_LIFT = [False]                                     # 文字列の連結を途中の値に置いて断った時だけ True: 連結を返す補助の関数に括り出す
 
 def str_lift_(nodes):
@@ -18333,6 +18469,7 @@ def main(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(sign_interp.parse_source(src))))
+        nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
             if not f_: raise AsmError("分ける構造体がありません")
