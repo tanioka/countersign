@@ -2243,12 +2243,13 @@ class FnGen:
             for nm in hoisted[0]: del self.slot[nm]; del self.kinds[nm]
             for _ in hoisted[1]: self.free()
 
-    def row_mark(self, at, cut):
+    def row_mark(self, at, cut, line=None, name=None):
         """value_spec V10: 深さの打ち切りは値にせず、走っているいちばん外の行まで抜ける。行の命令(self.lines[at:])が打ち切りに届きうるなら、
         行の頭で戻り先を控え(_sign_row_mark。setjmp と同じく、打ち切りのときはここへ x0 = 1 で戻る)、戻ったら cut() の命令を走らせる"""
         if not self.prog.can_cut(self.lines[at:]): return
+        note = self.prog.row_note(line, name)
         c, e = self.prog.label(), self.prog.label()
-        self.lines[at:at] = ["\tbl _sign_row_mark  // この行の戻り先を控える(V10)", "\tcbnz x0, %s  // 深さの打ち切りで戻った" % c]
+        self.lines[at:at] = ["\tadrp x0, %s  // 打ち切りの知らせに出す行(V11)" % note, "\tadd x0, x0, :lo12:%s" % note, "\tbl _sign_row_mark  // この行の戻り先を控える(V10)", "\tcbnz x0, %s  // 深さの打ち切りで戻った" % c]
         self.emit("b %s" % e); self.lines.append("%s:" % c); cut(); self.lines.append("%s:" % e)
     def gen_dyn_init(self, dynn):
         """起動のとき、値が計算で決まる定義(`a : fib 30`)を源の順に評価して、セルに置く。続く定義が互いの名前を使わないかぎり(同じ組)、
@@ -2285,7 +2286,7 @@ class FnGen:
                 def cut():
                     if d[1] not in self.prog.cut_dyn: raise AsmError("内部の誤り: 打ち切られうる定義 %s の見積もりが漏れました" % d[1])
                     self.emit("mov x10, #1", "打ち切り: 定義 %s は覚えない" % d[1]); self.emit("adrp x9, %s" % cut_label(d[1])); self.emit("add x9, x9, :lo12:%s" % cut_label(d[1])); self.emit("str x10, [x9]")
-                self.row_mark(at, cut)
+                self.row_mark(at, cut, (ROWPOS[0] or {"defs": {}})["defs"].get(d[1]), d[1])
             for nm in hn: del self.slot[nm]; del self.kinds[nm]
             for _ in vals: self.free()
 
@@ -2874,10 +2875,13 @@ class FnGen:
             out = sign_opt.optimize(out)          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         if self.name in getattr(self.prog, "deep_check", ()) and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、走っている行を打ち切る(行の答えが `!_`)と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
+            note_ = self.prog.place_note(self.name); to_ = "_sign_deep"
+            if note_ is not None:                           # 打ち切る時だけ走る: 知らせに出す場所を x11 に置く
+                to_ = self.prog.label(); out += ["%s:" % to_, "\tadrp x11, %s  // 打ち切った所の行(V11)" % note_, "\tadd x11, x11, :lo12:%s" % note_, "\tb _sign_deep_at"]
             for lb_ in (label, label + ".rec"):
                 i_ = next((k for k, l_ in enumerate(out) if l_ == "%s:" % lb_), None)
                 if i_ is not None: out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", "\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]",
-                                 "\tcmp x9, x10", "\tb.lo _sign_deep"]
+                                 "\tcmp x9, x10", "\tb.lo %s" % to_]
             self.prog.deep_used = True
         return out
 
@@ -2970,6 +2974,32 @@ def hide_private(sub, shown, full):
         else: out.append(x)
     return out
 
+
+ROWPOS = [None]         # 打ち切りの知らせ(V11)に出すソースの行。source_rows が作る。無ければ行番号を出さない
+def source_rows(tree):
+    """読んだままの木から、いちばん外の行の位置: {"exprs": 定義でない行の行番号の並び, "defs": 定義の名前 → 行, "calls": 関数の名前 → 関数の中でそれを呼ぶ行}。
+    生成までに木は書き換わって節の位置が失われるので、名前と順番で引く"""
+    import sign_interp
+    ln = lambda n: (sign_interp.POS.get(id(n)) or (None, None))[1]
+    out = {"exprs": [], "defs": {}, "calls": {}}
+    def walk(n, cur):
+        if isinstance(n, list):
+            for y in n: walk(y, cur)
+            return
+        if not isinstance(n, tuple) or not n: return
+        cur = ln(n) or cur
+        if n[0] == "seq" and len(n) > 1 and isinstance(n[1], list) and n[1]:
+            h = n[1][0]
+            while isinstance(h, tuple) and h[:1] == ("block",) and len(h) > 1: h = h[1]
+            if isinstance(h, tuple) and h[:1] == ("id",) and (ln(h) or cur): out["calls"].setdefault(h[1], set()).add(ln(h) or cur)
+        for y in n: walk(y, cur)
+    for n in tree:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "def" and isinstance(d[1], str):
+            out["defs"][d[1]] = ln(n) or ln(d)
+            if isinstance(d[2], tuple) and d[2][:1] == ("lam",): walk(d[2], ln(d) or ln(n))
+        elif d[0] not in ("def", "opdef", "import", "importspread"): out["exprs"].append(ln(n))
+    return out
 
 def dyn_label(name):
     return "_sign_dyn_" + symbol_of(name)
@@ -6416,11 +6446,24 @@ class Program:
             if voidarg and live:                       # 余った関数が生きる形: 関数値は asm に無いので、実引数が実際に `!_` になったときだけ罠で止める(出ない入力は strict と同じ答え)
                 self.part_trap[id(n)] = (n, src(n), owners.get(id(n)))
 
+    def note_text(self, text):
+        """打ち切りの知らせの部品(長さつきの文字列)の名前。同じ文は 1 つにまとめる"""
+        if text not in self.notes: self.notes[text] = "_sign_note_%d" % len(self.notes)
+        return self.notes[text]
+    def row_note(self, line, name=None):
+        at = " (line %d)" % line if line else ""
+        if name is None: return self.note_text("the running row%s is cut off and its answer is !_" % at)
+        return self.note_text("the running row%s is cut off and its definition is not kept, so a row that reads it is cut off too" % at)
+    def place_note(self, name):
+        """入れなかった所の行(関数の中の、その関数の呼びの行)。分からなければ None"""
+        ls = sorted((ROWPOS[0] or {"calls": {}})["calls"].get(name, ()))
+        return self.note_text(" [line %s]" % " or ".join(map(str, ls))) if 0 < len(ls) <= 4 else None
+
     def can_cut(self, lines):
         """この命令の並びが、深さの打ち切り(_sign_deep・.Ltrap_cut)に届きうるか(呼び先の関数の中も)"""
         import re
         pat = re.compile(r"^\t(?:bl|b|b\.\w+|cbn?z \w+,|adrp \w+,|adr \w+,) ([\w.$]+)")
-        hit = lambda ls: any("_sign_deep" in l or ".Ltrap_cut" in l for l in ls)
+        hit = lambda ls: any("_sign_deep" in l or "_sign_stack_limit" in l or ".Ltrap_cut" in l for l in ls)
         tg = lambda ls: {re.sub(r"\.rec$", "", m.group(1)) for m in (pat.match(l) for l in ls) if m}
         if self.cutfns is None:
             calls = {f: tg(ls) for f, ls in self.fn_lines.items()}; cut = {f for f, ls in self.fn_lines.items() if hit(ls)}; n = -1
@@ -6465,7 +6508,7 @@ class Program:
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
         if ex0 and self.kind(ex0[-1], {}) == "L" and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
-        self.deep_check = set(); self.cut_dyn = set(); self.cutfns = None; self.fn_lines = {}
+        self.deep_check = set(); self.cut_dyn = set(); self.cutfns = None; self.fn_lines = {}; self.notes = {}
         if target == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
             edges = {}
             def refs(x, out):
@@ -6550,12 +6593,14 @@ class Program:
             mbn = (K, ceil(M))
         g = FnGen(self, "_.main", [], force_sret=mb is not None or mbn is not None or mbs is not None, force_nest=mbn is not None)
         top = "I"
+        row_ln = ROWPOS[0]["exprs"] if ROWPOS[0] is not None and len(ROWPOS[0]["exprs"]) == len(exprs) else [None] * len(exprs)      # 行の数が変わっていれば、違う番号を出さずに省く
+        if ROWPOS[0] is not None and len(exprs) == 1 and ROWPOS[0]["exprs"]: row_ln = ROWPOS[0]["exprs"][-1:]      # SIR の道は、答えを使わない途中の行を落とす。残る 1 行は最後の行
         g.gen_dyn_init(dynn)
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
             at_ = len(g.lines)
             if i < len(exprs) - 1 or tk == "I":
-                g.gen(e); g.row_mark(at_, (lambda: None) if i < len(exprs) - 1 else lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"))
+                g.gen(e); g.row_mark(at_, (lambda: None) if i < len(exprs) - 1 else lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"), row_ln[i])
                 continue
             top = tk
             if tk == "L" and mb is not None:
@@ -6581,7 +6626,7 @@ class Program:
                 finally: g.ext_raw = False
             elif tk == "R": g.load_rule(e, "x0", "x1", "x2")
             elif tk == "C": g.gen_char_value(e)
-            g.row_mark(at_, lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"))
+            g.row_mark(at_, lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"), row_ln[i])
         if not exprs: g.emit("mov x0, #0", "トップレベルに式が無い")
         out += g.finish("_.main", export=True) + [""]
         cells = sorted(self.addr_cells)
@@ -6603,6 +6648,10 @@ class Program:
         MIXED[0] = self.mixed_nest
         if target == "linux":
             out += linux_start(bool(exprs), bool(exprs) and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), self.fnval)
+        if self.notes:
+            out += ["\t.section .rodata"]
+            for t_, l_ in self.notes.items(): out += ["\t.balign 8", "%s:" % l_, "\t.quad %d" % len(t_), "\t.byte " + ", ".join(str(ord(c)) for c in t_)]
+            out += ["\t.text"]
         if self.rodata:
             out += ["\t.section .rodata"]
             for (is_str, vals), label in sorted(self.rodata.items(), key=lambda kv: kv[0][0] is not True):   # 文字列(バイト)を先に、そのあと 8 バイト境界のリストと記述子の表
@@ -7120,14 +7169,19 @@ def add_realdev(text):
     return text.rstrip("\n") + "\n" + "\n".join(ro + bss) + "\n"
 
 
-_DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so the running row is cut off and its answer is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
+_DEEP_MSG = b"information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so "       # このあとに行の文(Program.row_note)・_DEEP_MSG2・場所(place_note)・改行
+_DEEP_MSG2 = b" (value_spec V10, V11). Make the recursion a tail call to use no depth"
+def _say(*load):
+    """標準エラーへ 1 つ書く命令。load は x1(先頭)と x2(長さ)を置く。x11 は保たれる(システムコールが壊すのは x0 だけ)"""
+    return [*load, "\tmov x0, #2", "\tmov x8, #64  // write", "\tsvc #0"]
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
 
 
 def generate(nodes, target="bare", *a, **k):
     """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
     深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
-    text = _generate_core(nodes, target, *a, **k)
+    try: text = _generate_core(nodes, target, *a, **k)
+    finally: ROWPOS[0] = None                              # 位置の表は、読んだ木 1 つの分だけ(別の木の生成に古い行を出さない)
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
     deep = "_sign_deep" in text or "_sign_stack_limit" in text or ".Ltrap_cut" in text or "_sign_row_mark" in text
@@ -7154,16 +7208,21 @@ def generate(nodes, target="bare", *a, **k):
                  "// 行の頭で呼ぶ: 戻り先と、呼び先が保存するレジスタを控えて 0 を返す。打ち切りのときは同じ所へ 1 で戻る(V10: 打ち切りは走っている行まで抜ける)",
                  "_sign_row_mark:", "\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row", "\tmov x10, sp",
                  *["\tstp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)], "\tstr x10, [x9, #96]",
-                 "\tmov x0, #0", "\tret",
-                 ".Ltrap_cut:", "_sign_deep:  // 打ち切り: 知らせを出して、走っている行の頭へ戻る",
-                 "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                 "\tstr x0, [x9, #104]  // この行の知らせの文", "\tmov x0, #0", "\tret",
+                 ".Ltrap_cut:", "_sign_deep:  // 打ち切り: 知らせを出して、走っている行の頭へ戻る(x11 = 打ち切った所の文。無ければ 0)", "\tmov x11, #0",
+                 "_sign_deep_at:",
+                 *_say("\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m),
+                 *_say("\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row", "\tldr x1, [x9, #104]", "\tldr x2, [x1]", "\tadd x1, x1, #8"),
+                 *_say("\tadrp x1, _sign_deep_msg2", "\tadd x1, x1, :lo12:_sign_deep_msg2", "\tmov x2, #%d" % len(_DEEP_MSG2)),
+                 "\tcbz x11, .Ldeep_nl", *_say("\tldr x2, [x11]", "\tadd x1, x11, #8"), ".Ldeep_nl:",
+                 *_say("\tadrp x1, _sign_cut_txt", "\tadd x1, x1, :lo12:_sign_cut_txt", "\tadd x1, x1, #2", "\tmov x2, #1"),
                  "\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row",
                  *["\tldp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)], "\tldr x10, [x9, #96]", "\tmov sp, x10",
                  "\tmov x0, #1", "\tret", "",
                  "_sign_cut_last:  // 最後の行が打ち切られた: `__` を 1 行出して終わる", "\tmov x0, #1", "\tadrp x1, _sign_cut_txt", "\tadd x1, x1, :lo12:_sign_cut_txt",
                  "\tmov x2, #3", "\tmov x8, #64  // write", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93  // exit", "\tsvc #0", "",
-                 "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "_sign_cut_txt:", "\t.byte 95, 95, 10", "\t.text", "",
-                 "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 104", ""]
+                 "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "_sign_deep_msg2:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG2), "_sign_cut_txt:", "\t.byte 95, 95, 10", "\t.text", "",
+                 "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 112", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
     text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_segv_init\n", 1)
     return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
@@ -8093,6 +8152,7 @@ def main(argv):
             except OSError: pass
         sign_interp.CHARSET[0] = charset
         _tree = sign_interp.parse_source(src)
+        ROWPOS[0] = source_rows(_tree)
         _sir_done = False
         if STRICT[0] and VIA_SIR[0]:
             import sign_sir
@@ -8115,7 +8175,8 @@ def main(argv):
         except AsmError as _e0:
             if not _sir_done: raise
             if VIA_SIR_EXPLICIT[0]: print("%s: --via-sir: SIR の木を機械語が断ったので旧経路でやり直します(%s)" % (path, _e0), file=sys.stderr)
-            _tree, _f = strict_rewrite(sign_interp.parse_source(src))          # SIR 経由で断られた形は、旧経路で出せることがある(`||s ' __||`)。旧経路も断るなら、その断りを出す
+            _tree = sign_interp.parse_source(src); ROWPOS[0] = source_rows(_tree)
+            _tree, _f = strict_rewrite(_tree)          # SIR 経由で断られた形は、旧経路で出せることがある(`||s ' __||`)。旧経路も断るなら、その断りを出す
             if _f:
                 raise AsmError("--strict の読みにできない形があります(書き換えられない形。コンパイラは既定の読みで解きます):\n" + "\n".join("  [%d] %s\n      %s" % f for f in _f))
             text = generate(_tree, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)

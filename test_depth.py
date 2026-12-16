@@ -1,7 +1,7 @@
 """test_depth.py — 入れ子の深さの上限(value_spec V10): 再帰する関数の入口でスタックの残りを見て、足りなければ**走っているいちばん外の行を打ち切る**。
 行の答えは `!_` で、information を出し、次の行は走る。`|`・`,` でも捕まらない。打ち切られた定義は覚えず、読んだ行も打ち切られる。
 上限の値は実装の都合(R)で、機械語は RLIMIT_STACK(上限 64 MiB)から余白を引いた分。疑似カーネルの上限は 8 MiB(fake_kernel.rlimit_stack)。"""
-import sys
+import sys, os
 src_ = open("test_inline.py", encoding="utf-8").read().split("SAME = [")[0]
 exec(src_)
 
@@ -45,5 +45,32 @@ a, text = asm_run("f : x ? x + 1\nf 5\n")
 check("再帰しない関数に検査は入らない", "_sign_deep" not in text and "_sign_row_mark" not in text, "")
 a, text = asm_run("loop : n acc ?\n\tn = 0 : acc\n\tloop (n - 1) (acc + n)\nloop 30 0\n")
 check("末尾再帰だけの行に戻り先は要らない", "_sign_row_mark" not in text, "")
+# 知らせの行番号(V11): 走っている行と、入れなかった所の行。実コマンドと同じ入口(sign_asm.main)で出す
+import tempfile, contextlib, io, re
+def cli(src, *opt):
+    d = tempfile.mkdtemp(); p, o = os.path.join(d, "t.sn"), os.path.join(d, "t.s"); open(p, "w", encoding="utf-8").write(src)
+    with contextlib.redirect_stderr(io.StringIO()) as e: rc = sign_asm.main([p, "--target=linux", "-o", o, *opt])
+    sign_asm.STRICT[0] = False
+    if rc: return "出せない " + e.getvalue()
+    k = fake_kernel.Kernel(); k.thread_limit = 400_000_000
+    class KC(CPU):
+        def syscall(self, n): return k.handle(self, n)
+    cpu = KC(open(o, encoding="utf-8").read())
+    try: cpu.run("_start", limit=400_000_000)
+    except SystemExit: pass
+    return cpu.out.decode("utf-8", "replace")
+def notes(a): return [(m.group(1), m.group(2)) for m in re.finditer(r"row \(line (\d+)\).*?(?: \[line ([^\]]*)\])?\n", a)]
+for opt in (["--strict"], ["--strict", "--no-sir"], []):
+    for name, src, want, last in (
+            ("式の行", "s : n ?\n\tn = 0 : 0\n\tn + (s (n - 1))\n\ns 3\n\ns 400000\n", [("7", "3")], "__"),
+            ("定義の行と、それを読む行", "s : n ?\n\tn = 0 : 0\n\tn + (s (n - 1))\n\nv : s 400000\ns 4\nv | 3\n", [("5", "3"), ("7", None)], "__"),
+            ("2 つの行から呼ぶ", "s : n ?\n\tn = 0 : 0\n\tn = 7 : 1 + (s (n - 1))\n\tn + (s (n - 1))\n\ns 400000\n5\n", [("6", "3 or 4")], "5"),
+            ("相互再帰", "ev : n ?\n\tn = 0 : 0\n\t1 + (od (n - 1))\n\nod : n ?\n\tn = 0 : 0\n\t1 + (ev (n - 1))\n\n\nev 600001\n", None, "__")):
+        if name == "2 つの行から呼ぶ" and opt == ["--strict"]: want = []      # SIR の道は、答えを使わない途中の行を走らせない(知らせも出ない)
+        a = cli(src, *opt); got = notes(a)
+        ok = got == want if want is not None else len(got) == 1 and got[0][0] == "10" and got[0][1] in ("3", "7")
+        check("知らせの行: %s %s" % (name, opt), ok and a.strip().splitlines()[-1] == last, "%r %r" % (got, a[-160:]))
+a, text = asm_run(DEEP + "s 400000\n", limit=400_000_000)
+check("位置の分からない木では行番号を出さない", "(line" not in a and "[line" not in a and "resource-depth" in a, a[:300])
 print("全部 ok" if not FAIL else "失敗 %d 件: %s" % (len(FAIL), ", ".join(FAIL)))
 sys.exit(1 if FAIL else 0)
