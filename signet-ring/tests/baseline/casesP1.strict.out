@@ -2193,8 +2193,8 @@ hc12: strict=5            default=5            sasm=5
 hc13: strict=5            default=5            sasm=5             
 hc14: strict=10           default=10           sasm=10            
 hc15: strict=[-3, 5]      default=[-3, 5]      sasm=[-3, 5]       
-hc16: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 適用の頭の `,`・`|`・`;`・`&` の鎖に関数の辺があり、値の辺が実行時に `!_`   <<<
-hc17: strict=[-3, -3, 5]  default=[-3, -3, 5]  sasm=ASMERR t.sn: 出せません: 適用の頭の `,`・`|`・`;`・`&` の鎖に関数の辺があり、値の辺が実行時に `!_`   <<<
+hc16: strict=6            default=6            sasm=6             
+hc17: strict=[-3, -3, 5]  default=[-3, -3, 5]  sasm=[-3, -3, 5]   
 hc18: strict=6            default=6            sasm=6             
 hc19: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません [関数 w の中]   <<<
 hc20: strict=5            default=5            sasm=ASMERR 知らせ: name-shadow: 仮引数 `x` はファイルの定義 `x`を隠します。この関数の中の `x` は仮引数  <<<
@@ -2213,6 +2213,25 @@ hc32: strict=15           default=15           sasm=15
 hc40: strict=5            default=5            sasm=5             
 hc41: strict=5            default=5            sasm=5             
 hc42: strict=10           default=10           sasm=10            
-hc43: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 適用の頭の `,`・`|`・`;`・`&` の鎖に関数の辺があり、値の辺が実行時に `!_`   <<<
+hc43: strict=6            default=6            sasm=6             
 hc44: strict=5            default=5            sasm=5             
 hc45: strict=5            default=5            sasm=5             
+hd01: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+hd02: strict=!_           default=!_           sasm=!_            
+hd03: strict=2            default=2            sasm=2             
+hd04: strict=!_           default=!_           sasm=!_            
+hd05: strict=!_           default=!_           sasm=!_            
+hd06: strict=2            default=2            sasm=2             
+hd07: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+hd08: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 関数 inc を値として使う形(部分適用・関数値)はまだ出せません   <<<
+hd09: strict=5            default=5            sasm=5             
+hd10: strict=2            default=2            sasm=2             
+hd11: strict=1            default=1            sasm=1             
+hd12: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+hd13: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+hd14: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+hd15: strict=2            default=2            sasm=2             
+hd30: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+hd31: strict=[-3, 5, 5]   default=[-3, 5, 5]   sasm=[-3, 5, 5]    
+hd32: strict=5            default=5            sasm=5             
+hd33: strict=[7, 5]       default=[7, 5]       sasm=[7, 5]        
