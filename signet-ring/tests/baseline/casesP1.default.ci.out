@@ -1087,12 +1087,12 @@ vd5: strict=16           default=16           sasm=16
 vd6: strict=3            default=3            sasm=3             
 vd7: strict=7            default=7            sasm=7             
 vd8: strict=!_           default=!_           sasm=!_            
-vd9: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
+vd9: strict=7            default=7            sasm=7             
 vd10: strict=7            default=7            sasm=7             
 vd11: strict=15           default=15           sasm=15            
 vd12: strict=7            default=7            sasm=7             
-vd13: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
-vd14: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
+vd13: strict=7            default=7            sasm=7             
+vd14: strict=7            default=7            sasm=7             
 vd15: strict=7            default=7            sasm=7             
 vd16: strict=5            default=5            sasm=5             
 vd17: strict=3            default=3            sasm=3             
@@ -2172,3 +2172,9 @@ mx11: strict=5            default=5            sasm=5
 mx12: strict=8            default=8            sasm=8             
 mx04: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 混ざる入れ子(スカラーとリストの行)の要素を算術の項に使う形はまだ出せません(要素がスカラーか  <<<
 ci10: strict=7            default=7            sasm=7             
+lz01: strict=7            default=7            sasm=7             
+lz02: strict=10           default=10           sasm=10            
+lz03: strict=7            default=7            sasm=7             
+lz04: strict=14           default=14           sasm=14            
+lz05: strict=7            default=7            sasm=7             
+lz06: strict=8            default=8            sasm=8             

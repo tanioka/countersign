@@ -1171,7 +1171,7 @@ class FnGen:
         """スロットか即値だけで置ける項(途中の値を預けずに済む)。"""
         if n[0] == "lit": return True
         if n[0] == "neg" and n[1][0] == "lit": return True
-        if n[0] == "id": return (n[1] in self.slot and self.kinds[n[1]] in ("I", "D")) or n[1] in self.prog.consts or n[1] in self.prog.dyn or n[1] == "__"
+        if n[0] == "id": return (n[1] in self.slot and self.kinds[n[1]] in ("I", "D")) or n[1] in self.prog.consts or (n[1] in self.prog.dyn and n[1] not in self.prog.__dict__.get("lazy_dyn", ())) or n[1] == "__"
         if n[0] == "block": return self.simple(n[1])
         return False
 
@@ -1254,6 +1254,18 @@ class FnGen:
 
     def _gen1(self, n, tail=False):
         k = n[0]
+        if k == "id" and len(n) == 2 and n[1] in self.prog.__dict__.get("lazy_dyn", ()) and n[1] not in self.slot:
+            # 源でそれより前の行が読む、値が計算で決まる定義(V9: 定義は順に依らない。処理系は初めて読んだ時に評価して覚える)。
+            # 初めて読む所で評価してセルに置き、印を立てる。2 回目からはセルを読む
+            lb, fl, dn = dyn_label(n[1]), dyn_label(n[1]) + "_f", self.prog.label()
+            self.emit("adrp x9, %s" % fl, "定義 %s を評価したか" % n[1]); self.emit("ldr x9, [x9, :lo12:%s]" % fl)
+            self.emit("cbnz x9, %s" % dn)
+            self.gen(self.prog.dyn[n[1]])
+            self.emit("adrp x9, %s" % lb); self.emit("str x0, [x9, :lo12:%s]" % lb, "値を覚える")
+            self.emit("adrp x9, %s" % fl); self.emit("mov x10, #1"); self.emit("str x10, [x9, :lo12:%s]" % fl, "評価した印")
+            self.lines.append("%s:" % dn)
+            self.emit("adrp x9, %s" % lb); self.emit("ldr x0, [x9, :lo12:%s]" % lb, "定義 " + n[1])
+            return
         if FLOAT_ON[0] and k in ("lit", "neg", "bin", "cmp") and self.gen_float(n): return
         if k == "promo":                                        # 撒いた器の要素の昇格(`acc~ 1.5` の acc): 並びに Float があれば Int の acc は Float へ上がる
             self.gen(n[1])
@@ -4490,6 +4502,9 @@ class FnGen:
                 if pl is not None:
                     hn, vals = self.hoist_exec(pl[0]); exprs = pl[1]
             for d, x in zip(grp, exprs):
+                if d[1] in self.prog.__dict__.get("lazy_dyn", ()):
+                    self.gen(("id", d[1]))                   # 前の行で読んで評価済みなら、そのまま(処理系も評価し直さない)
+                    continue
                 self.gen(x)
                 lb = dyn_label(d[1])
                 self.emit("adrp x9, %s" % lb, "定義 %s の値を置く" % d[1]); self.emit("add x9, x9, :lo12:%s" % lb); self.emit("str x0, [x9]")
@@ -11300,6 +11315,32 @@ class Program:
             rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
         if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
 
+    def find_lazy_dyn(self):
+        """源でそれより前の最上位の行が(関数を通しても)読む、値が計算で決まる定義の名前(V9: 処理系は初めて読んだ時に評価して覚える)。
+        右辺が Int で、右辺が(関数を通しても)自分を読まない物だけ"""
+        exprs = [n for n in self.nodes if n[0] not in ("def", "dyn")]
+        dpos_ = getattr(self, "dyn_pos", {})
+        def rd_(x, acc):
+            if isinstance(x, tuple) and x:
+                if x[0] == "id" and len(x) == 2:
+                    if x[1] in self.dyn: acc.add(x[1])
+                    elif x[1] in self.fns: acc.update(self.fn_dyn_refs(x[1]))
+                else:
+                    for y in x[1:]: rd_(y, acc)
+            elif isinstance(x, list):
+                for y in x: rd_(y, acc)
+            return acc
+        out = set()
+        for i, e in enumerate(exprs):
+            for nm in rd_(e, set()):
+                if min(dpos_.get(nm, 0), max(len(exprs) - 1, 0)) > i: out.add(nm)
+        ok = set()
+        for nm in out:
+            try: k_ = self.kind(self.dyn[nm], {})
+            except AsmError: k_ = None
+            if k_ == "I" and nm not in rd_(self.dyn[nm], set()): ok.add(nm)
+        return ok
+
     def generate(self, target="bare", source=None):
         self.target = target
         self.collect()
@@ -11415,6 +11456,7 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
+        self.lazy_dyn = self.find_lazy_dyn()
         for n in self.nodes:                             # 関数の置き場に作る器(繰り返し・分け・持ち上げ)を返す関数は出せない(返ると置き場が消える)
             if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[2][0] == "lam":
                 env_ = dict(zip(self.fns[n[1]], self.pkind.get(n[1], [])))
@@ -11499,7 +11541,7 @@ class Program:
                 for y in x: rd_(y, acc)
             return acc
         for i, e in enumerate(exprs):
-            late_ = [nm for nm in rd_(e, set()) if min(dpos_.get(nm, 0), max(len(exprs) - 1, 0)) > i]
+            late_ = [nm for nm in rd_(e, set()) if min(dpos_.get(nm, 0), max(len(exprs) - 1, 0)) > i and nm not in self.__dict__.get("lazy_dyn", ())]
             if late_: raise AsmError("%s: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行の時にはまだ定義されていません)" % late_[0])
         if exprs: g.gen_dyn_init(at_(0))
         else: g.gen_dyn_init(dynn)
@@ -11638,6 +11680,7 @@ class Program:
         if self.dyn:
             out += ["\t.section .bss", "\t.balign 8"]
             for nm in self.dyn: out += ["%s:" % dyn_label(nm), "\t.skip 8"]
+            for nm in self.__dict__.get("lazy_dyn", ()): out += ["%s_f:" % dyn_label(nm), "\t.skip 8"]
         return "\n".join(out) + "\n"
 
 
