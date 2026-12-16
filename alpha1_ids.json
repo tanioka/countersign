@@ -568,5 +568,6 @@
 ["((((inc double) , (lz 5))) , (((lz 5) | double)) , (((i i) & (add 1)))) 5", "5"],
 ["((inc double) ; (((3 < 2) (i i) (double (lz 5))))) 5", "5"],
 ["((double (lz 5)) (((inc double) ; (double (lz 5))))) 5", "10"],
-["((1 / 0) ((inc , (i i))) (lz 5) double) 5", "10"]
+["((1 / 0) ((inc , (i i))) (lz 5) double) 5", "10"],
+["deep : n ?\n\tn < 1 : 0\n\t1 + (deep (n - 1))\n\nv : deep 100000\n5 | v", "5"]
 ]}

@@ -3374,7 +3374,8 @@ def ev_unit_op(n, env):
     if op == "|":
         if not isinstance(l, FnEdge) and not is_unit(l):
             if n[2][0] == "lit" and n[3][0] == "id":                  # R76・V7: 左が `!_` でありえない書いた値なら、右の関数はいつも余る(`(3 | inc) 5`)
-                r0 = edge(n[3])
+                o_ = env.owner(n[3][1]); v_ = o_.vars.get(n[3][1]) if o_ is not None else None      # 知らせのためだけなので、まだ走っていない定義は走らせない(読まない右の打ち切りが、行の打ち切りになる。V7・V10)
+                r0 = comma_edge(v_, keep=True) if isinstance(v_, Closure) and v_ is not ID else None
                 if isinstance(r0, FnEdge): drop_fn_edge("(`|` の被演算子。関数を値として置くなら `$` を付けます)", r0)
             return l
         r = edge(n[3])
