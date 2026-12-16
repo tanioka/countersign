@@ -14,9 +14,20 @@ def load_int_cases():
     exec(src[i_:j_], ns)
     return [(nm, t) for nm, t in ns["CASES"]]
 
+def load_fixed_cases():
+    """test_asm_strict.py の「`$`・関数・構造体まわり」の固定ケース(補正 14〜23)。乱数の式には出ない形なので、実機にも通す"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = open(os.path.join(here, "test_asm_strict.py"), encoding="utf-8").read()
+    import re
+    k_ = src.index("PRE2_ = ")
+    i_ = src.index("for t_, want_ in [", k_) + len("for t_, want_ in "); j_ = re.compile(r"\]:[ \t]*(#[^\n]*)?\n").search(src, i_).start() + 1
+    ns = {"PRE2_": "vs : 5\n\ninc : x ? x + 1\n\ndouble : x ? x * 2\n\n"}
+    exec("L = " + src[i_:j_], ns)
+    return [("fixed%02d" % k, t) for k, (t, _w) in enumerate(ns["L"])]
+
 def make(d, n=300, seed=1):
     os.makedirs(os.path.join(d, "cases"), exist_ok=True)
-    progs = [("case:" + nm, fix(t)) for nm, t in load_int_cases()]
+    progs = [("case:" + nm, fix(t)) for nm, t in load_int_cases()] + [("fixed:" + nm, t) for nm, t in load_fixed_cases()]
     r = random.Random(seed)
     F.FLOW_RATE[0] = 0.3; F.LIST_RATE[0] = 0.3
     for k in range(n): progs.append((f"fuzz{seed}-{k}", fix(F.program(r))))
