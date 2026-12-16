@@ -1782,6 +1782,8 @@ class WorkLimit(BaseException):                # value_spec V10: 1行の計算�
     pass
 WORK = [0]
 EFFECTS = [0]                                  # 副作用(組み込みの呼び出し・メモリの書き込み・`@` の読み)の回数。数が動いた間は「同じ状態へ戻った」と言わない
+class RowCut(BaseException):
+    """入れ子の深さの打ち切り(value_spec V10)。値にせず、走っているいちばん外の行まで抜ける(`|`・`,` でも捕まらない)。その行の答えは `!_` で、次の行は走る"""
 class Idle:
     """value_spec V10: 末尾の輪が前に通った状態(関数と実引数)へ戻れば止まらない輪(アイドル)。Brent の方法で、メモリ O(1) で見つける。"""
     __slots__ = ("saved", "eff", "power", "lam")
@@ -1829,10 +1831,10 @@ def run_fixed(g):
     _nf = NOFILL[0]; NOFILL[0] = False                       # 本体の根は評価する所(R107)
     if STRICT_GATES:
         d = DEPTH[0]
-        if d >= depth_limit():                               # V10: 入れ子の深さが上限に届けば、その呼び出しは _ と information(Python のスタックの溢れに頼らない)
+        if d >= depth_limit():                               # V10: 入れ子の深さが上限に届けば、走っている行を打ち切る(行の答えが `!_`)と information(Python のスタックの溢れに頼らない)
             DOP[0] = _saved; NOFILL[0] = _nf
-            info("resource-depth", f"入れ子の深さが上限({depth_limit()} 段)に届いたので、この呼び出しは _ です(V10・V11)。再帰は末尾の呼び出しにすると深さを使いません")
-            return UNIT
+            info("resource-depth", f"入れ子の深さが上限({depth_limit()} 段)に届いたので打ち切りました。走っている行{f'({ROW_LINE[0]} 行目)' if ROW_LINE[0] else ''}の答えは !_ です(定義の行なら覚えず、後で引かれたらまた走ります。V10・V11)。再帰は末尾の呼び出しにすると深さを使いません")
+            raise RowCut()
         akey = None
         if FUEL[0] is None and not g.native:                 # V10: 答えを出している途中の呼び出しを、同じ関数・同じ実引数でもう一度呼ぶ輪(呼び出しは関数と実引数で決まる)
             akey = (id(g.body), id(g.env), state_key(g.args))
@@ -1941,6 +1943,7 @@ def run_fixed_(g):
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
+        if STRICT_GATES and not g.native and r is ID: r = UNIT              # R48・V4: 本体の返す所に丸ごと残った恒等射も `!_`(恒等射は知らせない)。`t : n ? _` の `(t 3 , inc) 5` は 6
         if STRICT_GATES and not g.native and (isinstance(r, Struct) or (isinstance(r, list) and not isinstance(r, str) and any(isinstance(x, Struct) for x in r))) and r:
             root_ = g.env                                              # R125: 返す値に運ばれる構造体の欄に、呼ぶごとに作られた関数(仮引数を中で使う区間・`?` の括りほか)が残れば `!_`
             while root_ is not None and root_.parent is not None: root_ = root_.parent
@@ -2011,6 +2014,74 @@ def _tail_comma_chain(n, env):
     r = ev_tail(last, env)
     return r
 
+def _plain_fn(v):
+    """既定値も可変長も持たない、何も残さず `!_` に落ちるだけの関数(と恒等射)"""
+    return v is ID or (type(v) is Closure and not v.dead and not v.pd and not v.variadic and not has_defaults(v))
+_TSHAPE = {}
+def _calm(n, heads):
+    """読んでも効果の無い、呼びを含まない式か(字面・名前・比べ・算術・`&` `|` `;` `,`・部分適用)。部分適用かどうかは実行時に heads で確かめる"""
+    k = n[0]
+    if k in ("lit", "id") or n == MARK or n == HOLE: return True
+    if k == "block": return isinstance(n[1], tuple) and _calm(n[1], heads)
+    if k == "cmp": return all(_calm(x, heads) for x in n[1])
+    if k == "prod": return all(_calm(x, heads) for x in n[1])
+    if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%", "&", "|", ";"): return _calm(n[2], heads) and _calm(n[3], heads)
+    if k == "seq" and n[1][0][0] == "id" and all(x not in (MARK, HOLE) and _calm(x, heads) for x in n[1][1:]):
+        heads.append((n[1][0][1], len(n[1]) - 1)); return True
+    return False
+def _tail_shape(n):
+    """`|`・`,`・`;` の式 n の辺ごとの (辺, 呼びを含みうるか, 部分適用かもしれない頭)。節ごとに1度だけ見る"""
+    ent = _TSHAPE.get(id(n))
+    if ent is not None and ent[0] is n: return ent[1]
+    r = []
+    for e in (n[1] if n[0] == "prod" else (n[2], n[3])):
+        h = []; r.append((e, not _calm(e, h), h))
+    _TSHAPE[id(n)] = (n, r)
+    return r
+def _tail_edge(n, env):
+    """value_spec V10: 返す所の `|`・`,`・`;` で、他の辺が全部 `!_` か丸ごとの関数なら、行の答えは残る1つの辺(呼び出し)の答えそのもの
+    (呼んだ答えが `!_` なら関数が残るが、返す所の裸の関数は `!_`。R125)。なのでその辺が返す所。そうでなければ None(普通の道で読む)"""
+    def partial(nm, k):                                           # 口が残る部分適用だけ(足りた呼びなら効果や再帰がありうる)
+        try: f = env.get(nm)
+        except Exception: return False
+        return _plain_fn(f) and f is not ID and f.params is not None and len(f.args) + k < len(f.params)
+    call, rest = None, []
+    for e, c_, heads in _tail_shape(n):
+        if c_ or not all(partial(nm, k) for nm, k in heads):
+            if call is not None: return None
+            call = e
+        else: rest.append(e)
+    if call is None or call[0] not in ("seq", "block", "bin", "prod") or (call[0] == "block" and not isinstance(call[1], tuple)): return None
+    if n[0] == "bin" and n[1] == "|" and call is not n[3]: return None      # `|` は左を先に読み、左が値なら右を読まない
+    fns = []
+    for e in rest:
+        v = ev(e, env) if e not in (MARK, HOLE) else ID
+        if is_unit(v) and v is not ABS and not isinstance(v, (list, Stream, str)): continue
+        if not _plain_fn(v): return None
+        fns.append(v)
+    op = n[1] if n[0] == "bin" else ","
+    for v in fns: drop_fn_edge("(`%s` の被演算子。関数を値として置くなら `$` を付けます)" % op, FnEdge(v))
+    if call[0] == "seq": NOREG[0] = True
+    return ev_tail(call, env)
+def _tail_ids(items, env):
+    """V2・V10: 呼び出しの前後の恒等射と、後ろの `!_` の項は消えるので、残る呼び出しが返す所(`_ (f x)`・`f x _`・`f x (3 < 2)`)。対象外は None"""
+    isid = lambda m: m in (MARK, HOLE) or (m[0] == "id" and env.get(m[1]) is ID)
+    a, b = 0, len(items)
+    while a < b and isid(items[a]): a += 1
+    if a and b - a == 1 and items[a][0] == "block" and isinstance(items[a][1], tuple) and items[a][1][0] == "seq": return items[a]
+    if a or items[0][0] != "id": return None
+    f = env.get(items[0][1])
+    if not (_plain_fn(f) and f is not ID and f.native is None and f.params is not None and all(sp[0] == "name" for sp in f.params)): return None
+    k = 1 + len(f.params) - len(f.args)
+    if not 1 < k < b or any(m in (MARK, HOLE) for m in items[:k]): return None
+    for m in items[k:]:
+        if isid(m): continue
+        h = []
+        if not _calm(m, h) or h: return None
+        v = ev(m, env)
+        if not (is_unit(v) and v is not ABS and not isinstance(v, (list, Stream, str))): return None
+    return ("seq", items[:k])
+_TIDS = {}
 def ev_tail(n, env):
     """本体を、末尾の位置だけ「呼ぶ代わりに TailCall を返す」形で評価する。
     末尾の位置: cases の選ばれた行の値・括り・並び。並びは、先頭が仮引数を持つ関数で、値の実引数がちょうど口の数だけのときだけ。"""
@@ -2032,6 +2103,9 @@ def ev_tail(n, env):
                 if STRICT_GATES and (is_unit(v) or branch_bare(v)): continue
                 return v
         return UNIT
+    if STRICT_GATES and (k == "prod" or (k == "bin" and len(n) == 4 and n[1] in ("|", ";"))):
+        r_ = _tail_edge(n, env)
+        if r_ is not None: return r_
     if k == "bin" and STRICT_GATES and len(n) == 4 and n[1] == "|" and (n[3][0] == "prod" or (n[3][0] == "block" and n[3][1][0] == "prod")) and _tail_chain_ok(n[3], env):
         lv = ev(n[2], env)                                        # 左が単位でなければ左(右は評価しない)。単位なら右の `,` の鎖の最後の呼び出しが返す所
         if is_unit(lv):
@@ -2053,6 +2127,15 @@ def ev_tail(n, env):
             if _w is not None: return ev(("seq", _w), env)
             _it = empty_streams_to_marks(items, env)                  # R84: 空の流れは書いた `_` と同じ印(本体の根でも)
             if _it != list(items): return ev(("seq", _it), env)
+        if STRICT_GATES and len(items) >= 2:
+            try: t_ = _tail_ids(items, env)
+            except SignError: t_ = None
+            if t_ is not None:
+                if t_[0] == "seq":                                 # 削った並びは節ごとに1つだけ作って使い回す(知らせと評価する所の表は節の同一性で引く)
+                    c_ = _TIDS.get((id(n), len(t_[1])))
+                    if c_ is None or c_[0] is not n: c_ = _TIDS[(id(n), len(t_[1]))] = (n, t_)
+                    t_ = c_[1]
+                return ev_tail(t_, env)
         if seq_special(n): return ev(n, env)
         vals = [ev_head(m, env) if i == 0 else ev(m, env) for i, m in enumerate(items)]
         f = vals[0]
@@ -2124,10 +2207,12 @@ def hid_tag(f, items, env):
             nm = hid_names(f.params[pi], hid_of_node(items[j], env))
             if nm: hd[pi] = nm
     return _cp(f, hid=hd) if hd and hd != old else f
+TRIAL = [False]                                  # 知らせのためだけの読みの途中(入れ子にはしない。`sum : [x ~xs] ? x + (sum xs)` が空で止まらなくなる)
 def trial_read_body(g, spec, env):
     """R122: 計算の `!_` を空の器で受けた括りの関数は、値の段が本体を読まずに `!_` にするが、読む段(木の段)は空と分からず本体を読む。
     本体を、括りの名前を値(頭)と空の器(残り)として読み、書いた行の知らせだけを出す(値は捨てる。書き込みの無い本体だけ)"""
-    if "#" in repr(g.body) or "input" in repr(g.body): return
+    if TRIAL[0] or "#" in repr(g.body) or "input" in repr(g.body): return
+    nw_ = len(WARNINGS); TRIAL[0] = True
     try:
         e2 = Env(g.env)
         for j, sp_ in enumerate(g.params):
@@ -2140,7 +2225,9 @@ def trial_read_body(g, spec, env):
         _nf = NOFILL[0]; NOFILL[0] = False
         try: ev(g.body, e2)
         finally: NOFILL[0] = _nf
+    except RowCut: del WARNINGS[nw_:]                # 試しの読みの打ち切りは、走っている行の打ち切りではない
     except Exception: pass
+    finally: TRIAL[0] = False
 def bind_destr(spec, a, env):
     names, rest = spec[1], spec[2]
     if STRICT_GATES and not rest and isinstance(a, list) and not isinstance(a, Struct) and len(a) > len(names) + len(spec[4] if len(spec) > 4 else []):
@@ -2510,6 +2597,10 @@ def resolve_fold(vs):
       値·値は積む / 関数·値は口を1つ埋める / 関数·関数は合成 / 値·関数は積む(関数は右からだけ受ける。逆適用は廃止)
     可変長の口は並びの終わりまで受ける。値の上に積まれて口の開いたまま閉じた関数は余ったラムダで、消えて警告する(R48・R52)。"""
     items = list(vs)
+    if items[0] is UNIT or items[0] is ID:               # V3・V4・R74: 頭の計算の `!_` と恒等射は並びの単位で消え、後ろの関数が頭に立つ(`((3 < 2) double) 3` は 6、`((3 < 2) double , inc) 3` は関数が2つで 3)
+        k0 = 0
+        while k0 < len(items) and (items[k0] is UNIT or items[k0] is ID): k0 += 1
+        if k0 < len(items) and isinstance(items[k0], Closure) and not items[k0].dead: items = items[k0:]
     acc, pre = items[0], None                            # pre: 積まれた関数の下に残る値
     if isinstance(acc, Closure): acc = Pipe(acc)
     def settle(out):                                     # 値になったら、下に残した値と並べる
@@ -2517,7 +2608,7 @@ def resolve_fold(vs):
         acc, pre = (join(pre, out) if pre is not None else out), None
     for x in items[1:]:
         if isinstance(acc, Pipe):
-            if STRICT_GATES and x is ID and acc.cur == 0 and not getattr(acc.stages[0], "args", None): continue     # R74: 関数の後ろの恒等射は合成の単位(`fp i` は `fp`)
+            if STRICT_GATES and x is ID: continue                # R74: 関数の後ろの恒等射は合成の単位(`fp i` は `fp`。部分適用の後ろでも同じで、`((add 1) i) 5` は 6)
             if isinstance(x, Closure): acc.stages.extend(parts_of(x))
             else:
                 out = acc.feed(x)
@@ -3271,7 +3362,7 @@ def ev_unit_op(n, env):
     `|`: 左が(関数でない)値なら右を読まずに左。`;`: 両側を読み、片方だけが値ならその値、両方値か両方 `_` なら `_`。"""
     op = n[1]; here = id(n) in EVAL_PRODS
     def edge(m):
-        v = ru_unit(ev(m, env))
+        v = ev(m, env)                                            # V7: 辺は関数のまま読む(実引数が `!_` で消えて残った関数も。`(double (3 < 2) | inc) 3` は関数が2つで 3)
         if v is ID: return FnEdge(ID)                             # 2026-11-17 仕様(R61・V7): 恒等射は単位でなく丸ごとの関数の辺
         return comma_edge(v, keep=True) if isinstance(v, Closure) else v
     def lone(e):                                                  # 1つだけ残った辺
@@ -4378,6 +4469,8 @@ def _ev_seq(items, env, pre=None):
         return iterate_loop(vals[0], vals[1])                              # stack_abi §3.1: Iterator に Reader(関数の番地)を並置するとループ(返値の並び)
     if STRICT_GATES and len(items) >= 2 and isinstance(vals[0], Closure) and vals[0].pd:      # R107・R110: 既定値の口だけが開いた部分適用の後ろ
         if all(m == MARK for m in items[1:]): return fill_pd(vals[0])     # R110・R120: 種類の未知な項の後ろが `_` だけなら既定値で埋める。値が続けば値の段が左から畳む(`(gq 1) 5` は 6)
+    if STRICT_GATES and len(items) >= 2 and any(v is UNIT for v in vals) and all(v is UNIT or v is ID or (v is None and (i in marks or i in holes)) for i, v in enumerate(vals)) \
+            and not all(v is UNIT for v in vals): return ID          # V3: 計算の `!_` は単位で消えて、恒等射だけが残る(`((3 < 2) _ , inc) 5` は関数が2つで 5)
     if STRICT_GATES and len(items) >= 2 and not holes:
         r90_uncount(items, vals, env)
     if STRICT_GATES and len(items) >= 2 and items[-1] == MARK and all(m == MARK for m in items[1:]) and isinstance(vals[0], Closure) and not vals[0].pd \
@@ -4831,6 +4924,7 @@ def _ev(n, env):
             out = _nout
         if STRICT_GATES and len(out) > 1:                                      # V4 の 4: `_` で `,` が消えて辺が1つだけ残れば、その辺のまま(`1 2 , (3 < 2)` は `1 2`)
             _non = [v for v in out if not is_unit(v)]
+            if not _non and not any(isinstance(v, Stream) for v in out): return UNIT      # V4 の 1: 辺が全部 `!_` で消えた鎖は `!_`(`(3 < 2) , (3 < 2)`)
             if len(_non) == 1 and not isinstance(_non[0], Stream) and not any(isinstance(v, Stream) for v in out) and not any(v is ID for v in out): return _non[0]
         if holes or dropped or (STRICT_GATES and any(v is ID for v in out)):
             _had_id = any(v is ID for v in out)
@@ -6298,6 +6392,8 @@ def force_pending(root, name):
     root.__dict__.setdefault("forced", {})[idx] = None
     root.running.add(name)
     try: v = ev_place(node, root)
+    except RowCut:                                                # V9・V10: 打ち切られた定義は覚えない(次に引かれた時か自分の行で、また走る)
+        root.forced.pop(idx, None); root.pending[name] = (idx, node); raise
     finally: root.running.discard(name)
     root.forced[idx] = v
     return root.vars.get(name, UNIT)
@@ -6459,11 +6555,15 @@ def run(src, env=None):
             d_ = node[1] if node[0] == "export" else node
             if d_[0] == "def" and d_[2][0] != "lam": rn_ = d_[1]; env.running.add(rn_)
         try: v = ev_place(node, env)
+        except RowCut:                                            # V10: 打ち切りは走っている行の答えを `!_` にして、次の行へ進む。定義の行は覚えず、後で引かれたらまた走る
+            v = UNIT
+            if rn_ is not None and env.__dict__.get("pending") is not None and env.vars.get(rn_) is None: env.pending[rn_] = (i_, node)
         finally:
             if rn_ is not None: env.running.discard(rn_)
         if STRICT_GATES and isinstance(v, Closure) and node[0] not in ("def", "export", "opdef"):
             if not v.dead: warn("leftover-lambda", LEFTOVER_MSG)  # R48: 余ったラムダ(部分適用・穴・合成も)は知らせる
             v = UNIT                                              # R42: 評価する所の終わりに残った未評価のラムダは _
+        if STRICT_GATES and v is ID and node[0] not in ("def", "export", "opdef") and not (node[0] == "not" and node[1] != ("hole",)): v = UNIT      # R48: 行の根に丸ごと残った恒等射も `!_`(知らせない)。行に書いた否定 `!(3 < 2)` の答えは `_` のまま(R62・R138 の見本)
         if STRICT_GATES and is_import_spread(node): env.spread = True                  # R99: 取り込みのある範囲の名前は先の種類が分からない
         if is_import_spread(node) and isinstance(v, Struct):
             for k, x in v.items(): env.set(k, UNIT if k in poison_ else x)     # `file`@~ : export を現在のスコープへ(同名で `!_` になった名前は `!_`)

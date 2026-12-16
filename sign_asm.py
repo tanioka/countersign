@@ -7424,6 +7424,158 @@ def struct_lower_tree(tree):
     return tree
 
 
+def id_edges(tree, holes, unwrap, src, rest):
+    """補正 25(value_spec V4・V7、coproduct_spec R61): `,`・`|`・`;` の辺の恒等射(`_` と、`i : _` の名前)は、単位でなく**関数の辺**。
+    `!_` の辺が消えたあと、関数の辺が2つ以上か、値の辺があれば、関数の辺は一斉に `!_`(`(inc , _) 5` は 5、`(inc , (inc ; _)) 5` は 6)。
+    恒等射の辺だけが1つ残れば恒等射で、値の所でも呼びの頭でも `!_` と同じ答えになる(`(_ , (3 < 2)) 5` は 5)ので `__` に置く。
+    辺の種類: u(`!_`)・i(恒等射)・f(関数)・v(値)・m(値か `!_`)・g(値か恒等射)・?(分からない)。恒等射と「?」が混じる形は決めずに断る。"""
+    lams = {n[1]: n[2] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][0] == "lam"}
+    valdefs = {n[1]: n[2] for n in tree if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and n[1] not in lams}
+    arity = {k: len(v[1]) for k, v in lams.items() if all(isinstance(q, tuple) and q[0] == "name" and (len(q) < 3 or q[2] is None) for q in v[1])}
+    UNIT_ = ("id", "__"); VOID_ = ("prod", [("hole",), ("hole",)])      # 置き換えの `!_` は、書いた名前 `__` と分ける(tr が `__` にする)
+    def intlit(x):
+        x = unwrap(x)
+        return x[1] if isinstance(x, tuple) and x[0] == "lit" and len(x) == 2 and isinstance(x[1], int) and not isinstance(x[1], bool) else None
+    def join_(ks):                                                # `,` の鎖の答えの種類(V4 の 1〜3)
+        ks = [k for k in ks if k != "u"]
+        if "?" in ks: return "?"
+        if not ks: return "u"
+        if len(ks) == 1: return ks[0]
+        if "v" in ks: return "v"
+        f, ig, val = ks.count("f"), ks.count("i") + ks.count("g"), "m" in ks or "g" in ks
+        if f == 1 and not ig: return "?"                          # 値か、関数1つか
+        if f or ig != 1: return "m" if val else "u"               # 関数の辺は2つ以上で一斉に `!_`
+        return "g"
+    def kind(x, ps, seen=()):
+        x = unwrap(x)
+        if not isinstance(x, tuple) or not x: return "?"
+        k = x[0]
+        if _is_hole(x): return "i"
+        if k in ("lit", "str"): return "v"
+        if k == "id":
+            if x[1] in ps: return ps[x[1]]
+            if x == UNIT_: return "u"
+            if x[1] in holes: return "i"
+            if x[1] in lams: return "f"
+            if x[1] in valdefs and x[1] not in seen: return kind(valdefs[x[1]], {}, seen + (x[1],))
+            return "?"
+        if k == "cmp":
+            a, b = (intlit(x[1][0]), intlit(x[1][1])) if len(x[1]) == 2 else (None, None)
+            if a is not None and b is not None and x[2][0] in ("<", "<=", ">", ">=", "=", "==", "!="):
+                op = x[2][0]
+                return "v" if {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b, "==": a == b, "!=": a != b}[op] else "u"
+            return "m"
+        if k == "prod": return join_([kind(e, ps, seen) for e in x[1]])
+        if k == "bin" and len(x) == 4:
+            if x[1] in ("/", "%") and intlit(x[3]) == 0: return "u"
+            if x[1] in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>", "^"): return "m"
+            if x[1] in ("&", "|", ";"):
+                l, r = kind(x[2], ps, seen), kind(x[3], ps, seen)
+                if x[1] == "|" and l == "v": return "v"           # 右は読まない
+                if "?" in (l, r): return "?"
+                if x[1] == "&":
+                    if l in ("u", "i", "f"): return "u"
+                    if r in ("u", "i", "f"): return "u"           # 右に丸ごと残った関数も `!_`(`(4 & inc) ; add` は関数1つ)
+                    return "v" if (l, r) == ("v", "v") else "m"
+                if l == "u": return r
+                if r == "u": return l
+                if x[1] == "|":
+                    if r == "v": return "v"
+                    if l == "m": return {"m": "m", "i": "g", "g": "g"}.get(r, "?")
+                    if r == "m": return "g" if l in ("i", "g") else "?"
+                    return "m" if "g" in (l, r) else "u"          # 両方とも関数か、値か恒等射
+                if l in ("i", "f") and r in ("i", "f"): return "u"
+                if "v" in (l, r): return "v" if l in ("i", "f") or r in ("i", "f") else "u" if l == r else "m"
+                if (l, r) in (("f", "m"), ("m", "f")): return "?"
+                return "g" if sorted((l, r)) in (["i", "m"], ["g", "m"]) else "m"
+        if k == "seq" and isinstance(x[1], list) and x[1]:
+            its = [(unwrap(e), kind(e, ps, seen)) for e in x[1]]
+            idl = any(q == "i" for _, q in its)
+            its = [(e, q) for e, q in its if q not in ("u", "i")]         # `!_` と恒等射は並びの単位で消える(V3・R74・R126)
+            if not its: return "i" if idl else "u"
+            if len(its) == 1: return its[0][1]
+            if any(q == "?" for _, q in its): return "?"
+            if all(q in ("v", "m", "g") for _, q in its): return "v" if any(q == "v" for _, q in its) else "g" if any(q == "g" for _, q in its) else "m"
+            if its[0][1] == "v": return "v"                               # 値の後ろの関数は余って消え、値は積まれる(R47・R48)
+            if all(q == "f" for _, q in its): return "f"                  # 合成
+            if its[0][1] == "f" and all(q == "v" for _, q in its[1:]):
+                h = its[0][0]
+                while isinstance(h, tuple) and h[0] == "seq": h = unwrap(h[1][0])
+                if isinstance(h, tuple) and h[:1] == ("id",) and h[1] in arity and h[1] not in ps and its[0][0] == h:
+                    n_ = len(its) - 1
+                    return "f" if n_ < arity[h[1]] else "m" if n_ == arity[h[1]] else "v"
+        return "?"
+    def has_id(x, ps):                                            # 辺として恒等射を含む(入れ子の `,`・`|`・`;` の中も)
+        x = unwrap(x)
+        if not isinstance(x, tuple) or not x: return False
+        if _is_hole(x) or (x[0] == "id" and x[1] in holes and x[1] not in ps) or kind(x, ps) in ("i", "g"): return True
+        if x[0] == "prod": return any(has_id(e, ps) for e in x[1])
+        return x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";", "&") and (has_id(x[2], ps) or has_id(x[3], ps))
+    def mayfn(x, ps, seen=()):                                    # 実引数が実行時に `!_` で消えて、関数が残りうる式か(`double (lz 5)`。R83・V3)
+        x = unwrap(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "id" and x[1] not in ps and x[1] in valdefs and x[1] not in seen: return mayfn(valdefs[x[1]], {}, seen + (x[1],))
+        if x[0] == "prod": return any(mayfn(e, ps, seen) for e in x[1])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";", "&"): return mayfn(x[2], ps, seen) or mayfn(x[3], ps, seen)
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2:
+            fs = [i for i, e in enumerate(x[1]) if isinstance(unwrap(e), tuple) and unwrap(e)[:1] == ("id",) and unwrap(e)[1] in lams and unwrap(e)[1] not in ps]
+            if any(mayfn(e, ps, seen) for e in x[1]): return True
+            return bool(fs) and any(kind(e, ps) in ("m", "?", "g") for i, e in enumerate(x[1]) if i not in fs)
+        return False
+    def calls_in(x):
+        if isinstance(x, list): return any(calls_in(y) for y in x)
+        return isinstance(x, tuple) and bool(x) and (x[0] == "seq" or any(calls_in(y) for y in x[1:]))
+    def direct(x):                                                # `(g (x > 5)) 7` の頭のように、口の数ちょうどの呼びそのもので、実引数に呼びが無い物。後段が、関数が残る時に実行時の罠で止める(実引数が呼びの `(g (lz x)) 7` は後段が気付かず 7 を出すので、ここで断る)
+        x = unwrap(x)
+        h = unwrap(x[1][0]) if isinstance(x, tuple) and x[0] == "seq" and x[1] else None
+        return isinstance(h, tuple) and h[:1] == ("id",) and h[1] in arity and len(x[1]) - 1 == arity[h[1]] and not calls_in(x[1][1:])
+    def go(x, ps, head=False):                                    # head: 答えが後ろの実引数を受けうる所(並びの頭・値の定義の右辺)
+        if isinstance(x, list): return [go(y, ps) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        k = x[0]
+        if k == "addr": return x                                  # `$[5 inc]` の断り(G20)は、書いた形のまま見る
+        if k == "seq" and isinstance(x[1], list) and len(x[1]) >= 2:
+            es = list(x[1])
+            while len(es) >= 2 and not _is_hole(es[1]) and kind(es[0], ps) in ("u", "i"): es = es[1:]     # 頭の `!_` と恒等射は並びの単位で消える(`_ inc` は inc。V3・R74)
+            h_ = unwrap(es[0])
+            if isinstance(h_, tuple) and h_[:1] == ("id",) and h_[1] in arity and h_[1] not in ps:      # 計算の `!_` と分かる実引数は消える(`(double (3 < 2)) 5` は 10。V3・R83)。書いた `_`・`__` は別
+                es2 = [es[0]] + [e for e in es[1:] if unwrap(e) == UNIT_ or kind(e, ps) != "u"]
+                if head or len(es2) - 1 >= arity[h_[1]]: es = es2     # 口が残って頭にも立たない呼びは、今までどおり `!_` の実引数で出す(答えは同じ `!_`)
+            while len(es) >= 2 and kind(es[-1], ps) == "f" and kind(("seq", es[:-1]) if len(es) > 2 else es[0], ps) == "v": es = es[:-1]      # 値の後ろの関数は余って消える(`(4 | 3) inc` は 4。逆適用は廃止、R47・R48)
+            if len(es) < len(x[1]): return go(("seq", es) + tuple(x[2:]) if len(es) >= 2 else es[0], ps, head)
+        if k == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and not (isinstance(unwrap(x[1][0]), tuple) and unwrap(x[1][0])[:1] == ("id",) and unwrap(x[1][0])[1] in lams) \
+                and kind(x[1][0], ps) == "?" and mayfn(x[1][0], ps) and not direct(x[1][0]):
+            rest.append((25, "実引数が実行時に `!_` で消えると関数が残る式を、並びの頭に置く形(`(double (lz 5)) 5` は `double 5`)。機械語は関数か値かを実行時に分けられない", src(x))); return x
+        if k == "lam":
+            p2 = dict(ps)
+            for q in x[1]:
+                if isinstance(q, tuple) and len(q) > 1 and q[0] == "name": p2[q[1]] = "v" if len(q) < 3 or q[2] is None else "?"
+                elif isinstance(q, tuple) and q[0] == "destr":
+                    for nm in list(q[1]) + ([q[2]] if q[2] else []) + list(q[4] if len(q) > 4 else []): p2[nm] = "?"
+            return (k, x[1], go(x[2], p2)) + tuple(x[3:])
+        isop = k == "prod" or (k == "bin" and len(x) == 4 and x[1] in ("|", ";"))
+        if isop and has_id(x, ps):
+            es = list(x[1]) if k == "prod" else [x[2], x[3]]
+            ks = [kind(e, ps) for e in es]
+            if k == "bin" and x[1] == "|" and ks[0] == "v": return go(es[0], ps, head)
+            if any(q == "?" for q in ks):
+                rest.append((25, "恒等射 `_` と、値か関数か分からない項が同じ `,`・`|`・`;` に並ぶ形(V4・V7。どちらかで答えが変わる)", src(x))); return x
+            if any(q in ("i", "g") for q in ks):                  # 恒等射になりうる辺があれば、ほかの関数の辺はどの道でも残らない
+                val = [go(e, ps, head) for e, q in zip(es, ks) if q in ("v", "m", "g")]
+                if not val: return VOID_                          # 関数だけ: 2つ以上なら `!_`、恒等射1つなら恒等射(`!_` と同じ答え)
+                return val[0] if len(val) == 1 else ("prod", val) + tuple(x[2:]) if k == "prod" else ("bin", x[1], val[0], val[1])
+        if k == "seq" and isinstance(x[1], list) and len(x[1]) >= 2:
+            return (k, [go(e, ps, i_ == 0) for i_, e in enumerate(x[1])]) + tuple(x[2:])
+        if head and k in ("block", "bin"): return (k,) + tuple(go(y, ps, True) if isinstance(y, tuple) else y for y in x[1:])
+        if head and k == "prod": return (k, [go(y, ps, True) for y in x[1]]) + tuple(x[2:])
+        return (k,) + tuple(go(y, ps) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    out = []
+    for n in tree:
+        if isinstance(n, tuple) and n and n[0] == "def" and len(n) >= 3 and not _is_hole(n[2]) and isinstance(n[2], tuple) and n[2][0] in ("block", "prod", "bin") and has_id(n[2], {}) and kind(n[2], {}) in ("i", "g"):
+            rest.append((25, "右辺が計算して恒等射になる定義(`w : _ , (3 < 2)`)。`i : _` と書けば出せます", src(n)))
+        out.append(("def", n[1], go(n[2], {}, True)) + tuple(n[3:]) if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][0] != "lam" else go(n, {}))
+    return out
+
 def strict_rewrite(tree):
     """--strict --asm(2026-11-18): 別の道。既定の読みで解くコンパイラに、--strict(仕様の読み)の答えを出させるため、
     構文木を strict の読みと同じ答えになる形へ書き換えてから generate に渡す(既定の道は変えない)。
@@ -7433,6 +7585,7 @@ def strict_rewrite(tree):
       6. 順序の比べの畳み `[>] a b …`(実引数 2 つ以上、字面の整数か名前だけ)→ `((a op b) | b) op c) | c …`(strict は max/min。`a op b` は成り立てば a、外れれば `!_`)
       5. `a != b`・`a !== b` → `(a == a) & (b == b) & (a != b)`(どちらかが `!_` なら `!_`。既定の道の `!=` は void を「違う」と読む)
       9. 値の位置の `_`(hole)→ `__`(strict は単位と同じ値。V7・R87)
+      25. `,`・`|`・`;` の辺の恒等射は、単位でなく関数の辺(V4・V7。`(inc , _) 5` は 5)。id_edges で先に片付ける
       4. 行の左が名前だけ `y : …`(y は仮引数かファイルの値) → 左を `(y | y)` に(条件の行と読ませる。R128)。仮引数でもファイルの定義でもない名前は直せない
     戻り値: (書き換えた木, 直せなかった形の [(番号, 説明, 式の綴り)])"""
     import sign_interp as SI, os
@@ -7765,6 +7918,7 @@ def strict_rewrite(tree):
         return False
     holes = {h for h in holes if not any(has_addr_of(n, {h}) for n in tree)}      # `$i`(恒等射の番地)は別の話
     if any(_has_addr_lit(n) for n in tree): holes = set()                          # 番地の字面と混ざる形は、番地の型(M1〜M4)が決まるまで断る
+    if "25" not in off: tree = id_edges(tree, holes, unwrap, src, rest)           # 25. `,`・`|`・`;` の辺の恒等射は関数の辺
     if holes:
         def sub(n, shadow):
             if isinstance(n, list): return [sub(x, shadow) for x in n]

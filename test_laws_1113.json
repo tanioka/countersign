@@ -51,7 +51,7 @@
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\npi : [k] y ? y\npi [1] ($vs + 0x10)": "!_",
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\n(1 & ($vs + 0x10) | $vs) + 1": "1",
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\n[($vs + 0x10) 5]": "5",
-"vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\n[$vs + 0x10 , $vs]": "[]",
+"vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\n[$vs + 0x10 , $vs]": "!_",
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\nhe [($vs - $five)]": "!_",
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\n($vs - $five) # 5": "!_",
 "vs : 5\nfive : 5\nnx : 0x10\nhk : [k] f ? f - $vs\nhe : [k] ? k\nsh : x ? x + 0x10\nsh $vs": "!_",
