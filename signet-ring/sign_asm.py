@@ -15777,6 +15777,16 @@ def ctor_inline_(nodes):
     out = [w(n, frozenset()) for n in nodes]
     return out if hit[0] else None
 
+def id_alias_fn_(nodes):
+    """`i : _`(恒等射に名前を付けた定義)を、口 1 つの関数 `i : x ? x` と同じに読む(R138: 書いた `_` は識別子の id。名前の関数は丸ごとの関数で、
+    鎖の辺・値の所・口の中の扱いは、ほかの口 1 つの関数と同じ。`i + 1` は 1、`inc i 5` は 6、`i , inc` は `!_`)"""
+    hit = False; out = []
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and n[2] in (("hole",), ("not", ("hole",))):
+            out.append(("def", n[1], ("lam", [("name", "_idx_", None)], ("id", "_idx_")))); hit = True
+        else: out.append(n)
+    return out if hit else None
+
 def dyn_struct_safe_(nodes):
     """dyn_struct_ が読めない形(想定外の木)で止まったら、書き直さずに元の木で進む"""
     try: return dyn_struct_(nodes)
@@ -17533,6 +17543,7 @@ def drop_fn_factors(nodes):
     def isfn(y, sc):
         y = unb(y)
         if not isinstance(y, tuple) or not y: return False
+        if y in (("hole",), ("not", ("hole",))): return True          # 恒等射 `_` も丸ごとの関数(V4 の 1: id の辺は単位でなく関数の辺)
         if y[0] == "id" and y[1] in ar and y[1] not in sc: return True
         if y[0] == "seq" and y[1] and unb(y[1][0])[:1] == ("id",) and unb(y[1][0])[1] in ar and unb(y[1][0])[1] not in sc \
                 and 1 <= len(y[1]) - 1 < ar[unb(y[1][0])[1]] and not any(unb(z)[:1] in (("hole",), ("not",), ("post",)) for z in y[1][1:]) \
@@ -18268,6 +18279,7 @@ def strict_lower(nodes, comp_only=False):
             return None if l is None or r is None else ("op", x[1], l, r)
         if is_id(x) or edge_kind(x) == "f": fl[0] = True; return ("F", surv(x) if not is_id(x) else HOLE_NODE)
         if x[0] == "seq" and x[1] and all(is_id(z) for z in x[1]): fl[0] = True; return ("F", HOLE_NODE)
+        if x[0] == "seq" and len(x[1]) >= 2 and all(is_id(z) or edge_kind(z) == "f" for z in x[1]): fl[0] = True; return ("F", x)      # 関数の名前だけの並び(`i i`)は合成で、丸ごとの関数
         if x[0] == "seq" and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity and isinstance(arity[unb(x[1][0])[1]], int) \
                 and 0 < len(x[1]) - 1 < arity[unb(x[1][0])[1]] and all(lit_only(a) and not const_unit(a) for a in x[1][1:]):
             fl[0] = True; return ("F", x)
@@ -18342,6 +18354,43 @@ def strict_lower(nodes, comp_only=False):
                 rows.append((c_, r_))
         if all(r == rows[-1][1] for _, r in rows): return rows[-1][1]
         return ("cases", rows)
+    def vchain2_(x, root=False):
+        """値として評価する所の `,`・`|`・`;`・`&` の鎖に関数の辺がある時、V4・V7 で読む(関数が残れば `!_`、R76・R125)。
+        実行時に `!_` になりうる値の辺(4 つまで、書き込みを含まない式)は、組み合わせごとの平らな枝分かれにする。読めなければ None(前からの読み)"""
+        fl, out = [False], {}
+        t = hleaves_(x, fl, out)
+        if t is None or not fl[0] or len(out) > 4 or not all(pure_(z) for z in out.values()): return None
+        keys = list(out)
+        hasf_ = [False]
+        def val_(r):
+            if r[0] == "F": hasf_[0] = True
+            if r[0] != "V": return UNIT_NODE                 # 値の所に残った関数・`!_` は `!_`
+            return ("block", r[1])
+        import itertools
+        rows = []
+        for m in range(len(keys), -1, -1):
+            for S in itertools.combinations(range(len(keys)), m):
+                asg = {k_: (("block", out[k_]) if i in S else None) for i, k_ in enumerate(keys)}
+                c_ = None
+                for i in S: c_ = out[keys[i]] if c_ is None else ("bin", "&", ("block", c_), ("block", out[keys[i]]))
+                rows.append((c_, val_(hsolve_(t, asg))))
+        if hasf_[0] and not root: return None                 # 関数が残りうる鎖は、根・返す所でなければ関数の値かもしれない(前からの読み)
+        if all(r == rows[-1][1] for _, r in rows): return rows[-1][1]
+        return ("cases", rows)
+    def chainv_(y):
+        y = unb(y)
+        return isinstance(y, tuple) and y and (y[0] == "prod" or y[0] == "bin" and len(y) == 4 and y[1] in ("|", ";", "&"))
+    def rootify_(nd):
+        """根の行・関数の本体(返す所)に丸ごと置いた、関数の辺のある鎖を V4・V7 で読む(残った関数は `!_`、R125)"""
+        if nd[0] in ("def", "export", "opdef"):
+            if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and len(nd[2]) == 3 and chainv_(nd[2][2]):
+                vc_ = vchain2_(unb(nd[2][2]), True)
+                if vc_ is not None: return ("def", nd[1], ("lam", nd[2][1], vc_))
+            return nd
+        if chainv_(nd):
+            vc_ = vchain2_(unb(nd), True)
+            if vc_ is not None: return vc_
+        return nd
     def head_chain_(items):
         h0_ = unb(items[0])
         if isinstance(h0_, tuple) and h0_ and (h0_[0] == "prod" or h0_[0] == "bin" and len(h0_) == 4 and h0_[1] in ("|", ";", "&")):
@@ -18447,6 +18496,9 @@ def strict_lower(nodes, comp_only=False):
                 if not has_struct and pure_box(box): return UNIT_NODE          # 構造体の無いファイルの器は、どれも欄を持たない
                 if isinstance(b, tuple) and b and b[0] in ("seq", "prod") and all(lit_only(unb(z)) for z in b[1]): return UNIT_NODE      # 字面の並び(`[9 9 3]`)は欄を持たない
                 raise AsmError("--strict: 裸の名前 %s を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器が式の形はまだ出せません(位置の鍵なら `(%s)` と括ります)" % (key[1], key[1]))
+        if not head and (n[0] == "prod" or n[0] == "bin" and len(n) == 4 and n[1] in ("|", ";", "&")):
+            vc_ = vchain2_(n)
+            if vc_ is not None: return low(vc_)
         if n[0] in ("prod", "bin") and not head:
             m = tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
             def smalll_(y):
@@ -18591,9 +18643,9 @@ def strict_lower(nodes, comp_only=False):
     for nd in nodes:                                   # 最上位から辿れない関数の定義は、出せない形があっても断らず落とす(出す物に入らない)
         d_ = nd[1] if nd[0] == "export" else nd
         if d_[0] == "def" and nd[0] != "export" and d_[1] in dead_:
-            try: out.append(low(nd))
+            try: out.append(low(rootify_(nd)))
             except AsmError: pass
-        else: out.append(low(nd))
+        else: out.append(low(rootify_(nd)))
     if comp_only: return out
     def bare_fn(v, ps):
         """R125: 返す所に立つ裸の関数(関数の名前・`?` の括り・口の残る部分適用)か"""
@@ -18868,7 +18920,14 @@ def main(argv):
                 except sign_sir.Unsup as e_: why_ = "SIR に下げられないので(%s)" % e_
                 except AsmError as e_: why_ = "SIR の木を機械語が断ったので(%s)" % e_
             if text is None: print("%s: --via-sir: %sふつうの道で出します" % (path, why_), file=sys.stderr)
-        if text is None: text = gen_(lower_all_(nodes_))
+        if text is None:
+            try: text = gen_(lower_all_(nodes_))
+            except AsmError as e_:
+                ia_ = id_alias_fn_(nodes_) if "まだ出せない識別子です" in str(e_) else None
+                if ia_ is None: raise
+                # `i : _`(恒等射の名前)を値の所に置いた形: 口 1 つの恒等の関数 `i : x ? x` として読み直す(R138。出せなければ前の断りを出す)
+                try: text = gen_(lower_all_(ia_))
+                except AsmError: raise e_
         if "_sign_iovf" in text: text = add_iovf(text, target)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
