@@ -1880,6 +1880,16 @@ class FnGen:
                     and not (op in ("/", "^") and kl_ in ("L", "N", "S", "R") and kr_ == "I"):      # 器(規則=範囲も)の分け `l / n`・繰り返し `l ^ n` は算術でない(type_system.md §3.2)
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
+                if self.prog.scalar_nest:
+                    for x_, k_ in ((l, kl_), (r, kr_)):
+                        u_ = self.prog.strip(x_)
+                        if k_ == "L" and u_[0] == "bin" and len(u_) == 4 and u_[1] == "'":
+                            try: kn_ = self.prog.kind(u_[2], self.kinds)
+                            except AsmError: kn_ = None
+                            if kn_ == "N":
+                                # 混ざる入れ子(スカラーとリストの行)の要素 `m ' i` は、実行時の印でスカラーにもなる(構造体を並びに直した `pt ' 0` は数)。
+                                # 種類はリストと読まれるので、算術の `!_` に畳まず断る(前は、数の行でも `!_` を出していた)
+                                raise AsmError("混ざる入れ子(スカラーとリストの行)の要素を算術の項に使う形はまだ出せません(要素がスカラーかリストかは実行時の印で決まる)")
                 def effect_(x_, k_):
                     u_ = self.prog.strip(x_)
                     def kk_(y_):
@@ -15659,6 +15669,58 @@ def dyn_struct_(nodes):
         out = out2
     return out
 
+def ctor_inline_(nodes):
+    """構造体を組むだけの関数(`mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]`)の呼びを入れ子にした形を取り出しの左に置いた所(`(ln (mk 1 2) (mk 4 6)) ' 1`)で、
+    その呼びをその場の構造体の字面に置き換える。
+    実引数は Int の字面か、同じく畳める呼びだけ。関数の本体は欄の値が仮引数か Int の字面だけの物に限る"""
+    def un_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return z
+    cnt, ct = {}, {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): cnt[n[1]] = cnt.get(n[1], 0) + 1
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and cnt.get(n[1]) == 1 and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and len(n[2]) == 3:
+            ps, b = n[2][1], un_(n[2][2])
+            if ps and all(isinstance(q, tuple) and q[0] == "name" and q[2] is None for q in ps) and isinstance(b, tuple) and b[:1] == ("struct",) \
+                    and isinstance(b[1], list) and b[1] and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in b[1]):
+                names = [q[1] for q in ps]
+                if all(un_(f[1])[:1] == ("id",) and un_(f[1])[1] in names or un_(f[1])[:1] == ("lit",) and isinstance(un_(f[1])[1], int) for f in b[1]):
+                    ct[n[1]] = (names, b)
+    if not ct: return None
+    hit = [False]
+    def w(x, sh):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "def" and len(x) == 3 and isinstance(x[1], str) and not sh:      # 値の定義の右辺(`x : ln (mk 1 2) (mk 4 6)`)も畳む
+            r_ = inl_(x[2], sh, False)
+            if r_ is not None: return ("def", x[1], r_)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'":                # 取り出しの左に置いた呼びだけ畳む(関数へ渡す・返す所は前からの形のまま)
+            r_ = inl_(x[2], sh, False)
+            if r_ is not None: return ("bin", "'", r_, w(x[3], sh))
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    def inl_(x, sh, inner):
+        """呼び x を畳んだ構造体の字面(畳めなければ None)。外側の呼びは、実引数に構造体を組む呼びがある時だけ畳む
+        (`q : mk 4 5` のような 1 段の呼びは、前から出せる形なので触らない)"""
+        x = un_(x)
+        if x[:1] == ("lit",) and len(x) == 2 and isinstance(x[1], int) and not isinstance(x[1], bool): return x if inner else None
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and un_(x[1][0])[:1] == ("id",) and un_(x[1][0])[1] in ct and un_(x[1][0])[1] not in sh:
+            names, b = ct[un_(x[1][0])[1]]
+            args = x[1][1:]
+            if len(args) != len(names): return None
+            if not inner and not any(un_(a)[:1] == ("seq",) for a in args): return None
+            vs = [inl_(a, sh, True) for a in args]
+            if any(v is None for v in vs): return None
+            m = dict(zip(names, vs))
+            hit[0] = True
+            return ("struct", [(f, m[un_(v)[1]] if un_(v)[:1] == ("id",) else un_(v)) for f, v in b[1]])
+        return None
+    out = [w(n, frozenset()) for n in nodes]
+    return out if hit[0] else None
+
 def dyn_struct_safe_(nodes):
     """dyn_struct_ が読めない形(想定外の木)で止まったら、書き直さずに元の木で進む"""
     try: return dyn_struct_(nodes)
@@ -18469,6 +18531,7 @@ def main(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(sign_interp.parse_source(src))))
+        nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
