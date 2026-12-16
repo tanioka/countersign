@@ -1133,7 +1133,7 @@ rq3: strict=[7, 7]       default=[7, 7]       sasm=[7, 7]
 rq4: strict=7            default=7            sasm=7             
 rq5: strict=[a: 3, b: 7] default=[a: 3, b: 7] sasm=[a: 3, b: 7]  
 rq6: strict=[a: 7, b: 8] default=[a: 7, b: 8] sasm=[a: 7, b: 8]  
-rq7: strict=8            default=8            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+rq7: strict=8            default=8            sasm=8             
 rq8: strict=2            default=2            sasm=2             
 rq9: strict=7            default=7            sasm=7             
 rq10: strict=!_           default=!_           sasm=!_            
@@ -1142,7 +1142,7 @@ rq12: strict=!_           default=!_           sasm=!_
 rq13: strict=[a: 7, b: 3] default=[a: 7, b: 3] sasm=[a: 7, b: 3]  
 rq14: strict=7            default=7            sasm=7             
 rq15: strict=[a: 7, b: 8] default=[a: 7, b: 8] sasm=[a: 7, b: 8]  
-rq16: strict=8            default=8            sasm=ASMERR t.sn: 出せません: f$sp0: 値が字面でない定義はまだ出せません   <<<
+rq16: strict=8            default=8            sasm=8             
 rq17: strict=7            default=7            sasm=7             
 rq18: strict=10           default=10           sasm=10            
 rq19: strict=7            default=7            sasm=7             
@@ -1164,7 +1164,7 @@ sw1: strict=2            default=2            sasm=2
 sw2: strict=6            default=6            sasm=6             
 sw3: strict=2            default=2            sasm=2             
 sw4: strict=2            default=2            sasm=2             
-sw5: strict=2            default=2            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+sw5: strict=2            default=2            sasm=2             
 sw6: strict=6            default=6            sasm=6             
 sw7: strict=6            default=6            sasm=6             
 sw8: strict=5            default=5            sasm=5             
@@ -1172,12 +1172,12 @@ sw9: strict=!_           default=!_           sasm=!_
 sw10: strict=7            default=7            sasm=7             
 sw11: strict=[d: 7]       default=[d: 7]       sasm=[d: 7]        
 sw12: strict=0            default=0            sasm=0             
-sw13: strict=8            default=8            sasm=ASMERR t.sn: 出せません: f$sp0: 値が字面でない定義はまだ出せません   <<<
-sw14: strict=9            default=9            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+sw13: strict=8            default=8            sasm=8             
+sw14: strict=9            default=9            sasm=9             
 sw15: strict=49           default=49           sasm=49            
 sw16: strict=8            default=8            sasm=8             
 sw17: strict=`\1`         default=`\1`         sasm=`\1`          
-sw18: strict=3            default=3            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+sw18: strict=3            default=3            sasm=3             
 sw19: strict=`\1`         default=`\1`         sasm=`\1`          
 sw20: strict=\\           default=\\           sasm=\\            
 sw21: strict=`\15`        default=`\15`        sasm=`\15`         
@@ -2139,3 +2139,21 @@ bl09: strict=2            default=2            sasm=2
 bl10: strict=6            default=[9223372036854775808, 3, 9223372036854775808, 3] sasm=6             
 bl11: strict=[10, 3, 10, 3] default=[10, 3, 10, 3] sasm=[10, 3, 10, 3]
 bl12: strict=1            default=1            sasm=1             
+dq01: strict=7            default=7            sasm=7             
+dq02: strict=9            default=9            sasm=9             
+dq03: strict=21           default=21           sasm=21            
+dq04: strict=6            default=6            sasm=6             
+dq05: strict=2            default=2            sasm=2             
+dq06: strict=2            default=2            sasm=2             
+dq07: strict=8            default=8            sasm=8             
+dq08: strict=7            default=7            sasm=7             
+dq09: strict=7            default=7            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+dq10: strict=2            default=2            sasm=2             
+dq11: strict=7            default=7            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+dq12: strict=[7, 2]       default=[7, 2]       sasm=[7, 2]        
+dq13: strict=17           default=17           sasm=17            
+dq14: strict=7            default=7            sasm=7             
+dq15: strict=9            default=9            sasm=9             
+dq16: strict=[a: 7, b: 2] default=[a: 7, b: 2] sasm=[a: 7, b: 2]  
+dq17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: p$a: 値が字面でない定義はまだ出せません   <<<
+dq18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
