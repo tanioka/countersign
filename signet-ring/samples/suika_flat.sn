@@ -166,7 +166,7 @@ touches : px py r i n ?
 	touches px py r (i + 4) n
 
 erase_i : cur [~old] ?
-	(same3 cur old) = 1 : 0
+	(same3 (~cur) (~old)) = 1 : 0
 	seq4 (erase_rec old) (addbox old) (addbox cur) 0
 
 eone : i ? erase_i (~(pixrec i)) (ldget i)
@@ -179,7 +179,7 @@ erase_all : i ?
 
 draw_j : j cur [~old] ?
 	(cur ' 0) >= 999 : ldput j cur
-	((same3 cur old) = 1) & (((touches (cur ' 0) (cur ' 1) (radius (cur ' 2)) 0 (@(G + 0x68))) = 0)) : 0
+	((same3 (~cur) (~old)) = 1) & (((touches (cur ' 0) (cur ' 1) (radius (cur ' 2)) 0 (@(G + 0x68))) = 0)) : 0
 	seq3 (draw_rec cur) (ldput j cur) (addbox cur)
 
 draw_all : j ?

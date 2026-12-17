@@ -146,11 +146,12 @@ def png_digest(d):
 
 def compare(prog, specs, stdin=b""):
     """(処理系の標準出力, asm 版+エミュレータの標準出力)。作業フォルダは別々に作る(sys・db が作るファイルが混ざらないように)。"""
-    import sign_asm, sign_interp
-    path = prog if os.path.isabs(prog) else os.path.join(HERE, prog)
+    import sample_path
+    if sample_path.NEW: os.environ["SIGN_SHOW_LAST"] = "0"                # 最後の行の値の印字は試験用の足場で、番地の書き方が評価器とコンパイラで違う。ここでは装置と標準出力だけを比べる
+    path = prog if os.path.isabs(prog) else sample_path.sample(prog)
     d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
     want = run_interp(path, specs, stdin, d1)
-    asm = sign_asm.generate(sign_interp.parse_source(open(path, encoding="utf-8").read()), "linux", charset="utf32" if "charset=utf32" in specs else "ascii")
+    asm = sample_path.asm(open(path, encoding="utf-8").read(), charset="utf32" if "charset=utf32" in specs else "ascii")
     old = os.getcwd(); os.chdir(d2)
     try: got = run_emulated(asm, specs, stdin, d2)
     finally: os.chdir(old)

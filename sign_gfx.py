@@ -121,7 +121,8 @@ class Display(DevMem):
             if 0 <= i < len(self.pix): self.pix[i] = v & 0xFFFFFF; self.dirty.add(i // self.w)
             return
         if off == R_CMD: return self.command(v)
-        if off in (R_COLOR, R_X, R_Y, R_ARG0, R_ARG1, R_SRC, R_TRANS, R_SCALE, R_FLIP): self.reg[off] = v & 0xFFFFFF if off == R_COLOR else v
+        if off in (R_X, R_Y, R_ARG0, R_ARG1): self.reg[off] = ((v & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000; return      # 座標と大きさは符号つき 32 ビットの欄(幅 4 の番地に書いた -1 は 0xFFFFFFFF で届く)
+        if off in (R_COLOR, R_SRC, R_TRANS, R_SCALE, R_FLIP): self.reg[off] = v & 0xFFFFFF if off == R_COLOR else v
 
     # --- 命令 ---
     def put(self, x, y, c):

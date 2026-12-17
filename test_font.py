@@ -23,7 +23,7 @@ def rows(d, x, y, w=5, h=7, on=0xFFFFFF):          # 画面の一部を文字の
 
 # 字の表(font.sn の 35 ビットの数)を読む
 src = open(FONT, encoding="utf-8").read()
-TAB = {int(c): int(v, 16) for c, v in re.findall(r"\tc = (\d+) : 0x([0-9A-Fa-f]+)", src)}
+TAB = {int(c): int(v, 16) for c, v in re.findall(r"\tc = (\d+) : 0[xr]([0-9A-Fa-f]+)", src)}
 check("字の表: 32〜126 の 95 字", sorted(TAB) == list(range(32, 127)), True)
 def art(c): return ["".join("#" if (TAB[c] >> (34 - (5 * y + x))) & 1 else "." for x in range(5)) for y in range(7)]
 
@@ -56,7 +56,7 @@ check("全 95 字が表どおりに描ける", ok, True)
 # 文字列
 r, d = run("seq2 (str_put 0x600000 `Hi`) (font_text 0x600000 2 3 1 0x00FF00)")
 check("font_text: 'Hi' を描き、次の x を返す", (r, rows(d, 2, 3, 5, 7, 0x00FF00) == art(72), rows(d, 8, 3, 5, 7, 0x00FF00) == art(105)), ("14", True, True))
-r, d = run("font_print `AB` 1 1 1 0xFFFFFF")
+r, d = run("font_print 1 1 1 0xFFFFFF `AB`" if os.path.isdir(os.path.join(HERE, "samples")) else "font_print `AB` 1 1 1 0xFFFFFF")          # signet-ring の見本は文字列が最後の口
 check("font_print(Sign の文字列)", (r, rows(d, 1, 1) == art(65), rows(d, 7, 1) == art(66)), ("13", True, True))
 r, d = run("font_int 305 0 0 1 0xFFFFFF")
 check("font_int: 3 桁", (r, [rows(d, 6 * k, 0) == art(48 + n) for k, n in enumerate((3, 0, 5))]), ("18", [True, True, True]))

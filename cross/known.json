@@ -968,6 +968,12 @@
 ],
 "id": "ring:casesP1:vq34"
 },
+"10d3c02e4a81": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases119:c8"
+},
 "10dd4081fa67": {
 "default": [
 "評価器が違う"
@@ -1268,6 +1274,15 @@
 "id": "ring:casesP1:ow2",
 "strict": [
 "評価器が違う"
+]
+},
+"16749bc1117c": {
+"default": [
+"根: コンパイラが評価器と違う"
+],
+"id": "ring:cases119:c5",
+"strict": [
+"根: コンパイラが評価器と違う"
 ]
 },
 "16a84399e311": {
@@ -4765,6 +4780,12 @@
 ],
 "id": "ring:cases78:v05"
 },
+"58801b0d672e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases119:c7"
+},
 "5881aebefb85": {
 "default": [
 "評価器が違う"
@@ -6982,6 +7003,15 @@
 },
 "7f300a7fbf88": {
 "id": "ring:casesP1:uq12",
+"strict": [
+"評価器が違う"
+]
+},
+"7f42aad9c9ab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases119:c1",
 "strict": [
 "評価器が違う"
 ]

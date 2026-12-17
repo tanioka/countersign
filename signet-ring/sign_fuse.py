@@ -21,6 +21,7 @@
     python3 sign_fuse.py file.sn   # 最上位の定義を一覧する
 """
 import sys
+from sign_interp import kids
 
 PURE_NAMES = ("_", "i", "__")
 PURE_TAGS = {"lit", "id", "bin", "cmp", "cases", "block", "seq", "lam", "name", "neg", "not", "norm", "abs",
@@ -810,7 +811,7 @@ def _count_id(t, name):
     if isinstance(t, list): return sum(_count_id(x, name) for x in t)
     if not isinstance(t, tuple) or not t: return 0
     if t[0] == "id" and len(t) == 2: return 1 if t[1] == name else 0
-    return sum(_count_id(x, name) for x in t[1:] if isinstance(x, (tuple, list)))
+    return sum(_count_id(x, name) for x in kids(t) if isinstance(x, (tuple, list)))
 
 
 def _first_ids(t, names, out):
@@ -821,7 +822,7 @@ def _first_ids(t, names, out):
         if t[0] == "id" and len(t) == 2:
             if t[1] in names and t[1] not in out: out.append(t[1])
             return
-        for x in t[1:]:
+        for x in kids(t):
             if isinstance(x, (tuple, list)): _first_ids(x, names, out)
 
 
@@ -882,7 +883,7 @@ def _inline_forwarders(newdefs, out):
             for x in t: refs(x)
         elif isinstance(t, tuple) and t:
             if t[0] == "id" and len(t) == 2: alive.add(t[1])
-            for x in t[1:]:
+            for x in kids(t):
                 if isinstance(x, (tuple, list)): refs(x)
     for n in new_out: refs(n)
     for d in new_defs:

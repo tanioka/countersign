@@ -117,6 +117,8 @@ class Cpu:
     def memaddr(self, s):
         m = re.fullmatch(r"\[(\w+),\s*([xw]\d+)(?:,\s*lsl\s*#(\d+))?\]", s.strip())
         if m: return (self.reg(m.group(1)) + (self.reg(m.group(2)) << int(m.group(3) or 0))) & M64
+        m = re.fullmatch(r"\[(\w+),\s*:lo12:([\w.$]+)\]", s.strip())
+        if m: return (self.reg(m.group(1)) + (self.data[m.group(2)] & 0xFFF)) & M64
         m = re.fullmatch(r"\[(\w+)(?:,\s*#(-?\w+))?\]", s.strip())
         return (self.reg(m.group(1)) + (int(m.group(2), 0) if m.group(2) else 0)) & M64
 
@@ -155,6 +157,15 @@ class Cpu:
             op, _, rest = line.partition(" ")
             args = [a.strip() for a in re.split(r",\s*(?![^\[]*\])", rest)] if rest else []
             if self.fp_enabled and self.fp_op(op, args): continue                # 浮動小数・NEON の命令(test_neon.py の NeonCpu が受ける)
+            if op[:3] in ("ldr", "str") and (len(args) == 3 or args[1].endswith("!")):              # 前置・後置の更新([xN, #n]!・[xN], #n)
+                m = re.fullmatch(r"\[(\w+)(?:,\s*#(-?\w+))?\]!?", args[1]); bn = m.group(1); b0 = self.reg(bn)
+                b1 = (b0 + int(m.group(2) if len(args) == 2 else args[2][1:], 0)) & M64
+                if bn == "sp": self.r["sp"] = b1
+                else: self.setreg(bn, b1)
+                a = b0 if len(args) == 3 else b1; w = {"b": 1, "h": 2}.get(op[3:], 4 if args[0][0] == "w" else 8)
+                if op[0] == "s": self.store(a, self.reg(args[0]) & ((1 << (8 * w)) - 1), w)
+                else: self.setreg(args[0], self.load(a, w))
+                continue
             if re.match(r"b\.\w+$", op):
                 if self.cond(op[2:]): pc = self.target(args[0], pc)
             elif op == "b": pc = self.target(args[0], pc)

@@ -77,6 +77,15 @@ claude.ai の文書（2026-11-30 に書き出し）を Markdown にしたもの�
 - [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) — 仕様（documents/・alpha1）
 - [tanioka/countersign](https://github.com/tanioka/countersign) — 別系統の実装と Lean の証明
 
+## 既知の違い(直していない)
+
+- 標準入力の終わりで、UART を直に読んだ `@0x9000000` は、評価器では `!_`、コンパイルしたコードでは生の語(Int のいちばん小さい数の下、-9223372036854775808)になる。`(@U) | 3` は評価器で 3、コンパイルしたコードでは 3 にならない。`std.sn` の行を読む関数は終わりを負の数で見分けるので、どちらでも正しく動く。
+
+## ゲーム機(sign_console.py)の値の読み
+
+- 既定のモードの決め方は `sign.py` と同じ(`--strict` の読む段が通る源は `--strict` の値の段、断る源は前からの読み)。`--strict` と `--layer=N` も使える。
+- 番地を計算するゲームの置き場には `option.ms`(`layer : 1`)が要る。
+
 ## std.sn と layer
 
 - 【仕様】番地の計算(`0x… + 0x…` など)を書けるのは layer 0〜3 のファイルだけ。`option.ms` に `layer` の無い置き場のファイルは layer 4 で、番地の計算の答えは `!_`(alpha1 R62)。装置を自分で動かすプログラムの置き場には、`option.ms` に `layer : 1` と書く。

@@ -94,7 +94,12 @@ std_ipow : b n acc ?
 `==================== 乱数 ====================`
 rand_seed : n ? seq2 (STD_SEED # (abs n)) 0
 `0 以上 n 未満の整数(n が 1 以下なら 0)`
-rand_int : n ? std_rand n (((((@STD_SEED) | 12345) * 1103515245) + 12345) % 2147483648)
+rand_int : n ? std_rand n ((((std_seed0 ((@STD_SEED) | 0)) * 1103515245) + 12345) % 2147483648)
+`種が 0(rand_seed を呼んでいない)なら既定の種 12345。書かれていない番地の読みは、インタープリタでは単位・機械語では 0 なので、どちらでも同じになるよう 0 を既定の印にする。rand_seed 0 も既定の種と同じになる`
+std_seed0 : s ?
+	s = 0 : 12345
+	s
+
 std_rand : n s ?
 	((STD_SEED # s) | 0) : std_rand2 n s
 
@@ -425,7 +430,12 @@ std_ilok : l i ?
 	i >= ||l|| : 1
 	std_ilok1 (~l) i (l ' (i))
 
-std_ilok1 : l i e ?
+`要素 e は最後の括りの口で丸ごと受ける(裸の口だと、入れ子の行 [1 2] から 1 だけを取り、整数に見える)`
+std_ilok1 : l i [~e] ?
+	||e|| = 1 : std_ilok2 (~l) i (e ' 0)
+	__
+
+std_ilok2 : l i e ?
 	std_isi e : std_ilok (~l) (i + 1)
 	__
 

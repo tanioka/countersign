@@ -17,9 +17,14 @@ AHT_TMR : 4x09200004
 AHT_BUF : 4x007C0000
 AHT_RES : 0x007C0100
 
+`装置の 4 バイトの結果レジスタは負の数(-エラー番号)を 32 bit で持つので、符号を戻す(4 バイトの読みは 0 拡張。value_representation.md §5)`
+aht_s32 : v ?
+	v >= 2147483648 : v - 4294967296
+	v
+
 `I2C 装置を呼ぶ(アドレス 0x38、命令 cmd、送る長さ n、読み返す長さ rn)。戻りは長さか -errno`
 `命令・状態の字や CRC の多項式は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
-aht_i2c : cmd n rn ? seq6 ((AHT_I2C + 0x0) # 0r38) ((AHT_I2C + 0x4) # AHT_BUF) ((AHT_I2C + 0x8) # n) ((AHT_I2C + 0xC) # rn) ((AHT_I2C + 0x14) # cmd) (@(AHT_I2C + 0x18))
+aht_i2c : cmd n rn ? seq6 ((AHT_I2C + 0x0) # 0r38) ((AHT_I2C + 0x4) # AHT_BUF) ((AHT_I2C + 0x8) # n) ((AHT_I2C + 0xC) # rn) ((AHT_I2C + 0x14) # cmd) (aht_s32 (@(AHT_I2C + 0x18)))
 aht_wait : ms ? seq2 (AHT_TMR # ms) 0
 
 aht_cmd1 : c ? seq2 (AHT_BUF # c) (aht_i2c 1 1 0)

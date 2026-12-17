@@ -2,6 +2,7 @@
 """IoT デモ(iot_demo.sn)と練習用ブローカー(iot_broker.py)の試験。偽のセンサー・偽の GPIO・自前のブローカー・本物の SQLite で通しに確かめる。python test_iot.py"""
 import os, socket, sqlite3, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import sample_path
 import iot_broker as B
 
 bad = 0
@@ -43,9 +44,9 @@ check("切れた購読者は外れる", len(b.subs) <= 1, True)
 # --- デモを通しで ---
 def demo(port, flags, cycles=4, period=300, extra=""):
     root = tempfile.mkdtemp()
-    src = open(os.path.join(HERE, "iot_demo.sn"), encoding="utf-8").read()
+    src = open(sample_path.sample("iot_demo.sn"), encoding="utf-8").read()
     src = src.replace("PORT : 1883", f"PORT : {port}").replace("CYCLES : 6", f"CYCLES : {cycles}").replace("PERIOD : 1000", f"PERIOD : {period}")
-    fd, p = tempfile.mkstemp(prefix="_iot_t", suffix=".sn", dir=HERE); os.close(fd); open(p, "w", encoding="utf-8").write(src)     # 名前は実行ごとに別(同時に動かしても取り合わない)
+    fd, p = tempfile.mkstemp(prefix="_iot_t", suffix=".sn", dir=os.path.dirname(sample_path.sample("iot_demo.sn"))); os.close(fd); open(p, "w", encoding="utf-8").write(src)     # 名前は実行ごとに別(同時に動かしても取り合わない)
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, f"--db={root}", "--net=local", *flags], capture_output=True, text=True, timeout=90, cwd=HERE)
     finally: os.unlink(p)
@@ -109,8 +110,8 @@ def twice():
     out = []
     root = tempfile.mkdtemp()
     for _ in range(2):
-        src = open(os.path.join(HERE, "iot_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", f"PORT : {b.port}").replace("CYCLES : 6", "CYCLES : 2").replace("PERIOD : 1000", "PERIOD : 200")
-        fd, p = tempfile.mkstemp(prefix="_iot_t", suffix=".sn", dir=HERE); os.close(fd); open(p, "w", encoding="utf-8").write(src)     # 名前は実行ごとに別(同時に動かしても取り合わない)
+        src = open(sample_path.sample("iot_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", f"PORT : {b.port}").replace("CYCLES : 6", "CYCLES : 2").replace("PERIOD : 1000", "PERIOD : 200")
+        fd, p = tempfile.mkstemp(prefix="_iot_t", suffix=".sn", dir=os.path.dirname(sample_path.sample("iot_demo.sn"))); os.close(fd); open(p, "w", encoding="utf-8").write(src)     # 名前は実行ごとに別(同時に動かしても取り合わない)
         try: subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, f"--db={root}", "--net=local", "--i2c=aht25:20,50", "--gpio=fake"], capture_output=True, text=True, timeout=60, cwd=HERE)
         finally: os.unlink(p)
     db = sqlite3.connect(os.path.join(root, "iot.db")); n = db.execute("SELECT count(*) FROM readings").fetchone()[0]; db.close(); return n

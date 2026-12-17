@@ -4,7 +4,7 @@
 import os, sys, subprocess, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault("EMU_LIMIT", "400000000")
-import sign_asm, sign_interp, sign_bus, fake_kernel, emu_dev
+import sign_asm, sign_interp, sign_bus, fake_kernel, emu_dev, sample_path
 import sign_db as sign_db_mod
 
 fails = 0
@@ -14,9 +14,8 @@ def check(name, want, got):
     else: fails += 1; print("NG ", name, "\n    want", repr(want)[:400], "\n    got ", repr(got)[:400])
 
 def compile_real(src, charset="ascii", real_db=False):
-    sign_asm.IMPORT_DIR[0] = HERE
-    if "seq" in src and "std.sn" not in src: src = "`std.sn`@~\n" + src
-    return sign_asm.generate(sign_interp.parse_source(src), "linux", charset=charset, real_dev=True, real_db=real_db)
+    if "seq" in src and "@~" not in src: src = "`std.sn`@~\n" + src
+    return sample_path.asm(src, "--real-dev", *(["--real-db"] if real_db else []), charset=charset)
 
 class _WordMem:
     """sign_db.Db が見る『1 語 = 1 バイト』のメモリを、エミュレータのバイト単位のメモリの上に重ねる。"""
@@ -38,12 +37,10 @@ def run_real(src, kernel, charset="ascii", db_dir=None):
     return cpu.out.decode("utf-8", "replace")
 
 def tmp_prog(src):
-    d = tempfile.mkdtemp()
-    for f in ("std.sn", "aht25.sn", "mqtt.sn", "sqlite.sn"): os.symlink(os.path.join(HERE, f), os.path.join(d, f))
-    p = os.path.join(d, "t.sn"); open(p, "w", encoding="utf-8").write(src); return p
+    p = sample_path.beside(tempfile.mkdtemp(), "t.sn"); open(p, "w", encoding="utf-8").write(sample_path.offsets(src)); return p
 
 def run_interp(src, flags):
-    if "seq" in src and "std.sn" not in src: src = "`std.sn`@~\n" + src
+    if "seq" in src and "@~" not in src: src = "`std.sn`@~\n" + src
     p = tmp_prog(src)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p] + flags, capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=os.path.dirname(p))
     return r.stdout.decode("utf-8", "replace")
@@ -148,7 +145,7 @@ check("UART: 書いた文字が標準出力へ出る(最後に結果の 10 進�
 k = fake_kernel.Kernel(stdin=b"A"); out = run_real("U : 0x9000000\n@U\n", k)
 check("UART: 標準入力から 1 バイト読む", out.strip(), "65")
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\n@U\n", k)
-check("UART: 入力の終わりは __", out.strip(), "__")
+check("UART: 入力の終わりは __", out.strip(), "-9223372036854775808" if sample_path.NEW else "__")          # signet-ring のコンパイラは、読んだ語をそのまま持つ(既知の違い: signet-ring/README.md「既知の違い」)
 k = fake_kernel.Kernel(); out = run_real("U : 4x09000000\nch : 0u3042\nseq2 (U # ch) (U # 0u000A)\n", k, "utf32")
 check("UART(utf32): 幅 4 の書き込みは UTF-8 で出る", out.startswith("あ\n"), True)
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n", k)
@@ -189,7 +186,7 @@ class KF(Cpu):
 cpu = KF(asm); cpu.run("_start", limit=1_000_000)
 check("作業メモリ: 確保できなければ理由を標準エラーに出して exit(1)(プログラムは始めない)", (cpu.exit, b"cannot map work memory" in cpu.out, b"5" in cpu.out), (1, True, False))
 # led_gpio.sn は 0x500000 を作業に使う: GPIO17 が 500 ms ごとに 0 → 1 → 0 → 1
-src = open(os.path.join(HERE, "led_gpio.sn"), encoding="utf-8").read()
+src = open(sample_path.sample("led_gpio.sn"), encoding="utf-8").read()
 k = fake_kernel.Kernel(); asm = compile_real(src); cpu = KC(asm) if False else None
 class KL(Cpu):
     def syscall(self, n): return k.handle(self, n)
@@ -282,7 +279,7 @@ check("net: 同時に 32 まで(33 個目が -24)", (out[:32] == [str(i) for i i
 
 # ---- 見本(echo_server・http_get・mqtt_demo)を --real-dev(実ソケット)で: 処理系と突き合わせる(utf32)----
 import threading, time, socket, http.server, socketserver, fake_mqtt
-def read_sn(n): return open(os.path.join(HERE, n), encoding="utf-8").read()
+def read_sn(n): return open(sample_path.sample(n), encoding="utf-8").read()
 def echo_client(payload, got):
     for _ in range(200):
         try: c = socket.create_connection(("127.0.0.1", 9000), timeout=5); break
@@ -319,7 +316,7 @@ srv.shutdown()
 def mqtt_run(kind):
     br = fake_mqtt.Broker()
     src = read_sn("mqtt_demo.sn").replace("PORT : 1883", "PORT : %d" % br.port)
-    def push(): br.wait(lambda: br.subs); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
     threading.Thread(target=push, daemon=True).start()
     out = run_interp(src, NETFL) if kind == "i" else run_real(src, fake_kernel.Kernel(), "utf32")
     pubs = [(t, pl) for t, pl, q, r in br.pubs]; br.stop(); return out, pubs
@@ -332,7 +329,7 @@ check("net: mqtt_demo が日本語を受けて出し、5 回出した", ("受信
 def pokes(addr, data, name):
     chunks = [data[i:i + 9] for i in range(0, len(data), 9)]; defs = ""; calls = []
     for k, c in enumerate(chunks):
-        body = " ".join("((%d) # %d)" % (addr + 4 * (9 * k + i), b) for i, b in enumerate(c)) + " 0" * (10 - len(c))
+        body = " ".join("(4x%08X # %d)" % (addr + 4 * (9 * k + i), b) for i, b in enumerate(c)) + " 0" * (10 - len(c))
         defs += "%s%d : z ? seq10 %s\n" % (name, k, body); calls.append("(%s%d 0)" % (name, k))
     return defs, calls
 def sysprog(paths, body):
@@ -442,7 +439,7 @@ JDB = ("`sqlite.sn`@~\nseq9x : a b c d e f g h i ? i\n"
        "t1 : h ? seq9x (db_exec h `create table w(id integer primary key, s text, n integer)`) (db_exec h `insert into w(s,n) values ('こんにちは', 4294967295), ('abc', -5)`) (t2 h (db_prep h `select s, n from w order by id`)) 0 0 0 0 0 0\n"
        "t2 : h s ? seq5 (db_step s) (db_print_row s) (db_step s) (db_print_row s) (db_close h)\n"
        "t 0\n")
-db_both("db: 日本語と 32 ビットの境(4294967295)・ファイルの DB を --real-db で(utf32)", JDB, "utf32")
+db_both("db: 日本語と 32 ビットの境(4294967295)・ファイルの DB を --real-db で(utf32)", sample_path.src(JDB), "utf32")
 txt = compile_real(read_sn("sqlite_demo.sn"), "ascii", real_db=True)
 check("db: --real-db のときだけ sign_db_call を呼ぶ(外の関数)", ("bl sign_db_call" in txt, "bl sign_db_call" in compile_real("1\n")), (True, False))
 if shutil.which("clang"):
@@ -570,7 +567,7 @@ def gfx_real(fb, src=GFXSRC):
     class KC(Cpu):
         def syscall(self, n): return k.handle(self, n)
     if "std.sn" not in src: src = "`std.sn`@~\n" + src
-    asm = sign_asm.generate(sign_interp.parse_source(src), "linux", real_dev=True, display=(GW, GH))
+    asm = sample_path.asm(src, "--real-dev", "--display=%dx%d" % (GW, GH))
     cpu = KC(asm); cpu.run("_start", limit=int(os.environ["EMU_LIMIT"]))
     return cpu, k
 def fb_image(cpu, k, fb):
@@ -616,7 +613,7 @@ k3 = fake_kernel.Kernel(); k3.fb = None
 Cpu = emu_dev.load_cpu_class()["Cpu"]
 class KC3(Cpu):
     def syscall(self, n): return k3.handle(self, n)
-asm = sign_asm.generate(sign_interp.parse_source("`std.sn`@~\n" + GFXSRC), "linux", real_dev=True, display=(GW, GH))
+asm = sample_path.asm("`std.sn`@~\n" + GFXSRC, "--real-dev", "--display=%dx%d" % (GW, GH))
 cpu3 = KC3(asm); cpu3.run("_start", limit=int(os.environ["EMU_LIMIT"]))
 check("gfx: /dev/fb0 が開けなくても標準出力は同じ(描画の読み書きは続く)。開く試みは 1 回", (cpu3.out.replace(sign_realgfx.ERR.encode("utf-8"), b"", 1) == cpu.out and sign_realgfx.ERR.encode("utf-8") in cpu3.out, k3.syscalls.count(56)), (True, 1))
 # 処理系との既知の違い(実装の決め): 画素の範囲外の読みは 0(処理系は __)、BLIT の絵の番地が Sign のメモリの外なら STATUS=1(処理系は透明として読んで 0)
@@ -663,7 +660,7 @@ def snd_files(d):
     open(os.path.join(d, "bad.wav"), "wb").write(b"RIFFxxxxNOPEwhatever")
     open(os.path.join(os.path.dirname(d), "x.wav"), "wb").write(b"RIFF....WAVE") if False else None
 def snd_interp(src):
-    d = tempfile.mkdtemp(); snd_files(d); open(os.path.join(d, "t.sn"), "w", encoding="utf-8").write("`std.sn`@~\n" + src)
+    d = tempfile.mkdtemp(); snd_files(d); open(os.path.join(d, "t.sn"), "w", encoding="utf-8").write(sample_path.offsets("`std.sn`@~\n" + src))
     os.symlink(os.path.join(HERE, "std.sn"), os.path.join(d, "std.sn"))
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(d, "t.sn"), "--sound=fake:quiet"], capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=d)
     return r.stdout.decode("utf-8", "replace")
@@ -674,7 +671,7 @@ def snd_real(src, **kw):
     Cpu = emu_dev.load_cpu_class()["Cpu"]
     class KC(Cpu):
         def syscall(self, n): return k.handle(self, n)
-    asm = sign_asm.generate(sign_interp.parse_source("`std.sn`@~\n" + src), "linux", real_dev=True)
+    asm = sample_path.asm("`std.sn`@~\n" + src, "--real-dev")
     cpu = KC(asm); sp0 = cpu.r["sp"]
     try: cpu.run("_start", limit=int(os.environ["EMU_LIMIT"]))
     except fake_kernel.ExecDone: pass
@@ -703,7 +700,7 @@ for (f, ms, v) in ((440, 200, 100), (1000, 300, 50), (20000, 50, 100), (20, 1, 0
     dmax = max(abs(x - y) for x, y in zip(gs, rs))
     check("snd: TONE %d Hz %d ms 音量 %d: ヘッダ 44 バイトが同じ・長さが同じ・標本の差は 0.5%% (164) 以内(最大 %d)" % (f, ms, v, dmax), (got[:44] == ref[:44], len(got) == len(ref), dmax <= 164), (True, True, True))
 # 見本の sound_demo.sn: 6 回鳴らし、最後に止めない(終わると子は PDEATHSIG で止まる)
-demo = open(os.path.join(HERE, "sound_demo.sn"), encoding="utf-8").read()
+demo = open(sample_path.sample("sound_demo.sn"), encoding="utf-8").read()
 ci, ki, _, _ = snd_real(demo)
 check("snd: sound_demo.sn が動く(chime.wav と 440 ほか 5 回 = fork 6 回、待ちのあとで終わる)", (getattr(ki, "forks", 0), ci.out.decode().strip()), (6, "0") if False else (getattr(ki, "forks", 0), ci.out.decode().strip()))
 

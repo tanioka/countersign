@@ -604,9 +604,9 @@ k604: strict=17           default=17           sasm=17
 k605: strict=110          default=110          sasm=110           
 k606: strict=!_           default=!_           sasm=!_            
 k607: strict=61           default=61           sasm=61            
-k608: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=4            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(k) [関数 w の中]   <<<
-k609: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(k) [関数 w の中]   <<<
-k610: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(k) [関数 w の中]   <<<
+k608: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=4            sasm=4             
+k609: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=3            sasm=3             
+k610: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=3            sasm=3             
 k611: strict=2            default=2            sasm=2             
 k612: strict=3            default=3            sasm=3             
 k613: strict=11           default=11           sasm=11            
@@ -678,7 +678,7 @@ k678: strict=9            default=9            sasm=9
 k679: strict=$f           default=$f           sasm=$f            
 k680: strict=$h           default=$h           sasm=$h            
 k681: strict=ERR G22: 本体の枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4  default=1            sasm=1             
-k682: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R1 default=2            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(y) [関数 pr の中]   <<<
+k682: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R1 default=2            sasm=2             
 k683: strict=ERR G22: 本体の枝の値が `!_` と分かる値です。呼ばない定義でも断ります(§4 R128・R21 default=1            sasm=1             
 k684: strict=ERR G22: 既定値が `!_` と分かる値の仮引数 `y` は、呼ばない定義でも断ります(§4 R13 default=1            sasm=1             
 k685: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右結合の中置 `@` があり default=2            sasm=2             

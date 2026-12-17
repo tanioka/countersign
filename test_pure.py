@@ -120,8 +120,8 @@ same("未書き込みの番地を読む(__ は普通の道に任せる)", STD + 
 same("途中に未書き込みがある", STD + "seq3 (0x600000 # 5) (0x600008 # 7) (arr_sum 0x600000 3)\n")
 same("メモリに整数でない値(文字列)", STD + "seq2 (0x600000 # `ab`) (arr_sum 0x600000 1)\n")
 same("str_len(0 終わりの文字列)", STD + "seq2 (str_put 0x600000 `hello world`) (str_len 0x600000)\n")
-same("str_len の長い文字列(輪になっている)", STD + "seq3 (arr_fill 0x600000 80000 65) ((0x600000 + (80000 * 4)) # 0) (str_len 0x600000)\n", "str_len 8万")
-check("str_len 8万 の答え", run(STD + "seq3 (arr_fill 0x600000 80000 65) ((0x600000 + (80000 * 4)) # 0) (str_len 0x600000)\n", True)[0][1].strip().split()[-1], "80000")
+same("str_len の長い文字列(輪になっている)", STD + "seq3 (arr_fill 0x600000 80000 65) (0x64E200 # 0) (str_len 0x600000)\n", "str_len 8万")
+check("str_len 8万 の答え", run(STD + "seq3 (arr_fill 0x600000 80000 65) (0x64E200 # 0) (str_len 0x600000)\n", True)[0][1].strip().split()[-1], "80000")
 same("文字列の比較 str_eq / str_find", STD + "seq3 (str_put 0x600000 `hello world`) (str_put 0x610000 `world`) (str_find 0x600000 0x610000)\n")
 same("arr_find・arr_count", STD + "seq5 (arr_fill 0x600000 100 3) ((0x600000 + 40) # 9) (arr_find 0x600000 100 9) (arr_count 0x600000 100 3) 0\n")
 GETSUM = "g : p n ?\n\tn < 1 : 0\n\t(@(p + ((n - 1) * 4))) + (g p (n - 1))\n"

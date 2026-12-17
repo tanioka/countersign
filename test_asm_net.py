@@ -3,7 +3,7 @@ echo_server・http_get・mqtt_demo・iot_demo は charset: utf32(日本語の文
 import os, sys, threading, time, socket, subprocess, tempfile, sqlite3, http.server, socketserver
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault("EMU_LIMIT", "4000000000")
-import emu_dev, sign_asm, sign_interp, fake_mqtt
+import emu_dev, fake_mqtt, sample_path
 
 fails = 0
 def check(name, want, got):
@@ -15,20 +15,13 @@ def interp(path, flags, cwd=None):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), path] + flags, capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=cwd or HERE)
     return r.stdout.decode("utf-8", "replace")
 def emulate(src, specs, wd=None, strict=False):
-    tree = sign_interp.parse_source(src)
-    if strict:                                   # --asm --strict と同じ道(書き換え + strict の断り)。取り込んだ std.sn なども V10 の道で出す
-        sign_asm.STRICT[0] = True
-        tree, _rest = sign_asm.strict_rewrite(tree)
-    try: asm = sign_asm.generate(tree, "linux", charset="utf32")
-    finally: sign_asm.STRICT[0] = False
+    asm = sample_path.asm(src, *(["--strict"] if strict else []), charset="utf32")      # strict: --asm --strict と同じ道(書き換え + strict の断り)。取り込んだ std.sn なども V10 の道で出す
     old = os.getcwd()
     if wd: os.chdir(wd)
     try: return emu_dev.run_emulated(asm, specs + ["charset=utf32"], b"", wd)
     finally: os.chdir(old)
 def tmp_src(name, src):
-    d = tempfile.mkdtemp(); p = os.path.join(d, name)
-    for f in ("std.sn", "aht25.sn", "sqlite.sn", "mqtt.sn", "sentinel"):          # `名前`@~ は同じフォルダを見る(sentinel/judge.sn は iot_demo が使う)
-        os.symlink(os.path.join(HERE, f), os.path.join(d, f))
+    p = sample_path.beside(tempfile.mkdtemp(), name)
     open(p, "w", encoding="utf-8").write(src); return p
 
 # ---- echo_server: 日本語を送って、そのまま返ってくる ----
@@ -43,12 +36,12 @@ def echo_client(payload, got):
         if not d: break
         buf += d
     got.append(buf); s.close()
-src = open(os.path.join(HERE, "echo_server.sn"), encoding="utf-8").read()
+src = open(sample_path.sample("echo_server.sn"), encoding="utf-8").read()
 payload = "こんにちは hello\n".encode()
 res = []
 for kind in ("interp", "emu"):
     got = []; t = threading.Thread(target=echo_client, args=(payload, got)); t.start()
-    out = interp(os.path.join(HERE, "echo_server.sn"), ["--net=local"]) if kind == "interp" else emulate(src, ["net=local"])
+    out = interp(sample_path.sample("echo_server.sn"), ["--net=local"]) if kind == "interp" else emulate(src, ["net=local"])
     t.join(); res.append((out, got))
 check("echo_server: 標準出力と、返ってきたバイトが処理系と一致", res[0], res[1])
 check("echo_server: 日本語がそのまま返った", res[1][1], [payload])
@@ -64,7 +57,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = socketserver.TCPServer(("127.0.0.1", 0), H); port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-src = open(os.path.join(HERE, "http_get.sn"), encoding="utf-8").read().replace("HOST : `example.com`", "HOST : `127.0.0.1`").replace("PORT : 80", "PORT : %d" % port)
+src = open(sample_path.sample("http_get.sn"), encoding="utf-8").read().replace("HOST : `example.com`", "HOST : `127.0.0.1`").replace("PORT : 80", "PORT : %d" % port)
 p = tmp_src("hg.sn", src)
 a, b = interp(p, ["--net=local"]), emulate(src, ["net=local"])
 check("http_get: 標準出力(ヘッダと日本語の本文)が処理系と一致", a, b)
@@ -74,9 +67,9 @@ srv.shutdown()
 # ---- mqtt_demo: 購読して、来た日本語を出し、sign/count を 5 回出す ----
 def mqtt_run(kind):
     br = fake_mqtt.Broker()
-    src = open(os.path.join(HERE, "mqtt_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
+    src = open(sample_path.sample("mqtt_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
     p = tmp_src("md.sn", src)
-    def push(): br.wait(lambda: br.subs); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
     threading.Thread(target=push, daemon=True).start()
     out = interp(p, ["--net=local"]) if kind == "i" else emulate(src, ["net=local"])
     pubs = [(t, pl) for t, pl, q, r in br.pubs]; br.stop(); return out, pubs
@@ -87,9 +80,9 @@ check("mqtt_demo: 日本語を受けて出した・5 回出した", ("受信 sig
 # ---- iot_demo: AHT25(偽)・SQLite・MQTT・GPIO(偽)。命令でしきい値を変える ----
 def iot_run(kind):
     br = fake_mqtt.Broker(); wd = tempfile.mkdtemp()
-    src = open(os.path.join(HERE, "iot_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
+    src = open(sample_path.sample("iot_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
     p = tmp_src("iot.sn", src)
-    def push(): br.wait(lambda: br.subs); br.publish_all("sign/iot/cmd/threshold", b"2000")
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/iot/cmd/threshold", b"2000")
     threading.Thread(target=push, daemon=True).start()
     if kind == "i": out = interp(p, ["--i2c=aht25:23.5,61", "--gpio=fake:quiet", "--db=" + wd, "--net=local"], cwd=wd)
     else:

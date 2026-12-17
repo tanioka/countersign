@@ -2,6 +2,7 @@
 """SQLite 装置(sign_db.py)と sqlite.sn の試験。python test_db.py"""
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import sample_path
 import sign_db as D
 
 bad = 0
@@ -163,13 +164,13 @@ check("空の引数でも落ちない", [call3(n) for n in range(1, 20)].count(N
 # --- Sign から ---
 def run(src, *flags, root=None):
     with tempfile.NamedTemporaryFile("w", suffix=".sn", dir=HERE, delete=False) as f:
-        f.write("`sqlite.sn`@~\n" + src); p = f.name
+        f.write("`sqlite.sn`@~\n" + sample_path.src(src)); p = f.name
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--db" + (f"={root}" if root else ""), *flags], capture_output=True, text=True, timeout=60, cwd=HERE)
         return (r.stdout + r.stderr).strip().splitlines()
     finally: os.unlink(p)
 
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "sqlite_demo.sn"), "--db"], capture_output=True, text=True, cwd=HERE, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("sqlite_demo.sn"), "--db"], capture_output=True, text=True, cwd=HERE, timeout=60)
 check("sqlite_demo.sn", r.stdout.splitlines()[:2], ["2\tbanana\t12", "3\tcherry\t7"])
 out = run("t : h ? seq4 (db_exec h `CREATE TABLE q(a, b)`) (db_exec h `INSERT INTO q VALUES (1, NULL), (2, 'x')`) (qq (db_prep h `SELECT a, b FROM q ORDER BY a`)) 0\nqq : s ?\n\t(db_step s) = 1 : seq2 (db_print_row s) (qq s)\n\t0\nt (db_open `:memory:` 0)")
 check("db_print_row: NULL は空、タブ区切り", out[:2], ["1\t", "2\tx"])
