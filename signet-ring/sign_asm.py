@@ -108,6 +108,7 @@ def layer4(name):
     return False
 LAYER = [None]      # 書いたファイルの layer(R62。--strict の値の読みの時だけ決める。L4 は番地を作る射を持たない)
 VIA_SIR = [False]                                          # --via-sir: SIR を通す別の道(既定は通さない)
+WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の量の上限(再帰する関数に入った回数と、末尾の輪を回った回数)。None なら数えない
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 PEEP = [True]       # ピープホール最適化(sign_peep.py)。--no-peephole で切る
@@ -1207,6 +1208,8 @@ class FnGen:
         self.emit("mov x10, sp"); self.emit("stp x10, x29, [x9]", "行の打ち切りで戻る所(V10)")
         for o_, (a_, b_) in enumerate([(19, 20), (21, 22), (23, 24), (25, 26), (27, 28)]): self.emit("stp x%d, x%d, [x9, #%d]" % (a_, b_, 16 + 16 * o_))
         self.emit("adr x10, %s" % cut_label); self.emit("str x10, [x9, #96]")
+        if self.prog.work_check:
+            emit_imm(self.lines, "x10", WORK_LIMIT[0], "この行の計算の量の上限(V10)"); self.emit("adrp x9, _sign_work_left"); self.emit("add x9, x9, :lo12:_sign_work_left"); self.emit("str x10, [x9]")
     def row_disarm(self):
         self.emit("adrp x9, _sign_rowjb"); self.emit("add x9, x9, :lo12:_sign_rowjb"); self.emit("str xzr, [x9, #96]", "行が終わった: 打ち切りの戻り先を外す")
 
@@ -5464,6 +5467,10 @@ class FnGen:
         import re
         looped = self.entry and any(re.search(re.escape(self.entry) + r"(?!\d)", l) for l in self.lines)      # `.L1` が `.L12` に当たらないように
         lines = self.lines
+        if self.name in getattr(self.prog, "work_check", ()):      # --work-limit: 再帰する関数の入口と輪の頭で、この行の残りの量を 1 減らす(V10。自分への末尾呼びの飛び先の直後で、値は全部スロットにある)
+            p0 = self.entry_pos or 0
+            lines = lines[:p0] + ["\tadrp x9, _sign_work_left  // この行の残りの計算の量(V10)", "\tadd x9, x9, :lo12:_sign_work_left", "\tldr x10, [x9]",
+                                  "\tcbz x10, _sign_work_over  // 上限を超えた", "\tsub x10, x10, #1", "\tstr x10, [x9]"] + lines[p0:]
         if self.pre_alloca and self.entry_pos is not None:
             # 伸びる累積: 外から呼ばれたときだけ作業領域を作る。自分から呼ぶ再帰は `<名前>.rec` から入り(フレームと引数の保存だけ)、
             # 呼ぶ側の作業領域をそのまま使う(再帰の深さごとに作業領域が積み上がらない)。末尾呼び出しの飛び先 entry は両方の合流点
@@ -5486,7 +5493,8 @@ class FnGen:
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
             i_ = next((k for k, l_ in enumerate(out) if l_ == "%s:" % label), 0)
-            out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", "\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]",
+            out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", *(["\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]"] if PAR[0] is None
+                                  else ["\tmrs x10, tpidr_el0", "\tldr x10, [x10, #32]  // 限界はスレッドごと(sign_asmpar)"]),
                                  "\tcmp x9, x10", "\tb.lo _sign_deep"]
             self.prog.deep_used = True
         return out
@@ -11456,8 +11464,9 @@ class Program:
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
         if ex0 and self.kind(ex0[-1], {}) == "L" and not self.stack_top(ex0[-1]) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
-        self.deep_check = set()
-        if target in ("linux", "bare") and DEPTH_CHECK[0] and PAR[0] is None:
+        self.deep_check = set(); self.work_check = set()
+        if WORK_LIMIT[0] is not None and (target != "linux" or PAR[0] is not None): raise AsmError("--work-limit は --target=linux で、--par 無しのときだけ使えます")
+        if target in ("linux", "bare") and (DEPTH_CHECK[0] or WORK_LIMIT[0] is not None):
             edges = {}
             def refs(x, out):
                 if isinstance(x, tuple):
@@ -11474,7 +11483,9 @@ class Program:
                     seen.add(g); work.extend(edges.get(g, ()))
                 return seen
             for f in edges:
-                if f in reach(f) and self.retk.get(f) == "I": self.deep_check.add(f)
+                if f not in reach(f): continue
+                if DEPTH_CHECK[0] and self.retk.get(f) == "I": self.deep_check.add(f)
+                if WORK_LIMIT[0] is not None: self.work_check.add(f)
         out = ["// Sign — AArch64 (AAPCS64)"]
         if source: out.append("// source: %s" % source)
         out += ["\t.text", ""]
@@ -11577,8 +11588,8 @@ class Program:
             if late_: raise AsmError("%s: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行の時にはまだ定義されていません)" % late_[0])
         if exprs: g.gen_dyn_init(at_(0))
         else: g.gen_dyn_init(dynn)
-        cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
-        if self.deep_check: self.row_cut = True
+        cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check) or bool(self.work_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
+        if self.deep_check or self.work_check: self.row_cut = True
         for i, e in enumerate(exprs):
             if i > 0 and at_(i): g.gen_dyn_init(at_(i))          # 源の順: 前の行の副作用(メモリの書き・印字)のあとで評価する
             if i == len(exprs) - 1 and self.crep_top(e):
@@ -11669,6 +11680,11 @@ class Program:
                         "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "1:"]
             out += ["_sign_rowjump:  // x9 = _sign_rowjb、x10 = 行の打ち切りの所(_sign_deep からも来る)", "\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
                     "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
+            if self.work_check:
+                m_ = ("information resource-work: the amount of work went over the limit (%d), so this line is !_ (value_spec V10, V11)\n" % WORK_LIMIT[0]).encode("ascii")
+                out += ["_sign_work_over:  // --work-limit: 計算の量の打ち切り。知らせを出して行の打ち切りへ。行の外(定義の右辺)なら罠", "\tmov x0, #2", "\tadrp x1, _sign_work_msg", "\tadd x1, x1, :lo12:_sign_work_msg", "\tmov x2, #%d" % len(m_), "\tmov x8, #64", "\tsvc #0",
+                        "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work", "\tb _sign_rowjump",
+                        "\t.section .rodata", "_sign_work_msg:", "\t.byte " + ", ".join(str(b) for b in m_), "\t.section .data", "\t.balign 8", "_sign_work_left:", "\t.quad %d" % WORK_LIMIT[0], "\t.text", ""]
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
             out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
@@ -12344,6 +12360,8 @@ def _generate_loop(nodes, target, source, real_dev, fps):
             nn_ = funcify_def(nodes, m_.group(1))
             if nn_ is None: raise
             done_.add(m_.group(1)); nodes = nn_
+    if PAR[0] is not None and not (p.par_used or p.spec_used) and "\tb.lo _sign_deep" in text:      # 分ける所が無ければ、並列の実行環境(スレッドごとの限界の置き場)が付かない。直列の形で出す
+        PAR[0] = None; SPEC[0] = False; p = Program(nodes); text = p.generate(target, source)
     LAST_INFOS = list(p.infos)
     if real_dev:
         if target != "linux": raise AsmError("--real-dev は --target=linux のときだけ使えます(装置を Linux のシステムコールへ置き換えるため)")
@@ -12366,7 +12384,7 @@ def generate(nodes, target="bare", *a, **k):
     """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
     深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
     text = _generate_core(nodes, target, *a, **k)
-    if target == "bare" and "_sign_deep" in text and "\n_.main:\n" in text:
+    if target == "bare" and "\tb.lo _sign_deep" in text and "\n_.main:\n" in text:
         # 素の的(エミュレータ・OS の無い所)の深さの上限(V10): 起動の sp から SIGN_BARE_STACK バイト(既定 8 MiB。linux の既定の RLIMIT_STACK と同じ)までを使う。知らせは出せないので、答えを `!_` にするだけ
         lim = int(os.environ.get("SIGN_BARE_STACK", str(8 << 20)))
         init = ["\tadrp x9, _sign_stack_limit  // 深さの上限(V10): 最初に入った時の sp から決める", "\tadd x9, x9, :lo12:_sign_stack_limit", "\tldr x10, [x9]",
@@ -12380,7 +12398,7 @@ def generate(nodes, target="bare", *a, **k):
         return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
-    deep = "_sign_deep" in text
+    deep = "\tb.lo _sign_deep" in text
     code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
             "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
@@ -12400,16 +12418,22 @@ def generate(nodes, target="bare", *a, **k):
                  "\tmov x10, #0x4000000  // 64 MiB", "\tcmp x9, x10", "\tcsel x9, x10, x9, hi",
                  "\tlsr x11, x9, #2", "\tmov x12, #0x40000  // 余白 256 KiB(小さい上限では 1/4)", "\tcmp x11, x12", "\tcsel x11, x12, x11, hi",
                  "\tcmp x9, x11", "\tb.ls .Ldepth_off  // 上限が余白より小さければ検査しない", "\tsub x9, x9, x11", "\tmov x12, sp", "\tsub x12, x12, x9", "\tb .Ldepth_set", ".Ldepth_off:", "\tmov x12, xzr", ".Ldepth_set:",
-                 "\tadrp x13, _sign_stack_limit", "\tadd x13, x13, :lo12:_sign_stack_limit", "\tstr x12, [x13]", "\tret",
-                 "_sign_deep:  // 入口で限界を越えた: 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)",
+                 *(["\tadrp x13, _sign_stack_limit", "\tadd x13, x13, :lo12:_sign_stack_limit", "\tstr x12, [x13]", "\tret"] if PAR[0] is None else __import__("sign_asmpar").depth_set())]
+        if PAR[0] is not None:                                # --par: どのスレッドで尽きても、主スレッドの、走っている行の打ち切りの所へ戻す(sign_asmpar.cut_begin・cut_end)
+            import sign_asmpar
+            spec_ = "\n_sign_spec_rollback:" in text
+            code += ["_sign_deep:", "\tmov x11, #0", *sign_asmpar.cut_begin(PAR[0], spec_), "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                     *sign_asmpar.cut_end(PAR[0], spec_), "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbnz x10, _sign_rowjump", "\tb .Ltrap_work  // 行の外(定義の右辺)",
+                     "\t.section .data", "\t.balign 8", "_sign_row:  // cut_begin が見る印(+104 が 0 でなければ知らせを出す)", "\t.skip 104", "\t.quad 1", "\t.text"]
+        else: code += ["_sign_deep:  // 入口で限界を越えた: 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)",
                  "\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
                  "\tmov w10, #1", "\tstrb w10, [x9]", "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg",
                  "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
                  ".Ldeep_done:", "\tldp x29, x30, [sp], #16"]
-        if "\n_sign_rowjump:" in text:
+        if PAR[0] is None and "\n_sign_rowjump:" in text:
             code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]",
                      "\tcbnz x10, _sign_rowjump  // 行の中: 走っている行まで抜けて、その行の答えを `!_` にする(V10)"]
-        code += ["\tmovz x0, #0x8000, lsl #48  // !_(行の外: この呼びの答え)", "\tret", "",
+        code += [*(["\tmovz x0, #0x8000, lsl #48  // !_(行の外: この呼びの答え)", "\tret", ""] if PAR[0] is None else []),
                  "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_deep_told:", "\t.skip 8", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
@@ -17077,7 +17101,7 @@ def add_par(text, p):
         if symbol_of(f) in csym:
             pwsym.add(symbol_of(f))
             body += [l.replace("_sign_pw_%s:" % symbol_of(f), "_sign_pw_%s__sp:" % symbol_of(f)).replace("\tbl %s" % symbol_of(f), "\tbl %s__sp" % symbol_of(f)) for l in sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]))]
-    body = ["\t.text"] + body + sign_asmpar.runtime(PAR[0], spec)
+    body = ["\t.text"] + body + sign_asmpar.runtime(PAR[0], spec, "\tb.lo _sign_deep" in text)
     if spec:        # 罠は、投機の中なら巻き戻す(外なら今までどおり止まる)
         chk = ["\tmrs x16, tpidr_el0", "\tldr x16, [x16, #16]", "\tcbnz x16, _sign_spec_rollback"]
         text = text.replace("\n.Ltrap:\n", "\n.Ltrap:\n" + "\n".join(chk) + "\n", 1).replace("\n.Ltrap_work:\n", "\n.Ltrap_work:\n" + "\n".join(chk) + "\n", 1)
@@ -17101,7 +17125,7 @@ def add_par(text, p):
     text = text[:i] + "\n".join(body) + "\n" + text[i:] if i >= 0 else text.rstrip("\n") + "\n" + "\n".join(body) + "\n"
     text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_par_boot\n", 1)
     text = text.replace("\tmov x8, #93  // exit", "\tmov x8, #94  // exit_group(労働者もまとめて終える)")
-    return text.rstrip("\n") + "\n" + "\n".join(sign_asmpar.bss(PAR[0], p.par_nsites, spec)) + "\n"
+    return text.rstrip("\n") + "\n" + "\n".join(sign_asmpar.bss(PAR[0], p.par_nsites, spec, "\tb.lo _sign_deep" in text)) + "\n"
 
 
 def add_console_driver(nodes, fps):
@@ -18795,6 +18819,8 @@ USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=b
   --real-dev      (linux 用)装置の番地への # と @ を、実機の Linux の装置(/dev/i2c-N・/dev/gpiochip0・時計・標準入出力)の操作に置き換える。実機では未実行
   --real-db       (--real-dev に足す)SQLite 装置(0x9A00000)も libsqlite3 で動かす。--pi-bundle=DIR で prog.s・sign_db.c・build.sh を作る(Pi で gcc が要る)。--elf とは併せられない
   --fps=N         (--real-dev で tick を持つファイル)1 秒に N こま(既定 60)。tick・init・on_timer をゲーム機と同じ周期で回す
+  --work-limit[=N] (linux 用。--par とは併せられない)計算の量の上限(V10)。1 行の中で再帰する関数に入る・末尾の輪を回る回数が N(既定 20000000)を超えたら、
+                  その行を打ち切って知らせる(resource-work。答えは `!_`)。次の行は走る。付けなければ数えない
   --no-estimate   上界を見積もりで通さない(既定は仕様どおり、証明できない上界も見積もり+実行時の確認で通し、information に名指しする)
   --elf=FILE      linux の足場つきで組んでリンクし、AArch64 の静的な ELF を FILE に書く(clang と ld.lld が要る。実行は Raspberry Pi など AArch64 の Linux で)
 出せる範囲は整数・比較・分岐・関数(再帰を含む)と、Int のリスト・ASCII の文字列・文字(取り出し・長さ・比較・関数へ渡す・関数から返す・最後の式として印字)だけ。範囲(端が定数なら .rodata のリスト、実行時の値なら規則 {start, step, end} の値渡し)・スライス(端が非負の定数)・連結(`xs~ ys~`)・入れ子のリスト(`(1 2) (3 4 5)`、`xs ys`。arena)・文字列の連結(`a b`)も出せる。返す器の大きさは、上界 konst + Σ coef×||器|| を呼ぶ側が実行時に計算して置き場を取る。書き込み `a # v`(Int の番地と値。64 ビット、答えは番地)、9 個以上の引数(9 語目からスタック渡し)も出せる。出せない形は、理由を言って終わる(終了コード 1)。"""
@@ -18805,7 +18831,7 @@ def main(argv):
     try:
         import sign_interp as _si; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
     except (ImportError, AttributeError): pass
-    path = out = elf = None
+    path = out = elf = None; WORK_LIMIT[0] = None
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
     for a in argv:
         if a.startswith("--target="): target = a[9:]
@@ -18854,6 +18880,10 @@ def main(argv):
         elif a == "--no-neon": NEON[0] = False
         elif a == "--via-sir": VIA_SIR[0] = True                 # 別の道: SIR(sign_sir.py)を通して出す。下げられない形・機械語が断った形は、ふつうの道で出す
         elif a == "--no-opt": PEEP[0] = False; os.environ["SIGN_OPT"] = "0"          # 最適化を全部切る(第107〜108段。効果の比べ・疑うとき用)
+        elif a == "--work-limit" or a.startswith("--work-limit="):
+            try: WORK_LIMIT[0] = int(a.split("=", 1)[1]) if "=" in a else 20_000_000
+            except ValueError: WORK_LIMIT[0] = 0
+            if not 1 <= WORK_LIMIT[0] < 2 ** 63: WORK_LIMIT[0] = None; print("エラー: --work-limit=N の N は 1 以上の整数です(%s)" % a, file=sys.stderr); return 1
         elif a == "--no-estimate": os.environ["SIGN_ESTIMATE"] = "0"          # 上界を見積もりで通さず、証明できないものは断る
         elif a == "-o" or a.startswith("-o="): pass
         elif a in ("-h", "--help"): print(USAGE); return 0

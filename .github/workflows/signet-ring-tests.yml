@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: qemu と aarch64 の as・ld(test_limits.py が本物のスレッドで走らせる。入らなければ、その分だけ飛ばす)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binutils-aarch64-linux-gnu || true
       - name: 速い試験
         run: |
           set -o pipefail
