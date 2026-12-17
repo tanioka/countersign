@@ -5669,6 +5669,8 @@ class Program:
                 if not safe(two[1 - i], env): continue
                 try: kd = self.kind(two[i], env)
                 except AsmError: continue
+                sl = self.strip(two[i])
+                if sl[0] == "bin" and sl[1] == "'": continue                     # 切り出しの答えは 1 個でも並び(評価器の `(xs ' 1~) + 1` は `!_`)
                 if kd in ("L", "N") and self.one_elem(two[i]) is None: hit[0] = True; return ("sop", x, i)
             return x
         out = []
@@ -5792,6 +5794,8 @@ class Program:
             if op == "&": return m(l) or m(r)
             if op == "'":
                 # 空でない器(仮引数・名前。`__` の器の呼びは走らない)の先頭 `p ' 0` と末尾 `p ' -1` は必ず在る
+                ls_ = self.strip(l)
+                if ls_[0] in ("seq", "cases", "bin") and not (ls_[0] == "bin" and ls_[1] == "'") and self.builds(ls_) is None and self.list_values(ls_) is None and m(l): return True      # 1 個の値からの取り出し `(f x) ' 0`: 値が `__` なら `__`
                 nonempty = self.nonempty
                 if nonempty(l) and self.const_int(r) in (0, -1) and self.slice_of(n) is None and self.tail_of(n) is None:
                     return False
@@ -7192,7 +7196,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
                "\tsvc #0",
                "\tadd sp, sp, #16",
                "\tret",
-               "3:"] if maybe_unit else []),
+               "3:"] if maybe_unit or STRICT[0] or DEPTH_CHECK[0] else []),      # 答えが `__` になるかの見積もりが外れても、印の値(-2^63)を数として出さない(1 回だけの検査)
             "\tsub sp, sp, #48",
             "\tadd x9, sp, #47",
             "\tmov w10, #10",
@@ -8422,6 +8426,10 @@ def main(argv):
         ROWPOS[0] = source_rows(_tree)
         import sign_norm; sign_norm.UNDEF.clear()
         _sir_done = False
+        if os.environ.get("SIGN_GUARD") != "0":
+            import sign_guard
+            _tree, _g = sign_guard.check(_tree, STRICT[0])          # 評価器と違う値を黙って出す形(UInt・番地・構造体・1 個だけの並びなど)を、名指しで断る
+            if _g: raise AsmError(_g)
         if STRICT[0] and VIA_SIR[0]:
             import sign_sir
             try:

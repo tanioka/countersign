@@ -116,7 +116,7 @@ font_glyph : c ?
 
 font_fill : g i ?
 	i > 34 : 0
-	((FONT_BUF + (i * 4)) # ((g >> (34 - i)) && 1)) : font_fill g (i + 1)
+	((FONT_BUF + (STD_W4 * i)) # ((g >> (34 - i)) && 1)) : font_fill g (i + 1)
 	0
 
 font_blit : x y sc col ? seq9 (4x09100008 # col) (4x0910000C # x) (4x09100010 # y) (4x09100018 # 5) (4x0910001C # 7) (4x09100028 # FONT_BUF) (4x09100030 # sc) (4x09100034 # 4) (4x09100014 # 6)
