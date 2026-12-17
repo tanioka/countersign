@@ -1,1 +1,53 @@
+# 根の試験のうち、signet-ring の処理系に重ねて(cross/overlay.py)通る物。1 行に 1 本。CI(overlay)が走らせる。
+test_aht25.py
+test_asm_dev.py
+test_asm_net.py
+test_asm_real.py
+test_audio.py
+test_bounds.py
+test_bus.py
+test_cache.py
+test_console.py
+test_db.py
+test_devices.py
+test_editor.py
+test_fmt.py
+test_font.py
+test_forth.py
+test_fuse.py
+test_gpio.py
+test_import_export.py
+test_install.py
+test_iot.py
+test_law5253.py
+test_mqtt.py
+test_net.py
+test_opt.py
+test_peep.py
+test_plan.py
+test_pure_cat.py
+test_pure_char.py
+test_pure_float.py
+test_pure_lex.py
+test_repl_history.py
+test_scratch.py
+test_sentinel.py
+test_sexp.py
+test_share.py
+test_sir.py
+test_spec_tree.py
+test_std.py
+test_stkarg.py
+test_strict_rules.py
+test_symbol.py
+test_sys.py
+test_tree_gaps.py
+test_types_mono.py
+test_types_pass1a.py
 
+# ---- 移さない・まだ通らない物(切り替えのときに古い処理系といっしょに別の置き場へ) ----
+# 根のコンパイラの内部の関数・無い選択肢(strict_rewrite・StrictRefusal・--no-sir)に頼る: alpha1_ids asm_rec_fuzz asm_silent asm_strict even_depth norm void_rule strict_flow_fuzz
+# 根の形・文面・古い読みの答えを見る(新しい規則では答えが違う。同じ題は signet-ring/tests の組と test_laws.py が見る): asm check laws nopanic origin prod_seq pure_list inline scalar fuse_map hoist lint sign_guard depth branch_depth st str_eq spec1117 xfile asm_open
+# 速さの目安だけ届かない: fast par pure
+# 調べていない(切り替えの前に見る): asm_par asm_spec db_c pe pure_dev types_sound
+# 重ねでは走らせていない: lean・neon の組、pure_ls pure_nq pure_str

@@ -1,13 +1,14 @@
 # 根の処理系と signet-ring/ の処理系を、同じ試験(signet-ring/tests/cases*.txt)で照らす(cross/README.md)。
+# もう 1 つの job(overlay)は、根の試験を signet-ring の処理系で走らせる。
 # cross/known.json に無い食い違い(評価器どうし・評価器とコンパイラ)が出たら落ちる。
 name: cross
 
 on:
   push:
     branches: [main]
-    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', '.github/workflows/cross.yml']
+    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', 'signet-ring/samples/**', 'sign_scratch.html', '.github/workflows/cross.yml']
   pull_request:
-    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', '.github/workflows/cross.yml']
+    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', 'signet-ring/samples/**', 'sign_scratch.html', '.github/workflows/cross.yml']
   workflow_dispatch:
 
 concurrency:
@@ -32,3 +33,21 @@ jobs:
         with:
           python-version: "3.13"
       - run: python3 cross/check.py --part=${{ matrix.part }}/4 --check
+
+  # 根の試験を signet-ring の処理系に重ねて走らせる(signet-ring を土台にする切り替えの準備)。走らせる試験は cross/overlay_tests.txt
+  overlay:
+    name: overlay ${{ matrix.part }}/5
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: AArch64 のリンカ(ld.lld)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
+      - run: python3 -u cross/overlay.py --part=${{ matrix.part }}/5

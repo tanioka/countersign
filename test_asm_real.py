@@ -660,7 +660,7 @@ def snd_files(d):
     open(os.path.join(d, "bad.wav"), "wb").write(b"RIFFxxxxNOPEwhatever")
     open(os.path.join(os.path.dirname(d), "x.wav"), "wb").write(b"RIFF....WAVE") if False else None
 def snd_interp(src):
-    d = tempfile.mkdtemp(); snd_files(d); open(os.path.join(d, "t.sn"), "w", encoding="utf-8").write("`std.sn`@~\n" + src)
+    d = tempfile.mkdtemp(); snd_files(d); open(os.path.join(d, "t.sn"), "w", encoding="utf-8").write(sample_path.offsets("`std.sn`@~\n" + src))
     os.symlink(os.path.join(HERE, "std.sn"), os.path.join(d, "std.sn"))
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(d, "t.sn"), "--sound=fake:quiet"], capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=d)
     return r.stdout.decode("utf-8", "replace")

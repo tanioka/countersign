@@ -10,6 +10,9 @@
 | `ja/wordfreq.sn` | 標準入力の英単語を数え、多い順に 10 個出す。インタープリタとコンパイラで同じ出力 | `printf 'the cat and the hat\n' \| python3 sign_interp.py ja/wordfreq.sn` |
 | `sort_viz.sn` | バブルソートを 1 こまずつ棒グラフで見せる。比べている 2 本が赤、終わると緑 | `python3 sign_console.py sort_viz.sn --display=window:4:128x64` |
 | `life.sn` | ライフゲーム(32×24 の升目、端はつながる)。キーで種をまき直す | `python3 sign_console.py life.sn --display=window:4:128x96` |
+| `backoff.sn` | やり直しの待ち時間を倍々に延ばす計算 | `python3 sign_interp.py backoff.sn` |
+| `interlock.sn` | センサーが読めない時も安全側に倒れるヒーターの制御を、純粋な関数だけで書く | `python3 sign_interp.py interlock.sn` |
+| `led_pure_run.sn` | L チカを「時刻の関数」(`led_pure.sn`)として書く。止めるのは Ctrl+C | `python3 sign.py led_pure_run.sn --gpio=fake`(ゲーム機なら `python3 sign_console.py led_pure.sn --display=null --gpio=fake`) |
 
 ## つなぎ方(morse_led.sn)
 

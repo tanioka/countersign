@@ -17,3 +17,18 @@ python3 cross/check.py --from=r.jsonl --list="評価器が違う: 実引数"    
 - `known.json` は今わかっている食い違いの一覧です。**正しいと認めた一覧ではありません。** 直したら `--spec=… --save` で書き直します。
 
 2026-12-17 の結果と読みは `IMPLEMENTATION_NOTES.md`「2 つの処理系の照合」。
+
+## 根の試験を signet-ring の処理系で走らせる(overlay.py)
+
+signet-ring を土台にする切り替えの準備です。一時フォルダに、根のファイル → signet-ring の処理系 → signet-ring の見本の順に重ね、根の試験を走らせます。根のファイルは変わりません。
+
+```bash
+python3 cross/overlay.py                    # cross/overlay_tests.txt の試験(CI の overlay と同じ)
+python3 cross/overlay.py test_std test_iot  # 名前を挙げて
+python3 cross/overlay.py --all              # 一覧に無い物も(どれが通るようになったか)
+```
+
+- 通らない試験は、理由ごとに `overlay_tests.txt` の終わりに書いてあります。
+- 試験が両方の処理系で走るように、違いは `sample_path.py` にまとめています(見本の置き場・器の渡し方 `(~x)`・番地に足す幅 `0x…`・コンパイラの呼び方)。
+- 試験用の環境変数 `SIGN_SHOW_LAST=1` は、signet-ring の処理系にファイルの最後の行の値を出させます。ふだんは出しません(仕様 V9)。
+- ブロック編集(`sign_scratch.html`)は、`ADDR_WIDTH` を true にした形で試します(番地の幅が仕様どおりの `0x4 * i` になる)。
