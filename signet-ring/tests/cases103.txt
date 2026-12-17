@@ -1,0 +1,5 @@
+s1§calc_diff : [foo bar ~obj] ? foo - bar⏎⏎calc_diff [⏎	bar : 20⏎	foo : 100⏎]
+s2§f : [bar foo] ? foo - bar⏎⏎f [⏎	bar : 20⏎	foo : 100⏎]
+s3§s : [⏎	bar : 20⏎	foo : 100⏎]⏎f : [foo bar] ? foo - bar⏎⏎f s
+s4§f : [foo bar ~o] ? o⏎⏎f [⏎	bar : 20⏎	foo : 100⏎]
+s5§f : [foo bar] ? foo - bar⏎⏎f [⏎	foo : 100⏎	bar : 20⏎]

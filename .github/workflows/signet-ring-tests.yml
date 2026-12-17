@@ -1,0 +1,140 @@
+# signet-ring/ の試験の自動実行(2026-12-17 に tanioka/ring-of-signs から履歴ごと取り込んだ)。
+# 速い試験(test_*.py)と、dt.py の全件(インタープリタとコンパイラの答えを tests/baseline の基準と比べる。試験の組ごとに別の job)。
+# コンパイラの出力は a64emu.py(AArch64 の模擬)で走らせるので、実機は使わない。
+name: signet-ring-tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'signet-ring/**'
+      - '!signet-ring/docs/**'
+      - '.github/workflows/signet-ring-tests.yml'
+  pull_request:
+    paths:
+      - 'signet-ring/**'
+      - '!signet-ring/docs/**'
+      - '.github/workflows/signet-ring-tests.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: signet-ring
+
+concurrency:
+  group: signet-ring-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: test_*.py
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 速い試験
+        run: |
+          set -o pipefail
+          fail=0
+          for t in test_*.py; do echo "== $t"; python3 "$t" 2>&1 | tail -3 || { echo "失敗: $t"; fail=1; }; done
+          exit $fail
+
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.ls.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: |
+          echo "cases=$(ls tests/cases*.txt | xargs -n1 basename | sed 's/\.txt$//' | python3 -c 'import sys,json; print(json.dumps(sorted(l.strip() for l in sys.stdin)))')" >> "$GITHUB_OUTPUT"
+
+  dt:
+    name: dt ${{ matrix.case }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        case: ${{ fromJson(needs.list.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 基準と比べる
+        run: ./ci_dt.sh ${{ matrix.case }}
+
+  fuzz:
+    name: 乱数照合 ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 201, opts: "--defaults" }
+          - { seed: 202, opts: "--structs" }
+          - { seed: 203, opts: "--lists" }
+          - { seed: 204, opts: "--strings" }
+          - { seed: 205, opts: "--floats" }
+          - { seed: 206, opts: "--defaults --lists" }
+          - { seed: 207, opts: "--structs --lists" }
+          - { seed: 208, opts: "--strings --lists" }
+          - { seed: 209, opts: "" }
+          - { seed: 210, opts: "--defaults --structs" }
+    defaults:
+      run:
+        working-directory: signet-ring
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系とコンパイラ(機械語)の答えを照らす(違う値があれば失敗)
+        run: python3 fuzz_sir.py 120 ${{ matrix.seed }} --asm ${{ matrix.opts }}
+
+  fuzz-dt:
+    name: 乱数照合(dt で答えの形まで) ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 901, opts: "--floats" }
+          - { seed: 902, opts: "--strings" }
+          - { seed: 903, opts: "--lists" }
+          - { seed: 904, opts: "--structs" }
+          - { seed: 905, opts: "--floats --lists" }
+          - { seed: 906, opts: "--strings --lists" }
+          - { seed: 907, opts: "--structs --lists" }
+          - { seed: 908, opts: "--defaults" }
+          - { seed: 909, opts: "" }
+          - { seed: 910, opts: "--structs --strings" }
+          - { seed: 911, opts: "--flows" }
+          - { seed: 912, opts: "--flows --lists" }
+          - { seed: 913, opts: "--names --partial" }
+          - { seed: 914, opts: "--opaque" }
+          - { seed: 915, opts: "--opaque --flows --lists" }
+          - { seed: 916, opts: "--opaque --defaults" }
+          - { seed: 917, opts: "--opaque --structs --strings" }
+    defaults:
+      run:
+        working-directory: signet-ring
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系と機械語の答えを dt.py で照らす(違う値があれば失敗)
+        run: ./ci_fuzz_dt.sh 100 ${{ matrix.seed }} ${{ matrix.opts }}

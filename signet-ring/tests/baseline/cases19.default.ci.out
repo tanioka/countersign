@@ -1,0 +1,18 @@
+s01: strict=[x: 3, y: 4] default=[x: 3, y: 4] sasm=[x: 3, y: 4]  
+s02: strict=[x: 5, y: 6] default=[x: 5, y: 6] sasm=[x: 5, y: 6]  
+s03: strict=[x: 2, y: 2] default=[x: 2, y: 2] sasm=[x: 2, y: 2]  
+s04: strict=[x: 89, y: 55] default=[x: 89, y: 55] sasm=[x: 89, y: 55]
+s05: strict=[x: 3, y: [a: 7, b: 8]] default=[x: 3, y: [a: 7, b: 8]] sasm=[x: 3, y: [a: 7, b: 8]]
+s06: strict=4            default=4            sasm=4             
+s07: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+s08: strict=[x: 3]       default=[x: 3]       sasm=[x: 3]        
+s09: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR branch-outside-match-case: 括りか `名前 :` の下のブロックに、左辺が sasm=ASMERR t.sn: 読めません(SyntaxError): branch-outside-match-case: 括りか `名前  (両方断る)
+s10: strict=[x: 3, y: [a: 7, b: [c: 1, d: 2]]] default=[x: 3, y: [a: 7, b: [c: 1, d: 2]]] sasm=[x: 3, y: [a: 7, b: [c: 1, d: 2]]]
+s11: strict=[x: [1, 2], y: 4] default=[x: [1, 2], y: 4] sasm=[x: [1, 2], y: 4]
+s12: strict=[p: 3, q: [x: 1, y: 2]] default=[p: 3, q: [x: 1, y: 2]] sasm=[p: 3, q: [x: 1, y: 2]]
+s13: strict=2            default=2            sasm=2             
+s14: strict=8            default=8            sasm=8             
+s15: strict=2            default=2            sasm=2             
+s16: strict=12           default=12           sasm=12            
+s17: strict=[s: [x: 1, y: 2], e: [x: 4, y: 6]] default=[s: [x: 1, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 1, y: 2], e: [x: 4, y: 6]]
+s18: strict=[s: [x: 11, y: 2], e: [x: 4, y: 6]] default=[s: [x: 11, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 11, y: 2], e: [x: 4, y: 6]]

@@ -1,0 +1,6 @@
+g01: strict=5            default=5            sasm=5             
+g02: strict=2            default=2            sasm=2             
+g03: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4:   <<<
+g04: strict=1            default=1            sasm=1             
+g05: strict=`b`          default=`b`          sasm=`b`           
+g06: strict=\c           default=\c           sasm=\c            

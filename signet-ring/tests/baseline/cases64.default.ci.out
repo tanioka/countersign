@@ -1,0 +1,5 @@
+m1: strict=[1, 1, 1, 5] default=[1, 1, 1, 5] sasm=[1, 1, 1, 5]  
+m2: strict=5            default=5            sasm=5             
+m3: strict=7            default=7            sasm=7             
+m4: strict=[1, 1, 1, 1, 5, 6] default=[1, 1, 1, 1, 5, 6] sasm=[1, 1, 1, 1, 5, 6]
+m5: strict=[9, 1, 1, 1, 5] default=[9, 1, 1, 1, 5] sasm=[9, 1, 1, 1, 5]

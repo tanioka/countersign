@@ -1,0 +1,13 @@
+`標準入力を 1 文字ずつ読んで、そのまま標準出力へ出す。`
+`  printf 'hello\n' | python3 sign_interp.py echo.sn`
+`入力の終わり(__)は引数に渡すと関数が死ぬので、(@uart) | (0 - 1) で -1 に直して受ける。`
+
+uart : 0x9000000
+
+seq2 : a b ? b
+
+go : c ?
+	c < 0 : 0
+	seq2 (uart # c) (go ((@uart) | (0 - 1)))
+
+go ((@uart) | (0 - 1))

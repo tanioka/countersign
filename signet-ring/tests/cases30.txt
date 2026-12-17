@@ -1,0 +1,16 @@
+p01§add : a b ? a + b⏎add [1 2]
+p02§f : a b c ? a * 100 + b * 10 + c⏎f [1 2] 3
+p03§g : a [~r] ? a + (r ' 0) + (r ' 1)⏎g [1 2 3]
+p04§h : a b ? a + b⏎h `xy`
+p05§xs : 4 5⏎m : a b ? a * b⏎m xs
+p06§f : a b c ? a * 100 + b * 10 + c⏎f 7 [8 9]
+p07§f : a b c ? a * 100 + b * 10 + c⏎k : f [1 2]⏎k 5
+p08§f : a b ? a - b⏎f [1 2 3]
+p09§f : a b ? a - b⏎f [[1 2] [3 4]]
+p10§pr : s [~t] ? ||t||⏎pr `hello`
+p11§f : a [~r] ? a + ||r||⏎f [1 2]
+p12§f : [x y] b ? x + y + b⏎f [[1 2] 3]
+p13§f : a b ? [a b]⏎f [1 2 3]
+p14§f : a b ? a - b⏎g : f [1 2 3]⏎g ' 1
+p15§f : a ? a * 2⏎f `abc`
+p16§f : a b ? a⏎f `abc`

@@ -1,0 +1,16 @@
+t01§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎inc dbl 3
+t02§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎dbl inc 3
+t03§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎add dbl 3 4
+t04§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎dbl add 3 4
+t05§add : a b ? a + b⏎inc : x ? x + 1⏎⏎add inc 3
+t06§add : a b ? a + b⏎inc : x ? x + 1⏎⏎add 1 inc 3
+t07§inc : x ? x + 1⏎ap : g x ? g x⏎⏎ap inc 3
+t08§inc : x ? x + 1⏎dbl : x ? x * 2⏎f : n ? inc dbl n⏎⏎f 5
+t09§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎(inc dbl 3) + 1
+t10§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎inc dbl 3 4
+t11§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎add dbl 3
+t12§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎inc (dbl 3)
+t13§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎xs : inc dbl 3 4⏎⏎xs ' 1
+t14§inc : x ? x + 1⏎dbl : x ? x * 2⏎f : n ? (inc dbl n 4) ' 0⏎⏎f 3
+t15§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎f : n ? inc dbl (n + 1)⏎⏎f 3
+t16§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎f : n ? dbl inc (f2 n)⏎f2 : n ? n - 1⏎⏎f 3

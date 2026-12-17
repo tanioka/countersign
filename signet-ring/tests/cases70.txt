@@ -1,0 +1,11 @@
+w01§add : a b ? a + b⏎pr : a b ? a b⏎g : n ? (5 7 (add (pr 3 4)) 6) 9⏎⏎g 0
+w02§add : a b ? a + b⏎pr : a b ? a b⏎(5 7 (add (pr 3 4)) 6) 9
+w03§add : a b ? a + b⏎pr : a b ? a b⏎((5 7 (add (pr 3 4)) 6) 9) ' 2
+w04§add : a b ? a + b⏎pr : a b ? a b⏎((5 7 (add 3 4)) 9) ' 0
+w05§add : a b ? a + b⏎pr : a b ? a b⏎((5 (add 3 4)) 9) ' 2
+w06§add : a b ? a + b⏎pr : a b ? a b⏎((5 7 (add 3 4)) 9) ' -1
+w07§add : a b ? a + b⏎pr : a b ? a b⏎((5 7 (add 3 4)) 9) ' 9
+w08§add : a b ? a + b⏎pr : a b ? a b⏎x : (5 7 (add 3 4)) 9⏎⏎x ' 2
+w09§add : a b ? a + b⏎pr : a b ? a b⏎1 ((2 (add 3 4)) 9)
+w10§add : a b ? a + b⏎pr : a b ? a b⏎g : n ? ((5 7 (add (pr 3 4)) 6) 9) ' 2⏎⏎g 0
+w11§add : a b ? a + b⏎pr : a b ? a b⏎g : n ? (5 n (add (pr 3 4)) 6) 9⏎⏎g 7

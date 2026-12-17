@@ -1,0 +1,4 @@
+h01§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 1) (n as~)⏎⏎||acc 3 4||
+h02§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 1) (n as~)⏎⏎(acc 3 [7 8]) ' 2
+h03§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 1) (n as~)⏎⏎(acc 3 [7 8]) ' 4
+h04§acc : n [~as] ?⏎⇥n < 1 : as⏎⇥acc (n - 2) (n (n + 100) as~)⏎⏎(acc 5 [0]) ' 1

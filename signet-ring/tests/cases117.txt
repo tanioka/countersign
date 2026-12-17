@@ -1,0 +1,8 @@
+x1§`ab` < `ac`
+x2§`ac` < `ab`
+x3§s : `hello`⏎s >= `hello`
+x4§(`b` < `c`) ' 0
+x5§||`abc` > `ab`||
+x6§xs : [1 2 3]⏎(xs == [1 2 3]) ' 1
+x7§pairs : [a b ~rest] ?⏎	rest : [(a * 10) (b + 1)] (pairs rest)⏎	a : ~[(a * 10) (b + 1)]⏎⏎pairs [1 2 3 4]
+x8§d : [a ~rest] ?⏎	rest : [a (a * a)] (d rest)⏎	a : ~[a (a * a)]⏎⏎d [1 2 3]

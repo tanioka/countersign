@@ -1,0 +1,34 @@
+s84v1: strict=[6, 2]       default=[6, 2]       sasm=[6, 2]        
+s84v2: strict=3            default=3            sasm=3             
+s84v3: strict=4            default=4            sasm=4             
+s84v4: strict=[3, 7]       default=[3, 7]       sasm=[3, 7]        
+s84v5: strict=2            default=2            sasm=2             
+s84v6: strict=1            default=1            sasm=1             
+s84y1: strict=3            default=3            sasm=3             
+s84y2: strict=30           default=30           sasm=30            
+s84y3: strict=!_           default=!_           sasm=!_            
+s84y4: strict=7            default=7            sasm=7             
+s84y5: strict=6            default=6            sasm=6             
+s84y7: strict=12           default=12           sasm=12            
+s84y8: strict=!_           default=!_           sasm=!_            
+s84y9: strict=10           default=10           sasm=10            
+s84y10: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+s84y11: strict=5            default=5            sasm=5             
+s84y12: strict=!_           default=!_           sasm=!_            
+s84y13: strict=!_           default=!_           sasm=!_            
+s84x1: strict=7            default=7            sasm=7             
+s84x2: strict=7            default=7            sasm=7             
+s84x3: strict=7            default=7            sasm=7             
+s84x4: strict=7            default=7            sasm=7             
+s84x5: strict=7            default=7            sasm=7             
+s84x18: strict=!_           default=!_           sasm=!_            
+s84m05: strict=!_           default=!_           sasm=!_            
+s84m07: strict=!_           default=!_           sasm=!_            
+s84m08: strict=!_           default=!_           sasm=!_            
+s84z1: strict=!_           default=!_           sasm=!_            
+s84z2: strict=[2]          default=[2]          sasm=[2]           
+s84z3: strict=!_           default=!_           sasm=!_            
+s84w1: strict=!_           default=!_           sasm=!_            
+s84w2: strict=!_           default=!_           sasm=!_            
+s84w3: strict=6            default=6            sasm=6             
+s84w4: strict=3            default=3            sasm=3             

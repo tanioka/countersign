@@ -1,0 +1,8 @@
+f01§f : a b ? a b⏎(f `xyz`) ' 2
+f02§f : a b ? a b⏎||f `xyz`||
+f03§pt : [a : 7] [b : 8]⏎⏎pt ' 0 ' b
+f04§mk : a ? [⏎⇥x : a⏎]⏎⏎(mk 5) ' x
+f05§add : a b ? a + b⏎ap : g x ? x⏎ap (add 1) 3
+f06§add : a b ? a + b⏎k : x y ? y⏎(k (add 1) 5) + 1
+f07§add : a b ? a + b⏎add 2 (add 1)
+f08§inc : x ? x + 1⏎add : a b ? a + b⏎inc (add 1)

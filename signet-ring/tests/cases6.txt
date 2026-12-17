@@ -1,0 +1,15 @@
+m01§inc : x ? x + 1⏎⏎inc | 5
+m02§inc : x ? x + 1⏎⏎5 | inc
+m03§inc : x ? x + 1⏎⏎inc , 5
+m04§inc : x ? x + 1⏎⏎inc ; 5
+m05§inc : x ? x + 1⏎⏎5 ; inc
+m06§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎inc | dbl | 7
+m07§inc : x ? x + 1⏎⏎f : n ? inc | (n + 1)⏎⏎f 4
+m08§inc : x ? x + 1⏎⏎(inc | 5) + 1
+m09§inc : x ? x + 1⏎⏎inc , (3 < 2)
+m10§inc : x ? x + 1⏎⏎f : n ?⏎⇥n > 2 : inc | n⏎⇥0⏎⏎f 5
+m11§inc : x ? x + 1⏎⏎inc & 5
+m12§inc : x ? x + 1⏎⏎_ | 5
+m13§inc : x ? x + 1⏎⏎(inc , inc) | 6
+m14§inc : x ? x + 1⏎⏎3 | 4
+m15§inc : x ? x + 1⏎⏎(3 < 2) | inc | 9

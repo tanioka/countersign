@@ -1,0 +1,7 @@
+c01§mk : n ? $[x ? x + n]⏎⏎@(mk 3) 4
+c02§mk : n ? $[x ? x + n]⏎ap : g x ? @g x⏎⏎(ap (mk 3) 4) * 10 + (ap (mk 5) 1)
+c03§add : a b ? a + b⏎mk : n ? $[add n]⏎⏎@(mk 7) 2
+c04§inc : x ? x + 1⏎mk : n ?⏎⇥n > 0 : $[x ? x * n]⏎⇥$inc⏎⏎(@(mk 3) 5) * 100 + (@(mk 0) 5)
+c05§mk : a b ? $[x ? a * x + b]⏎⏎@(mk 2 1) 10
+c06§mk : n ? $[x ? x + n]⏎tw : g x ? @g (@g x)⏎⏎tw (mk 4) 1
+c07§mk : n ? $[x ? x + n]⏎rep : g x k ?⏎⇥k < 1 : x⏎⇥rep g (@g x) (k - 1)⏎⏎rep (mk 2) 0 10

@@ -1,0 +1,12 @@
+w1: strict=15           default=15           sasm=15            
+w2: strict=6            default=6            sasm=6             
+w3: strict=1            default=1            sasm=1             
+w4: strict=[1, 5, 3]    default=[1, 5, 3]    sasm=[1, 5, 3]     
+w5: strict=[2, 6]       default=[2, 6]       sasm=[2, 6]        
+w6: strict=!_           default=!_           sasm=!_            
+w7: strict=3            default=3            sasm=3             
+w8: strict=12           default=12           sasm=12            
+w9: strict=9            default=9            sasm=9             
+w10: strict=[12, 6]      default=[12, 6]      sasm=[12, 6]       
+w11: strict=22           default=22           sasm=22            
+w12: strict=8            default=8            sasm=8             

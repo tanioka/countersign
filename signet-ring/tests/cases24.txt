@@ -1,0 +1,12 @@
+k01§inc : x ? x + 1⏎ap : g x ? @g x⏎⏎ap $inc 3
+k02§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎⏎(ap $inc 3) + (ap $dbl 3)
+k03§inc : x ? x + 1⏎tw : g x ? @g (@g x)⏎⏎tw $inc 3
+k04§add : a b ? a + b⏎fo : g acc n ?⏎⇥n < 1 : acc⏎⇥fo g (@g acc n) (n - 1)⏎⏎fo $add 0 10
+k05§ap : g x ? @g x⏎⏎ap $[x ? x * 3] 4
+k06§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎@(pick 1) 5
+k07§inc : x ? x + 1⏎f : $inc⏎⏎@f 5
+k08§add : a b ? a + b⏎ap : g x ? @g x⏎⏎ap $[add 10] 4
+k09§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎sel : n x ?⏎⇥n > 0 : ap $inc x⏎⇥ap $dbl x⏎⏎(sel 1 5) + (sel 0 5)
+k10§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎⏎f : n ? ap (n > 0 : $inc ⏎ $dbl) 5⏎⏎f 1
+k11§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎fs : $inc $dbl⏎⏎@(fs ' 1) 5
+k12§mk : n ? $[x ? x + n]⏎⏎@(mk 3) 4

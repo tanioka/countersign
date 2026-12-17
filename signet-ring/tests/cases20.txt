@@ -1,0 +1,6 @@
+f01§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎step : l n ?⏎⇥n < 1 : l⏎⇥step (ln (l ' e) (mk ((l ' s ' x) + (l ' e ' x)) (l ' s ' y))) (n - 1)⏎⏎(step (ln (mk 1 0) (mk 1 5)) 10) ' e ' x
+f02§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎(ln (mk 1 2) (mk 4 6)) ' z
+f03§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎(ln (mk 1 2) (mk 4 6)) ' 1 ' 0
+f04§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎||(ln (mk 1 2) (mk 4 6)) ' s||
+f05§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎l : ln (mk 1 2) (mk 4 6)⏎⏎(l ' e ' y) * 10
+f06§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎xs : ln (mk 1 2) (mk 4 6)⏎⏎xs ' 1

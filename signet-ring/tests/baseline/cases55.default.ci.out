@@ -1,0 +1,4 @@
+h01: strict=4            default=4            sasm=4             
+h02: strict=3            default=3            sasm=3             
+h03: strict=8            default=8            sasm=8             
+h04: strict=101          default=101          sasm=101           

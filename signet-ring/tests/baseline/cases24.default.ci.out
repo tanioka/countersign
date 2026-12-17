@@ -1,0 +1,12 @@
+k01: strict=4            default=4            sasm=4             
+k02: strict=10           default=10           sasm=10            
+k03: strict=5            default=5            sasm=5             
+k04: strict=55           default=55           sasm=55            
+k05: strict=12           default=12           sasm=12            
+k06: strict=6            default=6            sasm=6             
+k07: strict=6            default=6            sasm=6             
+k08: strict=14           default=14           sasm=14            
+k09: strict=16           default=16           sasm=16            
+k10: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=6            sasm=6             
+k11: strict=10           default=10           sasm=10            
+k12: strict=7            default=7            sasm=7             

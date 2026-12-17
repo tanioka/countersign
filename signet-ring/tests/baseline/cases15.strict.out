@@ -1,0 +1,8 @@
+w01: strict=!_           default=!_           sasm=!_            
+w02: strict=10           default=10           sasm=10            
+w03: strict=7            default=7            sasm=7             
+w04: strict=7            default=7            sasm=7             
+w05: strict=4            default=4            sasm=4             
+w06: strict=8            default=8            sasm=8             
+w07: strict=[7, 1]       default=[7, 1]       sasm=[7, 1]        
+w08: strict=!_           default=!_           sasm=!_            

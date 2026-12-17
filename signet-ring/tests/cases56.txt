@@ -1,0 +1,4 @@
+u01§acc : n [~as] ?⏎⇥n < 1 : as⏎⇥acc (n - 1) (as~ (n > 2) n)⏎⏎||acc 4 [0]||
+u02§acc : n [~as] ?⏎⇥n < 1 : as⏎⇥acc (n - 1) (as~ (n > 2) n)⏎⏎(acc 4 [0]) ' 2
+u03§acc : n [~as] ?⏎⇥n < 1 : as⏎⇥acc (n - 1) ((n > 2) n as~)⏎⏎(acc 4 [0]) ' 1
+u04§acc : n [~as] ?⏎⇥n < 1 : as⏎⇥acc (n - 1) ((n > 2) n as~)⏎⏎||acc 4 [0]||

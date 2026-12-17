@@ -1,0 +1,8 @@
+y01§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎(mk 5 6) ' y
+y02§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎f : p ? (p ' x) * (p ' y)⏎⏎f (mk 5 6)
+y03§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎mv : p ? mk ((p ' x) + 1) (p ' y)⏎⏎(mv (mv (mk 1 2))) ' x
+y04§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎mk 5 6
+y05§mk : a b ? [x : a]⏎⏎(mk 5 6) ' x
+y06§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎step : p n ?⏎⇥n < 1 : p⏎⇥step (mk ((p ' x) + (p ' y)) (p ' x)) (n - 1)⏎⏎(step (mk 1 0) 10) ' x
+y07§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎||mk 1 2||
+y08§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎(mk 5 6) ' z

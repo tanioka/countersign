@@ -1,0 +1,8 @@
+alice  age=30  score=82
+bob  age=-  score=75
+carol  age=-  score=90
+dave  age=41  score=-
+eve  age=28  score=-
+frank  age=35  score=100
+score 合計=347  読めた件数=4  平均=86
+age   合計=134  読めた件数=4  平均=33

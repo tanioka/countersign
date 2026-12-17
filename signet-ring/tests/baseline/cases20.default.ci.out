@@ -1,0 +1,6 @@
+f01: strict=144          default=144          sasm=144           
+f02: strict=!_           default=!_           sasm=!_            
+f03: strict=4            default=4            sasm=4             
+f04: strict=2            default=2            sasm=2             
+f05: strict=60           default=60           sasm=60            
+f06: strict=[x: 4, y: 6] default=[x: 4, y: 6] sasm=[x: 4, y: 6]  

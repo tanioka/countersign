@@ -1,0 +1,6 @@
+t01: strict=20           default=20           sasm=20            
+t02: strict=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 default=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
+t03: strict=6            default=6            sasm=6             
+t04: strict=30           default=30           sasm=30            
+t05: strict=42           default=42           sasm=42            
+t06: strict=18           default=18           sasm=18            

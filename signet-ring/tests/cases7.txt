@@ -1,0 +1,12 @@
+n01§inc : x ? x + 1⏎⏎inc
+n02§inc : x ? x + 1⏎⏎f : n ? n | inc⏎⏎f (3 < 2)
+n03§inc : x ? x + 1⏎⏎f : n ? inc | n⏎⏎f (3 < 2)
+n04§inc : x ? x + 1⏎g : x ? x * 10⏎⏎g (inc | 5)
+n05§inc : x ? x + 1⏎⏎f : n ? inc , n⏎⏎f 4
+n06§inc : x ? x + 1⏎⏎f : n ? (inc , n) + 1⏎⏎f 4
+n07§inc : x ? x + 1⏎⏎inc , 3 , 5
+n08§inc : x ? x + 1⏎⏎f : n ? inc ; n⏎⏎f 4
+n09§inc : x ? x + 1⏎⏎f : n ? n ; inc⏎⏎f (3 < 2)
+n10§inc : x ? x + 1⏎⏎f : n ? (n | inc) + 1⏎⏎f (3 < 2)
+n11§inc : x ? x + 1⏎⏎f : n ? (n | inc) 3⏎⏎f (3 < 2)
+n12§inc : x ? x + 1⏎⏎f : n ? n | inc⏎⏎g : y ? f y⏎⏎(g (3 < 2)) 3

@@ -1,0 +1,12 @@
+w1§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5 6]
+w2§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2]
+w3§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5]
+w4§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎tri [1 2 3 4 5]
+w5§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3 4 5 6]) ' 1
+w6§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3 4 5 6]) ' 1 ' 0
+w7§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : [1 2 3 4 5 6]⏎pairs xs
+w8§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎ps : pairs [1 2 3 4]⏎ps ' 1 ' 1
+w9§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎||pairs [1 2 3 4 5 6]||
+w10§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎f : n ? pairs [n n]⏎f 7
+w11§pe : [h ~t] ?⏎	t : h (pe t)~⏎	h⏎⏎pe [1 2 3]
+w12§f : [a b ~r] ? a + b⏎⏎v : f [1 2 3]⏎v + 1

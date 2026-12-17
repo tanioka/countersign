@@ -1,0 +1,11 @@
+w01: strict=[5, 7, 9]    default=[5, 7, 9]    sasm=[5, 7, 9]     
+w02: strict=[5, 7, 9]    default=[5, 7, 9]    sasm=[5, 7, 9]     
+w03: strict=9            default=9            sasm=9             
+w04: strict=5            default=5            sasm=5             
+w05: strict=9            default=9            sasm=9             
+w06: strict=9            default=9            sasm=9             
+w07: strict=!_           default=!_           sasm=!_            
+w08: strict=7            default=7            sasm=7             
+w09: strict=[1, 2, 7, 9] default=[1, 2, 7, 9] sasm=[1, 2, 7, 9]  
+w10: strict=9            default=9            sasm=9             
+w11: strict=[5, 7, 9]    default=[5, 7, 9]    sasm=[5, 7, 9]     

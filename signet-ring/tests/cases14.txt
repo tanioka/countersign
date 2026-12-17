@@ -1,0 +1,7 @@
+v01§xs : 1 (3 < 2) 3⏎||xs||
+v02§xs : [1 (3 < 2) 3]⏎xs ' 1
+v03§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎xs : inc dbl 3 4⏎⏎xs ' 1
+v04§inc : x ? x + 1⏎⏎xs : (inc 1) (inc 2) (inc 3)⏎⏎f : n ? (xs ' n) * 10⏎⏎f 2
+v05§inc : x ? x + 1⏎⏎xs : (inc 1) (inc 2) (inc 3)⏎⏎xs
+v06§sq : x ? x * x⏎⏎xs : (sq 2) (sq 3)⏎ys : xs⏎⏎ys ' 0
+v07§xs : 0x10 # 5⏎⏎xs

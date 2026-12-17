@@ -1,0 +1,9 @@
+p1§pair : [a ~as] [b ~bs] ? a + b⏎pair [1 2 3] [10 20]
+p2§pair : [a ~as] [b ~bs] ? ||bs||⏎pair [1 2 3] [10 20]
+p3§pair : [a ~as] [b ~bs] ? a + b⏎(pair [1 2 3] [10 20]) + 1
+p4§pair : [a ~as] [b ~bs] ? b⏎pair [1] [10 20]
+p5§pair : [a ~as] [b ~bs] ? bs ' 2⏎pair [1 2 3] [10 20]
+p6§xs : [10 20]⏎pair : [a ~as] [b ~bs] ? a + b⏎pair [1 2 3] xs
+p7§f : x [b ~bs] ? x + ||bs||⏎f [1 2 3] 4 5
+p8§pair : [a ~as] [b ~bs] ? a + b⏎h : [~u] [~v] ? pair u v⏎h [1 2 3] [10 20]
+p9§g : [x ~xs] n ? [x n]⏎g [1 2] 0

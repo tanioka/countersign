@@ -1,0 +1,30 @@
+Sign alpha1 実機確認キット(2026-12-01)
+
+中身
+  bin/   コンパイラ(--target=linux --real-dev --charset=utf32 --elf)で作った AArch64 の静的な実行ファイル
+  exp/   同じ見本をインタープリタ(既定のモード + --check-int)で走らせた標準出力(比べる基準)
+  in/    標準入力を読む見本に渡す入力
+  run.sh 走らせて比べるスクリプト
+
+要るもの: 64 ビットの Raspberry Pi OS(uname -m が aarch64)。32 ビットの OS では動きません。
+
+手順(Windows から)
+  scp sign-pi-kit.tar.gz pi@<Pi のアドレス>:~
+  ssh pi@<Pi のアドレス>
+  tar xzf sign-pi-kit.tar.gz && cd sign-pi-kit && sh run.sh
+
+配線の要る確認(任意)
+  sh run.sh led    GPIO17(11 番ピン)― 330Ω ― LED(+)、LED(−)― GND(9 番ピン)。1 秒周期で点滅
+  sh run.sh morse  同じ配線で、文字列をモールスで点滅
+  sh run.sh i2c    raspi-config で I2C を有効に。応答したアドレスを 16 進で出す
+  sh run.sh aht25  AHT25 を SDA=GPIO2・SCL=GPIO3・3.3V に。温度と湿度を 5 回
+  sh run.sh iot    AHT25(I2C)・LED(GPIO17)をつないだまま。先に  sudo apt install gcc libsqlite3-dev
+                   iot/ の prog.s と sign_db.c を gcc で組み立て、試しのブローカーを相手に 6 回測って送り、SQLite(iotrun/iot.db)に記録する。
+                   温度が 30.00 ℃ を超えると LED が点く。最後に記録の件数・最低・最高(×100)を出す
+  sh run.sh mqtt   試しのブローカー(broker.py、python3 で動く)を 127.0.0.1:1883 で立てて mqtt_demo を走らせ、
+                   出力(受信 sign/in: hello)とブローカーに届いた包み(CONNECT・SUBSCRIBE・PUBLISH 5 回・DISCONNECT)を比べる。
+                   1883 番を Mosquitto などが使っていれば、先に止めてください
+  sh run.sh spi    raspi-config で SPI を有効にし、MOSI(GPIO10)と MISO(GPIO9)を線でつなぐ。1 2 3 4 なら成功
+  GPIO・I2C・SPI は /dev/gpiochip0・/dev/i2c-1・/dev/spidev0.0 を使います(権限が無ければ sudo を付けてください)。
+
+結果の「一致 / 違い」と、違った時に出る差分を、そのまま貼ってください。

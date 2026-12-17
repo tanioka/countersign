@@ -1,0 +1,57 @@
+#!/bin/sh
+# Sign alpha1 のコンパイラ(--target=linux --real-dev)が作った AArch64 の静的な実行ファイルを、
+# Raspberry Pi(64 ビットの Raspberry Pi OS)で走らせ、インタープリタの出力と比べる。
+# 使い方: sh run.sh            (配線の要らない 13 本を比べる)
+#         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
+#         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
+#         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)
+#         sh run.sh aht25      (AHT25 の温度・湿度: aht25_demo)
+#         sh run.sh spi        (MOSI と MISO を線でつないだ SPI の自己診断: spi_loopback。1 2 3 4 なら成功)
+#         sh run.sh iot        (iot/ を gcc と libsqlite3 で組み立て、AHT25・GPIO17・試しのブローカーで iot_demo を 6 回まわす)
+#         sh run.sh mqtt       (試しのブローカー broker.py を 127.0.0.1:1883 で動かし、mqtt_demo の出力と届いた包みを比べる)
+cd "$(dirname "$0")"
+chmod +x bin/* 2>/dev/null
+case "$1" in
+  led)   exec ./bin/led_gpio ;;
+  morse) exec ./bin/morse_led ;;
+  i2c)   exec ./bin/i2c_scan ;;
+  aht25) exec ./bin/aht25_demo ;;
+  spi)   exec ./bin/spi_loopback ;;
+  iot)
+    command -v gcc >/dev/null || { echo "gcc がありません: sudo apt install gcc libsqlite3-dev"; exit 1; }
+    (cd iot && sh build.sh) || { echo "組み立てに失敗しました(libsqlite3-dev は入っていますか)"; exit 1; }
+    rm -rf iotrun && mkdir iotrun
+    python3 broker.py got_iot_broker.log & bp=$!
+    sleep 1
+    (cd iotrun && timeout 60 ../iot/prog < /dev/null > ../got_iot.out 2> ../got_iot.err); rc=$?
+    sleep 1; kill $bp 2>/dev/null
+    cat got_iot.out
+    t=$(grep -c '^T=' got_iot.out); s=$(grep -c '^記録 件数・最低・最高(×100): 6' got_iot.out)
+    c=$(grep -c '^10 ' got_iot_broker.log); u=$(grep -c '^82 ' got_iot_broker.log); p=$(grep -c '^3' got_iot_broker.log); d=$(grep -c '^e0' got_iot_broker.log)
+    echo "測定 $t 回(6)、記録の要約 $s 行(1)、CONNECT $c(1)・SUBSCRIBE $u(1)・PUBLISH $p(13 以上)・DISCONNECT $d(1)、rc=$rc"
+    if [ $t = 6 ] && [ $s = 1 ] && [ $c = 1 ] && [ $u = 1 ] && [ $p -ge 13 ] && [ $d = 1 ]; then echo "OK    iot_demo"; else echo "DIFF  iot_demo"; head -c 300 got_iot.err; fi
+    ls -la iotrun
+    exit 0 ;;
+  mqtt)
+    python3 broker.py got_broker.log & bp=$!
+    sleep 1
+    timeout 60 ./bin/mqtt_demo < /dev/null > got_mqtt.out 2> got_mqtt.err; rc=$?
+    sleep 1; kill $bp 2>/dev/null
+    if cmp -s got_mqtt.out exp/mqtt_demo.out && cmp -s got_broker.log exp/mqtt_broker.log; then echo "OK    mqtt_demo(出力とブローカーに届いた包みが一致)"
+    else echo "DIFF  mqtt_demo (rc=$rc)"; diff exp/mqtt_demo.out got_mqtt.out; diff exp/mqtt_broker.log got_broker.log; head -c 300 got_mqtt.err; fi
+    exit 0 ;;
+esac
+echo "uname: $(uname -m)  $(uname -r)"
+mkdir -p got
+ok=0; ng=0
+for b in draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo; do
+  in=/dev/null; [ -f in/$b.in ] && in=in/$b.in
+  if [ $b = sys_demo ]; then
+    rm -rf work && mkdir work && (cd work && timeout 30 ../bin/sys_demo < /dev/null > ../got/$b.out 2> ../got/$b.err); rc=$?
+  else
+    timeout 30 ./bin/$b < $in > got/$b.out 2> got/$b.err; rc=$?
+  fi
+  if cmp -s got/$b.out exp/$b.out; then echo "OK    $b"; ok=$((ok+1))
+  else echo "DIFF  $b (rc=$rc)"; ng=$((ng+1)); diff exp/$b.out got/$b.out | head -6; head -c 300 got/$b.err; fi
+done
+echo "一致 $ok 本、違い $ng 本"

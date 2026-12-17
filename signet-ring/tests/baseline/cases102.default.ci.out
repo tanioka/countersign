@@ -1,0 +1,15 @@
+q7: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+q8: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+q9: strict=3            default=3            sasm=3             
+q10: strict=5            default=5            sasm=5             
+q11: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+q12: strict=[[5], [5]]   default=[[5], [5]]   sasm=[[5], [5]]    
+q1: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+q2: strict=[[1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2]]
+q3: strict=[0, 2, 3, 4, 5] default=[0, 2, 3, 4, 5] sasm=[0, 2, 3, 4, 5]
+q4: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+q5: strict=2            default=2            sasm=2             
+q6: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+r8: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+q13: strict=2            default=2            sasm=2             
+q14: strict=2            default=2            sasm=2             

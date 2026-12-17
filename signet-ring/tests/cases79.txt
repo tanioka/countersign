@@ -1,0 +1,711 @@
+k001§42
+k002§-7
+k003§1 + 2
+k004§10 - 25
+k005§1 + 2 * 3
+k006§g : x ? -x⏎g 4
+k007§sq : n ? n * n⏎sq 12
+k008§sq : n ? n * n⏎add3 : a b c ? a + b * c - 1⏎add3 (sq 3) 4 5
+k009§inc : x ? x + 1⏎dbl : x ? x * 2⏎inc (dbl (inc (dbl 5)))
+k010§sq : n ? n * n⏎q4 : n ? sq (sq n)⏎q4 3
+k011§s8 : a b c d e f g h ? a + b + c + d + e + f + g + h⏎s8 1 2 3 4 5 6 7 8
+k012§f : a b ? a - b⏎f 10 3
+k013§1 + (2 * (3 + (4 * (5 + 6))))
+k014§h : a ? a / 2⏎h 9
+k015§h : a ? a / 3⏎h (0 - 7)
+k016§h : a ? a / -3⏎h 7
+k017§h : a ? a % 4⏎h 13
+k018§h : a ? a % 4⏎h (0 - 13)
+k019§x0 : n ? n + 1⏎w1 : n ? x0 n * 2⏎q4 : n ? w1 n⏎sp : n ? q4 n⏎sp 5
+k020§add : a b ? a + b⏎mov : a ? add a 1⏎ret : a ? mov a * 2⏎b : a ? ret a⏎b 4
+k021§fib : n ?⏎⇥n < 2 : n⏎⇥(fib (n - 1)) + (fib (n - 2))⏎⏎fib 15
+k022§fact : n ?⏎⇥n <= 1 : 1⏎⇥n * (fact (n - 1))⏎⏎fact 20
+k023§fact : n ?⏎⇥n <= 1 : 1⏎⇥n * (fact (n - 1))⏎⏎fact 21
+k024§sum : n acc ?⏎⇥n = 0 : acc⏎⇥sum (n - 1) (acc + n)⏎⏎sum 5000 0
+k025§gcd : a b ?⏎⇥a = b : a⏎⇥a > b : gcd (a - b) b⏎⇥gcd a (b - a)⏎⏎gcd 1071 462
+k026§p : n acc ?⏎⇥n = 0 : acc⏎⇥p (n - 1) (acc * 3)⏎⏎p 50 1
+k027§f : n ?⏎⇥n = 0 : 100⏎⇥n > 5 : 200⏎⇥n < 0 : 300⏎⇥400⏎⏎f 3
+k028§f : n ?⏎⇥n = 0 : 100⏎⇥n > 5 : 200⏎⇥n < 0 : 300⏎⇥400⏎⏎f 0
+k029§f : n ?⏎⇥n = 0 : 100⏎⇥n > 5 : 200⏎⇥n < 0 : 300⏎⇥400⏎⏎f 9
+k030§f : n ?⏎⇥n = 0 : 100⏎⇥n > 5 : 200⏎⇥n < 0 : 300⏎⇥400⏎⏎f (0 - 9)
+k031§f : a b ?⏎⇥a != b : 1⏎⇥0⏎⏎f 3 3
+k032§f : a b ?⏎⇥a != b : 1⏎⇥0⏎⏎f 3 4
+k033§f : a b ?⏎⇥a >= b : 1⏎⇥0⏎⏎f 3 3
+k034§f : a b ?⏎⇥a < b : a⏎⇥b⏎⏎f (0 - 3) (0 - 9)
+k035§f : a b ?⏎⇥a > b : 1⏎⇥0⏎⏎f 9223372036854775807 (0 - 9223372036854775807)
+k036§f : n ?⏎⇥0 < n < 10 : 1⏎⇥0⏎⏎f 5
+k037§f : n ?⏎⇥0 < n < 10 : 1⏎⇥0⏎⏎f 15
+k038§f : n ?⏎⇥(n - 1) < (n + 1) <= (n * 2) : 1⏎⇥0⏎⏎f 5
+k039§f : n ?⏎⇥100 < n < (9223372036854775807 + n) : 1⏎⇥0⏎⏎f 5
+k040§f : n ?⏎⇥1 < n < (9223372036854775807 + n) : 1⏎⇥0⏎⏎f 5
+k041§f : a b ?⏎⇥a < b :⏎⇥⇥a < 0 : 1⏎⇥⇥2⏎⇥3⏎⏎f 1 5
+k042§sq : n ? n * n⏎f : n ?⏎⇥(sq n) > 50 : 1⏎⇥0⏎⏎f 8
+k043§sq : n ? n * n⏎f : n ?⏎⇥n > 0 : sq n⏎⇥0 - (sq n)⏎⏎f (0 - 4)
+k044§ev : n ?⏎⇥n = 0 : 1⏎⇥od (n - 1)⏎⏎od : n ?⏎⇥n = 0 : 0⏎⇥ev (n - 1)⏎⏎ev 10
+k045§c : n s ?⏎⇥n = 1 : s⏎⇥(n - (n / 2) * 2) = 0 : c (n / 2) (s + 1)⏎⇥c (3 * n + 1) (s + 1)⏎⏎c 27 0
+k046§__
+k047§__ + 3
+k048§3 + __
+k049§__ - 5
+k050§5 - __
+k051§__ * 4
+k052§__ / 2
+k053§6 / __
+k054§-__
+k055§__ + __
+k056§3 < 5
+k057§5 < 3
+k058§3 < 5 < 9
+k059§1 < 2 < 3 < 4
+k060§3 < 2 < 4
+k061§__ < 5
+k062§5 < __
+k063§3 = 3
+k064§5 = 5 = 5
+k065§__ = __
+k066§3 | 4
+k067§(5 < 3) | 4
+k068§(5 < 3) | (6 < 4)
+k069§(5 < 3) | 7 | 8
+k070§3 | (9223372036854775807 + 1)
+k071§(5 / 0) | (9223372036854775807 + 1)
+k072§3 & 4
+k073§(5 < 3) & 4
+k074§(3 < 5) & 4
+k075§1 & 2 & 3
+k076§(5 < 3) & (9223372036854775807 + 1)
+k077§5 / 0
+k078§(5 / 0) + 2
+k079§7 % 0
+k080§0 - (5 / 0)
+k081§7 / (0 - 0)
+k082§(0 - 7) / 2
+k083§(0 - 7) % 4
+k084§__ % 3
+k085§f : n ?⏎⇥n < 2 : n⏎⇥n > 5 : 1⏎⏎f 3
+k086§f : n ?⏎⇥n < 2 : n⏎⇥n > 5 : 1⏎⏎f 1
+k087§d : a b ? a / b⏎d 17 5
+k088§d : a b ? a / b⏎d 17 0
+k089§d : a b ? a % b⏎d 17 5
+k090§d : a b ? a % b⏎d 17 0
+k091§g : a b ? a + b⏎g (5 / 0) 3
+k092§g : a b ? a + b⏎g 3 (5 / 0)
+k093§g : a b ? a + b⏎g __ 3
+k094§g : a ? 7⏎g (5 < 3)
+k095§g : a b ? a + b⏎g (5 / 0) (9223372036854775807 + 1)
+k096§k : a ? a * 2⏎k (3 < 5)
+k097§h : a ? a < 3⏎(h 5) + 5
+k098§h : a ? a < 3⏎(h 1) + 5
+k099§f : n ?⏎⇥n = 0 : 5⏎⏎f 1
+k100§g : n acc ?⏎⇥n = 0 : acc⏎⇥g (n - 1) (n < 3)⏎⏎g 5 7
+k101§g : n acc ?⏎⇥n = 0 : acc⏎⇥g (n - 1) (acc + n)⏎⏎g 10 0
+k102§f : a ?⏎⇥a : 1⏎⇥0⏎⏎f 4
+k103§f : n ?⏎⇥(n < 3) : 1⏎⇥0⏎⏎f 1
+k104§f : n ?⏎⇥(n < 3) | (n > 8) : 1⏎⇥0⏎⏎f 9
+k105§f : n ?⏎⇥(n < 3) | (n > 8) : 1⏎⇥0⏎⏎f 5
+k106§f : n ?⏎⇥(n > 3) & (n < 8) : 1⏎⇥0⏎⏎f 5
+k107§f : n ?⏎⇥(n > 3) & (n < 8) : 1⏎⇥0⏎⏎f 9
+k108§a : __⏎a + 3
+k109§a : __⏎a
+k110§p : x ? (x / 0)⏎(p 3) + 1
+k111§q : a ? a / 0⏎f : n ?⏎⇥(q n) < 3 : 1⏎⇥0⏎⏎f 1
+k112§lt : a b ? a < b⏎lt 2 9
+k113§lt : a b ? a < b⏎lt 9 2
+k114§f : n ? (n - 1) < n < (n + 1)⏎f 5
+k115§f : a b ? a < b⏎f (0 - 9) (0 - 3)
+k116§min : a b ? (a < b) | b⏎min 4 9
+k117§min : a b ? (a < b) | b⏎min 9 4
+k118§max : a b ? (a > b) | b⏎max 4 9
+k119§abs : a ? (a < 0) & (0 - a) | a⏎abs (0 - 6)
+k120§k : 5⏎k * k + 1
+k121§9223372036854775807
+k122§-9223372036854775807
+k123§9223372036854775807 - 1
+k124§4611686018427387904 + 4611686018427387903
+k125§9223372036854775807 + 1
+k126§-9223372036854775807 - 1
+k127§(0 - 9223372036854775807) + (0 - 2)
+k128§3037000500 * 3037000500
+k129§3037000499 * 3037000499
+k130§-4611686018427387904 * 2
+k131§(0 - 123456789) * (0 - 987654321)
+k132§f : a b ? a * b⏎f 4611686018427387904 2
+k133§f : a b ? a + b⏎f 9223372036854775807 1
+k134§f : a ? a * 0⏎f 9223372036854775807
+k135§g : x ? -x⏎g 9223372036854775807
+k136§5 == 5
+k137§5 == 6
+k138§5 == __
+k139§__ == 5
+k140§5 != __
+k141§__ != 5
+k142§__ != __
+k143§5 !== __
+k144§__ !== 5
+k145§5 !== 6
+k146§5 !== 5
+k147§(5 / 0) != 3
+k148§(5 / 0) != (7 / 0)
+k149§f : a b ?⏎⇥a == b : 1⏎⇥0⏎⏎f 3 3
+k150§f : a b ?⏎⇥a !== b : 1⏎⇥0⏎⏎f 3 3
+k151§1 < 2 != 3
+k152§1 < 2 != 2
+k153§u : __⏎f : a ?⏎⇥u != a : 7⏎⇥0⏎⏎f 4
+k154§(3 == 3) == 3
+k155§l : 10 20 30⏎l ' 0
+k156§l : 10 20 30⏎l ' 2
+k157§l : 10 20 30⏎l ' (0 - 1)
+k158§l : 10 20 30⏎l ' (0 - 3)
+k159§l : 10 20 30⏎l ' (0 - 4)
+k160§l : 10 20 30⏎l ' 3
+k161§l : 10 20 30⏎l ' 9223372036854775807
+k162§l : 10 20 30⏎l ' (0 - 9223372036854775807)
+k163§l : 10 20 30⏎l ' __
+k164§l : 10 20 30 40⏎||l||
+k165§l : 10 20 30 40⏎||l|| * 2
+k166§l : -5 7 -9⏎(l ' 0) + (l ' 2)
+k167§l : 1 2 3⏎m : l⏎m ' 1
+k168§f : xs i ? xs ' i⏎f (7 8 9) 1
+k169§g : xs i ? xs ' i⏎l : 4 5 6⏎g l 2
+k170§n : xs ? ||xs||⏎l : 4 5 6⏎n l
+k171§h : a b i ? (a ' i) + (b ' i)⏎x : 1 2 3⏎y : 10 20 30⏎h x y 2
+k172§g : xs i ? xs ' i⏎w : xs i ? g xs i⏎l : 4 5 6⏎w l 1
+k173§sum : xs i acc ?⏎⇥i >= ||xs|| : acc⏎⇥sum xs (i + 1) (acc + (xs ' i))⏎⏎l : 1 2 3 4 5 6 7 8 9 10⏎sum l 0 0
+k174§l : 10 20 30⏎(l ' 5) | 99
+k175§g : xs i ? xs ' i⏎l : 4 5 6⏎g l (l ' 9)
+k176§l : 3 1 4 1 5⏎f : i ? l ' i⏎f 4
+k177§a : 1 2 3⏎b : 1 2 3⏎(a ' 0) + (b ' 2)
+k178§9223372036854775808
+k179§f : a b ? a + b⏎f 1
+k180§f : a ? a + 1⏎f 1 2
+k181§f : a ? a + 1⏎f
+k182§s : `abc`⏎(s ' 0) == 97
+k183§s : `abc`⏎s == s
+k184§f : a ? a⏎(f) 3
+k185§s : `a\nb`⏎||s||
+k186§s : `日本`⏎||s||
+k187§f : s ? s⏎f `abc`⏎||(f `abc`)||
+k188§s : `abc`⏎s + 1
+k189§zzz + 1
+k190§l : 1 2 3⏎l + 1
+k191§f : xs ys ? (xs ' [0 ~ 1])~ ys~⏎f (1 2 3) (4 5)
+k192§xs : 1 2 3⏎ys : 4 5⏎(xs ' [0 ~ 5])~ ys~
+k193§f : n ? [n ~- 1]⏎(f 5) ' 2
+k194§f : n ? [1 ~ 10 / n]⏎f 2
+k195§mk : n ? [1 ~ n]⏎f : r ? 0 r~ 9⏎f (mk 3)
+k196§mk : n ? [1 ~ n]⏎(mk 6) ' [1 ~ 2]
+k197§h : a n ?⏎⇥a > 0 : [1 ~ n]⏎⏎h 1 4
+k198§mk : n ? [1 ~ n]⏎(mk 3) + 1
+k199§xs : 1 2 3 4 5⏎xs ' [3 ~ 1]
+k200§f : xs a b ? xs ' [a ~ b]⏎f (1 2 3) 0 1
+k201§xs : 1 2 3 4 5⏎xs ' [(0 - 2) ~ (0 - 1)]
+k202§[0 ~ 100000]
+k203§g : xs ?⏎⇥||xs|| > 3 : xs~ 1⏎⇥g (xs ' [1 ~ 2])⏎⏎g (1 2 3 4 5)
+k204§f : a ? a (a * 2)⏎len2 : a acc ?⏎⇥a <= 0 : acc⏎⇥len2 (a - 1) (acc + ||f a||)⏎⏎len2 3 0
+k205§f : xs ? (1 2) xs~⏎f (1 2)
+k206§m : [1 [2 [3 4]]]⏎m
+k207§a : [[1 2] [3 4]]⏎b : [[[1 2] [3 4]] [[5 6] [7 8]]]⏎||a|| + ||b||
+k208§f : s ? [+] s⏎f `ab`
+k209§f : m i ? m ' i⏎f [1 [2 3]] 0
+k210§m : [1 [2 3]]⏎h : xs ? ||xs||⏎h (m ' 1)
+k211§m : [1 [2 3]]⏎(m ' 0) + 1
+k212§f : m ? 0 m~⏎f [1 [2 3]]
+k213§m : [1 [2 3]]⏎f : m ? 0 m~⏎f [[1 2] [3 4]]
+k214§m : [`ab` , [1 2]]⏎m ' 0
+k215§m : [`ab` , `cd`]⏎n : [[1 2] [3 4]]⏎||m|| + ||n||
+k216§f : xs ? xs (xs ' [5 ~ 6])⏎f (1 2)
+k217§mk : a ?⏎⇥a > 0 : a a⏎⏎f : a ? (mk a) (1 2)⏎f 3
+k218§mk : a b ? a b⏎f : a ? (mk a (1 / a)) (1 2)⏎f 2
+k219§m : (1 2) (3 4) (5 6)⏎f : a ? a (m ' [0 ~ 1])~⏎f 0
+k220§f : xs n ? xs ' n~⏎f (1 2 3) 1
+k221§f : xs ?⏎⇥||xs|| = 0 : __⏎⇥(f (xs ' 1~))~ (f (xs ' 2~))~ 0⏎⏎f (1 2 3)
+k222§f : xs ?⏎⇥||xs|| = 0 : __⏎⇥xs~ (f (xs ' 1~))~⏎⏎f (1 2 3)
+k223§f : xs ys ?⏎⇥||xs|| = 0 : __⏎⇥0 (f (xs ' 1~) (ys ' 1~))~⏎⏎f (1 2) (3 4)
+k224§dup : xs ?⏎⇥||xs|| = 0 : __⏎⇥(xs ' 0) (xs ' 0) (dup (xs ' 1~))~⏎⏎f : xs ? (dup xs) (1 2)⏎f (4 5)
+k225§f : xs acc n ?⏎⇥n = 0 : acc⏎⇥f xs (acc~ n) (n - 1)⏎⏎f (1 2) (3 3) 4
+k226§f : xs acc ?⏎⇥||xs|| = 1 : acc~ (xs ' 0)⏎⇥f (xs ' 1~) ((xs ' 0) acc~)⏎⏎f (1 2 3) (5 5)
+k227§f : xs acc ?⏎⇥||xs|| = 1 : acc⏎⇥f (xs ' 1~) (acc~ xs~)⏎⏎f (1 2 3) (5 5)
+k228§f : xs ? 0 (xs ' 1~)~⏎f (1 2 3)
+k229§f : xs n ?⏎⇥n = 0 : __⏎⇥(xs ' 0) (f xs (n - 1))~⏎⏎f (1 2 3) 3
+k230§f : xs ?⏎⇥(xs ' 1~) (xs ' 0)⏎⏎f (1 2 3)
+k231§a : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 1⏎⇥(xs ' 0) (b xs)~⏎⏎b : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 2⏎⇥(xs ' 0) (a (xs ' 1~))~⏎⏎a (1 2 3)
+k232§f : s acc ?⏎⇥||s|| = 1 : acc⏎⇥f (s ' 1~) (acc 0)⏎⏎f `abc` `x`
+k233§g : m ?⏎⇥||m|| = 1 : (m ' 0)~ 99⏎⇥m~ 0 (g (m ' 1~))~⏎⏎g ((1 2) (3 4) (5 6 7))
+k234§a : xs ys ?⏎⇥||xs|| = 1 : (xs ' 0) 100⏎⇥(xs ' 0) (b (xs ' 1~) (xs ' 1~))~⏎⏎b : us vs ?⏎⇥||us|| = 1 : (us ' 0) 200⏎⇥(us ' 0) 0 (a us (us ' 1~))~⏎⏎a (1 2 3) (4 5 6 7)
+k235§p : xs ?⏎⇥||xs|| < 3 : (xs ' 0) 5⏎⇥(xs ' 0) (c xs)~ (q (xs ' 1~))~⏎⏎q : xs ?⏎⇥||xs|| < 3 : (xs ' 0) 9⏎⇥(xs ' 0) 1 (p (xs ' 1~))~⏎⏎c : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 300⏎⇥(xs ' 0) 0 (d (xs ' 1~))~⏎⏎d : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 400⏎⇥(xs ' 0) 0 0 0 (c (xs ' 1~))~⏎⏎p (1 2 3 4 5 6 7 8)
+k236§f : xs ys ?⏎⇥||xs|| = 1 : ys~ (xs ' 0)⏎⇥f (xs ' 1~) ((xs ' 0) ys~)⏎⏎f (4 5 6) (1 2)
+k237§a : m ys ?⏎⇥||m|| < 3 : ys~ 1⏎⇥b (m ' 2~) (ys~ (m ' 0)~)⏎⏎b : m ys ?⏎⇥||m|| < 3 : ys~ 2⏎⇥a (m ' 2~) ((m ' 1)~ 8)⏎⏎a ((1 2) (3 3) (4 5 6) (7 7) (8 9) (1 1)) (5 5)
+k238§f : m ? (m ' 0) (m ' 5) (m ' 1)⏎f ((1 2) (3 4) (5 6))
+k239§f : m ? (m ' 0) (m ' 5)⏎f ((1 2) (3 4) (5 6))
+k240§f : s ? (s ' 0) (s ' 5) (s ' 1)⏎f `abc`
+k241§f : s ? (s ' 0) (s ' 5)⏎f `abc`
+k242§f : xs ? (xs ' 0 xs ' 5) (xs ' 1 xs ' 0)⏎f (1 2 3)
+k243§pick : xs ?⏎⇥||xs|| > 2 : xs⏎⏎f : xs ? (pick xs)~ 9⏎f (4 5 6)
+k244§rest : xs ? xs ' 1~⏎f : xs ? (rest xs)~ 9⏎f (4 5 6)
+k245§m : (1 2) (3 4)⏎m~
+k246§m : (1 2) (3 4 5)⏎f : i ? (m ' i) (1 2)⏎f 1
+k247§f : a ? (a (1 / a)) (a a)⏎f 2
+k248§m : (1 2) (3 4 5)⏎m + 1
+k249§f : s xs ? xs s 0⏎f `ab` (1 2)
+k250§s : `ab`⏎(s ' 0) (s ' 1)
+k251§f : s i ? (s ' i) (s ' i) ⏎f `ab` 5
+k252§f : s ? s~ s⏎f `ab`
+k253§f : s xs ? s xs⏎f `ab` (1 2)
+k254§f : s n ?⏎⇥n = 0 : s⏎⇥f (s `-`) (n - 1)⏎⏎f `a` 3
+k255§f : a ?⏎⇥a > 0 : (1 2)⏎⇥5⏎⏎f 1
+k256§f : a ? a⏎l : 1 2⏎f l + f 3
+k257§s : `hello`⏎s
+k258§a : xs ?⏎⇥||xs|| < 2 : 7 8⏎⇥(xs ' 0) 7 (a (xs ' 1~))~⏎⏎a (9 4 5)
+k259§a : xs ?⏎⇥||xs|| < 2 : 7 8⏎⇥1 (a (xs ' 1~))~⏎⏎a (9 4)
+k260§s : `hello`⏎t : s⏎t
+k261§s : `hello world`⏎s
+k262§s : `hello`⏎||s||
+k263§s : `hello`⏎s ' 0
+k264§s : `hello`⏎s ' 4
+k265§s : `hello`⏎s ' (0 - 1)
+k266§s : `hello`⏎s ' (0 - 5)
+k267§s : `hello`⏎s ' 5
+k268§s : `hello`⏎s ' (0 - 6)
+k269§s : `hello`⏎s ' 9223372036854775807
+k270§s : `hello`⏎s ' __
+k271§n : s i ? ||s|| + i⏎n `abcd` 10
+k272§s : `abc`⏎n : t ? ||t|| * 2⏎n s
+k273§n : t ? ||t||⏎w : t ? n t⏎w `abcde`
+k274§f : t i ? t ' i⏎f `hello` 1
+k275§l : 10 20 30⏎l
+k276§l : -5 0 7⏎l
+k277§l : 10 20 30⏎f : a ? l⏎f 1
+k278§g : xs ? xs⏎g (4 5 6)
+k279§pick : a xs ys ?⏎⇥a > 0 : xs⏎⇥ys⏎⏎pick 1 (1 2 3) (4 5 6)
+k280§pick : a xs ys ?⏎⇥a > 0 : xs⏎⇥ys⏎⏎pick 0 (1 2 3) (4 5 6)
+k281§f : a ?⏎⇥a > 3 : (7 8)⏎⏎f 1
+k282§f : a ?⏎⇥a > 3 : (7 8)⏎⏎f 4
+k283§l : 10 20 30⏎f : a ? l⏎(f 1) ' 2
+k284§l : 10 20 30⏎f : a ? l⏎||f 1||
+k285§f : a ?⏎⇥a > 3 : (7 8)⏎⏎||f 1||
+k286§f : a ?⏎⇥a > 3 : (7 8)⏎⏎(f 1) ' 0
+k287§n : xs ? ||xs||⏎pick : a xs ys ?⏎⇥a > 0 : xs⏎⇥ys⏎⏎n (pick 1 (1 2) (3 4 5))
+k288§g : xs i ? xs ' i⏎l : 5 6 7⏎f : a ? l⏎g (f 1) 2
+k289§h : xs ? ||xs||⏎f : a ?⏎⇥a > 3 : (7 8)⏎⏎h (f 1)
+k290§go : xs i ?⏎⇥i >= 5 : xs⏎⇥go xs (i + 1)⏎⏎go (4 5 6) 0
+k291§p : `pos`⏎n : `neg`⏎f : a ?⏎⇥a > 0 : p⏎⇥n⏎⏎f 1
+k292§p : `pos`⏎n : `neg`⏎f : a ?⏎⇥a > 0 : p⏎⇥n⏎⏎f 0
+k293§g : s ? s⏎g `abc`
+k294§g : s ? s⏎||g `abcd`||
+k295§g : s ? s⏎(g `abcd`) ' 2
+k296§f : s i ? s ' i⏎f `hello` 1
+k297§f : s i ? s ' i⏎f `hello` 9
+k298§f : a ?⏎⇥a > 0 : \y⏎⇥\n⏎⏎f 1
+k299§f : a ?⏎⇥a > 0 : \y⏎⇥\n⏎⏎f 0
+k300§f : s i ? s ' i⏎(f `hello` 1) == \e
+k301§f : s i ? s ' i⏎m : s ?⏎⇥(f s 0) == \h : 1⏎⇥0⏎⏎m `hello`
+k302§f : s i ?⏎⇥i > 2 : s ' i⏎⏎f `hello` 1
+k303§f : a ? a * 2 a + 1⏎f 5
+k304§f : a ? a a (a + 1)⏎f 2
+k305§f : a ? (0 - a) a⏎f 7
+k306§f : a ? a * 2 a + 1⏎(f 5) ' 1
+k307§f : a ? a a (a + 1)⏎||f 2||
+k308§f : a ? a * 2 a + 1⏎((f 5) ' 0) + ((f 6) ' 1)
+k309§f : a ? a a (a + 1)⏎h : a ? ||f a|| + ((f a) ' 2)⏎h 4
+k310§f : a ?⏎⇥a > 0 : a (a * 2)⏎⇥(0 - a) 0⏎⏎f 3
+k311§f : a ?⏎⇥a > 0 : a (a * 2)⏎⇥(0 - a) 0⏎⏎f (0 - 3)
+k312§l : 9 8 7⏎f : a ?⏎⇥a > 0 : a (a * 2)⏎⇥l⏎⏎f 0
+k313§f : a ?⏎⇥a > 0 : a (a * 2)⏎⏎f 0
+k314§f : a ? a (a * 2)⏎g : a ? f (a + 1)⏎g 4
+k315§f : a ? a (a * 2)⏎g : a ? f (a + 1)⏎k : a ? g (a + 1)⏎k 4
+k316§f : a ?⏎⇥a <= 0 : 1 2⏎⇥f (a - 1)⏎⏎f 5
+k317§n : xs ? ||xs||⏎f : a ? a a a⏎n (f 1)
+k318§g : xs i ? xs ' i⏎f : a ? a * 2 a * 3⏎g (f 5) 1
+k319§h : t l ? ||t|| + (l ' 1)⏎h `abc` (5 6 7)
+k320§cnt : t i ?⏎⇥i >= ||t|| : i⏎⇥cnt t (i + 1)⏎⏎cnt `abcdef` 0
+k321§\a
+k322§s : `a`⏎s
+k323§s : `hello`⏎(s ' 0) == \h
+k324§s : `hello`⏎(s ' 0) == \i
+k325§s : `hello`⏎(s ' 9) == \h
+k326§s : `hello`⏎\h == (s ' 9)
+k327§s : `hello`⏎(s ' 9) != \h
+k328§s : `hello`⏎\h != (s ' 9)
+k329§s : `hello`⏎(s ' 9) != (s ' 8)
+k330§\h !== \i
+k331§\h !== \h
+k332§\h < \i
+k333§\i < \h
+k334§\h <= \h
+k335§\i > \h
+k336§\h >= \i
+k337§\h = \h
+k338§\h < \i < \j
+k339§\h < \i < \i
+k340§s : `hello`⏎((s ' 0) == \h) == \h
+k341§s : `hello`⏎(s ' 9) < \z
+k342§s : `hello`⏎(s ' 1) < (s ' 2)
+k343§cnt : t i acc ?⏎⇥i >= ||t|| : acc⏎⇥(t ' i) == \l : cnt t (i + 1) (acc + 1)⏎⇥cnt t (i + 1) acc⏎⏎cnt `hello world` 0 0
+k344§cnt : t i acc ?⏎⇥i >= ||t|| : acc⏎⇥(t ' i) >= \a < \m : cnt t (i + 1) (acc + 1)⏎⇥cnt t (i + 1) acc⏎⏎cnt `hello world` 0 0
+k345§cnt : t i acc ?⏎⇥i >= ||t|| : acc⏎⇥(t ' i) != \l : cnt t (i + 1) (acc + 1)⏎⇥cnt t (i + 1) acc⏎⏎cnt `hello` 0 0
+k346§cnt : t i acc ?⏎⇥i >= ||t|| : acc⏎⇥(t ' (0 - 1)) == \o : cnt t (i + 1) (acc + 1)⏎⇥cnt t (i + 1) acc⏎⏎cnt `hello` 0 0
+k347§f : x y ?⏎⇥5 : ((x % y) > (y % x))⏎⇥y : 2⏎⇥7⏎⏎f 100 1
+k348§h : a ? (a < 7) + 1⏎⏎f : x y ? ((x h) ' 0) + x⏎⏎f 3 0
+k349§f : i ? ([9 9 3] ' i)⏎⏎f 1
+k350§g : n ? (n < 1 & 4)⏎⏎f : n ?⏎⇥n > 1 : g n⏎⇥n < 0 : 8⏎⇥6⏎⏎f 3
+k351§f : x y ?⏎⇥(7) : ((x / 0))⏎⇥((x <= 100)) : x⏎⇥5⏎⏎f 5 2
+k352§f : n ?⏎⇥n < 1 : 9⏎⇥f (n - 1)⏎⏎f 5
+k353§[>] 3 5
+k354§[<] 5 3
+k355§[>=] 1 5 3
+k356§[<=] 4 2 9
+k357§f : a b c ?⏎⇥[>] a b c⏎⏎f 7 2 9
+k358§f : a b ?⏎⇥[<] a b⏎⏎f 7 2
+k359§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? 1 (g (x > 5)) 7 8⏎⏎f 3
+k360§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? 1 (g (x > 5)) 7 8⏎⏎f 9
+k361§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? 1 (k 4 (x > 5)) 7 8⏎⏎f 3
+k362§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? 1 (k 4 (x > 5)) 7 8⏎⏎f 9
+k363§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : s ? `a` (m (s ' 1~)) `zz` `b`⏎⏎f `x`
+k364§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : s ? `a` (m (s ' 1~)) `zz` `b`⏎⏎f `xyz`
+k365§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : s ? `a` (m (s ' 2~)) `zz` `b`⏎⏎f `xy`
+k366§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : s ? `a` (m (s ' 2~)) `zz` `b`⏎⏎f `xyz`
+k367§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : xs ? 1 (n (xs ' 1~)) 7 8⏎⏎f (4 5 6)
+k368§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎q : x ? (p x) 7⏎⏎q 3
+k369§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎q : x ? (p x) 7⏎⏎q 9
+k370§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎r : x ? 4 (p x)⏎⏎r 3
+k371§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎r : x ? 4 (p x)⏎⏎r 9
+k372§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? 1 + (p x)⏎⏎w 3
+k373§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? 1 + (p x)⏎⏎w 9
+k374§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? [1 (p x) 2]⏎⏎w 3
+k375§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? ||(p x)||⏎⏎w 3
+k376§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? k 4 (g (x > 5))⏎⏎w 3
+k377§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎a : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 9⏎⇥(xs ' 0) (a (xs ' 1~))~⏎⏎a (1 2 3)
+k378§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎a : xs ?⏎⇥||xs|| < 1 : (xs ' 0) 9⏎⇥(xs ' 0) (a (xs ' 1~))~⏎⏎a (1 2 3)
+k379§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? (g (x > 5)) 7⏎⏎f 3
+k380§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎f : x ? (g (x > 5)) 7⏎⏎f 9
+k381§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? 3 (g (x > 5))~⏎⏎w 3
+k382§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? k (g (x > 5)) 4⏎⏎w 3
+k383§g : x ? x + 1⏎k : x y ? x + y⏎p : x ? g (x > 5)⏎m : s ? (s ' 0)⏎n : xs ? ||xs||⏎w : x ? k (g (x > 5)) 4⏎⏎w 9
+k384§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 1000 0
+k385§c : n a ?⏎⇥⇥n <= 1 : a⏎⇥⇥c (n - 1) (a * n)⏎⏎c 20 1
+k386§c : n ?⏎⇥⇥n <= 0 : 7⏎⇥⇥c (n - 1)⏎⏎c 50
+k387§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥n = 5 : c (n - 1) (a + 100)⏎⇥⇥c (n - 1) (a + n)⏎⏎c 10 0
+k388§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + 0.5)⏎⏎c 4 0
+k389§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 2.5 0
+k390§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c __ 0
+k391§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 3 `x`
+k392§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + 0x2)⏎⏎c 3 0x1
+k393§k : 0x4⏎c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + k)⏎⏎c 3 0x1
+k394§k : 4⏎c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + k)⏎⏎c 3 1
+k395§c : n a ?⏎⇥⇥n <= `a` : 9⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 3 0
+k396§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥n = 2 : c (n - 1) 1.5⏎⇥⇥c (n - 1) (a + n)⏎⏎c 4 0
+k397§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎(c 3) 10
+k398§c : n a ?⏎⇥⇥n >= 0 : a⏎⇥⇥c (n + 1) (a - n)⏎⏎c (0 - 5) 0
+k399§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a * 3000000000)⏎⏎c 5 1
+k400§f : n m ? n < m⏎f 0 5 + f 1 5
+k401§f : n m ? n < m⏎f 7 9
+k402§f : n m ?⏎⇥⇥n != m : n⏎⇥⇥m⏎⏎f 3 4 + f 5 5
+k403§[+] : a b ? a * b⏎c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 4 1
+k404§n : 5⏎c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + n)⏎⏎c 3 0
+k405§d : n a ? a + n⏎c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥d (n - 1) a⏎⏎c 3 0
+k406§s : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (s (n - 1))⏎⏎s 50
+k407§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 5 [0]
+k408§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 0 [0]
+k409§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 4 [7 8 9]
+k410§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 3 []
+k411§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎xs : [1 2]⏎bd 3 xs⏎xs
+k412§bm : n acc ?⏎⇥⇥n <= 0 : acc⏎⇥⇥bm (n - 1) (acc~ n (n * 2))⏎⏎bm 3 [0]
+k413§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎bf 3 [1]
+k414§bz : n acc ?⏎⇥⇥n = 3 : 77⏎⇥⇥n = 0 : acc⏎⇥⇥bz (n - 1) (acc~ n)⏎⏎bz 5 [0]
+k415§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 3 [[1] [2]]
+k416§N : 100⏎bx : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bx (n - 1) (acc~ (n + N))⏎⏎bx 3 [0]
+k417§br : n acc ?⏎⇥⇥||acc|| > 4 : acc⏎⇥⇥br (n - 1) (acc~ n)⏎⏎br 9 [0]
+k418§bs : n acc ?⏎⇥⇥n = 0 : acc~ 99⏎⇥⇥bs (n - 1) (acc~ n)⏎⏎bs 3 [0]
+k419§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 6 [1 2] , 9
+k420§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [1 2 3 4] 0
+k421§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [7] 0
+k422§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx 5 0
+k423§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [] 0
+k424§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [1 2.5 3] 0
+k425§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [1 `a` 3] 0
+k426§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [[1 2] [3]] 0
+k427§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎ys : [4 5 6]⏎sx ys 0⏎ys
+k428§s2 : [x y ~r] acc ?⏎⇥⇥||r|| = 0 : acc + x + y⏎⇥⇥s2 r (acc + (x * y))⏎⏎s2 [1 2 3 4 5 6] 0
+k429§s2 : [x y ~r] acc ?⏎⇥⇥||r|| = 0 : acc + x + y⏎⇥⇥s2 r (acc + (x * y))⏎⏎s2 [1 2 3 4 5] 0
+k430§nb : [x ~xs] acc ?⏎⇥⇥x > 100 : acc⏎⇥⇥nb xs (acc + x)⏎⏎nb [1 2 3] 0
+k431§nb : [x ~xs] acc ?⏎⇥⇥x > 100 : acc⏎⇥⇥nb xs (acc + x)⏎⏎nb [1 200 3] 0
+k432§cn : [x ~xs] n ?⏎⇥⇥||xs|| < 3 : n⏎⇥⇥cn xs (n + 1)⏎⏎cn [1 2 3 4 5 6] 0
+k433§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎(sx [1 2 3]) 10
+k434§ev : n ?⏎⇥⇥n = 0 : 1⏎⇥⇥od (n - 1)⏎⏎od : n ?⏎⇥⇥n = 0 : 0⏎⇥⇥ev (n - 1)⏎⏎ev 11
+k435§m : f [h ~t] ? (@f h) (m f t)~⏎sq : x ? x * x⏎[+] (m $sq (1 2 3))
+k436§map : f [h ~t] ? (@f h) (map f t)~ 7⏎sq : x ? x * x⏎[+] (map $sq (1 2 3))
+k437§q : i n d ?⏎⇥i >= n : i⏎⇥(d / 2) > i : q (i + 1) n d⏎⇥i⏎⏎q 0 9 10
+k438§r : i n k ?⏎⇥i >= n : i⏎⇥(k + 3) > i : r (i + 1) n k⏎⇥i⏎⏎r 0 9 6
+k439§s : i n ?⏎⇥i >= n : i⏎⇥(i * 3) > 20 : i⏎⇥s (i + 1) n⏎⏎s 0 20
+k440§u : a b ?⏎⇥(a * b) > 3 : 1⏎⇥0⏎⏎u 2 3
+k441§xs : 1 2 3⏎(xs ' [5 ~ 6]) (4 5)
+k442§xs : 1 2 3⏎(xs ' 7) (4 5)
+k443§xs : 1 2 3⏎(xs ' [5 ~ 6]) (4 5) (6 7)
+k444§xs : 1 2 3⏎(xs ' [0 ~ 1]) (4 5)
+k445§xs : 1 2 3⏎||(xs ' [5 ~ 6]) (4 5)||
+k446§mk : n ? [1 ~ n]⏎f : r ? ||r||⏎(f (mk 3)) + (f (1 2 3))
+k447§sz : x ? ||x||⏎(sz [1, 2, 3]) + (sz `abc`)
+k448§f : x ? ||x||⏎g : x ? x + 1⏎(f [1, 2]) + (g 4)
+k449§h : x y ? x + (||y||)⏎(h 1 [1,2,3]) + (h 2 `ab`)
+k450§cnt : x n ?⏎⇥n = 0 : 0⏎⇥(||x||) + (cnt x (n - 1))⏎⏎(cnt [1,2] 3) + (cnt `abc` 2)
+k451§q : a b ? (||a||) * 10 + (||b||)⏎(q [1,2] `abc`) + (q `x` [1,2,3,4])
+k452§len2 : x ? ||x||⏎w : x ? (len2 x) + 1⏎(w [1,2]) + (w `abc`)
+k453§sz : x ? ||x||⏎(sz [1, 2, 3]) + (sz [1 ~ 5])
+k454§add : a b ? a + b⏎add3 : add 3⏎add3 5
+k455§add : a b ? a + b⏎add3 : add 3⏎(add3 1) + (add3 2) * 10
+k456§f : a b c ? a + b * c⏎f1 : f 1⏎f12 : f1 2⏎f12 5
+k457§f : a b c ? a * 100 + b * 10 + c⏎g : f 7⏎g 8 9
+k458§add : a b ? a + b⏎add3 : add 3⏎ap : f x ? @f x⏎ap $add3 4
+k459§add : a b ? a + b⏎add3 : add 3⏎tw : f x ? @f (@f x)⏎tw $add3 4
+k460§add : a b ? a + b⏎inc : add 1 _⏎inc 5
+k461§add : a b ? a + b⏎inc : add 1 _⏎ap : f x ? @f x⏎ap $inc 5
+k462§add : a b ? a + b⏎ap : f x ? @f x⏎ap $(add 1 _) 5
+k463§add : a b ? a + b⏎ap : f x ? @f x⏎ap $[add 1 _] 5
+k464§add : a b ? a + b⏎(add 1 _) 5
+k465§add3 : a b c ? a * 100 + b * 10 + c⏎ap : f x y ? @f x y⏎ap $(add3 1 _ _) 5 7
+k466§sub3 : a b c ? a - b * c⏎ap : f x ? @f x⏎ap $(sub3 10 _ 2) 3
+k467§sub3 : a b c ? a - b * c⏎ap : f x ? @f x⏎ap $(sub3 _ 4 2) 30
+k468§add : a b ? a + b⏎ap : f x ? @f x⏎g : k ? ap $(add k _) 5⏎g 7
+k469§add3 : a b c ? a + b * c⏎f : add3 1 _ _⏎g : f 2 _⏎g 5
+k470§add : a b ? a + b⏎tw : f x ? @f (@f x)⏎tw $(add 10 _) 1
+k471§add : a b ? a + b⏎add3 : add 3⏎sub : a b ? a - b⏎dec : sub _ 1⏎(add3 4) + (dec 10)
+k472§sq : x ? x * x⏎ap : f x ? @f x⏎ap $sq 3
+k473§sq : x ? x * x⏎tw : f x ? @f (@f x)⏎tw $sq 3
+k474§sq : x ? x * x⏎ap : f x ? @f x⏎ap2 : f x ? ap f x⏎ap2 $sq 3
+k475§sq : x ? x * x⏎ap : f x ? @f x⏎ap2 : f x ? ap f x⏎ap3 : f x ? ap2 f (ap f x)⏎ap3 $sq 2
+k476§ap : f x ? @f x⏎g : k ? ap $[x ? x + k] 10⏎g 5
+k477§ap : f x ? @f x⏎tw : f x ? ap f (ap f x)⏎g : a b ? tw $[x ? x * a + b] 1⏎g 3 4
+k478§ap : f x ? @f x⏎ap $[+ 2] 3
+k479§ap : f x ? @f x⏎ap $[2 -] 3
+k480§ap : f x ? @f x⏎g : k ? ap $[* k] 7⏎g 6
+k481§add : a b ? a + b⏎ap2 : f x y ? @f x y⏎ap2 $add 3 4
+k482§ap2 : f x y ? @f x y⏎ap2 $[p q ? p * q + 1] 3 4
+k483§sq : x ? x * x⏎inc : x ? x + 1⏎comp : f g x ? @f (@g x)⏎(comp $sq $inc 3) + (comp $inc $sq 3)
+k484§ap : f x ? @f x⏎sq : x ? x * x⏎(ap $sq 2) + (ap $sq 3) + (ap $[* 10] 1)
+k485§sq : x ? x * x⏎apply5 : ref ? @ref 5⏎apply5 $sq
+k486§sq : x ? x * x⏎apply5 : ref ? @ref 5⏎(apply5 $sq) + 1
+k487§rep : f n x ?⏎⇥n = 0 : x⏎⇥rep f (n - 1) (@f x)⏎⏎inc : x ? x + 1⏎rep $inc 1000 5
+k488§sq : x ? x * x⏎map : f [h ~t] ? (@f h) (map f t)~⏎map $sq (1 2 3)
+k489§map : f [h ~t] ? (@f h) (map f t)~⏎map $[+ 2] (1 2 3 4)
+k490§map : f [h ~t] ? (@f h) (map f t)~⏎sc : k xs ? map $[x ? x * k] xs⏎sc 3 (1 2 3)
+k491§fold : f acc [h ~t] ?⏎⇥||t|| = 0 : @f acc h⏎⇥fold f (@f acc h) t⏎⏎add : a b ? a + b⏎fold $add 0 (1 2 3 4 5)
+k492§sum : f [h ~t] ? (@f h) + (sum f t)⏎sq : x ? x * x⏎sum $sq (1 2 3)
+k493§map : f [h ~t] ? (@f h) (map f t)~⏎fold : f acc [h ~t] ?⏎⇥||t|| = 0 : @f acc h⏎⇥fold f (@f acc h) t⏎⏎add : a b ? a + b⏎fold $add 0 (map $[* 2] (1 2 3))
+k494§sum : [h ~t] ? h + (sum t)⏎sum (1 2 3 4)
+k495§inc : [h ~t] ? (h + 1) (inc t)~⏎inc (1 2 3 4)
+k496§inc : [h ~t] ? (h + 1) (inc t)~⏎inc [1 2 3 4]
+k497§f : [a b ~t] ? a + b + ||t||⏎f (1 2 3 4 5)
+k498§f : [a b ~t] ? a + b⏎f (1 2)
+k499§f : [~s] ? ||s||⏎f (1 2 3)
+k500§g : n [h ~t] ? n * h + (g n t)⏎g 3 (1 2 3)
+k501§len : [h ~t] acc ?⏎⇥||t|| = 0 : acc + 1⏎⇥len t (acc + 1)⏎⏎len (5 6 7) 0
+k502§add : a b ? a + b⏎k : 4⏎add4 : add k⏎add4 5
+k503§sq : x ? x * x⏎k : f x ? f + x⏎k $sq 3
+k504§add : a b ? a + b⏎ap : f x ? @f x⏎ap $add 3
+k505§sq : x ? x * x⏎k : f x ? (@f) + x⏎k $sq 3
+k506§ap : f x ? @f x⏎g : k ? ap $[x ? x + zz] 1⏎g 2
+k507§f : [~i l] ? l⏎f (1 2 3)
+k508§add : a b ? a + b⏎mk : a ? add a _⏎ap : f x ? @f x⏎ap $(mk 5) 3
+k509§add3 : a b c ? a + b + c⏎ap : f x ? @f x⏎ap $(add3 1 _) 5
+k510§v : [0 ~ 999999999]⏎v
+k511§[0 ~+ 1 ~ 999999999999] ' 5
+k512§v : [1 2 3]⏎w : v * 99999999⏎w
+k513§x : \a * 99999999999⏎x
+k514§3 ^ 99999999
+k515§1 << 99999999999
+k516§99999999999999999999!
+k517§0 ^ (0 - 1)
+k518§10.0 ^ 400
+k519§(0 - 8) ^ 0.5
+k520§l : [10 20 30]⏎vs : [1 2]⏎l ' @vs
+k522§((((1
+k523§1))]]
+k524§9223372036854775807 + 1
+k525§2 ^ 63
+k526§3037000500 * 3037000500
+k527§-9223372036854775807 - 1
+k528§!!9223372036854775807
+k529§f : n ? n = 0 & 1 | n * (f (n - 1))⏎f 25
+k530§9223372036854775808
+k531§-9223372036854775808
+k532§9223372036854775807
+k533§0x1000 + 8
+k534§9223372036854775807 + __
+k535§v : [0.1 0.2 0.3 0.4]⏎v * 3.0
+k536§v : [16777216.0 1.0 2.0 3.0]⏎v + 1.0
+k537§v : [0.1 0.2 0.3 0.4]⏎v ' 0
+k538§i : _⏎||i|| 5
+k539§i : _⏎||(_)|| 5
+k540§||_|| 3 4
+k541§K : 8⏎f : n ? n + K⏎f 2
+k542§A : 3⏎B : A * 4⏎f : n ? n + B⏎f 1
+k543§x : 2 + 3 * 4⏎y : x - (1 + 1)⏎y
+k544§a : (3 < 5)⏎b : (5 < 3)⏎c : (3 < 5) & (7 > 2)⏎b
+k545§K : 0⏎f : n ?⏎⇥⇥K : 99⏎⇥⇥n > 5 : n⏎⇥⇥0⏎⏎f 9
+k546§sq : n ? n * n⏎sq 12 + 1
+k547§sum : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥sum (n - 1) (a + n)⏎⏎sum 100 0
+k548§sq : n ? n * n⏎sq __
+k549§f : n ?⏎⇥⇥n > 10 : (n > 5) & 100⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k550§f : n ?⏎⇥⇥n > 10 : (n < 5) & 100⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k551§f : n ?⏎⇥⇥n > 10 : (n > 5) | 100⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k552§f : n ?⏎⇥⇥n > 10 : (n < 5) | 100⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k553§f : n ?⏎⇥⇥n > 10 : (n >= 11) & 100⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k554§f : n ?⏎⇥⇥n > 2 : (n >= 3) & 1⏎⇥⇥0⏎⏎0x1000 # 2.5⏎f (@0x1000)
+k555§f : n ?⏎⇥⇥n > 10 : (n > 5) & 100⏎⇥⇥7⏎⏎f (@0x2000)
+k556§f : n ?⏎⇥⇥n < 3 : (n < 4) & 100⏎⇥⇥7⏎⏎0x1000 # [1 2]⏎f (@0x1000)
+k557§f : n ?⏎⇥⇥0 < n < 10 : (n > 0) & (n < 10) & 100⏎⇥⇥7⏎⏎0x1000 # 5⏎f (@0x1000)
+k558§f : n ?⏎⇥⇥n > 10 : (g (n - 20)) + ((n > 5) & 1)⏎⇥⇥7⏎⏎g : n ? (n > 5) & 1⏎0x1000 # 11⏎f (@0x1000)
+k559§f : n a ?⏎⇥⇥n > 0 : f (n - 1) (a + ((n > 0) & 1))⏎⇥⇥a⏎⏎0x1000 # 6⏎f (@0x1000) 0
+k560§f : n ?⏎⇥⇥n > 10 : (n > 5) & 100⏎⇥⇥0⏎⏎0x1000 # 11⏎z : $n⏎f (@0x1000)
+k561§f : n ?⏎⇥⇥n > 10 :⏎⇥⇥⇥⇥n > 5 : 100⏎⇥⇥⇥⇥200⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k562§f : n ?⏎⇥⇥n > 10 :⏎⇥⇥⇥⇥n < 5 : 100⏎⇥⇥⇥⇥200⏎⇥⇥0⏎⏎0x1000 # 11⏎f (@0x1000)
+k563§f : n ?⏎⇥⇥n > 0 :⏎⇥⇥⇥⇥n <= 0 : 1⏎⇥⇥⇥⇥n > 0 : 2⏎⇥⇥⇥⇥3⏎⇥⇥4⏎⏎0x1000 # 5⏎f (@0x1000)
+k564§f : n ?⏎⇥⇥n > 0 :⏎⇥⇥⇥⇥1 2⏎⇥⇥⇥⇥3 4⏎⇥⇥0⏎⏎f 5
+k565§K : 5⏎f : K ? K + 1⏎f 2
+k566§K : 5⏎z : $K⏎K + 1
+k567§K : 5⏎K : 6⏎K + 1
+k568§w : n ? 0x1000 # n⏎w 7⏎@0x1000
+k569§w : n ? 0x1000 # n⏎w 7⏎w 8⏎@0x1000
+k570§[+] : a b ? a * b⏎K : 3⏎K + 4
+k571§f : n ? 10 / n⏎f 0
+k572§K : 2⏎`ab` * K
+k573§v : [1.0 2.0 3.0 4.0]⏎v + v
+k574§f : n m:5 ? n + m⏎f 1
+k575§f : [a b] ? a + b⏎f [1 2]
+k576§inc : x ? x + 1⏎map inc [1 2 3]
+k577§ap : g x ? g x⏎inc : x ? x + 1⏎ap inc 4
+k578§f : n ?⏎⇥⇥0 < n < 10 : 1⏎⇥⇥0⏎⏎f 5 + f 20
+k579§c : n a ?⏎⇥⇥n <= 0 : a⏎⇥⇥c (n - 1) (a + 1)⏎⏎c 50000 0
+k580§sm : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sm (n - 1))⏎⏎sm 10
+k581§ft : n ?⏎⇥⇥n <= 1 : 1⏎⇥⇥(ft (n - 1)) * n⏎⏎ft 10
+k582§g9 : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n = 5 : g9 (n - 1)⏎⇥⇥2 * n + (g9 (n - 1))⏎⏎g9 10
+k583§h9 : n m ?⏎⇥⇥n <= 0 : m⏎⇥⇥n + (h9 (n - 1) (m + 1))⏎⏎h9 6 100
+k584§sm : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sm (n - 1))⏎⏎sm 2.5
+k585§sm : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sm (n - 1))⏎⏎sm `ab`
+k586§sm : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sm (n - 1))⏎⏎sm __
+k587§h9 : n m ?⏎⇥⇥n <= 0 : m⏎⇥⇥n + (h9 (n - 1) (m + 1))⏎⏎(h9 3) 10
+k588§sm : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sm (n - 1))⏎⏎sm (0 - 3)
+k589§sb : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n - (sb (n - 1))⏎⏎sb 7
+k590§mx : n ?⏎⇥⇥n <= 0 : 1⏎⇥⇥n = 3 : n * (mx (n - 1))⏎⇥⇥n + (mx (n - 1))⏎⏎mx 6
+k591§nd : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n > 0 : n + (nd (n - 1))⏎⏎nd 5
+k592§fb : n ?⏎⇥⇥n < 2 : n⏎⇥⇥(fb (n - 1)) + (fb (n - 2))⏎⏎fb 10
+k593§sq : x ? x * x⏎ad : a b ? a + b + 1⏎f : n ? (sq n) + (ad n 3)⏎f 5
+k594§sq : x ? x * x⏎f : n ? (sq 4) + n⏎f 5
+k595§sq : x ? x * x⏎f : n ? (sq __) + n⏎f 5
+k596§sq : x ? x * x⏎f : n ? (sq n) + 1⏎f __
+k597§sq : x ? x * x⏎f : n ? (sq 0x4) + n⏎f 5
+k598§k : 0x4⏎sq : x ? x * x⏎f : n ? (sq k) + n⏎f 5
+k599§sq : x ? x * x⏎f : n ? (sq (n + 1)) + 2⏎f 5
+k600§sq : x ? x * x⏎f : sq ? sq + 1⏎f 5
+k601§sq : x ? x * x⏎f : n ? (sq n) + 1⏎f 2.5
+k602§sq : x ? x * x⏎f : n ? (sq n)⏎f `ab`
+k603§bg : x ? x + x * x - x + x * x - x + x * x - x + x * x⏎f : n ? bg n⏎f 3
+k604§sq : x ? x * x⏎z : $sq⏎f : n ? (sq n) + 1⏎f 4
+k605§sl : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sl (n - 1))⏎⏎h : n ? (sl n) + (sl n)⏎h 10
+k606§dv : n ? 100 / n⏎h : n ? (dv n) + (dv n)⏎h 0
+k607§sl : n ?⏎⇥⇥n <= 0 : 0⏎⇥⇥n + (sl (n - 1))⏎⏎h : n ? (sl n) + (sl 3)⏎h 10
+k608§w : n ?⏎⇥⇥k : 5⏎⇥⇥n + 1⏎⏎w 3
+k609§w : n ?⏎⇥⇥k : 5⏎⇥⇥n + k⏎⏎w 3
+k610§w : n ?⏎⇥⇥k : n + 1⏎⇥⇥n⏎⏎w 3
+k611§g : a b ?⏎⇥a + 1 , b⏎⏎||g 1 2||
+k612§g : a b c ?⏎⇥a , b , c⏎⏎||g 1 2 3||
+k613§g : a b ?⏎⇥[+] (a , b * 2)⏎⏎(g 3 4)
+k614§mv2 : a b c ? [a (b + 1) c]⏎mv : [a b c] ? mv2 a b c⏎g : x ? (mv [x (x + 1) 3]) ' 1⏎g 5
+k615§p : i v ? (v ' 0) + (v ' 2) + i⏎g : x ? p x [x (x + 1) 3]⏎g 5
+k616§z : [a b] ? [a (b + 1)]⏎w : x ?⏎⇥x > 10 : [x 1]⏎⇥x > 5 : [x 2]⏎⇥w (x + 4)⏎⏎h : x ? (z (w x)) ' 1⏎h 1
+k617§q : k [a b] ? (a * k) + b⏎m : x ? [x (x + 1)]⏎r : x ? q 3 (m x)⏎r 4
+k618§mv : [a b] ? a + b⏎g : x ? mv [x (10 / x)]⏎g 2
+k619§mv : [a b c] ? a + b + c⏎g : x ? mv [x x]⏎g 2
+k620§u : v ? (v ' 0) + ||v||⏎g : x ? u [x x x]⏎g 2
+k621§mv : [a b] ? a + b⏎g : x ? mv [(@(x + 0)) 3]⏎g 0
+k622§x1 : 7⏎mv : [a b] ? a + b⏎g : x1 ? mv [x1 3]⏎g 4
+k623§x1 : 7⏎g : x1 ? [x1 3]⏎(g 4) ' 0
+k624§x1 : 7⏎g : x1 ? x1 + 1⏎g 4
+k625§x1 : 7⏎ap : f v ? @f v⏎g : x1 ? ap $[x1 ? x1 + 100] x1⏎g 4
+k626§x1 : 7⏎mv : [x1 b] ? x1 + b⏎mv [4 3]
+k627§x1 : 7⏎g : x1 ? [x1 3]⏎h : y ? [x1 y]⏎((g 4) ' 0) + ((h 1) ' 0)
+k628§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(i i , inc) 5
+k629§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(inc , _) 5
+k630§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ , inc) 5
+k631§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(@[$_] , inc) 5
+k632§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ , _) 5
+k633§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎_ , 5
+k634§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎i i , 5
+k635§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎1 , _ , 2
+k636§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎_ , _ ; 7
+k637§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎w , _
+k638§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎i , i
+k639§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ | inc) 5
+k640§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(inc | _) 5
+k641§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ ; inc) 5
+k642§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ | _) 5
+k643§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ | 3) 5
+k644§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(_ | (3 < 2)) 5
+k645§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎7 ; i
+k646§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎_ | 5
+k647§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎5 ; _
+k648§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎inc _ 5
+k649§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎x : w , i i⏎x 5
+k650§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎$[inc , _]
+k651§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎$[_ , _]
+k652§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎$_ , $inc
+k653§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎$[i , inc]
+k654§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎$[inc , double]
+k655§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(3 | inc) 5
+k656§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎1 & (i w)
+k657§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎fp : [a b c] ? a⏎⏎fp i , 1 , 2
+k658§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎inc + $inc
+k659§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎[<] ($inc + 1) 3
+k660§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎[<<] 1 4 2
+k661§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎v : [* 2,] w⏎⏎v 5
+k662§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎gq :⏎⇥⇥x⏎⇥⇥y : 1⏎⇥? x + y⏎⏎(gq 1 , w) 5
+k663§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎tk : f ? $[@f , 1]
+k664§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎g2 : [a] ? (inc , a) 5⏎⏎g2 (3 < 2)
+k665§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎fq : [a ~r] ? $a == $a⏎⏎fq (3 < 2)
+k666§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎pw : [a : 1]⏎⏎w2 : pw ' zz⏎⏎fq : [a ~r] ? $a == $a⏎⏎fq w2
+k667§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(inc , double , double) 5
+k668§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎(inc , (double , double)) 5
+k669§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎((inc , double) , double) 5
+k670§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎lz : n ? (n < 1 & 9) | inc , lz (n - 1)⏎⏎(inc , lz 3) 5
+k671§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎say 5
+k672§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎inc typo 5
+k673§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎q : typo⏎⏎q 5
+k674§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎hh : [x] ? zz⏎⏎1
+k675§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎f : x ?⏎⇥x > 0 : 1⏎⇥typo⏎⏎f 0
+k676§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎f : x ?⏎⇥i : 7⏎⇥x⏎⏎f 3
+k677§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎add : a b ? a + b⏎⏎lq : n ? (n < 1 & 9) | (inc , double , (add 1 , lq (n - 1)))⏎⏎lq 5000
+k678§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎lr2 : n ? (n < 1 & 9) | inc , double , double , lr2 (n - 1)⏎⏎lr2 5000
+k679§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎f : x ? f x⏎⏎g : x ? g x⏎⏎$f == $g
+k680§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎h : x ? h (h x)⏎⏎h2 : x ? h2 (h2 x)⏎⏎$h == $h2
+k681§f : x ?⏎⇥x > 0 : typo⏎⇥7⏎⏎1
+k682§pr : x ?⏎⇥y : x + 1⏎⇥y * 2⏎⏎pr 3
+k683§cfg : [width : 640]⏎⏎f : x ?⏎⇥x > 0 : cfg ' hieght⏎⇥7⏎⏎1
+k684§g :⏎⇥⇥x⏎⇥⇥y : typo⏎⇥? x + y⏎⏎1
+k685§vs : 1 2 3⏎vs ' 0 @ vs
+k686§vs : 1 2 3⏎(0 @ vs) ' 0
+k687§1 ! 2
+k688§inc $
+k689§1 === 1
+k690§[<<] _ 2
+k691§fp : [a b c] ? a⏎⏎fp 1 _
+k692§f9 : x ? @[$v]⏎⏎v : f9 1⏎⏎v
+k693§f3 : a b c ? a + b + c⏎⏎g : [~t] ? f3 t~⏎⏎w : 3 < 2⏎⏎g (3 < 2)
+k694§inc : x ? x + 1⏎⏎f2 : x y ? x - y⏎⏎$[[x] ? f2 (5 inc) 1]
+k695§f : x ?⏎⇥⇥y : 1⏎⇥? x + y
+k696§f : x ?⏎⇥x + 1⏎f 3
+k697§n : 1 +⏎⇥2⏎n
+k698§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎vs : [1 2]⏎vs ' 0 ' 1
+k699§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎f : x ?⏎⇥x + 1⏎⏎f 3
+k700§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎f : x ?⏎⇥x + 1⏎⏎`c`⏎⏎f 3
+k701§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎p : [⏎⇥1⏎⇥2⏎]⏎p
+k702§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎q : x ? [⏎⇥inc⏎⇥x⏎]⏎⏎((q 1) ' 0) 5
+k703§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎fs3 : [⏎⇥inc⏎⇥3⏎]⏎⏎q : x ? fs3⏎⏎((q 1) ' 0) 5
+k704§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎q : x ? [⏎⇥inc⏎⇥[+ x]⏎]⏎⏎((q 1) ' 0) 5
+k705§inc : x ? x + 1⏎double : x ? x * 2⏎i : _⏎w : 3 < 2⏎fs3 : [⏎⇥inc⏎⇥3⏎]⏎⏎q : x ? fs3 ' 0⏎⏎q 1
+k706§f : s ?⏎⇥s = `ab` : 1⏎⇥s = `cd` : 2⏎⇥0⏎⏎(f `ab`) + (f `cd`) * 10 + (f `zz`) * 100
+k707§f : s ?⏎⇥s = `abc` : 1⏎⇥0⏎⏎(f `ab`) + (f `abcd`) * 10 + (f `abc`) * 100
+k708§f : a b ?⏎⇥a = b : 1⏎⇥0⏎⏎(f `xy` `xy`) + (f `xy` `xz`) * 10
+k709§f : [~s] ?⏎⇥s ' 1~ = `bc` : 1⏎⇥0⏎⏎(f `abc`) + (f `abd`) * 10
+k710§f : s ?⏎⇥s = `abcd` : 1⏎⇥0⏎⏎(f `abcd`) + (f `abce`) * 10
+k711§f : n ? [1 ~ (n * 5)] ' 2⏎f 2
+k712§f : n ? [1 ~ (n * 5)] ' 7⏎f 2

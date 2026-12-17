@@ -1,0 +1,7 @@
+v1: strict=[`ab`, `cd`, `ef`] default=[`ab`, `cd`, `ef`] sasm=[`ab`, `cd`, `ef`]
+v2: strict=[`ab`, `cd`] default=[`ab`, `cd`] sasm=[`ab`, `cd`]  
+v3: strict=[`cd`, `ef`, `gh`] default=[`cd`, `ef`, `gh`] sasm=[`cd`, `ef`, `gh`]
+v4: strict=[`ab`, `cd`, `ef`] default=[`ab`, `cd`, `ef`] sasm=[`ab`, `cd`, `ef`]
+v5: strict=`abcd`       default=`abcd`       sasm=`abcd`        
+v6: strict=`ef`         default=`ef`         sasm=`ef`          
+v7: strict=[`cd`, `ef`] default=[`cd`, `ef`] sasm=[`cd`, `ef`]  

@@ -1,0 +1,11 @@
+r1: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+r2: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+r3: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+r4: strict=[1, 2, 1, 2, 1, 2] default=[1, 2, 1, 2, 1, 2] sasm=[1, 2, 1, 2, 1, 2]
+r5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+r6: strict=[1, 2, 1, 2, 1, 2] default=[1, 2, 1, 2, 1, 2] sasm=[1, 2, 1, 2, 1, 2]
+r7: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+r8: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+r9: strict=[2, 2, 7]    default=[2, 2, 7]    sasm=[2, 2, 7]     
+r10: strict=!_           default=!_           sasm=!_            
+r11: strict=8            default=8            sasm=8             

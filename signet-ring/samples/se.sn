@@ -1,0 +1,4 @@
+`std.sn`@~
+A : 4x00500000
+B : 4x00540000
+seq9 (str_put A `the`) (str_put B `cat`) (print_int (str_eq A B)) (str_put B `the`) (print_int (str_eq A B)) (print_int (@(A + 4))) (print_int (@(B + (STD_W4 * 2)))) (print_int (str_len A)) 0

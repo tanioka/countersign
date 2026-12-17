@@ -1,0 +1,7 @@
+v1§ts : `cd` , `ef`⏎`ab` ts
+v2§[`ab` , `cd`]
+v3§ts : `cd` , `ef`⏎ts `gh`
+v4§`ab` , `cd` , `ef`
+v5§`ab` `cd`
+v6§ts : `cd` , `ef`⏎(`ab` ts) ' 2
+v7§ts : `cd` , `ef`⏎ts

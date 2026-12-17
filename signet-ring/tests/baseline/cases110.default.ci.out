@@ -1,0 +1,6 @@
+t1: strict=42           default=42           sasm=42            
+t2: strict=13           default=13           sasm=13            
+t3: strict=43           default=43           sasm=43            
+t4: strict=163          default=163          sasm=163           
+b: strict=[`cd`, `ef`] default=[`cd`, `ef`] sasm=[`cd`, `ef`]  
+z: strict=[`ab`, `cd`] default=[`ab`, `cd`] sasm=[`ab`, `cd`]  

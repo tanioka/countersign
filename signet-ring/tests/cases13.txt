@@ -1,0 +1,6 @@
+u01§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎(add 1) dbl 3
+u02§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎dbl (add 1) 3
+u03§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎f : n ? dbl (add n) 3⏎⏎f 4
+u04§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎(add 1) (add 10) 3
+u05§add : a b ? a + b⏎dbl : x ? x * 2⏎⏎(add 1) 3
+u06§add3 : a b c ? a + b + c⏎dbl : x ? x * 2⏎⏎dbl (add3 1) 2 3

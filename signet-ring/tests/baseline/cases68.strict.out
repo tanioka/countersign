@@ -1,0 +1,4 @@
+u01: strict=0            default=0            sasm=0             
+u02: strict=1            default=1            sasm=1             
+u03: strict=0            default=0            sasm=0             
+u04: strict=7            default=7            sasm=7             

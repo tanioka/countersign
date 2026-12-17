@@ -1,0 +1,8 @@
+f01§inc : x ? x + 1⏎f : n ? inc⏎⏎(f 1) 3
+f02§mk : n ? [x ? x + n]⏎⏎(mk 3) 4
+f03§add : a b ? a + b⏎h : n ? add n⏎⏎(h 1) 5
+f04§g : [x y ? x + y]⏎(@$g) 3 4
+f05§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎(@(pick 0) 5) + ((pick 1) * 2)
+f06§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎@(pick 1) 5
+f07§mk : n ? $[x ? x + n]⏎⏎@(mk 3) 4
+f08§ap : g x ? @g x⏎add : a b ? a + b⏎⏎ap $(add 2) 4

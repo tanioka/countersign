@@ -1,0 +1,9 @@
+h01§inc : x ? x + 1⏎ap : g x ? g x⏎⏎ap $inc 3
+h02§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? g x⏎⏎(ap $inc 3) + (ap $dbl 3)
+h03§inc : x ? x + 1⏎tw : g x ? g (g x)⏎⏎tw $inc 3
+h04§add : a b ? a + b⏎fo : g acc n ?⏎⇥n < 1 : acc⏎⇥fo g (g acc n) (n - 1)⏎⏎fo $add 0 10
+h05§ap : g x ? g x⏎⏎ap $[x ? x * 3] 4
+h06§ap : g x ? g x⏎⏎ap [x ? x * 3] 4
+h07§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎(pick 1) 5
+h08§inc : x ? x + 1⏎f : $inc⏎⏎f 5
+h09§mk : n ? [x ? x + n]⏎⏎(mk 3) 4

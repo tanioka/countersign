@@ -1,0 +1,8 @@
+d01§add3 : a b c ? a + b + c⏎pr : a b ? a b⏎ap : g x ? @g x⏎ap $(add3 (pr 1 2)) 5
+d02§add3 : a b c ? a * 100 + b * 10 + c⏎pr : a ? a⏎ap : g x y ? @g x y⏎ap $(add3 (pr 1)) 5 6
+d03§add3 : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎mk : v ? $(add3 9 v)⏎ap : g x ? @g x⏎ap (mk 1) 2
+d04§add3 : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎ap : g x ? @g x⏎ap $(add3 9 (pr 1 2)) 5
+d05§f : a b c d ? a * 1000 + b * 100 + c * 10 + d⏎pr : a b ? a b⏎ap : g x ? @g x⏎ap $(f 9 (pr 1 2)) 5
+d06§f : a b c d ? a * 1000 + b * 100 + c * 10 + d⏎pr : a b ? a b⏎ap : g x y ? @g x y⏎ap $(f (pr 1 2)) 3 4
+d07§f : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎tw : g x ? (@g x) + (@g (x + 1))⏎tw $(f (pr 1 2)) 3
+d08§f : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎ap : g x ? @g x⏎mk : n ? $(f (pr n n))⏎ap (mk 4) 7

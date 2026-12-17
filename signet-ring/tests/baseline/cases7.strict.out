@@ -1,0 +1,12 @@
+n01: strict=!_           default=!_           sasm=!_            
+n02: strict=!_           default=!_           sasm=!_            
+n03: strict=!_           default=!_           sasm=!_            
+n04: strict=50           default=50           sasm=50            
+n05: strict=4            default=4            sasm=4             
+n06: strict=5            default=5            sasm=5             
+n07: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+n08: strict=4            default=4            sasm=4             
+n09: strict=!_           default=!_           sasm=!_            
+n10: strict=!_           default=!_           sasm=!_            
+n11: strict=!_           default=!_           sasm=!_            
+n12: strict=3            default=3            sasm=3             

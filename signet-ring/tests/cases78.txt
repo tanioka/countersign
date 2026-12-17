@@ -1,0 +1,9 @@
+v01§f0 : x ? x + 1⏎⏎100 f0
+v02§f0 : x ? (((0 % 9223372036854775807) - (x <= 10)) < ((2 > x) >= x) < (x | x))⏎⏎100 f0
+v03§inc : x ? x + 1⏎⏎(5 inc) + 1
+v04§inc : x ? x + 1⏎k : 5 inc⏎⏎k * 2
+v05§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎(5 inc dbl) + 1
+v06§inc : x ? x + 1⏎dbl : x ? x * 2⏎⏎inc dbl 3
+v07§add : a b ? a + b⏎⏎(add 1) 4
+v08§inc : x ? x + 1⏎g : n ? n inc⏎⏎g 7
+v09§inc : x ? x + 1⏎g : n ?⏎⇥n > 0 : n inc⏎⇥0⏎⏎g 3

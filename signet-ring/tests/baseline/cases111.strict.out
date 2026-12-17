@@ -1,0 +1,5 @@
+u1: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
+u2: strict=[10, 20, 30] default=[10, 20, 30] sasm=[10, 20, 30]  
+u3: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
+u4: strict=14           default=14           sasm=14            
+u5: strict=70           default=70           sasm=70            

@@ -1,0 +1,7 @@
+c01: strict=6            default=6            sasm=6             
+c02: strict=6            default=6            sasm=6             
+c03: strict=8            default=8            sasm=8             
+c04: strict=8            default=8            sasm=8             
+c05: strict=12           default=12           sasm=12            
+c06: strict=9            default=9            sasm=9             
+c07: strict=!_           default=!_           sasm=!_            

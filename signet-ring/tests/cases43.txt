@@ -1,0 +1,11 @@
+e01§add : a b ? a + b⏎pr : a b ? a b⏎add (pr 3 4)
+e02§add : a b ? a + b⏎pr : a b ? a b⏎t : pr 3 4⏎add t 9
+e03§add : a b ? a + b⏎add [3 4]
+e04§inc : x ? x + 1⏎pr : a b ? a b⏎inc (pr 3 4)
+e05§g : a [~r] ? a + ||r||⏎pr : a b c ? a b c⏎g (pr 3 4 5)
+e06§add : a b ? a + b⏎pr : a b ? a b⏎x : add (pr 3 4)⏎x + 1
+e07§add : a b ? a + b⏎pr : a b ? a b⏎(add (pr 3 4)) 5 6
+e08§add : a b ? a + b⏎pr : a b ? a b⏎inc : x ? x + 1⏎inc (add (pr 3 4)) 5
+e09§add : a b ? a + b⏎pr : a b ? a b⏎5 (add (pr 3 4)) 6
+e10§f : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎f (pr 1 2) 3
+e11§add : a b ? a + b⏎g : v ? add v⏎g [3 4]

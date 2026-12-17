@@ -1,0 +1,8 @@
+o01: strict=[x: 3]       default=[x: 3]       sasm=[x: 3]        
+o02: strict=3            default=3            sasm=3             
+o03: strict=[x: 5]       default=[x: 5]       sasm=[x: 5]        
+o04: strict=5            default=5            sasm=5             
+o05: strict=1            default=1            sasm=1             
+o06: strict=!_           default=!_           sasm=!_            
+o07: strict=2            default=2            sasm=2             
+o08: strict=2            default=2            sasm=2             

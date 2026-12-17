@@ -1,0 +1,7 @@
+p02§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? n | inc⏎⏎f (z 1)
+p03§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? inc | n⏎⏎f (z 1)
+p04§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? n | inc⏎⏎f 8
+p09§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? n ; inc⏎⏎f (z 1)
+p10§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? (n | inc) + 1⏎⏎f (z 1)
+p11§inc : x ? x + 1⏎z : x ? x < 0⏎f : n ? (n | inc) + 1⏎⏎f 3
+p12§3 , 5

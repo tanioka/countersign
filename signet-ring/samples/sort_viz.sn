@@ -1,0 +1,69 @@
+`sort_viz.sn — バブルソートを 1 こまに 1 回の比べで見せる。棒の高さが値、赤い 2 本がいま比べている組、並べ終えたら緑になる`
+`  python3 sign_console.py sort_viz.sn --display=window:4:128x64      (何かキーを押すと、混ぜ直して最初から)`
+`  窓なしの確認: --display=png:sort{n}.png:128x64 --frames=200`
+`  動かしたまま STEPS(1 こまに比べる回数)や色を書き換えて保存すると、続きから変わる`
+
+`std.sn`@~
+
+N : 32
+BAR : 4
+TOP : 64
+STEPS : 2
+BG : 0r101820
+COL : 0r7090C0
+HOT : 0rE05040
+DONE : 0r60D070
+
+`並べる値(arr。std.sn の arr_ は 4 バイト刻みなので、番地は幅 4 の 4x… で書く)と、バブルソートの位置 i(外側の回数)・j(いま比べている左)`
+V : 4x00500000
+I : 0x5F0000
+J : 0x5F0008
+
+gfx : 0x9100000
+color : gfx + 0x08
+px : gfx + 0x0C
+py : gfx + 0x10
+cmd : gfx + 0x14
+arg0 : gfx + 0x18
+arg1 : gfx + 0x1C
+
+`値を 2 〜 TOP の乱数で埋め、位置を 0 に戻す`
+fill : k ?
+	k >= N : seq3 (I # 0) (J # 0) 0
+	(arr_set V k (rand_range 2 TOP)) : fill (k + 1)
+
+`並べ終えたか(外側を N - 1 回まわった)`
+finished : z ?
+	(@I) >= (N - 1) : 1
+	0
+
+`1 回比べる: 左が大きければ入れ替え、j を進める。端まで来たら i を進めて j を 0 へ`
+advance : j ?
+	j >= ((N - 2) - (@I)) : seq3 (I # ((@I) + 1)) (J # 0) 0
+	J # (j + 1)
+
+compare : j ?
+	(arr_get V j) > (arr_get V (j + 1)) : seq2 (arr_swap V j (j + 1)) (advance j)
+	advance j
+
+step : n ?
+	n < 1 : 0
+	(finished 0) = 1 : 0
+	(compare (@J)) : step (n - 1)
+
+`k 本目の色`
+tint : k ?
+	(finished 0) = 1 : DONE
+	(k = (@J)) | (k = ((@J) + 1)) : HOT
+	COL
+
+bar : k ? seq8 (color # (tint k)) (px # (BAR * k)) (py # (TOP - (arr_get V k))) (arg0 # (BAR - 1)) (arg1 # (arr_get V k)) (cmd # 5) 0 0
+bars : k ?
+	k >= N : 0
+	(bar k) : bars (k + 1)
+
+init : z ? seq2 (rand_seed 7) (fill 0)
+
+tick : z ? seq6 (step STEPS) (color # BG) (cmd # 2) (bars 0) (cmd # 3) 0
+
+on_key : c ? fill 0

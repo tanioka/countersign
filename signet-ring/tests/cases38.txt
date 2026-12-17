@@ -1,0 +1,3 @@
+z01§add : a b ? a + b⏎mk : n ?⏎⇥n < 1 : [1 2]⏎⇥[n 5]⏎⏎add (mk 3)
+z02§add : a b ? a + b⏎mk : n ?⏎⇥n < 1 : [1 2 3]⏎⇥[n 5]⏎⏎add (mk 0)
+z03§add : a b ? a + b⏎tw : n ? n n⏎add (tw 4)

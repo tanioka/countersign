@@ -1,0 +1,8 @@
+w01§xs : 2 3 4⏎⏎f : n ? xs ' n⏎⏎f 2
+w02§xs : 2 3 4⏎⏎f : n ? (xs ' n) * 10⏎⏎f 2
+w03§pt : [n : 7]⏎⏎f : n ? pt ' n⏎⏎f 2
+w04§pt : [n : 7]⏎⏎pt ' n
+w05§xs : 2 3 4⏎⏎f : n ? xs ' (n)⏎⏎f 2
+w06§pt : [a : 7] [b : 8]⏎⏎pt ' 1 ' b
+w07§f : ys n ? ys ' n⏎⏎f [5 6 7] 1
+w08§xs : 2 3 4⏎⏎xs ' a

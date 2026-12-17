@@ -1,0 +1,12 @@
+r01: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+r02: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR branch-outside-match-case: 括りか `名前 :` の下のブロックに、左辺が sasm=ASMERR t.sn: 読めません(SyntaxError): branch-outside-match-case: 括りか `名前  (両方断る)
+r03: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR branch-outside-match-case: 括りの中に、左辺が鍵(名前か文字列)でない ` sasm=ASMERR t.sn: 読めません(SyntaxError): branch-outside-match-case: 括りの中に、左  (両方断る)
+r04: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+r05: strict=ERR branch-one-line: 1行の本体の後ろに `:` があります(左の頂が `?`。§4 R default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+r06: strict=ERR branch-chain: 枝の行の括りの外に `:` が2つ以上あります。1つの行に条件は1つです default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+r07: strict=0            default=0            sasm=0             
+r08: strict=1            default=1            sasm=1             
+r09: strict=2            default=2            sasm=2             
+r10: strict=6            default=6            sasm=6             
+r11: strict=ERR 解釈できないトークン: ':' default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+k01: strict=30           default=30           sasm=30            

@@ -1,0 +1,6 @@
+o01: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$add, 10, 9] sasm=[$add, 10, 9] 
+o02: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=9            sasm=9             
+o03: strict=8            default=8            sasm=8             
+o04: strict=!_           default=!_           sasm=!_            
+o05: strict=7            default=7            sasm=7             
+o06: strict=[2, 2, 9]    default=[2, 2, 9]    sasm=[2, 2, 9]     

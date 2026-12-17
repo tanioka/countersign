@@ -1,0 +1,79 @@
+`wordfreq.sn — 標準入力の英単語を数えて、多い順に上から TOPN 個を出す(単語の頻度表)。インタープリタでもコンパイラでも同じ出力`
+`  printf 'the cat and the hat\nThe end\n' | python3 sign_interp.py ja/wordfreq.sn`
+`  英字の続きを 1 語とし、大文字は小文字にそろえる(英字以外は区切り)。1 語は 31 字まで(越えた分は捨てる)、語の種類は MAXW まで`
+`  同じ回数なら、先に出てきた語が先`
+
+`../std.sn`@~
+
+TOPN : 10
+MAXW : 256
+UART : 0x9000000
+
+`語の表: k 番目の語は WORDS から 32 文字ぶん(メモリの文字列。std.sn の str_ と同じ形)、回数は COUNT の k 番目。どちらも 4 バイト刻みなので、番地は幅 4 の 4x… で書く(0x… は 8 バイトで読み書きするので、隣の要素と重なる)`
+WORDS : 4x00500000
+COUNT : 4x00540000
+NW : 0x5F0000
+`いま読んでいる語(CUR)と、その長さ(CL)`
+CUR : 4x005E0000
+CL : 0x5F0008
+
+slot : k ? WORDS + (STD_W4 * (32 * k))
+
+`1 バイト読む。読み終えたら -1`
+getc : z ? (@UART) | (0 - 1)
+
+`英字なら小文字にした文字コード、ほかは 0`
+letter : c ?
+	65 <= c <= 90 : c + 32
+	97 <= c <= 122 : c
+	0
+
+`CUR に 1 文字足す(31 字を越えたら捨てる)`
+add : c ?
+	(@CL) >= 31 : 0
+	seq2 (arr_set CUR (@CL) c) (CL # ((@CL) + 1))
+
+`表の k 番目から CUR を探し、あれば回数を 1 足す。無ければ表の終わりに足す(表がいっぱいなら捨てる)`
+pc : p i ? seq3 (print_int (@(p + (STD_W4 * i)))) (print `,`) 0
+find : k ?
+	(seq9 (print `[`) (print_int k) (print `:`) (pc CUR 0) (pc CUR 1) (pc CUR 2) (pc CUR 3) (pc (slot k) 0) (pc (slot k) 3)) < 0 : 0
+	k >= (@NW) : insert k
+	(str_eq CUR (slot k)) = 1 : arr_set COUNT k ((arr_get COUNT k) + 1)
+	find (k + 1)
+insert : k ?
+	k >= MAXW : 0
+	seq3 (str_cpy (slot k) CUR) (arr_set COUNT k 1) (NW # (k + 1))
+
+`読みかけの語があれば表へ入れて、CUR を空にする`
+flush : z ?
+	(@CL) = 0 : 0
+	seq3 (arr_set CUR (@CL) 0) (find 0) (CL # 0)
+
+`1 バイトずつ読む。英字なら語に足し、ほかなら語を区切る。終わりなら最後の語を入れて 0`
+step : c ?
+	(letter c) > 0 : add (letter c)
+	flush 0
+scan : c ?
+	c < 0 : flush 0
+	(step c) : scan (getc 0)
+
+`回数がいちばん多い番号(k から先。best がいまの候補)。印字した語は回数を 0 にしてあるので選ばれない(4 バイトの所は符号なしで読めるので -1 は使わない)`
+best_from : k best ?
+	k >= (@NW) : best
+	(arr_get COUNT k) > (arr_get COUNT best) : best_from (k + 1) k
+	best_from (k + 1) best
+
+`r 位を出す`
+line : b ? seq6 (print_int (arr_get COUNT b)) (print `  `) (println_mem (slot b)) (arr_set COUNT b 0) 0 0
+report : r ?
+	(r > TOPN) | (r > (@NW)) : 0
+	(line (best_from 0 0)) : report (r + 1)
+
+main : z ?
+	(@NW) = 0 : println `(単語がありません)`
+	report 1
+
+dump : k ?
+	k >= (@NW) : 0
+	(seq3 (print_int (str_len (slot k))) (print `:`) (println_mem (slot k))) : dump (k + 1)
+seq5 (NW # 0) (CL # 0) (scan (getc 0)) (dump 0) 0

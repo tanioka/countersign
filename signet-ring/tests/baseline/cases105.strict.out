@@ -1,0 +1,10 @@
+a1: strict=1            default=1            sasm=1             
+a2: strict=3            default=3            sasm=3             
+a3: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+a4: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+a5: strict=[2, 3, 4]    default=[2, 3, 4]    sasm=[2, 3, 4]     
+a6: strict=7            default=7            sasm=7             
+a7: strict=3            default=3            sasm=3             
+a8: strict=50           default=50           sasm=50            
+a9: strict=!_           default=!_           sasm=!_            
+a10: strict=!_           default=!_           sasm=!_            

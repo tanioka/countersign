@@ -1,0 +1,9 @@
+a01: strict=!_           default=!_           sasm=!_            
+a02: strict=!_           default=!_           sasm=!_            
+a03: strict=5            default=5            sasm=5             
+a04: strict=0x10         default=0x10         sasm=0x10          
+a05: strict=7            default=7            sasm=7             
+a06: strict=3            default=3            sasm=3             
+a07: strict=6            default=6            sasm=6             
+a08: strict=1            default=1            sasm=1             
+a09: strict=[0x10, 1]    default=[0x10, 1]    sasm=[0x10, 1]     
