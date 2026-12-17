@@ -6,7 +6,7 @@
   Float  = 並べた数に Float があれば Int も Float へ上がる(`[1 2.5]` は [1.0, 2.5])。根は上げない
   layer  = option.ms の無いファイルは L4 で、番地の算術を書けない(R62)。根は layer を見ない"""
 import sys, os, json, tempfile
-here = os.path.dirname(os.path.abspath(__file__)); RING = os.path.join(os.path.dirname(here), "signet-ring"); Q = [json.loads(l) for l in sys.stdin]
+here = os.path.dirname(os.path.abspath(__file__)); RING = os.path.dirname(here); Q = [json.loads(l) for l in sys.stdin]
 import fork, canon
 sys.path.remove(here) if here in sys.path else None
 sys.path.insert(0, RING); W = tempfile.mkdtemp(); os.chdir(W); open("q.txt", "w").close(); os.environ["DT_CHECKINT"] = "1"

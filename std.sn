@@ -204,19 +204,17 @@ std_iisort : p n i ?
 
 std_iins : p j key ?
 	(j > 0) & ((@(p + (STD_W8 * (j - 1)))) > key) : std_ishift p j key
-	seq2 (((p + (STD_W8 * j)) # key) | 0) 0
+	seq2 ((p + (STD_W8 * j)) # key) 0
 
-`1 つ後ろへ写し、1 つ前から続ける。w は写した結果(| 0 で単位にならない)。strict の V10 で出せるよう、最後の行を末尾呼びにしてある`
-std_ishift : p j key ? std_ishift_next p j key (((p + (STD_W8 * j)) # (@(p + (STD_W8 * (j - 1))))) | 0)
-
-std_ishift_next : p j key w ? std_iins p ((j - 1) | 0) key
+std_ishift : p j key ?
+	((p + (STD_W8 * j)) # (@(p + (STD_W8 * (j - 1))))) : std_iins p (j - 1) key
 
 `==================== メモリの文字列(str) ====================`
 `Sign の文字列 s を dst へ写す。0 で終え、長さを返す(ASCII 以外の文字があると __)`
-str_put : dst s ? std_sput dst s 0
+str_put : dst [~s] ? std_sput dst (~s) 0
 std_sput : dst s i ?
 	i >= ||s|| : seq2 ((dst + (STD_W4 * i)) # 0) i
-	((dst + (STD_W4 * i)) # ((s ' (i)) - 0u0)) : std_sput dst s (i + 1)
+	((dst + (STD_W4 * i)) # ((s ' (i)) - 0u0)) : std_sput dst (~s) (i + 1)
 
 str_len : p ? std_slen p 0
 std_slen : p i ?
@@ -387,15 +385,15 @@ std_hch : v ?
 	87 + v
 
 `==================== 出す・読む(UART。標準出力・標準入力) ====================`
-`Sign の文字列を出す(println は改行つき)。0 を返す`
+`Sign の文字列を出す(println は改行つき)。0 を返す。文字列は最後の括りの口 [~s] で丸ごと受け、自分へ渡す時は前置 ~ で1段上げて渡す(裸の口は器から前から要素を取るので。list_cheat_sheet 2026-11-21)`
 `器を番地へ書く形は仕様にない(参照コンパイラは断る。idiom_to_instructions.md §1.3)ので、1 文字ずつ書く`
-print : s ? std_pr s 0
+print : [~s] ? std_pr (~s) 0
 std_pr : s i ?
 	i >= ||s|| : 0
-	(STD_UART # (s ' (i))) : std_pr s (i + 1)
+	(STD_UART # (s ' (i))) : std_pr (~s) (i + 1)
 	0
 
-println : s ? seq3 (print s) (STD_UART # 10) 0
+println : [~s] ? seq3 (print s) (STD_UART # 10) 0
 `メモリの文字列を出す(ASCII。128 以上のバイトは文字として出る)`
 print_mem : p ? std_pm p
 std_pm : p ?
@@ -414,12 +412,12 @@ println_int : n ?
 
 newline : z ? seq2 (STD_UART # 10) 0
 `整数の List を [2 1] の形で出す(要素の間は空白 1 つ。println_ は改行つき)。整数でない要素(小数・入れ子の List・文字列)が 1 つでもあれば、何も出さずに __。リテラル [] を直に渡すと引数が __ になって関数が死ぬので、これも何も出ない(この std.sn の取り決め。Sign の仕様には無い)`
-print_int_list : l ?
-	std_ilok l 0 : seq3 (STD_UART # 91) (std_pil l 0) (seq2 (STD_UART # 93) 0)
+print_int_list : [~l] ?
+	std_ilok (~l) 0 : seq3 (STD_UART # 91) (std_pil (~l) 0) (seq2 (STD_UART # 93) 0)
 	__
 
-println_int_list : l ?
-	std_ilok l 0 : seq2 (print_int_list l) (seq2 (STD_UART # 10) 0)
+println_int_list : [~l] ?
+	std_ilok (~l) 0 : seq2 (print_int_list l) (seq2 (STD_UART # 10) 0)
 	__
 
 `整数なら 1、そうでなければ __(整数だけが && の相手になれる。小数・List・文字列は && が __ になり、__ は比べても真にならない)`
@@ -430,31 +428,33 @@ std_isi1 : r ?
 
 std_ilok : l i ?
 	i >= ||l|| : 1
-	std_ilok1 l i (l ' (i))
+	std_ilok1 (~l) i (l ' (i))
 
-std_ilok1 : l i e ?
-	std_isi e : std_ilok l (i + 1)
+`要素 e は最後の括りの口で丸ごと受ける(裸の口だと、入れ子の行 [1 2] から 1 だけを取り、整数に見える)`
+std_ilok1 : l i [~e] ?
+	||e|| = 1 : std_ilok2 (~l) i (e ' 0)
+	__
+
+std_ilok2 : l i e ?
+	std_isi e : std_ilok (~l) (i + 1)
 	__
 
 std_pil : l i ?
 	i >= ||l|| : 0
-	i > 0 : seq3 (STD_UART # 32) (print_int (l ' (i))) (std_pil l (i + 1))
-	seq2 (print_int (l ' 0)) (std_pil l 1)
+	i > 0 : seq3 (STD_UART # 32) (print_int (l ' (i))) (std_pil (~l) (i + 1))
+	seq2 (print_int (l ' 0)) (std_pil (~l) 1)
 
 `1 行を dst へ読む(改行・CR は入れず、0 で終える)。長さを返す。何も読めずに入力が終わっていたら -1。mxn - 1 文字で切る(残りは次の呼び出しで)`
 read_line : dst mxn ? std_rl dst mxn 0
 std_rl : dst mxn i ?
-	i >= (mxn - 1) : seq2 (((dst + (STD_W4 * i)) # 0) | 0) i
+	i >= (mxn - 1) : seq2 ((dst + (STD_W4 * i)) # 0) i
 	std_rl2 dst mxn i ((@STD_UART) | (0 - 1))
 
 std_rl2 : dst mxn i c ?
-	c < 0 : seq2 (((dst + (STD_W4 * i)) # 0) | 0) (std_eofval i)
-	c = 10 : seq2 (((dst + (STD_W4 * i)) # 0) | 0) i
+	c < 0 : seq2 ((dst + (STD_W4 * i)) # 0) (std_eofval i)
+	c = 10 : seq2 ((dst + (STD_W4 * i)) # 0) i
 	c = 13 : std_rl dst mxn i
-	std_rl3 dst mxn i (((dst + (STD_W4 * i)) # c) | 0)
-
-`1 字を入れて次へ。w は入れた結果(| 0 で単位にならない)。strict の V10 で出せるよう、最後の行を末尾呼びにしてある`
-std_rl3 : dst mxn i w ? std_rl dst mxn ((i + 1) | 0)
+	((dst + (STD_W4 * i)) # c) : std_rl dst mxn (i + 1)
 
 std_eofval : i ?
 	i = 0 : 0 - 1

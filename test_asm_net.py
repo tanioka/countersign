@@ -1,9 +1,10 @@
 """test_asm_net.py — ネットワーク・IoT の見本を、処理系と asm 版(エミュレータ+同じ仮想装置。ソケットは本物)で走らせて突き合わせる。
 echo_server・http_get・mqtt_demo・iot_demo は charset: utf32(日本語の文字列を含む)。実機では未実行。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys, threading, time, socket, subprocess, tempfile, sqlite3, http.server, socketserver
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault("EMU_LIMIT", "4000000000")
-import emu_dev, fake_mqtt, sample_path
+import emu_dev, fake_mqtt
 
 fails = 0
 def check(name, want, got):

@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""実機(Raspberry Pi、64 ビットの Raspberry Pi OS)の確認キットを作る。  python3 tools/pi-kit/build.py [出す先(既定 pi-kit)]
+出す先/sign-pi-kit/ に bin/(samples/ と src/ を --real-dev --elf で組んだ物)・exp/(同じ源をインタープリタで走らせた標準出力)・in/・iot/・run.sh・broker.py・README.txt を作り、sign-pi-kit.tar.gz にまとめる。
+exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
+import os, shutil, subprocess, sys, tarfile
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
+CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress".split()          # 走らせて比べる
+WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
+WANT = {"regress": "-1\n[-1 2]\n0\n2\n50\n60\n7\n3\n"}                                                                                    # 手で求めた答え(続く 2 行の乱数は、評価器の答えと比べる)
+
+
+def src(n):
+    for d in (os.path.join(HERE, "src"), os.path.join(ROOT, "samples"), os.path.join(ROOT, "samples", "ja")):
+        p = os.path.join(d, n + ".sn")
+        if os.path.exists(p): return p
+    raise SystemExit("見本がありません: " + n)
+
+
+def main():
+    out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "pi-kit")); kit = os.path.join(out, "sign-pi-kit"); shutil.rmtree(kit, ignore_errors=True); bad = []
+    for d in ("bin", "exp", "in", "iot", "tmp"): os.makedirs(os.path.join(kit, d))
+    env = {**os.environ, "SIGN_SHOW_LAST": "0"}
+    for n in CHECK + WIRED:
+        r = subprocess.run([sys.executable, SIGN, "--asm", src(n), "--target=linux", "--real-dev", "--charset=utf32", "--elf=" + os.path.join(kit, "bin", n)], capture_output=True, text=True)
+        if r.returncode or not os.path.exists(os.path.join(kit, "bin", n)): raise SystemExit("%s を組めません:\n%s" % (n, r.stderr[-800:]))
+        os.chmod(os.path.join(kit, "bin", n), 0o755)
+    for n in CHECK:
+        i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
+        r = subprocess.run([sys.executable, SIGN, "--check-int", src(n), *opt], input=stdin, capture_output=True, env=env, cwd=os.path.join(kit, "tmp")); got = r.stdout
+        with open(os.path.join(kit, "exp", n + ".out"), "wb") as f: f.write(got)
+        e = os.path.join(HERE, "exp", n + ".out")
+        if not got.startswith(WANT.get(n, "").encode()) or (os.path.exists(e) and open(e, "rb").read() != got): bad.append(n)
+    shutil.rmtree(os.path.join(kit, "tmp"))
+    for f in ("mqtt_demo.out", "mqtt_broker.log"): shutil.copy(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
+    for f in os.listdir(os.path.join(HERE, "in")): shutil.copy(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
+    for f in ("run.sh", "broker.py", "README.txt"): shutil.copy(os.path.join(HERE, f), kit)
+    r = subprocess.run([sys.executable, SIGN, "--asm", src("iot_demo"), "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + os.path.join(kit, "iot")], capture_output=True, text=True)
+    if r.returncode: raise SystemExit("iot_demo を組めません:\n" + r.stderr[-800:])
+    t = os.path.join(out, "sign-pi-kit.tar.gz")
+    with tarfile.open(t, "w:gz") as f: f.add(kit, "sign-pi-kit")
+    print("作りました: %s(比べる %d 本、配線の要る %d 本)" % (t, len(CHECK), len(WIRED) + 1))
+    if bad: print("基準と違う答え: " + " ".join(bad)); return 1
+    return 0
+
+
+if __name__ == "__main__": sys.exit(main())

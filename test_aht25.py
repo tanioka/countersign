@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """AHT25 ドライバ(aht25.sn)と練習用の偽センサー(sign_bus.FakeAht25)の試験。python test_aht25.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_bus as B
@@ -25,7 +26,7 @@ check("別のアドレスは ENXIO(6)", r, 6)
 
 # --- Sign のドライバ ---
 def run(src, spec, timeout=60):
-    with tempfile.NamedTemporaryFile("w", suffix=".sn", dir=HERE, delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".sn", dir=sample_path.beside(tempfile.mkdtemp()), delete=False) as f:
         f.write("`aht25.sn`@~\n" + src); p = f.name
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--i2c=" + spec, "--timer=virtual"], capture_output=True, text=True, timeout=timeout, cwd=HERE)
@@ -64,7 +65,7 @@ out = run("d : z ? seq3 (aht25_fmt 0x600000 (0 - 50)) (println_mem 0x600000) 0\n
 check("aht25_fmt -50 → -0.50", out[0], "-0.50")
 
 # デモ
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "aht25_demo.sn"), "--i2c=aht25:23.5,61", "--timer=virtual"], capture_output=True, text=True, cwd=HERE, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("aht25_demo.sn"), "--i2c=aht25:23.5,61", "--timer=virtual"], capture_output=True, text=True, cwd=HERE, timeout=60)
 check("aht25_demo.sn: 5 行", r.stdout.count("T=23.50 C RH=61.00 %"), 5)
 
 print("\n全部 ok" if not bad else f"\n{bad} 件 NG"); sys.exit(1 if bad else 0)

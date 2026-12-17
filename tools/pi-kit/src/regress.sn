@@ -1,0 +1,39 @@
+`regress.sn - 2026-12-18 fixes, checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`V8: a branch whose answer is void goes on to the next branch`
+down : n ?
+	n = 0 : __
+	n > 0 : down (n - 1)
+	n
+
+pick : n ?
+	n > 5 : pick (n - 1)
+	n = 9 : 1
+	n = 7 : 2
+
+`passing containers whole`
+eq : a b ?
+	(a ' 0) = (b ' 0) : 1
+	0
+
+both : p [~q] ?
+	(eq (~p) (~q)) = 1 : 50
+	60
+
+`a write in the condition of a branch is kept`
+P : 4x00600000
+wr : n ?
+	(P # n) : 7
+	8
+
+println_int (0 - 1)
+println_int_list [(0 - 1) 2]
+println_int (down 3)
+println_int (pick 9)
+println_int (both (~[1 2]) [1 2])
+println_int (both (~[1 2]) [3 2])
+println_int (wr 3)
+println_int (@P)
+println_int (rand_int 1000)
+println_int (rand_int 1000)

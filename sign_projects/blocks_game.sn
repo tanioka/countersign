@@ -130,7 +130,7 @@ pcol : ch ?
 
 ldrow : base w r i [~s] ?
 	i >= ||s|| : 0
-	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
+	seq2 (((base + (0x4 * ((r * w) + i))) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
 
 ldart : base w h r [~rows] ?
 	r >= h : 0
@@ -149,7 +149,7 @@ artchk : z ?
 	loadart 0
 
 sdraw1 : z ?
-	(@S1H) = 1 : seq9 (g_x # (@S1X)) (g_y # (@S1Y)) (g_arg0 # 8) (g_arg1 # 8) (g_src # (4x400000 + ((((@S1C) % 2) * 256)))) (g_scale # (@S1S)) (g_flip # (@S1F)) (g_cmd # 6) 0
+	(@S1H) = 1 : seq9 (g_x # (@S1X)) (g_y # (@S1Y)) (g_arg0 # 8) (g_arg1 # 8) (g_src # (4x400000 + ((0x100 * ((@S1C) % 2))))) (g_scale # (@S1S)) (g_flip # (@S1F)) (g_cmd # 6) 0
 	0
 
 v1 : 0x200000

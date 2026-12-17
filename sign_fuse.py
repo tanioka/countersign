@@ -21,6 +21,7 @@
     python3 sign_fuse.py file.sn   # 最上位の定義を一覧する
 """
 import sys
+from sign_interp import kids
 
 PURE_NAMES = ("_", "i", "__")
 PURE_TAGS = {"lit", "id", "bin", "cmp", "cases", "block", "seq", "lam", "name", "neg", "not", "norm", "abs",
@@ -644,10 +645,14 @@ def scalarize_records(nodes):
         if not isinstance(t, tuple) or not t: return t
         if t[0] == "bin" and len(t) == 4 and t[1] == "'" and _strip(t[2]) == ("id", v): return ("id", names[_strip(t[3])[1]])
         return tuple(subst_index(x, v, names) if isinstance(x, (tuple, list)) else x for x in t)
-    def worker(c, pos, k):
-        key = (c, pos, k)
+    def worker(c, pos, k, whole=False):
+        key = (c, pos, k, whole)
         if key in made: return made[key]
         d = defs[c]; ps = d[2][1]; p = ps[pos]
+        # 器を丸ごと受けるのは、最後の括りの口(括りの口を器 1 本に直した `_d…` も)か、渡す側が `(~x)` で 1 段上げた時だけ。
+        # 裸の口・最後でない括りの口へ来た器は前から要素を取る(list_cheat_sheet 2026-11-21・R142)ので、丸ごと受ける読みにしない
+        last_ = pos == len(ps) - 1
+        if not whole and not (last_ and (p[0] == "destr" or (p[0] == "name" and p[1].startswith("_d")))): made[key] = None; return None
         taken = {q[1] for q in ps if q[0] == "name"}
         if p[0] == "destr":
             if p[2] is not None or p[3] or p[4] or len(p[1]) != k or len(set(p[1])) != k or (set(p[1]) & taken): made[key] = None; return None
@@ -660,7 +665,7 @@ def scalarize_records(nodes):
             if set(names) & taken: made[key] = None; return None
             nps = ps[:pos] + [("name", n, None) for n in names] + ps[pos + 1:]
             body = subst_index(d[2][2], p[1], names)
-        nm = "_sr_%s_%d_%d" % (c, pos, k)
+        nm = "_sr_%s_%d_%d%s" % (c, pos, k, "w" if whole else "")
         if nm in defs: made[key] = None; return None
         newdefs.append(("def", nm, ("lam", nps, body) + tuple(d[2][3:])))
         defs[nm] = newdefs[-1]
@@ -776,7 +781,7 @@ def scalarize_records(nodes):
                         ll = _lit_list(a, dv())
                         if ll is not None:
                             if not all(_scalar_total(x, defs, totals) for x in ll): continue
-                            w = worker(c, pos, len(ll))
+                            w = worker(c, pos, len(ll), isinstance(a, tuple) and a[0] == "block" and isinstance(a[1], tuple) and a[1][0] == "block" and isinstance(a[1][1], tuple) and a[1][1][0] == "block")
                             if w is None: continue
                             return rw(("seq", [("id", w)] + args[:pos] + ll + args[pos + 1:]))
                         # 引数が、器を作って返す関数の呼び: その関数と合成する(連なりの途中の器を作らない)
@@ -806,7 +811,7 @@ def _count_id(t, name):
     if isinstance(t, list): return sum(_count_id(x, name) for x in t)
     if not isinstance(t, tuple) or not t: return 0
     if t[0] == "id" and len(t) == 2: return 1 if t[1] == name else 0
-    return sum(_count_id(x, name) for x in t[1:] if isinstance(x, (tuple, list)))
+    return sum(_count_id(x, name) for x in kids(t) if isinstance(x, (tuple, list)))
 
 
 def _first_ids(t, names, out):
@@ -817,7 +822,7 @@ def _first_ids(t, names, out):
         if t[0] == "id" and len(t) == 2:
             if t[1] in names and t[1] not in out: out.append(t[1])
             return
-        for x in t[1:]:
+        for x in kids(t):
             if isinstance(x, (tuple, list)): _first_ids(x, names, out)
 
 
@@ -878,7 +883,7 @@ def _inline_forwarders(newdefs, out):
             for x in t: refs(x)
         elif isinstance(t, tuple) and t:
             if t[0] == "id" and len(t) == 2: alive.add(t[1])
-            for x in t[1:]:
+            for x in kids(t):
                 if isinstance(x, (tuple, list)): refs(x)
     for n in new_out: refs(n)
     for d in new_defs:

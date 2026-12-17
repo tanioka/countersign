@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """共通部分式(枝をまたぐ式、sign_fuse.share_exprs)の試験。処理系 = 共通化した asm = 共通化しない asm、共通化が働いたか、罠の起きる時が変わらないか。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-src_t = open(os.path.join(HERE, "test_asm.py"), encoding="utf-8").read().split("MAX, MIN1 =")[0]
-exec(compile(src_t.replace("__file__", repr(os.path.join(HERE, "test_asm.py"))), "test_asm_head", "exec"))
+from emu_cpu import interp, run_asm
+import sign_interp
 import sign_asm
 G = "g : a b ?\n\ta > b : 0 - 1\n\t((a + b) / 2) > 10 : (a + b) / 2\n\t((a + b) / 2) * 3\n"
 H = "h : lo hi n ?\n\tlo > hi : n\n\t((lo + hi) / 2) % 2 = 0 : h (((lo + hi) / 2) + 1) hi (n + 1)\n\th lo (((lo + hi) / 2) - 1) (n + 2)\n"

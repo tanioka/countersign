@@ -1,8 +1,9 @@
 """test_import_export.py — `#` 付きの公開の印を持つファイルの、コンパイル時の取り込み。
 公開した名前だけが取り込む側に出る。非公開の名前は取り込む側の同名の定義とぶつからない。処理系と機械の答えが同じであることを見る。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys, tempfile
-import emu_dev, fake_kernel, sign_asm, sign_interp
-CPU = emu_dev.load_cpu_class()["Cpu"]
+import emu_cpu, emu_dev, fake_kernel, sign_asm, sign_interp
+CPU = emu_cpu.Cpu
 FAIL = []
 HERE = os.path.dirname(os.path.abspath(__file__))
 

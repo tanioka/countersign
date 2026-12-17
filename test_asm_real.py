@@ -1,10 +1,11 @@
 """test_asm_real.py — `--real-dev`(装置の番地を Linux の装置の操作に置き換える)の確認。
 生成物を AArch64 のエミュレータで走らせ、`svc` の相手は疑似カーネル(fake_kernel.py)。同じプログラムを処理系の仮想装置でも走らせて答えを突き合わせる。
 疑似カーネルは私の理解した Linux の仕様のモデル。実機では未実行。clang があれば、生成物が本物の AArch64 アセンブラで組み立てられることも確かめる。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys, subprocess, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault("EMU_LIMIT", "400000000")
-import sign_asm, sign_interp, sign_bus, fake_kernel, emu_dev, sample_path
+import sign_asm, sign_interp, sign_bus, fake_kernel, emu_cpu, emu_dev
 import sign_db as sign_db_mod
 
 fails = 0
@@ -25,7 +26,7 @@ class _WordMem:
 
 def run_real(src, kernel, charset="ascii", db_dir=None):
     asm = compile_real(src, charset, real_db=db_dir is not None)
-    Cpu = emu_dev.load_cpu_class()["Cpu"]
+    Cpu = emu_cpu.Cpu
     class KCpu(Cpu):
         def syscall(self, n): return kernel.handle(self, n)
         def extern_sign_db_call(self):                      # sign_db.c の代わりに、処理系の仮想装置(sign_db.py)を相手にする(アセンブリ側の受け渡しだけを確かめる)
@@ -97,7 +98,7 @@ for err in (5, 121, 6):
 check("I2C: WRITE_READ の NACK(-121)はそのまま返す", run_real(I2C + s32() + GOS + "seq2 (BUF # 0) (go 0x48 3 1 1)\n", fake_kernel.Kernel(_Nack(121))).strip(), "-121")
 
 # ---- AHT25 の見本をそのまま ----
-src = open(os.path.join(HERE, "aht25_demo.sn"), encoding="utf-8").read() if os.path.exists(os.path.join(HERE, "aht25_demo.sn")) else None
+src = open(sample_path.sample("aht25_demo.sn"), encoding="utf-8").read() if os.path.exists(sample_path.sample("aht25_demo.sn")) else None
 if src:
     both("aht25_demo: 実機の道でも処理系と同じ表示", src, ["--i2c=aht25:23.5,61"], lambda: fake_kernel.Kernel(sign_bus.FakeAht25(23.5, 61)))
     k = fake_kernel.Kernel(sign_bus.FakeAht25(23.5, 61)); run_real(src, k)
@@ -145,11 +146,11 @@ check("UART: 書いた文字が標準出力へ出る(最後に結果の 10 進�
 k = fake_kernel.Kernel(stdin=b"A"); out = run_real("U : 0x9000000\n@U\n", k)
 check("UART: 標準入力から 1 バイト読む", out.strip(), "65")
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\n@U\n", k)
-check("UART: 入力の終わりは __", out.strip(), "-9223372036854775808" if sample_path.NEW else "__")          # signet-ring のコンパイラは、読んだ語をそのまま持つ(既知の違い: signet-ring/README.md「既知の違い」)
+check("UART: 入力の終わりは __", out.strip(), "-9223372036854775808")          # コンパイラは、読んだ語をそのまま持つ(既知の違い: README.md「既知の違い」)
 k = fake_kernel.Kernel(); out = run_real("U : 4x09000000\nch : 0u3042\nseq2 (U # ch) (U # 0u000A)\n", k, "utf32")
 check("UART(utf32): 幅 4 の書き込みは UTF-8 で出る", out.startswith("あ\n"), True)
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n", k)
-asm = compile_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n"); Cpu = emu_dev.load_cpu_class()["Cpu"]
+asm = compile_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n"); Cpu = emu_cpu.Cpu
 class KC(Cpu):
     def syscall(self, n): return k.handle(self, n)
 cpu = KC(asm); cpu.run("_start", limit=10_000_000)
@@ -180,7 +181,7 @@ M = 0xFFFFFFFFFFFFFFFF
 check("作業メモリ: 起動時に [0x10000, 0x9000000) を匿名・NORESERVE・FIXED_NOREPLACE で mmap する",
       k.maps, [(0x10000, 0x9000000 - 0x10000, 3, 0x2 | 0x20 | 0x4000 | 0x100000, M)])
 k = fake_kernel.Kernel(); k.map_fail = True
-asm = compile_real("0x500000 # 5\n"); Cpu = emu_dev.load_cpu_class()["Cpu"]
+asm = compile_real("0x500000 # 5\n"); Cpu = emu_cpu.Cpu
 class KF(Cpu):
     def syscall(self, n): return k.handle(self, n)
 cpu = KF(asm); cpu.run("_start", limit=1_000_000)
@@ -563,7 +564,7 @@ GSTM = ["(w 8 0x102030)", "(cm 2)", ST(), "(pt 3 2 0xFF0000)", "(ln 0 0 15 7 0x0
 GFXSRC = gprog(GSTM)
 def gfx_real(fb, src=GFXSRC):
     k = fake_kernel.Kernel(); k.fb = fb
-    Cpu = emu_dev.load_cpu_class()["Cpu"]
+    Cpu = emu_cpu.Cpu
     class KC(Cpu):
         def syscall(self, n): return k.handle(self, n)
     if "std.sn" not in src: src = "`std.sn`@~\n" + src
@@ -610,7 +611,7 @@ for name, fb in (("16 ビット RGB565", dict(xres=48, yres=24, bpp=16, ro=11, r
     check("gfx: %s の fb にも出る(倍率 %s・色は上位ビットだけ)" % (name, g2[0]), (want, un2), (got, True))
 # fb が無い(開けない)と、1 回だけ標準エラーに知らせて、描画の読み書きは続く
 k3 = fake_kernel.Kernel(); k3.fb = None
-Cpu = emu_dev.load_cpu_class()["Cpu"]
+Cpu = emu_cpu.Cpu
 class KC3(Cpu):
     def syscall(self, n): return k3.handle(self, n)
 asm = sample_path.asm("`std.sn`@~\n" + GFXSRC, "--real-dev", "--display=%dx%d" % (GW, GH))
@@ -654,7 +655,7 @@ SSTM = pk_calls + play("long.wav") + play("nothere.wav") + play("bad.wav") + pla
        ["(go 9)", "(rt 0)", "(pn 6553600 0)", "(go 1)", "(rt 0)", "(pn 6553600 1025)", "(go 1)", "(rt 0)", "(w 0x10 0)", "(w 8 20)", "(w 0xC 1)", "(go 2)", "(rt 0)", "(go 3)", "(rt 0)", "(println_int @(S + 0x8))"]
 SSRC = chain(SHEAD + pk_defs, SSTM)
 def snd_files(d):
-    shutil.copy(os.path.join(HERE, "chime.wav"), os.path.join(d, "chime.wav")); os.makedirs(os.path.join(d, "sub"), exist_ok=True)
+    shutil.copy(os.path.join(HERE, "samples", "chime.wav"), os.path.join(d, "chime.wav")); os.makedirs(os.path.join(d, "sub"), exist_ok=True)
     for nm, nch in (("long.wav", 22050 * 10), ("short.wav", 10)):
         with wave.open(os.path.join(d, nm), "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(b"\0\0" * nch)
     open(os.path.join(d, "bad.wav"), "wb").write(b"RIFFxxxxNOPEwhatever")
@@ -668,7 +669,7 @@ def snd_real(src, **kw):
     d = tempfile.mkdtemp(); snd_files(d)
     k = fake_kernel.Kernel(); k.sysroot = d
     for a, v in kw.items(): setattr(k, a, v)
-    Cpu = emu_dev.load_cpu_class()["Cpu"]
+    Cpu = emu_cpu.Cpu
     class KC(Cpu):
         def syscall(self, n): return k.handle(self, n)
     asm = sample_path.asm("`std.sn`@~\n" + src, "--real-dev")
@@ -688,7 +689,7 @@ cpu3, k3, _, _ = snd_real(chain(SHEAD + pk_defs, pk_calls + play("long.wav") + [
 check("snd: aplay が終わっていれば BUSY は 0(wait4 は 1 回だけ。WNOHANG = 1)", (cpu3.out.decode().split(), [w for w in k3.waits if w[1] & 1]), (["0", "0", "0", "0"], [(4321, 1)]))
 # 子の側: execve("/usr/bin/aplay", ["aplay", "-q"], 起動時の環境)、標準入力 = WAV、親が死んだら SIGTERM
 cpu4, k4, sp4, d4 = snd_real(chain(SHEAD + pk_defs, pk_calls + play("chime.wav")), child=True)
-want_wav = open(os.path.join(HERE, "chime.wav"), "rb").read()
+want_wav = open(os.path.join(HERE, "samples", "chime.wav"), "rb").read()
 check("snd: 子は PR_SET_PDEATHSIG(SIGTERM) を付け、標準入力を chime.wav にして aplay -q を execve(環境 = 起動時の envp)",
       (k4.prctls, k4.dups[0][1], k4.stdin_data == want_wav, k4.execs[0][0], k4.execs[0][1], k4.execs[0][2] == sp4 + 16), ([(1, 15)], 0, True, "/usr/bin/aplay", ["aplay", "-q"], True))
 from sign_audio import tone_wav

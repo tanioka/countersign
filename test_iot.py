@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """IoT デモ(iot_demo.sn)と練習用ブローカー(iot_broker.py)の試験。偽のセンサー・偽の GPIO・自前のブローカー・本物の SQLite で通しに確かめる。python test_iot.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, socket, sqlite3, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import sample_path
 import iot_broker as B
 
 bad = 0

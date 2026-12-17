@@ -39,7 +39,6 @@ def base(r):
 
 
 def check_function(name, insns):
-    if name == "_sign_row_mark": return []      # 行の頭の控え(setjmp と同じ): sp の値を外へ書くのが役目で、行が走っている間だけ使う
     out = []
     taint = {}          # レジスタ -> 置き場の通し番号(sp / x29 から作ったアドレス)
     dyn = 0             # 取ったままの置き場の数

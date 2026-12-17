@@ -2,13 +2,12 @@
 同じ手順の Python 版(下の ref: Burger–Dybvig の free-format)が、処理系の `repr`(binary64)・`f32_repr`(binary32)と一致するかを
 乱数 12 万件で確かめ(--ref)、そのうえで asm のルーチンをエミュレータで動かして Python 版と突き合わせる(既定は端の値と乱数を数百件。
 `python3 test_fmt.py 7 250` で 777 件)。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from sign_interp import f32_repr
 import sign_fmt
-_ns = {"__file__": os.path.join(HERE, "test_asm.py")}
-exec(compile(open(os.path.join(HERE, "test_asm.py"), encoding="utf-8").read().split("MAX, MIN1 =")[0], "test_asm_head", "exec"), _ns)
-Cpu = _ns["Cpu"]
+from emu_cpu import Cpu
 def decompose(bits, f32):
     if f32:
         sign=bits>>31; ex=(bits>>23)&0xFF; fr=bits&0x7FFFFF; P=24; BIAS=150; EMAX=0xFF

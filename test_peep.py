@@ -3,6 +3,7 @@
  2. 乱数の命令列を、小さな実行器で『最適化の前後』に走らせ、終わりの x0〜x8・フレームの内容・罠に落ちたかが一致する
  3. 出力全体(sign_asm)で、--no-peephole と既定の行数を比べ、減っていること
 (プログラム全体の答えの一致は test_asm.py / test_asm_par.py が、既定で最適化を通した出力で確かめる。)"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_peep
@@ -130,7 +131,7 @@ check("乱数: 命令は減っている(%d → %d 行)" % (total, total - shrunk
 
 # ---- 3. 出力全体 ----
 import sign_asm, sign_interp
-src = open(os.path.join(HERE, "fib_bench.sn"), encoding="utf-8").read()
+src = open(sample_path.sample("fib_bench.sn"), encoding="utf-8").read()
 def lines_of(pe):
     sign_asm.PEEP[0] = pe
     try: t = sign_asm.generate(sign_interp.parse_source(src), "linux", "fib_bench.sn")

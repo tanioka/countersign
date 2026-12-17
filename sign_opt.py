@@ -25,7 +25,7 @@ F_BIT = 1 << 31
 ALLREG = (1 << 31) - 1                      # x0〜x30
 CALLER = (1 << 19) - 1 | (1 << 30)          # x0〜x18・x30
 ARGS = sum(1 << i for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 17))
-RETUSE = (1 << 9) - 1 | (1 << 30)            # ret が読む: x0〜x8・x30
+RETUSE = (1 << 9) - 1 | (1 << 17) | (1 << 30)    # ret が読む: x0〜x8・x17(UInt の返値の印)・x30
 HELPER_EXTRA = sum(1 << i for i in range(19, 26))
 
 ALU = set(sign_peep.ALU_W) | {"adc", "sbc", "adcs", "sbcs", "bics", "cneg", "csetm", "movk", "umulh", "smulh", "mneg", "umaddl"}
@@ -127,16 +127,16 @@ class Fn:
 
 
 # ---- 命令の効果 ----
+def regbits(o):
+    b = 0
+    for _, n in _regs(o): b |= 1 << n
+    return b
+
+
 def rbits(ops):
     """オペランド列が読むレジスタのビットの和集合(同じレジスタが 2 度出ても繰り上がらない: `str x3, [x3]`・`cmp x1, x1`)"""
     b = 0
     for o in ops: b |= regbits(o)
-    return b
-
-
-def regbits(o):
-    b = 0
-    for _, n in _regs(o): b |= 1 << n
     return b
 
 
@@ -816,11 +816,6 @@ def _sched_seg(fn, a, seg, esc):
     return [seg[i][1] for i in order]
 
 
-STAGE = [None]      # 検証用: リストを入れると、各段の後の列を [(段の名前, 行の並び), ...] として足す(peep_validate.py)
-
-def _snap(fn, name, tr):
-    if tr is not None: tr.append((name, [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]))
-
 def optimize(lines):
     import os
     if os.environ.get("SIGN_OPT", "1") == "0": return sign_peep.optimize(lines)
@@ -829,30 +824,23 @@ def optimize(lines):
         Analysis(fn)
     except Bail:
         return sign_peep.optimize(lines)
-    tr = None
-    if STAGE[0] is not None: tr = [("start", list(lines))]; STAGE[0].append(tr)
     try:
         for _ in range(4):
-            c = avail(fn); _snap(fn, "avail", tr)
-            c += dce(fn); _snap(fn, "dce", tr)
+            c = avail(fn) + dce(fn)
             if not c: break
-        if os.environ.get("SIGN_OPT_RA", "1") != "0": promote(fn); _snap(fn, "promote", tr)
+        if os.environ.get("SIGN_OPT_RA", "1") != "0": promote(fn)
         for _ in range(3):
-            c = avail(fn); _snap(fn, "avail", tr)
-            c += dce(fn); _snap(fn, "dce", tr)
+            c = avail(fn) + dce(fn)
             if not c: break
-        licm(fn); _snap(fn, "licm", tr)
+        licm(fn)
         for _ in range(3):
-            c = avail(fn); _snap(fn, "avail", tr)
-            c += dce(fn); _snap(fn, "dce", tr)
+            c = avail(fn) + dce(fn)
             if not c: break
     except Bail:
         return sign_peep.optimize(lines)
     out = [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]
     out = sign_peep.optimize(out)
-    if tr is not None: tr.append(("peep2", list(out)))
     if os.environ.get("SIGN_SCHED", "1") != "0":
         try: out = schedule(out)
         except Bail: pass
-    if tr is not None: tr.append(("sched", list(out)))
     return out

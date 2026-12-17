@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """I2C・SPI 装置(sign_bus.py)の試験。本物のバスは使わず fake バックエンドで確かめる。python test_bus.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_bus as B
@@ -92,7 +93,7 @@ check("SPI 知らないバックエンド名はエラー", ok, True)
 def sign(f, *flags):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, f), *flags], capture_output=True, timeout=60)
     return r.stdout.decode().split(), r.stderr.decode().strip()
-check("i2c_scan.sn: 応答したアドレスだけ出す", sign("i2c_scan.sn", "--i2c=fake:0x48,0x50"), (["0x48", "0x50", "0"], ""))
-check("i2c_scan.sn: 何も無ければ何も出さない", sign("i2c_scan.sn", "--i2c=fake"), (["0"], ""))
-check("spi_loopback.sn: 1 2 3 4 が返る", sign("spi_loopback.sn", "--spi=fake"), (["1", "2", "3", "4", "0"], ""))
+check("i2c_scan.sn: 応答したアドレスだけ出す", sign(sample_path.sample("i2c_scan.sn"), "--i2c=fake:0x48,0x50"), (["0x48", "0x50", "0"], ""))
+check("i2c_scan.sn: 何も無ければ何も出さない", sign(sample_path.sample("i2c_scan.sn"), "--i2c=fake"), (["0"], ""))
+check("spi_loopback.sn: 1 2 3 4 が返る", sign(sample_path.sample("spi_loopback.sn"), "--spi=fake"), (["1", "2", "3", "4", "0"], ""))
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)

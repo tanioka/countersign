@@ -1,9 +1,10 @@
 """test_asm_dev.py — 実プログラムを、処理系と asm 版(エミュレータ+同じ仮想装置)で走らせて、標準出力と描画装置の PNG を突き合わせる。
 装置はソフトの模擬(emu_dev.py)で、実機の代わりではない。実機では未実行。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import emu_dev, sample_path, sign_asm, sign_interp, random, tempfile
+import emu_dev, sign_asm, sign_interp, random, tempfile
 os.environ.setdefault("EMU_LIMIT", "2000000000")      # suika_flat は命令数が多い
 
 fails = 0
@@ -46,13 +47,6 @@ for prog, specs, stdin in CASES:
         check("%s %s" % (prog, specs), "compiled", "refused: %s" % e); continue
     check("%s %s: 標準出力と PNG が処理系と一致" % (prog, " ".join(specs)[:70]), want, got)
     if prog == "suika_flat.sn": check("  比べた画面の枚数が 20 枚以上(毎こま)", want.count(".png:") >= 20, True)
-
-# suika_flat.sn は suika.sn(果物の並びを番地 1 つに置く作り)を要素ごとの番地へ展開した版。処理系で同じ出力・同じ画面になること
-for _seed, _n in [] if sample_path.NEW else [(1, 4), (2, 10), (3, 14)]:          # suika.sn は signet-ring の見本から意図して外してある(並びを番地 1 つに置く作り)
-    _sp = suika_script(_seed, _n); _r = []
-    for _p in ("suika.sn", "suika_flat.sn"):
-        _d = tempfile.mkdtemp(); _o = emu_dev.run_interp(os.path.join(HERE, _p), _sp, b"", _d); _r.append((_o, emu_dev.png_digest(_d)))
-    check("suika.sn と suika_flat.sn が処理系で同じ出力・同じ全こまの画面(台本 %d, %d 回落とす)" % (_seed, _n), _r[0], _r[1])
 
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails)
 sys.exit(1 if fails else 0)

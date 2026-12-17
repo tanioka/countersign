@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """字句解析器(bench/lex_big.sn の定義部)を使い、String を分解して渡す形(`[~s]`・`[c ~rest]`・`!s`)が
 速い道あり/無しで同じ出力になることを確かめる。固定の例+乱数の文字列+lex_big.sn そのもの。python test_pure_lex.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, sys
 sys.argv_saved = sys.argv
 import importlib.util

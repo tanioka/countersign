@@ -1,4 +1,5 @@
 """spec_tree.py の木の出力の確認。仕様 §1.3 の見本のうち、出す形が仕様と一字違わないことと、読まない形は None(誤った木を出さない)ことを見る。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import spec_tree as T, spec_audit as A
 P = A.PRE.splitlines()
 OK = [("inc ~1 5", "(construct (apply inc ~1) 5)"), ("inc ~1", "(apply inc ~1)"), ("1 + 2 - 3", "(- (+ 1 2) 3)"), ("1 * 2 + 3", "(+ (* 1 2) 3)"), ("1 + 2 * 3", "(+ 1 (* 2 3))"), ("1 < 2 == 3", "(== (< 1 2) 3)"), ("2 ^ 3 ^ 2", "(^ 2 (^ 3 2))"), ("1 + 2 * 3 - 4", "(- (+ 1 (* 2 3)) 4)"), ("1 < 2 < 3 == 4", None), ("inc 3 4", "(construct (apply inc 3) 4)"), ("d 1 2", "(construct (apply d 1) 2)"), ("inc i inc 5", "(apply (compose inc i inc) 5)"),

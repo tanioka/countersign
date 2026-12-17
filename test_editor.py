@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """sign_editor.py の試験: 実行・型検査・打ち切り・盤の保存・守り(Host/Origin/Content-Type)。python3 test_editor.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import http.client, json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8793
@@ -28,7 +29,7 @@ try:
     st, j = req("GET", "/api/ping"); check("ping", st == 200 and j["ok"])
     st, html = req("GET", "/"); check("ページが出る", st == 200 and "ブロックエディタ" in html)
     st, j = req("POST", "/api/run", {"code": "inc : x ? x + 1\n`注釈`\n5 + __\ninc 3\n0x9000000 # 0u41"})
-    check("実行: 値と標準出力", j["results"] == ["5", "4", "150994944"] and j["stdout"] == "A" and j["error"] is None, j)
+    check("実行: 値と標準出力", j["results"] == ["5", "4", "0x9000000"] and j["stdout"] == "A" and j["error"] is None, j)
     st, j = req("POST", "/api/run", {"code": "f : n ?\n\tn > 0 :\n\t\tn > 5 : 3\n\t\t2\n\t0\n(f 7) + (f 1)", "opt": True})
     check("最適化つき(入れ子の条件)", j["results"] == ["5"], j)
     st, j = req("POST", "/api/run", {"code": "inc : x ? x + 1\n5 inc", "strict": True})

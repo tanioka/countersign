@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """標準ライブラリ(std.sn)の試験。Sign の小さな式を書いて本物の処理系で動かし、出力を確かめる。python test_std.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); import sample_path
@@ -133,12 +134,12 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.s
 check("見本 std_demo.sn: 統計を出す", (r.stdout.decode().splitlines()[:6], r.stderr.decode()), (["個数    : 5", "合計    : 24", "平均    : 4", "最小    : -2", "最大    : 10", "中央値  : 5"], ""))
 r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("std_demo.sn")], input=b"", capture_output=True, cwd=HERE, timeout=60)
 check("見本 std_demo.sn: 空の入力", r.stdout.decode().splitlines()[0], "数がありません")
-NEW = sample_path.NEW          # 新しい規則(alpha1 R142): 器は口に前から 1 つずつ取られる。余った要素は、そこまでの答えの後ろに並ぶ
-check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0, 1]" if NEW else "__")
-check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n__" if NEW else "7\n__")
+# alpha1 R142: 器は口に前から 1 つずつ取られる。余った要素は、そこまでの答えの後ろに並ぶ
+check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0, 1]")
+check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n__")
 check("出力: println_int_list", run("seq3 (println_int_list [2 1]) (println_int_list [5]) (println_int_list [0 - 3 10 200 0])")[0].startswith("[2 1]\n[5]\n[-3 10 200 0]\n"), True)
 check("出力: print_int_list は改行なし", run("seq2 (print_int_list [1 2 3]) (print_int_list [4])")[0].startswith("[1 2 3][4]"), True)
-check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list " + ("(1 2 , 3 4)" if NEW else "[[1 2] 3]") + ") (println_int 9)")[0], "9\n__")
+check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list (1 2 , 3 4)) (println_int 9)")[0], "9\n__")
 check("出力: println_int に小数を渡すと何も出さない", run("seq2 (println_int 2.5) (println_int 3)")[0], "3\n__")
 # --- --strict(仕様 R62: 番地と素の数は混ぜられない。STD_W4 の `(0x4 * 1) | 4` が両モードで番地の幅になる)。strict ではファイルの値は捨てるので、出力だけを比べる ---
 for body, w in [("println_int 42", "42"), ("println_int (0 - 305)", "-305"), (f"seq2 (str_put {A} `hello`) (println_mem {A})", "hello"), (f"seq2 (str_hex {A} 255) (println_mem {A})", "ff"),

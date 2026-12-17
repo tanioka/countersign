@@ -3,6 +3,7 @@
  2. 乱数: ループ・分岐・関数の呼び(Sign の関数と、x19〜x25 を壊す補助)・フレームのスロット・罠をもつ関数を乱数で作り、
     小さな実行器で『最適化の前後』に走らせて、返値 x0〜x8・x19〜x28(呼び出し先が保つ約束)・sp・メモリの内容・罠に落ちたかが一致すること。
 (プログラム全体の答えの一致は test_asm.py / test_asm_par.py が、既定で最適化を通した出力で確かめる。)"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_opt, sign_peep
@@ -235,7 +236,7 @@ def helper_regs(text):
     return bad, roots
 for fname, kw in (("fib_bench.sn", dict(par=2)), ("led_blink.sn", dict(real_dev=True)), ("fib_bench.sn", dict())):
     try:
-        t = sign_asm.generate(sign_interp.parse_source(open(os.path.join(HERE, fname), encoding="utf-8").read()), "linux", fname, **kw)
+        t = sign_asm.generate(sign_interp.parse_source(open(sample_path.sample(fname), encoding="utf-8").read()), "linux", fname, **kw)
         bad, roots = helper_regs(t)
         check("補助の約束: %s %s で、呼ばれる補助(%d 個)が x19〜x28 を使わない" % (fname, kw, len(roots)), bad, {})
     except sign_asm.AsmError as e:

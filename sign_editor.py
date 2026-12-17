@@ -22,6 +22,7 @@ import http.server, io, json, os, re, subprocess, sys, threading, webbrowser
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "sign_blocks.html")
 PROJECTS = os.path.join(HERE, "sign_projects")
+OPTION_MS = "layer : 1\ncharset : `utf32`\n"
 SCRATCH = os.path.join(HERE, "sign_scratch.html")           # Scratch 風のブロックでゲームを作るページ(/scratch)
 GAME = os.path.join(PROJECTS, "blocks_game.sn")             # そのページが書き出すゲーム。sign_console.py で動かす
 RUN_TIMEOUT = 10                                  # 秒。これを越えたら実行を打ち切る
@@ -48,9 +49,10 @@ def worker():
             result = {"results": [], "warnings": [], "error": None}
             def go():
                 try:
+                    S.IMPORT_STACK.clear(); S.LAYER_CLI[0] = 1; S.CHARSET[0] = "utf32"          # 盤のプログラムは sign_projects/(layer 1・utf32)にある物として走らせる
+                    if S.STRICT_GATES or S.OPT: res = S.run(code)
+                    else: res, _ = S.run_default(code, os.path.join(PROJECTS, "blocks_run.sn"))          # 既定のモードは sign.py と同じ決め方
                     nodes = S.parse_source(code)
-                    S.IMPORT_STACK.clear()
-                    res = S.run(code)
                     for n, v in zip(nodes, res):
                         d = n[1] if n[0] == "export" else n
                         if d[0] in ("def", "opdef", "importspread"): continue
@@ -65,7 +67,7 @@ def worker():
                 except RecursionError:
                     result["error"] = {"message": "再帰が深すぎます", "line": None, "col": None}
             S.run_with_big_stack(go)
-            result["warnings"] = [f"{k}: {m}" for k, m in S.WARNINGS]
+            result["warnings"] = [f"{k}: {m}" for k, m in S.WARNINGS if req.get("strict") or S.OPT or k in S.DEFAULT_NOTE_KINDS]
             out = result
     except Exception as e:                           # 作業プロセスの内部の失敗は、画面へそのまま返す
         out = {"error": {"message": f"{type(e).__name__}: {e}", "line": None, "col": None}, "results": [], "warnings": []}
@@ -81,6 +83,7 @@ def preview(code, frames):
     with tempfile.TemporaryDirectory() as d:
         game = os.path.join(d, "game.sn")
         with open(game, "w", encoding="utf-8") as f: f.write(code)
+        with open(os.path.join(d, "option.ms"), "w", encoding="utf-8") as f: f.write(OPTION_MS)
         try:
             p = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), game, f"--display=png:{d}/f{{n}}.png:96x96",
                                 "--timer=virtual", f"--frames={frames}"], capture_output=True, text=True, timeout=RUN_TIMEOUT * 2, cwd=HERE)
@@ -113,6 +116,12 @@ def project_path(name):
     return os.path.join(PROJECTS, name.strip() + ".json")
 
 # ------------------------------------------------------------------ サーバー
+def projects_ready():
+    """保存先のフォルダと、その option.ms を用意する(ゲームは番地を計算するので layer 1。仕様 R62。日本語の文字列も書けるように charset は utf32)。あれば触らない"""
+    os.makedirs(PROJECTS, exist_ok=True); p = os.path.join(PROJECTS, "option.ms")
+    if not os.path.exists(p):
+        with open(p, "w", encoding="utf-8") as f: f.write(OPTION_MS)
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "SignEditor/1"
     def log_message(self, *a): pass
@@ -166,7 +175,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, open(SCRATCH, encoding="utf-8").read(), "text/html; charset=utf-8")
         if path == "/api/ping": return self.send(200, {"ok": True})
         if path == "/api/projects":
-            os.makedirs(PROJECTS, exist_ok=True)
+            projects_ready()
             return self.send(200, sorted(f[:-5] for f in os.listdir(PROJECTS) if f.endswith(".json")))
         m = re.match(r"^/api/projects/(.+)$", path)
         if m:
@@ -184,7 +193,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not isinstance(code, str): return self.send(400, {"error": "code が要ります"})
         if self.path == "/api/run": return self.send(200, call_worker("run", {"code": code, "strict": bool(req.get("strict")), "opt": bool(req.get("opt"))}))
         if self.path == "/api/game":
-            os.makedirs(PROJECTS, exist_ok=True)
+            projects_ready()
             tmp = GAME + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f: f.write(code)
             os.replace(tmp, GAME)                                           # 途中の書きかけをゲーム機が読まないように
@@ -202,7 +211,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not p: return self.send(400, {"error": "名前に使えない字があります(日本語・英数・- _ 空白、40 字まで)"})
         try: req = self.body_json()
         except Exception as e: return self.send(400, {"error": str(e)})
-        os.makedirs(PROJECTS, exist_ok=True)
+        projects_ready()
         with open(p, "w", encoding="utf-8") as f: json.dump(req, f, ensure_ascii=False)
         self.send(200, {"ok": True})
 

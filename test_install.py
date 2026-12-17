@@ -3,6 +3,7 @@
   1. install_manifest.txt が、sign.py から import と _tool(...) をたどった物(コンパイラ sign_asm 系を除く)と一致する
   2. install.sh で別の場所に入れて動く・もう一度入れても動く・消せる・他人のフォルダは消さない
   3. install.ps1 は Windows でないと動かせないので、ここでは中身の取り決め(マニフェストを読む・UTF-8・消す前の目印)だけ見る"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, re, subprocess, sys, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 bad = 0

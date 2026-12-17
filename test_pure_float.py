@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """速い道(run_pure)を小数・小数の混ざる List に広げた分の試験。速い道あり(既定)と無し(SIGN_NO_PURE=1)で、
 同じ入力が同じ出力になることを、端の値(0 で割る・1.0/0.0 の witness・整数と小数の混在・輪の途中で小数に変わる・-0.0 など)で確かめる。python test_pure_float.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 bad = 0

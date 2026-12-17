@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """音の装置(sign_audio.py)の試験。実際には鳴らさない: fake、偽の winsound(Windows の代役)、偽の再生コマンド(Linux の代役)で確かめる。python test_audio.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import io, os, subprocess, sys, tempfile, time, wave
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_audio as A
@@ -12,9 +13,9 @@ def check(name, got, want):
 
 ROOT = tempfile.mkdtemp()
 import shutil
-shutil.copy(os.path.join(HERE, "chime.wav"), os.path.join(ROOT, "chime.wav"))
+shutil.copy(os.path.join(HERE, "samples", "chime.wav"), os.path.join(ROOT, "chime.wav"))
 open(os.path.join(ROOT, "notwav.wav"), "wb").write(b"hello world, not a wav")
-os.mkdir(os.path.join(ROOT, "sub")); shutil.copy(os.path.join(HERE, "chime.wav"), os.path.join(ROOT, "sub", "c2.wav"))
+os.mkdir(os.path.join(ROOT, "sub")); shutil.copy(os.path.join(HERE, "samples", "chime.wav"), os.path.join(ROOT, "sub", "c2.wav"))
 NAME = 0x600000
 def dev(be=None, root=ROOT):
     d = A.Sound(backend=be or A.FakeBackend(quiet=True), root=root); d.mem = {}; return d
@@ -66,7 +67,7 @@ put(d, ""); check("PLAY: 名前の長さ 0 は -22", go(d, 1), -22)
 d3 = dev(); d3.write(A.PATH, 0x700000); d3.write(A.PLEN, 3); check("PLAY: 名前のバッファが未書き込みは -22", go(d3, 1), -22)
 put(d, "x" * 2000); check("PLAY: 名前が長すぎる(1024 超)は -22", go(d, 1), -22)
 put(d, "日本語.wav"); check("PLAY: 日本語の名前(UTF-8)も見つかれば鳴る/無ければ -2", go(d, 1), -2)
-shutil.copy(os.path.join(HERE, "chime.wav"), os.path.join(ROOT, "日本語.wav")); check("PLAY: 日本語の名前のファイル", (go(d, 1), be.log[-1]), (0, "play 日本語.wav"))
+shutil.copy(os.path.join(HERE, "samples", "chime.wav"), os.path.join(ROOT, "日本語.wav")); check("PLAY: 日本語の名前のファイル", (go(d, 1), be.log[-1]), (0, "play 日本語.wav"))
 
 # --- Windows の代役(偽の winsound) ---
 class FakeWinsound:
@@ -189,7 +190,7 @@ check("知らないバックエンド名はエラー", ok, True)
 
 # --- Sign から ---
 def sign(*flags):
-    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "sound_demo.sn"), *flags], capture_output=True, timeout=60, cwd=HERE)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("sound_demo.sn"), *flags], capture_output=True, timeout=60, cwd=os.path.join(HERE, "samples"))
     return r.stderr.decode().splitlines()
 check("sound_demo.sn: chime.wav のあと ド・ミ・ソ・ド", sign("--sound=fake"), ["[sound] play chime.wav", "[sound] tone 262Hz 300ms", "[sound] tone 330Hz 300ms", "[sound] tone 392Hz 300ms", "[sound] tone 523Hz 600ms"])
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)

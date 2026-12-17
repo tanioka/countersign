@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """sign_plan.py(並列実行のプラン)の試験。小さな Sign の式を書いて、プランの判定を確かめる。python test_plan.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import glob, json, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 sys.setrecursionlimit(20000)
-import sign_plan as SP, sample_path
+import sign_plan as SP
 
 bad = 0
 def check(name, got, want):
@@ -81,7 +82,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "sign_plan.py")], capture
 check("引数なしは使い方を出して 2 で終わる", r.returncode, 2)
 # --- すべての見本で落ちない ---
 fails = []
-for f in sorted(glob.glob(os.path.join(HERE, "*.sn"))):
+for f in sorted(glob.glob(os.path.join(HERE, "samples", "**", "*.sn"), recursive=True)):
     try: SP.Planner(SP.load(f)).analyse()
     except Exception as e: fails.append((os.path.basename(f), type(e).__name__, str(e)[:80]))
 check("ディレクトリの *.sn をすべて解析できる(落ちない)", fails, [])

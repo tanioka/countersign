@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """GPIO 装置(sign_gpio.py)の試験。本物のピンは使わず fake バックエンドで確かめる。python test_gpio.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_gpio as G
@@ -65,7 +66,7 @@ check("fake:quiet は出さない", (out, err), ("1", ""))
 out, err = sign(f"@{B + 4 * 3}")
 check("--gpio なしでは装置が無い(未書き込みの番地なので __)", err, "")
 # ゲーム機から(led_gpio.sn。仮想時計で 140 こま = 約 2.2 秒 → 500 ミリ秒ごとに反転)
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), os.path.join(HERE, "led_gpio.sn"), "--display=null", "--gpio=fake", "--timer=virtual", "--frames=140"], capture_output=True, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), sample_path.sample("led_gpio.sn"), "--display=null", "--gpio=fake", "--timer=virtual", "--frames=140"], capture_output=True, timeout=60)
 lines = r.stderr.decode().splitlines()
 check("led_gpio.sn: 初めに消灯、そのあと 500 ミリ秒ごとに 1,0,1,0", lines, ["[gpio] 17 = 0", "[gpio] 17 = 1", "[gpio] 17 = 0", "[gpio] 17 = 1", "[gpio] 17 = 0"])
 
@@ -95,15 +96,15 @@ d.release()
 check("PWM: release で周波数の設定も消える", d.read(G.FREQ_OFF + 4 * 8), 1000)
 out, err = sign(f"a : {B + 0x300 + 4 * 17} # 500\nb : {B + 0x200 + 4 * 17} # 500\n@{B + 0x200 + 4 * 17}", "--gpio=fake")
 check("Sign から: 17 番に 50% の PWM(500Hz)", (out, err), ("500", "[gpio] 17 pwm 50% 500Hz"))
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), os.path.join(HERE, "led_pwm.sn"), "--display=null", "--gpio=fake", "--timer=virtual", "--frames=70"], capture_output=True, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), sample_path.sample("led_pwm.sn"), "--display=null", "--gpio=fake", "--timer=virtual", "--frames=70"], capture_output=True, timeout=60)
 lines = r.stderr.decode().splitlines()
 check("led_pwm.sn: 0 から 2% ずつ上がっていく(20 ミリ秒ごと)", lines[:4], ["[gpio] 17 pwm 0% 1000Hz", "[gpio] 17 pwm 2% 1000Hz", "[gpio] 17 pwm 4% 1000Hz", "[gpio] 17 pwm 6% 1000Hz"])
 # --- 装置を用意できないとき(名前の違うバックエンド・入っていない部品): トレースバックで落ちず、理由を知らせて終わる ---
 for flag in ("--gpio=zzz", "--i2c=zzz", "--spi=zzz"):
-    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "echo.sn"), flag], input=b"", capture_output=True, timeout=60)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("echo.sn"), flag], input=b"", capture_output=True, timeout=60)
     e = r.stderr.decode()
     check(f"{flag}: 理由を知らせて終わる(終了コード 1・トレースバックなし)", (r.returncode, "Traceback" in e, "エラー: 装置を用意できません" in e), (1, False, True))
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), os.path.join(HERE, "led_gpio.sn"), "--display=null", "--gpio=zzz"], capture_output=True, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), sample_path.sample("led_gpio.sn"), "--display=null", "--gpio=zzz"], capture_output=True, timeout=60)
 e = r.stderr.decode()
 check("sign_console.py --gpio=zzz: 理由を知らせて終わる(終了コード 1・トレースバックなし)", (r.returncode, "Traceback" in e, "エラー: 装置を用意できません" in e), (1, False, True))
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)
