@@ -97,6 +97,15 @@ SHARE = [True]      # 枝をまたぐ共通部分式(sign_fuse.share_exprs)。--
 FUSE = [True]       # 融合変換(sign_fuse.py)。--no-fuse で切る
 LINT = [True]       # 生成した asm の置き場の寿命の検査(sign_lint.py)。--no-lint で切る。違反は警告にとどめ、生成は止めない
 LAST_LINT = []      # 直近の generate の違反の一覧
+DEF_LAYER = {}      # 取り込んだ定義の名前 → それを書いたファイルの layer(本体のファイルと違う物があれば LAYER_MIX)
+LAYER_MIX = [False]
+L4_HELP = "layer 4(option.ms の無い置き場)のファイルに書いた番地の計算・順序の比べは `!_` です(R62)。番地を計算するファイルの置き場には、option.ms に `layer : 1` と書きます"
+def layer4(name):
+    """関数 name の本体は layer 4 か。取り込んだファイルと本体のファイルで layer が違うプログラムでは、定義を書いたファイルの layer で決める。
+    本体を呼ぶ所へ書き開くと、どちらのファイルの計算か分からなくなるので、layer 4 の側に番地の計算が残れば、`!_` と決めず名指しで断る"""
+    if not LAYER_MIX[0]: return LAYER[0] == 4
+    if DEF_LAYER.get(name.split("$")[0], LAYER[0]) == 4: raise AsmError(L4_HELP)
+    return False
 LAYER = [None]      # 書いたファイルの layer(R62。--strict の値の読みの時だけ決める。L4 は番地を作る射を持たない)
 VIA_SIR = [False]                                          # --via-sir: SIR を通す別の道(既定は通さない)
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
@@ -2128,9 +2137,9 @@ class FnGen:
         if "M" in (al, ar):
             raise AsmError("番地と数の両方が来うる項に `%s` を当てる形はまだ出せません(R62: 番地と数で答えが変わります)" % op)
         done, unit = self.prog.label(), self.prog.label()
-        ok = LAYER[0] != 4 and ((al == ar == "A" and op in ("+", "-", "/", "%", "&&", "||", ";;")) or (al == "A" and ar == "I" and op in ("*", "<<")))
+        l4_ = layer4(self.name); ok = not l4_ and ((al == ar == "A" and op in ("+", "-", "/", "%", "&&", "||", ";;")) or (al == "A" and ar == "I" and op in ("*", "<<")))
         if not ok:
-            self.niche("x0"); self.emit("b %s" % done, "R62: %s" % ("layer 4 は番地を作る射を持たない" if LAYER[0] == 4 else "番地の域に射が無い・番地と数の混ぜは `!_`"))
+            self.niche("x0"); self.emit("b %s" % done, "R62: %s" % ("layer 4 は番地を作る射を持たない" if l4_ else "番地の域に射が無い・番地と数の混ぜは `!_`"))
             self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
         if self.mu(l) or self.mu(r):
             self.niche()
@@ -5323,7 +5332,7 @@ class FnGen:
                 adoms = ["I"] * len(adoms)
             if "M" in adoms: raise AsmError("番地と数の両方が来うる項の比べはまだ出せません(R62)")
             if "A" in adoms:                                   # R62: 番地と数の比べは混ぜで `!_`。layer 4 は番地の順序も `!_`。番地どうしは符号なし
-                bad = any(adoms[i_] != adoms[i_ + 1] for i_ in range(len(ops))) or (LAYER[0] == 4 and any(o_ not in ("=", "==", "!=", "!==") for o_ in ops))
+                bad = any(adoms[i_] != adoms[i_ + 1] for i_ in range(len(ops))) or (any(o_ not in ("=", "==", "!=", "!==") for o_ in ops) and layer4(self.name))
                 if bad:
                     for o_ in operands: self.gen(o_)          # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                     if false_label is not None: self.emit("b %s" % false_label, "R62: 番地と数の比べ・layer 4 の番地の順序は `!_`"); return
@@ -5500,7 +5509,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         if p[:1] == ("id",) and len(p) == 2 and not any(x[0] == "def" and x[1] == p[1] for x in nodes):
             p = ("lit", p[1] + ".sn")                  # 名前のパッケージ `tools@~`(【実装だけ】N36): 取り込む側のファイルの隣の `名前.sn`(処理系と同じ)
         if not (p[0] == "lit" and isinstance(p[1], str)): raise AsmError("取り込むファイル名が字面でない形はまだ出せません")
-        full = os.path.abspath(os.path.join(base, p[1]))
+        full = sign_interp.import_path(base, p[1])
         if full in stack: raise AsmError("import が循環しています: %s" % p[1])
         if full in seen: continue
         if not os.path.exists(full): raise AsmError("取り込むファイル `%s` が見つかりません" % p[1])
@@ -5512,6 +5521,9 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
         sub = hide_private(sub, p[1], full)
+        if LAYER[0] is not None or sign_interp.STRICT_GATES:
+            for x in sub:
+                if x[0] == "def" and isinstance(x[1], str): DEF_LAYER.setdefault(x[1], sign_interp.file_layer(full))
         bad = [x for x in sub if x[0] != "def"]
         if bad: raise AsmError("%s: 取り込むファイルの最上位に式があります(取り込み時の副作用はまだ出せません)" % p[1])
         out.extend(sub)
@@ -5532,6 +5544,24 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
 
 
 _PRIV = [0]
+
+def l4_written(nodes):
+    """layer 4 の本体のファイルに、番地の字面を使った計算・順序の比べが書いてあるか(字面の名前も。定義の畳みは関数の中でないので、先に見る)"""
+    nd_ = [n[1] if n[0] == "export" else n for n in nodes]; vals = {n[1]: n[2] for n in nd_ if n[0] == "def" and isinstance(n[1], str) and n[2][:1] != ("lam",)}
+    def addr(x, busy=()):
+        while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return len(x) > 2 and x[2] == "Address"
+        if x[0] == "id": return x[1] in vals and x[1] not in busy and addr(vals[x[1]], busy + (x[1],))
+        return x[0] == "bin" and x[1] in ("+", "-", "*", "<<", "/", "%", "|", "&") and (addr(x[2], busy) or addr(x[3], busy))
+    def walk(x):
+        if isinstance(x, (list, tuple)):
+            if x and x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (addr(x[2]) or addr(x[3])): return True
+            if x and x[0] == "cmp" and any(o in ("<", "<=", ">", ">=") for o in x[2]) and any(addr(y) for y in x[1]): return True
+            return any(walk(y) for y in x)
+        return False
+    return walk(nd_)
+
 
 def hide_private(sub, shown, full):
     """取り込んだファイルに公開の印 `#` の定義があれば、撒かれるのは公開の名前だけ(処理系の import: env.exports。execution_model.md §2)。
@@ -7838,7 +7868,7 @@ class Program:
             if "A" not in (tx, ty):
                 v = x + y if n[1] == "+" else x - y if n[1] == "-" else x * y
                 return (v, "I") if abs(v) <= INT_MAX else "unit"
-            if LAYER[0] == 4: return "unit"
+            if LAYER[0] == 4 and not LAYER_MIX[0]: return "unit"
             if tx == ty == "A" and n[1] in ("+", "-"): v = x + y if n[1] == "+" else x - y
             elif tx == "A" and ty == "I" and n[1] == "*": v = x * y
             else: return "unit"
@@ -18917,10 +18947,13 @@ def main(argv):
         nodes_ = inline_struct_fields(nodes_)                 # 欄に呼びを持つ構造体を欄の名前で引くだけの形は、引いた所へ欄の式を置く
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
+        DEF_LAYER.clear(); LAYER_MIX[0] = False; own_ = nodes_
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None
         except Exception: lay_ = None
         LAYER[0] = lay_
+        LAYER_MIX[0] = lay_ is not None and any((l_ == 4) != (lay_ == 4) for l_ in DEF_LAYER.values())
+        if LAYER_MIX[0] and lay_ == 4 and l4_written(own_): raise AsmError(L4_HELP)
         def lower_all_(ns_):
             if NEST_INLINE[0]:
                 for _ in range(8):                             # 書き開いた本体の中の呼びも書き開く(相互の呼びがあっても 8 段まで)
@@ -18928,7 +18961,7 @@ def main(argv):
                     if nx_ is ns_: break
                     ns_ = nx_
             ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
-            ns_ = pre_lower(ns_, lay_)
+            ns_ = pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)
             ns_ = key_lower(ns_)
             ns_ = struct_lower(ns_, True)                      # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
             return strict_lower(ns_)                           # 既定のモードも、値の読みは --strict と同じ(R26・V3 ほか。2026-11-29 既定も仕様に揃える)

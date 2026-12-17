@@ -288,12 +288,12 @@ chk : z ?
   const SPLIB = `pcol : ch ?
 ${PALCH.split("").map((c, i) => `\tch = 0u${c.charCodeAt(0).toString(16).toUpperCase()} : 0x${PAL16[i].slice(1).toUpperCase()}`).join("\n")}
 	0 - 1
-ldrow : base w r s i ?
+ldrow : base w r i [~s] ?
 	i >= ||s|| : 0
-	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' i))) | 0) (ldrow base w r s (i + 1))
-ldart : base w h rows r ?
+	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
+ldart : base w h r [~rows] ?
 	r >= h : 0
-	seq2 (ldrow base w r (rows ' r) 0) (ldart base w h rows (r + 1))
+	seq2 (ldrow base w r 0 (rows ' (r))) (ldart base w h (r + 1) rows)
 ovl : a aw b bw ?
 	((a < (b + bw)) & (b < (a + aw))) : 1
 	(1 < 0)
@@ -713,7 +713,7 @@ ovl : a aw b bw ?
       sprites.forEach((s, i) => s.costumes.forEach((rows, c) => {
         const cb = lay[i].base + 4 * s.w * s.h * c;
         arts.push(`ART${i + 1}_${c + 1} : [${rows.map(r => "`" + r + "`").join(" , ")}]`);
-        loads.push(`(ldart 4x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} ART${i + 1}_${c + 1} 0)`);
+        loads.push(`(ldart 4x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} 0 ART${i + 1}_${c + 1})`);
       }));
       sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (4x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
       return "`スプライトの絵(. は透明、a〜p は 16 色)と状態`\n" + consts.join("\n") + "\n\n" + SPLIB + "\n" + arts.join("\n") + "\n\n"

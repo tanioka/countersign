@@ -76,3 +76,11 @@ claude.ai の文書（2026-11-30 に書き出し）を Markdown にしたもの�
 
 - [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) — 仕様（documents/・alpha1）
 - [tanioka/countersign](https://github.com/tanioka/countersign) — 別系統の実装と Lean の証明
+
+## std.sn と layer
+
+- 【仕様】番地の計算(`0x… + 0x…` など)を書けるのは layer 0〜3 のファイルだけ。`option.ms` に `layer` の無い置き場のファイルは layer 4 で、番地の計算の答えは `!_`(alpha1 R62)。装置を自分で動かすプログラムの置き場には、`option.ms` に `layer : 1` と書く。
+- 【実装】`std.sn` は実装の物なので、置き場に依らず layer 1 と読む。隣に `std.sn` が無ければ、処理系に付いている物を読む。だから `option.ms` を書かなくても `print_int` などは動く。
+- 【実装】コマンド行の `--layer N`(`--layer=N`)は、option.ms より先に効く(`--charset` と同じ)。`std.sn` には効かない。
+- 【実装】既定のモードでも、layer 4 で番地を計算した所を警告する(address-layer4。名前は仮)。コンパイラは、layer の違うファイルを取り込んだプログラムの layer 4 の側に番地の計算があれば、`!_` とせずに断り、option.ms の書き方を言う。
+- 試験: `test_std_layer.py`。

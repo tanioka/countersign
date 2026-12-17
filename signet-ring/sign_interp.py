@@ -199,10 +199,28 @@ WARNINGS = []                                  # 警告(--strict): (種類, 文�
 LEFTOVERS = [0]                                # 余ったラムダを見つけた回数(R59: `$[…]` の中で増えたら G20)
 CURFILE = [None]                               # 今走らせている行のファイル(R62 の layer を引く)
 LAYER_CACHE = {}
+LAYER_CLI = [None]                             # コマンド行の --layer N
+STD_SN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "std.sn")      # 処理系に付いている標準ライブラリ
+STD_HEAD = "`std.sn — Sign の標準ライブラリ"
+def is_std(path):
+    """処理系の標準ライブラリ std.sn(利用者の隣に置いた写しも)か。1 行目の見出しで見分ける"""
+    if os.path.basename(path) != "std.sn": return False
+    if path not in STD_SEEN:
+        try:
+            with open(path, encoding="utf-8") as fh: STD_SEEN[path] = fh.readline().startswith(STD_HEAD)
+        except (OSError, UnicodeDecodeError): return False
+    return STD_SEEN[path]
+STD_SEEN = {}
+def import_path(base, path):
+    """取り込むファイルの場所。取り込む側の隣に無い `std.sn` は、処理系に付いている物【実装】"""
+    full = os.path.abspath(os.path.join(base, path))
+    return STD_SN if path == "std.sn" and not os.path.exists(full) and os.path.exists(STD_SN) else full
 def file_layer(path):
     """R62(45b35de): 書いたファイルの layer。ファイルの置き場から親へ option.ms を探し、いちばん近い `layer : N` を使う(`inherit : false` の所で止める)。
     どこにも無ければ L4。ファイルの無いソース(試験の文字列ほか)は layer を決めず、0〜3 と同じに読む(実装の決め)"""
     if not path: return None
+    if is_std(os.path.abspath(path)): return 1                                  # std.sn は実装の物で、番地の計算を受け持つ層【実装】。置き場の option.ms に依らない
+    if LAYER_CLI[0] is not None: return LAYER_CLI[0]                            # コマンド行の --layer(実装の決め: --charset と同じく option.ms より先に効く)
     d = os.path.dirname(os.path.abspath(path))
     if d in LAYER_CACHE: return LAYER_CACHE[d]
     lay, cur = 4, d
@@ -305,7 +323,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
@@ -6504,7 +6522,7 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
     if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `foo @ Foo@`・持つ `lib : Foo@` は設計者の experimental でも今は止める形)")
     importer = IMPORT_STACK[-1] if IMPORT_STACK else ""
     base = os.path.dirname(importer) if importer else os.getcwd()
-    full = os.path.abspath(os.path.join(base, path))
+    full = import_path(base, path)
     if full not in MODULES:
         if full in IMPORT_STACK: raise SignError(f"import が循環しています: {path}")
         if not os.path.exists(full):           # 失敗した import: 名前は定義されず、未定義 → __ に収束する
@@ -7473,11 +7491,22 @@ def _cli():                                       # コマンド行の入口(`py
     for _a in [a for a in sys.argv if a.startswith("--charset=")]:
         CHARSET[0] = "utf32" if _a[10:] == "utf32" else "ascii"; CHARSET_CLI[0] = CHARSET[0]
         if "--asm" not in sys.argv: sys.argv.remove(_a)           # --asm の組み立ては自分で読む
+    for _a in [x for x in sys.argv if x == "--layer" or x.startswith("--layer=")]:      # `--layer N`・`--layer=N`(R62 の番地の規則と、Vector の検査)
+        i = sys.argv.index(_a); v_ = _a[8:] if "=" in _a else (sys.argv[i + 1] if i + 1 < len(sys.argv) else "")
+        if v_ not in ("0", "1", "2", "3", "4"): print("エラー: --layer は 0〜4 です(--layer 1 など)", file=sys.stderr); sys.exit(1)
+        LAYER = LAYER_CLI[0] = int(v_); del sys.argv[i:i + (1 if "=" in _a else 2)]
     for stream in (sys.stdout, sys.stderr):             # 端末の文字コードで表せない文字があっても落ちない
         try: stream.reconfigure(errors="replace")
         except Exception: pass
     if "--version" in sys.argv:
-        print("Sign (sign_interp.py) " + VERSION); return
+        print("Sign (sign_interp.py) " + VERSION)
+        import hashlib as _hashlib, os as _os               # (os を直に import すると、この関数の os が局所名になって他の所が壊れる)版の食い違いを見つけるための印(各ファイルの md5 の先頭 8 文字)
+        here = _os.path.dirname(_os.path.abspath(__file__))
+        for name in ("sign_interp.py", "sign_gfx.py", "sign_asm.py", "std.sn"):
+            try:
+                with open(_os.path.join(here, name), "rb") as fh: print(f"  {name}: {_hashlib.md5(fh.read()).hexdigest()[:8]}")
+            except OSError: pass
+        return
     if "--check" in sys.argv:                           # 実行せずに整合性を静的に検査して知らせる(sign_check.py。使い方は `python sign.py --check file.sn [--json] [--werror] [--no-hint] [--unused]`)
         sys.argv.remove("--check")
         sign_check = _tool("sign_check")
@@ -7485,7 +7514,12 @@ def _cli():                                       # コマンド行の入口(`py
     if "--asm" in sys.argv:                             # 実行せずに AArch64 のアセンブリを書き出す【拡張】(sign_asm.py。整数と関数だけ。出せない形は理由を言って終わる)
         sys.argv.remove("--asm")
         sign_asm = _tool("sign_asm")
+        _tool("sign_interp").LAYER_CLI[0] = LAYER_CLI[0]         # `python sign_interp.py` で走ると、組み立てが読む sign_interp は別の写し
         sys.exit(sign_asm.main(sys.argv[1:]))
+    if "--emit-st" in sys.argv:                         # `#` の公開定義のうちデータだけを `.st` に書き出す【拡張】(sign_st.py。関数の署名はまだ)
+        sys.argv.remove("--emit-st")
+        sign_st = _tool("sign_st")
+        sys.exit(sign_st.main(sys.argv[1:]))
     if "--forth" in sys.argv:                           # 実行せずに構文木を後置(Forth の読みの形)で書き出す【拡張】(sign_forth.py。構文だけで意味は写さない)
         sys.argv.remove("--forth")
         sign_forth = _tool("sign_forth")
@@ -7498,8 +7532,6 @@ def _cli():                                       # コマンド行の入口(`py
         sys.argv.remove("--sexp")
         sign_sexp = _tool("sign_sexp")
         sys.exit(sign_sexp.main(sys.argv[1:]))
-    if "--layer" in sys.argv:
-        i = sys.argv.index("--layer"); LAYER = int(sys.argv[i + 1]); del sys.argv[i:i + 2]
     if "--strict" in sys.argv:
         STRICT_GATES = True; sys.argv.remove("--strict")
     if "--opt" in sys.argv:
@@ -7571,7 +7603,7 @@ def _cli():                                       # コマンド行の入口(`py
         for x in [x for x in sys.argv if x.startswith("--input=")]: sys.argv.remove(x)
         inp = sign_gfx.Input(timer, script)                                    # 入力装置(0x9300000)
         DEVICES.append(inp)
-        if disp is not None: disp.on_event = inp.push              # window の本物の入力を行列へ
+        if disp is not None: disp.on_event = inp.push; inp.display = disp              # window の本物の入力を行列へ
     status = []
     def report(e):
         loc = getattr(e, "loc", None)

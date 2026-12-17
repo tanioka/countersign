@@ -23,7 +23,7 @@ Sign のプログラムは、番地への書き込み `#` と読み出し `@` �
     CMD 5 RECT    (X,Y) から 幅 ARG0 高さ ARG1 を COLOR で塗る
     CMD 6 BLIT    スプライト。番地 SRC に置いた 幅 ARG0 × 高さ ARG1 の絵(1 画素 1 語、0xRRGGBB、行を上から・左から並べる)を (X,Y) に描く
     base + 0x28  SRC     RW  BLIT の絵の先頭の番地(インタープリタのメモリ)
-    base + 0x2C  TRANS   RW  透明にする色(この色の画素は描かない。未設定か負なら無し)。未書き込みの語・負の語・Int でない語は、いつも透明
+    base + 0x2C  TRANS   RW  透明にする色(この色の画素は描かない。未設定か負なら無し)。未書き込みの語・負の語(32 ビットの語に入れた負を符号なしで読んだ 0x80000000 以上も)・Int でない語は、いつも透明
     base + 0x30  SCALE   RW  拡大(整数、既定 1。1 画素を SCALE×SCALE の四角で描く)
     base + 0x34  FLIP    RW  向き。ビット 0 で左右、ビット 1 で上下を反転(既定 0)。ビット 2(値 4)は「型抜き」:
                          0 でない語を、語の色ではなく COLOR で描く(0・負・未書き込みは透明)。文字(font.sn)がこれで描く
@@ -57,9 +57,9 @@ Sign のプログラムは、番地への書き込み `#` と読み出し `@` �
             行列へ入れる。例 100:kd:a,150:ku:a,200:mm:10:5,300:md:1:10:5,400:close  (キーは文字か数)
 
 バックエンド: png:ファイル名({n} があれば PRESENT の番号を入れる) / ascii(端末に明るさで出す) /
-  window[:倍率](tkinter のウィンドウ。PRESENT で更新し、プログラムが終わっても閉じるまで残す) / null。
+  window[:倍率](tkinter のウィンドウ。PRESENT で更新する。入力装置を読まないプログラムは、終わっても閉じるまで残し、読むプログラム(ゲームなど)は、終わると窓も閉じる) / null。
 """
-import struct, sys, zlib
+import os, struct, sys, zlib
 from array import array
 from sign_mem import DevMem
 
@@ -166,7 +166,7 @@ class Display(DevMem):
             for col in range(w):
                 sx = w - 1 - col if flip & 1 else col
                 v = mem.get(src + 4 * (sr * w + sx))
-                if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v == trans: continue
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v >= 0x80000000 or v == trans: continue      # 32 ビットの語に入れた -1 を符号なしで読むと 0xFFFFFFFF。負と同じに透明
                 if flip & 4:
                     if v == 0: continue
                     v = r.get(R_COLOR, 0)
@@ -216,8 +216,12 @@ class Display(DevMem):
                 self.win.update(open=False); root.destroy()
             root.protocol("WM_DELETE_WINDOW", closed)
             self.bind_input(root, scale)
+            self.take_focus(root)
         win = self.win
         if not win["open"]: return                          # 閉じられた後の PRESENT は捨てる
+        if os.environ.get("SIGN_KEYDEBUG"):
+            self.dbg_n = getattr(self, "dbg_n", 0) + 1
+            if self.dbg_n <= 60 or self.dbg_n % 60 == 0: print(f"画面更新の呼び出し {self.dbg_n} 回目: 変わった行 {len(self.dirty)}", file=sys.stderr)
         if self.dirty:                                      # 変わった行だけ Tk へ送る
             hx, w = self.hexc, self.w
             for y in sorted(self.dirty):
@@ -228,6 +232,15 @@ class Display(DevMem):
         try: win["root"].update()
         except win["tk"].TclError: win["open"] = False
 
+    def take_focus(self, root):
+        """窓を前に出してキーボードの焦点を取る。取らないと、キーはこの窓でなく、起動した端末へ行って、入力が利かない
+        (macOS・Windows では、別の窓から起動した窓は焦点を持たずに開くことがある)。窓をクリックしても焦点が移る。"""
+        try:
+            root.lift(); root.attributes("-topmost", True); root.update()
+            root.attributes("-topmost", False); root.focus_force()
+        except Exception: pass
+        root.bind("<Button-1>", lambda e: root.focus_force(), add="+")
+
     TK_KEYS = {"Left": 0x1C, "Right": 0x1D, "Up": 0x1E, "Down": 0x1F, "Escape": 27, "Return": 13,
                "BackSpace": 8, "Tab": 9, "space": 32}
 
@@ -237,6 +250,7 @@ class Display(DevMem):
             return ord(e.char) if e.char and ord(e.char[0]) < 128 else 0
         def ev(kind):
             def f(e):
+                if os.environ.get("SIGN_KEYDEBUG") and kind in (1, 2, 4): print(f"入力の届き方: 種類 {kind} キー {e.keysym!r} → 符号 {code(e) if kind in (1, 2) else e.num}", file=sys.stderr)
                 if not self.on_event: return
                 if kind in (1, 2):
                     c = code(e)
@@ -246,6 +260,7 @@ class Display(DevMem):
             return f
         root.bind("<KeyPress>", ev(1)); root.bind("<KeyRelease>", ev(2)); root.bind("<Motion>", ev(3))
         root.bind("<ButtonPress>", ev(4)); root.bind("<ButtonRelease>", ev(5))
+        root.bind("<Button-1>", ev(4), add="+")   # take_focus が <Button-1> を結んでいると、Tk はより細かい指定の方だけを呼び、<ButtonPress> へは左ボタンが届かない。左ボタンはここで受ける
 
     def pump(self):
         w = self.win
@@ -254,9 +269,11 @@ class Display(DevMem):
             except w["tk"].TclError: w["open"] = False
 
     def finish(self):
-        """プログラムが終わったとき。window は、利用者が閉じるまで残す。"""
+        """プログラムが終わったとき。入力を読まないプログラムの window は、利用者が閉じるまで残す。入力を読むもの(ゲームなど)は閉じる。"""
         w = self.win
-        if w and w["open"]:
+        stay = bool(w and w["open"] and not getattr(self, "reads_input", False))   # 入力を読むプログラム(ゲームなど)は、終わったら窓も閉じる
+        if os.environ.get("SIGN_KEYDEBUG"): print(f"プログラムが終わりました(窓は {'開いたまま' if stay else '閉じます'})", file=sys.stderr)
+        if stay:
             try: w["root"].mainloop()
             except w["tk"].TclError: pass
         self.release()
@@ -326,6 +343,7 @@ class Input:
     def __init__(self, timer=None, script="", base=INPUT_BASE):
         self.base, self.size, self.timer = base, 0x100 + 4 * 256, timer
         self.q, self.keys, self.mx, self.my, self.btn = [], set(), 0, 0, 0
+        self.display = None                                  # main が Display を結ぶ(入力を読んだかを知らせる)
         self.script = sorted(self.parse_script(script), key=lambda e: e[0])
 
     @staticmethod
@@ -343,11 +361,13 @@ class Input:
         return out
 
     def push(self, kind, code, x, y):
+        if os.environ.get("SIGN_KEYDEBUG") and kind in (KD, KU, MD): print(f"入力装置が受け取った: 種類 {kind} 符号 {code}(行列の長さ {len(self.q) + 1})", file=sys.stderr)
         if kind == KD: self.keys.add(code)
         elif kind == KU: self.keys.discard(code)
         elif kind == MM: self.mx, self.my = x, y
         elif kind == MD: self.btn |= 1 << (code - 1); self.mx, self.my = x, y
         elif kind == MU: self.btn &= ~(1 << (code - 1)); self.mx, self.my = x, y
+        if kind == MM and self.q and self.q[-1][0] == MM: self.q.pop()      # 動きだけが続くときは最後の 1 つにまとめる(クリックなどが押し出されない)
         self.q.append((kind, code, x, y))
         del self.q[:-256]
 
@@ -358,8 +378,11 @@ class Input:
 
     def read(self, off):
         self.poll()
+        if self.display is not None and off == 0x00: self.display.reads_input = True   # 入力を読むプログラムは、終わるとき窓も閉じる
         head = self.q[0] if self.q else (0, 0, 0, 0)
-        if off == 0x00: return len(self.q)
+        if off == 0x00:
+            if self.q and os.environ.get("SIGN_KEYDEBUG"): print(f"プログラムが行列を見た: 長さ {len(self.q)}", file=sys.stderr)
+            return len(self.q)
         if off in (0x04, 0x08, 0x0C, 0x10): return head[(off - 0x04) // 4]
         if off == 0x20: return self.mx
         if off == 0x24: return self.my
