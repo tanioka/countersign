@@ -282,5 +282,7 @@ def main_():                                                  # CLI と同じ大
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"
+        if os.environ.get("DT_JSON"):                           # 根の cross/(両方の処理系の照合)が読む形
+            import json; print(json.dumps([k, si, di, sa, flag.strip()], ensure_ascii=False), flush=True); continue
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")
 S.run_with_big_stack(main_)
