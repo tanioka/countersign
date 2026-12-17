@@ -36,13 +36,13 @@ jobs:
 
   # 根の試験を signet-ring の処理系に重ねて走らせる(signet-ring を土台にする切り替えの準備)。走らせる試験は cross/overlay_tests.txt
   overlay:
-    name: overlay ${{ matrix.part }}/5
+    name: overlay ${{ matrix.part }}/8
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4]
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,4 +50,4 @@ jobs:
           python-version: "3.13"
       - name: AArch64 のリンカ(ld.lld)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
-      - run: python3 -u cross/overlay.py --part=${{ matrix.part }}/5
+      - run: python3 -u cross/overlay.py --part=${{ matrix.part }}/8 --jobs=1          # 実時間を測る試験があるので、並べて走らせない
