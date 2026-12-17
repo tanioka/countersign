@@ -548,7 +548,7 @@ def licm(fn):
                 t = a.labels[e.tgt]
                 inside = hl < n <= be
                 if not inside and hl < t <= be: ok = False
-                if not inside and t == hl and n > be: ok = False
+                if not inside and t == hl: ok = False          # 先頭の前に置いた命令を飛び越して入る(後ろからも、前からも。伸びる累積の関数は、普通の入口が `b 先頭`、再帰の入口が先頭へ落ちる)
         # 先頭ラベルの前の命令
         prev = None
         for k in range(hl - 1, -1, -1):
