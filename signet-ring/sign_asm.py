@@ -79,6 +79,7 @@ import os
 """
 import re
 
+from sign_interp import kids, map_kids
 from sign_interp import Char, WInt      # 文字(`\\a`)は str の部分クラス。素の str が文字列
 
 INT_MAX = (1 << 63) - 1
@@ -557,7 +558,7 @@ def expand_aliases(nodes):
     def pure_(y):
         if isinstance(y, tuple):
             if y[:1] == ("seq",) and isinstance(y[1], list) and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("id",) and y[1][0][1] in bound: return False
-            return all(pure_(z) for z in y[1:])
+            return all(pure_(z) for z in kids(y))
         if isinstance(y, list): return all(pure_(z) for z in y)
         return True
     def rw(t):
@@ -4271,7 +4272,7 @@ class FnGen:
             if not isinstance(a, tuple) or not a: return True
             if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light0(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light0(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
-            return all(light0(b) for b in a[1:] if isinstance(b, (tuple, list)))
+            return all(light0(b) for b in kids(a) if isinstance(b, (tuple, list)))
         for i, (t, x) in enumerate(infos[:-1]):
             if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok or infos[i + 1][0] != "scalar": continue
             if infos[i + 1][1] == ("id", "__") or self.__dict__.get("_v3depth", 0) >= 6: continue      # 後ろが `!_`(取っても消える)・組み分けの深さの上限
@@ -4335,7 +4336,7 @@ class FnGen:
             if not isinstance(a, tuple) or not a: return True
             if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
-            return all(light(b) for b in a[1:] if isinstance(b, (tuple, list)))
+            return all(light(b) for b in kids(a) if isinstance(b, (tuple, list)))
         for i, (t, x) in enumerate(infos[:-1]):
             if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok: continue
             c_ = self.prog.strip(x)
@@ -4496,7 +4497,7 @@ class FnGen:
                 if isinstance(x, tuple) and x:
                     if x[0] == "id" and len(x) == 2: acc.add(x[1])
                     else:
-                        for y in x[1:]: ids(y, acc)
+                        for y in kids(x): ids(y, acc)
                 elif isinstance(x, list):
                     for y in x: ids(y, acc)
                 return acc
@@ -5684,7 +5685,7 @@ def struct_args_by_name(nodes):
         elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("struct",): structs[n[1]] = n[2]
     extra = []
     def uses(x, nm):
-        if isinstance(x, tuple): return x == ("id", nm) or any(uses(y, nm) for y in x[1:])
+        if isinstance(x, tuple): return x == ("id", nm) or any(uses(y, nm) for y in kids(x))
         if isinstance(x, list): return any(uses(y, nm) for y in x)
         return False
     def sv(a):
@@ -6072,7 +6073,7 @@ def nest_ret_encode(nodes):
     def idset(x, acc):
         if isinstance(x, tuple):
             if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
-            for z in x[1:]:
+            for z in kids(x):
                 if isinstance(z, (tuple, list)): idset(z, acc)
         elif isinstance(x, list):
             for z in x: idset(z, acc)
@@ -6436,7 +6437,7 @@ class Program:
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "lit" and len(x) == 2 and type(x[1]) is float: return True
         if x[0] == "id" and len(x) == 2 and x[1] in self.__dict__.get("flists", ()): return True
-        return any(self._has_float_lit(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(self._has_float_lit(y) for y in kids(x) if isinstance(y, (tuple, list)))
 
     def nested_is_str(self, n):
         r = self._nested(n)
@@ -7239,7 +7240,7 @@ class Program:
         def calls_f(x):
             if isinstance(x, tuple) and x:
                 if x[0] == "id" and len(x) == 2 and x[1] == f: return True
-                return any(calls_f(y) for y in x[1:] if isinstance(y, (tuple, list)))
+                return any(calls_f(y) for y in kids(x) if isinstance(y, (tuple, list)))
             if isinstance(x, list): return any(calls_f(y) for y in x)
             return False
         try: return not any(self.maybe(v) for v in self.ret_nodes(body) if not calls_f(v))
@@ -7414,7 +7415,7 @@ class Program:
         def w(y):
             if isinstance(y, tuple) and y:
                 if y[0] == "id": out.add(y[1])
-                for z in y[1:]: w(z)
+                for z in kids(y): w(z)
             elif isinstance(y, list):
                 for z in y: w(z)
         w(x); return out
@@ -7737,7 +7738,7 @@ class Program:
             if isinstance(x, list): return any(has_t(y, tag) for y in x)
             if not isinstance(x, tuple) or not x: return False
             if x[0] == "lit" and len(x) > 2 and x[2] == tag: return True
-            return any(has_t(y, tag) for y in x[1:] if isinstance(y, (tuple, list)))
+            return any(has_t(y, tag) for y in kids(x) if isinstance(y, (tuple, list)))
         bodies = getattr(self, "bodies", {})
         self.uint_on = has_t(self.nodes, "UInt") or any(has_t(b_, "UInt") for b_ in bodies.values())
         self.addr_on = STRICT[0] and (has_t(self.nodes, "Address") or any(has_t(b_, "Address") for b_ in bodies.values()))     # 番地の域(R62)は --strict の値の読みの時だけ
@@ -7813,7 +7814,7 @@ class Program:
                 for y in x[1][1:]: walk(y)
                 return
             if x == ("id", f): bad[0] = True; return
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y)
         for n in self.nodes: walk(n[2] if n[0] == "def" else n)
         r = vals.pop() if not bad[0] and len(vals) == 1 else None
@@ -7848,7 +7849,7 @@ class Program:
                     try: d_ = self._dom(x[3], f)
                     except Exception: d_ = None
                     if d_ in ("U", "M"): r["__anyu"] = True        # 定数でない番地へ UInt を書く
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, f)
         for f, b in getattr(self, "bodies", {}).items(): walk(b, f)
         for nd in self.nodes:
@@ -9485,7 +9486,7 @@ class Program:
                 while isinstance(v_, tuple) and v_ and v_[0] == "block": v_ = v_[1]
                 if not isinstance(v_, tuple) or not v_: return False
                 if v_[0] == "seq" and v_[1] and isinstance(v_[1][0], tuple) and self.strip(v_[1][0])[0] == "id" and self.strip(v_[1][0])[1] in self.fns: return True
-                return any(callish(y) for y in v_[1:] if isinstance(y, tuple)) or any(callish(y) for y in (v_[1] if len(v_) > 1 and isinstance(v_[1], list) else []))
+                return any(callish(y) for y in kids(v_) if isinstance(y, tuple)) or any(callish(y) for y in (v_[1] if len(v_) > 1 and isinstance(v_[1], list) else []))
             if ks == {"I", "L"} and isinstance(n[1], list) and (not self.has_fnval() or not any(self.kind(v_, env) == "I" and callish(v_) for _, v_ in n[1])):          # Int の枝とリストの枝: Int の値 x は要素1つのリスト [x] と同じ(R24 の [x] ≅ x)なので、Int の枝をリストにして揃える(`!_` は長さ 0)
                 for i_, (c_, v_) in enumerate(n[1]):
                     vv = v_
@@ -9534,7 +9535,7 @@ class Program:
                 if x[0] in ("addr", "faddr"): return True
                 if x[0] == "lam" and not top: return True
                 if x[0] == "lam": return lamv(x[2])
-                return any(lamv(y) for y in x[1:] if isinstance(y, (tuple, list)))
+                return any(lamv(y) for y in kids(x) if isinstance(y, (tuple, list)))
             self._fnval = any(lamv(nd[2], True) if nd[0] == "def" else lamv(nd) for nd in self.nodes)
         return self._fnval
 
@@ -9650,7 +9651,7 @@ class Program:
                 try: ka = self.kind(x[1][1], env)
                 except AsmError: ka = None
                 if ka == "R": sites.add(id(x))
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, env)
         for f_, b_ in self.live_bodies(): walk(b_, dict(zip(self.fns[f_], self.pkind.get(f_, []))))
         for n in self.nodes:
@@ -9663,7 +9664,7 @@ class Program:
             if id(x) in sites:
                 f_ = self.strip(x[1][0])[1]; made[f_] = len(self.fns[f_])
                 return ("seq", [("id", "__rsp_" + f_), rw(x[1][1])])
-            return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+            return map_kids(x, lambda y: rw(y))
         nodes = [rw(n) for n in self.nodes]
         for f_, m_ in made.items():
             if any(n[0] == "def" and n[1] == "__rsp_" + f_ for n in nodes): continue
@@ -9784,7 +9785,7 @@ class Program:
             if k == "id" and len(y) == 2 and isinstance(y[1], str):
                 if y[1] in self.fns: return fn_ok(y[1])
                 return True
-            return all(walk(z) for z in y[1:] if isinstance(z, (tuple, list)))
+            return all(walk(z) for z in kids(y) if isinstance(z, (tuple, list)))
         try: return walk(x)
         except RecursionError: return False
 
@@ -10531,14 +10532,14 @@ class Program:
         def has_call(x):
             if isinstance(x, tuple) and x:
                 if x[0] == "seq" and x[1] and x[1][0][0] == "id" and (x[1][0][1] in self.fns or x[1][0][1] in dflt): return True
-                return any(has_call(y) for y in x[1:])
+                return any(has_call(y) for y in kids(x))
             if isinstance(x, list): return any(has_call(y) for y in x)
             return False
         def walk(x):
             if isinstance(x, list): return [walk(y) for y in x]
             if not isinstance(x, tuple) or not x: return x
             if x[0] == "id": return x
-            y = tuple(x[:1]) + tuple(walk(z) for z in x[1:])
+            y = map_kids(x, lambda z: walk(z))
             if y[0] == "seq" and y[1] and y[1][0][0] == "id" and y[1][0][1] in dflt:
                 f = y[1][0][1]; k, ds = dflt[f]; args = y[1][1:]
                 if k <= len(args) < k + len(ds):              # 既定値の口の一部まで渡した呼び(`gd 2 5`)も、残りの口を既定値で埋める
@@ -10549,7 +10550,7 @@ class Program:
                         if isinstance(e, tuple) and e:
                             if e[0] == "id" and len(e) == 2: used.add(e[1])
                             else:
-                                for q in e[1:]: ids(q)
+                                for q in kids(e): ids(q)
                         elif isinstance(e, list):
                             for q in e: ids(q)
                     for _, e in ds[len(args) - k:]: ids(e)
@@ -10614,7 +10615,7 @@ class Program:
                     if x[1] in self.dyn: out.add(x[1])
                     elif x[1] in self.fns: out.update(self.fn_dyn_refs(x[1], seen))
                 else:
-                    for y in x[1:]: walk(y)
+                    for y in kids(x): walk(y)
             elif isinstance(x, list):
                 for y in x: walk(y)
         walk(self.bodies[f])
@@ -10810,7 +10811,7 @@ class Program:
                 for y in x[1][1:]: walk(y, caller)               # 頭の名前は呼び(値として渡す所ではない)
                 return
             elif x[0] == "id" and len(x) == 2 and x[1] in self.fns and x[1] != caller: seen.setdefault(x[1], []).append([None] * len(self.fns[x[1]]))
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, caller)
         for n in self.nodes:
             if n[0] == "def" and n[2][0] == "lam": walk(n[2][2], n[1])
@@ -10957,7 +10958,7 @@ class Program:
         def locals_(x, out):
             if isinstance(x, tuple) and x:
                 if x[0] == "def" and isinstance(x[1], str): out.add(x[1])
-                for y in x[1:]:
+                for y in kids(x):
                     if isinstance(y, (tuple, list)): locals_(y, out)
             elif isinstance(x, list):
                 for y in x: locals_(y, out)
@@ -11270,7 +11271,7 @@ class Program:
                 try:
                     if self.kind(y[1][1 + q], cenv) not in (("I", "D") if FLOAT_ON[0] else ("I",)): ok[0] = False; return
                 except AsmError: ok[0] = False; return
-            for z in y[1:]:
+            for z in kids(y):
                 if isinstance(z, (tuple, list)): walk(z, caller, cenv)
         for g, b in self.bodies.items():
             if g in self.live: walk(b, g, dict(zip(self.fns.get(g, []), self.pkind.get(g, []))))
@@ -11279,7 +11280,7 @@ class Program:
         def addr_of_f(y):                                     # 関数を値として持ち回る(`$f`)なら、呼ぶ所を数えきれない
             if isinstance(y, tuple) and y:
                 if y[0] == "addr" and self.strip(y[1]) == ("id", f): return True
-                return any(addr_of_f(z) for z in y[1:] if isinstance(z, (tuple, list)))
+                return any(addr_of_f(z) for z in kids(y) if isinstance(z, (tuple, list)))
             if isinstance(y, list): return any(addr_of_f(z) for z in y)
             return False
         if not ok[0] or any(addr_of_f(n) for n in self.nodes): return None
@@ -11342,7 +11343,7 @@ class Program:
                             if ak in ("L", "S", "N", "G"):
                                 raise AsmError("器(リスト・文字列)を %s の %d 番目の裸の口へ渡す形は、器から前から要素を取る読み(list_cheat_sheet 2026-11-21)で、まだ出せません。"
                                                "丸ごと渡すなら、受ける側を最後の括りの口 `[~x]` にするか、渡す側で `(~x)` と1段上げます" % (h[1], k + 1))
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, f, env)
         rw = set(); under_addr = set()
         for f, body in getattr(self, "bodies", {}).items():
@@ -11366,7 +11367,7 @@ class Program:
                     if x[1] in self.dyn: acc.add(x[1])
                     elif x[1] in self.fns: acc.update(self.fn_dyn_refs(x[1]))
                 else:
-                    for y in x[1:]: rd_(y, acc)
+                    for y in kids(x): rd_(y, acc)
             elif isinstance(x, list):
                 for y in x: rd_(y, acc)
             return acc
@@ -11579,7 +11580,7 @@ class Program:
                     if x[1] in self.dyn: acc.add(x[1])
                     elif x[1] in self.fns: acc.update(self.fn_dyn_refs(x[1]))
                 else:
-                    for y in x[1:]: rd_(y, acc)
+                    for y in kids(x): rd_(y, acc)
             elif isinstance(x, list):
                 for y in x: rd_(y, acc)
             return acc
@@ -11709,7 +11710,8 @@ class Program:
         MIXED[0] = self.mixed_nest
         if self.flagged: out += ["// FLAGGED: 最上位の答えは x2 = 1 なら長さ1の器で、値はその要素(処理系は Int。R24)", ""]
         if target == "linux":
-            pr_ = False          # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
+            pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
+            # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
             out += linux_start(pr_, pr_ and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), None)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
             out += ["\t.section .rodata"]
@@ -12521,7 +12523,7 @@ def spread_rewrite(nodes, ns):
             if isinstance(z, list): return any(has_call(w) for w in z)
             if not isinstance(z, tuple) or not z: return False
             if z[0] in ("seq", "input", "lam", "addr"): return True
-            return any(has_call(w) for w in z[1:] if isinstance(w, (tuple, list)))
+            return any(has_call(w) for w in kids(z) if isinstance(w, (tuple, list)))
         if any(isinstance(y, tuple) and unb_(y)[0] == "post" and unb_(y)[1] == "~" for y in items[1:]): return True
         return any(has_call(y) for y in items[m:])
     def unb_(y):
@@ -12660,7 +12662,7 @@ def key_lower(nodes):
             if z[0] not in ("lit", "neg", "cmp", "block", "bin", "seq", "range"): return False
             if z[0] == "lit" and not (isinstance(z[1], int) and not isinstance(z[1], bool)): return False
             if z[0] == "bin" and z[1] not in ("'", "~"): return False
-            return all(lo(w) for w in z[1:] if isinstance(w, (tuple, list)))
+            return all(lo(w) for w in kids(z) if isinstance(w, (tuple, list)))
         if not (isinstance(y, tuple) and y and (y[0] == "cmp" or (y[0] == "bin" and y[1] == "'")) and lo(y)): return False
         try:
             env = sign_interp.Env()
@@ -12856,7 +12858,7 @@ def key_lower(nodes):
                 def nm_(z):
                     if isinstance(z, tuple) and z:
                         if z[0] == "id" and z[1] in ldefs: names_.add(z[1])
-                        for w in z[1:]:
+                        for w in kids(z):
                             if isinstance(w, (tuple, list)): nm_(w)
                     elif isinstance(z, list):
                         for w in z: nm_(w)
@@ -13007,7 +13009,7 @@ def key_lower(nodes):
             for y in x: refs_(y, acc)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) == 2: acc.add(x[1])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): refs_(y, acc)
         return acc
     used_ = refs_([nd if nd[0] != "def" else nd[2] for nd in out_], set())
@@ -13015,7 +13017,7 @@ def key_lower(nodes):
         if isinstance(x, list): return any(rowsfn_(y) for y in x)
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "prod" and len(x) > 2 and x[2] == "rowsfn": return True
-        return any(rowsfn_(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(rowsfn_(y) for y in kids(x) if isinstance(y, (tuple, list)))
     for _ in range(4):                                     # 引き終えて使わなくなった、関数を要素に持つ括りを持つ定義は出さない(消すと、ほかの定義も使われなくなりうる)
         used_ = refs_([nd if nd[0] != "def" else nd[2] for nd in out_], set())
         taint_ = {nd[1] for nd in out_ if nd[0] == "def" and rowsfn_(nd[2])}
@@ -13051,7 +13053,7 @@ def key_lower(nodes):
         if not isinstance(x, tuple) or not x: return False
         if x[0] in ("input", "addr", "import", "importspread", "export", "faddr", "dyn", "asm", "volatile"): return True
         if x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@"): return True
-        return any(eff_(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(eff_(y) for y in kids(x) if isinstance(y, (tuple, list)))
     pure_prog_ = not eff_(out_)
     def stk_(x, top):
         """撒いた余りの積み(印 "stack")は、最上位の式の行そのものの時だけ印を残す(出す側が長さ 1 の器として扱う)。
@@ -13089,7 +13091,7 @@ def struct_str_key(nodes, defs, fnames, unb, fields_of):
         if isinstance(x, tuple):
             if x[:1] in (("id",), ("name",)) and len(x) >= 2 and isinstance(x[1], str): used.add(x[1])
             if x[:1] == ("def",) and isinstance(x[1], str): used.add(x[1])
-            for z in x[1:]:
+            for z in kids(x):
                 if isinstance(z, (tuple, list)): ids(z)
         elif isinstance(x, list):
             for z in x: ids(z)
@@ -13123,7 +13125,7 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
     def ids(x, acc):
         if isinstance(x, tuple):
             if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
-            for z in x[1:]:
+            for z in kids(x):
                 if isinstance(z, (tuple, list)): ids(z, acc)
         elif isinstance(x, list):
             for z in x: ids(z, acc)
@@ -13146,7 +13148,7 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
                     elif not only_access(z, nm, dp): return False
                 return True
         if b[:2] == ("id", nm): return False
-        return all(only_access(z, nm, dp) for z in b[1:] if isinstance(z, (tuple, list)))
+        return all(only_access(z, nm, dp) for z in kids(b) if isinstance(z, (tuple, list)))
     def sub(x, nm, to):
         if isinstance(x, list): return [sub(z, nm, to) for z in x]
         if not isinstance(x, tuple) or not x: return x
@@ -13215,7 +13217,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
     def ids_(z, acc):
         if isinstance(z, tuple) and z:
             if z[0] == "id" and len(z) == 2 and isinstance(z[1], str): acc.add(z[1])
-            for w in z[1:]:
+            for w in kids(z):
                 if isinstance(w, (tuple, list)): ids_(w, acc)
         elif isinstance(z, list):
             for w in z: ids_(w, acc)
@@ -13223,7 +13225,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
     def lits_(z, acc):
         if isinstance(z, tuple) and z:
             if z[0] == "lit" and len(z) >= 2: acc.append(z[1])
-            for w in z[1:]:
+            for w in kids(z):
                 if isinstance(w, (tuple, list)): lits_(w, acc)
         elif isinstance(z, list):
             for w in z: lits_(w, acc)
@@ -13294,7 +13296,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
                 and fields_of(defs[unb(x[2])[1]]) is not None and unb(x[3])[:1] == ("id",) and len(unb(x[3])) == 2 \
                 and unb(x[3])[1] in [f for f, _ in fields_of(defs[unb(x[2])[1]])]: return      # 構造体の欄の名前で引く鍵(`w ' p`)は、同じ綴りの定義(構造体 p)を使う所ではない
         if x[0] == "id" and len(x) == 2 and x[1] in targets: ok[x[1]] = False; return
-        for z in x[1:]:
+        for z in kids(x):
             if isinstance(z, (tuple, list)): chk(z)
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -13427,7 +13429,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         elif x[0] == "cmp": ops_ = list(x[1])
         elif x[0] in ("neg", "abs", "norm_not") and len(x) == 2: ops_ = [x[1]]
         if any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in ops_): return True
-        return any(arith_use_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+        return any(arith_use_(z) for z in kids(x) if isinstance(z, (tuple, list)))
     def arith_unit_(x):                                # 構造体を算術の項に置く形は `!_`(処理系も `p + 1`・`p * 2`・`-p` は `!_`)
         if isinstance(x, list): return [arith_unit_(z) for z in x]
         if not isinstance(x, tuple) or not x: return x
@@ -13449,17 +13451,17 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         if isinstance(v, list): return any(has_str_(z) for z in v)
         if not isinstance(v, tuple) or not v: return False
         if v[0] == "lit" and isinstance(v[1], str) and not isinstance(v[1], _si_.Char): return True
-        return any(has_str_(z) for z in v[1:] if isinstance(z, (tuple, list)))
+        return any(has_str_(z) for z in kids(v) if isinstance(z, (tuple, list)))
     def has_chr_(v):
         if isinstance(v, list): return any(has_chr_(z) for z in v)
         if not isinstance(v, tuple) or not v: return False
         if v[0] == "lit" and isinstance(v[1], _si_.Char): return True
-        return any(has_chr_(z) for z in v[1:] if isinstance(z, (tuple, list)))
+        return any(has_chr_(z) for z in kids(v) if isinstance(z, (tuple, list)))
     def has_flt_(v):
         if isinstance(v, list): return any(has_flt_(z) for z in v)
         if not isinstance(v, tuple) or not v: return False
         if v[0] == "lit" and type(v[1]) is float: return True
-        return any(has_flt_(z) for z in v[1:] if isinstance(z, (tuple, list)))
+        return any(has_flt_(z) for z in kids(v) if isinstance(z, (tuple, list)))
     def may_unit_(v):
         if isinstance(v, list): return any(may_unit_(z) for z in v)
         if not isinstance(v, tuple) or not v: return False
@@ -13493,7 +13495,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             if any(has_chr_(v) for _, v in fs) and not all(has_chr_(v) for _, v in fs): bad[0] = True      # 文字と数の欄が混ざると、List に並べると文字列になる(`9 \q` は \`9q\``)      # Float と Int の欄が混ざると、List で Int が Float に上がる(`b : 2` が 2.0)
             for _, v in fs: scan(v)
             return
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y)
     scan(nodes)
     if not found[0] or bad[0]: return nodes
@@ -13548,7 +13550,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                 for a in x[1][1:]: scan_calls(a)
                 return
         if x[0] == "id" and x[1] in arity: escaped.add(x[1])
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan_calls(y)
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -13616,7 +13618,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                         for y in x: refs(y, acc)
                     elif isinstance(x, tuple) and x:
                         if x[0] == "id" and len(x) == 2 and isinstance(x[1], str): acc.add(x[1])
-                        for y in x[1:]:
+                        for y in kids(x):
                             if isinstance(y, (tuple, list)): refs(y, acc)
                     return acc
                 rs = refs([nd for nd in allx if not (nd[0] == "def" and nd[1] in conflict)], set())
@@ -13688,7 +13690,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             lits.append((stype(x, env), fs, f, env))
             for _, v in fs: collect(v, f, env)
             return
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): collect(y, f, env)
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -14003,7 +14005,7 @@ def litfold(nodes):
             for y in x: refs(y, acc)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) == 2: acc.add(x[1])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): refs(y, acc)
         return acc
     rs = refs([nd for nd in out if not (nd[0] == "def" and nd[1] in lv)], set())
@@ -14014,7 +14016,7 @@ def litfold(nodes):
 
 def any_addr(x):
     if isinstance(x, list): return any(any_addr(y) for y in x)
-    return isinstance(x, tuple) and bool(x) and (x[0] == "addr" or any(any_addr(y) for y in x[1:] if isinstance(y, (tuple, list))))
+    return isinstance(x, tuple) and bool(x) and (x[0] == "addr" or any(any_addr(y) for y in kids(x) if isinstance(y, (tuple, list))))
 
 
 def typeinst(nodes):
@@ -14172,7 +14174,7 @@ def defunc(nodes):
             for y in x: ids_in(y, acc)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) == 2: acc.add(x[1])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): ids_in(y, acc)
         return acc
     def lit_only(x):
@@ -14250,7 +14252,7 @@ def defunc(nodes):
             h = unb(x[1][0])
             if h[0] == "id" and h[1] in arity and len(x[1]) - 1 == arity[h[1]]: calls[h[1]].append((caller[0], x[1][1:]))
             if h[0] == "input": dcalls.append((caller[0], h[1], x[1][1:]))      # `@e a …`: e が番地なら、印の先の関数のどれかへの呼び
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y)
     for nd in allnodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -14555,7 +14557,7 @@ def pre_lower(nodes, layer=None):
                 mentions(box, names, acc)
                 if not (isinstance(key, tuple) and key and key[0] == "id"): mentions(key, names, acc)
                 return acc
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): mentions(y, names, acc)
         return acc
     def subst(x, table):
@@ -14638,7 +14640,7 @@ def pre_lower(nodes, layer=None):
             seen.add(x[1])
             if effects(fdefs[x[1]], seen): return True
         if x[0] == "id" and len(x) == 2 and x[1] not in fdefs and x[1] not in vdefs2 and x[1] not in ps and x[1] != "__" and not x[1].endswith("_q"): return True      # 知らない名前(組み込み・装置)
-        return any(effects(y, seen, ps) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(effects(y, seen, ps) for y in kids(x) if isinstance(y, (tuple, list)))
     vdefs2 = {nd[1]: nd[2] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] != "lam"}
     uses, in_lam = {}, set()
     def count(x, lm=False):
@@ -14655,7 +14657,7 @@ def pre_lower(nodes, layer=None):
             count(box, lm)
             if not (isinstance(key, tuple) and key and key[0] == "id"): count(key, lm)
             return
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): count(y, lm)
     for nd in out: count(nd[2] if nd[0] == "def" else nd)
     inl = {k: v for k, v in vdefs2.items() if not litonly(v) and uses.get(k, 0) == 1 and k not in in_lam and unb(v)[0] in ("seq", "bin", "cmp", "cases", "neg") and not effects(v, set())}
@@ -14860,7 +14862,7 @@ def pre_lower(nodes, layer=None):
         if isinstance(t, list): return any(mentions_(y, nm) for y in t)
         if not isinstance(t, tuple) or not t: return False
         if t[0] == "id" and len(t) == 2 and t[1] == nm: return True
-        return any(mentions_(y, nm) for y in t[1:] if isinstance(y, (tuple, list)))
+        return any(mentions_(y, nm) for y in kids(t) if isinstance(y, (tuple, list)))
     def subst_(t, mp):
         if isinstance(t, list): return [subst_(y, mp) for y in t]
         if not isinstance(t, tuple) or not t: return t
@@ -15023,14 +15025,14 @@ def pre_lower(nodes, layer=None):
             if f_ not in pmemo3: pmemo3[f_] = pure3_(fdef3[f_][2], seen + (f_,))
             return pmemo3[f_]
         if t[0] == "id" and len(t) == 2 and t[1] not in vdefs3 and t[1] not in fdef3 and not fieldname_(t) and t[1] not in SHL[0]: return False
-        return all(pure3_(y, seen) for y in t[1:] if isinstance(y, (tuple, list)))
+        return all(pure3_(y, seen) for y in kids(t) if isinstance(y, (tuple, list)))
     def ipure_(t):                                          # 効果の無い式(番地が字面のメモリの読みは何度読んでも同じ)
         if isinstance(t, list): return all(ipure_(y) for y in t)
         if not isinstance(t, tuple) or not t: return True
         if t[0] == "input": return isinstance(t[1], tuple) and unb(t[1])[0] == "lit"
         if t[0] in ("import", "importspread", "export", "lam") or t[0] == "bin" and len(t) > 1 and t[1] == "#": return False
         if t[0] == "id": return pure3_(t)
-        return all(ipure_(y) for y in t[1:] if isinstance(y, (tuple, list)))
+        return all(ipure_(y) for y in kids(t) if isinstance(y, (tuple, list)))
     def sconst_(e):
         """e が欄の値が全部 Int の定数(`!_` 込み)の字面の構造体なら、欄の値の並び(`!_` は None)。欄は前の欄の名前を使える"""
         e = unb(e)
@@ -15253,7 +15255,7 @@ def inline_struct_ctor(nodes):
 def _has_opdef(x):
     """演算子の上書き(`[+] : a b ? a * b`)が木のどこかにあるか。あれば、演算を出す側で計算して畳まない"""
     if isinstance(x, list): return any(_has_opdef(y) for y in x)
-    return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(_has_opdef(y) for y in x[1:] if isinstance(y, (tuple, list))))
+    return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(_has_opdef(y) for y in kids(x) if isinstance(y, (tuple, list))))
 
 def float_site_split(nodes):
     """最上位の式で、字面の実引数だけで呼ばれる関数が、Float を含む字面と含まない字面の両方で呼ばれる時、Float で呼ぶ所だけを関数の複製へ
@@ -15285,7 +15287,7 @@ def float_site_split(nodes):
             f_ = unb(x[1][0])[1]; ks_ = [litk(a) for a in x[1][1:]]
             if len(ks_) == len(defs[f_][2][1]) and None not in ks_: sites.setdefault(f_, set()).add("F" if "F" in ks_ else "I")
             else: sites.setdefault(f_, set()).add("?")
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y)
     isval = lambda nd: nd[0] == "def" and not (isinstance(nd[2], tuple) and nd[2][:1] == ("lam",))      # 値の定義(`x : g 2 [1] 1.5`)の右辺も呼ぶ所
     for nd in nodes:
@@ -15293,7 +15295,7 @@ def float_site_split(nodes):
         elif isval(nd): scan(nd[2])
     def refd(f_, x):                                   # 関数の本体の外(ほかの関数の中)から呼ばれ・指されていないか
         if isinstance(x, list): return any(refd(f_, y) for y in x)
-        return isinstance(x, tuple) and bool(x) and (x == ("id", f_) or any(refd(f_, y) for y in x[1:] if isinstance(y, (tuple, list))))
+        return isinstance(x, tuple) and bool(x) and (x == ("id", f_) or any(refd(f_, y) for y in kids(x) if isinstance(y, (tuple, list))))
     targets = [f_ for f_, ks in sites.items() if ks == {"I", "F"} and not any(nd[0] == "def" and nd[1] != f_ and not isval(nd) and refd(f_, nd[2]) for nd in nodes)]
     if not targets: return None
     extra = []
@@ -15336,7 +15338,7 @@ def struct_split_(nodes):
         if isinstance(e, list): return any(rd_(z) for z in e)
         if not isinstance(e, tuple) or not e: return False
         if e[0] == "input": return True
-        return any(rd_(z) for z in e[1:] if isinstance(z, (tuple, list)))
+        return any(rd_(z) for z in kids(e) if isinstance(z, (tuple, list)))
     st_ = set()
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
@@ -15371,7 +15373,7 @@ def struct_split_(nodes):
                     for y in x: idn_(y, acc)
                 elif isinstance(x, tuple) and x:
                     if x[0] == "id" and len(x) == 2: acc.add(x[1])
-                    for y in x[1:]:
+                    for y in kids(x):
                         if isinstance(y, (tuple, list)): idn_(y, acc)
                 return acc
             for f, e in n[2][1]:
@@ -15412,7 +15414,7 @@ def inline_nest_ret(nodes):
             for y in x: kinds_(y, acc)
         elif isinstance(x, tuple) and x:
             acc.add(x[0])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): kinds_(y, acc)
         return acc
     def ids_(x, acc):
@@ -15420,7 +15422,7 @@ def inline_nest_ret(nodes):
             for y in x: ids_(y, acc)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) == 2: acc.add(x[1])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): ids_(y, acc)
         return acc
     cand = {}
@@ -15696,7 +15698,7 @@ def dyn_struct_(nodes):
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2]) == ("id", v) and keyn_(fs, x[3]): return only_keys(x[3], v, fs)
         if x == ("id", v): return False
         if x[0] == "lam" and any(isinstance(q, tuple) and len(q) > 1 and q[1] == v for q in (x[1] or [])): return True
-        return all(only_keys(y, v, fs) for y in x[1:] if isinstance(y, (tuple, list)))
+        return all(only_keys(y, v, fs) for y in kids(x) if isinstance(y, (tuple, list)))
     def callp_(x):                                      # 呼び `f … p …` で、p の口を鍵の取り出しにだけ使う: [(位置, p)]
         if not (isinstance(x, tuple) and x[:1] == ("seq",) and len(x) == 2 and isinstance(x[1], list) and x[1] and un_(x[1][0])[:1] == ("id",)): return None
         f = un_(x[1][0])[1]
@@ -15725,7 +15727,7 @@ def dyn_struct_(nodes):
         if x[0] == "lam":
             for q in (x[1] or []):
                 if isinstance(q, tuple) and len(q) > 1 and q[1] in cand: bad.add(q[1])
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): chk(y)
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in cand:
@@ -16027,7 +16029,7 @@ def pure_stack_fold(nodes):
         if isinstance(a, tuple) and a:
             if a[0] == "lit": return type(a[1]) is float
             if a[0] == "id" and a[1] in vdefs: return has_rfloat_(vdefs[a[1]][0][2])
-            return any(has_rfloat_(z) for z in a[1:] if isinstance(z, (tuple, list)))
+            return any(has_rfloat_(z) for z in kids(a) if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_rfloat_(z) for z in a)
         return False
     def has_float(a):
@@ -16035,7 +16037,7 @@ def pure_stack_fold(nodes):
             if a[0] == "lit": return type(a[1]) is float or isinstance(a[1], str)      # Float・文字・文字列(数と文字を積むと文字列、value_spec)
             if a[0] == "id" and a[1] in vdefs: return has_float(vdefs[a[1]][0][2])
             if a[0] == "id" and a[1] in pfns: return has_float(pfns[a[1]][0][2][2])
-            return any(has_float(z) for z in a[1:] if isinstance(z, (tuple, list)))
+            return any(has_float(z) for z in kids(a) if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_float(z) for z in a)
         return False
     def has_num(a):
@@ -16043,7 +16045,7 @@ def pure_stack_fold(nodes):
             if a[0] == "lit": return type(a[1]) in (int, float)
             if a[0] == "id" and a[1] in vdefs: return has_num(vdefs[a[1]][0][2])
             if a[0] == "id" and a[1] in pfns: return has_num(pfns[a[1]][0][2][2])
-            return any(has_num(z) for z in a[1:] if isinstance(z, (tuple, list)))
+            return any(has_num(z) for z in kids(a) if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_num(z) for z in a)
         return False
     def has_chr(a):
@@ -16051,13 +16053,13 @@ def pure_stack_fold(nodes):
             if a[0] == "lit": return isinstance(a[1], str)
             if a[0] == "id" and a[1] in vdefs: return has_chr(vdefs[a[1]][0][2])
             if a[0] == "id" and a[1] in pfns: return has_chr(pfns[a[1]][0][2][2])
-            return any(has_chr(z) for z in a[1:] if isinstance(z, (tuple, list)))
+            return any(has_chr(z) for z in kids(a) if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_chr(z) for z in a)
         return False
     def can_unit(b):                                   # 答えが `__` になりうる本体(比べ・切り出し)
         if isinstance(b, tuple) and b:
             if b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!==", "'"): return True
-            return any(can_unit(z) for z in b[1:] if isinstance(z, (tuple, list)))
+            return any(can_unit(z) for z in kids(b) if isinstance(z, (tuple, list)))
         if isinstance(b, list): return any(can_unit(z) for z in b)
         return False
     def unit_call(z):
@@ -16074,7 +16076,7 @@ def pure_stack_fold(nodes):
         if FOLD_ALL[0]: return True
         if isinstance(z, list): return any(has_pcall_(w) for w in z)
         if not isinstance(z, tuple) or not z: return False
-        return pcall_u_(z) or any(has_pcall_(w) for w in z[1:] if isinstance(w, (tuple, list)))
+        return pcall_u_(z) or any(has_pcall_(w) for w in kids(z) if isinstance(w, (tuple, list)))
     def pcall_u_(z):                                    # 副作用の無い関数の呼びで、実引数に `__`・字面の比べがある物
         z = unb(z)
         return isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and z[1] and unb(z[1][0])[:1] == ("id",) and unb(z[1][0])[1] in pfns \
@@ -16126,7 +16128,7 @@ def pure_stack_fold(nodes):
             if a[0] == "seq" and isinstance(a[1], list) and has_float(a) and any(has_num(z) for z in a[1]) and any(has_chr(z) for z in a[1]): return True      # 数と文字を並べた並び(`(1 (f \b)) 9`)
             if a[0] == "id" and a[1] in vdefs: return vdefs[a[1]][1]
             if a[0] == "id" and a[1] in pfns: return pfns[a[1]][1]
-            return any(has_split(z) for z in a[1:] if isinstance(z, (tuple, list)))
+            return any(has_split(z) for z in kids(a) if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_split(z) for z in a)
         return False
     for d_ in nodes:
@@ -16321,7 +16323,7 @@ def pure_stack_fold(nodes):
     def refs(x, nm):
         if isinstance(x, tuple):
             if x[:2] == ("id", nm): return True
-            return any(refs(z, nm) for z in x[1:] if isinstance(z, (tuple, list)))
+            return any(refs(z, nm) for z in kids(x) if isinstance(z, (tuple, list)))
         if isinstance(x, list): return any(refs(z, nm) for z in x)
         return False
     if changed[0]:                                     # 畳んで呼ばれなくなった関数は落とす
@@ -16381,7 +16383,7 @@ def short_split_fold(nodes):
                 scan(a_)
             return
         if x[0] == "id" and len(x) == 2 and x[1] in fdefs: badf.add(x[1]); return
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y)
     for nd in nodes: scan(nd[2] if nd[0] == "def" else (nd[1][2] if nd[0] == "export" and nd[1][0] == "def" else nd))
     known_f = {f_: v_ for f_, v_ in seen.items() if f_ not in badf}
@@ -16584,7 +16586,7 @@ def char_call_fold(nodes):
     from sign_interp import Char
     def has_opdef(x):                                  # 演算子の上書き(`[+] : a b ? a * b`)のあるプログラムでは、算術を自分で計算しない
         if isinstance(x, list): return any(has_opdef(y) for y in x)
-        return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(has_opdef(y) for y in x[1:] if isinstance(y, (tuple, list))))
+        return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(has_opdef(y) for y in kids(x) if isinstance(y, (tuple, list))))
     if has_opdef(nodes): return None
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
@@ -16671,7 +16673,7 @@ def _ids_of(x, acc=None):
     if acc is None: acc = set()
     if isinstance(x, tuple):
         if x[:1] == ("id",) and len(x) == 2 and isinstance(x[1], str): acc.add(x[1])
-        for z in x[1:]:
+        for z in kids(x):
             if isinstance(z, (tuple, list)): _ids_of(z, acc)
     elif isinstance(x, list):
         for z in x: _ids_of(z, acc)
@@ -16882,7 +16884,7 @@ def const_param_fold(nodes):
             for a in args: walk(a)
             return
         if x[0] == "id" and len(x) == 2 and x[1] in defs: bad.add(x[1]); return
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): walk(y)
     for nd in nodes: walk(nd[2] if nd[0] == "def" else nd)
     CMP = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "=": lambda a, b: a == b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
@@ -16955,7 +16957,7 @@ def const_param_fold(nodes):
                     for y in x: used(y, acc)
                 elif isinstance(x, tuple) and x:
                     if x[0] == "id" and len(x) == 2 and x[1] in pn_: acc.add(x[1])
-                    for y in x[1:]:
+                    for y in kids(x):
                         if isinstance(y, (tuple, list)): used(y, acc)
                 return acc
             def lift(x):                                  # 複製の中の呼びの実引数に組み立てる並び(`acc 1.5`)が出来たら、組み立てて返す補助へ(器は返す所でしか作れない)
@@ -17030,7 +17032,7 @@ def funcify_def(nodes, name):
     if name not in defs or defs[name][0] == "lam": return None
     def has(x, t):
         if isinstance(x, list): return any(has(y, t) for y in x)
-        return isinstance(x, tuple) and bool(x) and (x == t or any(has(y, t) for y in x[1:] if isinstance(y, (tuple, list))))
+        return isinstance(x, tuple) and bool(x) and (x == t or any(has(y, t) for y in kids(x) if isinstance(y, (tuple, list))))
     if has(defs[name], ("hole",)): return None           # 恒等射の名前(`i : _`)と穴は、値の定義でない
     memo = {}
     def pure_def(f):
@@ -17057,7 +17059,7 @@ def funcify_def(nodes, name):
             for q in (x[1] or []):
                 if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str): b2.add(q[1])
             return pure(x[2], b2)
-        return all(pure(y, bound) for y in x[1:] if isinstance(y, (tuple, list)))
+        return all(pure(y, bound) for y in kids(x) if isinstance(y, (tuple, list)))
     if not pure(defs[name], set()): return None
     ref = ("block", ("seq", [("id", name), ("lit", 0)]))
     def sub(x, shadow=False):
@@ -17171,13 +17173,13 @@ def inline_opdef_calls(nodes):
     def cnt(x, nm):
         if isinstance(x, tuple):
             if x[:2] == ("id", nm): return 1
-            return sum(cnt(z, nm) for z in x[1:] if isinstance(z, (tuple, list)))
+            return sum(cnt(z, nm) for z in kids(x) if isinstance(z, (tuple, list)))
         if isinstance(x, list): return sum(cnt(z, nm) for z in x)
         return 0
     def ids(x, acc):
         if isinstance(x, tuple):
             if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
-            for z in x[1:]:
+            for z in kids(x):
                 if isinstance(z, (tuple, list)): ids(z, acc)
         elif isinstance(x, list):
             for z in x: ids(z, acc)
@@ -17230,7 +17232,7 @@ def lower_opdef(nodes):
     def has_opdef(x):
         if isinstance(x, list): return any(has_opdef(y) for y in x)
         if not isinstance(x, tuple) or not x: return False
-        return x[0] == "opdef" or any(has_opdef(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return x[0] == "opdef" or any(has_opdef(y) for y in kids(x) if isinstance(y, (tuple, list)))
     fns = {}
     for n in nodes:
         d = n[1] if n[0] == "export" else n
@@ -17244,7 +17246,7 @@ def lower_opdef(nodes):
             k = (x[1], op)
             if k not in memo: memo[k] = False; memo[k] = uses(fns[x[1]], op, seen | {x[1]})
             return memo[k]
-        return any(uses(y, op, seen) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(uses(y, op, seen) for y in kids(x) if isinstance(y, (tuple, list)))
     taken = set(fns) | {n[1] for n in nodes if n[0] == "def" and isinstance(n[1], str)}
     ovr, order = {}, []
     for i, n in enumerate(nodes):
@@ -17274,7 +17276,7 @@ def lower_opdef(nodes):
         if x[0] == "opdef": raise AsmError("演算子の上書きは、ファイルのいちばん外の行だけ出せます")
         if key is not None and key != full_ and x[0] == "id" and len(x) == 2 and x[1] in fns and any(uses(fns[x[1]], o, set()) for o in ovr):
             return ("id", vname(x[1], key))
-        y = tuple(x[:1]) + tuple(walk(z, act, key) if isinstance(z, (tuple, list)) else z for z in x[1:])
+        y = map_kids(x, lambda z: walk(z, act, key))
         if y[0] == "bin" and len(y) == 4 and y[1] in act: return ("seq", [("id", act[y[1]]), y[2], y[3]])
         return y
     out = []
@@ -17375,7 +17377,7 @@ def fold_fn_addr_eq(nodes):
     def walk(x):
         if isinstance(x, list): return [walk(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        y = tuple(x[:1]) + tuple(walk(z) if isinstance(z, (tuple, list)) else z for z in x[1:])
+        y = map_kids(x, lambda z: walk(z))
         if y[0] == "bin" and len(y) == 4 and y[1] in ("==", "!=="):
             f, g = fname(y[2]), fname(y[3])
             if f is not None and g is not None:
@@ -17400,7 +17402,7 @@ def undef_to_unit(nodes, names):
                     if isinstance(q[1], str): bound.add(q[1])
                     elif isinstance(q[1], list): bound.update(z for z in q[1] if isinstance(z, str))
                     if len(q) > 2 and isinstance(q[2], str): bound.add(q[2])
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): coll(y)
     coll(nodes)
     names = set(names) - bound - {"__", "_"}
@@ -17415,7 +17417,7 @@ def undef_to_unit(nodes, names):
             if not its: return ("id", "__")
             if len(its) == 1: return ("block", its[0])
             return ("seq", its) + tuple(x[2:])
-        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: walk(y))
     return [walk(n) for n in nodes]
 
 def norm_of_seq_call(nodes):
@@ -17454,7 +17456,7 @@ def norm_of_seq_call(nodes):
         if isinstance(x, list): return [subst(y, m) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "id" and len(x) == 2 and x[1] in m: return m[x[1]]
-        return tuple(x[:1]) + tuple(subst(y, m) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: subst(y, m))
     def rw(x):
         if isinstance(x, list): return [rw(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -17469,7 +17471,7 @@ def norm_of_seq_call(nodes):
                         t = ("norm", ("block", subst(it, m)))
                         out = t if out is None else ("bin", "+", out, t)
                     return ("block", out)
-        return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: rw(y))
     return [rw(n) for n in nodes]
 
 def check_g16(nodes):
@@ -17513,7 +17515,7 @@ def check_g16(nodes):
             raise AsmError("G16: 括りの関数 %s の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る。N14・R84)" % unb(x[1][0])[1])
         if x[0] == "seq" and len(x[1]) == 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in gs and munit(x[1][1]):
             raise AsmError("%s: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら空の流れで本体の根が口の開いた関数になり、処理系は G16 で止まる)" % unb(x[1][0])[1])
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): walk(y)
     walk(nodes)
 
@@ -17626,7 +17628,7 @@ def drop_fn_factors(nodes):
             if not keep: return UNIT_
             if len(keep) == 1: return ("block", keep[0])
             return ("prod", keep)
-        return tuple(x[:1]) + tuple(walk(y, sc) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: walk(y, sc))
     return [walk(n, frozenset()) for n in nodes]
 
 def inline_struct_fields(nodes):
@@ -17639,7 +17641,7 @@ def inline_struct_fields(nodes):
         if isinstance(x, list): return any(effects(y) for y in x)
         if not isinstance(x, tuple) or not x: return False
         if x[0] in ("input", "dev", "write", "print", "import", "importspread", "export", "dyn", "opdef") or (x[0] == "bin" and len(x) > 1 and x[1] in ("#", "@")): return True
-        return any(effects(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(effects(y) for y in kids(x) if isinstance(y, (tuple, list)))
     if effects(nodes): return nodes
     cands = {}
     for n in nodes:
@@ -17652,7 +17654,7 @@ def inline_struct_fields(nodes):
             for y in x: ids_(y, acc)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) == 2: acc.add(x[1])
-            for y in x[1:]:
+            for y in kids(x):
                 if isinstance(y, (tuple, list)): ids_(y, acc)
         return acc
     bad = {k for k, fs in cands.items() if any(ids_(v, set()) & set(fs) for v in fs.values())}      # 欄の式が同じ構造体のほかの欄を引く(`c : b`)なら置かない(置いた所に欄の名前が残る)
@@ -17669,7 +17671,7 @@ def inline_struct_fields(nodes):
         if x[0] == "lam" and x[1]:
             for q in x[1]:
                 if isinstance(q, tuple) and len(q) > 1 and q[1] in cands: bad.add(q[1])
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y, False)
     for n in nodes:
         if n[0] == "def" and n[1] in cands: continue
@@ -17681,7 +17683,7 @@ def inline_struct_fields(nodes):
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in ok:
             return ("block", ok[unb(x[2])[1]][unb(x[3])[1]])
-        return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: rw(y))
     out = [rw(n) for n in nodes if not (n[0] == "def" and n[1] in ok)]
     if not any(n[0] != "def" for n in out): return nodes
     return out
@@ -17708,7 +17710,7 @@ def lower_addr_prod(nodes):
                 if isinstance(q, tuple) and len(q) > 1:
                     if isinstance(q[1], str): params.add(q[1])
                     elif isinstance(q[1], list): params.update(z for z in q[1] if isinstance(z, str))
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): coll(y)
     coll(nodes)
     def litonly_(y):
@@ -17746,7 +17748,7 @@ def lower_addr_prod(nodes):
             t0 = unb(x[1])
             if not (isinstance(t0, tuple) and t0[:1] == ("id",) and t0[1] in sc and t0[1] not in fdefs): other_[0] = True
         if x[0] in ("input", "faddr"): other_[0] = True
-        for y in x[1:]:
+        for y in kids(x):
             if isinstance(y, (tuple, list)): scan_(y, sc)
     scan_(nodes)
     def walk(x, sc=frozenset()):
@@ -17770,7 +17772,7 @@ def lower_addr_prod(nodes):
                 return UNIT_          # `$K`(K は数の字面の定義)・定義の無い名前の `$`: 関数でないので `!_`(R99)
         if x[0] == "prod" and len(x[1]) >= 2 and all(isinstance(unb(y), tuple) and unb(y)[0] == "addr" and len(unb(y)) == 2 and plain(unb(y)[1]) for y in x[1]):
             return ("seq", [walk(y, sc) for y in x[1]]) + tuple(x[2:])       # 番地(`!_` にならない値)だけの `,` の積は、空白の並びと同じ器(V4)
-        return tuple(x[:1]) + tuple(walk(y, sc) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: walk(y, sc))
     return [walk(n) for n in nodes]
 
 def lower_hole_calls(nodes):
@@ -17812,7 +17814,7 @@ def lower_hole_calls(nodes):
             if l_ is not None and len(x[1]) - 1 == len(l_[1]):
                 sub_ = dict(zip([q[1] for q in l_[1]], [walk(y) for y in x[1][1:]]))
                 return ("seq", [y if not (isinstance(y, tuple) and y[0] == "id" and y[1] in sub_) else sub_[y[1]] for y in l_[2][1]]) + tuple(x[2:])
-        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: walk(y))
     out = []
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -17874,7 +17876,7 @@ def merge_default_partials(nodes):
                 room = dfl[pa[0][1]][1] - (len(pa) - 1); more = x[1][1:]
                 call = ("seq", list(pa) + list(more[:room]))
                 return walk(call if len(more) <= room else ("seq", [("block", call)] + list(more[room:])))
-        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        return map_kids(x, lambda y: walk(y))
     return [walk(nd) for nd in nodes]
 
 def dead_fn_defs_(nodes):
@@ -18079,13 +18081,13 @@ def strict_lower(nodes, comp_only=False):
         if isinstance(x, list): return any(arith_rt_(z) for z in x)
         if not isinstance(x, tuple) or not x: return False
         if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "^") or x[0] == "neg") and not all_lit_(x): return True
-        return any(arith_rt_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+        return any(arith_rt_(z) for z in kids(x) if isinstance(z, (tuple, list)))
     def all_lit_(x):
         if isinstance(x, list): return all(all_lit_(z) for z in x)
         if not isinstance(x, tuple) or not x: return True
         if x[0] == "lit": return True
         if x[0] in ("id", "input", "seq", "sec", "hole"): return False
-        return all(all_lit_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+        return all(all_lit_(z) for z in kids(x) if isinstance(z, (tuple, list)))
     def may_unit_call(x):
         """関数の呼びを含み、呼ぶ関数の本体が `!_` になりうる(比べ・穴・枝・割り算・余り・引き・ほかの呼び)なら True"""
         if isinstance(x, list): return any(may_unit_call(z) for z in x)
@@ -18098,7 +18100,7 @@ def strict_lower(nodes, comp_only=False):
             def ops_(z):
                 if isinstance(z, tuple) and z:
                     if z[0] == "bin" and len(z) == 4 and z[1] in ("/", "%", "'", "==", "!==", "&", "|"): return True
-                    return any(ops_(w) for w in z[1:] if isinstance(w, (tuple, list)))
+                    return any(ops_(w) for w in kids(z) if isinstance(w, (tuple, list)))
                 if isinstance(z, list): return any(ops_(w) for w in z)
                 return False
             if ops_(b_[2]): return True
@@ -18188,18 +18190,18 @@ def strict_lower(nodes, comp_only=False):
         if not isinstance(x, tuple) or not x: return False
         if x[0] in ("def", "struct"): return True
         if x[0] == "lam": return False
-        return any(has_def(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(has_def(y) for y in kids(x) if isinstance(y, (tuple, list)))
     def has_struct_f(x):
         if isinstance(x, list): return any(has_struct_f(y) for y in x)
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "struct" or (x[0] == "block" and isinstance(x[1], tuple) and x[1] and x[1][0] == "def"): return True
-        return any(has_struct_f(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return any(has_struct_f(y) for y in kids(x) if isinstance(y, (tuple, list)))
     has_struct = has_struct_f(nodes)
     def pure_box(x):
         if isinstance(x, list): return all(pure_box(y) for y in x)
         if not isinstance(x, tuple) or not x: return True
         if x[0] in ("seq", "input", "addr") or (x[0] == "bin" and x[1] == "#"): return False
-        return all(pure_box(y) for y in x[1:] if isinstance(y, (tuple, list)))
+        return all(pure_box(y) for y in kids(x) if isinstance(y, (tuple, list)))
     structish = set()                                  # 欄を持ちうる定義(構造体の右辺・それを引く名前)
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -18258,7 +18260,7 @@ def strict_lower(nodes, comp_only=False):
         if not isinstance(y, tuple) or not y: return True
         if y[0] in ("lit", "id"): return not (y[0] == "id" and (y[1] in arity or y[1] in dfl_ps))
         if y[0] == "input": return light_(y[1])
-        if y[0] in ("block", "neg", "cmp"): return all(light_(z) for z in y[1:] if isinstance(z, (tuple, list)))
+        if y[0] in ("block", "neg", "cmp"): return all(light_(z) for z in kids(y) if isinstance(z, (tuple, list)))
         if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "&", "|", "==", "!=="): return light_(y[2]) and light_(y[3])
         return False
     def unitize(x):
@@ -18275,7 +18277,7 @@ def strict_lower(nodes, comp_only=False):
         if x[0] == "id" and len(x) == 2 and x[1] in bodies_ and x[1] not in seen:
             seen.add(x[1])
             if not pure_(bodies_[x[1]][2], seen): return False
-        return all(pure_(z, seen) for z in x[1:] if isinstance(z, (tuple, list)))
+        return all(pure_(z, seen) for z in kids(x) if isinstance(z, (tuple, list)))
     def hred_(x, fl):
         """適用の頭に置いた `,`・`|`・`;`・`&` の鎖を V4・V7 で読む: ("F", 関数)・("U",)・("V", 値の式。実行時に `!_` もある)・
         ("MF", 値の式 v, 関数 f)(v が `!_` でなければ v、`!_` なら f)。読めなければ None。関数の辺に出会えば fl[0] = True"""
@@ -18376,7 +18378,7 @@ def strict_lower(nodes, comp_only=False):
                 for z in y: calls_(z, acc)
             elif isinstance(y, tuple) and y:
                 if y[0] == "id" and len(y) == 2 and y[1] in bodies_: acc.add(y[1])
-                for z in y[1:]:
+                for z in kids(y):
                     if isinstance(z, (tuple, list)): calls_(z, acc)
             return acc
         for f in calls_(x, set()):
@@ -18532,7 +18534,7 @@ def strict_lower(nodes, comp_only=False):
                 if isinstance(y, list): return all(plain_(z) for z in y)
                 if not isinstance(y, tuple) or not y: return True
                 if y[0] in ("id", "sec", "lam", "addr"): return False
-                return all(plain_(z) for z in y[1:] if isinstance(z, (tuple, list)))
+                return all(plain_(z) for z in kids(y) if isinstance(z, (tuple, list)))
             if nz_(n[2]) and (n[1] == "|" or plain_(n[3])):      # 左が `!_` にならない選び: `a | b` は a、`a & b` は b(処理系: `(@a) | 2.5` は a、`(@a) & 2.5` は 2.5)
                 return low(n[2]) if n[1] == "|" else low(n[3])
         if n[0] == "bin" and len(n) == 4 and n[1] == "'" and isinstance(n[3], tuple) and n[3][:2] == ("post", "~") and len(n[3]) == 3:

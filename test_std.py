@@ -2,6 +2,7 @@
 """標準ライブラリ(std.sn)の試験。Sign の小さな式を書いて本物の処理系で動かし、出力を確かめる。python test_std.py"""
 import os, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); import sample_path
 STD = os.path.join(HERE, "std.sn")
 WORK = tempfile.mkdtemp()
 A, B, C = "0x500000", "0x510000", "0x520000"
@@ -69,7 +70,7 @@ check("文字列: put は長さを返す", val(put(A, "hello")), "5")
 # 空の文字列は終端の 0 だけを書いて作る。
 check("文字列: 空(終端だけ)の長さは 0", val(seq(f"({A} # 0)", f"str_len {A}")), "0")
 check("文字列: len", val(seq(put(A, "hello"), f"str_len {A}")), "5")
-check("文字列: 0 で終わる(次の語が 0)", val(seq(put(A, "ab"), f"(@({A} + 8))")), "0")
+check("文字列: 0 で終わる(次の語が 0)", val(seq(put(A, "ab"), f"(@({A} + 0x8))")), "0")
 check("文字列: cpy", val(seq(put(A, "copy me"), f"str_cpy {B} {A}", f"(str_len {B} , str_eq {A} {B})")), "[7, 1]")
 check("文字列: cat は全体の長さを返す", val(seq(put(A, "foo"), put(B, "bar"), f"str_cat {A} {B}")), "6")
 check("文字列: cat の中身", val(seq(put(A, "foo"), put(B, "bar"), f"str_cat {A} {B}", put(C, "foobar"), f"str_eq {A} {C}")), "1")
@@ -128,15 +129,16 @@ ts, tm = eval(val("(time_s 0 , time_ms 0)", sys_dev=True))
 check("時刻: 今の秒とミリ秒", (abs(ts - time.time()) < 5, abs(tm - time.time() * 1000) < 5000), (True, True))
 check("--sys が無くても落ちない(ファイルの関数は __)", run(f"seq2 (str_put {A} `data.txt`) (file_size {A})", cwd=d)[1], "")
 # --- 見本 ---
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "std_demo.sn")], input=b"5\n3\n8\nabc\n 10 \n-2\n", capture_output=True, cwd=HERE, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("std_demo.sn")], input=b"5\n3\n8\nabc\n 10 \n-2\n", capture_output=True, cwd=HERE, timeout=60)
 check("見本 std_demo.sn: 統計を出す", (r.stdout.decode().splitlines()[:6], r.stderr.decode()), (["個数    : 5", "合計    : 24", "平均    : 4", "最小    : -2", "最大    : 10", "中央値  : 5"], ""))
-r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join(HERE, "std_demo.sn")], input=b"", capture_output=True, cwd=HERE, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("std_demo.sn")], input=b"", capture_output=True, cwd=HERE, timeout=60)
 check("見本 std_demo.sn: 空の入力", r.stdout.decode().splitlines()[0], "数がありません")
-check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "__")
-check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "7\n__")
+NEW = sample_path.NEW          # 新しい規則(alpha1 R142): 器は口に前から 1 つずつ取られる。余った要素は、そこまでの答えの後ろに並ぶ
+check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0, 1]" if NEW else "__")
+check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n__" if NEW else "7\n__")
 check("出力: println_int_list", run("seq3 (println_int_list [2 1]) (println_int_list [5]) (println_int_list [0 - 3 10 200 0])")[0].startswith("[2 1]\n[5]\n[-3 10 200 0]\n"), True)
 check("出力: print_int_list は改行なし", run("seq2 (print_int_list [1 2 3]) (print_int_list [4])")[0].startswith("[1 2 3][4]"), True)
-check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list [[1 2] 3]) (println_int 9)")[0], "9\n__")
+check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list " + ("(1 2 , 3 4)" if NEW else "[[1 2] 3]") + ") (println_int 9)")[0], "9\n__")
 check("出力: println_int に小数を渡すと何も出さない", run("seq2 (println_int 2.5) (println_int 3)")[0], "3\n__")
 # --- --strict(仕様 R62: 番地と素の数は混ぜられない。STD_W4 の `(0x4 * 1) | 4` が両モードで番地の幅になる)。strict ではファイルの値は捨てるので、出力だけを比べる ---
 for body, w in [("println_int 42", "42"), ("println_int (0 - 305)", "-305"), (f"seq2 (str_put {A} `hello`) (println_mem {A})", "hello"), (f"seq2 (str_hex {A} 255) (println_mem {A})", "ff"),

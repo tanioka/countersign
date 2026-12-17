@@ -247,9 +247,9 @@ def shim():
         "\tldr x1, [sp, #88]", "\tbl _sign_dev_nu", "\tstrb wzr, [x1]", "\tadd x1, x1, #1")
     add(*_adr("x0", "_sign_nhs"))
     add("\tsub x2, x1, x0", "\tldr x1, [sp, #48]", "\tbl _sign_dev_unpack", "\tldr x0, [sp, #104]", "\tb .Lnet_ret")
-    # SETTIMEOUT(h, ms)
+    # SETTIMEOUT(h, ms)。欄は 32 ビットなので、負の数を見分けるために符号を戻す
     add(".Lnet_settmo:", *getfd)
-    add("\tldr x1, [sp, #32]", "\tcmp x1, #0", "\tb.lt .Lnet_einval", "\tldr x5, [sp, #136]", "\tstr x1, [x5, #16]", "\tmov x0, #0", "\tb .Lnet_ret")
+    add("\tldr x1, [sp, #32]", "\tlsl x1, x1, #32", "\tasr x1, x1, #32", "\tcmp x1, #0", "\tb.lt .Lnet_einval", "\tldr x5, [sp, #136]", "\tstr x1, [x5, #16]", "\tmov x0, #0", "\tb .Lnet_ret")
     # RESOLVE(host, len, out)
     add(".Lnet_resolve:", "\tldr x0, [sp, #24]", "\tldr x1, [sp, #32]", "\tbl _sign_dev_nhost", "\tcmp x0, #0", "\tb.lt .Lnet_ret")
     add(*_adr("x1", "_sign_nhs"))

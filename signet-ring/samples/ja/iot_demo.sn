@@ -2,7 +2,7 @@
 `  流れ(PERIOD ミリ秒ごとに CYCLES 回。CYCLES を 0 にすると止まるまで):
 `    1. AHT25 で温度・湿度を測る(aht25.sn)      2. SQLite の readings 表へ 1 行足す(sqlite.sn)
 `    3. MQTT で送る(mqtt.sn。保持つき):  sign/iot/temp = 温度×100  sign/iot/hum = 湿度×100  sign/iot/led = 1 か 0
-`    4. 温度がしきい値(最初は 30.00 ℃)より高ければ LED(GPIO17)を点け、そうでなければ消す。変わったときだけ sign/iot/led を送る
+`    4. 判定(judge.sn)で、温度がしきい値(最初は 30.00 ℃)より高ければ LED(GPIO17)を点け、そうでなければ消す。センサーの値が -40〜85 ℃ の外なら故障として点ける。変わったときだけ sign/iot/led を送る
 `    5. 次の測定までの間 MQTT を聞く。 sign/iot/cmd/threshold に整数(温度×100。例 2400 = 24.00 ℃)が来たらしきい値を変える
 `  パソコンでの練習(本物のセンサー・LED・ブローカーは要らない):
 `    端末 1:  python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000        (小さなブローカー。3 秒後にしきい値を 20.00 ℃へ変える命令を出す)
@@ -13,6 +13,7 @@
 `../aht25.sn`@~
 `../sqlite.sn`@~
 `../mqtt.sn`@~
+`../judge.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 1883
@@ -45,9 +46,14 @@ led_to : v ?
 	(@(ST + 0x8)) = v : 0
 	(seq3 ((ST + 0x8) # v) (led_pin v) (led_pub v)) : 0
 
-led_apply : t ?
-	t > (@ST) : led_to 1
-	led_to 0
+`警報の判定は judge.sn の judge(0 正常・1 しきい値超え・2 センサー故障)`
+led_apply : t ? led_by (judge t (@ST))
+led_by : r ?
+	r = 0 : led_to 0
+	r = 1 : led_to 1
+	fault 0
+
+fault : z ? seq2 (println `センサー故障(温度が -40〜85 ℃ の外): 警報として LED を点ける`) (led_to 1)
 
 `==================== 命令 ====================`
 set_thresh : v ? seq3 (ST # v) (print `しきい値を変えた(×100): `) (println_int v)

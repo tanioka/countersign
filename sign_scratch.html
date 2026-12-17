@@ -169,6 +169,8 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
 /* ---------- コード生成(画面に触らない純粋な部分。試験は test_scratch.py がこの部分だけ取り出して走らせる) ---------- */
 const GEN = (() => {
   const VARS0 = 0x200000;
+  const ADDR_WIDTH = false;                                         // 番地に足す幅の書き方。true = 仕様(R62)どおりの 0x4 * i、false = 根の処理系で動く i * 4(字の形の数も、仕様では番地の 0x でなく数の 0r)。signet-ring の処理系へ切り替えるときに true にする(cross/overlay.py は true にして試す)
+  const step = (i, w) => ADDR_WIDTH ? `0x${w.toString(16).toUpperCase()} * ${i}` : `${i} * ${w}`;      // i 番目(1 つ w バイト)までの幅
   const KEYS = {left: 0x1C, right: 0x1D, up: 0x1E, down: 0x1F, space: 32};
   for (let c = 97; c <= 122; c++) KEYS[String.fromCharCode(c)] = c;
   const keyCode = k => KEYS[k] ?? 32;
@@ -290,7 +292,7 @@ ${PALCH.split("").map((c, i) => `\tch = 0u${c.charCodeAt(0).toString(16).toUpper
 	0 - 1
 ldrow : base w r i [~s] ?
 	i >= ||s|| : 0
-	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
+	seq2 (((base + (${step("((r * w) + i)", 4)})) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
 ldart : base w h r [~rows] ?
 	r >= h : 0
 	seq2 (ldrow base w r 0 (rows ' (r))) (ldart base w h (r + 1) rows)
@@ -342,7 +344,7 @@ ovl : a aw b bw ?
     let fdepth = 0;
     const CLB = 0x1F4000, CLS = 0x400, CLN = 16;                       // クローンの枠: スプライト i の k 番目 = CLB + 0x400*i + 64*k(x y 大きさ 向き 見た目 表示 いる)
     const hx = n => "0x" + n.toString(16).toUpperCase();
-    const cadr = (i, f, slot) => `(${hx(CLB + CLS * i + f)} + (${slot} * 64))`;
+    const cadr = (i, f, slot) => `(${hx(CLB + CLS * i + f)} + (${step(slot, 64)}))`;
     const cfld = (i, f, slot) => `(@${cadr(i, f, slot)})`;
     const FX = 0, FY = 8, FS = 16, FF = 24, FC = 32, FH = 40, FA = 48;
     const sprites = (proj.sprites || []).slice(0, MAXSP).map(cleanSprite);
@@ -441,7 +443,7 @@ ovl : a aw b bw ?
           }
           return `((${name} 0) = ${neg ? 0 : 1})`;
         }
-        case "key": return `((@(keys + (4 * ${kn(b.k)}))) = ${neg ? 0 : 1})`;
+        case "key": return `((@(keys + (${ADDR_WIDTH ? step(kn(b.k), 4) : "4 * " + kn(b.k)}))) = ${neg ? 0 : 1})`;
         case "and": return neg ? `(${cond(b.a, true)} | ${cond(b.b, true)})` : `(${cond(b.a, false)} & ${cond(b.b, false)})`;
         case "or": return neg ? `(${cond(b.a, true)} & ${cond(b.b, true)})` : `(${cond(b.a, false)} | ${cond(b.b, false)})`;
         case "not": return cond(b.a, !neg);
@@ -661,7 +663,7 @@ ovl : a aw b bw ?
                    ...[0, 1, 2, 3].map(d => `CK${d} : ${hx(0x1FFF00 + 8 * d)}`), ""];
       sprites.forEach((sp, i) => {
         const n = i + 1, f = (g, k) => cfld(i, g, k);
-        out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (g_x # ${f(FX, "k")}) (g_y # ${f(FY, "k")}) (g_arg0 # ${sp.w}) (g_arg1 # ${sp.h}) (g_src # (${hx(lay[i].base)} + ((${f(FC, "k")} % ${lay[i].n}) * ${4 * sp.w * sp.h}))) (g_scale # ${f(FS, "k")}) (g_flip # ${f(FF, "k")}) (g_cmd # 6) 0\n\t0`);
+        out.push(`cldraw${n} : k ?\n\t${f(FH, "k")} = 1 : seq9 (g_x # ${f(FX, "k")}) (g_y # ${f(FY, "k")}) (g_arg0 # ${sp.w}) (g_arg1 # ${sp.h}) (g_src # (${hx(lay[i].base)} + (${step(`(${f(FC, "k")} % ${lay[i].n})`, 4 * sp.w * sp.h)}))) (g_scale # ${f(FS, "k")}) (g_flip # ${f(FF, "k")}) (g_cmd # 6) 0\n\t0`);
         out.push(`clfree${n} : k ?\n\tk >= ${CLN} : 0 - 1\n\t${f(FA, "k")} = 1 : clfree${n} (k + 1)\n\tk`);
         out.push((cloneHatBodies[i] ? label("「クローンができたとき」の帽子(このクローンは、作られた枠)") + "\n" : "") + (cloneHatBodies[i] ? procDef(`clhat${n} : z ?`, cloneHatBodies[i]) : `clhat${n} : z ? 0`));
         out.push(`clmk${n} : x y k o ?\n\tk < 0 : 0\n\t${seqOf([safe(`(${cadr(i, FX, "k")} # x)`), safe(`(${cadr(i, FY, "k")} # y)`), safe(`(${cadr(i, FS, "k")} # (@S${n}S))`), safe(`(${cadr(i, FF, "k")} # (@S${n}F))`),
@@ -682,17 +684,17 @@ ovl : a aw b bw ?
     });
     const msgOn = () => usedSend || msgHats.length > 0;
     const msgDefs = () => !msgOn() ? "" : "`メッセージ(送った物は待ち行列に入り、次のこまの頭に受け取る帽子が走る。64 個まで)`\n" + [
-      "msend : v ?\n\t(@MQN) >= 64 : 0\n\tseq3 (((MQB + ((@MQN) * 8)) # v) | 0) ((MQN # ((@MQN) + 1)) | 0) 0",
+      `msend : v ?\n\t(@MQN) >= 64 : 0\n\tseq3 (((MQB + (${step("(@MQN)", 8)})) # v) | 0) ((MQN # ((@MQN) + 1)) | 0) 0`,
       `onm : v ? ${seqOf([...msgHats.map((_, i) => `(mh${i + 1} v)`), "0"])}`,
-      "mcompact : j n m ?\n\t(n + j) >= m : ((MQN # (m - n)) | 0)\n\tseq2 (((MQB + (j * 8)) # (@(MQB + ((n + j) * 8)))) | 0) (mcompact (j + 1) n m)",
-      "mrun : i n ?\n\ti >= n : mcompact 0 n (@MQN)\n\tseq2 (onm (@(MQB + (i * 8)))) (mrun (i + 1) n)",
+      `mcompact : j n m ?\n\t(n + j) >= m : ((MQN # (m - n)) | 0)\n\tseq2 (((MQB + (${step("j", 8)})) # (@(MQB + (${step("(n + j)", 8)})))) | 0) (mcompact (j + 1) n m)`,
+      `mrun : i n ?\n\ti >= n : mcompact 0 n (@MQN)\n\tseq2 (onm (@(MQB + (${step("i", 8)})))) (mrun (i + 1) n)`,
       "mdisp : z ? mrun 0 (@MQN)", ...mhDefs].join("\n") + "\n\n";
     const textDefs = () => {
       if (!textBlocks.length) return "";
       const used = [...new Set(textBlocks.flat())].filter(c => c !== 32).sort((a, b) => a - b);
       const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 4x1FFE00",
-        "ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (i * 4)) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0",
-        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c])}`).join("\n") + "\n\t0",
+        `ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (${step("i", 4)})) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0`,
+        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${ADDR_WIDTH ? hx(FONT5[c]).replace("0x", "0r") : hx(FONT5[c])}`).join("\n") + "\n\t0",
         "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
       textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(g_scale # 1)")])}`));
       return out.join("\n") + "\n\n";
@@ -715,7 +717,7 @@ ovl : a aw b bw ?
         arts.push(`ART${i + 1}_${c + 1} : [${rows.map(r => "`" + r + "`").join(" , ")}]`);
         loads.push(`(ldart 4x${cb.toString(16).toUpperCase()} ${s.w} ${s.h} 0 ART${i + 1}_${c + 1})`);
       }));
-      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (4x${lay[i].base.toString(16).toUpperCase()} + ((((@S${i + 1}C) % ${lay[i].n}) * ${4 * s.w * s.h})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
+      sprites.forEach((s, i) => draws.push(`sdraw${i + 1} : z ?\n\t(@S${i + 1}H) = 1 : seq9 (g_x # (@S${i + 1}X)) (g_y # (@S${i + 1}Y)) (g_arg0 # ${s.w}) (g_arg1 # ${s.h}) (g_src # (4x${lay[i].base.toString(16).toUpperCase()} + ((${step(`((@S${i + 1}C) % ${lay[i].n})`, 4 * s.w * s.h)})))) (g_scale # (@S${i + 1}S)) (g_flip # (@S${i + 1}F)) (g_cmd # 6) 0\n\t0`));
       return "`スプライトの絵(. は透明、a〜p は 16 色)と状態`\n" + consts.join("\n") + "\n\n" + SPLIB + "\n" + arts.join("\n") + "\n\n"
         + `loadart : z ? ${seqOf([...loads, safe(`(ARTV # ${artHash})`)])}\nartchk : z ?\n\t(@ARTV) = ${artHash} : 0\n\tloadart 0\n\n` + draws.join("\n\n") + "\n\n";
     };

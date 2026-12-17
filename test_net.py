@@ -2,6 +2,7 @@
 """ネットワーク装置(sign_net.py)の試験。自分のパソコンの中(127.0.0.1)の通信だけを使う。外には出ない。python test_net.py"""
 import os, socket, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import sample_path
 import sign_net as N
 
 bad = 0
@@ -121,8 +122,8 @@ srv, port = server()
 def handler():
     c, _ = srv.accept(); data = c.recv(4096); c.sendall(b"HTTP/1.0 200 OK\r\nX: " + data.split(b"\r\n")[0] + b"\r\nHost-seen: " + data.split(b"Host: ")[1].split(b"\r\n")[0] + b"\r\n\r\nhello\r\n"); c.close()
 threading.Thread(target=handler, daemon=True).start()
-src = open(os.path.join(HERE, "http_get.sn"), encoding="utf-8").read().replace("`example.com`", "`127.0.0.1`").replace("PORT : 80", f"PORT : {port}").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
-tmp = tempfile.mkdtemp(); p = os.path.join(tmp, "g.sn"); open(p, "w", encoding="utf-8").write(src)
+src = open(sample_path.sample("http_get.sn"), encoding="utf-8").read().replace("`example.com`", "`127.0.0.1`").replace("PORT : 80", f"PORT : {port}").replace("`../std.sn`", "`std.sn`").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
+tmp = tempfile.mkdtemp(); sample_path.utf8_dir(tmp); p = os.path.join(tmp, "g.sn"); open(p, "w", encoding="utf-8").write(src)
 r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=local"], capture_output=True, timeout=30)
 out = r.stdout.decode()
 check("http_get.sn: GET / HTTP/1.0 と Host ヘッダを送り、返事を出す", ("HTTP/1.0 200 OK" in out, "X: GET / HTTP/1.0" in out, "Host-seen: 127.0.0.1" in out, "hello" in out), (True, True, True, True))
@@ -132,7 +133,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=exa
 check("許可の外(--net=example.com で 127.0.0.1 へ)は -13 と出る", "エラー -13" in r.stdout.decode(), True)
 # echo_server.sn
 _, fp = server()
-src = open(os.path.join(HERE, "echo_server.sn"), encoding="utf-8").read().replace("PORT : 9000", f"PORT : {fp}").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
+src = open(sample_path.sample("echo_server.sn"), encoding="utf-8").read().replace("PORT : 9000", f"PORT : {fp}").replace("`../std.sn`", "`std.sn`").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
 p = os.path.join(tmp, "e.sn"); open(p, "w", encoding="utf-8").write(src)
 proc = subprocess.Popen([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=local"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 cl = None
@@ -364,7 +365,7 @@ if have_certs:
             if v is None: os.environ.pop(k, None)
             else: os.environ[k] = v
     # --- Sign から: https_get(http_get.sn の TLS=1)を プロキシ越し・独自 CA で ---
-    src = open(os.path.join(HERE, "http_get.sn"), encoding="utf-8").read().replace("`example.com`", "`localhost`").replace("PORT : 80", f"PORT : {tport}").replace("TLS : 0", "TLS : 1").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
+    src = open(sample_path.sample("http_get.sn"), encoding="utf-8").read().replace("`example.com`", "`localhost`").replace("PORT : 80", f"PORT : {tport}").replace("TLS : 0", "TLS : 1").replace("`../std.sn`", "`std.sn`").replace("`std.sn`", f"`{os.path.join(HERE, 'std.sn')}`")
     p = os.path.join(tmp, "s.sn"); open(p, "w", encoding="utf-8").write(src)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=local,localhost", f"--net-ca={CA}"], capture_output=True, timeout=30)
     check("http_get.sn(TLS=1): https で取れる(サーバーが受け取った先頭は GET / HTTP/1.0)", ("secure:GET / HTTP/1.0" in r.stdout.decode(), got[-1].startswith(b"GET / HTTP/1.0")), (True, True))

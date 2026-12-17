@@ -3,7 +3,7 @@
 import glob, json, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 sys.setrecursionlimit(20000)
-import sign_plan as SP
+import sign_plan as SP, sample_path
 
 bad = 0
 def check(name, got, want):
@@ -66,11 +66,11 @@ check("再帰を含む行は、投機の先読みの対象にしない(止まら
 P = plan(HEAD + "ap : f x ? f x\nuse : z ? seq2 ((ap slow 3) | 0) ((A # 1) | 0)\nuse 0")
 check("引数で渡された関数を呼ぶ関数は、副作用ありとして順番を守る", (P.summ["ap"].kind(), [b[3] for b in blocks(P, "use")] != []), ("書く", True))
 # --- 取り込み・サンプル ---
-P = SP.Planner(SP.load(os.path.join(HERE, "std_demo.sn"))).analyse()
+P = SP.Planner(SP.load(sample_path.sample("std_demo.sn"))).analyse()
 check("取り込み(std.sn)の関数も表に入る", ("arr_sort" in P.defs, "str_put" in P.defs, P.summ["arr_get"].kind()), (True, True, "読む"))
 check("std.sn の副作用: arr_set は書く(番地が計算で決まる)、abs は純粋", (P.summ["arr_set"].kind(), "*" in P.summ["arr_set"].w, P.summ["abs"].kind()), ("書く", True, "純粋"))
 # --- 出力形式 ---
-src = os.path.join(HERE, "std_demo.sn")
+src = sample_path.sample("std_demo.sn")
 j = json.loads(subprocess.run([sys.executable, os.path.join(HERE, "sign_plan.py"), src, "--json"], capture_output=True, timeout=120).stdout.decode())
 check("--json: functions・opportunities・blocked・plan がある", sorted(j), ["blocked", "functions", "opportunities", "plan"])
 d = subprocess.run([sys.executable, os.path.join(HERE, "sign_plan.py"), src, "--dot"], capture_output=True, timeout=120).stdout.decode()

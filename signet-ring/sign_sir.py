@@ -18,6 +18,7 @@ SIR は、strict の読みを**木の形そのものに書き出した**中間�
 SIR に下げられない形は Unsup を投げ、理由を持つ(未対応の数え方が、そのまま次の段の仕事の一覧になる)。"""
 I64_MAX, I64_MIN = 2**63 - 1, -(2**63 - 1)     # 範囲の下は -MAX(MIN に着くのも `!_`、value_spec V5)
 
+from sign_interp import kids
 from sign_interp import Char
 
 class Unsup(Exception):
@@ -109,7 +110,7 @@ def spread_check(funcs, top):
         if e[0] == "call":
             for a in e[2]:
                 if mc(a): raise Unsup("値の口に器を渡す呼び(signet-ring は器を口へ撒く)")
-        for x in e[1:]:
+        for x in kids(e):
             if isinstance(x, tuple): walk(x)
             elif isinstance(x, list):
                 for y in x:
@@ -519,7 +520,7 @@ def const_int_val(e):
 def has_call(e):
     if not isinstance(e, tuple): return False
     if e[0] == "call" and e[2]: return True                 # 口の無い呼び(値の名前)は二重に評価しても同じ値
-    for x in e[1:]:
+    for x in kids(e):
         if isinstance(x, tuple) and has_call(x): return True
         if isinstance(x, list) and any(has_call(y) for y in x if isinstance(y, tuple)): return True
     return False

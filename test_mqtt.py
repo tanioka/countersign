@@ -2,6 +2,7 @@
 """mqtt.sn(Sign で書いた MQTT クライアント)の試験。自作の小さなブローカー(127.0.0.1)と、本物のインタープリタ・ネットワーク装置で確かめる。python test_mqtt.py"""
 import os, socket, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); import sample_path
 
 bad = 0
 def check(name, got, want):
@@ -100,15 +101,15 @@ class Broker:
 
 TMP = tempfile.mkdtemp()
 def sign(body, port, flags=()):
-    src = f"`{os.path.join(HERE, 'mqtt.sn')}`@~\n\nHB : 0x600000\nPLOAD : 0x610000\n" \
-          "tcp : z ? seq2 (str_put HB `127.0.0.1`) (mq_net 1 HB 9 " + str(port) + " 0 0 0)\n" + body + "\n"
+    src = f"`{sample_path.sample('mqtt.sn')}`@~\n\nHB : 0x600000\nPLOAD : 0x610000\n" \
+          "tcp : z ? seq2 (str_put HB `127.0.0.1`) (mq_net 1 HB 9 " + str(port) + " 0 0 0)\n" + sample_path.src(body) + "\n"
     p = os.path.join(TMP, "t.sn"); open(p, "w", encoding="utf-8").write(src)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=local", *flags], capture_output=True, timeout=60)
     return r.stdout.decode().replace("\r", "").split("\n"), r.stderr.decode().strip()
 def vals(body, port):
     out, err = sign(body, port); return [x for x in out if x != ""], err
 def run_async(body, port):                                    # 動かしたまま、こちらからブローカーを操作する
-    p = os.path.join(TMP, "a.sn"); src = f"`{os.path.join(HERE, 'mqtt.sn')}`@~\n\nHB : 0x600000\nPLOAD : 0x610000\ntcp : z ? seq2 (str_put HB `127.0.0.1`) (mq_net 1 HB 9 {port} 0 0 0)\n{body}\n"
+    p = os.path.join(TMP, "a.sn"); src = f"`{sample_path.sample('mqtt.sn')}`@~\n\nHB : 0x600000\nPLOAD : 0x610000\ntcp : z ? seq2 (str_put HB `127.0.0.1`) (mq_net 1 HB 9 {port} 0 0 0)\n{sample_path.src(body)}\n"
     open(p, "w", encoding="utf-8").write(src)
     return subprocess.Popen([sys.executable, os.path.join(HERE, "sign.py"), p, "--net=local"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 

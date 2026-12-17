@@ -144,6 +144,14 @@ class Closure:
         self.ru = ru                       # R65: 実行時に来た `_` が並びの単位として消え、口を開けたまま残った関数(値の演算子・条件では `_`)
 
 class SignError(Exception): pass
+
+def kids(x):
+    """木の節 x の子(先頭の種類の名前を除く)。枝の組 `(条件, 値)` は先頭も子なので、丸ごと返す。`x[1:]` でたどると枝の条件を見落とす"""
+    return x[1:] if x and isinstance(x[0], str) else x
+def map_kids(x, f):
+    """x の子(節か並びの物)をそれぞれ f で置き換えた写し。枝の組は条件も置き換える"""
+    hd = x[:1] if isinstance(x[0], str) else (f(x[0]) if isinstance(x[0], (tuple, list)) else x[0],)
+    return tuple(hd) + tuple(f(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
 # 門ごとの修正案。(メッセージの一部, 案)の順に先に合ったものを付ける。--strict の断りに「→ 修正案」として添える
 FIXES = [
     ("G22: 既定値が `!_`", "既定値を付けずに `y`(値の口)か `[y]`(参照の口)と書く。既定値を使いたいなら、`!_` と分かる値でなく実際の値を書く"),
@@ -1367,7 +1375,7 @@ def _has_rest(n, name):                          # name ' k~ (後ろを取る形
     if isinstance(n, list): return any(_has_rest(x, name) for x in n)
     if not isinstance(n, tuple) or not n: return False
     if n[0] == "bin" and len(n) == 4 and n[1] == "'" and n[2] == ("id", name) and isinstance(n[3], tuple) and n[3][:2] == ("post", "~"): return True
-    return any(_has_rest(x, name) for x in n[1:])
+    return any(_has_rest(x, name) for x in kids(n))
 PURE_HINT = {}                                   # 関数(本体・環境・型)ごとの答えの型の見込み(外れたら直して作り直す)
 _GW = [False]                                    # いま作っている計画が文字の世界か(入口の実引数に文字がある)
 PURE_WIDEN = {}                                  # 関数(本体・環境・型)ごとに、輪の中で小数が混ざる仮引数の番号(型を i→d・l→M・?→x に広げて作り直す)
@@ -1540,19 +1548,30 @@ def _pure_build(cl, sig, nodes, index, depth):
         rows_out.append((None, v))
     pad = "            " if loop else "    "
     lines = [pad + p for p in pro + pre]                       # 括りの分解・局所の定義は、輪なら回ごとにやり直す
+    nonlast = False                                           # 最後でない枝で自分を呼び直す輪があるか。その答えが `!_` なら、呼んだ側の次の枝へ進むので(V8)、輪では決められない
     for ri_, (cond, v) in enumerate(rows_out):
         if cond is not None and ri_ < len(rows_out) - 1 and v and v[-1].startswith("return ") and v[-1] != "return None":      # R128: 最後でない枝の値が `!_`(None)なら、次の枝へ進む
             v = v[:-1] + ["_bv = " + v[-1][7:], "if _bv is not None: return _bv"]
+        elif ri_ < len(rows_out) - 1 and v and v[-1] == "return None": v = v[:-1] + ["pass"]          # 値が `!_` と書いてある枝も、次の枝へ進む
+        elif ri_ < len(rows_out) - 1 and v and v[-1] == "continue": v = v[:-1] + ["_nl = True", "continue"]; nonlast = True
         if cond is not None: lines.append("%sif %s:" % (pad, cond)); lines += ["%s    %s" % (pad, x) for x in v]
         else: lines += [pad + x for x in v]
     implicit_unit = rows_out[-1][0] is not None
     if implicit_unit: lines.append(pad + "return None")                   # どの行も当たらなければ __(単位)
+    if nonlast:                                                           # 輪を回したあとの答えが `!_` なら、普通の道へ回す(そこでは次の枝へ進む)
+        ls_ = []
+        for l in lines:
+            t_ = l.lstrip(" "); sp_ = l[:len(l) - len(t_)]
+            if t_.startswith("if ") and t_.endswith(": return None"): ls_ += [sp_ + t_[:-13] + ":", sp_ + "    if _nl: raise _PureBail()", sp_ + "    return None"]
+            elif t_.startswith("return "): ls_ += [sp_ + "_bv = " + t_[7:], sp_ + "if _bv is None and _nl: raise _PureBail()", sp_ + "return _bv"]
+            else: ls_.append(l)
+        lines = ls_
     if loop:
         lines.insert(0, "    while True:"); lines.insert(1, "        for _k in _R256:")
         _ids = ["p%d" % i for i in range(len(cl.params))] + ["o%d" % i for i in sorted(offs)]
         # 止まらない輪の検出(既定。V10): 256 回ごとに輪の状態を調べ、前に(2 の冪の番に)控えた状態と同じなら普通の道へ回す(速い道は効果を持たない。内側の for は C で数えるので、回ごとの費用が無い)
         lines += ["        _st = _pidk(%s)" % ", ".join(_ids), "        if _st == _sv: raise _PureBail()", "        _ic += 1", "        if not _ic & (_ic - 1): _sv = _st"]
-    lines[0:0] = (["    _ic = 0; _sv = None"] if loop else []) + ["    p%d = [p%d]" % (i, i) for i in sorted(dconv)] + ["    _o%d = False" % i for i in sorted(owned)] + ["    o%d = 0" % i for i in sorted(offs) if sg[i] != "S"] + ["    _ch%d = False\n    p%d = _psexp(p%d)" % (i, i, i) for i in sorted(conv)]
+    lines[0:0] = (["    _ic = 0; _sv = None; _nl = False"] if loop else []) + ["    p%d = [p%d]" % (i, i) for i in sorted(dconv)] + ["    _o%d = False" % i for i in sorted(owned)] + ["    o%d = 0" % i for i in sorted(offs) if sg[i] != "S"] + ["    _ch%d = False\n    p%d = _psexp(p%d)" % (i, i, i) for i in sorted(conv)]
     if len(nd["free"]) > 10: return None
     ts = set(rtypes)
     if "a" in ts or "X" in ts:
@@ -2093,6 +2112,21 @@ DEPTH_LIMIT = [0]                              # 上限(実装の都合。再帰
 def depth_limit():
     if not DEPTH_LIMIT[0]: DEPTH_LIMIT[0] = max(40, (sys.getrecursionlimit() - 400) // 32)
     return DEPTH_LIMIT[0]
+BODY_POS = {}                                  # 本体の節の id → (場所, 節)。節も持って、id の使い回しを防ぐ
+def body_pos(b):
+    """関数の本体を書いた所(ファイル・行・桁)。字下げの 1 行だけの本体のように、根の節に場所が無いときは、中で最初に場所の分かる節から引いて覚える(R62 の layer は本体を書いたファイルで決まる)"""
+    p = POS.get(id(b))
+    if p: return p
+    if id(b) in BODY_POS: return BODY_POS[id(b)][0]
+    st = [b]
+    while st:
+        n = st.pop()
+        if not isinstance(n, (tuple, list)): continue
+        p = POS.get(id(n))
+        if p: break
+        st.extend(reversed(n))
+    BODY_POS[id(b)] = (p, b)
+    return p
 def run_fixed(g):
     _saved = DOP[0]; DOP[0] = g.dop
     _nf = NOFILL[0]; NOFILL[0] = False                       # 本体の根は評価する所(R107)
@@ -2108,7 +2142,7 @@ def run_fixed(g):
             if akey not in ACTIVE: ACTIVE[akey] = EFFECTS[0]
             else: akey = None
         DEPTH[0] = d + 1
-        _cl = CURLINE[0]; _cf = CURFILE[0]; pb_ = POS.get(id(g.body))
+        _cl = CURLINE[0]; _cf = CURFILE[0]; pb_ = body_pos(g.body)
         if pb_: CURLINE[0] = pb_[1]; CURFILE[0] = pb_[0]     # R127: 関数の本体の中で生まれた知らせは本体の行。R62: layer は本体を書いたファイル
         try: return run_fixed_(g)
         finally:
@@ -2199,7 +2233,7 @@ def run_fixed_(g):
         if type(r) is TailCall:
             g, hops = r.g, hops + 1
             if STRICT_GATES:
-                _pb = POS.get(id(g.body))
+                _pb = body_pos(g.body)
                 if _pb: CURLINE[0] = _pb[1]; CURFILE[0] = _pb[0]   # R127: 末尾の呼びで本体が替わったら、その本体の書いた行
             if idle is not None and (STRICT_GATES or hops & 63 == 0) and idle.step((id(g.body), id(g.env), state_key(g.args))): idle_stop()
             continue
@@ -2828,7 +2862,7 @@ def local_refs(n, out, dollar):
             for k2, v2 in inner.items():
                 if k2 not in ps: out[k2] = out.get(k2, False) or v2
         else:
-            for c in n[1:]: local_refs(c, out, dollar)
+            for c in kids(n): local_refs(c, out, dollar)
 def addr_core(t):
     """R54・R101: `$` の項の囲み `[N]`・`(N)` と、`,` の単位(書いた `_`・`!_`・`~_`)を外した芯。1項に縮まなければそのまま返す。"""
     while isinstance(t, tuple) and t and t[0] == "block" and not isinstance(t[1], str): t = t[1]
@@ -2840,7 +2874,7 @@ def has_addr_of(n, name):
     if isinstance(n, list): return any(has_addr_of(c, name) for c in n)
     if isinstance(n, tuple) and n:
         if n[0] == "addr" and (n[1] == ("id", name) or addr_core(n[1]) == ("id", name)): return True      # R54: `$[N]`・`$(N)` は `$N` と同じ先。`$[sq , _]` も(R101 の単位律で `$sq`)
-        return any(has_addr_of(c, name) for c in n[1:])
+        return any(has_addr_of(c, name) for c in kids(n))
     return False
 def as_proc(rows):
     """R76: 枝の行の無い2行以上の本体は手続き `l1 & … & ln`。各行は評価する所(余った関数は _ で知らせる・括らない !_ だけの行は G7)"""
@@ -3495,7 +3529,8 @@ def _arith_core(op, a, b):
         if op in ("/", "%"):                                  # 0 以下で割れば __(Int の 0 以下・番地の 0)
             if b <= 0: return UNIT
             return mk_addr(a // b if op == "/" else a % b)
-        if op in ("*", "^", "<<"): return UNIT                # 番地の域に掛け算・冪・左シフトの射は無い
+        if op in ("*", "<<") and not isinstance(b, Addr) and b >= 0 and (op == "*" or b < 64): return mk_addr(a * b if op == "*" else a << b)      # 差(幅)の数倍 `0x4 * i`(R62)。読む段が断る源を走らせる前からの読みでも、仕様の形は仕様の答えにする
+        if op in ("*", "^", "<<"): return UNIT                # 番地どうしの掛け算・冪の射は無い
         if op == ">>": return mk_addr(a >> b) if b >= 0 else UNIT
         if op == "&&": return mk_addr(a & b)
         if op == "||": return mk_addr(a | b)
@@ -6387,7 +6422,7 @@ def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数�
                 inner = a[1] if isinstance(a, tuple) and a and a[0] == "block" else None
                 if isinstance(inner, tuple) and inner and inner[0] == "prod" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
                     raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' , '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
-        for c in x[1:]:
+        for c in kids(x):
             if isinstance(c, (list, tuple)): walk(c)
     walk(lam[2])
 def unit_defaults_gate(n, env):                # R139(§5 Q84 は閉じた): 既定値が `!_` と分かる値(印 zero の物、R49)の行は、呼ばない定義でも G22
@@ -6874,7 +6909,7 @@ def const_closure(v):
             for c in x: walk(c)
         elif isinstance(x, tuple) and x:
             if x[0] == "id" and len(x) > 1 and isinstance(x[1], str): names.append(x[1])
-            for c in x[1:]:
+            for c in kids(x):
                 if isinstance(c, (tuple, list)): walk(c)
     walk(v.body)
     for nm in names:
@@ -6944,7 +6979,7 @@ def lam_static(n, env):
                     except Exception: pass
                 emit_at(x, trial)
                 return
-        for c in x[1:]:
+        for c in kids(x):
             if isinstance(c, (tuple, list)): walk(c)
     def walk_dollar(x):                                               # R100・R81: `$` の中身も書いた所として読む(`$vs`・`$[inc , double]`・`$($inc + 1)`)
         if isinstance(x, list):
@@ -6957,7 +6992,7 @@ def lam_static(n, env):
                 try: ev(x, env)
                 except Exception: pass
             emit_at(x, trial_d); return
-        for c in x[1:]:
+        for c in kids(x):
             if isinstance(c, (tuple, list)): walk_dollar(c)
     def bare_ret(lam, outer):                                         # R125: 返す所に書いた裸の関数の名前(`k : x ? inc`・既定値の `[y ? inc]`)
         ps = set(outer)
@@ -6973,7 +7008,7 @@ def lam_static(n, env):
             return
         if not isinstance(x, tuple) or not x: return
         if x[0] == "lam": bare_ret(x, params); return
-        for c in x[1:]:
+        for c in kids(x):
             if isinstance(c, (tuple, list)): nested_lams(c)
     def fn_tree(v):                                                   # 欄の値の木(比べる物)
         v = core(v)
@@ -7019,7 +7054,7 @@ def lam_static(n, env):
         if isinstance(x, list): return any(uses_params(c) for c in x)
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "id" and len(x) > 1 and x[1] in params: return True
-        return any(uses_params(c) for c in x[1:] if isinstance(c, (tuple, list)))
+        return any(uses_params(c) for c in kids(x) if isinstance(c, (tuple, list)))
     def rows_vary():                                                  # R125(45b35de): 返す List の行に1つだけ残った裸の関数
         b = core(n[2])
         if b[0] == "rows":                                            # 仮引数を掴む行(`⇥[+ x]`)は `!_`。読む段がその行に知らせる
@@ -7625,6 +7660,7 @@ def _cli():                                       # コマンド行の入口(`py
                 with open(sys.argv[1], encoding="utf-8") as fh: src_ = fh.read()
                 if not STRICT_GATES and not OPT and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
                 else: res = run(src_)
+                if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print("__" if is_unit(res[-1]) else show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
                 # V9: ファイルの定義でない行の値は捨てる(--strict も既定のモードも。利用者の決め 2026-11-30)。値を見るのは REPL か print の類
             except (SyntaxError, SignError, NotImplementedError) as e: report(e)
             except WorkLimit as e: report(e)

@@ -3,7 +3,7 @@
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import emu_dev, sign_asm, sign_interp, random, tempfile
+import emu_dev, sample_path, sign_asm, sign_interp, random, tempfile
 os.environ.setdefault("EMU_LIMIT", "2000000000")      # suika_flat は命令数が多い
 
 fails = 0
@@ -48,7 +48,7 @@ for prog, specs, stdin in CASES:
     if prog == "suika_flat.sn": check("  比べた画面の枚数が 20 枚以上(毎こま)", want.count(".png:") >= 20, True)
 
 # suika_flat.sn は suika.sn(果物の並びを番地 1 つに置く作り)を要素ごとの番地へ展開した版。処理系で同じ出力・同じ画面になること
-for _seed, _n in [(1, 4), (2, 10), (3, 14)]:
+for _seed, _n in [] if sample_path.NEW else [(1, 4), (2, 10), (3, 14)]:          # suika.sn は signet-ring の見本から意図して外してある(並びを番地 1 つに置く作り)
     _sp = suika_script(_seed, _n); _r = []
     for _p in ("suika.sn", "suika_flat.sn"):
         _d = tempfile.mkdtemp(); _o = emu_dev.run_interp(os.path.join(HERE, _p), _sp, b"", _d); _r.append((_o, emu_dev.png_digest(_d)))

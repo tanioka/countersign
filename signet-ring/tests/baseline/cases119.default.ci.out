@@ -1,0 +1,8 @@
+c1: strict=60           default=60           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を eq の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+c2: strict=50           default=50           sasm=50            
+c3: strict=60           default=60           sasm=60            
+c4: strict=10           default=10           sasm=10            
+c5: strict=[7, 3]       default=[7, 3]       sasm=[7, 3]        
+c6: strict=21           default=21           sasm=21            
+c7: strict=0            default=0            sasm=0             
+c8: strict=2            default=2            sasm=2             
