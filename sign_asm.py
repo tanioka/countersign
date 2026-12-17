@@ -98,6 +98,19 @@ def _probe():
     return p
 
 
+ROW = "row"; SURE = "sure"          # ("block", 式, "sure"): 枝の条件で、同じ式が `__` でないと確かめた後の場所(Program.sure_in)
+def is_row(it):
+    """並びの要素に付ける印 ("block", 式, "row"): この並びを、要素が全部スカラーでも入れ子の器(記述子の並び)として組み立てる。スカラーは記述子の bit0 の印で持つ"""
+    return it[0] == "block" and len(it) == 3 and it[2] == ROW
+def has_row(n): return n[0] == "seq" and any(is_row(it) for it in n[1])
+
+
+class DepthMix(AsmError):
+    """枝の値が、スカラー(I)・平たい並び(L)・入れ子(N)で混ざる。器でない値は長さ 1 の器と同じ(alpha1 coproduct_spec。`x ' 0` は x)なので、違うのは型ではなく深さで、
+    いちばん深い枝に揃えれば 1 つの種類で運べる(Program.even_depth)"""
+    def __init__(self, m, node, kinds): super().__init__(m); self.node, self.kinds = node, kinds
+
+
 class KindConflict(AsmError):
     """1 つの仮引数に種類の違う実引数が渡された(関数を種類ごとに複製して直す。Program.split_kind)"""
     def __init__(self, msg, f, i, kd, site):
@@ -2418,6 +2431,7 @@ class FnGen:
             xs = self.strip(x)
             kx = self.prog.kind(xs, self.kinds)
             if kx == "I":                                  # スカラーの要素: 内容の領域に 1 語を置き、記述子は {そのセル | 1, 1}(ptr の bit0 が印)
+                if is_row(it) and self.mu(xs): plan.append(("scm", xs)); continue         # 深さを揃えた枝: `!_` は並びから消える(0 個なら `!_`、1 個ならスカラーと同じ)
                 if self.mu_hard(xs): raise AsmError("入れ子の要素のスカラーが `__` になりうる形はまだ出せません(`__` は入れ子に入らず並びから消える)")
                 plan.append(("sc", xs)); continue
             if kx != "L": raise AsmError("入れ子の要素にできるのは Int のリストと Int だけです(文字列・もう一段の入れ子はまだ)")
@@ -2448,8 +2462,8 @@ class FnGen:
                 mv = self.prog.check_view(xs)
                 plan.append(("viewm" if mv else "view", xs))
         K = len(plan)
-        dyn = any(kd == "viewm" for kd, _ in plan)
-        if dyn and sum(1 for kd, _ in plan if kd != "viewm") < 2:
+        dyn = any(kd in ("viewm", "scm") for kd, _ in plan)
+        if dyn and not has_row(self.strip(n)) and sum(1 for kd, _ in plan if kd != "viewm") < 2:
             raise AsmError("入れ子の要素に `__` になりうる内側があり、`__` にならない要素が 2 個未満です(全部が消えて 1 個だけ残ると、入れ子でなく 1 つのリストになる)")
         fail, done = self.prog.label(), self.prog.label()
         tot, cur = self.tmp(), self.tmp()          # 要る内容の語数 / 内側のリストの始まり
@@ -2461,7 +2475,7 @@ class FnGen:
             if kd == "build":
                 for k, (t, x) in enumerate(d):
                     if t == "scalar" and self.mu(x): mc[(i, k)] = self.tmp()
-        nscalar = sum(1 for i, (kd, d) in enumerate(plan) if kd == "build" for k, (t, _) in enumerate(d) if t == "scalar" and (i, k) not in mc) + sum(1 for kd, _ in plan if kd == "sc")
+        nscalar = sum(1 for i, (kd, d) in enumerate(plan) if kd == "build" for k, (t, _) in enumerate(d) if t == "scalar" and (i, k) not in mc) + sum(1 for kd, _ in plan if kd in ("sc", "scm"))
         emit_imm(self.lines, "x9", nscalar, "要る内容の語数(定数ぶん)")
         self.emit("str x9, [x29, #%d]" % self.off(tot))
         for i, (kd, d) in enumerate(plan):
@@ -2526,8 +2540,10 @@ class FnGen:
                             self.spread_copy(x, self.scon)
                 self.emit("ldr x11, [x29, #%d]" % self.off(cur)); self.emit("ldr x10, [x29, #%d]" % self.off(self.scon))
                 self.emit("sub x12, x10, x11"); self.emit("lsr x12, x12, #3", "内側のリストの長さ")
-            elif kd == "sc":
-                self.gen(d); self.ovf_guard(d)
+            elif kd in ("sc", "scm"):
+                self.gen(d)
+                if kd == "sc": self.ovf_guard(d)
+                else: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skipl, "`__` は並びから消える")
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x9]", "スカラーの値のセル")
                 self.emit("orr x11, x9, #1", "記述子の ptr = セル | 1(bit0 = スカラーの印)"); self.emit("mov x12, #1")
                 self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
@@ -2541,7 +2557,7 @@ class FnGen:
                 self.emit("add x13, x13, #1"); self.emit("str x13, [x29, #%d]" % self.off(di))
             else:
                 self.emit("str x11, [x9, #%d]" % (16 * i), "記述子 %d の ptr" % i); self.emit("str x12, [x9, #%d]" % (16 * i + 8), "記述子 %d の len" % i)
-            if kd == "viewm": self.lines.append("%s:" % skipl)
+            if kd in ("viewm", "scm"): self.lines.append("%s:" % skipl)
         self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x10, [x29, #%d]" % self.off(self.slim))
         self.emit("lsl x10, x10, #4"); self.emit("add x9, x9, x10")
         self.emit("ldr x10, [x29, #%d]" % self.off(self.scon)); self.emit("str x10, [x9]", "arena の次に書く位置を進めておく")
@@ -4322,6 +4338,7 @@ class Program:
     def list_values(self, n):
         """n がリストの字面(Int の字面の並び・定数の範囲)なら要素の並び、でなければ None。"""
         while n[0] == "block": n = n[1]
+        if has_row(n): return None
         rv = self.range_values(n)
         if rv is not None: return rv
         if n[0] not in ("seq", "prod") or len(n[1]) < 2: return None            # `[1 , 2]`(積)も `1 2` と同じ Int のリスト
@@ -4339,6 +4356,7 @@ class Program:
     def builds(self, n):
         """n が『要素を式で組み立てる』並び(`a * 2 a + 1`)なら要素の項、でなければ None。字面だけの並びは .rodata に置けるので含めない。"""
         while n[0] == "block": n = n[1]
+        if has_row(n): return list(n[1])
         if n[0] != "seq" or len(n[1]) < 2: return None
         h = n[1][0]
         if h[0] == "id" and h[1] in self.fns: return None
@@ -5443,6 +5461,10 @@ class Program:
                 return "N"
             if self.prod_flat(n, env, True): return self.kind(("seq", n[1]), env)
             raise AsmError("`[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけです")
+        if k == "seq" and has_row(n):
+            for it in n[1]: self.kind(it[1], env)
+            self.mixed_nest = True; self.scalar_nest = True; self.nest_mark("L")
+            return "N"
         if k == "seq":
             if n[1][0][0] == "id" and n[1][0][1] in self.fns: return self.retk.get(n[1][0][1], "?")
             if self.str_value(n) is not None: return "S"
@@ -5486,6 +5508,7 @@ class Program:
                 ks.add(kv)
             if lits and "R" in ks and not any(self.kind(v, env) == "L" and not (self.strip(v)[0] == "bin" and self.strip(v)[1] == "~") for _, v in n[1]): ks.discard("L")
             if "?" in ks and len(ks) > 1: ks.discard("?")
+            if len(ks) > 1 and ks <= {"I", "L", "N"}: raise DepthMix("枝の値の深さが揃っていません(Int・リスト・入れ子のリストの混在)", n, [self.kind(v, env) for _, v in n[1]])
             if len(ks) > 1: raise AsmError("枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)")
             return ks.pop() if ks else "I"
         return "I"
@@ -5540,6 +5563,52 @@ class Program:
             if sum(WIDTH[k] for k in ks) > 64:
                 raise AsmError("%s: 引数が多すぎます(スタック渡しを含め 64 語まで)" % f)
             env = dict(zip(self.fns[f], ks))
+
+    def steady(self, n, seen=None):
+        """n は、何度計算しても同じ値になるか(メモリの読み書き・入力に触れない。呼び先の関数も)"""
+        seen = set() if seen is None else seen
+        if isinstance(n, list) or (isinstance(n, tuple) and n and not isinstance(n[0], str)): return all(self.steady(x, seen) for x in n)
+        if not isinstance(n, tuple) or not n: return True
+        if n[0] == "lit": return True
+        if n[0] == "id":
+            if n[1] in self.fns and n[1] not in seen: seen.add(n[1]); return self.steady(self.bodies[n[1]], seen) if n[1] in getattr(self, "bodies", {}) else False
+            return True
+        if n[0] not in ("seq", "block", "bin", "cmp", "neg", "cases") or (n[0] == "bin" and n[1] not in ("+", "-", "*", "/", "%", "&", "|")): return False
+        return all(self.steady(x, seen) for x in n[1:])
+    def sure_in(self, c, v):
+        """枝の条件 c(`&` でつないだ式)が通った後の値 v の中で、c と同じ式を『`__` でない』印で包む"""
+        facts = []
+        def conj(x):
+            x = self.strip(x)
+            if x[0] == "bin" and x[1] == "&": conj(x[2]); conj(x[3])
+            elif x[0] in ("seq", "cmp", "bin") and self.steady(x): facts.append(x)
+        if c is not None: conj(c)
+        def put(x):
+            if isinstance(x, list): return [put(y) for y in x]
+            if not isinstance(x, tuple): return x
+            if x in facts: return ("block", x, SURE)
+            return tuple(put(y) for y in x)
+        return put(v) if facts else v
+
+    def even_depth(self, e):
+        """深さの混ざる枝を、いちばん深い枝に揃える。スカラーは長さ 1 の、平たい並びは要素が全部スカラーの、入れ子の器にする(印 ROW)。揃えられない形(仮引数の器・呼びの結果・展開)は None"""
+        new = []
+        for (c, v), k in zip(e.node[1], e.kinds):
+            v = self.sure_in(c, v); s = self.strip(v)
+            if s == ("id", "__") or k in ("N", "?"): new.append((c, v)); continue
+            if k == "I": items = [v]
+            else:
+                lv = self.list_values(s)
+                items = [("lit", x) for x in lv] if lv is not None and len(lv) <= 1000 else self.builds(s)
+                if items is None or any(self.item_info(it)[0] != "scalar" for it in items): return None
+            new.append((c, ("seq", [("block", it, ROW) for it in items])))
+        new = ("cases", new)
+        def put(x):
+            if x == e.node: return new
+            if isinstance(x, tuple): return tuple(put(y) for y in x)
+            if isinstance(x, list): return [put(y) for y in x]
+            return x
+        return [put(n) for n in self.nodes]
 
     def split_kind(self, e):
         """1 つの仮引数に複数の種類が渡される関数を、種類ごとの実体(複製 `f$k<番号><種類>`)に分ける(compiler_pipeline.md §6.5「型ごとの実体」。
@@ -5602,7 +5671,7 @@ class Program:
         ovf: Int の溢れで生まれる `__`(設計者の答え 2026-11-25、Sign#302 の 1: 溢れは `!_`)を数えるか。偽なら溢れ以外の理由だけ。"""
         m = lambda x: self.maybe(x, ovf)
         k = n[0]
-        if k == "block": return m(n[1])
+        if k == "block": return False if len(n) == 3 and n[2] == SURE else m(n[1])
         if k == "dyn": return m(n[2])
         if k == "lit": return False
         if k == "neg": return m(n[1])
@@ -6492,6 +6561,13 @@ class Program:
         self.expand_defaults()
         self.find_live()
         try: self.solve_kinds()
+        except DepthMix as e:
+            nn = self.even_depth(e)
+            if nn is None or getattr(self, "dm_depth", 0) >= 24: raise
+            sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0); sub.dm_depth = getattr(self, "dm_depth", 0) + 1
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
         except KindConflict as e:
             nn = self.split_kind(e)
             if nn is None: raise
