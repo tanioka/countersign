@@ -71,14 +71,23 @@ class WinsoundBackend:
     name = "winsound"
     def __init__(self):
         import winsound                                # Windows 以外では ImportError
-        self.w, self.end = winsound, 0.0
+        self.w, self.end, self.tmp = winsound, 0.0, None
+    def drop_tmp(self):
+        if self.tmp:
+            try: os.unlink(self.tmp)
+            except OSError: pass                       # まだ鳴っていて消せないときは、そのまま(次に消す)
+            else: self.tmp = None
     def play_file(self, path, secs=None):
         self.w.PlaySound(path, self.w.SND_FILENAME | self.w.SND_ASYNC); self.end = time.monotonic() + (secs or 0)
     def play_bytes(self, data, desc="tone"):
-        self.w.PlaySound(data, self.w.SND_MEMORY | self.w.SND_ASYNC); self.end = time.monotonic() + (wav_seconds(data) or 0)
+        # winsound は「メモリの音を非同期で」鳴らせない(SND_MEMORY と SND_ASYNC は同時に使えず RuntimeError)。
+        # 一時ファイルに書いて、ファイルとして非同期に鳴らす(CommandBackend と同じやり方)
+        self.w.PlaySound(None, self.w.SND_PURGE); self.drop_tmp()
+        fd, path = tempfile.mkstemp(suffix=".wav"); os.write(fd, data); os.close(fd); self.tmp = path
+        self.w.PlaySound(path, self.w.SND_FILENAME | self.w.SND_ASYNC); self.end = time.monotonic() + (wav_seconds(data) or 0)
     def stop(self): self.w.PlaySound(None, self.w.SND_PURGE); self.end = 0.0
     def busy(self): return time.monotonic() < self.end           # winsound には「鳴っているか」を聞く手段が無いので、WAV の長さから見積もる
-    def close(self): self.stop()
+    def close(self): self.stop(); self.drop_tmp()
 
 
 class CommandBackend:

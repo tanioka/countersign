@@ -128,13 +128,13 @@ pcol : ch ?
 	ch = 0u70 : 0x3A3F48
 	0 - 1
 
-ldrow : base w r s i ?
+ldrow : base w r i [~s] ?
 	i >= ||s|| : 0
-	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' i))) | 0) (ldrow base w r s (i + 1))
+	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
 
-ldart : base w h rows r ?
+ldart : base w h r [~rows] ?
 	r >= h : 0
-	seq2 (ldrow base w r (rows ' r) 0) (ldart base w h rows (r + 1))
+	seq2 (ldrow base w r 0 (rows ' (r))) (ldart base w h (r + 1) rows)
 
 ovl : a aw b bw ?
 	((a < (b + bw)) & (b < (a + aw))) : 1
@@ -143,7 +143,7 @@ ovl : a aw b bw ?
 ART1_1 : [`..eeee..` , `.eeeeee.` , `eebbebbe` , `eebaebae` , `eeeeeeee` , `eeeeeeee` , `ee.ee.ee` , `e..ee..e`]
 ART1_2 : [`..eeee..` , `.eeeeee.` , `eebbebbe` , `eebaebae` , `eeeeeeee` , `eeeeeeee` , `.ee..ee.` , `ee....ee`]
 
-loadart : z ? (seq3 (ldart 4x400000 8 8 ART1_1 0) (ldart 4x400100 8 8 ART1_2 0) ((ARTV # 140442872) | 0))
+loadart : z ? (seq3 (ldart 4x400000 8 8 0 ART1_1) (ldart 4x400100 8 8 0 ART1_2) ((ARTV # 140442872) | 0))
 artchk : z ?
 	(@ARTV) = 140442872 : 0
 	loadart 0
