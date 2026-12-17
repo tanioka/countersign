@@ -6957,6 +6957,8 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tstr x30, [x27]", "\tstr x19, [x27, #8]", "\tstr x20, [x27, #16]", "\tstr x21, [x27, #24]",
             "\tstr x22, [x27, #32]", "\tstr x23, [x27, #40]", "\tstr x24, [x27, #48]", "\tstr x25, [x27, #56]",
             "\tmov x24, x0", "\tmov x25, x1", "\tmov x23, #0",
+            "\tcmp x25, #1", "\tb.ne 13f", "\tldr x19, [x24]", "\tldr x20, [x24, #8]", "\ttbz x19, #0, 13f", "\tbl _sign_pn_one", "\tb 14f",      # スカラー 1 個だけ(深さを揃えた枝): 長さ 1 の器はスカラーと同じなので、括弧を付けない
+            "13:",
             "\tmov x0, #91", "\tbl _sign_putc",
             "1:",
             "\tcmp x23, x25", "\tb.hs 3f",
@@ -6968,6 +6970,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tadd x23, x23, #1", "\tb 1b",
             "3:",
             "\tmov x0, #93", "\tbl _sign_putc",
+            "14:",
             "\tldr x30, [x27]", "\tldr x19, [x27, #8]", "\tldr x20, [x27, #16]", "\tldr x21, [x27, #24]",
             "\tldr x22, [x27, #32]", "\tldr x23, [x27, #40]", "\tldr x24, [x27, #48]", "\tldr x25, [x27, #56]",
             "\tadd x27, x27, #64", "\tret", "",
@@ -7006,7 +7009,6 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tcbnz x25, 1f",
             "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
             "1:",
-            *(["\tcmp x25, #1", "\tb.ne 0f", "\tldr x9, [x24]", "\ttbz x9, #0, 0f", "\tsub x9, x9, #1", "\tldr x0, [x9]", "\tbl _sign_put_int", "\tb 8f", "0:"] if MIXED[0] else []),      # スカラー 1 個だけ(深さを揃えた枝): 長さ 1 の器はスカラーと同じなので、括弧を付けない
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x23, 3f",
