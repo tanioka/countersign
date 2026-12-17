@@ -4,13 +4,17 @@
 #            & ([scriptblock]::Create((irm https://raw.githubusercontent.com/tanioka/countersign/main/install.ps1))) -Uninstall   (消す)
 #   ファイルで:  powershell -ExecutionPolicy Bypass -File install.ps1               入れる(%LOCALAPPDATA%\Sign に置き、sign コマンドを PATH に足す)
 #            powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    消す
-#            -Prefix フォルダ  -Ref ブランチ名  -NoPath(PATH を触らない)
+#            -Prefix フォルダ  -Work フォルダ  -NoWork(作業フォルダを作らない)  -Ref ブランチ名  -NoPath(PATH を触らない)
+#   作業フォルダ(既定 %USERPROFILE%\sign-work)に option.ms と hello.sn を置く。もうある物は触らず、-Uninstall でも消さない。
+#   option.ms の layer : 1 は番地を計算するプログラムに、charset : `utf32` は日本語の文字列に要る(Sign の仕様)。
 #   手元にリポジトリがあれば(この install.ps1 の隣に sign.py があれば)それを使い、無ければ GitHub から取る。
 # 注意: iex では先頭の param(...) が使えないので、関数に包み、引数は $args から自分で読む。
 function Install-Sign {
 param(
   [string]$Prefix = (Join-Path $env:LOCALAPPDATA "Sign"),
   [string]$Ref = "main",
+  [string]$Work = (Join-Path $env:USERPROFILE "sign-work"),
+  [switch]$NoWork,
   [switch]$Uninstall,
   [switch]$NoPath
 )
@@ -105,10 +109,19 @@ try {
 
   # --- 動くか確かめる ---
   $chk = Join-Path ([IO.Path]::GetTempPath()) ("sign-chk-" + [Guid]::NewGuid().ToString("N") + ".sn")
-  [IO.File]::WriteAllText($chk, "1 + 2`n", (New-Object Text.UTF8Encoding($false)))
+  [IO.File]::WriteAllText($chk, ('`std.sn`@~' + "`n`n" + 'println_int (1 + 2)' + "`n"), (New-Object Text.UTF8Encoding($false)))
   $got = (& (Join-Path $Bin "sign.cmd") $chk 2>&1 | Out-String).Trim()
   Remove-Item $chk -Force -ErrorAction SilentlyContinue
-  if ($got -ne "3") { throw "確かめに失敗しました(1 + 2 が '$got' でした)。$Prefix を見てください。" }
+  if ($got -ne "3") { throw "確かめに失敗しました(println_int (1 + 2) が '$got' でした)。$Prefix を見てください。" }
+
+  # --- 作業フォルダ(もうある物は触らない) ---
+  if (-not $NoWork) {
+    New-Item -ItemType Directory -Force -Path $Work | Out-Null
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $o = Join-Path $Work "option.ms"; $h = Join-Path $Work "hello.sn"
+    if (-not (Test-Path $o)) { [IO.File]::WriteAllText($o, ('layer : 1' + "`n" + 'charset : `utf32`' + "`n"), $utf8) }
+    if (-not (Test-Path $h)) { [IO.File]::WriteAllText($h, ('`std.sn`@~' + "`n`n" + 'println `Hello, Sign`' + "`n" + 'println_int (1 + 2)' + "`n"), $utf8) }
+  }
 
   # --- PATH(利用者の分だけ) ---
   if (-not $NoPath) {
@@ -120,7 +133,10 @@ try {
     }
   }
   Write-Host "入りました($n ファイル)。実行コマンド: $(Join-Path $Bin 'sign.cmd')"
-  Write-Host "  試す: 'echo 1 + 2> t.sn' のあと  sign t.sn"
+  if (-not $NoWork) {
+    Write-Host "  作業フォルダ: $Work(番地の計算と日本語を使えるようにする option.ms と、見本の hello.sn)"
+    Write-Host "  試す: cd `"$Work`"  のあと  sign hello.sn"
+  }
 } finally {
   if ($Tmp -and (Test-Path $Tmp)) { Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue }
 }
@@ -133,6 +149,8 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     '^-Ref$'    { $i++; $opt.Ref = $args[$i] }
     '^-Uninstall$' { $opt.Uninstall = $true }
     '^-NoPath$' { $opt.NoPath = $true }
+    '^-NoWork$' { $opt.NoWork = $true }
+    '^-Work$'   { $i++; $opt.Work = $args[$i] }
     default { throw "知らないオプション: $($args[$i])" }
   }
 }

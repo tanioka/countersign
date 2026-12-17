@@ -108,6 +108,4 @@ case ":$PATH:" in *":$BIN:"*) ;; *) echo "  $BIN が PATH にありません。�
 if [ -n "$WORK" ]; then
   echo "  作業フォルダ: $WORK(番地の計算と日本語を使えるようにする option.ms と、見本の hello.sn)"
   echo "  試す: cd \"$WORK\" && sign hello.sn"
-else
-  echo "  試す: printf '\`std.sn\`@~\\n\\nprintln_int (1 + 2)\\n' > t.sn && sign t.sn"
 fi

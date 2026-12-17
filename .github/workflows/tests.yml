@@ -59,6 +59,34 @@ jobs:
           test "$(python3 sign.py --strict /tmp/smoke.sn)" = "3"
           python3 sign.py samples/suika_flat.sn --check
 
+  install-windows:
+    name: install.ps1(Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 入れる・hello.sn を動かす・もう一度入れる・消す
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $s = [scriptblock]::Create((Get-Content ./install.ps1 -Raw -Encoding UTF8))          # irm | iex と同じ入り方(GitHub の main でなく、この枝から取る)
+          $ref = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
+          $p = "C:\SignT"; $w = "C:\SignW"
+          & $s -Prefix $p -Work $w -Ref $ref -NoPath
+          Push-Location $w
+          $got = (& "$p\bin\sign.cmd" hello.sn | Out-String).Trim() -replace "`r", ""
+          if ($got -ne "Hello, Sign`n3") { throw "hello.sn の答えが違います: $got" }
+          Set-Content hello.sn "mine"
+          & $s -Prefix $p -Work $w -Ref $ref -NoPath
+          if ((Get-Content hello.sn) -ne "mine") { throw "書き換えた hello.sn が消えました" }
+          Pop-Location
+          & $s -Prefix $p -Uninstall
+          if (Test-Path $p) { throw "消えていません" }
+          if (-not (Test-Path "$w\option.ms")) { throw "作業フォルダまで消えました" }
+
   unit:
     name: ${{ matrix.t.name }}
     needs: list
