@@ -34,7 +34,6 @@ test_scratch.py
 test_sentinel.py
 test_sexp.py
 test_share.py
-test_sir.py
 test_spec_tree.py
 test_std.py
 test_stkarg.py
@@ -51,3 +50,4 @@ test_types_pass1a.py
 # 速さの目安だけ届かない: fast par pure
 # 調べていない(切り替えの前に見る): asm_par asm_spec db_c pe pure_dev types_sound
 # 重ねでは走らせていない: lean・neon の組、pure_ls pure_nq pure_str
+# signet-ring の CI に同じ役目の物がある(乱数照合の job と signet-ring/test_sir.py。重ねると 25 分を超える): sir
