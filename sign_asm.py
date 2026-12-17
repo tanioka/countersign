@@ -98,6 +98,7 @@ def _probe():
     return p
 
 
+LIFT = [False]        # 器を値の演算子に当てる形の組み直し(Program.lift_scalar_ops)を試すか。今までの道で断られたときだけ立てる(出せていた物の命令列を変えない)
 ROW = "row"; SURE = "sure"          # ("block", 式, "sure"): 枝の条件で、同じ式が `__` でないと確かめた後の場所(Program.sure_in)
 def is_row(it):
     """並びの要素に付ける印 ("block", 式, "row"): この並びを、要素が全部スカラーでも入れ子の器(記述子の並び)として組み立てる。スカラーは記述子の bit0 の印で持つ"""
@@ -522,6 +523,7 @@ class FnGen:
             if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
         if k == "norm": return self.gen_norm(n)
+        if k == "sop": return self.gen_sop(n)
         if self.prog.kind(n, self.kinds) != "I":
             raise AsmError("リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取り出し `l ' i`・長さ `||l||`・関数へ渡す・最後の式として印字、だけ")
         if self.simple(n):
@@ -802,6 +804,27 @@ class FnGen:
                 leaves.append((cur, c)); break
         if len(leaves) < 3 or sum(1 for _, c in leaves if c is not None) < 2: return None
         return leaves[::-1], subs[::-1], ops[::-1]
+
+    def gen_sop(self, n):
+        """("sop", 式, i): 式の i 番目が器(Program.lift_scalar_ops)。器を 1 度だけ評価し、1 個なら中身、0 個なら `__` を名前に置いて式を計算する。2 個以上なら答えは `__`"""
+        e, i = n[1], n[2]
+        two = [e[2], e[3]] if e[0] == "bin" else list(e[1])
+        P = self.prog; P.sop_no += 1; nm = "sop$%d" % P.sop_no
+        kd = P.kind(two[i], self.kinds)
+        t = self.tmp(); unit, done = P.label(), P.label()
+        self.load_list(two[i], "x9", "x10")
+        self.niche("x0"); self.emit("cbz x10, %s" % unit, "0 個は `__`")
+        self.emit("cmp x10, #1"); self.emit("b.ne %s" % done, "2 個以上の並びは、値の演算子では `__`")
+        self.emit("ldr x9, [x9]" if kd == "N" else "ldr x0, [x9]", "1 個ならスカラーと同じ")
+        if kd == "N":
+            self.emit("tbz x9, #0, %s" % done, "スカラーでない(内側が並び)"); self.emit("sub x9, x9, #1", "印を外す"); self.emit("ldr x0, [x9]")
+        self.lines.append("%s:" % unit); self.emit("str x0, [x29, #%d]" % self.off(t))
+        self.slot[nm] = t; self.kinds[nm] = "I"; mi, mh = P.maybe_ids, P.maybe_ids_h
+        P.maybe_ids = set(mi) | {nm}; P.maybe_ids_h = set(mh) | {nm}
+        two[i] = ("id", nm)
+        try: self.gen(("bin", e[1], two[0], two[1]) + tuple(e[4:]) if e[0] == "bin" else ("cmp", two) + tuple(e[2:]))
+        finally: P.maybe_ids, P.maybe_ids_h = mi, mh; del self.slot[nm]; del self.kinds[nm]
+        self.free(); self.lines.append("%s:" % done)
 
     def nested_calls(self, n):
         """式 n(足す・引く・かける・割る・負・括りの木)に、純粋な整数関数の呼び出しで、実引数の中にまた関数の呼び出しがあるものが在るか。"""
@@ -5590,6 +5613,55 @@ class Program:
             return tuple(put(y) for y in x)
         return put(v) if facts else v
 
+    def lift_scalar_ops(self):
+        """算術 `+` `-` と比べ `<` `>` `<=` `>=` `=` の片方が器(L・N)、もう片方が `__` にならない Int のとき、("sop", 式, 器の側) に替える(Frame.gen_sop が長さで分ける):
+        器が 1 個ならスカラーと同じに計算し、0 個なら `!_`、2 個以上なら答えは `!_`(strict の評価器と同じ。alpha1 は、並びを値の演算子に当てる形をまだ決めていない。value_spec V12)。
+        両方が器の形・もう片方が `!_` になりうる形は、答えが並びになりうる(`!_` は単位)ので替えない(断りのまま)。無ければ None"""
+        hit = [False]; extra = []; cur = [None]
+        def names(x, env, out):
+            if isinstance(x, tuple) and len(x) == 2 and x[0] == "id":
+                if x[1] in env and x[1] not in out: out.append(x[1])
+            elif isinstance(x, (tuple, list)):
+                for y in x: names(y, env, out)
+            return out
+        def pick(x, env):
+            """`a | b`・`a & b` の a か b が器: 枝で選ぶ関数 `or$n` に出す(枝の深さは even_depth が揃える)。a は 2 度書くので、何度計算しても同じで、今の関数へ戻ってこない物だけ(計算の量が段数の指数にならない)"""
+            a, b = x[2], x[3]
+            try: ka, kb = self.kind(a, env), self.kind(b, env)
+            except AsmError: return x
+            if not ({ka, kb} & {"L", "N"}) or not {ka, kb} <= {"I", "L", "N"} or not self.steady(a) or not self.steady(b): return x
+            if cur[0] is not None and any(n == cur[0] or self.reaches(n, cur[0]) for n in names(x, self.fns, [])): return x
+            cond = ("cmp", [("norm", a), ("lit", 0)], [">"]) if ka != "I" else a
+            ps = names(x, env, []) or ["d$"]
+            rows = [(cond, a if x[1] == "|" else b), (None, b if x[1] == "|" else ("id", "__"))]
+            nm = "or$%d" % (sum(1 for n in self.nodes if n[0] == "def" and str(n[1]).startswith("or$")) + len(extra))
+            extra.append(("def", nm, ("lam", [("name", p_, None) for p_ in ps], ("cases", rows)))); hit[0] = True
+            return ("block", ("seq", [("id", nm)] + ([("id", p_) for p_ in ps] if ps != ["d$"] else [("lit", 0)])))
+        def safe(y, env):
+            y = self.strip(y)
+            return y[0] == "lit" and isinstance(y[1], int) or (y[0] == "neg" and self.strip(y[1])[0] == "lit") or (y[0] == "id" and env.get(y[1]) == "I") or (y[0] == "bin" and y[1] == "||")
+        def walk(x, env):
+            if isinstance(x, list): return [walk(y, env) for y in x]
+            if not isinstance(x, tuple) or not x: return x
+            if not isinstance(x[0], str) or x[0] in ("lam", "sop", "lit", "id"): return tuple(walk(y, env) if isinstance(y, (tuple, list)) else y for y in x) if not isinstance(x[0], str) else x
+            x = tuple(walk(y, env) if isinstance(y, (tuple, list)) else y for y in x)
+            two = (x[2], x[3]) if x[0] == "bin" and x[1] in ("+", "-") else tuple(x[1]) if x[0] == "cmp" and len(x[1]) == 2 and x[2][0] in ("<", ">", "<=", ">=", "=") else None
+            if x[0] == "bin" and x[1] in ("|", "&"): return pick(x, env)
+            if two is None: return x
+            for i in (0, 1):
+                if not safe(two[1 - i], env): continue
+                try: kd = self.kind(two[i], env)
+                except AsmError: continue
+                if kd in ("L", "N") and self.one_elem(two[i]) is None: hit[0] = True; return ("sop", x, i)
+            return x
+        out = []
+        for n in self.nodes:
+            f = cur[0] = n[1] if n[0] == "def" else None
+            if f in self.fns and n[2][0] == "lam":
+                out.append(n[:2] + (n[2][:2] + (walk(n[2][2], dict(zip(self.fns[f], self.pkind[f]))),) + n[2][3:],) + n[3:])
+            else: out.append(n if n[0] == "def" else walk(n, {}))
+        return extra + out if hit[0] else None
+
     def even_depth(self, e):
         """深さの混ざる枝を、いちばん深い枝に揃える。スカラーは長さ 1 の、平たい並びは要素が全部スカラーの、入れ子の器にする(印 ROW)。揃えられない形(仮引数の器・呼びの結果・展開)は None。
         --strict だけ: 既定の評価器は `[7]` と `7` を書き分ける(strict と alpha1 では同じ綴り)ので、揃えると綴りが変わる"""
@@ -5667,6 +5739,7 @@ class Program:
         v = a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else None
         return v is not None and -INT_MAX <= v <= INT_MAX
 
+    sop_no = 0
     def maybe(self, n, ovf=True):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。
         関数の本体が走るのは実引数が全部 `__` でないときだけ(処理系と同じ)なので、仮引数は `__` にならない。
@@ -5681,7 +5754,7 @@ class Program:
             if n[1] == "__" or n[1] in (self.maybe_ids if ovf else self.maybe_ids_h): return True
             if n[1] in self.dyn: return m(self.dyn[n[1]])          # 起動で評価した定義の値が `__` になりうるか(セルには `__` の印のまま置く)
             return n[1] in self.consts and self.consts[n[1]] is None
-        if k == "cmp": return True
+        if k in ("cmp", "sop"): return True
         if k == "norm": return False
         if k == "input": return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
         if k == "bin":
@@ -6577,6 +6650,12 @@ class Program:
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
+        nn = self.lift_scalar_ops() if LIFT[0] else None
+        if nn is not None:
+            sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0); sub.dm_depth = getattr(self, "dm_depth", 0)
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
         self.fold_nest_pick()
         self.prod_to_seq()
         nn = self.inline_wide_dyn()
@@ -7175,7 +7254,15 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
                 LAST_LINT.extend(sign_lint.lint(text))
             return text
     if real_dev: nodes = add_console_driver(nodes, fps)
-    p = Program(nodes); text = p.generate(target, source)
+    LIFT[0] = False
+    try: p = Program(nodes); text = p.generate(target, source)
+    except StrictRefusal: raise
+    except AsmError as e:
+        if not STRICT[0]: raise
+        LIFT[0] = True
+        try: p = Program(nodes); text = p.generate(target, source)
+        except (AsmError, RecursionError): LIFT[0] = False
+        if not LIFT[0]: raise e from None                       # 組み直しても出せなければ、元の断りの文で
     if PAR[0] is not None and not (p.par_used or p.spec_used) and has_cut(text):      # 分ける所が無ければ、並列の実行環境(スレッドごとの限界の置き場)が付かない。直列の形で出す
         PAR[0] = None; p = Program(nodes); text = p.generate(target, source)
     LAST_INFOS = list(p.infos)
