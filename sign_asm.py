@@ -7006,6 +7006,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tcbnz x25, 1f",
             "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
             "1:",
+            *(["\tcmp x25, #1", "\tb.ne 0f", "\tldr x9, [x24]", "\ttbz x9, #0, 0f", "\tsub x9, x9, #1", "\tldr x0, [x9]", "\tbl _sign_put_int", "\tb 8f", "0:"] if MIXED[0] else []),      # スカラー 1 個だけ(深さを揃えた枝): 長さ 1 の器はスカラーと同じなので、括弧を付けない
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x23, 3f",
