@@ -184,12 +184,16 @@ for g in cut work par bare norm misc; do
   echo "$g: 合格 $ok 不合格 $ng"
 done > result.txt
 now() { date +%s%N; }
+C=/sys/devices/system/cpu/cpu0/cpufreq
+speed() { echo "$1: 周波数 $(cat $C/scaling_cur_freq 2>/dev/null)/$(cat $C/cpuinfo_max_freq 2>/dev/null) kHz $(cat $C/scaling_governor 2>/dev/null) 温度 $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null) $(vcgencmd get_throttled 2>/dev/null)"; }      # 時間を比べる前に見る(throttled が 0x0 でなければ、熱か電圧で遅くされている)
+speed "測る前" >> result.txt
 for s in bench/*.s; do
   b=$(basename "$s" .s); link "$s" "$b" || { echo "bench $b: 組めない" >> result.txt; continue; }
   best=
   for i in 1 2 3; do t0=$(now); a=$($RUN "./build/$b" 2>&1); t1=$(now); t=$(( (t1-t0)/1000000 )); if [ -z "$best" ] || [ $t -lt $best ]; then best=$t; fi; done
   echo "bench $b: $best ms (答え $a)" >> result.txt
 done
+speed "測った後" >> result.txt
 { echo "機械: $( (tr -d '\0' < /proc/device-tree/model) 2>/dev/null) $(uname -r) stack=$(ulimit -s) 組み立て=$MODE"; head -20 ng.txt; } >> result.txt
 cat result.txt
 '''
