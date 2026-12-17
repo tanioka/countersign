@@ -94,5 +94,24 @@ for opt in (["--strict", "--no-sir"], ["--strict"], []):
         t = open("/tmp/_wl.s", encoding="utf-8").read()
         lost = sorted(n for n in set(re.findall(r"(?<![\w.])_sign_\w+", re.sub(r"//.*", "", t))) if not re.search(r"(?m)^\s*%s:|\.(?:comm|lcomm|set|equ)\s+%s\b" % (n, n), t))
         check("指す名前がすべて出ている: %r %s" % (src, opt), not lost, lost)
+# --target=bare: 限界は起動部の `_stack_limit`(無ければ検査しない)。知らせは `_sign_cut`(+0 回数、+8 行の文、+16 入れなかった所の文)に残す。答えの `!_` は Int なら印の値、ほかは長さ 0
+import emu_dev, sign_interp, sign_asm
+sign_asm.WORK_LIMIT[0] = None; sign_asm.STRICT[0] = False          # 上の cli が立てた設定を戻す
+BCPU = emu_dev.load_cpu_class()["Cpu"]
+def bare(src, limit):
+    class B(BCPU): externs = {"_stack_limit": limit} if limit else {}
+    cpu = B(sign_asm.generate(sign_interp.parse_source(src), "bare")); sp0 = cpu.r["sp"]; cpu.run("_.main", limit=60_000_000)
+    at = cpu.data.get("_sign_cut"); ld = lambda a: cpu.load(a, 8)
+    txt = lambda a: bytes(cpu.mem.get(a + 8 + i, 0) for i in range(ld(a))).decode() if a else ""
+    return cpu.r["x0"], cpu.r["x1"], (ld(at), txt(ld(at + 8))) if at else (0, ""), cpu.r["sp"] == sp0, ld(cpu.data["_sign_stack_limit"]) if "_sign_stack_limit" in cpu.data else 0
+V_ = 1 << 63; TOP_ = 0x7FFF0000; LIM_ = TOP_ - 65536
+MK_ = "mk : n ?\n\tn < 1 : `a`\n\t`b` (mk (n - 1))\n\n"; UP_ = "up : n ?\n\tn < 1 : 0 0\n\t(up (n - 1))~ n\n\n"
+for name, src, x0, told in (("浅い", "s 100\n", 5050, 0), ("深い", "s 5000\n", V_, 1), ("次の行", "s 5000\ns 5000\ns 4\n", 10, 2), ("`|`", "(s 5000) | 3\n", V_, 1), ("読まない右", "3 | (s 5000)\n", 3, 0), ("定義", "v : s 5000\nv | 3\n", V_, 2), ("関数を通す定義", "v : s 5000\nf : x ? x + v\nf 3\n", V_, 2)):
+    r = bare(DEEP + src, LIM_); check("bare: " + name, (r[0], r[2][0]) == (x0, told) and r[3] and r[4] == 0, r)
+for name, src in (("文字列", MK_ + "mk 5000\n"), ("器", UP_ + "up 5000\n")):
+    r = bare(src, LIM_); check("bare: %sを返す再帰" % name, r[1] == 0 and r[2][0] == 1 and r[3], r)
+check("bare: 打ち切った行の文", "running row is cut off" in bare(DEEP + "s 5000\n", LIM_)[2][1])
+r = bare(DEEP + "s 5000\n", None); check("bare: `_stack_limit` が無ければ検査しない", (r[0], r[2][0]) == (12502500, 0), r)
+check("bare: 再帰が無ければ何も足さない", "_sign_" not in sign_asm.generate(sign_interp.parse_source("f : x ? x + 1\nf 3\n"), "bare"))
 print("全部 ok" if not FAIL else "失敗 %d 件: %s" % (len(FAIL), ", ".join(FAIL)))
 sys.exit(1 if FAIL else 0)

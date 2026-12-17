@@ -4,6 +4,8 @@
   cut-*   深さの打ち切り(value_spec V9〜V11。行の頭へ戻る道・次の行・打ち切られた定義・行番号)
   work-*  計算の量の打ち切り(--work-limit)
   norm-*  関数・恒等射・`!_` の混じる式(sign_norm.py。期待は評価器の答え)
+  par-*   --par の深さの打ち切り(本物のスレッドの順は毎回違うので、1 本を 20 回ずつ)
+  bare-*  --target=bare の深さの打ち切り(小さな起動部 BARE_START が `_stack_limit` を出し、x0・x1・打ち切った行の数を 16 進で出す)
   misc-*  前からの固定の形(test_asm_strict.py)
   bench   --work-limit を付ける前と後の時間
 cut-*・work-* の期待は手で書いた答えで、疑似機械の出力から写した物ではない(知らせは種類・行番号・回数まで見る)。"""
@@ -44,6 +46,68 @@ WORK = [("loop", "up 0\n", "__", [(W, 12)]), ("or", "(up 0) | 3\n", "__", [(W, 1
         ("under", "cnt 99000\n", "0", []), ("over", "cnt 101000\n", "__", [(W, 12)]), ("reset", "v : cnt 70000\nv + (cnt 70000)\n", "0", []), ("sum", "(cnt 70000) + (cnt 70000)\n", "__", [(W, 12)]),
         ("rec", "sm 101000\n", "__", [(W, 12)]), ("def", "v : up 0\nv | 3\n", "__", [(W, 12), (W, 13)]), ("defskip", "v : up 0\n5 | v\n", "5", [(W, 12)])]
 
+F = "fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n\n"
+PARC = [("left", DEEP + "(s %d) + (s 10)\n(s 4) + (s 5)\n" % N, "25", 1), ("right", DEEP + "(s 10) + (s %d)\n(s 4) + (s 5)\n" % N, "25", 1), ("both", DEEP + "(s %d) + (s %d)\n" % (N, N), "__", 1),
+        ("many", DEEP + F + ("(s %d) + (fib 20) + (s %d) + (fib 22)\n(fib 24) + (fib 25)\n" % (N, N)) * 10, "121393", 10), ("defs", DEEP + "a : s %d\nb : s 300\nc : s %d\nb\n" % (N, N), "45150", 2), ("heavy", DEEP + F + "(fib 27) + (s %d)\nfib 20\n" % N, "6765", 1)]
+BARE = [("shallow", DEEP + "s 100\n", 5050, 0, 0), ("deep", DEEP + "s %d\n" % N, 1 << 63, 0, 1), ("next", DEEP + ("s %d\n" % N) * 2 + "s 4\n", 10, 0, 2), ("or", DEEP + "(s %d) | 3\n" % N, 1 << 63, 0, 1), ("def", DEEP + "v : s %d\nv | 3\n" % N, 1 << 63, 0, 2), ("str", MK + "mk %d\n" % N, 0, 0, 1)]
+BARE_START = """
+\t.text
+\t.global _start
+_start:
+\tldr x9, =stk_top
+\tmov sp, x9
+\tbl _.main
+\tmov x21, x0
+\tmov x22, x1
+\tldr x9, =stk_top
+\tmov x10, sp
+\tcmp x10, x9
+\tb.ne 9f
+\tmov x0, x21
+\tbl hex
+\tmov x0, x22
+\tbl hex
+\t.weak _sign_cut
+\tldr x9, =_sign_cut
+\tcbz x9, 1f
+\tldr x9, [x9]
+1:\tmov x0, x9
+\tbl hex
+\tmov x0, #0
+8:\tmov x8, #93
+\tsvc #0
+9:\tmov x0, #9
+\tb 8b
+hex:\tsub sp, sp, #32
+\tmov x3, #60
+\tmov x4, sp
+1:\tlsr x5, x0, x3
+\tand x5, x5, #15
+\tcmp x5, #10
+\tadd x6, x5, #48
+\tadd x7, x5, #87
+\tcsel x6, x6, x7, lo
+\tstrb w6, [x4], #1
+\tsubs x3, x3, #4
+\tb.pl 1b
+\tmov w6, #10
+\tstrb w6, [x4]
+\tmov x0, #1
+\tmov x1, sp
+\tmov x2, #17
+\tmov x8, #64
+\tsvc #0
+\tadd sp, sp, #32
+\tret
+\t.section .bss
+\t.balign 4096
+\t.global _stack_limit
+_stack_limit:
+\t.skip 1048576
+stk_top:
+\t.skip 64
+"""
+
 def want_lines(last, notes): return ["%s %d" % n for n in notes] + [last, "exit=0"]
 
 def make(d):
@@ -59,6 +123,14 @@ def make(d):
     for nm, src, last, notes in WORK:
         for tag, opt in (("a", ["--strict", "--no-sir"]), ("c", [])):
             if not put("work-%s-%s" % (nm, tag), WP + src, want_lines(last, notes), "--work-limit=100000", *opt): print("出せない: work", nm, opt)
+    for nm, src, last, told in PARC:                          # どのスレッドで尽きるかで「入れなかった所」は変わるので、知らせは回数だけ見る
+        for tag, opt in (("2", ["--par=2"]), ("4", ["--par=4"]), ("4s", ["--par=4", "--par-spec"])):
+            if not put("par-%s-%s" % (nm, tag), src, ["cut=%d" % told, last, "exit=0"], "--strict", "--no-sir", *opt): print("出せない: par", nm, opt)
+    sign_asm.PAR[0] = None; sign_asm.WORK_LIMIT[0] = None
+    for nm, src, x0, x1, told in BARE:
+        p = os.path.join(c, "bare-" + nm); open(p + ".sn", "w", encoding="utf-8", newline="\n").write(src)
+        open(p + ".s", "w", encoding="utf-8", newline="\n").write(sign_asm.generate(S.parse_source(src), "bare") + BARE_START)
+        open(p + ".want", "w", newline="\n").write("%016x\n%016x\n%016x\nexit=0\n" % (x0, x1, told)); made["bare"] = made.get("bare", 0) + 1
     k = 0; J = json.load(open(os.path.join(here, "norm_cases.json"), encoding="utf-8"))
     for i, (p, w) in enumerate(J["cases"]):
         if k >= 300: break
@@ -75,6 +147,9 @@ def make(d):
     BENCH = [("cnt", "cnt : n ?\n\tn = 0 : 0\n\tcnt (n - 1)\n\ncnt 300000000\n"), ("fib", "fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n\nfib 36\n")]
     for nm, src in BENCH:
         compile_(src, os.path.join(b, nm + "-0off"), "--strict", "--no-sir"); compile_(src, os.path.join(b, nm + "-1on"), "--strict", "--no-sir", "--work-limit=1000000000")
+    for n_ in ("0", "1"):                                        # --par の入口の検査の有り無し
+        sign_asm.DEPTH_CHECK[0] = n_ == "1"; compile_(BENCH[1][1].replace("fib 36", "(fib 36) + (fib 36)"), os.path.join(b, "par4fib-%s%s" % (n_, ("nocheck", "check")[int(n_)])), "--strict", "--no-sir", "--par=4")
+    sign_asm.DEPTH_CHECK[0] = True
     open(os.path.join(d, "run.sh"), "w", newline="\n").write(RUN_SH)
     print(made)
 
@@ -88,7 +163,7 @@ elif command -v gcc >/dev/null 2>&1; then MODE=gcc
 else echo "as・ld か gcc が要ります: sudo apt install binutils"; exit 2; fi
 mkdir -p build out; : > ng.txt
 link() { if [ $MODE = as ]; then "$AS" -o "build/$2.o" "$1" 2>"build/$2.err" && "$LD" -o "build/$2" "build/$2.o" 2>>"build/$2.err"; else gcc -nostdlib -static -o "build/$2" "$1" 2>"build/$2.err"; fi; }
-for g in cut work norm misc; do
+for g in cut work par bare norm misc; do
   ok=0; ng=0
   for s in cases/$g-*.s; do
     b=$(basename "$s" .s)
@@ -96,6 +171,13 @@ for g in cut work norm misc; do
       timeout 60 $RUN "./build/$b" > "out/$b.raw" 2>&1; rc=$?
       # 知らせは「種類 行番号」に縮める。ほかの行はそのまま
       sed -E 's/^information (resource-[a-z]+): .*the running row \(line ([0-9]+)\).*$/\1 \2/' "out/$b.raw" > "out/$b.got"; echo "exit=$rc" >> "out/$b.got"
+      if [ $g = par ]; then
+        i=0; while [ $i -lt 20 ]; do
+          timeout 60 $RUN "./build/$b" > "out/$b.raw" 2> "out/$b.e"; rc=$?; i=$((i+1))
+          { echo "cut=$(grep -c resource-depth "out/$b.e")"; cat "out/$b.raw"; echo "exit=$rc"; } > "out/$b.got"
+          cmp -s "out/$b.got" "cases/$b.want" || break
+        done
+      fi
       if cmp -s "out/$b.got" "cases/$b.want"; then ok=$((ok+1)); else ng=$((ng+1)); echo "$b: $(tr '\n' ' ' < "out/$b.got" | cut -c1-160) / want $(tr '\n' ' ' < "cases/$b.want" | cut -c1-120)" >> ng.txt; fi
     else ng=$((ng+1)); echo "$b: 組めない $(head -1 "build/$b.err")" >> ng.txt; fi
   done

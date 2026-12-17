@@ -1748,7 +1748,7 @@ class FnGen:
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
             self.emit("add x9, x9, #15"); self.emit("and x9, x9, #0xfffffffffffffff0", "16 バイトへ丸める")
-            if guard and callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0]:
+            if guard and callee is not None and DEPTH_CHECK[0]:
                 # スタックに収まるか: 置き場 + 深さ × 呼び先の枠 が、残り(sp − 限界)を越えるなら、置き場は取らず呼び全体が `!_`
                 fr = "_frame_" + symbol_of(callee); self.prog.frame_refs.add(callee)
                 bad = ".Ltrap_cut"                              # 資源が足りないのは、その場の `!_` でなく行の打ち切り(V10)
@@ -6523,7 +6523,7 @@ class Program:
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
         self.deep_check = set(); self.work_check = set(); self.cut_dyn = set(); self.cutfns = None; self.fn_lines = {}; self.notes = {}
         if WORK_LIMIT[0] is not None and (target != "linux" or PAR[0] is not None): raise AsmError("--work-limit は --target=linux で、--par 無しのときだけ使えます")
-        if target == "linux" and (DEPTH_CHECK[0] or WORK_LIMIT[0] is not None):
+        if DEPTH_CHECK[0] or WORK_LIMIT[0] is not None:
             edges = {}
             def refs(x, out):
                 if isinstance(x, tuple):
@@ -6611,12 +6611,16 @@ class Program:
         top = "I"
         row_ln = ROWPOS[0]["exprs"] if ROWPOS[0] is not None and len(ROWPOS[0]["exprs"]) == len(exprs) else [None] * len(exprs)      # 行の数が変わっていれば、違う番号を出さずに省く
         if ROWPOS[0] is not None and len(exprs) == 1 and ROWPOS[0]["exprs"]: row_ln = ROWPOS[0]["exprs"][-1:]      # SIR の道は、答えを使わない途中の行を落とす。残る 1 行は最後の行
+        def cut_last(top):                                       # 最後の行が打ち切られた: linux は `__` を印字して終わり、bare は `!_` を返す(Int は印の値、ほかは 0・長さ 0)
+            if target == "linux": g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"); return
+            if top == "I": g.emit("movz x0, #0x8000, lsl #48", "最後の行の答えは `!_`"); return
+            for r in ("x0", "x1", "x2"): g.emit("mov %s, #0" % r, "最後の行の答えは `!_`")
         g.gen_dyn_init(dynn)
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
             at_ = len(g.lines)
             if i < len(exprs) - 1 or tk == "I":
-                g.gen(e); g.row_mark(at_, (lambda: None) if i < len(exprs) - 1 else lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"), row_ln[i])
+                g.gen(e); g.row_mark(at_, (lambda: None) if i < len(exprs) - 1 else lambda: cut_last(top), row_ln[i])
                 continue
             top = tk
             if tk == "L" and mb is not None:
@@ -6642,7 +6646,7 @@ class Program:
                 finally: g.ext_raw = False
             elif tk == "R": g.load_rule(e, "x0", "x1", "x2")
             elif tk == "C": g.gen_char_value(e)
-            g.row_mark(at_, lambda: g.emit("bl _sign_cut_last", "最後の行の答えは `!_`"), row_ln[i])
+            g.row_mark(at_, lambda: cut_last(top), row_ln[i])
         if not exprs: g.emit("mov x0, #0", "トップレベルに式が無い")
         out += g.finish("_.main", export=True) + [""]
         cells = sorted(self.addr_cells)
@@ -7209,11 +7213,34 @@ WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の�
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
 
 
+_ROW_SAVE = ["\tstp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)]
+def add_bare_cut(text):
+    """--target=bare の深さの打ち切り(V10)。限界の番地は起動部(リンカ)の `_stack_limit`(設計者の qemu/link.ld と同じ名前。スタックは [_stack_limit, 入口の sp))。
+    無ければ(弱い参照なので 0)検査しない。知らせの出し先は無いので、`_sign_cut`(+0 打ち切った行の数、+8 最後に打ち切った行の文、+16 入れなかった所の文。文は {長さ 8 バイト, ASCII})に残す。
+    どれも実装の決め。_.main の外(起動部が後から関数を直に呼ぶ場合)では、戻る行が無いので検査しない"""
+    ad = lambda r, n: ["\tadrp %s, %s" % (r, n), "\tadd %s, %s, :lo12:%s" % (r, r, n)]
+    m = re.search(r"\n_\.main:\n((?:.*\n)*?)(\tmov x29, sp\b.*\n)", text)
+    if m is None: raise AsmError("内部の誤り: 打ち切りのある _.main に枠がありません")
+    head, body = text[:m.end()], text[m.end():]
+    k = body.index("\tldp x29, x30, [sp], #"); body = body[:k] + "".join(l + "\n" for l in ad("x13", "_sign_stack_limit")) + "\tstr xzr, [x13]  // ここから先は、戻る行が無い\n" + body[k:]
+    text = head + "\tbl _sign_depth_init  // スタックの限界を決める(V10)\n" + body
+    code = ["", "\t.text", "// 入れ子の深さの上限(V10): 限界 = _stack_limit + 余白(256 KiB。狭いスタックでは大きさの 1/4)。_stack_limit が無ければ検査しない",
+            "_sign_depth_init:", *ad("x9", ".Lstack_limit"), "\tldr x9, [x9]", "\tmov x12, xzr", "\tcbz x9, 1f", "\tmov x10, sp", "\tsubs x11, x10, x9", "\tb.ls 1f",
+            "\tlsr x11, x11, #2", "\tmov x10, #0x40000", "\tcmp x11, x10", "\tcsel x11, x10, x11, hi", "\tadd x12, x9, x11", "1:", *ad("x13", "_sign_stack_limit"), "\tstr x12, [x13]", "\tret",
+            "_sign_row_mark:  // 行の頭で呼ぶ: 戻り先を控えて 0 を返す。打ち切りのときは同じ所へ 1 で戻る", *ad("x9", "_sign_row"), "\tmov x10, sp", *_ROW_SAVE, "\tstr x10, [x9, #96]", "\tstr x0, [x9, #104]", "\tmov x0, #0", "\tret",
+            ".Ltrap_cut:", "_sign_deep:", "\tmov x11, #0", "_sign_deep_at:", *ad("x9", "_sign_row"), *ad("x12", "_sign_cut"),
+            "\tldr x10, [x12]", "\tadd x10, x10, #1", "\tstr x10, [x12]", "\tldr x10, [x9, #104]", "\tstr x10, [x12, #8]", "\tstr x11, [x12, #16]",
+            *[l.replace("stp", "ldp") for l in _ROW_SAVE], "\tldr x10, [x9, #96]", "\tmov sp, x10", "\tmov x0, #1", "\tret",
+            "", "\t.section .rodata", "\t.balign 8", "\t.weak _stack_limit", ".Lstack_limit:", "\t.quad _stack_limit", "\t.text", "", "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 112", "\t.global _sign_cut", "_sign_cut:", "\t.skip 24", "\t.text", ""]
+    return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
+
+
 def generate(nodes, target="bare", *a, **k):
     """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
     深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
     try: text = _generate_core(nodes, target, *a, **k)
     finally: ROWPOS[0] = None                              # 位置の表は、読んだ木 1 つの分だけ(別の木の生成に古い行を出さない)
+    if target == "bare" and has_cut(text): return add_bare_cut(text)
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
     deep = has_cut(text); par = PAR[0]
