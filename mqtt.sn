@@ -114,7 +114,7 @@ mq_pub_pay : b0 n tl ?
 	((b0 >> 1) && 3) > 0 : mq_pay2 n (tl + 4)
 	mq_pay2 n (tl + 2)
 
-mq_pay2 : n start ? seq3 (arr_copy MQ_PAYLOAD (MQ_BODY + (start * 0x4)) (n - start)) ((MQ_PAYLOAD + ((n - start) * 4)) # 0) (MQ_PLEN # (n - start))
+mq_pay2 : n start ? seq3 (arr_copy MQ_PAYLOAD (MQ_BODY + (STD_W4 * start)) (n - start)) ((MQ_PAYLOAD + (STD_W4 * (n - start))) # 0) (MQ_PLEN # (n - start))
 
 `種類 want のパケットが来るまで待つ(来たメッセージは PUBACK だけ返して捨てる)。want か負`
 mq_wait : h want ? mq_wait2 h want (mqtt_poll h 5000)
@@ -166,8 +166,8 @@ mqtt_publish_bytes : h tm buf n qos retain ?
 	mq_pb2 h tm buf n qos retain
 
 mq_pb2 : h tm buf n qos retain ?
-	qos = 1 : mq_pb3 h (mq_raw MQ_BODY (mq_u16 MQ_BODY (mq_mem MQ_BODY 0 tm) (mq_pid 0)) buf n) (0x32 || (retain && 1)) 1
-	mq_pb3 h (mq_raw MQ_BODY (mq_mem MQ_BODY 0 tm) buf n) (0x30 || (retain && 1)) 0
+	qos = 1 : mq_pb3 h (mq_raw MQ_BODY (mq_u16 MQ_BODY (mq_mem MQ_BODY 0 tm) (mq_pid 0)) buf n) (50 || (retain && 1)) 1
+	mq_pb3 h (mq_raw MQ_BODY (mq_mem MQ_BODY 0 tm) buf n) (48 || (retain && 1)) 0
 
 mq_pb3 : h n b0 qos ? mq_pb4 (mq_frame h b0 n) h qos
 mq_pb4 : r h qos ?

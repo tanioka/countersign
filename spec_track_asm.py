@@ -14,7 +14,7 @@ A, items, rev = ns["A"], ns["items"], ns["rev"]
 emu_src = open(os.path.join(here, "test_asm.py"), encoding="utf-8").read()
 emu = {"__file__": os.path.join(here, "test_asm.py"), "__name__": "emu"}
 exec(compile(emu_src[:emu_src.index("# ---------------- 処理系の答え")], "emu", "exec"), emu)
-import sign_asm, sign_interp as S
+import sign_guard, sign_asm, sign_interp as S
 sign_asm.STRICT[0] = True
 
 class TO(Exception): pass
@@ -27,6 +27,8 @@ def compile_run(prog):
     try:
         S.STRICT_GATES = True
         tree = S.parse_source(prog)
+        tree, _g = sign_guard.check(tree, True)
+        if _g: return ("refuse", _g[:70])                              # 実コマンドと同じく、評価器と違う値になる形は断る
         tree, _rest = sign_asm.strict_rewrite(tree)
         if _rest: return ("refuse", _rest[0][1][:70])                  # 実コマンドと同じく、直せなかった形は断る
         asm = sign_asm.generate(tree, "linux")

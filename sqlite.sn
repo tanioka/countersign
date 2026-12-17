@@ -34,15 +34,15 @@ db_str2 : buf s lim n ?
 	__
 
 db_open_mem : p flags ? db_call 1 p flags 0 0
-db_open : path flags ? db_open_mem (db_str DB_PATH path 0x1000) flags
+db_open : path flags ? db_open_mem (db_str DB_PATH path 4096) flags
 db_close : h ? db_call 2 h 0 0 0
 db_exec_mem : h p ? db_call 3 h p 0 0
-db_exec : h sql ? db_exec_mem h (db_str DB_SQL sql 0x10000)
+db_exec : h sql ? db_exec_mem h (db_str DB_SQL sql 65536)
 db_prep_mem : h p ? db_call 4 h p 0 0
-db_prep : h sql ? db_prep_mem h (db_str DB_SQL sql 0x10000)
+db_prep : h sql ? db_prep_mem h (db_str DB_SQL sql 65536)
 db_bind_int : s i v ? db_call 5 s i v 0
 db_bind_text_mem : s i p ? db_call 6 s i p 0
-db_bind_text : s i str ? db_bind_text_mem s i (db_str DB_BIND str 0xD000)
+db_bind_text : s i str ? db_bind_text_mem s i (db_str DB_BIND str 53248)
 db_bind_null : s i ? db_call 7 s i 0 0
 db_bind_blob : s i p n ? db_call 8 s i p n
 db_step : s ? db_call 9 s 0 0 0
