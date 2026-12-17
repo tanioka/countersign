@@ -31,8 +31,10 @@ for src, dflt, st in [
     ("xs : 1 2 3\n\nf : k ? xs ' @k\n\nf 2", True, True),                                                                      # 添字の `@k`
     (X + "f : i ? s3 1 (g (xs ' (i + 0))) 7\n\nf 1", False, False), (X + "f : i ? s3 1 (g (xs ' (i + 0))) 7\n\nf 9", None, "罠"),  # 実引数の位置の `!_`
     (X + "f : n ? xs ' (n)\n\nf 2", False, False),                                                                              # 括弧つきの名前の鍵は値
-    (H + "(g (h 1) 3) 4", None, True), (H + "(g 2 3) 4", False, False),                                                         # 残った関数が後ろの値を受け取る(R83)
-    (D + "gd 10 (|(3 < 2)|) 100", None, True), (D + "gd 10 5 100", False, False)]:                                              # 既定値つきの仮引数
+    (H + "(g (h 1) 3) 4", None, True), ("inc : x ? x + 1\n(inc (3 < 2)) 5", None, False), ("add : x y ? x + y\n(add 1) 5", None, False), (H + "(g 2 3) 4", False, False),                                                         # 残った関数が後ろの値を受け取る(R83)
+    (D + "gd 10 (|(3 < 2)|) 100", None, True), (D + "gd 10 5 100", False, False),
+    ("q :\n\t\tx\n\t\ty : 1\n\t? x + y\n\n(q 1) 5", None, True),
+    (H + "k : x ? (g (x > 5) 3) 4\n\nk 1", None, False), (H + "k : x ? (g (x > 5) 3) 4\n\nk 9", None, False)]:                                              # 既定値つきの仮引数
     for strict, refuse in ((False, dflt), (True, st)):
         if refuse is None: continue
         got, why = asm(src + "\n", strict); want = None if refuse is True else interp(src + "\n", strict)

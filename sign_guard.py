@@ -10,6 +10,7 @@ import sign_interp as S
 
 ARITH = ("+", "-", "*", "/", "%", "^", "<<", ">>")
 BITS = ("&&", "||", ";;")
+REWRITE = [False]                                               # 調べた木が、SIR でなく書き換えの道で出すべき形を含む
 
 
 def strip(x):
@@ -210,7 +211,9 @@ class Guard:
                 c = strip(it)
                 if it[0] != "block" or c[0] != "seq" or strip(c[1][0])[0] != "id" or strip(c[1][0])[1] not in self.fns or strip(c[1][0])[1] in env: continue
                 g = strip(c[1][0])[1]; n = len(c[1]) - 1
-                if n < len(self.fns[g][1]) or i == 0 and any("V" in self.tags(a, env) for a in c[1][1:]):
+                lit = lambda a: strip(a)[0] == "cmp" or strip(a) == ("id", "__"); short = n < len(self.fns[g][1])
+                if i == 0 and self.final and any(lit(a) for a in c[1][1:]): REWRITE[0] = True      # 先頭で、字面で `!_` と分かる形は、書き換えの道(strict_rewrite)なら正しく出せる。SIR の道は罠で止まる
+                if short and (i > 0 or any(p[0] == "name" and p[2] is not None for p in self.fns[g][1][n:])) or i == 0 and any("V" in self.tags(a, env) and not lit(a) for a in c[1][1:]):
                     self.refuse("(%s …) の実引数が足りないか `!_` になりえて、後ろに値が続く形は --strict ではまだ出せません(残った関数が後ろの値を受け取ります。R83)" % g)
         if h[0] != "id" or h[1] not in self.fns or h[1] in env: return
         f = h[1]; ps = self.fns[f][1]; k = sum(1 for p in ps if not (p[0] == "name" and len(p) > 2 and p[2] is not None))
@@ -332,7 +335,7 @@ class Guard:
 
 def check(nodes, strict=False):
     """(木, 断りの文か None)"""
-    full = nodes
+    full = nodes; REWRITE[0] = False
     if any(isinstance(n, tuple) and n and n[0] == "importspread" for n in nodes):          # 取り込んだ定義も見る(開けなければ、開く段の断りに任せる)
         import sign_asm
         try: full = sign_asm.expand_imports(nodes)

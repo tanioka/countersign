@@ -8430,7 +8430,7 @@ def main(argv):
             import sign_guard
             _tree, _g = sign_guard.check(_tree, STRICT[0])          # 評価器と違う値を黙って出す形(UInt・番地・構造体・1 個だけの並びなど)を、名指しで断る
             if _g: raise AsmError(_g)
-        if STRICT[0] and VIA_SIR[0]:
+        if STRICT[0] and VIA_SIR[0] and not (os.environ.get("SIGN_GUARD") != "0" and sign_guard.REWRITE[0]):
             import sign_sir
             try:
                 _f0, _top0 = sign_sir.lower(_tree)
@@ -8452,6 +8452,7 @@ def main(argv):
             if not _sir_done: raise
             if VIA_SIR_EXPLICIT[0]: print("%s: --via-sir: SIR の木を機械語が断ったので旧経路でやり直します(%s)" % (path, _e0), file=sys.stderr)
             _tree = sign_interp.parse_source(src); ROWPOS[0] = source_rows(_tree)
+            if os.environ.get("SIGN_GUARD") != "0": _tree = sign_guard.check(_tree, True)[0]      # 検査が直した所(`xs ' (n)` の鍵など)を、読み直した木にも当てる
             _tree, _f = strict_rewrite(_tree)          # SIR 経由で断られた形は、旧経路で出せることがある(`||s ' __||`)。旧経路も断るなら、その断りを出す
             if _f:
                 raise AsmError("--strict の読みにできない形があります(書き換えられない形。コンパイラは既定の読みで解きます):\n" + "\n".join("  [%d] %s\n      %s" % f for f in _f))
