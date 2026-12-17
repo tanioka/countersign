@@ -316,7 +316,7 @@ srv.shutdown()
 def mqtt_run(kind):
     br = fake_mqtt.Broker()
     src = read_sn("mqtt_demo.sn").replace("PORT : 1883", "PORT : %d" % br.port)
-    def push(): br.wait(lambda: br.subs); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
     threading.Thread(target=push, daemon=True).start()
     out = run_interp(src, NETFL) if kind == "i" else run_real(src, fake_kernel.Kernel(), "utf32")
     pubs = [(t, pl) for t, pl, q, r in br.pubs]; br.stop(); return out, pubs

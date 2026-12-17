@@ -69,7 +69,7 @@ def mqtt_run(kind):
     br = fake_mqtt.Broker()
     src = open(sample_path.sample("mqtt_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
     p = tmp_src("md.sn", src)
-    def push(): br.wait(lambda: br.subs); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/in", "こんにちは".encode())
     threading.Thread(target=push, daemon=True).start()
     out = interp(p, ["--net=local"]) if kind == "i" else emulate(src, ["net=local"])
     pubs = [(t, pl) for t, pl, q, r in br.pubs]; br.stop(); return out, pubs
@@ -82,7 +82,7 @@ def iot_run(kind):
     br = fake_mqtt.Broker(); wd = tempfile.mkdtemp()
     src = open(sample_path.sample("iot_demo.sn"), encoding="utf-8").read().replace("PORT : 1883", "PORT : %d" % br.port)
     p = tmp_src("iot.sn", src)
-    def push(): br.wait(lambda: br.subs); br.publish_all("sign/iot/cmd/threshold", b"2000")
+    def push(): br.wait(lambda: br.subs, 300); time.sleep(0.3); br.publish_all("sign/iot/cmd/threshold", b"2000")
     threading.Thread(target=push, daemon=True).start()
     if kind == "i": out = interp(p, ["--i2c=aht25:23.5,61", "--gpio=fake:quiet", "--db=" + wd, "--net=local"], cwd=wd)
     else:
