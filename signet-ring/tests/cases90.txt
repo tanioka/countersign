@@ -1,0 +1,19 @@
+s82h1§g : s i ? ||s||⏎⏎g (~[5 6 7]) 0
+s82h2§g : s i ? s ' 1⏎⏎g (~[5 6 7]) 0
+s82h3§g : s i ? i⏎⏎g (~[5 6 7]) 4
+s82h4§g : s i ?⏎⇥i >= 1 : 0⏎⇥g (~s) (i + 1)⏎⏎g (~[5 6 7]) 0
+s82h5§g : s i ? i⏎⏎g (~[5 6]) 4
+s82g1§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎lrow : s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * i)) # (s ' (i))) | 0) (lrow (~s) (i + 1))⏎⏎fin : a b ? b⏎fin (lrow (~[5 6 7]) 0) (@4x00600004)
+s82g2§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎lrow : s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * i)) # (s ' (i))) | 0) (lrow (~s) (i + 1))⏎⏎fin : a b ? b⏎fin (lrow (~`ab`) 0) (@4x00600004)
+s82g3§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎A : [`ab` , `cd`]⏎lrow : s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * i)) # (s ' (i))) | 0) (lrow (~s) (i + 1))⏎⏎fin : a b ? b⏎fin (lrow (~(A ' 1)) 0) (@4x00600004)
+s82g4§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎lrow : s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * i)) # (s ' (i))) | 0) (lrow (~s) (i + 1))⏎⏎lrow (~[5 6 7]) 0
+s82m1§c : ch ?⏎⇥ch = 0u23 : 5⏎⇥_⏎⏎c 0u2E
+s82m2§c : ch ?⏎⇥ch = 0u23 : 5⏎⇥_⏎⏎seq2 : a b ? b⏎⏎seq2 (4x00600000 # (c 0u2E)) (@4x00600000)
+s82m3§c : ch ?⏎⇥ch = 0u23 : 5⏎⇥_⏎⏎seq2 : a b ? b⏎⏎seq2 ((4x00600000 # (c 0u2E)) | 0) (@4x00600000)
+s82c1§seq2 : a b ? b⏎⏎seq2 (4x00600000 # (3 < 2)) (@4x00600000)
+s82c2§seq2 : a b ? b⏎⏎seq2 (0x600000 # (3 < 2)) (@0x600000)
+s82c3§seq2 : a b ? b⏎⏎seq2 (4x00600000 # 5) [(@4x00600000) 7]
+s82b3§seq2 : a b ? b⏎fin : a b ? b⏎⏎IMG : 4x00600000⏎⏎W4 : (0x4 * 1) | 4⏎⏎ART : [`..####..` , `.######.` , `##oo#oo#` , `##o@#o@#` , `########` , `########` , `##.##.##` , `#..##..#`]⏎⏎colorof : ch ?⏎⇥ch = 0u23 : 0rFFCC00⏎⇥ch = 0u6F : 0rFFFFFF⏎⇥ch = 0u40 : 0r202020⏎⇥_⏎⏎lrow : r s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((IMG + (W4 * ((r * 8) + i))) # (colorof (s ' (i)))) | 0) (lrow r (~s) (i + 1))⏎⏎lart : r ?⏎⇥r >= 8 : 0⏎⇥seq2 (lrow r (~(ART ' (r))) 0) (lart (r + 1))⏎⏎fin (lart 0) (~[(@4x00600000) (@4x00600008) (@4x00600010) (@4x00600044) (@4x00600048)])
+s82k1§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎A : [`#o` , `o#`]⏎lrow : r s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * ((r * 8) + i))) # (s ' (i))) | 0) (lrow r (~s) (i + 1))⏎⏎fin : a b ? b⏎fin (lrow 0 (~(A ' 0)) 0) (@4x00600000)
+s82k2§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎A : [`#o` , `o#`]⏎lrow : r s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * ((r * 8) + i))) # (s ' (i))) | 0) (lrow r (~s) (i + 1))⏎⏎lart : r ?⏎⇥r >= 2 : 0⏎⇥seq2 (lrow r (~(A ' (r))) 0) (lart (r + 1))⏎⏎fin : a b ? b⏎fin (lart 0) (@4x00600000)
+s82k3§W4 : (0x4 * 1) | 4⏎seq2 : a b ? b⏎A : [`#o` , `o#`]⏎lrow : r s i ?⏎⇥i >= ||s|| : 0⏎⇥seq2 (((4x00600000 + (W4 * ((r * 8) + i))) # (s ' (i))) | 0) (lrow r (~s) (i + 1))⏎⏎lart : r ?⏎⇥r >= 2 : 0⏎⇥seq2 (lrow r (~(A ' (r))) 0) (lart (r + 1))⏎⏎fin : a b ? b⏎fin (lart 0) (@4x00600020)

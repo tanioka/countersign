@@ -1,0 +1,19 @@
+s82h1: strict=3            default=3            sasm=3             
+s82h2: strict=6            default=6            sasm=6             
+s82h3: strict=4            default=4            sasm=4             
+s82h4: strict=0            default=0            sasm=0             
+s82h5: strict=4            default=4            sasm=4             
+s82g1: strict=0            default=0            sasm=0             
+s82g2: strict=0            default=0            sasm=0             
+s82g3: strict=0            default=0            sasm=0             
+s82g4: strict=0            default=0            sasm=0             
+s82m1: strict=!_           default=!_           sasm=!_            
+s82m2: strict=0            default=0            sasm=0             
+s82m3: strict=0            default=0            sasm=0             
+s82c1: strict=0            default=0            sasm=0             
+s82c2: strict=0            default=0            sasm=0             
+s82c3: strict=[5, 7]       default=[5, 7]       sasm=[5, 7]        
+s82b3: strict=[0, 0, 0, 0, 0] default=[0, 0, 0, 0, 0] sasm=[0, 0, 0, 0, 0]
+s82k1: strict=0            default=0            sasm=0             
+s82k2: strict=0            default=0            sasm=0             
+s82k3: strict=0            default=0            sasm=0             

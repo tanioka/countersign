@@ -1,0 +1,19 @@
+h01: strict=2            default=2            sasm=2             
+h02: strict=7            default=7            sasm=7             
+h03: strict=7            default=7            sasm=7             
+h04: strict=!_           default=!_           sasm=!_            
+h05: strict=7            default=7            sasm=7             
+h06: strict=[2, 1]       default=[2, 1]       sasm=[2, 1]        
+h07: strict=[14, 4, 6]   default=[14, 4, 6]   sasm=[14, 4, 6]    
+h08: strict=[4]          default=[4]          sasm=[4]           
+h09: strict=[10, 12, 14] default=[10, 12, 14] sasm=[10, 12, 14]  
+h10: strict=[5, 4, 3]    default=[5, 4, 3]    sasm=[5, 4, 3]     
+h11: strict=[5, 7]       default=[5, 7]       sasm=[5, 7]        
+h12: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
+h13: strict=[0, 0, 0]    default=[0, 0, 0]    sasm=[0, 0, 0]     
+h14: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
+h15: strict=2            default=2            sasm=2             
+h16: strict=[2, 10, 6]   default=[2, 10, 6]   sasm=[2, 10, 6]    
+h17: strict=[2, 6]       default=[2, 6]       sasm=[2, 6]        
+h18: strict=[11, 21]     default=[11, 21]     sasm=[11, 21]      
+h19: strict=[10, 12]     default=[10, 12]     sasm=[10, 12]      

@@ -1,0 +1,2 @@
+f01: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: f の第 2 引数に、種類の違う物(Int・リスト・文字列・規則)が渡されています(1 つの仮  <<<
+f02: strict=[1, 3]       default=[1, 3]       sasm=[1, 3]        

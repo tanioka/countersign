@@ -1,0 +1,4 @@
+q01: strict=!_           default=!_           sasm=!_            
+q02: strict=2            default=2            sasm=2             
+q03: strict=2            default=2            sasm=2             
+q04: strict=21           default=21           sasm=21            

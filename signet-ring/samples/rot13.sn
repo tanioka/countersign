@@ -1,0 +1,25 @@
+`rot13.sn — 標準入力の英字を 13 文字ずらして標準出力へ出す(ROT13)。2 回かけると元に戻る。英字以外(数字・記号・日本語のバイト)はそのまま`
+`  printf 'Hello, Sign!\n' | python3 sign_interp.py rot13.sn                      → Uryyb, Fvta!`
+`  2 回かけると元に戻る: printf 'Hello, Sign!\n' | python3 sign_interp.py rot13.sn | python3 sign_interp.py rot13.sn   → Hello, Sign!`
+`  (ファイルの最後の行の値は、インタープリタもコンパイルしたものも出さない(V9)。出力は print の分だけ)`
+`  コンパイラでも同じ: python3 sign_interp.py --asm rot13.sn > rot13.s`
+`  1 バイトずつ読んで 1 バイトずつ書く(読む・書くは番地 UART の装置。読み終えると __ が来るので | で -1 に替える)`
+
+SHIFT : 13
+UART : 0x9000000
+
+`英大文字(65〜90)・英小文字(97〜122)なら SHIFT 文字ずらし、Z の次は A へ戻る。ほかはそのまま`
+rot : c ?
+	65 <= c <= 90 : 65 + (((c - 65) + SHIFT) % 26)
+	97 <= c <= 122 : 97 + (((c - 97) + SHIFT) % 26)
+	c
+
+`1 バイト読む。読み終えたら -1`
+getc : z ? (@UART) | (0 - 1)
+
+`c を変えて書き、次を読む。-1 で終わり`
+run : c ?
+	c < 0 : 0
+	(UART # (rot c)) : run (getc 0)
+
+run (getc 0)

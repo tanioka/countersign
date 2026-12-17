@@ -1,0 +1,18 @@
+s01§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt
+s02§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎mk 5 6
+s03§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎mv : p ? mk ((p ' x) + 1) (p ' y)⏎⏎mv (mk 1 2)
+s04§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎step : p n ?⏎⇥n < 1 : p⏎⇥step (mk ((p ' x) + (p ' y)) (p ' x)) (n - 1)⏎⏎step (mk 1 0) 10
+s05§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b : 8⏎⏎pt
+s06§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt ' y
+s07§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎3 4
+s08§pt :⏎⇥x : 3⏎⏎pt
+s09§pt :⏎⇥名前 : 3⏎⇥y : 4⏎⏎pt
+s10§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b :⏎⇥⇥⇥c : 1⏎⇥⇥⇥d : 2⏎⏎pt
+s11§pt :⏎⇥x : 1 2⏎⇥y : 4⏎⏎pt
+s12§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : mk 1 2⏎⏎pt
+s13§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b :⏎⇥⇥⇥c : 1⏎⇥⇥⇥d : 2⏎⏎pt ' y ' b ' d
+s14§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b :⏎⇥⇥⇥c : 1⏎⇥⇥⇥d : 2⏎⏎f : q ? (q ' a) + (q ' b ' c)⏎⏎f (pt ' y)
+s15§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b : 8⏎⏎||pt ' y||
+s16§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎g : l ? ((l ' e ' x) - (l ' s ' x)) * ((l ' e ' y) - (l ' s ' y))⏎⏎g (ln (mk 1 2) (mk 4 6))
+s17§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎⏎ln (mk 1 2) (mk 4 6)
+s18§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎ln : p q ? [⏎⇥s : p⏎⇥e : q⏎]⏎mv : l d ? ln (mk ((l ' s ' x) + d) (l ' s ' y)) (l ' e)⏎⏎mv (ln (mk 1 2) (mk 4 6)) 10

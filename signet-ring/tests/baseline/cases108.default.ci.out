@@ -1,0 +1,17 @@
+s1: strict=25           default=25           sasm=25            
+s2: strict=120          default=120          sasm=120           
+s3: strict=20           default=20           sasm=20            
+s4: strict=1            default=1            sasm=1             
+s5: strict=3            default=3            sasm=3             
+s6: strict=30           default=30           sasm=30            
+s7: strict=[6]          default=[6]          sasm=[6]           
+s8: strict=12           default=12           sasm=12            
+s9: strict=[20, 4]      default=[20, 4]      sasm=[20, 4]       
+s10: strict=5            default=5            sasm=5             
+s11: strict=1            default=1            sasm=1             
+s12: strict=!_           default=!_           sasm=!_            
+s13: strict=2432902008176640000 default=2432902008176640000 sasm=2432902008176640000
+s14: strict=!_           default=!_           sasm=!_            
+s15: strict=!_           default=!_           sasm=!_            
+s16: strict=25           default=25           sasm=25            
+s17: strict=40           default=40           sasm=40            

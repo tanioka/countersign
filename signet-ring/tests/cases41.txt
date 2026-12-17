@@ -1,0 +1,7 @@
+c01§add : a b ? a + b⏎ap : g x ? @g x⏎ap $(add 1) 5
+c02§add : a b ? a + b⏎k : add 1⏎ap : g x ? @g x⏎ap $k 5
+c03§add : a b ? a + b⏎mk : n ? $(add n)⏎ap : g x ? @g x⏎ap (mk 3) 5
+c04§add3 : a b c ? a + b + c⏎ap : g x ? @g x⏎ap $(add3 1 2) 5
+c05§add3 : a b c ? a + b + c⏎ap : g x y ? @g x y⏎ap $(add3 1) 5 6
+c06§add : a b ? a + b⏎pr : a ? a⏎ap : g x ? @g x⏎ap $(add (pr 4)) 5
+c07§add : a b ? a + b⏎pr : a b ? a b⏎ap : g x ? @g x⏎mk : v ? $(add v)⏎ap (mk (pr 4 5)) 6

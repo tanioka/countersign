@@ -1,0 +1,4 @@
+g01: strict=7            default=7            sasm=7             
+g02: strict=10           default=10           sasm=10            
+g03: strict=10           default=10           sasm=10            
+g04: strict=ERR question-row-indent: 行に割った括りを閉じた行の後ろに `?` があります。`? default=ERR 解釈できないトークン: '?' sasm=ASMERR エラー: t.sn:2:1: question-row-indent: 行に割った括りを閉じた行の後ろに `?` があり  (両方断る)

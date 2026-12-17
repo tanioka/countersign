@@ -1,0 +1,6 @@
+y01§f : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎f (pr 1 2) 3
+y02§step : p n ?⏎⇥n < 1 : (p ' 0) + (p ' 1)⏎⇥step (p ' 1) (p ' 0) (n - 1)⏎⏎pr : a b ? a b⏎step (pr 3 4) 7
+y03§f : a b c ? a * 100 + b * 10 + c⏎pr : a b c ? a b c⏎f (pr 1 2 3) 4
+y04§f : a b c ? a * 100 + b * 10 + c⏎pr : a ? a⏎f 9 (pr 1) 4
+y05§f : a b ? a - b⏎g : x ? x x⏎f (g 5) 1
+y06§f : a b c d ? a + b + c + d⏎pr : a b ? a b⏎f (pr 1 2) (pr 3 4)

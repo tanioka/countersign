@@ -1,0 +1,9 @@
+a01: strict=[7, 5]       default=[7, 5]       sasm=[7, 5]        
+a02: strict=[3, 4, 3, 5] default=[3, 4, 3, 5] sasm=[3, 4, 3, 5]  
+a03: strict=[4, 4]       default=[4, 4]       sasm=[4, 4]        
+a04: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+a05: strict=!_           default=!_           sasm=!_            
+a06: strict=!_           default=!_           sasm=!_            
+a07: strict=!_           default=!_           sasm=!_            
+a08: strict=!_           default=!_           sasm=!_            
+a09: strict=!_           default=!_           sasm=!_            

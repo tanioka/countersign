@@ -1,0 +1,16 @@
+t01: strict=8            default=8            sasm=8             
+t02: strict=7            default=7            sasm=7             
+t03: strict=14           default=14           sasm=14            
+t04: strict=10           default=10           sasm=10            
+t05: strict=!_           default=!_           sasm=!_            
+t06: strict=5            default=5            sasm=5             
+t07: strict=!_           default=!_           sasm=!_            
+t08: strict=12           default=12           sasm=12            
+t09: strict=9            default=9            sasm=9             
+t10: strict=[8, 4]       default=[8, 4]       sasm=[8, 4]        
+t11: strict=!_           default=!_           sasm=!_            
+t12: strict=7            default=7            sasm=7             
+t13: strict=4            default=4            sasm=4             
+t14: strict=8            default=8            sasm=8             
+t15: strict=10           default=10           sasm=10            
+t16: strict=5            default=5            sasm=5             

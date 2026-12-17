@@ -1,0 +1,11 @@
+e01: strict=!_           default=!_           sasm=!_            
+e02: strict=!_           default=!_           sasm=!_            
+e03: strict=7            default=7            sasm=7             
+e04: strict=[4, 4]       default=[4, 4]       sasm=[4, 4]        
+e05: strict=5            default=5            sasm=5             
+e06: strict=1            default=1            sasm=1             
+e07: strict=!_           default=!_           sasm=!_            
+e08: strict=!_           default=!_           sasm=!_            
+e09: strict=5            default=5            sasm=5             
+e10: strict=!_           default=!_           sasm=!_            
+e11: strict=[4]          default=[4]          sasm=[4]           

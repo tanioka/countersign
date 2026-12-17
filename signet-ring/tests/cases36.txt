@@ -1,0 +1,8 @@
+w01§f : a b ? [a b a]⏎pr : a b c ? a b c⏎f (pr 3 4 5)
+w02§f : a b ? a⏎w : n ? `abc`⏎f (w 1)
+w03§f : a b ? a + b⏎pr : a ? a a a⏎(f (pr 3)) + 1
+w04§f : a b ? [a b a]⏎pr : a b ? a b⏎f (pr 3 4)
+w05§f : a b ? a⏎w : n ? `ab`⏎f (w 1)
+w06§f : a b ? a + b⏎pr : a ? a a⏎(f (pr 3)) + 1
+w07§f : a b c ? a + b + c⏎pr : a ? a a⏎f 1 (pr 3)
+w08§f : a [~r] ? a + ||r||⏎pr : a ? a⏎f (pr 3)

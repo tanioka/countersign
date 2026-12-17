@@ -1,0 +1,30 @@
+c01: strict=6            default=6            sasm=6             
+c02: strict=6            default=6            sasm=6             
+c03: strict=6            default=6            sasm=6             
+c04: strict=[2, 5]       default=[2, 5]       sasm=[2, 5]        
+c05: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+c06: strict=2            default=2            sasm=2             
+c07: strict=60           default=60           sasm=60            
+c08: strict=7            default=7            sasm=7             
+c09: strict=3            default=3            sasm=3             
+c10: strict=-1           default=-1           sasm=-1            
+c11: strict=-1           default=-1           sasm=-1            
+c12: strict=25           default=25           sasm=25            
+c13: strict=15           default=15           sasm=15            
+c14: strict=ERR interpret-not-yet: 2 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 2 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=ASMERR t.sn: 出せません: 演算子 `-` の上書きの本体が `-` を使う形は出せません(上書きが自分を呼び続けて終わら  (両方断る)
+c15: strict=-6           default=-6           sasm=-6            
+c16: strict=!_           default=!_           sasm=!_            
+c17: strict=!_           default=!_           sasm=!_            
+c18: strict=-5           default=-5           sasm=-5            
+c19: strict=!_           default=!_           sasm=!_            
+c20: strict=!_           default=!_           sasm=!_            
+c21: strict=5            default=5            sasm=5             
+c22: strict=!_           default=!_           sasm=!_            
+c23: strict=5            default=5            sasm=5             
+c24: strict=$a           default=$a           sasm=$a            
+c25: strict=!_           default=!_           sasm=!_            
+c26: strict=$inc         default=$inc         sasm=$inc          
+c27: strict=!_           default=!_           sasm=!_            
+c28: strict=$inc         default=$inc         sasm=$inc          
+c29: strict=$p           default=$p           sasm=$p            
+c30: strict=!_           default=!_           sasm=!_            

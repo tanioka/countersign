@@ -1,0 +1,3 @@
+z01§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎⏎step : p n ?⏎⇥n < 1 : p⏎⇥step (mk ((p ' x) + 1) ((p ' y) + 2)) (n - 1)⏎⏎(step (mk 0 0) 10000) ' y
+z02§pr : a b ? a b⏎⏎step : p n ?⏎⇥n < 1 : p⏎⇥step (pr ((p ' 0) + 1) (p ' 0)) (n - 1)⏎⏎(step (pr 0 0) 50) ' 1
+z03§pr : a b ? a b⏎⏎step : p n ?⏎⇥n < 1 : (p ' 0) + (p ' 1)⏎⇥step (pr (p ' 1) (p ' 0)) (n - 1)⏎⏎step (pr 3 4) 7

@@ -1,0 +1,35 @@
+`primes.sn — 素数を数えて出す(Sign の枝と末尾再帰の見本)。インタープリタでもコンパイラでも同じ出力になる。`
+`  インタープリタ: python3 sign_interp.py ja/primes.sn`
+`  コンパイラ    : python3 sign_interp.py --asm ja/primes.sn > primes.s(日本語を出すので、ja/option.ms で charset を utf32 にしている)`
+`  LIMIT までの素数を 1 行に並べ、最後に個数と、いちばん大きい双子素数の組を出す`
+
+`../std.sn`@~
+
+LIMIT : 200
+
+`d で割ってみる。d * d が n を越えたら、割り切れる数は無かった(素数)`
+prime_from : n d ?
+	(d * d) > n : 1
+	(n % d) = 0 : 0
+	prime_from n (d + 1)
+
+`2 より小さい数は素数でない`
+prime : n ?
+	n < 2 : 0
+	prime_from n 2
+
+`n から LIMIT までの素数を出しながら数える(c はここまでの個数)`
+list_from : n c ?
+	n > LIMIT : c
+	(prime n) = 1 : seq3 (print_int n) (print ` `) (list_from (n + 1) (c + 1))
+	list_from (n + 1) c
+
+`p から下へ、p と p - 2 がどちらも素数の組を探す`
+twin_below : p ?
+	p < 5 : 0
+	((prime p) = 1) & ((prime (p - 2)) = 1) : p
+	twin_below (p - 1)
+
+report : c t ? seq6 (newline 0) (print `個数: `) (println_int c) (print `いちばん大きい双子素数: `) (print_int (t - 2)) (seq3 (print ` と `) (println_int t) 0)
+
+report (list_from 2 0) (twin_below LIMIT)

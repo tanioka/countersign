@@ -1,0 +1,4 @@
+d1: strict=!_           default=!_           sasm=!_            
+d2: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
+d3: strict=!_           default=!_           sasm=!_            
+d4: strict=!_           default=!_           sasm=!_            

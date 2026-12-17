@@ -1,0 +1,8 @@
+k01: strict=!_           default=18446744073709551614 sasm=!_            
+k02: strict=8            default=8            sasm=8             
+k03: strict=!_           default=9223372036854775811 sasm=!_            
+k04: strict=5050         default=5050         sasm=5050          
+k05: strict=[1, 49]      default=[1, 49]      sasm=[1, 49]       
+k06: strict=12           default=9223372037000250012 sasm=12            
+k07: strict=9223372030926249001 default=9223372030926249001 sasm=9223372030926249001
+k08: strict=!_           default=9223372037000250000 sasm=!_            

@@ -1,0 +1,7 @@
+z1: strict=11           default=11           sasm=11            
+z2: strict=!_           default=!_           sasm=!_            
+z3: strict=1            default=1            sasm=1             
+z4: strict=3            default=3            sasm=3             
+z5: strict=!_           default=!_           sasm=!_            
+z6: strict=4            default=4            sasm=4             
+z7: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     

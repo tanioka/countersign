@@ -1,0 +1,7 @@
+j01§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎pick 1
+j02§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎(@(pick 1) 5) + (@0x10)
+j03§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎(pick 1) + 1
+j04§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎(ap (pick 0) 5) + (ap $inc 1)
+j05§inc : x ? x + 1⏎dbl : x ? x * 2⏎app : fs x ?⏎⇥||fs|| < 1 : x⏎⇥app (fs ' [1 ~]) (@(fs ' 0) x)⏎⏎app ($inc $dbl $inc) 3
+j06§add : a b ? a + b⏎mul : a b ? a * b⏎op : c ?⏎⇥c = 0 : $add⏎⇥$mul⏎⏎(@(op 0) 3 4) * 100 + (@(op 1) 3 4)
+j07§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 5 : $inc⏎⇥n > 0 : $dbl⏎⇥__⏎⏎(@(pick 0) 5) | 9

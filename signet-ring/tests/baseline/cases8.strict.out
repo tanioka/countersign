@@ -1,0 +1,7 @@
+p02: strict=!_           default=!_           sasm=!_            
+p03: strict=!_           default=!_           sasm=!_            
+p04: strict=8            default=8            sasm=8             
+p09: strict=!_           default=!_           sasm=!_            
+p10: strict=!_           default=!_           sasm=!_            
+p11: strict=4            default=4            sasm=4             
+p12: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        

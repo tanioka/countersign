@@ -1,0 +1,6 @@
+`font_demo.sn — font.sn の見本。ディスプレイに文字を描く。  python3 sign_interp.py font_demo.sn --display=png:font_demo.png:160x64`
+
+`font.sn`@~
+
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+seq5 (font_print 4 4 1 0rFFFF00 `Hello, Sign!`) (font_print 4 14 1 0r00FF88 `ABC xyz 0123456789`) (font_print 4 26 3 0rFF6644 `BIG`) (font_int 2026 60 26 3 0r66AAFF) ((0x9100000 + 0x14) # 3)

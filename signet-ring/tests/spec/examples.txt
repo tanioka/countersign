@@ -1,0 +1,146 @@
+` 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)の例。1 行 1 例: 番号§出どころ§仕様の答え(インタープリタの表示の綴り)§プログラム(⏎ は改行)§注
+` 仕様の答えは文書の綴りを表示の綴りに直した物(`[1 2 , 3 4]` → `[[1, 2], [3, 4]]`、文字列は `ab`、文字は \a)。
+` 文書が手で書いた `!_`(説明の綴り。R138 で書けない)は、実行時に `!_` になる `(3 < 2)` に置き換えた(注に [!_→(3 < 2)])。文書が「実行時に `!_` が来ても同じ」と述べている所に限る。
+` 注の [遅れ] は、文書の答えより新しい設計者の答えがある物(仕様の答えは新しい方)。[食い違い] は文書どうしで答えが違う物(仕様の答えは書いた所の方)。
+c01§guide/list_cheat_sheet.md:5§3§||1 2 3||§
+c02§guide/list_cheat_sheet.md:6§[0, 1, 2, 3]§0 [1 2 3]§
+c03§guide/list_cheat_sheet.md:7§[1, 2, 3, 4]§[1 2 3] 4§
+c04§guide/list_cheat_sheet.md:8§[`ab`, `cd`, `ef`]§ts : `cd` , `ef`⏎`ab` ts§
+c05§guide/list_cheat_sheet.md:9§[[1, 2], [3, 4], [5, 6]]§m : 1 2 , 3 4⏎m [5 6]§
+c06§guide/list_cheat_sheet.md:10§[1, 2, 3, 4]§xs : 1 2⏎ys : 3 4⏎xs ys§
+c07§guide/list_cheat_sheet.md:11§1§[1 2 3] ' 0§
+c08§guide/list_cheat_sheet.md:12§1§0 @ [1 2 3]§
+c09§guide/list_cheat_sheet.md:13§3§[1 2 3] ' -1§
+c10§guide/list_cheat_sheet.md:14§3§-1 @ [1 2 3]§
+c11§guide/list_cheat_sheet.md:15§[2, 3]§[1 2 3] ' 1~§
+c12§guide/list_cheat_sheet.md:16§[3]§[1 2 3] ' 2~§「3 だけを持つ器」
+c13§guide/list_cheat_sheet.md:17§[2, 3]§1~ @ [1 2 3]§
+c14§guide/list_cheat_sheet.md:18§[2, 3]§i : 1⏎[1 2 3] ' @i~§
+c15§guide/list_cheat_sheet.md:19§[2, 3]§i : 1⏎@i~ @ [1 2 3]§
+c16§guide/list_cheat_sheet.md:20§2§[1 2 3] ' 1§
+c17§guide/list_cheat_sheet.md:21§2§i : 1⏎[1 2 3] ' @i§
+c18§guide/list_cheat_sheet.md:22§2§1 @ [1 2 3]§
+c19§guide/list_cheat_sheet.md:23§[2, 3, 4]§[1 2 3 4] ' [1 ~ 3]§
+c20§guide/list_cheat_sheet.md:24§[2, 3, 4]§[1 ~ 3] @ [1 2 3 4]§
+c21§guide/list_cheat_sheet.md:25§[0, 1, 0, 1, 0, 1]§[0 1] * 3§
+c22§guide/list_cheat_sheet.md:26§[[0, 1], [0, 1], [0, 1]]§[0 1] ^ 3§
+c23§guide/list_cheat_sheet.md:27§[[1, 2]]§~[1 2]§「1 2 を1行に持つ行列」[食い違い] type_system.md:1823 は `~[1 2 3]` を `[1 2 3]`(器に当てれば恒等)
+c24§guide/list_cheat_sheet.md:28§[1, 2, 3, 4]§[1 2 , 3 4]~§
+c25§guide/list_cheat_sheet.md:29§[[1, 2, 3], [4, 5, 6]]§1 2 3 , 4 5 6§
+c26§guide/list_cheat_sheet.md:30§[[1, 2], [3, 4]]§[1 2 3 4] / 2§
+c27§guide/list_cheat_sheet.md:31§[1, 2, 3, 4, 5]§[1 ~ 5]§
+c28§guide/list_cheat_sheet.md:32§[2, 4, 6]§[* 2,] [1 2 3]§
+c29§guide/list_cheat_sheet.md:33§[1, 2]§[< 3,] [1 2 3]§
+c30§guide/list_cheat_sheet.md:34§10§[+] [1 2 3 4]§
+c31§guide/list_cheat_sheet.md:41§[[1, 2], [3, 4], [5], [6]]§m : 1 2 , 3 4⏎m 5 6§「m 5 6 は長さ1の行が2つ増える」
+c32§guide/list_cheat_sheet.md:42§[1, 2, 3, 4]§[[1 2] [3 4]]§
+c33§guide/list_cheat_sheet.md:52§[1, 2, 3, 4]§m : 1 2 , 3 4⏎m~§
+c34§guide/list_cheat_sheet.md:61§3§add : x y ? x + y⏎⏎add [1 2]§
+c35§guide/list_cheat_sheet.md:76§[[1, 2], [3, 4], [5, 6]]§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5 6]§
+c36§guide/list_cheat_sheet.md:79§[[1, 2], [3, 4], [5, 6]]§[1 2 3 4 5 6] / 3§
+c37§guide/list_cheat_sheet.md:111§1§p : [⏎	a : 1⏎	b : 2⏎]⏎p ' a§
+g01§guide/README.md:72§8§add : x y ? x + y⏎⏎add 3 5§
+g02§guide/README.md:87§[2, 4, 6, 8, 10]§[* 2,] [1 2 3 4 5]~§
+g03§guide/README.md:91§[1, 3, 5]§[> 0,] [1 -2 3 -4 5]~§
+g04§guide/README.md:95§15§[+] [1 2 3 4 5]~§
+g05§guide/README.md:104§15§sum : [x ~xs] ?⏎	xs & x + (sum xs) | x⏎⏎sum [1 2 3 4 5]§
+r01§guide/reference.md:448§25§exp2fn : x y ? (x + y) ^ 2⏎⏎exp2fn 2 3§
+r02§guide/reference.md:454§25§[x y ? (x + y) ^ 2] 2 3§
+r03§guide/reference.md:471§8§add : x y ? x + y⏎add_three : add 3 _⏎⏎add_three 5§
+r04§guide/reference.md:481§!_§add : x y ? x + y⏎⏎add 3 (3 < 2)§[!_→(3 < 2)]
+r05§guide/reference.md:488§5§add : x y ? x + y⏎⏎add 2 3 (3 < 2)§[!_→(3 < 2)]
+r06§guide/reference.md:513§[3, 4, 5]§g :⏎		x⏎		y : x + 1⏎		z : y + 1⏎	? x y z⏎⏎g 3§
+r07§guide/reference.md:522§[1, 2, 3]§g :⏎		x⏎		y : x + 1⏎		z : y + 1⏎	? x y z⏎⏎g 1 (3 < 2)§
+r08§guide/reference.md:540§15§sum_list : [x ~xs] ? xs & x + (sum_list xs) | x⏎⏎sum_list [1 2 3 4 5]§
+r09§guide/reference.md:554§ERR§func_mixed :⏎		[⏎			x⏎			y : x + 1⏎			~z⏎		]⏎	?⏎		x > 3 : x - y⏎		y⏎⏎func_mixed [5]§[遅れ] 括りの仮引数の既定値の行は alpha1 R131 で断る(param-default-bracket)
+r10§guide/reference.md:556§ERR§func_mixed :⏎		[⏎			x⏎			y : x + 1⏎			~z⏎		]⏎	?⏎		x > 3 : x - y⏎		y⏎⏎func_mixed [2]§[遅れ] 括りの仮引数の既定値の行は alpha1 R131 で断る(param-default-bracket)
+r11§guide/reference.md:558§ERR§func_mixed :⏎		[⏎			x⏎			y : x + 1⏎			~z⏎		]⏎	?⏎		x > 3 : x - y⏎		y⏎⏎func_mixed [2 10]§[遅れ] 括りの仮引数の既定値の行は alpha1 R131 で断る(param-default-bracket)
+r12§guide/reference.md:579§80§calc_diff : [foo bar ~obj] ? foo - bar⏎⏎calc_diff [⏎	bar : 20⏎	foo : 100⏎]§
+r13§guide/reference.md:594§ERR§func_mixed :⏎		[⏎			foo⏎			bar : foo * 2⏎			~obj⏎		]⏎	?⏎		foo > 3 : foo - bar⏎		bar⏎⏎func_mixed [⏎	foo : 4⏎]§[遅れ] 括りの仮引数の既定値の行は alpha1 R131 で断る(param-default-bracket)
+r14§guide/reference.md:609§5§ABS : x ?⏎	x >= 0 : x⏎	x < 0 : -x⏎⏎ABS -5§
+r15§guide/reference.md:623§[3, 2, 1]§reverse : [x ~y] ? (reverse y)~ x⏎⏎reverse [1 2 3]§「3, 2, 1」
+r16§guide/reference.md:632§3§length : [~xs] ?⏎	!xs : 0⏎	1 + (length (xs ' 1~))⏎⏎length 1 2 3§[要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_`
+r17§guide/reference.md:647§120§[_!] 5§
+r18§guide/reference.md:654§20§[7 -] [* 5] 3§
+r19§guide/reference.md:669§10§[+] 1 2 3 4§
+r20§guide/reference.md:671§[2, 4, 6, 8]§[* 2,] 1 2 3 4§
+r21§guide/reference.md:678§[3, 4, 5, 6]§map : f [h ~t] ? @f h  map f t⏎⏎map $[+ 2] [1 2 3 4]§
+f01§guide/function_guide.md:312§13§add : a b ? a + b⏎f : add _ 10⏎⏎f 3§
+f02§guide/function_guide.md:323§[3, 4, 5]§g :⏎		x⏎		y : x + 1⏎		z : y + 1⏎	? x y z⏎⏎g 3§
+f03§guide/function_guide.md:328§!_§add : a b ? a + b⏎⏎add 3 < 2 1§
+f04§guide/function_guide.md:332§[1, 2, 3]§g :⏎		x⏎		y : x + 1⏎		z : y + 1⏎	? x y z⏎⏎g 1 3 < 2§
+f05§guide/function_guide.md:350§42§m :⏎	say : x ? x * 2⏎⏎hello : [say] ? say 21⏎⏎hello m§
+f06§guide/function_guide.md:352§7§inc : x ? x + 1⏎twice : f x ? @f (@f x)⏎⏎twice $inc 5§
+f07§guide/function_guide.md:354§11§pair : [a ~as] [b ~bs] ? a + b⏎⏎pair [1 2 3] [10 20]§[要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」
+k01§impl/appendix/categorical_truth.md:147§2§2 < 3§
+k02§impl/appendix/categorical_truth.md:60§3§1 < 3 < 5§「例示の場合は 3 となる」
+k03§impl/appendix/categorical_truth.md:151§!_§3 < 2§
+k04§impl/appendix/categorical_truth.md:155§!_§!(2 < 3)§
+k05§impl/appendix/categorical_truth.md:183§3§3 = 3§
+k06§impl/appendix/categorical_truth.md:185§!_§3 = 4§
+k07§impl/appendix/categorical_truth.md:189§!_§[1 2 3] = [1 2 3]§Discussions #209(2026-03)は中身まで比べて `[1, 2, 3]` としたが、documents/ の方が新しい(文書の行は 2026-11-12 の版)
+k08§impl/appendix/categorical_truth.md:195§[1, 2, 3]§[1 2 3] == [1 2 3]§
+k09§impl/appendix/categorical_truth.md:197§!_§[1 2 3] == [1 2 4]§
+k10§impl/appendix/categorical_truth.md:199§!_§[1 2] == [1 2 3]§
+e01§impl/core/execution_model.md:80§8§add : x y ? x + y⏎add3 : add 3⏎⏎add3 5§
+n01§impl/appendix/kan_extensions.md:407§3§[[+] 1 2]§
+n02§impl/appendix/kan_extensions.md:407§7§xs : [1 2]⏎[+] 1 xs~ 3§
+n03§impl/appendix/kan_extensions.md:409§4§[+] 1 (3 < 2) 3§[遅れ] 文書(10-05・10-06)は書いた `!_` でも実行時の `!_` でも公理で `!_`。新しい答え alpha1 V3(U〔答え〕2026-10-27)は「値の口に来た計算の `!_` は消える」
+n04§impl/appendix/kan_extensions.md:409§[2, 6]§[* 2,] 1 (3 < 2) 3§[遅れ] 文書(10-05・10-06)は書いた `!_` でも実行時の `!_` でも公理で `!_`。新しい答え alpha1 V3(U〔答え〕2026-10-27)は「値の口に来た計算の `!_` は消える」
+n05§impl/appendix/kan_extensions.md:409§1§1 + (3 < 2)§[!_→(3 < 2)]
+n06§impl/appendix/kan_extensions.md:410§4§[+] [1 (3 < 2) 3]§[!_→(3 < 2)]
+n07§impl/appendix/kan_extensions.md:411§!_§add : x y ? x + y⏎⏎(add (3 < 2)) 3§[遅れ] 文書(10-05・10-06)は書いた `!_` でも実行時の `!_` でも公理で `!_`。新しい答え alpha1 V3(U〔答え〕2026-10-27)は「値の口に来た計算の `!_` は消える」。`(add)` は関数のまま 3 に当たり、根に残った部分適用は `!_`(R125)
+n08§impl/appendix/kan_extensions.md:411§!_§add : x y ? x + y⏎⏎add (3 < 2) 3§[!_→(3 < 2)]
+n09§impl/appendix/kan_extensions.md:412§3§[&] 1 2 3§
+n10§impl/appendix/kan_extensions.md:412§!_§[&] 1 (3 < 2) 3§[!_→(3 < 2)]
+n11§impl/appendix/kan_extensions.md:412§5§[|] (3 < 2) 5§[!_→(3 < 2)]
+n12§impl/appendix/kan_extensions.md:412§3§[|] 3 5§
+n13§impl/appendix/kan_extensions.md:412§5§[|] 5 (3 < 2)§[!_→(3 < 2)]
+n14§impl/appendix/kan_extensions.md:412§!_§[|] (3 < 2) (3 < 2)§[!_→(3 < 2)]
+n15§impl/appendix/kan_extensions.md:412§1§[|] [1 2 3]§「[|] [a b c] は先頭」
+n16§impl/appendix/kan_extensions.md:412§3§[&] [1 2 3]§「[&] [a b c] は末尾」
+n17§impl/appendix/kan_extensions.md:415§[1, 0, 3]§[| 0,] 1 (3 < 2) 3§[!_→(3 < 2)]
+n18§impl/appendix/kan_extensions.md:415§3§z : n ? n > 0 & n⏎⏎||[| 0,] 1 (z 0) 3||§
+n19§impl/appendix/kan_extensions.md:415§[0, 0]§[& 0,] 1 (3 < 2) 3§[遅れ] 文書(10-05・10-06)は書いた `!_` でも実行時の `!_` でも公理で `!_`。新しい答え alpha1 V3(U〔答え〕2026-10-27)は「値の口に来た計算の `!_` は消える」
+o01§impl/syntax/operator_table.md:72§3§(3 < 2) + 3§[!_→(3 < 2)]
+o02§impl/syntax/operator_table.md:112§4§[+] [1 (3 < 2) 3]§[!_→(3 < 2)]
+o03§impl/syntax/operator_table.md:115§3§add : x y ? x + y⏎⏎add [1 2]§
+o04§impl/syntax/operator_table.md:135§[0, 1, 2, 3]§0 [1 2 3]§
+o05§impl/syntax/operator_table.md:135§[[1, 2], [3, 4], [5, 6]]§m : 1 2 , 3 4⏎m [5 6]§
+o06§impl/syntax/operator_table.md:241§[1, 3]§1 (3 < 2) 3§[!_→(3 < 2)]
+o07§impl/syntax/operator_table.md:251§12§f : x ? x + 1⏎g : x ? x * 2⏎⏎(f g) 5§「(f g) 5 は g (f 5)」
+o08§impl/syntax/operator_table.md:298§[1, 2]§[1 , (3 < 2) , 2]§
+o09§impl/syntax/operator_table.md:301§[5]§x : 5⏎x , (3 < 2)§「x , !_ は x 1つの List(T)」[!_→(3 < 2)]
+o10§impl/syntax/operator_table.md:333§[1, 2, 3]§~1 2 3§[食い違い] guide/list_cheat_sheet.md の前置 ~ は1段上げる
+o11§impl/syntax/operator_table.md:464§2§[1 2 3] ' [1]§「x ' [k] は x ' k と同じ」
+l01§impl/type/list_model.md:247§30§[* 2,] [+] 1 2 3 4 5§
+l02§impl/type/list_model.md:264§[2, 4, 6, 8, 10]§[+] ([* 2,] 1 2 3 4 5)§[食い違い] operator_table.md:115 は「器を渡すと畳む2項の点なしは並びを丸ごと受けて畳む」(答え 30)
+l03§impl/type/list_model.md:266§30§[+] ([* 2,] 1 2 3 4 5)~§
+t01§impl/type/type_system.md:1171§8§f : x y ? x + y⏎⏎f 3 5§
+t02§impl/type/type_system.md:1173§!_§f : x y ? x + y⏎⏎f 3 (3 < 2)§[!_→(3 < 2)]
+t03§impl/type/type_system.md:1175§!_§f : x y ? x + y⏎⏎f (3 < 2) 5§[!_→(3 < 2)]
+t04§impl/type/type_system.md:1177§!_§f : x y ? x + y⏎⏎f 3 (2 < 1)§
+t05§impl/type/type_system.md:1190§7§g :⏎		x⏎		y : x + 1⏎	? x + y⏎⏎g 3§
+t06§impl/type/type_system.md:1192§7§g :⏎		x⏎		y : x + 1⏎	? x + y⏎⏎g 3 (3 < 2)§[!_→(3 < 2)]
+t07§impl/type/type_system.md:1194§11§g :⏎		x⏎		y : x + 1⏎	? x + y⏎⏎g (3 < 2) 5§[遅れ] 文書(10-05・10-06)は書いた `!_` でも実行時の `!_` でも公理で `!_`。新しい答え alpha1 V3(U〔答え〕2026-10-27)は「値の口に来た計算の `!_` は消える」。x に 5 が来て y は既定値 6
+t08§impl/type/type_system.md:692§[1.0, 2.5]§1 , 2.5§「[1 2.5] と同じく 1 が昇格して List(Float)」
+t09§impl/type/type_system.md:957§[[1], [2], [3, 4]]§[1 2 3 4] / 3§
+t10§impl/type/type_system.md:1570§\c§\1 + \2§
+t11§impl/type/type_system.md:1823§[1, 2, 3]§~[1 2 3]§「器に当てれば恒等」[食い違い] guide/list_cheat_sheet.md:27 は1段上げる
+t12§impl/type/type_system.md:910§`ababab`§`ab` * 3§「s * n は s s … s」
+t13§impl/type/type_system.md:1823§[5]§~~5§「~~5 は ~5」[食い違い] 前置 ~ の読み(guide/list_cheat_sheet.md:27・alpha1 R79)
+u01§impl/core/unit.md:549§[2, 4, 6, 8]§map_double : [* 2,]⏎map_double [1 2 3 4]§文書は `[1, 2, 3, 4]`(`,` の積)と書くが、答えから要素の並びと読む
+u02§impl/core/unit.md:568§!_§safe_divide : x y ?⏎	y = 0 & (3 < 2) | [x / y]⏎⏎safe_divide 10 0§[!_→(3 < 2)]
+u03§impl/core/unit.md:570§5§safe_divide : x y ?⏎	y = 0 & (3 < 2) | [x / y]⏎⏎safe_divide 10 2§「[5](結果のリスト)」。[x] ≅ x で 5
+a01§impl/memory/stack_abi.md:56§[1, 2, 3, 4, 5]§[1 ~ 5]§
+a02§impl/memory/stack_abi.md:73§[0, 2, 4, 6, 8, 10]§[0 ~+ 2 ~ 10]§
+d01§impl/0_design_principles.md:331§5§5 ' 0§
+d02§impl/0_design_principles.md:348§5§[5]§
+i01§impl/core/integer_overflow.md:214§!_§9223372036854775807 + 1§[遅れ] 文書は「罠」。N11 の答え(溢れは `!_`)が新しい
+i02§impl/core/integer_overflow.md:345§0§0rFFFFFFFFFFFFFFFF + 0r01§「0(2^64 - 1 + 1、回る)」
+i03§impl/core/integer_overflow.md:350§!_§0xFFFFFFFFFFFFFFFF + 1§
+i04§impl/core/integer_overflow.md:393§!_§0xFFFFFFFFFFFFFF00 + 256§
+i05§impl/core/integer_overflow.md:398§!_§l : 10 20 30⏎l ' 9§
+t14§impl/type/type_system.md:1862§\a§\a = `a`§「文字と文字列の = は文字を1文字の文字列として比べる(真で、左辺を返す)」
+t15§impl/type/type_system.md:1862§`a`§`a` < `ab`§「片方が尽きたら短い方が小さい」
+t16§impl/type/type_system.md:1862§`ab`§`ab` < `b`§「最初に違う文字で決まる」

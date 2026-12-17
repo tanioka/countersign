@@ -1,0 +1,58 @@
+`morse_led.sn — 文字列をモールス信号にして、Raspberry Pi の LED で点滅させる(Sign のモールス送信機)。`
+`  つなぎ方: GPIO17(基板の 11 番ピン)── 抵抗 330Ω ── LED の足の長い方(+)、LED の短い方(−)── GND(例: 9 番ピン)。led_gpio.sn と同じ`
+`  動かし方: python3 sign_console.py morse_led.sn --display=null --gpio      止めるのは Ctrl+C`
+`  パソコンでの練習: --gpio=fake にすると、ピンの変化が標準エラーに「[gpio] 17 = 1」と出る(本物のピンは使わない)`
+`  送る文は MSG、1 単位の長さ(ミリ秒)は UNIT。英大文字と空白だけを送る(ほかの文字は空白と同じ)。送り終えたら頭から繰り返す`
+`  モールスの長さ(国際規格): 点 = 1 単位点灯、線 = 3 単位点灯、符号の中の間 = 1、文字の間 = 3、語の間 = 7 単位消灯`
+
+`std.sn`@~
+
+GPIO : 0x9500000
+LED_PIN : 17
+UNIT : 150
+MSG : `SOS HELLO SIGN`
+tm_every : 0x9200010
+
+`点灯(1)・消灯(0)を 1 単位ずつ並べる場所(arr)と、その個数・いま送っている位置`
+SLOTS : 4x00500000
+NSLOT : 0x5F0000
+POS : 0x5F0008
+
+`番地を何語かずらす幅(led_gpio.sn と同じ書き方。既定のモードでは 4)`
+W4 : (0x4 * 1) | 4
+
+`A〜Z の符号。点を 1、線を 2 として左から並べた十進の数(A = ・− は 12、B = −・・・ は 2111)`
+MORSE : 12 2111 2121 211 1 1121 221 1111 11 1222 212 1211 22 21 222 1221 2212 121 111 2 112 1112 122 2112 2122 2211
+
+`ピンの値の番地は、GPIO + 4 × ピン番号。1 を書くと点灯、0 で消灯`
+pin : n v ? (GPIO + (W4 * n)) # v
+
+`v を 1 単位ぶん並べる / n 単位ぶん並べる`
+put : v ? seq2 (arr_set SLOTS (@NSLOT) v) (NSLOT # ((@NSLOT) + 1))
+puts : v n ?
+	n < 1 : 0
+	seq2 (put v) (puts v (n - 1))
+
+`点(d = 1)は 1 単位、線(d = 2)は 3 単位の点灯。そのあと符号の中の間 1 単位`
+sym : d ? seq2 (puts 1 ((2 * d) - 1)) (puts 0 1)
+
+`符号の数を、上の桁から 1 つずつ点・線にする`
+syms : n ?
+	n < 10 : sym n
+	seq2 (syms (n / 10)) (sym (n % 10))
+
+`1 文字。英大文字なら符号のあとに文字の間(すでに 1 単位あるので、足すのは 2)。ほかは語の間(文字の間 3 に足して 7 になるよう 4)`
+letter : c ?
+	\A <= c <= \Z : seq2 (syms (MORSE ' (c - \A))) (puts 0 2)
+	puts 0 4
+
+`文の i 番目の文字から最後まで。送り終えたら語の間をあけて、頭へ戻る`
+build : i ?
+	i < ||MSG|| : seq2 (letter (MSG ' (i))) (build (i + 1))
+	puts 0 4
+
+show : i ?
+	i < (@NSLOT) : seq2 (print_int (arr_get SLOTS i)) (show (i + 1))
+	newline 0
+
+seq3 (NSLOT # 0) (build 0) (show 0)

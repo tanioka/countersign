@@ -1,0 +1,3 @@
+e01§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 1) (as~ n)⏎⏎||acc 3 4||
+e02§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 1) (as~ n)⏎⏎(acc 3 4) ' 3
+e03§acc : n [~as] ?⏎⇥n = 0 : as⏎⇥acc (n - 2) (as~ n n)⏎⏎||acc 6 [0]||

@@ -1,0 +1,8 @@
+x1: strict=`ab`         default=`ab`         sasm=`ab`          
+x2: strict=!_           default=!_           sasm=!_            
+x3: strict=`hello`      default=`hello`      sasm=`hello`       
+x4: strict=\b           default=\b           sasm=\b            
+x5: strict=3            default=3            sasm=3             
+x6: strict=2            default=2            sasm=2             
+x7: strict=[[10, 3], [30, 5]] default=[[10, 3], [30, 5]] sasm=[[10, 3], [30, 5]]
+x8: strict=[[1, 1], [2, 4], [3, 9]] default=[[1, 1], [2, 4], [3, 9]] sasm=[[1, 1], [2, 4], [3, 9]]

@@ -1,0 +1,20 @@
+g01: strict=4            default=4            sasm=4             
+g02: strict=4            default=4            sasm=4             
+g03: strict=3            default=3            sasm=3             
+g04: strict=3            default=3            sasm=3             
+g05: strict=3            default=3            sasm=3             
+g06: strict=6            default=6            sasm=6             
+g07: strict=4            default=4            sasm=4             
+g08: strict=2            default=2            sasm=2             
+g09: strict=2            default=2            sasm=2             
+g10: strict=[1]          default=[1]          sasm=[1]           
+g11: strict=4            default=4            sasm=4             
+g12: strict=5            default=5            sasm=5             
+g13: strict=3            default=3            sasm=3             
+g14: strict=4            default=4            sasm=4             
+g15: strict=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 default=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
+g16: strict=1            default=1            sasm=1             
+g17: strict=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 default=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
+g18: strict=3            default=3            sasm=3             
+g19: strict=4            default=4            sasm=4             
+g20: strict=3            default=3            sasm=3             

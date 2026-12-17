@@ -1,0 +1,4 @@
+y1: strict=!_           default=!_           sasm=!_            
+y2: strict=!_           default=!_           sasm=!_            
+y3: strict=1000         default=1000         sasm=1000          
+y4: strict=!_           default=!_           sasm=!_            

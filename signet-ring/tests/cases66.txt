@@ -1,0 +1,6 @@
+o01§add : a b ? a + b⏎fo : g acc n ?⏎⇥n < 1 : acc⏎⇥fo g (g acc n) (n - 1)⏎⏎fo $add 0 10
+o02§add : a b ? a + b⏎fo : g acc n ?⏎⇥n < 1 : acc⏎⇥fo g (g acc n) (n - 1)⏎⏎(fo $add 0 10) ' 2
+o03§add : a b ? a + b⏎f : n ?⏎⇥n < 1 : 7⏎⇥8⏎⏎f $add
+o04§add : a b ? a + b⏎$add < 1
+o05§f : a b c ? a + b + c⏎g : n ? f (n n) 5⏎h : n ? g n⏎⏎h 1
+o06§f : a b ? a b⏎g : x ? f (x x) 9⏎⏎g 2

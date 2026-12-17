@@ -1,0 +1,4 @@
+b01: strict=2            default=2            sasm=2             
+b02: strict=2            default=2            sasm=2             
+b03: strict=5            default=5            sasm=5             
+b04: strict=31           default=31           sasm=31            

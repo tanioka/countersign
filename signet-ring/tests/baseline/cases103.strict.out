@@ -1,0 +1,5 @@
+s1: strict=80           default=80           sasm=80            
+s2: strict=80           default=80           sasm=80            
+s3: strict=80           default=80           sasm=80            
+s4: strict=[bar: 20, foo: 100] default=[bar: 20, foo: 100] sasm=[bar: 20, foo: 100]
+s5: strict=80           default=80           sasm=80            

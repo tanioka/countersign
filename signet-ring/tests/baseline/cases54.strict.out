@@ -1,0 +1,3 @@
+e01: strict=4            default=4            sasm=4             
+e02: strict=1            default=1            sasm=1             
+e03: strict=7            default=7            sasm=7             

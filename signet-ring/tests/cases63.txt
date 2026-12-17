@@ -1,0 +1,5 @@
+k01§inc : x ? x + 1⏎tw : g x ? g (g x)⏎⏎(tw $inc 3) ' 2
+k02§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎@(pick 0) 5
+k03§inc : x ? x + 1⏎dbl : x ? x * 2⏎pick : n ?⏎⇥n > 0 : $inc⏎⇥$dbl⏎⏎pick 0
+k04§k : x y ? y⏎(k [x ? x] 5) + 1
+k05§inc : x ? x + 1⏎ap : g x ? g x⏎⏎(ap $inc 3) + 1

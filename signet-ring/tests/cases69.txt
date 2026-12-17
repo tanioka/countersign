@@ -1,0 +1,9 @@
+v01§add : a b ? a + b⏎pr : a b ? a b⏎5 7 (add (pr 3 4)) 6
+v02§add : a b ? a + b⏎pr : a b ? a b⏎(1 2) (add (pr 3 4)) 6
+v03§add : a b ? a + b⏎pr : a b ? a b⏎(5 (add (pr 3 4)) 6) 9
+v04§add : a b ? a + b⏎pr : a b ? a b⏎1 + (5 (add (pr 3 4)) 6)
+v05§add : a b ? a + b⏎pr : a b ? a b⏎f : x ? x * 2⏎f (5 (add (pr 3 4)) 6)
+v06§add : a b ? a + b⏎pr : a b ? a b⏎f : x y ? x - y⏎f (5 (add (pr 3 4)) 6) 1
+v07§add : a b ? a + b⏎pr : a b ? a b⏎f : x y ? x - y⏎f (5 7 (add (pr 3 4)) 6)
+v08§add : a b ? a + b⏎pr : a b ? a b⏎inc : x ? x + 1⏎inc 3 (add (pr 3 4)) 5
+v09§add : a b ? a + b⏎pr : a b ? a b⏎f : x y ? x - y⏎f 1 (add (pr 3 4)) 6

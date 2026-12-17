@@ -1,0 +1,15 @@
+c01§f : n ? n n⏎(f 3) + 1
+c02§f : n ? n n⏎1 - (f 3)
+c03§f : n ? n n⏎2 * (f 3)
+c04§f : n ? n n⏎g : a b ? a + b⏎(g 1 2) + (f 3)
+c05§xs : n ? n n n⏎g : v ? v ' 1⏎g (xs 4)
+c06§xs : n ? n n n⏎g : v ? v ' [2 ~]⏎g (xs 4)
+c07§4 ' [2 ~]
+c08§f : a b c ? a + b + c⏎pr : a b ? a b⏎ap : g x ? @g x⏎ap $(f (pr 1 2)) 5
+c09§xs : n ? n n n⏎g : [~v] ? v ' 1⏎g (xs 4)
+c10§f : n ? n n⏎(f 3) < 9
+c11§f : n ? n n⏎3 = (f 3)
+c12§f : n ? n n⏎g : x ?⏎	(f x) < 9 : 1⏎	2⏎⏎g 3
+c13§f : a b ? a + b⏎xs : 1 2 3⏎⏎f xs~
+c14§f : a b ? a + b⏎f 1 2 3
+c15§f : a b ? a + b⏎xs : 1 2⏎g : xs ? f xs~⏎g [5 6]

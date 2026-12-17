@@ -1,0 +1,10 @@
+q1: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+q2: strict=!_           default=!_           sasm=!_            
+q3: strict=!_           default=!_           sasm=!_            
+q4: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+q5: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+q6: strict=!_           default=!_           sasm=!_            
+q7: strict=2            default=2            sasm=2             
+q8: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+q9: strict=1            default=1            sasm=1             
+q10: strict=4            default=4            sasm=4             

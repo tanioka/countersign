@@ -1,0 +1,34 @@
+s84v1§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎f [(t 5) 1 2]
+s84v2§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎f [(t 0) 1 2]
+s84v3§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 0) 1 2]) + 1
+s84v4§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎[(f [(t 0) 1 2]) 7]
+s84v5§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎||(f [(t 5) 1 2])||
+s84v6§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎||(f [(t 0) 1 2])||
+s84y1§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 0) 1 2]) < 5
+s84y2§t : x ? x > 1 & x⏎f : a b ? a + b⏎g : n ? n * 10⏎⏎g (f [(t 0) 1 2])
+s84y3§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 5) 1 2]) < 5
+s84y4§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎[+] (f [(t 0) 1 2]) 4
+s84y5§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎(g 0) = 6
+s84y7§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎2 * (g 0)
+s84y8§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎(g 3) - 1
+s84y9§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 0) 1 2]) + (f [(t 0) 3 4])
+s84y10§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎h : a ?⏎⇥(g a) = 6 : 1⏎⇥2⏎⏎[(h 0) (h 3)]
+s84y11§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎5 < (g 0)
+s84y12§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎7 < (g 0)
+s84y13§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎(g 3) = 3
+s84x1§[6] + 1
+s84x2§xs : [6]⏎xs + 1
+s84x3§g : a ? [a]⏎⏎(g 6) + 1
+s84x4§t : x ? x > 1 & x⏎⏎[(t 0) 6] + 1
+s84x5§t : x ? x > 1 & x⏎g : a ? [(t a) 6]⏎⏎(g 0) + 1
+s84x18§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎⏎(f pt) + (f [5 6])
+s84m05§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎⏎(f pt) + (f [5 6])
+s84m07§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎g : q ? f q⏎⏎(g pt) + (g [7 8])
+s84m08§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' 1⏎⏎(f pt) + (f [7 8])
+s84z1§t : x ? x > 1 & x⏎f : a b ? (a > 9) & a⏎⏎(f [(t 5) 1 2]) + 1
+s84z2§t : x ? x > 1 & x⏎f : a b ? (a > 9) & a⏎⏎f [(t 5) 1 2]
+s84z3§t : x ? x > 1 & x⏎f : a b ? (a > 9) & a⏎⏎f [(t 0) 1 2]
+s84w1§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 5) 1 2]) + 1
+s84w2§[6 2] + 1
+s84w3§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 5) 1 2]) ' 0
+s84w4§t : x ? x > 1 & x⏎f : a b ? a + b⏎⏎(f [(t 0) 1 2]) ' 0

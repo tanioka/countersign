@@ -1,0 +1,8 @@
+l01: strict=!_           default=!_           sasm=!_            
+l02: strict=1            default=1            sasm=1             
+l03: strict=3            default=3            sasm=3             
+l04: strict=2            default=2            sasm=2             
+l05: strict=10           default=10           sasm=10            
+l06: strict=!_           default=!_           sasm=!_            
+l07: strict=!_           default=!_           sasm=!_            
+l08: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  

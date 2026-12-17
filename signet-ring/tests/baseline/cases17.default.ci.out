@@ -1,0 +1,8 @@
+y01: strict=6            default=6            sasm=6             
+y02: strict=30           default=30           sasm=30            
+y03: strict=3            default=3            sasm=3             
+y04: strict=[x: 5, y: 6] default=[x: 5, y: 6] sasm=[x: 5, y: 6]  
+y05: strict=5            default=5            sasm=5             
+y06: strict=89           default=89           sasm=89            
+y07: strict=2            default=2            sasm=2             
+y08: strict=!_           default=!_           sasm=!_            

@@ -1,0 +1,9 @@
+h01: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 3]    sasm=[$inc, 3]     
+h02: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=!_           sasm=!_            
+h03: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, $inc, 3] sasm=[$inc, $inc, 3]
+h04: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$add, 10, 9] sasm=[$add, 10, 9] 
+h05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$<fn/1>, 4] sasm=[$<fn/1>, 4]  
+h06: strict=!_           default=!_           sasm=!_            
+h07: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 5]    sasm=[$inc, 5]     
+h08: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 5]    sasm=[$inc, 5]     
+h09: strict=4            default=4            sasm=4             

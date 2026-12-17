@@ -1,0 +1,24 @@
+y1: strict=`ab`         default=`ab`         sasm=`ab`          
+y2: strict=!_           default=!_           sasm=!_            
+y3: strict=`ab`         default=`ab`         sasm=`ab`          
+y4: strict=!_           default=!_           sasm=!_            
+y5: strict=\a           default=\a           sasm=\a            
+y6: strict=`a`          default=`a`          sasm=`a`           
+y7: strict=`ab`         default=`ab`         sasm=`ab`          
+y8: strict=5            default=5            sasm=5             
+y9: strict=7            default=7            sasm=7             
+y10: strict=9            default=9            sasm=9             
+y11: strict=!_           default=!_           sasm=!_            
+y12: strict=!_           default=!_           sasm=!_            
+y13: strict=`a`          default=`a`          sasm=`a`           
+y14: strict=`ab`         default=`ab`         sasm=`ab`          
+y15: strict=1            default=1            sasm=1             
+y16: strict=\a           default=\a           sasm=\a            
+y17: strict=`b`          default=`b`          sasm=`b`           
+y18: strict=!_           default=!_           sasm=!_            
+y21: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
+y22: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
+y23: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
+y24: strict=[[1], [2, 3, 4]] default=[[1], [2, 3, 4]] sasm=[[1], [2, 3, 4]]
+y25: strict=[[1, 2, 3], [4]] default=[[1, 2, 3], [4]] sasm=[[1, 2, 3], [4]]
+y26: strict=[1, 2, 0]    default=[1, 2, 0]    sasm=[1, 2, 0]     

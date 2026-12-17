@@ -1,0 +1,106 @@
+`壊れない集計(標準入力版): 標準入力の CSV を 1 行ずつ読む。欠けた欄・文字の混じった欄・足りない行があっても止まらず、その欄だけが「読めなかった」(-)になる。`
+`  printf 'alice,30,82\nbob,x,75\ncarol,,90\ndave,41\neve,28,9z\nfrank,35,100\n' | python3 sign_interp.py ja/robust_csv_stdin.sn`
+`入力の終わり(__)は引数に渡すと関数が死ぬので、(@uart) | (0 - 1) で -1 に直して受ける。CRLF の CR は読み飛ばす。最後の行に改行が無くても読む。`
+`単位 __ を実引数に渡すと関数は死ぬ(完全性の公理)ので、欠けは -1 の印で運ぶ。条件の行の値が __ だと --strict ではその行が無かったことになり次の行へ進むので、欠けも __ にせず -1 を返す。合計(tally)は -1 を数えない。`
+
+uart : 0x9000000
+BUF : 4x00300000
+CELL : 0x310000
+
+emit : ch ? uart # ch
+emitc : ch ? uart # ch
+`本体の行は上から順の文ではなく条件の行なので、順に実行するには seq2 の実引数(左から評価)に並べる`
+seq2 : a b ? 0
+nl : u ? emit 10
+
+`i 番目から文字列を出す`
+pstr : s i ?
+	i >= ||s|| : 0
+	pstr2 (~s) i (s ' (i))
+
+pstr2 : s i ch ?
+	seq2 (emitc ch) (pstr (~s) (i + 1))
+
+`10 進で出す。読めなかった(負)は - と出す`
+digits : n ?
+	n < 10 : emit (48 + n)
+	seq2 (digits (n / 10)) (emit (48 + (n % 10)))
+
+pnum : n ?
+	n < 0 : emit 45
+	digits n
+
+`行バッファ BUF の文字は 4 バイトずつ並ぶ。p はその 1 文字を指す番地で、次の文字は p + 0x4`
+`番地と数を混ぜない(--strict の R62)ように、位置は数の i ではなく番地 p で運ぶ。行の終わりも番地 e で持つ`
+cat : p ? @p
+
+`k 列目(0 始まり)の数。読めない欄・空の欄は -1。e は行の終わりの番地`
+col : e k p c acc bad ?
+	p >= e : fin acc bad
+	step e k p c acc bad (cat p)
+
+step : e k p c acc bad x ?
+	x = 44 : comma e k p c acc bad
+	c = k : digit e k p c acc bad x
+	col e k (p + 0x4) c acc bad
+
+comma : e k p c acc bad ?
+	c = k : fin acc bad
+	col e k (p + 0x4) (c + 1) (0 - 1) bad
+
+fin : acc bad ?
+	(bad = 0) & (acc >= 0) : acc
+	0 - 1
+
+`acc が -1 は「まだ 1 桁も読んでいない」印`
+dig : acc d ?
+	acc < 0 : d
+	(acc * 10) + d
+
+digit : e k p c acc bad x ?
+	(x >= 48) & (x <= 57) : col e k (p + 0x4) c (dig acc (x - 48)) bad
+	col e k (p + 0x4) c acc 1
+
+`名前(最初のコンマまで)`
+pname : e p ?
+	p >= e : 0
+	(cat p) = 44 : 0
+	pname2 e p (cat p)
+
+pname2 : e p x ?
+	seq2 (emit x) (pname e (p + 0x4))
+
+`列ごとの合計と読めた件数を CELL に持つ(sa から 2 語 = 16 バイト: 合計, 件数。Int は 8 バイトの語)`
+tally : sa v ?
+	v < 0 : 0
+	seq2 (sa # ((@sa) + v)) ((sa + 0x8) # ((@(sa + 0x8)) + 1))
+
+show : sa v ? seq2 (tally sa v) (pnum v)
+shownum : e k sa ? show sa ((col e k BUF 0 (0 - 1) 0) | (0 - 1))
+
+line : e ?
+	seq2 (pname e BUF) (seq2 (pstr (~`  age=`) 0) (seq2 (shownum e 1 CELL) (seq2 (pstr (~`  score=`) 0) (seq2 (shownum e 2 (CELL + 0x10)) (nl 0)))))
+
+`空の行(終わりが BUF のまま)は飛ばす`
+proc : e ?
+	e = BUF : 0
+	line e
+
+`1 文字ずつ読む。改行で 1 行を処理して次へ。入力の終わり(-1)で残りを処理して終わる`
+rl : p ? rl2 p ((@uart) | (0 - 1))
+rl2 : p c ?
+	c < 0 : proc p
+	c = 10 : seq2 (proc p) (rl BUF)
+	c = 13 : rl p
+	seq2 (p # c) (rl (p + 0x4))
+
+report : sa [~name] ?
+	seq2 (pstr (~name) 0) (seq2 (pstr (~`合計=`) 0) (seq2 (pnum (@sa)) (seq2 (pstr (~`  読めた件数=`) 0) (seq2 (pnum (@(sa + 0x8))) (seq2 (pstr (~`  平均=`) 0) (seq2 (pnum (((@sa) / (@(sa + 0x8))) | (0 - 1))) (nl 0)))))))
+
+CELL # 0
+(CELL + 0x8) # 0
+(CELL + 0x10) # 0
+(CELL + 0x18) # 0
+rl BUF
+report (CELL + 0x10) `score `
+report CELL `age   `

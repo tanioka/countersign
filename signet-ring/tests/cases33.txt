@@ -1,0 +1,8 @@
+s01§add : a b ? a + b⏎pr : a b ? a b⏎add (pr 3 4)
+s02§f : a b c ? a * 100 + b * 10 + c⏎pr : a b ? a b⏎f 1 (pr 2 3)
+s03§g : a [~r] ? a + ||r||⏎mk : n ? n n n n⏎g (mk 5)
+s04§h : a b ? a + b⏎ss : n ? [n (n + 1)]⏎sm : i ?⏎⇥i < 1 : 0⏎⇥(h (ss i)) + (sm (i - 1))⏎⏎sm 4
+s05§add : a b ? a + b⏎inc : x ? x + 1⏎add 1 (inc 2)
+s06§add : a b ? a + b⏎pr : a b c ? a b c⏎add (pr 3 4 5)
+s07§cnt : a b ? a + b⏎cnt `xy`
+s08§f : c d ? c == d⏎w : n ? `ab`⏎f (w 1)

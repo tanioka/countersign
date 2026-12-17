@@ -1,0 +1,6 @@
+t1§m :⏎	say : x ? x * 2⏎⏎hello : [say] ? say 21⏎⏎hello m
+t2§m :⏎	say : x ? x * 2⏎	k : 3⏎⏎hello : [say k] n ? (say n) + k⏎⏎hello m 5
+t3§m :⏎	say : x ? x * 2⏎⏎hello : [say] ? say 21⏎⏎(hello m) + 1
+t4§m :⏎	say : x ? x * 2⏎⏎p :⏎	say : x ? x + 100⏎⏎hello : [say] ? say 21⏎⏎(hello m) + (hello p)
+b§ts : `cd` , `ef`⏎ts
+z§[`ab` , `cd`]

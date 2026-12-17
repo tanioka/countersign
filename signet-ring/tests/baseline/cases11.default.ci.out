@@ -1,0 +1,5 @@
+s01: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+s02: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+s03: strict=3            default=3            sasm=3             
+s04: strict=3            default=3            sasm=3             
+s05: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        

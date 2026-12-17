@@ -1,0 +1,185 @@
+d01: strict=9            default=9            sasm=9             
+d02: strict=6            default=6            sasm=6             
+d03: strict=!_           default=!_           sasm=!_            
+d04: strict=!_           default=!_           sasm=!_            
+d05: strict=21           default=21           sasm=21            
+d06: strict=[4, 5, 6, 7] default=[4, 5, 6, 7] sasm=[4, 5, 6, 7]  
+d07: strict=[4, 5, 6, 7] default=[4, 5, 6, 7] sasm=[4, 5, 6, 7]  
+d08: strict=[4, 5, 6, 7] default=[4, 5, 6, 7] sasm=[4, 5, 6, 7]  
+d09: strict=6            default=6            sasm=6             
+d10: strict=7            default=7            sasm=7             
+d11: strict=!_           default=!_           sasm=!_            
+d12: strict=!_           default=!_           sasm=!_            
+d13: strict=3            default=3            sasm=3             
+d14: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=[1, 8, 8]     
+d15: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8] 
+d16: strict=[1, 7, 8]    default=[1, 7, 8]    sasm=[1, 7, 8]     
+d17: strict=8            default=8            sasm=8             
+d18: strict=7            default=7            sasm=7             
+d19: strict=4            default=4            sasm=4             
+d20: strict=5            default=5            sasm=5             
+d21: strict=[x: [1, 2], y: 4] default=[x: [1, 2], y: 4] sasm=[x: [1, 2], y: 4]
+d22: strict=2            default=2            sasm=2             
+d23: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
+d24: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+d25: strict=5            default=5            sasm=5             
+d26: strict=5            default=5            sasm=5             
+d27: strict=8            default=8            sasm=8             
+d28: strict=6            default=6            sasm=6             
+d29: strict=5            default=5            sasm=5             
+d30: strict=7            default=7            sasm=7             
+d31: strict=8            default=8            sasm=8             
+d32: strict=!_           default=!_           sasm=!_            
+d33: strict=-5           default=-5           sasm=-5            
+d34: strict=7            default=7            sasm=7             
+d35: strict=!_           default=!_           sasm=!_            
+d36: strict=-7           default=-7           sasm=-7            
+d37: strict=1            default=1            sasm=1             
+d38: strict=10           default=10           sasm=10            
+d39: strict=11           default=11           sasm=11            
+d40: strict=!_           default=!_           sasm=!_            
+d41: strict=[10]         default=[10]         sasm=[10]          
+d42: strict=!_           default=!_           sasm=!_            
+d43: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=[1, 11, 8]    
+d44: strict=9            default=9            sasm=9             
+d45: strict=[1, 1, 8]    default=[1, 1, 8]    sasm=[1, 1, 8]     
+d46: strict=[1, 9]       default=[1, 9]       sasm=[1, 9]        
+d47: strict=10           default=10           sasm=10            
+d48: strict=321          default=321          sasm=321           
+d49: strict=110          default=110          sasm=110           
+d50: strict=`0b`         default=`0b`         sasm=`0b`          
+d51: strict=`0b`         default=`0b`         sasm=`0b`          
+d52: strict=`7b`         default=`7b`         sasm=`7b`          
+d53: strict=!_           default=!_           sasm=!_            
+d54: strict=64           default=64           sasm=64            
+d55: strict=4            default=4            sasm=4             
+d56: strict=2            default=2            sasm=2             
+d57: strict=1            default=1            sasm=1             
+d58: strict=!_           default=!_           sasm=!_            
+d59: strict=`llo1`       default=`llo1`       sasm=`llo1`        
+d60: strict=12           default=12           sasm=12            
+e01: strict=[0, 1, 2, 3] default=[0, 1, 2, 3] sasm=[0, 1, 2, 3]  
+e02: strict=[5, 20]      default=[5, 20]      sasm=[5, 20]       
+e03: strict=[5, 1, 5]    default=[5, 1, 5]    sasm=[5, 1, 5]     
+e04: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
+e05: strict=3            default=3            sasm=3             
+e06: strict=[3, 9]       default=[3, 9]       sasm=[3, 9]        
+e07: strict=3            default=3            sasm=3             
+e08: strict=[7, 8, 4, 5] default=[7, 8, 4, 5] sasm=[7, 8, 4, 5]  
+e09: strict=[1, 9, 2, 3] default=[1, 9, 2, 3] sasm=[1, 9, 2, 3]  
+e10: strict=[5, 4, 6, 1, 2] default=[5, 4, 6, 1, 2] sasm=[5, 4, 6, 1, 2]
+e11: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
+e12: strict=[7, 1, 2, 3, 8] default=[7, 1, 2, 3, 8] sasm=[7, 1, 2, 3, 8]
+e13: strict=[1, 1, 2, 3, 0] default=[1, 1, 2, 3, 0] sasm=[1, 1, 2, 3, 0]
+e14: strict=!_           default=!_           sasm=!_            
+e15: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
+e16: strict=[4, 1, 2, 5] default=[4, 1, 2, 5] sasm=[4, 1, 2, 5]  
+e17: strict=0            default=0            sasm=0             
+e18: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2, 4, 3, 6]
+e19: strict=!_           default=!_           sasm=!_            
+e20: strict=!_           default=!_           sasm=!_            
+e21: strict=4            default=4            sasm=4             
+e22: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=[10, 6, 3]    
+e23: strict=`2bc`        default=`2bc`        sasm=`2bc`         
+e24: strict=`2yz`        default=`2yz`        sasm=`2yz`         
+e25: strict=2            default=2            sasm=2             
+e26: strict=1            default=1            sasm=1             
+e27: strict=3            default=3            sasm=3             
+e28: strict=1            default=1            sasm=1             
+e29: strict=\a           default=\a           sasm=\a            
+e30: strict=[1, 4, 3]    default=[1, 4, 3]    sasm=[1, 4, 3]     
+e31: strict=!_           default=!_           sasm=!_            
+e32: strict=18           default=18           sasm=18            
+e33: strict=!_           default=!_           sasm=!_            
+e34: strict=!_           default=!_           sasm=!_            
+e35: strict=[$inc, $inc, $_] default=[$inc, $inc, $_] sasm=[$inc, $inc, $_]
+e36: strict=7            default=7            sasm=7             
+e37: strict=8            default=8            sasm=8             
+e38: strict=213          default=213          sasm=213           
+e39: strict=123          default=123          sasm=123           
+e40: strict=[6, 2]       default=[6, 2]       sasm=[6, 2]        
+e41: strict=[3, 3, 4, 5, 9] default=[3, 3, 4, 5, 9] sasm=[3, 3, 4, 5, 9]
+e42: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]        
+e43: strict=`bcx`        default=`bcx`        sasm=`bcx`         
+e44: strict=[1, 1, 8]    default=[1, 1, 8]    sasm=[1, 1, 8]     
+e45: strict=[1, 4, 9]    default=[1, 4, 9]    sasm=[1, 4, 9]     
+e46: strict=6            default=6            sasm=6             
+e47: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
+e48: strict=1            default=1            sasm=1             
+e49: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+e50: strict=`abc`        default=`abc`        sasm=`abc`         
+e51: strict=4            default=4            sasm=4             
+e52: strict=`aab`        default=`aab`        sasm=`aab`         
+e53: strict=[4, 3, 2]    default=[4, 3, 2]    sasm=[4, 3, 2]     
+e54: strict=3            default=3            sasm=3             
+e55: strict=`abab`       default=`abab`       sasm=`abab`        
+e56: strict=!_           default=!_           sasm=!_            
+e57: strict=!_           default=!_           sasm=!_            
+e58: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
+e59: strict=[4]          default=[4]          sasm=[4]           
+e60: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
+e61: strict=16           default=16           sasm=16            
+e62: strict=!_           default=!_           sasm=!_            
+e63: strict=[[9], [3, 3], [-2]] default=[[9], [3, 3], [-2]] sasm=[[9], [3, 3], [-2]]
+e64: strict=!_           default=!_           sasm=!_            
+e65: strict=3            default=3            sasm=3             
+e66: strict=!_           default=!_           sasm=!_            
+e67: strict=7            default=7            sasm=7             
+e68: strict=3            default=3            sasm=3             
+e69: strict=!_           default=!_           sasm=!_            
+e70: strict=11           default=11           sasm=11            
+e71: strict=!_           default=!_           sasm=!_            
+e72: strict=5            default=5            sasm=5             
+e73: strict=12           default=12           sasm=12            
+e74: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
+e75: strict=!_           default=!_           sasm=!_            
+e76: strict=[4, 3]       default=[4, 3]       sasm=[4, 3]        
+e77: strict=4            default=4            sasm=4             
+e78: strict=`ab`         default=`ab`         sasm=`ab`          
+e79: strict=\~           default=\~           sasm=\~            
+e80: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+e81: strict=`azzbyz`     default=`azzbyz`     sasm=`azzbyz`      
+e82: strict=`llo1`       default=`llo1`       sasm=`llo1`        
+e83: strict=`ba0`        default=`ba0`        sasm=`ba0`         
+e84: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
+e85: strict=[1, 2, 3, 4, \a] default=[1, 2, 3, 4, \a] sasm=[1, 2, 3, 4, \a]
+e86: strict=[\a, \b, 1, 2, \c, \d] default=[\a, \b, 1, 2, \c, \d] sasm=[\a, \b, 1, 2, \c, \d]
+e87: strict=[1, 2, \a]   default=[1, 2, \a]   sasm=[1, 2, \a]    
+e88: strict=!_           default=!_           sasm=!_            
+e89: strict=\e           default=\e           sasm=\e            
+e90: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=[\1, \c, 5, 6, 7]
+e91: strict=[\5, \c, 5, 6] default=[\5, \c, 5, 6] sasm=[\5, \c, 5, 6]
+e92: strict=`30`         default=`30`         sasm=`30`          
+e93: strict=5            default=5            sasm=5             
+e94: strict=`1a3`        default=`1a3`        sasm=`1a3`         
+e95: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
+e96: strict=!_           default=!_           sasm=!_            
+e97: strict=20           default=20           sasm=20            
+e98: strict=7            default=7            sasm=7             
+e99: strict=!_           default=!_           sasm=!_            
+f01: strict=1            default=1            sasm=1             
+f02: strict=6            default=6            sasm=6             
+f03: strict=1            default=1            sasm=1             
+f04: strict=21           default=21           sasm=21            
+f05: strict=2.0          default=2.0          sasm=2.0           
+f06: strict=7            default=7            sasm=7             
+f07: strict=2.0          default=2.0          sasm=2.0           
+f08: strict=0.0          default=0.0          sasm=0.0           
+f09: strict=7            default=7            sasm=7             
+f10: strict=1.4142135623730951 default=1.4142135623730951 sasm=1.4142135623730951
+f11: strict=[0.5 1.5 2.5 3.5] default=[0.5 1.5 2.5 3.5] sasm=[0.5 1.5 2.5 3.5]
+f12: strict=4.5          default=4.5          sasm=4.5           
+f13: strict=0            default=0            sasm=0             
+f14: strict=!_           default=!_           sasm=!_            
+f15: strict=[9, 8, 7]    default=[9, 8, 7]    sasm=[9, 8, 7]     
+f16: strict=!_           default=!_           sasm=!_            
+f17: strict=4            default=4            sasm=4             
+f18: strict=[0, 1, 2, 3, 4, 9] default=[0, 1, 2, 3, 4, 9] sasm=[0, 1, 2, 3, 4, 9]
+f19: strict=3            default=3            sasm=3             
+f20: strict=[0, 1, 9]    default=[0, 1, 9]    sasm=[0, 1, 9]     
+f21: strict=[0, 1, 9, 0] default=[0, 1, 9, 0] sasm=[0, 1, 9, 0]  
+f22: strict=1            default=1            sasm=1             
+f23: strict=[9223372036854775808, 7] default=[9223372036854775808, 7] sasm=[9223372036854775808, 7]
+f24: strict=0            default=0            sasm=0             
+f25: strict=2            default=2            sasm=2             
+f26: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)

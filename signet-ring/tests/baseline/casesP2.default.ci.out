@@ -1,0 +1,331 @@
+z1: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z2: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z3: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=[9, 1, 2]     
+z4: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z5: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+z6: strict=2            default=2            sasm=2             
+z7: strict=1            default=1            sasm=1             
+z8: strict=[1, 2, 7, 8] default=[1, 2, 7, 8] sasm=[1, 2, 7, 8]  
+z9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z10: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
+z11: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+z12: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
+z13: strict=[[9], [1, 2], [3, 4]] default=[[9], [1, 2], [3, 4]] sasm=[[9], [1, 2], [3, 4]]
+z14: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
+z15: strict=[[1, 2], [3, 4], [1, 2], [3, 4]] default=[[1, 2], [3, 4], [1, 2], [3, 4]] sasm=[[1, 2], [3, 4], [1, 2], [3, 4]]
+z16: strict=2            default=2            sasm=2             
+z17: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z18: strict=[[1, 2], [3, 4], [7, 8]] default=[[1, 2], [3, 4], [7, 8]] sasm=[[1, 2], [3, 4], [7, 8]]
+z19: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+z20: strict=[[1, 2], [3, 4], [7]] default=[[1, 2], [3, 4], [7]] sasm=[[1, 2], [3, 4], [7]]
+z21: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
+z22: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z23: strict=[[9], [1, 2, 3]] default=[[9], [1, 2, 3]] sasm=[[9], [1, 2, 3]]
+z24: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z25: strict=[[1, 2, 3], [1, 2, 3]] default=[[1, 2, 3], [1, 2, 3]] sasm=[[1, 2, 3], [1, 2, 3]]
+z26: strict=1            default=1            sasm=1             
+z27: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+z28: strict=[[1, 2, 3], [7, 8]] default=[[1, 2, 3], [7, 8]] sasm=[[1, 2, 3], [7, 8]]
+z29: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
+z30: strict=[[1, 2, 3], [7]] default=[[1, 2, 3], [7]] sasm=[[1, 2, 3], [7]]
+z31: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z32: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z33: strict=[[9], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2]]
+z34: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z35: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2]]
+z36: strict=2            default=2            sasm=2             
+z37: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z38: strict=[[1, 2], [1, 2], [7, 8]] default=[[1, 2], [1, 2], [7, 8]] sasm=[[1, 2], [1, 2], [7, 8]]
+z39: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z40: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
+z41: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+z42: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
+z43: strict=[9, 2, 3]    default=[9, 2, 3]    sasm=[9, 2, 3]     
+z44: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
+z45: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=[2, 3, 2, 3]  
+z46: strict=2            default=2            sasm=2             
+z47: strict=2            default=2            sasm=2             
+z48: strict=[2, 3, 7, 8] default=[2, 3, 7, 8] sasm=[2, 3, 7, 8]  
+z49: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+z50: strict=[2, 3, 7]    default=[2, 3, 7]    sasm=[2, 3, 7]     
+z51: strict=[3]          default=[3]          sasm=[3]           
+z52: strict=[3, 9]       default=[3, 9]       sasm=[3, 9]        
+z53: strict=[9, 3]       default=[9, 3]       sasm=[9, 3]        
+z54: strict=[3, 9]       default=[3, 9]       sasm=[3, 9]        
+z55: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+z56: strict=1            default=1            sasm=1             
+z57: strict=3            default=3            sasm=3             
+z58: strict=[3, 7, 8]    default=[3, 7, 8]    sasm=[3, 7, 8]     
+z59: strict=[3]          default=[3]          sasm=[3]           
+z60: strict=[3, 7]       default=[3, 7]       sasm=[3, 7]        
+z61: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+z62: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
+z63: strict=[9, 2, 3]    default=[9, 2, 3]    sasm=[9, 2, 3]     
+z64: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
+z65: strict=[2, 3, 2, 3] default=[2, 3, 2, 3] sasm=[2, 3, 2, 3]  
+z66: strict=2            default=2            sasm=2             
+z67: strict=2            default=2            sasm=2             
+z68: strict=[2, 3, 7, 8] default=[2, 3, 7, 8] sasm=[2, 3, 7, 8]  
+z69: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+z70: strict=[2, 3, 7]    default=[2, 3, 7]    sasm=[2, 3, 7]     
+z71: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z72: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z73: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=[9, 1, 2]     
+z74: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z75: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+z76: strict=2            default=2            sasm=2             
+z77: strict=1            default=1            sasm=1             
+z78: strict=[1, 2, 7, 8] default=[1, 2, 7, 8] sasm=[1, 2, 7, 8]  
+z79: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z80: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
+z81: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+z82: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
+z83: strict=[[9], [1, 2], [3, 4]] default=[[9], [1, 2], [3, 4]] sasm=[[9], [1, 2], [3, 4]]
+z84: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
+z85: strict=[[1, 2], [3, 4], [1, 2], [3, 4]] default=[[1, 2], [3, 4], [1, 2], [3, 4]] sasm=[[1, 2], [3, 4], [1, 2], [3, 4]]
+z86: strict=2            default=2            sasm=2             
+z87: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z88: strict=[[1, 2], [3, 4], [7, 8]] default=[[1, 2], [3, 4], [7, 8]] sasm=[[1, 2], [3, 4], [7, 8]]
+z89: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+z90: strict=[[1, 2], [3, 4], [7]] default=[[1, 2], [3, 4], [7]] sasm=[[1, 2], [3, 4], [7]]
+z91: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
+z92: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z93: strict=[[9], [1, 2, 3]] default=[[9], [1, 2, 3]] sasm=[[9], [1, 2, 3]]
+z94: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z95: strict=[[1, 2, 3], [1, 2, 3]] default=[[1, 2, 3], [1, 2, 3]] sasm=[[1, 2, 3], [1, 2, 3]]
+z96: strict=1            default=1            sasm=1             
+z97: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+z98: strict=[[1, 2, 3], [7, 8]] default=[[1, 2, 3], [7, 8]] sasm=[[1, 2, 3], [7, 8]]
+z99: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
+z100: strict=[[1, 2, 3], [7]] default=[[1, 2, 3], [7]] sasm=[[1, 2, 3], [7]]
+z101: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z102: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z103: strict=[[9], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2]]
+z104: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z105: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2]]
+z106: strict=2            default=2            sasm=2             
+z107: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z108: strict=[[1, 2], [1, 2], [7, 8]] default=[[1, 2], [1, 2], [7, 8]] sasm=[[1, 2], [1, 2], [7, 8]]
+z109: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z110: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
+z111: strict=[[5], [5]]   default=[[5], [5]]   sasm=[[5], [5]]    
+z112: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
+z113: strict=[[9], [5], [5]] default=[[9], [5], [5]] sasm=[[9], [5], [5]]
+z114: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
+z115: strict=[[5], [5], [5], [5]] default=[[5], [5], [5], [5]] sasm=[[5], [5], [5], [5]]
+z116: strict=2            default=2            sasm=2             
+z117: strict=[5]          default=[5]          sasm=[5]           
+z118: strict=[[5], [5], [7, 8]] default=[[5], [5], [7, 8]] sasm=[[5], [5], [7, 8]]
+z119: strict=[[5], [5]]   default=[[5], [5]]   sasm=[[5], [5]]    
+z120: strict=[[5], [5], [7]] default=[[5], [5], [7]] sasm=[[5], [5], [7]]
+z121: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+z122: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
+z123: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]     
+z124: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
+z125: strict=[5, 6, 5, 6] default=[5, 6, 5, 6] sasm=[5, 6, 5, 6]  
+z126: strict=2            default=2            sasm=2             
+z127: strict=5            default=5            sasm=5             
+z128: strict=[5, 6, 7, 8] default=[5, 6, 7, 8] sasm=[5, 6, 7, 8]  
+z129: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+z130: strict=[5, 6, 7]    default=[5, 6, 7]    sasm=[5, 6, 7]     
+z131: strict=[6]          default=[6]          sasm=[6]           
+z132: strict=[6, 9]       default=[6, 9]       sasm=[6, 9]        
+z133: strict=[9, 6]       default=[9, 6]       sasm=[9, 6]        
+z134: strict=[6, 9]       default=[6, 9]       sasm=[6, 9]        
+z135: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+z136: strict=1            default=1            sasm=1             
+z137: strict=6            default=6            sasm=6             
+z138: strict=[6, 7, 8]    default=[6, 7, 8]    sasm=[6, 7, 8]     
+z139: strict=[6]          default=[6]          sasm=[6]           
+z140: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
+z141: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z142: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z143: strict=[[9], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2]]
+z144: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
+z145: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2]]
+z146: strict=2            default=2            sasm=2             
+z147: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z148: strict=[[1, 2], [1, 2], [7, 8]] default=[[1, 2], [1, 2], [7, 8]] sasm=[[1, 2], [1, 2], [7, 8]]
+z149: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+z150: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
+z151: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z152: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z153: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=[9, 1, 2]     
+z154: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+z155: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+z156: strict=2            default=2            sasm=2             
+z157: strict=1            default=1            sasm=1             
+z158: strict=[1, 2, 7, 8] default=[1, 2, 7, 8] sasm=[1, 2, 7, 8]  
+z159: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+z160: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
+y1: strict=7            default=7            sasm=7             
+y2: strict=[7, 9]       default=[7, 9]       sasm=[7, 9]        
+y3: strict=[9, 7]       default=[9, 7]       sasm=[9, 7]        
+y4: strict=[7, 9]       default=[7, 9]       sasm=[7, 9]        
+y5: strict=[7, 7]       default=[7, 7]       sasm=[7, 7]        
+y6: strict=1            default=1            sasm=1             
+y7: strict=7            default=7            sasm=7             
+y8: strict=7            default=7            sasm=7             
+y9: strict=[1, 2, 7, 9] default=[1, 2, 7, 9] sasm=[1, 2, 7, 9]  
+y10: strict=7            default=7            sasm=7             
+y11: strict=[7, 7]       default=[7, 7]       sasm=[7, 7]        
+y12: strict=[[1, 7], [9]] default=[[1, 7], [9]] sasm=[[1, 7], [9]] 
+y13: strict=3            default=3            sasm=3             
+y14: strict=7            default=7            sasm=7             
+y15: strict=[1, 7, 2]    default=[1, 7, 2]    sasm=[1, 7, 2]     
+y16: strict=\a           default=\a           sasm=\a            
+y17: strict=`a9`         default=`a9`         sasm=`a9`          
+y18: strict=`9a`         default=`9a`         sasm=`9a`          
+y19: strict=`a9`         default=`a9`         sasm=`a9`          
+y20: strict=`aa`         default=`aa`         sasm=`aa`          
+y21: strict=\1           default=\1           sasm=\1            
+y22: strict=\a           default=\a           sasm=\a            
+y23: strict=\a           default=\a           sasm=\a            
+y24: strict=`12a9`       default=`12a9`       sasm=`12a9`        
+y25: strict=\a           default=\a           sasm=\a            
+y26: strict=`a7`         default=`a7`         sasm=`a7`          
+y27: strict=[`1a`, [9]]  default=[`1a`, [9]]  sasm=[`1a`, [9]]   
+y28: strict=3            default=3            sasm=3             
+y29: strict=\a           default=\a           sasm=\a            
+y30: strict=`1a2`        default=`1a2`        sasm=`1a2`         
+y31: strict=4            default=4            sasm=4             
+y32: strict=[4, 9]       default=[4, 9]       sasm=[4, 9]        
+y33: strict=[9, 4]       default=[9, 4]       sasm=[9, 4]        
+y34: strict=[4, 9]       default=[4, 9]       sasm=[4, 9]        
+y35: strict=[4, 4]       default=[4, 4]       sasm=[4, 4]        
+y36: strict=1            default=1            sasm=1             
+y37: strict=4            default=4            sasm=4             
+y38: strict=4            default=4            sasm=4             
+y39: strict=[1, 2, 4, 9] default=[1, 2, 4, 9] sasm=[1, 2, 4, 9]  
+y40: strict=4            default=4            sasm=4             
+y41: strict=[4, 7]       default=[4, 7]       sasm=[4, 7]        
+y42: strict=[[1, 4], [9]] default=[[1, 4], [9]] sasm=[[1, 4], [9]] 
+y43: strict=3            default=3            sasm=3             
+y44: strict=4            default=4            sasm=4             
+y45: strict=[1, 4, 2]    default=[1, 4, 2]    sasm=[1, 4, 2]     
+v1: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]]
+v2: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]]
+v3: strict=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+v4: strict=[[1, 2], [4], [5], [6], [9]] default=[[1, 2], [4], [5], [6], [9]] sasm=[[1, 2], [4], [5], [6], [9]]
+v5: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+v6: strict=5            default=5            sasm=5             
+v7: strict=[7]          default=[7]          sasm=[7]           
+v8: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+s1: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+s2: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
+s3: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]
+s4: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]
+s5: strict=2            default=2            sasm=2             
+s6: strict=4            default=4            sasm=4             
+s7: strict=1            default=1            sasm=1             
+s8: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+s9: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+s10: strict=[9, 1, 2, 1, 2] default=[9, 1, 2, 1, 2] sasm=[9, 1, 2, 1, 2]
+o1: strict=[12, 4]      default=[12, 4]      sasm=[12, 4]       
+o2: strict=`b`          default=`b`          sasm=`b`           
+o3: strict=22           default=22           sasm=22            
+o4: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+o5: strict=[1, 3]       default=[1, 3]       sasm=[1, 3]        
+o6: strict=[2, 3, 4, 2] default=[2, 3, 4, 2] sasm=[2, 3, 4, 2]  
+o7: strict=[1.0, 1.5, 3.0] default=[1.0, 1.5, 3.0] sasm=[1.0, 1.5, 3.0]
+o8: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+fn1: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
+fn2: strict=[1.0]        default=[1.0]        sasm=[1.0]         
+fn3: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+fn4: strict=2.5          default=2.5          sasm=2.5           
+fn5: strict=!_           default=!_           sasm=!_            
+fn6: strict=2            default=2            sasm=2             
+fn7: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=[[1.0], [2.5, 3.5], [9]]
+fn8: strict=[[9], [1.0], [2.5, 3.5]] default=[[9], [1.0], [2.5, 3.5]] sasm=[[9], [1.0], [2.5, 3.5]]
+fn9: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=[[1.0], [2.5, 3.5], [9]]
+fn10: strict=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]]
+fn11: strict=[1.0, 2.5, 3.5] default=[1.0, 2.5, 3.5] sasm=[1.0, 2.5, 3.5]
+fn12: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
+fn13: strict=3.5          default=3.5          sasm=3.5           
+fn14: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
+fn15: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+fn16: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+fn17: strict=!_           default=!_           sasm=!_            
+fn18: strict=[2.5, 3.5, 7.0] default=[2.5, 3.5, 7.0] sasm=[2.5, 3.5, 7.0]
+fn19: strict=[1.0, 7.0]   default=[1.0, 7.0]   sasm=[1.0, 7.0]    
+fn20: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+fn21: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+fn22: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+fn23: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+fn24: strict=1.5          default=1.5          sasm=1.5           
+fn25: strict=2.0          default=2.0          sasm=2.0           
+fn26: strict=2            default=2            sasm=2             
+fn27: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=[[1.5, 2.0], [1.5, 2.0], [9]]
+fn28: strict=[[9], [1.5, 2.0], [1.5, 2.0]] default=[[9], [1.5, 2.0], [1.5, 2.0]] sasm=[[9], [1.5, 2.0], [1.5, 2.0]]
+fn29: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=[[1.5, 2.0], [1.5, 2.0], [9]]
+fn30: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]]
+fn31: strict=[1.5, 2.0, 1.5, 2.0] default=[1.5, 2.0, 1.5, 2.0] sasm=[1.5, 2.0, 1.5, 2.0]
+fn32: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+fn33: strict=2.0          default=2.0          sasm=2.0           
+fn34: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+fn35: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+fn36: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+fn37: strict=!_           default=!_           sasm=!_            
+fn38: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=[1.5, 2.0, 7.0]
+fn39: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=[1.5, 2.0, 7.0]
+fn40: strict=!_           default=!_           sasm=!_            
+fn41: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
+fn42: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+fn43: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
+fn44: strict=1.0          default=1.0          sasm=1.0           
+fn45: strict=2            default=2            sasm=2             
+fn46: strict=2            default=2            sasm=2             
+fn47: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=[[1, 2], [1.0, 2.0], [9]]
+fn48: strict=[[9], [1, 2], [1.0, 2.0]] default=[[9], [1, 2], [1.0, 2.0]] sasm=[[9], [1, 2], [1.0, 2.0]]
+fn49: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=[[1, 2], [1.0, 2.0], [9]]
+fn50: strict=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]]
+fn51: strict=[1.0, 2.0, 1.0, 2.0] default=[1.0, 2.0, 1.0, 2.0] sasm=[1.0, 2.0, 1.0, 2.0]
+fn52: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
+fn53: strict=2.0          default=2.0          sasm=2.0           
+fn54: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
+fn55: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
+fn56: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
+fn57: strict=!_           default=!_           sasm=!_            
+fn58: strict=[1.0, 2.0, 7.0] default=[1.0, 2.0, 7.0] sasm=[1.0, 2.0, 7.0]
+fn59: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
+fn60: strict=!_           default=!_           sasm=!_            
+fn61: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn62: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=[1.5, 2.5]    
+fn63: strict=[3.5]        default=[3.5]        sasm=[3.5]         
+fn64: strict=3.5          default=3.5          sasm=3.5           
+fn65: strict=2.5          default=2.5          sasm=2.5           
+fn66: strict=2            default=2            sasm=2             
+fn67: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=[[1.5, 2.5], [3.5], [9]]
+fn68: strict=[[9], [1.5, 2.5], [3.5]] default=[[9], [1.5, 2.5], [3.5]] sasm=[[9], [1.5, 2.5], [3.5]]
+fn69: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=[[1.5, 2.5], [3.5], [9]]
+fn70: strict=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]]
+fn71: strict=[1.5, 2.5, 3.5] default=[1.5, 2.5, 3.5] sasm=[1.5, 2.5, 3.5]
+fn72: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn73: strict=!_           default=!_           sasm=!_            
+fn74: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn75: strict=[3.5]        default=[3.5]        sasm=[3.5]         
+fn76: strict=[3.5]        default=[3.5]        sasm=[3.5]         
+fn77: strict=!_           default=!_           sasm=!_            
+fn78: strict=[3.5, 7.0]   default=[3.5, 7.0]   sasm=[3.5, 7.0]    
+fn79: strict=[1.5, 2.5, 7.0] default=[1.5, 2.5, 7.0] sasm=[1.5, 2.5, 7.0]
+fn80: strict=!_           default=!_           sasm=!_            
+fn81: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
+fn82: strict=[2.5]        default=[2.5]        sasm=[2.5]         
+fn83: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
+fn84: strict=1.0          default=1.0          sasm=1.0           
+fn85: strict=!_           default=!_           sasm=!_            
+fn86: strict=2            default=2            sasm=2             
+fn87: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=[[2.5], [1.0, 2.5], [9]]
+fn88: strict=[[9], [2.5], [1.0, 2.5]] default=[[9], [2.5], [1.0, 2.5]] sasm=[[9], [2.5], [1.0, 2.5]]
+fn89: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=[[2.5], [1.0, 2.5], [9]]
+fn90: strict=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]]
+fn91: strict=[2.5, 1.0, 2.5] default=[2.5, 1.0, 2.5] sasm=[2.5, 1.0, 2.5]
+fn92: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
+fn93: strict=2.5          default=2.5          sasm=2.5           
+fn94: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
+fn95: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
+fn96: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
+fn97: strict=!_           default=!_           sasm=!_            
+fn98: strict=[1.0, 2.5, 7.0] default=[1.0, 2.5, 7.0] sasm=[1.0, 2.5, 7.0]
+fn99: strict=[2.5, 7.0]   default=[2.5, 7.0]   sasm=[2.5, 7.0]    
+fn100: strict=!_           default=!_           sasm=!_            

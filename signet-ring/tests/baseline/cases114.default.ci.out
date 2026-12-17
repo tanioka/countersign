@@ -1,0 +1,9 @@
+p1: strict=3            default=3            sasm=3             
+p2: strict=3            default=3            sasm=3             
+p3: strict=4            default=4            sasm=4             
+p4: strict=10           default=10           sasm=10            
+p5: strict=20           default=20           sasm=20            
+p6: strict=3            default=3            sasm=3             
+p7: strict=4            default=4            sasm=4             
+p8: strict=3            default=3            sasm=3             
+p9: strict=[1, 2, 0]    default=[1, 2, 0]    sasm=[1, 2, 0]     

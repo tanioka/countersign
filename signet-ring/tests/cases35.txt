@@ -1,0 +1,2 @@
+v01§f : c d ? c == d⏎h : [~s] ? f (s ' 0) (s ' 1)⏎w : n ? `aa`⏎h (w 1)
+v02§f : c d ? c⏎h : [~s] ? f (s ' 0) (s ' 1)⏎w : n ? `aa`⏎h (w 1)

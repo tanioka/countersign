@@ -1,0 +1,3 @@
+u01§f : c d ? c == d⏎g : [~s] ? f (s ' 0) (s ' 1)⏎w : n ? `ab`⏎g (w 1)
+u02§f : c d ? c == d⏎g : s ? f (s ' 0) (s ' 1)⏎g `aa`
+u03§f : c d ? c == d⏎w : n ? `aa`⏎f (w 1)

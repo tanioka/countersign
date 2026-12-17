@@ -1,0 +1,12 @@
+r01§inc : x ? x + 1⏎⏎f : n ?⏎⇥n > 0 : inc⏎⇥7⏎⏎(f 1) 3
+r02§inc : x ? x + 1⏎⏎f : n ? inc⏎⏎(f 1) 3
+r03§inc : x ? x + 1⏎⏎f : n ? inc , (3 < 2)⏎⏎(f 1) 3
+r04§inc : x ? x + 1⏎⏎f : n ? inc⏎⏎f 1
+r05§inc : x ? x + 1⏎ap : g x ? g x⏎⏎ap inc 3
+r06§inc : x ? x + 1⏎ap : g x ? g x⏎⏎ap (inc , (3 < 2)) 3
+r07§inc : x ? x + 1⏎ap : g x ? g x⏎⏎ap (inc & 5) 3
+r08§inc : x ? x + 1⏎⏎(inc & 5) 3
+r09§inc : x ? x + 1⏎⏎f : n ? (inc (3 < 2)) + n⏎⏎f 4
+r10§inc : x ? x + 1⏎⏎f : n ? n + inc⏎⏎f 4
+r11§inc : x ? x + 1⏎⏎inc = inc
+r12§inc : x ? x + 1⏎⏎f : n ?⏎⇥inc : n⏎⇥7⏎⏎f 1

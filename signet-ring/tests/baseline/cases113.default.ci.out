@@ -1,0 +1,12 @@
+w1: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=[[1, 2], [3, 4], [5, 6]]
+w2: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+w3: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
+w4: strict=[[1, 2, 3], [4, 5]] default=[[1, 2, 3], [4, 5]] sasm=[[1, 2, 3], [4, 5]]
+w5: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+w6: strict=3            default=3            sasm=3             
+w7: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=[[1, 2], [3, 4], [5, 6]]
+w8: strict=4            default=4            sasm=4             
+w9: strict=3            default=3            sasm=3             
+w10: strict=[[7, 7]]     default=[[7, 7]]     sasm=[[7, 7]]      
+w11: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+w12: strict=4            default=4            sasm=4             

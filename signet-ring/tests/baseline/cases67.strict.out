@@ -1,0 +1,7 @@
+p01: strict=2            default=2            sasm=2             
+p02: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+p03: strict=5            default=5            sasm=5             
+p04: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4:   <<<
+p05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 3]    sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+p06: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[1, 16]      sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+p07: strict=[$inc, $inc] default=[$inc, $inc] sasm=[$inc, $inc]  

@@ -1,0 +1,15 @@
+k4: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+k5: strict=1            default=1            sasm=1             
+k6: strict=!_           default=!_           sasm=!_            
+k7: strict=[5]          default=[5]          sasm=[5]           
+k9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+k10: strict=!_           default=!_           sasm=!_            
+u7: strict=[5]          default=[5]          sasm=[5]           
+k11: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     
+k12: strict=!_           default=!_           sasm=!_
+k13: strict=!_           default=!_           sasm=!_            
+k14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+k15: strict=1            default=1            sasm=1             
+k16: strict=!_           default=!_           sasm=!_            
+k17: strict=3            default=3            sasm=3             
+k18: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        

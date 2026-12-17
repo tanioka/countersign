@@ -1,0 +1,12 @@
+y01: strict=3            default=3            sasm=3             
+y02: strict=13           default=13           sasm=13            
+y03: strict=28           default=28           sasm=28            
+y04: strict=3            default=3            sasm=3             
+y05: strict=16           default=16           sasm=16            
+y06: strict=[2, 1]       default=[2, 1]       sasm=[2, 1]        
+y07: strict=[14, 4, 6]   default=[14, 4, 6]   sasm=[14, 4, 6]    
+y08: strict=2            default=2            sasm=2             
+y09: strict=7            default=7            sasm=7             
+y10: strict=[[0], [7, 2]] default=[[0], [7, 2]] sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+y11: strict=[1, 3]       default=[1, 3]       sasm=[1, 3]        
+y12: strict=6            default=6            sasm=6             

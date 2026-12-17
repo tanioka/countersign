@@ -1,0 +1,5 @@
+k01: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=3            sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+k02: strict=10           default=10           sasm=10            
+k03: strict=$dbl         default=$dbl         sasm=$dbl          
+k04: strict=1            default=1            sasm=1             
+k05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=!_           sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)

@@ -1,0 +1,8 @@
+m01§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎qt :⏎⇥y : 1⏎⇥x : 2⏎⏎f : p ? p ' x⏎⏎(f pt) + (f qt)
+m02§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎qt :⏎⇥y : 1⏎⇥x : 2⏎⇥z : 9⏎⏎f : p n ?⏎⇥n < 1 : p ' x⏎⇥f p (n - 1)⏎⏎(f pt 3) * 10 + (f qt 2)
+m03§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎qt :⏎⇥y : 1⏎⇥x : 2⏎⏎g : p ? p ' y⏎f : p ? (g p) + (p ' x)⏎⏎(f pt) * 100 + (f qt)
+m04§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎mk3 : a b c ? [⏎⇥x : a⏎⇥y : b⏎⇥z : c⏎]⏎⏎f : p ? p ' y⏎⏎(f (mk 1 2)) + (f (mk3 5 6 7))
+m05§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎⏎(f pt) + (f [5 6])
+m06§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? (p ' y) + 1⏎⏎(f pt) * 10 + (f (1 2))
+m07§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎g : q ? f q⏎⏎(g pt) + (g [7 8])
+m08§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' 1⏎⏎(f pt) + (f [7 8])

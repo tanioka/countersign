@@ -1,0 +1,6 @@
+n01§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎⏎ap $inc $dbl
+n02§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎⏎(ap $inc $dbl) | 7
+n03§inc : x ? x + 1⏎dbl : x ? x * 2⏎ap : g x ? @g x⏎⏎(ap $inc 3) + (ap $dbl 4)
+n04§inc : x ? x + 1⏎dbl : x ? x * 2⏎app : fs x ?⏎⇥||fs|| < 1 : x⏎⇥app (fs ' [1 ~]) (@(fs ' 0) x)⏎⏎app ($inc $dbl $inc) 3
+n05§inc : x ? x + 1⏎dbl : x ? x * 2⏎app : fs x ?⏎⇥||fs|| < 1 : x⏎⇥app (fs ' [1 ~]) (@(fs ' 0) x)⏎⏎app ($dbl $inc) 3
+n06§inc : x ? x + 1⏎f : g ? ||g||⏎⏎f $inc

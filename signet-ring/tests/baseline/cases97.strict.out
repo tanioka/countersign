@@ -1,0 +1,27 @@
+g1: strict=3            default=3            sasm=3             
+g2: strict=3            default=3            sasm=3             
+g3: strict=[10]         default=[10]         sasm=[10]          
+g4: strict=30           default=30           sasm=30            
+g5: strict=[10, 10]     default=[10, 10]     sasm=[10, 10]      
+g6: strict=4            default=4            sasm=4             
+g7: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+h1: strict=[10, 10]     default=[10, 10]     sasm=[10, 10]      
+h2: strict=!_           default=!_           sasm=!_            
+h3: strict=[10]         default=[10]         sasm=[10]          
+h4: strict=!_           default=!_           sasm=!_            
+h5: strict=!_           default=!_           sasm=!_            
+h6: strict=!_           default=!_           sasm=!_            
+h7: strict=!_           default=!_           sasm=!_            
+h8: strict=!_           default=!_           sasm=!_            
+h9: strict=!_           default=!_           sasm=!_            
+h10: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+i1: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+i2: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+i3: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+i4: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+i5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
+i6: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+j1: strict=`abab`       default=`abab`       sasm=`abab`        
+j2: strict=!_           default=!_           sasm=!_            
+j3: strict=!_           default=!_           sasm=!_            
+j4: strict=4            default=4            sasm=4             

@@ -1,0 +1,10 @@
+j01§d : n ? (0r1 << 63) / n⏎g : u ? u + 0r1⏎⏎g (d 0r1)
+j02§d : n ? (0r1 << 63) / n⏎g : u ? u + 0r1⏎⏎g (d 0r0)
+j03§g : u ? u + 0r1⏎⏎g ((0r1 << 63) / 0r1)
+j04§g : a u ? u + a⏎⏎g 0r2 ((0r1 << 63) % 0rFFFFFFFFFFFFFFFF)
+j05§d : n ? (0r1 << 63) / n⏎h : n ?⏎⇥n > 0r0 : d n⏎⇥0r5⏎⏎(h 0r1) | 0r3
+j06§d : n ? (0r1 << 63) / n⏎h : n ?⏎⇥n > 0r0 : d n⏎⇥0r5⏎⏎(h 0r0) | 0r3
+j07§d : n ? (0r1 << 63) / n⏎h : n ?⏎⇥n > 0r0 : d n⏎⇥0r5⏎⏎h 0r1
+j08§d : n ? (0r1 << 63) / n⏎h : n m ?⏎⇥m > 0r0 : d n⏎⇥0r5⏎⏎h 0r0 0r1
+j09§h : u ?⏎⇥u > 0r5 : u⏎⏎(h 0r8000000000000000) | 0r3
+j10§d : n ? (0r1 << 63) / n⏎h : n ?⏎⇥n > 0r0 : d n⏎⇥0r5⏎⏎(h 0r1) + 0r2

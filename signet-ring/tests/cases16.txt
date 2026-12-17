@@ -1,0 +1,22 @@
+x01§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt ' y
+x02§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt ' 1
+x03§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt ' z
+x04§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎||pt||
+x05§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? (p ' x) + (p ' y)⏎⏎f pt
+x06§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎pt
+x07§inc : a ? a + 1⏎pt :⏎⇥x : inc 3⏎⇥y : 4⏎⏎pt ' x
+x08§mk : a b ? [x : a]⏎⏎(mk 5 6) ' x
+x09§q : [x : 9]⏎⏎q ' x
+x10§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' 0⏎⏎f pt
+x11§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎(pt ' y) + 1
+x12§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b : 8⏎⏎pt ' y ' b
+x13§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎qt :⏎⇥y : 1⏎⇥x : 2⏎⏎f : p ? p ' x⏎⏎(f pt) + (f qt)
+x14§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎qt :⏎⇥y : 1⏎⇥x : 2⏎⏎(pt ' x) + (qt ' x)
+x15§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : x ? pt ' x⏎⏎f 0
+x16§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎y @ pt
+x17§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎⏎f [5 6]
+x18§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p ' y⏎⏎(f pt) + (f [5 6])
+x19§pt :⏎⇥x : 3⏎⇥y :⏎⇥⇥a : 7⏎⇥⇥b : 8⏎⏎g : q ? q ' b⏎f : p ? g (p ' y)⏎⏎f pt
+x20§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p n ?⏎⇥n < 1 : p ' x⏎⇥f p (n - 1)⏎⏎f pt 3
+x21§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p ? p⏎⏎(f pt) ' y
+x22§pt :⏎⇥x : 3⏎⇥y : 4⏎⏎f : p n ? (p ' x) + n⏎⏎f pt (pt ' y)

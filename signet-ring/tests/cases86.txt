@@ -1,0 +1,8 @@
+s1§seq2 : a b ? b⏎⏎seq2 (0x400000 # 7) [(@0x400000) 1]
+s2§seq2 : a b ? b⏎⏎seq2 (0x400000 # 7) ([(@0x400000) 1] ' 0)
+s3§seq2 : a b ? b⏎t : x ? x > 1 & x⏎⏎seq2 0 [(t 0) 9]
+s4§seq2 : a b ? b⏎t : x ? x > 1 & x⏎⏎seq2 0 [(t 5) 9]
+s5§seq2 : a b ? b⏎t : x ? x > 1 & x⏎⏎seq2 0 [(t 5) 9 (t 0) 4]
+s6§f : a b ? a + b⏎t : x ? x > 1 & x⏎⏎f 1 [(t 0) 9 3]
+s7§seq2 : a b ? b⏎t : x ? x > 1 & x⏎⏎seq2 0 [(t 0) 9 4]
+s8§f : a b ? a + b⏎⏎f 1 [5 6 7]

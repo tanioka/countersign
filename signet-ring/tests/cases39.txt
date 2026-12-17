@@ -1,0 +1,9 @@
+a01§add : a b ? a + b⏎(add 3 4) 5
+a02§f : a b ? [a b a]⏎(f 3 4) 5
+a03§add : a b ? a + b⏎xs : n ? n n n⏎g : v ? (add (v ' 0) (v ' 1)) (v ' [2 ~])⏎g (xs 4)
+a04§add : a b ? a + b⏎g : v ? (add (v ' 0) (v ' 1)) (v ' 2)⏎g [1 2 3]
+a05§add : a b ? a + b⏎pr : a b c ? a b c⏎add (pr 3 4 5)
+a06§f : a b ? [a b a]⏎pr : a b c ? a b c⏎f (pr 3 4 5)
+a07§f : a b ? a⏎w : n ? `abc`⏎f (w 1)
+a08§f : a b ? a⏎pr : a b c d ? a b c d⏎(f (pr 1 2 3 4)) ' 2
+a09§add : a b ? a + b⏎pr : a b c ? a b c⏎k : add (pr 1 2 3)⏎k ' 1

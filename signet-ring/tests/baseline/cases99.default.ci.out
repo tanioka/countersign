@@ -1,0 +1,39 @@
+e1: strict=[10, 10]     default=[10, 10]     sasm=[10, 10]      
+e2: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
+e3: strict=[10, 12, 10, 12, 10, 12] default=[10, 12, 10, 12, 10, 12] sasm=[10, 12, 10, 12, 10, 12]
+e4: strict=!_           default=!_           sasm=!_            
+e5: strict=[!_, !_, !_, !_] default=[!_, !_, !_, !_] sasm=[!_, !_, !_, !_]
+e6: strict=6            default=6            sasm=6             
+e7: strict=44           default=44           sasm=44            
+e8: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+e9: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+e10: strict=2            default=2            sasm=2             
+e11: strict=!_           default=!_           sasm=!_            
+e12: strict=6            default=6            sasm=6             
+e13: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+e14: strict=!_           default=!_           sasm=!_            
+e15: strict=!_           default=!_           sasm=!_            
+n1: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+n2: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+n3: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+n4: strict=[[1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2]]
+n5: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+n6: strict=3            default=3            sasm=3             
+n7: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+n8: strict=4            default=4            sasm=4             
+n9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+n10: strict=!_           default=!_           sasm=!_            
+n11: strict=6            default=6            sasm=6             
+m1: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
+m2: strict=[1, 2, 3, 9] default=[1, 2, 3, 9] sasm=[1, 2, 3, 9]  
+m3: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]
+k1: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]
+k2: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+k3: strict=6            default=6            sasm=6             
+k4: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+k5: strict=1            default=1            sasm=1             
+k6: strict=!_           default=!_           sasm=!_            
+k7: strict=[5]          default=[5]          sasm=[5]           
+k8: strict=5            default=5            sasm=5             
+k9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+k10: strict=!_           default=!_           sasm=!_            

@@ -1,0 +1,8 @@
+e01§f : a [~r] ? a + ||r||⏎pr : a ? a⏎f (pr 3)
+e02§add : a b ? a + b⏎(add 1) + 2
+e03§add : a b ? a + b⏎add 1
+e04§f : a b c d ? a + b + c + d⏎pr : a b ? a b⏎f (pr 1 2) (pr 3 4)
+e05§step : p n ?⏎	n < 1 : (p ' 0) + (p ' 1)⏎	step (p ' 1) (p ' 0) (n - 1)⏎⏎pr : a b ? a b⏎step (pr 3 4) 7
+e06§f : a ? a * 2⏎(f `abc`) ' 2
+e07§f : a ? a * 2⏎||f `abc`||
+e08§f : a b ? a b⏎(f `xyz`) ' 2

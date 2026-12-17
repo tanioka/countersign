@@ -1,0 +1,7 @@
+r01: strict=!_           default=!_           sasm=!_            
+r02: strict=\y           default=\y           sasm=\y            
+r03: strict=23           default=23           sasm=23            
+r04: strict=`xx`         default=`xx`         sasm=`xx`          
+r05: strict=!_           default=!_           sasm=!_            
+r06: strict=\x           default=\x           sasm=\x            
+r07: strict=\x           default=\x           sasm=\x            

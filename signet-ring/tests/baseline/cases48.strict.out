@@ -1,0 +1,5 @@
+q01: strict=0            default=0            sasm=0             
+q02: strict=7            default=7            sasm=7             
+q03: strict=2            default=2            sasm=2             
+q04: strict=3            default=3            sasm=3             
+q05: strict=2            default=2            sasm=2             
