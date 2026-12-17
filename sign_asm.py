@@ -1748,7 +1748,7 @@ class FnGen:
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
             self.emit("add x9, x9, #15"); self.emit("and x9, x9, #0xfffffffffffffff0", "16 バイトへ丸める")
-            if guard and callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
+            if guard and callee is not None and getattr(self.prog, "target", "bare") == "linux" and DEPTH_CHECK[0]:
                 # スタックに収まるか: 置き場 + 深さ × 呼び先の枠 が、残り(sp − 限界)を越えるなら、置き場は取らず呼び全体が `!_`
                 fr = "_frame_" + symbol_of(callee); self.prog.frame_refs.add(callee)
                 bad = ".Ltrap_cut"                              # 資源が足りないのは、その場の `!_` でなく行の打ち切り(V10)
@@ -1756,7 +1756,7 @@ class FnGen:
                 self.emit("adrp x10, %s" % fr); self.emit("add x10, x10, :lo12:%s" % fr); self.emit("ldr x10, [x10]", "呼び先の枠の大きさ")
                 self.emit("mul x10, x10, x16"); self.emit("add x12, x9, x10", "必要なスタック")
                 self.emit("mov x10, sp"); self.emit("subs x12, x10, x12"); self.emit("b.lo %s" % bad, "スタックを越える")
-                self.emit("adrp x10, _sign_stack_limit"); self.emit("add x10, x10, :lo12:_sign_stack_limit"); self.emit("ldr x10, [x10]")
+                self.lines += load_limit("x10")
                 self.emit("cmp x12, x10"); self.emit("b.lo %s" % bad, "スタックの限界を越える(V10 と同じ限界)")
             self.emit("sub sp, sp, x9", "返値スロット。呼ぶ側が実行時の上界で取る")
             self.emit("mov x8, sp")
@@ -2272,23 +2272,28 @@ class FnGen:
                 if u & names: break
                 grp.append(dynn[j]); names.add(dynn[j][1]); j += 1
             i = j
-            exprs = [d[2] for d in grp]; vals = []; pre = None
-            hn = []
-            if PAR[0] is not None and getattr(self.prog, "target", "bare") == "linux":
-                pl = self.hoist_plan(exprs)
-                if pl is not None:
-                    hn, vals = self.hoist_exec(pl[0]); exprs = pl[1]
-            for d, x in zip(grp, exprs):
-                at = len(self.lines)
-                self.gen(x)
-                lb = dyn_label(d[1])
-                self.emit("adrp x9, %s" % lb, "定義 %s の値を置く" % d[1]); self.emit("add x9, x9, :lo12:%s" % lb); self.emit("str x0, [x9]")
-                def cut():
-                    if d[1] not in self.prog.cut_dyn: raise AsmError("内部の誤り: 打ち切られうる定義 %s の見積もりが漏れました" % d[1])
-                    self.emit("mov x10, #1" if WORK_LIMIT[0] is None else "mov x10, x0", "打ち切り: 定義 %s は覚えない(1 = 深さ、2 = 計算の量)" % d[1]); self.emit("adrp x9, %s" % cut_label(d[1])); self.emit("add x9, x9, :lo12:%s" % cut_label(d[1])); self.emit("str x10, [x9]")
-                self.row_mark(at, cut, (ROWPOS[0] or {"defs": {}})["defs"].get(d[1]), d[1])
+            def rows(exprs):
+                for d, x in zip(grp, exprs):
+                    at = len(self.lines)
+                    self.gen(x)
+                    lb = dyn_label(d[1])
+                    self.emit("adrp x9, %s" % lb, "定義 %s の値を置く" % d[1]); self.emit("add x9, x9, :lo12:%s" % lb); self.emit("str x0, [x9]")
+                    def cut():
+                        if d[1] not in self.prog.cut_dyn: raise AsmError("内部の誤り: 打ち切られうる定義 %s の見積もりが漏れました" % d[1])
+                        self.emit("mov x10, #1" if WORK_LIMIT[0] is None else "mov x10, x0", "打ち切り: 定義 %s は覚えない(1 = 深さ、2 = 計算の量)" % d[1]); self.emit("adrp x9, %s" % cut_label(d[1])); self.emit("add x9, x9, :lo12:%s" % cut_label(d[1])); self.emit("str x10, [x9]")
+                    self.row_mark(at, cut, (ROWPOS[0] or {"defs": {}})["defs"].get(d[1]), d[1])
+            exprs = [d[2] for d in grp]
+            pl = self.hoist_plan(exprs) if PAR[0] is not None and getattr(self.prog, "target", "bare") == "linux" else None
+            if pl is None: rows(exprs); continue
+            at = len(self.lines); hn, vals = self.hoist_exec(pl[0])
+            quiet = self.prog.can_cut(self.lines[at:])           # まとめて計算する間に打ち切られたら、知らせを出さずにここへ戻り、1 行ずつ計算し直す(打ち切りと知らせは行ごと。V10・V11)
+            if quiet:
+                c, e = self.prog.label(), self.prog.label()
+                self.lines[at:at] = ["\tmov x0, #0  // 知らせを出さない印", "\tbl _sign_row_mark  // まとめて計算する間の戻り先(V10)", "\tcbnz x0, %s  // 打ち切られた: 1 行ずつ計算し直す" % c]
+            rows(pl[1])
             for nm in hn: del self.slot[nm]; del self.kinds[nm]
             for _ in vals: self.free()
+            if quiet: self.emit("b %s" % e); self.lines.append("%s:" % c); rows(exprs); self.lines.append("%s:" % e)
 
     def build_hoist(self, infos):
         """並びの要素(`(f a) (g b) (h c)`、`(f a) + 1` など。展開でない要素)のうち、独立な純粋な整数関数の呼び出しが 2 つ以上あれば、先に全部を並列で評価してスロットに置き、
@@ -2888,7 +2893,7 @@ class FnGen:
                 to_ = self.prog.label(); out += ["%s:" % to_, "\tadrp x11, %s  // 打ち切った所の行(V11)" % note_, "\tadd x11, x11, :lo12:%s" % note_, "\tb _sign_deep_at"]
             for lb_ in (label, label + ".rec"):
                 i_ = next((k for k, l_ in enumerate(out) if l_ == "%s:" % lb_), None)
-                if i_ is not None: out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", "\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]",
+                if i_ is not None: out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", *load_limit("x10"),
                                  "\tcmp x9, x10", "\tb.lo %s" % to_]
             self.prog.deep_used = True
         return out
@@ -6518,7 +6523,7 @@ class Program:
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
         self.deep_check = set(); self.work_check = set(); self.cut_dyn = set(); self.cutfns = None; self.fn_lines = {}; self.notes = {}
         if WORK_LIMIT[0] is not None and (target != "linux" or PAR[0] is not None): raise AsmError("--work-limit は --target=linux で、--par 無しのときだけ使えます")
-        if target == "linux" and (DEPTH_CHECK[0] or WORK_LIMIT[0] is not None) and PAR[0] is None:
+        if target == "linux" and (DEPTH_CHECK[0] or WORK_LIMIT[0] is not None):
             edges = {}
             def refs(x, out):
                 if isinstance(x, tuple):
@@ -7085,7 +7090,10 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
                 LAST_LINT.extend(sign_lint.lint(text))
             return text
     if real_dev: nodes = add_console_driver(nodes, fps)
-    p = Program(nodes); text = p.generate(target, source); LAST_INFOS = list(p.infos)
+    p = Program(nodes); text = p.generate(target, source)
+    if PAR[0] is not None and not (p.par_used or p.spec_used) and has_cut(text):      # 分ける所が無ければ、並列の実行環境(スレッドごとの限界の置き場)が付かない。直列の形で出す
+        PAR[0] = None; p = Program(nodes); text = p.generate(target, source)
+    LAST_INFOS = list(p.infos)
     if p.frame_refs:
         text = text.rstrip("\n") + "\n\t.section .rodata\n\t.balign 8\n" + "".join("_frame_%s:\n\t.quad %d\n" % (symbol_of(f), p.frames.get(f, 512)) for f in sorted(p.frame_refs)) + "\t.text\n"
     if real_dev:
@@ -7097,6 +7105,11 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
         import sign_lint
         LAST_LINT.extend(sign_lint.lint(text))
     return text
+
+
+def has_cut(text):
+    """深さ・計算の量の打ち切りの実行環境が要るか。打ち切りの要る行が無くても、数える命令があれば置き場と飛び先が要る"""
+    return any(w in text for w in ("_sign_deep", "_sign_stack_limit", ".Ltrap_cut", "_sign_row_mark", "_sign_work_left"))
 
 
 def add_par(text, p):
@@ -7123,7 +7136,7 @@ def add_par(text, p):
         if symbol_of(f) in csym:
             pwsym.add(symbol_of(f))
             body += [l.replace("_sign_pw_%s:" % symbol_of(f), "_sign_pw_%s__sp:" % symbol_of(f)).replace("\tbl %s" % symbol_of(f), "\tbl %s__sp" % symbol_of(f)) for l in sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]), sign_asmpar.int_words(p.pkind[f]))]
-    body = ["\t.text"] + body + sign_asmpar.runtime(PAR[0], spec)
+    body = ["\t.text"] + body + sign_asmpar.runtime(PAR[0], spec, has_cut(text))
     if spec:        # 罠は、投機の中なら巻き戻す(外なら今までどおり止まる)
         chk = ["\tmrs x16, tpidr_el0", "\tldr x16, [x16, #16]", "\tcbnz x16, _sign_spec_rollback"]
         text = text.replace("\n.Ltrap:\n", "\n.Ltrap:\n" + "\n".join(chk) + "\n", 1).replace("\n.Ltrap_work:\n", "\n.Ltrap_work:\n" + "\n".join(chk) + "\n", 1)
@@ -7147,7 +7160,7 @@ def add_par(text, p):
     text = text[:i] + "\n".join(body) + "\n" + text[i:] if i >= 0 else text.rstrip("\n") + "\n" + "\n".join(body) + "\n"
     text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_par_boot\n", 1)
     text = text.replace("\tmov x8, #93  // exit", "\tmov x8, #94  // exit_group(労働者もまとめて終える)")
-    return text.rstrip("\n") + "\n" + "\n".join(sign_asmpar.bss(PAR[0], p.par_nsites, spec)) + "\n"
+    return text.rstrip("\n") + "\n" + "\n".join(sign_asmpar.bss(PAR[0], p.par_nsites, spec, has_cut(text))) + "\n"
 
 
 def add_console_driver(nodes, fps):
@@ -7185,6 +7198,10 @@ def add_realdev(text):
 
 _DEEP_MSG = b"information resource-depth: the nesting depth reached the limit (the stack is nearly used up; a tail call uses no depth), so "       # このあとに行の文(Program.row_note)・_DEEP_MSG2・場所(place_note)・改行
 _DEEP_MSG2 = b" (value_spec V10, V11)"
+def load_limit(reg):
+    """スタックの限界を reg へ読む命令。--par ではスレッドごとに積みが違うので TLS(+32。sign_asmpar.TLS_LIMIT)から"""
+    if PAR[0] is not None: return ["\tmrs %s, tpidr_el0" % reg, "\tldr %s, [%s, #32]" % (reg, reg)]
+    return ["\tadrp %s, _sign_stack_limit" % reg, "\tadd %s, %s, :lo12:_sign_stack_limit" % (reg, reg), "\tldr %s, [%s]" % (reg, reg)]
 def _say(*load):
     """標準エラーへ 1 つ書く命令。load は x1(先頭)と x2(長さ)を置く。x11 は保たれる(システムコールが壊すのは x0 だけ)"""
     return [*load, "\tmov x0, #2", "\tmov x8, #64  // write", "\tsvc #0"]
@@ -7199,7 +7216,7 @@ def generate(nodes, target="bare", *a, **k):
     finally: ROWPOS[0] = None                              # 位置の表は、読んだ木 1 つの分だけ(別の木の生成に古い行を出さない)
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
-    deep = "_sign_deep" in text or "_sign_stack_limit" in text or ".Ltrap_cut" in text or "_sign_row_mark" in text or "_sign_work_left" in text      # 打ち切りの要る行が無くても、数える命令があれば置き場と飛び先が要る
+    deep = has_cut(text); par = PAR[0]
     code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
             "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
@@ -7213,6 +7230,7 @@ def generate(nodes, target="bare", *a, **k):
             "\t.section .bss", "\t.balign 16", "_sign_altstk:", "\t.skip 16384", "_sign_ss:", "\t.skip 24", "_sign_sa:", "\t.skip 32", ""]
     if deep:
         m = len(_DEEP_MSG); work_set = []
+        if par is not None: import sign_asmpar; spec = "\n_sign_spec_rollback:" in text
         if WORK_LIMIT[0] is not None:
             emit_imm(work_set, "x12", WORK_LIMIT[0], "この行の計算の量の上限"); work_set += ["\tadrp x11, _sign_work_left", "\tadd x11, x11, :lo12:_sign_work_left", "\tstr x12, [x11]"]
             work_msg = ("information resource-work: the amount of work went over the limit (%d), so " % WORK_LIMIT[0]).encode("ascii")
@@ -7222,25 +7240,26 @@ def generate(nodes, target="bare", *a, **k):
                  "\tmov x10, #0x4000000  // 64 MiB", "\tcmp x9, x10", "\tcsel x9, x10, x9, hi",
                  "\tlsr x11, x9, #2", "\tmov x12, #0x40000  // 余白 256 KiB(小さい上限では 1/4)", "\tcmp x11, x12", "\tcsel x11, x12, x11, hi",
                  "\tcmp x9, x11", "\tb.ls .Ldepth_off  // 上限が余白より小さければ検査しない", "\tsub x9, x9, x11", "\tmov x12, sp", "\tsub x12, x12, x9", "\tb .Ldepth_set", ".Ldepth_off:", "\tmov x12, xzr", ".Ldepth_set:",
-                 "\tadrp x13, _sign_stack_limit", "\tadd x13, x13, :lo12:_sign_stack_limit", "\tstr x12, [x13]", "\tret",
+                 *(["\tadrp x13, _sign_stack_limit", "\tadd x13, x13, :lo12:_sign_stack_limit", "\tstr x12, [x13]", "\tret"] if par is None else sign_asmpar.depth_set()),
                  "// 行の頭で呼ぶ: 戻り先と、呼び先が保存するレジスタを控えて 0 を返す。打ち切りのときは同じ所へ 1 で戻る(V10: 打ち切りは走っている行まで抜ける)",
                  "_sign_row_mark:", "\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row", "\tmov x10, sp",
                  *work_set, *["\tstp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)], "\tstr x10, [x9, #96]",
                  "\tstr x0, [x9, #104]  // この行の知らせの文", "\tmov x0, #0", "\tret",
                  ".Ltrap_cut:", "_sign_deep:  // 打ち切り: 知らせを出して、走っている行の頭へ戻る(x11 = 打ち切った所の文。無ければ 0)", "\tmov x11, #0",
-                 "_sign_deep_at:",
+                 "_sign_deep_at:", *([] if par is None else sign_asmpar.cut_begin(par, spec)),
                  *_say("\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m), *(["\tmov x12, #1"] if work_set else []), ".Lcut_row:",
                  *_say("\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row", "\tldr x1, [x9, #104]", "\tldr x2, [x1]", "\tadd x1, x1, #8"),
                  *_say("\tadrp x1, _sign_deep_msg2", "\tadd x1, x1, :lo12:_sign_deep_msg2", "\tmov x2, #%d" % len(_DEEP_MSG2)),          # 深さ・量のどちらにも当たる文
                  "\tcbz x11, .Ldeep_nl", *_say("\tldr x2, [x11]", "\tadd x1, x11, #8"), ".Ldeep_nl:",
                  *_say("\tadrp x1, _sign_cut_txt", "\tadd x1, x1, :lo12:_sign_cut_txt", "\tadd x1, x1, #2", "\tmov x2, #1"),
+                 *([] if par is None else sign_asmpar.cut_end(par, spec)),
                  "\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row",
                  *["\tldp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)], "\tldr x10, [x9, #96]", "\tmov sp, x10",
                  "\tmov x0, #1" if not work_set else "\tmov x0, x12  // 1 = 深さ、2 = 計算の量", "\tret", "",
                  *(["_sign_work_at:  // --work-limit: 計算の量の打ち切り。知らせの頭のほかは深さと同じ", *_say("\tadrp x1, _sign_work_msg", "\tadd x1, x1, :lo12:_sign_work_msg", "\tmov x2, #%d" % len(work_msg)), "\tmov x12, #2", "\tb .Lcut_row", "",
                     "\t.section .rodata", "_sign_work_msg:", "\t.byte " + ", ".join(map(str, work_msg)), "\t.section .bss", "\t.balign 8", "_sign_work_left:", "\t.skip 8", "\t.text", ""] if work_set else []),
                  "_sign_cut_last:  // 最後の行が打ち切られた: `__` を 1 行出して終わる", "\tmov x0, #1", "\tadrp x1, _sign_cut_txt", "\tadd x1, x1, :lo12:_sign_cut_txt",
-                 "\tmov x2, #3", "\tmov x8, #64  // write", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93  // exit", "\tsvc #0", "",
+                 "\tmov x2, #3", "\tmov x8, #64  // write", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93  // exit" if par is None else "\tmov x8, #94  // exit_group(労働者もまとめて終える)", "\tsvc #0", "",
                  "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "_sign_deep_msg2:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG2), "_sign_cut_txt:", "\t.byte 95, 95, 10", "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 112", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)

@@ -286,7 +286,38 @@ def spec_wrapper(f, symbol, nparams, callee=None):
 
 
 # ------------------------------------------------------------ 実行環境
-def runtime(n, spec=False):
+TLS_SIZE = 64                 # スレッドごとの置き場: +0 軽かった枠・+8 入れ子の段・+16 投機の入れ物・+24 見送った回数・+32 スタックの限界(打ち切りの最中は全部 1 = どの sp より上)・+40 走っている仕事の積みの頭・+48 限界の控え
+MARGIN = 0x40000              # 労働者の積みの余白(主スレッドと同じ 256 KiB)
+
+
+# 深さの打ち切り(value_spec V10)。走っている行は主スレッドの物なので、どのスレッドで尽きても、主スレッドの行の頭へ戻す:
+#   1. 尽きたスレッドが印 _sign_par_cut を立て(先に立てた 1 つだけが知らせを出す)、全スレッドの限界を最大にする。走っているほかの仕事は、次に再帰する関数へ入った所で同じ道へ入る。
+#   2. 労働者は、走らせていた仕事の頭まで積みを捨て、仕事を終わりにして(答えは使われない)、印が消えるまで次の仕事を取らない。合流は、印があれば答えを使わずに 1 と同じ道へ入る。
+#   3. 主スレッドは、待ち行列を空にし、走っている仕事が無くなるのを待ってから(捨てた枠の中の入れ物に、後から書かれないため)、印と限界を戻して行の頭へ戻る。
+def depth_set():
+    """_sign_depth_init の終わり(x12 = 主スレッドの限界。0 なら検査しない)。労働者も同じ深さまでにするため、使える量を控える"""
+    return ["\tadrp x13, _sign_par_tls", "\tadd x13, x13, :lo12:_sign_par_tls", "\tstr x12, [x13, #32]", "\tstr x12, [x13, #48]",
+            "\tmov x9, sp", "\tsub x9, x9, x12", "\tmov x10, #%d" % (STACK - MARGIN), "\tcmp x9, x10", "\tcsel x9, x10, x9, hi",
+            "\tadrp x13, _sign_par_use", "\tadd x13, x13, :lo12:_sign_par_use", "\tstr x9, [x13]", "\tret"]
+def _ad(r, name): return ["\tadrp %s, %s" % (r, name), "\tadd %s, %s, :lo12:%s" % (r, r, name)]
+def cut_begin(n, spec=False):
+    """打ち切りの頭(x11 = 打ち切った所の文か 0)。先に印を立てたスレッドだけが、このあとの知らせへ進む"""
+    L = ["\tmrs x16, tpidr_el0", "\tldr x16, [x16, #16]", "\tcbnz x16, _sign_spec_rollback  // 投機の中なら、答えが要るときに親が計算し直す"] if spec else []
+    return L + ["\tsub sp, sp, #16", "\tstr x11, [sp]", "\tbl _sign_par_acq", *_ad("x13", "_sign_par_cut"), "\tldr x14, [x13]", "\tcbnz x14, .Lpar_cut2", "\tmov x14, #1", "\tstr x14, [x13]",
+                *_ad("x12", "_sign_par_tls"), "\tmov x14, #-1", *["\tstr x14, [x12, #%d]" % (TLS_SIZE * i + 32) for i in range(n)], "\tbl _sign_par_rel", "\tldr x11, [sp]",
+                *_ad("x9", "_sign_row"), "\tldr x9, [x9, #104]", "\tcbz x9, .Lpar_cut3  // 知らせを出さない印", "\tb .Lpar_say",
+                ".Lpar_cut2:", "\tbl _sign_par_rel", "\tb .Lpar_cut3", ".Lpar_say:"]
+def cut_end(n, spec=False):
+    """知らせのあと。労働者は仕事の頭へ、主スレッドは全員が片付くのを待って行の頭へ"""
+    return [".Lpar_cut3:", "\tmrs x9, tpidr_el0", *_ad("x10", "_sign_par_tls"), "\tcmp x9, x10", "\tb.eq .Lpar_cut4", "\tldr x9, [x9, #40]", "\tmov sp, x9", "\tb _sign_par_cutback",
+            ".Lpar_cut4:", "\tbl _sign_par_acq", *_ad("x9", "_sign_par_qh"), "\tldr x10, [x9]", *_ad("x12", "_sign_par_qt"), "\tldr x12, [x12]", "\tstr x12, [x9]", "\tsub x10, x12, x10",
+            *_ad("x6", "_sign_par_load"), "\tldr x7, [x6]", "\tsub x7, x7, x10", "\tstr x7, [x6]", "\tcbz x7, .Lpar_cut5", "\tbl _sign_par_rel", "\tmov x8, #124  // sched_yield", "\tsvc #0", "\tb .Lpar_cut4",
+            ".Lpar_cut5:", *_ad("x12", "_sign_par_tls"), *[l for i in range(n) for l in ("\tldr x14, [x12, #%d]" % (TLS_SIZE * i + 48), "\tstr x14, [x12, #%d]" % (TLS_SIZE * i + 32))],
+            "\tstr xzr, [x12, #8]", *_ad("x13", "_sign_par_cut"), "\tstr xzr, [x13]",
+            *([*_ad("x13", "_sign_spec_fn"), "\tstr xzr, [x13]", *_ad("x13", "_sign_spec_bump"), "\tstr xzr, [x13]"] if spec else []), "\tbl _sign_par_rel"]
+
+
+def runtime(n, spec=False, cut=False):
     w = n - 1
     L = []
     a = L.append
@@ -327,8 +358,9 @@ def runtime(n, spec=False):
     a("\tmov x0, #0"); a("\tmov x1, #%d" % STACK); a("\tmov x2, #3"); a("\tmov x3, #0x4022"); a("\tmovk x3, #2, lsl #16"); a("\tmov x4, #-1"); a("\tmov x5, #0"); a("\tmov x8, #222"); a("\tsvc #0")
     a("\ttbnz x0, #63, 9f")
     a("\tmov x1, #%d" % STACK); a("\tadd x1, x0, x1")
-    a("\tldr x9, [x29, #16]"); a("\tadd x9, x9, #1"); a("\tlsl x9, x9, #5")
+    a("\tldr x9, [x29, #16]"); a("\tadd x9, x9, #1"); a("\tlsl x9, x9, #6")
     a("\tadrp x3, _sign_par_tls"); a("\tadd x3, x3, :lo12:_sign_par_tls"); a("\tadd x3, x3, x9")
+    if cut: a("\tadrp x9, _sign_par_use"); a("\tadd x9, x9, :lo12:_sign_par_use"); a("\tldr x9, [x9]"); a("\tsub x9, x1, x9"); a("\tstr x9, [x3, #32]"); a("\tstr x9, [x3, #48]")
     a("\tmovz x0, #0x0F00"); a("\tmovk x0, #0xD, lsl #16"); a("\tmov x2, #0"); a("\tmov x4, #0"); a("\tmov x8, #220"); a("\tsvc #0")
     a("\tcbz x0, _sign_par_worker"); a("\ttbnz x0, #63, 9f")
     a("\tadrp x9, _sign_par_nw"); a("\tadd x9, x9, :lo12:_sign_par_nw"); a("\tldr x10, [x9]"); a("\tadd x10, x10, #1"); a("\tstr x10, [x9]")
@@ -339,23 +371,25 @@ def runtime(n, spec=False):
     a("1:"); a("\tbl _sign_par_acq")
     a("\tadrp x9, _sign_par_qh"); a("\tadd x9, x9, :lo12:_sign_par_qh"); a("\tldr x10, [x9]")
     a("\tadrp x11, _sign_par_qt"); a("\tadd x11, x11, :lo12:_sign_par_qt"); a("\tldr x11, [x11]")
+    if cut: a("\tadrp x12, _sign_par_cut"); a("\tadd x12, x12, :lo12:_sign_par_cut"); a("\tldr x12, [x12]"); a("\tcbnz x12, 3f")      # 打ち切りの最中は仕事を取らない
     a("\tcmp x10, x11"); a("\tb.hs 3f")
     a("\tand x12, x10, #%d" % (QCAP - 1)); a("\tadrp x13, _sign_par_q"); a("\tadd x13, x13, :lo12:_sign_par_q"); a("\tadd x13, x13, x12, lsl #3"); a("\tldr x0, [x13]")
     a("\tadd x10, x10, #1"); a("\tstr x10, [x9]"); a("\tmov x14, #2"); a("\tstr x14, [x0]")
     a("\tsub sp, sp, #16"); a("\tstr x0, [sp]"); a("\tbl _sign_par_rel"); a("\tldr x0, [sp]")
     a("\tldr x9, [x0, #24]"); a("\tmrs x10, tpidr_el0"); a("\tstr x9, [x10, #8]"); a("\tstr xzr, [x10]")   # 新しい仕事では軽さの深さの覚えを消す(--par-relight)
+    if cut: a("\tmov x9, sp"); a("\tstr x9, [x10, #40]")
     a("\tldr x9, [x0, #8]"); a("\tblr x9")
+    if cut: a("_sign_par_cutback:  // 打ち切られた仕事もここへ戻る(積みは仕事の頭)")
     a("\tbl _sign_par_acq"); a("\tadrp x6, _sign_par_load"); a("\tadd x6, x6, :lo12:_sign_par_load"); a("\tldr x7, [x6]"); a("\tsub x7, x7, #1"); a("\tstr x7, [x6]")
     if not spec:
-        a("\tbl _sign_par_rel")
-        a("\tldr x0, [sp]"); a("\tadd sp, sp, #16"); a("\tmov x9, #3"); a("\tstlr x9, [x0]")
+        a("\tldr x0, [sp]"); a("\tadd sp, sp, #16"); a("\tmov x9, #3"); a("\tstlr x9, [x0]"); a("\tbl _sign_par_rel")      # 終わりの印は錠の中で(数が 0 なら、入れ物へ書く者はもういない)
     else:
         a("\tldr x0, [sp]"); a("\tadrp x9, _sign_spec_pool"); a("\tadd x9, x9, :lo12:_sign_spec_pool"); a("\tcmp x0, x9"); a("\tb.lo 6f")
         a("\tadrp x10, _sign_spec_end"); a("\tadd x10, x10, :lo12:_sign_spec_end"); a("\tcmp x0, x10"); a("\tb.hs 6f")
         a("\tldr x9, [x0, #128]"); a("\tcbz x9, 5f")   # 投機の仕事: 親が捨てたなら、錠の中で入れ物を空きに戻して誰も起こさない
         a("\tbl _sign_spec_putfree"); a("\tbl _sign_par_rel"); a("\tadd sp, sp, #16"); a("\tb 1b")
         a("5:"); a("\tmov x9, #3"); a("\tstlr x9, [x0]"); a("\tbl _sign_par_rel"); a("\tb 7f")
-        a("6:"); a("\tbl _sign_par_rel"); a("\tmov x9, #3"); a("\tstlr x9, [x0]")
+        a("6:"); a("\tmov x9, #3"); a("\tstlr x9, [x0]"); a("\tbl _sign_par_rel")
         a("7:"); a("\tldr x0, [sp]"); a("\tadd sp, sp, #16")
     a("\tmov x1, #129"); a("\tmov x2, #0x7FFFFFFF"); a("\tmov x3, #0"); a("\tmov x4, #0"); a("\tmov x5, #0"); a("\tmov x8, #98"); a("\tsvc #0")
     a("\tb 1b")
@@ -400,7 +434,9 @@ def runtime(n, spec=False):
     a("3:"); a("\tldar x9, [x0]"); a("\tcmp x9, #3"); a("\tb.eq 8f"); a("\tmov w2, w9"); a("\tmov x1, #128"); a("\tmov x3, #0"); a("\tmov x4, #0"); a("\tmov x5, #0"); a("\tmov x8, #98"); a("\tsvc #0")
     a("\tldr x0, [x29, #16]"); a("\tb 3b")
     a("5:"); a("\tldr x0, [x29, #16]"); a("\tldr x9, [x0, #8]"); a("\tblr x9"); a("\tb 9f")
-    a("8:"); a("\tldr x0, [x29, #16]"); a("\tldr x0, [x0, #16]")
+    a("8:")
+    if cut: a("\tmrs x9, tpidr_el0"); a("\tldr x9, [x9, #32]"); a("\tadd x9, x9, #1"); a("\tcbz x9, _sign_deep  // 打ち切りの最中: 答えは使わない")
+    a("\tldr x0, [x29, #16]"); a("\tldr x0, [x0, #16]")
     a("9:"); a("\tldp x29, x30, [sp], #32"); a("\tret"); a("")
     if spec:
         N = SPEC_N
@@ -451,10 +487,10 @@ def runtime(n, spec=False):
     return L
 
 
-def bss(n, sites, spec=False):
+def bss(n, sites, spec=False, cut=False):
     sp = ["\t.balign 16", "_sign_spec_pool:", "\t.skip %d" % (SPEC_BLK * SPEC_N), "_sign_spec_end:", "_sign_spec_fs:", "\t.skip %d" % (8 * SPEC_N),
           "_sign_spec_fn:", "\t.skip 8", "_sign_spec_bump:", "\t.skip 8"] if spec else []
-    return ["\t.section .bss", "\t.balign 16", "_sign_par_tls:", "\t.skip %d" % (32 * n)] + sp + [
+    return ["\t.section .bss", "\t.balign 16", "_sign_par_tls:", "\t.skip %d" % (TLS_SIZE * n)] + (["_sign_par_cut:", "\t.skip 8", "_sign_par_use:", "\t.skip 8"] if cut else []) + sp + [
             "_sign_par_q:", "\t.skip %d" % (8 * QCAP),
             "\t.balign 8", "_sign_par_qh:", "\t.skip 8", "_sign_par_qt:", "\t.skip 8", "_sign_par_init:", "\t.skip 8", "_sign_par_nw:", "\t.skip 8", "_sign_par_load:", "\t.skip 8",
             "\t.balign 4", "_sign_par_lock:", "\t.skip 4", "_sign_par_seq:", "\t.skip 4", "\t.balign 8"] + \
