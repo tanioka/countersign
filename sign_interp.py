@@ -297,7 +297,7 @@ def warn(kind, msg, operand=False):
         WARNINGS.append((kind, msg))               # 同じ知らせは1回
         WARN_LINES[(kind, msg)] = CURLINE[0]
 
-INFO_KINDS = {"bare-function-return", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
+INFO_KINDS = {"bare-function-return", "pointfree-not-folded", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
 BARE_RETURN_MSG = "本体の返す所に裸の関数が残り、`!_` を返します(R125)。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
 def info(kind, msg):
     INFO_KINDS.add(kind); warn(kind, msg)
@@ -579,6 +579,7 @@ def outer_self(node, name):
         if isinstance(n, tuple):
             if n == ("id", name): hit[0] = True; return ("id", OUTER_PREFIX + name)
             if n and n[0] == "lam": return n
+            if n == ("addr", ("id", name)): return n             # R103: 自分を指す `$v` は持ち上げの輪(`v : 1 , $v` は通し、`v : inc , $v` は name-cycle)。値の輪ではない
             m = tuple(walk(x) for x in n)
             if m == n: return n
             if type(n) is not tuple:
@@ -2220,6 +2221,7 @@ def run_fixed_(g):
                     if STRICT_GATES and not isinstance(a, (Ref, VarRef, LaneRef, Lift)): env.__dict__.setdefault("bare", set()).add(spec[1])      # 裸の仮引数は形を見ない(R24・R81)
                 else:
                     if STRICT_GATES and spec[1] and isinstance(a, (list, str)) and not isinstance(a, Char) and len(a) == 0 and (i == len(g.params) - 1 or spec[2]):
+                        if i in g.__dict__.get("uidx", ()): trial_read_body(g, spec)
                         return UNIT                      # R64・R122: 空の器で本体を読まないのは、最後の括りと残りを受ける括りだけ。ほかは空で席を取り、名前は全部 _
                     if STRICT_GATES and DEPTH_GATE[0]: depth_gate(a)
                     bind_destr(spec, a, env)         # 括り仮引数: 1個の実引数を分割代入
@@ -2229,6 +2231,7 @@ def run_fixed_(g):
             try: r = ev_place(body, env, TCO)
             except SignError as e: raise locate(e, g.body)
             if STRICT_GATES and ((len(WARNINGS) > _nw and any(w[0] == "leftover-lambda" for w in WARNINGS[_nw:])) or (isinstance(r, Closure) and not r.dead and r.params is not None and (r.variadic or len(r.args) < len(r.params)))) and any(sp[0] == "destr" for sp in g.params) and ends_with_stream(g.body):
+                if g.__dict__.get("uidx") and isinstance(r, Closure) and r.params is not None and len(r.params) - len(r.args) >= 3: strict_gate("G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流れは、読む段では空と分からず流れの1項。R84・R51)。要素を書き並べるか、括りの関数の最後の口で受けてください")
                 strict_gate("G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです(`k2 : [~t] ? inc t~` ⏎ `k2 []`。R84)。関数を返すなら `$` を明示します。空の List は `[]` と書かずに `_` と書きます。すぐ List にしたいなら `,` で組みます(R109)", g.body)
         if type(r) is TailCall:
             g, hops = r.g, hops + 1
@@ -2513,6 +2516,26 @@ def hid_tag(f, items, env):
             nm = hid_names(f.params[pi], hid_of_node(items[j], env))
             if nm: hd[pi] = nm
     return _cp(f, hid=hd) if hd and hd != old else f
+TRIAL = [False]                                  # 知らせのためだけの読みの途中(入れ子にはしない)
+KNOWN_UNIT = [False]                             # R122: いま畳んでいる並びに、`!_` と分かる実引数がある
+def trial_read_body(g, spec):
+    """R122: 計算の `!_` を空の器で受けた括りの関数は、値の段が本体を読まずに `!_` にするが、読む段(木の段)は空と分からず本体を読む。
+    本体を、括りの名前を値(頭)と空の器(残り)として読み、書いた行の知らせだけを出す(値は捨てる。書き込みの無い本体だけ)"""
+    if TRIAL[0] or "#" in repr(g.body) or "input" in repr(g.body): return
+    nw_ = len(WARNINGS); w_ = WORK[0]; TRIAL[0] = True
+    try:
+        e2 = Env(g.env)
+        names = list(spec[1])
+        for j, sp_ in enumerate(g.params):
+            if sp_[0] == "name": e2.set(sp_[1], g.args[j] if j < len(g.args) else UNIT)
+            elif sp_ is spec: bind_destr(sp_, [0] * len(names), e2)
+            else: bind_destr(sp_, g.args[j] if j < len(g.args) else [], e2)
+        _nf = NOFILL[0]; NOFILL[0] = False
+        try: ev(g.body, e2)
+        finally: NOFILL[0] = _nf
+    except DeepCut: del WARNINGS[nw_:]               # 試しの読みの打ち切りは、走っている行の打ち切りではない
+    except Exception: pass
+    finally: TRIAL[0] = False; WORK[0] = w_        # 試しの読みの量は、走っている行に数えない
 def bind_destr(spec, a, env):
     names, rest = spec[1], spec[2]
     if STRICT_GATES and not rest and isinstance(a, list) and not isinstance(a, Struct) and len(a) > len(names) + len(spec[4] if len(spec) > 4 else []):
@@ -2637,11 +2660,14 @@ def apply(f, x):
     if f.variadic:
         g = _cp(f, args=f.args + [x]); g.sf = getattr(f, 'sf', False) or STREAM_FEED[0]; return g       # sf: 撒いた流れから来た実引数が混ざる(R91)
     spec = f.params[len(f.args)] if f.params is not None else None
-    optional = spec is not None and slot_optional(spec)
+    optional = spec is not None and slot_optional(spec); uidx_ = None
     if STRICT_GATES and is_unit(x) and not optional and not isinstance(x, (list, Stream)):     # R65: 実行時に来た `_`
-        if spec is not None and spec[0] == "destr": x = []                  # 参照の口には空の器で入る(位置はずれない)
+        if spec is not None and spec[0] == "destr":                         # 参照の口には空の器で入る(位置はずれない)
+            x = []
+            if not DVS[0] and not KNOWN_UNIT[0]: uidx_ = len(f.args)
         else: return f if f.ru else _cp(f, ru=True)                         # 値の口では並びの単位として消える(口は開いたまま)
     g = _cp(f, args=f.args + [x], dead=f.dead or (is_unit(x) and not optional and not (STRICT_GATES and spec is not None and spec[0] == "destr")))
+    if uidx_ is not None: g.__dict__["uidx"] = set(f.__dict__.get("uidx", ())) | {uidx_}      # 計算の `!_` が空の器で入った口(読む段では空と分からず本体を読む。R122)
     if len(g.args) < arity(g): return g        # アリティ不足 → Lambda のまま(デフォルトは finalize で補う)
     if g.dead: return UNIT                     # 完全性公理: __ を受けた呼び出しは __
     if SPREAD_IN[0]:                           # 器を前から口へ取っている途中で呼びが満ちた: 本体の中の呼びは、また器を前から取る(1 段だけ開くのは、いま撒いている器の要素のこと)
@@ -2999,6 +3025,9 @@ class Pipe:
                 raise Gate("G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた並びを畳めません")
             if s.variadic: self.stages[self.cur] = apply(s, v); return None
             if last_is_group(s): self.stages[self.cur] = apply(collector(s), v); return None
+            if STRICT_GATES and type(v) is Lowered and SPREAD_ARGS[0]:                   # alpha1 R51: 書いた `xs~` は流れの1項で、受ける関数全体の残りの口の数で受ける(2つなら左からの畳み込み。documents/ の 2026-11-20 の「1階の `xs~` は `xs` と同じ」より alpha1 が先)
+                if UNSEEN.get(id(v)) is v: unsized_note(); self.cur = len(self.stages); return ("done", UNIT)
+                v = Stream(v)
             if isinstance(v, Stream) and self.cur + 1 < len(self.stages):     # R51: 合成に来た流れは、合成全体の口の数で受ける
                 r = whole_feed(self.stages[self.cur:], v)
                 self.cur = len(self.stages)
@@ -3258,6 +3287,8 @@ def fn_addr_op(op, a, b, hex_a=False, hex_b=False):
         else:
             warn("address-number-mix", MIX_MSG.format(op=op)); return ABS
         return a if (eq if op == "==" else not eq) else UNIT
+    for x_ in (a, b):                                             # R87: 番地の隣に丸ごと残った裸の関数は、値の演算子の被演算子として `!_`(`inc + $inc`)
+        if isinstance(x_, Closure) and x_ is not ID and not x_.dead: warn("leftover-lambda", LEFTOVER_MSG + "(値の演算子の被演算子。関数を値として置くなら `$` を付けます。R87)", operand=True)
     warn("level-mismatch", LEVEL_MSG.format(op=op)); return ABS
 # ---- R62・R98(--strict): `0x…` の番地は1つの種類 Address。番地どうしの +・-・ビットは番地、番地 * 数は番地、番地どうしの / は数・% は番地。
 # 射の無い演算(番地どうしの *・番地でずらす <<・>>・番地の冪・前置 -・後置 !)は address-without-arrow、番地と数のほかの組は address-number-mix で、
@@ -3868,6 +3899,9 @@ def ev_unit_op(n, env):
     l = edge(n[2])
     if op == "|":
         if not isinstance(l, FnEdge) and not is_unit(l):
+            if n[2][0] == "lit" and n[3][0] == "id" and not DVS[0]:        # R76・V7: 左が `!_` でありえない書いた値なら、右の関数はいつも余る(`(3 | inc) 5`)
+                o_ = env.owner(n[3][1]); v_ = o_.vars.get(n[3][1]) if o_ is not None else None      # 知らせのためだけなので、まだ走っていない定義は走らせない
+                if isinstance(v_, Closure) and v_ is not ID and isinstance(comma_edge(v_, keep=True), FnEdge): drop_fn_edge("(`|` の被演算子。関数を値として置くなら `$` を付けます)")
             return l
         r = edge(n[3])
         if is_unit(l): return lone(r)
@@ -3974,6 +4008,7 @@ def fold_cmp(op, args):
     """R31(2026-11-05 の寄せ4、--strict): 比べの点なしはその比べの圏の積。`[<]`・`[<=]` は min、`[>]`・`[>=]` は max(2項の値は `(a < b) | b | a` と同じ)、
     `[==]`・`[=]` は全部等しければその値(一番左の項)で、どこかが違えば `_`。`_` はどれでも単位で消える。項が1つならその値、`_` を除いて項が残らなければ `_`。"""
     if len(args) == 1 and isinstance(args[0], list): args = list(args[0])
+    if any(a is ABS for a in args): return ABS                  # R62: 関数を指す番地を当てた答えの `!_` は、比べの点なしの項に来ても消えずに運ばれる(`[<] ($inc + 1) 3` は `!_`)
     xs = [a for a in args if not is_unit(a)]
     if not xs: return UNIT
     if op in ("==", "="):                                       # `_` を除いた並び全体を一度に見る(2つずつ畳まない)
@@ -4064,7 +4099,9 @@ def _make_section(kind, op, v, comma):
         c = native_var(lambda args: fold_args(op, args))
         c.foldsec = op != ","                                    # 畳む2項の点なし [+]: 末尾の _ は `1 + _`(R31)で、R138 の消える印の外
         c.foldop = op
-        if op in ("<<", ">>", "!=", "!=="): c.nofold = True
+        if op in ("<<", ">>", "!=", "!=="):
+            c.nofold = True
+            if STRICT_GATES: info("pointfree-not-folded", f"畳まない2項の点なし `[{op}]` は、素の2引数の関数として読みます(k = 2 は適用、k = 1 は部分適用、k > 2 は余りを積みます。R32)")
         return c
     if kind == "mapf": return native_var(lambda args: map_fn(v, args))              # [F,] : F は口が1つの関数。要素ごとの写像(R50)
     one = {"not": logical_not, "neg": lambda x: -x if is_num(x) else UNIT,
@@ -4963,13 +5000,17 @@ def ev_seq(items, env, pre=None):
                 new = ev(items[1][2], env)
                 if isinstance(new, Struct): tgt.update(new); return Struct(tgt)
         return _ev_seq(items, env, pre)
+    _ku = KNOWN_UNIT[0]
+    if STRICT_GATES and not DVS[0]:
+        try: KNOWN_UNIT[0] = any(m not in (MARK, HOLE) and m[0] != "lit" and unit_like(m, env, set()) for m in items[1:])      # R49・R122: `!_` と分かる実引数は本体を読まない(計算の `!_` だけが本体を読む)
+        except Exception: KNOWN_UNIT[0] = False
     _nf = NOFILL[0]; NOFILL[0] = id(items) not in EVAL_ITEMS          # R107: 評価する所の外の並びは既定値を埋めない
     try:
         r = _ev_seq(items, env, pre)
         if type(r) is list and any(type(x) is Closure and x.pd for x in r):         # R124: 器の要素に残った既定値の口だけが開いた部分適用は、並びを畳んだ後に既定値で埋める
             r = [fill_pd(x) if (type(x) is Closure and x.pd) else x for x in r]
         return r
-    finally: NOFILL[0] = _nf
+    finally: NOFILL[0] = _nf; KNOWN_UNIT[0] = _ku
 def _known_at(m, env):                                           # R78: `$` の印で指す先が分かる `@x` は位置に依らない
     if m[0] != "input": return False
     try: return isinstance(ev(m[1], env), (Ref, VarRef, LaneRef))
@@ -5099,6 +5140,8 @@ def _ev_seq_tail(items, env, pre, vals, marks, holes, has_in):
         if len(us_) >= 2 and max(us_) > arity(vals[0]) - len(vals[0].args):
             # alpha1 R46・R34: 書いた `_` が 2 つ以上あって、どれかが頭の口の外にある並び(`inc 5 _ 6 _`・`add 1 _ _`・`inc _ _`)は、
             # 穴と読むか恒等射と読むかが割れるので断る(alpha1 も断る)。口の中だけの穴(`add _ _`)は R34 の穴の関数
+            ou_ = [i for i in us_ if i > arity(vals[0]) - len(vals[0].args)]                                      # 口の外の `_` が隣り合えば G7(閉じた後ろの恒等射は1つだけ)、離れていれば G13(R89。`add _ 1 _`)
+            if not any(b - a == 1 for a, b in zip(ou_, ou_[1:])): raise Gate("G13: 前から n 個の外に穴があります(`add _ 1 _`・`inc 5 _ 6 _`・`add 1 _ _`。書いた `_` が2つ以上ある並びの、頭の関数の口の外の `_` は、穴とも恒等射とも決まりません。R89・R46)")
             raise Gate("G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・`add 1 _ _`)。口の外の `_` を恒等射と読むのは、`_` が1つだけの並びです(R46)")
     if STRICT_GATES and len(items) >= 2:
         _u = unit_law(items, vals, env)                                  # R138: 値の口の書いた `_`・`[]` は単位律で消える(穴は `!_` だけ)
@@ -5233,7 +5276,7 @@ def apply_marks(f, items, vals, marks, holes):
     if marks and not holes and items[-1] != MARK and all(m > remain for m in marks):     # 口が埋まった後の _ は値の隣で消える(`inc 5 _ inc`)
         return fold_couple([f] + [vals[i] for i in range(1, len(items)) if i not in marks])
     others = [i for i in range(1, len(items)) if i not in marks and i not in holes]
-    if STRICT_GATES and (marks or holes) and any(isinstance(vals[i], Stream) for i in others) and not has_defaults(f):
+    if STRICT_GATES and (marks or holes) and any(isinstance(vals[i], (Stream, Lowered)) for i in others) and not has_defaults(f):
         raise Gate("G13: 撒く項のある並びの穴は読みません(R16・R34。`go _ vs~`)。穴を実引数で埋めるか、撒く項を外します")
     if STRICT_GATES and holes and not marks and not defaulted and not any(isinstance(vals[i], Stream) for i in others) and id_holes_ok(holes, remain):
         # alpha1 R46・V2(2026-12-15 から alpha1 が上): 口が1つだけ残った所の `_` と、口の外の `_` は恒等射と同じ(`inc _ inc 5` は 7、`add 1 _ inc 5` は 7、
@@ -5707,7 +5750,11 @@ def _ev(n, env):
         if isinstance(v, Closure): return Ref(v)
         return Ref(v)                                                 # $5・$[1 2] : 値を読む参照(R60。字面は値そのものを指す)
     if k == "input":
+        _pv = set(PROVISIONAL) if STRICT_GATES else None
         v = ev(n[1], env)
+        if _pv is not None and is_unit(v) and (PROVISIONAL - _pv or (PROVISIONAL and n[1][0] == "addr")):
+            _nm = next(iter(PROVISIONAL - _pv or PROVISIONAL))              # R103: 値と仮置きした `$v` を `@` で下ろす輪は、持ち上げだけを通らない(`f9 : x ? @[$v]`)
+            raise locate(Gate(f"name-cycle: 定義 {_nm} が `${_nm}` を `@` で下ろして自分を引く輪です(持ち上げだけを通る輪ではない。§4 R103)"), n)
         if not isinstance(v, (Ref, LaneRef, VarRef, Lift)) and not is_unit(v): EFFECTS[0] += 1      # 機器・メモリの番地を読むのは効果。名前・関数の番地を引き戻すのは効果でない(門で断られた時に前からの読みで走らせ直せるように)
         if is_unit(v): return UNIT                                    # @__ = __
         if isinstance(v, Lift): return UNIT                           # R99: 先の種類の分からない持ち上げは開いても先を読まない
@@ -6745,6 +6792,11 @@ R144_MSG = {
     "branch-chain": "branch-chain: 枝の行の括りの外に `:` が2つ以上あります。1つの行に条件は1つです(§4 R144)。"
                     "条件を重ねるなら1つの条件に `&` で書く(`⇥c1 & c2 : v`)か、枝の値のブロックの入れ子に書きます(`⇥c1 :` ⏎ `⇥⇥c2 : v`)",
 }
+def _r144_bracket_left(text):
+    """仮引数のブロックの行の左が括り1つか(`[y] : 1`。R131: 参照の口に既定値は書けない)"""
+    try: toks = tokenize(text)
+    except Exception: return False
+    return len(toks) > 3 and toks[0].kind == "OPEN" and toks[1].kind == "ID" and any(a.kind == "CLOSE" and b.kind == "OP" and b.text == ":" for a, b in zip(toks, toks[1:]))
 def _r144_scan(text, ctx):
     """1つの行の `:` を、置き場(ctx: def・field・default・branch。括りの中は field)と左で見て、R144 の断りの名前を返す"""
     try: toks = tokenize(text)
@@ -6774,6 +6826,7 @@ def _r144_scan(text, ctx):
                 if q_: return ("branch-one-line", t)
             else:
                 if q_: return ("branch-one-line", t)
+                if seg["colons"] == 0 and seg["ctx"] == "default" and _r144_bracket_left(text): return ("param-default-bracket", t)
                 if seg["colons"] == 0 and seg["ctx"] in ("def", "field", "default") and not _r144_name_like(left): return ("define-not-name", t)
                 if seg["colons"] >= 1 and not _r144_name_like(left): return ("define-not-name", t)
             seg["colons"] += 1; seg["left"] = []; continue
@@ -6791,7 +6844,7 @@ def _r144_check(rows, ctx):
         t = str(text).strip()
         r = _r144_scan(text, "def" if t.startswith("?") else ctx)
         if r:
-            e = SyntaxError(R144_MSG[r[0]]); ln_ = getattr(text, "lineno", 0)
+            e = r131_error(None) if r[0] == "param-default-bracket" else SyntaxError(R144_MSG[r[0]]); ln_ = getattr(text, "lineno", 0)
             if ln_: e.loc = (PARSE_FILE, ln_, r[1].col or 1)
             raise e
         if children:
@@ -6800,7 +6853,7 @@ def _r144_check(rows, ctx):
             elif t.endswith(":"):
                 cb = children[0][0]; k = None
                 for n_, (ci, ct) in enumerate(children):
-                    if ci == cb and str(ct).strip().startswith("?"): k = n_; break
+                    if ci <= cb and str(ct).strip().startswith("?"): k = n_; break
                 if k is not None:
                     _r144_check(children[:k], "default"); _r144_check(children[k:], "def"); i = j; continue
                 cctx = "field"
@@ -6992,12 +7045,22 @@ def lam_static(n, env):
                 try: ev(x, env)
                 except Exception: pass
             emit_at(x, trial_d); return
+        if x[0] == "addr" and pdollar(x) is None:
+            u_ = core(x[1])
+            if u_[0] == "prod":                                         # R78・R101: `$[@f , 1]`: 前置 `@` は種類の分からない因子で、`,` が残る積は値(dollar-non-function)
+                fs_ = [y for y in u_[1] if y not in (("hole",), ("not", ("hole",)))]
+                if len(fs_) >= 2 and any(y[0] == "input" for y in fs_) and all(y[0] == "input" or closed_expr(y, env, params) for y in fs_):
+                    emit_at(x, lambda x=x: dollar_warn(x, None)); return
         for c in kids(x):
             if isinstance(c, (tuple, list)): walk_dollar(c)
     def bare_ret(lam, outer):                                         # R125: 返す所に書いた裸の関数の名前(`k : x ? inc`・既定値の `[y ? inc]`)
         ps = set(outer)
         for sp in lam[1]: ps.update(_param_names_of(sp))
         b = core(lam[2])
+        if b[0] == "cases":                                           # R125・R128・R144: 枝の値に置いた1行の関数(`⇥x > 0 : y ? y + 1`)は、返す所の裸の関数
+            for _c, v_ in b[1]:
+                vv = core(v_)
+                if vv[0] == "lam": emit_at(vv, lambda: info("bare-function-return", BARE_BRANCH_MSG))
         if b[0] == "id" and b[1] not in ps and env.owner(b[1]) is not None:
             f = env.get(b[1])
             if isinstance(f, Closure) and not f.dead and f is not ID:
@@ -7244,6 +7307,17 @@ def ev_addr_strict(n, env):
     if t[0] == "post":
         strict_gate("G20: 後置の印の付いた `$` の先は、1つの Reader と言い切れません", n)
     before = LEFTOVERS[0]
+    if STRICT_GATES:
+        h_ = t
+        while h_[0] == "block" and not isinstance(h_[1], list): h_ = h_[1]
+        if h_[0] == "lam" and "#" not in repr(h_[2]) and "input" not in repr(h_[2]):          # R59・R20: 関数の本体の、仮引数を含まない行は `$` を書いた所で読む(`$[[x] ? f2 (5 inc) 1]` は G20)
+            pn_ = set()
+            for sp_ in h_[1]: pn_.update(_param_names_of(sp_))
+            if not any(f"('id', {q!r})" in repr(h_[2]) for q in pn_) and h_[2][0] in ("seq", "bin", "prod"):
+                _nw = len(WARNINGS)
+                try: ev(h_[2], env)
+                except Exception: pass
+                finally: del WARNINGS[_nw:]
     v = ev(t, env)
     if LEFTOVERS[0] != before:                                       # R59: 中で値の上に積まれて余る関数がある
         strict_gate("G20: `$[…]` の中に、値の上に積まれて余る関数があります(`$[add (5 inc)]`・`$[x ? x inc]`)。中身が1つの関数と言い切れません", n)
