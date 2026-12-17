@@ -5591,7 +5591,9 @@ class Program:
         return put(v) if facts else v
 
     def even_depth(self, e):
-        """深さの混ざる枝を、いちばん深い枝に揃える。スカラーは長さ 1 の、平たい並びは要素が全部スカラーの、入れ子の器にする(印 ROW)。揃えられない形(仮引数の器・呼びの結果・展開)は None"""
+        """深さの混ざる枝を、いちばん深い枝に揃える。スカラーは長さ 1 の、平たい並びは要素が全部スカラーの、入れ子の器にする(印 ROW)。揃えられない形(仮引数の器・呼びの結果・展開)は None。
+        --strict だけ: 既定の評価器は `[7]` と `7` を書き分ける(strict と alpha1 では同じ綴り)ので、揃えると綴りが変わる"""
+        if not STRICT[0]: return None
         new = []
         for (c, v), k in zip(e.node[1], e.kinds):
             v = self.sure_in(c, v); s = self.strip(v)
@@ -5599,7 +5601,7 @@ class Program:
             if k == "I": items = [v]
             else:
                 lv = self.list_values(s)
-                items = [("lit", x) for x in lv] if lv is not None and len(lv) <= 1000 else self.builds(s)
+                items = [("lit", x) for x in lv] if lv is not None and len(lv) <= 1000 else list(s[1]) if s[0] == "prod" else self.builds(s)
                 if items is None or any(self.item_info(it)[0] != "scalar" for it in items): return None
             new.append((c, ("seq", [("block", it, ROW) for it in items])))
         new = ("cases", new)
