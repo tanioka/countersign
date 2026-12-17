@@ -1607,7 +1607,7 @@ class FnGen:
                 self.emit("cbz x9, %s" % vl, "引数が __(len = 0)なら呼び全体が __")
         if gws:                                          # 作業領域に入らない伸びは、書く前に `__`(解析の見積もりが外れても、スタックを壊さない)
             if unit_l is None: unit_l = self.prog.label()
-            if getattr(self.prog, "target", "bare") == "linux":
+            if getattr(self.prog, "target", "bare") == "linux" or DEPTH_CHECK[0] and self.prog.infos:
                 ovf_l = self.prog.label(); self.prog.ovf_used = True   # linux では原因を 1 行 stderr に出してから __
             else:
                 ovf_l = ".Ltrap_work"; self.prog.trap_used = True; self.prog.work_trap = True           # bare では黙って __ にせずトラップ
@@ -1630,7 +1630,7 @@ class FnGen:
             for _ in range(nslots): self.free()
             self.emit("b %s" % self.entry, "自分への末尾呼び出し")
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
-                self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
+                self.lines.append("%s:" % ovf_l); self.no_room() or self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
             if unit_l:
                 self.lines.append("%s:" % unit_l); self.unit_exit(n, tail, rk, args, gws)
             return
@@ -1692,7 +1692,7 @@ class FnGen:
             done = self.prog.label()
             self.emit("b %s" % done)
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
-                self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
+                self.lines.append("%s:" % ovf_l); self.no_room() or self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
             self.lines.append("%s:" % unit_l); self.unit_exit(n, tail, rk, args, gws)
             self.lines.append("%s:" % done)
         if fl_relay:
@@ -1882,6 +1882,13 @@ class FnGen:
         self.lines.append("%s:" % l2)
         self.emit("str x12, [x29, #%d]" % self.off(cp), "仮引数 %s を作業領域へ向ける" % ps[g])
 
+    def no_room(self):
+        """置き場が足りない出口。大きさを見積もりで通した関数があるプログラム(note_estimate)では、見積もりが外れた印なので、空(`__`)を返さずに走っている行を打ち切る
+        (資源の上限。V10。空を返すと、呼ぶ側が 0 個として続け、途中の切れた並びが答えになる)。証明できた大きさだけのプログラムでは起きないので、元のまま。出したら True"""
+        if not DEPTH_CHECK[0] or not self.prog.infos: return False
+        self.emit("mov x11, #0"); self.emit("b _sign_room_at", "置き場の見積もりが外れた: 行を打ち切る(V10)")
+        return True
+
     def gen_copy_result(self, v, vk):
         """累積(入口の作業領域にある)をそのまま返す枝: 作業領域は関数を抜けると捨てるので、置き場へ写す。入らなければ `__`。x0 = 先頭、x1 = 長さ。"""
         fail, done = self.prog.label(), self.prog.label()
@@ -1896,7 +1903,7 @@ class FnGen:
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x1, [x29, #%d]" % self.off(ln))
         self.free(); self.free()
         self.emit("b %s" % done)
-        self.lines.append("%s:" % fail); self.unit_result(vk)
+        self.lines.append("%s:" % fail); self.no_room() or self.unit_result(vk)
         self.lines.append("%s:" % done)
 
     def gen_any(self, v, tail, vk):
@@ -2268,7 +2275,7 @@ class FnGen:
         self.emit("ldr x1, [x29, #%d]" % self.off(self.scur))
         self.emit("sub x1, x1, x0"); self.emit("lsr x1, x1, #3", "個数")
         self.emit("b %s" % done)
-        self.lines.append("%s:" % fail); self.unit_result("L")
+        self.lines.append("%s:" % fail); self.no_room() or self.unit_result("L")
         self.lines.append("%s:" % done)
         if self.name in self.prog.flagfns:
             sk = self.prog.label()
@@ -2433,7 +2440,7 @@ class FnGen:
         self.emit("sub x1, x1, x0", "長さ(バイト)")
         if CW == 4: self.emit("lsr x1, x1, #2", "文字数")
         self.emit("b %s" % done)
-        self.lines.append("%s:" % fail); self.unit_result("S")
+        self.lines.append("%s:" % fail); self.no_room() or self.unit_result("S")
         self.lines.append("%s:" % done)
         for _ in range(2 + 2 * len(cells) + 3 * len(bufs) + len(ccells)): self.free()
 
@@ -2588,7 +2595,7 @@ class FnGen:
         if dyn: self.emit("ldr x1, [x29, #%d]" % self.off(di), "書いた記述子の数")
         else: self.emit("mov x1, #%d" % K, "記述子の数")
         self.emit("b %s" % done)
-        self.lines.append("%s:" % fail); self.unit_result("N")
+        self.lines.append("%s:" % fail); self.no_room() or self.unit_result("N")
         self.lines.append("%s:" % done)
         for _ in range(3 + 2 * len(cells) + len(mc)): self.free()
 
@@ -4289,10 +4296,16 @@ class Program:
         if eat is None and self.estimate:                                # 回る回数が証明できない: 食える器の長さの総和で見積もる(外れたら書く前に `__`)
             eat = tuple(j for j, k in enumerate(self.pkind[f]) if k in WIDE and j not in {x for x, _ in gl} and (f, j) not in self.inner_pos)
             ints = tuple(j for j, k in enumerate(self.pkind[f]) if k == "I" and j not in {x for x, _ in gl} and self.strip(args[j]) == ("id", self.fns[f][j]))
+            def down(j):                                              # `n - c`(c ≥ 1)で渡すカウンタ: 0 で止まるなら、回る回数は入口の値まで
+                a = self.strip(args[j])
+                return self.pkind[f][j] == "I" and a[0] == "bin" and a[1] == "-" and self.strip(a[2]) == ("id", self.fns[f][j]) and (self.const_int(a[3]) or 0) >= 1
+            downs = tuple(j for j in range(len(args)) if down(j))
+            ints = ints + downs
             if eat:
                 self.note_estimate(f, "回る回数を、食える器の長さの総和で見積もった(毎回食っていることは証明できない)")
                 if ints:
-                    eat = eat + ints; self.note_estimate(f, "変わらずに渡される Int の仮引数の値も回る回数の見積もりに足した")
+                    eat = eat + ints; self.note_estimate(f, "変わらずに渡されるか減っていく Int の仮引数の値も、回る回数の見積もりに足した")
+            elif downs: eat = downs; self.note_estimate(f, "回る回数を、減っていく Int の仮引数の入口の値で見積もった(0 で止まることは証明できない)")
             else:
                 eat = tuple(j for j, k in enumerate(self.pkind[f]) if k == "I" and j not in {x for x, _ in gl} and any(isinstance(ax, tuple) and self.strip(ax) == ("id", self.fns[f][j]) for ax in [args[j]]))
                 if eat: self.note_estimate(f, "回る回数を、変わらずに渡される Int の仮引数の値で見積もった(カウンタがそこまで進むことは証明できない)")
@@ -4731,7 +4744,7 @@ class Program:
             pq = [(q_, pj_) for q_, pj_ in passed if self.pkind[f][pj_] in WIDE and pj_ not in {pa_ for _q, pa_, _d in accs}]
             if pq:
                 self.note_estimate(f, "輪の相手 %s への呼びが器を食っていることを証明できない(見積もりで通した)" % g)
-                net = 1
+                net = 1; self.est_edges.add((f, g))
                 if eat_ is None:
                     eq_ = self.eaten_positions()
                     pq = sorted(pq, key=lambda t: 0 if t[0] in eq_ else 1)            # プログラム中のどこかで実際に食われている位置の器を、食う器とみなす
@@ -4755,7 +4768,7 @@ class Program:
 
     def find_rings(self):
         """hop 辺でたがいに行ける関数の組(2 つ以上)を {関数: 組} で。"""
-        edges = {}
+        edges = {}; self.est_edges = set()
         for pas in range(8):         # 内側頼みの位置は、辺を見て初めて分かる。位置の集まりが動かなくなるまで見直す(最後の 1 回は違反の記録を取り直す)
             edges = {}; self.viols = []; self.inner_pass = set(); self.q_pass = set()
             for f, body in self.live_bodies():
@@ -4948,7 +4961,8 @@ class Program:
                         if h not in grp: raise AsmError("%s: 輪の外へ食って渡す辺はまだ出せません" % g)
                         edges.append((g, h, k_e, a_e, sum(x_[2] for x_ in self.hop_acc.get((g, h), ([], None))[0])))
                 from fractions import Fraction
-                edges = [(g_, h_, k_e + cb * dd_, a_e) for (g_, h_, k_e, a_e, dd_) in edges]       # 累積が伸びる分は、底で係数 cb 倍で効く
+                # 食うと証明できない辺(est_edges)は、まず 0 食うとする: ほかの辺が食う輪なら、書く数はその辺を通る間の合計で測れる。輪のどこでも食わないときだけ、見積もりの 1 に戻す(下)
+                edges = [(g_, h_, k_e + cb * dd_, 0 if (g_, h_) in self.est_edges else a_e) for (g_, h_, k_e, a_e, dd_) in edges]       # 累積が伸びる分は、底で係数 cb 倍で効く
                 def relax(alpha, init):
                     """辺 f→g: β_f ≥ k_e − α a_e + β_g の最長経路。正の輪があれば、その輪の辺の並びを返す。"""
                     dist, pred = dict(init), {}
@@ -4971,6 +4985,9 @@ class Program:
                 while True:
                     beta, cyc = relax(alpha, {g: 0 for g in grp})
                     if cyc is None: break
+                    if sum(e[3] for e in cyc) == 0:
+                        zs = {e[:2] for e in cyc}
+                        edges = [(g_, h_, k_e, 1 if (g_, h_) in zs and (g_, h_) in self.est_edges else a_e) for (g_, h_, k_e, a_e) in edges]; continue
                     alpha = Fraction(sum(e[2] for e in cyc), sum(e[3] for e in cyc))      # 正の輪の平均(Σk / Σa)。傾きの下限が上がる
                 beta, _ = relax(alpha, kb)
                 gamma = max(cm, H)          # 入れ子の内側の総和の係数: 食い終えた窓(辺ごとに別の内側)と残りの内側は重ならないので、足さず最大
@@ -5740,6 +5757,7 @@ class Program:
         return v is not None and -INT_MAX <= v <= INT_MAX
 
     sop_no = 0
+    est_edges = frozenset()
     def maybe(self, n, ovf=True):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。
         関数の本体が走るのは実引数が全部 `__` でないときだけ(処理系と同じ)なので、仮引数は `__` にならない。
@@ -6620,7 +6638,7 @@ class Program:
         """この命令の並びが、深さの打ち切り(_sign_deep・.Ltrap_cut)に届きうるか(呼び先の関数の中も)"""
         import re
         pat = re.compile(r"^\t(?:bl|b|b\.\w+|cbn?z \w+,|adrp \w+,|adr \w+,) ([\w.$]+)")
-        hit = lambda ls: any("_sign_deep" in l or "_sign_stack_limit" in l or ".Ltrap_cut" in l or ".Ltrap_wc" in l for l in ls)
+        hit = lambda ls: any("_sign_deep" in l or "_sign_room_at" in l or "_sign_stack_limit" in l or ".Ltrap_cut" in l or ".Ltrap_wc" in l for l in ls)
         tg = lambda ls: {re.sub(r"\.rec$", "", m.group(1)) for m in (pat.match(l) for l in ls) if m}
         if self.cutfns is None:
             calls = {f: tg(ls) for f, ls in self.fn_lines.items()}; cut = {f for f, ls in self.fn_lines.items() if hit(ls)}; n = -1
@@ -7281,7 +7299,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
 
 def has_cut(text):
     """深さ・計算の量の打ち切りの実行環境が要るか。打ち切りの要る行が無くても、数える命令があれば置き場と飛び先が要る"""
-    return any(w in text for w in ("_sign_deep", "_sign_stack_limit", ".Ltrap_cut", "_sign_row_mark", "_sign_work_left"))
+    return any(w in text for w in ("_sign_deep", "_sign_room_at", "_sign_stack_limit", ".Ltrap_cut", "_sign_row_mark", "_sign_work_left"))
 
 
 def add_par(text, p):
@@ -7369,6 +7387,7 @@ def add_realdev(text):
 
 
 _DEEP_MSG = b"information resource-depth: the nesting depth reached the limit (the stack is nearly used up; a tail call uses no depth), so "       # このあとに行の文(Program.row_note)・_DEEP_MSG2・場所(place_note)・改行
+_ROOM_MSG = b"information resource-size: a list or string did not fit in the room estimated for it, so "       # 大きさを証明できず、見積もりで通した関数だけで起きる(実装の限り)
 _DEEP_MSG2 = b" (value_spec V10, V11)"
 def load_limit(reg):
     """スタックの限界を reg へ読む命令。--par ではスレッドごとに積みが違うので TLS(+32。sign_asmpar.TLS_LIMIT)から"""
@@ -7396,7 +7415,7 @@ def add_bare_cut(text):
             "_sign_depth_init:", *ad("x9", ".Lstack_limit"), "\tldr x9, [x9]", "\tmov x12, xzr", "\tcbz x9, 1f", "\tmov x10, sp", "\tsubs x11, x10, x9", "\tb.ls 1f",
             "\tlsr x11, x11, #2", "\tmov x10, #0x40000", "\tcmp x11, x10", "\tcsel x11, x10, x11, hi", "\tadd x12, x9, x11", "1:", *ad("x13", "_sign_stack_limit"), "\tstr x12, [x13]", "\tret",
             "_sign_row_mark:  // 行の頭で呼ぶ: 戻り先を控えて 0 を返す。打ち切りのときは同じ所へ 1 で戻る", *ad("x9", "_sign_row"), "\tmov x10, sp", *_ROW_SAVE, "\tstr x10, [x9, #96]", "\tstr x0, [x9, #104]", "\tmov x0, #0", "\tret",
-            ".Ltrap_cut:", "_sign_deep:", "\tmov x11, #0", "_sign_deep_at:", *ad("x9", "_sign_row"), *ad("x12", "_sign_cut"),
+            ".Ltrap_cut:", "_sign_deep:", "\tmov x11, #0", "_sign_deep_at:", "_sign_room_at:", *ad("x9", "_sign_row"), *ad("x12", "_sign_cut"),
             "\tldr x10, [x12]", "\tadd x10, x10, #1", "\tstr x10, [x12]", "\tldr x10, [x9, #104]", "\tstr x10, [x12, #8]", "\tstr x11, [x12, #16]",
             *[l.replace("stp", "ldp") for l in _ROW_SAVE], "\tldr x10, [x9, #96]", "\tmov sp, x10", "\tmov x0, #1", "\tret",
             "", "\t.section .rodata", "\t.balign 8", "\t.weak _stack_limit", ".Lstack_limit:", "\t.quad _stack_limit", "\t.text", "", "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 112", "\t.global _sign_cut", "_sign_cut:", "\t.skip 24", "\t.text", ""]
@@ -7424,7 +7443,7 @@ def generate(nodes, target="bare", *a, **k):
             "\t.section .rodata", "_sign_segv_msg:", "\t.byte " + ", ".join(str(b) for b in _SEGV_MSG), "\t.text", "",
             "\t.section .bss", "\t.balign 16", "_sign_altstk:", "\t.skip 16384", "_sign_ss:", "\t.skip 24", "_sign_sa:", "\t.skip 32", ""]
     if deep:
-        m = len(_DEEP_MSG); work_set = []
+        m = len(_DEEP_MSG); work_set = []; room = "_sign_room_at" in text
         if par is not None: import sign_asmpar; spec = "\n_sign_spec_rollback:" in text
         if WORK_LIMIT[0] is not None:
             emit_imm(work_set, "x12", WORK_LIMIT[0], "この行の計算の量の上限"); work_set += ["\tadrp x11, _sign_work_left", "\tadd x11, x11, :lo12:_sign_work_left", "\tstr x12, [x11]"]
@@ -7441,8 +7460,8 @@ def generate(nodes, target="bare", *a, **k):
                  *work_set, *["\tstp x%d, x%d, [x9, #%d]" % (19 + 2 * i, 20 + 2 * i, 16 * i) for i in range(6)], "\tstr x10, [x9, #96]",
                  "\tstr x0, [x9, #104]  // この行の知らせの文", "\tmov x0, #0", "\tret",
                  ".Ltrap_cut:", "_sign_deep:  // 打ち切り: 知らせを出して、走っている行の頭へ戻る(x11 = 打ち切った所の文。無ければ 0)", "\tmov x11, #0",
-                 "_sign_deep_at:", *([] if par is None else sign_asmpar.cut_begin(par, spec)),
-                 *_say("\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m), *(["\tmov x12, #1"] if work_set else []), ".Lcut_row:",
+                 *(["\tmov x17, #0", "\tb .Lcut_go", "_sign_room_at:  // 置き場の見積もりが外れた打ち切り", "\tmov x17, #1", "\tb .Lcut_go"] if room else []), "_sign_deep_at:", *(["\tmov x17, #0", ".Lcut_go:"] if room else []), *([] if par is None else sign_asmpar.cut_begin(par, spec)),
+                 *_say("\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, *(["\tcbz x17, .Lcut_msg", "\tadrp x1, _sign_room_msg", "\tadd x1, x1, :lo12:_sign_room_msg", "\tmov x2, #%d" % len(_ROOM_MSG), ".Lcut_msg:"] if room else [])), *(["\tmov x12, #1"] if work_set else []), ".Lcut_row:",
                  *_say("\tadrp x9, _sign_row", "\tadd x9, x9, :lo12:_sign_row", "\tldr x1, [x9, #104]", "\tldr x2, [x1]", "\tadd x1, x1, #8"),
                  *_say("\tadrp x1, _sign_deep_msg2", "\tadd x1, x1, :lo12:_sign_deep_msg2", "\tmov x2, #%d" % len(_DEEP_MSG2)),          # 深さ・量のどちらにも当たる文
                  "\tcbz x11, .Ldeep_nl", *_say("\tldr x2, [x11]", "\tadd x1, x11, #8"), ".Ldeep_nl:",
@@ -7455,7 +7474,7 @@ def generate(nodes, target="bare", *a, **k):
                     "\t.section .rodata", "_sign_work_msg:", "\t.byte " + ", ".join(map(str, work_msg)), "\t.section .bss", "\t.balign 8", "_sign_work_left:", "\t.skip 8", "\t.text", ""] if work_set else []),
                  "_sign_cut_last:  // 最後の行が打ち切られた: `__` を 1 行出して終わる", "\tmov x0, #1", "\tadrp x1, _sign_cut_txt", "\tadd x1, x1, :lo12:_sign_cut_txt",
                  "\tmov x2, #3", "\tmov x8, #64  // write", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93  // exit" if par is None else "\tmov x8, #94  // exit_group(労働者もまとめて終える)", "\tsvc #0", "",
-                 "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "_sign_deep_msg2:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG2), "_sign_cut_txt:", "\t.byte 95, 95, 10", "\t.text", "",
+                 "\t.section .rodata", *(["_sign_room_msg:", "\t.byte " + ", ".join(map(str, _ROOM_MSG))] if room else []), "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "_sign_deep_msg2:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG2), "_sign_cut_txt:", "\t.byte 95, 95, 10", "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_row:", "\t.skip 112", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
     text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_segv_init\n", 1)

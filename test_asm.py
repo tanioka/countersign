@@ -1667,7 +1667,7 @@ _n57 = sign_interp.parse_source(_e57)
 _t57 = sign_asm.generate(_n57, "linux")
 check("見積もり: 証明できない上界も通り、information で関数が名指しされる", any(fn == "f" for fn, _ in sign_asm.LAST_INFOS), True)
 _r57 = run_asm(_t57, linux=True)
-check("見積もり: 見積もりを超えたら `__` と診断(黙って壊れない)", _r57[1].endswith("__\n") and "work area overflow" in _r57[1], True)
+check("見積もり: 見積もりを超えたら `__` と診断(黙って壊れない)", _r57[1].endswith("__\n") and "resource-size" in _r57[1], True)
 _in57 = "f : xs i acc ?\n\ti >= ||xs|| : acc\n\tf xs (i + 1) (acc~ (xs ' i))\nf (4 5 6) 0 (0 0)\n"
 sign_asm.generate(sign_interp.parse_source(_in57), "linux")
 check("見積もり: 証明できる形は information を出さない", sign_asm.LAST_INFOS, [])
