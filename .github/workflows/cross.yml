@@ -1,0 +1,34 @@
+# 根の処理系と signet-ring/ の処理系を、同じ試験(signet-ring/tests/cases*.txt)で照らす(cross/README.md)。
+# cross/known.json に無い食い違い(評価器どうし・評価器とコンパイラ)が出たら落ちる。
+name: cross
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', '.github/workflows/cross.yml']
+  pull_request:
+    paths: ['*.py', 'std.sn', 'cross/**', 'signet-ring/*.py', 'signet-ring/std.sn', 'signet-ring/tests/cases*.txt', '.github/workflows/cross.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: cross-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: cross ${{ matrix.part }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python3 cross/check.py --part=${{ matrix.part }}/4 --check

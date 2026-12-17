@@ -1,0 +1,13888 @@
+{
+"0010669cd99c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R103:1026"
+},
+"003c077a29e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot15",
+"strict": [
+"評価器が違う"
+]
+},
+"006fd81d83c7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv22"
+},
+"0073659b6d6d": {
+"id": "ring:cases79:k382",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"00ccbdc3642f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d50",
+"strict": [
+"評価器が違う"
+]
+},
+"00e152bc8479": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e35"
+},
+"011a2be8d524": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa3",
+"strict": [
+"評価器が違う"
+]
+},
+"011b57610847": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w6",
+"strict": [
+"評価器が違う"
+]
+},
+"012c85ee394a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases37:y06"
+},
+"01344e1941fc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c05"
+},
+"0143696b6c1a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R48:668"
+},
+"01ddf1bde530": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:casesP1:r1",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"021ea67273b4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases21:m06",
+"strict": [
+"評価器が違う"
+]
+},
+"023466ed5f21": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c27",
+"strict": [
+"評価器が違う"
+]
+},
+"02366103da08": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w1",
+"strict": [
+"評価器が違う"
+]
+},
+"0275b5ae0f9f": {
+"id": "ring:casesP1:xq10",
+"strict": [
+"評価器が違う"
+]
+},
+"02d39d88cdb3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_+",
+"strict": [
+"評価器が違う"
+]
+},
+"02f57787face": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases48:q01"
+},
+"02fcd7caae3a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sb04",
+"strict": [
+"評価器が違う"
+]
+},
+"03442719b6de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq25",
+"strict": [
+"評価器が違う"
+]
+},
+"0387b855bf34": {
+"id": "ring:cases74:x07",
+"strict": [
+"評価器が違う"
+]
+},
+"038b0ebbd20a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d15"
+},
+"038b1f8fa245": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy106",
+"strict": [
+"評価器が違う"
+]
+},
+"03bdb782ed0f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq36"
+},
+"03cda7ae9b96": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fw24"
+},
+"03e83eb1e2da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq8"
+},
+"040486d77b5b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fo1"
+},
+"0414129a887c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf13",
+"strict": [
+"評価器が違う"
+]
+},
+"043e0438c7a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk01",
+"strict": [
+"評価器が違う"
+]
+},
+"0463d4c265a1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot32",
+"strict": [
+"評価器が違う"
+]
+},
+"0466e10528f4": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R87:707"
+},
+"0472e1ae411f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k669"
+},
+"047848d5cc77": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls13",
+"strict": [
+"評価器が違う"
+]
+},
+"0482a95e23dc": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:424"
+},
+"04a041979b8c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x19"
+},
+"0504ac7f7246": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq9",
+"strict": [
+"評価器が違う"
+]
+},
+"0508be2d3070": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases115:z4"
+},
+"0514ee33f45a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y43",
+"strict": [
+"評価器が違う"
+]
+},
+"055b99e278fd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases12:t05"
+},
+"05bc311dc704": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:br07",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"05e9090d4fa4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn17"
+},
+"05ea26bccf6b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq22"
+},
+"060ee11be30a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_<_L",
+"strict": [
+"評価器が違う"
+]
+},
+"060f42dc4510": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb27",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"063c57013699": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_-",
+"strict": [
+"評価器が違う"
+]
+},
+"0651702f8351": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lt1"
+},
+"067203e575de": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R112:594"
+},
+"06fef682e8bc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_%_L"
+},
+"071aa29472ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k620",
+"strict": [
+"評価器が違う"
+]
+},
+"074c2d3f479d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases101:r9",
+"strict": [
+"評価器が違う"
+]
+},
+"0777ea80569b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c22"
+},
+"07814aaabe29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w11",
+"strict": [
+"評価器が違う"
+]
+},
+"0784ac944296": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R128:1219"
+},
+"07d4e3c87f80": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k300"
+},
+"07e16075f3a8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e07",
+"strict": [
+"評価器が違う"
+]
+},
+"08349873fffb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d04"
+},
+"086230128ab4": {
+"id": "ring:casesP2:z129",
+"strict": [
+"評価器が違う"
+]
+},
+"086504f10486": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_>",
+"strict": [
+"評価器が違う"
+]
+},
+"0869ce45870a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri08",
+"strict": [
+"評価器が違う"
+]
+},
+"0885bfd2079b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw8"
+},
+"08abe9008f95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases39:a04",
+"strict": [
+"評価器が違う"
+]
+},
+"08ec25bcf4b0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq11"
+},
+"08f6da4c8e28": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k419",
+"strict": [
+"評価器が違う"
+]
+},
+"09ab4faa6aa4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k175",
+"strict": [
+"評価器が違う"
+]
+},
+"09be8b81ff54": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri04",
+"strict": [
+"評価器が違う"
+]
+},
+"09bf86e413fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z144",
+"strict": [
+"評価器が違う"
+]
+},
+"09f01c4a7cda": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82c2",
+"strict": [
+"評価器が違う"
+]
+},
+"0a09ec4a54da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k402"
+},
+"0a0ba621a700": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k451",
+"strict": [
+"評価器が違う"
+]
+},
+"0a13a503088e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq19"
+},
+"0a2adf59d0ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy79",
+"strict": [
+"評価器が違う"
+]
+},
+"0a2cab7679e0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m09"
+},
+"0a3756e59db3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac06",
+"strict": [
+"評価器が違う"
+]
+},
+"0a3773a6dcf9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r05"
+},
+"0a9ae0e2b2cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p15",
+"strict": [
+"評価器が違う"
+]
+},
+"0aa7eb01719b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq22"
+},
+"0aad5bc4d490": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases95:p3",
+"strict": [
+"評価器が違う"
+]
+},
+"0ae55c55013d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e09",
+"strict": [
+"評価器が違う"
+]
+},
+"0af53100e684": {
+"id": "ring:casesP1:oy1",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"0aff3f1ccd15": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases115:z3"
+},
+"0affe187850a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw7",
+"strict": [
+"評価器が違う"
+]
+},
+"0b30502dcfb4": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R74:539"
+},
+"0b3360ec0b79": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn39",
+"strict": [
+"評価器が違う"
+]
+},
+"0b4d21d7512f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases77:y08"
+},
+"0b6257b64059": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v8",
+"strict": [
+"評価器が違う"
+]
+},
+"0b787f8af5f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq31",
+"strict": [
+"評価器が違う"
+]
+},
+"0bd946b6090d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:br02"
+},
+"0beed3e78b29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z15",
+"strict": [
+"評価器が違う"
+]
+},
+"0bef70203534": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k172",
+"strict": [
+"評価器が違う"
+]
+},
+"0bf1838209ab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fd06"
+},
+"0c0c17b78581": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy4",
+"strict": [
+"評価器が違う"
+]
+},
+"0c13a90242b0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fz18"
+},
+"0c582748cce9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_%"
+},
+"0c6043582ddb": {
+"id": "ring:casesP2:z135",
+"strict": [
+"評価器が違う"
+]
+},
+"0c6174e406cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w3",
+"strict": [
+"評価器が違う"
+]
+},
+"0c6905a414a8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:961"
+},
+"0c9a9aea0a23": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e87",
+"strict": [
+"評価器が違う"
+]
+},
+"0ceb2fe3efcf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_/_L"
+},
+"0d0191e353cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k707",
+"strict": [
+"評価器が違う"
+]
+},
+"0d0d333c2f42": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:cases81:f08",
+"strict": [
+"根のコンパイラ: 壊れ"
+]
+},
+"0d1ac76dacef": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s08"
+},
+"0dbe47eed98f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p08",
+"strict": [
+"評価器が違う"
+]
+},
+"0de0b98a8a60": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq7",
+"strict": [
+"評価器が違う"
+]
+},
+"0dec004acc36": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k533"
+},
+"0df6e160535c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases34:u03"
+},
+"0e18c401dd39": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_%_L",
+"strict": [
+"評価器が違う"
+]
+},
+"0e20f9af17ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_-_L"
+},
+"0e49e520052c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:cr03",
+"strict": [
+"評価器が違う"
+]
+},
+"0e4bbd497402": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fd07"
+},
+"0e5750db909d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:826"
+},
+"0f1e853c2a32": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot16",
+"strict": [
+"評価器が違う"
+]
+},
+"0f243e9bae66": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn8",
+"strict": [
+"評価器が違う"
+]
+},
+"0f58cca0e7a0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v03"
+},
+"0f72faf024d5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v4",
+"strict": [
+"評価器が違う"
+]
+},
+"0f7a672211c1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:o6",
+"strict": [
+"評価器が違う"
+]
+},
+"0f7e0dba03eb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq38"
+},
+"0f81113bf5e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sj09"
+},
+"0f8619339174": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k351"
+},
+"0f92a10aed55": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:u6",
+"strict": [
+"評価器が違う"
+]
+},
+"0fb2f9ee0be7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s5",
+"strict": [
+"評価器が違う"
+]
+},
+"0fbc9ff53f29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xp07",
+"strict": [
+"評価器が違う"
+]
+},
+"0fe05225cb62": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x00"
+},
+"10005dd4a032": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases97:g4"
+},
+"1007ac02060b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d55"
+},
+"101d15acfb1d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_;;_L",
+"strict": [
+"評価器が違う"
+]
+},
+"10ad23b2ff81": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:948"
+},
+"10b7c1535e8c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k343",
+"strict": [
+"評価器が違う"
+]
+},
+"10ba42aed8d5": {
+"id": "spec:R62:1051",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"10cbc9bb671a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq34"
+},
+"10dd4081fa67": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_&&",
+"strict": [
+"評価器が違う"
+]
+},
+"10e6712488bc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p05",
+"strict": [
+"評価器が違う"
+]
+},
+"10edac71d06b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls15",
+"strict": [
+"評価器が違う"
+]
+},
+"1105ce224178": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ln01",
+"strict": [
+"評価器が違う"
+]
+},
+"11105555aae3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps9",
+"strict": [
+"評価器が違う"
+]
+},
+"1136cd676002": {
+"default": [
+"根: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:fw37"
+},
+"113b7257d496": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases86:s6",
+"strict": [
+"評価器が違う"
+]
+},
+"1180c226fd36": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r04"
+},
+"11b995d4c4f3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w07"
+},
+"11b9b4504d7e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r03"
+},
+"11d0c8a6bb92": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R83:562",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"12051a0ffaf5": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:te05",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"121b9a3fd6de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc09"
+},
+"124db584c26d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn59",
+"strict": [
+"評価器が違う"
+]
+},
+"12520c91227a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85a5",
+"strict": [
+"評価器が違う"
+]
+},
+"12840eb23f3b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq39"
+},
+"12944e3a89ef": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R41:343"
+},
+"12a777983bce": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z82",
+"strict": [
+"評価器が違う"
+]
+},
+"1313731214b8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm11",
+"strict": [
+"評価器が違う"
+]
+},
+"1326312dc926": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn48",
+"strict": [
+"評価器が違う"
+]
+},
+"134470614d37": {
+"id": "ring:casesP2:z127",
+"strict": [
+"評価器が違う"
+]
+},
+"137efe67d949": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x10"
+},
+"139589562389": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R59:978"
+},
+"13a15172da21": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:rm04",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"13b0e8793e98": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m01"
+},
+"13b3f709c5e1": {
+"default": [
+"signet: コンパイラが評価器と違う"
+],
+"id": "spec:R102:997",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"13d37475b22c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:423"
+},
+"1431c9a655d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases94:m8"
+},
+"144073b7097c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_!="
+},
+"1459ccca7ba3": {
+"default": [
+"signet: コンパイラが評価器と違う"
+],
+"id": "ring:casesP1:hz16"
+},
+"148530f60b76": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h19"
+},
+"14a1720742d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oz17",
+"strict": [
+"評価器が違う"
+]
+},
+"14ac25592bf4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot23",
+"strict": [
+"評価器が違う"
+]
+},
+"14f448b340e4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy87",
+"strict": [
+"評価器が違う"
+]
+},
+"1556f19b3e51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_>>"
+},
+"1597d90b16ec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq35"
+},
+"15ae1164bef8": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases79:k555",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"15badf31790d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R84:585"
+},
+"164735852cbd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq05"
+},
+"166167a736cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ow2",
+"strict": [
+"評価器が違う"
+]
+},
+"16a84399e311": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases64:m1",
+"strict": [
+"評価器が違う"
+]
+},
+"16ace1cb4681": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k141"
+},
+"16c985433c90": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_>>_L"
+},
+"16d06245fe3d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq20"
+},
+"16f33eba6af3": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R31:769",
+"strict": [
+"評価器が違う"
+]
+},
+"171776dd07d2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d46",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"176a27e1af1b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c06"
+},
+"177df63fabd6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy76",
+"strict": [
+"評価器が違う"
+]
+},
+"17820c2df4f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt12"
+},
+"1792f8b30b4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls04",
+"strict": [
+"評価器が違う"
+]
+},
+"17d17c22c14d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g06",
+"strict": [
+"評価器が違う"
+]
+},
+"17f5e4f48c8c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls14",
+"strict": [
+"評価器が違う"
+]
+},
+"184a744a528d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V4:61"
+},
+"1854a0604846": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k244",
+"strict": [
+"評価器が違う"
+]
+},
+"189c4fceedee": {
+"id": "ring:cases59:c13",
+"strict": [
+"評価器が違う"
+]
+},
+"18a7daea4e9d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p01",
+"strict": [
+"評価器が違う"
+]
+},
+"18ceda2a8dfc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k392",
+"strict": [
+"評価器が違う"
+]
+},
+"19448090be52": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot22",
+"strict": [
+"評価器が違う"
+]
+},
+"1955beb42ad1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v5",
+"strict": [
+"評価器が違う"
+]
+},
+"19712716894e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq39",
+"strict": [
+"評価器が違う"
+]
+},
+"197641391b9a": {
+"id": "ring:casesP2:z57",
+"strict": [
+"評価器が違う"
+]
+},
+"1984480c3cf0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq14"
+},
+"19c563f14450": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k447",
+"strict": [
+"評価器が違う"
+]
+},
+"19d77680f0c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq4",
+"strict": [
+"評価器が違う"
+]
+},
+"1a032e75c141": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R128:1220"
+},
+"1a471eff0b5d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m11"
+},
+"1a5c64c783c0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1066",
+"strict": [
+"評価器が違う"
+]
+},
+"1a6bcf885166": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w02",
+"strict": [
+"評価器が違う"
+]
+},
+"1a88f40c8379": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa4",
+"strict": [
+"評価器が違う"
+]
+},
+"1a96ec998e10": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e96",
+"strict": [
+"評価器が違う"
+]
+},
+"1aac05109cb7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k430",
+"strict": [
+"評価器が違う"
+]
+},
+"1ad7156a2515": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k355"
+},
+"1af4140b15b6": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ot19",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"1b101cf371db": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot25",
+"strict": [
+"評価器が違う"
+]
+},
+"1b5ee16a58f8": {
+"id": "ring:casesP1:ng2",
+"strict": [
+"評価器が違う"
+]
+},
+"1b8f7ff5bb82": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k143"
+},
+"1b98e04a3807": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R11:314"
+},
+"1bf0bb01d232": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R74:538"
+},
+"1c03592416a6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sr15"
+},
+"1c274ccfdb59": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases68:u01",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"1c2dfd6c2bce": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq15"
+},
+"1c57719bcf34": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac16",
+"strict": [
+"評価器が違う"
+]
+},
+"1c80b4d2a265": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn71",
+"strict": [
+"評価器が違う"
+]
+},
+"1c84987515f6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k259",
+"strict": [
+"評価器が違う"
+]
+},
+"1c94d4a1662c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq07",
+"strict": [
+"評価器が違う"
+]
+},
+"1cea9a947d0f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k296",
+"strict": [
+"評価器が違う"
+]
+},
+"1d09734c13f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb28",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"1d77c3605ef3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d12"
+},
+"1da59af616cf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k672"
+},
+"1da818b60f2e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:p11",
+"strict": [
+"評価器が違う"
+]
+},
+"1dbd43b0967f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x28"
+},
+"1e8d68f60537": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R78:1013",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"1ee9cff22416": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q07"
+},
+"1efd9737dfeb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l03",
+"strict": [
+"評価器が違う"
+]
+},
+"1f07dd72271f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm6"
+},
+"1f19d832e36f": {
+"id": "ring:casesP1:oy5",
+"strict": [
+"評価器が違う"
+]
+},
+"1f4acf805bea": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z104",
+"strict": [
+"評価器が違う"
+]
+},
+"1f625843a4da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases100:k12",
+"strict": [
+"評価器が違う"
+]
+},
+"1f7e59d4f414": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dr8"
+},
+"1f87e8e0f130": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn69",
+"strict": [
+"評価器が違う"
+]
+},
+"1f9d50490dfd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tr12",
+"strict": [
+"評価器が違う"
+]
+},
+"1f9d7c18628c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:655"
+},
+"1fc113dea494": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tc05",
+"strict": [
+"評価器が違う"
+]
+},
+"1fd619fa0bba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e74"
+},
+"2003fb2830b9": {
+"default": [
+"signet: コンパイラが評価器と違う"
+],
+"id": "spec:R62:1114",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"200e4c5215b0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z33",
+"strict": [
+"評価器が違う"
+]
+},
+"20238e36fe31": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns12",
+"strict": [
+"評価器が違う"
+]
+},
+"202a2f5115ea": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1050"
+},
+"20706e7a97ca": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases59:c05",
+"strict": [
+"評価器が違う"
+]
+},
+"207e088515d0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e85",
+"strict": [
+"評価器が違う"
+]
+},
+"207fcd315a5b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_;;_L",
+"strict": [
+"評価器が違う"
+]
+},
+"20acb2e47bbc": {
+"id": "ring:casesP2:z51",
+"strict": [
+"評価器が違う"
+]
+},
+"20d93844a3f8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84y1",
+"strict": [
+"評価器が違う"
+]
+},
+"20fe97aaa094": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:br05",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"211108013c8f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases99:m1",
+"strict": [
+"評価器が違う"
+]
+},
+"211b1f135982": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r08"
+},
+"211c0088d852": {
+"id": "ring:casesP2:z134",
+"strict": [
+"評価器が違う"
+]
+},
+"21575c0c9eb6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82g1",
+"strict": [
+"評価器が違う"
+]
+},
+"21ae3fa3fbce": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq52"
+},
+"220d02656771": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq47"
+},
+"221600cd4022": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q08"
+},
+"22297f23ec8e": {
+"id": "ring:casesP2:z52",
+"strict": [
+"評価器が違う"
+]
+},
+"22721f039ffc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv21"
+},
+"22772638d1de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq2"
+},
+"22e7d4e7e9aa": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R133:1297"
+},
+"22f3bcf0a072": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn17"
+},
+"22f7b94d0954": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_-"
+},
+"231c0ee411d1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1076"
+},
+"234014504e30": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt5",
+"strict": [
+"評価器が違う"
+]
+},
+"236dbbd01d9b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn31",
+"strict": [
+"評価器が違う"
+]
+},
+"23946a1b8ec8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fv1"
+},
+"239bc4bc563c": {
+"id": "ring:casesP2:z56",
+"strict": [
+"評価器が違う"
+]
+},
+"23ff069e226d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k192",
+"strict": [
+"評価器が違う"
+]
+},
+"2416b9c8da45": {
+"id": "ring:casesP1:br06",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"2445c6369a20": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw13",
+"strict": [
+"評価器が違う"
+]
+},
+"247c82348ac0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq12"
+},
+"249496d6bc15": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf8",
+"strict": [
+"評価器が違う"
+]
+},
+"24b5f8b38954": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf22",
+"strict": [
+"評価器が違う"
+]
+},
+"24bb7cc0e72f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y8",
+"strict": [
+"評価器が違う"
+]
+},
+"24d76aade68e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases14:v04"
+},
+"24fb828e3d76": {
+"id": "ring:casesP1:uq20",
+"strict": [
+"評価器が違う"
+]
+},
+"250969e45ec4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_||"
+},
+"2522a0b21f95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:o8",
+"strict": [
+"評価器が違う"
+]
+},
+"2526a0c7815e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z108",
+"strict": [
+"評価器が違う"
+]
+},
+"2559fe950ec7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn7",
+"strict": [
+"評価器が違う"
+]
+},
+"2589c3529031": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:939"
+},
+"25aa2689107e": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:957"
+},
+"25ad08b22f62": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy107",
+"strict": [
+"評価器が違う"
+]
+},
+"25dc9e4bc1ec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e11",
+"strict": [
+"評価器が違う"
+]
+},
+"25f09f15702d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:964"
+},
+"26104aaffcb3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq01"
+},
+"2654e81d0f30": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ls03",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"26616306bcc6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq06"
+},
+"26ac68ef84cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:f02",
+"strict": [
+"評価器が違う"
+]
+},
+"26affba1a238": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_+"
+},
+"26b40ffc023b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c24"
+},
+"26ebb5730976": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq37",
+"strict": [
+"評価器が違う"
+]
+},
+"270e95047805": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hz04"
+},
+"273ab09c4b84": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:av8",
+"strict": [
+"評価器が違う"
+]
+},
+"2755672f63a1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p12",
+"strict": [
+"評価器が違う"
+]
+},
+"276867772a2b": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases79:k410"
+},
+"2783e9c1a170": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq05",
+"strict": [
+"評価器が違う"
+]
+},
+"279c77277f5c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf21",
+"strict": [
+"評価器が違う"
+]
+},
+"27a3068ec68b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k230",
+"strict": [
+"評価器が違う"
+]
+},
+"27be97255b15": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z43",
+"strict": [
+"評価器が違う"
+]
+},
+"27c32afce1d7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn3"
+},
+"284d79047e16": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k219",
+"strict": [
+"評価器が違う"
+]
+},
+"288bf21da81f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases16:x17",
+"strict": [
+"評価器が違う"
+]
+},
+"28d5f0bf337e": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R79:870"
+},
+"28dab8154df6": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:casesP1:pm05",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"2941f8c91509": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases67:p01"
+},
+"2967f242e401": {
+"id": "spec:R51:854",
+"strict": [
+"評価器が違う"
+]
+},
+"296e7c53cfec": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R84:583"
+},
+"29a73e04a729": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1093"
+},
+"2a22442853ec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc40"
+},
+"2a39c8bbb0a5": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R40:336"
+},
+"2a48b0a258fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot18",
+"strict": [
+"評価器が違う"
+]
+},
+"2a9b0779ad74": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k346",
+"strict": [
+"評価器が違う"
+]
+},
+"2af7f5c0ca59": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k168",
+"strict": [
+"評価器が違う"
+]
+},
+"2b0fef12df99": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k147"
+},
+"2b17386a8dbd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps6",
+"strict": [
+"評価器が違う"
+]
+},
+"2b4555248105": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_/"
+},
+"2b9707086980": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm18",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"2bb9d35308d0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn15"
+},
+"2bc74c79a91d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il01",
+"strict": [
+"評価器が違う"
+]
+},
+"2bcbf27b7d04": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx55",
+"strict": [
+"評価器が違う"
+]
+},
+"2bd1c4554665": {
+"id": "spec:R26:433",
+"strict": [
+"評価器が違う"
+]
+},
+"2c0da0af63b6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z125",
+"strict": [
+"評価器が違う"
+]
+},
+"2c30fa4bee46": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm7",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"2c7e92c28b1c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases49:m07",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"2c8893cb5894": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ou11",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"2ca48128542d": {
+"default": [
+"根: コンパイラが評価器と違う"
+],
+"id": "ring:casesP1:vd41"
+},
+"2cd55c4aa488": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:f8",
+"strict": [
+"評価器が違う"
+]
+},
+"2d2eb3620525": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k706",
+"strict": [
+"評価器が違う"
+]
+},
+"2ddfa6578a0d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d41",
+"strict": [
+"評価器が違う"
+]
+},
+"2e09085389d2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k288"
+},
+"2e35542352b9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c05"
+},
+"2e6dea77bb6c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:824",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"2e7b000f75f6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w7",
+"strict": [
+"評価器が違う"
+]
+},
+"2ec71ca7c4cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k207",
+"strict": [
+"評価器が違う"
+]
+},
+"2ee1ae1ba12b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k432",
+"strict": [
+"評価器が違う"
+]
+},
+"2f10729cbbdc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv34"
+},
+"2f1de18e4b0b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fo2"
+},
+"2f4f3e890f10": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k203",
+"strict": [
+"評価器が違う"
+]
+},
+"2f681c3bab1a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m10"
+},
+"2fd0eda454d2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt36"
+},
+"2fe490584678": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tc03",
+"strict": [
+"評価器が違う"
+]
+},
+"30062b3b985d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83a6",
+"strict": [
+"評価器が違う"
+]
+},
+"301b91739940": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e36"
+},
+"304145452590": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_>_L",
+"strict": [
+"評価器が違う"
+]
+},
+"3068e52e02f8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt68",
+"strict": [
+"評価器が違う"
+]
+},
+"307340185c62": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq23"
+},
+"30a9d71cc5fb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq8",
+"strict": [
+"評価器が違う"
+]
+},
+"30b54f38e286": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:821"
+},
+"30f913ebb623": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c20",
+"strict": [
+"評価器が違う"
+]
+},
+"311480d3c87c": {
+"id": "ring:cases80:c19",
+"strict": [
+"評価器が違う"
+]
+},
+"312937d852b5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_/_L",
+"strict": [
+"評価器が違う"
+]
+},
+"31388b320d59": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm22"
+},
+"315bbad1cc76": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb26",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"31704a9c3b4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z105",
+"strict": [
+"評価器が違う"
+]
+},
+"3174f471c4c0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn11"
+},
+"31851996120d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases49:m04"
+},
+"31945e62d10f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tr13",
+"strict": [
+"評価器が違う"
+]
+},
+"31a26dc93e1c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:749"
+},
+"31a31d224daa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc19"
+},
+"31b5e40ddd72": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z143",
+"strict": [
+"評価器が違う"
+]
+},
+"31b8fdf4209c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R136:465"
+},
+"31b912c1e852": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k504"
+},
+"31bdd66e6722": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc23"
+},
+"31c56ad413d4": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R51:859",
+"strict": [
+"評価器が違う"
+]
+},
+"31cab33d0529": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R78:1012"
+},
+"31f26d9373dd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm21"
+},
+"32bdef072bea": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:429"
+},
+"32cf753f186d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g05",
+"strict": [
+"評価器が違う"
+]
+},
+"32d2790677dc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases69:v07",
+"strict": [
+"評価器が違う"
+]
+},
+"32ecc84c5c97": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c01"
+},
+"32fd0767fb8a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lz03"
+},
+"3311cb0b9681": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R102:1001"
+},
+"3328f7005163": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:v5",
+"strict": [
+"評価器が違う"
+]
+},
+"3329a6ab5b5a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p7",
+"strict": [
+"評価器が違う"
+]
+},
+"335ccec6149d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:823"
+},
+"33619add3c74": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R121:379"
+},
+"336e298e9d27": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k577"
+},
+"3399e8fcb7a8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_;;"
+},
+"33a1fd04ecd7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_&&"
+},
+"33ff8d69f3a2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_>>"
+},
+"34353e2c2e4c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw2"
+},
+"34de893f98cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p23"
+},
+"34f73aea7c29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd9"
+},
+"350a9abebffa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq27"
+},
+"35419795ce23": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e24",
+"strict": [
+"評価器が違う"
+]
+},
+"35560eef3b55": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_<"
+},
+"355b6da98704": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm4",
+"strict": [
+"評価器が違う"
+]
+},
+"3569547b5e21": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R100:910"
+},
+"356b8d93c4e4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri01",
+"strict": [
+"評価器が違う"
+]
+},
+"356bb017bfa9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases50:f03"
+},
+"35b7b13dd82e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84z3"
+},
+"35e0446f61a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases60:e08",
+"strict": [
+"評価器が違う"
+]
+},
+"360919ab45ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq32"
+},
+"360eadb9b19d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c21"
+},
+"36164a0689bf": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:962"
+},
+"36232043ace2": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1055",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"36294e05db53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r01"
+},
+"3639a84a1187": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x02",
+"strict": [
+"評価器が違う"
+]
+},
+"36805b19b792": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:u3"
+},
+"36818a1804f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lx8"
+},
+"37029fdea1bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp20"
+},
+"371d4df9a4c8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z34",
+"strict": [
+"評価器が違う"
+]
+},
+"372c791ac445": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R52:687"
+},
+"3769439b3e20": {
+"id": "ring:casesP1:ng9",
+"strict": [
+"評価器が違う"
+]
+},
+"37e4175e0b8d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tf28"
+},
+"37eb50eb7c97": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases51:l01",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"37ee9e5fca43": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn70",
+"strict": [
+"評価器が違う"
+]
+},
+"3839a514c553": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases112:v6",
+"strict": [
+"評価器が違う"
+]
+},
+"3870c3d7abc7": {
+"id": "ring:cases74:AI_<<",
+"strict": [
+"評価器が違う"
+]
+},
+"3871eaae7ecb": {
+"id": "ring:casesP1:ng14",
+"strict": [
+"評価器が違う"
+]
+},
+"38733227bc75": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:casesP1:fy40"
+},
+"3875104f6268": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pv7",
+"strict": [
+"評価器が違う"
+]
+},
+"38b7e9959ea6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w4",
+"strict": [
+"評価器が違う"
+]
+},
+"38c43339b6c7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq08",
+"strict": [
+"評価器が違う"
+]
+},
+"39313ca1167b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq15"
+},
+"394eb0fc4a43": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy6",
+"strict": [
+"評価器が違う"
+]
+},
+"39610063dd21": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fh10",
+"strict": [
+"評価器が違う"
+]
+},
+"397241305b12": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases57:a01",
+"strict": [
+"評価器が違う"
+]
+},
+"39891537208a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd01"
+},
+"39ab41832755": {
+"default": [
+"signet: コンパイラが評価器と違う"
+],
+"id": "ring:casesP1:hz19"
+},
+"39c546255a94": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85c2",
+"strict": [
+"評価器が違う"
+]
+},
+"39dcbedc63a6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R87:706"
+},
+"39f1ccdcbde6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp12"
+},
+"3a5615f09598": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot21",
+"strict": [
+"評価器が違う"
+]
+},
+"3a73e35274bc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn91",
+"strict": [
+"評価器が違う"
+]
+},
+"3a7ff0b54681": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf11",
+"strict": [
+"評価器が違う"
+]
+},
+"3acea1d27eaa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_<",
+"strict": [
+"評価器が違う"
+]
+},
+"3af53cdcee78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fy42",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"3b6230eb017a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dw10",
+"strict": [
+"評価器が違う"
+]
+},
+"3b6845325204": {
+"id": "spec:R64:839",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"3b98eda33142": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c02"
+},
+"3c301445e427": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq41"
+},
+"3c311c44b6b4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w05"
+},
+"3ca180d18d9a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z58",
+"strict": [
+"評価器が違う"
+]
+},
+"3cad733d6d84": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k365",
+"strict": [
+"評価器が違う"
+]
+},
+"3cb60127004b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m03"
+},
+"3cb9ceda870d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k426",
+"strict": [
+"評価器が違う"
+]
+},
+"3ce79e70757f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sp15",
+"strict": [
+"評価器が違う"
+]
+},
+"3cf758b0f89f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw17"
+},
+"3d80a6a955e0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1118"
+},
+"3d83d95393f6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k630"
+},
+"3dc1bf528169": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c03"
+},
+"3df139f9a409": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k209",
+"strict": [
+"評価器が違う"
+]
+},
+"3df6c3a8e7e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf20",
+"strict": [
+"評価器が違う"
+]
+},
+"3e197233c35b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns6",
+"strict": [
+"評価器が違う"
+]
+},
+"3e2ed034249a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases50:f05"
+},
+"3e5bcec96d4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x09"
+},
+"3e988b3b4deb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82k3",
+"strict": [
+"評価器が違う"
+]
+},
+"3eb54af9c0c3": {
+"id": "spec:R121:385",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"3ec2a61e5a47": {
+"id": "ring:cases79:k489",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"3ef93d4511c3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq07"
+},
+"3f0dc54c4535": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r10"
+},
+"3f444eec00f9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sk06"
+},
+"3f57dfcc35e0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm10",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"3f950ac74664": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases12:t11"
+},
+"3fae512a5e08": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns1",
+"strict": [
+"評価器が違う"
+]
+},
+"3fb786d28ee5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le16",
+"strict": [
+"評価器が違う"
+]
+},
+"3fc1b9ec5f9f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sz2",
+"strict": [
+"評価器が違う"
+]
+},
+"3fff90a29e4d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc10"
+},
+"4054702c01f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps12",
+"strict": [
+"評価器が違う"
+]
+},
+"40793bd87cc6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p04"
+},
+"40b16a3f1e8a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_&&_L"
+},
+"40bb77c15863": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm25",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"40debee21ceb": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R79:871"
+},
+"40f738914954": {
+"id": "ring:casesP1:ng3",
+"strict": [
+"評価器が違う"
+]
+},
+"40fa2e6da062": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf16",
+"strict": [
+"評価器が違う"
+]
+},
+"40fcb3864bf4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:te07",
+"strict": [
+"評価器が違う"
+]
+},
+"411dc1f9f080": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ou3",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"412bd77d99a8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p09",
+"strict": [
+"評価器が違う"
+]
+},
+"4143e29f21a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il13"
+},
+"417a264326ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le21",
+"strict": [
+"評価器が違う"
+]
+},
+"41c001dae04c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_;;_L"
+},
+"41c408b6dd3b": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ot5",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"41c5eb3670bb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq3",
+"strict": [
+"評価器が違う"
+]
+},
+"41ca3d5e8eb5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases61:f02",
+"strict": [
+"評価器が違う"
+]
+},
+"41e50ab6d7cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn29",
+"strict": [
+"評価器が違う"
+]
+},
+"4218701d35d4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pz04"
+},
+"426b45d6f606": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy32",
+"strict": [
+"評価器が違う"
+]
+},
+"4287c89cac4c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases66:o06",
+"strict": [
+"評価器が違う"
+]
+},
+"428e8d3b7d7c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k140"
+},
+"42d3588cc673": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k367",
+"strict": [
+"評価器が違う"
+]
+},
+"42f1497ca571": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x11"
+},
+"433bbadea4e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw18"
+},
+"4365d00830df": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k220",
+"strict": [
+"評価器が違う"
+]
+},
+"4373dbb4256b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q12"
+},
+"43bc8096f501": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy1",
+"strict": [
+"評価器が違う"
+]
+},
+"43bf1f65cd42": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq15",
+"strict": [
+"評価器が違う"
+]
+},
+"43de28e20019": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k240",
+"strict": [
+"評価器が違う"
+]
+},
+"43f406714357": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases88:h12"
+},
+"43f66686ce18": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_;;_L"
+},
+"4416bd319e03": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k443",
+"strict": [
+"評価器が違う"
+]
+},
+"4440c865904d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc16"
+},
+"445d577529c8": {
+"id": "ring:casesP1:br01",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"446836b00cf7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w5",
+"strict": [
+"評価器が違う"
+]
+},
+"449508c6aa48": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p6",
+"strict": [
+"評価器が違う"
+]
+},
+"44a662109351": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy37",
+"strict": [
+"評価器が違う"
+]
+},
+"44c93b291528": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pu1"
+},
+"44e16eb936af": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v1",
+"strict": [
+"評価器が違う"
+]
+},
+"44f60b65c5be": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases60:e03"
+},
+"450693620e2d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k258",
+"strict": [
+"評価器が違う"
+]
+},
+"451cfbfb51e0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases94:m2",
+"strict": [
+"評価器が違う"
+]
+},
+"45620ed403af": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x04",
+"strict": [
+"評価器が違う"
+]
+},
+"4585c60ca207": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf4",
+"strict": [
+"評価器が違う"
+]
+},
+"45b54cbad8b2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sb05",
+"strict": [
+"評価器が違う"
+]
+},
+"465aec9e951c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k287",
+"strict": [
+"評価器が違う"
+]
+},
+"46650ce3ffd4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_-_L",
+"strict": [
+"評価器が違う"
+]
+},
+"46668f82d851": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p14",
+"strict": [
+"評価器が違う"
+]
+},
+"46d242ab09d9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases18:z02",
+"strict": [
+"評価器が違う"
+]
+},
+"46df2877352f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k271",
+"strict": [
+"評価器が違う"
+]
+},
+"46f39f55617c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm15",
+"strict": [
+"評価器が違う"
+]
+},
+"471a9ad51bbe": {
+"id": "spec:R102:991",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"47380580ec1c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_%_L"
+},
+"4772fd1b898b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases106:r2"
+},
+"477c6f631751": {
+"id": "spec:R26:434",
+"strict": [
+"評価器が違う"
+]
+},
+"47923bf75f26": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq7"
+},
+"47bd372dbd28": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sk10"
+},
+"47c6b21fc08f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z70",
+"strict": [
+"評価器が違う"
+]
+},
+"47f4032b0f25": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y45",
+"strict": [
+"評価器が違う"
+]
+},
+"48b1931189b9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc10"
+},
+"496330bea3e6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k242",
+"strict": [
+"評価器が違う"
+]
+},
+"496bba619754": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases104:e2",
+"strict": [
+"評価器が違う"
+]
+},
+"496dbbd01e76": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases115:z6"
+},
+"4979fc6c7bd0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn8"
+},
+"498544e8aa8b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases94:m1",
+"strict": [
+"評価器が違う"
+]
+},
+"4990b55af6b6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot37",
+"strict": [
+"評価器が違う"
+]
+},
+"4990d5f431bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lw01",
+"strict": [
+"評価器が違う"
+]
+},
+"49acc786fae7": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R16:484"
+},
+"49b24187f9a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq22"
+},
+"49d33ee0f0d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls12",
+"strict": [
+"評価器が違う"
+]
+},
+"49e0e9006c9a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw10",
+"strict": [
+"評価器が違う"
+]
+},
+"4a10cc80eaa7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c29",
+"strict": [
+"評価器が違う"
+]
+},
+"4a2d9f602656": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k245",
+"strict": [
+"評価器が違う"
+]
+},
+"4a354e2998a0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v02"
+},
+"4a3e30776a3e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy20"
+},
+"4a5d9f9e0de2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y10",
+"strict": [
+"評価器が違う"
+]
+},
+"4ab3ca1b34b8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q09"
+},
+"4ac67cb6adc9": {
+"id": "ring:casesP1:pr10",
+"strict": [
+"評価器が違う"
+]
+},
+"4ae0d1c6ce5b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fw25"
+},
+"4b9ce19e67ba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt51",
+"strict": [
+"評価器が違う"
+]
+},
+"4b9da10fc863": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k215",
+"strict": [
+"評価器が違う"
+]
+},
+"4bae5d606a8c": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases74:y01",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"4bbc588bcffc": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R133:1296"
+},
+"4bdc8072dc09": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k629"
+},
+"4bf4722a5114": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_%_L",
+"strict": [
+"評価器が違う"
+]
+},
+"4c10f6231226": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R16:486"
+},
+"4c744e100526": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84y4",
+"strict": [
+"評価器が違う"
+]
+},
+"4ca4be904493": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases118:y23",
+"strict": [
+"評価器が違う"
+]
+},
+"4cc1c38db3f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm9"
+},
+"4cc8ce1fb810": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx34",
+"strict": [
+"評価器が違う"
+]
+},
+"4ce66ff34799": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z113",
+"strict": [
+"評価器が違う"
+]
+},
+"4cf70145b98d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases16:x09"
+},
+"4d017a69cef2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l08",
+"strict": [
+"評価器が違う"
+]
+},
+"4d040335e636": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:casesP1:fy39",
+"strict": [
+"根のコンパイラ: 壊れ"
+]
+},
+"4d19326d9dde": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y15",
+"strict": [
+"評価器が違う"
+]
+},
+"4d1b3bf4d6a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k195",
+"strict": [
+"評価器が違う"
+]
+},
+"4d3f8b8b8180": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:cy16",
+"strict": [
+"評価器が違う"
+]
+},
+"4d5718beb0fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb23",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"4d797892e5a8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pr8",
+"strict": [
+"評価器が違う"
+]
+},
+"4e182c99cf26": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m06"
+},
+"4e2e4803afa9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq02"
+},
+"4e499f1a120d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1077"
+},
+"4e7afcc2376c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac17",
+"strict": [
+"評価器が違う"
+]
+},
+"4e80981b2423": {
+"id": "ring:casesP1:ng20",
+"strict": [
+"評価器が違う"
+]
+},
+"4e93850d991c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il23",
+"strict": [
+"評価器が違う"
+]
+},
+"4ea5fb379864": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k538"
+},
+"4eceb4ce7ed8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g03",
+"strict": [
+"評価器が違う"
+]
+},
+"4ef594bb1acf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn57"
+},
+"4f0b1e15331e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z83",
+"strict": [
+"評価器が違う"
+]
+},
+"4f50cfe1cb71": {
+"id": "ring:casesP1:xq06",
+"strict": [
+"評価器が違う"
+]
+},
+"4f6d740ad399": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw7"
+},
+"4f745decfcb0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases42:d01"
+},
+"4fc6202eac8d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv25"
+},
+"500717e4877e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc07",
+"strict": [
+"評価器が違う"
+]
+},
+"50092c080560": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sr16"
+},
+"50105b85ffa2": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:941"
+},
+"5022dbae39a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sj08"
+},
+"502f468469b4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84w3",
+"strict": [
+"評価器が違う"
+]
+},
+"506dd9be3c99": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_>>_L"
+},
+"509e1acdbe1a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85a3",
+"strict": [
+"評価器が違う"
+]
+},
+"50a7a0fe6a16": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:898"
+},
+"50e8e490ca6b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc21"
+},
+"50fb2e0f46f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fo6"
+},
+"512706f4df63": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k297",
+"strict": [
+"評価器が違う"
+]
+},
+"51589d4768a2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq17",
+"strict": [
+"評価器が違う"
+]
+},
+"5163261217d0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h16",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"51868afc2730": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot24",
+"strict": [
+"評価器が違う"
+]
+},
+"519900298977": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:418",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"51aaa064c23c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k585",
+"strict": [
+"評価器が違う"
+]
+},
+"51abb0f00224": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq40"
+},
+"51d0186474eb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z138",
+"strict": [
+"評価器が違う"
+]
+},
+"51d46d4be99e": {
+"id": "ring:casesP1:oy3",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"51d6f22076ca": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot42",
+"strict": [
+"評価器が違う"
+]
+},
+"521f96d5809d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R95:809"
+},
+"52632c025ca5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases97:g6"
+},
+"52808754a68f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k659",
+"strict": [
+"評価器が違う"
+]
+},
+"5283a190d5d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm12",
+"strict": [
+"評価器が違う"
+]
+},
+"52bdab116ec1": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:sj02",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"53043abd7fc9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb101"
+},
+"5307feb688cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:se10"
+},
+"5320f031c44b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc43"
+},
+"533aafcbeb02": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot8",
+"strict": [
+"評価器が違う"
+]
+},
+"534be9526762": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v3",
+"strict": [
+"評価器が違う"
+]
+},
+"537df0ae8a56": {
+"id": "ring:cases79:k703",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"53804736f2ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k171",
+"strict": [
+"評価器が違う"
+]
+},
+"5398d40d1dc8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ln07",
+"strict": [
+"評価器が違う"
+]
+},
+"53aa6136e820": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k428",
+"strict": [
+"評価器が違う"
+]
+},
+"53b360af2654": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_&&",
+"strict": [
+"評価器が違う"
+]
+},
+"53d69155d801": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases63:k04"
+},
+"54590a78407a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pz12",
+"strict": [
+"評価器が違う"
+]
+},
+"54671b0dcc89": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84z2",
+"strict": [
+"評価器が違う"
+]
+},
+"5472b9af1fa2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:o7",
+"strict": [
+"評価器が違う"
+]
+},
+"548d4b4eda3c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq13"
+},
+"549ca802f752": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq39"
+},
+"54a8fef65125": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ln02",
+"strict": [
+"評価器が違う"
+]
+},
+"54cfce01be77": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_+",
+"strict": [
+"評価器が違う"
+]
+},
+"54f060c61df5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z4",
+"strict": [
+"評価器が違う"
+]
+},
+"550b94eab7b9": {
+"id": "ring:casesP1:ng15",
+"strict": [
+"評価器が違う"
+]
+},
+"556d113381c0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_/_L"
+},
+"559141cc7564": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d26"
+},
+"5592e6e85001": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:va15"
+},
+"55c0cccdf192": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fd08",
+"strict": [
+"評価器が違う"
+]
+},
+"55de25646164": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_&&_L",
+"strict": [
+"評価器が違う"
+]
+},
+"55f292098a92": {
+"id": "ring:casesP2:z126",
+"strict": [
+"評価器が違う"
+]
+},
+"567468aac7d4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v7",
+"strict": [
+"評価器が違う"
+]
+},
+"5721cd6f2231": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw6"
+},
+"572e93260417": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_||"
+},
+"573bc902bb97": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pr3",
+"strict": [
+"評価器が違う"
+]
+},
+"5760e6921de7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn90",
+"strict": [
+"評価器が違う"
+]
+},
+"576d47a91413": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k144"
+},
+"57c5bc8f62bd": {
+"id": "ring:cases79:k528",
+"strict": [
+"評価器が違う"
+]
+},
+"57c63ed3dc00": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq28"
+},
+"57d859e9459e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p22"
+},
+"57f450d28bab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases111:u4",
+"strict": [
+"評価器が違う"
+]
+},
+"5830f08a9095": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases62:g03"
+},
+"5831b9c8acff": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k653"
+},
+"586bdef49deb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v05"
+},
+"5881aebefb85": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le12"
+},
+"58d3df24473f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy101",
+"strict": [
+"評価器が違う"
+]
+},
+"58fc68da43cf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac18",
+"strict": [
+"評価器が違う"
+]
+},
+"58fcf56f04ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w3",
+"strict": [
+"評価器が違う"
+]
+},
+"590561985a37": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z14",
+"strict": [
+"評価器が違う"
+]
+},
+"5921642c3171": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oi1"
+},
+"5930f3eb1ac0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x22"
+},
+"5950e6af8fda": {
+"default": [
+"根: コンパイラが評価器と違う"
+],
+"id": "spec:R78:1015",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"596560cf7487": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_||",
+"strict": [
+"評価器が違う"
+]
+},
+"59ca2f1cc0ee": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq6",
+"strict": [
+"評価器が違う"
+]
+},
+"59f2d3f2c654": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq34"
+},
+"5a07b494976b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k344"
+},
+"5a2ffcfecbb9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83p3"
+},
+"5a4df38d93fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw3",
+"strict": [
+"評価器が違う"
+]
+},
+"5a85a48147e3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:x5"
+},
+"5ad4b2fef20b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w7",
+"strict": [
+"評価器が違う"
+]
+},
+"5adc49305b7e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oi5"
+},
+"5add73a1b428": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:652"
+},
+"5b00c6fbb41e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:v3",
+"strict": [
+"評価器が違う"
+]
+},
+"5b08a199a33d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pk9",
+"strict": [
+"評価器が違う"
+]
+},
+"5b292fb27cca": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z75",
+"strict": [
+"評価器が違う"
+]
+},
+"5b431f4564d6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:r6",
+"strict": [
+"評価器が違う"
+]
+},
+"5be66b84e57d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq26"
+},
+"5c1a017790e5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y9",
+"strict": [
+"評価器が違う"
+]
+},
+"5c20833c2a45": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy30",
+"strict": [
+"評価器が違う"
+]
+},
+"5c482037b129": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm1",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"5c529560f2be": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k243",
+"strict": [
+"評価器が違う"
+]
+},
+"5cb027cea280": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq5",
+"strict": [
+"評価器が違う"
+]
+},
+"5cc49ce60600": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k364",
+"strict": [
+"評価器が違う"
+]
+},
+"5cde6f540a3f": {
+"id": "ring:casesP2:z136",
+"strict": [
+"評価器が違う"
+]
+},
+"5ce33b1c83a2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx33",
+"strict": [
+"評価器が違う"
+]
+},
+"5ce37eb85943": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases37:y03"
+},
+"5cec361bb536": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa8",
+"strict": [
+"評価器が違う"
+]
+},
+"5d06621485b0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k236",
+"strict": [
+"評価器が違う"
+]
+},
+"5d29d7fd79a2": {
+"default": [
+"根: コンパイラが評価器と違う"
+],
+"id": "spec:R139:1285",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"5d8cd0740bc5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases77:y10",
+"strict": [
+"評価器が違う"
+]
+},
+"5dc6198749ff": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lz06"
+},
+"5dcd3d249f35": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq42"
+},
+"5dd8b55b1de5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases28:t06"
+},
+"5ddcde810c77": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq25"
+},
+"5df702ce52ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:y03",
+"strict": [
+"評価器が違う"
+]
+},
+"5e051e413bb8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases61:f08"
+},
+"5e1714a8cb8f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases118:y21",
+"strict": [
+"評価器が違う"
+]
+},
+"5e2cf7a00a6f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq22",
+"strict": [
+"評価器が違う"
+]
+},
+"5e2e67791b8b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w04"
+},
+"5e2e6a3f43ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases62:g06",
+"strict": [
+"評価器が違う"
+]
+},
+"5e3dd1a7fabb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns11",
+"strict": [
+"評価器が違う"
+]
+},
+"5e437372c910": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm13",
+"strict": [
+"評価器が違う"
+]
+},
+"5e4d7e3d6ef1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd13"
+},
+"5e4dc1255f8b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy15"
+},
+"5e50eee250eb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq15"
+},
+"5e8d9234c5cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z103",
+"strict": [
+"評価器が違う"
+]
+},
+"5e8e43b2036e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p10",
+"strict": [
+"評価器が違う"
+]
+},
+"5e9c21b2f6d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc08"
+},
+"5eb60d8925a0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_!=_L"
+},
+"5ed2705d9113": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R100:909"
+},
+"5ed47d02e32a": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases79:k519",
+"strict": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"5ee11dbc8082": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc17",
+"strict": [
+"評価器が違う"
+]
+},
+"5f1a9676f828": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g01",
+"strict": [
+"評価器が違う"
+]
+},
+"5f4c379c4731": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac09",
+"strict": [
+"評価器が違う"
+]
+},
+"5fabd0e3760d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq54"
+},
+"5fdb205a9eec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l02",
+"strict": [
+"評価器が違う"
+]
+},
+"5fdfac7c7a12": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v08"
+},
+"5fe06350fc07": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk09"
+},
+"601cbed80da4": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:959"
+},
+"6026f52977c7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq08"
+},
+"6051b14aef4c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k501",
+"strict": [
+"評価器が違う"
+]
+},
+"605e7037bd3e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn51",
+"strict": [
+"評価器が違う"
+]
+},
+"60c496e0fde8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83p9"
+},
+"60d225a5d530": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d25"
+},
+"60e7909271e3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s6",
+"strict": [
+"評価器が違う"
+]
+},
+"60f0ed6c6941": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_||_L",
+"strict": [
+"評価器が違う"
+]
+},
+"6101d561eb8f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d06",
+"strict": [
+"評価器が違う"
+]
+},
+"61027e786e49": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bd03"
+},
+"6102ea413950": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns13",
+"strict": [
+"評価器が違う"
+]
+},
+"61254a297434": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z84",
+"strict": [
+"評価器が違う"
+]
+},
+"61339d4103ce": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d07",
+"strict": [
+"評価器が違う"
+]
+},
+"617e8d33553c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:p10",
+"strict": [
+"評価器が違う"
+]
+},
+"61c6267e6c30": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:o5",
+"strict": [
+"評価器が違う"
+]
+},
+"61c629fbf0a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k238",
+"strict": [
+"評価器が違う"
+]
+},
+"622b049ada47": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le11"
+},
+"62523d37c359": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq18"
+},
+"62621a083ab7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn9",
+"strict": [
+"評価器が違う"
+]
+},
+"627978278d3e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psb4",
+"strict": [
+"評価器が違う"
+]
+},
+"6279c2d203fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p3",
+"strict": [
+"評価器が違う"
+]
+},
+"628a0a713a01": {
+"id": "ring:cases79:k495",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"6295fc5cbcde": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s02"
+},
+"6296fe5acce9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k710",
+"strict": [
+"評価器が違う"
+]
+},
+"629a70d44595": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k431",
+"strict": [
+"評価器が違う"
+]
+},
+"62e835b69a9b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm8",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"630b5d7c5969": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:mq07",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"636dfe94e921": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy68"
+},
+"641dd66dff0e": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R136:469"
+},
+"642f66e53f6f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq01"
+},
+"643bcc2b3257": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq36"
+},
+"6442102a35b1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq04"
+},
+"64848ce39bab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases88:h15"
+},
+"6497878ea277": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:892"
+},
+"64a521d587a6": {
+"id": "ring:casesP1:oy4",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"64ab5d92328f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R51:860"
+},
+"657592077d3b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn12"
+},
+"65ca034713d9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p5",
+"strict": [
+"評価器が違う"
+]
+},
+"65cebfb0b4b3": {
+"id": "spec:R62:1062",
+"strict": [
+"評価器が違う"
+]
+},
+"65ddc4faa221": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r11"
+},
+"6629789ce988": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot1",
+"strict": [
+"評価器が違う"
+]
+},
+"667e225c8c91": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot29",
+"strict": [
+"評価器が違う"
+]
+},
+"66a2a8a5ed64": {
+"id": "ring:casesP1:nt02",
+"strict": [
+"評価器が違う"
+]
+},
+"66a61eb89b96": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dr6"
+},
+"66bdfb5f83f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k425",
+"strict": [
+"評価器が違う"
+]
+},
+"66e047fa293e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k206",
+"strict": [
+"評価器が違う"
+]
+},
+"671af4f09f53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z124",
+"strict": [
+"評価器が違う"
+]
+},
+"67377d0ebde4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri06",
+"strict": [
+"評価器が違う"
+]
+},
+"67381dddc23f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ng11",
+"strict": [
+"評価器が違う"
+]
+},
+"6743dee6d127": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy90",
+"strict": [
+"評価器が違う"
+]
+},
+"67494e85c8f3": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1059",
+"strict": [
+"評価器が違う"
+]
+},
+"675df6d1210e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84y9",
+"strict": [
+"評価器が違う"
+]
+},
+"67742aae9fd8": {
+"id": "ring:cases74:AI_<<_L",
+"strict": [
+"評価器が違う"
+]
+},
+"67786341d5c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k205",
+"strict": [
+"評価器が違う"
+]
+},
+"679fe4937e51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rp10",
+"strict": [
+"評価器が違う"
+]
+},
+"683c6e626a2e": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:743"
+},
+"685fef7daef8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy9",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"6863b8dfd9e5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fz15",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"688966343d34": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_&&_L",
+"strict": [
+"評価器が違う"
+]
+},
+"6896204f554f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hz10"
+},
+"68c909ccf7de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e03"
+},
+"68eb743abad1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sr13"
+},
+"68f8f015b5cc": {
+"id": "spec:R81:454",
+"strict": [
+"評価器が違う"
+]
+},
+"6936ecbe3b96": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x13",
+"strict": [
+"評価器が違う"
+]
+},
+"6952348fd6e0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r06"
+},
+"696501b7d76f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri09",
+"strict": [
+"評価器が違う"
+]
+},
+"696b06a5516b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf30",
+"strict": [
+"評価器が違う"
+]
+},
+"69a4a32b0bc0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1103"
+},
+"6a15359d798d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv26"
+},
+"6a23ca2d6e6c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fr4"
+},
+"6a546cea5b01": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k641"
+},
+"6a60998caccd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c27"
+},
+"6a76c5ef7d37": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc11"
+},
+"6a83be648730": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k407",
+"strict": [
+"評価器が違う"
+]
+},
+"6a9581c1e79c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k191",
+"strict": [
+"評価器が違う"
+]
+},
+"6ae28ec0af08": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y7",
+"strict": [
+"評価器が違う"
+]
+},
+"6aee5666e3cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k224"
+},
+"6af0e6eaf9cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq36",
+"strict": [
+"評価器が違う"
+]
+},
+"6b245633d1bd": {
+"id": "ring:casesP1:nt06",
+"strict": [
+"評価器が違う"
+]
+},
+"6b7a3e39be48": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy5"
+},
+"6b8ea793d409": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d03"
+},
+"6ba64233ba2e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases38:z01"
+},
+"6bd8866bff39": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p11",
+"strict": [
+"評価器が違う"
+]
+},
+"6c074a5cf54b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm3",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"6c0f61449ef3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases16:x18",
+"strict": [
+"評価器が違う"
+]
+},
+"6c1ba03a10ec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq06"
+},
+"6c315a039023": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_%"
+},
+"6c5fbdbaefc1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w03"
+},
+"6c6d5b826f45": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases61:f07"
+},
+"6c7edcdc1817": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"根: コンパイラが評価器と違う"
+],
+"id": "spec:R62:1067",
+"strict": [
+"signet: コンパイラが評価器と違う",
+"根: コンパイラが評価器と違う"
+]
+},
+"6c9bf4c8e53d": {
+"default": [
+"根: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:fw28",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"6ca35ae1818c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn89",
+"strict": [
+"評価器が違う"
+]
+},
+"6ca4e2e21731": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z65",
+"strict": [
+"評価器が違う"
+]
+},
+"6ccf2de0fd86": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R16:483"
+},
+"6d41b12f8237": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psb5",
+"strict": [
+"評価器が違う"
+]
+},
+"6d638733ed9d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd08"
+},
+"6d7f0a292912": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:639"
+},
+"6d8dbaf75604": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy36",
+"strict": [
+"評価器が違う"
+]
+},
+"6e37d9b2880c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k554"
+},
+"6e5688d70349": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k412",
+"strict": [
+"評価器が違う"
+]
+},
+"6e5798f739eb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns9",
+"strict": [
+"評価器が違う"
+]
+},
+"6e8accfadcef": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf29",
+"strict": [
+"評価器が違う"
+]
+},
+"6e9203dd7cd0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_>>"
+},
+"6eaac7714cd6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e99",
+"strict": [
+"評価器が違う"
+]
+},
+"6eaeec6c0106": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa7",
+"strict": [
+"評価器が違う"
+]
+},
+"6eda5b78c852": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt61",
+"strict": [
+"評価器が違う"
+]
+},
+"6f068a78daf2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_;;",
+"strict": [
+"評価器が違う"
+]
+},
+"6f2b01676335": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82b3",
+"strict": [
+"評価器が違う"
+]
+},
+"6f4c708502f1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf10",
+"strict": [
+"評価器が違う"
+]
+},
+"6f728b06d5f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases38:z03"
+},
+"6f9c1e3d3bb5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:si7"
+},
+"6fcd0c3cf32b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n04"
+},
+"6fe0f2ff7509": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx56",
+"strict": [
+"評価器が違う"
+]
+},
+"6fe2871323cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k234",
+"strict": [
+"評価器が違う"
+]
+},
+"6fee621a8e94": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k231",
+"strict": [
+"評価器が違う"
+]
+},
+"702715f0882c": {
+"id": "ring:casesP2:z59",
+"strict": [
+"評価器が違う"
+]
+},
+"702ca3e57eec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k302",
+"strict": [
+"評価器が違う"
+]
+},
+"702d716e87e3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m15"
+},
+"703a192f0e31": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R21:1166",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"70465ad3aab5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:v4",
+"strict": [
+"評価器が違う"
+]
+},
+"704a66564188": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm23"
+},
+"70d9f1638968": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf18",
+"strict": [
+"評価器が違う"
+]
+},
+"70e887c61f31": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm17",
+"strict": [
+"評価器が違う"
+]
+},
+"71106811e41a": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R26:438",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"7167b339fce2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w08"
+},
+"7183c62d9004": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k358"
+},
+"718d098b384e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y13",
+"strict": [
+"評価器が違う"
+]
+},
+"7191c63a19fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw15",
+"strict": [
+"評価器が違う"
+]
+},
+"719fc5467544": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w6",
+"strict": [
+"評価器が違う"
+]
+},
+"71ca4a87f2ff": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k550"
+},
+"71f53f825262": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z158",
+"strict": [
+"評価器が違う"
+]
+},
+"720009abccc6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases101:r7",
+"strict": [
+"評価器が違う"
+]
+},
+"7232f46017a5": {
+"id": "ring:cases74:x09",
+"strict": [
+"評価器が違う"
+]
+},
+"72437c3611df": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k450",
+"strict": [
+"評価器が違う"
+]
+},
+"7256073126cc": {
+"id": "ring:cases79:k496",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"7259743a81b1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V4:61"
+},
+"7376e621dca2": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:lr06",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"7379f452f183": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:827"
+},
+"739d950e7e1d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases23:h09"
+},
+"73b92e1f062a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R84:584"
+},
+"73d1717b0e8a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt24",
+"strict": [
+"評価器が違う"
+]
+},
+"73f7a4b6064a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R116:718",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"74043e38cf32": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s7",
+"strict": [
+"評価器が違う"
+]
+},
+"7433a4fdffe6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:747"
+},
+"745b297dd416": {
+"id": "ring:casesP1:nt01",
+"strict": [
+"評価器が違う"
+]
+},
+"747702f7e10f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V12:233"
+},
+"747f8cc68136": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac01",
+"strict": [
+"評価器が違う"
+]
+},
+"749a42f3f3e5": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R83:563"
+},
+"74a45543df2e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sb01",
+"strict": [
+"評価器が違う"
+]
+},
+"74a9a3d6561c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R126:554"
+},
+"74aa9fff1479": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd09"
+},
+"74b7293acd0c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd30"
+},
+"7500a273bad8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd21"
+},
+"75191c7792da": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1064",
+"strict": [
+"評価器が違う"
+]
+},
+"7544946b3e98": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il05",
+"strict": [
+"評価器が違う"
+]
+},
+"754ab85018f2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:x4",
+"strict": [
+"評価器が違う"
+]
+},
+"755dbb08e124": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases104:e3",
+"strict": [
+"評価器が違う"
+]
+},
+"75659e113068": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z80",
+"strict": [
+"評価器が違う"
+]
+},
+"756ca78b792b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy12",
+"strict": [
+"評価器が違う"
+]
+},
+"756ffb7d8de8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd07"
+},
+"75729869c451": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_>",
+"strict": [
+"評価器が違う"
+]
+},
+"75c47e9586e5": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1053"
+},
+"761c3b7f39bd": {
+"id": "spec:R62:1061",
+"strict": [
+"評価器が違う"
+]
+},
+"7642774842a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac07",
+"strict": [
+"評価器が違う"
+]
+},
+"7693c10bebd5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf2",
+"strict": [
+"評価器が違う"
+]
+},
+"76d329766f7c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z45",
+"strict": [
+"評価器が違う"
+]
+},
+"76e9e1025bd1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il02",
+"strict": [
+"評価器が違う"
+]
+},
+"7710119a3046": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk07"
+},
+"7716d4f3a842": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x00",
+"strict": [
+"評価器が違う"
+]
+},
+"7739f3afcadc": {
+"id": "spec:R51:856",
+"strict": [
+"評価器が違う"
+]
+},
+"7747ded0b024": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k429",
+"strict": [
+"評価器が違う"
+]
+},
+"774f3c9c62af": {
+"id": "ring:cases80:c25",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"7761b5e5dcc4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_||_L"
+},
+"776a1fd1319e": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:949"
+},
+"7776c14a4b04": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:436"
+},
+"77aee94286a8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:938"
+},
+"77c921b794bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w13",
+"strict": [
+"評価器が違う"
+]
+},
+"77d3725784d6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k200",
+"strict": [
+"評価器が違う"
+]
+},
+"77dfb88605b6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq13"
+},
+"78313ed35300": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k631"
+},
+"788fb22668a6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1124"
+},
+"78a105555685": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pk3",
+"strict": [
+"評価器が違う"
+]
+},
+"78e6b84bde0f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy6",
+"strict": [
+"評価器が違う"
+]
+},
+"793694da9808": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c04"
+},
+"7938d64d9acb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k417",
+"strict": [
+"評価器が違う"
+]
+},
+"79435cef5559": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_/"
+},
+"796b0034d085": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases50:f01"
+},
+"796f8dae20b5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot3",
+"strict": [
+"評価器が違う"
+]
+},
+"79afa6f6deac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy75",
+"strict": [
+"評価器が違う"
+]
+},
+"79c226f6c709": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases59:c08"
+},
+"7a074dca24fb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv31"
+},
+"7a207d0f3936": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:428"
+},
+"7a2b1780873a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z48",
+"strict": [
+"評価器が違う"
+]
+},
+"7a3e407d214e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq10"
+},
+"7a429e4702e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k452",
+"strict": [
+"評価器が違う"
+]
+},
+"7a839c77b19a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z155",
+"strict": [
+"評価器が違う"
+]
+},
+"7a93f440f631": {
+"id": "ring:cases79:k493",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"7ae6276b4352": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k654"
+},
+"7aff0e61d547": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k359"
+},
+"7b2796bd3e99": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k597"
+},
+"7b2ffad9b2be": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:f12",
+"strict": [
+"評価器が違う"
+]
+},
+"7b84d90c07e6": {
+"id": "spec:R116:717",
+"strict": [
+"評価器が違う"
+]
+},
+"7bc8ea8d655c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y37",
+"strict": [
+"評価器が違う"
+]
+},
+"7bd7e979687f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq38",
+"strict": [
+"評価器が違う"
+]
+},
+"7c109bf10f89": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y40",
+"strict": [
+"評価器が違う"
+]
+},
+"7c34b7f1b028": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z78",
+"strict": [
+"評価器が違う"
+]
+},
+"7c7944eee145": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot9",
+"strict": [
+"評価器が違う"
+]
+},
+"7c8387335638": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R57:970"
+},
+"7cd76bd56ce4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k279",
+"strict": [
+"評価器が違う"
+]
+},
+"7d09815ac131": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_&&_L"
+},
+"7d09d448290c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt50",
+"strict": [
+"評価器が違う"
+]
+},
+"7d11e1e20f9b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82k1",
+"strict": [
+"評価器が違う"
+]
+},
+"7d204e9e93bb": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:890"
+},
+"7d22533f8d04": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r07"
+},
+"7d2ecf323175": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy89",
+"strict": [
+"評価器が違う"
+]
+},
+"7d391f8422ba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:g7",
+"strict": [
+"評価器が違う"
+]
+},
+"7db00db5909b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_||",
+"strict": [
+"評価器が違う"
+]
+},
+"7db61dfbc794": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k320",
+"strict": [
+"評価器が違う"
+]
+},
+"7dd208777366": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:425"
+},
+"7e28bcb05f2b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e72"
+},
+"7e58e74d7b13": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fu2"
+},
+"7e74466d682d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_*_L"
+},
+"7ea0e0c72ab2": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1057"
+},
+"7ee6a1c79ef4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases58:b08",
+"strict": [
+"評価器が違う"
+]
+},
+"7eea2c176586": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq18",
+"strict": [
+"評価器が違う"
+]
+},
+"7ef9b089e8a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z142",
+"strict": [
+"評価器が違う"
+]
+},
+"7f300a7fbf88": {
+"id": "ring:casesP1:uq12",
+"strict": [
+"評価器が違う"
+]
+},
+"7f4474a88e5c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le24",
+"strict": [
+"評価器が違う"
+]
+},
+"7f4538a03613": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k509"
+},
+"7f49eb6f3333": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq08"
+},
+"7f7c41895f6b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k662"
+},
+"7f88a3ad5aa6": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R49:940",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"7f9ebc5e74de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d44"
+},
+"80025ed3aa28": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq33",
+"strict": [
+"評価器が違う"
+]
+},
+"8032a460a312": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases42:d04",
+"strict": [
+"評価器が違う"
+]
+},
+"809eb6b5daed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w09",
+"strict": [
+"評価器が違う"
+]
+},
+"80a72ece14bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p1",
+"strict": [
+"評価器が違う"
+]
+},
+"80e7545941f5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq13",
+"strict": [
+"評価器が違う"
+]
+},
+"80fc708085a7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases104:e1",
+"strict": [
+"評価器が違う"
+]
+},
+"81110542e4b8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il07"
+},
+"813c4231eee0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R16:482"
+},
+"815bdfb03a56": {
+"id": "ring:cases98:d1",
+"strict": [
+"評価器が違う"
+]
+},
+"818b12c2a229": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84y2",
+"strict": [
+"評価器が違う"
+]
+},
+"81995815025b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot34",
+"strict": [
+"評価器が違う"
+]
+},
+"81ce8425bce0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c16"
+},
+"81d131fa2cb2": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R136:466"
+},
+"81d3afd44103": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:os12",
+"strict": [
+"評価器が違う"
+]
+},
+"8206d30ccdd3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw9",
+"strict": [
+"評価器が違う"
+]
+},
+"821fcb3405ad": {
+"default": [
+"根: コンパイラが評価器と違う"
+],
+"id": "spec:R62:1065",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"8254a724941b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k356"
+},
+"825ae50cfe7b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k229"
+},
+"82bea1e03656": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_+",
+"strict": [
+"評価器が違う"
+]
+},
+"831386b762e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_&&"
+},
+"83144df9ac78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp24"
+},
+"83398272cebe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases23:h06"
+},
+"836009322809": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m13"
+},
+"837518ce7ea7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases104:e12",
+"strict": [
+"評価器が違う"
+]
+},
+"8391a310a41e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:cc15",
+"strict": [
+"評価器が違う"
+]
+},
+"839da8e9fb1c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k280",
+"strict": [
+"評価器が違う"
+]
+},
+"83b4af22686c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z110",
+"strict": [
+"評価器が違う"
+]
+},
+"83de8bb859b1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tc06",
+"strict": [
+"評価器が違う"
+]
+},
+"83e2f1540e1a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri05",
+"strict": [
+"評価器が違う"
+]
+},
+"83f82d5ce139": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases61:f06"
+},
+"841d57101eb6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases49:m03"
+},
+"844efbdab293": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R27:817",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"846382133128": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac02",
+"strict": [
+"評価器が違う"
+]
+},
+"846b798a9dc9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq53"
+},
+"8498a2a6810f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot12",
+"strict": [
+"評価器が違う"
+]
+},
+"8499edf25864": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p20"
+},
+"84b3c5f3ce87": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g02",
+"strict": [
+"評価器が違う"
+]
+},
+"84d5f74c4a8a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases42:d05"
+},
+"85000494e5cb": {
+"default": [
+"根: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:c3",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"8564eb9bfd95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:eq4",
+"strict": [
+"評価器が違う"
+]
+},
+"85aeccc3331c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R121:384"
+},
+"85f05fab3e7e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k379"
+},
+"860be308be30": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c19"
+},
+"862ec5e9f893": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases64:m2",
+"strict": [
+"評価器が違う"
+]
+},
+"8646d24808bc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s03",
+"strict": [
+"評価器が違う"
+]
+},
+"8648af8ae048": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z88",
+"strict": [
+"評価器が違う"
+]
+},
+"86639c990700": {
+"id": "ring:casesP1:ng12",
+"strict": [
+"評価器が違う"
+]
+},
+"869ae82dc3df": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases99:k1",
+"strict": [
+"評価器が違う"
+]
+},
+"86b00c693ccd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:g5",
+"strict": [
+"評価器が違う"
+]
+},
+"871948ec0120": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq10"
+},
+"877c2dea1e53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c36"
+},
+"87a49efd7c77": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p13",
+"strict": [
+"評価器が違う"
+]
+},
+"87c7bee397a7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:r3",
+"strict": [
+"評価器が違う"
+]
+},
+"882ef896fe09": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k179"
+},
+"88300c98d467": {
+"id": "ring:casesP2:z60",
+"strict": [
+"評価器が違う"
+]
+},
+"8839bef7519e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w12",
+"strict": [
+"評価器が違う"
+]
+},
+"8844f278991b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq34",
+"strict": [
+"評価器が違う"
+]
+},
+"8890d378aec0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:756"
+},
+"88c6c82ed2aa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases106:r1"
+},
+"88edb65cc1e1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases106:n3"
+},
+"88fb88209fa6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy8",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"890004d55b0d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases22:o07",
+"strict": [
+"評価器が違う"
+]
+},
+"8937318754ba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k433",
+"strict": [
+"評価器が違う"
+]
+},
+"896d199d0b22": {
+"id": "ring:casesP1:nt03",
+"strict": [
+"評価器が違う"
+]
+},
+"898db8f6b0e9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il19",
+"strict": [
+"評価器が違う"
+]
+},
+"898ded96a6ad": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fh8",
+"strict": [
+"評価器が違う"
+]
+},
+"89cf2e3875bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k301",
+"strict": [
+"評価器が違う"
+]
+},
+"8a0ac7259888": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z90",
+"strict": [
+"評価器が違う"
+]
+},
+"8a6210b0558f": {
+"id": "ring:casesP1:nt05",
+"strict": [
+"評価器が違う"
+]
+},
+"8a83236b57a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd39",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"8ab1d167e92e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_*"
+},
+"8ab9a88f8f40": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k414",
+"strict": [
+"評価器が違う"
+]
+},
+"8ad1b913784b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k640"
+},
+"8ad83bfd2c51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps8",
+"strict": [
+"評価器が違う"
+]
+},
+"8afea6f94cb8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy91",
+"strict": [
+"評価器が違う"
+]
+},
+"8b375b0e4e18": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns4",
+"strict": [
+"評価器が違う"
+]
+},
+"8b5ea8513c11": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_||",
+"strict": [
+"評価器が違う"
+]
+},
+"8b6b7aecef36": {
+"id": "ring:cases92:s84w1",
+"strict": [
+"評価器が違う"
+]
+},
+"8b6bf5fd0ecd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_+"
+},
+"8b7ae0f192d1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r02"
+},
+"8b8683d00884": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases5:k05"
+},
+"8b9322b24193": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k221"
+},
+"8b9ff81ad0f0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa2",
+"strict": [
+"評価器が違う"
+]
+},
+"8b9ffe542e4d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v04"
+},
+"8ba74ceb5e17": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k446",
+"strict": [
+"評価器が違う"
+]
+},
+"8bc8f90b94f8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:742"
+},
+"8c1546b376e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases116:y1"
+},
+"8c5b9ab73d95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dr1"
+},
+"8cc207a365bc": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V7:111"
+},
+"8cc7d6ce9219": {
+"id": "ring:casesP2:z132",
+"strict": [
+"評価器が違う"
+]
+},
+"8cd21c505bf0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot14",
+"strict": [
+"評価器が違う"
+]
+},
+"8cdf316eefc5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases21:m08",
+"strict": [
+"評価器が違う"
+]
+},
+"8ceb6160d17a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R49:943"
+},
+"8d075aa41ee2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s10",
+"strict": [
+"評価器が違う"
+]
+},
+"8d70e2e7bebd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy74",
+"strict": [
+"評価器が違う"
+]
+},
+"8da40452b9cf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf24",
+"strict": [
+"評価器が違う"
+]
+},
+"8db2d9c70b66": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k377",
+"strict": [
+"評価器が違う"
+]
+},
+"8dcff9525087": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R95:801"
+},
+"8dee24ddcfb7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pk10",
+"strict": [
+"評価器が違う"
+]
+},
+"8dfdb1d2fe3d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:650"
+},
+"8e7737e9dcaf": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R100:906"
+},
+"8e7964d8f4e7": {
+"id": "ring:casesP1:bt17",
+"strict": [
+"評価器が違う"
+]
+},
+"8eed52513563": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k227",
+"strict": [
+"評価器が違う"
+]
+},
+"8f10faf4f06b": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1135"
+},
+"8f516740ed3d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases106:n9"
+},
+"8f948c072c62": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k556",
+"strict": [
+"評価器が違う"
+]
+},
+"8fb247f1af97": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv4"
+},
+"90027d1b6677": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g11",
+"strict": [
+"評価器が違う"
+]
+},
+"9015a9336d3a": {
+"default": [
+"signet: コンパイラが罠で止まる",
+"評価器が違う"
+],
+"id": "ring:casesP1:ot41",
+"strict": [
+"signet: コンパイラが罠で止まる",
+"評価器が違う"
+]
+},
+"9043852fb3bb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x06"
+},
+"906fe1f9a8ad": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:916"
+},
+"90bf468170a0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e30",
+"strict": [
+"評価器が違う"
+]
+},
+"90c890c5388d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq49"
+},
+"90e16fb3cb41": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:te04",
+"strict": [
+"評価器が違う"
+]
+},
+"90e79dcbfee2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps4",
+"strict": [
+"評価器が違う"
+]
+},
+"90f8493cfbe3": {
+"id": "ring:casesP1:oy14",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"913d15aa9e2d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq19",
+"strict": [
+"評価器が違う"
+]
+},
+"9157281adb8e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k241",
+"strict": [
+"評価器が違う"
+]
+},
+"916d8e0fc3f5": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R120:371",
+"strict": [
+"評価器が違う"
+]
+},
+"91a768e9711f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x23"
+},
+"91bf76702fb2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k354"
+},
+"91c90fe220b9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases66:o02"
+},
+"91d1a3273cfd": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:623"
+},
+"91f50c2712a6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw16",
+"strict": [
+"評価器が違う"
+]
+},
+"920e05e98f78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k705",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"923f7f419f4a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot30",
+"strict": [
+"評価器が違う"
+]
+},
+"926f9a63d2fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq06",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"92ae833dbd97": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il10",
+"strict": [
+"評価器が違う"
+]
+},
+"92d5ff29bc79": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases118:y11",
+"strict": [
+"評価器が違う"
+]
+},
+"92d81b0c889a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc05"
+},
+"92dd886a7c15": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq11"
+},
+"9311e6d3a22d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fv2"
+},
+"932be81956b9": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1121"
+},
+"93351424b795": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x03"
+},
+"937faaddd2bd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq40"
+},
+"939d4dbaee16": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z130",
+"strict": [
+"評価器が違う"
+]
+},
+"93cff3e7e043": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy8",
+"strict": [
+"評価器が違う"
+]
+},
+"93d706b0bfbc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri03",
+"strict": [
+"評価器が違う"
+]
+},
+"93dfd571b1de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac15",
+"strict": [
+"評価器が違う"
+]
+},
+"9419fe4745ac": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn97"
+},
+"9437365b0786": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_||_L",
+"strict": [
+"評価器が違う"
+]
+},
+"94a147bac938": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd10"
+},
+"94a8a9daf11d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h09"
+},
+"94f0eb6147bb": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1072"
+},
+"9512cfe35b86": {
+"id": "ring:casesP1:ow7",
+"strict": [
+"評価器が違う"
+]
+},
+"951ec2e51a53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases117:x8",
+"strict": [
+"評価器が違う"
+]
+},
+"9528bddd6dfb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z18",
+"strict": [
+"評価器が違う"
+]
+},
+"9560cdbeaf5c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf15",
+"strict": [
+"評価器が違う"
+]
+},
+"9564e9838cd5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc22"
+},
+"9566a641d773": {
+"id": "ring:casesP2:z133",
+"strict": [
+"評価器が違う"
+]
+},
+"958606c6d30b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w1",
+"strict": [
+"評価器が違う"
+]
+},
+"95908ca067d9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84w4",
+"strict": [
+"評価器が違う"
+]
+},
+"95940894e132": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt2",
+"strict": [
+"評価器が違う"
+]
+},
+"95a006fc44d1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R64:840"
+},
+"95e78b170111": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il14",
+"strict": [
+"評価器が違う"
+]
+},
+"95fc9740e9ef": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d43"
+},
+"95fe49b28f71": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sz1",
+"strict": [
+"評価器が違う"
+]
+},
+"962b05c3ee12": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot43",
+"strict": [
+"評価器が違う"
+]
+},
+"963a45552bc0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn10",
+"strict": [
+"評価器が違う"
+]
+},
+"9641769caa7a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases23:h03"
+},
+"9645fad44338": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w16",
+"strict": [
+"評価器が違う"
+]
+},
+"9651af673a70": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z154",
+"strict": [
+"評価器が違う"
+]
+},
+"96a0a5345956": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k218",
+"strict": [
+"評価器が違う"
+]
+},
+"96a1811f016a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k409",
+"strict": [
+"評価器が違う"
+]
+},
+"96ba316c15f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z74",
+"strict": [
+"評価器が違う"
+]
+},
+"96c1b9a1afe2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m07"
+},
+"96cddb8b1dee": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k319",
+"strict": [
+"評価器が違う"
+]
+},
+"96e5a0b05d0a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e05",
+"strict": [
+"評価器が違う"
+]
+},
+"971935a4bdfc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k652"
+},
+"9728cc0c5398": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w9",
+"strict": [
+"評価器が違う"
+]
+},
+"9736fad98d7a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_!="
+},
+"9745af352190": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le17",
+"strict": [
+"評価器が違う"
+]
+},
+"97506274a874": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k391",
+"strict": [
+"評価器が違う"
+]
+},
+"975b7e0a40dc": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:917"
+},
+"975d17156984": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases23:h04"
+},
+"978cfd5f04cf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn30",
+"strict": [
+"評価器が違う"
+]
+},
+"97f3a64f147c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:te06",
+"strict": [
+"評価器が違う"
+]
+},
+"980ba1e19be9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm30"
+},
+"9867f52d34fb": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R47:358"
+},
+"98a5873d0f8c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb100"
+},
+"98ed267e1e4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85b1",
+"strict": [
+"評価器が違う"
+]
+},
+"9900f69555b3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy13",
+"strict": [
+"評価器が違う"
+]
+},
+"990a8308248f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_/"
+},
+"990f9336435c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:956"
+},
+"9924f45d6e04": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rq6"
+},
+"99346ce965ca": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot13",
+"strict": [
+"評価器が違う"
+]
+},
+"995d233729d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lf02",
+"strict": [
+"評価器が違う"
+]
+},
+"99810185f8bf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g16",
+"strict": [
+"評価器が違う"
+]
+},
+"999924142719": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases112:v3",
+"strict": [
+"評価器が違う"
+]
+},
+"99ca91c72433": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm14",
+"strict": [
+"評価器が違う"
+]
+},
+"99f13f703b21": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:741"
+},
+"9a00775c9e47": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dq07"
+},
+"9a0fd1e1cd78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k598"
+},
+"9a141a4aa790": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot4",
+"strict": [
+"評価器が違う"
+]
+},
+"9a7f0ff9cae7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pm06",
+"strict": [
+"評価器が違う"
+]
+},
+"9a8a7e037f25": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e65"
+},
+"9ab16438101f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pr2"
+},
+"9ab5ba802435": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq01",
+"strict": [
+"評価器が違う"
+]
+},
+"9afda9ab2012": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_%",
+"strict": [
+"評価器が違う"
+]
+},
+"9b5598fa8fc8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R95:806"
+},
+"9b5726cbe9e9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k217",
+"strict": [
+"評価器が違う"
+]
+},
+"9b5c3563c0f3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k210",
+"strict": [
+"評価器が違う"
+]
+},
+"9c0f97327496": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:cases116:y4",
+"strict": [
+"根のコンパイラ: 壊れ"
+]
+},
+"9c770d9be2ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps3",
+"strict": [
+"評価器が違う"
+]
+},
+"9cabc6fb6a67": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n07"
+},
+"9cbcddba3414": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k505"
+},
+"9cd39d3cbe93": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns3",
+"strict": [
+"評価器が違う"
+]
+},
+"9cd6803bf3fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e44"
+},
+"9cde6ad348c1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k539"
+},
+"9ce6203c3729": {
+"id": "ring:cases98:d3",
+"strict": [
+"評価器が違う"
+]
+},
+"9d5773a03f51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w18",
+"strict": [
+"評価器が違う"
+]
+},
+"9d808f5cf55a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d14"
+},
+"9da3aa2073b3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm19",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"9dbc67d2caa5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k670"
+},
+"9dd8fa076ce9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk06",
+"strict": [
+"評価器が違う"
+]
+},
+"9e13f7c5d311": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w03",
+"strict": [
+"評価器が違う"
+]
+},
+"9e81ec98d56f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw5",
+"strict": [
+"評価器が違う"
+]
+},
+"9ec385c6a56f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R139:1287"
+},
+"9ee3f273989e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il09",
+"strict": [
+"評価器が違う"
+]
+},
+"9f0a65b40dd1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h12"
+},
+"9f47c60f025d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw8",
+"strict": [
+"評価器が違う"
+]
+},
+"9f83de7c0ee6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:649"
+},
+"9f8ce2379adf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:si8"
+},
+"9fcc71274f22": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ng4"
+},
+"9ff09167805a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn28",
+"strict": [
+"評価器が違う"
+]
+},
+"a00b64ccf8fb": {
+"id": "ring:casesP1:ng16",
+"strict": [
+"評価器が違う"
+]
+},
+"a00de39b604b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k708",
+"strict": [
+"評価器が違う"
+]
+},
+"a00ed0c6da59": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k639"
+},
+"a01fb938e9e5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc15"
+},
+"a028029f2ab1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases63:k01"
+},
+"a046bdc21d48": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d40",
+"strict": [
+"評価器が違う"
+]
+},
+"a0b7c0d4a623": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tf26"
+},
+"a0cf1125cf81": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases97:g3"
+},
+"a0dd478443c3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82g2",
+"strict": [
+"評価器が違う"
+]
+},
+"a0e0b60c29f9": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:922"
+},
+"a0e420f9fc62": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_;;",
+"strict": [
+"評価器が違う"
+]
+},
+"a0fb16666311": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z73",
+"strict": [
+"評価器が違う"
+]
+},
+"a0ff46f57de8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k444",
+"strict": [
+"評価器が違う"
+]
+},
+"a105a05b7861": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h17"
+},
+"a1146b56508c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:y1",
+"strict": [
+"評価器が違う"
+]
+},
+"a139ded0be13": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases106:n5"
+},
+"a19774de0083": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:750",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"a1a934e35341": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_-_L"
+},
+"a1b455ac4661": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k366",
+"strict": [
+"評価器が違う"
+]
+},
+"a1c7b3c3f097": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d08"
+},
+"a1ea476116a7": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R74:537"
+},
+"a1ec41a80f11": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc11"
+},
+"a1f627b8a1cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases102:q4",
+"strict": [
+"評価器が違う"
+]
+},
+"a2073687cc18": {
+"id": "ring:casesP2:z53",
+"strict": [
+"評価器が違う"
+]
+},
+"a2096a06cb53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psb2",
+"strict": [
+"評価器が違う"
+]
+},
+"a20cee282ed2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf1",
+"strict": [
+"評価器が違う"
+]
+},
+"a2195ee06319": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w04",
+"strict": [
+"評価器が違う"
+]
+},
+"a239e2946ada": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf5",
+"strict": [
+"評価器が違う"
+]
+},
+"a23d370d7d00": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R136:472"
+},
+"a2498af59878": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn68",
+"strict": [
+"評価器が違う"
+]
+},
+"a259dfc8e713": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases105:a10",
+"strict": [
+"評価器が違う"
+]
+},
+"a26dfc48fc27": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w02"
+},
+"a29940019cc6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_-"
+},
+"a29e3d014c9a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k350"
+},
+"a2db68a4ded9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases21:m07",
+"strict": [
+"評価器が違う"
+]
+},
+"a3423b354e67": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sb02",
+"strict": [
+"評価器が違う"
+]
+},
+"a373a1646e09": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases62:g05",
+"strict": [
+"評価器が違う"
+]
+},
+"a38e49ba5302": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm12",
+"strict": [
+"評価器が違う"
+]
+},
+"a398b57accf4": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:887",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"a399183bd249": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sw12",
+"strict": [
+"評価器が違う"
+]
+},
+"a39e23ef5585": {
+"id": "spec:R81:452",
+"strict": [
+"評価器が違う"
+]
+},
+"a3a1c2b4afde": {
+"id": "ring:casesP1:pf28",
+"strict": [
+"評価器が違う"
+]
+},
+"a3b1494c8e3e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls01",
+"strict": [
+"評価器が違う"
+]
+},
+"a3d4a3bbea6f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq03",
+"strict": [
+"評価器が違う"
+]
+},
+"a420170c9e5a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R98:1146"
+},
+"a445536a02eb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k615",
+"strict": [
+"評価器が違う"
+]
+},
+"a4a88fcf9c66": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R56:960"
+},
+"a4becd7e6c78": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases68:u03",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"a4cc6c41af31": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k274",
+"strict": [
+"評価器が違う"
+]
+},
+"a4ddf9e6128d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c04",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"a538a41f55de": {
+"id": "ring:cases47:p06",
+"strict": [
+"評価器が違う"
+]
+},
+"a546df52a5fb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w07",
+"strict": [
+"評価器が違う"
+]
+},
+"a598cb461908": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R59:982"
+},
+"a5a1d4f70fe3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pz05",
+"strict": [
+"評価器が違う"
+]
+},
+"a5f0db1788b4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n05"
+},
+"a5f4ede760c1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_;;_L",
+"strict": [
+"評価器が違う"
+]
+},
+"a608ba4c3fbc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k416",
+"strict": [
+"評価器が違う"
+]
+},
+"a6286f975dfe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x04"
+},
+"a629b36bfe4a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w2",
+"strict": [
+"評価器が違う"
+]
+},
+"a635c227c9a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p03",
+"strict": [
+"評価器が違う"
+]
+},
+"a63960491c6c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases94:m9"
+},
+"a63f526b33ae": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd8",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"a66e4a362be3": {
+"id": "ring:cases74:AI_*_L",
+"strict": [
+"評価器が違う"
+]
+},
+"a683cb0785f9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fw30"
+},
+"a69a22afd565": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases60:e06",
+"strict": [
+"評価器が違う"
+]
+},
+"a721bcecd9c6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx26"
+},
+"a74b494c605d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z32",
+"strict": [
+"評価器が違う"
+]
+},
+"a74fa1910c06": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot2",
+"strict": [
+"評価器が違う"
+]
+},
+"a757d6d3508d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm20"
+},
+"a76b9704b291": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq14",
+"strict": [
+"評価器が違う"
+]
+},
+"a78829f52722": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k345",
+"strict": [
+"評価器が違う"
+]
+},
+"a79c0abe70f9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z10",
+"strict": [
+"評価器が違う"
+]
+},
+"a7a4f62ca039": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z153",
+"strict": [
+"評価器が違う"
+]
+},
+"a8231ebc7325": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn77"
+},
+"a840e1b313fc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pu5"
+},
+"a86839213f50": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z3",
+"strict": [
+"評価器が違う"
+]
+},
+"a8b12c515727": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v5",
+"strict": [
+"評価器が違う"
+]
+},
+"a8e23bc14a5f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy88",
+"strict": [
+"評価器が違う"
+]
+},
+"a913e916535a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot27",
+"strict": [
+"評価器が違う"
+]
+},
+"a936a23aacef": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g04",
+"strict": [
+"評価器が違う"
+]
+},
+"a94cef35fb3b": {
+"id": "spec:R26:432",
+"strict": [
+"評価器が違う"
+]
+},
+"a95166f53a33": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1048",
+"strict": [
+"評価器が違う"
+]
+},
+"a95bd7b6d996": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases57:a02",
+"strict": [
+"評価器が違う"
+]
+},
+"a98c96c16870": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85c3",
+"strict": [
+"評価器が違う"
+]
+},
+"a9d9e1fcbe66": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases49:m02"
+},
+"a9e517a0d609": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w14",
+"strict": [
+"評価器が違う"
+]
+},
+"a9eb864edc66": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases10:r12"
+},
+"aa09fc88ad16": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k490",
+"strict": [
+"根: コンパイラが罠で止まる",
+"評価器が違う"
+]
+},
+"aa24a0b556e6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf3",
+"strict": [
+"評価器が違う"
+]
+},
+"aa38700bf740": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac10",
+"strict": [
+"評価器が違う"
+]
+},
+"aa890fc8fafb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq10"
+},
+"aa9058e94705": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf25",
+"strict": [
+"評価器が違う"
+]
+},
+"aab924faf136": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv24"
+},
+"ab0fcaae55b7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m05"
+},
+"ab14ed2d7a18": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k170",
+"strict": [
+"評価器が違う"
+]
+},
+"ab2c9747dd4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:f01"
+},
+"abad5f9ae542": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v3",
+"strict": [
+"評価器が違う"
+]
+},
+"abc48652f2d2": {
+"id": "ring:casesP1:ng1",
+"strict": [
+"評価器が違う"
+]
+},
+"abcb0d45a881": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac13",
+"strict": [
+"評価器が違う"
+]
+},
+"abcc7821216a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dw12",
+"strict": [
+"評価器が違う"
+]
+},
+"abfc38240e38": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq41",
+"strict": [
+"評価器が違う"
+]
+},
+"ac14343671c7": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R26:431",
+"strict": [
+"signet: コンパイラが評価器と違う",
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"ac5015199054": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p07",
+"strict": [
+"評価器が違う"
+]
+},
+"ac5963507d88": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq23",
+"strict": [
+"評価器が違う"
+]
+},
+"ac66e2b3523a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_-_L",
+"strict": [
+"評価器が違う"
+]
+},
+"ac748ff01006": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases88:h14",
+"strict": [
+"評価器が違う"
+]
+},
+"aca9d62b84ef": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy77",
+"strict": [
+"評価器が違う"
+]
+},
+"acb9753e96a7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q15"
+},
+"acc176a90ac5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases88:h17"
+},
+"ad342101d2e7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_&&_L",
+"strict": [
+"評価器が違う"
+]
+},
+"ad355bc747b6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases37:y02",
+"strict": [
+"評価器が違う"
+]
+},
+"ad375f961c24": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w01"
+},
+"ad5d49a305dc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il20",
+"strict": [
+"評価器が違う"
+]
+},
+"ad71c2f42bc8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hd31",
+"strict": [
+"評価器が違う"
+]
+},
+"adb4d96d66d1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy29",
+"strict": [
+"評価器が違う"
+]
+},
+"adfc4c60e2d1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf27",
+"strict": [
+"評価器が違う"
+]
+},
+"ae12033fb90b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:c6",
+"strict": [
+"評価器が違う"
+]
+},
+"ae54964b83fb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k453",
+"strict": [
+"評価器が違う"
+]
+},
+"ae6c9178dbc1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x34"
+},
+"ae944469e5f8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k361"
+},
+"aeacd00056cb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases18:z03",
+"strict": [
+"評価器が違う"
+]
+},
+"aeb364cc69ce": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases61:f05"
+},
+"aebde55b973d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h01"
+},
+"aefa9a2931dc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq43"
+},
+"af02d0a77b4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot26",
+"strict": [
+"評価器が違う"
+]
+},
+"af0d0f7d3d41": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_>>_L"
+},
+"af151feac345": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w05",
+"strict": [
+"評価器が違う"
+]
+},
+"af516e8fc19d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vh2"
+},
+"af6e7fd0a002": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R126:553"
+},
+"afaa860b7dd6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sb03",
+"strict": [
+"評価器が違う"
+]
+},
+"afcecbffe67c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V4:60"
+},
+"afd9669f16ca": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1091"
+},
+"afe0903bfccc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases109:w5"
+},
+"aff3d1f45c45": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps2",
+"strict": [
+"評価器が違う"
+]
+},
+"b0136cf753b0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq09"
+},
+"b04202d8ca36": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns2",
+"strict": [
+"評価器が違う"
+]
+},
+"b04acf957369": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri07",
+"strict": [
+"評価器が違う"
+]
+},
+"b0632ba1965e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:g10",
+"strict": [
+"評価器が違う"
+]
+},
+"b067ec8980f6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1107"
+},
+"b072f10f302d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk02",
+"strict": [
+"評価器が違う"
+]
+},
+"b078d752a401": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R124:732"
+},
+"b08c5e847c7a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt67",
+"strict": [
+"評価器が違う"
+]
+},
+"b08e68d8a905": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_-",
+"strict": [
+"評価器が違う"
+]
+},
+"b0acc64554ec": {
+"id": "ring:cases79:k488",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"b0f7110b0641": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv3"
+},
+"b0fd6aa40c55": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:893"
+},
+"b11846970540": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k327"
+},
+"b11c0638a918": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w06"
+},
+"b165d8378d75": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw11",
+"strict": [
+"評価器が違う"
+]
+},
+"b19cd9e8c158": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_&&",
+"strict": [
+"評価器が違う"
+]
+},
+"b1a6574e9a92": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83p2"
+},
+"b1f858314414": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:te03",
+"strict": [
+"評価器が違う"
+]
+},
+"b24aba611e0b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:f21",
+"strict": [
+"評価器が違う"
+]
+},
+"b287440fb5aa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ss2"
+},
+"b2bd3d553509": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy2",
+"strict": [
+"評価器が違う"
+]
+},
+"b2e733abf460": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R31:768"
+},
+"b2ea725a9171": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw2",
+"strict": [
+"評価器が違う"
+]
+},
+"b2f4659059c1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sv3"
+},
+"b3003549708f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns5",
+"strict": [
+"評価器が違う"
+]
+},
+"b3018315bbd8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V12:232"
+},
+"b304e4e2df54": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases76:x48"
+},
+"b35b90bb308f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R27:825",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"b368535ea540": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R107:725"
+},
+"b3a2ddb384a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_!=_L"
+},
+"b3adf49cf5ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v1",
+"strict": [
+"評価器が違う"
+]
+},
+"b3d1e23be09e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w10",
+"strict": [
+"評価器が違う"
+]
+},
+"b3f934e32cf2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases105:a4",
+"strict": [
+"評価器が違う"
+]
+},
+"b3fa4aebd4f3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm29"
+},
+"b40ca891fbca": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:621"
+},
+"b41f9cd24636": {
+"id": "ring:casesP2:z49",
+"strict": [
+"評価器が違う"
+]
+},
+"b457d84f195c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R102:998"
+},
+"b45c9feb69fe": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z120",
+"strict": [
+"評価器が違う"
+]
+},
+"b4732ed248a8": {
+"id": "ring:casesP1:bt9",
+"strict": [
+"評価器が違う"
+]
+},
+"b4c92d343038": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy34",
+"strict": [
+"評価器が違う"
+]
+},
+"b4db9847928d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w01",
+"strict": [
+"評価器が違う"
+]
+},
+"b4dce7b2640a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e02"
+},
+"b51c052a7008": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx36",
+"strict": [
+"評価器が違う"
+]
+},
+"b53eafd93eb4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps5",
+"strict": [
+"評価器が違う"
+]
+},
+"b54e5d7ef04f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac04",
+"strict": [
+"評価器が違う"
+]
+},
+"b55470c00cab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_+_L",
+"strict": [
+"評価器が違う"
+]
+},
+"b55e64d47282": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:889"
+},
+"b5807c617535": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il22",
+"strict": [
+"評価器が違う"
+]
+},
+"b5a6ababdf96": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x01"
+},
+"b5e9c7d84df9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k668"
+},
+"b61c19beaa1e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac05",
+"strict": [
+"評価器が違う"
+]
+},
+"b61e4581e75b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fh4",
+"strict": [
+"評価器が違う"
+]
+},
+"b62ec45a93ff": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R16:485"
+},
+"b690cef996d9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_||_L",
+"strict": [
+"評価器が違う"
+]
+},
+"b6b67a53b70c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy71"
+},
+"b7060b23a8e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq09"
+},
+"b70dfddc4ab3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq35",
+"strict": [
+"評価器が違う"
+]
+},
+"b732d32ede1e": {
+"id": "ring:cases74:x10",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"b747a4ad7ef7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il03",
+"strict": [
+"評価器が違う"
+]
+},
+"b749a4818d41": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:eq6",
+"strict": [
+"評価器が違う"
+]
+},
+"b74fea958c9c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k424",
+"strict": [
+"評価器が違う"
+]
+},
+"b75402419881": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k628"
+},
+"b756d83771bd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp07"
+},
+"b78de00d7291": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k226",
+"strict": [
+"評価器が違う"
+]
+},
+"b7d371f741d8": {
+"id": "ring:cases98:c12",
+"strict": [
+"評価器が違う"
+]
+},
+"b8082575eb0c": {
+"id": "ring:casesP1:ng13",
+"strict": [
+"評価器が違う"
+]
+},
+"b83487ae6121": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m04"
+},
+"b86e72996a11": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:g12",
+"strict": [
+"評価器が違う"
+]
+},
+"b879a36a05be": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82c1",
+"strict": [
+"評価器が違う"
+]
+},
+"b881c51609ff": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R79:867"
+},
+"b8a56e68ddd1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:754"
+},
+"b8d22f0ac6e9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d28"
+},
+"b8fa4f105ff4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e23",
+"strict": [
+"評価器が違う"
+]
+},
+"b93220768e2e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq03",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"b95187269c1f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:430"
+},
+"b9b4657cd372": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:eq2",
+"strict": [
+"評価器が違う"
+]
+},
+"b9b542da7db5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases22:o06",
+"strict": [
+"評価器が違う"
+]
+},
+"b9c186086d72": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x12",
+"strict": [
+"評価器が違う"
+]
+},
+"b9c735d6dcb8": {
+"default": [
+"根: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:fw26",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"ba2b9b03ea52": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:624"
+},
+"ba63afff59c8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq8"
+},
+"baa0cf10d594": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq5"
+},
+"bab38270b453": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb22"
+},
+"bab75c7f92d1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g14",
+"strict": [
+"評価器が違う"
+]
+},
+"baba42d6919b": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:918"
+},
+"bacaf5887c80": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_%",
+"strict": [
+"評価器が違う"
+]
+},
+"bb03e596b0e0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1058",
+"strict": [
+"評価器が違う"
+]
+},
+"bb205877dc72": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k237",
+"strict": [
+"評価器が違う"
+]
+},
+"bb4645541e75": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k235",
+"strict": [
+"評価器が違う"
+]
+},
+"bb53274357e2": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R87:700"
+},
+"bb7c1730cdf6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z68",
+"strict": [
+"評価器が違う"
+]
+},
+"bc31e7962bf7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx35",
+"strict": [
+"評価器が違う"
+]
+},
+"bc51993a9662": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s04"
+},
+"bc53d8350e0e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_<_L"
+},
+"bc7d2a4de583": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R102:1002"
+},
+"bced11033441": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82k2",
+"strict": [
+"評価器が違う"
+]
+},
+"bd1d6fcc620b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v2",
+"strict": [
+"評価器が違う"
+]
+},
+"bd50b6dfcc3a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq6"
+},
+"bd6a8dc53aae": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R128:1217"
+},
+"bd8d51a30747": {
+"id": "spec:R133:1299",
+"strict": [
+"評価器が違う"
+]
+},
+"bda391cb3e95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e86",
+"strict": [
+"評価器が違う"
+]
+},
+"bdc9094fd0da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82m2",
+"strict": [
+"評価器が違う"
+]
+},
+"be3a489aaa0b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z72",
+"strict": [
+"評価器が違う"
+]
+},
+"be6578d4767c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1060",
+"strict": [
+"評価器が違う"
+]
+},
+"be6b3385ae16": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ac03",
+"strict": [
+"評価器が違う"
+]
+},
+"be7d4518fc64": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k247",
+"strict": [
+"評価器が違う"
+]
+},
+"be98e0425531": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases2:d07"
+},
+"beb79602919e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq07"
+},
+"bef349ebef25": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k508"
+},
+"bf39c463bfb8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pu3"
+},
+"bf4aa27a0f78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g13",
+"strict": [
+"評価器が違う"
+]
+},
+"bf57c9bc569c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z20",
+"strict": [
+"評価器が違う"
+]
+},
+"bf5f14a30454": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il04",
+"strict": [
+"評価器が違う"
+]
+},
+"bf617f1e995b": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:888",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"bfa7639eb0d3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e77"
+},
+"bfb1465b55c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z148",
+"strict": [
+"評価器が違う"
+]
+},
+"c01aed450b6e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases118:y26",
+"strict": [
+"評価器が違う"
+]
+},
+"c026caba0dbf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pw12",
+"strict": [
+"評価器が違う"
+]
+},
+"c03f89702ed1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bq10",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"c05b85c19578": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lz01"
+},
+"c06df27d32d0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k448",
+"strict": [
+"評価器が違う"
+]
+},
+"c107dc0f4de0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k181"
+},
+"c109ad5bea2e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt23",
+"strict": [
+"評価器が違う"
+]
+},
+"c10bf194b702": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases39:a03",
+"strict": [
+"評価器が違う"
+]
+},
+"c1900834ed1d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:va16"
+},
+"c1c773a89a5b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d45"
+},
+"c1e474c24205": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases86:s8",
+"strict": [
+"評価器が違う"
+]
+},
+"c1f51ac18bb4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z102",
+"strict": [
+"評価器が違う"
+]
+},
+"c21a35a52219": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k318"
+},
+"c2831f7ccf8f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot11",
+"strict": [
+"評価器が違う"
+]
+},
+"c2a1cfbbdf29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases102:q3",
+"strict": [
+"評価器が違う"
+]
+},
+"c2d4b44e0637": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ou4",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"c2e0183a2e6a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fz16",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"c2e9020af4cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oi3"
+},
+"c2f077a453dc": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:638"
+},
+"c31be6ed4197": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_||_L"
+},
+"c326b66d26a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn79",
+"strict": [
+"評価器が違う"
+]
+},
+"c33ec974f470": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:ou5",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"c360acf53227": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R137:651"
+},
+"c3688ecfd660": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k249",
+"strict": [
+"評価器が違う"
+]
+},
+"c36e5f399c25": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lz05"
+},
+"c39b9d0f1a82": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k357"
+},
+"c3bc3415ab95": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp06"
+},
+"c3d1d47400cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n06"
+},
+"c3f4152078ad": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq32"
+},
+"c46274d60ead": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps13",
+"strict": [
+"評価器が違う"
+]
+},
+"c4ef8840c02c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il06",
+"strict": [
+"評価器が違う"
+]
+},
+"c52edc9911ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd14"
+},
+"c536b03e654e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases58:b01",
+"strict": [
+"評価器が違う"
+]
+},
+"c56f1a681899": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot28",
+"strict": [
+"評価器が違う"
+]
+},
+"c571d040b7b9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:z3",
+"strict": [
+"評価器が違う"
+]
+},
+"c5753f3dee71": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k290",
+"strict": [
+"評価器が違う"
+]
+},
+"c590f4e5fe2b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq33"
+},
+"c5920b51d708": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psb3",
+"strict": [
+"評価器が違う"
+]
+},
+"c5ebb34ee957": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vd38"
+},
+"c5ebcaec7438": {
+"id": "ring:casesP1:bt14",
+"strict": [
+"評価器が違う"
+]
+},
+"c6122bf4141f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z112",
+"strict": [
+"評価器が違う"
+]
+},
+"c64a8aab08c8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k400"
+},
+"c692369c1bb4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:v2",
+"strict": [
+"評価器が違う"
+]
+},
+"c6a4f9ed8e47": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R52:686"
+},
+"c6df653f4753": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w03"
+},
+"c71e9303a8fc": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:gq03",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"c72b3e37552f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:746"
+},
+"c7464222af86": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e34"
+},
+"c7561ab9f0f3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l05"
+},
+"c772f77fb7d6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k232",
+"strict": [
+"評価器が違う"
+]
+},
+"c78002352219": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot31",
+"strict": [
+"評価器が違う"
+]
+},
+"c79a89081dec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il12"
+},
+"c7a9b3dad570": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y39",
+"strict": [
+"評価器が違う"
+]
+},
+"c7dcabbfd68b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn47",
+"strict": [
+"評価器が違う"
+]
+},
+"c80f5a1c08df": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k222"
+},
+"c83d8d7ff48d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_>>"
+},
+"c843afffb061": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq34"
+},
+"c867718bbeed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk04",
+"strict": [
+"評価器が違う"
+]
+},
+"c875034cb756": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x08"
+},
+"c8959be162f7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l06",
+"strict": [
+"評価器が違う"
+]
+},
+"c8c49d094566": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases65:n05",
+"strict": [
+"評価器が違う"
+]
+},
+"c8c88ea982ad": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R83:565",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"c90f1826351b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases70:w08",
+"strict": [
+"評価器が違う"
+]
+},
+"c94a4445c333": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases60:e07",
+"strict": [
+"評価器が違う"
+]
+},
+"c96b0d7b5b5d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_/_L"
+},
+"c984155cb8cd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z128",
+"strict": [
+"評価器が違う"
+]
+},
+"c9b066cf4f00": {
+"id": "ring:cases74:AI_*",
+"strict": [
+"評価器が違う"
+]
+},
+"c9ba9fb0f793": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc12"
+},
+"c9c2cb61f7b2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:so12",
+"strict": [
+"評価器が違う"
+]
+},
+"c9cf3c4b7e22": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq37"
+},
+"ca00089727cc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k602",
+"strict": [
+"評価器が違う"
+]
+},
+"ca325a362ef2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pc10",
+"strict": [
+"評価器が違う"
+]
+},
+"ca5fae526ea0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:si9"
+},
+"caa6895e6d1e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sz3",
+"strict": [
+"評価器が違う"
+]
+},
+"cac45ef77037": {
+"id": "ring:casesP2:z54",
+"strict": [
+"評価器が違う"
+]
+},
+"cb00763f257a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z152",
+"strict": [
+"評価器が違う"
+]
+},
+"cb16eac609f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g19"
+},
+"cb2f6ced8ee4": {
+"id": "ring:cases74:x06",
+"strict": [
+"評価器が違う"
+]
+},
+"cb388dcceb8f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e41",
+"strict": [
+"評価器が違う"
+]
+},
+"cb39906b1565": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s06"
+},
+"cb86922ab747": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pv8",
+"strict": [
+"評価器が違う"
+]
+},
+"cb875ca9c19d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:v6",
+"strict": [
+"評価器が違う"
+]
+},
+"cc11df590fb1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:V7:110"
+},
+"cc3776c82112": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s3",
+"strict": [
+"評価器が違う"
+]
+},
+"cc4b77d7e0f2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z40",
+"strict": [
+"評価器が違う"
+]
+},
+"ccbb24239078": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k169",
+"strict": [
+"評価器が違う"
+]
+},
+"cd320d65e077": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps15",
+"strict": [
+"評価器が違う"
+]
+},
+"cd3786c87f3d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h11"
+},
+"cd4240f028f3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k679"
+},
+"cd4a48a143c5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p21"
+},
+"cd6b179e376b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ns8",
+"strict": [
+"評価器が違う"
+]
+},
+"cd78d85568eb": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R112:595"
+},
+"cd8327746285": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k347"
+},
+"cd8f1b7b3498": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:g4",
+"strict": [
+"評価器が違う"
+]
+},
+"cdd1e8f735ec": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v09"
+},
+"ce28936b1c71": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p02",
+"strict": [
+"評価器が違う"
+]
+},
+"ce3096addba0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_>"
+},
+"ce4494373e10": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k173",
+"strict": [
+"評価器が違う"
+]
+},
+"ce63842b40b5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oq13"
+},
+"ce718fd0176e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g12",
+"strict": [
+"評価器が違う"
+]
+},
+"ce8fa9a2412a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z118",
+"strict": [
+"評価器が違う"
+]
+},
+"cea0087a3fbc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:y3",
+"strict": [
+"評価器が違う"
+]
+},
+"ceaf5bb0ecf7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn88",
+"strict": [
+"評価器が違う"
+]
+},
+"ceb75c101cee": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:va17",
+"strict": [
+"評価器が違う"
+]
+},
+"cf2d9ceb018d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ln04",
+"strict": [
+"評価器が違う"
+]
+},
+"cf8428986635": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83p4"
+},
+"cf8cb6a8de5a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm9",
+"strict": [
+"評価器が違う"
+]
+},
+"cfb5686ceeb7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases78:v01"
+},
+"cfbe63cc786d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il16",
+"strict": [
+"評価器が違う"
+]
+},
+"cfdbfc3d9716": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases9:q03"
+},
+"cfe56c815e1d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R125:753"
+},
+"cfef20e85e2c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k680"
+},
+"d00142467226": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn11",
+"strict": [
+"評価器が違う"
+]
+},
+"d00d22e74a7c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e91",
+"strict": [
+"評価器が違う"
+]
+},
+"d01d95f5598a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt1",
+"strict": [
+"評価器が違う"
+]
+},
+"d0acc88497bb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z114",
+"strict": [
+"評価器が違う"
+]
+},
+"d0f80230efbd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dr3"
+},
+"d1002fae28d7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases58:b05",
+"strict": [
+"評価器が違う"
+]
+},
+"d10e1be89b6d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases64:m5",
+"strict": [
+"評価器が違う"
+]
+},
+"d10f0977fb12": {
+"id": "ring:casesP2:z55",
+"strict": [
+"評価器が違う"
+]
+},
+"d1271bbbacba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases29:g07",
+"strict": [
+"評価器が違う"
+]
+},
+"d1529813a578": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AAneg_+_L",
+"strict": [
+"評価器が違う"
+]
+},
+"d1eeae4e6f63": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tc01",
+"strict": [
+"評価器が違う"
+]
+},
+"d20ae78a2e71": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pr4",
+"strict": [
+"評価器が違う"
+]
+},
+"d2459e91707b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm28",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"d2829dbe6d26": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases59:c06",
+"strict": [
+"評価器が違う"
+]
+},
+"d295e3249062": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_+_L"
+},
+"d2b630801047": {
+"id": "spec:R24:397",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"d2e24971aa22": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k540"
+},
+"d3366a688f49": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z35",
+"strict": [
+"評価器が違う"
+]
+},
+"d3a6ac26ef1b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn49",
+"strict": [
+"評価器が違う"
+]
+},
+"d3acb98a71a8": {
+"id": "ring:cases79:k657",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"d438cb75f1c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq30",
+"strict": [
+"評価器が違う"
+]
+},
+"d44d040994c5": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R62:1109",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"d48bc064cb2f": {
+"id": "ring:casesP1:oy10",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"d4cc2b767e3f": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R79:868"
+},
+"d4d8f201e93a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases42:d06"
+},
+"d54983383d69": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R138:1158"
+},
+"d5af555f7b26": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases3:e09"
+},
+"d5f1961345d0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb24",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"d6515a296178": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:xq09",
+"strict": [
+"評価器が違う"
+]
+},
+"d6804f340945": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w8",
+"strict": [
+"評価器が違う"
+]
+},
+"d68a8754bf71": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc12"
+},
+"d6a8f6479586": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases36:w06"
+},
+"d6aff019450c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt3",
+"strict": [
+"評価器が違う"
+]
+},
+"d72a4dcf8099": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z62",
+"strict": [
+"評価器が違う"
+]
+},
+"d748a51791f1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e81",
+"strict": [
+"評価器が違う"
+]
+},
+"d786d80f75e1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R78:1014"
+},
+"d794f51678c8": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1063",
+"strict": [
+"評価器が違う"
+]
+},
+"d795408e6b5c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e83",
+"strict": [
+"評価器が違う"
+]
+},
+"d7b9d5b3c23f": {
+"id": "ring:cases2:d11",
+"strict": [
+"根のコンパイラ: 壊れ",
+"評価器が違う"
+]
+},
+"d7fea6d1ab29": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82g3",
+"strict": [
+"評価器が違う"
+]
+},
+"d84c2b9f8028": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R118:365",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"d86807ffdb56": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e04",
+"strict": [
+"評価器が違う"
+]
+},
+"d874738c4d23": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ln10",
+"strict": [
+"評価器が違う"
+]
+},
+"d89e6d046078": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm27"
+},
+"d89fb6194308": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1092"
+},
+"d8b72482bf22": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fh5",
+"strict": [
+"評価器が違う"
+]
+},
+"d9327d9683ed": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases27:l01",
+"strict": [
+"評価器が違う"
+]
+},
+"d9344d07bdf0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lf04",
+"strict": [
+"評価器が違う"
+]
+},
+"d948f8928e34": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy7",
+"strict": [
+"評価器が違う"
+]
+},
+"d95b429911fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d27"
+},
+"d9855e5b36b4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83a5",
+"strict": [
+"評価器が違う"
+]
+},
+"d985e6fcc2aa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:le13"
+},
+"d9cfef3c746c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm26",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"d9d378158248": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm16",
+"strict": [
+"評価器が違う"
+]
+},
+"d9dd70ba4a03": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p12"
+},
+"d9e1933e46ba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z8",
+"strict": [
+"評価器が違う"
+]
+},
+"d9f1cf5b3660": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oi4"
+},
+"d9f2f29b1e56": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases64:m3",
+"strict": [
+"評価器が違う"
+]
+},
+"da4d4584d9ca": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k223"
+},
+"da6ea921dcff": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k251",
+"strict": [
+"評価器が違う"
+]
+},
+"da80346d2509": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fy41"
+},
+"da89c0858e78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases66:o05",
+"strict": [
+"評価器が違う"
+]
+},
+"dab19f87cf34": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb25",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"dab3c8e181d7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k576",
+"strict": [
+"評価器が違う"
+]
+},
+"db004bcb406c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases88:h02"
+},
+"db0598d2c9c1": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:413"
+},
+"db07fe12c2a9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k353"
+},
+"db13a6beeecc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm10",
+"strict": [
+"評価器が違う"
+]
+},
+"db54c2ecfc50": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R136:473",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"dbab06fe09d1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot33",
+"strict": [
+"評価器が違う"
+]
+},
+"dbbff2308946": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z50",
+"strict": [
+"評価器が違う"
+]
+},
+"dbddbed32abb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z123",
+"strict": [
+"評価器が違う"
+]
+},
+"dbe76b24b812": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ng6"
+},
+"dc1d2a9505d7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:hc45"
+},
+"dc272c3ae5a4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w9",
+"strict": [
+"評価器が違う"
+]
+},
+"dc336f746517": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases:c29",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"dc5481405cae": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp13"
+},
+"dc64a872eefd": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k176"
+},
+"dc8edf41af07": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oi2"
+},
+"dc990c6727e5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:dv33"
+},
+"dcd58c3113fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ri02",
+"strict": [
+"評価器が違う"
+]
+},
+"dd2145b77c2b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases37:y01"
+},
+"dd23683a67e2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt4",
+"strict": [
+"評価器が違う"
+]
+},
+"dd2f8cdc06b2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e06"
+},
+"dd4876c48190": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k273",
+"strict": [
+"評価器が違う"
+]
+},
+"dd959edf2e8d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases28:t01",
+"strict": [
+"評価器が違う"
+]
+},
+"dd9736d6e48b": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R95:811"
+},
+"dda0bef8e040": {
+"id": "ring:cases105:a7",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"ddc9cf605e36": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psa6",
+"strict": [
+"評価器が違う"
+]
+},
+"ddf886a3931e": {
+"id": "ring:casesP2:z140",
+"strict": [
+"評価器が違う"
+]
+},
+"de1fd0fa779d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases90:s82m3",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"de21265b1fdb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases16:x08"
+},
+"de5667ffb10c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm24"
+},
+"de8b78f43814": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:x05",
+"strict": [
+"評価器が違う"
+]
+},
+"df8eba7df2f1": {
+"id": "ring:casesP1:ng7",
+"strict": [
+"評価器が違う"
+]
+},
+"dfb6dc134d5b": {
+"id": "ring:cases79:k436",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"dfd7f8b3cf4e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases38:z02"
+},
+"dfe822c75329": {
+"id": "ring:casesP2:z137",
+"strict": [
+"評価器が違う"
+]
+},
+"dff3f11a7ca0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:w11",
+"strict": [
+"評価器が違う"
+]
+},
+"dffcd3fa4307": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps1",
+"strict": [
+"評価器が違う"
+]
+},
+"e06d7bb1dee7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases109:w3"
+},
+"e07488acf299": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bd04"
+},
+"e0891d933817": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps10",
+"strict": [
+"評価器が違う"
+]
+},
+"e0c97f3fade5": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R100:907"
+},
+"e116e0f2e511": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y36",
+"strict": [
+"評価器が違う"
+]
+},
+"e12af94a7902": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq40",
+"strict": [
+"評価器が違う"
+]
+},
+"e1803e3a3d78": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il11",
+"strict": [
+"評価器が違う"
+]
+},
+"e191f9c22eba": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm11",
+"strict": [
+"評価器が違う"
+]
+},
+"e1cdc15dbea5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_+_L"
+},
+"e202ff791621": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_;;",
+"strict": [
+"評価器が違う"
+]
+},
+"e2306601ea66": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:626"
+},
+"e25a6a5b7b0a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R24:396",
+"strict": [
+"評価器が違う"
+]
+},
+"e25c80230cc2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il21",
+"strict": [
+"評価器が違う"
+]
+},
+"e25d2b414099": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot17",
+"strict": [
+"評価器が違う"
+]
+},
+"e25e20082b77": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases111:u1",
+"strict": [
+"評価器が違う"
+]
+},
+"e2661f36d19e": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s4",
+"strict": [
+"評価器が違う"
+]
+},
+"e2b34036de8a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:619"
+},
+"e2e46386bc19": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ls11",
+"strict": [
+"評価器が違う"
+]
+},
+"e2ee10919462": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fm4"
+},
+"e2f099d6bef6": {
+"default": [
+"根: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:fw27",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"e347f58fa17d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lm7",
+"strict": [
+"評価器が違う"
+]
+},
+"e3533a238d0a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot35",
+"strict": [
+"評価器が違う"
+]
+},
+"e3b730b2fcc5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nb19",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"e3fe8ec5d1d2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p06",
+"strict": [
+"評価器が違う"
+]
+},
+"e4113da2d343": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z63",
+"strict": [
+"評価器が違う"
+]
+},
+"e4586ee4a85a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k420",
+"strict": [
+"評価器が違う"
+]
+},
+"e45bf4dcad94": {
+"default": [
+"signet: コンパイラが評価器と違う"
+],
+"id": "spec:R62:1106",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"e4ac6093a9dc": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s8",
+"strict": [
+"評価器が違う"
+]
+},
+"e4c9167a6c2a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c23"
+},
+"e4f1aa476fe0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases101:r5",
+"strict": [
+"評価器が違う"
+]
+},
+"e5ab05e80a42": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:923"
+},
+"e5beaf65b913": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sp14",
+"strict": [
+"評価器が違う"
+]
+},
+"e5ceb55859b1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ng10"
+},
+"e64233d1b9e8": {
+"id": "ring:casesP1:uq11",
+"strict": [
+"評価器が違う"
+]
+},
+"e64e891a3180": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z160",
+"strict": [
+"評価器が違う"
+]
+},
+"e68edd859498": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z38",
+"strict": [
+"評価器が違う"
+]
+},
+"e6c56c592ba5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k650"
+},
+"e723de9bd100": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq41"
+},
+"e72c4f1d496c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps11",
+"strict": [
+"評価器が違う"
+]
+},
+"e74389e311c0": {
+"default": [
+"signet: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R124:733",
+"strict": [
+"signet: コンパイラが評価器と違う"
+]
+},
+"e76d0d615ff5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn37"
+},
+"e783e1b4a4d2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq21"
+},
+"e788eb640b51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases58:b02",
+"strict": [
+"評価器が違う"
+]
+},
+"e7ae13c66818": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_+_L",
+"strict": [
+"評価器が違う"
+]
+},
+"e7af439202c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fo3"
+},
+"e7b10a4c7108": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_>_L",
+"strict": [
+"評価器が違う"
+]
+},
+"e7d6a3afbf0c": {
+"id": "ring:cases92:s84z1",
+"strict": [
+"評価器が違う"
+]
+},
+"e86848401e12": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:920"
+},
+"e873321649a5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pk11",
+"strict": [
+"評価器が違う"
+]
+},
+"e87aa50bd737": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:419",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"e898e8582790": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1094"
+},
+"e8b9fdef4097": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z5",
+"strict": [
+"評価器が違う"
+]
+},
+"e8c81f666b90": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z150",
+"strict": [
+"評価器が違う"
+]
+},
+"e8fb32d7ebbf": {
+"id": "spec:R62:1087",
+"strict": [
+"評価器が違う"
+]
+},
+"e91ddae207e7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:cc14",
+"strict": [
+"評価器が違う"
+]
+},
+"e950e7629aab": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R99:891"
+},
+"e95eddad61c7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pp01"
+},
+"e964742710de": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k153"
+},
+"e96d8746a1e8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h13"
+},
+"e9770e35ef36": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA_/",
+"strict": [
+"評価器が違う"
+]
+},
+"e9933917a3ab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n01"
+},
+"e9a842736574": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k661"
+},
+"e9b2982322fa": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases113:w5",
+"strict": [
+"評価器が違う"
+]
+},
+"e9d4c643ddb7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fq02"
+},
+"ea00a55f6850": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e12",
+"strict": [
+"評価器が違う"
+]
+},
+"ea15de222695": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases7:n08"
+},
+"ea61806d5270": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k415",
+"strict": [
+"評価器が違う"
+]
+},
+"ea8d86d65d7c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w02"
+},
+"ea96e8d9b1db": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k423"
+},
+"eac2499dd396": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt65",
+"strict": [
+"評価器が違う"
+]
+},
+"ead0ef1c7ac1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:nt04"
+},
+"eb0688b35fdb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn67",
+"strict": [
+"評価器が違う"
+]
+},
+"eb165db81fee": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq10",
+"strict": [
+"評価器が違う"
+]
+},
+"eb236b750d50": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt62",
+"strict": [
+"評価器が違う"
+]
+},
+"eb3a616673f0": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:435",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"eb41a023f684": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p9",
+"strict": [
+"評価器が違う"
+]
+},
+"eb57af2330af": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases30:p16",
+"strict": [
+"評価器が違う"
+]
+},
+"eb7eb0d4811f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_;;"
+},
+"eb8ef6f8e8ab": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fu1"
+},
+"eb958913522f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases59:c15",
+"strict": [
+"評価器が違う"
+]
+},
+"eb9be976d3e8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases91:s83p8"
+},
+"eba2e2678987": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w04"
+},
+"ebd8e8f4296f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt25",
+"strict": [
+"評価器が違う"
+]
+},
+"ec376b5e31c9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:tk05",
+"strict": [
+"評価器が違う"
+]
+},
+"ec49f1c4e707": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AI_>_L"
+},
+"ec53f843ca51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k253",
+"strict": [
+"評価器が違う"
+]
+},
+"ec88930a2049": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k418",
+"strict": [
+"評価器が違う"
+]
+},
+"ecc686789862": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:sy7",
+"strict": [
+"評価器が違う"
+]
+},
+"ecd3f48d7b0f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fx10"
+},
+"ecd58530de5f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k212",
+"strict": [
+"評価器が違う"
+]
+},
+"ecdfc25aac5a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases39:a02",
+"strict": [
+"評価器が違う"
+]
+},
+"ecfd457ba92c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k328"
+},
+"ed040e98b0f7": {
+"id": "ring:casesP2:z139",
+"strict": [
+"評価器が違う"
+]
+},
+"ed0df04b2d52": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:psb1",
+"strict": [
+"評価器が違う"
+]
+},
+"ed20b60e599a": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R26:420"
+},
+"ed47911942da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases112:v1",
+"strict": [
+"評価器が違う"
+]
+},
+"ed70991236e1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_>>_L"
+},
+"ed9f5c2069e8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps14",
+"strict": [
+"評価器が違う"
+]
+},
+"edb8e9b59b83": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h20"
+},
+"edce01490272": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases64:m4",
+"strict": [
+"評価器が違う"
+]
+},
+"ede656bac338": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:s9",
+"strict": [
+"評価器が違う"
+]
+},
+"edf9cfa541a5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases96:w8"
+},
+"ee30cb5683df": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn87",
+"strict": [
+"評価器が違う"
+]
+},
+"ee35ced7aa47": {
+"id": "ring:cases79:k363",
+"strict": [
+"評価器が違う"
+]
+},
+"ee47780236a5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:uq16",
+"strict": [
+"評価器が違う"
+]
+},
+"ee6c64dca546": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k317",
+"strict": [
+"評価器が違う"
+]
+},
+"ee93cb0c3be2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases108:s14",
+"strict": [
+"評価器が違う"
+]
+},
+"eea7644bd73c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R62:1086"
+},
+"eec0cdd62233": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y38",
+"strict": [
+"評価器が違う"
+]
+},
+"eefb25a23de2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fc06"
+},
+"ef09c8838ba9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:va11"
+},
+"ef0ae10b0805": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:f04",
+"strict": [
+"評価器が違う"
+]
+},
+"ef27ca694385": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases60:e02"
+},
+"ef79d383cefb": {
+"default": [
+"signet: コンパイラが罠で止まる"
+],
+"id": "ring:casesP1:mq12",
+"strict": [
+"signet: コンパイラが罠で止まる"
+]
+},
+"ef8c2c24f221": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fw3",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"efed1abdb03c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:IA_>>_L"
+},
+"eff742e0226c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k254",
+"strict": [
+"評価器が違う"
+]
+},
+"f034abebcf38": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s07"
+},
+"f06d2a2c17a5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases43:e03",
+"strict": [
+"評価器が違う"
+]
+},
+"f08ddbe31c53": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases102:q1",
+"strict": [
+"評価器が違う"
+]
+},
+"f09074e230a6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases33:s01"
+},
+"f0954c231aaf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases111:u2",
+"strict": [
+"評価器が違う"
+]
+},
+"f0f7197e6a06": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases6:m08"
+},
+"f10256f748a3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z122",
+"strict": [
+"評価器が違う"
+]
+},
+"f1590cc0d062": {
+"id": "ring:casesP1:xq04",
+"strict": [
+"評価器が違う"
+]
+},
+"f17614161c98": {
+"id": "ring:casesP1:bq05",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"f198557b483f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases115:z1"
+},
+"f1a8e4319e0a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases74:AA0_>>"
+},
+"f1d237f3d4c7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt37"
+},
+"f1e0df561a61": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k349"
+},
+"f1e2a68a2551": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases58:b07"
+},
+"f20fe8e7cf68": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "spec:R133:1298"
+},
+"f23ef4c4dce6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn27",
+"strict": [
+"評価器が違う"
+]
+},
+"f27044799818": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:casesP1:fy37"
+},
+"f2843c828268": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy35",
+"strict": [
+"評価器が違う"
+]
+},
+"f2a139676bb6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases80:c26",
+"strict": [
+"評価器が違う"
+]
+},
+"f2d823e4eb0f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases42:d08"
+},
+"f2e6456fd88f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ps7",
+"strict": [
+"評価器が違う"
+]
+},
+"f2fcdb0662f9": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:oy69"
+},
+"f319a6ff4083": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h08"
+},
+"f35c3e756167": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R31:771"
+},
+"f377de0b4fd7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:br04",
+"strict": [
+"根: コンパイラが罠で止まる"
+]
+},
+"f3dcb2c1ec69": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn10"
+},
+"f471a98517f6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e16",
+"strict": [
+"評価器が違う"
+]
+},
+"f4bba8d7c07d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k272",
+"strict": [
+"評価器が違う"
+]
+},
+"f4dbad6dc14f": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k449",
+"strict": [
+"評価器が違う"
+]
+},
+"f4fdad390c51": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases99:e13",
+"strict": [
+"評価器が違う"
+]
+},
+"f5e2aa4fb156": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq37"
+},
+"f6359379833b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k246"
+},
+"f68680c24006": {
+"id": "spec:R125:751",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"f69fc28645da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases25:j05"
+},
+"f6c5113dee59": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R112:593"
+},
+"f71108a505f7": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e76"
+},
+"f73b1cb95dd3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases94:m10"
+},
+"f77f86ff7494": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v2",
+"strict": [
+"評価器が違う"
+]
+},
+"f77f951e81da": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p8",
+"strict": [
+"評価器が違う"
+]
+},
+"f7b494e59b4d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:fn4"
+},
+"f7c171c26954": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k578"
+},
+"f7e795dcf1b5": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il08",
+"strict": [
+"評価器が違う"
+]
+},
+"f86387f80001": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases102:q5",
+"strict": [
+"評価器が違う"
+]
+},
+"f87ef4fac4a0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:d08",
+"strict": [
+"評価器が違う"
+]
+},
+"f89d8b54f205": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases114:p2",
+"strict": [
+"評価器が違う"
+]
+},
+"f8a5123ce167": {
+"default": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+],
+"id": "ring:cases74:y02",
+"strict": [
+"根: コンパイラが評価器と違う",
+"評価器が違う"
+]
+},
+"f8a8fec0002d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ov16"
+},
+"f8ab4b9bc28d": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R102:1000"
+},
+"f920f4243d9c": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:f03"
+},
+"f98be5644121": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R102:999"
+},
+"f9bbac828252": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases81:e06",
+"strict": [
+"評価器が違う"
+]
+},
+"f9e11da40a06": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:fn50",
+"strict": [
+"評価器が違う"
+]
+},
+"f9e2d273132d": {
+"id": "ring:casesP1:nt07",
+"strict": [
+"評価器が違う"
+]
+},
+"f9e3898ac430": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases111:u3",
+"strict": [
+"評価器が違う"
+]
+},
+"fa220f21b99b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z145",
+"strict": [
+"評価器が違う"
+]
+},
+"fa2241e8b0f0": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases95:q5",
+"strict": [
+"評価器が違う"
+]
+},
+"fa6810f1d969": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:v4",
+"strict": [
+"評価器が違う"
+]
+},
+"faa0032a62e3": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm08",
+"strict": [
+"評価器が違う"
+]
+},
+"faa2191eba34": {
+"default": [
+"根のコンパイラ: 壊れ"
+],
+"id": "ring:cases116:y2",
+"strict": [
+"根のコンパイラ: 壊れ"
+]
+},
+"faac1e971b35": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k667"
+},
+"fae6557cb3be": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vh7"
+},
+"faec94a2a5e6": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases93:s85b2",
+"strict": [
+"評価器が違う"
+]
+},
+"fafed5b8de5b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases89:j08"
+},
+"fb0f685c280d": {
+"id": "ring:cases48:q03",
+"strict": [
+"評価器が違う"
+]
+},
+"fb20970e641b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases75:p11"
+},
+"fb3e277b85ea": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases57:a03",
+"strict": [
+"評価器が違う"
+]
+},
+"fb534753de04": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z42",
+"strict": [
+"評価器が違う"
+]
+},
+"fb678f4a8092": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pr9",
+"strict": [
+"評価器が違う"
+]
+},
+"fbaa01bf3583": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:lq35"
+},
+"fbfbba8abe5d": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k348"
+},
+"fc868ac10a73": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases4:h18"
+},
+"fc905db2d18a": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:z115",
+"strict": [
+"評価器が違う"
+]
+},
+"fc9e9bb430b2": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k252",
+"strict": [
+"評価器が違う"
+]
+},
+"fcae9576f61c": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R61:622"
+},
+"fcb858cb83ee": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k233",
+"strict": [
+"評価器が違う"
+]
+},
+"fce0928e0368": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R42:661"
+},
+"fd45864092bb": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP2:y6",
+"strict": [
+"評価器が違う"
+]
+},
+"fd98475f4e4b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases15:w01"
+},
+"fde310af59f4": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:ot20",
+"strict": [
+"評価器が違う"
+]
+},
+"fdf2b31effbf": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k239",
+"strict": [
+"評価器が違う"
+]
+},
+"fe1e2b73bb14": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases92:s84v6",
+"strict": [
+"評価器が違う"
+]
+},
+"fe311b8369c8": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:bt63",
+"strict": [
+"評価器が違う"
+]
+},
+"fe7b7f872009": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:rm01",
+"strict": [
+"評価器が違う"
+]
+},
+"fec7a81a389b": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R101:925"
+},
+"fed8b2fab849": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:pf7",
+"strict": [
+"評価器が違う"
+]
+},
+"ff2ac7ab4cd1": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:cases79:k393",
+"strict": [
+"評価器が違う"
+]
+},
+"ff3e2be5972b": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:il15",
+"strict": [
+"評価器が違う"
+]
+},
+"ff7570805399": {
+"id": "ring:cases81:d13",
+"strict": [
+"根: コンパイラが評価器と違う"
+]
+},
+"ffb55ee7f8b6": {
+"default": [
+"評価器が違う"
+],
+"id": "spec:R46:520"
+},
+"fff7594c1d43": {
+"default": [
+"評価器が違う"
+],
+"id": "ring:casesP1:vq29"
+}
+}
