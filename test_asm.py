@@ -38,7 +38,8 @@ class Cpu:
             if line.startswith(".section") and ("rodata" in line or "bss" in line): in_data = True; continue
             if line == ".text": in_data = False; continue                    # 2 つの出力をつなげた物(Int の道 + NEON の道)では .text に戻る
             if in_data:
-                if line.startswith(".balign"):
+                if line.startswith(".weak"): self.data.setdefault(line.split()[1], getattr(type(self), "externs", {}).get(line.split()[1], 0))      # 弱い参照: 起動部が出していれば(externs)その番地、無ければ 0
+                elif line.startswith(".balign"):
                     _al = int(line.split()[1]); dptr = (dptr + _al - 1) & ~(_al - 1)
                 elif line.startswith(".word"):                     # 4 バイト(utf32 の文字)
                     for v in line.split(None, 1)[1].split(","):

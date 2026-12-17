@@ -2,6 +2,7 @@
 ランダムな関数(`mov`/`add`/`sub`/`mul`/`ldr`/`str`/`cmp`/`csel`/`adds`(旗)/`ldr`・`str` の `[xN]`(別名の分からないポインタ)、枠スロット [x29,#16..]、レジスタ x0〜x3・x9〜x12)を作り、`sign_opt.schedule` で並べ替え、
 前後を peep_validate の並べ替え窓の検査(SirZSwap の `schedOK`)で Lean に通す。並べ替えが依存を落としていれば、検査が通らない。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> [SIRZ_FUZZ_N=60] python3 test_sirzsched_fuzz.py"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import os, random, shutil, sys
 import peep_validate as V
 import sign_opt as SO

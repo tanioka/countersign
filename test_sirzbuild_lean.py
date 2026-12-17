@@ -5,6 +5,7 @@ Lean の `buildCode`(formal/lean/SirZHeap.lean。`build_ok` が意味保存を�
 1 命令ずつ `I3` に写して `buildCode` と `rfl` で比べる。
 使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzbuild_lean.py   (lean が無ければ飛ばす)
         SIRZ_OLEAN=<SirZAsm.olean と SirZHeap.olean のある場所> を渡すと、olean の作り直しを省く"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import contextlib, io, os, re, shutil, subprocess, sys, tempfile
 import sign_asm as A
 

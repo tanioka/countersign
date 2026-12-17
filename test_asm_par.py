@@ -292,4 +292,26 @@ if shutil.which("clang"):
         rr = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", os.path.join(d, "p.sn"), "--par=4", "--elf=" + os.path.join(d, "p")], capture_output=True, text=True)
         check("--elf で静的な ELF までできる", (rr.returncode, os.path.exists(os.path.join(d, "p"))), (0, True))
 else: print("-- clang が無いので、本物のアセンブラでの確認は省く")
+# ---- 深さの打ち切り(value_spec V10): どのスレッドで尽きても、走っている行の答えが `!_` になり、知らせは行ごとに 1 回、次の行は走る ----
+DEEP = "s : n ?\n\tn = 0 : 0\n\tn + (s (n - 1))\n"; FB = "fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n"
+TR = "t : n ?\n\tn < 1 : 1\n\t(t (n - 1)) + (t (n - 3000)) + (s 20)\n"
+CUTS = [("浅い", DEEP + "(s 500) + (s 600)\n", "305550", 0), ("左", DEEP + "(s 5000) + (s 10)\n(s 4) + (s 5)\n", "25", 1), ("右", DEEP + "(s 10) + (s 5000)\n(s 4) + (s 5)\n", "25", 1), ("両方", DEEP + "(s 5000) + (s 5000)\n", "__", 1),
+        ("連なり", DEEP + "(s 50) + (s 5000) + (s 60) + (s 5000)\n(s 50) + (s 51) + (s 52) + (s 53)\n", "5410", 1), ("重い兄弟", DEEP + FB + "(fib 11) + (s 5000)\n(fib 10) + (fib 11)\n", "144", 1),
+        ("続けて", DEEP + "(s 5000) + (s 4)\n" * 4 + "(s 3) + (s 4)\n", "16", 4), ("定義", DEEP + "a : s 5000\nb : s 300\nc : s 5000\nb\n", "45150", 2), ("読む定義", DEEP + "a : s 5000\nb : s 300\na + b\n", "__", 2),
+        ("木", DEEP + FB + TR + "(t 2900) + (fib 10)\n(fib 9) + (fib 10)\n", "89", 1), ("実引数", DEEP + "ad : a b ? a - b\nad (s 5000) (s 3)\nad (s 4) (s 3)\n", "4", 1), ("分ける所が無い", DEEP + "(s 4) | (s 5000)\n", "10", 0)]
+for name, src, last, told in CUTS:
+    for spec in (False, True):
+        bad = []
+        for par, seed, ev in ((2, None, None), (4, None, None), (4, 1, None), (2, 3, 37), (4, 4, 61), (3, 5, 23)):
+            k = fake_kernel.Kernel(); k.sched_seed = seed; k.thread_limit = LIMIT; k.rlimit_stack = 200000; k.thread_error = None
+            class KC(CPU):
+                def syscall(self, n): return k.handle(self, n)
+            cpu = KC(sign_asm.generate(sign_interp.parse_source(src), "linux", par=par, par_spec=spec))
+            if ev: k.preempt(cpu, ev)
+            try: cpu.run("_start", limit=LIMIT)
+            except Exception as e: bad.append((par, seed, ev, repr(e)[:120])); continue
+            out = cpu.out.decode(); n = out.count("resource-depth") + sum(c["cpu"].out.decode().count("resource-depth") for c in getattr(k, "ctxs", []) if c["cpu"] is not cpu)
+            if out.splitlines()[-1] != last or n != told or cpu.exit != 0 or k.thread_error is not None: bad.append((par, seed, ev, out[-60:], n, k.thread_error))
+        check("打ち切り %s%s" % (name, "(投機あり)" if spec else ""), bad, [])
+
 print("\n全部 ok" if not fails else "\n失敗 %d 件" % fails); sys.exit(1 if fails else 0)

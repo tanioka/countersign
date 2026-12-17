@@ -2,6 +2,7 @@
 (--no-peephole --no-opt)で、Lean の `spellCode`(formal/lean/SirZHeap.lean。`spell_ok` が意味を示した命令列)と同じ並びか、
 1 命令ずつ `I3` に写して `rfl` で比べる。数の項の位置(2 番目・先頭・後ろに文字列)を変えた形でも見る。
 使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzspell_lean.py   (lean が無ければ飛ばす。SIRZ_OLEAN で olean の作り直しを省く)"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import contextlib, io, os, re, shutil, subprocess, sys, tempfile
 import sign_asm as A
 
