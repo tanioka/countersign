@@ -3,6 +3,7 @@ sign_asm.py の最適化前(--no-peephole --no-opt)と覗き穴のみ(SIGN_OPT=0
 各窓を Lean の `peepOK ... := by decide` に検査させる。`peepOK` が真なら `peep_valid` により観測同値。
 未対応の命令を含む関数は検証の対象外(数を出す)。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> python3 test_sirzpeep_lean.py"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import os, shutil, sys
 import peep_validate as V
 

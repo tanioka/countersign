@@ -113,5 +113,32 @@ for name, src in (("文字列", MK_ + "mk 5000\n"), ("器", UP_ + "up 5000\n")):
 check("bare: 打ち切った行の文", "running row is cut off" in bare(DEEP + "s 5000\n", LIM_)[2][1])
 r = bare(DEEP + "s 5000\n", None); check("bare: `_stack_limit` が無ければ検査しない", (r[0], r[2][0]) == (12502500, 0), r)
 check("bare: 再帰が無ければ何も足さない", "_sign_" not in sign_asm.generate(sign_interp.parse_source("f : x ? x + 1\nf 3\n"), "bare"))
+# Lean の証明(test_sirz*_lean.py)は検査を除いた命令列についての物。既定の出力から、検査のために足した命令だけを除くと、検査なしの出力と 1 行も違わないこと
+def plain(text):
+    """検査つきの bare の出力から、足した命令を除く(関数の入口の 6 行・打ち切りへ跳ぶ口・行の頭と打ち切りの後・実行環境)"""
+    t = text[:text.index("\n\t.text\n// 入れ子の深さの上限")] if "\n\t.text\n// 入れ子の深さの上限" in text else text
+    L = [re.sub(r"\s*//.*", "", l) for l in t.splitlines()]; out = []; i = 0
+    while i < len(L):
+        if L[i:i + 1] == ["\tmov x9, sp"] and L[i + 1:i + 5] == ["\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]", "\tcmp x9, x10"]: i += 6; continue
+        if L[i] == "\tbl _sign_depth_init": i += 1; continue
+        if L[i] == "\tadrp x13, _sign_stack_limit": i += 3; continue
+        m = re.match(r"\tadrp x0, _sign_note_\d+$", L[i])
+        if m and L[i + 2] == "\tbl _sign_row_mark":                                   # 行: 頭の 4 行と、終わりの `b 終わり / 打ち切りの口: … / 終わり:`
+            c = L[i + 3].split(", ")[1]; j = L.index(c + ":"); e = L[j - 1].split()[1]; k = L.index(e + ":", j)
+            L[j - 1:k + 1] = []; i += 4; continue
+        if L[i].startswith("_sign_note_"): L[i - 1:i + 3] = []; out.pop(); i -= 1; continue
+        out.append(L[i]); i += 1
+    names = {}; r = []                                                               # 番号だけが違うラベルをそろえる。空の節の切り替えは除く
+    for l in out:
+        if l.strip() in ("", ".text", ".section .rodata"): continue
+        r.append(re.sub(r"\.L\d+\b", lambda m: names.setdefault(m.group(0), ".L#%d" % len(names)), l))
+    return r
+P_ = [DEEP + "s 10\n", DEEP + "s 10\ns 11\n", "fact : n ?\n\tn <= 1 : 1\n\tn * (fact (n - 1))\nfact 9\n", "fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\nfib 9\n",
+      "g : n a ?\n\tn = 0 : a\n\tg (n - 1) (a + n)\ng 9 0\n", "ev : n ?\n\tn = 0 : 0\n\t1 + (od (n - 1))\nod : n ?\n\tn = 0 : 0\n\t1 + (ev (n - 1))\nev 8\n", "f : x ? x * 2 + 1\nf 4\n"]
+for src in P_:
+    nodes = lambda: sign_interp.parse_source(src)
+    on = sign_asm.generate(nodes(), "bare"); sign_asm.DEPTH_CHECK[0] = False; off = sign_asm.generate(nodes(), "bare"); sign_asm.DEPTH_CHECK[0] = True
+    a_, b_ = plain(on), plain(off); d_ = next(((x, y) for x, y in zip(a_, b_) if x != y), (len(a_), len(b_)))
+    check("検査を除くと証明した命令列: %r" % src[-12:], a_ == b_, d_)
 print("全部 ok" if not FAIL else "失敗 %d 件: %s" % (len(FAIL), ", ".join(FAIL)))
 sys.exit(1 if FAIL else 0)

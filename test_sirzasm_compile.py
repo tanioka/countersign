@@ -3,6 +3,7 @@ import os
 乱数の式の木(字面・変数 x y z・`+ - * / %`)で突き合わせる。値域の解析 `nov` は「いつも溢れうる」(偽)にする
 (`sign_asm.py` が溢れ無しを示せない式だけを使うので揃う。字面どうしの演算は避ける)。
 使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzasm_compile.py [個数] [種]   (lean が無ければ飛ばす)"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import contextlib, io, os, random, re, subprocess, sys, tempfile
 import sign_asm as A
 

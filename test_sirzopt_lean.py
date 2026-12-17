@@ -4,6 +4,7 @@
 `promote_body` 段は promote の本体を SirZPromote の一般の定理(`promoteOK`)で検査する。
 全部は SIRZ_OPT_ALL=1(段ごとに時間がかかる)、1 段だけは SIRZ_OPT_STAGE=dce|avail|licm|peep2|sched|promote|promote_body(promote の本体を SirZPromote の一般の定理の検査 `promoteOK` で通す)。
 使い方: SIRZ_LEAN=<lean> SIRZ_OLEAN=<olean の場所> python3 test_sirzopt_lean.py [ファイル...]"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは test_depth.py で見る
 import glob, os, shutil, sys
 import peep_validate as V
 
