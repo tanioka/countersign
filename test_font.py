@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """文字フォント(font.sn と BLIT の型抜き)の試験。python test_font.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, re, sys
 sys.setrecursionlimit(20000); HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_interp as S, sign_gfx as G
 
 G_ = 0x9100000
-FONT = os.path.join(HERE, "font.sn")
+FONT = sample_path.sample("font.sn")
 bad = 0
 def check(name, got, want):
     global bad

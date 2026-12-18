@@ -182,6 +182,7 @@ class Gen:
         params = self.defs[name][1]; body = self.defs[name][2]
         if len(params) != len(sig): raise NeonError("%s の引数の数が合いません" % name)
         if len(sig) > 8: raise NeonError("引数が 8 個を超えます")
+        if any(not (isinstance(p, tuple) and p[:1] == ("name",) and isinstance(p[1], str)) for p in params): raise NeonError("%s の仮引数は名前だけです(括り・既定値の仮引数はまだ)" % name)
         mangled = "_neon_%s_%s" % (name, "".join(sig)); self.nreg = 0; self.nflag = 0
         env = {}; self.tenv = {p[1]: t for p, t in zip(params, sig)}; self.lines.append("%s:" % mangled)
         ni = nf = 0

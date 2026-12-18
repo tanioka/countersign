@@ -4,7 +4,7 @@
   python test_pe.py        # 既定と --strict の両方で回す
 各行は (名前, ソース, 期待する最適化の回数(STATS の鍵 → 1以上), 期待しない鍵)。回数は「効いたこと」の確認で、
 意味の同値は常に見る。"""
-import os, sys
+import os, sys; import sample_path
 sys.setrecursionlimit(20000)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_interp as S, sign_pe as P

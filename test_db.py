@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """SQLite 装置(sign_db.py)と sqlite.sn の試験。python test_db.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import sample_path
 import sign_db as D
 
 bad = 0
@@ -163,7 +163,7 @@ check("空の引数でも落ちない", [call3(n) for n in range(1, 20)].count(N
 
 # --- Sign から ---
 def run(src, *flags, root=None):
-    with tempfile.NamedTemporaryFile("w", suffix=".sn", dir=HERE, delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".sn", dir=sample_path.beside(tempfile.mkdtemp()), delete=False) as f:
         f.write("`sqlite.sn`@~\n" + sample_path.src(src)); p = f.name
     try:
         r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--db" + (f"={root}" if root else ""), *flags], capture_output=True, text=True, timeout=60, cwd=HERE)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """--forth(構文木の後置)の試験。設計者の例(Discussions #40)・結合の向き・全見本が落ちずに出ること。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import glob, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_forth as F
@@ -18,12 +19,12 @@ eq("x : 10", "x 10 :")
 eq("-x + !y", "x neg y not +")
 eq("a < b < c", "a b c < < chain")
 here = os.path.dirname(os.path.abspath(__file__))
-files = sorted(glob.glob(os.path.join(here, "*.sn")))
+files = sorted(glob.glob(os.path.join(here, "samples", "**", "*.sn"), recursive=True))
 for f in files:
     try: out = F.to_forth(open(f, encoding="utf-8").read())
     except Exception as e: ng += 1; print("NG 落ちた", f, e); continue
     if not out.strip(): ng += 1; print("NG 空", f)
-r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--forth", os.path.join(here, "echo.sn")], capture_output=True, text=True)
+r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--forth", sample_path.sample("echo.sn")], capture_output=True, text=True)
 if r.returncode != 0 or not r.stdout.strip(): ng += 1; print("NG --forth の起動口", r.stderr[:80])
 r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--forth", "/no/such/file.sn"], capture_output=True, text=True)
 if r.returncode == 0 or "Traceback" in r.stderr: ng += 1; print("NG 無いファイルで落ちた")

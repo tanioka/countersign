@@ -56,6 +56,7 @@ class Console:
         self.frames, self.loads, self.ignored, self.errors = 0, 0, 0, 0
         self.display = None
         self.rid = None
+        self.strict, self.noted = False, set()                      # --strict か・もう出した知らせ
         self.timer = None
         self.inp = None
         self.down = set()                                           # いま押されているキー(自動繰り返しを見分ける)
@@ -79,15 +80,39 @@ class Console:
         elif isinstance(e, RecursionError): self.say("エラー: 再帰が深すぎます")
         else: self.say(f"エラー: {e}")
 
+    def reading(self, src):
+        """値の読みを決める。既定のモードは sign.py(sign_interp.run_default)と同じ: --strict の読む段が通る源は --strict の値の読み、断る源は前からの既定の読み"""
+        if self.strict: return
+        n = len(si.IMPORT_STACK); ok, _ = si.strict_read(src, self.path); del si.IMPORT_STACK[n:]
+        si.WARNINGS.clear(); si.WARN_LINES.clear()
+        si.STRICT_GATES = si.DVS[0] = ok
+
+    def notes(self):
+        """走っている間に出た知らせを 1 回ずつ出す(既定のモードは、sign.py と同じ選び方)"""
+        if len(si.WARNINGS) == len(self.noted): return
+        for kind, msg in si.WARNINGS:
+            if (kind, msg) in self.noted: continue
+            self.noted.add((kind, msg))
+            if not self.strict and kind not in si.DEFAULT_NOTE_KINDS: continue
+            ln = si.WARN_LINES.get((kind, msg)); self.say(f"{'知らせ' if kind in si.INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln} 行目]" if ln else ""))
+
     def load(self):
         """ソースを読み直して、定義だけで新しい環境を作る。失敗したら前の環境のまま False。"""
         mtime = self.mtime
         try:
             mtime = os.stat(self.path).st_mtime_ns
             with open(self.path, encoding="utf-8") as fh: src = fh.read()
+            self.reading(src)
             nodes = si.parse_source(src)
             defs = [n for n in nodes if n[0] in DEF_KINDS]
+            imps = [n for n in nodes if n[0] == "importspread"]      # 取り込み(`` `std.sn`@~ ``): 取り込んだ定義も使えるように、先に読む(自分の定義が勝つ)
             env = si.Env()
+            if imps:
+                ap_ = os.path.abspath(self.path); si.PARSE_FILE = ap_; si.CURFILE[0] = ap_
+                for n in imps:
+                    v = si.ev(n, env)
+                    if hasattr(v, "items"):
+                        for k, x in v.items(): env.set(k, x)
             si.hoist_lambdas(defs, env)
             for n in defs: si.ev_place(n, env)
         except CAUGHT as e:
@@ -100,7 +125,7 @@ class Console:
         if self.env is not None and rid is not None and rid != self.rid: self.inited = False
         self.rid = rid
         self.env, self.mtime, self.paused = env, mtime, False
-        self.ignored = len(nodes) - len(defs)
+        self.ignored = len(nodes) - len(defs) - len([n for n in nodes if n[0] == "importspread"])
         self.loads += 1
         return True
 
@@ -191,6 +216,7 @@ class Console:
         except CAUGHT as e:
             self.report(e); self.say("  → このこまで止めます。直して保存すると続きから動きます"); self.paused = True
         self.frames += 1
+        self.notes()
         return not (isinstance(v, int) and not isinstance(v, bool) and v == -1)
 
     def run(self, max_frames=None):
@@ -240,7 +266,7 @@ def setup(display_spec, virtual, script, sys_root=None, gpio=None, i2c=None, spi
 
 
 def main(argv):
-    opts = {"display": "window:4:80x104", "fps": 60, "frames": None, "input": "", "timer": False, "reinit": False, "strict": False, "sys": None, "gpio": None, "i2c": None, "spi": None, "sound": None, "net": None, "net_ca": None, "net_proxy": None, "db": None}
+    opts = {"display": "window:4:80x104", "fps": 60, "frames": None, "input": "", "timer": False, "reinit": False, "strict": False, "layer": None, "sys": None, "gpio": None, "i2c": None, "spi": None, "sound": None, "net": None, "net_ca": None, "net_proxy": None, "db": None}
     paths = []
     for a in argv:
         if a.startswith("--display="): opts["display"] = a[10:]
@@ -250,6 +276,7 @@ def main(argv):
         elif a == "--timer=virtual": opts["timer"] = True
         elif a == "--reinit": opts["reinit"] = True
         elif a == "--strict": opts["strict"] = True
+        elif a.startswith("--layer=") and a[8:] in ("0", "1", "2", "3", "4"): opts["layer"] = int(a[8:])
         elif a == "--sys" or a.startswith("--sys="): opts["sys"] = a[6:]
         elif a == "--gpio" or a.startswith("--gpio="): opts["gpio"] = a[7:]
         elif a == "--net" or a.startswith("--net="): opts["net"] = a[6:]
@@ -264,6 +291,7 @@ def main(argv):
     if len(paths) != 1:
         print(__doc__, file=sys.stderr); return 2
     si.STRICT_GATES = opts["strict"]
+    if opts["layer"] is not None: si.LAYER_CLI[0] = opts["layer"]
     status = []
 
     def go():
@@ -272,7 +300,7 @@ def main(argv):
         except SystemExit:                                          # 装置を用意できなかった(理由は知らせ済み)。終了コードで伝える
             status.append(1); return
         con = Console(paths[0], opts["fps"], opts["reinit"])
-        con.display, con.timer = disp, timer
+        con.display, con.timer, con.strict = disp, timer, opts["strict"]
         try: con.run(opts["frames"])
         except KeyboardInterrupt: pass
         finally:
@@ -280,7 +308,6 @@ def main(argv):
             con.close()
 
     si.run_with_big_stack(go)
-    for kind, msg in si.WARNINGS: print(f"警告: {kind}: {msg}", file=sys.stderr)
     return status[0] if status else 0
 
 

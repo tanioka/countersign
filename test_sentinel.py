@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Sign Sentinel(sentinel/)の試験。判定 judge.sn を、手計算の基準・インタープリタ(既定・--strict)・AArch64(qemu があれば)で全数照合し、レポートが書けることを見る。python test_sentinel.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys, re, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "sentinel"))
 import make_report as M

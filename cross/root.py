@@ -1,7 +1,7 @@
 """根の処理系(countersign)の答え。 stdin: {"k","src"} の JSON 行 / stdout: {"k","strict":[評価器,コンパイラ],"default":[評価器,コンパイラ]}
 答えは [種類, 綴り]。種類は 値・断り・罠・壊れ・時間切れ。既定の評価器は --check-int(コンパイラの Int は 64 ビットなので)。"""
 import sys, os, json, re, tempfile
-here = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(here); sys.path[:0] = [ROOT, here]; os.chdir(ROOT)
+here = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(os.path.dirname(here), "old"); sys.path[:0] = [ROOT, here]; os.chdir(ROOT)
 import fork, sign_interp as S, sign_asm as A, sign_guard, sign_norm, sign_sir, emu_dev
 RUN = emu_dev.load_cpu_class()["run_asm"]; T = tempfile.mkdtemp(); P = os.path.join(T, "t.sn"); sys.setrecursionlimit(60000)
 real_out = os.dup(1)

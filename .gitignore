@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 *.tgz
+/t.sn
+/t.s
+/pi-kit/

@@ -3,6 +3,7 @@ Lean の定理が言う形: 呼ぶ側 `sub sp,sp,#area; str x9,[sp,#8j]…; bl f
 呼ばれる側 `stp x29,x30,[sp,#-frame]!` のあと `ldr x9,[x29,#frame+8j]`(j = 0..k-1 の順)。
 frame は 16 の倍数で、自分のスロット(`[x29,#16+8i]`)は frame の下に収まる。
 使い方: python3 test_stkarg.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import contextlib, io, os, re, sys, tempfile
 import sign_asm as A
 

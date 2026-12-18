@@ -1,0 +1,182 @@
+# old/(2026-12-18 まで根にあった countersign の処理系と Lean の証明。凍結)の試験。中身は前の tests.yml と同じ。
+# old/ を変えたときと、手で起こしたときだけ走らせる。
+name: old-tests
+
+on:
+  push:
+    branches: [main]
+    paths: ['old/**', '.github/workflows/old-tests.yml']
+  pull_request:
+    paths: ['old/**', '.github/workflows/old-tests.yml']
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: old
+
+concurrency:
+  group: old-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: smoke (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: 通常の実行・--version・--check
+        run: |
+          set -e
+          python3 sign_interp.py --version
+          echo '1 + 2' > /tmp/smoke.sn
+          test "$(python3 sign_interp.py /tmp/smoke.sn)" = "3"
+          python3 sign_interp.py suika.sn --check
+      - name: 速い試験(仕様の法則ほか)
+        run: |
+          python3 test_origin.py
+          python3 test_law5253.py
+          python3 test_spec1117.py
+          python3 test_laws.py | tail -20
+
+  # Lean の証明(formal/lean/ の 5 ファイル)を毎回かならず検査する job。Lean の版は formal/lean/lean-toolchain で固定する。
+  # 下の `each` の中の Lean の試験は、lean が無いと「飛ばして正常終了」するので、それだけでは証明を検査した証拠にならない。
+  # ここでは SIRZ_REQUIRE_LEAN=1 で「飛ばす」を失敗にし、`sorry`(sorryAx)が残っていても失敗にする。
+  lean:
+    name: lean (固定した版で 5 ファイルをコンパイル)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+        run: |
+          set -euo pipefail
+          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
+          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
+          mkdir -p "$HOME/lean"
+          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
+      - name: 表 FR(SirZLoopY)が命令列 itemsR から生成したものと一致するか
+        run: python3 formal/lean/gen_fr.py --check
+      - name: 表 FR8・qbase8(SirZLoopZ8)が命令列 itemsR8 から生成したものと一致するか
+        run: GEN_FR_LEAN=formal/lean/SirZLoopZ8.lean GEN_FR_SFX=8 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
+      - name: 表 FR9・qbase9・qcall9・qbk9(SirZLoopZ9)が命令列 itemsR9 から生成したものと一致するか
+        run: GEN_FR_LEAN=formal/lean/SirZLoopZ9.lean GEN_FR_SFX=9 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
+      - name: 表 FR10・qbase10・qcall10・qbk10(SirZLoopZ10)が命令列 itemsR10 から生成したものと一致するか
+        run: GEN_FR_LEAN=formal/lean/SirZLoopZ10.lean GEN_FR_SFX=10 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
+      - name: 表 FR11・qbase11・qcall11・qbk11(SirZLoopZ11)が命令列 itemsR11 から生成したものと一致するか
+        run: GEN_FR_LEAN=formal/lean/SirZLoopZ11.lean GEN_FR_SFX=11 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
+      - name: Lean ファイル(100 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/olean
+          export LEAN_PATH=/tmp/olean
+          python3 formal/lean/ci_compile.py /tmp/olean 100
+      - uses: actions/upload-artifact@v4
+        with:
+          name: olean
+          path: /tmp/olean
+          retention-days: 1
+
+  # Lean の試験は、上でコンパイルした olean を受け取って 1 つずつ並列に走らせる(遅い 2 つが全体の時間を決める)。
+  # SIRZ_REQUIRE_LEAN=1 なので、lean が無くて「飛ばして正常終了」することはない。
+  lean-test:
+    name: lean ${{ matrix.test }} ${{ matrix.shard }}
+    needs: lean
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # 遅い 2 本(test_sirzbuild_lean・test_sirzpeep_lean)は行・文ごとに独立なので SIRZ_SHARD で分ける
+        include:
+          - {test: test_sirz_lean, shard: ""}
+          - {test: test_sirzc_lean, shard: ""}
+          - {test: test_sirzasm_compile, shard: ""}
+          - {test: test_sirzspell_lean, shard: ""}
+          - {test: test_sirzopt_lean, shard: ""}
+          - {test: test_sirzsched_fuzz, shard: ""}
+          - {test: test_sirzbuild_lean, shard: "0/4"}
+          - {test: test_sirzbuild_lean, shard: "1/4"}
+          - {test: test_sirzbuild_lean, shard: "2/4"}
+          - {test: test_sirzbuild_lean, shard: "3/4"}
+          - {test: test_sirzpeep_lean, shard: "0/3"}
+          - {test: test_sirzpeep_lean, shard: "1/3"}
+          - {test: test_sirzpeep_lean, shard: "2/3"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+        run: |
+          set -euo pipefail
+          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
+          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
+          mkdir -p "$HOME/lean"
+          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: olean
+          path: /tmp/olean
+      - name: Lean の試験(飛ばさない)
+        env:
+          SIRZ_REQUIRE_LEAN: "1"
+          SIRZ_OLEAN: /tmp/olean
+          SIRZ_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          export SIRZ_LEAN="$HOME/lean/bin/lean"
+          python3 "${{ matrix.test }}.py"
+
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.ls.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: |
+          echo "tests=$(python3 ci_matrix.py)" >> "$GITHUB_OUTPUT"
+
+  each:
+    name: ${{ matrix.t.name }}
+    needs: [smoke, list]
+    runs-on: ubuntu-latest
+    # 遅い試験(test_pure_nq・test_pure_str・test_pure_ls・test_asm_spec・test_asm_strict は 5〜10 分以上)があるので長めにとる
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.list.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: AArch64 のリンカ(ld.lld。ELF を作る試験が使う。clang は runner に入っている)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
+      - name: ${{ matrix.t.name }}
+        run: |
+          # 束の中の試験は 1 本が落ちても残りを走らせ、落ちた試験をまとめて報告する
+          fail=""
+          for t in ${{ matrix.t.tests }}; do
+            echo "::group::$t"
+            if ! python3 "$t"; then fail="$fail $t"; fi
+            echo "::endgroup::"
+          done
+          if [ -n "$fail" ]; then echo "落ちた試験:$fail"; exit 1; fi

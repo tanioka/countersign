@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """システムコール装置(sign_sys.py)の試験。python test_sys.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys, subprocess, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
 import sign_interp as S, sign_sys as Y
@@ -74,13 +75,13 @@ t = call(6); check("TIME_MS は今のミリ秒", abs(t - time.time() * 1000) < 3
 def run_sn(src, data="", args=(), cwd=None):
     d = cwd or tempfile.mkdtemp(); p = os.path.join(d, "t.sn"); open(p, "w", encoding="utf-8").write(src)
     return subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, *args], input=data.encode(), capture_output=True, cwd=d, timeout=60)
-demo = open(os.path.join(HERE, "sys_demo.sn"), encoding="utf-8").read()
+demo = open(sample_path.sample("sys_demo.sn"), encoding="utf-8").read()
 d = tempfile.mkdtemp(); r = run_sn(demo, args=["--sys"], cwd=d)
 check("見本: 書いて読み直して標準出力へ出し、大きさを答える", (r.stdout.decode(), r.stderr.decode()), ("hello from Sign\n16\n", ""))
 check("見本: out.txt が作業フォルダにできる", open(os.path.join(d, "out.txt")).read(), "hello from Sign\n")
 d2 = tempfile.mkdtemp(); r = run_sn(demo, args=[], cwd=d2)
 check("--sys が無ければ装置が無く、ファイルはできない", os.path.exists(os.path.join(d2, "out.txt")), False)
-prelude = open(os.path.join(HERE, "sys_demo.sn"), encoding="utf-8").read().split("`1. out.txt")[0]
+prelude = open(sample_path.sample("sys_demo.sn"), encoding="utf-8").read().split("`1. out.txt")[0]
 echo = prelude + "main : z ? seq3 (sys 2 1 BUF (sys 1 0 BUF 64)) 0 0\nmain 0\n"
 r = run_sn(echo, data="stdin line\n", args=["--sys"])
 check("標準入力を READ して、標準出力へ WRITE する", r.stdout.decode().startswith("stdin line\n"), True)

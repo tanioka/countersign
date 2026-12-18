@@ -1,4 +1,4 @@
-"""emu_dev.py — test_asm.py のエミュレータ(Cpu)に、処理系と同じ仮想装置(sign_bus・sign_sys・sign_db・sign_gfx のタイマー)をつなぐ。
+"""emu_dev.py — emu_cpu.py のエミュレータ(Cpu)に、処理系と同じ仮想装置(sign_bus・sign_sys・sign_db・sign_gfx のタイマー)をつなぐ。
 asm 版が装置の番地へ出す読み書きを、処理系が使うのと同じ Python の装置オブジェクトへ渡して、標準出力を処理系と突き合わせるための道具。
 実機の代わりではない(装置はソフトの模擬)。UART(0x9000000)は書いた 1 バイトを標準出力へ、読みは与えた入力の次の 1 バイト(終わりは __)。"""
 import os, sys, re, tempfile, subprocess
@@ -7,14 +7,6 @@ sys.path.insert(0, HERE)
 NICHE = 0x8000000000000000
 M64 = (1 << 64) - 1
 UART = 0x9000000
-
-
-def load_cpu_class():
-    src = open(os.path.join(HERE, "test_asm.py"), encoding="utf-8").read()
-    head = src[:src.index("# ---------------- 処理系の答え")]
-    ns = {"__file__": os.path.join(HERE, "test_asm.py"), "__name__": "emu"}
-    exec(compile(head, "emu", "exec"), ns)
-    return ns
 
 
 class EmuMem:
@@ -71,7 +63,7 @@ def flags_for(specs, workdir):
 def run_emulated(asm, specs, stdin=b"", workdir=None):
     utf32 = "charset=utf32" in specs                   # utf32: UART へ書いた符号位置を UTF-8 にして出す(IO 境界は UTF-8)
     specs = [x for x in specs if not x.startswith("charset=")]
-    ns = load_cpu_class()
+    import emu_cpu; ns = vars(emu_cpu)
     Cpu = ns["Cpu"]
     devs = make_devices(specs, workdir)
     inbuf = list(stdin)
@@ -147,7 +139,7 @@ def png_digest(d):
 def compare(prog, specs, stdin=b""):
     """(処理系の標準出力, asm 版+エミュレータの標準出力)。作業フォルダは別々に作る(sys・db が作るファイルが混ざらないように)。"""
     import sample_path
-    if sample_path.NEW: os.environ["SIGN_SHOW_LAST"] = "0"                # 最後の行の値の印字は試験用の足場で、番地の書き方が評価器とコンパイラで違う。ここでは装置と標準出力だけを比べる
+    os.environ["SIGN_SHOW_LAST"] = "0"                # 最後の行の値の印字は試験用の足場で、番地の書き方が評価器とコンパイラで違う。ここでは装置と標準出力だけを比べる
     path = prog if os.path.isabs(prog) else sample_path.sample(prog)
     d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
     want = run_interp(path, specs, stdin, d1)

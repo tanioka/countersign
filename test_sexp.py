@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """--sexp(構文木の S 式)の試験。設計者の例(Discussions #40)と同じ形・結合の向き・全見本が落ちずに釣り合う形で出ること。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import glob, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_sexp as Q
@@ -22,12 +23,12 @@ def bal(t):
     t = re.sub(r'"(\\.|[^"\\])*"', "", t); t = re.sub(r"\|(\\.|[^|\\])*\|", "", t)
     return t.count("(") == t.count(")")
 here = os.path.dirname(os.path.abspath(__file__))
-files = sorted(glob.glob(os.path.join(here, "*.sn")))
+files = sorted(glob.glob(os.path.join(here, "samples", "**", "*.sn"), recursive=True))
 for f in files:
     try: out = Q.to_sexp(open(f, encoding="utf-8").read())
     except Exception as e: ng += 1; print("NG 落ちた", f, e); continue
     if not bal(out): ng += 1; print("NG 括弧が釣り合わない", f)
-r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--sexp", os.path.join(here, "echo.sn")], capture_output=True, text=True)
+r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--sexp", sample_path.sample("echo.sn")], capture_output=True, text=True)
 if r.returncode != 0 or not r.stdout.startswith("("): ng += 1; print("NG --sexp の起動口", r.stdout[:80], r.stderr[:80])
 r = subprocess.run([sys.executable, os.path.join(here, "sign.py"), "--sexp", "/no/such/file.sn"], capture_output=True, text=True)
 if r.returncode == 0 or "Traceback" in r.stderr: ng += 1; print("NG 無いファイルで落ちた")

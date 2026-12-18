@@ -2,6 +2,7 @@
 """速い道(run_pure)が描画装置への書き込みを記録して、成功したあと順に再生する分の試験。
 速い道あり(既定)と無し(SIGN_NO_PURE=1)で、描画装置の ascii 出力・標準出力・終了コードが同じになることを確かめる。python test_pure_dev.py"""
 import os, subprocess, sys, tempfile
+import sample_path
 HERE = os.path.dirname(os.path.abspath(__file__))
 bad = 0
 def check(name, got, want):
@@ -17,7 +18,7 @@ def run(src, pure, flags=("--display=ascii",)):
 def same(name, src, flags=("--display=ascii",)):
     a = run(src, True, flags); b = run(src, False, flags)
     check(name, a, b); return a
-G = open(os.path.join(HERE, "draw_gfx.sn"), encoding="utf-8").read().split("clear 0x000040")[0]
+G = open(os.path.join(HERE, "samples", "draw_gfx.sn"), encoding="utf-8").read().split("clear 0x000040")[0]
 same("四角を重ねて描く", G + "d : i ?\n\ti >= 8 : 0\n\tseq2 (rect (i * 3) (i * 2) 10 6 (i * 0x20000F)) (d (i + 1))\nseq3 (clear 0) (d 0) (present 0)\n")
 same("線と四角と present を 2 回", G + "d : i ?\n\ti >= 5 : 0\n\tseq3 (line 0 i 63 (31 - i) 0xFFFFFF) (rect i i 3 3 0xFF0000) (d (i + 1))\nseq5 (clear 0) (d 0) (present 0) (d 2) (present 0)\n")
 same("描いたあと 0 で割って外れる: 描画が二重にならない", G + "d : i ?\n\ti >= 4 : (100 / (i - 4))\n\tseq2 (rect (i * 8) 0 6 6 0xFF00FF) (d (i + 1))\nseq3 (clear 0) (d 0) (present 0)\n")
@@ -30,7 +31,7 @@ same("List を引く描画", G + "boxes : bs ?\n\t||bs|| < 4 : 0\n\tseq2 (rect (
 # 実際のゲーム: Suika を速い道あり・なしで比べる(短い台本)
 def suika(pure):
     env = dict(os.environ); env["SIGN_NO_PURE"] = "0" if pure else "1"
-    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "suika.sn", "--display=png:" + os.path.join(TMP, "s%d_{n}.png" % pure), "--timer=virtual",
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), os.path.join("samples", "suika_flat.sn"), "--display=png:" + os.path.join(TMP, "s%d_{n}.png" % pure), "--timer=virtual",
                         "--input=300:kd:32,340:ku:32,700:kd:37,900:ku:37,1000:kd:32,1040:ku:32,1500:close"], capture_output=True, text=True, timeout=600, env=env, cwd=HERE)
     return r.returncode, r.stdout.strip()
 a = suika(True); b = suika(False)

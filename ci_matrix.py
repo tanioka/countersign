@@ -3,9 +3,8 @@
 job ごとの準備(checkout・Python・lld の用意で 20〜25 秒)が、短い試験の所要時間の半分以上を占めていたため。
 新しい試験は自動で束に入る。遅い試験の目安は直近の実行の所要時間(秒)。"""
 import glob, json
-SLOW = ["test_pure_str.py", "test_pure_nq.py", "test_asm_par.py", "test_asm.py", "test_asm_spec.py", "test_neon.py",
-        "test_asm_strict.py", "test_asm_real.py", "test_laws.py", "test_pure_ls.py", "test_sir.py", "test_check.py", "test_nopanic.py"]
-BUNDLES = 6
+SLOW = ["test_asm_real.py", "test_pure_float.py", "test_pure_char.py", "test_laws.py", "test_sir.py", "test_scratch.py", "test_asm_dev.py", "test_asm_par.py", "test_asm_spec.py"]
+BUNDLES = 4
 names = sorted(glob.glob("test_*.py"))
 slow = [n for n in SLOW if n in names]
 rest = [n for n in names if n not in slow]

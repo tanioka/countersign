@@ -1,25 +1,32 @@
-# 試験の自動実行。試験は 1 本ずつ別の job で走らせる(負荷で遅くなる試験の時間切れが、他の試験に響かないように)。
-# 実機(Raspberry Pi)・clang の AArch64 アセンブラを要る確認は、無ければ飛ばす作りの試験だけで、ここでは実機を使わない。
+# 試験の自動実行。インタープリタとコンパイラの答えの照合(dt)・乱数照合・周りの道具と装置の試験。
+# コンパイラの出力は模擬機(a64emu.py・emu_cpu.py・qemu)で走らせるので、実機は使わない。実機の確かめは tools/pi-kit。
+# 本(books/)・文書・old/ だけの変更では走らせない。
 name: tests
 
-# 本(books/)と設計者への質問書だけの変更では走らせない(処理系・コンパイラ・試験に触れないので)。
-# 手動(workflow_dispatch)ではいつでも走らせられる。
 on:
   push:
     branches: [main]
     paths-ignore:
       - 'books/**'
-      - 'designer_questions_*.md'
-      - 'QUESTIONS_FOR_DESIGNER_*.md'
-      - 'signet-ring/**'
-      - '.github/workflows/signet-ring-tests.yml'
+      - 'docs/**'
+      - 'old/**'
+      - 'cross/**'
+      - '*.md'
+      - '.github/workflows/old-tests.yml'
+      - '.github/workflows/cross.yml'
+      - '.github/workflows/lean-full.yml'
+      - '.github/workflows/spec-track.yml'
   pull_request:
     paths-ignore:
       - 'books/**'
-      - 'designer_questions_*.md'
-      - 'QUESTIONS_FOR_DESIGNER_*.md'
-      - 'signet-ring/**'
-      - '.github/workflows/signet-ring-tests.yml'
+      - 'docs/**'
+      - 'old/**'
+      - 'cross/**'
+      - '*.md'
+      - '.github/workflows/old-tests.yml'
+      - '.github/workflows/cross.yml'
+      - '.github/workflows/lean-full.yml'
+      - '.github/workflows/spec-track.yml'
   workflow_dispatch:
 
 concurrency:
@@ -43,130 +50,48 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: 通常の実行・--version・--check
+      - name: 使う人と同じ走らせ方(印字しない行の値は出ない。仕様 V9)
         run: |
           set -e
-          python3 sign_interp.py --version
-          echo '1 + 2' > /tmp/smoke.sn
-          test "$(python3 sign_interp.py /tmp/smoke.sn)" = "3"
-          python3 sign_interp.py suika.sn --check
-      - name: 速い試験(仕様の法則ほか)
-        run: |
-          python3 test_origin.py
-          python3 test_law5253.py
-          python3 test_spec1117.py
-          python3 test_laws.py | tail -20
+          python3 sign.py --version
+          printf '`std.sn`@~\n\n1 + 1\nprintln_int (1 + 2)\n' > /tmp/smoke.sn
+          test "$(python3 sign.py /tmp/smoke.sn)" = "3"
+          test "$(python3 sign.py --strict /tmp/smoke.sn)" = "3"
+          python3 sign.py samples/suika_flat.sn --check
 
-  # Lean の証明(formal/lean/ の 5 ファイル)を毎回かならず検査する job。Lean の版は formal/lean/lean-toolchain で固定する。
-  # 下の `each` の中の Lean の試験は、lean が無いと「飛ばして正常終了」するので、それだけでは証明を検査した証拠にならない。
-  # ここでは SIRZ_REQUIRE_LEAN=1 で「飛ばす」を失敗にし、`sorry`(sorryAx)が残っていても失敗にする。
-  lean:
-    name: lean (固定した版で 5 ファイルをコンパイル)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Lean を入れる(版は formal/lean/lean-toolchain)
-        run: |
-          set -euo pipefail
-          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
-          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
-          mkdir -p "$HOME/lean"
-          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
-          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
-          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
-      - name: 表 FR(SirZLoopY)が命令列 itemsR から生成したものと一致するか
-        run: python3 formal/lean/gen_fr.py --check
-      - name: 表 FR8・qbase8(SirZLoopZ8)が命令列 itemsR8 から生成したものと一致するか
-        run: GEN_FR_LEAN=formal/lean/SirZLoopZ8.lean GEN_FR_SFX=8 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
-      - name: 表 FR9・qbase9・qcall9・qbk9(SirZLoopZ9)が命令列 itemsR9 から生成したものと一致するか
-        run: GEN_FR_LEAN=formal/lean/SirZLoopZ9.lean GEN_FR_SFX=9 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
-      - name: 表 FR10・qbase10・qcall10・qbk10(SirZLoopZ10)が命令列 itemsR10 から生成したものと一致するか
-        run: GEN_FR_LEAN=formal/lean/SirZLoopZ10.lean GEN_FR_SFX=10 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
-      - name: 表 FR11・qbase11・qcall11・qbk11(SirZLoopZ11)が命令列 itemsR11 から生成したものと一致するか
-        run: GEN_FR_LEAN=formal/lean/SirZLoopZ11.lean GEN_FR_SFX=11 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="; try (split <;> first | omega | simp_all)" python3 formal/lean/gen_fr.py --check
-      - name: Lean ファイル(100 個)を依存の順に並列でコンパイル(エラー・sorry があれば失敗)
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/olean
-          export LEAN_PATH=/tmp/olean
-          python3 formal/lean/ci_compile.py /tmp/olean 100
-      - uses: actions/upload-artifact@v4
-        with:
-          name: olean
-          path: /tmp/olean
-          retention-days: 1
-
-  # Lean の試験は、上でコンパイルした olean を受け取って 1 つずつ並列に走らせる(遅い 2 つが全体の時間を決める)。
-  # SIRZ_REQUIRE_LEAN=1 なので、lean が無くて「飛ばして正常終了」することはない。
-  lean-test:
-    name: lean ${{ matrix.test }} ${{ matrix.shard }}
-    needs: lean
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        # 遅い 2 本(test_sirzbuild_lean・test_sirzpeep_lean)は行・文ごとに独立なので SIRZ_SHARD で分ける
-        include:
-          - {test: test_sirz_lean, shard: ""}
-          - {test: test_sirzc_lean, shard: ""}
-          - {test: test_sirzasm_compile, shard: ""}
-          - {test: test_sirzspell_lean, shard: ""}
-          - {test: test_sirzopt_lean, shard: ""}
-          - {test: test_sirzsched_fuzz, shard: ""}
-          - {test: test_sirzbuild_lean, shard: "0/4"}
-          - {test: test_sirzbuild_lean, shard: "1/4"}
-          - {test: test_sirzbuild_lean, shard: "2/4"}
-          - {test: test_sirzbuild_lean, shard: "3/4"}
-          - {test: test_sirzpeep_lean, shard: "0/3"}
-          - {test: test_sirzpeep_lean, shard: "1/3"}
-          - {test: test_sirzpeep_lean, shard: "2/3"}
+  install-windows:
+    name: install.ps1(Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+          python-version: "3.13"
+      - name: 入れる・hello.sn を動かす・もう一度入れる・消す
+        shell: pwsh
         run: |
-          set -euo pipefail
-          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
-          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
-          mkdir -p "$HOME/lean"
-          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
-          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
-          "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
-      - uses: actions/download-artifact@v4
-        with:
-          name: olean
-          path: /tmp/olean
-      - name: Lean の試験(飛ばさない)
-        env:
-          SIRZ_REQUIRE_LEAN: "1"
-          SIRZ_OLEAN: /tmp/olean
-          SIRZ_SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          export SIRZ_LEAN="$HOME/lean/bin/lean"
-          python3 "${{ matrix.test }}.py"
+          $ErrorActionPreference = "Stop"
+          $s = [scriptblock]::Create((Get-Content ./install.ps1 -Raw -Encoding UTF8))          # irm | iex と同じ入り方(GitHub の main でなく、この枝から取る)
+          $ref = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
+          $p = "C:\SignT"; $w = "C:\SignW"
+          & $s -Prefix $p -Work $w -Ref $ref -NoPath
+          Push-Location $w
+          $got = (& "$p\bin\sign.cmd" hello.sn | Out-String).Trim() -replace "`r", ""
+          if ($got -ne "Hello, Sign`n3") { throw "hello.sn の答えが違います: $got" }
+          Set-Content hello.sn "mine"
+          & $s -Prefix $p -Work $w -Ref $ref -NoPath
+          if ((Get-Content hello.sn) -ne "mine") { throw "書き換えた hello.sn が消えました" }
+          Pop-Location
+          & $s -Prefix $p -Uninstall
+          if (Test-Path $p) { throw "消えていません" }
+          if (-not (Test-Path "$w\option.ms")) { throw "作業フォルダまで消えました" }
 
-  list:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      tests: ${{ steps.ls.outputs.tests }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: ls
-        run: |
-          echo "tests=$(python3 ci_matrix.py)" >> "$GITHUB_OUTPUT"
-
-  each:
+  unit:
     name: ${{ matrix.t.name }}
-    needs: [smoke, list]
+    needs: list
     runs-on: ubuntu-latest
-    # 遅い試験(test_pure_nq・test_pure_str・test_pure_ls・test_asm_spec・test_asm_strict は 5〜10 分以上)があるので長めにとる
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -176,11 +101,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: AArch64 のリンカ(ld.lld。ELF を作る試験が使う。clang は runner に入っている)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lld
+      - name: ld.lld・qemu・aarch64 の as と ld
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lld qemu-user binutils-aarch64-linux-gnu
       - name: ${{ matrix.t.name }}
         run: |
-          # 束の中の試験は 1 本が落ちても残りを走らせ、落ちた試験をまとめて報告する
+          # 1 本が落ちても残りを走らせ、落ちた試験をまとめて出す
           fail=""
           for t in ${{ matrix.t.tests }}; do
             echo "::group::$t"
@@ -188,3 +113,93 @@ jobs:
             echo "::endgroup::"
           done
           if [ -n "$fail" ]; then echo "落ちた試験:$fail"; exit 1; fi
+
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.ls.outputs.cases }}
+      tests: ${{ steps.ls.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: |
+          echo "cases=$(ls tests/cases*.txt | xargs -n1 basename | sed 's/\.txt$//' | python3 -c 'import sys,json; print(json.dumps(sorted(l.strip() for l in sys.stdin)))')" >> "$GITHUB_OUTPUT"
+          echo "tests=$(python3 ci_matrix.py)" >> "$GITHUB_OUTPUT"
+
+  dt:
+    name: dt ${{ matrix.case }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        case: ${{ fromJson(needs.list.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 基準と比べる
+        run: ./ci_dt.sh ${{ matrix.case }}
+
+  fuzz:
+    name: 乱数照合 ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 201, opts: "--defaults" }
+          - { seed: 202, opts: "--structs" }
+          - { seed: 203, opts: "--lists" }
+          - { seed: 204, opts: "--strings" }
+          - { seed: 205, opts: "--floats" }
+          - { seed: 206, opts: "--defaults --lists" }
+          - { seed: 207, opts: "--structs --lists" }
+          - { seed: 208, opts: "--strings --lists" }
+          - { seed: 209, opts: "" }
+          - { seed: 210, opts: "--defaults --structs" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系とコンパイラ(機械語)の答えを照らす(違う値があれば失敗)
+        run: python3 fuzz_sir.py 120 ${{ matrix.seed }} --asm ${{ matrix.opts }}
+
+  fuzz-dt:
+    name: 乱数照合(dt で答えの形まで) ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 901, opts: "--floats" }
+          - { seed: 902, opts: "--strings" }
+          - { seed: 903, opts: "--lists" }
+          - { seed: 904, opts: "--structs" }
+          - { seed: 905, opts: "--floats --lists" }
+          - { seed: 906, opts: "--strings --lists" }
+          - { seed: 907, opts: "--structs --lists" }
+          - { seed: 908, opts: "--defaults" }
+          - { seed: 909, opts: "" }
+          - { seed: 910, opts: "--structs --strings" }
+          - { seed: 911, opts: "--flows" }
+          - { seed: 912, opts: "--flows --lists" }
+          - { seed: 913, opts: "--names --partial" }
+          - { seed: 914, opts: "--opaque" }
+          - { seed: 915, opts: "--opaque --flows --lists" }
+          - { seed: 916, opts: "--opaque --defaults" }
+          - { seed: 917, opts: "--opaque --structs --strings" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系と機械語の答えを dt.py で照らす(違う値があれば失敗)
+        run: ./ci_fuzz_dt.sh 100 ${{ matrix.seed }} ${{ matrix.opts }}

@@ -1,0 +1,249 @@
+gfx : 4x9100000
+inp : 4x9300000
+g_color : gfx + 0x08
+g_x : gfx + 0x0C
+g_y : gfx + 0x10
+g_cmd : gfx + 0x14
+g_arg0 : gfx + 0x18
+g_arg1 : gfx + 0x1C
+tmid : 4x9200008
+tmafter : 4x920000C
+tmevery : 4x9200010
+tmcancel : 4x9200014
+g_src : gfx + 0x28
+g_scale : gfx + 0x30
+g_flip : gfx + 0x34
+ev_count : inp + 0x00
+ev_type : inp + 0x04
+ev_code : inp + 0x08
+ev_pop : inp + 0x14
+mouse_x : inp + 0x20
+mouse_y : inp + 0x24
+keys : inp + 0x100
+SEED : 0x1FFF58
+TMV : 0x1FFF28
+MQN : 0x1FFF30
+MQB : 0x1FFC00
+QUIT : 0x1FFF60
+MX : 0x1FFF40
+MY : 0x1FFF48
+MB : 0x1FFF50
+
+seq2 : a b ? b
+seq3 : a b c ? c
+seq4 : a b c d ? d
+seq5 : a b c d e ? e
+seq6 : a b c d e f ? f
+seq7 : a b c d e f g ? g
+seq8 : a b c d e f g h ? h
+seq9 : a b c d e f g h i ? i
+seq10 : a b c d e f g h i j ? j
+
+ab : v ?
+	v < 0 : 0 - v
+	v
+
+mx2 : a b ?
+	a > b : a
+	b
+
+mn2 : a b ?
+	a < b : a
+	b
+
+ne : a b ?
+	a < b : 1
+	a > b : 1
+	(1 < 0)
+
+clear : c ? seq2 (g_color # c) (g_cmd # 2)
+rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
+line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
+present : z ? g_cmd # 3
+
+mask : d ?
+	d = 0 : 63
+	d = 1 : 6
+	d = 2 : 91
+	d = 3 : 79
+	d = 4 : 102
+	d = 5 : 109
+	d = 6 : 125
+	d = 7 : 7
+	d = 8 : 127
+	111
+
+seg : m k x y w h c ?
+	(((m / k) % 2) = 1) : rect x y w h c
+	0
+
+digit : d x y c ? seq8 (seg (mask d) 1 x y 3 1 c) (seg (mask d) 2 (x + 2) y 1 3 c) (seg (mask d) 4 (x + 2) (y + 2) 1 3 c) (seg (mask d) 8 x (y + 4) 3 1 c) (seg (mask d) 16 x (y + 2) 1 3 c) (seg (mask d) 32 x y 1 3 c) (seg (mask d) 64 x (y + 2) 3 1 c) 0
+number : v x y c ? seq4 (digit ((v / 1000) % 10) x y c) (digit ((v / 100) % 10) (x + 4) y c) (digit ((v / 10) % 10) (x + 8) y c) (digit (v % 10) (x + 12) y c)
+
+rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
+rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
+
+drain : q ?
+	@ev_count = 0 : q
+	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
+	@ev_type = 1 & @ev_code = 113 : seq2 (ev_pop # 0) (0 - 1)
+	seq2 (ev_pop # 0) (drain q)
+
+fin : z ?
+	(@QUIT) = 1 : 0 - 1
+	drain 0
+
+chk : z ?
+	(@QUIT) = 1 : 0 - 1
+	0
+
+
+KEY_LEFT : 28
+KEY_RIGHT : 29
+
+ARTV : 0x1FFF20
+S1X : 0x1F0000
+S1Y : 0x1F0008
+S1S : 0x1F0010
+S1F : 0x1F0018
+S1C : 0x1F0020
+S1H : 0x1F0028
+
+pcol : ch ?
+	ch = 0u61 : 0x000000
+	ch = 0u62 : 0xFFFFFF
+	ch = 0u63 : 0xE0453A
+	ch = 0u64 : 0xF0912A
+	ch = 0u65 : 0xF5D90A
+	ch = 0u66 : 0x3FB950
+	ch = 0u67 : 0x1F8A70
+	ch = 0u68 : 0x2AA8E0
+	ch = 0u69 : 0x2155D4
+	ch = 0u6A : 0x7A4BD8
+	ch = 0u6B : 0xC24EC4
+	ch = 0u6C : 0xFF9FB2
+	ch = 0u6D : 0x8A5A2B
+	ch = 0u6E : 0xD9B38C
+	ch = 0u6F : 0x8892A0
+	ch = 0u70 : 0x3A3F48
+	0 - 1
+
+ldrow : base w r i [~s] ?
+	i >= ||s|| : 0
+	seq2 (((base + (((r * w) + i) * 4)) # (pcol (s ' (i)))) | 0) (ldrow base w r (i + 1) s)
+
+ldart : base w h r [~rows] ?
+	r >= h : 0
+	seq2 (ldrow base w r 0 (rows ' (r))) (ldart base w h (r + 1) rows)
+
+ovl : a aw b bw ?
+	((a < (b + bw)) & (b < (a + aw))) : 1
+	(1 < 0)
+
+ART1_1 : [`..eeee..` , `.eeeeee.` , `eebbebbe` , `eebaebae` , `eeeeeeee` , `eeeeeeee` , `ee.ee.ee` , `e..ee..e`]
+ART1_2 : [`..eeee..` , `.eeeeee.` , `eebbebbe` , `eebaebae` , `eeeeeeee` , `eeeeeeee` , `.ee..ee.` , `ee....ee`]
+
+loadart : z ? (seq3 (ldart 4x400000 8 8 0 ART1_1) (ldart 4x400100 8 8 0 ART1_2) ((ARTV # 140442872) | 0))
+artchk : z ?
+	(@ARTV) = 140442872 : 0
+	loadart 0
+
+sdraw1 : z ?
+	(@S1H) = 1 : seq9 (g_x # (@S1X)) (g_y # (@S1Y)) (g_arg0 # 8) (g_arg1 # 8) (g_src # (4x400000 + ((((@S1C) % 2) * 256)))) (g_scale # (@S1S)) (g_flip # (@S1F)) (g_cmd # 6) 0
+	0
+
+v1 : 0x200000
+v2 : 0x200008
+vx : 0x200010
+vy : 0x200018
+v5 : 0x200020
+
+blk1_then : z ?
+	(v1 # 0)
+	(vx # (0 - (@vx)))
+
+blk1 : z ?
+	((@v1) < 0) : blk1_then 0
+	0
+
+blk2_then : z ?
+	(v1 # 86)
+	(vx # (0 - (@vx)))
+
+blk2 : z ?
+	((@v1) > 86) : blk2_then 0
+	0
+
+blk3_then : z ?
+	(v2 # 86)
+	(vy # (0 - ((((@vy) * 9) / 10) | 0)))
+	(v5 # ((@v5) + 1))
+
+blk3 : z ?
+	((@v2) > 86) : blk3_then 0
+	0
+
+on_key_left : z ?
+	(vx # ((@vx) + (0 - 1)))
+	(chk 0)
+
+on_key_right : z ?
+	(vx # ((@vx) + 1))
+	(chk 0)
+
+on_click_body : b ?
+	(MB # b)
+	(v1 # (@mouse_x))
+	(v2 # (@mouse_y))
+	(vy # 0)
+	(chk 0)
+
+init : z ?
+	(SEED # 12345)
+	(QUIT # 0)
+	(MX # 0)
+	(MY # 0)
+	(MB # 0)
+	(S1X # 0)
+	(S1Y # 0)
+	(S1S # 1)
+	(S1F # 0)
+	(S1C # 0)
+	(S1H # 1)
+	(artchk 0)
+	(v1 # 0)
+	(v2 # 0)
+	(vx # 0)
+	(vy # 0)
+	(v5 # 0)
+	(v1 # 40)
+	(v2 # 10)
+	(vx # 2)
+	(vy # 0)
+	(v5 # 0)
+
+tick : z ?
+	(artchk 0)
+	(vy # ((@vy) + 1))
+	(v1 # ((@v1) + (@vx)))
+	(v2 # ((@v2) + (@vy)))
+	(blk1 0)
+	(blk2 0)
+	(blk3 0)
+	(clear 0x101830)
+	(rect (@v1) (@v2) 8 8 0xFFCC00)
+	(number (ab (@v5)) 2 2 0xFFFFFF)
+	(present 0)
+	(chk 0)
+
+on_key : code ?
+	code = KEY_LEFT : on_key_left 0
+	code = KEY_RIGHT : on_key_right 0
+	0
+
+on_click : x y b ?
+	b = 1 : on_click_body b
+	(MB # b)
+
+on_release : x y b ?
+	(MB # 0)

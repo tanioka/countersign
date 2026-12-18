@@ -5,6 +5,10 @@ name: lean-full
 on:
   workflow_dispatch:
 
+defaults:
+  run:
+    working-directory: old
+
 permissions:
   contents: read
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """mqtt.sn(Sign で書いた MQTT クライアント)の試験。自作の小さなブローカー(127.0.0.1)と、本物のインタープリタ・ネットワーク装置で確かめる。python test_mqtt.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, socket, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); import sample_path

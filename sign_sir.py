@@ -18,6 +18,7 @@ SIR は、strict の読みを**木の形そのものに書き出した**中間�
 SIR に下げられない形は Unsup を投げ、理由を持つ(未対応の数え方が、そのまま次の段の仕事の一覧になる)。"""
 I64_MAX, I64_MIN = 2**63 - 1, -(2**63 - 1)     # 範囲の下は -MAX(MIN に着くのも `!_`、value_spec V5)
 
+from sign_interp import kids
 from sign_interp import Char
 
 class Unsup(Exception):
@@ -79,7 +80,46 @@ def lower(nodes):
                 finally: INFUNC[0] = False
             else: funcs[n[1]] = ([], expr(n[2], set(), arity))
         else: body_top = expr(n, set(), arity)
+    spread_check(funcs, body_top)
     return funcs, body_top
+
+def spread_check(funcs, top):
+    """signet-ring の読み: 値の口に器(リスト・文字列・並び・欄ブロック)を渡すと、器は口へ撒かれる(list_model §2.2 の平らに繋ぐ読み)。
+    SIR は器を 1 つの値として口に入れるので、器になりうる実引数を渡す呼びは下げない(Unsup)。見分けは控えめに: 分からなければ器と見る。"""
+    cont = {name: False for name in funcs}
+    def mc(e):                                                                 # e は器になりうるか
+        k = e[0]
+        if k in ("int", "chr", "flt", "void", "var", "abs", "neg", "len", "idx"): return False
+        if k in ("str", "list", "flow", "struct", "field"): return True
+        if k == "op": return mc(e[2]) or mc(e[3])
+        if k == "cmp": return mc(e[2])
+        if k == "chain": return mc(e[2][0]) if e[2] else False
+        if k == "fold": return any(mc(x) for x in e[2])
+        if k == "and": return mc(e[2])
+        if k == "or": return mc(e[1]) or mc(e[2])
+        if k == "rows": return any(mc(v) for _, v in e[1])
+        if k == "call": return cont.get(e[1], True)
+        return True
+    changed = True
+    while changed:                                                             # 関数の本体が器を返しうるか(不動点)
+        changed = False
+        for name, (ps, body) in funcs.items():
+            if not cont[name] and mc(body): cont[name] = True; changed = True
+    def walk(e):
+        if not isinstance(e, tuple) or not e: return
+        if e[0] == "call":
+            for a in e[2]:
+                if mc(a): raise Unsup("値の口に器を渡す呼び(signet-ring は器を口へ撒く)")
+        for x in kids(e):
+            if isinstance(x, tuple): walk(x)
+            elif isinstance(x, list):
+                for y in x:
+                    if isinstance(y, tuple) and y and isinstance(y[0], str): walk(y)
+                    elif isinstance(y, tuple):
+                        for z in y:
+                            if isinstance(z, tuple): walk(z)
+    for ps, body in funcs.values(): walk(body)
+    if top is not None: walk(top)
 
 INFUNC = [False]
 INROWS = [0]                       # 行(cases)の中を下げている間は 0 でない
@@ -89,6 +129,7 @@ def lit_list(items):
     out = []
     for x in items:
         x = unblock(x)
+        if x[0] == "lit" and len(x) > 2 and x[2] not in (None, "Int"): return None          # Int でない数の字面(Address・UInt)は expr で断る
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): out.append(x[1])
         elif x[0] == "neg" and unblock(x[1])[0] == "lit" and isinstance(unblock(x[1])[1], int): out.append(-unblock(x[1])[1])
         else: return None
@@ -112,6 +153,7 @@ def expr(n, params, arity):
             if n[1] != n[1] or n[1] in (float("inf"), float("-inf")): raise Unsup("有限でない Float の字面")
             return ("flt", n[1])
         if not isinstance(n[1], int) or isinstance(n[1], bool): raise Unsup("整数でない字面")
+        if len(n) > 2 and n[2] not in (None, "Int"): raise Unsup("Int でない数の字面(%s。SIR は Int だけを持つ)" % n[2])      # signet-ring: 0x… は Address、0r…・0b… は UInt(種類を字面の 3 つ目に持つ)
         return ("int", n[1])
     if k == "struct":
         names = [f[0] for f in n[1]]
@@ -170,6 +212,7 @@ def expr(n, params, arity):
                 return expr(h, params, arity)
         if h[0] == "id" and h[1] in arity and h[1] not in params:
             a = arity[h[1]]
+            if len(items) - 1 < a: raise Unsup("口の数より少ない実引数(部分適用。signet-ring は残りの口を開けた関数を値として運び、器は口へ撒く)")
             args = [expr(x, params, arity) for x in items[1:1 + a]]
             call = ("call", h[1], args)
             rest = [expr(x, params, arity) for x in items[1 + a:]]
@@ -309,7 +352,7 @@ def evaluate(funcs, top, fuel=200000):
         if k == "cmp":
             a, b = one(ev(e[2], env)), one(ev(e[3], env))
             if isinstance(a, tuple) or isinstance(b, tuple): raise Unsup("リストの比べ")
-            if isinstance(a, Str) and isinstance(b, Str) and e[1] in ("=", "=="): return a if a == b else None      # 同じ文字列なら左、違えば `!_`(strict の観測)
+            if isinstance(a, Str) and isinstance(b, Str) and e[1] in ("=", "=="): return a if a == b else None      # 同じ文字列なら左、違えば `!_`(文字列は `=` でも中身を比べる。type_system.md §4 の NOTE)
             if textual(a) or textual(b): raise Unsup("文字列・文字の比べ(`=`・`==` の文字列どうしだけ入れた)")
             if a is None or b is None: return None
             op = e[1]
@@ -477,7 +520,7 @@ def const_int_val(e):
 def has_call(e):
     if not isinstance(e, tuple): return False
     if e[0] == "call" and e[2]: return True                 # 口の無い呼び(値の名前)は二重に評価しても同じ値
-    for x in e[1:]:
+    for x in kids(e):
         if isinstance(x, tuple) and has_call(x): return True
         if isinstance(x, list) and any(has_call(y) for y in x if isinstance(y, tuple)): return True
     return False
@@ -698,6 +741,8 @@ def raise_ast(funcs, top):
             for x in xs[1:]: acc = ("block", ("bin", "|", ("cmp", [acc, r(x, False)], [op]), r(x, False)))      # `a op b` は成り立てば a、外れれば void。`|` で右
             return acc
         if k == "flow":
+            if any(x[0] == "call" and (x[2] or funcs.get(x[1], ([], None))[0]) for x in e[1]):
+                raise Unsup("関数の呼びを含む並び(余りの実引数・部分適用。signet-ring の生成器は countersign の strict_call_check の枝分けを持たない)")
             items = [x for x in e[1] if x[0] != "void"]                                # 字面の単位は並びで消える(`inc 2 zz` の余りの未定義の名前)
             if len(items) == len(e[1]) and len(items) >= 2 and len(e) == 2:                   # 3 つ目の要素は「場合分けの葉」の印(もう解いた)
                 planned = plan_flow(funcs, items)                                       # 単位になりうる実引数・余った関数がある流れは、単位かどうかで場合分けした木にする(合成を機械語で正しく出す)

@@ -70,6 +70,7 @@ class Specializer:
     # ---- 関数の参照 ("fnref", G, [捕まえた変数の式…]) ----
     def as_ref(self, a, scope, encl):
         """実引数 a が、コンパイル時に分かる関数なら ("fnref", G, caps)。でなければ None。"""
+        while a[:1] == ("block",) and len(a) >= 3 and a[2] == "spid": a = a[1]      # 展開の印(spid)の包みは、中の実引数
         if a[:1] == ("fnref",): return a
         if a[:1] != ("addr",) or len(a) != 2: return None
         x = a[1]
@@ -119,9 +120,29 @@ class Specializer:
         return x
 
     # ---- 木を歩いて、関数を渡す呼び出しを付け替える ----
+    def under(self, y):
+        """y が、口の余る `@` の呼び(答えは関数)か。"""
+        while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+        if not isinstance(y, tuple): return False
+        if y[:1] == ("input",) and len(y) == 2 and y[1][:1] == ("fnref",):
+            return len(self.fns[y[1][1]][0]) - len(y[1][2]) > 0
+        if y[:1] == ("seq",) and len(y) == 2 and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("input",) and len(y[1][0]) == 2 and y[1][0][1][:1] == ("fnref",):
+            f = y[1][0][1]
+            return len(y[1]) - 1 < len(self.fns[f[1]][0]) - len(f[2])
+        return False
+
     def rewrite(self, x, scope, encl):
         if isinstance(x, list): return [self.rewrite(y, scope, encl) for y in x]
         if not isinstance(x, tuple): return x
+        U = ("block", ("cmp", [("lit", 3), ("lit", 2)], ["<"]))
+        if x[:1] in (("addr",), ("input",)) and len(x) == 2 and isinstance(x[1], tuple):
+            y = x[1]
+            while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+            if isinstance(y, tuple) and y[:1] == ("fnref",): return y if x[0] == "addr" else ("input", y)      # 関数を持つ仮引数の `$p` は p、`@($p)` は `@p`
+        if x[:1] == ("bin",) and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and (self.under(x[2]) or self.under(x[3])):
+            x = ("bin", x[1], U if self.under(x[2]) else x[2], U if self.under(x[3]) else x[3])      # 算術の項の関数(口の余る呼び)は `!_`
+        if x[:1] == ("cmp",) and len(x) == 3 and isinstance(x[1], list) and any(self.under(y) for y in x[1]):
+            x = ("cmp", [U if self.under(y) else y for y in x[1]], x[2])
         if x[:1] == ("fnref",): return x
         if x[:1] == ("lam",):
             return ("lam", x[1], self.rewrite(x[2], scope | set(_param_names(x[1])), encl)) + tuple(x[3:])
@@ -129,15 +150,32 @@ class Specializer:
             return self.rewrite_seq(x[1], scope, encl)
         return tuple(self.rewrite(y, scope, encl) for y in x)
 
-    def rewrite_seq(self, items, scope, encl):
+    def rewrite_ret(self, x, scope, encl):
+        """関数の本体を、返値の位置(括り・枝の値)を知りながら書き換える。"""
+        if isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2: return ("block", self.rewrite_ret(x[1], scope, encl))
+        if isinstance(x, tuple) and x[:1] == ("cases",) and isinstance(x[1], list):
+            return ("cases", [(self.rewrite(c, scope, encl), self.rewrite_ret(v, scope, encl)) if isinstance(r, tuple) and len(r) == 2 else self.rewrite(r, scope, encl) for r in x[1] for c, v in [r if isinstance(r, tuple) and len(r) == 2 else (None, None)]]) + tuple(self.rewrite(y, scope, encl) for y in x[2:])
+        if isinstance(x, tuple) and x[:1] == ("seq",) and len(x) == 2 and isinstance(x[1], list): return self.rewrite_seq(x[1], scope, encl, ret=True)
+        return self.rewrite(x, scope, encl)
+
+    def rewrite_seq(self, items, scope, encl, ret=False):
         out, i, n = [], 0, len(items)
         while i < n:
             it = items[i]
+            if it[:1] == ("input",) and len(it) == 2 and isinstance(it[1], tuple):
+                y = it[1]
+                while isinstance(y, tuple) and (y[:1] == ("block",) and len(y) == 2 or y[:1] == ("addr",) and len(y) == 2): y = y[1]
+                if isinstance(y, tuple) and y[:1] == ("fnref",): it = ("input", y)      # `@($p)`・`@(p)` は `@p`
+            if it[:1] == ("block",) and len(it) == 2 and it[1][:1] == ("seq",) and it[1][1] and it[1][1][0][:1] == ("input",) and len(it[1][1][0]) == 2 \
+                    and it[1][1][0][1][:1] == ("fnref",) and i + 1 < n and len(it[1][1]) - 1 < len(self.fns[it[1][1][0][1][1]][0]) - len(it[1][1][0][1][2]):
+                items = list(items[:i]) + list(it[1][1]) + list(items[i + 1:]); n = len(items); continue      # `(@f x) 4`: 口が余る呼びに後ろの実引数を当てる
             # 1. `@p 引数…` で、p が渡された関数に決まっている(実体の本体の中)
             if it[:1] == ("input",) and len(it) == 2 and it[1][:1] == ("fnref",):
                 _, G, caps = it[1]
                 need = len(self.fns[G][0]) - len(caps)
                 args = items[i + 1:i + 1 + need]
+                if len(args) < need and ret and i == 0 and len(items) == 1 + len(args):
+                    return ("block", ("cmp", [("lit", 3), ("lit", 2)], ["<"]))      # 返値の位置で口が余る呼び: 答えは関数そのもの(裸の関数を返すと `!_`。R125)
                 if len(args) < need:
                     raise SpecError("%s: `@` で呼ぶ関数 %s は引数 %d 個ですが、%d 個しか当てていません(関数を返す形はまだ出せません)" % (encl or "最上位", G, need, len(args)))
                 call = self.rewrite_seq([("id", G)] + list(caps) + list(args), scope, encl)
@@ -200,7 +238,7 @@ class Specializer:
         body = self.bind(F, refs, capnames)
         newp = [("name", c, None) for c in capnames] + rest
         self.fns[name] = (newp, body)
-        body = self.rewrite(body, set(_param_names(newp)), name)
+        body = self.rewrite_ret(body, set(_param_names(newp)), name)
         self.check_left(body, name)
         self.fns[name] = (newp, body)
         self.new_defs.append(("def", name, ("lam", newp, body)))

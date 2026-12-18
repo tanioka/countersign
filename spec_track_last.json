@@ -1,5 +1,5 @@
 {
-"rev": "54acc07f",
+"rev": "3abcd345",
 "items": [
 {
 "doc": "coproduct_spec.md",
@@ -401,7 +401,7 @@
 "src": "fp _ , 1 , 2",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G5: 括りの関数の口(名前 3 個)に書いた `_` は、括りの口の穴で読みが決まりません(`fp 1 _`。R46・",
+"actual": "断り: G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` も並びの残りに入り",
 "expected": "G5",
 "id": "coproduct_spec.md|R121|ccb4a06956"
 },
@@ -1358,7 +1358,7 @@
 "src": "[<<] _ 2",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G7: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置。R46)",
+"actual": "断り: G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可変長・口の数の分から",
 "expected": "G7",
 "id": "coproduct_spec.md|R46|5202cc7df6"
 },
@@ -1393,7 +1393,7 @@
 "src": "fp 1 _",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G5: 括りの関数の口(名前 3 個)に書いた `_` は、括りの口の穴で読みが決まりません(`fp 1 _`。R46・",
+"actual": "断り: G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` も並びの残りに入り",
 "expected": "G5",
 "id": "coproduct_spec.md|R69|2fae0e16a2"
 },
@@ -1404,7 +1404,7 @@
 "src": "fp 1 _ , 2",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G5: 括りの関数の口(名前 3 個)に書いた `_` は、括りの口の穴で読みが決まりません(`fp 1 _`。R46・",
+"actual": "断り: G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` も並びの残りに入り",
 "expected": "G5",
 "id": "coproduct_spec.md|R69|a2dad574e9"
 },
@@ -1497,7 +1497,7 @@
 "src": "add _ 1 _",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G13: 前から n 個の外に穴があります(`inc 5 !_`)",
+"actual": "断り: G13: 前から n 個の外に穴があります(`add _ 1 _`・`inc 5 _ 6 _`・`add 1 _ _`。",
 "expected": "G13",
 "id": "coproduct_spec.md|R89|53a8a74da4"
 },
@@ -2768,7 +2768,7 @@
 "src": "box # inc",
 "kind": "R",
 "state": "ok",
-"actual": "!_",
+"actual": "0",
 "expected": "知らせ",
 "expected_warn": [
 "leftover-lambda"
@@ -3123,15 +3123,13 @@
 "line": 757,
 "src": "f 0",
 "kind": "R",
-"state": "known",
-"actual": "_",
+"state": "ok",
+"actual": "!_",
 "expected": "!_",
-"why": "値 '_' (期待 !_)",
 "tree_want": "(apply f 0)",
 "tree_eval": "match",
 "tree": "match",
-"id": "coproduct_spec.md|R125|a300d98380",
-"known": "表示の綴り: 実装は `_`、仕様は `!_`(同じ値)"
+"id": "coproduct_spec.md|R125|a300d98380"
 },
 {
 "doc": "coproduct_spec.md",
@@ -3381,7 +3379,7 @@
 "src": "i w",
 "kind": "R",
 "state": "ok",
-"actual": "_",
+"actual": "!_",
 "expected": "知らせ",
 "tree_want": "(unit i)",
 "tree_eval": "match",
@@ -4077,7 +4075,7 @@
 "src": "io@\n$say + 1",
 "kind": "R",
 "state": "ok",
-"actual": "断り: 標準ライブラリの import(IO@ など)は未実装",
+"actual": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "expected": "知らせ",
 "expected_warn": [
 "level-mismatch"
@@ -4094,7 +4092,7 @@
 "src": "io@\nx : $say\nx + 1",
 "kind": "R",
 "state": "ok",
-"actual": "断り: 標準ライブラリの import(IO@ など)は未実装",
+"actual": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "expected": "知らせ",
 "expected_warn": [
 "level-mismatch"
@@ -4128,9 +4126,9 @@
 "src": "io@\n$say == 1",
 "kind": "R",
 "state": "known",
-"actual": "断り: 標準ライブラリの import(IO@ など)は未実装",
+"actual": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "expected": "!_",
-"why": "断り: 標準ライブラリの import(IO@ など)は未実装",
+"why": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `fo",
 "tree_want": "(== $say 1)",
 "tree_eval": "match",
 "tree": "match",
@@ -4482,7 +4480,7 @@
 "src": "@[$_] w~",
 "kind": "R",
 "state": "ok",
-"actual": "_",
+"actual": "!_",
 "expected": "知らせ",
 "tree_want": "(unit @[$_])",
 "tree_eval": "match",
@@ -4896,7 +4894,7 @@
 "src": "($$inc ' 0) 5",
 "kind": "R",
 "state": "ok",
-"actual": "[$inc, 5]",
+"actual": "断り: G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address は互いに揃いません",
 "expected": "知らせ",
 "tree_want": "(construct [$$inc ' 0] 5)",
 "tree_eval": "match",
@@ -5169,7 +5167,7 @@
 "src": "v : 1 , $[v + 1]",
 "kind": "R",
 "state": "ok",
-"actual": "断り: interpret-not-yet: 23 行目の値の定義 v が、自分の値を求める途中でもう一度引かれました(値の定義",
+"actual": "1",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function"
@@ -5183,7 +5181,7 @@
 "src": "v : 1 , $[v + $inc]",
 "kind": "R",
 "state": "ok",
-"actual": "断り: interpret-not-yet: 23 行目の値の定義 v が、自分の値を求める途中でもう一度引かれました(値の定義",
+"actual": "1",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function",
@@ -5878,7 +5876,7 @@
 "src": "$[x ? inc x] == $inc",
 "kind": "R",
 "state": "ok",
-"actual": "$<fn/1>",
+"actual": "!_",
 "expected": "知らせ",
 "tree_want": "(== $[x ? inc x] $inc)",
 "tree_eval": "match",
@@ -6735,7 +6733,7 @@
 "src": "_ : 5",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`_`)。左は名前で、書いた形で見",
+"actual": "断り: define-not-name: 定義と欄の `:` の左に `_` があります。`_` は名前を作らず何も束ねないので",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R138|d1c2c48bf3"
 },
@@ -6818,7 +6816,7 @@
 "src": "f : x ?\n\tx > 0 : typo\n\t7",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G22: 枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4 R128)。名前の書き間違",
+"actual": "断り: G22: 本体の枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4 R128・R21。未",
 "expected": "G22",
 "id": "coproduct_spec.md|R21|934cf33fc2"
 },
@@ -6829,9 +6827,9 @@
 "src": "g :\n\t\tx\n\t\ty : typo\n\t? x + y",
 "kind": "R",
 "state": "known",
-"actual": "<fn/1>",
+"actual": "!_",
 "expected": "G22",
-"why": "断りのはずが 値 <fn/1>",
+"why": "断りのはずが 値 !_",
 "id": "coproduct_spec.md|R21|edc996e329",
 "known": "取り込みの誤読: 手で動かすと G22 で断る(定義の読みが PRE との連結で変わる)"
 },
@@ -6842,9 +6840,9 @@
 "src": "io@\nsay 5",
 "kind": "R",
 "state": "known",
-"actual": "断り: 標準ライブラリの import(IO@ など)は未実装",
+"actual": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "expected": "G7",
-"why": "断りのはずが 断り: 標準ライブラリの import(IO@ など)は未実装",
+"why": "断りのはずが 断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "id": "coproduct_spec.md|R21|886460aee8",
 "known": "未実装: 標準ライブラリの取り込み(io@)"
 },
@@ -6985,7 +6983,7 @@
 "src": "a : 1\n1 > 0 : 2\na : 3",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`1 > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R127|8c44de64b5"
 },
@@ -6996,7 +6994,7 @@
 "src": "g :\n\t\tx ? x : 1\n\t? x",
 "kind": "R",
 "state": "ok",
-"actual": "断り: branch-one-line: 1行の本体の後ろの `:`(左の頂が `?` の `:`)は本体の外にあり、枝にできま",
+"actual": "断り: branch-one-line: 1行の本体の後ろに `:` があります(左の頂が `?`。§4 R144)。`:` は",
 "expected": "branch-one-line",
 "id": "coproduct_spec.md|R127|dcac8b2fb3"
 },
@@ -7099,7 +7097,7 @@
 "src": "pr : x ?\n\ty : x + 1\n\ty * 2",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G22: 枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R128)。名前の書き間違いを",
+"actual": "断り: G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R128・R21。未定義",
 "expected": "G22",
 "id": "coproduct_spec.md|R128|ab3dd81319"
 },
@@ -7110,7 +7108,7 @@
 "src": "f : x ?\n\tx > 0 : cfg ' hieght\n\t7",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G22: 枝の値が `!_` と分かる値です(`cfg ' hieght`)。呼ばない定義でも断ります(§4 R128)",
+"actual": "断り: G22: 本体の枝の値が `!_` と分かる値です。呼ばない定義でも断ります(§4 R128・R21。未定義の名前・無い",
 "expected": "G22",
 "id": "coproduct_spec.md|R128|555a0d4b49"
 },
@@ -7149,7 +7147,7 @@
 "src": "1 > 0 : 3",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`1 > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|6f8712d375"
 },
@@ -7160,7 +7158,7 @@
 "src": "s :\n\t1 > 0 : 1",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`1 > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|3cdcb5c2a1"
 },
@@ -7171,7 +7169,7 @@
 "src": "s : [x > 0 : 1]",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`x > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|42199f250f"
 },
@@ -7182,7 +7180,7 @@
 "src": "st : x ? [\n\tx > 0 : 1\n\ty : 2\n]",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`x > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|cd759e1fa1"
 },
@@ -7193,7 +7191,7 @@
 "src": "a : 1 > 0 : 5",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`1 > 0`)。左は名前で、書い",
+"actual": "断り: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない項を含みます(§4 ",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|1d7945a7b8"
 },
@@ -7204,7 +7202,7 @@
 "src": "_ : 5",
 "kind": "R",
 "state": "ok",
-"actual": "断り: define-not-name: 定義と欄の `:` の左に、名前でない項があります(`_`)。左は名前で、書いた形で見",
+"actual": "断り: define-not-name: 定義と欄の `:` の左に `_` があります。`_` は名前を作らず何も束ねないので",
 "expected": "define-not-name",
 "id": "coproduct_spec.md|R144|d1c2c48bf3"
 },
@@ -7215,7 +7213,7 @@
 "src": "f : x ? x > 0 : 1",
 "kind": "R",
 "state": "ok",
-"actual": "断り: branch-one-line: 1行の本体の後ろの `:`(左の頂が `?` の `:`)は本体の外にあり、枝にできま",
+"actual": "断り: branch-one-line: 1行の本体の後ろに `:` があります(左の頂が `?`。§4 R144)。`:` は",
 "expected": "branch-one-line",
 "id": "coproduct_spec.md|R144|4c84392929"
 },
@@ -7226,7 +7224,7 @@
 "src": "f : x y ?\n\tx > 0 : y > 0 : 1\n\t0",
 "kind": "R",
 "state": "ok",
-"actual": "断り: branch-chain: 枝の行の括りの外に `:` が2つあります。条件を重ねるなら、1つの条件に `&` で書く(",
+"actual": "断り: branch-chain: 枝の行の括りの外に `:` が2つ以上あります。1つの行に条件は1つです(§4 R144)。",
 "expected": "branch-chain",
 "id": "coproduct_spec.md|R144|b8df0c153e"
 },
@@ -7521,9 +7519,9 @@
 "src": "bb ' aa",
 "kind": "R",
 "state": "known",
-"actual": "2",
+"actual": "!_",
 "expected": "name-cycle",
-"why": "断りのはずが 値 2",
+"why": "断りのはずが 値 !_",
 "id": "coproduct_spec.md|R133|9f894b77ef",
 "known": "設計者の答え(Sign#302 の B1、2026-11-25)が本文より新しい: 欄どうしの値の輪は name-cycle の知らせ + その欄は `!_`(断らない)。実装は知らせを出し、外側の算術が続いて値 2"
 },
@@ -7534,7 +7532,7 @@
 "src": "f : c ?\n\tc :\n\t\t\ty : 1\n\t\t? y\n\t0",
 "kind": "R",
 "state": "ok",
-"actual": "断り: param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前 :` の定義の行の下でない所",
+"actual": "断り: param-block-position: 枝の値に、字下げの仮引数のブロックで書いた関数があります。仮引数のブロックは",
 "expected": "param-block-position",
 "id": "coproduct_spec.md|R134|d1ea62606d"
 },

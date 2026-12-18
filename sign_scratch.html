@@ -169,8 +169,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
 /* ---------- コード生成(画面に触らない純粋な部分。試験は test_scratch.py がこの部分だけ取り出して走らせる) ---------- */
 const GEN = (() => {
   const VARS0 = 0x200000;
-  const ADDR_WIDTH = false;                                         // 番地に足す幅の書き方。true = 仕様(R62)どおりの 0x4 * i、false = 根の処理系で動く i * 4(字の形の数も、仕様では番地の 0x でなく数の 0r)。signet-ring の処理系へ切り替えるときに true にする(cross/overlay.py は true にして試す)
-  const step = (i, w) => ADDR_WIDTH ? `0x${w.toString(16).toUpperCase()} * ${i}` : `${i} * ${w}`;      // i 番目(1 つ w バイト)までの幅
+  const step = (i, w) => `0x${w.toString(16).toUpperCase()} * ${i}`;          // i 番目(1 つ w バイト)までの幅。番地に足せるのは 0x… の差だけ(仕様 R62)
   const KEYS = {left: 0x1C, right: 0x1D, up: 0x1E, down: 0x1F, space: 32};
   for (let c = 97; c <= 122; c++) KEYS[String.fromCharCode(c)] = c;
   const keyCode = k => KEYS[k] ?? 32;
@@ -443,7 +442,7 @@ ovl : a aw b bw ?
           }
           return `((${name} 0) = ${neg ? 0 : 1})`;
         }
-        case "key": return `((@(keys + (${ADDR_WIDTH ? step(kn(b.k), 4) : "4 * " + kn(b.k)}))) = ${neg ? 0 : 1})`;
+        case "key": return `((@(keys + (${step(kn(b.k), 4)}))) = ${neg ? 0 : 1})`;
         case "and": return neg ? `(${cond(b.a, true)} | ${cond(b.b, true)})` : `(${cond(b.a, false)} & ${cond(b.b, false)})`;
         case "or": return neg ? `(${cond(b.a, true)} & ${cond(b.b, true)})` : `(${cond(b.a, false)} | ${cond(b.b, false)})`;
         case "not": return cond(b.a, !neg);
@@ -694,7 +693,7 @@ ovl : a aw b bw ?
       const used = [...new Set(textBlocks.flat())].filter(c => c !== 32).sort((a, b) => a - b);
       const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 4x1FFE00",
         `ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (${step("i", 4)})) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0`,
-        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${ADDR_WIDTH ? hx(FONT5[c]).replace("0x", "0r") : hx(FONT5[c])}`).join("\n") + "\n\t0",
+        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c]).replace("0x", "0r")}`).join("\n") + "\n\t0",
         "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
       textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(g_scale # 1)")])}`));
       return out.join("\n") + "\n\n";

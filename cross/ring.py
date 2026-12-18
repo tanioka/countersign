@@ -1,7 +1,7 @@
 """signet-ring の処理系の答え。入出力は root.py と同じ。
 比べ方は signet-ring/dt.py をそのまま使う(コンパイラの答えは、要素を 1 つずつ引いて評価器の答えと同じと分かれば、評価器の綴りで返る)。組み立てだけ fork で速くする。"""
 import sys, os, json, tempfile, types, subprocess, io, contextlib
-here = os.path.dirname(os.path.abspath(__file__)); RING = os.path.join(os.path.dirname(here), "signet-ring")
+here = os.path.dirname(os.path.abspath(__file__)); RING = os.path.dirname(here)
 if sys.path and os.path.abspath(sys.path[0]) == here: sys.path.pop(0)
 sys.path.insert(0, RING); W = tempfile.mkdtemp(); os.chdir(W)
 import importlib.util

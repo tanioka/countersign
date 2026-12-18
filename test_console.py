@@ -1,4 +1,5 @@
 """test_console.py — sign_console.py(ライブ・コーディング)の試験。"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import io, os, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_interp as si, sign_console as sc
@@ -10,7 +11,7 @@ def check(name, got, want):
     if not ok: bad += 1
     print(("ok  " if ok else "NG  ") + name + ("" if ok else f"\n    得た: {got!r}\n    期待: {want!r}"))
 
-DEMO = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_demo.sn"), encoding="utf-8").read()
+DEMO = open(sample_path.sample("live_demo.sn"), encoding="utf-8").read()
 tmp = tempfile.mkdtemp()
 path = os.path.join(tmp, "g.sn")
 def write(src):
@@ -97,7 +98,7 @@ def main():
     con.frame()
     check("直すと始まる", con.frames, 1)
     # スイカ版: 動かしたまま定義を替える(果物の置き場は残る)
-    SU = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "suika_live.sn"), encoding="utf-8").read()
+    SU = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests", "data", "suika_live.sn"), encoding="utf-8").read()
     write(SU)
     con, out = make()
     for _ in range(40): con.frame()
@@ -168,7 +169,7 @@ tick : z ? A # (@(inp + 0x00))
     for _ in range(40): con.frame(); timer.write(4, 16)
     check("イベント: 動かしたまま on_key を替えられる(1 + 10)", si.MEMORY.get(0x3000), 11)
     # --- スプライト(BLIT)の見本 ---
-    SP = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprite_demo.sn"), encoding="utf-8").read()
+    SP = open(sample_path.sample("sprite_demo.sn"), encoding="utf-8").read()
     def run_sp(script, frames):
         write(SP)
         disp, timer, inp = sc.setup("null:96x96", True, script)
@@ -236,7 +237,7 @@ tick : z ? 0
 # --- 窓を開けないとき(tkinter が無い・画面が無い): トレースバックで落ちず、理由を知らせて「窓が閉じられた」ことにして終わる ---
 HERE = os.path.dirname(os.path.abspath(__file__))
 code = ("import sys, runpy; sys.modules['tkinter'] = None; sys.argv = ['sign_console.py', %r, '--display=window:4:96x96']; "
-        "runpy.run_path(%r, run_name='__main__')") % (os.path.join(HERE, "star_catch.sn"), os.path.join(HERE, "sign_console.py"))
+        "runpy.run_path(%r, run_name='__main__')") % (sample_path.sample("star_catch.sn"), os.path.join(HERE, "sign_console.py"))
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60)
 e = r.stderr.decode()
 check("窓を開けない: 理由を知らせて終わる(トレースバックなし・終了コード 0)", (r.returncode, "Traceback" in e, "エラー: 窓を開けません" in e), (0, False, True))

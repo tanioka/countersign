@@ -1,0 +1,110 @@
+sp01§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add vs~
+sp02§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add w2~
+sp03§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add w1~
+sp04§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎sub vs~
+sp05§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎inc vs~
+sp06§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add 1 vs~
+sp07§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎f3 1 vs~
+sp08§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎f3 (inc 4) vs~
+sp09§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎f3 vs~
+sp10§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add 10 w2~
+sp11§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add vs
+sp12§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎sub [9 2 3]~
+sp13§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add vs~ 10
+sp14§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add w2~ 10
+sp15§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎(add vs~) + 1
+sp16§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎(sub vs~) * 2
+sp17§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : xs ? add xs~⏎⏎g [5 6]
+sp18§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? add xs~⏎⏎g 5 6 7
+sp19§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? add xs~⏎⏎g 5 6
+sp20§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? sub xs~⏎⏎g 9 1 2 3
+sp21§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? f3 xs~⏎⏎g 1 2 3
+sp22§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? f3 1 xs~⏎⏎g 1 2 3 4
+sp23§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎g : [~xs] ? (sub xs~) + 1⏎⏎(g 9 1 2 3) * 2
+sp24§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [1 ~ 5]~
+sp25§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [1 ~ 100]~
+sp26§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎sub [(inc 1) 5 9]~
+sp27§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [1.5 2.5 3.0]~
+sp28§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎fs : [1.5 2.5 3.0]⏎⏎sub fs~
+sp29§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mx : a b ?⏎⇥a > b : a⏎⇥b⏎⏎mx [3 9 4]~
+sp30§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mx : a b ?⏎⇥a > b : a⏎⇥b⏎g : [~xs] ? mx xs~⏎⏎g 3 9 4 1
+sp31§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mk : n ? n (n + 1) (n + 2)⏎⏎add (mk 3)~
+sp32§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : [a] b ? a * b⏎⏎h vs~
+sp33§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : [a] b ? a * b⏎⏎h [2 3 4]~
+sp34§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎p : a b ? a b⏎⏎p vs~
+sp35§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : a [~r] ? a + (|| r ||)⏎⏎h vs~
+sp36§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : a b : 1 ? a + b⏎⏎h vs~
+sp37§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎(add vs~) (add w2~)
+sp38§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add (add vs~) (sub vs~)
+sp39§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add `abc`~
+sp40§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add (3 < 2)~
+sp41§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎ap : f [~xs] ? f xs~⏎⏎ap $add 1 2 3
+sp42§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎k : a b c d ? a + b * c - d⏎⏎k 1 2 vs~
+sp43§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [1 (3 < 2) 4 5]~
+sp44§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎n : 3⏎⏎add n~ 4
+sp45§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [3 4]~
+sp46§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [0 - 5 , 3]~
+sp47§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎xs : 1 2 3 4⏎⏎add xs~
+sp48§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add (mk 3)~
+sp49§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎ms : mk 3⏎⏎sub ms~
+sp50§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎g : n ? sub (mk n)~⏎⏎(g 4) * 10
+sp51§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎g : n ? (sub (mk n)~) + (add vs~)⏎⏎g 4
+sp52§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎p : a b ? a b⏎⏎p vs~
+sp53§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎r : n ? (n < 1 & 0) | (add (mk n)~) + (r (n - 1))⏎⏎r 5
+sp54§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎up : n ? n (up (n + 1))⏎⏎add vs~
+sp55§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎qq : a b ? (a * 10) + b⏎⏎qq [1 2 3 4 5 6]~
+sp56§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎qq : a b ? (a * 10) + b⏎d : [~xs] ? qq xs~⏎⏎d 1 2 3 4 5
+sp57§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎inc sub vs~
+sp58§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add (inc 1) vs~
+sp59§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add vs~ vs~
+sp60§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎inc (add vs~)
+sp61§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎[add ,] vs~
+sp62§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add [9 (vs ~)]~
+sp63§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎mn : a b ? (a < b) | b⏎s : [x ~xs] ? mn (x xs~)~⏎⏎s 5 3 8 1
+sp64§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add vs~ (add vs~)
+sp65§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎add (1 , 2 , 3)~
+sp66§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎ap : f ? @f vs~⏎⏎ap $add
+sp67§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎ap : f ? @f vs~⏎⏎ap $sub
+sp68§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎mk : n ? n (n + 1) (n + 2)⏎⏎x0 : add vs~⏎⏎x0 * x0
+sp69§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎inc sub vs~
+sp70§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎inc inc vs~
+sp71§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎inc vs~
+sp72§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎inc add 1 2
+sp73§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎[<] ($inc + 1) 3
+sp74§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎[<] 1 3
+sp75§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎inc lg vs~
+sp76§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎add inc vs~
+sp77§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎(inc add) vs~
+sp78§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎g : [~xs] ? inc add xs~⏎⏎g 1 2 3
+sp79§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎vs : [1 2 3]⏎lg : [~xs] ? ||xs||⏎⏎[+] 10 vs~
+sp80§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add [5]~ 3
+sp81§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add w1~ 3
+sp82§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add w1~
+sp83§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add n~
+sp84§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add n~ 4
+sp85§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add 5~ 3
+sp86§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add 1 n~ 2
+sp87§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎sc : x ? add x~⏎⏎sc 3
+sp88§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎sc : x ? (add x~) + 1⏎⏎(sc 3) * 2
+sp89§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎sd : x ? add x~ 1⏎⏎sd 3
+sp90§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎g : [~xs] ? add xs~⏎⏎g 7
+sp91§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎g : [~xs] ? (add xs~) + 1⏎⏎g 7
+sp92§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎g : [~xs] ? add xs~⏎⏎(g 7) + (g 1 2)
+sp93§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎inc add n~
+sp94§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎(add 5~) + 1
+sp95§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add (inc 3)~
+sp96§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add (3 < 2)~
+sp97§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎mk : n ? [1 ~ n]⏎⏎add (mk 1)~
+sp98§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎mk : n ? [1 ~ n]⏎⏎add (mk 9)~
+sp99§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add `a`~ 3
+sp100§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎add n~ n~
+sp101§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[+ 1] vs~
+sp102§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎f3 : a b c ? a + b + c⏎⏎f3 n~ 1 2
+sp103§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎f3 : a b c ? a + b + c⏎⏎f3 1 n~ 2
+sp104§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[+ 1] [1 2 3]~
+sp105§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[* 2] vs~
+sp106§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[<<] vs~
+sp107§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[!=] vs~
+sp108§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎inc [+ 1] vs~
+sp109§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[+] vs~ 2
+sp110§add : x y ? x + y⏎inc : x ? x + 1⏎vs : [1 2 3]⏎w1 : [5]⏎n : 3⏎⏎[<<] 1 4 2

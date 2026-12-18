@@ -2,6 +2,7 @@
   1. コード生成(ページの GEN の部分を node で走らせ、できた Sign を本物の処理系・ゲーム機で動かして値を確かめる)
   2. 画面の操作(Playwright と Chromium があれば。ブロックを棚から落とす・穴に入れる・変数をつくる・プレビュー・自動反映)
 """
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import io, json, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_interp as si, sign_console as sc

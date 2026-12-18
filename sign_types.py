@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_interp as S
+from sign_interp import kids
 
 # ---------------------------------------------------------------- 型
 INT, FLOAT, CHAR, STRING, ADDR, UNIT_T, ANY, SCALAR = "Int", "Float", "Char", "String", "Address", "Unit", "Atom", "Scalar"
@@ -602,7 +603,7 @@ class Checker:
             for sp in n[1]:
                 inner -= {sp[1]} if sp[0] == "name" else set(sp[1]) | set(sp[4] if len(sp) > 4 else []) | ({sp[2]} if sp[2] else set())
             out |= inner; return
-        for c in n[1:]: self.refs_of(c, out, opened and k in ("block", "seq"))
+        for c in kids(n): self.refs_of(c, out, opened and k in ("block", "seq"))
 
     def local_rows(self, lam):
         """R80: 枝の無い関数の本体の `名前 : 右辺` の行 → ([(名前, 右辺)], 残りの行)。枝のある本体・同名・外の名前と同じ名前は None"""
@@ -647,7 +648,7 @@ class Checker:
             elif isinstance(n, tuple) and n:
                 if n[0] == "id": out.add(n[1])
                 else:
-                    for c in n[1:]: all_refs(c, out)
+                    for c in kids(n): all_refs(c, out)
         def lowers(n, carriers, found):           # 持ち上げの外の `@X`・`X ' i` で、X が輪へ届く名前を運びうるか(R103 の綴りの近似)
             if isinstance(n, list):
                 for c in n: lowers(c, carriers, found)
@@ -664,7 +665,7 @@ class Checker:
                         for a in n[1][1:]:
                             r = set(); all_refs(a, r)
                             if r & carriers: found.append(1)
-                for c in n[1:]: lowers(c, carriers, found)
+                for c in kids(n): lowers(c, carriers, found)
         full = {}
         for nm, rhs in self.defs.items():
             o = set(); all_refs(rhs, o); full[nm] = {x for x in o if x in self.defs}
@@ -718,7 +719,7 @@ class Checker:
                 if n[1] == nm: return
                 enc = n[1] if n[1] in lamps else None
             if n[0] == "seq" and n[1] and n[1][0] == ("id", nm): calls.append((n[1][1:], enc))
-            for c in n[1:]: walk(c, enc)
+            for c in kids(n): walk(c, enc)
         walk(self.nodes, None)
         if not calls or total[0] != len(calls): return False
         defs1 = {d[1]: d[2] for d in self.nodes if isinstance(d, tuple) and d and d[0] == "def"}
@@ -766,7 +767,7 @@ class Checker:
                                 self.where = nm; self.note("unknown-input-called", f"G7: {nm} の定義の行で、`[@{pn},]` の写像の先は分かりませんが、{nm} の呼び出しは仮引数 {pn} に関数でない字面(数・文字列)か口が 1 つの関数だけを渡すので、--strict の実行は断りません(R50)")
                             else:
                                 self.where = nm; self.note("unknown-input", f"G7: {nm} の定義の行で、`[@{pn},]` の写像の先が分かりません(R81)")
-                for c in n[1:]: walk(c)
+                for c in kids(n): walk(c)
             walk(rhs[2])
         return self
 
@@ -791,7 +792,7 @@ class Checker:
         if isinstance(n, list): return any(self.addr_used(c, name) for c in n)
         if isinstance(n, tuple) and n:
             if n[0] == "addr" and isinstance(n[1], tuple) and n[1][:2] == ("id", name): return True
-            return any(self.addr_used(c, name) for c in n[1:])
+            return any(self.addr_used(c, name) for c in kids(n))
         return False
 
     def elem_count(self, m, depth=0):
@@ -869,7 +870,7 @@ class Checker:
             elif isinstance(n, tuple) and n:
                 if n[0] == "def" and len(n) == 3 and isinstance(n[1], str): where = n[1]
                 if n[0] == "seq": check(n[1], [], where)
-                for c in n[1:]: walk(c, where)
+                for c in kids(n): walk(c, where)
         walk(self.nodes, "")
         return self.empty_pass().addr_pass().width_pass().g2_pass()
 
@@ -899,7 +900,7 @@ class Checker:
                             if params[k][0] == "name" and self.written_empty(a):
                                 self.where = where
                                 self.note("empty-in-value-mouth", f"G5: {items[0][1]} の値の口に書いた `[]` を置いています。`[] = _` なら穴、裸の仮引数にリストが来たら断る裁定なら型の誤り、と読みが割れます。穴のつもりなら `_` か `!_` と書きます(R85)")
-                for c in n[1:]: walk(c, where)
+                for c in kids(n): walk(c, where)
         walk(self.nodes, "")
         return self
 
@@ -990,7 +991,7 @@ class Checker:
                                 self.where = where
                                 self.note("address-width", f"G21: 要素の幅が 8 byte(Int の語)と分かる番地の点に、幅の倍数でない差(値 0x{abs(v):X})を足し引きしています(R99・R62)")
                                 break
-                for c in n[1:]: walk(c, where)
+                for c in kids(n): walk(c, where)
         walk(self.nodes, "")
         return self
 
@@ -1018,7 +1019,7 @@ class Checker:
                     fa, fb = self.addr_face(n[1][0]), self.addr_face(n[1][1])
                     fa = "sum" if fa == "hex" and self.hex_sum(n[1][0]) else fa; fb = "sum" if fb == "hex" and self.hex_sum(n[1][1]) else fb
                     judge(n[2][0], fa, fb, where)
-                for c in n[1:]: walk(c, where)
+                for c in kids(n): walk(c, where)
         walk(self.nodes, "")
         return self
 
@@ -1041,7 +1042,7 @@ class Checker:
                     for k, m in enumerate(n[1]):
                         if m[0] == "post" and m[1] == "~" and m[2] == ("id", rest) and any(x != ("hole",) for x in n[1][k + 1:]): return True
                 if n[0] == "lam": return False
-                return any(stream_then_term(c, rest) for c in n[1:])
+                return any(stream_then_term(c, rest) for c in kids(n))
             return False
         def walk(n, where):
             if isinstance(n, list):
@@ -1056,7 +1057,7 @@ class Checker:
                         if sp[0] == "destr" and not sp[1] and sp[2] and not (len(sp) > 4 and sp[4]) and self.zero_known(a) and stream_then_term(lam[2], sp[2]):
                             self.where = where
                             self.note("uncountable-stream", f"G2(a): {n[1][0][1]} の `[~{sp[2]}]` に `_` と分かる値が来て、撒いた流れ `{sp[2]}~` の数が数えられず、後ろの項を当てるのか積むのかが決まりません(R90、§5 Q75 (e))。後ろの項を括って `(…)` にするか、流れを最後に置きます")
-                for c in n[1:]: walk(c, where)
+                for c in kids(n): walk(c, where)
         walk(self.nodes, "")
         return self
 
@@ -1071,13 +1072,13 @@ class Checker:
                 if isinstance(n, list): return any(mentions(c) for c in n)
                 if isinstance(n, tuple) and n:
                     if n[0] == "id": return n[1] in P
-                    return any(mentions(c) for c in n[1:])
+                    return any(mentions(c) for c in kids(n))
                 return False
             def has_deep(n):
                 if isinstance(n, list): return any(has_deep(c) for c in n)
                 if isinstance(n, tuple) and n:
                     if n[0] == "addr" and mentions(n[1]): return True
-                    return any(has_deep(c) for c in n[1:])
+                    return any(has_deep(c) for c in kids(n))
                 return False
             def walk(n):
                 if isinstance(n, list):
@@ -1086,7 +1087,7 @@ class Checker:
                     if n[0] == "seq" and n[1] and n[1][0][0] == "id" and n[1][0][1] in funcs and nm in reach.get(n[1][0][1], set()) | {n[1][0][1]} \
                             and (n[1][0][1] == nm or nm in reach[n[1][0][1]]) and has_deep(n[1][1:]):
                         self.where = nm; self.note("instance-nest-limit", f"{nm} が自分の仮引数の `$` を渡して自分へ戻る再帰で、印が段ごとに深くなります(実体の守り、R81)")
-                    for c in n[1:]: walk(c)
+                    for c in kids(n): walk(c)
             walk(rhs[2])
         return self
 

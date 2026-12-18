@@ -1,4 +1,4 @@
-"""check.py — 同じ源を 2 つの処理系(根 = countersign、signet-ring)の評価器とコンパイラに通し、答えを照らして仕分ける。
+"""check.py — 同じ源を 2 つの処理系(old/ = 前の countersign の処理系、根 = signet-ring から来た今の処理系)の評価器とコンパイラに通し、答えを照らして仕分ける。
 使い方: python3 cross/check.py [オプション]
   --spec=DIR     仕様のリポジトリ(johnny-shaman/Sign)。付けると、仕様の見本(alpha1/docs)も試験に入れ、strict では設計者の alpha1 本体の答えを正解役に並べる(node と、alpha1/javascript での npm install が要る)
   --alpha1=FILE  alpha1 の試験を書き出した JSON 行(spec_track_alpha1.py と同じ物)も試験に入れる
@@ -11,7 +11,7 @@
   --list=仕分け  その仕分けの源と答えを並べる(例 --list=評価器が違う)
   --check        cross/known.json に無い食い違いがあれば 1 で終わる
   --save         今の食い違いを cross/known.json に書く
-signet-ring の試験(signet-ring/tests/cases*.txt)は、いつも入れる。"""
+今の処理系の試験(tests/cases*.txt)は、いつも入れる。"""
 import sys, os, re, json, glob, hashlib, subprocess, collections, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(here); sys.path.insert(0, here); KNOWN = os.path.join(here, "known.json")
 from canon import canon
@@ -24,13 +24,13 @@ def key(src): return hashlib.sha1(src.encode()).hexdigest()[:12]
 
 def sources():
     seen = {}
-    for f in sorted(glob.glob(os.path.join(ROOT, "signet-ring", "tests", "cases*.txt"))):
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests", "cases*.txt"))):
         for l in open(f, encoding="utf-8"):
             if "§" not in l: continue
             n, s = l.rstrip("\n").split("§", 1); s = s.replace("⏎", "\n").replace("⇥", "\t"); seen.setdefault(key(s), ["ring:%s:%s" % (os.path.basename(f)[:-4], n), s])
     if "spec" in opt:
-        src = open(os.path.join(ROOT, "spec_track.py"), encoding="utf-8").read(); a0 = sys.argv; sys.argv = ["spec_track.py", os.path.abspath(opt["spec"])]; sys.path.insert(0, ROOT)
-        ns = {"__name__": "st", "__file__": os.path.join(ROOT, "spec_track.py")}; exec(compile(src[:src.index("res = []; skips")], "spec_track", "exec"), ns); sys.argv = a0; A = ns["A"]
+        src = open(os.path.join(ROOT, "old", "spec_track.py"), encoding="utf-8").read(); a0 = sys.argv; sys.argv = ["spec_track.py", os.path.abspath(opt["spec"])]; sys.path.insert(0, ROOT)
+        ns = {"__name__": "st", "__file__": os.path.join(ROOT, "old", "spec_track.py")}; exec(compile(src[:src.index("res = []; skips")], "spec_track", "exec"), ns); sys.argv = a0; A = ns["A"]
         for doc in ns["HEAD"]:
             for n, rule, s, defs, right, kind_, skip in ns["items"](doc):
                 if skip: continue
@@ -79,7 +79,7 @@ def why(R):
     work([("why", [sys.executable, os.path.join(here, "why.py")], q[i:i + 60]) for i in range(0, len(q), 60)], res, int(opt.get("jobs", os.cpu_count() or 1)))
 
 
-NAMES = ("根の評価器", "根のコンパイラ", "signet の評価器", "signet のコンパイラ")
+NAMES = ("根の評価器", "根のコンパイラ", "signet の評価器", "signet のコンパイラ")          # 札の「根」は old/ の処理系、「signet」は今の処理系(known.json の札と合わせて、前の名前のまま)
 
 
 def judge(d, m):

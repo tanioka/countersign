@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """装置(sign_gfx.py)の試験: 描画・タイマー・入力のレジスタを Sign から番地で触る。python test_devices.py"""
+import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys
 sys.setrecursionlimit(20000); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sign_interp as S, sign_gfx as G
@@ -41,7 +42,7 @@ def uart(src, data):
 check("UART: 標準入力を 1 バイト読む", uart("@0x9000000", b"A").strip(), "65")
 check("UART: 続けて読むと次のバイト", uart("(@0x9000000) , (@0x9000000)", b"AB").strip(), "[65, 66]")
 check("UART: 入力の終わりは __", uart("@0x9000000", b"").strip(), "__")
-check("UART: echo.sn は入力をそのまま返す", uart(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "echo.sn"), encoding="utf-8").read(), b"hi\n").split("\n")[0], "hi")
+check("UART: echo.sn は入力をそのまま返す", uart(open(sample_path.sample("echo.sn"), encoding="utf-8").read(), b"hi\n").split("\n")[0], "hi")
 # --- BLIT(スプライト) ---
 IMG = 0x600000
 def img(words, base=IMG):
