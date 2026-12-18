@@ -23,14 +23,14 @@ Nov 3, 2026 · @たににゃん
 
 この巻は、Sign のプログラムを通信とデータベースにつなぐレシピ集です。『動くレシピ集』の続きですが、単独でも読めます。文法の説明は『Sign入門』に任せ、ここでは動くコードと結果を並べます。
 
-各レシピは「やりたいこと、全コード、実行結果、ひとこと」の順です。コードは実際に動かして結果を取っています。実行は既定のモードで行い、確かめた版は「alpha1 実装 2026-11-06 00:50 JST」です。
+各レシピは「やりたいこと、全コード、実行結果、ひとこと」の順です。コードは実際に動かして結果を取っています。リポジトリの `books/check_books.py` が、処理系を直すたびに全部走らせて照らします。確かめた版は「alpha1 実装 2026-12-18 JST」です。
 
-コマンドは、bash で打つ形で書いています。確かめたのは Linux の上だけで、Windows や macOS では試していません。
+コマンドは、リポジトリのいちばん上のフォルダにいるものとして、bash で打つ形で書いています。コードは見本(`samples/` と `samples/ja/`)から、先頭の説明を省いて引いています。日本語の文字列を使う見本は、`` charset : `utf32` `` と書いた `option.ms` のある `samples/ja/` にあります。確かめたのは Linux の上だけで、Windows や macOS では試していません。
 
 結果の出どころは、入れた印で区別します。
 
 - **【仕様】** 配布された仕様書に書かれている動作です。この巻では、メモリの番地を `#` で書き `@` で読む動作がこれにあたります。
-- **【実装】** `sign_interp.py` がそう動くだけで、仕様書に見つからない動作です。別の処理系では同じになるとは限りません。
+- **【実装】** この処理系がそう動くだけで、仕様書に見つからない動作です。別の処理系では同じになるとは限りません。
 - **【拡張】** 仕様に無い、この実装に添えた道具です。
 
 この巻の主役は、ほぼすべて【拡張】です。ネットワーク装置、SQLite 装置、`mqtt.sn`、`sqlite.sn`、`std.sn` は、仕様書には出てきません。仕様にある `#` と `@` で装置の番地を読み書きするので、仕組みは仕様の上に載っています。ただし、ほかの処理系で同じ名前の装置が使えるとは限りません。
@@ -49,31 +49,38 @@ Nov 3, 2026 · @たににゃん
 
 練習用に、自分のパソコンで簡易 Web サーバーを立てます。適当なフォルダで `index.html` を作り、次の 2 つを実行します。
 
+<!-- 見ない 下の実行の塊で一緒に走らせている -->
 ```
 echo '<h1>hello sign</h1>' > index.html
 python3 -m http.server 8081 --bind 127.0.0.1
 ```
 
-コードは、配布物の `http_get.sn` の先頭の説明を省き、`HOST` と `PORT` をこのサーバーに合わせたものです。
+コードは、見本の `samples/ja/http_get.sn` の先頭の説明を省き、`HOST` と `PORT` をこのサーバーに合わせたものです。
 
+<!-- ファイル samples/ja/http_get_local.sn -->
 ```
-`std.sn`@~
+`../std.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 8081
 TLS : 0
 
-NET : 0x9900000
-HB : 0x600000
-REQ : 0x610000
-RESP : 0x620000
-TMP : 0x605000
+NET : 4x09900000
+HB : 4x00600000
+REQ : 4x00610000
+RESP : 4x00620000
+TMP : 4x00605000
+
+`装置の 4 バイトの結果レジスタは負の数(-エラー番号)を 32 bit で持つので、符号を戻す(4 バイトの読みは 0 拡張。value_representation.md §5)`
+s32 : v ?
+	v >= 2147483648 : v - 4294967296
+	v
 
 `ネットワーク装置を呼ぶ: 番号 n と引数 a〜f を書いて GO を押し、結果(RET)を返す`
-net_call : n a b c d e f ? seq9 (NET # n) ((NET + 4) # a) ((NET + 8) # b) ((NET + 12) # c) ((NET + 16) # d) ((NET + 20) # e) ((NET + 24) # f) ((NET + 0x20) # 1) (@(NET + 0x24))
+net_call : n a b c d e f ? seq9 (NET # n) ((NET + 0x4) # a) ((NET + 0x8) # b) ((NET + 0xC) # c) ((NET + 0x10) # d) ((NET + 0x14) # e) ((NET + 0x18) # f) ((NET + 0x20) # 1) (s32 (@(NET + 0x24)))
 
 `改行(13 10)を REQ の終わりに足す`
-add_crlf : z ? seq4 (TMP # 13) ((TMP + 4) # 10) ((TMP + 8) # 0) (str_cat REQ TMP)
+add_crlf : z ? seq4 (TMP # 13) ((TMP + 0x4) # 10) ((TMP + 0x8) # 0) (str_cat REQ TMP)
 `リクエスト「GET / HTTP/1.0」「Host: ホスト」と空行`
 build : z ? seq9 (str_put REQ `GET / HTTP/1.0`) (add_crlf 0) (str_put TMP `Host: `) (str_cat REQ TMP) (str_cat REQ HB) (add_crlf 0) (add_crlf 0) 0 0
 
@@ -82,7 +89,8 @@ pump : h ? pump2 h (net_call 3 h RESP 1000 0 0 0)
 pump2 : h n ?
 	n < 1 : n
 	(show n) : pump h
-show : n ? seq2 ((RESP + (4 * n)) # 0) (print_mem RESP)
+
+show : n ? seq2 ((RESP + (STD_W4 * n)) # 0) (print_mem RESP)
 
 run : h ?
 	h < 0 : seq2 (print `つなげませんでした: エラー `) (println_int h)
@@ -94,6 +102,7 @@ open2 : h ?
 	h < 0 : h
 	TLS = 1 : tls h (net_call 13 h HB (str_len HB) 0 0 0)
 	h
+
 tls : h r ?
 	r < 0 : r
 	h
@@ -101,29 +110,23 @@ tls : h r ?
 run (seq2 (str_put HB HOST) (open 0))
 ```
 
-`http_get_local.sn` として保存し、ネットワーク装置を入れて(`--net=local`)実行します。`std.sn` は同じフォルダに置きます。
+`samples/ja/http_get_local.sn` として保存し、ネットワーク装置を入れて(`--net=local`)実行します。
 
+<!-- 画面 前に echo '<h1>hello sign</h1>' > index.html; exec python3 -m http.server 8081 --bind 127.0.0.1 -->
 ```
-python3 sign_interp.py http_get_local.sn --net=local
-```
+python3 sign.py samples/ja/http_get_local.sn --net=local
 
-実行結果は次のとおりです(`Date` と `Last-Modified` の行は実行するたびに違います)。
-
-```
 HTTP/1.0 200 OK
-Server: SimpleHTTP/0.6 Python/3.13.16
-Date: Mon, 02 Nov 2026 15:28:40 GMT
 Content-type: text/html
 Content-Length: 20
-Last-Modified: Mon, 02 Nov 2026 15:28:38 GMT
-
 <h1>hello sign</h1>
-0
 ```
+
+命令の下は、返ってきたもののうち、毎回同じになる行です。実際には、サーバーの名前や日時(`Server`・`Date`・`Last-Modified`)の行と、ヘッダーの終わりの空行も出ます。
 
 **ひとこと**: ネットワーク装置は、メモリの番地 `0x9900000` から始まる「窓口」です【拡張】。命令の番号と引数を書いて、`0x20` バイト目(窓口の先頭からの位置)に `1` を書くと呼び出しが始まり、結果は `0x24` バイト目から読まれます【拡張】。`net_call` はその手順を 1 つの関数にしたものです。`#` と `@` は仕様にある演算子です【仕様】。命令の番号は、`1` がつなぐ、`2` が送る、`3` が受け取る、`4` が閉じる、`13` が暗号化(TLS)の開始です【拡張】。結果が負の数ならエラーです【拡張】。
 
-最後の `0` は、プログラムの最後の式の値です。『動くレシピ集』のレシピ1の「最後の `0`」と同じです。
+`NET : 4x09900000` の `4x` は、4 バイトの幅で読み書きする番地の綴りです【仕様】。番地には番地の差(`0x4`)を足します【仕様】(R62)。4 バイトの幅で読むと、負の数(エラー番号)は大きな正の数に見えるので、`s32` で負の数に戻しています。
 
 HTTP の解釈はしていません。ヘッダーも本文も、届いた順にそのまま出しています。`HTTP/1.0` で要求しているのは、このとき相手が返事の後に接続を閉じるので、`pump` が「ここで終わり」を判断できるからです。待ち時間は 1000 ミリ秒です。
 
@@ -133,7 +136,7 @@ HTTP の解釈はしていません。ヘッダーも本文も、届いた順に
 
 | やったこと | 結果 |
 | --- | --- |
-| `--net=local` を付けない | 何も起きず、`__` とだけ出ました【実装】 |
+| `--net=local` を付けない | 何も起きず、何も出ません【実装】 |
 | サーバーが待っていない番号につなぐ | `つなげませんでした: エラー -111` |
 | 許可していない相手(`--net=example.com` で `127.0.0.1` を試す) | `つなげませんでした: エラー -13` |
 
@@ -151,57 +154,62 @@ MQTT は、センサーの値などを小さなメッセージでやりとりす
 
 **やりたいこと**: ブローカーにつないで `sign/in` を購読し、`sign/count` に 0 から 4 までを 1 秒おきに出します。`sign/in` に誰かが出したものは、画面に出します。
 
-練習用に、配布物の小さなブローカー `iot_broker.py` を使います。起動して 2 秒後に、`sign/in` へ `hello` を出すように仕込んでおきます。
+練習用に、リポジトリの小さなブローカー `iot_broker.py` を使います。起動して 2 秒後に、`sign/in` へ `hello` を出すように仕込んでおきます。
 
+<!-- 見ない 下の実行の塊で一緒に走らせている -->
 ```
 python3 iot_broker.py --inject 2:sign/in:hello
 ```
 
-コードは、配布物の `mqtt_demo.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/ja/mqtt_demo.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/ja/mqtt_demo.sn -->
 ```
-`mqtt.sn`@~
+`../mqtt.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 1883
 
 `つなぐ。ハンドル(負ならエラー)`
-tcp : z ? seq2 (str_put 0x600000 HOST) (mq_net 1 0x600000 (str_len 0x600000) PORT 0 0 0)
+tcp : z ? seq2 (str_put 4x00600000 HOST) (mq_net 1 4x00600000 (str_len 4x00600000) PORT 0 0 0)
 
 show_in : r ?
 	r = 3 : seq4 (print `受信 `) (print_mem MQ_TOPIC) (print `: `) (println_mem MQ_PAYLOAD)
 	0
 
-step : h i ? seq3 (mqtt_publish_int h `sign/count` i 0 0) (show_in (mqtt_poll h 1000)) 0
+step : h i ? seq3 (mqtt_publish_int h (~`sign/count`) i 0 0) (show_in (mqtt_poll h 1000)) 0
 loop : h i ?
 	i >= 5 : 0
 	(step h i) : loop h (i + 1)
 
 run : h ?
 	h < 0 : seq2 (print `つなげませんでした: エラー `) (println_int h)
-	run2 h (mqtt_connect h `sign-demo` 60)
+	run2 h (mqtt_connect h (~`sign-demo`) 60)
+
 run2 : h rc ?
 	(rc < 0) | (rc > 0) : seq2 (print `MQTT に断られました: `) (println_int rc)
-	seq4 (mqtt_subscribe h `sign/in` 0) (loop h 0) (mqtt_disconnect h) 0
+	seq4 (mqtt_subscribe h (~`sign/in`) 0) (loop h 0) (mqtt_disconnect h) 0
 
 run (tcp 0)
 ```
 
-`mqtt_demo_local.sn` として保存し、もう一つの端末で実行します。`std.sn` と `mqtt.sn` は同じフォルダに置きます。
+もう一つの端末で実行します。
 
+<!-- 画面 前に python3 iot_broker.py --inject 2:sign/in:hello -->
 ```
-python3 sign_interp.py mqtt_demo_local.sn --net=local
+python3 sign.py samples/ja/mqtt_demo.sn --net=local
 ```
 
 実行結果は次のとおりです。
 
+<!-- 出力 -->
 ```
 受信 sign/in: hello
-0
 ```
 
 ブローカーの端末には、出したメッセージが次のように映ります(時刻は実行ごとに少しずれます)。
 
+<!-- 見ない 時刻が毎回違う -->
 ```
 [  0.0] 待っています 127.0.0.1:1883(止めるのは Ctrl+C)
 [  1.2] sign/count = 0
@@ -213,6 +221,8 @@ python3 sign_interp.py mqtt_demo_local.sn --net=local
 ```
 
 **ひとこと**: `mqtt_publish_int h トピック 整数 QoS 保持` が送る関数、`mqtt_poll h ミリ秒` が「来るのを指定の時間待つ」関数です【拡張】。`mqtt_poll` は、パケットが来ればその種類を返します。メッセージは種類 `3` で、トピックは `MQ_TOPIC`、本文は `MQ_PAYLOAD` というメモリに入ります【拡張】。`show_in` は、`r = 3` のときだけ表示します。『動くレシピ集』で使った「効果を条件に書いた行から次へ」の形(`(step h i) : loop h (i + 1)`)で繰り返しています。
+
+`` (~`sign/count`) `` のように `~` を付けているのは、文字列をばらさずに 1 つの引数として渡すためです【仕様】(『Sign入門』第2章)。付けないと、文字列は 1 文字ずつ引数に配られます。
 
 `mqtt_connect` は、成功で `0` を返し、ブローカーに断られると 1 から 5 の数、通信のエラーは負の数を返します【拡張】。`run2` の `(rc < 0) | (rc > 0)` は、どちらでも失敗とみなします。ブローカーを立ち上げずに実行すると、`つなげませんでした: エラー -111` と出ました。
 
@@ -236,70 +246,109 @@ python3 sign_interp.py mqtt_demo_local.sn --net=local
 
 **やりたいこと**: 果物の表 `fruit`(名前と個数)を作り、3 行を入れて、個数が 5 より多い行を多い順に出します。ここではメモリ上のデータベースを使うので、ファイルは作られません。
 
-コードは、配布物の `sqlite_demo.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/sqlite_demo.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/sqlite_demo.sn -->
 ```
 `sqlite.sn`@~
 
 fail : what ? seq3 (print `error `) (println_int what) what
-add : h name qty ? add2 (db_prep h `INSERT INTO fruit(name, qty) VALUES (?, ?)`) name qty
+add : h name qty ? add2 (db_prep h `INSERT INTO fruit(name, qty) VALUES (?, ?)`) (~name) qty
 add2 : s name qty ? seq4 (db_bind_text s 1 name) (db_bind_int s 2 qty) (db_step s) (db_done s)
 bind5 : s ? seq2 (db_bind_int s 1 5) s
 rows : s ?
 	(db_step s) = 1 : seq2 (db_print_row s) (rows s)
 	0
-run : h ? seq6 (db_exec h `CREATE TABLE fruit(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, qty INTEGER)`) (add h `apple` 3) (add h `banana` 12) (add h `cherry` 7) (rows (bind5 (db_prep h `SELECT id, name, qty FROM fruit WHERE qty > ? ORDER BY qty DESC`))) (db_close h)
+
+run : h ? seq6 (db_exec h `CREATE TABLE fruit(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, qty INTEGER)`) (add h (~`apple`) 3) (add h (~`banana`) 12) (add h (~`cherry`) 7) (rows (bind5 (db_prep h `SELECT id, name, qty FROM fruit WHERE qty > ? ORDER BY qty DESC`))) (db_close h)
 start : h ?
 	h < 0 : fail h
 	run h
-start (db_open `:memory:` 0)
+
+start (db_open (~`:memory:`) 0)
 ```
 
-`sqlite_demo_local.sn` として保存し、`--db` を付けて実行します。`std.sn` と `sqlite.sn` は同じフォルダに置きます。
+`--db` を付けて実行します。
 
+<!-- 画面 -->
 ```
-python3 sign_interp.py sqlite_demo_local.sn --db
+python3 sign.py samples/sqlite_demo.sn --db
 ```
 
 実行結果は次のとおりです(列はタブで区切られます)。
 
+<!-- 出力 -->
 ```
 2	banana	12
 3	cherry	7
-0
 ```
 
 **ひとこと**: SQL の文は、`db_prep` で一度「準備」してから、`?` の位置に値を結びつけて(`db_bind_int`、`db_bind_text`。位置は 1 から)実行します【拡張】。SQL の文字列を組み立てて値を埋め込むより、こちらが安全です。`db_step s` は、行が読めたとき `1`、もう無いとき `0`、エラーは負の数を返し、`rows` は `1` の間だけ繰り返します【拡張】。`db_print_row` は、今の行をタブ区切りで 1 行に出します【拡張】。Sign の文字列はメモリの番地ではないので、`sqlite.sn` が内部でメモリへ写してから装置に渡しています。この経路で渡せるのは ASCII の文字だけです。日本語を扱うときは、メモリ上の文字列を直接渡す名前の後ろに `_mem` をつけた版を使います【拡張】。この本では日本語のデータは試していません。
 
 ### ファイルに残す
 
-`db_open` の名前を `:memory:` から `notes.db` に変えると、ファイルに残ります。ファイルを置くフォルダは `--db=フォルダ` で指し、省くと今のフォルダです【拡張】。
+`db_open` の名前を `:memory:` から `notes.db` に変えて、`samples/sqlite_notes.sn` として保存します。これでファイルに残ります。ファイルを置くフォルダは `--db=フォルダ` で指し、省くと今のフォルダです【拡張】。
 
+<!-- 画面 前に mkdir -p dbd; sed 's/:memory:/notes.db/' samples/sqlite_demo.sn > samples/sqlite_notes.sn -->
 ```
-python3 sign_interp.py sqlite_demo_local.sn --db=dbd
-```
+python3 sign.py samples/sqlite_notes.sn --db=dbd
+python3 -c "import sqlite3; print(sqlite3.connect('dbd/notes.db').execute('select * from fruit').fetchall())"
 
-実行結果は同じで、`dbd/notes.db` を Python の `sqlite3` で開くと、中身は次のとおりでした。
-
-```
+2	banana	12
+3	cherry	7
 [(1, 'apple', 3), (2, 'banana', 12), (3, 'cherry', 7)]
 ```
 
-ファイルは `--db` のフォルダの下だけです。フォルダの外を指す名前(`../x.db` など)を使うと、`db_open` が `-95` を返します【拡張】。`--db` を付けないと何も起きず、`__` とだけ出ました【実装】。
+2 行目の命令は、できたファイルを Python の `sqlite3` で開いて中身を出しています。
+
+ファイルは `--db` のフォルダの下だけです。フォルダの外を指す名前(`../x.db` など)を使うと、`db_open` が `-95` を返します【拡張】。`--db` を付けないと何も起きず、何も出ません【実装】。
 
 ### この見本の落とし穴
 
 ファイルを残した状態でもう一度同じプログラムを実行すると、同じ結果が出て、エラーは何も出ませんでした。表はすでにあり、同じ名前の行は `UNIQUE` で入れられないので、`CREATE TABLE` と 3 回の `INSERT` は失敗していました。この見本は `db_exec` と `add` の結果を見ていないため、失敗を拾いません。表の中身は一度目のままでした。
 
-直すには、表の作成を `CREATE TABLE IF NOT EXISTS` にして「すでにある」を吸収し、行を入れる `db_step` の結果が負のときに `fail` へ渡します。次のように直して(`add2` 以降と `run`)2 回実行すると、一度目は `0` だけ、二度目は制約違反の `-17` が 2 行分出て、表の中身は変わりませんでした。
+直すには、表の作成を `CREATE TABLE IF NOT EXISTS` にして「すでにある」を吸収し、行を入れる `db_step` の結果が負のときに `fail` へ渡します。次のように直して(`add2` 以降と `run`)2 回実行すると、一度目は何も出ず、二度目は制約違反の `-17` が 2 行分出て、表の中身は変わりませんでした。
 
+<!-- 見ない 下の実行の塊で、組み込んだファイルを走らせている -->
 ```
 add2 : s name qty ? add3 s (seq3 (db_bind_text s 1 name) (db_bind_int s 2 qty) (db_step s))
 add3 : s r ? seq2 (db_done s) (check r)
 check : r ?
 	r < 0 : fail r
 	r
-run : h ? seq4 (db_exec h `CREATE TABLE IF NOT EXISTS fruit(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, qty INTEGER)`) (add h `apple` 3) (add h `banana` 12) (db_close h)
+
+run : h ? seq4 (db_exec h `CREATE TABLE IF NOT EXISTS fruit(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, qty INTEGER)`) (add h (~`apple`) 3) (add h (~`banana`) 12) (db_close h)
+```
+
+組み込んだファイルの全体は次のとおりです(`samples/sqlite_fix.sn`)。
+
+<!-- ファイル samples/sqlite_fix.sn -->
+```
+`sqlite.sn`@~
+
+fail : what ? seq3 (print `error `) (println_int what) what
+add : h name qty ? add2 (db_prep h `INSERT INTO fruit(name, qty) VALUES (?, ?)`) (~name) qty
+add2 : s name qty ? add3 s (seq3 (db_bind_text s 1 name) (db_bind_int s 2 qty) (db_step s))
+add3 : s r ? seq2 (db_done s) (check r)
+check : r ?
+	r < 0 : fail r
+	r
+
+run : h ? seq4 (db_exec h `CREATE TABLE IF NOT EXISTS fruit(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, qty INTEGER)`) (add h (~`apple`) 3) (add h (~`banana`) 12) (db_close h)
+start : h ?
+	h < 0 : fail h
+	run h
+
+start (db_open (~`fix.db`) 0)
+```
+
+<!-- 画面 -->
+```
+python3 sign.py samples/sqlite_fix.sn --db
+python3 sign.py samples/sqlite_fix.sn --db
+
+error -17
+error -17
 ```
 
 ## 第4章 全部つなぐ
@@ -308,9 +357,9 @@ run : h ? seq4 (db_exec h `CREATE TABLE IF NOT EXISTS fruit(id INTEGER PRIMARY K
 
 ### レシピ4 測って、記録して、送って、命令を聞く
 
-**やりたいこと**: 1 秒ごとに 6 回、温湿度を測ります。測るたびに `readings` 表へ 1 行足し、MQTT で送ります。温度がしきい値(最初は 30.00 ℃)より高ければ LED を点け、しきい値は MQTT で来た命令で変えられるようにします。
+**やりたいこと**: 1 秒ごとに 6 回、温湿度を測ります。測るたびに `readings` 表へ 1 行足し、MQTT で送ります。温度がしきい値(最初は 30.00 ℃)より高ければ LED を点け(センサーの値がありえない範囲なら、故障として点けます。判定は `samples/judge.sn` にあります)、しきい値は MQTT で来た命令で変えられるようにします。
 
-温度と湿度は、小数が無いので 100 倍した整数で持ち、送ります(23.50 ℃ は `2350`)。送るトピックと意味は次のとおりです。
+温度と湿度は、100 倍した整数で持ち、送ります(23.50 ℃ は `2350`)。送るトピックと意味は次のとおりです。
 
 | トピック | 向き | 中身 |
 | --- | --- | --- |
@@ -321,28 +370,31 @@ run : h ? seq4 (db_exec h `CREATE TABLE IF NOT EXISTS fruit(id INTEGER PRIMARY K
 
 練習は、ブローカーを動かす端末と、プログラムを動かす端末の 2 つで行います。ブローカーには、3 秒後にしきい値を 20.00 ℃へ変える命令を出させます。
 
+<!-- 見ない 下の実行の塊で一緒に走らせている -->
 ```
 python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000
 ```
 
-コードは、配布物の `iot_demo.sn` の先頭の説明を省いたものです。センサーのドライバ `aht25.sn` も同じフォルダに置きます。
+コードは、見本の `samples/ja/iot_demo.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/ja/iot_demo.sn -->
 ```
-`aht25.sn`@~
-`sqlite.sn`@~
-`mqtt.sn`@~
+`../aht25.sn`@~
+`../sqlite.sn`@~
+`../mqtt.sn`@~
+`../judge.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 1883
 CYCLES : 6
 PERIOD : 1000
 LED_PIN : 17
-GPIO : 0x9500000
-NOW : 0x9200000
+GPIO : 4x09500000
+NOW : 4x09200000
 ST : 0x500000
-TB : 0x600000
+TB : 4x00600000
 
-`状態の置き場: ST+0 しきい値(×100)  ST+4 LED の今(0・1。2 = まだ分からない)  ST+8 DB の h  ST+12 MQTT の h`
+`状態の置き場(Int は 8 バイトの語): ST+0 しきい値(×100)  ST+8 LED の今(0・1。2 = まだ分からない)  ST+16 DB の h  ST+24 MQTT の h`
 
 tcp : z ? seq2 (str_put TB HOST) (mq_net 1 TB (str_len TB) PORT 0 0 0)
 say : msg n ? seq3 (print msg) (println_int n) n
@@ -354,22 +406,30 @@ summary : db ? summary2 (db_prep db `SELECT count(*), min(t), max(t) FROM readin
 summary2 : s ? seq5 (print `記録 件数・最低・最高(×100): `) (db_step s) (db_print_row s) (db_done s) 0
 
 `==================== LED ====================`
-led_pin : v ? seq2 ((GPIO + (4 * LED_PIN)) # v) 0
+led_pin : v ? seq2 ((GPIO + (STD_W4 * LED_PIN)) # v) 0
 led_pub : v ?
-	v = 1 : mqtt_publish (@(ST + 12)) `sign/iot/led` `1` 0 1
-	mqtt_publish (@(ST + 12)) `sign/iot/led` `0` 0 1
+	v = 1 : mqtt_publish (@(ST + 0x18)) (~`sign/iot/led`) (~`1`) 0 1
+	mqtt_publish (@(ST + 0x18)) (~`sign/iot/led`) (~`0`) 0 1
+
 led_to : v ?
-	(@(ST + 4)) = v : 0
-	(seq3 ((ST + 4) # v) (led_pin v) (led_pub v)) : 0
-led_apply : t ?
-	t > (@ST) : led_to 1
-	led_to 0
+	(@(ST + 0x8)) = v : 0
+	(seq3 ((ST + 0x8) # v) (led_pin v) (led_pub v)) : 0
+
+`警報の判定は judge.sn の judge(0 正常・1 しきい値超え・2 センサー故障)`
+led_apply : t ? led_by (judge t (@ST))
+led_by : r ?
+	r = 0 : led_to 0
+	r = 1 : led_to 1
+	fault 0
+
+fault : z ? seq2 (println `センサー故障(温度が -40〜85 ℃ の外): 警報として LED を点ける`) (led_to 1)
 
 `==================== 命令 ====================`
 set_thresh : v ? seq3 (ST # v) (print `しきい値を変えた(×100): `) (println_int v)
 on_msg : r ?
 	r = 3 : on_cmd (str_put TB `sign/iot/cmd/threshold`)
 	0
+
 on_cmd : n ?
 	((str_eq MQ_TOPIC TB) = 1) & ((str_is_int MQ_PAYLOAD) = 1) : set_thresh (str_to_int MQ_PAYLOAD)
 	0
@@ -378,56 +438,67 @@ on_cmd : n ?
 wait : until ? wait2 until (until - (@NOW))
 wait2 : until left ?
 	left <= 0 : 0
-	wait3 until (mqtt_poll (@(ST + 12)) left)
+	wait3 until (mqtt_poll (@(ST + 0x18)) left)
+
 wait3 : until r ?
 	r < 0 : r
 	(on_msg r) : wait until
 
 `==================== 測って送る ====================`
-publish_all : z ? seq3 (mqtt_publish_int (@(ST + 12)) `sign/iot/temp` (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 12)) `sign/iot/hum` (aht25_hum 0) 0 1) 0
+publish_all : z ? seq3 (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/temp`) (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/hum`) (aht25_hum 0) 0 1) 0
 
 step : i ?
 	(CYCLES > 0) & (i >= CYCLES) : 0
 	step2 i (aht25_measure 0)
+
 step2 : i m ?
-	m < 0 : step_err i (say `センサーのエラー: ` m)
+	m < 0 : step_err i (say (~`センサーのエラー: `) m)
 	step3 i (@NOW)
+
 step_err : i e ? next i
 step3 : i ms ?
-	(seq6 (log_add (@(ST + 8)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 12))) 0) : next i
+	(seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0) : next i
+
 next : i ? next2 i (wait ((@NOW) + PERIOD))
 next2 : i w ?
-	w < 0 : say `MQTT のエラー: ` w
+	w < 0 : say (~`MQTT のエラー: `) w
 	step (i + 1)
 
 `==================== 起動 ====================`
 run : z ?
 	(ST # 3000) : run1 (tcp 0)
+
 run1 : h ?
-	h < 0 : say `ブローカーにつなげません: ` h
-	run2 h (mqtt_connect h `sign-iot` 60)
+	h < 0 : say (~`ブローカーにつなげません: `) h
+	run2 h (mqtt_connect h (~`sign-iot`) 60)
+
 run2 : h rc ?
-	(rc < 0) | (rc > 0) : say `MQTT に断られました: ` rc
-	run3 h (db_open `iot.db` 0)
+	(rc < 0) | (rc > 0) : say (~`MQTT に断られました: `) rc
+	run3 h (db_open (~`iot.db`) 0)
+
 run3 : h db ?
-	db < 0 : say `データベースが開けません: ` db
-	(seq6 ((ST + 12) # h) ((ST + 8) # db) ((ST + 4) # 2) (db_exec db `CREATE TABLE IF NOT EXISTS readings(ms INTEGER, t INTEGER, h INTEGER)`) (mqtt_subscribe h `sign/iot/cmd/#` 0) 0) : run4 h db (aht25_init 0)
+	db < 0 : say (~`データベースが開けません: `) db
+	(seq6 ((ST + 0x18) # h) ((ST + 0x10) # db) ((ST + 0x8) # 2) (db_exec db `CREATE TABLE IF NOT EXISTS readings(ms INTEGER, t INTEGER, h INTEGER)`) (mqtt_subscribe h (~`sign/iot/cmd/#`) 0) 0) : run4 h db (aht25_init 0)
+
 run4 : h db r ?
-	r < 0 : say `センサーが使えません: ` r
+	r < 0 : say (~`センサーが使えません: `) r
 	(seq2 (step 0) 0) : finish h db
+
 finish : h db ? seq4 (summary db) (led_pin 0) (mqtt_disconnect h) (db_close db)
 
 run 0
 ```
 
-`iot_demo_local.sn` として保存し、模擬のセンサー(温度 23.5、湿度 61)、練習用の GPIO、データベース、ネットワークを付けて実行します。
+模擬のセンサー(温度 23.5、湿度 61)、練習用の GPIO、データベース、ネットワークを付けて実行します。
 
+<!-- 画面 前に python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000 -->
 ```
-python3 sign_interp.py iot_demo_local.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local
+python3 sign.py samples/ja/iot_demo.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local
 ```
 
 実行結果は次のとおりです。
 
+<!-- 出力 -->
 ```
 T=23.50 C RH=61.00 %
 [gpio] 17 = 0
@@ -440,11 +511,11 @@ T=23.50 C RH=61.00 %
 T=23.50 C RH=61.00 %
 記録 件数・最低・最高(×100): 6	2350	2350
 [gpio] 17 = 0
-0
 ```
 
 ブローカーの端末には、送ったものと命令が次のように映ります(時刻は実行ごとに少しずれます)。
 
+<!-- 見ない 時刻が毎回違う -->
 ```
 [  1.8] sign/iot/temp = 2350
 [  1.9] sign/iot/hum = 6100
@@ -477,14 +548,14 @@ T=23.50 C RH=61.00 %
 
 | レシピ | 先に起動するもの | コマンド |
 | --- | --- | --- |
-| 1 | `python3 -m http.server 8081 --bind 127.0.0.1` | `python3 sign_interp.py http_get_local.sn --net=local` |
-| 2 | `python3 iot_broker.py --inject 2:sign/in:hello` | `python3 sign_interp.py mqtt_demo_local.sn --net=local` |
-| 3 | (不要) | `python3 sign_interp.py sqlite_demo_local.sn --db` (ファイルに残すときは `--db=フォルダ`) |
-| 4 | `python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000` | `python3 sign_interp.py iot_demo_local.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local` |
+| 1 | `python3 -m http.server 8081 --bind 127.0.0.1` | `python3 sign.py samples/ja/http_get_local.sn --net=local` |
+| 2 | `python3 iot_broker.py --inject 2:sign/in:hello` | `python3 sign.py samples/ja/mqtt_demo.sn --net=local` |
+| 3 | (不要) | `python3 sign.py samples/sqlite_demo.sn --db` (ファイルに残すときは `--db=フォルダ`) |
+| 4 | `python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000` | `python3 sign.py samples/ja/iot_demo.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local` |
 
 共通の約束が 3 つあります。
 
-- `std.sn`、`mqtt.sn`、`sqlite.sn`、`aht25.sn` は、プログラムと同じフォルダに置きます。置かないと読み込めません。
+- `mqtt.sn`、`sqlite.sn`、`aht25.sn` は `samples/` にあります。自分のプログラムから読み込むときは、同じフォルダに写すか、`` `../mqtt.sn`@~ `` のように場所を書きます。`std.sn` は処理系に付いているので、写さなくても読み込めます。
 - `--net`、`--db` は、付けないとその装置の番地が無いので、何も起きません。したいことに合わせて必ず付けます。
 - 実機で動かすときは、練習用の `--gpio=fake` や `--i2c=aht25:…` を、実機用の `--gpio` と `--i2c` に変え、`HOST` を本物のブローカーに書き換えます【拡張】。この本では実機で確かめていません。
 

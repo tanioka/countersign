@@ -12391,7 +12391,15 @@ def _generate_loop(nodes, target, source, real_dev, fps):
     if LINT[0]:
         import sign_lint
         LAST_LINT.extend(sign_lint.lint(text))
-    return text
+    return big_frames(text)
+
+def big_frames(text):
+    """`stp …, [sp, #-N]!` は 512、`ldp …, [sp], #N` は 504 までしか綴れない(組み立てが断る)。大きいフレームは sp の増減を別の命令にする"""
+    def step(op, n):
+        hi, lo = n >> 12, n & 0xFFF
+        return "".join("\t%s sp, sp, #%s\n" % (op, s) for s in (["%d, lsl #12" % hi] if hi else []) + (["%d" % lo] if lo else []))
+    text = re.sub(r"(?m)^\tstp x29, x30, \[sp, #-(\d+)\]!(.*)$", lambda m: m.group(0) if int(m.group(1)) <= 512 else step("sub", int(m.group(1))) + "\tstp x29, x30, [sp]" + m.group(2), text)
+    return re.sub(r"(?m)^\tldp x29, x30, \[sp\], #(\d+)(.*)$", lambda m: m.group(0) if int(m.group(1)) <= 504 else "\tldp x29, x30, [sp]" + m.group(2) + "\n" + step("add", int(m.group(1))).rstrip("\n"), text)
 
 
 

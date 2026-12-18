@@ -45,6 +45,7 @@ def check_function(name, insns):
     released = set()    # 捨てた置き場の番号
     slot_no = 0
     cur_slot = None
+    jb = set()
     for ln, s in insns:
         op, _, rest = s.partition(" ")
         args = [a.strip() for a in re.split(r",(?![^\[]*\])", rest)] if rest else []
@@ -73,6 +74,8 @@ def check_function(name, insns):
         if op in ("add", "sub") and len(args) == 3 and args[1] in ("sp", "x29") and not args[0] == "sp":
             taint[base(args[0])] = cur_slot if args[1] == "sp" and cur_slot else 0; continue
         # --- 汚れの伝わり ---
+        if op == "add" and args[-1:] == [":lo12:_sign_rowjb"]: jb.add(base(args[0]))          # 行の打ち切りの戻り先(sp・x29 を預ける所。V10)。行の終わりに消すので逃げではない
+        elif args and op not in ("str", "stp", "strb", "strh", "cmp"): jb.discard(base(args[0]))
         if op in ("mov", "add", "sub", "lsl", "lsr", "and", "orr") and args:
             d = base(args[0])
             srcs = [base(a) for a in args[1:] if re.fullmatch(REG, a)]
@@ -88,7 +91,7 @@ def check_function(name, insns):
             m = re.search(r"\[([^\]]*)\]", rest)
             addr = m.group(1) if m else ""
             ab = base(addr.split(",")[0].strip()) if addr else ""
-            own = addr.startswith(("x29", "sp")) or ab in taint      # 自分のフレーム、または置き場の中への書き込み
+            own = addr.startswith(("x29", "sp")) or ab in taint or ab in jb      # 自分のフレーム、または置き場の中への書き込み
             vals = [base(a) for a in args if re.fullmatch(REG, a) and a != "sp"]
             vals = vals[:2] if op == "stp" else vals[:1]
             for v in vals:
@@ -100,6 +103,7 @@ def check_function(name, insns):
                 if re.fullmatch(REG, a) and a != "sp": taint.pop(base(a), None)
             continue
         if op == "bl":
+            jb.clear()
             for r in list(taint):
                 if r.startswith("x") and r[1:].isdigit() and int(r[1:]) <= 18: taint.pop(r, None)
     return out
@@ -108,6 +112,7 @@ def check_function(name, insns):
 def lint(text):
     res = []
     for name, ins in split_functions(text):
+        if (name or "").startswith("_sign_"): continue          # 手で書いた装置の中継・起動部(レジスタに番地を置いたまま戻る決まり)。見るのは源から出したコード
         res += check_function(name, ins)
     return res
 

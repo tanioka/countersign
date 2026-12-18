@@ -19,6 +19,7 @@ def write(src):
     t = time.time() + write.n; write.n += 1; os.utime(path, (t, t))          # 保存の時刻を必ず進める
 write.n = 1
 
+DONE = []
 def make(reinit=False):
     disp, timer, inp = sc.setup("null", True, "")
     out = io.StringIO()
@@ -26,7 +27,7 @@ def make(reinit=False):
     con.display, con.timer = disp, timer
     return con, out
 
-def pix(c): return si.MEMORY.get(0x3000), si.MEMORY.get(0x3004)
+def pix(c): return si.MEMORY.get(0x30000), si.MEMORY.get(0x30008)
 
 def main():
     write(DEMO)
@@ -73,22 +74,22 @@ def main():
     for _ in range(3): con.frame()
     write(DEMO + "\n")
     con.frame()
-    check("--reinit は保存のたびに init を呼ぶ(位置が初めに戻る)", si.MEMORY.get(0x3000) <= 20 * 16 + 80, True)
+    check("--reinit は保存のたびに init を呼ぶ(位置が初めに戻る)", si.MEMORY.get(0x30000) <= 20 * 16 + 80, True)
     # 再起動の目印(`再起動: ID`)が変わると、保存でも init をやり直す。変わらなければ続きから
     write(DEMO + "\n`再起動: a1`\n")
     con, out = make()
     for _ in range(5): con.frame()
     write(DEMO.replace("GRAV : 1", "GRAV : 0") + "\n`再起動: a1`\n")
     con.frame()
-    check("再起動の目印が同じなら init はやり直さない", si.MEMORY.get(0x3000) > 20 * 16 + 80, True)
+    check("再起動の目印が同じなら init はやり直さない", si.MEMORY.get(0x30000) > 20 * 16 + 80, True)
     write(DEMO + "\n`再起動: b2`\n")
     con.frame()
-    check("再起動の目印が変わると init をやり直す(位置が初めに戻る)", si.MEMORY.get(0x3000) <= 20 * 16 + 80, True)
+    check("再起動の目印が変わると init をやり直す(位置が初めに戻る)", si.MEMORY.get(0x30000) <= 20 * 16 + 80, True)
     # 定義でない行は読まない
     write(DEMO + "\nX # 9999\n")
     con, out = make()
     con.frame()
-    check("定義でない行は読まず、知らせる", ("定義でない行が 1" in out.getvalue(), si.MEMORY.get(0x3000) != 9999), (True, True))
+    check("定義でない行は読まず、知らせる", ("定義でない行が 1" in out.getvalue(), si.MEMORY.get(0x30000) != 9999), (True, True))
     # 最初から壊れていたら待つ
     write("tick : z ? (\n")
     con, out = make()
@@ -98,14 +99,16 @@ def main():
     con.frame()
     check("直すと始まる", con.frames, 1)
     # スイカ版: 動かしたまま定義を替える(果物の置き場は残る)
-    SU = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests", "data", "suika_live.sn"), encoding="utf-8").read()
+    SU = open(sample_path.sample("suika_flat.sn"), encoding="utf-8").read()
+    i_ = SU.index("\nloop : n q ?"); j_ = SU.index("\nseq8 (runs_all 0)"); rows = [l for l in SU[j_ + 1:].split("\n") if l.strip() and not l.startswith("loop")]
+    SU = SU[:i_] + "\ninit : z ?\n\t" + "\n\t".join(rows) + "\n"          # 自分で輪を回す見本を、ゲーム機の形(init・tick)にする
     write(SU)
     con, out = make()
     for _ in range(40): con.frame()
-    k0 = si.MEMORY.get(0x3020)
+    k0 = si.MEMORY.get(0x30040)
     write(SU.replace("PASSES : 4", "PASSES : 3"))
     for _ in range(40): con.frame()
-    check("スイカ版: 保存しても続きから動く(果物の数は残る)", (con.loads, con.paused, si.MEMORY.get(0x3020) >= k0), (2, False, True))
+    check("スイカ版: 保存しても続きから動く(果物の数は残る)", (con.loads, con.paused, si.MEMORY.get(0x30040) >= k0), (2, False, True))
     # --- イベント(コールバック) ---
     EV = """seq2 : a b ? b
 seq3 : a b c ? c
@@ -242,5 +245,6 @@ r = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60
 e = r.stderr.decode()
 check("窓を開けない: 理由を知らせて終わる(トレースバックなし・終了コード 0)", (r.returncode, "Traceback" in e, "エラー: 窓を開けません" in e), (0, False, True))
 
-si.run_with_big_stack(main)
+si.run_with_big_stack(lambda: (main(), DONE.append(1)))
+if not DONE: bad += 1; print("NG  途中で落ちた")          # 別のスレッドの例外は、ここへ伝わらない
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)

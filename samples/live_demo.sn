@@ -31,10 +31,10 @@ seq5 : a b c d e ? e
 seq8 : a b c d e f g h ? h
 
 `状態は番地に置く: 位置と速さ(1/16 画素)`
-X : 0x3000
-Y : 0x3004
-VX : 0x3008
-VY : 0x300C
+X : 0x30000
+Y : 0x30008
+VX : 0x30010
+VY : 0x30018
 get : a ? @a
 
 clear : c ? seq2 (color # c) (cmd # 2)

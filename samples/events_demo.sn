@@ -22,12 +22,12 @@ seq5 : a b c d e ? e
 seq8 : a b c d e f g h ? h
 
 `状態は番地に置く: 四角の位置、点の数、点の座標の並び`
-X : 0x3000
-Y : 0x3004
-NP : 0x3008
-DOTS : 0x4000
+X : 0x30000
+Y : 0x30008
+NP : 0x30010
+DOTS : 0x40000
 `番地を何語かずらす幅。--strict(仕様 R62)では番地と数を混ぜられず、番地 * 数 が番地なので 0x… * 1 は番地。既定のモードでは番地に掛け算の射が無く __ なので | の右の数になる`
-W8 : (0x8 * 1) | 8
+W16 : (0x10 * 1) | 16
 get : a ? @a
 
 clear : c ? seq2 (color # c) (cmd # 2)
@@ -52,11 +52,11 @@ on_key : code ?
 `--- イベント: クリックされたとき。点の座標を覚える(上限 100 こ) ---`
 on_click : x y button ?
 	(get NP) >= 100 : 0
-	seq4 ((DOTS + (W8 * (get NP))) # x) ((DOTS + (W8 * (get NP)) + 0x4) # y) (NP # ((get NP) + 1)) 0
+	seq4 ((DOTS + (W16 * (get NP))) # x) ((DOTS + (W16 * (get NP)) + 0x8) # y) (NP # ((get NP) + 1)) 0
 
 dots : i ?
 	i >= (get NP) : 0
-	seq2 (rect (get (DOTS + (W8 * i))) (get (DOTS + (W8 * i) + 0x4)) 2 2 0rFF6060) (dots (i + 1))
+	seq2 (rect (get (DOTS + (W16 * i))) (get (DOTS + (W16 * i) + 0x8)) 2 2 0rFF6060) (dots (i + 1))
 
 init : z ? seq3 (X # 40) (Y # 40) (NP # 0)
 

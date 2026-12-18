@@ -4,19 +4,15 @@
 [← 前: 第10巻 資源の上限と、止まり方](10_resource-limits.md) | [目次](README.md) | [次: 第12巻 Sign のコンパイラ →](12_compiler.md)
 <!-- /nav -->
 
-2026-11-08 · @たににゃん
+2026-11-08(2026-12-18 に直し) · @たににゃん
 
 ## はじめに
 
-この巻は、Sign の処理系を Raspberry Pi 4B と 3A+ で動かすための手順書です。結論から言うと、**コンパイルは要りません**。処理系は Python だけで書かれていて、標準ライブラリしか使わないので、Python 3 が入った Pi なら、ファイルを置くだけで動く作りです。
+この巻は、Sign の処理系を Raspberry Pi 4B と 3A+ で動かすための手順書です。結論から言うと、**コンパイルは要りません**。処理系は Python だけで書かれていて、標準ライブラリしか使いません。**Python 3.12 以上**が入った Pi なら、ファイルを置くだけで動きます。
 
-**確かめた範囲** この巻の実行は、すべて Pi ではないパソコン(x86 の Linux、Python 3.13 と 3.11)で行いました。確かめたのは次の 3 つです。
+**確かめた範囲** この巻のコマンドは、Pi ではないパソコン(x86 の Linux、Python 3.13)で実行しました。リポジトリの `books/check_books.py` が、処理系を直すたびに走らせて照らします。確かめた版は「alpha1 実装 2026-12-18 JST」です。
 
-- 全部のテスト(35 本)が Python 3.13 で通ること。
-- GPIO・I2C・SPI・画面・システムコールなどの装置のテスト 8 本が Python 3.11 でも通ること。
-- 全ファイルの文法が Python 3.8 の読み方でも通ること(これは書き方の検査で、実行ではありません)。
-
-**確かめていない範囲** この巻の内容(Python の処理系)は、本物の Raspberry Pi では確かめていません。処理系とは別の道の AArch64 向けの出力は、Raspberry Pi 4 Model B と Pi 3 A+ の実機で試験を通していますが、この巻の対象ではありません。Pi の OS、パッケージ名、配線、GPIO・I2C・SPI の本物の部品、動く速さは、すべて未確認です。Pi の側の事柄(OS の版と Python の版、`apt` の名前、`raspi-config` の項目)は私の知識で書いたもので、お使いの OS で違うことがあります。そういう所には【Pi 側・未確認】と付けました。印の無い記述は、この環境で確かめたことです。
+**確かめていない範囲** GPIO・I2C・SPI の本物の部品、窓、音、動く速さは、本物の Raspberry Pi では確かめていません。Pi の側の事柄(OS の版と Python の版、`apt` の名前、`raspi-config` の項目)は私の知識で書いたもので、お使いの OS で違うことがあります。そういう所には【Pi 側・未確認】と付けました。コンパイラが出すプログラムを Pi で走らせる話は、[第12巻](12_compiler.md)で扱います。
 
 **仕様と実装** GPIO・I2C・SPI などの装置は、Sign の仕様書には無い、この処理系だけの追加です(各レシピに【拡張】と付けます)。ほかの処理系では動きません。
 
@@ -28,28 +24,35 @@
 
 **操作** Pi の端末で次を打ちます。
 
+<!-- 見ない Pi の端末で打つ命令 -->
 ```bash
 python3 --version
 ```
 
-**実行結果** Raspberry Pi OS の版で入っている Python が違います。私の知識では、Bullseye が 3.9、Bookworm が 3.11、Trixie が 3.13 です【Pi 側・未確認】。この処理系を実際に動かして確かめたのは 3.13 と 3.11 です。この 2 つなら試験が通りました。より古い 3.9 では、書き方の検査(3.8 の読み方)は通りましたが、実行は確かめていません。
+**実行結果** 3.12 以上なら動きます。Raspberry Pi OS の版で、入っている Python が違います。私の知識では、Trixie が 3.13、Bookworm が 3.11、Bullseye が 3.9 です【Pi 側・未確認】。この知識どおりなら、そのまま動くのは Trixie です。
 
-**ひとこと** 3.9 の Pi で動かなかったときは、出たエラーを教えてください。その版向けに直せます。
+**ひとこと** 古い Python では、読み込む所で文法のエラーになります。OS を新しくするか、新しい Python を別に入れます。
 
 ### レシピ2 ファイルを Pi にコピーする
 
 **やりたいこと** 処理系とサンプルを Pi のホームに置く。
 
-**操作** いちばん簡単なのは、パソコンから `scp` で送る方法です。ユーザー名とホスト名(`pi`、`raspberrypi.local`)は例で、ご自分の Pi の名前に置き換えます。パソコン側で、処理系のあるフォルダを開いて実行します。
+**操作** いちばん簡単なのは、Pi の端末でリポジトリを取ってくる方法です。
 
+<!-- 見ない Pi の端末で打つ命令 -->
 ```bash
-ssh pi@raspberrypi.local mkdir -p sign
-scp sign.py sign_*.py std.sn *.sn pi@raspberrypi.local:sign/
+git clone https://github.com/tanioka/countersign
+cd countersign
+python3 sign.py --version
 ```
 
-**実行結果** Pi の `~/sign` に、`sign.py`、`sign_interp.py` をはじめとする `sign_*.py`、`std.sn`、サンプルの `*.sn` が並びます【Pi 側・未確認】。
+Pi がネットワークにつながっていなければ、パソコンで取ってきたフォルダを `scp -r` で送ります。
 
-**ひとこと** `sign_*.py` は全部送ってください。GPIO や I2C の装置は、`--gpio` や `--i2c` を付けたときに初めてそのファイル(`sign_gpio.py`、`sign_bus.py`)を読み込むので、無いとそのときに初めてエラーになります。`std.sn` は、サンプルの多くが先頭で ``std.sn`@~` と読み込むので、同じフォルダに置きます。
+**実行結果** `countersign` フォルダに、`sign.py` をはじめとする `sign_*.py`、`std.sn`、見本の入った `samples/` が並びます。
+
+**ひとこと** 装置を使わず、`sign` という命令だけ入れたいときは、リポジトリの `README.md` の「入れる」の手順もあります。この巻の見本は入らないので、ここではリポジトリごと置きます。
+
+この先のコマンドは、`countersign` フォルダにいるものとして書いています。
 
 ### レシピ3 足す部品を入れる
 
@@ -80,17 +83,20 @@ scp sign.py sign_*.py std.sn *.sn pi@raspberrypi.local:sign/
 
 **やりたいこと** いちばん簡単なプログラムで、動いたことを確かめる。
 
-**操作** `~/sign` で、次を実行します。
+**操作** 次を実行します。`| wc -l` を外すと、絵がそのまま見えます。
 
+<!-- 画面 -->
 ```bash
-cd ~/sign
-python3 sign.py --version
-python3 sign.py draw_circle.sn
+python3 sign.py --version | grep -o "alpha1 実装"
+python3 sign.py samples/draw_circle.sn | wc -l
+
+alpha1 実装
+21
 ```
 
-**実行結果** 1 行目は版を出し、`Sign (sign_interp.py) alpha1 実装 2026-11-06 00:50 JST` となりました。2 つ目では、`#` と `.` で描いた円が 21 行出て、最後に `21` が 1 行出ます(全部で 22 行)。終わり方は正常でした(終了コード 0)。
+**実行結果** 1 つ目は、版と、処理系のファイルの照らし合わせ用の番号を出します。2 つ目では、`#` と `.` で描いた円が 21 行出ます。
 
-**ひとこと** 最後の `21` は、プログラムの最後の式の値です。Sign は、プログラムが最後に返した値を画面に出します。`sign.py` は `sign_interp.py` を読み込んで使うので、翻訳済みの形(`__pycache__`)を使い回せます。Pi ではこのとき、`~/sign` に書き込めることが必要です。`python3 sign_interp.py …` と直接起動すると、毎回翻訳し直します。
+**ひとこと** 初めて起動したとき、Python が翻訳済みの形(`__pycache__`)を作ります。2 回目からは、起動が速くなります。
 
 **確かめていないこと** Pi での実行と、かかる時間。
 
@@ -100,11 +106,14 @@ python3 sign.py draw_circle.sn
 
 **操作**
 
+<!-- 画面 -->
 ```bash
-printf 'hello\n' | python3 sign.py echo.sn
+printf 'hello\n' | python3 sign.py samples/echo.sn
+
+hello
 ```
 
-**実行結果** `hello` と出て、つづけて `__` が出て、終了コードは 0 でした。`echo.sn` は標準入力を 1 文字ずつ読んでそのまま出力し、入力が終わると `__` を返します。最後の `__` はその値です。
+**実行結果** `hello` と出ました。`echo.sn` は標準入力を 1 文字ずつ読んでそのまま出力し、入力が終わると止まります。
 
 **ひとこと** `cat` や `vcgencmd measure_temp` の出力を渡すなど、Pi の道具と組み合わせるときに使えます。`vcgencmd` を使う組み合わせは、ここでは確かめていません【Pi 側・未確認】。
 
@@ -114,12 +123,16 @@ printf 'hello\n' | python3 sign.py echo.sn
 
 **操作** 画面は `--display` で選びます。
 
+<!-- 画面 枚数 gfx.png 1 -->
 ```bash
-python3 sign.py draw_gfx.sn --display=png:gfx.png:64x32
-python3 sign.py draw_gfx.sn --display=ascii:64x32
+python3 sign.py samples/draw_gfx.sn --display=png:gfx.png:64x32
+python3 sign.py samples/draw_gfx.sn --display=ascii:64x32 | head -n 2
+
+##                                                            ++
+  ##                                                        ++
 ```
 
-**実行結果** 1 つ目では、`152043540` と出て、`gfx.png`(266 バイト)ができました。2 つ目では、線と四角が `#`、`+`、`:` の濃淡で端末に出ました。
+**実行結果** 1 つ目では `gfx.png` ができました。2 つ目では、線と四角が `#`、`+`、`:` の濃淡で端末に出ました(上は、はじめの 2 行です)。
 
 **ひとこと** PNG は、パソコンに `scp` で取り出して見ます。`--display=window` は第4章で扱います。
 
@@ -133,16 +146,22 @@ python3 sign.py draw_gfx.sn --display=ascii:64x32
 
 **やりたいこと** 17 番のピンにつないだ LED を、500 ミリ秒ごとに点けたり消したりする。
 
-**操作** つなぎ方は、`led_gpio.sn` の先頭にあります。GPIO17(基板の 11 番ピン)── 330Ω の抵抗 ── LED の足の長い方(+)、LED の短い方(−)── GND(例: 9 番ピン)です。まず、本物のピンを使わない練習用で動かします。
+**操作** つなぎ方は、`samples/led_gpio.sn` の先頭にあります。GPIO17(基板の 11 番ピン)── 330Ω の抵抗 ── LED の足の長い方(+)、LED の短い方(−)── GND(例: 9 番ピン)です。まず、本物のピンを使わない練習用で動かします。
 
+<!-- 画面 3秒 -->
 ```bash
-python3 sign_console.py led_gpio.sn --display=null --gpio=fake
+python3 sign_console.py samples/led_gpio.sn --display=null --gpio=fake
+
+[gpio] 17 = 0
+[gpio] 17 = 1
+[gpio] 17 = 0
 ```
 
 **実行結果** 標準エラーに、`[gpio] 17 = 0`、`[gpio] 17 = 1`、`[gpio] 17 = 0` と、交互に出続けます(3 秒で止めて確かめました)。つなぎ直したところで、`--gpio=fake` を `--gpio` に変えると、本物のピンを動かすつもりの呼び出しになります。
 
+<!-- 見ない 本物のピンが要る -->
 ```bash
-python3 sign_console.py led_gpio.sn --display=null --gpio
+python3 sign_console.py samples/led_gpio.sn --display=null --gpio
 ```
 
 **ひとこと** `--gpio` を省くと、バックエンドは自動で選ばれます。gpiozero、RPi.GPIO、どちらも無ければ `fake` の順です。**どちらも無いと**** ****`fake`**** になり****、****標準エラーに****「注意: gpiozero も RPi.GPIO も見つからないので、練習用の fake を使います(本物のピンは動きません)…」と 1 度出ます**(この環境で確かめました)。この注意が出たときは、本物のピンは動いていません。LED が光らないときは、まずこの注意と、`[gpio] 17 = 1` のような行(`fake` が出す)が出ていないかを見てください。本物のピンが権限などで使えなかったときは、理由が標準エラーに 1 度だけ出て、プログラムは落ちずに続きます。止めるのは Ctrl+C で、止めると LED は消えます。ピンの番号は基板の番号ではなく、GPIO 番号(BCM)です。
@@ -155,11 +174,16 @@ python3 sign_console.py led_gpio.sn --display=null --gpio
 
 **操作**
 
+<!-- 画面 3秒 -->
 ```bash
-python3 sign_console.py led_pwm.sn --display=null --gpio=fake
+python3 sign_console.py samples/led_pwm.sn --display=null --gpio=fake
+
+[gpio] 17 pwm 0% 1000Hz
+[gpio] 17 pwm 2% 1000Hz
+[gpio] 17 pwm 4% 1000Hz
 ```
 
-**実行結果** `[gpio] 17 pwm 0% 1000Hz`、`[gpio] 17 pwm 2% 1000Hz`、`[gpio] 17 pwm 4% 1000Hz` と、デューティが 2% ずつ増えていきました。デューティは、基点 + `0x200` + 4×ピンの番地に 0〜1000(1000 が 100%)で書きます。周波数は基点 + `0x300` + 4×ピンです。
+**実行結果** デューティが 2% ずつ増えていきました。デューティは、番地 `基点 + 0x200 + (0x4 * ピン)`に 0〜1000(1000 が 100%)で書きます。周波数は `基点 + 0x300 + (0x4 * ピン)` です。番地に足すのは番地の差なので、`4 * ピン` ではなく `0x4 * ピン` と書きます【仕様】(R62)。
 
 **ひとこと** RPi.GPIO を使うときの PWM はソフトウェアで行うため、OS の負荷で明るさや周波数がずれます。
 
@@ -171,17 +195,22 @@ python3 sign_console.py led_pwm.sn --display=null --gpio=fake
 
 **操作** まず練習用の偽物で、アドレス `0x48` と `0x50` に部品があることにします。
 
+<!-- 画面 -->
 ```bash
-python3 sign.py i2c_scan.sn --i2c=fake:0x48,0x50
+python3 sign.py samples/i2c_scan.sn --i2c=fake:0x48,0x50
+
+0x48
+0x50
 ```
 
-**実行結果** `0x48`、`0x50` と出て、最後に最後の式の値 `0` が出ました。本物の Pi では、I2C を有効にして(`sudo raspi-config` の Interface Options、【Pi 側・未確認】)、バス 1(GPIO2 が SDA、GPIO3 が SCL)につないでから、次を実行します。
+**実行結果** あることにした 2 つのアドレスが出ました。本物の Pi では、I2C を有効にして(`sudo raspi-config` の Interface Options、【Pi 側・未確認】)、バス 1(GPIO2 が SDA、GPIO3 が SCL)につないでから、次を実行します。
 
+<!-- 見ない 本物の I2C が要る -->
 ```bash
-python3 sign.py i2c_scan.sn --i2c=smbus2
+python3 sign.py samples/i2c_scan.sn --i2c=smbus2
 ```
 
-**ひとこと** `--i2c` の後ろは、バックエンドを選ぶ所です。省くと、smbus2 があればそれ、無ければ `fake` になります。**smbus2 が入っていない Pi で ****`--i2c`**** だけを付けると、****標準エラーに「注意: smbus2 が見つからないので、練習用の fake を使います…」と 1 度出て、部品は 1 つ****も見つから****ないまま****正常に終わります。** この環境(smbus2 なし)で `--i2c` だけで `i2c_scan.sn` を動かすと、この注意のあとで `0` だけが出ました。部品が 1 つも見つからないときは、まずこの注意が出ていないかを見てください。`--i2c=smbus2` と名前で指定しておけば、入っていないときは理由を出して終了コード 1 で終わります(この環境で確かめました)。
+**ひとこと** `--i2c` の後ろは、バックエンドを選ぶ所です。省くと、smbus2 があればそれ、無ければ `fake` になります。**smbus2 が入っていない Pi で ****`--i2c`**** だけを付けると、****標準エラーに「注意: smbus2 が見つからないので、練習用の fake を使います…」と 1 度出て、部品は 1 つ****も見つから****ないまま****正常に終わります。** この環境(smbus2 なし)で `--i2c` だけで `i2c_scan.sn` を動かすと、この注意だけが出ました。部品が 1 つも見つからないときは、まずこの注意が出ていないかを見てください。`--i2c=smbus2` と名前で指定しておけば、入っていないときは理由を出して終了コード 1 で終わります(この環境で確かめました)。
 
 **確かめていないこと** 本物のバスでのスキャン、センサーの値の読み取り(AHT25 の見本 `aht25.sn` も偽物でしか確かめていません)。
 
@@ -191,8 +220,11 @@ python3 sign.py i2c_scan.sn --i2c=smbus2
 
 **操作** MOSI(GPIO10)と MISO(GPIO9)を 1 本の線でつなぎ、送った 4 バイトがそのまま戻るかを見ます。まず練習です。
 
+<!-- 画面 -->
 ```bash
-python3 sign.py spi_loopback.sn --spi=fake
+python3 sign.py samples/spi_loopback.sn --spi=fake
+
+1 2 3 4
 ```
 
 **実行結果** `1 2 3 4` と出ました。本物の Pi では、SPI を有効にして(`raspi-config`、【Pi 側・未確認】)から、`--spi=spidev` を付けて実行します。`1 2 3 4` なら成功、`0 0 0 0` なら線がつながっていません(見本の先頭の説明より)。
@@ -209,15 +241,17 @@ python3 sign.py spi_loopback.sn --spi=fake
 
 **やりたいこと** Pi にモニターとキーボードをつないで、ゲームを窓で動かす。
 
-**操作** 窓は tkinter で作ります。Pi のデスクトップの端末で、次を実行します。窓の大きさは、タイトルの后ろの `4` が拡大の倍率で、`96x96` が画面の幅と高さです。
+**操作** 窓は tkinter で作ります。Pi のデスクトップの端末で、次を実行します。窓の大きさは、`window:` の後ろの `4` が拡大の倍率で、`96x96` が画面の幅と高さです。
 
+<!-- 見ない 窓が要る -->
 ```bash
 sudo apt install python3-tk
-python3 sign_console.py star_catch.sn --display=window:4:96x96
+python3 sign_console.py samples/star_catch.sn --display=window:4:96x96
 ```
 
 **実行結果** 窓での動きは確かめていません【Pi 側・未確認】。確かめたのは、窓を開けないときの振る舞いです。tkinter を入れていないこの環境で同じコマンド(`apt` の行を除く)を実行すると、次の 1 行を標準エラーに出して、終わりました(終了コード 0)。
 
+<!-- 見ない tkinter の無い環境でだけ出る文 -->
 ```
 エラー: 窓を開けません(ModuleNotFoundError): No module named 'tkinter'。tkinter(Linux では python3-tk)と画面(DISPLAY)があるか確かめるか、--display=png:ファイル名:幅x高さ か --display=ascii:幅x高さ を使ってください
 ```
@@ -228,15 +262,21 @@ python3 sign_console.py star_catch.sn --display=window:4:96x96
 
 ### レシピ12 音を鳴らす
 
-**やりたいこと** WAV と、ど・み・その音を鳴らす。
+**やりたいこと** ド・ミ・ソ・ドの音を鳴らす。
 
 **操作** まず、音の無い練習用で動かします。
 
+<!-- 画面 -->
 ```bash
-python3 sign.py sound_demo.sn --sound=fake
+python3 sign.py samples/sound_demo.sn --sound=fake
+
+[sound] tone 262Hz 300ms
+[sound] tone 330Hz 300ms
+[sound] tone 392Hz 300ms
+[sound] tone 523Hz 600ms
 ```
 
-**実行結果** 標準エラーに、`[sound] ``play chime.wav` のあと、`[sound] tone ``26``2Hz 300ms`、`330Hz`、`392Hz`、`523Hz` の 4 つの音(ド・ミ・ソ・ド)が順に出て、最後に `0` が出ました。本物の Pi では、`--sound=fake` を `--sound` に変えます。このとき、`chime.wav` と `sound_demo.sn` は同じフォルダに置きます。
+**実行結果** 標準エラーに、4 つの音(ド・ミ・ソ・ド)が順に出ました。本物の Pi では、`--sound=fake` を `--sound` に変えます。WAV のファイルを鳴らすときは、そのファイルのあるフォルダで実行します([第4巻](04_sound-parts-files.md))。
 
 **ひとこと** Linux では、`paplay`、`pw-play`、`aplay`、`ffplay`、`play` のどれかで鳴らします。HDMI・3.5mm・USB のどれから出るかは、この処理系では選べず、Pi の OS の設定しだいです。**これらのコマンドも pygame も simpleaudio も無いと、****`--sound`**** だけでも**** ****`fake`**** になり****、標準エラーに「注意: 音を出す手段…が見つからないので、練習用の fake を使います(音は出ません)」と 1 度出ます**(コマンドを探す道を空にして確かめました)。音が出ないときは、この注意と、`[sound] tone …` のような行(`fake` が出す)が出ていないかを見てください。
 
@@ -248,11 +288,15 @@ python3 sign.py sound_demo.sn --sound=fake
 
 **操作**
 
+<!-- 画面 -->
 ```bash
-python3 sign.py sqlite_demo.sn --db
+python3 sign.py samples/sqlite_demo.sn --db
+
+2	banana	12
+3	cherry	7
 ```
 
-**実行結果** 表の行(`2  banana  12`、`3  cherry  7` など)を選んで出し、最後に `0` が出ました。メモリ上のデータベースを使う見本なので、終わると消えます。ファイルに残したいときは、見本の `db_open` の名前を `:memory:` から `notes.db` などに変えます。
+**実行結果** 条件に合う表の行が 2 つ出ました。メモリ上のデータベースを使う見本なので、終わると消えます。ファイルに残したいときは、見本の `db_open` の名前を `:memory:` から `notes.db` などに変えます。
 
 **ひとこと** SQLite は Python の標準ライブラリです。Pi の SD カードに頻繁に書くとカードが傷むという話は、記録の間隔を選ぶときに考えてください【Pi 側・未確認】。
 
@@ -264,11 +308,12 @@ python3 sign.py sqlite_demo.sn --db
 
 **操作**
 
+<!-- 見ない 相手の接続が要る。第2巻の同じ見本で照らしている -->
 ```bash
-python3 sign.py echo_server.sn --net=local
+python3 sign.py samples/ja/echo_server.sn --net=local
 ```
 
-**実行結果** `待ち受け開始` と `9000` が出ます。同じパソコンの中から 127.0.0.1 の 9000 番へつないで `hello pi` を送ると、そのまま返ってきました。続いて接続を閉じると、プログラムは `0` を出して終わりました。
+**実行結果** `待ち受け開始` と `9000` が出ます。同じパソコンの中から 127.0.0.1 の 9000 番へつないで `hello pi` を送ると、そのまま返ってきました。続いて接続を閉じると、プログラムは終わりました。
 
 **ひとこと** `--net=local` は、その Pi の中だけです。ほかのパソコンからつなぎたいときは `--net` を使いますが、待ち受けが `0.0.0.0` になるので、同じネットワークの誰でもつなげることに注意してください(見本の先頭の説明より)。
 
@@ -282,17 +327,17 @@ python3 sign.py echo_server.sn --net=local
 
 | レシピ | この環境で確かめたコマンド | 本物の Pi で使うコマンド【Pi 側・未確認】 |
 |---|---|---|
-| 4 | `python3 sign.py draw_circle.sn` | 同じ |
-| 5 | `python3 sign.py echo.sn`(標準入力を渡す) | 同じ |
-| 6 | `python3 sign.py draw_gfx.sn --display=png:gfx.png:64x32` | 同じ |
-| 7 | `python3 sign_console.py led_gpio.sn --display=null --gpio=fake` | `… --gpio` |
-| 8 | `python3 sign_console.py led_pwm.sn --display=null --gpio=fake` | `… --gpio` |
-| 9 | `python3 sign.py i2c_scan.sn --i2c=fake:0x48,0x50` | `python3 sign.py i2c_scan.sn --i2c=smbus2` |
-| 10 | `python3 sign.py spi_loopback.sn --spi=fake` | `python3 sign.py spi_loopback.sn --spi=spidev` |
-| 11 | (窓を開けないときの振る舞いだけ) | `python3 sign_console.py star_catch.sn --display=window:4:96x96` |
-| 12 | `python3 sign.py sound_demo.sn --sound=fake` | `… --sound` |
-| 13 | `python3 sign.py sqlite_demo.sn --db` | 同じ |
-| 14 | `python3 sign.py echo_server.sn --net=local` | 同じ |
+| 4 | `python3 sign.py samples/draw_circle.sn` | 同じ |
+| 5 | `python3 sign.py samples/echo.sn`(標準入力を渡す) | 同じ |
+| 6 | `python3 sign.py samples/draw_gfx.sn --display=png:gfx.png:64x32` | 同じ |
+| 7 | `python3 sign_console.py samples/led_gpio.sn --display=null --gpio=fake` | `… --gpio` |
+| 8 | `python3 sign_console.py samples/led_pwm.sn --display=null --gpio=fake` | `… --gpio` |
+| 9 | `python3 sign.py samples/i2c_scan.sn --i2c=fake:0x48,0x50` | `python3 sign.py samples/i2c_scan.sn --i2c=smbus2` |
+| 10 | `python3 sign.py samples/spi_loopback.sn --spi=fake` | `python3 sign.py samples/spi_loopback.sn --spi=spidev` |
+| 11 | (窓を開けないときの振る舞いだけ) | `python3 sign_console.py samples/star_catch.sn --display=window:4:96x96` |
+| 12 | `python3 sign.py samples/sound_demo.sn --sound=fake` | `… --sound` |
+| 13 | `python3 sign.py samples/sqlite_demo.sn --db` | 同じ |
+| 14 | `python3 sign.py samples/ja/echo_server.sn --net=local` | 同じ |
 
 ### 装置とバックエンド
 
@@ -308,21 +353,14 @@ python3 sign.py echo_server.sn --net=local
 
 ### 4B と 3A+ の違い
 
-3A+ はメモリが 512MB、4B は 1〜8GB と、私は理解しています【Pi 側・未確認】。この処理系は、この環境でスイカゲームを画面なしで動かしたとき、最大で約 20MB しか使いませんでした(かかった時間は約 0.5 秒ですが、パソコンでの数字で、Pi での速さを示すものではありません)。メモリの点では、どちらでも余裕がある見込みです。速さは、Pi で実際に測るしかありません。
+3A+ はメモリが 512MB、4B は 1〜8GB と、私は理解しています【Pi 側・未確認】。この処理系は、この環境でスイカゲーム(`samples/suika_flat.sn`)を画面なしで動かしたとき、最大で約 22MB しか使いませんでした。メモリの点では、どちらでも余裕がある見込みです。
 
-### この巻を書くときに直した処理系の不具合
-
-部品が入っていないときの振る舞いを試して、次の 2 つを見つけ、直しました。どちらも、Pi を使うときに真っ先に当たりやすい情報です。
-
-- `--gpio=gpiozero`、`--i2c=smbus2`、`--spi=spidev` のように、入っていない部品や知らない名前を指定すると、Python のトレースバックで落ちていました。いまは、`エラー: 装置を用意できません…` と理由を出して、終了コード 1 で終わります。
-- `--display=window` で tkinter が無い、または画面(DISPLAY)が無いと、トレースバックで落ちていました。いまは、理由を出して窓が閉じられたことにして終わります。
-
-どちらも試験を足し、関係する試験を通しています。さらに 3 つ目として、名前を省いて `fake` になるときに、標準エラーへ 1 度「注意: …」と知らせる形にも変えました(GPIO・I2C・SPI・音)。部品が無いことに気づかないまま、偽物で「成功」と見えることを防ぐためです。
+速さは別です。同じゲームの 7.4 秒ぶんの遊びを計算するのに、パソコンでも約 23 秒かかりました(2026-12-18)。今の版では、窓で遊ぶには遅すぎます。`star_catch.sn` のような軽いゲームから試してください。速さは、Pi で実際に測るしかありません。
 
 ### この巻で確かめていないこと
 
-- 本物の Raspberry Pi 4B と 3A+ での実行ぜんぶ(起動、速さ、メモリ)。
-- Python 3.9 での実行(書き方の検査は 3.8 で通るが、実際には 3.11 と 3.13 でしか動かしていません)。
+- 本物の Raspberry Pi 4B と 3A+ での、この巻のコマンドの実行(速さ、メモリ)。
+- Python 3.13 以外での実行。
 - 本物の LED、I2C のセンサー、SPI、スピーカー、窓。gpiozero、RPi.GPIO、smbus2、spidev の呼び出しは、文書どおりに書いたもので、実際には呼ばれていません。
 - Pi 側の事柄(OS の版と Python の版の対応、`apt` のパッケージ名、`raspi-config` の項目、ピン配置)。
 - 【拡張】の装置は Sign の仕様書に無い追加で、他の処理系では動きません。
