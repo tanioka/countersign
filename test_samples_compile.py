@@ -7,6 +7,7 @@
 """
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,9 @@ def compile_one(path, out):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign_interp.py"), "--asm", path, "-o", out],
                        capture_output=True, text=True, timeout=600, cwd=HERE)
     last = (r.stdout + r.stderr).strip().split("\n")[-1] if (r.stdout + r.stderr).strip() else ""
+    if "書きました" in last and shutil.which("clang"):          # 組み立ても通る(2026-12-18: フレームが 512 バイトを超える `stp …, [sp, #-560]!` を clang が断っていた)
+        a = subprocess.run(["clang", "--target=aarch64-linux-gnu", "-c", out, "-o", out + ".o"], capture_output=True, text=True, timeout=600)
+        if a.returncode: return False, "組み立て: " + a.stderr.strip()[:300]
     return "書きました" in last, last
 
 
