@@ -491,12 +491,12 @@ run 0
 
 模擬のセンサー(温度 23.5、湿度 61)、練習用の GPIO、データベース、ネットワークを付けて実行します。
 
-<!-- 画面 前に python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000 -->
+<!-- 画面 順不同 前に python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000 -->
 ```
 python3 sign.py samples/ja/iot_demo.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local
 ```
 
-実行結果は次のとおりです。
+実行結果は次のとおりです。命令は別のプログラムから届くので、「しきい値を変えた」の行の位置は、実行ごとに前後することがあります。
 
 <!-- 出力 -->
 ```

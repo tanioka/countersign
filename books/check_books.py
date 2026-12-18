@@ -17,7 +17,7 @@
   <!-- 文面 -->               上の 例 の 断り・知らせ の文面。「…」は略した所
   <!-- 画面 まとめて -->      塊の全部が 1 つの bash の台本。出る行は、次の <!-- 出力 --> の塊
   <!-- 画面 -->               命令を打つと、空行の後ろの行(無ければ、次の <!-- 出力 --> の塊)がこの順に出る。画面 3秒 なら 3 秒で止める。
-                              画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく。画面 枚数 sp*.png 45 なら、できた絵が 45 枚
+                              画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく。画面 枚数 sp*.png 45 なら、できた絵が 45 枚。画面 順不同 … なら、行の順は見ない
   <!-- 見ない わけ -->        走らせない(わけを書く)
 走らせる場所には samples/ の写しと option.ms(layer : 1)がある。"""
 import contextlib, glob, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
@@ -136,6 +136,9 @@ def check(it, ctx, nxt, d):
         n_ = re.search(r"枚数 (\S+) (\d+)", arg)
         if n_ and len(glob.glob(os.path.join(d, n_.group(1)))) != int(n_.group(2)): return ["%s は %s 枚のはずが %d 枚\n%s" % (n_.group(1), n_.group(2), len(glob.glob(os.path.join(d, n_.group(1)))), out[:800])]
         O = [l.rstrip() for l in out.split("\n")]; pos = 0
+        if "順不同" in arg:                         # 相手が別に動いていて、行の前後が機械の速さで入れ替わる例: 同じ行が同じ数だけ出ればよい
+            A, B = sorted(l for l in O if l), sorted(l.rstrip() for l in want.split("\n") if l.strip())
+            return [] if A == B else ["出た行が違います\n%s" % out[:1500]]
         for w in want.split("\n"):
             if not w.strip() or w.strip() in ("...", "…"): continue
             k = next((i for i in range(pos, len(O)) if O[i] == w.rstrip()), None)
