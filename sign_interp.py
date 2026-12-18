@@ -355,16 +355,24 @@ def run_default(src, path=None):
         if path: IMPORT_STACK.append(os.path.abspath(path))
         return run(src), False
 REPL_STRICT = [None]
+REPL_VALUE = [False]                              # いまの入力を --strict の値の段で読んだか(表示の綴りと、出す知らせを、ファイルを走らせた時と揃える)
+def repl_show(v):
+    global STRICT_GATES
+    old_ = STRICT_GATES; STRICT_GATES = old_ or REPL_VALUE[0]
+    try: return show(v)
+    finally: STRICT_GATES = old_
 def repl_run(line, env):
     """REPL の1つの入力。既定のモードは --strict の値の段で走らせ、読む段か門で断られたら(効果を出す前なら)前からの既定の読みで走らせ直す"""
     global STRICT_GATES
     if REPL_STRICT[0] is None: REPL_STRICT[0] = STRICT_GATES          # --strict で起こした REPL はそのまま
+    REPL_VALUE[0] = REPL_STRICT[0]
     if REPL_STRICT[0]: return run(line, env)
     STRICT_GATES = True; DVS[0] = True; eff0 = EFFECTS[0]
+    REPL_VALUE[0] = True
     try: return run(line, env)
     except (SyntaxError, Gate):
         if EFFECTS[0] != eff0: raise
-        STRICT_GATES = False; DVS[0] = False
+        STRICT_GATES = False; DVS[0] = False; REPL_VALUE[0] = False
         return run(line, env)
     finally: STRICT_GATES = False; DVS[0] = False
 def strict_read(src, path):
@@ -562,6 +570,14 @@ class Env:
             if name in e.vars: return e
             e = e.parent
         return None
+
+def has_name(env, name):
+    """env から name が見えるか(欄は読まない。読むと、入れ子の括りの同じ名前の欄 `r : [ … r : 3 ]` で外の欄を二重に引いてしまう)"""
+    e = env
+    while e:
+        if name in e.vars or (isinstance(e, FieldEnv) and name in e.fnodes): return True
+        e = e.parent
+    return False
 
 def param_scope(env, name):
     """name を持つ範囲が関数の呼び出し(仮引数の範囲)か。ファイルのいちばん外・欄の範囲は違う"""
@@ -1003,7 +1019,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         nd["free"].append((nm, v, cd)); return cd
     if k == "block":
         return None if isinstance(n[1], list) else _pure_expr(n[1], nd, nodes, index, depth, want)
-    if k == "not" and n[1] == ("id", "__") and "__" not in nd["vars"] and nd["env"].get("__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
+    if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and nd["env"].get("__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
     if k == "input":                             # @番地: 普通のメモリの値を読むだけ(装置・未書き込みは決めずに普通の道へ)
         a = _pure_expr(n[1], nd, nodes, index, depth, "i")
         if a and a[1] == "a": a = (a[0], "i")
@@ -1329,6 +1345,7 @@ def _pure_cond(c, nd, nodes, index, depth):
         return "_pscmp(%r, %s, %s)" % (op, a, b)
     if k == "block":
         return None if isinstance(c[1], list) else _pure_cond(c[1], nd, nodes, index, depth)
+    if k == "not" and STRICT_GATES: return None                         # 仕様の読み: `!s` が恒等射になっても、枝の条件に残った裸の関数なので成り立たない(R48・V8)。普通の道に任せる
     if k == "not" and c[1][0] == "id" and c[1][1] in nd["offrest"] and c[1][1] not in nd["vars"]:      # `!s`(残りが空か)。位置で読む残りに限る
         pi, nb = nd["offrest"][c[1][1]]
         return "(len(p%d) - o%d - %d <= 0)" % (pi, pi, nb)
@@ -5558,7 +5575,7 @@ def _ev(n, env):
                 seen_.add(key)
             fe_ = FieldEnv(env, n[1])
             for key, vn in n[1]:
-                if (env.owner(key) is not None or key in BUILTINS) and not outer_self(vn, key)[1]:      # 右辺が自分の名前で外を指す欄(`x : x`)は、隠すつもりの書き方でないので知らせない
+                if (has_name(env, key) or key in BUILTINS) and not outer_self(vn, key)[1]:      # 右辺が自分の名前で外を指す欄(`x : x`)は、隠すつもりの書き方でないので知らせない
                     old_ = CURLINE[0]; CURLINE[0] = node_line(vn) or old_
                     try: info("name-shadow", f"欄 `{key}` は外の同じ名前を隠します。この括りの中の `{key}` は欄です(内側が勝つ。§4 R133)。")
                     finally: CURLINE[0] = old_
@@ -7808,9 +7825,9 @@ def _cli():                                       # コマンド行の入口(`py
                     line = "\n".join(more) + "\n"
                 WARNINGS.clear(); WARN_LINES.clear()
                 try:
-                    for v in repl_run(line, env): print(show(v))
+                    for v in repl_run(line, env): print(repl_show(v))
                     for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
-                        if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue
+                        if not REPL_STRICT[0] and REPL_VALUE[0] and kind not in DEFAULT_NOTE_KINDS: continue
                         print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
                 except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}")
                 except WorkLimit as e: print(f"エラー: {e}")

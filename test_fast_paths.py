@@ -34,6 +34,9 @@ CASES = [
  ("最後でない枝で自分を呼び、どの枝も選ばれない(V8)", "f : n ?\n\tn > 5 : f (n - 1)\n\tn = 9 : 1\n\tn = 7 : 2\n\nf 9\n", "2"),
  ("最後でない枝で空の器へ縮む(V8)", "f : [~s] ?\n\t(s ' 0) = 1 : f (s ' 1~)\n\t7\n\nf [1 1]\n", "7"),
  ("最後でない枝で自分を呼び、答えがある", "f : n ?\n\tn > 5 : f (n - 1)\n\tn = 5 : 40\n\t3\n\nf 9\n", "40"),
+ ("枝の条件の !s は成り立たない(R48・V8。List)", "sum : acc [x ~xs] ?\n\t!xs : acc + x\n\tsum (acc + x) xs\n\nsum 0 [1 2 3 4 5]\n", "!_"),
+ ("枝の条件の !s は成り立たない(R48・V8。String)", "cnt : n [c ~r] ?\n\t!r : n + 1\n\tcnt (n + 1) r\n\ncnt 0 `hello`\n", "!_"),
+ ("残りがあれば続ける", "cnt : n [c ~r] ?\n\tr : cnt (n + 1) r\n\tn + 1\n\ncnt 0 `hello`\n", "5"),
  ("整数の輪(変わらない)", "loop : n acc ?\n\tn > 0 : loop (n - 1) (acc + n)\n\tacc\n\nloop 1000 0\n", "500500"),
 ]
 

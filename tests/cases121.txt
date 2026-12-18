@@ -1,0 +1,11 @@
+fn01§ast : [⏎⇥op : 1⏎⇥r : [⏎⇥⇥l : 2⏎⇥⇥r : 3⏎⇥]⏎]⏎⏎ast ' r ' r
+fn02§ast : [⏎⇥op : 1⏎⇥r : [⏎⇥⇥l : 2⏎⇥⇥r : 3⏎⇥]⏎]⏎⏎(ast ' r ' l) + (ast ' op)
+fn03§p : [⏎⇥a : 1⏎⇥r : [⏎⇥⇥q : a⏎⇥⇥r : a + 1⏎⇥]⏎]⏎⏎p ' r ' r
+fn04§p : [⏎⇥a : 1⏎⇥r : [⏎⇥⇥q : a⏎⇥⇥r : a + 1⏎⇥]⏎]⏎⏎p ' r ' q
+fn05§p : [⏎⇥r : [⏎⇥⇥r : [⏎⇥⇥⇥r : 7⏎⇥⇥]⏎⇥]⏎]⏎⏎p ' r ' r ' r
+fn06§sum : acc [x ~xs] ?⏎⇥!xs : acc + x⏎⇥sum (acc + x) xs⏎⏎sum 0 [1 2 3 4 5]
+fn07§sum : acc [x ~xs] ?⏎⇥xs : sum (acc + x) xs⏎⇥acc + x⏎⏎sum 0 [1 2 3 4 5]
+fn08§cnt : n [c ~r] ?⏎⇥!r : n + 1⏎⇥cnt (n + 1) r⏎⏎cnt 0 `hello`
+fn09§cnt : n [c ~r] ?⏎⇥r : cnt (n + 1) r⏎⇥n + 1⏎⏎cnt 0 `hello`
+fn10§nn : n ?⏎⇥!(n = 1) : 5⏎⇥7⏎⏎nn 4
+fn11§nn : n ?⏎⇥n != 1 : 5⏎⇥7⏎⏎nn 4
