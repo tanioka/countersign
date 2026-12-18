@@ -4570,6 +4570,7 @@ class Parser:
         if t.kind == "CLOSE" and pv is not None and pv.kind == "OP":
             if pv.text in (":", "?"): raise SyntaxError(f"pointfree-tree-notation: 片側の欠けた {pv.text!r} の点なし(木を書く記法)は文法に無い形なので、読む段で止めます(§2・§4 R119)。名前の付いた関数で書きます")
             raise SyntaxError(f"infix-missing-operand: 中置 {pv.text!r} の右の被演算子がありません(点なしなら `[+ 1]`。R119)")
+        if t.kind == "ROWSEP": raise SyntaxError("式が必要です")          # 行の終わり(括りが次の行へ続いている所も)
         raise SyntaxError(f"予期しないトークン {t.text!r}")
 
     def bracket_rows(self):
@@ -6654,7 +6655,7 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
             IMPORT_FAILED.append(path)
             _m = f"取り込むファイル `{path}` が見つかりません。この取り込みは何も定義せず、そこから来るはずの名前は未定義(`!_`)になります"      # 断らず、既定でも知らせる(利用者 2026-11-04)
             INFO_KINDS.add("import-not-found")
-            if STRICT_GATES:
+            if STRICT_GATES and not DVS[0]:
                 if ("import-not-found", _m) not in WARNINGS: WARNINGS.append(("import-not-found", _m)); WARN_LINES[("import-not-found", _m)] = CURLINE[0]
             elif _m not in IMPORT_NOTED:                   # 既定は終わりにまとめて出さない(終わらない入力でも読めるように、その場で stderr へ)
                 IMPORT_NOTED.add(_m); print(f"知らせ: import-not-found: {_m}", file=sys.stderr)
