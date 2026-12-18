@@ -278,7 +278,7 @@ f 2 3
 |---|---|---|---|
 | `name-undefined` | 警告 | 定義の無い名前を使っている。値は `!_`(R21) | 出ない |
 | `leftover-lambda` | 警告 | 関数が実引数を受けないまま残り、`!_` になって消える | 出ない |
-| `address-number-mix` | 警告 | 番地と数を混ぜて計算した。答えは `!_`(R62) | 出ない |
+| `address-number-mix` | 警告 | 番地と数を混ぜて計算した。答えは `!_`(R62) | 出る |
 | `address-stored` | 警告 | 番地を名前にしまった。間違いではなく、目印(R62) | 出ない |
 | `bare-function-return` | 知らせ | 本体の返す所に裸の関数が残り、`!_` を返す(R125) | 出ない |
 | `name-shadow` | 知らせ | 仮引数が、同じ名前の定義を隠す(R133) | 出ない |
@@ -393,12 +393,12 @@ a
 
 ### `address-number-mix`
 
-<!-- 例 (--strict) => !_ 知らせ address-number-mix -->
+<!-- 例 知らせ address-number-mix -->
 ```
 0x500000 + 4
 ```
 
-番地は数と別の種類なので、数を足すと `!_` です【仕様】(R62)。番地の差 `0x4` を足します。
+番地は数と別の種類なので、数を足すと `!_` です【仕様】(R62)。番地の差 `0x4` を足します。書き込み `0x500000 + 4 # 7` のように使うと、何も書き込まれません。気づきにくい誤りなので、既定のモードでも知らせます。コンパイラも、組むときに同じことを知らせます【実装】。
 
 <!-- 例 => 0x500004 -->
 ```
@@ -566,7 +566,8 @@ strict-name-duplicate
 | `import-not-found` | `知らせ:` | 両方 | 4 |
 | `resource-depth` | `知らせ:` | 両方 | 4(第10巻) |
 | `resource-work` | `知らせ:` | `--strict` のみ | 2(第10巻) |
-| `name-undefined`、`leftover-lambda`、`address-number-mix`、`address-stored` | `警告:` | `--strict` のみ | 2・4・5 |
+| `address-number-mix` | `警告:` | 両方 | 4 |
+| `name-undefined`、`leftover-lambda`、`address-stored` | `警告:` | `--strict` のみ | 2・4・5 |
 | `zero-division`、`bare-function-return`、`name-shadow` | `知らせ:` | `--strict` のみ | 2・4・5 |
 
 ### この巻で確かめていないこと
