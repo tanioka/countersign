@@ -1,0 +1,23 @@
+`regress2.sn - fixes of 2026-12-18 (#523 #526 #527), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`no blank line after the branches (read as if it were there)`
+sign_of : n ?
+	n > 0 : 1
+	n < 0 : 0 - 1
+	0
+println_int (sign_of 7)
+println_int (sign_of (0 - 7))
+
+`address + address difference is written; address + number is void and writes nothing`
+P : 4x00600000
+(P + 0x4) # 5
+(P + 4) # 9
+println_int (@(P + 0x4))
+
+`a function whose frame is over 512 bytes`
+down : n ? n > 0 & n - 1 | 0
+
+big : n ? down (n + 63) + (down (n + 62) + (down (n + 61) + (down (n + 60) + (down (n + 59) + (down (n + 58) + (down (n + 57) + (down (n + 56) + (down (n + 55) + (down (n + 54) + (down (n + 53) + (down (n + 52) + (down (n + 51) + (down (n + 50) + (down (n + 49) + (down (n + 48) + (down (n + 47) + (down (n + 46) + (down (n + 45) + (down (n + 44) + (down (n + 43) + (down (n + 42) + (down (n + 41) + (down (n + 40) + (down (n + 39) + (down (n + 38) + (down (n + 37) + (down (n + 36) + (down (n + 35) + (down (n + 34) + (down (n + 33) + (down (n + 32) + (down (n + 31) + (down (n + 30) + (down (n + 29) + (down (n + 28) + (down (n + 27) + (down (n + 26) + (down (n + 25) + (down (n + 24) + (down (n + 23) + (down (n + 22) + (down (n + 21) + (down (n + 20) + (down (n + 19) + (down (n + 18) + (down (n + 17) + (down (n + 16) + (down (n + 15) + (down (n + 14) + (down (n + 13) + (down (n + 12) + (down (n + 11) + (down (n + 10) + (down (n + 9) + (down (n + 8) + (down (n + 7) + (down (n + 6) + (down (n + 5) + (down (n + 4) + (down (n + 3) + (down (n + 2) + (down (n + 1) + (down (n + 0) + (down n))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+println_int (big 10)

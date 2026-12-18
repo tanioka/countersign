@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""実機の確認キット(tools/pi-kit)が作れて、基準(tools/pi-kit/exp)が今の処理系の答えと同じで、--elf で組んだ物が qemu でも同じ答えを出す。
+clang か ld.lld が無ければ見送る。qemu が無ければ、走らせる所だけ見送る。"""
+import os, shutil, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.join(HERE, "tools", "pi-kit"); sys.path.insert(0, KIT)
+import build
+ng = []
+
+
+def check(name, ok, why=""):
+    print(("ok  " if ok else "NG  ") + name + ("" if ok else ": " + why))
+    if not ok: ng.append(name)
+
+
+if not (shutil.which("clang") and shutil.which("ld.lld")): print("見送り: clang と ld.lld が要る"); sys.exit(0)
+with tempfile.TemporaryDirectory() as d:
+    r = subprocess.run([sys.executable, os.path.join(KIT, "build.py"), d], capture_output=True, text=True)
+    check("キットが作れて、基準が今の答えと同じ", r.returncode == 0, (r.stdout + r.stderr)[-600:])
+    sh = open(os.path.join(KIT, "run.sh"), encoding="utf-8").read()
+    check("run.sh が比べる見本が build.py と同じ", "for b in %s; do" % " ".join(build.CHECK) in sh, "見本の並びが違う")
+    check("見本ごとに基準がある", all(os.path.exists(os.path.join(KIT, "exp", n + ".out")) for n in build.CHECK), "exp/ に無い見本がある")
+    qemu = shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static"); k = os.path.join(d, "sign-pi-kit")
+    if not qemu: print("見送り: qemu-aarch64 が無い")
+    elif r.returncode == 0:
+        for n in build.CHECK:
+            if n == "sys_demo": continue                          # ファイルを openat2 で開く。古い qemu はこれを知らない(実機で確かめる)
+            i = os.path.join(k, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""
+            try: p = subprocess.run([qemu, os.path.join(k, "bin", n)], input=stdin, capture_output=True, timeout=300)
+            except subprocess.TimeoutExpired: check("qemu: " + n, False, "300 秒で終わらない"); continue
+            check("qemu: " + n, p.stdout == open(os.path.join(k, "exp", n + ".out"), "rb").read(), "rc=%d %r %r" % (p.returncode, p.stdout[-200:], p.stderr[-200:]))
+print("落ちた: " + " ".join(ng) if ng else "全部通った"); sys.exit(1 if ng else 0)
