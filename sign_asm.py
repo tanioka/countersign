@@ -4868,6 +4868,8 @@ class FnGen:
                     if rows[j][0] is None:
                         grp = grp[:pos + 1] if j == len(rows) - 1 else grp[:pos]
                         break
+                for pos, j in enumerate(grp):                      # V8・R128: 値が `!_` になりうる枝は次の枝へ進むので、先読みの組に入れない(下の _gen_row が読む)
+                    if rows[j][0] is not None and self.mu(rows[j][1]) and not nofall_: grp = grp[:pos]; break
                 sps = {j: self.spec_call(rows[j][1]) for j in grp}
                 if sum(1 for v in sps.values() if v is not None) >= 2:      # --spec-look: 先の行の値も、今の条件を調べる間に先に走らせる
                     sbs = {}; nfree = 0
