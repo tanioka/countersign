@@ -241,7 +241,7 @@ class Net(DevMem):
                 if nr == 4: del self.socks[a[0]]; self.kind.pop(a[0], None); s.close(); return 0
                 if nr == 12: return s.getsockname()[1]
                 if nr == 10:
-                    if not isinstance(a[1], int) or a[1] < 0: return -EINVAL
+                    if not isinstance(a[1], int) or a[1] < 0 or a[1] & 0x80000000: return -EINVAL      # 口は 4 バイト幅。`4x…` へ書いた負の数は、切られて 2^31 以上の数で届く
                     s.settimeout(a[1] / 1000 if a[1] > 0 else 0.0); return 0
                 if nr == 13:                                              # TLS_START
                     host = self.host(a[1], a[2])
