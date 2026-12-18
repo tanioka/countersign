@@ -425,7 +425,8 @@ led_by : r ?
 fault : z ? seq2 (println `センサー故障(温度が -40〜85 ℃ の外): 警報として LED を点ける`) (led_to 1)
 
 `==================== 命令 ====================`
-set_thresh : v ? seq3 (ST # v) (print `しきい値を変えた(×100): `) (println_int v)
+`しきい値が変わったら、次の測定を待たずに、最後に測った温度で LED を決め直す`
+set_thresh : v ? seq5 (ST # v) (print `しきい値を変えた(×100): `) (println_int v) (led_apply (aht25_temp 0)) 0
 on_msg : r ?
 	r = 3 : on_cmd (str_put TB `sign/iot/cmd/threshold`)
 	0
@@ -533,7 +534,7 @@ T=23.50 C RH=61.00 %
 
 記録は `iot.db` に残りました。Python の `sqlite3` で `select count(*), min(t), max(t) from readings` を実行すると、`(6, 2350, 2350)` でした。
 
-**ひとこと**: 23.50 ℃はしきい値の 30.00 ℃より低いので、LED は消えたままです。3 秒後に命令でしきい値が 20.00 ℃になると、次の測定で LED が点き(`[gpio] 17 = 1`)、`sign/iot/led` に `1` が送られます。最後に LED を消して(`[gpio] 17 = 0`)終わります。
+**ひとこと**: 23.50 ℃はしきい値の 30.00 ℃より低いので、LED は消えたままです。3 秒後に命令でしきい値が 20.00 ℃になると、すぐに LED が点き(`[gpio] 17 = 1`)、`sign/iot/led` に `1` が送られます。最後に LED を消して(`[gpio] 17 = 0`)終わります。
 
 次の点が、この本のほかの章にも使える形です。
 

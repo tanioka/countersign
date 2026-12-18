@@ -56,7 +56,8 @@ led_by : r ?
 fault : z ? seq2 (println `センサー故障(温度が -40〜85 ℃ の外): 警報として LED を点ける`) (led_to 1)
 
 `==================== 命令 ====================`
-set_thresh : v ? seq3 (ST # v) (print `しきい値を変えた(×100): `) (println_int v)
+`しきい値が変わったら、次の測定を待たずに、最後に測った温度で LED を決め直す`
+set_thresh : v ? seq5 (ST # v) (print `しきい値を変えた(×100): `) (println_int v) (led_apply (aht25_temp 0)) 0
 on_msg : r ?
 	r = 3 : on_cmd (str_put TB `sign/iot/cmd/threshold`)
 	0

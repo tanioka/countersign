@@ -25,6 +25,22 @@ for l in p.stdout:
     if "LED: 点灯" in l: p.send_signal(signal.SIGINT)
 check("Ctrl+C で止めると、LED を消してから終わる", (p.wait(), [x for x in lines if "LED: " in x], any("Traceback" in x for x in lines)), (0, ["  LED: 点灯", "  LED: 消灯"], False))
 
+import pty
+pid, fd = pty.fork()                              # 2026-12-19 に実機で SSH が切れ、道具だけが落ちて LED を消す手順を通らなかった
+if pid == 0: os.execv(cmd[0], cmd + ["--every=60", "--limit=20"])
+buf = b""
+while "点灯".encode() not in buf: buf += os.read(fd, 4096)
+os.close(fd); t0 = time.time(); _, st = os.waitpid(pid, 0)
+check("端末が切れても(SIGHUP)、間隔が長くても、片付けて 10 秒以内に終わる", (os.waitstatus_to_exitcode(st), time.time() - t0 < 10, os.path.exists(os.path.join(d, "running"))), (0, True, False))
+if os.path.exists("/dev/full"):                   # 書けなくなった端末でも、終わり際の書き残しで終了コード 120 にならない(CI で、時機しだいで出た)
+    r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import thermometer as T; T.say('a'); T.say('b')" % os.path.join(HERE, "tools")], stdout=open("/dev/full", "w"), stderr=subprocess.PIPE, text=True)
+    check("書けない端末でも、ふつうに終わる", (r.returncode, r.stderr), (0, ""))
+log = os.path.join(d, "t.log"); run = lambda *x: subprocess.run(cmd + list(x), capture_output=True, text=True)
+a = run("--every=60", "--limit=20", "--log=" + log); t0 = time.time()
+while time.time() - t0 < 30 and not (os.path.exists(log) and "点灯" in open(log, encoding="utf-8").read()): time.sleep(0.1)
+b, c, e = run(), run("--stop"), run("--stop"); text = open(log, encoding="utf-8").read()
+check("裏で動かす・二重に動かさない・止める・LED を消して終わる", (a.returncode, b.returncode, "もう動いています" in b.stdout, c.stdout, e.returncode, text.index("LED: 点灯") < text.index("LED: 消灯"), "Traceback" in text), (0, 1, True, "止めました\n", 1, True, False))
+
 src = os.path.join(d, "pi.sn"); open(src, "w", encoding="utf-8").write(T.source(0, 2000, -50, 1883))
 r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", src, "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + os.path.join(d, "b")], capture_output=True, text=True)
 check("Pi 用: 回数なし・0 ℃ より低い境でも組める", (r.returncode, sorted(os.listdir(os.path.join(d, "b")))), (0, ["build.sh", "prog.s", "sign_db.c"]))
