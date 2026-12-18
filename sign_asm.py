@@ -5527,7 +5527,9 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         seen.add(full)
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
-            sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
+            sign_interp.BLANK_CUR[0] = full
+            try: sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
+            finally: sign_interp.BLANK_CUR[0] = None
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
@@ -19007,12 +19009,14 @@ def main(argv):
         else: sign_interp.CHARSET_CLI[0] = charset
         sign_interp.CHARSET[0] = charset
         if STRICT[0]:                                          # --strict: 先に --strict の読む段を通す(断りはファイルごと止め、アセンブリを出さない)
-            ok_, msgs_ = sign_interp.strict_read(src, path)
+            sign_interp.BLANK_OK[0] = DVS_ASM[0]               # 既定のモードの出し直し(main をもう一度呼ぶ所)もここを通るので、空行の無い所は既定のとおり断らない
+            ok_, msgs_ = sign_interp.strict_read(src, path, lenient=DVS_ASM[0])
             for m_ in msgs_: print(m_, file=sys.stderr)
             if not ok_: return 1
             sign_interp.STRICT_GATES = True
         else:                                                  # 既定(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の読みで出す(表示は既定のまま)。断る源は前からの既定の読み
-            ok_, _ = sign_interp.strict_read(src, path)
+            sign_interp.BLANK_SAY[0] = set(); sign_interp.BLANK_MAIN[0] = os.path.abspath(path); sign_interp.BLANK_OK[0] = True      # 定義の終わりの空行が無い所は、空行があるものとして読み、知らせる(処理系の既定と同じ)
+            ok_, _ = sign_interp.strict_read(src, path, lenient=True)
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}

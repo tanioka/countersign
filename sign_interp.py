@@ -297,7 +297,7 @@ def warn(kind, msg, operand=False):
         WARNINGS.append((kind, msg))               # 同じ知らせは1回
         WARN_LINES[(kind, msg)] = CURLINE[0]
 
-INFO_KINDS = {"bare-function-return", "pointfree-not-folded", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
+INFO_KINDS = {"definition-end-blank-line", "bare-function-return", "pointfree-not-folded", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
 BARE_RETURN_MSG = "本体の返す所に裸の関数が残り、`!_` を返します(R125)。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
 def info(kind, msg):
     INFO_KINDS.add(kind); warn(kind, msg)
@@ -332,13 +332,14 @@ def written_id(n, seen):
     return False
 READ_ONLY = [False]
 DEFAULT_NOTE_KINDS = {"address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+                      "definition-end-blank-line",
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
-    読む段が断る源は、前からの既定の読みで走らせる。(行の値の並び, --strict の値の段で走ったか) を返す"""
+    定義の終わりの空行が無いだけの源は、空行があるものとして読んで知らせる(2026-12-18 利用者の決め)。ほかの事で読む段が断る源は、前からの既定の読みで走らせる。(行の値の並び, --strict の値の段で走ったか) を返す"""
     global STRICT_GATES
     n_ = len(IMPORT_STACK)
-    ok_, _ = strict_read(src, path or "<入力>")
+    ok_, _ = strict_read(src, path or "<入力>", lenient=True)
     del IMPORT_STACK[n_:]
     WARNINGS.clear(); WARN_LINES.clear()
     if not ok_:
@@ -375,10 +376,11 @@ def repl_run(line, env):
         STRICT_GATES = False; DVS[0] = False; REPL_VALUE[0] = False
         return run(line, env)
     finally: STRICT_GATES = False; DVS[0] = False
-def strict_read(src, path):
+def strict_read(src, path, lenient=False):
     """--asm --strict の前に、--strict の読む段を通す。断りは (False, [言い分の行]) で返し、通れば (True, [知らせの行])。
-    行は走らせないので、走らせて初めて当たる門(値の段の G7 など)は見えない。"""
+    行は走らせないので、走らせて初めて当たる門(値の段の G7 など)は見えない。lenient は既定のモード: 定義の終わりの空行が無くても断らない"""
     global STRICT_GATES, PARSE_FILE
+    ob_ = BLANK_OK[0]; BLANK_OK[0] = lenient
     old_ = STRICT_GATES; STRICT_GATES = True; READ_ONLY[0] = True
     WARNINGS.clear(); WARN_LINES.clear()
     PARSE_FILE = os.path.abspath(path)
@@ -403,7 +405,7 @@ def strict_read(src, path):
     except Exception as e:
         ok = False; lines.append(f"エラー: 内部エラー({type(e).__name__}): {e}")
     finally:
-        READ_ONLY[0] = False; STRICT_GATES = old_
+        READ_ONLY[0] = False; STRICT_GATES = old_; BLANK_OK[0] = ob_
     for kind, msg in WARNINGS:
         ln_ = WARN_LINES.get((kind, msg))
         lines.append(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else ""))
@@ -6020,8 +6022,11 @@ def logical_lines(src):
     if STRICT_GATES: check_unclosed_string(merged, starts)       # R127 の断りの順 0: 閉じていない文字列はファイル全体を先に読むので、どの行にあっても先
     PENDING_DEB[0] = None
     if STRICT_GATES and DEF_END_BLANK[0]:                       # P1・§6.2(45b35de): 定義の終わりの空行(alpha1/README.md)。行の順で並べる(前の行の断りが先)ので、ここでは預かる
-        try: check_definition_end_blank(merged, starts)
-        except SyntaxError as e_: PENDING_DEB[0] = e_
+        if DVS[0] or BLANK_OK[0]:                               # 既定のモード: 断らず、空行があるものとして読み、知らせる(利用者の決め 2026-12-18)
+            hits_ = []; check_definition_end_blank(merged, starts, hits_); blank_note(hits_)
+        else:
+            try: check_definition_end_blank(merged, starts)
+            except SyntaxError as e_: PENDING_DEB[0] = e_
     try: return _logical_lines_rest(merged, starts)
     except (SyntaxError, SignError) as e_:
         pp = PENDING_PBP[0]
@@ -6164,7 +6169,27 @@ def _top_define(text):
         word += ch; k += 1
     return is_def()
 
-def check_definition_end_blank(merged, starts):
+BLANK_OK = [False]                             # 既定のモードの読む段(strict_read の lenient)・コンパイラの既定: 空行の無い所を断らない
+BLANK_MAIN = [None]                            # コンパイラ: 元のファイル(取り込んだファイルの知らせに名前を添えるため)
+BLANK_CUR = [None]                             # コンパイラ: いま読んでいる取り込んだファイル
+BLANK_SAY = [None]                             # コンパイラ: 知らせをその場で出す(もう出した物の集まり)。処理系は最後にまとめて出すので None
+def blank_note(hits):
+    """既定のモード: 定義の終わりの空行が無い所を、ファイルごとに 1 つの知らせで言う"""
+    if not hits: return
+    ln, top, nxt = hits[0]
+    main_ = BLANK_MAIN[0] or (IMPORT_STACK[0] if IMPORT_STACK else PARSE_FILE)
+    cur_ = BLANK_CUR[0] or PARSE_FILE
+    where = "" if not cur_ or cur_ == main_ else f"{os.path.basename(cur_)} の"
+    more = ""
+    if len(hits) > 1: more = "。ほかに " + "・".join(str(h[0]) for h in hits[1:9]) + " 行目" + (" など" if len(hits) > 9 else "") + "の前も同じです"
+    old = CURLINE[0]; CURLINE[0] = ln
+    try:
+        msg = f"{where}定義(`{top}`)の後の、この行(`{nxt}`)の前に空行がありません。空行があるものとして読みました。字下げで終わる定義の後には、空行を1行置いてください(`--strict` では断ります){more}"
+        warn("definition-end-blank-line", msg)
+        if BLANK_SAY[0] is not None and (ln, msg) not in BLANK_SAY[0]:
+            BLANK_SAY[0].add((ln, msg)); print(f"知らせ: definition-end-blank-line: {msg} [{ln} 行目]", file=sys.stderr)
+    finally: CURLINE[0] = old
+def check_definition_end_blank(merged, starts, hits=None):
     """いちばん外の定義が字下げのブロックで終わったら、続きの行でない次の行の前に空行を1行置く。無ければ definition-end-blank-line(§4 の表・P1・alpha1/README.md)。
     空行が要らない所: ブロックの中の深さの変わり目・ブロックの中の定義の終わり・1行で書き終えた定義・仮引数のブロックの後の `?` の行の前・括りで行をまたいだ定義・ファイルの終わり。
     行頭のコメントの行は空行に数えない"""
@@ -6180,7 +6205,9 @@ def check_definition_end_blank(merged, starts):
         cont = content.startswith(" ") or content.startswith("?")
         if cont and saw_blank and (ind == 0 or depth == 0): cont = False
         if not cont and ind == 0:
-            if top["had"] and top["isdef"] and not saw_blank:
+            if top["had"] and top["isdef"] and not saw_blank and hits is not None:
+                hits.append((starts[j], top["logical"].strip()[:40], content.strip()[:40]))
+            elif top["had"] and top["isdef"] and not saw_blank:
                 e = SyntaxError(f"definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら、空行を1行置いてから次の行を書きます。定義(`{top['logical'].strip()[:40]}`)の後の、この行(`{content.strip()[:40]}`)の前に空行がありません(alpha1/README.md「定義の終わりの空行」・§4)")
                 e.loc = (PARSE_FILE, starts[j], 1); raise e
             top = {"logical": content, "had": False, "isdef": False}

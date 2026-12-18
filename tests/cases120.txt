@@ -27,7 +27,7 @@ sp26§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a +
 sp27§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎add [1.5 2.5 3.0]~
 sp28§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎fs : [1.5 2.5 3.0]⏎⏎sub fs~
 sp29§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mx : a b ?⏎⇥a > b : a⏎⇥b⏎⏎mx [3 9 4]~
-sp30§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mx : a b ?⏎⇥a > b : a⏎⇥b⏎g : [~xs] ? mx xs~⏎⏎g 3 9 4 1
+sp30§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mx : a b ?⏎⇥a > b : a⏎⇥b⏎⏎g : [~xs] ? mx xs~⏎⏎g 3 9 4 1
 sp31§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎mk : n ? n (n + 1) (n + 2)⏎⏎add (mk 3)~
 sp32§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : [a] b ? a * b⏎⏎h vs~
 sp33§add : x y ? x + y⏎inc : x ? x + 1⏎sub : x y ? x - y⏎f3 : a b c ? a + b + c⏎vs : [1 2 3]⏎w2 : [1 2]⏎w1 : [5]⏎⏎h : [a] b ? a * b⏎⏎h [2 3 4]~

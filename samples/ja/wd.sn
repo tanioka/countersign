@@ -38,6 +38,7 @@ find : k ?
 	k >= (@NW) : insert k
 	(str_eq CUR (slot k)) = 1 : arr_set COUNT k ((arr_get COUNT k) + 1)
 	find (k + 1)
+
 insert : k ?
 	k >= MAXW : 0
 	seq3 (str_cpy (slot k) CUR) (arr_set COUNT k 1) (NW # (k + 1))
@@ -51,6 +52,7 @@ flush : z ?
 step : c ?
 	(letter c) > 0 : add (letter c)
 	flush 0
+
 scan : c ?
 	c < 0 : flush 0
 	(step c) : scan (getc 0)
@@ -74,4 +76,5 @@ main : z ?
 dump : k ?
 	k >= (@NW) : 0
 	(seq3 (print_int (str_len (slot k))) (print `:`) (println_mem (slot k))) : dump (k + 1)
+
 seq5 (NW # 0) (CL # 0) (scan (getc 0)) (dump 0) 0

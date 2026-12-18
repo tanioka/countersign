@@ -42,7 +42,7 @@ for e, w in [("abs (0 - 5)", "5"), ("abs 7", "7"), ("min 3 2", "2"), ("max 3 2",
 three = lambda s: val(f"seq4 (rand_seed {s}) (arr_set {A} 0 (rand_int 100000)) (arr_set {A} 1 (rand_int 100000)) ({g(A, 0)} , {g(A, 1)})")
 check("乱数: 同じ種なら同じ並び", three(42), three(42))
 check("乱数: 違う種なら違う並び", three(42) != three(43), True)
-rf = lambda n, k: (f"rf : i n k ?\n\ti >= n : 0\n\t(arr_set {A} i (rand_int k)) : rf (i + 1) n k\n"
+rf = lambda n, k: (f"rf : i n k ?\n\ti >= n : 0\n\t(arr_set {A} i (rand_int k)) : rf (i + 1) n k\n\n"
                    f"seq3 (rand_seed 5) (rf 0 {n} {k}) ({' , '.join(g(A, i) for i in range(n))})")
 xs = eval(val(rf(30, 6)))
 check("乱数: 30 回の値が 0〜5 に収まり、5 種類以上出る", (all(0 <= x < 6 for x in xs), len(set(xs)) >= 5), (True, True))
@@ -56,7 +56,7 @@ check("並び: sort(重複)", val(seq(*setarr(A, [3, 3, 1, 3, 2]), f"arr_sort {A
 check("並び: sort(負の数)", val(seq(*setarr(A, [neg(-5), 3, neg(-1), 0]), f"arr_sort {A} 4", arr_list(A, 4))), "[-5, -1, 0, 3]")
 check("並び: sort(1 個・0 個)", val(seq(f"arr_set {A} 0 4", f"arr_sort {A} 1", g(A, 0))) + val(f"arr_sort {A} 0"), "40")
 check("並び: sort(逆順)", val(seq(*setarr(A, [5, 4, 3, 2, 1]), f"arr_sort {A} 5", arr_list(A, 5))), "[1, 2, 3, 4, 5]")
-ld = f"ld : i n ?\n\ti >= n : 0\n\t(arr_set {A} i (n - i)) : ld (i + 1) n\n"
+ld = f"ld : i n ?\n\ti >= n : 0\n\t(arr_set {A} i (n - i)) : ld (i + 1) n\n\n"
 check("並び: sort(300 個の逆順)", val(ld + f"seq3 (ld 0 300) (arr_sort {A} 300) (arr_sorted {A} 300 , {g(A, 0)} , {g(A, 299)})"), "[1, 1, 300]")
 check("並び: max min find count", val(seq(*setarr(A, [5, 2, 9, 2]), "(" + f"arr_max {A} 4 , arr_min {A} 4 , arr_find {A} 4 9 , arr_find {A} 4 77 , arr_count {A} 4 2" + ")")), "[9, 2, 2, -1, 2]")
 check("並び: reverse(偶数・奇数)", val(seq(*setarr(A, [1, 2, 3, 4]), f"arr_reverse {A} 4", arr_list(A, 4))) + val(seq(*setarr(B, [1, 2, 3]), f"arr_reverse {B} 3", arr_list(B, 3))), "[4, 3, 2, 1][3, 2, 1]")
