@@ -71,7 +71,7 @@ def build(a, src, sign):
     b = os.path.join(a.dir, "build"); prog = os.path.join(b, "prog"); mark = os.path.join(b, "made-from"); h = hashlib.sha256()
     for f in [src] + sorted(glob.glob(os.path.join(ROOT, "sign*.py")) + glob.glob(os.path.join(ROOT, "*.sn")) + glob.glob(os.path.join(ROOT, "samples", "*.sn"))): h.update(open(f, "rb").read())
     if os.path.exists(prog) and os.path.exists(mark) and open(mark).read() == h.hexdigest(): return prog
-    say("Sign のプログラムを機械語に直しています(Raspberry Pi 4 で 1 分ほど)…"); t = time.time()
+    say("Sign のプログラムを機械語に直しています(Raspberry Pi 4 で 20 秒ほど)…"); t = time.time()
     r = subprocess.run(sign + ["--asm", src, "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + b], capture_output=True, text=True)
     if r.returncode == 0: r = subprocess.run(["sh", "build.sh"], cwd=b, capture_output=True, text=True)
     if r.returncode: say("組み立てに失敗しました:\n" + (r.stderr or r.stdout)[-1500:]); return None
