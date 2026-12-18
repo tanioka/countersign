@@ -30,14 +30,14 @@ Nov 3, 2026 · @たににゃん
 
 この巻は、Sign で絵を描き、動かし、ゲームにするレシピ集です。『動くレシピ集』『ネットワークと保存』の続きですが、単独でも読めます。文法の説明は『Sign入門』に任せ、ここでは動くコードと結果を並べます。
 
-各レシピは「やりたいこと、全コード、実行結果、ひとこと」の順です。コードは実際に動かして結果を取っています。実行は既定のモードで行い、確かめた版は「alpha1 実装 2026-11-06 00:50 JST」です。
+各レシピは「やりたいこと、全コード、実行結果、ひとこと」の順です。コードは実際に動かして結果を取っています。リポジトリの `books/check_books.py` が、処理系を直すたびに全部走らせて照らします。確かめた版は「alpha1 実装 2026-12-18 JST」です。
 
-コマンドは、bash で打つ形で書いています。確かめたのは Linux の上だけで、Windows や macOS では試していません。
+コマンドは、リポジトリのいちばん上のフォルダにいるものとして、bash で打つ形で書いています。コードは見本(`samples/`)から、先頭の説明を省いて引いています。確かめたのは Linux の上だけで、Windows や macOS では試していません。
 
 結果の出どころは、入れた印で区別します。
 
 - **【仕様】** 配布された仕様書に書かれている動作です。この巻では、メモリの番地を `#` で書き `@` で読む動作がこれにあたります。
-- **【実装】** `sign_interp.py` がそう動くだけで、仕様書に見つからない動作です。別の処理系では同じになるとは限りません。
+- **【実装】** この処理系がそう動くだけで、仕様書に見つからない動作です。別の処理系では同じになるとは限りません。
 - **【拡張】** 仕様に無い、この実装に添えた道具です。
 
 画面、タイマー、入力の「窓口」(座標や命令を書く番地)と、文字を描く `font.sn`、ゲーム機 `sign_console.py` は、すべて【拡張】です。仕様にある `#` と `@` で窓口の番地を読み書きするので、仕組みは仕様の上に載っています。ただし、ほかの処理系で同じ番地の装置が使えるとは限りません。
@@ -54,8 +54,9 @@ Nov 3, 2026 · @たににゃん
 
 **やりたいこと**: 41 文字×21 行の紙に、円を `#` で描きます。円の外側は `.` にします。
 
-コードは、配布物の `draw_circle.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/draw_circle.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/draw_circle.sn -->
 ```
 out : 0x9000000
 
@@ -84,14 +85,16 @@ draw : y ?
 draw 0
 ```
 
-`draw_circle.sn` として保存し、実行します。画面の装置は要りません。
+実行します。画面の装置は要りません。
 
+<!-- 画面 -->
 ```
-python3 sign_interp.py draw_circle.sn
+python3 sign.py samples/draw_circle.sn
 ```
 
 実行結果は次のとおりです。
 
+<!-- 出力 -->
 ```
 ....................#....................
 ............#################............
@@ -114,19 +117,17 @@ python3 sign_interp.py draw_circle.sn
 ........#########################........
 ............#################............
 ....................#....................
-21
 ```
 
 **ひとこと**: `out # 文字` という書き込みで、文字が標準出力に出ます。`0x9000000` への書き込みが文字の出力になるのは、仕様書の説明には見つからず(配布された emit.sn は同じ番地へ文字を書いていますが、これはサンプルです)、この実装の動きです【実装】。`#` と `@` は仕様にある演算子です【仕様】。`0u000A` は改行の文字、`\#` と `\.` は 1 文字を表す書き方です。縦の距離を 4 倍しているのは、文字の縦が横より長いので、見た目を円にするためです。繰り返しは「効果を条件に書いた行から自分を呼ぶ」形です(`row`、`draw`)。
-
-結果の最後の `21` は、プログラムの最後の式 `draw 0` の値(縦の行数)です。最後の式の値を出すのは【実装】です。
 
 ### レシピ2 画面に線と四角を描く
 
 **やりたいこと**: 64×32 画素の画面を紺色で塗り、赤い四角と 2 本の線を描いて、PNG に保存します。
 
-描画装置は、メモリの番地 `0x9100000` から始まる「窓口」です【拡張】。色や座標を窓口の決まった番地へ置いてから、命令の番地へ命令の番号を書くと、その瞬間に実行されます【拡張】。コードは、配布物の `draw_gfx.sn` の先頭の説明を省いたものです。
+描画装置は、メモリの番地 `0x9100000` から始まる「窓口」です【拡張】。色や座標を窓口の決まった番地へ置いてから、命令の番地へ命令の番号を書くと、その瞬間に実行されます【拡張】。コードは、見本の `samples/draw_gfx.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/draw_gfx.sn -->
 ```
 gfx : 0x9100000
 
@@ -155,24 +156,28 @@ present : z ? cmd # present_cmd
 seq2 : a b ? b
 seq8 : a b c d e f g h ? h
 
-clear 0x000040
-rect 4 4 20 10 0xFF0000
-line 0 0 63 31 0xFFFF00
-line 0 31 63 0 0x00FF00
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+clear 0r000040
+rect 4 4 20 10 0rFF0000
+line 0 0 63 31 0rFFFF00
+line 0 31 63 0 0r00FF00
 present 0
 ```
 
-`draw_gfx.sn` として保存し、画面の装置を 64×32 画素、保存先 `gfx.png` で付けて実行します。
+画面の装置を 64×32 画素、保存先 `gfx.png` で付けて実行します。
 
+<!-- 画面 枚数 gfx.png 1 -->
 ```
-python3 sign_interp.py draw_gfx.sn --display=png:gfx.png:64x32
+python3 sign.py samples/draw_gfx.sn --display=png:gfx.png:64x32
 ```
 
-実行すると `gfx.png` ができ、画面には `152043540` と出ました。できた絵は次のとおりです(64×32 の絵を 6 倍に拡大しています)。
+実行すると `gfx.png` ができます。できた絵は次のとおりです(64×32 の絵を 6 倍に拡大しています)。
 
 ![draw_gfx.sn で描いた紺色の画面。左上に赤い四角、黄色と緑色の 2 本の線が X 字に交差する](images/vol3_draw_gfx.png)
 
-**ひとこと**: 「色を置く、座標を置く、CMD を書く」が 1 回の描き方です。命令の番号は、`1` が点、`2` が全面を塗る、`3` が画面を外へ出す(PRESENT)、`4` が線、`5` が四角です【拡張】。色は `0xRRGGBB` です。`present` を呼ばないと、絵はファイルに出ません。最後の `152043540`(16 進で `0x9100014`)は、最後の式 `cmd # present_cmd` が返す、書き込んだ番地です。`#` が書いた番地を返すのは【仕様】、それを画面に出すのは【実装】です。線と四角の重なりは、後に描いたものが上に来ます(絵では黄の線が四角の上に見えます)。範囲外の座標に描くと、黙って捨てられます【拡張】。
+見本に出てくる `4x09100008` のような綴りは、4 バイトの幅で読み書きする番地です【仕様】。描画装置の窓口は 4 バイトおきに並んでいるので、この綴りを使います。`0r` で始まる `0rFF0000` は、16 進で書いた**数**です【仕様】(`0xFF0000` と書くと、数ではなく番地になります。`coproduct_spec.md` の R62)。色は数なので `0r` で書きます。
+
+**ひとこと**: 「色を置く、座標を置く、CMD を書く」が 1 回の描き方です。命令の番号は、`1` が点、`2` が全面を塗る、`3` が画面を外へ出す(PRESENT)、`4` が線、`5` が四角です【拡張】。色は `0rRRGGBB` です。`present` を呼ばないと、絵はファイルに出ません。線と四角の重なりは、後に描いたものが上に来ます(絵では黄の線が四角の上に見えます)。範囲外の座標に描くと、黙って捨てられます【拡張】。
 
 ## 第2章 文字とスプライト
 
@@ -182,35 +187,37 @@ python3 sign_interp.py draw_gfx.sn --display=png:gfx.png:64x32
 
 **やりたいこと**: 160×64 画素の画面に、文字と数字をいくつかの大きさ・色で書きます。
 
-文字は、配布物の `font.sn` が描きます【拡張】。5×7 画素の ASCII の字形を Sign で書いたもので、日本語はありません。コードは、配布物の `font_demo.sn` の先頭の説明を省いた 1 行だけです。`font.sn` と `std.sn` は同じフォルダに置きます。
+文字は、見本の `samples/font.sn` が描きます【拡張】。5×7 画素の ASCII の字形を Sign で書いたもので、日本語はありません。コードは、見本の `samples/font_demo.sn` の先頭の説明を省いた 1 行だけです。`font.sn` は `samples/` にあります。
 
+<!-- 引用 samples/font_demo.sn -->
 ```
 `font.sn`@~
 
-seq5 (font_print `Hello, Sign!` 4 4 1 0xFFFF00) (font_print `ABC xyz 0123456789` 4 14 1 0x00FF88) (font_print `BIG` 4 26 3 0xFF6644) (font_int 2026 60 26 3 0x66AAFF) ((0x9100000 + 0x14) # 3)
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+seq5 (font_print 4 4 1 0rFFFF00 `Hello, Sign!`) (font_print 4 14 1 0r00FF88 `ABC xyz 0123456789`) (font_print 4 26 3 0rFF6644 `BIG`) (font_int 2026 60 26 3 0r66AAFF) ((0x9100000 + 0x14) # 3)
 ```
 
-`font_demo.sn` として保存し、画面を 160×64 画素で付けて実行します。
+画面を 160×64 画素で付けて実行します。
 
+<!-- 画面 枚数 font_demo.png 1 -->
 ```
-python3 sign_interp.py font_demo.sn --display=png:font_demo.png:160x64
+python3 sign.py samples/font_demo.sn --display=png:font_demo.png:160x64
 ```
 
-実行すると `font_demo.png` ができ、画面には `152043540` と出ました。できた絵は次のとおりです(4 倍に拡大しています)。
+実行すると `font_demo.png` ができます。できた絵は次のとおりです(4 倍に拡大しています)。
 
 ![font_demo.sn で描いた文字。黄色の Hello, Sign!、緑色の ABC xyz 0123456789、赤橙色の大きな BIG、青色の大きな 2026](images/vol3_font_demo.png)
 
-**ひとこと**: `font_print 文字列 x y 倍率 色` が、Sign の文字列(バッククォートで囲んだもの)をそのまま描きます。`font_int` は整数を 10 進で描きます。倍率は 1 から 64 で、文字 1 つの送りは幅 6×倍率、行の送りは 8×倍率です【拡張】。5 つの式を `seq5` で順に評価し、最後に画面を外へ出す命令(番地 `0x9100000 + 0x14` へ `3`)を書いています。`seq5` は `std.sn` にある関数です【拡張】。絵の最後に出た `152043540` は、第1章と同じく最後の式の値(書いた番地)です【実装】。
+**ひとこと**: `font_print x y 倍率 色 文字列` が、Sign の文字列(バッククォートで囲んだもの)をそのまま描きます。`font_int` は整数を 10 進で描きます。文字列が最後の引数なのは、文字列も文字の List なので、途中に置くと 1 文字ずつ引数に配られてしまうからです【仕様】(『Sign入門』第2章)。倍率は 1 から 64 で、文字 1 つの送りは幅 6×倍率、行の送りは 8×倍率です【拡張】。5 つの式を `seq5` で順に評価し、最後に画面を外へ出す命令(番地 `4x09100014` へ `3`)を書いています。`seq5` は `std.sn` にある関数です【拡張】。
 
 ### レシピ4 スプライトを置いて動かす
 
 **やりたいこと**: 8×8 画素のおばけの絵を画面に置き、左右キーで動かして向きを変え、上下キーで拡大し、クリックした位置へ移します。
 
-スプライトは、絵を 1 画素 1 語(`0xRRGGBB`)でメモリに並べておき、描画装置の BLIT(命令 6)で一度に描くものです【拡張】。置かなかった語は透明になり、位置・拡大・向きを命令で指定できます。コードは、配布物の `sprite_demo.sn` の先頭の説明を省いたものです。
+スプライトは、絵を 1 画素 1 語(`0rRRGGBB`)でメモリに並べておき、描画装置の BLIT(命令 6)で一度に描くものです【拡張】。置かなかった語は透明になり、位置・拡大・向きを命令で指定できます。コードは、見本の `samples/sprite_demo.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/sprite_demo.sn -->
 ```
-`絵は 1 画素 1 語(0xRRGGBB)で番地 IMG に置く。置かなかった語(.)は透明。装置の BLIT(命令 6)で、位置 (X,Y)・大きさ・拡大・向きを指定して一度に描く。`
-
 gfx : 0x9100000
 color : gfx + 0x08
 px : gfx + 0x0C
@@ -233,25 +240,28 @@ X : 0x3000
 Y : 0x3004
 S : 0x3008
 FL : 0x300C
+`番地を何語かずらす幅。--strict(仕様 R62)では番地と数を混ぜられず、番地 * 数 が番地なので 0x… * 1 は番地。既定のモードでは番地に掛け算の射が無く __ なので | の右の数になる`
+W4 : (0x4 * 1) | 4
 get : a ? @a
 
 `絵(8×8)。# は黄、o は白、@ は黒、. は透明`
 ART : [`..####..` , `.######.` , `##oo#oo#` , `##o@#o@#` , `########` , `########` , `##.##.##` , `#..##..#`]
 
-`文字 → 色。透明(__)は書かない`
+`文字 → 色。透明(_)は書かない`
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
 colorof : ch ?
-	ch = 0u23 : 0xFFCC00
-	ch = 0u6F : 0xFFFFFF
-	ch = 0u40 : 0x202020
-	__
+	ch = 0u23 : 0rFFCC00
+	ch = 0u6F : 0rFFFFFF
+	ch = 0u40 : 0r202020
+	_
 
 lrow : r s i ?
 	i >= ||s|| : 0
-	seq2 (((IMG + (((r * 8) + i) * 4)) # (colorof (s ' i))) | 0) (lrow r s (i + 1))
+	seq2 (((IMG + (W4 * ((r * 8) + i))) # (colorof (s ' (i)))) | 0) (lrow r (~s) (i + 1))
 
 lart : r ?
 	r >= 8 : 0
-	seq2 (lrow r (ART ' r) 0) (lart (r + 1))
+	seq2 (lrow r (~(ART ' (r))) 0) (lart (r + 1))
 
 clear : c ? seq2 (color # c) (cmd # 2)
 present : z ? cmd # 3
@@ -275,20 +285,21 @@ on_click : x y b ? seq3 (X # (clampv (x - 8) 0 88)) (Y # (clampv (y - 8) 0 88)) 
 
 init : z ? seq5 (lart 0) (X # 40) (Y # 40) (S # 2) (FL # 0)
 
-tick : z ? seq3 (clear 0x101830) (draw 0) (present 0)
+tick : z ? seq3 (clear 0r101830) (draw 0) (present 0)
 ```
 
 `sprite_demo.sn` として保存します。このプログラムは、この巻の第3章で使うゲーム機(`sign_console.py`)で動かします。本当は窓を開いて `--display=window:5:96x96` で遊びますが、ここでは窓を開かず、PNG を 1 こまずつ保存する練習用の画面と、キーとマウスの台本で確かめました。台本は「ミリ秒:種類:…」をコンマで並べます(`kd` がキー押す、`ku` が離す、`md` がマウス押す、`mu` が離す)【拡張】。
 
+<!-- 画面 枚数 sp*.png 45 -->
 ```
-python3 sign_console.py sprite_demo.sn --display=png:sp{n}.png:96x96 --timer=virtual --frames=45 --fps=60 --input=100:kd:28,110:ku:28,300:kd:30,310:ku:30,500:md:1:20:20,510:mu:1:20:20
+python3 sign_console.py samples/sprite_demo.sn --display=png:sp{n}.png:96x96 --timer=virtual --frames=45 --fps=60 --input=100:kd:28,110:ku:28,300:kd:30,310:ku:30,500:md:1:20:20,510:mu:1:20:20
 ```
 
 45 こま分を走らせると `sp1.png` から `sp45.png` の 45 枚ができました。うち 1、13、31、45 枚目を並べたのが次の絵です(2 倍に拡大しています)。左から順に、最初、左キーを押した後、上キーを押した後、クリックした後です。
 
 ![sprite_demo.sn の 4 こま。黄色のおばけが、最初は真ん中。左キーで左へ少し動いて向きが反転し、上キーで大きくなり、クリックで左上へ移る](images/vol3_sprite_demo.png)
 
-**ひとこと**: 1 枚目では (40, 40) に大きさ 2 でいたおばけが、13 枚目では (36, 40) で向きが反転していました(目の黒い点が右寄りから左寄りに変わっています)。31 枚目では大きさ 3 になり、45 枚目ではクリックした位置 (20, 20) から 8 を引いた (12, 12) を左上にして置いています。絵は `ART` の文字の並びを、`colorof` で色に直してメモリへ置いています。置かない語は透明になるので、`__` を返す `colorof` の最後の行で間に合います【拡張】。`on_key` と `on_click` を定義すると、ゲーム機が出来事を古い順に呼び、そのあと `tick` を呼びます【拡張】。
+**ひとこと**: 1 枚目では (40, 40) に大きさ 2 でいたおばけが、13 枚目では (36, 40) で向きが反転していました(目の黒い点が右寄りから左寄りに変わっています)。31 枚目では大きさ 3 になり、45 枚目ではクリックした位置 (20, 20) から 8 を引いた (12, 12) を左上にして置いています。絵は `ART` の文字の並びを、`colorof` で色に直してメモリへ置いています。置かない語は透明になります。`colorof` は、どの文字にも当たらなければ `!_` を返し、`!_` の書き込みは何も置かないので、これで間に合います【拡張】。`(~s)` の `~` は、文字列をばらさずに渡す印です【仕様】。`on_key` と `on_click` を定義すると、ゲーム機が出来事を古い順に呼び、そのあと `tick` を呼びます【拡張】。
 
 ## 第3章 動かす・操作する
 
@@ -298,20 +309,21 @@ python3 sign_console.py sprite_demo.sn --display=png:sp{n}.png:96x96 --timer=vir
 
 **やりたいこと**: 白い四角を 6 画素ずつ右へ、描いて、見せて、待つを繰り返して動かします。
 
-コードは、配布物の `animate.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/animate.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/animate.sn -->
 ```
 gfx : 0x9100000
 timer : 0x9200000
 
-color : gfx + 0x08
-px : gfx + 0x0C
-py : gfx + 0x10
-cmd : gfx + 0x14
-arg0 : gfx + 0x18
-arg1 : gfx + 0x1C
-now : timer + 0x00
-sleep : timer + 0x04
+color : 4x09100008
+px : 4x0910000C
+py : 4x09100010
+cmd : 4x09100014
+arg0 : 4x09100018
+arg1 : 4x0910001C
+now : 4x09200000
+sleep : 4x09200004
 
 seq2 : a b ? b
 seq3 : a b c ? c
@@ -324,21 +336,23 @@ wait : ms ? sleep # ms
 
 `--- 1 こま。x の位置に四角を描き、50ms 待って次へ ---`
 
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
 frame : x ?
 	x >= 24 : x
-	seq3 (clear 0) (rect x 4 8 8 0xFFFFFF) (present 0) : seq2 (wait 50) (frame (x + 6))
+	seq3 (clear 0) (rect x 4 8 8 0rFFFFFF) (present 0) : seq2 (wait 50) (frame (x + 6))
 
 frame 0
 @now
 ```
 
-`animate.sn` として保存し、`{n}` を入れたファイル名で画面を付けて実行します。`{n}` は、画面を外へ出す命令を呼ぶたびに番号に変わり、コマ送りの絵が 1 枚ずつ残ります【拡張】。
+`{n}` を入れたファイル名で画面を付けて実行します。`{n}` は、画面を外へ出す命令を呼ぶたびに番号に変わり、コマ送りの絵が 1 枚ずつ残ります【拡張】。
 
+<!-- 画面 枚数 anim*.png 4 -->
 ```
-python3 sign_interp.py animate.sn --display=png:anim{n}.png:64x32
+python3 sign.py samples/animate.sn --display=png:anim{n}.png:64x32
 ```
 
-`anim1.png` から `anim4.png` の 4 枚ができ、画面には最後の式 `@now` の値 `212` と出ました。この数は起動からの経過ミリ秒で、実行するたびに少し違います。4 枚を並べると次のとおりです(3 倍に拡大しています)。
+`anim1.png` から `anim4.png` の 4 枚ができます。4 枚を並べると次のとおりです(3 倍に拡大しています)。
 
 ![animate.sn の 4 枚。黒い画面で白い四角が左から右へ 6 画素ずつ進む](images/vol3_animate.png)
 
@@ -354,12 +368,14 @@ python3 sign_interp.py animate.sn --display=png:anim{n}.png:64x32
 - `init : z ? …` を定義しておくと、始めに 1 回だけ呼ぶ(省いてよい)。
 - `on_key : code ?`、`on_click : x y button ?` などを定義すると、このこまの頭で、たまった出来事を古い順に呼んでから `tick` を呼ぶ。どれも `-1` を返すと終わる。
 
-コードは、配布物の `events_demo.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/events_demo.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/events_demo.sn -->
 ```
 SIZE : 6
 STEP : 6
-BG : 0x101830
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+BG : 0r101830
 
 gfx : 0x9100000
 color : gfx + 0x08
@@ -380,6 +396,8 @@ X : 0x3000
 Y : 0x3004
 NP : 0x3008
 DOTS : 0x4000
+`番地を何語かずらす幅。--strict(仕様 R62)では番地と数を混ぜられず、番地 * 数 が番地なので 0x… * 1 は番地。既定のモードでは番地に掛け算の射が無く __ なので | の右の数になる`
+W8 : (0x8 * 1) | 8
 get : a ? @a
 
 clear : c ? seq2 (color # c) (cmd # 2)
@@ -404,21 +422,22 @@ on_key : code ?
 `--- イベント: クリックされたとき。点の座標を覚える(上限 100 こ) ---`
 on_click : x y button ?
 	(get NP) >= 100 : 0
-	seq4 ((DOTS + ((get NP) * 8)) # x) ((DOTS + ((get NP) * 8) + 4) # y) (NP # ((get NP) + 1)) 0
+	seq4 ((DOTS + (W8 * (get NP))) # x) ((DOTS + (W8 * (get NP)) + 0x4) # y) (NP # ((get NP) + 1)) 0
 
 dots : i ?
 	i >= (get NP) : 0
-	seq2 (rect (get (DOTS + (i * 8))) (get (DOTS + (i * 8) + 4)) 2 2 0xFF6060) (dots (i + 1))
+	seq2 (rect (get (DOTS + (W8 * i))) (get (DOTS + (W8 * i) + 0x4)) 2 2 0rFF6060) (dots (i + 1))
 
 init : z ? seq3 (X # 40) (Y # 40) (NP # 0)
 
-tick : z ? seq4 (clear BG) (dots 0) (rect (get X) (get Y) SIZE SIZE 0xFFCC00) (present 0)
+tick : z ? seq4 (clear BG) (dots 0) (rect (get X) (get Y) SIZE SIZE 0rFFCC00) (present 0)
 ```
 
 `events_demo.sn` として保存します。本当は `--display=window:5:96x96` で窓を開いて遊びますが、ここでは窓を開かず、台本で確かめました。右キーを 2 回、下キーを 1 回押し、最後に (70, 20) をクリックする台本です。
 
+<!-- 画面 枚数 ev*.png 40 -->
 ```
-python3 sign_console.py events_demo.sn --display=png:ev{n}.png:96x96 --timer=virtual --frames=40 --fps=60 --input=100:kd:29,110:ku:29,200:kd:29,210:ku:29,300:kd:31,310:ku:31,400:md:1:70:20,410:mu:1:70:20
+python3 sign_console.py samples/events_demo.sn --display=png:ev{n}.png:96x96 --timer=virtual --frames=40 --fps=60 --input=100:kd:29,110:ku:29,200:kd:29,210:ku:29,300:kd:31,310:ku:31,400:md:1:70:20,410:mu:1:70:20
 ```
 
 40 こま分を走らせると `ev1.png` から `ev40.png` の 40 枚ができました。うち 1、15、25、40 枚目を並べたのが次の絵です(2 倍に拡大しています)。
@@ -427,11 +446,11 @@ python3 sign_console.py events_demo.sn --display=png:ev{n}.png:96x96 --timer=vir
 
 **ひとこと**: 四角の位置や点の座標を、関数の引数ではなくメモリの番地(`X`、`Y`、`NP`、`DOTS`)に置いているのが、ゲーム機の作法です。`tick` や `on_key` を呼ぶたびに関数の中の変数は消えるので、次のこまへ渡すものはメモリへ置きます。この `#` と `@` の使い方は仕様にある演算子です【仕様】。キーの番号は、左 28、右 29、上 30、下 31、文字は ASCII(c が 99、q が 113)です【拡張】。
 
-気をつける点が 1 つあります。ゲーム機は、ファイルの中の「定義」(`名前 : …` の行)だけを読みます。続きに `ss 0 0` のような定義でない行を書くと、「定義でない行が N あります(読みません)」と注意が出て、その行は動きません【拡張】。初めの値は `init` に書きます。この章では、`animate.sn` だけが「定義でない行」(`frame 0` と `@now`)を持ち、`sign_interp.py` で動かしました。
+気をつける点が 1 つあります。ゲーム機は、ファイルの中の「定義」(`名前 : …` の行)だけを読みます。続きに `ss 0 0` のような定義でない行を書くと、「定義でない行が N あります(読みません)」と注意が出て、その行は動きません【拡張】。初めの値は `init` に書きます。この章では、`animate.sn` だけが「定義でない行」(`frame 0` と `@now`)を持ち、`sign.py` で動かしました。
 
 ## 第4章 ゲームを動かす
 
-この章は、配布物のゲーム 2 本を動かして、作り方を読みとります。`star_catch.sn` は 184 行、`suika.sn` は 614 行と長いので、全コードは載せず、動かし方と見どころを書きます。第3章で見た窓口の番地の使い方は、どちらにもそのまま出てきます。`tick` と `init` は `star_catch.sn` がゲーム機の約束どおりに使っていて、`suika.sn` は `tick` を持ちますが、ゲーム機ではなく自分のループから呼んでいます【拡張】。
+この章は、配布物のゲーム 2 本を動かして、作り方を読みとります。`samples/star_catch.sn` は 199 行、`samples/suika_flat.sn` は 648 行と長いので、全コードは載せず、動かし方と見どころを書きます。第3章で見た窓口の番地の使い方は、どちらにもそのまま出てきます。`tick` と `init` は `star_catch.sn` がゲーム機の約束どおりに使っていて、`suika_flat.sn` は `tick` を持ちますが、ゲーム機ではなく自分のループから呼んでいます【拡張】。
 
 ### レシピ7 星を受け止めるゲーム
 
@@ -439,14 +458,16 @@ python3 sign_console.py events_demo.sn --display=png:ev{n}.png:96x96 --timer=vir
 
 `star_catch.sn` は、ブロックを積んでゲームを作るエディタ(`sign_scratch.html`)が作ったものです【拡張】。窓を開いて遊ぶには、次のように実行します。
 
+<!-- 見ない 窓を開く -->
 ```
-python3 sign_console.py star_catch.sn --display=window:5:96x96
+python3 sign_console.py samples/star_catch.sn --display=window:5:96x96
 ```
 
 ここでは窓を開かず、台本で確かめました。500 ミリ秒で右キーを押し、押したままにして、2000 ミリ秒で左キーを押す台本です。
 
+<!-- 画面 枚数 st*.png 311 -->
 ```
-python3 sign_console.py star_catch.sn --display=png:st{n}.png:96x96 --timer=virtual --frames=900 --fps=60 --input=500:kd:29,2000:kd:28
+python3 sign_console.py samples/star_catch.sn --display=png:st{n}.png:96x96 --timer=virtual --frames=900 --fps=60 --input=500:kd:29,2000:kd:28
 ```
 
 900 こまを走らせるように指定しましたが、311 こま目でゲームが自分で止まり、`st1.png` から `st311.png` の 311 枚ができました。このうち 1、60、120、240 枚目を並べたのが次の絵です(2 倍に拡大しています)。左上の白い数字が「点」、右上の赤い数字が「ミス」です。
@@ -471,21 +492,23 @@ python3 sign_console.py star_catch.sn --display=png:st{n}.png:96x96 --timer=virt
 
 **やりたいこと**: 果物を左右のキーで位置を決め、スペースで落とします。同じ果物が触れると 1 つ大きい果物になり、得点が増えます。
 
-`suika.sn` は、第3章のゲーム機ではなく `sign_interp.py` で直接動かします。ファイルの先頭の説明どおり、窓を開くには次のように実行します。
+`suika_flat.sn` は、第3章のゲーム機ではなく `sign.py` で直接動かします。ファイルの先頭の説明どおり、窓を開くには次のように実行します。
 
+<!-- 見ない 窓を開く -->
 ```
-python3 sign_interp.py suika.sn --display=window:5:80x104 --timer
+python3 sign.py samples/suika_flat.sn --display=window:5:80x104 --timer
 ```
 
 ここでは窓を開かず、スペースで落とし、右キー・左キーで位置を変えてまた落とす台本で確かめました。終わりは `q` を押す台本にしています。
 
+<!-- 画面 枚数 sk*.png 62 -->
 ```
-python3 sign_interp.py suika.sn --display=png:sk{n}.png:80x104 --timer=virtual --input=200:kd:32,210:ku:32,700:kd:29,710:ku:29,900:kd:32,910:ku:32,1500:kd:28,1510:ku:28,1700:kd:32,1710:ku:32,2500:kd:q,2510:ku:q
+python3 sign.py samples/suika_flat.sn --display=png:sk{n}.png:80x104 --timer=virtual --input=200:kd:32,210:ku:32,700:kd:29,710:ku:29,900:kd:32,910:ku:32,1500:kd:28,1510:ku:28,1700:kd:32,1710:ku:32,2500:kd:q,2510:ku:q
 ```
 
-`sk1.png` から `sk62.png` の 62 枚ができ、画面には最後の式の値 `4` と出ました。うち 1、20、40、62 枚目を並べたのが次の絵です(3 倍に拡大しています)。
+`sk1.png` から `sk62.png` の 62 枚ができます。うち 1、20、40、62 枚目を並べたのが次の絵です(3 倍に拡大しています)。
 
-![suika.sn の 4 枚。白い枠の中に果物が落ちて積み重なり、最後の枚では大きな紫の果物ができて、左下の得点が 0004 になっている](images/vol3_suika.png)
+![suika_flat.sn の 4 枚。白い枠の中に果物が落ちて積み重なり、最後の枚では大きな紫の果物ができて、左下の得点が 0004 になっている](images/vol3_suika.png)
 
 **ひとこと**: 果物が落ち、積み重なり、最後の枚では大きな紫の果物になって、得点の数字が `0004` になりました。このゲームは、得点を三角数(段が上がる合体で 1、3、6・・・)で数えるとファイルの中に書いてあり、`0004` はその組み合わせと読めますが、ここでは合体の回数までは確かめていません。このファイルは、ループを末尾再帰で書いているので、遊ぶ長さに上限は無いと先頭の説明にあります。長時間遊んでは確かめていません。
 
@@ -499,16 +522,17 @@ python3 sign_interp.py suika.sn --display=png:sk{n}.png:80x104 --timer=virtual -
 
 **やりたいこと**: 亀を歩かせて線を引き、六つの向き(60 度刻み)で、三角形がいくつも入れ子になった曲線を 1 枚の絵に描きます。
 
-コードは、配布物の `turtle_sierpinski.sn` の先頭の説明を省いたものです。
+コードは、見本の `samples/turtle_sierpinski.sn` の先頭の説明を省いたものです。
 
+<!-- 引用 samples/turtle_sierpinski.sn -->
 ```
 gfx : 0x9100000
-color : gfx + 0x08
-px : gfx + 0x0C
-py : gfx + 0x10
-cmd : gfx + 0x14
-arg0 : gfx + 0x18
-arg1 : gfx + 0x1C
+color : 4x09100008
+px : 4x0910000C
+py : 4x09100010
+cmd : 4x09100014
+arg0 : 4x09100018
+arg1 : 4x0910001C
 
 seq2 : a b ? b
 seq3 : a b c ? c
@@ -517,10 +541,10 @@ seq8 : a b c d e f g h ? h
 
 `--- 亀の状態 ---`
 
-tx : 0x100
-ty : 0x104
-th : 0x108
-ink : 0x10C
+tx : 0x00000100
+ty : 0x00000108
+th : 0x00000110
+ink : 0x00000118
 
 `--- 向きごとの 1 歩(長さ 8 の六角格子。dy は 8 × 0.866 ≒ 7) ---`
 
@@ -572,19 +596,21 @@ arrow_b : n ?
 
 `--- 描く。次数は偶数なら向きが戻り、底辺が水平に出る ---`
 
-clear 0x101830
-home 4 20 0 0xFFD060
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+clear 0r101830
+home 4 20 0 0rFFD060
 arrow_a 6
 present 0
 ```
 
-`turtle_sierpinski.sn` として保存し、画面を `sierpinski.png` で付けて実行します。
+画面を `sierpinski.png` で付けて実行します。
 
+<!-- 画面 枚数 sierpinski.png 1 -->
 ```
-python3 sign_interp.py turtle_sierpinski.sn --display=png:sierpinski.png:520x270
+python3 sign.py samples/turtle_sierpinski.sn --display=png:sierpinski.png:520x270
 ```
 
-実行すると `sierpinski.png` ができ、画面には `152043540` と出ました。できた絵は次のとおりです。
+実行すると `sierpinski.png` ができます。できた絵は次のとおりです。
 
 ![turtle_sierpinski.sn で描いた紺色の画面。黄色の細い線で、三角形が入れ子になったシェルピンスキーの矢じり曲線が描かれ、下の方は画面の下で切れている](images/vol3_sierpinski.png)
 
@@ -596,21 +622,22 @@ python3 sign_interp.py turtle_sierpinski.sn --display=png:sierpinski.png:520x270
 
 **やりたいこと**: 同じ亀で、向きを 8 つ(45 度刻み)にして、四角いシェルピンスキー曲線を描きます。1 歩ごとに画面を見せて、線が伸びていくところを動画のようにします。
 
-コードは、配布物の `turtle_square_anim.sn` の先頭の説明を省いたものです。レシピ9 との違いは、向きの数(8)と、`forward` のあとに `show` を呼んで、1 歩ごとに画面を見せて待つところです。
+コードは、見本の `samples/turtle_square_anim.sn` の先頭の説明を省いたものです。レシピ9 との違いは、向きの数(8)と、`forward` のあとに `show` を呼んで、1 歩ごとに画面を見せて待つところです。
 
+<!-- 引用 samples/turtle_square_anim.sn -->
 ```
 frame_ms : 8
 order : 3
 
 gfx : 0x9100000
 timer : 0x9200000
-color : gfx + 0x08
-px : gfx + 0x0C
-py : gfx + 0x10
-cmd : gfx + 0x14
-arg0 : gfx + 0x18
-arg1 : gfx + 0x1C
-sleep : timer + 0x04
+color : 4x09100008
+px : 4x0910000C
+py : 4x09100010
+cmd : 4x09100014
+arg0 : 4x09100018
+arg1 : 4x0910001C
+sleep : 4x09200004
 
 seq2 : a b ? b
 seq3 : a b c ? c
@@ -621,10 +648,10 @@ seq9 : a b c d e f g h i ? i
 
 `--- 亀の状態 ---`
 
-tx : 0x100
-ty : 0x104
-th : 0x108
-ink : 0x10C
+tx : 0x00000100
+ty : 0x00000108
+th : 0x00000110
+ink : 0x00000118
 
 `--- 向きごとの 1 歩。軸は 10、斜めは (7,7)(10÷√2 ≒ 7) ---`
 
@@ -684,23 +711,25 @@ sq_x : n ?
 
 curve : n ? seq9 (forward 1) (quarter 0) (sq_x n) (forward 1) (quarter 0) (forward 1) (quarter 0) (sq_x n) (forward 1)
 
-clear 0x101830
-home 180 10 0 0x80E0FF
+`色は数なので 0r…(16 進の数)で書く。0x… は番地の字面で、--strict(仕様 R62)では数として扱えない`
+clear 0r101830
+home 180 10 0 0r80E0FF
 curve order
 present 0
 ```
 
-`turtle_square_anim.sn` として保存し、画面を `{n}` を入れたファイル名で付け、時計は仮想にして実行します。
+画面を `{n}` を入れたファイル名で付け、時計は仮想にして実行します。
 
+<!-- 画面 枚数 q*.png 299 -->
 ```
-python3 sign_interp.py turtle_square_anim.sn --display=png:q{n}.png:360x360 --timer=virtual
+python3 sign.py samples/turtle_square_anim.sn --display=png:q{n}.png:360x360 --timer=virtual
 ```
 
-`q1.png` から `q299.png` の 299 枚ができ、画面には `152043540` と出ました。75 枚目、150 枚目、299 枚目を並べると次のとおりです。
+`q1.png` から `q299.png` の 299 枚ができます。75 枚目、150 枚目、299 枚目を並べると次のとおりです。
 
 ![turtle_square_anim.sn の 3 枚。紺色の画面で、水色の細い線が、左上から右へ、下へと伸びていく。右の 299 枚目では、四角が斜めに並んだ大きな模様が閉じる](images/vol3_square_anim.png)
 
-**ひとこと**: `frame_ms` が 8 のあいだは、`show` が 1 歩ごとに画面を外へ出して(`present`)8 ミリ秒待ちます。`frame_ms` を `0` に変えると、`show` は何もせず、画像は最後の 1 枚だけになりました。その 1 枚は、上の 299 枚目と同じでした。`order` は曲線の段数で、3 のとき約 300 歩です。`part` と `sq_x` が互いを呼び合って曲線を作ります。`sq_x` の底(`n = 0`)は `0` を返していて、`__` ではありません。
+**ひとこと**: `frame_ms` が 8 のあいだは、`show` が 1 歩ごとに画面を外へ出して(`present`)8 ミリ秒待ちます。`frame_ms` を `0` に変えると、`show` は何もせず、画像は最後の 1 枚だけになりました。その 1 枚は、上の 299 枚目と同じでした。`order` は曲線の段数で、3 のとき約 300 歩です。`part` と `sq_x` が互いを呼び合って曲線を作ります。`sq_x` の底(`n = 0`)は `0` を返していて、`!_` ではありません。
 
 **確かめていないこと**: 本物の窓(`--display=window:…`)での動画としての見え方と、`order` を 3 以外にした絵は、確かめていません。
 
@@ -710,16 +739,16 @@ python3 sign_interp.py turtle_square_anim.sn --display=png:q{n}.png:360x360 --ti
 
 | レシピ | コマンド |
 | --- | --- |
-| 1 | `python3 sign_interp.py draw_circle.sn` |
-| 2 | `python3 sign_interp.py draw_gfx.sn --display=png:gfx.png:64x32` |
-| 3 | `python3 sign_interp.py font_demo.sn --display=png:font_demo.png:160x64` |
-| 4 | `python3 sign_console.py sprite_demo.sn --display=png:sp{n}.png:96x96 --timer=virtual --frames=45 --fps=60 --input=100:kd:28,110:ku:28,300:kd:30,310:ku:30,500:md:1:20:20,510:mu:1:20:20` |
-| 5 | `python3 sign_interp.py animate.sn --display=png:anim{n}.png:64x32` |
-| 6 | `python3 sign_console.py events_demo.sn --display=png:ev{n}.png:96x96 --timer=virtual --frames=40 --fps=60 --input=100:kd:29,110:ku:29,200:kd:29,210:ku:29,300:kd:31,310:ku:31,400:md:1:70:20,410:mu:1:70:20` |
-| 7 | `python3 sign_console.py star_catch.sn --display=png:st{n}.png:96x96 --timer=virtual --frames=900 --fps=60 --input=500:kd:29,2000:kd:28` |
-| 8 | `python3 sign_interp.py suika.sn --display=png:sk{n}.png:80x104 --timer=virtual --input=200:kd:32,210:ku:32,700:kd:29,710:ku:29,900:kd:32,910:ku:32,1500:kd:28,1510:ku:28,1700:kd:32,1710:ku:32,2500:kd:q,2510:ku:q` |
-| 9 | `python3 sign_interp.py turtle_sierpinski.sn --display=png:sierpinski.png:520x270` |
-| 10 | `python3 sign_interp.py turtle_square_anim.sn --display=png:q{n}.png:360x360 --timer=virtual` |
+| 1 | `python3 sign.py samples/draw_circle.sn` |
+| 2 | `python3 sign.py samples/draw_gfx.sn --display=png:gfx.png:64x32` |
+| 3 | `python3 sign.py samples/font_demo.sn --display=png:font_demo.png:160x64` |
+| 4 | `python3 sign_console.py samples/sprite_demo.sn --display=png:sp{n}.png:96x96 --timer=virtual --frames=45 --fps=60 --input=100:kd:28,110:ku:28,300:kd:30,310:ku:30,500:md:1:20:20,510:mu:1:20:20` |
+| 5 | `python3 sign.py samples/animate.sn --display=png:anim{n}.png:64x32` |
+| 6 | `python3 sign_console.py samples/events_demo.sn --display=png:ev{n}.png:96x96 --timer=virtual --frames=40 --fps=60 --input=100:kd:29,110:ku:29,200:kd:29,210:ku:29,300:kd:31,310:ku:31,400:md:1:70:20,410:mu:1:70:20` |
+| 7 | `python3 sign_console.py samples/star_catch.sn --display=png:st{n}.png:96x96 --timer=virtual --frames=900 --fps=60 --input=500:kd:29,2000:kd:28` |
+| 8 | `python3 sign.py samples/suika_flat.sn --display=png:sk{n}.png:80x104 --timer=virtual --input=200:kd:32,210:ku:32,700:kd:29,710:ku:29,900:kd:32,910:ku:32,1500:kd:28,1510:ku:28,1700:kd:32,1710:ku:32,2500:kd:q,2510:ku:q` |
+| 9 | `python3 sign.py samples/turtle_sierpinski.sn --display=png:sierpinski.png:520x270` |
+| 10 | `python3 sign.py samples/turtle_square_anim.sn --display=png:q{n}.png:360x360 --timer=virtual` |
 
 画面の指定と台本の読み方を、まとめておきます。すべて【拡張】です。
 

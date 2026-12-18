@@ -15,13 +15,13 @@
   <!-- 引用 samples/a.sn -->   塊の行が、そのままの並びでファイルにある(`...`・`…` だけの行は、間を飛ばす)
                               例 の後ろの ( ) は走らせ方: (既定) --strict では見ない、(日本語) charset が utf32 の置き場で走らせる
   <!-- 画面 -->               命令を打つと、空行の後ろの行(無ければ、次の <!-- 出力 --> の塊)がこの順に出る。画面 3秒 なら 3 秒で止める。
-                              画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく
+                              画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく。画面 枚数 sp*.png 45 なら、できた絵が 45 枚
   <!-- 見ない わけ -->        走らせない(わけを書く)
 走らせる場所には samples/ の写しと option.ms(layer : 1)がある。"""
-import contextlib, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
+import contextlib, glob, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
 LOCK = threading.Lock()          # 相手のサーバーの番号(8081・1883)を取り合わないように、1 つずつ
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); SIGN = os.path.join(ROOT, "sign.py")
-DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md"]
+DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md", "03_draw-and-game.md", "04_sound-parts-files.md"]
 MARK = re.compile(r"^\s*(?:> ?)?<!-- (例|続き|式|出力|ファイル|引用|画面|見ない)(.*?) ?-->\s*$")
 FENCE = re.compile(r"^(\s*(?:> ?)?)```(\w*)\s*$")
 
@@ -115,9 +115,11 @@ def check(it, ctx, nxt, d):
           srv = subprocess.Popen(["bash", "-c", "exec 2>&1; " + pre.group(1).replace("python3 iot_broker.py", "exec " + sys.executable + " " + os.path.join(ROOT, "iot_broker.py"))], cwd=d, stdout=subprocess.DEVNULL, start_new_session=True) if pre else None
           if srv: time.sleep(1.5)
           for c in cmds.split("\n"):
-            c = re.sub(r"python3 (sign\w*\.py)", lambda k: (("timeout -s INT %s " % m.group(1)) if m else "") + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
+            c = re.sub(r"python3 (?:\.\./)?(sign\w*\.py)", lambda k: (("timeout -s INT %s " % m.group(1)) if m else "") + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
             o, e, _ = sh(["bash", "-c", "( " + c + " ) 2>&1"], d, env={"PYTHONUNBUFFERED": "1"}); out += o + e
           if srv: os.killpg(srv.pid, signal.SIGTERM); srv.wait()
+        n_ = re.search(r"枚数 (\S+) (\d+)", arg)
+        if n_ and len(glob.glob(os.path.join(d, n_.group(1)))) != int(n_.group(2)): return ["%s は %s 枚のはずが %d 枚\n%s" % (n_.group(1), n_.group(2), len(glob.glob(os.path.join(d, n_.group(1)))), out[:800])]
         O = [l.rstrip() for l in out.split("\n")]; pos = 0
         for w in want.split("\n"):
             if not w.strip() or w.strip() in ("...", "…"): continue
