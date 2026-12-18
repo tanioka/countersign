@@ -1,0 +1,36 @@
+# 本(books/)の例を今の処理系で走らせ、書いてある結果と照らす(books/check_books.py)。
+# 処理系を直して本の例の答えが変わった時も落ちるように、本の外の変更でも走らせる。
+name: books
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'old/**', 'cross/**', 'books/optimization/**']
+  pull_request:
+    paths-ignore: ['docs/**', 'old/**', 'cross/**', 'books/optimization/**']
+  workflow_dispatch:
+
+concurrency:
+  group: books-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  books:
+    name: ${{ matrix.part.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: "第7巻(スイカゲーム。数分かかる)", args: "07_reading-suika.md" }
+          - { name: "ほかの巻", args: "--skip=07_reading-suika.md" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python3 books/check_books.py -v ${{ matrix.part.args }}

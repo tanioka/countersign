@@ -1,5 +1,7 @@
 # 付録B 実測表
 
+> この章の例と測った値は、前の処理系(`old/`)の物です。[くわしく](README.md)
+
 ## Pi 4 の並列実行(5 周の平均)
 
 出典は `pi_results/pi_check_pi4_relight/report.json`(2026-11-23 の再測定、Raspberry Pi 4 Model B Rev 1.1、Linux 6.18.60+rpt-rpi-v8)。この付録を書く際にファイルから直接読み直した。秒数は壁時計で、括弧内は 5 周の最短〜最大。

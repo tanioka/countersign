@@ -27,7 +27,7 @@
 | `tests/`・`test_*.py`・`dt.py`・`a64emu.py`・`emu_cpu.py`・`emu_dev.py` | 試験 |
 | `tools/pi-kit/` | Raspberry Pi の確認キットを作る道具 |
 | `docs/` | 仕様との照合・設計者への問い・インタープリタとコンパイラの違い |
-| `books/` | [Sign 入門とレシピ集](books/README.md)。**例はまだ前の処理系の書き方の物があります** |
+| `books/` | [Sign 入門とレシピ集](books/README.md)。例は `python3 books/check_books.py` が走らせて照らす(最適化の本だけは前の処理系の例) |
 | `old/`・`cross/` | 前の処理系(凍結)と、今の処理系との照合 |
 
 ## 動かし方

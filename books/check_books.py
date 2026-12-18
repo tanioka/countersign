@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_books.py — 本の例を今の処理系で走らせ、書いてある結果と比べる。
-使い方: python3 books/check_books.py [巻のファイル…] [--all] [-v]
+使い方: python3 books/check_books.py [巻のファイル…] [--all] [-v] [--skip=巻のファイル]
   巻を書かなければ、直し終えた巻(DONE)を全部見る。--all は直していない巻も見る(印の無い塊は数だけ出す)。
 
 コードの塊(```)の直前に、画面には出ない印(HTML の注釈)を 1 つ書く。直し終えた巻では、印の無い塊は誤りにする。
@@ -179,6 +179,7 @@ def book(path, ex):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]; v = "-v" in sys.argv
     names = [os.path.basename(a) for a in args] or (sorted(f for f in os.listdir(HERE) if re.match(r"\d\d_", f)) if "--all" in sys.argv else DONE); ng = 0
+    names = [n for n in names if "--skip=" + n not in sys.argv]
     with cf.ThreadPoolExecutor(os.cpu_count() or 2) as ex:
         for n in names:
             its, rs = book(os.path.join(HERE, n), ex); none = [it for it, b in rs if it[1] == ""]; k = 0
