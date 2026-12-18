@@ -25,6 +25,7 @@
 | `sign_editor.py`・`sign_blocks.html`・`sign_scratch.html`・`sign_projects/` | ブロック編集とゲーム作り(`python3 sign_editor.py`) |
 | `sentinel/` | 検証できる判定の見本 |
 | `tests/`・`test_*.py`・`dt.py`・`a64emu.py`・`emu_cpu.py`・`emu_dev.py` | 試験 |
+| `tools/thermometer.py` | **デモ: Sign の温度計**。`python3 tools/thermometer.py --practice` で部品なしでも試せる。配線は [第11巻の第5章](books/11_raspberry-pi.md) |
 | `tools/pi-kit/` | Raspberry Pi の確認キットを作る道具 |
 | `docs/` | 仕様との照合・設計者への問い・インタープリタとコンパイラの違い |
 | `books/` | [Sign 入門とレシピ集](books/README.md)。例は `python3 books/check_books.py` が走らせて照らす(最適化の本だけは前の処理系の例) |

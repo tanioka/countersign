@@ -442,22 +442,24 @@ wait2 : until left ?
 
 wait3 : until r ?
 	r < 0 : r
-	(on_msg r) : wait until
+	wait4 until (on_msg r)
+
+wait4 : until x ? wait until
 
 `==================== 測って送る ====================`
+`輪(step → step2 → step3 → next → next2 → step、wait → … → wait)は、どれも最後の呼びでつなぐ。積みが深くならないので、止まるまで(CYCLES : 0)何日でも回せる`
 publish_all : z ? seq3 (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/temp`) (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/hum`) (aht25_hum 0) 0 1) 0
 
 step : i ?
 	(CYCLES > 0) & (i >= CYCLES) : 0
 	step2 i (aht25_measure 0)
 
-step2 : i m ?
-	m < 0 : step_err i (say (~`センサーのエラー: `) m)
-	step3 i (@NOW)
+step2 : i m ? step3 i (report m (@NOW))
+step3 : i x ? next i
 
-step_err : i e ? next i
-step3 : i ms ?
-	(seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0) : next i
+report : m ms ?
+	m < 0 : say (~`センサーのエラー: `) m
+	seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0
 
 next : i ? next2 i (wait ((@NOW) + PERIOD))
 next2 : i w ?
@@ -537,10 +539,10 @@ T=23.50 C RH=61.00 %
 
 - **待ち時間を MQTT の受信待ちで兼ねる**: 次の測定までの間は `wait` が `mqtt_poll` で聞き続けるので、命令は次の測定を待たずに反映されます【拡張】。Sign にスレッドや割り込みが無いので、この形にしました。
 - **状態をメモリの決まった番地に置く**: しきい値、LED の今の状態、データベースと MQTT のハンドルを `ST` から並べた番地に置きます。関数どうしで引数を持ち回らずに済みます。`#` と `@` は仕様にある演算子です【仕様】。
-- **繰り返しは「効果を条件に書いた行から自分を呼ぶ」形で書く**: `step3` の `: next i` がそうです。
+- **効果を先に済ませ、その答えを渡して次の関数を呼ぶ**: `step2` は `report` の答えを `step3` に渡し、`step3` は最後に `next` を呼ぶだけです。最後の呼びでつないだ輪は積みが深くならないので、何日でも回せます【仕様】(末尾の呼び。V10)。
 - **失敗の扱い**: センサーが測れなかった回は飛ばして次へ進み、MQTT とデータベースの失敗は止めます。
 
-実機の Raspberry Pi、本物のセンサー、本物のブローカーでは動かしていません。`CYCLES` を `0` にして止まるまで回す長時間の運転も、試していません。数回で終わる実行だけを確かめました。
+コンパイルした物は、2026-12-18 に Raspberry Pi 4 と本物の AHT25・LED で動きました(6 回測って終わる形)。配線から始める手順は[第11巻の第5章](11_raspberry-pi.md)にあります。何日も回し続ける運転と、Mosquitto などの本物のブローカーは試していません。
 
 ## 付録 実行するコマンドの一覧
 
