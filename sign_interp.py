@@ -834,10 +834,10 @@ def _pswc(a, v):                                 # 行の条件としての `a #
 def _pswcx(a, v):
     _pswrx(a, v); return True
 def _psshl(a, b):
-    if b < 0 or b > 100000: raise _PureBail()          # 負・巨大なシフトは決めずに普通の道へ(そちらの扱いに任せる)
+    if b < 0 or b > 100000 or b >= 64 and _pchk(): raise _PureBail()          # 負・巨大なシフトは決めずに普通の道へ(そちらの扱いに任せる)
     return a << b
 def _psshr(a, b):
-    if b < 0 or b > 100000: raise _PureBail()
+    if b < 0 or b > 100000 or b >= 64 and _pchk(): raise _PureBail()
     return a >> b
 def _ci(x):                                      # 整数と決まっていない値を整数として使う所の検査
     if type(x) is not int and type(x) is not Raw: raise _PureBail()
@@ -979,6 +979,11 @@ _PURE_CMP = {"<": "<", "<=": "<=", ">": ">", ">=": ">=", "=": "==", "==": "==", 
 def _pa(v):                                       # 番地の域(0 以上 2^64 未満、0x8000000000000000 を除く)の外へ出たら、決めずに普通の道へ
     if 0 <= v < ADDR_END and v != 0x8000000000000000: return v
     raise _PureBail()
+def _pchk(): return (STRICT_GATES and not DVS[0]) or INTCHK[0]      # Int の溢れを見る走り方か(--strict・--check-int)
+def _pcnt(): return STRICT_GATES and not DVS[0]                     # 計算の量と深さの上限を見る走り方か(--strict)
+def _pov(code):                                   # 溢れを見る走り方なら、答えが Int の値域を出た所で普通の道へ回す(`!_` と知らせはそちらが出す。V5)
+    return "(_t if -%d <= (_t := %s) <= %d else _pbail())" % (INT_MAX, code, INT_MAX) if _pchk() else code
+_PWK = [0, 0]                                     # --strict: 速い道で回した回数(普通の道の work_tick と同じ数え方)と、その上限
 def _pxis(x):                                     # 番地か整数か実行時にしか決まらない値('X'): 番地なら True、整数なら False。__ や他の物は決めずに普通の道へ
     t = type(x)
     if t is Addr: return True
@@ -1000,7 +1005,7 @@ def _pxbin(op, a, b):                             # 'X' の足し引き掛け: �
     return _r
 def _pidk(*xs):                                   # 速い道の輪が同じ状態へ戻ったかの鍵(整数などはそのまま、List は長さと同一性。その場で伸ばす List があるので値では比べない)
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
-_PURE_NS = {"_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pswrw": _pswrw, "_psrdw": _psrdw, "_pam": _pam, "_pash": _pash, "_padiv": _padiv, "_pamod": _pamod, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
+_PURE_NS = {"_PWK": _PWK, "_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pswrw": _pswrw, "_psrdw": _psrdw, "_pam": _pam, "_pash": _pash, "_padiv": _padiv, "_pamod": _pamod, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
             "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr, "promote_flat": lambda r_: promote_flat(r_)}
 def _pure_plain(f, full=False):                  # 仮引数が名前、または名前だけの括り(残り・既定値・後ろの名前なし)の普通の関数か(full: 実引数が全部そろった入口の関数でもよい。そうでなければ引数の溜まっていない関数だけ)
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and (full or not f.args) and not f.dead and not f.dop): return False
@@ -1195,7 +1200,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         wd = x[1] in ("d", "x", "y")
         x = _coerce(x[0], x[1], "d" if wd else "i")
         if x is None: return None
-        return (("(-%s)" if k == "neg" else "abs(%s)") % x, "d" if wd else "i")
+        return (_pov(("(-%s)" if k == "neg" else "abs(%s)") % x), "d" if wd else "i")
     if k == "bin" and len(n) == 4 and n[1] == "|":                       # 値の `a | b`: a が単位でなければ a、単位なら b(b は必要なときだけ評価する)
         a = _pure_expr(n[2], nd, nodes, index, depth); b = _pure_expr(n[3], nd, nodes, index, depth)
         if a is None or b is None or a[1] in ("s", "k") or b[1] in ("s", "k"): return None
@@ -1224,18 +1229,18 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             return ("_pxbin(%r, %s, %s)" % (op, ca, cb), "X")
         if a[1] == "a" or b[1] == "a":                                   # 番地: `p + 整数`・`p - 整数` だけ(外へ出たら普通の道が __ にする)
             if a[1] == "i" and b[1] == "a" and op in ("+", "-", "*"):         # 左が整数なら整数の域(integer_overflow.md「左辺が Int なら Int の域」): `n - p` は整数の引き算
-                return ("(%s %s %s)" % (a[0], op, b[0]), "i")
+                return (_pov("(%s %s %s)" % (a[0], op, b[0])), "i")
             return ("_pa(%s %s %s)" % (a[0], op, b[0]), "a") if (op in ("+", "-") and a[1] == "a" and b[1] in ("i", "a")) else None
         if a[1] in ("d", "x", "y") or b[1] in ("d", "x", "y"):           # 小数が混ざりうる: 整数どうしなら整数の、小数が混ざれば小数の計算(Python の型の通りに決まる)
             if op not in ("+", "-", "*", "/", "%"): return None
             a = _coerce(a[0], a[1], "d"); b = _coerce(b[0], b[1], "d")
             if a is None or b is None: return None
             if nd["gw"]: return ("_pga(%r, %s, %s)" % (op, a, b), "d")
-            return ("(%s %s %s)" % (a, op, b) if op in ("+", "-", "*") else "%s(%s, %s)" % ("_pddiv" if op == "/" else "_pdmod", a, b), "d")
+            return (_pov("(%s %s %s)" % (a, op, b) if op in ("+", "-", "*") else "%s(%s, %s)" % ("_pddiv" if op == "/" else "_pdmod", a, b)), "d")
         a = _coerce(a[0], a[1], "i"); b = _coerce(b[0], b[1], "i")
         if a is None or b is None: return None
         py = _PURE_BIN[op]
-        return ("(%s %s %s)" % (a, py, b) if py in ("+", "-", "*", "&", "|", "^") else "%s(%s, %s)" % (py, a, b), "i")
+        return (_pov("(%s %s %s)" % (a, py, b) if py in ("+", "-", "*", "&", "|", "^") else "%s(%s, %s)" % (py, a, b)), "i")
     if k == "cmp" and len(n[2]) == 1 and n[2][0] in _PURE_CMP:       # 値としての比べ: 成り立てば左の値(witness)、外れれば __
         a = _pure_expr(n[1][0], nd, nodes, index, depth); b = _pure_expr(n[1][1], nd, nodes, index, depth)
         if a is None or b is None or a[1] == "s" or b[1] == "s": return None
@@ -1422,7 +1427,7 @@ def _pure_cond(c, nd, nodes, index, depth):
             a = _coerce(a[0], a[1], w_); b = _coerce(b[0], b[1], w_)
             return None if a is None or b is None else "(%s %s %s)" % (a, _PURE_CMP[op], b)
         if a[1] in ("l", "M") and b[1] in ("l", "M"):
-            return "(%s %s %s)" % (a[0], _PURE_CMP[op], b[0]) if op in ("=", "==", "!=") else None
+            return "(%s == %s)" % (a[0], b[0]) if op == "==" else None      # 器の `=`・`!=` は中身を見ずに `!_` と知らせ(categorical_truth.md §7.2)。普通の道が持つ
         w_ = "x" if (a[1] in _WIDE or b[1] in _WIDE) else "?"
         a = _coerce(a[0], a[1], w_); b = _coerce(b[0], b[1], w_)
         if a is None or b is None: return None
@@ -1525,7 +1530,7 @@ def _pure_build(cl, sig, nodes, index, depth):
                 if nb and sg[i] == "s": pro.append("%s = [Char(c) for c in p%d[o%d:o%d + %d]]" % (unpack, i, i, i, nb))
                 elif nb: pro.append("%s = p%d[o%d:o%d + %d]" % (unpack, i, i, i, nb))
             else:
-                pro.append("if len(p%d) < %d: raise _PureBail()" % (i, nb))
+                pro.append("if len(p%d) %s %d: raise _PureBail()" % (i, "!=" if _pcnt() else "<", nb))      # 余りは受けないだけだが、--strict は bracket-excess を知らせるので普通の道へ
                 pro.append("%s = %sp%d[:%d]%s" % (unpack, "[Char(c) for c in " if sg[i] == "s" else "", i, nb, "]" if sg[i] == "s" else ""))
                 if rest:
                     pro.append("r%d = p%d[%d:] or None" % (i, i, nb)); nd["vars"][rest] = ("r%d" % i, "u")          # 残りが空なら __(None)
@@ -1680,6 +1685,9 @@ def _pure_build(cl, sig, nodes, index, depth):
         _ids = ["p%d" % i for i in range(len(cl.params))] + ["o%d" % i for i in sorted(offs)]
         # 止まらない輪の検出(既定。V10): 256 回ごとに輪の状態を調べ、前に(2 の冪の番に)控えた状態と同じなら普通の道へ回す(速い道は効果を持たない。内側の for は C で数えるので、回ごとの費用が無い)
         lines += ["        _st = _pidk(%s)" % ", ".join(_ids), "        if _st == _sv: raise _PureBail()", "        _ic += 1", "        if not _ic & (_ic - 1): _sv = _st"]
+        if _pcnt():                                                       # --strict: 回した数を、普通の道と同じに数える(答えを返す所で端数、256 回ごとに 256)。最後でない枝で呼び直す輪は、普通の道では入れ子になるので、深さの上限より多く回れば任せる
+            lines = [re.sub(r"(^ *|: )return ", lambda m: m.group(1) + "_PWK[0] += _k + 1; return ", l, count=1) for l in lines] + ["        _PWK[0] += 256", "        if _PWK[0] > _PWK[1]%s: raise _PureBail()" % (" or _nl and _ic > 8" if nonlast else "")]
+    elif _pcnt(): lines[0:0] = ["    _PWK[0] += 1"] + (["    if _PWK[0] > _PWK[1]: raise _PureBail()"] if nd["ncalls"] else [])
     lines[0:0] = (["    _ic = 0; _sv = None; _nl = False"] if loop else []) + ["    p%d = [p%d]" % (i, i) for i in sorted(dconv)] + ["    _o%d = False" % i for i in sorted(owned)] + ["    o%d = 0" % i for i in sorted(offs) if sg[i] != "S"] + ["    _ch%d = False\n    p%d = _psexp(p%d)" % (i, i, i) for i in sorted(conv)]
     if len(nd["free"]) > 10: return None
     ts = set(rtypes)
@@ -1706,7 +1714,7 @@ def _pure_build(cl, sig, nodes, index, depth):
 PURE_BODYSTAT = {}                               # 本体ごとの (本体, 計画が作れなかった数, 作れた数)。作れた例が 1 つもなく何度も外れた本体は、入口の実引数の型を調べる(長い List を毎回なめる)前に普通の道へ回す
 def pure_plan(g, sig, gw=False):
     """g(型 sig の実引数が全部そろった)の計画 (nodes, 入口の関数, 数え)。作れなければ False。本体ごとに覚え、呼ぶたびに『名前が同じ物を指し、外の値が同じか』を見直す。"""
-    pk = (id(g.body), sig, gw)
+    pk = (id(g.body), sig, gw, _pchk(), _pcnt())
     ent = PURE_PLANS.get(pk)
     if ent is not None and ent[0] is g.body:
         plan = ent[1]
@@ -1740,7 +1748,7 @@ def pure_plan(g, sig, gw=False):
                     for i, v in enumerate(nd["klists"]): ns["K%d_%d" % (nd["j"], i)] = v
                 exec("\n".join(nd["src"] for nd in nodes), ns)
                 _pure_memo(nodes, ns)
-                plan = (nodes, ns["F0"], [0, 0, 0])
+                plan = (nodes, ns["F0"], [0, 0, 0, None])
             except (IndexError, TypeError, ValueError, SyntaxError): plan = False
             break
     PURE_PLANS[pk] = (g.body, plan, g.env)
@@ -1761,6 +1769,7 @@ _PURE_IMPURE = ("_psrd", "_pswr", "_pswc")           # メモリを読む・書�
 def _pure_memo(nodes, ns):
     """メモリに触れず(読みも書きもせず)、触れる関数も呼ばない関数のうち、自分以外を呼ぶ・二重に呼ぶ物は、答えを覚える(同じ実引数なら同じ答え)。
     覚えた答えは計画ごと(外の値や呼ぶ先が変われば計画ごと作り直す)。実引数が List の関数は対象外。覚えるのは成功した答えだけ。"""
+    if _pcnt(): return                                # --strict は計算の量を数えるので、答えを覚えない
     bad = [any(m in nd["src"] for m in _PURE_IMPURE) for nd in nodes]
     changed = True
     while changed:                                  # 触れる関数を(間接にでも)呼ぶ物も除く
@@ -1827,6 +1836,33 @@ def _pure_probe(plan, g, st, ov, lg):
         if same: raise _PureBail()
         st[2] += 1
     return plan[1](*g.args)
+def _pure_cyclic(nodes):                         # 呼びの入れ子に戻りがあるか(末尾の輪は呼びに入らない)
+    seen = {}
+    def go(i):
+        if i in seen: return seen[i]
+        seen[i] = True
+        r = any(go(j) for _, j in nodes[i]["calls"]); seen[i] = r
+        return r
+    return go(0)
+def _pure_counted(plan, g, st):
+    """--strict: 計算の量(V10)を普通の道と同じに数え、入れ子の深さの上限を越えないうちだけ速い道で走らせる。越えれば捨てて普通の道へ(打ち切りと知らせはそちらが出す)。"""
+    left = depth_limit() - DEPTH[0] - 1
+    cyc = st[3]
+    if cyc is None: cyc = st[3] = _pure_cyclic(plan[0])
+    if left < 300: raise _PureBail()
+    _PWK[0] = 0; _PWK[1] = WORK_LIMIT[0] - WORK[0] + 1            # 入口の 1 回は、普通の道がもう数えている
+    if not cyc: r = plan[1](*g.args)
+    else:
+        rl = sys.getrecursionlimit(); fr = sys._getframe(); d = 0
+        while fr is not None: d += 1; fr = fr.f_back
+        if d + left >= rl: r = plan[1](*g.args)
+        else:
+            sys.setrecursionlimit(d + left)
+            try: r = plan[1](*g.args)
+            finally: sys.setrecursionlimit(rl)
+    if _PWK[0] > _PWK[1]: raise _PureBail()
+    WORK[0] += _PWK[0] - 1
+    return r
 def run_pure(g):
     """g(整数か整数だけの List の実引数が全部そろった)を Python の関数で計算する。対象外・決まらないときは None(呼び側が普通の道で最初から)。
     書き込みは差分表に溜め、最後まで成功したときだけメモリへ反映する(決まらなければ全部捨てて、普通の道が最初から)。"""
@@ -1855,10 +1891,10 @@ def run_pure(g):
     if not plan: return None
     ov = _PURE_OV; ov.clear(); lg = _PURE_LOG; lg.clear(); st = plan[2]
     try:
-        r = _pure_probe(plan, g, st, ov, lg)
+        r = _pure_counted(plan, g, st) if _pcnt() else _pure_probe(plan, g, st, ov, lg)
     except (_PureBail, RecursionError, ArithmeticError, TypeError, IndexError):
         ov.clear(); lg.clear(); st[1] += 1
-        if st[1] > 16 and st[1] > 4 * st[0]: PURE_PLANS[(id(g.body), sig, gw)] = (g.body, False, g.env)      # 外れてばかりの物は諦める
+        if st[1] > 16 and st[1] > 4 * st[0]: PURE_PLANS[(id(g.body), sig, gw, _pchk(), _pcnt())] = (g.body, False, g.env)      # 外れてばかりの物は諦める
         return None
     except BaseException:
         ov.clear(); lg.clear(); raise
@@ -1953,7 +1989,7 @@ def run_loop(g):
     idle = Idle() if FUEL[0] is None else None
     ic = 0
     while True:
-        if STRICT_GATES: work_tick()
+        if STRICT_GATES and ic: work_tick()              # 最初の 1 回は、呼んだ側(run_fixed_)がもう数えている
         ic += 1
         if idle is not None and (STRICT_GATES or ic & 63 == 0) and idle.step(tuple(vals[p] for p in ps)): idle_stop()      # 既定は 16 回に 1 回だけ調べる(同じ状態へ戻る輪は周期があるので、間引いても必ず見つかる。速さの費用を抑える)
         if FUEL[0] is not None:
@@ -2312,12 +2348,16 @@ def run_fixed_(g):
                         v, cur = _lp(g)
                         if v is not None: return v
                         if cur is not None: g = _cp(g, args=cur); kd = _argkind(g.args); break
+                if kd <= 2 and PURE[0] and g is not pg and _pcnt() and FUEL[0] is None:      # --strict は、1 歩ずつの輪(run_loop)より先に速い道をためす
+                    pg = g
+                    v = run_pure(g)
+                    if v is not None: return v
                 if kd == 0 and not tried and len(g.args) == len(g.params):
                     tried = True
                     v, cur = run_loop(g)
                     if v is not None: return v
                     if cur is not None: g = _cp(g, args=cur); kd = _argkind(g.args)        # 輪の途中で整数と決まらなくなった所から、普通の道で続ける
-                if kd <= 2 and PURE[0] and g is not pg and (not STRICT_GATES or DVS[0]) and not INTCHK[0] and FUEL[0] is None and len(g.args) == len(g.params):
+                if kd <= 2 and PURE[0] and g is not pg and FUEL[0] is None and len(g.args) == len(g.params):
                     pg = g
                     v = PAR[0].run_pure(g) if PAR[0] is not None else run_pure(g)
                     if v is not None: return v
@@ -2650,7 +2690,7 @@ def trial_read_body(g, spec):
         _nf = NOFILL[0]; NOFILL[0] = False
         try: ev(g.body, e2)
         finally: NOFILL[0] = _nf
-    except DeepCut: del WARNINGS[nw_:]               # 試しの読みの打ち切りは、走っている行の打ち切りではない
+    except (Cut, WorkLimit): del WARNINGS[nw_:]               # 試しの読みの打ち切りは、走っている行の打ち切りではない
     except Exception: pass
     finally: TRIAL[0] = False; WORK[0] = w_        # 試しの読みの量は、走っている行に数えない
 def bind_destr(spec, a, env):
