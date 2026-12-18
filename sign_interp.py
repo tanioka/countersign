@@ -1478,7 +1478,7 @@ def _pure_build(cl, sig, nodes, index, depth):
     if key in index:
         n2 = nodes[index[key]]
         return index[key], (n2["ret"] if n2["ret"] is not None else n2["hint"])      # 作り終えた関数は本当の答えの型、作りかけ(再帰)は見込み
-    if len(nodes) >= 64 or depth > 30 or not _pure_plain(cl, True) or len(sig) != len(cl.params):
+    if len(nodes) >= 200 or depth > 60 or not _pure_plain(cl, True) or len(sig) != len(cl.params):
         if PURE_DEBUG: PURE_WHY[("build", len(nodes) >= 64, depth > 30, _pure_plain(cl, True))] = PURE_WHY.get(("build", len(nodes) >= 64, depth > 30, _pure_plain(cl, True)), 0) + 1
         return None
     hint = PURE_HINT.get(key, "i")
