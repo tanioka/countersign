@@ -44,7 +44,8 @@ def source(count, every_ms, limit, port):
 def say(*a):
     """画面に出す。SSH が切れて端末が無くなっていても止まらない"""
     try: print(*a, flush=True)
-    except OSError: pass
+    except OSError:                              # 以後の出力は捨てる(残りを終わり際に書こうとして、終了コードが 120 になるのも防ぐ)
+        n = os.open(os.devnull, os.O_WRONLY); os.dup2(n, 1); os.dup2(n, 2); os.close(n)
 
 
 def stopper(sig, frame):                          # SSH が切れた(SIGHUP)・kill(SIGTERM)も、Ctrl+C と同じに片付けて終わる
