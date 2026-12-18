@@ -195,6 +195,19 @@ cpu = KL(asm)
 try: cpu.run("_start", limit=3_000_000)
 except RuntimeError: pass
 check("led_gpio.sn: 実機の道で GPIO17 が 0 → 1 → 0 → 1 と変わる(500 ms ごと)", k.log[:5], [(17, 0), (17, 1), (17, 0), (17, 1), (17, 0)])
+# morse_led.sn: 2026-12-18 に実機で光らなかった(std.sn の式を畳んだ後の片付けが、誰も呼ばない `tick` まで落とし、輪が無くなっていた)。国際規格の表から作った並びと比べる
+CODE = {"S": "...", "O": "---", "H": "....", "E": ".", "L": ".-..", "I": "..", "G": "--.", "N": "-."}
+want = "0000000".join("000".join("0".join("1" if c == "." else "111" for c in CODE[l]) for l in w) for w in "SOS HELLO SIGN".split()) + "0000000"
+k = fake_kernel.Kernel(); cpu = KL(compile_real(open(sample_path.sample("morse_led.sn"), encoding="utf-8").read()))
+try: cpu.run("_start", limit=12_000_000)
+except RuntimeError: pass
+got = "".join(str(v) for _, v in k.log[1:]); n_ = len(want) + 20
+check("morse_led.sn: 実機の道で GPIO17 が SOS HELLO SIGN のモールスになり、頭へ戻る", (k.log[:1], {p_ for p_, _ in k.log}, got[:n_]), ([(17, 0)], {17}, (want * 2)[:n_]))
+# 最上位に式があると輪は付かない。黙らずに知らせる(ソースが自分で tick を呼ぶなら言わない)
+def said(src):
+    d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(p, "w", encoding="utf-8").write(src); open(os.path.join(d, "option.ms"), "w").write("layer : 1\n")
+    r = subprocess.run([sys.executable, "sign.py", "--asm", p, "--target=linux", "--real-dev", "-o", os.path.join(d, "x.s")], capture_output=True, text=True); return r.returncode, "`tick` は呼ばれません" in r.stderr
+check("tick と最上位の式: 呼ばれないことを知らせる", [said("tick : z ? 0\n0x9000000 # 65\n"), said("tick : z ? 0x9000000 # 65\ntick 0\n"), said("tick : z ? 0x9000000 # 65\n")], [(0, True), (0, False), (0, False)])
 # リンク: --elf は --image-base=0x10000000 で作業メモリの外に置く
 if shutil.which("clang") and shutil.which("ld.lld"):
     d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(p, "w").write("0x500000 # 5\n")
