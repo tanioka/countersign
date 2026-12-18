@@ -730,14 +730,16 @@ def _psmod(a, b):
     return r if a >= 0 else -r
 _PURE_BIN = {"+": "+", "-": "-", "*": "*", "/": "_psdiv", "%": "_psmod", "&&": "&", "||": "|", ";;": "^", "<<": "_psshl", ">>": "_psshr"}
 _PURE_OV = {}                                    # 速い道の書き込みの差分表(番地 → 値)。最後まで成功したときだけ MEMORY へ反映し、途中で決まらなければ捨てる
+_PINT2 = (int, Raw)
+_PNUM = (int, Raw, float, Char)
 def _allint(v):
     for x in v:
-        if type(x) is not int: return False
+        if type(x) is not int and type(x) is not Raw: return False
     return True
 def _allgen(v):                                  # 整数・小数・文字だけ(文字が混ざる List の入口の判定)
     for x in v:
         t = type(x)
-        if t is not int and t is not float and t is not Char: return False
+        if t is not int and t is not Raw and t is not float and t is not Char: return False
     return True
 def _allstr(v):                                  # 空でない String だけ(Stringの List の入口の判定)
     for x in v:
@@ -746,7 +748,7 @@ def _allstr(v):                                  # 空でない String だけ(St
 def _allnum(v):                                  # 整数と小数だけ(bool・文字・文字列・入れ子の List は含まない)
     for x in v:
         t = type(x)
-        if t is not int and t is not float: return False
+        if t is not int and t is not Raw and t is not float: return False
     return True
 def _psrd(a):                                    # `@a` を整数として読む(装置・未書き込み・整数でない値は決めずに普通の道へ)
     if BOUNDS[0]: raise _PureBail()               # --check-bounds: 番地の検査は普通の道で
@@ -754,8 +756,34 @@ def _psrd(a):                                    # `@a` を整数として読む
     if v is None:
         if a == UART or device_at(a) is not None: raise _PureBail()
         v = MEMORY.get(a)
-    if type(v) is not int: raise _PureBail()
-    return v
+        if v is None:
+            if DEV_BAND[0] <= a < DEV_BAND[1]: raise _PureBail()
+            v = 0                                  # 普通のメモリの書いていない所は 0(評価器と同じ)
+    t = type(v)
+    if t is Raw: return v
+    if t is not int: raise _PureBail()
+    r = _RAWC.get(v)                               # 読んだ語は種類を持たない数(Raw)。評価器と同じ物を返す(番地や 0r… と並べたときの読みが変わらないように)
+    if r is None:
+        r = Raw.of(v)
+        if type(r) is not Raw: raise _PureBail()
+        if len(_RAWC) > 100000: _RAWC.clear()
+        _RAWC[v] = r
+    return r
+_RAWC = {}
+def _pam(a, k):                                  # 番地 * 数(R62)。負の数は決めずに普通の道へ
+    if k < 0: raise _PureBail()
+    return _pa(a * k)
+def _pash(a, k):
+    if k < 0 or k >= 64: raise _PureBail()
+    return _pa(a << k)
+def _padiv(a, b):                                # 番地 / 番地 は数(R98)。割り切れない・0x0 で割るのは決めずに普通の道へ
+    if b == 0 or a % b: raise _PureBail()
+    q = a // b
+    if q > INT_MAX: raise _PureBail()
+    return q
+def _pamod(a, b):
+    if b == 0: raise _PureBail()
+    return a % b
 def _psrdx(a):                                   # `@a` を整数か(空でない)整数だけの List として読む
     if BOUNDS[0]: raise _PureBail()
     v = _PURE_OV.get(a)
@@ -771,11 +799,20 @@ def _pswr(a, v):                                 # `a # v`: 普通のメモリ�
     if a == UART or BOUNDS[0]: raise _PureBail()
     d = device_at(a)
     if d is None: _PURE_OV[a] = v; return a
-    if type(v) is not int or not getattr(d, "pure_write_ok", False) or not d.pure_write_safe(a - d.base, v): raise _PureBail()
+    if type(v) not in _PINTS or not getattr(d, "pure_write_ok", False) or not d.pure_write_safe(a - d.base, v): raise _PureBail()
     _PURE_LOG.append((d, a - d.base, v))         # 装置が申し出た書き込みだけ(描画装置の命令など)。装置の読みは今までどおり普通の道へ
     return a
+_PINTS = (int, Raw, UInt)
+def _pswrw(a, v):                                # 幅つきの番地(4x… など)へ書く: 値をその幅へ切る。答えは書いた番地
+    if a % a.w or type(v) not in _PINTS: raise _PureBail()
+    _pswr(int(a), int(v) & ((1 << (8 * a.w)) - 1)); return a
+def _psrdw(a):                                   # 幅つきの番地から読む(普通のメモリだけ)
+    if a % a.w: raise _PureBail()
+    r = Raw.of(_psrd(int(a)), a.w)
+    if type(r) is not Raw: raise _PureBail()
+    return r
 def _pswrx(a, v):                                # 値が整数か List かまだ分からない `a # v`
-    if type(a) is not int or (type(v) is not int and type(v) is not float and not (type(v) is list and v)): raise _PureBail()
+    if type(a) is not int and type(a) is not Raw or (type(v) is not int and type(v) is not Raw and type(v) is not float and not (type(v) is list and v)): raise _PureBail()
     return _pswr(a, v)
 def _pswc(a, v):                                 # 行の条件としての `a # v`: 書いて、成り立つ(番地は __ でない)
     _pswr(a, v); return True
@@ -788,38 +825,38 @@ def _psshr(a, b):
     if b < 0 or b > 100000: raise _PureBail()
     return a >> b
 def _ci(x):                                      # 整数と決まっていない値を整数として使う所の検査
-    if type(x) is not int: raise _PureBail()
+    if type(x) is not int and type(x) is not Raw: raise _PureBail()
     return x
 def _cl(x):
     if type(x) is not list: raise _PureBail()
     return x
 def _cd(x):                                      # 整数か小数(単位・List でない)として使う所の検査
     t = type(x)
-    if t is not int and t is not float and t is not Char: raise _PureBail()          # 文字の世界では d は文字も含む(数だけの世界には文字は現れない)
+    if t is not int and t is not Raw and t is not float and t is not Char: raise _PureBail()          # 文字の世界では d は文字も含む(数だけの世界には文字は現れない)
     return x
 def _pga(op, a, b):                              # 文字が混ざりうる世界の算術: 評価器と同じ arith に任せる。答えが __ や数・文字でない物(文字列など)なら普通の道へ
     ta = type(a); tb = type(b)
-    if (ta is int or ta is float) and (tb is int or tb is float):
+    if ((ta is int or ta is Raw) or ta is float) and ((tb is int or tb is Raw) or tb is float):
         _r = a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else None
         if _r is not None:
-            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) is int and (_r > INT_MAX or _r < -INT_MAX): raise _PureBail()
+            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) in _PINT2 and (_r > INT_MAX or _r < -INT_MAX): raise _PureBail()
             return _r
     r = arith(op, a, b); t = type(r)
-    if t is not int and t is not float and t is not Char: raise _PureBail()
+    if t is not int and t is not Raw and t is not float and t is not Char: raise _PureBail()
     return r
 def _pddiv(a, b):                                # `/`(型が整数と決まっていない): 整数どうしは 0 へ丸める割り算、小数が混ざれば普通の割り算。0 で割るのは決めずに普通の道へ
-    if type(a) is int and type(b) is int: return _psdiv(a, b)
+    if type(a) in _PINT2 and type(b) in _PINT2: return _psdiv(a, b)
     if b == 0: raise _PureBail()
     return a / b
 def _pdmod(a, b):                                # `%`
-    if type(a) is int and type(b) is int: return _psmod(a, b)
+    if type(a) in _PINT2 and type(b) in _PINT2: return _psmod(a, b)
     if b == 0: raise _PureBail()
     return a % b
 def _nn(x):                                      # 単位(None)を実引数・材料にしない(単位の実引数は呼び出しを殺す。普通の道に任せる)
     if x is None: raise _PureBail()
     return x
 def _psix(l, k):                                 # `l ' k`(k は 0 以上で範囲内)
-    if type(l) is not list or type(k) is not int or k < 0 or k >= len(l): raise _PureBail()
+    if type(l) is not list or type(k) not in _PINT2 or k < 0 or k >= len(l): raise _PureBail()
     return l[k]
 def _psrest(l, k):                               # `l ' k~`(空になるときは __ なので普通の道へ)
     if type(l) is not list: raise _PureBail()
@@ -830,18 +867,18 @@ def _psnormu(x):
     t = type(x)
     if x is None: return 0
     if t is list: return len(x)
-    if t is int or t is float or t is Char: return 1
+    if (t is int or t is Raw) or t is float or t is Char: return 1
     raise _PureBail()
 def _psnorm(x):                                  # `||x||`: List は長さ、整数・小数は 1
     t = type(x)
     if t is list: return len(x)
-    if t is int or t is float or t is Char: return 1
+    if (t is int or t is Raw) or t is float or t is Char: return 1
     raise _PureBail()
 def _psixs(s, k):                                # `s ' k`(String の k 番目。範囲外・負は決めずに普通の道へ)
-    if type(s) is not str or type(k) is not int or k < 0 or k >= len(s): raise _PureBail()
+    if type(s) is not str or type(k) not in _PINT2 or k < 0 or k >= len(s): raise _PureBail()
     return Char(s[k])
 def _psrests(s, k):                              # `s ' k~`(String の k 番目から後ろ。空になるときは __ なので普通の道へ)
-    if type(s) is not str or type(k) is not int or k < 0: raise _PureBail()
+    if type(s) is not str or type(k) not in _PINT2 or k < 0: raise _PureBail()
     r = s[k:]
     if not r: raise _PureBail()
     return r
@@ -864,7 +901,7 @@ def _psst(st, key, f):                           # `(S ' key~) ' f`: 鍵が無�
     v = st.get(key)
     return None if v is None else v[f]
 def _psixS(l, b, k):                             # Stringの List の位置 b から数えて k 番目(範囲外・負は決めずに普通の道へ)
-    if type(k) is not int or k < 0 or b + k >= len(l): raise _PureBail()
+    if type(k) is not int and type(k) is not Raw or k < 0 or b + k >= len(l): raise _PureBail()
     return l[b + k]
 def _pstxt(*xs):                                 # 文字・String だけの項を 1 本の String に(数が混ざれば普通の道へ)
     for x in xs:
@@ -888,11 +925,11 @@ def _mkc(c):
     r = _CHC[c] = Char(c)
     return r
 def _psixsr(s, b, k):                            # 位置で読む残り(開始 b)の k 番目
-    if type(s) is not str or type(k) is not int or k < 0 or b + k >= len(s): raise _PureBail()
+    if type(s) is not str or type(k) not in _PINT2 or k < 0 or b + k >= len(s): raise _PureBail()
     c = s[b + k]
     return _CHC.get(c) or _mkc(c)
 def _psrestsr(s, b, k):                          # 位置で読む残り(開始 b)の k 番目から後ろ
-    if type(s) is not str or type(k) is not int or k < 0: raise _PureBail()
+    if type(s) is not str or type(k) not in _PINT2 or k < 0: raise _PureBail()
     r = s[b + k:]
     if not r: raise _PureBail()
     return r
@@ -902,11 +939,11 @@ def _pscmps(op, a, b):                           # String(か 1 文字)どうし
     except TypeError: raise _PureBail()
 def _pscmpv(op, a, b):                           # 値としての比べ: 成り立てば左の値(value_spec V6。0・1 の例外なし)、外れれば __(None)
     ta = type(a); tb = type(b)
-    if (ta is Char or tb is Char) and ta in (int, float, Char) and tb in (int, float, Char):
+    if (ta is Char or tb is Char) and ta in _PNUM and tb in _PNUM:
         try: ok = a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
         except TypeError: ok = False
         return (a if ok else None)
-    if (ta is int or ta is float) and (tb is int or tb is float):
+    if ((ta is int or ta is Raw) or ta is float) and ((tb is int or tb is Raw) or tb is float):
         ok = a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
         return (a if ok else None)
     if ta is list and tb is list and op == "==":
@@ -915,10 +952,10 @@ def _pscmpv(op, a, b):                           # 値としての比べ: 成り
 def _pscmp(op, a, b):                            # 型が静的に決まらない比べ。整数どうし・List どうしの = だけ(ほかは普通の道へ)
     ta = type(a); tb = type(b)
     if (ta is str or tb is str) and (ta is str or ta is Char) and (tb is str or tb is Char): return _pscmps(op, a, b)
-    if (ta is Char or tb is Char) and ta in (int, float, Char) and tb in (int, float, Char):
+    if (ta is Char or tb is Char) and ta in _PNUM and tb in _PNUM:
         try: return a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
         except TypeError: return False
-    if (ta is int or ta is float) and (tb is int or tb is float):
+    if ((ta is int or ta is Raw) or ta is float) and ((tb is int or tb is Raw) or tb is float):
         return a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
     if ta is list and tb is list and op == "==":
         return a == b
@@ -948,7 +985,7 @@ def _pxbin(op, a, b):                             # 'X' の足し引き掛け: �
     return _r
 def _pidk(*xs):                                   # 速い道の輪が同じ状態へ戻ったかの鍵(整数などはそのまま、List は長さと同一性。その場で伸ばす List があるので値では比べない)
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
-_PURE_NS = {"_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
+_PURE_NS = {"_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pswrw": _pswrw, "_psrdw": _psrdw, "_pam": _pam, "_pash": _pash, "_padiv": _padiv, "_pamod": _pamod, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
             "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr, "promote_flat": lambda r_: promote_flat(r_)}
 def _pure_plain(f, full=False):                  # 仮引数が名前、または名前だけの括り(残り・既定値・後ろの名前なし)の普通の関数か(full: 実引数が全部そろった入口の関数でもよい。そうでなければ引数の溜まっていない関数だけ)
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and (full or not f.args) and not f.dead and not f.dop): return False
@@ -963,6 +1000,7 @@ def _pure_plain(f, full=False):                  # 仮引数が名前、また�
     return True
 _WIDE = ("d", "M", "x", "y")                   # 小数が混ざりうる型。d 整数か小数 / M 整数か小数だけの List / x 単位でない数か数の List / y x か単位
 def _coerce(code, ty, want):                     # 型 ty の式 code を want(i 整数 / l 整数だけの List / d 整数か小数 / M 数の List / ? 単位でない整数か List / x 単位でない数か数の List)にする。できなければ None
+    if want in ("U", "W") or ty in ("U", "W"): return code if want == ty else None      # 0r… の数(UInt)と幅つきの番地(WInt)も、渡す・返す・書き込むだけ(算術と比べは普通の道)
     if want == "a" or ty == "a": return code if want == ty else None      # Addr の仮引数('a')は 'a' の所にだけ置ける。算術・返り値・他の型へは混ぜない(番地の域の規則を持ち込まないため)
     if want == "i": return code if ty == "i" else ("_ci(%s)" % code if ty in ("?", "u", "d", "x", "y") else None)
     if want == "l": return code if ty == "l" else ("_cl(%s)" % code if ty in ("?", "u") else None)
@@ -974,6 +1012,7 @@ def _coerce(code, ty, want):                     # 型 ty の式 code を want(i
     if want == "Z": return code if ty in ("S", "Z") else None
     if want == "x": return code if ty in ("i", "l", "?", "d", "M", "x") else ("_nn(%s)" % code if ty in ("u", "y") else None)
     return code if ty in ("i", "l", "?") else ("_nn(%s)" % code if ty == "u" else None)
+_PA_BIN = {"+": "+", "-": "-", "&&": "&", "||": "|", ";;": "^"}
 def _pure_expr(n, nd, nodes, index, depth, want=None):
     """(Python の式, 型)。型: 'i' 整数 / 'l' 整数だけの List / '?' 整数か List(単位でない) / 'u' 単位(None)かもしれない。作れなければ None。want='i' なら整数の読みを優先する。"""
     k = n[0]
@@ -988,6 +1027,10 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             if not v: return ("''", "z")                                 # 空の String(結合では無いのと同じ。単位ではない)
             cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "s"); nd["klists"].append(v); return cd
         if type(v) is float: return ("(%r)" % v, "d") if (len(n) == 2 and v - v == 0) else None       # 小数(inf・nan は除く)
+        if type(v) is int and len(n) == 3 and n[2] == "UInt": v = UInt(v)
+        if (type(v) is UInt or type(v) is WInt and not nd["l4"]) and len(n) <= 3:
+            cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "U" if type(v) is UInt else "W"); nd["klists"].append(v); return cd
+        if type(v) is int and len(n) == 3 and n[2] == "Address" and nd["l4"]: return None        # R62: layer 4 のファイルの番地は普通の道が決める
         if type(v) is int and len(n) == 3 and n[2] == "Address":          # 0x… は Address 型の値: 域の中の字面だけ番地('a')として扱う(外は普通の道が __ にする)
             return ("(%d)" % v, "a") if (0 <= v < ADDR_END and v != 0x8000000000000000) else None
         return ("(%d)" % v, "i") if (type(v) is int and len(n) == 2) else None
@@ -1000,14 +1043,20 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             pi, nb = nd["offrest"][nm]
             if nd["sg"][pi] == "s": return (("p%d[o%d:]" % (pi, pi), "s") if nb == 0 else ("(p%d[o%d + %d:] or None)" % (pi, pi, nb), "z"))
             if nd["sg"][pi] == "S": return ("_psrz(p%d, o%d + %d)" % (pi, pi, nb), "Z")
+            if nb == 0 and nd["sg"][pi] in ("l", "M"): return ("p%d[o%d:]" % (pi, pi), nd["sg"][pi])          # 入口で空でないと確かめてある
             return ("(p%d[o%d + %d:] or None)" % (pi, pi, nb), "y" if nd["sg"][pi] in ("M", "x", "y") else "u")
         for fn_, v, cd in nd["free"]:
             if fn_ == nm: return cd
         v = nd["env"].get(nm)
         if type(v) is int: cd = ("(%d)" % v, "i")
+        elif type(v) is Addr and STRICT_GATES and 0 <= v < ADDR_END and v != 0x8000000000000000: cd = ("(%d)" % v, "a")
+        elif type(v) is UInt or type(v) is WInt and STRICT_GATES:
+            cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "U" if type(v) is UInt else "W"); nd["klists"].append(v)
         elif type(v) is float and v - v == 0: cd = ("(%r)" % v, "d")
         elif type(v) is list and v and _allint(v):
             cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "l"); nd["klists"].append(v)
+        elif type(v) in (RowList, WLen) and v and _allint(v):             # 書き並べた List(`[999 0 0]`)
+            cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "l"); nd["klists"].append(list(v))
         elif type(v) is list and v and (_allgen(v) if nd["gw"] else _allnum(v)):
             cd = ("K%d_%d" % (nd["j"], len(nd["klists"])), "M"); nd["klists"].append(v)
         elif type(v) is Char and nd["gw"]:
@@ -1022,21 +1071,26 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
     if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and nd["env"].get("__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
     if k == "input":                             # @番地: 普通のメモリの値を読むだけ(装置・未書き込みは決めずに普通の道へ)
         a = _pure_expr(n[1], nd, nodes, index, depth, "i")
+        if a and a[1] == "W": return ("_psrdw(%s)" % a[0], "i")
         if a and a[1] == "a": a = (a[0], "i")
         a = a and _coerce(a[0], a[1], "i")
         if a is None: return None
-        return ("_psrd(%s)" % a, "i") if want == "i" else ("_psrdx(%s)" % a, "?")
+        return ("_psrd(%s)" % a, "i") if want == "i" or STRICT_GATES else ("_psrdx(%s)" % a, "?")
     if k == "bin" and len(n) == 4 and n[1] == "#":      # 書き込み(左の番地を先に、右の値をあとに評価する)
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
+        if a and a[1] == "W":
+            b = _pure_expr(n[3], nd, nodes, index, depth)
+            return ("_pswrw(%s, %s)" % (a[0], b[0]), "W") if b and b[1] in ("i", "U") else None
+        rt_ = "a" if a and a[1] == "a" and STRICT_GATES else "i"         # 答えは書いた番地(R62: 番地は数と別の種類)
         if a and a[1] == "a": a = (a[0], "i")
         a = a and _coerce(a[0], a[1], "i")
         if a is None: return None
         b = _pure_expr(n[3], nd, nodes, index, depth)
         if b is None: return None
-        if b[1] == "i": return ("_pswr(%s, %s)" % (a, b[0]), "i")
+        if b[1] in ("i", "U"): return ("_pswr(%s, %s)" % (a, b[0]), rt_)
         b = _coerce(b[0], b[1], "x" if b[1] in _WIDE else "?")
         if b is None: return None
-        return ("_pswrx(%s, %s)" % (a, b), "i")
+        return ("_pswrx(%s, %s)" % (a, b), rt_)
     if k == "bin" and len(n) == 4 and n[1] == "'" and n[3][0] == "id" and STRICT_GATES and not (n[2][0] == "bin" and n[2][1] == "'"):      # R26: 裸の名前の鍵は欄の名前(名前の表から引かない)。普通の道へ
         return None
     if k == "bin" and len(n) == 4 and n[1] == "'" and n[2][0] == "id" and n[2][1] in nd["offrest"] and n[2][1] not in nd["vars"] and nd["sg"][nd["offrest"][n[2][1]][0]] == "s":      # String の残りを位置で読む: 切り出さずに添字で引く
@@ -1131,6 +1185,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         a = _pure_expr(n[2], nd, nodes, index, depth); b = _pure_expr(n[3], nd, nodes, index, depth)
         if a is None or b is None or a[1] in ("s", "k") or b[1] in ("s", "k"): return None
         if a[1] not in ("u", "y"): return a if b[1] != "" else None
+        if b[1] in ("a", "X", "U", "W"): return None
         wd = a[1] in _WIDE or b[1] in _WIDE
         nd["tmp"] = nd.get("tmp", 0) + 1; tv = "_w%d" % nd["tmp"]
         return ("(%s if (%s := %s) is not None else %s)" % (tv, tv, a[0], b[0]), ("y" if b[1] in ("u", "y") else "x") if wd else ("u" if b[1] in ("u", "y") else "?"))
@@ -1140,6 +1195,13 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
         b = _pure_expr(n[3], nd, nodes, index, depth, "i")
         if a is None or b is None: return None
+        if a[1] == "a" and STRICT_GATES and not nd["l4"]:                # R62・R98: 番地どうしの + - ビットと %、番地 * 数、番地 << 数 は番地。番地 / 番地 は数。ほかの組と、域の外へ出た答えは普通の道
+            if b[1] == "a":
+                if op in _PA_BIN: return ("_pa(%s %s %s)" % (a[0], _PA_BIN[op], b[0]), "a")
+                if op == "/": return ("_padiv(%s, %s)" % (a[0], b[0]), "i")
+                if op == "%": return ("_pamod(%s, %s)" % (a[0], b[0]), "a")
+            elif b[1] == "i" and op in ("*", "<<"): return ("%s(%s, %s)" % ("_pam" if op == "*" else "_pash", a[0], b[0]), "a")
+            return None
         if a[1] in ("a", "X") or b[1] in ("a", "X"): return None      # R62・R98: 番地の算術は域の規則(番地と数の混ぜは `!_`、layer 4 は番地の算術を持たない、答えの種類)を普通の道が持つ
         if "X" in (a[1], b[1]):                                          # 番地か整数か実行時に決まる値との足し引き掛け: 実行時に型で域を選ぶ(結果もまた X)
             if op not in ("+", "-", "*") or a[1] not in ("i", "a", "X") or b[1] not in ("i", "a", "X"): return None
@@ -1173,15 +1235,21 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         if isinstance(f, Closure):                                      # 関数の呼び出し
             if not _pure_plain(f) or len(f.params) != len(items) - 1: return None
             args = []
-            for a in items[1:]:
-                x = _pure_expr(a, nd, nodes, index, depth)
+            up_ = set()                                                  # `(~xs)` で丸ごと渡した口
+            for k_, a in enumerate(items[1:]):
+                a1_ = _strip_blk(a)
+                if a1_[0] == "lift" and SPREAD_ARGS[0] and (f.params[k_][0] == "name" or k_ < len(f.params) - 1):      # `[xs]` が撒かれて、口には xs そのものが入る
+                    x = _pure_expr(a1_[1], nd, nodes, index, depth)
+                    if x is None or x[1] not in ("l", "i"): return None
+                    up_.add(k_)
+                else: x = _pure_expr(a, nd, nodes, index, depth)
                 if x is None: return None
                 args.append(x)
             if SPREAD_ARGS[0]:                                            # 器が裸の口(と最後でない括りの口)に来れば、口へ撒いて余りを積む(spread_ok。速い道はこれを持たない)
                 for k_, (sp_, (_, t_)) in enumerate(zip(f.params, args)):
-                    if t_ in ("l", "M", "s", "z", "S", "Z", "?", "x", "y") and (sp_[0] == "name" or k_ < len(f.params) - 1): return None
+                    if k_ not in up_ and t_ in ("l", "M", "s", "z", "S", "Z", "?", "x", "y") and (sp_[0] == "name" or k_ < len(f.params) - 1): return None
             def _do_call(args):                                          # 実引数(コード, 型)の並びから呼びを作る((コード, 答えの型) か None)
-                sig = "".join(t if t in ("i", "l", "d", "M", "s", "S", "a") else "s" if t == "z" else "S" if t == "Z" else "x" if t in ("x", "y") else "?" for _, t in args)
+                sig = "".join(t if t in ("i", "l", "d", "M", "s", "S", "a", "U", "W") else "s" if t == "z" else "S" if t == "Z" else "x" if t in ("x", "y") else "?" for _, t in args)
                 call = _pure_build(f, sig, nodes, index, depth + 1)
                 if call is None: return None
                 j, ret = call
@@ -1326,6 +1394,7 @@ def _pure_cond(c, nd, nodes, index, depth):
         op = c[2][0]
         a = _pure_expr(c[1][0], nd, nodes, index, depth); b = _pure_expr(c[1][1], nd, nodes, index, depth)
         if a is None or b is None: return None
+        if STRICT_GATES and (a[1] in ("a", "X") or b[1] in ("a", "X")) and (a[1] != b[1] or a[1] == "X" or nd["l4"]): return None      # R62: 番地は番地とだけ比べる(数との混ぜは `!_`)
         if a[1] == "a": a = (a[0], "i")                              # 番地の比べは整数の大小(域の規則は算術だけ)
         if b[1] == "a": b = (b[0], "i")
         if a[1] == "X": a = ("_pxi(%s)" % a[0], "i")                 # 番地か整数か実行時に決まる値: 数として比べる(__ なら普通の道へ)
@@ -1400,6 +1469,9 @@ PURE_WIDEN = {}                                  # 関数(本体・環境・型)
 _WID = {"i": "d", "l": "M", "?": "x", "s": "M"}      # s は `acc~ …` で足される String の仮引数(Char の List に直して持つ。_psexp)
 class _Rebuild(Exception): pass
 class _NeedGW(Exception): pass                   # 外の String・String の字面を読む計画は、文字の世界で作り直す
+def _pure_l4(cl):                                # 本体を書いたファイルが layer 4 か(番地の算術と順序を持たない。R62)
+    p = body_pos(cl.body) if STRICT_GATES else None
+    return bool(p) and file_layer(p[0]) == 4
 def _pure_build(cl, sig, nodes, index, depth):
     """cl を型 sig(各引数 'i' 整数 / 'l' List / '?')で Python の関数にする。(番号, 答えの型) か、作れなければ None"""
     key = (id(cl.body), id(cl.env), sig)
@@ -1416,14 +1488,14 @@ def _pure_build(cl, sig, nodes, index, depth):
     dconv = {i for i, sp in enumerate(cl.params) if sp[0] == "destr" and sg[i] == "i"}      # 括りの仮引数に整数が渡される(1 要素の器 ≅ スカラー): 関数の先頭で [x] にして List として読む
     if dconv: sg = "".join("l" if i in dconv else c for i, c in enumerate(sg))
     conv = {i for i, c in enumerate(sig) if c == "s" and sg[i] == "M"}       # String で渡され、輪の中で `acc~ …` で足されて Char の List になる仮引数
-    nd = {"cl": cl, "body": cl.body, "env": cl.env, "sig": sig, "sg": sg, "gw": _GW[0], "vars": {}, "offrest": {}, "free": [], "klists": [], "calls": [], "ncalls": 0, "xcalls": 0, "src": None, "j": j, "hint": hint, "key": key, "ret": None}
+    nd = {"cl": cl, "body": cl.body, "env": cl.env, "sig": sig, "sg": sg, "gw": _GW[0], "vars": {}, "offrest": {}, "free": [], "klists": [], "calls": [], "ncalls": 0, "xcalls": 0, "src": None, "j": j, "hint": hint, "key": key, "ret": None, "l4": _pure_l4(cl)}
     nodes.append(nd); index[key] = j
     pro = []                                     # 括りの仮引数を、名前ごとの変数にほどく
     offs = set()                                 # 残りを位置で読む括りの仮引数の番号
     for i, sp in enumerate(cl.params):
         if sp[0] == "name": nd["vars"][sp[1]] = ("p%d" % i, sg[i])
         else:
-            if sg[i] in ("i", "d"): return None
+            if sg[i] in ("i", "d", "U", "W"): return None
             if sg[i] == "a":                                          # 番地は 1 要素の器と同じ: `[x]` の x が番地そのもの(名前が 1 つだけの括りに限る)
                 if len(sp[1]) != 1 or sp[2]: return None
                 nd["vars"][sp[1][0]] = ("p%d" % i, "a"); continue
@@ -1467,6 +1539,10 @@ def _pure_build(cl, sig, nodes, index, depth):
             stmts = []; later = []
             for i, a in enumerate(t):
                 c = _strip_blk(a); nm = cl.params[i][1] if cl.params[i][0] == "name" else None
+                if SPREAD_ARGS[0] and sg[i] not in ("i", "d", "a", "U", "W") and (nm or i < len(t) - 1):      # 器は裸の口へ撒かれる(spread_ok)。丸ごと入るのは `(~xs)` だけ
+                    if c[0] != "lift": return None
+                    a = c[1]; c = _strip_blk(a)
+                    if c[0] != "id": return None
                 if cl.params[i][0] == "destr" and sg[i] in ("i", "d"): return None
                 if cl.params[i][0] == "destr" and sg[i] == "a":          # 番地を括りに渡し直す輪: 仮引数は番地そのもの(上の `[x]` の読み)
                     x = _pure_expr(a, nd, nodes, index, depth)
@@ -1592,7 +1668,10 @@ def _pure_build(cl, sig, nodes, index, depth):
     lines[0:0] = (["    _ic = 0; _sv = None; _nl = False"] if loop else []) + ["    p%d = [p%d]" % (i, i) for i in sorted(dconv)] + ["    _o%d = False" % i for i in sorted(owned)] + ["    o%d = 0" % i for i in sorted(offs) if sg[i] != "S"] + ["    _ch%d = False\n    p%d = _psexp(p%d)" % (i, i, i) for i in sorted(conv)]
     if len(nd["free"]) > 10: return None
     ts = set(rtypes)
-    if "a" in ts or "X" in ts:
+    if "U" in ts or "W" in ts:
+        if len(ts) != 1 or implicit_unit: return None
+        ret = rtypes[0]
+    elif "a" in ts or "X" in ts:
         if not ts <= {"a", "i", "X"}: return None                # 番地・整数・(番地か整数か __ の関数の呼び)以外が混ざる物は普通の道
         ret = "a" if (ts == {"a"} and not implicit_unit) else "X"      # X: 番地か整数か __ のどれかを実行時に返す。式の中には置けず(_coerce が断る)、答えの行にだけ置ける
         lines = [l.replace("_MKA_(", "mk_addr(" if ret == "X" else "(") for l in lines]
@@ -1679,6 +1758,8 @@ def _pure_memo(nodes, ns):
 def _memo_wrap(f):
     cache = {}
     def w(*a):
+        for x in a:
+            if type(x) is not int: return f(*a)                   # 番地から読んだ語(Raw)は、同じ数でも答えの種類が違いうる
         try: return cache[a]
         except KeyError: pass
         r = f(*a)
@@ -1691,8 +1772,8 @@ def _pure_valid(nodes):
         env = nd["env"]
         for nm, v, _ in nd["free"]:
             x = env.get(nm)
-            if type(v) is int:
-                if type(x) is not int or x != v: return False
+            if type(v) is int or type(v) is Addr or type(v) is UInt or type(v) is WInt:
+                if type(x) is not type(v) or x != v or type(v) is WInt and x.w != v.w: return False
             elif type(v) is float:
                 if type(x) is not float or repr(x) != repr(v): return False
             elif type(v) is Char:
@@ -1739,14 +1820,16 @@ def run_pure(g):
     sig = ""; gw = False
     for a in g.args:
         t = type(a)
-        if t is int: sig += "i"
+        if t is int or t is Raw: sig += "i"
         elif t is Addr: sig += "a"
+        elif t is UInt: sig += "U"
+        elif t is WInt and STRICT_GATES: sig += "W"
         elif t is float:
             if a - a != 0: return None                # inf・nan は普通の道へ
             sig += "d"
         elif t is Char: sig += "d"; gw = True
         elif t is str and a: sig += "s"; gw = True
-        elif t is list and a:
+        elif (t is list or t is RowList or t is WLen) and a:
             if _allint(a): sig += "l"
             elif _allnum(a): sig += "M"
             elif _allgen(a): sig += "M"; gw = True
@@ -1765,6 +1848,7 @@ def run_pure(g):
     except BaseException:
         ov.clear(); lg.clear(); raise
     st[0] += 1
+    if ov or lg: EFFECTS[0] += 1                  # 書いたので、同じ実引数の輪でも同じ状態へ戻ったとは言えない。門で断られても前からの読みでやり直さない
     if plan[0][0]["ret"] == "a" and r is not None: r = mk_addr(r)          # 番地を返す関数: 答えは Addr(域は _pa が見ている)
     if ov: MEMORY.update(ov); ov.clear()
     if lg:
