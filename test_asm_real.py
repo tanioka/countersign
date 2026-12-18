@@ -146,7 +146,7 @@ check("UART: 書いた文字が標準出力へ出る(最後に結果の 10 進�
 k = fake_kernel.Kernel(stdin=b"A"); out = run_real("U : 0x9000000\n@U\n", k)
 check("UART: 標準入力から 1 バイト読む", out.strip(), "65")
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\n@U\n", k)
-check("UART: 入力の終わりは __", out.strip(), "-9223372036854775808")          # コンパイラは、読んだ語をそのまま持つ(既知の違い: README.md「既知の違い」)
+check("UART: 入力の終わりは __", out.strip(), "__")
 k = fake_kernel.Kernel(); out = run_real("U : 4x09000000\nch : 0u3042\nseq2 (U # ch) (U # 0u000A)\n", k, "utf32")
 check("UART(utf32): 幅 4 の書き込みは UTF-8 で出る", out.startswith("あ\n"), True)
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n", k)
@@ -208,6 +208,22 @@ def said(src):
     d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(p, "w", encoding="utf-8").write(src); open(os.path.join(d, "option.ms"), "w").write("layer : 1\n")
     r = subprocess.run([sys.executable, "sign.py", "--asm", p, "--target=linux", "--real-dev", "-o", os.path.join(d, "x.s")], capture_output=True, text=True); return r.returncode, "`tick` は呼ばれません" in r.stderr
 check("tick と最上位の式: 呼ばれないことを知らせる", [said("tick : z ? 0\n0x9000000 # 65\n"), said("tick : z ? 0x9000000 # 65\ntick 0\n"), said("tick : z ? 0x9000000 # 65\n")], [(0, True), (0, False), (0, False)])
+# 標準入力の終わりは `!_`(処理系と同じ)。読んだ語を使うどの形でも。2026-12-19 まで、println_int の行が黙って消えたり、足し算が大きな負の数になったりしていた
+if shutil.which("clang") and shutil.which("ld.lld") and shutil.which("qemu-aarch64"):
+    EOFS = {"`|` の左": "println_int ((@0x9000000) | 888)\nprintln_int ((@0x9000000) | 888)\n", "関数の答え": "U : 0x9000000\nrd : z ? @U\nprintln_int ((rd 0) | 777)\nprintln_int ((rd 0) | 777)\nprintln_int (rd 0)\n",
+            "実引数": "U : 0x9000000\ncp : c n ?\n\tc >= 0 : cp (@U) (n + c)\n\tn\n\nprintln_int (cp (@U) 0)\n", "幅つきの番地": "U : 1x09000000\nV : 4x09000000\nprintln_int ((@U) | 4)\nprintln_int ((@V) | 4)\n",
+            "比べと算術": "U : 0x9000000\nlp : n ?\n\t(@U) >= 0 : lp (n + 1)\n\tn\n\nprintln_int (lp 0)\nprintln_int (1 + (@U))\nprintln_int (3 | (@U))\n", "書き込みの値": "U : 0x9000000\nwr : z ?\n\t(0x500000 # (@U)) : 1\n\t2\n\nprintln_int (wr 0)\nprintln_int (wr 0)\nprintln_int @0x500000\n"}
+    env_ = {**os.environ, "SIGN_SHOW_LAST": "0"}
+    d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(os.path.join(d, "option.ms"), "w").write("layer : 1\n")
+    for nm, s_ in EOFS.items():
+        for m in ([], ["--strict"]):
+            for inp in (b"", b"A", b"\x00\xff"):
+                open(p, "w", encoding="utf-8").write("`std.sn`@~\n" + s_ + "println_int 5\n"); i_ = subprocess.run([sys.executable, "sign.py", *m, p], input=inp, capture_output=True, env=env_).stdout
+                if inp == b"": c_ = subprocess.run([sys.executable, "sign.py", "--asm", *m, p, "--target=linux", "--real-dev", "--elf=" + os.path.join(d, "x")], capture_output=True, text=True, env=env_)
+                o_ = subprocess.run(["qemu-aarch64", os.path.join(d, "x")], input=inp, capture_output=True, timeout=60).stdout if c_.returncode == 0 else c_.stderr[-200:]
+                check("標準入力の終わり: %s %s 入力 %r" % (nm, " ".join(m), inp), o_, i_)
+    open(p, "w", encoding="utf-8").write("rd : p ? @p\nrd 0x9000000\n"); r = subprocess.run([sys.executable, "sign.py", "--asm", p, "--target=linux", "--real-dev", "-o", os.path.join(d, "x.s")], capture_output=True, text=True)
+    check("標準入力の番地を関数へ渡して読む形は知らせる", "標準入力の番地" in r.stderr, True)
 # リンク: --elf は --image-base=0x10000000 で作業メモリの外に置く
 if shutil.which("clang") and shutil.which("ld.lld"):
     d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(p, "w").write("0x500000 # 5\n")
