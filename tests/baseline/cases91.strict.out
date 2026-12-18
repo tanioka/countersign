@@ -1,5 +1,5 @@
 s83a1: strict=3            default=3            sasm=3             
-s83a2: strict=1            default=1            sasm=1             
+s83a2: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
 s83a3: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 s83a4: strict=[4]          default=[4]          sasm=[4]           
 s83a5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
@@ -9,10 +9,10 @@ s83a8: strict=!_           default=!_           sasm=!_
 s83a9: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
 s83a10: strict=[1, 3]       default=[1, 3]       sasm=[1, 3]        
 s83a11: strict=[6]          default=[6]          sasm=[6]           
-s83a12: strict=!_           default=!_           sasm=!_            
+s83a12: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=!_           sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
 s83a15: strict=3            default=3            sasm=3             
 s83a16: strict=9            default=9            sasm=9             
-s83a17: strict=7            default=7            sasm=7             
+s83a17: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=7            sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
 s83a18: strict=[4]          default=[4]          sasm=[4]           
 s83a19: strict=!_           default=!_           sasm=!_            
 s83a20: strict=[5]          default=[5]          sasm=[5]           
@@ -22,15 +22,15 @@ s83a23: strict=!_           default=!_           sasm=!_
 s83a24: strict=!_           default=!_           sasm=!_            
 s83a25: strict=!_           default=!_           sasm=!_            
 s83a26: strict=!_           default=!_           sasm=!_            
-s83a28: strict=!_           default=!_           sasm=!_            
-s83a29: strict=1            default=1            sasm=1             
-s83a30: strict=4            default=4            sasm=4             
+s83a28: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
+s83a29: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
+s83a30: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=4            sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
 s83p1: strict=[4611686018427387904, 2] default=[4611686018427387904, 2] sasm=[4611686018427387904, 2]
 s83p2: strict=4611686018427387904 default=!_           sasm=4611686018427387904
 s83p3: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p4: strict=4611686018427387904 default=9223372036854775808 sasm=4611686018427387904
 s83p5: strict=!_           default=4611686018427387904 sasm=!_            
-s83p6: strict=!_           default=9223372036854775808 sasm=!_            
+s83p6: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた sasm=ASMERR t.sn: 出せません: G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、  (両方断る)
 s83p7: strict=[3, 4611686018427387904] default=[9223372036854775808, 4611686018427387904] sasm=[3, 4611686018427387904]
 s83p8: strict=[4611686018427387907] default=[9223372036854775811, 4611686018427387907] sasm=[4611686018427387907]
 s83p9: strict=4611686018427387904 default=13835058055282163712 sasm=4611686018427387904
