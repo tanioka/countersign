@@ -287,6 +287,7 @@ f 2 3
 | `name-cycle` | 知らせ | 値の定義が、自分の値を求める途中でまた引かれた(P2) | 出る |
 | `resource-depth` | 知らせ | 入れ子が深すぎるので、行を打ち切った(V10) | 出る |
 | `import-not-found` | 知らせ | 取り込むファイルが見つからない | 出る |
+| `definition-end-blank-line` | 知らせ | 字下げで終わる定義の後に空行が無い。空行があるものとして読んだ(`--strict` では断り) | 出る |
 
 ### `name-undefined`
 
@@ -431,6 +432,21 @@ f 1
 
 言われたとおり、`f 1` の前に空行を 1 行入れます。
 
+この断りだけは、既定のモードでは知らせになります。空行があるものとして読むので、答えは空行を入れたときと同じです【実装】。
+
+<!-- 例 (既定) 知らせ definition-end-blank-line -->
+```
+f : a ?
+	a > 0 : 1
+	0
+f 1
+```
+
+<!-- 文面 -->
+```
+知らせ: definition-end-blank-line: 定義(`f : a ?`)の後の、この行(`f 1`)の前に空行がありません。空行があるものとして読みました。… [4 行目]
+```
+
 ### 手で書いた `!_`(`void-written`)と空の器(`empty-written`)
 
 <!-- 例 (--strict) 断り void-written -->
@@ -543,7 +559,8 @@ strict-name-duplicate
 | `字句エラー` / `unclosed-string` | `エラー:` | 既定 / `--strict` | 3 |
 | `body-bare-row-between`、`block-after-value`、`infix-missing-operand` | `エラー:` | 両方 | 3 |
 | `interpret-not-yet` | `エラー:` | 両方 | 2 |
-| `definition-end-blank-line`、`void-written`、`empty-written` | `エラー:` | `--strict` のみ | 5 |
+| `definition-end-blank-line` | 既定は `知らせ:`、`--strict` は `エラー:` | 両方 | 5 |
+| `void-written`、`empty-written` | `エラー:` | `--strict` のみ | 5 |
 | `name-duplicate`(仮引数どうし) | `エラー:` | `--strict` のみ | 5 |
 | `name-duplicate`(ファイルの定義どうし)、`name-cycle` | `知らせ:` | 両方 | 4 |
 | `import-not-found` | `知らせ:` | 両方 | 4 |

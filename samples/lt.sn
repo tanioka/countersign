@@ -46,6 +46,7 @@ step : i ?
 coin : r ?
 	r < DENSITY : 1
 	0
+
 seed : i ?
 	i >= N : 0
 	(arr_set A i (coin (rand_int 100))) : seed (i + 1)
@@ -55,6 +56,7 @@ cell : i ? seq8 (color # LIVE) (px # (CELL * (i % W))) (py # (CELL * (i / W))) (
 paint : i a ?
 	a = 1 : cell i
 	0
+
 draw : i ?
 	i >= N : 0
 	(paint i (arr_get A i)) : draw (i + 1)
@@ -65,15 +67,19 @@ draw : i ?
 clr : i ?
 	i >= N : 0
 	(arr_set A i 0) : clr (i + 1)
+
 put1 : x y ? arr_set A ((y * W) + x) 1
 glider : z ? seq6 (clr 0) (put1 1 0) (put1 2 1) (put1 0 2) (put1 1 2) (put1 2 2)
 gen : k ?
 	k < 1 : 0
 	(seq2 (step 0) (arr_copy A B N)) : gen (k - 1)
+
 row : y x ?
 	x >= 8 : newline 0
 	(seq2 (print_int (at x y)) 0) : row y (x + 1)
+
 rows : y ?
 	y >= 6 : 0
 	(row y 0) : rows (y + 1)
+
 seq4 (glider 0) (gen 4) (rows 0) 0

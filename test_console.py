@@ -120,9 +120,10 @@ cnt : z ? seq2 (C # ((@C) + 1)) 0
 on_key : code ?
 	code = 113 : 0 - 1
 	seq3 (A # ((@A) + 1)) (L # code) 0
+
 on_keyup : code ? B # ((@B) + 1)
-on_click : x y b ? seq3 (L + 4 # x) (L + 8 # y) (L + 12 # b)
-on_mouse : x y ? L + 16 # (x * 1000 + y)
+on_click : x y b ? seq3 (L + 0x4 # x) (L + 0x8 # y) (L + 0xC # b)
+on_mouse : x y ? L + 0x10 # (x * 1000 + y)
 init : z ? seq3 (A # 0) (B # 0) (C # 0)
 tick : z ? cnt 0
 """
@@ -195,10 +196,11 @@ every : tm + 0x10
 cancel : tm + 0x14
 seq2 : a b ? b
 seq3 : a b c ? c
-log : i ? seq2 ((0x3200 + ((@0x3200) * 4) + 4) # i) ((0x3200) # ((@0x3200) + 1))
+log : i ? seq2 ((0x3200 + (0x4 * (@0x3200)) + 0x4) # i) ((0x3200) # ((@0x3200) + 1))
 stop : id ?
 	id = 9 : 0 - 1
 	0
+
 on_timer : id ? seq2 (log id) (stop id)
 init : z ? seq3 (0x3200 # 0) ((id_ # 1) | 0) ((after # 50) | 0)
 tick : z ? 0

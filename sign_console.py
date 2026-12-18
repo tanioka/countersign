@@ -83,7 +83,7 @@ class Console:
     def reading(self, src):
         """値の読みを決める。既定のモードは sign.py(sign_interp.run_default)と同じ: --strict の読む段が通る源は --strict の値の読み、断る源は前からの既定の読み"""
         if self.strict: return
-        n = len(si.IMPORT_STACK); ok, _ = si.strict_read(src, self.path); del si.IMPORT_STACK[n:]
+        n = len(si.IMPORT_STACK); ok, _ = si.strict_read(src, self.path, lenient=True); del si.IMPORT_STACK[n:]
         si.WARNINGS.clear(); si.WARN_LINES.clear()
         si.STRICT_GATES = si.DVS[0] = ok
 

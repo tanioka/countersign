@@ -116,7 +116,7 @@ def run_async(body, port):                                    # 動かしたま�
 
 # --- 規格の例(MQTT 3.1.1)で、残りの長さの符号化 ---
 for n, want in ((0, [0]), (127, [127]), (128, [128, 1]), (16383, [255, 127]), (16384, [128, 128, 1]), (2097151, [255, 255, 127])):
-    out, err = sign(f"main : z ? seq2 (mq_rl MQ_OUT 0 {n}) (mq_dump {len(want)})\nmq_dump : k ?\n\tk < 1 : 0\n\tseq2 (mq_dump (k - 1)) (println_int (@(MQ_OUT + ((k - 1) * 4))))\nmain 0", 1)
+    out, err = sign(f"main : z ? seq2 (mq_rl MQ_OUT 0 {n}) (mq_dump {len(want)})\nmq_dump : k ?\n\tk < 1 : 0\n\tseq2 (mq_dump (k - 1)) (println_int (@(MQ_OUT + (0x4 * (k - 1)))))\n\nmain 0", 1)
     check(f"残りの長さ {n} の符号化(規格の例)", [int(x) for x in out if x.lstrip('-').isdigit()][:len(want)], want)
 
 # --- つなぐ ---

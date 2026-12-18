@@ -27,7 +27,7 @@ sp26: strict=-12          default=-12          sasm=-12
 sp27: strict=7.0          default=7.0          sasm=7.0           
 sp28: strict=-4.0         default=-4.0         sasm=-4.0          
 sp29: strict=9            default=9            sasm=9             
-sp30: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=[9, 4, 1]    sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
+sp30: strict=9            default=9            sasm=ASMERR t.sn: 出せません: g は引数 1 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
 sp31: strict=12           default=12           sasm=12            
 sp32: strict=6            default=6            sasm=6             
 sp33: strict=24           default=24           sasm=24            
