@@ -379,7 +379,7 @@ class PE:
         start = S.FUEL[0]
         try:
             r = S.ev(n, self.scratch)
-        except (Exception, S.OutOfFuel):
+        except (Exception, S.OutOfFuel, S.Cut):          # 打ち切り(V10)も、実行の時に任せて元のまま残す
             r = None
         finally:
             used = start - (S.FUEL[0] if S.FUEL[0] is not None else 0)

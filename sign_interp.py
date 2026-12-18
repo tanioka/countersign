@@ -5166,9 +5166,9 @@ def _ev_seq_tail(items, env, pre, vals, marks, holes, has_in):
         if len(us_) >= 2 and max(us_) > arity(vals[0]) - len(vals[0].args):
             # alpha1 R46・R34: 書いた `_` が 2 つ以上あって、どれかが頭の口の外にある並び(`inc 5 _ 6 _`・`add 1 _ _`・`inc _ _`)は、
             # 穴と読むか恒等射と読むかが割れるので断る(alpha1 も断る)。口の中だけの穴(`add _ _`)は R34 の穴の関数
-            ou_ = [i for i in us_ if i > arity(vals[0]) - len(vals[0].args)]                                      # 口の外の `_` が隣り合えば G7(閉じた後ろの恒等射は1つだけ)、離れていれば G13(R89。`add _ 1 _`)
-            if not any(b - a == 1 for a, b in zip(ou_, ou_[1:])): raise Gate("G13: 前から n 個の外に穴があります(`add _ 1 _`・`inc 5 _ 6 _`・`add 1 _ _`。書いた `_` が2つ以上ある並びの、頭の関数の口の外の `_` は、穴とも恒等射とも決まりません。R89・R46)")
-            raise Gate("G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・`add 1 _ _`)。口の外の `_` を恒等射と読むのは、`_` が1つだけの並びです(R46)")
+            n_ = arity(vals[0]) - len(vals[0].args)                                      # R89: 前から n 個に穴があって外にも `_` があれば G13。前から n 個が閉じていて外の `_` が2つなら G7(R69・R46)
+            if min(us_) <= n_: raise Gate("G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・`add 1 _ _`・`inc _ _`)。外の `_` を恒等射と読むのは、前から n 個が閉じている並びです(R89)")
+            raise Gate("G7: 閉じた頭の後ろに、書いた `_` が2つ以上あります(`inc 5 _ 6 _`)。口の外の `_` を恒等射と読むのは、`_` が1つだけの並びです(R69・R46)")
     if STRICT_GATES and len(items) >= 2:
         _u = unit_law(items, vals, env)                                  # R138: 値の口の書いた `_`・`[]` は単位律で消える(穴は `!_` だけ)
         if _u is not None:

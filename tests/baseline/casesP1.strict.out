@@ -1417,12 +1417,12 @@ ov7: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]
 ov8: strict=27           default=27           sasm=27            
 ov9: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=[2, 2, 15, 27]
 ov10: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=5               <<<
-ov11: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: g: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら  (両方断る)
-ov12: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
-ov13: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
-ov14: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
-ov15: strict=4            default=4            sasm=4             
-ov16: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+ov11: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: g: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら  (両方断る)
+ov12: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: G19: 撒いた並び x~ を受ける f3 の残りの口が1つか2つに決まりません(R51)。要  (両方断る)
+ov13: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: G19: 撒いた並び x~ を受ける f3 の残りの口が1つか2つに決まりません(R51)。要  (両方断る)
+ov14: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: G19: 撒いた並び x~ を受ける f3 の残りの口が1つか2つに決まりません(R51)。要  (両方断る)
+ov15: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: G19: 撒いた並び x~ を受ける f3 の残りの口が1つか2つに決まりません(R51)。要  (両方断る)
+ov16: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: G19: 撒いた並び x~ を受ける f3 の残りの口が1つか2つに決まりません(R51)。要  (両方断る)
 or1: strict=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] default=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] sasm=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
 or2: strict=[1, 4, 7, 10, 13, 16, 19] default=[1, 4, 7, 10, 13, 16, 19] sasm=[1, 4, 7, 10, 13, 16, 19]
 or3: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
@@ -2059,20 +2059,20 @@ hz03: strict=7            default=7            sasm=7
 hz04: strict=-1           default=-1           sasm=-1            
 hz05: strict=7            default=7            sasm=7             
 hz06: strict=[7, 6]       default=[7, 6]       sasm=[7, 6]        
-hz07: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=6            sasm=6               <<<
+hz07: strict=ERR G7: 閉じた頭の後ろに、書いた `_` が2つ以上あります(`inc 5 _ 6 _`)。口の外の default=6            sasm=6               <<<
 hz08: strict=ERR G7: 関数や撒く項が混ざった並びの _ / !_ は読みが決まりません   → 修正案: 関数を名 default=ERR G5: 書いた _ の読みが決まらない位置   → 修正案: `_` を外すか、関数に名前を付けて引 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 hz09: strict=6            default=6            sasm=6             
 hz10: strict=6            default=6            sasm=6             
 hz11: strict=6            default=6            sasm=6             
 hz12: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
 hz13: strict=[6, 3]       default=[6, 3]       sasm=[6, 3]        
-hz14: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=[3, 3]       sasm=ASMERR t.sn: 出せません: add は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
-hz15: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=[6, 6]       sasm=ASMERR t.sn: 出せません: inc は引数 1 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
-hz16: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=!_              <<<
+hz14: strict=ERR G7: 閉じた頭の後ろに、書いた `_` が2つ以上あります(`inc 5 _ 6 _`)。口の外の default=[3, 3]       sasm=ASMERR t.sn: 出せません: add は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
+hz15: strict=ERR G7: 閉じた頭の後ろに、書いた `_` が2つ以上あります(`inc 5 _ 6 _`)。口の外の default=[6, 6]       sasm=ASMERR t.sn: 出せません: inc は引数 1 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せませ  (両方断る)
+hz16: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=!_              <<<
 hz17: strict=3            default=3            sasm=3             
 hz18: strict=6            default=6            sasm=6             
-hz19: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=!_              <<<
-hz20: strict=ERR G7: 書いた `_` が2つ以上あり、頭の関数の口の外にもあります(`inc 5 _ 6 _`・` default=<fn/1>       sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
+hz19: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=!_              <<<
+hz20: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 hz21: strict=12           default=12           sasm=12            
 hz22: strict=14           default=14           sasm=14            
 hz23: strict=9            default=9            sasm=9             
