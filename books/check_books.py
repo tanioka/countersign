@@ -74,7 +74,7 @@ def words(arg):
     for k, v in zip(ps[1::2], ps[2::2]): w[k] = v.strip()
     return w, only, ps[0].strip()
 
-def run_here(c, pre=""): return re.sub(r"python3 (?:\.\./)?((?:sign\w*|a64emu)\.py)", lambda k: pre + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
+def run_here(c, pre=""): return re.sub(r"python3 (?:\.\./)?((?:sign\w*|a64emu|tools/thermometer)\.py)", lambda k: pre + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
 
 def trim(s): return "\n".join(l.rstrip() for l in s.rstrip().split("\n"))
 

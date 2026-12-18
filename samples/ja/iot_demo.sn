@@ -73,22 +73,24 @@ wait2 : until left ?
 
 wait3 : until r ?
 	r < 0 : r
-	(on_msg r) : wait until
+	wait4 until (on_msg r)
+
+wait4 : until x ? wait until
 
 `==================== 測って送る ====================`
+`輪(step → step2 → step3 → next → next2 → step、wait → … → wait)は、どれも最後の呼びでつなぐ。積みが深くならないので、止まるまで(CYCLES : 0)何日でも回せる`
 publish_all : z ? seq3 (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/temp`) (aht25_temp 0) 0 1) (mqtt_publish_int (@(ST + 0x18)) (~`sign/iot/hum`) (aht25_hum 0) 0 1) 0
 
 step : i ?
 	(CYCLES > 0) & (i >= CYCLES) : 0
 	step2 i (aht25_measure 0)
 
-step2 : i m ?
-	m < 0 : step_err i (say (~`センサーのエラー: `) m)
-	step3 i (@NOW)
+step2 : i m ? step3 i (report m (@NOW))
+step3 : i x ? next i
 
-step_err : i e ? next i
-step3 : i ms ?
-	(seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0) : next i
+report : m ms ?
+	m < 0 : say (~`センサーのエラー: `) m
+	seq6 (log_add (@(ST + 0x10)) ms (aht25_temp 0) (aht25_hum 0)) (aht25_show 0) (publish_all 0) (led_apply (aht25_temp 0)) (mqtt_ping (@(ST + 0x18))) 0
 
 next : i ? next2 i (wait ((@NOW) + PERIOD))
 next2 : i w ?
