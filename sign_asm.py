@@ -16093,6 +16093,7 @@ def stack_list_(nodes):
 
 FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
 
+LOOP_FNS = ("tick", "init", "on_timer")                # こまの輪(add_console_driver)が呼ぶ関数。ソースの中で誰も呼ばなくても落とさない
 def pure_stack_fold(nodes):
     """器の分け・繰り返し(`l / c`・`l ^ c`)を含む並び(`(xs / 3) 9`・`m 9`)で、項が全部副作用の無い字面の式(字面・字面だけの値の名前・
     算術・範囲・切り出し・分け・繰り返し)なら、処理系で解いた値の字面(平らな Int のリスト、または Int の行の入れ子 `1 2 , 3 4 , 9`)に置く。
@@ -16444,7 +16445,7 @@ def pure_stack_fold(nodes):
         if isinstance(x, list): return any(refs(z, nm) for z in x)
         return False
     if changed[0]:                                     # 畳んで呼ばれなくなった関数は落とす
-        out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in pfns and not any(m is not n and refs(m, n[1]) for m in out))]
+        out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in pfns and n[1] not in LOOP_FNS and not any(m is not n and refs(m, n[1]) for m in out))]
         if any(has_float(n[2]) or listv_(n[2]) for n in out if isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs):      # 畳んで使われなくなった Float の値の定義・器の算術の値の定義(`k : l + l`)も落とす(Int の道で出せるように)
             out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs and (has_float(n[2]) or listv_(n[2]) and unb(n[2])[:1] == ("bin",)) and not any(m is not n and refs(m, n[1]) for m in out))]
     return out if changed[0] else None
@@ -19151,6 +19152,11 @@ def main_(argv):
                 # `i : _`(恒等射の名前)を値の所に置いた形: 口 1 つの恒等の関数 `i : x ? x` として読み直す(R138。出せなければ前の断りを出す)
                 try: text = gen_(lower_all_(ia_))
                 except AsmError: raise e_
+        if (real_dev or real_db) and any(n[0] == "def" and n[1] == "tick" for n in own_):      # こまの輪を付けられたか(付けないまま黙って出さない)
+            def calls_(x): return isinstance(x, (tuple, list)) and (tuple(x[:2]) == ("id", "tick") or any(calls_(y) for y in x))
+            if any(n[0] not in ("def", "opdef", "importspread", "import") for n in own_):
+                if not any(calls_(n) for n in own_): print("知らせ: %s: 最上位に式があるので、`tick` は呼ばれません(式を順に走らせて終わります)。輪を回すには、式を `init` へ移します" % path, file=MIX_OUT[0] or sys.stderr)
+            elif "zz_con_loop" not in text: raise AsmError("`tick` を回す輪を付けられません(コンパイラの誤りです)")
         if "_sign_iovf" in text: text = add_iovf(text, target)
         for fn, op in MIX_SEEN:                                # 処理系の address-number-mix と同じ事を、組む時に言う(行は持たないので、関数の名前で)
             at_ = "いちばん外の行" if fn == "_" else "関数 %s の中" % fn
