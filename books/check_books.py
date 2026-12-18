@@ -13,12 +13,15 @@
   <!-- 式 -->                 塊なら 1 行ずつ「式  ` => 値」、表なら 1 列目の式と 2 列目の値。直前の 例 の定義が使える
   <!-- ファイル m/x.sn -->     この塊を、あとの例が取り込むファイルとして置く
   <!-- 引用 samples/a.sn -->   塊の行が、そのままの並びでファイルにある(`...`・`…` だけの行は、間を飛ばす)
-  <!-- 画面 -->               1 行目からの命令を打つと、空行の後ろの行がこの順に出る
+                              例 の後ろの ( ) は走らせ方: (既定) --strict では見ない、(日本語) charset が utf32 の置き場で走らせる
+  <!-- 画面 -->               命令を打つと、空行の後ろの行(無ければ、次の <!-- 出力 --> の塊)がこの順に出る。画面 3秒 なら 3 秒で止める。
+                              画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく
   <!-- 見ない わけ -->        走らせない(わけを書く)
 走らせる場所には samples/ の写しと option.ms(layer : 1)がある。"""
-import os, re, shutil, subprocess, sys, tempfile, concurrent.futures as cf
+import contextlib, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
+LOCK = threading.Lock()          # 相手のサーバーの番号(8081・1883)を取り合わないように、1 つずつ
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); SIGN = os.path.join(ROOT, "sign.py")
-DONE = ["00_sign-nyumon.md"]
+DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md"]
 MARK = re.compile(r"^\s*(?:> ?)?<!-- (例|続き|式|出力|ファイル|引用|画面|見ない)(.*?) ?-->\s*$")
 FENCE = re.compile(r"^(\s*(?:> ?)?)```(\w*)\s*$")
 
@@ -44,7 +47,8 @@ def items(path):
 
 def workdir():
     d = tempfile.mkdtemp(); shutil.copytree(os.path.join(ROOT, "samples"), d, dirs_exist_ok=True)
-    open(os.path.join(d, "option.ms"), "w").write("layer : 1\n"); return d
+    shutil.copytree(os.path.join(ROOT, "samples"), os.path.join(d, "samples")); os.makedirs(os.path.join(d, "日本語"))
+    open(os.path.join(d, "option.ms"), "w").write("layer : 1\n"); open(os.path.join(d, "日本語", "option.ms"), "w").write("layer : 1\ncharset : `utf32`\n"); return d
 
 def sh(args, d, text="", env=None):
     try: r = subprocess.run(args, cwd=d, input=text, capture_output=True, text=True, timeout=180, env=dict(os.environ, **(env or {})))
@@ -58,7 +62,11 @@ def repl(src, d, strict=False):
 
 def words(arg):
     """`(既定) => 7 知らせ x` を {"=>": "7", "知らせ": "x"} に"""
-    w = {}; only = arg.startswith("(既定)"); arg = arg[4:].strip() if only else arg
+    w = {}; only = False
+    m = re.match(r"^\((.*?)\)\s*(.*)$", arg)
+    if m:
+        arg = m.group(2); only = "既定" in m.group(1)
+        if "日本語" in m.group(1): w["utf32"] = True
     ps = re.split(r"(?:^|\s)(=>|出力|断り|知らせ)(?:\s|$)", arg)
     for k, v in zip(ps[1::2], ps[2::2]): w[k] = v.strip()
     return w, only, ps[0].strip()
@@ -100,10 +108,16 @@ def check(it, ctx, nxt, d):
             if all(q): ps.append((q[0].group(2), q[1].group(2)))
         return expr_checks(ctx, ps, d) if ps else ["表に式がありません"]
     if kind == "画面":
-        cmds, _, want = body.partition("\n\n"); out = ""
-        for c in cmds.split("\n"):
-            a = c.split("#")[0].split(); a = [sys.executable, os.path.join(ROOT, a[1])] + a[2:] if a[0] == "python3" else a
-            o, e, _ = sh(a, d); out += o + e
+        cmds, _, want = body.partition("\n\n"); m = re.match(r"(\d+)秒", arg); out = ""
+        if not want and nxt and nxt[1] == "出力": want = nxt[3]
+        pre = re.search(r"前に (.*)$", arg)
+        with (LOCK if pre else contextlib.nullcontext()):
+          srv = subprocess.Popen(["bash", "-c", "exec 2>&1; " + pre.group(1).replace("python3 iot_broker.py", "exec " + sys.executable + " " + os.path.join(ROOT, "iot_broker.py"))], cwd=d, stdout=subprocess.DEVNULL, start_new_session=True) if pre else None
+          if srv: time.sleep(1.5)
+          for c in cmds.split("\n"):
+            c = re.sub(r"python3 (sign\w*\.py)", lambda k: (("timeout -s INT %s " % m.group(1)) if m else "") + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
+            o, e, _ = sh(["bash", "-c", "( " + c + " ) 2>&1"], d, env={"PYTHONUNBUFFERED": "1"}); out += o + e
+          if srv: os.killpg(srv.pid, signal.SIGTERM); srv.wait()
         O = [l.rstrip() for l in out.split("\n")]; pos = 0
         for w in want.split("\n"):
             if not w.strip() or w.strip() in ("...", "…"): continue
@@ -113,16 +127,16 @@ def check(it, ctx, nxt, d):
         return []
     w, only, rest = words(arg); src = (ctx + "\n\n" if kind == "続き" else "") + body; bad = []
     if rest or not w: return ["印の言い分が読めません: " + arg]
-    flag = [] if only else [["--strict"]]
+    w = {k: v for k, v in w.items()}; flag = [] if only else [["--strict"]]
     if "=>" in w:
         for st in ([False] if only else [False, True]):
             got, err = repl(src, d, st)
             if not got or got[-1] != w["=>"]: bad.append("値は %s のはずが %s%s\n%s" % (w["=>"], got[-1] if got else None, "(--strict)" if st else "", err[:600]))
             if "知らせ" in w and w["知らせ"] not in err: bad.append("知らせ %s が出ません: %s" % (w["知らせ"], err[:400]))
         return bad
-    f = tempfile.NamedTemporaryFile("w", suffix=".sn", dir=d, delete=False, encoding="utf-8"); f.write(src + "\n"); f.close()
+    f = tempfile.NamedTemporaryFile("w", suffix=".sn", dir=os.path.join(d, "日本語") if "utf32" in w else d, delete=False, encoding="utf-8"); f.write(src + "\n"); f.close()
     for a in [[]] + flag:
-        o, e, rc = sh([sys.executable, SIGN] + a + [f.name], d); m = "(--strict)" if a else ""
+        o, e, rc = sh([sys.executable, SIGN] + a + [f.name], os.path.dirname(f.name)); m = "(--strict)" if a else ""
         if "断り" in w:
             if rc == 0 or w["断り"] not in o + e: bad.append("%s で断られるはずが%s rc=%d %s" % (w["断り"], m, rc, (o + e)[:400]))
             continue
