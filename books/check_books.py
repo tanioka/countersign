@@ -14,6 +14,7 @@
   <!-- ファイル m/x.sn -->     この塊を、あとの例が取り込むファイルとして置く
   <!-- 引用 samples/a.sn -->   塊の行が、そのままの並びでファイルにある(`...`・`…` だけの行は、間を飛ばす)
                               例 の後ろの ( ) は走らせ方: (既定) --strict では見ない、(日本語) charset が utf32 の置き場で走らせる
+  <!-- 画面 まとめて -->      塊の全部が 1 つの bash の台本。出る行は、次の <!-- 出力 --> の塊
   <!-- 画面 -->               命令を打つと、空行の後ろの行(無ければ、次の <!-- 出力 --> の塊)がこの順に出る。画面 3秒 なら 3 秒で止める。
                               画面 前に 命令 なら、その命令(相手のサーバー)を裏で動かしておく。画面 枚数 sp*.png 45 なら、できた絵が 45 枚
   <!-- 見ない わけ -->        走らせない(わけを書く)
@@ -21,7 +22,7 @@
 import contextlib, glob, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
 LOCK = threading.Lock()          # 相手のサーバーの番号(8081・1883)を取り合わないように、1 つずつ
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); SIGN = os.path.join(ROOT, "sign.py")
-DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md", "03_draw-and-game.md", "04_sound-parts-files.md"]
+DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md", "03_draw-and-game.md", "04_sound-parts-files.md", "05_blocks-game.md", "06_stdlib-and-checks.md", "07_reading-suika.md"]
 MARK = re.compile(r"^\s*(?:> ?)?<!-- (例|続き|式|出力|ファイル|引用|画面|見ない)(.*?) ?-->\s*$")
 FENCE = re.compile(r"^(\s*(?:> ?)?)```(\w*)\s*$")
 
@@ -48,10 +49,11 @@ def items(path):
 def workdir():
     d = tempfile.mkdtemp(); shutil.copytree(os.path.join(ROOT, "samples"), d, dirs_exist_ok=True)
     shutil.copytree(os.path.join(ROOT, "samples"), os.path.join(d, "samples")); os.makedirs(os.path.join(d, "日本語"))
+    shutil.copytree(os.path.join(ROOT, "sign_projects"), os.path.join(d, "sign_projects"))
     open(os.path.join(d, "option.ms"), "w").write("layer : 1\n"); open(os.path.join(d, "日本語", "option.ms"), "w").write("layer : 1\ncharset : `utf32`\n"); return d
 
 def sh(args, d, text="", env=None):
-    try: r = subprocess.run(args, cwd=d, input=text, capture_output=True, text=True, timeout=180, env=dict(os.environ, **(env or {})))
+    try: r = subprocess.run(args, cwd=d, input=text, capture_output=True, text=True, timeout=600, env=dict(os.environ, **(env or {})))
     except subprocess.TimeoutExpired: return "", "時間切れ", 99
     return r.stdout, r.stderr, r.returncode
 
@@ -70,6 +72,8 @@ def words(arg):
     ps = re.split(r"(?:^|\s)(=>|出力|断り|知らせ)(?:\s|$)", arg)
     for k, v in zip(ps[1::2], ps[2::2]): w[k] = v.strip()
     return w, only, ps[0].strip()
+
+def run_here(c, pre=""): return re.sub(r"python3 (?:\.\./)?(sign\w*\.py)", lambda k: pre + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
 
 def trim(s): return "\n".join(l.rstrip() for l in s.rstrip().split("\n"))
 
@@ -108,15 +112,15 @@ def check(it, ctx, nxt, d):
             if all(q): ps.append((q[0].group(2), q[1].group(2)))
         return expr_checks(ctx, ps, d) if ps else ["表に式がありません"]
     if kind == "画面":
-        cmds, _, want = body.partition("\n\n"); m = re.match(r"(\d+)秒", arg); out = ""
+        cmds, _, want = (body, "", "") if arg == "まとめて" else body.partition("\n\n"); m = re.match(r"(\d+)秒", arg); out = ""
         if not want and nxt and nxt[1] == "出力": want = nxt[3]
         pre = re.search(r"前に (.*)$", arg)
         with (LOCK if pre else contextlib.nullcontext()):
           srv = subprocess.Popen(["bash", "-c", "exec 2>&1; " + pre.group(1).replace("python3 iot_broker.py", "exec " + sys.executable + " " + os.path.join(ROOT, "iot_broker.py"))], cwd=d, stdout=subprocess.DEVNULL, start_new_session=True) if pre else None
           if srv: time.sleep(1.5)
-          for c in cmds.split("\n"):
-            c = re.sub(r"python3 (?:\.\./)?(sign\w*\.py)", lambda k: (("timeout -s INT %s " % m.group(1)) if m else "") + sys.executable + " " + os.path.join(ROOT, k.group(1)), c)
-            o, e, _ = sh(["bash", "-c", "( " + c + " ) 2>&1"], d, env={"PYTHONUNBUFFERED": "1"}); out += o + e
+          for c in [cmds] if arg == "まとめて" else cmds.split("\n"):
+            c = run_here(c, ("timeout -s INT %s " % m.group(1)) if m else "")
+            o, e, _ = sh(["bash", "-c", "( " + c + "\n) 2>&1"], d, env={"PYTHONUNBUFFERED": "1"}); out += o + e
           if srv: os.killpg(srv.pid, signal.SIGTERM); srv.wait()
         n_ = re.search(r"枚数 (\S+) (\d+)", arg)
         if n_ and len(glob.glob(os.path.join(d, n_.group(1)))) != int(n_.group(2)): return ["%s は %s 枚のはずが %d 枚\n%s" % (n_.group(1), n_.group(2), len(glob.glob(os.path.join(d, n_.group(1)))), out[:800])]
@@ -152,7 +156,7 @@ def book(path, ex):
     its = items(path); d = workdir(); ctx = ""; jobs = []
     for i, it in enumerate(its):
         if it[1] == "ファイル":
-            p = os.path.join(d, it[2]); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(it[3] + "\n")
+            p = os.path.join(d, it[2]); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write((run_here(it[3]) if p.endswith(".sh") else it[3]) + "\n")
     for i, it in enumerate(its):
         jobs.append((it, ex.submit(check, it, ctx, its[i + 1] if i + 1 < len(its) else None, d)))
         if it[1] == "例": ctx = it[3]

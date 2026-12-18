@@ -386,7 +386,7 @@ def check(src, base_dir=".", layer=None, alpha=False, hints=True, unused=False, 
             if nm in seen:
                 p = pos(nd)
                 out.append({"severity": "hint", "kind": "duplicate-definition", "where": nm, "line": p[1], "col": p[2],
-                            "message": f"{nm} は {seen[nm]} 行目にも定義があります(後の定義が前を隠します)"})
+                            "message": f"{nm} は {seen[nm]} 行目にも定義があります(どの定義も使われず、答えは `!_` になります。P2)"})
             else: seen[nm] = pos(nd)[1]
         refs = {}                                     # 名前 → その名前を『自分以外の定義・式』が使う回数
         for nm, nd, pub in defs:
