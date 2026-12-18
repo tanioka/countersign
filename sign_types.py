@@ -28,6 +28,12 @@ INT, FLOAT, CHAR, STRING, ADDR, UNIT_T, ANY, SCALAR = "Int", "Float", "Char", "S
 class _MarkT(str): pass
 MARK_T = _MarkT("Unit")                         # 書いた `_`。型としては Unit と等しいが、既定値の口に当たれば既定値で埋まる(`dd _ 2`)印
 UINT, VECTOR, ID_T = "UInt", "Vector", "Id"       # Id は恒等射(.st では `_`)。Scalar = Int | UInt | Address | Float | Vector
+class _WeakT(str): pass
+WEAK = _WeakT("Scalar")                         # 数とだけ分かる(仮引数をまだ見ていない・番地から読んだ語)。型としては Scalar と等しいが、ほかの観測があればそちらを信じる
+def weak(t): return isinstance(t, _WeakT)
+class _UnsureT(str): pass
+def mark(t): return type(t.ret if isinstance(t, Fn) else t)      # 等しくても印の違う型(WEAK・UNSURE)を見分ける
+UNSURE = _UnsureT("Atom")                       # 実行時の値で種類が変わると分かっている物。型としては Atom と等しいが、枝のまとめで無視しない
 NUMERIC = {INT, FLOAT, ADDR, SCALAR, UINT, VECTOR}
 BITWISE = {INT, UINT, ADDR}                       # ビット演算が扱う GPR 幅の整数(住処は UInt)
 ERROR_KINDS = {"range-no-progress", "float-literal-layer", "struct-runtime-index", "function-return-without-address", "name-cycle", "bare-function-return", "unknown-input", "instance-nest-limit"}    # 帳簿のうち、information ではなくコンパイルエラーになるもの
@@ -60,7 +66,7 @@ def is_addr_of(t): return isinstance(t, tuple) and t[:1] == ("Addr",)       # $x
 
 def norm(t):                                    # 演算子の項として読むときの型: 参照先を辿る・読む値へ戻す
     if is_addr_of(t): return ADDR
-    if isinstance(t, tuple) and t[:1] in (("Reader",), ("Implicit",)): return t[1]
+    if isinstance(t, tuple) and t[:1] in (("Reader",), ("Implicit",)): return WEAK if t[1] == ANY and t[0] == "Reader" else t[1]      # 番地から読んだ語は数
     return t
 
 CONFLICT = "Conflict"                          # 観測が食い違った(Pass 1b の観測の順で最上位: 未観測 ANY < 具体的な型 < CONFLICT)。使うときは Atom(ANY)へ倒す
@@ -68,14 +74,20 @@ CONFLICT = "Conflict"                          # 観測が食い違った(Pass 1
 def unify(ts, conflict=ANY):                   # 観測した型を1つにまとめる(制約解決ではなく、揃うかどうかだけを見る)
     ts = [t for t in ts if t not in (UNIT_T, ANY)]
     if not ts: return ANY
+    if any(not weak(t) for t in ts): ts = [t for t in ts if not (weak(t) and any(u in NUMERIC for u in ts if not weak(u)))]
     if all(t in (CHAR, STRING) for t in ts) and STRING in ts: return STRING     # Char | String は広い方 String に揃える
     if all(t == ts[0] for t in ts): return ts[0]
-    if all(t in NUMERIC for t in ts): return FLOAT if FLOAT in ts else SCALAR
+    if all(t in NUMERIC for t in ts): return SCALAR            # 枝・呼び出しごとに違う(値の昇格は並びの中だけ)
     return conflict
 
 def seq_type(elems):                           # 要素の型が揃えば List(T)、揃わなければ Struct(§2)
     elems = [e for e in elems if e != UNIT_T]
     if not elems: return UNIT_T
+    if any(weak(e) for e in elems) and all(e in NUMERIC and e != ADDR for e in elems):
+        st = {e for e in elems if not weak(e)}; elems = [st.pop() if len(st) == 1 else WEAK if not st else SCALAR] * len(elems)
+    if any(is_list(e) for e in elems) and all(is_list(e) or e in NUMERIC for e in elems):      # `1 , [2 3]` は 1 も行になる(`[1]`)
+        elems = [e if is_list(e) else ("List", e) for e in elems]
+        if not all(e == elems[0] for e in elems) and all(e[1] in (INT, UINT, FLOAT, SCALAR) for e in elems): elems = [("List", SCALAR)] * len(elems)
     if all(e == elems[0] for e in elems): return ("List", elems[0])
     if FLOAT in elems and all(e in (INT, UINT, ADDR, FLOAT, SCALAR) for e in elems):
         return ("List", FLOAT)                         # `1 , 2.5` は 1 が Float へ昇格して並ぶ → List(Float)(FPU ロード1つで済む)
@@ -113,6 +125,7 @@ class Checker:
     def __init__(self, nodes, base_dir=".", stack=(), layer=None, alpha=False):
         self.layer, self.alpha = layer, alpha     # layer: option.ms の layer(None なら検査しない) / alpha: 0r・0b を Int と型付ける
         self.nodes, self.base_dir, self.stack = nodes, base_dir, tuple(stack)
+        self.ovr = {m[1] if isinstance(m[1], str) else None for m in nodes if isinstance(m, tuple) and m and m[0] == "opdef"}; self.ovr = {o.strip("[]") for o in self.ovr if o}
         self.erased = set()                                          # R113: `x : _`(右辺が書いた `_` 1つだけ)は書かなかったことと同じ。その名前は undefined-identifier を出さない
         def _scan(x):
             if isinstance(x, tuple):
@@ -264,7 +277,8 @@ class Checker:
                 changed = False
                 for name in self.order:
                     t = self.compute_def(name)
-                    if t != self.est[name]: self.est[name] = t; changed = True
+                    if t != self.est[name] or mark(t) != mark(self.est[name]): changed = True
+                    self.est[name] = t
                 if not changed: break
         finally:
             self.jac = False
@@ -326,7 +340,7 @@ class Checker:
             op, side, operand = t.sec[1], t.sec[2], t.sec[3]
             elem = unify([self.bin_type(op, x, operand) if side == "right" else self.bin_type(op, operand, x) for x in t.bound])
             return ("List", INT if op in S.CMP else elem)
-        if is_fn(t) and not t.variadic and t.bound and len(t.bound) >= 1 and remaining(t) <= 0: return t.ret
+        if is_fn(t) and not t.variadic and t.bound and len(t.bound) >= 1 and (remaining(t) <= 0 or t.name and all(q in self.optional.get(t.name, ()) for q in range(len(t.bound), len(t.params)))): return t.ret
         return t
 
     def join(self, a, b):                           # Atom ⊙ Atom (list_model.md §2.2)
@@ -340,58 +354,203 @@ class Checker:
         right = [b[1]] if is_stream(b) else [b]
         return ("Open", tuple(left + right))
 
-    def resolve(self, ts):
-        items = list(ts)
-        phases = [
-            (lambda a, b: is_fn(a) and is_fn(b), lambda a, b: Fn(a.name, a.params, a.bound, b.ret, a.variadic, a.sec)),
-            (lambda a, b: is_fn(a) and not is_fn(b) and needs_more(a), self.apply),
-            (lambda a, b: not is_fn(a) and not is_fn(b), self.join),
-            (lambda a, b: is_fn(a) and not is_fn(b), self.apply),
-            (lambda a, b: not is_fn(a) and is_fn(b) and b.sec is None, lambda a, b: UNIT_T if a == UNIT_T else self.apply(b, a)),
-        ]
-        for pred, red in phases:
-            again = True
-            while again and len(items) > 1:
-                again = False
-                for i in range(len(items) - 1):
-                    if pred(items[i], items[i + 1]):
-                        items[i:i + 2] = [red(items[i], items[i + 1])]; again = True; break
-        acc = items[0]
-        for t in items[1:]: acc = ANY if is_fn(acc) or is_fn(t) else self.join(acc, t)
-        return self.finalize(acc)
+    def may_unit(self, n, depth=0):                 # 答えが `!_` になりうる式か(比べ・`&`・範囲の外になりうる取り出し・枝を使い切る関数の呼び)。並びの数が書いた数と違いうる
+        if depth > 6 or not isinstance(n, tuple) or not n: return False
+        k = n[0]
+        if k in ("cmp", "not", "hole") or k == "id" and n[1] == "__": return True
+        if k == "block": return self.may_unit(n[1], depth + 1)
+        if k == "bin" and n[1] in ("&", "==", "!==", "'"): return True
+        if k == "bin" and n[1] in ("/", "%"): return not (n[3][0] == "lit" and n[3][1] != 0)
+        if k == "bin" and n[1] in ("|", ";"): return self.may_unit(n[3], depth + 1)
+        if k == "cases": return n[1][-1][0] is not None or any(self.may_unit(v, depth + 1) for _, v in n[1][-1:])
+        if k == "id" and n[1] in self.defs and self.defs[n[1]][0] != "lam": return self.may_unit(self.defs[n[1]], depth + 1)
+        if k == "seq" and n[1] and n[1][0] is not None and n[1][0][0] == "id" and self.defs.get(n[1][0][1], ("",))[0] == "lam":
+            f = self.defs[n[1][0][1]]                   # 口が残る呼び(既定値の口も)・消えうる実引数の呼びは、後ろの項がまだ入りうる
+            return len(n[1]) - 1 < len(f[1]) or any(self.may_unit(a, depth + 1) for a in n[1][1:]) or self.may_unit(f[2], depth + 1)
+        if k == "seq" and all(m is not None for m in n[1]): return all(self.may_unit(m, depth + 1) for m in n[1])
+        if k == "prod": return all(self.may_unit(m, depth + 1) for m in n[1])
+        return False
+
+    def open_call(self, n):
+        while n is not None and n[0] == "block" and isinstance(n[1], tuple): n = n[1]
+        if n is None or n[0] != "seq" or n[1][0] is None or n[1][0][0] != "id": return False
+        f = self.defs.get(n[1][0][1])
+        return bool(f) and f[0] == "lam" and (len(n[1]) - 1 < len(f[1]) and not any(a[0] in ("post", "id", "block") for a in n[1][1:]) or any(self.may_unit(a) for a in n[1][1:]))
+    def spread(self, t, n):
+        """器の項を、口へ前から入る要素へ開く(R142)。[型, …] か、数が分からなければ (要素の型, None)"""
+        if is_struct(t): return [v for _, v in t[1]] if all(k is None for k, _ in t[1]) else (ANY, None)
+        c = self.elem_count(n) if n is not None else None
+        e = CHAR if t == STRING else t[1]
+        if n is not None and not (n[0] == "lit" and isinstance(n[1], str)) and self.has_may_unit(n): c = None
+        return (e, None) if c is None or c > 64 else [e] * c
+    def has_may_unit(self, n, depth=0):              # 数えた要素の中に、`!_` で消えうる物・開く物があるか
+        if depth > 5 or not isinstance(n, tuple) or not n: return False
+        if n[0] in ("block", "post", "lift"): return self.has_may_unit(n[1] if n[0] != "post" else n[2], depth + 1)
+        if n[0] == "id": return n[1] in self.defs and self.defs[n[1]][0] != "lam" and self.has_may_unit(self.defs[n[1]], depth + 1)
+        if n[0] in ("seq", "prod"): return any(m[0] != "lit" and not (m[0] == "block" and n[0] == "prod") for m in n[1])
+        return False
+
+    def resolve(self, ts, nodes=None):
+        """空白の並び(alpha1 の読み)。左から畳む: 関数は右の項を口の数だけ取り、器は裸の口へ前から開く(R142)、`!_` は値の口を塞がずに消える(R65)、`(~xs)` は丸ごと、最後の括りは残り全部。値どうしは同じ階に平らに繋がる(list_model.md §2.2)。
+        数や種類が書いた所から決まらない形は ANY。"""
+        nodes = list(nodes) if nodes is not None else [None] * len(ts)
+        items = [(self.fin(t), n) for t, n in zip(ts, nodes)]
+        if len(items) == 1: return self.finalize(ts[0])
+        if any(t != ID_T for t, _ in items): items = [x for x in items if x[0] != ID_T] or items
+        acc = []; i = 0; sure = True                    # acc: (型, その項が消えうるか, 数が 2 以上と言えるか)
+        while i < len(items):
+            t, n = items[i]
+            if not is_fn(t) or not needs_more(t):
+                if i + 1 < len(items) and self.open_call(n): return ANY    # 口の残りうる呼び `(m 4 (x > 5)) 1`: 次の項がその口へ入りうる
+                acc.append((t, n)); i += 1; continue
+            rest = items[i + 1:]
+            if rest and is_fn(rest[0][0]) and needs_more(rest[0][0]):           # 関数の並び `f g x …`: f の答えが g の最初の口へ(合成)
+                fs = [t]
+                while rest and is_fn(rest[0][0]) and needs_more(rest[0][0]): fs.append(rest[0][0]); rest = rest[1:]
+                if not rest:
+                    g = fs[-1]
+                    return Fn(fs[0].name, fs[0].params, fs[0].bound, g.ret, fs[0].variadic, fs[0].sec) if not acc and all(not f.variadic and remaining(f) == 1 for f in fs) else ANY
+                for f in fs[:-1]:
+                    r, rest, ok = self.call(f, rest)
+                    if not ok: return ANY
+                    rest = [(r, None)] + rest
+                t = fs[-1]
+            r, rest, ok = self.call(t, rest)
+            if not ok: return ANY
+            if is_fn(r) and not rest and not acc: return self.finalize(r)
+            used = [x[1] for x in items[i + 1:len(items) - len(rest)]] if len(rest) <= len(items) - i - 1 else []
+            if rest and any(self.may_unit(a) for a in used): return ANY            # 消えうる実引数の後に項が続く: 次の項がその口へ入りうる
+            items = items[:i + 1] + rest; acc.append((r, ("seq", [("id", t.name)] + used) if t.name else None)); i += 1
+        return self.pile(acc)
+
+    def call(self, f, args):
+        """関数 f に右の項を渡す → (答えの型, 残りの項, 決まるか)"""
+        args = list(args); skipped = False
+        if f.variadic:
+            take = []
+            while args and not is_fn(args[0][0]):
+                t, n = args.pop(0)
+                if t == UNIT_T: continue
+                if is_stream(t): return ANY, [], False
+                if is_list(t) or is_struct(t) or t == STRING:
+                    e = self.spread(t, n)
+                    if isinstance(e, tuple) or len(e) == 0: return ANY, [], False
+                    take += e
+                else: take.append(t)
+            if args or not f.sec or any(x not in NUMERIC for x in take): return (f if not take and not args else ANY), [], not take and not args
+            if f.sec[0] == "fold" and f.sec[1] in S.CMP or f.sec[0] == "map" and (f.sec[1] in S.CMP or f.sec[1] not in ("+", "-", "*", "/", "%", "^")): return ANY, [], False
+            return self.finalize(Fn(f.name, f.params, f.bound + tuple(take), f.ret, True, f.sec)), [], True
+        brks = self.brackets.get(f.name, ()) if f.name else ()
+        opts = self.optional.get(f.name, ()) if f.name else ()
+        bound = list(f.bound); n_ = len(f.params); risky = False
+        while len(bound) < n_:
+            p = len(bound); last = p == n_ - 1
+            if not args: break
+            t, n = args[0]
+            if is_fn(t) and needs_more(t): return ANY, [], False             # 途中に関数: その答えが口へ入る。ここでは決めない
+            if isinstance(t, _MarkT) and p in opts: bound.append(t); args.pop(0); continue
+            if isinstance(t, _MarkT): args.pop(0); continue             # 書いた `_` は穴: 口は開いたまま
+            if t == UNIT_T:
+                if p in brks: return ANY, [], False
+                self.note("completeness-axiom", f"{f.name or '<fn>'} に `!_` を渡している(値の口では消え、口は開いたままです。R65)"); skipped = True; args.pop(0); continue
+            if n is not None and n[0] == "block" and isinstance(n[1], tuple) and n[1][0] == "lift" or n is not None and n[0] == "lift": bound.append(t[1] if is_list(t) and (is_list(t[1]) or t[1] == STRING or is_struct(t[1]) or t[1] == ANY) else t); args.pop(0); continue
+            if is_stream(t):
+                if p in brks and last and len(args) == 1: bound.append(("List", t[1])); args.pop(0); continue
+                if p in brks or len(args) > 1 or n_ - p > 2: return ANY, [], False
+                k = self.elem_count(n) if n is not None else None
+                if n_ - p == 2: bound += [t[1], t[1]]; args.pop(0); continue      # 2 つの口: 左からの畳み込み(R51)
+                bound.append(t[1]); args.pop(0); self.record_if(f, bound)
+                return (("List", f.ret) if k and k >= 2 and f.ret != ANY else ANY), [], bool(k and k >= 2 and f.ret != ANY)
+            if p in brks and last:                                           # 最後の括り: 行の残り全部
+                if any(is_fn(a) for a, _ in args): return ANY, [], False
+                if len(args) == 1 and (is_list(t) or t == STRING or is_struct(t)): bound.append(t)
+                else:
+                    r = self.pile(args)
+                    bound.append(r if is_list(r) or is_struct(r) or r in (STRING, ANY) else ("List", r))
+                args = []; continue
+            if is_list(t) or is_struct(t) or t == STRING:                    # 器は裸の口へ前から開く
+                e = self.spread(t, n)
+                if isinstance(e, tuple):
+                    bound += [e[0]] * (n_ - p) if len(args) == 1 else [e[0]]; self.record_if(f, bound); return ANY, [], False
+                args[0:1] = [(x, None) for x in e]; continue
+            risky = risky or self.may_unit(n); bound.append(t if p not in brks or t == ANY else ("List", t)); args.pop(0)
+        if f.name and bound: self.record_if(f, bound)
+        if len(bound) < n_:
+            if all(q in opts for q in range(len(bound), n_)) and (bound or n_ == 0): return f.ret, args, True
+            if skipped: return UNIT_T, args, True
+            return Fn(f.name, f.params, tuple(bound), f.ret, False, f.sec), args, True
+        return f.ret, args, not (risky and args)
+    def record_if(self, f, bound): self.record(f, tuple(bound[:len(f.params)]))
+
+    def pile(self, acc):
+        """値の項の並び [(型, 節)] の型。器は平らに繋がり、`!_` は消える"""
+        acc = [(t, n) for t, n in acc if t != UNIT_T]
+        if not acc: return UNIT_T
+        if len(acc) == 1: return self.finalize(acc[0][0])
+        if any(isinstance(t, _UnsureT) for t, _ in acc): return UNSURE
+        if any(t == ANY or is_fn(t) or t == ID_T for t, _ in acc): return ANY
+        firm = sum(1 for _, n in acc if not self.may_unit(n)); es = []
+        for t, n in acc:
+            if is_list(t) and is_list(t[1]) and any(is_list(u) and not is_list(u[1]) for u, _ in acc): return UNSURE      # 平らな並びと行の並びが混ざる
+            if is_list(t) or is_stream(t): es.append(t[1])
+            elif is_struct(t) and all(k is None for k, _ in t[1]): es += [v for _, v in t[1]]
+            elif is_struct(t): return ANY
+            else: es.append(norm(t) if isinstance(t, tuple) and t[:1] in (("Reader",), ("Implicit",)) else t)
+        if any(e == ANY for e in es): return ANY
+        if any(t == STRING or t == CHAR for t, _ in acc):
+            return STRING if firm >= 2 and all(t in (CHAR, STRING) or t in NUMERIC and t != ADDR for t, _ in acc) else ANY
+        if firm < 2 and not any((is_list(t) or is_struct(t)) and not self.may_unit(n) for t, n in acc): return ANY
+        if firm < len(acc) and not all(e == es[0] for e in es): return ANY
+        return seq_type(es)
 
     # --- Pass 3: 演算子の型(左辺優先ルール) ---
     def bin_type(self, op, lt, rt):
+        if op in self.ovr: return ANY                                  # 上書きした演算子(`[+] : a b ? …`)
         lt, rt = norm(self.fin(lt)), norm(self.fin(rt))
         if op in ("+", "-", "*", "/", "%", "^"):
             if op in ("/", "%") and rt in (INT, ADDR) and getattr(self, "_zero", False):
                 self.note("divide-by-zero-literal", f"整数を字面の 0 で割る({op})")
-            if lt == UNIT_T: return rt if rt in NUMERIC else UNIT_T
-            if rt == UNIT_T: return lt if lt in NUMERIC else UNIT_T
+            if lt == UNIT_T: return rt                                 # `!_` は演算の単位(相手が残る)
+            if rt == UNIT_T: return lt
+            if op in ("*", "^", "/") and lt == ANY and rt not in (FLOAT, ADDR): return ANY      # 器なら繰り返し・分け。数とは決まらない
+            if rt == ANY and (lt == STRING or is_list(lt) or is_struct(lt) or lt == CHAR and op == "*"): rt = INT      # 器の相手は数
             if lt == STRING:
-                if op == "*" and rt == INT: return STRING
+                if op == "*" and rt in (INT, SCALAR): return STRING
+                if op == "^" and rt in (INT, SCALAR): return ("List", STRING)
+                if op == "/" and rt in (INT, SCALAR): return ANY       # 分ける数が丈以上なら元のまま
                 self.note("arith-type-mismatch", f"String に {op} の射は無い"); return UNIT_T
             if is_list(lt) or is_struct(lt):
-                if op in ("*", "^", "/") and rt == INT: return ("List", lt) if op == "^" else lt
+                if op in ("*", "^", "/") and rt in (INT, SCALAR): return lt if op == "*" and is_list(lt) else ("List", lt) if op == "^" and is_list(lt) else ANY      # `/` は、分ける数が丈以上なら元のまま
+                if lt == ("List", FLOAT): return ANY                   # 4 つなら Vector
                 self.note("arith-type-mismatch", f"List に {op} の射は無い"); return UNIT_T
             if lt == CHAR:                              # 文字は位置(§3.6)
                 if rt == CHAR: return INT if op == "-" else (CHAR if op == "+" else UNIT_T)
                 if op in ("+", "-") and rt in (INT, ANY, SCALAR): return CHAR
-                if op == "*" and rt == INT: return STRING
+                if op == "*" and rt in (INT, SCALAR): return STRING
                 return UNIT_T
             if rt == STRING or is_list(rt) or is_struct(rt) or rt == CHAR and lt in NUMERIC:
                 if rt == CHAR and lt in NUMERIC: return lt if lt != ANY else INT
                 self.note("arith-type-mismatch", f"{show_t(lt)} {op} {show_t(rt)}"); return UNIT_T
-            if lt == ADDR and op in ("*", "^"): return UNIT_T          # 番地の * ^ は射が無い
+            if ADDR in (lt, rt):                                       # 番地は番地とだけ足し引きする。番地 * 数 は番地、番地 / 番地 は数(R62・R98)
+                if op == "^": return UNIT_T if rt != ANY and lt != ANY else ANY
+                if lt == rt: return UNIT_T if op == "*" else INT if op == "/" else ADDR
+                if lt == ADDR and op == "*" and rt in (INT, ANY, SCALAR): return ADDR
+                return (INT if op == "/" else ADDR) if ANY in (lt, rt) or SCALAR in (lt, rt) else UNIT_T      # 値が出るなら番地(混ぜた物なら `!_`)
             if lt == VECTOR: return VECTOR                             # Vector は要素ごと。左辺が域を決める
             if FLOAT in (lt, rt): return FLOAT
             if lt in (ANY, SCALAR):                      # 仮引数が算術に使われた → 数値(Scalar)
-                return rt if rt in (INT, ADDR) and lt == SCALAR else SCALAR
+                return lt if lt == SCALAR and not weak(lt) else rt if rt == SCALAR and not weak(rt) else WEAK
+            if rt in (ANY, SCALAR) and lt == INT: return WEAK if rt == ANY or weak(rt) else SCALAR      # 右が小数なら小数になる
             return lt                                    # Int / Address / UInt は左辺が域を決める
         if op in ("<<", ">>"):                                         # L(Address|Int|UInt) -> (Int|UInt)。Address の << は射が無い
-            if lt == ADDR: return UNIT_T
+            if lt == UNIT_T: return rt
+            if rt == UNIT_T: return lt
+            if lt == ADDR: return (ADDR if op == "<<" else ANY) if rt in (INT, ANY, SCALAR) else UNIT_T
             return lt if lt in (INT, UINT) else (INT if lt in (ANY, SCALAR) else UNIT_T)
         if op in ("||", ";;", "&&"):                                   # 両辺をビット列として読む。左辺が域を決める
+            if lt == UNIT_T: return rt
+            if rt == UNIT_T: return lt
+            if lt != rt and ADDR in (lt, rt): return ANY if ANY in (lt, rt) else UNIT_T
             if lt in BITWISE and (rt in BITWISE or rt in (ANY, SCALAR)): return lt
             if lt in (ANY, SCALAR) and rt in BITWISE: return rt if rt != ADDR else INT
             self.note("arith-type-mismatch", f"{show_t(lt)} {op} {show_t(rt)}(ビット列として読めない)"); return UNIT_T
@@ -402,14 +561,16 @@ class Checker:
         if op in S.CMP:
             if op not in ("=", "==", "!=", "!==") and (is_list(lt) or is_struct(lt) or is_fn(lt) or is_list(rt)):
                 self.note("compare-non-scalar", f"{op} は Scalar か文字にだけ射を持つ"); return UNIT_T
-            if lt in NUMERIC and rt in NUMERIC: return FLOAT if FLOAT in (lt, rt) else lt
-            return lt if lt != UNIT_T else rt
+            if (lt == ADDR) != (rt == ADDR) and lt in NUMERIC and rt in NUMERIC and SCALAR not in (lt, rt): return UNIT_T      # 番地と数は比べられない(R62)
+            return lt if lt != UNIT_T else rt                          # 成り立てば左の値(V6)
         if op == "&": return rt
-        if op in ("|", ";"): return unify([lt, rt]) if UNIT_T not in (lt, rt) else (rt if lt == UNIT_T else lt)
+        if op in ("|", ";") and lt in NUMERIC and rt in NUMERIC: return unify([lt, rt])
+        if op in ("|", ";"): return ANY if is_fn(self.fin(lt)) or is_fn(self.fin(rt)) else (unify([lt, rt]) if ANY not in (lt, rt) else ANY) if UNIT_T not in (lt, rt) else (rt if lt == UNIT_T else lt)
         if op == "~":
             if is_iter(lt) and (rt in NUMERIC or rt == ANY): return ("List", lt[1])   # 終端を与えると数えられる List になる
             if lt == CHAR and rt == CHAR: return STRING
-            if lt in NUMERIC and rt in NUMERIC: return ("List", INT)
+            lt, rt = (INT if x in (ANY, SCALAR) else x for x in (lt, rt))      # 端に置いた決まらない値(番地から読んだ語・仮引数)は数
+            if lt in NUMERIC and rt in NUMERIC: return ("List", FLOAT if FLOAT in (lt, rt) else INT)
             self.note("range-endpoint-not-a-point", f"{show_t(lt)} ~ {show_t(rt)}"); return UNIT_T
         if op in ("'", "@"): return self.get_type(lt)
         if op == "#": return ADDR
@@ -417,6 +578,16 @@ class Checker:
         return ANY
 
     def fin(self, t): return self.finalize(t)
+
+    def prod_type(self, ts, ns):                     # `,` の積。`!_` の項・関数の項は消える(R47)ので、消えうる項があれば数も種類も決まらない
+        its = [(t, n) for t, n in zip(ts, ns) if t != UNIT_T and not is_fn(self.fin(t)) and t != ID_T]
+        if any(is_fn(self.fin(t)) for t in ts) and all(self.may_unit(n) for _, n in its): return ANY      # ほかが全部消えれば関数が残る
+        if not its: return UNIT_T
+        if len(its) == 1: return its[0][0] if not is_stream(its[0][0]) else ("List", its[0][0][1])
+        if any(t == ANY for t, _ in its): return ANY
+        if any(self.may_unit(n) for _, n in its): return ANY if len({repr(t) for t, _ in its}) > 1 or sum(not self.may_unit(n) for _, n in its) < 2 else seq_type([t for t, _ in its])
+        if any(is_stream(t) for t, _ in its): return ANY            # 撒いた流れは 1 行に残る(`1 , xs~ , 4`)
+        return seq_type(self.prod_elems([norm(t) if isinstance(t, tuple) and t[:1] == ("Reader",) else t for t, _ in its]))
 
     def prod_elems(self, ts):
         out = []
@@ -468,12 +639,12 @@ class Checker:
                 return VECTOR                                          # [1.0 2.0 3.0 4.0] : layer 3 以上の SIMD 型(4要素の字面)
             return self.type_of(inner, sc)
         if k == "seq":
-            ts = [self.type_of(m, sc) for m in self.empties_to_holes(n[1])]
+            its = self.empties_to_holes(n[1]); ts = [self.type_of(m, sc) for m in its]
             if len(ts) > 1 and any(isinstance(t, _MarkT) for t in ts):
                 if is_fn(ts[0]) and any(isinstance(t, _MarkT) for t in ts[1:-1]): return ANY      # R38・R86: 内側の書いた _ は穴(カリー化)で、型は決めない
-                ts = [t for i, t in enumerate(ts) if not (isinstance(t, _MarkT) and not (i == 0 and len(ts) == 1))]    # 値の隣・末尾の書いた _ は消える(R15・R138・R43)
+                kp = [i for i, t in enumerate(ts) if not (isinstance(t, _MarkT) and not (i == 0 and len(ts) == 1)) or (is_fn(ts[0]) and i == len(ts) - 1)]; its = [its[i] for i in kp]; ts = [ts[i] for i in kp]    # 値の隣・末尾の書いた _ は消える(R15・R138・R43)
                 if not ts: return UNIT_T
-            return self.resolve(ts)
+            return self.resolve(ts, its if len(its) == len(ts) else None)
         if k == "def": return self.type_of(n[2], sc)
         if k == "export": return self.type_of(n[1], sc)
         if k == "opdef": return UNIT_T
@@ -483,6 +654,7 @@ class Checker:
             for cond, expr in n[1]:
                 if cond is not None: self.type_of(cond, sc)
                 vals.append(self.type_of(expr, sc))
+            if any(isinstance(v, _UnsureT) for v in vals): return UNSURE
             return unify(vals) if len(vals) > 1 else (vals[0] if vals else UNIT_T)
         if k == "bin" and n[1] in ("'", "@"):
             key_node, obj_node = (n[3], n[2]) if n[1] == "'" else (n[2], n[3])
@@ -506,45 +678,53 @@ class Checker:
                 if not named and key_node[0] == "post" and key_node[1] == "~" and key_node[2][0] == "lit" and isinstance(key_node[2][1], int) and key_node[2][1] >= 0:
                     return ("Struct", tuple(obj[1][key_node[2][1]:]))          # 字面の切り出し `s ' 1~`: 実行時の添字ではない。残りのスロット
                 self.note("struct-runtime-index", "多相な連番スロットへの実行時インデックスは命令を選べない(断る形)")
-                return UNIT_T
-            if key_node[0] == "post" and key_node[1] == "~":
-                inner = key_node[2]
-                if inner[0] == "lit" or (inner[0] == "post" and inner[1] == "~"):
-                    return obj if is_list(obj) or obj == STRING else ANY       # 切り出しは器のまま
-            self.type_of(key_node, sc)
-            return self.get_type(obj)
+                return ANY                                             # 値は出る。種類が書いた所から決まらないだけ
+            kt = self.fin(self.type_of(key_node, sc))
+            if key_node[0] == "post" and key_node[1] == "~" or is_list(kt) or is_iter(kt) or is_stream(kt) or is_struct(kt):
+                if not (key_node[0] == "post" and (key_node[2][0] == "lit" or key_node[2][0] == "neg" and key_node[2][1][0] == "lit") or is_list(kt) and key_node[0] == "block"): return ANY      # 位置が実行時に決まる: 1 つだけ残れば要素
+                return obj if is_list(obj) or obj == STRING else ANY           # 切り出し(`' 1~`・`' -2~`・`' [1 ~ 3]`)は器のまま
+            r_ = self.get_type(obj)
+            if r_ in NUMERIC and obj_node[0] == "block" and obj_node[1][0] == "bin" and obj_node[1][1] in ("/", "^"): return ANY
+            return r_
         if k == "bin" and n[1] == "~" and n[2][0] == "bin" and n[2][1] in ("~+", "~-", "~*", "~/", "~^") and n[2][3][0] == "lit" \
                 and not isinstance(n[2][3][1], (bool, str)) and n[2][3][1] == (0 if n[2][1] in ("~+", "~-") else 1):
             self.note("range-no-progress", f"`{n[2][1]} {n[2][3][1]}` は刻みが単位元で、閉じた派生範囲 `[a {n[2][1]} s ~ b]` が先へ進みません(stack_abi §1.2)。開端レンジ `[a {n[2][1]} s]` にするか、刻みを変えます")
         if k == "bin":
             op = n[1]
-            lt = self.leftover_operand(self.type_of(n[2], sc), op)
+            left_ = self.leftover_operand if op not in ("|", ";", "&") else (lambda t_, _: t_)      # 選び(`|`・`&`)は関数も通す
+            lt = left_(self.type_of(n[2], sc), op)
             self._zero = n[3][0] == "lit" and n[3][1] == 0 and not isinstance(n[3][1], bool)
-            r = self.leftover_operand(self.type_of(n[3], sc), op)
+            r = left_(self.type_of(n[3], sc), op)
             self._zero = n[3][0] == "lit" and n[3][1] == 0 and not isinstance(n[3][1], bool)
-            out = self.bin_type(op, lt, r)
+            if op in ("|", ";") and lt in NUMERIC and not self.may_unit(n[2]): out = lt         # 左が `!_` にならないので左
+            else: out = self.bin_type(op, lt, r)
             self._zero = False
+            if out == UNIT_T and any(m[0] == "block" and m[1][0] == "bin" and m[1][1] in ("*", "^") for m in (n[2], n[3])): return ANY      # 0 回の繰り返しは `!_` で、相手が残る
+            if op in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;") and lt != r and UNIT_T not in (lt, r) and ANY not in (lt, r) and (self.may_unit(n[2]) or self.may_unit(n[3])):
+                nl, nr = norm(self.fin(lt)), norm(self.fin(r))
+                return unify([nl, nr]) if out in NUMERIC and nl in NUMERIC and nr in NUMERIC else ANY      # どちらかが消えれば、残った方の種類
             return out
         if k == "cmp":
             ts = [self.leftover_operand(self.type_of(x, sc), n[2][0]) for x in n[1]]
             out = ts[0]
             for i, op in enumerate(n[2]): out = self.bin_type(op, ts[i], ts[i + 1])
             return out
-        if k == "prod": return seq_type(self.prod_elems([self.type_of(x, sc) for x in n[1]]))
+        if k == "prod": return self.prod_type([self.type_of(x, sc) for x in n[1]], n[1])
         if k == "not":                                                # !x : 恒等射か __。__ に当てれば恒等射(.st では _)
             t = self.fin(self.type_of(n[1], sc))
             return ID_T if t in (UNIT_T, ANY, ID_T) else UNIT_T
         if k in ("neg", "abs"):
-            t = self.leftover_operand(self.type_of(n[1], sc), "-"); return t if t in NUMERIC else (SCALAR if t == ANY else UNIT_T)
-        if k == "bnot": t = self.type_of(n[1], sc); return t if t in NUMERIC else (SCALAR if t == ANY else UNIT_T)
+            t = norm(self.leftover_operand(self.type_of(n[1], sc), "-")); return t if t in NUMERIC else (WEAK if t == ANY else UNIT_T)
+        if k == "bnot": t = norm(self.type_of(n[1], sc)); return t if t in NUMERIC else (WEAK if t == ANY else UNIT_T)
         if k == "norm":
             t = self.fin(self.type_of(n[1], sc))
+            if t == UNIT_T or is_fn(t) or t == ID_T or n[1][0] == "hole" or n[1] == ("block", ("hole",)): return ANY      # `||_||` は長さの関数、関数・`!_` の長さは消える
             if is_iter(t): self.note("iterator-has-no-length", "終端の無い列に |.| は答えられない(__)"); return UNIT_T
             return INT
         if k == "lift":                                               # 前置 ~ : T -> List(T)。器に当てれば恒等
             t = self.fin(self.type_of(n[1], sc))
             if isinstance(t, _MarkT): return t                         # R88: `~_` は書いた `[_]` と同じ項で `_`
-            return t if is_list(t) or t == STRING else ("List", t)
+            return ("List", t) if t != ANY and not is_stream(t) else ANY      # 器も 1 段包む(`~[1 2]` は行 1 つの `[[1 2]]`)
         if k == "post":
             t = self.fin(self.type_of(n[2], sc))
             if n[1] == "!":                                           # 階乗: 左辺が域を決める。Address は射が無い
@@ -568,7 +748,14 @@ class Checker:
             if is_addr_of(t): return t[1]
             if t == ADDR: return ("Reader", ANY)
             return UNIT_T if t == UNIT_T else ANY
-        if k == "struct": return ("Struct", tuple((key, self.fin(self.type_of(v, sc))) for key, v in n[1]))
+        if k == "struct":                                             # 欄の右辺からは、同じ構造体のほかの欄が見える(内側が勝つ。R133)
+            s2 = Scope(sc); s2.vars = {key: ANY for key, _ in n[1] if key is not None}; keep = list(self.diags)
+            for _ in range(min(len(n[1]), 8)):
+                new = {key: self.fin(self.type_of(v, s2)) for key, v in n[1] if key is not None}
+                if new == s2.vars: break
+                s2.vars = new
+            self.diags = keep
+            return ("Struct", tuple((key, self.fin(self.type_of(v, s2))) for key, v in n[1]))
         if k == "sec":
             _, kind, op, a, comma = n
             if kind in ("not", "fact"): return Fn(None, (ANY,), (), UNIT_T if kind == "not" else INT)
@@ -1438,7 +1625,7 @@ def read_option(directory):                     # option.ms の `キー : 値` �
     if os.path.exists(path):
         for line in open(path, encoding="utf-8").read().split("\n"):
             parts = line.split()
-            if len(parts) >= 3 and parts[1] == ":": out[parts[0]] = parts[2]
+            if len(parts) >= 3 and parts[1] == ":": out[parts[0]] = parts[2].strip("`")        # 文字列の値は `utf32` と書く
     return out
 
 def read_layer(directory):                      # option.ms の layer : N
