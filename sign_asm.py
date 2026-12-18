@@ -11300,6 +11300,22 @@ class Program:
                 if h[0] == "id" and h[1] in self.fns and h[1] not in env:
                     for k, a in enumerate(x[1][1:]):
                         whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"
+                        fs_ = SPREAD_FOLD.get(a[3]) if isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" else None
+                        if fs_ is not None:
+                            import copy as _cp
+                            def wk0(b):
+                                try: return self.kind(_cp.deepcopy(b), env)
+                                except AsmError: return None
+                            ak = wk0(a[1][2] if a[1][0] == "post" else a[1])
+                            if ak is not None:
+                                if any(wk0(b) in ("L", "S", "N", "G", "R") for b in x[1][1:k + 1]):
+                                    raise AsmError("器を先に渡した %s へ `xs~` を撒く形は、どの口から畳むかが実行時の長さで決まるので、まだ出せません(R51)" % h[1])
+                                if fs_ == "g19": raise AsmError("G19: 撒いた並び x~ を受ける %s の残りの口が1つか2つに決まりません(R51)。要素を書き並べるか、括りの関数の最後の口で受けてください" % h[1])
+                                if ak in ("I", "D", "C", "Q"):                                    # 中身が1つの流れ: 畳み込みはその値(数で来た `[~xs]` は長さ 1 の器なので、その要素)
+                                    e1_ = self.strip(a[1][2] if a[1][0] == "post" else a[1])
+                                    rw.add((a[3], "fold1h" if e1_[0] == "id" and (f, e1_[1]) in DESTR_REST else "fold1")); continue
+                                L_ = self.static_len(a, env)
+                                if not (L_ == 2 and SPREAD_SITES[a[3]][2] == 0 and ak in ("L", "S", "G")): rw.add((a[3], "fold")); continue
                         if (h[1], k) in SPREAD_POS and not whole_ and not (DEFUNCED[0] and (h[1], k) in FN_PARAMS):
                             import copy as _cp
                             try: ak = self.kind(_cp.deepcopy(a), env)      # kind は並びを書き換えることがあるので写しで見る
@@ -12516,6 +12532,20 @@ def spread_rewrite(nodes, ns):
         xp = [("destr", [], "__spxs", {}, [])] if t == 0 else [("name", "__spxs", None)]   # 後ろに実引数が続くときは、器を受ける口も裸(包みは前から要素を取る口の表に載らない)
         helpers[nm] = ("def", nm, ("lam", pre + xp + post, body))
         return nm
+    def helper_fold(f, k):
+        """`f a … xs~`(残りの口が2つ)の包み: 左からの畳み込み `f a … (f a … (xs ' 0) (xs ' 1)) (xs ' 2) …`(alpha1 R51)。
+        中身が1つならその値、空なら `!_`"""
+        nm = "__spf_%s_%d" % (f, k); lp = "__spl_%s_%d" % (f, k)
+        if nm in helpers: return nm
+        pre = [("name", "__spa%d" % i, None) for i in range(k)]; pa = [("id", p[1]) for p in pre]
+        xs = ("id", "__spxs"); acc = ("id", "__spacc"); i_ = ("id", "__spi"); last = [("destr", [], "__spxs", {}, [])]
+        at = lambda j: ("block", ("bin", "'", xs, j), "inrange")
+        step = ("block", ("seq", [("id", f)] + pa + [acc, at(i_)]))
+        helpers[lp] = ("def", lp, ("lam", pre + [("name", "__spacc", None), ("name", "__spi", None)] + last,
+            ("cases", [(("cmp", [i_, ("norm", xs)], ["<"]), ("seq", [("id", lp)] + pa + [step, ("block", ("bin", "+", i_, ("lit", 1))), xs])), (None, acc)])))
+        helpers[nm] = ("def", nm, ("lam", pre + last, ("cases", [(("cmp", [("norm", xs), ("lit", 0)], [">"]), ("seq", [("id", lp)] + pa + [at(("lit", 0)), ("lit", 1), xs])),
+            (None, ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"])))])))
+        return nm
     hit = [False]; cut = [0]; cutonly = [False]; cutlit = set()
     def direct_bad(items, m):
         """要素を書き並べた器を包みなしで撒けないか: 展開(`x~`)を含む、または余り(口の後ろの要素)に関数の呼び・入力がある(評価の順が変わる)"""
@@ -12579,6 +12609,13 @@ def spread_rewrite(nodes, ns):
                     f, k, t = SPREAD_SITES[a[3]]
                     if f not in fparams: continue
                     hit[0] = True
+                    if ns[a[3]] in ("fold", "fold1", "fold1h"):
+                        e_ = a[1][2] if a[1][0] == "post" else a[1]
+                        if ns[a[3]] == "fold1h": e_ = ("block", ("bin", "'", e_, ("lit", 0)), "inrange")
+                        if ns[a[3]] != "fold":
+                            return (e_ if j == len(x[1]) - 1 else ("seq", [e_] + list(x[1][j + 1:])) + tuple(x[2:]))
+                        call_ = ("seq", [("id", helper_fold(f, k))] + [y[1] if isinstance(y, tuple) and y[0] == "block" and len(y) > 3 and y[2] == "spid" else y for y in x[1][1:j]] + [e_])
+                        return (call_ if j == len(x[1]) - 1 else ("seq", [("block", call_)] + list(x[1][j + 1:]))) + tuple(x[2:])
                     untag = lambda y: y[1] if isinstance(y, tuple) and y[0] == "block" and len(y) > 3 and y[2] == "spid" else y   # 同じ呼びのほかの印は外す(後ろの印は包みの中へ移す)
                     if (isinstance(ns[a[3]], tuple) and ns[a[3]][0] != "upto") or ns[a[3]] == "r143": continue
                     L_ = ns[a[3]]; n_ = len(fparams[f]); m_ = n_ - k - t
@@ -12637,7 +12674,7 @@ def key_lower(nodes):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[2][0] == "lam" and d[2][1] is not None: fparams.setdefault(d[1], d[2][1]); fbodies.setdefault(d[1], d[2][2])
-    SPREAD_POS.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
+    SPREAD_POS.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); SPREAD_FOLD.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = d[2]
@@ -12827,7 +12864,10 @@ def key_lower(nodes):
                 if not (unb(k_)[:1] == ("lit",) and isinstance(unb(k_)[1], sign_interp.Char)):
                     raise AsmError("括った式を撒いた鍵 `xs ' ((式)~)` で、式が数と分からない形はまだ出せません(器を撒くと鍵が並ぶ)")
             return (x[0], x[1], low(x[2], bound), ("id", "__"))
-        x = tuple(low(y, bound) if isinstance(y, (tuple, list)) else y for y in x)
+        if STRICT[0] and x[0] == "seq" and x[1] and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fparams and unb(x[1][0])[1] not in bound:
+            ps_ = fparams[unb(x[1][0])[1]]                          # 2つ以上の口が残る所の `5~`・`[5]~` は、中身が1つの流れ(R51)なので `~` を残す
+            x = (x[0], [y if i_ and len(ps_) - i_ + 1 >= 2 and y[0] == "post" and y[1] == "~" and scal(y[2]) else low(y, bound) for i_, y in enumerate(x[1])]) + tuple(x[2:])
+        else: x = tuple(low(y, bound) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "cases" and isinstance(x[1], list) and any(g_ is not None and isfn_(g_, bound) for g_, _ in x[1]):
             rows_ = [(g_, v_) for g_, v_ in x[1] if not (g_ is not None and isfn_(g_, bound))]     # 条件が関数の名前の行は通らない(関数は値の段で `!_`、R125)
             if rows_ and rows_[-1][0] is None: return (x[0], rows_) + tuple(x[2:]) if len(rows_) > 1 else rows_[0][1]
@@ -12928,9 +12968,29 @@ def key_lower(nodes):
                 a_ = unb(its[k_])
                 if a_[0] == "lift" and (f_, k_ - 1) in SPREAD_POS:
                     its[k_] = ("block", ("block", ("block", a_[1])))      # `f (~s)`: 1段上げた器を前から要素を取る口へ渡すと、中身 s がそのまま入る(三重の括りは「丸ごと渡す」の印)
+            fold_ = None
+            if STRICT[0]:                          # alpha1 R51: 書いた `xs~` は流れの1項。受ける関数の残りの口が2つなら左からの畳み込み、3つ以上は G19(1つなら今までの書き下し)
+                j_ = next((j for j in range(1, len(its)) if its[j][0] == "post" and its[j][1] == "~" and its[j][2][0] != "post"), None)
+                ps_ = fparams[f_]; rem_ = len(ps_) - (j_ - 1) if j_ else 0
+                if rem_ >= 2 and not (ps_[-1][0] == "destr" and (f_, len(ps_) - 1) not in SPREAD_POS) and all((f_, q) in SPREAD_POS for q in range(len(ps_))):
+                    lv_ = litv(its[j_][2], bound)
+                    if type(lv_) is int: lv_ = [lv_]               # 中身が1つの流れ(`5~`・`[5]~`・数の名前 `n~`): 畳み込みはその値
+                    if rem_ == 2 and isinstance(lv_, list) and len(lv_) >= 1 and all(type(e) is int for e in lv_) and all(type(litv(y, bound)) is int for y in its[1:j_]):
+                        R51_SEEN[0] = True
+                        c_ = ("lit", lv_[0]) if lv_[0] >= 0 else ("neg", ("lit", -lv_[0]))
+                        for e in lv_[1:]: c_ = ("block", ("seq", [its[0]] + its[1:j_] + [c_, ("lit", e) if e >= 0 else ("block", ("neg", ("lit", -e)))]))
+                        if j_ == len(its) - 1: x = c_[1] if c_[0] == "block" else c_
+                        else: x = ("seq", [c_] + its[j_ + 1:])
+                        return x
+                    if rem_ == 2 or not DVS_ASM[0]:
+                        fold_ = "fold" if rem_ == 2 else "g19"; R51_SEEN[0] = R51_SEEN[0] or rem_ == 2
+                        nid_ = len(SPREAD_SITES) + 1; SPREAD_SITES[nid_] = (f_, j_ - 1, len(its) - 1 - j_); SPREAD_FOLD[nid_] = fold_
+                        its = its[:j_] + [("block", its[j_], "spid", nid_)] + its[j_ + 1:]
+                    else: R51_G19[0] = True
+            if fold_ is None and STRICT[0]: its = [unb(y[2]) if y[0] == "post" and y[1] == "~" and scal(y[2]) else y for y in its]
             its0 = its
-            its = spread_lits(f_, its, bound)
-            if isinstance(its, list) and its == its0 and len(its) >= 2:                  # 字面でない実引数: 実行時に器なら、長さを確かめて要素を並べる包みに直せるように印を付ける
+            if fold_ is None: its = spread_lits(f_, its, bound)
+            if fold_ is None and isinstance(its, list) and its == its0 and len(its) >= 2:                  # 字面でない実引数: 実行時に器なら、長さを確かめて要素を並べる包みに直せるように印を付ける
                 ps_ = fparams[f_]; n_ = len(ps_)
                 def okp(q):
                     sp = ps_[q]
@@ -13918,6 +13978,8 @@ UNIT_NODE_S = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
 STRUCT_ROOT = [None]
 VALUE_RHS = {}         # ファイルのいちばん外の値の定義の右辺(R143 の「それを右辺に持つ名前」を見る)
 R143_SEEN = set()
+R51_SEEN = [False]; R51_G19 = [False]      # 既定のモード: 畳み込みの撒きと、G19 になる撒きが両方ある源(処理系は G19 で前からの読みに切り替わる)は出せない
+SPREAD_FOLD = {}       # 印の番号 → "fold"(残りの口が2つの `f … xs~`。左からの畳み込み)か "g19"(3つ以上。断る)。alpha1 R51(--strict の値の読み)
 SPREAD_SITES = {}      # 印の番号 → (関数, 口の番号): 実行時の器を前から要素を取る口へ渡す呼び(最後の実引数)の場所
 class SpreadRewrite(AsmError):
     """器を前から要素を取る口へ渡す呼びを、長さを確かめて要素を並べる包みの呼びに直してもう一度(ns は直す場所の印の番号)"""
@@ -14923,11 +14985,30 @@ def pre_lower(nodes, layer=None):
             try: return (x[0], x[1], spread_lit(x[2])) + tuple(x[3:])
             finally: SHL[0] = sv
         x = tuple(spread_lit(y) if isinstance(y, (tuple, list)) else y for y in x)
+        if STRICT[0] and x[0] == "seq" and len(x[1]) >= 2 and unb(x[1][0])[:2] == ("sec", "fold") and unb(x[1][0])[2] in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="):
+            def abs_(y):                                # 関数を指す番地の計算(R62。答えの `!_` は比べの点なしの項に来ても消えずに運ばれる。`[<] ($inc + 1) 3` は `!_`)
+                y = unb(y)
+                return y[0] == "bin" and y[1] in ("+", "-", "*", "/", "%", "^") and any(unb(z)[0] == "addr" and unb(unb(z)[1])[0] == "id" and unb(unb(z)[1])[1] in fdefs2 or abs_(z) for z in y[2:4])
+            if any(abs_(a_) for a_ in x[1][1:]): return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+        if STRICT[0] and not DVS_ASM[0] and x[0] == "seq" and len(x[1]) >= 2 and unb(x[1][0])[:2] == ("sec", "fold") and unb(x[1][0])[2] in ("<<", ">>", "!=", "!==") \
+                and any(a_[0] == "post" and a_[1] == "~" for a_ in x[1][1:]):
+            raise AsmError("G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた並びを畳めません(R51)")
+        if STRICT[0] and x[0] == "seq" and len(x[1]) >= 3 and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2:
+            m_ = 0                                          # alpha1 R51: 合成に来た流れは、合成全体の口の数で受ける(`inc add vs~` は畳み込み)。書き下し(口1つ)の外はまだ出せない
+            for i_, a_ in enumerate(x[1]):
+                u_ = unb(a_)
+                if u_[0] == "id" and u_[1] in fdefs2 and u_[1] not in SHL[0]: m_ += len(fdefs2[u_[1]][1] or []) - (1 if i_ else 0); continue
+                if i_ >= 2 and a_[0] == "post" and a_[1] == "~" and a_[2][0] != "post" and m_ != 1:
+                    raise AsmError("関数を並べた合成へ `xs~` を撒く形(口が %d つ)は、まだ出せません(R51)。畳む関数を1つの名前にまとめてください" % m_)
+                break
         if x[0] == "seq" and len(x[1]) >= 2 and (unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2 or unb(x[1][0])[0] == "sec"):      # 関数の呼びと点なしの畳み・写像(`[<] 9 xs~`)
             its_ = [x[1][0]]
             for a_ in x[1][1:]:
                 u_ = unb(a_)
                 if u_[0] == "post" and u_[1] == "~" and unb(u_[2])[0] == "id" and unb(u_[2])[1] in vlit and unb(u_[2])[1] not in SHL[0]:
+                    if STRICT[0]:
+                        h_ = unb(x[1][0]); ps_ = fdefs2[h_[1]][1] or [] if h_[0] == "id" else []
+                        if len(ps_) - (len(its_) - 1) >= 2 and not (ps_[-1][0] == "destr" and not (len(ps_[-1]) > 3 and ps_[-1][3])): its_.append(u_); continue      # alpha1 R51: 残りの口が2つ以上の `f xs~` は書き下しではない(key_lower が左からの畳み込みにする)
                     v_ = unb(vlit[unb(u_[2])[1]])
                     if v_[0] == "seq" and all(scal_lit(z) for z in v_[1]): its_ += list(v_[1]); continue      # `f xs~`(xs は数の字面の器): 後置 `~` で下ろした要素をそのまま口へ並べる
                 its_.append(a_)
@@ -15306,6 +15387,7 @@ def float_site_split(nodes):
         if x[0] == "block" and len(x) == 4 and x[2] == "spid" and x[3] in SPREAD_SITES:      # 撒く印は複製の呼びの印に振り直す(印の番号 → 呼ぶ関数)
             f0_, k0_, t0_ = SPREAD_SITES[x[3]]
             nid_ = len(SPREAD_SITES) + 1; SPREAD_SITES[nid_] = (b if f0_ == a else f0_, k0_, t0_)
+            if x[3] in SPREAD_FOLD: SPREAD_FOLD[nid_] = SPREAD_FOLD[x[3]]
             return ("block", ren(x[1], a, b), "spid", nid_)
         return tuple(ren(y, a, b) if isinstance(y, (tuple, list)) else y for y in x)
     for f_ in targets:
@@ -15571,10 +15653,13 @@ def post_scalar_(nodes):
         if isinstance(x, list): return [w(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "post" and len(x) == 3 and x[1] == "~" and sc_(x[2]): return x[2]
+        if STRICT[0] and x[0] == "seq" and x[1] and x[1][0][0] == "id" and x[1][0][1] in ar_:      # alpha1 R51: 残りの口が2つ以上の所の `5~` は、中身が1つの流れ(key_lower が読む)
+            return ("seq", [y if i_ and ar_[x[1][0][1]] - i_ + 1 >= 2 and y[:2] == ("post", "~") and sc_(y[2]) else w(y) for i_, y in enumerate(x[1])]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):       # 鍵の `x~` は切り出し(`'` は右、`@` は左が鍵)
             k_ = lambda y: y if isinstance(y, tuple) and y[:2] == ("post", "~") else w(y)
             return ("bin", x[1], k_(x[2]), k_(x[3]))
         return tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
+    ar_ = {d[1]: len(d[2][1] or []) for n in nodes for d in [n[1] if n[0] == "export" else n] if d[0] == "def" and d[2][0] == "lam" and isinstance(d[1], str)}
     return [w(n) for n in nodes]
 
 def id_hole_(nodes):
@@ -18994,7 +19079,9 @@ def main(argv):
                     ns_ = nx_
             ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
             ns_ = pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)
+            R51_SEEN[0] = False; R51_G19[0] = False
             ns_ = key_lower(ns_)
+            if R51_SEEN[0] and R51_G19[0]: raise AsmError("G19 で前からの読みに切り替わる源の中の、2つの口への撒き `f xs~` は、まだ出せません(R51)")
             ns_ = struct_lower(ns_, True)                      # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
             return strict_lower(ns_)                           # 既定のモードも、値の読みは --strict と同じ(R26・V3 ほか。2026-11-29 既定も仕様に揃える)
         def gen_(ns_): return generate(ns_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)

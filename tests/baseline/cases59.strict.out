@@ -10,6 +10,6 @@ c09: strict=4            default=4            sasm=4
 c10: strict=!_           default=!_           sasm=!_            
 c11: strict=!_           default=!_           sasm=!_            
 c12: strict=2            default=2            sasm=2             
-c13: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+c13: strict=6            default=6            sasm=6             
 c14: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
-c15: strict=[6]          default=[6]          sasm=[6]           
+c15: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        

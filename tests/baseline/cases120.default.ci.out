@@ -1,0 +1,110 @@
+sp01: strict=6            default=6            sasm=6             
+sp02: strict=3            default=3            sasm=3             
+sp03: strict=5            default=5            sasm=5             
+sp04: strict=-4           default=-4           sasm=-4            
+sp05: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp06: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp07: strict=8            default=8            sasm=8             
+sp08: strict=16           default=16           sasm=16            
+sp09: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+sp10: strict=[11, 2]      default=[11, 2]      sasm=[11, 2]       
+sp11: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+sp12: strict=4            default=4            sasm=4             
+sp13: strict=[6, 10]      default=[6, 10]      sasm=[6, 10]       
+sp14: strict=[3, 10]      default=[3, 10]      sasm=[3, 10]       
+sp15: strict=7            default=7            sasm=7             
+sp16: strict=-8           default=-8           sasm=-8            
+sp17: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+sp18: strict=18           default=18           sasm=18            
+sp19: strict=11           default=11           sasm=11            
+sp20: strict=3            default=3            sasm=3             
+sp21: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
+sp22: strict=13           default=13           sasm=13            
+sp23: strict=8            default=8            sasm=8             
+sp24: strict=15           default=15           sasm=15            
+sp25: strict=5050         default=5050         sasm=5050          
+sp26: strict=-12          default=-12          sasm=-12           
+sp27: strict=7.0          default=7.0          sasm=7.0           
+sp28: strict=-4.0         default=-4.0         sasm=-4.0          
+sp29: strict=9            default=9            sasm=9             
+sp30: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=[9, 4, 1]    sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
+sp31: strict=12           default=12           sasm=12            
+sp32: strict=6            default=6            sasm=6             
+sp33: strict=24           default=24           sasm=24            
+sp34: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+sp35: strict=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 default=ERR infix-missing-operand: 前置できない演算子 '||'(中置は前後に空白が必要。 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
+sp36: strict=ERR 解釈できないトークン: ':' default=ERR 解釈できないトークン: ':' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: ':'   (両方断る)
+sp37: strict=[6, 3]       default=[6, 3]       sasm=[6, 3]        
+sp38: strict=2            default=2            sasm=2             
+sp39: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+sp40: strict=!_           default=!_           sasm=!_            
+sp41: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: ap は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せません  (両方断る)
+sp42: strict=0            default=0            sasm=0             
+sp43: strict=10           default=10           sasm=10            
+sp44: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+sp45: strict=7            default=7            sasm=7             
+sp46: strict=-2           default=-2           sasm=-2            
+sp47: strict=10           default=10           sasm=10            
+sp48: strict=12           default=12           sasm=12            
+sp49: strict=-6           default=-6           sasm=-6            
+sp50: strict=-70          default=-70          sasm=-70           
+sp51: strict=-1           default=-1           sasm=-1            
+sp52: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+sp53: strict=60           default=60           sasm=60            
+sp54: strict=6            default=6            sasm=6             
+sp55: strict=123456       default=123456       sasm=123456        
+sp56: strict=12345        default=12345        sasm=12345         
+sp57: strict=-2           default=-2           sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp58: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
+sp59: strict=[6, 1, 2, 3] default=[6, 1, 2, 3] sasm=[6, 1, 2, 3]  
+sp60: strict=7            default=7            sasm=7             
+sp61: strict=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま default=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   (両方断る)
+sp62: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec) [関数 mkarg1 の中]   <<<
+sp63: strict=1            default=1            sasm=1             
+sp64: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+sp65: strict=6            default=6            sasm=6             
+sp66: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 最上位: `@` で呼ぶ関数 add は引数 2 個ですが、1 個しか当てていません(関数を返  <<<
+sp67: strict=-4           default=-4           sasm=ASMERR t.sn: 出せません: 最上位: `@` で呼ぶ関数 sub は引数 2 個ですが、1 個しか当てていません(関数を返  <<<
+sp68: strict=36           default=36           sasm=36            
+sp69: strict=-2           default=-2           sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp70: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
+sp71: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp72: strict=4            default=4            sasm=4             
+sp73: strict=!_           default=!_           sasm=!_            
+sp74: strict=1            default=1            sasm=1             
+sp75: strict=ERR G19: 撒いた並び x~ を受ける合成の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=3            sasm=ASMERR t.sn: 出せません: 関数 lg を値として使う形(部分適用・関数値)はまだ出せません   <<<
+sp76: strict=8            default=8            sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp77: strict=8            default=8            sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
+sp78: strict=8            default=8            sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp79: strict=16           default=16           sasm=16            
+sp80: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+sp81: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+sp82: strict=5            default=5            sasm=5             
+sp83: strict=3            default=3            sasm=3             
+sp84: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+sp85: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
+sp86: strict=[4, 2]       default=[4, 2]       sasm=[4, 2]        
+sp87: strict=3            default=3            sasm=3             
+sp88: strict=8            default=8            sasm=8             
+sp89: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]        
+sp90: strict=7            default=7            sasm=7             
+sp91: strict=8            default=8            sasm=8             
+sp92: strict=10           default=10           sasm=10            
+sp93: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp94: strict=6            default=6            sasm=6             
+sp95: strict=4            default=4            sasm=4             
+sp96: strict=!_           default=!_           sasm=!_            
+sp97: strict=1            default=1            sasm=1             
+sp98: strict=45           default=45           sasm=45            
+sp99: strict=`a3`         default=`a3`         sasm=`a3`          
+sp100: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+sp101: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp102: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+sp103: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
+sp104: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp105: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+sp106: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=32           sasm=32            
+sp107: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=1             
+sp108: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
+sp109: strict=8            default=8            sasm=8             
+sp110: strict=64           default=64           sasm=64            

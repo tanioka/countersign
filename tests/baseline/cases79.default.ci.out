@@ -655,7 +655,7 @@ k655: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]
 k656: strict=!_           default=!_           sasm=!_            
 k657: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k658: strict=!_           default=!_           sasm=!_            
-k659: strict=3            default=3            sasm=3             
+k659: strict=!_           default=!_           sasm=!_            
 k660: strict=64           default=64           sasm=64            
 k661: strict=[10]         default=[10]         sasm=[10]          
 k662: strict=6            default=6            sasm=6             
@@ -688,9 +688,9 @@ k688: strict=ERR operator-unknown: `$` は中置の演算子として表にあ�
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
 k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  <<<
-k692: strict=!_           default=!_           sasm=!_            
-k693: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)
-k694: strict=$<fn/1>      default=$<fn/1>      sasm=$<fn/1>       
+k692: strict=ERR name-cycle: 定義 v が `$v` を `@` で下ろして自分を引く輪です(持ち上げだけ default=!_           sasm=!_            
+k693: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)
+k694: strict=ERR G20: `$[…]` の中に、値の上に積まれて余る関数があります(`$[add (5 inc)]` default=$<fn/1>      sasm=$<fn/1>       
 k695: strict=ERR param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前 :` の default=ERR 本体の行は字下げを揃えます sasm=ASMERR t.sn: 読めません(SyntaxError): 本体の行は字下げを揃えます   (両方断る)
 k696: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=4            sasm=4             
 k697: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=3            sasm=3             

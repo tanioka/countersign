@@ -2334,6 +2334,7 @@ def ev_tail(n, env):
             if _it != list(items): return ev(("seq", _it), env)
         if seq_special(n): return ev(n, env)
         vals = [ev_head(m, env) if i == 0 else ev(m, env) for i, m in enumerate(items)]
+        if STRICT_GATES: vals = flow_scalars(items, vals)
         f = vals[0]
         if STRICT_GATES and type(f) is Closure and not any(m == MARK or m == HOLE for m in items): f = vals[0] = hid_tag(f, items, env)
         if (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None
@@ -2577,6 +2578,7 @@ def _hof_inner_mark(items, hof):               # R138: 穴を全部埋めた後�
         else: n += 1
     return False
 
+class LoweredStr(str): pass  # 後置 `~` で下ろした文字列(受けるのは Pipe.feed だけ。ほかの所では、ただの文字列)
 class Lowered(list): pass      # 後置 `~` で下ろした並び(実引数の所では、裸の口が前から要素を取る。SPREAD_ARGS が切れている間もこれだけは撒く)
 SPREAD_IN = [False]
 SPREAD_ARGS = [True]           # 器を関数へ渡すと裸の口が前から要素を取る読み(list_cheat_sheet・operator_table 2026-11-21)
@@ -2827,6 +2829,20 @@ def couple(a, b):
     if isinstance(b, Closure): return UNIT if is_unit(a) else apply(b, a)   # 逆適用
     return close(join(a, b))
 
+class LoweredOne(Lowered): pass      # 後置 `~` で下ろした値が1つ(`n~`・`[5]~`)。長さ1の流れ(受けるのは Pipe.feed だけ)
+def flow_scalars(items, vals):
+    """alpha1 R51: 撒いた `x~` は、中身が1つでも流れの1項(`add w1~`(w1 : [5])は畳み込みで 5、`add n~ 4` は `3 4`)。残りの口が2つ以上の関数へ来る所だけ印を付ける"""
+    f = vals[0]
+    if type(f) is not Closure or f.variadic or f.params is None or not SPREAD_ARGS[0]: return vals
+    need = len(f.params) - len(f.args); comp = False; out = None
+    for i in range(1, len(items)):
+        m = items[i]; v = vals[i]
+        if m[0] == "post" and m[1] == "~" and m[2][0] != "post" and (comp or need - (i - 1) >= 2) \
+                and not isinstance(v, (list, dict, Closure, Stream)) and (not isinstance(v, str) or len(v) == 1) and not is_unit(v):
+            if out is None: out = list(vals)
+            out[i] = LoweredOne([v])
+        elif isinstance(v, Closure): comp = True
+    return vals if out is None else out
 def last_is_group(f):                          # 残りの仮引数が、括りの1つだけか
     return (isinstance(f, Closure) and not f.variadic and f.params is not None
             and len(f.params) - len(f.args) == 1 and f.params[len(f.args)][0] == "destr")
@@ -2978,7 +2994,10 @@ def stream_feed(f, st):
     if n == 2:
         if not xs: return UNIT
         acc = xs[0]
-        for e in xs[1:]: acc = finalize(apply(apply(f, acc), e))
+        for e in xs[1:]:
+            _si = SPREAD_IN[0]; SPREAD_IN[0] = True                 # 畳み込みの途中の答えと要素は、それぞれ1つの項(器でも前から1つずつ取らない。`p vs~` は `[[1 2] 3]`)
+            try: acc = finalize(apply(apply(f, acc), e))
+            finally: SPREAD_IN[0] = _si
         return acc
     raise Gate("G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分からない)。要素を書き並べるか、括りの関数の最後の口で受けてください")
 
@@ -3006,7 +3025,10 @@ def whole_feed(stages, st):
             raise Gate("G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた並びを畳めません")
         if not xs: return UNIT
         acc = xs[0]
-        for e in xs[1:]: acc = run_whole(acc, e)
+        for e in xs[1:]:
+            _si = SPREAD_IN[0]; SPREAD_IN[0] = True                 # 途中の答えと要素は、それぞれ1つの項(stream_feed と同じ)
+            try: acc = run_whole(acc, e)
+            finally: SPREAD_IN[0] = _si
         return acc
     if not xs: raise empty_stream_gate("G19: 空の流れ x~ は、口が1つの合成に当てるか決まりません。書き並べるか、`[f,]` の写像にします")
     r = run_whole(xs[0])
@@ -3021,13 +3043,15 @@ class Pipe:
     def feed(self, v):                                   # 値を入れる。全部の段が閉じて値になったら ("done", 値)、まだなら None
         while True:
             s = self.stages[self.cur]
-            if s.variadic and s.nofold and isinstance(v, Stream):
+            if type(v) is LoweredOne and (s.variadic and not s.nofold or last_is_group(s) or not SPREAD_ARGS[0]): v = v[0]
+            if s.variadic and s.nofold and (isinstance(v, Stream) or STRICT_GATES and type(v) in (Lowered, LoweredOne, LoweredStr)):
                 raise Gate("G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた並びを畳めません")
             if s.variadic: self.stages[self.cur] = apply(s, v); return None
             if last_is_group(s): self.stages[self.cur] = apply(collector(s), v); return None
-            if STRICT_GATES and type(v) is Lowered and SPREAD_ARGS[0]:                   # alpha1 R51: 書いた `xs~` は流れの1項で、受ける関数全体の残りの口の数で受ける(2つなら左からの畳み込み。documents/ の 2026-11-20 の「1階の `xs~` は `xs` と同じ」より alpha1 が先)
-                if UNSEEN.get(id(v)) is v: unsized_note(); self.cur = len(self.stages); return ("done", UNIT)
+            if STRICT_GATES and type(v) in (Lowered, LoweredOne) and SPREAD_ARGS[0]:                   # alpha1 R51: 書いた `xs~` は流れの1項で、受ける関数全体の残りの口の数で受ける(2つなら左からの畳み込み。documents/ の 2026-11-20 の「1階の `xs~` は `xs` と同じ」より alpha1 が先)
                 v = Stream(v)
+            elif type(v) is LoweredStr:
+                v = Stream([Char(c) for c in v]) if STRICT_GATES and SPREAD_ARGS[0] else str(v)
             if isinstance(v, Stream) and self.cur + 1 < len(self.stages):     # R51: 合成に来た流れは、合成全体の口の数で受ける
                 r = whole_feed(self.stages[self.cur:], v)
                 self.cur = len(self.stages)
@@ -4000,6 +4024,7 @@ def expand(v):
     if isinstance(v, Struct) and v: return SpreadStruct(v)
     if is_unit(v): return UNIT                        # `!_` は空の器で、下ろしても `!_`
     r = mu(v)                                         # 後置 `~` は段を1つ下ろす(μ)だけ(list_model.md §2.2・§3.2、2026-11-20)
+    if STRICT_GATES and type(r) is str and len(r) >= 2: return LoweredStr(r)            # 文字列の撒きも流れの1項(R51)
     return Lowered(r) if isinstance(r, list) and not isinstance(r, (Struct, dict)) else r
 
 # --- ポイントフリー ---
@@ -5113,6 +5138,7 @@ def _ev_seq(items, env, pre=None):
         elif m == HOLE: holes.append(i)
     if pre is None and PAR[0] is not None and not marks and not holes and not has_in: pre = PAR[0].seq_vals(items, env)       # --par: 実引数の呼び出しどうしを同時に
     vals = pre if pre is not None else [None if (i in marks or i in holes) else ev_head(m, env) for i, m in enumerate(items)]
+    if STRICT_GATES and len(items) >= 2: vals = flow_scalars(items, vals)
     added_ = mark_unseen(items, vals, env) if SPREAD_ARGS[0] and len(items) >= 2 else None
     if not added_: return _ev_seq_tail(items, env, pre, vals, marks, holes, has_in)
     try: return _ev_seq_tail(items, env, pre, vals, marks, holes, has_in)
