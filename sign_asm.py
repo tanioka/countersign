@@ -17248,6 +17248,48 @@ def add_par(text, p):
     return text.rstrip("\n") + "\n" + "\n".join(sign_asmpar.bss(PAR[0], p.par_nsites, spec, "\tb.lo _sign_deep" in text)) + "\n"
 
 
+UART_RD = "zz_uart_got : c ?\n\tc >= 0 : c\n\nzz_uart_rd : z ? zz_uart_got (@0x9000000)\n"
+def uart_reads(nodes):
+    """--real-dev: 標準入力の読み `@0x9000000`(名前・`番地 + 番地` で書いた物も、幅つきの番地も)を、終わりなら `!_` を返す関数の呼びに直す。処理系の装置と同じ答え【実装】。
+    中継ルーチンは終わりを niche(負の数)で返すが、ほかの段は「読みは `!_` にならない」と見ている(番地の読みはその幅の数。value_representation.md §5.8)ので、`!_` になりうることを関数の形で伝える。
+    仮引数で受けた番地(`f : p ? @p` に 0x9000000 を渡す形)は直せないので、知らせる。"""
+    import sign_interp
+    UART_ = sign_interp.UART; defs = {}; dup = set()
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): (dup.add if n[1] in defs else lambda x: None)(n[1]); defs[n[1]] = n[2]
+    def const(x, sh, seen=()):                       # 番地の定数の値か None
+        if not isinstance(x, tuple) or not x: return None
+        if x[0] == "block" and len(x) == 2: return const(x[1], sh, seen)
+        if x[0] == "lit": return int(x[1]) if len(x) == 3 and x[2] == "Address" and isinstance(x[1], int) else None
+        if x[0] == "id" and len(x) == 2 and x[1] in defs and x[1] not in sh and x[1] not in dup and x[1] not in seen: return const(defs[x[1]], frozenset(), seen + (x[1],))
+        if x[0] == "bin" and len(x) == 4 and x[1] == "+":
+            a, b = const(x[2], sh, seen), const(x[3], sh, seen)
+            return None if a is None or b is None else a + b
+        return None
+    hit = [False]; said = set()
+    def reads(x, nm): return isinstance(x, (tuple, list)) and (tuple(x[:2]) == ("input", ("id", nm)) or any(reads(y, nm) for y in x))
+    def strs(x): return {x} if isinstance(x, str) else set().union(*[strs(y) for y in x]) if isinstance(x, (tuple, list)) else set()
+    def rw(x, sh):                                   # 変わらない節は同じ物のまま返す(ほかの段が節の同一性で印を持つ)。list はその場で直す
+        if isinstance(x, list):
+            for i, y in enumerate(x):
+                z = rw(y, sh)
+                if z is not y: x[i] = z
+            return x
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "input" and len(x) == 2 and const(x[1], sh) == UART_: hit[0] = True; return ("block", ("seq", [("id", "zz_uart_rd"), ("lit", 0)]))
+        if x[0] == "lam": sh = sh | strs(x[1])
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and x[1][0][:1] == ("id",) and x[1][0][1] not in sh:
+            f = defs.get(x[1][0][1])
+            for q, a in zip(f[1] if isinstance(f, tuple) and f[:1] == ("lam",) else [], x[1][1:]):
+                if q[0] == "name" and const(a, sh) == UART_ and reads(f[2], q[1]): said.add(x[1][0][1])
+        ys = [rw(y, sh) if isinstance(y, (tuple, list)) else y for y in x]
+        return x if all(a is b for a, b in zip(ys, x)) else tuple(ys)
+    out = [rw(n, frozenset()) for n in nodes]
+    import sys
+    for f in sorted(said): print("知らせ: 関数 %s に標準入力の番地(0x9000000)を渡して、中で読んでいます。コンパイルした物では、入力の終わりが `!_` になりません。`@0x9000000` は番地を書いた所で読んでください" % f, file=MIX_OUT[0] or sys.stderr)
+    return list(sign_interp.parse_source(UART_RD)) + out if hit[0] else nodes
+
+
 def add_console_driver(nodes, fps):
     """--real-dev: `tick` を定義していて、最上位に式の無いファイルは、ゲーム機(sign_console.py)と同じ周期で動かす。
     init を 1 回、そのあと 1 こまごとに『鳴ったアラームを on_timer へ(1 こまに 16 個まで)→ tick』、残りの時間を待つ。tick か on_timer が -1 を返せば終わり。
@@ -19109,6 +19151,7 @@ def main_(argv):
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         DEF_LAYER.clear(); LAYER_MIX[0] = False; own_ = nodes_
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
+        if (real_dev or real_db): nodes_ = uart_reads(nodes_)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None
         except Exception: lay_ = None
         LAYER[0] = lay_
