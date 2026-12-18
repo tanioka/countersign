@@ -2143,6 +2143,7 @@ class FnGen:
         done, unit = self.prog.label(), self.prog.label()
         l4_ = layer4(self.name); ok = not l4_ and ((al == ar == "A" and op in ("+", "-", "/", "%", "&&", "||", ";;")) or (al == "A" and ar == "I" and op in ("*", "<<")))
         if not ok:
+            if not l4_ and "I" in (al, ar): mix_note(self.name, op)
             self.niche("x0"); self.emit("b %s" % done, "R62: %s" % ("layer 4 は番地を作る射を持たない" if l4_ else "番地の域に射が無い・番地と数の混ぜは `!_`"))
             self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
         if self.mu(l) or self.mu(r):
@@ -5340,6 +5341,8 @@ class FnGen:
             if "A" in adoms:                                   # R62: 番地と数の比べは混ぜで `!_`。layer 4 は番地の順序も `!_`。番地どうしは符号なし
                 bad = any(adoms[i_] != adoms[i_ + 1] for i_ in range(len(ops))) or (any(o_ not in ("=", "==", "!=", "!==") for o_ in ops) and layer4(self.name))
                 if bad:
+                    for i_, o_ in enumerate(ops):
+                        if adoms[i_] != adoms[i_ + 1]: mix_note(self.name, o_)
                     for o_ in operands: self.gen(o_)          # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                     if false_label is not None: self.emit("b %s" % false_label, "R62: 番地と数の比べ・layer 4 の番地の順序は `!_`"); return
                     self.niche(); self.emit("mov x0, x13", "R62: 番地と数の比べ・layer 4 の番地の順序は `!_`"); return
@@ -12395,6 +12398,9 @@ def _generate_loop(nodes, target, source, real_dev, fps):
         LAST_LINT.extend(sign_lint.lint(text))
     return big_frames(text)
 
+MIX_SEEN = {}                                           # 番地と数を混ぜた所 (関数の名前, 演算子)。答えは `!_`(R62)。出したあとで知らせる
+def mix_note(fn, op):
+    if not fn.startswith("zz_"): MIX_SEEN[(fn.split("$")[0] if not fn.startswith("_") else "_", op)] = True      # zz_ は実装が足す制御部
 def big_frames(text):
     """`stp …, [sp, #-N]!` は 512、`ldp …, [sp], #N` は 504 までしか綴れない(組み立てが断る)。大きいフレームは sp の増減を別の命令にする"""
     def step(op, n):
@@ -14911,6 +14917,16 @@ def pre_lower(nodes, layer=None):
                 elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
                 if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
         return acc
+    CUR_ = ["_"]
+    def say_mix_(x):                                         # `!_` に畳む式の中の、番地と数を並べた所(知らせる。layer 4 は別の断り)
+        if layer == 4 or not isinstance(x, (tuple, list)) or not x: return
+        if isinstance(x, tuple) and x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
+            t_ = (atype(x[2]), atype(x[3]))
+            if t_ == ("I", "A") or (t_ == ("A", "I") and x[1] not in ("*", "<<")): mix_note(CUR_[0], x[1])
+        elif isinstance(x, tuple) and x[0] == "cmp" and len(x) > 2:
+            for i_, o_ in enumerate(x[2]):
+                if {atype(x[1][i_]), atype(x[1][i_ + 1])} == {"A", "I"}: mix_note(CUR_[0], o_)
+        for y in x: say_mix_(y)
     def akill(x):
         if isinstance(x, list): return [akill(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -14918,10 +14934,14 @@ def pre_lower(nodes, layer=None):
             sv = SHADOW[0]; SHADOW[0] = sv | pnames(x[1])
             try: return (x[0], x[1], akill(x[2])) + tuple(x[3:])
             finally: SHADOW[0] = sv
-        if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X": return U_NODE
+        if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X":
+            say_mix_(x); return U_NODE
         return tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
     if anames or any("Address" in repr(nd) for nd in out):
-        out = [(nd[0], nd[1], akill(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else akill(nd) for nd in out]
+        def kill_(nd):
+            CUR_[0] = nd[1] if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam" else "_"
+            return (nd[0], nd[1], akill(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else akill(nd)
+        out = [kill_(nd) for nd in out]
         out = [(nd[0], nd[1], simp(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else simp(nd) for nd in out]      # `!_` になった因子を積から消す
     hoisted.clear()
     out = [hoist(nd) for nd in out]
@@ -18925,7 +18945,14 @@ USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=b
 出せる範囲は整数・比較・分岐・関数(再帰を含む)と、Int のリスト・ASCII の文字列・文字(取り出し・長さ・比較・関数へ渡す・関数から返す・最後の式として印字)だけ。範囲(端が定数なら .rodata のリスト、実行時の値なら規則 {start, step, end} の値渡し)・スライス(端が非負の定数)・連結(`xs~ ys~`)・入れ子のリスト(`(1 2) (3 4 5)`、`xs ys`。arena)・文字列の連結(`a b`)も出せる。返す器の大きさは、上界 konst + Σ coef×||器|| を呼ぶ側が実行時に計算して置き場を取る。書き込み `a # v`(Int の番地と値。64 ビット、答えは番地)、9 個以上の引数(9 語目からスタック渡し)も出せる。出せない形は、理由を言って終わる(終了コード 1)。"""
 
 
+MIX_OUT = [None]                                         # 番地と数の混ぜを知らせる先。出し直し(main を内側で呼び、その stderr を捨てる所)でも届くように、外側の stderr を覚える
 def main(argv):
+    import sys
+    if MIX_OUT[0] is not None: return main_(argv)
+    MIX_OUT[0] = sys.stderr
+    try: return main_(argv)
+    finally: MIX_OUT[0] = None
+def main_(argv):
     import os, subprocess, sys, tempfile
     try:
         import sign_interp as _si; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
@@ -19019,6 +19046,7 @@ def main(argv):
             ok_, _ = sign_interp.strict_read(src, path, lenient=True)
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
+        MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(sign_interp.parse_source(src))))
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
@@ -19124,6 +19152,9 @@ def main(argv):
                 try: text = gen_(lower_all_(ia_))
                 except AsmError: raise e_
         if "_sign_iovf" in text: text = add_iovf(text, target)
+        for fn, op in MIX_SEEN:                                # 処理系の address-number-mix と同じ事を、組む時に言う(行は持たないので、関数の名前で)
+            at_ = "いちばん外の行" if fn == "_" else "関数 %s の中" % fn
+            print("警告: address-number-mix: %sの `%s` で番地と数を並べています。番地と数の混ぜで、答えは `!_` です(§4 R62・R98)。数の相手は `0x…` の番地で書きます" % (at_, op), file=MIX_OUT[0] or sys.stderr)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)

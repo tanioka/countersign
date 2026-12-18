@@ -296,6 +296,18 @@ def warn(kind, msg, operand=False):
     if STRICT_GATES and (kind, msg) not in WARNINGS:
         WARNINGS.append((kind, msg))               # 同じ知らせは1回
         WARN_LINES[(kind, msg)] = CURLINE[0]
+        if kind == "address-number-mix": WARN_MORE[(kind, msg)] = (CURFILE[0], [])
+    elif STRICT_GATES and kind == "address-number-mix":                        # 直す所が何か所もあることが多いので、同じ文の 2 か所め からは行だけを覚えて、最後にまとめて言う
+        f_, more_ = WARN_MORE.get((kind, msg), (None, None))
+        if more_ is not None and len(more_) < 10 and f_ == CURFILE[0] and CURLINE[0] and CURLINE[0] != WARN_LINES.get((kind, msg)) and CURLINE[0] not in more_: more_.append(CURLINE[0])
+WARN_MORE = {}                                  # (種類, 文面) → (ファイル, ほかに同じ事が起きた行)
+def print_notes():
+    """ファイルを走らせた後(Ctrl+C で止めた時も)、溜めた知らせを出す"""
+    for kind, msg in list(WARNINGS):
+        if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue                     # 既定のモードは、値の段の一部の知らせだけ
+        ln_ = WARN_LINES.get((kind, msg)); more_ = sorted(WARN_MORE.get((kind, msg), (None, []))[1])
+        print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else "") + ("(ほかに " + "・".join(map(str, more_)) + " 行目)" if more_ else ""), file=sys.stderr)
+ON_BREAK = [None]                               # Ctrl+C で止めた時に呼ぶ物
 
 INFO_KINDS = {"definition-end-blank-line", "bare-function-return", "pointfree-not-folded", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
 BARE_RETURN_MSG = "本体の返す所に裸の関数が残り、`!_` を返します(R125)。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
@@ -333,6 +345,7 @@ def written_id(n, seen):
 READ_ONLY = [False]
 DEFAULT_NOTE_KINDS = {"address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
+                      "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
@@ -7730,6 +7743,9 @@ def run_with_big_stack(fn):
             try: sys.stdout.flush()
             except Exception: pass
             print("\n中断しました", file=sys.stderr)
+            try:
+                if ON_BREAK[0] is not None: ON_BREAK[0]()             # 止まらないプログラムでも、そこまでの知らせを出す
+            except Exception: pass
             os._exit(130)
         return
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
@@ -7902,11 +7918,10 @@ def _cli():                                       # コマンド行の入口(`py
             main()
             for d in DEVICES:                                       # window は閉じるまで残す(同じスレッドで)
                 if hasattr(d, "finish"): d.finish()
+        ON_BREAK[0] = print_notes
         run_with_big_stack(main_then_finish)
-        for kind, msg in WARNINGS:
-            if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue                     # 既定のモードは、値の段の一部の知らせだけ
-            ln_ = WARN_LINES.get((kind, msg))
-            print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else ""), file=sys.stderr)
+        ON_BREAK[0] = None
+        print_notes()
         sys.exit(status[0] if status else 0)
     else:
         def repl():
