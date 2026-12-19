@@ -5534,6 +5534,10 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
             try: sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
             finally: sign_interp.BLANK_CUR[0] = None
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
+            sign_interp.IMPORT_STACK.append(full)                                # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
+            try: undef_ = sign_interp.undefined_names(sub)                       # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
+            finally: sign_interp.IMPORT_STACK.pop()
+            sub = undef_to_unit(sub, undef_)
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
         sub = hide_private(sub, p[1], full)

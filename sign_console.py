@@ -113,6 +113,8 @@ class Console:
                     v = si.ev(n, env)
                     if hasattr(v, "items"):
                         for k, x in v.items(): env.set(k, x)
+            try: si.static_undefined(nodes, env)                      # 打ち間違いの名前を知らせる(sign.py と同じ)
+            except Exception: pass
             si.PARSE_FILE = ap_; si.CURFILE[0] = ap_                 # 取り込みが変えた「今のファイル」を戻す(エラーのファイル名)
             rhs = {}; cnt = {}
             for n in defs:
