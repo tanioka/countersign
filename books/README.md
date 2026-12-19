@@ -20,6 +20,6 @@ Sign の入門書と、作りながら覚える全 12 巻です。例は今の�
 | 第11巻 Raspberry Pi で Sign を動かす | [11_raspberry-pi.md](11_raspberry-pi.md) |
 | 第12巻 Sign のコンパイラ | [12_compiler.md](12_compiler.md) |
 
-最適化の本: [optimization/README.md](optimization/README.md)(前の処理系を題材にした本です。例も前の処理系の物です)
+最適化の本: [optimization/README.md](optimization/README.md)(今の処理系に合わせて書き直している途中です。第 1〜10 章まで済みました)
 
 「印の無い記述」「【仕様】【実装】【拡張】の区別」は、各巻の「はじめに」を読んでください。

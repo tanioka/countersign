@@ -23,7 +23,7 @@
 import contextlib, glob, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, concurrent.futures as cf
 LOCK = threading.Lock()          # 相手のサーバーの番号(8081・1883)を取り合わないように、1 つずつ
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); SIGN = os.path.join(ROOT, "sign.py")
-DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md", "03_draw-and-game.md", "04_sound-parts-files.md", "05_blocks-game.md", "06_stdlib-and-checks.md", "07_reading-suika.md", "08_spec-vs-impl.md", "09_messages-and-errors.md", "10_resource-limits.md", "11_raspberry-pi.md", "12_compiler.md"]
+DONE = ["00_sign-nyumon.md", "01_recipes.md", "02_network-and-storage.md", "03_draw-and-game.md", "04_sound-parts-files.md", "05_blocks-game.md", "06_stdlib-and-checks.md", "07_reading-suika.md", "08_spec-vs-impl.md", "09_messages-and-errors.md", "10_resource-limits.md", "11_raspberry-pi.md", "12_compiler.md", "optimization/01_sign-language.md", "optimization/02_three-routes.md", "optimization/03_observation.md", "optimization/07_fast-path-run-pure.md", "optimization/09_tail-calls-evaluator.md", "optimization/10_memoize-pure.md"]
 MARK = re.compile(r"^\s*(?:> ?)?<!-- (例|続き|式|出力|文面|ファイル|引用|画面|見ない)(.*?) ?-->\s*$")
 FENCE = re.compile(r"^(\s*(?:> ?)?)```(\w*)\s*$")
 
@@ -181,7 +181,7 @@ def book(path, ex):
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]; v = "-v" in sys.argv
-    names = [os.path.basename(a) for a in args] or (sorted(f for f in os.listdir(HERE) if re.match(r"\d\d_", f)) if "--all" in sys.argv else DONE); ng = 0
+    names = [os.path.relpath(os.path.abspath(a), HERE) if os.path.exists(a) else a for a in args] or (sorted(f for f in os.listdir(HERE) if re.match(r"\d\d_", f)) if "--all" in sys.argv else DONE); ng = 0
     names = [n for n in names if "--skip=" + n not in sys.argv]
     with cf.ThreadPoolExecutor(os.cpu_count() or 2) as ex:
         for n in names:
