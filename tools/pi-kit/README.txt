@@ -13,6 +13,9 @@ Sign alpha1 実機確認キット(リポジトリの根で  python3 tools/pi-kit
   ssh pi@<Pi のアドレス>
   tar xzf sign-pi-kit.tar.gz && cd sign-pi-kit && sh run.sh
 
+速さの比べ(任意。配線は要らない。数分かかる)
+  sh run.sh speed  同じプログラムを「今」「溢れの検査を残した物」「最適化を切った物」の 3 通りに組み、5 周ずつ走らせて秒数を比べる
+
 配線の要る確認(任意)
   sh run.sh led    GPIO17(11 番ピン)― 330Ω ― LED(+)、LED(−)― GND(9 番ピン)。1 秒周期で点滅
   sh run.sh morse  同じ配線で、文字列をモールスで点滅

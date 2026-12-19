@@ -1,0 +1,13 @@
+`speed_primes.sn - primes below n by trial division`
+`std.sn`@~
+
+hit : n d ?
+	d * d > n : 1
+	n % d = 0 : 0
+	hit n (d + 1)
+
+count : i n acc ?
+	i >= n : acc
+	count (i + 1) n (acc + (hit i 2))
+
+println_int (count 2 1000000 0)

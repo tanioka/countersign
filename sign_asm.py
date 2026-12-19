@@ -112,6 +112,7 @@ VIA_SIR = [False]                                          # --via-sir: SIR を�
 WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の量の上限(再帰する関数に入った回数と、末尾の輪を回った回数)。None なら数えない
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
+DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
@@ -2334,7 +2335,7 @@ class FnGen:
             self.emit("adrp x12, _sign_iovf"); self.emit("mov x13, #1"); self.emit("str x13, [x12, :lo12:_sign_iovf]", "溢れた印(V11 の information を終わりに出す)")
             self.niche("x0")
             self.lines.append("%s:" % end)
-        elif not UL and not RU and self.prog.range_of(("bin", op, l, r)) is not None:      # 枝の条件と呼び出しの実引数から、答えが値域に収まると分かる(項も `!_` でない): 溢れの検査は要らない
+        elif DROP_CHECKS[0] and not UL and not RU and self.prog.range_of(("bin", op, l, r)) is not None:      # 枝の条件と呼び出しの実引数から、答えが値域に収まると分かる(項も `!_` でない): 溢れの検査は要らない
             self.emit("%s x0, x9, x10" % {"+": "add", "-": "sub", "*": "mul"}[op], "溢れないと分かっている")
         else:
             if True:                                       # V5: Int の溢れは `!_`(罠にしない。設計者の答え 2026-11-25 #302 の 1 で、コンパイラも同じ)。溢れずに INT64_MIN に着いた結果も `!_`(その綴りは `!_` の印)
@@ -19067,7 +19068,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -19151,6 +19152,7 @@ def main_(argv):
         elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
         elif a == "--no-fuse": FUSE[0] = False
+        elif a == "--no-range": DROP_CHECKS[0] = False
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False

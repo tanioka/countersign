@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""速さの比べ(sh run.sh speed)。同じプログラムを 3 通りに組んだ物を、順番に 5 周走らせる。
+  今     : 既定のまま
+  検査残し: --no-range(溢れないと分かる計算でも、溢れの検査を残す。2026-12-20 より前に近い)
+  最適化無: --no-opt(命令列の最適化を全部切る)
+周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。"""
+import os, statistics, subprocess, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__)); RUN = sys.argv[2:] if len(sys.argv) > 2 else []; N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524"}
+KIND = [("今", ""), ("検査残し", "_norange"), ("最適化無", "_noopt")]
+def state():
+    o = []
+    for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):
+        try: o.append(subprocess.run(c, capture_output=True, text=True, timeout=5).stdout.strip())
+        except (OSError, subprocess.TimeoutExpired): pass
+    return "  ".join(x for x in o if x) or "(vcgencmd なし)"
+def model():
+    try: return open("/proc/device-tree/model").read().strip("\0\n")
+    except OSError: return os.uname().machine
+bad = 0
+print("機種: %s" % model()); print("始め: " + state(), flush=True)
+for p, want in WANT.items():
+    T = {s: [] for _, s in KIND}
+    for _ in range(N):
+        for _, s in KIND:
+            t = time.perf_counter(); r = subprocess.run(RUN + [os.path.join(HERE, "bin", "speed_" + p + s)], stdin=subprocess.DEVNULL, capture_output=True, text=True); T[s].append(time.perf_counter() - t)
+            if r.stdout.strip() != want or r.returncode: bad += 1; print("DIFF  speed_%s%s rc=%d %r(正しくは %s) %s" % (p, s, r.returncode, r.stdout[:80], want, r.stderr[:200]))
+    base = statistics.median(T[""])
+    print("%-8s" % p + "  ".join("%s 中央 %.3f 最速 %.3f 最遅 %.3f(%.2f 倍)" % (n, statistics.median(T[s]), min(T[s]), max(T[s]), statistics.median(T[s]) / base) for n, s in KIND), flush=True)
+print("終り: " + state()); print("答えは全部正しい" if not bad else "違う答え %d 件" % bad); sys.exit(1 if bad else 0)
