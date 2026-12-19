@@ -307,7 +307,7 @@ def note_text(kind, msg):
 def print_notes():
     """ファイルを走らせた後(Ctrl+C で止めた時も)、溜めた知らせを出す"""
     for kind, msg in list(WARNINGS):
-        if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue                     # 既定のモードは、値の段の一部の知らせだけ
+        if DVS[0] and not default_note(kind, msg): continue                     # 既定のモードは、値の段の一部の知らせだけ
         print(note_text(kind, msg), file=sys.stderr)
 ON_BREAK = [None]                               # Ctrl+C で止めた時に呼ぶ物
 
@@ -534,6 +534,147 @@ def static_fields(nodes, env):
             if isinstance(c, (list, tuple)): walk(c, bound)
         if not isinstance(n[0], str): walk(n[0], bound)
     for n in nodes: walk(n, frozenset())
+STATIC_NOTES = set()                            # 既定のモードでも出す (種類, 文面)。同じ種類でも、走らせて初めて当たった物(読み取りの `!_` で実引数が消えた、など)は既定では出さない
+def default_note(kind, msg): return kind in DEFAULT_NOTE_KINDS or (kind, msg) in STATIC_NOTES
+def import_arities(path, seen=()):
+    """撒く取り込みの関数の、裸の仮引数の数(字面で読めた物だけ。それ以外の形の関数は入れない)"""
+    full = import_path(os.path.dirname(seen[-1]) if seen else os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd(), path)
+    if full in seen: return {}
+    try: src = open(full, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError): return {}
+    vis = import_names(path) if not seen else None
+    out = {}
+    for q in re.findall(r"(?m)^`([^`\n]+)`@~", src): out.update(import_arities(q, seen + (full,)))
+    for m in re.finditer(r"(?m)^#?[ \t]*([^\s:`#\[\]]+)[ \t]*:[ \t]*((?:[A-Za-z_]\w*[ \t]+)+)\?", src): out[m.group(1)] = len(m.group(2).split())
+    return {k: v for k, v in out.items() if vis is None or k in vis}
+def static_short(nodes, env, repl=False):
+    """値の数が足りない呼び出し(`g : a b ? a + b` の `g 1`)が、評価する所に残って `!_` になる事を、書いた所で分かる時だけ知らせる。
+    【仕様】余った関数は `!_` で、warning の leftover-lambda(R48)。本体の返す所なら information の bare-function-return(R125)。
+    【実装】既定のモードで出すのはこの読みで分かる物だけ。--strict は走らせて当たった所で前から出すので、ここでは出さない。
+    数えるのは、一つの口を埋めると分かる実引数だけ(数・裸の仮引数・それらの計算)。器は口をいくつも埋めうる(`g [1 2]` は 3)ので、来たら何も言わない。
+    裸の関数を実引数の所に書けば合成(`inc g 1 2` は `inc (g 1 2)`)なので、その口の数も足す。"""
+    tops, many, ext = {}, set(), {}
+    for n in nodes:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "opdef": return                                   # 演算子を上書きするファイルでは読みが変わりうる
+        if d[0] == "importspread":
+            if not (isinstance(d[1], tuple) and d[1][0] == "lit" and isinstance(d[1][1], str)): return
+            ext.update(import_arities(d[1][1]))
+        if d[0] == "def" and isinstance(d[1], str):
+            if d[1] in tops: many.add(d[1])
+            tops[d[1]] = d[2]
+    ARITH = ("+", "-", "*", "/", "%", "^"); LOGIC = ("&", "|", ";")
+    def strip(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def scalar(x, bound, busy=()):                                   # ちょうど 1 つの口を埋める物か
+        x = strip(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return isinstance(x[1], (int, float)) and not isinstance(x[1], bool)
+        if x[0] == "id":
+            nm = x[1]
+            if nm in bound: return bound[nm]
+            return nm in tops and nm not in many and nm not in busy and scalar(tops[nm], {}, busy + (nm,))
+        if x[0] == "neg": return scalar(x[1], bound, busy)
+        return x[0] == "bin" and len(x) == 4 and x[1] in ARITH and scalar(x[2], bound, busy) and scalar(x[3], bound, busy)
+    def need(x, bound, busy=()):                                     # まだ開いている口の数。関数でない・分からないなら 0
+        x = strip(x)
+        if not isinstance(x, tuple) or not x: return 0
+        if x[0] == "lam":
+            if not x[1] or not all(sp[0] == "name" for sp in x[1]): return 0
+            return sum(1 for sp in x[1] if len(sp) < 3 or sp[2] is None)
+        if x[0] == "id":
+            nm = x[1]
+            if nm in bound or nm in many or nm in busy: return 0
+            if nm in tops: return need(tops[nm], {}, busy + (nm,))
+            if nm in ext: return ext[nm]
+            o = env.owner(nm); v = o.vars.get(nm) if o is not None else None      # REPL: 前の入力で定義した関数
+            if type(v) is Closure and v.params and not v.dead and not v.variadic and not v.args and all(sp[0] == "name" and (len(sp) < 3 or sp[2] is None) for sp in v.params): return len(v.params)
+            return 0
+        if x[0] == "seq" and isinstance(x[1], list) and x[1]:
+            k = need(x[1][0], bound, busy)
+            if not k: return 0
+            for y in x[1][1:]:
+                f = need(y, bound, busy)
+                if f: k += f - 1
+                elif scalar(y, bound): k -= 1
+                else: return 0
+                if k <= 0: return 0
+            return k
+        return 0
+    def head(x):
+        x = strip(x)
+        return head(x[1][0]) if x[0] == "seq" else x
+    tight = {}                                                       # `n + s (n - 1)` の s: 算術のほうが空白より強く結ぶので、後ろの括りは s に渡らない
+    def say(x, bound, ret, more=""):
+        k = need(x, bound)
+        if not k: return
+        while True:                                                  # 裸の関数を実引数の所に書いた合成なら、足りないのは後ろの関数(`println_int (g 1)` の g)
+            s_ = strip(x); its = s_[1] if s_[0] == "seq" else [s_]
+            i = max(j for j, y in enumerate(its) if need(y, bound))
+            b = need(its[i], bound); g_ = len(its) - 1 - i
+            if i and b - g_ > 0: k = b - g_
+            elif i: i = 0; break
+            if strip(its[i])[0] != "seq": break
+            if g_ == 0: x = its[i]; continue
+            break
+        h = head(its[i])
+        if h[0] != "id": return
+        p_ = POS.get(id(h)); whole = need(h, bound); g_ = whole - k
+        what = f"関数 `{h[1]}` に渡す値が {k} つ足りません" + (f"({whole} つ受ける関数に、{g_} つ)" if g_ >= 0 else "")
+        if ret: kind, m_ = "bare-function-return", what + "。本体の返す所に残った関数は `!_` になります(§4 R125)。足りないまま返すなら `$[…]` で持ち上げます"
+        else: kind, m_ = "leftover-lambda", what + "。足りないままの関数は `!_` になって消えます(§4 R48)" + (tight.get(id(h)) or more)
+        STATIC_NOTES.add((kind, m_))
+        if kind == "bare-function-return": INFO_KINDS.add(kind)
+        note_at(kind, m_, p_[1] if p_ else None)
+    def place(x, bound, ret=False):                                  # x は評価する所に丸ごと立つ
+        y = strip(x)
+        if not isinstance(y, tuple) or not y: return
+        if y[0] == "bin" and len(y) == 4 and y[1] in LOGIC: place(y[2], bound); place(y[3], bound, False); return
+        if y[0] == "cases": return                                   # 行は walk が見る
+        if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 and need(y[1][-1], bound) and all(scalar(c, bound) for c in y[1][:-1]):
+            say(y[1][-1], bound, False, "。実引数は、関数の後ろに書きます(R47)"); return
+        say(y, bound, ret)
+    def walk(n, bound):
+        if isinstance(n, list):
+            for c in n: walk(c, bound)
+            return
+        if not isinstance(n, tuple) or not n: return
+        k = n[0]
+        if k == "lam":
+            b2 = dict(bound)
+            for sp in n[1] or []:
+                if sp[0] == "name": b2[sp[1]] = True
+                else:
+                    for q in list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ()): b2[q] = False
+            place(n[2], b2, True); walk(n[2], b2); return
+        if k == "cases":
+            rows = n[1]
+            for i, c in enumerate(rows):
+                if c[0] is not None: place(c[0], bound); place(c[1], bound, True)
+                else: place(c[1], bound, i == len(rows) - 1)
+                walk(c[0], bound); walk(c[1], bound)
+            return
+        if k in ("struct", "fieldblock"):
+            b2 = {**bound, **{q: False for q, _ in n[1] if isinstance(q, str)}}
+            for _, v in n[1]: walk(v, b2)
+            if k == "fieldblock": walk(n[2], b2)
+            return
+        if k == "seq" and isinstance(n[1], list) and len(n[1]) > 1 and isinstance(n[1][0], tuple) and n[1][0][0] == "bin" and n[1][0][1] in ARITH and len(n[1][0]) == 4 and n[1][0][3][0] == "id":
+            f_ = n[1][0][3]; tight[id(f_)] = f"。`{n[1][0][1]}` は空白より強く結ぶので、後ろに書いた物は `{f_[1]}` に渡りません。呼び出しを括って `{n[1][0][1]} ({f_[1]} …)` と書きます"
+        if k == "addr": return                                       # `$[g 1]` は関数を値の側へ渡す書き方
+        if k == "bin" and len(n) == 4 and n[1] in ARITH: place(n[2], bound); place(n[3], bound)
+        elif k == "bin" and len(n) == 4 and n[1] == "#": place(n[3], bound)
+        elif k == "cmp":
+            for c in n[1]: place(c, bound)
+        elif k in ("neg", "abs") and len(n) > 1: place(n[1], bound)
+        for c in n[1:]:
+            if isinstance(c, (list, tuple)): walk(c, bound)
+    for n in nodes:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "importspread": continue
+        if d[0] != "def" and not repl: place(d, {})                  # REPL の行の答えの関数は `<fn/1>` と見えるので言わない
+        walk(d, {})
 def typo_notes(src, path):
     """コンパイラの既定のモード: 処理系が走らせる時に出すのと同じ、名前と欄の打ち間違いの知らせの行"""
     keep = list(WARNINGS), dict(WARN_LINES), dict(WARN_MORE)
@@ -541,8 +682,9 @@ def typo_notes(src, path):
     try:
         nodes, env = parse_source(src), Env()
         static_undefined(nodes, env); static_fields(nodes, env)
+        if STRICT_GATES: static_short(nodes, env)
         for kind, msg in WARNINGS:
-            if kind in ("name-undefined", "field-undefined"): out.append(note_text(kind, msg))
+            if kind in ("name-undefined", "field-undefined") or (kind, msg) in STATIC_NOTES: out.append(note_text(kind, msg))
     except Exception: pass                                         # 知らせの補助。失敗しても組み立ては続ける
     finally:
         IMPORT_STACK.pop(); WARNINGS[:] = keep[0]
@@ -7835,6 +7977,7 @@ def run(src, env=None):
         except Exception: pass                                     # 知らせの補助。失敗しても実行は続ける
         try:
             if (DVS[0] or not STRICT_GATES) and id(env) not in IMPORT_ENVS: static_fields(nodes, env)
+            if DVS[0] and STRICT_GATES and id(env) not in IMPORT_ENVS: static_short(nodes, env, REPL_ENV[0] is env)      # 前からの寛容な読みでは、返した関数が生きる事もあるので見ない
         except Exception: pass
     if STRICT_GATES and fresh:
         try: static_shadow(nodes)
@@ -8148,7 +8291,7 @@ def _cli():                                       # コマンド行の入口(`py
                 try:
                     for v in repl_run(line, env): print(repl_show(v))
                     for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
-                        if not REPL_STRICT[0] and REPL_VALUE[0] and kind not in DEFAULT_NOTE_KINDS: continue
+                        if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
                         print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
                 except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}")
                 except WorkLimit as e: print(f"エラー: {e}")

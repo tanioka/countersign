@@ -93,7 +93,7 @@ class Console:
         for kind, msg in si.WARNINGS:
             if (kind, msg) in self.noted: continue
             self.noted.add((kind, msg))
-            if not self.strict and kind not in si.DEFAULT_NOTE_KINDS: continue
+            if not self.strict and not si.default_note(kind, msg): continue
             ln = si.WARN_LINES.get((kind, msg)); self.say(f"{'知らせ' if kind in si.INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln} 行目]" if ln else ""))
 
     def load(self):
@@ -115,7 +115,9 @@ class Console:
                         for k, x in v.items(): env.set(k, x)
             try:
                 si.static_undefined(nodes, env)                      # 打ち間違いの名前・欄を知らせる(sign.py と同じ)
-                if not self.strict: si.static_fields(nodes, env)
+                if not self.strict:
+                    si.static_fields(nodes, env)
+                    if si.STRICT_GATES: si.static_short(nodes, env)
             except Exception: pass
             si.PARSE_FILE = ap_; si.CURFILE[0] = ap_                 # 取り込みが変えた「今のファイル」を戻す(エラーのファイル名)
             rhs = {}; cnt = {}

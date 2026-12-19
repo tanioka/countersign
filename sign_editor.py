@@ -67,7 +67,7 @@ def worker():
                 except RecursionError:
                     result["error"] = {"message": "再帰が深すぎます", "line": None, "col": None}
             S.run_with_big_stack(go)
-            result["warnings"] = [f"{k}: {m}" for k, m in S.WARNINGS if req.get("strict") or S.OPT or k in S.DEFAULT_NOTE_KINDS]
+            result["warnings"] = [f"{k}: {m}" for k, m in S.WARNINGS if req.get("strict") or S.OPT or S.default_note(k, m)]
             out = result
     except Exception as e:                           # 作業プロセスの内部の失敗は、画面へそのまま返す
         out = {"error": {"message": f"{type(e).__name__}: {e}", "line": None, "col": None}, "results": [], "warnings": []}
