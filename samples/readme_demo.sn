@@ -1,0 +1,11 @@
+`std.sn`@~
+
+fact : n ?
+	n < 2 : 1
+	n * (fact (n - 1))
+
+hello : [~name] ? println (`Hello, ` name)
+
+hello `Sign`
+println_int (fact 10)
+println_int ((3 > 5) | 99)

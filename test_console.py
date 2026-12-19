@@ -239,8 +239,20 @@ tick : z ? 0
     con.frame()
     check("tick が無いと知らせて待つ", "tick が定義されていません" in out.getvalue(), True)
 
-# --- 窓を開けないとき(tkinter が無い・画面が無い): トレースバックで落ちず、理由を知らせて「窓が閉じられた」ことにして終わる ---
 HERE = os.path.dirname(os.path.abspath(__file__))
+# --- 定義の順番: 関数の枝が後ろの値の名前を使う・値の定義が後ろの値を使う(sign.py と同じ)。2026-12-19 まで、前者は「`!_` と分かる値」の G22 で動かず、後者は黙って `!_` と見ていた ---
+d_ = tempfile.mkdtemp(); p_ = os.path.join(d_, "ord.sn")
+open(p_, "w", encoding="utf-8").write("`std.sn`@~\nA : B + 1\nB : 2\npick : k ?\n\tk = 1 : C\n\t5\n\nC : 0r60D070\ninit : z ? seq2 (println_int A) (println_int (pick 2))\ntick : z ? 0\n")
+r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), p_, "--display=null", "--frames=1"], capture_output=True, text=True, timeout=60)
+check("定義の順番に依らない", (r.returncode, r.stdout, r.stderr), (0, "3\n5\n", ""))
+# --- 見本は全部、ゲーム機でエラーも警告も無く動く ---
+import glob, re
+for f in sorted(glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "sign_projects", "*.sn"))):
+    if not re.search(r"(?m)^(tick|on_key|on_timer) *:", open(f, encoding="utf-8").read()): continue
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), f, "--display=null", "--gpio=fake:quiet", "--frames=5"], capture_output=True, text=True, timeout=120)
+    check("見本 %s がゲーム機で動く" % os.path.basename(f), (r.returncode, re.findall(r"(?:エラー|警告).*", r.stdout + r.stderr)[:2]), (0, []))
+
+# --- 窓を開けないとき(tkinter が無い・画面が無い): トレースバックで落ちず、理由を知らせて「窓が閉じられた」ことにして終わる ---
 code = ("import sys, runpy; sys.modules['tkinter'] = None; sys.argv = ['sign_console.py', %r, '--display=window:4:96x96']; "
         "runpy.run_path(%r, run_name='__main__')") % (sample_path.sample("star_catch.sn"), os.path.join(HERE, "sign_console.py"))
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60)

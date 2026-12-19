@@ -103,18 +103,33 @@ class Console:
             mtime = os.stat(self.path).st_mtime_ns
             with open(self.path, encoding="utf-8") as fh: src = fh.read()
             self.reading(src)
+            ap_ = os.path.abspath(self.path); si.PARSE_FILE = ap_; si.CURFILE[0] = ap_
             nodes = si.parse_source(src)
             defs = [n for n in nodes if n[0] in DEF_KINDS]
             imps = [n for n in nodes if n[0] == "importspread"]      # 取り込み(`` `std.sn`@~ ``): 取り込んだ定義も使えるように、先に読む(自分の定義が勝つ)
             env = si.Env()
             if imps:
-                ap_ = os.path.abspath(self.path); si.PARSE_FILE = ap_; si.CURFILE[0] = ap_
                 for n in imps:
                     v = si.ev(n, env)
                     if hasattr(v, "items"):
                         for k, x in v.items(): env.set(k, x)
+            si.PARSE_FILE = ap_; si.CURFILE[0] = ap_                 # 取り込みが変えた「今のファイル」を戻す(エラーのファイル名)
+            rhs = {}; cnt = {}
+            for n in defs:
+                d = n[1] if n[0] == "export" else n
+                if d[0] == "def": rhs.setdefault(d[1], d[2]); cnt[d[1]] = cnt.get(d[1], 0) + 1
+            si.DEFRHS[0] = rhs                                       # ファイルの定義の一覧を先に控える(sign_interp.run と同じ): 関数を先に定義する段の門が、後ろの値の名前を未定義と見ないように
+            if si.STRICT_GATES: si.FILE_DEFNODES[0] = rhs
             si.hoist_lambdas(defs, env)
-            for n in defs: si.ev_place(n, env)
+            env.pending = {}; env.running = set()                    # 値の定義の遅延(V9): 引かれた時に 1 回走る
+            for i, n in enumerate(defs):
+                d = n[1] if n[0] == "export" else n
+                if d[0] == "def" and cnt[d[1]] == 1 and d[2][0] != "lam" and env.vars.get(d[1]) is None and d[1] not in si.BUILTINS: env.pending[d[1]] = (i, n)
+            for i, n in enumerate(defs):
+                if i in (env.__dict__.get("forced") or {}): continue  # 先に引かれて走った行
+                d = n[1] if n[0] == "export" else n
+                if d[0] == "def" and env.pending.get(d[1], (None,))[0] == i: env.pending.pop(d[1])
+                si.ev_place(n, env)
         except CAUGHT as e:
             self.mtime = mtime                                      # 同じ壊れた版を何度も読まない
             self.report(e)

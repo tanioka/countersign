@@ -826,6 +826,16 @@ def _psrdw(a):                                   # 幅つきの番地から読�
     r = Raw.of(_psrd(int(a)), a.w)
     if type(r) is not Raw: raise _PureBail()
     return r
+def _pwad(a, d):                                 # 幅つきの番地 + 番地の差: 幅は左の物(R62)。域の外・幅の倍数でない所へ出たら、`!_` と知らせは普通の道が出す
+    v = int(a) + d; w = a.w
+    if v < 0 or v >= ADDR_END or v == 0x8000000000000000 or v % w: raise _PureBail()
+    x = WInt(v); x.w = w; return x
+def _prdw(a, d):                                 # `@(a + d)`(a は幅つき): 途中の番地を作らずに読む(std.sn の arr_get)
+    v = int(a) + d; w = a.w
+    if v < 0 or v >= ADDR_END or v == 0x8000000000000000 or v % w: raise _PureBail()
+    r = Raw.of(_psrd(v), w)
+    if type(r) is not Raw: raise _PureBail()
+    return r
 def _pswrx(a, v):                                # 値が整数か List かまだ分からない `a # v`
     if type(a) is not int and type(a) is not Raw or (type(v) is not int and type(v) is not Raw and type(v) is not float and not (type(v) is list and v)): raise _PureBail()
     return _pswr(a, v)
@@ -1005,7 +1015,7 @@ def _pxbin(op, a, b):                             # 'X' の足し引き掛け: �
     return _r
 def _pidk(*xs):                                   # 速い道の輪が同じ状態へ戻ったかの鍵(整数などはそのまま、List は長さと同一性。その場で伸ばす List があるので値では比べない)
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
-_PURE_NS = {"_PWK": _PWK, "_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pswrw": _pswrw, "_psrdw": _psrdw, "_pam": _pam, "_pash": _pash, "_padiv": _padiv, "_pamod": _pamod, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
+_PURE_NS = {"_PWK": _PWK, "_pwad": _pwad, "_prdw": _prdw, "_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pswrw": _pswrw, "_psrdw": _psrdw, "_pam": _pam, "_pash": _pash, "_padiv": _padiv, "_pamod": _pamod, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
             "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr, "promote_flat": lambda r_: promote_flat(r_)}
 def _pure_plain(f, full=False):                  # 仮引数が名前、または名前だけの括り(残り・既定値・後ろの名前なし)の普通の関数か(full: 実引数が全部そろった入口の関数でもよい。そうでなければ引数の溜まっていない関数だけ)
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and (full or not f.args) and not f.dead and not f.dop): return False
@@ -1091,7 +1101,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
     if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and nd["env"].get("__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
     if k == "input":                             # @番地: 普通のメモリの値を読むだけ(装置・未書き込みは決めずに普通の道へ)
         a = _pure_expr(n[1], nd, nodes, index, depth, "i")
-        if a and a[1] == "W": return ("_psrdw(%s)" % a[0], "i")
+        if a and a[1] == "W": return ("_prdw(" + a[0][6:] if a[0].startswith("_pwad(") else "_psrdw(%s)" % a[0], "i")
         if a and a[1] == "a": a = (a[0], "i")
         a = a and _coerce(a[0], a[1], "i")
         if a is None: return None
@@ -1222,6 +1232,8 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
                 if op == "%": return ("_pamod(%s, %s)" % (a[0], b[0]), "a")
             elif b[1] == "i" and op in ("*", "<<"): return ("%s(%s, %s)" % ("_pam" if op == "*" else "_pash", a[0], b[0]), "a")
             return None
+        if a[1] == "W" and b[1] in ("a", "W") and op in ("+", "-") and STRICT_GATES and not nd["l4"]: return ("_pwad(%s, %s)" % (a[0], ("int(%s)" if op == "+" else "-int(%s)") % b[0]), "W")      # 幅つきの番地 ± 番地の差
+        if "W" in (a[1], b[1]): return None
         if a[1] in ("a", "X") or b[1] in ("a", "X"): return None      # R62・R98: 番地の算術は域の規則(番地と数の混ぜは `!_`、layer 4 は番地の算術を持たない、答えの種類)を普通の道が持つ
         if "X" in (a[1], b[1]):                                          # 番地か整数か実行時に決まる値との足し引き掛け: 実行時に型で域を選ぶ(結果もまた X)
             if op not in ("+", "-", "*") or a[1] not in ("i", "a", "X") or b[1] not in ("i", "a", "X"): return None
@@ -1765,7 +1777,7 @@ def pure_plan(g, sig, gw=False):
         print("[pure] 速い道に乗らない:", nm, g.body[0], len(g.params), sig, file=sys.stderr)
         print("[why]", dict(PURE_WHY), file=sys.stderr); PURE_WHY.clear()
     return plan
-_PURE_IMPURE = ("_psrd", "_pswr", "_pswc")           # メモリを読む・書く関数の印(`_psrd` `_psrdx` `_pswr` `_pswrx` `_pswc` `_pswcx` は頭がこれ)
+_PURE_IMPURE = ("_psrd", "_prdw", "_pswr", "_pswc")   # メモリを読む・書く関数の印(ここに無い読みを足すと、書き換えた後も覚えた古い答えを返す。`_psrd` `_psrdx` `_pswr` `_pswrx` `_pswc` `_pswcx` は頭がこれ)
 def _pure_memo(nodes, ns):
     """メモリに触れず(読みも書きもせず)、触れる関数も呼ばない関数のうち、自分以外を呼ぶ・二重に呼ぶ物は、答えを覚える(同じ実引数なら同じ答え)。
     覚えた答えは計画ごと(外の値や呼ぶ先が変われば計画ごと作り直す)。実引数が List の関数は対象外。覚えるのは成功した答えだけ。"""
