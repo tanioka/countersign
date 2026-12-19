@@ -345,7 +345,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"branch-colon", "not-an-int", "space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
@@ -395,7 +395,8 @@ def error_hint(e):
         f, ln, col = loc; src = SRC_LINES.get(f)
         if not src or not 0 < ln <= len(src): return ""
         raw, msg = src[ln - 1], str(e); s = blank_strings(raw)
-        if not re.match(r"解釈できないトークン|infix-missing-operand|未対応の前置|字句エラー|unclosed-string|式が必要です|閉じ括弧|pointfree-tree|字下げブロックを|branch-outside|define-not-name|branch-one-line|branch-chain|operator-unknown|operator-removed|param-not-name", msg): return ""
+        if not re.match(r"解釈できないトークン|infix-missing-operand|未対応の前置|字句エラー|unclosed-string|式が必要です|閉じ括弧|pointfree-tree|字下げブロックを|branch-outside|define-not-name|branch-one-line|branch-chain|operator-unknown|operator-removed|param-not-name|body-bare-row-between", msg): return ""
+        if msg.startswith("body-bare-row-between"): return "  → 案内: 枝の `:` がありません。`条件 : 答え` と書きます(`x > 0 : 1`)" if re.search(r"^\t+[^:?]*[^:?\s]\s(<|>|=|<=|>=|!=|==)\s[^:?\s]+\s+[^\s&|+\-*/%^<>=]+\s*$", s) else ""
         tip = None
         m = re.search(r"[\u3000\uff01-\uff5e]", s)
         if m:
@@ -849,6 +850,15 @@ def static_misc(nodes, env):
         if x[0] == "id": return x[1]
         if x[0] == "lit": return "`" + (x[1] if len(x[1]) <= 12 else x[1][:12] + "…") + "`"
         return "[…]"
+    def is_cmp(c):
+        return isinstance(c, tuple) and bool(c) and (c[0] == "cmp" or c[0] == "bin" and len(c) == 4 and c[1] in ("&", "|") and (is_cmp(c[2]) or is_cmp(c[3])))
+    def is_float(x, bound, busy=()):                                 # 字面で小数と分かる数
+        x = strip(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return type(x[1]) is float
+        if x[0] == "id": return x[1] in tops and x[1] not in bound and x[1] not in many and x[1] not in busy and is_float(tops[x[1]], frozenset(), busy + (x[1],))
+        if x[0] == "neg": return is_float(x[1], bound, busy)
+        return x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/") and (is_float(x[2], bound, busy) or is_float(x[3], bound, busy)) and not kind(x[2], bound) and not kind(x[3], bound)
     def cond(c, bound):
         c = strip(c)
         if not isinstance(c, tuple) or not c: return
@@ -874,7 +884,11 @@ def static_misc(nodes, env):
             if k == "fieldblock": walk(n[2], b2)
             return
         if k == "cases":
-            for c in n[1]:
+            for i, c in enumerate(n[1]):
+                r_ = strip(c[1])                                     # `x > 0 1`: 比べの後ろに値が並んだ、途中の行。`:` の書き忘れ(比べだけの行は、成り立たなければそこで終わる意味のある行)
+                while isinstance(r_, tuple) and r_ and r_[0] == "bin" and len(r_) == 4 and r_[1] in ("&", "|") and is_cmp(r_[2]): r_ = r_[3]      # `x > 0 & x < 9 1` は `&` の右に値が付く
+                if c[0] is None and i < len(n[1]) - 1 and isinstance(r_, tuple) and r_ and r_[0] == "seq" and isinstance(r_[1], list) and len(r_[1]) > 1 and is_cmp(r_[1][0]):
+                    note_at("branch-colon", "比べの後ろに値が並んでいます。枝の `:` がないので、この行の値は使われず、次の行へ進みます。枝なら `条件 : 答え` と書きます(`x > 0 : 1`)", line_in(c[1]))
                 if c[0] is not None: cond(c[0], bound)
                 walk(c[0], bound); walk(c[1], bound)
             return
@@ -886,6 +900,8 @@ def static_misc(nodes, env):
                 note_at("container-arith", f"{what} {text(n[2] if ks[0] else n[3])} に `{n[1]}` は当たらず、答えは `!_` です" + (f"。{tip}" if n[1] == "+" else ""), line_in(n))
         if k == "seq" and isinstance(n[1], list) and len(n[1]) > 1 and isinstance(strip(n[1][0]), tuple) and strip(n[1][0])[0] == "id":
             f_ = strip(n[1][0])[1]; a = bare(f_, bound)
+            if f_ in ("print_int", "println_int") and f_ in stds and f_ not in tops and len(n[1]) == 2 and is_float(n[1][1], bound):
+                note_at("not-an-int", f"`{f_}` は整数だけを出します。小数には何も出しません。`{f_[:-3]}float` を使います", line_in(n))
             for y in n[1][1:] if a else []:
                 if kind(y, bound) == "文字列" and length(y) > 1:
                     if f_ in stds: tip = f"。`{f_}` の引数は、メモリに置いた文字列の番地です。`str_put 0x500000 {text(y)}` で置いてから `0x500000` を渡します" if f_.startswith(("str_", "print_mem", "println_mem", "file_", "read_file", "write_file", "append_file")) else ""
