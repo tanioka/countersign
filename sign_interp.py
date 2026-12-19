@@ -345,10 +345,72 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
+def blank_strings(s):
+    """文字列の中身を同じ長さの空白にした行(印の見分け方が、文字列の中の字に引かれないように)。閉じていなければそこから先も"""
+    return re.sub(r"`[^`]*(`|$)", lambda m: "`" + " " * (len(m.group(0)) - 2) + "`" if m.group(0).endswith("`") and len(m.group(0)) > 1 else " " * len(m.group(0)), s)
+def space_indent(lines):
+    """空白で字下げした行(行の番号, 2 行以上を 1 つにつないだか)。行の頭の空白は字下げではなく、前の行の続き。
+    本体が 1 行だけなら答えは同じなので言わない。TAB の行の後ろに来た物と、2 行以上の物だけ。"""
+    prev, run_, start = "", 0, None
+    for i, l in enumerate(lines, 1):
+        b = blank_strings(l)
+        if not b.strip() or (l[:1] == "`" and l.rstrip().endswith("`")): prev, run_ = "", 0; continue
+        if l[:1] == " ":
+            run_ += 1
+            if prev[:1] == "\t" and run_ == 1: return i
+            if run_ == 1: start = i if re.search(r"(\?|:)\s*$", prev) else None
+            if run_ >= 2 and start: return start
+        else: prev, run_, start = b, 0, None
+    return None
+TAB_TIP = "字下げは、空白でなくタブで書きます。行の頭の空白は「前の行の続き」の印で、1 つの行につながります"
+FOREIGN = [                                    # (文字列を除いた行に当てる形, 案内)。上から見て、初めに当たった物
+ (r"(^|\s)(//|/\*)|(^|\s)--(\s|$)|^\s*#\s", "コメントは、行をまるごと ` で囲みます(`` `これはコメント` ``)。式の後ろには書けないので、別の行に置きます"),
+ (r"^\s*(if|elif)\b", "条件は、関数の本体の枝に書きます。`f : x ?` の下にタブで字下げして `x > 3 : 1`、最後の行に `0`"),
+ (r"^\s*(while|for)\b", "くり返しは、自分を呼ぶ関数で書きます。`w : x ?` の下にタブで字下げして `x < 3 : w (x + 1)`、最後の行に `x`"),
+ (r"^\s*(def|function|func|fn)\b", "関数は `f : x ? x + 1` と書きます"),
+ (r"[)\w]\s*(=>|->)", "関数は `f : x ? x + 1` と書きます"),
+ (r"\w\s*([+\-*/%]=|\+\+|--)(\s|$)", "名前の値は後から変えられません。新しい名前を付けるか(`y : x + 1`)、関数の仮引数で渡します"),
+ (r":=", "名前を付けるのは `:` です(`x : 5`)"),
+ (r"\*\*", "べきは `^` です(`2 ^ 3`)"),
+ (r"<>", "等しくないは `!=` です(`3 != 4`)"),
+ (r"(^|[\s(\[,:])'[^']*'(?=$|[\s)\],])", "文字列は ` で囲みます(`` `hello` ``)"),
+ (r'"', "文字列は ` で囲みます(`` `hello` ``)"),
+ (r"[A-Za-z_\])][\w]*\.[A-Za-z_]", "欄は `'` で引きます(`p.a` でなく `p ' a`)"),
+ (r":\s*\?", "引数の無い関数はありません。使わない仮引数を 1 つ書き(`hi : z ? 7`)、何か渡して呼びます(`hi 0`)"),
+ (r"^\s*\w+\s*:[^?]*[<>=][^?]*\?[^:]*:", "1 行で選ぶなら `((x > 3) & 1) | 0` と書きます。枝が多ければ、関数の本体にタブで字下げして並べます"),
+ (r";", "行の区切りに `;` は要りません。文ごとに行を分けます"),
+ (r"^\s*\w+\s*\(\s*\w+(\s*,\s*\w+)*\s*\)\s*:|^\w+( \w+)+ :", "関数は `f : x ? x + 1` と書きます(仮引数は `:` の右)"),
+ (r"[\[({][^\])}]*\w\s*:[^\])},]*,\s*\w+\s*:", "欄が 2 つ以上の構造体は、1 行に並べられません。`p : [` の下に、欄を 1 行に 1 つずつタブで字下げして書きます"),
+ (r",\s*([\])}]|$)", "最後の `,` を取ります"),
+]
+def error_hint(e):
+    """読めなかった行が、ほかの言語の書き方らしければ、Sign での書き方を 1 行で言う【実装】。エラーの文は変えない"""
+    try:
+        loc = getattr(e, "loc", None)
+        if not loc or not isinstance(e, (SyntaxError, NotImplementedError, SignError)): return ""
+        f, ln, col = loc; src = SRC_LINES.get(f)
+        if not src or not 0 < ln <= len(src): return ""
+        raw, msg = src[ln - 1], str(e); s = blank_strings(raw)
+        if not re.match(r"解釈できないトークン|infix-missing-operand|未対応の前置|字句エラー|unclosed-string|式が必要です|閉じ括弧|pointfree-tree|字下げブロックを|branch-outside|define-not-name|branch-one-line|branch-chain|operator-unknown|operator-removed|param-not-name", msg): return ""
+        tip = None
+        m = re.search(r"[\u3000\uff01-\uff5e]", s)
+        if m:
+            c = m.group(0); tip = "全角の空白があります。半角の空白にします" if c == "\u3000" else f"全角の `{c}` があります。半角の `{chr(ord(c) - 0xfee0)}` で書きます"
+        sp_ = None if tip else space_indent(src)
+        if sp_ is None and not tip:                                  # 空白の行が 1 つでも、枝があって読めなかった所なら字下げのつもり
+            nx = [l for l in src[ln:ln + 1] if l[:1] == " " and l.strip()]
+            if raw[:1] == " " or (nx and re.search(r"(\?|:)\s*$", s)): sp_ = ln
+        if sp_ and abs(sp_ - ln) <= 8: tip = TAB_TIP
+        if not tip and msg.startswith(("字句エラー", "unclosed-string")) and raw.count("`") % 2: tip = "閉じの ` がありません(`` `abc` ``)"
+        if not tip and re.search(r"\s#\s*[^\x00-\x7f]", s): tip = FOREIGN[0][1]
+        if not tip: tip = next((t_ for rx, t_ in FOREIGN if re.search(rx, s)), None)
+        if not tip and re.match(r"解釈できないトークン: '[)\]}]'", msg): tip = "閉じる括弧が 1 つ多いか、開く括弧がありません"
+        return "  → 案内: " + tip if tip else ""
+    except Exception: return ""                                      # 案内の補助。失敗してもエラーはそのまま出す
 def refusal_note(why):
     """既定のモードが、--strict の断る源を前からの寛容な読みで走らせた時の言い添え【実装】。答えが思った物と違う理由になる事が多い"""
     why = why[4:] if why.startswith("エラー: ") else why
@@ -362,12 +424,17 @@ def refusal_note(why):
 def refusal_text(why):
     keep = list(WARNINGS), dict(WARN_LINES); WARNINGS.clear(); refusal_note(why); r_ = note_text(*WARNINGS[0])
     WARNINGS[:] = keep[0]; WARN_LINES.clear(); WARN_LINES.update(keep[1]); return r_
+def text_notes(src):
+    """源の文を見て言える物: 空白の字下げ。行の頭の空白は続きの印なので、2 行が黙って 1 行につながる"""
+    i = space_indent(src.replace("\r\n", "\n").split("\n"))
+    if i: note_at("space-indent", TAB_TIP, i)
 def run_loose(src, why):
     """断りの理由を言い添えて、前からの寛容な読みで走らせる。寛容な読みでも断られた時は、そのエラーだけで足りる"""
     if why: refusal_note(why)
+    text_notes(src)
     try: return run(src)
     except (SyntaxError, SignError, NotImplementedError):
-        WARNINGS[:] = [w for w in WARNINGS if w[0] != "loose-reading"]; raise
+        WARNINGS[:] = [w for w in WARNINGS if w[0] not in ("loose-reading", "space-indent")]; raise
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
     定義の終わりの空行が無いだけの源は、空行があるものとして読んで知らせる(2026-12-18 利用者の決め)。ほかの事で読む段が断る源は、前からの既定の読みで走らせる。(行の値の並び, --strict の値の段で走ったか) を返す"""
@@ -381,6 +448,7 @@ def run_default(src, path=None):
         return run_loose(src, why_[0] if why_ else ""), False
     STRICT_GATES = True; DVS[0] = True
     if path: IMPORT_STACK.append(os.path.abspath(path))
+    text_notes(src)
     eff0 = EFFECTS[0]
     try: return run(src), True
     except Gate as e_:                                             # 値の段で当たった門(§6.2 の門を値の段で見る所)も読む段の断りと同じに扱い、まだ何の効果も出していなければ前からの既定の読みで走らせ直す
@@ -435,6 +503,7 @@ def strict_read(src, path, lenient=False):
             if sl and 0 < ln <= len(sl):
                 lines.append(f"  {ln:>4} | {sl[ln - 1]}")
                 lines.append(f"       | {''.join(c if c == chr(9) else ' ' for c in sl[ln - 1][:col - 1])}^")
+            if error_hint(e): lines.append(error_hint(e))
         else: lines.append(f"エラー: {e}")
     except RecursionError:
         ok = False; lines.append("エラー: 式が深すぎて読めません")
@@ -466,8 +535,16 @@ OTHER_WORDS = {                                # ほかの言語の言葉 → Si
  "return": "最後の行がそのまま答えになるので、`return` は要りません",
  "true": "Sign に真偽の値はありません。成り立たない事は `!_`、成り立つ事は `!_` でない値です", "True": "Sign に真偽の値はありません。成り立たない事は `!_`、成り立つ事は `!_` でない値です",
  "false": "Sign に真偽の値はありません。成り立たない事は `!_` です", "False": "Sign に真偽の値はありません。成り立たない事は `!_` です",
+ "elif": "枝は `条件 : 答え` を 1 行に 1 つずつ並べるだけです", "let": "名前を付けるのは `x : 5` です", "var": "名前を付けるのは `x : 5` です", "const": "名前を付けるのは `x : 5` です",
+ "null": "Sign に「無い」を表す言葉はありません。答えが無い事は `!_` で、書かずに済ませます", "None": "Sign に「無い」を表す言葉はありません。答えが無い事は `!_` で、書かずに済ませます", "nil": "Sign に「無い」を表す言葉はありません。答えが無い事は `!_` で、書かずに済ませます",
+ "def": "関数は `f : x ? x + 1` と書きます", "function": "関数は `f : x ? x + 1` と書きます", "while": "くり返しは、自分を呼ぶ関数で書きます", "for": "くり返しは、自分を呼ぶ関数で書きます",
  "if": "条件は、関数の本体の枝に書きます(`f : x ?` の下に `x > 0 : 1`)", "and": "`&` と書きます", "or": "`|` と書きます", "not": "逆の比べで書きます(`x > 3` の逆は `x <= 3`)",
 }
+def after_hash(nm, p_):
+    """`x : 5 # five`: `#` の後ろに言葉だけが続く行は、コメントのつもり"""
+    src = SRC_LINES.get(p_[0]) if p_ else None
+    m = re.search(r"\s#((\s+[A-Za-z_]\w*)+)\s*$", blank_strings(src[p_[1] - 1])) if src and 0 < p_[1] <= len(src) else None
+    return bool(m and nm in m.group(1).split())
 def undefined_hint(nm, known, std):
     """打ち間違いらしければ、似た名前を添える。std.sn の名前なら、取り込み方を添える【実装】"""
     if nm in OTHER_WORDS: return "。" + OTHER_WORDS[nm]
@@ -828,8 +905,9 @@ def typo_notes(src, path):
         nodes, env = parse_source(src), Env()
         static_undefined(nodes, env); static_fields(nodes, env)
         if STRICT_GATES: static_short(nodes, env); static_misc(nodes, env)
+        text_notes(src)
         for kind, msg in WARNINGS:
-            if kind in ("name-undefined", "field-undefined") or (kind, msg) in STATIC_NOTES: out.append(note_text(kind, msg))
+            if kind in DEFAULT_NOTE_KINDS and kind not in ("address-number-mix", "definition-end-blank-line", "name-duplicate", "name-cycle") or (kind, msg) in STATIC_NOTES: out.append(note_text(kind, msg))
     except Exception: pass                                         # 知らせの補助。失敗しても組み立ては続ける
     finally:
         IMPORT_STACK.pop(); WARNINGS[:] = keep[0]
@@ -905,8 +983,9 @@ def static_undefined(nodes, env, repl=False, found=None):
         if nm == "_" or nm[:1] == "%" or nm in BUILTINS or env.owner(nm) is not None: continue      # `%…` は --opt が作る名前
         if nm == "__" and (not STRICT_GATES or DVS[0] or id(env) in IMPORT_ENVS): continue     # 前の綴りの単位元。既定のモードでは今も使えるので言わない
         if found is not None: found.add(nm); continue
+        as_ = nm in {n[1][0][1] for n in nodes if n[0] == "cmp" and n[2] == ["="] and n[1][0][0] == "id"}      # 行の頭の `x = 5`
         kn = declared | set(env.vars) | {b for b in BUILTINS if len(b) > 2}
-        m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに、値が無い物として読みます。§4 R21)。書き間違いなら直します" + undefined_hint(nm, kn, std)
+        m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに、値が無い物として読みます。§4 R21)。書き間違いなら直します" + ("。`=` は比べです。名前を付けるなら `" + nm + " : …` と書きます" if as_ else "。" + FOREIGN[0][1] if after_hash(nm, p_) else undefined_hint(nm, kn, std))
         note_at("name-undefined", m_, p_[1] if p_ else None)           # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)
 def _param_names_of(sp):
     if sp[0] == "name": return [sp[1]]
@@ -7183,7 +7262,9 @@ def define_head(text):                         # (名前, export か)
     exported = len(head) == 3 and head[0].kind == "OP" and head[0].text in EXPORT_MARKS
     if exported: mark_ = head[0].text; head = head[1:]
     if not (len(head) == 2 and head[0].kind == "ID" and head[1].kind == "OP" and head[1].text == ":"):
-        raise NotImplementedError("字下げブロックを持てる定義は `名前 :` の形だけ実装")
+        e_ = NotImplementedError("字下げブロックを持てる定義は `名前 :` の形だけ実装")
+        if head and getattr(head[0], "line", 0): e_.loc = (PARSE_FILE, head[0].line, head[0].col)
+        raise e_
     if exported: EXPORT_MARK[head[0].text] = mark_
     return head[0].text, exported
 
@@ -8377,6 +8458,7 @@ def _cli():                                       # コマンド行の入口(`py
             if src and 0 < ln <= len(src):
                 print(f"  {ln:>4} | {src[ln - 1]}", file=sys.stderr)
                 print(f"       | {''.join(c if c == chr(9) else ' ' for c in src[ln - 1][:col - 1])}^", file=sys.stderr)
+            if error_hint(e): print(error_hint(e), file=sys.stderr)
         else: print(f"エラー: {e}", file=sys.stderr)
         status.append(1)
     if len(sys.argv) > 1:
@@ -8438,7 +8520,7 @@ def _cli():                                       # コマンド行の入口(`py
                     for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
                         if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
                         print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
-                except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}")
+                except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}" + ("\n" + error_hint(e) if error_hint(e) else ""))
                 except WorkLimit as e: print(f"エラー: {e}")
                 except RecursionError: print("エラー: 再帰が深すぎます")
                 except MemoryError: print("エラー: メモリが足りません。この入力は処理を続けられません")
