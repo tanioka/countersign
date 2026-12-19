@@ -5628,6 +5628,39 @@ def dyn_label(name):
     return "_sign_dyn_" + symbol_of(name)
 
 
+def check_field_lambdas(nodes):
+    """欄の右辺の中の関数が、同じ括りの欄の名前を使い、その名前が外(最上位の定義・外の仮引数)にもある形を断る。
+    欄が勝つ(R133)が、関数を外へ持ち上げる段は欄の範囲を知らず、外の名前を拾って違う答えになる。外に同じ名前が無ければ、後の段が「まだ出せない」と断る。"""
+    top = {n[1] for n in nodes if isinstance(n, tuple) and n and n[0] == "def" and isinstance(n[1], str)}
+    def names(ps):
+        o = set()
+        for q in ps or []:
+            if not isinstance(q, tuple): continue
+            for z in q[1:]:
+                if isinstance(z, str): o.add(z)
+                elif isinstance(z, list): o |= {w for w in z if isinstance(w, str)}
+        return o
+    def go(x, outer, fl, inlam):                       # outer: 外から見える名前、fl: 外にもある欄の名前、inlam: 欄の右辺の中の関数の中か
+        if isinstance(x, list):
+            for y in x: go(y, outer, fl, inlam)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "id" and len(x) == 2:
+            if inlam and x[1] in fl: raise AsmError("欄の中の関数が、同じ括りの欄 `%s` を使い、外にも同じ名前がある形は、まだ出せません(欄が勝つ。R133)" % x[1])
+            return
+        if x[0] == "lam" and len(x) > 2:
+            ps = names(x[1])
+            go(x[1], outer, fl, inlam); go(x[2], outer | ps, fl - ps, bool(fl)); return
+        if x[0] == "struct" and len(x) > 1 and isinstance(x[1], list):
+            ks = {k for k, _ in x[1] if isinstance(k, str)}
+            for k, v in x[1]: go(v, outer, (fl | (ks & outer)) - ({k} if isinstance(k, str) else set()), False if not fl else inlam)
+            for y in x[2:]: go(y, outer, fl, inlam)
+            return
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): go(y, outer, fl, inlam)
+    for n in nodes:
+        if isinstance(n, tuple) and n and n[0] == "def" and len(n) > 2: go(n[2], top, set(), False)
+        else: go(n, top, set(), False)
 def rename_shadowing_params(nodes):
     """仮引数が、同じ名前の定義を隠している関数は、その仮引数(と本体の中の使い方)を別の名前に付け替える。
     処理系は仮引数が勝つ(`x1 : 7` のとき `g : x1 ? [x1 3]` の `x1` は仮引数)。asm は、呼びか器かを名前が定義にあるかだけで決める所が多く
@@ -5652,6 +5685,14 @@ def rename_shadowing_params(nodes):
             if len(m2) != len(m):                      # 内側が一部の名前を自分の仮引数にしている
                 return ("lam", rename_params(t[1], m2), ren(t[2], m2)) + tuple(t[3:]) if m2 else t
             return ("lam", rename_params(t[1], m), ren(t[2], m)) + tuple(t[3:])
+        if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、同じ括りの中で外の仮引数を隠す(R133)。自分の右辺の自分の名前だけは 1 つ外
+            ks = {k for k, _ in t[1] if isinstance(k, str)}
+            if ks & set(m):
+                fs = []
+                for k, v in t[1]:
+                    m2 = {a: b for a, b in m.items() if a not in ks or a == k}
+                    fs.append((k if isinstance(k, str) else ren(k, m), ren(v, m2)))
+                return ("struct", fs) + tuple(t[2:])
         return tuple(ren(x, m) if isinstance(x, (tuple, list)) else x for x in t)
     def rename_params(ps, m):
         out = []
@@ -13856,7 +13897,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                 h = unb(x[1][0])
                 if h[0] == "id" and h[1] in arity and len(x[1]) - 1 == arity[h[1]]:
                     ps = pnames(h[1])
-                    for i_, a_ in enumerate(x[1][1:]): chk(a_, f, ps[i_] in ptype.get(h[1], {}))
+                    for i_, a_ in enumerate(x[1][1:]): chk(a_, f, isinstance(ps[i_], str) and ps[i_] in ptype.get(h[1], {}))      # 括りの仮引数(`[~s]`)は名前でない
                     return
             if x[0] == "cases":
                 for c_, v_ in x[1]:
@@ -19137,6 +19178,7 @@ def main_(argv):
         nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
         nodes_ = prod_flat_mu(nodes_)                         # `,` の辺の `xs~`(数の字面の器)は撒かず、器のまま(list_model.md §3.2、N15)
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
+        check_field_lambdas(nodes_)
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
         nodes_ = nest_ret_encode(nodes_)                      # 入れ子のリストを再帰で積んで返す関数は、平らな並び(長さ・要素)で返して組み直す

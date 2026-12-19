@@ -23,4 +23,15 @@ for p in sorted(ps if full else ps & {"d", "n", "i", "x", "p", "a", "dst", "s"})
 for f in sorted(fs if full else fs & {"max", "abs", "print_int", "seq2", "str_len"}): check(f"仮引数の名前 {f}", f"zq : {f} ? {f} + 1\nprintln_int (zq 41)\n")
 check("再帰の関数 d", "d : n ?\n\tn < 1 : 0\n\t1 + (d (n - 1))\n\nprintln_int (d 10)\n")
 check("取り込みを後ろに書く", "d : n ? n + 1\n`std.sn`@~\nprintln_int (d 10)\n")
+# 欄の名前が外の名前を隠す(R133): 順序に依らず、同じ括りの欄が勝つ。自分の右辺の自分の名前だけは 1 つ外
+G = "q : 9\n"
+for nm, src, want in [("後ろの欄を使う", G + "v0 : [\n\ty0 : q + 1\n\tq : 1\n]\nprintln_int (v0 ' y0)\n", "2\n"), ("仮引数を隠す", "mk : q ? [\n\ty0 : q + 1\n\tq : 1\n]\nprintln_int ((mk 5) ' y0)\n", "2\n"),
+                      ("仮引数も定義も隠す", G + "mk : q ? [\n\tq : 1\n\ty0 : q + 1\n]\nv0 : mk 5\nprintln_int (v0 ' y0)\n", "2\n"), ("自分の右辺", G + "mk : q ? [\n\tq : q + 10\n\ty0 : q + 1\n]\nv0 : mk 5\nprintln_int (v0 ' y0)\n", "16\n"),
+                      ("入れ子", G + "v0 : [\n\tu : [\n\t\ty0 : q + 1\n\t]\n\tq : 1\n]\nprintln_int ((v0 ' u) ' y0)\n", "2\n"), ("無い欄と std.sn", "p : [\n\ta : 3\n\tq : [\n\t\tc : 7\n\t]\n]\nprintln_int ((p ' zz) + 5)\n", "5\n")]:
+    check("欄: " + nm, src); o = sh(os.path.join(HERE, "sign.py"), "t.sn").stdout
+    if o != want: bad += 1; print("NG  インタープリタの答え: " + nm, repr(o))
+for nm, src, want in [("比べ", "q < 5", "1\n"), ("内側の関数", "@$[z ? z + q] 3", "4\n"), ("当てたラムダ", "[z ? z + q] 3", "4\n")]:
+    open(os.path.join(D, "t.sn"), "w").write("`std.sn`@~\n" + G + "v0 : [\n\ty0 : " + src + "\n\tq : 1\n]\nprintln_int (v0 ' y0)\n")
+    o = sh(os.path.join(HERE, "sign.py"), "t.sn").stdout; a = sh(os.path.join(HERE, "sign.py"), "--asm", "t.sn")
+    c = o == want and a.returncode == 1 and "出せません" in a.stderr; bad += not c; print(("ok  " if c else "NG  ") + "欄: " + nm + "(コンパイラは断る)" + ("" if c else repr((o, a.returncode, a.stderr[-200:]))))
 print("全部通った" if not bad else f"{bad} 件 NG"); sys.exit(bool(bad))
