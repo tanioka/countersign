@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""定義の無い名前(打ち間違い)の知らせ name-undefined(alpha1 §4 R21・P2)。既定・--strict・--check-int・REPL・ゲーム機で出る事と、正しい源では出ない事。"""
+"""定義の無い名前(打ち間違い)の知らせ name-undefined(alpha1 §4 R21・P2)と、無い欄の知らせ field-undefined(【実装】)。既定・--strict・--check-int・REPL・ゲーム機で出る事と、正しい源では出ない事。"""
 import contextlib, glob, io, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_interp as S
@@ -47,13 +47,28 @@ put("t.s", run("t.sn", "--asm")[2].stdout)      # 2 つの取り込みが同じ 
 out = subprocess.run([sys.executable, os.path.join(HERE, "a64emu.py"), os.path.join(D, "t.s")], capture_output=True, text=True, timeout=120).stdout
 ok("コンパイラ: 2 つ目の取り込み", run("t.sn")[0].split() == ["4", "4"] and "out=b'4\\n4\\n'" in out, out + str(run("t.sn")))
 ok("ゲーム機", "名前 `typo`" in r.stdout + r.stderr and "名前 `hid`" in r.stdout + r.stderr, r.stdout + r.stderr)
+P = "p : [\n\theight : 3\n\tw : 4\n\tq : [\n\t\taa : 1\n\t]\n]\n"
+def fld(src, *m, **k):
+    put("t.sn", STD + P + src); out, _, r = run("t.sn", *m, **k)
+    return out, [l for l in (r.stderr + "\n" + (r.stdout if k.get("prog") else "")).split("\n") if "field-undefined" in l], r
+for nm, src, val, has in [("打ち間違い", "println_int ((p ' hieght) + 1)\n", "1", ["`p` に、欄 `hieght`", "もしかして: `height`", "[9 行目]"]), ("鏡", "println_int ((hieght @ p) + 1)\n", "1", ["欄 `hieght`"]),
+                          ("別名・入れ子", "r : p\nprintln_int ((r ' q ' ab) + 1)\n", "1", ["`r ' q` に、欄 `ab`"]), ("関数が組む", "mk : a ? [\n\tx : a\n]\nv : mk 1\nprintln_int ((v ' y) + 1)\n", "1", ["`v` に、欄 `y`", "在る欄: `x`"]),
+                          ("値のつもりの鍵", "f : k ? p ' k\nprintln_int ((f 1) + 1)\n", "1", ["`(k)` と括ります"])]:
+    for m in ([], ["--check-int"]): out, w, r = fld(src, *m); ok(f"無い欄: {nm} {m}", out == val and len(w) == 1 and all(h in w[0] for h in has), (out, r.stderr))
+    out, w, r = fld(src, "--strict"); ok(f"無い欄: {nm} --strict は黙る", out == val and not w, (out, r.stderr))
+for nm, src in [("在る欄", "println_int ((p ' height) + (p ' q ' aa))\n"), ("仮引数", "g : s ? s ' hieght\ng p\n"), ("隠した名前", "g : p ? p ' zz\ng [5 6]\n"), ("括った鍵", "f : k ? p ' (k)\nprintln_int (f 1)\n"),
+                ("撒いた実引数", "mk : a ? [\n\tx : a\n]\n(mk [1]~) ' x\n"), ("2 回の定義", "s : [\n\ta : 1\n]\ns : [\n\tb : 1\n]\ns ' b\n")]:
+    out, w, r = fld(src); ok(f"無い欄: {nm}では出ない", not w, r.stderr)
+out, w, r = fld("println_int ((p ' hieght) + (tpyo + 1))\n", "--asm"); ok("コンパイラも既定で両方を言う", len(w) == 1 and r.stderr.count("name-undefined") == 1 and r.returncode == 0, r.stderr)
+out, w, r = fld("tick : z ? p ' hieght\n", "--display=null", "--frames=1", prog="sign_console.py"); ok("無い欄: ゲーム機", len(w) == 1, r.stdout + r.stderr)
+r = run(None, inp="p : [\n\ta : 1\n]\np ' bb\np ' a\n")[2]; ok("無い欄: REPL", r.stderr.count("field-undefined") + r.stdout.count("field-undefined") == 1, r.stdout + r.stderr)
 bad_, n = [], 0                                 # 載せている源では、余計な知らせが出ない
 for f in sorted(glob.glob(os.path.join(HERE, "**", "*.sn"), recursive=True)):
     if f.endswith("lex_big.sn"): continue       # 文字列の中のバッククォートの試し。`t` は本当に定義が無い
     S.WARNINGS.clear(); S.WARN_LINES.clear(); S.WARN_MORE.clear(); S.IMPORT_STACK[:] = [f]; S.CURFILE[0] = f
     try:
-        with contextlib.redirect_stderr(io.StringIO()): S.static_undefined(S.parse_source(open(f, encoding="utf-8").read()), S.Env())
+        with contextlib.redirect_stderr(io.StringIO()): S.static_undefined(S.parse_source(open(f, encoding="utf-8").read()), S.Env()); S.static_fields(S.parse_source(open(f, encoding="utf-8").read()), S.Env())
     except SyntaxError: continue
-    n += 1; bad_ += [(os.path.relpath(f, HERE), m[:40]) for k, m in S.WARNINGS if k == "name-undefined"]
+    n += 1; bad_ += [(os.path.relpath(f, HERE), m[:40]) for k, m in S.WARNINGS if k in ("name-undefined", "field-undefined")]
 ok(f"載せている源 {n} 本で余計に出ない", n > 100 and not bad_, bad_)
 print("全部通った" if not bad else f"{bad} 件 NG"); sys.exit(bool(bad))

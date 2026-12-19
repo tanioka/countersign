@@ -611,5 +611,6 @@ N35・N36 を入れて、設計者の selfhost(Sign による Sign コンパイ�
 | N37 | 字下げのブロックで終わる定義の後の空行は決まりか(experimental の例は空行なし) | `--strict` は空行が無いと止まる |
 | N38 | 並びの読み: experimental は括りを要素 1 つに残し浅い項を上げない(`[1 2] [3 4]` は 2 要素)。documents/ list_model.md §2.2 は平らに繋ぐ(4 要素)。どちらが今の Sign か | documents/ に従う |
 | N39 | Float の行の入れ子に Int を空白で並べた時(`(1 , [2.5 3.5]) 9`)、昇格して揃うか、揃わない(コンパイルエラー)か | インタープリタは Int の行のまま並べる。コンパイラは断る |
+| N40 | 構造体に無い欄を引いた `cfg ' hieght`(値は R115 の `!_`)を、書いた所で分かる時に、未定義の名前(R21)と同じく知らせるか | 既定のモードだけ warning の `field-undefined`(【実装】の名前)。`--strict` は黙る |
 
 文書の直しだけを頼む物(答えは条文から出た): 文字列の比べ(categorical\_truth.md §7.2 の表)、N15(type\_system.md §2)、N21(operator\_table.md 332 行・type\_system.md 1822 行)、N22・N28(function\_guide.md 359 行)、N26(list\_model.md 264 行)、N29・N30(reference.md 1132 行ほか)、N32 の後半(list\_model.md 178 行の `|[1 ~ 1000000]|`)、遅れの一覧(spec\_lag\_list.md)。

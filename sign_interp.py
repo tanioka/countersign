@@ -301,12 +301,14 @@ def warn(kind, msg, operand=False):
         f_, more_ = WARN_MORE.get((kind, msg), (None, None))
         if more_ is not None and len(more_) < 10 and f_ == CURFILE[0] and CURLINE[0] and CURLINE[0] != WARN_LINES.get((kind, msg)) and CURLINE[0] not in more_: more_.append(CURLINE[0])
 WARN_MORE = {}                                  # (種類, 文面) → (ファイル, ほかに同じ事が起きた行)
+def note_text(kind, msg):
+    ln_ = WARN_LINES.get((kind, msg)); more_ = sorted(WARN_MORE.get((kind, msg), (None, []))[1])
+    return f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else "") + ("(ほかに " + "・".join(map(str, more_)) + " 行目)" if more_ else "")
 def print_notes():
     """ファイルを走らせた後(Ctrl+C で止めた時も)、溜めた知らせを出す"""
     for kind, msg in list(WARNINGS):
         if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue                     # 既定のモードは、値の段の一部の知らせだけ
-        ln_ = WARN_LINES.get((kind, msg)); more_ = sorted(WARN_MORE.get((kind, msg), (None, []))[1])
-        print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else "") + ("(ほかに " + "・".join(map(str, more_)) + " 行目)" if more_ else ""), file=sys.stderr)
+        print(note_text(kind, msg), file=sys.stderr)
 ON_BREAK = [None]                               # Ctrl+C で止めた時に呼ぶ物
 
 INFO_KINDS = {"definition-end-blank-line", "bare-function-return", "pointfree-not-folded", "resource-depth", "zero-division", "int-overflow", "no-operation"}           # 警告(warning)でなく知らせ(information)で出す種類
@@ -343,7 +345,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"name-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
@@ -448,6 +450,104 @@ def undefined_hint(nm, known, std):
     import difflib
     near = difflib.get_close_matches(nm, sorted(k for k in known if isinstance(k, str) and k != nm), 1, 0.7) if len(nm) > 2 else []
     return "。もしかして: `%s`" % near[0] if near else ""
+def note_at(kind, m_, ln_):
+    """読む段の知らせを 1 つ溜める。同じ文の 2 か所め からは行だけを足す"""
+    key_ = (kind, m_)
+    if key_ not in WARNINGS: WARNINGS.append(key_); WARN_LINES[key_] = ln_; WARN_MORE[key_] = (CURFILE[0], [])
+    elif ln_ and ln_ != WARN_LINES.get(key_):
+        more_ = WARN_MORE.setdefault(key_, (None, []))[1]
+        if ln_ not in more_ and len(more_) < 10: more_.append(ln_)
+def static_fields(nodes, env):
+    """構造体に無い欄を引いた `cfg ' hieght`(鏡の `hieght @ cfg` も)を、書いた所で分かる時だけ知らせる【実装】。値は R115 の `!_` のまま。
+    仕様は知らせを決めていないので、仕様の知らせだけを出す --strict では出さない。仮引数を引く形は、来る物で変わる(欄を省ける書き方)ので出さない。
+    形が分かるのは、書いた構造体・それを右辺に持つ名前・構造体を書いた本体の関数を実引数を揃えて呼んだ物・それらの欄。"""
+    tops, many = {}, set()
+    for n in nodes:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "opdef": return                                   # 演算子を上書きするファイルでは、`'` の読みも変わりうる
+        if d[0] == "def" and isinstance(d[1], str):
+            if d[1] in tops: many.add(d[1])
+            tops[d[1]] = d[2]
+    def pnames(sp):
+        if sp[0] == "name": return [sp[1]]
+        return list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ())
+    def shape(x, bound, busy=()):                                    # 構造体なら (欄の名前 → (右辺の木, その中で隠れる名前))。分からなければ None
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        if not isinstance(x, tuple) or not x: return None
+        if x[0] == "struct":
+            ks = [k for k, _ in x[1]]
+            if not all(isinstance(k, str) for k in ks): return None
+            return {k: (v, bound | set(ks)) for k, v in x[1]}
+        if x[0] == "id":
+            nm = x[1]
+            if nm in bound or nm in many or nm in busy: return None
+            if nm in tops: return shape(tops[nm], frozenset(), busy + (nm,))
+            o = env.owner(nm); v = o.vars.get(nm) if o is not None else None      # REPL: 前の入力で決まった構造体
+            return {k: (None, bound) for k in v} if isinstance(v, Struct) and all(isinstance(k, str) for k in v) else None
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and x[1][0][0] == "id":
+            nm = x[1][0][1]; f = tops.get(nm) if nm not in bound and nm not in many and nm not in busy else None
+            if not (f and f[0] == "lam" and f[1] and all(sp[0] == "name" for sp in f[1]) and len(f[1]) == len(x[1]) - 1): return None
+            if any(y[0] == "post" for y in x[1][1:]): return None      # 撒いた実引数は、いくつ来るか分からない
+            return shape(f[2], frozenset(sp[1] for sp in f[1]), busy + (nm,))
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):
+            key, cont = (x[3], x[2]) if x[1] == "'" else (x[2], x[3])
+            sh = shape(cont, bound, busy) if key[0] == "id" else None
+            return shape(sh[key[1]][0], sh[key[1]][1], busy) if sh and key[1] in sh else None
+        return None
+    def text(x):
+        while x[0] == "block" and len(x) == 2: x = x[1]
+        if x[0] == "id": return x[1]
+        if x[0] == "seq": return text(x[1][0]) + " …"
+        if x[0] == "bin" and x[1] == "'": return text(x[2]) + " ' " + text(x[3])
+        if x[0] == "bin" and x[1] == "@": return text(x[2]) + " @ " + text(x[3])
+        return "[…]"
+    def walk(n, bound):
+        if isinstance(n, list):
+            for c in n: walk(c, bound)
+            return
+        if not isinstance(n, tuple) or not n: return
+        if n[0] == "cases" and not STRICT_GATES:                     # 前からの寛容な読みでは、本体の `k : 5` は局所の定義
+            bound = bound | {c[0][1] for c in n[1] if isinstance(c, tuple) and c and isinstance(c[0], tuple) and len(c[0]) == 2 and c[0][0] == "id"}
+        if n[0] == "lam":
+            b2 = bound | {q for sp in n[1] or [] for q in pnames(sp)}
+            for sp in n[1] or []: walk([c for c in sp[2:] if isinstance(c, tuple)] + (list(sp[3].values()) if len(sp) > 3 and isinstance(sp[3], dict) else []), b2)
+            walk(n[2], b2); return
+        if n[0] in ("struct", "fieldblock"):
+            b2 = bound | {k for k, _ in n[1] if isinstance(k, str)}
+            for _, v in n[1]: walk(v, b2)
+            if n[0] == "fieldblock": walk(n[2], b2)
+            return
+        if n[0] == "bin" and len(n) == 4 and n[1] in ("'", "@"):
+            key, cont = (n[3], n[2]) if n[1] == "'" else (n[2], n[3])
+            if isinstance(key, tuple) and key and key[0] == "id":
+                sh = shape(cont, bound)
+                if sh is not None and key[1] not in sh:
+                    import difflib
+                    near = difflib.get_close_matches(key[1], sorted(sh), 1, 0.6)
+                    has = "・".join(f"`{k}`" for k in list(sh)[:8]) + ("ほか" if len(sh) > 8 else "")
+                    p_ = POS.get(id(key)) or POS.get(id(n))
+                    note_at("field-undefined", f"`{text(cont)}` に、欄 `{key[1]}` はありません。値は `!_` です(§4 R115)。書き間違いなら直します"
+                            + (f"。もしかして: `{near[0]}`" if near else "")
+                            + (f"。`'` に続く裸の名前は欄の名前で、`{key[1]}` の値は使いません(§4 R26)。値を鍵にするなら `({key[1]})` と括ります" if not near and (key[1] in bound or key[1] in tops) else "") + (f"。在る欄: {has}" if has else ""), p_[1] if p_ else None)
+                walk(cont, bound); return
+        for c in n[1:]:
+            if isinstance(c, (list, tuple)): walk(c, bound)
+        if not isinstance(n[0], str): walk(n[0], bound)
+    for n in nodes: walk(n, frozenset())
+def typo_notes(src, path):
+    """コンパイラの既定のモード: 処理系が走らせる時に出すのと同じ、名前と欄の打ち間違いの知らせの行"""
+    keep = list(WARNINGS), dict(WARN_LINES), dict(WARN_MORE)
+    WARNINGS.clear(); WARN_LINES.clear(); WARN_MORE.clear(); IMPORT_STACK.append(os.path.abspath(path)); out = []
+    try:
+        nodes, env = parse_source(src), Env()
+        static_undefined(nodes, env); static_fields(nodes, env)
+        for kind, msg in WARNINGS:
+            if kind in ("name-undefined", "field-undefined"): out.append(note_text(kind, msg))
+    except Exception: pass                                         # 知らせの補助。失敗しても組み立ては続ける
+    finally:
+        IMPORT_STACK.pop(); WARNINGS[:] = keep[0]
+        for d_, k_ in ((WARN_LINES, keep[1]), (WARN_MORE, keep[2])): d_.clear(); d_.update(k_)
+    return out
 def undefined_names(nodes):
     """このファイルの中で、定義の無い名前の集まり(知らせは出さない。コンパイラが、取り込んだファイルを開く時に使う)"""
     found = set(); static_undefined(nodes, Env(), found=found); return found
@@ -521,12 +621,7 @@ def static_undefined(nodes, env, repl=False, found=None):
         if found is not None: found.add(nm); continue
         kn = declared | set(env.vars) | {b for b in BUILTINS if len(b) > 2}
         m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに、値が無い物として読みます。§4 R21)。書き間違いなら直します" + undefined_hint(nm, kn, std)
-        key_, ln_ = ("name-undefined", m_), p_[1] if p_ else None
-        if key_ not in WARNINGS:                                       # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)。同じ名前の 2 か所め からは行だけを足す
-            WARNINGS.append(key_); WARN_LINES[key_] = ln_; WARN_MORE[key_] = (CURFILE[0], [])
-        elif ln_ and ln_ != WARN_LINES.get(key_):
-            more_ = WARN_MORE.setdefault(key_, (None, []))[1]
-            if ln_ not in more_ and len(more_) < 10: more_.append(ln_)
+        note_at("name-undefined", m_, p_[1] if p_ else None)           # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)
 def _param_names_of(sp):
     if sp[0] == "name": return [sp[1]]
     return list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else [])
@@ -7738,6 +7833,9 @@ def run(src, env=None):
     if fresh or REPL_ENV[0] is env or id(env) in IMPORT_ENVS:
         try: static_undefined(nodes, env, REPL_ENV[0] is env)
         except Exception: pass                                     # 知らせの補助。失敗しても実行は続ける
+        try:
+            if (DVS[0] or not STRICT_GATES) and id(env) not in IMPORT_ENVS: static_fields(nodes, env)
+        except Exception: pass
     if STRICT_GATES and fresh:
         try: static_shadow(nodes)
         except Exception: pass
