@@ -2520,6 +2520,30 @@ def ei(n, vals, env):
             return _r
     return None
 
+LOOP_MID = [False]      # 輪の途中で、最後でない枝から自分を呼んだか。その答えが `!_` なら、呼んだ側の次の枝へ進む仕事が残っている(R128)
+LOOP_REC = [None]       # その枝を覚え直す時の置き場: (枝の番号, その時の実引数) の並び
+def loop_mid(k, args):
+    LOOP_MID[0] = True
+    if LOOP_REC[0] is not None: LOOP_REC[0].append((k, args()))
+REST_BODY = {}
+def rest_body(body, k):
+    """枝の並び body の、k 番目の枝より後ろだけの本体"""
+    ent = REST_BODY.get((id(body), k))
+    if ent is None or ent[0] is not body: ent = REST_BODY[(id(body), k)] = (body, body[:1] + (body[1][k + 1:],) + body[2:])
+    return ent[1]
+def loop_settle(lp, g, v, cur):
+    """輪 lp が (v, cur) で終わり、途中に最後でない枝からの呼びがあった: 答えが `!_` なら、その枝を呼んだ順の逆に、次の枝から読み直す。
+    `!_` でなければ、それがそのまま答え(途中の枝は、どれも呼びの答えを返すだけ)"""
+    r = v if v is not None else run_fixed(_cp(g, args=cur))
+    if not is_unit(r): return r
+    LOOP_REC[0] = rec = []
+    try: lp(g)
+    finally: LOOP_REC[0] = None
+    while rec:
+        k, args = rec.pop()
+        r = run_fixed(_cp(g, args=args, body=rest_body(g.body, k)))
+        if not is_unit(r): return r
+    return r
 def run_loop(g):
     """g(整数の実引数が全部そろった自己末尾再帰)を輪で走らせる。決まらなければ (None, 今の実引数) を返し、呼び側が普通の道で続ける。"""
     plan = loop_plan(g)
@@ -2550,6 +2574,7 @@ def run_loop(g):
                 return v, None
             nv = [ei(a, vals, g.env) for a in x]
             if any(v is None for v in nv): return None, [vals[p] for p in ps]
+            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [vals[p] for p in ps])
             vals = dict(zip(ps, nv)); break
         else:
             return None, [vals[p] for p in ps]
@@ -2644,6 +2669,7 @@ def run_list_loop(g):
                 nv[ps[k]] = v
             ts = [ei(t, vals, g.env) for t in x[ai]]
             if any(t is None for t in ts): return None, cur()
+            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [list(a) if type(a) is list else a for a in cur()])
             if type(L) is int: L = [L]
             L.extend(ts); vals = nv; break
         else:
@@ -2738,6 +2764,7 @@ def run_destr_loop(g):
                 v = ei(a, vals, g.env)
                 if v is None: return None, cur()
                 nv[ps[k]] = v
+            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), cur)
             pos += nb
             if pos >= len(L): return UNIT, None           # 残りが空 = _ を渡す呼び出し(完全性公理で _)
             vals = nv; break
@@ -2887,7 +2914,8 @@ def run_fixed_(g):
                 if kd <= 1 and not tried2 and (not STRICT_GATES or DVS[0]) and not INTCHK[0]:
                     tried2 = True                             # 整数を ~ で足していく累積の輪(list は入口で1回だけ写す)
                     for _lp in (run_list_loop, run_destr_loop):
-                        v, cur = _lp(g)
+                        LOOP_MID[0] = False; v, cur = _lp(g)
+                        if LOOP_MID[0] and (v is None or is_unit(v)): return loop_settle(_lp, g, v, cur)
                         if v is not None: return v
                         if cur is not None: g = _cp(g, args=cur); kd = _argkind(g.args); break
                 if kd <= 2 and PURE[0] and g is not pg and _pcnt() and FUEL[0] is None:      # --strict は、1 歩ずつの輪(run_loop)より先に速い道をためす
@@ -2896,7 +2924,8 @@ def run_fixed_(g):
                     if v is not None: return v
                 if kd == 0 and not tried and len(g.args) == len(g.params):
                     tried = True
-                    v, cur = run_loop(g)
+                    LOOP_MID[0] = False; v, cur = run_loop(g)
+                    if LOOP_MID[0] and (v is None or is_unit(v)): return loop_settle(run_loop, g, v, cur)
                     if v is not None: return v
                     if cur is not None: g = _cp(g, args=cur); kd = _argkind(g.args)        # 輪の途中で整数と決まらなくなった所から、普通の道で続ける
                 if kd <= 2 and PURE[0] and g is not pg and FUEL[0] is None and len(g.args) == len(g.params):
@@ -8494,7 +8523,7 @@ def _cli():                                       # コマンド行の入口(`py
                 IMPORT_STACK.append(os.path.abspath(sys.argv[1]))
                 CHARSET[0] = file_charset(sys.argv[1])          # 文字の域の上限は、走らせるファイルの charset(option.ms。--charset が先)
                 with open(sys.argv[1], encoding="utf-8") as fh: src_ = fh.read()
-                if not STRICT_GATES and not OPT and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
+                if not STRICT_GATES and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
                 else: res = run(src_)
                 if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print("__" if is_unit(res[-1]) else show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
                 # V9: ファイルの定義でない行の値は捨てる(--strict も既定のモードも。利用者の決め 2026-11-30)。値を見るのは REPL か print の類

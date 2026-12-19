@@ -112,7 +112,7 @@ VIA_SIR = [False]                                          # --via-sir: SIR を�
 WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の量の上限(再帰する関数に入った回数と、末尾の輪を回った回数)。None なら数えない
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
-PEEP = [True]       # ピープホール最適化(sign_peep.py)。--no-peephole で切る
+PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
     """出せない形(名指しで断る)。"""
@@ -2334,6 +2334,8 @@ class FnGen:
             self.emit("adrp x12, _sign_iovf"); self.emit("mov x13, #1"); self.emit("str x13, [x12, :lo12:_sign_iovf]", "溢れた印(V11 の information を終わりに出す)")
             self.niche("x0")
             self.lines.append("%s:" % end)
+        elif not UL and not RU and self.prog.range_of(("bin", op, l, r)) is not None:      # 枝の条件と呼び出しの実引数から、答えが値域に収まると分かる(項も `!_` でない): 溢れの検査は要らない
+            self.emit("%s x0, x9, x10" % {"+": "add", "-": "sub", "*": "mul"}[op], "溢れないと分かっている")
         else:
             if True:                                       # V5: Int の溢れは `!_`(罠にしない。設計者の答え 2026-11-25 #302 の 1 で、コンパイラも同じ)。溢れずに INT64_MIN に着いた結果も `!_`(その綴りは `!_` の印)
                 ovf = self.prog.label()
@@ -4908,7 +4910,7 @@ class FnGen:
             if cond is None:
                 if i != len(rows) - 1: raise AsmError("既定の行が最後でない形はまだ出せません")
                 _old_rng = self.prog.rng
-                if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i)          # --strict: 前の行の条件が全部外れた所の範囲
+                if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i, self.name)          # --strict: 前の行の条件が全部外れた所の範囲
                 try:
                     if self.uguard_row(n, val, vk): self.gen_any(val, False, vk); self.uint_guard()
                     else: self.rowval(val, tail, vk)
@@ -4917,12 +4919,18 @@ class FnGen:
                 break
             nxt = self.prog.label()
             _old_rng = self.prog.rng
-            if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i)          # --strict: 前の行の条件は外れ、この行の条件は成り立った所の範囲で読む
+            _old_row = self.__dict__.get("row_rng"); self.row_rng = None
+            if STRICT[0]:                                  # 条件は、前の枝から来た所の範囲で読み、値は、この枝の条件も成り立った所の範囲で読む(row_cond が切り替える)
+                self.row_rng = self.prog.row_ranges(rows, i, self.name); self.prog.rng = self.prog.row_ranges(rows, i, self.name, False)
             try:
                 self.ucases = n
-                self._gen_row(cond, val, tail, vk, nxt, end, self.mu(val) and not nofall_)          # R128: 既定のモードも、値が `!_` の枝は次の枝へ(2026-11-29)
+                pre_ = self.prog.rng
+                if self.row_rng is not None: self.prog.rng = self.row_rng
+                try: falls_ = self.mu(val) and not nofall_
+                finally: self.prog.rng = pre_
+                self._gen_row(cond, val, tail, vk, nxt, end, falls_)          # R128: 既定のモードも、値が `!_` の枝は次の枝へ(2026-11-29)
             finally:
-                self.prog.rng = _old_rng
+                self.prog.rng = _old_rng; self.row_rng = _old_row
             continue
         if not has_default:
             self.unit_result(vk)
@@ -4933,13 +4941,18 @@ class FnGen:
         """枝の値が `!_` になりえない UInt で、行の並び全体は `!_` になりうる(既定の行が無い・ほかの枝が `!_`): 値の道で 2^63 を見る"""
         return vk == "I" and getattr(self.prog, "uint_on", False) and self.prog.dom(val, self.name) == "U" and not self.mu(val) and self.mu(cases)
 
+    def row_cond(self, cond, false_label):
+        """枝の条件を読み、成り立った所からは、条件で絞った範囲にする。条件そのものは絞る前の範囲で読む(`(a + 1) > a` の a + 1 は、比べる前に溢れうる)"""
+        self.gen_cond(cond, false_label)
+        if self.__dict__.get("row_rng") is not None: self.prog.rng = self.row_rng
+
     def _gen_row(self, cond, val, tail, vk, nxt, end, strict_row, sp_ok=True):
         """行の並びの条件のある1行(gen_cases から)。成り立てば値を読んで end へ、外れれば nxt へ"""
         if not strict_row and getattr(self, "ucases", None) is not None and self.uguard_row(self.ucases, val, vk):
-            self.gen_cond(cond, nxt); self.gen_any(val, False, vk); self.uint_guard(); self.emit("b %s" % end)
+            self.row_cond(cond, nxt); self.gen_any(val, False, vk); self.uint_guard(); self.emit("b %s" % end)
             self.lines.append("%s:" % nxt); return
         if strict_row:                                  # --strict(V8・R128): 値が `!_` の枝は次の枝へ進む。だからこの値は末尾でない(V10)
-            self.gen_cond(cond, nxt)
+            self.row_cond(cond, nxt)
             if vk == "R":                                # 規則の `!_` は要素の無い規則: 数えて 0 個なら次の枝へ(R128)
                 self.gen_any(val, False, vk)
                 self.emit_rule_count("x0", "x1", "x2", "x14"); self.emit("cbz x14, %s" % nxt, "枝の値が `!_`(要素の無い規則)なら次の枝へ(R128)")
@@ -4962,7 +4975,7 @@ class FnGen:
         if sp is not None:                          # --par-spec: 値の呼び出しを、条件を調べる間に別のスレッドで先に走らせる
             sb, tv, nfree = self.spec_begin(*sp)
             lf, ser, ok = self.prog.label(), self.prog.label(), self.prog.label()
-            self.gen_cond(cond, lf)
+            self.row_cond(cond, lf)
             self.spec_join(sb, ser, ok)
             self.lines.append("%s:" % ser); self.gen_any(val, tail, vk)
             self.lines.append("%s:" % ok); self.emit("b %s" % end)
@@ -4970,7 +4983,7 @@ class FnGen:
             self.lines.append("%s:" % nxt)
             for _ in range(nfree): self.free()
             return
-        self.gen_cond(cond, nxt)
+        self.row_cond(cond, nxt)
         self.rowval(val, tail, vk)
         self.emit("b %s" % end)
         self.lines.append("%s:" % nxt)
@@ -10062,6 +10075,18 @@ class Program:
             m = max(abs(a[0]), abs(a[1])); return (-m, m)
         return None
 
+    range_phase = True         # solve_prange の間: 関数の答えが `!_` になりうるか(ret_maybe)が、まだ決まっていない
+    def has_call(self, x):
+        if isinstance(x, tuple): return x[:1] == ("id",) and len(x) == 2 and x[1] in self.fns or any(self.has_call(y) for y in x if isinstance(y, (tuple, list)))
+        return isinstance(x, list) and any(self.has_call(y) for y in x if isinstance(y, (tuple, list)))
+    def int_value(self, n, held):
+        """今の関数で、式 n が Int の値だと言えるか。比べが成り立った所(held)なら、n は `!_` でない。外れた所では、n が `!_` だったから外れたのかもしれないので、`!_` にならない式だけ"""
+        f = self.cur_fn
+        if f not in self.fns or not self.__dict__.get("pkind") or getattr(self, "uint_on", False): return False
+        if getattr(self, "addr_on", False) and self.adom(n, f) != "I": return False       # 番地は数ではない(混ぜると `!_`、R62)
+        try: return self.kind(n, dict(zip(self.fns[f], self.pkind.get(f, [])))) == "I" and (held or not self.maybe(n))
+        except (AsmError, KeyError): return False
+
     def cond_ranges(self, c, truth):
         """--strict: 枝の条件 c が成り立った(truth)/外れた時に分かる、仮引数の範囲の絞り。`x > 0`・`0 < x`・`x <= n - 1` の類だけ"""
         c0_ = c
@@ -10073,13 +10098,18 @@ class Program:
         a, b, op = self.strip(c[1][0]), self.strip(c[1][1]), c[2][0]
         flip = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "=": "=", "==": "=="}
         neg = {"<": ">=", ">": "<=", "<=": ">", ">=": "<", "=": None, "==": None}
-        if a[0] != "id" or a[1] in self.consts:
-            if b[0] == "id" and b[1] not in self.consts: a, b, op = b, a, flip.get(op)
-            else: return {}
-        if op is None: return {}
+        if op not in flip: return {}
         if not truth: op = neg.get(op)
         if op is None: return {}
+        new = {}
+        for x, y, o in ((a, b, op), (b, a, flip[op])):                 # `n > i` は、n と i の両方の絞りになる
+            if x[0] == "id" and x[1] not in self.consts: new.update(self.side_range(x, y, o, truth))
+        return new
+
+    def side_range(self, a, b, op, truth):
+        """比べ `a op b` から分かる、名前 a の範囲"""
         rb = self.range_of(b)
+        if not rb and op in ("<", ">") and self.int_value(a, truth) and self.int_value(b, truth): rb = (-INT_MAX, INT_MAX)      # `i < n` なら、n が何でも i は値域の上の端でない(`i + 1` は溢れない)
         if not rb: return {}
         cur = self.rng.get(a[1], (-INT_MAX, INT_MAX))
         lo, hi = cur
@@ -10091,13 +10121,18 @@ class Program:
         if lo > hi: return {}
         return {a[1]: (lo, hi)}
 
-    def row_ranges(self, rows, i):
+    def row_ranges(self, rows, i, fn=None, own=True):
         """--strict: 行の並びの i 行目の値を読む時の範囲(前の行の条件は外れ、この行の条件は成り立った)"""
-        old = dict(self.rng)
+        old = self.rng; oc_ = self.cur_fn; self.rng = dict(old)       # 写しに足す(呼ぶ側が前の範囲に戻すので、元を書き換えると、この枝で分かった事が次の枝に漏れる)
+        if fn is not None: self.cur_fn = fn
         for j in range(i):
-            if rows[j][0] is not None: self.rng.update(self.cond_ranges(rows[j][0], False))
-        if rows[i][0] is not None: self.rng.update(self.cond_ranges(rows[i][0], True))
-        new = self.rng; self.rng = old
+            if rows[j][0] is None: continue
+            here = self.rng; self.rng = dict(here); self.rng.update(self.cond_ranges(rows[j][0], True))
+            try: falls = self.range_phase and self.has_call(rows[j][1]) or self.maybe(rows[j][1])
+            finally: self.rng = here
+            if not falls: self.rng.update(self.cond_ranges(rows[j][0], False))       # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128): 外れたとは言えない
+        if own and rows[i][0] is not None: self.rng.update(self.cond_ranges(rows[i][0], True))
+        new = self.rng; self.rng = old; self.cur_fn = oc_
         return new
 
     def solve_prange(self):
@@ -10145,13 +10180,24 @@ class Program:
                 for x in n[1:]: visit(x, rng)
             for nd in self.nodes:
                 if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam":
-                    if nd[1] in self.live: visit(nd[2][2], {p_: r_ for p_, r_ in rnow.get(nd[1], {}).items()})
+                    if nd[1] in self.live and nd[1] in reached: visit(nd[2][2], {p_: r_ for p_, r_ in rnow.get(nd[1], {}).items()})
                 else: visit(nd, {})
             return acc
         aff = self.affine_params(escaped_hint=None)
         cur = {}
-        for rnd in range(16):
+        called = set()                                        # 源のどこかから呼ばれる関数
+        def heads(x):
+            if isinstance(x, tuple):
+                if x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",): called.add(x[1][0][1])
+                for y in x: heads(y) if isinstance(y, (tuple, list)) else None
+            elif isinstance(x, list):
+                for y in x: heads(y) if isinstance(y, (tuple, list)) else None
+        for nd in self.nodes: heads(nd)
+        live_ = {nd[1] for nd in self.nodes if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" and nd[1] in self.live}
+        reached = {f for f in live_ if f not in called}       # 呼ぶ所が無い関数(実行環境が呼ぶ tick など)は、始めから走るとみなす
+        for rnd in range(64):
             acc = calls(cur)
+            more = {f for f in live_ - reached if f in acc or f in escaped}        # まだ呼ばれていない関数の中の呼びは数えない(呼び合う関数の範囲が、始めから「分からない」にならないように)
             new = {}
             for f, lst in acc.items():
                 if f in escaped: continue
@@ -10162,14 +10208,16 @@ class Program:
                     p_ = self.fns[f][j]; o = cur.get(f, {}).get(p_)
                     if o is not None:
                         r = (min(r[0], o[0]), max(r[1], o[1]))       # 範囲は増える一方(止まるため)
-                        if rnd >= 2:
+                        if rnd >= 2 and not more:
                             cap_ = aff.get((f, j), INT_MAX)                                  # 足し引きの段だけで変わる仮引数は、その段の回数の上限で止まる(affine_params)
                             r = (-cap_ if r[0] < o[0] else r[0], cap_ if r[1] > o[1] else r[1])      # 伸び続ける端は値域の端まで広げる
                     d[p_] = r
                 if d: new[f] = d
             if os.environ.get("PRDBG"): import sys as _s; print("round", rnd, "escaped", sorted(escaped)[:20], "new", {k_: v_ for k_, v_ in list(new.items())[:6]}, file=_s.stderr)
-            if new == cur: break
-            cur = new
+            if new == cur and not more:
+                if live_ <= reached: break
+                more = live_ - reached                        # 残り(輪の中だけで呼び合うなど)も走るとみなして、数え直す
+            cur = new; reached |= more
         else: cur = {}
         self.prange = cur
 
@@ -10897,6 +10945,17 @@ class Program:
                     and isinstance(y[3], tuple) and self.strip(y[3])[:2] == ("post", "~")): return False
             k_ = self.strip(y[3])[2]
             return isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") and self.const_int(k_) in (0, -1)
+        def unit_able_(v):                  # 枝の値が、数の計算の溢れ・外れた比べ・0 で割る形で `!_` になりうるか(呼びの答えは、種類を解く前で分からないので、なりうると見る)
+            v = self.strip(v) if isinstance(v, tuple) else v
+            if not isinstance(v, tuple) or not v: return False
+            if v[0] == "cmp" or v[0] == "seq" and isinstance(v[1], list) and v[1] and self.strip(v[1][0])[:1] == ("id",) and self.strip(v[1][0])[1] in self.fns: return True
+            if v[0] in ("neg", "abs"): return unit_able_(v[1])
+            if v[0] == "bin" and len(v) == 4 and v[1] in ("+", "-", "*", "/", "%", "^", "<<", "&", "|"):
+                if v[1] == "|": return unit_able_(v[2]) and unit_able_(v[3])
+                if v[1] == "&": return unit_able_(v[2]) or unit_able_(v[3])
+                try: return self.range_of(v) is None
+                except (AsmError, KeyError, AttributeError): return True
+            return False
         def walk(x, ps):
             if isinstance(x, tuple) and x:
                 if x[0] == "bin" and len(x) == 4 and x[1] in ("*", "^", "/") and itail_(x[2], ps) and not itail_(x[3], ps):
@@ -10997,8 +11056,8 @@ class Program:
                         if g is None: rows.append((g, v)); break
                         cv = cfold(g)
                         if cv is False: folded = True; continue
-                        if cv is True: rows.append((None, v)); folded = True; break
-                        rows.append((g, v))
+                        if cv is True and not (unit_able_(v) and (g, v) != t[1][-1]): rows.append((None, v)); folded = True; break
+                        rows.append((g, v))                  # 必ず成り立つ枝でも、値が `!_` なら次の枝へ進む(R128): 後ろの枝を落とさない
                     if not folded or not rows or rows[-1][0] is not None: return t
                     if not any(cfold(g) is True for g, _ in t[1] if g is not None): return t       # 必ず通る枝が分かった時だけ畳む(全部の枝が外れる形は、そのまま種類に任せる)
                     if rows and rows[0][0] is None: return rows[0][1]
@@ -11526,7 +11585,7 @@ class Program:
             return out
         self.solve_widths()
         self.solve_slots()
-        self.solve_prange()
+        self.solve_prange(); self.range_phase = False
         self.solve_maybe()
         self.check_dyn()
         self.sp = self.single_possible()
@@ -19049,6 +19108,7 @@ def main_(argv):
         import sign_interp as _si; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
     except (ImportError, AttributeError): pass
     path = out = elf = None; WORK_LIMIT[0] = None
+    import sign_peep; sign_peep.OFF[0] = False
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
     for a in argv:
         if a.startswith("--target="): target = a[9:]
@@ -19088,7 +19148,7 @@ def main_(argv):
                 if not (1 <= w_ <= 4096 and 1 <= h_ <= 4096 and w_ * h_ <= 2073600): print("エラー: --display の大きさは 1x1〜4096x4096 で、画素は 2073600 以下です(%s)" % tail, file=sys.stderr); return 1
                 display = (w_, h_)
         elif a == "--strict": STRICT[0] = True
-        elif a == "--no-peephole": PEEP[0] = False
+        elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-share": SHARE[0] = False

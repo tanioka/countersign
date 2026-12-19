@@ -100,6 +100,12 @@ def unlit(n):
     return None
 
 
+def has_value(e, facts):
+    """枝の値が必ず在る(`!_` でない)と言えるか: 整数の字面か、数だと分かっている変数だけ"""
+    while e[0] == "block" and len(e) == 2: e = e[1]
+    return (e[0] == "lit" and type(e[1]) is int) or (e[0] == "id" and e[1] in facts)
+
+
 def cmp_fact(n):
     """純粋な比較 `名前 op 整数` を (名前, op, c) にする(向きは 名前 が左)。他は None。"""
     while n[0] == "block": n = n[1]
@@ -352,13 +358,14 @@ class PE:
             if d is True:
                 count("row-true"); count("gpc") if u is None else None; changed = True
                 e = self.rec(expr, cur, tracked, use_consts=use_consts)
+                if not has_value(e, cur) and cond is not n[1][-1][0]: rows.append((c, e)); continue       # 必ず成り立つ枝でも、値が `!_` なら次の枝へ進む(R128)
                 rows.append((None, e)); break
             for f in facts_of(c):
                 if f[0] in tracked: row_facts = with_fact(row_facts, f)
             e = self.rec(expr, row_facts, tracked, use_consts=use_consts)
             rows.append((c, e)); changed |= (c is not cond) or (e is not expr)
             f = cmp_fact(c)                                   # 負の事実は、すでに数だと分かっている変数にだけ
-            if f and f[0] in tracked and f[0] in cur and not empty(cur[f[0]]):
+            if f and f[0] in tracked and f[0] in cur and not empty(cur[f[0]]) and has_value(e, row_facts):      # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128)
                 cur = with_fact(cur, (f[0], NEG[f[1]], f[2]))
         if not changed and len(rows) == len(n[1]): return n
         if not rows: return self.lit(n, self.S.UNIT)
@@ -535,6 +542,7 @@ def inline_pass(pe, S, tree):
     strict = S.STRICT_GATES
     def subst(m, mp):
         if m[0] == "id" and m[1] in mp: return mp[m[1]]
+        if m[0] == "bin" and m[1] == "'" and m[3][0] == "id": return ("bin", "'", subst(m[2], mp), m[3]) + tuple(m[4:])      # `p ' i` の裸の i は欄の名前で、仮引数ではない(R26)
         return _rebuild(m, lambda c: subst(c, mp) if isinstance(c, tuple) and c and isinstance(c[0], str) else c)
     def walk(n, scope):
         if isinstance(n, list): return _rebuild(n, lambda c: walk(c, scope))
