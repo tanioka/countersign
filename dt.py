@@ -41,6 +41,7 @@ def asm(src, strict):
         if os.environ.get("DT_SIR_LOG"):
             with open(os.environ["DT_SIR_LOG"], "a", encoding="utf-8") as f_: f_.write((route_[0] if route_ else "(道の行が無い)") + "\n")
         r = subprocess.CompletedProcess(r.args, r.returncode, r.stdout, '\n'.join(l for l in r.stderr.split('\n') if '--via-sir:' not in l))
+    if r.returncode != 0: r = subprocess.CompletedProcess(r.args, r.returncode, r.stdout, re.sub(r"(?m)^  → 案内: .*\n?", "", r.stderr))      # 書き方の案内(error_hint)は、断りの比べから外す
     if r.returncode != 0 or not r.stdout.strip(): return "ASMERR " + (r.stderr or r.stdout)[:60].replace("\n", " ")
     open('t.s', 'w').write(r.stdout)
     e = subprocess.run(['python3', 'a64emu.py', 't.s', '/dev/null', '30000000'], capture_output=True, text=True, timeout=600)
