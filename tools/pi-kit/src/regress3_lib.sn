@@ -1,0 +1,2 @@
+`regress3_lib.sn - zork has no definition here, so it is void here even when the importer defines zork`
+#with_zork : b ? b + zork

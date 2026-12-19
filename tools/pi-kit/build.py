@@ -4,9 +4,10 @@
 exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
 import os, shutil, subprocess, sys, tarfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
-CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2".split()          # 走らせて比べる
+CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
-WANT = {"regress": "-1\n[-1 2]\n0\n2\n50\n60\n7\n3\n", "regress2": "1\n-1\n5\n2601\n"}                                                                                    # 手で求めた答え(続く 2 行の乱数は、評価器の答えと比べる)
+WANT = {"regress": "-1\n[-1 2]\n0\n2\n50\n60\n7\n3\n", "regress2": "1\n-1\n5\n2601\n",
+        "regress3": "1.5\n2.0\n3.0\n-0.25\n0.3\n0.05\n0.000001\n10.0\n1234567.891\n999999999999999.0\n2\n100\n1\n13\n9\n2\n-1\n0\nPI\n-1\n9\n1\n11\nHello, PiPI\n-1\n5\n-1\n1\n0\nIP\n7\n2\n1\n0\n1\n-3\n"}                                                                                    # 手で求めた答え(続く 2 行の乱数は、評価器の答えと比べる)
 
 
 def src(n):

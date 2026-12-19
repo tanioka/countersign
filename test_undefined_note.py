@@ -64,6 +64,7 @@ out, w, r = fld("tick : z ? p ' hieght\n", "--display=null", "--frames=1", prog=
 r = run(None, inp="p : [\n\ta : 1\n]\np ' bb\np ' a\n")[2]; ok("無い欄: REPL", r.stderr.count("field-undefined") + r.stdout.count("field-undefined") == 1, r.stdout + r.stderr)
 bad_, n = [], 0                                 # 載せている源では、余計な知らせが出ない
 for f in sorted(glob.glob(os.path.join(HERE, "**", "*.sn"), recursive=True)):
+    if os.path.basename(f).startswith("regress3"): continue    # 定義の無い名前を、わざと書いた実機の確かめ
     if f.endswith("lex_big.sn") or os.path.relpath(f, HERE) == os.path.join("old", "pi_sched", "src", "memsum.sn"): continue   # memsum は並びを `xs ' i` で引く、前の処理系の源(今は本当に `!_`)       # 文字列の中のバッククォートの試し。`t` は本当に定義が無い
     S.WARNINGS.clear(); S.WARN_LINES.clear(); S.WARN_MORE.clear(); S.IMPORT_STACK[:] = [f]; S.CURFILE[0] = f
     try:
