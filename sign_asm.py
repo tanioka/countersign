@@ -19305,7 +19305,9 @@ def main_(argv):
         print("%s: 出せません: 前もって解く所で処理系が止まりました(%s)" % (path, e), file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
-        print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr); return 1
+        print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr)
+        if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=sys.stderr)
+        return 1
     for fn_, why_ in LAST_INFOS: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
     if bundle:
         import shutil

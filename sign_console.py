@@ -73,6 +73,7 @@ class Console:
             f, ln, col = loc
             name = os.path.relpath(f) if f else "<入力>"
             self.say(f"エラー: {name}:{ln}:{col}: {e}")
+            if si.error_hint(e): self.say(si.error_hint(e))
             src = si.SRC_LINES.get(f)
             if src and 0 < ln <= len(src):
                 self.say(f"  {ln:>4} | {src[ln - 1]}")

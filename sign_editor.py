@@ -60,10 +60,10 @@ def worker():
                         result["results"].append(S.show(v))
                 except S.SignError as e:
                     loc = getattr(e, "loc", None)
-                    result["error"] = {"message": str(e), "line": loc[1] if loc else None, "col": loc[2] if loc else None}
+                    result["error"] = {"message": str(e) + ("\n" + S.error_hint(e).strip() if S.error_hint(e) else ""), "line": loc[1] if loc else None, "col": loc[2] if loc else None}
                 except (SyntaxError, NotImplementedError) as e:
                     loc = getattr(e, "loc", None)
-                    result["error"] = {"message": str(e), "line": loc[1] if loc else None, "col": loc[2] if loc else None}
+                    result["error"] = {"message": str(e) + ("\n" + S.error_hint(e).strip() if S.error_hint(e) else ""), "line": loc[1] if loc else None, "col": loc[2] if loc else None}
                 except RecursionError:
                     result["error"] = {"message": "再帰が深すぎます", "line": None, "col": None}
             S.run_with_big_stack(go)
