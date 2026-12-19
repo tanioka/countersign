@@ -19208,6 +19208,8 @@ def main_(argv):
         for fn, op in MIX_SEEN:                                # 処理系の address-number-mix と同じ事を、組む時に言う(行は持たないので、関数の名前で)
             at_ = "いちばん外の行" if fn == "_" else "関数 %s の中" % fn
             print("警告: address-number-mix: %sの `%s` で番地と数を並べています。番地と数の混ぜで、答えは `!_` です(§4 R62・R98)。数の相手は `0x…` の番地で書きます" % (at_, op), file=MIX_OUT[0] or sys.stderr)
+        if not STRICT[0] or DVS_ASM[0]:                        # 既定のモード: 名前と欄の打ち間違いを、処理系と同じ文で言う(--strict は読む段が先に言う)
+            for m_ in sign_interp.typo_notes(src, path): print(m_, file=MIX_OUT[0] or sys.stderr)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
