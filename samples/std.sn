@@ -122,7 +122,8 @@ std_copy : dst src n i ?
 	i >= n : 0
 	((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_copy dst src n (i + 1)
 
-arr_sum : p n ? std_sum p n 0 0
+`n && n は、n が整数ならそのまま、整数でなければ __(違う物を渡しても、繰り返しに入らず __ で終わる)`
+arr_sum : p n ? std_sum p (n && n) 0 0
 std_sum : p n i acc ?
 	i >= n : acc
 	std_sum p n (i + 1) (acc + (@(p + (STD_W4 * i))))
@@ -139,13 +140,13 @@ std_amin : p n i best ?
 	std_amin p n (i + 1) (min best (@(p + (STD_W4 * i))))
 
 `見つけた最初の番号(無ければ -1)`
-arr_find : p n v ? std_afind p n v 0
+arr_find : p n v ? std_afind p (n && n) v 0
 std_afind : p n v i ?
 	i >= n : 0 - 1
 	(@(p + (STD_W4 * i))) = v : i
 	std_afind p n v (i + 1)
 
-arr_count : p n v ? std_acount p n v 0 0
+arr_count : p n v ? std_acount p (n && n) v 0 0
 std_acount : p n v i acc ?
 	i >= n : acc
 	(@(p + (STD_W4 * i))) = v : std_acount p n v (i + 1) (acc + 1)
@@ -181,7 +182,7 @@ std_bs : p v lo hi ?
 	(@(p + (STD_W4 * ((lo + hi) / 2)))) < v : std_bs p v (((lo + hi) / 2) + 1) hi
 	std_bs p v lo (((lo + hi) / 2) - 1)
 
-arr_sorted : p n ? std_sorted p n 1
+arr_sorted : p n ? std_sorted p (n && n) 1
 std_sorted : p n i ?
 	i >= n : 1
 	(@(p + (STD_W4 * (i - 1)))) > (@(p + (STD_W4 * i))) : 0
@@ -192,7 +193,7 @@ std_sorted : p n i ?
 `負の数も入れる Int の並びは、この ia(1 語 = Int の幅 8 バイト、a[i] は @(p + (STD_W8 * i)))を使う。`
 ia_get : p i ? @(p + (STD_W8 * i))
 ia_set : p i v ? seq2 ((p + (STD_W8 * i)) # v) 0
-ia_sum : p n ? std_isum p n 0 0
+ia_sum : p n ? std_isum p (n && n) 0 0
 std_isum : p n i acc ?
 	i >= n : acc
 	std_isum p n (i + 1) (acc + (@(p + (STD_W8 * i))))
@@ -219,12 +220,12 @@ std_sput : dst s i ?
 str_len : p ? std_slen p 0
 std_slen : p i ?
 	(@(p + (STD_W4 * i))) = 0 : i
-	std_slen p (i + 1)
+	(@(p + (STD_W4 * i))) : std_slen p (i + 1)
 
 str_cpy : dst src ? std_scpy dst src 0
 std_scpy : dst src i ?
 	(@(src + (STD_W4 * i))) = 0 : seq2 ((dst + (STD_W4 * i)) # 0) i
-	((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_scpy dst src (i + 1)
+	(@(src + (STD_W4 * i))) & ((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_scpy dst src (i + 1)
 
 `dst の後ろに src をつなぐ。つないだあとの長さを返す`
 str_cat : dst src ? (str_len dst) + (str_cpy (dst + (STD_W4 * (str_len dst))) src)
@@ -234,7 +235,7 @@ std_scmp : a b i ?
 	(@(a + (STD_W4 * i))) < (@(b + (STD_W4 * i))) : 0 - 1
 	(@(a + (STD_W4 * i))) > (@(b + (STD_W4 * i))) : 1
 	(@(a + (STD_W4 * i))) = 0 : 0
-	std_scmp a b (i + 1)
+	(@(a + (STD_W4 * i))) & (@(b + (STD_W4 * i))) : std_scmp a b (i + 1)
 
 str_eq : a b ?
 	(str_cmp a b) = 0 : 1
@@ -245,7 +246,7 @@ str_chr : p c ? std_schr p c 0
 std_schr : p c i ?
 	(@(p + (STD_W4 * i))) = c : i
 	(@(p + (STD_W4 * i))) = 0 : 0 - 1
-	std_schr p c (i + 1)
+	(@(p + (STD_W4 * i))) : std_schr p c (i + 1)
 
 `hay の中で needle が最初に出る番号。無ければ -1(needle が空なら 0)`
 str_find : hay needle ? std_sfind hay needle 0 (str_len hay) (str_len needle)
@@ -276,7 +277,7 @@ str_lower : p ? std_smap p 0 65 90 32
 std_smap : p i lo hi d ?
 	(@(p + (STD_W4 * i))) = 0 : 0
 	((@(p + (STD_W4 * i))) >= lo) & ((@(p + (STD_W4 * i))) <= hi) : std_smap2 p i lo hi d
-	std_smap p (i + 1) lo hi d
+	(@(p + (STD_W4 * i))) : std_smap p (i + 1) lo hi d
 
 std_smap2 : p i lo hi d ?
 	((p + (STD_W4 * i)) # ((@(p + (STD_W4 * i))) + d)) : std_smap p (i + 1) lo hi d
@@ -293,7 +294,7 @@ std_isws : c ?
 std_lead : p i ?
 	((@(p + (STD_W4 * i))) > 0) & ((std_isws (@(p + (STD_W4 * i)))) = 0) : i
 	(@(p + (STD_W4 * i))) = 0 : i
-	std_lead p (i + 1)
+	(@(p + (STD_W4 * i))) : std_lead p (i + 1)
 
 std_trim : p start len ?
 	std_tail p start (std_trimend p start len)
@@ -325,7 +326,7 @@ std_split2 : p delim table mxn i n nd ?
 std_nextdelim : p delim i ?
 	(@(p + (STD_W4 * i))) = 0 : 0 - 1
 	(@(p + (STD_W4 * i))) = delim : i
-	std_nextdelim p delim (i + 1)
+	(@(p + (STD_W4 * i))) : std_nextdelim p delim (i + 1)
 
 `整数 n を 10 進で dst へ(0 で終える)。長さを返す`
 str_int : dst n ?
@@ -409,6 +410,47 @@ print_int : n ?
 println_int : n ?
 	std_isi n : seq2 (print_int n) (seq2 (STD_UART # 10) 0)
 	__
+
+`小数 x を出す。小数点より下は 6 桁までに丸め、後ろの 0 は省く(1.5 は 1.5、2.0 は 2.0)。整数を渡せば 3 は 3.0。絶対値が 1000000000000000 以上と、数でない値は何も出さず __(この std.sn の取り決め)`
+print_float : x ? std_pf (x + 0.0)
+std_pf : x ?
+	x < 0.0 : std_pfn (0.0 - x)
+	std_pfp x
+
+std_pfn : x ? seq2 (STD_UART # 45) (std_pfp x)
+std_pfp : x ?
+	x < 1000000000000000.0 : std_pfs (x + 0.0000005) 1.0
+
+`位取り p を、x 以下でいちばん大きい 10 の冪まで上げる`
+std_pfs : x p ?
+	x >= (p * 10.0) : std_pfs x (p * 10.0)
+	std_pfi x p 0
+
+`整数の部分を、上の桁から 1 つずつ。d はいまの桁`
+std_pfi : x p d ?
+	x >= p : std_pfi (x - p) p (d + 1)
+	(STD_UART # (48 + d)) : std_pfi2 x p
+
+std_pfi2 : x p ?
+	p > 1.0 : std_pfi x (p / 10.0) 0
+	(STD_UART # 46) : std_pff (x * 10.0) 0 0 6 0
+
+`小数の部分。d はいまの桁、n は残りの桁、z はまだ出していない 0 の数、k は出した桁があるか(1 桁目は 0 でも出す)`
+std_pff : x d z n k ?
+	x >= 1.0 : std_pff (x - 1.0) (d + 1) z n k
+	d > 0 : std_pfz x d z n
+	k = 0 : seq2 (STD_UART # 48) (std_pfn2 x 0 n)
+	std_pfn2 x (z + 1) n
+
+std_pfz : x d z n ?
+	z > 0 : seq2 (STD_UART # 48) (std_pfz x d (z - 1) n)
+	(STD_UART # (48 + d)) : std_pfn2 x 0 n
+
+std_pfn2 : x z n ?
+	n > 1 : std_pff (x * 10.0) 0 z (n - 1) 1
+	0
+
+println_float : x ? (print_float x) & (seq2 (STD_UART # 10) 0)
 
 newline : z ? seq2 (STD_UART # 10) 0
 `整数の List を [2 1] の形で出す(要素の間は空白 1 つ。println_ は改行つき)。整数でない要素(小数・入れ子の List・文字列)が 1 つでもあれば、何も出さずに __。リテラル [] を直に渡すと引数が __ になって関数が死ぬので、これも何も出ない(この std.sn の取り決め。Sign の仕様には無い)`

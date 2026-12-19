@@ -571,7 +571,7 @@ b 2 3 2 ^ ^ :
 | 並び | `arr_get` `arr_set` `arr_sum` `arr_max` `arr_min` `arr_find` `arr_reverse` `arr_sort` `arr_sorted` `arr_bsearch` |
 | 文字列 | `str_put` `str_len` `str_cat` `str_cmp` `str_find` `str_starts` `str_ends` `str_sub` `str_upper` `str_lower` `str_trim` `str_reverse` `str_split` |
 | 変換 | `str_int` `str_to_int` `str_is_int` `str_hex` |
-| 出す | `print` `println` `print_mem` `println_mem` `print_int` `println_int` `newline` |
+| 出す | `print` `println` `print_mem` `println_mem` `print_int` `println_int` `print_float` `println_float` `newline` |
 | ファイル | `write_file` `append_file` `read_file` `file_size` `file_exists` |
 
 この一覧に無い関数も `std.sn` にありますが、この巻では動かしていません。すべて【拡張】です。

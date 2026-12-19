@@ -307,6 +307,8 @@ f 2 3
 | `field-undefined` | 警告 | 構造体に無い欄を引いている。値は `!_`(R115)。知らせは【実装】 | 出る(`--strict` では出ない) |
 | `space-indent` | 警告 | 空白で字下げした行が、前の行の続きとして 1 行につながった【実装】 | 出る(`--strict` では出ない) |
 | `loose-reading` | 知らせ | `--strict` が断る源を、前からの寛容な読みで走らせた。断られる理由を添える【実装】 | 出る(`--strict` は断る) |
+| `branch-colon` | 警告 | 枝の `:` が無く、比べの後ろの値が使われない。知らせは【実装】 | 出る(`--strict` では出ない) |
+| `not-an-int` | 警告 | `println_int`・`print_int` に小数を渡した【実装】 | 出る(`--strict` では出ない) |
 | `container-arith` | 警告 | 文字列・整数の並びに `+`・`-` を当てた。答えは `!_`。知らせは【実装】 | 出る(`--strict` では出ない) |
 | `string-spread` | 警告 | 裸の仮引数の関数に文字列を渡した。1 文字ずつ入る(R35)。知らせは【実装】 | 出る(`--strict` では出ない) |
 | `leftover-lambda` | 警告 | 関数が実引数を受けないまま残り、`!_` になって消える | 書いた所で分かる物は出る |
@@ -393,6 +395,31 @@ println_int (f 5)
 ```
 
 仮引数のブロックに `y : x + 1` と既定値を置く書き方もあります。ただし、既定値の口が開いた `(f 5)` は、ほかの関数に渡す所では関数のままです【仕様】(R124)。`println_int (f 5)` では何も出ないので、`println_int ((f 5) + 0)` のように計算の中に置きます。この形も、既定のモードが知らせます【実装】。
+
+### `branch-colon`・`not-an-int`
+
+枝の `:` を書き忘れると、比べの後ろの値は使われず、次の行へ進みます。途中の行の値は、成り立ったかどうかだけが見られるからです【仕様】(R76)。
+
+<!-- 例 (既定) 出力 2 知らせ branch-colon -->
+```
+`std.sn`@~
+f : x ?
+	x > 0 1
+	2
+
+println_int (f 5)
+```
+
+`x > 0 : 1` と書けば 1 です。知らせるのは既定のモードだけです【実装】。
+
+`println_int` は整数だけを出します【実装】(`std.sn` の取り決め)。小数は `println_float` で出します。小数点より下は 6 桁までに丸めます。
+
+<!-- 例 (既定) 出力 1.5 知らせ not-an-int -->
+```
+`std.sn`@~
+println_int 1.5
+println_float 1.5
+```
 
 ### `container-arith`・`string-spread`
 
@@ -712,7 +739,7 @@ strict-name-duplicate
 | `bare-function-return` | `知らせ:` | 両方(既定は、書いた所で分かる物だけ) | 4 |
 | `zero-division` | `知らせ:` | 両方 | 2・4 |
 | `loose-reading` | `知らせ:` | 既定のみ | 4 |
-| `container-arith`、`string-spread` | `警告:` | 既定のみ | 4 |
+| `container-arith`、`string-spread`、`branch-colon`、`not-an-int` | `警告:` | 既定のみ | 4 |
 | `space-indent` | `警告:` | 既定のみ | 3・4 |
 | `name-shadow` | `知らせ:` | `--strict` のみ | 5 |
 
