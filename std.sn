@@ -219,12 +219,12 @@ std_sput : dst s i ?
 str_len : p ? std_slen p 0
 std_slen : p i ?
 	(@(p + (STD_W4 * i))) = 0 : i
-	std_slen p (i + 1)
+	(@(p + (STD_W4 * i))) : std_slen p (i + 1)
 
 str_cpy : dst src ? std_scpy dst src 0
 std_scpy : dst src i ?
 	(@(src + (STD_W4 * i))) = 0 : seq2 ((dst + (STD_W4 * i)) # 0) i
-	((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_scpy dst src (i + 1)
+	(@(src + (STD_W4 * i))) & ((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_scpy dst src (i + 1)
 
 `dst の後ろに src をつなぐ。つないだあとの長さを返す`
 str_cat : dst src ? (str_len dst) + (str_cpy (dst + (STD_W4 * (str_len dst))) src)
@@ -234,7 +234,7 @@ std_scmp : a b i ?
 	(@(a + (STD_W4 * i))) < (@(b + (STD_W4 * i))) : 0 - 1
 	(@(a + (STD_W4 * i))) > (@(b + (STD_W4 * i))) : 1
 	(@(a + (STD_W4 * i))) = 0 : 0
-	std_scmp a b (i + 1)
+	(@(a + (STD_W4 * i))) & (@(b + (STD_W4 * i))) : std_scmp a b (i + 1)
 
 str_eq : a b ?
 	(str_cmp a b) = 0 : 1
@@ -245,7 +245,7 @@ str_chr : p c ? std_schr p c 0
 std_schr : p c i ?
 	(@(p + (STD_W4 * i))) = c : i
 	(@(p + (STD_W4 * i))) = 0 : 0 - 1
-	std_schr p c (i + 1)
+	(@(p + (STD_W4 * i))) : std_schr p c (i + 1)
 
 `hay の中で needle が最初に出る番号。無ければ -1(needle が空なら 0)`
 str_find : hay needle ? std_sfind hay needle 0 (str_len hay) (str_len needle)
@@ -276,7 +276,7 @@ str_lower : p ? std_smap p 0 65 90 32
 std_smap : p i lo hi d ?
 	(@(p + (STD_W4 * i))) = 0 : 0
 	((@(p + (STD_W4 * i))) >= lo) & ((@(p + (STD_W4 * i))) <= hi) : std_smap2 p i lo hi d
-	std_smap p (i + 1) lo hi d
+	(@(p + (STD_W4 * i))) : std_smap p (i + 1) lo hi d
 
 std_smap2 : p i lo hi d ?
 	((p + (STD_W4 * i)) # ((@(p + (STD_W4 * i))) + d)) : std_smap p (i + 1) lo hi d
@@ -293,7 +293,7 @@ std_isws : c ?
 std_lead : p i ?
 	((@(p + (STD_W4 * i))) > 0) & ((std_isws (@(p + (STD_W4 * i)))) = 0) : i
 	(@(p + (STD_W4 * i))) = 0 : i
-	std_lead p (i + 1)
+	(@(p + (STD_W4 * i))) : std_lead p (i + 1)
 
 std_trim : p start len ?
 	std_tail p start (std_trimend p start len)
@@ -325,7 +325,7 @@ std_split2 : p delim table mxn i n nd ?
 std_nextdelim : p delim i ?
 	(@(p + (STD_W4 * i))) = 0 : 0 - 1
 	(@(p + (STD_W4 * i))) = delim : i
-	std_nextdelim p delim (i + 1)
+	(@(p + (STD_W4 * i))) : std_nextdelim p delim (i + 1)
 
 `整数 n を 10 進で dst へ(0 で終える)。長さを返す`
 str_int : dst n ?

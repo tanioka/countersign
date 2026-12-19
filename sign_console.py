@@ -83,8 +83,9 @@ class Console:
     def reading(self, src):
         """値の読みを決める。既定のモードは sign.py(sign_interp.run_default)と同じ: --strict の読む段が通る源は --strict の値の読み、断る源は前からの既定の読み"""
         if self.strict: return
-        n = len(si.IMPORT_STACK); ok, _ = si.strict_read(src, self.path, lenient=True); del si.IMPORT_STACK[n:]
+        n = len(si.IMPORT_STACK); ok, why = si.strict_read(src, self.path, lenient=True); del si.IMPORT_STACK[n:]
         si.WARNINGS.clear(); si.WARN_LINES.clear()
+        if not ok and why: si.refusal_note(why[0])
         si.STRICT_GATES = si.DVS[0] = ok
 
     def notes(self):
@@ -117,7 +118,7 @@ class Console:
                 si.static_undefined(nodes, env)                      # 打ち間違いの名前・欄を知らせる(sign.py と同じ)
                 if not self.strict:
                     si.static_fields(nodes, env)
-                    if si.STRICT_GATES: si.static_short(nodes, env)
+                    if si.STRICT_GATES: si.static_short(nodes, env); si.static_misc(nodes, env)
             except Exception: pass
             si.PARSE_FILE = ap_; si.CURFILE[0] = ap_                 # 取り込みが変えた「今のファイル」を戻す(エラーのファイル名)
             rhs = {}; cnt = {}

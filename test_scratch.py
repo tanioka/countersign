@@ -66,7 +66,7 @@ def main():
         SET("h", OP("%", N(3), N(0))),                            # 0
     ]))
     check("式: 四則・割り算の 0・あまり・大小・絶対値・負の数", vals, [20, 0, 2, -3, 4, 9, -5, 0])
-    check("式: 生成が ok(エラーなし)", err, "")
+    check("式: 生成が ok(エラーなし。0 で割った所の知らせだけ)", [l.split(":")[1].strip() for l in err.strip().split("\n")], ["zero-division"])
     # --- 変数は、8 バイトずつ離した番地に付けた名前(仕様の書ける形。`$名前 # 値` は値の名前では !_ なので使わない) ---
     vp = proj(["px", "点", "x", "rect", "a b"], init=[SET("px", N(5)), SET("点", N(7)), SET("x", N(1))], tick=[{"t": "change", "v": "px", "e": V("点")}])
     vsrc = gen(vp); vn = names_of(vsrc)

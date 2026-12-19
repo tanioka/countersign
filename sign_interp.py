@@ -345,31 +345,50 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
+def refusal_note(why):
+    """既定のモードが、--strict の断る源を前からの寛容な読みで走らせた時の言い添え【実装】。答えが思った物と違う理由になる事が多い"""
+    why = why[4:] if why.startswith("エラー: ") else why
+    why = why.split("\n")[0].strip()
+    m_ = re.match(r"[^\s:]*:(\d+):\d+: ", why)
+    if m_: why = why[m_.end():]
+    if why.startswith("G22: 本体の枝の条件"): why = re.sub(r"\(§4 R128・R21。.*?\)。", "(§4 R128)。", why) + "。式に名前を付けるなら、もう 1 つの関数の仮引数で受けます(`f : x ? f2 (x + 1)` と `f2 : y ? y * 2`)"
+    INFO_KINDS.add("loose-reading")
+    key_ = ("loose-reading", "`--strict` はこの源を断ります。既定のモードなので、前からの寛容な読みで走らせました。答えが思った物と違うなら、ここを直します: " + why)
+    if key_ not in WARNINGS: WARNINGS.append(key_); WARN_LINES[key_] = int(m_.group(1)) if m_ else None
+def refusal_text(why):
+    keep = list(WARNINGS), dict(WARN_LINES); WARNINGS.clear(); refusal_note(why); r_ = note_text(*WARNINGS[0])
+    WARNINGS[:] = keep[0]; WARN_LINES.clear(); WARN_LINES.update(keep[1]); return r_
+def run_loose(src, why):
+    """断りの理由を言い添えて、前からの寛容な読みで走らせる。寛容な読みでも断られた時は、そのエラーだけで足りる"""
+    if why: refusal_note(why)
+    try: return run(src)
+    except (SyntaxError, SignError, NotImplementedError):
+        WARNINGS[:] = [w for w in WARNINGS if w[0] != "loose-reading"]; raise
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
     定義の終わりの空行が無いだけの源は、空行があるものとして読んで知らせる(2026-12-18 利用者の決め)。ほかの事で読む段が断る源は、前からの既定の読みで走らせる。(行の値の並び, --strict の値の段で走ったか) を返す"""
     global STRICT_GATES
     n_ = len(IMPORT_STACK)
-    ok_, _ = strict_read(src, path or "<入力>", lenient=True)
+    ok_, why_ = strict_read(src, path or "<入力>", lenient=True)
     del IMPORT_STACK[n_:]
     WARNINGS.clear(); WARN_LINES.clear()
     if not ok_:
         STRICT_GATES = False; DVS[0] = False
-        return run(src), False
+        return run_loose(src, why_[0] if why_ else ""), False
     STRICT_GATES = True; DVS[0] = True
     if path: IMPORT_STACK.append(os.path.abspath(path))
     eff0 = EFFECTS[0]
     try: return run(src), True
-    except Gate:                                                   # 値の段で当たった門(§6.2 の門を値の段で見る所)も読む段の断りと同じに扱い、まだ何の効果も出していなければ前からの既定の読みで走らせ直す
+    except Gate as e_:                                             # 値の段で当たった門(§6.2 の門を値の段で見る所)も読む段の断りと同じに扱い、まだ何の効果も出していなければ前からの既定の読みで走らせ直す
         if EFFECTS[0] != eff0: raise
         del IMPORT_STACK[n_:]
         STRICT_GATES = False; DVS[0] = False; WARNINGS.clear(); WARN_LINES.clear()
         if path: IMPORT_STACK.append(os.path.abspath(path))
-        return run(src), False
+        return run_loose(src, str(e_)), False
 REPL_STRICT = [None]
 REPL_PENDING = []                                 # REPL の定義の行で使った、まだ定義の無い名前
 REPL_ENV = [None]                                 # REPL の環境(いま走らせている入力が REPL の物か)
@@ -388,10 +407,10 @@ def repl_run(line, env):
     STRICT_GATES = True; DVS[0] = True; eff0 = EFFECTS[0]
     REPL_VALUE[0] = True
     try: return run(line, env)
-    except (SyntaxError, Gate):
+    except (SyntaxError, Gate) as e_:
         if EFFECTS[0] != eff0: raise
         STRICT_GATES = False; DVS[0] = False; REPL_VALUE[0] = False
-        return run(line, env)
+        r_ = list(run(line, env)); refusal_note(str(e_)); return r_
     finally: STRICT_GATES = False; DVS[0] = False
 def strict_read(src, path, lenient=False):
     """--asm --strict の前に、--strict の読む段を通す。断りは (False, [言い分の行]) で返し、通れば (True, [知らせの行])。
@@ -442,8 +461,16 @@ def import_names(path, seen=()):
         if more is None: return None
         out |= more
     return out
+OTHER_WORDS = {                                # ほかの言語の言葉 → Sign での書き方【実装の案内】
+ "else": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "otherwise": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "default": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます",
+ "return": "最後の行がそのまま答えになるので、`return` は要りません",
+ "true": "Sign に真偽の値はありません。成り立たない事は `!_`、成り立つ事は `!_` でない値です", "True": "Sign に真偽の値はありません。成り立たない事は `!_`、成り立つ事は `!_` でない値です",
+ "false": "Sign に真偽の値はありません。成り立たない事は `!_` です", "False": "Sign に真偽の値はありません。成り立たない事は `!_` です",
+ "if": "条件は、関数の本体の枝に書きます(`f : x ?` の下に `x > 0 : 1`)", "and": "`&` と書きます", "or": "`|` と書きます", "not": "逆の比べで書きます(`x > 3` の逆は `x <= 3`)",
+}
 def undefined_hint(nm, known, std):
     """打ち間違いらしければ、似た名前を添える。std.sn の名前なら、取り込み方を添える【実装】"""
+    if nm in OTHER_WORDS: return "。" + OTHER_WORDS[nm]
     if not std:
         lib = import_names("std.sn") if os.path.exists(STD_SN) else None
         if lib and nm in lib: return "。`std.sn` の名前です。ファイルの先頭に「`std.sn`@~」と書くと使えます"
@@ -494,6 +521,10 @@ def static_fields(nodes, env):
             sh = shape(cont, bound, busy) if key[0] == "id" else None
             return shape(sh[key[1]][0], sh[key[1]][1], busy) if sh and key[1] in sh else None
         return None
+    def is_list(x, bound, busy=()):                                  # 数を並べた字面(それを右辺に持つ名前)
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        if x[0] == "id": return x[1] in tops and x[1] not in bound and x[1] not in many and x[1] not in busy and is_list(tops[x[1]], frozenset(), busy + (x[1],))
+        return x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) > 1 and all(isinstance(y, tuple) and y[0] == "lit" and isinstance(y[1], (int, float)) for y in x[1])
     def text(x):
         while x[0] == "block" and len(x) == 2: x = x[1]
         if x[0] == "id": return x[1]
@@ -506,8 +537,6 @@ def static_fields(nodes, env):
             for c in n: walk(c, bound)
             return
         if not isinstance(n, tuple) or not n: return
-        if n[0] == "cases" and not STRICT_GATES:                     # 前からの寛容な読みでは、本体の `k : 5` は局所の定義
-            bound = bound | {c[0][1] for c in n[1] if isinstance(c, tuple) and c and isinstance(c[0], tuple) and len(c[0]) == 2 and c[0][0] == "id"}
         if n[0] == "lam":
             b2 = bound | {q for sp in n[1] or [] for q in pnames(sp)}
             for sp in n[1] or []: walk([c for c in sp[2:] if isinstance(c, tuple)] + (list(sp[3].values()) if len(sp) > 3 and isinstance(sp[3], dict) else []), b2)
@@ -521,6 +550,9 @@ def static_fields(nodes, env):
             key, cont = (n[3], n[2]) if n[1] == "'" else (n[2], n[3])
             if isinstance(key, tuple) and key and key[0] == "id":
                 sh = shape(cont, bound)
+                if sh is None and is_list(cont, bound):
+                    p_ = POS.get(id(key)) or POS.get(id(n))
+                    note_at("field-undefined", f"`{text(cont)}` は並びで、欄 `{key[1]}` はありません。値は `!_` です(§4 R115)。`'` に続く裸の名前は欄の名前です(§4 R26)。`{key[1]}` の値の番号で引くなら `({key[1]})` と括ります", p_[1] if p_ else None)
                 if sh is not None and key[1] not in sh:
                     import difflib
                     near = difflib.get_close_matches(key[1], sorted(sh), 1, 0.6)
@@ -597,11 +629,18 @@ def static_short(nodes, env, repl=False):
             for y in x[1][1:]:
                 f = need(y, bound, busy)
                 if f: k += f - 1
+                elif openpd(y, bound): pass                          # 既定値の口だけが開いた `(f 5)` は、渡す所では関数のまま(R124)。値に数えず、合成になる
                 elif scalar(y, bound): k -= 1
                 else: return 0
                 if k <= 0: return 0
             return k
         return 0
+    def openpd(x, bound):
+        x = strip(x)
+        if not (isinstance(x, tuple) and x and x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and x[1][0][0] == "id"): return False
+        nm = x[1][0][1]; f = strip(tops[nm]) if nm in tops and nm not in bound and nm not in many else None
+        if not (f and f[0] == "lam" and f[1] and all(sp[0] == "name" for sp in f[1])): return False
+        return sum(1 for sp in f[1] if len(sp) < 3 or sp[2] is None) == len(x[1]) - 1 < len(f[1]) and all(scalar(y, bound) for y in x[1][1:])
     def head(x):
         x = strip(x)
         return head(x[1][0]) if x[0] == "seq" else x
@@ -621,6 +660,11 @@ def static_short(nodes, env, repl=False):
         h = head(its[i])
         if h[0] != "id": return
         p_ = POS.get(id(h)); whole = need(h, bound); g_ = whole - k
+        if i == 0 and not more and len(its) > 1:                     # `ap inc 5`: 関数を値のつもりで渡した
+            fs = [strip(y)[1] for y in its[1:] if strip(y)[0] == "id" and need(y, bound)]
+            if fs: more = f"。`{fs[0]}` は関数なので、渡した値には数えません(続けて当てる合成になります)。値として渡すなら `${fs[0]}` と書き、受けた側は `@` で呼びます"
+            pd = [head(y)[1] for y in its[1:] if openpd(y, bound)]
+            if not fs and pd: more = f"。`{pd[0]}` には既定値のある仮引数があり、`({pd[0]} …)` は関数のまま渡るので、値に数えません(§4 R124)。計算の中に置くか(`({pd[0]} …) + 0`)、`{pd[0]}` を呼ぶだけの関数を挟みます"
         what = f"関数 `{h[1]}` に渡す値が {k} つ足りません" + (f"({whole} つ受ける関数に、{g_} つ)" if g_ >= 0 else "")
         if ret: kind, m_ = "bare-function-return", what + "。本体の返す所に残った関数は `!_` になります(§4 R125)。足りないまま返すなら `$[…]` で持ち上げます"
         else: kind, m_ = "leftover-lambda", what + "。足りないままの関数は `!_` になって消えます(§4 R48)" + (tight.get(id(h)) or more)
@@ -647,6 +691,10 @@ def static_short(nodes, env, repl=False):
                 if sp[0] == "name": b2[sp[1]] = True
                 else:
                     for q in list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ()): b2[q] = False
+            in_ = strip(n[2])
+            if in_[0] == "lam" and in_[1] and all(sp[0] == "name" for sp in in_[1]) and all(sp[0] == "name" for sp in n[1] or []):      # `add : x ? y ? x + y`
+                m_ = ("本体が関数 `" + " ".join(sp[1] for sp in in_[1]) + " ? …` なので、呼ぶと `!_` を返します(§4 R125)。仮引数を並べて `" + " ".join(sp[1] for sp in (n[1] or []) + in_[1]) + " ? …` と書くと、値を 1 つずつ渡せます")
+                STATIC_NOTES.add(("bare-function-return", m_)); INFO_KINDS.add("bare-function-return"); note_at("bare-function-return", m_, line_in(n))
             place(n[2], b2, True); walk(n[2], b2); return
         if k == "cases":
             rows = n[1]
@@ -660,8 +708,10 @@ def static_short(nodes, env, repl=False):
             for _, v in n[1]: walk(v, b2)
             if k == "fieldblock": walk(n[2], b2)
             return
-        if k == "seq" and isinstance(n[1], list) and len(n[1]) > 1 and isinstance(n[1][0], tuple) and n[1][0][0] == "bin" and n[1][0][1] in ARITH and len(n[1][0]) == 4 and n[1][0][3][0] == "id":
-            f_ = n[1][0][3]; tight[id(f_)] = f"。`{n[1][0][1]}` は空白より強く結ぶので、後ろに書いた物は `{f_[1]}` に渡りません。呼び出しを括って `{n[1][0][1]} ({f_[1]} …)` と書きます"
+        if k == "seq" and isinstance(n[1], list):
+            for c in n[1][:-1]:
+                if isinstance(c, tuple) and c[0] == "bin" and c[1] in ARITH and len(c) == 4 and c[3][0] == "id":
+                    f_ = c[3]; tight[id(f_)] = f"。`{c[1]}` は空白より強く結ぶので、後ろに書いた物は `{f_[1]}` に渡りません。呼び出しを括って `{c[1]} ({f_[1]} …)` と書きます"
         if k == "addr": return                                       # `$[g 1]` は関数を値の側へ渡す書き方
         if k == "bin" and len(n) == 4 and n[1] in ARITH: place(n[2], bound); place(n[3], bound)
         elif k == "bin" and len(n) == 4 and n[1] == "#": place(n[3], bound)
@@ -675,6 +725,101 @@ def static_short(nodes, env, repl=False):
         if d[0] == "importspread": continue
         if d[0] != "def" and not repl: place(d, {})                  # REPL の行の答えの関数は `<fn/1>` と見えるので言わない
         walk(d, {})
+def line_in(x):
+    """木の中で、いちばん前に見つかる行"""
+    p_ = POS.get(id(x))
+    if p_: return p_[1]
+    if isinstance(x, (tuple, list)):
+        for c in x:
+            if isinstance(c, (tuple, list)):
+                r = line_in(c)
+                if r: return r
+    return None
+def static_misc(nodes, env):
+    """書いた所で、答えが `!_` か思わぬ値になると分かる、よくある書き間違い【実装の知らせ】。値は変えない。
+    container-arith: 文字列・並びへの `+`・`-`。string-spread: 裸の仮引数の関数に、字面の文字列を渡す。枝の条件の `!(…)` は leftover-lambda(R48)。"""
+    tops, many, ext, stds = {}, set(), {}, set()
+    for n in nodes:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "opdef": return
+        if d[0] == "importspread" and isinstance(d[1], tuple) and d[1][0] == "lit" and isinstance(d[1][1], str):
+            a_ = import_arities(d[1][1]); ext.update(a_)
+            if os.path.basename(d[1][1]) == "std.sn": stds |= set(a_)
+        if d[0] == "def" and isinstance(d[1], str):
+            if d[1] in tops: many.add(d[1])
+            tops[d[1]] = d[2]
+    def strip(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def lits(xs): return all(isinstance(strip(y), tuple) and strip(y)[0] == "lit" and type(strip(y)[1]) is int and len(strip(y)) == 2 for y in xs)
+    def kind(x, bound, busy=()):                                     # 字面で分かる器: "文字列" か "並び"
+        x = strip(x)
+        if not isinstance(x, tuple) or not x: return None
+        if x[0] == "lit" and isinstance(x[1], str) and type(x[1]) is str and x[1]: return "文字列"
+        if x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) > 1 and lits(x[1]): return "並び"      # 小数を含む並びはベクトルになりえて、算術が当たる
+        if x[0] == "id" and x[1] in tops and x[1] not in bound and x[1] not in many and x[1] not in busy: return kind(tops[x[1]], frozenset(), busy + (x[1],))
+        return None
+    def length(x):
+        x = strip(x)
+        return length(tops[x[1]]) if x[0] == "id" else len(x[1])
+    def bare(nm, bound):                                             # 裸の仮引数だけの関数の、口の数
+        if nm in bound or nm in many: return 0
+        if nm in tops:
+            f = strip(tops[nm]); return len(f[1]) if f[0] == "lam" and f[1] and all(sp[0] == "name" and (len(sp) < 3 or sp[2] is None) for sp in f[1]) else 0
+        return ext.get(nm, 0)
+    def text(x):
+        x = strip(x)
+        if x[0] == "id": return x[1]
+        if x[0] == "lit": return "`" + (x[1] if len(x[1]) <= 12 else x[1][:12] + "…") + "`"
+        return "[…]"
+    def cond(c, bound):
+        c = strip(c)
+        if not isinstance(c, tuple) or not c: return
+        if c[0] == "bin" and len(c) == 4 and c[1] == "&": cond(c[2], bound); cond(c[3], bound); return
+        if c[0] == "not":
+            m_ = "枝の条件の `!…` は、いつも `!_` になり、この枝は選ばれません(`!` の答えは `!_` か恒等射 `_` で、条件の所では恒等射も `!_`。§4 R48)。逆の比べで書きます(`!(x > 3)` は `x <= 3`)"
+            STATIC_NOTES.add(("leftover-lambda", m_)); note_at("leftover-lambda", m_, line_in(c))
+    def walk(n, bound):
+        if isinstance(n, list):
+            for c in n: walk(c, bound)
+            return
+        if not isinstance(n, tuple) or not n: return
+        k = n[0]
+        if k == "lam":
+            b2 = set(bound)
+            for sp in n[1] or []:
+                if sp[0] == "name": b2.add(sp[1])
+                else: b2 |= set(list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ()))
+            walk(n[2], b2); return
+        if k in ("struct", "fieldblock"):
+            b2 = bound | {q for q, _ in n[1] if isinstance(q, str)}
+            for _, v in n[1]: walk(v, b2)
+            if k == "fieldblock": walk(n[2], b2)
+            return
+        if k == "cases":
+            for c in n[1]:
+                if c[0] is not None: cond(c[0], bound)
+                walk(c[0], bound); walk(c[1], bound)
+            return
+        if k == "bin" and len(n) == 4 and n[1] in ("+", "-"):
+            ks = [kind(n[2], bound), kind(n[3], bound)]
+            if any(ks):
+                what = ks[0] or ks[1]
+                tip = "つなぐなら、空白で並べます(`` `ab` `cd` ``)" if what == "文字列" else "つなぐなら `[1 2]~ [3 4]~`、要素ごとに足すなら `[+ 1,] xs` のように写します"
+                note_at("container-arith", f"{what} {text(n[2] if ks[0] else n[3])} に `{n[1]}` は当たらず、答えは `!_` です" + (f"。{tip}" if n[1] == "+" else ""), line_in(n))
+        if k == "seq" and isinstance(n[1], list) and len(n[1]) > 1 and isinstance(strip(n[1][0]), tuple) and strip(n[1][0])[0] == "id":
+            f_ = strip(n[1][0])[1]; a = bare(f_, bound)
+            for y in n[1][1:] if a else []:
+                if kind(y, bound) == "文字列" and length(y) > 1:
+                    if f_ in stds: tip = f"。`{f_}` の引数は、メモリに置いた文字列の番地です。`str_put 0x500000 {text(y)}` で置いてから `0x500000` を渡します" if f_.startswith(("str_", "print_mem", "println_mem", "file_", "read_file", "write_file", "append_file")) else ""
+                    else: tip = "。丸ごと受けるなら、仮引数を `[~s]` と書きます"
+                    if f_ == "str_len": tip += "。長さだけなら `||" + text(y) + "||` です"
+                    if f_ in ("str_eq", "str_cmp"): tip += "。文字列どうしは `=` で比べられます"
+                    note_at("string-spread", f"`{f_}` は値を {a} つ、1 つずつ受けます。文字列 {text(y)} は 1 文字ずつ入り、余りは後ろに並びます(§4 R35)" + tip, line_in(n)); break
+        for c in n[1:]:
+            if isinstance(c, (list, tuple)): walk(c, bound)
+    for n in nodes:
+        if n[0] != "importspread": walk(n, frozenset())
 def typo_notes(src, path):
     """コンパイラの既定のモード: 処理系が走らせる時に出すのと同じ、名前と欄の打ち間違いの知らせの行"""
     keep = list(WARNINGS), dict(WARN_LINES), dict(WARN_MORE)
@@ -682,7 +827,7 @@ def typo_notes(src, path):
     try:
         nodes, env = parse_source(src), Env()
         static_undefined(nodes, env); static_fields(nodes, env)
-        if STRICT_GATES: static_short(nodes, env)
+        if STRICT_GATES: static_short(nodes, env); static_misc(nodes, env)
         for kind, msg in WARNINGS:
             if kind in ("name-undefined", "field-undefined") or (kind, msg) in STATIC_NOTES: out.append(note_text(kind, msg))
     except Exception: pass                                         # 知らせの補助。失敗しても組み立ては続ける
@@ -710,7 +855,6 @@ def static_undefined(nodes, env, repl=False, found=None):
         if not isinstance(n, tuple) or not n: return
         k = n[0]
         if not isinstance(k, str):                                  # 枝の行 (条件, 値) の組。条件の名前も引く(R21: `pr : x ?` ⏎ `⇥y : x + 1` は @2)
-            if not STRICT_GATES and isinstance(k, tuple) and len(k) == 2 and k[0] == "id": declared.add(k[1])      # 前からの寛容な読みでは、本体の `k : 5` は局所の定義
             for c in n: walk(c, read)
             return
         if k == "id":
@@ -7964,6 +8108,7 @@ def run(src, env=None):
     own_names_ |= dups_
     if fresh: env.__dict__.setdefault("dups", set()).update(dups_)
     else: env.dups = set(dups_)                                    # REPL: 前の入力の同名は持ち越さない(入力ごとに定義し直せる)
+    nodes0 = nodes                                                # 打ち間違いの知らせは、書いたままの木で見る(--opt が要らない行を消す前)
     if OPT:                                                       # --opt: 部分計算(sign_pe.py)で残余プログラムにしてから走らせる
         import sign_pe
         nodes = sign_pe.optimize(sys.modules[__name__], nodes)
@@ -7973,11 +8118,11 @@ def run(src, env=None):
         except (SyntaxError, SignError) as e_: late.append((5, getattr(e_, "tdepth", 0), (getattr(e_, "loc", None) or (0, 10**9))[1], 1, e_))      # 木の順(外の関数の `?` が先、既定値の中が後)。同じ `?` では、R134・param-not-name・R131 の後
         if late: raise sorted(late, key=lambda t: t[:4])[0][4]
     if fresh or REPL_ENV[0] is env or id(env) in IMPORT_ENVS:
-        try: static_undefined(nodes, env, REPL_ENV[0] is env)
+        try: static_undefined(nodes0, env, REPL_ENV[0] is env)
         except Exception: pass                                     # 知らせの補助。失敗しても実行は続ける
         try:
-            if (DVS[0] or not STRICT_GATES) and id(env) not in IMPORT_ENVS: static_fields(nodes, env)
-            if DVS[0] and STRICT_GATES and id(env) not in IMPORT_ENVS: static_short(nodes, env, REPL_ENV[0] is env)      # 前からの寛容な読みでは、返した関数が生きる事もあるので見ない
+            if (DVS[0] or not STRICT_GATES) and id(env) not in IMPORT_ENVS: static_fields(nodes0, env)
+            if DVS[0] and STRICT_GATES and id(env) not in IMPORT_ENVS: static_short(nodes0, env, REPL_ENV[0] is env); static_misc(nodes0, env)      # 前からの寛容な読みでは、返した関数が生きる事もあるので見ない
         except Exception: pass
     if STRICT_GATES and fresh:
         try: static_shadow(nodes)
