@@ -5,9 +5,9 @@ name: books
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'old/**', 'cross/**', 'books/optimization/**']
+    paths-ignore: ['docs/**', 'old/**', 'cross/**']
   pull_request:
-    paths-ignore: ['docs/**', 'old/**', 'cross/**', 'books/optimization/**']
+    paths-ignore: ['docs/**', 'old/**', 'cross/**']
   workflow_dispatch:
 
 concurrency:

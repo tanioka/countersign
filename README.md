@@ -110,7 +110,7 @@ T=30.57 C RH=38.44 %
 | `tools/thermometer.py` | **デモ: Sign の温度計**。`python3 tools/thermometer.py --practice` で部品なしでも試せる。配線は [第11巻の第5章](books/11_raspberry-pi.md) |
 | `tools/pi-kit/` | Raspberry Pi の確認キットを作る道具 |
 | `docs/` | 仕様との照合・設計者への問い・インタープリタとコンパイラの違い |
-| `books/` | [Sign 入門とレシピ集](books/README.md)。例は `python3 books/check_books.py` が走らせて照らす(最適化の本だけは前の処理系の例) |
+| `books/` | [Sign 入門とレシピ集](books/README.md)。例は `python3 books/check_books.py` が走らせて照らす(最適化の本は、第 11 章から後がまだ前の処理系の例) |
 | `old/`・`cross/` | 前の処理系(凍結)と、今の処理系との照合 |
 
 ## 動かし方
