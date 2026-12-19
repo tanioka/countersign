@@ -1,6 +1,88 @@
-# countersign
+# countersign — Sign 言語のインタープリタとコンパイラ
 
-プログラミング言語 [Sign](https://github.com/johnny-shaman/Sign) の alpha1 を、Python のインタープリタと AArch64 のコンパイラで実装した物です。
+[Sign](https://github.com/johnny-shaman/Sign) は、岡崎 登氏が設計したプログラミング言語です。`if` も `for` も `return` も使わず、短い記号の式だけでプログラムを書きます。このリポジトリは、Sign を動かす**もう一つの実装**です。Python のインタープリタと、Raspberry Pi で走る機械語を出すコンパイラが入っています。
+
+| ゲーム | 並べ替えを見せる | ライフゲーム |
+|:---:|:---:|:---:|
+| ![果物を落として、同じ物をくっつけるゲーム](docs/images/suika.gif) | ![棒グラフが小さい順に並んでいく](docs/images/sort.gif) | ![升目の生き物が増えたり減ったりする](docs/images/life.gif) |
+| [`suika_flat.sn`](samples/suika_flat.sn) | [`sort_viz.sn`](samples/sort_viz.sn) | [`life.sn`](samples/life.sn) |
+
+どれも Sign だけで書いた見本を、この処理系で走らせた画面です。
+
+## どんな言語か
+
+[`samples/readme_demo.sn`](samples/readme_demo.sn) の全部です。
+
+```
+`std.sn`@~
+
+fact : n ?
+	n < 2 : 1
+	n * (fact (n - 1))
+
+hello : [~name] ? println (`Hello, ` name)
+
+hello `Sign`
+println_int (fact 10)
+println_int ((3 > 5) | 99)
+```
+
+```
+$ python3 sign.py samples/readme_demo.sn
+Hello, Sign
+3628800
+99
+```
+
+- **関数は空白で呼びます。** `fact 10` のように、名前の後ろに値を並べるだけです。
+- **`if` はありません。** `条件 : 値` の行を並べ、最初に成り立った行の値が答えになります。
+- **`for` もありません。** 繰り返しは、自分を呼ぶことで書きます。
+- **「偽」と「値が無い」は同じ物です。** `3 > 5` は成り立たないので値が無く、`| 99` の右側が答えになります。
+- **番地を直接読み書きできます。** `@` で読み、`#` で書きます。画面・センサー・LED も番地の読み書きで動かします(装置は、この実装が足した物です)。
+
+## すぐ試す
+
+Python 3.12 以上があれば、ほかに入れる物はありません。
+
+```bash
+git clone https://github.com/tanioka/countersign
+cd countersign
+python3 sign.py                                                      # 1 行ずつ打って試す
+python3 sign_console.py samples/life.sn --display=window:4:128x96    # 窓で動かす(tkinter が要る)
+python3 tools/thermometer.py --practice                              # 温度計を、部品なしで試す
+```
+
+Windows では `python3` を `python` と読み替えてください。言語だけを入れるなら[かんたんインストール](#かんたんインストール)へ。
+
+## Raspberry Pi で温度計を作る
+
+温湿度センサーで測り、暑くなったら LED を点け、MQTT で送り、SQLite に記録します。全部 Sign で書いてあり、Pi の上で機械語に直して走ります。Raspberry Pi 4 の実機で動かしました(2026-12-19)。
+
+```
+T=25.53 C RH=32.46 %
+T=30.57 C RH=38.44 %
+  LED: 点灯
+```
+
+つなぎ方と動かし方: [第11巻 第5章「温度計を作る」](books/11_raspberry-pi.md)
+
+## 次に読む物
+
+| したいこと | 読む物 |
+| --- | --- |
+| 言語を覚える | [Sign 入門](books/00_sign-nyumon.md)(2 時間ほど) |
+| 短い例から始める | [動くレシピ集](books/01_recipes.md) |
+| ゲームを作る | [描画とゲーム](books/03_draw-and-game.md)・[ブロックでゲーム](books/05_blocks-game.md) |
+| エラーの意味を知る | [知らせとエラーの読み方](books/09_messages-and-errors.md) |
+| 言語の仕様を知る | [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) の alpha1 |
+
+本の例は、処理系を直すたびに自動で走らせて、書いてある結果と照らしています。
+
+---
+
+ここから下は、この実装をくわしく使う人・直す人のための説明です。
+
+## 仕様との関係
 
 仕様は johnny-shaman/Sign の alpha1(README と `alpha1/docs` の R・V の規則。最上位)に従い、alpha1 が黙っている所は `documents/` で補います。仕様は設計者の物で、実装が仕様と食い違えば実装を直します。仕様の側の疑問は `docs/designer_questions.md`・`QUESTIONS_FOR_DESIGNER_*.md` に書いて設計者へ渡します。
 

@@ -62,14 +62,22 @@ def program(r):
 
 FIX = {"深さの上限": "deep : n ?\n\tn = 0 : 0\n\t1 + (deep (n - 1))\n\ndeep 100\ndeep 100000\n", "止まらない輪": "lp : n ? lp n\n\nlp 3\n", "溢れる輪": "p : n s ?\n\tn = 0 : s\n\tp (n - 1) (s * 3)\n\np 10 1\np 100 1\n",
        "最後でない枝の輪": "q : n ?\n\tn > 0 : q (n - 1)\n\t5\n\nq 100\nq 20000\n", "負の端": "m : a b ? a - b\n\nm (0 - 9223372036854775807) 1\nm (0 - 9223372036854775806) 1\n", "器の `=`": "b : [~p] [~q] ?\n\tp = q : 1\n\t0\n\nc : [~p] [~q] ?\n\tp != q : 1\n\t0\n\nb (~[1 2]) [1 2]\nc (~[1 2]) [1 3]\n", "並び": "r : n [~s] ?\n\tn = 0 : s\n\tr (n - 1) (s~ (n * 4611686018427387904))\n\nr 3 1\n"}
+WD = ["0x4", "0x4", "0x8", "0x2", "0x1", "0x3", "((0x4 * 1) | 4)"]          # 幅の倍数の物も、倍数でない物も
 LST = ["[1 2 3]", "[1 2]", "[5 5 5 5]", "[9223372036854775807 1]", "7"]
+def again(r):                                     # メモリを読む関数(引数は整数だけ。答えを覚える形)を、書き換えを挟んでもう一度呼ぶ: 古い答えを使い回さない
+    p = r.choice(["4x00500100", "4x00500100", "0x500100", "8x00500100"]); rd = r.choice(["@(PB + (0x8 * n))", "(@(PB + 0x8)) + n", "@PB", "at2 PB n"]); call = ["q1 1", "q2 4", "q3 1"]
+    return ["", "PB : %s" % p, "at2 : a n ? @(a + (0x8 * n))", "q0 : n ? %s" % rd, "q1 : n ? (q0 n) + (q0 (n + 1)) + (q0 n)", "q2 : n ?\n\tn < 1 : q0 1\n\t(q2 (n - 1)) + (q2 (n - 1))\n", "q3 : n ? (PB # ((@PB) + n)) | 0",
+            *call, "(PB + 0x8) # 5", "(PB + 0x10) # 9", *call, "(PB + 0x8) # 6", *call, *call]
 def lists(r):                                     # 器・番地を受ける関数。余る要素(R64)・器の `=`・番地をしまう書き込み・幅つき番地・連結
     fs = ["a1 : [x y] k ? x + y * k", "a1 : [x y z] k ? (x - y) * (z + k)", "a1 : [x ~xs] k ? x + ||xs|| * k", "a1 : [~xs] k ? (xs ' (k % 2)) + k"]
     gs = ["b1 : [~p] [~q] ?\n\tp %s q : 1\n\t0\n" % r.choice(["=", "==", "!="]), "b1 : [~p] [~q] ?\n\t||p|| %s ||q|| : p\n\tq\n" % r.choice(["<", "=", ">"]), "b1 : [~p] [~q] ? p~ q~", "b1 : [~p] [~q] ? p q", "b1 : [x ~xs] [~q] ? (q~ x) xs~"]
     hs = ["c1 : a v ? a # v", "c1 : a v ? @(a # v)", "c1 : a v ?\n\t(a # v) & (v > 2) : @a\n\ta + 0x8\n", "c1 : a v ? a # (a + 0x8)", "c1 : a v ?\n\tv <= 0 : @a\n\tc1 (a # (@a + v)) (v - 1)\n", "c1 : a v ?\n\ta > 0x500010 : v\n\tc1 (a + 0x8) (v * 3)\n", "c1 : a v ? (a + v)", "c1 : a v ?\n\ta = v : 1\n\t-v\n"]
+    hs += ["c1 : a v ? @(a + (%s * v))" % r.choice(WD), "c1 : a v ? @(a - (%s * v))" % r.choice(WD), "c1 : a v ?\n\tv <= 0 : @(a + %s)\n\t((a + (%s * v)) # (v * %s)) : c1 a (v - 1)\n" % (r.choice(WD), r.choice(WD), r.choice(["70000", "(0 - 3)", "300", "v"])),
+           "c1 : a v ? (a + (%s * v)) # v" % r.choice(WD), "c1 : a v ? (a %s a) + %s" % (r.choice("+-"), r.choice(WD)), "c1 : a v ? a - (0x400000 * v)", "c1 : a v ? (%s + a) # v" % r.choice(WD),
+           "c1 : a v ?\n\tv <= 0 : a\n\tc1 (a %s %s) (v - 1)\n" % (r.choice("+-"), r.choice(WD)), "c1 : a v ?\n\t(a + %s) > a : @a\n\tv\n" % r.choice(WD)]      # 幅つきの番地の足し引き(R62)
     f, g, h = r.choice(fs), r.choice(gs), r.choice(hs); rec = "w : n [~s] ?\n\tn <= 0 : s\n\tw (n - 1) (s~ (n %s))\n" % r.choice(["* 4611686018427387904", "* 2", "+ ||s||", ""]); sm = "m : [x ~xs] ? x %s (m xs)" % r.choice(["+", "*", "-"])
     L = lambda: r.choice(LST)
-    return "\n\n".join([f, g.rstrip("\n"), h.rstrip("\n"), rec.rstrip("\n"), sm]) + "\n\n" + "\n".join(["a1 %s %d" % (L(), r.randint(0, 5)), "b1 %s %s" % (L(), L()), "b1 [1 2] [1 2]", "c1 %s %d" % (r.choice(["0x500000", "4x00500000", "4x00500002", "2x00500006"]), r.randint(0, 5)), "w %d %s" % (r.choice([1, 2, 5]), L()), "m %s" % L(), "@0x500000"]) + "\n"
+    return "\n\n".join([f, g.rstrip("\n"), h.rstrip("\n"), rec.rstrip("\n"), sm]) + "\n\n" + "\n".join(["a1 %s %d" % (L(), r.randint(0, 5)), "b1 %s %s" % (L(), L()), "b1 [1 2] [1 2]", "c1 %s %d" % (r.choice(["0x500000", "4x00500000", "4x00500002", "2x00500006", "1x00500003", "8x00500000", "4x00500000", "4x00500000"]), r.randint(0, 5)), "w %d %s" % (r.choice([1, 2, 5]), L()), "m %s" % L(), "@0x500000"] + again(r)) + "\n"
 def main():
     bad = []; r = random.Random(SEED); progs = list(FIX.items()) + [("乱数 %d" % i, (lists if i % 3 == 2 else program)(r)) for i in range(N)]
     for nm, src in progs:
