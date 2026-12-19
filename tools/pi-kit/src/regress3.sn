@@ -1,0 +1,53 @@
+`regress3.sn - changes of 2026-12-19 (#536 #539 #541), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+`regress3_lib.sn`@~
+
+`print_float: digits, carry, sign, small and large values`
+println_float 1.5
+println_float 2.0
+println_float 3
+println_float (0 - 0.25)
+println_float (0.1 + 0.2)
+println_float 0.05
+println_float 0.000001
+println_float 9.9999999
+println_float 1234567.891
+println_float 999999999999999.0
+
+`a name with no definition is void in the file where it is written`
+zork : 100
+println_int (with_zork 2)
+println_int zork
+add_typo : k ? k + typo
+println_int (add_typo 1)
+
+`memory strings: the loops now also stop on a word that cannot be read`
+A : 4x00600000
+B : 4x00601000
+C : 4x00602000
+D : 0x00603000
+println_int (str_put A `  Hello, Pi  `)
+println_int (str_trim A)
+println_int (str_put B `pi`)
+println_int (str_find A B)
+println_int (str_upper B)
+println_mem B
+println_int (str_find A B)
+println_int (str_cpy C A)
+println_int (str_eq C A)
+println_int (str_cat C B)
+println_mem C
+println_int (str_cmp A C)
+println_int (str_chr C 44)
+println_int (str_chr C 122)
+println_int (str_ends C B)
+println_int (str_reverse B)
+println_mem B
+
+`number lists: the count goes through n && n`
+println_int (seq4 (arr_set A 0 3) (arr_set A 1 1) (arr_set A 2 3) (arr_sum A 3))
+println_int (arr_count A 3 3)
+println_int (arr_find A 3 1)
+println_int (arr_sorted A 3)
+println_int (seq2 (arr_sort A 3) (arr_sorted A 3))
+println_int (seq3 (ia_set D 0 (0 - 5)) (ia_set D 1 2) (ia_sum D 2))

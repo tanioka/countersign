@@ -3573,7 +3573,7 @@ class FnGen:
         # 実引数に `__` があれば、本体は走らず呼び全体が `__`(処理系と同じ。引数の評価は全部済んでいる)
         unit_l = None; ovf_l = None
         rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in DESTR_REST}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
-        marg = [i for i, a in enumerate(args) if pk[i] == "I" and self.mu(a) and i not in rest0_]
+        marg = [i for i, a in enumerate(args) if pk[i] in ("I", "D") and self.mu(a) and i not in rest0_]      # 小数(D)の `!_` も同じ niche のビット(-0.0 は NEGZ で別)
         warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] == "cases" or self.strip(a)[0:2] == ("bin", "'")))]
         rk = self.prog.retk.get(f, "I")
         carg = [i for i, a in enumerate(args) if pk[i] == "C" and not (self.strip(a)[0] == "lit" or self.strip(a)[0] == "id" and self.strip(a)[1] in self.prog.chars)]
@@ -12266,12 +12266,13 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
     if NEON[0]: nodes = pure_stack_fold(nodes) or nodes      # Float を含む字面だけの積・分け・繰り返しは、Float の道か決める前に解く(答えが Int なら Int の道)
     if NEON[0]:
         import sign_neon
-        if sign_neon.main_needs_float(nodes):
+        if sign_neon.main_needs_float(add_console_driver(nodes, fps) if real_dev else nodes):      # 装置つきで `tick` を回すファイルは、輪から届く所も見る
             if target not in ("bare", "linux"): raise AsmError("Float / Vector(NEON)は --target=bare(結果は v0 / d0)か --target=linux(結果を書いて exit)のときだけ出せます")
-            if real_dev: raise AsmError("Float / Vector(NEON)は --real-dev と一緒には使えません")
             text = None
-            try: text = sign_neon.generate(nodes, target=target)
-            except sign_neon.NeonError as e: neon_err_ = e
+            if real_dev: neon_err_ = "--real-dev の装置の中継は、Float の道だけが持つ"      # 装置の読み書きを中継へ回すのは _generate_loop の側だけ。NEON の専用の道は通らず、はじめから Float の道で出す
+            else:
+                try: text = sign_neon.generate(nodes, target=target)
+                except sign_neon.NeonError as e: neon_err_ = e
             if text is not None:
                 LAST_INFOS = []; LAST_LINT[:] = []
                 if LINT[0]:
@@ -12280,6 +12281,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
                 return text
             FLOAT_ON[0] = True                         # NEON の道で出せない: Float(binary64)を Int の道の種類 D として出してみる
             nodes = fold_float_consts(unwrap_last_mkrow(splice_float_lit_args(nodes)))
+            if real_dev: nodes = add_console_driver(nodes, fps)
             try: return _generate_loop(nodes, target, source, real_dev, fps)
             except AsmError as e2: raise AsmError("NEON: %s / Float の道: %s" % (neon_err_, e2))
             finally: FLOAT_ON[0] = False
@@ -19308,7 +19310,7 @@ def main_(argv):
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr)
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=sys.stderr)
         return 1
-    for fn_, why_ in LAST_INFOS: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
+    for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
     if bundle:
         import shutil
         try:
