@@ -18992,6 +18992,7 @@ USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=b
 出せる範囲は整数・比較・分岐・関数(再帰を含む)と、Int のリスト・ASCII の文字列・文字(取り出し・長さ・比較・関数へ渡す・関数から返す・最後の式として印字)だけ。範囲(端が定数なら .rodata のリスト、実行時の値なら規則 {start, step, end} の値渡し)・スライス(端が非負の定数)・連結(`xs~ ys~`)・入れ子のリスト(`(1 2) (3 4 5)`、`xs ys`。arena)・文字列の連結(`a b`)も出せる。返す器の大きさは、上界 konst + Σ coef×||器|| を呼ぶ側が実行時に計算して置き場を取る。書き込み `a # v`(Int の番地と値。64 ビット、答えは番地)、9 個以上の引数(9 語目からスタック渡し)も出せる。出せない形は、理由を言って終わる(終了コード 1)。"""
 
 
+LOOSE_WHY = [""]                                         # 既定のモードで、--strict の読む段が断った理由(前からの寛容な読みで出した時に言い添える)
 MIX_OUT = [None]                                         # 番地と数の混ぜを知らせる先。出し直し(main を内側で呼び、その stderr を捨てる所)でも届くように、外側の stderr を覚える
 def main(argv):
     import sys
@@ -19090,7 +19091,7 @@ def main_(argv):
             sign_interp.STRICT_GATES = True
         else:                                                  # 既定(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の読みで出す(表示は既定のまま)。断る源は前からの既定の読み
             sign_interp.BLANK_SAY[0] = set(); sign_interp.BLANK_MAIN[0] = os.path.abspath(path); sign_interp.BLANK_OK[0] = True      # 定義の終わりの空行が無い所は、空行があるものとして読み、知らせる(処理系の既定と同じ)
-            ok_, _ = sign_interp.strict_read(src, path, lenient=True)
+            ok_, why_ = sign_interp.strict_read(src, path, lenient=True); LOOSE_WHY[0] = "" if ok_ else (why_[0] if why_ else "")
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear()
@@ -19209,7 +19210,7 @@ def main_(argv):
             at_ = "いちばん外の行" if fn == "_" else "関数 %s の中" % fn
             print("警告: address-number-mix: %sの `%s` で番地と数を並べています。番地と数の混ぜで、答えは `!_` です(§4 R62・R98)。数の相手は `0x…` の番地で書きます" % (at_, op), file=MIX_OUT[0] or sys.stderr)
         if not STRICT[0] or DVS_ASM[0]:                        # 既定のモード: 名前と欄の打ち間違いを、処理系と同じ文で言う(--strict は読む段が先に言う)
-            for m_ in sign_interp.typo_notes(src, path): print(m_, file=MIX_OUT[0] or sys.stderr)
+            for m_ in ([sign_interp.refusal_text(LOOSE_WHY[0])] if LOOSE_WHY[0] and not STRICT[0] else []) + sign_interp.typo_notes(src, path): print(m_, file=MIX_OUT[0] or sys.stderr)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
