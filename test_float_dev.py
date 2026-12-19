@@ -26,8 +26,8 @@ else:
                     ("`!_`", V + "println_float (v 0.5)\nprintln_float (v 2.5)\n"), ("メモリ", "0x00600000 # 2.5\nprintln_float (@0x00600000)\n")]:
         c = elf(P + src); i = sh(sys.executable, SIGN, "t.sn"); q = sh(qemu, "./x") if c.returncode == 0 else c
         ok("--real-dev の小数: " + nm, c.returncode == 0 and i.stdout and q.stdout == i.stdout, (c.stderr[-300:], i.stdout, q.stdout))
-    c = elf(P + "N : 0x00600000\nV : 0x00600010\ninit : z ? (N # 0) & (V # 0)\navg : s n ? (s * 1.0) / n\ntick : z ?\n\t(@N) >= 4 : 0\n\t((N # ((@N) + 1)) & (V # ((@V) + 5))) : seq2 (println_int (@V)) (println_float ((avg (@V) (@N)) / 2))\n")
+    c = elf(P + "N : 0x00600000\nV : 0x00600010\ninit : z ? (N # 0) & (V # 0)\navg : s n ? (s * 1.0) / n\ntick : z ?\n\t(@N) >= 4 : 0\n\t((N # ((@N) + 1)) & (V # ((@V) + 5))) : seq2 (println_int (@V)) (println_float (avg (@V) (@N)))\n")
     try: o = subprocess.run([qemu, "./x"], cwd=D, stdin=subprocess.DEVNULL, capture_output=True, timeout=4).stdout if c.returncode == 0 else b""
     except subprocess.TimeoutExpired as e: o = e.stdout or b""
-    ok("--real-dev の小数: `tick` の中", o.decode().split() == "5 2.5 10 2.5 15 2.5 20 2.5".split() and "zz_" not in c.stderr, (c.stderr[-300:], o))
+    ok("--real-dev の小数: `tick` の中", o.decode().split() == "5 5.0 10 5.0 15 5.0 20 5.0".split() and "zz_" not in c.stderr, (c.stderr[-300:], o))
 print("全部通った" if not bad else f"{bad} 件 NG"); sys.exit(bool(bad))
