@@ -468,6 +468,7 @@ def static_undefined(nodes, env, repl=False, found=None):
         if not isinstance(n, tuple) or not n: return
         k = n[0]
         if not isinstance(k, str):                                  # 枝の行 (条件, 値) の組。条件の名前も引く(R21: `pr : x ?` ⏎ `⇥y : x + 1` は @2)
+            if not STRICT_GATES and isinstance(k, tuple) and len(k) == 2 and k[0] == "id": declared.add(k[1])      # 前からの寛容な読みでは、本体の `k : 5` は局所の定義
             for c in n: walk(c, read)
             return
         if k == "id":
@@ -515,10 +516,11 @@ def static_undefined(nodes, env, repl=False, found=None):
     at_ = f"(取り込んだ `{os.path.basename(IMPORT_STACK[-1])}` の中)" if id(env) in IMPORT_ENVS and IMPORT_STACK else ""
     for nm, p_ in uses:
         if nm in declared: continue
-        if nm in ("__", "_") or nm in BUILTINS or env.owner(nm) is not None: continue
+        if nm == "_" or nm[:1] == "%" or nm in BUILTINS or env.owner(nm) is not None: continue      # `%…` は --opt が作る名前
+        if nm == "__" and (not STRICT_GATES or DVS[0] or id(env) in IMPORT_ENVS): continue     # 前の綴りの単位元。既定のモードでは今も使えるので言わない
         if found is not None: found.add(nm); continue
         kn = declared | set(env.vars) | {b for b in BUILTINS if len(b) > 2}
-        m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_`(値が無い)として読みます(§4 R21)" + undefined_hint(nm, kn, std)
+        m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに、値が無い物として読みます。§4 R21)。書き間違いなら直します" + undefined_hint(nm, kn, std)
         key_, ln_ = ("name-undefined", m_), p_[1] if p_ else None
         if key_ not in WARNINGS:                                       # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)。同じ名前の 2 か所め からは行だけを足す
             WARNINGS.append(key_); WARN_LINES[key_] = ln_; WARN_MORE[key_] = (CURFILE[0], [])
