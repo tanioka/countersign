@@ -1145,11 +1145,22 @@ def outer_self(node, name):
     r = walk(node)
     _OUTER_CACHE[k_] = (node, r, hit[0])
     return r, hit[0]
+class LazyFields(dict):
+    """FieldEnv の vars。まだ読んでいない欄も「在る」と答え、引かれた時に読む。変数の引き方は何通りもあり(Env.get・数の計算の速い道・内側の関数の範囲)、
+    どれも vars を直に見るので、入れ物の側で揃える(在るのに無いと答えると、外の同じ名前まで進んでしまう)"""
+    __slots__ = ("owner_",)
+    def __init__(self, owner): super().__init__(); self.owner_ = owner
+    def done(self, k): return dict.__contains__(self, k)
+    def __contains__(self, k): return dict.__contains__(self, k) or k in self.owner_.fnodes
+    def __missing__(self, k):
+        if k in self.owner_.fnodes: return self.owner_.force(k)
+        raise KeyError(k)
+    def get(self, k, d=None): return self[k] if k in self else d
 class FieldEnv(Env):
     """P2・R133(--strict): 括りと構造体のブロックの欄の範囲。欄は同じ範囲の中から順序に依らず引け(引かれた時に1回読む)、外の同じ名前を隠す。
     欄どうしの値の輪は name-cycle で止める"""
     def __init__(self, parent, fields):
-        super().__init__(parent); self.fnodes = dict(fields); self.busy = set(); self.cyc = set()
+        super().__init__(parent); self.fnodes = dict(fields); self.busy = set(); self.cyc = set(); self.vars = LazyFields(self)
     def force(self, name):
         if name in self.busy:                                  # 設計者の答え 2026-11-25(#302 の 3): 値の輪は断らず、知らせて `!_`
             note("name-cycle", f"欄 {name} の値を求める途中で、同じ括りの欄がもう一度 {name} を引きました(欄どうしの値の輪)。{name} は `!_` です(P2・R133。設計者の答え 2026-11-25)")
@@ -1166,11 +1177,11 @@ class FieldEnv(Env):
         self.vars[name] = v
         return v
     def get(self, name):
-        if name in self.vars: return self.vars[name]
+        if self.vars.done(name): return self.vars[name]
         if name in self.fnodes: return self.force(name)
         return super().get(name)
     def owner(self, name):
-        if name in self.fnodes and name not in self.vars: self.force(name)
+        if name in self.fnodes and not self.vars.done(name): self.force(name)
         return super().owner(name)
 
 def is_unit(v):
