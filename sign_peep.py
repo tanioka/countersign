@@ -11,7 +11,7 @@
   - 罠(`.Ltrap*`)への分岐は何も読まない(罠の先はレジスタを見ない。x16 だけ書く)。
   - w レジスタの形・書き戻し付きの番地・未知の命令が絡むときは触らない。
   - 使うレジスタは x0〜x12 だけ(x13 の `__` の印、x15/x17 の返値の受け渡し、x29/x30 には触らない)。
-環境変数 SIGN_PEEP=0(または `--no-peephole`)で無効にできる。
+`--no-peephole` で、この段だけ無効にできる(環境変数 SIGN_PEEP=0 は sign_opt も一緒に切る)。
 """
 import re
 
@@ -256,8 +256,10 @@ def p_selfmov(items):
     return ch
 
 
+OFF = [False]                  # --no-peephole
 def optimize(lines, passes=8):
     """lines: 関数の命令列(行の文字列の並び)。同じ意味の短い列を返す。"""
+    if OFF[0]: return lines
     work = []
     _CTX["labels"] = {}; _CTX["labidx"] = set()
     for k, ln in enumerate(lines):
