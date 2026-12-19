@@ -343,7 +343,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"name-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
@@ -369,6 +369,8 @@ def run_default(src, path=None):
         if path: IMPORT_STACK.append(os.path.abspath(path))
         return run(src), False
 REPL_STRICT = [None]
+REPL_PENDING = []                                 # REPL の定義の行で使った、まだ定義の無い名前
+REPL_ENV = [None]                                 # REPL の環境(いま走らせている入力が REPL の物か)
 REPL_VALUE = [False]                              # いまの入力を --strict の値の段で読んだか(表示の綴りと、出す知らせを、ファイルを走らせた時と揃える)
 def repl_show(v):
     global STRICT_GATES
@@ -379,7 +381,7 @@ def repl_run(line, env):
     """REPL の1つの入力。既定のモードは --strict の値の段で走らせ、読む段か門で断られたら(効果を出す前なら)前からの既定の読みで走らせ直す"""
     global STRICT_GATES
     if REPL_STRICT[0] is None: REPL_STRICT[0] = STRICT_GATES          # --strict で起こした REPL はそのまま
-    REPL_VALUE[0] = REPL_STRICT[0]
+    REPL_VALUE[0] = REPL_STRICT[0]; REPL_ENV[0] = env
     if REPL_STRICT[0]: return run(line, env)
     STRICT_GATES = True; DVS[0] = True; eff0 = EFFECTS[0]
     REPL_VALUE[0] = True
@@ -424,9 +426,34 @@ def strict_read(src, path, lenient=False):
         lines.append(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}" + (f" [{ln_} 行目]" if ln_ else ""))
     return ok, lines
 
-def static_undefined(nodes, env):
+def import_names(path, seen=()):
+    """撒く取り込み `path`@~ が範囲に入れる名前。読めなければ None(見つからない事は import-not-found が知らせる)。字面だけを見る(読み違えても、知らせが足りなくなる側)。"""
+    full = import_path(os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK and not seen else os.path.dirname(seen[-1]) if seen else os.getcwd(), path)
+    if full in seen: return set()
+    try: src = open(full, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError): return None
+    pub = set(re.findall(r"(?m)^#+[ \t]*([^\s:`#\[\]]+)[ \t]*:", src))
+    if pub: return pub                                                # 前置 `#` の公開があれば、外へ出るのは公開だけ
+    out = set(re.findall(r"(?m)^([^\s:`#\[\]]+)[ \t]*:", src))
+    for q in re.findall(r"(?m)^`([^`\n]+)`@~", src):
+        more = import_names(q, seen + (full,))
+        if more is None: return None
+        out |= more
+    return out
+def undefined_hint(nm, known, std):
+    """打ち間違いらしければ、似た名前を添える。std.sn の名前なら、取り込み方を添える【実装】"""
+    if not std:
+        lib = import_names("std.sn") if os.path.exists(STD_SN) else None
+        if lib and nm in lib: return "。`std.sn` の名前です。ファイルの先頭に「`std.sn`@~」と書くと使えます"
+    import difflib
+    near = difflib.get_close_matches(nm, sorted(k for k in known if isinstance(k, str) and k != nm), 1, 0.7) if len(nm) > 2 else []
+    return "。もしかして: `%s`" % near[0] if near else ""
+def undefined_names(nodes):
+    """このファイルの中で、定義の無い名前の集まり(知らせは出さない。コンパイラが、取り込んだファイルを開く時に使う)"""
+    found = set(); static_undefined(nodes, Env(), found=found); return found
+def static_undefined(nodes, env, repl=False, found=None):
     """R21・R91(--strict): 読む段で、書かれた名前のうち定義の無い物すべてに information `undefined-name`(実行で通らない枝の名前も)。
-    取り込みのある範囲(`f@~`)は名前の先が分からないので出さない。裸の名前の鍵(`s'a`・`a@s`・欄の名前)は名前として引かない。
+    撒く取り込み(`f`@~)は、取り込む先の定義の名前も見える(P2)。先が読めない・ファイルの頭でない所で撒く・名前のパッケージなら、決まらないので出さない。裸の名前の鍵(`s'a`・`a@s`・欄の名前)は名前として引かない。
     括りの仮引数を持つ関数の本体は、呼ばれるまで読まない(R25)。名前の有無は、ファイル全体の定義・欄・仮引数の名前の和で見る(出しすぎないための広めの見立て)。"""
     declared, uses = set(), []
     def has_spread(n):
@@ -441,6 +468,7 @@ def static_undefined(nodes, env):
         if not isinstance(n, tuple) or not n: return
         k = n[0]
         if not isinstance(k, str):                                  # 枝の行 (条件, 値) の組。条件の名前も引く(R21: `pr : x ?` ⏎ `⇥y : x + 1` は @2)
+            if not STRICT_GATES and isinstance(k, tuple) and len(k) == 2 and k[0] == "id": declared.add(k[1])      # 前からの寛容な読みでは、本体の `k : 5` は局所の定義
             for c in n: walk(c, read)
             return
         if k == "id":
@@ -469,21 +497,36 @@ def static_undefined(nodes, env):
             walk(cont, read); return
         for c in n[1:]:
             if isinstance(c, (list, tuple)): walk(c, read)
-    if has_spread(nodes): return
+    std = False
+    for n in nodes:
+        if n[0] != "importspread":
+            if has_spread(n): return
+            continue
+        if not (isinstance(n[1], tuple) and n[1][0] == "lit" and isinstance(n[1][1], str)): return
+        got = import_names(n[1][1])
+        if got is None: return
+        declared |= got; std = std or n[1][1].split("/")[-1] == "std.sn" or "println_int" in got
+    nodes = [n for n in nodes if n[0] != "importspread"]
     walk(nodes, True)
+    if repl:                                                           # REPL: 後の入力で定義する名前もあるので、定義の行で使った名前は覚えておき、定義でない入力が来た時にまだ無ければ知らせる
+        std = std or env.owner("println_int") is not None
+        if nodes and all((n[1] if n[0] == "export" else n)[0] == "def" for n in nodes):
+            REPL_PENDING.extend(nm for nm, _ in uses if nm not in declared and nm not in REPL_PENDING); return
+        if nodes: uses = [(nm, None) for nm in REPL_PENDING] + uses; REPL_PENDING.clear()
+    at_ = f"(取り込んだ `{os.path.basename(IMPORT_STACK[-1])}` の中)" if id(env) in IMPORT_ENVS and IMPORT_STACK else ""
     for nm, p_ in uses:
         if nm in declared: continue
-        if STRICT_GATES and nm not in BUILTINS and env.owner(nm) is None:        # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)
-            old_ = CURLINE[0]
-            if p_: CURLINE[0] = p_[1]
-            try: warn("name-undefined", f"名前 `{nm}` は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに読みます。§4 R21)。書き間違いなら直します")
-            finally: CURLINE[0] = old_
-            continue
-        if nm in ("__", "_"): continue
-        old_ = CURLINE[0]
-        if p_: CURLINE[0] = p_[1]                              # R127(寄せ5): 最初に当たった、その名前を書いた行
-        try: undef_note(env, nm)
-        finally: CURLINE[0] = old_
+        if nm == "_" or nm[:1] == "%" or nm in BUILTINS or env.owner(nm) is not None: continue      # `%…` は --opt が作る名前
+        if nm == "__" and (not STRICT_GATES or DVS[0] or id(env) in IMPORT_ENVS): continue     # 前の綴りの単位元。既定のモードでは今も使えるので言わない
+        if found is not None: found.add(nm); continue
+        kn = declared | set(env.vars) | {b for b in BUILTINS if len(b) > 2}
+        m_ = f"名前 `{nm}`{at_} は、ここから見える所に定義がありません。値は `!_` です(`!_` と分かる名前と同じに、値が無い物として読みます。§4 R21)。書き間違いなら直します" + undefined_hint(nm, kn, std)
+        key_, ln_ = ("name-undefined", m_), p_[1] if p_ else None
+        if key_ not in WARNINGS:                                       # R21(f691838): 未定義の名前は `!_` と分かる値で、読む段が warning の name-undefined で知らせる(断らない)。同じ名前の 2 か所め からは行だけを足す
+            WARNINGS.append(key_); WARN_LINES[key_] = ln_; WARN_MORE[key_] = (CURFILE[0], [])
+        elif ln_ and ln_ != WARN_LINES.get(key_):
+            more_ = WARN_MORE.setdefault(key_, (None, []))[1]
+            if ln_ not in more_ and len(more_) < 10: more_.append(ln_)
 def _param_names_of(sp):
     if sp[0] == "name": return [sp[1]]
     return list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else [])
@@ -6819,6 +6862,7 @@ MODULES = {}                                   # 絶対パス → ファイル�
 IMPORT_NOTED = set()
 IMPORT_FAILED = []                             # 失敗した import のパス(診断 information の材料)
 
+IMPORT_ENVS = set()                             # いま読んでいる取り込み先の環境(その中の未定義の名前も、ファイルの名前を添えて知らせる)
 def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイルの全定義を展開する。pkg: 名前のパッケージ(`tools@~`)の名前
     import os
     if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `foo @ Foo@`・持つ `lib : Foo@` は設計者の experimental でも今は止める形)")
@@ -6838,9 +6882,9 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
             return Struct() if spread else UNIT
         IMPORT_STACK.append(full)
         try:
-            env, last = Env(), UNIT
+            env, last = Env(), UNIT; IMPORT_ENVS.add(id(env))
             for v in run(open(full, encoding="utf-8").read(), env): last = v
-        finally: IMPORT_STACK.pop()
+        finally: IMPORT_STACK.pop(); IMPORT_ENVS.discard(id(env))
         MODULES[full] = (env, last)
     env, last = MODULES[full]
     if env.exports: return Struct(env.exports)   # `#` の公開があれば、撒く/返すのは公開だけ(execution_model.md §2)
@@ -7691,10 +7735,10 @@ def run(src, env=None):
         try: static_param_dup(nodes)
         except (SyntaxError, SignError) as e_: late.append((5, getattr(e_, "tdepth", 0), (getattr(e_, "loc", None) or (0, 10**9))[1], 1, e_))      # 木の順(外の関数の `?` が先、既定値の中が後)。同じ `?` では、R134・param-not-name・R131 の後
         if late: raise sorted(late, key=lambda t: t[:4])[0][4]
-    if STRICT_GATES and fresh:
-        try: static_undefined(nodes, env)
-        except Gate: raise                                         # R138: 未定義の名前は断る(name-undefined)
+    if fresh or REPL_ENV[0] is env or id(env) in IMPORT_ENVS:
+        try: static_undefined(nodes, env, REPL_ENV[0] is env)
         except Exception: pass                                     # 知らせの補助。失敗しても実行は続ける
+    if STRICT_GATES and fresh:
         try: static_shadow(nodes)
         except Exception: pass
     if env.parent is None:
