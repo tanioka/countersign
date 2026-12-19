@@ -19157,7 +19157,9 @@ def main_(argv):
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         DEF_LAYER.clear(); LAYER_MIX[0] = False; own_ = nodes_
-        if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
+        if any(n[0] == "importspread" for n in nodes_):
+            nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
+            nodes_ = rename_shadowing_params(nodes_)          # 取り込んだ定義と合わせて、もう一度見る。利用者の関数 `d` と std.sn の仮引数 `d`、利用者の仮引数 `max` と std.sn の関数 `max` が、後の段(名前だけで関数か値かを決める)で取り違わないように
         if (real_dev or real_db): nodes_ = uart_reads(nodes_)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None
         except Exception: lay_ = None
