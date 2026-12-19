@@ -24,6 +24,7 @@ def run(body, data="", sys_dev=False, cwd=None, strict=False):
 def val(body, **kw):                                    # 値(最後の式)。エラーがあれば " ! エラー" をつける
     out, err = run(body, **kw)
     return out if not err else out + " ! " + err[:200]
+check("samples/std.sn は std.sn と同じ写し(直したら cp std.sn samples/std.sn)", open(os.path.join(HERE, "samples", "std.sn"), "rb").read() == open(STD, "rb").read(), True)
 g = lambda p, i: f"arr_get {p} {i}"
 def seq(*parts): return f"seq{len(parts)} " + " ".join(f"({x})" if " " in x else x for x in parts)
 def arr_list(p, n): return "(" + " , ".join(g(p, i) for i in range(n)) + ")"

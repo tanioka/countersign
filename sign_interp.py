@@ -904,7 +904,7 @@ def static_misc(nodes, env):
                 note_at("not-an-int", f"`{f_}` は整数だけを出します。小数には何も出しません。`{f_[:-3]}float` を使います", line_in(n))
             for y in n[1][1:] if a else []:
                 if kind(y, bound) == "文字列" and length(y) > 1:
-                    if f_ in stds: tip = f"。`{f_}` の引数は、メモリに置いた文字列の番地です。`str_put 0x500000 {text(y)}` で置いてから `0x500000` を渡します" if f_.startswith(("str_", "print_mem", "println_mem", "file_", "read_file", "write_file", "append_file")) else ""
+                    if f_ in stds: tip = f"。`{f_}` の引数は、メモリに置いた文字列の番地です。`str_put 0x500000 {text(y)}` のように空いている番地へ置いて、その番地を渡します" if f_.startswith(("str_", "print_mem", "println_mem", "file_", "read_file", "write_file", "append_file")) else ""
                     else: tip = "。丸ごと受けるなら、仮引数を `[~s]` と書きます"
                     if f_ == "str_len": tip += "。長さだけなら `||" + text(y) + "||` です"
                     if f_ in ("str_eq", "str_cmp"): tip += "。文字列どうしは `=` で比べられます"
