@@ -30,6 +30,8 @@ check("sm : f [h ~t] ?\n\t||t|| = 0 : @f h\n\t(@f h) + (sm f t)\n\nprintln_int (
 check("g : f [~l] ? (@f (l ' 0)) ||l||\n" + L("g $sq 4 5 6"), "[16 3]\n"); check("g : a [h ~t] ? (h + a) (g a t)~\n" + L("g 5 1 2 3") + L("g 5 1 2"), "[6 7 8]\n[6 7]\n")
 check("g : [h ~t] ? (h + 1) (g t)~\n" + L("g 1 2 3") + L("g 1 2"), "[2 3 4]\n[2 3]\n"); check("f : [~l] ? [sq,] l~\nh : [~l] ? [+] ([sq,] l~)~\nk : [~l] ? [* 2,] l~\n" + L("f 1 2 3") + "println_int (h 1 2 3)\n" + L("k 1 2 3"), "[1 4 9]\n14\n[2 4 6]\n")
 check("f : [x ~l] ? [sq,] l~\n" + L("f 1 2 3"), "[4 9]\n"); check("g : f a ? @f a\n" + L("g $sq 4 5 6"), "[16 5 6]\n"); check("g : f a b ? @f (a + b)\n" + L("g $sq 4 5 6"), "[81 6]\n")
+# 前の口に字面の器が来る呼びは、器を先に繋いで前から取る(後ろをまとめない)
+check("0x10000 # 4\nf : x [b ~bs] ? bs\n" + L("f [(@0x10000) 2] [3 4] 5"), "[3 4 5]\n"); check("pair : [a ~as] [b ~bs] ? a + b\nprintln_int (pair [2 3] [1 2] 7)\n", "5\n")
 # 取り込んだ関数の番地
 check(MP + "ap : f x ? @f x\na2 : f x y ? @f x y\nprintln_int (ap $abs (-3))\nprintln_int (a2 $max 3 8)\n" + L("mp $abs (-1) 2 (-3)") + L("[1 ~ 3] $even"), "3\n8\n[1 2 3]\n[0 1 0]\n")
 check("p : $abs\nprintln_int (@p (-3))\n", "3\n"); check("g : abs ? abs + 1\nprintln_int (g 4)\n", "5\n")

@@ -17907,6 +17907,18 @@ def rest_args(nodes):
         x = st(a)
         if not isinstance(x, tuple) or not x or x[0] in ("hole", "lift", "lam", "sec", "not", "addr", "struct"): return False
         return not (x[0] == "id" and (x[1] == "__" or x[1] not in hid and x[1] in top and any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[x[1]])))
+    def spreads(a, hid, seen=()):
+        """見て分かる器(字面の並び・文字列・範囲、それに付けた名前)か。前の口へ渡すと前から 1 つずつ取られ、後ろの実引数の行き先がずれる。その読みは spread_check が持つので触らない"""
+        x = st(a)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "id": return x[1] not in hid and x[1] not in seen and any(spreads(r, frozenset(), seen + (x[1],)) for r in top.get(x[1], []))
+        if x[0] == "seq":
+            h = st(x[1][0])                                    # 頭が関数・仮引数・番地の呼び(`@f x`)なら呼び: 答えが器かはここでは見えない
+            if h[0] == "lit": return True
+            if h[0] == "id": return h[1] not in hid and h[1] in top and not any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[h[1]])
+            while h[0] in ("input", "pre") and isinstance(h[-1], tuple): h = st(h[-1])
+            return h[0] == "lit"
+        return x[0] == "lit" and isinstance(x[1], str) or x[:2] == ("bin", "~")
     def rw(x, hid):
         if isinstance(x, list): return [rw(y, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -17919,7 +17931,7 @@ def rest_args(nodes):
         y = tuple(rw(z, hid) if isinstance(z, (tuple, list)) else z for z in x)
         if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) >= 3:
             h = st(y[1][0]); k = want.get(h[1]) if h[:1] == ("id",) and h[1] not in hid else None
-            if k and len(y[1]) - 1 > k and all(plain(a, hid) for a in y[1][k:]) and not any(a[:2] == ("post", "~") for a in y[1][1:k]):
+            if k and len(y[1]) - 1 > k and all(plain(a, hid) for a in y[1][k:]) and not any(a[:2] == ("post", "~") or spreads(a, hid) for a in y[1][1:k]):
                 return ("seq", y[1][:k] + [("block", ("seq", y[1][k:]))])
         return y
     return [rw(n, frozenset()) for n in nodes]
