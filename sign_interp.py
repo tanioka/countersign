@@ -8128,7 +8128,7 @@ def same_def(a, b):
 DUP_SEEN = set()
 def dup_note(name, line, why):
     """#302 の 2: 同じ名前の定義は知らせて、その名前は `!_`"""
-    msg = f"名前 {name} が{why}。どの定義も使わず、{name} は `!_` です(P2。設計者の答え 2026-11-25)"
+    msg = f"名前 {name} が{why}。どの定義も使わず、{name} は `!_` です(P2。設計者の答え 2026-11-25)" + ("。自分の定義の名前を変えると、どちらも使えます" if "取り込みと" in why else "")
     if STRICT_GATES:
         _cl = CURLINE[0]
         if line: CURLINE[0] = line
@@ -8213,6 +8213,43 @@ def depth_gate(a):
     if r > DEPTH_GATE[0]:
         strict_gate(f"G7: 括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えました。形が1段ずつ深くなる再帰(`f : [x ~xs] ? f [xs xs]`)は、実体の鍵が深くなり続けて止まりません(実体の守り・深さの門。上限は 32 × 書いた括りの関数の数 + 1 に、書いた形の深さを掛けた数)")
 
+def spread_import(v, node, env, own_):
+    """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする"""
+    imp_ = env.__dict__.setdefault("imported", {}); d_ = node[1] if node[0] == "export" else node
+    for k, x in v.items():
+        if k in env.dups: continue
+        if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
+        if k in own_ or k in imp_:                        # #302 の 2: 枚を跨ぐ同名も、知らせて `!_`
+            p_ = POS.get(id(node)) or POS.get(id(d_))
+            dup_note(k, p_[1] if p_ else None, "取り込みと定義(か2つの取り込み)の両方にあります")
+            env.dups.add(k); env.set(k, UNIT)
+            if env.__dict__.get("pending"): env.pending.pop(k, None)
+            continue
+        imp_[k] = x; env.set(k, x)
+
+def quiet_import(node, seen=()):
+    """`file`@~ の取り込みが、先に済ませても観測の変わらない物か: 取り込む先(の先)のいちばん外が、関数の定義と、呼び・読み・書きの無い値の定義だけ"""
+    p = node[1]
+    while p[:1] == ("block",) and not isinstance(p[1], list): p = p[1]
+    if not (p[0] == "lit" and isinstance(p[1], str)): return False
+    importer = seen[-1] if seen else (IMPORT_STACK[-1] if IMPORT_STACK else "")
+    full = import_path(os.path.dirname(importer) if importer else os.getcwd(), p[1])
+    if full in MODULES or full in seen: return True
+    if not os.path.isfile(full): return False
+    def still(x):
+        if isinstance(x, list): return all(still(y) for y in x)
+        if not isinstance(x, tuple): return True
+        return not (x[:1] in (("seq",), ("input",), ("import",), ("importspread",)) or x[:2] == ("bin", "#")) and all(still(y) for y in x)
+    try:
+        with open(full, encoding="utf-8") as fh: sub = parse_source(fh.read())
+    except Exception: return False
+    for n in sub:
+        d = n[1] if n[0] == "export" else n
+        if is_import_spread(d):
+            if not quiet_import(d, tuple(seen) + (full,)): return False
+        elif not (d[0] == "def" and (d[2][0] == "lam" or still(d[2]))): return False
+    return True
+
 def run(src, env=None):
     global OVERRIDES
     fresh = env is None
@@ -8283,6 +8320,15 @@ def run(src, env=None):
             d = node[1] if node[0] == "export" else node
             if d[0] == "def" and cnt[d[1]] == 1 and d[2][0] != "lam" and env.vars.get(d[1]) is None and d[1] not in BUILTINS:
                 env.pending[d[1]] = (i, node)
+        late_ = False
+        for i, node in enumerate(nodes):                          # P2: 名前は書いた順に依らず集める。取り込みより前の行からも、取り込んだ名前を引ける
+            d = node[1] if node[0] == "export" else node
+            if not is_import_spread(d): late_ = late_ or not (d[0] == "def" and d[2][0] == "lam")
+            elif late_ and node is d and quiet_import(node):
+                if STRICT_GATES: env.spread = True
+                v = ev_place(node, env)
+                if isinstance(v, Struct): spread_import(v, node, env, own_names_)
+                env.__dict__.setdefault("forced", {})[i] = v
     for i_, node in enumerate(nodes):
         if env.__dict__.get("forced") and i_ in env.forced:           # 先に引かれて走った定義の行: 覚えた値をそのまま使う
             results.append(env.forced[i_]); continue
@@ -8299,7 +8345,7 @@ def run(src, env=None):
             WORK[0] = 0                                           # V10: 計算の量は行ごとに数え直す
         if env.dups:
             d_ = node[1] if node[0] == "export" else node
-            if d_[0] == "def" and d_[1] in env.dups and d_[2][0] != "lam": results.append(UNIT); continue      # #302 の 2: 取り込みと同じ名前の定義は使わない
+            if d_[0] == "def" and isinstance(d_[1], str) and d_[1] in env.dups: results.append(UNIT); continue      # #302 の 2: 取り込みと同じ名前の定義は使わない(関数も)
         rn_ = None
         if env.__dict__.get("running") is not None:
             d_ = node[1] if node[0] == "export" else node
@@ -8324,19 +8370,7 @@ def run(src, env=None):
             if not v.dead: warn("leftover-lambda", LEFTOVER_MSG)  # R48: 余ったラムダ(部分適用・穴・合成も)は知らせる
             v = UNIT                                              # R42: 評価する所の終わりに残った未評価のラムダは _
         if STRICT_GATES and is_import_spread(node): env.spread = True                  # R99: 取り込みのある範囲の名前は先の種類が分からない
-        if is_import_spread(node) and isinstance(v, Struct):
-            own_ = own_names_
-            imp_ = env.__dict__.setdefault("imported", {})
-            for k, x in v.items():                                # `file`@~ : export を現在のスコープへ
-                if k in env.dups: continue
-                if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
-                if k in own_ or k in imp_:                        # #302 の 2: 枚を跨ぐ同名も、知らせて `!_`
-                    p_ = POS.get(id(node)) or POS.get(id(d_))
-                    dup_note(k, p_[1] if p_ else None, "取り込みと定義(か2つの取り込み)の両方にあります")
-                    env.dups.add(k); env.set(k, UNIT)
-                    if env.__dict__.get("pending"): env.pending.pop(k, None)
-                    continue
-                imp_[k] = x; env.set(k, x)
+        if is_import_spread(node) and isinstance(v, Struct): spread_import(v, node, env, own_names_)
         results.append(v)
     return results
 

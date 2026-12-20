@@ -5562,6 +5562,62 @@ class FnGen:
 
 IMPORT_DIR = [None]      # `f`@~ の相対パスの基準(読み込んだ原文のあるディレクトリ。無ければカレント)
 
+def split_dups(items):
+    """取り込んだ物どうし・取り込みと自分の定義の同名(設計者の答え 2026-11-25、#302 の 2): 知らせて、この範囲のその名前は `!_`(どの定義も使わない)。
+    取り込んだファイルの中では、その名前は自分の定義を指したままなので、別の名前(`名前$i<番号>`)へ付け替える。items は節と ("sub", 節の並び) の並び"""
+    names = lambda ns: {d[1] for d in (n[1] if n[0] == "export" else n for n in ns) if d[0] == "def" and isinstance(d[1], str)}
+    own = [n for n in items if n[0] != "sub"]; subs = [names(n[1]) for n in items if n[0] == "sub"]
+    cnt = {}
+    for s in [names(own)] + subs:
+        for k in s: cnt[k] = cnt.get(k, 0) + 1
+    dups = {k for k, c in cnt.items() if c > 1}
+    if not dups: return [x for n in items for x in (n[1] if n[0] == "sub" else [n])]
+    def uses(x, k): return x == ("id", k) or isinstance(x, (tuple, list)) and any(uses(y, k) for y in x if isinstance(y, (tuple, list)))
+    def ren(x, m):
+        if isinstance(x, list): return [ren(y, m) for y in x]
+        if not isinstance(x, tuple): return x
+        if len(x) == 2 and x[0] == "id": return ("id", m.get(x[1], x[1])) if isinstance(x[1], str) else x
+        if x and x[0] == "def" and isinstance(x[1], str): return ("def", m.get(x[1], x[1])) + tuple(ren(y, m) for y in x[2:])
+        return tuple(ren(y, m) if isinstance(y, (tuple, list)) else y for y in x)
+    maps = []                                                  # 取り込んだ物ごとの付け替え
+    for s in subs:
+        m = {}
+        for k in sorted(s & dups): _PRIV[0] += 1; m[k] = "%s$i%d" % (k, _PRIV[0])
+        maps.append(m)
+    out, i, done = [], 0, set()
+    for n in items:
+        if n[0] == "sub":
+            ns = rename_shadowing_params(n[1], dups); m = dict(maps[i]); i += 1
+            for k in dups - set(m):                            # ここに定義が無いのに使っている名前は、先に開いたほかの取り込み(同じファイルは 1 回だけ開く)の物
+                if uses(ns, k):
+                    at = [q[k] for q in maps if k in q]
+                    if len(at) != 1: raise AsmError("取り込んだファイルが使う名前 %s の定義が 2 つ以上の取り込みにあります。この形はまだ出せません" % k)
+                    m[k] = at[0]
+            out.extend(ren(ns, m)); continue
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "def" and isinstance(d[1], str) and d[1] in dups: continue
+        out.append(n)
+    for k in sorted(dups):
+        out.insert(0, ("def", k, ("id", "__")))
+        dup_said(k)
+    return out
+DUP_SAID = set()
+def dup_said(k):
+    import sys
+    if k in DUP_SAID: return
+    DUP_SAID.add(k); print("知らせ: name-duplicate: 名前 %s が取り込みと定義(か2つの取り込み)の両方にあります。どの定義も使わず、%s は `!_` です(P2。設計者の答え 2026-11-25)。自分の定義の名前を変えると、どちらも使えます" % (k, k), file=sys.stderr)
+def drop_import_dups(nodes):
+    """取り込んだ名前と同じ名前の、自分の定義を `!_` の定義に替える(split_dups の前触れ。取り込みはまだ開かない)"""
+    imps = [n for n in nodes if n[0] == "importspread"]; own = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[1], str)}
+    if not imps or not own: return nodes
+    try: got = {n[1] for n in (x[1] if x[0] == "export" else x for x in expand_imports(imps, _nested=True)) if n[0] == "def" and isinstance(n[1], str)}
+    except (AsmError, SyntaxError): return nodes               # 開けない取り込みは、開く段が言う
+    dups = own & got
+    if not dups: return nodes
+    for k in sorted(dups): dup_said(k)
+    out = [n for n in nodes if not ((n[1] if n[0] == "export" else n)[0] == "def" and (n[1] if n[0] == "export" else n)[1] in dups)]
+    return [("def", k, ("id", "__")) for k in sorted(dups)] + out
+
 def expand_imports(nodes, seen=None, stack=(), _nested=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
@@ -5600,7 +5656,8 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
                 if x[0] == "def" and isinstance(x[1], str): DEF_LAYER.setdefault(x[1], sign_interp.file_layer(full))
         bad = [x for x in sub if x[0] != "def"]
         if bad: raise AsmError("%s: 取り込むファイルの最上位に式があります(取り込み時の副作用はまだ出せません)" % p[1])
-        out.extend(sub)
+        out.append(("sub", sub))
+    out = split_dups(out)
     pos = {}
     for i, n in enumerate(out):
         if n[0] == "def" and isinstance(n[1], str): pos.setdefault(n[1], []).append(i)
@@ -5715,12 +5772,12 @@ def check_field_lambdas(nodes):
     for n in nodes:
         if isinstance(n, tuple) and n and n[0] == "def" and len(n) > 2: go(n[2], top, set(), False)
         else: go(n, top, set(), False)
-def rename_shadowing_params(nodes):
+def rename_shadowing_params(nodes, also=()):
     """仮引数が、同じ名前の定義を隠している関数は、その仮引数(と本体の中の使い方)を別の名前に付け替える。
     処理系は仮引数が勝つ(`x1 : 7` のとき `g : x1 ? [x1 3]` の `x1` は仮引数)。asm は、呼びか器かを名前が定義にあるかだけで決める所が多く
     (`self.fns` の引き当て)、スコープを見ないので、そのままだと定義の方に取って答えが食い違う。付け替えれば、どの所も正しく仮引数として扱われる。
     内側の関数(`$[x1 ? …]`)が同じ名前を自分の仮引数にしていれば、その内側は付け替えない(内側の仮引数が勝つ)。"""
-    names = {n[1] for n in nodes if isinstance(n, tuple) and n and n[0] == "def"}
+    names = {n[1] for n in nodes if isinstance(n, tuple) and n and n[0] == "def"} | set(also)      # also: ほかにも避ける名前(split_dups)
     def pnames(ps):
         o = set()
         for q in ps:
@@ -19275,7 +19332,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(sign_interp.parse_source(src))))
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(drop_import_dups(sign_interp.parse_source(src)))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
