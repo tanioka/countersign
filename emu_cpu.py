@@ -73,6 +73,8 @@ class Cpu:
         tok = tok.strip()
         m = re.fullmatch(r"(\w+),\s*asr\s*#(\d+)", tok)
         if m: return (s64(self.reg(m.group(1))) >> int(m.group(2))) & M64
+        m = re.fullmatch(r"(\w+),\s*lsr\s*#(\d+)", tok)
+        if m: return (self.reg(m.group(1)) & M64) >> int(m.group(2))
         m = re.fullmatch(r"(\w+),\s*lsl\s*#(\d+)", tok)
         if m: return (self.reg(m.group(1)) << int(m.group(2))) & M64
         if tok.startswith("#"): return int(tok[1:], 0) & M64
