@@ -515,7 +515,7 @@ val(c, M2 + "p : inc\nmap $p vs", "[2, 3, 4]", only="strict")
 gate(c, M2 + "map $||inc|| vs", "G20", only="strict")      # R27 の後: `||inc||` は `!_`。`$` の先が囲みの形で言い切れない(今の読み)
 val(c, "p : add (5 inc)\np 3", "8", only="strict")
 c = law("R60", "$ は Reader と Writer を作る接頭辞: 値の先も参照として通る。Reader は数ではない(値の演算子に置くと G7)。写す関数に置いても G7")
-for src, want in (("$vs", "$vs"), ("$zz", "$<fn/1>"), ("$5", "$5"), ("$[1 2]", "$[1, 2]")):      # $zz: 未定義の名前は `_`(R111)なので `$_` と同じ零射の番地
+for src, want in (("$vs", "$vs"), ("$zz", "!_"), ("$5", "$5"), ("$[1 2]", "$[1, 2]")):      # $zz: 未定義の名前は `!_` と分かる値(R21。前の R111 を置き換えた)で、それに当てた `$` も `!_`(R56)
     val(c, "vs : 1 , 2 , 3\n" + src, want, only="strict")
 val(c, "vs : 1 , 2 , 3\n@($vs)", "[1, 2, 3]", only="strict"); val(c, "@$5", "5", only="strict")
 val(c, "p : $inc\n$p", "$p", only="strict")
@@ -664,11 +664,12 @@ gate(c, "q : 5\nq , !_", "G7", only="strict")
 c = law("R105/holeOf", "既定値のある関数から作った穴の関数: 穴の口の `_` は消え、穴を全部埋めた後ろの `_` は G5")
 PO = "go :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n"
 val(c, PO + "(go !_ 2) _ 1", "3", only="strict"); val(c, PO + "(go !_ 2) 1", "3", only="strict"); gate(c, PO + "(go !_ 2) 1 _ 5", "G5", only="strict"); val(c, PO + "(go !_ 2) 1 _", "3", only="strict")      # 並びの終わりの `_` は消えて通る(README 片9b)
-c = law("R99/取り込み", "取り込みのある範囲の名前の `$` は先の種類の分からない持ち上げ `$?`(知らせない)。値の演算子の被演算子は G21、撒けば G20")
+c = law("R99/取り込み", "取り込んだ先を読んで見える所に無いと分かった名前の `$` は、未定義の名前(R21)に当てた `$` で `!_`(R56。知らせない)。値の演算子の被演算子では消える。撒けば G20")
 IM = "`/tmp/lib1.sn`@~\n"
 open("/tmp/lib1.sn", "w").write("x : 5\n")
-val(c, IM + "$zz", "$?", only="strict"); warns(c, IM + "$zz", "dollar-non-function", no=True, only="strict")
-gate(c, IM + "[$zz] + 1", "G21", only="strict"); gate(c, IM + "$zz~", "G20", only="strict")
+val(c, IM + "$zz", "!_", only="strict"); warns(c, IM + "$zz", "dollar-non-function", no=True, only="strict")      # coproduct_spec P2「取り込んだ先を読めば、撒かれない名前は未定義の名前(R21)」
+# test_laws_1117.json の `[$zz] + 1` の答え(`!_`)は、取り込んだ先を読まない実装の守り(P2)の下での物だった。読めば `$zz` は `!_` で、`!_ + 1` は 1(R49。coproduct_spec「`$w + 1` は 1」)
+val(c, IM + "[$zz] + 1", "1", only="strict"); gate(c, IM + "$zz~", "G20", only="strict")
 c = law("R97/静的", "要素の幅が 8 byte と分かる点に、幅の倍数でない差を足し引きする形は address-width(木の段)")
 PW = "vs : 1 , 2 , 3\nfive : 5\nch : \\a\n"
 for e in ("$vs + 0x3", "$vs - 0x3", "0x3 + $vs", "$five + 0x4", "$vs + (0x4 + 0x7)", "$vs + (0x4 + 0x4)", "$vs + (0x10 - 0x4 + 0x4)"): static(c, PW + e, "address-width")

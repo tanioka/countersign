@@ -15,7 +15,7 @@
 "vs : 5\nheavy : x ? x * 2\nptr : y ? $y\n($inc ' 0) 5": "[$inc, 5]",
 "vs : 5\nheavy : x ? x * 2\nptr : y ? $y\n$$inc + 1": "!_",
 "vs : 5\nheavy : x ? x * 2\nptr : y ? $y\n$[inc , heavy]": "!_",
-"`/tmp/lib1.sn`@~\n[$zz] + 1": "!_",
+"`/tmp/lib1.sn`@~\n[$zz] + 1": "1",
 "x : [\n\tsq : z ? z * z\n\t$sq\n]": "[sq: <fn/1>]",
 "x : [\n\tsq : z ? z * z\n\tsq 3\n]": "[sq: <fn/1>]",
 "pp :\n\tsq : z ? z * z\n\t$sq": "[sq: <fn/1>]",
