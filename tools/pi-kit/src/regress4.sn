@@ -1,0 +1,85 @@
+`regress4.sn - changes of 2026-12-20 (#543 #545), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`a row whose value is void goes on to the next row, also from inside a loop (R128)`
+q : i b ?
+	i > 0 : q (i - 1) 0
+	(b > 5)
+
+println_int ((q 1 9) | 77)
+println_int ((q 3 9) | 77)
+println_int ((q 3 4) | 77)
+
+lp : i n a b ?
+	i >= n : a
+	a < b : lp (i + 1) n (b - a) a
+	lp (i + 1) n (a * 3) b
+
+println_int ((lp 0 4 4611686018427387904 9223372036854775805) | 5)
+
+`a row whose condition always holds may still be void`
+f : a b ?
+	3 > 1 : a - b
+	77
+
+0x20000 # 9223372036854775805
+println_int (f @0x20000 (-9))
+println_int (f 5 3)
+
+j : a b ?
+	a > b : a
+
+k : a b ?
+	2 > 1 : j a b
+	8
+
+println_int (k 1 2)
+println_int (k 2 1)
+
+`overflow checks are dropped only where the value is known to fit`
+g : n ?
+	n > 0 : n - 1
+	n - 1
+
+println_int ((g (-9223372036854775807)) | 5)
+println_int (g 0)
+println_int (g 9223372036854775807)
+
+h : a ?
+	(a + 1) > a : a
+	0
+
+0x20008 # 9223372036854775807
+println_int (h @0x20008)
+println_int (h 5)
+
+`counting up and calling each other use no stack`
+up : i n ?
+	i < n : up (i + 1) n
+	i
+
+ev : n ?
+	n = 0 : 1
+	od (n - 1)
+
+od : n ?
+	n = 0 : 0
+	ev (n - 1)
+
+println_int (up 0 1000000)
+println_int (ev 1000001)
+
+`a user function named d is not mixed up with the d inside std.sn`
+d : n ?
+	n < 1 : 0
+	1 + (d (n - 1))
+
+println_int (d 1000)
+
+`a field hides an outer name, whatever the order`
+mk : q ? [
+	y0 : q + 1
+	q : 1
+]
+
+println_int ((mk 5) ' y0)

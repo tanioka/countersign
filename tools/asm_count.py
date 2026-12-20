@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """asm_count.py — コンパイラの出す命令の数と、模擬機で走った命令の数を、最適化の段ごとに比べる。
 使い方: python3 tools/asm_count.py 〈プログラム.sn〉 [段…] [--only=関数名]
-  段: base(既定のまま) noopt(--no-opt) nopeep(--no-peephole) peeponly(SIGN_OPT=0。窓の置き換えだけ) noshare(--no-share) nohoist(--no-hoist) nofuse(--no-fuse) sir(--via-sir)
+  段: base(既定のまま) noopt(--no-opt) nopeep(--no-peephole) peeponly(SIGN_OPT=0。窓の置き換えだけ) noshare(--no-share) nohoist(--no-hoist) nofuse(--no-fuse) norange(--no-range) sir(--via-sir)
       書かなければ base と noopt
   書いた数: アセンブリの中の命令の行(ラベル・注釈・指令は数えない)。--only を付けると、その関数だけ
   走った数: a64emu.py が実行した命令の数。時間ではない(速さは実機で測る)
@@ -9,7 +9,7 @@
 import os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 VAR = {"base": ([], {}), "noopt": (["--no-opt"], {}), "nopeep": (["--no-peephole"], {}), "peeponly": ([], {"SIGN_OPT": "0"}),
-       "noshare": (["--no-share"], {}), "nohoist": (["--no-hoist"], {}), "nofuse": (["--no-fuse"], {}), "sir": (["--via-sir"], {})}
+       "noshare": (["--no-share"], {}), "nohoist": (["--no-hoist"], {}), "nofuse": (["--no-fuse"], {}), "norange": (["--no-range"], {}), "sir": (["--via-sir"], {})}
 
 def asm(path, var):
     args, env = VAR[var]

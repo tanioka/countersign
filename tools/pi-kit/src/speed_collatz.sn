@@ -1,0 +1,17 @@
+`speed_collatz.sn - the values grow in a way that is not known in advance, so most checks stay`
+`std.sn`@~
+
+len : n c ?
+	n < 2 : c
+	n % 2 = 0 : len (n / 2) (c + 1)
+	len (n * 3 + 1) (c + 1)
+
+most : i n best ?
+	i >= n : best
+	most (i + 1) n (pick best (len i 0))
+
+pick : a b ?
+	a > b : a
+	b
+
+println_int (most 1 1000000 0)

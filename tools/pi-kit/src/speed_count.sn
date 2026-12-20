@@ -1,0 +1,8 @@
+`speed_count.sn - a counting loop: the only check can be dropped`
+`std.sn`@~
+
+up : i n ?
+	i < n : up (i + 1) n
+	i
+
+println_int (up 0 300000000)

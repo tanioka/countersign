@@ -1,0 +1,8 @@
+`speed_fib.sn - recursion: the checks on n - 1 and n - 2 can be dropped`
+`std.sn`@~
+
+fib : n ?
+	n < 2 : n
+	(fib (n - 1)) + (fib (n - 2))
+
+println_int (fib 36)
