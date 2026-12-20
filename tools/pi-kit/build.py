@@ -4,11 +4,11 @@
 exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
 import os, shutil, subprocess, sys, tarfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
-CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4".split()          # 走らせて比べる
+CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
 SPEED += [(n, s, f) for n in ("speed_fib", "speed_pick") for s, f in (("", []), ("_par2", ["--par=2"]), ("_par4", ["--par=4"]), ("_spec4", ["--par=4", "--par-spec"]), ("_light0", ["--par=4", "--par-light=0"])) if s or n == "speed_pick"]      # 速さの比べ(run.sh speed)
-WANT = {"regress4": "9\n9\n77\n4611686018427387892\n77\n2\n8\n2\n5\n-1\n9223372036854775806\n0\n5\n1000000\n0\n1000\n2\n",
+WANT = {"regress5": "5\n7\n-3\n-1\n0\n-7\n0\n-7\n4611686018427387903\n1\n1152921504606846975\n7\n1\n4611686018427387903\n-4611686018427387903\n-1\n-1152921504606846975\n-7\n-1\n-4611686018427387903\n-4\n0\n-1\n0\n0\n-8\n111\n0\n1\n", "regress4": "9\n9\n77\n4611686018427387892\n77\n2\n8\n2\n5\n-1\n9223372036854775806\n0\n5\n1000000\n0\n1000\n2\n",
         "regress": "-1\n[-1 2]\n0\n2\n50\n60\n7\n3\n", "regress2": "1\n-1\n5\n2601\n",
         "regress3": "1.5\n2.0\n3.0\n-0.25\n0.3\n0.05\n0.000001\n10.0\n1234567.891\n999999999999999.0\n2\n100\n1\n13\n9\n2\n-1\n0\nPI\n-1\n9\n1\n11\nHello, PiPI\n-1\n5\n-1\n1\n0\nIP\n7\n2\n1\n0\n1\n-3\n"}                                                                                    # 手で求めた答え(続く 2 行の乱数は、評価器の答えと比べる)
 

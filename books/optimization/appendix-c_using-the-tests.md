@@ -11,6 +11,7 @@
 | インタープリタの速い道 | `python3 test_fast_paths.py`、`python3 test_strict_fast.py` |
 | 書き込みのある式・呼びを扱う所 | `python3 test_memory.py`(`個数 種` で増やせる) |
 | 命令列の最適化 | `python3 test_opt.py`、`python3 test_peep.py`、`python3 test_share.py` |
+| 割り算と余り | `python3 test_div_pow2.py` |
 | 証明器 | `python3 test_prove.py` |
 | 並列・投機 | `python3 test_asm_par.py`(10 分ほど)、`python3 test_asm_spec.py`(4 分ほど) |
 | 名前の範囲 | `python3 test_name_clash.py`(`--all` で、std.sn の名前を全部) |
