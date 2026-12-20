@@ -29,7 +29,7 @@ h : a ? [1 ~ a] $sq
 0x20008 # 5
 println_int_list (g @0x20008)
 println_int_list (h @0x20008)
-println_int_list ([1 ~ 4] $pos)
+println_int ([+] ([1 ~ 4] $pos)~)
 
 `joining the answers of a function that returns strings`
 cls : n ?
