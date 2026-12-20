@@ -1456,6 +1456,9 @@ class FnGen:
 
     def addr_width(self, a):
         """番地の項 a の読み書きの幅(byte)。0 = 幅を言っていない(target の語幅 8)。"""
+        x = self.prog.strip(a)
+        if x[:2] == ("bin", "|") and self.prog.strip(x[2])[0] not in ("id", "lit") and self.prog.width_expr(x[2], self.name) != self.prog.width_expr(x[3], self.name):
+            raise AsmError("番地の幅が実行時に決まる形(`a | b`・枝の値で、幅の違う番地のどちらか)はまだ出せません。どちらも同じ幅で書きます(value_representation.md §5.10)")
         return self.prog.width_expr(a, self.name)
 
     def note_cell(self, addr):
@@ -10435,7 +10438,7 @@ class Program:
 
     def width_expr(self, a, f):
         """番地の項 a(関数 f の中)の幅(byte)。`1x…` `2x…` `4x…` `8x…` の字面・それを定義した名前・幅の分かった仮引数、
-        それに数を足し引きした物は同じ幅。幅つき同士の和や『数 − 番地』は幅が落ちる(処理系の WInt と同じ)。value_representation.md §5。"""
+        それに数を足し引きした物は同じ幅。番地どうしの和と差は左の幅(処理系の addr_r62 と同じ)。value_representation.md §5・R62。"""
         a = self.strip(a)
         if a[0] == "lit": return a[1].w if type(a[1]) is WInt else 0
         if a[0] == "id":
@@ -10445,8 +10448,12 @@ class Program:
             return getattr(self, "retw", {}).get(self.strip(a[1][0])[1], 0)          # 幅つきの番地を返す関数の呼び(`slot k`)は、その幅
         if a[0] == "bin" and a[1] in ("+", "-"):
             wl, wr = self.width_expr(a[2], f), self.width_expr(a[3], f)
-            if a[1] == "+": return wl if wl and not wr else wr if wr and not wl else 0
-            return wl if wl and not wr else 0
+            return wl or (wr if a[1] == "+" else 0)
+        if a[0] == "bin" and a[1] in ("*", "<<", "&&", "||", ";;", "#"): return self.width_expr(a[2], f)
+        if a[0] == "bin" and a[1] == "&": return self.width_expr(a[3], f)
+        if a[0] == "bin" and a[1] == "|":
+            wl, wr = self.width_expr(a[2], f), self.width_expr(a[3], f)
+            return wl if wl == wr or self.strip(a[2])[0] in ("id", "lit") else 0
         return 0
 
     def solve_widths(self):
@@ -17684,6 +17691,131 @@ def lower_opdef(nodes):
         out.append(walk(n, ovr) if is_fn else walk(n, act_now, frozenset(act_now)))
     return out + vdefs
 
+def split_widths(nodes):
+    """同じ仮引数に、幅の違う番地(`0x…` の 8 byte と `4x…` の 4 byte など)が来る関数は、来る幅の組ごとに写しを作る(`rd$w4`)。
+    幅は番地の型の一部(value_representation.md §5.10)で、読み書きの命令は 1 つの幅に決まるので、分けないと片方を違う幅で読む。
+    幅を言っていない番地と、メモリから読んだ番地(生まれが見えない。R62)は語幅で、同じ組に数える"""
+    defs = {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[1], str): defs.setdefault(n[1], n)
+    def wl_(x): return isinstance(x, (tuple, list)) and (isinstance(x, tuple) and x[:1] == ("lit",) and type(x[1]).__name__ == "WInt" and x[1].w in (1, 2, 4) or any(wl_(y) for y in x))
+    if not wl_(nodes): return nodes
+    fns = {k: n[2] for k, n in defs.items() if isinstance(n[2], tuple) and n[2][:1] == ("lam",) and isinstance(n[2][1], list)}
+    def st(x):
+        while isinstance(x, tuple) and x[:1] == ("block",) and isinstance(x[1], tuple): x = x[1]
+        return x
+    def pn(f): return [q[1] if q[0] == "name" else None for q in fns[f][1]]
+    def bound(ps):
+        o = set()
+        for q in ps:
+            if q[0] == "name": o.add(q[1])
+            elif q[0] == "destr": o |= {x for x in list(q[1]) + [q[2]] + (list(q[4]) if len(q) > 4 else []) if isinstance(x, str)}
+        return o
+    def call(x):                                             # 口の数の合う呼び
+        if x[:1] == ("seq",) and isinstance(x[1], list) and x[1]:
+            h = st(x[1][0])
+            if h[:1] == ("id",) and h[1] in fns and len(x[1]) - 1 == len(fns[h[1]][1]): return h[1]
+        return None
+    # 幅の要る所: `@x`・`x # v` の番地 x に届く仮引数 M と、返値が番地に使われる関数 R
+    M, R = set(), set()
+    def mark(x, f, hid):
+        x = st(x)
+        if not isinstance(x, tuple) or not x: return
+        k = x[0]
+        if k == "id":
+            if f and x[1] not in hid and x[1] in pn(f): M.add((f, pn(f).index(x[1])))
+        elif k == "cases":
+            for _, v in x[1]: mark(v, f, hid)
+        elif k == "bin" and x[1] in ("+", "-", "|", "*", "<<", "&&", "||", ";;"): mark(x[2], f, hid); mark(x[3], f, hid) if x[1] in ("+", "|") else None
+        elif k == "bin" and x[1] in ("#", "&"): mark(x[2] if x[1] == "#" else x[3], f, hid)
+        elif k == "seq":
+            g = call(x)
+            if g and g not in hid: R.add(g)
+    def scan(x, f, hid):
+        if isinstance(x, list):
+            for y in x: scan(y, f, hid)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): hid = hid | bound(x[1])
+        if x[0] == "input" and len(x) == 2: mark(x[1], f, hid)
+        elif x[:2] == ("bin", "#"): mark(x[2], f, hid)
+        elif x[0] == "seq":
+            g = call(x)
+            if g and g not in hid:
+                for i, a in enumerate(x[1][1:]):
+                    if (g, i) in M: mark(a, f, hid)
+        for y in x: scan(y, f, hid) if isinstance(y, (tuple, list)) else None
+    while True:
+        s0 = len(M) + len(R)
+        for n in nodes:
+            f = n[1] if n[0] == "def" and n[1] in fns and defs[n[1]] is n else None
+            if f: scan(fns[f][2], f, frozenset()); mark(fns[f][2], f, frozenset()) if f in R else None
+            else: scan(n, None, frozenset())
+        if len(M) + len(R) == s0: break
+    if not M: return nodes
+    ret, insts = {}, {}                                        # (関数, 幅の組) → 返値の幅 / 関数 → 幅の組の並び(見つけた順)
+    def width(x, env, busy=()):
+        x = st(x)
+        if not isinstance(x, tuple) or not x: return 0
+        k = x[0]
+        if k == "lit": return x[1].w if type(x[1]).__name__ == "WInt" and x[1].w in (1, 2, 4) else 0
+        if k == "id":
+            if x[1] in env: return env[x[1]]
+            return width(defs[x[1]][2], {}, busy + (x[1],)) if x[1] in defs and x[1] not in fns and x[1] not in busy else 0
+        if k == "cases":
+            ws = {width(v, env, busy) for _, v in x[1] if st(v) != ("id", "__") and not (st(v)[:1] == ("lit",) and len(st(v)) == 2)}
+            if len(ws) > 1: raise AsmError("番地の幅が実行時に決まる形(`a | b`・枝の値で、幅の違う番地のどちらか)はまだ出せません。どちらも同じ幅で書きます(value_representation.md §5.10)")
+            return ws.pop() if ws else 0
+        if k == "bin" and x[1] in ("+", "-", "*", "<<", "&&", "||", ";;", "#"): return width(x[2], env, busy) or (width(x[3], env, busy) if x[1] == "+" else 0)
+        if k == "bin" and x[1] == "&": return width(x[3], env, busy)
+        if k == "bin" and x[1] == "|":
+            a, b = width(x[2], env, busy), width(x[3], env, busy); l = st(x[2])
+            if a != b and not (l[:1] in (("id",), ("lit",)) and l != ("id", "__")): raise AsmError("番地の幅が実行時に決まる形(`a | b`・枝の値で、幅の違う番地のどちらか)はまだ出せません。どちらも同じ幅で書きます(value_representation.md §5.10)")      # 名前と字面は `!_` でない(`!_` の実引数では走らない)ので、左
+            return a
+        if k == "seq":
+            g = call(x)
+            return ret.get((g, sig(g, x, env)), 0) if g and g not in env else 0
+        return 0
+    def sig(g, x, env): return tuple(width(a, env) if (g, i) in M else 0 for i, a in enumerate(x[1][1:]))
+    def envof(f, s): return {q: w for q, w in zip(pn(f), s) if q} | {q: 0 for q in bound(fns[f][1]) if q not in pn(f)}
+    found = []
+    def need(g, s):
+        if s not in insts.setdefault(g, []): insts[g].append(s); found.append(1)
+    def names(g, s):
+        ss = insts[g]; first = (0,) * len(s) if (0,) * len(s) in ss else ss[0]
+        return g if s == first else "%s$w%s" % (g, "".join(map(str, s)))
+    def walk(x, env, put):
+        """put が偽なら要る組を集め、真なら呼びの頭を書き換えた木を返す"""
+        if isinstance(x, list): return [walk(y, env, put) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): env = dict(env, **{q: 0 for q in bound(x[1])})
+        if x[0] == "seq":
+            g = call(x)
+            if g and g not in env:
+                s = sig(g, x, env); need(g, s)
+                return ("seq", [("id", names(g, s)) if put else x[1][0]] + [walk(a, env, put) for a in x[1][1:]]) + tuple(x[2:])
+        if x[0] == "id" and len(x) == 2 and x[1] in fns and x[1] not in env: need(x[1], (0,) * len(fns[x[1]][1])); return x      # 値として使う関数・口の数の合わない呼び
+        return tuple(walk(y, env, put) if isinstance(y, (tuple, list)) else y for y in x)
+    for _ in range(64):
+        found.clear(); old = dict(ret)
+        for n in nodes:
+            if not (n[0] == "def" and n[1] in fns and defs[n[1]] is n): walk(n, {}, False)
+        for g in list(insts):
+            for s in list(insts[g]):
+                e = envof(g, s); walk(fns[g][1], e, False); walk(fns[g][2], e, False); ret[(g, s)] = width(fns[g][2], e) if g in R else 0
+        if not found and ret == old: break
+        if sum(map(len, insts.values())) > 4000: raise AsmError("番地の幅の組が多すぎる関数はまだ出せません")
+    else: raise AsmError("番地の幅が決まりません(幅の違う番地を渡し合う関数)")
+    if all(len(s) < 2 for s in insts.values()): return nodes
+    out = []
+    for n in nodes:
+        if not (n[0] == "def" and n[1] in fns and defs[n[1]] is n): out.append(walk(n, {}, True)); continue
+        if n[1] not in insts: out.append(n); continue
+        for s in insts[n[1]]:
+            e = envof(n[1], s); lam = n[2]
+            out.append(("def", names(n[1], s), ("lam", walk(lam[1], e, True), walk(lam[2], e, True)) + tuple(lam[3:])) + tuple(n[3:]))
+    return out
+
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
     cnt = {}
@@ -19395,6 +19527,7 @@ def main_(argv):
         if any(n[0] == "importspread" for n in nodes_):
             nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
             nodes_ = rename_shadowing_params(nodes_)          # 取り込んだ定義と合わせて、もう一度見る。利用者の関数 `d` と std.sn の仮引数 `d`、利用者の仮引数 `max` と std.sn の関数 `max` が、後の段(名前だけで関数か値かを決める)で取り違わないように
+        nodes_ = split_widths(nodes_)                         # 幅の違う番地を受ける関数を、幅ごとに分ける
         if (real_dev or real_db): nodes_ = uart_reads(nodes_)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None
         except Exception: lay_ = None
