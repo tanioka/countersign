@@ -9,6 +9,7 @@
 | 何でも | `bash ci_dt.sh cases2`(組の名前は `tests/cases*.txt`)。前の結果と違えば、差を出す |
 | 枝の並びを扱う所、範囲の推論 | `python3 test_range_check.py` |
 | インタープリタの速い道 | `python3 test_fast_paths.py`、`python3 test_strict_fast.py` |
+| 書き込みのある式・呼びを扱う所 | `python3 test_memory.py`(`個数 種` で増やせる) |
 | 命令列の最適化 | `python3 test_opt.py`、`python3 test_peep.py`、`python3 test_share.py` |
 | 証明器 | `python3 test_prove.py` |
 | 並列・投機 | `python3 test_asm_par.py`(10 分ほど)、`python3 test_asm_spec.py`(4 分ほど) |

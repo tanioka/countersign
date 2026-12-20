@@ -2200,7 +2200,20 @@ class FnGen:
         UL = dl == "U"; RU = dl == "I" and dr == "U"
         if RU and op == "^": raise AsmError("Int の冪で指数が UInt(`n ^ 0r…`)の形はまだ出せません")
         al, ar = self.prog.raw_res(op, self.prog.adom(l, self.name, True), self.prog.adom(r, self.name, True))      # 読んだ語は相手が型を決める
-        if "A" in (al, ar) or "M" in (al, ar):
+        ma_ = self.__dict__.get("_noaddr")                    # 番地の側が `!_` かを調べた後: "num" = `!_` だった、"addr" = 番地だった
+        a0_, a1_ = self.prog.adom(l, self.name, True), self.prog.adom(r, self.name, True)
+        if op != ";" and ma_ is None and (a0_ == "A") != (a1_ == "A") and "M" not in (al, ar) and self.mu(l if a0_ == "A" else r):
+            # 番地を返す呼びも、値の足りない呼びになれば答えは `!_`。その時は番地ではないので混ぜにも吸収にもならず、`!_` は消えて相手が残る(V3)
+            li_, ld_ = self.prog.label(), self.prog.label(); opf_ = self.__dict__.get("_opf")
+            self.niche(); self.emit("cmp %s, x13" % ("x9" if a0_ == "A" else "x10")); self.emit("b.eq %s" % li_, "番地の側が `!_`: 数だけの計算として読む")
+            try:
+                self._noaddr = "addr"; self.bin_tail(op, l, r); self.emit("b %s" % ld_)
+                self.lines.append("%s:" % li_)
+                if opf_ is not None: self._opf = opf_
+                self._noaddr = "num"; self.bin_tail(op, l, r)
+            finally: self._noaddr = None
+            self.lines.append("%s:" % ld_); return
+        if ("A" in (al, ar) or "M" in (al, ar)) and ma_ != "num":
             if op != ";" and self.addr_tail(op, l, r, al, ar): return
         ml, mr = self.mu(l), self.mu(r)
         lf, rf = self.__dict__.pop("_opf", (False, False))      # 左の印 x16・右の印 x17 を預かっているか(対の印)
@@ -16904,6 +16917,34 @@ def _ids_of(x, acc=None):
         for z in x: _ids_of(z, acc)
     return acc
 
+def acts_keeper(nodes):
+    """答えが `!_` と分かって呼びを捨てる時も、ほかの実引数は読まれる。書き込みや番地の読みの跡を残す物だけを、書いた順に残す式を作る関数を返す"""
+    defs = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam": defs[d[1]] = d[2][2]
+    quiet = {}                                                # 関数 → 本体が跡(書き込み・番地の読み)を残すか
+    def marks(x):                                             # 書き込みか、装置の帯の番地の字面があるか
+        if isinstance(x, list): return any(marks(y) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return len(x) > 2 and x[2] == "Address" and isinstance(x[1], int) and 0x9000000 <= x[1] < 0xA000000
+        return x[:2] == ("bin", "#") or any(marks(y) for y in x[1:] if isinstance(y, (tuple, list)))
+    any_ = marks(list(nodes))                                 # どこにも無ければ、`@` の読みも `@f x` の呼びも跡を残さない
+    def acts(x):
+        if isinstance(x, list): return any(acts(y) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "id" and len(x) == 2:
+            if x[1] not in defs: return False
+            if x[1] not in quiet: quiet[x[1]] = False; quiet[x[1]] = acts(defs[x[1]])
+            return quiet[x[1]]
+        if x[0] == "lit": return False
+        if x[0] == "bin" and x[1] == "#" or x[0] == "input" and any_: return True
+        return any(acts(y) for y in x[1:] if isinstance(y, (tuple, list)))
+    def keep(args, r):
+        for a in reversed(args):
+            if acts(a): r = ("bin", "&", ("block", ("bin", "|", a, ("lit", 0))), ("block", r))
+        return r
+    return keep
 def unit_arg_ret_fold(nodes):
     """関数の返す所の呼びで、実引数に字面から `!_` と分かる物(畳んだ `__`)があれば、その呼びは `!_`。`!_` の実引数は消え(V3)、
     口の残った関数が返る所に残るので、本体が返す裸の関数は `!_`(alpha1 R125)。返す所(枝の値・本体そのもの)だけを直す。直す所が無ければ None"""
@@ -16915,13 +16956,14 @@ def unit_arg_ret_fold(nodes):
     def unb(y):
         while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) >= 3 and y[2] in ("spid", "folded"))): y = y[1]
         return y
+    keep_acts = acts_keeper(nodes)
     def ret(v):
         u = unb(v)
         if isinstance(u, tuple) and u and u[0] == "cases" and isinstance(u[1], list):
             return ("cases", [(c, ret(x)) for c, x in u[1]]) + tuple(u[2:])
         if isinstance(u, tuple) and u and u[0] == "seq" and isinstance(u[1], list) and u[1] and unb(u[1][0])[:1] == ("id",) and unb(u[1][0])[1] in fns \
                 and len(u[1]) - 1 == ar_.get(unb(u[1][0])[1], -1) and any(unb(a) == ("id", "__") or (isinstance(unb(a), tuple) and unb(a)[:2] == ("bin", "'") and len(unb(a)) == 4 and unb(unb(a)[3]) == ("id", "__")) for a in u[1][1:]):      # 鍵が `!_` の引き(`fs ' [1 ~]` の区間の鍵、R26)も `!_`
-            changed[0] = True; return ("id", "__")
+            changed[0] = True; return keep_acts(u[1][1:], ("id", "__"))
         return v
     out = []
     for nd in nodes:
@@ -19023,8 +19065,11 @@ def strict_lower(nodes, comp_only=False):
             return isinstance(h, tuple) and h and h[0] == "id" and h[1] in arity and h[1] not in ps and 0 < len(v[1]) - 1 < arity[h[1]] \
                 and not any(isinstance(unb(a), tuple) and unb(a)[:2] == ("post", "~") for a in v[1][1:]) and all(sc_(a) for a in v[1][1:])      # 撒き(印の付いた括り `(t~)` も)は口を幾つも埋めうる
         return False
+    keep_acts = acts_keeper(nodes)
     def r125(b, ps):
-        if bare_fn(b, ps): return UNIT_NODE                   # 本体の返す所に残った裸の関数は `!_`(R125。最後でない枝なら次の枝へ、R128)
+        if bare_fn(b, ps):
+            u = unb(b)
+            return keep_acts(u[1][1:], UNIT_NODE) if isinstance(u, tuple) and u and u[0] == "seq" else UNIT_NODE                   # 本体の返す所に残った裸の関数は `!_`(R125。最後でない枝なら次の枝へ、R128)
         u = b
         while isinstance(u, tuple) and u and u[0] == "block": u = u[1]
         if isinstance(u, tuple) and u and u[0] == "cases":
