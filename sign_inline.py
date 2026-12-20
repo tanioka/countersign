@@ -233,6 +233,7 @@ class Specializer:
         name = F + "".join("$" + G for _, G, _ in spec)
         while name in self.top: name += "$"
         self.made[key] = name; self.top.add(name)
+        SPEC_FROM[name] = (F, drop, ncap)
         capnames = ["cap$%d" % m for m in range(ncap)]
         refs = [(j, ("fnref", G, [None] * c)) for j, G, c in spec]
         body = self.bind(F, refs, capnames)
@@ -379,6 +380,7 @@ def hole_apply(nodes):
     return out if changed[0] else nodes
 
 
+SPEC_FROM = {}      # 実体の名前 → (元の関数, 無くなった口の番号の集合, 前に足した口の数)。口の番号で持つ記録(前から取る口)を引き継ぐ
 def specialize(nodes):
     """関数を渡す呼び出しを実体へ付け替えた木を返す。対象が無ければ、渡された並びをそのまま返す。"""
     nodes = hole_apply(nodes)

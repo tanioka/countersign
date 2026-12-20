@@ -1,0 +1,33 @@
+`regress7.sn - changes of 2026-12-21 (passing functions by address), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+sq : x ? x * x
+add : a b ? a + b
+pos : x ? x > 2
+
+`map, filter and fold written by hand: the function comes as an address, the rest is taken by [h ~t]`
+mp : f [h ~t] ? (@f h) (mp f t)~
+fl : f [h ~t] ? ((@f h) & h) (fl f t)~
+fo : f a [h ~t] ?
+	||t|| = 0 : @f a h
+	fo f (@f a h) t
+
+println_int_list (mp $sq 1 2 3)
+println_int_list (fl $pos 1 2 3 4)
+println_int (fo $add 0 1 2 3)
+
+`a function taken from std.sn, passed by address`
+ap : f x ? @f x
+println_int (ap $abs (-3))
+println_int_list (mp $abs (-1) 2 (-3))
+
+`mapping over everything that was received`
+f : [~l] ? [sq,] l~
+k : [~l] ? [* 2,] l~
+println_int_list (f 1 2 3)
+println_int_list (k 4 5)
+
+`the items of a list are evaluated in the order they are written`
+say : x ? seq2 (print_int x) (x + 1)
+l2 : x ? (say 1) x x
+println_int_list ((say 7) (l2 5)~ (say 8))
