@@ -3,11 +3,17 @@
   今     : 既定のまま
   検査残し: --no-range(溢れないと分かる計算でも、溢れの検査を残す。2026-12-20 より前に近い)
   最適化無: --no-opt(命令列の最適化を全部切る)
-周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。"""
+周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。
+並列の比べ(sh run.sh par)は、直列・--par=2・--par=4・--par=4 --par-spec・--par=4 --par-light=0。
+使い方: python3 speed.py [par] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
 import os, statistics, subprocess, sys, time
-HERE = os.path.dirname(os.path.abspath(__file__)); RUN = sys.argv[2:] if len(sys.argv) > 2 else []; N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR else sys.argv[1:]
+RUN = ARGS[1:]; N = int(ARGS[0]) if ARGS else 5
 WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524"}
 KIND = [("今", ""), ("検査残し", "_norange"), ("最適化無", "_noopt")]
+if PAR:                       # 並列の比べ(sh run.sh par): スレッドの数、投機、軽さの判定を切った時
+    WANT = {"fib": "14930352", "pick": "3524578\n5702887"}
+    KIND = [("直列", ""), ("2本", "_par2"), ("4本", "_par4"), ("4本+投機", "_spec4"), ("4本・軽さ見ず", "_light0")]
 def state():
     o = []
     for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):

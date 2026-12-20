@@ -51,7 +51,7 @@ def fail_flags(cpu):
 PAIRS = ((None, None), (1, 11), (2, 29), (3, 7), (4, 3), (5, 101))
 def matrix(name, src, want=None, trap=False):
     """直列(--par 無し)を基準に、--par-spec の全部の順番で 答え・止まり方 が同じ。"""
-    base, _, _ = run(src, None, False); out_ = lambda c: c.out.replace(sign_asm.IOVF_MSG, b"")          # 溢れの知らせ(stderr)は比べない: 捨てた投機が溢れても出る
+    base, _, _ = run(src, None, False); out_ = lambda c: (c.out.replace(sign_asm.IOVF_MSG, b""), c.out.count(sign_asm.IOVF_MSG))          # 答えと、溢れの知らせの数(捨てた投機の溢れは知らせない)
     ref = (out_(base), base.stat == "Trap", base.r.get("x16") if base.stat == "Trap" else 0)
     ok = True; flags = 0
     for sd, ev in PAIRS:
@@ -59,7 +59,7 @@ def matrix(name, src, want=None, trap=False):
         r = (out_(cpu), cpu.stat == "Trap", cpu.r.get("x16") if cpu.stat == "Trap" else 0)
         flags += sum(fail_flags(cpu))
         if r != ref: ok = False; print("   NG", name, sd, ev, r, ref, cpu.stat)
-    if want is not None and ref[0] != want: ok = False; print("   基準が違う", ref, want)
+    if want is not None and ref[0][0] != want: ok = False; print("   基準が違う", ref, want)
     if trap and not ref[1]: ok = False; print("   止まるはずが止まらない")
     check("%s: 直列と同じ(答え・止まり方。順番 %d 通り)" % (name, len(PAIRS)), ok, True)
     return flags
@@ -111,7 +111,7 @@ check("--par-spec 無しでは投機のコードが出ない", "_sign_spec_alloc
 
 matrix("右が仮引数の算術の実引数で再帰関数を呼ぶ関数(slow n)", FIB + "h : n ? (cnt 40) = 0 | (slow (n + 1))\nh 9\n", b"%d\n" % (55 - 10))
 matrix("枝の値が slow n", FIB + "h : n ?\n\t(cnt 40) = 0 : slow n\n\t(slow (n - 1))\nh 10\n", b"%d\n" % (34 - 9))
-# n + 1 は溢れで `!_` になりうる。今の規則の読みでは投機に入れるが、答えは直列と同じ(捨てた側の溢れの知らせが余分に出ることはある。README「既知の違い」)
+# n + 1 は溢れで `!_` になりうる。今の規則の読みでは投機に入れるが、答えも溢れの知らせも直列と同じ(捨てた側の溢れは知らせない)
 matrix("溢れて `!_` になる実引数: 右を使う", FIB + "h : n ? (cnt 40) = 0 | (slow (n + 1))\nh 9223372036854775807\n", b"__\n")
 matrix("溢れて `!_` になる実引数: 右を捨てる", FIB + "h : n ? (cnt 40) = 40 | (slow (n + 1))\nh 9223372036854775807\n", b"40\n")
 check("slow を使う所に投機のコードが出ている(引数が溢れない)", has_spec(FIB + "h : n ? (cnt 40) = 0 | (slow n)\nh 9\n"), True)

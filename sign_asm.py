@@ -17581,6 +17581,8 @@ DVS_EFF = [False]                                    # 既定のモードの源�
 IOVF_MSG = "知らせ: int-overflow: Int(64 bit)が溢れたので、その答えは !_ です(V5・V11。--asm のコードは、溢れた式と行を持ちません)\n".encode("utf-8")
 def add_iovf(text, target):
     """--strict: 溢れた印のセルを足し、linux なら終わる前に印を見て information を stderr へ 1 行出す(V11)。bare は印だけ"""
+    if "\n_sign_spec_rollback:" in text:                    # --par-spec: 投機の仕事の中で溢れたら、印を立てずに失敗へ巻き戻す。答えを使う時だけ親が計算し直し、そこで印が立つ(捨てた計算の溢れは知らせない)
+        text = re.sub(r"(?m)^\tstr (x\d+), \[x\d+, :lo12:_sign_iovf\].*$", lambda m: "\tmrs {0}, tpidr_el0\n\tldr {0}, [{0}, #16]\n\tcbz {0}, 6f\n\tmov x16, {0}  // 巻き戻しの約束: x16 = 入れ物\n\tb _sign_spec_rollback\n6:\n\tmov {0}, #1\n{1}".format(m.group(1), m.group(0)), text)
     text = text.rstrip("\n") + "\n\t.section .bss\n\t.balign 8\n_sign_iovf:\n\t.skip 8\n\t.text\n"
     if target != "linux": return text
     chk = ["\tadrp x9, _sign_iovf", "\tldr x9, [x9, :lo12:_sign_iovf]", "\tcbz x9, 7f",
