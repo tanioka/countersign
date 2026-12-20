@@ -13,6 +13,7 @@
 | 命令列の最適化 | `python3 test_opt.py`、`python3 test_peep.py`、`python3 test_share.py` |
 | 割り算と余り | `python3 test_div_pow2.py` |
 | 写像 `[f,]`・撒く実引数 | `python3 test_map_fn.py` |
+| 関数の番地を渡す写像・畳み込み、残りを受ける口 | `python3 test_higher_order.py` |
 | 番地の幅 | `python3 test_widths.py` |
 | 証明器 | `python3 test_prove.py` |
 | 並列・投機 | `python3 test_asm_par.py`(10 分ほど)、`python3 test_asm_spec.py`(4 分ほど) |

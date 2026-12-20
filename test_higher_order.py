@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""test_higher_order.py — 関数の番地を渡す形(写像・畳み込み・取り込んだ関数の番地)、残りを受ける口 `[h ~t]` へ並べて渡す実引数、並びの項を評価する順。
+インタープリタ(--check-int)の出力と機械語の出力が、書いた答えと同じか。asm=None の形は断ってよい(違う答えは出さない)。
+使い方: python3 test_higher_order.py"""
+import os, re, shutil, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); D = tempfile.mkdtemp(); bad = 0
+shutil.copy(os.path.join(HERE, "std.sn"), D); open(os.path.join(D, "option.ms"), "w").write("layer : 1\n")
+def sh(*a): return subprocess.run([sys.executable, *a], cwd=D, capture_output=True, text=True, input="", timeout=300)
+HEAD = "`std.sn`@~\nsq : x ? x * x\npos : x ? x > 2\nadd : a b ? a + b\nsay : x ? seq2 (print_int x) (x + 1)\nl2 : x ? (say 1) x x\nsc : x ? seq2 (print_int x) `ab`\nbs : x ? `a` (seq2 (print_int x) x) `b`\n\n"
+def check(src, want, asm=True):
+    global bad
+    open(os.path.join(D, "t.sn"), "w").write(HEAD + src); why = []
+    p = sh(os.path.join(HERE, "sign.py"), "--check-int", "t.sn")
+    if want is not None and p.stdout != want: why.append(("処理系", p.stdout, p.stderr[-200:]))
+    want = p.stdout if want is None else want
+    c = sh(os.path.join(HERE, "sign.py"), "--asm", "--no-lint", "t.sn")
+    if c.returncode == 0:
+        open(os.path.join(D, "t.s"), "w").write(c.stdout); m = re.search(r"end=ret .*?out=(b'.*?'|b\".*?\") devw", sh(os.path.join(HERE, "a64emu.py"), "t.s", "/dev/null", "5000000").stdout)
+        if not m or eval(m.group(1)).decode() != want: why.append(("機械語", m and m.group(1), want))
+    elif asm: why.append(("断り", c.stderr[-250:]))
+    print(("ok  " if not why else "NG  ") + " / ".join(src.strip().split("\n")[-2:]), why or ""); bad += bool(why)
+L = lambda e: "println_int_list (%s)\n" % e
+MP = "mp : f [h ~t] ? (@f h) (mp f t)~\n"
+# 関数を受け取る写像・選び出し・畳み込み(前は、後ろの実引数を受け取らずに答えの後ろへ積んでいた)
+check(MP + L("mp $sq 1 2 3") + L("mp $sq (4 5)") + "xs : 6 7\n" + L("mp $sq xs"), "[1 4 9]\n[16 25]\n[36 49]\n")
+check(MP + "inc : x ? x + 1\n" + L("mp $inc (mp $sq 1 2 3)") + L("(mp $sq 1 2 3) 7"), "[2 5 10]\n[1 4 9 7]\n")
+check("fl : f [h ~t] ? ((@f h) & h) (fl f t)~\n" + L("fl $pos 1 2 3 4"), "[3 4]\n")
+check("fo : f a [h ~t] ?\n\t||t|| = 0 : @f a h\n\tfo f (@f a h) t\n\nprintln_int (fo $add 0 1 2 3)\n", "6\n")
+check("sm : f [h ~t] ?\n\t||t|| = 0 : @f h\n\t(@f h) + (sm f t)\n\nprintln_int (sm $sq 1 2 3)\n", "14\n")
+check("g : f [~l] ? (@f (l ' 0)) ||l||\n" + L("g $sq 4 5 6"), "[16 3]\n"); check("g : a [h ~t] ? (h + a) (g a t)~\n" + L("g 5 1 2 3") + L("g 5 1 2"), "[6 7 8]\n[6 7]\n")
+check("g : [h ~t] ? (h + 1) (g t)~\n" + L("g 1 2 3") + L("g 1 2"), "[2 3 4]\n[2 3]\n"); check("f : [~l] ? [sq,] l~\nh : [~l] ? [+] ([sq,] l~)~\nk : [~l] ? [* 2,] l~\n" + L("f 1 2 3") + "println_int (h 1 2 3)\n" + L("k 1 2 3"), "[1 4 9]\n14\n[2 4 6]\n")
+check("f : [x ~l] ? [sq,] l~\n" + L("f 1 2 3"), "[4 9]\n"); check("g : f a ? @f a\n" + L("g $sq 4 5 6"), "[16 5 6]\n"); check("g : f a b ? @f (a + b)\n" + L("g $sq 4 5 6"), "[81 6]\n")
+# 前の口に字面の器が来る呼びは、器を先に繋いで前から取る(後ろをまとめない)
+check("0x10000 # 4\nf : x [b ~bs] ? bs\n" + L("f [(@0x10000) 2] [3 4] 5"), "[3 4 5]\n"); check("pair : [a ~as] [b ~bs] ? a + b\nprintln_int (pair [2 3] [1 2] 7)\n", "5\n")
+# 取り込んだ関数の番地
+check(MP + "ap : f x ? @f x\na2 : f x y ? @f x y\nprintln_int (ap $abs (-3))\nprintln_int (a2 $max 3 8)\n" + L("mp $abs (-1) 2 (-3)") + L("[1 ~ 3] $even"), "3\n8\n[1 2 3]\n[0 1 0]\n")
+check("p : $abs\nprintln_int (@p (-3))\n", "3\n"); check("g : abs ? abs + 1\nprintln_int (g 4)\n", "5\n")
+# 器を途中の口へそのまま渡す(前から 1 つずつ取られる)・数の並びと番地が混ざる: 違う答えを出さない
+check("g : [h ~t] f ? (@f h) (g t f)~\n" + L("g [1 2 3] $sq"), None, None); check("g : f l i ?\n\ti >= ||l|| : 0\n\t(print_int (@f (l ' (i)))) : g f l (i + 1)\n\tg f l (i + 1)\n\nprintln_int (g $sq (~[4 5 6]) 0)\n", None, None)
+check("g : f l i ?\n\ti >= ||l|| : 0\n\t(print_int (@f (l ' (i)))) : g f (~l) (i + 1)\n\t0\n\nprintln_int (g $sq (~[4 5 6]) 0)\n", "1625360\n")
+for s in ("k : v ? v $sq\nprintln_int_list (k 1 2 3)\n", "k : [~v] ? v $sq\nprintln_int ||(k 1 2 3)||\n", "k : v ? 5 $sq\nprintln_int ||(k 1)||\n"): check(s, None, None)
+# 並びの項は、書いた順に 1 回ずつ評価する
+for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
+check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
+print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)
