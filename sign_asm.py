@@ -336,7 +336,7 @@ def expand_aliases(nodes):
     def has_keep(x):
         if isinstance(x, list): return any(has_keep(y) for y in x)
         if not isinstance(x, tuple) or not x: return False
-        if x[0] == "sec" and len(x) > 4 and x[4] and x[2] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"): return True
+        if x[0] == "sec" and len(x) > 4 and x[4] and (x[2] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^") or x[1] == "mapf"): return True
         return any(has_keep(y) for y in x if isinstance(y, (tuple, list)))
     KEEPU = has_keep(nodes)       # 算術の写像の点なしが `!_` の答えを要素に残す器がありうる: 畳む補助は `!_` の要素を飛ばす(fold_cmp・fold_args。`!_` は単位で消える)
     FIRST = ("_fold1st : xs i ?\n\t(xs ' (i)) = (xs ' (i)) : i\n\ti < (||xs|| - 1) : _fold1st xs (i + 1)\n\t__\n\n")      # `!_` でない最初の要素の添字
@@ -389,7 +389,8 @@ def expand_aliases(nodes):
         `!_` の実引数は器を組む時に消える。`[| d,]` は `!_` を捕まえるので、ここでは出さない"""
         vs = src_of(v)
         if vs is None: return None
-        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
+        if op == "call": e = "(%s h)" % vs                         # `[f,] …`: 要素ごとに f を呼ぶ
+        elif op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
             e = "(h %s %s)" % (op, vs) if kind == "right" else "(%s %s h)" % (vs, op)
         elif op in ("<", "<=", ">", ">=", "=", "!="):
             e = "((h %s %s) & h)" % (op, vs) if kind == "right" else "((%s %s h) & h)" % (vs, op)
@@ -401,7 +402,7 @@ def expand_aliases(nodes):
         nm = next((k for k, x in xsrc.items() if x[1] == key), None)
         if nm is None:
             nm = "_secm_%d" % (len(xsrc) + 1)
-            if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):     # 算術: `!_` の要素(実引数)は消え、写した答えの `!_` は残る(map_args)
+            if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "call"):     # 算術: `!_` の要素(実引数)は消え、写した答えの `!_` は残る(map_args)
                 xsrc[nm] = ("%s : [h ~t] ?\n\th = h : %s (%s t)~\n\t%s t\n" % (nm, e, nm, nm), key)
             else:
                 xsrc[nm] = ("%s : [h ~t] ? %s (%s t)~\n" % (nm, e, nm), key)
@@ -418,7 +419,7 @@ def expand_aliases(nodes):
         `!_` の実引数は消える(器を組む時に消える)。比べは選択写像で、成り立った実引数を残す。`|` は `!_` を捕まえる(`[| 0,]`)。
         実引数は書いた順に1回ずつ評価する(2回読む所は共通部分式のスロットに預ける)。相手 v は字面か名前だけ(当てるたびに読む)"""
         if not is_simple_arg(v) or not args: return None
-        if op not in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "<", "<=", ">", ">=", "=", "!=", "&", "|"): return None
+        if op not in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "<", "<=", ">", ">=", "=", "!=", "&", "|", "call"): return None
         def unitname(a):                              # 名前の定義が `!_` になりうる値(`w : 3 < 2`): 実引数が消えると写像は当てられずに残る(`[* 2,] w` は点なしのまま)
             while a[0] == "block" and len(a) == 2: a = a[1]
             if a[0] == "cmp" or (a[0] == "bin" and a[1] in ("&", "|")): return True       # 比べ・`&` の実引数(`[* 2,] (3 < 2)`)も同じ
@@ -434,15 +435,15 @@ def expand_aliases(nodes):
             if a[0] == "neg" and scal1(a[1]): return True
             if a[0] in ("bin", "cmp") and not (a[0] == "bin" and a[1] in ("'", "~", "@", "#", ",")): return "expr"
             return False
-        if len(args) == 1 and scal1(args[0]) == "expr" and op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
+        if len(args) == 1 and scal1(args[0]) == "expr" and op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "call"):
             # 計算の答え 1 つを写す: `!_` の実引数は消えて何も受けず `!_`(map_args)、そうでなければ写した答え(要素1つの器は中身と同じ、R24)
             x = args[0]; nsec[0] += 1; key = ("secmap", nsec[0])
             a1, a2 = ("block", x, "sh", key), ("block", x, "ref", key)
-            e = ("bin", op, a2, v) if kind == "right" else ("bin", op, v, a2)
+            e = ("seq", [v, a2]) if op == "call" else ("bin", op, a2, v) if kind == "right" else ("bin", op, v, a2)
             return ("block", ("bin", "&", a1, ("block", e)))
         if (len(args) < 2 and not scal1(args[0])) or any(a[0] == "post" for a in args): return spread_map(kind, op, v, args)       # 実引数1つ(器1つを写す形)・撒く実引数
         if any(a[0] == "sec" for a in args): return None
-        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and not all(is_simple_arg(x) for x in args):
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "call") and not all(is_simple_arg(x) for x in args):
             r_ = spread_map(kind, op, v, args)                # 算術の写像で実引数が字面・名前でない(実行時に `!_` になりうる): `!_` の実引数は器を組む時に消える
             if r_ is not None: return r_
         def two(x):                                   # x を2回読むなら、1回目で預けて2回目は読む
@@ -460,6 +461,7 @@ def expand_aliases(nodes):
                 e = ("bin", "|", x, v) if kind == "right" else ("bin", "|", v, x)
             elif op == "&" and kind == "right":
                 e = ("bin", "&", x, v)
+            elif op == "call": e = ("seq", [v, x])
             else:
                 if op == "&": return None
                 e = ("bin", op, x, v) if kind == "right" else ("bin", op, v, x)      # 写した答えの `!_`(0 で割る・溢れ)は器に残す(map_args)
@@ -471,6 +473,14 @@ def expand_aliases(nodes):
         return ("block", ("seq", elems), "secmap", op, any(lit_(x) for x in args))      # 5 つ目: 消えない実引数(字面)があり、必ず当てられる
     def sec_apply(sec, args):
         kind, op, opd = sec[1], sec[2], sec[3]
+        if kind == "mapf":                            # `[f,] a b …`・`[f,] xs~`(R50): 口が 1 つの、いちばん外の関数 f を要素ごとに当てる
+            f = opd
+            while isinstance(f, tuple) and (f[0] == "block" and len(f) == 2 or f[0] == "addr"): f = f[1]
+            d_ = top_defs.get(f[1]) if isinstance(f, tuple) and f[:1] == ("id",) and isinstance(f[1], str) and bound.get(f[1], 0) == 1 else None
+            l_ = d_[2] if d_ and len(d_) > 2 else None
+            if not (isinstance(l_, tuple) and l_[:1] == ("lam",) and isinstance(l_[1], list) and len(l_[1]) == 1 and l_[1][0][0] == "name" and (len(l_[1][0]) < 3 or l_[1][0][2] is None)):
+                raise AsmError("写像の点なし `[f,]` で出せるのは、いちばん外で定義した、仮引数が 1 つの関数だけです")
+            return map_apply("mapf", "call", ("id", f[1]), args)
         if kind == "fold" and opd is None and len(args) == 1:      # `[+] (a , b * 2)`: 積を畳む点なしへ撒く(因子が Int の時。器の因子なら種類の確かめが断る)
             a1 = args[0]
             while a1[0] == "block" and len(a1) == 2: a1 = a1[1]
@@ -3106,6 +3116,13 @@ class FnGen:
             y = leaves(x)
             if self.prog.kind(y, self.kinds) != "I" or self.prog.dom(y, self.name) not in ("I", None):
                 raise AsmError("写像の点なし `[%s …,]` の実引数に、Int でない物(器・文字列・UInt・番地)が来る形はまだ出せません" % op)
+        if op == "call":                              # `[f,] …`: 実引数も答えも Int
+            a_ = leaves(e[1][1]) if e[0] == "seq" else None
+            if a_ is None or self.prog.kind(a_, self.kinds) != "I" or self.prog.dom(a_, self.name) not in ("I", None) or self.prog.kind(e, self.kinds) != "I":
+                raise AsmError("写像の点なし `[f,]` で、実引数か答えが Int でない形(器・文字列・UInt・番地)はまだ出せません")
+            if not (isinstance(self.name, str) and self.name.startswith("_secm_")) and self.mu(a_):
+                raise AsmError("写像の点なし `[f,]` の実引数が実行時に `!_` になりうる形はまだ出せません(`!_` の実引数は消え、写した答えの `!_` は残ります)")
+            return
         if op not in ("<", "<=", ">", ">=", "=", "!=", "|", "&") and not (isinstance(self.name, str) and self.name.startswith("_secm_")):     # 補助 `_secm_N` は `h = h` の行で `!_` の要素を除いてある
             if any(self.mu(leaves(y)) for y in (e[2], e[3])):
                 raise AsmError("算術の写像の点なし `[%s …,]` の実引数か相手が実行時に `!_` になりうる形はまだ出せません(`!_` の実引数は消え、写した答えの `!_` は残ります)" % op)
@@ -10456,6 +10473,20 @@ class Program:
             return wl if wl == wr or self.strip(a[2])[0] in ("id", "lit") else 0
         return 0
 
+    def check_callmap(self):
+        """`[f,] …`(map_apply の "call")の要素: 実引数も答えも Int。答えが器だと、並べた器に溶けて平らになる(処理系は要素のまま持つ)"""
+        def walk(x, env, f):
+            if not isinstance(x, (tuple, list)): return
+            if isinstance(x, tuple) and x[:1] == ("block",) and len(x) > 3 and x[2] == "secelem" and x[3] == "call":
+                e = self.strip(x[1])
+                try: ks = [self.kind(e, env)] + [self.kind(self.strip(a), env) for a in e[1][1:]]
+                except AsmError: ks = [None]
+                if ks != ["I", "I"]: raise AsmError("写像の点なし `[f,]` で、実引数か答えが Int でない形(器・文字列・Float・UInt・番地)はまだ出せません")
+            for y in x: walk(y, env, f)
+        for f, b in self.live_bodies(): walk(b, dict(zip(self.fns[f], self.pkind.get(f, []))), f)
+        for n in self.nodes:
+            if n[0] != "def": walk(n, {}, None)
+
     def solve_widths(self):
         """幅つきの番地が関数の仮引数へ渡る道を辿って、仮引数の幅を決める(型 `Address(w)` が幅を運ぶ代わり。§5.10)。
         幅の違う番地が同じ仮引数に渡る形は、機械では 1 つの読み書きの命令に決まらないので断る。"""
@@ -11688,6 +11719,7 @@ class Program:
             sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
+        self.check_callmap()
         self.solve_widths()
         self.solve_slots()
         self.solve_prange(); self.range_phase = False

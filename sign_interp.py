@@ -3055,38 +3055,44 @@ def ev_tail(n, env):
             return ev_tail(items[1], env)
         if STRICT_GATES and any(m[0] == "post" and m[1] == "~" for m in items):
             if STRICT_GATES: r90_stream_gate(items, env)
+            _s = spread_vals(items, env)
+            if _s is not None: return ev_seq(_s[0], env, _s[1]) if _s[0] != list(items) or seq_special(n) else seq_tail(n, items, env, _s[1])
             _w = r84_whole(items, env)
             if _w is not None: return ev(("seq", _w), env)
             _it = empty_streams_to_marks(items, env)                  # R84: 空の流れは書いた `_` と同じ印(本体の根でも)
             if _it != list(items): return ev(("seq", _it), env)
         if seq_special(n): return ev(n, env)
         vals = [ev_head(m, env) if i == 0 else ev(m, env) for i, m in enumerate(items)]
-        if STRICT_GATES: vals = flow_scalars(items, vals)
-        f = vals[0]
-        if STRICT_GATES and type(f) is Closure and not any(m == MARK or m == HOLE for m in items): f = vals[0] = hid_tag(f, items, env)
-        if (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None
-                and len(f.args) + len(vals) - 1 == len(f.params)
-                and not _has_fn_stream(vals) and not spreads_any(f, vals[1:])):
-            if STRICT_GATES and not f.dead and any(is_unit(x) for x in vals[1:]) and not any(slot_optional(sp) for sp in f.params):
-                # R83: 値の口に来た `!_` は消えて口を使わない(`f !_` は f)。口が残った関数は返す所の裸の関数で `!_`(R125・R136)。評価した実引数は読み直さない
-                info("bare-function-return", BARE_RETURN_MSG + "(実引数が `!_` で消え、関数が口を開けたまま返る所に残りました。R83・R136)")
-                return UNIT
-            dead, got = f.dead, list(f.args)
-            for x in vals[1:]:
-                spec = f.params[len(got)]
-                optional = slot_optional(spec)
-                dead = dead or (is_unit(x) and not optional); got.append(x)
-            return UNIT if dead else TailCall(_cp(f, args=got, dead=dead))
-        if not STRICT_GATES and len(vals) == 2 and not isinstance(f, (Closure, Stream)) and not is_unit(f):           # 逆適用 `x f` の末尾も末尾呼び出し(10 万段でも溢れない)
-            g = vals[1]
-            if (isinstance(g, Closure) and g.native is None and not g.variadic and g.params is not None and not g.pf and not g.alias and not g.dead
-                    and len(g.args) + 1 == len(g.params) and not slot_optional(g.params[len(g.args)])):
-                return TailCall(_cp(g, args=list(g.args) + [f]))
-        try: return ev_seq(items, env, vals)
-        except SignError as e:
-            if getattr(e, "empty_stream", False) and not hasattr(e, "node"): e.node = n
-            raise locate(e, n)
+        return seq_tail(n, items, env, vals)
     return ev(n, env)
+
+def seq_tail(n, items, env, vals):
+    """ev_tail の並び: 値を出した後。口の数が合えば末尾呼び出しにする"""
+    if STRICT_GATES: vals = flow_scalars(items, vals)
+    f = vals[0]
+    if STRICT_GATES and type(f) is Closure and not any(m == MARK or m == HOLE for m in items): f = vals[0] = hid_tag(f, items, env)
+    if (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None
+            and len(f.args) + len(vals) - 1 == len(f.params)
+            and not _has_fn_stream(vals) and not spreads_any(f, vals[1:])):
+        if STRICT_GATES and not f.dead and any(is_unit(x) for x in vals[1:]) and not any(slot_optional(sp) for sp in f.params):
+            # R83: 値の口に来た `!_` は消えて口を使わない(`f !_` は f)。口が残った関数は返す所の裸の関数で `!_`(R125・R136)。評価した実引数は読み直さない
+            info("bare-function-return", BARE_RETURN_MSG + "(実引数が `!_` で消え、関数が口を開けたまま返る所に残りました。R83・R136)")
+            return UNIT
+        dead, got = f.dead, list(f.args)
+        for x in vals[1:]:
+            spec = f.params[len(got)]
+            optional = slot_optional(spec)
+            dead = dead or (is_unit(x) and not optional); got.append(x)
+        return UNIT if dead else TailCall(_cp(f, args=got, dead=dead))
+    if not STRICT_GATES and len(vals) == 2 and not isinstance(f, (Closure, Stream)) and not is_unit(f):           # 逆適用 `x f` の末尾も末尾呼び出し(10 万段でも溢れない)
+        g = vals[1]
+        if (isinstance(g, Closure) and g.native is None and not g.variadic and g.params is not None and not g.pf and not g.alias and not g.dead
+                and len(g.args) + 1 == len(g.params) and not slot_optional(g.params[len(g.args)])):
+            return TailCall(_cp(g, args=list(g.args) + [f]))
+    try: return ev_seq(items, env, vals)
+    except SignError as e:
+        if getattr(e, "empty_stream", False) and not hasattr(e, "node"): e.node = n
+        raise locate(e, n)
 
 NOTAIL = object()
 _TAILPFX = {}
@@ -4834,6 +4840,10 @@ def map_fn(f, args):
         raise Gate("G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せません)")
     if len(args) == 1 and isinstance(args[0], str) and not isinstance(args[0], Char): args = [Char(c) for c in args[0]]
     elif len(args) == 1 and isinstance(args[0], list): args = list(args[0])
+    if STRICT_GATES:                                            # R95: 並びの項の `!_` は消える(`[inc,] 1 w 3` は `[2, 4]`。map_args と同じ)。何も残らなければ何も受けていない関数
+        args = [x for x in args if not is_unit(x)]
+        if not args:
+            warn("leftover-lambda", LEFTOVER_MSG + "(写像の点なしが `!_` だけを受け、何も受けていません。R95)"); return UNIT
     out = []
     for x in args:
         if is_unit(x): return UNIT
@@ -5714,6 +5724,32 @@ def empty_streams_to_marks(items, env):
         except SignError: continue
         if empty_value(v) or (is_unit(v) and x[0] in ("block", "id") and not isinstance(v, (int, str))): out[i] = MARK
     return out
+def spread_vals(items, env):
+    """撒く実引数 `x~` に、2 度評価すると跡の残りうる式(呼びなど)がある並び: 項を書いた順に 1 回ずつ評価し、空の流れを `_` の印に替えて
+    (並び, 値の並び) を返す(r84_whole・empty_streams_to_marks と同じ読み)。そういう実引数が無ければ None(今までどおり、調べてから評価する)"""
+    def cand(m):
+        if not (m[0] == "post" and m[1] == "~"): return None
+        x = m[2]
+        while x[0] in ("block", "seq") and isinstance(x[1], list) and len(x[1]) == 1 and isinstance(x[1][0], tuple): x = x[1][0]
+        return x if x != MARK and x[0] in ("block", "prod") and not pure_node(x) else None
+    if not any(cand(m) is not None for m in items): return None
+    out, vals = list(items), [None] * len(items)
+    for i, m in enumerate(items):
+        if m == MARK or m == HOLE: continue
+        x = cand(m)
+        if x is None:
+            if m[0] == "post" and m[1] == "~" and empty_streams_to_marks([m], env)[0] == MARK: out[i] = MARK
+            else: vals[i] = ev_head(m, env)
+            continue
+        v = ev(m[2], env)
+        if empty_value(v) or (is_unit(v) and x[0] == "block" and not isinstance(v, (int, str))): out[i] = MARK; continue
+        if v is ID: strict_gate("G7: 恒等射に後置の `~` は付けられません(中身に関数の見える器を撒く形。`inc _~`・`i~`。R138・§5 Q20)", m)
+        vals[i] = expand(v)
+    if len(items) >= 2 and out[1] == MARK and items[1] != MARK and all(m == MARK or m[0] in ("id", "block") for m in items[2:]):      # R84(r84_whole)
+        f = vals[0]
+        if all(m == MARK or isinstance(v, Closure) for m, v in zip(out[2:], vals[2:])) and isinstance(f, Closure) and f.native is None and not f.variadic \
+                and f.params is not None and len(f.params) == len(f.args) + 1 and f.params[-1][0] == "destr": out[1] = ("lit", []); vals[1] = []
+    return out, vals
 def ev_head(m, env):                              # R107: 並びの頭は、既定値の部分適用のまま受ける
     if not STRICT_GATES or m[0] not in ("block", "id"): return ev(m, env)
     _k = KEEP[0]; KEEP[0] = m
@@ -5858,8 +5894,10 @@ def _ev_seq(items, env, pre=None):
             pass                                                       # R126: G6 は廃止。先の分からない `@x` は種類の未知な項(R120)として値の段が畳む
     if STRICT_GATES and pre is None and any(m[0] == "post" and m[1] == "~" for m in items):
         r90_stream_gate(items, env)
-        _w = r84_whole(items, env)
-        items = _w if _w is not None else empty_streams_to_marks(items, env)               # R83・R84: 長さ 0 の流れ(`[]~`・`e0~`・`_~`)は書いた `_` と同じ印
+        _s = spread_vals(items, env); _w = None
+        if _s is not None: items, pre = _s
+        else: _w = r84_whole(items, env)
+        if _s is None: items = _w if _w is not None else empty_streams_to_marks(items, env)               # R83・R84: 長さ 0 の流れ(`[]~`・`e0~`・`_~`)は書いた `_` と同じ印
     marks = []; holes = []
     for i, m in enumerate(items):
         if m == MARK: marks.append(i)

@@ -58,7 +58,7 @@ sp57: strict=-2           default=-2           sasm=ASMERR t.sn: 出せません
 sp58: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
 sp59: strict=[6, 1, 2, 3] default=[6, 1, 2, 3] sasm=[6, 1, 2, 3]  
 sp60: strict=7            default=7            sasm=7             
-sp61: strict=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま default=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   (両方断る)
+sp61: strict=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま default=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま sasm=ASMERR t.sn: 出せません: 写像の点なし `[f,]` で出せるのは、いちばん外で定義した、仮引数が 1 つの関数だけです  (両方断る)
 sp62: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec) [関数 mkarg1 の中]   <<<
 sp63: strict=1            default=1            sasm=1             
 sp64: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        

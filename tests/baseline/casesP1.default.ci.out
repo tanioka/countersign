@@ -1906,7 +1906,7 @@ pz06: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]
 pz07: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]        
 pz08: strict=8            default=8            sasm=8             
 pz09: strict=8            default=8            sasm=8             
-pz10: strict=[6, 4]       default=[6, 4]       sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+pz10: strict=[6, 4]       default=[6, 4]       sasm=[6, 4]
 pz11: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(lift)   <<<
 pz12: strict=-10          default=-10          sasm=-10           
 pz13: strict=8            default=8            sasm=8             
