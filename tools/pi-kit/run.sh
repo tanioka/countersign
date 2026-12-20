@@ -3,6 +3,7 @@
 # Raspberry Pi(64 ビットの Raspberry Pi OS)で走らせ、インタープリタの出力と比べる。
 # 使い方: sh run.sh            (配線の要らない 17 本を比べる)
 #         sh run.sh speed      (速さの比べ。4 つのプログラムを 3 通りに組んだ物を 5 周。数分)
+#         sh run.sh par        (並列の比べ。2 つのプログラムを 直列・2 本・4 本・投機・軽さ見ず で 5 周。1 分ほど)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
 #         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)
@@ -14,6 +15,7 @@ cd "$(dirname "$0")"
 chmod +x bin/* 2>/dev/null
 case "$1" in
   speed) exec python3 speed.py ;;
+  par)   exec python3 speed.py par ;;
   led)   exec ./bin/led_gpio ;;
   morse) exec ./bin/morse_led ;;
   i2c)   exec ./bin/i2c_scan ;;

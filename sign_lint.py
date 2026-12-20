@@ -76,6 +76,7 @@ def check_function(name, insns):
         # --- 汚れの伝わり ---
         if op == "add" and args[-1:] == [":lo12:_sign_rowjb"]: jb.add(base(args[0]))          # 行の打ち切りの戻り先(sp・x29 を預ける所。V10)。行の終わりに消すので逃げではない
         elif args and op not in ("str", "stp", "strb", "strh", "cmp"): jb.discard(base(args[0]))
+        if op == "mrs" and args[1:] == ["tpidr_el0"]: jb.add(base(args[0])); continue          # スレッドごとの置き場(--par が、軽かった枠の深さや仕事の頭の積みを覚える所)。番地としては読み返さないので逃げではない
         if op in ("mov", "add", "sub", "lsl", "lsr", "and", "orr") and args:
             d = base(args[0])
             srcs = [base(a) for a in args[1:] if re.fullmatch(REG, a)]

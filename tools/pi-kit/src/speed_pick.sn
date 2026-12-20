@@ -1,0 +1,11 @@
+`speed_pick.sn - the right side is needed only when the left side does not decide (speculation)`
+`std.sn`@~
+
+fib : n ?
+	n < 2 : n
+	(fib (n - 1)) + (fib (n - 2))
+
+pick : n k ? (fib n) = k | (fib (n + 1))
+
+println_int (pick 33 3524578)
+println_int (pick 33 1)
