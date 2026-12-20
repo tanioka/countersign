@@ -32,6 +32,12 @@ check("fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n\n" + L("[fib,] 
 check("println_int ([+] ([pos,] 1 2 3 4)~)\nprintln_int ||([pos,] 1 2 3 4)||\n", "7\n4\n")                       # 写した答えの `!_` は器に残り、畳みでは単位
 check("big : x ? x * 9223372036854775807\nprintln_int ((([big,] 1 2) ' 0) = 9223372036854775807 & 1)\n", "1\n", None)
 check("tw : x ? x x\n" + L("[tw,] 1 2"), "", False); check("f : [~l] ? [sq,] l~\n" + L("f 1 2 3"), "[1 4 9]\n", None)
+# 範囲に関数の番地を並べた繰り返し `[a ~ b] $f`(stack_abi.md §3.1)。答えの `!_` は並びから消える
+for e, w in [("[0 ~+ 1 ~ 5] $sq", "[0 1 4 9 16 25]"), ("[6 ~ 2] $sq", "[36 25 16 9 4]"), ("[1 ~ 4] $pos", "[3 4]"), ("0 ([1 ~ 3] $sq)~", "[0 1 4 9]")]: check(L(e), w + "\n")
+check("r : [1 ~ 4]\n" + L("r $sq") + "println_int ([+] (r $sq)~)\nprintln_int (([1 ~ 4] $sq) ' 2)\nprintln_int ||([1 ~ 4] $sq)||\n", "[1 4 9 16]\n30\n9\n4\n")
+check("tw : x ? x x\nprintln_int ||([1 ~ 3] $tw)||\n", "3\n", False)
+# 端が実行時の範囲(前は、尽きても止まらなかった)
+check("g : a ? [sq,] [1 ~ a]~\nh : a ? [1 ~ a] $sq\nm : [x ~t] ? (sq x) (m t)~\nk : a ? m [1 ~ a]\nj : a ? m [5 ~+ 2 ~ a]\n" + L("g 3") + L("h 4") + L("k 3") + L("g 0") + L("j 9"), "[1 4 9]\n[1 4 9 16]\n[1 4 9]\n[1 0]\n[25 49 81]\n")
 # 撒く実引数は、書いた順に 1 回だけ評価する
 check("println_int ([+] ([say,] 1 2 3)~)\n", "1239\n"); check("println_int ([+] ([* 2,] (say 1) (say 2))~)\n", "1210\n"); check(L("0 ([say,] 4 5)~"), "45[0 5 6]\n")
 check("println_int ([+] (ls 5 6)~)\n", "113\n", None); check(L("(say 7) (ls 5 6)~"), "71[8 2 5 6]\n", None); check(L("(say 7) (ls 5 6)~ (say 8)"), "718[8 2 5 6 9]\n", None)

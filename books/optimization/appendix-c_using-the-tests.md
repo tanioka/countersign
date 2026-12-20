@@ -19,6 +19,7 @@
 | 名前の範囲 | `python3 test_name_clash.py`(`--all` で、std.sn の名前を全部) |
 | 取り込みと同名 | `python3 test_dup_import.py` |
 | 知らせの文 | `python3 test_beginner.py`、`python3 test_error_hints.py` |
+| 本の例をコンパイルした答え | `python3 test_books_compile.py`、`python3 test_book_forms.py` |
 | 本 | `python3 books/check_books.py` |
 
 全部を手元で走らせると 1 時間以上かかる。GitHub では、枝を送ると全部が走る(40 分ほど)。

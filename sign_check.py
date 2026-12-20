@@ -153,7 +153,7 @@ def _bounds_reports(tree, defs, pos, span, spec):
         """(領域の名前 or None, 値) か None。領域の名前は、最上位の定数 fb が宣言した領域の始まりを指すとき、fb + 定数 の形に付く(意図した参照先)"""
         if not isinstance(n, tuple) or not n: return None
         k = n[0]
-        if k == "lit": return (None, n[1]) if type(n[1]) is int else None
+        if k == "lit": return (None, int(n[1])) if type(n[1]).__name__ in ("int", "WInt") else None      # WInt: 幅つきの番地 `4x…`
         if k == "block": return None if isinstance(n[1], list) else fold(n[1], hidden, stack)
         if k == "seq" and isinstance(n[1], list) and len(n[1]) == 1: return fold(n[1][0], hidden, stack)
         if k == "id":
@@ -276,7 +276,7 @@ def _bounds_sim(tree, defs, consts, fold, in_region, pos, span, regions, fuel=30
         n = strip(n)
         if not isinstance(n, tuple) or not n: return None
         k = n[0]
-        if k == "lit": return (None, n[1]) if type(n[1]) is int else None
+        if k == "lit": return (None, int(n[1])) if type(n[1]).__name__ in ("int", "WInt") else None      # WInt: 幅つきの番地 `4x…`
         if k == "id":
             if n[1] in env: return env[n[1]]
             return fold(n, set(env)) if n[1] in consts or n[1] in regions else None

@@ -1,0 +1,56 @@
+`regress6.sn - changes of 2026-12-20 and 21 (#551 - #554), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`a function that takes 8-byte and 4-byte addresses reads each with its own width`
+rd : p ? @p
+0x20000 # (-5)
+4x20100 # 7
+4x20104 # 9
+println_int (rd 0x20000)
+println_int (rd 4x20100)
+
+`strings reached through a table in memory`
+S : 0x20200
+T : 4x20600
+str_put S `apple,-12,,xyz`
+println_int (str_split S 44 T 10)
+println_mem (arr_get T 0)
+println_int (str_to_int (arr_get T 1))
+println_int (str_len (arr_get T 2))
+str_upper (arr_get T 3)
+println_mem (arr_get T 3)
+
+`mapping a function, and repeating over a range whose end is known only at run time`
+sq : x ? x * x
+pos : x ? x > 2
+g : a ? [sq,] [1 ~ a]~
+h : a ? [1 ~ a] $sq
+
+0x20008 # 5
+println_int_list (g @0x20008)
+println_int_list (h @0x20008)
+println_int_list ([1 ~ 4] $pos)
+
+`joining the answers of a function that returns strings`
+cls : n ?
+	n < 0 : `neg`
+	n = 0 : `zero`
+	`pos`
+
+println ((cls @0x20000) (cls 0) (cls 8))
+
+`a field of a structure picked at run time`
+ann : [
+	name : `Ann`
+	age : 31
+]
+
+bob : [
+	name : `Bobby`
+	age : 25
+]
+
+people : [ann bob]
+0x20010 # 1
+println ((people ' (@0x20010)) ' name)
+println_int ((people ' (@0x20010)) ' age)
