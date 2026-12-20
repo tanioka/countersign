@@ -27,6 +27,8 @@ STD_SYS : 0x9400000
 `どちらのモードでも p + (STD_W4 * i) は p から i 語先の番地になる。数を足す所は p + 0x4 のように番地で書く`
 STD_W4 : (0x4 * 1) | 4
 STD_W8 : (0x8 * 1) | 8
+`文字列の関数は、入口で STD_S + p として番地に幅 4 を付け直す。メモリから取り出した番地(str_split の table など)は幅を持たず(仕様 R62)、0x… の番地は 8 バイトで読み書きするので、そのままでは 4 バイト刻みの文字を読めない`
+STD_S : 4x00000000
 
 `==================== 数 ====================`
 abs : v ?
@@ -212,17 +214,17 @@ std_ishift : p j key ?
 
 `==================== メモリの文字列(str) ====================`
 `Sign の文字列 s を dst へ写す。0 で終え、長さを返す(ASCII 以外の文字があると __)`
-str_put : dst [~s] ? std_sput dst (~s) 0
+str_put : dst [~s] ? std_sput (STD_S + dst) (~s) 0
 std_sput : dst s i ?
 	i >= ||s|| : seq2 ((dst + (STD_W4 * i)) # 0) i
 	((dst + (STD_W4 * i)) # ((s ' (i)) - 0u0)) : std_sput dst (~s) (i + 1)
 
-str_len : p ? std_slen p 0
+str_len : p ? std_slen (STD_S + p) 0
 std_slen : p i ?
 	(@(p + (STD_W4 * i))) = 0 : i
 	(@(p + (STD_W4 * i))) : std_slen p (i + 1)
 
-str_cpy : dst src ? std_scpy dst src 0
+str_cpy : dst src ? std_scpy (STD_S + dst) (STD_S + src) 0
 std_scpy : dst src i ?
 	(@(src + (STD_W4 * i))) = 0 : seq2 ((dst + (STD_W4 * i)) # 0) i
 	(@(src + (STD_W4 * i))) & ((dst + (STD_W4 * i)) # (@(src + (STD_W4 * i)))) : std_scpy dst src (i + 1)
@@ -230,7 +232,7 @@ std_scpy : dst src i ?
 `dst の後ろに src をつなぐ。つないだあとの長さを返す`
 str_cat : dst src ? (str_len dst) + (str_cpy (dst + (STD_W4 * (str_len dst))) src)
 `a と b を比べて -1 / 0 / 1(バイトの順)`
-str_cmp : a b ? std_scmp a b 0
+str_cmp : a b ? std_scmp (STD_S + a) (STD_S + b) 0
 std_scmp : a b i ?
 	(@(a + (STD_W4 * i))) < (@(b + (STD_W4 * i))) : 0 - 1
 	(@(a + (STD_W4 * i))) > (@(b + (STD_W4 * i))) : 1
@@ -242,14 +244,14 @@ str_eq : a b ?
 	0
 
 `文字 c(バイト)が最初に出る番号。無ければ -1`
-str_chr : p c ? std_schr p c 0
+str_chr : p c ? std_schr (STD_S + p) c 0
 std_schr : p c i ?
 	(@(p + (STD_W4 * i))) = c : i
 	(@(p + (STD_W4 * i))) = 0 : 0 - 1
 	(@(p + (STD_W4 * i))) : std_schr p c (i + 1)
 
 `hay の中で needle が最初に出る番号。無ければ -1(needle が空なら 0)`
-str_find : hay needle ? std_sfind hay needle 0 (str_len hay) (str_len needle)
+str_find : hay needle ? std_sfind (STD_S + hay) (STD_S + needle) 0 (str_len hay) (str_len needle)
 std_sfind : hay needle i hl nl ?
 	(i + nl) > hl : 0 - 1
 	(std_smatch hay needle i 0 nl) = 1 : i
@@ -260,20 +262,20 @@ std_smatch : hay needle i j nl ?
 	(@(hay + (STD_W4 * (i + j)))) = (@(needle + (STD_W4 * j))) : std_smatch hay needle i (j + 1) nl
 	0
 
-str_starts : p prefix ? std_smatch p prefix 0 0 (str_len prefix)
+str_starts : p prefix ? std_smatch (STD_S + p) (STD_S + prefix) 0 0 (str_len prefix)
 str_ends : p suffix ?
 	(str_len suffix) > (str_len p) : 0
-	std_smatch p suffix ((str_len p) - (str_len suffix)) 0 (str_len suffix)
+	std_smatch (STD_S + p) (STD_S + suffix) ((str_len p) - (str_len suffix)) 0 (str_len suffix)
 
 `src の start 番から len 文字を dst へ(足りなければ手前まで)。長さを返す`
-str_sub : dst src start len ? std_ssub dst src start 0 len
+str_sub : dst src start len ? std_ssub (STD_S + dst) (STD_S + src) start 0 len
 std_ssub : dst src start i len ?
 	(i >= len) | ((@(src + (STD_W4 * (start + i)))) = 0) : seq2 ((dst + (STD_W4 * i)) # 0) i
 	((dst + (STD_W4 * i)) # (@(src + (STD_W4 * (start + i))))) : std_ssub dst src start (i + 1) len
 
 `その場で大文字・小文字にする(ASCII の英字だけ)`
-str_upper : p ? std_smap p 0 97 122 (0 - 32)
-str_lower : p ? std_smap p 0 65 90 32
+str_upper : p ? std_smap (STD_S + p) 0 97 122 (0 - 32)
+str_lower : p ? std_smap (STD_S + p) 0 65 90 32
 std_smap : p i lo hi d ?
 	(@(p + (STD_W4 * i))) = 0 : 0
 	((@(p + (STD_W4 * i))) >= lo) & ((@(p + (STD_W4 * i))) <= hi) : std_smap2 p i lo hi d
@@ -283,7 +285,7 @@ std_smap2 : p i lo hi d ?
 	((p + (STD_W4 * i)) # ((@(p + (STD_W4 * i))) + d)) : std_smap p (i + 1) lo hi d
 
 `その場で前後の空白(空白・タブ・改行)を取る。長さを返す`
-str_trim : p ? std_trim p (std_lead p 0) (str_len p)
+str_trim : p ? std_trim (STD_S + p) (std_lead (STD_S + p) 0) (str_len p)
 std_isws : c ?
 	c = 32 : 1
 	c = 9 : 1
@@ -308,13 +310,13 @@ std_scopyfwd : p start end i ?
 	(start + i) >= end : seq2 ((p + (STD_W4 * i)) # 0) i
 	((p + (STD_W4 * i)) # (@(p + (STD_W4 * (start + i))))) : std_scopyfwd p start end (i + 1)
 
-str_reverse : p ? std_rev2 p 0 ((str_len p) - 1)
+str_reverse : p ? std_rev2 (STD_S + p) 0 ((str_len p) - 1)
 std_rev2 : p i j ?
 	i >= j : 0
 	(arr_swap p i j) : std_rev2 p (i + 1) (j - 1)
 
 `delim(バイト)で区切る。p の中の区切りを 0 に書き換え、各欄の始まりの番地を table に並べる。欄の数を返す(mxn まで。空の欄も 1 つ)`
-str_split : p delim table mxn ? std_split p delim table mxn 0 0
+str_split : p delim table mxn ? std_split (STD_S + p) delim table mxn 0 0
 std_split : p delim table mxn i n ?
 	n >= mxn : n
 	((table + (STD_W4 * n)) # (p + (STD_W4 * i))) : std_split2 p delim table mxn i n (std_nextdelim p delim i)
@@ -330,8 +332,8 @@ std_nextdelim : p delim i ?
 
 `整数 n を 10 進で dst へ(0 で終える)。長さを返す`
 str_int : dst n ?
-	n < 0 : std_neg dst n
-	std_uint dst n
+	n < 0 : std_neg (STD_S + dst) n
+	std_uint (STD_S + dst) n
 
 std_neg : dst n ?
 	(dst # 45) : 1 + (std_uint (dst + 0x4) (0 - n))
@@ -347,7 +349,8 @@ std_uw : dst n i ?
 	((dst + (STD_W4 * (i - 1))) # (48 + (n % 10))) : std_uw dst (n / 10) (i - 1)
 
 `文字列 → 整数。先頭の + か - と数字を読み、数字でない所で止める(数字が無ければ 0)`
-str_to_int : p ?
+str_to_int : p ? std_toi (STD_S + p)
+std_toi : p ?
 	(@p) = 45 : 0 - (std_atoi (p + 0x4) 0)
 	(@p) = 43 : std_atoi (p + 0x4) 0
 	std_atoi p 0
@@ -357,7 +360,8 @@ std_atoi : p acc ?
 	acc
 
 `全体が(符号つきの)整数なら 1、そうでなければ 0`
-str_is_int : p ?
+str_is_int : p ? std_isint0 (STD_S + p)
+std_isint0 : p ?
 	((@p) = 45) | ((@p) = 43) : std_isint (p + 0x4) 0
 	std_isint p 0
 
@@ -367,7 +371,7 @@ std_isint : p n ?
 	0
 
 `整数 n(負なら 32 ビットの符号なし)を 16 進(小文字)で dst へ。長さを返す`
-str_hex : dst n ? std_hex dst (std_u32 n) (std_hdig (std_u32 n) 1)
+str_hex : dst n ? std_hex (STD_S + dst) (std_u32 n) (std_hdig (std_u32 n) 1)
 std_u32 : n ?
 	n < 0 : n + 4294967296
 	n
@@ -396,7 +400,7 @@ std_pr : s i ?
 
 println : [~s] ? seq3 (print s) (STD_UART # 10) 0
 `メモリの文字列を出す(ASCII。128 以上のバイトは文字として出る)`
-print_mem : p ? std_pm p
+print_mem : p ? std_pm (STD_S + p)
 std_pm : p ?
 	(@p) = 0 : 0
 	(STD_UART # (@p)) : std_pm (p + 0x4)
@@ -487,7 +491,7 @@ std_pil : l i ?
 	seq2 (print_int (l ' 0)) (std_pil (~l) 1)
 
 `1 行を dst へ読む(改行・CR は入れず、0 で終える)。長さを返す。何も読めずに入力が終わっていたら -1。mxn - 1 文字で切る(残りは次の呼び出しで)`
-read_line : dst mxn ? std_rl dst mxn 0
+read_line : dst mxn ? std_rl (STD_S + dst) mxn 0
 std_rl : dst mxn i ?
 	i >= (mxn - 1) : seq2 ((dst + (STD_W4 * i)) # 0) i
 	std_rl2 dst mxn i ((@STD_UART) | (0 - 1))
@@ -503,7 +507,7 @@ std_eofval : i ?
 	i
 
 `入力の終わりまで全部を dst へ読む(mxn - 1 バイトまで)。0 で終えて、読んだバイト数を返す`
-read_all : dst mxn ? std_ra dst mxn 0
+read_all : dst mxn ? std_ra (STD_S + dst) mxn 0
 std_ra : dst mxn i ?
 	i >= (mxn - 1) : seq2 ((dst + (STD_W4 * i)) # 0) i
 	std_ra2 dst mxn i ((@STD_UART) | (0 - 1))
@@ -533,7 +537,7 @@ std_rf : fd dst mxn ?
 
 std_rf2 : fd dst mxn n ?
 	n < 0 : seq2 (file_close fd) n
-	seq3 ((dst + (STD_W4 * n)) # 0) (file_close fd) n
+	seq3 (((STD_S + dst) + (STD_W4 * n)) # 0) (file_close fd) n
 
 `src から n バイトを書いて作り直す / 足す。書いたバイト数か -エラー番号`
 write_file : path src n ? std_wf (file_open path 1) src n
