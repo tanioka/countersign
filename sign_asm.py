@@ -2187,6 +2187,25 @@ class FnGen:
         self.lines.append("%s:" % done)
         return True
 
+    def div_pow2(self, op, l, r, uint):
+        """x9 を 2 の冪の字面 r で割った商・余りを、割り算の命令なしで x0 へ(出したら True)。
+        商は 0 へ丸め、余りは割られる数の符号を持つ。負になりうる時は、ずらす前に 2^k - 1 を足して丸めの向きを直す。"""
+        v = int_literal(r) if r[0] == "lit" else 0
+        if v <= 0 or v & (v - 1): return False
+        k = v.bit_length() - 1
+        rg = None if uint else self.prog.range_of(l)
+        plain = uint or bool(rg and rg[0] >= 0)              # 負にならないと分かる
+        if k == 0: self.emit("mov x0, x9" if op == "/" else "mov x0, #0", "1 で割る")
+        elif op == "%" and (plain or self.__dict__.get("_modz") is l): self.emit("and x0, x9, #0x%x" % (v - 1), "%d で割った余り(下の %d ビット%s)" % (v, k, "" if plain else "。0 かどうかだけを見る"))
+        elif plain: self.emit("lsr x0, x9, #%d" % k, "%d で割った商(負にならない)" % v)
+        else:
+            if k == 1: self.emit("add x11, x9, x9, lsr #63", "負なら 1 を足す(商を 0 へ丸める)")
+            else: self.emit("asr x11, x9, #63"); self.emit("add x11, x9, x11, lsr #%d" % (64 - k), "負なら %d を足す(商を 0 へ丸める)" % (v - 1))
+            if op == "/": self.emit("asr x0, x11, #%d" % k, "%d で割った商" % v)
+            else: self.emit("and x11, x11, #0x%x" % ((1 << 64) - v)); self.emit("sub x0, x9, x11", "%d で割った余り(割られる数の符号)" % v)
+        if uint and self.mu(("bin", op, l, r)): self.uint_guard()
+        return True
+
     def bin_tail(self, op, l, r):
         """x9 = 左の値、x10 = 右の値 から、演算 op の答えを x0 へ(`__` の扱い・溢れの罠を含む)。連なりの畳み込みにも使う。"""
         done = None
@@ -2251,7 +2270,8 @@ class FnGen:
                 self.emit("cmp x10, #0"); self.emit("b.ne %s" % ok, "0 で割ると __")
                 self.niche("x0"); self.emit("b %s" % done)
                 self.lines.append("%s:" % ok)
-            if UL:                                           # UInt の割り算: 符号なし(udiv)。負の Int で割ると `!_`(integer_overflow.md §2)
+            if PEEP[0] and nonzero and not RU and self.div_pow2(op, l, rr, UL): pass      # 2 の冪の字面で割る: 割り算の命令は要らない
+            elif UL:                                         # UInt の割り算: 符号なし(udiv)。負の Int で割ると `!_`(integer_overflow.md §2)
                 if dr == "I":
                     neg_ = self.prog.label()
                     if done is None: done = self.prog.label()
@@ -5202,6 +5222,13 @@ class FnGen:
         ただし `!=` `!==` は恒等射: 片方だけ `__` なら成り立ち、値は非 `__` 側。両方 `__` なら外れ(operator_table.md)。
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
+        if false_label is not None and len(ops) == 1 and ops[0] in ("=", "==", "!=", "!=="):      # `n % 8 = 0`: 余りの符号は要らない(div_pow2)
+            for a_, b_ in (operands, operands[::-1]):
+                a_, b_ = self.prog.strip(a_), self.prog.strip(b_)
+                if a_[:2] == ("bin", "%") and b_ == ("lit", 0) and self.__dict__.get("_modz") is not a_[2]:
+                    old_, self._modz = self.__dict__.get("_modz"), a_[2]
+                    try: return self.gen_cmp(c, false_label)
+                    finally: self._modz = old_
         if len(ops) == 1 and ops[0] in ("=", "!=") and any(k_ in WIDE and not (k_ == "L" and self.coll(o_)) for k_, o_ in ((self.prog.kind(o_, self.kinds), o_) for o_ in operands)) \
                 and not all(self.prog.kind(o_, self.kinds) in ("S", "C") for o_ in operands):      # 文字列・文字どうしは例外で中身を比べる(type_system.md §4 の NOTE)
             # 器(リスト・文字列・リストのリスト)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
@@ -10085,8 +10112,8 @@ class Program:
         if k == "bin" and n[1] in ("/", "%"):
             a, b = self.range_of(n[2]), self.range_of(n[3])
             if not a or not b or b[0] <= 0 <= b[1]: return None
-            if n[1] == "%": m = max(abs(b[0]), abs(b[1])) - 1; return (-m if a[0] < 0 else 0, m if a[1] > 0 else 0)
-            m = max(abs(a[0]), abs(a[1])); return (-m, m)
+            if n[1] == "%": m = max(abs(b[0]), abs(b[1])) - 1; return (max(-m, a[0]) if a[0] < 0 else 0, min(m, a[1]) if a[1] > 0 else 0)      # 余りは割られる数の符号で、割られる数より大きくならない
+            qs = [abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1) for x in a for y in b]; return (min(qs), max(qs))      # 0 へ丸める商は、割る数の符号が決まっていれば、端で最大・最小になる
         return None
 
     range_phase = True         # solve_prange の間: 関数の答えが `!_` になりうるか(ret_maybe)が、まだ決まっていない

@@ -1,0 +1,69 @@
+`regress5.sn - changes of 2026-12-20 (#548 #550), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`a write in an argument stays evn when the call itself is void`
+last2 : a b ? b
+
+f : n ?
+	n > 0 : last2 (0x20000 # 7) (255 + 9223372036854775807)
+	5
+
+println_int (f 1)
+println_int @0x20000
+
+`dividing by a power of two uses no divide instruction: the quotient goes toward 0, the remainder keeps the sign`
+q2 : n ? n / 2
+
+m2 : n ? n % 2
+
+q8 : n ? n / 8
+
+m8 : n ? n % 8
+
+qb : n ? n / 4611686018427387904
+
+mb : n ? n % 4611686018427387904
+
+0x20008 # (-7)
+0x20010 # 9223372036854775807
+0x20018 # (-9223372036854775807)
+0x20020 # (-8)
+
+println_int (q2 (@0x20008))
+println_int (m2 (@0x20008))
+println_int (q8 (@0x20008))
+println_int (m8 (@0x20008))
+println_int (qb (@0x20008))
+println_int (mb (@0x20008))
+println_int (q2 (@0x20010))
+println_int (m2 (@0x20010))
+println_int (q8 (@0x20010))
+println_int (m8 (@0x20010))
+println_int (qb (@0x20010))
+println_int (mb (@0x20010))
+println_int (q2 (@0x20018))
+println_int (m2 (@0x20018))
+println_int (q8 (@0x20018))
+println_int (m8 (@0x20018))
+println_int (qb (@0x20018))
+println_int (mb (@0x20018))
+println_int (q2 (@0x20020))
+println_int (m2 (@0x20020))
+println_int (q8 (@0x20020))
+println_int (m8 (@0x20020))
+println_int (qb (@0x20020))
+println_int (mb (@0x20020))
+
+`a row that only asks whether the remainder is 0, and one where the number is known to be positive`
+len : n c ?
+	n < 2 : c
+	n % 2 = 0 : len (n / 2) (c + 1)
+	len (n * 3 + 1) (c + 1)
+
+evn : n ?
+	n % 2 = 0 : 1
+	0
+
+println_int (len 27 0)
+println_int (evn (-7))
+println_int (evn (-8))

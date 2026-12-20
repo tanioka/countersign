@@ -31,10 +31,10 @@ for name, src, want_share in CASES:
     r = {}
     for sh in (True, False):
         try:
-            t = gen(src, sh); r[sh] = (run_asm(t), t.count("sdiv"))
+            t = gen(src, sh); r[sh] = (run_asm(t), t.count("lsr #63"))
         except Exception as e:
             r[sh] = (("断り", str(e)[:50]), False)
-    ok = r[True][0] == want and r[False][0] == want and (r[True][1] < r[False][1]) == want_share     # 働いたかは、除算の命令が減ったかで見る(使われない保存は消される)
+    ok = r[True][0] == want and r[False][0] == want and (r[True][1] < r[False][1]) == want_share     # 働いたかは、2 で割る所の命令(`lsr #63`。div_pow2)が減ったかで見る(使われない保存は消される)
     print(("ok  " if ok else "NG  ") + name, "" if ok else "処理系=%s 共通化=%s なし=%s" % (want, r[True], r[False]))
     ng += (not ok)
 print("全部 ok" if not ng else "NG %d 件" % ng); sys.exit(1 if ng else 0)
