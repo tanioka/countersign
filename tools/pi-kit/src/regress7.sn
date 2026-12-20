@@ -31,3 +31,19 @@ println_int_list (k 4 5)
 say : x ? seq2 (print_int x) (x + 1)
 l2 : x ? (say 1) x x
 println_int_list ((say 7) (l2 5)~ (say 8))
+
+`a range mapped with a function, in the same file as a list of structures picked at run time`
+ann : [
+	name : `Ann`
+	age : 31
+]
+
+bob : [
+	name : `Bobby`
+	age : 25
+]
+
+people : [ann bob]
+0x20010 # 1
+println_int_list ([1 ~ 4] $pos)
+println ((people ' (@0x20010)) ' name)

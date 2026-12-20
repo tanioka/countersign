@@ -12712,6 +12712,12 @@ def _generate_loop(nodes, target, source, real_dev, fps):
             if isinstance(e, SpreadRewrite) and len(done_) < 64:
                 nn_ = spread_rewrite(nodes, e.ns)
                 if nn_ is not None: done_.add("spread%d" % len(done_)); nodes = nn_; SPREAD_DONE[0] = False; continue
+            m0_ = re.match(r"(\S+): 値が字面でない定義はまだ出せません(?:$|\()", str(e))
+            if m0_ and m0_.group(1) not in done_ and len(done_) < 64 and "defunc" not in done_ and any_addr(nodes):
+                # 構造体などの定義を関数に直す道を、関数の番地を印に変える道(defunc)より先に通す。印に変えると、`[a ~ b] $f` のように
+                # 番地の形で読む所(expand_aliases)が読めなくなる。関数に直せなければ、下の道へ進む
+                nn_ = funcify_def(nodes, m0_.group(1))
+                if nn_ is not None: done_.add(m0_.group(1)); nodes = nn_; continue
             if "typeinst" not in done_ and "defunc" not in done_ and any_addr(nodes):   # 番地と Int が同じ口に来る: 種類の組ごとの実体へ写して、もう一度(§6.5)
                 done_.add("typeinst")
                 nt_ = typeinst(nodes)

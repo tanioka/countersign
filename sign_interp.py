@@ -6536,6 +6536,7 @@ def _ev(n, env):
         if STRICT_GATES: return ev_addr_strict(n, env)               # R99〜R102: $ は1つの関数だけを運ぶ
         if n[1][0] == "id":                                          # $x : 変数のスロットのアドレス
             owner = env.owner(n[1][1])
+            if owner is None and n[1][1] not in BUILTINS: return UNIT    # 定義の無い名前は `!_` と分かる値で、それに当てた `$` も同じ `!_`(R21・R56。name-undefined の知らせのとおり)
             return VarRef(owner or env, n[1][1]) if owner or n[1][1] else UNIT
         v = ev(n[1], env)
         if is_unit(v): return UNIT                                    # $__ = __
@@ -8059,6 +8060,7 @@ def ev_addr_strict(n, env):
         while rt_.parent is not None: rt_ = rt_.parent
         if t[1] in (rt_.__dict__.get("running") or ()):                     # R103: 自分の値を求める途中の `$v` は、v を A と仮置きした値に当てた `$`(`!_`)
             PROVISIONAL.add(t[1]); dollar_warn(n, t[1]); return UNIT
+    if t[0] == "id" and env.owner(t[1]) is None and undefined_plain(env, t[1]): return UNIT   # R21(前の R111 を置き換えた): 未定義の名前は `!_` と分かる値で、`$` も同じ `!_`(R56)
     if t[0] == "id" and only_hole(t, env): return Ref(native_fixed(lambda x: UNIT, 1))     # `q : _` の `$q`(R56・R63)
     if t[0] == "id" and DECL_USED[0] and (r := declined_reason(env, t[1])):
         if r in ("imported-scope", "import-unknown", "unknown-import"): return Lift()               # R99: 取り込みのある範囲の名前は先の種類の分からない持ち上げ
@@ -8069,10 +8071,12 @@ def ev_addr_strict(n, env):
         if STRICT_GATES and owner is None:
             e_ = env
             while e_:
-                if getattr(e_, "spread", False): return Lift()                  # R99: `io@` ⏎ `$zz` は先の種類の分からない持ち上げ(`$?`)。知らせない
+                if getattr(e_, "spread", False):                                  # 撒く取り込みのある範囲
+                    if t[1] not in BUILTINS: return UNIT                            # 【実装】取り込んだ先を読んで、見える所に無いと分かった名前(name-undefined で知らせる名前)は、
+                    return Lift()                                                   # 裸で読むのと同じ `!_` で、それに当てた `$` も `!_`(R21・R56。取り込みの表の外の名前は仕様の §5 Q10)
                 e_ = e_.parent
             if t[1] not in BUILTINS and not (DECL_USED[0] and declined_reason(env, t[1])):
-                return Ref(native_fixed(lambda x: UNIT, 1))                    # R111: 取り込みの無い範囲の未定義の名前は `_`。`$no` は `$_` と同じ零射の番地(知らせない)
+                return UNIT                                                    # R21(前の R111 を置き換えた): 未定義の名前は `!_` と分かる値で、それに当てた `$` も同じ `!_`(R56)
         if isinstance(cur, Closure) and cur.lo:
             strict_gate(f"G20: `${t[1]}` : その定義の中に、値の上に積まれて余る関数があります(R59。`{t[1]}` を直してから `$` を付けます)", n)
         if STRICT_GATES and isinstance(cur, list) and any(isinstance(x, Closure) for x in cur): return Lift()     # R99: 中身に関数が見える形(A(U))は関数かもしれない
