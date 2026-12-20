@@ -55,7 +55,7 @@ Nov 3, 2026 · @たににゃん
 ```
 SND : 0x9800000
 TMR : 0x9200000
-NAME : 0x600000
+NAME : 4x600000
 
 seq2 : a b ? b
 seq3 : a b c ? c

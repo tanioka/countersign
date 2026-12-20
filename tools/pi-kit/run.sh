@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sign alpha1 のコンパイラ(--target=linux --real-dev)が作った AArch64 の静的な実行ファイルを、
 # Raspberry Pi(64 ビットの Raspberry Pi OS)で走らせ、インタープリタの出力と比べる。
-# 使い方: sh run.sh            (配線の要らない 18 本を比べる)
+# 使い方: sh run.sh            (配線の要らない 19 本を比べる)
 #         sh run.sh speed      (速さの比べ。4 つのプログラムを 3 通りに組んだ物を 5 周。数分)
 #         sh run.sh par        (並列の比べ。2 つのプログラムを 直列・2 本・4 本・投機・軽さ見ず で 5 周。1 分ほど)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
@@ -48,7 +48,7 @@ esac
 echo "uname: $(uname -m)  $(uname -r)"
 mkdir -p got
 ok=0; ng=0
-for b in draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5; do
+for b in draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6; do
   in=/dev/null; [ -f in/$b.in ] && in=in/$b.in
   if [ $b = sys_demo ]; then
     rm -rf work && mkdir work && (cd work && timeout 30 ../bin/sys_demo < /dev/null > ../got/$b.out 2> ../got/$b.err); rc=$?
