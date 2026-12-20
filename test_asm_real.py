@@ -1,7 +1,7 @@
 """test_asm_real.py — `--real-dev`(装置の番地を Linux の装置の操作に置き換える)の確認。
 生成物を AArch64 のエミュレータで走らせ、`svc` の相手は疑似カーネル(fake_kernel.py)。同じプログラムを処理系の仮想装置でも走らせて答えを突き合わせる。
 疑似カーネルは私の理解した Linux の仕様のモデル。実機では未実行。clang があれば、生成物が本物の AArch64 アセンブラで組み立てられることも確かめる。"""
-import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
+import re, sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, sys, subprocess, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault("EMU_LIMIT", "400000000")
@@ -14,8 +14,12 @@ def check(name, want, got):
     if want == got: print("ok ", name)
     else: fails += 1; print("NG ", name, "\n    want", repr(want)[:400], "\n    got ", repr(got)[:400])
 
+def with_std(src):
+    """std.sn を取り込む行を足す。ゲーム機用の源が自分で書いている seq2〜 は外す(同じ名前の定義は `!_` になる。P2)"""
+    return "`std.sn`@~\n" + re.sub(r"(?m)^seq[2-9] : .*\n", "", src)
+
 def compile_real(src, charset="ascii", real_db=False):
-    if "seq" in src and "@~" not in src: src = "`std.sn`@~\n" + src
+    if "seq" in src and "@~" not in src: src = with_std(src)
     return sample_path.asm(src, "--real-dev", *(["--real-db"] if real_db else []), charset=charset)
 
 class _WordMem:
@@ -41,7 +45,7 @@ def tmp_prog(src):
     p = sample_path.beside(tempfile.mkdtemp(), "t.sn"); open(p, "w", encoding="utf-8").write(sample_path.offsets(src)); return p
 
 def run_interp(src, flags):
-    if "seq" in src and "@~" not in src: src = "`std.sn`@~\n" + src
+    if "seq" in src and "@~" not in src: src = with_std(src)
     p = tmp_prog(src)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p] + flags, capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=os.path.dirname(p))
     return r.stdout.decode("utf-8", "replace")
@@ -701,7 +705,7 @@ def snd_real(src, **kw):
     Cpu = emu_cpu.Cpu
     class KC(Cpu):
         def syscall(self, n): return k.handle(self, n)
-    asm = sample_path.asm("`std.sn`@~\n" + src, "--real-dev")
+    asm = sample_path.asm(with_std(src), "--real-dev")
     cpu = KC(asm); sp0 = cpu.r["sp"]
     try: cpu.run("_start", limit=int(os.environ["EMU_LIMIT"]))
     except fake_kernel.ExecDone: pass
