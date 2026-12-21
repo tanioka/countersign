@@ -7,7 +7,7 @@ spec_track.py と同じ見本(coproduct_spec と value_spec の、期待が値�
 - 断る見本は数えるだけ(違う答えは出さない)。
 - 違う答えが分かっている見本は KNOWN にわけと一緒に書く。新しく違う答えが出たら落ちる。直って一致したり断るようになったら、KNOWN から消すように落ちる。
 - 試験用の最後の値の表示は、番地を 10 進で、関数の番地を数で出す(評価器は 0x… と `$名前`)。その違いは同じと見る。
-使い方: python3 test_spec_compile.py [-v]  (qemu-aarch64 と ld.lld が要る。2 本並べて 5 分ほど)"""
+使い方: python3 test_spec_compile.py [-v] [--save(見本の写しを作り直す)] [--snap(写しで照らす)]  (qemu-aarch64 と ld.lld が要る。2 本並べて 5 分ほど)"""
 import concurrent.futures as cf, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import spec_audit as A
@@ -21,9 +21,24 @@ KNOWN = {
     ("R62", "p : 04x1003\n@p"): "同上(読めない番地を読むとメモリの誤りで止まる)",
 }
 
+SNAP = os.path.join(HERE, "tests", "spec_examples.json")      # 見本の写し(仕様のリポジトリの無い所、CI はこれを使う)。`--save` で作り直す
+
 def jobs():
+    import json
     ns = {"__file__": os.path.join(HERE, "spec_track.py")}
-    exec(open(os.path.join(HERE, "spec_track.py"), encoding="utf-8").read().split("res = []; skips")[0], ns)
+    src_ = open(os.path.join(HERE, "spec_track.py"), encoding="utf-8").read().split("res = []; skips")[0]
+    try: exec(src_, ns); docs_ok = os.path.isdir(ns["docs"])
+    except Exception: docs_ok = False
+    if not docs_ok or "--snap" in sys.argv:
+        d = json.load(open(SNAP, encoding="utf-8")); print("仕様のリポジトリが無いので、見本の写し(%s、%s)で照らす" % (os.path.basename(SNAP), d["rev"]))
+        return [tuple(j) for j in d["jobs"]]
+    out = harvest(ns)
+    if "--save" in sys.argv:
+        rev = subprocess.run(["git", "-C", ns["docs"], "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        json.dump({"rev": rev, "jobs": out}, open(SNAP, "w", encoding="utf-8"), ensure_ascii=False, indent=0); print("見本の写しを書いた: %d 本(%s)" % (len(out), rev))
+    return out
+
+def harvest(ns):
     out = []
     for doc in ns["HEAD"]:
         for n, rule, src, defs, right, kind, pre_skip in ns["items"](doc):
