@@ -8,8 +8,7 @@ books/check_books.py は処理系の答えを見る。ここではコンパイ�
 import concurrent.futures as cf, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "books"))
 import check_books as B
-KNOWN = {("01_recipes.md", "age_at : i ?"): "自分への呼びで、器の引数を差し込み(ins)の答えに変える並べ替え",
-         ("09_messages-and-errors.md", "nofile.sn"): "無いファイルの取り込みは、コンパイラでは断る",
+KNOWN = {("09_messages-and-errors.md", "nofile.sn"): "無いファイルの取り込みは、コンパイラでは断る",
          ("10_resource-limits.md", "println_int (deep 100000)"): "深さの上限が処理系と違う(コンパイラは答えが出る)【実装】",
          ("10_resource-limits.md", "println_int ((deep 100000) | 3)"): "同上"}
 def main():

@@ -43,6 +43,10 @@ for s in ("k : v ? v $sq\nprintln_int_list (k 1 2 3)\n", "k : [~v] ? v $sq\nprin
 check("ann : [\n\tname : `Ann`\n\tage : 31\n]\n\nbob : [\n\tname : `Bobby`\n\tage : 25\n]\n\npeople : [ann bob]\n0x20010 # 1\n" + L("[1 ~ 4] $pos") + "println ((people ' (@0x20010)) ' name)\n", "[3 4]\nBobby\n")
 # 定義の無い名前に当てた `$` は `!_` で、並びから消える(R21・R56)。インタープリタは前、要素に残していた
 check(L("[1 ~ 4] $nosuch") + L("1 2 $nosuch") + "println_int ||(1 2 $nosuch)||\n", "[1 2 3 4]\n[1 2]\n2\n")
+# 累積を、器を組み立てて返す関数の答えで置き換える(差し込みの並べ替え。本 01_recipes のレシピ 5)
+INS = "ins : i [h ~t] ?\n\ti <= h : i h t~\n\tt : h (ins i t)~\n\th i\n\nisort : k n [~acc] ?\n\tk = n : acc\n\tisort (k + 1) n (ins k acc)\n\n"
+check(INS + L("isort 1 4 0") + L("isort 0 9 5") + L("isort 3 3 7"), "[0 1 2 3]\n[0 1 2 3 4 5 5 6 7 8]\n[7]\n")
+check("dup : [h ~t] ? h h t~\ngr : k [~acc] ?\n\tk = 0 : acc\n\tgr (k - 1) (dup acc)\n\n" + L("gr 3 7") + L("gr 0 7 8"), "[7 7 7 7]\n[7 8]\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
