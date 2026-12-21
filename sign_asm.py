@@ -18079,6 +18079,10 @@ def fn_addr_values(nodes):
             y_ = st(walk(x[1], hid))
             if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
         if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return AB
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",) and st(x[2])[:1] == ("seq",) and isinstance(st(x[2])[1], list) and st(x[2])[1] \
+                and st(st(x[2])[1][0])[:1] == ("id",) and st(st(x[2])[1][0])[1] not in hid and all(lit_(st(a_)) for a_ in st(x[2])[1][1:]):
+            ff_ = fn_field(st(st(x[2])[1][0])[1], st(x[3])[1])            # 返した構造体の関数の欄(R125)
+            if ff_ is not None: return ff_
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isfa(x[2], hid):
             k_ = st(x[3])
             c_ = k_[1] if k_[:1] == ("lit",) and type(k_[1]) is int else (-st(k_[1])[1] if k_[:1] == ("neg",) and st(k_[1])[:1] == ("lit",) and type(st(k_[1])[1]) is int else None)
@@ -18120,6 +18124,35 @@ def fn_addr_values(nodes):
         if not all(nofn(as_) for as_ in heads[k]): continue
         vpar[k] = {z for q in u[1] if q[0] == "destr" for z in list(q[1]) + [q[2]] if isinstance(z, str)}
     cur_vp = [set()]; top_lam = [None]
+    relay = {k for k, v in rhs.items() if st(v)[:1] == ("lam",) and isinstance(st(v)[1], list) and len(st(v)[1]) == 1 and st(v)[1][0][0] == "name" and st(st(v)[2]) == ("id", st(v)[1][0][1])}      # `h : s ? s`
+    def ret_structs(k):                              # 関数 k の返す所の構造体の字面(全部が構造体でなければ None)
+        u = st(rhs[k])
+        if u[:1] != ("lam",) or not isinstance(u[1], list): return None
+        b = st(u[2]); rs = [v for _, v in b[1]] if b[:1] == ("cases",) else [b]
+        def calls_(y): return isinstance(y, tuple) and bool(y) and (y[0] in ("seq", "input") or any(calls_(z) for z in y if isinstance(z, tuple)))
+        if b[:1] == ("cases",) and any(c_ is not None and calls_(c_) for c_, _ in b[1]): return None      # 条件に呼び(書き込み・表示)があれば、呼びを捨てられない
+        out_ = []
+        for r_ in rs:
+            r_ = st(r_)
+            if r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) == 2 and st(r_[1][0])[:1] == ("id",) and st(r_[1][0])[1] in relay: r_ = st(r_[1][1])
+            if r_[:1] != ("struct",): return None
+            out_.append(r_)
+        return out_, pn(u[1])
+    def fn_field(k, g):
+        """`(k …) ' g` の欄 g の値(R125): どの返す所でも仮引数を使わない同じ関数の名前なら、その関数のまま。関数の入りうる欄で、
+        返す所ごとに違う関数か、仮引数を掴む関数(区間)なら `!_`。それ以外(値の欄など)は None(触らない)"""
+        r = ret_structs(k) if k in rhs and k not in cur_vp[0] else None
+        if r is None: return None
+        rs, ps = r
+        vs = [dict(s_[1]).get(g) for s_ in rs]
+        if any(v is None for v in vs): return None
+        def fnish(v):
+            v = st(v)
+            return v[:1] == ("id",) and v[1] in funcs and v[1] not in ps or v[:1] == ("sec",)
+        if not all(fnish(v) for v in vs): return None
+        names = {st(v)[1] for v in vs if st(v)[:1] == ("id",)}
+        if all(st(v)[:1] == ("id",) for v in vs) and len(names) == 1: return ("id", names.pop())
+        return U
     carry, fcarry = {}, set()            # 右辺が `!_`(U)か運ぶ `!_`(AB)になった名前、本体が AB の関数
     def walk_top(n):
         d_ = n[1] if n[0] == "export" else n

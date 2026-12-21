@@ -65,6 +65,8 @@ check("pp : x ?\n\t(3 < 2)\n\tprint_int 5\n\tx\n\nqq : x ?\n\tprint_int 7\n\t(3 
 check("inc : x ? x + 1\ni : _\ns : [+ inc]\nprintln_int ([+ inc] 5)\nprintln_int (s 5)\nprintln_int ([+ i] 5)\nprintln_int (|inc| 5)\n", "5\n5\n5\n5\n")
 # 値だけが来る括りの仮引数の名前に当てた `$` は `!_`(R99)。括りの名前が外の関数の名前を隠す形も崩さない
 check("inc : x ? x + 1\nf : [inc] ? inc + 1\ng : [a b] ? ($a == $a) | (a + b)\nprintln_int (f 5)\nprintln_int (g [3 4])\n", "6\n7\n")
+# 返した構造体の関数の欄(R125): 仮引数を使わない 1 つの関数に決まれば関数のまま、枝で違う関数なら `!_`
+check("inc : x ? x + 1\ndbl : x ? x * 2\nq : x ? [g : inc]\nf : y ?\n\ty > 0 : [g : inc]\n\t[g : dbl]\n\nk : v ? v + 1\nprintln_int ((q 1) ' g 4)\nprintln_int (k ((f 1) ' g 4))\n", "5\n5\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
