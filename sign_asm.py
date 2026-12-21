@@ -17983,6 +17983,20 @@ def lower_opdef(nodes):
         out.append(walk(n, ovr) if is_fn else walk(n, act_now, frozenset(act_now)))
     return out + vdefs
 
+def proc_rows(nodes):
+    """手続き(`:` の行の無い字下げの本体)の行を `&` でつなぐ(R76: 最後でない行は評価する所で、`!_` になればそこで止まり、
+    手続きの答えも `!_`。インタープリタも同じに止まる)。`r1 ⏎ r2 ⏎ r3` は `r1 & (r2 & r3)`"""
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        x = tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "cases" and isinstance(x[1], list) and len(x[1]) >= 2 and all(isinstance(r, tuple) and len(r) == 2 and r[0] is None for r in x[1]):
+            e = x[1][-1][1]
+            for r in reversed(x[1][:-1]): e = ("bin", "&", r[1], e)
+            return ("block", e)
+        return x
+    return [walk(n) for n in nodes]
+
 def fn_addr_values(nodes):
     """番地の項の読みを、仕様どおりに前もって畳む(コンパイラは関数の番地を小さい数の印で表すので、そのまま計算すると数になる)。
     - 値の名前(字面・構造体・値だけの並びや積を右辺に持つ名前)に当てた `$` は `!_`(R99。`$vs`・`$w`。自分を指す `v : 1 , $v` も、R103)。
@@ -18041,6 +18055,7 @@ def fn_addr_values(nodes):
     unit_names = {k for k, v in rhs.items() if miss(v)}
     HOLES = (("hole",), ("not", ("hole",)))
     VOPS = ARITH + ("'",)
+    idn = {k for k, v in rhs.items() if st(v) in HOLES}            # 恒等射に付けた名前(`i : _`)
     arity = {k: len(st(v)[1]) for k, v in rhs.items() if st(v)[:1] == ("lam",) and isinstance(st(v)[1], list) and all(q[0] == "name" and q[2] is None for q in st(v)[1])}
     def valexpr(y, hid):                             # 関数でないと書いた所で分かる式(`$` を当てると `!_`、R99・R100・R101)
         y = st(y)
@@ -18067,6 +18082,8 @@ def fn_addr_values(nodes):
         if x[0] in ("neg", "abs") and len(x) == 2 and st(x[1]) in HOLES: return U        # `-_`・`|_|`(R87)
         if x[0] == "post" and len(x) == 3 and x[1] == "!" and st(x[2]) in HOLES: return U     # `_!`
         if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return AB          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
+        if x[0] == "abs" and len(x) == 2 and st(x[1])[:1] == ("id",) and (st(x[1])[1] in funcs or st(x[1])[1] in idn) and st(x[1])[1] not in hid: return U     # 関数に当てた値の演算子は解なし(R87。`|inc| 5` は 5)
+        if x[0] == "sec" and len(x) >= 4 and x[2] in VOPS and isinstance(x[3], tuple) and st(x[3])[:1] == ("id",) and (st(x[3])[1] in funcs or st(x[3])[1] in idn) and st(x[3])[1] not in hid: return U      # `[+ inc]`・`[+ i]` の被演算子の関数(R87)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return AB      # 関数の番地と値の `==`(R62)
         if x[0] == "input" and len(x) == 2:          # `!_` と分かる物を `@` で開いても `!_`(R78。`@[$w]`・`@w` の w が無い欄)
             y_ = st(walk(x[1], hid))
@@ -20061,7 +20078,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(id_addrs(drop_import_dups(sign_interp.parse_source(src))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
