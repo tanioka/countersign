@@ -18000,11 +18000,35 @@ def fn_addr_values(nodes):
         s_ = st(rhs.get(st(y[2])[1], ("x",)))
         return s_[:1] == ("struct",) and st(y[3])[1] not in {fk for fk, _ in s_[1]}
     unit_names = {k for k, v in rhs.items() if miss(v)}
+    HOLES = (("hole",), ("not", ("hole",)))
+    VOPS = ARITH + ("'",)
+    arity = {k: len(st(v)[1]) for k, v in rhs.items() if st(v)[:1] == ("lam",) and isinstance(st(v)[1], list) and all(q[0] == "name" and q[2] is None for q in st(v)[1])}
+    def valexpr(y, hid):                             # 関数でないと書いた所で分かる式(`$` を当てると `!_`、R99・R100・R101)
+        y = st(y)
+        if y[:1] == ("prod",): return True
+        if y[:1] == ("bin",) and len(y) == 4 and y[1] in ARITH: return True
+        if y[:1] == ("seq",) and isinstance(y[1], list) and y[1]:
+            h_ = st(y[1][0])
+            if lit_(h_): return True
+            if h_[:1] == ("id",) and h_[1] in arity and h_[1] not in hid and len(y[1]) - 1 == arity[h_[1]] and all(lit_(st(a_)) for a_ in y[1][1:]): return True
+        return False
+    def nonfn(y, hid):                               # 関数でない値と書いた所で分かる物
+        y = st(y)
+        if lit_(y) or y == U or y == st(AB) or valexpr(y, hid): return True
+        if y[:1] == ("addr",) and (valexpr(y[1], hid) or st(y[1])[:1] == ("id",) and st(y[1])[1] in vals and st(y[1])[1] not in hid): return True      # 値に当てた `$`(`!_`)
+        return y[:1] == ("id",) and y[1] not in hid and (y[1] in vals or y[1] in unit_names)
     def walk(x, hid):
         if isinstance(x, list): return [walk(y, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): hid = hid | pn(x[1])
         if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in vals and st(x[1])[1] not in hid: return U
+        if x[0] == "addr" and len(x) == 2 and valexpr(x[1], hid): return U
+        if x[0] == "bin" and len(x) == 4 and x[1] in VOPS and (st(x[2]) in HOLES or st(x[3]) in HOLES):      # 値の演算子の被演算子の恒等射 `_` は `!_`(R87。`_ + 1` は 1、`_ ' 0` は `!_`)
+            x = (x[0], x[1], U if st(x[2]) in HOLES else x[2], U if st(x[3]) in HOLES else x[3])
+        if x[0] in ("neg", "abs") and len(x) == 2 and st(x[1]) in HOLES: return U        # `-_`・`|_|`(R87)
+        if x[0] == "post" and len(x) == 3 and x[1] == "!" and st(x[2]) in HOLES: return U     # `_!`
+        if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return AB          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return AB      # 関数の番地と値の `==`(R62)
         if x[0] == "input" and len(x) == 2:          # `!_` と分かる物を `@` で開いても `!_`(R78。`@[$w]`・`@w` の w が無い欄)
             y_ = st(walk(x[1], hid))
             if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
