@@ -90,7 +90,7 @@ jobs:
   lean:
     name: Lean(SIR → AArch64 の意味保存。今の処理系)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -105,16 +105,8 @@ jobs:
           tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
           "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
-      - name: SirZT・SirZTOut を組み立てる(エラー・sorry があれば失敗)
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/olean
-          export LEAN_PATH=/tmp/olean
-          cd formal/lean
-          for f in SirZT SirZTOut; do
-            lean -o "/tmp/olean/$f.olean" "$f.lean" 2>&1 | tee "/tmp/$f.log"
-            if grep -Eq "error|declaration uses .sorry.|sorryAx" "/tmp/$f.log"; then echo "$f: エラーか sorry がある"; exit 1; fi
-          done
+      - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
+        run: python3 formal/lean/build_tree.py /tmp/olean 2
       - name: テンプレートが今の sign_asm.py の出力と同じか
         run: python3 sirzt_gen.py --check
       - name: Lean の翻訳の命令列と、今の sign_asm.py の出力の照合
