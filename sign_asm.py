@@ -14764,6 +14764,8 @@ def defunc(nodes):
         if isinstance(x, list): return [tag_addrs(y, scope) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "addr":
+            t_ = unb(x[1])
+            if t_[:1] == ("id",) and t_[1] in scope: return ("pdollar", t_[1])      # 仮引数に当てた `$p`: 番地を運ぶ口なら同じ番地(μ、R99)、値の口なら `!_`。流れを調べた後で決める
             nm, caps = target(x, scope)
             if nm is None: bad[0] = "番地の先"; return x
             if nm not in tags: tags[nm] = len(tags) + 1
@@ -14774,7 +14776,10 @@ def defunc(nodes):
         return tuple(tag_addrs(y, scope) if isinstance(y, (tuple, list)) else y for y in x)
     nodes = tag_addrs(nodes)
     extra[:] = tag_addrs(extra)
-    if bad[0] or not tags: return None
+    def has_pd(x):
+        if isinstance(x, list): return any(has_pd(y) for y in x)
+        return isinstance(x, tuple) and bool(x) and (x[0] == "pdollar" or any(has_pd(y) for y in x if isinstance(y, (tuple, list))))
+    if bad[0] or not (tags or has_pd(nodes)): return None
     allnodes = nodes + extra
     defs = {}
     for nd in allnodes:
@@ -14803,6 +14808,7 @@ def defunc(nodes):
         e = unb(e)
         if not isinstance(e, tuple) or not e: return False
         if e[0] == "faddr": return True
+        if e[0] == "pdollar": return f is not None and e[1] in Fpar.get(f, set())
         if e[0] == "id": return (f is not None and e[1] in Fpar.get(f, set())) or e[1] in Fdef
         if e[0] == "cases": return any(isF(v, f) for _, v in e[1])
         if e[0] == "seq" and e[1]:
@@ -14862,6 +14868,26 @@ def defunc(nodes):
             if r[0] == "lam": continue
             if nm not in Fdef and isF(r, None): Fdef.add(nm); changed = True
             if nm not in LFdef and isLF(r, None): LFdef.add(nm); changed = True
+    def fix_pd(x, f):                                    # `$p` を決める: 番地だけが来る口は p(μ)、数の字面だけが来る口は `!_`(R99)。混ざる・分からない口は断る
+        if isinstance(x, list): return [fix_pd(y, f) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "pdollar":
+            if f is None or f not in arity or x[1] not in pn(f): bad[0] = "仮引数の `$`"; return x
+            i_ = pn(f).index(x[1]); as_ = [a[i_] for _, a in allcalls(f) if a[i_] is not None]
+            cl_ = [cl for cl, a in allcalls(f) if a[i_] is not None]
+            if as_ and all(isF(a_, c_) for a_, c_ in zip(as_, cl_)): return ("id", x[1])
+            if as_ and all(lit_only(a_) for a_ in as_): return UNIT_NODE_S
+            bad[0] = "仮引数の `$`"; return x
+        return tuple(fix_pd(y, f) if isinstance(y, (tuple, list)) else y for y in x)
+    if has_pd(allnodes):
+        fixed_ = []
+        for nd in allnodes:
+            d = nd[1] if nd[0] == "export" else nd
+            f_ = d[1] if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) else None
+            fixed_.append(fix_pd(nd, f_))
+        if bad[0]: return None
+        allnodes = fixed_
+        nodes, extra = allnodes[:len(nodes)], allnodes[len(nodes):]
     ARITH_OPS = {"+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>"}
     ABSN = set()                                         # 右辺が「吸う `!_`」の値の定義の名前
     def absorbing(x, f):

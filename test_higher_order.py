@@ -56,6 +56,9 @@ check("cnt : k n [~acc] ?\n\tk > n : acc\n\tcnt (k + 1) n acc~ (k * k)\n\n" + L(
 IDN = "i : _\nap : f x ? @f x\nmp : f [h ~t] ? (@f h) (mp f t)~\nq : $i\n"
 check(IDN + "println_int (ap $i 9)\nprintln_int (ap $[i] 6)\nprintln_int (@q 7)\n" + L("mp $i 1 2 3"), "9\n6\n7\n[1 2 3]\n")
 check(IDN + "inc : x ? x + 1\nsw : i x ? ap i x\nprintln_int (sw $inc 4)\n", "5\n")
+# 仮引数に当てた `$f`: 番地だけが来る口なら同じ番地(μ、R99)、数だけが来る口なら `!_`。混ざる口は断る
+check("inc : x ? x + 1\ndbl : x ? x * 2\ntw : f ? $f\npick : f g k ?\n\tk > 0 : $f\n\t$g\n\nprintln_int (@(tw $inc) 5)\nprintln_int (@(pick $inc $dbl 1) 5)\nprintln_int (@(pick $inc $dbl 0) 5)\n", "6\n6\n10\n")
+check("tw : f ? $f\ntw2 : f ? $f + 1\nprintln_int ((tw 5) | 7)\nprintln_int (tw2 5)\n", "7\n1\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
