@@ -18061,9 +18061,12 @@ def fn_addr_values(nodes):
     def walk(x, hid):
         if isinstance(x, list): return [walk(y, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): hid = hid | pn(x[1])
+        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list):
+            hid = hid | pn(x[1])
+            if x is not top_lam[0]: hid = hid | {("inner", z) for z in pn(x[1]) & cur_vp[0]}      # 中の括りが同じ名前を束ね直す
         if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in vals and st(x[1])[1] not in hid: return U
         if x[0] == "addr" and len(x) == 2 and valexpr(x[1], hid): return U
+        if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in cur_vp[0] and ("inner", st(x[1])[1]) not in hid: return U      # 値だけが来る括りの仮引数の名前に当てた `$`(R99)
         if x[0] == "bin" and len(x) == 4 and x[1] in VOPS and (st(x[2]) in HOLES or st(x[3]) in HOLES):      # 値の演算子の被演算子の恒等射 `_` は `!_`(R87。`_ + 1` は 1、`_ ' 0` は `!_`)
             x = (x[0], x[1], U if st(x[2]) in HOLES else x[2], U if st(x[3]) in HOLES else x[3])
         if x[0] in ("neg", "abs") and len(x) == 2 and st(x[1]) in HOLES: return U        # `-_`・`|_|`(R87)
@@ -18091,9 +18094,41 @@ def fn_addr_values(nodes):
         if r[0] == "id" and r[1] not in hid and r[1] in carry: return carry[r[1]]           # 名前は運ぶ(R62)
         if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return AB      # 返値も運ぶ
         return r
+    # 括りの仮引数(`[a ~r]`)の名前で、呼ぶ所の実引数のどれにも関数(番地・関数の名前・括り)が無い物: 値だけが来る(`$a` は `!_`)
+    heads, uses = {}, {}
+    def scan_(x):
+        if isinstance(x, list):
+            for y in x: scan_(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "id" and len(x) == 2 and isinstance(x[1], str): uses[x[1]] = uses.get(x[1], 0) + 1
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and st(x[1][0])[:1] == ("id",):
+            heads.setdefault(st(x[1][0])[1], []).append(x[1][1:])
+        for y in x:
+            if isinstance(y, (tuple, list)): scan_(y)
+    scan_(nodes)
+    def nofn(y):
+        if isinstance(y, list): return all(nofn(z) for z in y)
+        if not isinstance(y, tuple) or not y: return True
+        if y[0] in ("addr", "lam", "sec", "input"): return False
+        if y[0] == "id" and len(y) == 2 and (y[1] in funcs or y[1] in faddr or y[1] in idn or y[1] not in rhs): return False
+        return all(nofn(z) for z in y if isinstance(z, (tuple, list)))
+    vpar = {}
+    for k, v in rhs.items():
+        u = st(v)
+        if u[:1] != ("lam",) or not isinstance(u[1], list) or k not in heads or len(heads[k]) != uses.get(k, 0): continue
+        if not all(nofn(as_) for as_ in heads[k]): continue
+        vpar[k] = {z for q in u[1] if q[0] == "destr" for z in list(q[1]) + [q[2]] if isinstance(z, str)}
+    cur_vp = [set()]; top_lam = [None]
     carry, fcarry = {}, set()            # 右辺が `!_`(U)か運ぶ `!_`(AB)になった名前、本体が AB の関数
+    def walk_top(n):
+        d_ = n[1] if n[0] == "export" else n
+        cur_vp[0] = vpar.get(d_[1], set()) if d_[0] == "def" else set()
+        top_lam[0] = st(d_[2]) if d_[0] == "def" else None
+        try: return walk(n, frozenset())
+        finally: cur_vp[0] = set(); top_lam[0] = None
     for _ in range(6):
-        out = [walk(n, frozenset()) for n in nodes]
+        out = [walk_top(n) for n in nodes]
         c2, f2 = {}, set()
         for n in out:
             if n[0] == "def" and cnt.get(n[1]) == 1:
