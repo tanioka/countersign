@@ -3892,6 +3892,10 @@ class FnGen:
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
                     self.lines.append("%s:" % lk)
                 elif isinstance(j, int): self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][1]), "第 %d 引数の器の長さ" % (j + 1))
+                elif j[0] == "neg":                                       # Int の引数を負にした値(負なら 0): 負から始まるカウンタの回る回数の見積もり
+                    lk = self.prog.label()
+                    self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j[1]][0][0]), "第 %d 引数(Int)を負にした値" % (j[1] + 1)); self.emit("neg x9, x9"); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
+                    self.lines.append("%s:" % lk)
                 else:
                     # 入れ子の引数: 内側の長さの総和(平らにしたときの要素数)を、記述子を端から辿って数える
                     lp, le = self.prog.label(), self.prog.label()
@@ -3954,6 +3958,10 @@ class FnGen:
         if isinstance(e, tuple):                      # 輪: 回る回数 ≤ 食える器の長さの総和
             self.emit("mov x10, #0")
             for e_ in e:
+                if isinstance(e_, tuple) and e_[0] == "neg":     # 上向きのカウンタが負から始まる分: max(-値, 0)
+                    lk = self.prog.label()
+                    self.emit("ldr x3, [x29, #%d]" % self.off(self.slot[ps[e_[1]]]), "カウンタ %s の入口の値" % ps[e_[1]]); self.emit("neg x3, x3"); self.emit("cmp x3, #0"); self.emit("b.ge %s" % lk); self.emit("mov x3, #0")
+                    self.lines.append("%s:" % lk); self.emit("add x10, x10, x3"); continue
                 if isinstance(e_, tuple): emit_imm(self.lines, "x3", e_[1], "回る回数の上界(証明した定数)"); self.emit("add x10, x10, x3"); continue
                 if self.kinds[ps[e_]] == "I":                   # 回る回数を Int の値で見積もる(負なら 0)
                     lk = self.prog.label()
@@ -7796,10 +7804,12 @@ class Program:
             if eat:
                 self.note_estimate(f, "回る回数を、食える器の長さの総和で見積もった(毎回食っていることは証明できない)")
                 if ints:
-                    eat = eat + ints; self.note_estimate(f, "変わらずに渡される Int の仮引数の値も回る回数の見積もりに足した")
+                    eat = eat + ints + self.up_counters(f); self.note_estimate(f, "変わらずに渡される Int の仮引数の値も回る回数の見積もりに足した")
             else:
                 eat = tuple(j for j, k in enumerate(self.pkind[f]) if k == "I" and j not in {x for x, _ in gl} and any(isinstance(ax, tuple) and self.strip(ax) == ("id", self.fns[f][j]) for ax in [args[j]]))
-                if eat: self.note_estimate(f, "回る回数を、変わらずに渡される Int の仮引数の値で見積もった(カウンタがそこまで進むことは証明できない)")
+                if eat:
+                    eat = eat + self.up_counters(f)          # カウンタが負から始まれば、そのぶん多く回る(`isort (-5) 4 0`)
+                    self.note_estimate(f, "回る回数を、変わらずに渡される Int の仮引数の値で見積もった(カウンタがそこまで進むことは証明できない)")
                 else:
                     eat = None
                     for j, a in enumerate(args):                     # 下向きのカウンタ `n - c`(c ≥ 1)で、止まる下限が証明できない: 入口の値 + 1 回で見積もる(外れたら書く前に `!_`)
@@ -7809,6 +7819,11 @@ class Program:
                             eat = (j, ("k", 1)); self.note_estimate(f, "回る回数を、下向きのカウンタの入口の値で見積もった(カウンタが止まる所まで下がることは証明できない)"); break
         if eat is None: raise AsmError("%s: 累積を伸ばす末尾呼び出しで、別の器を毎回 `p ' a~`(a ≥ 1)と食っていません。回る回数が測れないので上界が出せません" % f)
         return gl, eat
+
+    def up_counters(self, f):
+        """f の自分への呼びの全部が `k + c`(c ≥ 1)で進める Int の仮引数 k ごとに ("neg", k の番号)。見積もり(終わりの値まで)に、入口の値が負の分を足すため。"""
+        ks = tuple(("neg", j) for j, k in enumerate(self.pkind[f]) if k == "I" and self.self_calls(f) and self.monotone_arg(f, j, 1))
+        return ks + (("k", 1),) if ks else ()                # 終わりの値を越えて抜ける形(`k > n`)は 1 回多く回る
 
     def note_estimate(self, f, why):
         if (f, why) not in self.infos: self.infos.append((f, why))
@@ -7839,7 +7854,7 @@ class Program:
             c = base.get(j, 0)
             if c:
                 for e_ in (eat if isinstance(eat, tuple) else (eat,)):
-                    if isinstance(e_, tuple): ke += c * d * e_[1]
+                    if isinstance(e_, tuple) and e_[0] == "k": ke += c * d * e_[1]
                     else: t[e_] = t.get(e_, 0) + c * d
         self.grow[f] = (gr[0], gr[1], gr[2]); self.grow_extra[f] = [(j, d, eat) for j, d in gr[3]]
         return ke
@@ -8456,6 +8471,28 @@ class Program:
             if ca is not None and ca >= 0 and b is not None: return (b[0] * ca, {k: c * ca for k, c in b[1].items()})
         return None
 
+    def key_size(self, key, a, f, intok=True, g=None):
+        """係数の鍵 key に当てる実引数 a の上界。("neg", j) は Int の値を負にした物(負なら 0)で、上向きのカウンタが負から始まる時の回る回数の見積もりに使う。"""
+        if isinstance(key, tuple) and key[0] == "neg": return self.neg_size(a, f)
+        if isinstance(key, int) and g in self.pkind and key < len(self.pkind[g]) and self.pkind[g][key] in ("L", "G"):
+            u = self.strip(a)
+            if u[0] in ("lit", "neg") and self.const_int(u) is not None: return (1, {})      # 器の口に来た数は長さ 1 の器(`[~acc]` の `0`)。値で数えない
+        return self.size_of(a, f, intok)
+
+    def neg_size(self, x, f):
+        """Int の式 x を負にした値の上界 max(-x, 0) ≤ 定数 + Σ 係数 × max(-仮引数, 0) を (定数, {("neg", j): 係数}) で。分からなければ None。"""
+        x = self.strip(x)
+        c = self.const_int(x)
+        if c is not None: return (max(-c, 0), {})
+        if f is not None and f in self.fns and x[0] == "id" and x[1] in self.fns[f] and self.pkind[f][self.fns[f].index(x[1])] == "I":
+            return (0, {("neg", self.fns[f].index(x[1])): 1})
+        if x[0] == "bin" and x[1] in ("+", "-") and len(x) == 4:
+            cr = self.const_int(x[3])
+            if cr is not None:
+                r = self.neg_size(x[2], f)
+                if r is not None: return (r[0] + (max(-cr, 0) if x[1] == "+" else max(cr, 0)), r[1])      # -(p ± c) ≤ max(-p, 0) + max(∓c, 0)
+        return None
+
     def size_of(self, x, f, intok=False):
         """展開・引数に渡す器 x を展開したときの Int の要素数の上界を (定数, {係数の鍵: 係数}) で。見積もれなければ None。
         係数の鍵: 整数 j = f の j 番目の仮引数(リスト・文字列)の長さ ||p||、("m", j) = j 番目の仮引数(入れ子)の内側の長さの総和。
@@ -8542,7 +8579,7 @@ class Program:
             bg, args = self.bound[g], self.strip(x)[1][1:]
             M, t = bg[0], {}
             for j, c in bg[1].items():
-                sz = self.size_of(args[self.argof(j)], f, True)
+                sz = self.key_size(j, args[self.argof(j)], f, g=g)
                 if sz is None: return None
                 M += c * sz[0]
                 for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -8575,7 +8612,7 @@ class Program:
             if rs is None: return None
             M, t = rs[0], {}
             for j, c in rs[1].items():
-                sz = self.size_of(x[1][1 + self.argof(j)], f)
+                sz = self.key_size(j, x[1][1 + self.argof(j)], f, False)
                 if sz is None: return None
                 M += c * sz[0]
                 for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -8868,7 +8905,7 @@ class Program:
                         if bg is None: continue
                         k += bg[0]
                         for j, c in bg[1].items():
-                            sz = self.size_of(args[self.argof(j)], f, True)
+                            sz = self.key_size(j, args[self.argof(j)], f, g=g)
                             if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                             k += c * sz[0]
                             for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -9092,7 +9129,7 @@ class Program:
             bg, args = self.bound[g], self.strip(x)[1][1:]
             M += bg[0]
             for j, c in bg[1].items():
-                sz = self.size_of(args[self.argof(j)], f, True)
+                sz = self.key_size(j, args[self.argof(j)], f, g=g)
                 if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f or "最上位", g, self.argof(j) + 1)); continue
                 add(sz, c)
         return K, M, t
@@ -9162,7 +9199,7 @@ class Program:
                 bg, args = self.bound[g], self.strip(x)[1][1:]
                 M += bg[0]
                 for j, c in bg[1].items():
-                    sz = self.size_of(args[self.argof(j)], f if f in self.fns else None, True)
+                    sz = self.key_size(j, args[self.argof(j)], f if f in self.fns else None, g=g)
                     if sz is None: self.cant("%s に渡す第 %d 引数の長さが見積もれません" % (g, self.argof(j) + 1)); continue
                     add(sz, c)
                 continue
@@ -9218,7 +9255,7 @@ class Program:
                 if bg is None: continue
                 M, t = bg[0], {}
                 for j, c in bg[1].items():
-                    sz = self.size_of(args[self.argof(j)], f, True)
+                    sz = self.key_size(j, args[self.argof(j)], f, g=g)
                     if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                     M += c * sz[0]
                     for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -9271,7 +9308,7 @@ class Program:
                     K = bk[0]; M = bg[0] - 2 * bk[0] - 2
                     for j, c in bg[1].items():
                         a_ = ("id", self.fns[f][{r[0]: r[1] for r in rg}[j]]) if j in {r[0] for r in rg} else args[self.argof(j)]       # 伸びる累積は伸ばす前の器で見積もる(伸びは入口でまとめて足す)
-                        sz = self.size_of(a_, f)
+                        sz = self.key_size(j, a_, f, False)
                         if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                         M += c * sz[0]
                         for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -9282,7 +9319,7 @@ class Program:
                 if bg is None or bk is None: continue
                 K = bk[0]; M = bg[0] - 2 * bk[0] - 2
                 for j, c in bg[1].items():
-                    sz = self.size_of(args[self.argof(j)], f, True)
+                    sz = self.key_size(j, args[self.argof(j)], f, g=g)
                     if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                     M += c * sz[0]
                     for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
@@ -9307,7 +9344,7 @@ class Program:
             for k, d in gl:
                 if k not in accd:
                     for e_ in (eat if isinstance(eat, tuple) else (eat,)):
-                        if isinstance(e_, tuple): Mmax += d * Mtb.get(k, 0) * e_[1]
+                        if isinstance(e_, tuple) and e_[0] == "k": Mmax += d * Mtb.get(k, 0) * e_[1]
                         else: Mt[e_] = Mt.get(e_, 0) + d * Mtb.get(k, 0)
                 accd[k] = (max(d, accd[k][0]) if k in accd else d, eat)
         if accd:
