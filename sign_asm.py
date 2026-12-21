@@ -17957,6 +17957,26 @@ def lower_opdef(nodes):
         out.append(walk(n, ovr) if is_fn else walk(n, act_now, frozenset(act_now)))
     return out + vdefs
 
+def id_addrs(nodes):
+    """`i : _`(恒等射に付けた名前)に当てた `$i`・`$[i]` は `$_` と同じ恒等射の番地(R49・coproduct_spec「`$_`・`$i`・`$[i]` の印を恒等射そのものと読む」)。
+    `$_` の形に書き直す。仮引数や局所の定義で同じ名前を束ね直す所の中は触らない"""
+    tops = [d for d in (n[1] if n[0] == "export" else n for n in nodes) if isinstance(d, tuple) and d[:1] == ("def",)]
+    ids = {d[1]: d[2] for d in tops if d[2] in (("hole",), ("not", ("hole",))) and sum(1 for e in tops if e[1] == d[1]) == 1}      # 読む段の綴りで、書いた `_` は ("hole",) か ("not", ("hole",))
+    if not ids: return nodes
+    def st(x):
+        while isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2 and isinstance(x[1], tuple): x = x[1]
+        return x
+    def pn(ps): return {z for q in ps or [] for z in ([q[1]] if q[0] == "name" else list(q[1]) + [q[2]] if q[0] == "destr" else []) if isinstance(z, str)}
+    def walk(x, live):
+        if isinstance(x, list): return [walk(y, live) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): live = {k: v for k, v in live.items() if k not in pn(x[1])}
+        if x[0] == "addr" and len(x) == 2:
+            u = st(x[1])
+            if u[:1] == ("id",) and u[1] in live: return ("addr", live[u[1]])
+        return tuple(walk(y, live) if isinstance(y, (tuple, list)) else y for y in x)
+    return [n if (n[0] == "def" and n[1] in ids) else walk(n, ids) for n in nodes]
+
 def import_addrs(nodes):
     """取り込んだ関数の番地 `$abs`: 取り込みを開く前の段は、ここに定義の無い名前の番地を `!_` と読む。自分の側の包み `_imp_abs : a0 ? abs a0` の番地に替える"""
     imps = [n for n in nodes if n[0] == "importspread"]
@@ -19898,7 +19918,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(drop_import_dups(sign_interp.parse_source(src))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
