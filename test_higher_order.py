@@ -59,6 +59,10 @@ check(IDN + "inc : x ? x + 1\nsw : i x ? ap i x\nprintln_int (sw $inc 4)\n", "5\
 # 仮引数に当てた `$f`: 番地だけが来る口なら同じ番地(μ、R99)、数だけが来る口なら `!_`。混ざる口は断る
 check("inc : x ? x + 1\ndbl : x ? x * 2\ntw : f ? $f\npick : f g k ?\n\tk > 0 : $f\n\t$g\n\nprintln_int (@(tw $inc) 5)\nprintln_int (@(pick $inc $dbl 1) 5)\nprintln_int (@(pick $inc $dbl 0) 5)\n", "6\n6\n10\n")
 check("tw : f ? $f\ntw2 : f ? $f + 1\nprintln_int ((tw 5) | 7)\nprintln_int (tw2 5)\n", "7\n1\n")
+# 手続き(`:` の行の無い字下げの本体)は行を順に評価し、最後でない行が `!_` ならそこで止まって `!_`(R76)
+check("pp : x ?\n\t(3 < 2)\n\tprint_int 5\n\tx\n\nqq : x ?\n\tprint_int 7\n\t(3 < 2)\n\tx\n\nrr : x ?\n\tprint_int 8\n\tx + 1\n\nprintln_int ((pp 1) | 99)\nprintln_int ((qq 1) | 99)\nprintln_int ((rr 1) | 99)\n", "99\n799\n82\n")
+# 関数に当てた値の演算子は解なしで `!_`(R87。`[+ inc] 5`・`|inc| 5` は 5)
+check("inc : x ? x + 1\ni : _\ns : [+ inc]\nprintln_int ([+ inc] 5)\nprintln_int (s 5)\nprintln_int ([+ i] 5)\nprintln_int (|inc| 5)\n", "5\n5\n5\n5\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
