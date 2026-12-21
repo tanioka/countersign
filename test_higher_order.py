@@ -47,6 +47,11 @@ check(L("[1 ~ 4] $nosuch") + L("1 2 $nosuch") + "println_int ||(1 2 $nosuch)||\n
 INS = "ins : i [h ~t] ?\n\ti <= h : i h t~\n\tt : h (ins i t)~\n\th i\n\nisort : k n [~acc] ?\n\tk = n : acc\n\tisort (k + 1) n (ins k acc)\n\n"
 check(INS + L("isort 1 4 0") + L("isort 0 9 5") + L("isort 3 3 7"), "[0 1 2 3]\n[0 1 2 3 4 5 5 6 7 8]\n[7]\n")
 check("dup : [h ~t] ? h h t~\ngr : k [~acc] ?\n\tk = 0 : acc\n\tgr (k - 1) (dup acc)\n\n" + L("gr 3 7") + L("gr 0 7 8"), "[7 7 7 7]\n[7 8]\n")
+# 上向きのカウンタが負から始まる累積: 回る回数の見積もりに、入口の値が負の分と 1 回を足す(前は見積もりが外れて `!_`)
+CNT = "isort : k n [~acc] ?\n\tk = n : acc\n\tisort (k + 1) n acc~ k\n\nh : s ? isort s 4 0\n"
+check(CNT + L("isort (-5) 4 0") + L("h (-3)") + L("h 2"), "[0 -5 -4 -3 -2 -1 0 1 2 3]\n[0 -3 -2 -1 0 1 2 3]\n[0 2 3]\n")
+check(INS + "g : a b ? isort (a - 2) b 9\n" + L("isort (-5) 4 0") + L("g (-4) 3"), "[-5 -4 -3 -2 -1 0 0 1 2 3]\n[-6 -5 -4 -3 -2 -1 0 1 2 9]\n")
+check("cnt : k n [~acc] ?\n\tk > n : acc\n\tcnt (k + 1) n acc~ (k * k)\n\n" + L("cnt (-3) 3 0") + "println_int ||(cnt (-100) 100 0)||\n", "[0 9 4 1 0 1 4 9]\n202\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")

@@ -14,6 +14,14 @@ isort : k n [~acc] ?
 println_int_list (isort 1 4 0)
 println_int_list (isort 0 9 5)
 
+`counters that start below zero (the number of turns is estimated from the start value too)`
+println_int_list (isort (-5) 4 0)
+cnt : k n [~acc] ?
+	k > n : acc
+	cnt (k + 1) n acc~ (k * k)
+
+println_int_list (cnt (-3) 3 0)
+
 `the recipe from the book: sort people by age`
 ann : [
 	name : `Ann`
