@@ -6,13 +6,13 @@ import os
   * 呼び方: 字面の実引数だと今の処理系は呼びを畳む(関数が残らない)。番地の読み `@0x10000` を渡す(値は分からない・`!_` にならない)。
   * 溢れ: `ccmp xzr, xN, #1, vc|eq` と `b.vs 冷` を、SirZT の `ccmpVc`・`ccmpEq`・`bvsC` に写す。冷たい道の中身と戻り先(2 つ先)が
     SirZTOut.lean の `Lowered` の前提どおりかを、ここで確かめる(違えば食い違いに数える)。
-  * `!_` になりうるかの見積もりで枝の条件の範囲を使う所(`Program.maybe` の `range_of`)は SIGN_MAYBE_RANGE=0 で切る。
-    模型の `mb` は式の形と `nov`(どの環境でも溢れない)だけで決まり、枝の文脈の範囲を持たない(模型に無い形)。
+  * `!_` になりうるかの見積もりで枝の条件の範囲を使う所(`Program.maybe` の `range_of`)は、模型の `rng`・`condUpd`・`rowNext`
+    (SirZT の「枝の文脈の範囲」)が同じ規則で持つ。行の半分強は、範囲が分かる形の条件(`x > 3` の類)で作る。
   * 条件の `&`・`|` の辺に変数を含まない式を置く形は、今の処理系が木の段で畳む(模型の compileC に無い)ので生成しない。
   * 行(`rows`): 今の処理系は R128(枝の値が `!_` なら次の枝へ)に従う。SirZT の `compileR`・`rowsSem` は R128 の形(前の版の模型から改めた)。
   * 前の版の SIRZ_OLEAN の道(呼びの橋・ループの例)は、SirZT の下流のファイルがまだ無いので使わない。
 使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzt_lean.py [個数] [種]   (lean が無ければ飛ばす)"""
-import os; os.environ["SIGN_DEPTH_CHECK"] = "0"; os.environ["SIGN_MAYBE_RANGE"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは old/test_depth.py で見ていた(今の処理系の同じ試験はまだ無い)
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは old/test_depth.py で見ていた(今の処理系の同じ試験はまだ無い)
 import contextlib, io, os, random, re, subprocess, sys, tempfile
 import sign_asm as A
 H3 = "f (@0x10000) (@0x10008) (@0x10010)"
@@ -188,7 +188,17 @@ def out2 (p : Array I2) : IO Unit := IO.println (String.intercalate ";" (p.toLis
 def out (p : Array I) : IO Unit := IO.println (String.intercalate ";" (p.toList.map sh))
 '''
 
+def gen_rcond(rnd):
+    """範囲が分かる形の枝の条件(`x > 3`・`5 <= y`・`x < y` の類。今の処理系の cond_ranges が絞る形)"""
+    v = ("var", rnd.randrange(3)); n = rnd.randrange(-9, 10)
+    w = (("lit", n) if n >= 0 else ("neg", ("lit", -n))) if rnd.random() < 0.8 else ("var", rnd.randrange(3))
+    l, r = (v, w) if rnd.random() < 0.6 else (w, v)
+    return ("val", ("cmp", rnd.choice(list(CMPS)), l, r))
+
 def gen_rows(rnd):
+    if RANGED[0] and rnd.random() < 0.6:          # 範囲の文脈を試す行: 条件は比べ 1 つ、値は条件の変数の算術
+        rows = [(gen_rcond(rnd), gen(rnd, rnd.randrange(1, 3))) for _ in range(rnd.randrange(1, 4))]
+        return ("rows", rows, gen(rnd, rnd.randrange(0, 3)) if rnd.random() < 0.7 else None)
     rows = [(gen_cn(rnd, rnd.randrange(0, 3)), gen(rnd, rnd.randrange(0, 3))) for _ in range(rnd.randrange(1, 4))]
     return ("rows", rows, gen(rnd, rnd.randrange(0, 3)) if rnd.random() < 0.7 else None)
 
@@ -373,7 +383,7 @@ def main(n=60, seed=1):
         if olean0: env = dict(env, LEAN_PATH=d + os.pathsep + olean0)
         prog = (HEAD.replace("import SirZAsm\nopen SirZAsm", "import SirZAsm\nimport SirZCallU\nopen SirZAsm SirZBody") if olean0 else HEAD) + "".join(
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
-            else "#eval out (compileR novR %d 0 %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
+            else "#eval out (compileR %d 0 (fun _ => none) %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
             else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
             else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 (%s)))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
@@ -402,7 +412,7 @@ def main(n=60, seed=1):
                 ex.append("example : (match (%s).mapM toIC with | some p => labOKbC (%s : List Item) p | none => false) = true := by decide +kernel\n" % (comp, P))
                 ex.append("example : (match (%s).mapM toIC with | some p => fwdbC p | none => false) = true := by decide +kernel\n" % comp)   # Fwd(分岐は前向きで本体の中。fwdbC_sound)
                 continue
-            comp = "compileR novR %d 0 %s" % (b, lean_rows(t)) if t[0] == "rows" else "compileS novR %d 0 %s" % (b, lean_term(t))
+            comp = "compileR %d 0 (fun _ => none) %s" % (b, lean_rows(t)) if t[0] == "rows" else "compileS novR %d 0 %s" % (b, lean_term(t))
             ex.append("example : labOKb (%s : List Item) (%s) = true := by decide +kernel\n" % (P, comp))
         for (_, t, isc, _, b) in items:         # 再帰の行つき関数: 尺度が下がること(判定器 RDA。hterm_of_RDA で body_bridge_recR_closed の hterm になる)
             if t[0] == "rcfun":
@@ -452,6 +462,7 @@ CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None
 ALL_ITEMS = set()
 cold_bad = [0]
+RANGED = [True]
 AsmErrorLike = (A.AsmError, SystemExit, StopIteration, ValueError)
 if __name__ == "__main__":
     sys.exit(main(*(int(a) for a in sys.argv[1:3])))

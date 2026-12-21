@@ -110,19 +110,6 @@ def layer4(name):
 LAYER = [None]      # 書いたファイルの layer(R62。--strict の値の読みの時だけ決める。L4 は番地を作る射を持たない)
 VIA_SIR = [False]                                          # --via-sir: SIR を通す別の道(既定は通さない)
 WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の量の上限(再帰する関数に入った回数と、末尾の輪を回った回数)。None なら数えない
-MAYBE_RANGE = [os.environ.get("SIGN_MAYBE_RANGE", "1") != "0"]    # `!_` になりうるかの見積もりで、枝の条件・実引数から分かる範囲を使う(SIGN_MAYBE_RANGE=0 で切り、字面だけの式の値だけを見る。確かめ用: Lean の模型 SirZT の `mb` は文脈の範囲を持たない)
-
-def const_int(n):
-    """字面だけの Int の式(字面・符号・`+ - *`)の値。値域(V5)の外・ほかの形は None(Lean の模型 SirZT の `cst` と同じ見方。SIGN_MAYBE_RANGE=0 の時だけ使う)"""
-    while n[0] == "block": n = n[1]
-    if n[0] == "lit" and isinstance(n[1], int) and not isinstance(n[1], bool) and len(n) == 2: v = n[1]
-    elif n[0] == "neg":
-        v = const_int(n[1]); v = None if v is None else -v
-    elif n[0] == "bin" and n[1] in ("+", "-", "*"):
-        a, b = const_int(n[2]), const_int(n[3])
-        v = None if a is None or b is None else {"+": a + b, "-": a - b, "*": a * b}[n[1]]
-    else: return None
-    return v if v is not None and -(2 ** 63 - 1) <= v <= 2 ** 63 - 1 else None
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
@@ -10256,7 +10243,7 @@ class Program:
             op, l, r = n[1], n[2], n[3]
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):
-                if not (op in ("+", "-", "*") and (self.range_of(n) if MAYBE_RANGE[0] else const_int(n)) is not None): return True      # --strict(V5): 溢れは罠でなく `!_`(範囲が分かって溢れない時だけ、既定と同じ見方)
+                if not (op in ("+", "-", "*") and self.range_of(n) is not None): return True      # --strict(V5): 溢れは罠でなく `!_`(範囲が分かって溢れない時だけ、既定と同じ見方)
                 return self.maybe(l) and self.maybe(r)
             if op in ("<<", ">>", ";", "^"): return True     # シフト数が負なら __。`;` は両方とも値なら __、冪は負の指数と溢れで __
             if op in ("/", "%"):
