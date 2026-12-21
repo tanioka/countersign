@@ -44,17 +44,40 @@
   - 仮引数の範囲のうち、呼ぶ所の実引数から決まる物(`solve_prange`)は、模型では最初の文脈 `Γ` に当たる(試験は空の文脈で、番地の読みで呼ぶ)。
     `compileR_ok` は `GSound ρ Γ` の下で言うので、呼ぶ側が合った文脈を渡せばよいが、`solve_prange` 自体が合った文脈を作ることは示していない。
 - **模型に無い形**: 条件の `&`・`|` の辺に変数を含まない式を置くと、今の処理系は木の段で畳む。照合の試験では生成しない。
-- **前の版の下流のファイル**(実機への橋 `SirZBridge`・呼びの鎖 `SirZCall*`・ループの実例 `SirZLoop*`・9 個以上の引数の `SirZArg*` ほか、
-  約 99 ファイル)は、まだ今の版へ移していない。前の版の結果として述べる。
+- **前の版の下流のファイルの移し(2026-12-22 途中)**: 約 99 ファイルのうち 62 を今の模型 `SirZT` の上で組み立てた(下の節)。
+  残り 37(ループの実例 `SirZLoopG` より後の鎖の一部〔`SirZLoopI` 以降〕と、9 個以上の引数の `SirZArg*`)は、まだ前の版の結果として述べる。
 - 呼びを含む行(`compileR2`)は R128 に合わせていない(下流のファイルで使う)。
 - 「Sign 言語仕様そのものの証明」ではない。SIR 部分言語の模型について。
+
+## 前の版の下流のファイルの移し(2026-12-22)
+
+前の版の `old/formal/lean/` の 99 ファイルのうち、次の 62 を今の模型の上で sorry なしに組み立てた(`build_tree.py`。手元 2 コアで約 7 分):
+忠実な機械 `SirZFaith`・ヒープ `SirZHeap`・実機への橋 `SirZBridge`/`SirZB`/`SirZL`・覗き穴の窓 `SirZPeep`/`SirZLive`/`SirZProg`/`SirZSym`/`SirZCert`・
+分岐 `SirZBr`・入れ替え `SirZSwap`・死んだ書き込み `SirZDs`・格上げ `SirZPromote`・スタック引数 `SirZStkArg`・本体 `SirZBody`・
+呼びの鎖 `SirZCallB`〜`SirZCallZ3`/`SirZCallW`〜`W10`(階乗などの実例を含む)・ループの枠組み `SirZLoopA`〜`F`・`SirZLoopG`/`H`(実例)ほか。
+
+今の命令の形に合わせて足した物:
+
+- 忠実な機械の `ccmp`(`ccmp0`。条件が外れれば NZCV = 0001)・`b.vs` の冷たい道(`bvsC`)・`adrp`・`_sign_iovf` への `str`、状態の溢れた印 `iovf`。
+- 状態の対応(`DEq`・`DEqEx`・`DEqM`・`Inv4`・`AbsEq`・`Ev`・`EvT`・`DInv`)に溢れた印の一致を足した。入れ替えの足跡には場所 `fI`(溢れた印)を足した。
+- 項目の列 `Item` に冷たい道へ飛ぶ枝 `ovL l`(溢れたら x12・x13・印・x0 = `!_` を書いてラベル `l` へ戻る)を足し、
+  覗き穴・生存・確定代入・格上げ・分岐の整理・スタック引数の各証明に、その場合を足した。ラベルの対応 `LabOK`・`LabOKC`・`LabOKL` は
+  `bvsC` と `ovL (2 つ先)` を対応させる。
+- 記号実行の窓(`winOK`)には `ccmp`・冷たい道・印の書き込みを入れない(窓の境目になる。`FI.sy`)。生存の「必ず書く」(`FI.mwr`)にも入れない。
+- 前向きの分岐の検査(`Fwd`・`okAt`・`fwdb*`)は `bvsC` を 2 つ先への分岐として見る。
+- 実例の命令の数と項目の列は、今の翻訳から作り直した(`fnC` 39 → 41 など)。
+
+まだ足りない所:
+
+- 埋め込み `Rel`(`SirZFaith`)・`RelX`(`SirZBody`)は溢れた印の対応を含まない(値と旗と枠だけ)。印の正しさは `SirZT` の側(`compileS_ok` ほか)で言う。
+- 残り 37 ファイル: 呼び先の実コードを 1 命令ずつたどる実例(`SirZLoopI`・`K` ほか)は、今の呼び先に溢れの枝があるので、たどり方を作り直す必要がある。
+- 最適化の翻訳検証(`peep_validate.py`・`test_sirzopt_lean.py`・`test_sirzpeep_lean.py`)は、まだ今の `sign_opt.py`・`sign_peep.py` につないでいない。
 
 ## 走らせ方
 
 ```
-cd formal/lean && mkdir -p /tmp/olean && export LEAN_PATH=/tmp/olean
-lean -o /tmp/olean/SirZT.olean SirZT.lean && lean -o /tmp/olean/SirZTOut.olean SirZTOut.lean
-cd ../.. && python3 sirzt_gen.py --check
+python3 formal/lean/build_tree.py /tmp/olean 2
+python3 sirzt_gen.py --check
 SIRZ_LEAN=$(which lean) python3 test_sirzt_lean.py 80 1
 ```
-`SirZT.lean` の組み立ては手元(2 コア)で約 1 分。CI は tests.yml の `lean` の job。
+`SirZT.lean` の組み立ては手元(2 コア)で約 1 分、全体で約 7 分。CI は tests.yml の `lean` の job。
