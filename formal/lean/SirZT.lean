@@ -10,7 +10,12 @@
     冷たい道を本当に後ろに置いた配置でも同じに動くことは SirZTOut.lean(`lower_steps`)。
   * テンプレート(GENERATED の 24 個)は今の処理系の出力から sirzt_gen.py が作る。溢れの所の 12 個だけが前の版と違う。
   * 行(`Rows`): R128(条件が成り立っても値が `!_` なら次の行へ)。`rowsSem` を改め、`compileR` に見張り `rguard` を足した。
-  * 実 asm との照合は test_sirzt_lean.py(--no-peephole --no-opt --no-range、深さの検査なし、SIGN_MAYBE_RANGE=0)。
+  * 枝の文脈の範囲(2026-12-21): 今の処理系は `!_` になりうるかの見積もりで、仮引数の範囲(枝の条件で絞った物)から
+    `+ - *` が溢れないと分かれば見張りを省く。範囲の文脈 `Ctx`・式の範囲 `rng`(`+ - * / %`)・条件で絞る `condUpd`・
+    次の行へ渡す `rowNext` を今の処理系と同じ規則で定め、`compileR` は文脈を持つ。正しさは `rng_sound`・`novG_sound`・
+    `condUpd_sound`。そのため式・条件・行の 5 つの定理(`mb_sound`・`compileS_ok`・`cmpPre_ok`・`compileC_ok`・`compileR_ok`)の
+    前提 `hnov` を「どの環境でも溢れない」から「今の環境 ρ で溢れない」に弱めた(呼び・再帰の定理は前のまま、呼ぶ所で当てる)。
+  * 実 asm との照合は test_sirzt_lean.py(--no-peephole --no-opt --no-range、深さの検査なし)。
   ほかの定義・定理(式・条件・呼び・再帰のループの橋)は前の版のまま、改めた命令の上でそのまま通る。
 
   * 値の表し方(value_representation.md): `!_` は `INT64_MIN`(niche)。値は 2 の補数の 64 ビット。
@@ -1412,15 +1417,15 @@ theorem nz_sem (ρ : Nat → Option Int) (r : E) (hr : r.lits) (hf : nzlit r = t
 
 /-- `mb` が偽なら、`!_` ではない(変数は `!_` ではないとき) -/
 theorem mb_sound (nov : AOp → E → E → Bool)
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hv : ∀ k, ∃ z, ρ k = some z) :
+    (ρ : Nat → Option Int)
+    (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z) (hρ : ∀ k, InR (ρ k)) (hv : ∀ k, ∃ z, ρ k = some z) :
     ∀ e : E, e.lits → mb nov e = false → ∃ z, sem ρ e = some z
   | .lit n, h, _ => by
       have h' : -M ≤ n ∧ n ≤ M := h
       exact ⟨n, by simp [sem, clamp, h']⟩
   | .var k, _, _ => hv k
   | .neg e, h, hm => by
-      obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hv e h (by simpa [mb] using hm)
+      obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hv e h (by simpa [mb] using hm)
       exact ⟨-z, by simp [sem, hz]⟩
   | .op o l r, h, hm => by
       have hl' := h.1
@@ -1439,14 +1444,14 @@ theorem mb_sound (nov : AOp → E → E → Bool)
           cases o <;> first | simpa [mb] using hm | (exfalso; exact hd (by simp))
         simp only [Bool.or_eq_false_iff, Bool.not_eq_false', Bool.not_not] at hm'
         obtain ⟨hn, hlr⟩ := hm'
-        have hk := hnov o l r hn ρ
+        have hk := hnov o l r hn
         by_cases hml : mb nov l = false
-        · obtain ⟨a, ha⟩ := mb_sound nov hnov ρ hρ hv l hl' hml
+        · obtain ⟨a, ha⟩ := mb_sound nov ρ hnov hρ hv l hl' hml
           cases hsr : sem ρ r with
           | none => exact ⟨a, by simp [sem, ha, hsr, arith]⟩
           | some b => obtain ⟨z, hz⟩ := hk a b ha hsr; exact ⟨z, by simp [sem, ha, hsr, arith, hz]⟩
         · have hmr : mb nov r = false := by simpa [hml] using hlr
-          obtain ⟨b, hb⟩ := mb_sound nov hnov ρ hρ hv r hr' hmr
+          obtain ⟨b, hb⟩ := mb_sound nov ρ hnov hρ hv r hr' hmr
           cases hsl : sem ρ l with
           | none => exact ⟨b, by simp [sem, hb, hsl, arith]⟩
           | some a => obtain ⟨z, hz⟩ := hk a b hsl hb; exact ⟨z, by simp [sem, hb, hsl, arith, hz]⟩
@@ -1925,8 +1930,8 @@ theorem opB_ok (nov : AOp → E → E → Bool) (ρ : Nat → Option Int) (hρ :
     · intro _; simp [s2, step, r1]
 
 theorem compileS_ok (nov : AOp → E → E → Bool)
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
+    (ρ : Nat → Option Int)
+    (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
     ∀ (e : E) (d : Nat) (s : St), e.lits → e.maxVar ≤ base → s.pc = 0 →
       (∀ k < base, s.m k = encode (ρ k)) →
       ∃ s', Steps (compileS nov base d e) s s' ∧ s'.pc = (compileS nov base d e).size ∧
@@ -1967,7 +1972,7 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
           cases e <;> simp_all [compileS]
         obtain ⟨s1, h1, p1, r1, m1, i1⟩ := ih d s hl hv hs hm
         have hT := negTail_ok (mb nov e) { s1 with pc := 0 } rfl (sem ρ e) i1 r1
-          (fun hf => mb_sound nov hnov ρ hρ hvs e hl hf)
+          (fun hf => mb_sound nov ρ hnov hρ hvs e hl hf)
         have h5 : Steps (negTail (mb nov e)) { s1 with pc := 0 } (run (negTail (mb nov e)) 10 { s1 with pc := 0 }) :=
           run_steps _ _ _
         refine ⟨{ run (negTail (mb nov e)) 10 { s1 with pc := 0 } with pc := (compileS nov base d (.neg e)).size }, ?_, rfl, ?_, ?_, InR_neg _ i1⟩
@@ -2036,10 +2041,10 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
       obtain ⟨sD, hD, pD, rD, mD⟩ := cmpTail_ok c (mb nov l) (mb nov r) (ldOp l 0 (base + d)) s5 rfl
         (encode (sem ρ l)) (encode (sem ρ r)) h9' h10'
         (fun hf => by
-          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs l hll hf
+          obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs l hll hf
           rw [hz]; exact encode_ne_niche z (hz ▸ hl_in))
         (fun hf => by
-          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs r hlr hf
+          obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs r hlr hf
           rw [hz]; exact encode_ne_niche z (hz ▸ hr_in))
         hvi
       refine ⟨{ sD with pc := (compileS nov base d (.cmp c l r)).size }, ?_, rfl, ?_, ?_, InR_cmp c _ _ hl_in⟩
@@ -2089,10 +2094,10 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
         have h10' : s5.r 10 = encode (sem ρ r) := hs10
         have hT := tplW_ok o (mb nov l) (mb nov r) (nzlit r) s5 rfl (s5.r 9) (s5.r 10) rfl rfl
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs l hll hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs l hll hf
             rw [h9', hz]; exact encode_ne_niche z (hz ▸ hl_in))
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs r hlr hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs r hlr hf
             rw [h10', hz]; exact encode_ne_niche z (hz ▸ hr_in))
           (fun hf => by rw [h10']; exact nz_enc ρ r hlr hf)
         have h5 : Steps (tplW o (mb nov l) (mb nov r) (nzlit r)) s5 (run (tplW o (mb nov l) (mb nov r) (nzlit r)) 30 s5) := run_steps _ _ _
@@ -2144,10 +2149,10 @@ theorem compileS_ok (nov : AOp → E → E → Bool)
         have h10' : s5.r 10 = encode (sem ρ r) := hm10
         have hT := tplW_ok o (mb nov l) (mb nov r) (nzlit r) s5 rfl (s5.r 9) (s5.r 10) rfl rfl
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs l hll hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs l hll hf
             rw [h9', hz]; exact encode_ne_niche z (hz ▸ hl_in))
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs r hlr hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs r hlr hf
             rw [h10', hz]; exact encode_ne_niche z (hz ▸ hr_in))
           (fun hf => by rw [h10']; exact nz_enc ρ r hlr hf)
         have h5 : Steps (tplW o (mb nov l) (mb nov r) (nzlit r)) s5 (run (tplW o (mb nov l) (mb nov r) (nzlit r)) 30 s5) := run_steps _ _ _
@@ -2247,7 +2252,7 @@ theorem compileS_ok_real (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hv
       (∀ k < base, s.m k = encode (ρ k)) →
       ∃ s', Steps (compileS novR base d e) s s' ∧ s'.pc = (compileS novR base d e).size ∧
         s'.r 0 = encode (sem ρ e) ∧ (∀ j < base + d, s'.m j = s.m j) ∧ InR (sem ρ e) :=
-  compileS_ok novR novR_sound ρ hρ hvs base
+  compileS_ok novR ρ (fun o l r h => novR_sound o l r h ρ) hρ hvs base
 
 /-- 条件の尾: 値の形から `vi`・`b`・`movz 0` を除き、外れは `fo`(尾の先頭から数えた飛び先)へ飛ぶ -/
 def condTail (c : CmpOp) (ml mr : Bool) (fo : Nat) : Array I :=
@@ -2386,8 +2391,8 @@ theorem compileS_cmp (nov : AOp → E → E → Bool) (base d : Nat) (c : CmpOp)
   simp [compileS, cmpPre]
 
 theorem cmpPre_ok (nov : AOp → E → E → Bool)
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) (c : CmpOp) (l r : E)
+    (ρ : Nat → Option Int)
+    (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) (c : CmpOp) (l r : E)
     (ihl : ∀ (d : Nat) (s : St), l.lits → l.maxVar ≤ base → s.pc = 0 → (∀ k < base, s.m k = encode (ρ k)) →
       ∃ s', Steps (compileS nov base d l) s s' ∧ s'.pc = (compileS nov base d l).size ∧
         s'.r 0 = encode (sem ρ l) ∧ (∀ j < base + d, s'.m j = s.m j) ∧ InR (sem ρ l))
@@ -2541,8 +2546,8 @@ theorem compileC_val (nov : AOp → E → E → Bool) (base d fo : Nat) (e : E) 
   | neg e => simp [compileC]
 
 theorem compileC_ok (nov : AOp → E → E → Bool)
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
+    (ρ : Nat → Option Int)
+    (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat) :
     ∀ (cn : Cn) (d fo : Nat) (s : St), cn.lits → cn.maxVar ≤ base → s.pc = 0 →
       (∀ k < base, s.m k = encode (ρ k)) → (compileC nov base d fo cn).size ≤ fo →
       ∃ s', Steps (compileC nov base d fo cn) s s' ∧
@@ -2559,9 +2564,9 @@ theorem compileC_ok (nov : AOp → E → E → Bool)
         have hv2 : r.maxVar ≤ base := by simp only [Cn.maxVar, E.maxVar] at hv; omega
         have hl_in : InR (sem ρ l) := sem_inR ρ hρ l hll
         have hr_in : InR (sem ρ r) := sem_inR ρ hρ r hlr
-        obtain ⟨u, hu, pu, r9, r10, mk, mj, _⟩ := cmpPre_ok nov hnov ρ hρ hvs base c l r
-          (fun d s h1 h2 h3 h4 => compileS_ok nov hnov ρ hρ hvs base l d s h1 h2 h3 h4)
-          (fun d s h1 h2 h3 h4 => compileS_ok nov hnov ρ hρ hvs base r d s h1 h2 h3 h4)
+        obtain ⟨u, hu, pu, r9, r10, mk, mj, _⟩ := cmpPre_ok nov ρ hnov hρ hvs base c l r
+          (fun d s h1 h2 h3 h4 => compileS_ok nov ρ hnov hρ hvs base l d s h1 h2 h3 h4)
+          (fun d s h1 h2 h3 h4 => compileS_ok nov ρ hnov hρ hvs base r d s h1 h2 h3 h4)
           d s ⟨hll, hlr⟩ (by simpa [Cn.maxVar] using hv) hs hm
         have hfo' : (condTail c (mb nov l) (mb nov r) (fo - (cmpPre nov base d l r).size)).size
             ≤ fo - (cmpPre nov base d l r).size := by
@@ -2569,10 +2574,10 @@ theorem compileC_ok (nov : AOp → E → E → Bool)
         obtain ⟨sT, hT, t1, t2, mT⟩ := condTail_ok c (mb nov l) (mb nov r) (fo - (cmpPre nov base d l r).size) hfo'
           { u with pc := 0 } rfl (encode (sem ρ l)) (encode (sem ρ r)) r9 r10
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs l hll hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs l hll hf
             rw [hz]; exact encode_ne_niche z (hz ▸ hl_in))
           (fun hf => by
-            obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs r hlr hf
+            obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs r hlr hf
             rw [hz]; exact encode_ne_niche z (hz ▸ hr_in))
         have hA := Steps.append hu pu hT
         have hsz : (compileC nov base d fo (.val (E.cmp c l r))).size
@@ -2587,7 +2592,7 @@ theorem compileC_ok (nov : AOp → E → E → Bool)
         · intro j hj; show sT.m j = s.m j; rw [mT]; exact mj j hj
       · have hnc : ∀ c l r, e ≠ E.cmp c l r := fun c l r h => hc ⟨c, l, r, h⟩
         rw [compileC_val nov base d fo e hnc] at hfo ⊢
-        obtain ⟨s1, h1, p1, r1, m1, i1⟩ := compileS_ok nov hnov ρ hρ hvs base e d s hl hv hs hm
+        obtain ⟨s1, h1, p1, r1, m1, i1⟩ := compileS_ok nov ρ hnov hρ hvs base e d s hl hv hs hm
         by_cases hmb : mb nov e = true
         · simp only [hmb, if_true] at hfo ⊢
           have hsz : (compileS nov base d e ++ #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq (fo - ((compileS nov base d e).size + 2))]).size
@@ -2609,7 +2614,7 @@ theorem compileC_ok (nov : AOp → E → E → Bool)
           · intro j hj; show s3.m j = s.m j; rw [m3, m2]; exact m1 j hj
         · have hmb' : mb nov e = false := by simpa using hmb
           simp only [hmb', Bool.false_eq_true, if_false] at hfo ⊢
-          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs e hl hmb'
+          obtain ⟨z, hz⟩ := mb_sound nov ρ hnov hρ hvs e hl hmb'
           refine ⟨s1, h1, fun _ => p1, fun hf => by simp [ctruth, hz] at hf, m1⟩
   | and a b iha ihb =>
       intro d fo s hl hv hs hm hfo
@@ -2702,21 +2707,477 @@ def Rows.maxVar : Rows → Nat
   | .dflt e => e.maxVar
   | .row c v rest => max c.maxVar (max v.maxVar rest.maxVar)
 
+/-! ### 枝の文脈の範囲(今の処理系の `range_of`・`cond_ranges`・`side_range`・`row_ranges`)
+
+今の処理系は、`!_` になりうるかの見積もり(`Program.maybe`)で、`+ - *` の答えの範囲が分かれば溢れないと見る。
+範囲は、字面と、仮引数の範囲の文脈 `Γ`(枝の条件で絞った物)から求める。ここでは文脈を `Ctx`、式の範囲を `rng`、
+溢れない演算の判定を `novG Γ` とし、文脈が今の環境と合っていれば(`GSound`)、`novG Γ` が `compileS_ok` などの前提 `hnov` を満たすことを示す。 -/
+
+abbrev Ctx := Nat → Option (Int × Int)
+
+/-- 文脈が今の環境と合う: 範囲の付いた変数は値を持ち、値はその範囲の中 -/
+def GSound (ρ : Nat → Option Int) (Γ : Ctx) : Prop :=
+  ∀ k lo hi, Γ k = some (lo, hi) → ∃ z, ρ k = some z ∧ lo ≤ z ∧ z ≤ hi
+
+def inRng (p : Int × Int) : Option (Int × Int) := if -M ≤ p.1 ∧ p.2 ≤ M then some p else none
+
+theorem inRng_some (p q : Int × Int) (h : inRng p = some q) : q = p ∧ -M ≤ p.1 ∧ p.2 ≤ M := by
+  unfold inRng at h; split at h
+  · rename_i hin; cases h; exact ⟨rfl, hin⟩
+  · cases h
+
+def min4 (a b c d : Int) : Int := min (min a b) (min c d)
+def max4 (a b c d : Int) : Int := max (max a b) (max c d)
+
+theorem tdiv_mono_num (n x1 x2 : Int) (hn : 0 < n) (h : x1 ≤ x2) : x1.tdiv n ≤ x2.tdiv n := by
+  rcases Int.le_total 0 x1 with h1 | h1
+  · rw [Int.tdiv_eq_ediv_of_nonneg h1, Int.tdiv_eq_ediv_of_nonneg (by omega)]; exact Int.ediv_le_ediv hn h
+  · rcases Int.le_total 0 x2 with h2 | h2
+    · have a := Int.tdiv_nonneg (a := -x1) (b := n) (by omega) (by omega)
+      rw [Int.neg_tdiv] at a
+      have b := Int.tdiv_nonneg (a := x2) (b := n) h2 (by omega)
+      omega
+    · have e1 := Int.neg_tdiv x1 n
+      have e2 := Int.neg_tdiv x2 n
+      have m : (-x2).tdiv n ≤ (-x1).tdiv n := by
+        rw [Int.tdiv_eq_ediv_of_nonneg (by omega), Int.tdiv_eq_ediv_of_nonneg (by omega)]
+        exact Int.ediv_le_ediv hn (by omega)
+      omega
+
+theorem ediv_anti_den (x n1 n2 : Int) (hx : 0 ≤ x) (h1 : 0 < n1) (h12 : n1 ≤ n2) : x / n2 ≤ x / n1 := by
+  rw [Int.le_ediv_iff_mul_le h1]
+  have q0 : 0 ≤ x / n2 := Int.ediv_nonneg hx (by omega)
+  have a := Int.mul_le_mul_of_nonneg_left h12 q0
+  have b := Int.ediv_mul_le x (b := n2) (by omega)
+  omega
+
+theorem tdiv_mono_den (x n1 n2 : Int) (h1 : 0 < n1) (h12 : n1 ≤ n2) :
+    (0 ≤ x → x.tdiv n2 ≤ x.tdiv n1) ∧ (x ≤ 0 → x.tdiv n1 ≤ x.tdiv n2) := by
+  refine ⟨fun hx => ?_, fun hx => ?_⟩
+  · rw [Int.tdiv_eq_ediv_of_nonneg hx, Int.tdiv_eq_ediv_of_nonneg hx]; exact ediv_anti_den x n1 n2 hx h1 h12
+  · have e1 := Int.neg_tdiv x n1
+    have e2 := Int.neg_tdiv x n2
+    have m : (-x).tdiv n2 ≤ (-x).tdiv n1 := by
+      rw [Int.tdiv_eq_ediv_of_nonneg (by omega), Int.tdiv_eq_ediv_of_nonneg (by omega)]
+      exact ediv_anti_den (-x) n1 n2 (by omega) h1 h12
+    omega
+
+/-- 割る数が正の箱: 商は 4 つの角の間 -/
+theorem tdiv_box_pos (x al ah y bl bh : Int) (h1 : al ≤ x) (h2 : x ≤ ah) (h3 : bl ≤ y) (h4 : y ≤ bh) (hb : 0 < bl) :
+    min4 (al.tdiv bl) (al.tdiv bh) (ah.tdiv bl) (ah.tdiv bh) ≤ x.tdiv y ∧ x.tdiv y ≤ max4 (al.tdiv bl) (al.tdiv bh) (ah.tdiv bl) (ah.tdiv bh) := by
+  have a1 := tdiv_mono_num y al x (by omega) h1
+  have a2 := tdiv_mono_num y x ah (by omega) h2
+  have c1 := tdiv_mono_den al bl y hb h3
+  have c2 := tdiv_mono_den al y bh (by omega) h4
+  have d1 := tdiv_mono_den ah bl y hb h3
+  have d2 := tdiv_mono_den ah y bh (by omega) h4
+  unfold min4 max4
+  rcases Int.le_total 0 al with ha | ha <;> rcases Int.le_total 0 ah with hh | hh
+  · have := c1.1 ha; have := c2.1 ha; have := d1.1 hh; have := d2.1 hh; omega
+  · have := c1.1 ha; have := c2.1 ha; have := d1.2 hh; have := d2.2 hh; omega
+  · have := c1.2 ha; have := c2.2 ha; have := d1.1 hh; have := d2.1 hh; omega
+  · have := c1.2 ha; have := c2.2 ha; have := d1.2 hh; have := d2.2 hh; omega
+
+theorem tdiv_negd (x y : Int) : x.tdiv y = -(x.tdiv (-y)) := by
+  have := Int.tdiv_neg x (-y); rw [Int.neg_neg] at this; omega
+
+/-- 割る数の箱が 0 を含まなければ、商は 4 つの角の間 -/
+theorem tdiv_box (x al ah y bl bh : Int) (h1 : al ≤ x) (h2 : x ≤ ah) (h3 : bl ≤ y) (h4 : y ≤ bh) (hz : 0 < bl ∨ bh < 0) :
+    min4 (al.tdiv bl) (al.tdiv bh) (ah.tdiv bl) (ah.tdiv bh) ≤ x.tdiv y ∧ x.tdiv y ≤ max4 (al.tdiv bl) (al.tdiv bh) (ah.tdiv bl) (ah.tdiv bh) := by
+  rcases hz with hz | hz
+  · exact tdiv_box_pos x al ah y bl bh h1 h2 h3 h4 hz
+  · have p := tdiv_box_pos x al ah (-y) (-bh) (-bl) h1 h2 (by omega) (by omega) (by omega)
+    rw [tdiv_negd x y, tdiv_negd al bl, tdiv_negd al bh, tdiv_negd ah bl, tdiv_negd ah bh]
+    unfold min4 max4 at p ⊢
+    omega
+
+/-- 余りの範囲(今の処理系の `%` の range_of) -/
+theorem tmod_box (x al ah y bl bh : Int) (h1 : al ≤ x) (h2 : x ≤ ah) (h3 : bl ≤ y) (h4 : y ≤ bh) (hz : 0 < bl ∨ bh < 0) :
+    let m : Int := ((max bl.natAbs bh.natAbs : Nat) : Int) - 1
+    (if al < 0 then max (-m) al else 0) ≤ x.tmod y ∧ x.tmod y ≤ (if ah > 0 then min m ah else 0) := by
+  intro m
+  have hy0 : y ≠ 0 := by omega
+  have hlt : (x.tmod y).natAbs < y.natAbs := by rw [Int.natAbs_tmod]; exact Nat.mod_lt _ (by omega)
+  have hle : (x.tmod y).natAbs ≤ x.natAbs := by rw [Int.natAbs_tmod]; exact Nat.mod_le _ _
+  have hyb : y.natAbs ≤ max bl.natAbs bh.natAbs := by omega
+  have hpos : 0 ≤ x → 0 ≤ x.tmod y := fun h => Int.tmod_nonneg y h
+  have hneg : x ≤ 0 → x.tmod y ≤ 0 := by
+    intro h; have := Int.tmod_nonneg (a := -x) y (by omega); rw [Int.neg_tmod] at this; omega
+  have hm : (x.tmod y).natAbs ≤ (max bl.natAbs bh.natAbs : Nat) - 1 := by omega
+  constructor
+  · split <;> rcases Int.le_total 0 x with hx | hx
+    · have := hpos hx; omega
+    · have := hneg hx; omega
+    · have := hpos hx; omega
+    · omega
+  · split <;> rcases Int.le_total 0 x with hx | hx
+    · have := hpos hx; omega
+    · have := hneg hx; omega
+    · omega
+    · have := hneg hx; omega
+
+/-- 式の範囲(`range_of` の `+ - * / %`・符号・字面・名前の部分。`/`・`%` は割る数の範囲が 0 を含まない時だけ) -/
+def rng (Γ : Ctx) : E → Option (Int × Int)
+  | .lit n => if -M ≤ n ∧ n ≤ M then some (n, n) else none
+  | .var k => Γ k
+  | .neg e => (rng Γ e).map (fun p => (-p.2, -p.1))
+  | .op o l r =>
+      match o, rng Γ l, rng Γ r with
+      | .add, some a, some b => inRng (a.1 + b.1, a.2 + b.2)
+      | .sub, some a, some b => inRng (a.1 - b.2, a.2 - b.1)
+      | .mul, some a, some b => inRng (min4 (a.1 * b.1) (a.1 * b.2) (a.2 * b.1) (a.2 * b.2), max4 (a.1 * b.1) (a.1 * b.2) (a.2 * b.1) (a.2 * b.2))
+      | .div, some a, some b =>
+          if b.1 ≤ 0 ∧ 0 ≤ b.2 then none
+          else inRng (min4 (a.1.tdiv b.1) (a.1.tdiv b.2) (a.2.tdiv b.1) (a.2.tdiv b.2), max4 (a.1.tdiv b.1) (a.1.tdiv b.2) (a.2.tdiv b.1) (a.2.tdiv b.2))
+      | .mod, some a, some b =>
+          if b.1 ≤ 0 ∧ 0 ≤ b.2 then none
+          else inRng (if a.1 < 0 then max (-(((max b.1.natAbs b.2.natAbs : Nat) : Int) - 1)) a.1 else 0,
+                      if a.2 > 0 then min (((max b.1.natAbs b.2.natAbs : Nat) : Int) - 1) a.2 else 0)
+      | _, _, _ => none
+  | _ => none
+
+/-- 溢れない演算の判定(`maybe` の `range_of(n) is not None`) -/
+def novG (Γ : Ctx) (o : AOp) (l r : E) : Bool :=
+  match o with
+  | .add | .sub | .mul => (rng Γ (.op o l r)).isSome
+  | _ => false
+
+theorem lin_bound (x xl xh y : Int) (h1 : xl ≤ x) (h2 : x ≤ xh) :
+    min (xl * y) (xh * y) ≤ x * y ∧ x * y ≤ max (xl * y) (xh * y) := by
+  by_cases hy : 0 ≤ y
+  · have a := Int.mul_le_mul_of_nonneg_right h1 hy
+    have b := Int.mul_le_mul_of_nonneg_right h2 hy
+    omega
+  · have hy' : y ≤ 0 := by omega
+    have a := Int.mul_le_mul_of_nonpos_right h1 hy'
+    have b := Int.mul_le_mul_of_nonpos_right h2 hy'
+    omega
+
+theorem mul_bounds (a al ah b bl bh : Int) (h1 : al ≤ a) (h2 : a ≤ ah) (h3 : bl ≤ b) (h4 : b ≤ bh) :
+    min4 (al * bl) (al * bh) (ah * bl) (ah * bh) ≤ a * b ∧ a * b ≤ max4 (al * bl) (al * bh) (ah * bl) (ah * bh) := by
+  have e1 := lin_bound a al ah b h1 h2
+  have e2 := lin_bound b bl bh al h3 h4
+  have e3 := lin_bound b bl bh ah h3 h4
+  rw [Int.mul_comm bl al, Int.mul_comm bh al, Int.mul_comm b al] at e2
+  rw [Int.mul_comm bl ah, Int.mul_comm bh ah, Int.mul_comm b ah] at e3
+  unfold min4 max4
+  omega
+
+theorem rng_sound (ρ : Nat → Option Int) (Γ : Ctx) (hΓ : GSound ρ Γ) :
+    ∀ (e : E) (lo hi : Int), rng Γ e = some (lo, hi) → ∃ z, sem ρ e = some z ∧ lo ≤ z ∧ z ≤ hi
+  | .lit n, lo, hi, h => by
+      simp only [rng] at h
+      split at h
+      · rename_i hn; simp at h; obtain ⟨rfl, rfl⟩ := h
+        exact ⟨n, by simp [sem, clamp, hn], Int.le_refl _, Int.le_refl _⟩
+      · cases h
+  | .var k, lo, hi, h => by simpa [sem] using hΓ k lo hi h
+  | .neg e, lo, hi, h => by
+      simp only [rng] at h
+      cases he : rng Γ e with
+      | none => rw [he] at h; cases h
+      | some p =>
+          rw [he] at h; simp at h
+          obtain ⟨z, hz, h1, h2⟩ := rng_sound ρ Γ hΓ e p.1 p.2 he
+          exact ⟨-z, by simp [sem, hz], by omega, by omega⟩
+  | .op o l r, lo, hi, h => by
+      cases hl : rng Γ l with
+      | none => cases o <;> simp [rng, hl] at h
+      | some a =>
+        cases hr : rng Γ r with
+        | none => cases o <;> simp [rng, hl, hr] at h
+        | some b =>
+          obtain ⟨x, hx, hx1, hx2⟩ := rng_sound ρ Γ hΓ l a.1 a.2 hl
+          obtain ⟨y, hy, hy1, hy2⟩ := rng_sound ρ Γ hΓ r b.1 b.2 hr
+          cases o with
+          | add =>
+              simp only [rng, hl, hr, inRng] at h; split at h
+              · rename_i hin; simp at h; obtain ⟨rfl, rfl⟩ := h
+                refine ⟨x + y, ?_, by omega, by omega⟩
+                simp only [sem, hx, hy, arith, arithInt, clamp]; rw [if_pos (by omega)]
+              · cases h
+          | sub =>
+              simp only [rng, hl, hr, inRng] at h; split at h
+              · rename_i hin; simp at h; obtain ⟨rfl, rfl⟩ := h
+                refine ⟨x - y, ?_, by omega, by omega⟩
+                simp only [sem, hx, hy, arith, arithInt, clamp]; rw [if_pos (by omega)]
+              · cases h
+          | mul =>
+              simp only [rng, hl, hr, inRng] at h; split at h
+              · rename_i hin; simp at h; obtain ⟨rfl, rfl⟩ := h
+                have mb := mul_bounds x a.1 a.2 y b.1 b.2 hx1 hx2 hy1 hy2
+                refine ⟨x * y, ?_, mb.1, mb.2⟩
+                simp only [sem, hx, hy, arith, arithInt, clamp]; rw [if_pos (by omega)]
+              · cases h
+          | div =>
+              simp only [rng, hl, hr] at h
+              split at h
+              · cases h
+              · rename_i hb0
+                simp only [inRng] at h; split at h
+                · rename_i hin; simp at h; obtain ⟨rfl, rfl⟩ := h
+                  have hz : 0 < b.1 ∨ b.2 < 0 := by omega
+                  have bx := tdiv_box x a.1 a.2 y b.1 b.2 hx1 hx2 hy1 hy2 hz
+                  have hy0 : y ≠ 0 := by omega
+                  refine ⟨x.tdiv y, ?_, bx.1, bx.2⟩
+                  simp only [sem, hx, hy, arith, arithInt, hy0, ite_false, clamp]; rw [if_pos (by omega)]
+                · cases h
+          | mod =>
+              simp only [rng, hl, hr] at h
+              split at h
+              · cases h
+              · rename_i hb0
+                obtain ⟨hq, hin⟩ := inRng_some _ _ h
+                simp only [Prod.mk.injEq] at hq; obtain ⟨rfl, rfl⟩ := hq
+                have hz : 0 < b.1 ∨ b.2 < 0 := by omega
+                have bx := tmod_box x a.1 a.2 y b.1 b.2 hx1 hx2 hy1 hy2 hz
+                simp only at bx
+                have hy0 : y ≠ 0 := by omega
+                have e : x - x.tdiv y * y = x.tmod y := by rw [Int.tmod_def, Int.mul_comm y]
+                refine ⟨x.tmod y, ?_, bx.1, bx.2⟩
+                simp only [sem, hx, hy, arith, arithInt, hy0, ite_false, e, clamp]
+                rw [if_pos]
+                simp only at hin
+                constructor <;> omega
+  | .cmp _ _ _, _, _, h => by simp [rng] at h
+  | .call1 _ _, _, _, h => by simp [rng] at h
+  | .call2 _ _ _, _, _, h => by simp [rng] at h
+  | .anil, _, _, h => by simp [rng] at h
+  | .acons _ _, _, _, h => by simp [rng] at h
+  | .callN _ _, _, _, h => by simp [rng] at h
+
+theorem novG_sound (ρ : Nat → Option Int) (Γ : Ctx) (hΓ : GSound ρ Γ) :
+    ∀ o l r, novG Γ o l r = true → ∀ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z := by
+  intro o l r h a b ha hb
+  have hs : (rng Γ (.op o l r)).isSome = true := by cases o <;> simp_all [novG]
+  obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hs
+  obtain ⟨z, hz, _⟩ := rng_sound ρ Γ hΓ (.op o l r) p.1 p.2 hp
+  exact ⟨z, by simpa [sem, ha, hb, arith] using hz⟩
+
+/-! #### 条件で絞る(`cond_ranges`・`side_range`) -/
+
+def flipC : CmpOp → CmpOp
+  | .lt => .gt | .gt => .lt | .le => .ge | .ge => .le | .eq => .eq
+
+/-- 条件が外れた時の比べ(`=` は分からない) -/
+def negC : CmpOp → Option CmpOp
+  | .lt => some .ge | .ge => some .lt | .le => some .gt | .gt => some .le | .eq => none
+
+/-- `side_range` の相手の辺 b の範囲。分からなくても、`<`・`>` で b が Int の値なら値域全体 -/
+def rbOf (Γ : Ctx) (b : E) (o : CmpOp) (truth : Bool) : Option (Int × Int) :=
+  match rng Γ b with
+  | some p => some p
+  | none => if (o = .lt ∨ o = .gt) ∧ (truth || !mb (novG Γ) b) then some (-M, M) else none
+
+def loOf (cur : Int × Int) (bl : Int) : CmpOp → Int
+  | .gt => max cur.1 (bl + 1) | .ge => max cur.1 bl | .eq => max cur.1 bl | _ => cur.1
+
+def hiOf (cur : Int × Int) (bh : Int) : CmpOp → Int
+  | .lt => min cur.2 (bh - 1) | .le => min cur.2 bh | .eq => min cur.2 bh | _ => cur.2
+
+/-- `side_range`: 比べ `x_k op b` から分かる x_k の範囲(今の範囲を絞る。空になれば分からないとする) -/
+def sideR (Γ : Ctx) (k : Nat) (b : E) (o : CmpOp) (truth : Bool) : Option (Int × Int) :=
+  match rbOf Γ b o truth with
+  | none => none
+  | some rb =>
+      let cur := (Γ k).getD (-M, M)
+      if loOf cur rb.1 o > hiOf cur rb.2 o then none else some (loOf cur rb.1 o, hiOf cur rb.2 o)
+
+def updC (Γ : Ctx) : Option (Nat × (Int × Int)) → Ctx
+  | none => Γ
+  | some (k, p) => fun j => if j = k then some p else Γ j
+
+/-- `cond_ranges`: 枝の条件が成り立った(truth)・外れた時の文脈。比べ 1 つ(`x op y`)の形だけ。両辺とも、もとの文脈から求めて、右の辺の物が後に勝つ -/
+def condUpd (Γ : Ctx) (c : Cn) (truth : Bool) : Ctx :=
+  match c with
+  | .val (.cmp o l r) =>
+      match (if truth then some o else negC o) with
+      | none => Γ
+      | some op =>
+          let u1 := match l with | .var k => (sideR Γ k r op truth).map (fun p => (k, p)) | _ => none
+          let u2 := match r with | .var k => (sideR Γ k l (flipC op) truth).map (fun p => (k, p)) | _ => none
+          updC (updC Γ u1) u2
+  | _ => Γ
+
+theorem flip_holds (o : CmpOp) (a b : Int) : (flipC o).holds b a = o.holds a b := by
+  cases o <;> simp [flipC, CmpOp.holds] <;> omega
+
+theorem neg_holds (o o' : CmpOp) (h : negC o = some o') (a b : Int) (hn : o.holds a b = false) : o'.holds a b = true := by
+  cases o <;> simp [negC] at h <;> subst h <;> simp [CmpOp.holds] at hn ⊢ <;> omega
+
+theorem narrow_sound (cur : Int × Int) (bl bh za zb : Int) (o : CmpOp) (h1 : cur.1 ≤ za) (h2 : za ≤ cur.2)
+    (h3 : bl ≤ zb) (h4 : zb ≤ bh) (ho : o.holds za zb = true) : loOf cur bl o ≤ za ∧ za ≤ hiOf cur bh o := by
+  cases o <;> simp [loOf, hiOf, CmpOp.holds] at ho ⊢ <;> omega
+
+theorem rbOf_sound (Γ : Ctx) (b : E) (o : CmpOp) (truth : Bool) (zb : Int) (hzb : -M ≤ zb ∧ zb ≤ M)
+    (hb : ∀ lo hi, rng Γ b = some (lo, hi) → lo ≤ zb ∧ zb ≤ hi) (rb : Int × Int) (h : rbOf Γ b o truth = some rb) :
+    rb.1 ≤ zb ∧ zb ≤ rb.2 := by
+  unfold rbOf at h
+  cases hr : rng Γ b with
+  | some p => rw [hr] at h; cases h; exact hb _ _ hr
+  | none =>
+      rw [hr] at h; simp only at h
+      split at h
+      · cases h; exact hzb
+      · cases h
+
+/-- `sideR` が付ける範囲は、比べが成り立つ値を含む -/
+theorem sideR_sound (ρ : Nat → Option Int) (Γ : Ctx) (hΓ : GSound ρ Γ) (k : Nat) (b : E) (o : CmpOp) (truth : Bool)
+    (za zb : Int) (hk : ρ k = some za) (hza : -M ≤ za ∧ za ≤ M) (hzb : -M ≤ zb ∧ zb ≤ M)
+    (hb : ∀ lo hi, rng Γ b = some (lo, hi) → lo ≤ zb ∧ zb ≤ hi) (ho : o.holds za zb = true)
+    (lo hi : Int) (h : sideR Γ k b o truth = some (lo, hi)) : lo ≤ za ∧ za ≤ hi := by
+  have hcur : ((Γ k).getD (-M, M)).1 ≤ za ∧ za ≤ ((Γ k).getD (-M, M)).2 := by
+    cases hg : Γ k with
+    | none => simpa using hza
+    | some p =>
+        obtain ⟨z, hz, h1, h2⟩ := hΓ k p.1 p.2 hg
+        rw [hk] at hz; cases hz; exact ⟨by simpa using h1, by simpa using h2⟩
+  unfold sideR at h
+  cases hr : rbOf Γ b o truth with
+  | none => rw [hr] at h; cases h
+  | some rb =>
+      rw [hr] at h; simp only at h
+      have hrb := rbOf_sound Γ b o truth zb hzb hb rb hr
+      have hn := narrow_sound ((Γ k).getD (-M, M)) rb.1 rb.2 za zb o hcur.1 hcur.2 hrb.1 hrb.2 ho
+      split at h
+      · cases h
+      · cases h; exact hn
+
+theorem updC_sound (ρ : Nat → Option Int) (Γ : Ctx) (hΓ : GSound ρ Γ) (u : Option (Nat × (Int × Int)))
+    (hu : ∀ k p, u = some (k, p) → ∃ z, ρ k = some z ∧ p.1 ≤ z ∧ z ≤ p.2) : GSound ρ (updC Γ u) := by
+  intro j lo hi h
+  cases u with
+  | none => exact hΓ j lo hi h
+  | some kp =>
+      obtain ⟨k, p⟩ := kp
+      simp only [updC] at h
+      by_cases hj : j = k
+      · subst hj; simp at h; subst h; exact hu j (lo, hi) rfl
+      · rw [if_neg hj] at h; exact hΓ j lo hi h
+
+theorem M_eq : M = 2 ^ 63 - 1 := rfl
+
+/-- 枝の条件の真偽が truth なら、絞った文脈も今の環境と合う -/
+theorem condUpd_sound (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z)
+    (Γ : Ctx) (hΓ : GSound ρ Γ) (c : Cn) (hl : c.lits) (truth : Bool) (ht : ctruth ρ c = truth) :
+    GSound ρ (condUpd Γ c truth) := by
+  match c, hl, ht with
+  | .and _ _, _, _ => exact hΓ
+  | .or _ _, _, _ => exact hΓ
+  | .val e, hl, ht =>
+    cases e with
+    | cmp o l r =>
+      have hll : l.lits := hl.1
+      have hrl : r.lits := hl.2
+      -- 両辺の値(使う所でだけ要る)
+      have semOK : ∀ (x : E), x.lits → ∀ lo hi, rng Γ x = some (lo, hi) → ∃ z, sem ρ x = some z ∧ lo ≤ z ∧ z ≤ hi :=
+        fun x _ lo hi h => rng_sound ρ Γ hΓ x lo hi h
+      have inR : ∀ (x : E), x.lits → ∀ z, sem ρ x = some z → -M ≤ z ∧ z ≤ M := fun x hx z hz => sem_inR ρ hρ x hx z hz
+      -- 比べの両辺が値で、truth の向きの比べ op が成り立つ
+      have key : ∀ op, (if truth then some o else negC o) = some op →
+          ∀ (x y : E) (op' : CmpOp), x.lits → y.lits →
+          ((op' = op ∧ x = l ∧ y = r) ∨ (op' = flipC op ∧ x = r ∧ y = l)) →
+          ∀ k, x = .var k → ∀ lo hi, sideR Γ k y op' truth = some (lo, hi) → ∃ z, ρ k = some z ∧ lo ≤ z ∧ z ≤ hi := by
+        intro op hop x y op' hx hy hxy k hk lo hi hs
+        obtain ⟨za, hza⟩ := hvs k
+        -- y の値
+        have hyv : ∃ zb, sem ρ y = some zb := by
+          cases hry : rng Γ y with
+          | some p => obtain ⟨z, hz, _⟩ := semOK y hy p.1 p.2 hry; exact ⟨z, hz⟩
+          | none =>
+              have hrb : ∃ rb, rbOf Γ y op' truth = some rb := by
+                unfold sideR at hs
+                cases hq : rbOf Γ y op' truth with
+                | none => rw [hq] at hs; cases hs
+                | some rb => exact ⟨rb, rfl⟩
+              obtain ⟨rb, hrb⟩ := hrb
+              unfold rbOf at hrb; rw [hry] at hrb; simp only at hrb
+              split at hrb
+              · rename_i hc
+                cases truth with
+                | true =>
+                    -- 成り立った比べ: 両辺とも値
+                    simp [ctruth, sem] at ht
+                    cases hsl : sem ρ l <;> cases hsr : sem ρ r <;> simp_all [cmpSem]
+                    all_goals (rcases hxy with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩ <;> simp_all)
+                | false =>
+                    have hm : mb (novG Γ) y = false := by simpa using hc.2
+                    obtain ⟨z, hz⟩ := mb_sound (novG Γ) ρ (novG_sound ρ Γ hΓ) hρ hvs y hy hm
+                    exact ⟨z, hz⟩
+              · cases hrb
+        obtain ⟨zb, hzb⟩ := hyv
+        have hxv : sem ρ x = some za := by rw [hk]; simpa [sem] using hza
+        -- 比べ op' x y が成り立つ
+        have hold : op'.holds za zb = true := by
+          have hlr : ∃ al ar, sem ρ l = some al ∧ sem ρ r = some ar ∧ op.holds al ar = true ∧
+              ((op' = op ∧ al = za ∧ ar = zb) ∨ (op' = flipC op ∧ ar = za ∧ al = zb)) := by
+            rcases hxy with ⟨h1, rfl, rfl⟩ | ⟨h1, rfl, rfl⟩
+            · refine ⟨za, zb, hxv, hzb, ?_, Or.inl ⟨h1, rfl, rfl⟩⟩
+              cases truth with
+              | true => simp at hop; subst hop; simp [ctruth, sem, hxv, hzb, cmpSem] at ht; simpa using ht
+              | false =>
+                  simp at hop
+                  have hn : o.holds za zb = false := by
+                    simp [ctruth, sem, hxv, hzb, cmpSem] at ht; simpa using ht
+                  exact neg_holds o op hop za zb hn
+            · refine ⟨zb, za, hzb, hxv, ?_, Or.inr ⟨h1, rfl, rfl⟩⟩
+              cases truth with
+              | true => simp at hop; subst hop; simp [ctruth, sem, hxv, hzb, cmpSem] at ht; simpa using ht
+              | false =>
+                  simp at hop
+                  have hn : o.holds zb za = false := by
+                    simp [ctruth, sem, hxv, hzb, cmpSem] at ht; simpa using ht
+                  exact neg_holds o op hop zb za hn
+          obtain ⟨al, ar, _, _, hh, hc⟩ := hlr
+          rcases hc with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+          · exact hh
+          · rw [flip_holds]; exact hh
+        have hzaR := inR x hx za hxv
+        have hzbR := inR y hy zb hzb
+        have := sideR_sound ρ Γ hΓ k y op' truth za zb hza hzaR hzbR
+          (fun lo hi h => by obtain ⟨z, hz, h1, h2⟩ := semOK y hy lo hi h; rw [hzb] at hz; cases hz; exact ⟨h1, h2⟩) hold lo hi hs
+        exact ⟨za, hza, this⟩
+      unfold condUpd
+      cases hop : (if truth = true then some o else negC o) with
+      | none => simp only [hop]; exact hΓ
+      | some op =>
+        simp only [hop]
+        apply updC_sound ρ _ _ _
+        · intro k p hu
+          cases r with
+          | var k' =>
+              simp at hu; obtain ⟨hs, rfl⟩ := hu
+              exact key op hop (.var k') l (flipC op) hrl hll (Or.inr ⟨rfl, rfl, rfl⟩) k' rfl p.1 p.2 hs
+          | _ => simp at hu
+        apply updC_sound ρ _ hΓ
+        intro k p hu
+        cases l with
+        | var k' =>
+            simp at hu; obtain ⟨hs, rfl⟩ := hu
+            exact key op hop (.var k') r op hll hrl (Or.inl ⟨rfl, rfl, rfl⟩) k' rfl p.1 p.2 hs
+        | _ => simp at hu
+    | _ => simp [condUpd]; exact hΓ
 /-- 値が `!_` になりうる行の見張り(R128): `movz x13, …; cmp x0, x13; b.eq 次の行`(次の行は、この後の `b 終わり` を飛び越えた所) -/
 def rguard (nov : AOp → E → E → Bool) (v : E) : Array I :=
   if mb nov v then #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2] else #[]
 
+/-- 次の行へ渡す文脈(`row_ranges`): 値が `!_` になりえない行からは、条件が外れた時だけ次へ来るので、外れた条件で絞る。
+    値が `!_` になりうる行からは、条件が成り立ったままでも来る(R128)ので、絞らない -/
+def rowNext (Γ : Ctx) (c : Cn) (v : E) : Ctx :=
+  if mb (novG (condUpd Γ c true)) v then Γ else condUpd Γ c false
+
 /-- `sign_asm.py` の `gen_cases`(既定のモード): 条件が成り立てば値を出し、値が `!_` になりうる行は見張り(R128)を通って終わりへ、
-    外れれば(または値が `!_` なら)次の行 -/
-def compileR (nov : AOp → E → E → Bool) (base d : Nat) : Rows → Array I
-  | .nil => #[I.movz 0]
-  | .dflt e => compileS nov base d e
-  | .row c v rest =>
-      compileC nov base d ((compileC nov base d 0 c).size + (compileS nov base d v).size + (rguard nov v).size + 1) c
-        ++ compileS nov base d v
-        ++ rguard nov v
-        ++ #[I.b ((compileR nov base d rest).size + 1)]
-        ++ compileR nov base d rest
+    外れれば(または値が `!_` なら)次の行。条件は前の行までの文脈 `Γ`、値はこの行の条件でも絞った文脈で読む(`row_cond`) -/
+def compileR (base d : Nat) : Ctx → Rows → Array I
+  | _, .nil => #[I.movz 0]
+  | Γ, .dflt e => compileS (novG Γ) base d e
+  | Γ, .row c v rest =>
+      compileC (novG Γ) base d ((compileC (novG Γ) base d 0 c).size + (compileS (novG (condUpd Γ c true)) base d v).size
+          + (rguard (novG (condUpd Γ c true)) v).size + 1) c
+        ++ compileS (novG (condUpd Γ c true)) base d v
+        ++ rguard (novG (condUpd Γ c true)) v
+        ++ #[I.b ((compileR base d (rowNext Γ c v) rest).size + 1)]
+        ++ compileR base d (rowNext Γ c v) rest
 
 /-- 見張りを通る: `x0` が `!_` で見張りがあれば次の行(見張りの後の 1 つ先)へ、そうでなければ見張りの終わりへ -/
 theorem rguard_ok (nov : AOp → E → E → Bool) (v : E) (s : St) (hs : s.pc = 0) :
@@ -2740,60 +3201,64 @@ theorem rguard_ok (nov : AOp → E → E → Bool) (v : E) (s : St) (hs : s.pc =
     · intro _ h; rw [hf] at h; cases h
     · intro _; rw [hG, hs]; rfl
 
-theorem compileR_ok (nov : AOp → E → E → Bool)
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem ρ l = some a → sem ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat) :
-    ∀ (R : Rows) (s : St), R.lits → R.maxVar ≤ base → s.pc = 0 →
+theorem compileR_ok (ρ : Nat → Option Int)
+    (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat) :
+    ∀ (R : Rows) (Γ : Ctx) (s : St), GSound ρ Γ → R.lits → R.maxVar ≤ base → s.pc = 0 →
       (∀ k < base, s.m k = encode (ρ k)) →
-      ∃ s', Steps (compileR nov base d R) s s' ∧ s'.pc = (compileR nov base d R).size ∧
+      ∃ s', Steps (compileR base d Γ R) s s' ∧ s'.pc = (compileR base d Γ R).size ∧
         s'.r 0 = encode (rowsSem ρ R) ∧ (∀ j < base + d, s'.m j = s.m j) ∧ InR (rowsSem ρ R) := by
   intro R
   induction R with
   | nil =>
-      intro s _ _ hs _
-      refine ⟨step (I.movz 0) s, single _ s hs, ?_, ?_, ?_, ?_⟩
+      intro Γ s _ _ _ hs _
+      refine ⟨step (I.movz 0) s, by simpa [compileR] using single _ s hs, ?_, ?_, ?_, ?_⟩
       · simp [step, St.set, hs, compileR]
       · simp [step, St.set, rowsSem, encode]
       · intro j _; simp [step, St.set]
       · intro z h; simp [rowsSem] at h
   | dflt e =>
-      intro s hl hv hs hm
-      obtain ⟨s', h, p, r, m, i⟩ := compileS_ok nov hnov ρ hρ hvs base e d s hl hv hs hm
+      intro Γ s hΓ hl hv hs hm
+      obtain ⟨s', h, p, r, m, i⟩ := compileS_ok (novG Γ) ρ (novG_sound ρ Γ hΓ) hρ hvs base e d s hl hv hs hm
       exact ⟨s', by simpa [compileR] using h, by simpa [compileR] using p, r, m, i⟩
   | row c v rest ih =>
-      intro s hl hv hs hm
+      intro Γ s hΓ hl hv hs hm
       obtain ⟨hlc, hlv, hlr⟩ := hl
       have hvc : c.maxVar ≤ base := by simp only [Rows.maxVar] at hv; omega
       have hvv : v.maxVar ≤ base := by simp only [Rows.maxVar] at hv; omega
       have hvr : rest.maxVar ≤ base := by simp only [Rows.maxVar] at hv; omega
-      obtain ⟨fo, hfo⟩ : ∃ fo, fo = (compileC nov base d 0 c).size + (compileS nov base d v).size + (rguard nov v).size + 1 := ⟨_, rfl⟩
-      have hdef : compileR nov base d (.row c v rest) =
-          (((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v) ++ #[I.b ((compileR nov base d rest).size + 1)])
-            ++ compileR nov base d rest := by
-        simp only [compileR]; rw [← hfo]
-      have hCs : (compileC nov base d fo c).size = (compileC nov base d 0 c).size := compileC_size nov base c d fo 0
-      obtain ⟨sC, hC, tC, fC, mC⟩ := compileC_ok nov hnov ρ hρ hvs base c d fo s hlc hvc hs hm (by omega)
+      -- 文脈: 条件は Γ、値は Γv、次の行は Γn
+      obtain ⟨Γv, hΓv⟩ : ∃ Γv, Γv = condUpd Γ c true := ⟨_, rfl⟩
+      obtain ⟨Γn, hΓn⟩ : ∃ Γn, Γn = rowNext Γ c v := ⟨_, rfl⟩
+      obtain ⟨fo, hfo⟩ : ∃ fo, fo = (compileC (novG Γ) base d 0 c).size + (compileS (novG Γv) base d v).size + (rguard (novG Γv) v).size + 1 := ⟨_, rfl⟩
+      have hdef : compileR base d Γ (.row c v rest) =
+          (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)])
+            ++ compileR base d Γn rest := by
+        simp only [compileR]; rw [← hΓv, ← hΓn, ← hfo]
+      have hCs : (compileC (novG Γ) base d fo c).size = (compileC (novG Γ) base d 0 c).size := compileC_size (novG Γ) base c d fo 0
+      obtain ⟨sC, hC, tC, fC, mC⟩ := compileC_ok (novG Γ) ρ (novG_sound ρ Γ hΓ) hρ hvs base c d fo s hlc hvc hs hm (by omega)
       rw [hdef]
       by_cases hct : ctruth ρ c = true
       · have pC := tC hct
-        obtain ⟨sV, hV, pV, rV, mV, iV⟩ := compileS_ok nov hnov ρ hρ hvs base v d { sC with pc := 0 } hlv hvv rfl
+        have hGv : GSound ρ Γv := by rw [hΓv]; exact condUpd_sound ρ hρ hvs Γ hΓ c hlc true hct
+        obtain ⟨sV, hV, pV, rV, mV, iV⟩ := compileS_ok (novG Γv) ρ (novG_sound ρ Γv hGv) hρ hvs base v d { sC with pc := 0 } hlv hvv rfl
           (by intro k hk; show sC.m k = _; rw [mC k (by omega)]; exact hm k hk)
         have hCV := Steps.append hC pC hV
-        obtain ⟨sG, hG, mG, rG, gSkip, gOn⟩ := rguard_ok nov v { { sV with pc := sV.pc + (compileC nov base d fo c).size } with pc := 0 } rfl
+        obtain ⟨sG, hG, mG, rG, gSkip, gOn⟩ := rguard_ok (novG Γv) v { { sV with pc := sV.pc + (compileC (novG Γ) base d fo c).size } with pc := 0 } rfl
         have hCVG := Steps.append hCV (by simp [pV]; omega) hG
         have rG0 : sG.r 0 = encode (sem ρ v) := by rw [rG]; exact rV
         have mG' : ∀ j < base + d, sG.m j = s.m j := by
           intro j hj; rw [mG]; show sV.m j = _; rw [mV j hj]; exact mC j hj
         cases hsv : sem ρ v with
         | none =>
-            have hmb : mb nov v = true := by
-              cases h : mb nov v with
+            have hmb : mb (novG Γv) v = true := by
+              cases h : mb (novG Γv) v with
               | true => rfl
-              | false => obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs v hlv h; rw [hsv] at hz; cases hz
+              | false => obtain ⟨z, hz⟩ := mb_sound (novG Γv) ρ (novG_sound ρ Γv hGv) hρ hvs v hlv h; rw [hsv] at hz; cases hz
+            have hGn : GSound ρ Γn := by rw [hΓn]; simp only [rowNext, ← hΓv, hmb, ite_true]; exact hΓ
             have pG := gSkip (by show sV.r 0 = NICHE; rw [rV, hsv]; rfl) hmb
-            have hCVGb : Steps (((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v) ++ #[I.b ((compileR nov base d rest).size + 1)]) s
-                { sG with pc := sG.pc + (compileC nov base d fo c ++ compileS nov base d v).size } := hCVG.left _
-            obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih { { sG with pc := sG.pc + (compileC nov base d fo c ++ compileS nov base d v).size } with pc := 0 } hlr hvr rfl
+            have hCVGb : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s
+                { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } := hCVG.left _
+            obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih Γn { { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } with pc := 0 } hGn hlr hvr rfl
               (by intro k hk; show sG.m k = _; rw [mG' k (by omega)]; exact hm k hk)
             have hAll := Steps.append hCVGb (by simp [pG]; omega) hR
             refine ⟨_, hAll, ?_, ?_, ?_, ?_⟩
@@ -2805,11 +3270,11 @@ theorem compileR_ok (nov : AOp → E → E → Bool)
             · simp [rowsSem, hct, hsv]; exact iR
         | some z =>
             have pG := gOn (Or.inl (by show sV.r 0 ≠ NICHE; rw [rV, hsv]; exact encode_ne_niche z (hsv ▸ iV)))
-            let s2 : St := step (I.b ((compileR nov base d rest).size + 1)) { { sG with pc := sG.pc + (compileC nov base d fo c ++ compileS nov base d v).size } with pc := 0 }
-            have h2 : Steps (((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v) ++ #[I.b ((compileR nov base d rest).size + 1)]) s
-                { s2 with pc := s2.pc + ((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v).size } := by
+            let s2 : St := step (I.b ((compileR base d Γn rest).size + 1)) { { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } with pc := 0 }
+            have h2 : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s
+                { s2 with pc := s2.pc + ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v).size } := by
               refine Steps.append hCVG (by simp [pG]; omega) (single _ _ rfl)
-            refine ⟨{ s2 with pc := s2.pc + ((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v).size }, h2.left _, ?_, ?_, ?_, ?_⟩
+            refine ⟨{ s2 with pc := s2.pc + ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v).size }, h2.left _, ?_, ?_, ?_, ?_⟩
             · show s2.pc + _ = _
               simp only [s2, step, Array.size_append, Array.size_singleton]; omega
             · show s2.r 0 = _
@@ -2818,12 +3283,17 @@ theorem compileR_ok (nov : AOp → E → E → Bool)
             · simp [rowsSem, hct, hsv]; exact hsv ▸ iV
       · have hcf : ctruth ρ c = false := by simpa using hct
         have pC := fC hcf
-        have h1 : Steps (((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v) ++ #[I.b ((compileR nov base d rest).size + 1)]) s sC :=
-          ((hC.left (compileS nov base d v)).left _).left _
-        obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih { sC with pc := 0 } hlr hvr rfl
+        have hGn : GSound ρ Γn := by
+          rw [hΓn]; unfold rowNext
+          split
+          · exact hΓ
+          · exact condUpd_sound ρ hρ hvs Γ hΓ c hlc false hcf
+        have h1 : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s sC :=
+          ((hC.left (compileS (novG Γv) base d v)).left _).left _
+        obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih Γn { sC with pc := 0 } hGn hlr hvr rfl
           (by intro k hk; show sC.m k = _; rw [mC k (by omega)]; exact hm k hk)
         have hAB := Steps.append h1 (by simp; omega) hR
-        refine ⟨{ sR with pc := sR.pc + (((compileC nov base d fo c ++ compileS nov base d v) ++ rguard nov v) ++ #[I.b ((compileR nov base d rest).size + 1)]).size },
+        refine ⟨{ sR with pc := sR.pc + (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]).size },
           hAB, ?_, ?_, ?_, ?_⟩
         · show sR.pc + _ = _
           rw [pR]; simp only [Array.size_append, Array.size_singleton]; omega
@@ -3012,7 +3482,7 @@ theorem fcode_ok_at (nov : AOp → E → E → Bool)
   have hs1eq : ({ s1 with pc := 0 + (a + 1) } : St) = s1 := by cases s1; simp_all
   have hst' : Steps2 P s1 { t with pc := t.pc + (a + 1) } := by
     have := hst; simp only [hs1eq] at this ⊢; exact this
-  obtain ⟨u, hu, pu, ru, mu, iu⟩ := compileS_ok nov hnov ρ hρ hvs n e 0 { t with pc := 0 } hl hv rfl (by
+  obtain ⟨u, hu, pu, ru, mu, iu⟩ := compileS_ok nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs n e 0 { t with pc := 0 } hl hv rfl (by
     intro k hk
     show t.m k = _
     rw [mt1 k hk]; show s1.r k = _; rw [e1r]; exact hr k hk)
@@ -3102,7 +3572,7 @@ theorem args_ok (nov : AOp → E → E → Bool)
   | cons a as ih =>
       intro i s hl hs hm
       have ha := hl a (by simp)
-      obtain ⟨s1, h1, p1, r1, m1, _⟩ := compileS_ok nov hnov ρ hρ hvs base a i s ha.1 ha.2 hs hm
+      obtain ⟨s1, h1, p1, r1, m1, _⟩ := compileS_ok nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs base a i s ha.1 ha.2 hs hm
       have hls := Steps.ls_eq h1
       obtain ⟨s2, hs2⟩ : ∃ s2, s2 = step (I.str 0 (base + i)) { s1 with pc := 0 } := ⟨_, rfl⟩
       have h2 : Steps (compileS nov base i a ++ #[I.str 0 (base + i)]) s
@@ -3244,7 +3714,7 @@ theorem guard_ok (nov : AOp → E → E → Bool)
               rw [this]; omega
       · have hb' : mb nov a = false := by simpa using hb
         have hg : guardCode nov base (a :: as) i fo = guardCode nov base as (i + 1) fo := by simp [guardCode, hb']
-        obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs a hla hb'
+        obtain ⟨z, hz⟩ := mb_sound nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs a hla hb'
         obtain ⟨s3, h3, m3, l3, k3, r3, a3, b3⟩ := ih (i + 1) fo s (fun b hb'' => hl b (by simp [hb''])) (by rw [hg] at hsz; exact hsz) hs h13 hmt
         refine ⟨s3, by rw [hg]; exact h3, m3, l3, k3, r3, ?_, ?_⟩
         · intro hall; rw [hg]; exact a3 (fun b hb'' => hall b (by simp [hb'']))
@@ -3326,7 +3796,7 @@ theorem pre_ok (nov : AOp → E → E → Bool)
   have hslot : ∀ k (h : k < as.length), t.m (base + k) = encode (sem ρ as[k]) := by
     intro k h; rw [ht]; simpa using sl1 k h
   have hmb : ∀ a ∈ as, mb nov a = false → ∃ z, sem ρ a = some z :=
-    fun a ha hf => mb_sound nov hnov ρ hρ hvs a (hlits a ha) hf
+    fun a ha hf => mb_sound nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs a (hlits a ha) hf
   by_cases hany : as.any (mb nov) = true
   · have hsite : siteI nov base as = argsCode nov base as 0 ++
         ((#[I.movz 13] ++ guardCode nov base as 0 ((guardCode nov base as 0 0).size + as.length + 2)) ++ loadCode base as.length) := by
@@ -3444,7 +3914,7 @@ theorem pre_okG (nov : AOp → E → E → Bool)
   have hslot : ∀ k (h : k < as.length), t.m (base + k) = encode (sem ρ as[k]) := by
     intro k h; rw [ht]; simpa using sl1 k h
   have hmb : ∀ a ∈ as, mb nov a = false → ∃ z, sem ρ a = some z :=
-    fun a ha hf => mb_sound nov hnov ρ hρ hvs a (hlits a ha) hf
+    fun a ha hf => mb_sound nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs a (hlits a ha) hf
   by_cases hany : as.any (mb nov) = true
   · have hsite : siteIG nov base as L X = argsCode nov base as 0 ++
         ((#[I.movz 13] ++ guardCode nov base as 0 ((guardCode nov base as 0 0).size + L + X + 2)) ++ loadCode base L) := by
@@ -3709,7 +4179,7 @@ theorem site_ok (nov : AOp → E → E → Bool)
       cases h : mb nov a with
       | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
       | false =>
-          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs a (hlits a ha) h
+          obtain ⟨z, hz⟩ := mb_sound nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs a (hlits a ha) h
           rw [hn] at hz; cases hz
     have hu0pc : u0.pc = a0 + ((siteI nov base as).size + 2) := by rw [hu0]; simp [hpc1]; omega
     obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
@@ -3864,7 +4334,7 @@ theorem site_okS (nov : AOp → E → E → Bool)
       cases h : mb nov a with
       | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
       | false =>
-          obtain ⟨z, hz⟩ := mb_sound nov hnov ρ hρ hvs a (hlits a ha) h
+          obtain ⟨z, hz⟩ := mb_sound nov ρ (fun o l r h => hnov o l r h ρ) hρ hvs a (hlits a ha) h
           rw [hn] at hz; cases hz
     have hu0pc : u0.pc = a0 + ((siteIG nov base as L (2 * (as.length - L))).size + (2 * (as.length - L)) + 2) := by rw [hu0]; simp [hpc1]; omega
     obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
@@ -4338,7 +4808,7 @@ theorem embed_at {q : Array I} {s c : St} (h : Steps q { s with pc := 0 } c) (P 
   rw [e] at this; exact this
 
 
-/-- `op` の尾(右が字面・変数): 左の値 `vl` が `x0` にあるとき、`mov x9,x0; rld r; tplW`(`compileS_ok` の `op` の簡単な右の場合を切り出したもの) -/
+/-- `op` の尾(右が字面・変数): 左の値 `vl` が `x0` にあるとき、`mov x9,x0; rld r; tplW`(`compileS_ok` `op` (fun o l r h => の o l r h `op`) の簡単な右の場合を切り出したもの) -/
 theorem opTailS_ok (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (base : Nat) (o : AOp) (ml mr : Bool) (r : E)
     (vl : Option Int) (hsr : simpleR r = true) (hlr : r.lits) (hv : r.maxVar ≤ base)
     (s : St) (hs : s.pc = 0) (hm : ∀ k < base, s.m k = encode (ρ k)) (h0 : s.r 0 = encode vl) (hl_in : InR vl)
@@ -6451,7 +6921,7 @@ theorem loop_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int)
       have hGJ := place_right hG1
       have hGT := place_right hG
       -- 条件
-      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov hnov1 ρ hρ hvs as.length c 0 (lpFo nov tgt c v as.length a0)
+      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov ρ (fun o l r h => hnov1 o l r h ρ) hρ hvs as.length c 0 (lpFo nov tgt c v as.length a0)
         { s with pc := 0 } hc hcv rfl (by intro j hj; exact hm j hj) (by rw [hCs, hFo]; omega)
       have hCe := embed_at hC P a0 hs hGC
       have hCmm : ∀ j < as.length, s1.m j = s.m j := fun j hj => by simpa using hcm j (by omega)
@@ -6858,7 +7328,7 @@ theorem rowsS_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int
       have hGJ := place_right hG1
       have hGR := place_right hG
       have hMs : ((compileC nov n 0 (C0 + V.size + 4) c).map I2.base).size = C0 := by simp [hCs]
-      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov hnov1 ρ hρ hvs n c 0 (C0 + V.size + 4)
+      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov ρ (fun o l r h => hnov1 o l r h ρ) hρ hvs n c 0 (C0 + V.size + 4)
         { s with pc := 0 } hc hcv rfl (fun j hj => hm j hj) (by rw [hCs]; omega)
       have hCe := embed_at hC P a0 hs hGC
       have hCmm : ∀ j < n, s1.m j = s.m j := fun j hj => by simpa using hcm j (by omega)
@@ -7120,7 +7590,7 @@ theorem rows_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int)
       have hGJ := place_right hG1
       have hGR := place_right hG
       have hMs : ((compileC nov n 0 (C0 + V.size + 1) c).map I2.base).size = C0 := by simp [hCs]
-      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov hnov1 ρ hρ hvs n c 0 (C0 + V.size + 1)
+      obtain ⟨s1, hC, hct, hcf, hcm⟩ := compileC_ok nov ρ (fun o l r h => hnov1 o l r h ρ) hρ hvs n c 0 (C0 + V.size + 1)
         { s with pc := 0 } hc hcv rfl (fun j hj => hm j hj) (by rw [hCs]; omega)
       have hCe := embed_at hC P a0 hs hGC
       have hCmm : ∀ j < n, s1.m j = s.m j := fun j hj => by simpa using hcm j (by omega)
