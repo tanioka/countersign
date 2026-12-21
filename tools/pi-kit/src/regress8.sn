@@ -1,0 +1,50 @@
+`regress8.sn - changes of 2026-12-21 (an accumulator replaced by the answer of a function), checked on the real machine (expected values are in build.py)`
+`std.sn`@~
+
+`insertion sort: the accumulator is replaced by the answer of ins`
+ins : i [h ~t] ?
+	i <= h : i h t~
+	t : h (ins i t)~
+	h i
+
+isort : k n [~acc] ?
+	k = n : acc
+	isort (k + 1) n (ins k acc)
+
+println_int_list (isort 1 4 0)
+println_int_list (isort 0 9 5)
+
+`the recipe from the book: sort people by age`
+ann : [
+	name : `Ann`
+	age : 31
+]
+
+bob : [
+	name : `Bob`
+	age : 25
+]
+
+cy : [
+	name : `Cy`
+	age : 40
+]
+
+dee : [
+	name : `Dee`
+	age : 28
+]
+
+people : [ann bob cy dee]
+age_at : i ? (people ' (i)) ' age
+
+ains : i [h ~t] ?
+	(age_at i) <= (age_at h) : i h t~
+	t : h (ains i t)~
+	h i
+
+asort : k n [~acc] ?
+	k = n : acc
+	asort (k + 1) n (ains k acc)
+
+println_int_list (asort 1 4 0)

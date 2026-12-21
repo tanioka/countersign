@@ -2582,6 +2582,9 @@ class FnGen:
             self.emit("sub sp, sp, #16", "長さ 1 の器の置き場"); self.emit("str x0, [sp]")
             self.emit("mov %s, sp" % rp); self.emit("mov %s, #1" % rl); self.alloca += 1
             return
+        if n[0] == "lift1" and self.prog.kind(n[1], self.kinds) in ("L", "G"):
+            # 種類を決める前に Int と見て `xs ' 0~` を持ち上げに直した口(`[~acc]` に最初は数が来る)が、器と決まった: `xs ' 0~` は器そのもの
+            return self.load_list(n[1], rp, rl)
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
             self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
             if self.mu(n[1]): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % e_)
@@ -3560,6 +3563,7 @@ class FnGen:
         fcell = self.tmp() if fl_relay else None          # 素通しで返す実引数の旗(x2)を預ける
         fl_mask = f in self.prog.maskfns and self.name in self.prog.flagfns
         mcells = {j: self.tmp() for j in sorted(self.prog.relay.get(f, ()))} if fl_mask else {}      # 返しうる実引数ごとの旗
+        rep_ovf_ = None         # 累積を関数の答えで置き換える呼びの、作業領域に入らない時の飛び先
         gws = []                # 伸びる累積の末尾呼び出し: (書く要素のスロット, 種類, t1, t2, 呼ぶ側の累積の仮引数)。引数を全部評価し終えてから累積の末尾へ書く
         ringcall = f != self.name and (self.name, f) in self.prog.ring_grow
         accs = {}               # 呼び先の位置 → 呼ぶ側の累積の仮引数
@@ -3580,6 +3584,32 @@ class FnGen:
                     vs_ = self.par_run_leaves([(args[j], self.par_call(args[j])) for j in pidx])
                     pvals = dict(zip(pidx, vs_))
                 tmps.append(([pvals[ai]], kd)); continue
+            if ai in accs and f == self.name and kd in ("L", "G") and not self.prog.same_or_shrunk(a, f, ai) and self.prog.grow_call(a, f, ai) is not None:
+                # 累積を、器を組み立てて返す関数の答えで置き換える(`isort … (ins k acc)`): 答えを一時の置き場に作り、累積の作業領域の先頭へ写してから
+                # 置き場を捨てる(ループで sub sp が積み上がらない)。答えの長さは ||acc|| + 伸び 以下で、作業領域はその分を見込んである(grow_call)
+                cacc = accs[ai]
+                if any(j_ != ai and cacc in self.prog.walk_ids(a_) for j_, a_ in enumerate(args)):
+                    raise AsmError("%s: 累積を関数の答えで置き換える呼びで、ほかの実引数も累積を使っています(まだ出せません)" % f)
+                tsp = self.tmp(); self.emit("mov x9, sp"); self.emit("str x9, [x29, #%d]" % self.off(tsp), "一時の置き場を取る前の sp")
+                al0 = self.alloca
+                self.load_list(a, "x0", "x1")
+                l_, d_ = self.prog.label(), self.prog.label()
+                if rep_ovf_ is None:
+                    if getattr(self.prog, "target", "bare") == "linux": rep_ovf_ = self.prog.label(); self.prog.ovf_used = True
+                    else: rep_ovf_ = ".Ltrap_work"; self.prog.trap_used = True; self.prog.work_trap = True
+                self.emit("ldr x9, [x29, #%d]" % self.off(self.slot[cacc]), "累積の作業領域の先頭")
+                self.emit("ldr x10, [x9, #-8]", "入る個数"); self.emit("cmp x1, x10")
+                self.emit("b.hi %s" % rep_ovf_, "答えが作業領域に入らなければ、写す前に呼び全体が `!_`(見積もりが外れてもスタックを壊さない)")
+                self.emit("mov x10, #0")
+                self.lines.append("%s:" % l_); self.emit("cmp x10, x1"); self.emit("b.ge %s" % d_)
+                self.emit("ldr x11, [x0, x10, lsl #3]"); self.emit("str x11, [x9, x10, lsl #3]", "答えを累積の作業領域へ写す")
+                self.emit("add x10, x10, #1"); self.emit("b %s" % l_)
+                self.lines.append("%s:" % d_)
+                t1 = self.tmp(); t2 = self.tmp()
+                self.emit("str x9, [x29, #%d]" % self.off(t1), "新しい累積(ptr)"); self.emit("str x1, [x29, #%d]" % self.off(t2), "新しい累積(len)")
+                self.emit("ldr x9, [x29, #%d]" % self.off(tsp)); self.emit("mov sp, x9", "一時の置き場を捨てる")
+                self.alloca = al0
+                tmps.append(([t1, t2], kd)); continue
             if ai in accs and not self.prog.same_or_shrunk(a, f, ai) and self.prog.is_acc_arg(a, accs[ai]):
                 cacc = accs[ai]
                 pre_ = (f, ai) in self.prog.grow_pre and self.prog.pre_items(a, cacc) is not None
@@ -3689,9 +3719,10 @@ class FnGen:
             for i in warg:
                 self.emit("ldr x9, [x29, #%d]" % self.off(tmps[i][0][1]), "器の len")
                 self.emit("cbz x9, %s" % unit_l, "引数が __(len = 0)なら呼び全体が __")
-        if gws:                                          # 作業領域に入らない伸びは、書く前に `__`(解析の見積もりが外れても、スタックを壊さない)
+        if gws or rep_ovf_:                              # 作業領域に入らない伸びは、書く前に `__`(解析の見積もりが外れても、スタックを壊さない)
             if unit_l is None: unit_l = self.prog.label()
-            if getattr(self.prog, "target", "bare") == "linux":
+            if rep_ovf_: ovf_l = rep_ovf_
+            elif getattr(self.prog, "target", "bare") == "linux":
                 ovf_l = self.prog.label(); self.prog.ovf_used = True   # linux では原因を 1 行 stderr に出してから __
             else:
                 ovf_l = ".Ltrap_work"; self.prog.trap_used = True; self.prog.work_trap = True           # bare では黙って __ にせずトラップ
@@ -7522,6 +7553,8 @@ class Program:
     def grow_form(self, a, f, j):
         """a が `acc~ x y`(L: 第 j 仮引数 acc の後ろへ Int の式を d 個足す)か `acc c1 c2`(S: 後ろへ文字・字面の文字列を足す)なら、1 回に伸びる上界 d(L は個数、S はバイト数)。
         `x y acc~`(L: 前へ足す)も d を返し、(f, j) を grow_pre に載せる。でなければ None。"""
+        d_ = self.grow_call(a, f, j)
+        if d_ is not None: return d_
         its = self.builds(self.strip(a))
         pkj_ = "L" if self.pkind[f][j] == "G" else self.pkind[f][j]          # Float のリストの累積も Int のリストと同じ形
         if not its or pkj_ not in ("L", "S"): return None
@@ -7547,6 +7580,22 @@ class Program:
             elif kx == "S" and self.str_value(x) is not None: d += len(self.str_value(x))
             else: raise AsmError("%s: 文字列の累積に足せるのは、文字と字面の文字列だけです(数の綴り・長さが実行時に決まる文字列はまだ)" % f)
         return d
+
+    def grow_call(self, a, f, j):
+        """a が、器を組み立てて返す関数 g の呼び `g … acc …` で、g の答えの長さの上界が `c + ||acc||`(acc は f の第 j 仮引数を
+        そのまま渡した物。ほかの実引数の長さに頼らない)なら、1 回に伸びる上界 c。`ins k acc`(差し込み)の形。でなければ None。"""
+        x = self.strip(a)
+        if self.pkind[f][j] not in ("L", "G") or x[0] != "seq" or len(x[1]) < 2: return None
+        g = self.builder_call(x)
+        if g is None or g == f or self.retk.get(g) != self.pkind[f][j]: return None
+        c, co = self.bound[g]
+        me = ("id", self.fns[f][j]); pos = []
+        for k, ax in enumerate(x[1][1:]):
+            u = self.strip(ax)
+            if u[:1] == ("lift1",) and self.strip(u[1]) == me: u = me
+            if u == me: pos.append(k)
+        if len(pos) != 1 or any(self.argof(k) != pos[0] or v != 1 for k, v in co.items()) or pos[0] not in [self.argof(k) for k in co]: return None
+        return c if c >= 1 else None
 
     def is_acc_arg(self, a, name):
         """実引数 a が `name 要素…`(仮引数 name の後ろへ足す形)か、`要素… name~`(前へ足す形)か。"""
