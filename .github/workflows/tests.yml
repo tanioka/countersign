@@ -105,6 +105,15 @@ jobs:
           tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
           "$HOME/lean/bin/lean" --version | tee /dev/stderr | grep -q "version ${V}"
+      - name: 表 FR・qbase ほか(SirZLoopY・Z8〜Z11)が命令列 itemsR* から生成したものと一致するか
+        run: |
+          set -euo pipefail
+          E="; try (split <;> first | omega | simp_all)"
+          python3 formal/lean/gen_fr.py --check
+          GEN_FR_LEAN=formal/lean/SirZLoopZ8.lean GEN_FR_SFX=8 GEN_FR_EXTRA="$E" python3 formal/lean/gen_fr.py --check
+          GEN_FR_LEAN=formal/lean/SirZLoopZ9.lean GEN_FR_SFX=9 GEN_FR_EXTRA="$E" python3 formal/lean/gen_fr.py --check
+          GEN_FR_LEAN=formal/lean/SirZLoopZ10.lean GEN_FR_SFX=10 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="$E" python3 formal/lean/gen_fr.py --check
+          GEN_FR_LEAN=formal/lean/SirZLoopZ11.lean GEN_FR_SFX=11 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="$E" python3 formal/lean/gen_fr.py --check
       - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
         run: python3 formal/lean/build_tree.py /tmp/olean 2
       - name: テンプレートが今の sign_asm.py の出力と同じか
