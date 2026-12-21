@@ -8081,6 +8081,7 @@ def ev_addr_strict(n, env):
             strict_gate(f"G20: `${t[1]}` : その定義の中に、値の上に積まれて余る関数があります(R59。`{t[1]}` を直してから `$` を付けます)", n)
         if STRICT_GATES and isinstance(cur, list) and any(isinstance(x, Closure) for x in cur): return Lift()     # R99: 中身に関数が見える形(A(U))は関数かもしれない
         if isinstance(cur, (Ref, VarRef)): return cur                # R99(2026-11-13): 関数の番地を運ぶ名前に当てた `$` は同じ番地(μ。`g9 : $inc` の `$g9` は `$inc`)。知らせない
+        if cur is ID: return Ref(ID) if STRICT_GATES else Ref(native_fixed(lambda x: x, 1))     # R49: `i : _` の `$i` は `$_` と同じ恒等射の番地(関数。知らせない)
         if STRICT_GATES and is_unit(cur) and cur is not ABS:
             _dn = getattr(owner or env, "defnodes", {}).get(t[1])
             while isinstance(_dn, tuple) and _dn and _dn[0] == "block": _dn = _dn[1]
@@ -8158,6 +8159,7 @@ def ev_addr_strict(n, env):
         if isinstance(v, list) and any(isinstance(x, Closure) or is_unit(x) for x in v):
             return Lift()                                            # R99: 中身に関数か未知が見える形(A(U))は関数かもしれない
     if isinstance(v, (Ref, VarRef)): return v                        # R99(2026-11-13): 関数の番地にもう一度当てた `$` は同じ番地(μ。`$$inc`・`$[$inc]` は `$inc`)。知らせない
+    if v is ID: return Ref(ID) if STRICT_GATES else Ref(native_fixed(lambda x: x, 1))         # R49: `$[i]`(`i : _`)は `$_` と同じ恒等射の番地
     if isinstance(v, Closure): return Ref(v)
     if not is_unit(v) or v == [] or v is ABS: dollar_warn(n, None)               # R100(計算に当てた `$` も。`$($inc + 1)`): 先が関数でない `$` の項は `!_` で、知らせる(撒かない空の括り `$[]` も。§5 Q78 (e))
     return UNIT                                                      # R99(2026-11-13): 値に当てた `$` は `!_`(データの番地は作らない。番地は `0x…` で書く、R62)

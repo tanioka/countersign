@@ -52,6 +52,10 @@ CNT = "isort : k n [~acc] ?\n\tk = n : acc\n\tisort (k + 1) n acc~ k\n\nh : s ? 
 check(CNT + L("isort (-5) 4 0") + L("h (-3)") + L("h 2"), "[0 -5 -4 -3 -2 -1 0 1 2 3]\n[0 -3 -2 -1 0 1 2 3]\n[0 2 3]\n")
 check(INS + "g : a b ? isort (a - 2) b 9\n" + L("isort (-5) 4 0") + L("g (-4) 3"), "[-5 -4 -3 -2 -1 0 0 1 2 3]\n[-6 -5 -4 -3 -2 -1 0 1 2 9]\n")
 check("cnt : k n [~acc] ?\n\tk > n : acc\n\tcnt (k + 1) n acc~ (k * k)\n\n" + L("cnt (-3) 3 0") + "println_int ||(cnt (-100) 100 0)||\n", "[0 9 4 1 0 1 4 9]\n202\n")
+# 恒等射に付けた名前の番地 `$i`・`$[i]`(`i : _`)は `$_` と同じ恒等射の番地(R49)。前のインタープリタは値の名前と読んで `!_` にしていた
+IDN = "i : _\nap : f x ? @f x\nmp : f [h ~t] ? (@f h) (mp f t)~\nq : $i\n"
+check(IDN + "println_int (ap $i 9)\nprintln_int (ap $[i] 6)\nprintln_int (@q 7)\n" + L("mp $i 1 2 3"), "9\n6\n7\n[1 2 3]\n")
+check(IDN + "inc : x ? x + 1\nsw : i x ? ap i x\nprintln_int (sw $inc 4)\n", "5\n")
 # 並びの項は、書いた順に 1 回ずつ評価する
 for e, w in (("(say 7) (l2 5)~ (say 8)", "718[8 2 5 5 9]"), ("(l2 5)~ (say 8) (l2 6)~", "181[2 5 5 9 2 6 6]"), ("(say 7) (l2 5)~", "71[8 2 5 5]"), ("(seq2 (print_int 9) 9) (pos (say 4)) (l2 1)~ (seq2 (print_int 8) 8)", None)): check(L(e), w and w + "\n", w is not None or None)
 check("f : a ? a (say a) (l2 a)~ (say 3)\n" + L("f 4"), "413[4 5 2 4 4 4]\n"); check("println ((sc 1) (bs 2) (sc 3))\n", "123aba2bab\n"); check("println ((sc 1) (bs 2) (sc 3) (bs 4) 5)\n", "1234aba2baba4b5\n")
