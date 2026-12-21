@@ -17957,6 +17957,99 @@ def lower_opdef(nodes):
         out.append(walk(n, ovr) if is_fn else walk(n, act_now, frozenset(act_now)))
     return out + vdefs
 
+def fn_addr_values(nodes):
+    """番地の項の読みを、仕様どおりに前もって畳む(コンパイラは関数の番地を小さい数の印で表すので、そのまま計算すると数になる)。
+    - 値の名前(字面・構造体・値だけの並びや積を右辺に持つ名前)に当てた `$` は `!_`(R99。`$vs`・`$w`。自分を指す `v : 1 , $v` も、R103)。
+    - 関数の番地の算術(`$inc + 0x80`・`$g9 + 1`・`(t 1) + 2`・`[+ 1] $inc`)は `!_`(R62。番地と数は混ぜない)。
+    - 関数の番地の添字 `' 0`・`' -1` は番地そのもの(R26。`x ≅ [x]`)、ほかの添字は `!_`。
+    仮引数や局所の定義で同じ名前を束ね直す所の中は触らない。"""
+    U = ("id", "__")
+    AB = ("block", ("id", "__"), "absorbed")        # 番地の算術の `!_`: 外の値の演算子と比べは何段でも `!_` を運ぶ(R62。数の `x + !_` の単位律で消えない)
+    tops = [d for d in (n[1] if n[0] == "export" else n for n in nodes) if isinstance(d, tuple) and d[:1] == ("def",)]
+    cnt = {}
+    for d in tops: cnt[d[1]] = cnt.get(d[1], 0) + 1
+    rhs = {d[1]: d[2] for d in tops if cnt[d[1]] == 1}
+    def st(x):
+        while isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2 and isinstance(x[1], tuple): x = x[1]
+        return x
+    funcs = set()
+    ch = True
+    while ch:
+        ch = False
+        for k, v in rhs.items():
+            u = st(v)
+            if k not in funcs and (u[:1] == ("lam",) or u[:1] == ("id",) and u[1] in funcs): funcs.add(k); ch = True
+    def lit_(u): return u[:1] == ("lit",) or u[:1] == ("neg",) and st(u[1])[:1] == ("lit",)
+    vals = set()
+    def isval(k, seen=()):
+        u = st(rhs[k])
+        def ok(y):
+            y = st(y)
+            if lit_(y): return True
+            if y[:1] == ("addr",) and st(y[1])[:1] == ("id",) and (st(y[1])[1] == k or st(y[1])[1] in seen): return True      # 自分を指す `$v`(R103)
+            if y[:1] == ("id",) and y[1] in rhs and y[1] not in funcs and y[1] not in seen: return isval(y[1], seen + (k,))
+            return False
+        if lit_(u): return True
+        if u[0] in ("prod", "seq") and isinstance(u[1], list) and u[1]: return all(ok(y) for y in u[1])
+        if u[0] == "struct": return all(lit_(st(fv)) for _, fv in u[1])
+        if u[:2] == ("bin", "'") and st(u[2])[:1] == ("id",) and st(u[2])[1] in rhs and st(rhs[st(u[2])[1]])[:1] == ("struct",) and isval(st(u[2])[1], seen + (k,)): return True
+        return False
+    for k in rhs:
+        if k not in funcs and isval(k): vals.add(k)
+    faddr = {k for k, v in rhs.items() if st(v)[:1] == ("addr",) and st(st(v)[1])[:1] == ("id",) and st(st(v)[1])[1] in funcs}
+    fret = {k for k, v in rhs.items() if st(v)[:1] == ("lam",) and st(st(v)[2])[:1] == ("addr",) and st(st(st(v)[2])[1])[:1] == ("id",) and st(st(st(v)[2])[1])[1] in funcs}
+    if not (vals or funcs): return nodes
+    def pn(ps): return {z for q in ps or [] for z in ([q[1]] if q[0] == "name" else list(q[1]) + [q[2]] if q[0] == "destr" else []) if isinstance(z, str)}
+    ARITH = ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;")
+    def isfa(y, hid):
+        y = st(y)
+        if y[:1] == ("addr",) and st(y[1])[:1] == ("id",) and st(y[1])[1] in funcs | faddr and st(y[1])[1] not in hid: return True     # `$g9`(g9 : $inc)は `$inc`(μ、R99)
+        if y[:1] == ("id",) and y[1] in faddr and y[1] not in hid: return True
+        if y[:1] == ("seq",) and isinstance(y[1], list) and y[1] and st(y[1][0])[:1] == ("id",) and st(y[1][0])[1] in fret and st(y[1][0])[1] not in hid: return True
+        return False
+    def miss(y):                                     # 構造体の字面の名前に、無い欄の名前を当てた `pw ' zz`(R115 で `!_`)
+        y = st(y)
+        if not (y[:2] == ("bin", "'") and st(y[2])[:1] == ("id",) and st(y[3])[:1] == ("id",)): return False
+        s_ = st(rhs.get(st(y[2])[1], ("x",)))
+        return s_[:1] == ("struct",) and st(y[3])[1] not in {fk for fk, _ in s_[1]}
+    unit_names = {k for k, v in rhs.items() if miss(v)}
+    def walk(x, hid):
+        if isinstance(x, list): return [walk(y, hid) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): hid = hid | pn(x[1])
+        if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in vals and st(x[1])[1] not in hid: return U
+        if x[0] == "input" and len(x) == 2:          # `!_` と分かる物を `@` で開いても `!_`(R78。`@[$w]`・`@w` の w が無い欄)
+            y_ = st(walk(x[1], hid))
+            if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
+        if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return AB
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isfa(x[2], hid):
+            k_ = st(x[3])
+            c_ = k_[1] if k_[:1] == ("lit",) and type(k_[1]) is int else (-st(k_[1])[1] if k_[:1] == ("neg",) and st(k_[1])[:1] == ("lit",) and type(st(k_[1])[1]) is int else None)
+            if c_ in (0, -1): return walk(x[2], hid)
+            if c_ is not None: return U
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return AB
+        r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
+        if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (r[2] == AB or r[3] == AB): return AB      # 運ぶ
+        if r[0] == "cmp" and any(y == AB for y in r[1]): return AB
+        if r[0] == "block" and len(r) == 2 and r[1] == AB: return AB
+        if r[0] == "bin" and len(r) == 4 and r[1] == "'" and st(r[2]) in (U, st(AB)): return st(r[2]) if st(r[2]) == U else AB      # `!_` の添字は `!_`
+        if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2 and st(r[1][0])[:1] == ("sec",) and st(r[1][0])[2] in ARITH + ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and any(y == AB for y in r[1][1:]): return AB      # 値の演算子と比べの括りは運ぶ(`|`・`&` は運ばない)
+        if r[0] == "id" and r[1] not in hid and r[1] in carry: return carry[r[1]]           # 名前は運ぶ(R62)
+        if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return AB      # 返値も運ぶ
+        return r
+    carry, fcarry = {}, set()            # 右辺が `!_`(U)か運ぶ `!_`(AB)になった名前、本体が AB の関数
+    for _ in range(6):
+        out = [walk(n, frozenset()) for n in nodes]
+        c2, f2 = {}, set()
+        for n in out:
+            if n[0] == "def" and cnt.get(n[1]) == 1:
+                b_ = st(n[2])
+                if b_ == U or b_ == st(AB) or n[2] == AB: c2[n[1]] = AB if (n[2] == AB or b_ == st(AB) and n[2] != U) else U
+                elif b_[:1] == ("lam",) and (b_[2] == AB or st(b_[2]) == st(AB)): f2.add(n[1])
+        if c2 == carry and f2 == fcarry: break
+        carry, fcarry = c2, f2
+    return out
+
 def id_addrs(nodes):
     """`i : _`(恒等射に付けた名前)に当てた `$i`・`$[i]` は `$_` と同じ恒等射の番地(R49・coproduct_spec「`$_`・`$i`・`$[i]` の印を恒等射そのものと読む」)。
     `$_` の形に書き直す。仮引数や局所の定義で同じ名前を束ね直す所の中は触らない"""
@@ -19918,7 +20011,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(id_addrs(drop_import_dups(sign_interp.parse_source(src))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
