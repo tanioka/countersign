@@ -18,6 +18,10 @@ out = os.path.join(tempfile.mkdtemp(), "report.html")
 ok = M.build(out)
 html = open(out, encoding="utf-8").read()
 check("レポート: 全数・境目・インタープリタ 2 つ(・qemu があれば AArch64)が基準と一致し、壊した判定も検出できた", ok, True)
+# CI(SIGN_REQUIRE_QEMU=1)では qemu-aarch64 を必須にする。無いまま「未実施」で緑になると、機械語の全数の実行を確かめていないのに通ってしまう。
+if os.environ.get("SIGN_REQUIRE_QEMU"):
+    check("CI: qemu-aarch64 がある", shutil.which("qemu-aarch64") is not None, True)
+    check("CI: 本体のレポートに機械語の「未実施」が 1 つも無い(= AArch64 を全数で実行した)", "未実施" in html, False)
 check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経路" in html), (True, False))
 check("レポート: 保証の範囲の 3 つの枠(証明・試験・範囲外)が入っている", all(c in html for c in ("box proved", "box tested", "box none")), True)
 check("レポート: しきい値のすべて × 温度のすべて(2 億 5603 万通り)の節がある", ("しきい値のすべて × 温度のすべて" in html, "256,032,001" in html or "256,032,001" in html.replace("，", ",")), (True, True))
