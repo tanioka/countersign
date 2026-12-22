@@ -816,6 +816,11 @@ def _sched_seg(fn, a, seg, esc):
     return [seg[i][1] for i in order]
 
 
+STAGE = [None]      # 検証用: リストを入れると、各段の後の列を [(段の名前, 行の並び), ...] として足す(peep_validate.py)。動作は変えない
+
+def _snap(fn, name, tr):
+    if tr is not None: tr.append((name, [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]))
+
 def optimize(lines):
     import os
     if os.environ.get("SIGN_OPT", "1") == "0": return sign_peep.optimize(lines)
@@ -824,23 +829,30 @@ def optimize(lines):
         Analysis(fn)
     except Bail:
         return sign_peep.optimize(lines)
+    tr = None
+    if STAGE[0] is not None: tr = [("start", list(lines))]; STAGE[0].append(tr)
     try:
         for _ in range(4):
-            c = avail(fn) + dce(fn)
+            c = avail(fn); _snap(fn, "avail", tr)
+            c += dce(fn); _snap(fn, "dce", tr)
             if not c: break
-        if os.environ.get("SIGN_OPT_RA", "1") != "0": promote(fn)
+        if os.environ.get("SIGN_OPT_RA", "1") != "0": promote(fn); _snap(fn, "promote", tr)
         for _ in range(3):
-            c = avail(fn) + dce(fn)
+            c = avail(fn); _snap(fn, "avail", tr)
+            c += dce(fn); _snap(fn, "dce", tr)
             if not c: break
-        licm(fn)
+        licm(fn); _snap(fn, "licm", tr)
         for _ in range(3):
-            c = avail(fn) + dce(fn)
+            c = avail(fn); _snap(fn, "avail", tr)
+            c += dce(fn); _snap(fn, "dce", tr)
             if not c: break
     except Bail:
         return sign_peep.optimize(lines)
     out = [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]
     out = sign_peep.optimize(out)
+    if tr is not None: tr.append(("peep2", list(out)))
     if os.environ.get("SIGN_SCHED", "1") != "0":
         try: out = schedule(out)
         except Bail: pass
+    if tr is not None: tr.append(("sched", list(out)))
     return out

@@ -257,6 +257,7 @@ def p_selfmov(items):
 
 
 OFF = [False]                  # --no-peephole
+TRACE = [None]      # 検証用: リストを入れると、各パスの後の列(行の並び)を [最初, パス後, ...] として足す(peep_validate.py)。動作は変えない
 def optimize(lines, passes=8):
     """lines: 関数の命令列(行の文字列の並び)。同じ意味の短い列を返す。"""
     if OFF[0]: return lines
@@ -268,10 +269,16 @@ def optimize(lines, passes=8):
     for ln in lines:
         p = _parse(ln)
         work.append(p)                                   # Ins / "c" / None(壁)
+    def snap():
+        return [w.text() if isinstance(w, Ins) else orig for w, orig in zip(work, lines) if w != "del"]
+    tr = None
+    if TRACE[0] is not None: tr = [list(lines)]; TRACE[0].append(tr)
     for _ in range(passes):
         ch = False
         for p in (p_forward_store_load, p_imm_fold, p_copy_prop, p_retarget, p_selfmov):
-            if p(work): ch = True
+            if p(work):
+                ch = True
+                if tr is not None: tr.append(snap())
         if not ch: break
     out = []
     for w, orig in zip(work, lines):

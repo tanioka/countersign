@@ -77,7 +77,32 @@
 まだ足りない所:
 
 - 埋め込み `Rel`(`SirZFaith`)・`RelX`(`SirZBody`)は溢れた印の対応を含まない(値と旗と枠だけ)。印の正しさは `SirZT` の側(`compileS_ok` ほか)で言う。
-- 最適化の翻訳検証(`peep_validate.py`・`test_sirzopt_lean.py`・`test_sirzpeep_lean.py`)は、まだ今の `sign_opt.py`・`sign_peep.py` につないでいない。
+
+## 最適化の翻訳検証を今の版へ(2026-12-22)
+
+前の版の `peep_validate.py`・`test_sirzpeep_lean.py`・`test_sirzopt_lean.py` を根へ移し、今の `sign_peep.py`(各パスの後の列 `TRACE`)・
+`sign_opt.py`(各段の後の列 `STAGE`)につないだ。どちらも検証用の記録で、既定(None)では動作は変わらない。
+
+- 命令の読み取りに `ccmp xzr, xN, #1, vc|eq`(`FI.ccmp0`。記号の窓には入れない)を足した。
+- 冷たい道の塊(`.Lc: adrp x12,_sign_iovf; mov x13,#1; str x13,[x12,:lo12:_sign_iovf]; movz x0,!_; b 戻り先`)を本体から外し、
+  `b.vs .Lc` を `Item.ovL 戻り先` にする。形が違う・`b.vs` 以外から入るなら対象外。事実の解析は Lean の `itemOut` と同じく、`ovL` の後で事実を全部捨てる。
+- 1 つの置換の塊で 2 つ以上のレジスタが変わる(今の straight-line の写しの伝播で起きる)ときは、命令の名前で揃えた小さな塊に分けて再試行する。
+- 400 行を超える関数は対象外(事実の不動点の計算が重い。`SIRZ_MAXFN` で変えられる)。
+
+結果(`samples/*.sn`、手元):
+
+| 検査 | 検証できた関数 | Lean の文 |
+|---|---|---|
+| 覗き穴(`peepOK`・`peepOKI`・`schedOK`) | 507(対象外 107) | 3054 |
+| sign_opt `dce`(部分集合) | 64 | 489 |
+| `avail` | 31 | 197 |
+| `licm` | 3 | 6 |
+| `peep2` | 10 | 26 |
+| `sched` | 10 | 56 |
+| `promote`・`promote_body` | 2・2 | 30・8 |
+
+対象外の主な理由: 模型に無い命令(`umulh`・`and`・`eor`・`udiv`・`asr`・レジスタでのシフトなど。UInt と bit 演算)、順序をつけられない窓、大きすぎる関数。
+CI は tests.yml の `lean-opt` の job(`lean` の job の olean を受け取り、覗き穴を 2 つに分けて全部、sign_opt の段は部分集合)。
 
 ## 走らせ方
 
