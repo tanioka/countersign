@@ -21,7 +21,7 @@ check("レポート: 全数・境目・インタープリタ 2 つ(・qemu が�
 # CI(SIGN_REQUIRE_QEMU=1)では qemu-aarch64 を必須にする。無いまま「未実施」で緑になると、機械語の全数の実行を確かめていないのに通ってしまう。
 if os.environ.get("SIGN_REQUIRE_QEMU"):
     check("CI: qemu-aarch64 がある", shutil.which("qemu-aarch64") is not None, True)
-    check("CI: 本体のレポートに機械語の「未実施」が 1 つも無い(= AArch64 を全数で実行した)", "未実施" in html, False)
+    check("CI: 本体のレポートの表に、機械語の「未実施」の印が 1 つも無い(= AArch64 を全数で実行した)", '<span class="none">未実施' in html, False)
 check("レポート: 段ごとの報告(読む・SIR・機械語・最適化・観測の 5 段)がある", all(k in html for k in ("段ごとの報告", "1. 読む", "2. SIR へ下げる", "3. SIR 経由の機械語", "4. 最適化", "5. 観測")), True)
 if os.environ.get("SIGN_REQUIRE_QEMU"): check("CI: 段ごとの報告の 5 段がすべて ok(断り・未実施が無い)", html.count('<span class="ok">ok</span>') >= 5 and '<span class="none">断り</span>' not in html, True)
 check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経路" in html), (True, False))
