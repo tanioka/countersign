@@ -122,6 +122,50 @@ jobs:
         env:
           SIRZ_REQUIRE_LEAN: "1"
         run: SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_sirzt_lean.py 80 1
+      - name: 組み立てた olean を後の job へ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: olean
+          path: /tmp/olean
+          retention-days: 3
+
+  lean-opt:
+    name: Lean(最適化の翻訳検証 ${{ matrix.t.name }})
+    needs: lean
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        t:
+          - { name: "覗き穴 1/2", cmd: "SIRZ_SHARD=0/2 python3 test_sirzpeep_lean.py" }
+          - { name: "覗き穴 2/2", cmd: "SIRZ_SHARD=1/2 python3 test_sirzpeep_lean.py" }
+          - { name: "sign_opt の段", cmd: "python3 test_sirzopt_lean.py" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Lean を入れる(版は formal/lean/lean-toolchain)
+        run: |
+          set -euo pipefail
+          V="$(sed -E 's#^leanprover/lean4:v##' formal/lean/lean-toolchain | tr -d '[:space:]')"
+          curl -fsSL -o /tmp/lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${V}/lean-${V}-linux.tar.zst"
+          mkdir -p "$HOME/lean"
+          tar --zstd -xf /tmp/lean.tar.zst -C "$HOME/lean" --strip-components=1
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: olean
+          path: /tmp/olean
+      - name: 最適化の前後の窓を Lean の検査(peepOK・dsOK・schedOK・promoteOK)に通す
+        env:
+          SIRZ_REQUIRE_LEAN: "1"
+          SIRZ_OLEAN: /tmp/olean
+        run: |
+          set -euo pipefail
+          export SIRZ_LEAN="$HOME/lean/bin/lean"
+          ${{ matrix.t.cmd }}
 
   unit:
     name: ${{ matrix.t.name }}
