@@ -189,7 +189,7 @@ theorem blOKX_t : blOKX = true := by decide +kernel
 
 def κX : Nat → FSt → SirZT.W := fun _ _ => encode (some 0)
 def idX : Nat → Nat := fun _ => 0
-def f0X : FSt := { r := s0X.r, m := s0X.m, n := s0X.n, z := s0X.z, c := false, v := s0X.v, pc := 0 }
+def f0X : FSt := { r := s0X.r, m := s0X.m, n := s0X.n, z := s0X.z, c := false, v := s0X.v, pc := 0, iovf := s0X.iovf }
 def itemsX : List SirZF.Item := [.lab 1, .ins (emb (I.ldr 9 0)), .ins (emb (I.movi 10 0)), .ins (emb (I.cmpR 9 10)), .bcL (embC .gt) 7, .ins (emb (I.movi 0 0)), .bL 41, .lab 7, .ins (emb (I.ldr 0 0)), .ins (emb (I.mov 9 0)), .ins (emb (I.movi 10 1)), .ins (emb (I.subs 9 9 10)), .ins (emb (I.ccmpVc 9)), .ovL 14, .ins (emb (I.mov 0 9)), .lab 14, .ins (emb (I.str 0 1)), .ins (emb (I.movi 0 0)), .ins (FI.call 0), .ins (emb (I.mov 10 0)), .ins (emb (I.ldr 9 1)), .ins (emb (I.movz 13)), .ins (emb (I.cmpR 9 13)), .bcL (embC .ne) 24, .ins (emb (I.mov 0 10)), .bL 32, .lab 24, .ins (emb (I.cmpR 10 13)), .bcL (embC .ne) 28, .ins (emb (I.mov 0 9)), .bL 32, .lab 28, .ins (emb (I.adds 9 9 10)), .ins (emb (I.ccmpVc 9)), .ovL 32, .ins (emb (I.mov 0 9)), .lab 32, .ins (emb (I.str 0 1)), .ins (emb (I.movz 13)), .ins (emb (I.ldr 9 1)), .ins (emb (I.cmpR 9 13)), .bcL (embC .eq) 40, .ins (emb (I.ldr 9 1)), .ins (emb (I.str 9 0)), .bL 1, .lab 40, .ins (emb (I.movz 0)), .lab 41]
 
 theorem hG_X : ∀ k x, bodyX[k]? = some x → P2X[2 + k]? = some x := by
@@ -623,7 +623,7 @@ theorem loop_exampleX : ∃ g, HaltsK κX itemsX f0X g ∧ g.r 0 = encode (LΦ �
     simp only [Bool.and_eq_true, decide_eq_true_eq] at this
     refine ⟨fun h => this.1 ?_, this.2⟩
     rw [he, hl] at h; exact h
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 
 def f0G (z : Int) : FSt := { r := (s0G z).r, m := (s0G z).m, n := false, z := false, c := false, v := false, pc := 0 }
@@ -655,7 +655,7 @@ theorem loop_exampleG (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     (hC_X (s0G z) (good2_s0G z).1 q hq hsz)
     itemsX hL (autoDL q) hD.1 hD.2 (by simp [s0G]) (encode (some 0)) s'
     ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0G z) ?_ rfl
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end SirZBody
 

@@ -515,7 +515,7 @@ theorem loop_exampleZ7 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     (hC_Z (s0Z z) q hsz)
     itemsR hL (autoDL q) hD.1 hD.2 (by simp [s0Z]) (encode (some 0)) s'
     ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0Z z) ?_ rfl
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 
 end SirZBody

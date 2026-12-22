@@ -1172,7 +1172,7 @@ theorem loop_exampleZ10 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     (hC_R10 (s0R10 z) q hsz)
     itemsR10 hL (autoDL q) hD.1 hD.2 (by simp [s0R10]) (encode (some 0)) s'
     ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0R10 z) ?_ rfl
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 
 end SirZBody

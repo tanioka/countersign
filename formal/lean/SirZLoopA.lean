@@ -110,19 +110,19 @@ theorem sim_oneGC1 (κ : Nat → FSt → SirZT.W) (hκ : ArgDep κ) (P : List It
           have hlbl : nlcount P (lidx P l) = s.pc + 2 := by simpa [ItemOKC] using hit
           have hf1 : lstepK κ P f = (if f.v then { f.ov with pc := lidx P l } else { f with pc := f.pc + 1 }) := by
             simp [lstepK, lstep, hx0]
-          obtain ⟨xr, xm, xz, xn, xv⟩ := hrx
+          obtain ⟨xr, xm, xz, xn, xv, xi⟩ := hrx
           by_cases hh : s.v = true
           · rw [if_pos (xv.symm.trans hh)] at hf1
             have hs : stepIC κ (IC.base I.bvsC) s =
                 { ((s.set 12 IOVF).set 13 (BitVec.ofInt 64 1)).set 0 NICHE with iovf := true, pc := s.pc + 2 } := by
               simp [stepIC, step, hh]
             have hr2 : RelX (stepIC κ (IC.base I.bvsC) s) { f.ov with pc := lidx P l } := by
-              rw [hs]; refine ⟨?_, xm, xz, xn, xv⟩; simp [St.set, FSt.ov, FSt.set, xr]
+              rw [hs]; refine ⟨?_, xm, xz, xn, xv, rfl⟩; simp [St.set, FSt.ov, FSt.set, xr]
             obtain ⟨hl, hI⟩ := fin { f.ov with pc := lidx P l } (stepIC κ (IC.base I.bvsC) s) hr2 (lidx_le P l)
               (by rw [hs]; simp [hlbl])
             exact ⟨_, (LStepsK.one hlt).trans (by rw [hf1]; exact hl), hI⟩
           · rw [if_neg (fun e => hh (xv.trans e))] at hf1
-            obtain ⟨hl, hI⟩ := fin { f with pc := f.pc + 1 } { s with pc := s.pc + 1 } ⟨xr, xm, xz, xn, xv⟩ hle1 (by simp [hcnt])
+            obtain ⟨hl, hI⟩ := fin { f with pc := f.pc + 1 } { s with pc := s.pc + 1 } ⟨xr, xm, xz, xn, xv, xi⟩ hle1 (by simp [hcnt])
             have hs : stepIC κ (IC.base I.bvsC) s = { s with pc := s.pc + 1 } := by simp [stepIC, step, hh]
             refine ⟨_, (LStepsK.one hlt).trans (by rw [hf1]; exact hl), ?_⟩
             rw [hs]; exact hI

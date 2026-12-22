@@ -18,9 +18,9 @@ def callV (v : SirZT.W) (s : St) : St :=
 
 theorem callV_rel (κ : Nat → FSt → SirZT.W) (id : Nat) (s : St) (f : FSt) (h : RelX s f) :
     RelX (callV (κ id f) s) (callK κ id f) ∧ (callV (κ id f) s).pc = s.pc + 1 := by
-  obtain ⟨hr, hm, hz, hn, hv⟩ := h
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, rfl⟩
-  all_goals simp [callV, callK, St.flagsSub, FSt.flagsSub, hr, hm, cmpV]
+  obtain ⟨hr, hm, hz, hn, hv, hi⟩ := h
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
+  all_goals simp [callV, callK, St.flagsSub, FSt.flagsSub, hr, hm, hi, cmpV]
 
 
 /-- `St` を、神託が見る `FSt` に持ち上げる(神託は x0〜x7 と世界だけを見る) -/

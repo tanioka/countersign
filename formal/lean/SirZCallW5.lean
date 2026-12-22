@@ -150,11 +150,11 @@ theorem hD0N : RL.r 0 ∈ DN.getD pN.size [] := by
 入口が `pc = 0` なら、どんな入口の状態からでも `HaltsK (kapPhi …)` で止まり、`x0 = encode (fact 5 の値)`。 -/
 theorem fact_bridge_all (s0 : St) (hs0 : s0.pc = 0) (f0 : FSt) :
     ∃ g, HaltsK (kapPhi (PhiMR rbodyN μFN) arN) PN
-        { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, pc := 0 } g ∧
+        { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, iovf := s0.iovf, pc := 0 } g ∧
       g.r 0 = encode (sem2 (PhiMR rbodyN μFN) (fun _ => some (0 : Int)) eMain) :=
   fact_bridge s0 hs0 (by intro k hk; omega) PN labN DN dacN hD0N
-    { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, pc := 0 }
-    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl
+    { f0 with r := s0.r, m := s0.m, z := s0.z, n := s0.n, v := s0.v, iovf := s0.iovf, pc := 0 }
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl
 
 end SirZBody
 
