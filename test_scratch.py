@@ -583,6 +583,11 @@ def ui():
             check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (6, 6, 9))
             pg.fill("#listName", "てすと"); pg.click("#listMake"); pg.wait_for_timeout(200)
             check("画面: リストをつくると、リストのブロックの選びに出る", "てすと" in pg.locator("#palette .blk.list select").first.inner_text(), True)
+            # 並べる: 重ねて置いたスクリプトを、重ならないように置き直す
+            pg.evaluate("document.querySelectorAll('#wsin > .script').forEach(b => { b._script.x = 20; b._script.y = 20; b.style.left = '20px'; b.style.top = '20px'; })")
+            pg.click("#btnTidy"); pg.wait_for_timeout(200)
+            check("画面: 「並べる」で重なりが無くなる", pg.evaluate("""(() => { const bs = [...document.querySelectorAll('#wsin > .script')].map(b => b.getBoundingClientRect()); let o = 0;
+                for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const a = bs[i], c = bs[j]; if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) o++; } return o; })()"""), 0)
             # 見本に戻す: エラーなく、変数・ブロックが見本どおりになる
             pg.click("#btnEx"); pg.wait_for_timeout(400)
             check("画面: 見本に戻すと変数が見本の5個になる", pg.locator("#palette .chip").count(), 5)
@@ -594,6 +599,9 @@ def ui():
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
+                ov = pg.evaluate("""(() => { const bs = [...document.querySelectorAll('#wsin > .script')].map(b => b.getBoundingClientRect()); let o = 0;
+                    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const a = bs[i], c = bs[j]; if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) o++; } return o; })()""")
+                check("見本 %s: スクリプトどうしが重ならない(測って並べる)" % ex, ov, 0)
                 vals, err, con, src = play(pj, frames=120, script="100:kd:28,300:md:1:30:30,400:mm:20:20")
                 check(f"見本 {ex}: 120 こま動いてエラーなし", (err, "tick" in src), ("", True))
                 if ex == "catch":
