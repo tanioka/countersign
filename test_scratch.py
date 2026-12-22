@@ -405,10 +405,10 @@ def main():
     vals, err, con, src = play(big)
     check("リスト: 511 個まで(それより後の追加は何もしない)。先頭に入れても深くならない", (vals, err), ([511], ""))
     # --- 音(--sound=fake で、鳴らした内容を確かめる) ---
-    sp_ = {"vars": [], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "note", "f": "440", "ms": N(120)}, {"t": "svol", "e": N(30)}, {"t": "tone", "f": N(5), "ms": N(50)}, {"t": "sstop"}, {"t": "wav", "txt": "zz_no_such.wav"}]}]}
+    sp_ = {"vars": [], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "note", "f": "440", "ms": N(120)}, {"t": "svol", "e": N(30)}, {"t": "tone", "f": N(5), "ms": N(50)}, {"t": "sstop"}, {"t": "stimbre", "w": "6"}, {"t": "note", "f": "523", "ms": N(80)}, {"t": "stimbre", "w": "99"}, {"t": "note", "f": "262", "ms": N(80)}, {"t": "wav", "txt": "zz_no_such.wav"}]}]}
     ssrc = gen(sp_); d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(ssrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=null:96x96", "--timer=virtual", "--frames=2", "--sound=fake"], capture_output=True, text=True, timeout=60, cwd=d)
-    check("音: 音符・高さ(20 Hz に丸める)・止める。無いファイルは鳴らさない(落ちない)", [l for l in r.stderr.split("\n") if l.startswith("[sound]")], ["[sound] tone 440Hz 120ms", "[sound] tone 20Hz 50ms", "[sound] stop"])
+    check("音: 音符・高さ(20 Hz に丸める)・止める・音色(知らない番号は正弦波)。無いファイルは鳴らさない(落ちない)", [l for l in r.stderr.split("\n") if l.startswith("[sound]")], ["[sound] tone 440Hz 120ms", "[sound] tone 20Hz 50ms", "[sound] stop", "[sound] tone 523Hz 80ms オルゴール", "[sound] tone 262Hz 80ms"])
     check("音: 音のブロックがあると、生成した Sign の頭に --sound の案内", ("--sound" in ssrc.split("gfx :")[0], "--sound" in gen(proj(["a"]))), (True, False))
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=null:96x96", "--timer=virtual", "--frames=2"], capture_output=True, text=True, timeout=60, cwd=d)
     check("音: --sound を付けなくても、鳴らないだけでエラーなし", (r.returncode, "エラー" in r.stderr), (0, False))
@@ -580,7 +580,7 @@ def ui():
             # 音・ペン・リスト: 棚に節とブロックがある。リストをつくると選びに出る
             heads = pg.locator("#palette h3").all_inner_texts()
             check("画面: 棚に「音」「ペン」「リスト」の節がある", all(h in heads for h in ["音", "ペン", "リスト"]), True)
-            check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (5, 6, 9))
+            check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (6, 6, 9))
             pg.fill("#listName", "てすと"); pg.click("#listMake"); pg.wait_for_timeout(200)
             check("画面: リストをつくると、リストのブロックの選びに出る", "てすと" in pg.locator("#palette .blk.list select").first.inner_text(), True)
             # 見本に戻す: エラーなく、変数・ブロックが見本どおりになる
