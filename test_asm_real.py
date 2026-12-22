@@ -726,13 +726,14 @@ want_wav = open(os.path.join(HERE, "samples", "chime.wav"), "rb").read()
 check("snd: 子は PR_SET_PDEATHSIG(SIGTERM) を付け、標準入力を chime.wav にして aplay -q を execve(環境 = 起動時の envp)",
       (k4.prctls, k4.dups[0][1], k4.stdin_data == want_wav, k4.execs[0][0], k4.execs[0][1], k4.execs[0][2] == sp4 + 16), ([(1, 15)], 0, True, "/usr/bin/aplay", ["aplay", "-q"], True))
 from sign_audio import tone_wav
-for (f, ms, v) in ((440, 200, 100), (1000, 300, 50), (20000, 50, 100), (20, 1, 0), (440, 10000, 100)):
-    cpu5, k5, _, _ = snd_real(chain(SHEAD, tone(f, ms, v)[:4]), child=True)
-    got = k5.stdin_data; ref = tone_wav(f, ms, v)
-    n = len(ref) // 2 - 22
-    gs = _st.unpack("<%dh" % n, got[44:]); rs = _st.unpack("<%dh" % n, ref[44:])
-    dmax = max(abs(x - y) for x, y in zip(gs, rs))
-    check("snd: TONE %d Hz %d ms 音量 %d: ヘッダ 44 バイトが同じ・長さが同じ・標本の差は 0.5%% (164) 以内(最大 %d)" % (f, ms, v, dmax), (got[:44] == ref[:44], len(got) == len(ref), dmax <= 164), (True, True, True))
+for (f, ms, v, tb) in ((440, 200, 100, 0), (1000, 300, 50, 0), (20000, 50, 100, 0), (20, 1, 0, 0), (440, 10000, 100, 0), (262, 400, 100, 4), (5000, 60, 80, 3),
+                      (100, 80, 100, 1), (3000, 40, 100, 2), (523, 300, 70, 5), (1047, 300, 100, 6), (784, 200, 100, 7)):
+    cpu5, k5, _, _ = snd_real(chain(SHEAD, ["(w 0x20 %d)" % tb] + tone(f, ms, v)[:4]), child=True)
+    got = k5.stdin_data; ref = tone_wav(f, ms, v, tb)
+    check("snd: TONE %d Hz %d ms 音量 %d 音色 %d: 処理系と同じバイト列(48000 Hz・%d バイト)" % (f, ms, v, tb, len(ref)), got == ref, True)
+cpu6, _, _, _ = snd_real(chain(SHEAD, ["(w 0x20 5)", "(println_int @(S + 0x20))", "(w 0x20 8)", "(go 2)", "(rt 0)", "(w 0x20 -1)", "(go 2)", "(rt 0)"]))
+check("snd: TIMBRE は読み書きでき、範囲の外(8・-1)で TONE は -22(処理系と同じ)", cpu6.out.decode().split(),
+      snd_interp(chain(SHEAD, ["(w 0x20 5)", "(println_int @(S + 0x20))", "(w 0x20 8)", "(go 2)", "(rt 0)", "(w 0x20 -1)", "(go 2)", "(rt 0)"])).split())
 # 見本の sound_demo.sn: 6 回鳴らし、最後に止めない(終わると子は PDEATHSIG で止まる)
 demo = open(sample_path.sample("sound_demo.sn"), encoding="utf-8").read()
 ci, ki, _, _ = snd_real(demo)

@@ -1,21 +1,21 @@
 """sign_realsound.py — `--real-dev` の音の装置(0x9800000)の中継ルーチン(AArch64 アセンブリ)。
 
-処理系の Sound(sign_audio.py)と同じ番地の並び(PATH PLEN FREQ MS VOL GO RET BUSY)・同じ命令(1 PLAY 2 TONE 3 STOP)・同じエラー番号を、
+処理系の Sound(sign_audio.py)と同じ番地の並び(PATH PLEN FREQ MS VOL GO RET BUSY TIMBRE)・同じ命令(1 PLAY 2 TONE 3 STOP)・同じエラー番号を、
 Linux の子プロセス `/usr/bin/aplay -q`(alsa-utils。Raspberry Pi OS には入っている)で動かす。ALSA を直に叩く代わりに、WAV を aplay の標準入力に渡す。
-  - PLAY: 名前(PATH・PLEN。作業フォルダの中だけ。openat2 + RESOLVE_BENEATH。sys 装置と同じ検査)を開き、先頭 12 バイトが RIFF....WAVE であること・64 MiB 以下であることを確かめ、
+  - PLAY: 名前(PATH・PLEN。作業フォルダの中だけ。openat2 + RESOLVE_BENEATH。sys 装置と同じ検査)を開き、先頭 12 バイトが RIFF....WAVE であること・1 GiB 以下であることを確かめ、
     その fd を aplay の標準入力にして fork + execve。すぐ戻る。
-  - TONE: FREQ(20〜20000)・MS(1〜10000)・VOL(0〜100)の正弦波(16 ビット・モノラル・22050 Hz。両端 5 ミリ秒は音量を上げ下げ)を memfd に WAV として作って渡す。
+  - TONE: FREQ(20〜20000)・MS(1〜10000)・VOL(0〜100)・TIMBRE(0〜7)の音を、処理系の sign_audio.tone_samples と同じ整数の手順・同じ表で作り
+    (48000 Hz・16 ビット・モノラル。標本は 1 つずつ同じ)、memfd に WAV として作って渡す。
   - STOP / 鳴らしている最中の新しい PLAY・TONE: 前の aplay に SIGTERM を送って待つ。BUSY: wait4(WNOHANG) で aplay が生きているか聞く。
   - 子は prctl(PR_SET_PDEATHSIG, SIGTERM) を付けるので、プログラムが終わると鳴りやむ(処理系の close と同じ)。
   - エラー: 引数が範囲外・WAV でない -22、見つからない -2(ディレクトリも)、作業フォルダの外 -13、aplay が無い -19、memfd や fork の失敗 -5。
 実装の決め(処理系との違い): ① 音を出す手段は aplay だけ(paplay・pw-play・ffplay は探さない)。aplay が音の装置を開けなかった場合は、BUSY がすぐ 0 になるだけで RET は 0 のまま。
-  ② 正弦波は 1024 点の表を位相の累積で引く(補間なし)ので、処理系の計算とは数の最後の桁が少し違う(振幅の 0.3% 以内)。
   ③ 環境変数は起動時のものをそのまま aplay に渡す(PipeWire・PulseAudio の接続に XDG_RUNTIME_DIR が要るため)。
   ④ 名前の UTF-8 の正しさは見ない(sys 装置と同じ)。
 実機では未実行(疑似カーネルで確認)。"""
 import math
 
-RATE = 22050
+from sign_audio import RATE, TIMBRES, BANDS, wave_table, timbre_params, _SM
 SNDPATH = b"/usr/bin/aplay\0"
 
 
@@ -32,7 +32,7 @@ def shim():
     L = []
     add = lambda *xs: L.extend(xs)
     add("// ===== 音 (0x98…) =====", "")
-    # 状態 _sign_snd: 0 PATH / 8 PLEN / 16 FREQ / 24 MS / 32 VOL / 40 RET / 48 pid / 56 初期化済み
+    # 状態 _sign_snd: 0 PATH / 8 PLEN / 16 FREQ / 24 MS / 32 VOL / 40 RET / 48 pid / 56 初期化済み / 64 TIMBRE
     add("_sign_dev_snd_init:")
     add(*_adr("x15", "_sign_snd"))
     add("\tldr x2, [x15, #56]", "\tcbnz x2, 1f", "\tmov x2, #1", "\tstr x2, [x15, #56]", "\tmov x2, #440", "\tstr x2, [x15, #16]", "\tmov x2, #200", "\tstr x2, [x15, #24]", "\tmov x2, #100", "\tstr x2, [x15, #32]", "1:", "\tret", "")
@@ -79,7 +79,7 @@ def shim():
     add("\tmov x2, #12", "\tmov x8, #63", "\tsvc #0", "\tcmp x0, #12", "\tb.ge 2f", "\tmov x1, #-21", "\tcmp x0, x1", "\tb.ne 3f", "\tmov x0, #-2", "\tb 5f", "3:", "\tmov x0, #-22", "\tb 5f", "2:")
     add(*_adr("x1", "_sign_sbuf"))
     add("\tldr w2, [x1]", "\tmov w3, #0x4952", "\tmovk w3, #0x4646, lsl #16", "\tcmp w2, w3", "\tb.ne 4f", "\tldr w2, [x1, #8]", "\tmov w3, #0x4157", "\tmovk w3, #0x4556, lsl #16", "\tcmp w2, w3", "\tb.ne 4f",
-        "\tldr x0, [sp, #16]", "\tmov x1, #0", "\tmov x2, #2", "\tmov x8, #62", "\tsvc #0", "\tmov x1, #0x4000000", "\tcmp x0, x1", "\tb.hi 4f",
+        "\tldr x0, [sp, #16]", "\tmov x1, #0", "\tmov x2, #2", "\tmov x8, #62", "\tsvc #0", "\tmov x1, #0x40000000", "\tcmp x0, x1", "\tb.hi 4f",
         "\tldr x0, [sp, #16]", "\tmov x1, #0", "\tmov x2, #0", "\tmov x8, #62", "\tsvc #0",
         "\tldr x0, [sp, #16]", "\tbl _sign_dev_snd_start", "\tb 5f",
         "4:", "\tmov x0, #-22",
@@ -87,27 +87,21 @@ def shim():
     # TONE
     add(".Lsg_tone:", "\tldr x1, [x15, #16]", "\tsub x1, x1, #20", "\tmov x2, #19980", "\tcmp x1, x2", "\tb.hi .Lsg_einval",
         "\tldr x1, [x15, #24]", "\tsub x1, x1, #1", "\tmov x2, #9999", "\tcmp x1, x2", "\tb.hi .Lsg_einval", "\tldr x1, [x15, #32]", "\tcmp x1, #100", "\tb.hi .Lsg_einval",
+        "\tldr x1, [x15, #64]", "\tcmp x1, #%d" % len(TIMBRES), "\tb.hs .Lsg_einval",
         "\tmov x0, #0")
     add(*_adr("x0", "_sign_snd_a1"))
     add("\tmov x1, #1", "\tmov x8, #279", "\tsvc #0", "\tcmp x0, #0", "\tb.ge 1f", "\tmov x0, #-5", "\tb .Lsg_ret", "1:", "\tstr x0, [sp, #16]")
     add(*_adr("x15", "_sign_snd"))
     add("\tldr x2, [x15, #24]", "\tmov x1, #%d" % RATE, "\tmul x3, x1, x2", "\tmov x1, #1000", "\tudiv x3, x3, x1",            # x3 = n
-        "\tldr x2, [x15, #32]", "\tmov x1, #32767", "\tmul x6, x1, x2", "\tmov x1, #100", "\tudiv x6, x6, x1", "\tmov x1, #8", "\tmul x6, x6, x1", "\tmov x1, #10", "\tudiv x6, x6, x1",   # x6 = 振幅
-        "\tldr x2, [x15, #16]", "\tlsl x5, x2, #32", "\tmov x1, #%d" % RATE, "\tudiv x5, x5, x1",                                  # x5 = 位相の刻み
+        "\tldr x2, [x15, #32]", "\tmov x1, #32767", "\tmul x6, x1, x2", "\tmov x1, #100", "\tudiv x6, x6, x1", "\tmov x1, #4", "\tmul x6, x6, x1", "\tmov x1, #5", "\tudiv x6, x6, x1",   # x6 = 振幅
         "\tlsl x13, x3, #1", "\tstr x13, [sp, #32]")                                                                                 # データの長さ
     add(*_adr("x9", "_sign_sbuf"))
     add("\tmov x1, #0")
     add(*_adr("x7", "_sign_snd_hdr"))
     add("1:", "\tldrb w2, [x7, x1]", "\tstrb w2, [x9, x1]", "\tadd x1, x1, #1", "\tcmp x1, #44", "\tb.ne 1b",
         "\tadd x2, x13, #36", "\tstr w2, [x9, #4]", "\tstr w13, [x9, #40]", "\tadd x9, x9, #44")
-    add(*_adr("x7", "_sign_snd_tbl"))
-    add("\tmov x2, #0", "\tmov x4, #0",
-        "2:", "\tcmp x2, x3", "\tb.ge 3f", "\tsub x10, x3, #1", "\tsub x10, x10, x2", "\tcmp x2, x10", "\tcsel x10, x2, x10, lt", "\tmov x11, #110", "\tcmp x10, x11", "\tcsel x10, x10, x11, lt",
-        "\tmov x11, #0x200000", "\tadd x11, x11, x4", "\tlsr x11, x11, #22", "\tand x11, x11, #1023", "\tlsl x11, x11, #2", "\tldr w12, [x7, x11]", "\tlsl x12, x12, #32", "\tasr x12, x12, #32",
-        "\tmul x12, x12, x6", "\tmul x12, x12, x10")
-    add(*_imm("x11", 32767 * 110))
-    add("\tsdiv x12, x12, x11", "\tlsl x14, x2, #1", "\tstrh w12, [x9, x14]", "\tadd x4, x4, x5", "\tand x4, x4, #0xFFFFFFFF", "\tadd x2, x2, #1", "\tb 2b",
-        "3:", "\tldr x13, [sp, #32]", "\tadd x13, x13, #44")                                                                           # 送る全長
+    add("\tmov x0, x9", "\tmov x1, x3", "\tldr x2, [x15, #16]", "\tmov x3, x6", "\tldr x4, [x15, #64]", "\tbl _sign_dev_snd_synth")
+    add("3:", "\tldr x13, [sp, #32]", "\tadd x13, x13, #44")                                                                           # 送る全長
     add(*_adr("x9", "_sign_sbuf"))
     add("\tmov x14, #0",
         "4:", "\tcmp x14, x13", "\tb.ge 5f", "\tldr x0, [sp, #16]", "\tadd x1, x9, x14", "\tsub x2, x13, x14", "\tmov x8, #64", "\tsvc #0", "\tcmp x0, #0", "\tb.le 6f", "\tadd x14, x14, x0", "\tb 4b",
@@ -118,11 +112,46 @@ def shim():
     add("_sign_dev_snd_st:", "\tstp x29, x30, [sp, #-32]!", "\tmov x29, sp", "\tstr x0, [sp, #16]", "\tstr x1, [sp, #24]", "\tbl _sign_dev_snd_init", "\tldr x0, [sp, #16]", "\tldr x1, [sp, #24]",
         "\tcmp x0, #0x14", "\tb.ne 1f", "\tmov x0, x1", "\tbl _sign_dev_snd_go")
     add(*_adr("x15", "_sign_snd"))
-    add("\tstr x0, [x15, #40]", "\tb 9f", "1:", "\tcmp x0, #0x10", "\tb.hi 9f", "\tand x2, x0, #3", "\tcbnz x2, 9f", "\tlsl x0, x0, #1", "\tstr x1, [x15, x0]", "9:", "\tldp x29, x30, [sp], #32", "\tret", "")
+    add("\tstr x0, [x15, #40]", "\tb 9f", "1:", "\tcmp x0, #0x20", "\tb.ne 2f", "\tstr x1, [x15, #64]", "\tb 9f", "2:", "\tcmp x0, #0x10", "\tb.hi 9f", "\tand x2, x0, #3", "\tcbnz x2, 9f", "\tlsl x0, x0, #1", "\tstr x1, [x15, x0]", "9:", "\tldp x29, x30, [sp], #32", "\tret", "")
     # 読み: x0 = 領域の中の位置 → x0
     add("_sign_dev_snd_ld:", "\tstp x29, x30, [sp, #-32]!", "\tmov x29, sp", "\tstr x0, [sp, #16]", "\tbl _sign_dev_snd_init", "\tldr x0, [sp, #16]",
         "\tcmp x0, #0x18", "\tb.ne 1f", "\tldr x0, [x15, #40]", "\tb 9f", "1:", "\tcmp x0, #0x1C", "\tb.ne 2f", "\tbl _sign_dev_snd_busy", "\tb 9f",
-        "2:", "\tcmp x0, #0x10", "\tb.hi 8f", "\tand x2, x0, #3", "\tcbnz x2, 8f", "\tlsl x0, x0, #1", "\tldr x0, [x15, x0]", "\tb 9f", "8:", "\tmov x0, #0", "9:", "\tldp x29, x30, [sp], #32", "\tret", "")
+        "2:", "\tcmp x0, #0x20", "\tb.ne 3f", "\tldr x0, [x15, #64]", "\tb 9f",
+        "3:", "\tcmp x0, #0x10", "\tb.hi 8f", "\tand x2, x0, #3", "\tcbnz x2, 8f", "\tlsl x0, x0, #1", "\tldr x0, [x15, x0]", "\tb 9f", "8:", "\tmov x0, #0", "9:", "\tldp x29, x30, [sp], #32", "\tret", "")
+    # 音を作る: x0 = 標本を書く所, x1 = 標本の数 n, x2 = 高さ, x3 = 振幅, x4 = 音色。sign_audio.tone_samples と 1 標本ずつ同じ。
+    # 補助の約束(x19〜x28 を使わない)に合わせ、x5〜x17 に載せ、減衰・sustain・A→B の係数は枠に置く(+16 kd / +24 s30 / +32 km)
+    add("_sign_dev_snd_synth:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tmov x12, x0", "\tmov x10, x1", "\tmov x11, x3")
+    add("\tmov x0, #0", "\tmov x1, #%d" % BANDS[0], "1:", "\tcmp x2, x1", "\tb.ls 2f", "\tadd x0, x0, #1", "\tlsl x1, x1, #1", "\tb 1b", "2:",      # x0 = 帯
+        "\tmov x1, #%d" % len(BANDS), "\tmul x1, x4, x1", "\tadd x1, x1, x0", "\tlsl x1, x1, #3")
+    add(*_adr("x3", "_sign_snd_wtix"))
+    add("\tadd x3, x3, x1", "\tldr w0, [x3]", "\tldr w1, [x3, #4]")
+    add(*_adr("x13", "_sign_snd_wt"))
+    add("\tadd x14, x13, x1", "\tadd x13, x13, x0")
+    add(*_adr("x3", "_sign_snd_tp"))
+    add("\tmov x1, #40", "\tmul x1, x4, x1", "\tadd x3, x3, x1", "\tldp x16, x17, [x3]", "\tldr x0, [x3, #16]", "\tstr x0, [sp, #16]",
+        "\tldr x0, [x3, #24]", "\tstr x0, [sp, #24]", "\tldr x0, [x3, #32]", "\tstr x0, [sp, #32]")
+    add(*_adr("x15", "_sign_snd_sm"))
+    add("\tlsl x5, x2, #32", "\tmov x1, #%d" % RATE, "\tudiv x5, x5, x1", "\tmov x6, #0", "\tmov x7, #0x40000000", "\tmov x8, #0x40000000", "\tmov x9, #0")
+    add("3:", "\tcmp x9, x10", "\tb.ge 9f",
+        "\tlsr x0, x6, #22", "\tlsl x0, x0, #2", "\tlsr x1, x6, #6", "\tand x1, x1, #0xFFFF", "\tadd x4, x0, #4",
+        # A の表 → x2 = va
+        "\tldr w2, [x13, x0]", "\tlsl x2, x2, #32", "\tasr x2, x2, #32", "\tldr w3, [x13, x4]", "\tlsl x3, x3, #32", "\tasr x3, x3, #32",
+        "\tsub x3, x3, x2", "\tmul x3, x3, x1", "\tasr x3, x3, #16", "\tadd x2, x2, x3",
+        # B の表 → x3 = vb
+        "\tldr w3, [x14, x0]", "\tlsl x3, x3, #32", "\tasr x3, x3, #32", "\tldr w4, [x14, x4]", "\tlsl x4, x4, #32", "\tasr x4, x4, #32",
+        "\tsub x4, x4, x3", "\tmul x4, x4, x1", "\tasr x4, x4, #16", "\tadd x3, x3, x4",
+        "\tsub x2, x2, x3", "\tmul x2, x2, x8", "\tasr x2, x2, #30", "\tadd x3, x3, x2",                        # x3 = w
+        # 立ち上がり → x0
+        "\tmov x0, #32768", "\tcmp x9, x16", "\tb.ge 4f", "\tlsl x1, x9, #8", "\tudiv x1, x1, x16", "\tlsl x1, x1, #2", "\tldr w0, [x15, x1]", "4:",
+        # 立ち下がり → x4
+        "\tmov x4, #32768", "\tsub x2, x10, #1", "\tsub x2, x2, x9", "\tcmp x2, x17", "\tb.ge 5f", "\tlsl x1, x2, #8", "\tudiv x1, x1, x17", "\tlsl x1, x1, #2", "\tldr w4, [x15, x1]", "5:",
+        "\tmul x0, x0, x4", "\tasr x0, x0, #15", "\tasr x1, x7, #15", "\tmul x0, x0, x1", "\tasr x0, x0, #15",   # x0 = e
+        "\tmul x3, x3, x11", "\tasr x3, x3, #15", "\tmul x3, x3, x0", "\tasr x3, x3, #15",                     # 標本
+        "\tlsl x1, x9, #1", "\tstrh w3, [x12, x1]",
+        "\tldr x1, [sp, #24]", "\tsub x1, x1, x7", "\tldr x2, [sp, #16]", "\tmul x1, x1, x2", "\tasr x1, x1, #30", "\tadd x7, x7, x1",   # 減衰
+        "\tldr x2, [sp, #32]", "\tmul x1, x8, x2", "\tasr x1, x1, #30", "\tsub x8, x8, x1",                 # A → B
+        "\tadd x6, x6, x5", "\tand x6, x6, #0xFFFFFFFF", "\tadd x9, x9, #1", "\tb 3b",
+        "9:", "\tldp x29, x30, [sp], #48", "\tret", "")
     return L
 
 
@@ -132,8 +161,18 @@ def hdr():
 
 
 def data_lines():
-    tbl = [round(32767 * math.sin(2 * math.pi * k / 1024)) & 0xFFFFFFFF for k in range(1024)]
+    words = lambda vs: ["\t.word " + ", ".join(str(v & 0xFFFFFFFF) for v in vs[i:i + 32]) for i in range(0, len(vs), 32)]
+    quads = lambda vs: ["\t.quad %d" % v for v in vs]
+    uniq, ix = {}, []                                   # 同じ表は 1 つにまとめる。_sign_snd_wtix: (音色 × 10 + 帯) ごとに A と B の表の位置(バイト)
+    for tb in range(len(TIMBRES)):
+        for j in range(len(BANDS)):
+            for w in (0, 1):
+                key = tuple(wave_table(tb, j, w))
+                if key not in uniq: uniq[key] = len(uniq) * (len(key) * 4)
+                ix.append(uniq[key])
+    tp = [v for tb in range(len(TIMBRES)) for v in timbre_params(tb)]
     ro = ["\t.section .rodata", "_sign_snd_path:", "\t.byte " + ", ".join(str(b) for b in SNDPATH), "_sign_snd_a0:", "\t.byte " + ", ".join(str(b) for b in b"aplay\0"),
           "_sign_snd_a1:", "\t.byte " + ", ".join(str(b) for b in b"-q\0"), "_sign_snd_hdr:", "\t.byte " + ", ".join(str(b) for b in hdr()),
-          "\t.balign 4", "_sign_snd_tbl:"] + ["\t.word " + ", ".join(str(v) for v in tbl[i:i + 16]) for i in range(0, 1024, 16)]
-    return ro, ["\t.balign 8", "_sign_snd:", "\t.skip 64", "_sign_envp:", "\t.skip 8"]
+          "\t.balign 8", "_sign_snd_tp:"] + quads(tp) + ["_sign_snd_wtix:"] + words(ix) + ["_sign_snd_sm:"] + words(_SM) + \
+         ["_sign_snd_wt:"] + [ln for key in uniq for ln in words(list(key))]
+    return ro, ["\t.balign 8", "_sign_snd:", "\t.skip 80", "_sign_envp:", "\t.skip 8"]

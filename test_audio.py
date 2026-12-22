@@ -27,13 +27,13 @@ def go(d, cmd): d.write(A.GO, cmd); return d.read(A.RET)
 # --- 音(TONE) ---
 w = A.tone_wav(440, 100, 100)
 f = wave.open(io.BytesIO(w))
-check("TONE の WAV: 22050Hz・16 ビット・モノラル・100ms", (f.getframerate(), f.getsampwidth(), f.getnchannels(), f.getnframes()), (22050, 2, 1, 2205))
+check("TONE の WAV: 48000Hz・16 ビット・モノラル・100ms", (f.getframerate(), f.getsampwidth(), f.getnchannels(), f.getnframes()), (48000, 2, 1, 4800))
 import struct
 pcm = struct.unpack("<%dh" % f.getnframes(), f.readframes(f.getnframes()))
 check("TONE: 両端は静か(プチッを避ける)で、真ん中は大きい", (abs(pcm[0]) < 50, abs(pcm[-1]) < 500, max(pcm) > 20000), (True, True, True))
-half = A.tone_wav(440, 100, 50); pf = struct.unpack("<%dh" % 2205, wave.open(io.BytesIO(half)).readframes(2205))
+half = A.tone_wav(440, 100, 50); pf = struct.unpack("<%dh" % 4800, wave.open(io.BytesIO(half)).readframes(4800))
 check("TONE: 音量 50 は振幅が約半分", 0.45 < max(pf) / max(pcm) < 0.55, True)
-check("TONE: 音量 0 は無音", set(struct.unpack("<%dh" % 2205, wave.open(io.BytesIO(A.tone_wav(440, 100, 0))).readframes(2205))), {0})
+check("TONE: 音量 0 は無音", set(struct.unpack("<%dh" % 4800, wave.open(io.BytesIO(A.tone_wav(440, 100, 0))).readframes(4800))), {0})
 be = A.FakeBackend(quiet=True); d = dev(be)
 check("TONE: 既定の 440Hz・200ms で鳴る", (go(d, 2), be.log), (0, ["tone 440Hz 200ms"]))
 d.write(A.FREQ, 880); d.write(A.MS, 50); d.write(A.VOL, 30)
@@ -110,7 +110,7 @@ if os.name == "posix":
             if os.path.exists(logf) and open(logf).read().strip(): break
             time.sleep(0.05)
         line = open(logf).read().split()
-        check("Linux: TONE は一時の WAV を作って渡す(サイズは 44 + 2×2205 バイト)", (r, line[0].endswith(".wav"), int(line[1])), (0, True, 44 + 2 * 2205))
+        check("Linux: TONE は一時の WAV を作って渡す(サイズは 44 + 2×4800 バイト)", (r, line[0].endswith(".wav"), int(line[1])), (0, True, 44 + 2 * 4800))
         os.environ["FAKE_SLEEP"] = "5"; go(d, 2)
         time.sleep(0.2)
         check("Linux: コマンドが動いている間は BUSY=1、STOP で止まって 0", (d.read(A.BUSY), go(d, 3), d.read(A.BUSY)), (1, 0, 0))
@@ -141,7 +141,7 @@ class FakeMixer:
     @staticmethod
     def get_init(): return FakeMixer.inited
     @staticmethod
-    def init(): FakeMixer.inited = True
+    def init(frequency=None): FakeMixer.inited, FakeMixer.freq = True, frequency
     @staticmethod
     def stop(): FakeMixer.playing = False
     @staticmethod
@@ -175,10 +175,14 @@ class FakeWaveObject:
     def from_wave_file(path): return FakeWave(os.path.basename(path))
     @staticmethod
     def from_wave_read(w): return FakeWave("<%d フレーム>" % w.getnframes())
-class FakeSA: WaveObject, plays = FakeWaveObject, []
+class FakeSA:
+    WaveObject, plays = FakeWaveObject, []
+    @staticmethod
+    def play_buffer(data, ch, bps, rate): return FakeWave("<%s %d ch %d バイト %d Hz>" % (len(data), ch, bps, rate)).play()
 sys.modules["simpleaudio"] = FakeSA
 sb = A.make_backend("simpleaudio"); d = dev(sb); put(d, "chime.wav")
-check("simpleaudio: PLAY・TONE の呼び方", (go(d, 1), go(d, 2), [x[0] for x in FakeSA.plays]), (0, 0, ["chime.wav", "<4410 フレーム>"]))
+ci = A.wav_info(path=os.path.join(ROOT, "chime.wav"))
+check("simpleaudio: PLAY は WAV の中身をそのまま play_buffer へ(wave モジュールを通さない)・TONE はメモリの WAV", (go(d, 1), go(d, 2), [x[0] for x in FakeSA.plays]), (0, 0, ["<%d %d ch %d バイト %d Hz>" % (ci[4], ci[1], ci[3] // 8, ci[2]), "<9600 フレーム>"]))
 check("simpleaudio: 新しい音を始めると前の音は止まる", (FakeSA.plays[0][1].stopped, d.read(A.BUSY)), (True, 1))
 FakeSA.plays[1][1].on = False; check("simpleaudio: 鳴り終わると BUSY=0", d.read(A.BUSY), 0)
 go(d, 1); check("simpleaudio: STOP", (go(d, 3), FakeSA.plays[-1][1].stopped, d.read(A.BUSY)), (0, True, 0))
@@ -193,4 +197,49 @@ def sign(*flags):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("sound_demo.sn"), *flags], capture_output=True, timeout=60, cwd=os.path.join(HERE, "samples"))
     return r.stderr.decode().splitlines()
 check("sound_demo.sn: chime.wav のあと ド・ミ・ソ・ド", sign("--sound=fake"), ["[sound] play chime.wav", "[sound] tone 262Hz 300ms", "[sound] tone 330Hz 300ms", "[sound] tone 392Hz 300ms", "[sound] tone 523Hz 600ms"])
+# --- 音色・高い音のにごり・ハイレゾ WAV ---
+import cmath, math
+def spec(s, f):                                                       # 標本 s の、周波数 f の強さ(DFT の 1 点)
+    return abs(sum(v * cmath.exp(-2j * math.pi * f * i / A.RATE) for i, v in enumerate(s))) / len(s)
+s = A.tone_samples(5000, 100, 100, 3)[1000:3400]
+check("音色: のこぎり波 5000 Hz は倍音 10000・15000・20000 Hz を持ち、24000 Hz を超える 25000 Hz(折り返して 23000 Hz)は無い",
+      (spec(s, 10000) > 1000, spec(s, 20000) > 500, spec(s, 23000) < 20), (True, True, True))
+check("音色: 正弦波は倍音を持たない", spec(A.tone_samples(1000, 100, 100, 0)[1000:3400], 2000) < 20, True)
+pn = A.tone_samples(262, 2000, 100, 4)
+check("音色: ピアノは鳴らした後で小さくなっていく(1 秒後は半分より小さい)", max(abs(v) for v in pn[48000:49000]) < max(abs(v) for v in pn[1000:2000]) / 2, True)
+og = A.tone_samples(262, 2000, 100, 5)
+check("音色: オルガンは鳴らしている間は小さくならない", max(abs(v) for v in og[48000:49000]) > max(abs(v) for v in og[1000:2000]) * 0.95, True)
+check("音色: どの音色も 16 ビットに収まり、両端は静か", all(max(abs(v) for v in A.tone_samples(f, 300, 100, tb)) <= 32767 and abs(A.tone_samples(f, 300, 100, tb)[0]) < 50
+      and abs(A.tone_samples(f, 300, 100, tb)[-1]) < 300 for tb in range(len(A.TIMBRES)) for f in (20, 262, 4000, 20000)), True)
+be = A.FakeBackend(quiet=True); d = dev(be)
+check("音色: TIMBRE は既定 0。書くと読める", (d.read(A.TIMBRE), (d.write(A.TIMBRE, 4), d.read(A.TIMBRE))[1]), (0, 4))
+check("音色: TIMBRE 4 で鳴らすと記録に音色の名前", (go(d, 2), be.log[-1]), (0, "tone 440Hz 200ms ピアノ"))
+d.write(A.TIMBRE, 8); check("音色: 範囲の外(8・-1)は 22", (go(d, 2), (d.write(A.TIMBRE, -1), go(d, 2))[1]), (-22, -22))
+check("TONE: 同じ音は作り直さない(覚えておく)", A.tone_wav(330, 100, 100, 2) is A.tone_wav(330, 100, 100, 2), True)
+# ハイレゾ: 24 ビット・96 kHz・ステレオ・EXTENSIBLE・浮動小数点の WAV の長さを読める(wave モジュールが読めない形も)
+def mkwav(path, tag, ch, rate, bits, nfr, ext=False, nosize=False):
+    ba = ch * bits // 8; dsz = nfr * ba
+    fmt = struct.pack("<HHIIHH", 0xFFFE if ext else tag, ch, rate, rate * ba, ba, bits)
+    if ext: fmt += struct.pack("<HHI", 22, bits, 3) + struct.pack("<H", tag) + bytes(14)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"LIST" + struct.pack("<I", 4) + b"INFO" + b"data" + struct.pack("<I", 0 if nosize else dsz) + bytes(dsz)
+    open(path, "wb").write(b"RIFF" + struct.pack("<I", len(body)) + body)
+hd = tempfile.mkdtemp()
+for nm, args, want in [("h24.wav", (1, 2, 96000, 24, 48000, True), 0.5), ("f32.wav", (3, 2, 192000, 32, 19200), 0.1), ("s16.wav", (1, 1, 44100, 16, 44100), 1.0), ("ns.wav", (1, 2, 48000, 16, 4800, False, True), 0.1)]:
+    mkwav(os.path.join(hd, nm), *args)
+    check("ハイレゾ: %s の長さ(秒)" % nm, round(A.wav_seconds(path=os.path.join(hd, nm)), 3), want)
+check("ハイレゾ: 24 ビット・96 kHz・EXTENSIBLE の形を読む", A.wav_info(path=os.path.join(hd, "h24.wav"))[:4], (1, 2, 96000, 24))
+be = A.FakeBackend(quiet=True); d = dev(be, root=hd); put(d, "h24.wav")
+check("ハイレゾ: PLAY はそのまま渡す", (go(d, 1), be.log[-1]), (0, "play h24.wav"))
+sys.modules["simpleaudio"] = FakeSA; sb2 = A.SimpleaudioBackend(); d = dev(sb2, root=hd)
+put(d, "h24.wav"); check("ハイレゾ: simpleaudio には 24 ビット・96 kHz のまま渡す", (go(d, 1), FakeSA.plays[-1][0]), (0, "<288000 2 ch 3 バイト 96000 Hz>"))
+put(d, "f32.wav"); check("ハイレゾ: 浮動小数点の WAV は simpleaudio では鳴らせない(5)", go(d, 1), -5)
+sys.modules["simpleaudio"] = None
+# aplay を直に使う(--sound=aplay:デバイス)
+ab = A.CommandBackend.__new__(A.CommandBackend)
+import shutil as _sh
+_w = _sh.which; _sh.which = lambda c: "/usr/bin/" + c
+try:
+    check("aplay: --sound=aplay は aplay -q、aplay:hw:1,0 は -D hw:1,0 を付ける", (A.make_backend("aplay").cmd, A.make_backend("aplay:hw:1,0").cmd), (["aplay", "-q"], ["aplay", "-q", "-D", "hw:1,0"]))
+finally: _sh.which = _w
+
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)
