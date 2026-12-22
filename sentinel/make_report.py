@@ -37,12 +37,12 @@ class Engines:
         if strict: q = p[:-3] + "_s.sn"; open(q, "w", encoding="utf-8").write("`std.sn`@~\n" + open(p, encoding="utf-8").read()); p = q
         r = run([sys.executable, SIGN] + (["--strict"] if strict else []) + [p])
         return (r.stdout.strip().splitlines() or [""])[0] if r.returncode == 0 else "エラー: " + r.stderr[-200:]
-    def aarch64(self, p):
+    def aarch64(self, p, extra=(), timeout=300):
         if not self.qemu: return None
-        elf = p[:-3] + ".elf"; r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir", p, "--elf=" + elf])
+        elf = p[:-3] + ".elf"; r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + list(extra) + [p, "--elf=" + elf])
         if r.returncode != 0: return "出せません: " + r.stderr.strip().splitlines()[-1][:160]
         via = "SIR 経由で出します" in r.stderr
-        q = run([self.qemu, elf]); return ((q.stdout.strip().splitlines() or [""])[-1], via)
+        q = subprocess.run([self.qemu, elf], capture_output=True, text=True, timeout=timeout); return ((q.stdout.strip().splitlines() or [""])[-1], via)
 
 def sir_text(src):
     import sign_interp, sign_sir
@@ -66,7 +66,7 @@ def asm_of(src, tmp):
     body = m.group(1) if m else "(取り出せませんでした)"; body = body[:body.index("\tret\n") + 5] if "\tret\n" in body else body
     return "judge:\n" + body, len(s.splitlines()), "SIR 経由で出します" in r.stderr
 
-def stages(eng, src_file, tmp):
+def stages(eng, src_file, tmp, all_opt=None):
     """純粋関数 → SIR → 最適化後の機械語 → 観測結果、の各段の結果を (段, 結果, 詳細) で返す。断った段も、断った理由を必ず書く(結果は ok / 断り / 未実施)。
     観測の入力は、判定の全数のうち sweep(しきい値 3000)1 本と境目 1 点。最適化の段は、--no-opt の機械語と既定の機械語が同じ答えを出すかで見る。"""
     out = []; src = open(src_file, encoding="utf-8").read()
@@ -98,6 +98,15 @@ def stages(eng, src_file, tmp):
         q = run([eng.qemu, res[tag][3]]); got[tag] = (q.stdout.strip().splitlines() or [""])[-1]
     if got["opt"] is None or got["noopt"] is None: out.append(("4. 最適化(あり = なし)", "断り", "どちらかの機械語が出せなかった: 最適化あり=%s、なし=%s" % ("出せた" if got["opt"] is not None else "断り", "出せた" if got["noopt"] is not None else "断り")))
     else: out.append(("4. 最適化(あり = なし)", "ok" if got["opt"] == got["noopt"] else "不一致", "あり=%s、なし=%s" % (got["opt"], got["noopt"])))
+    if all_opt is not None and got["opt"] is not None and got["noopt"] is not None:
+        # 全数: しきい値のすべて × 温度のすべて(2 億 5603 万組)を、最適化なしの機械語でも走らせ、最適化あり(all_opt)・式の基準と比べる。
+        # 畳んだ値の比べ(個々の判定の一致の証明ではない)。最適化なしは遅いので、待つ時間の上限を長く取る
+        pa = eng.make("allno", "(println_int (sweepall (0 - 6000) 10000 (0 - 6000) 10000))", src_file); want_all = str(oracle_all(LO, HI))
+        try: n = eng.aarch64(pa, ["--no-opt"], timeout=1800)
+        except subprocess.TimeoutExpired: n = "時間切れ(1800 秒)"
+        nv = n[0] if isinstance(n, tuple) else n
+        if not isinstance(n, tuple): out.append(("4b. 最適化(あり = なし)の全数", "断り", "最適化なしの全数が走らなかった: " + str(nv)))
+        else: out.append(("4b. 最適化(あり = なし)の全数(%s 組の畳んだ値)" % format((HI - LO + 1) ** 2, ","), "ok" if nv == all_opt == want_all else "不一致", "なし=%s、あり=%s、基準=%s" % (nv, all_opt, want_all)))
     if got["opt"] is None: out.append(("5. 観測(機械語の実行の答え = 基準)", "断り", "機械語が出せなかった"))
     else: out.append(("5. 観測(機械語の実行の答え = 基準)", "ok" if got["opt"] == want else "不一致", "実行 %s、基準 %s" % (got["opt"], want)))
     return out
@@ -129,7 +138,7 @@ def build(out_path):
     mf = os.path.join(tmp, "mut.sn"); open(mf, "w", encoding="utf-8").write(mut)
     mp = eng.make("mutsw", "(println_int (sweep (0 - 6000) 10000 3000))", mf); mres = eng.interp(mp, False); mwant = str(oracle_sweep(3000)); detected = mres != mwant
     all_ok &= detected
-    stg = stages(eng, src_file, tmp); all_ok &= all(r[1] != "不一致" for r in stg)
+    stg = stages(eng, src_file, tmp, all_res[1] if all_res[2] is not None else None); all_ok &= all(r[1] != "不一致" for r in stg)
     sir, funcs = sir_text(src); asm, asm_lines, via = asm_of(src, tmp)
     shutil.rmtree(tmp, ignore_errors=True)
     e = html.escape
