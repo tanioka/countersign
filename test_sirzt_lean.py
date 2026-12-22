@@ -225,7 +225,7 @@ def cold_blocks(ls):
         elif after and cur: out[cur].append(l)
     return out
 
-def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, rsrc=None, rar=2):
+def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, rsrc=None, rar=2, fname="g"):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn")
         if rsrc is not None: open(p, "w").write(rsrc); cfull = True
@@ -240,8 +240,8 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
     ls = [l for l in ls if l]
     cold = cold_blocks(ls)
-    if cfull:                               # 呼びを含む関数 g の全体: `stp`(enter)・仮引数の str・本体・`ldp`(leave)・`ret`
-        a = ls.index("g:")
+    if cfull:                               # 呼びを含む関数 g(rsrc では fname)の全体: `stp`(enter)・仮引数の str・本体・`ldp`(leave)・`ret`
+        a = ls.index(fname + ":")
         body = ls[a + 1:]
         body = body[:next(i for i, l in enumerate(body) if l == "ret") + 1]
         body = [l for l in body if l != "mov x29, sp"]
