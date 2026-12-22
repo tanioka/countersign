@@ -118,40 +118,40 @@ def shim():
         "\tcmp x0, #0x18", "\tb.ne 1f", "\tldr x0, [x15, #40]", "\tb 9f", "1:", "\tcmp x0, #0x1C", "\tb.ne 2f", "\tbl _sign_dev_snd_busy", "\tb 9f",
         "2:", "\tcmp x0, #0x20", "\tb.ne 3f", "\tldr x0, [x15, #64]", "\tb 9f",
         "3:", "\tcmp x0, #0x10", "\tb.hi 8f", "\tand x2, x0, #3", "\tcbnz x2, 8f", "\tlsl x0, x0, #1", "\tldr x0, [x15, x0]", "\tb 9f", "8:", "\tmov x0, #0", "9:", "\tldp x29, x30, [sp], #32", "\tret", "")
-    # 音を作る: x0 = 標本を書く所, x1 = 標本の数 n, x2 = 高さ, x3 = 振幅, x4 = 音色。sign_audio.tone_samples と 1 標本ずつ同じ
-    add("_sign_dev_snd_synth:", "\tstp x29, x30, [sp, #-112]!", "\tmov x29, sp", "\tstp x19, x20, [sp, #16]", "\tstp x21, x22, [sp, #32]", "\tstp x23, x24, [sp, #48]",
-        "\tstp x25, x26, [sp, #64]", "\tstp x27, x28, [sp, #80]", "\tmov x12, x0", "\tmov x27, x1", "\tmov x28, x3")
-    add("\tmov x10, #0", "\tmov x11, #%d" % BANDS[0], "1:", "\tcmp x2, x11", "\tb.ls 2f", "\tadd x10, x10, #1", "\tlsl x11, x11, #1", "\tb 1b", "2:",      # x10 = 帯
-        "\tmov x11, #%d" % len(BANDS), "\tmul x11, x4, x11", "\tadd x11, x11, x10", "\tlsl x11, x11, #3")
-    add(*_adr("x13", "_sign_snd_wtix"))
-    add("\tadd x13, x13, x11", "\tldr w14, [x13]", "\tldr w15, [x13, #4]")
-    add(*_adr("x19", "_sign_snd_wt"))
-    add("\tadd x20, x19, x15", "\tadd x19, x19, x14")
-    add(*_adr("x13", "_sign_snd_tp"))
-    add("\tmov x11, #40", "\tmul x11, x4, x11", "\tadd x13, x13, x11", "\tldp x21, x22, [x13]", "\tldp x23, x24, [x13, #16]", "\tldr x25, [x13, #32]")
-    add(*_adr("x26", "_sign_snd_sm"))
-    add("\tlsl x5, x2, #32", "\tmov x11, #%d" % RATE, "\tudiv x5, x5, x11", "\tmov x6, #0", "\tmov x7, #0x40000000", "\tmov x8, #0x40000000", "\tmov x9, #0")
-    add("3:", "\tcmp x9, x27", "\tb.ge 9f",
-        "\tlsr x13, x6, #22", "\tlsl x13, x13, #2", "\tlsr x14, x6, #6", "\tand x14, x14, #0xFFFF",
-        # A の表
-        "\tldr w0, [x19, x13]", "\tlsl x0, x0, #32", "\tasr x0, x0, #32", "\tadd x15, x13, #4", "\tldr w1, [x19, x15]", "\tlsl x1, x1, #32", "\tasr x1, x1, #32",
-        "\tsub x1, x1, x0", "\tmul x1, x1, x14", "\tasr x1, x1, #16", "\tadd x2, x0, x1",                       # x2 = va
-        # B の表
-        "\tldr w0, [x20, x13]", "\tlsl x0, x0, #32", "\tasr x0, x0, #32", "\tldr w1, [x20, x15]", "\tlsl x1, x1, #32", "\tasr x1, x1, #32",
-        "\tsub x1, x1, x0", "\tmul x1, x1, x14", "\tasr x1, x1, #16", "\tadd x3, x0, x1",                       # x3 = vb
+    # 音を作る: x0 = 標本を書く所, x1 = 標本の数 n, x2 = 高さ, x3 = 振幅, x4 = 音色。sign_audio.tone_samples と 1 標本ずつ同じ。
+    # 補助の約束(x19〜x28 を使わない)に合わせ、x5〜x17 に載せ、減衰・sustain・A→B の係数は枠に置く(+16 kd / +24 s30 / +32 km)
+    add("_sign_dev_snd_synth:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tmov x12, x0", "\tmov x10, x1", "\tmov x11, x3")
+    add("\tmov x0, #0", "\tmov x1, #%d" % BANDS[0], "1:", "\tcmp x2, x1", "\tb.ls 2f", "\tadd x0, x0, #1", "\tlsl x1, x1, #1", "\tb 1b", "2:",      # x0 = 帯
+        "\tmov x1, #%d" % len(BANDS), "\tmul x1, x4, x1", "\tadd x1, x1, x0", "\tlsl x1, x1, #3")
+    add(*_adr("x3", "_sign_snd_wtix"))
+    add("\tadd x3, x3, x1", "\tldr w0, [x3]", "\tldr w1, [x3, #4]")
+    add(*_adr("x13", "_sign_snd_wt"))
+    add("\tadd x14, x13, x1", "\tadd x13, x13, x0")
+    add(*_adr("x3", "_sign_snd_tp"))
+    add("\tmov x1, #40", "\tmul x1, x4, x1", "\tadd x3, x3, x1", "\tldp x16, x17, [x3]", "\tldr x0, [x3, #16]", "\tstr x0, [sp, #16]",
+        "\tldr x0, [x3, #24]", "\tstr x0, [sp, #24]", "\tldr x0, [x3, #32]", "\tstr x0, [sp, #32]")
+    add(*_adr("x15", "_sign_snd_sm"))
+    add("\tlsl x5, x2, #32", "\tmov x1, #%d" % RATE, "\tudiv x5, x5, x1", "\tmov x6, #0", "\tmov x7, #0x40000000", "\tmov x8, #0x40000000", "\tmov x9, #0")
+    add("3:", "\tcmp x9, x10", "\tb.ge 9f",
+        "\tlsr x0, x6, #22", "\tlsl x0, x0, #2", "\tlsr x1, x6, #6", "\tand x1, x1, #0xFFFF", "\tadd x4, x0, #4",
+        # A の表 → x2 = va
+        "\tldr w2, [x13, x0]", "\tlsl x2, x2, #32", "\tasr x2, x2, #32", "\tldr w3, [x13, x4]", "\tlsl x3, x3, #32", "\tasr x3, x3, #32",
+        "\tsub x3, x3, x2", "\tmul x3, x3, x1", "\tasr x3, x3, #16", "\tadd x2, x2, x3",
+        # B の表 → x3 = vb
+        "\tldr w3, [x14, x0]", "\tlsl x3, x3, #32", "\tasr x3, x3, #32", "\tldr w4, [x14, x4]", "\tlsl x4, x4, #32", "\tasr x4, x4, #32",
+        "\tsub x4, x4, x3", "\tmul x4, x4, x1", "\tasr x4, x4, #16", "\tadd x3, x3, x4",
         "\tsub x2, x2, x3", "\tmul x2, x2, x8", "\tasr x2, x2, #30", "\tadd x3, x3, x2",                        # x3 = w
-        # 立ち上がり
-        "\tmov x0, #32768", "\tcmp x9, x21", "\tb.ge 4f", "\tlsl x1, x9, #8", "\tudiv x1, x1, x21", "\tlsl x1, x1, #2", "\tldr w0, [x26, x1]", "4:",
-        # 立ち下がり
-        "\tmov x4, #32768", "\tsub x10, x27, #1", "\tsub x10, x10, x9", "\tcmp x10, x22", "\tb.ge 5f", "\tlsl x1, x10, #8", "\tudiv x1, x1, x22", "\tlsl x1, x1, #2", "\tldr w4, [x26, x1]", "5:",
+        # 立ち上がり → x0
+        "\tmov x0, #32768", "\tcmp x9, x16", "\tb.ge 4f", "\tlsl x1, x9, #8", "\tudiv x1, x1, x16", "\tlsl x1, x1, #2", "\tldr w0, [x15, x1]", "4:",
+        # 立ち下がり → x4
+        "\tmov x4, #32768", "\tsub x2, x10, #1", "\tsub x2, x2, x9", "\tcmp x2, x17", "\tb.ge 5f", "\tlsl x1, x2, #8", "\tudiv x1, x1, x17", "\tlsl x1, x1, #2", "\tldr w4, [x15, x1]", "5:",
         "\tmul x0, x0, x4", "\tasr x0, x0, #15", "\tasr x1, x7, #15", "\tmul x0, x0, x1", "\tasr x0, x0, #15",   # x0 = e
-        "\tmul x3, x3, x28", "\tasr x3, x3, #15", "\tmul x3, x3, x0", "\tasr x3, x3, #15",                     # 標本
+        "\tmul x3, x3, x11", "\tasr x3, x3, #15", "\tmul x3, x3, x0", "\tasr x3, x3, #15",                     # 標本
         "\tlsl x1, x9, #1", "\tstrh w3, [x12, x1]",
-        "\tsub x1, x24, x7", "\tmul x1, x1, x23", "\tasr x1, x1, #30", "\tadd x7, x7, x1",                     # 減衰
-        "\tmul x1, x8, x25", "\tasr x1, x1, #30", "\tsub x8, x8, x1",                                         # A → B
+        "\tldr x1, [sp, #24]", "\tsub x1, x1, x7", "\tldr x2, [sp, #16]", "\tmul x1, x1, x2", "\tasr x1, x1, #30", "\tadd x7, x7, x1",   # 減衰
+        "\tldr x2, [sp, #32]", "\tmul x1, x8, x2", "\tasr x1, x1, #30", "\tsub x8, x8, x1",                 # A → B
         "\tadd x6, x6, x5", "\tand x6, x6, #0xFFFFFFFF", "\tadd x9, x9, #1", "\tb 3b",
-        "9:", "\tldp x19, x20, [sp, #16]", "\tldp x21, x22, [sp, #32]", "\tldp x23, x24, [sp, #48]", "\tldp x25, x26, [sp, #64]", "\tldp x27, x28, [sp, #80]",
-        "\tldp x29, x30, [sp], #112", "\tret", "")
+        "9:", "\tldp x29, x30, [sp], #48", "\tret", "")
     return L
 
 
