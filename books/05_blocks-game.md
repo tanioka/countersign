@@ -249,6 +249,7 @@ python3 sign_console.py samples/star_rain.sn --display=png:sr{n}.png:96x96 --tim
 | 絵をファイルに書き出す | python3 sign_console.py game.sn --display=png:f{n}.png:96x96 --timer=virtual --frames=N --fps=60 |
 | 本物の窓で動かす       | python3 sign_console.py game.sn --display=window:5:96x96                                         |
 | キーを押す入力を付ける | --input=500:kd:29(ミリ秒:押す(kd)か離す(ku):キー番号。29 が右、28 が左)                          |
+| 音を鳴らす             | --sound(音のブロックを使った作品。音の出ない所では --sound=fake で、鳴らした内容を文字で出す)        |
 
 ### できた Sign のところを読む目印
 
@@ -260,6 +261,9 @@ python3 sign_console.py samples/star_rain.sn --display=png:sr{n}.png:96x96 --tim
 | on_key       | キーを押したときのブロックが入るところ       |
 | 条件の無い行 | 上から順に行う(手続き)                       |
 | seqN         | 道具の中で使う、N 個の式を順に行う関数       |
+| L1、L2…      | リストブロック。番地 0x300000 から 0x1000 ずつ。先頭の語が長さ、1 番目から 511 個まで |
+| tone、s_go   | 音のブロック。音の装置(0x9800000)へ書く     |
+| PENB、penshow | ペンのブロック。画面と別の層(0x480000)に描き、ぬりつぶしの直後に重ねる |
 
 ---
 

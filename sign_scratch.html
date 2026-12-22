@@ -8,6 +8,7 @@
   --bg:#eef1f5; --panel:#f8f9fb; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7a; --line:#c9d1db; --accent:#2155d4; --accent-ink:#fff;
   --bad:#b3261e; --ok:#17794a; --shadow:0 1px 0 rgba(0,0,0,.25);
   --c-var:#e8802a; --c-draw:#8b52d6; --c-ctl:#d9a21b; --c-op:#2fa05a; --c-in:#2d8ad6; --c-hat:#d6523f; --c-sp:#d64fa0;
+  --c-snd:#b54fc9; --c-pen:#0e9f7e; --c-list:#d2541a;
   --ui:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
@@ -50,6 +51,7 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 .blk{--c:var(--c-var);position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;background:var(--c);color:#fff;
   padding:5px 9px;min-height:30px;font-size:13px;font-weight:600;border-radius:5px;cursor:grab;user-select:none;touch-action:none;white-space:nowrap;
   box-shadow:var(--shadow)}
+.blk.sound{--c:var(--c-snd)} .blk.pen{--c:var(--c-pen)} .blk.list{--c:var(--c-list)}
 .blk.var{--c:var(--c-var)} .blk.draw{--c:var(--c-draw)} .blk.ctl{--c:var(--c-ctl)} .blk.op{--c:var(--c-op)} .blk.inp{--c:var(--c-in)} .blk.hat{--c:var(--c-hat)} .blk.sprite{--c:var(--c-sp)}
 .blk.hat{border-radius:16px 16px 5px 5px;padding-top:9px;font-size:14px}
 .blk.cmd{border-top-left-radius:2px;border-top-right-radius:2px}
@@ -283,6 +285,11 @@ chk : z ?
   /* スプライト: 絵は 1 画素 1 語(0xRRGGBB、透明は -1)で番地に置き、装置の BLIT(命令 6)で描く。
      状態(x y 大きさ 向き 見た目 表示)は 1 つにつき 6 語、番地 SPB + 64*番号(8 バイトずつ)。 */
   const SPB = 0x1F0000, ARTV = 0x1FFF20, IMG0 = 0x400000, MAXSP = 16, MAXSIDE = 16;
+  /* 音: 音の装置(sign_audio.py、番地 0x9800000)。ゲーム機を --sound を付けて動かすと鳴る(付けなければ鳴らないだけで、ほかは同じに動く)。
+     ペン: 画面と別の層(1 画素 1 語、PENB から 96×96)に描き、画面をぬりつぶしたすぐ後にその層を重ねる(スプライトより下に見える)。
+     リスト: 1 つにつき 8 バイトの置き場を 512 個(LISTB + 0x1000 × 番号)。先頭に長さ、1 番目からが中身。 */
+  const SCR = 96, PENB = 0x480000, PENS = 0x1EF000, LISTB = 0x300000, LISTSTEP = 0x1000, LMAX = 511, MAXLIST = 16, SBUF = 0x1FE000;
+  const NOTES = [["196", "低いソ"], ["220", "低いラ"], ["247", "低いシ"], ["262", "ド"], ["294", "レ"], ["330", "ミ"], ["349", "ファ"], ["392", "ソ"], ["440", "ラ"], ["494", "シ"], ["523", "高いド"], ["587", "高いレ"], ["659", "高いミ"], ["698", "高いファ"], ["784", "高いソ"]];
   const PAL16 = ["#000000", "#ffffff", "#e0453a", "#f0912a", "#f5d90a", "#3fb950", "#1f8a70", "#2aa8e0",
                  "#2155d4", "#7a4bd8", "#c24ec4", "#ff9fb2", "#8a5a2b", "#d9b38c", "#8892a0", "#3a3f48"];
   const PALCH = "abcdefghijklmnop";                                   // 絵の文字: . は透明、a〜p が上の 16 色
@@ -314,6 +321,7 @@ ovl : a aw b bw ?
   const col = v => { const m = /^#([0-9a-fA-F]{6})$/.exec(String(v || "")); return m ? "0x" + m[1].toUpperCase() : "0x000000"; };
 
   function generate(proj) { return fixBlank(generateRaw(proj).code); }
+  function usesSound(proj) { return generateRaw(proj).sound; }        // 音のブロックがあるか(ゲーム機に --sound を付ける)
   function varNames(proj) { return generateRaw(proj).names; }       // 変数(proj.vars の並び)ごとの、Sign での名前
   // --strict: いちばん外の定義が字下げのブロックで終わったら、次の行の前に空行を1行置く(alpha1/README「定義の終わりの空行」)
   function fixBlank(code) {
@@ -347,6 +355,15 @@ ovl : a aw b bw ?
     const cfld = (i, f, slot) => `(@${cadr(i, f, slot)})`;
     const FX = 0, FY = 8, FS = 16, FF = 24, FC = 32, FH = 40, FA = 48;
     const sprites = (proj.sprites || []).slice(0, MAXSP).map(cleanSprite);
+    const lists = [...(proj.lists || [])].slice(0, MAXLIST);
+    const lsi = name => { let i = lists.indexOf(name); if (i < 0 && lists.length < MAXLIST) { lists.push(name); i = lists.length - 1; } return i < 0 ? 0 : i; };
+    const LN = name => "\uE002" + lsi(name) + "\uE003";                  // リスト i 番目の仮の名前(最後に本当の名前 L1, L2, … に替える)
+    const projJson = JSON.stringify(proj.scripts || []);
+    const uses = ts => ts.some(k => projJson.includes(`"t":"${k}"`));
+    const penOn = sprites.length > 0 && uses(["pdown", "pup", "pcolor", "psize", "pstamp", "pclear"]);
+    const soundOn = uses(["note", "tone", "svol", "sstop", "wav"]);
+    let usedList = lists.length > 0;
+    const wavFiles = [];                                             // 「音のファイル」ブロックごとのファイル名(関数 wavN を作る)
     let imgOff = IMG0;
     const lay = sprites.map(s => { const o = {base: imgOff, n: s.costumes.length}; imgOff += 4 * s.w * s.h * s.costumes.length; return o; });
     const spi = name => { const i = sprites.findIndex(s => s.name === name); return i < 0 ? 0 : i; };   // 名前が見つからなければ最初のスプライト
@@ -395,6 +412,9 @@ ovl : a aw b bw ?
           }
         }
         case "clcount": if (!sprites.length) return "0"; usedClone = true; return `(clcnt${spi(e.s) + 1} 0)`;
+        case "litem": usedList = true; return `(lget ${LN(e.l)} ${ex(e.k)})`;
+        case "llen": usedList = true; return `(@${LN(e.l)})`;
+        case "lfind": usedList = true; return `(lfind ${LN(e.l)} ${ex(e.e)} 1)`;
         case "mx": return "(@mouse_x)";
         case "my": return "(@mouse_y)";
         case "mb": return "(@MB)";
@@ -443,6 +463,7 @@ ovl : a aw b bw ?
           return `((${name} 0) = ${neg ? 0 : 1})`;
         }
         case "key": return `((@(keys + (${step(kn(b.k), 4)}))) = ${neg ? 0 : 1})`;
+        case "lhas": usedList = true; return neg ? `((lfind ${LN(b.l)} ${ex(b.e)} 1) = 0)` : `((lfind ${LN(b.l)} ${ex(b.e)} 1) > 0)`;
         case "and": return neg ? `(${cond(b.a, true)} | ${cond(b.b, true)})` : `(${cond(b.a, false)} & ${cond(b.b, false)})`;
         case "or": return neg ? `(${cond(b.a, true)} & ${cond(b.b, true)})` : `(${cond(b.a, false)} | ${cond(b.b, false)})`;
         case "not": return cond(b.a, !neg);
@@ -477,6 +498,10 @@ ovl : a aw b bw ?
         case "sp": return par(`${e.s || "(スプライト)"} の ${SPN[e.p] || e.p}`);
         case "cl": return par(`このクローンの ${SPN[e.p] || e.p}`);
         case "clcount": return par(`${e.s || "(スプライト)"} のクローンの数`);
+        case "litem": return par(`${e.l || "(リスト)"} の ${X(e.k)} 番目`);
+        case "llen": return par(`${e.l || "(リスト)"} の長さ`);
+        case "lfind": return par(`${e.l || "(リスト)"} の中の ${X(e.e)} の場所`);
+        case "lhas": return par(`${e.l || "(リスト)"} に ${X(e.e)} が入っている`);
         case "mx": return "マウスの x"; case "my": return "マウスの y"; case "mb": return "クリックのボタン";
         case "cmp": return par(`${X(e.a)} ${{"<": "<", ">": ">", "=": "=", "<=": "≦", ">=": "≧", "!=": "≠"}[e.o] || e.o} ${X(e.b)}`);
         case "and": return par(`${XC(e.a)} かつ ${XC(e.b)}`);
@@ -489,7 +514,7 @@ ovl : a aw b bw ?
         default: return "?";
       }
     }
-    const XC = e => e && ["cmp", "key", "touch", "cltouch", "cltouchc"].includes(e.t) ? X(e, true) : X(e);   // かつ・または の両側は、比べる式ならかっこなし
+    const XC = e => e && ["cmp", "key", "touch", "cltouch", "cltouchc", "lhas"].includes(e.t) ? X(e, true) : X(e);   // かつ・または の両側は、比べる式ならかっこなし
     const T = s => {                                                  // 1 つのブロックの文言
       const sp = s.s || "(スプライト)", x = e => X(e, true);
       switch (s.t) {
@@ -520,6 +545,22 @@ ovl : a aw b bw ?
         case "clnext": return "このクローンの見た目を次にする";
         case "cldraw": return "このクローンを描く";
         case "cldelall": return `${sp} のクローンをぜんぶ消す`;
+        case "note": return `${(NOTES.find(n => n[0] === String(s.f)) || NOTES[3])[1]} の音を ${x(s.ms)} ミリ秒鳴らす`;
+        case "tone": return `高さ ${x(s.f)} Hz の音を ${x(s.ms)} ミリ秒鳴らす`;
+        case "svol": return `音量を ${x(s.e)} にする`;
+        case "sstop": return "音を止める";
+        case "wav": return `音のファイル ${s.txt} を鳴らす`;
+        case "pdown": return `${sp} のペンを下ろす`;
+        case "pup": return `${sp} のペンを上げる`;
+        case "pcolor": return `${sp} のペンの色を ${x(s.c)} にする`;
+        case "psize": return `${sp} のペンの太さを ${x(s.e)} にする`;
+        case "pstamp": return `${sp} をスタンプする`;
+        case "pclear": return "ペンで描いたものをぜんぶ消す";
+        case "ladd": return `${x(s.e)} を ${s.l || "(リスト)"} に追加する`;
+        case "ldel": return `${s.l || "(リスト)"} の ${x(s.k)} 番目を削除する`;
+        case "lclear": return `${s.l || "(リスト)"} のすべてを削除する`;
+        case "lins": return `${x(s.e)} を ${s.l || "(リスト)"} の ${x(s.k)} 番目に入れる`;
+        case "lset": return `${s.l || "(リスト)"} の ${x(s.k)} 番目を ${x(s.e)} にする`;
         default: return "";
       }
     };
@@ -543,7 +584,31 @@ ovl : a aw b bw ?
       switch (s.t) {
         case "set": return safe(`(${vn(s.v)} # ${ex(s.e)})`);
         case "change": return safe(`(${vn(s.v)} # ((@${vn(s.v)}) + ${ex(s.e)}))`);
-        case "clear": return safe(`(clear ${ex(s.c)})`);
+        case "clear": {                                                  // ペンを使うなら、ぬりつぶしたすぐ後にペンの層を重ねる
+          if (!penOn) return safe(`(clear ${ex(s.c)})`);
+          const ps = [safe(`(clear ${ex(s.c)})`), safe("(penshow 0)")], r = seqOf(ps); multi.set(r, ps.map(bare)); return r;
+        }
+        case "note": return safe(`(tone ${Math.max(20, Math.trunc(Number(s.f)) || 262)} ${ex(s.ms)})`);
+        case "tone": return safe(`(tone ${ex(s.f)} ${ex(s.ms)})`);
+        case "svol": return safe(`(s_vol # (mx2 0 (mn2 100 ${ex(s.e)})))`);
+        case "sstop": return safe("(s_go # 3)");
+        case "wav": {                                                    // ファイル名(UTF-8 のバイト)を置き場に書いて鳴らす関数 wavN を作る
+          const bytes = [...new TextEncoder().encode(String(s.txt == null ? "" : s.txt))].slice(0, 255);
+          if (!bytes.length) return "0";
+          wavFiles.push(bytes);
+          return safe(`(wav${wavFiles.length} 0)`);
+        }
+        case "pdown": return penOn ? safe(`(pdn${spi(s.s) + 1} 0)`) : "0";
+        case "pup": return penOn ? safe(`(P${spi(s.s) + 1}D # 0)`) : "0";
+        case "pcolor": return penOn ? safe(`(P${spi(s.s) + 1}C # ${ex(s.c)})`) : "0";
+        case "psize": return penOn ? safe(`(P${spi(s.s) + 1}Z # (mx2 1 (mn2 16 ${ex(s.e)})))`) : "0";
+        case "pstamp": return penOn ? safe(`(pst${spi(s.s) + 1} 0)`) : "0";
+        case "pclear": return penOn ? safe("(pclr 0)") : "0";
+        case "ladd": usedList = true; return safe(`(ladd ${LN(s.l)} ${ex(s.e)})`);
+        case "ldel": usedList = true; return safe(`(ldel ${LN(s.l)} ${ex(s.k)})`);
+        case "lclear": usedList = true; return safe(`(${LN(s.l)} # 0)`);
+        case "lins": usedList = true; return safe(`(lins ${LN(s.l)} ${ex(s.k)} ${ex(s.e)})`);
+        case "lset": usedList = true; return safe(`(lput ${LN(s.l)} ${ex(s.k)} ${ex(s.e)})`);
         case "rect": return safe(`(rect ${ex(s.x)} ${ex(s.y)} ${ex(s.w)} ${ex(s.h)} ${ex(s.c)})`);
         case "line": return safe(`(line ${ex(s.x)} ${ex(s.y)} ${ex(s.x2)} ${ex(s.y2)} ${ex(s.c)})`);
         case "num": return safe(`(number (ab ${ex(s.e)}) ${ex(s.x)} ${ex(s.y)} ${ex(s.c)})`);
@@ -585,8 +650,10 @@ ovl : a aw b bw ?
           return two([w(FX, `(${cfld(c.i, FX, sl)} + ${ex(s.x)})`), w(FY, `(${cfld(c.i, FY, sl)} + ${ex(s.y)})`)]);
         }
         case "spdraw": return sprites.length ? safe(`(sdraw${spi(s.s) + 1} 0)`) : "0";
-        case "spset": { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ${ex(s.x)})`), safe(`(${SP(s.s, "Y")} # ${ex(s.y)})`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
-        case "spmove": { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ((@${SP(s.s, "X")}) + ${ex(s.x)}))`), safe(`(${SP(s.s, "Y")} # ((@${SP(s.s, "Y")}) + ${ex(s.y)}))`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
+        case "spset": if (penOn) return safe(`(pto${spi(s.s) + 1} ${ex(s.x)} ${ex(s.y)})`);   // ペンを使うなら、動いた道に線を引く関数を通す
+        { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ${ex(s.x)})`), safe(`(${SP(s.s, "Y")} # ${ex(s.y)})`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
+        case "spmove": if (penOn) return safe(`(pto${spi(s.s) + 1} ((@${SP(s.s, "X")}) + ${ex(s.x)}) ((@${SP(s.s, "Y")}) + ${ex(s.y)}))`);
+        { if (!sprites.length) return "0"; const ps = [safe(`(${SP(s.s, "X")} # ((@${SP(s.s, "X")}) + ${ex(s.x)}))`), safe(`(${SP(s.s, "Y")} # ((@${SP(s.s, "Y")}) + ${ex(s.y)}))`)], r = seqOf(ps); multi.set(r, ps.map(bare)); return r; }
         case "spscale": return sprites.length ? safe(`(${SP(s.s, "S")} # (mx2 1 (mn2 ${MAXSIDE} ${ex(s.e)})))`) : "0";
         case "spflip": return sprites.length ? safe(`(${SP(s.s, "F")} # ${Math.max(0, Math.min(3, Math.trunc(Number(s.f)) || 0))})`) : "0";
         case "spcost": return sprites.length ? safe(`(${SP(s.s, "C")} # (mx2 0 (${ex(s.e)} - 1)))`) : "0";
@@ -700,6 +767,7 @@ ovl : a aw b bw ?
     };
     const events = evFns.filter(Boolean);
     let src = PRELUDE;
+    if (soundOn) src = src.replace("--display=window:5:96x96`\n", "--display=window:5:96x96 --sound`\n`  音のブロックを使うので --sound を付けて動かすと鳴ります(付けなければ鳴らないだけ)`\n");
     if (proj.restart) src += "\n`再起動: " + String(proj.restart).replace(/[^0-9A-Za-z]/g, "") + "`\n";   // 見本の切り替えなどで変わる目印。ゲーム機はこれが変わると init をやり直す
     const body = [];
     const artHash = hashOf(JSON.stringify(sprites.map(s => [s.w, s.h, s.costumes])));
@@ -720,19 +788,68 @@ ovl : a aw b bw ?
       return "`スプライトの絵(. は透明、a〜p は 16 色)と状態`\n" + consts.join("\n") + "\n\n" + SPLIB + "\n" + arts.join("\n") + "\n\n"
         + `loadart : z ? ${seqOf([...loads, safe(`(ARTV # ${artHash})`)])}\nartchk : z ?\n\t(@ARTV) = ${artHash} : 0\n\tloadart 0\n\n` + draws.join("\n\n") + "\n\n";
     };
+    const sndDefs = () => !soundOn ? "" : [
+      "`音(音の装置。ゲーム機を --sound を付けて動かすと鳴る。鳴らし始めたらすぐ次のブロックへ進む)`",
+      "snd : 4x9800000", "s_path : snd + 0x00", "s_plen : snd + 0x04", "s_freq : snd + 0x08", "s_ms : snd + 0x0C", "s_vol : snd + 0x10", "s_go : snd + 0x14",
+      `SBUF : 4x${SBUF.toString(16).toUpperCase()}`,
+      "tone : f ms ? seq4 (s_freq # (mx2 20 (mn2 20000 f))) (s_ms # (mx2 1 (mn2 10000 ms))) (s_go # 2) 0",
+      ...wavFiles.map((bs, i) => `wav${i + 1} : z ? ${seqOf([...bs.map((b, k) => safe(`((SBUF + (${step(k, 4)})) # ${b})`)), safe("(s_path # SBUF)"), safe(`(s_plen # ${bs.length})`), safe("(s_go # 1)")])}`)].join("\n") + "\n\n";
+    const penDefs = () => {
+      if (!penOn) return "";
+      const at = (x, y) => `(PENB + (${step(`((${y} * ${SCR}) + ${x})`, 4)}))`;
+      const out = ["`ペン(ペンで描いたものは画面と別の層に残る。1 画素 1 語、透明は負の数。画面をぬりつぶしたすぐ後に、この層を重ねる)`",
+        `PENB : 4x${PENB.toString(16).toUpperCase()}`];
+      sprites.forEach((_, i) => ["D", "C", "Z"].forEach((k, j) => out.push(`P${i + 1}${k} : ${hx(PENS + 32 * i + 8 * j)}`)));
+      out.push("",
+        `pplot : x y c ?\n\tx < 0 : 0\n\tx >= ${SCR} : 0\n\ty < 0 : 0\n\ty >= ${SCR} : 0\n\t(${at("x", "y")} # c) | 0`,
+        "`くり返しの関数は、1 回分の仕事を次の呼びの最後の引数(w)で行う(呼びが行の最後にあるので、深くならない)`",
+        "pcols : x y s c i w ?\n\ti >= s : 0\n\tpcols x y s c (i + 1) (pplot (x + i) y c)",
+        "prows : x y s c j w ?\n\tj >= s : 0\n\tprows x y s c (j + 1) (pcols x (y + j) s c 0 0)",
+        "pdot : x y s c ? prows (x - (s / 2)) (y - (s / 2)) s c 0 0",
+        "pln : x y dx dy n s c i w ?\n\ti > n : 0\n\tpln x y dx dy n s c (i + 1) (pdot (x + ((dx * i) / n)) (y + ((dy * i) / n)) s c)",
+        "pline : x y x2 y2 s c ? pln x y (x2 - x) (y2 - y) (mx2 1 (mx2 (ab (x2 - x)) (ab (y2 - y)))) s c 0 0",
+        `pclrx : y x w ?\n\tx >= ${SCR} : 0\n\tpclrx y (x + 1) ((${at("x", "y")} # (0 - 1)) | 0)`,
+        `pclry : y w ?\n\ty >= ${SCR} : 0\n\tpclry (y + 1) (pclrx y 0 0)`,
+        "pclr : z ? pclry 0 0",
+        `penshow : z ? seq9 (g_x # 0) (g_y # 0) (g_arg0 # ${SCR}) (g_arg1 # ${SCR}) (g_src # PENB) (g_scale # 1) (g_flip # 0) (g_cmd # 6) 0`,
+        "pfl : i n b ?\n\tb = 1 : (n - 1) - i\n\ti",
+        "pspv : v x y s c r ?\n\tv < 0 : 0\n\tprows (x + (c * s)) (y + (r * s)) s v 0 0",
+        "psp : src w h x y s f k z ?\n\tk >= (w * h) : 0\n\tpsp src w h x y s f (k + 1) (pspv (@(src + (" + step("k", 4) + "))) x y s (pfl (k % w) w (f % 2)) (pfl (k / w) h ((f / 2) % 2)))");
+      sprites.forEach((sp, i) => {
+        const n = i + 1, cx = `((${sp.w} * (@S${n}S)) / 2)`, cy = `((${sp.h} * (@S${n}S)) / 2)`;
+        out.push("", label(`スプライト「${sp.name}」のペン: 動いた道に線を引く(ペンが下りていれば)。スタンプは今の見た目をペンの層に写す`),
+          `pmv${n} : ox oy x y ?\n\t(@P${n}D) = 1 : pline (ox + ${cx}) (oy + ${cy}) (x + ${cx}) (y + ${cy}) (@P${n}Z) (@P${n}C)\n\t0`,
+          `pto${n} : x y ? seq4 (pmv${n} (@S${n}X) (@S${n}Y) x y) ((S${n}X # x) | 0) ((S${n}Y # y) | 0) 0`,
+          `pdn${n} : z ? seq3 ((P${n}D # 1) | 0) (pmv${n} (@S${n}X) (@S${n}Y) (@S${n}X) (@S${n}Y)) 0`,
+          `pst${n} : z ? psp (4x${lay[i].base.toString(16).toUpperCase()} + ((${step(`((@S${n}C) % ${lay[i].n})`, 4 * sp.w * sp.h)}))) ${sp.w} ${sp.h} (@S${n}X) (@S${n}Y) (@S${n}S) (@S${n}F) 0 0`);
+      });
+      return out.join("\n") + "\n\n";
+    };
+    const listDefs = () => !usedList ? "" : [
+      `\`リスト(1 つにつき 8 バイトの置き場を 512 個。先頭に長さ、1 番目からが中身。${LMAX} 個まで。番号が範囲の外なら何もしない・0)\``,
+      `ladd : b v ?\n\t(@b) >= ${LMAX} : 0\n\tseq3 (((b + (${step("((@b) + 1)", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
+      "lget : b k ?\n\tk < 1 : 0\n\tk > (@b) : 0\n\t@(b + (" + step("k", 8) + "))",
+      "lput : b k v ?\n\tk < 1 : 0\n\tk > (@b) : 0\n\tseq2 (((b + (" + step("k", 8) + ")) # v) | 0) 0",
+      "`くり返しの関数は、1 回分の仕事を次の呼びの最後の引数(w)で行う(呼びが行の最後にあるので、深くならない)`",
+      "lshl : b k w ?\n\tk >= (@b) : 0\n\tlshl b (k + 1) (((b + (" + step("k", 8) + ")) # (@(b + (" + step("(k + 1)", 8) + ")))) | 0)",
+      "ldel : b k ?\n\tk < 1 : 0\n\tk > (@b) : 0\n\tseq3 (lshl b k 0) ((b # ((@b) - 1)) | 0) 0",
+      "lshr : b k j w ?\n\tj < k : 0\n\tlshr b k (j - 1) (((b + (" + step("(j + 1)", 8) + ")) # (@(b + (" + step("j", 8) + ")))) | 0)",
+      `lins : b k v ?\n\t(@b) >= ${LMAX} : 0\n\tk < 1 : 0\n\tk > ((@b) + 1) : 0\n\tseq4 (lshr b k (@b) 0) (((b + (${step("k", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
+      "lfind : b v k ?\n\tk > (@b) : 0\n\t(@(b + (" + step("k", 8) + "))) = v : k\n\tlfind b v (k + 1)"].join("\n") + "\n\n";
     const initFn = () => {
-      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
+      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
       return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : (vars.length && k === setup.length - vars.length ? "変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)" : "")})), ...initParts]);
     };
     const tickFn = () => {
-      const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit];
+      const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit, ...(penOn && !uses(["clear"]) ? [safe("(penshow 0)")] : [])];
       return label("「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する") + "\n" + procDef("tick : z ?", [...pre.map((c, k) => ({code: c, label: k === 0 ? "準備(メッセージ・スプライトの絵・時計。ブロックではありません)" : ""})), ...tickParts, {code: safe("(present 0)"), label: "画面に出す(毎こまの終わり)"}, events.length ? chkItem : {code: "(fin 0)", label: "ゲームをおわるか確かめて、たまった出来事を捨てる"}]);   // 出来事の帽子があれば、ゲーム機が出来事を読む(自分で drain しない)
     };
     // 変数の番地(使われた順で増えるので、式の生成が済んだあとに並べる)
     const init = initFn(), tick = tickFn();
     // 変数の名前: 半角の英数字で、ほかの名前(部品・仮引数)と重ならなければ、ブロックの名前のまま。そうでなければ v1, v2, …(元の名前はコメントに書く)
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
-    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs();
+    const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\`\nL${i + 1} : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
+    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + listConsts;
     const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
     const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
     const names = [];
@@ -744,10 +861,10 @@ ovl : a aw b bw ?
     });
     const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0x${(0x200000 + 8 * i).toString(16).toUpperCase()}`).join("\n");
     const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
-    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]);
-    return {code: out, names};
+    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => "L" + (+k + 1));
+    return {code: out, names, sound: soundOn};
   }
-  return {generate, varNames, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE};
+  return {generate, varNames, usesSound, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES};
 })();
 if (typeof module !== "undefined") module.exports = GEN;
 </script>
@@ -795,6 +912,22 @@ const CMDS = {
   cldraw:  {cat: "sprite", parts: ["このクローンを描く"], mk: () => ({t: "cldraw"})},
   cldelall: {cat: "sprite", parts: [{s: "s"}, "のクローンをぜんぶ消す"], mk: () => ({t: "cldelall", s: ""})},
   spshow:  {cat: "sprite", parts: [{s: "s"}, "を", {sel: "show", opts: [["1", "表示する"], ["0", "かくす"]]}], mk: () => ({t: "spshow", s: "", show: "1"})},
+  note:    {cat: "sound", parts: [{sel: "f", opts: GEN.NOTES}, "の音を", {n: "ms"}, "ミリ秒鳴らす"], mk: () => ({t: "note", f: "262", ms: N(300)})},
+  tone:    {cat: "sound", parts: ["高さ", {n: "f"}, "Hz の音を", {n: "ms"}, "ミリ秒鳴らす"], mk: () => ({t: "tone", f: N(440), ms: N(200)})},
+  svol:    {cat: "sound", parts: ["音量を", {n: "e"}, "にする"], mk: () => ({t: "svol", e: N(50)})},
+  sstop:   {cat: "sound", parts: ["音を止める"], mk: () => ({t: "sstop"})},
+  wav:     {cat: "sound", parts: ["音のファイル", {txt: "txt"}, "を鳴らす"], mk: () => ({t: "wav", txt: "chime.wav"})},
+  pdown:   {cat: "pen", parts: [{s: "s"}, "のペンを下ろす"], mk: () => ({t: "pdown", s: ""})},
+  pup:     {cat: "pen", parts: [{s: "s"}, "のペンを上げる"], mk: () => ({t: "pup", s: ""})},
+  pcolor:  {cat: "pen", parts: [{s: "s"}, "のペンの色を", {c: "c"}, "にする"], mk: () => ({t: "pcolor", s: "", c: C("#2155d4")})},
+  psize:   {cat: "pen", parts: [{s: "s"}, "のペンの太さを", {n: "e"}, "にする"], mk: () => ({t: "psize", s: "", e: N(2)})},
+  pstamp:  {cat: "pen", parts: [{s: "s"}, "をスタンプする"], mk: () => ({t: "pstamp", s: ""})},
+  pclear:  {cat: "pen", parts: ["ペンで描いたものをぜんぶ消す"], mk: () => ({t: "pclear"})},
+  ladd:    {cat: "list", parts: [{n: "e"}, "を", {lst: "l"}, "に追加する"], mk: () => ({t: "ladd", e: N(1), l: ""})},
+  ldel:    {cat: "list", parts: [{lst: "l"}, "の", {n: "k"}, "番目を削除する"], mk: () => ({t: "ldel", l: "", k: N(1)})},
+  lclear:  {cat: "list", parts: [{lst: "l"}, "のすべてを削除する"], mk: () => ({t: "lclear", l: ""})},
+  lins:    {cat: "list", parts: [{n: "e"}, "を", {lst: "l"}, "の", {n: "k"}, "番目に入れる"], mk: () => ({t: "lins", e: N(1), l: "", k: N(1)})},
+  lset:    {cat: "list", parts: [{lst: "l"}, "の", {n: "k"}, "番目を", {n: "e"}, "にする"], mk: () => ({t: "lset", l: "", k: N(1), e: N(0)})},
 };
 const REPS = {
   v:    {cat: "var", ty: "n", parts: [{v: "v"}], mk: () => ({t: "v", v: ""})},
@@ -826,6 +959,10 @@ const REPS = {
   cltouchc: {cat: "sprite", ty: "b", parts: ["このクローンが", {s: "s"}, "のクローンに触れた"], mk: () => ({t: "cltouchc", s: ""})},
   touch: {cat: "sprite", ty: "b", parts: [{s: "a"}, "が", {s: "b"}, "に触れた"], mk: () => ({t: "touch", a: "", b: ""})},
   key:  {cat: "inp", ty: "b", parts: ["キー", {k: "k"}, "が押されている"], mk: () => ({t: "key", k: "left"})},
+  litem: {cat: "list", ty: "n", parts: [{lst: "l"}, "の", {n: "k"}, "番目"], mk: () => ({t: "litem", l: "", k: N(1)})},
+  llen:  {cat: "list", ty: "n", parts: [{lst: "l"}, "の長さ"], mk: () => ({t: "llen", l: ""})},
+  lfind: {cat: "list", ty: "n", parts: [{lst: "l"}, "の中の", {n: "e"}, "の場所"], mk: () => ({t: "lfind", l: "", e: N(1)})},
+  lhas:  {cat: "list", ty: "b", parts: [{lst: "l"}, "に", {n: "e"}, "が入っている"], mk: () => ({t: "lhas", l: "", e: N(1)})},
 };
 const KEYNAMES = {left: "←", right: "→", up: "↑", down: "↓", space: "スペース"};
 const OPKEY = {n: "n", c: "c", v: "v"};                              // 穴の初めの値の型
@@ -837,7 +974,7 @@ const HATS = {                                                        // 帽子�
   onclone: {parts: [{s: "s"}, "のクローンができたとき"], clone: true},
   every: {parts: [{n: "ms"}, "ミリ秒ごと"], ms: 1000}, after: {parts: ["はじまって", {n: "ms"}, "ミリ秒後(1 回)"], ms: 3000},
 };
-const typeOf = e => e == null ? null : (["cmp", "and", "or", "not", "key", "touch", "cltouch", "cltouchc"].includes(e.t) ? "b" : "n");
+const typeOf = e => e == null ? null : (["cmp", "and", "or", "not", "key", "touch", "cltouch", "cltouchc", "lhas"].includes(e.t) ? "b" : "n");
 const defOf = e => {                                                  // モデルの形 → 定義
   if (e.t === "v") return REPS.v;
   if (e.t === "op") return {"+": REPS.add, "-": REPS.sub, "*": REPS.mul, "/": REPS.div, "%": REPS.mod, "min": REPS.min, "max": REPS.max}[e.o];
@@ -969,7 +1106,31 @@ function exShoot() {                                                  // スペ�
       {name: "たま", w: 2, h: 6, costumes: [["ee", "ee", "ee", "ee", "dd", "dd"]]}],
     next: 8};
 }
-const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot]];
+function exDraw() {                                                   // ペンでおえかき(マウスのボタンを押している間だけ線を引く)。メロディは リスト から 0.4 秒ごとに 1 音ずつ鳴らす
+  const NUM = v => ({t: "n", v: String(v)}), MEL = [262, 294, 330, 349, 392, 349, 330, 294];
+  return {
+    vars: ["i"], lists: ["メロディ"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [
+        {t: "lclear", l: "メロディ"}, ...MEL.map(f => ({t: "ladd", e: NUM(f), l: "メロディ"})),
+        {t: "set", v: "i", e: NUM(1)}, {t: "pcolor", s: "ふで", c: C("#2155d4")}, {t: "psize", s: "ふで", e: NUM(2)}, {t: "svol", e: NUM(40)}]},
+      {id: 2, x: 20, y: 330, hat: "tick", body: [
+        {t: "clear", c: C("#ffffff")},
+        {t: "spset", s: "ふで", x: OPX("-", {t: "mx"}, NUM(2)), y: OPX("-", {t: "my"}, NUM(2))},
+        {t: "if", c: CMPX("=", {t: "mb"}, NUM(1)), then: [{t: "pdown", s: "ふで"}], else: [{t: "pup", s: "ふで"}]},
+        {t: "spdraw", s: "ふで"}]},
+      {id: 3, x: 360, y: 20, hat: "every", ms: NUM(400), body: [
+        {t: "tone", f: {t: "litem", l: "メロディ", k: V("i")}, ms: NUM(300)},
+        {t: "change", v: "i", e: NUM(1)},
+        {t: "if", c: CMPX(">", V("i"), {t: "llen", l: "メロディ"}), then: [{t: "set", v: "i", e: NUM(1)}], else: []}]},
+      {id: 4, x: 360, y: 230, hat: "key", k: "space", body: [{t: "pclear"}, {t: "sstop"}]},
+      {id: 5, x: 360, y: 320, hat: "key", k: "r", body: [{t: "pcolor", s: "ふで", c: C("#e0453a")}, {t: "note", f: "523", ms: NUM(100)}]},
+      {id: 6, x: 360, y: 410, hat: "key", k: "b", body: [{t: "pcolor", s: "ふで", c: C("#2155d4")}, {t: "note", f: "262", ms: NUM(100)}]},
+    ],
+    sprites: [{name: "ふで", w: 4, h: 4, costumes: [[".pp.", "pppp", "pppp", ".pp."]]}],
+    next: 7};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
@@ -978,7 +1139,7 @@ function ghostSprite() {
     ["..eeee..", ".eeeeee.", "eebbebbe", "eebaebae", "eeeeeeee", "eeeeeeee", ".ee..ee.", "ee....ee"]]};
 }
 const newRestart = () => Date.now().toString(36);
-function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
+function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.lists = Array.isArray(p.lists) ? p.lists : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
 
 /* ---------- 描画(モデル → DOM) ---------- */
 const palette = $("#palette"), wsin = $("#wsin"), wsEl = $("#ws");
@@ -1026,6 +1187,15 @@ function renderParts(def, obj, host, onChange, inPalette) {
       sel.value = obj[part.msg];
       sel.addEventListener("pointerdown", e => e.stopPropagation());
       sel.addEventListener("change", () => { obj[part.msg] = sel.value; onChange(); });
+      host.appendChild(sel);
+    } else if (part.lst) {
+      const sel = el("select");
+      const names = P.lists.length ? P.lists : [""];
+      for (const nm of names) { const o = el("option", "", nm || "(リストをつくってください)"); o.value = nm; sel.appendChild(o); }
+      if (P.lists.length && !P.lists.includes(obj[part.lst])) obj[part.lst] = P.lists[0];
+      sel.value = obj[part.lst];
+      sel.addEventListener("pointerdown", e => e.stopPropagation());
+      sel.addEventListener("change", () => { obj[part.lst] = sel.value; onChange(); });
       host.appendChild(sel);
     } else if (part.sp2) {
       const sel = el("select");
@@ -1085,7 +1255,7 @@ function slotEl(owner, key, kind, onChange, inPalette) {
 
 function blockEl(obj, opt) {                                          // 1 つの部品(命令・穴に入る式)の DOM
   const o = opt || {}, onChange = o.onChange || changed;
-  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc"].includes(obj.t)) {
+  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas"].includes(obj.t)) {
     const def = defOf(obj);
     const b = el("span", `blk ${def.cat} ${def.ty === "b" ? "bool" : "num"}`);
     b._obj = obj; b._reporter = true;
@@ -1200,12 +1370,27 @@ function renderPalette() {
   palette.appendChild(chips);
   add("cmd", "set"); add("cmd", "change"); add("rep", "v");
   sec("描く"); ["clear", "rect", "line", "num", "text"].forEach(k => add("cmd", k));
+  sec("音"); ["note", "tone", "svol", "sstop", "wav"].forEach(k => add("cmd", k));
   sec("スプライト"); renderSpriteList();
   ["spdraw", "spset", "spmove", "spscale", "spflip", "spcost", "spnext", "spshow"].forEach(k => add("cmd", k));
   ["sp", "touch"].forEach(k => add("rep", k));
   sec("クローン");
   ["clmake", "clfor", "cldel", "clmove", "clset", "clnext", "cldraw", "cldelall"].forEach(k => add("cmd", k));
   ["cl", "clcount", "cltouch", "cltouchc"].forEach(k => add("rep", k));
+  sec("ペン");
+  ["pdown", "pup", "pcolor", "psize", "pstamp", "pclear"].forEach(k => add("cmd", k));
+  sec("リスト");
+  const lbox = el("div", "varbox"); const linp = el("input"); linp.placeholder = "リストの名前"; linp.maxLength = 12; linp.id = "listName";
+  const lbt = el("button", "btn", "つくる"); lbt.id = "listMake"; lbt.style.minHeight = "26px"; lbt.style.padding = "2px 8px";
+  const lmake = () => { const n = linp.value.trim().replace(/[`\s]/g, ""); if (!n) return; if (!P.lists.includes(n) && P.lists.length < 16) P.lists.push(n); linp.value = ""; changed(true); };
+  lbt.addEventListener("click", lmake); linp.addEventListener("keydown", e => { if (e.key === "Enter") lmake(); });
+  lbox.append(linp, lbt); palette.appendChild(lbox);
+  const lchips = el("div", "chips");
+  P.lists.forEach((n, i) => { const c = el("span", "chip", n); c.style.background = "var(--c-list)"; const x = el("button", "", "×"); x.title = "このリストを消す"; x.setAttribute("aria-label", n + " を消す");
+    x.addEventListener("click", () => { P.lists.splice(i, 1); changed(true); }); c.appendChild(x); lchips.appendChild(c); });
+  palette.appendChild(lchips);
+  ["ladd", "ldel", "lclear", "lins", "lset"].forEach(k => add("cmd", k));
+  ["litem", "llen", "lfind", "lhas"].forEach(k => add("rep", k));
   sec("メッセージ");
   const mbox = el("div", "varbox"); const minp = el("input"); minp.placeholder = "メッセージの名前"; minp.maxLength = 12; minp.id = "msgName";
   const mbt = el("button", "btn", "つくる"); mbt.id = "msgMake"; mbt.style.minHeight = "26px"; mbt.style.padding = "2px 8px";
@@ -1456,7 +1641,7 @@ function resizeSprite() {
   sp.w = w; sp.h = h; drawGrid(); schedule();
 }
 $("#spW").addEventListener("change", resizeSprite); $("#spH").addEventListener("change", resizeSprite);
-const SPKEYS = {spdraw: ["s"], spset: ["s"], spmove: ["s"], spscale: ["s"], spflip: ["s"], spcost: ["s"], spnext: ["s"], spshow: ["s"], sp: ["s"], touch: ["a", "b"], send: ["to"], clmake: ["s"], clfor: ["s"], cldelall: ["s"], clcount: ["s"], cltouch: ["s"], cltouchc: ["s"]};
+const SPKEYS = {pdown: ["s"], pup: ["s"], pcolor: ["s"], psize: ["s"], pstamp: ["s"], spdraw: ["s"], spset: ["s"], spmove: ["s"], spscale: ["s"], spflip: ["s"], spcost: ["s"], spnext: ["s"], spshow: ["s"], sp: ["s"], touch: ["a", "b"], send: ["to"], clmake: ["s"], clfor: ["s"], cldelall: ["s"], clcount: ["s"], cltouch: ["s"], cltouchc: ["s"]};
 function renameInScripts(from, to) {                                    // 名前を変えたら、ブロックの中の指定も追いかける
   const walk = o => {
     if (Array.isArray(o)) { o.forEach(walk); return; }
@@ -1502,7 +1687,7 @@ async function saveToConsole() {
   try {
     const r = await api("/api/game", {code: lastCode});
     if (r.error) setStatus(r.error, "bad"); else setStatus("ゲーム機へ反映しました: " + r.path, "ok");
-    if (r.path) $("#cmdline").textContent = `python3 sign_console.py ${r.path} --display=window:5:${SCREEN}`;
+    if (r.path) $("#cmdline").textContent = `python3 sign_console.py ${r.path} --display=window:5:${SCREEN}${GEN.usesSound(P) ? " --sound" : ""}`;
   } catch (e) { setStatus("保存できませんでした: " + e.message, "bad"); }
 }
 $("#auto").addEventListener("change", () => { try { localStorage.setItem("sign_scratch_auto", $("#auto").checked ? "1" : ""); } catch (e) {} if ($("#auto").checked) saveToConsole(); });
