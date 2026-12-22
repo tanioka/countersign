@@ -76,13 +76,13 @@ theorem lfrom_findIdx (p : List I) (i l : Nat) :
 /-! ## 1 命令の写し -/
 
 /-- `pc` を除く対応 -/
-def RelX (s : St) (f : FSt) : Prop := s.r = f.r ∧ s.m = f.m ∧ s.z = f.z ∧ s.n = f.n ∧ s.v = f.v
+def RelX (s : St) (f : FSt) : Prop := s.r = f.r ∧ s.m = f.m ∧ s.z = f.z ∧ s.n = f.n ∧ s.v = f.v ∧ s.iovf = f.iovf
 
 /-- `Item` の位置: `St` の `pc = j` は、範囲内なら `2 * j`、範囲外(`j ≥ n`)は列の長さ `2 * n` -/
 def ipc (n j : Nat) : Nat := 2 * min j n
 
 theorem relx_rel (s : St) (f : FSt) (h : RelX s f) : Rel s { f with pc := s.pc } :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, rfl⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, rfl, h.2.2.2.2.2⟩
 
 theorem fstep_setpc (i : FI) (hnb : i.nbr = true) (f : FSt) (q : Nat) :
     fstep i { f with pc := q } = { fstep i f with pc := q + 1 } := by
@@ -111,8 +111,8 @@ theorem nb_sim (x : I) (hx : nbI x = true) (s : St) (f : FSt) (h : RelX s f) :
     simpa using this
   refine ⟨?_, by rw [e]⟩
   rw [e]
-  obtain ⟨h1, h2, h3, h4, h5, _⟩ := hr
-  exact ⟨h1, h2, h3, h4, h5⟩
+  obtain ⟨h1, h2, h3, h4, h5, _, h6⟩ := hr
+  exact ⟨h1, h2, h3, h4, h5, h6⟩
 
 theorem step_pc_nb (x : I) (hx : nbI x = true) (s : St) : (step x s).pc = s.pc + 1 := by
   cases x <;> simp_all [nbI, step, St.set, St.flagsSub]
@@ -200,15 +200,15 @@ theorem sim_one (p : Array I) (s : St) (f : FSt) (hk : s.pc < p.size) (h : RelX 
           (if g.v then { g.ov with pc := lidx (labelize p) (0 + s.pc + 2) } else { g with pc := g.pc + 1 }) := by
         intro g hg; simp [lstep, hg, hins]
       have hf2 := hf2g _ hpc1
-      obtain ⟨xr, xm, xz, xn, xv⟩ := hRX1
+      obtain ⟨xr, xm, xz, xn, xv, xi⟩ := hRX1
       refine ⟨_, (LSteps.one hlt1).trans (LSteps.one hlt2), ?_, ?_⟩
       · rw [hf2]; simp only [step]
         by_cases hh : s.v = true
         · rw [if_pos hh, if_pos (xv.symm.trans hh)]
-          refine ⟨?_, xm, xz, xn, xv⟩
+          refine ⟨?_, xm, xz, xn, xv, rfl⟩
           simp [St.set, FSt.ov, FSt.set, xr]
         · rw [if_neg hh, if_neg (fun e => hh (xv.trans e))]
-          exact ⟨xr, xm, xz, xn, xv⟩
+          exact ⟨xr, xm, xz, xn, xv, xi⟩
       · rw [hf2]; simp only [step]
         by_cases hh : s.v = true
         · rw [if_pos hh, if_pos (xv.symm.trans hh)]
@@ -248,9 +248,9 @@ theorem body_halts (p : Array I) (s s' : St) (hs : Steps p s s') (hend : p.size 
 
 /-- 実機(スロット番号の機械)の状態 `f` から、スロット機械 `St` の入口の状態を作る(`pc = 0`・積んだ枠なし) -/
 def stOf (f : FSt) : St :=
-  { r := f.r, m := f.m, z := f.z, n := f.n, v := f.v, pc := 0, lr := 0, stk := [] }
+  { r := f.r, m := f.m, z := f.z, n := f.n, v := f.v, pc := 0, lr := 0, stk := [], iovf := f.iovf }
 
-theorem relx_stOf (f : FSt) : RelX (stOf f) f := ⟨rfl, rfl, rfl, rfl, rfl⟩
+theorem relx_stOf (f : FSt) : RelX (stOf f) f := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **葉の関数の橋**: 前 `P = labelize p`(`call` を含まない本体 `p`)が、入口の実機の状態 `f0 = toAbs … (prologue …)` から
 スロット機械 `St` 上で止まり `x0 = v` を返す(`hspec`。ごみの局所スロットに依らないこと、`x0〜x7` と
@@ -616,18 +616,18 @@ theorem sim_oneG (P : List Item) (p : Array I) (hP : LabOK P p) (s : St) (f : FS
         have hlbl : nlcount P (lidx P l) = s.pc + 2 := by simpa [ItemOK] using hit
         have hf1 : lstep P f = (if f.v then { f.ov with pc := lidx P l } else { f with pc := f.pc + 1 }) := by
           simp [lstep, hx0]
-        obtain ⟨xr, xm, xz, xn, xv⟩ := hrx
+        obtain ⟨xr, xm, xz, xn, xv, xi⟩ := hrx
         by_cases hh : s.v = true
         · rw [if_pos (xv.symm.trans hh)] at hf1
           have hs : step I.bvsC s = { ((s.set 12 IOVF).set 13 (BitVec.ofInt 64 1)).set 0 NICHE with iovf := true, pc := s.pc + 2 } := by
             simp [step, hh]
           have hr2 : RelX (step I.bvsC s) { f.ov with pc := lidx P l } := by
-            rw [hs]; refine ⟨?_, xm, xz, xn, xv⟩; simp [St.set, FSt.ov, FSt.set, xr]
+            rw [hs]; refine ⟨?_, xm, xz, xn, xv, rfl⟩; simp [St.set, FSt.ov, FSt.set, xr]
           obtain ⟨hl, hI⟩ := fin { f.ov with pc := lidx P l } (step I.bvsC s) hr2 (lidx_le P l) (by rw [hs]; simp [hlbl])
           rw [hx] at *
           exact ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), hI⟩
         · rw [if_neg (fun e => hh (xv.trans e))] at hf1
-          obtain ⟨hl, hI⟩ := fin { f with pc := f.pc + 1 } { s with pc := s.pc + 1 } ⟨xr, xm, xz, xn, xv⟩ hle1 (by simp [hcnt])
+          obtain ⟨hl, hI⟩ := fin { f with pc := f.pc + 1 } { s with pc := s.pc + 1 } ⟨xr, xm, xz, xn, xv, xi⟩ hle1 (by simp [hcnt])
           have hs : step I.bvsC s = { s with pc := s.pc + 1 } := by simp [step, hh]
           rw [hx] at *
           refine ⟨_, (LSteps.one hlt).trans (by rw [hf1]; exact hl), ?_⟩

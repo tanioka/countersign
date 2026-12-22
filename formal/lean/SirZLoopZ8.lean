@@ -1147,7 +1147,7 @@ theorem loop_exampleZ8 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     (hC_R8 (s0R8 z) q hsz)
     itemsR8 hL (autoDL q) hD.1 hD.2 (by simp [s0R8]) (encode (some 0)) s'
     ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0R8 z) ?_ rfl
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 
 end SirZBody

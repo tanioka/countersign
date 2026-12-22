@@ -1282,7 +1282,7 @@ theorem loop_exampleZ11 (z : Int) (h0 : 0 ≤ z) (h1 : z ≤ 1000) :
     (hC_R11 (s0R11 z) q hsz)
     itemsR11 hL (autoDL q) hD.1 hD.2 (by simp [s0R11]) (encode (some 0)) s'
     ⟨by rw [he]; exact hpath, by rw [he]; exact hpc, hr, hstk⟩ (f0R11 z) ?_ rfl
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 
 end SirZBody

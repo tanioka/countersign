@@ -180,9 +180,9 @@ def emb : I → FI
   | .adrpI => .adrpI
   | .strF => .strF
 
-/-- 抽象状態と忠実な状態の対応(`C` は抽象側に無いので自由) -/
+/-- 抽象状態と忠実な状態の対応(`C` は抽象側に無いので自由。溢れた印 `iovf` も一致させる) -/
 def Rel (s : St) (f : FSt) : Prop :=
-  s.r = f.r ∧ s.m = f.m ∧ s.z = f.z ∧ s.n = f.n ∧ s.v = f.v ∧ s.pc = f.pc
+  s.r = f.r ∧ s.m = f.m ∧ s.z = f.z ∧ s.n = f.n ∧ s.v = f.v ∧ s.pc = f.pc ∧ s.iovf = f.iovf
 
 theorem embC_holds (c : Cond) (s : St) (f : FSt) (h : Rel s f) : (embC c).holds f = c.holds s := by
   obtain ⟨_, _, hz, hn, hv, _⟩ := h
@@ -196,8 +196,8 @@ theorem sub_zero_iff (a b : W) : decide (a - b = 0) = decide (a = b) := by
 
 theorem step_sim (i : I) (s : St) (f : FSt) (h : Rel s f) : Rel (step i s) (fstep (emb i) f) := by
   have hc := fun c => embC_holds c s f h
-  obtain ⟨hr, hm, hz, hn, hv, hp⟩ := h
-  cases i <;> simp only [step, fstep, emb, St.set, FSt.set, St.flagsSub, FSt.flagsSub, FSt.flagsAdd, cmpV, Rel, hr, hm, hz, hn, hv, hp, hc, sub_zero_iff, FCond.holds] <;> try simp
+  obtain ⟨hr, hm, hz, hn, hv, hp, hi⟩ := h
+  cases i <;> simp only [step, fstep, emb, St.set, FSt.set, St.flagsSub, FSt.flagsSub, FSt.flagsAdd, cmpV, Rel, hr, hm, hz, hn, hv, hp, hi, hc, sub_zero_iff, FCond.holds] <;> try simp
   all_goals (split <;> simp_all [FCond.holds])
 
 /-- 抽象機械の実行は、埋め込んだ忠実な機械の実行に写る -/
@@ -208,10 +208,10 @@ theorem steps_sim (p : Array I) (s s2 : St) (h : Steps p s s2) :
   | step s s3 hp _ ih =>
     intro f hf
     obtain ⟨f2, h2, hr⟩ := ih (fstep (emb p[s.pc]) f) (step_sim _ s f hf)
-    have hpc : f.pc < (p.map emb).size := by rw [← hf.2.2.2.2.2]; simpa using hp
+    have hpc : f.pc < (p.map emb).size := by rw [← hf.2.2.2.2.2.1]; simpa using hp
     refine ⟨f2, FSteps.step f f2 hpc ?_, hr⟩
     have : (p.map emb)[f.pc] = emb p[s.pc] := by
-      have e : s.pc = f.pc := hf.2.2.2.2.2
+      have e : s.pc = f.pc := hf.2.2.2.2.2.1
       simp only [Array.getElem_map]; congr 2; exact e.symm
     rw [this]; exact h2
 
