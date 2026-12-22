@@ -66,6 +66,42 @@ def asm_of(src, tmp):
     body = m.group(1) if m else "(取り出せませんでした)"; body = body[:body.index("\tret\n") + 5] if "\tret\n" in body else body
     return "judge:\n" + body, len(s.splitlines()), "SIR 経由で出します" in r.stderr
 
+def stages(eng, src_file, tmp):
+    """純粋関数 → SIR → 最適化後の機械語 → 観測結果、の各段の結果を (段, 結果, 詳細) で返す。断った段も、断った理由を必ず書く(結果は ok / 断り / 未実施)。
+    観測の入力は、判定の全数のうち sweep(しきい値 3000)1 本と境目 1 点。最適化の段は、--no-opt の機械語と既定の機械語が同じ答えを出すかで見る。"""
+    out = []; src = open(src_file, encoding="utf-8").read()
+    try:
+        import sign_interp, sign_sir
+        sign_interp.parse_source(src); out.append(("1. 読む(構文・解決)", "ok", "judge.sn を読めた"))
+    except BaseException as ex:
+        return out + [("1. 読む(構文・解決)", "断り", str(ex)[:160])]
+    try:
+        f, top = sign_sir.lower(sign_interp.parse_source(src)); out.append(("2. SIR へ下げる", "ok", "下げられた関数: " + ", ".join(sorted(f))))
+    except BaseException as ex:
+        out.append(("2. SIR へ下げる", "断り", str(ex)[:160]))
+    p = eng.make("stg", "(println_int (sweep (0 - 6000) 10000 3000))", src_file); want = str(oracle_sweep(3000))
+    res = {}
+    for tag, extra in (("opt", []), ("noopt", ["--no-opt"])):
+        elf = p[:-3] + "_" + tag + ".elf"
+        r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + extra + [p, "--elf=" + elf])
+        via = "SIR 経由で出します" in r.stderr
+        res[tag] = (r.returncode, via, r.stderr.strip().splitlines()[-1][:160] if r.returncode and r.stderr.strip() else "", elf)
+    rc, via, why, _ = res["opt"]
+    if rc: out.append(("3. SIR 経由の機械語", "断り", "出せません: " + why))
+    elif not via: out.append(("3. SIR 経由の機械語", "断り", "SIR の道が断り、ふつうの道(旧経路)に降りた"))
+    else: out.append(("3. SIR 経由の機械語", "ok", "SIR 経由で出した"))
+    if not eng.qemu:
+        out.append(("4. 最適化(あり = なし)", "未実施", "qemu-aarch64 が無い")); out.append(("5. 観測(機械語の実行の答え = 基準)", "未実施", "qemu-aarch64 が無い")); return out
+    got = {}
+    for tag in ("opt", "noopt"):
+        if res[tag][0]: got[tag] = None; continue
+        q = run([eng.qemu, res[tag][3]]); got[tag] = (q.stdout.strip().splitlines() or [""])[-1]
+    if got["opt"] is None or got["noopt"] is None: out.append(("4. 最適化(あり = なし)", "断り", "どちらかの機械語が出せなかった: 最適化あり=%s、なし=%s" % ("出せた" if got["opt"] is not None else "断り", "出せた" if got["noopt"] is not None else "断り")))
+    else: out.append(("4. 最適化(あり = なし)", "ok" if got["opt"] == got["noopt"] else "不一致", "あり=%s、なし=%s" % (got["opt"], got["noopt"])))
+    if got["opt"] is None: out.append(("5. 観測(機械語の実行の答え = 基準)", "断り", "機械語が出せなかった"))
+    else: out.append(("5. 観測(機械語の実行の答え = 基準)", "ok" if got["opt"] == want else "不一致", "実行 %s、基準 %s" % (got["opt"], want)))
+    return out
+
 def build(out_path):
     src_file = os.path.join(HERE, "judge.sn"); src = open(src_file, encoding="utf-8").read()
     judge_only = src[:src.index("`Test driver")].rstrip()
@@ -93,12 +129,15 @@ def build(out_path):
     mf = os.path.join(tmp, "mut.sn"); open(mf, "w", encoding="utf-8").write(mut)
     mp = eng.make("mutsw", "(println_int (sweep (0 - 6000) 10000 3000))", mf); mres = eng.interp(mp, False); mwant = str(oracle_sweep(3000)); detected = mres != mwant
     all_ok &= detected
+    stg = stages(eng, src_file, tmp); all_ok &= all(r[1] != "不一致" for r in stg)
     sir, funcs = sir_text(src); asm, asm_lines, via = asm_of(src, tmp)
     shutil.rmtree(tmp, ignore_errors=True)
     e = html.escape
     def okmark(b): return '<span class="none">未実施(qemu-aarch64 が無い)</span>' if b is None else '<span class="ok">一致</span>' if b else '<span class="ng">不一致</span>'
     trs = "".join("<tr><td>%d (%.2f ℃)</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (L, L / 100, okmark(o[0]), okmark(o[1]), okmark(o[2]), "(qemu が無いので機械語は未実施)" if v == "none" else "SIR 経由" if v else "旧経路") for L, w, a, b, cc, o, v in rows)
     ctr = "".join("<tr><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (t, 3000, {"0": "0 正常", "1": "1 しきい値超え", "2": "2 センサー故障"}[w], a, cc) for t, w, a, cc, ok in cases)
+    cls = {"ok": "ok", "断り": "none", "未実施": "none", "不一致": "ng"}
+    stg_rows = "".join('<tr><td>%s</td><td><span class="%s">%s</span></td><td>%s</td></tr>' % (e(a), cls[b], b, e(c)) for a, b, c in stg)
     doc = f"""<!doctype html><meta charset="utf-8"><title>Sign Sentinel 検証レポート</title>
 <style>body{{font:15px/1.7 system-ui,sans-serif;max-width:900px;margin:2em auto;padding:0 1em;color:#222}}h1{{font-size:1.5em}}h2{{margin-top:2em;border-bottom:2px solid #ddd}}pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:13px}}table{{border-collapse:collapse}}td,th{{border:1px solid #ccc;padding:.3em .7em}}.ok{{color:#0a7d2c;font-weight:bold}}.ng{{color:#c00;font-weight:bold}}.box{{border:1px solid #ccc;padding:.5em 1em;margin:.5em 0}}.proved{{border-left:6px solid #0a7d2c}}.tested{{border-left:6px solid #d89b00}}.none{{border-left:6px solid #c00}}</style>
 <h1>Sign Sentinel 検証レポート: 警報の判定 <code>judge</code></h1>
@@ -118,6 +157,9 @@ def build(out_path):
 <table><tr><th>温度(×100)</th><th>しきい値</th><th>正しい答え(基準)</th><th>インタープリタ</th><th>AArch64(qemu)</th></tr>{ctr}</table>
 <h3>この試験が働くことの確認</h3>
 <p>判定を 1 つだけ壊した版(<code>t &gt; limit</code> を <code>t &gt;= limit</code> に)を、同じ全数試験にかけました: <b>{'検出できました(基準と一致せず)' if detected else '<span class="ng">検出できませんでした</span>'}</b>(壊した版は保存していません)。</p>
+<h2>4b. 段ごとの報告(純粋関数 → SIR → 最適化後の AArch64 → 観測結果)</h2>
+<p>各段の結果です。<b>断った段も、断った理由と一緒にここに出します</b>(「断り」は不一致ではなく、その段で出せなかった・降りた印。「未実施」は、その段を動かす道具が無くて走らせなかった印)。</p>
+<table><tr><th>段</th><th>結果</th><th>詳細</th></tr>{stg_rows}</table>
 <h2>5. 保証の範囲(正直な一覧)</h2>
 <div class="box proved"><b>Lean で証明してあること</b>(公理は propext・Classical.choice・Quot.sound のみ、<code>sorry</code> なし)
 <ul><li>SIR の部分言語(整数式・条件・枝・呼び)から機械語への<b>翻訳の模型</b>(<code>formal/lean/SirZT.lean</code> の <code>compileR</code>)が意味を保つこと。実引数が <code>!_</code> でない範囲の整数であることが前提です。</li>
