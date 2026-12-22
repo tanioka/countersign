@@ -390,6 +390,49 @@ def main():
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(gen(nest))
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=60)
     check("クローン: 生成した Sign は --strict でもエラーなし", "エラー" in r.stderr, False)
+    # --- リスト(1 番目から数える。範囲の外は何もしない・0) ---
+    LST = lambda t_, **k: dict({"t": t_, "l": "L"}, **k)
+    lp = {"vars": ["a", "b", "c", "d", "e", "f"], "lists": ["L"], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [
+        LST("lclear"), *[LST("ladd", e=N(v)) for v in (262, 330, 392)], LST("lins", e=N(9), k=N(2)), LST("ldel", k=N(4)), LST("lset", k=N(1), e=N(7)),
+        LST("ldel", k=N(9)), LST("lins", e=N(5), k=N(9)), LST("lset", k=N(0), e=N(1)),
+        SET("a", {"t": "llen", "l": "L"}), SET("b", {"t": "litem", "l": "L", "k": N(2)}), SET("c", {"t": "lfind", "l": "L", "e": N(330)}),
+        SET("d", {"t": "litem", "l": "L", "k": N(9)}), SET("e", {"t": "lfind", "l": "L", "e": N(4)}),
+        {"t": "if", "c": {"t": "lhas", "l": "L", "e": N(9)}, "then": [SET("f", N(1))], "else": [SET("f", N(2))]}]}]}
+    vals, err, con, src = play(lp)
+    check("リスト: 追加・入れる・削除・置き換え・長さ・番目・場所・入っている(範囲の外は何もしない)", (vals, err), ([3, 9, 3, 0, 0, 1], ""))
+    check("リスト: 置き場は名前 L1 の番地(先頭に長さ)。名前はコメントで示す", ("`リスト L`\nL1 : 0x300000" in src, "(ladd L1 262)" in src), (True, True))
+    big = {"vars": ["a"], "lists": ["L"], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "for", "v": "a", "n": N(600), "body": [LST("lins", e=V("a"), k=N(1))]}, SET("a", {"t": "llen", "l": "L"})]}]}
+    vals, err, con, src = play(big)
+    check("リスト: 511 個まで(それより後の追加は何もしない)。先頭に入れても深くならない", (vals, err), ([511], ""))
+    # --- 音(--sound=fake で、鳴らした内容を確かめる) ---
+    sp_ = {"vars": [], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "note", "f": "440", "ms": N(120)}, {"t": "svol", "e": N(30)}, {"t": "tone", "f": N(5), "ms": N(50)}, {"t": "sstop"}, {"t": "wav", "txt": "zz_no_such.wav"}]}]}
+    ssrc = gen(sp_); d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(ssrc)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=null:96x96", "--timer=virtual", "--frames=2", "--sound=fake"], capture_output=True, text=True, timeout=60, cwd=d)
+    check("音: 音符・高さ(20 Hz に丸める)・止める。無いファイルは鳴らさない(落ちない)", [l for l in r.stderr.split("\n") if l.startswith("[sound]")], ["[sound] tone 440Hz 120ms", "[sound] tone 20Hz 50ms", "[sound] stop"])
+    check("音: 音のブロックがあると、生成した Sign の頭に --sound の案内", ("--sound" in ssrc.split("gfx :")[0], "--sound" in gen(proj(["a"]))), (True, False))
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), path, "--display=null:96x96", "--timer=virtual", "--frames=2"], capture_output=True, text=True, timeout=60, cwd=d)
+    check("音: --sound を付けなくても、鳴らないだけでエラーなし", (r.returncode, "エラー" in r.stderr), (0, False))
+    # --- ペン(画面と別の層に描き、ぬりつぶしたすぐ後に重ねる) ---
+    PENB = 0x480000
+    pen_sp = [{"name": "p", "w": 2, "h": 2, "costumes": [["bb", "bb"]]}]
+    pp = {"vars": ["a"], "sprites": pen_sp, "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [
+        {"t": "spset", "s": "p", "x": N(10), "y": N(10)}, {"t": "pcolor", "s": "p", "c": {"t": "c", "v": "#ff0000"}}, {"t": "pdown", "s": "p"},
+        {"t": "spmove", "s": "p", "x": N(20), "y": N(0)}, {"t": "pup", "s": "p"}, {"t": "spset", "s": "p", "x": N(50), "y": N(50)}, {"t": "pstamp", "s": "p"},
+        {"t": "spset", "s": "p", "x": N(70), "y": N(70)}, {"t": "psize", "s": "p", "e": N(3)}, {"t": "pdown", "s": "p"}, {"t": "spmove", "s": "p", "x": N(0), "y": N(10)}]},
+        {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": [{"t": "clear", "c": {"t": "c", "v": "#000000"}}]}]}
+    vals, err, con, src = play(pp)
+    pix = lambda x, y: (lambda v: -1 if v == 0xFFFFFFFF else v)(si.MEMORY.get(PENB + 4 * (y * 96 + x)))      # 透明は -1(4 バイトの語に入れると 0xFFFFFFFF)
+    check("ペン: 下ろして動かすと中心どうしを線で結ぶ。上げて動かすと引かない。スタンプは今の見た目を写す。太さ 3", (pix(11, 11), pix(31, 11), pix(32, 11), pix(40, 30), pix(50, 50), pix(51, 51), pix(70, 76), pix(72, 76), err),
+          (0xFF0000, 0xFF0000, -1, -1, 0xFFFFFF, 0xFFFFFF, 0xFF0000, 0xFF0000, ""))
+    check("ペン: 画面をぬりつぶしたすぐ後にペンの層を重ねる(毎こま、画面に残る)", (con.display.pix[11 * 96 + 20], con.display.pix[0]), (0xFF0000, 0))
+    vals, err, con, src = play({**pp, "scripts": pp["scripts"][:1] + [{"id": 2, "x": 0, "y": 100, "hat": "tick", "body": [{"t": "pclear"}]}]})
+    check("ペン: ぜんぶ消す", (pix(11, 11), pix(50, 50), err), (-1, -1, ""))
+    vals, err, con, src = play({"vars": [], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "pdown", "s": ""}, {"t": "pclear"}]}]})
+    check("ペン: スプライトが無ければ何もしない(エラーなし)", err, "")
+    for nm, pj_ in [("リスト", lp), ("ペン", pp), ("音", sp_)]:
+        d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(gen(pj_))
+        r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
+        check(f"{nm}: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
     # --- 厳格モード ---
     srcs = [gen(proj(["a"], init=[SET("a", N(1))], tick=[{"t": "if", "c": CMP("<", V("a"), N(5)), "then": [{"t": "change", "v": "a", "e": N(1)}], "else": []},
                                                         {"t": "for", "v": "a", "n": N(3), "body": []}])),
@@ -534,6 +577,12 @@ def ui():
             check("画面: 帽子のゴーストが壁を越えて棚の上まで来る", gb is not None and gb["x"] < pb["x"] + pb["width"] - 20, True)
             pg.mouse.up(); pg.wait_for_timeout(250)
             check("画面: 帽子を棚まで持っていくと消える", pg.locator("#wsin .blk.hat").count(), nh - 1)
+            # 音・ペン・リスト: 棚に節とブロックがある。リストをつくると選びに出る
+            heads = pg.locator("#palette h3").all_inner_texts()
+            check("画面: 棚に「音」「ペン」「リスト」の節がある", all(h in heads for h in ["音", "ペン", "リスト"]), True)
+            check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (5, 6, 9))
+            pg.fill("#listName", "てすと"); pg.click("#listMake"); pg.wait_for_timeout(200)
+            check("画面: リストをつくると、リストのブロックの選びに出る", "てすと" in pg.locator("#palette .blk.list select").first.inner_text(), True)
             # 見本に戻す: エラーなく、変数・ブロックが見本どおりになる
             pg.click("#btnEx"); pg.wait_for_timeout(400)
             check("画面: 見本に戻すと変数が見本の5個になる", pg.locator("#palette .chip").count(), 5)
@@ -541,7 +590,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 5 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot"])
+            check("画面: 見本が 6 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -564,6 +613,10 @@ def ui():
                     vals2, err2, _, _ = play(pj, frames=300, script="")
                     check("見本 catch: 動かさなくても落ちない・エラーなし", err2, "")
                     check("見本 catch: 変数が px bx by 点", pj["vars"], ["px", "bx", "by", "点"])
+                if ex == "draw":
+                    check("見本 draw: 変数・リスト・絵", (pj["vars"], pj["lists"], [s["name"] for s in pj["sprites"]]), (["i"], ["メロディ"], ["ふで"]))
+                    v8, e8, _, _ = play(pj, frames=60, script="100:mm:10:10,150:md:1:10:10,300:mm:40:10,500:mu:1:40:10")
+                    check("見本 draw: ボタンを押して動かした所にペンの線が残る(青、太さ 2 で 2 行)。メロディは 0.4 秒ごとに次の音へ", ([y for y in range(5, 16) if si.MEMORY.get(0x480000 + 4 * (y * 96 + 25)) == 0x2155D4], v8[0], e8), ([9, 10], 3, ""))
                 if ex == "ghost":
                     vals3, err3, _, _ = play(pj, frames=20, script="100:md:1:30:30,200:md:1:31:31")
                     check("見本 ghost: クリックのたびに点が増える", vals3, [2])
