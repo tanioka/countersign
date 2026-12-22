@@ -185,6 +185,8 @@ jobs:
       - name: ld.lld・qemu・aarch64 の as と ld
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lld qemu-user binutils-aarch64-linux-gnu
       - name: ${{ matrix.t.name }}
+        env:
+          SIGN_REQUIRE_QEMU: "1"      # qemu を入れた上で走らせる試験は、qemu が無いまま「未実施」で通さない(test_sentinel.py)
         run: |
           # 1 本が落ちても残りを走らせ、落ちた試験をまとめて出す
           fail=""
