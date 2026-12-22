@@ -43,7 +43,7 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 #palette h3:first-child{margin-top:0}
 #ws{position:relative;min-height:560px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:18px 18px}
 #wsin{position:relative;min-width:900px;min-height:900px}
-.script{position:absolute;display:flex;flex-direction:column;align-items:flex-start}
+.script{position:absolute;width:max-content;display:flex;flex-direction:column;align-items:flex-start}
 .script.orphan{opacity:.55}
 .script .note{font-size:11px;color:var(--bad);margin:2px 0 0 2px}
 
@@ -118,6 +118,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
     <button class="btn" id="btnJson">作品を保存</button>
     <button class="btn" id="btnLoad">作品を開く</button>
     <select id="exSel" class="btn" aria-label="見本を選ぶ" title="見本を選ぶ(選ぶとその見本を開く)"></select>
+    <button class="btn" id="btnTidy" title="重なったスクリプトを、列ごとに縦に並べ直す">並べる</button>
     <button class="btn" id="btnEx">見本に戻す</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
@@ -1720,17 +1721,34 @@ $("#file").addEventListener("change", async e => {
 });
 const exSel = $("#exSel");
 EXAMPLES.forEach(([id, name]) => { const o = el("option", "", name); o.value = id; exSel.appendChild(o); });
-const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; P = normalizeProject(e[2]()); P.restart = newRestart(); render(); schedule(); setStatus(msg + "(" + e[1] + ")"); };
+// 並べる: 描いたスクリプトの大きさを測り、重ならないように置き直す。左にあるものから列に分け(左端の差が 150 より小さければ同じ列)、
+// 列の中は上から順に縦に積み、次の列は前の列のいちばん広いスクリプトの右に置く。字の形や大きさは計算機ごとに違うので、決めた座標ではなく測って置く
+function tidy() {
+  const boxes = [...wsin.querySelectorAll(":scope > .script")].map(b => ({b, sc: b._script, w: b.offsetWidth, h: b.offsetHeight}));
+  boxes.sort((a, c) => a.sc.x - c.sc.x || a.sc.y - c.sc.y);
+  const cols = [];
+  for (const x of boxes) { const c = cols.find(c => Math.abs(c.x0 - x.sc.x) < 150); if (c) c.items.push(x); else cols.push({x0: x.sc.x, items: [x]}); }
+  let cx = 20;
+  for (const c of cols) {
+    c.items.sort((a, d) => a.sc.y - d.sc.y);
+    let y = 20, wmax = 0;
+    for (const x of c.items) { x.sc.x = cx; x.sc.y = y; x.b.style.left = cx + "px"; x.b.style.top = y + "px"; y += x.h + 24; wmax = Math.max(wmax, x.w); }
+    cx += wmax + 30;
+  }
+}
+const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; P = normalizeProject(e[2]()); P.restart = newRestart(); render(); tidy(); schedule(); setStatus(msg + "(" + e[1] + ")"); };
 $("#btnEx").addEventListener("click", () => loadExample("見本に戻しました"));
 exSel.addEventListener("change", () => loadExample("見本を開きました"));
+$("#btnTidy").addEventListener("click", () => { tidy(); schedule(); setStatus("スクリプトを並べ直しました"); });
 
 (async function init() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("sign_scratch_project") || "null"); } catch (e) {}
-  P = saved && Array.isArray(saved.scripts) && Array.isArray(saved.vars) ? saved : exampleClean();
+  const fresh = !(saved && Array.isArray(saved.scripts) && Array.isArray(saved.vars));
+  P = fresh ? exampleClean() : saved;
   normalizeProject(P);
   try { if (localStorage.getItem("sign_scratch_auto")) $("#auto").checked = true; } catch (e) {}
-  render(); regen();
+  render(); if (fresh) tidy(); regen();
   try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }
   $("#btnPrev").disabled = !server; $("#autolbl").hidden = !server;
   if (!server) { $("#cmdline").textContent = "(sign_editor.py を起動して開くと、ゲーム機へ自動で反映できます。いまは「.sn を保存」で書き出せます)"; }
