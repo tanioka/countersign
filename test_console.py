@@ -246,7 +246,7 @@ open(p_, "w", encoding="utf-8").write("`std.sn`@~\nA : B + 1\nB : 2\npick : k ?\
 r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), p_, "--display=null", "--frames=1"], capture_output=True, text=True, timeout=60)
 check("定義の順番に依らない", (r.returncode, r.stdout, r.stderr), (0, "3\n5\n", ""))
 # --- 見本は全部、ゲーム機でエラーも警告も無く動く ---
-import glob, re
+import glob, re, shutil
 for f in sorted(glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "sign_projects", "*.sn"))):
     if not re.search(r"(?m)^(tick|on_key|on_timer) *:", open(f, encoding="utf-8").read()): continue
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign_console.py"), f, "--display=null", "--gpio=fake:quiet", "--frames=5"], capture_output=True, text=True, timeout=120)
@@ -258,6 +258,43 @@ code = ("import sys, runpy; sys.modules['tkinter'] = None; sys.argv = ['sign_con
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60)
 e = r.stderr.decode()
 check("窓を開けない: 理由を知らせて終わる(トレースバックなし・終了コード 0)", (r.returncode, "Traceback" in e, "エラー: 窓を開けません" in e), (0, False, True))
+
+# --- 窓は専用のスレッドで動く: 窓のスレッドが 1 秒止まっても(Windows で窓をつかんで動かしている間の代役)、プログラムは進み続ける ---
+# tkinter の入った Python と xvfb-run(画面の代役)があるときだけ。無ければ飛ばす
+STALL = r"""
+import sys, time, os, io
+sys.path.insert(0, %r)
+import sign_gfx, sign_console as sc, sign_interp as si
+stall = {}
+orig = sign_gfx.Display.take_focus
+def tf(self, root):
+    orig(self, root)
+    def block(): stall["t0"] = time.monotonic(); time.sleep(1.0); stall["t1"] = time.monotonic()
+    root.after(300, block)
+sign_gfx.Display.take_focus = tf
+d = os.path.join(%r, "stall.sn")
+open(d, "w").write("gfx : 4x9100000\nn : 0x200000\ninit : x ? (n # 0)\ntick : x ?\n\tn # ((@n) + 1)\n\t(gfx + 0x14) # 3\n\t0\n")
+out = io.StringIO()
+def go():
+    disp, timer, inp = sc.setup("window:2:32x32", False, "")
+    con = sc.Console(d, 60, False, out); con.display, con.timer = disp, timer
+    t0 = time.monotonic(); marks = []
+    while time.monotonic() - t0 < 2.0:
+        con.frame(); marks.append((time.monotonic(), si.MEMORY.get(0x200000))); timer.write(4, 16)
+    con.close()
+    a, b = stall["t0"], stall["t1"]
+    during = [n for t, n in marks if a + 0.1 < t < b - 0.1]
+    print("STALL", during[-1] - during[0] if during else 0, "OPEN", disp.win is None)
+si.run_with_big_stack(go)
+""" % (HERE, tempfile.mkdtemp())
+pys = [p for p in [sys.executable, "python3.12", "python3.13", "python3.11", "python3"] if shutil.which(p) and subprocess.run([p, "-c", "import tkinter"], capture_output=True).returncode == 0]
+if pys and shutil.which("xvfb-run"):
+    r = subprocess.run(["xvfb-run", "-a", pys[0], "-c", STALL], capture_output=True, text=True, timeout=120)
+    m = re.search(r"STALL (\d+) OPEN (\w+)", r.stdout)
+    check("窓のスレッドが 1 秒止まっても、プログラムのこまは進む(0.8 秒で 30 こまより多い)・終わると窓のスレッドを片付ける",
+          (bool(m) and int(m.group(1)) > 30, m and m.group(2), "Traceback" in r.stderr), (True, "True", False))
+else:
+    print("飛ばす  窓のスレッドの試験(tkinter の入った Python か xvfb-run が無い)")
 
 si.run_with_big_stack(lambda: (main(), DONE.append(1)))
 if not DONE: bad += 1; print("NG  途中で落ちた")          # 別のスレッドの例外は、ここへ伝わらない

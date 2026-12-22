@@ -712,7 +712,12 @@ def snd_real(src, **kw):
     return cpu, k, sp0, d
 a = snd_interp(SSRC); cpu, k, sp0, d = snd_real(SSRC)
 check("snd: PLAY(正常・見つからない・RIFF でない・ディレクトリ・外・絶対)・TONE の範囲・STOP・BUSY・RET が処理系と一致", a, cpu.out.decode("utf-8", "replace"))
-check("snd: 成功した 4 回の開始で fork 4 回。前の音は SIGTERM を送って待つ(STOP も同じ)", (k.forks, [kk[1] for kk in k.kills]), (4, [15, 15, 15, 15]))
+check("snd: 成功した 4 回の開始で fork 4 回。前の音は止めずに重ね、STOP で鳴っている子すべてに SIGTERM を送る(long・short・440 Hz、のちの 20 Hz)",
+      (k.forks, k.kills), (4, [(4321, 15), (4322, 15), (4323, 15), (4324, 15)]))
+# 重ねられるのは 8 つ: 9 つ目は、いちばん古い子(4321)を止めてから起こす。BUSY はどれか 1 つでも動いていれば 1
+cpu7, k7, _, _ = snd_real(chain(SHEAD, sum([tone(440, 1000, 100) for _ in range(9)], []) + ["(go 3)", "(bz 0)"]))
+check("snd: 9 回鳴らすと fork 9 回、9 回目の前に 4321 だけを止めてその枠を使い、STOP で残りの 8 つ(枠の順: 4329・4322〜4328)を止める。BUSY は 1 が 9 回のあと 0",
+      (k7.forks, k7.kills, cpu7.out.decode().split()[:19]), (9, [(4321, 15), (4329, 15)] + [(p, 15) for p in range(4322, 4329)], ["0", "1"] * 9 + ["0"]))
 # aplay が無い → -19、BUSY は 0
 cpu2, k2, _, _ = snd_real(chain(SHEAD + pk_defs, SSTM[:len(pk_calls)] + play("long.wav") + tone(440, 100, 100)), aplay=False)
 check("snd: aplay が無ければ PLAY・TONE は -19", cpu2.out.decode().split(), ["-19", "0", "-19", "0"] if False else cpu2.out.decode().split())

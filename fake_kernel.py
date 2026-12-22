@@ -228,7 +228,8 @@ class Kernel:
         if n == 220:                                                   # clone(fork)
             self.forks = getattr(self, "forks", 0) + 1
             if getattr(self, "child", False): return 0
-            self.snd_running = True; return 4321
+            pid = 4320 + self.forks                                     # 子ごとに別の pid(1 つ目は 4321)。音の装置は子を重ねて持つ
+            self.snd_pids = getattr(self, "snd_pids", set()) | {pid}; return pid
         if n == 167: self.prctls = getattr(self, "prctls", []) + [(x(0), x(1))]; return 0
         if n == 24:                                                    # dup3(old, new, 0): old の中身を標準入力として記録
             f = self.fds.get(x(0)); self.dups = getattr(self, "dups", []) + [(x(0), x(1))]
@@ -241,10 +242,11 @@ class Kernel:
             self.execs = getattr(self, "execs", []) + [(path, argv, x(2))]; raise ExecDone()
         if n == 260:                                                   # wait4(pid, status, options, rusage)
             self.waits = getattr(self, "waits", []) + [(x(0), x(2))]
-            if getattr(self, "exit_on_poll", False) and x(2) & 1: self.snd_running = False
-            if getattr(self, "snd_running", False) and x(2) & 1: return 0
-            self.snd_running = False; return x(0)
-        if n == 129: self.kills = getattr(self, "kills", []) + [(x(0), x(1))]; self.snd_running = False; return 0
+            pids = getattr(self, "snd_pids", set())
+            if getattr(self, "exit_on_poll", False) and x(2) & 1: pids.discard(x(0))     # 聞かれたら終わっていることにする
+            if x(0) in pids and x(2) & 1: return 0                       # WNOHANG で、まだ動いている
+            pids.discard(x(0)); return x(0)
+        if n == 129: self.kills = getattr(self, "kills", []) + [(x(0), x(1))]; getattr(self, "snd_pids", set()).discard(x(0)); return 0
         return -38
 
     # ---- ソケット(実際のループバックの socket を使う。実機の Linux のモデル)----

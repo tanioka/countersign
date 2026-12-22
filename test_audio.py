@@ -115,7 +115,16 @@ if os.name == "posix":
         time.sleep(0.2)
         check("Linux: コマンドが動いている間は BUSY=1、STOP で止まって 0", (d.read(A.BUSY), go(d, 3), d.read(A.BUSY)), (1, 0, 0))
         d.release()
-        check("Linux: release でコマンドを止める", cb.proc, None)
+        check("Linux: release でコマンドを止める", cb.voices, [])
+        # 重ねて鳴らす: 前の音を止めずに、もう 1 つコマンドを起こす。9 つ目でいちばん古い音を止める(8 つまで)
+        d = dev(cb); go(d, 2); go(d, 2); time.sleep(0.2)
+        check("Linux: 鳴っている間に次の音を鳴らすと、前の音は止めずに重ねる(コマンドが 2 つ動く)", [v[0].poll() for v in cb.voices], [None, None])
+        for _ in range(7): go(d, 2)
+        time.sleep(0.2)
+        check("Linux: 重ねられるのは 8 つまで(9 つ目でいちばん古い音を止める)", (len(cb.voices), all(v[0].poll() is None for v in cb.voices)), (8, True))
+        tmps = [v[1] for v in cb.voices]
+        check("Linux: STOP で全部止まり、一時ファイルも消える", (go(d, 3), d.read(A.BUSY), cb.voices, any(os.path.exists(x) for x in tmps)), (0, 0, [], False))
+        d.release()
         del os.environ["FAKE_SLEEP"]
         os.environ["PATH"] = os.path.join(bindir, "nonexistent")
         try: A.make_backend("command"); ok = False
@@ -130,6 +139,7 @@ if os.name == "posix":
 class FakeChannel:
     def __init__(self, owner): self.owner = owner
     def get_busy(self): return self.owner.playing
+    def play(self, snd): snd.play(); return self
 class FakeSnd:
     def __init__(self, path=None, file=None):
         self.src = path if path is not None else "<%d バイト>" % len(file.read())
@@ -146,6 +156,12 @@ class FakeMixer:
     def stop(): FakeMixer.playing = False
     @staticmethod
     def quit(): FakeMixer.quit_called = True
+    @staticmethod
+    def set_num_channels(n): FakeMixer.channels = n
+    @staticmethod
+    def find_channel(force=False): return FakeChannel(FakeMixer)
+    @staticmethod
+    def get_busy(): return FakeMixer.playing
 class FakePygame: mixer = FakeMixer
 sys.modules["pygame"] = FakePygame
 pb = A.make_backend("pygame"); d = dev(pb); put(d, "chime.wav")
@@ -154,6 +170,7 @@ check("pygame: TONE はメモリの WAV を渡す", (go(d, 2), FakeMixer.made[-1
 FakeMixer.playing = False
 check("pygame: 鳴り終わると BUSY=0(正確に聞ける)", d.read(A.BUSY), 0)
 go(d, 2); check("pygame: STOP", (go(d, 3), d.read(A.BUSY)), (0, 0))
+check("pygame: 通り道は 8 つ(重ねて鳴らせる数)", FakeMixer.channels, 8)
 d.release(); check("pygame: release で mixer を閉じる", FakeMixer.quit_called, True)
 check("pygame: 標準出力のあいさつ文を消す設定", os.environ.get("PYGAME_HIDE_SUPPORT_PROMPT"), "1")
 sys.modules["pygame"] = None
@@ -183,8 +200,9 @@ sys.modules["simpleaudio"] = FakeSA
 sb = A.make_backend("simpleaudio"); d = dev(sb); put(d, "chime.wav")
 ci = A.wav_info(path=os.path.join(ROOT, "chime.wav"))
 check("simpleaudio: PLAY は WAV の中身をそのまま play_buffer へ(wave モジュールを通さない)・TONE はメモリの WAV", (go(d, 1), go(d, 2), [x[0] for x in FakeSA.plays]), (0, 0, ["<%d %d ch %d バイト %d Hz>" % (ci[4], ci[1], ci[3] // 8, ci[2]), "<9600 フレーム>"]))
-check("simpleaudio: 新しい音を始めると前の音は止まる", (FakeSA.plays[0][1].stopped, d.read(A.BUSY)), (True, 1))
-FakeSA.plays[1][1].on = False; check("simpleaudio: 鳴り終わると BUSY=0", d.read(A.BUSY), 0)
+check("simpleaudio: 新しい音を始めても前の音は止めない(重ねる)", (FakeSA.plays[0][1].stopped, d.read(A.BUSY)), (False, 1))
+FakeSA.plays[1][1].on = False; check("simpleaudio: まだ 1 つ鳴っていれば BUSY=1", d.read(A.BUSY), 1)
+FakeSA.plays[0][1].on = False; check("simpleaudio: 全部鳴り終わると BUSY=0", d.read(A.BUSY), 0)
 go(d, 1); check("simpleaudio: STOP", (go(d, 3), FakeSA.plays[-1][1].stopped, d.read(A.BUSY)), (0, True, 0))
 sys.modules["simpleaudio"] = None
 
@@ -241,5 +259,42 @@ _w = _sh.which; _sh.which = lambda c: "/usr/bin/" + c
 try:
     check("aplay: --sound=aplay は aplay -q、aplay:hw:1,0 は -D hw:1,0 を付ける", (A.make_backend("aplay").cmd, A.make_backend("aplay:hw:1,0").cmd), (["aplay", "-q"], ["aplay", "-q", "-D", "hw:1,0"]))
 finally: _sh.which = _w
+
+# --- Windows の waveOut の代役(winmm の関数を Python で真似る。ctypes の構造体・byref はそのまま使う) ---
+class FakeFn:
+    def __init__(self, f): self.f = f
+    def __call__(self, *a): return self.f(*a)
+class FakeWinmm:
+    def __init__(self):
+        self.n, self.open, self.log, self.reject = 0, {}, [], False
+        self.waveOutGetNumDevs = FakeFn(lambda: 1)
+        self.waveOutOpen = FakeFn(self.o); self.waveOutPrepareHeader = FakeFn(lambda h, r, s: 0)
+        self.waveOutWrite = FakeFn(self.w); self.waveOutUnprepareHeader = FakeFn(lambda h, r, s: 0)
+        self.waveOutReset = FakeFn(self.r); self.waveOutClose = FakeFn(self.c)
+    def o(self, ph, dev, fmt, cb, inst, flags):
+        if self.reject: return 32                                    # WAVERR_BADFORMAT
+        self.n += 1; ph._obj.value = self.n
+        tag, ch, rate, _, _, bits = struct.unpack("<HHIIHH", fmt.raw[:16]); self.open[self.n] = None
+        self.log.append(("open", self.n, tag, ch, rate, bits, len(fmt.raw))); return 0
+    def w(self, h, r, s): self.open[h.value] = r._obj; self.log.append(("write", h.value, r._obj.dwBufferLength)); return 0
+    def r(self, h): self.log.append(("reset", h.value)); self.open[h.value].dwFlags |= 1; return 0
+    def c(self, h): self.log.append(("close", h.value)); del self.open[h.value]; return 0
+    def done(self, i): self.open[i].dwFlags |= 1                    # その音が鳴り終わったことにする
+mm = FakeWinmm(); wo = A.WaveOutBackend(mm=mm); d = dev(wo); d.write(A.MS, 100)
+go(d, 2); go(d, 2)
+check("waveOut: TONE は音ごとに出口を開いて渡す(前の音を止めずに重ねる)", [x for x in mm.log if x[0] != "close"],
+      [("open", 1, 1, 1, 48000, 16, 18), ("write", 1, 9600), ("open", 2, 1, 1, 48000, 16, 18), ("write", 2, 9600)])
+check("waveOut: どれかが鳴っていれば BUSY=1", d.read(A.BUSY), 1)
+mm.done(1); check("waveOut: 鳴り終わった出口は閉じ、残りが鳴っていれば BUSY=1", (d.read(A.BUSY), ("close", 1) in mm.log, len(wo.voices)), (1, True, 1))
+mm.done(2); check("waveOut: 全部鳴り終われば BUSY=0", (d.read(A.BUSY), mm.open), (0, {}))
+for _ in range(9): go(d, 2)
+check("waveOut: 9 つ目でいちばん古い音を止める(8 つまで)", (len(wo.voices), ("reset", 3) in mm.log), (8, True))
+check("waveOut: STOP で全部止めて閉じる", (go(d, 3), d.read(A.BUSY), mm.open), (0, 0, {}))
+d = dev(wo, root=hd); put(d, "h24.wav"); go(d, 1)
+check("waveOut: 24 ビット・96 kHz・EXTENSIBLE の WAV は fmt をそのまま渡す(変換しない)", [x for x in mm.log if x[0] == "open"][-1][2:], (0xFFFE, 2, 96000, 24, 40))
+mm.reject = True; put(d, "f32.wav")
+check("waveOut: 出口がその形を受け付けなければ 5", go(d, 1), -5)
+check("waveOut: Windows でなければ使えない(auto は次へ)", (lambda: (A.WaveOutBackend(), False))() if hasattr(__import__("ctypes"), "WinDLL") else True, True)
+check("fake: 重ねて鳴らす。BUSY はいちばん遅く終わる音まで 1", (lambda fb: (fb.play_bytes(A.tone_wav(440, 2000, 100)), fb.play_bytes(A.tone_wav(440, 10, 100)), fb.busy())[2])(A.FakeBackend(quiet=True)), True)
 
 print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)

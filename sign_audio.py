@@ -8,9 +8,10 @@
     base + 0x0C  MS     RW  音の長さ(ミリ秒、1〜10000。既定 200)
     base + 0x10  VOL    RW  音量 0〜100(既定 100)。TONE に効く(WAV ファイルは元の音量のまま)
     base + 0x14  GO     W   1 PLAY: PATH・PLEN の WAV ファイルを鳴らす。2 TONE: FREQ・MS・VOL・TIMBRE の音を作って鳴らす。3 STOP: 止める
-                            鳴らし始めたらすぐ戻る(鳴り終わるのを待たない)。鳴っている途中で新しい音を始めると、前の音は止まって新しい音になる
+                            鳴らし始めたらすぐ戻る(鳴り終わるのを待たない)。鳴っている途中で新しい音を始めると、前の音に重ねて鳴らす(混ぜる)。
+                            重ねられるのは MAXV(8)個まで。それより多いと、いちばん古い音を止めてから鳴らす。STOP は鳴っている音をすべて止める
     base + 0x18  RET    R   結果。0 なら成功、負なら -エラー番号
-    base + 0x1C  BUSY   R   いま鳴っていれば 1、そうでなければ 0
+    base + 0x1C  BUSY   R   どれか 1 つでも鳴っていれば 1、そうでなければ 0
     base + 0x20  TIMBRE RW  TONE の音色(既定 0)。0 正弦波 1 三角波 2 矩形波 3 のこぎり波 4 ピアノ 5 オルガン 6 オルゴール 7 フルート。範囲の外で TONE を鳴らすと 22
 
   TONE の音: 48000 Hz・16 ビット・モノラル。倍音を足した表を引き、24000 Hz を超える倍音は除く(高い音でもにごらない)。音量の形は音色ごと(下の TIMBRES)。
@@ -22,11 +23,13 @@
   WAV の確認は先頭の RIFF/WAVE の印だけ(中身の形式が再生側に合わない場合は、再生側の失敗として 5)。ファイルは 1 GiB まで。
 
 バックエンド(--sound=名前。省くと auto):
-    auto     winsound(Windows)→ 再生コマンド(Linux: paplay → pw-play → aplay → ffplay → play(sox)、macOS: afplay)→ pygame → simpleaudio の順で、最初に使えるもの。どれも無ければ fake
-    winsound Windows の標準(追加の導入は要らない)
+    auto     waveout(Windows)→ winsound(Windows)→ 再生コマンド(Linux: paplay → pw-play → aplay → ffplay → play(sox)、macOS: afplay)→ pygame → simpleaudio の順で、最初に使えるもの。どれも無ければ fake
+    waveout  Windows の waveOut(winmm.dll を ctypes で呼ぶ。追加の導入は要らない)。音ごとに出口を開くので重ねて鳴らせ、24 ビット・96 kHz・EXTENSIBLE・浮動小数点の WAV もそのまま渡す。
+             鳴らすのは Windows の音の仕組みなので、窓のタイトルバーをつかんで動かしている間も、鳴り始めた音は止まらない
+    winsound Windows の標準(追加の導入は要らない)。重ねて鳴らせない(新しい音で前の音が止まる)。waveout が使えないときの予備
     pygame   pygame.mixer(pip install pygame)。Windows・Linux・macOS どれでも。「鳴っているか」を正確に聞ける。標準出力に出るあいさつ文は消してある
     simpleaudio  simpleaudio(pip install simpleaudio)。こちらも「鳴っているか」を聞ける(新しい Python 向けの配布が無いことがある。その場合は pygame を使う)
-    command  Linux/macOS の再生用コマンド(上の順で探す)
+    command  Linux/macOS の再生用コマンド(上の順で探す)。音ごとにコマンドを起こすので、重ねて鳴らせる(混ぜるのは PulseAudio・PipeWire・macOS)
     aplay    ALSA の aplay で鳴らす(paplay などを飛ばす。SSH でつないだときにも向く)。aplay:デバイス で -D に渡す(例 aplay:hw:1,0、aplay:plughw:0,0)
     fake     鳴らさない(試験・音の無い環境用)。鳴らした内容を標準エラーに「[sound] play chime.wav」「[sound] tone 440Hz 200ms」と出す。fake:quiet なら出さない
 """
@@ -37,6 +40,7 @@ SOUND_BASE = 0x9800000
 PATH, PLEN, FREQ, MS, VOL, GO, RET, BUSY, TIMBRE = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20
 PLAY, TONE, STOP = 1, 2, 3
 ENOENT, EIO, EACCES, ENODEV, EINVAL = 2, 5, 13, 19, 22
+MAXV = 8                                                # 重ねて鳴らせる音の数
 MAXPATH, MAXWAV, RATE = 1024, 1 << 30, 48000
 
 
@@ -147,6 +151,22 @@ def wav_info(data=None, path=None):
     return None
 
 
+def wav_parts(data):
+    """WAV のバイト列から (fmt の中身そのまま, 音のデータ)。waveOut に渡す形。読めなければ None"""
+    try:
+        if data[:4] != b"RIFF" or data[8:12] != b"WAVE": return None
+        p, fmt = 12, None
+        while p + 8 <= len(data):
+            cid, size = data[p:p + 4], struct.unpack("<I", data[p + 4:p + 8])[0]
+            if cid == b"fmt ": fmt = data[p + 8:p + 8 + size]
+            elif cid == b"data" and fmt is not None:
+                end = len(data) if size in (0, 0xFFFFFFFF) else min(len(data), p + 8 + size)
+                return fmt, data[p + 8:end]
+            p += 8 + size + (size & 1)
+    except Exception: pass
+    return None
+
+
 def wav_seconds(data=None, path=None):
     i = wav_info(data, path)
     if not i or not i[1] or not i[2] or not i[3]: return None
@@ -159,11 +179,71 @@ class FakeBackend:
     def say(self, text):
         self.log.append(text)
         if not self.quiet: print("[sound] " + text, file=sys.stderr)
-    def play_file(self, path, secs=None): self.say("play " + os.path.basename(path)); self.end = time.monotonic() + (secs or 0)
-    def play_bytes(self, data, desc="tone"): self.say(desc); self.end = time.monotonic() + (wav_seconds(data) or 0)
+    def play_file(self, path, secs=None): self.say("play " + os.path.basename(path)); self.end = max(self.end, time.monotonic() + (secs or 0))     # 重ねて鳴らす: いちばん遅く終わる音まで鳴っている
+    def play_bytes(self, data, desc="tone"): self.say(desc); self.end = max(self.end, time.monotonic() + (wav_seconds(data) or 0))
     def stop(self): self.say("stop"); self.end = 0.0
     def busy(self): return time.monotonic() < self.end
     def close(self): self.end = 0.0
+
+
+class WaveOutBackend:
+    """Windows の waveOut。音ごとに出口を 1 つ開き(Windows が混ぜる)、データを渡したらすぐ戻る。鳴り終わりは WAVEHDR の WHDR_DONE で知る。"""
+    name = "waveout"
+    WAVE_MAPPER, WHDR_DONE = 0xFFFFFFFF, 1
+    def __init__(self, mm=None):
+        import ctypes
+        if mm is None:
+            if not hasattr(ctypes, "WinDLL"): raise ImportError("Windows ではない")
+            try: mm = ctypes.WinDLL("winmm")
+            except OSError as e: raise ImportError(f"winmm.dll を開けない: {e}")
+        if mm.waveOutGetNumDevs() == 0: raise ImportError("音の出口(waveOut)が無い")
+        from ctypes import c_void_p, c_uint32, c_size_t, c_uint, POINTER, Structure
+        class WAVEHDR(Structure):
+            _fields_ = [("lpData", c_void_p), ("dwBufferLength", c_uint32), ("dwBytesRecorded", c_uint32), ("dwUser", c_size_t),
+                        ("dwFlags", c_uint32), ("dwLoops", c_uint32), ("lpNext", c_void_p), ("reserved", c_size_t)]
+        mm.waveOutOpen.argtypes = [POINTER(c_void_p), c_uint, c_void_p, c_size_t, c_size_t, c_uint32]
+        for f in ("waveOutPrepareHeader", "waveOutWrite", "waveOutUnprepareHeader"):
+            getattr(mm, f).argtypes = [c_void_p, POINTER(WAVEHDR), c_uint]
+        mm.waveOutReset.argtypes = [c_void_p]; mm.waveOutClose.argtypes = [c_void_p]
+        for f in ("waveOutOpen", "waveOutPrepareHeader", "waveOutWrite", "waveOutUnprepareHeader", "waveOutReset", "waveOutClose"):
+            getattr(mm, f).restype = c_uint
+        self.ct, self.mm, self.HDR, self.voices = ctypes, mm, WAVEHDR, []
+    def start(self, data):
+        parts = wav_parts(data)
+        if parts is None: raise OSError(EINVAL, "WAV でない")
+        fmt, pcm = parts
+        if len(fmt) < 16: raise OSError(EINVAL, "WAV の fmt が短い")
+        if len(fmt) < 18: fmt = fmt + b"\0\0"                         # WAVEFORMATEX の cbSize(PCM の fmt は 16 バイトで終わる)
+        self.reap()
+        while len(self.voices) >= MAXV: self.finish(self.voices.pop(0))   # 多すぎるときは、いちばん古い音を止める
+        ct = self.ct
+        fbuf, dbuf = ct.create_string_buffer(fmt, len(fmt)), ct.create_string_buffer(pcm, len(pcm) or 1)
+        h = ct.c_void_p()
+        if self.mm.waveOutOpen(ct.byref(h), self.WAVE_MAPPER, fbuf, 0, 0, 0) != 0:
+            raise OSError(EIO, "waveOut がこの WAV の形を受け付けない")
+        hdr = self.HDR(lpData=ct.addressof(dbuf), dwBufferLength=len(pcm))
+        if self.mm.waveOutPrepareHeader(h, ct.byref(hdr), ct.sizeof(hdr)) != 0 or self.mm.waveOutWrite(h, ct.byref(hdr), ct.sizeof(hdr)) != 0:
+            self.mm.waveOutUnprepareHeader(h, ct.byref(hdr), ct.sizeof(hdr)); self.mm.waveOutClose(h)
+            raise OSError(EIO, "waveOut に渡せない")
+        self.voices.append((h, hdr, dbuf, fbuf))                          # 鳴り終わるまで、データの置き場を手放さない
+    def finish(self, v):
+        h, hdr = v[0], v[1]
+        if not hdr.dwFlags & self.WHDR_DONE: self.mm.waveOutReset(h)
+        self.mm.waveOutUnprepareHeader(h, self.ct.byref(hdr), self.ct.sizeof(hdr)); self.mm.waveOutClose(h)
+    def reap(self):                                                       # 鳴り終わった音の出口を閉じる
+        keep = []
+        for v in self.voices:
+            if v[1].dwFlags & self.WHDR_DONE: self.finish(v)
+            else: keep.append(v)
+        self.voices = keep
+    def play_file(self, path, secs=None):
+        with open(path, "rb") as f: self.start(f.read())
+    def play_bytes(self, data, desc="tone"): self.start(data)
+    def stop(self):
+        for v in self.voices: self.finish(v)
+        self.voices = []
+    def busy(self): self.reap(); return bool(self.voices)
+    def close(self): self.stop()
 
 
 class WinsoundBackend:
@@ -196,25 +276,36 @@ class CommandBackend:
         self.cmd = cmd if cmd is not None else next((c for c in self.CANDIDATES if shutil.which(c[0])), None)
         if self.cmd is None or not shutil.which(self.cmd[0]):
             raise ImportError("再生用のコマンド(%s)が見つからない" % ("・".join(c[0] for c in self.CANDIDATES) if cmd is None else cmd[0]))
-        self.proc, self.tmp = None, None
-    def launch(self, path):                              # (呼ぶ前に stop() しておく)
-        self.proc = subprocess.Popen(self.cmd + [path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    def play_file(self, path, secs=None): self.stop(); self.launch(path)
-    def play_bytes(self, data, desc="tone"):
-        self.stop()
-        fd, self.tmp = tempfile.mkstemp(suffix=".wav"); os.write(fd, data); os.close(fd)
-        self.launch(self.tmp)
-    def stop(self):
-        if self.proc is not None and self.proc.poll() is None:
-            self.proc.terminate()
-            try: self.proc.wait(1)
-            except Exception: self.proc.kill()
-        self.proc = None
-        if self.tmp:
-            try: os.unlink(self.tmp)
+        self.voices = []                                 # 鳴っている音: (コマンドの子, 一時ファイル)
+    def launch(self, path, tmp=None):
+        self.reap()
+        while len(self.voices) >= MAXV: self.kill(self.voices.pop(0))      # 多すぎるときは、いちばん古い音を止める
+        p = subprocess.Popen(self.cmd + [path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.voices.append((p, tmp))
+    @staticmethod
+    def kill(v):
+        p, tmp = v
+        if p.poll() is None:
+            p.terminate()
+            try: p.wait(1)
+            except Exception: p.kill()
+        if tmp:
+            try: os.unlink(tmp)
             except OSError: pass
-            self.tmp = None
-    def busy(self): return self.proc is not None and self.proc.poll() is None
+    def reap(self):                                       # 鳴り終わったコマンドと一時ファイルを片付ける
+        keep = []
+        for v in self.voices:
+            if v[0].poll() is None: keep.append(v)
+            else: self.kill(v)
+        self.voices = keep
+    def play_file(self, path, secs=None): self.launch(path)
+    def play_bytes(self, data, desc="tone"):
+        fd, tmp = tempfile.mkstemp(suffix=".wav"); os.write(fd, data); os.close(fd)
+        self.launch(tmp, tmp)
+    def stop(self):
+        for v in self.voices: self.kill(v)
+        self.voices = []
+    def busy(self): self.reap(); return bool(self.voices)
     def close(self): self.stop()
 
 
@@ -223,12 +314,14 @@ class PygameBackend:
     def __init__(self):
         os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")        # import 時の「Hello from the pygame community」を標準出力に出さない
         import pygame
-        self.pg, self.ch, self.snd = pygame, None, None
+        self.pg = pygame
         if not pygame.mixer.get_init(): pygame.mixer.init(frequency=RATE)       # TONE と同じ 48000 Hz(WAV ファイルは pygame が変換する)
-    def play_file(self, path, secs=None): self.snd = self.pg.mixer.Sound(path); self.pg.mixer.stop(); self.ch = self.snd.play()
-    def play_bytes(self, data, desc="tone"): self.snd = self.pg.mixer.Sound(file=io.BytesIO(data)); self.pg.mixer.stop(); self.ch = self.snd.play()
-    def stop(self): self.pg.mixer.stop(); self.ch = None
-    def busy(self): return bool(self.ch is not None and self.ch.get_busy())
+        pygame.mixer.set_num_channels(MAXV)                                     # 重ねて鳴らせる数
+    def start(self, snd): self.pg.mixer.find_channel(True).play(snd)           # 空いた通り道。無ければいちばん古い音を止めて使う
+    def play_file(self, path, secs=None): self.start(self.pg.mixer.Sound(path))
+    def play_bytes(self, data, desc="tone"): self.start(self.pg.mixer.Sound(file=io.BytesIO(data)))
+    def stop(self): self.pg.mixer.stop()
+    def busy(self): return bool(self.pg.mixer.get_busy())
     def close(self):
         try: self.pg.mixer.stop(); self.pg.mixer.quit()
         except Exception: pass
@@ -238,38 +331,42 @@ class SimpleaudioBackend:
     name = "simpleaudio"
     def __init__(self):
         import simpleaudio
-        self.sa, self.po = simpleaudio, None
-    def start(self, wo):
-        self.stop(); self.po = wo.play()
+        self.sa, self.pos = simpleaudio, []
+    def add(self, po):
+        self.pos = [p for p in self.pos if p.is_playing()]
+        while len(self.pos) >= MAXV: self.pos.pop(0).stop()                     # 多すぎるときは、いちばん古い音を止める
+        self.pos.append(po)
+    def start(self, wo): self.add(wo.play())
     def play_file(self, path, secs=None):
         # wave モジュールを通さずに読む(24 ビット・EXTENSIBLE・96 kHz もそのまま渡す。浮動小数点の WAV は simpleaudio が扱えないので 5)
         i = wav_info(path=path)
         if not i or i[0] != 1 or i[3] not in (8, 16, 24, 32): raise OSError(EIO, "simpleaudio で鳴らせない WAV")
         with open(path, "rb") as f: f.seek(i[5]); data = f.read(i[4])
-        self.stop(); self.po = self.sa.play_buffer(data, i[1], i[3] // 8, i[2])
+        self.add(self.sa.play_buffer(data, i[1], i[3] // 8, i[2]))
     def play_bytes(self, data, desc="tone"): self.start(self.sa.WaveObject.from_wave_read(wave.open(io.BytesIO(data), "rb")))
     def stop(self):
-        if self.po is not None: self.po.stop()
-        self.po = None
-    def busy(self): return bool(self.po is not None and self.po.is_playing())
+        for p in self.pos: p.stop()
+        self.pos = []
+    def busy(self): return any(p.is_playing() for p in self.pos)
     def close(self): self.stop()
 
 
 def make_backend(spec):
     name, _, opt = (spec or "auto").partition(":")
     if name in ("", "auto"):
-        for n in ("winsound", "command", "pygame", "simpleaudio"):
+        for n in ("waveout", "winsound", "command", "pygame", "simpleaudio"):
             try: return make_backend(n)
             except ImportError: pass
         print("注意: 音を出す手段(paplay・pw-play・aplay・ffplay・play・pygame・simpleaudio)が見つからないので、練習用の fake を使います(音は出ません)", file=sys.stderr)
         return FakeBackend()
     if name == "fake": return FakeBackend(quiet=(opt == "quiet"))
+    if name == "waveout": return WaveOutBackend()
     if name == "winsound": return WinsoundBackend()
     if name == "command": return CommandBackend()
     if name == "aplay": return CommandBackend(["aplay", "-q"] + (["-D", opt] if opt else []))
     if name == "pygame": return PygameBackend()
     if name == "simpleaudio": return SimpleaudioBackend()
-    raise ValueError(f"知らない音のバックエンド: {spec}(auto / winsound / command / aplay / pygame / simpleaudio / fake)")
+    raise ValueError(f"知らない音のバックエンド: {spec}(auto / waveout / winsound / command / aplay / pygame / simpleaudio / fake)")
 
 
 class Sound(DevMem):
