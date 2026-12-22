@@ -120,13 +120,14 @@ def build(out_path):
 <p>判定を 1 つだけ壊した版(<code>t &gt; limit</code> を <code>t &gt;= limit</code> に)を、同じ全数試験にかけました: <b>{'検出できました(基準と一致せず)' if detected else '<span class="ng">検出できませんでした</span>'}</b>(壊した版は保存していません)。</p>
 <h2>5. 保証の範囲(正直な一覧)</h2>
 <div class="box proved"><b>Lean で証明してあること</b>(公理は propext・Classical.choice・Quot.sound のみ、<code>sorry</code> なし)
-<ul><li>SIR の部分言語(整数式・if・呼び・変数)から機械語への<b>翻訳の模型</b>(<code>compileS2</code>)が意味を保つこと。呼びは引数 8 個まで(レジスタ渡し)、9 個以上(スタック渡し)も式全体の定理まで。<code>judge</code> の形(整数の比べと if だけ、呼びなし)はこの部分言語の中です。</li>
-<li>最適化は、前後の組を検査器が通したものだけについて(translation validation)。</li></ul></div>
+<ul><li>SIR の部分言語(整数式・条件・枝・呼び)から機械語への<b>翻訳の模型</b>(<code>formal/lean/SirZT.lean</code> の <code>compileR</code>)が意味を保つこと。実引数が <code>!_</code> でない範囲の整数であることが前提です。</li>
+<li>最適化なし(<code>--no-peephole --no-opt --no-range</code>)で出した <code>judge</code> の命令列は、関数全体で模型の翻訳と一字一句同じです(<code>test_sentinel_lean.py</code>、CI で毎回)。なので、上の定理がこの命令列に当てはまります。</li>
+<li>既定の出力(最適化あり)では、<code>judge</code> を変えた最適化の段(avail・dce・sched)の前後を、Lean で検証した検査器が通しています(同じ試験)。</li></ul></div>
 <div class="box tested"><b>試験で確かめたこと</b>(証明ではありません)
 <ul><li>温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通り(境目の前後・範囲の外・±10<sup>15</sup>)で、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
 <li>しきい値 {LO}〜{HI} のすべて × 温度のすべて(= {NL*NL:,} 通り)で、AArch64 が式で求めた基準と一致(インタープリタは時間がかかりすぎるので、これは見ていません)。</li>
 <li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
-<li>Lean の模型と、実際に出てくる命令の対応は、Python の照合(<code>test_sirzasm_compile.py</code> など)で見ています。「実際に出た命令」自体を Lean で証明したのではありません。</li></ul></div>
+<li>既定の出力では、最適化の前の段の値域の解析が <code>0 - 4000</code> の溢れの検査を省きます。この解析は証明の外なので、既定の命令列を端から端まで証明したとは言えません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>
 <ul><li>装置を触る部分(AHT25 の読み出し、GPIO、SQLite、MQTT)。インタープリタでの動作だけで、SIR・Lean の範囲に入っていません。<code>iot_demo.sn</code> 全体は <code>--asm --strict --charset=utf32</code>(SIR を通らない別の道)で機械語に出せ、偽の装置で処理系と同じ振る舞いをすることを試験で確かめていますが、<code>--via-sir</code> では SIR がメモリ(<code>#</code>・<code>@</code>)・装置・日本語の文字列を扱えないため、SIR を通らない道のままです。</li>
 <li>「Sign 言語仕様そのものの証明」ではありません。SIR の部分言語の模型と、検査器が通した組についてだけです。</li>
