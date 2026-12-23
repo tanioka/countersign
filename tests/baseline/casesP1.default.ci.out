@@ -804,15 +804,15 @@ sr4: strict=6            default=6            sasm=6
 sr5: strict=`xy`         default=`xy`         sasm=`xy`          
 sr6: strict=5            default=5            sasm=5             
 sr7: strict=5            default=5            sasm=5             
-sr8: strict=-3           default=-3           sasm=-3            
+sr8: strict=!_           default=!_           sasm=!_
 sr9: strict=!_           default=!_           sasm=!_            
 sr10: strict=!_           default=!_           sasm=!_            
 sr11: strict=!_           default=!_           sasm=!_            
 sr12: strict=!_           default=!_           sasm=!_            
-sr13: strict=[d: `\1`, c: `\1`] default=[d: `\1`, c: `\1`] sasm=[d: `\1`, c: `\1`]
+sr13: strict=!_           default=!_           sasm=!_
 sr14: strict=[c: !_, d: 7, b: 7, a: 1] default=[c: !_, d: 7, b: 7, a: 1] sasm=[c: !_, d: 7, b: 7, a: 1]
-sr15: strict=[b: `\1`, d: 9, c: 2] default=[b: `\1`, d: 9, c: 2] sasm=[b: `\1`, d: 9, c: 2]
-sr16: strict=[b: `\1`, c: !_, d: !_] default=[b: `\1`, c: !_, d: !_] sasm=[b: `\1`, c: !_, d: !_]
+sr15: strict=!_           default=!_           sasm=!_
+sr16: strict=!_           default=!_           sasm=!_
 sr17: strict=[a: 1, d: 1, c: !_] default=[a: 1, d: 1, c: !_] sasm=[a: 1, d: 1, c: !_]
 sr18: strict=[c: 7, a: !_, b: 9] default=[c: 7, a: !_, b: 9] sasm=[c: 7, a: !_, b: 9]
 sr19: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
@@ -1087,12 +1087,12 @@ vd5: strict=16           default=16           sasm=16
 vd6: strict=3            default=3            sasm=3             
 vd7: strict=7            default=7            sasm=7             
 vd8: strict=!_           default=!_           sasm=!_            
-vd9: strict=7            default=7            sasm=7             
+vd9: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
 vd10: strict=7            default=7            sasm=7             
 vd11: strict=15           default=15           sasm=15            
 vd12: strict=7            default=7            sasm=7             
-vd13: strict=7            default=7            sasm=7             
-vd14: strict=7            default=7            sasm=7             
+vd13: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
+vd14: strict=9            default=9            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
 vd15: strict=7            default=7            sasm=7             
 vd16: strict=5            default=5            sasm=5             
 vd17: strict=3            default=3            sasm=3             
@@ -1176,7 +1176,7 @@ sw13: strict=8            default=8            sasm=8
 sw14: strict=9            default=9            sasm=9             
 sw15: strict=49           default=49           sasm=49            
 sw16: strict=8            default=8            sasm=8             
-sw17: strict=`\1`         default=`\1`         sasm=`\1`          
+sw17: strict=!_           default=!_           sasm=!_
 sw18: strict=3            default=3            sasm=3             
 sw19: strict=`\1`         default=`\1`         sasm=`\1`          
 sw20: strict=\\           default=\\           sasm=\\            
@@ -1197,7 +1197,7 @@ lx6: strict=[a: `xy`, b: 7] default=[a: `xy`, b: 7] sasm=[a: `xy`, b: 7]
 dr7: strict=35           default=35           sasm=35            
 dr8: strict=51           default=51           sasm=51            
 lx7: strict=[a: !_, b: 7] default=[a: !_, b: 7] sasm=[a: !_, b: 7] 
-lx8: strict=[a: `\1`, b: 7] default=[a: `\1`, b: 7] sasm=[a: `\1`, b: 7]
+lx8: strict=!_           default=!_           sasm=!_
 nb1: strict=[105, 1]     default=[105, 1]     sasm=[105, 1]      
 nb2: strict=105          default=105          sasm=105           
 nb3: strict=[7, 105]     default=[7, 105]     sasm=[7, 105]      
@@ -2172,12 +2172,12 @@ mx11: strict=5            default=5            sasm=5
 mx12: strict=8            default=8            sasm=8             
 mx04: strict=7            default=7            sasm=ASMERR t.sn: 出せません: 混ざる入れ子(スカラーとリストの行)の要素を算術の項に使う形はまだ出せません(要素がスカラーか  <<<
 ci10: strict=7            default=7            sasm=7             
-lz01: strict=7            default=7            sasm=7             
+lz01: strict=9            default=9            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
 lz02: strict=10           default=10           sasm=10            
-lz03: strict=7            default=7            sasm=7             
-lz04: strict=14           default=14           sasm=14            
-lz05: strict=7            default=7            sasm=7             
-lz06: strict=8            default=8            sasm=8             
+lz03: strict=9            default=9            sasm=9
+lz04: strict=14           default=14           sasm=ASMERR t.sn: 出せません: 名前 `v1` の定義の行より上の行で、`v1` に届くかどうかが走らせる時に決まる形は、まだ  <<<
+lz05: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
+lz06: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 名前 `v0` の定義の行より上の行で、`v0` に届くかどうかが走らせる時に決まる形は、まだ  <<<
 hc01: strict=6            default=6            sasm=6             
 hc02: strict=6            default=6            sasm=6             
 hc03: strict=6            default=6            sasm=6             
