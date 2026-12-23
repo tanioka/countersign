@@ -48,3 +48,9 @@ code : l ?
 `Pack 5 consecutive limits (l .. l+4) into one Int: 2187 = 3^7 per limit, so the 7 digits of each limit are kept apart.`
 pack5 : l ?
 	(code l) + (2187 * ((code (l + 1)) + (2187 * ((code (l + 2)) + (2187 * ((code (l + 3)) + (2187 * (code (l + 4)))))))))
+
+`Rolling hash of pack5 over every 5th limit lo, lo+5, ..., so a single wrong judgement at any boundary point changes the one printed value (the machine code prints one value only).`
+bhash : lo hi ? bhash2 lo hi 0
+bhash2 : l hi c ?
+	l > hi : c
+	bhash2 (l + 5) hi (((c * 1000003) + ((pack5 l) % 998244353)) % 998244353)
