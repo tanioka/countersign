@@ -5,15 +5,21 @@
   最適化無: --no-opt(命令列の最適化を全部切る)
 周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。
 並列の比べ(sh run.sh par)は、直列・--par=2・--par=4・--par=4 --par-spec・--par=4 --par-light=0。
-使い方: python3 speed.py [par] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
+割り算の比べ(sh run.sh div)は、字面で割る所を 掛け算とずらし(今)と sdiv(--no-divconst)にした 2 通り。
+  div10  桁の和(10 で割る商と余り。割られる数は 0 以上)        div7    7 で割る商と -3 で割る余り(負の数も)
+  mod    1000000007 で割る余り(掛ける数が 2^63 以上の並び)      time60  3600 と 60 で割る(時・分・秒)
+使い方: python3 speed.py [par|div] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
 import os, statistics, subprocess, sys, time
-HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR else sys.argv[1:]
+HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV else sys.argv[1:]
 RUN = ARGS[1:]; N = int(ARGS[0]) if ARGS else 5
 WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524"}
 KIND = [("今", ""), ("検査残し", "_norange"), ("最適化無", "_noopt")]
 if PAR:                       # 並列の比べ(sh run.sh par): スレッドの数、投機、軽さの判定を切った時
     WANT = {"fib": "14930352", "pick": "3524578\n5702887"}
     KIND = [("直列", ""), ("2本", "_par2"), ("4本", "_par4"), ("4本+投機", "_spec4"), ("4本・軽さ見ず", "_light0")]
+if DIV:                       # 割り算の比べ(sh run.sh div): 掛け算とずらし(今)と sdiv。答えは Python で求めた値
+    WANT = {"div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
+    KIND = [("掛け算とずらし", ""), ("sdiv", "_sdiv")]
 def state():
     o = []
     for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):

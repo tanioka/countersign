@@ -1,0 +1,12 @@
+`speed_div10.sn - 1 から 300 万までの数の、桁の和の合計(10 で割る商と余り。割られる数は 0 以上)`
+`std.sn`@~
+
+ds : n acc ?
+	n = 0 : acc
+	ds (n / 10) (acc + (n % 10))
+
+go : i n acc ?
+	i > n : acc
+	go (i + 1) n (acc + (ds i 0))
+
+println_int (go 1 3000000 0)
