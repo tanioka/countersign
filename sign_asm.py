@@ -2956,7 +2956,7 @@ class FnGen:
         rep_, done_, nil_ = self.prog.label(), self.prog.label(), self.prog.label()
         self.load_list(l, "x9", "x10")
         self.emit("cmp x10, #1"); self.emit("b.hi %s" % rep_, "2 つ以上残れば器の繰り返し(x9・x10 はそのまま繰り返しへ)")
-        key_ = ("crep", id(e)); cell_ = self.tmp(); self.cse[key_] = cell_; self.cse_def.add(key_)
+        _KEEP_IDS.append(e); key_ = ("crep", id(e)); cell_ = self.tmp(); self.cse[key_] = cell_; self.cse_def.add(key_)
         z_ = self.prog.label()
         self.niche(); self.emit("mov x0, x13", "残りが 0 なら `!_`(単位元)"); self.emit("cbz x10, %s" % z_); self.emit("ldr x0, [x9]", "残った 1 つ")
         self.lines.append("%s:" % z_); self.emit("str x0, [x29, #%d]" % self.off(cell_))
@@ -4483,7 +4483,7 @@ class FnGen:
                 self.emit("cbz x10, %s" % alab, "実引数が `!_`(長さ 0 の器): 関数は後ろの要素を取る(V3)")
             else:
                 self.gen(args_[j]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % alab, "実引数が `!_`: 関数は後ろの要素を取る(V3)")
-            v3ok.add((id(n), i))
+            _KEEP_IDS.append(n); v3ok.add((id(n), i))
             self._v3depth = self.__dict__.get("_v3depth", 0) + 1
             try:
                 self.gen_build(n); self.emit("b %s" % dlab)
@@ -7159,7 +7159,7 @@ class Program:
                         walk(v, merge(acc, lbf(g, True, acc)), accg + ((g, True),))
                         acc = merge(acc, lbf(g, False, acc)); accg = accg + ((g, False),)
                     return
-                if (x[0] == "bin" and x[1] == "'") or (x[0] == "seq" and x[1] and isinstance(x[1], list) and x[1][0][0] == "id" and x[1][0][1] in self.fns): m[id(x)] = facts; self._fnof[id(x)] = self._f_cur; self._guards[id(x)] = gl
+                if (x[0] == "bin" and x[1] == "'") or (x[0] == "seq" and x[1] and isinstance(x[1], list) and x[1][0][0] == "id" and x[1][0][1] in self.fns): _KEEP_IDS.append(x); m[id(x)] = facts; self._fnof[id(x)] = self._f_cur; self._guards[id(x)] = gl
                 if x[0] == "seq" and x[1] and isinstance(x[1], list) and x[1][0][0] == "id" and x[1][0][1] in self.fns:
                     for ax in x[1][1:]:
                         if isinstance(ax, tuple):
@@ -7716,7 +7716,7 @@ class Program:
         if not hasattr(self, "_call_node"): self._call_node = {}
         def walk(x):
             if isinstance(x, tuple) and x:
-                if x[0] == "seq" and x[1] and isinstance(x[1], list) and x[1][0][0] == "id" and x[1][0][1] == f and len(x[1]) - 1 == len(self.fns[f]): out.append(x[1][1:]); self._call_node[id(x[1][1:][0]) if x[1][1:] and isinstance(x[1][1:][0], tuple) else 0] = x
+                if x[0] == "seq" and x[1] and isinstance(x[1], list) and x[1][0][0] == "id" and x[1][0][1] == f and len(x[1]) - 1 == len(self.fns[f]): out.append(x[1][1:]); _KEEP_IDS.append(x); self._call_node[id(x[1][1:][0]) if x[1][1:] and isinstance(x[1][1:][0], tuple) else 0] = x
                 for y in (x[1:] if isinstance(x[0], str) else x): walk(y)
             elif isinstance(x, list):
                 for y in x: walk(y)
@@ -9771,7 +9771,7 @@ class Program:
             if n[0] == "seq" and isinstance(n[1], list):          # 同じ階に積む(list_model.md §2.2、2026-11-20): 並置の中の List の項は平らに繋ぐ(旧の `xs~` と同じ出し方)
                 ud_ = self.__dict__.setdefault("_userpost", {})
                 if id(n) not in ud_:                              # 源に書いた後置 `~` の位置(下で平らに繋ぐ形に直す前)
-                    ud_[id(n)] = {j_ for j_, y_ in enumerate(n[1]) if isinstance(y_, tuple) and y_[:2] == ("post", "~")}
+                    _KEEP_IDS.append(n); ud_[id(n)] = {j_ for j_, y_ in enumerate(n[1]) if isinstance(y_, tuple) and y_[:2] == ("post", "~")}
                     self.__dict__.setdefault("_userpost_keep", []).append(n)
                 for i_, it_ in enumerate(n[1]):
                     if not (it_[0] == "post" and it_[1] == "~"):
@@ -10040,7 +10040,7 @@ class Program:
             if x[0] == "seq" and len(x[1]) == 2 and self.strip(x[1][0])[:1] == ("id",) and self.strip(x[1][0])[1] in targets:
                 try: ka = self.kind(x[1][1], env)
                 except AsmError: ka = None
-                if ka == "R": sites.add(id(x))
+                if ka == "R": _KEEP_IDS.append(x); sites.add(id(x))
             for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, env)
         for f_, b_ in self.live_bodies(): walk(b_, dict(zip(self.fns[f_], self.pkind.get(f_, []))))
@@ -11795,7 +11795,7 @@ class Program:
                 for y in x: walk(y, f, env)
                 return
             if not isinstance(x, tuple) or not x: return
-            if x[0] == "addr" and isinstance(x[1], tuple): under_addr.add(id(self.strip(x[1])))
+            if x[0] == "addr" and isinstance(x[1], tuple): _KEEP_IDS.append(x); under_addr.add(id(self.strip(x[1])))
             if x[0] == "seq" and x[1]:
                 h = self.strip(x[1][0])
                 if h[0] == "id" and h[1] in self.fns and h[1] not in env:
@@ -13108,7 +13108,7 @@ def spread_rewrite(nodes, ns):
                     if j == 0: return R143_UNIT
                     if j == 1: return x[1][0]                # 後ろに書いた項ごと `!_`。1 項なら項そのもの(R65 で `!_` が消え、R24 の [x] ≅ x)
                     if all(isinstance(y, tuple) and y and y[0] == "lit" for y in x[1][:j]):
-                        r_ = ("seq", list(x[1][:j])) + tuple(x[2:]); cutlit.add(id(r_)); return r_     # 字面だけが残る: `!_` を消した字面の並び(外の並びへは下で平らに開く)
+                        r_ = ("seq", list(x[1][:j])) + tuple(x[2:]); _KEEP_IDS.append(r_); cutlit.add(id(r_)); return r_     # 字面だけが残る: `!_` を消した字面の並び(外の並びへは下で平らに開く)
                     if isinstance(x[1][0], tuple) and x[1][0][0] == "id" and x[1][0][1] in fparams:
                         return ("seq", list(x[1][:j])) + tuple(x[2:])          # 口が埋まった呼びが残る: 呼びの答え(後ろの `!_` は消える。R65)
                     return ("seq", list(x[1][:j]) + [R143_UNIT]) + tuple(x[2:])    # 2 項以上で式が残る: `!_` を残す(実行時に並びから落ちる)
@@ -16890,9 +16890,9 @@ def pure_stack_fold(nodes):
     def fold(x, sh):
         y = unb(x)
         if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] == ("bin",) and len(y) == 4 and y[1] in ("^", "*") and any(isinstance(unb(q), tuple) and unb(q)[:1] == ("lit",) and type(unb(q)[1]) is int and abs(unb(q)[1]) > 4096 for q in (y[2], y[3])):
-            stop_.add(id(x)); return x                         # 全部解く時、多い繰り返しになりうる掛け・冪の項は解かない(器を置くと、処理系の上限の誤りが機械語では値になる)
+            _KEEP_IDS.append(x); stop_.add(id(x)); return x                         # 全部解く時、多い繰り返しになりうる掛け・冪の項は解かない(器を置くと、処理系の上限の誤りが機械語では値になる)
         if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] in (("seq",), ("bin",), ("cmp",), ("neg",), ("post",), ("prod",)) and pure(y, sh) and solve(y) is None:
-            stop_.add(id(x)); return x                         # 全部解く時、処理系が解けない(誤り・大きすぎ・時間切れ)式は、項だけ解いて置かない(処理系の誤りが値に化ける)
+            _KEEP_IDS.append(x); stop_.add(id(x)); return x                         # 全部解く時、処理系が解けない(誤り・大きすぎ・時間切れ)式は、項だけ解いて置かない(処理系の誤りが値に化ける)
         if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] in (("norm",), ("abs",)) and pure(y, sh):      # 全部解く時は、長さ・絶対値の式も処理系で解く(数・`!_` の答えだけ置く)
             v = solve(y)
             if type(v) in (int, float) or isinstance(v, sign_interp._Unit):
