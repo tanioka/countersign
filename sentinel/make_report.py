@@ -19,6 +19,18 @@ def oracle_all(llo, lhi):                      # 全しきい値を畳んだ値(
     for l in range(llo, lhi + 1): c = (c * 31 + score_closed(l) % M) % M
     return c
 
+def score2_closed(l):                          # 2 つ目の畳み方の、しきい値 l の 1 本分の和(平方和の公式。1 つ目とは重み・割る数・掛ける数が全部違う)
+    def Q(a, b):                                                                     # Σ u*u, u = t + 6001, t = a..b
+        if a > b: return 0
+        f = lambda n: n * (n + 1) * (2 * n + 1) // 6
+        return f(b + 6001) - f(a + 6000)
+    a1 = max(l + 1, -4000); n1 = max(0, 8500 - a1 + 1); n2 = (-4001 - LO + 1) + (HI - 8501 + 1)
+    return Q(a1, 8500) + 3 * n1 + 5 * (Q(LO, -4001) + Q(8501, HI)) + 11 * n2
+def oracle_all2(llo, lhi):
+    c = 0
+    for l in range(llo, lhi + 1): c = (c * 37 + score2_closed(l) % 998244353) % 998244353
+    return c
+
 def oracle(t, limit):                          # 手計算の基準(仕様の文章どおり。Sign には依らない)
     return 2 if t < -4000 or t > 8500 else 1 if t > limit else 0
 def oracle_sweep(limit):
@@ -66,7 +78,7 @@ def asm_of(src, tmp):
     body = m.group(1) if m else "(取り出せませんでした)"; body = body[:body.index("\tret\n") + 5] if "\tret\n" in body else body
     return "judge:\n" + body, len(s.splitlines()), "SIR 経由で出します" in r.stderr
 
-def stages(eng, src_file, tmp, all_opt=None):
+def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
     """純粋関数 → SIR → 最適化後の機械語 → 観測結果、の各段の結果を (段, 結果, 詳細) で返す。断った段も、断った理由を必ず書く(結果は ok / 断り / 未実施)。
     観測の入力は、判定の全数のうち sweep(しきい値 3000)1 本と境目 1 点。最適化の段は、--no-opt の機械語と既定の機械語が同じ答えを出すかで見る。"""
     out = []; src = open(src_file, encoding="utf-8").read()
@@ -107,6 +119,14 @@ def stages(eng, src_file, tmp, all_opt=None):
         nv = n[0] if isinstance(n, tuple) else n
         if not isinstance(n, tuple): out.append(("4b. 最適化(あり = なし)の全数", "断り", "最適化なしの全数が走らなかった: " + str(nv)))
         else: out.append(("4b. 最適化(あり = なし)の全数(%s 組の畳んだ値)" % format((HI - LO + 1) ** 2, ","), "ok" if nv == all_opt == want_all else "不一致", "なし=%s、あり=%s、基準=%s" % (nv, all_opt, want_all)))
+    if all_opt2 is not None and got["opt"] is not None and got["noopt"] is not None:
+        # 2 つ目の畳み方(重み・割る数・掛ける数が 1 つ目と全部違う)でも、同じ全数を、あり・なし・式の基準で比べる。1 つ目と偶然に同時に一致する見込みを、さらに下げる
+        pb = eng.make("allbno", "(println_int (sweepallb (0 - 6000) 10000 (0 - 6000) 10000))", src_file); want2 = str(oracle_all2(LO, HI))
+        try: n2 = eng.aarch64(pb, ["--no-opt"], timeout=1800)
+        except subprocess.TimeoutExpired: n2 = "時間切れ(1800 秒)"
+        nv2 = n2[0] if isinstance(n2, tuple) else n2
+        if not isinstance(n2, tuple): out.append(("4c. 2 つ目の畳み方での全数", "断り", "最適化なしの全数が走らなかった: " + str(nv2)))
+        else: out.append(("4c. 2 つ目の畳み方での全数(あり = なし = 基準)", "ok" if nv2 == all_opt2 == want2 else "不一致", "なし=%s、あり=%s、基準=%s" % (nv2, all_opt2, want2)))
     if got["opt"] is None: out.append(("5. 観測(機械語の実行の答え = 基準)", "断り", "機械語が出せなかった"))
     else: out.append(("5. 観測(機械語の実行の答え = 基準)", "ok" if got["opt"] == want else "不一致", "実行 %s、基準 %s" % (got["opt"], want)))
     return out
@@ -127,6 +147,9 @@ def build(out_path):
     pa = eng.make("all", "(println_int (sweepall (0 - 6000) 10000 (0 - 6000) 10000))", src_file); want_all = str(oracle_all(LO, HI)); ca = eng.aarch64(pa)
     all_res = (want_all, ca[0] if isinstance(ca, tuple) else ca, (ca[0] == want_all) if isinstance(ca, tuple) else None)
     all_ok &= all_res[2] is not False
+    pb = eng.make("allb", "(println_int (sweepallb (0 - 6000) 10000 (0 - 6000) 10000))", src_file); want_all2 = str(oracle_all2(LO, HI)); cb = eng.aarch64(pb)
+    all_res2 = (want_all2, cb[0] if isinstance(cb, tuple) else cb, (cb[0] == want_all2) if isinstance(cb, tuple) else None)
+    all_ok &= all_res2[2] is not False
     cases = []                                                    # 境目の 1 点ずつ
     for t in (-4001, -4000, -3999, 2999, 3000, 3001, 8499, 8500, 8501):
         body = "(println_int (judge %s 3000))" % (t if t >= 0 else "(0 - %d)" % -t)
@@ -138,7 +161,7 @@ def build(out_path):
     mf = os.path.join(tmp, "mut.sn"); open(mf, "w", encoding="utf-8").write(mut)
     mp = eng.make("mutsw", "(println_int (sweep (0 - 6000) 10000 3000))", mf); mres = eng.interp(mp, False); mwant = str(oracle_sweep(3000)); detected = mres != mwant
     all_ok &= detected
-    stg = stages(eng, src_file, tmp, all_res[1] if all_res[2] is not None else None); all_ok &= all(r[1] != "不一致" for r in stg)
+    stg = stages(eng, src_file, tmp, all_res[1] if all_res[2] is not None else None, all_res2[1] if all_res2[2] is not None else None); all_ok &= all(r[1] != "不一致" for r in stg)
     sir, funcs = sir_text(src); asm, asm_lines, via = asm_of(src, tmp)
     shutil.rmtree(tmp, ignore_errors=True)
     e = html.escape
@@ -162,6 +185,7 @@ def build(out_path):
 <table><tr><th>しきい値(×100)</th><th>インタープリタ(既定)</th><th>インタープリタ(--strict)</th><th>AArch64(qemu)</th><th>機械語の生成の道</th></tr>{trs}</table>
 <h3>しきい値のすべて × 温度のすべて(AArch64)</h3>
 <p>しきい値も {LO}〜{HI} の<b>{NL} 通りすべて</b>、温度も {NL} 通りすべて(= <b>{NL*NL:,} 通り</b>の判定)を、コンパイルした AArch64 の機械語 1 本で走らせ、しきい値ごとの結果を 1 つの値に畳んで(<code>c = (c*31 + 1本分の和 % 1000000007) % 1000000007</code>)、式で求めた基準と照らしました: {okmark(all_res[2])}(基準 {all_res[0]} / 機械語 {e(str(all_res[1]))})。インタープリタでは時間がかかりすぎるので、上の表の {len(LIMITS)} 通りのしきい値だけです。</p>
+<p><b>2 つ目の畳み方</b>(重み・掛ける数・割る数が 1 つ目と全部違う: 判定ごとの重みは 0 → 0、1 → u²+3、2 → 5u²+11(u = t + 6001)、しきい値の畳みは <code>c = (c*37 + 1本分の和 % 998244353) % 998244353</code>)でも同じ全数を走らせ、平方和の公式の基準と照らしました: {okmark(all_res2[2])}(基準 {all_res2[0]} / 機械語 {e(str(all_res2[1]))})。2 つの畳み方が偶然に同時に一致する見込みは小さくなりますが、個々の判定が全部一致した証明ではありません。</p>
 <h3>境目の 1 点ずつ(しきい値 3000 = 30.00 ℃)</h3>
 <table><tr><th>温度(×100)</th><th>しきい値</th><th>正しい答え(基準)</th><th>インタープリタ</th><th>AArch64(qemu)</th></tr>{ctr}</table>
 <h3>この試験が働くことの確認</h3>
