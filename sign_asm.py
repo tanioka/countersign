@@ -78,6 +78,7 @@ import os
     ベアメタルで、その起動部(qemu/start.s)は資料に無い。単体の実行ファイルにするための足場である。
 """
 import re
+_KEEP_ALL = bool(os.environ.get("SIGN_KEEP_ALL"))     # 試験用: kind に入る節を全部生かす(id が絶対に再利用されない場合と、出力が同じかを test_id_keepall.py で見る)
 _KEEP_IDS = []     # id() を鍵にする表に入れた節を生かしておく(解放後に id が別の節へ再利用されて当たるのを防ぐ)
 
 from sign_interp import kids, map_kids
@@ -9535,6 +9536,7 @@ class Program:
         return r
 
     def _kind(self, n, env):
+        if _KEEP_ALL: _KEEP_IDS.append(n)
         k = n[0]
         if k == "block": return self.kind(n[1], env)
         if k == "looptrap" or k == "unwrap1": return "I"
