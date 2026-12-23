@@ -24,3 +24,19 @@ sweepall2 : lo hi l lhi c ?
 	l > lhi : c
 	sweepall2 lo hi (l + 1) lhi (((c * 31) + ((sweep lo hi l) % 1000000007)) % 1000000007)
 
+
+`Second, independent fold (different weights, multiplier and modulus), so one coincidence cannot hide a difference: per t, 0 -> 0, 1 -> u*u + 3, 2 -> 5*u*u + 11 with u = t + 6001; limits folded with *37 mod 998244353.`
+sweepb : lo hi limit ? sweepb2 lo hi limit 0
+sweepb2 : t hi limit c ?
+	t > hi : c
+	sweepb2 (t + 1) hi limit (c + (score2 t (judge t limit)))
+
+score2 : t r ?
+	r = 0 : 0
+	r = 1 : ((t + 6001) * (t + 6001)) + 3
+	(5 * ((t + 6001) * (t + 6001))) + 11
+
+sweepallb : lo hi llo lhi ? sweepallb2 lo hi llo lhi 0
+sweepallb2 : lo hi l lhi c ?
+	l > lhi : c
+	sweepallb2 lo hi (l + 1) lhi (((c * 37) + ((sweepb lo hi l) % 998244353)) % 998244353)
