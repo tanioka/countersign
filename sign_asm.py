@@ -18635,6 +18635,8 @@ def d1_lower(nodes, path):
                         if g_ in imported or g_ not in first: continue
                         if all(j >= i for j in defrows[g_]): late = g_; break
                         if g_ in body_refs: todo.append(g_)
+            if bad is not None and is_def and bad == d[1] and len(defrows[bad]) == 1 and all(nm_ == bad for nm_, _, sure_ in refs_ if sure_ and nm_ in first and nm_ not in imported and not [j for j in defrows[nm_] if j < i]):
+                bad = None                                               # 自分だけを引く `x : x`: 前からの輪の読み(`!_`)と同じ答えなので、そのまま出す
             if bad is not None:
                 if not STRICT[0] or DVS_ASM[0]: print("知らせ: name-later: %s: 名前 `%s` は、%d 行目の行より下で定義します。その行の値は `!_` です(§4 P2・V9)" % (path, bad, i + 1), file=__import__("sys").stderr)
                 rhs = ("id", "__")
