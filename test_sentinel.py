@@ -46,4 +46,11 @@ shutil.which = lambda n, *a, **k: None if n == "qemu-aarch64" else _orig(n, *a, 
 out2 = os.path.join(tempfile.mkdtemp(), "noq.html"); ok2 = M.build(out2); h2 = open(out2, encoding="utf-8").read()
 shutil.which = _orig
 check("qemu が無い環境: 照合は通り、機械語は「未実施」と書き、生成の道を「旧経路」と誤って書かない", (ok2, "未実施" in h2, "旧経路" in h2), (True, True, False))
+# 左に深い `+` の鎖のコンパイルが指数時間に戻らない(61 項で数秒以内。戻ると 30 項で 5 分を超える)
+import subprocess, time
+_d = tempfile.mkdtemp(); _f = os.path.join(_d, "chain.sn")
+open(_f, "w").write("f : x ?\n\tx + 1\n\n" + " + ".join("(f %d)" % i for i in range(1, 62)) + "\n")
+_t = time.time()
+_r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--strict", "--target=linux", _f, "-o", os.path.join(_d, "c.s")], capture_output=True, timeout=120)
+check("長い + の鎖(61 項)が出せて、20 秒以内", (_r.returncode == 0, time.time() - _t < 20), (True, True))
 print("\n" + ("全部通った" if not bad else "%d 件 食い違い" % bad)); sys.exit(1 if bad else 0)
