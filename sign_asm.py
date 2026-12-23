@@ -9519,7 +9519,22 @@ class Program:
         except AsmError: return False
 
     def kind(self, n, env):
-        """式の種類: "I" = Int(か `__`)、"L" = Int のリスト。env は仮引数の種類。"""
+        """式の種類: "I" = Int(か `__`)、"L" = Int のリスト。env は仮引数の種類。
+        いちばん外の呼びの間だけ、同じ節・同じ env への答えを覚える(左に深い `+` の鎖で、子を何度も数え直して指数時間になるのを避ける)。"""
+        if n[0] != "bin": return self._kind(n, env)
+        memo = self.__dict__.get("_kind_memo")
+        if memo is None:
+            self._kind_memo = memo = {}
+            try: return self._kind(n, env)
+            finally: self._kind_memo = None
+        key = (id(n), tuple(sorted(env.items(), key=lambda kv: str(kv[0]))) if env else ())
+        hit = memo.get(key)
+        if hit is not None: return hit[1]
+        r = self._kind(n, env)
+        memo[key] = (n, r)
+        return r
+
+    def _kind(self, n, env):
         k = n[0]
         if k == "block": return self.kind(n[1], env)
         if k == "looptrap" or k == "unwrap1": return "I"
