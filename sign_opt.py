@@ -565,6 +565,23 @@ def licm(fn):
             for r in bits_of(a.eff[n].defs): defcount[r] = defcount.get(r, 0) + 1
         header_live = a.live_in[a.first_after[name]]
         cand = []
+        # 定数の組み立て(movz/movn のあとに同じレジスタへの movk が続く並び。定数で割る掛ける数など)は、並びごと 1 つとして出す
+        livebody = [n for n in body if not its[n].dead]
+        for k, n in enumerate(livebody):
+            i = its[n].ins
+            if i.mn not in ("movz", "movn") or not re.fullmatch(r"x\d+", i.ops[0]): continue
+            d = int(i.ops[0][1:]); chain = [n]
+            for n2 in livebody[k + 1:]:
+                i2 = its[n2].ins
+                if i2.mn == "movk" and i2.ops[0] == i.ops[0]: chain.append(n2)
+                else: break
+            if len(chain) < 2 or d >= 29 or defcount.get(d, 0) != len(chain) or (header_live >> d) & 1: continue
+            if any(its[q].k == "l" for q in range(chain[0], chain[-1])): continue      # 並びの途中に飛び込み先があれば出さない
+            inss = [its[m_].ins for m_ in chain]
+            for m_ in chain: its[m_].dead = True
+            for ins in reversed(inss): its.insert(hl, It("i", ins=ins, raw=None))
+            moved += len(chain)
+            return moved + licm(fn)
         for n in body:
             i = its[n].ins; e = a.eff[n]
             if i.mn not in HOIST or e.call or e.unk or (e.defs & F_BIT): continue

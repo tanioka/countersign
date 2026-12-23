@@ -116,6 +116,11 @@ jobs:
           GEN_FR_LEAN=formal/lean/SirZLoopZ11.lean GEN_FR_SFX=11 GEN_FR_SUBS=sub2 GEN_FR_LITS=enc_lit2 GEN_FR_EXTRA="$E" python3 formal/lean/gen_fr.py --check
       - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
         run: python3 formal/lean/build_tree.py /tmp/olean 2
+      - name: 定数で割る割り算を掛け算とずらしにする証明(formal/divmagic/DivMagic.lean。エラー・sorry があれば失敗)
+        run: |
+          set -euo pipefail
+          lean formal/divmagic/DivMagic.lean 2>&1 | tee /tmp/divmagic.log
+          if grep -Eq "error|sorry" /tmp/divmagic.log; then echo "DivMagic: エラーか sorry"; exit 1; fi
       - name: テンプレートが今の sign_asm.py の出力と同じか
         run: python3 sirzt_gen.py --check
       - name: Lean の翻訳の命令列と、今の sign_asm.py の出力の照合

@@ -181,6 +181,23 @@ def symbol_of(name):
     return "_u" + "".join(c if re.fullmatch(r"[A-Za-z0-9]", c) else "_%x_" % ord(c) for c in name)
 
 
+def div_magic_good(d, m, s):
+    """Lean の DivMagic.Good と同じ条件(formal/divmagic/DivMagic.lean): 2 ≤ d、2^(64+s) < m·d ≤ 2^(64+s) + 2^(s+1)。
+    これが成り立ち 0 ≤ m < 2^64 なら、smulh・(m ≥ 2^63 なら add)・asr #s・符号の 1 の並びは、値域のどの n でも 0 へ丸めた商と同じ
+    (DivMagic.seqQ_correct)。途中の値は 64 ビットに収まる(hi_fits・q_fits)"""
+    P = 1 << (64 + s)
+    return d >= 2 and P < m * d <= P + (1 << (s + 1))
+
+
+def div_magic(d):
+    """2 の冪でない d(3 ≤ d < 2^63)で割る掛ける数 m とずらす量 s。s はなるべく小さく(m < 2^63 なら「足す n」が要らない)。
+    s = ⌈log2 d⌉ − 1 まで行けば、m = ⌈2^(64+s) / d⌉ がいつも条件を満たす(DivMagic.good_of)"""
+    for s in range(0, d.bit_length()):
+        m = -(-(1 << (64 + s)) // d)
+        if m < (1 << 64) and div_magic_good(d, m, s): return m, s
+    raise AssertionError("掛ける数が見つからない: %d" % d)        # good_of により起きない
+
+
 def emit_imm(out, reg, value, comment=None):
     """pass4.js の emitImm と同じ組み立て。"""
     u = value & ((1 << 64) - 1)
@@ -2244,6 +2261,30 @@ class FnGen:
         if uint and self.mu(("bin", op, l, r)): self.uint_guard()
         return True
 
+    def div_const(self, op, l, r):
+        """x9(Int)を、2 の冪でない字面 r(x10 にも入っている)で割った商・余りを、割り算の命令なしで x0 へ(出したら True)。
+        商 = smulh(x9, M)(M は掛ける数 m を 64 ビットに置いた値。m ≥ 2^63 なら足す x9)を s だけ算術右シフトし、負なら 1 を足す
+        (lsr #63 と add の 2 命令)。
+        割る数が負なら符号を返す。余りは msub で x9 − 商 × x10。正しさは Lean で証明した(formal/divmagic/DivMagic.lean の
+        seqQ_correct・seqQ_neg・rem_correct。途中の値が 64 ビットに収まることは hi_fits・q_fits)"""
+        v = int_literal(r) if r[0] == "lit" else (-int_literal(r[1]) if r[0] == "neg" and r[1][0] == "lit" else 0)
+        a = abs(v)
+        if a < 3 or not a & (a - 1) or a >= (1 << 63): return False    # 2 の冪(div_pow2 か sdiv)と ±1・±2 は別の道
+        m, s = div_magic(a)
+        rg = self.prog.range_of(l)
+        plain = bool(rg and rg[0] >= 0)                      # 負にならないと分かれば、符号の 1 は要らない(seqQ の addSign は何もしない)
+        emit_imm(self.lines, "x11", m - (1 << 64) if m >= (1 << 63) else m, "%d で割る掛ける数 ⌈2^%d / %d⌉" % (a, 64 + s, a))
+        self.emit("smulh x12, x9, x11", "積の上の 64 ビット")
+        if m >= (1 << 63): self.emit("add x12, x12, x9", "掛ける数が 2^63 以上(レジスタでは負): 割られる数を足して戻す")
+        if s: self.emit("asr x12, x12, #%d" % s)
+        if not plain:                                        # 負なら 1 を足す(商を 0 へ丸める)。ずらした足し算ではなく 2 命令に分ける
+            self.emit("lsr x11, x12, #63", "符号の 1")             # (覗き穴の検証器 peep_validate・Lean の FI が扱える形)
+            self.emit("add x12, x12, x11", "負なら 1 を足す(商を 0 へ丸める)")
+        if v < 0: self.emit("neg x12, x12", "割る数が負: 商の符号を返す")
+        if op == "/": self.emit("mov x0, x12", "%d で割った商(割り算の命令なし)" % v)
+        else: self.emit("msub x0, x12, x10, x9", "%d で割った余り = 割られる数 − 商 × 割る数" % v)
+        return True
+
     def bin_tail(self, op, l, r):
         """x9 = 左の値、x10 = 右の値 から、演算 op の答えを x0 へ(`__` の扱い・溢れの罠を含む)。連なりの畳み込みにも使う。"""
         done = None
@@ -2309,6 +2350,7 @@ class FnGen:
                 self.niche("x0"); self.emit("b %s" % done)
                 self.lines.append("%s:" % ok)
             if PEEP[0] and nonzero and not RU and self.div_pow2(op, l, rr, UL): pass      # 2 の冪の字面で割る: 割り算の命令は要らない
+            elif PEEP[0] and nonzero and not RU and not UL and self.div_const(op, l, rr): pass   # ほかの字面で割る: 掛け算とずらしで
             elif UL:                                         # UInt の割り算: 符号なし(udiv)。負の Int で割ると `!_`(integer_overflow.md §2)
                 if dr == "I":
                     neg_ = self.prog.label()

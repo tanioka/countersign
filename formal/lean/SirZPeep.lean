@@ -59,6 +59,7 @@ def FI.wr : FI → Nat → Bool
   | .pld d' _ _, d => d' == d
   | .pst _ _ _, _ => false
   | .shi d' _ _ _, d => d' == d
+  | .asri d' _ _, d => d' == d
   | .pldx d' _ _ _ _, d => d' == d
   | .ccmp0 _ _, _ => false
   | .bvsC, d => d == 0 || d == 12 || d == 13
@@ -73,6 +74,7 @@ def FI.noext : FI → Bool
   | .pld _ _ _ => false
   | .pst _ _ _ => false
   | .shi _ _ _ _ => false
+  | .asri _ _ _ => false
   | .pldx _ _ _ _ _ => false
   | .bvsC => false
   | .adrpI => false
@@ -176,6 +178,7 @@ def FI.rd : FI → Nat → Bool
   | .pld _ q _, x => q == x
   | .pst u q _, x => u == x || q == x
   | .shi _ u _ _, x => u == x
+  | .asri _ u _, x => u == x
   | .pldx _ q r _ _, x => q == x || r == x
   | .ccmp0 u _, x => u == x
   | .bvsC, _ => false
@@ -331,6 +334,7 @@ def FI.subst (σ : Nat → Nat) : FI → FI
   | .neg d u => .neg d (σ u)
   | .pld d q sz => .pld d (σ q) sz
   | .shi d u sh l => .shi d (σ u) sh l
+  | .asri d u sh => .asri d (σ u) sh
   | .pldx d q r sh sz => .pldx d (σ q) (σ r) sh sz
   | .pst u q sz => .pst (σ u) (σ q) sz
   | .ccmp0 u c => .ccmp0 (σ u) c
@@ -439,6 +443,7 @@ def FI.rename (σ : Nat → Nat) : FI → FI
   | .neg d u => .neg (σ d) (σ u)
   | .pld d q sz => .pld (σ d) (σ q) sz
   | .shi d u sh l => .shi (σ d) (σ u) sh l
+  | .asri d u sh => .asri (σ d) (σ u) sh
   | .pldx d q r sh sz => .pldx (σ d) (σ q) (σ r) sh sz
   | .pst u q sz => .pst (σ u) (σ q) sz
   | .ccmp0 u c => .ccmp0 (σ u) c
@@ -502,6 +507,7 @@ theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : i.noext = true) 
   case pld d q sz => simp [FI.noext] at hnc
   case pst u q sz => simp [FI.noext] at hnc
   case shi d u sh l => simp [FI.noext] at hnc
+  case asri d u sh => simp [FI.noext] at hnc
   case pldx d q r sh sz => simp [FI.noext] at hnc
   case bvsC => simp [FI.noext] at hnc
   case adrpI => simp [FI.noext] at hnc

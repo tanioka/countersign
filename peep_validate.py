@@ -193,6 +193,10 @@ def parse_ins(a):
     if m and int(m.group(4)) < 64:
         d, u, sh = int(m.group(2)), int(m.group(3)), int(m.group(4)); left = m.group(1) == "lsl"
         return Op("FI.shi %d %d %d %s" % (d, u, sh, "true" if left else "false"), [u], [d], sym=(m.group(1), d, u, sh))
+    m = re.fullmatch(r"asr x(\d+), x(\d+), #(\d+)", a)        # 算術右シフト(定数で割る商の並び。Lean の FI.asri)
+    if m and int(m.group(3)) < 64:
+        d, u, sh = map(int, m.groups())
+        return Op("FI.asri %d %d %d" % (d, u, sh), [u], [d], sym=("asr", d, u, sh))
     m = re.fullmatch(r"ldr ([xw])(\d+), \[x(\d+), x(\d+), lsl #(\d+)\]", a)
     if m and int(m.group(3)) not in (29, 31) and int(m.group(4)) not in (29, 31) and int(m.group(5)) < 64:
         d, p, q, sh = map(int, m.groups()[1:]); sz = 8 if m.group(1) == "x" else 4
@@ -289,6 +293,7 @@ def sym_run(ops, facts=()):
         elif t == "str": mem[s[2]] = R(s[1])
         elif t == "lsl": r[s[1]] = ("mul", R(s[2]), ("cst", (1 << s[3]) % M64))
         elif t == "lsr": r[s[1]] = ("lsr", R(s[2]), s[3])
+        elif t == "asr": r[s[1]] = ("sra", R(s[2]), s[3])
         elif t == "pldx":
             r[s[1]] = ("add", ("add", ("mul", Mm(WORLD), ("cst", 37)), ("mul", ("add", R(s[2]), ("mul", R(s[3]), ("cst", (1 << s[4]) % M64))), ("cst", 41))), ("cst", s[5]))
         elif t == "pld":
@@ -528,7 +533,7 @@ def lean_item(o):
     if o.kind == "ovL": return "Item.ovL %d" % o.n
     return "Item.bL %d" % o.n
 
-_SP_WRITES_ONE = {"movz", "mov", "add", "sub", "addI", "subI", "mul", "smulh", "sdiv", "msub", "csel", "movi", "neg", "shi", "ldr"}   # 書くのがレジスタ 1 つだけの命令
+_SP_WRITES_ONE = {"movz", "mov", "add", "sub", "addI", "subI", "mul", "smulh", "sdiv", "msub", "csel", "movi", "neg", "shi", "asri", "ldr"}   # 書くのがレジスタ 1 つだけの命令
 def sp_safe(ops):
     """`x29`・`sp`(29・31)を読む命令は `sp` だけを書く(Lean の `spCheck` より保守的: 疑わしければ False)。promote の実機の定理(枠の大きさが前後で違う)の前提 `SP`"""
     for o in ops:
@@ -686,7 +691,7 @@ def explode_promote(segs):
 
 _FLAGS = [("f", "N"), ("f", "Z"), ("f", "C"), ("f", "V")]
 _KNOWN = {"movz", "mov", "movi", "cmpR", "cmpI", "cmpAsr", "adds", "subs", "add", "sub", "addI", "subI", "addsI", "subsI", "mul", "smulh", "sdiv", "msub",
-          "csel", "neg", "ldr", "str", "lsl", "lsr", "pldx", "pld", "pst", "call"}
+          "csel", "neg", "ldr", "str", "lsl", "lsr", "asr", "pldx", "pld", "pst", "call"}
 
 def fp(o):
     """命令の足跡(読む場所・書く場所)。Lean の FI.rdL・FI.wrL と同じか、それより大きく取る(Python が通したものは Lean も通る)。未知の命令は None"""

@@ -93,6 +93,7 @@ def symstep (i : FI) (s : SS) : SS :=
   | .b _ => s
   | .str u k => { s with m := fun i => if i = k then s.r u else s.m i }
   | .shi d a sh left => s.set d (if left then .mul (s.r a) (.cst (BitVec.ofNat 64 (2 ^ sh))) else .lsr (s.r a) sh)
+  | .asri d a sh => s.set d (.sra (s.r a) sh)
   | .pldx d p q sh sz => s.set d (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 37))) (.mul (.add (s.r p) (.mul (s.r q) (.cst (BitVec.ofNat 64 (2 ^ sh))))) (.cst (BitVec.ofNat 64 41)))) (.cst (BitVec.ofNat 64 sz)))
   | .pld d p sz => s.set d (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 37))) (.mul (s.r p) (.cst (BitVec.ofNat 64 41)))) (.cst (BitVec.ofNat 64 sz)))
   | .pst v p sz => { s with m := fun k => if k = WORLD then .add (.add (.add (.mul (s.m WORLD) (.cst (BitVec.ofNat 64 43))) (.mul (s.r p) (.cst (BitVec.ofNat 64 47)))) (.mul (s.r v) (.cst (BitVec.ofNat 64 53)))) (.cst (BitVec.ofNat 64 sz)) else s.m k }
@@ -225,6 +226,9 @@ theorem sound_step (f0 : FSt) (s : SS) (f : FSt) (h : Sound f0 s f) (hs : TblOK 
     cases left
     · exact sound_set hp1 _ _ _ (by simp [eval, hr a])
     · exact sound_set hp1 _ _ _ (by simp [eval, hr a])
+  case asri d a sh =>
+    simp only [symstep, fstep]
+    exact sound_set hp1 _ _ _ (by simp [eval, hr a])
   case pldx d p q sh sz =>
     simp only [symstep, fstep]
     exact sound_set hp1 _ _ _ (by simp [eval, hr p, hr q, h.2.1 WORLD])
@@ -326,7 +330,7 @@ def FI.dest : FI → List Nat
   | .addsI d _ _ => [d] | .subsI d _ _ => [d] | .add d _ _ => [d] | .sub d _ _ => [d]
   | .addI d _ _ => [d] | .subI d _ _ => [d] | .mul d _ _ => [d] | .smulh d _ _ => [d]
   | .sdiv d _ _ => [d] | .msub d _ _ _ => [d] | .csel d _ _ _ => [d] | .movi d _ => [d]
-  | .ldr d _ => [d] | .neg d _ => [d] | .pld d _ _ => [d] | .shi d _ _ _ => [d] | .pldx d _ _ _ _ => [d]
+  | .ldr d _ => [d] | .neg d _ => [d] | .pld d _ _ => [d] | .shi d _ _ _ => [d] | .asri d _ _ => [d] | .pldx d _ _ _ _ => [d]
   | .call _ => List.range 19
   | _ => []
 
