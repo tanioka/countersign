@@ -345,7 +345,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"branch-colon", "not-an-int", "space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"branch-colon", "not-an-int", "space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "name-later", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
@@ -1089,6 +1089,8 @@ class Env:
         while e:
             if name in e.vars: return e.vars[name]
             last = e; e = e.parent
+        lat = last.__dict__.get("later")
+        if lat and name in lat and name not in BUILTINS and not STATIC_PEEK[0]: raise FwdRef(name)       # V9・P2(D1): 下に定義のある名前を、その定義の行が走る前に引いた: 行の `!_`
         pend = last.__dict__.get("pending")
         if pend and name in pend: return force_pending(last, name)
         run_ = last.__dict__.get("running")
@@ -1129,7 +1131,7 @@ def outer_self(node, name):
         if isinstance(n, tuple):
             if n == ("id", name): hit[0] = True; return ("id", OUTER_PREFIX + name)
             if n and n[0] == "lam": return n
-            if n == ("addr", ("id", name)): return n             # R103: 自分を指す `$v` は持ち上げの輪(`v : 1 , $v` は通し、`v : inc , $v` は name-cycle)。値の輪ではない
+            # (前の版: 自分を指す `$v` は持ち上げの輪として残した。alpha1 の P2 で、自分の行の右辺の `$v` の v も前の定義を指す形に替わった)
             m = tuple(walk(x) for x in n)
             if m == n: return n
             if type(n) is not tuple:
@@ -1394,7 +1396,7 @@ def _pga(op, a, b):                              # 文字が混ざりうる世�
     if ((ta is int or ta is Raw) or ta is float) and ((tb is int or tb is Raw) or tb is float):
         _r = a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else None
         if _r is not None:
-            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) in _PINT2 and (_r > INT_MAX or _r < -INT_MAX): raise _PureBail()
+            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) in _PINT2 and (_r > INT_MAX or _r < INT_MIN): raise _PureBail()
             return _r
     r = arith(op, a, b); t = type(r)
     if t is not int and t is not Raw and t is not float and t is not Char: raise _PureBail()
@@ -1522,7 +1524,7 @@ def _pa(v):                                       # 番地の域(0 以上 2^64 �
 def _pchk(): return (STRICT_GATES and not DVS[0]) or INTCHK[0]      # Int の溢れを見る走り方か(--strict・--check-int)
 def _pcnt(): return STRICT_GATES and not DVS[0]                     # 計算の量と深さの上限を見る走り方か(--strict)
 def _pov(code):                                   # 溢れを見る走り方なら、答えが Int の値域を出た所で普通の道へ回す(`!_` と知らせはそちらが出す。V5)
-    return "(_t if -%d <= (_t := %s) <= %d else _pbail())" % (INT_MAX, code, INT_MAX) if _pchk() else code
+    return "(_t if %d <= (_t := %s) <= %d else _pbail())" % (INT_MIN, code, INT_MAX) if _pchk() else code
 _PWK = [0, 0]                                     # --strict: 速い道で回した回数(普通の道の work_tick と同じ数え方)と、その上限
 def _pxis(x):                                     # 番地か整数か実行時にしか決まらない値('X'): 番地なら True、整数なら False。__ や他の物は決めずに普通の道へ
     t = type(x)
@@ -1541,7 +1543,7 @@ def _pxbin(op, a, b):                             # 'X' の足し引き掛け: �
         if op == "-": return Addr(_pa(a - b))
         raise _PureBail()
     _r = a + b if op == "+" else (a - b if op == "-" else a * b)
-    if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_r > INT_MAX or _r < -INT_MAX): raise _PureBail()          # V5: Int の溢れは _(普通の道でやり直す)
+    if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_r > INT_MAX or _r < INT_MIN): raise _PureBail()          # V5: Int の溢れは _(普通の道でやり直す)
     return _r
 def _pidk(*xs):                                   # 速い道の輪が同じ状態へ戻ったかの鍵(整数などはそのまま、List は長さと同一性。その場で伸ばす List があるので値では比べない)
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
@@ -2516,7 +2518,7 @@ def ei(n, vals, env):
             b = ei(n[3], vals, env)
             if b is None: return None
             _r = a + b if op == "+" else a - b if op == "-" else a * b
-            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) is int and (_r > INT_MAX or _r < -INT_MAX): return None        # V5: 溢れは _ なので普通の道へ
+            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(_r) is int and (_r > INT_MAX or _r < INT_MIN): return None        # V5: 溢れは _ なので普通の道へ
             return _r
     return None
 
@@ -2771,6 +2773,9 @@ def run_destr_loop(g):
         else:
             return None, cur()
 
+STATIC_PEEK = [0]                             # 門が名前を覗いている間(行を走らせていない): 下に定義のある名前は、ただ見えない名前(FwdRef にしない)
+class FwdRef(BaseException):                  # V9・P2(alpha1 の D1): トップレベルは手続き。定義の行が走る前に、下に定義のある名前を引くと、走っている行まで抜けて行の `!_`
+    def __init__(self, name): super().__init__(name); self.name = name
 class Cut(BaseException):                     # value_spec V10: 打ち切り(深さと計算の量)。値にせず、走っている行まで抜ける(途中の `|`・`&`・枝は素通り)
     def __init__(self, reason, line): super().__init__(reason); self.reason = reason; self.line = line
 CUT_SEEN = set()                               # V11: 同じ (理由, 入れなかった所の行, 走っている行) の知らせは1回
@@ -4388,7 +4393,7 @@ def _arith_core(op, a, b):
         return a % b
     if op == "^":
         if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and type(b) is int and b > 0 and abs(a) > 1 and (a.bit_length() - 1) * b >= 63:
-            ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} ^ {b} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT      # 計算せずに分かる溢れ(|a|^b ≥ 2^63)
+            ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} ^ {b} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT      # 計算せずに分かる溢れ(|a|^b ≥ 2^63)
         if isinstance(a, int) and isinstance(b, int) and b > 0 and abs(a) > 1 and b * a.bit_length() > BIT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {BIT_LIMIT:,} ビット)")
         if isinstance(a, float) or isinstance(b, float): return f_pow(float(a), float(b))      # Float は IEEE 754: 桁あふれ ±∞・0.0 の負の冪 +∞・負の数の小数冪 NaN
         if STRICT_GATES and isinstance(a, int) and isinstance(b, int) and b < 0:      # V5・V11: 負の指数の冪は当たる演算が無く _
@@ -4404,7 +4409,7 @@ def _arith_core(op, a, b):
         if op == "<<" or op == ">>":
             if b < 0: return UNIT                      # 負のシフト量: 仕様は未決(type_system.md「k が負の形は未決」)。Python の ValueError で落とさず、決まらない値 __ にする(判断。仕様で決まれば合わせる)
             if op == "<<" and ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and a != 0 and b >= 64:
-                ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} << {b} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT    # 計算せずに分かる溢れ
+                ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} << {b} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT    # 計算せずに分かる溢れ
             if op == "<<" and b > BIT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {BIT_LIMIT:,} ビット)")
             return a << b if op == "<<" else a >> b
         raise KeyError(op)
@@ -4413,14 +4418,15 @@ def _arith_core(op, a, b):
 DVS = [False]                                  # 既定のモード: --strict の値の段で走らせる(読む段の断りが無い時。2026-11-29 利用者の決め)。Int は桁無し、量の上限なし、知らせは一部だけ
 INTCHK = [False]                               # --check-int : Int の値域(integer_overflow.md §1.2)の検査。既定は Python の整数のまま(桁数に制限なし)
 INT_MAX = (1 << 63) - 1
+INT_MIN = -INT_MAX                              # V5(alpha1 536cfb43)の最小値 -(1 << 63) は値だが、コンパイラが `!_` の印に使っているので、印を移すまではインタープリタも溢れとして揃える(-(1 << 63) にすれば仕様どおり)
 _arith_plain = _arith_core
 def arith(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_core(op, a, b)
-    if STRICT_GATES and not DVS[0] and type(r) is int and (r > INT_MAX or r < -INT_MAX):        # V5: Int(64 bit)の溢れは _。生まれた行に information `int-overflow`
+    if STRICT_GATES and not DVS[0] and type(r) is int and (r > INT_MAX or r < INT_MIN):        # V5: Int(64 bit)の溢れは _。生まれた行に information `int-overflow`
         if ("int-overflow", CURLINE[0]) not in OVF_SEEN:            # V11: 同じ理由と行の組は1回だけ(最初の溢れの式を言う)
             OVF_SEEN.add(("int-overflow", CURLINE[0]))
-            info("int-overflow", f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)")
+            info("int-overflow", f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)")
         return UNIT
     return r
 OVF_SEEN = set()
@@ -4435,8 +4441,8 @@ def ovf_note(msg):
 def arith_checked(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
-    if type(r) is int and (r > INT_MAX or r < -INT_MAX):
-        ovf_note(f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)")
+    if type(r) is int and (r > INT_MAX or r < INT_MIN):
+        ovf_note(f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)")
         return UNIT
     return r
 
@@ -4459,11 +4465,11 @@ class OpenRange:                               # stack_abi §1.3: 開端レン�
             else:
                 for _ in range(k):
                     x = x * s
-                    if abs(x) > INT_MAX: break
+                    if not INT_MIN <= x <= INT_MAX: break
         else:
             for _ in range(k): x = self.next(x)
-        if isint(x) and abs(x) > INT_MAX:                               # 設計者の答え 2026-11-25: Int の溢れは `!_`
-            info("int-overflow", f"Int(64 bit)の溢れなので _ です: 規則 {self!r} の {k} 番目は -{INT_MAX} 〜 {INT_MAX} の外です")
+        if isint(x) and not INT_MIN <= x <= INT_MAX:                               # 設計者の答え 2026-11-25: Int の溢れは `!_`
+            info("int-overflow", f"Int(64 bit)の溢れなので _ です: 規則 {self!r} の {k} 番目は {INT_MIN} 〜 {INT_MAX} の外です")
             return UNIT
         return x
     def __repr__(self): return f"[{show(self.start)} {self.op} {show(self.step)}]"
@@ -5062,7 +5068,9 @@ def atom_node(t):
     if k == "NUM":
         if "." in s: return ("lit", float(s))
         v = int(s)
-        if lit_checked() and v > INT_MAX: raise SignError(f"十進の字面 {s} は Int の値域(-{INT_MAX} 〜 {INT_MAX})の外です(コンパイルエラー。integer_overflow.md §1.1 末。回したい数は 0r で書く)")
+        if lit_checked() and v > INT_MAX:
+            if LIT_ASM[0]: raise SignError(f"十進の字面 {s} は Int の値域({INT_MIN} 〜 {INT_MAX})の外です(コンパイラはまだ `!_` の字面として出せません。回したい数は 0r で書く)")
+            return ("lit", v, "Ovf")                     # V5: Int に入らない字面は溢れる(値は `!_` と int-overflow。走った行で知らせる)
         return ("lit", v)
     if k == "STR": return ("lit", UNIT if s == "``" else s[1:-1])
     if k == "CHAR": return ("lit", Char(s[1:]))
@@ -5310,7 +5318,12 @@ class Parser:
             self.next()
             if g == "!": return ("not", self.parse_expr(230))
             if g == "!!": return ("bnot", self.parse_expr(230))
-            if g == "-": return ("neg", self.parse_expr(230))
+            if g == "-":
+                q_ = self.peek()                                  # V5: 負の数の字面 `-N` は `-` と数字で1つの字面。最小値 `-9223372036854775808` は溢れない
+                if q_ is not None and q_.kind == "NUM" and q_.start == t.end and q_.text.isdigit() and int(q_.text) == 1 << 63 and INT_MIN == -(1 << 63) and lit_checked():
+                    if LIT_ASM[0]: raise SignError("字面 -9223372036854775808(Int の最小値)は、コンパイラではまだ値として出せません(`!_` の印に使っているため)")
+                    self.next(); return ("lit", INT_MIN)
+                return ("neg", self.parse_expr(230))
             if g == "$":
                 self.addr_depth = getattr(self, "addr_depth", 0) + 1
                 try: return ("addr", self.parse_expr(230))
@@ -6208,7 +6221,7 @@ def fast_int(n, env):
             r = fast_int(n[3], env)
             if r is None: return None
             _v = l + r if op == "+" else l - r if op == "-" else l * r
-            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_v > INT_MAX or _v < -INT_MAX): return None        # V5: 溢れは _ なので、普通の道(arith)へ回す
+            if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_v > INT_MAX or _v < INT_MIN): return None        # V5: 溢れは _ なので、普通の道(arith)へ回す
             return _v
     return None
 
@@ -6262,6 +6275,7 @@ def _ev(n, env):
     if k == "lit":
         if STRICT_GATES and type(n) is ErasedNode: erased_shadow(n, env)
         if len(n) == 3 and type(n[1]) is int:
+            if n[2] == "Ovf": ovf_note(f"Int(64 bit)の溢れなので `!_` です: 十進の字面 {n[1]} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
             if n[2] == "UInt": return UInt(n[1])
             if n[2] == "Address": return mk_addr(n[1])     # 2^64 以上・0x8000000000000000 の字面は __(存在しない番地)
         if STRICT_GATES and type(n[1]) is WInt and n[1] % n[1].w:      # R62: 倍数の外に書いた幅つきの字面
@@ -6294,7 +6308,7 @@ def _ev(n, env):
             else: l = ev(n[2], env); r = ev(n[3], env)
             if type(l) is int and type(r) is int and not INTCHK[0]:
                 _r = l + r if op == "+" else l - r if op == "-" else l * r
-                if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_r > INT_MAX or _r < -INT_MAX): return arith(op, l, r)        # V5: 溢れは _(information)
+                if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and (_r > INT_MAX or _r < INT_MIN): return arith(op, l, r)        # V5: 溢れは _(information)
                 return _r
             if type(l) is UInt and (type(r) is int or type(r) is UInt):      # UInt の速い道: 2^64 で回すのはビットマスク 1 つ
                 return UInt((l + r if op == "+" else l - r if op == "-" else l * r) & UMASK)
@@ -6342,8 +6356,12 @@ def _ev(n, env):
         if STRICT_GATES: KEEP[0] = n[2]
         rhs_, out_ = outer_self(n[2], n[1]) if env.parent is None and isinstance(n[1], str) and n[2][0] != "lam" else (n[2], False)
         if out_:                                                   # #302 の 3: 右辺の、`?` の下にない自分の名前は1つ外を指す。ファイルのいちばん外の外は無いので、未定義の名前と同じ `!_`
-            sh_ = Env(env); sh_.vars[OUTER_PREFIX + n[1]] = BUILTINS.get(n[1], UNIT)
-            v = ev_place(rhs_, sh_, rhs=True)
+            sh_ = Env(env)
+            if n[1] in env.vars: sh_.vars[OUTER_PREFIX + n[1]] = env.vars[n[1]]     # P2(Q137): 右辺の同じ名前は前の定義を指す
+            elif n[1] in BUILTINS: sh_.vars[OUTER_PREFIX + n[1]] = BUILTINS[n[1]]
+            else: env.__dict__.setdefault("later", {})[OUTER_PREFIX + n[1]] = 1      # P2・V9: 前に定義が無ければ、引いた所で行の `!_`(`x : x`・`v : 1 , $v`)
+            try: v = ev_place(rhs_, sh_, rhs=True)
+            finally: (env.__dict__.get("later") or {}).pop(OUTER_PREFIX + n[1], None)
         else: v = ev_place(n[2], env, rhs=True)
         if n[1] in (env.__dict__.get("cyc") or ()): v = UNIT
         if STRICT_GATES and LEFTOVERS[0] != _lo and isinstance(v, Closure) and not v.lo: v = _cp(v, lo=True)
@@ -6356,7 +6374,7 @@ def _ev(n, env):
             (vn_.add if ((n[2][0] == "bin" and n[2][1] == "'") or n[2][0] == "addr") and unit_like(n[2], env, set()) else vn_.discard)(n[1])      # `q : $w`(`!_` と分かる値に当てた `$`、R56・R99)の名前も同じ
             if n[1] in PROVISIONAL:                                # R103: A と仮置きして読んだのに関数になった(仮置きで不動点の無い輪)
                 PROVISIONAL.discard(n[1])
-                if isinstance(v, Closure) and not v.dead and v is not ID:
+                if False and isinstance(v, Closure) and not v.dead and v is not ID:       # P2(alpha1 D1-2): 名前の輪は読む段で断らない
                     e_ = Gate(f"name-cycle: 定義 {n[1]} が `${n[1]}` を通って自分を引き、値と仮置きすると関数になる輪です(不動点が無い。§4 R103)")
                     raise locate(e_, n)
             if holds_addr(v):                                      # R62: 番地を名前・欄にしまう行(複数行の括りの要素は §5 Q66 (10) の未決で、今は知らせ無し)
@@ -6409,7 +6427,10 @@ def _ev(n, env):
         for m_ in n[2]: ev(m_, fe_)                                # 欄でない行の値は、構造体に席を持たない(実装の判断。仕様は通ると言うだけ)
         return st_
     if k == "lam":
-        if STRICT_GATES: lam_leftover(n, env); unit_defaults_gate(n, env); lam_static(n, env)
+        if STRICT_GATES:
+            STATIC_PEEK[0] += 1
+            try: lam_leftover(n, env); unit_defaults_gate(n, env); lam_static(n, env)
+            finally: STATIC_PEEK[0] -= 1
         return Closure(params=n[1], body=n[2], env=env, acc=ACC.get(id(n)))
     if k == "cases": return cases(n[1], env, len(n) > 2)
     if k == "rows":                                                # --strict: 行に割った括りの List(R133・list_model)
@@ -6532,8 +6553,8 @@ def _ev(n, env):
         if not isinstance(v, int): return UNIT
         if isinstance(v, UInt): return UInt(~v & UMASK)
         r = ~v
-        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(r) is int and (r > INT_MAX or r < -INT_MAX):      # --strict も算術と同じに溢れを見る(V5)
-            ovf_note(f"Int(64 bit)の溢れなので `!_` です: !!{v} の答え {r} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
+        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(r) is int and (r > INT_MAX or r < INT_MIN):      # --strict も算術と同じに溢れを見る(V5)
+            ovf_note(f"Int(64 bit)の溢れなので `!_` です: !!{v} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
         return r
     if k == "abs":
         if STRICT_GATES and n[1] == ("not", ("hole",)):          # R27: `|_|` は `||_||` と同じ口の穴(並び全体を受けて絶対値)
@@ -8070,7 +8091,7 @@ def undefined_plain(env, name):
     if DECL_USED[0] and declined_reason(env, name): return False
     e_ = env
     while e_:
-        if getattr(e_, "spread", False): return False
+        if getattr(e_, "spread", False) and (getattr(e_, "spread_bad", False) or e_.parent is not None): return False
         e_ = e_.parent
     return env.owner(name) is None
 def r104_empty(t, env):
@@ -8105,6 +8126,7 @@ def dollar_hint(rest):
         return "$" + node_src(e)
     return "[" + " , ".join(one(e) for e in rest) + "]"
 def dollar_warn(n, name):
+    if name and name.startswith(OUTER_PREFIX): name = name[len(OUTER_PREFIX):]
     lc_ = LEVEL_COVER.get(id(n))
     if lc_ is not None and lc_[1] is n: warn("level-mismatch", LEVEL_MSG.format(op=lc_[0])); return      # R99: 仮引数に当てた `$` を値の演算子に置いた所は level-mismatch が指す
     p = POS.get(id(n)); where = f"{p[1]}:{p[2]}: " if p else ""
@@ -8121,7 +8143,14 @@ def ev_addr_strict(n, env):
         rt_ = env
         while rt_.parent is not None: rt_ = rt_.parent
         if t[1] in (rt_.__dict__.get("running") or ()):                     # R103: 自分の値を求める途中の `$v` は、v を A と仮置きした値に当てた `$`(`!_`)
-            PROVISIONAL.add(t[1]); dollar_warn(n, t[1]); return UNIT
+            dollar_warn(n, t[1])
+            if STATIC_PEEK[0]: return UNIT
+            raise FwdRef(t[1])                                                # D1: まだ定義の行が終わっていない名前なので、走っている行の `!_`
+        if t[1] in (rt_.__dict__.get("later") or ()) and t[1] not in BUILTINS and env.owner(t[1]) is None:     # P2・R103: 下に定義のある値の名前に当てた `$`(読む段は dollar-non-function)。値の段で行の `!_`
+            d_ = (FILE_DEFNODES[0] or {}).get(t[1])
+            if not (isinstance(d_, tuple) and d_ and d_[0] == "lam"): dollar_warn(n, t[1])
+            if STATIC_PEEK[0]: return UNIT                                    # 門が覗いているだけ(行を走らせていない)
+            raise FwdRef(t[1])
     if t[0] == "id" and env.owner(t[1]) is None and undefined_plain(env, t[1]): return UNIT   # R21(前の R111 を置き換えた): 未定義の名前は `!_` と分かる値で、`$` も同じ `!_`(R56)
     if t[0] == "id" and only_hole(t, env): return Ref(native_fixed(lambda x: UNIT, 1))     # `q : _` の `$q`(R56・R63)
     if t[0] == "id" and DECL_USED[0] and (r := declined_reason(env, t[1])):
@@ -8205,7 +8234,18 @@ def ev_addr_strict(n, env):
                 try: ev(h_[2], env)
                 except Exception: pass
                 finally: del WARNINGS[_nw:]
-    v = ev(t, env)
+    try: v = ev(t, env)
+    except FwdRef:                                                   # P2: 中で下に定義のある名前を引いた。値の計算(`$[v + 1]`)なら、読む段の dollar-non-function を先に出す
+        h_ = t
+        while h_[0] == "block" and not isinstance(h_[1], list): h_ = h_[1]
+        if h_[0] in ("bin", "cmp", "neg"):
+            dollar_warn(n, None)
+            def lv_(x):                                              # 中の値の演算子に置いた `$`(`$[v + $inc]` の `$inc`)は level-mismatch(R99)
+                if isinstance(x, tuple) and x and x[0] == "bin" and len(x) > 3:
+                    if any(isinstance(y, tuple) and y and y[0] == "addr" for y in x[2:4]): warn("level-mismatch", LEVEL_MSG.format(op=x[1]))
+                    for y in x[2:4]: lv_(y)
+            lv_(h_)
+        raise
     if LEFTOVERS[0] != before:                                       # R59: 中で値の上に積まれて余る関数がある
         strict_gate("G20: `$[…]` の中に、値の上に積まれて余る関数があります(`$[add (5 inc)]`・`$[x ? x inc]`)。中身が1つの関数と言い切れません", n)
     if t[0] == "input":                                              # $@f : f が運ぶ参照
@@ -8367,7 +8407,7 @@ def run(src, env=None):
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
     dups_ = set()
-    if fresh or env.parent is None:                              # 設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外の同じ名前の定義は断らず、知らせて、その名前は `!_`(どの定義も使わない。枚を跨ぐ同名も同じ)
+    if False:                                                    # (前の版: #302 の 2 で同名の定義は `!_` だった。alpha1 の Q137 で、トップレベルの自分の2つ目の定義は新しく同じ名前を付ける形に替わった)
         seen_ = {}
         for node in nodes:
             d_ = node[1] if node[0] == "export" else node
@@ -8414,18 +8454,14 @@ def run(src, env=None):
             if d_[0] == "def" and d_[1] not in fd_: fd_[d_[1]] = d_[2]
         DEFRHS[0] = fd_                                            # R143: 両方のモードで、名前の右辺が実体の結果か(長さの見えない器)を綴りで見る
         if STRICT_GATES: FILE_DEFNODES[0] = fd_
-    hoist_lambdas(nodes, env)
-    if READ_ONLY[0]: return nodes                                 # --asm --strict: 読む段(断り・知らせ・関数の定義の門)だけを通し、行は走らせない
+    if READ_ONLY[0]:                                              # --asm --strict: 読む段(断り・知らせ・関数の定義の門)だけを通し、行は走らせない
+        hoist_lambdas(nodes, env)                                 # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
+        return nodes
     if env.parent is None:                                        # V9: 値の定義の遅延(引かれた時に1回走る)。既定のモードも同じ(2026-11-29、利用者の指示で既定も仕様に揃える)
-        cnt = {}
+        env.later = {}                                            # V9・P2(D1): トップレベルは手続き。まだ定義の行が走っていない名前と、その定義の数
         for node in nodes:
             d = node[1] if node[0] == "export" else node
-            if d[0] == "def": cnt[d[1]] = cnt.get(d[1], 0) + 1
-        env.pending = {}; env.running = set()
-        for i, node in enumerate(nodes):
-            d = node[1] if node[0] == "export" else node
-            if d[0] == "def" and cnt[d[1]] == 1 and d[2][0] != "lam" and env.vars.get(d[1]) is None and d[1] not in BUILTINS:
-                env.pending[d[1]] = (i, node)
+            if d[0] == "def" and isinstance(d[1], str) and d[1] not in BUILTINS: env.later[d[1]] = env.later.get(d[1], 0) + 1
         late_ = False
         for i, node in enumerate(nodes):                          # P2: 名前は書いた順に依らず集める。取り込みより前の行からも、取り込んだ名前を引ける
             d = node[1] if node[0] == "export" else node
@@ -8433,14 +8469,15 @@ def run(src, env=None):
             elif late_ and node is d and quiet_import(node):
                 if STRICT_GATES: env.spread = True
                 v = ev_place(node, env)
+                if STRICT_GATES and not isinstance(v, Struct): env.spread_bad = True
                 if isinstance(v, Struct): spread_import(v, node, env, own_names_)
                 env.__dict__.setdefault("forced", {})[i] = v
     for i_, node in enumerate(nodes):
         if env.__dict__.get("forced") and i_ in env.forced:           # 先に引かれて走った定義の行: 覚えた値をそのまま使う
             results.append(env.forced[i_]); continue
-        if env.__dict__.get("pending"):
-            d_ = node[1] if node[0] == "export" else node
-            if d_[0] == "def" and env.pending.get(d_[1], (None,))[0] == i_: env.pending.pop(d_[1])      # 自分の行で走る
+        d_ = node[1] if node[0] == "export" else node
+        lat_ = env.__dict__.get("later")
+        def_nm_ = d_[1] if (d_[0] == "def" and isinstance(d_[1], str) and lat_ and d_[1] in lat_) else None
         if not STRICT_GATES:                                      # 既定: 止まらない輪の知らせに行番号を付けるためだけに、いちばん外の行を控える(CURLINE は触らない)
             p_ = POS.get(id(node)) or (POS.get(id(node[1])) if node[0] == "export" else None)
             ROW_LINE[0] = p_[1] if p_ else None
@@ -8458,6 +8495,12 @@ def run(src, env=None):
             if d_[0] == "def" and d_[2][0] != "lam": rn_ = d_[1]; env.running.add(rn_)
         d_ = node[1] if node[0] == "export" else node
         try: v = ev_place(node, env)
+        except FwdRef as fr_:                                     # V9(D1): 下に定義のある名前を先に引いた行は `!_`。定義の行なら、その `!_` を覚えて走り直さない
+            v = UNIT
+            if DVS[0]:                                            # 【実装】既定のモードだけ、`!_` になった理由を言い添える(仕様の知らせではないので --strict は黙る)
+                nm_ = fr_.name[len(OUTER_PREFIX):] if fr_.name.startswith(OUTER_PREFIX) else fr_.name
+                info("name-later", f"名前 `{nm_}` は、この行より下で定義します。トップレベルは上の行から順に走るので、ここではまだ引けず、この行の値は `!_` です(§4 P2・V9)。定義を、使う行より上へ動かします")
+            if def_nm_ is not None: env.set(def_nm_, UNIT)
         except (Cut, RecursionError) as c_:                       # V10: 打ち切りは走っている行まで抜ける。定義でない行は `!_`、定義の行は覚えずに次へ
             if isinstance(c_, RecursionError): c_ = Cut("resource-depth", ROW_LINE[0])
             row_ = ROW_LINE[0] if not STRICT_GATES else (POS.get(id(node)) or POS.get(id(d_)) or (None, CURLINE[0]))[1]
@@ -8471,11 +8514,16 @@ def run(src, env=None):
             v = UNIT
         finally:
             if rn_ is not None: env.running.discard(rn_)
+            if def_nm_ is not None:                                    # この名前の定義の行が1つ走った
+                lat_[def_nm_] -= 1
+                if lat_[def_nm_] <= 0: lat_.pop(def_nm_, None)
         if STRICT_GATES and v is ID and (written_id(node, set()) or root_id_unit(node)): v = UNIT     # R29・V4: 行の根に丸ごと残った恒等射(`_`・`i`・`(i)`・`x : i` の x、`i i`・`(_ | lz 3)` も)は `(unit _)` で `!_`。`!` の答えの `_`(`!($inc + 1)`)は残す
         if STRICT_GATES and isinstance(v, Closure) and node[0] not in ("def", "export", "opdef"):
             if not v.dead: warn("leftover-lambda", LEFTOVER_MSG)  # R48: 余ったラムダ(部分適用・穴・合成も)は知らせる
             v = UNIT                                              # R42: 評価する所の終わりに残った未評価のラムダは _
-        if STRICT_GATES and is_import_spread(node): env.spread = True                  # R99: 取り込みのある範囲の名前は先の種類が分からない
+        if STRICT_GATES and is_import_spread(node):
+            env.spread = True                                     # R99: 取り込みのある範囲の名前は先の種類が分からない
+            if not isinstance(v, Struct): env.spread_bad = True   # D1: 読めた取り込みの名前は撒いた後に見えるので、見えない名前は未定義と分かる(読めなかった取り込みだけ分からない)
         if is_import_spread(node) and isinstance(v, Struct): spread_import(v, node, env, own_names_)
         results.append(v)
     return results

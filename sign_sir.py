@@ -59,7 +59,11 @@ def lower(nodes):
     for n in nodes:
         if n[0] == "def" and n[2] != ("hole",): cnt[n[1]] = cnt.get(n[1], 0) + 1
     dup = {k for k, v in cnt.items() if v > 1}
-    if dup: nodes = [n for n in nodes if not (n[0] == "def" and n[1] in dup)]       # 同じ枚の同名は知らせて `!_`(設計者の答え 2026-11-25、Sign#302 の 2 (c))。strict と同じに、どちらの定義も無かったことにする
+    if True:                                                   # alpha1 の D1: トップレベルは手続き。2つ目は新しく同じ名前(コンパイラの d1_lower と同じ付け替え)。走らせる時に決まる形は下げない
+        import contextlib, io, sign_asm
+        try:
+            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(list(nodes), "<SIR>")
+        except sign_asm.AsmError as e: raise Unsup("D1: %s" % e)
     for n in nodes:
         if n[0] == "def":
             if isinstance(n[2], tuple) and n[2][0] == "lam":

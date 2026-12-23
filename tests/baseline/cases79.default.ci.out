@@ -175,7 +175,7 @@ k174: strict=99           default=99           sasm=99
 k175: strict=[6]          default=[6]          sasm=[6]           
 k176: strict=!_           default=!_           sasm=!_            
 k177: strict=4            default=4            sasm=4             
-k178: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  (両方断る)
+k178: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
 k179: strict=!_           default=!_           sasm=!_            
 k180: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 k181: strict=!_           default=!_           sasm=!_            
@@ -513,7 +513,7 @@ k512: strict=ERR 結果が大きすぎます(実装の上限は 50,000,000 要�
 k513: strict=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) default=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) sasm=ASMERR t.sn: 出せません: `Char * Int` の回数が 99999999999 回あり、大きすぎます(.rodat  (両方断る)
 k514: strict=!_           default=!_           sasm=!_            
 k515: strict=!_           default=!_           sasm=!_            
-k516: strict=ERR 十進の字面 99999999999999999999 は Int の値域(-922337203685 default=ERR 十進の字面 99999999999999999999 は Int の値域(-922337203685 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 99999999999999999999 は Int の値域  (両方断る)
+k516: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 99999999999999999999 は Int の値域  <<<
 k517: strict=!_           default=!_           sasm=!_            
 k518: strict=inf          default=inf          sasm=inf           
 k519: strict=nan          default=nan          sasm=nan           
@@ -526,8 +526,8 @@ k526: strict=!_           default=!_           sasm=!_
 k527: strict=!_           default=!_           sasm=!_            
 k528: strict=!_           default=!_           sasm=!_            
 k529: strict=303600       default=303600       sasm=303600        
-k530: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  (両方断る)
-k531: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  (両方断る)
+k530: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
+k531: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
 k532: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
 k533: strict=!_           default=!_           sasm=!_            
 k534: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
@@ -563,7 +563,7 @@ k563: strict=2            default=2            sasm=2
 k564: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
 k565: strict=3            default=3            sasm=3             
 k566: strict=6            default=6            sasm=6             
-k567: strict=1            default=1            sasm=1             
+k567: strict=7            default=7            sasm=7             
 k568: strict=7            default=7            sasm=7             
 k569: strict=8            default=8            sasm=8             
 k570: strict=12           default=12           sasm=12            
@@ -688,7 +688,7 @@ k688: strict=ERR operator-unknown: `$` は中置の演算子として表にあ�
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
 k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  <<<
-k692: strict=ERR name-cycle: 定義 v が `$v` を `@` で下ろして自分を引く輪です(持ち上げだけ default=!_           sasm=!_            
+k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 名前 `v` の定義の行より上の行で、`v` に届くかどうかが走らせる時に決まる形は、まだコン  <<<
 k693: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)
 k694: strict=ERR G20: `$[…]` の中に、値の上に積まれて余る関数があります(`$[add (5 inc)]` default=$<fn/1>      sasm=$<fn/1>       
 k695: strict=ERR param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前 :` の default=ERR 本体の行は字下げを揃えます sasm=ASMERR t.sn: 読めません(SyntaxError): 本体の行は字下げを揃えます   (両方断る)

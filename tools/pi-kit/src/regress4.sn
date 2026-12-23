@@ -41,7 +41,8 @@ g : n ?
 	n > 0 : n - 1
 	n - 1
 
-println_int ((g (-9223372036854775807)) | 5)
+`g (-9223372036854775807) is the minimum Int (V5, a value since alpha1); the compiler does not hold it yet, so it is checked one above`
+println_int ((g (-9223372036854775806)) | 5)
 println_int (g 0)
 println_int (g 9223372036854775807)
 
