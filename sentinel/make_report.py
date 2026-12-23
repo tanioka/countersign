@@ -56,6 +56,14 @@ class Engines:
         via = "SIR 経由で出します" in r.stderr
         q = subprocess.run([self.qemu, elf], capture_output=True, text=True, timeout=timeout); return ((q.stdout.strip().splitlines() or [""])[-1], via)
 
+    def aarch64_lines(self, p, timeout=600):
+        """機械語を走らせて、出力の全部の行を返す((行のリスト, SIR 経由か)。出せなければ文字列)。"""
+        if not self.qemu: return None
+        elf = p[:-3] + ".elf"; r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir", p, "--elf=" + elf])
+        if r.returncode != 0: return "出せません: " + r.stderr.strip().splitlines()[-1][:160]
+        q = subprocess.run([self.qemu, elf], capture_output=True, text=True, timeout=timeout)
+        return (q.stdout.strip().splitlines(), "SIR 経由で出します" in r.stderr)
+
 def sir_text(src):
     import sign_interp, sign_sir
     f, top = sign_sir.lower(sign_interp.parse_source(src))
@@ -98,6 +106,18 @@ def boundary_check(out_lines):
                 r = c % 3; c //= 3; n += 1
                 if r != oracle(t, l) and len(bad) < 5: bad.append("t=%d, しきい値=%d: 出力 %d、基準 %d" % (t, l, r, oracle(t, l)))
     return n, bad
+
+def oracle_bhash():
+    """judge.sn の bhash と同じ畳みを、手計算の基準(oracle)だけで計算する。"""
+    c = 0
+    for l in range(LO, HI + 1, 5):
+        v = 0
+        for j in range(4, -1, -1):
+            d = 0
+            for r in reversed([oracle(t, l + j) for t in boundary_points(l + j)]): d = d * 3 + r
+            v = v * 2187 + d
+        c = (c * 1000003 + v % 998244353) % 998244353
+    return c
 
 def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
     """純粋関数 → SIR → 最適化後の機械語 → 観測結果、の各段の結果を (段, 結果, 詳細) で返す。断った段も、断った理由を必ず書く(結果は ok / 断り / 未実施)。
@@ -148,6 +168,14 @@ def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
         nv2 = n2[0] if isinstance(n2, tuple) else n2
         if not isinstance(n2, tuple): out.append(("4c. 2 つ目の畳み方での全数", "断り", "最適化なしの全数が走らなかった: " + str(nv2)))
         else: out.append(("4c. 2 つ目の畳み方での全数(あり = なし = 基準)", "ok" if nv2 == all_opt2 == want2 else "不一致", "なし=%s、あり=%s、基準=%s" % (nv2, all_opt2, want2)))
+    if got["opt"] is not None:
+        # 全しきい値の境目 112,007 点: 機械語は 1 つの値しか印字しない(SIR 経由は最後の値だけ、複数行は装置への書き込みで qemu-user では出ない)ので、
+        # 5 本ずつの pack5 を順に混ぜる回し掛けの畳み(bhash)を 1 つ印字する。1 点でも違えば、この値がほぼ確実に変わる(順序も効く)。あり・なし・基準を比べる
+        pbh = eng.make("bhash", "(println_int (bhash (0 - 6000) 10000))", src_file); wantb = str(oracle_bhash())
+        try: bo = eng.aarch64(pbh, timeout=1800); bn = eng.aarch64(pbh, ["--no-opt"], timeout=1800)
+        except subprocess.TimeoutExpired: bo = bn = "時間切れ(1800 秒)"
+        if not isinstance(bo, tuple) or not isinstance(bn, tuple): out.append(("4d. 全しきい値の境目の 112,007 点(順序を効かせた畳み)", "断り", str(bo if not isinstance(bo, tuple) else bn)))
+        else: out.append(("4d. 全しきい値の境目の 112,007 点(順序を効かせた畳み: あり = なし = 基準)", "ok" if bo[0] == bn[0] == wantb else "不一致", "なし=%s、あり=%s、基準=%s" % (bn[0], bo[0], wantb)))
     if got["opt"] is None: out.append(("5. 観測(機械語の実行の答え = 基準)", "断り", "機械語が出せなかった"))
     else: out.append(("5. 観測(機械語の実行の答え = 基準)", "ok" if got["opt"] == want else "不一致", "実行 %s、基準 %s" % (got["opt"], want)))
     return out
@@ -222,7 +250,7 @@ def build(out_path):
 <div class="box tested"><b>試験で確かめたこと</b>(証明ではありません)
 <ul><li>温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通り(境目の前後・範囲の外・±10<sup>15</sup>)で、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
 <li>しきい値 {LO}〜{HI} のすべて × 温度のすべて(= {NL*NL:,} 通り)で、AArch64 が式で求めた基準と一致(インタープリタは時間がかかりすぎるので、これは見ていません)。</li>
-<li>しきい値 {LO}〜{HI} の<b>すべて</b>について、判定が変わりうる 7 点(温度 -4001・-4000・しきい値-1・しきい値・しきい値+1・8500・8501)を、<b>畳まずに 1 点ずつ</b>({16001*7:,} 点)、インタープリタ(strict)の出力と手計算の基準で照合(<code>test_sentinel.py</code>)。<b>機械語はこの 1 点ずつの照合をしていません</b>: SIR 経由の機械語は最後の値だけを印字し、複数行の印字は SIR に下げられない道になるためです。機械語は畳んだ値(2 通り)で見ています。</li>
+<li>しきい値 {LO}〜{HI} の<b>すべて</b>について、判定が変わりうる 7 点(温度 -4001・-4000・しきい値-1・しきい値・しきい値+1・8500・8501)を、<b>畳まずに 1 点ずつ</b>({16001*7:,} 点)、インタープリタ(strict)の出力と手計算の基準で照合(<code>test_sentinel.py</code>)。機械語は 1 つの値しか印字できません(SIR 経由は最後の値だけ。複数行は装置への書き込みで qemu-user では出ない)。そこで段 4d で、この 112,007 点を<b>順序を効かせた畳み</b>(5 本ずつの pack5 を回し掛けで混ぜる)にして 1 つ印字し、基準と比べます。1 点ずつ見ているわけではありませんが、1 点でも違えば値がほぼ確実に変わります。</li>
 <li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
 <li>既定の出力では、最適化の前の段の値域の解析が <code>0 - 4000</code> の溢れの検査を省きます。この解析は証明の外なので、既定の命令列を端から端まで証明したとは言えません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>
