@@ -29,7 +29,7 @@ def qr(a, b): q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1); return q
 
 # 1. 形
 GET = "\nprintln_int ((f (@0x20000)) | 5)\n"
-for body, want, args in [("n / 2", 0, ()), ("n % 2", 0, ()), ("n / 1024", 0, ()), ("n % 1024", 0, ()), ("n / 1", 0, ()), ("n / 10", 1, ()), ("n % 3", 1, ()), ("n / (-2)", 1, ()), ("n / 2", 1, ("--no-opt",))]:
+for body, want, args in [("n / 2", 0, ()), ("n % 2", 0, ()), ("n / 1024", 0, ()), ("n % 1024", 0, ()), ("n / 1", 0, ()), ("n / 10", 0, ()), ("n % 3", 0, ()), ("n / (-2)", 1, ()), ("n / 2", 1, ("--no-opt",))]:
     t, e = asm("f : n ? %s\n%s" % (body, GET), *args); check("形: %s %s" % (body, " ".join(args)), t and (part(t, "f").count("div ") > 0) == bool(want), e[-200:])
 t, e = asm("f : n ?\n\tn < 0 : 0\n\t(n / 8) + (n % 8)\n" + GET); b = part(t, "f"); check("形: 負にならないと分かれば、ずらすだけ", "lsr x0" in b and "asr" not in b and "#63" not in b, b)
 

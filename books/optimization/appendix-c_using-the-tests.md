@@ -11,7 +11,7 @@
 | インタープリタの速い道 | `python3 test_fast_paths.py`、`python3 test_strict_fast.py` |
 | 書き込みのある式・呼びを扱う所 | `python3 test_memory.py`(`個数 種` で増やせる) |
 | 命令列の最適化 | `python3 test_opt.py`、`python3 test_peep.py`、`python3 test_share.py` |
-| 割り算と余り | `python3 test_div_pow2.py` |
+| 割り算と余り | `python3 test_div_pow2.py`、`python3 test_div_magic.py`(lean があれば証明も検査する) |
 | 写像 `[f,]`・撒く実引数 | `python3 test_map_fn.py` |
 | 関数の番地を渡す写像・畳み込み、残りを受ける口 | `python3 test_higher_order.py` |
 | 番地の幅 | `python3 test_widths.py` |

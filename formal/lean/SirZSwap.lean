@@ -65,6 +65,7 @@ def FI.rdL : FI → List Loc
   | .pld _ p _ => [.mem WORLD, .reg p]
   | .pst v p _ => [.mem WORLD, .reg p, .reg v]
   | .shi _ a _ _ => [.reg a]
+  | .asri _ a _ => [.reg a]
   | .pldx _ p q _ _ => [.mem WORLD, .reg p, .reg q]
   | .ccmp0 a c => .reg a :: c.rdL
   | .bvsC => [.fV]
@@ -101,6 +102,7 @@ def FI.wrL : FI → List Loc
   | .pld d .. => [.reg d]
   | .pst .. => [.mem WORLD]
   | .shi d .. => [.reg d]
+  | .asri d .. => [.reg d]
   | .pldx d .. => [.reg d]
   | .ccmp0 .. => allFlags
   | .bvsC => [.reg 0, .reg 12, .reg 13, .fI]

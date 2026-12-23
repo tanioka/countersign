@@ -100,6 +100,7 @@ inductive FI
   | pld (d p sz : Nat)                 -- ldr xd,[xp]: 世界の枠 `m WORLD` とアドレス xp から決まる値(sz はバイト数)
   | pst (v p sz : Nat)                 -- str xv,[xp]: 世界の枠を (世界, アドレス, 値) から決まる値に更新
   | shi (d a sh : Nat) (left : Bool)   -- lsl/lsr xd,xa,#sh(left = lsl: 2^sh 倍、lsr: 論理右シフト)
+  | asri (d a sh : Nat)                -- asr xd,xa,#sh(算術右シフト。定数で割る商の並び、formal/divmagic/DivMagic.lean)
   | pldx (d p q sh sz : Nat)           -- ldr xd,[xp, xq, lsl #sh]
   | ccmp0 (a : Nat) (c : FCond)        -- ccmp xzr, xa, #1, c(c が成り立てば 0 - xa の旗、成り立たなければ NZCV = 0001)
   | bvsC                               -- b.vs 冷(冷たい道を通って 2 つ先へ。SirZT の `I.bvsC`)
@@ -137,6 +138,7 @@ def fstep (i : FI) (s : FSt) : FSt :=
   | .pld d p sz => s'.set d (s.m WORLD * BitVec.ofNat 64 37 + s.r p * BitVec.ofNat 64 41 + BitVec.ofNat 64 sz)
   | .pst v p sz => { s' with m := fun k => if k = WORLD then s.m WORLD * BitVec.ofNat 64 43 + s.r p * BitVec.ofNat 64 47 + s.r v * BitVec.ofNat 64 53 + BitVec.ofNat 64 sz else s.m k }
   | .shi d a sh left => s'.set d (if left then s.r a * BitVec.ofNat 64 (2 ^ sh) else s.r a >>> sh)
+  | .asri d a sh => s'.set d ((s.r a).sshiftRight sh)
   | .pldx d p q sh sz => s'.set d (s.m WORLD * BitVec.ofNat 64 37 + (s.r p + s.r q * BitVec.ofNat 64 (2 ^ sh)) * BitVec.ofNat 64 41 + BitVec.ofNat 64 sz)
   | .ccmp0 a c => if c.holds s then s'.flagsSub 0 (s.r a) else { s' with n := false, z := false, c := false, v := true }
   | .bvsC => if s.v then { ((s.set 12 IOVF).set 13 (BitVec.ofInt 64 1)).set 0 NICHE with iovf := true, pc := s.pc + 2 } else s'
