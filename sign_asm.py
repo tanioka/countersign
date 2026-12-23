@@ -18671,6 +18671,69 @@ def d1_lower(nodes, path):
             out.append(("export", nd) + tuple(n[2:]) if n[0] == "export" else nd)
         else: out.append(rhs if n[0] != "export" else n)
     return out
+def _pl_val_rhs(r):
+    """右辺が番地でない値と字面で分かるか(数の字面・文字列・器・構造体の字面)"""
+    while isinstance(r, tuple) and r[:1] == ("block",) and not isinstance(r[1], list): r = r[1]
+    if not isinstance(r, tuple) or not r: return False
+    if r[0] == "lit": return len(r) == 2
+    if r[0] == "neg": return _pl_val_rhs(r[1])
+    if r[0] in ("seq", "prod") and isinstance(r[1], list): return bool(r[1]) and all(_pl_val_rhs(x) for x in r[1])
+    if r[0] in ("struct", "fieldblock", "rows"): return True
+    return False
+def place_refuse(nodes):
+    """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
+    コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
+    def d_of(n): return n[1] if n[0] == "export" else n
+    vals, lams = set(), {}
+    for n in nodes:
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str):
+            if isinstance(d[2], tuple) and d[2][:1] == ("lam",): lams[d[1]] = d[2]
+            elif _pl_val_rhs(d[2]): vals.add(d[1])
+    def unb(x):
+        while isinstance(x, tuple) and x[:1] == ("block",) and not isinstance(x[1], list): x = x[1]
+        return x
+    def is_place(x):
+        x = unb(x)
+        if x[:1] == ("id",): return x[1] in vals
+        if x[:2] == ("bin", "'") and len(x) == 4: return is_place(x[2])
+        if x[:2] == ("post", "~"): return is_place(x[2])
+        return False
+    rest_of = {f: {sp[2] for sp in l[1] if sp[0] == "destr" and not sp[1] and sp[2]} for f, l in lams.items()}
+    bad = []
+    def walk(x, rest):
+        if bad: return
+        if isinstance(x, list):
+            for y in x: walk(y, rest)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "lam":
+            walk(x[2], rest | {sp[2] for sp in x[1] if sp[0] == "destr" and not sp[1] and sp[2]}); return
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#":
+            L = unb(x[2])
+            while L[:2] == ("bin", "'") and len(L) == 4: L = unb(L[2])
+            if (L[:1] == ("id",) and (L[1] in vals or L[1] in rest)) and (L[1] in vals or any_place_arg[0]): bad.append("場所(`:` で定義した名前・欄・括りの仮引数が受けた場所)への `#` の書き込み"); return
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in lams:
+            f = unb(x[1][0])[1]; ps = lams[f][1]
+            for i, a in enumerate(x[1][1:]):
+                if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and a[:1] == ("block",) and not isinstance(a[1], list) and a[1][:1] == ("id",) and a[1][1] in vals:
+                    bad.append("名前を括った `[%s]` を括りの仮引数へ渡す呼び(R24: 構造体として形を保って受ける)" % a[1][1]); return
+        for c in x[1:]:
+            if isinstance(c, (tuple, list)): walk(c, rest)
+    any_place_arg = [False]                                              # 括りの仮引数へ場所を渡す呼びがあるか(無ければ、仮引数への `#` は番地の書き込み)
+    def scan(x):
+        if isinstance(x, list):
+            for y in x: scan(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in lams:
+            ps = lams[unb(x[1][0])[1]][1]
+            for i, a in enumerate(x[1][1:]):
+                if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and is_place(a): any_place_arg[0] = True
+        for c in x[1:]:
+            if isinstance(c, (tuple, list)): scan(c)
+    scan(nodes); walk(nodes, frozenset())
+    if bad: raise AsmError(bad[0] + "は、まだコンパイルできません(alpha1 の R116・R64・R24。処理系で走らせます)")
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
     cnt = {}
@@ -20322,6 +20385,7 @@ def main_(argv):
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
