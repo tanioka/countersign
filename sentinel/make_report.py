@@ -151,7 +151,7 @@ def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
         # 全しきい値の境目 7 点を 1 点ずつ(畳まない)。あり・なしの両方の出力を、基準と 1 点ずつ比べる
         pc = os.path.join(eng.tmp, "bnd.sn"); open(pc, "w", encoding="utf-8").write(boundary_program(src_file)); res4 = []
         for tag, extra in (("あり", []), ("なし", ["--no-opt"])):
-            elf = pc[:-3] + "_" + tag + ".elf"
+            elf = pc[:-3] + ("_opt" if not extra else "_noopt") + ".elf"
             r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + extra + [pc, "--elf=" + elf])
             if r.returncode != 0: res4.append((tag, None, "出せません: " + (r.stderr.strip().splitlines() or [""])[-1][:120])); continue
             try: q = subprocess.run([eng.qemu, elf], capture_output=True, text=True, timeout=1800); n, bad = boundary_check(q.stdout.split())
