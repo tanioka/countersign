@@ -1090,7 +1090,7 @@ class Env:
             if name in e.vars: return e.vars[name]
             last = e; e = e.parent
         lat = last.__dict__.get("later")
-        if lat and name in lat and name not in BUILTINS: raise FwdRef(name)       # V9・P2(D1): 下に定義のある名前を、その定義の行が走る前に引いた: 行の `!_`
+        if lat and name in lat and name not in BUILTINS and not STATIC_PEEK[0]: raise FwdRef(name)       # V9・P2(D1): 下に定義のある名前を、その定義の行が走る前に引いた: 行の `!_`
         pend = last.__dict__.get("pending")
         if pend and name in pend: return force_pending(last, name)
         run_ = last.__dict__.get("running")
@@ -2773,6 +2773,7 @@ def run_destr_loop(g):
         else:
             return None, cur()
 
+STATIC_PEEK = [0]                             # 門が名前を覗いている間(行を走らせていない): 下に定義のある名前は、ただ見えない名前(FwdRef にしない)
 class FwdRef(BaseException):                  # V9・P2(alpha1 の D1): トップレベルは手続き。定義の行が走る前に、下に定義のある名前を引くと、走っている行まで抜けて行の `!_`
     def __init__(self, name): super().__init__(name); self.name = name
 class Cut(BaseException):                     # value_spec V10: 打ち切り(深さと計算の量)。値にせず、走っている行まで抜ける(途中の `|`・`&`・枝は素通り)
@@ -6426,7 +6427,10 @@ def _ev(n, env):
         for m_ in n[2]: ev(m_, fe_)                                # 欄でない行の値は、構造体に席を持たない(実装の判断。仕様は通ると言うだけ)
         return st_
     if k == "lam":
-        if STRICT_GATES: lam_leftover(n, env); unit_defaults_gate(n, env); lam_static(n, env)
+        if STRICT_GATES:
+            STATIC_PEEK[0] += 1
+            try: lam_leftover(n, env); unit_defaults_gate(n, env); lam_static(n, env)
+            finally: STATIC_PEEK[0] -= 1
         return Closure(params=n[1], body=n[2], env=env, acc=ACC.get(id(n)))
     if k == "cases": return cases(n[1], env, len(n) > 2)
     if k == "rows":                                                # --strict: 行に割った括りの List(R133・list_model)
@@ -8139,10 +8143,13 @@ def ev_addr_strict(n, env):
         rt_ = env
         while rt_.parent is not None: rt_ = rt_.parent
         if t[1] in (rt_.__dict__.get("running") or ()):                     # R103: 自分の値を求める途中の `$v` は、v を A と仮置きした値に当てた `$`(`!_`)
-            PROVISIONAL.add(t[1]); dollar_warn(n, t[1]); return UNIT
+            dollar_warn(n, t[1])
+            if STATIC_PEEK[0]: return UNIT
+            raise FwdRef(t[1])                                                # D1: まだ定義の行が終わっていない名前なので、走っている行の `!_`
         if t[1] in (rt_.__dict__.get("later") or ()) and t[1] not in BUILTINS and env.owner(t[1]) is None:     # P2・R103: 下に定義のある値の名前に当てた `$`(読む段は dollar-non-function)。値の段で行の `!_`
             d_ = (FILE_DEFNODES[0] or {}).get(t[1])
             if not (isinstance(d_, tuple) and d_ and d_[0] == "lam"): dollar_warn(n, t[1])
+            if STATIC_PEEK[0]: return UNIT                                    # 門が覗いているだけ(行を走らせていない)
             raise FwdRef(t[1])
     if t[0] == "id" and env.owner(t[1]) is None and undefined_plain(env, t[1]): return UNIT   # R21(前の R111 を置き換えた): 未定義の名前は `!_` と分かる値で、`$` も同じ `!_`(R56)
     if t[0] == "id" and only_hole(t, env): return Ref(native_fixed(lambda x: UNIT, 1))     # `q : _` の `$q`(R56・R63)
