@@ -74,7 +74,7 @@ T=30.57 C RH=38.44 %
 | 短い例から始める | [動くレシピ集](books/01_recipes.md) |
 | ゲームを作る | [描画とゲーム](books/03_draw-and-game.md)・[ブロックでゲーム](books/05_blocks-game.md) |
 | エラーの意味を知る | [知らせとエラーの読み方](books/09_messages-and-errors.md) |
-| 言語の仕様を知る | [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) の alpha1 |
+| 言語の仕様を知る | [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) の alpha2(alpha1 に空白2つ以上の余積を足した物)と alpha1 |
 
 本の例は、処理系を直すたびに自動で走らせて、書いてある結果と照らしています。
 
@@ -84,7 +84,7 @@ T=30.57 C RH=38.44 %
 
 ## 仕様との関係
 
-仕様は johnny-shaman/Sign の alpha1(README と `alpha1/docs` の R・V の規則。最上位)に従い、alpha1 が黙っている所は `documents/` で補います。仕様は設計者の物で、実装が仕様と食い違えば実装を直します。仕様の側の疑問は `docs/designer_questions.md`・`QUESTIONS_FOR_DESIGNER_*.md` に書いて設計者へ渡します。
+仕様は johnny-shaman/Sign の alpha2(最上位。alpha1 に足した物は `alpha2/README.md` に書かれ、読む段と値の段の規則は alpha1 と同じ)と alpha1(README と `alpha1/docs` の R・V の規則)に従い、alpha1 が黙っている所は `documents/` で補います。alpha2 で足した空白2つ以上の余積(`+ 2  * 4  5` は `[+ 2] [* 4] 5`)は既定で読み、`--no-group-space` で alpha1 の読み(空白の数を数えない)にできます。仕様は設計者の物で、実装が仕様と食い違えば実装を直します。仕様の側の疑問は `docs/designer_questions.md`・`QUESTIONS_FOR_DESIGNER_*.md` に書いて設計者へ渡します。
 
 > **2026-12-18 に処理系を入れ替えました。** それまで根にあった処理系は [`old/`](old/README.md) に、試験と Lean の証明ごとそのまま残してあります(直しません)。今の処理系は tanioka/signet-ring → tanioka/ring-of-signs から来た物です。使い方が変わった所は次の節です。
 

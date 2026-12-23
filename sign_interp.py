@@ -4974,7 +4974,69 @@ def tokenize(src, nodes=None):                 # \x01 は括りブロックの�
         if t.text in ("~", "@") and q and q.kind == "OP" and q.text == "~" and q.start == t.end and pt: nt = False   # i~~ / `f`@~
         t.pos = {(0, 1): "prefix", (1, 0): "postfix", (0, 0): "infix", (1, 1): "infix_tight"}[(pt, nt)]
         if t.pos in ("prefix", "postfix") and t.text in BINARY_ONLY: t.pos = "infix"
+    if GROUP_SPACE[0]: toks = group_spaces(toks, str(src))
     return toks
+
+
+# ---- 空白2つ以上の余積(alpha2、演算子表の 10.0、2026-12-23) ----
+# 空白2つ以上は、空白1つの余積より結合度が1つ低い余積: `+ 2  * 4  5` は `[+ 2] [* 4] 5`。空白3つ以上は2つと同じ。
+# 空白より緩い中置の演算子(`:`・`?`・`#`・`;`・`|`・`&`・`==`・`!==`・`,`)は組を切らない: 行をその演算子で切り、切った内を空白2つ以上で組に分け、
+# 切った内に組が2つ以上あれば、項が2つ以上の組を括りにする(項が1つの組はそのまま)。緩い演算子の隣の空白2つは組の境にならない。
+# 組を作らない空白: 文字列・文字の字面の中、行の頭と終わり、括りの縁、続きの行のつなぎ目(つなぐ時に空白1つにする)。
+# 括りは、組の最初の語の前と最後の語の後に幅 0 の `[`・`]` を置いて作る(前置・後置・中置の見分けは置く前に済ませてある)。
+# 設計者の alpha2/javascript(lexer.js の markGroupSpaces・sign.pegjs の groupedRow)と同じ読み。
+GROUP_SPACE = [True]                              # --no-group-space で切る(alpha1 の読み: 空白の数は数えない)
+GROUP_CUT = {"#", ";", "|", "&", "==", "!==", ",", ":", "?"}
+def group_spaces(toks, src):
+    if not any(src[a.end:b.start].startswith("  ") and not src[a.end:b.start].strip(" ") for a, b in zip(toks, toks[1:])): return toks
+    def tree(i, close):                           # 括りごとの木: 語か (開き, 子, 閉じ)
+        out = []
+        while i < len(toks):
+            t_ = toks[i]
+            if t_.kind == "CLOSE": return out, i
+            if t_.kind == "OPEN":
+                kids_, j = tree(i + 1, True)
+                out.append((t_, kids_, toks[j] if j < len(toks) else None)); i = j + 1; continue
+            out.append(t_); i += 1
+        return out, i
+    first = lambda n: n[0] if isinstance(n, tuple) else n
+    last = lambda n: (n[2] or (n[1] and last(n[1][-1])) or n[0]) if isinstance(n, tuple) else n
+    def gap(a, b): return src[last(a).end:first(b).start]
+    def is_infix(n): return not isinstance(n, tuple) and n.kind == "OP" and n.pos in ("infix", "infix_tight")
+    def is_cut(n): return not isinstance(n, tuple) and (n.kind == "ROWSEP" or (n.kind == "OP" and n.text in GROUP_CUT and n.pos in ("infix", "infix_tight")))
+    def terms(g):                                 # 組の項の数: 空白か中置の演算子で切れる所で数える
+        c = 1
+        for a, b in zip(g, g[1:]):
+            if gap(a, b) or is_infix(a) or is_infix(b): c += 1
+        return c
+    def level(nodes):
+        nodes = [(n[0], level(n[1]), n[2]) if isinstance(n, tuple) else n for n in nodes]
+        out, groups = [], [[]]
+        def end_piece():
+            real = [g for g in groups if g]
+            for g in real:
+                if len(real) >= 2 and terms(g) >= 2:
+                    a, b = first(g[0]), last(g[-1])
+                    out.append((Tok("OPEN", "[", a.start, a.start, line=a.line, col=a.col), g, Tok("CLOSE", "]", b.end, b.end, line=b.line, col=b.col)))
+                else: out.extend(g)
+            groups[:] = [[]]
+        for k, n in enumerate(nodes):
+            if is_cut(n): end_piece(); out.append(n); continue
+            if k and groups[-1] and not is_cut(nodes[k - 1]):
+                g_ = gap(nodes[k - 1], n)
+                if len(g_) >= 2 and not g_.strip(" "): groups.append([])
+            groups[-1].append(n)
+        end_piece()
+        return out
+    def flat(nodes, out):
+        for n in nodes:
+            if isinstance(n, tuple):
+                out.append(n[0]); flat(n[1], out)
+                if n[2] is not None: out.append(n[2])
+            else: out.append(n)
+        return out
+    nodes, _ = tree(0, False)
+    return flat(level(nodes), [])
 
 # ============================== 構文解析 ==============================
 SP = 105                                       # 余積(空白)の段
@@ -8527,6 +8589,8 @@ def _cli():                                       # コマンド行の入口(`py
     if "--par-stats" in sys.argv: sys.argv.remove("--par-stats")
     if "--check-f32" in sys.argv:                       # Vector の Float を 32 ビット精度で扱う(ハードウェア上の SIMD と同じ精度。既定は Python の 64 ビット)
         F32[0] = True; sys.argv.remove("--check-f32")
+    if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
+        GROUP_SPACE[0] = False; sys.argv.remove("--no-group-space")
     if "--check-int" in sys.argv:                       # Int(64 bit)の溢れを `!_` と知らせにし(V5・#302 の 1)、値域の外の十進の字面を断る(仕様どおり。既定は Python の整数)
         global arith
         INTCHK[0] = True; arith = arith_checked;      # 速い道は残す(溢れる所は普通の道へ回す。2026-11-29)
