@@ -198,40 +198,66 @@ class Display(DevMem):
             sys.stdout.flush()
 
     # --- window バックエンド ---
-    # tkinter は作ったスレッドからしか触れない。インタープリタが走るスレッドで作り、同じスレッドで更新する。
+    # 窓(Tk)は専用のスレッドで動かし、インタープリタのスレッドとは分ける。インタープリタは PRESENT で変わった行を渡すだけで、待たない。
+    # 分けないと、Windows で窓のタイトルバーをつかんで動かしている間(大きさを変える間も)は Tk の更新が戻ってこず、
+    # プログラム(時計・アラーム・音を鳴らすこと)まで止まってしまう。分けておけば、止まるのは窓の描き直しだけ。
+    # tkinter は作ったスレッドからしか触れないので、Tk の物はすべて窓のスレッドの中で作り、使い、片付ける。
     def show_window(self, scale):
         if self.win is None:
-            try:
-                import tkinter as tk
-                root = tk.Tk(); root.title("Sign display")
-                img = tk.PhotoImage(width=self.w, height=self.h)
-                label = tk.Label(root, image=img.zoom(scale), borderwidth=0); label.pack()
-            except Exception as e:                          # tkinter が入っていない・画面(DISPLAY)が無い、など。落とさず、理由を知らせて「窓が閉じられた」ことにする
-                print(f"エラー: 窓を開けません({type(e).__name__}): {e}。tkinter(Linux では python3-tk)と画面(DISPLAY)があるか確かめるか、--display=png:ファイル名:幅x高さ か --display=ascii:幅x高さ を使ってください", file=sys.stderr)
-                self.win = {"open": False}
+            import threading
+            win = self.win = {"open": True, "ok": False, "quit": False, "rows": {}, "lock": threading.Lock(), "ready": threading.Event()}
+            th = threading.Thread(target=self.window_thread, args=(win, scale), name="sign-window", daemon=True)
+            win["th"] = th; th.start()
+            win["ready"].wait(30)
+            if not win["ok"]:
+                win["open"] = False
                 if self.on_event: self.on_event(6, 0, 0, 0)
                 return
-            self.win = {"tk": tk, "root": root, "img": img, "label": label, "scale": scale, "open": True}
-            def closed():
-                if self.on_event: self.on_event(6, 0, 0, 0)
-                self.win.update(open=False); root.destroy()
-            root.protocol("WM_DELETE_WINDOW", closed)
-            self.bind_input(root, scale)
-            self.take_focus(root)
         win = self.win
         if not win["open"]: return                          # 閉じられた後の PRESENT は捨てる
         if os.environ.get("SIGN_KEYDEBUG"):
             self.dbg_n = getattr(self, "dbg_n", 0) + 1
             if self.dbg_n <= 60 or self.dbg_n % 60 == 0: print(f"画面更新の呼び出し {self.dbg_n} 回目: 変わった行 {len(self.dirty)}", file=sys.stderr)
-        if self.dirty:                                      # 変わった行だけ Tk へ送る
+        if self.dirty:                                      # 変わった行だけ、Tk に渡す形の文字列にして窓のスレッドへ(窓のスレッドが描く前に次が来たら、新しい方で上書き)
             hx, w = self.hexc, self.w
-            for y in sorted(self.dirty):
-                row = " ".join([hx.get(c) or hx.setdefault(c, "#%06x" % c) for c in self.pix[y * w:(y + 1) * w]])
-                win["img"].put("{" + row + "}", to=(0, y))
+            rows = {y: "{" + " ".join([hx.get(c) or hx.setdefault(c, "#%06x" % c) for c in self.pix[y * w:(y + 1) * w]]) + "}" for y in self.dirty}
             self.dirty = set()
-            zoomed = win["img"].zoom(win["scale"]); win["label"].configure(image=zoomed); win["label"].image = zoomed
-        try: win["root"].update()
-        except win["tk"].TclError: win["open"] = False
+            with win["lock"]: win["rows"].update(rows)
+
+    def window_thread(self, win, scale):
+        try:
+            import tkinter as tk
+            root = tk.Tk(); root.title("Sign display")
+            img = tk.PhotoImage(width=self.w, height=self.h)
+            label = tk.Label(root, image=img.zoom(scale), borderwidth=0); label.pack()
+        except Exception as e:                              # tkinter が入っていない・画面(DISPLAY)が無い、など。落とさず、理由を知らせて「窓が閉じられた」ことにする
+            print(f"エラー: 窓を開けません({type(e).__name__}): {e}。tkinter(Linux では python3-tk)と画面(DISPLAY)があるか確かめるか、--display=png:ファイル名:幅x高さ か --display=ascii:幅x高さ を使ってください", file=sys.stderr)
+            win["ready"].set(); return
+        def closed():
+            win["open"] = False
+            if self.on_event: self.on_event(6, 0, 0, 0)
+            root.destroy()
+        root.protocol("WM_DELETE_WINDOW", closed)
+        self.bind_input(root, scale)
+        self.take_focus(root)
+        keep = {}
+        def poll():                                         # 渡された行を描く。片付けを頼まれていれば窓を閉じる
+            if win["quit"]:
+                root.destroy(); return
+            with win["lock"]: rows, win["rows"] = win["rows"], {}
+            if rows:
+                for y in sorted(rows): img.put(rows[y], to=(0, y))
+                keep["z"] = img.zoom(scale); label.configure(image=keep["z"])
+            root.after(5, poll)
+        root.after(0, poll)
+        win["ok"] = True; win["ready"].set()
+        try: root.mainloop()
+        except tk.TclError: pass
+        win["open"] = False
+        try: label.configure(image="")
+        except Exception: pass
+        keep.clear(); img = label = root = None             # Tk の画像と窓は、作ったこのスレッドの中で捨てる
+        import gc; gc.collect()                             # (別のスレッドで捨てられると「Tcl_AsyncDelete: async handler deleted by the wrong thread」が出る)
 
     def take_focus(self, root):
         """窓を前に出してキーボードの焦点を取る。取らないと、キーはこの窓でなく、起動した端末へ行って、入力が利かない
@@ -264,10 +290,7 @@ class Display(DevMem):
         root.bind("<Button-1>", ev(4), add="+")   # take_focus が <Button-1> を結んでいると、Tk はより細かい指定の方だけを呼び、<ButtonPress> へは左ボタンが届かない。左ボタンはここで受ける
 
     def pump(self):
-        w = self.win
-        if w and w["open"]:
-            try: w["root"].update()
-            except w["tk"].TclError: w["open"] = False
+        """待つ間の窓の更新。窓は専用のスレッドで動くので、ここでは何もしない(前は Tk をここで回していた)。"""
 
     def finish(self):
         """プログラムが終わったとき。入力を読まないプログラムの window は、利用者が閉じるまで残す。入力を読むもの(ゲームなど)は閉じる。"""
@@ -275,22 +298,15 @@ class Display(DevMem):
         stay = bool(w and w["open"] and not getattr(self, "reads_input", False))   # 入力を読むプログラム(ゲームなど)は、終わったら窓も閉じる
         if os.environ.get("SIGN_KEYDEBUG"): print(f"プログラムが終わりました(窓は {'開いたまま' if stay else '閉じます'})", file=sys.stderr)
         if stay:
-            try: w["root"].mainloop()
-            except w["tk"].TclError: pass
+            while w["th"].is_alive(): w["th"].join(0.2)     # 利用者が閉じるまで待つ(短く待って回す。Windows でも Ctrl+C が届く)
         self.release()
 
     def release(self):
-        """Tk の画像と窓は、作ったスレッドの中で片付ける(別のスレッドで捨てられると
-        「main thread is not in main loop」「Tcl_AsyncDelete: async handler deleted by the wrong thread」が出る)。"""
+        """窓のスレッドに閉じるよう頼み、終わるのを待つ。"""
         w, self.win = self.win, None
-        if not w: return
-        try:
-            w["label"].image = None; w["label"].configure(image="")
-            if w["open"]: w["root"].destroy()
-        except Exception: pass
-        w["img"] = w["label"] = w["root"] = None
-        w.clear()
-        import gc; gc.collect()
+        if not w or "th" not in w: return
+        w["quit"] = True
+        w["th"].join(5)
 
 TIMER_BASE = 0x9200000
 
@@ -344,6 +360,8 @@ class Input:
     def __init__(self, timer=None, script="", base=INPUT_BASE):
         self.base, self.size, self.timer = base, 0x100 + 4 * 256, timer
         self.q, self.keys, self.mx, self.my, self.btn = [], set(), 0, 0, 0
+        import threading
+        self.lock = threading.RLock()                        # 窓のスレッド(push)とインタープリタのスレッド(read・write)が行列を一緒に触る
         self.display = None                                  # main が Display を結ぶ(入力を読んだかを知らせる)
         self.script = sorted(self.parse_script(script), key=lambda e: e[0])
 
@@ -362,6 +380,9 @@ class Input:
         return out
 
     def push(self, kind, code, x, y):
+        with self.lock: self.push1(kind, code, x, y)
+
+    def push1(self, kind, code, x, y):
         if os.environ.get("SIGN_KEYDEBUG") and kind in (KD, KU, MD): print(f"入力装置が受け取った: 種類 {kind} 符号 {code}(行列の長さ {len(self.q) + 1})", file=sys.stderr)
         if kind == KD: self.keys.add(code)
         elif kind == KU: self.keys.discard(code)
@@ -378,6 +399,9 @@ class Input:
             while self.script and self.script[0][0] <= now: self.push(*self.script.pop(0)[1:])
 
     def read(self, off):
+        with self.lock: return self.read1(off)
+
+    def read1(self, off):
         self.poll()
         if self.display is not None and off == 0x00: self.display.reads_input = True   # 入力を読むプログラムは、終わるとき窓も閉じる
         head = self.q[0] if self.q else (0, 0, 0, 0)
@@ -392,6 +416,9 @@ class Input:
         return None
 
     def write(self, off, v):
+        with self.lock: self.write1(off, v)
+
+    def write1(self, off, v):
         self.poll()                                          # 時刻の来た台本を先に入れてから捨てる
         if off == 0x14 and self.q: self.q.pop(0)
 

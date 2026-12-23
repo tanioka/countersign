@@ -6,7 +6,9 @@ Linux の子プロセス `/usr/bin/aplay -q`(alsa-utils。Raspberry Pi OS には
     その fd を aplay の標準入力にして fork + execve。すぐ戻る。
   - TONE: FREQ(20〜20000)・MS(1〜10000)・VOL(0〜100)・TIMBRE(0〜7)の音を、処理系の sign_audio.tone_samples と同じ整数の手順・同じ表で作り
     (48000 Hz・16 ビット・モノラル。標本は 1 つずつ同じ)、memfd に WAV として作って渡す。
-  - STOP / 鳴らしている最中の新しい PLAY・TONE: 前の aplay に SIGTERM を送って待つ。BUSY: wait4(WNOHANG) で aplay が生きているか聞く。
+  - 鳴らしている最中の新しい PLAY・TONE: 前の音は止めずに、もう 1 つ aplay を起こして重ねる(混ぜるのは PipeWire・PulseAudio・ALSA の dmix)。
+    子の pid は 8 枠(MAXV)に置き、埋まっていれば古い音の枠から SIGTERM を送って待ってから使う。STOP: すべての aplay に SIGTERM を送って待つ。
+    BUSY: wait4(WNOHANG) で、どれか 1 つでも aplay が生きているか聞く(終わった子は片付けて枠を空ける)。
   - 子は prctl(PR_SET_PDEATHSIG, SIGTERM) を付けるので、プログラムが終わると鳴りやむ(処理系の close と同じ)。
   - エラー: 引数が範囲外・WAV でない -22、見つからない -2(ディレクトリも)、作業フォルダの外 -13、aplay が無い -19、memfd や fork の失敗 -5。
 実装の決め(処理系との違い): ① 音を出す手段は aplay だけ(paplay・pw-play・ffplay は探さない)。aplay が音の装置を開けなかった場合は、BUSY がすぐ 0 になるだけで RET は 0 のまま。
@@ -15,7 +17,7 @@ Linux の子プロセス `/usr/bin/aplay -q`(alsa-utils。Raspberry Pi OS には
 実機では未実行(疑似カーネルで確認)。"""
 import math
 
-from sign_audio import RATE, TIMBRES, BANDS, wave_table, timbre_params, _SM
+from sign_audio import RATE, TIMBRES, BANDS, MAXV, wave_table, timbre_params, _SM
 SNDPATH = b"/usr/bin/aplay\0"
 
 
@@ -32,28 +34,50 @@ def shim():
     L = []
     add = lambda *xs: L.extend(xs)
     add("// ===== 音 (0x98…) =====", "")
-    # 状態 _sign_snd: 0 PATH / 8 PLEN / 16 FREQ / 24 MS / 32 VOL / 40 RET / 48 pid / 56 初期化済み / 64 TIMBRE
+    # 状態 _sign_snd: 0 PATH / 8 PLEN / 16 FREQ / 24 MS / 32 VOL / 40 RET / 48 (使わない) / 56 初期化済み / 64 TIMBRE / 72 次に使う枠
+    # 鳴っている音の子(aplay)の pid は _sign_snd_pids の 8 枠(MAXV)。重ねて鳴らし、枠が埋まっていれば、次に使う枠(いちばん古い音)を止めて使う
     add("_sign_dev_snd_init:")
     add(*_adr("x15", "_sign_snd"))
     add("\tldr x2, [x15, #56]", "\tcbnz x2, 1f", "\tmov x2, #1", "\tstr x2, [x15, #56]", "\tmov x2, #440", "\tstr x2, [x15, #16]", "\tmov x2, #200", "\tstr x2, [x15, #24]", "\tmov x2, #100", "\tstr x2, [x15, #32]", "1:", "\tret", "")
-    # 前の aplay を止める
-    add("_sign_dev_snd_stop:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp")
-    add(*_adr("x15", "_sign_snd"))
-    add("\tldr x0, [x15, #48]", "\tcbz x0, 1f", "\tstr xzr, [x15, #48]", "\tstr x0, [sp, #16]", "\tmov x1, #15", "\tmov x8, #129", "\tsvc #0",
+    # 枠 x0 の音を止める(SIGTERM を送って待つ)
+    add("_sign_dev_snd_kill1:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tlsl x4, x0, #3")
+    add(*_adr("x3", "_sign_snd_pids"))
+    add("\tldr x0, [x3, x4]", "\tcbz x0, 1f", "\tstr xzr, [x3, x4]", "\tstr x0, [sp, #16]", "\tmov x1, #15", "\tmov x8, #129", "\tsvc #0",
         "\tldr x0, [sp, #16]", "\tadd x1, sp, #24", "\tmov x2, #0", "\tmov x3, #0", "\tmov x8, #260", "\tsvc #0", "1:", "\tldp x29, x30, [sp], #48", "\tret", "")
-    # 鳴っているか → x0
-    add("_sign_dev_snd_busy:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp")
+    # 鳴っている音をすべて止める
+    add("_sign_dev_snd_stop:", "\tstp x29, x30, [sp, #-32]!", "\tmov x29, sp", "\tstr xzr, [sp, #16]",
+        "1:", "\tldr x0, [sp, #16]", "\tcmp x0, #%d" % MAXV, "\tb.ge 2f", "\tbl _sign_dev_snd_kill1", "\tldr x0, [sp, #16]", "\tadd x0, x0, #1", "\tstr x0, [sp, #16]", "\tb 1b",
+        "2:", "\tldp x29, x30, [sp], #32", "\tret", "")
+    # どれかが鳴っているか → x0。鳴り終わった子は wait4(WNOHANG) で片付けて枠を空ける(以後は聞かない)
+    add("_sign_dev_snd_busy:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tstr xzr, [sp, #32]", "\tstr xzr, [sp, #40]",
+        "1:", "\tldr x4, [sp, #32]", "\tcmp x4, #%d" % MAXV, "\tb.ge 4f", "\tlsl x4, x4, #3")
+    add(*_adr("x3", "_sign_snd_pids"))
+    add("\tldr x0, [x3, x4]", "\tcbz x0, 3f", "\tadd x1, sp, #16", "\tmov x2, #1", "\tmov x3, #0", "\tmov x8, #260", "\tsvc #0", "\tcbnz x0, 2f",
+        "\tmov x0, #1", "\tstr x0, [sp, #40]", "\tb 3f",
+        "2:", "\tldr x4, [sp, #32]", "\tlsl x4, x4, #3")
+    add(*_adr("x3", "_sign_snd_pids"))
+    add("\tstr xzr, [x3, x4]",
+        "3:", "\tldr x4, [sp, #32]", "\tadd x4, x4, #1", "\tstr x4, [sp, #32]", "\tb 1b",
+        "4:", "\tldr x0, [sp, #40]", "\tldp x29, x30, [sp], #48", "\tret", "")
+    # 使う枠を選ぶ → x0。次に使う枠(+72)から順に空きを探す。無ければ次に使う枠(いちばん古い音)を止めて使う。次に使う枠を選んだ枠の次へ進める
+    add("_sign_dev_snd_slot:", "\tstp x29, x30, [sp, #-32]!", "\tmov x29, sp", "\tbl _sign_dev_snd_busy")
     add(*_adr("x15", "_sign_snd"))
-    add("\tldr x0, [x15, #48]", "\tcbz x0, 2f", "\tadd x1, sp, #16", "\tmov x2, #1", "\tmov x3, #0", "\tmov x8, #260", "\tsvc #0", "\tcbz x0, 3f",
-        "\tstr xzr, [x15, #48]", "2:", "\tmov x0, #0", "\tb 4f", "3:", "\tmov x0, #1", "4:", "\tldp x29, x30, [sp], #48", "\tret", "")
+    add("\tldr x5, [x15, #72]", "\tmov x6, #0")
+    add(*_adr("x3", "_sign_snd_pids"))
+    add("1:", "\tcmp x6, #%d" % MAXV, "\tb.ge 2f", "\tadd x0, x5, x6", "\tand x0, x0, #%d" % (MAXV - 1), "\tlsl x4, x0, #3", "\tldr x1, [x3, x4]", "\tcbz x1, 3f",
+        "\tadd x6, x6, #1", "\tb 1b",
+        "2:", "\tmov x0, x5", "\tstr x0, [sp, #16]", "\tbl _sign_dev_snd_kill1", "\tldr x0, [sp, #16]")
+    add(*_adr("x15", "_sign_snd"))
+    add("3:", "\tadd x1, x0, #1", "\tand x1, x1, #%d" % (MAXV - 1), "\tstr x1, [x15, #72]", "\tldp x29, x30, [sp], #32", "\tret", "")
     # 起動: x0 = 標準入力にする fd → x0 = 0 か -19(aplay が無い)か -5(fork 失敗)。fd は閉じない
     add("_sign_dev_snd_start:", "\tstp x29, x30, [sp, #-64]!", "\tmov x29, sp", "\tstr x0, [sp, #16]", "\tmov x0, #-100")
     add(*_adr("x1", "_sign_snd_path"))
     add("\tmov x2, #1", "\tmov x3, #0", "\tmov x8, #48", "\tsvc #0", "\tcmp x0, #0", "\tb.ge 1f", "\tmov x0, #-19", "\tb 9f",
-        "1:", "\tbl _sign_dev_snd_stop", "\tmov x0, #17", "\tmov x1, #0", "\tmov x2, #0", "\tmov x3, #0", "\tmov x4, #0", "\tmov x8, #220", "\tsvc #0",
+        "1:", "\tbl _sign_dev_snd_slot", "\tstr x0, [sp, #48]", "\tmov x0, #17", "\tmov x1, #0", "\tmov x2, #0", "\tmov x3, #0", "\tmov x4, #0", "\tmov x8, #220", "\tsvc #0",
         "\tcmp x0, #0", "\tb.lt 8f", "\tb.eq 5f")
     add(*_adr("x15", "_sign_snd"))
-    add("\tstr x0, [x15, #48]", "\tmov x0, #0", "\tb 9f",
+    add(*_adr("x3", "_sign_snd_pids"))
+    add("\tldr x4, [sp, #48]", "\tlsl x4, x4, #3", "\tstr x0, [x3, x4]", "\tmov x0, #0", "\tb 9f",
         "8:", "\tmov x0, #-5", "\tb 9f",
         "5:", "\tmov x0, #1", "\tmov x1, #15", "\tmov x8, #167", "\tsvc #0",                         # 子: 親が死んだら SIGTERM
         "\tldr x0, [sp, #16]", "\tmov x1, #0", "\tmov x2, #0", "\tmov x8, #24", "\tsvc #0")           # dup3(fd, 0, 0)
@@ -175,4 +199,4 @@ def data_lines():
           "_sign_snd_a1:", "\t.byte " + ", ".join(str(b) for b in b"-q\0"), "_sign_snd_hdr:", "\t.byte " + ", ".join(str(b) for b in hdr()),
           "\t.balign 8", "_sign_snd_tp:"] + quads(tp) + ["_sign_snd_wtix:"] + words(ix) + ["_sign_snd_sm:"] + words(_SM) + \
          ["_sign_snd_wt:"] + [ln for key in uniq for ln in words(list(key))]
-    return ro, ["\t.balign 8", "_sign_snd:", "\t.skip 80", "_sign_envp:", "\t.skip 8"]
+    return ro, ["\t.balign 8", "_sign_snd:", "\t.skip 80", "_sign_snd_pids:", "\t.skip %d" % (8 * MAXV), "_sign_envp:", "\t.skip 8"]
