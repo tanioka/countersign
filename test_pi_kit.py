@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory() as d:
         check("qemu: speed.py", p.returncode == 0 and "答えは全部正しい" in p.stdout, p.stdout[-400:] + p.stderr[-300:])
         p = subprocess.run([sys.executable, os.path.join(k, "speed.py"), "par", "1", qemu], capture_output=True, text=True, timeout=900)
         check("qemu: speed.py par", p.returncode == 0 and "答えは全部正しい" in p.stdout, p.stdout[-400:] + p.stderr[-300:])
+        p = subprocess.run([sys.executable, os.path.join(k, "speed.py"), "div", "1", qemu], capture_output=True, text=True, timeout=1800)
+        check("qemu: speed.py div(掛け算とずらし・sdiv の 2 通りとも答えが正しい)", p.returncode == 0 and "答えは全部正しい" in p.stdout, p.stdout[-400:] + p.stderr[-300:])
         for n in ("led_gpio", "morse_led"):                       # 輪を回し続ける見本(ピンの動きは test_asm_real.py)。2026-12-18 に morse_led が何もせず終わっていた
             try: p = subprocess.run([qemu, os.path.join(k, "bin", n)], stdin=subprocess.DEVNULL, capture_output=True, timeout=3); check("qemu: %s が回り続ける" % n, False, "rc=%d で終わった" % p.returncode)
             except subprocess.TimeoutExpired: check("qemu: %s が回り続ける" % n, True)

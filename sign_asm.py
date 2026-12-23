@@ -113,6 +113,7 @@ WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の�
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
+DIVCONST = [True]   # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--no-divconst で切る(実機で sdiv と比べる用)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
@@ -2350,7 +2351,7 @@ class FnGen:
                 self.niche("x0"); self.emit("b %s" % done)
                 self.lines.append("%s:" % ok)
             if PEEP[0] and nonzero and not RU and self.div_pow2(op, l, rr, UL): pass      # 2 の冪の字面で割る: 割り算の命令は要らない
-            elif PEEP[0] and nonzero and not RU and not UL and self.div_const(op, l, rr): pass   # ほかの字面で割る: 掛け算とずらしで
+            elif PEEP[0] and DIVCONST[0] and nonzero and not RU and not UL and self.div_const(op, l, rr): pass   # ほかの字面で割る: 掛け算とずらしで
             elif UL:                                         # UInt の割り算: 符号なし(udiv)。負の Int で割ると `!_`(integer_overflow.md §2)
                 if dr == "I":
                     neg_ = self.prog.label()
@@ -20127,6 +20128,7 @@ def main_(argv):
         elif a == "--no-lint": LINT[0] = False
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない)
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False
