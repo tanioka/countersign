@@ -336,7 +336,11 @@ str_int : dst n ?
 	std_uint (STD_S + dst) n
 
 std_neg : dst n ?
+	n < (0 - 9223372036854775807) : std_negmin dst
 	(dst # 45) : 1 + (std_uint (dst + 0x4) (0 - n))
+
+`Int の最小値 -9223372036854775808 は 0 - n が溢れるので、-922337203685477580 の後ろに 8 を足す(V5: 最小値は値)`
+std_negmin : dst ? seq3 (std_neg dst (0 - 922337203685477580)) (seq2 ((dst + (STD_W4 * 19)) # 56) ((dst + (STD_W4 * 20)) # 0)) 20
 
 std_ndig : n d ?
 	n < 10 : d

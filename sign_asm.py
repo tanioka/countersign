@@ -18529,6 +18529,129 @@ def split_widths(nodes):
             out.append(("def", names(n[1], s), ("lam", walk(lam[1], e, True), walk(lam[2], e, True)) + tuple(lam[3:])) + tuple(n[3:]))
     return out
 
+D1_SEP = "__d1v"                                     # トップレベルの同じ名前の2つ目からの付け替え(`x` の2つ目は `x__d1v2`)
+def _d1_params(ps):
+    out = set()
+    def w(x):
+        if isinstance(x, str): out.add(x)
+        elif isinstance(x, (list, tuple)):
+            for y in x: w(y)
+        elif isinstance(x, dict):
+            for k_ in x: out.add(k_)
+    for sp in ps or []:
+        if isinstance(sp, tuple) and sp[:1] == ("name",): out.add(sp[1])
+        elif isinstance(sp, tuple) and sp[:1] == ("destr",): w(sp[1]); w(sp[2]); w(sp[3] if len(sp) > 3 else None); w(sp[4] if len(sp) > 4 else None)
+    return out
+def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
+    """t の中の名前の参照(名前, ラムダの本体の中か, 必ず評価されるか)を集める"""
+    if acc is None: acc = []
+    if isinstance(t, list):
+        for y in t: _d1_refs(y, bound, in_lam, acc, sure)
+        return acc
+    if not isinstance(t, tuple) or not t: return acc
+    k = t[0]
+    if k == "id" and len(t) == 2 and isinstance(t[1], str):
+        if t[1] not in bound: acc.append((t[1], in_lam, sure and not in_lam))
+        return acc
+    if k == "lam":
+        b_ = bound | _d1_params(t[1])
+        for sp in t[1] or []:                                          # 既定値は呼ぶ時に評価する
+            if isinstance(sp, tuple) and sp[:1] == ("name",) and len(sp) > 2 and isinstance(sp[2], tuple): _d1_refs(sp[2], b_, True, acc, False)
+            elif isinstance(sp, tuple) and sp[:1] == ("destr",) and len(sp) > 3 and isinstance(sp[3], dict):
+                for v_ in sp[3].values(): _d1_refs(v_, b_, True, acc, False)
+        _d1_refs(t[2], b_, True, acc, False)
+        return acc
+    if k == "cases":
+        _d1_refs(t[1], bound, in_lam, acc, False); return acc
+    if k in ("bin", "cmp") and len(t) > 2:
+        if k == "bin" and t[1] in ("|", "&"):                          # 左だけが必ず評価される(右は左で決まる)
+            _d1_refs(t[2], bound, in_lam, acc, sure); _d1_refs(t[3:], bound, in_lam, acc, False); return acc
+        if k == "cmp":
+            ops_ = t[1] if isinstance(t[1], list) else []
+            if ops_: _d1_refs(ops_[0], bound, in_lam, acc, sure); _d1_refs(ops_[1:], bound, in_lam, acc, False)
+            return acc
+    for c in t[1:]:
+        if isinstance(c, (tuple, list)): _d1_refs(c, bound, in_lam, acc, sure)
+    return acc
+def _d1_rename(t, mp, bound=frozenset()):
+    if isinstance(t, list): return [_d1_rename(y, mp, bound) for y in t]
+    if not isinstance(t, tuple) or not t: return t
+    if t[0] == "id" and len(t) == 2 and isinstance(t[1], str): return ("id", mp[t[1]]) if t[1] in mp and t[1] not in bound else t
+    if t[0] == "lam": bound = bound | _d1_params(t[1])
+    return tuple(_d1_rename(c, mp, bound) if isinstance(c, (tuple, list)) else c for c in t)
+def d1_lower(nodes, path):
+    """alpha1 の D1(仕様 P2・V9): トップレベルは上の行から順に走る手続き(処理系の run と同じ)。
+    - 同じ名前の2つ目は新しく同じ名前を付ける: 関数の本体から引かれない名前だけ、2つ目からを別の名前に付け替える(右辺の同じ名前は前の定義)。
+      本体から引かれる名前は、呼ぶ時に新しい定義を引く(走らせる時に決まる)ので、まだ出さない。
+    - 定義の行より上で評価した名前は、その行の `!_`: 行の中で必ず評価される所に書いた名前は、行を `!_` に置く(定義の行なら名前を `!_` に)。
+      `|`・`&` の右・枝・呼ぶ関数の本体を通ってだけ届く物は、走らせる時に決まるので、まだ出さない。"""
+    def d_of(n): return n[1] if n[0] == "export" else n
+    rows = list(nodes)
+    defrows = {}
+    for i, n in enumerate(rows):
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str): defrows.setdefault(d[1], []).append(i)
+    if not defrows: return nodes
+    imps = [n for n in rows if n[0] == "importspread"]
+    imported = set()
+    if imps:
+        try: imported = {x[1] for x in (y[1] if y[0] == "export" else y for y in expand_imports(imps, _nested=True)) if x[0] == "def" and isinstance(x[1], str)}
+        except (AsmError, SyntaxError): imported = set()
+    dups = {k for k, v in defrows.items() if len(v) > 1 and k not in imported}
+    body_refs = {}                                                       # 関数の名前 → 本体から引く名前
+    in_body = set()
+    for i, n in enumerate(rows):
+        d = d_of(n)
+        for nm_, lam_, _ in _d1_refs(d[2] if d[0] == "def" else d):
+            if lam_: in_body.add(nm_)
+        if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",):
+            body_refs.setdefault(d[1], set()).update(nm_ for nm_, _, _ in _d1_refs(d[2]))
+    for k in sorted(dups):
+        if k in in_body: raise AsmError(f"トップレベルで2回定義した名前 `{k}` を関数の本体から引く形は、まだコンパイルできません(alpha1 の D1: 本体は呼ぶ時に新しい定義を引く。処理系で走らせます)")
+        if any(rows[i][0] == "export" for i in defrows[k]): raise AsmError(f"外へ見せる名前 `{k}` を2回定義する形は、まだコンパイルできません(alpha1 の D1)")
+    first = {k: v[0] for k, v in defrows.items()}
+    out, cur, seen_n = [], {}, {}
+    for i, n in enumerate(rows):
+        d = d_of(n)
+        is_def = d[0] == "def" and isinstance(d[1], str)
+        rhs = d[2] if is_def else d
+        if not (is_def and isinstance(rhs, tuple) and rhs[:1] == ("lam",)) and n[0] != "importspread":
+            bad, late = None, None
+            refs_ = _d1_refs(rhs)
+            for nm_, lam_, sure_ in refs_:
+                if nm_ in imported or nm_ not in first: continue
+                prev_ = [j for j in defrows[nm_] if j < i]
+                if not prev_:
+                    if sure_: bad = bad or nm_
+                    else: late = late or nm_
+            if bad is None:                                              # 呼ぶ関数の本体を通って、まだ定義の無い名前に届くか(届けば走らせる時に決まる)
+                todo, seen_ = [nm_ for nm_, _, _ in refs_ if nm_ in body_refs], set()
+                while todo and late is None:
+                    f_ = todo.pop()
+                    if f_ in seen_: continue
+                    seen_.add(f_)
+                    if all(j >= i for j in defrows.get(f_, [i])): continue        # 呼べない関数(まだ定義が無い)は上で見た
+                    for g_ in body_refs.get(f_, ()):
+                        if g_ in imported or g_ not in first: continue
+                        if all(j >= i for j in defrows[g_]): late = g_; break
+                        if g_ in body_refs: todo.append(g_)
+            if bad is not None:
+                if not STRICT[0] or DVS_ASM[0]: print("知らせ: name-later: %s: 名前 `%s` は、%d 行目の行より下で定義します。その行の値は `!_` です(§4 P2・V9)" % (path, bad, i + 1), file=__import__("sys").stderr)
+                rhs = ("id", "__")
+            elif late is not None:
+                raise AsmError(f"名前 `{late}` の定義の行より上の行で、`{late}` に届くかどうかが走らせる時に決まる形は、まだコンパイルできません(alpha1 の D1。処理系で走らせます)")
+        rhs = _d1_rename(rhs, cur)
+        if is_def:
+            nm = d[1]
+            if nm in dups:
+                seen_n[nm] = seen_n.get(nm, 0) + 1
+                new_ = nm if seen_n[nm] == 1 else f"{nm}{D1_SEP}{seen_n[nm]}"
+                cur[nm] = new_
+                nd = ("def", new_, rhs) + tuple(d[3:])
+            else: nd = ("def", nm, rhs) + tuple(d[3:])
+            out.append(("export", nd) + tuple(n[2:]) if n[0] == "export" else nd)
+        else: out.append(rhs if n[0] != "export" else n)
+    return out
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
     cnt = {}
@@ -20211,7 +20334,7 @@ def main_(argv):
         DESTR_REST.clear(); USER_REST.clear()                 # 前に読んだプログラムの `[~xs]` の名前を持ち越さない
         USER_REST.update((n_[1], i_) for n_ in nodes_ if n_[0] == "def" and isinstance(n_[2], tuple) and n_[2][:1] == ("lam",)
                          for i_, p_ in enumerate(n_[2][1] or []) if isinstance(p_, tuple) and p_[:1] == ("destr",) and not p_[1] and p_[2] and not (len(p_) > 3 and p_[3]))
-        nodes_ = dedup_defs(nodes_, path)
+        nodes_ = d1_lower(nodes_, path)                     # alpha1 の D1: トップレベルは手続き(同じ名前の2つ目は新しい名前、下で定義する名前を上で引いた行は `!_`)
         nodes_ = float_site_split(nodes_) or nodes_           # Float と Int の字面で呼ばれる関数は、Float で呼ぶ所を複製へ向ける(前段の書き換えより前: 手で書き分けたのと同じ)
         nodes_ = char_call_fold(nodes_) or nodes_             # 文字・数の字面だけで呼ぶ、文字と数の計算だけの関数は、答えの字面に置く(前段の書き換えより前: ソースの字面と同じに扱われる)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)

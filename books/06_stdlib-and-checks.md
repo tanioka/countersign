@@ -371,7 +371,7 @@ python3 sign.py --check c1.sn
 
 <!-- 出力 -->
 ```
-c1.sn:3:1: hint [duplicate-definition] double: double は 1 行目にも定義があります(どの定義も使われず、答えは `!_` になります。P2)
+c1.sn:3:1: hint [duplicate-definition] double: double は 1 行目にも定義があります(2 つ目の所で新しく同じ名前を付け、後の行は新しい定義を引きます。P2・V9)
 c1.sn:5: note [undefined-identifier] total: missing
 
 c1.sn: 断り 0 件 / 注意 1 件 / 参考 1 件
@@ -386,7 +386,7 @@ python3 sign.py --check c1.sn --unused
 
 <!-- 出力 -->
 ```
-c1.sn:3:1: hint [duplicate-definition] double: double は 1 行目にも定義があります(どの定義も使われず、答えは `!_` になります。P2)
+c1.sn:3:1: hint [duplicate-definition] double: double は 1 行目にも定義があります(2 つ目の所で新しく同じ名前を付け、後の行は新しい定義を引きます。P2・V9)
 c1.sn:4:1: hint [unused-definition] unused_fn: unused_fn はどこからも使われていません(公開 # でもありません)
 c1.sn:5: note [undefined-identifier] total: missing
 
@@ -410,7 +410,7 @@ c2.sn:1: error [syntax] 式が必要です
 
 この終了コードは 2 でした。整合しているプログラムでは、`断り 0 件 / 注意 0 件 / 参考 0 件  → 整合しています` と出ます。
 
-**ひとこと** ファイルのいちばん外で同じ名前を 2 回定義すると、どの定義も使われず、その名前は `!_` になります【仕様】(`coproduct_spec.md` の P2)。走らせたときも、name-duplicate の知らせが出ます。定義の無い名前 `missing` も `!_` です【仕様】(R21)。計算からは静かに消えるので、書き間違いに気づきにくい所です。走らせる前に、この道具で見てください。
+**ひとこと** ファイルのいちばん外で同じ名前を 2 回定義すると、2 つ目の所で新しく同じ名前を付け、後の行は新しい定義を引きます【仕様】(P2・V9)。前の定義を使うつもりだった所も、気づかないうちに後の定義を引きます。定義の無い名前 `missing` も `!_` です【仕様】(R21)。計算からは静かに消えるので、書き間違いに気づきにくい所です。走らせる前に、この道具で見てください。
 
 ### レシピ7 より厳しく確かめる(--strict)
 

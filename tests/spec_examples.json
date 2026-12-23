@@ -1,5 +1,5 @@
 {
-"rev": "3abcd345",
+"rev": "ee14f1dd",
 "jobs": [
 [
 "coproduct_spec.md",
@@ -94,2016 +94,2163 @@
 ],
 [
 "coproduct_spec.md",
-414,
+421,
 "R26",
 "5 ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n5 ' 0\n"
 ],
 [
 "coproduct_spec.md",
-415,
+422,
 "R26",
 "[5] ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[5] ' 0\n"
 ],
 [
 "coproduct_spec.md",
-416,
+423,
 "R26",
 "(5 ' 0) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(5 ' 0) + 1\n"
 ],
 [
 "coproduct_spec.md",
-417,
+424,
 "R26",
 "(3 < 2) ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(3 < 2) ' 0\n"
 ],
 [
 "coproduct_spec.md",
-418,
+425,
 "R26",
 "inc (5 ' 1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (5 ' 1) 5\n"
 ],
 [
 "coproduct_spec.md",
-419,
+426,
 "R26",
 "inc ([1 2] ' 5) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc ([1 2] ' 5) 5\n"
 ],
 [
 "coproduct_spec.md",
-420,
+427,
 "R26",
 "inc n8 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nn8 : w ' 0\n\ninc n8 5\n"
 ],
 [
 "coproduct_spec.md",
-421,
+428,
 "R26",
 "5 ' -1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n5 ' -1\n"
 ],
 [
 "coproduct_spec.md",
-422,
+429,
 "R26",
 "5 ' ~-1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n5 ' ~-1\n"
 ],
 [
 "coproduct_spec.md",
-423,
+430,
 "R26",
 "inc (5 ' a) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (5 ' a) 5\n"
 ],
 [
 "coproduct_spec.md",
-424,
+431,
 "R26",
 "inc (vs ' _) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (vs ' _) 5\n"
 ],
 [
 "coproduct_spec.md",
-425,
+432,
 "R26",
 "inc (5 ' [1 ~ 3]) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (5 ' [1 ~ 3]) 5\n"
 ],
 [
 "coproduct_spec.md",
-427,
+434,
 "R26",
 "pw ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npw ' 0\n"
 ],
 [
 "coproduct_spec.md",
-429,
+436,
 "R26",
 "inc (b @ pw) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nb : 3\n\ninc (b @ pw) 5\n"
 ],
 [
 "coproduct_spec.md",
-436,
+443,
 "R26",
 "inc (0x10 ' a) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (0x10 ' a) 5\n"
 ],
 [
 "coproduct_spec.md",
-437,
+444,
 "R26",
 "([0x10 0x20] ' 1~) ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n([0x10 0x20] ' 1~) ' 0\n"
 ],
 [
 "coproduct_spec.md",
-438,
+445,
 "R26",
 "inc (([0x10 0x20] ' 1~) ' 1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (([0x10 0x20] ' 1~) ' 1) 5\n"
 ],
 [
 "coproduct_spec.md",
-450,
+457,
 "R81",
 "sh $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nsh : x ? x + 0x10\n\nsh $vs\n"
 ],
 [
 "coproduct_spec.md",
-452,
+459,
 "R81",
 "tg $add",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntg : q ? @q vs~\n\ntg $add\n"
 ],
 [
 "coproduct_spec.md",
-455,
+462,
 "R81",
 "cnt $inc 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ncnt : f k ? k == 0 & 0 | cnt $f (k - 1)\n\ncnt $inc 5\n"
 ],
 [
 "coproduct_spec.md",
-466,
+473,
 "R136",
 "(inc , (3 < 4)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , (3 < 4)) 5\n"
 ],
 [
 "coproduct_spec.md",
-467,
+474,
 "R136",
 "inc (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-468,
+475,
 "R136",
 "fz 3",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\nfz : x ? inc (x < 0)\n\nfz 3\n"
 ],
 [
 "coproduct_spec.md",
-469,
+476,
 "R136",
 "g1 3",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\ng1 : x ? (inc , (x < 0)) 5\n\ng1 3\n"
 ],
 [
 "coproduct_spec.md",
-470,
+477,
 "R136",
 "inc , (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc , (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-471,
+478,
 "R136",
 "(3 | inc) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(3 | inc) 5\n"
 ],
 [
 "coproduct_spec.md",
-472,
+479,
 "R136",
 "g6 1 (3 < 2)",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\ng6 : [a b] ? (inc , b) 5\n\ng6 1 (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-473,
+480,
 "R136",
 "g7 (3 < 2) 5",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\ng7 : [a] [b] ? (inc , a) b\n\ng7 (3 < 2) 5\n"
 ],
 [
 "coproduct_spec.md",
-474,
+481,
 "R136",
 "g2 (3 < 2)",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\ng2 : [a] ? (inc , a) 5\n\ng2 (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-495,
+502,
 "R29",
 "1 & _",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 & _\n"
 ],
 [
 "coproduct_spec.md",
-496,
+503,
 "R29",
 "_ ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n_ ' 0\n"
 ],
 [
 "coproduct_spec.md",
-497,
+504,
 "R29",
 "pp 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npp : x ?\n\t_\n\tx + 1\n\npp 1\n"
 ],
 [
 "coproduct_spec.md",
-498,
+505,
 "R29",
 "fb 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfb : x ?\n\t_ : 7\n\t9\n\nfb 1\n"
 ],
 [
 "coproduct_spec.md",
-562,
+569,
 "R83",
 "f2 (3 < 2) 1 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf2 (3 < 2) 1 2\n"
 ],
 [
 "coproduct_spec.md",
-574,
+581,
 "R122",
 "fq $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfq : [a ~r] ? $a == $a\n\nfq $vs\n"
 ],
 [
 "coproduct_spec.md",
-576,
+583,
 "R122",
 "fm w 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfm : [a b] [c] ? $a == $a\n\nfm w 5\n"
 ],
 [
 "coproduct_spec.md",
-585,
+592,
 "R84",
 "inc p~ 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : $vs\n\ninc p~ 5\n"
 ],
 [
 "coproduct_spec.md",
-595,
+602,
 "R112",
 "inc $vs 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc $vs 5\n"
 ],
 [
 "coproduct_spec.md",
-596,
+603,
 "R112",
 "inc $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc $vs\n"
 ],
 [
 "coproduct_spec.md",
-602,
+609,
 "R115",
 "pw ' zz",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npw ' zz\n"
 ],
 [
 "coproduct_spec.md",
-615,
+622,
 "R61",
 "_ , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n_ , 5\n"
 ],
 [
 "coproduct_spec.md",
-616,
+623,
 "R61",
 "1 , _ , 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 , _ , 2\n"
 ],
 [
 "coproduct_spec.md",
-617,
+624,
 "R61",
 "w , _",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nw , _\n"
 ],
 [
 "coproduct_spec.md",
-618,
+625,
 "R61",
 "(3 < 2) , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(3 < 2) , 5\n"
 ],
 [
 "coproduct_spec.md",
-619,
+626,
 "R61",
 "$vs , 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs , 1\n"
 ],
 [
 "coproduct_spec.md",
-620,
+627,
 "R61",
 "@[$w] , 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@[$w] , 1\n"
 ],
 [
 "coproduct_spec.md",
-621,
+628,
 "R61",
 "inc , 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc , 2\n"
 ],
 [
 "coproduct_spec.md",
-622,
+629,
 "R61",
 "(inc , double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , double) 5\n"
 ],
 [
 "coproduct_spec.md",
-623,
+630,
 "R61",
 "(inc , double , double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , double , double) 5\n"
 ],
 [
 "coproduct_spec.md",
-625,
+632,
 "R61",
 "i i , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni i , 5\n"
 ],
 [
 "coproduct_spec.md",
-626,
+633,
 "R61",
 "(i i , inc) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(i i , inc) 5\n"
 ],
 [
 "coproduct_spec.md",
-627,
+634,
 "R61",
 "i i , i",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni i , i\n"
 ],
 [
 "coproduct_spec.md",
-628,
+635,
 "R61",
 "(inc , (3 < 2)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , (3 < 2)) 5\n"
 ],
 [
 "coproduct_spec.md",
-629,
+636,
 "R61",
 "(_ , _) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(_ , _) 5\n"
 ],
 [
 "coproduct_spec.md",
-639,
+646,
 "R137",
 "$vs | 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs | 5\n"
 ],
 [
 "coproduct_spec.md",
-641,
+648,
 "R137",
 "inc | 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc | 5\n"
 ],
 [
 "coproduct_spec.md",
-642,
+649,
 "R137",
 "(inc | 1 & inc) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc | 1 & inc) 5\n"
 ],
 [
 "coproduct_spec.md",
-646,
+653,
 "R137",
 "pc [w 1] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npc : [a] [b] ? $a == $a\n\npc [w 1] 5\n"
 ],
 [
 "coproduct_spec.md",
-650,
+657,
 "R137",
 "[+] 5 w 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[+] 5 w 3\n"
 ],
 [
 "coproduct_spec.md",
-653,
+660,
 "R137",
 "fq w 1 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfq : [a ~r] ? $a == $a\n\nfq w 1 2\n"
 ],
 [
 "coproduct_spec.md",
-661,
+668,
 "R42",
 "inc add 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc add 5\n"
 ],
 [
 "coproduct_spec.md",
-668,
+675,
 "R48",
 "5 inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n5 inc\n"
 ],
 [
 "coproduct_spec.md",
-671,
+678,
 "R48",
 "1 & i",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 & i\n"
 ],
 [
 "coproduct_spec.md",
-672,
+679,
 "R48",
 "0x10 + i",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 + i\n"
 ],
 [
 "coproduct_spec.md",
-673,
+680,
 "R48",
 "f 0x10",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ? x + i\n\nf 0x10\n"
 ],
 [
 "coproduct_spec.md",
-675,
+682,
 "R48",
 "i == 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni == 1\n"
 ],
 [
 "coproduct_spec.md",
-676,
+683,
 "R48",
 "i ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni ' 0\n"
 ],
 [
 "coproduct_spec.md",
-677,
+684,
 "R48",
 "(1 & _) | 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(1 & _) | 5\n"
 ],
 [
 "coproduct_spec.md",
-678,
+685,
 "R48",
 "1 ~ i",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 ~ i\n"
 ],
 [
 "coproduct_spec.md",
-679,
+686,
 "R48",
 "i # 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni # 5\n"
 ],
 [
 "coproduct_spec.md",
-680,
+687,
 "R48",
 "f 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni : _\n\nf : x ?\n\ti : 7\n\tx\n\nf 3\n"
 ],
 [
 "coproduct_spec.md",
-686,
+693,
 "R52",
 "(5 inc) 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(5 inc) 3\n"
 ],
 [
 "coproduct_spec.md",
-687,
+694,
 "R52",
 "v 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : 5 inc\n\nv 3\n"
 ],
 [
 "coproduct_spec.md",
-694,
+701,
 "R76",
 "pp 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npp : x ?\n\tinc\n\tx\n\npp 1\n"
 ],
 [
 "coproduct_spec.md",
-700,
+707,
 "R87",
 "inc + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc + 1\n"
 ],
 [
 "coproduct_spec.md",
-701,
+708,
 "R87",
 "_ + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n_ + 1\n"
 ],
 [
 "coproduct_spec.md",
-702,
+709,
 "R87",
 "-_ 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-_ 5\n"
 ],
 [
 "coproduct_spec.md",
-704,
+711,
 "R87",
 "inc ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc ' 0\n"
 ],
 [
 "coproduct_spec.md",
-705,
+712,
 "R87",
 "0 @ inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0 @ inc\n"
 ],
 [
 "coproduct_spec.md",
-706,
+713,
 "R87",
 "[+ inc] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[+ inc] 5\n"
 ],
 [
 "coproduct_spec.md",
-707,
+714,
 "R87",
 "s : [+ inc]\ns 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ns : [+ inc]\ns 5\n"
 ],
 [
 "coproduct_spec.md",
-708,
+715,
 "R87",
 "[+ i] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[+ i] 5\n"
 ],
 [
 "coproduct_spec.md",
-709,
+716,
 "R87",
 "[< _] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[< _] 5\n"
 ],
 [
 "coproduct_spec.md",
-710,
+717,
 "R87",
 "inc # 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc # 5\n"
 ],
 [
 "coproduct_spec.md",
-733,
+748,
 "R124",
 "(gq 1 , w) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(gq 1 , w) 5\n"
 ],
 [
 "coproduct_spec.md",
-741,
+756,
 "R125",
 "k 1 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nk : x ? inc\n\nk 1 5\n"
 ],
 [
 "coproduct_spec.md",
-743,
+758,
 "R125",
 "(q 1) ' g 4",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\nq : x ? [g : inc]\n\n(q 1) ' g 4\n"
 ],
 [
 "coproduct_spec.md",
-744,
+759,
 "R125",
 "(f 1) ' g 4",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : y ?\n\ty > 0 : [g : inc]\n\t[g : double]\n\n(f 1) ' g 4\n"
 ],
 [
 "coproduct_spec.md",
-748,
+763,
 "R125",
 "(f 5) ' g 4",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nh : s ? s\n\nf : m ? h [g : [+ m]]\n\n(f 5) ' g 4\n"
 ],
 [
 "coproduct_spec.md",
-750,
+765,
 "R125",
 "q 1",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\nfs3 : [\n\tinc\n\t3\n]\n\nq : x ? fs3 ' 0\n\nq 1\n"
 ],
 [
 "coproduct_spec.md",
-752,
+767,
 "R125",
 "q 1",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\np : [a : inc]\n\nq : x ? p ' 0\n\nq 1\n"
 ],
 [
 "coproduct_spec.md",
-754,
+769,
 "R125",
 "t 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nt : y ?\n\t1\n\tadd y\n\nt 1\n"
 ],
 [
 "coproduct_spec.md",
-755,
+770,
 "R125",
 "pp 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni : _\n\npp : x ?\n\tx\n\ti\n\npp 1\n"
 ],
 [
 "coproduct_spec.md",
-756,
+771,
 "R125",
 "f 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ?\n\tx > 0 : _\n\t7\n\nf 3\n"
 ],
 [
 "coproduct_spec.md",
-757,
+772,
 "R125",
 "f 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ?\n\tx > 0 : 7\n\t_\n\nf 0\n"
 ],
 [
 "coproduct_spec.md",
-765,
+780,
 "R31",
 "[-] 10 3 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[-] 10 3 2\n"
 ],
 [
 "coproduct_spec.md",
-766,
+781,
 "R31",
 "[&] 1 w 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[&] 1 w 3\n"
 ],
 [
 "coproduct_spec.md",
-767,
+782,
 "R31",
 "[+] 0x10 (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[+] 0x10 (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-769,
+784,
 "R31",
 "[<] ($inc + 1) 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[<] ($inc + 1) 3\n"
 ],
 [
 "coproduct_spec.md",
-770,
+785,
 "R31",
 "[|] ($inc + 1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[|] ($inc + 1) 5\n"
 ],
 [
 "coproduct_spec.md",
-792,
+807,
 "R77",
 "[' 0] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[' 0] 5\n"
 ],
 [
 "coproduct_spec.md",
-794,
+809,
 "R77",
 "@([' 0] $inc) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@([' 0] $inc) 5\n"
 ],
 [
 "coproduct_spec.md",
-795,
+810,
 "R77",
 "([' 0] $inc) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n([' 0] $inc) + 1\n"
 ],
 [
 "coproduct_spec.md",
-803,
+818,
 "R95",
 "[* 2,] w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[* 2,] w\n"
 ],
 [
 "coproduct_spec.md",
-804,
+819,
 "R95",
 "i w , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni w , 5\n"
 ],
 [
 "coproduct_spec.md",
-805,
+820,
 "R95",
 "1 & (i w)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 & (i w)\n"
 ],
 [
 "coproduct_spec.md",
-806,
+821,
 "R95",
 "v 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : [* 2,] w\n\nv 5\n"
 ],
 [
 "coproduct_spec.md",
-819,
+834,
 "R27",
 "||_|| w~",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n||_|| w~\n"
 ],
 [
 "coproduct_spec.md",
-820,
+835,
 "R27",
 "v 1 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : ||_|| w~\n\nv 1 2\n"
 ],
 [
 "coproduct_spec.md",
-821,
+836,
 "R27",
 "||_|| w 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n||_|| w 5\n"
 ],
 [
 "coproduct_spec.md",
-822,
+837,
 "R27",
 "|_| w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n|_| w\n"
 ],
 [
 "coproduct_spec.md",
-830,
+845,
 "R27",
 "|inc| 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n|inc| 5\n"
 ],
 [
 "coproduct_spec.md",
-831,
+846,
 "R27",
 "||inc|| 1 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n||inc|| 1 2\n"
 ],
 [
 "coproduct_spec.md",
-847,
+864,
 "R91",
 "fe 1 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfe : [a b c] ? $c == $c\n\nfe 1 2\n"
 ],
 [
 "coproduct_spec.md",
-848,
+865,
 "R91",
 "fe 1 w 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfe : [a b c] ? $c == $c\n\nfe 1 w 2\n"
 ],
 [
 "coproduct_spec.md",
-854,
+872,
 "R51",
 "add vs~",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nadd vs~\n"
 ],
 [
 "coproduct_spec.md",
-856,
+874,
 "R51",
 "inc add vs~",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc add vs~\n"
 ],
 [
 "coproduct_spec.md",
-889,
+907,
 "R99",
 "$vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs\n"
 ],
 [
 "coproduct_spec.md",
-890,
+908,
 "R99",
 "$p",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : $vs\n\n$p\n"
 ],
 [
 "coproduct_spec.md",
-891,
+909,
 "R99",
 "tw $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntw : f ? $f\n\ntw $inc\n"
 ],
 [
 "coproduct_spec.md",
-892,
+910,
 "R99",
 "tw (t 1)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntw : f ? $f\n\nt : y ? $inc\n\ntw (t 1)\n"
 ],
 [
 "coproduct_spec.md",
-893,
+911,
 "R99",
 "tm $inc (t 1)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntm : f y ? $y\n\nt : y ? $inc\n\ntm $inc (t 1)\n"
 ],
 [
 "coproduct_spec.md",
-897,
+915,
 "R99",
 "io@\n$say == 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nio@\n$say == 1\n"
 ],
 [
 "coproduct_spec.md",
-905,
+923,
 "R100",
 "$vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs\n"
 ],
 [
 "coproduct_spec.md",
-906,
+924,
 "R100",
 "$$vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$$vs\n"
 ],
 [
 "coproduct_spec.md",
-907,
+925,
 "R100",
 "$[heavy 5]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nheavy : x ? x * 2\n\n$[heavy 5]\n"
 ],
 [
 "coproduct_spec.md",
-909,
+927,
 "R100",
 "tw 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntw : f ? $f\n\ntw 5\n"
 ],
 [
 "coproduct_spec.md",
-916,
+934,
 "R101",
 "$[v , 1]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : 1\n\n$[v , 1]\n"
 ],
 [
 "coproduct_spec.md",
-917,
+935,
 "R101",
 "$[inc , double]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[inc , double]\n"
 ],
 [
 "coproduct_spec.md",
-918,
+936,
 "R101",
 "$[inc , 1]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[inc , 1]\n"
 ],
 [
 "coproduct_spec.md",
-920,
+938,
 "R101",
 "$[inc , _]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[inc , _]\n"
 ],
 [
 "coproduct_spec.md",
-921,
+939,
 "R101",
 "$[_ , _]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[_ , _]\n"
 ],
 [
 "coproduct_spec.md",
-923,
+941,
 "R101",
 "$[1 , $vs]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[1 , $vs]\n"
 ],
 [
 "coproduct_spec.md",
-925,
+943,
 "R101",
 "$pq9",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\npq9 : 5 , 99\n\n$pq9\n"
 ],
 [
 "coproduct_spec.md",
-939,
+957,
 "R49",
 "(@[$_] , inc) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(@[$_] , inc) 5\n"
 ],
 [
 "coproduct_spec.md",
-942,
+960,
 "R49",
 "h [s : w]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nh : [s] ? $s\n\nh [s : w]\n"
 ],
 [
 "coproduct_spec.md",
-943,
+961,
 "R49",
 "h [s : 5]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nh : [s] ? $s\n\nh [s : 5]\n"
 ],
 [
 "coproduct_spec.md",
-944,
+962,
 "R49",
 "@(fs ' 0) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfs : $inc , $double , 3\n\n@(fs ' 0) 5\n"
 ],
 [
 "coproduct_spec.md",
-945,
+963,
 "R49",
 "@(ws ' 1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nws : 2 , $inc\n\n@(ws ' 1) 5\n"
 ],
 [
 "coproduct_spec.md",
-946,
+964,
 "R49",
 "(inc ' 0) , 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc ' 0) , 1\n"
 ],
 [
 "coproduct_spec.md",
-947,
+965,
 "R49",
 "(w < 3) , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(w < 3) , 5\n"
 ],
 [
 "coproduct_spec.md",
-948,
+966,
 "R49",
 "(w != 3) , 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(w != 3) , 5\n"
 ],
 [
 "coproduct_spec.md",
-949,
+967,
 "R49",
 "$(1 & inc)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$(1 & inc)\n"
 ],
 [
 "coproduct_spec.md",
-950,
+968,
 "R49",
 "($inc == $double) , 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n($inc == $double) , 1\n"
 ],
 [
 "coproduct_spec.md",
-956,
+974,
 "R56",
 "$w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nw : pw ' zz\n\n$w\n"
 ],
 [
 "coproduct_spec.md",
-963,
+981,
 "R56",
 "$w == $w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$w == $w\n"
 ],
 [
 "coproduct_spec.md",
-964,
+982,
 "R56",
 "||$w||",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n||$w||\n"
 ],
 [
 "coproduct_spec.md",
-978,
+996,
 "R59",
 "$[5 _]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[5 _]\n"
 ],
 [
 "coproduct_spec.md",
-990,
+1008,
 "R102",
 "@($inc ' 0) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@($inc ' 0) 5\n"
 ],
 [
 "coproduct_spec.md",
-995,
+1013,
 "R102",
 "$inc ' 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc ' 1\n"
 ],
 [
 "coproduct_spec.md",
-997,
+1015,
 "R102",
 "@($inc ' -1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@($inc ' -1) 5\n"
 ],
 [
 "coproduct_spec.md",
-998,
+1016,
 "R102",
 "inc ($inc ' a) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc ($inc ' a) 5\n"
 ],
 [
 "coproduct_spec.md",
-999,
+1017,
 "R102",
 "$vs ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs ' 0\n"
 ],
 [
 "coproduct_spec.md",
-1000,
+1018,
 "R102",
 "$w ' 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$w ' 0\n"
 ],
 [
 "coproduct_spec.md",
-1002,
+1020,
 "R102",
 "inc n9 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nn9 : $vs ' 0\n\ninc n9 5\n"
 ],
 [
 "coproduct_spec.md",
-1011,
+1029,
 "R78",
 "@[$w] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@[$w] 5\n"
 ],
 [
 "coproduct_spec.md",
-1012,
+1030,
 "R78",
 "inc @[$w] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc @[$w] 5\n"
 ],
 [
 "coproduct_spec.md",
-1013,
+1031,
 "R78",
 "inc @w 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc @w 5\n"
 ],
 [
 "coproduct_spec.md",
-1014,
+1032,
 "R78",
 "@[$vs]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@[$vs]\n"
 ],
 [
 "coproduct_spec.md",
-1025,
+1043,
 "R103",
 "$[inc + 1]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[inc + 1]\n"
 ],
 [
 "coproduct_spec.md",
-1028,
+1045,
+"R103",
+"v",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : f9 1\n\nf9 : x ? @[$v]\n\nv\n"
+],
+[
+"coproduct_spec.md",
+1046,
 "R103",
 "v : 1 , $v",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : 1 , $v\n"
 ],
 [
 "coproduct_spec.md",
-1049,
+1047,
+"R103",
+"v : inc , $v",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : inc , $v\n"
+],
+[
+"coproduct_spec.md",
+1067,
 "R62",
 "0x10 - 0x20",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 - 0x20\n"
 ],
 [
 "coproduct_spec.md",
-1050,
+1068,
 "R62",
 "0x10 + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 + 1\n"
 ],
 [
 "coproduct_spec.md",
-1051,
+1069,
 "R62",
 "0x4 * (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x4 * (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-1052,
+1070,
 "R62",
 "0x4 * 0x2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x4 * 0x2\n"
 ],
 [
 "coproduct_spec.md",
-1053,
+1071,
 "R62",
 "(0x4 * 0x2) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(0x4 * 0x2) + 1\n"
 ],
 [
 "coproduct_spec.md",
-1054,
+1072,
 "R62",
 "(0x10 + 1) * 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(0x10 + 1) * 2\n"
 ],
 [
 "coproduct_spec.md",
-1055,
+1073,
 "R62",
 "-(0x10)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-(0x10)\n"
 ],
 [
 "coproduct_spec.md",
-1056,
+1074,
 "R62",
 "|0x10|",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n|0x10|\n"
 ],
 [
 "coproduct_spec.md",
-1057,
+1075,
 "R62",
 "0x10 ;; (0x0 + 24)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 ;; (0x0 + 24)\n"
 ],
 [
 "coproduct_spec.md",
-1058,
+1076,
 "R62",
 "0x10 && 0xF",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 && 0xF\n"
 ],
 [
 "coproduct_spec.md",
-1059,
+1077,
 "R62",
 "!!0xFFF",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n!!0xFFF\n"
 ],
 [
 "coproduct_spec.md",
-1060,
+1078,
 "R62",
 "0x20 < 0x30",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x20 < 0x30\n"
 ],
 [
 "coproduct_spec.md",
-1062,
+1080,
 "R62",
 "(w , 0x10) + 0x8",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(w , 0x10) + 0x8\n"
 ],
 [
 "coproduct_spec.md",
-1063,
+1081,
 "R62",
 "p + q",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : 0x10\n\nq : 0x20\n\np + q\n"
 ],
 [
 "coproduct_spec.md",
-1064,
+1082,
 "R62",
 "04x1000 + 0x3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n04x1000 + 0x3\n"
 ],
 [
 "coproduct_spec.md",
-1065,
+1083,
 "R62",
 "r : 04x1000 + 0x3\n@r",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nr : 04x1000 + 0x3\n@r\n"
 ],
 [
 "coproduct_spec.md",
-1067,
+1085,
 "R62",
 "p : 04x1003\n@p",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : 04x1003\n@p\n"
 ],
 [
 "coproduct_spec.md",
-1068,
+1086,
 "R62",
 "$vs + 0x10",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs + 0x10\n"
 ],
 [
 "coproduct_spec.md",
-1070,
+1088,
 "R62",
 "$vs + $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs + $vs\n"
 ],
 [
 "coproduct_spec.md",
-1071,
+1089,
 "R62",
 "0x1000 - $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x1000 - $vs\n"
 ],
 [
 "coproduct_spec.md",
-1072,
+1090,
 "R62",
 "$[inc 5] + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[inc 5] + 1\n"
 ],
 [
 "coproduct_spec.md",
-1074,
+1092,
 "R62",
 "$vs == 0x10",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$vs == 0x10\n"
 ],
 [
 "coproduct_spec.md",
-1075,
+1093,
 "R62",
 "$inc + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + 1\n"
 ],
 [
 "coproduct_spec.md",
-1076,
+1094,
 "R62",
 "$inc + 1 + 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + 1 + 2\n"
 ],
 [
 "coproduct_spec.md",
-1077,
+1095,
 "R62",
 "1 + ($inc + 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 + ($inc + 2)\n"
 ],
 [
 "coproduct_spec.md",
-1078,
+1096,
 "R62",
 "$inc + 0x80",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + 0x80\n"
 ],
 [
 "coproduct_spec.md",
-1079,
+1097,
 "R62",
 "@($inc + 0x80)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@($inc + 0x80)\n"
 ],
 [
 "coproduct_spec.md",
-1080,
+1098,
 "R62",
 "@($inc + 0x80 + 0x10)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@($inc + 0x80 + 0x10)\n"
 ],
 [
 "coproduct_spec.md",
-1081,
+1099,
 "R62",
 "$inc + (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + (3 < 2)\n"
 ],
 [
 "coproduct_spec.md",
-1082,
+1100,
 "R62",
 "$inc + $w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + $w\n"
 ],
 [
 "coproduct_spec.md",
-1083,
+1101,
 "R62",
 "$inc + $vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc + $vs\n"
 ],
 [
 "coproduct_spec.md",
-1084,
+1102,
 "R62",
 "inc + $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc + $inc\n"
 ],
 [
 "coproduct_spec.md",
-1085,
+1103,
 "R62",
 "@($inc + $w) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n@($inc + $w) 5\n"
 ],
 [
 "coproduct_spec.md",
-1086,
+1104,
 "R62",
 "$inc == $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc == $inc\n"
 ],
 [
 "coproduct_spec.md",
-1088,
+1106,
 "R62",
 "$[1 +] == $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$[1 +] == $inc\n"
 ],
 [
 "coproduct_spec.md",
-1089,
+1107,
 "R62",
 "$inc == $double",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc == $double\n"
 ],
 [
 "coproduct_spec.md",
-1090,
+1108,
 "R62",
 "$inc !== $double",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc !== $double\n"
 ],
 [
 "coproduct_spec.md",
-1091,
+1109,
 "R62",
 "$p == $[x ? x == 0 & 0 | p (x - 1)]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : x ? x == 0 & 0 | p (x - 1)\n\n$p == $[x ? x == 0 & 0 | p (x - 1)]\n"
 ],
 [
 "coproduct_spec.md",
-1092,
+1110,
 "R62",
 "$p == $q1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\np : x ? x == 0 & 0 | p (x - 1)\n\nq1 : x ? x == 0 & 0 | q2 (x - 1)\n\nq2 : x ? x == 0 & 0 | q1 (x - 1)\n\n$p == $q1\n"
 ],
 [
 "coproduct_spec.md",
-1094,
+1112,
 "R62",
 "$f == $g",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ? f x\n\ng : x ? g x\n\n$f == $g\n"
 ],
 [
 "coproduct_spec.md",
-1095,
+1113,
 "R62",
 "$f == $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ? f x\n\n$f == $inc\n"
 ],
 [
 "coproduct_spec.md",
-1096,
+1114,
 "R62",
 "$is_even == $is_odd",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nis_even : j ? j == 0 & 1 | is_odd (j - 1)\n\nis_odd : j ? j == 0 & 2 | is_even (j - 1)\n\n$is_even == $is_odd\n"
 ],
 [
 "coproduct_spec.md",
-1097,
+1115,
 "R62",
 "$inc == $w",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc == $w\n"
 ],
 [
 "coproduct_spec.md",
-1099,
+1117,
 "R62",
 "$inc == 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc == 5\n"
 ],
 [
 "coproduct_spec.md",
-1100,
+1118,
 "R62",
 "$inc == vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc == vs\n"
 ],
 [
 "coproduct_spec.md",
-1101,
+1119,
 "R62",
 "0x10 == vs",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 == vs\n"
 ],
 [
 "coproduct_spec.md",
-1102,
+1120,
 "R62",
 "$inc = $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$inc = $inc\n"
 ],
 [
 "coproduct_spec.md",
-1103,
+1121,
 "R62",
 "($inc == $inc) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n($inc == $inc) + 1\n"
 ],
 [
 "coproduct_spec.md",
-1104,
+1122,
 "R62",
 "($inc == $double) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n($inc == $double) + 1\n"
 ],
 [
 "coproduct_spec.md",
-1105,
+1123,
 "R62",
 "g9 + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ng9 : $inc\n\ng9 + 1\n"
 ],
 [
 "coproduct_spec.md",
-1106,
+1124,
 "R62",
 "$g9 + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ng9 : $inc\n\n$g9 + 1\n"
 ],
 [
 "coproduct_spec.md",
-1107,
+1125,
 "R62",
 "v : $inc + 1\nv + 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : $inc + 1\nv + 2\n"
 ],
 [
 "coproduct_spec.md",
-1109,
+1127,
 "R62",
 "(t 1) + 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nt : y ? $inc + 1\n\n(t 1) + 2\n"
 ],
 [
 "coproduct_spec.md",
-1110,
+1128,
 "R62",
 "(t 1) + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nt : y ? $inc\n\n(t 1) + 1\n"
 ],
 [
 "coproduct_spec.md",
-1111,
+1129,
 "R62",
 "-($inc)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-($inc)\n"
 ],
 [
 "coproduct_spec.md",
-1112,
+1130,
 "R62",
 "-($inc + 1)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-($inc + 1)\n"
 ],
 [
 "coproduct_spec.md",
-1113,
+1131,
 "R62",
 "|$inc|",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n|$inc|\n"
 ],
 [
 "coproduct_spec.md",
-1114,
+1132,
 "R62",
 "[+ 1] $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[+ 1] $inc\n"
 ],
 [
 "coproduct_spec.md",
-1115,
+1133,
 "R62",
 "inc $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc $inc\n"
 ],
 [
 "coproduct_spec.md",
-1117,
+1135,
 "R62",
 "tw2 $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntw2 : f ? $f + 1\n\ntw2 $inc\n"
 ],
 [
 "coproduct_spec.md",
-1118,
+1136,
 "R62",
 "tw2 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ntw2 : f ? $f + 1\n\ntw2 5\n"
 ],
 [
 "coproduct_spec.md",
-1119,
+1137,
 "R62",
 "($inc + 1) | 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n($inc + 1) | 5\n"
 ],
 [
 "coproduct_spec.md",
-1120,
+1138,
 "R62",
 "($inc + 1) , 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n($inc + 1) , 3\n"
 ],
 [
 "coproduct_spec.md",
-1121,
+1139,
 "R62",
 "inc ($inc + 1) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc ($inc + 1) 5\n"
 ],
 [
 "coproduct_spec.md",
-1122,
+1140,
 "R62",
 "(($inc + 1) & 5) + 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(($inc + 1) & 5) + 2\n"
 ],
 [
 "coproduct_spec.md",
-1123,
+1141,
 "R62",
 "v : $inc + 1\nv | 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nv : $inc + 1\nv | 5\n"
 ],
 [
 "coproduct_spec.md",
-1124,
+1142,
 "R62",
 "!($inc + 1)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n!($inc + 1)\n"
 ],
 [
 "coproduct_spec.md",
-1125,
+1143,
 "R62",
 "$($inc + 1) + 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n$($inc + 1) + 2\n"
 ],
 [
 "coproduct_spec.md",
-1131,
+1149,
 "R62",
 "(fs ' [0 ~ 0]) # $double",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfs : $inc , $double , 3\n\n(fs ' [0 ~ 0]) # $double\n"
 ],
 [
 "coproduct_spec.md",
-1132,
+1150,
 "R62",
 "(fs ' [0 ~ 0]) # 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nfs : $inc , $double , 3\n\n(fs ' [0 ~ 0]) # 5\n"
 ],
 [
 "coproduct_spec.md",
-1133,
+1151,
 "R62",
 "0x4000 # $inc",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x4000 # $inc\n"
 ],
 [
 "coproduct_spec.md",
-1135,
+1153,
 "R62",
 "g9 # $double",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ng9 : $inc\n\ng9 # $double\n"
 ],
 [
 "coproduct_spec.md",
-1144,
+1162,
 "R98",
 "(0x20 - 0x10) / 0x8",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(0x20 - 0x10) / 0x8\n"
 ],
 [
 "coproduct_spec.md",
-1145,
+1163,
 "R98",
 "0x1010 % 0x100",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x1010 % 0x100\n"
 ],
 [
 "coproduct_spec.md",
-1146,
+1164,
 "R98",
 "0x10 / 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0x10 / 2\n"
 ],
 [
 "coproduct_spec.md",
-1165,
+1183,
 "R21",
 "say 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nsay 5\n"
 ],
 [
 "coproduct_spec.md",
-1166,
+1184,
 "R21",
 "inc typo 5",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\ninc typo 5\n"
 ],
 [
 "coproduct_spec.md",
-1167,
+1185,
 "R21",
 "q : typo\nq 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nq : typo\nq 5\n"
 ],
 [
 "coproduct_spec.md",
-1186,
+1206,
 "R119",
 "0 <= 3 < 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0 <= 3 < 5\n"
 ],
 [
 "coproduct_spec.md",
-1187,
+1207,
 "R119",
 "$inc + 1",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\n$inc + 1\n"
 ],
 [
 "coproduct_spec.md",
-1224,
+1244,
 "R128",
 "g [width : 640]",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ng : [s] ?\n\ts ' hieght > 0 : 1\n\t2\n\ng [width : 640]\n"
 ],
 [
 "coproduct_spec.md",
-1225,
+1245,
 "R128",
 "f 0",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x ?\n\tx > 0 : 1\n\ttypo\n\nf 0\n"
 ],
 [
 "coproduct_spec.md",
-1287,
+1278,
+"R144",
+"mk 1 5",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nmk 1 5\n"
+],
+[
+"coproduct_spec.md",
+1310,
 "R139",
 "o 3",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\no :\n\t\ta\n\t\th : [y ? inc]\n\t? (h 1) a\n\no 3\n"
 ],
 [
 "coproduct_spec.md",
-1293,
+1316,
 "R133",
 "h 2",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\nh : inc ? inc 5\n\nh 2\n"
 ],
 [
 "coproduct_spec.md",
-1295,
+1318,
 "R133",
 "bb ' r",
 "double : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc : x ? x + 1\n\nbb : [inc : 5\nr : inc + 1]\n\nbb ' r\n"
 ],
 [
 "coproduct_spec.md",
-1296,
+1319,
 "R133",
 "(shape ' cube) 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nshape :\n\tsquare : x ? x * x\n\tcube : x ? x * (square x)\n\n(shape ' cube) 3\n"
 ],
 [
 "coproduct_spec.md",
-1297,
+1320,
 "R133",
 "obj ' r",
-"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nobj :\n\tr : sq 5\n\tsq : z ? z * z\n\nobj ' r\n"
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nobj :\n\tsq : z ? z * z\n\tr : sq 5\n\nobj ' r\n"
 ],
 [
 "coproduct_spec.md",
-1298,
+1322,
+"R133",
+"(f 3 4) ' y",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf : x y ? [\n\tx\n\ty\n]\n\n(f 3 4) ' y\n"
+],
+[
+"coproduct_spec.md",
+1323,
+"R133",
+"s ' x",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ns ' x\n"
+],
+[
+"coproduct_spec.md",
+1324,
 "R133",
 "screen ' bytes",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nscreen :\n\tbytes : pixels * 4\n\tpixels : wd * ht\n\twd : 640\n\tht : 480\n\nscreen ' bytes\n"
 ],
 [
+"coproduct_spec.md",
+1325,
+"R133",
+"bb ' aa",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nbb : [aa : rr + 1\nrr : aa + 1]\n\nbb ' aa\n"
+],
+[
 "value_spec.md",
 34,
+"V2",
+"g 3",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ng 3\n"
+],
+[
+"value_spec.md",
+35,
 "V2",
 "i 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni 5\n"
 ],
 [
 "value_spec.md",
-56,
+58,
 "V4",
 "i + 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni + 1\n"
 ],
 [
 "value_spec.md",
-56,
+58,
 "V4",
 "i == 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ni == 1\n"
 ],
 [
 "value_spec.md",
-59,
+61,
 "V4",
 "(_ , _) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(_ , _) 5\n"
 ],
 [
 "value_spec.md",
-59,
+61,
 "V4",
 "_ , _ ; 7",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n_ , _ ; 7\n"
 ],
 [
 "value_spec.md",
-59,
+61,
 "V4",
 "1 , _ , 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 , _ , 2\n"
 ],
 [
 "value_spec.md",
-60,
+62,
 "V4",
 "(f3 1 , (3 < 2)) 2 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(f3 1 , (3 < 2)) 2 3\n"
 ],
 [
 "value_spec.md",
-61,
+63,
 "V4",
 "(inc , double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , double) 5\n"
 ],
 [
 "value_spec.md",
-61,
+63,
 "V4",
 "(inc , 3) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , 3) 5\n"
 ],
 [
 "value_spec.md",
-61,
+63,
 "V4",
 "(inc , (double , double)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , (double , double)) 5\n"
 ],
 [
 "value_spec.md",
-61,
+63,
 "V4",
 "((inc , double) , double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n((inc , double) , double) 5\n"
 ],
 [
 "value_spec.md",
-73,
+75,
 "V5",
 "(3 < 2) - 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(3 < 2) - 2\n"
 ],
 [
 "value_spec.md",
-76,
+78,
+"V5",
+"9223372036854775808",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n9223372036854775808\n"
+],
+[
+"value_spec.md",
+78,
+"V5",
+"-9223372036854775809",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-9223372036854775809\n"
+],
+[
+"value_spec.md",
+78,
+"V5",
+"(0 - 9223372036854775807) - 1",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(0 - 9223372036854775807) - 1\n"
+],
+[
+"value_spec.md",
+79,
 "V5",
 "-(1 / 0)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-(1 / 0)\n"
 ],
 [
 "value_spec.md",
-80,
+83,
 "V5",
 "_! 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n_! 5\n"
 ],
 [
 "value_spec.md",
-80,
+83,
 "V5",
 "-_ 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n-_ 5\n"
 ],
 [
 "value_spec.md",
-80,
+83,
 "V5",
 "[-_ 5] 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[-_ 5] 3\n"
 ],
 [
 "value_spec.md",
-81,
+84,
 "V5",
 "[-(_)] 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[-(_)] 5\n"
 ],
 [
 "value_spec.md",
-93,
+97,
 "V6",
 "0 <= 0 < 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0 <= 0 < 5\n"
 ],
 [
 "value_spec.md",
-93,
+97,
 "V6",
 "0 <= 5 < 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n0 <= 5 < 5\n"
 ],
 [
 "value_spec.md",
-96,
+100,
 "V6",
 "1 == 1 == 1",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 == 1 == 1\n"
 ],
 [
 "value_spec.md",
-96,
+100,
 "V6",
 "2 == 3 == 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n2 == 3 == 3\n"
 ],
 [
 "value_spec.md",
-102,
+106,
 "V6",
 "1 < (3 < 2)",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 < (3 < 2)\n"
 ],
 [
 "value_spec.md",
-102,
+106,
 "V6",
 "[<] 1 (5 / 0) 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n[<] 1 (5 / 0) 3\n"
 ],
 [
 "value_spec.md",
-110,
+114,
 "V7",
 "inc ; 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\ninc ; 3\n"
 ],
 [
 "value_spec.md",
-110,
+114,
 "V7",
 "3 ; 4",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n3 ; 4\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(inc ; (1 / 0)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc ; (1 / 0)) 5\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(inc ; double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc ; double) 5\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(inc | 3) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc | 3) 5\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(_ | _) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(_ | _) 5\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(_ | 3) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(_ | 3) 5\n"
 ],
 [
 "value_spec.md",
-111,
+115,
 "V7",
 "(_ | (3 < 2)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(_ | (3 < 2)) 5\n"
 ],
 [
 "value_spec.md",
-112,
+116,
 "V7",
 "(inc ; double ; double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc ; double ; double) 5\n"
 ],
 [
 "value_spec.md",
-112,
+116,
 "V7",
 "(inc , double , double) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , double , double) 5\n"
 ],
 [
 "value_spec.md",
-184,
+154,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+154,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+166,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+166,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+166,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+166,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+168,
+"V9",
+"!_",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n!_\n"
+],
+[
+"value_spec.md",
+170,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+171,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+171,
+"V9",
+"d ' 0",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nd ' 0\n"
+],
+[
+"value_spec.md",
+248,
 "V11",
 "(inc , (3 < 2)) 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(inc , (3 < 2)) 5\n"
 ],
 [
 "value_spec.md",
-193,
+260,
 "V12",
 "add 1 _ 5",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nadd 1 _ 5\n"
 ],
 [
 "value_spec.md",
-232,
+272,
+"V12",
+"1 2",
+"inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n1 2\n"
+],
+[
+"value_spec.md",
+304,
 "V12",
 "(f3 1 , (3 < 2)) 2 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(f3 1 , (3 < 2)) 2 3\n"
 ],
 [
 "value_spec.md",
-232,
+304,
 "V12",
 "(f3 1 , (3 < 2) , 2) 2 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\n(f3 1 , (3 < 2) , 2) 2 3\n"
 ],
 [
 "value_spec.md",
-233,
+305,
 "V12",
 "f3 1 , 2",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf3 1 , 2\n"
 ],
 [
 "value_spec.md",
-233,
+305,
 "V12",
 "f3 1 , 2 , 3",
 "inc : x ? x + 1\ndouble : x ? x * 2\nd : x ? x * 10\ng : x ? x * 10\nadd : x y ? x + y\nf2 : x y ? x - y\nf3 : a b c ? a + b + c\nuse : f x ? @f x\nvs : 1 , 2 , 3\ni : _\npw : [a : 1]\nw : pw ' zz\ngq :\n\t\tx\n\t\ty : 1\n\t? x + y\n\ngd :\n\t\tys\n\t\tzs : 3\n\t? ys + zs\n\nf3 1 , 2 , 3\n"
