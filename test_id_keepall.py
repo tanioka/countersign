@@ -3,11 +3,22 @@
 出る機械語が偶然に左右される。再利用が絶対に起きない場合(SIGN_KEEP_ALL=1: kind に入る節を全部生かす)と通常の場合で、
 samples/ の機械語が 1 バイトも違わないことを見る。新しい id() の表を、節を生かさずに足すと、ここで落ちる。"""
 import sample_path          # 試験の置き場を用意する(最初に取り込む)
-import os, sys, glob, subprocess, tempfile
+import os, sys, glob, subprocess, tempfile, random
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "old"))
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
-SAMP = sorted(glob.glob(os.path.join(HERE, "samples", "*.sn")))
 d = tempfile.mkdtemp()
+SAMP = sorted(glob.glob(os.path.join(HERE, "samples", "*.sn")))
+# samples/ 以外の入力: test_asm.py の Int の固定ケース、test_asm_strict.py の `$`・構造体の固定ケース、乱数の式(種を固定)
+import pi_check as P, fuzz_sir as F
+from fixblank import fix
+_progs = [("case_" + nm, fix(t)) for nm, t in P.load_int_cases()] + [("fixed_" + nm, t) for nm, t in P.load_fixed_cases()]
+_r = random.Random(20261224); F.FLOW_RATE[0] = 0.3; F.LIST_RATE[0] = 0.3
+_progs += [("fuzz_%02d" % k, fix(F.program(_r))) for k in range(60)]
+EXTRA = []
+for k_, (nm_, t_) in enumerate(_progs):
+    f_ = os.path.join(d, "x%03d_%s.sn" % (k_, "".join(c if c.isalnum() else "_" for c in nm_))); open(f_, "w", encoding="utf-8").write(t_ if t_.endswith("\n") else t_ + "\n"); EXTRA.append(f_)
+N_SAMP = len(SAMP); SAMP = SAMP + EXTRA
 def build(arg):
     f, keep = arg
     out = os.path.join(d, os.path.basename(f) + (".k" if keep else ".n") + ".s")
@@ -22,6 +33,7 @@ bad = 0; made = 0
 for i, f in enumerate(SAMP):
     a, b = res[2 * i], res[2 * i + 1]; made += not a.startswith("断り".encode())
     if a != b: bad += 1; print("NG  %s: 全部生かすと機械語が変わる" % os.path.basename(f))
-print("ok  samples %d 本(機械語が出たのは %d 本)の機械語が、節を全部生かす場合と同じ" % (len(SAMP), made) if not bad else "")
+print("ok  samples %d 本 + そのほかの入力 %d 本(機械語が出たのは合わせて %d 本)の機械語が、節を全部生かす場合と同じ" % (N_SAMP, len(SAMP) - N_SAMP, made) if not bad else "")
+if sum(1 for i in range(N_SAMP, len(SAMP)) if not res[2 * i].startswith("断り".encode())) < 100: print("NG  samples 以外で機械語が出た入力が少なすぎる"); bad += 1
 if made < 30: print("NG  機械語が出た samples が少なすぎる: %d 本" % made); bad += 1
 print("\n" + ("全部通った" if not bad else "%d 件 食い違い" % bad)); sys.exit(1 if bad else 0)
