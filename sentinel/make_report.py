@@ -78,6 +78,27 @@ def asm_of(src, tmp):
     body = m.group(1) if m else "(取り出せませんでした)"; body = body[:body.index("\tret\n") + 5] if "\tret\n" in body else body
     return "judge:\n" + body, len(s.splitlines()), "SIR 経由で出します" in r.stderr
 
+def _n(x): return str(x) if x >= 0 else "(0 - %d)" % -x
+def boundary_points(l): return (-4001, -4000, l - 1, l, l + 1, 8500, 8501)           # 判定が変わりうる 7 点(judge.sn の code と同じ並び)
+def boundary_program(src_file):
+    """全しきい値 LO..HI の境目 7 点の判定を、1 点ずつ取り出せる形で出すプログラム。judge.sn の pack5(5 本のしきい値 × 7 点を 3 進の桁に詰める: 2187^5 < 2^63)を、5 本おきに 1 行ずつ印字する。
+    複数行の印字は std.sn の println_int が要り、SIR には下げられない(ふつうの道で出る)。最後の値だけを印字する形(SIR 経由で出る全数の試験)とは別の道になる"""
+    drv = ("bnd : l hi ?\n\tl > hi : 0\n\tseq2 (println_int (pack5 l)) (bnd (l + 5) hi)\n\n(bnd %s %d)\n" % (_n(LO), HI))
+    return "`std.sn`@~\n" + open(src_file, encoding="utf-8").read().rstrip() + "\n\n" + drv
+def boundary_check(out_lines):
+    """出力 1 行 = しきい値 5 本分。全部の点の判定を 1 点ずつ基準(oracle)と比べる。(比べた点の数, 食い違いの最初の数件) を返す"""
+    n = 0; bad = []; exp_lines = (HI - LO + 1 + 4) // 5
+    if len(out_lines) != exp_lines: return 0, ["出力の行数が違う: %d 行(期待 %d 行)" % (len(out_lines), exp_lines)]
+    for k, ln in enumerate(out_lines):
+        try: v = int(ln)
+        except ValueError: return n, ["数でない行: %r" % ln[:60]]
+        for l in range(LO + 5 * k, min(LO + 5 * k + 5, HI + 1)):
+            c = v % 2187; v //= 2187
+            for t in boundary_points(l):
+                r = c % 3; c //= 3; n += 1
+                if r != oracle(t, l) and len(bad) < 5: bad.append("t=%d, しきい値=%d: 出力 %d、基準 %d" % (t, l, r, oracle(t, l)))
+    return n, bad
+
 def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
     """純粋関数 → SIR → 最適化後の機械語 → 観測結果、の各段の結果を (段, 結果, 詳細) で返す。断った段も、断った理由を必ず書く(結果は ok / 断り / 未実施)。
     観測の入力は、判定の全数のうち sweep(しきい値 3000)1 本と境目 1 点。最適化の段は、--no-opt の機械語と既定の機械語が同じ答えを出すかで見る。"""
@@ -201,6 +222,7 @@ def build(out_path):
 <div class="box tested"><b>試験で確かめたこと</b>(証明ではありません)
 <ul><li>温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通り(境目の前後・範囲の外・±10<sup>15</sup>)で、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
 <li>しきい値 {LO}〜{HI} のすべて × 温度のすべて(= {NL*NL:,} 通り)で、AArch64 が式で求めた基準と一致(インタープリタは時間がかかりすぎるので、これは見ていません)。</li>
+<li>しきい値 {LO}〜{HI} の<b>すべて</b>について、判定が変わりうる 7 点(温度 -4001・-4000・しきい値-1・しきい値・しきい値+1・8500・8501)を、<b>畳まずに 1 点ずつ</b>({16001*7:,} 点)、インタープリタ(strict)の出力と手計算の基準で照合(<code>test_sentinel.py</code>)。<b>機械語はこの 1 点ずつの照合をしていません</b>: SIR 経由の機械語は最後の値だけを印字し、複数行の印字は SIR に下げられない道になるためです。機械語は畳んだ値(2 通り)で見ています。</li>
 <li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
 <li>既定の出力では、最適化の前の段の値域の解析が <code>0 - 4000</code> の溢れの検査を省きます。この解析は証明の外なので、既定の命令列を端から端まで証明したとは言えません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>

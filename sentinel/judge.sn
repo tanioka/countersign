@@ -40,3 +40,11 @@ sweepallb : lo hi llo lhi ? sweepallb2 lo hi llo lhi 0
 sweepallb2 : lo hi l lhi c ?
 	l > lhi : c
 	sweepallb2 lo hi (l + 1) lhi (((c * 37) + ((sweepb lo hi l) % 998244353)) % 998244353)
+
+`Boundary driver: the judgement at the 7 points where it can change for one limit l (t = -4001, -4000, l-1, l, l+1, 8500, 8501), packed as base-3 digits into one Int (first point = lowest digit). The report decodes every digit and compares it one by one.`
+code : l ?
+	((judge (0 - 4001) l) + (3 * ((judge (0 - 4000) l) + (3 * ((judge (l - 1) l) + (3 * ((judge l l) + (3 * ((judge (l + 1) l) + (3 * ((judge 8500 l) + (3 * (judge 8501 l)))))))))))))
+
+`Pack 5 consecutive limits (l .. l+4) into one Int: 2187 = 3^7 per limit, so the 7 digits of each limit are kept apart.`
+pack5 : l ?
+	(code l) + (2187 * ((code (l + 1)) + (2187 * ((code (l + 2)) + (2187 * ((code (l + 3)) + (2187 * (code (l + 4)))))))))
