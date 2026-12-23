@@ -81,9 +81,10 @@ def asm_of(src, tmp):
 def _n(x): return str(x) if x >= 0 else "(0 - %d)" % -x
 def boundary_points(l): return (-4001, -4000, l - 1, l, l + 1, 8500, 8501)           # 判定が変わりうる 7 点(judge.sn の code と同じ並び)
 def boundary_program(src_file):
-    """全しきい値 LO..HI の境目 7 点の判定を、1 点ずつ取り出せる形で出すプログラム。judge.sn の pack5(5 本のしきい値 × 7 点を 3 進の桁に詰める: 2187^5 < 2^63)を、5 本おきの先頭ごとに 1 行で呼ぶ"""
-    lines = ["(println_int (pack5 %s))" % _n(a) for a in range(LO, HI + 1, 5)]
-    return open(src_file, encoding="utf-8").read().rstrip() + "\n\n" + "\n".join(lines) + "\n"
+    """全しきい値 LO..HI の境目 7 点の判定を、1 点ずつ取り出せる形で出すプログラム。judge.sn の pack5(5 本のしきい値 × 7 点を 3 進の桁に詰める: 2187^5 < 2^63)を、5 本おきに 1 行ずつ印字する。
+    複数行の印字は std.sn の println_int が要り、SIR には下げられない(ふつうの道で出る)。最後の値だけを印字する形(SIR 経由で出る全数の試験)とは別の道になる"""
+    drv = ("bnd : l hi ?\n\tl > hi : 0\n\tseq2 (println_int (pack5 l)) (bnd (l + 5) hi)\n\n(bnd %s %d)\n" % (_n(LO), HI))
+    return "`std.sn`@~\n" + open(src_file, encoding="utf-8").read().rstrip() + "\n\n" + drv
 def boundary_check(out_lines):
     """出力 1 行 = しきい値 5 本分。全部の点の判定を 1 点ずつ基準(oracle)と比べる。(比べた点の数, 食い違いの最初の数件) を返す"""
     n = 0; bad = []; exp_lines = (HI - LO + 1 + 4) // 5
@@ -147,20 +148,6 @@ def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
         nv2 = n2[0] if isinstance(n2, tuple) else n2
         if not isinstance(n2, tuple): out.append(("4c. 2 つ目の畳み方での全数", "断り", "最適化なしの全数が走らなかった: " + str(nv2)))
         else: out.append(("4c. 2 つ目の畳み方での全数(あり = なし = 基準)", "ok" if nv2 == all_opt2 == want2 else "不一致", "なし=%s、あり=%s、基準=%s" % (nv2, all_opt2, want2)))
-    if got["opt"] is not None and got["noopt"] is not None:
-        # 全しきい値の境目 7 点を 1 点ずつ(畳まない)。あり・なしの両方の出力を、基準と 1 点ずつ比べる
-        pc = os.path.join(eng.tmp, "bnd.sn"); open(pc, "w", encoding="utf-8").write(boundary_program(src_file)); res4 = []
-        for tag, extra in (("あり", []), ("なし", ["--no-opt"])):
-            elf = pc[:-3] + ("_opt" if not extra else "_noopt") + ".elf"
-            r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + extra + [pc, "--elf=" + elf])
-            if r.returncode != 0: res4.append((tag, None, "出せません: " + (r.stderr.strip().splitlines() or [""])[-1][:120])); continue
-            try: q = subprocess.run([eng.qemu, elf], capture_output=True, text=True, timeout=1800); n, bad = boundary_check(q.stdout.split())
-            except subprocess.TimeoutExpired: res4.append((tag, None, "時間切れ(1800 秒)")); continue
-            res4.append((tag, n, bad))
-        if any(x[1] is None for x in res4): out.append(("4d. 全しきい値の境目の 1 点ずつ", "断り", "; ".join("最適化%s: %s" % (t, d) for t, n, d in res4 if n is None)))
-        else:
-            okb = all(not d for t, n, d in res4); tot = res4[0][1]
-            out.append(("4d. 全しきい値の境目の 1 点ずつ(%s 点、あり・なしとも基準と比べる)" % format(tot, ","), "ok" if okb else "不一致", "最適化あり・なしとも全点一致" if okb else "; ".join("最適化%s: %s" % (t, "; ".join(d)) for t, n, d in res4 if d)))
     if got["opt"] is None: out.append(("5. 観測(機械語の実行の答え = 基準)", "断り", "機械語が出せなかった"))
     else: out.append(("5. 観測(機械語の実行の答え = 基準)", "ok" if got["opt"] == want else "不一致", "実行 %s、基準 %s" % (got["opt"], want)))
     return out
@@ -235,7 +222,7 @@ def build(out_path):
 <div class="box tested"><b>試験で確かめたこと</b>(証明ではありません)
 <ul><li>温度 {LO}〜{HI} の全数 × しきい値 {len(LIMITS)} 通り(境目の前後・範囲の外・±10<sup>15</sup>)で、手計算の基準・インタープリタ(2 つの読み)・AArch64 が一致。</li>
 <li>しきい値 {LO}〜{HI} のすべて × 温度のすべて(= {NL*NL:,} 通り)で、AArch64 が式で求めた基準と一致(インタープリタは時間がかかりすぎるので、これは見ていません)。</li>
-<li>しきい値 {LO}〜{HI} の<b>すべて</b>について、判定が変わりうる 7 点(温度 -4001・-4000・しきい値-1・しきい値・しきい値+1・8500・8501)を、<b>畳まずに 1 点ずつ</b>({16001*7:,} 点)、最適化あり・なしの機械語の出力と手計算の基準で照合(段 4d)。畳んだ値の比べと違い、1 点の食い違いも見つかります。ただし 7 点の間の温度は、畳んだ値でしか見ていません。</li>
+<li>しきい値 {LO}〜{HI} の<b>すべて</b>について、判定が変わりうる 7 点(温度 -4001・-4000・しきい値-1・しきい値・しきい値+1・8500・8501)を、<b>畳まずに 1 点ずつ</b>({16001*7:,} 点)、インタープリタ(strict)の出力と手計算の基準で照合(<code>test_sentinel.py</code>)。<b>機械語はこの 1 点ずつの照合をしていません</b>: SIR 経由の機械語は最後の値だけを印字し、複数行の印字は SIR に下げられない道になるためです。機械語は畳んだ値(2 通り)で見ています。</li>
 <li>温度が {LO}〜{HI} の外の値と、しきい値が ±10<sup>15</sup> を越える値は、全数では見ていません。</li>
 <li>既定の出力では、最適化の前の段の値域の解析が <code>0 - 4000</code> の溢れの検査を省きます。この解析は証明の外なので、既定の命令列を端から端まで証明したとは言えません。</li></ul></div>
 <div class="box none"><b>この判定の保証の外</b>

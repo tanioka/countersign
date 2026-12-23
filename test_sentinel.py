@@ -22,7 +22,7 @@ check("レポート: 全数・境目・インタープリタ 2 つ(・qemu が�
 if os.environ.get("SIGN_REQUIRE_QEMU"):
     check("CI: qemu-aarch64 がある", shutil.which("qemu-aarch64") is not None, True)
     check("CI: 本体のレポートの表に、機械語の「未実施」の印が 1 つも無い(= AArch64 を全数で実行した)", '<span class="none">未実施' in html, False)
-# 全しきい値の境目の 1 点ずつ(段 4d)の、判定のしくみ: インタープリタ(strict)の出力が 112,007 点すべて基準と合い、1 点でも壊れれば見つかる
+# 全しきい値の境目の 1 点ずつ(インタープリタ側)の、判定のしくみ: インタープリタ(strict)の出力が 112,007 点すべて基準と合い、1 点でも壊れれば見つかる
 import subprocess
 _t = tempfile.mkdtemp(); shutil.copy(os.path.join(M.ROOT, "std.sn"), _t); _p = os.path.join(_t, "b.sn")
 open(_p, "w", encoding="utf-8").write("`std.sn`@~\n" + M.boundary_program(os.path.join(M.HERE, "judge.sn")))
@@ -34,7 +34,7 @@ shutil.rmtree(_t, ignore_errors=True)
 check("レポート: 段ごとの報告(読む・SIR・機械語・最適化・観測の 5 段)がある", all(k in html for k in ("段ごとの報告", "1. 読む", "2. SIR へ下げる", "3. SIR 経由の機械語", "4. 最適化", "5. 観測")), True)
 if os.environ.get("SIGN_REQUIRE_QEMU"):                      # CI の記録に、段ごとの結果をそのまま残す(落ちたとき、どの段か見えるように)
     for _m in re.finditer(r'<tr><td>([^<]*)</td><td><span class="[a-z]+">([^<]*)</span></td><td>([^<]*)</td></tr>', html): print("  段:", _m.group(1), "→", _m.group(2), "|", _m.group(3)[:300])
-if os.environ.get("SIGN_REQUIRE_QEMU"): check("CI: 段ごとの報告の 5 段と全数の 4b・4c と境目の 4d がすべて ok(断り・未実施が無い)", "4b. 最適化(あり = なし)の全数" in html and "4c. 2 つ目の畳み方" in html and "4d. 全しきい値の境目" in html and html.count('<span class="ok">ok</span>') >= 8 and '<span class="none">断り</span>' not in html, True)
+if os.environ.get("SIGN_REQUIRE_QEMU"): check("CI: 段ごとの報告の 5 段と全数の 4b・4c がすべて ok(断り・未実施が無い)", "4b. 最適化(あり = なし)の全数" in html and "4c. 2 つ目の畳み方" in html and html.count('<span class="ok">ok</span>') >= 7 and '<span class="none">断り</span>' not in html, True)
 check("レポート: 生成の道は SIR 経由", ("SIR 経由" in html, "旧経路" in html), (True, False))
 check("レポート: 保証の範囲の 3 つの枠(証明・試験・範囲外)が入っている", all(c in html for c in ("box proved", "box tested", "box none")), True)
 check("レポート: しきい値のすべて × 温度のすべて(2 億 5603 万通り)の節がある", ("しきい値のすべて × 温度のすべて" in html, "256,032,001" in html or "256,032,001" in html.replace("，", ",")), (True, True))
