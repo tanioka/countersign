@@ -78,6 +78,7 @@ import os
     ベアメタルで、その起動部(qemu/start.s)は資料に無い。単体の実行ファイルにするための足場である。
 """
 import re
+_KEEP_IDS = []     # id() を鍵にする表に入れた節を生かしておく(解放後に id が別の節へ再利用されて当たるのを防ぐ)
 
 from sign_interp import kids, map_kids
 from sign_interp import Char, WInt      # 文字(`\\a`)は str の部分クラス。素の str が文字列
@@ -3569,7 +3570,7 @@ class FnGen:
         args = items[1:]
         if not hasattr(self, "_argnodes"): self._argnodes = set()
         for a_ in args:
-            self._argnodes.add(id(a_)); self._argnodes.add(id(self.strip(a_)))
+            sa_ = self.strip(a_); self._argnodes.add(id(a_)); self._argnodes.add(id(sa_)); _KEEP_IDS.append((a_, sa_))
         def partial_(a_):
             u_ = self.strip(a_)
             if not (isinstance(u_, tuple) and u_ and u_[0] == "seq" and u_[1] and self.strip(u_[1][0])[0] == "id" and self.strip(u_[1][0])[1] in self.prog.fns): return None
@@ -7163,7 +7164,7 @@ class Program:
                     for ax in x[1][1:]:
                         if isinstance(ax, tuple):
                             old = self._argfacts.get(id(ax))
-                            self._argfacts[id(ax)] = dict(facts) if old is None else {k: (max if (isinstance(k, tuple) and k[0] == "u") else min)(v, old[k]) for k, v in facts.items() if k in old}
+                            _KEEP_IDS.append(ax); self._argfacts[id(ax)] = dict(facts) if old is None else {k: (max if (isinstance(k, tuple) and k[0] == "u") else min)(v, old[k]) for k, v in facts.items() if k in old}
                 for y in (x[1:] if isinstance(x[0], str) else x): walk(y, facts, gl)
             elif isinstance(x, list):
                 for y in x: walk(y, facts, gl)
