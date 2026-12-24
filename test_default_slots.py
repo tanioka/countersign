@@ -1,0 +1,61 @@
+"""既定値の口(仕様 coproduct_spec R107・R124・R139、value_spec V2・V3)。
+- 既定値が計算の `!_` になる時も、本体は走る(その仮引数は `!_`)。`f : x, p : (x > 100) ? x + 1` の `f 5` は 6。
+- 既定値の口だけが開いた適用 `(f 5)` は、並びの項では関数のまま: 後ろに値が続けばその口に入り(`1 (f 5) 2` は `1 (f 5 2)`)、関数の後ろなら合成(`g (f 5) 2` は `f 5 (g 2)`、`g (f 5)` は g の口が開いたままで `!_`)。
+  並びの終わり・残る `,` の因子・行の根・本体の返す所では既定値で埋める。
+- 根に書いても、関数の本体・枝の値に書いても、同じ値。
+使い方: python3 test_default_slots.py"""
+import contextlib, io, os, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
+import emu_cpu, sign_asm, sign_interp
+def F(ps, body, n="f"): return n + " :\n" + "".join("\t\t%s\n" % p for p in ps) + "\t? " + body + "\n\n"
+M = "0x10000 # 5\n0x10008 # 0\n"; a, z = "(@0x10000)", "(@0x10008)"; NO = True      # NO: コンパイラはまだ断ってよい
+V = ["x", "p : (x > 100)"]; f1 = F(["x", "p : 3"], "x * 10 + p"); f2 = F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q"); gd = F(["x", "p : 7"], "x + p", "gd")
+G = "g : x ? x + 1\ng2 : x y ? x * 1000 + y\n"
+CASES = [      # (源, 答え[, 断ってよいか])
+    # 既定値が実行時に `!_`
+    (M + F(V, "x + 1") + f"f {a}", "6"), (M + F(V, "x + p") + f"f {a}", "5"), (M + F(V, "p | 9") + f"f {a}", "9"), (M + F(V, "p") + f"f {a}", "__"), (M + F(V, "x , p") + f"f {a}", "5"), (M + F(V, "||p||") + f"f {a}", "0"),
+    (M + F(["x", "p : (x > 3)"], "x + p") + f"f {a}", "10"), (M + F(["x", "p : 100 / x"], "[x (p | 9)]") + f"f {z}", "[0, 9]"), (M + F(["x", "p : 100 / x"], "[x (p | 9)]") + f"f {a}", "[5, 20]"),
+    (M + F(V + ["q : 3"], "x + q") + f"f {a}", "8"), (M + F(V + ["q : p + 3"], "x + q") + f"f {a}", "8"), (M + F(V + ["q : (x < 3)"], "[x (p | 10) (q | 20)]") + f"f {a}", "[5, 10, 20]"),
+    (M + F(V, "x + 1") + f"(f {a}) + 10", "16"), (M + "g : x ? x > 100\n" + F(["x", "p : g x"], "x + 1") + f"f {a}", "6"), (M + "vs : 10 20 30\n" + F(["x", "p : vs ' x~"], "p | 4") + f"f {a}", "4"),
+    (M + F(["n", "p : (n > 2)"], "(n > 0) & ((p | 100) + (f (n - 1))) | 0") + f"f {a}", "212"), (F(["x", "p : x + 1"], "x * p") + "f 9223372036854775807", "9223372036854775807"),
+    # 実引数も既定値も `!_`・あふれた実引数は既定値
+    (M + F(V, "[x (p | 9)]") + f"f {a} ({a} > 100)", "[5, 9]"), (M + F(V, "[x (p | 9)]") + f"f {a} ({a} > 1)", "[5, 5]"), (M + F(V + ["q : 3"], "x + (p | 10) + q") + f"f {a} (3 < 2) 7", "22"),
+    (M + f1 + f"f 1 ({a} * 9223372036854775807)", "13"), (f2 + "f 5 nope 2", "532"), (f2 + "f nope 5 2", "524"),
+    # 口の残る適用を項に置いた並び
+    (M + f1 + f"1 (f {a}) 2", "[1, 52]"), (f1 + "1 (f 5) 2 3", "[1, 52, 3]"), (f2 + "1 (f 5) 2 3 4", "[1, 523, 4]"), (f2 + "1 (f 5 2) 3", "[1, 523]"), (f1 + "[1 (f 5)]", "[1, 53]"), (f1 + "||1 (f 5) 2||", "2"), (f1 + "(1 (f 5) 2) ' 1", "52"),
+    (f1 + "1 (f 5) (3 < 2) 2", "[1, 53, 2]"), (f1 + "k : f 5\n1 k 2", "[1, 52]"), (f1 + "k : f 5\nk 2", "52"), (f1 + "k : f 5\nk + 1", "54"), (f1 + "k : f 5\nk , 1", "[53, 1]"),
+    # `,` の因子(2 つ以上残れば既定値で埋める)
+    (f1 + "2 , (f 6)", "[2, 63]"), (f1 + "2 , (f 6) , (f 7)", "[2, 63, 73]"), (M + f1 + f"(f 6) , (f {a})", "[63, 53]"), (f1 + "(f 6) , (3 < 2)", "63"), (f1 + "((f 5) , 2) ' 0", "53"),
+    # 関数の実引数に置けば合成(左の関数から実行する)
+    (f1 + G + "g (f 5)", "__"), (M + f1 + G + f"g (f {a})", "__"), (f1 + G + "g (f 5) 2", "53"), (f1 + G + "g2 1 (f 5)", "__"), (f1 + G + "g2 (f 5) 1 2", "1052"), (f1 + G + "k : f 5\ng k", "__"), (f1 + G + "g ((f 5) + 0)", "54"), (f1 + G + "g ((f 5) | 0)", "54"),
+    (f1 + gd + "gd 1 (f 5)", "58"), (f1 + gd + "gd (f 5) 7", "64"), (f1 + gd + "gd (f 5)", "__"), (f1 + G + "(g (f 5)) | 9", "9"), (f1 + G + "(g (f 5)) , 2", "2"),
+    # 値の頭の後ろに積む項も、後ろの項を取る
+    (M + G + f"g {a} 7 (g2 1) 5", "[6, 7, 1005]"), (M + "g : x ? x + 1\nm : a b c ? a + b + c\nf : x ? (g (x > 5)) x 7 (m __ 1 2) 5\nf 3", "[4, 7, 8]"),
+    # 添字を置いたレジスタを、器を組む間の呼びが壊していた
+    ("g : x ? x + 1\nh : x ? ((g x) , 2) ' 0\nh 5", "6"), (M + G + f"((g {a}) , 2) ' 1", "2"),
+]
+SAME = ["1 (f 5) 2", "1 (f 5) 2 3", "(f 5) 2 (f 6) 7", "[1 (f 5) 2]", "[(f 5) 2]", "[1 (f 5)]", "(f 5) , 2", "2 , (f 5)", "(f 5) , (3 < 2)", "1 & (f 5)", "(f 5) & 1", "(f 5) | 1", "g (f 5)", "g (f 5) 2", "g2 1 (f 5)", "g2 (f 5) 1 2", "gd (f 5)", "gd 1 (f 5)", "gd (f 5) 7",
+        "g ((f 5) | 0)", "(g (f 5)) , 2", "(g (f 5)) | 9", "1 (g (f 5)) 2", "(f 5) + 1", "(f 5) > 3", "||1 (f 5) 2||"]      # 5 を仮引数に置き換えて、根・本体・枝の値で比べる
+D = tempfile.mkdtemp(); fails = 0; refused = 0
+def interp(f, *fl): return (subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", *fl, f], capture_output=True, text=True, timeout=60).stdout.strip().split("\n") or [""])[-1]
+def comp(f, *fl):
+    o, e = io.StringIO(), io.StringIO()
+    sign_asm.STRICT[0] = sign_asm.DVS_ASM[0] = sign_interp.STRICT_GATES = False      # 前の呼びの指定を持ち越さない(別の処理で走らせたのと同じ)
+    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([f, "--no-lint", "--target=linux", *fl])
+    if rc: return "断り: " + e.getvalue().strip()[-150:]
+    r = emu_cpu.run_asm(o.getvalue(), linux=True); return r[1].strip().split("\n")[0] if r[0] != "trap" else "罠"
+def one(i, src, want, no=False):
+    global fails, refused
+    f = os.path.join(D, "c%s.sn" % i); open(f, "w", encoding="utf-8").write(src + "\n")
+    got = {"解釈器": interp(f), "コンパイラ": comp(f), "コンパイラ --strict": comp(f, "--strict"), "コンパイラ --strict --via-sir": comp(f, "--strict", "--via-sir")}
+    if want is None: want = got["解釈器"]
+    ref = {k for k, v in got.items() if no and v.startswith("断り: ")}; refused += bool(ref)
+    bad = {k: v for k, v in got.items() if v != want and k not in ref}
+    print("ok  " if not bad else "NG  ", repr(src)[-60:], ("(断り)" if ref else "") if not bad else (want, bad)); fails += bool(bad); return want
+for i, c in enumerate(CASES): one(i, *c)
+for i, e in enumerate(SAME):
+    for j, fx in enumerate((f1, f2)):
+        w = one("s%d_%d" % (i, j), fx + G + gd + e, None, NO); b = e.replace("(f 5)", "(f z)")
+        one("b%d_%d" % (i, j), fx + G + gd + "h : z ? " + b + "\nh 5", w, NO); one("v%d_%d" % (i, j), fx + G + gd + "h : z ?\n\tz > 0 : " + b + "\n\t(3 < 2)\n\nh 5", w, NO)
+print("断った形", refused); print("%d 件 NG" % fails if fails else "全部 ok"); sys.exit(1 if fails else 0)

@@ -218,20 +218,15 @@ class Cpu:
                 if self.reg(args[0]): pc = self.target(args[1], pc)
             elif op == "tbz":
                 if not (self.reg(args[0]) >> int(args[1][1:])) & 1: pc = self.target(args[2], pc)
-            elif op == "stp":
-                m = re.fullmatch(r"\[sp,\s*#(-?\d+)\]!", args[2])
-                if m:                                                   # 前置更新(フレームの確保)
-                    self.r["sp"] = (self.r["sp"] + int(m.group(1))) & M64
-                    self.store(self.r["sp"], self.reg(args[0])); self.store(self.r["sp"] + 8, self.reg(args[1]))
-                else:                                                   # オフセット指定 [reg, #n]
-                    a = self.memaddr(args[2]); self.store(a, self.reg(args[0])); self.store(a + 8, self.reg(args[1]))
-            elif op == "ldp":
-                if len(args) == 4:                                      # 後置更新(フレームの解放)
-                    sp = self.r["sp"]
-                    self.setreg(args[0], self.load(sp)); self.setreg(args[1], self.load(sp + 8))
-                    self.r["sp"] = (sp + int(args[3][1:])) & M64
-                else:
-                    a = self.memaddr(args[2]); self.setreg(args[0], self.load(a)); self.setreg(args[1], self.load(a + 8))
+            elif op in ("stp", "ldp"):
+                m = re.fullmatch(r"\[(\w+)(?:,\s*#(-?\w+))?\](!?)", args[2]); off = int(m.group(2) or "0", 0); bn = m.group(1); b0 = self.reg(bn)      # [xN, #n]・前置 [xN, #n]!・後置 [xN], #n(sp でも、ほかのレジスタでも)
+                a = b0 if len(args) == 4 else (b0 + off) & M64; w = 4 if args[0][0] == "w" else 8
+                if op == "stp": self.store(a, self.reg(args[0]), w); self.store(a + w, self.reg(args[1]), w)
+                if m.group(3) or len(args) == 4:
+                    b1 = (b0 + (int(args[3][1:], 0) if len(args) == 4 else off)) & M64
+                    if bn == "sp": self.r["sp"] = b1
+                    else: self.setreg(bn, b1)
+                if op == "ldp": self.setreg(args[0], self.load(a, w)); self.setreg(args[1], self.load(a + w, w))
             elif op == "str" and args[0].startswith("w"): self.store(self.memaddr(args[1]), self.reg(args[0]) & 0xFFFFFFFF, 4)
             elif op == "ldr" and args[0].startswith("w"): self.setreg(args[0], self.load(self.memaddr(args[1]), 4))
             elif op == "strh": self.store(self.memaddr(args[1]), self.reg(args[0]) & 0xFFFF, 2)
