@@ -5057,6 +5057,8 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "*": (140, False), "/": (140, False), "%": (140, False), "^": (150, True),
          "'": (170, False), "@": (170, True), "<<": (180, False), ">>": (180, False),
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
+COMPARE_LOW = [False]                           # --compare-low: 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(alpha2、演算子表の段 11。`inc 4 < 5` は `[inc 4] < 5`)。既定は alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
+CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
 CMPCHAIN = {"<", "<=", "=", ">=", ">", "!="}   # 120
 POSTP = {"!": 220, "~": 220, "@": 240}
 PREFIX_START = {"!", "-", "!!", "$", "@", "~", "|", "||"}
@@ -5283,13 +5285,13 @@ class Parser:
                 continue
             if t.pos == "prefix": break
             if g in CMPCHAIN:
-                if 120 < minp: break
+                if (CMP_LOW if COMPARE_LOW[0] else 120) < minp: break
                 if STRICT_GATES and left[0] == "bin" and left[1] in ("==", "!=", "!=="):
                     raise SyntaxError("compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲と、`=` だけ・`==` だけの連鎖(何項でも)です(R119)。`=` と `==` の混ぜ・範囲と等しさの混ぜ・`!=` `!==` の連鎖は、括りで分けて書きます")
                 operands, ops = [left], []
                 while self.peek() and self.peek().kind == "OP" and self.peek().text in CMPCHAIN \
                         and self.peek().pos in ("infix", "infix_tight"):
-                    ops.append(self.next().text); operands.append(self.parse_expr(130))
+                    ops.append(self.next().text); operands.append(self.parse_expr(SP if COMPARE_LOW[0] else 130))
                 for o in operands: no_hole(o)
                 if STRICT_GATES and len(ops) >= 2 and not (len(ops) == 2 and (all(o in ("<", "<=") for o in ops) or all(o in (">", ">=") for o in ops))) and not all(o == "=" for o in ops):
                     raise SyntaxError("compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・`a <= b < c`・`a > b >= c` など。`<` と `<=`、`>` と `>=` は混ぜてよい)と、`=` だけ・`==` だけの連鎖(何項でも)です(R119)。4項以上の範囲・向きの揃わない物・`=` と `==` の混ぜ・範囲と等しさの混ぜ・`!=` `!==` の連鎖は、括りで分けて書きます(`(a < b) < c`)")
@@ -8772,6 +8774,8 @@ def _cli():                                       # コマンド行の入口(`py
     if "--par-stats" in sys.argv: sys.argv.remove("--par-stats")
     if "--check-f32" in sys.argv:                       # Vector の Float を 32 ビット精度で扱う(ハードウェア上の SIMD と同じ精度。既定は Python の 64 ビット)
         F32[0] = True; sys.argv.remove("--check-f32")
+    if "--compare-low" in sys.argv:                     # 比較演算を空白1つの余積より緩く読む(alpha2)
+        COMPARE_LOW[0] = True; sys.argv.remove("--compare-low")
     if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
         GROUP_SPACE[0] = False; sys.argv.remove("--no-group-space")
     if "--check-int" in sys.argv:                       # Int(64 bit)の溢れを `!_` と知らせにし(V5・#302 の 1)、値域の外の十進の字面を断る(仕様どおり。既定は Python の整数)
