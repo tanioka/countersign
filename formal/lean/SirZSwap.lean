@@ -71,6 +71,7 @@ def FI.rdL : FI → List Loc
   | .bvsC => [.fV]
   | .adrpI => []
   | .strF => [.reg 13]
+  | .minG => []
   | .call _ => [.reg 0, .reg 1, .reg 2, .reg 3, .reg 4, .reg 5, .reg 6, .reg 7, .mem WORLD]
 
 /-- 命令の書く場所(`call` は x0〜x18・旗・世界) -/
@@ -108,6 +109,7 @@ def FI.wrL : FI → List Loc
   | .bvsC => [.reg 0, .reg 12, .reg 13, .fI]
   | .adrpI => [.reg 12]
   | .strF => [.fI]
+  | .minG => [.reg 12, .reg 13]
   | .call _ => (List.range 19).map Loc.reg ++ .mem WORLD :: allFlags
 
 
@@ -155,6 +157,9 @@ theorem fstep_reads (i : FI) (hnb : i.nb = true) (s t : FSt) (htb : ∀ k, ORC �
     have ha : s.r a = t.r a := h (.reg a) (List.mem_cons_self ..)
     simp only [fstep, hc]
     split <;> cases l <;> simp_all [FSt.get, FSt.flagsSub, FI.wrL, allFlags]
+  case minG =>
+    cases l <;> simp [FI.wrL] at hl
+    rcases hl with rfl | rfl <;> simp [fstep, FSt.get, FSt.set]
   all_goals (cases l <;> simp_all [fstep, FSt.get, FSt.set, FSt.flagsSub, FSt.flagsAdd, FI.wrL, FI.rdL, allFlags] <;> (try rfl) <;> (try (rw [holds_congr _ s t h.2.2])) <;> (try (have hc : ∀ id, callmix id s = callmix id t := fun id => callmix_tbl id s t h htb; simp [hc])))
 
 

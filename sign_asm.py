@@ -222,6 +222,64 @@ def emit_imm(out, reg, value, comment=None):
     for s, cc in zeros[1:]: out.append("\tmovk %s, #0x%x%s" % (reg, cc, lsl(s)))
 
 
+def _cint_(x):
+    """字面の Int(括弧と負の符号を通して)。そうでなければ None"""
+    while isinstance(x, tuple) and x[:1] == ("block",): x = x[1]
+    if not isinstance(x, tuple): return None
+    if x[0] == "lit" and type(x[1]) is int and (len(x) < 3 or x[2] is None): return x[1]
+    if x[0] == "neg" and isinstance(x[1], tuple) and x[1][0] == "lit" and type(x[1][1]) is int and (len(x[1]) < 3 or x[1][2] is None): return -x[1][1]
+    return None
+def min_guard_cold(op, prog, lc=None, rc=None):
+    """V5(alpha1): 冷たい道の頭で、溢れずに Int の最小値 -2^63 に着いた結果(値)を、本当の溢れと見分けて罠 7 にする。
+    旗を変えず、x12・x13 だけを使う(この後で冷たい道が x12・x13 を置き直す)。ccmp は「溢れた・最小値に着いた」を 1 つの V にまとめるので、
+    + は「右が負で和が最小値」、- は「右が正で差が最小値」(どちらも溢れでは起きない)、* は「積の上の語が -1 で下の語が最小値」(溢れていない)を見る"""
+    if op == "*": tail = ["\tmovz x13, #0x8000, lsl #48", "\tsub x12, x11, x13", "\tcbz x12, .Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)"]
+    else: tail = ["\tadd x12, x9, x9", "\tcbz x12, .Ltrap_intmin  // 2 倍が 0 なのは 0 か最小値。冷たい道の和・差は 0 にならない(MIN + MIN は前で外した)ので、最小値(罠 7)"]
+    # 片方が字面の時は、見張りの多くが前もって決まる(熱い道で字面を即値のまま使えるよう、字面のレジスタを読まない)
+    if (op == "+" and ((rc is not None and rc >= 0) or (lc is not None and lc >= 0))) or (op == "-" and rc is not None and rc <= 0) \
+            or (op == "*" and ((rc is not None and rc in (-1, 0, 1)) or (lc is not None and lc in (-1, 0, 1)))):
+        return []                                    # 最小値には溢れか `!_` の項でしか着かない
+    if op in "+-" and (rc is not None or lc is not None):
+        prog.trap_used = True; prog.intmin_trap = True; return tail      # 字面の項は `!_` でなく、符号も合う: 答えが最小値なら値
+    prog.trap_used = True; prog.intmin_trap = True
+    go = prog.label()
+    if op == "*" and (rc is not None or lc is not None):              # 字面は ±1・0 でない: 1 × `!_` は起きない。上の語だけを見る
+        return ["\tsmulh x12, x9, x10  // 積の上の語(冷たい道は旗を変えない)", "\tadd x12, x12, #1", "\tcbnz x12, %s  // 上の語が -1 でなければ本当の溢れ" % go] + tail + ["%s:" % go]
+    if op == "+": g = ["\ttbz x10, #63, %s  // 右が負でなければ本当の溢れ" % go,
+                       "\tadd x12, x10, x10", "\tcbz x12, %s  // 右が `!_`(印 = 最小値のビット列)なら `!_`(左は 0)" % go]
+    elif op == "-": g = ["\ttbnz x10, #63, %s  // 右が正でなければ本当の溢れ" % go,
+                         "\tcbz x10, %s  // 右が 0 なら左が `!_`(印)" % go]
+    else: g = ["\tsmulh x12, x9, x10  // 積の上の語(冷たい道は旗を変えない)", "\tadd x12, x12, #1", "\tcbnz x12, %s  // 上の語が -1 でなければ本当の溢れ" % go,
+               "\tsub x12, x9, #1", "\tcbz x12, %s  // 1 × `!_` は `!_`" % go, "\tsub x12, x10, #1", "\tcbz x12, %s  // `!_` × 1 は `!_`" % go]
+    return g + tail + ["%s:" % go]
+_MG_ONE = [r"sub x12, x\d+, #1", r"cbz x12, (\.L\w+)"] * 2      # 片方が 1 なら、もう片方は `!_` の印(積の答えも `!_`)
+_MG_PAT = {"+": [r"tbz x\d+, #63, (\.L\w+)", r"add x12, x(\d+), x\1", r"cbz x12, (\.L\w+)"], "-": [r"tbnz x\d+, #63, (\.L\w+)", r"cbz x\d+, (\.L\w+)"],
+           "*": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE, "*'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE,
+           "*c": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"], "*c'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"],
+           "*s": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE[:2] + [r"cbz x12, (\.L\w+)"],
+           "*s'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE[:2] + [r"cbz x12, (\.L\w+)"],      # *s: 2 つの項が同じレジスタ(x * x)で、最適化が 2 つ目の引き算を消した形
+           "c": []}      # *c: 片方が字面の積。c: 片方が字面の和・差(答えだけを見る。行き先の印は無い)      # *': 最適化が、熱い道の smulh で x12 に残る上の語を使い回した形
+_MG_TAIL = [r"movz x13, #0x8000, lsl #48", r"sub x12, x(\d+), x13", r"cbz x12, \.Ltrap_intmin"]      # 最適化で x9・x10・x11 は別のレジスタに替わりうる(積)
+_MG_TAIL2 = [r"add x12, x(\d+), x\1", r"cbz x12, \.Ltrap_intmin"]                                   # 和・差
+def drop_min_guards(ls):
+    """注釈を外した命令の行の並びから、冷たい道の頭の最小値の見張り(min_guard_cold)を外す(証明の模型では `I.minG` の 1 歩で、
+    外した後は前からの冷たい道の形)。形が少しでも違えば外さない(照らす側がその形を断る)"""
+    out, i = [], 0
+    while i < len(ls):
+        hit = None
+        if out and out[-1].endswith(":"):
+            for op_, pre_ in _MG_PAT.items():
+                tl_ = _MG_TAIL if op_.startswith("*") else _MG_TAIL2
+                pat = pre_ + tl_
+                if i + len(pat) <= len(ls) - (1 if pre_ else 0) and all(re.fullmatch(q, ls[i + k]) for k, q in enumerate(pat)):
+                    gs_ = {g for k, q in enumerate(pre_) for g in re.fullmatch(q, ls[i + k]).groups() if g.startswith(".L")}      # 見張りの行き先は全部同じ所
+                    reg_ = re.fullmatch(tl_[1] if tl_ is _MG_TAIL else tl_[0], ls[i + len(pre_) + (1 if tl_ is _MG_TAIL else 0)]).group(1)
+                    if reg_ in ("12", "13"): continue
+                    if not pre_: hit = len(pat); break
+                    if len(gs_) == 1 and ls[i + len(pat)] == gs_.pop() + ":": hit = len(pat) + 1; break
+        if hit: i += hit; continue
+        out.append(ls[i]); i += 1
+    return out
 def int_literal(n):
     """字面の値を取り出す。十進の整数だけ。値域の外はコンパイルエラー(integer_overflow.md §1.1 末)。"""
     v = n[1]
@@ -232,6 +290,7 @@ def int_literal(n):
     if tag == "Address" and v >= 1 << 64: return -(1 << 63)      # 2^64 以上の番地の字面は `!_`(そういう番地は無い。integer_overflow.md §1.1)
     if tag == "UInt" and 0 <= v < 1 << 64:                       # UInt(環 ℤ/2^64ℤ)の字面は 64 ビットの並びそのまま(上の半分も値)
         return v - (1 << 64) if v > INT_MAX else v
+    if v == -(1 << 63): raise AsmError("Int の最小値 -9223372036854775808 は、まだ出せません(alpha1 の V5 では値ですが、この機械語は同じビット列を `!_` の印に使っています)")
     if v > INT_MAX or v < -INT_MAX:
         raise AsmError("字面 %d は Int の値域 -%d 〜 %d の外です(コンパイルエラー。integer_overflow.md §1.1)" % (v, INT_MAX, INT_MAX))
     return v
@@ -1311,6 +1370,13 @@ class FnGen:
         if self.prog.dom(n, self.name) == "U" and not self.mu(n): self.emit("mov x17, #1", "印: `!_` にならない UInt(niche のビット列も値)")
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
+    def intmin_guard(self, reg="x0"):
+        """V5(alpha1): Int の最小値 -2^63 は値だが、この機械語は同じビット列を `!_` の印(niche)に使っている。
+        計算が最小値に着いたら、黙って `!_` にせず止める(罠 7。印を別の所へ移すまでの【実装】の限り)"""
+        self.niche(); self.emit("cmp %s, x13" % reg, "Int の最小値 -2^63(`!_` の印と同じビット列)か")
+        self.emit("b.eq .Ltrap_intmin", "Int の最小値はまだ運べない(罠 7)")
+        self.prog.trap_used = True; self.prog.intmin_trap = True
+
     def gen(self, n, tail=False):
         """n を評価して x0 に置く。tail は『関数の最後の仕事』(自分への呼びは飛び先に替えられる)。"""
         want = self.__dict__.pop("_freq", False)
@@ -1447,7 +1513,8 @@ class FnGen:
             self.gen(n[1])
             done = self.prog.label() if self.mu(n[1]) else None
             if done: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "!!__ は __")
-            self.emit("mvn x0, x0", "ビット反転(INT64_MAX の反転は niche = `!_`)")
+            self.emit("mvn x0, x0", "ビット反転")
+            self.intmin_guard("x0")                         # V5: Int の最大値の反転は最小値で、値(まだ運べないので罠)
             if done: self.lines.append("%s:" % done)
             return
         if k == "input": self.note_cell(n[1])
@@ -2380,7 +2447,7 @@ class FnGen:
         elif op in ("&&", "||", ";;"):                       # ビット演算(operator_table.md): 2 の補数の 64 ビットで。結果が INT64_MIN になれば値域の外(罠)
             self.emit({"&&": "and x0, x9, x10", "||": "orr x0, x9, x10", ";;": "eor x0, x9, x10"}[op])
             if UL and self.mu(("bin", op, l, r)): self.uint_guard()
-            # INT64_MIN の綴りはそのまま `!_` の印(値域の外は `!_`、V5。設計者の答え 2026-11-25 #302 の 1: コンパイラも罠にしない)
+            if not UL: self.intmin_guard("x0")              # V5: 最小値は値(まだ運べないので罠)
         elif op == ">>":                                     # 算術右シフト。数が負なら __。64 以上は符号だけが残る(UInt は論理右シフトで、64 以上は 0)
             ok, sh = self.prog.label(), self.prog.label()
             if dr == "U": self.emit("b %s" % ok, "シフト数は UInt(負にならない)")
@@ -2421,7 +2488,7 @@ class FnGen:
             self.emit("cbz x10, %s" % ex)
             self.emit("mul x11, x0, x9"); self.emit("smulh x12, x0, x9", "積の上の語")
             self.emit("cmp x12, x11, asr #63"); self.emit("b.ne %s" % ovl, "溢れた")
-            self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % ovl, "INT64_MIN になった")
+            self.intmin_guard("x11")
             self.emit("mov x0, x11"); self.emit("sub x10, x10, #1"); self.emit("b %s" % lp)
             self.lines.append("%s:" % ovl)
             self.emit("adrp x12, _sign_iovf"); self.emit("mov x13, #1"); self.emit("str x13, [x12, :lo12:_sign_iovf]", "溢れた印(V11)")
@@ -2443,7 +2510,7 @@ class FnGen:
                 return
             self.emit("cmp x10, #63"); self.emit("b.hi %s" % big)
             self.emit("lsl x11, x9, x10"); self.emit("asr x12, x11, x10"); self.emit("cmp x12, x9"); self.emit("b.ne %s" % ovl, "戻して合わなければ溢れた")
-            self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % ovl, "INT64_MIN になった")
+            self.intmin_guard("x11")
             self.emit("mov x0, x11"); self.emit("b %s" % end)
             self.lines.append("%s:" % big)
             self.emit("cbnz x9, %s" % ovl, "64 以上のシフトで 0 でない値は溢れる"); self.emit("mov x0, #0"); self.emit("b %s" % end)
@@ -2473,7 +2540,7 @@ class FnGen:
                 self.emit("mov x0, x11")
             elif op == "+":
                 self.emit("adds x9, x9, x10")
-                self.emit("ccmp xzr, x9, #1, vc", "溢れずに INT64_MIN に着いた結果も罠")
+                self.emit("ccmp xzr, x9, #1, vc", "溢れたか、INT64_MIN に着いたら冷たい道へ(最小値は冷たい道で見分ける)")
                 self.emit("b.vs %s" % ovf)
                 self.emit("mov x0, x9")
             elif op == "-":
@@ -2490,7 +2557,7 @@ class FnGen:
                 self.emit("mov x0, x11")
             if True:                                      # 溢れの道は関数の後ろ(冷たい所)に置き、ふつうの道に飛びを足さない
                 cold = self.__dict__.setdefault("cold", [])
-                cold += ["%s:" % ovf, "\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
+                cold += ["%s:" % ovf] + min_guard_cold(op, self.prog, _cint_(l), _cint_(r)) + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
                 emit_imm(cold, "x0", NICHE_BITS, "__  溢れは `!_`(V5)"); cold.append("\tb %s" % done)
         if done: self.lines.append("%s:" % done)
 
@@ -4307,7 +4374,7 @@ class FnGen:
         self.niche(); self.emit("cmp x12, x13"); self.emit("b.ne %s" % geo)
         self.emit("mul x13, x11, x10"); self.emit("smulh x14, x11, x10", "i × step の上の語")
         self.emit("cmp x14, x13, asr #63"); self.emit("b.ne %s" % ovf)
-        self.emit("adds x0, x9, x13"); self.emit("b.vs %s" % ovf, "溢れたら __(INT64_MIN に着いたらそのまま印)")
+        self.emit("adds x0, x9, x13"); self.emit("b.vs %s" % ovf, "溢れたら __"); self.intmin_guard("x0")
         self.emit("b %s" % done)
         self.lines.append("%s:" % geo)
         self.emit("mov x0, x9"); self.emit("cbz x9, %s" % done, "start 0 は 0"); self.emit("cbz x11, %s" % done, "0 番目は start")
@@ -4318,7 +4385,7 @@ class FnGen:
         self.lines.append("%s:" % lp)
         self.emit("mul x13, x0, x12"); self.emit("smulh x14, x0, x12"); self.emit("cmp x14, x13, asr #63"); self.emit("b.ne %s" % ovf)
         self.emit("mov x0, x13"); self.emit("subs x11, x11, #1"); self.emit("b.ne %s" % lp)
-        self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "INT64_MIN に着いた積は __ の印そのもの"); self.emit("b %s" % ovf)
+        self.intmin_guard("x0"); self.emit("b %s" % done)
         self.lines.append("%s:" % ovf); self.niche("x0"); self.emit("b %s" % done)
 
     def spread_total(self, x):
@@ -12220,6 +12287,12 @@ class Program:
         if self.trap_used:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
+            if getattr(self, "intmin_trap", False):
+                if self.target == "linux":
+                    m_ = INTMIN_MSG
+                    out += [".Ltrap_intmin:  // Int の最小値に着いた(まだ運べない)。知らせて終わる", "\tmov x0, #2", "\tadrp x1, _sign_intmin_msg", "\tadd x1, x1, :lo12:_sign_intmin_msg", "\tmov x2, #%d" % len(m_), "\tmov x8, #64", "\tsvc #0",
+                            "\tmov x0, #3", "\tmov x8, #94  // exit_group", "\tsvc #0", "\t.section .rodata", "_sign_intmin_msg:", "\t.byte " + ", ".join(str(b) for b in m_), "\t.text", ""]
+                else: out += [".Ltrap_intmin:", "\tmov x16, #7  // Int の最小値 -2^63 に着いた(V5 では値だが、まだ `!_` の印と同じビット列で運べない)", "\tb .Ltrap_halt", ""]
             if getattr(self, "uint_trap", False): out += [".Ltrap_uint:", "\tmov x16, #5  // UInt の値 2^63 を印を読まない所へ出した(niche と同じビット列)", "\tb .Ltrap_halt", ""]
             if getattr(self, "kind_trap", False): out += [".Ltrap_kind:", "\tmov x16, #6  // 並びの `!_` が消えて、答えの種類(器か値か・関数が後ろを取るか)が実行時に変わる(R24・V3)", "\tb .Ltrap_halt", ""]
             if getattr(self, "spread_trap", False): out += [".Ltrap_spread:", "\tmov x16, #3  // 器の長さが、前から要素を取る口の数と合わない(原因の印)", "\tb .Ltrap_halt", ""]
@@ -12919,6 +12992,7 @@ def big_frames(text):
 
 _CUT_MSG = "information resource-work: a recursion that grows its returned container did not reach its base within the estimated number of steps, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
 _DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this line is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
+INTMIN_MSG = b"sign: stopped: a result is the Int minimum -9223372036854775808, which the compiled code cannot carry yet (value_spec V5; the interpreter gives the value)\n"
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
 
 

@@ -332,8 +332,12 @@ std_nextdelim : p delim i ?
 
 `整数 n を 10 進で dst へ(0 で終える)。長さを返す`
 str_int : dst n ?
+	n < -9223372036854775807 : std_strmin (STD_S + dst)
 	n < 0 : std_neg (STD_S + dst) n
 	std_uint (STD_S + dst) n
+
+`Int の最小値 -9223372036854775808 は 0 - n が溢れるので、-922337203685477580 の後ろに 8 を足す(V5: 最小値は値)`
+std_strmin : dst ? seq3 (std_neg dst (0 - 922337203685477580)) (seq2 ((dst + (STD_W4 * 19)) # 56) ((dst + (STD_W4 * 20)) # 0)) 20
 
 std_neg : dst n ?
 	(dst # 45) : 1 + (std_uint (dst + 0x4) (0 - n))

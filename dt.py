@@ -47,6 +47,7 @@ def asm(src, strict):
     e = subprocess.run(['python3', 'a64emu.py', 't.s', '/dev/null', '30000000'], capture_output=True, text=True, timeout=600)
     m = re.search(r"end=(\S+) x0=(-?\d+) x2=(\d+)", e.stdout)
     if not m: return "EMU " + (e.stdout + e.stderr)[-60:].replace("\n", " ")
+    if m.group(1) == "trap" and re.search(r" x16=7 ", e.stdout): return "MINTRAP"      # V5(alpha1): Int の最小値に着いて止まった(機械語は最小値をまだ運べない。段階 1)
     if m.group(1) != "ret": return "END " + m.group(1)
     x = int(m.group(2))
     ms = re.search(r" x1=(\d+) m0=\S+ s0=([0-9a-f]+)", e.stdout)
@@ -108,6 +109,14 @@ def asm(src, strict):
     if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
+def minflag(src, iv, sa):
+    """V5(alpha1)の段階 1 で分かっている違い: 機械語は Int の最小値を `!_` の印と同じビット列で持つので、計算が最小値に着くと止まり(罠 7)、
+    最小値の字面は断る。処理系の答えが最小値か、源に 2^62 ほどの大きな字面がある(途中で最小値を通る見込み)時だけ食い違いから外す"""
+    MN = str(-(1 << 63))
+    if sa == "MINTRAP" and iv == MN: return "  (最小値: 出す側は止まる)"
+    if sa == "MINTRAP" and re.search(r"\d{18}", src) and not iv.startswith("ERR"): return "  (最小値を通る: 出す側は止まる)"
+    if sa.startswith("ASMERR") and ("Int の最小値" in sa or "9223372036854775808" in sa) and MN in iv: return "  (最小値の字面: 出す側はまだ断る)"
+    return None
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
 def main_():                                                  # CLI と同じ大きいスタックで(入れ子の深さの上限を CLI と揃える。V10)
     for line in open(sys.argv[1], encoding='utf-8'):
@@ -273,7 +282,8 @@ def main_():                                                  # CLI と同じ大
             if DEEPERR[0] and sa != di: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
-                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
+                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" \
+                else minflag(src, di, sa) or "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
@@ -282,7 +292,8 @@ def main_():                                                  # CLI と同じ大
             if DEEPERR[0] and sa != si: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
-                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"
+                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" \
+                else minflag(src, si, sa) or "  <<<"
         if os.environ.get("DT_JSON"):                           # 根の cross/(両方の処理系の照合)が読む形
             import json; print(json.dumps([k, si, di, sa, flag.strip()], ensure_ascii=False), flush=True); continue
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")

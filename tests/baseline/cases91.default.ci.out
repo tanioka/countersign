@@ -51,14 +51,14 @@ s83u1: strict=[4]          default=[4]          sasm=[4]
 s83u2: strict=!_           default=!_           sasm=!_            
 s83u3: strict=[!_]         default=[!_]         sasm=[!_]          
 s83u4: strict=[12, 18]     default=[12, 18]     sasm=[12, 18]      
-s83u5: strict=[!_]         default=[!_]         sasm=[!_]          
+s83u5: strict=[-9223372036854775808] default=[-9223372036854775808] sasm=ASMERR t.sn: 出せません: 字面 9223372036854775808 は Int の値域 -9223372036854  (最小値の字面: 出す側はまだ断る)
 s83e1: strict=0            default=0            sasm=0             
 s83e2: strict=2            default=2            sasm=2             
 s83e3: strict=3            default=3            sasm=3             
 s83e4: strict=2            default=2            sasm=2             
 s83e5: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
 s83e6: strict=!_           default=!_           sasm=!_            
-s83e7: strict=[4, 3]       default=[4, 3]       sasm=[4, 3]        
+s83e7: strict=[-9223372036854775808, 4, 3] default=[-9223372036854775808, 4, 3] sasm=ASMERR t.sn: 出せません: Int の最小値 -9223372036854775808 は、まだ出せません(alpha1   (最小値の字面: 出す側はまだ断る)
 s83c1: strict=2            default=2            sasm=2             
 s83c2: strict=7            default=7            sasm=7             
 s83c3: strict=!_           default=!_           sasm=!_            

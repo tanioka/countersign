@@ -91,9 +91,9 @@ fib 20
 python3 tools/asm_count.py fib.sn base peeponly noopt --only=fib
 
 段        書いた数  走った数  答え
-base            36    459733  6765
-peeponly        42    503513  6765
-noopt           52    634857  6765
+base            41    459733  6765
+peeponly        47    503513  6765
+noopt           57    634857  6765
 ```
 
 `noopt` は全部切った物、`peeponly` は窓の置き換え(第17章)だけの物である。`base` との差には、共通の式やレジスタの割り付けの効果も入っている。消すだけの段を単独で切るスイッチは無いので、**差の全部をデッドコードの除去の手柄にはできない**。

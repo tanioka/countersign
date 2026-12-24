@@ -13,10 +13,10 @@ c12: strict=25           default=25           sasm=25
 c13: strict=15           default=15           sasm=15            
 c14: strict=ERR interpret-not-yet: 2 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 2 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=ASMERR t.sn: 出せません: 演算子 `-` の上書きの本体が `-` を使う形は出せません(上書きが自分を呼び続けて終わら  (両方断る)
 c15: strict=-6           default=-6           sasm=-6            
-c16: strict=!_           default=!_           sasm=!_            
+c16: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
 c17: strict=!_           default=!_           sasm=!_            
 c18: strict=-5           default=-5           sasm=-5            
-c19: strict=!_           default=!_           sasm=!_            
+c19: strict=9223372036854775807 default=9223372036854775807 sasm=MINTRAP         (最小値を通る: 出す側は止まる)
 c20: strict=!_           default=!_           sasm=!_            
 c21: strict=5            default=5            sasm=5             
 c22: strict=!_           default=!_           sasm=!_            

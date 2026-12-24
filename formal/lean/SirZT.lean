@@ -247,6 +247,9 @@ inductive I
                                        -- 戻り = この命令の 2 つ先。冷たい道を通り抜けた後の状態に 1 歩で移る形(後ろに置いた実の配置と同じに動くことは SirZTOut.lean)
   | adrpI                              -- adrp x12, _sign_iovf(冷たい道の中だけ)
   | strF                               -- str x13, [x12, :lo12:_sign_iovf](冷たい道の中だけ。印は x13 が 0 でなければ立つ)
+  | minG                               -- 冷たい道の頭の、Int の最小値の見張り(sign_asm.min_guard_cold の 2〜6 命令。2026-12-24)。
+                                       -- 旗を変えず x12・x13 だけを書き、最小値に着いていれば罠 7 で止まる。止まった実行は終わらないので、
+                                       -- 終わった実行だけを見る証明では、x12・x13 を何かの値にして次へ進む命令(部分正当性)
 
 structure St where
   r : Nat → W
@@ -274,6 +277,10 @@ def Cond.holds (c : Cond) (s : St) : Bool :=
 
 /-- `_sign_iovf` の番地(リンクで決まる。値の意味には関わらない) -/
 opaque IOVF : W
+
+/-- 最小値の見張り `minG` が x12・x13 に残す値(実の値は読んだレジスタで決まるが、すぐ後の冷たい道が置き直すので、模型では決まった値にする) -/
+opaque MG12 : W
+opaque MG13 : W
 
 /-- 即値(simp が具体的な 64 ビットの値を展開しないよう、別の名前にしておく) -/
 @[irreducible] def immW (n : Nat) : W := BitVec.ofNat 64 n
@@ -312,6 +319,7 @@ def step (i : I) (s : St) : St :=
   | .bvsC => if s.v then { ((s.set 12 IOVF).set 13 (BitVec.ofInt 64 1)).set 0 NICHE with iovf := true, pc := s.pc + 2 } else s'
   | .adrpI => s'.set 12 IOVF
   | .strF => { s' with iovf := s.r 13 != 0 }
+  | .minG => (s'.set 12 MG12).set 13 MG13
 
 /-- 燃料つきの実行。`pc` が終わりに着いたら止まる -/
 def run (p : Array I) : Nat → St → St

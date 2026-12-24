@@ -178,7 +178,7 @@ def sh : I → String
   | .mul d a b => s!"mul {d} {a} {b}" | .smulh d a b => s!"smulh {d} {a} {b}" | .sdiv d a b => s!"sdiv {d} {a} {b}"
   | .msub d a b c => s!"msub {d} {a} {b} {c}" | .csel d a b c => s!"csel {d} {a} {b} {shc c}"
   | .bc c t => s!"bc {shc c} {t}" | .b t => s!"b {t}" | .movi d n => s!"movi {d} {n}" | .str a k => s!"str {a} {k}" | .ldr d k => s!"ldr {d} {k}" | .neg d a => s!"neg {d} {a}"
-  | .ccmpVc a => s!"ccmpVc {a}" | .ccmpEq a => s!"ccmpEq {a}" | .bvsC => "bvsC" | .adrpI => "adrpI" | .strF => "strF"
+  | .ccmpVc a => s!"ccmpVc {a}" | .ccmpEq a => s!"ccmpEq {a}" | .bvsC => "bvsC" | .adrpI => "adrpI" | .strF => "strF" | .minG => "minG"
 def sh2 : I2 → String
   | .base i => sh i | .enter => "enter" | .leave => "leave" | .bl t => s!"bl {t}" | .ret => "ret" | .bk t => s!"bk {t}" | .jmp t => s!"jmp {t}" | .alloca => "alloca" | .sto a j => s!"sto {a} {j}" | .ldo d j => s!"ldo {d} {j}"
 def sh2b : I2 → String
@@ -238,7 +238,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
         with contextlib.redirect_stdout(buf):
             A.main([p] + FLAGS)
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
-    ls = [l for l in ls if l]
+    ls = A.drop_min_guards([l for l in ls if l])      # 冷たい道の頭の最小値の見張り(模型では `I.minG`、SirZTOut)を外して、前からの冷たい道の形で照らす
     cold = cold_blocks(ls)
     if cfull:                               # 呼びを含む関数 g(rsrc では fname)の全体: `stp`(enter)・仮引数の str・本体・`ldp`(leave)・`ret`
         a = ls.index(fname + ":")
