@@ -4615,7 +4615,7 @@ alpha2 が alpha1 に足したものは 2 つだけ(`alpha2/README.md`): ① 空
 根の `spec_track_alpha1.py` で、解釈器(`--strict` の門つき)と比べた結果: 一致 17,839 / 設計者の実装の遅れ(V9)9 / 上限つき 52(数えない) / 断り 0 / 壊れ 0。
 - 9 件はすべて「使う行より下に定義のある名前」(前方参照)。alpha1 の JS は定義をその場で評価して値を答え、
   こちらは仕様 value_spec.md の V9 どおり `!_`(と `name-later` の知らせ)。value_spec.md 自身が「実装が V9 に届いていない所」と書いている物で、仕様はこちらの側。直さない。設計者へ: JS 側の遅れ。
-- コンパイラの値は、この環境では qemu-aarch64 が無く、擬似 CPU は印字しない(std.sn の println_int は UART)ので、全件の値は比べていない(実機・CI の qemu 側の宿題)。
+- コンパイラの値は `python3 spec_track_alpha1.py alpha1_cases.jsonl --asm` で比べられる(`SIGN_SHOW_LAST=1` で最後の値を印字させ、擬似 CPU の linux の道で走らせる)。2026-12-24 の全数: 一致 17,601・断り 212・食い違い 8(`nope , 1 2` の形。未定義の名前が `,` の辺に来ると空の行を残す)・alpha1 の側の V9 の遅れ 8・時間か命令数の上限で判定できず 19・上限つき 52。(「擬似 CPU は印字しないので比べられない」と書いていたのは誤り。)
 - 注意: `old/spec_track_alpha1.py` は前の処理系(`old/sign_interp.py`)を読むので使わない。根の `spec_track_alpha1.py` を使う。
 
 ### 前置 `-` と `|x|` の Int の溢れ(2026-12-24)

@@ -14,6 +14,8 @@ STRUCTS = [False]                  # --structs: 欄ブロック・欄引き・�
 NAMES = [False]                    # --names: 定義の無い名前 zz を式に混ぜる(R21 で `!_`)
 FLOW_RATE = [0.0]
 NOVOID = [False]
+SHADOW = [False]                   # --shadow: 仮引数と同じ名前の定義を外にも置く(R133: 内側が勝つので、答えは変わらない)。既定値は前・自分・後ろの仮引数の名前も使う
+LATE = [False]                     # --late: 使う行より下にも定義を置く(V9: 評価した行だけが `!_`。`|`・`&`・枝の読まない所に書いただけなら変わらない)
 OPAQUE = [False]                   # --opaque: 数・`__` の字面の一部をメモリに書いて `@番地` で読む(コンパイラが前もって解けない値にし、機械語の道そのものを確かめる)
 PRE = []
 def opq(v):
@@ -93,6 +95,7 @@ def defaults_program(r):
     """既定値のある関数(整数の字面の既定値。既定値の無い口が先)と、その呼び。実引数は単位になりうる式も混ぜる。"""
     nreq = r.randint(1, 2); nd = r.randint(1, 2)
     req = ["x", "y"][:nreq]; dfl = [("p", r.choice([0, 1, -3, 7])), ("q", r.choice([2, 5, 100]))][:nd]
+    if SHADOW[0]: dfl = [(n, v if r.random() < .25 else r.choice([a, a, f"{a} + {v}", f"{a} * 2", f"{a} - {r.choice(['x', 'p', 'q'])}"])) for n, v in dfl for a in [r.choice(req + ["x", "p", "q"])]]
     ps = req + [d[0] for d in dfl]
     body = expr(r, ps, 2)
     head = "gd :\n" + "".join(f"\t\t{n}\n" for n in req) + "".join(f"\t\t{n} : {v}\n" for n, v in dfl) + f"\t? {body}\n\n"
@@ -205,6 +208,29 @@ def program(r):
     elif fs and r.random() < .7:
         n, k = r.choice(fs); t = f"{n} " + " ".join(f"({expr(r, [], 2)})" for _ in range(k))
     return "\n".join(out + [t]) + "\n"
+def shadow(r, t):
+    """仮引数の名前のうち、最上位に定義の無い物を、最上位でも定義する(値・並び・文字列・関数・計算の `!_`)。最後の式より前のどこかに置く"""
+    ls = t.rstrip("\n").split("\n"); tops = {m.group(1) for m in (re.match(r"(\w+) :", l) for l in ls) if m}
+    ps = {x for l in ls for m in [re.match(r"\w+ : ([\w ]+) \?", l)] if m for x in m.group(1).split()} | {m.group(1) for m in (re.match(r"\t\t(\w+)( :|$)", l) for l in ls) if m}
+    heads = [i for i, l in enumerate(ls) if l and not l[0].isspace() and l[0] not in "]?"]      # 定義の途中には置かない
+    for nm in sorted(ps - tops):
+        if r.random() < .2: continue
+        v = r.choice(["7", "7", "100", "-3", "1 2 3", "`ab`", "z_ ? z_ + 50", "(3 < 2)", "2.5" if FLOATS[0] else "42"])
+        i = r.choice(heads); ls.insert(i, f"{nm} : {v}"); heads = [h + (h >= i) for h in heads] + [i]
+    return "\n".join(ls) + "\n"
+def late(r, t):
+    """数の字面のいくつかを、新しい定義 `kk`・`hh` の名前に置き換えて、その定義を、使う行より上・下のどこかに置く。最後の式は値の定義 `vr` の行にして、いちばん下で引く"""
+    ls = t.rstrip("\n").split("\n"); last = ls.pop()
+    if not last or last[0].isspace() or " : " in last or last[0] in "]?`": return t
+    use = lambda m: r.choice(["kk", "kk", "(hh %s)" % m.group(0), "(%s | kk)" % m.group(0), "(kk | %s)" % m.group(0), "(%s & kk)" % m.group(0)]) if r.random() < .25 else m.group(0)
+    sub = lambda l: re.sub(r"(?<![\w`\\.])\d+(?![\w.`])", use, l)
+    ls = [l if l.startswith(("0x", "#")) or " # " in l or "`" in l or "\\" in l or "'" in l else (l[:l.index("?") + 1] + sub(l[l.index("?") + 1:]) if "?" in l and " : " in l else sub(l) if l[:1].isspace() else l) for l in ls]
+    last = last if "`" in last or "\\" in last or "'" in last else sub(last)
+    ls.append("vr : " + (last if r.random() < .8 else "(%s) | kk" % last))
+    heads = lambda: [i for i, l in enumerate(ls) if l and not l[0].isspace() and l[0] not in "]?"] + [len(ls)]
+    for d in ("kk : " + r.choice(["5", "0", "-2", "(3 < 2)"]), "hh : z_ ? z_ + 1"):
+        ls.insert(len(ls) if r.random() < .6 else r.choice(heads()), d)
+    return "\n".join(ls + ["vr"]) + "\n"
 def obs_strict(t):
     S.STRICT_GATES = True
     try:
@@ -288,11 +314,15 @@ def main():
     STRUCTS[0] = '--structs' in sys.argv
     FLOATS[0] = '--floats' in sys.argv
     OPAQUE[0] = '--opaque' in sys.argv
+    SHADOW[0] = '--shadow' in sys.argv
+    LATE[0] = '--late' in sys.argv
     if OPAQUE[0]: random.seed(int(av[1]) if len(av) > 1 else 1)
     tally, bad = {}, []
     emit_ = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--emit-dt" and i + 1 < len(sys.argv)), None)
     for k_ in range(n):
         PRE.clear(); t = program(r)
+        if SHADOW[0]: t = shadow(r, t)
+        if LATE[0]: t = late(r, t)
         if PRE:
             ls_ = t.rstrip("\n").split("\n")
             last_ = ls_[-1]

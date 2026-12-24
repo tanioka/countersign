@@ -284,6 +284,13 @@ jobs:
           - { seed: 915, opts: "--opaque --flows --lists" }
           - { seed: 916, opts: "--opaque --defaults" }
           - { seed: 917, opts: "--opaque --structs --strings" }
+          - { seed: 918, opts: "--defaults --shadow" }
+          - { seed: 919, opts: "--shadow" }
+          - { seed: 920, opts: "--shadow --strings" }
+          - { seed: 921, opts: "--late" }
+          - { seed: 922, opts: "--late --partial" }
+          - { seed: 923, opts: "--late --strings --shadow" }
+          - { seed: 924, opts: "--late --defaults" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
