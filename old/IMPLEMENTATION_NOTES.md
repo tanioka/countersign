@@ -4617,3 +4617,6 @@ alpha2 が alpha1 に足したものは 2 つだけ(`alpha2/README.md`): ① 空
   こちらは仕様 value_spec.md の V9 どおり `!_`(と `name-later` の知らせ)。value_spec.md 自身が「実装が V9 に届いていない所」と書いている物で、仕様はこちらの側。直さない。設計者へ: JS 側の遅れ。
 - コンパイラの値は、この環境では qemu-aarch64 が無く、擬似 CPU は印字しない(std.sn の println_int は UART)ので、全件の値は比べていない(実機・CI の qemu 側の宿題)。
 - 注意: `old/spec_track_alpha1.py` は前の処理系(`old/sign_interp.py`)を読むので使わない。根の `spec_track_alpha1.py` を使う。
+
+### 前置 `-` と `|x|` の Int の溢れ(2026-12-24)
+最小値に前置 `-` か `|x|` を当てると答えは 2^63 で Int の外だが、解釈器は溢れを見ずに 9223372036854775808 を返していた(二項の算術と `!!` は見ていた)。`unary_ovf` で見て、`!_` と int-overflow にした(`--strict`/`--check-int`。既定の桁無しのモードは変えない)。alpha1 の試験の入力にこの形は無いので、alpha1 の答えとの照合ではなく、V5「溢れは `!_`」からの読み。`test_intmin.py` に 6 件(解釈器のみ)。コンパイラ側の最小値への `-`・`|x|` は未確認(qemu が要る)。

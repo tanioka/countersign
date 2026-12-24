@@ -4443,6 +4443,11 @@ def ovf_note(msg):
     if STRICT_GATES: info("int-overflow", msg); return
     try: sys.stderr.write("知らせ: int-overflow: " + msg + (f" [{ROW_LINE[0]} 行目]" if ROW_LINE[0] else "") + "\n")
     except Exception: pass
+def unary_ovf(r, op, v):
+    """前置 `-`・`||x||` の答えが Int の外(`-(最小値)` = 2^63)なら `!_` と int-overflow(V5。二項の算術・`!!` と同じ)"""
+    if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(r) is int and (r > INT_MAX or r < INT_MIN):
+        ovf_note(f"Int(64 bit)の溢れなので `!_` です: {op}{v} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
+    return r
 def arith_checked(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
@@ -6676,7 +6681,7 @@ def _ev(n, env):
             elif not v.dead:
                 if v is not ID: warn("leftover-lambda", LEFTOVER_MSG + "(前置 - の核。R87)")
                 v = UNIT
-        return -v if is_num(v) else UNIT
+        return unary_ovf(-v, "-", v) if is_num(v) else UNIT
     if k == "bnot":
         v = ev(n[1], env)
         if STRICT_GATES and (v is ABS or is_fn_target(v)):            # R62: 値の印・絶対値も関数を指す番地に射を持たない(level-mismatch、答えは運ばれる `!_`)
@@ -6700,7 +6705,7 @@ def _ev(n, env):
                 if len(xs) != 1: return UNIT
                 x = xs[0]
                 if is_addr(x): return x
-                return abs(x) if is_num(x) else UNIT
+                return unary_ovf(abs(x), "||", x) if is_num(x) else UNIT
             return native_var(abs_hole)
         v = ev(n[1], env)
         if STRICT_GATES and (v is ABS or is_fn_target(v)):            # R62: 値の印・絶対値も関数を指す番地に射を持たない(level-mismatch、答えは運ばれる `!_`)
@@ -6711,7 +6716,7 @@ def _ev(n, env):
             if STRICT_GATES and not v.dead:                  # R27: `|f|` は関数に演算子を直接当てた解なし。囲みごと `!_`(leftover-lambda。R87・R61 と同じ線)
                 warn("leftover-lambda", LEFTOVER_MSG + "(`|f|` の中が関数。R27)"); return UNIT
             strict_gate("G7: 関数に |.| は使えません(`|inc| 5`)")
-        return abs(v) if is_num(v) else UNIT
+        return unary_ovf(abs(v), "||", v) if is_num(v) else UNIT
     if k == "norm":
         def count(x):                                    # 器・文字列は長さ、単位は 0、ほかの1つの値は 1(1要素の器 ≅ 要素)
             return len(x) if isinstance(x, (list, str, Vec, Struct)) else (0 if is_unit(x) else 1)      # 名前付きスロットの数(type_system.md §3.2 の `|point|`)
