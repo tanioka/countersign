@@ -24,7 +24,7 @@ def src(n):
 def main():
     out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "pi-kit")); kit = os.path.join(out, "sign-pi-kit"); shutil.rmtree(kit, ignore_errors=True); bad = []
     for d in ("bin", "exp", "in", "iot", "tmp"): os.makedirs(os.path.join(kit, d))
-    env = {**os.environ, "SIGN_SHOW_LAST": "0"}
+    env = {**os.environ, "SIGN_SHOW_LAST": "0", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}      # Windows でも実機と同じ UTF-8 で出す(管の先の既定は cp932)
     for s, suf, flags in [(n, "", []) for n in CHECK + WIRED] + SPEED:
         n = s + suf
         r = subprocess.run([sys.executable, SIGN, "--asm", src(s), "--target=linux", "--real-dev", "--charset=utf32", *flags, "--elf=" + os.path.join(kit, "bin", n)], capture_output=True, text=True)
@@ -33,9 +33,16 @@ def main():
     for n in CHECK:
         i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
         r = subprocess.run([sys.executable, SIGN, "--check-int", src(n), *opt], input=stdin, capture_output=True, env=env, cwd=os.path.join(kit, "tmp")); got = r.stdout
+        if os.name == "nt": got = got.replace(b"\r\n", b"\n")      # Windows の標準出力は行の終わりを CRLF にする。実機(Linux)の答えは LF なので揃える
         with open(os.path.join(kit, "exp", n + ".out"), "wb") as f: f.write(got)
         e = os.path.join(HERE, "exp", n + ".out")
-        if not got.startswith(WANT.get(n, "").encode()) or (os.path.exists(e) and open(e, "rb").read() != got): bad.append(n)
+        ref = open(e, "rb").read() if os.path.exists(e) else None
+        if not got.startswith(WANT.get(n, "").encode()) or (ref is not None and ref != got):
+            bad.append(n)
+            if ref is not None:                         # どこが違うかを 1 か所だけ見せる(原因を探す手がかり)
+                gl, rl = got.split(b"\n"), ref.split(b"\n")
+                k = next((i for i in range(max(len(gl), len(rl))) if (gl[i:i+1] or [None]) != (rl[i:i+1] or [None])), 0)
+                print("  %s: %d 行目 今=%r 基準=%r%s" % (n, k + 1, (gl[k:k+1] or [b""])[0][:80], (rl[k:k+1] or [b""])[0][:80], ("(終わりの値 %d、標準エラー: %s)" % (r.returncode, r.stderr[-200:].decode("utf-8", "replace").strip())) if r.returncode else ""))
     shutil.rmtree(os.path.join(kit, "tmp"))
     for f in ("mqtt_demo.out", "mqtt_broker.log"): shutil.copy(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
     for f in os.listdir(os.path.join(HERE, "in")): shutil.copy(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
