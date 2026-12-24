@@ -4608,3 +4608,12 @@ alpha2 が alpha1 に足したものは 2 つだけ(`alpha2/README.md`): ① 空
 - **影響の見積もり**: `samples/`・`std.sn`・`sentinel/judge.sn` の 46 ファイルと、固定ケース 240 本を `--compare-low` で読み直しても、木が変わるものは 0 件。空白 2 つ以上の隙間(行頭の字下げ以外)を持つファイルも 0 件。つまり既定を切り替えても、今ある手元のプログラムは読みが変わらない。変わるのは `f x < 3` のように、比較の辺に並べた項を括らずに書く形だけ(alpha1 では `f [x < 3]`)。
 - **決まっていない所**(`alpha2/README.md` の「決まっていない所」): 演算子 1 つだけの組(`a  +  b`)・空白 2 つで書いた `1 2  3 4` に出る warning の文面。ここでは設計者の決めを待つ。
 - 未実施: `alpha1/javascript/test/interpret.test.js` との突き合わせ(peggy が要る)。alpha2 の `interpret.test.js`・`coproduct.test.js` も同じ。
+
+## alpha1 の試験の全件(17,900)との突き合わせ(2026-12-24)
+
+利用者が `old/tools/alpha1_dump.mjs` で `alpha1_cases.jsonl` を作った(alpha1 の interpret.test.js の全入力と最後の値)。
+根の `spec_track_alpha1.py` で、解釈器(`--strict` の門つき)と比べた結果: 一致 17,839 / 設計者の実装の遅れ(V9)9 / 上限つき 52(数えない) / 断り 0 / 壊れ 0。
+- 9 件はすべて「使う行より下に定義のある名前」(前方参照)。alpha1 の JS は定義をその場で評価して値を答え、
+  こちらは仕様 value_spec.md の V9 どおり `!_`(と `name-later` の知らせ)。value_spec.md 自身が「実装が V9 に届いていない所」と書いている物で、仕様はこちらの側。直さない。設計者へ: JS 側の遅れ。
+- コンパイラの値は、この環境では qemu-aarch64 が無く、擬似 CPU は印字しない(std.sn の println_int は UART)ので、全件の値は比べていない(実機・CI の qemu 側の宿題)。
+- 注意: `old/spec_track_alpha1.py` は前の処理系(`old/sign_interp.py`)を読むので使わない。根の `spec_track_alpha1.py` を使う。
