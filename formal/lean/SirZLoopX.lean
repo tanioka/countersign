@@ -265,6 +265,7 @@ theorem good_step_base (x : I) (k : Nat) (h : okI k (.base x) = true) (c : St) (
   | bvsC => simp [okI] at h; simp only [step]; split <;> simp [St.set, hk] <;> intro e <;> omega
   | adrpI => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
   | strF => simp [okI] at h; simp [step, hk]; intro e; omega
+  | minG => simp [okI] at h; simp [step, St.set, hk]; intro e; omega
 
 theorem good_step (i : I2) (k : Nat) (h : okI k i = true) (c : St) (hc : GoodX c) (hk : c.pc = k) : GoodX (step2 i c) := by
   cases i with

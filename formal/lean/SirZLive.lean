@@ -56,6 +56,17 @@ theorem step_wr_eq (i : FI) (a : Nat) (hr : i.rd a = false) (hw : i.mwr a = true
   cases i
   case bvsC => exact absurd rfl hnb
   case strF => exact absurd rfl hns
+  case minG =>
+    have hw' : a = 12 ∨ a = 13 := by simpa [FI.wr] using hw
+    simp only [fstep, FSt.set]
+    have hr' : (fun i => if i = 13 then MG13 else if i = 12 then MG12 else f.r i) = (fun i => if i = 13 then MG13 else if i = 12 then MG12 else g.r i) := by
+      funext i
+      by_cases e13 : i = 13
+      · simp [e13]
+      · by_cases e12 : i = 12
+        · simp [e12]
+        · simp [e13, e12, h1 i (by omega)]
+    cases f; cases g; simp_all
   case call id =>
     have hr8 : 8 ≤ a := by simpa [FI.rd] using hr
     have ha19 : a < 19 := by simpa [FI.wr] using hw

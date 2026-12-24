@@ -101,6 +101,7 @@ def symstep (i : FI) (s : SS) : SS :=
   | .bvsC => s
   | .adrpI => s
   | .strF => s
+  | .minG => s
   | .call id => symcall id s
 
 /-- 記号実行の窓に入れてよい命令(`ccmp`・溢れの冷たい道・`_sign_iovf` の書き込みは窓に入れない) -/
@@ -109,6 +110,7 @@ def FI.sy : FI → Bool
   | .bvsC => false
   | .adrpI => false
   | .strF => false
+  | .minG => false
   | i => i.nb
 
 theorem sy_nb (i : FI) (h : i.sy = true) : i.nb = true := by cases i <;> simp_all [FI.sy, FI.nb]

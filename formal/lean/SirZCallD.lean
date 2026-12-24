@@ -27,7 +27,7 @@ def rdI : I → List RL
   | .adds _ a b => [.r a, .r b] | .subs _ a b => [.r a, .r b] | .mul _ a b => [.r a, .r b] | .smulh _ a b => [.r a, .r b]
   | .sdiv _ a b => [.r a, .r b] | .msub _ a b c => [.r a, .r b, .r c] | .csel _ a b _ => .r a :: .r b :: FLAGS
   | .bc _ _ => FLAGS | .b _ => [] | .movi _ _ => [] | .str a _ => [.r a] | .ldr _ _ => [] | .neg _ a => [.r a]
-  | .ccmpVc a => .r a :: FLAGS | .ccmpEq a => .r a :: FLAGS | .bvsC => FLAGS | .adrpI => [] | .strF => [.r 13]
+  | .ccmpVc a => .r a :: FLAGS | .ccmpEq a => .r a :: FLAGS | .bvsC => FLAGS | .adrpI => [] | .strF => [.r 13] | .minG => []
 
 /-- 命令が書くレジスタ・旗 -/
 def wrI : I → List RL
@@ -36,7 +36,7 @@ def wrI : I → List RL
   | .sdiv d _ _ => [.r d] | .msub d _ _ _ => [.r d] | .csel d _ _ _ => [.r d] | .bc _ _ => [] | .b _ => []
   | .movi d _ => [.r d] | .str _ _ => [] | .ldr d _ => [.r d] | .neg d _ => [.r d]
   -- `bvsC` は取られたときだけ書くので、必ず書く場所には入れない
-  | .ccmpVc _ => FLAGS | .ccmpEq _ => FLAGS | .bvsC => [] | .adrpI => [.r 12] | .strF => [.fi]
+  | .ccmpVc _ => FLAGS | .ccmpEq _ => FLAGS | .bvsC => [] | .adrpI => [.r 12] | .strF => [.fi] | .minG => [.r 12, .r 13]
 
 /-- 枠を読み書きする番号は、世界の枠でない -/
 def slotOKI : I → Prop
@@ -57,7 +57,7 @@ theorem step_agree (x : I) (hnb : nbI x = true) (Dp Dq : List RL) (hrd : ∀ k �
   cases x <;> simp [nbI, rdI, wrI, slotOKI, FLAGS] at hnb R key hsl <;>
   refine ⟨fun k hk => ?_, fun k hk => ?_, ?_⟩
   all_goals first
-    | (have hk' := key k hk; (try (have hh := holds_agree ‹Cond› s t (by simp_all) (by simp_all) (by simp_all))); cases k <;> simp_all [RegAt, step, St.set, wrI, rdI, FLAGS, St.flagsSub] <;> (try split) <;> simp_all)
+    | (have hk' := key k hk; (try (have hh := holds_agree ‹Cond› s t (by simp_all) (by simp_all) (by simp_all))); cases k <;> simp_all [RegAt, step, St.set, wrI, rdI, FLAGS, St.flagsSub] <;> (try split) <;> simp_all <;> (try (split <;> simp_all)))
     | (simp_all [step, hm k hk, hm]; done)
     | (simp [step, hpc]; done)
     | (simp only [step]; split <;> split <;> simp_all [St.flagsSub]; done)

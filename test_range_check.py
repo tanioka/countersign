@@ -29,7 +29,7 @@ for src, ovf, bl in [("f : i n ?\n\ti < n : f (i + 1) n\n\ti\n\nf (@0x20000) (@0
 for nm, src, want in [("成り立つ枝の値が溢れる", "f : a b ?\n\t3 > 1 : a - b\n\t77\n\n0x20000 # %d\nprintln_int (f @0x20000 (-9))\n" % (M - 2), "77\n"),
                       ("成り立つ枝の値が、呼びの `!_`", "j : a b ?\n\ta > b : a\n\nf : a b ?\n\t2 > 1 : j a b\n\t8\n\nprintln_int (f 1 2)\nprintln_int (f 2 1)\n", "8\n2\n"),
                       ("次の枝で、前の条件は外れていない", "f : a ?\n\ta > 0 - 1 : (a - 1) * %d\n\ta + 3\n\nprintln_int ((f %d) | 5)\n" % (M, M - 1), "5\n"),
-                      ("枝の範囲は次の枝へ漏れない", "f : b ?\n\tb < b : 1\n\tb - 1\n\nprintln_int ((f (-%d)) | 5)\nprintln_int (f 0)\n" % M, "5\n-1\n"),
+                      ("枝の範囲は次の枝へ漏れない", "f : b ?\n\tb < b : 1\n\tb - 2\n\nprintln_int ((f (-%d)) | 5)\nprintln_int (f 0)\n" % M, "5\n-2\n"),      # -M - 2 は溢れ(-M - 1 は V5 で最小値の値)
                       ("呼び合う関数", "ev : n ?\n\tn = 0 : 1\n\tod (n - 1)\n\nod : n ?\n\tn = 0 : 0\n\tev (n - 1)\n\nprintln_int (ev 1001)\n", "0\n")]:
     t, e = asm("`std.sn`@~\n" + src); m = a64emu.Emu(t or "", b"", 3_000_000); m.run() if t else None
     p = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", os.path.join(D, "t.sn")], capture_output=True, text=True)
@@ -58,7 +58,7 @@ def ex(d=0):
 def cond():
     c = "%s %s %s" % (r.choice(["a", "b", ex(1)]), r.choice(["<", ">", "<=", ">=", "="]), r.choice(["a", "b", ex(1), num(r.choice(EDGE))]))
     return c
-cnt = said = skip = 0
+cnt = said = skip = mins = 0
 for q in range(n):
     rows = "".join("\t%s : %s\n" % (cond(), ex()) for _ in range(r.randint(1, 3)))
     src = "`std.sn`@~\nf : a b ?\n%s\t%s\n\n" % (rows, r.choice(["a", "77", ex()]))
@@ -80,6 +80,8 @@ for q in range(n):
     p2 = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", os.path.join(D, "t.sn")], capture_output=True, text=True, env=dict(os.environ, SIGN_NO_PURE="1"))
     cell = m.labels.get("_sign_iovf"); flag = bool(cell and any(m.mem.get(cell[1] + j, 0) for j in range(8)))
     cnt += 1; said += "int-overflow" in p.stderr
+    if why == "trap" and m.r[16] == 7 and p.stdout == p2.stdout and p.stdout.startswith(got):
+        mins += 1; continue                   # V5: 最小値は値。機械語はまだ運べず、最小値に着いた所で止まる(罠 7)。止まるまでの出力は同じ
     check("乱数の %d" % q, why == "ret" and got == p.stdout == p2.stdout and flag == ("int-overflow" in p.stderr), "\n%s処理系 %r %s\n機械語 %r 印 %s %s" % (src, p.stdout, p.stderr[-300:], got, flag, why))
-check("乱数 %d 本(断り %d、溢れの知らせが出た物 %d): 出力と、溢れの印が一致" % (cnt, skip, said), bad == 0 and cnt > n * .8 and said > 0)
+check("乱数 %d 本(断り %d、溢れの知らせが出た物 %d、機械語が Int の最小値で止まった物 %d): 出力と、溢れの印が一致" % (cnt, skip, said, mins), bad == 0 and cnt > n * .8 and said > 0)
 print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)

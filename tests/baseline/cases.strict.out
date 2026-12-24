@@ -35,7 +35,7 @@ c34: strict=10           default=10           sasm=10
 c35: strict=0            default=0            sasm=0             
 c36: strict=!_           default=!_           sasm=!_            
 c37: strict=!_           default=!_           sasm=!_            
-c38: strict=!_           default=-9223372036854775808 sasm=!_            
+c38: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
 c39: strict=!_           default=-18446744073709551614 sasm=!_            
 c40: strict=1            default=1            sasm=1             
 c41: strict=!_           default=!_           sasm=!_            

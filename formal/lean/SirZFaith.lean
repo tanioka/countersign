@@ -106,6 +106,7 @@ inductive FI
   | bvsC                               -- b.vs 冷(冷たい道を通って 2 つ先へ。SirZT の `I.bvsC`)
   | adrpI                              -- adrp x12, _sign_iovf
   | strF                               -- str x13, [x12, :lo12:_sign_iovf]
+  | minG                               -- 冷たい道の頭の最小値の見張り(SirZT の `I.minG`。x12・x13 だけを書く)
   | call (id : Nat)                    -- bl: 呼び先 id。x0〜x7 と「世界」の枠だけを読み、x0〜x18・旗・世界を決まった関数で書く(DESIGN_OPT_PROOF.md)
 
 def fstep (i : FI) (s : FSt) : FSt :=
@@ -144,6 +145,7 @@ def fstep (i : FI) (s : FSt) : FSt :=
   | .bvsC => if s.v then { ((s.set 12 IOVF).set 13 (BitVec.ofInt 64 1)).set 0 NICHE with iovf := true, pc := s.pc + 2 } else s'
   | .adrpI => s'.set 12 IOVF
   | .strF => { s' with iovf := s.r 13 != 0 }
+  | .minG => (s'.set 12 MG12).set 13 MG13
   | .call id =>
     let t : FSt := { s' with r := fun x => if x < 19 then callmix id s + BitVec.ofNat 64 x else s.r x }
     ({ t with m := fun k => if k = WORLD then callmix id s * BitVec.ofNat 64 31 + 1 else s.m k }).flagsSub 0 0
@@ -181,6 +183,7 @@ def emb : I → FI
   | .bvsC => .bvsC
   | .adrpI => .adrpI
   | .strF => .strF
+  | .minG => .minG
 
 /-- 抽象状態と忠実な状態の対応(`C` は抽象側に無いので自由。溢れた印 `iovf` も一致させる) -/
 def Rel (s : St) (f : FSt) : Prop :=

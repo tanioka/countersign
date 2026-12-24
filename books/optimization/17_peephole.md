@@ -61,10 +61,10 @@ fib 20
 python3 tools/asm_count.py fib.sn base nopeep peeponly noopt --only=fib
 
 段        書いた数  走った数  答え
-base            36    459733  6765
-nopeep          38    470679  6765
-peeponly        42    503513  6765
-noopt           52    634857  6765
+base            41    459733  6765
+nopeep          43    470679  6765
+peeponly        47    503513  6765
+noopt           57    634857  6765
 ```
 
 読み方に注意がいる。

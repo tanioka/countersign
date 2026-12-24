@@ -135,6 +135,8 @@ COLD = ["adrp x12, _sign_iovf", "mov x13, #1", "str x13, [x12, :lo12:_sign_iovf]
 def strip_cold(ls):
     """冷たい道の塊を本体から外し、(残りの行, {冷たい道のラベル: 戻り先のラベル}) を返す。
     `b.vs` 以外から冷たい道へ入る・塊の形が違う、なら (None, None)(扱えない)"""
+    import sign_asm as _A
+    ls = _A.drop_min_guards(list(ls))       # 冷たい道の頭の最小値の見張り(SirZT の `I.minG`。x12・x13 だけを書き、旗を変えない)を外す
     cold = {}; drop = set()
     for i, a in enumerate(ls):
         if a.endswith(":") and ls[i + 1:i + 5] == COLD and i + 5 < len(ls):

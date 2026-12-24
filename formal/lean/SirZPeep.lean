@@ -66,6 +66,7 @@ def FI.wr : FI → Nat → Bool
   | .adrpI, d => d == 12
   -- strF は x13 を書かないが、x13 を隠れて読むので、置き換えの窓に入らないよう保守的に含める
   | .strF, d => d == 13
+  | .minG, d => d == 12 || d == 13
   | .call _, d => decide (d < 19)
 
 /-- 呼び・ポインタ経由の読み書きではない命令(P4 の補題はこれに限る) -/
@@ -79,6 +80,7 @@ def FI.noext : FI → Bool
   | .bvsC => false
   | .adrpI => false
   | .strF => false
+  | .minG => false
   | _ => true
 
 /-- 窓に入れてよい命令: 分岐でも `str` でもない -/
@@ -91,6 +93,7 @@ def FI.plain : FI → Bool
   | .bvsC => false
   | .adrpI => false
   | .strF => false
+  | .minG => false
   | _ => true
 
 theorem fstep_r_frame (i : FI) (f : FSt) (d : Nat) (h : i.wr d = false) : (fstep i f).r d = f.r d := by
@@ -184,6 +187,7 @@ def FI.rd : FI → Nat → Bool
   | .bvsC, _ => false
   | .adrpI, _ => false
   | .strF, x => x == 13
+  | .minG, _ => false
   | .call _, x => decide (x < 8)
 
 theorem callmix_eq (id : Nat) (f g : FSt) (h : ∀ k, k < 8 → f.r k = g.r k) (hm : f.m = g.m) :
@@ -341,6 +345,7 @@ def FI.subst (σ : Nat → Nat) : FI → FI
   | .bvsC => .bvsC
   | .adrpI => .adrpI
   | .strF => .strF
+  | .minG => .minG
   | .call id => .call id
 
 /-- A を B に置き換える -/
@@ -389,6 +394,12 @@ theorem step_subst (A B : Nat) (hAB : B ≠ A) (i : FI) (hwA : i.wr A = false) (
     · simp [FI.subst, fstep, h1 i hi]
     · simp [FI.subst, fstep, hr 13, sig, Ne.symm hwA']
     · simp [FI.subst, fstep, he]
+  case minG =>
+    have hA : A ≠ 12 ∧ A ≠ 13 := by simp [FI.wr] at hwA; omega
+    have hB' : B ≠ 12 ∧ B ≠ 13 := by simp [FI.wr] at hwB; omega
+    refine ⟨⟨fun i hi => ?_, h2, h3, h4, h5, h6, h7⟩, ?_⟩
+    · by_cases e13 : i = 13 <;> by_cases e12 : i = 12 <;> simp [FI.subst, fstep, FSt.set, e13, e12, h1 i hi]
+    · simp [FI.subst, fstep, FSt.set, hA.1, hA.2, hB'.1, hB'.2, he]
   all_goals (try simp only [FI.wr, beq_eq_false_iff_ne, ne_eq] at hwA hwB)
   all_goals simp +contextual [hwA, hwB, sigA, symA, symB, hsig, hcond, sym, hA0, FI.wr, FI.subst, fstep, FSt.set, FSt.flagsSub, FSt.flagsAdd, DEqEx, h2, h3, h4, h5, h6, h7]
   all_goals (try (simp +contextual [h1, he]))
@@ -450,6 +461,7 @@ def FI.rename (σ : Nat → Nat) : FI → FI
   | .bvsC => .bvsC
   | .adrpI => .adrpI
   | .strF => .strF
+  | .minG => .minG
   | .call id => .call id
 
 /-- P4 の不変条件: A 以外は同じ、B を A の代わりに使った側は `h.r B = g.r A` -/
@@ -512,6 +524,7 @@ theorem step_rename (A B : Nat) (hAB : B ≠ A) (i : FI) (hnc : i.noext = true) 
   case bvsC => simp [FI.noext] at hnc
   case adrpI => simp [FI.noext] at hnc
   case strF => simp [FI.noext] at hnc
+  case minG => simp [FI.noext] at hnc
   all_goals (try simp only [FI.wr, FI.rd, beq_eq_false_iff_ne, ne_eq, Bool.or_eq_false_iff] at hwB hrB)
   all_goals
     simp only [fstep, FI.rename]

@@ -22,7 +22,7 @@ def compile_text(src):
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             A.main([p] + FLAGS)
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
-    return [l for l in ls if l]
+    return A.drop_min_guards([l for l in ls if l])        # 冷たい道の頭の最小値の見張りは模型では `I.minG`(SirZTOut の Lowered.site)。外すと前からの形
 
 def compile_op(op):
     return compile_text("f : x y z ? (x / y) %s (x / z)\nf (@0x10000) (@0x10008) (@0x10010)\n" % op)

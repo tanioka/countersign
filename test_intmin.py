@@ -1,0 +1,62 @@
+"""alpha1 の V5: Int の最小値 -9223372036854775808 は値(計算で届いても溢れない)。インタープリタは値として扱い、
+コンパイラ(段階 1)は、最小値を `!_` の印と同じビット列で表すので、まだ運べない。計算が最小値に着いた所で止まって知らせる(罠 7)。
+本当の溢れは前のとおり `!_` と int-overflow。
+使い方: python3 test_intmin.py"""
+import os, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import a64emu, sign_asm
+M = "9223372036854775807"
+CASES = [      # (源, インタープリタ(--check-int)の最後の行, 機械語が止まるか)
+    (f"(0 - {M}) - 1", "-9223372036854775808", True),
+    (f"f : x ? x - 1\nf (0 - {M})", "-9223372036854775808", True),
+    (f"f : x y ? x + y\nf (0 - {M}) (0 - 1)", "-9223372036854775808", True),
+    ("f : x ? x * 2\nf (0 - 4611686018427387904)", "-9223372036854775808", True),
+    (f"f : x ? x * 1\nf (0 - {M})", f"-{M}", False),
+    ("f : x ? 2 * x\nf (0 - 4611686018427387904)", "-9223372036854775808", True),     # 左が字面の積
+    (f"f : x ? x + 0\nf (0 - {M})", f"-{M}", False),                                 # 字面 0 の和: 見張りは無い
+    (f"f : x y ? x - y\nf (0 - {M}) 1", "-9223372036854775808", True),
+    ("u : x ? [1] ' x\nf : x y ? (u x) + y\nf 5 0", "0", False),                     # `!_` の項(印は最小値のビット列)は最小値ではない
+    ("u : x ? [1] ' x\nf : x y ? (u x) * y\nf 5 1", "1", False),
+    (f"f : x ? x + 1\nf {M}", "!_", False),                     # 本当の溢れ(上へ)
+    (f"f : x ? x - 2\nf (0 - {M})", "!_", False),               # 本当の溢れ(下へ)
+    ("f : x ? x * 2\nf 4611686018427387904", "!_", False),       # 積の溢れ(下の語は最小値と同じビット列)
+    ("f : x ? x * 3\nf (0 - 4611686018427387904)", "!_", False),
+    (f"f : x y ? x - y\nf {M} (0 - 1)", "!_", False),
+    (f"!!{M}", "-9223372036854775808", True),
+    ("-9223372036854775808", "-9223372036854775808", None),          # 字面: コンパイラは「まだ」で断る
+    ("9223372036854775808", "!_", None),
+]
+fails = []
+def ok(name, cond, info=""):
+    print(("ok  " if cond else "NG  ") + name + ("" if cond else "  " + str(info)))
+    if not cond: fails.append(name)
+D = tempfile.mkdtemp()
+env = dict(os.environ, SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
+qemu = shutil.which("qemu-aarch64") and shutil.which("ld.lld")
+for k, (src, want, stops) in enumerate(CASES):
+    f = os.path.join(D, f"m{k}.sn"); open(f, "w").write(src + "\n")
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", f], capture_output=True, text=True, env=env, timeout=60)
+    got = (r.stdout.strip().split("\n") or [""])[-1]
+    ok(f"{src!r} インタープリタ", got == ("__" if want == "!_" else want), (got, r.stderr[-200:]))      # 試験用の最後の値の表示は `!_` を `__` と綴る
+    a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", "--target=linux", "--elf=" + os.path.join(D, f"m{k}.elf"), "-o", os.path.join(D, f"m{k}.s"), f],
+                       capture_output=True, text=True, env=env, timeout=300)
+    if stops is None:
+        ok(f"{src!r} コンパイラは断る", a.returncode != 0, a.stderr[-200:]); continue
+    if not qemu: continue
+    if a.returncode: ok(f"{src!r} コンパイル", False, a.stderr[-300:]); continue
+    q = subprocess.run(["qemu-aarch64", os.path.join(D, f"m{k}.elf")], capture_output=True, text=True, timeout=20)
+    if stops: ok(f"{src!r} 機械語は最小値で止まる", q.returncode == 3 and "Int minimum" in q.stderr, (q.returncode, q.stdout[-100:], q.stderr[-200:]))
+    else: ok(f"{src!r} 機械語", q.returncode == 0 and (q.stdout.strip().split("\n") or [""])[-1] == ("__" if want == "!_" else want), (q.returncode, q.stdout[-100:], q.stderr[-200:]))
+# 裸の機械(bare)では、原因の印 7 で止まる
+p = os.path.join(D, "b.sn"); open(p, "w").write("f : x ? x - 1\nf (@0x20000)\n")
+import io, contextlib
+o = io.StringIO()
+with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): sign_asm.main([p, "--no-lint"])
+m = a64emu.Emu(o.getvalue(), b"", 1_000_000); m.mem_w = None
+for j in range(8): m.mem[0x20000 + j] = ((-int(M)) & ((1 << 64) - 1)) >> (8 * j) & 0xff
+why = m.run()
+ok("bare: 最小値で罠 7", why == "trap" and m.r[16] == 7, (why, m.r[16]))
+print(f"{len(fails)} 件 NG" if fails else "全部 ok")
+sys.exit(1 if fails else 0)

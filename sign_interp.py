@@ -4423,7 +4423,7 @@ def _arith_core(op, a, b):
 DVS = [False]                                  # 既定のモード: --strict の値の段で走らせる(読む段の断りが無い時。2026-11-29 利用者の決め)。Int は桁無し、量の上限なし、知らせは一部だけ
 INTCHK = [False]                               # --check-int : Int の値域(integer_overflow.md §1.2)の検査。既定は Python の整数のまま(桁数に制限なし)
 INT_MAX = (1 << 63) - 1
-INT_MIN = -INT_MAX                              # V5(alpha1 536cfb43)の最小値 -(1 << 63) は値だが、コンパイラが `!_` の印に使っているので、印を移すまではインタープリタも溢れとして揃える(-(1 << 63) にすれば仕様どおり)
+INT_MIN = -(1 << 63)                            # V5(alpha1 536cfb43): Int は 2 の補数の 64 ビットの全部。最小値は字面 `-9223372036854775808` で書け、計算で届いても溢れない(コンパイラは最小値に着くと止まる【実装】)
 _arith_plain = _arith_core
 def arith(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
