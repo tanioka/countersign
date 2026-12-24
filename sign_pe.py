@@ -63,6 +63,28 @@ def addr_names(tree):
     return out
 
 
+def late_reach(nodes):
+    """値の行が、本体を通して、まだ定義の行が走っていない名前(下の行の定義と自分の行の名前)に届きうるか。
+    V9: ファイルの行は上から順に走り、そういう名前を評価した行は `!_`。行の順を見ずに前もって解くと答えが変わるので、届きうるプログラムは最適化しない。
+    仮引数の隠しは見ない(多めに届くと言うだけで、答えは変わらない)"""
+    pos, body, rows = {}, {}, []
+    for i, n in enumerate(nodes):
+        d = n[1] if n[0] == "export" else n
+        e = d[2] if d[0] == "def" else d
+        ids = {m[1] for m in nodes_of(e) if m[0] == "id" and len(m) == 2 and isinstance(m[1], str)}
+        if d[0] == "def": pos.setdefault(d[1], i)
+        if d[0] == "def" and e[0] == "lam": body.setdefault(d[1], set()).update(ids)
+        else: rows.append((i, ids))
+    for i, ids in rows:
+        seen, todo = set(), list(ids)
+        while todo:
+            x = todo.pop()
+            if x in seen or x not in pos: continue
+            if pos[x] >= i: return True
+            seen.add(x); todo.extend(body.get(x, ()))
+    return False
+
+
 # ---- 区間 ------------------------------------------------------------------------------------------
 # 区間 (lo, lo_closed, hi, hi_closed) : 実数の範囲。比較が真だった変数は数(整数か小数)なので、実数で考えてよい。
 FULL = (-INF, False, INF, False)
@@ -181,7 +203,7 @@ class PE:
         for n in nodes_of(self.nodes):
             if n[0] in ("opdef", "importspread"): return False
             if n[0] == "bin" and n[1] == "@" and n[2][0] == "lit" and isinstance(n[2][1], str): return False
-        return True
+        return not late_reach(self.nodes)
 
     def analyse(self):
         nodes = self.nodes

@@ -1,14 +1,14 @@
 """【現行の処理系(根)用。old/ にも前の処理系用の同名の道具がある】alpha1 の値の段の試験(tools/alpha1_dump.mjs が書き出す JSON 行: src・last・limited)を、こちらの処理系に当てる。
-使い方: python3 spec_track_alpha1.py alpha1_cases.jsonl [-v] [-n 件数]   (alpha1_cases.jsonl は old/tools/alpha1_dump.mjs が書く)
-  interp: strict の評価器(sign_interp, STRICT_GATES)の最後の値(定義でない行)と alpha1 の答えを比べる
-  (コンパイラの値は、この環境では qemu-aarch64 が無く擬似 CPU は印字しないので、ここでは比べない)
+使い方: python3 spec_track_alpha1.py alpha1_cases.jsonl [--asm] [--part=K/N] [-v] [-n 件数]   (alpha1_cases.jsonl は old/tools/alpha1_dump.mjs が書く)
+  既定: strict の評価器(sign_interp, STRICT_GATES)の最後の値(定義でない行)と alpha1 の答えを比べる
+  --asm: コンパイラ(--strict)が出したコードを擬似 CPU(emu_cpu.py)で走らせた値を比べる。最後の値は SIGN_SHOW_LAST=1 で印字させる。全数は時間がかかるので --part=0/2 のように分けて走らせる
 比べ方: 平たい並びは alpha1 の綴り(`3 5`)にそろえ、`__` は `!_`、0x・10 進は同じ数に読む。資源の上限を小さくした試験(limited)は数えるだけで食い違いに入れない。
 alpha1 が最上位の拠り所(利用者の決め 2026-12-15)なので、食い違いは実装を直す側の宿題。"""
-import sys, os, json, io, contextlib, signal, collections
-here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)      # 根の sign_interp(現行)を読む; sys.setrecursionlimit(30000)
+import sys, os, json, io, contextlib, signal, collections, tempfile
+here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)      # 根の sign_interp(現行)を読む
 ARGV = [os.path.abspath(a) if a.endswith(".jsonl") else a for a in sys.argv[1:]]
 args = [a for a in ARGV if not a.startswith("-")]; os.chdir(here); verbose = "-v" in sys.argv
-mode = "interp"
+ASM = "--asm" in sys.argv; PART, PARTS = map(int, next((a[7:] for a in sys.argv if a.startswith("--part=")), "0/1").split("/"))
 lim_n = int(sys.argv[sys.argv.index("-n") + 1]) if "-n" in sys.argv else 10 ** 9
 if "-n" in sys.argv: args = [a for a in args if a != sys.argv[sys.argv.index("-n") + 1]]
 import sign_interp as S
@@ -32,6 +32,20 @@ def ours(prog):
     except TO: raise
     except BaseException as e: return ("断り", type(e).__name__ + str(e)[:40].replace("\n", " "))
     finally: S.STRICT_GATES = False
+def comp(prog):
+    """--asm: 組んで擬似 CPU で走らせた最後の値"""
+    os.environ["SIGN_SHOW_LAST"] = os.environ["SIGN_NO_CACHE"] = "1"
+    import sign_asm, emu_cpu
+    p = os.path.join(tempfile.gettempdir(), "alpha1_%d.sn" % os.getpid()); open(p, "w", encoding="utf-8").write(prog + "\n")
+    o, e = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([p, "--no-lint", "--target=linux", "--strict"])
+        if rc: return ("断り", e.getvalue().strip().split("\n")[-1][-60:])
+        r = emu_cpu.run_asm(o.getvalue(), linux=True)
+        return ("断り", "罠") if r[0] == "trap" else ("値", "\n".join(l for l in r[1].strip().split("\n") if not l.startswith(("知らせ", "警告"))))
+    except TO: raise
+    except RuntimeError as x: return ("壊れ", "判定できない(%s)" % x) if "上限" in str(x) else ("壊れ", "RuntimeError " + str(x)[:40])
+    except BaseException as x: return ("壊れ", type(x).__name__ + str(x)[:40])
 cnt = collections.Counter(); shown = 0
 # 設計者の実装(interpret.js)が、自分の仕様 value_spec.md の V9(下に定義のある名前を引いた行は `!_`)に届いていない所。
 # 仕様どおり(こちらの `!_`)が正しい。alpha1/docs/value_spec.md の「実装が V9 に届いていない所」と同じ話なので、
@@ -44,13 +58,15 @@ def main():
     global shown
     for i, l in enumerate(open(args[0], encoding="utf-8")):
         if i >= lim_n: break
+        if i % PARTS != PART: continue
         d = json.loads(l)
         if d.get("limited"): cnt["上限つき(数えない)"] += 1; continue
-        signal.alarm(10)
-        try: k, got = ours(d["src"])
+        signal.alarm(40 if ASM else 10)
+        try: k, got = (comp if ASM else ours)(d["src"])
         except TO: k, got = "壊れ", "時間切れ"
         finally: signal.alarm(0)
         r = "一致" if k == "値" and norm(got) == norm(d["last"]) else ("断り" if k == "断り" else ("壊れ" if k == "壊れ" else "食い違い"))
+        if ASM and r == "壊れ" and (got == "時間切れ" or got.startswith("判定できない")): r = "判定できない(時間か命令数の上限)"
         if r == "食い違い" and d["src"] in V9_LAG: r = "設計者の実装の遅れ(V9)"
         cnt[r] += 1
         if verbose and r in ("食い違い", "壊れ") and shown < 80: shown += 1; print(repr(d["src"][-90:]), "alpha1", d["last"], "こちら", got)

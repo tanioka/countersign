@@ -1107,6 +1107,19 @@ class Env:
             e = e.parent
         return None
 
+PEEK_LATE = [None]                             # 見るだけの引き(peek)が、まだ走っていない定義の名前に当たった時の (定義の数の表, 名前)
+def peek(env, name):
+    """名前の値を見るだけ(評価しない)。まだ走っていない定義の名前(下の行の定義・打ち切られて走り直す定義・自分の値を求める途中の名前)は None。
+    V9: 下に定義のある名前が行を `!_` にするのは、評価した時だけ(`5 | k` ⏎ `k : 5` は 5。本体を通しても同じ)。速い道の計画のように、走らせる前に本体を見る所は get でなくこれを使う"""
+    e = last = env
+    while e:
+        if name in e.vars: return e.vars[name]
+        last = e; e = e.parent
+    d = last.__dict__; lat = d.get("later")
+    if lat and name in lat and name not in BUILTINS: PEEK_LATE[0] = (lat, name); return None
+    if name in (d.get("pending") or ()): PEEK_LATE[0] = (d["pending"], name); return None
+    if name in (d.get("running") or ()): PEEK_LATE[0] = (d["running"], name); return None
+    return BUILTINS.get(name, UNIT)
 def has_name(env, name):
     """env から name が見えるか(欄は読まない。読むと、入れ子の括りの同じ名前の欄 `r : [ … r : 3 ]` で外の欄を二重に引いてしまう)"""
     e = env
@@ -1600,7 +1613,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         nm = n[1]
         vr = nd["vars"].get(nm)
         if vr is not None: return vr
-        if nm == "__" and nm not in nd["offrest"] and nd["env"].get("__") is UNIT: return ("None", "u")      # 単位
+        if nm == "__" and nm not in nd["offrest"] and peek(nd["env"], "__") is UNIT: return ("None", "u")      # 単位
         if nm in nd["offrest"]:                                          # 位置で読む残りを値として使う: その場で切り出す(空なら __ = None)
             pi, nb = nd["offrest"][nm]
             if nd["sg"][pi] == "s": return (("p%d[o%d:]" % (pi, pi), "s") if nb == 0 else ("(p%d[o%d + %d:] or None)" % (pi, pi, nb), "z"))
@@ -1609,7 +1622,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             return ("(p%d[o%d + %d:] or None)" % (pi, pi, nb), "y" if nd["sg"][pi] in ("M", "x", "y") else "u")
         for fn_, v, cd in nd["free"]:
             if fn_ == nm: return cd
-        v = nd["env"].get(nm)
+        v = peek(nd["env"], nm)
         if type(v) is int: cd = ("(%d)" % v, "i")
         elif type(v) is Addr and STRICT_GATES and 0 <= v < ADDR_END and v != 0x8000000000000000: cd = ("(%d)" % v, "a")
         elif type(v) is UInt or type(v) is WInt and STRICT_GATES:
@@ -1630,7 +1643,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         nd["free"].append((nm, v, cd)); return cd
     if k == "block":
         return None if isinstance(n[1], list) else _pure_expr(n[1], nd, nodes, index, depth, want)
-    if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and nd["env"].get("__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
+    if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and peek(nd["env"], "__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
     if k == "input":                             # @番地: 普通のメモリの値を読むだけ(装置・未書き込みは決めずに普通の道へ)
         a = _pure_expr(n[1], nd, nodes, index, depth, "i")
         if a and a[1] == "W": return ("_prdw(" + a[0][6:] if a[0].startswith("_pwad(") else "_psrdw(%s)" % a[0], "i")
@@ -1678,7 +1691,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         X_ = _strip_blk(n[2]); F_ = n[3][1]
         if X_[0] == "bin" and len(X_) == 4 and X_[1] == "'" and X_[2][0] == "id" and X_[3][0] == "post" and X_[3][1] == "~" and len(X_[3]) == 3:
             S_ = X_[2][1]
-            st_ = nd["env"].get(S_) if (S_ not in nd["vars"] and S_ not in nd["offrest"] and F_ not in nd["vars"] and F_ not in nd["offrest"]) else None
+            st_ = peek(nd["env"], S_) if (S_ not in nd["vars"] and S_ not in nd["offrest"] and F_ not in nd["vars"] and F_ not in nd["offrest"]) else None
             if isinstance(st_, Struct) and st_ and all(isinstance(v_, Struct) and type(v_.get(F_)) is int for v_ in st_.values()) and all(type(k_) is str or type(k_) is Char for k_ in st_):
                 key_ = _pure_expr(X_[3][2], nd, nodes, index, depth)
                 key_ = key_ and _coerce(key_[0], key_[1], "s")
@@ -1795,7 +1808,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
     if k == "seq" and isinstance(n[1], list) and len(n[1]) >= 2:
         items = n[1]
         h = items[0]
-        f = nd["env"].get(h[1]) if (h[0] == "id" and h[1] not in nd["vars"]) else None
+        f = peek(nd["env"], h[1]) if (h[0] == "id" and h[1] not in nd["vars"]) else None
         if isinstance(f, Closure):                                      # 関数の呼び出し
             if not _pure_plain(f) or len(f.params) != len(items) - 1: return None
             args = []
@@ -1856,22 +1869,22 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             cc = _pure_concat(items, nd, nodes, index, depth)
             return cc
         j_ = 1
-        if items[0][0] != "id" or items[0][1] in nd["vars"] or items[0][1] in nd["offrest"] or not isinstance(nd["env"].get(items[0][1]), Closure):
+        if items[0][0] != "id" or items[0][1] in nd["vars"] or items[0][1] in nd["offrest"] or not isinstance(peek(nd["env"], items[0][1]), Closure):
             vs_ = None
             while j_ < len(items):                                       # 値の並びの途中から関数の呼び出し: `c1 c2 f x y c3 g z`(関数は右の値を口の数だけ取る。呼びの答えと値を左から結合する)
                 it_ = items[j_]
-                if it_[0] == "id" and it_[1] not in nd["vars"] and it_[1] not in nd["offrest"] and isinstance(nd["env"].get(it_[1]), Closure):
+                if it_[0] == "id" and it_[1] not in nd["vars"] and it_[1] not in nd["offrest"] and isinstance(peek(nd["env"], it_[1]), Closure):
                     vs_ = vs_ if vs_ is not None else [_pure_expr(a, nd, nodes, index, depth) for a in items[:j_]]
                     break
                 j_ += 1
             if vs_ is not None:
-                f_ = nd["env"].get(items[j_][1])
+                f_ = peek(nd["env"], items[j_][1])
                 if not _pure_plain(f_): return None
                 allv = list(vs_); i_ = j_
                 while i_ < len(items):
                     it_ = items[i_]
-                    if it_[0] == "id" and it_[1] not in nd["vars"] and it_[1] not in nd["offrest"] and isinstance(nd["env"].get(it_[1]), Closure):
-                        g_ = nd["env"].get(it_[1])
+                    if it_[0] == "id" and it_[1] not in nd["vars"] and it_[1] not in nd["offrest"] and isinstance(peek(nd["env"], it_[1]), Closure):
+                        g_ = peek(nd["env"], it_[1])
                         if not _pure_plain(g_) or i_ + len(g_.params) > len(items) - 1: return None
                         allv.append(_pure_expr(("seq", items[i_:i_ + 1 + len(g_.params)]), nd, nodes, index, depth)); i_ += 1 + len(g_.params)
                     else: allv.append(_pure_expr(it_, nd, nodes, index, depth)); i_ += 1
@@ -1993,7 +2006,7 @@ def _pure_cond(c, nd, nodes, index, depth):
         return None if r is None else "(%s %s %s)" % (l, "and" if c[1] == "&" else "or", r)
     if k == "seq" and isinstance(c[1], list) and len(c[1]) >= 2 and c[1][0][0] == "id":      # 関数の呼び出し: 単位でなければ成り立つ
         e = _pure_expr(c, nd, nodes, index, depth)
-        if e is None or e[1] == "z" or isinstance(nd["env"].get(c[1][0][1]), Closure) is False: return None
+        if e is None or e[1] == "z" or isinstance(peek(nd["env"], c[1][0][1]), Closure) is False: return None
         return "(%s is not None)" % e[0]
     return None
 def _strip_blk(e):
@@ -2084,7 +2097,7 @@ def _pure_build(cl, sig, nodes, index, depth):
     def tail_self(e):                            # 値が自分への呼び出しそのもの(末尾呼び出し)なら、その実引数の式の並び
         while e[0] == "block" and not isinstance(e[1], list): e = e[1]
         if e[0] == "seq" and isinstance(e[1], list) and len(e[1]) == len(cl.params) + 1 and e[1][0][0] == "id" and e[1][0][1] not in nd["vars"]:
-            f = nd["env"].get(e[1][0][1])
+            f = peek(nd["env"], e[1][0][1])
             if isinstance(f, Closure) and f.body is cl.body and f.env is cl.env and not f.args and not f.dead and f.native is None: tail_name[0] = e[1][0][1]; return e[1][1:]
         return None
     owned = set()                                # 足しても元の list を書き換えてよい仮引数の番号
@@ -2263,14 +2276,15 @@ def pure_plan(g, sig, gw=False):
     if ent is not None and ent[0] is g.body:
         plan = ent[1]
         if plan is False:
-            if ent[2] is g.env or PURE_TRIES.get(pk, 0) >= 8:      # 同じ環境で作れなかった物は作り直さない
+            if len(ent) > 3 and ent[3][1] not in ent[3][0]: PURE_TRIES[pk] = PURE_TRIES.get(pk, 1) - 1      # 下に定義のある名前のせいで作れなかった物は、その定義の行が走ったら作り直す
+            elif ent[2] is g.env or PURE_TRIES.get(pk, 0) >= 8:      # 同じ環境で作れなかった物は作り直さない
                 bs = PURE_BODYSTAT.get(id(g.body))
                 if bs is not None and bs[0] is g.body: bs[1] += 1
                 return False
         elif plan[0][0]["env"] is g.env and _pure_valid(plan[0]): return plan
     tries = PURE_TRIES[pk] = PURE_TRIES.get(pk, 0) + 1
     plan = False
-    tried_l = False
+    tried_l = False; PEEK_LATE[0] = None
     if tries <= 8 and _pure_plain(g, True):
         for _round in range(8):                  # 答えの型の見込みが外れた物・輪で小数が混ざる物は、直して作り直す
             nodes, index = [], {}
@@ -2295,7 +2309,7 @@ def pure_plan(g, sig, gw=False):
                 plan = (nodes, ns["F0"], [0, 0, 0, None])
             except (IndexError, TypeError, ValueError, SyntaxError): plan = False
             break
-    PURE_PLANS[pk] = (g.body, plan, g.env)
+    PURE_PLANS[pk] = (g.body, plan, g.env) if plan is not False or PEEK_LATE[0] is None else (g.body, plan, g.env, PEEK_LATE[0])
     bs = PURE_BODYSTAT.get(id(g.body))
     if bs is None or bs[0] is not g.body: bs = PURE_BODYSTAT[id(g.body)] = [g.body, 0, 0]
     if plan is False: bs[1] += 1
@@ -2551,7 +2565,7 @@ def run_loop(g):
     plan = loop_plan(g)
     if not plan: return None, None
     ps, me, table = plan
-    f = g.env.get(me)
+    f = peek(g.env, me)
     if not (isinstance(f, Closure) and f.body is g.body and f.env is g.env and not f.args and not f.dead): return None, None
     vals = dict(zip(ps, g.args))
     idle = Idle() if FUEL[0] is None else None
@@ -2635,7 +2649,7 @@ def run_list_loop(g):
     plan = list_plan(g)
     if not plan: return None, None
     ps, me, table, ai = plan
-    f = g.env.get(me)
+    f = peek(g.env, me)
     if not (isinstance(f, Closure) and f.body is g.body and f.env is g.env and not f.args and not f.dead): return None, None
     L = g.args[ai]
     if type(L) is list:
@@ -2729,7 +2743,7 @@ def run_destr_loop(g):
     plan = destr_plan(g)
     if not plan: return None, None
     ps, me, table, di, names, rest = plan
-    f = g.env.get(me)
+    f = peek(g.env, me)
     if not (isinstance(f, Closure) and f.body is g.body and f.env is g.env and not f.args and not f.dead): return None, None
     L = g.args[di]
     if type(L) is not list or not L: return None, None

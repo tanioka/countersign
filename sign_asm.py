@@ -5897,6 +5897,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
             sign_interp.IMPORT_STACK.append(full)                                # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
             try: undef_ = sign_interp.undefined_names(sub)                       # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
             finally: sign_interp.IMPORT_STACK.pop()
+            sub = d1_first(d1_imports(sub, full), p[1], True)                      # V9: 取り込むファイルも、上の行から順に走る
             sub = undef_to_unit(sub, undef_)
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
@@ -6026,7 +6027,8 @@ def rename_shadowing_params(nodes, also=()):
     """仮引数が、同じ名前の定義を隠している関数は、その仮引数(と本体の中の使い方)を別の名前に付け替える。
     処理系は仮引数が勝つ(`x1 : 7` のとき `g : x1 ? [x1 3]` の `x1` は仮引数)。asm は、呼びか器かを名前が定義にあるかだけで決める所が多く
     (`self.fns` の引き当て)、スコープを見ないので、そのままだと定義の方に取って答えが食い違う。付け替えれば、どの所も正しく仮引数として扱われる。
-    内側の関数(`$[x1 ? …]`)が同じ名前を自分の仮引数にしていれば、その内側は付け替えない(内側の仮引数が勝つ)。"""
+    内側の関数(`$[x1 ? …]`)が同じ名前を自分の仮引数にしていれば、その内側は付け替えない(内側の仮引数が勝つ)。
+    既定値の式に見えるのは前の仮引数まで(R133・V9)。前の仮引数の名前は付け替えに合わせ、自分と後ろの仮引数の名前は外の定義のまま残す。"""
     names = {n[1] for n in nodes if isinstance(n, tuple) and n and n[0] == "def"} | set(also)      # also: ほかにも避ける名前(split_dups)
     def pnames(ps):
         o = set()
@@ -6037,15 +6039,21 @@ def rename_shadowing_params(nodes, also=()):
                 if isinstance(q[2], str): o.add(q[2])
                 if len(q) > 4: o |= {x for x in q[4] if isinstance(x, str)}
         return o
+    def idents(t, o):
+        """t に出てくる名前(使う所と、内側の関数の仮引数と、欄)を o に足す"""
+        if isinstance(t, (list, tuple)):
+            if len(t) > 1 and t[0] in ("id", "name") and isinstance(t[1], str): o.add(t[1])
+            elif t and t[0] == "destr": o |= pnames([t])
+            elif len(t) > 1 and t[0] == "struct" and isinstance(t[1], list): o |= {k for k, _ in t[1] if isinstance(k, str)}
+            for x in t:
+                if isinstance(x, (list, tuple)): idents(x, o)
     def ren(t, m):
         if isinstance(t, list): return [ren(x, m) for x in t]
         if not isinstance(t, tuple) or not t: return t
         if t[0] == "id" and len(t) == 2 and t[1] in m: return ("id", m[t[1]])
         if t[0] == "lam" and len(t) > 2 and isinstance(t[1], list):
-            inner = pnames(t[1]); m2 = {k: v for k, v in m.items() if k not in inner}
-            if len(m2) != len(m):                      # 内側が一部の名前を自分の仮引数にしている
-                return ("lam", rename_params(t[1], m2), ren(t[2], m2)) + tuple(t[3:]) if m2 else t
-            return ("lam", rename_params(t[1], m), ren(t[2], m)) + tuple(t[3:])
+            inner = pnames(t[1]); m2 = {k: v for k, v in m.items() if k not in inner}      # 内側が自分の仮引数にしている名前は、内側の物
+            return ("lam", rename_params(t[1], m, False), ren(t[2], m2) if m2 else t[2]) + tuple(t[3:])
         if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、同じ括りの中で外の仮引数を隠す(R133)。自分の右辺の自分の名前だけは 1 つ外
             ks = {k for k, _ in t[1] if isinstance(k, str)}
             if ks & set(m):
@@ -6055,11 +6063,16 @@ def rename_shadowing_params(nodes, also=()):
                     fs.append((k if isinstance(k, str) else ren(k, m), ren(v, m2)))
                 return ("struct", fs) + tuple(t[2:])
         return tuple(ren(x, m) if isinstance(x, (tuple, list)) else x for x in t)
-    def rename_params(ps, m):
-        out = []
+    def rename_params(ps, m, own):
+        """own なら m は ps 自身の名前の付け替え。そうでなければ外側の関数の仮引数の付け替えで、ps の名前は変えず、既定値の式だけを直す"""
+        out = []; before = set()
         for q in ps:
-            if q[0] == "name" and q[1] in m: out.append(("name", m[q[1]]) + tuple(q[2:]))
-            elif q[0] == "destr":
+            vis = {k: v for k, v in m.items() if (k in before) == own}      # この仮引数の既定値に見えて、付け替える名前
+            before |= pnames([q])
+            if q[0] == "name":
+                d = q[2] if len(q) > 2 else None
+                out.append(("name", m.get(q[1], q[1]) if own else q[1]) + ((ren(d, vis) if d is not None and vis else d,) + tuple(q[3:]) if len(q) > 2 else ()))
+            elif q[0] == "destr" and own:
                 nm = [m.get(x, x) if isinstance(x, str) else x for x in q[1]]
                 tl = m.get(q[2], q[2]) if isinstance(q[2], str) else q[2]
                 rest = (list(q[4]) if len(q) > 4 and isinstance(q[4], list) else None)
@@ -6072,14 +6085,13 @@ def rename_shadowing_params(nodes, also=()):
         if isinstance(n, tuple) and n and n[0] == "def" and len(n) > 2 and n[2][0] == "lam":
             ps = pnames(n[2][1]); sh = ps & names
             if sh:
-                taken = names | ps
+                lam = n[2]; taken = names | ps; idents(lam, taken)      # 付け替えた名前が、本体や内側の仮引数の名前に当たらないように
                 m = {}
                 for x in sorted(sh):
                     y = x + "_"
                     while y in taken: y += "_"
                     taken.add(y); m[x] = y
-                lam = n[2]
-                n = n[:2] + (("lam", rename_params(lam[1], m), ren(lam[2], m)) + tuple(lam[3:]),) + tuple(n[3:])
+                n = n[:2] + (("lam", rename_params(lam[1], m, True), ren(lam[2], m)) + tuple(lam[3:]),) + tuple(n[3:])
                 changed = True
         out.append(n)
     return out if changed else nodes
@@ -13176,7 +13188,7 @@ def spread_rewrite(nodes, ns):
         at = lambda j: ("block", ("bin", "'", xs, j), "inrange")
         step = ("block", ("seq", [("id", f)] + pa + [acc, at(i_)]))
         helpers[lp] = ("def", lp, ("lam", pre + [("name", "__spacc", None), ("name", "__spi", None)] + last,
-            ("cases", [(("cmp", [i_, ("norm", xs)], ["<"]), ("seq", [("id", lp)] + pa + [step, ("block", ("bin", "+", i_, ("lit", 1))), xs])), (None, acc)])))
+            ("cases", [(("cmp", [i_, ("norm", xs)], ["<"]), ("seq", [("id", lp)] + pa + [step, ("block", ("bin", "+", i_, ("lit", 1))), xs])), (None, acc)], "nofall")))      # 途中の答えが `!_`(0 割りなど)なら全体が `!_`。積んだ途中の値へ落ちない
         helpers[nm] = ("def", nm, ("lam", pre + last, ("cases", [(("cmp", [("norm", xs), ("lit", 0)], [">"]), ("seq", [("id", lp)] + pa + [at(("lit", 0)), ("lit", 1), xs])),
             (None, ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"])))])))
         return nm
@@ -16755,11 +16767,43 @@ def stack_list_(nodes):
 FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
 
 LOOP_FNS = ("tick", "init", "on_timer")                # こまの輪(add_console_driver)が呼ぶ関数。ソースの中で誰も呼ばなくても落とさない
-def pure_stack_fold(nodes):
+def _v9_order(nodes):
+    """V9 の順を、行を走らせずに見る。戻り値は (まだ走っていない定義の名前に届きうる行の番号の集まり, 関数の名前 → その本体で前もって解いてはいけない名前の集まり, 名前 → 定義の行の番号)。
+    関数の本体は呼ぶ時に評価するので、いちばん早く呼ばれうる行より下で定義する名前の値は、本体の中でもまだ決まっていない"""
+    pos, body, rows_, lams = {}, {}, [], set()
+    for i, n in enumerate(nodes):
+        d = n[1] if isinstance(n, tuple) and n[:1] == ("export",) else n
+        isd = isinstance(d, tuple) and d[:1] == ("def",) and isinstance(d[1], str); lam = isd and isinstance(d[2], tuple) and d[2][:1] == ("lam",)
+        if isd: pos.setdefault(d[1], i); body.setdefault(d[1], set()).update(nm for nm, _, _ in _d1_refs(d[2]))      # 値の名前も(`tb : $f` の tb から f が呼ばれる)
+        if lam: lams.add(d[1])
+        elif isinstance(d, tuple) and d and d[0] not in ("importspread", "opdef"):
+            x_ = d[2] if isd else d; run_ = _d1_calls(x_)
+            rows_.append((i, {nm for nm, lam_, _ in _d1_refs(x_) if run_ or not lam_}, run_))
+    def reach(names):                                    # 本体を通って届く、このファイルの名前
+        seen, todo = set(), list(names)
+        while todo:
+            x = todo.pop()
+            if x in seen or x not in pos: continue
+            seen.add(x); todo.extend(body.get(x, ()))
+        return seen
+    late, early = set(), {}
+    for i, r0, run_ in rows_:
+        r = reach(r0) if run_ else r0 & set(pos)         # 本体の走らない行(関数の表)は、行に書いた名前だけ
+        if any(pos[x] >= i for x in r): late.add(i)
+        if not run_: continue
+        for x in r & lams: early[x] = min(early.get(x, i), i)
+    shs, last = {}, {}
+    for f, e in early.items():
+        if e > max(pos.values()): continue               # 定義が全部済んでから呼ぶ
+        if not last: last = {x: max(pos[y] for y in reach({x})) for x in pos}
+        shs[f] = {x for x, m in last.items() if m >= e}
+    return late, shs, pos
+def pure_stack_fold(nodes, order=False):
     """器の分け・繰り返し(`l / c`・`l ^ c`)を含む並び(`(xs / 3) 9`・`m 9`)で、項が全部副作用の無い字面の式(字面・字面だけの値の名前・
     算術・範囲・切り出し・分け・繰り返し)なら、処理系で解いた値の字面(平らな Int のリスト、または Int の行の入れ子 `1 2 , 3 4 , 9`)に置く。
     答えが入れ子か平らかは長さで変わる(`[1 2] / 3` は元の器、type_system.md §3.2)が、字面なら前もって分かる。
-    置くのは、答えになる所・値の定義の右辺・枝の値だけ(並びの項の中には置かない)。畳む所が無ければ None"""
+    置くのは、答えになる所・値の定義の右辺・枝の値だけ(並びの項の中には置かない)。畳む所が無ければ None。
+    order: V9 の順(下の行の名前はまだ使えない)を見る。d1_lower より前に呼ぶ所で要る(それより後は、下の名前に届く行はもう無い)"""
     ops_ = [n for n in nodes if isinstance(n, tuple) and n[:1] == ("opdef",)]
     if ops_:                                           # 演算子の定義し直しは、ほかの物より前に全部書いてある時だけ(処理系と同じ順で効く)
         k_ = max(nodes.index(o_) for o_ in ops_)
@@ -16941,6 +16985,8 @@ def pure_stack_fold(nodes):
             if isinstance(d_, tuple) and (d_[:1] == ("opdef",) or d_[:1] == ("def",) and (d_[1] in vdefs or d_[1] in pfns)): sign_interp.quiet_ev(d_, env_)
     except (Exception, sign_interp.WorkLimit): return None
     changed = [False]
+    late_, shs_, pos_ = _v9_order(nodes) if order else (set(), {}, {})
+    cur_, fwd_ = [env_], [False]
     class _Late(BaseException): pass
     def solve(y):                                      # 前もって解く(2 秒で打ち切る)。答えの要素が 65536 を超えれば置かない
         v_ = solve0(y)
@@ -16950,12 +16996,14 @@ def pure_stack_fold(nodes):
     def solve0(y):
         import signal, threading
         if threading.current_thread() is not threading.main_thread():
-            try: return sign_interp.quiet_ev(y, env_)
+            try: return sign_interp.quiet_ev(y, cur_[0])
             except (Exception, sign_interp.WorkLimit): return None
+            except sign_interp.FwdRef: fwd_[0] = True; return None
         def late(*_): raise _Late()
         old = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 2.0)
-        try: return sign_interp.quiet_ev(y, env_)
+        try: return sign_interp.quiet_ev(y, cur_[0])
         except (Exception, _Late, sign_interp.WorkLimit): return None      # WorkLimit(V10 の量の上限)は BaseException
+        except sign_interp.FwdRef: fwd_[0] = True; return None             # V9: 下に定義のある名前を引いた
         finally: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old)
     class _NoLit(Exception): pass
     def num(z): return type(z) in (int, float) and not (type(z) is float and (z != z or z in (float("inf"), float("-inf"))))
@@ -17059,6 +17107,22 @@ def pure_stack_fold(nodes):
                 except _NoLit: l_ = None
                 if l_ is not None: changed[0] = True; return l_
         return x
+    def late_row_(i, x, isd):
+        """V9: まだ走っていない定義の名前に届きうる行。上の行の定義だけを置いた所で、行を丸ごと処理系に解かせる(引けば `!_`)。解けなければそのまま返す(後の d1_lower が断る)"""
+        y = unb(x)
+        if not pure(y, set()): return x
+        e_ = sign_interp.Env(); e_.later = {nm: 1 for nm, p in pos_.items() if p >= i}
+        try:
+            for d_ in nodes[:i]:
+                if isinstance(d_, tuple) and (d_[:1] == ("opdef",) or d_[:1] == ("def",) and (d_[1] in vdefs or d_[1] in pfns)): sign_interp.quiet_ev(d_, e_)
+        except (Exception, sign_interp.WorkLimit, sign_interp.FwdRef): return x
+        cur_[0] = e_; fwd_[0] = False
+        try: v = solve(y)
+        finally: cur_[0] = env_
+        if fwd_[0]: return ("id", "__")
+        try: l_ = None if v is None else flit_of(v) if not isinstance(v, list) or any(type(z) is float for z in v) else (lit_of(v) or flit_of(v))
+        except _NoLit: l_ = None
+        return x if l_ is None or isd and unb(l_)[:1] not in (("lit",), ("cmp",), ("neg",)) else l_
     hoisted = []
     stop_ = set()
     def rec(x, sh, par, top=False):
@@ -17076,16 +17140,26 @@ def pure_stack_fold(nodes):
             return ("lam", x[1]) + tuple(rec(z, sh2, "lam") if isinstance(z, (tuple, list)) else z for z in x[2:])
         if x[0] == "cases":
             return ("cases", [(rec(c, sh, "cond"), rec(v, sh, "cases")) for c, v in x[1]]) + tuple(x[2:])
+        if x[0] == "struct" and len(x) > 1 and isinstance(x[1], list) and all(isinstance(f_, tuple) and len(f_) == 2 and isinstance(f_[0], str) for f_ in x[1]):      # 欄の名前は、欄の右辺の同じ名前を隠す(P2)
+            sh2 = sh | {f_[0] for f_ in x[1]}
+            return ("struct", [(f_[0], rec(f_[1], sh2, "struct")) for f_ in x[1]]) + tuple(x[2:])
         pk_ = par if x[0] == "block" else x[0]           # 括りの中は、括りの外の居場所のまま(並びの項を括っても項)
         return tuple(rec(z, sh, pk_) if isinstance(z, (tuple, list)) else z for z in x)
     tops_ = [n for n in nodes if not (isinstance(n, tuple) and n[0] in ("def", "opdef"))]
     last_ = tops_[-1] if tops_ else None
     out = []
-    for n in nodes:
+    for i_, n in enumerate(nodes):
+        if i_ in late_:
+            d_ = n[1] if n[0] == "export" else n; isd_ = d_[0] == "def"
+            x_ = d_[2] if isd_ else d_; r_ = late_row_(i_, x_, isd_)
+            if r_ is not x_:
+                changed[0] = True; d_ = ("def", d_[1], r_) + tuple(d_[3:]) if isd_ else r_
+                n = ("export", d_) + tuple(n[2:]) if n[0] == "export" else d_
+            out.append(n); continue
         if isinstance(n, tuple) and n[0] == "def":
             if n[1] in vdefs: out.append(n)
             else:
-                r_ = rec(n[2], set(), "def", True)
+                r_ = rec(n[2], shs_.get(n[1], set()), "def", True)
                 if FOLD_ALL[0] and r_ != n[2] and not (isinstance(unb(n[2]), tuple) and unb(n[2])[:1] == ("lam",)) and not (isinstance(unb(r_), tuple) and unb(r_)[:1] in (("lit",), ("cmp",), ("neg",))):
                     r_ = n[2]                                  # 全部解く時、値の定義の右辺は数・`!_`・字面の時だけ置く(`t : pr 3 4` は積んだ値で、`t : (3 4)` と読みが違う)
                 out.append(("def", n[1], r_) + tuple(n[3:]))
@@ -18688,11 +18762,26 @@ def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
                 for v_ in sp[3].values(): _d1_refs(v_, b_, True, acc, False)
         _d1_refs(t[2], b_, True, acc, False)
         return acc
-    if k == "cases":
-        _d1_refs(t[1], bound, in_lam, acc, False); return acc
+    if k == "struct" and len(t) > 1 and isinstance(t[1], list):          # 欄の名前は、欄の右辺の同じ名前を隠す(P2)。欄の (名前, 右辺) は節でないので、右辺だけを見る
+        b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        for f_ in t[1]:
+            for c in (f_[1:] if isinstance(f_, tuple) else ()):
+                if isinstance(c, (tuple, list)): _d1_refs(c, b_, in_lam, acc, sure)
+        return acc
+    if k == "cases" and isinstance(t[1], list):                        # 行は (条件, 値)。最初の条件(無ければ値)だけが必ず評価される
+        for j_, r_ in enumerate(t[1]):
+            c_, rest_ = r_[0], list(r_[1:])
+            if isinstance(c_, (tuple, list)): _d1_refs(c_, bound, in_lam, acc, sure and j_ == 0)
+            _d1_refs([y for y in rest_ if isinstance(y, (tuple, list))], bound, in_lam, acc, sure and j_ == 0 and c_ is None)
+        return acc
     if k in ("bin", "cmp") and len(t) > 2:
         if k == "bin" and t[1] in ("|", "&"):                          # 左だけが必ず評価される(右は左で決まる)
-            _d1_refs(t[2], bound, in_lam, acc, sure); _d1_refs(t[3:], bound, in_lam, acc, False); return acc
+            _d1_refs(t[2], bound, in_lam, acc, sure); l_ = t[2]
+            while isinstance(l_, tuple) and l_ and (l_[0] == "block" and len(l_) == 2 or l_[0] == "neg"): l_ = l_[1]
+            litl_ = isinstance(l_, tuple) and l_[:1] == ("lit",) and type(l_[1]) in (int, float)      # 左が数の字面なら、`|` の右は読まれず、`&` の右は必ず読まれる
+            void_ = l_ == ("id", "__")                                                                # 左が書いた `!_` なら逆
+            if not (litl_ and t[1] == "|" or void_ and t[1] == "&"): _d1_refs(list(t[3:]), bound, in_lam, acc, sure and (litl_ or void_))
+            return acc
         if k == "cmp":
             ops_ = t[1] if isinstance(t[1], list) else []
             if ops_: _d1_refs(ops_[0], bound, in_lam, acc, sure); _d1_refs(ops_[1:], bound, in_lam, acc, False)
@@ -18700,12 +18789,149 @@ def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
     for c in t[1:]:
         if isinstance(c, (tuple, list)): _d1_refs(c, bound, in_lam, acc, sure)
     return acc
+def _d1_calls(t):
+    """t を評価する時に、関数の本体が走りうるか。字面・名前・`$名前`・`$[x ? …]` と、それを並べた器だけなら走らない(関数の表 `tb : $f , $g`)"""
+    if isinstance(t, list): return any(_d1_calls(y) for y in t)
+    if not isinstance(t, tuple) or not t: return False
+    if t[0] in ("lit", "id"): return False
+    if t[0] == "block" and len(t) == 2: return _d1_calls(t[1])
+    if t[0] == "addr" and len(t) == 2:
+        y = t[1]
+        while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
+        return not (isinstance(y, tuple) and y[:1] in (("id",), ("lam",)))
+    if t[0] == "prod" and isinstance(t[1], list): return any(_d1_calls(y) for y in t[1])
+    if t[0] == "struct" and isinstance(t[1], list): return any(_d1_calls(f_[1]) for f_ in t[1] if isinstance(f_, tuple) and len(f_) > 1)
+    return True
 def _d1_rename(t, mp, bound=frozenset()):
     if isinstance(t, list): return [_d1_rename(y, mp, bound) for y in t]
     if not isinstance(t, tuple) or not t: return t
     if t[0] == "id" and len(t) == 2 and isinstance(t[1], str): return ("id", mp[t[1]]) if t[1] in mp and t[1] not in bound else t
     if t[0] == "lam": bound = bound | _d1_params(t[1])
+    if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):
+        b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        return ("struct", [(f_[0],) + tuple(_d1_rename(c, mp, b_) if isinstance(c, (tuple, list)) else c for c in f_[1:]) if isinstance(f_, tuple) and f_ else f_ for f_ in t[1]]) + tuple(t[2:])
     return tuple(_d1_rename(c, mp, bound) if isinstance(c, (tuple, list)) else c for c in t)
+def _d1_acts_first(t, late, acts):
+    """行 t を左から順に評価する時、まだ定義の無い名前(late)を引くより前に、メモリ・装置に触れる所があるか"""
+    def walk(x):                                                         # "name"(名前を引いた)・"act"(触れた)・None
+        if isinstance(x, list):
+            for y in x:
+                r = walk(y)
+                if r: return r
+            return None
+        if not isinstance(x, tuple) or not x or x[0] in ("lit", "lam"): return None
+        if x[0] == "id": return "name" if len(x) == 2 and x[1] in late else None
+        if x[0] == "struct" and len(x) > 1 and isinstance(x[1], list): return walk([f_[1] for f_ in x[1] if isinstance(f_, tuple) and len(f_) > 1])
+        r = walk([y for y in x[1:] if isinstance(y, (tuple, list))])     # 並びの項を先に全部読み、当てるのはその後
+        return r or ("act" if acts(x) else None)
+    return walk(t) == "act"
+def d1_imports(nodes, full):
+    """取り込みの行を、処理系の run と同じ順に並べる。取り込んだ名前は、取り込みより上の行からも引ける(P2)ので、先に済ませても観測の変わらない取り込み(quiet_import)は前へ出す。
+    読み・書き・呼びのある値の定義を持つ取り込みは、処理系は自分の行で済ませる。その名前を上の行が引く形は、まだ出さない"""
+    import sign_interp
+    def d_of(n): return n[1] if n[0] == "export" else n
+    def is_lam(d): return d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",)
+    rows = [i for i, n in enumerate(nodes) if n[0] != "importspread" and not is_lam(d_of(n))]
+    late = [i for i, n in enumerate(nodes) if n[0] == "importspread" and rows and i > rows[0]]
+    if not late: return nodes
+    sign_interp.IMPORT_STACK.append(full)
+    try: quiet = {i for i in late if sign_interp.quiet_import(nodes[i])}
+    finally: sign_interp.IMPORT_STACK.pop()
+    body = {}
+    for n in nodes:
+        d = d_of(n)
+        if is_lam(d) and isinstance(d[1], str): body.setdefault(d[1], set()).update(nm for nm, _, _ in _d1_refs(d[2]))
+    own = {d_of(n)[1] for n in nodes if d_of(n)[0] == "def"}
+    for i in late:
+        if i in quiet: continue
+        try: names = {x[1] for x in (y[1] if y[0] == "export" else y for y in expand_imports([nodes[i]], _nested=True)) if x[0] == "def" and isinstance(x[1], str)} - own
+        except (AsmError, SyntaxError): continue                         # 開けない取り込みは、開く段が言う
+        for j in rows:
+            if j > i: break
+            d = d_of(nodes[j]); seen, todo = set(), [nm for nm, _, _ in _d1_refs(d[2] if d[0] == "def" else d)]
+            while todo:
+                x = todo.pop()
+                if x in seen: continue
+                seen.add(x); todo.extend(body.get(x, ()))
+            hit = sorted(seen & names)
+            if hit: raise AsmError(f"取り込んだ名前 `{hit[0]}` を、取り込みの行より上の行で引く形は、まだコンパイルできません(取り込むファイルに、読み・書き・呼びのある値の定義があります。取り込みの行を上へ動かします)")
+    return [nodes[i] for i in late if i in quiet] + [n for i, n in enumerate(nodes) if i not in quiet]
+D1_SAID = set()                                                          # 出した知らせ(取り込むファイルは、名前だけを調べる時にも開くので、同じ知らせを重ねない)
+def d1_first(nodes, path, whole=False):
+    """V9 を、読んだままの木でいちばん先に見る: まだ定義の行が走っていない名前(下の行の名前と、自分の行の名前)を必ず評価する行は `!_`。
+    後の段が、欄ごとの値に分けたり(`s : [a : 1 ⏎ b : w + 1]` の a は 1、にしない)、値の名前に当てた `$` を `!_` の項に置いたり(`v : 1 , $v`。項の `!_` は消えて 1 が残る)、処理系で前もって解いたりするより前に決める。
+    左が数の字面の `5 | k` の右は読まれないので、まだ定義の無い名前がそこにあれば左だけを残す。
+    whole: 取り込むファイル(後に d1_lower が来ない)。`x : x` も `!_` に置き、走らせる時に決まる行はここで断る"""
+    def d_of(n): return n[1] if n[0] == "export" else n
+    first = {}
+    for i, n in enumerate(nodes):
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str): first.setdefault(d[1], i)
+    if not first: return nodes
+    def is_lam(d): return d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",)
+    def rhs_(d): return d[2] if d[0] == "def" and isinstance(d[1], str) else d
+    def low(t, late):                                                    # 読まれない `5 | …` の右を落とす
+        if isinstance(t, list): return [low(y, late) for y in t]
+        if not isinstance(t, tuple) or not t or t[0] in ("lit", "lam"): return t
+        if t[0] == "bin" and len(t) >= 4 and t[1] == "|" and isinstance(t[2], tuple):
+            l_ = t[2]
+            while isinstance(l_, tuple) and l_ and (l_[0] == "block" and len(l_) == 2 or l_[0] == "neg"): l_ = l_[1]
+            if isinstance(l_, tuple) and l_[:1] == ("lit",) and type(l_[1]) in (int, float) and any(nm in late for nm, _, _ in _d1_refs(list(t[3:]))): return t[2]
+        if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list): return ("struct", [(f_[0], low(f_[1], late)) + tuple(f_[2:]) if isinstance(f_, tuple) and len(f_) > 1 else f_ for f_ in t[1]]) + tuple(t[2:])
+        return tuple(low(y, late) if isinstance(y, (tuple, list)) else y for y in t)
+    out, imported, acts = [], None, None
+    for i, n in enumerate(nodes):
+        d = d_of(n)
+        if n[0] == "importspread" or is_lam(d): out.append(n); continue
+        refs = _d1_refs(rhs_(d)); isd = d[0] == "def" and isinstance(d[1], str)
+        late = {nm for nm in {nm_ for nm_, _, _ in refs} | _d1_right_names(rhs_(d)) if first.get(nm, -1) >= i}
+        if late and imported is None:
+            imps = [m for m in nodes if m[0] == "importspread"]; imported = set()
+            if imps:
+                try: imported = {x[1] for x in (y[1] if y[0] == "export" else y for y in expand_imports(imps, _nested=True)) if x[0] == "def" and isinstance(x[1], str)}
+                except (AsmError, SyntaxError): return nodes               # 開けない取り込みは、開く段が言う
+        late -= imported or set()
+        if not late: out.append(n); continue
+        rhs = low(rhs_(d), late)
+        bad = [nm for nm, lam_, sure_ in _d1_refs(rhs) if sure_ and not lam_ and nm in late]
+        if bad and not (isd and not whole and set(bad) == {d[1]} and not _d1_addr_of(rhs, d[1])):      # 自分だけを裸の名前で引く `x : x` は、前からの輪の読み(`!_`)と同じ答えなので、そのまま出す
+            if acts is None:
+                keep = acts_keeper(nodes); acts = lambda x: keep([x], UNIT_NODE_S) is not UNIT_NODE_S
+            if _d1_acts_first(rhs, late, acts): raise AsmError(f"名前 `{bad[0]}` の定義の行より上の行で、メモリか装置に触れた後に `{bad[0]}` を引く形は、まだコンパイルできません(V9: 触れた跡は残り、その行の値は `!_`)")
+            if (not STRICT[0] or DVS_ASM[0]) and (path, i, bad[0]) not in D1_SAID:
+                D1_SAID.add((path, i, bad[0]))
+                print("知らせ: name-later: %s: 名前 `%s` は、%d 行目の行より下で定義します。その行の値は `!_` です(§4 P2・V9)" % (path, bad[0], i + 1) if first[bad[0]] > i else
+                      "知らせ: name-later: %s: `%s` の右辺が、まだ定義の無い `%s` を引いています。`%s` は `!_` です(§4 P2・V9)" % (path, bad[0], bad[0], bad[0]), file=__import__("sys").stderr)
+            rhs = ("id", "__")
+        nd = ("def", d[1], rhs) + tuple(d[3:]) if isd else rhs
+        out.append(("export", nd) + tuple(n[2:]) if n[0] == "export" else nd)
+    if whole:
+        for i in sorted(_v9_order(out)[0]):
+            raise AsmError("%s: `%s` の行が、下で定義する名前に届くかどうかが走らせる時に決まる形は、まだコンパイルできません(V9)" % (path, d_of(out[i])[1] if d_of(out[i])[0] == "def" else i + 1))
+    return out
+def _d1_addr_of(t, nm):
+    """t の中に `$nm` があるか"""
+    if isinstance(t, list): return any(_d1_addr_of(y, nm) for y in t)
+    if not isinstance(t, tuple) or not t: return False
+    if t[0] == "addr" and len(t) == 2:
+        y = t[1]
+        while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
+        if y == ("id", nm): return True
+    return any(_d1_addr_of(y, nm) for y in t[1:] if isinstance(y, (tuple, list)))
+def _d1_right_names(t):
+    """数の字面を左に置いた `|` の右(読まれない所)に書いた名前(_d1_refs は数えない)"""
+    acc = set()
+    def walk(x, r):
+        if isinstance(x, list):
+            for y in x: walk(y, r)
+        elif isinstance(x, tuple) and x:
+            if x[0] == "id" and len(x) == 2 and isinstance(x[1], str):
+                if r: acc.add(x[1])
+            elif x[0] == "struct" and len(x) > 1 and isinstance(x[1], list):
+                for f_ in x[1]: walk(list(f_[1:]) if isinstance(f_, tuple) else [], r)
+            elif x[:2] == ("bin", "|"): walk(x[2], r); walk(list(x[3:]), True)
+            elif x[0] not in ("lit", "lam"): walk([y for y in x[1:] if isinstance(y, (tuple, list))], r)
+    walk(t, False); return acc
 def d1_lower(nodes, path):
     """alpha1 の D1(仕様 P2・V9): トップレベルは上の行から順に走る手続き(処理系の run と同じ)。
     - 同じ名前の2つ目は新しく同じ名前を付ける: 関数の本体から引かれない名前だけ、2つ目からを別の名前に付け替える(右辺の同じ名前は前の定義)。
@@ -18731,7 +18957,7 @@ def d1_lower(nodes, path):
         d = d_of(n)
         for nm_, lam_, _ in _d1_refs(d[2] if d[0] == "def" else d):
             if lam_: in_body.add(nm_)
-        if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",):
+        if d[0] == "def" and isinstance(d[1], str):                      # 値の名前も(`tb : $f` の tb から f が呼ばれる)
             body_refs.setdefault(d[1], set()).update(nm_ for nm_, _, _ in _d1_refs(d[2]))
     for k in sorted(dups):
         if k in in_body: raise AsmError(f"トップレベルで2回定義した名前 `{k}` を関数の本体から引く形は、まだコンパイルできません(alpha1 の D1: 本体は呼ぶ時に新しい定義を引く。処理系で走らせます)")
@@ -18745,6 +18971,7 @@ def d1_lower(nodes, path):
         if not (is_def and isinstance(rhs, tuple) and rhs[:1] == ("lam",)) and n[0] != "importspread":
             bad, late = None, None
             refs_ = _d1_refs(rhs)
+            if not _d1_calls(rhs): refs_ = [r_ for r_ in refs_ if not r_[1]]      # 本体の走らない行(関数の表)は、行に書いた名前だけ
             for nm_, lam_, sure_ in refs_:
                 if nm_ in imported or nm_ not in first: continue
                 prev_ = [j for j in defrows[nm_] if j < i]
@@ -18752,7 +18979,7 @@ def d1_lower(nodes, path):
                     if sure_: bad = bad or nm_
                     else: late = late or nm_
             if bad is None:                                              # 呼ぶ関数の本体を通って、まだ定義の無い名前に届くか(届けば走らせる時に決まる)
-                todo, seen_ = [nm_ for nm_, _, _ in refs_ if nm_ in body_refs], set()
+                todo, seen_ = [nm_ for nm_, _, _ in refs_ if nm_ in body_refs] if _d1_calls(rhs) else [], set()
                 while todo and late is None:
                     f_ = todo.pop()
                     if f_ in seen_: continue
@@ -18975,17 +19202,28 @@ def undef_to_unit(nodes, names):
     coll(nodes)
     names = set(names) - bound - {"__", "_"}
     if not names: return nodes
+    seats = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and any(isinstance(q, tuple) and q[:1] == ("destr",) for q in d[2][1] or [])}
     def walk(x):
         if isinstance(x, list): return [walk(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "id" and len(x) == 2 and x[1] in names: return ("id", "__")
         if x[0] == "bin" and len(x) == 4 and x[1] == "'": return (x[0], x[1], walk(x[2]), x[3])
-        if x[0] == "seq" and isinstance(x[1], list) and any(isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names for y in x[1]):
+        if x[0] == "seq" and isinstance(x[1], list) and any(isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names for y in x[1]) \
+                and not (x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in seats):      # 括りの口(参照の口)に来た `!_` は、空の器として席を取る(R122・R131)。`second nope 1` は 1
             its = [walk(y) for y in x[1] if not (isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names)]     # 空白の並びの `!_` は消える(V3)
             if not its: return ("id", "__")
             if len(its) == 1: return ("block", its[0])
             return ("seq", its) + tuple(x[2:])
+        if x[0] == "prod" and isinstance(x[1], list):          # `,` の辺の `!_` も消える(V4・R61: `nope , 1 2` は `1 2`)。残った辺が 1 つなら `,` は無くなる
+            ws = [walk(y) for y in x[1]]; its = [y for y in ws if unb(y) != ("id", "__")]
+            if len(its) < len(ws):
+                if not its: return ("id", "__")
+                return ("block", its[0]) if len(its) == 1 else ("prod", its) + tuple(x[2:])
+            return ("prod", ws) + tuple(x[2:])
         return map_kids(x, lambda y: walk(y))
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
     return [walk(n) for n in nodes]
 
 def norm_of_seq_call(nodes):
@@ -20182,7 +20420,7 @@ def strict_lower(nodes, comp_only=False):
                     a_ = low(("seq", a_items) + tuple(n[2:]))
                     b_ = low(("seq", b_items) + tuple(n[2:])) if len(b_items) > 1 else low(b_items[0])
                 finally: NU_.discard(key_)
-                return ("cases", [(c_, a_), (None, b_)])
+                return ("cases", [(c_, a_), (None, b_)], "nofall")      # 値の側の答えが `!_` でも、`!_` の側へ落ちない(どちらの呼びかは実引数だけで決まる)
             it0_ = list(n[1])
             if len(it0_) >= 3 and unb(it0_[0])[:1] == ("id",) and unb(it0_[0])[1] in arity and unb(it0_[0])[1] not in dfl_ps and isinstance(arity[unb(it0_[0])[1]], int) \
                     and len(it0_) - 1 > arity[unb(it0_[0])[1]] >= 1 and any(partial_arg_(z_) for z_ in it0_[1:arity[unb(it0_[0])[1]] + 1]) \
@@ -20242,7 +20480,7 @@ def strict_lower(nodes, comp_only=False):
                             a_ = low(("seq", list(items)) + tuple(n[2:]))
                             b_ = low(("seq", items[:i_] + items[i_ + 1:]) + tuple(n[2:]))
                         finally: NU_.discard(repr(x_))
-                        return ("cases", [(x_, a_), (None, b_)])
+                        return ("cases", [(x_, a_), (None, b_)], "nofall")      # 値の側の呼びの答えが `!_`(`f 3 0` の 0 割りなど)でも、実引数を外した呼びへは落ちない
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 and repr(x_) not in NU_:
                         raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
@@ -20412,7 +20650,7 @@ def main_(argv):
     try:
         import sign_interp as _si; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
     except (ImportError, AttributeError): pass
-    path = out = elf = None; WORK_LIMIT[0] = None
+    path = out = elf = None; WORK_LIMIT[0] = None; VIA_SIR[0] = False      # 前の呼びの --via-sir を持ち越さない(1 つの処理の中で、指定を変えて何度も呼ぶ所がある)
     import sign_peep; sign_peep.OFF[0] = False
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
     for a in argv:
@@ -20506,9 +20744,9 @@ def main_(argv):
             ok_, why_ = sign_interp.strict_read(src, path, lenient=True); LOOSE_WHY[0] = "" if ok_ else (why_[0] if why_ else "")
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
-        MIX_SEEN.clear()
+        MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
@@ -20535,7 +20773,7 @@ def main_(argv):
             nodes_ = f_
         if FOLD_ALL[0] or os.environ.get("SIGN_FOLD_ALL") == "1":      # SIGN_FOLD_ALL=1: 確かめ用(どのファイルも始めから全部解く)
             fa0_ = FOLD_ALL[0]; FOLD_ALL[0] = True
-            try: f_ = pure_stack_fold(nodes_)
+            try: f_ = pure_stack_fold(nodes_, True)
             finally: FOLD_ALL[0] = fa0_
             if not f_ and fa0_: raise AsmError("解ける式がありません")
             nodes_ = f_ or nodes_
