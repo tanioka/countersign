@@ -256,6 +256,8 @@ _MG_ONE = [r"sub x12, x\d+, #1", r"cbz x12, (\.L\w+)"] * 2      # 片方が 1 �
 _MG_PAT = {"+": [r"tbz x\d+, #63, (\.L\w+)", r"add x12, x(\d+), x\1", r"cbz x12, (\.L\w+)"], "-": [r"tbnz x\d+, #63, (\.L\w+)", r"cbz x\d+, (\.L\w+)"],
            "*": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE, "*'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE,
            "*c": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"], "*c'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"],
+           "*s": [r"smulh x12, x\d+, x\d+", r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE[:2] + [r"cbz x12, (\.L\w+)"],
+           "*s'": [r"add x12, x12, #1", r"cbnz x12, (\.L\w+)"] + _MG_ONE[:2] + [r"cbz x12, (\.L\w+)"],      # *s: 2 つの項が同じレジスタ(x * x)で、最適化が 2 つ目の引き算を消した形
            "c": []}      # *c: 片方が字面の積。c: 片方が字面の和・差(答えだけを見る。行き先の印は無い)      # *': 最適化が、熱い道の smulh で x12 に残る上の語を使い回した形
 _MG_TAIL = [r"movz x13, #0x8000, lsl #48", r"sub x12, x(\d+), x13", r"cbz x12, \.Ltrap_intmin"]      # 最適化で x9・x10・x11 は別のレジスタに替わりうる(積)
 _MG_TAIL2 = [r"add x12, x(\d+), x\1", r"cbz x12, \.Ltrap_intmin"]                                   # 和・差
