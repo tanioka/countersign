@@ -20406,6 +20406,7 @@ def main_(argv):
         elif a == "--strict": STRICT[0] = True
         elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
+        elif a == "--compare-low": import sign_interp as _si; _si.COMPARE_LOW[0] = True      # 比較演算を空白1つの余積より緩く読む(alpha2、演算子表の段 11)
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
