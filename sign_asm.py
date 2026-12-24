@@ -1361,6 +1361,20 @@ class FnGen:
         return False
     def uflag(self, n):
         return getattr(self.prog, "uint_on", False) and self.prog.dom(n, self.name) == "U" and self.mu(n)
+    def imay(self, n):
+        """V5(alpha1)段階 2: 計算が Int の最小値に着きうる項(和・差・積・ビット演算・シフト・冪・`!!`)。頼まれれば、最小値を
+        値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
+        印をその場で読み切る所だけ(今は根の答え)【実装】"""
+        while n[:1] == ("block",) and len(n) == 2: n = n[1]
+        if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
+        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^"): return False
+        return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
+            and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
+    def ireq(self, n):
+        if self.imay(n): self._freq = True; return True
+        self.__dict__.pop("_freq", None); return False
+    def imin_aw(self):
+        e = self.fent(); return bool(e is not None and e["want"] and e["aware"])
     def ureq(self, n):
         if self.uflag(n): self._freq = True; return True
         self.__dict__.pop("_freq", None); return False
@@ -1373,6 +1387,8 @@ class FnGen:
     def intmin_guard(self, reg="x0"):
         """V5(alpha1): Int の最小値 -2^63 は値だが、この機械語は同じビット列を `!_` の印(niche)に使っている。
         計算が最小値に着いたら、黙って `!_` にせず止める(罠 7。印を別の所へ移すまでの【実装】の限り)"""
+        if self.imin_aw():                              # 段階 2: 受ける所が印を読む。最小値なら印 1(値)
+            self.niche(); self.emit("cmp %s, x13" % reg); self.emit("cset x17, eq", "印: 最小値(niche と同じビット列)なら 1 で値"); return
         self.niche(); self.emit("cmp %s, x13" % reg, "Int の最小値 -2^63(`!_` の印と同じビット列)か")
         self.emit("b.eq .Ltrap_intmin", "Int の最小値はまだ運べない(罠 7)")
         self.prog.trap_used = True; self.prog.intmin_trap = True
@@ -1510,8 +1526,10 @@ class FnGen:
             if self.prog.adom(n[1], self.name) == "A" and self.prog.dom(n[1], self.name) == "I":
                 self.gen(n[1]); self.niche(); self.emit("mov x0, x13", "番地の `!!` は `!_`(R62: 番地のビット反転は域の外)"); return
             if self.prog.dom(n[1], self.name) != "I" or self.prog.adom(n[1], self.name) != "I": raise AsmError("UInt・番地の `!!` はまだ出せません")
+            aw_ = self.faware()
             self.gen(n[1])
             done = self.prog.label() if self.mu(n[1]) else None
+            if aw_ and done: self.emit("mov x17, #0", "印: `!!__` の `!_` は印 0")
             if done: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "!!__ は __")
             self.emit("mvn x0, x0", "ビット反転")
             self.intmin_guard("x0")                         # V5: Int の最大値の反転は最小値で、値(まだ運べないので罠)
@@ -2557,8 +2575,14 @@ class FnGen:
                 self.emit("mov x0, x11")
             if True:                                      # 溢れの道は関数の後ろ(冷たい所)に置き、ふつうの道に飛びを足さない
                 cold = self.__dict__.setdefault("cold", [])
-                cold += ["%s:" % ovf] + min_guard_cold(op, self.prog, _cint_(l), _cint_(r)) + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
+                mv_ = self.prog.label() if aw else None            # 段階 2: 受ける所が印を読むなら、最小値は罠でなく印 1 の値
+                g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r))
+                if mv_: g_ = [x.replace(".Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)", "%s  // 溢れずに Int の最小値に着いた(値)" % mv_).replace("cbz x12, .Ltrap_intmin", "cbz x12, %s" % mv_) for x in g_]
+                cold += ["%s:" % ovf] + g_ + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
                 emit_imm(cold, "x0", NICHE_BITS, "__  溢れは `!_`(V5)"); cold.append("\tb %s" % done)
+                if mv_:
+                    cold += ["%s:" % mv_, "\tmov x17, #1  // 印: 値(x0 は Int の最小値。niche と同じビット列)"]
+                    emit_imm(cold, "x0", NICHE_BITS, "Int の最小値 -2^63"); cold.append("\tb %s" % done)
         if done: self.lines.append("%s:" % done)
 
     # ---- リスト(Int の要素。読むだけ) ----
@@ -12198,7 +12222,9 @@ class Program:
                 g.emit("adrp x0, %s" % lab_); g.emit("add x0, x0, :lo12:%s" % lab_); g.emit("mov x1, #4", "Vector(4 レーン)")
                 continue
             if i < len(exprs) - 1 or tk in ("I", "D"):
-                rq = i == len(exprs) - 1 and tk == "I" and g.ureq(e)
+                rq = i == len(exprs) - 1 and tk == "I" and (g.ureq(e) or g.ireq(e))
+                imr_ = rq and self.dom(e) == "I"             # 段階 2: 根の答えの Int の最小値(印 1)は値
+                if imr_: self.root_imin = True
                 g.gen(e)
                 if cut_:
                     g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
@@ -12207,8 +12233,12 @@ class Program:
                 if i == len(exprs) - 1 and tk == "I" and (self.dom(e) == "U" or (self.uint_on and self._dom(e, None) == "R")) and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
                 elif rq:
-                    sk_ = self.label(); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_); g.emit("cbz x17, %s" % sk_, "印 0 なら `!_`")
-                    g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)"); g.lines.append("%s:" % sk_)
+                    sk_ = self.label()
+                    if imr_: g.emit("mov x2, #0", "根の答えの印(下で 0x56 なら Int の最小値)")
+                    g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_); g.emit("cbz x17, %s" % sk_, "印 0 なら `!_`")
+                    if imr_: g.emit("mov x2, #0x56", "根の答えは Int の最小値(値。x0 は niche と同じビット列。--target=bare の試験の約束)")
+                    else: g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)")
+                    g.lines.append("%s:" % sk_)
                 continue
             top = tk
             if tk in ("L", "G") and mb is not None:
@@ -12305,7 +12335,7 @@ class Program:
         if target == "linux":
             pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
             # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
-            out += linux_start(pr_, pr_ and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), None)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
+            out += linux_start(pr_, pr_ and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False))      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
             out += ["\t.section .rodata"]
             for (is_str, vals), label in sorted(self.rodata.items(), key=lambda kv: kv[0][0] is not True):   # 文字列(バイト)を先に、そのあと 8 バイト境界のリストと記述子の表
@@ -12443,7 +12473,7 @@ def struct_printer(shape):
     return out
 
 
-def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, fn_text=None):
+def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, fn_text=None, imin=False):
     """単体の Linux 実行ファイル用の足場(この実装だけの選択)。結果を 10 進で 1 行出して exit(0) する。"""
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
@@ -12758,6 +12788,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             *(["\tmovz x13, #0x8000, lsl #48  // __",
                "\tcmp x0, x13",
                "\tb.ne 3f",
+               *(["\tcmp x2, #0x56  // 根の答えの印: Int の最小値(値)", "\tb.eq 3f"] if imin else []),
                "\tsub sp, sp, #16",
                "\tmov w10, #95  // '_'",
                "\tstrb w10, [sp]",
@@ -12778,7 +12809,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tstrb w10, [x9]  // 改行",
             "\tmov x11, x0",
             "\tcmp x0, #0",
-            "\tcneg x0, x0, lt  // 絶対値(INT64_MIN は値でないので溢れない)",
+            "\tcneg x0, x0, lt  // 絶対値(Int の最小値は同じビット列のままで、下の符号なしの割り算で正しく読める)",
             "\tmov x12, #10",
             "1:",
             "\tudiv x13, x0, x12",
