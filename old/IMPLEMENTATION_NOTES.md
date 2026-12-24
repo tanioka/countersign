@@ -4623,3 +4623,4 @@ alpha2 が alpha1 に足したものは 2 つだけ(`alpha2/README.md`): ① 空
 
 ### 実行時の鍵 `[k~ : v]`(R144。2026-12-24)
 `rt_key_field`(`ev` と `ev_tail` の `cases` の頭)。strict の読みで `[k~ : v]` は `("cases", [(("post","~",("id",k)), v)], "bracket")` に読まれ、これまでは枝(`k~` が単位でなければ v)と同じに選んでいた。欄が 1 つの 1 行の括りで左が後置 `~` の名前なら、k が運ぶ文字列を鍵にした構造体を返す。k が文字列でない(空文字列も)なら `!_` と warning `field-key-not-string`(仮の名。OPEN_QUESTIONS Q10)。`test_rt_key.py`。alpha1 の 17,900 件は変わらず。コンパイラは未対応。
+(2026-12-24 続き)コンパイラ側: `rtkey_refuse` が `[k~ : v]` を断る(出すと枝の読みで解釈器と答えが違うため)。`test_rt_key.py` に 6 件。
