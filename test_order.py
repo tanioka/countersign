@@ -25,6 +25,8 @@ CASES = [                       # (源, 答え[, 断ってよいか])
     ("f : x ? [x (x | w)]\nv : f 1\nw : 3\nv", "[1, 1]", NO), ("f : [x ~xs] ? x | w\nv : f [1 2]\nw : 3\nv", "1"),
     ("f : x ?\n\tx > 0 : 1\n\th x\n\nv : f 1\nh : y ? y + 1\nv", "1", NO), ("f : x ?\n\tx > w : 7\n\tx + 1\n\nv : f 3\nw : 2\nv", "__", NO),
     ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1\nw : 3\nv", "__", NO), ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1 2\nw : 3\nv", "3", NO),
+    ("inc : x ? x + 1\nv : inc | w\nw : 3\nv", "__"), ("inc : x ? x + 1\nv : inc | dbl\ndbl : x ? x * 2\nv 5", "5"),      # `|` の左が丸ごとの関数なら、右は必ず読む(V7)
+    ("p : v + 1\nv : 3\nw : [\n\tz : 5\n\tp : 1\n]\n(w) ' p", "1"),                       # 鍵の p は欄の名前(R26)で、`!_` になった定義 p ではない
     # 関数の表は、置くだけなら本体を走らせない。表から呼べば、同じ
     ("f : x ? x + w\ntb : $f , $f\nw : 3\n@(tb ' 0) 1", "4"), ("v : $[x ? x + w]\nw : 3\n@v 1", "4"), ("f : x ? x + w\nv : $f\nu : @v 1\nw : 3\nu", "__", NO), ("f : x ? x + w\nv : f\nu : v 1\nw : 3\nu", "__", NO),
     # 速い道の計画は、定義の行が走った後に作り直す(前の行で `!_` でも、後の行では値)

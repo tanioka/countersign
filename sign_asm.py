@@ -16770,7 +16770,7 @@ LOOP_FNS = ("tick", "init", "on_timer")                # こまの輪(add_consol
 def _v9_order(nodes):
     """V9 の順を、行を走らせずに見る。戻り値は (まだ走っていない定義の名前に届きうる行の番号の集まり, 関数の名前 → その本体で前もって解いてはいけない名前の集まり, 名前 → 定義の行の番号)。
     関数の本体は呼ぶ時に評価するので、いちばん早く呼ばれうる行より下で定義する名前の値は、本体の中でもまだ決まっていない"""
-    pos, body, rows_, lams = {}, {}, [], set()
+    pos, body, rows_, lams = {}, {}, [], set(); _d1_fns(nodes)
     for i, n in enumerate(nodes):
         d = n[1] if isinstance(n, tuple) and n[:1] == ("export",) else n
         isd = isinstance(d, tuple) and d[:1] == ("def",) and isinstance(d[1], str); lam = isd and isinstance(d[2], tuple) and d[2][:1] == ("lam",)
@@ -18334,7 +18334,8 @@ def fn_addr_values(nodes):
             if c_ in (0, -1): return walk(x[2], hid)
             if c_ is not None: return U
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return AB
-        r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",): r = (x[0], x[1], walk(x[2], hid), x[3])      # 裸の名前の鍵は欄の名前(R26)。同じ名前の定義が `!_` でも、鍵は置き換えない
+        else: r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
         if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (r[2] == AB or r[3] == AB): return AB      # 運ぶ
         if r[0] == "cmp" and any(y == AB for y in r[1]): return AB
         if r[0] == "block" and len(r) == 2 and r[1] == AB: return AB
@@ -18743,6 +18744,14 @@ def _d1_params(ps):
         if isinstance(sp, tuple) and sp[:1] == ("name",): out.add(sp[1])
         elif isinstance(sp, tuple) and sp[:1] == ("destr",): w(sp[1]); w(sp[2]); w(sp[3] if len(sp) > 3 else None); w(sp[4] if len(sp) > 4 else None)
     return out
+_D1_FNS = [frozenset()]                                                  # いま見ている木で、関数として定義した名前(`|`・`&` の左に置けば、右は必ず読まれる。V7)
+def _d1_fns(nodes):
+    """定義が関数だけの名前の集まりを _D1_FNS に置く"""
+    fn, other = set(), set()
+    for n in nodes:
+        d = n[1] if isinstance(n, tuple) and n[:1] == ("export",) else n
+        if isinstance(d, tuple) and d[:1] == ("def",) and isinstance(d[1], str): (fn if isinstance(d[2], tuple) and d[2][:1] == ("lam",) else other).add(d[1])
+    _D1_FNS[0] = frozenset(fn - other)
 def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
     """t の中の名前の参照(名前, ラムダの本体の中か, 必ず評価されるか)を集める"""
     if acc is None: acc = []
@@ -18780,7 +18789,8 @@ def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
             while isinstance(l_, tuple) and l_ and (l_[0] == "block" and len(l_) == 2 or l_[0] == "neg"): l_ = l_[1]
             litl_ = isinstance(l_, tuple) and l_[:1] == ("lit",) and type(l_[1]) in (int, float)      # 左が数の字面なら、`|` の右は読まれず、`&` の右は必ず読まれる
             void_ = l_ == ("id", "__")                                                                # 左が書いた `!_` なら逆
-            if not (litl_ and t[1] == "|" or void_ and t[1] == "&"): _d1_refs(list(t[3:]), bound, in_lam, acc, sure and (litl_ or void_))
+            fn_ = isinstance(l_, tuple) and l_[:1] == ("id",) and l_[1] in _D1_FNS[0] and l_[1] not in bound      # 左が丸ごとの関数(`inc | w`)なら、どちらの右も読まれる
+            if not (litl_ and t[1] == "|" or void_ and t[1] == "&"): _d1_refs(list(t[3:]), bound, in_lam, acc, sure and (litl_ or void_ or fn_))
             return acc
         if k == "cmp":
             ops_ = t[1] if isinstance(t[1], list) else []
@@ -18868,6 +18878,7 @@ def d1_first(nodes, path, whole=False):
         d = d_of(n)
         if d[0] == "def" and isinstance(d[1], str): first.setdefault(d[1], i)
     if not first: return nodes
+    _d1_fns(nodes)
     def is_lam(d): return d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",)
     def rhs_(d): return d[2] if d[0] == "def" and isinstance(d[1], str) else d
     def low(t, late):                                                    # 読まれない `5 | …` の右を落とす
@@ -18945,6 +18956,7 @@ def d1_lower(nodes, path):
         d = d_of(n)
         if d[0] == "def" and isinstance(d[1], str): defrows.setdefault(d[1], []).append(i)
     if not defrows: return nodes
+    _d1_fns(nodes)
     imps = [n for n in rows if n[0] == "importspread"]
     imported = set()
     if imps:
