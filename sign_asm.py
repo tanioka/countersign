@@ -18790,6 +18790,19 @@ def _pl_val_rhs(r):
     if r[0] in ("seq", "prod") and isinstance(r[1], list): return bool(r[1]) and all(_pl_val_rhs(x) for x in r[1])
     if r[0] in ("struct", "fieldblock", "rows"): return True
     return False
+def rtkey_refuse(nodes):
+    """R144: 括りの欄の左に後置 `~` の名前を書いた `[k~ : v]`(k が運ぶ文字列を鍵にする欄)は、インタープリタが構造体を組む。
+    コンパイラはまだ出せない(枝の読みで出すと、インタープリタと答えが違う)ので断る"""
+    def walk(x):
+        if isinstance(x, tuple):
+            if (len(x) > 2 and x[0] == "cases" and x[2] == "bracket" and isinstance(x[1], list) and len(x[1]) == 1
+                    and isinstance(x[1][0], tuple) and isinstance(x[1][0][0], tuple) and x[1][0][0][:2] == ("post", "~")
+                    and isinstance(x[1][0][0][2], tuple) and x[1][0][0][2][:1] == ("id",)):
+                raise AsmError("実行時の鍵 `[%s~ : …]`(R144: k が運ぶ文字列を鍵にする欄)は、まだコンパイルできません。処理系で走らせます" % x[1][0][0][2][1])
+            for y in x: walk(y)
+        elif isinstance(x, list):
+            for y in x: walk(y)
+    walk(nodes)
 def place_refuse(nodes):
     """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
     コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
@@ -20496,6 +20509,7 @@ def main_(argv):
         MIX_SEEN.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
