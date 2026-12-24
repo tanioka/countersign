@@ -13025,6 +13025,7 @@ _CUT_MSG = "information resource-work: a recursion that grows its returned conta
 _DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this line is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
 INTMIN_MSG = b"sign: stopped: a result is the Int minimum -9223372036854775808, which the compiled code cannot carry yet (value_spec V5; the interpreter gives the value)\n"
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
+_SEGV_DEV_MSG = b"sign: stopped by a memory fault at a fixed address below 0x10000000 (memory or a device such as std's UART); on real Linux, build with --real-dev\n"
 
 
 def generate(nodes, target="bare", *a, **k):
@@ -13051,11 +13052,15 @@ def generate(nodes, target="bare", *a, **k):
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
             "\tmov x0, x10", "\tmov x1, #0", "\tmov x8, #132  // sigaltstack", "\tsvc #0",
             "\tadrp x10, _sign_sa", "\tadd x10, x10, :lo12:_sign_sa", "\tadr x9, _sign_segv",
-            "\tstr x9, [x10]", "\tmovz x11, #0x0800, lsl #16  // SA_ONSTACK", "\tstr x11, [x10, #8]", "\tstr xzr, [x10, #16]",
+            "\tstr x9, [x10]", "\tmovz x11, #0x0800, lsl #16  // SA_ONSTACK", "\torr x11, x11, #4  // SA_SIGINFO(x1 = siginfo: 落ちた番地を見る)", "\tstr x11, [x10, #8]", "\tstr xzr, [x10, #16]",
             "\tmov x0, #11", "\tmov x1, x10", "\tmov x2, #0", "\tmov x3, #8", "\tmov x8, #134  // rt_sigaction", "\tsvc #0", "\tret",
-            "_sign_segv:", "\tmov x0, #2", "\tadrp x1, _sign_segv_msg", "\tadd x1, x1, :lo12:_sign_segv_msg", "\tmov x2, #%d" % n, "\tmov x8, #64  // write", "\tsvc #0",
+            "_sign_segv:", "\tldr x9, [x1, #16]  // si_addr(番地を名指しした読み書き: 0x1000 〜 0x10000000 は --real-dev が写す所)", "\tcmp x9, #0x1000", "\tb.lo 1f",
+            "\tmov x10, #0x10000000", "\tcmp x9, x10", "\tb.hs 1f",
+            "\tmov x0, #2", "\tadrp x1, _sign_segv_dmsg", "\tadd x1, x1, :lo12:_sign_segv_dmsg", "\tmov x2, #%d" % len(_SEGV_DEV_MSG), "\tmov x8, #64  // write", "\tsvc #0", "\tb 2f",
+            "1:", "\tmov x0, #2", "\tadrp x1, _sign_segv_msg", "\tadd x1, x1, :lo12:_sign_segv_msg", "\tmov x2, #%d" % n, "\tmov x8, #64  // write", "\tsvc #0", "2:",
             "\tmov x0, #1", "\tmov x8, #94  // exit_group", "\tsvc #0", "",
-            "\t.section .rodata", "_sign_segv_msg:", "\t.byte " + ", ".join(str(b) for b in _SEGV_MSG), "\t.text", "",
+            "\t.section .rodata", "_sign_segv_msg:", "\t.byte " + ", ".join(str(b) for b in _SEGV_MSG),
+            "_sign_segv_dmsg:  // 名指しした番地(普通のメモリ・装置)で落ちた: 実機の Linux では --real-dev が要る", "\t.byte " + ", ".join(str(b) for b in _SEGV_DEV_MSG), "\t.text", "",
             "\t.section .bss", "\t.balign 16", "_sign_altstk:", "\t.skip 16384", "_sign_ss:", "\t.skip 24", "_sign_sa:", "\t.skip 32", ""]
     if deep:
         m = len(_DEEP_MSG)
@@ -20726,10 +20731,12 @@ def main_(argv):
             s, o = os.path.join(d, "a.s"), os.path.join(d, "a.o")
             open(s, "w", encoding="utf-8").write(text)
             try:
-                r = subprocess.run(["clang", "--target=aarch64-linux-gnu", "-c", s, "-o", o], capture_output=True, text=True)
-                if r.returncode == 0: r = subprocess.run(["ld.lld", "-static", "-e", "_start"] + (["--image-base=0x10000000"] if real_dev else []) + [o, "-o", elf], capture_output=True, text=True)
+                import shutil as _sh                    # Windows: PATH の道具が .exe でない入口(.cmd・.bat の包み)でも見つけるため、PATHEXT を見て全体の道のりにする
+                cl_, ld_ = _sh.which("clang") or "clang", _sh.which("ld.lld") or "ld.lld"
+                r = subprocess.run([cl_, "--target=aarch64-linux-gnu", "-c", s, "-o", o], capture_output=True, text=True)
+                if r.returncode == 0: r = subprocess.run([ld_, "-static", "-e", "_start"] + (["--image-base=0x10000000"] if real_dev else []) + [o, "-o", elf], capture_output=True, text=True)
             except OSError as e:
-                print("エラー: 組み立て・リンクの道具(clang・ld.lld)が使えません(%s)" % e, file=sys.stderr); return 1
+                print("エラー: 組み立て・リンクの道具(clang・ld.lld)が使えません(%s。見つけた所: clang=%s、ld.lld=%s)" % (e, _sh.which("clang"), _sh.which("ld.lld")), file=sys.stderr); return 1
             if r.returncode != 0:
                 print("エラー: 組み立て・リンクに失敗しました:\n%s" % (r.stderr or r.stdout).strip(), file=sys.stderr); return 1
         print("書きました: %s(AArch64 の静的な ELF)" % elf, file=sys.stderr)
