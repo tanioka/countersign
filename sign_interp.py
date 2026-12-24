@@ -2992,6 +2992,7 @@ def run_fixed_(g):
         if STRICT_GATES and isinstance(r, Closure) and r.ru:
             if g.dop: strict_gate("G20: `$` で開いた関数を呼んだ形で、本体に値の上に積まれて余る関数があります。1つの関数と言い切れません(R59)。関数を値として並べる・渡すなら `$inc` のように `$` を付けて表明します(ほかは `$[…]`)", g.body)
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
+        if STRICT_GATES and type(r) is Closure and r.pd and not g.native: r = fill_pd(r)      # R107: 本体の根は評価する所。既定値の口だけが開いた適用(`h : x ? 1 & (f x)`)は既定値で埋める
         if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
         if STRICT_GATES and not g.native and r is ID and root_id_unit(g.body if not (isinstance(g.body, tuple) and g.body[:1] == ("cases",)) else ("seq", [])):
@@ -3088,7 +3089,7 @@ def ev_tail(n, env):
             _it = empty_streams_to_marks(items, env)                  # R84: 空の流れは書いた `_` と同じ印(本体の根でも)
             if _it != list(items): return ev(("seq", _it), env)
         if seq_special(n): return ev(n, env)
-        vals = [ev_head(m, env) if i == 0 else ev(m, env) for i, m in enumerate(items)]
+        vals = [ev_head(m, env) for m in items]                            # 項は評価する所でないので、既定値の口だけが開いた適用は関数のまま(R107。根の並びの _ev_seq と同じ。`h : x ? g (f x)` も `g (f 5)` も `!_`)
         return seq_tail(n, items, env, vals)
     return ev(n, env)
 
@@ -3458,9 +3459,16 @@ def finalize(v):                               # 可変長・デフォルト引�
 NOFILL = [False]                                 # R107: いま畳んでいる並びが、評価する所の外か(外なら既定値を埋めない)
 KEEP = [None]                                    # R107: この節の値は、既定値の部分適用のまま運ぶ(並びの頭・値の定義の右辺)
 def fill_pd(v):
-    g = _cp(v, pd=False)
     _nf = NOFILL[0]; NOFILL[0] = False
-    try: return UNIT if g.dead else run_fixed(g)
+    try:
+        if v.__dict__.get("pipe"):                   # 合成: 最初の段を既定値で埋めて、答えを次の段へ流す
+            p_ = Pipe(v); p_.stages, p_.cur = [_cp(v.pipe[0], pd=False)] + list(v.pipe[1:]), 0
+            for a in v.args:                         # 合成にしてから受けた値
+                out = p_.feed(a)
+                if out is not None: return out[1]
+            return p_.close()
+        g = _cp(v, pd=False)
+        return UNIT if g.dead else run_fixed(g)
     finally: NOFILL[0] = _nf
 
 def run_with(f, args):
@@ -3831,7 +3839,9 @@ class Pipe:
         while True:
             s = finalize(self.stages[self.cur])
             if isinstance(s, Closure):
-                for g in self.stages[self.cur + 1:]: s = compose(s, g)
+                rest = self.stages[self.cur + 1:]; first = s
+                for g in rest: s = compose(s, g)
+                if rest and first.pd: s.pd = True; s.pipe = [first] + rest      # R107: 既定値の口だけが開いた適用で始まる合成(`gd 1 (f 5)`)も、評価する所で既定値で埋める(fill_pd)
                 return s
             self.cur += 1
             if self.cur == len(self.stages): return s
