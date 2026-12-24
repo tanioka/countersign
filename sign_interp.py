@@ -8739,7 +8739,12 @@ def _cli():                                       # コマンド行の入口(`py
         sys.argv.remove("--asm")
         sign_asm = _tool("sign_asm")
         _tool("sign_interp").LAYER_CLI[0] = LAYER_CLI[0]         # `python sign_interp.py` で走ると、組み立てが読む sign_interp は別の写し
-        sys.exit(sign_asm.main(sys.argv[1:]))
+        rc_ = [1]
+        def _asm_main():
+            try: rc_[0] = sign_asm.main(sys.argv[1:])
+            except SystemExit as e_: rc_[0] = e_.code if isinstance(e_.code, int) else (0 if e_.code is None else 1)
+        run_with_big_stack(_asm_main)                   # 組み立ても深い式を再帰で読む。Windows の既定のスタック(1 MiB)と上限では足りないことがある
+        sys.exit(rc_[0])
     if "--emit-st" in sys.argv:                         # `#` の公開定義のうちデータだけを `.st` に書き出す【拡張】(sign_st.py。関数の署名はまだ)
         sys.argv.remove("--emit-st")
         sign_st = _tool("sign_st")
