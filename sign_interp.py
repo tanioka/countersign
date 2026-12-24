@@ -3037,6 +3037,8 @@ def ev_tail(n, env):
         if NOREG[0]: NOREG[0] = False                       # 括りを通った中の並びは評価する所に数えない(R110、括りの中は G7)
         else: eval_place(n)
     if k == "cases":
+        r_ = rt_key_field(n, env)
+        if r_ is not None: return r_
         rows_ = n[1]
         for i_, (cond, expr) in enumerate(rows_):
             if STRICT_GATES:
@@ -4448,6 +4450,18 @@ def unary_ovf(r, op, v):
     if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(r) is int and (r > INT_MAX or r < INT_MIN):
         ovf_note(f"Int(64 bit)の溢れなので `!_` です: {op}{v} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
     return r
+def rt_key_field(n, env):
+    """R144: 括りの欄の左に後置 `~` の名前を書いた `[k~ : v]` は、k が運ぶ文字列を鍵にする欄(実行時の鍵)。鍵は文字列だけで、
+    文字列でない物が来れば値は `!_` と warning(U〔答え〕。知らせの名と段と行は仕様が実装の時に決めるとしている: ここでは `field-key-not-string`)。
+    該当しない形は None"""
+    rows_ = n[1]
+    if not (STRICT_GATES and len(rows_) == 1 and len(n) > 2 and n[2] == "bracket"): return None
+    c_, v_ = rows_[0]
+    if not (c_ is not None and c_[0] == "post" and c_[1] == "~" and c_[2][0] == "id"): return None
+    kv_ = ev(c_[2], env)
+    if isinstance(kv_, str) and kv_: return Struct({str(kv_): ev(v_, env)})
+    warn("field-key-not-string", f"欄の鍵 `{c_[2][1]}~` が運ぶ物が文字列でないので、値は `!_` です(実行時の鍵は文字列だけ。R144)")
+    return UNIT
 def arith_checked(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
@@ -6574,7 +6588,10 @@ def _ev(n, env):
             try: lam_leftover(n, env); unit_defaults_gate(n, env); lam_static(n, env)
             finally: STATIC_PEEK[0] -= 1
         return Closure(params=n[1], body=n[2], env=env, acc=ACC.get(id(n)))
-    if k == "cases": return cases(n[1], env, len(n) > 2)
+    if k == "cases":
+        r_ = rt_key_field(n, env)
+        if r_ is not None: return r_
+        return cases(n[1], env, len(n) > 2)
     if k == "rows":                                                # --strict: 行に割った括りの List(R133・list_model)
         if len(n[1]) >= 2 and all(type(m_) is tuple and len(m_) == 2 and m_[0] == "id" for m_ in n[1]) and len({m_[1] for m_ in n[1]}) == len(n[1]) \
                 and all(param_scope(env, m_[1]) for m_ in n[1]):      # #302 の 3・function_guide.md「フィールド名の省略記法」: 2行以上の括りの、仮引数の名前だけの行は `x : x` の略(構造体)
