@@ -1,0 +1,5 @@
+# 実機(Linux)へ送る物と、バイトで比べる基準は、Windows で取り出しても行の終わりを LF のままにする
+# (git の core.autocrlf が CRLF に替えると、run.sh が sh で動かず、基準の比べも合わなくなる)
+tools/pi-kit/** -text
+*.sh text eol=lf
+tests/baseline/** -text
