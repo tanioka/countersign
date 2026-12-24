@@ -4397,8 +4397,8 @@ def _arith_core(op, a, b):
             return r if a >= 0 else -r
         return a % b
     if op == "^":
-        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and type(b) is int and b > 0 and abs(a) > 1 and (a.bit_length() - 1) * b >= 63:
-            ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} ^ {b} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT      # 計算せずに分かる溢れ(|a|^b ≥ 2^63)
+        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and type(b) is int and b > 0 and abs(a) > 1 and (abs(a).bit_length() - 1) * b > 63:
+            ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} ^ {b} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT      # 計算せずに分かる溢れ(|a|^b > 2^63。ちょうど 2^63 は (-2)^63 などが最小値で値なので、計算して値域で見る)
         if isinstance(a, int) and isinstance(b, int) and b > 0 and abs(a) > 1 and b * a.bit_length() > BIT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {BIT_LIMIT:,} ビット)")
         if isinstance(a, float) or isinstance(b, float): return f_pow(float(a), float(b))      # Float は IEEE 754: 桁あふれ ±∞・0.0 の負の冪 +∞・負の数の小数冪 NaN
         if STRICT_GATES and isinstance(a, int) and isinstance(b, int) and b < 0:      # V5・V11: 負の指数の冪は当たる演算が無く _

@@ -123,11 +123,11 @@ k122: strict=-9223372036854775807 default=-9223372036854775807 sasm=-92233720368
 k123: strict=9223372036854775806 default=9223372036854775806 sasm=9223372036854775806
 k124: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
 k125: strict=!_           default=!_           sasm=!_            
-k126: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
+k126: strict=-9223372036854775808 default=-9223372036854775808 sasm=-9223372036854775808
 k127: strict=!_           default=!_           sasm=!_            
 k128: strict=!_           default=!_           sasm=!_            
 k129: strict=9223372030926249001 default=9223372030926249001 sasm=9223372030926249001
-k130: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
+k130: strict=-9223372036854775808 default=-9223372036854775808 sasm=-9223372036854775808
 k131: strict=121932631112635269 default=121932631112635269 sasm=121932631112635269
 k132: strict=!_           default=!_           sasm=!_            
 k133: strict=!_           default=!_           sasm=!_            
@@ -523,8 +523,8 @@ k523: strict=ERR 解釈できないトークン: ')' default=ERR 解釈できな
 k524: strict=!_           default=!_           sasm=!_            
 k525: strict=!_           default=!_           sasm=!_            
 k526: strict=!_           default=!_           sasm=!_            
-k527: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
-k528: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
+k527: strict=-9223372036854775808 default=-9223372036854775808 sasm=-9223372036854775808
+k528: strict=-9223372036854775808 default=-9223372036854775808 sasm=-9223372036854775808
 k529: strict=303600       default=303600       sasm=303600        
 k530: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
 k531: strict=-9223372036854775808 default=-9223372036854775808 sasm=ASMERR t.sn: 読めません(SignError): 字面 -9223372036854775808(Int の最小値)は、コ  (最小値の字面: 出す側はまだ断る)

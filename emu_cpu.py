@@ -211,6 +211,7 @@ class Cpu:
                 if self.cond(args[3]): self.addflags(self.reg(args[0]), self.val(args[1]), True)
                 else: f = int(args[2][1:], 0); self.nzcv = [(f >> 3) & 1, (f >> 2) & 1, (f >> 1) & 1, f & 1]
             elif op == "csel": self.setreg(args[0], self.reg(args[1]) if self.cond(args[3]) else self.reg(args[2]))
+            elif op == "cset": self.setreg(args[0], 1 if self.cond(args[1]) else 0)
             elif op == "cbz":
                 if not self.reg(args[0]): pc = self.target(args[1], pc)
             elif op == "cbnz":

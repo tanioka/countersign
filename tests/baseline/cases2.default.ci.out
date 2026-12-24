@@ -14,5 +14,5 @@ d13: strict=!_           default=!_           sasm=!_
 d14: strict=5            default=5            sasm=5             
 d15: strict=8            default=8            sasm=8             
 d16: strict=2            default=2            sasm=2             
-d17: strict=-9223372036854775808 default=-9223372036854775808 sasm=MINTRAP         (最小値: 出す側は止まる)
+d17: strict=-9223372036854775808 default=-9223372036854775808 sasm=-9223372036854775808
 d18: strict=!_           default=!_           sasm=!_            

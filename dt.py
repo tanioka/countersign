@@ -107,7 +107,8 @@ def asm(src, strict):
     if mk and mk.group(1) == "C" and x == 0: return "!_"      # 文字の答えの 0 は `!_`(文字の `!_` は 0 で持つ約束。文字コード 0 は出さない)
     if mk and mk.group(1) == "T": return "!_" if mx1 and int(mx1.group(1)) == 0 else "SNEST %d" % int(mx1.group(1) if mx1 else 0)      # 文字列の入れ子: 要素は deepchk が1つずつ引いて比べる
     if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
-    if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
+    if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)
+    if x == -(1 << 63) and int(m.group(3)) == 0x56: return str(-(1 << 63))     # 根の答えの Int の最小値(値。V5 の段階 2)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
 def minflag(src, iv, sa):
     """V5(alpha1)の段階 1 で分かっている違い: 機械語は Int の最小値を `!_` の印と同じビット列で持つので、計算が最小値に着くと止まり(罠 7)、
