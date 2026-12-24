@@ -1,0 +1,165 @@
+"""並びの中の呼びの当て方(どの項がどの口に入るか。value_spec V2・V3、R27・R64・R76・R83・R122・R125・R143)。コンパイラ(--strict)の値を、処理系の値と比べる。
+- 例: 仕様から手で出した答えと、解釈器・コンパイラの答え
+- 表: 関数の形 × 実引数の種類(数・メモリ・字面の `!_`・実行時の `!_`・器・長さの見えない器・関数・部分適用・関数の余る並び …) × 置く場所
+- 乱数: 並び・積・比べ・論理・添字・既定値を混ぜた式
+違う値は 1 件も許さない。断り・罠は数えて、上限を超えたら失敗にする(出せていた形が出せなくなったら気づく)。
+表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)あるので、種を決めて抜き出す。
+使い方: python3 test_slots.py [例|表|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、表の全部は `表 全部`"""
+import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
+os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
+import emu_cpu, sign_asm as A, sign_interp as S
+M = "0x10000 # 6\n"; a, no = "(@0x10000)", "((@0x10000) > 9)"      # a は 6、no は実行時の `!_`
+TW = "tw : x ? x (x + 1)\n"; V1 = "f : x ? x * 10\n"; V2 = "f : a b ? a * 10 + b\n"; BA = "f : [a] [b] ? a\n"; BB = "f : [a] [b] ? b\n"; INC = "inc : x ? x + 1\n"; SB = "sb : a b ? a - b\n"
+def F(ps, body, n="f"): return n + " :\n" + "".join("\t\t%s\n" % p for p in ps) + "\t? " + body + "\n\n"
+CASES = [      # (源, 答え)
+    # 値の並びの中の並びは 1 本に積む(V2)
+    ("vv : 4\nvv (7 9)", "[4, 7, 9]"), ("vv : 4\n||vv (7 9)||", "3"),
+    # 括りの口に来た `!_` は席を取り(R122)、値の口に来た `!_` は消えて後ろの項が入る(V3・R83)
+    (M + BB + f"f {no} 5", "5"), (M + BA + f"(f {no} 5) | 7", "7"), (M + "f : [a] [b] ? (a | 1) + b\nf " + no + " 5", "6"), (M + V2 + f"f {no} 3 4", "34"), (M + V2 + f"1 (f {no} 3) 4", "[1, 34]"),
+    (M + V1 + f"1 (f {no}) 2", "[1, 20]"), (M + V1 + f"1 (f ({a} > 3)) 2", "[1, 60, 2]"), (M + V2 + INC + f"1 (inc {no}) 2", "[1, 3]"), (M + V1 + INC + f"inc (f {no}) 3", "40"),
+    # `[~xs]` は 0 個も受ける。括りに名前があれば、空は本体を読まない(R64)
+    (M + "f : [~xs] ? ||xs||\nf " + no, "0"), (M + "f : a [~xs] ? a + ||xs||\n1 - (f " + a + " (3 < 2))", "-5"), (M + "f : a [~xs] ? a + ||xs||\n(f " + a + " " + no + ") + 1", "7"), (M + "f : [a ~r] ? 5\n(f " + no + ") | 8", "8"),
+    # 器は前から口に入り、余りは答えの後ろに積む
+    ("d : x ? x * 2\nd (3 & (2 , 7))", "[4, 7]"), (M + V2 + f"0 (f ({a} , 4) 8 9)", "[0, 64, 8, 9]"), (M + "add : a b ? a + b\nu : x ? x add (" + a + " , 5) 2\nu 5", "[5, 11, 2]"),
+    # 長さの見えない器(関数の答え・`(@p) 9`)が決まった口 2 つ以上に届けば、後ろの項ごと `!_`(R143)。括って閉じていれば、その項だけ
+    (TW + V2 + "f (tw 3)", "__"), (TW + V2 + "1 (f (tw 3) 4) 2", "[1, 2]"), ("h : a b c ? a\nsub : a b ? a - b\nsub (h (2 , 1 , 1) 7 6) 1", "__"),
+    # `,` の辺の `!_` は消える(V4)。後ろの項を隣の辺の口に入れない
+    (M + V1 + f"(f {no}) , 1 , 2", "[1, 2]"), (M + "f : a b c ? a * 100 + b * 10 + c\nvs : 1 2 3\n(f vs) , 1", "[123, 1]"),
+    # 関数の長さは `!_`(R27)、演算子の辺に残った関数は `!_`(R76)
+    (M + INC + f"||inc {no}||", "__"), (M + INC + f"||inc {a}||", "1"), (M + V2 + f"||f {no} 5||", "__"), (M + V2 + f"w : f {no} 5\n||w||", "__"), (M + V2 + INC + f"((f {a}) | inc) 3", "3"), (M + INC + f"((inc {no}) | inc) 3", "4"),
+    (INC + "5 != inc", "__"), (M + "lt : a b ? a < b\nu : x ? (lt 7) % x\nu " + a, "6"),
+    # 値の後ろに余った関数は、前の値があれば消え、前が全部 `!_` なら後ろの項を取る
+    (M + INC + f"({no} inc) 3", "4"), (M + INC + f"(({a} > 3) inc) 3", "[6, 3]"), (M + INC + f"1 ({no} inc) 7 8", "[1, 8, 8]"), (M + INC + f"||{no} inc||", "__"), (M + BA + f"({no} (f 3)) 4", "3"),
+    # 関数の後ろの関数は合成(左から実行する)
+    (V1 + INC + "inc (f inc) 3", "41"), (V1 + INC + SB + "inc (f (sb 3)) 3", "-37"), (V1 + INC + "f inc (3 < 2) 3", "31"), ("f : [~xs] ? ||xs||\n" + INC + "f inc 3", "2"), (SB + "f : [~xs] ? ||xs||\n(f (sb 3) (3 < 2)) | 77", "3"),
+    # 関数でありうる値の定義も、使う所で後ろの項を取る
+    (BA + "w : f 5\nw 3", "5"), (M + BA + f"w : f {no}\nw 3", "__"), (M + V1 + INC + f"w : f ({no} inc)\nw 3", "31"), (M + V2 + f"w : f ({a} 9)\nw 3", "3"),
+    # 既定値の口に来た `!_` は席を取る
+    (M + F(["x", "p : 3"], "x * 10 + p") + "vn : (3 < 2)\nf 0 vn 5", "[3, 5]"),
+    # Int と Float の混ざる並びは Float に揃える(断ってよいが、2 と答えてはいけない)
+    (M + BB + "f [1.5 2] 3", "2.0"),
+    # 答えが数か器か空かが走らせる時に決まる関数
+    (M + "f : a b ? a + b\nr : z ?\n\tz > 9 : z 2\n\tf z 2\n\n(r " + a + ") < 9", "8"), (M + "u : x ?\n\tx > 9 : x 9\n\n(u " + a + ") + 1", "1"), (M + "u : x ?\n\tx > 9 : x 9\n\nw : u " + a + "\nw + 1", "1"),
+    # 条件に立つ並びは、空(`!_`)かどうかだけを見る(返値の置き場より長くても、空に見えない)
+    (M + "f : a b c ? a\nu : x ?\n\tf (x - 1) x (1 x x x) : 7\n\t9\n\nu " + a, "7"), (M + "u : x ?\n\t(x > 9) (x < 3) : 7\n\t9\n\nu " + a, "9"), (M + "u : x ?\n\t(x > 9) (x > 3) : 7\n\t9\n\nu " + a, "7"),
+    (M + SB + "bc : a [b c] ? a * 100 + b * 10 + c\nu : x ? ||(bc (sb 7) [(3 < 2) , x , (x > 9)])||\n(u " + a + ") | 9", "9"),
+    (M + "u : x ? (x 9) == (3 < 2)\n(u " + a + ") + 1", "1"), (M + "w : x ? x (x > 9)\nu : x ? (x > 9) - (w x)\nu " + a, "6"), ("w : (3 < 2) ' 0\n(w ' 0) + 1", "1"), ("w : 5 ' 2\nw ' 0", "__"),
+]
+REFUSE = {"2.0"}      # 出せないなら断ってよい例の答え
+class TO(BaseException): pass
+def al(*_): raise TO()
+if hasattr(signal, "SIGALRM"): signal.signal(signal.SIGALRM, al)
+D = tempfile.mkdtemp()
+def interp(t):
+    S.STRICT_GATES = True; S.MEMORY.clear(); S.WARNINGS.clear()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): r = S.run(t)
+        return S.show(r[-1]).replace("!_", "__") if r else "__"
+    except TO: raise
+    except BaseException as e: return "断り %s %s" % (type(e).__name__, str(e)[:80])
+def comp(t):
+    f = os.path.join(D, "s.sn"); open(f, "w", encoding="utf-8").write(t); o, e = io.StringIO(), io.StringIO()
+    A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False      # 前の呼びの指定を持ち越さない
+    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([f, "--no-lint", "--target=linux", "--strict"])
+    if rc: return "断り " + e.getvalue().strip().split("\n")[-1][-120:]
+    if "組み分けずに出しました" in e.getvalue(): return "断り 見立てで `!_` になりうるだけの実引数の当て方を、組み分けずに出した(知らせがある)"
+    r = emu_cpu.run_asm(o.getvalue(), linux=True)
+    return "罠" if r[0] == "trap" else "\n".join(l for l in r[1].strip().split("\n") if not l.startswith(("知らせ", "警告")))
+def nz(v):
+    if not isinstance(v, list): return v
+    v = [x for x in map(nz, v) if x is not None]; return None if not v else v[0] if len(v) == 1 else v
+def norm(v):
+    """[x] ≅ x: 長さ 1 の器は中身と同じ、空の器は `!_`"""
+    try: return repr(nz(eval(re.sub(r"__", "None", v), {})))
+    except Exception: return v.replace(" ", "")
+def both(progs, cap, what):
+    """(名前, 源) を全部照合する。違いは 0 件、出せない物(断り・罠)は cap 件まで"""
+    cnt, bad = collections.Counter(), 0
+    for nm, src in progs:
+        if hasattr(signal, "SIGALRM"): signal.alarm(60)
+        try: w, g = interp(src + "\n"), comp(src + "\n")
+        except TO: w, g = "", "時間"
+        finally:
+            if hasattr(signal, "SIGALRM"): signal.alarm(0)
+        k = "処理系の断り" if w.startswith("断り") else "出せない" if g.startswith("断り") or g in ("罠", "時間") else "一致" if norm(w) == norm(g) else "違い"
+        cnt[k] += 1
+        if k == "違い": bad += 1; print("NG   %s 処理系 %s / コンパイラ %s\n%s" % (nm, w, g, src))
+    if cnt["出せない"] > cap: bad += 1; print("NG   %s: 出せない形が %d 件(上限 %d)" % (what, cnt["出せない"], cap))
+    print("%s: %s" % (what, dict(cnt))); return bad
+
+# ---- 表
+SH = [("v1", "x ? x * 10"), ("v2", "a b ? a * 10 + b"), ("v3", "a b c ? a * 100 + b * 10 + c"), ("ba", "[a] [b] ? a"), ("bb", "[a] [b] ? b"), ("bv", "[a] b ? b"), ("vb", "a [b] ? a"), ("vB", "a [b] ? b"),
+      ("vd", "a [b c] ? a * 100 + b * 10 + c"), ("r0", "[~xs] ? ||xs||"), ("vr", "a [~xs] ? a + ||xs||"), ("hd", "[a ~r] ? a"), ("tl", "[a ~r] ? ||r||")]
+AV = [("n", "5"), ("c", "vv"), ("m", a), ("Z", "(3 < 2)"), ("z", "vn"), ("Y", f"({a} & (3 < 2))"), ("y", no), ("s", f"({a} > 3)"), ("R", "(7 9)"), ("r", "vs"), ("q", f"({a} 9)"), ("t", "(tw 3)"), ("e", "(em 3)")]
+AF = [("i", "inc"), ("p", "(sb 3)"), ("P", f"(sb {no})"), ("T", f"({no} inc)"), ("X", f"(({a} > 3) inc)"), ("U", f"({no} (sb 3))"), ("O", f"({no} | inc)"), ("Q", f"(({a} > 3) | inc)")]
+DF = [("vv", "vv : 4\n"), ("vn", "vn : (3 < 2)\n"), ("vs", "vs : 10 20 30\n"), ("tw", TW), ("em", "em : [a ~r] ? r\n"), ("inc", INC), ("sb", SB)]
+POS = {"root": "%s", "item": "1 (%s) 2", "opnd": "(%s) + 1", "or": "(%s) | 77", "len": "||%s||", "app": "(%s) 3", "and": "5 & (%s)", "prod": "(%s) , 8", "low": "((%s) | inc) 3", "xor": "((%s) ; (3 < 2)) 3", "eq": "(%s) = 50",
+       "body": "u : z ? %s\nu 1", "branch": "u : z ?\n\tz > 0 : %s\n\t88\n\nu 1", "def": "w : %s\nw", "defapp": "w : %s\nw 3"}
+def prog(sh, args, pos):
+    s = POS[pos] % " ".join(["f"] + [x[1] for x in args]); pre = "".join(d for n, d in DF if re.search(r"\b%s\b" % n, s))
+    return "%s_%s_%s" % (sh[0], "".join(x[0] for x in args), pos), (M if "@" in s else "") + pre + "f : " + sh[1] + "\n" + s
+def table(n, k, seed):
+    out = [prog(sh, ar, p) for sh in SH for ar in itertools.product(AV + AF, repeat=n) for p in POS]
+    return random.Random(seed).sample(out, k) if k and k < len(out) else out
+
+# ---- 乱数
+RD = {"g": "g : x ? x + 1\n", "d": "d : x ? x * 2\n", "add": "add : a b ? a + b\n", "sub": "sub : a b ? a - b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
+      "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"), "fv": F(["x", "p : (x > 5)"], "x + p", "fv"), "fo": F(["x", "p : x + 1"], "x * p", "fo"),
+      "gb": "gb : [x] ? x + 1\n", "len": "len : [~xs] ? ||xs||\n", "hd": "hd : [a ~r] ? a\n", "tl": "tl : [a ~r] ? r\n", "sec": "sec : [a] [b] ? b\n", "ar": "ar : a [~xs] ? a + ||xs||\n", "bc": "bc : a [b c] ? a * 100 + b * 10 + c\n",
+      "cs": "cs : n ?\n\tn > 5 : n\n\tn == 3 : (3 < 2)\n\tn < 2 : 7\n\n", "cd": "cd : n ?\n\tn > 5 : n\n\tn + 1\n\n", "ap": "ap : f x ? @f x\n", "vv": "vv : 4\n", "vs": "vs : 10 20 30\n", "vn": "vn : (3 < 2)\n"}
+AR = {"g": 1, "d": 1, "add": 2, "sub": 2, "h3": 3, "lt": 2, "f1": (1, 2), "f2": (1, 3), "fv": (1, 2), "fo": (1, 2), "gb": 1, "len": 1, "hd": 1, "tl": 1, "sec": 2, "ar": 2, "bc": 2, "cs": 1, "cd": 1}
+def rand(n, seed, fn=False):
+    r = random.Random(seed)
+    def atom(ps):
+        c = r.random()
+        if ps and c < .35: return r.choice(ps)
+        return str(r.choice([0, 1, 2, 3, 5, 6, 7, 9])) if c < .72 else "(3 < 2)" if c < .8 else "vv" if c < .85 else "vn" if c < .9 else "(@0x%x)" % r.choice([0x10000, 0x10008, 0x10010])
+    def lst(ps, d):
+        c = r.random(); return "vs" if c < .3 else "[" + (" " if c < .75 else " , ").join(arg(ps, d - 1) for _ in range(r.randint(2, 3))) + "]"
+    def call(ps, d):
+        f = r.choice(list(AR)); k = AR[f]
+        if isinstance(k, tuple): k = r.randint(*k)
+        elif r.random() < .06: k += r.choice([-1, 1])
+        if f in ("len", "hd", "tl", "gb") and r.random() < .6: return f + " " + lst(ps, d)
+        if f in ("ar", "bc", "sec") and r.random() < .6: return f + " " + arg(ps, d - 1) + " " + lst(ps, d)
+        return " ".join([f] + [arg(ps, d - 1) for _ in range(max(k, 0))])
+    def fnitem(ps, d):
+        c = r.random()
+        if c < .45: return r.choice(["g", "d", "gb", "cs", "cd", "add", "sub", "sec"])
+        return "(" + (r.choice(["add", "sub", "sec", "lt"]) + " " + arg(ps, d - 1) if c < .8 else arg(ps, d - 1) + " " + r.choice(["g", "d", "cs"])) + ")"
+    def arg(ps, d):
+        if fn and d > 0 and r.random() < .12: return fnitem(ps, d)
+        return atom(ps) if d <= 0 or r.random() < .5 else "(" + ex(ps, d) + ")"
+    def ex(ps, d):
+        if d <= 0: return atom(ps)
+        c = r.random()
+        if c < .34: return call(ps, d)
+        if c < .66: return arg(ps, d - 1) + " " + r.choice(["+", "-", "*", "/", "%"] if c < .50 else ["<", ">", "<=", ">=", "==", "!=", "="] if c < .58 else ["|", "&", "|", "&", ";"]) + " " + arg(ps, d - 1)
+        if c < .74: return " , ".join(arg(ps, d - 1) for _ in range(r.randint(2, 3)))
+        if c < .86: return " ".join([atom(ps)] + [arg(ps, d - 1) for _ in range(r.randint(1, 3))])
+        if c < .92: return "||" + (arg(ps, d - 1) if r.random() < .5 else lst(ps, d)) + "||"
+        if c < .98: return "(" + r.choice([lst(ps, d), ex(ps, d - 1)]) + ") ' " + r.choice(["0", "1", "-1", "2", "(@0x10010)"])
+        return "ap $" + r.choice(["g", "d", "cs"]) + " " + arg(ps, d - 1)
+    for i in range(n):
+        e = ex([], 3); body = ""; c = r.random()
+        if c < .4: body = "u : x ? " + ex(["x"], 3) + "\n"; e = r.choice(["u 5", "u (@0x10000)", "u 2", "1 (u 6) 3", "(u 7) + 1", "(u 3) | 9"])
+        elif c < .55: body = "u : x ?\n\t" + ex(["x"], 2) + " : " + ex(["x"], 2) + "\n\t" + ex(["x"], 2) + "\n\n"; e = r.choice(["u 5", "u (@0x10000)", "u 3"])
+        elif c < .65: body = "w : " + ex([], 2) + "\n"; e = r.choice(["w", "w + 1", "g w", "1 w 2", "w , 3", "w ' 0", "||w||"])
+        src = body + e; toks = set(re.findall(r"[a-z][a-z0-9]*", src))
+        yield "乱数%d_%d" % (seed, i), ("0x10000 # 5\n0x10008 # 0\n0x10010 # 1\n" if "@0x" in src else "") + "".join(RD[k] for k in RD if k in toks) + src
+
+def main(argv):
+    if argv[:1] == ["乱数"] and len(argv) > 1: return both(rand(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1, "fn" in argv), 10 ** 9, "乱数")
+    if argv == ["表", "全部"]: return both(table(1, 0, 0), 10 ** 9, "表(実引数 1 つ、全部)")
+    what = argv or ["例", "表", "乱数"]; bad = 0
+    if "例" in what:
+        for src, want in CASES:
+            w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or want in REFUSE and g.startswith("断り"))
+            if not ok: bad += 1; print("NG   答え %s / 処理系 %s / コンパイラ %s\n%s" % (want, w, g, src))
+        print("例: %d 件" % len(CASES))
+    if "表" in what: bad += both(table(1, 2000, 1), 105, "表(実引数 1 つ)") + both(table(2, 1000, 1), 120, "表(実引数 2 つ)")
+    if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
+    return bad
+if __name__ == "__main__":
+    n = main(sys.argv[1:]); print("%d 件 NG" % n if n else "全部 ok"); sys.exit(1 if n else 0)

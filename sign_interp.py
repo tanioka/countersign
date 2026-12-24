@@ -3093,6 +3093,22 @@ def ev_tail(n, env):
         return seq_tail(n, items, env, vals)
     return ev(n, env)
 
+def seat_tail(f, items, vals, env):
+    """`!_` の実引数がどれも括りの口に来て、実引数と口が 1 つずつ合う呼びを、末尾で呼べる形に(apply と同じく、空の器で席を取る)。合わなければ None"""
+    got, ux = list(f.args), set(f.__dict__.get("uidx", ()))
+    for x in vals[1:]:
+        if is_unit(x) and not isinstance(x, Stream):
+            if f.params[len(got)][0] != "destr": return None
+            if not isinstance(x, list): x = []; ux.add(len(got))
+        got.append(x)
+    if ux and not DVS[0]:                                          # `!_` と分かる実引数は、本体を試しに読まない(ev_seq_ と同じ)
+        try:
+            if any(m not in (MARK, HOLE) and m[0] != "lit" and unit_like(m, env, set()) for m in items[1:]): ux = set(f.__dict__.get("uidx", ()))
+        except Exception: pass
+    g = _cp(f, args=got)
+    if ux and not DVS[0]: g.__dict__["uidx"] = ux
+    return g
+
 def seq_tail(n, items, env, vals):
     """ev_tail の並び: 値を出した後。口の数が合えば末尾呼び出しにする"""
     if STRICT_GATES: vals = flow_scalars(items, vals)
@@ -3103,8 +3119,13 @@ def seq_tail(n, items, env, vals):
             and not _has_fn_stream(vals) and not spreads_any(f, vals[1:])):
         if STRICT_GATES and not f.dead and any(is_unit(x) for x in vals[1:]) and not any(slot_optional(sp) for sp in f.params):
             # R83: 値の口に来た `!_` は消えて口を使わない(`f !_` は f)。口が残った関数は返す所の裸の関数で `!_`(R125・R136)。評価した実引数は読み直さない
-            info("bare-function-return", BARE_RETURN_MSG + "(実引数が `!_` で消え、関数が口を開けたまま返る所に残りました。R83・R136)")
-            return UNIT
+            if all(sp[0] == "name" for sp in f.params[len(f.args):]) and not any(isinstance(x, (list, str)) and not isinstance(x, Char) and len(x) for x in vals[1:]):
+                info("bare-function-return", BARE_RETURN_MSG + "(実引数が `!_` で消え、関数が口を開けたまま返る所に残りました。R83・R136)")
+                return UNIT
+            g_ = seat_tail(f, items, vals, env)                    # 括りの口に来た `!_` は席を取る(R122)。並びの実引数は、消えた口の先まで埋める(根の並びと同じ)
+            return ev_seq(items, env, vals) if g_ is None else TailCall(g_)
+        if STRICT_GATES and any(is_unit(x) and not slot_optional(f.params[len(f.args) + i_]) for i_, x in enumerate(vals[1:])):
+            return ev_seq(items, env, vals)                        # 既定値の口もある関数の、値の口に来た `!_` は消えて、後ろの項が前へ詰まる(根の並びと同じ。`f1 (3 < 2) 5` は `f1 5`)
         dead, got = f.dead, list(f.args)
         for x in vals[1:]:
             spec = f.params[len(got)]
@@ -3200,6 +3221,10 @@ def tail_ops(n, env):
         except Exception: return NOTAIL
         if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and not f.dead
                 and len(f.args) + p_ - 1 == len(f.params) and not any(slot_optional(sp) for sp in f.params)): return NOTAIL
+        if any(sp[0] == "destr" for sp in f.params[len(f.args):]):      # 括りの口がある: 前の実引数が `!_`(値の口で消える)か並び(口を 2 つ以上埋める)だと、後ろの `!_` が席を取るかどうかが変わる(R122)
+            for j_, m in enumerate(items[1:p_]):
+                v = quiet_ev(m, env) if pure_node(m) else None
+                if v is None or is_unit(v) or f.params[len(f.args) + j_][0] == "name" and isinstance(v, (list, str)) and not isinstance(v, Char): return NOTAIL
         for m in items[p_:]:                                      # 呼び出しの後ろの項が全部 `!_` か id(`f x (3 < 2)`・`f x _`)なら、行の答えは呼んだ答えそのもの
             if m == HOLE: continue
             v = quiet_ev(m, env)
@@ -3369,7 +3394,7 @@ def spreads_any(f, xs):
 def apply_spread(f, x):
     if id(x) in UNSEEN and UNSEEN[id(x)] is x and fixed_reach(f) >= 2:     # R143: 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
         unsized_note()
-        return sink_fn()
+        return sink_fn(len(f.params) - len(f.args) - 1)
     items = [Char(c) for c in x] if isinstance(x, str) else list(x)
     i = 0
     _si = SPREAD_IN[0]; SPREAD_IN[0] = True
@@ -3442,6 +3467,7 @@ def finalize(v):                               # 可変長・デフォルト引�
     if isinstance(v, Closure):
         if v.__dict__.get("rest_pend") is not None: return finalize(rest_pend_bind(v))
         if v.variadic and v.args:
+            if len(v.args) < v.__dict__.get("sink", 0): return v
             if STRICT_GATES and v.__dict__.get("mapsec") and all(is_unit(a) and not isinstance(a, (list, Stream)) for a in v.args):
                 return _cp(v, args=[])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)
             _sf = STREAM_FEED[0]; STREAM_FEED[0] = _sf or getattr(v, 'sf', False)
@@ -4268,8 +4294,10 @@ def eq_box_gate(op, a, b):
     """categorical_truth.md §7.2(2026-11-12): `=`(と算術の `!=`)は Number 系の Atom・文字・Unicode・番地だけを比べる。
     器(List・Struct)を渡すと中身は見ず `!_`、information で名指しする。器の比べは `==`。
     文字列・文字どうしは例外で、中身を比べる(type_system.md §4 の NOTE「文字列は例外で、比較演算子で比べられる」、裁定 2026-09-30)。"""
-    if op not in ("=", "!=") or a is UNIT or b is UNIT: return False
-    if _box_name(a) is None and _box_name(b) is None: return False
+    if a is UNIT or b is UNIT: return False
+    if op in ("<", "<=", ">", ">="):                                # 大小も同じ(比較演算子の対象は Scalar。type_system.md §4 の NOTE)。片方が数なら、下の比べが `!_` にする
+        if _box_name(a) is None or _box_name(b) is None: return False
+    elif op not in ("=", "!=") or _box_name(a) is None and _box_name(b) is None: return False
     if isinstance(a, str) and isinstance(b, str): return False      # 文字列は例外で中身を比べる(type_system.md §4 の NOTE、裁定 2026-09-30。文字は1文字の文字列として比べる)
     note("container-equals", "器の比較に '%s' を使っています。左辺=%s, 右辺=%s(器は中身を見ないので `!_`。器を比べるなら `==`)" % (op, _val_name(a), _val_name(b)))
     return True
@@ -4734,7 +4762,7 @@ def binop(op, l, rt):                                          # rt: 右辺の t
     l = _desink(l); _rt0 = rt; rt = lambda: _desink(_rt0())         # R143: 閉じた適用の `!_` は値の演算子では値の `!_`
     if STRICT_GATES:                                           # R65・Q73: 実行時の _ で口を開けたまま残った関数は、演算子の被演算子では _
         l = ru_unit(l); _rt = rt; rt = lambda: ru_unit(_rt())
-        if op in (";", "|", "&", "==", "!==", "<", "<=", "=", ">=", ">"):     # 法則48: `=` `<` なども `==` と同じ知らせ(段13 の値の演算子の被演算子にも関数が残れば _)
+        if op in (";", "|", "&", "==", "!==", "<", "<=", "=", "!=", ">=", ">"):     # 法則48: `=` `<` なども `==` と同じ知らせ(段13 の値の演算子の被演算子にも関数が残れば _)
             l = leftover_operand(l); _rt2 = rt; rt = lambda: leftover_operand(_rt2())
     if STRICT_GATES and op in R48_OPS:                          # R48: 恒等射が `!_` が答えを `!_` にする所の被演算子に残れば知らせて `!_`
         if op in ("'", "#"): l = id_operand(l, f"`{op}` の左")
@@ -6133,8 +6161,9 @@ def unsized_note():
         UNSIZED_SEEN.add(k_)
         try: sys.stderr.write("知らせ: unsized-container: " + UNSIZED_MSG + (f" [{ROW_LINE[0]} 行目]" if ROW_LINE[0] else "") + "\n")
         except Exception: pass
-def sink_fn():
-    c = Closure(native=_sink, variadic=True, arity=0, dead=True); c.sink = True; return c
+def sink_fn(need=0):
+    """R143 で `!_` になる適用の残り: 後ろの項を飲む。need は、口がまだ開いている項の数(届くまでは、括りの外の項も飲む。`1 (add3 (g 3) 4) 2` は 1)"""
+    c = Closure(native=_sink, variadic=True, arity=0, dead=True); c.sink = need; return c
 def _ev_seq(items, env, pre=None):
     bracket_concat_note(items)
     has_in = False

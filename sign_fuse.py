@@ -535,13 +535,16 @@ def _lit_list(e, defs):
     return list(e[1])
 
 
+REST_NAMES = set()                                             # `[~xs]` の口の名前(空の器でも本体が走るので、`!_` になりうる)。sign_asm が呼ぶ前に入れる
+
+
 def _scalar_total(e, defs, totals, depth=0):
     """値が必ず決まる(`!_` にならず、器でもない)式か。器の字面の要素が `!_` なら器が縮むので、分解してよいのは必ず決まる要素だけ。"""
     e = _strip(e)
     if not isinstance(e, tuple) or not e: return False
     t = e[0]
     if t == "lit": return isinstance(e[1], int) and not isinstance(e[1], bool) and (len(e) < 3 or e[2] != "Address")
-    if t == "id": return len(e) == 2 and (e[1] not in defs or _const_total(e[1], defs, totals, depth))
+    if t == "id": return len(e) == 2 and e[1] != "__" and e[1] not in REST_NAMES and (e[1] not in defs or _const_total(e[1], defs, totals, depth))
     if t == "neg": return _scalar_total(e[1], defs, totals, depth)
     if t == "bin" and len(e) == 4 and e[1] in SHARE_STRICT:
         if e[1] in ("/", "%"):
