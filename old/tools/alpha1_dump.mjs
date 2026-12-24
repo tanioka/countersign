@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 const repo = process.argv[2], out = path.resolve(process.argv[3] || "alpha1_cases.jsonl");
 const js = path.join(repo, "alpha1", "javascript");
-let src = readFileSync(path.join(js, "test", "interpret.test.js"), "utf8");
+let src = readFileSync(path.join(js, "test", "interpret.test.js"), "utf8").replace(/\r\n/g, "\n");     // Windows の git は改行を CRLF にする(autocrlf)。差し込み位置の探しは LF で書いてある
 src = src.replace('from "../interpret.js"', `from "${path.join(js, "interpret.js").replace(/\\/g, "/")}"`);
 src = src.replace('from "../resolve.js"', `from "${path.join(js, "resolve.js").replace(/\\/g, "/")}"`);
 src = src.replace('import { readFileSync } from "node:fs";', 'import { readFileSync, appendFileSync } from "node:fs";');
