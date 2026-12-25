@@ -11,6 +11,7 @@ os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 import emu_cpu, sign_asm as A, sign_interp as S
 M = "0x10000 # 6\n"; a, no = "(@0x10000)", "((@0x10000) > 9)"      # a は 6、no は実行時の `!_`
 TW = "tw : x ? x (x + 1)\n"; V1 = "f : x ? x * 10\n"; V2 = "f : a b ? a * 10 + b\n"; BA = "f : [a] [b] ? a\n"; BB = "f : [a] [b] ? b\n"; INC = "inc : x ? x + 1\n"; SB = "sb : a b ? a - b\n"
+I582 = INC + "dbl : x ? x * 2\nadd : x y ? x + y\nsub : x y ? x - y\n"
 def F(ps, body, n="f"): return n + " :\n" + "".join("\t\t%s\n" % p for p in ps) + "\t? " + body + "\n\n"
 CASES = [      # (源, 答え)
     # 値の並びの中の並びは 1 本に積む(V2)
@@ -59,6 +60,11 @@ CASES = [      # (源, 答え)
     (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20 30\ninc (f (tl vs))", "231"), (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20\ninc (f (tl vs))", "__"),
     (M + F(["x", "p : 3"], "x * 10 + p") + "u : x ? f 9 (x " + a + ")\n(u 7) + 1", "1"),
     (M + "u : x ? (x 9) == (3 < 2)\n(u " + a + ") + 1", "1"), (M + "w : x ? x (x > 9)\nu : x ? (x > 9) - (w x)\nu " + a, "6"), ("w : (3 < 2) ' 0\n(w ' 0) + 1", "1"), ("w : 5 ' 2\nw ' 0", "__"),
+    # 合成(関数の後ろの関数)の間や前後の `!_` は、口を使わずに消える(R47・R83・R137。#582)。字面の 0 で割る式も、いつも `!_`
+    *((I582 + e, w) for v in ("(3 < 2)", "(1 / 0)", "(5 % 0)") for e, w in (
+        (f"inc dbl {v} 5 6", "[12, 6]"), (f"dbl inc {v} 5 6", "[11, 6]"), (f"add dbl {v} 5 6", "22"), (f"sub {v} inc 3 7", "-3"), (f"add 3 dbl {v} 7", "20"),
+        (f"inc {v} dbl 5 6", "[12, 6]"), (f"{v} inc dbl 5 6", "[12, 6]"), (f"inc {v} 5", "6"))),
+    (I582 + "w : 1 / 0\ninc dbl w 5 6", "[12, 6]"), (I582 + "inc dbl ((1 / 0) + 4) 5 6", "[10, 5, 6]"), (I582 + "inc dbl (6 / 2) 5 6", "[8, 5, 6]"),
 ]
 REFUSE = {"2.0"}      # 出せないなら断ってよい例の答え
 MAY = [      # (源, 答え)。まだ出せなくてよいが、違う値を出してはいけない例

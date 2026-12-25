@@ -722,6 +722,7 @@ class Rows:
         if k == "bin" and len(x) == 4:
             if x[1] == ";" and all(unb(y)[0] == "lit" and self.info.level(y, {}) == 0 for y in x[2:]): return True      # 両方が値の `;` は `!_`
             if x[1] in ("&", "'", "~"): return self.dying(x[2], loc) or x[1] != "'" and self.dying(x[3], loc)
+            if x[1] in ("/", "%") and self.info.known(x) is True: return True      # 字面の 0 で割る `1 / 0`: 値の時の当て方は起きない(#582)
             return x[1] != "#" and self.dying(x[2], loc) and self.dying(x[3], loc)      # `|`・`;` と、`!_` が両側で単位の算術
         if k == "cases": return all(c is not None and self.dying(c, loc) or self.dying(v, loc) for c, v in x[1])
         if k == "prod": return all(self.dying(y, loc) for y in x[1])
