@@ -663,10 +663,32 @@ def local_cleanup(pe, S, tree):
     return walk(tree)
 
 
+def writes_place(S, nodes):
+    """`#` の左が、いちばん外の名前(その要素・欄も)か括りの仮引数か。番地の字面を右辺に持つ名前(`STD_UART # c`)は番地の先へ書くので数えない"""
+    rhs = {}
+    for n in nodes:
+        d = n[1] if n[0] == "export" else n
+        if d[0] == "def" and isinstance(d[1], str): rhs[d[1]] = d[2]
+    def walk(x, vals, places):
+        if isinstance(x, list): return any(walk(y, vals, places) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lam":
+            one = {q[1] for q in x[1] or [] if q[0] == "name"}; many = {m for q in x[1] or [] if q[0] == "destr" for m in list(q[1] or []) + [q[2]] if isinstance(m, str)}
+            vals, places = (vals | one) - many, (places | many) - one
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#":
+            l, keyed = x[2], False
+            while l[0] == "block" and isinstance(l[1], tuple) or l[0] == "post" and l[1] == "~" or l[0] == "bin" and len(l) == 4 and l[1] in ("'", "@"):
+                keyed = keyed or l[0] != "block"; l = l[1] if l[0] == "block" else l[3] if l[1] == "@" else l[2]
+            if l[0] == "id" and l[1] not in vals and (l[1] in places or l[1] in rhs and (keyed or not (rhs[l[1]][0] == "lit" and len(rhs[l[1]]) > 2))): return True
+        return any(walk(y, vals, places) for y in x[1:] if isinstance(y, (tuple, list)))
+    return walk(list(nodes), frozenset(), frozenset())
+
+
 def optimize(S, nodes):
     """構文木(文の並び)を残余プログラムにする。S は sign_interp のモジュール。"""
     _UNIT[0] = S.UNIT
     STATS.clear()
+    if writes_place(S, nodes): return nodes                    # `cnt # 5` で値の替わる名前がある: 定義の値を先に畳むと、書く前の値になる(R116)
     pe = PE(S, nodes)
     if not pe.feasible(): return nodes
     pe.analyse()
