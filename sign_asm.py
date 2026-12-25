@@ -115,7 +115,7 @@ WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の�
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
-DIVCONST = [True]   # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--no-divconst で切る(実機で sdiv と比べる用)
+DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
@@ -211,6 +211,7 @@ def div_magic(d):
     raise AssertionError("掛ける数が見つからない: %d" % d)        # good_of により起きない
 
 
+CODE_LIMIT = 300_000                               # 実装の守り: 1 つの関数の機械語の行数の上限。条件つきの分岐は ±1 MB(26 万命令)しか届かず、整える段も行数に比例してメモリを使う(115 万行で 5.6 GB)
 def emit_imm(out, reg, value, comment=None):
     """pass4.js の emitImm と同じ組み立て。"""
     u = value & ((1 << 64) - 1)
@@ -1008,6 +1009,7 @@ class FnGen:
 
     def emit(self, text, comment=None):
         self.lines.append("\t" + text + (("  // " + comment) if comment else ""))
+        if len(self.lines) > CODE_LIMIT: raise AsmError("%s: 1 つの関数の機械語が大きすぎます(%d 行を超える)。`!_` になりうる項の多い並びは、当て方ごとの枝に分けるので膨らみます。並びの一部を名前か関数に分けてください" % (self.name, CODE_LIMIT))
 
     # ---- 式 ----
     def late_imm(self, a):
@@ -12059,6 +12061,7 @@ class Program:
                                 if self.unseen_arg(a[1]) and sum(1 for q_ in range(self.site_of(a[3], h[1])[1], len(self.fns[h[1]])) if (h[1], q_) in SPREAD_POS) >= 2:
                                     if ak == "L" and self.may_single_ret(self.strip(self.strip(a[1])[1][0])[1] if self.strip(a[1])[0] == "seq" else None):
                                         raise AsmError("器を答える時と数 1 つを答える時がある関数の答えを、決まった口 2 つ以上の関数 %s へ渡す形は、器なら並びごと `!_`(R143)、数ならその値で、どちらかが実行で決まるので、まだ出せません" % h[1])
+                                    spids_(a[1], inner_.setdefault(a[3], set()))
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if not later:
                                     L_ = self.static_len(a, env)                 # 長さが出す時に分かれば、合わない形はここで断る(実行時の罠にしない)
@@ -12092,13 +12095,19 @@ class Program:
                                                "丸ごと渡すなら、受ける側を最後の括りの口 `[~x]` にするか、渡す側で `(~x)` と1段上げます" % (h[1], k + 1))
             for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, f, env)
-        rw = set(); under_addr = set()
+        def spids_(x, acc):
+            if isinstance(x, tuple) and x[:1] == ("block",) and len(x) > 3 and x[2] == "spid": acc.add(x[3])
+            for y in (x if isinstance(x, list) else kids(x) if isinstance(x, tuple) and x else ()):
+                if isinstance(y, (tuple, list)): spids_(y, acc)
+        rw = set(); under_addr = set(); inner_ = {}
         for f, body in getattr(self, "bodies", {}).items():
             if f not in self.live: continue
             env = {p: k for p, k in zip(self.fns[f], self.pkind.get(f, []))}
             walk(body, f, env)
         for n in self.nodes:
             if n[0] not in ("def", "dyn"): walk(n, None, {})
+        todo_ = {i for i, v in rw if v != "r143"}
+        rw = {(i, v) for i, v in rw if v != "r143" or not inner_[i] & todo_}      # `ad (q (pr 3)) 5`: 中の `q (pr 3)` を包みに直すまで、その答えが器か数かは分からない。外が R143 かは、直した後に見る
         if rw and SPREAD_REST[0] and any(v is not None for _, v in rw) and any(v is None for _, v in rw):
             rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
         if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
@@ -18903,6 +18912,7 @@ def rest_args(nodes):
         if x[0] == "bin" and len(x) == 4: return x[1] in ("|", ";") and (fnish(x[2], hid, seen) or fnish(x[3], hid, seen))
         if x[0] == "seq" and isinstance(x[1], list) and x[1]:
             h = st(x[1][0]); l = next((r for r in top.get(h[1], []) if isinstance(r, tuple) and r[:1] == ("lam",)), None) if h[0] == "id" and h[1] not in hid else None
+            if l is not None and isinstance(l[1], list) and len(x[1]) - 1 == len(l[1]) and any(q[0] == "name" and mayv(y, hid) for q, y in zip(l[1], x[1][1:])): return True      # `inc (f 5)`: 値の口に来た項が `!_` なら、口の開いた inc が残って後ろの項を取る(sign_rows が読む)
             return l is not None and isinstance(l[1], list) and len(x[1]) - 1 < len(l[1]) and not any(q[0] == "name" and len(q) > 2 and q[2] is not None for q in l[1]) or any(fnish(y, hid, seen) for y in x[1][1:])
         return False
     def spreads(a, hid, seen=()):
@@ -19469,15 +19479,67 @@ def place_refuse(nodes):
     """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
     コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
     def d_of(n): return n[1] if n[0] == "export" else n
-    vals, lams = set(), {}
+    vals, lams, rhss = set(), {}, {}
     for n in nodes:
         d = d_of(n)
         if d[0] == "def" and isinstance(d[1], str):
+            rhss[d[1]] = None if d[1] in rhss else d[2]                   # 2 回定義した名前は、どちらの右辺か分からない
             if isinstance(d[2], tuple) and d[2][:1] == ("lam",): lams[d[1]] = d[2]
             elif _pl_val_rhs(d[2]): vals.add(d[1])
     def unb(x):
         while isinstance(x, tuple) and x[:1] == ("block",) and not isinstance(x[1], list): x = x[1]
         return x
+    def items(c):
+        """書き並べた器の [(欄の名前, 節), …]。関数の呼びなど、器と分からない物は None"""
+        if c is None: return None
+        if c[0] == "struct": return list(c[1])
+        if c[0] == "seq" and isinstance(c[1], list) and any(unb(y)[:1] == ("id",) and (unb(y)[1] in lams or unb(y)[1] not in rhss) or unb(y)[:1] == ("lam",) for y in c[1]): return None
+        return [(None, y) for y in c[1]] if c[0] in ("seq", "prod") and isinstance(c[1], list) else None
+    def key_of(k):
+        """字面の鍵の値(欄の名前か位置)。範囲の鍵は "cut"、走らせる時に決まる鍵は None"""
+        k = unb(k)
+        if k[0] in ("id", "lit") and len(k) == 2: return k[1]
+        if k[0] == "neg" and k[1][:1] == ("lit",): return -k[1][1]
+        return "cut" if k[0] == "lift" or k[:2] == ("bin", "~") or k[:2] == ("post", "~") and unb(k[2])[0] in ("lit", "neg", "post") else None
+    def pick(es, k):
+        """器の項 es を鍵 k で引いた節。無ければ None"""
+        if isinstance(k, str): return next((v for n_, v in es if n_ == k), None)
+        return es[k][1] if type(k) is int and -len(es) <= k < len(es) else None
+    def born(x, dep=0):
+        """`x ' k`(鏡の `k @ x` も)を字面の鍵で引いた先の右辺の節。分からなければ None"""
+        x = unb(x)
+        if dep > 20 or not isinstance(x, tuple) or not x: return None
+        if x[0] == "id": return born(rhss.get(x[1]), dep + 1) if x[1] in rhss else None
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):
+            es = items(born(x[2] if x[1] == "'" else x[3], dep + 1)); k = key_of(x[3] if x[1] == "'" else x[2])
+            return born(pick(es, k), dep + 1) if es is not None and k not in (None, "cut") else None
+        return x
+    def to_addr(x):
+        """中身が番地と字面で分かるか"""
+        x = born(x)
+        return isinstance(x, tuple) and (x[0] == "lit" and len(x) > 2 or x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-") and (to_addr(x[2]) or to_addr(x[3])))
+    def may_addr(x, seen=()):
+        """値に番地が入りうるか(読める所のどこかに番地の字面がある)。メモリから読んだ語は種類を持たず、番地とは決まらない"""
+        if isinstance(x, list): return any(may_addr(y, seen) for y in x)
+        if not isinstance(x, tuple) or not x or x[0] == "input": return False
+        if x[0] == "lit": return len(x) > 2
+        if x[0] == "id": return x[1] in rhss and x[1] not in seen and (rhss[x[1]] is None or may_addr(rhss[x[1]], seen + (x[1],)))
+        return any(may_addr(y, seen) for y in x[1:] if isinstance(y, (tuple, list)))
+    def writes_place(L, hid, rest):
+        """`#` の左 L が、名前・器の要素・欄という場所か。中身が番地なら場所でなく、番地の先へ書く(R62・R87。`uart : [DR : 0x9000000]` の `(uart ' DR) # 65`)"""
+        x, ks = unb(L), []
+        while x[:1] == ("bin",) and len(x) == 4 and x[1] in ("'", "@"): ks.append(x); x = unb(x[2] if x[1] == "'" else x[3])
+        if x[:1] != ("id",): return False
+        n = x[1]
+        if n in rest: return any_place_arg[0]
+        if n in hid or n in lams or n not in rhss: return False
+        if rhss[n] is None: return n in vals
+        if not ks: return n in vals or not may_addr(rhss[n])
+        k = ks[0]; es = items(born(k[2] if k[1] == "'" else k[3])); k = key_of(k[3] if k[1] == "'" else k[2])
+        if k == "cut" or es is None: return k == "cut" or n in vals or not may_addr(rhss[n])
+        if k is None: return not all(to_addr(v) for _, v in es)      # 走らせる時に決まる鍵: どの要素も番地なら、番地の先へ書く
+        e = pick(es, k)
+        return e is not None and not (to_addr(e) or may_addr(e))
     def is_place(x):
         x = unb(x)
         if x[:1] == ("id",): return x[1] in vals
@@ -19486,25 +19548,25 @@ def place_refuse(nodes):
         return False
     rest_of = {f: {sp[2] for sp in l[1] if sp[0] == "destr" and not sp[1] and sp[2]} for f, l in lams.items()}
     bad = []
-    def walk(x, rest):
+    def walk(x, rest, hid):
         if bad: return
         if isinstance(x, list):
-            for y in x: walk(y, rest)
+            for y in x: walk(y, rest, hid)
             return
         if not isinstance(x, tuple) or not x: return
         if x[0] == "lam":
-            walk(x[2], rest | {sp[2] for sp in x[1] if sp[0] == "destr" and not sp[1] and sp[2]}); return
-        if x[0] == "bin" and len(x) == 4 and x[1] == "#":
-            L = unb(x[2])
-            while L[:2] == ("bin", "'") and len(L) == 4: L = unb(L[2])
-            if (L[:1] == ("id",) and (L[1] in vals or L[1] in rest)) and (L[1] in vals or any_place_arg[0]): bad.append("場所(`:` で定義した名前・欄・括りの仮引数が受けた場所)への `#` の書き込み"); return
+            ps = {n_ for sp in x[1] or [] for n_ in ([sp[1]] if sp[0] == "name" else list(sp[1] or []) + [sp[2]] if sp[0] == "destr" else []) if isinstance(n_, str)}
+            mine = {sp[2] for sp in x[1] or [] if sp[0] == "destr" and not sp[1] and sp[2]}
+            walk(x[1], rest, hid); walk(x[2], rest - ps | mine, hid | ps); return
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#" and writes_place(x[2], hid, rest):
+            bad.append("場所(`:` で定義した名前・欄・括りの仮引数が受けた場所)への `#` の書き込み"); return
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in lams:
             f = unb(x[1][0])[1]; ps = lams[f][1]
             for i, a in enumerate(x[1][1:]):
                 if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and a[:1] == ("block",) and not isinstance(a[1], list) and a[1][:1] == ("id",) and a[1][1] in vals:
                     bad.append("名前を括った `[%s]` を括りの仮引数へ渡す呼び(R24: 構造体として形を保って受ける)" % a[1][1]); return
         for c in x[1:]:
-            if isinstance(c, (tuple, list)): walk(c, rest)
+            if isinstance(c, (tuple, list)): walk(c, rest, hid)
     any_place_arg = [False]                                              # 括りの仮引数へ場所を渡す呼びがあるか(無ければ、仮引数への `#` は番地の書き込み)
     def scan(x):
         if isinstance(x, list):
@@ -19517,7 +19579,7 @@ def place_refuse(nodes):
                 if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and is_place(a): any_place_arg[0] = True
         for c in x[1:]:
             if isinstance(c, (tuple, list)): scan(c)
-    scan(nodes); walk(nodes, frozenset())
+    scan(nodes); walk(nodes, frozenset(), frozenset())
     if bad: raise AsmError(bad[0] + "は、まだコンパイルできません(alpha1 の R116・R64・R24。処理系で走らせます)")
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
@@ -21141,6 +21203,9 @@ def strict_lower(nodes, comp_only=False):
             n = ("seq", nest_absorb_(it0_)) + tuple(n[2:])
             n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
             items = [low(x, i == 0) for i, x in enumerate(n[1])]
+            if len(items) >= 2 and any(unb(y)[:1] == ("bin",) and unb(z)[:1] == ("seq",) for y, z in zip(n[1], items)):      # `(6 & (3 4)) (3 4)`: 選びが畳まれて書いた並びが残った。値の並びの中の並びは 1 本に積む(V2)
+                def lrow_(z): return unb(z)[:1] == ("seq",) and len(unb(z)) == 2 and all(unb(w)[:1] == ("lit",) or unb(w)[:1] == ("neg",) and lit_only(w) for w in unb(z)[1])
+                if lrow_(items[0]) or lit_only(items[0]): items = [w for z in items for w in (unb(z)[1] if lrow_(z) else [z])]
             while len(items) >= 2 and const_unit(items[0]): items = items[1:]      # V3: 頭の `!_` は消える(`(3 < 2) 3` は 3)
             if len(items) >= 2 and unb(items[0])[:1] in (("lit",), ("input",)) and any(unb(x) == ("id", "__") or const_unit(x) for x in items[1:]):
                 items = [items[0]] + [x for x in items[1:] if not (unb(x) == ("id", "__") or const_unit(x))]      # V3: 値の並びの字面の `!_`(定義の無い名前も、R21)は消える(`2 nope` は 2)
@@ -21368,7 +21433,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -21455,7 +21520,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
-        elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない)
+        elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
+        elif a == "--divconst": DIVCONST[0] = True              # 2 の冪でない字面で割る所を、掛け算とずらしにする
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False

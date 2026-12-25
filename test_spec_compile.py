@@ -57,7 +57,7 @@ def same(i, a):
 
 def one(job, W):
     doc, n, rule, src, prog = job
-    d = os.path.join(W, "%s%d_%d" % (doc[:3], n, abs(hash(src)) % 10000)); os.makedirs(d, exist_ok=True)
+    d = tempfile.mkdtemp(prefix="%s%d_" % (doc[:3], n), dir=W)      # 同じ行に同じ見本が 2 つある(V9 の `d ' 0`): 置き場を分けないと、並べて走らせた時に書きかけのファイルを読む
     f = os.path.join(d, "v.sn"); open(f, "w", encoding="utf-8").write(prog)
     env = dict(os.environ, SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
     i = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), f], capture_output=True, text=True, env=env, timeout=120)
