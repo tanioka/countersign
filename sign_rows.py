@@ -696,7 +696,7 @@ class Solve:
     def __init__(self, rows, x, loc, inner=False, place=False):
         self.r, self.x, self.loc, self.info, self.inner, self.open = rows, x, loc, rows.info, inner, inner or place is None
         self.atoms, self.used, self.asg, self.nested, self.n, self.seen, self.lastx, self.unsized, self.opened, self.place = {}, set(), {}, False, 0, {}, None, False, [], place
-        self.weak = set(); self.levs = {}; self.src = {}; self.head_input = self.maybe = self.mixed = self.rows = self.inrow = self.uns = self.fmix = self.tailfn = self.fnitem = self.weakitem = False
+        self.weak = set(); self.levs = {}; self.src = {}; self.head_input = self.maybe = self.mixed = self.rows = self.inrow = self.uns = self.fmix = self.tailfn = self.fnitem = self.weakitem = False; self.poured = set()
         self.vloc = {k: (a, b, False) for k, (a, b, c) in loc.items()}      # 仮引数は値と見る(関数を受ける仮引数の並びは、後の段が読む)
         self.sx = self.sym(x, True)
         self.fnrow = bool(self.used)
@@ -894,7 +894,9 @@ class Solve:
                 if not isinstance(a, Sy): raise GiveUp
                 head.append(a.node); guard |= a.guard | ({a.key} if a.lev else set())
             if f.params[-1][0] != "destr" and sum(1 for e in es if e.lev < 2) > len(f.params) - k: raise GiveUp      # 必ず余る: 出す側の包みは、長さと口の数が合う時だけ答える(合わなければ罠)
-            return self.call(f.body[1], head + [self.pack(es)], void, guard | ({es[0].key} if len(es) == 1 else set()), None)
+            args = head + [self.pack(es)]
+            if not void: self.poured.add(repr(("seq", [("id", f.body[1])] + args)))
+            return self.call(f.body[1], args, void, guard | ({es[0].key} if len(es) == 1 else set()), None)
         return S.apply(S.native_var(go), x)
 
     def record(self, g, run):
@@ -1104,7 +1106,7 @@ class Solve:
         h = unb(u[1][0]); call = h[0] == "id" and h[1] in self.info.fns and h[1] not in self.loc; out = []
         for z in u[1]:
             c = self.canon(z)
-            if not call and isinstance(c, tuple) and c[0] == "row": out += c[1]
+            if (not call or z is u[1][-1] and not WEAK[0] and repr(u) in self.poured) and isinstance(c, tuple) and c[0] == "row": out += c[1]      # 組み分けない出し直しでは、`f xs 1` を `f (xs 1)` に書き直さない(どちらも後の段が読む)
             else: out.append(c)
         return ("call" if call else "row", out)
 
