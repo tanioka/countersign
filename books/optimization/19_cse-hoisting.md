@@ -50,8 +50,8 @@ w 0 1000 (@0x20000) 80
 python3 tools/asm_count.py w.sn base nohoist
 
 段        書いた数  走った数  答え
-base           145     11088  1000
-nohoist        137     33058  1000
+base           145     11087  1000
+nohoist        137     33057  1000
 ```
 
 走る命令が半分以下になった。普通のコンパイラは、こうした式を輪の前へ出す。ここでは早められないので、`lazy_invariants` は**置き場を空にしておき、最初に必要になった時に計算して置く**。2 周目からは読むだけになる。
@@ -76,8 +76,8 @@ lp 0 1000 (@0x20000) 0
 python3 tools/asm_count.py lp.sn base nohoist
 
 段        書いた数  走った数  答え
-base           188     33112  20
-nohoist        178     32460  20
+base           188     33111  20
+nohoist        178     32459  20
 ```
 
 2% 増えた。理由は 2 つある。

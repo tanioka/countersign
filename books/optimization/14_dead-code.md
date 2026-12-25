@@ -120,9 +120,9 @@ ev 1001
 python3 tools/asm_count.py evod.sn base peeponly noopt
 
 段        書いた数  走った数  答え
-base            71     11041  0
-peeponly        71     11041  0
-noopt           79     15047  0
+base            72     11041  0
+peeponly        72     11041  0
+noopt           80     15047  0
 ```
 
 `base` と `peeponly` が同じなので、`sign_opt` は何もしていない。出てきたコードには、もう読まれない保存が残っている。安全な側に倒した代金である。呼び出しの約束(どのレジスタで渡すか)は分かっているのだから、諦めずに読めるはずで、これは残っている仕事である。
