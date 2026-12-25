@@ -31,12 +31,13 @@ def main():
         if r.returncode or not os.path.exists(os.path.join(kit, "bin", n)): raise SystemExit("%s を組めません:\n%s" % (n, r.stderr[-800:]))
         os.chmod(os.path.join(kit, "bin", n), 0o755)
     for n in CHECK:
-        i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
+        i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; stdin = stdin.replace(b"\r\n", b"\n") if os.name == "nt" else stdin; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
         r = subprocess.run([sys.executable, SIGN, "--check-int", src(n), *opt], input=stdin, capture_output=True, env=env, cwd=os.path.join(kit, "tmp")); got = r.stdout
         if os.name == "nt": got = got.replace(b"\r\n", b"\n")      # Windows の標準出力は行の終わりを CRLF にする。実機(Linux)の答えは LF なので揃える
         with open(os.path.join(kit, "exp", n + ".out"), "wb") as f: f.write(got)
         e = os.path.join(HERE, "exp", n + ".out")
         ref = open(e, "rb").read() if os.path.exists(e) else None
+        if ref is not None and os.name == "nt": ref = ref.replace(b"\r\n", b"\n")      # 前に取り出した写しは、git が CRLF にしていることがある
         if not got.startswith(WANT.get(n, "").encode()) or (ref is not None and ref != got):
             bad.append(n)
             if ref is not None:                         # どこが違うかを 1 か所だけ見せる(原因を探す手がかり)
@@ -44,9 +45,13 @@ def main():
                 k = next((i for i in range(max(len(gl), len(rl))) if (gl[i:i+1] or [None]) != (rl[i:i+1] or [None])), 0)
                 print("  %s: %d 行目 今=%r 基準=%r%s" % (n, k + 1, (gl[k:k+1] or [b""])[0][:80], (rl[k:k+1] or [b""])[0][:80], ("(終わりの値 %d、標準エラー: %s)" % (r.returncode, r.stderr[-200:].decode("utf-8", "replace").strip())) if r.returncode else ""))
     shutil.rmtree(os.path.join(kit, "tmp"))
-    for f in ("mqtt_demo.out", "mqtt_broker.log"): shutil.copy(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
-    for f in os.listdir(os.path.join(HERE, "in")): shutil.copy(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
-    for f in ("run.sh", "broker.py", "speed.py", "README.txt"): shutil.copy(os.path.join(HERE, f), kit)
+    def put_(a_, d_):                               # 実機へ送る文字の物は LF で入れる(Windows の写しが CRLF でも、sh・python3 で動き、比べも合う)
+        b_ = open(a_, "rb").read()
+        if os.name == "nt": b_ = b_.replace(b"\r\n", b"\n")
+        with open(os.path.join(d_, os.path.basename(a_)), "wb") as f_: f_.write(b_)
+    for f in ("mqtt_demo.out", "mqtt_broker.log"): put_(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
+    for f in os.listdir(os.path.join(HERE, "in")): put_(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
+    for f in ("run.sh", "broker.py", "speed.py", "README.txt"): put_(os.path.join(HERE, f), kit)
     r = subprocess.run([sys.executable, SIGN, "--asm", src("iot_demo"), "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + os.path.join(kit, "iot")], capture_output=True, text=True)
     if r.returncode: raise SystemExit("iot_demo を組めません:\n" + r.stderr[-800:])
     t = os.path.join(out, "sign-pi-kit.tar.gz")
