@@ -4,6 +4,8 @@
 samples/ の機械語が 1 バイトも違わないことを見る。新しい id() の表を、節を生かさずに足すと、ここで落ちる。"""
 import sample_path          # 試験の置き場を用意する(最初に取り込む)
 import os, sys, glob, subprocess, tempfile, random
+try: import resource
+except ImportError: resource = None             # Windows には無い(メモリの上限を付けずに走る)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "old"))
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,13 +44,16 @@ EXTRA = []
 for k_, (nm_, t_) in enumerate(_progs):
     f_ = os.path.join(d, "x%03d_%s.sn" % (k_, "".join(c if c.isalnum() else "_" for c in nm_))); open(f_, "w", encoding="utf-8").write(t_ if t_.endswith("\n") else t_ + "\n"); EXTRA.append(f_)
 N_SAMP = len(SAMP); SAMP = SAMP + EXTRA
+big = []
+def cap(): resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 def build(arg):
     f, keep = arg
     out = os.path.join(d, os.path.basename(f) + (".k" if keep else ".n") + ".s")
     env = dict(os.environ); env.pop("SIGN_KEEP_ALL", None)
     if keep: env["SIGN_KEEP_ALL"] = "1"
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--strict", "--charset=utf32", "--target=linux", f, "-o", out],
-                       capture_output=True, text=True, timeout=300, env=env)
+                       capture_output=True, text=True, timeout=300, env=env, preexec_fn=cap if resource else None)
+    if "MemoryError" in r.stderr: big.append("%s%s" % (os.path.basename(f), "(全部生かす)" if keep else ""))      # 枝分けが膨らむと 1 本で 5 GB を超え、CI の機械ごと落ちたことがある(v3_085)
     return open(out, "rb").read() if r.returncode == 0 and os.path.exists(out) else ("断り: " + (r.stderr.strip().splitlines() or [""])[-1][:100]).encode()
 jobs = [(f, k) for f in SAMP for k in (False, True)]
 with ThreadPoolExecutor(2) as ex: res = list(ex.map(build, jobs))
@@ -59,4 +64,5 @@ for i, f in enumerate(SAMP):
 print("ok  samples %d 本 + そのほかの入力 %d 本(機械語が出たのは合わせて %d 本)の機械語が、節を全部生かす場合と同じ" % (N_SAMP, len(SAMP) - N_SAMP, made) if not bad else "")
 if sum(1 for i in range(N_SAMP, len(SAMP)) if not res[2 * i].startswith("断り".encode())) < 130: print("NG  samples 以外で機械語が出た入力が少なすぎる"); bad += 1
 if made < 30: print("NG  機械語が出た samples が少なすぎる: %d 本" % made); bad += 1
+if big: print("NG  メモリが 4 GB を超えた: %s" % " ".join(big)); bad += 1
 print("\n" + ("全部通った" if not bad else "%d 件 食い違い" % bad)); sys.exit(1 if bad else 0)

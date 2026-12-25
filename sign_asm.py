@@ -211,6 +211,7 @@ def div_magic(d):
     raise AssertionError("掛ける数が見つからない: %d" % d)        # good_of により起きない
 
 
+CODE_LIMIT = 300_000                               # 実装の守り: 1 つの関数の機械語の行数の上限。条件つきの分岐は ±1 MB(26 万命令)しか届かず、整える段も行数に比例してメモリを使う(115 万行で 5.6 GB)
 def emit_imm(out, reg, value, comment=None):
     """pass4.js の emitImm と同じ組み立て。"""
     u = value & ((1 << 64) - 1)
@@ -1008,6 +1009,7 @@ class FnGen:
 
     def emit(self, text, comment=None):
         self.lines.append("\t" + text + (("  // " + comment) if comment else ""))
+        if len(self.lines) > CODE_LIMIT: raise AsmError("%s: 1 つの関数の機械語が大きすぎます(%d 行を超える)。`!_` になりうる項の多い並びは、当て方ごとの枝に分けるので膨らみます。並びの一部を名前か関数に分けてください" % (self.name, CODE_LIMIT))
 
     # ---- 式 ----
     def late_imm(self, a):
@@ -12026,6 +12028,7 @@ class Program:
                                 if self.unseen_arg(a[1]) and sum(1 for q_ in range(self.site_of(a[3], h[1])[1], len(self.fns[h[1]])) if (h[1], q_) in SPREAD_POS) >= 2:
                                     if ak == "L" and self.may_single_ret(self.strip(self.strip(a[1])[1][0])[1] if self.strip(a[1])[0] == "seq" else None):
                                         raise AsmError("器を答える時と数 1 つを答える時がある関数の答えを、決まった口 2 つ以上の関数 %s へ渡す形は、器なら並びごと `!_`(R143)、数ならその値で、どちらかが実行で決まるので、まだ出せません" % h[1])
+                                    spids_(a[1], inner_.setdefault(a[3], set()))
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if not later:
                                     L_ = self.static_len(a, env)                 # 長さが出す時に分かれば、合わない形はここで断る(実行時の罠にしない)
@@ -12059,13 +12062,19 @@ class Program:
                                                "丸ごと渡すなら、受ける側を最後の括りの口 `[~x]` にするか、渡す側で `(~x)` と1段上げます" % (h[1], k + 1))
             for y in kids(x):
                 if isinstance(y, (tuple, list)): walk(y, f, env)
-        rw = set(); under_addr = set()
+        def spids_(x, acc):
+            if isinstance(x, tuple) and x[:1] == ("block",) and len(x) > 3 and x[2] == "spid": acc.add(x[3])
+            for y in (x if isinstance(x, list) else kids(x) if isinstance(x, tuple) and x else ()):
+                if isinstance(y, (tuple, list)): spids_(y, acc)
+        rw = set(); under_addr = set(); inner_ = {}
         for f, body in getattr(self, "bodies", {}).items():
             if f not in self.live: continue
             env = {p: k for p, k in zip(self.fns[f], self.pkind.get(f, []))}
             walk(body, f, env)
         for n in self.nodes:
             if n[0] not in ("def", "dyn"): walk(n, None, {})
+        todo_ = {i for i, v in rw if v != "r143"}
+        rw = {(i, v) for i, v in rw if v != "r143" or not inner_[i] & todo_}      # `ad (q (pr 3)) 5`: 中の `q (pr 3)` を包みに直すまで、その答えが器か数かは分からない。外が R143 かは、直した後に見る
         if rw and SPREAD_REST[0] and any(v is not None for _, v in rw) and any(v is None for _, v in rw):
             rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
         if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
@@ -18682,6 +18691,7 @@ def rest_args(nodes):
         if x[0] == "bin" and len(x) == 4: return x[1] in ("|", ";") and (fnish(x[2], hid, seen) or fnish(x[3], hid, seen))
         if x[0] == "seq" and isinstance(x[1], list) and x[1]:
             h = st(x[1][0]); l = next((r for r in top.get(h[1], []) if isinstance(r, tuple) and r[:1] == ("lam",)), None) if h[0] == "id" and h[1] not in hid else None
+            if l is not None and isinstance(l[1], list) and len(x[1]) - 1 == len(l[1]) and any(q[0] == "name" and mayv(y, hid) for q, y in zip(l[1], x[1][1:])): return True      # `inc (f 5)`: 値の口に来た項が `!_` なら、口の開いた inc が残って後ろの項を取る(sign_rows が読む)
             return l is not None and isinstance(l[1], list) and len(x[1]) - 1 < len(l[1]) and not any(q[0] == "name" and len(q) > 2 and q[2] is not None for q in l[1]) or any(fnish(y, hid, seen) for y in x[1][1:])
         return False
     def spreads(a, hid, seen=()):
@@ -20922,6 +20932,9 @@ def strict_lower(nodes, comp_only=False):
             n = ("seq", nest_absorb_(it0_)) + tuple(n[2:])
             n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
             items = [low(x, i == 0) for i, x in enumerate(n[1])]
+            if len(items) >= 2 and any(unb(y)[:1] == ("bin",) and unb(z)[:1] == ("seq",) for y, z in zip(n[1], items)):      # `(6 & (3 4)) (3 4)`: 選びが畳まれて書いた並びが残った。値の並びの中の並びは 1 本に積む(V2)
+                def lrow_(z): return unb(z)[:1] == ("seq",) and len(unb(z)) == 2 and all(unb(w)[:1] == ("lit",) or unb(w)[:1] == ("neg",) and lit_only(w) for w in unb(z)[1])
+                if lrow_(items[0]) or lit_only(items[0]): items = [w for z in items for w in (unb(z)[1] if lrow_(z) else [z])]
             while len(items) >= 2 and const_unit(items[0]): items = items[1:]      # V3: 頭の `!_` は消える(`(3 < 2) 3` は 3)
             if len(items) >= 2 and unb(items[0])[:1] in (("lit",), ("input",)) and any(unb(x) == ("id", "__") or const_unit(x) for x in items[1:]):
                 items = [items[0]] + [x for x in items[1:] if not (unb(x) == ("id", "__") or const_unit(x))]      # V3: 値の並びの字面の `!_`(定義の無い名前も、R21)は消える(`2 nope` は 2)
