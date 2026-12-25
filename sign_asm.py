@@ -19248,15 +19248,67 @@ def place_refuse(nodes):
     """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
     コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
     def d_of(n): return n[1] if n[0] == "export" else n
-    vals, lams = set(), {}
+    vals, lams, rhss = set(), {}, {}
     for n in nodes:
         d = d_of(n)
         if d[0] == "def" and isinstance(d[1], str):
+            rhss[d[1]] = None if d[1] in rhss else d[2]                   # 2 回定義した名前は、どちらの右辺か分からない
             if isinstance(d[2], tuple) and d[2][:1] == ("lam",): lams[d[1]] = d[2]
             elif _pl_val_rhs(d[2]): vals.add(d[1])
     def unb(x):
         while isinstance(x, tuple) and x[:1] == ("block",) and not isinstance(x[1], list): x = x[1]
         return x
+    def items(c):
+        """書き並べた器の [(欄の名前, 節), …]。関数の呼びなど、器と分からない物は None"""
+        if c is None: return None
+        if c[0] == "struct": return list(c[1])
+        if c[0] == "seq" and isinstance(c[1], list) and any(unb(y)[:1] == ("id",) and (unb(y)[1] in lams or unb(y)[1] not in rhss) or unb(y)[:1] == ("lam",) for y in c[1]): return None
+        return [(None, y) for y in c[1]] if c[0] in ("seq", "prod") and isinstance(c[1], list) else None
+    def key_of(k):
+        """字面の鍵の値(欄の名前か位置)。範囲の鍵は "cut"、走らせる時に決まる鍵は None"""
+        k = unb(k)
+        if k[0] in ("id", "lit") and len(k) == 2: return k[1]
+        if k[0] == "neg" and k[1][:1] == ("lit",): return -k[1][1]
+        return "cut" if k[0] == "lift" or k[:2] == ("bin", "~") or k[:2] == ("post", "~") and unb(k[2])[0] in ("lit", "neg", "post") else None
+    def pick(es, k):
+        """器の項 es を鍵 k で引いた節。無ければ None"""
+        if isinstance(k, str): return next((v for n_, v in es if n_ == k), None)
+        return es[k][1] if type(k) is int and -len(es) <= k < len(es) else None
+    def born(x, dep=0):
+        """`x ' k`(鏡の `k @ x` も)を字面の鍵で引いた先の右辺の節。分からなければ None"""
+        x = unb(x)
+        if dep > 20 or not isinstance(x, tuple) or not x: return None
+        if x[0] == "id": return born(rhss.get(x[1]), dep + 1) if x[1] in rhss else None
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):
+            es = items(born(x[2] if x[1] == "'" else x[3], dep + 1)); k = key_of(x[3] if x[1] == "'" else x[2])
+            return born(pick(es, k), dep + 1) if es is not None and k not in (None, "cut") else None
+        return x
+    def to_addr(x):
+        """中身が番地と字面で分かるか"""
+        x = born(x)
+        return isinstance(x, tuple) and (x[0] == "lit" and len(x) > 2 or x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-") and (to_addr(x[2]) or to_addr(x[3])))
+    def may_addr(x, seen=()):
+        """値に番地が入りうるか(読める所のどこかに番地の字面がある)。メモリから読んだ語は種類を持たず、番地とは決まらない"""
+        if isinstance(x, list): return any(may_addr(y, seen) for y in x)
+        if not isinstance(x, tuple) or not x or x[0] == "input": return False
+        if x[0] == "lit": return len(x) > 2
+        if x[0] == "id": return x[1] in rhss and x[1] not in seen and (rhss[x[1]] is None or may_addr(rhss[x[1]], seen + (x[1],)))
+        return any(may_addr(y, seen) for y in x[1:] if isinstance(y, (tuple, list)))
+    def writes_place(L, hid, rest):
+        """`#` の左 L が、名前・器の要素・欄という場所か。中身が番地なら場所でなく、番地の先へ書く(R62・R87。`uart : [DR : 0x9000000]` の `(uart ' DR) # 65`)"""
+        x, ks = unb(L), []
+        while x[:1] == ("bin",) and len(x) == 4 and x[1] in ("'", "@"): ks.append(x); x = unb(x[2] if x[1] == "'" else x[3])
+        if x[:1] != ("id",): return False
+        n = x[1]
+        if n in rest: return any_place_arg[0]
+        if n in hid or n in lams or n not in rhss: return False
+        if rhss[n] is None: return n in vals
+        if not ks: return n in vals or not may_addr(rhss[n])
+        k = ks[0]; es = items(born(k[2] if k[1] == "'" else k[3])); k = key_of(k[3] if k[1] == "'" else k[2])
+        if k == "cut" or es is None: return k == "cut" or n in vals or not may_addr(rhss[n])
+        if k is None: return not all(to_addr(v) for _, v in es)      # 走らせる時に決まる鍵: どの要素も番地なら、番地の先へ書く
+        e = pick(es, k)
+        return e is not None and not (to_addr(e) or may_addr(e))
     def is_place(x):
         x = unb(x)
         if x[:1] == ("id",): return x[1] in vals
@@ -19265,25 +19317,25 @@ def place_refuse(nodes):
         return False
     rest_of = {f: {sp[2] for sp in l[1] if sp[0] == "destr" and not sp[1] and sp[2]} for f, l in lams.items()}
     bad = []
-    def walk(x, rest):
+    def walk(x, rest, hid):
         if bad: return
         if isinstance(x, list):
-            for y in x: walk(y, rest)
+            for y in x: walk(y, rest, hid)
             return
         if not isinstance(x, tuple) or not x: return
         if x[0] == "lam":
-            walk(x[2], rest | {sp[2] for sp in x[1] if sp[0] == "destr" and not sp[1] and sp[2]}); return
-        if x[0] == "bin" and len(x) == 4 and x[1] == "#":
-            L = unb(x[2])
-            while L[:2] == ("bin", "'") and len(L) == 4: L = unb(L[2])
-            if (L[:1] == ("id",) and (L[1] in vals or L[1] in rest)) and (L[1] in vals or any_place_arg[0]): bad.append("場所(`:` で定義した名前・欄・括りの仮引数が受けた場所)への `#` の書き込み"); return
+            ps = {n_ for sp in x[1] or [] for n_ in ([sp[1]] if sp[0] == "name" else list(sp[1] or []) + [sp[2]] if sp[0] == "destr" else []) if isinstance(n_, str)}
+            mine = {sp[2] for sp in x[1] or [] if sp[0] == "destr" and not sp[1] and sp[2]}
+            walk(x[1], rest, hid); walk(x[2], rest - ps | mine, hid | ps); return
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#" and writes_place(x[2], hid, rest):
+            bad.append("場所(`:` で定義した名前・欄・括りの仮引数が受けた場所)への `#` の書き込み"); return
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in lams:
             f = unb(x[1][0])[1]; ps = lams[f][1]
             for i, a in enumerate(x[1][1:]):
                 if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and a[:1] == ("block",) and not isinstance(a[1], list) and a[1][:1] == ("id",) and a[1][1] in vals:
                     bad.append("名前を括った `[%s]` を括りの仮引数へ渡す呼び(R24: 構造体として形を保って受ける)" % a[1][1]); return
         for c in x[1:]:
-            if isinstance(c, (tuple, list)): walk(c, rest)
+            if isinstance(c, (tuple, list)): walk(c, rest, hid)
     any_place_arg = [False]                                              # 括りの仮引数へ場所を渡す呼びがあるか(無ければ、仮引数への `#` は番地の書き込み)
     def scan(x):
         if isinstance(x, list):
@@ -19296,7 +19348,7 @@ def place_refuse(nodes):
                 if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and is_place(a): any_place_arg[0] = True
         for c in x[1:]:
             if isinstance(c, (tuple, list)): scan(c)
-    scan(nodes); walk(nodes, frozenset())
+    scan(nodes); walk(nodes, frozenset(), frozenset())
     if bad: raise AsmError(bad[0] + "は、まだコンパイルできません(alpha1 の R116・R64・R24。処理系で走らせます)")
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
