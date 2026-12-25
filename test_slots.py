@@ -5,10 +5,12 @@
 - 混ざる: 答えが数か器か `!_` かが走らせる時に決まる関数を、当て方の決まる所へ置く
 - 名前: 並びに名前を付けて(`vq : (@p) 2 3`)、口へ渡す
 - 選ぶ: `|`・`;`・`&` の答えの器を、口へ渡す(`ad (3 & vk)`)
+- 空演算: いつも `!_` の演算(`3 - (0 , x)`)と、消えうる項を混ぜた器を渡す
+- 既定値: 既定値の口だけが開いた適用(`f1 x`)を、並びの項・器の要素・演算の辺・名前の右辺に置く
 - 乱数: 並び・積・比べ・論理・添字・既定値を混ぜた式
 違う値は 1 件も許さない。断り・罠は数えて、上限を超えたら失敗にする(出せていた形が出せなくなったら気づく)。
 表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)、論理は 40,572 件、混ざるは 5,587 件あるので、種を決めて抜き出す。
-使い方: python3 test_slots.py [例|表|論理|混ざる|名前|選ぶ|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
+使い方: python3 test_slots.py [例|表|論理|混ざる|名前|選ぶ|空演算|既定値|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
 import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
@@ -82,9 +84,26 @@ CASES = [      # (源, 答え)
         (f"inc dbl {v} 5 6", "[12, 6]"), (f"dbl inc {v} 5 6", "[11, 6]"), (f"add dbl {v} 5 6", "22"), (f"sub {v} inc 3 7", "-3"), (f"add 3 dbl {v} 7", "20"),
         (f"inc {v} dbl 5 6", "[12, 6]"), (f"{v} inc dbl 5 6", "[12, 6]"), (f"inc {v} 5", "6"))),
     (I582 + "w : 1 / 0\ninc dbl w 5 6", "[12, 6]"), (I582 + "inc dbl ((1 / 0) + 4) 5 6", "[10, 5, 6]"), (I582 + "inc dbl (6 / 2) 5 6", "[8, 5, 6]"),
+    # 器のある算術はいつも `!_` で、値の口に来れば消えて、後ろの器の項が入る。関数の本体の中でも同じ
+    ("sub : a b ? a - b\nu : x ? sub (3 - (0 , x , x)) (1 , x , 0)\nu 7", "[-6, 0]"), (M + "sub : a b ? a - b\nu : x ? sub ((0 , x) - 3) (1 , x , " + a + ")\nu 7", "[-6, 6]"), ("add : a b ? a * 10 + b\nu : x ? add ((1 , x) + (add 3)) (1 , x , 0)\nu 7", "[17, 0]"),
+    (INC + "mk : n ? n , (n + 1)\nu : x ? inc ((inc x) , 2 , ((mk x) - 1))\nu 1", "[3, 2]"), ("u : x ? 9 ((1 , x) != 3)\nu 2", "9"),
+    # `,` の辺に残った関数は消えて、隣の項を取らない(V4)
+    (INC + "add : a b ? a * 10 + b\nu : x ? add 3 4 ((inc (x > 5)) , 11)\nu 1", "[34, 11]"), (INC + "add : a b ? a * 10 + b\nu : x ? add 3 4 (11 , (inc (x > 5)) , 12)\nu 1", "[34, 11, 12]"), ("add : a b ? a * 10 + b\nu : x ? add 3 4 ((add (x > 5) 1) , 11)\nu 1", "[34, 11]"),
+    (M + INC + "bc : a [b c] ? a * 100 + b * 10 + c\nbc (3 < 2) [4 , 5 , (inc (6 % " + a + "))]", "451"), (F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q") + "bc : a [b c] ? a * 100 + b * 10 + c\nbc (3 < 2) [4 , 6 , (f 1 9)]", "654"),
+    # 残りを受ける口へまとめる時、関数の辺のある積を並びの頭に置くと、当てる積と読まれる
+    ("hd : [x ~xs] ? x\nadd : a b ? a * 10 + b\nu : x ? hd ((add (x > 5) x) , 2 , x) (3 < 2)\nu 3", "2"),
+    # 値の口の `!_` は消えて後ろが詰まる(既定値の口が残っても、`,` の辺なら値)。外れた `==` は掛け算でも単位
+    (F(["x", "p : 3"], "x * 10 + p") + "9 ((f (3 < 2) 1) , (f 1) , 7)", "[9, 13, 13, 7]"), (M + "tl : [a ~r] ? r\nu : x ? " + a + " * ((tl [x 2 3]) == x)\nu 6", "6"),
+    # いつも成り立つ条件の枝でも、値が `!_` なら次の枝へ進む(V8・R128)
+    ("u : x ?\n\t5 != 6 : x ' 2\n\tx > 2 : 8\n\t7\n\nu 3", "8"), ("u : x ?\n\t5 != 6 : (x 4) == (x 5)\n\t7\n\nu 3", "7"),
+    # いつも `!_` の項でも、書き込みは残る
+    ("0x10000 # 1\nadd : a b ? a * 10 + b\nu : x ? add 1 ((0x10000 # 5) & (3 < 2)) 3\n(u 2) , (@0x10000)", "[13, 5]"), ("0x10000 # 1\nadd : a b ? a * 10 + b\nu : x ? add 1 (((0x10000 # x) , 2) - 1) 3\n(u 2) , (@0x10000)", "[13, 2]"),
 ]
 REFUSE = {"2.0"}      # 出せないなら断ってよい例の答え
 MAY = [      # (源, 答え)。まだ出せなくてよいが、違う値を出してはいけない例
+    ("0x10000 # 1\nadd : a b ? a * 10 + b\nu : x ? add 1 ((0x10000 # 5) & (3 < 2)) (3 , 4)\n(u 2) , (@0x10000)", "[[13, 4], [5]]"), ("0x10000 # 1\nadd : a b ? a * 10 + b\nu : x ? add 1 (((0x10000 # x) , 2) - 1) (3 , 4)\n(u 2) , (@0x10000)", "[[13, 4], [2]]"), ("0x10000 # 1\nwr : x ? 0x10000 # x\nadd : a b ? a * 10 + b\nu : x ? add 1 (((wr x) , 2) - 1) (3 , 4)\n(u 2) , (@0x10000)", "[[13, 4], [2]]"),
+    # 既定値の口の残る適用が並ぶ合成。`|` が深く重なる形を、段ごとに 3 度ずつ見て、終わらなくなっていた
+    (M + F(["x", "p : 3"], "x * 10 + p", "f1") + F(["x", "p : x + 1"], "x * p", "fo") + F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2") + "ln : [~xs] ? ||xs||\nu : x ? ln (f1 2) (fo " + a + ") 7 ((f2 x " + a + ") * (f1 1))\nu 7", "132"),
     # 器をまとめて渡した呼びが答えに残らない時も、器の長さと口の数の違いを見落とさない(d が 20 を、sec が 40 と 30 を取る)
     ("d : x ? x * 2\ntl : [a ~r] ? r\nsec : [a] [b] ? b\nvs : 10 20 30\nd sec (tl vs)", "30"),
     # `,` の値の辺が全部消えると、残った関数の辺は関数そのもの(V4)
@@ -117,7 +136,14 @@ def norm(v):
     """[x] ≅ x: 長さ 1 の器は中身と同じ、空の器は `!_`"""
     try: return repr(nz(eval(re.sub(r"__", "None", v), {})))
     except Exception: return v.replace(" ", "")
-def both(progs, cap, what):
+def lift(v):
+    """長さ 1 の器と数を分けて比べる形。器の隣の数は `[n]` と同じ(字面の入れ子の印字だけの違い)"""
+    def go(v):
+        if not isinstance(v, list): return v
+        v = [go(x) for x in v]; return [x if isinstance(x, list) else [x] for x in v] if any(isinstance(x, list) for x in v) else v
+    try: return repr(go(eval(re.sub(r"__", "None", v), {})))
+    except Exception: return v.replace(" ", "")
+def both(progs, cap, what, norm=norm):
     """(名前, 源) を全部照合する。違いは 0 件、出せない物(断り・罠)は cap 件まで"""
     cnt, bad = collections.Counter(), 0
     for nm, src in progs:
@@ -195,6 +221,48 @@ def picks(k, seed):
         out.append(("%s%s%s_%s_%d%s" % (l, op, r, f, p, tail), M + "tw : x ? x x\nvs : 10 20 30\n" + NDEF + SF[f] + form % ("%s (%s %s %s)%s" % (f, l, op, r, tail))))
     return random.Random(seed).sample(out, k) if k else out
 
+# ---- いつも `!_` の演算(`3 - (0 , x)`)・消えうる項を混ぜた器と、既定値の口だけが開いた適用(`f1 x`)を、いろいろな所に置く
+VD = {"g": "g : x ? x + 1\n", "add": "add : a b ? a * 10 + b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "bc": "bc : a [b c] ? a * 100 + b * 10 + c\n", "cb": "cb : [b c] a ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
+      "tl": "tl : a [x ~xs] ? xs\n", "hd": "hd : [x ~xs] ? x\n", "sm": "sm : [~xs] ? [+] xs\n", "ln": "ln : [~xs] ? ||xs||\n", "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"),
+      "fo": F(["x", "p : x + 1"], "x * p", "fo"), "fa": F(["x", "y", "p : 2"], "x * 100 + y * 10 + p", "fa"), "vk": "vk : 1 2\n", "mk": "mk : n ? n , (n + 1)\n", "w1": "w1 : f1 6\n", "w2": "w2 : f2 6 1\n"}
+def vain(k, seed, dfl):
+    """dfl: 既定値の口だけが開いた適用を主に置く。でなければ、いつも `!_` の演算と器を主に置く"""
+    r = random.Random(seed); c = r.choice; m = "(@0x10000)"
+    def num(d):
+        z = r.random()
+        if z < .5 or d <= 0: return c(["1", "2", "5", "7", "x", "x", m])
+        if z < .8: return "(%s %s)" % (c(["g", "f1", "add " + num(d - 1), "f1 " + num(d - 1), "f2 " + num(d - 1)]), num(d - 1))
+        return "(%s %s %s)" % (num(d - 1), c("+-*"), num(d - 1))
+    def may(d):
+        z = r.random()
+        if z < .5 or d <= 0: return c(["(x > 5)", "(%s %s %s)" % (num(d - 1), c(["<", ">", "=", "!=", "<="]), num(d - 1)), "(6 %s (@0x10008))" % c("/%")])
+        return "(%s %s)" % (c(["g", "f1", "add " + num(d - 1)]), may(d - 1)) if z < .85 else "(add %s %s)" % (may(d - 1), num(d - 1))
+    def box(d):
+        z = r.random()
+        if z < .25: return c(["vk", "vk", "(mk %s)" % num(d - 1)])
+        its = [num(d - 1) if r.random() < .65 else may(d - 1) if r.random() < .75 else nil(d - 1) for _ in range(r.randint(2, 3))]; return c(["(%s)", "[%s]"]) % c([" , ", " , ", " "]).join(its)
+    def nil(d):
+        z = r.random()
+        if z < .2 or d <= 0: return "(3 < 2)"
+        if z < .6: return "(%s %s %s)" % (box(d - 1), c(["+", "-", "%", "&&", "<<"]), num(d - 1))
+        return "(%s %s %s)" % ((num(d - 1), c("+-*/%^"), box(d - 1)) if z < .85 else (box(d - 1), c(["<", ">", "=", "!="]), num(d - 1)))
+    def lit(): return c(["1", "2", "5", "7", "x", "x", m])
+    def item(d):
+        z = r.random()
+        if z < .35 or d <= 0: return lit()
+        if z < .7: return c(["(f1 %s)", "(f1 %s)", "(f2 %s)", "(fo %s)", "(f2 %s " + lit() + ")", "(fa %s " + lit() + ")", "(fa %s)", "w1", "w2"]).replace("%s", lit())
+        if z < .8: return "(%s %s)" % (c(["g", "add " + lit(), "f1 " + lit()]), item(d - 1))
+        if z < .86: return "(%s %s %s)" % (item(d - 1), c(["+", "-", "*", ">", "=", "&", "|", ";"]), item(d - 1))
+        return "(%s)" % " , ".join(item(d - 1) for _ in range(r.randint(2, 3))) if z < .93 else c(["vk", "(mk %s)" % lit(), "(3 < 2)", "(x > 5)"])
+    N1 = {"g": 1, "add": 2, "h3": 3, "bc": 2, "cb": 2, "tl": 2, "hd": 2, "sm": 3, "ln": 3, "f1": 2, "f2": 3, "fo": 2, "fa": 3}; N2 = {"g": 1, "add": 2, "h3": 3, "bc": 2, "cb": 2, "lt": 2, "hd": 1, "f1": 2, "f2": 3}
+    for i in range(k):
+        f = c(list(N1 if dfl else N2)); n = max(1, (N1 if dfl else N2)[f] + c([0, 0, 0, 1, -1]))
+        as_ = [item(2) if dfl else (lambda z: num(2) if z < .35 else nil(2) if z < .6 else may(2) if z < .75 else box(2))(r.random()) for _ in range(n)]
+        e = c(["%s"] * 7 + ["(%s) + 1", "7 (%s) 8", "g (%s)"]) % (f + " " + " ".join(as_)); words = set(re.findall(r"\b[a-z][a-z0-9]*\b", e.replace("0x", "")))
+        b = "u : x ? %s\nu %d" % (e, c([1, 3, 7])) if "x" in words else c(["%s", "w : %s\nw"]) % e; used, todo = set(), words
+        while todo: z = todo.pop(); new = z in VD and z not in used; used |= {z} & set(VD); todo |= set(re.findall(r"\b[a-z][a-z0-9]*\b", VD[z])) - used if new else set()
+        yield "%s%d_%d" % ("既定値" if dfl else "空演算", seed, i), ("0x10000 # %d\n0x10008 # %d\n" % (c([0, 1, 5]), c([0, 1, 2])) if "@0x" in b else "") + "".join(VD[z] for z in VD if z in used) + b
+
 # ---- 乱数
 RD = {"g": "g : x ? x + 1\n", "d": "d : x ? x * 2\n", "add": "add : a b ? a + b\n", "sub": "sub : a b ? a - b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
       "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"), "fv": F(["x", "p : (x > 5)"], "x + p", "fv"), "fo": F(["x", "p : x + 1"], "x * p", "fo"),
@@ -247,8 +315,9 @@ def main(argv):
     if argv == ["論理", "全部"]: return both(logic(0, 0), 10 ** 9, "論理(全部)")
     if argv[:1] == ["名前"] and len(argv) > 1: return both(named(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "名前")
     if argv == ["混ざる", "全部"]: return both(mixed(0, 0), 10 ** 9, "混ざる(全部)")
+    if argv[:1] in (["空演算"], ["既定値"]) and len(argv) > 1: return both(vain(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1, argv[0] == "既定値"), 10 ** 9, argv[0], lift)
     if argv[:1] == ["選ぶ"] and len(argv) > 1: return both(picks(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "選ぶ")
-    what = argv or ["例", "表", "論理", "混ざる", "名前", "選ぶ", "乱数"]; bad = 0
+    what = argv or ["例", "表", "論理", "混ざる", "名前", "選ぶ", "空演算", "既定値", "乱数"]; bad = 0
     if "例" in what:
         for i, (src, want) in enumerate(CASES + MAY):
             w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
@@ -259,6 +328,8 @@ def main(argv):
     if "混ざる" in what: bad += both(mixed(600, 1), 150, "混ざる")
     if "名前" in what: bad += both(named(700, 1), 80, "名前")
     if "選ぶ" in what: bad += both(picks(500, 1), 310, "選ぶ")
+    if "空演算" in what: bad += both(vain(400, 1, False), 140, "空演算", lift)
+    if "既定値" in what: bad += both(vain(400, 1, True), 130, "既定値", lift)
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
     return bad
 if __name__ == "__main__":

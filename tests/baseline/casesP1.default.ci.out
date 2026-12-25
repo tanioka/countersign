@@ -1372,7 +1372,7 @@ oy103: strict=15           default=15           sasm=15
 oy104: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073709551614
 oy105: strict=-2           default=-2           sasm=-2            
 oy106: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073709551614
-oy107: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+oy107: strict=!_           default=!_           sasm=!_            
 oz1: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz2: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz3: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
