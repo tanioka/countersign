@@ -1413,7 +1413,7 @@ class FnGen:
         """V5(alpha1)段階 2: 計算が Int の最小値に着きうる項(和・差・積・ビット演算・シフト・冪・`!!`)。頼まれれば、最小値を
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
-        while n[:1] == ("block",) and len(n) == 2: n = n[1]
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
         if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/",) if W1MIN[0] else ()): return False
@@ -1432,6 +1432,7 @@ class FnGen:
         """項 n を(req なら印を頼んで)評価した直後に、対の印 x17 を n の値に合わせる(頼んだ項は自分で置いている)。"""
         if req: return
         if self.prog.dom(n, self.name) == "U" and not self.mu(n): self.emit("mov x17, #1", "印: `!_` にならない UInt(niche のビット列も値)")
+        elif self.w1(n): self.emit("mov x17, #1", "印: `!_` にならない 1 語の Int(印のビット列は最小値。案 D)")
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
     def w1_negovf(self):
@@ -3936,7 +3937,8 @@ class FnGen:
                 if lv is not None:
                     t = self.tmp(); tmps.append(([t], kd)); late[t] = lv
                 else:
-                    rq_ = self.ureq(a)                       # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
+                    rq_ = self.ureq(a) or (INTMIN[0] and ai in self.prog.w1safe().get(f, ()) and self.ireq(a))      # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
+                    # --intmin(案 D の段 2): 仮引数が最小値を安全に持てる関数へは、Int の最小値(印 1)も 1 語の値として渡す
                     self.gen(a)
                     t = self.tmp(); tmps.append(([t], kd))
                     self.emit("str x0, [x29, #%d]" % self.off(t), "実引数")
@@ -10848,6 +10850,60 @@ class Program:
                 return o_ if char_ok(o_) else "unit"      # 域の外と U+0000 は `!_`(value_representation.md §3.1)
         return None
 
+    def w1safe(self):
+        """案 D の段 2: 仮引数が Int の最小値を 1 語の値として安全に持てる関数と口 {関数: {口の番号}}。仮引数の名前がそのまま
+        使われる所が、最小値を正しく扱える所(和・差・積・商・余り・比べ・符号・絶対値・`!!`、同じく安全な口への実引数、印を返す関数の答え)
+        だけなら安全。器・メモリ・名前の値・枝の条件(`!_` かどうか)などへそのまま出ると、印のビット列が `!_` に見えるので安全でない。
+        最大の不動点(初めは全部安全とし、外れた口を外していく。再帰の呼びは自分の口を見る)"""
+        if getattr(self, "_w1safe", None) is not None: return self._w1safe
+        lams = {n[1]: n[2] for n in self.nodes if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam" and self.retk.get(n[1]) == "I"}
+        safe = {f: {i for i, pr in enumerate(lam[1]) if pr[0] == "name"} for f, lam in lams.items()}
+        flg = getattr(self, "iflagfns", set())
+        def unblock(x):
+            while x[:1] == ("block",) and (len(x) == 2 or (len(x) == 4 and x[2] in ("spid", "sh"))): x = x[1]
+            return x
+        def bad_uses(f, lam):
+            ps = {pr[1]: i for i, pr in enumerate(lam[1]) if pr[0] == "name"}
+            out = set()
+            def walk(x, pos):
+                if not isinstance(x, tuple) or not x: return
+                if x[0] == "block" and (len(x) == 2 or (len(x) == 4 and x[2] in ("spid", "sh"))): return walk(x[1], pos)
+                if x[0] == "id":
+                    i_ = ps.get(x[1])
+                    if i_ is not None and not (pos == "val" or (pos == "ret" and f in flg) or (isinstance(pos, tuple) and pos[1] in safe.get(pos[0], ()))): out.add(i_)
+                    return
+                if x[0] == "bin" and x[1] in ("+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="):
+                    walk(x[2], "val"); walk(x[3], "val"); return
+                if x[0] == "cmp" and isinstance(x[1], list):
+                    for y in x[1]: walk(y, "val")
+                    return
+                if x[0] in ("neg", "abs", "bnot") and len(x) == 2: return walk(x[1], "val")
+                if x[0] == "cases" and isinstance(x[1], list):
+                    for row in x[1]:
+                        if isinstance(row, tuple) and len(row) == 2:
+                            if row[0] is not None: walk(row[0], "cond")
+                            walk(row[1], pos if pos == "ret" else "other")
+                        else: walk(row, "other")
+                    return
+                if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in lams:
+                    g_ = x[1][0][1]
+                    for j, a in enumerate(x[1][1:]): walk(a, (g_, j))
+                    return
+                for y in x[1:]:
+                    if isinstance(y, tuple): walk(y, "other")
+                    elif isinstance(y, list):
+                        for z in y:
+                            if isinstance(z, tuple): walk(z, "other")
+            walk(lam[2], "ret")
+            return out
+        while True:
+            ch_ = False
+            for f, lam in lams.items():
+                b_ = bad_uses(f, lam) & safe[f]
+                if b_: safe[f] -= b_; ch_ = True
+            if not ch_: break
+        self._w1safe = {f: v for f, v in safe.items() if v}
+        return self._w1safe
     def maybe(self, n):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。
         関数の本体が走るのは実引数が全部 `__` でないときだけ(処理系と同じ)なので、仮引数は `__` にならない。"""
@@ -22345,7 +22401,7 @@ def main_(argv):
         elif a == "--no-range": DROP_CHECKS[0] = False
         elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
         elif a == "--divconst": DIVCONST[0] = True              # 2 の冪でない字面で割る所を、掛け算とずらしにする
-        elif a == "--intmin": INTMIN[0] = True                  # Int の最小値を返値でも運ぶ(V5)
+        elif a == "--intmin": INTMIN[0] = True; W1MIN[0] = True # Int の最小値を返値・実引数でも運ぶ(V5。案 D の段 2: 1 語の値も最小値を持つ)
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False

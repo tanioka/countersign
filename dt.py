@@ -33,7 +33,7 @@ def interp(src, strict):
 S0 = {}; W0 = {}; TK = {}; RR = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
-    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else [])
+    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else []) + os.environ.get("SIGN_ASM_FLAGS", "").split()      # SIGN_ASM_FLAGS: 組み立てに足すオプション(--intmin などを照らす時)
 
     r = subprocess.run(cmd + ['t.sn'], capture_output=True, text=True, timeout=300)
     if VIA_SIR:                                                # どちらの道で出したかの 1 行は比べから外す(DT_SIR_LOG があればそこへ書く)

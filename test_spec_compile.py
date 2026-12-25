@@ -62,7 +62,7 @@ def one(job, W):
     i = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), f], capture_output=True, text=True, env=env, timeout=120)
     iv = (i.stdout.strip().split("\n") or [""])[-1]
     elf = os.path.join(d, "v.elf")
-    a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", "--target=linux", "--elf=" + elf, "-o", os.path.join(d, "v.s"), f],
+    a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", *os.environ.get("SIGN_ASM_FLAGS", "").split(), "--target=linux", "--elf=" + elf, "-o", os.path.join(d, "v.s"), f],
                        capture_output=True, text=True, env=env, timeout=600)
     if a.returncode or not os.path.exists(elf): return ("refuse", rule, src, iv, "")
     try: q = subprocess.run(["qemu-aarch64", elf], capture_output=True, text=True, timeout=20)
