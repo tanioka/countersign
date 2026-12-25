@@ -169,6 +169,21 @@ def mixed(k, seed):
     if k and k < len(out): out = random.Random(seed).sample(out, k)
     return [("混ざる " + s, "".join(d for n, d in XD.items() if re.search(r"\b%s\b" % n, s)) + s) for s in out]
 
+# ---- 名前を付けた並び(頭がメモリの読みなら長さの見えない器(R143)、中に読みがあるだけなら要素を口へ配る)と、関数の項
+NQ = [("Q", "vq"), ("K", "vk")]; NO = [("n", "5"), ("m", a), ("R", "(7 9)"), ("r", "vs"), ("Z", "(3 < 2)"), ("t", "(tw 3)"), ("i", "inc"), ("p", "(sb 3)")]
+NDEF = "vq : " + a + " 2 3\nvk : 2 " + a + "\n"; NPOS = {**POS, "mul": "(%s) * 2", "cmp": "((%s) > 1) | 8", "arg": "inc (%s)", "two": "(%s) + (%s)"}
+def named(k, seed):
+    out = []
+    for sh in SH:
+        for n in (1, 2, 3):
+            for ar in itertools.product(NQ + NO, repeat=n):
+                ks = "".join(x[0] for x in ar)
+                if not (set(ks) & set("QK") or set(ks) & set("ip") and set(ks) & set("tRr")): continue
+                for p, form in NPOS.items():
+                    s = form.replace("%s", " ".join(["f"] + [x[1] for x in ar])); pre = "".join(d for m, d in DF if re.search(r"\b%s\b" % m, s))
+                    out.append(("%s_%s_%s" % (sh[0], ks, p), M + pre + (NDEF if set(ks) & set("QK") else "") + "f : " + sh[1] + "\n" + s))
+    return random.Random(seed).sample(out, k) if k else out
+
 # ---- 乱数
 RD = {"g": "g : x ? x + 1\n", "d": "d : x ? x * 2\n", "add": "add : a b ? a + b\n", "sub": "sub : a b ? a - b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
       "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"), "fv": F(["x", "p : (x > 5)"], "x + p", "fv"), "fo": F(["x", "p : x + 1"], "x * p", "fo"),
@@ -219,8 +234,9 @@ def main(argv):
     if argv[:1] == ["乱数"] and len(argv) > 1: return both(rand(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1, "fn" in argv), 10 ** 9, "乱数")
     if argv == ["表", "全部"]: return both(table(1, 0, 0), 10 ** 9, "表(実引数 1 つ、全部)")
     if argv == ["論理", "全部"]: return both(logic(0, 0), 10 ** 9, "論理(全部)")
+    if argv[:1] == ["名前"] and len(argv) > 1: return both(named(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "名前")
     if argv == ["混ざる", "全部"]: return both(mixed(0, 0), 10 ** 9, "混ざる(全部)")
-    what = argv or ["例", "表", "論理", "混ざる", "乱数"]; bad = 0
+    what = argv or ["例", "表", "論理", "混ざる", "名前", "乱数"]; bad = 0
     if "例" in what:
         for i, (src, want) in enumerate(CASES + MAY):
             w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
@@ -229,6 +245,7 @@ def main(argv):
     if "表" in what: bad += both(table(1, 2000, 1), 105, "表(実引数 1 つ)") + both(table(2, 1000, 1), 120, "表(実引数 2 つ)")
     if "論理" in what: bad += both(logic(1500, 1), 45, "論理")
     if "混ざる" in what: bad += both(mixed(600, 1), 150, "混ざる")
+    if "名前" in what: bad += both(named(700, 1), 80, "名前")
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
     return bad
 if __name__ == "__main__":

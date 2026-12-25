@@ -13546,7 +13546,7 @@ def key_lower(nodes):
     SPREAD_POS.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); SPREAD_FOLD.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
-        if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = d[2]
+        if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = sign_interp.READ_HEAD.get(d[1], d[2])
     for f_, ps_ in fparams.items():
         for k_, sp_ in enumerate(ps_):
             if not isinstance(sp_, tuple): continue
@@ -15740,6 +15740,7 @@ def pre_lower(nodes, layer=None):
     export の印(`#`・`##`・`###`)は外す(ファイル1つを出すので段は要らない)。行に割った括り(rows)は、仮引数の名前だけなら構造体(`x : x` の略、#302 の 3)、
     ほかは行ごとの入れ子の並び(list_model §3.1)。欄の右辺の同じ括りの欄の名前は、その欄の右辺に置き換える(P2・R133。自分の名前は1つ外、輪の欄は `!_`)。
     ファイルのいちばん外の値の定義の輪と、右辺に自分の名前を書いた定義は `!_`(#302 の 3)"""
+    import sign_interp
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
         return x
@@ -15872,7 +15873,6 @@ def pre_lower(nodes, layer=None):
     inl, carry, before = {}, {}, {}                           # 置く定義 → 式、置いた式が運ぶ触れ方、行の番号 → その行の前に足す行
     def act(x, ps=frozenset(), seen=None):
         """評価すると外に触れる度合い: 0 触れない・1 決まった番地(装置の帯の外)を読むだけ・2 ほか(書く・装置や動く番地を読む・知らない名前)"""
-        import sign_interp
         seen = set() if seen is None else seen
         if isinstance(x, list): return max([act(y, ps, seen) for y in x], default=0)
         if not isinstance(x, tuple) or not x: return 0
@@ -15963,7 +15963,7 @@ def pre_lower(nodes, layer=None):
         for k in uses: where.setdefault(k, j_)
         uses.clear(); uses.update(uses_save)
     for i_, nd in enumerate(out):
-        if nd[0] != "def" or not isinstance(nd[1], str) or vdefs2.get(nd[1]) is not nd[2] or litonly(nd[2]) or uses.get(nd[1], 0) != 1 or nd[1] in in_lam or nd[1] not in where: continue
+        if nd[0] != "def" or not isinstance(nd[1], str) or vdefs2.get(nd[1]) is not nd[2] or litonly(nd[2]) or uses.get(nd[1], 0) != 1 or nd[1] in in_lam or nd[1] not in where or nd[1] in sign_interp.READ_HEAD: continue      # 頭がメモリの読みだった並びは、名前のまま残す(長さの見えない器と読む、R143)
         k, v, j_ = nd[1], nd[2], where[nd[1]]; quiet = unb(v)[0] in ("seq", "bin", "cmp", "cases", "neg") and not effects(v, set())
         if not quiet and not (unb(v)[0] in ("seq", "bin", "cmp", "neg") and j_ == i_ + 1): continue
         c = act(v)
@@ -16723,7 +16723,9 @@ def struct_split_(nodes):
         if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in sq_:   # メモリを読む項を、項ごとの値の定義(`vl$1 : (@a)`)に分け、器は名前の並びにする(項は定義の行で左から一度評価する)
             r_ = n[2]
             while isinstance(r_, tuple) and r_[:1] == ("block",) and len(r_) == 2: r_ = r_[1]
-            its_ = []
+            its_ = []; h_ = r_[1][0]
+            while isinstance(h_, tuple) and h_[:1] == ("block",) and len(h_) == 2: h_ = h_[1]
+            if h_[:1] == ("input",): import sign_interp; sign_interp.READ_HEAD[n[1]] = r_      # 頭がメモリの読みの並びは、長さの見えない器(R143)
             for i, z in enumerate(r_[1]):
                 if rd_(z): out_.append(("def", n[1] + "$" + str(i), z)); its_.append(("id", n[1] + "$" + str(i)))
                 else: its_.append(z)
@@ -16976,7 +16978,7 @@ def fn_arg_compose_(nodes):
             u_ = x[1][0][1]                                # `(ap inc (@a)) 4` は `ap inc (@a) 4`(口の残る呼びに後ろの値が入る)
             if isinstance(u_, tuple) and u_[:1] == ("seq",) and len(u_) == 2 and isinstance(u_[1], list) and len(u_[1]) >= 2 and isinstance(u_[1][0], tuple) \
                     and u_[1][0][:1] == ("id",) and u_[1][0][1] in ar_ and u_[1][0][1] not in sh and any(fn1_(y, sh) for y in u_[1][1:]) \
-                    and sum(1 for y in u_[1][1:] if not fn1_(y, sh)) < ar_[u_[1][0][1]]:
+                    and sum(1 for y in u_[1][1:] if not fn1_(y, sh)) < ar_[u_[1][0][1]] and (not STRICT[0] or all(one_(y, sh) or fn1_(y, sh) for y in u_[1][1:])):      # 器なら 1 つで口が埋まりうる(`(f vk inc) 3`)
                 return w(("seq", list(u_[1]) + list(x[1][1:])), sh)
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 3:
             h = x[1][0]
@@ -21531,6 +21533,10 @@ def strict_lower(nodes, comp_only=False):
     k_ = 0
     while k_ < len(dv_defs): out.insert(k_, low(rootify_(dv_defs[k_]))); k_ += 1      # 既定値を順に読む入口の関数(読む間に増えることもある)
     if comp_only: return out
+    vrhs_ = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and d[2][0] != "lam": vrhs_.setdefault(d[1], d[2])
     def bare_fn(v, ps):
         """R125: 返す所に立つ裸の関数(関数の名前・`?` の括り・口の残る部分適用)か"""
         while isinstance(v, tuple) and v and v[0] == "block": v = v[1]
@@ -21540,11 +21546,13 @@ def strict_lower(nodes, comp_only=False):
         if v[0] == "seq" and v[1]:
             h = v[1][0]
             while isinstance(h, tuple) and h and h[0] == "block": h = h[1]
-            def sc_(a):                                       # 器にならないと字面から言える実引数(器なら裸の口へ前から入り、口が埋まりうる)
+            def sc_(a, seen=()):                              # 器にならないと字面から言える実引数(器なら裸の口へ前から入り、口が埋まりうる)
                 while isinstance(a, tuple) and a and a[0] == "block": a = a[1]
                 if not isinstance(a, tuple) or not a: return False
                 if a[0] == "lit": return not isinstance(a[1], str) or isinstance(a[1], Char) or len(a[1]) <= 1
                 if a[0] in ("prod", "struct"): return False
+                if a[0] == "id" and a[1] not in ps and a[1] in vrhs_: return a[1] in seen or sc_(vrhs_[a[1]], seen + (a[1],))      # 値の定義の名前: 右辺が器なら器(`vk : 2 (@a)`)
+                if a[0] == "bin" and len(a) == 4: return a[1] not in ("~", "~+", "~-", "~*", "~/", "~^") and (sc_(a[2], seen) and sc_(a[3], seen) if a[1] != "'" else unb(a[3])[:1] not in (("post",), ("lift",)) and unb(a[3])[:2] != ("bin", "~"))
                 if a[0] == "seq" and a[1]:                    # 並置で作る器(頭が関数でない並び)は前から口へ入る
                     h_ = a[1][0]
                     while isinstance(h_, tuple) and h_ and h_[0] == "block": h_ = h_[1]
@@ -21641,7 +21649,7 @@ def main(argv):
 def main_(argv):
     import os, subprocess, sys, tempfile
     try:
-        import sign_interp as _si; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
+        import sign_interp as _si; _si.READ_HEAD.clear(); _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
     except (ImportError, AttributeError): pass
     path = out = elf = None; WORK_LIMIT[0] = None; VIA_SIR[0] = False      # 前の呼びの --via-sir を持ち越さない(1 つの処理の中で、指定を変えて何度も呼ぶ所がある)
     import sign_peep; sign_peep.OFF[0] = False

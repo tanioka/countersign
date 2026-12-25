@@ -298,6 +298,15 @@ class Info:
             if all(y[0] == "lit" and len(y) == 2 and type(y[1]) is int or y[0] == "neg" and unb(y[1])[0] == "lit" for y in out): return out
         return None
 
+    def level1(self, x, loc):
+        """必ず値になる数だけを並べた器(とその名前)か"""
+        x = unb(x)
+        if x[0] == "id" and x[1] in self.vals and x[1] not in loc and x[1] not in self.busy:
+            self.busy.add(x[1])
+            try: return self.level1(self.vals[x[1]], {})
+            finally: self.busy.discard(x[1])
+        return x[0] in ("seq", "prod") and len(x) == 2 and isinstance(x[1], list) and len(x[1]) > 1 and not self.mayfn(x[1][0], loc) and all(self.kind(y, loc) == "s" and self.level(y, loc) < 2 for y in x[1])
+
     def count(self, x, loc):
         """要素の数が前もって決まる式なら、その数(数 1 つは 1)。分からなければ None"""
         x = unb(x)
@@ -434,7 +443,7 @@ class Rows:
         self.brk = {f for f, (ps, _) in fns.items() if any(q[0] == "destr" for q in ps)}
         self.dfl = {f for f, (ps, _) in fns.items() if any(optional(q) for q in ps)}
         self.names = set(fns) | set(self.info.vals); self.heads = set()      # 並びの頭に立つ名前
-        self.rhss = {**{f: ("lam", ps, b) for f, (ps, b) in fns.items()}, **self.info.vals}      # 定義の右辺(R143 の「実体の結果を右辺に持つ名前」を見る)
+        self.rhss = {**{f: ("lam", ps, b) for f, (ps, b) in fns.items()}, **self.info.vals, **{n: r for n, r in S.READ_HEAD.items() if n in self.info.vals}}      # 定義の右辺(R143 の「実体の結果を右辺に持つ名前」を見る)
         def scan(x):
             if isinstance(x, tuple) and x and x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[0] == "id": self.heads.add(unb(x[1][0])[1])
             for y in x:
@@ -486,6 +495,11 @@ class Rows:
         if x[0] == "bin" and len(x) == 4 and x[1] == "&" and self.info.known(x[2]) is False and self.info.elems(x[3], loc) is not None:
             self.changed = True; return self.walk(x[3], loc, place)      # `3 & (2 , 7)` は `2 , 7`
         if x[0] == "bin" and len(x) == 4 and x[1] == "&" and not self.info.mayfn(x[2], loc): return (x[0], x[1], self.truth(self.walk(x[2], loc), loc), self.walk(x[3], loc))
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;") or x[0] in ("cmp", "neg", "abs"):      # 演算の項に残った丸ごとの関数は `!_`(R76)。`(f inc (tw 3)) + 1` は 1
+            def gone(y):
+                u = unb(y); return u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 and any(self.info.mayfn(z, loc) for z in u[1][1:]) and self.dup(u) and self.isfn(u, loc)
+            ys = x[1] if x[0] == "cmp" else list(x[2:]) if x[0] == "bin" else [x[1]]; zs = [("block", ("id", "__")) if gone(y) else y for y in ys]
+            if any(z is not y for z, y in zip(zs, ys)): self.changed = True; x = (x[0], zs) + tuple(x[2:]) if x[0] == "cmp" else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
             for i in (2, 3):
                 c = unb(x[i]); l = c[1][0] if c[0] == "cmp" else c[2] if c[0] == "bin" and len(c) == 4 and c[1] in ("==", "!==", "/") else c if self.info.boxed(c, loc) else None
@@ -1224,6 +1238,12 @@ class Solve:
         r = Solve(self.r, x, self.loc, self.inner).result()      # 消した後の並びで、もう一度見る
         return r if r is not None else self.r.plain(x, self.loc)
 
+    def unseen(self, a):
+        """長さの見えない器(R143)を右辺に持つ名前か"""
+        dr = S.DEFRHS[0]; S.DEFRHS[0] = {**self.r.rhss, **self.src}
+        try: return S._unseen_rhs(unb(a))
+        finally: S.DEFRHS[0] = dr
+
     def worth(self):
         """読み直す並びか。値の口だけの関数の呼びは後の段も読めるので、括りの口のある関数が並びの頭・口の残りうる項に立つ物と、`!_` の実引数がある物だけ"""
         vs = list(self.atoms.values())
@@ -1231,6 +1251,7 @@ class Solve:
         if self.rows and self.nested: return True                  # 書いた並びを実引数に置いた呼び(要素が幾つもの口へ入る)
         if (self.opaque() or self.rows) and any(isinstance(v, Sy) and v.lev == 2 for v in vs): return True      # 長さの分からない器・並びの実引数と、消えうる実引数が混ざる
         if any(isinstance(v, list) and v and v[0].lst and unb(v[0].node)[0] == "bin" and unb(v[0].node)[1] in ("|", ";", "&") for v in vs): return True      # 論理の演算子の答えの器は、後の段が器と気づかずに 1 つの口へ入れることがある
+        if any(v is S.UNIT for v in vs) and any(isinstance(v, list) and any(isinstance(e, Sy) and e.lst for e in v) for v in vs): return True      # いつも `!_` の実引数と、器(`f (3 < 2) vk`)
         if self.head_input and (self.maybe or any(v is S.UNIT for v in vs)): return True      # 頭が番地の並び(長さの見えない器、R143)の前後に、消えうる項がある
         def grows(y, top):
             """並びの項の中の呼びで、消えうる実引数と、余りの出る実引数(器・口より多い項)がある物: 答えの器を、外の並びの途中に組むことになる"""
@@ -1263,6 +1284,8 @@ class Solve:
                 if ps and ps[-1][0] != "destr" and any(self.info.kind(a, self.loc) == "l" for a in as_):
                     ns = [self.info.count(a, self.loc) for a in as_]
                     if None not in ns and sum(ns) != len(ps): return True
+                if ps and ps[-1][0] == "destr" and any(self.info.kind(a, self.loc) == "l" and self.info.count(a, self.loc) is not None for a in as_[:-1]): return True      # 前の口へ来た器の余りは、最後の括りの口へ、後ろの項と一緒に入る
+                if len(ps) > 1 and any(unb(a)[0] == "id" and unb(a)[1] not in self.loc and self.unseen(a) for a in as_): return True      # 頭が番地の並びに付けた名前(R143)
             return any(off(a) for a in u[1])
         if off(self.x): return True
         def heads(y, top):
@@ -1295,7 +1318,7 @@ class Solve:
     def result(self):
         """直した節。直す所が無ければ None"""
         if not self.fnrow and not self.nested: return None
-        flat = all(isinstance(v, Sy) and v.kind == "s" or isinstance(v, list) and all(e.grp for e in v) for v in self.atoms.values() if v is not S.UNIT)
+        flat = all(isinstance(v, Sy) and v.kind == "s" or isinstance(v, list) and all(e.grp or e.lst and self.info.level1(e.node, self.loc) for e in v) for v in self.atoms.values() if v is not S.UNIT)
         if not flat and (not self.fnrow or self.nested and self.rows): return None if not self.fnrow else self.giveup()      # 階の深い器が混ざると、並びの中の並びは 1 行のまま(`m [5 6]`)。開けない
         if self.fnrow and not self.worth():
             if not self.tidy(): LEFT[0] = True
@@ -1307,7 +1330,7 @@ class Solve:
         if self.fnrow and any(isinstance(v, Sy) and v.kind == "?" for v in self.atoms.values()) \
                 and (r[3] or self.canon(r[1]) != self.canon(self.r.plain(self.x, self.loc)) if r[0] == "v" else r[0] == "u" or self.fnitem): raise GiveUp      # 数か器か分からない項を数と見て読んだ形は、変わるなら使わない(器なら、要素が幾つもの口へ入る)
         if r[0] in "fF": return ("id", "__") if self.fnitem and self.place and self.r.rhs is not self.x else None      # 答えの所に残った関数は `!_`(R125)
-        if r[0] != "v": return None if r[0] == "w" or not self.fnrow else (("id", "__") if self.canon(self.x) != "__" else None)
+        if r[0] != "v": return None if not self.fnrow or r[0] == "w" and self.inner else (("id", "__") if self.canon(self.x) != "__" else None)      # "w" も、括って閉じた所では `!_`
         if not r[3] and self.canon(r[1]) == self.canon(self.r.plain(self.x, self.loc)): return r[1] if not self.fnrow and self.nested and unb(r[1])[0] == "seq" else None
         return unb(r[1]) if unb(r[1])[0] == "seq" else r[1]
 
