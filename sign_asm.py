@@ -273,7 +273,18 @@ _MG_TAIL = [r"movz x13, #0x8000, lsl #48", r"sub x12, x(\d+), x13", r"cbz x12, \
 _MG_TAIL2 = [r"add x12, x(\d+), x\1", r"cbz x12, \.Ltrap_intmin"]                                   # 和・差
 def drop_min_guards(ls):
     """注釈を外した命令の行の並びから、冷たい道の頭の最小値の見張り(min_guard_cold)を外す(証明の模型では `I.minG` の 1 歩で、
-    外した後は前からの冷たい道の形)。形が少しでも違えば外さない(照らす側がその形を断る)"""
+    外した後は前からの冷たい道の形)。形が少しでも違えば外さない(照らす側がその形を断る)。
+    段階 2 の対を作る形(受ける所が印を読む)は、最小値の行き先が罠でなく「印 1・最小値・戻る」の 3 行の塊で、溢れの道に「印 0」が 1 行
+    増える。この塊と行を外し、行き先を罠に読み替えてから、同じ見張りとして外す(模型では minG と同じ 1 歩。値の出口は証明の外)"""
+    mv_ = {ls[k][:-1] for k in range(len(ls) - 3) if ls[k].endswith(":") and ls[k + 1] == "mov x17, #1" and ls[k + 2] == "movz x0, #0x8000, lsl #48" and ls[k + 3].startswith("b ")}
+    if mv_:
+        ls2, k = [], 0
+        while k < len(ls):
+            if ls[k].endswith(":") and ls[k][:-1] in mv_: k += 4; continue
+            if ls[k] == "mov x17, #0" and ls2 and ls2[-1] == "str x13, [x12, :lo12:_sign_iovf]": k += 1; continue
+            m_ = re.fullmatch(r"cbz x12, (\.L\w+)", ls[k])
+            ls2.append("cbz x12, .Ltrap_intmin" if m_ and m_.group(1) in mv_ else ls[k]); k += 1
+        ls = ls2
     out, i = [], 0
     while i < len(ls):
         hit = None
@@ -1374,10 +1385,11 @@ class FnGen:
     def imay(self, n):
         """V5(alpha1)段階 2: 計算が Int の最小値に着きうる項(和・差・積・ビット演算・シフト・冪・`!!`)。頼まれれば、最小値を
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
-        印をその場で読み切る所だけ(今は根の答え)【実装】"""
+        印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and len(n) == 2: n = n[1]
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
         if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^"): return False
+        if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
     def ireq(self, n):
@@ -2261,6 +2273,9 @@ class FnGen:
             raise AsmError("演算子 `%s` はまだ出せません" % op)
         aw = self.faware()
         lf, rf = self.uflag(l), self.uflag(r)
+        if aw and not (lf or rf) and op in ("+", "-", "*") and self.prog.dom(n, self.name) == "I" and self.simple(r):
+            # Int の最小値の対(段階 2): 印は冷たい道でだけ置くので、ふつうの道は頼まれない時と同じ並び(右の字面・名前をそのまま読む)
+            self.gen(l); self.emit("mov x9, x0"); self.load(r, "x10"); self.bin_tail(op, l, r); return
         if aw and not (lf or rf) and self.par_flagged(n, op, l, r): return
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
             self.ureq(l); self.gen(l)
@@ -2454,7 +2469,8 @@ class FnGen:
                 if rf: self.emit("cbnz x17, %s" % nr, "右の印が 1 なら 2^63 の値")
                 self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nr)
-        if aw: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
+        iaw_ = aw and op in ("+", "-", "*") and dl == dr == "I" and not (lf or rf)     # Int の最小値の対: 印は冷たい道で置く(ふつうの道の答えは印のビット列にならない)
+        if aw and not iaw_: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
         if op in ("<<", ">>") and done is None: done = self.prog.label()
         if op in ("/", "%"):
             rr = r
@@ -2608,6 +2624,7 @@ class FnGen:
                 g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r))
                 if mv_: g_ = [x.replace(".Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)", "%s  // 溢れずに Int の最小値に着いた(値)" % mv_).replace("cbz x12, .Ltrap_intmin", "cbz x12, %s" % mv_) for x in g_]
                 cold += ["%s:" % ovf] + g_ + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
+                if mv_: cold.append("\tmov x17, #0  // 印: 溢れの `!_` は印 0")
                 emit_imm(cold, "x0", NICHE_BITS, "__  溢れは `!_`(V5)"); cold.append("\tb %s" % done)
                 if mv_:
                     cold += ["%s:" % mv_, "\tmov x17, #1  // 印: 値(x0 は Int の最小値。niche と同じビット列)"]
@@ -5738,7 +5755,9 @@ class FnGen:
         def operand(o):
             nonlocal held
             if not isc and self.simple(o) and not self.uflag(o): return ("n", o)
-            rq = (not isc) and self.ureq(o)
+            # UInt の 2^63・Int の最小値は、値の語と印の対で受ける。Int の最小値は、比べの答えが値として外へ出る(as_value)のに
+            # その先が印を読まない時は頼まない(頼むと、外へ出た最小値が印なしの `!_` に見える。頼まなければ、作る所で止まる)
+            rq = (not isc) and (self.ureq(o) or ((not as_value or aw) and self.ireq(o)))
             if isc: self.gen_char_value(o)
             else: self.gen(o)
             t = self.tmp(); held += 1
