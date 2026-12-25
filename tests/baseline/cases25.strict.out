@@ -2,6 +2,6 @@ j01: strict=$inc         default=$inc         sasm=$inc
 j02: strict=6            default=6            sasm=6             
 j03: strict=!_           default=!_           sasm=!_            
 j04: strict=12           default=12           sasm=12            
-j05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 3]    sasm=ASMERR t.sn: 出せません: mkrow1_q: 渡された関数 inc を、`@` で呼ぶ・高階関数へそのまま渡す以外に使っ  (両方断る)
+j05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 3]    sasm=ASMERR t.sn: 出せません: 数の並びに関数の番地 `$f` を空白で並べる形はまだ出せません(混ざる並び。`--stric  (両方断る)
 j06: strict=712          default=712          sasm=712           
 j07: strict=5            default=5            sasm=5             
