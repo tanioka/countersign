@@ -215,7 +215,7 @@ def shadow(r, t):
     heads = [i for i, l in enumerate(ls) if l and not l[0].isspace() and l[0] not in "]?"]      # 定義の途中には置かない
     for nm in sorted(ps - tops):
         if r.random() < .2: continue
-        v = r.choice(["7", "7", "100", "-3", "1 2 3", "`ab`", "z_ ? z_ + 50", "(3 < 2)", "2.5" if FLOATS[0] else "42"])
+        v = r.choice(["7", "7", "100", "-3", "1 2 3", "`ab`", "z_ ? z_ + 50", "(3 < 2)", "[k_ : 1]", "2.5" if FLOATS[0] else "42"])
         i = r.choice(heads); ls.insert(i, f"{nm} : {v}"); heads = [h + (h >= i) for h in heads] + [i]
     return "\n".join(ls) + "\n"
 def late(r, t):
