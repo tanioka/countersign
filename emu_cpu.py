@@ -205,6 +205,7 @@ class Cpu:
             elif op == "udiv":
                 b = self.reg(args[2]); self.setreg(args[0], 0 if b == 0 else self.reg(args[1]) // b)
             elif op == "msub": self.setreg(args[0], (self.reg(args[3]) - self.reg(args[1]) * self.reg(args[2])) & M64)
+            elif op == "madd": self.setreg(args[0], (self.reg(args[3]) + self.reg(args[1]) * self.reg(args[2])) & M64)
             elif op == "cmp":
                 self.addflags(self.reg(args[0]), self.val(args[1] if len(args) < 3 else args[1] + "," + args[2]), True)
             elif op == "ccmp":
