@@ -10601,7 +10601,7 @@ class Program:
         if k == "input":
             # メモリの読みは `!_` にならない: 処理系はメモリに値を置き、`!_` を書いても書かれない(`0x10000 # (1 < 0)` の後の `@0x10000` は 0)。
             # Int の niche のビット(-2^63)は --strict の Int の値域の外で、Sign の書きからは置けない(番地・UInt の語として置いた物は、処理系も値として読む)
-            return False
+            return self.maybe(n[1])                     # 番地が `!_`(番地と数の混ぜ `0x… + n`・比べの答え)なら、読みの答えも `!_`
         if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n, self.cur_fn) == "U":      # 域は左が決める(左が読んだ語なら相手が決める)
             op, l, r = n[1], n[2], n[3]
             if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
