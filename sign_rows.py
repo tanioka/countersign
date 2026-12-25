@@ -296,8 +296,8 @@ class Info:
                 if self.fnform(x, loc): return "f"
                 ps, as_ = self.fns[h[1]][0], x[1][1:]; ks = [self.kind(a, loc) for a in (as_[:-1] if ps and ps[-1][0] == "destr" and len(as_) == len(ps) else as_)]
                 if ps and ps[-1][0] == "destr" and len(as_) >= len(ps) and all(self.level(a, loc) < 2 for a in as_): return self.rk[h[1]] or "s"      # 最後の括りの口が残りを受けるので、余りは出ない
-                if len(as_) > len(ps) and ps and ps[-1][0] != "destr" and all(k_ in ("s", "l") for k_ in ks) and sum(self.level(a, loc) < 2 for a in as_) > len(ps) or len(as_) == len(ps) and "l" in ks and all(self.level(a, loc) < 2 for a in as_):
-                    return "l"                                   # 余りの出る呼び: 答えの後ろに積んだ器
+                if len(as_) > len(ps) and ps and ps[-1][0] != "destr" and all(k_ in ("s", "l") for k_ in ks) and sum(self.level(a, loc) < 2 for a in as_) > len(ps) + (self.rv[h[1]] == 2) or len(as_) == len(ps) and "l" in ks and all(self.level(a, loc) < 2 for a in as_):
+                    return "l"                                   # 余りの出る呼び: 答えの後ろに積んだ器(答えが消えて余りが 1 つなら、その数そのものなので、余りは 2 つ要る)
                 return (self.rk[h[1]] or "s") if len(as_) == len(ps) and "l" not in ks else "?"
             if self.mayfn(h, loc): return "?"
             its = list(x[1])
@@ -754,7 +754,7 @@ class Rows:
                 return r
         except GiveUp:
             LEFT[0] = True
-            if sv is not None and sv.weak: HIT[0] = True
+            if sv is not None and (sv.weak or sv.held): HIT[0] = True
             if sv.risky() if sv is not None else self.unread(x, loc): raise Refuse("`!_` になりうる実引数と、長さの分からない器か関数の項を一緒に渡す並びは、どの項がどの口に入るかが実行で決まるので、まだ出せません(V3・R122)")
         return self.plain(self.voids(x, loc), loc)
 
@@ -947,7 +947,7 @@ class Solve:
     def __init__(self, rows, x, loc, inner=False, place=False):
         self.r, self.x, self.loc, self.info, self.inner, self.open = rows, x, loc, rows.info, inner, inner or place is None
         self.atoms, self.used, self.asg, self.nested, self.n, self.seen, self.lastx, self.unsized, self.opened, self.place = {}, set(), {}, False, 0, {}, None, False, [], place
-        self.weak = set(); self.levs = {}; self.src = {}; self.head_input = self.maybe = self.mixed = self.rows = self.inrow = self.uns = self.fmix = self.tailfn = self.fnitem = self.weakitem = False; self.poured = set(); self.pours = []; self.pourkeys = {}; self.lost = False
+        self.weak = set(); self.levs = {}; self.src = {}; self.head_input = self.maybe = self.mixed = self.rows = self.inrow = self.uns = self.fmix = self.tailfn = self.fnitem = self.weakitem = self.held = False; self.poured = set(); self.pours = []; self.pourkeys = {}; self.lost = False
         self.vloc = {k: (a, b, False) for k, (a, b, c) in loc.items()}      # 仮引数は値と見る(関数を受ける仮引数の並びは、後の段が読む)
         self.sx = self.sym(x, True)
         self.fnrow = bool(self.used)
@@ -976,7 +976,8 @@ class Solve:
         if y[0] == "prod" and not top and len(y) == 2:               # `!_` の辺は消える(V4): 1 つだけ残れば、その辺そのもの
             es = [z for z in y[1] if not self.info.void(z, self.loc) and not self.r.idle(z, self.loc)]
             if 1 < len(es) < sum(1 for z in y[1] if not self.info.void(z, self.loc)): return self.sym(("prod", es), head=head)
-            if len(es) == 1 < len(y[1]) and not self.r.pend(es[0], self.loc) and not self.info.mayfn(es[0], self.loc): return ("block", self.sym(es[0]))
+            if len(es) == 1 < len(y[1]) and not self.r.pend(es[0], self.loc) and not self.info.mayfn(es[0], self.loc):
+                return ("bin", "|", ("id", "__"), ("block", self.sym(es[0]))) if self.unseen(es[0]) else ("block", self.sym(es[0]))      # 書いた積の答えも、長さの見えない器に数えない
         if y[0] == "prod" and self.info.fnform(y, self.loc):
             self.fnitem = True; return ("block", self.sym(next(z for z in y[1] if not self.info.void(z, self.loc))))
         if y[0] == "id" and len(y) == 2 and y[1] in self.info.vals and y[1] not in self.loc and y[1] not in self.opened and self.info.mayfn(y, self.loc) and self.r.steady(y[1], self.loc):
@@ -1118,19 +1119,31 @@ class Solve:
         if pre is None and len(items) >= 2 and (self.open or items is not self.sx[1]):
             lead = None
             for i, m in enumerate(items):
-                v = S.ev(m, env)
+                v = S.ev_head(m, env)                         # 並びの項なので、既定値の口だけが開いた適用は埋めない(R107)
                 if S.is_unit(v): continue
                 w = v[0] if isinstance(v, list) and len(v) == 1 and isinstance(v[0], Sy) and v[0].lst else v      # 空になりうる器も、空なら消える
                 if isinstance(w, Sy) and self.undecided(w): lead = lead or self.undecided(w); continue
                 if lead and isinstance(v, S.Closure) and not v.dead:
                     r = v if i == len(items) - 1 else ev_seq(items[i:], env)
                     if isinstance(r, S.Closure) and not r.dead: raise Need(lead)
+                elif i == 0 and isinstance(v, S.Closure) and len(items) > 2: self.after(items, env, ev_seq)
                 break
         r = ev_seq(items, env, pre)
         if isinstance(r, list) and items is not self.sx[1]:         # 括りの中の並びの器: 口へ配って余れば、1 つでも器のまま(out)
             for e in r:
                 if isinstance(e, Sy): e.inrow = True
         return r
+
+    def after(self, items, env, ev_seq):
+        """`(cs 4 (g (x > 5))) 8`: 口の埋まった呼びの後ろに関数が余る。呼びの答えがあれば関数は消え、`!_` なら関数が残って後ろの 8 を取るので、答えが消えるかどうかで分ける"""
+        for j in range(2, len(items)):
+            v = S.ev_head(items[j], env)
+            if not isinstance(v, S.Closure) or v.dead: continue
+            p = ev_seq(items[:j], env); k = self.undecided(p) if isinstance(p, Sy) and not p.lst else None
+            r = v if j == len(items) - 1 else ev_seq(items[j:], env)
+            if k is None or not isinstance(r, S.Closure) or r.dead: return
+            if not self.r.dup(p.node): raise GiveUp
+            raise Need(k)
 
     def hidden(self):
         """長さの見えない器を決まった口 2 つ以上へ配る呼び(R143。答えは `!_`)があるか。括らずに後ろへ書いた項は並びごと `!_` で、
@@ -1159,6 +1172,8 @@ class Solve:
     def sink(self, mk, need):
         """長さの見えない器(関数の答え・`(@p) 9` のように頭が番地の並び。R143)を、決まった口 2 つ以上へ配る形は、並びごと `!_`"""
         if not (isinstance(self.lastx, list) and all(isinstance(e, Sy) for e in self.lastx)): raise GiveUp
+        un = [k for k in map(self.undecided, self.lastx) if k is not None]
+        if un and len(self.lastx) - len(un) < 2: raise Need(un[0])      # `h3 2 (lt 9 x x) x`: `lt 9 x` が `!_` なら、余りの x が 1 つ残る。器でなく数なので、決まった口に入る
         self.unsized = True; self.r.unsized.add(self.lastf)
         return mk(need)
 
@@ -1339,7 +1354,9 @@ class Solve:
             sure = [e.lev < 2 or bool(self.asg.get(e.key)) for e in v]
             if self.fnrow and any(e.inrow for e in v) and sum(sure) < 2:
                 h = unb(self.x[1][0]); call = h[0] == "id" and h[1] in self.info.fns and h[1] not in self.loc and bool(v[0].call) and not any(e.lst or e.kind != "s" for e in v)
-                if not call or not any(sure): raise GiveUp      # 答えだけが残れば値、余りだけが 1 つ残れば器: どちらかが走らせる時に決まる
+                if not call or not any(sure):
+                    if bool(v[0].call) and any(sure): self.held = True      # 答えの種類が分からない呼び(`ap $cs (x 1)`): 後の段は、残った余り 1 つを数と読む
+                    raise GiveUp      # 答えだけが残れば値、余りだけが 1 つ残れば器: どちらかが走らせる時に決まる
                 if not sure[0]: return ("v", ("seq", its, "cell"), frozenset(), any(hasattr(e, "void") for e in v), True)      # 必ず残る余りがある: 答えが `!_` で消えて余り 1 つでも、積んだ器のまま(印 "cell")
             return ("v", ("seq", its), frozenset(), any(hasattr(e, "void") for e in v), True)
         raise GiveUp
@@ -1379,7 +1396,7 @@ class Solve:
 
     def risky(self):
         """読み切れなかった並びを後の段に任せると、違う値になりうるか: 消えうる実引数(括りの口なら席を取る)と、長さの分からない器が混ざる"""
-        if self.fnitem and self.fnrow or self.lost: return True
+        if self.fnitem and self.fnrow or self.lost or self.held and WEAK[0]: return True
         if not self.fnrow or not self.worth(): return False
         if self.used & self.r.dfl:                               # 既定値のある関数は後の段が読むが、並びの実引数の項が消えると、器か数か(`f1 7 ((vk ' i) , 5)`)が変わる。見立てで `!_` になりうるだけの呼び(`f1 5 (g (6 / m))`)は、関数が残れば合成
             return self.rows and any(isinstance(v, Sy) and v.inrow and v.lev == 2 for v in self.atoms.values()) or bool(self.weak) and (self.weakitem or self.rows)      # `f2 1 2 (f1 1 (2 , 3)) (4 , 7)`: 見立てだけの `!_` の後ろの器は、席がずれる
@@ -1496,7 +1513,7 @@ class Solve:
             return self.drop_void()
         t = self.tree()
         if self.inner and self.fold_inner(t):
-            if self.fnitem and self.over(): raise GiveUp      # `[+] (q (g (x > 5)) (x < 5) 1)`: 関数が残るかもしれない合成。後の段は合成と読まない
+            if (self.fnitem or self.weakitem) and self.over(): self.held = True; raise GiveUp      # `[+] (q (g (x > 5)) (x < 5) 1)`: 関数が残るかもしれない合成。後の段は合成と読まない
             return None
         r = self.build(t)
         if t[0] != "v" and r[0] == "v" and size_of(r[1]) > SIZE: raise GiveUp
