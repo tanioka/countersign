@@ -115,6 +115,7 @@ WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の�
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
+INTMIN = [False]    # --intmin: Int の最小値を返値でも値の語と印の対で運ぶ(V5 段階 2。呼び元の確かめで普通の道が遅くなるので、既定は止まる)
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
@@ -124,17 +125,17 @@ class AsmError(Exception):
 SAID = []                                              # 読む途中で出した知らせ(出し直した時に、同じ知らせを 2 度言わない)
 def say_note(t):
     import sys
-    SAID.append(t); print(t, file=sys.stderr)
+    SAID.append(t); print(t, file=__import__("sys").stderr)
 def weak_note(buf):
     """出し直しの内側で「組み分けずに出しました」と言った時は、外でも言う(`!_` になった実引数の当て方が、処理系と違いうる)"""
     import sys
     for l in buf.getvalue().split("\n"):
-        if "組み分けずに出しました" in l: print(l, file=sys.stderr)
+        if "組み分けずに出しました" in l: print(l, file=__import__("sys").stderr)
 def pass_notes(buf, before):
     """出し直しの間に出た知らせ・警告のうち、前に言っていない物を言う"""
     import sys
     for l in buf.getvalue().split("\n"):
-        if l.startswith(("知らせ:", "警告:")) and l not in before: print(l, file=sys.stderr)
+        if l.startswith(("知らせ:", "警告:")) and l not in before: print(l, file=__import__("sys").stderr)
 
 def drop_void_literals(nodes):
     """字面の Int のリストへの範囲外のスライス `xs ' [5 ~ 6]`・取り出し `xs ' 7`(必ず `__`)を、入れ子の並び `(…) (…)` から消す
@@ -1405,6 +1406,7 @@ class FnGen:
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and len(n) == 2: n = n[1]
+        if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
         if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^"): return False
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
@@ -3728,7 +3730,7 @@ class FnGen:
                 raise AsmError("展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの展開はまだ出せません)")
             raise AsmError("関数でない物の適用はまだ出せません")
         f = head[1]
-        caw = f in getattr(self.prog, "uflagfns", ()) and self.faware()      # 呼び先が返値の印を x17 に置く
+        caw = (f in getattr(self.prog, "uflagfns", ()) or f in getattr(self.prog, "iflagfns", ())) and self.faware()      # 呼び先が返値の印を x17 に置く
         caw2 = False                                   # 呼び先は 1 語の UInt を返す(`!_` を返さない)が、実引数の `!_` で呼び全体が `!_` になりうる: 呼べたら印 1
         if not caw and getattr(self.prog, "uint_on", False) and self.fent() is not None and self.fent()["want"]:
             try: caw2 = self.prog.dom(("seq", items), self.name) == "U" and self.mu(("seq", items))
@@ -4024,6 +4026,10 @@ class FnGen:
             ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
             self.emit("cbnz x17, .Ltrap_uint", "印を読まない所へ出る UInt の 2^63(罠)"); self.lines.append("%s:" % ok_)
             self.prog.trap_used = True; self.prog.uint_trap = True
+        if f in getattr(self.prog, "iflagfns", ()) and not caw:       # --intmin: 印を読まない所へ出る返値の最小値(印 1)は罠 7
+            ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+            self.emit("cbnz x17, .Ltrap_intmin", "印を読まない所へ出る Int の最小値(罠 7)"); self.lines.append("%s:" % ok_)
+            self.prog.trap_used = True; self.prog.intmin_trap = True
         if caw2: self.emit("mov x17, #1", "印: 呼べた(答えは 1 語の UInt。x0 が 2^63 でも値)")
         if unit_l:
             done = self.prog.label()
@@ -5264,7 +5270,7 @@ class FnGen:
         """枝の値を読む。受ける項が印を読む(_caw)なら、値の印も x17 に置く"""
         if vk == "Q": return self.gen_q(val, tail)
         aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
-        rq = aw and vk == "I" and self.ureq(val)
+        rq = aw and vk == "I" and (self.ureq(val) or self.ireq(val))
         self.gen_ret(val, tail, vk, rp)
         if aw and vk == "I" and not rq: self.fset_from(val, False)
     def _gen_cases(self, n, tail, vk, rows, nofall_, aw_, rp_=False):
@@ -5367,7 +5373,7 @@ class FnGen:
                 self.emit("b %s" % end); self.lines.append("%s:" % nxt)
                 return
             aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
-            rq = vk == "I" and self.ureq(val)            # `!_` になりうる UInt の枝の値: 印 1 の 2^63 は値で、次の枝へ進まない
+            rq = vk == "I" and (self.ureq(val) or (aw and self.ireq(val)))   # `!_` になりうる UInt・Int の枝の値: 印 1(2^63・最小値)は値で、次の枝へ進まない(Int の最小値は、受ける所が印を読む時だけ頼む)
             self.gen_ret(val, False, vk, rp)
             if vk == "I" and rq:
                 ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
@@ -5994,7 +6000,7 @@ DUP_SAID = set()
 def dup_said(k):
     import sys
     if k in DUP_SAID: return
-    DUP_SAID.add(k); print("知らせ: name-duplicate: 名前 %s が取り込みと定義(か2つの取り込み)の両方にあります。どの定義も使わず、%s は `!_` です(P2。設計者の答え 2026-11-25)。自分の定義の名前を変えると、どちらも使えます" % (k, k), file=sys.stderr)
+    DUP_SAID.add(k); print("知らせ: name-duplicate: 名前 %s が取り込みと定義(か2つの取り込み)の両方にあります。どの定義も使わず、%s は `!_` です(P2。設計者の答え 2026-11-25)。自分の定義の名前を変えると、どちらも使えます" % (k, k), file=__import__("sys").stderr)
 def drop_import_dups(nodes):
     """取り込んだ名前と同じ名前の、自分の定義を `!_` の定義に替える(split_dups の前触れ。取り込みはまだ開かない)"""
     imps = [n for n in nodes if n[0] == "importspread"]; own = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[1], str)}
@@ -10726,7 +10732,7 @@ class Program:
         if not hasattr(self, "_par_elig"):
             import sign_asmpar
             self._par_elig = sign_asmpar.eligible(self)
-        return {k: v for k, v in self._par_elig.items() if k not in getattr(self, "uflagfns", ())}      # 返値の印(x17)を運ぶ関数は並列の包みに通さない
+        return {k: v for k, v in self._par_elig.items() if k not in getattr(self, "uflagfns", ()) and k not in getattr(self, "iflagfns", ())}      # 返値の印(x17)を運ぶ関数は並列の包みに通さない
 
     def spec_elig(self):                               # --par-spec: 投機に出せる(必ず終わると言える)関数 {名前: 再帰の測り}
         if not hasattr(self, "_spec_elig"):
@@ -12616,6 +12622,16 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
+        self.iflagfns = set()          # --intmin: 返値を値の語と印の対で返す関数: `!_` になりうる Int を返す(最小値は印 1 の値。V5 段階 2)
+        if INTMIN[0]:
+            for n in self.nodes:
+                if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam" and self.retk.get(n[1]) == "I" and n[1] not in self.uflagfns:
+                    oc_, orng_ = self.cur_fn, self.rng
+                    self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
+                    try:
+                        if self.dom(n[2][2], n[1]) == "I" and self.maybe(n[2][2]): self.iflagfns.add(n[1])
+                    except AsmError: pass
+                    finally: self.cur_fn, self.rng = oc_, orng_
         self.cut_dyn = self.find_cut_dyn(); self.lazy_dyn = self.find_lazy_dyn() | self.cut_dyn
         for n in self.nodes:                             # 関数の置き場に作る器(繰り返し・分け・持ち上げ)を返す関数は出せない(返ると置き場が消える)
             if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[2][0] == "lam":
@@ -12638,7 +12654,7 @@ class Program:
                     g.reserve_shared(n[2][2])
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
-                    if n[1] in self.uflagfns: g._freq = True          # 返値の印を x17 に置く
+                    if n[1] in self.uflagfns or n[1] in self.iflagfns: g._freq = True          # 返値の印を x17 に置く
                     try: g.gen_any(n[2][2], True, self.retk[n[1]])
                     finally: self.rng = {}
                     out += g.finish(symbol_of(n[1])) + [""]
@@ -15369,7 +15385,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if len(fs) == 1 and fields_of(unb(fs[0][1])) is None and not iv1(fs[0][1], f): return nodes
     if flat:
         why_ = flat_ok()
-        if os.environ.get("FLATDBG"): print("flat:", why_, file=sys.stderr)
+        if os.environ.get("FLATDBG"): print("flat:", why_, file=__import__("sys").stderr)
         if why_ is not None: flat = False
     # ---- 器か構造体の欄を持つ構造体は、欄の値を並べると形が潰れる(`x : 3 9` ⏎ `y : 4` は `3 9 4` になる)。いちばん外の定義は欄ごとの定義に分け、分けきれない使い方は断る ----
     def deep(v, f, busy=frozenset()):
@@ -22149,7 +22165,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--intmin] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -22238,6 +22254,7 @@ def main_(argv):
         elif a == "--no-range": DROP_CHECKS[0] = False
         elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
         elif a == "--divconst": DIVCONST[0] = True              # 2 の冪でない字面で割る所を、掛け算とずらしにする
+        elif a == "--intmin": INTMIN[0] = True                  # Int の最小値を返値でも運ぶ(V5)
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False
@@ -22276,7 +22293,7 @@ def main_(argv):
         if STRICT[0]:                                          # --strict: 先に --strict の読む段を通す(断りはファイルごと止め、アセンブリを出さない)
             sign_interp.BLANK_OK[0] = DVS_ASM[0]               # 既定のモードの出し直し(main をもう一度呼ぶ所)もここを通るので、空行の無い所は既定のとおり断らない
             ok_, msgs_ = sign_interp.strict_read(src, path, lenient=DVS_ASM[0])
-            for m_ in msgs_: print(m_, file=sys.stderr)
+            for m_ in msgs_: print(m_, file=__import__("sys").stderr)
             if not ok_: return 1
             sign_interp.STRICT_GATES = True
         else:                                                  # 既定(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の読みで出す(表示は既定のまま)。断る源は前からの既定の読み
@@ -22392,10 +22409,10 @@ def main_(argv):
                     if top0_ is None: why_ = "式が無いので"
                     else:
                         text = gen_(lower_all_(sign_sir.raise_ast(f0_, top0_)))
-                        print("%s: --via-sir: SIR 経由で出します" % path, file=sys.stderr)
+                        print("%s: --via-sir: SIR 経由で出します" % path, file=__import__("sys").stderr)
                 except sign_sir.Unsup as e_: why_ = "SIR に下げられないので(%s)" % e_
                 except AsmError as e_: why_ = "SIR の木を機械語が断ったので(%s)" % e_
-            if text is None: print("%s: --via-sir: %sふつうの道で出します" % (path, why_), file=sys.stderr)
+            if text is None: print("%s: --via-sir: %sふつうの道で出します" % (path, why_), file=__import__("sys").stderr)
         if text is None:
             try: text = gen_(lower_all_(nodes_))
             except AsmError as e_:
@@ -22416,8 +22433,8 @@ def main_(argv):
         if not STRICT[0] or DVS_ASM[0]:                        # 既定のモード: 名前と欄の打ち間違いを、処理系と同じ文で言う(--strict は読む段が先に言う)
             for m_ in ([sign_interp.refusal_text(LOOSE_WHY[0])] if LOOSE_WHY[0] and not STRICT[0] else []) + sign_interp.typo_notes(src, path): print(m_, file=MIX_OUT[0] or sys.stderr)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
-            print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
-        if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
+            print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=__import__("sys").stderr)
+        if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=__import__("sys").stderr)
     except AsmError as e:
         import sign_rows
         left_, hit_, refuse_ = sign_rows.LEFT[0], sign_rows.HIT[0], isinstance(e.__cause__, sign_rows.Refuse)
@@ -22431,7 +22448,7 @@ def main_(argv):
             finally: STRUCT_SPLIT[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
+                print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が構造体か分からない所はまだ出せません" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
@@ -22443,7 +22460,7 @@ def main_(argv):
             finally: NEST_INLINE[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
+                print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not STR_LIFT[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):
             import io, contextlib
@@ -22455,7 +22472,7 @@ def main_(argv):
             finally: STR_LIFT[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 途中の値の文字列の連結を、補助の関数に括り出して出しました" % path, file=sys.stderr)
+                print("information: %s: 途中の値の文字列の連結を、補助の関数に括り出して出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
             import io, contextlib
@@ -22467,7 +22484,7 @@ def main_(argv):
             finally: STR_FLAT[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 括った文字列の連結を、外の連結に開いて出しました" % path, file=sys.stderr)
+                print("information: %s: 括った文字列の連結を、外の連結に開いて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
             import io, contextlib
@@ -22479,7 +22496,7 @@ def main_(argv):
             finally: STACK_LIST[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 余りを積む呼びを、答えと余りを書き並べた器に直して出しました" % path, file=sys.stderr)
+                print("information: %s: 余りを積む呼びを、答えと余りを書き並べた器に直して出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
             import io, contextlib
@@ -22491,7 +22508,7 @@ def main_(argv):
             finally: SPREAD_INLINE[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 名前の付いた字面の器を、呼びの実引数の所で要素に書き開いて出しました" % path, file=sys.stderr)
+                print("information: %s: 名前の付いた字面の器を、呼びの実引数の所で要素に書き開いて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if STRICT[0] and left_ and not refuse_ and not sign_rows.WIDE[0] and not SPREAD_INLINE[0] and not FOLD_ALL[0]:      # 口の数の合わない呼び・器や `!_` になりうる実引数の呼びを後の段に任せて断ったら、並びを全部処理系の当て方で口ごとの呼びに直して出し直す
             import io, contextlib
@@ -22503,7 +22520,7 @@ def main_(argv):
             finally: sign_rows.WIDE[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                pass_notes(buf_, said_); print("information: %s: 並びの中の呼びを、口に 1 つずつ合った呼びに直して出しました" % path, file=sys.stderr)
+                pass_notes(buf_, said_); print("information: %s: 並びの中の呼びを、口に 1 つずつ合った呼びに直して出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not FOLD_ALL[0]:                                # 断ったら一度だけ、読んだままの木の副作用の無い式を全部処理系で解いて出し直す(答えは処理系の値そのもの)
             import io, contextlib
@@ -22515,7 +22532,7 @@ def main_(argv):
             finally: FOLD_ALL[0] = False
             if r_ == 0:
                 weak_note(buf_)
-                print("information: %s: 断った形(%s)を、処理系で前もって解いて出しました" % (path, e), file=sys.stderr)
+                print("information: %s: 断った形(%s)を、処理系で前もって解いて出しました" % (path, e), file=__import__("sys").stderr)
                 return 0
         if STRICT[0] and hit_ and sign_rows.WEAK[0] and not sign_rows.WIDE[0] and not FOLD_ALL[0]:      # 割り算・添字・関数の答えなど、見立てで `!_` になりうるだけの実引数の組み分けで断ったら、値の時の当て方で出し直す(`!_` なら呼びごと `!_`)
             import io, contextlib
@@ -22527,14 +22544,14 @@ def main_(argv):
             finally: sign_rows.WEAK[0] = True
             if r_ == 0:
                 weak_note(buf_)
-                pass_notes(buf_, said_); print("information: %s: 割り算・添字・関数の答えの実引数が `!_` になった時の、後ろの項の当て方は組み分けずに出しました(`!_` なら呼びごと `!_`)" % path, file=sys.stderr)
+                pass_notes(buf_, said_); print("information: %s: 割り算・添字・関数の答えの実引数が `!_` になった時の、後ろの項の当て方は組み分けずに出しました(`!_` なら呼びごと `!_`)" % path, file=__import__("sys").stderr)
                 return 0
-        print("%s: 出せません: %s" % (path, old_name(str(e))), file=sys.stderr)
+        print("%s: 出せません: %s" % (path, old_name(str(e))), file=__import__("sys").stderr)
         if re.search(r"測れない|収束|上界|食わずに|食う器", str(e)):          # 上界まわりの断りは、仕様の禁止ではなく処理系の未対応/証明の不足
             if os.environ.get("SIGN_ESTIMATE") == "0":
-                print("  (証明できる形だけを通すモードです。--no-estimate を外すと、仕様どおり見積もり+実行時の確認で通る形があります)", file=sys.stderr)
+                print("  (証明できる形だけを通すモードです。--no-estimate を外すと、仕様どおり見積もり+実行時の確認で通る形があります)", file=__import__("sys").stderr)
             else:
-                print("  (これは処理系がまだ出せない形で、Sign の仕様が禁じる形ではありません。仕様では上界は見積もりで足ります。)", file=sys.stderr)
+                print("  (これは処理系がまだ出せない形で、Sign の仕様が禁じる形ではありません。仕様では上界は見積もりで足ります。)", file=__import__("sys").stderr)
         return 1
     except RecursionError:
         print("%s: 式が深すぎて読めません" % path, file=sys.stderr); return 1
@@ -22543,10 +22560,10 @@ def main_(argv):
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
         if FIELD_LEFT[0]: print("%s: 出せません: 構造体の欄の名前 %s は、コンパイラの中の印と同じ綴りなので、まだ出せません(外へ出す名前か、同じ綴りの文字列があるので付け替えられません)。別の名前にすると出せます" % (path, "・".join("`%s`" % s for s in FIELD_LEFT[0])), file=sys.stderr); return 1
-        print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr)
-        if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=sys.stderr)
+        print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=__import__("sys").stderr)
+        if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=__import__("sys").stderr)
         return 1
-    for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
+    for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (fn_, why_), file=__import__("sys").stderr)
     if bundle:
         import shutil
         try:
@@ -22556,7 +22573,7 @@ def main_(argv):
             open(os.path.join(bundle, "build.sh"), "w").write("#!/bin/sh\n# Raspberry Pi 上で:  sudo apt install gcc libsqlite3-dev   のあと   sh build.sh   →  ./prog\n# (データベースのファイルは、./prog を起動したフォルダの下に作られる)\nset -e\ngcc -O2 -nostartfiles -no-pie -Wl,-Ttext-segment=0x10000000 -o prog prog.s sign_db.c -lsqlite3\n")
         except OSError as e:
             print("エラー: %s に書けません(%s)" % (bundle, e), file=sys.stderr); return 1
-        print("書きました: %s/(prog.s・sign_db.c・build.sh)。Raspberry Pi で sh build.sh" % bundle, file=sys.stderr)
+        print("書きました: %s/(prog.s・sign_db.c・build.sh)。Raspberry Pi で sh build.sh" % bundle, file=__import__("sys").stderr)
         return 0
     if elf and real_db:
         print("エラー: --real-db は libsqlite3 が要るので静的な ELF にはできません。--pi-bundle=DIR で一式を作り、Raspberry Pi で sh build.sh してください", file=sys.stderr); return 1
@@ -22573,12 +22590,12 @@ def main_(argv):
                 print("エラー: 組み立て・リンクの道具(clang・ld.lld)が使えません(%s。見つけた所: clang=%s、ld.lld=%s)" % (e, _sh.which("clang"), _sh.which("ld.lld")), file=sys.stderr); return 1
             if r.returncode != 0:
                 print("エラー: 組み立て・リンクに失敗しました:\n%s" % (r.stderr or r.stdout).strip(), file=sys.stderr); return 1
-        print("書きました: %s(AArch64 の静的な ELF)" % elf, file=sys.stderr)
+        print("書きました: %s(AArch64 の静的な ELF)" % elf, file=__import__("sys").stderr)
         return 0
     if out:
         try: open(out, "w", encoding="utf-8").write(text)
         except OSError as e: print("エラー: %s に書けません(%s)" % (out, e), file=sys.stderr); return 1
-        print("書きました: %s" % out, file=sys.stderr)
+        print("書きました: %s" % out, file=__import__("sys").stderr)
     else:
         sys.stdout.write(text)
     return 0
