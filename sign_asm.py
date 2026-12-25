@@ -4688,13 +4688,19 @@ class FnGen:
             if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light0(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light0(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
             return all(light0(b) for b in kids(a) if isinstance(b, (tuple, list)))
+        def ovf_only(a):
+            """`!_` になるのは溢れた時だけの、足し引き・掛けか"""
+            a = self.prog.strip(a)
+            return a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*") and all(not self.mu(b) or ovf_only(b) for b in a[2:]) or a[0] in ("neg", "abs") and ovf_only(a[1])
         for i, (t, x) in enumerate(infos[:-1] if row_ else []):
-            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok or infos[i + 1][0] != "scalar": continue
+            if t != "scalar" or not self.is_call(x) or infos[i + 1][0] != "scalar": continue
             if infos[i + 1][1] == ("id", "__") or self.__dict__.get("_v3depth", 0) >= 6: continue      # 後ろが `!_`(取っても消える)・組み分けの深さの上限
             c_ = self.prog.strip(x); f_ = c_[1][0][1]; args_ = list(c_[1][1:])
             if len(self.prog.fns.get(f_, [])) != len(args_): continue
             seat_ = {j for j, p_ in enumerate(self.prog.fns.get(f_, [])) if p_ in DESTR_FRESH}      # 括りの口に来た `!_` は席を取る(R122): 口は残らず、後ろの要素を取らない
-            j = next((j for j, a in enumerate(args_) if j not in seat_ and self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")), None)
+            js_ = [j for j, a in enumerate(args_) if j not in seat_ and (id(n), i, j) not in v3ok and self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")]      # まだ見ていない実引数(前は 1 つ見て終わりで、`add (x + 1) (x > 5) 7` の 2 つ目の `!_` を呼びごと消していた)
+            # 溢れた時だけ `!_` になる物は後回しにして、組み分けるのは 1 つだけ(残りは下の罠で確かめる。組み分けるたびに、後ろの並びを丸ごともう 1 度出すので)
+            j = next((j for j in js_ if not ovf_only(args_[j])), None if any(z[:2] == (id(n), i) for z in v3ok) else js_[0] if js_ else None)
             if any(self.mu(a) and not light0(a) for j_, a in enumerate(args_) if j_ not in seat_):
                 # 軽くない実引数(関数の呼び `sh … (bv …)`)が `!_` になりうる: 1 度だけ先に計算して置き場に預け、預けた値を軽い実引数として組み分ける。
                 # 先に計算するので、並びの前の要素は外に何も起こさない物だけ(処理系と同じ順の効果。実引数は処理系でも 1 度だけ評価される)
@@ -4722,7 +4728,7 @@ class FnGen:
                 self.emit("cbz x10, %s" % alab, "実引数が `!_`(長さ 0 の器): 関数は後ろの要素を取る(V3)")
             else:
                 self.gen(args_[j]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % alab, "実引数が `!_`: 関数は後ろの要素を取る(V3)")
-            _KEEP_IDS.append(n); v3ok.add((id(n), i))
+            _KEEP_IDS.append(n); v3ok.add((id(n), i, j))
             self._v3depth = self.__dict__.get("_v3depth", 0) + 1
             try:
                 self.gen_build(n); self.emit("b %s" % dlab)
@@ -4761,14 +4767,14 @@ class FnGen:
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
             return all(light(b) for b in kids(a) if isinstance(b, (tuple, list)))
         for i, (t, x) in enumerate(infos[:-1] if row_ else []):
-            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok: continue
+            if t != "scalar" or not self.is_call(x): continue
             c_ = self.prog.strip(x)
             def nonempty_(a):                          # 長さが出す時に決まって 1 以上の器(`[/ a,] 6 8` を返す呼び)は消えない: V3 に当たらない
                 if self.prog.kind(a, self.kinds) != "L": return False
                 try: return (self.prog.static_len(a, {}) or 0) >= 1
                 except AsmError: return False
             sp_ = self.prog.fns.get(c_[1][0][1], [])
-            ms_ = [a for j_, a in enumerate(c_[1][1:]) if not (j_ < len(sp_) and sp_[j_] in DESTR_FRESH) and self.mu(a) and not nonempty_(a)]      # 括りの口に来た `!_` は席を取る(R122)
+            ms_ = [a for j_, a in enumerate(c_[1][1:]) if not (j_ < len(sp_) and sp_[j_] in DESTR_FRESH) and (id(n), i, j_) not in v3ok and self.mu(a) and not nonempty_(a)]      # 括りの口に来た `!_` は席を取る(R122)
             if not ms_: continue
             if not all(light(a) and self.prog.kind(a, self.kinds) == "I" for a in ms_):
                 # 軽くない実引数(関数の呼び)を 1 度だけ先に計算して預け、預けた値を軽い実引数として、下の罠の確かめに乗せる(前の要素は外に何も起こさない物だけ。
@@ -4927,7 +4933,7 @@ class FnGen:
         if self.name in self.prog.flagfns:
             sk = self.prog.label()
             self.emit("mov x2, #0", "旗: 組み立てた結果が 1 個だけ(処理系は Int)なら 1")
-            if self.strip(n)[2:3] not in (("stack",), ("cell",)) and self.prog.row_left(items)[0] < 2 and self.prog.row_left(items)[1]:
+            if self.strip(n)[2:3] not in (("stack",), ("cell",)) and self.prog.row_left(items, n)[0] < 2 and self.prog.row_left(items, n)[1]:
                 self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk)
                 if cell_ is not None: self.emit("ldr x14, [x29, #%d]" % self.off(cell_)); self.emit("cbnz x14, %s" % sk, "残ったのは長さ 1 の器の項")
                 self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
@@ -8428,7 +8434,7 @@ class Program:
         if any(isinstance(it, tuple) and it and it[0] == "block" and len(it) > 2 and it[2] == "restc" for it in n[1]): return False      # 器の余りの積み(R142)
         its = self.builds(n)
         if its is None or n[2:3] in (("stack",), ("cell",)): return False
-        sure, van = self.row_left(its)
+        sure, van = self.row_left(its, n)
         return sure < 2 and bool(van)
     def collapsible_ret(self, b, depth):
         while b[0] == "block" and len(b) == 2: b = b[1]
@@ -8437,12 +8443,23 @@ class Program:
         if b == ("id", "__") or b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!=="): return True      # 外れれば `!_`(`__` は sign_rows が置いた、関数の残る枝)
         return self.collapsible(b, depth)
 
-    def row_left(self, its):
-        """並びの項のうち、必ず残る要素の数(2 で頭打ち)と、消えうる項の番号。項は、数と、器を答える呼び・撒いた器(0 個になりうる)"""
-        sure, van = 0, []
+    def shifts(self, a, mb):
+        """呼び a の値の口の実引数のうち、消えうる物の数: `!_` の実引数は消えて、後ろの項がその口に入る(V3)。括りの口に来た `!_` は席を取る(R122)"""
+        a = self.strip(a)
+        if not self.fn_call(a) or len(self.fns[a[1][0][1]]) != len(a[1]) - 1: return 0
+        return sum(1 for p, y in zip(self.fns[a[1][0][1]], a[1][1:]) if p not in DESTR_FRESH and mb(y))
+
+    def row_left(self, its, x=None, mb=None):
+        """並びの項のうち、必ず残る要素の数(2 で頭打ち)と、消えうる項の番号。項は、数と、器を答える呼び・撒いた器(0 個になりうる)。
+        消えうる実引数を m 個持つ呼びの後ろの m 項は、その口に入って、並びから無くなりうる(`f (6 / z) (x > 9) 1 2` は、2 つとも消えれば `f 1 2` の 1 つだけ)。`,` の辺は、隣の口に入らない"""
+        sure, van, take, mb = 0, [], 0, mb or self.maybe; row = x is None or self.strip(x)[0] == "seq"
         for i, it in enumerate(its):
             ty, a = self.item_info(it)
-            if self.maybe(a): van.append(i); continue
+            if mb(a):
+                m = self.shifts(a, mb) if row and ty == "scalar" and i < len(its) - 1 else 0
+                if m and sum(1 for y in its[i + 1:] if not mb(self.item_info(y)[1])) >= m and not mb(("seq", [self.strip(a)[1][0]] + [("lit", 1)] * (len(self.strip(a)[1]) - 1))): sure += 1      # 後ろの項で口が埋まれば、答えは必ず残る
+                take += m; van.append(i); continue
+            if take and ty == "scalar": take -= 1; van.append(i); continue
             sure += 1
             if ty == "spread":
                 try: sure += (self.static_len(a, {}) or 1) >= 2
@@ -8476,7 +8493,7 @@ class Program:
         its = self.builds(x)
         if its is not None:                                 # 書いた並びは、器を答える項だけが残れば、その器のまま(`(f 1) (g 2)` の f 1 が `!_`、g 2 が [4])
             if x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[:1] == ("block",) and len(it) > 2 and it[2] in ("stackrest", "restc") for it in x[1]): return True
-            van = set(self.row_left(its)[1])
+            van = set(self.row_left(its, x)[1])
             return any(self.item_info(it)[0] == "spread" and van >= set(range(len(its))) - {i} and self.one_cell(self.item_info(it)[1], seen) for i, it in enumerate(its))
         vs = self.list_values(x)
         return vs is None or len(vs) == 1
@@ -8863,7 +8880,7 @@ class Program:
                 if self.may_single_ret(h[1], seen + (f,)): return True
                 continue
             if any(self.item_info(it)[0] == "spread" for it in v[1]): continue
-            if sum(1 for it in v[1] if self.strip(it) != ("id", "__") and sure_(it)) < 2: return True
+            if self.row_left([it for it in v[1] if self.strip(it) != ("id", "__")], None, lambda y: not sure_(y))[0] < 2: return True
         return False
 
     def slice_in_range(self, x):
@@ -10962,7 +10979,7 @@ class Program:
         its = self.builds(x)
         if its is not None and (x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in its)): return False      # 答えのあとに余りを積んだ器
         if its is not None:                                 # 1 つだけ残る項が、数か、数でありうる呼びの答え
-            sure, van = self.row_left(its); inf = [self.item_info(it) for it in its]
+            sure, van = self.row_left(its, x); inf = [self.item_info(it) for it in its]
             return sure < 2 and bool(van) and any((ty == "scalar" or self.may_single(a, sp, relay)) and set(van) >= set(range(len(its))) - {i} for i, (ty, a) in enumerate(inf))
         if x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns:
             g = x[1][0][1]; args = x[1][1:]
@@ -11565,7 +11582,7 @@ class Program:
         x = self.eq_left(x); seen = seen if seen is not None else set()
         its = self.builds(x)
         if its is not None:                             # 1 つだけ残りうる項の呼びが、数も長さ 1 の器も答えうるなら、その旗が要る
-            if x[2:3] in (("stack",), ("cell",)) or self.row_left(its)[0] >= 2: return True
+            if x[2:3] in (("stack",), ("cell",)) or self.row_left(its, x)[0] >= 2: return True
             return all(self.flag_ok(a, seen) for ty, a in map(self.item_info, its) if ty == "spread" and self.fn_call(self.strip(a)) and self.may_single(a, self.sp, self.relay) and self.one_cell(a))
         if not (x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns): return False
         g = x[1][0][1]

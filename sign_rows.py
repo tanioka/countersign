@@ -1412,6 +1412,7 @@ class Solve:
         vs = list(self.atoms.values())
         if WIDE[0] or (self.tailfn or self.fnitem or self.weakitem) and not self.exact(self.x): return True
         if self.rows and self.nested: return True                  # 書いた並びを実引数に置いた呼び(要素が幾つもの口へ入る)
+        if not self.place and self.over(): return True             # 後の段が後ろの項を口へ入れるのは、返す所に組む並びだけ(gen_build)。`,` の辺・添字の左・演算の項では入れない
         if (self.opaque() or self.rows) and any(isinstance(v, Sy) and v.lev == 2 for v in vs): return True      # 長さの分からない器・並びの実引数と、消えうる実引数が混ざる
         if any(isinstance(v, list) and v and v[0].lst and unb(v[0].node)[0] == "bin" and unb(v[0].node)[1] in ("|", ";", "&") for v in vs): return True      # 論理の演算子の答えの器は、後の段が器と気づかずに 1 つの口へ入れることがある
         if any(v is S.UNIT for v in vs) and any(isinstance(v, list) and any(isinstance(e, Sy) and e.lst for e in v) for v in vs): return True      # いつも `!_` の実引数と、器(`f (3 < 2) vk`)
@@ -1464,6 +1465,13 @@ class Solve:
             return {f for a in u[1] for f in heads(a, False)}
         return bool(heads(self.x, True) & self.r.brk) or self.hidden()
 
+    def over(self):
+        """口より多い項を持つ呼びで、値の口に消えうる実引数が来るか(消えれば、後ろの項がその口に入る。V3)"""
+        h = unb(self.x[1][0]); as_ = self.x[1][1:]
+        if h[0] != "id" or h[1] not in self.info.fns or h[1] in self.loc: return False
+        ps = self.info.fns[h[1]][0]
+        return len(as_) > len(ps) and any(q[0] == "name" and self.info.level(a, self.loc) == 2 for q, a in zip(ps, as_))
+
     def exact(self, y):
         """どの呼びも口の数だけの数の実引数を持つ、入れ子の呼びか: どこかが `!_` なら、機械語でも処理系でも答えは `!_`(口が 1 つ開いたまま残る)"""
         u = unb(y)
@@ -1487,7 +1495,9 @@ class Solve:
             if not self.tidy(): LEFT[0] = True
             return self.drop_void()
         t = self.tree()
-        if self.inner and self.fold_inner(t): return None
+        if self.inner and self.fold_inner(t):
+            if self.fnitem and self.over(): raise GiveUp      # `[+] (q (g (x > 5)) (x < 5) 1)`: 関数が残るかもしれない合成。後の段は合成と読まない
+            return None
         r = self.build(t)
         if t[0] != "v" and r[0] == "v" and size_of(r[1]) > SIZE: raise GiveUp
         if self.fnrow and any(isinstance(v, Sy) and v.kind == "?" for v in self.atoms.values()) \

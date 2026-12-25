@@ -5,12 +5,13 @@
 - 混ざる: 答えが数か器か `!_` かが走らせる時に決まる関数を、当て方の決まる所へ置く
 - 名前: 並びに名前を付けて(`vq : (@p) 2 3`)、口へ渡す
 - 選ぶ: `|`・`;`・`&` の答えの器を、口へ渡す(`ad (3 & vk)`)
+- 余る: 口より多い項を持つ呼びで、消えうる項が幾つもある物(`add (x + 1) (x > 5) 7`)
 - 空演算: いつも `!_` の演算(`3 - (0 , x)`)と、消えうる項を混ぜた器を渡す
 - 既定値: 既定値の口だけが開いた適用(`f1 x`)を、並びの項・器の要素・演算の辺・名前の右辺に置く
 - 乱数: 並び・積・比べ・論理・添字・既定値を混ぜた式
 違う値は 1 件も許さない。断り・罠は数えて、上限を超えたら失敗にする(出せていた形が出せなくなったら気づく)。
 表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)、論理は 40,572 件、混ざるは 5,587 件あるので、種を決めて抜き出す。
-使い方: python3 test_slots.py [例|表|論理|混ざる|名前|選ぶ|空演算|既定値|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
+使い方: python3 test_slots.py [例|表|論理|混ざる|名前|選ぶ|余る|空演算|既定値|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
 import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
@@ -30,6 +31,10 @@ CASES = [      # (源, 答え)
     (M + "f : [~xs] ? ||xs||\nf " + no, "0"), (M + "f : a [~xs] ? a + ||xs||\n1 - (f " + a + " (3 < 2))", "-5"), (M + "f : a [~xs] ? a + ||xs||\n(f " + a + " " + no + ") + 1", "7"), (M + "f : [a ~r] ? 5\n(f " + no + ") | 8", "8"),
     # 器は前から口に入り、余りは答えの後ろに積む
     ("d : x ? x * 2\nd (3 & (2 , 7))", "[4, 7]"), (M + V2 + f"0 (f ({a} , 4) 8 9)", "[0, 64, 8, 9]"), (M + "add : a b ? a + b\nu : x ? x add (" + a + " , 5) 2\nu 5", "[5, 11, 2]"),
+    # 消えうる実引数が 2 つ以上: 溢れうるだけの `x + 1` の後ろの `(x > 5)` が消えても、余りの項が口に入る
+    (M + V2 + "u : x ? f (x + 1) (x > 9) 7\nu " + a, "77"), (M + V2 + "u : x ? f (x + 1) (x > 5) 7\nu " + a, "[76, 7]"), (M + V2 + INC + "u : x ? f (inc x) (x > 9) 7\n(u " + a + ") + 1", "78"), (M + V2 + "u : x ? f (6 / (x - 6)) (x > 9) 1 2\n(u " + a + ") + 1", "13"),
+    (M + V2 + "u : x ? (f (x > 9) x 7 8) , 5\nu " + a, "[[67, 8], [5]]"), (M + V2 + "u : x ? (f (x > 9) (x + 1) 2 3) ' 0\nu " + a, "72"), (M + V2 + "u : x ? 5 , (f x (x > 9) 7 8)\nu " + a, "[[5], [67, 8]]"),
+    (M + "f : a b c ? a * 100 + b * 10 + c\nu : x ? f (x + 1) (x > 9) (x * 2) (x > 8) 1\n(u " + a + ") + 1", "822"), (M + "f : a b c ? a * 100 + b * 10 + c\nu : x ? f (x > 9) (x + 1) (x > 8) (x + 2) 3\n(u " + a + ") * 2", "1566"),
     # 長さの見えない器(関数の答え・`(@p) 9`)が決まった口 2 つ以上に届けば、後ろの項ごと `!_`(R143)。括って閉じていれば、その項だけ
     (TW + V2 + "f (tw 3)", "__"), (TW + V2 + "1 (f (tw 3) 4) 2", "[1, 2]"), ("h : a b c ? a\nsub : a b ? a - b\nsub (h (2 , 1 , 1) 7 6) 1", "__"),
     # `,` の辺の `!_` は消える(V4)。後ろの項を隣の辺の口に入れない
@@ -221,6 +226,16 @@ def picks(k, seed):
         out.append(("%s%s%s_%s_%d%s" % (l, op, r, f, p, tail), M + "tw : x ? x x\nvs : 10 20 30\n" + NDEF + SF[f] + form % ("%s (%s %s %s)%s" % (f, l, op, r, tail))))
     return random.Random(seed).sample(out, k) if k else out
 
+# ---- 口より多い項を持つ呼びで、消えうる項が幾つもある物(溢れうるだけの `x + 1` も、消えうる項に数える)
+XF = {"g": "g : v ? v + 1\n", "add": "add : a b ? a * 10 + b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "f": "f : x ?\n\tx > 5 : x\n\n", "d": "d : v ? v * 2\n", "q": "q : a b ? b / a\n"}
+def extra(k, seed):
+    r = random.Random(seed); c = r.choice
+    for i in range(k):
+        fn, n = c([("add", 2), ("add", 2), ("h3", 3), ("q", 2), ("g", 1)]); v = c([3, 7, 2])
+        its = [c(["1", "2", "x", "4"]) if r.random() < .3 else c(["(x + 1)", "(x * 2)", "(g x)", "(d x)", "(x - 1)", "(g (g x))"]) if r.random() < .55 else c(["(x > 5)", "(x = 3)", "(x < 5)", "(6 / (x - 3))", "(f x)", "(g (x > 5))", "(x > 5 & 8)", "(add 1 (f x))", "(3 < 2)"]) for _ in range(n + c([1, 1, 2, 0]))]
+        s = "u : x ? " + c(["%s", "%s", "%s", "(%s) + 1", "1 (%s)", "(%s) | 9", "||%s||", "(%s) 8", "g (%s)", "(%s) , (5 6)", "(%s) ' 0", "[+] (%s)"]) % (fn + " " + " ".join(its)) + "\n" + c(["%s", "%s", "(%s) + 1", "g (%s)"]) % ("u " + c(["(@0x10000)", str(v)]))
+        ws = set(re.findall(r"[a-z][a-z0-9]*", s)); yield "余る%d_%d" % (seed, i), "0x10000 # %d\n" % v + "".join(XF[z] for z in XF if z in ws) + s
+
 # ---- いつも `!_` の演算(`3 - (0 , x)`)・消えうる項を混ぜた器と、既定値の口だけが開いた適用(`f1 x`)を、いろいろな所に置く
 VD = {"g": "g : x ? x + 1\n", "add": "add : a b ? a * 10 + b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "bc": "bc : a [b c] ? a * 100 + b * 10 + c\n", "cb": "cb : [b c] a ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
       "tl": "tl : a [x ~xs] ? xs\n", "hd": "hd : [x ~xs] ? x\n", "sm": "sm : [~xs] ? [+] xs\n", "ln": "ln : [~xs] ? ||xs||\n", "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"),
@@ -316,8 +331,9 @@ def main(argv):
     if argv[:1] == ["名前"] and len(argv) > 1: return both(named(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "名前")
     if argv == ["混ざる", "全部"]: return both(mixed(0, 0), 10 ** 9, "混ざる(全部)")
     if argv[:1] in (["空演算"], ["既定値"]) and len(argv) > 1: return both(vain(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1, argv[0] == "既定値"), 10 ** 9, argv[0], lift)
+    if argv[:1] == ["余る"] and len(argv) > 1: return both(extra(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "余る", lift)
     if argv[:1] == ["選ぶ"] and len(argv) > 1: return both(picks(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "選ぶ")
-    what = argv or ["例", "表", "論理", "混ざる", "名前", "選ぶ", "空演算", "既定値", "乱数"]; bad = 0
+    what = argv or ["例", "表", "論理", "混ざる", "名前", "選ぶ", "余る", "空演算", "既定値", "乱数"]; bad = 0
     if "例" in what:
         for i, (src, want) in enumerate(CASES + MAY):
             w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
@@ -328,6 +344,7 @@ def main(argv):
     if "混ざる" in what: bad += both(mixed(600, 1), 150, "混ざる")
     if "名前" in what: bad += both(named(700, 1), 80, "名前")
     if "選ぶ" in what: bad += both(picks(500, 1), 310, "選ぶ")
+    if "余る" in what: bad += both(extra(500, 1), 100, "余る", lift)
     if "空演算" in what: bad += both(vain(400, 1, False), 140, "空演算", lift)
     if "既定値" in what: bad += both(vain(400, 1, True), 130, "既定値", lift)
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
