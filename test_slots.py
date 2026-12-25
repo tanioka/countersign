@@ -13,8 +13,8 @@ os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 import emu_cpu, sign_asm as A, sign_interp as S
 M = "0x10000 # 6\n"; a, no = "(@0x10000)", "((@0x10000) > 9)"      # a は 6、no は実行時の `!_`
 TW = "tw : x ? x (x + 1)\n"; V1 = "f : x ? x * 10\n"; V2 = "f : a b ? a * 10 + b\n"; BA = "f : [a] [b] ? a\n"; BB = "f : [a] [b] ? b\n"; INC = "inc : x ? x + 1\n"; SB = "sb : a b ? a - b\n"
-FV = "fv : x ? x > 10 & x\n"; HD = "hd : [a ~r] ? a\n"; TL = "tl : [a ~r] ? r\n"; KP = "kp : [~r] ? r\n"; AD = "add : a b ? a + b\n"; QR = "q : x [~r] ? x\n"
 def F(ps, body, n="f"): return n + " :\n" + "".join("\t\t%s\n" % p for p in ps) + "\t? " + body + "\n\n"
+FV = "fv : x ? x > 10 & x\n"; HD = "hd : [a ~r] ? a\n"; TL = "tl : [a ~r] ? r\n"; KP = "kp : [~r] ? r\n"; AD = "add : a b ? a + b\n"; QR = "q : x [~r] ? x\n"
 CASES = [      # (源, 答え)
     # 値の並びの中の並びは 1 本に積む(V2)
     ("vv : 4\nvv (7 9)", "[4, 7, 9]"), ("vv : 4\n||vv (7 9)||", "3"),
