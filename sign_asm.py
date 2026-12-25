@@ -17276,7 +17276,7 @@ def pure_stack_fold(nodes, order=False):
     tops_ = [n for n in nodes if not (isinstance(n, tuple) and n[0] in ("def", "opdef"))]
     last_ = tops_[-1] if tops_ else None
     out = []
-    dflt_ = {d_[1]: len(d_[2][1]) for d_ in nodes if isinstance(d_, tuple) and d_[:1] == ("def",) and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and any(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is not None for q in d_[2][1] or [])}
+    dflt_ = {d_[1]: d_[2][1] for d_ in nodes if isinstance(d_, tuple) and d_[:1] == ("def",) and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and any(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is not None for q in d_[2][1] or [])}
     items_ = set()                                     # 並びの項にじかに立つ名前(`k : f 5` の `k 2`・`g k`)
     def item_names_(x):
         if isinstance(x, (tuple, list)):
@@ -17287,7 +17287,12 @@ def pure_stack_fold(nodes, order=False):
     if dflt_: item_names_(nodes)
     def dpart_(x):                                     # 既定値の口の残る適用は、名前の右辺では関数のまま(R107・R124)
         x = unb(x)
-        return isinstance(x, tuple) and x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in dflt_ and len(x[1]) - 1 < dflt_[unb(x[1][0])[1]]
+        if not (isinstance(x, tuple) and x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in dflt_): return False
+        ps_ = dflt_[unb(x[1][0])[1]]; i = 0
+        for a in x[1][1:]:                             # 値の口に来た、字面だけの `!_` は消えて、口を使わない(V3)
+            if i < len(ps_) and ps_[i][0] == "name" and not (len(ps_[i]) > 2 and ps_[i][2] is not None) and (unb(a) == ("id", "__") or unb(a)[:1] == ("cmp",) and all(literal(z) for z in unb(a)[1]) and sign_interp.is_unit(solve(a))): continue
+            i += 1
+        return i < len(ps_)
     for i_, n in enumerate(nodes):
         if isinstance(n, tuple) and n[0] == "def" and n[1] in items_ and dpart_(n[2]): out.append(n); continue
         if i_ in late_:
@@ -19583,7 +19588,7 @@ def drop_fn_factors(nodes):
                     if len(q) > 2 and isinstance(q[2], str): out.add(q[2])
                     if len(q) > 4 and isinstance(q[4], (list, tuple)): out.update(z for z in q[4] if isinstance(z, str))
         return out
-    rhs_, rests_ = {}, set()
+    rhs_, rests_, info_ = {}, set(), [None]
     for n_ in nodes:
         d_ = n_[1] if n_[0] == "export" and len(n_) > 1 and isinstance(n_[1], tuple) else n_
         if d_[0] == "def" and isinstance(d_[1], str): rhs_[d_[1]] = None if d_[1] in rhs_ else d_[2]
@@ -19606,6 +19611,16 @@ def drop_fn_factors(nodes):
                 and all(unb(z)[:1] in (("lit",), ("id",)) and (one_(z, sc) or unb(z) == ("id", "__")) for z in y[1][1:]):      # `(v3 vs) , 1`(vs : 10 20 30)の v3 は口が埋まっている
             return True
         return False
+    def bare_(y, sc):
+        """並びの項に置いた積で、関数の辺が 1 つだけあり、値の辺が全部 `!_` になりうるなら断る(消えれば、残った関数の辺は関数そのもの。V4)。いつも `!_` の辺だけなら、その関数の辺を返す。ほかは None"""
+        u = unb(y)
+        if u[:1] != ("prod",) or len(u) != 2 or not isinstance(u[1], list) or sum(1 for z in u[1] if isfn(z, sc)) != 1 or len(u[1]) < 2: return None
+        if info_[0] is None: import sign_rows; info_[0] = sign_rows.Info(nodes)
+        loc_ = {z: ("?" if z in rests_ else "s", 2 if z in rests_ else 0, False) for z in sc}
+        vs_ = [z for z in u[1] if not isfn(z, sc)]
+        if all(info_[0].void(z, loc_) for z in vs_): return next(z for z in u[1] if isfn(z, sc))
+        if all(info_[0].level(z, loc_) == 2 for z in vs_):
+            raise AsmError("`,` の辺に関数と、`!_` になりうる値だけが並ぶ積を、並びの項・実引数に置く形は、まだ出せません(値の辺が全部消えると、残った関数そのものになり、後ろの項を取る。value_spec V4)")
     def walk(x, sc):
         if isinstance(x, list): return [walk(y, sc) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -19626,6 +19641,9 @@ def drop_fn_factors(nodes):
                 if isinstance(u, tuple) and u[:1] == ("bin",) and len(u) == 4 and u[1] in ("|", ";", "&"): return ("block", ("bin", u[1], hw(u[2]), hw(u[3])))
                 return walk(y, sc)
             return ("seq", [hw(x[1][0])] + [walk(y, sc) for y in x[1][1:]]) + tuple(x[2:])
+        if STRICT[0] and x[0] == "seq" and isinstance(x[1], list) and any(unb(y)[:1] == ("prod",) for y in x[1] if isinstance(y, tuple)):
+            fs_ = [bare_(y, sc) if isinstance(y, tuple) else None for y in x[1]]
+            if any(f_ is not None for f_ in fs_): return walk(("seq", [y if f_ is None else ("block", f_) for y, f_ in zip(x[1], fs_)]) + tuple(x[2:]), sc)
         if x[0] == "prod" and len(x) >= 2 and isinstance(x[1], list) and len(x) == 2 and any(isfn(y, sc) for y in x[1]):
             keep = [walk(y, sc) for y in x[1] if not isfn(y, sc)]
             if not keep: return UNIT_
@@ -20084,7 +20102,7 @@ def strict_lower(nodes, comp_only=False):
     def maybe_unit_expr_(x):
         """実行時に `!_` になりうる式(比べ・穴・`__`・枝・割り算・余り・引き・`==`・`&`・`|`)"""
         if isinstance(x, list): return any(maybe_unit_expr_(z) for z in x)
-        if not isinstance(x, tuple) or not x: return False
+        if not isinstance(x, tuple) or not x or x[0] == "block" and x[2:3] == ("inrange",): return False      # 数の決まった器の要素(sign_rows.spill)
         if x[0] in ("cmp", "hole", "cases"): return True
         if x[:2] == ("id", "__"): return True
         if x[0] == "bin" and len(x) == 4 and x[1] in ("/", "%", "'", "==", "!==", "&", "|", ";"): return True
@@ -20093,7 +20111,7 @@ def strict_lower(nodes, comp_only=False):
     def arith_rt_(x):
         """字面だけでない Int の算術(`+ - * ^`・符号)を含む: 64 ビットの桁あふれで実行時に `!_` になりうる(V8。コンパイラはどのモードでも 64 ビット)"""
         if isinstance(x, list): return any(arith_rt_(z) for z in x)
-        if not isinstance(x, tuple) or not x: return False
+        if not isinstance(x, tuple) or not x or x[0] == "block" and x[2:3] == ("inrange",): return False
         if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "^") or x[0] == "neg") and not all_lit_(x): return True
         return any(arith_rt_(z) for z in kids(x) if isinstance(z, (tuple, list)))
     def all_lit_(x):
@@ -20116,7 +20134,7 @@ def strict_lower(nodes, comp_only=False):
     def may_unit_call(x):
         """関数の呼びを含み、呼ぶ関数の本体が `!_` になりうる(比べ・穴・枝・割り算・余り・引き・ほかの呼び)なら True"""
         if isinstance(x, list): return any(may_unit_call(z) for z in x)
-        if not isinstance(x, tuple) or not x: return False
+        if not isinstance(x, tuple) or not x or x[0] == "block" and x[2:3] == ("inrange",): return False
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and isinstance(x[1][0], tuple) and empty_ret_(x): return True
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and isinstance(x[1][0], tuple) and x[1][0][:1] == ("id",):
             b_ = bodies_.get(x[1][0][1])

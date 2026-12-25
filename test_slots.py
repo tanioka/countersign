@@ -44,9 +44,30 @@ CASES = [      # (源, 答え)
     # 条件に立つ並びは、空(`!_`)かどうかだけを見る(返値の置き場より長くても、空に見えない)
     (M + "f : a b c ? a\nu : x ?\n\tf (x - 1) x (1 x x x) : 7\n\t9\n\nu " + a, "7"), (M + "u : x ?\n\t(x > 9) (x < 3) : 7\n\t9\n\nu " + a, "9"), (M + "u : x ?\n\t(x > 9) (x > 3) : 7\n\t9\n\nu " + a, "7"),
     (M + SB + "bc : a [b c] ? a * 100 + b * 10 + c\nu : x ? ||(bc (sb 7) [(3 < 2) , x , (x > 9)])||\n(u " + a + ") | 9", "9"),
+    # 数だけの器の要素は数、いつも `!_` の辺の無い側は値そのもの
+    (M + "bc : a [b c] ? a * 100 + b * 10 + c\nvs : 10 20 30\nu : x ? bc ((7 , " + a + ") ' 2) vs\nu 2", "1230"), ("h3 : a b c ? a * 100 + b * 10 + c\nu : x ? h3 x ((2 6 3 (3 < 2)) ; (3 < 2)) (3 < 2)\nu 5", "[526, 3]"),
+    (M + SB + f"(((sb 3) ({a} 9)) ; (3 < 2)) 3", "[-3, 9, 3]"),
+    # 値の定義の右辺で、既定値の口だけが開く(値の口に来た `!_` は消えて口を使わない)
+    (INC + F(["x", "p : 3"], "x * 10 + p") + "w : f (3 < 2) 0\ninc w", "__"), (INC + F(["x", "p : 3"], "x * 10 + p") + "w : f (3 < 2) 0\ninc w 5", "6"),
+    (F(["x", "p : 3"], "x * 10 + p") + "lt : a b ? a < b\ntl : [a ~r] ? r\nvs : 10 20 30\nvn : (3 < 2)\nu : x ? f (vn (lt 2)) (tl vs)\n(u 7) + 1", "3"),
+    # `,` の辺の、余った関数の消える呼び
+    (M + "add : a b ? a + b\nsub : a b ? a - b\nsec : [a] [b] ? b\nvn : (3 < 2)\nsec ((sub " + a + ") <= (0 , 3 , vn)) [(3 < 2) , 2 , (add " + a + " 3 (sec 4))]", "2"),
+    # `!_` の辺しか残らない積は、残った関数の辺そのもの(V4)
+    (V1 + INC + "f (inc , (3 < 2)) 3", "31"), (V1 + INC + "1 (inc , (3 < 2)) 3", "[1, 4]"), (INC + "ar : a [~xs] ? a + ||xs||\nar 1 (inc , (3 < 2))", "__"),
+    # 既定値のある関数に渡した器が、既定値の口まで埋める(器の長さで、値か、口の開いた適用かが決まる。R107・R124)
+    (M + INC + TW + F(["x", "p : 3"], "x * 10 + p") + "inc (f (tw " + a + "))", "68"), (M + INC + TW + F(["x", "p : 3"], "x * 10 + p") + "inc (f (tw " + a + ")) 5", "[68, 5]"), (M + TW + F(["x", "p : 3"], "x * 10 + p") + "(f (tw " + a + ")) 5", "[67, 5]"),
+    (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20 30\ninc (f (tl vs))", "231"), (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20\ninc (f (tl vs))", "__"),
+    (M + F(["x", "p : 3"], "x * 10 + p") + "u : x ? f 9 (x " + a + ")\n(u 7) + 1", "1"),
     (M + "u : x ? (x 9) == (3 < 2)\n(u " + a + ") + 1", "1"), (M + "w : x ? x (x > 9)\nu : x ? (x > 9) - (w x)\nu " + a, "6"), ("w : (3 < 2) ' 0\n(w ' 0) + 1", "1"), ("w : 5 ' 2\nw ' 0", "__"),
 ]
 REFUSE = {"2.0"}      # 出せないなら断ってよい例の答え
+MAY = [      # (源, 答え)。まだ出せなくてよいが、違う値を出してはいけない例
+    # 器をまとめて渡した呼びが答えに残らない時も、器の長さと口の数の違いを見落とさない(d が 20 を、sec が 40 と 30 を取る)
+    ("d : x ? x * 2\ntl : [a ~r] ? r\nsec : [a] [b] ? b\nvs : 10 20 30\nd sec (tl vs)", "30"),
+    # `,` の値の辺が全部消えると、残った関数の辺は関数そのもの(V4)
+    (M + "d : x ? x * 2\nadd : a b ? a + b\nar : a [~xs] ? a + ||xs||\nvv : 4\nd (ar " + a + " [(add vv) , ((1) ' 1)])", "__"),
+    (M + "add : a b ? a + b\nsec : [a] [b] ? b\nu : x ? sec ((2 ; 6) > (3 < 2)) [(3 < 2) ((x != x) , add) 20]\nu " + a, "__"),
+]
 class TO(BaseException): pass
 def al(*_): raise TO()
 if hasattr(signal, "SIGALRM"): signal.signal(signal.SIGALRM, al)
@@ -154,10 +175,10 @@ def main(argv):
     if argv == ["表", "全部"]: return both(table(1, 0, 0), 10 ** 9, "表(実引数 1 つ、全部)")
     what = argv or ["例", "表", "乱数"]; bad = 0
     if "例" in what:
-        for src, want in CASES:
-            w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or want in REFUSE and g.startswith("断り"))
+        for i, (src, want) in enumerate(CASES + MAY):
+            w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
             if not ok: bad += 1; print("NG   答え %s / 処理系 %s / コンパイラ %s\n%s" % (want, w, g, src))
-        print("例: %d 件" % len(CASES))
+        print("例: %d 件" % len(CASES + MAY))
     if "表" in what: bad += both(table(1, 2000, 1), 105, "表(実引数 1 つ)") + both(table(2, 1000, 1), 120, "表(実引数 2 つ)")
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
     return bad
