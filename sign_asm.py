@@ -665,6 +665,12 @@ def expand_aliases(nodes):
         while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
         if not isinstance(y, tuple) or not y: return False
         return y[0] == "lit" and type(y[1]) in (int, float) or y[0] == "neg" and scal_lst_(y[1]) or y[0] in ("seq", "prod") and isinstance(y[1], list) and all(scal_lst_(z) for z in y[1])
+    def rule_(y):                                     # 端か歩幅が字面でない範囲 `[1 ~ n]`・`[1 ~+ k ~ n]`
+        while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
+        if not isinstance(y, tuple) or y[:2] != ("bin", "~") or len(y) != 4: return False
+        lo = y[2]
+        while isinstance(lo, tuple) and lo and lo[0] == "block" and len(lo) == 2: lo = lo[1]
+        return not all(scal_lit_(z) for z in (lo[2:4] if lo[0] == "bin" and lo[1] in ("~+", "~-", "~*", "~/", "~^") else (lo,)) + (y[3],))
     def pure_(y):
         if isinstance(y, tuple):
             if y[:1] == ("seq",) and isinstance(y[1], list) and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("id",) and y[1][0][1] in bound: return False
@@ -675,6 +681,9 @@ def expand_aliases(nodes):
         if isinstance(t, tuple):
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
                 mapseen_.clear(); ml_ = mapapp_(t[2]); mapseen_.clear(); m_ = ml_ or mapapp_(t[3]); mapseen_.clear()
+                if t[1] == "*" and rule_(t[2]):        # 範囲の繰り返し `[1 ~ n] * k`: 範囲は 3 本の数で持つので、器に写してから繰り返す
+                    xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
+                    return (t[0], t[1], ("seq", [("id", "_secm_0"), rw(t[2])]), rw(t[3]))
                 if ml_ and t[1] == "*":
                     # 器の繰り返し: 実行時に置き場を取って写す(gen_list_rep)。写像の答えは、要素 1 つなら中身と同じ形・組み立てた器は返値の位置でしか作れないので、
                     # 器に持ち上げる補助 _secm_0 の呼び(返る器)にしてから繰り返す
@@ -2082,6 +2091,7 @@ class FnGen:
             if rep_(r): kr_ = "S" if kr_ == "I" else kr_
             if (kl_ in ("L", "N", "S", "R") or kr_ in ("L", "N", "S", "R")) and kl_ in ("I", "L", "N", "S", "R") and kr_ in ("I", "L", "N", "S", "R") and not (op == "*" and kl_ in ("L", "N", "S")) \
                     and not (op in ("/", "^") and kl_ in ("L", "N", "S", "R") and kr_ == "I"):      # 器(規則=範囲も)の分け `l / n`・繰り返し `l ^ n` は算術でない(type_system.md §3.2)
+                if op == "*" and kl_ == "R" and kr_ == "I": raise AsmError("名前や仮引数で受けた範囲 `r` の繰り返し `r * k` は、まだ出せません(`([+ 0 ,] r) * k` と、器に写してから繰り返してください)")
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                 if self.prog.scalar_nest:
@@ -5929,6 +5939,59 @@ def drop_import_dups(nodes):
     out = [n for n in nodes if not ((n[1] if n[0] == "export" else n)[0] == "def" and (n[1] if n[0] == "export" else n)[1] in dups)]
     return [("def", k, ("id", "__")) for k in sorted(dups)] + out
 
+NODE_KINDS = frozenset("lit id bin neg abs norm cmp input cases prod struct not addr seq lam def export block lift post sec proc hole import importspread importspec opdef rows fieldblock name destr dyn sub nrow symbody".split())
+FIELD_MAP = [{}]       # 付け替えた欄の名前: 元の綴り → 付け替えた綴り
+FIELD_LEFT = [[]]      # 節の種類と同じ綴りなのに、付け替えられなかった欄の名前(落ちた時に、理由として言う)
+def rename_names(x):
+    """FIELD_MAP の名前(定義・仮引数・欄・引く所)を付け替えた写し。行の場所も移す"""
+    import sign_interp
+    m = FIELD_MAP[0]
+    if isinstance(x, list): return [rename_names(y) for y in x]
+    if isinstance(x, dict): return {m.get(k, k) if isinstance(k, str) else k: rename_names(v) for k, v in x.items()}
+    if not isinstance(x, tuple) or not x: return x
+    nm = lambda s: m.get(s, s) if isinstance(s, str) else s
+    if x[0] == "lit": y = x
+    elif x[0] in ("id", "def", "name") and len(x) > 1 and isinstance(x[1], str): y = (x[0], nm(x[1])) + tuple(rename_names(z) if isinstance(z, (tuple, list, dict)) else z for z in x[2:])
+    elif x[0] == "destr" and len(x) > 2: y = (x[0], [nm(s) for s in x[1]] if x[1] else x[1], nm(x[2])) + tuple([nm(s) for s in z] if isinstance(z, list) else rename_names(z) if isinstance(z, (tuple, dict)) else z for z in x[3:])
+    elif x[0] == "struct" and len(x) > 1 and isinstance(x[1], list): y = (x[0], [(nm(f[0]), rename_names(f[1])) + tuple(f[2:]) if isinstance(f, tuple) and len(f) >= 2 and isinstance(f[0], str) else rename_names(f) for f in x[1]]) + tuple(x[2:])
+    else: y = tuple(rename_names(z) if isinstance(z, (tuple, list, dict)) else z for z in x)
+    if y is not x and id(x) in sign_interp.POS: sign_interp.POS[id(y)] = sign_interp.POS[id(x)]; _KEEP_IDS.append((x, y))
+    return y
+def field_names(nodes):
+    """構造体の欄 `(名前, 値)` の組は、名前が木の節の種類(`seq`・`def`・`id` …)と同じ綴りだと、木をたどる段が節と取り違える(断る・落ちる)。
+    ぶつかる欄の名前を、同じ綴りの名前ごとプログラム全体で付け替える。外へ出す名前(`#seq : …`)と、同じ綴りの文字列の字面があるファイル(欄を文字列で引きうる)は触らない"""
+    FIELD_MAP[0] = {}; FIELD_LEFT[0] = []
+    fields, names, strs, out = set(), set(), set(), set()
+    def walk(x, own):
+        if isinstance(x, dict): x = list(x.values())
+        if isinstance(x, list):
+            for y in x: walk(y, own)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "struct" and len(x) > 1 and isinstance(x[1], list): fields.update(f[0] for f in x[1] if isinstance(f, tuple) and len(f) >= 2 and isinstance(f[0], str)); walk([f[1] for f in x[1] if isinstance(f, tuple) and len(f) >= 2], own); return
+        if x[0] == "block" and len(x) == 2 and isinstance(x[1], tuple) and x[1][:1] == ("def",) and isinstance(x[1][1], str): fields.add(x[1][1])      # 1 行の `[seq : 4]`
+        if x[0] == "export" and own and isinstance(x[1], tuple) and x[1][:1] == ("def",): out.add(x[1][1])
+        if x[0] == "lit" and isinstance(x[1], str): strs.add(x[1])
+        if x[0] in ("id", "def", "name") and len(x) > 1 and isinstance(x[1], str): names.add(x[1])
+        if x[0] == "destr": names.update(s for z in x[1:] for s in (z if isinstance(z, list) else [z]) if isinstance(s, str))
+        for y in x[1:]:
+            if isinstance(y, (tuple, list, dict)): walk(y, own)
+    walk(nodes, True)
+    if any(n[0] == "importspread" for n in nodes):
+        try: walk(expand_imports([n for n in nodes if n[0] == "importspread"], _nested=True), False)
+        except (AsmError, SyntaxError): pass                  # 開けない取り込みは、開く段が言う
+    m = {}
+    for f in sorted(fields & NODE_KINDS - strs - out):
+        k = f + "__f"
+        while k in names or k in fields: k += "_"
+        m[f] = k
+    FIELD_MAP[0] = m; FIELD_LEFT[0] = sorted(fields & NODE_KINDS & (strs | out))
+    return rename_names(nodes) if m else nodes
+def old_name(s):
+    """印字と断りの文では、元の綴りに戻す"""
+    for a, b in FIELD_MAP[0].items(): s = s.replace(b, a)
+    return s
+
 def expand_imports(nodes, seen=None, stack=(), _nested=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
@@ -5954,6 +6017,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
             sign_interp.BLANK_CUR[0] = full
             try: sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
             finally: sign_interp.BLANK_CUR[0] = None
+            if FIELD_MAP[0]: sub = rename_names(sub)
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
             sign_interp.IMPORT_STACK.append(full)                                # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
             try: undef_ = sign_interp.undefined_names(sub)                       # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
@@ -15132,7 +15196,8 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
                         if len(sub) < 2: raise AsmError("欄が1つの構造体を欄に持つ構造体の印字はまだ出せません")
                         chk1(sub)
             chk1(t)
-            STRUCT_ROOT[0] = [list(t), flat]
+            def shape_(t_): return tuple((old_name(nm_), sub_ if sub_ is None else shape_(sub_)) for nm_, sub_ in t_)
+            STRUCT_ROOT[0] = [list(shape_(t)), flat]
     def key_pos(box, k, bound, env):
         if not strict and (k in bound or k in defs): return None          # 既定: 位置の値の名前
         t = stype(box, env)
@@ -16012,6 +16077,14 @@ def pre_lower(nodes, layer=None):
             return ("prod", [(("block", vlit[unb(y)[1]]) if unb(y)[0] == "id" and unb(y)[1] in vlit else prod_in(y)) for y in x[1]])
         return tuple(prod_in(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [prod_in(nd) for nd in out]
+    def pn2(ps):
+        acc = set()
+        for q in ps or []:
+            if isinstance(q, tuple) and len(q) > 1:
+                if isinstance(q[1], str): acc.add(q[1])
+                elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
+                if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
+        return acc
     # 値の定義の右辺が式で、1か所でしか引かれず、効果の無い(メモリと装置に触れない)物は、引く所へ置く(値は同じ。出せるのは字面の値の定義だけなので)
     fdefs = {nd[1]: nd[2] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam"}
     def effects(x, seen, ps=frozenset()):
@@ -16046,21 +16119,117 @@ def pre_lower(nodes, layer=None):
         for y in kids(x):
             if isinstance(y, (tuple, list)): count(y, lm)
     for nd in out: count(nd[2] if nd[0] == "def" else nd)
-    inl = {k: v for k, v in vdefs2.items() if not litonly(v) and uses.get(k, 0) == 1 and k not in in_lam and unb(v)[0] in ("seq", "bin", "cmp", "cases", "neg") and not effects(v, set())}
-    # 効果のある値の定義(`xs : 0x10 # 5`)も、引く所がすぐ次の行の1か所だけなら、そこへ置く(走る順は同じ。V9: 定義は自分の行か、先に引かれた所で1回走る)
+    # 効果のある値の定義(`xs : 0x10 # 5`)も、引く所がすぐ次の行の1か所だけなら、そこへ置く(V9: 定義は自分の行で 1 回走る)。
+    # 置くと、その式が読み書きする時は、引く所まで遅れる。間に(行の中の、引く所より前にも)順の入れ替わって困る読み書きがあれば置かない。
+    # 触れない式 `v : w * 2` も、`w : (@a) + 1` を中に置いた後は読む式になる(書き込みの後の行まで運ばれて、書いた後の値を読んでいた)。
+    # 置けない時は、読む所と書く所だけを自分の行に残し(`w$1 : @a`)、触れなくなった残りの式を引く所へ置く
+    inl, carry, before = {}, {}, {}                           # 置く定義 → 式、置いた式が運ぶ触れ方、行の番号 → その行の前に足す行
+    def act(x, ps=frozenset(), seen=None):
+        """評価すると外に触れる度合い: 0 触れない・1 決まった番地(装置の帯の外)を読むだけ・2 ほか(書く・装置や動く番地を読む・知らない名前)"""
+        import sign_interp
+        seen = set() if seen is None else seen
+        if isinstance(x, list): return max([act(y, ps, seen) for y in x], default=0)
+        if not isinstance(x, tuple) or not x: return 0
+        if x[0] in ("import", "importspread", "export") or x[0] == "bin" and len(x) == 4 and x[1] == "#": return 2
+        if x[0] == "lam": return act(x[2], ps | pn2(x[1]), seen)
+        if x[0] == "id" and len(x) == 2:
+            n = x[1]
+            if n in ps or n == "__" or n.endswith("_q") and n not in fdefs and n not in carry: return 0
+            if n in fdefs:
+                if n in seen: return 0
+                seen.add(n); return act(fdefs[n], frozenset(), seen)
+            return carry.get(n, 0) if n in vdefs2 else 2      # 知らない名前(組み込み・装置)
+        k = 0
+        if x[0] == "input":
+            a_ = unb(x[1]) if len(x) == 2 else ()
+            k = 1 if a_[:1] == ("lit",) and isinstance(a_[1], int) and not sign_interp.DEV_BAND[0] <= a_[1] < sign_interp.DEV_BAND[1] else 2
+        return max([k] + [act(y, ps, seen) for y in kids(x) if isinstance(y, (tuple, list))])
+    def events(x, nm, cond, acc):
+        """x を評価する順に、触れる度合い(数)と、nm を引く所("必ず"・"枝")を並べる"""
+        if isinstance(x, list):
+            for y in x: events(y, nm, cond, acc)
+            return acc
+        if not isinstance(x, tuple) or not x or x[0] == "lam": return acc
+        if x[0] == "id" and len(x) == 2: acc.append(("枝" if cond else "必ず") if x[1] == nm else act(x)); return acc
+        if x[0] == "cases":
+            for i, (c, v) in enumerate(x[1]): events(c, nm, cond or i > 0, acc); events(v, nm, True, acc)
+        elif x[0] == "cmp":
+            for i, y in enumerate(x[1]): events(y, nm, cond or i > 1, acc)
+        elif x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|", ";"): events(x[2], nm, cond, acc); events(x[3], nm, True, acc)
+        elif x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):      # 鍵と器の順は決めつけない
+            l_, r_ = events(x[2], nm, cond, []), events(x[3], nm, cond, []); acc += [e for e in r_ if isinstance(e, int)] + l_ + r_
+        elif x[0] == "seq" and isinstance(x[1], list):                   # 関数の本体は、実引数の後で走る
+            fn_ = [y for y in x[1] if unb(y)[:1] in (("id",), ("lam",)) and (unb(y)[0] == "lam" or unb(y)[1] in fdefs)]
+            for y in x[1]:
+                if not any(y is z for z in fn_): events(y, nm, cond, acc)
+            acc += [act(unb(y)[2] if unb(y)[0] == "lam" else y) for y in fn_]
+        else:
+            for y in kids(x):
+                if isinstance(y, (tuple, list)): events(y, nm, cond, acc)
+            if x[0] == "input" or x[0] == "bin" and len(x) == 4 and x[1] == "#" or x[0] in ("import", "importspread", "export"): acc.append(act(x))
+        return acc
+    def clash(p, q): return max(p, q) == 2 and min(p, q) >= 1      # 読むだけどうしは入れ替わってよい
+    def row_(nd): return nd[2] if nd[0] == "def" else nd
+    def movable(k, i, j, c):
+        """行 i の定義 k(触れ方 c)を、行 j の引く所へ置いてよいか"""
+        if c == 0: return True
+        if j <= i or any(clash(c, act(row_(nd))) for nd in out[i + 1:j] if not (nd[0] == "def" and nd[2][0] == "lam")): return False
+        for e in events(row_(out[j]), k, False, []):
+            if isinstance(e, str): return c < 2 or e == "必ず"
+            if clash(c, e): return False
+        return False
+    def freeze(k, i, v):
+        """行 i の定義 k の式 v から、外に触れる所を行 i に残す。残りの式(触れない)を返す。順や有無が変わる形なら None"""
+        rows, ok = [], [True]
+        def stay(x):
+            nm = "%s$%d" % (k, len(before.get(i, [])) + len(rows) + 1); rows.append(("def", nm, x)); return ("id", nm)
+        def go(x, cond):
+            if isinstance(x, list): return [go(y, cond) for y in x]
+            if not isinstance(x, tuple) or not x or act(x) == 0: return x
+            if x[0] == "input" and not cond: return stay(x)
+            if x[0] == "bin" and len(x) == 4 and x[1] == "#" and not cond and unb(x[2])[:1] == ("lit",):
+                v_ = go(x[3], cond); u_ = unb(v_)
+                if u_[0] == "id" and u_[1] in vdefs2: u_ = unb(vdefs2[u_[1]])
+                if u_[:1] == ("lit",) and type(u_[1]) is int or u_[:1] == ("id",) and any(r[:2] == ("def", u_[1]) for r in rows): rows.append(("bin", "#", x[2], v_)); return x[2]      # 値と分かる物を書いた答えは番地(`!_` なら書かず、答えも `!_`)
+            if x[0] == "seq" and isinstance(x[1], list) and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fdefs and not cond: return stay(("block", x))      # 呼び: 実引数ごと自分の行で
+            if x[0] == "block": return (x[0], go(x[1], cond)) + tuple(x[2:])
+            if x[0] == "cases": return (x[0], [(go(c, cond or i_ > 0), go(v_, True)) for i_, (c, v_) in enumerate(x[1])]) + tuple(x[2:])
+            if x[0] == "cmp": return (x[0], [go(y, cond or i_ > 1) for i_, y in enumerate(x[1])]) + tuple(x[2:])
+            if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|", ";"): return (x[0], x[1], go(x[2], cond), go(x[3], True))
+            if x[0] == "bin" and len(x) == 4 and x[1] != "#" and not (x[1] in ("'", "@") and clash(act(x[2]), act(x[3]))): return (x[0], x[1], go(x[2], cond), go(x[3], cond))
+            if x[0] in ("seq", "prod", "neg", "abs", "norm") and not (x[0] == "seq" and any(unb(y)[:1] == ("lam",) or unb(y)[:1] == ("id",) and act(y) for y in x[1])): return (x[0], go(x[1], cond)) + tuple(x[2:])
+            ok[0] = False; return x
+        r = go(v, False)
+        if not ok[0]: return None
+        before[i] = before.get(i, []) + rows; return r
+    def settle(k):
+        """置いた定義 k と、その中に置いた定義の触れる所を、それぞれの行に残す。残せない物は、置くのをやめて自分の行の定義に戻す"""
+        for w in sorted(mentions(vdefs2[k], set(inl), set())): settle(w)
+        carry[k] = 0
+        if act(vdefs2[k]):
+            r = freeze(k, home[k], vdefs2[k])
+            if r is None: del inl[k], carry[k]
+            else: inl[k] = r
+    home = {nd[1]: i_ for i_, nd in enumerate(out) if nd[0] == "def" and isinstance(nd[1], str)}
+    where = {}
+    for j_, nd in enumerate(out):
+        uses_save = dict(uses); uses.clear(); count(row_(nd))
+        for k in uses: where.setdefault(k, j_)
+        uses.clear(); uses.update(uses_save)
     for i_, nd in enumerate(out):
-        if nd[0] != "def" or not isinstance(nd[1], str) or nd[1] in inl or nd[1] not in vdefs2 or uses.get(nd[1], 0) != 1 or nd[1] in in_lam: continue
-        v_ = vdefs2[nd[1]]
-        if litonly(v_) or unb(v_)[0] not in ("seq", "bin", "cmp", "neg"): continue
-        if i_ + 1 < len(out):
-            u_ = {}
-            nx = out[i_ + 1]
-            uses_save = dict(uses); uses.clear(); count(nx[2] if nx[0] == "def" else nx); here = uses.get(nd[1], 0); uses.clear(); uses.update(uses_save)
-            if here == 1: inl[nd[1]] = v_
-    if inl:
-        out = [nd for nd in out if not (nd[0] == "def" and nd[1] in inl)]
-        for _ in range(4):
-            out = [(nd[0], nd[1], subst(nd[2], inl)) + tuple(nd[3:]) if nd[0] == "def" else subst(nd, inl) for nd in out]
+        if nd[0] != "def" or not isinstance(nd[1], str) or vdefs2.get(nd[1]) is not nd[2] or litonly(nd[2]) or uses.get(nd[1], 0) != 1 or nd[1] in in_lam or nd[1] not in where: continue
+        k, v, j_ = nd[1], nd[2], where[nd[1]]; quiet = unb(v)[0] in ("seq", "bin", "cmp", "cases", "neg") and not effects(v, set())
+        if not quiet and not (unb(v)[0] in ("seq", "bin", "cmp", "neg") and j_ == i_ + 1): continue
+        c = act(v)
+        if movable(k, i_, j_, c): inl[k] = v; carry[k] = c; continue
+        inl[k] = v; carry[k] = c; settle(k)
+        if k not in inl and not effects(v, set()): inl[k] = v; carry[k] = act(v)      # 中に置くのをやめたので、触れない式に戻った
+    if inl or before:
+        out = [r for i_, nd in enumerate(out) for r in before.get(i_, []) + ([] if nd[0] == "def" and nd[1] in inl else [nd])]
+        for _ in range(len(inl) + 1):
+            nx = [(nd[0], nd[1], subst(nd[2], inl)) + tuple(nd[3:]) if nd[0] == "def" else subst(nd, inl) for nd in out]
+            if nx == out: break
+            out = nx
     taken = {nd[1] for nd in out if nd[0] == "def" and isinstance(nd[1], str)}
     hoisted = []
     def hoist(x, top=False):                                  # 字面だけの入れ子の並び(`,` の積・行の器)は、名前の付いた定数に出す(出せるのは名前の付いた入れ子の字面)
@@ -16107,14 +16276,6 @@ def pre_lower(nodes, layer=None):
     FNAMES = {nd[1] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam"}
     vlit2 = {nd[1]: unb(nd[2]) for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] != "lam" and litonly(nd[2]) and unb(nd[2])[0] == "prod"}
     SH2 = [frozenset()]
-    def pn2(ps):
-        acc = set()
-        for q in ps or []:
-            if isinstance(q, tuple) and len(q) > 1:
-                if isinstance(q[1], str): acc.add(q[1])
-                elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
-                if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
-        return acc
     FPS_ = {nd[1]: nd[2][1] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam"}
     def simp(x):
         if isinstance(x, list): return [simp(y) for y in x]
@@ -16188,6 +16349,8 @@ def pre_lower(nodes, layer=None):
                 return atype(afns[h[1]][2], {q[1]: t for q, t in zip(afns[h[1]][1], ts)}, depth + 1)
             return None
         if u[0] == "neg": t = atype(u[1], env, depth); return "X" if t in ("A", "X") else t
+        if u[:2] == ("bin", "'") and len(u) == 4 and unb(u[3])[:2] == ("post", "~") and atype(u[2], env, depth) == "A": return "X" if layer == 4 else "A"      # `0x… ' k~`: ずらした番地(R26)
+        if u[:2] == ("bin", "#") and len(u) == 4: return "A" if atype(u[2], env, depth) == "A" and atype(u[3], env, depth) in ("A", "I") else None      # 書いた答えは番地
         if u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
             a, b = atype(u[2], env, depth), atype(u[3], env, depth)
             if "X" in (a, b): return "X"
@@ -16223,6 +16386,11 @@ def pre_lower(nodes, layer=None):
                 elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
                 if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
         return acc
+    def writes_(x, acc):                                     # 式の中の、いちばん外の書き込み(左から)
+        if isinstance(x, tuple) and x[:2] == ("bin", "#"): acc.append(x)
+        elif isinstance(x, (tuple, list)):
+            for y in x: writes_(y, acc)
+        return acc
     CUR_ = ["_"]
     def say_mix_(x):                                         # `!_` に畳む式の中の、番地と数を並べた所(知らせる。layer 4 は別の断り)
         if layer == 4 or not isinstance(x, (tuple, list)) or not x: return
@@ -16241,7 +16409,9 @@ def pre_lower(nodes, layer=None):
             try: return (x[0], x[1], akill(x[2])) + tuple(x[3:])
             finally: SHADOW[0] = sv
         if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X":
-            say_mix_(x); return U_NODE
+            say_mix_(x); r = U_NODE
+            for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w), r))      # 中の書き込みは起きる
+            return r
         return tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
     if anames or any("Address" in repr(nd) for nd in out):
         def kill_(nd):
@@ -21824,7 +21994,8 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(sign_interp.parse_source(src))))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
@@ -22066,7 +22237,7 @@ def main_(argv):
                 weak_note(buf_)
                 pass_notes(buf_, said_); print("information: %s: 割り算・添字・関数の答えの実引数が `!_` になった時の、後ろの項の当て方は組み分けずに出しました(`!_` なら呼びごと `!_`)" % path, file=sys.stderr)
                 return 0
-        print("%s: 出せません: %s" % (path, e), file=sys.stderr)
+        print("%s: 出せません: %s" % (path, old_name(str(e))), file=sys.stderr)
         if re.search(r"測れない|収束|上界|食わずに|食う器", str(e)):          # 上界まわりの断りは、仕様の禁止ではなく処理系の未対応/証明の不足
             if os.environ.get("SIGN_ESTIMATE") == "0":
                 print("  (証明できる形だけを通すモードです。--no-estimate を外すと、仕様どおり見積もり+実行時の確認で通る形があります)", file=sys.stderr)
@@ -22079,6 +22250,7 @@ def main_(argv):
         print("%s: 出せません: 前もって解く所で処理系が止まりました(%s)" % (path, e), file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
+        if FIELD_LEFT[0]: print("%s: 出せません: 構造体の欄の名前 %s は、コンパイラの中の印と同じ綴りなので、まだ出せません(外へ出す名前か、同じ綴りの文字列があるので付け替えられません)。別の名前にすると出せます" % (path, "・".join("`%s`" % s for s in FIELD_LEFT[0])), file=sys.stderr); return 1
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr)
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=sys.stderr)
         return 1
