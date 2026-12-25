@@ -8947,6 +8947,11 @@ class Program:
                 if sz is None: return None
                 M += c * sz[0]
                 for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
+            for j in self.alias_tab().get(g, ()):         # 受けた器をそのまま返す枝もある関数(`f : [~xs] ?` ⏎ `(xs ' 0) > 3 : xs` ⏎ `(xs ' 0) 1`): その実引数の長さにもなる
+                if j >= len(args) or self.pkind[g][j] not in ("L", "S", "G"): continue
+                sz = self.size_of(args[j], f)
+                if sz is None: return None
+                M = max(M, sz[0]); t = {k_: max(t.get(k_, 0), sz[1].get(k_, 0)) for k_ in set(t) | set(sz[1])}
             return (M, t)
         sl = self.slice_of(x) if x[0] == "bin" else None
         if sl is not None:

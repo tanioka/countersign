@@ -18,6 +18,7 @@ def load(self, a, n=8):
     return load0(self, a, n)
 E.Cpu.load = load
 PAIRS = "pairs : [a b ~rest] ?\n\trest : [a b] (pairs rest)\n\ta : ~[a b]\n\n"
+WRAP = "fg : [~xs] ?\n\t(xs ' 0) > 3 : xs\n\t(xs ' 0) (xs ' 1)\n\nfa : [~xs] ? (fg xs)\n"
 STEP = "mk : a b ? [\n\tx : a\n\ty : b\n]\n\nstep : p n ?\n\tn < 1 : p\n\tstep (mk ((p ' x) + (p ' y)) (p ' x)) (n - 1)\n\n"
 CASES = [      # (源, 答え)
     # 値が `!_` なら次の枝へ進む枝(V8・R128)の呼び: 末尾の飛びにはできないが、答えは呼ぶ側の置き場に組む
@@ -38,6 +39,9 @@ CASES = [      # (源, 答え)
     ("f : [x ~xs] ?\n\tx > 5 : x x\n\txs\n\nk : y ? f (3 y 5)\n4 (k 1) (k 2) (k 7)", "[4, 1, 5, 2, 5, 7, 5]"),
     ("f : [~xs] ? xs\nk : y ? (f (y y)) ' [1 ~ 1]\n(f (4 2 9)) 4 (k 7)", "[4, 2, 9, 4, 7]"),
     ("m : a ? a (a + 1) (a + 2)\nf : [~xs] ?\n\txs ' 5 : xs\n\txs ' 1~\n\nk : y ? f (m y)\n4 (k 1) (k 2)", "[4, 2, 3, 3, 4]"),
+    # 答えの長さは、呼び先が組む時の上界と、受けた器をそのまま返す時の長さの、大きい方で見積もる(足りないと、答えが空になる)
+    (WRAP + "4 (fa (4 1 3 8)) (fa (5 6 7 8 9)) (fa (1 2 3 4))", "[4, 4, 1, 3, 8, 5, 6, 7, 8, 9, 1, 2]"), (WRAP + "fc : y ? (fa (y (y * 2) y y))\n4 (fc 8) (fc 2)", "[4, 8, 16, 8, 8, 2, 4]"),
+    (WRAP + "fb : [~xs] ? 1 (fa xs) 2\n4 (fb (4 1 3 8)) (fb (1 2 3 4))", "[4, 1, 4, 1, 3, 8, 2, 1, 1, 2, 2]"),
     # 組んだ器を渡して自分を呼び、底の枝で受けた器を返す
     (STEP + "((step (mk 1 0) 10) ' x) + ((step (mk 2 1) 9) ' y)", "178"), (STEP + "k : a ? (step (mk a 0) 5) ' x\n(k 1) (k 2)", "[8, 16]"),
     ("step : n [~p] ?\n\tn < 1 : p\n\tn > 100 : p ' 1~\n\tstep (n - 1) ((p ' 1) ((p ' 0) + (p ' 1)))\n\n4 (step 10 (0 1)) (step 5 (0 1)) (step 101 (5 6))", "[4, 55, 89, 5, 8, 6]"),
