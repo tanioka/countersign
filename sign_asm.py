@@ -115,6 +115,7 @@ WORK_LIMIT = [None]      # --work-limit=N: 走っている行ごとの計算の�
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
+W1MIN = [os.environ.get("SIGN_W1MIN") == "1"]   # 案 D(2026-12-26): `!_` にならない 1 語の Int は、印のビット列も値(Int の最小値)。段 1 は試験の入口だけ
 INTMIN = [False]    # --intmin: Int の最小値を返値でも値の語と印の対で運ぶ(V5 段階 2。呼び元の確かめで普通の道が遅くなるので、既定は止まる)
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -246,28 +247,35 @@ def _cint_(x):
     if x[0] == "lit" and type(x[1]) is int and (len(x) < 3 or x[2] is None): return x[1]
     if x[0] == "neg" and isinstance(x[1], tuple) and x[1][0] == "lit" and type(x[1][1]) is int and (len(x[1]) < 3 or x[1][2] is None): return -x[1][1]
     return None
-def min_guard_cold(op, prog, lc=None, rc=None):
+def min_guard_cold(op, prog, lc=None, rc=None, lw=False, rw=False):
     """V5(alpha1): 冷たい道の頭で、溢れずに Int の最小値 -2^63 に着いた結果(値)を、本当の溢れと見分けて罠 7 にする。
     旗を変えず、x12・x13 だけを使う(この後で冷たい道が x12・x13 を置き直す)。ccmp は「溢れた・最小値に着いた」を 1 つの V にまとめるので、
     + は「右が負で和が最小値」、- は「右が正で差が最小値」(どちらも溢れでは起きない)、* は「積の上の語が -1 で下の語が最小値」(溢れていない)を見る"""
-    if op == "*": tail = ["\tmovz x13, #0x8000, lsl #48", "\tsub x12, x11, x13", "\tcbz x12, .Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)"]
+    # lw・rw(案 D): 左・右が `!_` にならない 1 語の値で、印のビット列なら Int の最小値(値)。その時は「印のビット列の項は `!_`」と見ない
+    exact_ = ["\tmovz x13, #0x8000, lsl #48", "\tsub x12, %s, x13" % ("x11" if op == "*" else "x9"), "\tcbz x12, .Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)"]
+    if op == "*" or (op == "+" and (lw or rw) and lc is None and rc is None): tail = exact_      # 和で両方が最小値の値なら、溢れた答えが 0 になる: 2 倍の見方は使えない
     else: tail = ["\tadd x12, x9, x9", "\tcbz x12, .Ltrap_intmin  // 2 倍が 0 なのは 0 か最小値。冷たい道の和・差は 0 にならない(MIN + MIN は前で外した)ので、最小値(罠 7)"]
     # 片方が字面の時は、見張りの多くが前もって決まる(熱い道で字面を即値のまま使えるよう、字面のレジスタを読まない)
     if (op == "+" and ((rc is not None and rc >= 0) or (lc is not None and lc >= 0))) or (op == "-" and rc is not None and rc <= 0) \
             or (op == "*" and ((rc is not None and rc in (-1, 0, 1)) or (lc is not None and lc in (-1, 0, 1)))):
+        if (op in "+-" and rc == 0 and lw) or (op == "+" and lc == 0 and rw) or (op == "*" and ((rc == 1 and lw) or (lc == 1 and rw))):
+            prog.trap_used = True; prog.intmin_trap = True; return tail      # 案 D: 最小値 + 0・最小値 × 1 は最小値(値)
         return []                                    # 最小値には溢れか `!_` の項でしか着かない
+    if op == "-" and lc is not None and lc >= 0: return []     # c - y(c ≥ 0)が最小値になるには y = c + 2^63 が要り、Int に無い。最小値のビット列は溢れ(`1 - (0 - MAX)` など)
     if op in "+-" and (rc is not None or lc is not None):
         prog.trap_used = True; prog.intmin_trap = True; return tail      # 字面の項は `!_` でなく、符号も合う: 答えが最小値なら値
     prog.trap_used = True; prog.intmin_trap = True
     go = prog.label()
     if op == "*" and (rc is not None or lc is not None):              # 字面は ±1・0 でない: 1 × `!_` は起きない。上の語だけを見る
         return ["\tsmulh x12, x9, x10  // 積の上の語(冷たい道は旗を変えない)", "\tadd x12, x12, #1", "\tcbnz x12, %s  // 上の語が -1 でなければ本当の溢れ" % go] + tail + ["%s:" % go]
-    if op == "+": g = ["\ttbz x10, #63, %s  // 右が負でなければ本当の溢れ" % go,
-                       "\tadd x12, x10, x10", "\tcbz x12, %s  // 右が `!_`(印 = 最小値のビット列)なら `!_`(左は 0)" % go]
-    elif op == "-": g = ["\ttbnz x10, #63, %s  // 右が正でなければ本当の溢れ" % go,
-                         "\tcbz x10, %s  // 右が 0 なら左が `!_`(印)" % go]
-    else: g = ["\tsmulh x12, x9, x10  // 積の上の語(冷たい道は旗を変えない)", "\tadd x12, x12, #1", "\tcbnz x12, %s  // 上の語が -1 でなければ本当の溢れ" % go,
-               "\tsub x12, x9, #1", "\tcbz x12, %s  // 1 × `!_` は `!_`" % go, "\tsub x12, x10, #1", "\tcbz x12, %s  // `!_` × 1 は `!_`" % go]
+    rx_ = [] if rw else ["\tadd x12, x10, x10", "\tcbz x12, %s  // 右が `!_`(印 = 最小値のビット列)なら `!_`(左は 0)" % go]
+    if op == "+" and lw:                             # 案 D: 左が最小値の値なら、最小値 + 0 は値。右が 0 の時だけ和(= 左)を見る
+        n1_, n2_ = prog.label(), prog.label()
+        g = ["\ttbnz x10, #63, %s" % n1_, "\tcbnz x10, %s  // 右が正なら本当の溢れ" % go, "\tb %s" % n2_, "%s:" % n1_] + rx_ + ["%s:" % n2_]
+    elif op == "+": g = ["\ttbz x10, #63, %s  // 右が負でなければ本当の溢れ" % go] + rx_
+    elif op == "-": g = ["\ttbnz x10, #63, %s  // 右が正でなければ本当の溢れ" % go] + ([] if lw else ["\tcbz x10, %s  // 右が 0 なら左が `!_`(印)" % go])
+    else: g = ["\tsmulh x12, x9, x10  // 積の上の語(冷たい道は旗を変えない)", "\tadd x12, x12, #1", "\tcbnz x12, %s  // 上の語が -1 でなければ本当の溢れ" % go] \
+            + ([] if rw else ["\tsub x12, x9, #1", "\tcbz x12, %s  // 1 × `!_` は `!_`" % go]) + ([] if lw else ["\tsub x12, x10, #1", "\tcbz x12, %s  // `!_` × 1 は `!_`" % go])
     return g + tail + ["%s:" % go]
 _MG_ONE = [r"sub x12, x\d+, #1", r"cbz x12, (\.L\w+)"] * 2      # 片方が 1 なら、もう片方は `!_` の印(積の答えも `!_`)
 _MG_PAT = {"+": [r"tbz x\d+, #63, (\.L\w+)", r"add x12, x(\d+), x\1", r"cbz x12, (\.L\w+)"], "-": [r"tbnz x\d+, #63, (\.L\w+)", r"cbz x\d+, (\.L\w+)"],
@@ -1408,7 +1416,7 @@ class FnGen:
         while n[:1] == ("block",) and len(n) == 2: n = n[1]
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
-        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^"): return False
+        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/",) if W1MIN[0] else ()): return False
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
@@ -1426,6 +1434,20 @@ class FnGen:
         if self.prog.dom(n, self.name) == "U" and not self.mu(n): self.emit("mov x17, #1", "印: `!_` にならない UInt(niche のビット列も値)")
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
+    def w1_negovf(self):
+        """案 D: 1 語の Int の最小値の符号を反すと 2^63 で溢れる(`neg`・`cneg` の答えは最小値のまま)。答えが最小値なら溢れの `!_`
+        (溢れた印を立てる)。最小値は 1 語の値の側からしか来ない(`!_` の項は先に分けた)"""
+        ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+        self.emit("adrp x12, _sign_iovf"); self.emit("mov x14, #1"); self.emit("str x14, [x12, :lo12:_sign_iovf]", "溢れた印")
+        self.prog.ovf_flag_used = True
+        self.lines.append("%s:" % ok_)
+    def w1(self, n):
+        """案 D: 項 n は、印のビット列を Int の最小値(値)として持ちうる 1 語の値か(`!_` にならない Int。読んだ語は除く)"""
+        if not W1MIN[0]: return False
+        try:
+            fr_ = None if self.name == "_.main" else self.name
+            return self.prog.dom(n, self.name) == "I" and not self.mu(n) and self.prog._dom(n, fr_) != "R"
+        except AsmError: return False
     def intmin_guard(self, reg="x0"):
         """V5(alpha1): Int の最小値 -2^63 は値だが、この機械語は同じビット列を `!_` の印(niche)に使っている。
         計算が最小値に着いたら、黙って `!_` にせず止める(罠 7。印を別の所へ移すまでの【実装】の限り)"""
@@ -1533,6 +1555,7 @@ class FnGen:
             if self.mu(n[1]):
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "|__| は __")
             self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
+            if W1MIN[0]: self.w1_negovf()               # 案 D: |最小値| は溢れ(cneg の答えが最小値のまま)
             self.lines.append("%s:" % done)
             return
         if k == "abs" and not self.coll(n[1]):
@@ -1550,9 +1573,11 @@ class FnGen:
                 done = self.prog.label()
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "-__ は __")
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
+                if W1MIN[0]: self.w1_negovf()
                 self.lines.append("%s:" % done)
             else:
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
+                if W1MIN[0]: self.w1_negovf()
             return
         if k == "unwrap1":                              # 書いた並びで `!_` が消えて1つだけ残った答え(Program.collapsible): 長さ1なら要素の値、ほかは `!_`(器を算術に使う形)
             o_, self.ext_ok = self.ext_ok, True
@@ -2538,7 +2563,17 @@ class FnGen:
                 self.lines.append("%s:" % big_)
                 self.emit("mov x0, #0" if op == "/" else "mov x0, x9", "割る数(UInt)が 2^63 以上: 商は 0、余りは被除数")
             elif op == "/":
+                if self.w1(l) and not (nonzero and int_literal(rr) not in (-1,) if rr[0] == "lit" else False):      # 案 D: 最小値 ÷ -1 は 2^63 で溢れ(sdiv は最小値を返す)
+                    ok_ = self.prog.label()
+                    if done is None: done = self.prog.label()
+                    self.emit("cmn x10, #1"); self.emit("b.ne %s" % ok_)
+                    self.niche(); self.emit("cmp x9, x13"); self.emit("b.ne %s" % ok_)
+                    self.emit("adrp x12, _sign_iovf"); self.emit("mov x14, #1"); self.emit("str x14, [x12, :lo12:_sign_iovf]", "溢れた印")
+                    self.prog.ovf_flag_used = True
+                    self.emit("mov x0, x13", "最小値 ÷ -1 は溢れの `!_`(V5)"); self.emit("b %s" % done)
+                    self.lines.append("%s:" % ok_)
                 self.emit("sdiv x0, x9, x10", "商は被除数を超えず、値域は対称なので溢れない(integer_overflow.md §1.1)")
+                if self.w1(l): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる
             else:
                 self.emit("sdiv x11, x9, x10")
                 self.emit("msub x0, x11, x10, x9", "余り = 被除数 - 商 × 割る数")
@@ -2656,7 +2691,7 @@ class FnGen:
             if True:                                      # 溢れの道は関数の後ろ(冷たい所)に置き、ふつうの道に飛びを足さない
                 cold = self.__dict__.setdefault("cold", [])
                 mv_ = self.prog.label() if aw else None            # 段階 2: 受ける所が印を読むなら、最小値は罠でなく印 1 の値
-                g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r))
+                g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r), self.w1(l), self.w1(r))
                 if mv_: g_ = [x.replace(".Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)", "%s  // 溢れずに Int の最小値に着いた(値)" % mv_).replace("cbz x12, .Ltrap_intmin", "cbz x12, %s" % mv_) for x in g_]
                 cold += ["%s:" % ovf] + g_ + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
                 if mv_: cold.append("\tmov x17, #0  // 印: 溢れの `!_` は印 0")
@@ -10805,6 +10840,7 @@ class Program:
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
+        if k == "abs" and W1MIN[0]: return True         # 案 D: 1 語の最小値の絶対値は溢れて `!_`
         if k == "abs":                                  # 器(リスト・規則・文字列・入れ子)の絶対値は `!_`(gen の abs)
             try:
                 cf_ = self.cur_fn
@@ -10817,7 +10853,7 @@ class Program:
                 cf_ = self.cur_fn
                 return self.kind(y, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) in WIDE
             except (AsmError, KeyError, AttributeError): return False
-        if k == "neg": return self.maybe(n[1]) or box_(n[1])
+        if k == "neg": return self.maybe(n[1]) or box_(n[1]) or W1MIN[0]      # 案 D: 1 語の最小値の符号を反すと溢れて `!_`
         if k == "ordc": return True                     # 文字の `!_`(U+0000)は `!_`
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
@@ -10861,7 +10897,8 @@ class Program:
                 rr = r
                 while rr[0] == "block": rr = rr[1]
                 nonzero = (rr[0] == "lit" and rr[1] != 0) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)
-                return (self.maybe(l) and self.maybe(r)) or not nonzero or op == "%" and box_(l)
+                m1_ = op == "/" and W1MIN[0] and not ((rr[0] == "lit" and rr[1] != -1) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 1))      # 案 D: 最小値 ÷ -1 は溢れ
+                return (self.maybe(l) and self.maybe(r)) or not nonzero or op == "%" and box_(l) or m1_
             if op == "#": return self.maybe(l)                # 番地が答え。左が __ なら __(右は評価しない)
             if op == "|": return self.maybe(l) and self.maybe(r)
             if op == "&": return self.maybe(l) or self.maybe(r)
