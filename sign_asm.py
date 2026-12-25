@@ -125,6 +125,11 @@ SAID = []                                              # 読む途中で出し�
 def say_note(t):
     import sys
     SAID.append(t); print(t, file=sys.stderr)
+def weak_note(buf):
+    """出し直しの内側で「組み分けずに出しました」と言った時は、外でも言う(`!_` になった実引数の当て方が、処理系と違いうる)"""
+    import sys
+    for l in buf.getvalue().split("\n"):
+        if "組み分けずに出しました" in l: print(l, file=sys.stderr)
 def pass_notes(buf, before):
     """出し直しの間に出た知らせ・警告のうち、前に言っていない物を言う"""
     import sys
@@ -14278,6 +14283,10 @@ def struct_view_(nodes, strict):
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("id",):
             fs = stof_(x[2], sh, dp - 1); v = next((f[1] for f in fs or [] if f[0] == unb(x[3])[1]), None)
             return stof_(v, frozenset(), dp - 1) if v is not None else None
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("lit",) and type(unb(x[3])[1]) is int:      # 構造体を並べた物(積・並び、その名前)の項
+            b = unb(x[2]); sh_ = sh
+            if b[:1] == ("id",) and len(b) == 2 and b[1] in defs and b[1] not in fnames and b[1] not in sh: b = unb(defs[b[1]]); sh_ = frozenset()
+            if b[0] in ("seq", "prod") and len(b) == 2 and len(b[1]) > 1 and 0 <= unb(x[3])[1] < len(b[1]) and all(sure_struct(y, sh_, frozenset(), (unb, fields_of, defs, fnames, stof_), dp - 1) for y in b[1]): return stof_(b[1][unb(x[3])[1]], sh_, dp - 1)
         return None
     return unb, fields_of, defs, fnames, stof_
 
@@ -14304,7 +14313,7 @@ def struct_cut(nodes, strict):
     - 別名 `q : pt` は元の名前で引く
     - 範囲の鍵で切り出した構造体は、その位置の欄を名前ごと保つ構造体(R26。`pt ' 1~` は `[y : 4]`)なので、欄の射影を並べた字面にする
     - 構造体は並びの 1 項(`||1 pt||` は 2)。欄を並べて持つこの段の下では形が潰れるので、断る"""
-    unb, fields_of, defs, fnames, stof_ = struct_view_(nodes, strict)
+    view = unb, fields_of, defs, fnames, stof_ = struct_view_(nodes, strict)
     if not any(fields_of(r) is not None or fields_of(unb(r)) is not None for r in defs.values()) and "'struct'" not in repr(nodes): return nodes
     count = {}
     for nd in nodes:
@@ -14348,10 +14357,242 @@ def struct_cut(nodes, strict):
             h = unb(x[1][0])
             row = not (h[:1] == ("lam",) or h[:1] == ("addr",) or h[:1] == ("input",) or h[:1] == ("id",) and (h[1] in sh or h[1] in fnames or h[1] not in defs) or h[:1] == ("seq",) and unb(h[1][0])[:1] == ("id",))
             sts = [stof_(y, sh) for y in x[1]]            # 同じ形の構造体だけの並び(`people : [ann bob cy]`)は、並びの並びとして持てる
-            if row and any(s is not None for s in sts) and (None in sts or len({len(s) for s in sts}) > 1): raise AsmError("構造体と、ほかの物(数・形の違う構造体)を並べた並び(`1 pt`)は、まだ出せません(欄を並べて持つので、項の数が変わります)")
+            if row and any(s is not None for s in sts) and any(s is None and not one_value(y, sh, frozenset(), view, 8, False) for s, y in zip(sts, x[1])): raise AsmError("構造体と、ほかの物(数・形の違う構造体)を並べた並び(`1 pt`)は、まだ出せません(欄を並べて持つので、項の数が変わります)")
         return tuple(cut(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
     out = [cut(nd) for nd in nodes if not (nd[0] == "def" and nd[1] in alias)]      # 別名の定義は、引く所がもう無い
     return out if out != nodes else nodes
+
+def sure_struct(x, sh, vp, view, dp=8):
+    """答えが必ず構造体か。関数の呼びは、実引数がどれも必ず値 1 つの時だけ(`!_` の実引数は消えて、口の残る関数になる)"""
+    unb, fields_of, defs, fnames, stof_ = view
+    if dp < 0 or stof_(x, sh) is None: return False
+    while isinstance(x, tuple) and x and x[0] == "block" and fields_of(x) is None: x = x[1]
+    if fields_of(x) is not None: return True
+    if x[0] == "id": return sure_struct(defs[x[1]], frozenset(), frozenset(), view, dp - 1)
+    if x[0] == "cases": return all(sure_struct(v, sh, vp, view, dp - 1) for _, v in x[1])
+    if x[0] == "seq": return all(one_value(a, sh, vp, view, dp - 1) or sure_struct(a, sh, vp, view, dp - 1) for a in x[1][1:])
+    if x[0] == "bin": return unb(x[3])[0] == "lit" or sure_struct(next(v for q, v in stof_(x[2], sh) if q == unb(x[3])[1]), frozenset(), frozenset(), view, dp - 1)
+    return False
+
+def one_value(x, sh, vp, view, dp=8, sure=True):
+    """必ず値 1 つになる式か(数・文字の字面、番地の決まった普通のメモリの読み、その算術、長さ、そういう定義の名前、名前の仮引数)。
+    sure=False なら `!_` でもよい(値 1 つか `!_`。比べや割り算の答え)"""
+    import sign_interp
+    unb, fields_of, defs, fnames, stof_ = view; x = unb(x)
+    if dp < 0 or not isinstance(x, tuple) or not x or stof_(x, sh) is not None: return False
+    k = x[0]; rec = lambda y, s=sure: one_value(y, sh, vp, view, dp - 1, s)
+    if k == "lit": return not isinstance(x[1], str) or len(x[1]) == 1
+    if k == "input": a = unb(x[1]); return not sure or a[:1] == ("lit",) and type(a[1]).__name__ == "int" and not sign_interp.DEV_BAND[0] <= a[1] < sign_interp.DEV_BAND[1]
+    if k == "norm": return True
+    if k in ("neg", "abs"): return rec(x[1])
+    if k == "bin" and len(x) == 4: return x[1] in (("+", "-", "*") if sure else ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;", "&", "|")) and rec(x[2]) and rec(x[3])
+    if k == "cmp": return not sure and all(rec(y) for y in x[1])
+    if k == "id": return x[1] in vp or x[1] not in sh and x[1] in defs and x[1] not in fnames and one_value(defs[x[1]], frozenset(), frozenset(), view, dp - 1, sure)
+    return False
+
+def struct_rows(nodes, strict):
+    """構造体を項に持つ並び `pt qt`・`1 pt`・`(mk 1 2) (mk 3 4)` を積 `pt , qt` に置く。構造体は並びの 1 要素(operator_table 12.1)なので同じ器で、
+    欄を並べて持つ下の段では、空白の並びのままだと欄が 1 本に繋がる。名前を付けた並び(`people : [ann bob cy]`)は、引き方を見て持てるのでそのまま。
+    口の数より多い実引数を渡した呼び `mk 1 2 9` の余りも、答えの隣に並ぶ。算術・ビット・比べの項に置いた構造体は、式ごと `!_`"""
+    view = unb, fields_of, defs, fnames, stof_ = struct_view_(nodes, strict)
+    if not any(fields_of(r) is not None or fields_of(unb(r)) is not None for r in defs.values()) and "'struct'" not in repr(nodes): return nodes
+    if _has_opdef(nodes): return nodes
+    one = lambda y, sh, vp, sure=False: sure_struct(y, sh, vp, view) or one_value(y, sh, vp, view, 8, sure)
+    def calm(x, seen=frozenset()):                      # 評価しなくてよい(外に触れず、自分へ戻る呼びも無い)
+        if isinstance(x, list): return all(calm(y, seen) for y in x)
+        if not isinstance(x, tuple) or not x: return True
+        if x[0] in ("input", "import", "importspread") or x[:2] == ("bin", "#"): return False
+        if x[0] == "id" and x[1] in fnames: return x[1] not in seen and calm(defs[x[1]][2], seen | {x[1]})
+        if x[0] == "id" and x[1] not in defs and not any(x[1] in lam_names(r[1]) for r in defs.values() if r[0] == "lam"): return False      # 組み込み・装置
+        return all(calm(y, seen) for y in kids(x) if isinstance(y, (tuple, list)))
+    def rw(x, sh, vp, top=False):
+        """sh: 仮引数の名前、vp: そのうち値を 1 つだけ受ける物(名前の口)"""
+        if isinstance(x, list): return [rw(y, sh, vp) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam": sh = sh | lam_names(x[1]); vp = (vp - lam_names(x[1])) | {q[1] for q in x[1] or [] if q[0] == "name"}
+        if x[0] == "block" and top: return (x[0], rw(x[1], sh, vp, True)) + tuple(x[2:])
+        x = tuple(rw(y, sh, vp) if isinstance(y, (tuple, list)) else y for y in x)
+        ops = [x[2], x[3]] if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;") else list(x[1]) if x[0] == "cmp" and not any(o in ("==", "!==") for o in x[2]) else [x[1]] if x[0] in ("neg", "abs") and len(x) == 2 else []
+        UNIT = ("block", ("cmp", [("lit", 1), ("lit", 2)], ["="]))
+        if x[0] == "norm" and unb(x[1])[:1] == ("id",) and unb(x[1])[1] not in sh and unb(x[1])[1] in defs and sum(1 for nd in nodes if nd[0] == "def" and nd[1] == unb(x[1])[1]) == 1:      # `||nn||`(`nn : pt qt`): 名前を付けた並びの項の数
+            r = unb(defs[unb(x[1])[1]])
+            if r[0] == "seq" and len(r) == 2 and len(r[1]) > 1 and all(stof_(y) is not None for y in r[1]): return ("lit", len(r[1]))
+        if any(stof_(y, sh) is not None for y in ops) and calm(ops): return UNIT
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("id",) and unb(x[2])[0] == "prod" and len(unb(x[2])[1]) > 1 and any(stof_(y, sh) is not None for y in unb(x[2])[1]) and calm(x[2]): return UNIT      # 並びは欄を持たない(R26)
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) > 1:
+            it = x[1]; h = unb(it[0])
+            if h[:1] == ("id",) and h[1] in fnames and h[1] not in sh:
+                ps = defs[h[1]][1] or []; k = len(ps)
+                if len(it) - 1 <= k or any(q[0] != "name" or len(q) > 2 and q[2] is not None for q in ps) or not all(one(y, sh, vp, True) for y in it[1:k + 1]): return x
+                it = [("block", ("seq", it[:k + 1]))] + it[k + 1:]
+            ss = [stof_(y, sh) for y in it]
+            if any(s is not None for s in ss) and all(one(y, sh, vp) for y in it) and not (top and it is x[1] and None not in ss): return ("block", ("prod", it))
+        return x
+    out = [("def", nd[1], rw(nd[2], frozenset(), frozenset(), True)) + tuple(nd[3:]) if nd[0] == "def" else rw(nd, frozenset(), frozenset()) for nd in nodes]
+    return out if out != nodes else nodes
+
+def struct_flow(nodes, strict):
+    """構造体が、欄を並べて持つ下の段で形の変わる所へ流れるかを、根と値の定義から呼びをたどって調べ、流れるなら断る。
+    形の変わる所: 構造体と、ほかの物(数・形の違う器)の並び・積(数は `[9]` と持つので算術で違う)、積から取り出した構造体の `*`・`/`・`^`(器の繰り返しと同じになる)、
+    空白で並べたまま名前を付けた構造体を、位置と欄の名前で引く・数えるほかに使う形。
+    見立て: ("S", {欄: 見立て}, 積から取り出したか)・("C", [項の見立て] か ("*", 見立て), 空白の並びか)・("B",) 積の中の数・("L",) 器かもしれない物・
+    ("U",) 必ず `!_`(構造体の算術の答え)・None(ほか・分からない)"""
+    unb, fields_of, defs, fnames, stof_ = struct_view_(nodes, strict)
+    if not any(fields_of(r) is not None or fields_of(unb(r)) is not None for r in defs.values()) and "'struct'" not in repr(nodes): return
+    MIX = "構造体と、ほかの物(器・数えられない物)を並べた並び・積は、まだ出せません(欄を並べて持つので、項の数が変わります)"
+    NUM = "構造体と並べた数(`(pt , 9) ' 1`)を、算術や比べに使う形は、まだ出せません(積の中の数は、1 要素の器として持っています)"
+    PICK = "並びから取り出した構造体を、算術や並びに使う形は、まだ出せません(欄を並べて持つので、器の繰り返しや並びと見分けられません)"
+    NAME = "式の答えの構造体を括りの仮引数 `[%s]` へ渡す形は、まだ出せません(欄の名前で当てる口(R115)を、位置で当ててしまいます。名前に置いてから渡せば出せます) [関数 %s]"
+    ROW = "空白で並べて名前を付けた構造体(`nn : pt qt`)で出せるのは、`nn ' i ' 欄` と `||nn||` だけです。`nn : pt , qt` と書くか、並びをその場に書いてください"
+    BOT = ("BOT",)
+    def join(a, b):
+        if a == BOT or a == b: return b
+        if b == BOT: return a
+        if a is None or b is None: return a or b
+        for m in (("U",), ("L",), ("B",)):
+            if m in (a, b): return a if b == m else b
+        if a[0] == b[0] == "S": return ("S", {k: join(a[1][k], b[1][k]) if k in a[1] and k in b[1] else a[1].get(k, b[1].get(k)) for k in {**a[1], **b[1]}}, a[2] or b[2])
+        if a[0] == b[0] == "C": return ("C", ("*", join(any_(a), any_(b))), a[2] or b[2])
+        return a if a[0] == "S" else b
+    def any_(c):
+        if c[1] and c[1][0] == "*": return c[1][1]
+        r = BOT
+        for v in c[1]: r = join(r, v)
+        return None if r == BOT else r
+    def hit(v): return isinstance(v, tuple) and v[0] in ("S", "C")
+    def row(its, prod):
+        """並び・積の答えの見立て"""
+        if not any(hit(v) for v in its): return ("L",) if len(its) > 1 else None
+        if any(hit(v) and v[0] == "C" and v[2] for v in its): raise AsmError(ROW)
+        ks = {v[0] if hit(v) else None for v in its if v != BOT}
+        if not prod: raise AsmError(PICK if any(hit(v) and v[0] == "S" and v[2] for v in its) else MIX)      # 積に置けなかった並び
+        if len(ks) > 1 and "C" in ks: raise AsmError(MIX)
+        its = [("B",) if v is None and len(ks) > 1 else v for v in its]
+        return ("C", its, False) if len(its) < 9 else ("C", ("*", any_(("C", its, False))), False)
+    def names_in(x, n): return x == ("id", n) or isinstance(x, (tuple, list)) and any(names_in(y, n) for y in x)
+    def is_row(y): y = unb(y); return y[0] == "prod" or y[0] == "seq" and len(y[1]) > 1 and unb(y[1][0])[0] in ("lit", "neg", "input")      # 見て分かる器
+    memo, busy = {}, set()
+    def key(v): return None if v is None else v if len(v) == 1 else (v[0], tuple(sorted((k, key(w)) for k, w in v[1].items())), v[2]) if v[0] == "S" else (v[0], ("*", key(v[1][1])) if v[1] and v[1][0] == "*" else tuple(key(w) for w in v[1]), v[2])
+    def call(f, args):
+        if any(hit(a) and a[0] == "C" and a[2] for a in args): raise AsmError(ROW)
+        k = (f, tuple(key(a) for a in args))
+        if k in busy: return BOT
+        if k in memo: return memo[k]
+        if len(busy) > 60: return None
+        env = {}
+        for q, a in zip(defs[f][1] or [], args):
+            if q[0] == "name": env[q[1]] = a if hit(a) else None      # 名前の口は、1 要素の器から数を取る
+            elif q[0] == "destr":
+                if hit(a) and a[0] == "S" and q[1] and (list(q[1]) != list(a[1])[:len(q[1])] or isinstance(q[2], str) and names_in(defs[f][2], q[2])): raise AsmError(NAME % (" ".join(str(n) for n in q[1]) + (" ~" + q[2] if isinstance(q[2], str) else ""), f))
+                for i, n in enumerate(q[1] or []):
+                    if not isinstance(n, str): continue
+                    if hit(a) and a[0] == "S": env[n] = a[1].get(n)
+                    elif hit(a): w = a[1][1] if a[1] and a[1][0] == "*" else a[1][i] if i < len(a[1]) else None; env[n] = ("S", w[1], True) if hit(w) and w[0] == "S" else w
+                    else: env[n] = None
+                if isinstance(q[2], str) and not hit(a): env[q[2]] = ("L",)
+                elif isinstance(q[2], str):
+                    env[q[2]] = a if not hit(a) or a[0] == "S" or a[1] and a[1][0] == "*" else ("C", a[1][len(q[1] or []):], a[2]) if a[1][len(q[1] or []):] else None
+        for q in defs[f][1] or []:
+            for n in lam_names([q]): env.setdefault(n, None)
+        busy.add(k)
+        try: r = ev(defs[f][2], env)
+        finally: busy.discard(k)
+        memo[k] = None if r == BOT else r; return memo[k]
+    dm = {}
+    def ev(x, env, count=False):
+        """式の見立て。count: `||…||` のすぐ中(項の数だけを使う)"""
+        if not isinstance(x, tuple) or not x: return None
+        fs = fields_of(x)
+        if fs is not None: return ("S", {n: ev(v, env) for n, v in fs}, False)
+        k = x[0]
+        if k == "block": return ev(x[1], env, count)
+        if k == "lam" or k in ("lit", "hole"): return None
+        if k == "id":
+            n = x[1]
+            if n in env: return env[n]
+            if n in fnames or n not in defs: return None
+            if is_row(defs[n]) and not any(stof_(y) is not None for y in unb(defs[n])[1]): return ("L",)
+            if n not in dm:
+                dm[n] = None; r = unb(defs[n]); v = ev(defs[n], {}) if not (r[:1] == ("seq",) and len(r) == 2 and all(stof_(y) is not None for y in r[1])) else ("C", [ev(y, {}) for y in r[1]], True)
+                dm[n] = v
+            return dm[n]
+        if k == "cases":
+            r = BOT
+            for c, v in x[1]:
+                if c is not None: ev(c, env)
+                r = join(r, ev(v, env))
+            return r
+        if k == "norm": ev(x[1], env, True); return None
+        if k == "bin" and len(x) == 4:
+            op = x[1]
+            if op in ("'", "@"):
+                box, kx = (ev(x[2], env), unb(x[3])) if op == "'" else (ev(x[3], env), unb(x[2]))
+                if kx[0] != "id": ev(kx, env)
+                if not hit(box): return None
+                i = kx[1] if kx[0] == "lit" and type(kx[1]) is int else -kx[1][1] if kx[0] == "neg" and kx[1][:1] == ("lit",) and type(kx[1][1]) is int else None
+                if box[0] == "S":
+                    if kx[0] == "id": return box[1].get(kx[1])
+                    vs = list(box[1].values())
+                    if i is not None: return vs[i] if -len(vs) <= i < len(vs) else None
+                    return any_(("C", vs, False)) if kx[0] not in ("post", "lift") and kx[:2] != ("bin", "~") else box
+                if kx[0] == "id": return None
+                if kx[0] in ("post", "lift") or kx[:2] == ("bin", "~"):
+                    if box[2]: raise AsmError(ROW)
+                    return ("C", ("*", any_(box)), False)
+                w = any_(box) if i is None or box[1] and box[1][0] == "*" else box[1][i] if -len(box[1]) <= i < len(box[1]) else None
+                return ("S", w[1], True) if hit(w) and w[0] == "S" else w
+            a, b = ev(x[2], env), ev(x[3], env)
+            if op == "&": return b
+            if op in ("|", ";"): return join(a, b)
+            if op == "#": return None
+            if op in ("~", "~+", "~-", "~*", "~/", "~^"): return ("L",)
+            for v in (a, b):
+                if v == ("B",): raise AsmError(NUM)
+                if hit(v) and v[0] == "C" and v[2]: raise AsmError(ROW)
+                if hit(v) and op in ("*", "/", "^"): raise AsmError(PICK)
+            return ("U",) if any(hit(v) and v[0] == "S" for v in (a, b)) else ("L",) if a == ("L",) and op in ("*", "/", "^") else None
+        if k in ("cmp", "neg", "abs"):
+            for v in [ev(y, env) for y in (x[1] if k == "cmp" else [x[1]])]:
+                if v == ("B",) and not (k == "cmp" and all(o in ("==", "!==") for o in x[2])): raise AsmError(NUM)
+                if hit(v) and v[0] == "C" and v[2]: raise AsmError(ROW)
+            return None
+        if k == "prod":
+            vs = [ev(y, env) for y in x[1]]
+            if any(hit(v) and v[0] == "S" for v in vs) and any(v == ("L",) or v is None and is_row(y) for v, y in zip(vs, x[1])): raise AsmError(MIX)      # 器と並べた構造体は、1 要素の器に上がる(`pt , (4 6)`)
+            return row(vs, True)
+        if k == "seq" and isinstance(x[1], list) and x[1]:
+            h = unb(x[1][0])
+            if h[:1] == ("id",) and h[1] in fnames and h[1] not in env:
+                ps = defs[h[1]][1] or []; as_ = [ev(y, env) for y in x[1][1:]]
+                if len(as_) < len(ps): return None
+                if ("U",) in as_: raise AsmError("構造体の算術の答え(`!_`)を実引数に置く形は、まだ出せません(実引数が消えるので、口の数が変わります)")
+                r = call(h[1], as_[:len(ps)])
+                if hit(r) and any(a == ("L",) and q[0] == "name" for a, q in zip(as_, ps)): raise AsmError("器かもしれない物を、構造体を返す関数 `%s` の名前の口へ渡す形は、まだ出せません(前から 1 つずつ取られ、余りが答えの隣に並びます)" % h[1])
+                return r if len(as_) == len(ps) else row([r] + as_[len(ps):], False)
+            if h[:1] in (("lam",), ("sec",)) or h[:1] == ("id",) and (h[1] in env and not hit(env[h[1]]) or h[1] not in defs and h[1] not in env):
+                vs = [ev(y, env) for y in x[1][1:]]
+                if any(hit(v) and v[0] == "C" and v[2] for v in vs): raise AsmError(ROW)
+                if h[:1] == ("lam",) and len(vs) == len(h[1] or []) and all(q[0] == "name" for q in h[1]): return ev(h[2], {**env, **{q[1]: v for q, v in zip(h[1], vs)}})
+                if h[:1] == ("sec",) and h[1] != "fold" and any(hit(v) and v[0] == "S" and v[2] for v in vs): raise AsmError(PICK)
+                return None
+            vs = [ev(y, env) for y in x[1]]
+            if len(vs) == 1: return vs[0]
+            return row(vs, False)
+        if k in ("post", "lift") and any(isinstance(y, tuple) for y in x[1:]):
+            v = [ev(y, env) for y in x[1:] if isinstance(y, tuple)][-1]
+            if hit(v) and v[0] == "C" and v[2]: raise AsmError(ROW)
+            return v if hit(v) and v[0] == "C" else None
+        for y in kids(x):
+            if isinstance(y, tuple): ev(y, env)
+            elif isinstance(y, list):
+                for z in y:
+                    if isinstance(z, tuple): ev(z, env)
+        return None
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def":
+            if d[2][0] != "lam" and isinstance(d[1], str): ev(("id", d[1]), {})
+        else: ev(d, {})
 
 def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
     STRUCT_ROOT[0] = None
@@ -14931,6 +15172,19 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
                 lv = low(v, bound, env)
                 out_ += [("bin", "'", lv, ("lit", j)) for j in range(nleaf(st_))]
         return out_
+    view_ = struct_view_(nodes, strict)
+    def there_(x, bound, env, seen=frozenset()):
+        """構造体を返す式が、必ず構造体になるか(`!_` にならないか)。自分へ戻る呼びは、ほかの枝で決まる"""
+        x = unb(x) if fields_of(x) is None else x
+        if fields_of(x) is not None: return True
+        if x[0] == "id": return x[1] in bound or x[1] not in defs or x[1] in seen or there_(defs[x[1]], set(), {}, seen | {x[1]})
+        if x[0] == "bin": return x[1] in ("'", "@") and there_(x[2] if x[1] == "'" else x[3], bound, env, seen)
+        if x[0] == "cases": return x[1][-1][0] is None and all(there_(v, bound, env, seen) for _, v in x[1])
+        if x[0] == "seq" and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity:
+            f_ = unb(x[1][0])[1]
+            return all(there_(a, bound, env, seen) if stype(a, env) is not None else one_value(a, bound, bound, view_) for a in x[1][1:]) \
+                and (f_ in seen or all(there_(v, lam_names(defs[f_][1]), ptype.get(f_, {}), seen | {f_}) for v in rets(defs[f_][2])))
+        return False
     def low(x, bound, env):
         if isinstance(x, list): return [low(y, bound, env) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -14946,12 +15200,12 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
             if not flat and len(vs) > 1 and all(stype(v, env) is None and deep(v, cur_f[0]) for _, v in fs): return ("block", ("prod", [("block", v) for v in vs]))      # 器の欄どうしは積で並べる(空白の並びは同じ階を平らに繋ぐ)
             return ("block", vs[0]) if len(vs) == 1 else ("block", ("seq", [("block", v) for v in vs]))
         if x[0] == "lam":
-            b2 = set(bound); e2 = dict(env)
-            for q in (x[1] or []):
-                if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str): b2.add(q[1]); e2.pop(q[1], None)
+            b2 = set(bound) | lam_names(x[1]); e2 = {k_: v_ for k_, v_ in env.items() if k_ not in lam_names(x[1])}
             e2.update(cur_pt[0])
             return (x[0], x[1], low(x[2], b2, e2)) + tuple(x[3:])
-        if x[0] == "norm" and stype(x[1], env) is not None: return ("lit", len(stype(x[1], env)))      # `||x||` は欄の数
+        if x[0] == "norm" and stype(x[1], env) is not None:      # `||x||` は欄の数。`!_` かもしれない答え(`mk (n > 9) 5` は、実引数が消えて関数のまま)なら 0
+            n_ = ("lit", len(stype(x[1], env)))
+            return n_ if there_(x[1], bound, env) else ("block", ("bin", "|", ("block", ("bin", "&", ("block", low(x[1], bound, env)), n_)), ("lit", 0)))
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):
             key, box = (x[3], x[2]) if x[1] == "'" else (x[2], x[3])
             if flat and stype(box, env) is not None:
@@ -21574,7 +21828,7 @@ def main_(argv):
         rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
-        nodes_ = struct_cut(nodes_, True)                     # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
+        nodes_ = struct_rows(struct_cut(nodes_, True), True)      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)
@@ -21655,6 +21909,7 @@ def main_(argv):
                 sign_rows.NOTE[0] = say_note
                 try: ns_ = sign_rows.lower(ns_)                # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
+            ns_ = struct_rows(ns_, True); struct_flow(ns_, True)      # 余りの引数の並びが決まってから
             ns_ = pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)
             R51_SEEN[0] = False; R51_G19[0] = False
             ns_ = key_lower(ns_)
@@ -21712,6 +21967,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: STRUCT_SPLIT[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
                 return 0
         if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が構造体か分からない所はまだ出せません" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
@@ -21723,6 +21979,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: NEST_INLINE[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
                 return 0
         if not STR_LIFT[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):
@@ -21734,6 +21991,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: STR_LIFT[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 途中の値の文字列の連結を、補助の関数に括り出して出しました" % path, file=sys.stderr)
                 return 0
         if not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
@@ -21745,6 +22003,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: STR_FLAT[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 括った文字列の連結を、外の連結に開いて出しました" % path, file=sys.stderr)
                 return 0
         if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
@@ -21756,6 +22015,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: STACK_LIST[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 余りを積む呼びを、答えと余りを書き並べた器に直して出しました" % path, file=sys.stderr)
                 return 0
         if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
@@ -21767,6 +22027,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: SPREAD_INLINE[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 名前の付いた字面の器を、呼びの実引数の所で要素に書き開いて出しました" % path, file=sys.stderr)
                 return 0
         if STRICT[0] and left_ and not refuse_ and not sign_rows.WIDE[0] and not SPREAD_INLINE[0] and not FOLD_ALL[0]:      # 口の数の合わない呼び・器や `!_` になりうる実引数の呼びを後の段に任せて断ったら、並びを全部処理系の当て方で口ごとの呼びに直して出し直す
@@ -21778,6 +22039,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: sign_rows.WIDE[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 pass_notes(buf_, said_); print("information: %s: 並びの中の呼びを、口に 1 つずつ合った呼びに直して出しました" % path, file=sys.stderr)
                 return 0
         if not FOLD_ALL[0]:                                # 断ったら一度だけ、読んだままの木の副作用の無い式を全部処理系で解いて出し直す(答えは処理系の値そのもの)
@@ -21789,6 +22051,7 @@ def main_(argv):
             except BaseException: r_ = 1                   # 出し直しの失敗は、元の断りを言う
             finally: FOLD_ALL[0] = False
             if r_ == 0:
+                weak_note(buf_)
                 print("information: %s: 断った形(%s)を、処理系で前もって解いて出しました" % (path, e), file=sys.stderr)
                 return 0
         if STRICT[0] and hit_ and sign_rows.WEAK[0] and not sign_rows.WIDE[0] and not FOLD_ALL[0]:      # 割り算・添字・関数の答えなど、見立てで `!_` になりうるだけの実引数の組み分けで断ったら、値の時の当て方で出し直す(`!_` なら呼びごと `!_`)
@@ -21800,6 +22063,7 @@ def main_(argv):
             except BaseException: r_ = 1
             finally: sign_rows.WEAK[0] = True
             if r_ == 0:
+                weak_note(buf_)
                 pass_notes(buf_, said_); print("information: %s: 割り算・添字・関数の答えの実引数が `!_` になった時の、後ろの項の当て方は組み分けずに出しました(`!_` なら呼びごと `!_`)" % path, file=sys.stderr)
                 return 0
         print("%s: 出せません: %s" % (path, e), file=sys.stderr)
