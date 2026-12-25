@@ -1303,6 +1303,7 @@ class FnGen:
                 out[i] = ("id", nm_)
                 continue
             if i in idx:
+                fl_ = self.prog.cell_flagged(x)
                 o_, self.ext_ok = self.ext_ok, True
                 try: self.load_list(x, "x9", "x10")
                 finally: self.ext_ok = o_
@@ -1311,6 +1312,7 @@ class FnGen:
                 self.emit("cbnz x10, %s" % unit_label, "長さ2以上は器のまま(器と値で答えが変わる所は `!_`)")
                 self.niche(); self.emit("mov x0, x13", "全部消えた並びは `!_` そのもの(値の `!_`。算術では単位)"); self.emit("b %s" % st_)
                 self.lines.append("%s:" % one_)
+                if fl_: self.emit("cbz x2, %s" % unit_label if fl_ == 1 else "b %s" % unit_label, "旗 0: 長さ 1 でも器のまま(切り出しなど。list_model §2.5)")
                 self.emit("ldr x0, [x9]", "1つだけ残った要素は値そのもの(operator_table 10.0)")
                 self.lines.append("%s:" % st_)
             elif self.prog.kind(x, self.kinds) == "I": self.gen(x)
@@ -2753,8 +2755,9 @@ class FnGen:
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "I"]:
             # Int のリストと数の `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
-            tp_, tl_ = self.gen_listint(n[1], ["L", "I"], n[2][0], no_)
+            tp_, tl_ = self.gen_listint(n[1], ["L", "I"], n[2][0], no_); fc_ = self._eqflag
             self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の器"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
+            if self.__dict__.pop("_eqflag", None) is not None: self.emit("ldr x2, [x29, #%d]" % self.off(fc_), "左の旗")
             self.emit("b %s" % dn_)
             self.lines.append("%s:" % no_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "外れは `!_`(長さ 0)")
             self.lines.append("%s:" % dn_)
@@ -2762,8 +2765,9 @@ class FnGen:
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "L"]:
             # Int のリストの `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
-            tp_, tl_ = self.gen_listeq(n[1], n[2][0], no_)
+            tp_, tl_ = self.gen_listeq(n[1], n[2][0], no_); fc_ = self._eqflag
             self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の器"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
+            if self.__dict__.pop("_eqflag", None) is not None: self.emit("ldr x2, [x29, #%d]" % self.off(fc_), "左の旗")
             self.emit("b %s" % dn_)
             self.lines.append("%s:" % no_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "外れは `!_`(長さ 0)")
             self.lines.append("%s:" % dn_)
@@ -3109,8 +3113,11 @@ class FnGen:
         """最上位の `l * c`(Program.crep_top): 残った長さが 1 以下なら数の積を長さ 1 の器(旗 x2 = 1)に、2 以上なら器の繰り返し(旗 0)"""
         e = self.prog.strip(e); l, c = e[2], e[3]
         rep_, done_, nil_ = self.prog.label(), self.prog.label(), self.prog.label()
+        fl_ = self.prog.cell_flagged(l)
         self.load_list(l, "x9", "x10")
         self.emit("cmp x10, #1"); self.emit("b.hi %s" % rep_, "2 つ以上残れば器の繰り返し(x9・x10 はそのまま繰り返しへ)")
+        if fl_ == 1: self.emit("ccmp x2, #0, #0, eq")
+        if fl_: self.emit("b.eq %s" % rep_, "旗 0: 長さ 1 でも器のまま(器の繰り返し)")
         _KEEP_IDS.append(e); key_ = ("crep", id(e)); cell_ = self.tmp(); self.cse[key_] = cell_; self.cse_def.add(key_)
         z_ = self.prog.label()
         self.niche(); self.emit("mov x0, x13", "残りが 0 なら `!_`(単位元)"); self.emit("cbz x10, %s" % z_); self.emit("ldr x0, [x9]", "残った 1 つ")
@@ -4252,6 +4259,7 @@ class FnGen:
                 if j: self.emit("lsr x9, x9, #%d" % j)
                 self.emit("and x2, x9, #1"); return
             if self.is_call(w) and w[1][0][0] == "id" and (w[1][0][1] in self.prog.flagfns or w[1][0][1] in self.prog.flagrelay): return
+            if self.prog.is_eq(w) and self.has_flag(w): return      # 構造の比べ: 左の旗(load_list が置き直した)
             self.emit("mov x2, #0", "旗: 組み立てた 1 個ではない")
 
     def _gen_any(self, v, tail, vk):
@@ -4765,16 +4773,28 @@ class FnGen:
             self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
             self.lines.append("%s:" % sk)
         rcells = {i: (self.tmp(), self.tmp(), self.tmp()) for i in sorted(rspr)}
+        cell_ = None                                       # 器を答える項だけが 1 つ残った時に、その項が器のままか(旗 0)を覚えるセル
+        if self.name in self.prog.flagfns and nscalar == 0 and self.strip(n)[2:3] not in (("stack",), ("cell",)) and any(ty == "spread" and self.prog.one_cell(x) for ty, x in infos):
+            cell_ = self.tmp(); self.emit("str xzr, [x29, #%d]" % self.off(cell_), "長さ 1 の器の項が残ったか")
+        def note_cell(i, x, ln):                          # 項 x の長さ(ln)が 1 で、器のまま(旗 0)なら覚える。旗は呼びの直後の x2
+            if cell_ is None or not self.prog.one_cell(x): return
+            u_ = self.strip(x); sk = self.prog.label()
+            if self.prog.may_single(x, self.prog.sp, self.prog.relay):
+                if not (self.is_call(u_) and u_[1][0][1] in self.prog.flagfns and u_[1][0][1] not in self.prog.maskfns and u_[1][0][1] not in self.prog.flagrelay):
+                    raise AsmError("数 1 つを答える時と、長さ 1 になりうる器を答える時がある呼びを、並びの項に置いた形(1 つだけ残ると、値か器かが変わる)は、まだ出せません")
+                self.emit("cbnz x2, %s" % sk, "旗 1: 1 つ残った値")
+            self.emit("cmp %s, #1" % ln); self.emit("b.ne %s" % sk); self.emit("mov x14, #1"); self.emit("str x14, [x29, #%d]" % self.off(cell_), "長さ 1 の器の項")
+            self.lines.append("%s:" % sk)
         def pre_spread(i, x):
             if i in rcells:
                 self.load_rule(x, "x9", "x10", "x11")
                 for t_, rg_ in zip(rcells[i], ("x9", "x10", "x11")): self.emit("str %s, [x29, #%d]" % (rg_, self.off(t_)), "規則の展開(1 度だけ求める)")
                 self.emit_rule_count("x9", "x10", "x11", "x12")
             elif i in cells:
-                self.load_list(x, "x11", "x12")
+                self.load_list(x, "x11", "x12"); note_cell(i, x, "x12")
                 self.emit("str x11, [x29, #%d]" % self.off(cells[i][0]), "呼びの結果(先に 1 度だけ呼ぶ)"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 if self.prog.kind(x, self.kinds) == "N": self.flat_total_regs()          # 入れ子を返す呼びの展開: 内側を端から平らに(内側の長さの総和)
-            else: self.spread_total(x)
+            else: self.spread_total(x); note_cell(i, x, "x12")
             self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12", "展開する器の長さを足す")
             self.emit("str x9, [x29, #%d]" % self.off(tot))
         if force or len(eff_) >= 2:
@@ -4811,7 +4831,7 @@ class FnGen:
             if cvt_:                                           # Int のリストを Float のリストへ撒く: 写した語を Float へ上げる
                 st_ = self.tmp(); self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("str x9, [x29, #%d]" % self.off(st_), "上げる所の始まり")
             if i == inpl:
-                self.gen_call(self.strip(x), False, (self.scur, cap))
+                self.gen_call(self.strip(x), False, (self.scur, cap)); note_cell(i, x, "x1")
                 ski, dni = self.prog.label(), self.prog.label()
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(0 個)は進めない")
                 self.emit("cmp x0, x9"); self.emit("b.eq %s" % ski, "置き場に直に書いてきた")
@@ -4852,8 +4872,11 @@ class FnGen:
         if self.name in self.prog.flagfns:
             sk = self.prog.label()
             self.emit("mov x2, #0", "旗: 組み立てた結果が 1 個だけ(処理系は Int)なら 1")
-            if mscalar: self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk); self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
-        for _ in range(2 + 2 * len(cells) + len(mcells) + len(mfl) + 3 * len(rcells)): self.free()
+            if self.strip(n)[2:3] not in (("stack",), ("cell",)) and self.prog.row_left(items)[0] < 2 and self.prog.row_left(items)[1]:
+                self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk)
+                if cell_ is not None: self.emit("ldr x14, [x29, #%d]" % self.off(cell_)); self.emit("cbnz x14, %s" % sk, "残ったのは長さ 1 の器の項")
+                self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
+        for _ in range(2 + 2 * len(cells) + len(mcells) + len(mfl) + 3 * len(rcells) + (cell_ is not None)): self.free()
         if hoisted:
             for nm in hoisted[0]: del self.slot[nm]; del self.kinds[nm]
             for _ in hoisted[1]: self.free()
@@ -5479,7 +5502,7 @@ class FnGen:
             try: self.load_list(o_, "x9", "x10")
             finally: self.ext_ok = sv_
             self.emit("str x9, [x29, #%d]" % self.off(tp)); self.emit("str x10, [x29, #%d]" % self.off(tl))
-            cells.append((tp, tl))
+            self.keep_flag(o_, not cells); cells.append((tp, tl))
         self.emit("ldr x9, [x29, #%d]" % self.off(cells[0][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[0][1]))
         self.emit("ldr x11, [x29, #%d]" % self.off(cells[1][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[1][1]))
         self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
@@ -5495,6 +5518,17 @@ class FnGen:
         self.lines.append("%s:" % ok)
         return cells[0]
 
+    def keep_flag(self, o, left):
+        """構造の比べの左を読んだ直後: 左の旗(x2 = 1: 1 つ残った値)を預ける。答えは左そのものなので、比べの後に x2 へ置き直す(load_list)"""
+        if not left: return
+        self._eqflag = None
+        if self.has_flag(o): self._eqflag = self.tmp(); self.emit("str x2, [x29, #%d]" % self.off(self._eqflag), "左の旗")
+
+    def has_flag(self, x):
+        """器の式 x を読んだ直後の x2 が、旗(1 つ残った値か)を持つか"""
+        u = self.prog.eq_left(x)
+        return bool(self.is_call(u) and u[1][0][1] in self.prog.flagfns and u[1][0][1] not in self.prog.maskfns and u[1][0][1] not in self.prog.flagrelay)
+
     def gen_listint(self, operands, kinds, op, false_label):
         """Int のリストと数の構造比較 `==`・`!==`(狭い側を持ち上げて比べる、原理8。数 x は要素 1 つの器 [x]。categorical_truth.md §7)。
         `!_`(長さ 0 の器・`!_` の数)が混ざれば `==` も `!==` も外れ。成り立たなければ false_label へ。左の値を置いた枠を返す
@@ -5507,7 +5541,7 @@ class FnGen:
                 try: self.load_list(o_, "x9", "x10")
                 finally: self.ext_ok = sv_
                 self.emit("str x9, [x29, #%d]" % self.off(tp)); self.emit("str x10, [x29, #%d]" % self.off(tl))
-                cells.append((tp, tl))
+                self.keep_flag(o_, not cells); cells.append((tp, tl))
             else:
                 tv = self.tmp()
                 self.gen(o_); self.emit("str x0, [x29, #%d]" % self.off(tv))
@@ -8321,8 +8355,10 @@ class Program:
         数だけの `,` の並びも同じ(alpha1 V4: 1 辺だけ残れば `,` は消える。前は ※3 で x 1つの List)。器の切り出し(長さ1でも器、list_model §2.5)・撒いた余りの積み(mkrowN_q)は当たらない"""
         if depth > 6 or not isinstance(n, tuple) or not n: return False
         while n[0] == "block" and len(n) == 2: n = n[1]
+        if self.is_eq(n): return self.collapsible(self.eq_left(n), depth + 1)
         if n[0] == "seq" and n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns:
             g = n[1][0][1]
+            if g.startswith("_secm_"): return False                 # 写像の答えは、要素 1 つでも器(原理8)
             memo = self.__dict__.setdefault("_coll", {})
             if g not in memo:
                 memo[g] = False
@@ -8336,15 +8372,87 @@ class Program:
         if n[0] != "seq" and not (n[0] == "prod" and id(n) in getattr(self, "prod_scalar", set())): return False      # 数だけの `,` も、1 辺だけ残れば `,` が消えて値(alpha1 V4、2026-12-15)
         if any(isinstance(it, tuple) and it and it[0] == "block" and len(it) > 2 and it[2] == "restc" for it in n[1]): return False      # 器の余りの積み(R142)
         its = self.builds(n)
-        if its is None or any(isinstance(it, tuple) and it[:2] == ("post", "~") for it in n[1]): return False
-        sure = sum(1 for it in its if not self.maybe(it))
-        return sure < 2 and len(its) > sure
+        if its is None or n[2:3] in (("stack",), ("cell",)): return False
+        sure, van = self.row_left(its)
+        return sure < 2 and bool(van)
     def collapsible_ret(self, b, depth):
         while b[0] == "block" and len(b) == 2: b = b[1]
         if b[0] == "cases":                                     # どの行にも当たらなければ `!_`(空の器): 算術では単位
             return bool(b[1]) and b[1][-1][0] is not None or any(self.collapsible_ret(v, depth) for _, v in b[1])
         if b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!=="): return True      # 外れれば `!_`
         return self.collapsible(b, depth)
+
+    def row_left(self, its):
+        """並びの項のうち、必ず残る要素の数(2 で頭打ち)と、消えうる項の番号。項は、数と、器を答える呼び・撒いた器(0 個になりうる)"""
+        sure, van = 0, []
+        for i, it in enumerate(its):
+            ty, a = self.item_info(it)
+            if self.maybe(a): van.append(i); continue
+            sure += 1
+            if ty == "spread":
+                try: sure += (self.static_len(a, {}) or 1) >= 2
+                except AsmError: pass
+        return min(sure, 2), van
+
+    def eq_left(self, x):
+        """構造の比べ `左 == 右`・`左 !== 右` の答えは、成り立てば左そのもの: 数か器か(旗)も左と同じ。比べの左を、比べでなくなるまで"""
+        x = self.strip(x)
+        while self.is_eq(x): x = self.strip(x[1][0] if x[0] == "cmp" else x[2])
+        return x
+
+    def is_eq(self, x):
+        return x[0] == "cmp" and len(x[2]) == 1 and x[2][0] in ("==", "!==") or x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==")
+
+    def one_cell(self, x, seen=()):
+        """式 x の値が、長さ 1 でも器のままの答えになりうるか: 切り出し(`xs ' 1~`)・括りの口が受けた器・余りの積み。書いた並びの `!_` が消えて 1 つ残った値(collapsible)とは、
+        長さだけでは見分けられない(`[4] + 1` は `!_`、`4 + 1` は 5。list_model §2.5)"""
+        x = self.eq_left(x)
+        if x == ("id", "__"): return False
+        if x[0] == "cases": return any(self.one_cell(v, seen) for v in self.ret_nodes(x))
+        if x[0] == "id":
+            if x[1] in getattr(self, "dyn", {}): return self.one_cell(self.dyn[x[1]], seen)
+            if x[1] in self.lists: return len(self.lists[x[1]][1]) == 1
+            return True
+        if self.fn_call(x):
+            g = x[1][0][1]
+            if g.startswith("_secm_"): return True              # 写像の答えは、要素 1 つでも器(原理8)
+            if g in seen or g not in self.bodies: return False      # 自分への呼びの答えは、ほかの枝が答える
+            return any(self.one_cell(v, seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+        its = self.builds(x)
+        if its is not None:                                 # 書いた並びは、器を答える項だけが残れば、その器のまま(`(f 1) (g 2)` の f 1 が `!_`、g 2 が [4])
+            if x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[:1] == ("block",) and len(it) > 2 and it[2] in ("stackrest", "restc") for it in x[1]): return True
+            van = set(self.row_left(its)[1])
+            return any(self.item_info(it)[0] == "spread" and van >= set(range(len(its))) - {i} and self.one_cell(self.item_info(it)[1], seen) for i, it in enumerate(its))
+        vs = self.list_values(x)
+        return vs is None or len(vs) == 1
+
+    def cell_flags(self):
+        """数か器かを長さで見る所(unwrap_ops・gen_crep_top)に立つ呼びのうち、長さ 1 の器も答えうる物は、呼び先に旗(x2 = 1: 1 つ残った値)を運ばせる"""
+        def walk(x):
+            if isinstance(x, list):
+                for y in x: walk(y)
+                return
+            if not isinstance(x, tuple) or not x: return
+            os_ = x[2:4] if x[0] == "bin" and len(x) == 4 else x[1] if x[0] == "cmp" else x[1:2] if x[0] in ("neg", "abs", "bnot") else ()
+            for o in os_:
+                u = self.eq_left(o) if isinstance(o, tuple) and o else ()
+                if u and self.fn_call(u) and self.retk.get(u[1][0][1]) == "L" and self.collapsible(u) and self.one_cell(u) and self.may_single(u, self.sp, self.relay): self.flag_ok(u)
+            for y in x: walk(y)
+        sv = self.cur_fn
+        for f, b in self.live_bodies(): self.cur_fn = f; walk(b)
+        self.cur_fn = None
+        for n in self.nodes:
+            if n[0] != "def": walk(n)
+        for r in getattr(self, "dyn", {}).values(): walk(r)
+        self.cur_fn = sv
+
+    def cell_flagged(self, x):
+        """数か器かを長さで見る項 x の、長さ 1 の答え: 0 = いつも 1 つ残った値、1 = 旗(x2)で見分ける、2 = いつも器。旗を運べない関数なら断る"""
+        if not self.one_cell(x): return 0
+        if not self.may_single(x, self.sp, self.relay): return 2
+        u = self.eq_left(x); g = u[1][0][1] if self.fn_call(u) else None
+        if g in self.flagfns and g not in self.maskfns and g not in self.flagrelay: return 1
+        raise AsmError("数 1 つを答える時と、長さ 1 になりうる器を答える時がある関数%s の答えを、計算・比べの項にする形は、まだ出せません(長さ 1 の器の計算は `!_`)" % (" " + g if g else ""))
 
     def builds(self, n):
         """n が『要素を式で組み立てる』並び(`a * 2 a + 1`)なら要素の項、でなければ None。字面だけの並びは .rodata に置けるので含めない。"""
@@ -10284,7 +10392,7 @@ class Program:
                 for i_, (c_, v_) in enumerate(n[1]):
                     vv = v_
                     while vv[0] == "block": vv = vv[1]
-                    if vv != ("id", "__") and self.kind(v_, env) == "I": n[1][i_] = (c_, ("seq", [("block", v_), ("id", "__")]))
+                    if vv != ("id", "__") and self.kind(v_, env) == "I": n[1][i_] = (c_, ("seq", [("block", v_), ("id", "__")]) + (("cell",) if vv[0] == "id" and (cf_, vv[1]) in DESTR_REST else ()))      # 括りの口 `[~xs]` が受けた 1 つ(xs)は器のまま
                 ks = {"L"}
             if ks == {"C", "S"} and isinstance(n[1], list):          # 文字の枝と文字列の枝: 文字は長さ1の文字列と同じ(R24)なので、文字の枝を文字列にして揃える(文字の `!_` は空 = `__`)
                 for i_, (c_, v_) in enumerate(n[1]):
@@ -10779,12 +10887,12 @@ class Program:
 
     def may_single(self, x, sp, relay):
         """式 x の値が、1 個だけ残った Int になりうるか(single_possible の説明を参照)。呼びは、呼び先が sp か、素通しで返す引数が Int になりうるとき。"""
-        x = self.strip(x)
+        x = self.eq_left(x)
         its = self.builds(x)
-        if its is not None and any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in its): return False      # 答えのあとに余りを積んだ器
-        if its is not None:
-            sc = [self.item_info(it)[1] for it in its if self.item_info(it)[0] == "scalar"]
-            return any(self.maybe(a) for a in sc) and sum(1 for a in sc if not self.maybe(a)) < 2
+        if its is not None and (x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in its)): return False      # 答えのあとに余りを積んだ器
+        if its is not None:                                 # 1 つだけ残る項が、数か、数でありうる呼びの答え
+            sure, van = self.row_left(its); inf = [self.item_info(it) for it in its]
+            return sure < 2 and bool(van) and any((ty == "scalar" or self.may_single(a, sp, relay)) and set(van) >= set(range(len(its))) - {i} for i, (ty, a) in enumerate(inf))
         if x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns:
             g = x[1][0][1]; args = x[1][1:]
             return g in sp or any(j < len(args) and self.may_single(args[j], sp, relay) for j in relay.get(g, ()))
@@ -10799,14 +10907,16 @@ class Program:
         for f, body in self.live_bodies():
             for v in self.ret_nodes(body):
                 x = self.strip(v)
-                if x[0] == "id" and x[1] in self.fns[f] and self.pkind[f][self.fns[f].index(x[1])] == "L": relay.setdefault(f, set()).add(self.fns[f].index(x[1]))
+                if x[0] == "id" and x[1] in self.fns[f] and self.pkind[f][self.fns[f].index(x[1])] == "L" and (f, x[1]) not in getattr(self, "destr_rest", ()) and (f, x[1]) not in DESTR_REST: relay.setdefault(f, set()).add(self.fns[f].index(x[1]))      # 括りの口 `[~xs]` の xs は、1 つだけ来ても器のまま(`[2]`)
         self.relay = relay
         sp, changed = set(), True
         while changed:
             changed = False
             for f, body in self.live_bodies():
-                if f in sp or self.retk.get(f) != "L": continue
+                if f in sp or self.retk.get(f) != "L" or f.startswith("_secm_"): continue
+                self.cur_fn = f
                 if any(self.may_single(v, sp, relay) for v in self.ret_nodes(body)): sp.add(f); changed = True
+        self.cur_fn = None
         return sp
 
     def range_of(self, n):
@@ -11373,18 +11483,21 @@ class Program:
     def stack_top(self, x):
         """x が撒いた余りの積み(印 "stack" の並び)か、それを本体にした最上位の行の包み(`mkrowN_q 0`)か。長さ 1 でも器(処理系は `[x]`)"""
         x = self.strip(x)
-        if x[2:3] == ("stack",): return True
+        if x[2:3] in (("stack",), ("cell",)): return True
         if x[0] == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and re.fullmatch(r"mkrow\d+_q", x[1][0][1] or "") and x[1][0][1] in self.bodies:
-            return self.strip(self.bodies[x[1][0][1]])[2:3] == ("stack",)
+            return self.strip(self.bodies[x[1][0][1]])[2:3] in (("stack",), ("cell",))
         return False
 
     def flag_ok(self, x, seen=None):
         """最上位で印字する式 x が、1 個だけ残ったとき Int になりうるのを、実行時の旗(x2 = 1: 組み立てた結果が 1 個だけ)で運べる形か。
         旗を運べるのは、組み立てた並び自身か、その呼び(素通しで器の引数を返さない関数)を辿った先。通るなら旗を運ぶ関数を flagfns に入れる。"""
-        x = self.strip(x)
-        if self.builds(x) is not None: return True
+        x = self.eq_left(x); seen = seen if seen is not None else set()
+        its = self.builds(x)
+        if its is not None:                             # 1 つだけ残りうる項の呼びが、数も長さ 1 の器も答えうるなら、その旗が要る
+            if x[2:3] in (("stack",), ("cell",)) or self.row_left(its)[0] >= 2: return True
+            return all(self.flag_ok(a, seen) for ty, a in map(self.item_info, its) if ty == "spread" and self.fn_call(self.strip(a)) and self.may_single(a, self.sp, self.relay) and self.one_cell(a))
         if not (x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns): return False
-        g = x[1][0][1]; seen = seen if seen is not None else set()
+        g = x[1][0][1]
         if g in seen: return True
         seen.add(g)
         pj = self.pure_relay(g)
@@ -11399,11 +11512,14 @@ class Program:
                 if j < len(args) and self.may_single(args[j], self.sp, self.relay) and not self.flag_ok(args[j], seen): return False
             self.maskfns.add(g)
         elif g not in self.sp: return False
-        ok = True
-        for v in self.ret_nodes(self.bodies[g]):
-            v = self.strip(v)
-            if v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns and self.builds(v) is None:
-                if self.may_single(v, self.sp, self.relay) and not self.flag_ok(v, seen): ok = False
+        ok = True; sv = self.cur_fn; self.cur_fn = g
+        try:
+            for v in self.ret_nodes(self.bodies[g]):
+                v = self.eq_left(v)
+                if v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns and self.builds(v) is None:
+                    if self.may_single(v, self.sp, self.relay) and not self.flag_ok(v, seen): ok = False
+                elif self.builds(v) is not None and not self.flag_ok(v, seen): ok = False
+        finally: self.cur_fn = sv
         if ok: self.flagfns.add(g)
         return ok
 
@@ -11586,30 +11702,47 @@ class Program:
                 ty2, y2 = self.item_info(its[-1]); y2 = self.strip(y2)
                 if y2[0] == "id" and x_callee_is_self_j(f, y2[1], j) and env.get(y2[1]) == "L": return True
             return y[0] == "id" and y[1] in self.fns[f] and env.get(y[1]) in ("L", "S", "N") and (x_callee_is_self_j(f, y[1], j) or (g is not None and g != f and (self.retk.get(f) == "N" or (self.retk.get(f) in ("L", "S") and eats_(x_args, f)))))
+        def cut_(a, sa, f, env):
+            """並び sa(実引数・項 a の中身)を補助関数に切り出し、その呼びを返す。いまの関数の仮引数のほかを使うなら a のまま"""
+            fv = ids(sa, set())
+            ps = [p for p in (self.fns[f] if f else []) if p in fv]
+            if not all(v in globs or v in ps for v in fv): return a
+            while True:
+                cnt[0] += 1; nm = "mkarg%d" % cnt[0]
+                if nm not in used: break
+            used.add(nm)
+            try: sz0 = self.size_of(sa, f)
+            except AsmError: sz0 = None
+            if sz0 is not None and self.kind(sa, env) in ("L", "S", "G"): mkc[nm] = (sz0[0], dict(sz0[1]), f)      # 新しい器の大きさ(定数 + 仮引数の長さ)
+            params = ps or ["_mkz_"]      # 使わない仮引数(利用者の名前と重ならない綴り)
+            newdefs.append(("def", nm, ("lam", [("name", p, None) for p in params], sa)))
+            whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"      # `(~x)` の「丸ごと渡す」印は残す
+            a = ("block", ("seq", [("id", nm)] + ([("id", p) for p in ps] or [("lit", 0)])))
+            return ("block", ("block", a)) if whole_ else a
+        def opnd_(a, f, env):
+            """計算・比べの項に立つ、呼びを項に持つ並び(`(1 (f y)) + y`): 1 つだけ残れば値、2 つ以上なら器で `!_`。長さを見るのに組み立てが要る"""
+            sa = self.strip(a) if isinstance(a, tuple) and a else ()
+            if sa[:1] != ("seq",) or not f or len(sa) != 2: return a
+            if self.builds(sa) is None: return a
+            sv, self.cur_fn = self.cur_fn, f
+            try:
+                if self.kind(sa, env) != "L": return a
+                inf = [self.item_info(it) for it in self.builds(sa)]; ls = [ty == "spread" or self.kind(y, env) == "L" for ty, y in inf]
+                return cut_(a, sa, f, env) if any(ls) and sum(1 for l_, (_, y) in zip(ls, inf) if not l_ and not self.maybe(y)) < 2 else a      # 呼びの答えが `!_` になりうるかは、まだ解いていない: 必ず残る数が 2 つ以上なら器のまま
+            except AsmError: return a                      # まだ出せない項: 出す所で断る
+            finally: self.cur_fn = sv
         def walk(x, f, env):
             if isinstance(x, list): return [walk(y, f, env) for y in x]
             if not isinstance(x, tuple) or not x: return x
             x = tuple(x[:1]) + tuple(walk(y, f, env) for y in x[1:]) if x[0] != "id" else x
+            if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>"): x = (x[0], x[1], opnd_(x[2], f, env), opnd_(x[3], f, env))
+            elif x[0] == "cmp" and isinstance(x[1], list): x = (x[0], [opnd_(y, f, env) for y in x[1]]) + tuple(x[2:])
+            elif x[0] in ("neg", "abs", "bnot") and len(x) == 2: x = (x[0], opnd_(x[1], f, env))
             if x[0] == "seq" and x[1] and x[1][0][0] == "id" and x[1][0][1] in self.fns:
                 out = [x[1][0]]
                 for aj, a in enumerate(x[1][1:]):
                     sa = self.strip(a)
-                    if sa[0] == "seq" and not (f and reaches(x[1][0][1], f) and acc_form(sa, f, env, aj, x[1][0][1], x[1][1:])) and self.builds(sa) is not None and self.kind(sa, env) in ("L", "N", "S", "G"):
-                        fv = ids(sa, set())
-                        ps = [p for p in (self.fns[f] if f else []) if p in fv]
-                        if all(v in globs or v in ps for v in fv):
-                            while True:
-                                cnt[0] += 1; nm = "mkarg%d" % cnt[0]
-                                if nm not in used: break
-                            used.add(nm)
-                            try: sz0 = self.size_of(sa, f)
-                            except AsmError: sz0 = None
-                            if sz0 is not None and self.kind(sa, env) in ("L", "S", "G"): mkc[nm] = (sz0[0], dict(sz0[1]), f)      # 新しい器の大きさ(定数 + 仮引数の長さ)
-                            params = ps or ["_mkz_"]      # 使わない仮引数(利用者の名前と重ならない綴り)
-                            newdefs.append(("def", nm, ("lam", [("name", p, None) for p in params], sa)))
-                            whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"      # `(~x)` の「丸ごと渡す」印は残す
-                            a = ("block", ("seq", [("id", nm)] + ([("id", p) for p in ps] or [("lit", 0)])))
-                            if whole_: a = ("block", ("block", a))
+                    if sa[0] == "seq" and not (f and reaches(x[1][0][1], f) and acc_form(sa, f, env, aj, x[1][0][1], x[1][1:])) and self.builds(sa) is not None and self.kind(sa, env) in ("L", "N", "S", "G"): a = cut_(a, sa, f, env)
                     out.append(a)
                 x = ("seq", out)
             return x
@@ -11895,6 +12028,16 @@ class Program:
                 if n2 != n: n = n2; changed = True
             out.append(n)
         if not changed: return False
+        def pass_(x):                                   # 数で運ぶ括りの口 `[~xs]` へ、持ち上げた数を渡す呼び: 数のまま渡す(受ける側も `[x]` を x で運ぶ)
+            if isinstance(x, list): return [pass_(y) if isinstance(y, (tuple, list)) else y for y in x]
+            if not isinstance(x, tuple) or not x: return x
+            x = tuple(pass_(y) if isinstance(y, (tuple, list)) else y for y in x)
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in self.fns and guess is None:
+                g_ = x[1][0][1]; ps_, pk_ = self.fns[g_], self.pkind.get(g_, [])
+                its_ = [x[1][0]] + [self.strip(a)[1] if i < len(pk_) and pk_[i] == "I" and (g_, ps_[i]) in getattr(self, "destr_rest", ()) and self.strip(a)[:1] == ("lift1",) else a for i, a in enumerate(x[1][1:])]
+                if its_ != list(x[1]): return ("seq", its_) + tuple(x[2:])
+            return x
+        out = [pass_(n) for n in out]
         rf_ = unit_arg_ret_fold(out) if FLOAT_ON[0] or True else None      # 返す所の呼びの実引数が畳んで `!_` になった: 呼びは `!_`(V3・R125)
         self.nodes = [self.stack_lift_(n) for n in self.lift_returns(rf_ if rf_ is not None else out)]
         return True
@@ -11935,7 +12078,18 @@ class Program:
                         liftret.add(n[1]); grew = True
             if not grew: break
         if not liftret: return nodes
+        bods = {n[1]: rets(n[2][2]) for n in nodes if n[0] == "def" and n[1] in liftret}
+        mixed = set()                                   # 器(持ち上げた数)のほかに、ただの数・ほかの器も答える関数: 呼ぶ所で一律に持ち上げると、数も `[2]` になる
+        while True:
+            m_ = {f for f, rs in bods.items() if f not in mixed and any(r[:1] != ("lift1",) and r not in (("id", "__"), FOLDED_UNIT) and callee(r) != f and callee(r) not in liftret - mixed for r in rs)}
+            if not m_: break
+            mixed |= m_
+        liftret -= mixed
         self.liftret = liftret
+        def cells(b):                                   # 混ざる関数の、返す所の lift1: 長さ 1 でも器の並び(印 "cell")にして、呼ぶ側の置き場に組む。数の枝は 1 つ残った値(旗 x2 = 1)
+            u = ub(b)
+            if u[0] == "cases": return (u[0], [(c, cells(v)) for c, v in u[1]]) + tuple(u[2:])
+            return ("seq", [("block", u[1]), ("id", "__")], "cell") if u[:1] == ("lift1",) else b
         def wrap(x):                                    # liftret の呼びを lift1 で包む
             if isinstance(x, tuple) and x:
                 if x[0] == "lift1": return ("lift1", wrap(x[1]))
@@ -11954,6 +12108,7 @@ class Program:
         for n in nodes:
             n = wrap(n)
             if n[0] == "def" and n[1] in liftret: n = (n[0], n[1], (n[2][0], n[2][1], strip_ret(n[2][2])) + tuple(n[2][3:])) + tuple(n[3:])
+            elif n[0] == "def" and n[1] in mixed: n = (n[0], n[1], (n[2][0], n[2][1], cells(n[2][2])) + tuple(n[2][3:])) + tuple(n[3:])
             out.append(n)
         return out
 
@@ -12425,6 +12580,7 @@ class Program:
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
         if ex0 and self.kind(ex0[-1], {}) == "L" and not self.stack_top(ex0[-1]) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
+        self.cell_flags()
         self.deep_check = set(); self.work_check = set()
         if WORK_LIMIT[0] is not None and (target != "linux" or PAR[0] is not None): raise AsmError("--work-limit は --target=linux で、--par 無しのときだけ使えます")
         if target in ("linux", "bare") and (DEPTH_CHECK[0] or WORK_LIMIT[0] is not None):
@@ -16435,8 +16591,8 @@ def pre_lower(nodes, layer=None):
             u_ = unb(x[1])
             if litonly(u_) and u_[0] in ("seq", "prod"): return ("prod", [("block", u_)])     # `~xs` は要素1つ(xs)の器(R79)
             if u_[0] == "seq" and u_[1] and unb(u_[1][0]) in (("hole",), ("not", ("hole",))) and len(u_[1]) == 2: u_ = unb(u_[1][1])      # `~_ 5` は `~(_ 5)` = `~5`(R138: `_` は恒等射)
-            if u_[0] == "lit" and isinstance(u_[1], int): return ("seq", [u_, ("id", "__")])         # `~5` は要素1つの器 [5]
-            if u_[0] == "input" and unb(u_[1])[0] == "lit": return ("seq", [u_, ("id", "__")])      # `~(@a)` も同じ(読みは `!_` にならない)
+            if u_[0] == "lit" and isinstance(u_[1], int): return ("seq", [u_, ("id", "__")], "cell")         # `~5` は要素1つの器 [5](印 "cell": 1 つだけでも器。1 つ残った値と見分ける)
+            if u_[0] == "input" and unb(u_[1])[0] == "lit": return ("seq", [u_, ("id", "__")], "cell")      # `~(@a)` も同じ(読みは `!_` にならない)
             if u_[0] == "seq" and len(u_[1]) >= 2 and all(unb(y)[0] == "lit" and isinstance(unb(y)[1], int) or unb(y)[0] == "input" and unb(unb(y)[1])[0] == "lit" for y in u_[1]):
                 return ("prod", [("block", u_)])            # `~[(@a) (@b)]`: 並びを1行に持つ行列(list_model.md の前置 ~。項は `!_` にならない数)
         if x[0] == "seq" and len(x[1]) >= 2:
@@ -18271,7 +18427,7 @@ def short_split_fold(nodes):
                 if c_ <= 0: hit[0] = True; return ("id", "__")      # `r ≤ 0` は群の置き場が無いので `!_`
                 if x[1] == "/":
                     if L_ < c_:
-                        if single_ and L_ < 2: hit[0] = True; return ("seq", [el_[0], ("id", "__")])      # 要素 1 個の器(`[5]` の字面は 5 なので、前の段が `~5` を直す形 `5 __` で書く)
+                        if single_ and L_ < 2: hit[0] = True; return ("seq", [el_[0], ("id", "__")], "cell")      # 要素 1 個の器(`[5]` の字面は 5 なので、前の段が `~5` を直す形 `5 __` で書く)
                         hit[0] = True; return x[2] if not single_ else ("block", ("seq", list(el_)))
                     if c_ <= 16 and all(type(e_[1]) is int for e_ in el_):
                         k_ = L_ // c_
@@ -18288,7 +18444,7 @@ def short_split_fold(nodes):
                 part_ = el_[st_:] if st_ >= 0 else []
                 hit[0] = True
                 if not part_: return ("id", "__")      # 空の切り出しは `!_`
-                return ("block", ("seq", list(part_))) if len(part_) >= 2 else ("seq", [part_[0], ("id", "__")])      # 切り出しは段を変えない(長さ 1 でも器。`5 __` は要素 1 個の器)
+                return ("block", ("seq", list(part_))) if len(part_) >= 2 else ("seq", [part_[0], ("id", "__")], "cell")      # 切り出しは段を変えない(長さ 1 でも器。`5 __` は要素 1 個の器)
         return tuple(rw(y, bound, known) for y in x)
     def is_lit_tree(x):
         x = unb(x)
@@ -21626,6 +21782,7 @@ def strict_lower(nodes, comp_only=False):
     in_blk_ = [False]                                  # いま直す節が、括りの中にじかに立つか
     def low(n, head=False):
         if not isinstance(n, tuple) or not n: return low0(n, head, False)
+        if n[0] == "seq" and n[2:3] == ("cell",): return ("seq", [low(n[1][0]), ("id", "__")], "cell")      # 要素 1 つの器(`~5`): `__` は 1 段上げた印で、消える項でない
         sv_ = in_blk_[0]; in_blk_[0] = n[0] == "block"
         try: return low0(n, head, sv_)
         finally: in_blk_[0] = sv_
