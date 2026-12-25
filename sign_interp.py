@@ -6119,6 +6119,7 @@ UNSEEN = {}                                      # R143: いま畳んでいる�
 def _unb(m):
     while isinstance(m, tuple) and m and m[0] == "block" and len(m) == 2 and not isinstance(m[1], list): m = m[1]
     return m
+READ_HEAD = {}                                   # コンパイラが項ごとの定義に分けた並びの、分ける前の形(頭がメモリの読みの `w : (@a) 2 3`)
 def _unseen_rhs(n, depth=0):
     """R143(alpha1 0114ac8a): 中身の見えない並び = 実体の結果(関数の呼び出し・`@f` の呼び出し)と、それを右辺に持つ名前"""
     n = _unb(n)
