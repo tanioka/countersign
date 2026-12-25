@@ -6175,9 +6175,31 @@ def struct_args_by_name(nodes):
     def lit_(v):
         while isinstance(v, tuple) and v and v[0] in ("block", "neg") and len(v) == 2: v = v[1]
         return isinstance(v, tuple) and v[:1] == ("lit",)
-    def boxed_(v):                                      # 欄の値が器: 並べ直すと、ほかの欄と 1 本の並びに潰れる
-        while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
-        return isinstance(v, tuple) and (v[:1] in (("prod",), ("struct",)) or v[:2] == ("bin", "~") or v[:1] == ("seq",) and isinstance(v[1], list) and len(v[1]) > 1 and not (isinstance(v[1][0], tuple) and v[1][0][:1] == ("id",) and v[1][0][1] in sigs))
+    vals = {n[1]: n[2] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] != ("lam",)}
+    rests = {q for ps in sigs.values() for p_ in ps if isinstance(p_, tuple) and p_[:1] == ("destr",) for q in list(p_[1] or []) + [p_[2]] if isinstance(q, str)}
+    def boxed_(v, busy=frozenset()):
+        """欄の値が器でありうるか: 並べ直すと、ほかの欄と 1 本の並びに潰れ、口 1 つの括り `[y]` では先頭の要素だけになる"""
+        while isinstance(v, tuple) and v and v[0] == "block": v = v[1]
+        if not isinstance(v, tuple) or not v: return True
+        k = v[0]
+        if k == "lit": return isinstance(v[1], str) and len(v[1]) != 1
+        if k in ("input", "norm", "hole"): return False
+        if k in ("neg", "abs"): return boxed_(v[1], busy)
+        if k == "cmp": return any(boxed_(w, busy) for w in v[1])
+        if k == "cases": return any(boxed_(w, busy) for _, w in v[1])
+        if k == "id": return v[1] in vals and v[1] not in busy and boxed_(vals[v[1]], busy | {v[1]}) or v[1] not in vals and v[1] in rests
+        if k == "bin" and len(v) == 4:
+            if v[1] == "'": return cutkey_(v[3], 1) is not None or not (isinstance(v[2], tuple) and v[2][:1] == ("id",) and v[2][1] in vals and not nested_(vals[v[2][1]]))      # 平らな並びの 1 要素は数
+            return v[1] in ("~", "~+", "~-", "~*", "~/", "~^") or boxed_(v[2], busy) or boxed_(v[3], busy)
+        if k == "seq" and isinstance(v[1], list) and v[1]:
+            h = v[1][0]
+            while isinstance(h, tuple) and h and h[0] == "block": h = h[1]
+            if h[:1] == ("id",) and h[1] in sigs: return len(v[1]) - 1 != len(sigs[h[1]]) or h[1] not in busy and boxed_(bodies[h[1]], busy | {h[1]}) or any(boxed_(w, busy) for w in v[1][1:])
+            return True
+        return True
+    def nested_(v):
+        while isinstance(v, tuple) and v and v[0] == "block": v = v[1]
+        return not (isinstance(v, tuple) and v[:1] == ("seq",) and isinstance(v[1], list) and not any(boxed_(w) for w in v[1]))
     def rw(x):
         if isinstance(x, tuple) and x:
             y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
@@ -6192,8 +6214,8 @@ def struct_args_by_name(nodes):
                     while isinstance(n_, tuple) and n_[:1] == ("block",) and len(n_) == 2: n_ = n_[1]
                     fixed = fields is not None and all(lit_(v) for v in fields.values())
                     if fields is not None and n_[:1] == ("id",) and not fixed: fields = {k: ("block", ("bin", "'", n_, ("id", k))) for k in fields}      # 名前の付いた構造体の欄は、定義の行で決まった値(欄の式をもう一度読まない)
-                    if fields is not None and [k for k, _ in st[1]][:len(p_[1])] == list(p_[1]) and (fixed or n_[:1] != ("id",)) and not (p_[2] and uses(bodies[f], p_[2])): continue      # 欄の順と仮引数の順が同じなら位置で合う(残り `~o` は渡した構造体の全部なので、位置では合わない)
-                    crush = fields is not None and len(p_[1]) > 1 and any(boxed_(dict(st[1]).get(nm)) for nm in p_[1])
+                    if fields is not None and [k for k, _ in st[1]][:len(p_[1])] == list(p_[1]) and (fixed or n_[:1] != ("id",) or len(st[1]) > 1 and all(boxed_(v) for _, v in st[1])) and not (p_[2] and uses(bodies[f], p_[2])): continue      # 欄の順と仮引数の順が同じなら位置で合う(残り `~o` は渡した構造体の全部なので、位置では合わない)
+                    crush = fields is not None and any(boxed_(dict(st[1]).get(nm)) for nm in p_[1])
                     if fields is not None and not any(nm not in fields for nm in p_[1]) and not (len(p_) > 3 and p_[3]) and p_[2] and uses(bodies[f], p_[2]) \
                             and len(ps) == 1 and not crush:
                         # 残り(`~o`)を本体で使う: 残りは渡した構造体(function_guide.md「~obj … 定義時に渡した構造体以下の構造体を保持したい場合に使う」、
@@ -14208,6 +14230,14 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         out.append(rw(nd))
     return out
 
+def lam_names(ps):
+    """関数の仮引数の名前の集合(名前の口・括りの中の名前・残り `~r`)。本体の中では、外の同じ名前を隠す"""
+    out = set()
+    for q in ps or []:
+        if not isinstance(q, tuple) or not q: continue
+        out.update(z for z in ([q[1]] if q[0] != "destr" else list(q[1] or []) + [q[2]] + (list(q[4]) if len(q) > 4 and q[4] else [])) if isinstance(z, str))
+    return out
+
 def struct_view_(nodes, strict):
     """構造体の読みの道具: (括りを外す, 欄の並び, 定義, 関数の名前, 式の答えの構造体の欄の並び)"""
     def unb(x):
@@ -14287,7 +14317,7 @@ def struct_cut(nodes, strict):
             n = x[1]
             while n in alias and alias[n] not in sh: n = alias[n]
             return ("id", n)
-        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)} | {m for q in (x[1] or []) if isinstance(q, tuple) and q[:1] == ("destr",) for m in list(q[1] or []) + [q[2]] if isinstance(m, str)}
+        if x[0] == "lam": sh = sh | lam_names(x[1])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):
             box, key = (cut(x[2], sh), x[3]) if x[1] == "'" else (cut(x[3], sh), x[2]); fs = stof_(box, sh)
             if fs is not None:
@@ -14314,7 +14344,7 @@ def struct_cut(nodes, strict):
     out = [cut(nd) for nd in nodes if not (nd[0] == "def" and nd[1] in alias)]      # 別名の定義は、引く所がもう無い
     return out if out != nodes else nodes
 
-def struct_lower(nodes, strict, mono=0, cmap0=None):
+def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
     STRUCT_ROOT[0] = None
     """構造体(`pt :` ⏎ `⇥x : 3` ⏎ `⇥y : 4`。--strict では `[x : 9]` も)を、欄の値を書いた順に並べた List にし、
     欄の名前の鍵(`pt ' y`・`p ' x`)を位置の鍵にする(R26・R115: 構造体の位置は欄を書いた順で、`' k` は位置、`||pt||` は欄の数)。
@@ -14353,7 +14383,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
     def fkey_(x, sh=frozenset()):                       # 構造体の定義の名前を Float の字面の鍵で引く(`p ' 1.0`)は `!_`(処理系の読み。List にした後は位置として読まれてしまう)
         if isinstance(x, list): return [fkey_(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+        if x[0] == "lam": sh = sh | lam_names(x[1])
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(unb(x[2]), tuple) and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in snames_ and unb(x[2])[1] not in sh \
                 and isinstance(unb(x[3]), tuple) and unb(x[3])[:1] == ("lit",) and type(unb(x[3])[1]) is float:
             return ("block", ("cmp", [("lit", 1), ("lit", 2)], ["="]))
@@ -14380,7 +14410,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         """欄が 1 つの構造体は、下の段では中身の数と同じ物になる。算術の項なら先に `!_` に置き(処理系も `[k : 1] * 2` は `!_`)、値の口へ渡すなら断る"""
         if isinstance(x, list): return [one_unit_(z, sh) for z in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam" and len(x) == 3: return (x[0], x[1], one_unit_(x[2], sh | {q[1] for q in x[1] or [] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}))
+        if x[0] == "lam" and len(x) == 3: return (x[0], x[1], one_unit_(x[2], sh | lam_names(x[1])))
         one_ = lambda z: len(stof_(z, sh) or ()) == 1
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and (one_(x[2]) or one_(x[3])) or x[0] in ("neg", "abs") and len(x) == 2 and one_(x[1]): return ("cmp", [("lit", 1), ("lit", 2)], ["="])
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fnames and unb(x[1][0])[1] not in sh:
@@ -14755,19 +14785,31 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         if os.environ.get("FLATDBG"): print("flat:", why_, file=sys.stderr)
         if why_ is not None: flat = False
     # ---- 器か構造体の欄を持つ構造体は、欄の値を並べると形が潰れる(`x : 3 9` ⏎ `y : 4` は `3 9 4` になる)。いちばん外の定義は欄ごとの定義に分け、分けきれない使い方は断る ----
-    def boxy(v, f, busy=frozenset()):
-        """欄の値が器か(数 1 つでないと分かるか)"""
-        v = unb(v)
-        if not isinstance(v, tuple) or not v: return False
-        if v[0] == "cases": return any(boxy(w, f, busy) for _, w in v[1])
-        if v[0] == "prod" or v[0] == "bin" and len(v) == 4 and (v[1] in ("~", "~+", "~-", "~*", "~/", "~^") or v[1] == "'" and cutkey_(v[3], 1) is not None): return True
-        if v[0] == "id": return v[1] in defs and v[1] not in busy and defs[v[1]][0] != "lam" and not (f is not None and v[1] in ({q[1] for q in defs[f][1] or [] if isinstance(q[1], str)} if f in defs else ())) and boxy(defs[v[1]], None, busy | {v[1]})
+    def deep(v, f, busy=frozenset()):
+        """値の階: 数 1 つ(か、分からない物)は 0、数の並び・数の欄だけの構造体は 1、その並びは 2 …"""
+        v = unb(v) if fields_of(v) is None else v
+        if not isinstance(v, tuple) or not v: return 0
+        fs = fields_of(v)
+        if fs is not None: return 1 + max(deep(w, f, busy) for _, w in fs)
+        if v[0] == "cases": return max(deep(w, f, busy) for _, w in v[1])
+        if v[0] == "prod": return 1 + max(deep(w, f, busy) for w in v[1])
+        if v[0] == "bin" and len(v) == 4 and (v[1] in ("~", "~+", "~-", "~*", "~/", "~^") or v[1] == "'" and cutkey_(v[3], 1) is not None): return 1
+        if v[0] == "id":
+            if v[1] not in defs or v[1] in busy or defs[v[1]][0] == "lam" or f in defs and v[1] in {q[1] for q in defs[f][1] or [] if isinstance(q[1], str)}: return 0
+            return deep(defs[v[1]], None, busy | {v[1]})
         if v[0] == "seq" and isinstance(v[1], list) and v[1]:
             h = unb(v[1][0])
-            if h[:1] == ("id",) and h[1] in fnames: return h[1] not in busy and any(boxy(r, h[1], busy | {h[1]}) for r in rets(defs[h[1]][2]))
-            return len(v[1]) > 1 and h[:1] != ("lam",)
-        return False
-    hard = set() if flat else {t for t, fs, f, _ in lits if t is not None and (nested(t) or any(boxy(v, f) for _, v in fs))}
+            if h[:1] == ("id",) and h[1] in fnames:
+                if h[1] in busy: return 0
+                ps = {q[1]: deep(a, f, busy) for q, a in zip(defs[h[1]][1] or [], v[1][1:]) if isinstance(q[1], str)}      # 仮引数をそのまま置いた欄(`ln : p q ? [s : p ⏎ e : q]`)は、実引数の階
+                return max(1 + max(ps.get(unb(w)[1], 0) if unb(w)[:1] == ("id",) else deep(w, h[1], busy | {h[1]}) for _, w in fields_of(r)) if fields_of(r) is not None else deep(r, h[1], busy | {h[1]}) for r in (z if fields_of(z) is not None else unb(z) for z in rets(defs[h[1]][2])))
+            return 1 + max(deep(w, f, busy) for w in v[1]) if len(v[1]) > 1 and h[:1] != ("lam",) else 0
+        return 0
+    def uneven(t_, fs, f):
+        """欄の階がそろわない(数の欄と器の欄が混ざる・深さが違う)か、器の欄 1 つだけ。並べると形が潰れる"""
+        ds = [deep(v, f) if sub_ is None else 1 + max((1 for _, s_ in sub_ if s_ is not None), default=0) for (_, v), (_, sub_) in zip(fs, t_)]
+        return len(set(ds)) > 1 or len(ds) == 1 and ds[0] > 0
+    hard = set() if flat or kept else {t for t, fs, f, _ in lits if t is not None and uneven(t, fs, f)}
     if hard:
         why = "器か構造体の欄を持つ構造体を、欄を引かずに丸ごと使う形(渡す・返す・並べる・切り出す)は、まだ出せません"
         split = {}
@@ -14795,7 +14837,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         def put(x, sh):
             if isinstance(x, list): return [put(y, sh) for y in x]
             if not isinstance(x, tuple) or not x: return x
-            if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            if x[0] == "lam": sh = sh | lam_names(x[1])
             if x[0] == "norm" and len(x) == 2 and isinstance(aim(x[1], sh), dict): return ("lit", len(aim(x[1], sh)))
             if x[0] in ("id", "bin"):
                 m = aim(x, sh)
@@ -14821,11 +14863,14 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         for nd in nodes:
             if nd[0] == "def" and count_.get(nd[1]) == 1 and stype(nd[2], {}) in hard and (fields_of(nd[2]) or fields_of(unb(nd[2]))) is not None: split[nd[1]] = None
         nn = []
+        last = unb(nodes[-1])[1] if nodes and unb(nodes[-1])[:1] == ("id",) and unb(nodes[-1])[1] in split else None      # 根の答えが構造体そのもの: 印字のために、元の定義と行を残す
+        def reads_(x): return isinstance(x, (tuple, list)) and (tuple(x[:1]) == ("input",) or any(reads_(y) for y in x))
         for nd in nodes:
             if nd[0] == "def" and nd[1] in split:
-                out = []; split[nd[1]] = parts(nd[1], fields_of(nd[2]) or fields_of(unb(nd[2])), out); nn += out
+                fs = fields_of(nd[2]) or fields_of(unb(nd[2])); out = []; split[nd[1]] = parts(nd[1], fs, out); nn += out
+                if nd[1] == last: nn.append(("def", nd[1], ("struct", [(nm, ("id", split[nd[1]][nm]) if isinstance(split[nd[1]][nm], str) and reads_(v) else v) for nm, v in fs])))
             else: nn.append(nd)
-        return struct_lower([put(nd, frozenset()) for nd in nn], strict, mono, cmap0)
+        return struct_lower([nd if last is not None and (nd is nodes[-1] or nd[0] == "def" and nd[1] == last) else put(nd, frozenset()) for nd in nn], strict, mono, cmap0, True)
     STRUCT_ROOT[0] = None
     if roots:                                          # 根の最後の行が構造体そのもの: 印字の形を覚える(`[x: 3, y: 4]`、linux の印字だけが使う)
         t = stype(roots[-1], {})
@@ -14889,6 +14934,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                         # 平らにしない読みは欄を空白の並びに置くので、呼びの答えの構造体(器)は同じ階に潰れる(`pt ' q ' y` が `!_` になっていた)
                         raise AsmError("構造体の欄 %s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません" % nm_)
             vs = flat_leaves(fs, env, bound) if flat else [low(v, bound, env) for _, v in fs]
+            if not flat and len(vs) > 1 and all(stype(v, env) is None and deep(v, cur_f[0]) for _, v in fs): return ("block", ("prod", [("block", v) for v in vs]))      # 器の欄どうしは積で並べる(空白の並びは同じ階を平らに繋ぐ)
             return ("block", vs[0]) if len(vs) == 1 else ("block", ("seq", [("block", v) for v in vs]))
         if x[0] == "lam":
             b2 = set(bound); e2 = dict(env)
@@ -15668,7 +15714,7 @@ def pre_lower(nodes, layer=None):
         if isinstance(x, list): return [low(y, ps) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam":
-            ps2 = ps | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            ps2 = ps | lam_names(x[1])
             return (x[0], x[1], low(x[2], ps2)) + tuple(x[3:])
         if x[0] == "rows":
             its = [low(y, ps) for y in x[1]]
@@ -15711,7 +15757,7 @@ def pre_lower(nodes, layer=None):
         if x[0] in ("input", "addr", "import", "importspread", "export", "faddr"): return True
         if x[0] == "bin" and len(x) == 4 and x[1] == "#": return True
         if x[0] == "lam":
-            ps2 = ps | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            ps2 = ps | lam_names(x[1])
             return effects(x[2], seen, ps2)
         if x[0] == "id" and len(x) == 2 and x[1] in fdefs and x[1] not in seen and x[1] not in ps:
             seen.add(x[1])
@@ -16472,7 +16518,7 @@ def struct_split_(nodes):
     def sub(x, sh, fmap):
         if isinstance(x, list): return [sub(y, sh, fmap) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+        if x[0] == "lam": sh = sh | lam_names(x[1])
         if x[0] == "id" and len(x) == 2 and x[1] in fmap and x[1] not in sh: return ("id", fmap[x[1]])
         return tuple(sub(y, sh, fmap) if isinstance(y, (tuple, list)) else y for y in x)
     out_ = []
@@ -16639,7 +16685,7 @@ def spread_inline_(nodes):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam":
-            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            sh = sh | lam_names(x[1])
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "block" and len(x) == 2: return ("block", w(x[1], sh, top))
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
@@ -16704,7 +16750,7 @@ def id_hole_(nodes):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and len(x) >= 3:
-            sh2 = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            sh2 = sh | lam_names(x[1])
             return (x[0], x[1]) + tuple(w(y, sh2) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 3:
             its = x[1]; h = its[0]
@@ -16745,7 +16791,7 @@ def fn_arg_compose_(nodes):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and len(x) >= 3:
-            sh2 = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            sh2 = sh | lam_names(x[1])
             return (x[0], x[1]) + tuple(w(y, sh2) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 2 and isinstance(x[1][0], tuple) and x[1][0][:1] == ("block",) and len(x[1][0]) == 2:
             u_ = x[1][0][1]                                # `(ap inc (@a)) 4` は `ap inc (@a) 4`(口の残る呼びに後ろの値が入る)
@@ -16847,9 +16893,7 @@ def dyn_struct_(nodes):
                 if i not in [h[0] for h in c_[1]]: chk(a)
             return
         if x[0] == "id" and x[1] in cand: bad.add(x[1]); return
-        if x[0] == "lam":
-            for q in (x[1] or []):
-                if isinstance(q, tuple) and len(q) > 1 and q[1] in cand: bad.add(q[1])
+        if x[0] == "lam": bad.update(lam_names(x[1]) & set(cand))
         for y in kids(x):
             if isinstance(y, (tuple, list)): chk(y)
     for n in nodes:
@@ -16866,8 +16910,8 @@ def dyn_struct_(nodes):
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and un_(x[2])[:1] == ("id",) and un_(x[2])[1] in m:
             v, p_ = un_(x[2])[1], m[un_(x[2])[1]]
             return ("id", "%s$%s" % (p_, keyn_(cand[p_], x[3])))
-        if x[0] == "lam" and any(isinstance(q, tuple) and len(q) > 1 and q[1] in m for q in (x[1] or [])):
-            m = {k: v for k, v in m.items() if not any(isinstance(q, tuple) and len(q) > 1 and q[1] == k for q in (x[1] or []))}
+        if x[0] == "lam" and any(q in m for q in lam_names(x[1])):
+            m = {k: v for k, v in m.items() if k not in lam_names(x[1])}
         return tuple(subst(y, m) if isinstance(y, (tuple, list)) else y for y in x)
     def rw(x, sib=None):
         if isinstance(x, list): return [rw(y, sib) for y in x]
@@ -16928,7 +16972,7 @@ def ctor_inline_(nodes):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam":
-            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            sh = sh | lam_names(x[1])
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "def" and len(x) == 3 and isinstance(x[1], str) and not sh:      # 値の定義の右辺(`x : ln (mk 1 2) (mk 4 6)`)も畳む
             r_ = inl_(x[2], sh, False)
@@ -17016,7 +17060,7 @@ def str_lift_(nodes):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam":
-            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            sh = sh | lam_names(x[1])
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "bin" and len(x) == 4:
             return ("bin", x[1], lift_(x[2], sh) if cat_(x[2], sh) else w(x[2], sh), lift_(x[3], sh) if cat_(x[3], sh) else w(x[3], sh))
@@ -19896,9 +19940,7 @@ def inline_struct_fields(nodes):
             if not (k_[:1] == ("id",) and k_[1] in cands[unb(x[2])[1]]): bad.add(unb(x[2])[1])
             scan(x[3], False); return
         if x[0] == "id" and len(x) == 2 and x[1] in cands: bad.add(x[1]); return
-        if x[0] == "lam" and x[1]:
-            for q in x[1]:
-                if isinstance(q, tuple) and len(q) > 1 and q[1] in cands: bad.add(q[1])
+        if x[0] == "lam": bad.update(lam_names(x[1]) & set(cands))
         for y in kids(x):
             if isinstance(y, (tuple, list)): scan(y, False)
     for n in nodes:
