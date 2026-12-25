@@ -35,6 +35,14 @@ CASES = [      # (源, インタープリタ(--check-int)の最後の行, 機械
     (f"f : x ? (x - 1) < 0\nf (0 - {M})", "-9223372036854775808", True),                         # 比べの答え(最小値)が返値へ出る: まだ止まる
     ("(0 - 1) << 63", "-9223372036854775808", False),
     ("(0 - 2) ^ 63", "-9223372036854775808", False),
+    # --intmin: 返値も値の語と印の対で返す(呼び元が印を読まなければ、呼び元で止まる)
+    (f"f : x ? x - 1\nf (0 - {M})", "-9223372036854775808", False, ["--intmin"]),
+    (f"f : x ? x - 1\n\ng : x ?\n\t(f x) < 0 : 1\n\t2\n\ng (0 - {M})", "1", False, ["--intmin"]),
+    (f"f : x ?\n\tx > 0 : x - 1\n\tx - 1\n\nf (0 - {M})", "-9223372036854775808", False, ["--intmin"]),
+    (f"f : x ? x - 1\nh : x ? f x\nh (0 - {M})", "-9223372036854775808", False, ["--intmin"]),
+    (f"f : x ? x - 1\n(f (0 - {M})) + 1", f"-{M}", True, ["--intmin"]),                    # 和の項は印を読まない: 呼び元で止まる
+    (f"f : x ? x - 1\nf (0 - {M})", "-9223372036854775808", True),                           # 既定: 返値へ出る最小値は止まる
+    (f"f : n a ?\n\tn < 1 : a - 1\n\tf (n - 1) a\n\nf 5 (0 - {M})", "-9223372036854775808", True, ["--intmin"]),      # `!_` にならない関数の返値: まだ止まる
     ("-9223372036854775808", "-9223372036854775808", None),          # 字面: コンパイラは「まだ」で断る
     ("9223372036854775808", "!_", None),
 ]
@@ -45,12 +53,13 @@ def ok(name, cond, info=""):
 D = tempfile.mkdtemp()
 env = dict(os.environ, SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 qemu = shutil.which("qemu-aarch64") and shutil.which("ld.lld")
-for k, (src, want, stops) in enumerate(CASES):
+for k, (src, want, stops, *fl_) in enumerate(CASES):
+    fl_ = fl_[0] if fl_ else []
     f = os.path.join(D, f"m{k}.sn"); open(f, "w").write(src + "\n")
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", f], capture_output=True, text=True, env=env, timeout=60)
     got = (r.stdout.strip().split("\n") or [""])[-1]
     ok(f"{src!r} インタープリタ", got == ("__" if want == "!_" else want), (got, r.stderr[-200:]))      # 試験用の最後の値の表示は `!_` を `__` と綴る
-    a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", "--target=linux", "--elf=" + os.path.join(D, f"m{k}.elf"), "-o", os.path.join(D, f"m{k}.s"), f],
+    a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", *fl_, "--target=linux", "--elf=" + os.path.join(D, f"m{k}.elf"), "-o", os.path.join(D, f"m{k}.s"), f],
                        capture_output=True, text=True, env=env, timeout=300)
     if stops is None:
         ok(f"{src!r} コンパイラは断る", a.returncode != 0, a.stderr[-200:]); continue

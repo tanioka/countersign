@@ -9,7 +9,7 @@
 import os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 VAR = {"base": ([], {}), "noopt": (["--no-opt"], {}), "nopeep": (["--no-peephole"], {}), "peeponly": ([], {"SIGN_OPT": "0"}),
-       "noshare": (["--no-share"], {}), "nohoist": (["--no-hoist"], {}), "nofuse": (["--no-fuse"], {}), "norange": (["--no-range"], {}), "sir": (["--via-sir"], {})}
+       "noshare": (["--no-share"], {}), "nohoist": (["--no-hoist"], {}), "nofuse": (["--no-fuse"], {}), "norange": (["--no-range"], {}), "sir": (["--via-sir"], {}), "intmin": (["--intmin"], {}), "divconst": (["--divconst"], {})}
 
 def asm(path, var):
     args, env = VAR[var]
