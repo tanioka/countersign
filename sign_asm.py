@@ -211,6 +211,7 @@ def div_magic(d):
     raise AssertionError("掛ける数が見つからない: %d" % d)        # good_of により起きない
 
 
+CODE_LIMIT = 300_000                               # 実装の守り: 1 つの関数の機械語の行数の上限。条件つきの分岐は ±1 MB(26 万命令)しか届かず、整える段も行数に比例してメモリを使う(115 万行で 5.6 GB)
 def emit_imm(out, reg, value, comment=None):
     """pass4.js の emitImm と同じ組み立て。"""
     u = value & ((1 << 64) - 1)
@@ -1008,6 +1009,7 @@ class FnGen:
 
     def emit(self, text, comment=None):
         self.lines.append("\t" + text + (("  // " + comment) if comment else ""))
+        if len(self.lines) > CODE_LIMIT: raise AsmError("%s: 1 つの関数の機械語が大きすぎます(%d 行を超える)。`!_` になりうる項の多い並びは、当て方ごとの枝に分けるので膨らみます。並びの一部を名前か関数に分けてください" % (self.name, CODE_LIMIT))
 
     # ---- 式 ----
     def late_imm(self, a):

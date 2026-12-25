@@ -20,11 +20,20 @@ from sign_interp import kids
 HOLES = (("hole",), ("not", ("hole",)))
 ATOMS = {"lit", "id", "bin", "neg", "abs", "norm", "cmp", "input", "cases", "prod", "struct", "not", "addr"}
 LIMIT = 6                                                      # 1 つの並びで、`!_` かどうかを分ける項の数の上限
+SIZE = 4000                                                    # 1 つの並びを分けた枝の、節の数の合計の上限(長い並びを 64 通りに分けると、機械語が何十万行にもなる)
 WIDE = [False]                                                 # 後の段が断ったら、値の口だけの関数の呼びも全部読み直して出し直す(sign_asm.main_)
 LEFT = [False]                                                 # 後の段に任せた並びがあるか(無ければ、WIDE で出し直しても同じ)
 WEAK = [True]                                                  # 見立てで `!_` になりうるだけの項(割り算・添字・関数の答えなど、外れの見えない物)も組み分けるか。断ったら切って出し直す(sign_asm.main_)
 HIT = [False]                                                  # そういう項で組み分けたか、断ったか
 NOTE = [lambda t: print(t, file=sys.stderr)]                   # 知らせの出し先(sign_asm.main_ が差し替える)
+
+
+def size_of(x):
+    """節の数"""
+    n, st = 0, [x]
+    while st:
+        y = st.pop(); n += 1; st.extend(z for z in y if isinstance(z, (tuple, list)))
+    return n
 
 
 class GiveUp(Exception): pass
@@ -1293,6 +1302,7 @@ class Solve:
         t = self.tree()
         if self.inner and self.fold_inner(t): return None
         r = self.build(t)
+        if t[0] != "v" and r[0] == "v" and size_of(r[1]) > SIZE: raise GiveUp
         if self.fnrow and any(isinstance(v, Sy) and v.kind == "?" for v in self.atoms.values()) \
                 and (r[3] or self.canon(r[1]) != self.canon(self.r.plain(self.x, self.loc)) if r[0] == "v" else r[0] == "u" or self.fnitem): raise GiveUp      # 数か器か分からない項を数と見て読んだ形は、変わるなら使わない(器なら、要素が幾つもの口へ入る)
         if r[0] in "fF": return ("id", "__") if self.fnitem and self.place and self.r.rhs is not self.x else None      # 答えの所に残った関数は `!_`(R125)
