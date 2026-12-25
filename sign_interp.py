@@ -615,7 +615,7 @@ def static_fields(nodes, env):
             for c in n: walk(c, bound)
             return
         if not isinstance(n, tuple) or not n: return
-        if n[0] == "lam":
+        if n[0] == "lam" and len(n) > 2:
             b2 = bound | {q for sp in n[1] or [] for q in pnames(sp)}
             for sp in n[1] or []: walk([c for c in sp[2:] if isinstance(c, tuple)] + (list(sp[3].values()) if len(sp) > 3 and isinstance(sp[3], dict) else []), b2)
             walk(n[2], b2); return
@@ -690,7 +690,7 @@ def static_short(nodes, env, repl=False):
     def need(x, bound, busy=()):                                     # まだ開いている口の数。関数でない・分からないなら 0
         x = strip(x)
         if not isinstance(x, tuple) or not x: return 0
-        if x[0] == "lam":
+        if x[0] == "lam" and len(x) > 2:
             if not x[1] or not all(sp[0] == "name" for sp in x[1]): return 0
             return sum(1 for sp in x[1] if len(sp) < 3 or sp[2] is None)
         if x[0] == "id":
@@ -763,7 +763,7 @@ def static_short(nodes, env, repl=False):
             return
         if not isinstance(n, tuple) or not n: return
         k = n[0]
-        if k == "lam":
+        if k == "lam" and len(n) > 2:
             b2 = dict(bound)
             for sp in n[1] or []:
                 if sp[0] == "name": b2[sp[1]] = True
@@ -872,7 +872,7 @@ def static_misc(nodes, env):
             return
         if not isinstance(n, tuple) or not n: return
         k = n[0]
-        if k == "lam":
+        if k == "lam" and len(n) > 2:
             b2 = set(bound)
             for sp in n[1] or []:
                 if sp[0] == "name": b2.add(sp[1])
@@ -956,7 +956,7 @@ def static_undefined(nodes, env, repl=False, found=None):
             return
         if k == "def":
             declared.add(n[1]); walk(n[2], read); return
-        if k == "lam":
+        if k == "lam" and len(n) > 2:
             bracket = False
             for sp in n[1]:
                 if sp[0] == "name": declared.add(sp[1])
@@ -1029,7 +1029,7 @@ def static_shadow(nodes):
         if not isinstance(n[0], str):                           # 印の無い組(`(キー, 値)`・`(条件, 値)`)は、先頭も見る
             for c in n: walk(c, scope)
             return
-        if n[0] == "lam":
+        if n[0] == "lam" and len(n) > 2:                        # 長さ 2 の組は、構造体の `lam` という名前の欄
             seen = set(); inner = set(scope)
             for sp in n[1]:
                 for nm in _param_names_of(sp):
@@ -1057,7 +1057,7 @@ def static_param_dup(nodes):
         if not isinstance(n[0], str):                           # 印の無い組(`(キー, 値)`・`(条件, 値)`)は、先頭も見る
             for c in n: walk(c, depth)
             return
-        if n[0] == "lam":
+        if n[0] == "lam" and len(n) > 2:
             seen = set()
             for sp in n[1]:
                 for nm in _param_names_of(sp):
@@ -1065,9 +1065,9 @@ def static_param_dup(nodes):
                         e = locate(locate(Gate(f"name-duplicate: 仮引数 {nm} が同じ関数で2回書かれています(2つ目を断ります。P2。§4 R133)"), sp), n); e.tdepth = depth
                         found.append((depth, (getattr(e, "loc", None) or (0, 10**9))[1], len(found), e)); break
                     seen.add(nm)
-        for c in (n[2:] if n[0] == "lam" else n[1:]):         # lam の仮引数の既定値は、下で深さを1つ足して見る
+        for c in (n[2:] if n[0] == "lam" and len(n) > 2 else n[1:]):         # lam の仮引数の既定値は、下で深さを1つ足して見る
             if isinstance(c, (list, tuple)): walk(c, depth)
-        if n[0] == "lam":
+        if n[0] == "lam" and len(n) > 2:
             for sp in n[1]:
                 d = sp[2] if sp[0] == "name" else None
                 if d is not None: walk(d, depth + 1)
@@ -1143,7 +1143,7 @@ def outer_self(node, name):
     def walk(n):
         if isinstance(n, tuple):
             if n == ("id", name): hit[0] = True; return ("id", OUTER_PREFIX + name)
-            if n and n[0] == "lam": return n
+            if n and n[0] == "lam" and len(n) > 2: return n
             # (前の版: 自分を指す `$v` は持ち上げの輪として残した。alpha1 の P2 で、自分の行の右辺の `$v` の v も前の定義を指す形に替わった)
             m = tuple(walk(x) for x in n)
             if m == n: return n
@@ -3690,7 +3690,7 @@ def local_refs(n, out, dollar):
         elif n[0] == "addr":                                  # R103: 持ち上げの中身を通る局所の輪も `$` の辺(局所の `$名前` の輪と同じ G20、§5 Q78 (b))
             inner = {}; local_refs(n[1], inner, dollar)
             for k2 in inner: out[k2] = True
-        elif n[0] == "lam":
+        elif n[0] == "lam" and len(n) > 2:
             inner = {}; local_refs(n[2], inner, dollar)
             ps = set()
             for sp in n[1]: ps |= {sp[1]} if sp[0] == "name" else set(sp[1]) | ({sp[2]} if sp[2] else set())
@@ -7827,7 +7827,7 @@ def nest_desugar(nodes):
         k = n[0]
         if not isinstance(k, str): return tuple(sub(c, mp) for c in n)
         if k == "id": return mp.get(n[1], n) if len(n) == 2 else n
-        if k == "lam":
+        if k == "lam" and len(n) > 2:
             inner = {a: b for a, b in mp.items() if not any(a in pnames(sp) for sp in n[1])}
             return (k, n[1], sub(n[2], inner)) + tuple(n[3:])
         if k == "bin" and len(n) > 3 and n[1] == "'" and isinstance(n[3], tuple) and n[3][:1] == ("id",):
@@ -8134,7 +8134,7 @@ def lam_static(n, env):
             for c in x: walk(c)
             return
         if not isinstance(x, tuple) or not x: return
-        if x[0] == "lam": return                                      # 入れ子の関数は、その関数を作るときに見る
+        if x[0] == "lam" and len(x) > 2: return                                      # 入れ子の関数は、その関数を作るときに見る
         if x[0] == "bin" and x[1] in VALUE_OPS and len(x) > 3:
             hit = False
             for side in (x[2], x[3]):
@@ -8155,7 +8155,7 @@ def lam_static(n, env):
             for c in x: walk_dollar(c)
             return
         if not isinstance(x, tuple) or not x: return
-        if x[0] == "lam": return
+        if x[0] == "lam" and len(x) > 2: return
         if x[0] == "addr" and pdollar(x) is None and closed_expr(x[1], env, params) and not (core(x[1])[0] == "id" and isinstance(env.get(core(x[1])[1]), Closure)):
             def trial_d():
                 try: ev(x, env)
@@ -8186,7 +8186,7 @@ def lam_static(n, env):
             for c in x: nested_lams(c)
             return
         if not isinstance(x, tuple) or not x: return
-        if x[0] == "lam": bare_ret(x, params); return
+        if x[0] == "lam" and len(x) > 2: bare_ret(x, params); return
         for c in kids(x):
             if isinstance(c, (tuple, list)): nested_lams(c)
     def fn_tree(v):                                                   # 欄の値の木(比べる物)
@@ -8536,7 +8536,7 @@ def depth_gate_limit(nodes, src):
             for c in n: walk(c)
             return
         if not isinstance(n, tuple) or not n: return
-        if n[0] == "lam" and any(isinstance(sp, tuple) and sp and sp[0] != "name" for sp in n[1]): cnt[0] += 1
+        if n[0] == "lam" and len(n) > 2 and any(isinstance(sp, tuple) and sp and sp[0] != "name" for sp in n[1]): cnt[0] += 1
         for c in n:
             if isinstance(c, (list, tuple)): walk(c)
     walk(nodes)

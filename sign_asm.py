@@ -5924,6 +5924,59 @@ def drop_import_dups(nodes):
     out = [n for n in nodes if not ((n[1] if n[0] == "export" else n)[0] == "def" and (n[1] if n[0] == "export" else n)[1] in dups)]
     return [("def", k, ("id", "__")) for k in sorted(dups)] + out
 
+NODE_KINDS = frozenset("lit id bin neg abs norm cmp input cases prod struct not addr seq lam def export block lift post sec proc hole import importspread importspec opdef rows fieldblock name destr dyn sub nrow symbody".split())
+FIELD_MAP = [{}]       # 付け替えた欄の名前: 元の綴り → 付け替えた綴り
+FIELD_LEFT = [[]]      # 節の種類と同じ綴りなのに、付け替えられなかった欄の名前(落ちた時に、理由として言う)
+def rename_names(x):
+    """FIELD_MAP の名前(定義・仮引数・欄・引く所)を付け替えた写し。行の場所も移す"""
+    import sign_interp
+    m = FIELD_MAP[0]
+    if isinstance(x, list): return [rename_names(y) for y in x]
+    if isinstance(x, dict): return {m.get(k, k) if isinstance(k, str) else k: rename_names(v) for k, v in x.items()}
+    if not isinstance(x, tuple) or not x: return x
+    nm = lambda s: m.get(s, s) if isinstance(s, str) else s
+    if x[0] == "lit": y = x
+    elif x[0] in ("id", "def", "name") and len(x) > 1 and isinstance(x[1], str): y = (x[0], nm(x[1])) + tuple(rename_names(z) if isinstance(z, (tuple, list, dict)) else z for z in x[2:])
+    elif x[0] == "destr" and len(x) > 2: y = (x[0], [nm(s) for s in x[1]] if x[1] else x[1], nm(x[2])) + tuple([nm(s) for s in z] if isinstance(z, list) else rename_names(z) if isinstance(z, (tuple, dict)) else z for z in x[3:])
+    elif x[0] == "struct" and len(x) > 1 and isinstance(x[1], list): y = (x[0], [(nm(f[0]), rename_names(f[1])) + tuple(f[2:]) if isinstance(f, tuple) and len(f) >= 2 and isinstance(f[0], str) else rename_names(f) for f in x[1]]) + tuple(x[2:])
+    else: y = tuple(rename_names(z) if isinstance(z, (tuple, list, dict)) else z for z in x)
+    if y is not x and id(x) in sign_interp.POS: sign_interp.POS[id(y)] = sign_interp.POS[id(x)]; _KEEP_IDS.append((x, y))
+    return y
+def field_names(nodes):
+    """構造体の欄 `(名前, 値)` の組は、名前が木の節の種類(`seq`・`def`・`id` …)と同じ綴りだと、木をたどる段が節と取り違える(断る・落ちる)。
+    ぶつかる欄の名前を、同じ綴りの名前ごとプログラム全体で付け替える。外へ出す名前(`#seq : …`)と、同じ綴りの文字列の字面があるファイル(欄を文字列で引きうる)は触らない"""
+    FIELD_MAP[0] = {}; FIELD_LEFT[0] = []
+    fields, names, strs, out = set(), set(), set(), set()
+    def walk(x, own):
+        if isinstance(x, dict): x = list(x.values())
+        if isinstance(x, list):
+            for y in x: walk(y, own)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "struct" and len(x) > 1 and isinstance(x[1], list): fields.update(f[0] for f in x[1] if isinstance(f, tuple) and len(f) >= 2 and isinstance(f[0], str)); walk([f[1] for f in x[1] if isinstance(f, tuple) and len(f) >= 2], own); return
+        if x[0] == "block" and len(x) == 2 and isinstance(x[1], tuple) and x[1][:1] == ("def",) and isinstance(x[1][1], str): fields.add(x[1][1])      # 1 行の `[seq : 4]`
+        if x[0] == "export" and own and isinstance(x[1], tuple) and x[1][:1] == ("def",): out.add(x[1][1])
+        if x[0] == "lit" and isinstance(x[1], str): strs.add(x[1])
+        if x[0] in ("id", "def", "name") and len(x) > 1 and isinstance(x[1], str): names.add(x[1])
+        if x[0] == "destr": names.update(s for z in x[1:] for s in (z if isinstance(z, list) else [z]) if isinstance(s, str))
+        for y in x[1:]:
+            if isinstance(y, (tuple, list, dict)): walk(y, own)
+    walk(nodes, True)
+    if any(n[0] == "importspread" for n in nodes):
+        try: walk(expand_imports([n for n in nodes if n[0] == "importspread"], _nested=True), False)
+        except (AsmError, SyntaxError): pass                  # 開けない取り込みは、開く段が言う
+    m = {}
+    for f in sorted(fields & NODE_KINDS - strs - out):
+        k = f + "__f"
+        while k in names or k in fields: k += "_"
+        m[f] = k
+    FIELD_MAP[0] = m; FIELD_LEFT[0] = sorted(fields & NODE_KINDS & (strs | out))
+    return rename_names(nodes) if m else nodes
+def old_name(s):
+    """印字と断りの文では、元の綴りに戻す"""
+    for a, b in FIELD_MAP[0].items(): s = s.replace(b, a)
+    return s
+
 def expand_imports(nodes, seen=None, stack=(), _nested=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
@@ -5949,6 +6002,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
             sign_interp.BLANK_CUR[0] = full
             try: sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
             finally: sign_interp.BLANK_CUR[0] = None
+            if FIELD_MAP[0]: sub = rename_names(sub)
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
             sign_interp.IMPORT_STACK.append(full)                                # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
             try: undef_ = sign_interp.undefined_names(sub)                       # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
@@ -14669,7 +14723,8 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                         if len(sub) < 2: raise AsmError("欄が1つの構造体を欄に持つ構造体の印字はまだ出せません")
                         chk1(sub)
             chk1(t)
-            STRUCT_ROOT[0] = [list(t), flat]
+            def shape_(t_): return tuple((old_name(nm_), sub_ if sub_ is None else shape_(sub_)) for nm_, sub_ in t_)
+            STRUCT_ROOT[0] = [list(shape_(t)), flat]
     def key_pos(box, k, bound, env):
         if not strict and (k in bound or k in defs): return None          # 既定: 位置の値の名前
         t = stype(box, env)
@@ -21299,7 +21354,8 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(sign_interp.parse_source(src)))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(sign_interp.parse_source(src))))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
@@ -21530,7 +21586,7 @@ def main_(argv):
             if r_ == 0:
                 pass_notes(buf_, said_); print("information: %s: 割り算・添字・関数の答えの実引数が `!_` になった時の、後ろの項の当て方は組み分けずに出しました(`!_` なら呼びごと `!_`)" % path, file=sys.stderr)
                 return 0
-        print("%s: 出せません: %s" % (path, e), file=sys.stderr)
+        print("%s: 出せません: %s" % (path, old_name(str(e))), file=sys.stderr)
         if re.search(r"測れない|収束|上界|食わずに|食う器", str(e)):          # 上界まわりの断りは、仕様の禁止ではなく処理系の未対応/証明の不足
             if os.environ.get("SIGN_ESTIMATE") == "0":
                 print("  (証明できる形だけを通すモードです。--no-estimate を外すと、仕様どおり見積もり+実行時の確認で通る形があります)", file=sys.stderr)
@@ -21543,6 +21599,7 @@ def main_(argv):
         print("%s: 出せません: 前もって解く所で処理系が止まりました(%s)" % (path, e), file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
+        if FIELD_LEFT[0]: print("%s: 出せません: 構造体の欄の名前 %s は、コンパイラの中の印と同じ綴りなので、まだ出せません(外へ出す名前か、同じ綴りの文字列があるので付け替えられません)。別の名前にすると出せます" % (path, "・".join("`%s`" % s for s in FIELD_LEFT[0])), file=sys.stderr); return 1
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr)
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=sys.stderr)
         return 1
