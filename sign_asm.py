@@ -3626,10 +3626,11 @@ class FnGen:
         if rl != "x1": self.emit("mov %s, x1" % rl)
 
     def gen_call(self, n, tail=False, inplace=None):
+        own = self.__dict__.pop("_rp", False)                # 答えを自分がもらった置き場に組ませる呼び(gen_ret)
         h = self.hoist_call(n) if inplace is None else None
-        if h is None: return self.gen_call_core(n, tail, inplace)
+        if h is None: return self.gen_call_core(n, tail, inplace, own)
         rebuilt, names, vals = h
-        self.gen_call_core(rebuilt, tail, inplace)
+        self.gen_call_core(rebuilt, tail, inplace, own)
         for nm in names: del self.slot[nm]; del self.kinds[nm]
         for _ in vals: self.free()
 
@@ -3706,7 +3707,7 @@ class FnGen:
         if y[0] == "neg": return ("neg", self.hoist_walk(y[1], leaves, pre, allow_mu, deep))
         return y
 
-    def gen_call_core(self, n, tail=False, inplace=None):
+    def gen_call_core(self, n, tail=False, inplace=None, own_=False):
         """inplace = (書く位置のセル, 入る個数のセル): 器を組み立てて返す関数を、置き場を新しく取らずに、いま書いている位置へ直に書かせる
         (設計者の『撒きながら食う』。コピーも積み上げも無い)。"""
         items = n[1]
@@ -3988,7 +3989,7 @@ class FnGen:
         for _ in range(nslots): self.free()
         bd = self.prog.bound.get(f)
         if bd:
-            if tail and self.sret:
+            if (tail or own_) and self.sret:
                 self.emit("ldr x8, [x29, #%d]" % self.off(self.sdest), "自分がもらった置き場をそのまま下へ渡す")
                 self.emit("ldr x15, [x29, #%d]" % self.off(self.slim))
             elif inplace:
@@ -4215,6 +4216,13 @@ class FnGen:
         self.lines.append("%s:" % fail); self.unit_result(vk)
         self.lines.append("%s:" % done)
 
+    def gen_ret(self, v, tail, vk, rp):
+        """rp(返す所の値)なら、末尾の飛びにできない枝(値が `!_` なら次の枝へ進む枝。V8・R128)でも、呼びの答えの器は自分がもらった置き場に組ませる。
+        この関数の置き場に組むと、返った後に消えて、後の呼びに上書きされる"""
+        if rp and not tail and self.sret and vk in WIDE and (self.is_call(self.strip(v)) or self.strip(v)[0] == "cases"): self._rp = True
+        try: self.gen_any(v, tail, vk)
+        finally: self.__dict__.pop("_rp", None)
+
     def gen_any(self, v, tail, vk):
         """種類 vk の値になる項を x0(と x1)へ。旗を運ぶ関数(最上位で『1 個だけ残ると Int』になりうる結果を作る)は、返すたびに x2 に旗を置く。"""
         if vk == "L" and self.__dict__.get("_topsel") and self.strip(v)[0] != "cases":
@@ -4255,8 +4263,12 @@ class FnGen:
         if vk == "Q": return self.gen_q(v, tail)
         if v[0] == "cases": return self.gen_cases(v, tail, vk)
         if v == ("id", "__"): return self.unit_result(vk)
+        if self.is_call(v) and self.name != "_.main" and vk in WIDE and self.prog.leaks(v):
+            self.__dict__.pop("_rp", None)
+            if self.sret and vk in ("L", "G"): return self.gen_copy_result(v, vk)      # 答えが、この関数で組んだ実引数の中を指しうる: 呼ぶ側の置き場へ写して返す
+            raise AsmError("渡した器(か、その一部)を返す関数へ、この関数の中で組んだ器を渡し、その答えを返す形は、まだ出せません(返ると置き場が消える)")
         if self.is_call(v): return self.gen_call(v, tail)
-        if self.prog.grow.get(self.name) and vk in ("L", "S", "G") and self.prog.builds(v) is None and self.sret:
+        if (self.prog.grow.get(self.name) or self.name in self.prog.copyret) and vk in ("L", "S", "G") and self.prog.builds(v) is None and self.sret:
             return self.gen_copy_result(v, vk)
         if vk in ("L", "G") and self.prog.builds(v) is not None: return self.gen_build(v)
         if vk == "N" and self.name != "_.main" and self.sret and self.prog.nest_rt_ret(v, self.name) is not None: return self.gen_nest_rt_ret(v)
@@ -4264,7 +4276,7 @@ class FnGen:
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
-        if self.name != "_.main" and self.rt_alloc(v) and self.sret and vk == "L" and self.prog.rt_alloc_ret(v, self.name):
+        if self.name != "_.main" and self.rt_alloc(v) and self.sret and vk in ("L", "G") and self.prog.rt_alloc_ret(v, self.name):
             return self.gen_copy_result(v, vk)        # 置き場に作った器を、呼ぶ側の置き場へ写して返す
         if self.name != "_.main" and self.rt_alloc(v):
             raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください)")
@@ -4273,13 +4285,15 @@ class FnGen:
     def rt_alloc(self, v):
         """v が、この関数の置き場(`sub sp`)に作る器か(gen_list_rep・gen_list_nestop・lift1)。関数から返すと置き場が消える"""
         while v[0] == "block" and len(v) == 2: v = v[1]
-        if v[0] in ("lift1", "liftk"): return True
+        if v[0] in ("lift1", "liftk", "nestdec", "nestflat", "rmat"): return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
+        b_ = self.prog.view_of(v)
+        if b_ is not None: return self.rt_alloc(b_) or self.prog.own_cell(b_)      # 切り出しは写さずに見せるだけなので、元の器の置き場と同じ(呼びの答えも、この関数の置き場にありうる)
         if v[0] == "bin" and v[1] in ("^", "/") and self.prog.kind(v[2], self.kinds) == "R" and self.prog.kind(v[3], self.kinds) == "I": return True   # 規則を並べた置き場
         if v[0] == "prod" and id(v) in self.prog.__dict__.get("prod_fflat", {}): return True     # 数どうしの Float の積(load_flat_build)
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
-        if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
+        if v[0] in ("seq", "prod") and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) == "S" and self.prog.kind(v[3], self.kinds) == "I": return True      # 文字列の繰り返し
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) in ("L", "G" if v[1] != "*" else "L") and self.prog.kind(v[3], self.kinds) == "I"
 
@@ -5205,8 +5219,9 @@ class FnGen:
         rows = n[1]
         nofall_ = len(n) > 2 and n[2] == "nofall"            # 出す側が作った呼び分け(defunc の disp): 選んだ関数の答えが `!_` でも次の枝へ進まない
         aw_ = vk == "I" and PAR[0] is None and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)
+        rp_ = tail or self.__dict__.pop("_rp", False)         # 返す所の枝分かれ
         self.__dict__.setdefault("_caw", []).append(aw_)
-        try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_)
+        try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_, rp_)
         finally: self._caw.pop()
     def gen_q(self, v, tail):
         """種類 Q(Int か Float かが実行で決まる数。関数の返値と最上位の答えだけ)の値: x0 に値、x1 に種類の印(0 = Int、1 = Float)"""
@@ -5222,14 +5237,14 @@ class FnGen:
         self.gen_any(v, False, "I")                     # 印を置くので、末尾の呼びにはしない
         self.emit("mov x1, #%d" % (1 if kv == "D" else 0), "種類の印(%s)" % ("Float" if kv == "D" else "Int"))
 
-    def rowval(self, val, tail, vk):
+    def rowval(self, val, tail, vk, rp=False):
         """枝の値を読む。受ける項が印を読む(_caw)なら、値の印も x17 に置く"""
         if vk == "Q": return self.gen_q(val, tail)
         aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
         rq = aw and vk == "I" and self.ureq(val)
-        self.gen_any(val, tail, vk)
+        self.gen_ret(val, tail, vk, rp)
         if aw and vk == "I" and not rq: self.fset_from(val, False)
-    def _gen_cases(self, n, tail, vk, rows, nofall_, aw_):
+    def _gen_cases(self, n, tail, vk, rows, nofall_, aw_, rp_=False):
         end = self.prog.label()
         has_default = False
         skip = 0
@@ -5283,7 +5298,7 @@ class FnGen:
                 if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i, self.name)          # --strict: 前の行の条件が全部外れた所の範囲
                 try:
                     if self.uguard_row(n, val, vk): self.gen_any(val, False, vk); self.uint_guard()
-                    else: self.rowval(val, tail, vk)
+                    else: self.rowval(val, tail, vk, rp_)
                 finally: self.prog.rng = _old_rng
                 has_default = True
                 break
@@ -5298,7 +5313,7 @@ class FnGen:
                 if self.row_rng is not None: self.prog.rng = self.row_rng
                 try: falls_ = self.mu(val) and not nofall_
                 finally: self.prog.rng = pre_
-                self._gen_row(cond, val, tail, vk, nxt, end, falls_)          # R128: 既定のモードも、値が `!_` の枝は次の枝へ(2026-11-29)
+                self._gen_row(cond, val, tail, vk, nxt, end, falls_, rp=rp_)          # R128: 既定のモードも、値が `!_` の枝は次の枝へ(2026-11-29)
             finally:
                 self.prog.rng = _old_rng; self.row_rng = _old_row
             continue
@@ -5316,7 +5331,7 @@ class FnGen:
         self.gen_cond(cond, false_label)
         if self.__dict__.get("row_rng") is not None: self.prog.rng = self.row_rng
 
-    def _gen_row(self, cond, val, tail, vk, nxt, end, strict_row, sp_ok=True):
+    def _gen_row(self, cond, val, tail, vk, nxt, end, strict_row, sp_ok=True, rp=False):
         """行の並びの条件のある1行(gen_cases から)。成り立てば値を読んで end へ、外れれば nxt へ"""
         if not strict_row and getattr(self, "ucases", None) is not None and self.uguard_row(self.ucases, val, vk):
             self.row_cond(cond, nxt); self.gen_any(val, False, vk); self.uint_guard(); self.emit("b %s" % end)
@@ -5330,7 +5345,7 @@ class FnGen:
                 return
             aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
             rq = vk == "I" and self.ureq(val)            # `!_` になりうる UInt の枝の値: 印 1 の 2^63 は値で、次の枝へ進まない
-            self.gen_any(val, False, vk)
+            self.gen_ret(val, False, vk, rp)
             if vk == "I" and rq:
                 ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
                 self.emit("cbz x17, %s" % nxt, "枝の値が `!_`(印 0)なら次の枝へ(R128)"); self.lines.append("%s:" % ok_)
@@ -5354,7 +5369,7 @@ class FnGen:
             for _ in range(nfree): self.free()
             return
         self.row_cond(cond, nxt)
-        self.rowval(val, tail, vk)
+        self.rowval(val, tail, vk, rp)
         self.emit("b %s" % end)
         self.lines.append("%s:" % nxt)
 
@@ -6913,6 +6928,7 @@ class Program:
         self.work_trap = False
         self.sp = set()
         self.grow = {}        # 関数 → (累積を伸ばす引数, 1 回で伸びる個数, 食う引数)
+        self.copyret = set()   # 受けた器(か、その一部)を返す枝でも、答えを呼ぶ側の置き場へ写す関数(solve_slots)
         self.grow_pre = set()  # (関数, 位置): 累積の前へ足していく引数(`x y acc~`)。作業領域の後ろから前へ書く
         self.nlabel = 0
         self.par_nsites = 0; self.par_used = set(); self.spec_used = set()          # --par: 並列の候補の所の数・包みが要る関数
@@ -8936,7 +8952,7 @@ class Program:
         if sl is not None:
             env = dict(zip(self.fns[f], self.pkind[f])) if f is not None else {}
             return (sl[2] - sl[1] + 1, {}) if self.kind(sl[0], env) != "N" else None      # 入れ子のスライスの展開は内側の長さが測れない
-        its = self.builds(x) if x[0] == "seq" else None
+        its = self.builds(x) if x[0] in ("seq", "prod") else None
         if its is not None:                              # 組み立てた並び: 要素の数 + 展開の長さ(組み立ててから使う側の見積もり用)
             M, t = 0, {}
             for it in its:
@@ -9161,6 +9177,9 @@ class Program:
                     self.bound[g] = (BUDGET_SLOTS[0], {}); frozen_.add(g); self.__dict__.setdefault("count_est", set()).add(g)
                     self.notes_budget = getattr(self, "notes_budget", set()) | {g}
             before_ = dict(self.bound)
+            for f, body in self.live_bodies():              # 組んだ器を渡して自分を呼び、底の枝で受けた器を返す関数(`step : p n ?` ⏎ `n < 1 : p` ⏎ `step (mk …) (n - 1)`)は、器の答えをどれも呼ぶ側の置き場へ写す
+                if f not in self.copyret and self.retk.get(f) in ("L", "G") and any(self.fn_call(v) and v[1][0][1] == f and self.leaks(v) for v in map(self.strip, self.ret_nodes(body))):
+                    self.copyret.add(f); self._alias = None; changed = True
             for f, body in self.live_bodies():
                 if f in frozen_: continue
                 if self.retk.get(f) == "N":
@@ -9248,20 +9267,30 @@ class Program:
                             gj = self.grow_check(f, args)
                             if gj is not None:
                                 gr = self.merge_gr(f, gr, gj)
+                            for j, a in enumerate(args) if f in self.copyret else ():      # 底の枝が返すのは、いちばん深い段で受けた器: 渡す器の長さが決まっている時だけ見積もれる
+                                if j >= len(self.pkind[f]) or self.pkind[f][j] not in ("L", "G") or not self.own_cell(a): continue
+                                sz = self.size_of(a, f)
+                                if sz is None or sz[1]: self.cant("%s: 自分に渡す第 %d 引数の長さが見積もれません(返す器を写す置き場が決まらない)" % (f, j + 1)); continue
+                                kmax = max(kmax, sz[0])
                             continue
                         bg = self.bound.get(g)
-                        if bg is None: continue
-                        k += bg[0]
-                        for j, c in bg[1].items():
+                        lk_ = self.leaks(v)              # 答えが、f で組んだ実引数の中を指しうる: 答えそのものを呼ぶ側の置き場へ写す(gen_copy_result)
+                        if bg is None and not lk_: continue
+                        if bg is not None: k += bg[0]
+                        for j, c in bg[1].items() if bg is not None else ():
                             sz = self.key_size(j, args[self.argof(j)], f, g=g)
                             if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                             k += c * sz[0]
                             for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
+                        if lk_:
+                            sz = self.size_of(v, f)
+                            if sz is None: self.cant("%s: %s の答え(渡した器の一部)の長さが見積もれません" % (f, g)); continue
+                            k = max(k, sz[0]); t = {j: max(t.get(j, 0), sz[1].get(j, 0)) for j in set(t) | set(sz[1])}
                     elif self.rt_alloc_ret(v, f):
                         sz = self.size_of(v, f)          # 置き場に作る器(器の繰り返し・持ち上げ)を返す枝: 呼ぶ側の置き場へ写す(gen_copy_result)
                         if sz is None: self.cant("%s: 返す器(繰り返し)の長さが見積もれません(回数が定数の時だけ)" % f); continue
                         k = sz[0]; t = dict(sz[1])
-                    elif growing and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) in ("L", "G"):
+                    elif (growing or f in self.copyret) and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) in ("L", "G"):
                         sz = self.size_of(v, f)          # 累積をそのまま返す枝: 置き場へ写す
                         if sz is None: self.cant("%s: 返す器の長さが見積もれません" % f); continue
                         k = sz[0]; t = dict(sz[1])
@@ -9813,11 +9842,71 @@ class Program:
         if not ((l_[0] == "id" and l_[1] in self.fns[f]) or self.list_values(l_) is not None or (l_[0] == "id" and l_[1] in self.lists)): return None
         return max(c_, 1)
 
+    def view_of(self, v):
+        """v が切り出し(`xs ' 1~`・`xs ' [0 ~ 1]`・負の末尾)なら、元の器の式"""
+        v = self.strip(v)
+        if v[0] == "ntail": return v[1]
+        if v[0] != "bin" or len(v) != 4 or v[1] != "'": return None
+        try: z = self.tail_of(v) or self.slice_of(v)
+        except AsmError: return None                        # まだ出せない切り出し: 出す所で断る
+        return z[0] if z else None
+
+    def base_of(self, v):
+        """切り出しを重ねた式の、いちばん元の器"""
+        v = self.strip(v)
+        while self.view_of(v) is not None: v = self.strip(self.view_of(v))
+        return v
+
+    def fn_call(self, v):
+        return v[0] == "seq" and isinstance(v[1], list) and bool(v[1]) and v[1][0][0] == "id" and v[1][0][1] in self.fns
+
+    def alias_tab(self):
+        """関数 → 答えの器が、その中を指しうる仮引数の番号(`xs`・`xs ' 1~` を返す枝。呼びの答えを返す枝は、呼び先の表から)"""
+        al = self.__dict__.get("_alias")
+        if al is not None: return al
+        al = {f: set() for f in self.bodies}
+        def of(v, f):
+            v = self.base_of(v); ps = self.fns[f]
+            if v[0] == "id": return {ps.index(v[1])} if v[1] in ps else set()
+            if v[0] == "cases": return set().union(*[of(y, f) for y in self.ret_nodes(v)])
+            if self.fn_call(v): return set().union(*[of(a, f) for j, a in enumerate(v[1][1:]) if j in al.get(v[1][0][1], ())])
+            if v[0] in ("lit", "lift1", "liftk", "rslice") or self.builds(v) is not None: return set()
+            out = set()                                      # ほかの式(器どうしの比べなど): 中に出る仮引数を全部
+            def walk(x):
+                if isinstance(x, list): [walk(y) for y in x]
+                elif isinstance(x, tuple) and x:
+                    if x[0] == "id" and len(x) == 2 and x[1] in ps: out.add(ps.index(x[1]))
+                    for y in x[1:]: walk(y)
+            walk(v); return out
+        ch = True
+        while ch:
+            ch = False
+            for f, b in self.bodies.items():
+                s = set().union(*[of(v, f) for v in self.ret_nodes(b)]) if f in self.fns and f not in self.copyret else set()
+                if s - al[f]: al[f] |= s; ch = True
+        self._alias = al
+        return al
+
+    def own_cell(self, a):
+        """器の式 a の中身が、今の関数の置き場に組む物か(並びの組み立て・持ち上げ・繰り返し・器を組み立てる呼びの答え)"""
+        a = self.base_of(a)
+        if a[0] in ("id", "lit"): return False
+        if a[0] == "cases": return any(self.own_cell(v) for v in self.ret_nodes(a))
+        if self.fn_call(a): return self.builder_call(a) is not None or self.leaks(a)
+        if self.builds(a) is not None: return True
+        return self.list_values(a) is None and self.str_value(a) is None and self.nested_values(a) is None
+
+    def leaks(self, v):
+        """呼び v の答えの器が、今の関数の置き場に組んだ実引数の中を指しうるか(`f : [~xs] ? xs` の `f (3 y)`)。そのまま返すと、返った後に消える"""
+        v = self.strip(v)
+        if not self.fn_call(v): return False
+        g = v[1][0][1]; pk = self.pkind.get(g, ()) if hasattr(self, "pkind") else ()
+        return any(j < len(pk) and pk[j] in WIDE and self.own_cell(a) for j, a in enumerate(v[1][1:]) if j in self.alias_tab().get(g, ()))
+
     def rt_alloc_ret(self, v, f):
-        """返す値 v が、関数の置き場に作る平らな器(lift1・器 * Int)か。呼ぶ側の置き場へ写して返す"""
-        while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
-        if not isinstance(v, tuple) or not v: return False
-        if v[0] in ("lift1", "liftk"): return True
+        """返す値 v が、関数の置き場に作る平らな器(lift1・器 * Int・式で組み立てた並びや、器を組み立てる呼びの答えの切り出し)か。呼ぶ側の置き場へ写して返す"""
+        view = self.view_of(v) is not None; v = self.base_of(v)
+        if v[0] in ("lift1", "liftk") or view and self.own_cell(v): return True
         env_ = dict(zip(self.fns[f], self.pkind[f]))
         try: return v[0] == "bin" and v[1] == "*" and self.kind(v, env_) == "L" and self.kind(v[2], env_) == "L"
         except AsmError: return False
@@ -17062,10 +17151,20 @@ def inline_nest_ret(nodes):
         if x[0] == "id" and len(x) == 2 and x[1] in env: return ("block", env[x[1]])
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
     ch = [False]
-    def w(x, cur):
-        if isinstance(x, list): return [w(y, cur) for y in x]
+    fns_ = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}
+    def flat_(a):                                          # 数の字面(の並び)だけの実引数
+        u = unb(a); return intish(u) and not (kinds_(u, set()) & {"input"}) or u[0] == "seq" and len(u) == 2 and all(flat_(y) for y in u[1]) and unb(u[1][0])[0] != "id"
+    called = {}                                            # 字面だけを渡した呼びの、入れ子の答えの定義 `ps : pairs [1 2 3 4]`: 名前を引く所へ書き込む(答えの表は、引く所の置き場に組む)
+    for nd in nodes:
+        r_ = unb(nd[2]) if nd[0] == "def" and isinstance(nd[2], tuple) else ()
+        c_ = unb(r_[1]) if r_[:1] in (("nestdec",), ("nestflat",)) else ()
+        if c_[:1] == ("seq",) and len(c_) == 2 and len(c_[1]) >= 2 and unb(c_[1][0])[:1] == ("id",) and unb(c_[1][0])[1] in fns_ and all(flat_(y) for y in c_[1][1:]): called[nd[1]] = r_
+    def w(x, cur, hid=frozenset()):
+        if isinstance(x, list): return [w(y, cur, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        x = tuple(w(y, cur) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "id" and len(x) == 2 and x[1] in called and x[1] not in hid: ch[0] = True; return ("block", called[x[1]])
+        if x[0] == "lam" and isinstance(x[1], list): hid = hid | {n_ for q in x[1] for n_ in ids_(q, set()) | {q[1] if isinstance(q[1], str) else ""} | set(q[1] if isinstance(q[1], list) else ()) | ({q[2]} if len(q) > 2 and isinstance(q[2], str) else set())}
+        x = tuple(w(y, cur, hid) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur:
             ps_, b_ = cand[unb(x[1][0])[1]]
             def argok_(pk, a_):
