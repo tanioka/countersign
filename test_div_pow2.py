@@ -18,7 +18,7 @@ def asm(src, *a):
     try:
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
     finally:
-        sign_asm.PEEP[0] = peep; os.environ.pop("SIGN_OPT", None)
+        sign_asm.PEEP[0] = peep; sign_asm.DIVCONST[0] = False; os.environ.pop("SIGN_OPT", None)
         if opt is not None: os.environ["SIGN_OPT"] = opt
     return o.getvalue() if rc == 0 else None, e.getvalue()
 def run(t):
@@ -27,9 +27,9 @@ def part(t, f): return t.split("\n%s:\n" % f, 1)[1].split("\n\tret", 1)[0]
 num = lambda v: str(v) if v >= 0 else "(-%d)" % -v
 def qr(a, b): q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1); return q, a - q * b
 
-# 1. 形
+# 1. 形(2 の冪でない字面は、既定では sdiv。--divconst で掛け算とずらし)
 GET = "\nprintln_int ((f (@0x20000)) | 5)\n"
-for body, want, args in [("n / 2", 0, ()), ("n % 2", 0, ()), ("n / 1024", 0, ()), ("n % 1024", 0, ()), ("n / 1", 0, ()), ("n / 10", 0, ()), ("n % 3", 0, ()), ("n / (-2)", 1, ()), ("n / 2", 1, ("--no-opt",))]:
+for body, want, args in [("n / 2", 0, ()), ("n % 2", 0, ()), ("n / 1024", 0, ()), ("n % 1024", 0, ()), ("n / 1", 0, ()), ("n / 10", 1, ()), ("n % 3", 1, ()), ("n / 10", 0, ("--divconst",)), ("n % 3", 0, ("--divconst",)), ("n / (-2)", 1, ()), ("n / 2", 1, ("--no-opt",))]:
     t, e = asm("f : n ? %s\n%s" % (body, GET), *args); check("形: %s %s" % (body, " ".join(args)), t and (part(t, "f").count("div ") > 0) == bool(want), e[-200:])
 t, e = asm("f : n ?\n\tn < 0 : 0\n\t(n / 8) + (n % 8)\n" + GET); b = part(t, "f"); check("形: 負にならないと分かれば、ずらすだけ", "lsr x0" in b and "asr" not in b and "#63" not in b, b)
 

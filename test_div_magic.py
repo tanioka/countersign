@@ -19,9 +19,9 @@ def check(name, c, why=""):
 def asm(src, *a):
     open(P, "w").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO(); peep, opt = sign_asm.PEEP[0], os.environ.get("SIGN_OPT")
     try:
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", "--divconst", *a])      # 掛け算とずらしは --divconst で入る
     finally:
-        sign_asm.PEEP[0] = peep; os.environ.pop("SIGN_OPT", None)
+        sign_asm.PEEP[0] = peep; sign_asm.DIVCONST[0] = False; os.environ.pop("SIGN_OPT", None)
         if opt is not None: os.environ["SIGN_OPT"] = opt
     return o.getvalue() if rc == 0 else None, e.getvalue()
 def run(t):
