@@ -9176,7 +9176,7 @@ class Program:
                 for g in grow_:
                     self.bound[g] = (BUDGET_SLOTS[0], {}); frozen_.add(g); self.__dict__.setdefault("count_est", set()).add(g)
                     self.notes_budget = getattr(self, "notes_budget", set()) | {g}
-            before_ = dict(self.bound)
+            before_ = dict(self.bound); self._alias = None
             for f, body in self.live_bodies():              # 組んだ器を渡して自分を呼び、底の枝で受けた器を返す関数(`step : p n ?` ⏎ `n < 1 : p` ⏎ `step (mk …) (n - 1)`)は、器の答えをどれも呼ぶ側の置き場へ写す
                 if f not in self.copyret and self.retk.get(f) in ("L", "G") and any(self.fn_call(v) and v[1][0][1] == f and self.leaks(v) for v in map(self.strip, self.ret_nodes(body))):
                     self.copyret.add(f); self._alias = None; changed = True
@@ -9865,6 +9865,10 @@ class Program:
         al = self.__dict__.get("_alias")
         if al is not None: return al
         al = {f: set() for f in self.bodies}
+        def grows(f, b):
+            try: return f in self.grow or f in self.live and self.retk.get(f) in ("L", "S", "G") and self.has_grow(f, b)
+            except AsmError: return False
+        cp = {f for f, b in self.bodies.items() if f in self.copyret or grows(f, b)}      # 器の答えを、いつも呼ぶ側の置き場へ写す関数(累積の作業領域を持つ関数も)
         def of(v, f):
             v = self.base_of(v); ps = self.fns[f]
             if v[0] == "id": return {ps.index(v[1])} if v[1] in ps else set()
@@ -9882,7 +9886,7 @@ class Program:
         while ch:
             ch = False
             for f, b in self.bodies.items():
-                s = set().union(*[of(v, f) for v in self.ret_nodes(b)]) if f in self.fns and f not in self.copyret else set()
+                s = set().union(*[of(v, f) for v in self.ret_nodes(b)]) if f in self.fns and f not in cp else set()
                 if s - al[f]: al[f] |= s; ch = True
         self._alias = al
         return al
@@ -12408,7 +12412,7 @@ class Program:
             return out
         self.check_callmap()
         self.solve_widths()
-        self.solve_slots()
+        self.solve_slots(); self._alias = None
         self.solve_prange(); self.range_phase = False
         self.solve_maybe()
         self.check_dyn()
