@@ -6,7 +6,8 @@
 - 関数: 数の枝 × 器の枝 × 引数 × 使い方
 - 並び: 数か器を答える呼びを項に持つ並び × 使い方
 値は印字のまま比べる(`5` と `[5]` は違う)。違いは 1 件も許さない。
-使い方: python3 test_one_cell.py [例|関数|並び] [件数] [種]"""
+- 配る: 器の項を口へ配る呼びで、項が `!_` で消えうる物
+使い方: python3 test_one_cell.py [例|関数|並び|配る] [件数] [種]"""
 import itertools, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 import test_slots as T
@@ -25,6 +26,12 @@ CASES = [      # (源, 答え)
     # 並びの項の呼びが消えて 1 つだけ残れば、その項そのもの
     ("f : x ?\n\tx > 3 : x x\n\n4 (f 1)", "4"), ("f : x ?\n\tx > 3 : x x\n\n(4 (f 1)) + 1", "5"), ("f : x ?\n\tx > 3 : x x\n\nh : x ? x (f x)\nh 2", "2"),
     ("f : x ?\n\tx > 3 : x\n\ng : x ? [0 , x] ' 1~\nh : x ? (f x) (g x)\nh 2", "[2]"), ("f : x ?\n\tx > 3 : x\n\ng : x ? [0 , x] ' 1~\nh : x ? (f x) (g x)\n(h 2) + 1", "__"),
+    # 器の項を口へ配った余り: 全部消えれば答えそのもの、答えが消えて余りが 1 つ残れば器。余りをじかに書いた並びなら、残った 1 つそのもの
+    ("add : a b ? a * 10 + b\nu : x ? add 7 (x (x > 5))\nu 3", "73"), ("add : a b ? a * 10 + b\nu : x ? add 7 (x (x > 5))\nu 6", "[76, 6]"), ("add : a b ? a * 10 + b\nu : x ? (add 7 (x (x > 5))) + 1\nu 3", "74"),
+    ("lt : a b ? a < b\nu : x ? lt x (5 x)\nu 6", "[6]"), ("lt : a b ? a < b\nu : x ? (lt x (5 x)) + 1\nu 6", "__"), ("lt : a b ? a < b\nu : x ? lt x 5 x\nu 6", "6"), ("lt : a b ? a < b\ng : x ? x + 1\nu : x ? lt 9 (5 (g x))\nu 7", "[8]"),
+    ("lt : a b ? a < b\nu : x ? lt [(x > 5) (x > 5) x]\n(u 3) + 1", "1"),
+    # 空の器は `!_`: 算術では単位で消える
+    ("vs : 5 6\n(vs ' 2~) + 1", "1"), ("vs : 5 6\n(vs ' 1~) + 1", "__"), ("t : [x ~xs] ? xs + 1\nt 3", "1"), ("t : [x ~xs] ? xs + 1\nt 3 4", "__"), ("t : [x ~xs] ? 7 - xs\nt 3", "7"), ("t : a [x ~xs] ? xs\nu : x ? t (@0x10000) 2 (x > 5)\n(u 1) + 1", "1"),
 ]
 VAL = [("vx", "x"), ("v7", "7"), ("va", "x + 1"), ("vs", "(x > 90) x"), ("vm", "x (x > 90)")]
 CEL = [("sl", "[0 , x] ' 1~"), ("s1", "(0 x) ' [1 ~ 1]"), ("ll", "x x"), ("l4", "4 5"), ("up", "~5")]
@@ -50,6 +57,13 @@ def rows():
         for row in ("F", "SF", "FS", "SFS", "FF", "SSF", "FSS", "SFF"):
             for its in itertools.product(*[SC if c == "S" else ["(f %s)" % a for a in ARG.get(fn, ["7", "3", "1"])] for c in row]):
                 for u, form in USE[:2] + [USE[i] for i in (4, 9, 12, 17, 21, 22, 23, 26, 28, 29)]: yield "%s_%s_%s" % (fn, " ".join(its), u), "vn : 4\n" + src + "\n" + form.replace("%s", " ".join(its))
+PF = "add : a b ? a * 10 + b\nlt : a b ? a < b\ng : x ? x + 1\ncb : [b c] a ? a * 100 + b * 10 + c\n"; PI = ["x", "5", "(x > 5)", "(6 % (x - 3))", "(x = 3)", "(3 < 2)"]
+def pours():
+    """器の項を口へ配る呼びで、項が消えうる物: 余りが全部消えれば答えそのもの(`add 7 (x (x > 5))` は 73)、答えが消えて余りが 1 つ残れば器(`lt x (5 x)` は [6])"""
+    for f, n, br in itertools.product(["g", "add 7", "add", "lt x", "lt", "cb"], (2, 3), ("(%s)", "[%s]", "(%s ,)")):
+        for its in itertools.product(PI, repeat=n):
+            arg = br.replace(" ,", "") % (" , " if "," in br else " ").join(its)
+            for a, form in itertools.product((3, 6), ("%s", "(%s) + 1", "1 (%s)")): yield "%s %s %d %s" % (f, arg, a, form), PF + "u : x ? " + form % (f + " " + arg) + "\nu %d" % a
 def table(ps, k, seed, cap, nm):
     ps = list(ps); ps = random.Random(seed).sample(ps, k) if k and k < len(ps) else ps; bad = cut = 0
     for n, s in ps:
@@ -63,7 +77,7 @@ def table(ps, k, seed, cap, nm):
     if cut > cap * len(ps): bad += 1; print("NG   断りが多すぎる")
     return bad
 def main(argv):
-    what = [a for a in argv if not a.isdigit()] or ["例", "関数", "並び"]; ns = [int(a) for a in argv if a.isdigit()]; k, seed = (ns + [700, 1][len(ns):])[:2]; bad = 0
+    what = [a for a in argv if not a.isdigit()] or ["例", "関数", "並び", "配る"]; ns = [int(a) for a in argv if a.isdigit()]; k, seed = (ns + [700, 1][len(ns):])[:2]; bad = 0
     if "例" in what:
         for s, want in CASES:
             w, c = T.interp(s + "\n"), T.comp(s + "\n")
@@ -71,5 +85,6 @@ def main(argv):
         print("例: %d 件" % len(CASES))
     if "関数" in what: bad += table(funcs(), k, seed, .22, "関数")
     if "並び" in what: bad += table(rows(), k, seed, .14, "並び")
+    if "配る" in what: bad += table(pours(), k, seed, .2, "配る")
     print("全部 ok" if not bad else "違い %d 件" % bad); return 1 if bad else 0
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))
