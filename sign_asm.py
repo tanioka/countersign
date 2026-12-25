@@ -4653,13 +4653,19 @@ class FnGen:
             if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light0(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light0(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
             return all(light0(b) for b in kids(a) if isinstance(b, (tuple, list)))
+        def ovf_only(a):
+            """`!_` になるのは溢れた時だけの、足し引き・掛けか"""
+            a = self.prog.strip(a)
+            return a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*") and all(not self.mu(b) or ovf_only(b) for b in a[2:]) or a[0] in ("neg", "abs") and ovf_only(a[1])
         for i, (t, x) in enumerate(infos[:-1] if row_ else []):
-            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok or infos[i + 1][0] != "scalar": continue
+            if t != "scalar" or not self.is_call(x) or infos[i + 1][0] != "scalar": continue
             if infos[i + 1][1] == ("id", "__") or self.__dict__.get("_v3depth", 0) >= 6: continue      # 後ろが `!_`(取っても消える)・組み分けの深さの上限
             c_ = self.prog.strip(x); f_ = c_[1][0][1]; args_ = list(c_[1][1:])
             if len(self.prog.fns.get(f_, [])) != len(args_): continue
             seat_ = {j for j, p_ in enumerate(self.prog.fns.get(f_, [])) if p_ in DESTR_FRESH}      # 括りの口に来た `!_` は席を取る(R122): 口は残らず、後ろの要素を取らない
-            j = next((j for j, a in enumerate(args_) if j not in seat_ and self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")), None)
+            js_ = [j for j, a in enumerate(args_) if j not in seat_ and (id(n), i, j) not in v3ok and self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")]      # まだ見ていない実引数(前は 1 つ見て終わりで、`add (x + 1) (x > 5) 7` の 2 つ目の `!_` を呼びごと消していた)
+            # 溢れた時だけ `!_` になる物は後回しにして、組み分けるのは 1 つだけ(残りは下の罠で確かめる。組み分けるたびに、後ろの並びを丸ごともう 1 度出すので)
+            j = next((j for j in js_ if not ovf_only(args_[j])), None if any(z[:2] == (id(n), i) for z in v3ok) else js_[0] if js_ else None)
             if any(self.mu(a) and not light0(a) for j_, a in enumerate(args_) if j_ not in seat_):
                 # 軽くない実引数(関数の呼び `sh … (bv …)`)が `!_` になりうる: 1 度だけ先に計算して置き場に預け、預けた値を軽い実引数として組み分ける。
                 # 先に計算するので、並びの前の要素は外に何も起こさない物だけ(処理系と同じ順の効果。実引数は処理系でも 1 度だけ評価される)
@@ -4687,7 +4693,7 @@ class FnGen:
                 self.emit("cbz x10, %s" % alab, "実引数が `!_`(長さ 0 の器): 関数は後ろの要素を取る(V3)")
             else:
                 self.gen(args_[j]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % alab, "実引数が `!_`: 関数は後ろの要素を取る(V3)")
-            _KEEP_IDS.append(n); v3ok.add((id(n), i))
+            _KEEP_IDS.append(n); v3ok.add((id(n), i, j))
             self._v3depth = self.__dict__.get("_v3depth", 0) + 1
             try:
                 self.gen_build(n); self.emit("b %s" % dlab)
@@ -4726,14 +4732,14 @@ class FnGen:
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
             return all(light(b) for b in kids(a) if isinstance(b, (tuple, list)))
         for i, (t, x) in enumerate(infos[:-1] if row_ else []):
-            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok: continue
+            if t != "scalar" or not self.is_call(x): continue
             c_ = self.prog.strip(x)
             def nonempty_(a):                          # 長さが出す時に決まって 1 以上の器(`[/ a,] 6 8` を返す呼び)は消えない: V3 に当たらない
                 if self.prog.kind(a, self.kinds) != "L": return False
                 try: return (self.prog.static_len(a, {}) or 0) >= 1
                 except AsmError: return False
             sp_ = self.prog.fns.get(c_[1][0][1], [])
-            ms_ = [a for j_, a in enumerate(c_[1][1:]) if not (j_ < len(sp_) and sp_[j_] in DESTR_FRESH) and self.mu(a) and not nonempty_(a)]      # 括りの口に来た `!_` は席を取る(R122)
+            ms_ = [a for j_, a in enumerate(c_[1][1:]) if not (j_ < len(sp_) and sp_[j_] in DESTR_FRESH) and (id(n), i, j_) not in v3ok and self.mu(a) and not nonempty_(a)]      # 括りの口に来た `!_` は席を取る(R122)
             if not ms_: continue
             if not all(light(a) and self.prog.kind(a, self.kinds) == "I" for a in ms_):
                 # 軽くない実引数(関数の呼び)を 1 度だけ先に計算して預け、預けた値を軽い実引数として、下の罠の確かめに乗せる(前の要素は外に何も起こさない物だけ。
