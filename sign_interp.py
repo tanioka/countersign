@@ -1652,6 +1652,10 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         if a is None: return None
         return ("_psrd(%s)" % a, "i") if want == "i" or STRICT_GATES else ("_psrdx(%s)" % a, "?")
     if k == "bin" and len(n) == 4 and n[1] == "#":      # 書き込み(左の番地を先に、右の値をあとに評価する)
+        if STRICT_GATES:                                 # R116: 定義した名前・その要素・欄は場所。名前の値を替えるのは普通の道(番地を運ぶ名前 `STD_UART # c` は番地の先)
+            r_ = n[2]
+            while r_[0] == "block" and isinstance(r_[1], tuple) or r_[0] == "post" and r_[1] == "~" or r_[0] == "bin" and len(r_) == 4 and r_[1] in ("'", "@"): r_ = r_[1] if r_[0] == "block" else r_[3] if r_[1] == "@" else r_[2]
+            if r_[0] == "id" and r_[1] not in nd["vars"] and r_[1] not in nd["offrest"] and not (r_ is n[2] and is_addr(peek(nd["env"], r_[1]))): return None
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
         if a and a[1] == "W":
             b = _pure_expr(n[3], nd, nodes, index, depth)
@@ -4197,46 +4201,24 @@ def store_warn(line, how):
     finally: CURLINE[0] = old
 def node_line(n): p_ = POS.get(id(n)); return p_[1] if p_ else None
 CROSS_KIND = "address-cross-kind"                              # 名前は仮(§5 Q66 (6)。仕様の表は「種類を跨ぐ書き込みの warning」)
+PLAIN_ = {int, float, str, Char}
 def kind_of(v):
-    """R62: 場所と値の種類(関数を指す番地・番地・値)。器は要素ごと"""
+    """R62: 場所と値の種類。関数を指す番地・番地・値(数・文字・文字列)と、器の形(要素の数と要素ごとの種類、構造体は欄の名前ごと)。長さ 1 の器は中身と同じ(V2 の `[x] ≅ x`)"""
     if is_fn_target(v): return "fn"
     if is_addr(v): return "addr"
-    if isinstance(v, Struct): return tuple(kind_of(x) for x in v.values())
-    if isinstance(v, list) and not isinstance(v, (str, Places)): return tuple(kind_of(x) for x in v)
-    return "val"
-def place_of(ln, env):
-    """`#` の左の場所(--strict)。番地を運ばない名前と、`'` で引いた器の要素・欄だけ。番地の先(`0x…` とそれを運ぶ名前)は種類を持たないので None"""
-    m = ln
-    while m[0] == "block" and isinstance(m[1], tuple): m = m[1]
-    if m[0] == "id":
-        o = env.owner(m[1])
-        v = o.vars.get(m[1]) if o is not None else None
-        if v is None or isinstance(v, Closure) or is_addr(v) or is_fn_target(v) or is_unit(v): return None
-        return v
-    if m[0] == "bin" and m[1] == "'" and len(m) == 4:
-        c = ev(m[2], env)
-        if is_addr(c) or isinstance(c, (Places, Closure)) or is_unit(c) or not isinstance(c, (list, Struct)): return None
-        v = do_get(c, m[3], env)
-        return None if is_unit(v) else v
-    return None
-def cross_kind_write(n, env):
-    """R62: 場所の生まれた種類と違う値を書く `#` の行は、何も書かず `!_` で、warning(名前は仮)を行に1つ(番地をしまう行の warning と重なれば1つ)"""
-    pv = place_of(n[2], env)
-    if pv is None: return False
-    r = ev(n[3], env)
-    if is_unit(r) or isinstance(r, Closure): return False
-    kp, kr = kind_of(pv), kind_of(r)
-    same = kp == kr or (not isinstance(kp, tuple) and isinstance(kr, tuple) and len(kr) == 1 and kr[0] == kp) or (isinstance(kp, tuple) and len(kp) == 1 and kp[0] == kr)
-    if same:
-        if holds_addr(r): store_warn(None, "`#`")                # R62: 器の要素・欄へ番地を書く行(同じ種類の書き込み)
-        return False
+    if isinstance(v, Struct): return frozenset((k, kind_of(x)) for k, x in v.items())
+    if isinstance(v, list) and not isinstance(v, (str, Places)):
+        if len(v) == 1: return kind_of(v[0])
+        return ("row", len(v)) if set(map(type, v)) <= PLAIN_ else ("row",) + tuple(kind_of(x) for x in v)
+    return "vec" if isinstance(v, Vec) else "open" if isinstance(v, OpenRange) else "val"
+def cross_kind_note():
+    """R62: 種類を跨ぐ書き込みの warning(名前は仮)。行に1つで、番地をしまう行の warning と重なっても1つ"""
     line = CURLINE[0]; key = (PARSE_FILE, line)
-    if key not in STORE_ROWS:
-        STORE_ROWS.add(key)
-        src_ = SRC_LINES.get(PARSE_FILE) or []
-        txt = src_[line - 1].strip() if line and 0 < line <= len(src_) else ""
-        warn(CROSS_KIND, "(名前は仮)場所の生まれた種類と違う値を `#` で書く行です" + (f": `{txt[:60]}`" if txt else "") + "(§4 R62)。関数を指す番地・番地・値は、生まれた種類の場所にだけ書けます。何も書かず、答えは `!_` です")
-    return True
+    if key in STORE_ROWS: return
+    STORE_ROWS.add(key)
+    src_ = SRC_LINES.get(PARSE_FILE) or []
+    txt = src_[line - 1].strip() if line and 0 < line <= len(src_) else ""
+    warn(CROSS_KIND, "(名前は仮)場所の生まれた種類と違う値を `#` で書く行です" + (f": `{txt[:60]}`" if txt else "") + "(§4 R62)。数の場所に番地、番地の場所に数、長さや欄の違う器は書けません。何も書かず、答えは `!_` です")
 def addr_operand_gate(a, b, what):
     """R62・R99(--strict): 関数を指す番地・その演算の答え(ABS)・先の分からない持ち上げ(`$?`)を被演算子に持つ値の演算子は、fn_addr_op が答えを決める"""
     for x in (a, b):
@@ -5642,6 +5624,14 @@ def strict_key_get(obj, key_node, env):
     if m[0] == "lift":
         k = lit_int(m[1])
         if k is not None: return positions([k])
+    if isinstance(obj, Struct):                                    # 字面の範囲 `pt ' [0 ~ 1]`: その位置の欄を、名前ごと保つ構造体
+        r = kn
+        while r[0] == "block" and isinstance(r[1], tuple): r = r[1]
+        if r[0] == "bin" and len(r) == 4 and r[1] == "~":
+            a_, b_ = lit_int(r[2]), lit_int(r[3])
+            if a_ is not None and b_ is not None and a_ >= 0 and b_ >= 0:
+                if abs(a_ - b_) >= len(obj): return UNIT
+                return positions(range(a_, b_ + 1) if a_ <= b_ else range(a_, b_ - 1, -1))
     if kn[0] == "post" and kn[1] == "~":
         k = lit_int(kn[2])
         if k is not None:
@@ -5924,23 +5914,32 @@ def is_id_head(m, env):
     return False
 # ---- R116・R64・R24(alpha1 V12 の「入れる時の答え」): `#` は場所に書く。場所は `:` で定義した名前・欄・場所を `'` で切り出した物・番地の指す先と、括りの仮引数が丸ごと受けた場所 ----
 PLACE_PENDING = []                               # (本体の id, {括りの仮引数の名前: 場所}, {括りの仮引数の番号: 構造体で読む}) 次に走る本体へ渡す
+class PlaceCut(tuple): pass                          # 場所の切り出し(範囲の鍵 `[a ~ b]`・`k~`・`~k`): 位置の並びか、欄の名前の並び。長さ 1 でも切り出し
 class Place:
-    """場所: env の名前 name の値の、path(鍵の列)の所。spread は 1段の器を撒いた `xs~` から来た場所(書けば unsafe の知らせ、R64)"""
+    """場所: env の名前 name の値の、path(鍵の列)の所。鍵は位置・欄の名前・切り出し(PlaceCut)・引けない鍵(None)。spread は 1段の器を撒いた `xs~` から来た場所(書けば unsafe の知らせ、R64)"""
     __slots__ = ("env", "name", "path", "spread")
     def __init__(self, env, name, path=(), spread=False): self.env, self.name, self.path, self.spread = env, name, tuple(path), spread
     def get(self):
         v = self.env.vars.get(self.name, UNIT)
-        for k in self.path: v = get_value(v, k)
+        for k in self.path: v = UNIT if k is None else _cut_get(v, k) if isinstance(k, PlaceCut) else get_value(v, k)
         return v
-def _place_key(kn, env):
-    if kn[0] == "id": return kn[1]                                      # R26: `'` に続く裸の名前は欄の名前
-    if kn[0] == "lit" and len(kn) == 2 and type(kn[1]) is int: return kn[1]
-    if kn[0] == "neg" and kn[1][0] == "lit" and len(kn[1]) == 2 and type(kn[1][1]) is int: return -kn[1][1]
-    return None
+def _cut_get(v, k):
+    try: return Struct((n_, v[n_]) for n_ in k) if isinstance(v, Struct) else [v[i] for i in k]
+    except (KeyError, IndexError, TypeError): return UNIT
+def _place_key(kn, c, env):
+    """器 c を鍵 kn で引く所: 位置の番号・欄の名前・切り出し(PlaceCut)。引けなければ None。読む時と同じ鍵の読み(do_get)を、位置の番号(欄の名前)を並べた器に当てて知る"""
+    if isinstance(c, Struct): r_ = do_get(Struct((k, k) for k in c), kn, env)
+    elif isinstance(c, list) and not isinstance(c, (str, Stream, Places)): r_ = do_get(list(range(len(c))), kn, env)
+    else: return None
+    if is_unit(r_): return None
+    if isinstance(r_, Struct): return PlaceCut(r_)
+    if isinstance(r_, list): return PlaceCut(r_) if all(type(i) is int for i in r_) else None
+    return r_ if isinstance(r_, str) or type(r_) is int else None
 def _is_place_val(v):
     return not (v is ID or is_unit(v) or isinstance(v, (Closure, Ref, VarRef, LaneRef, Lift)) or is_addr(v) or isinstance(v, Places))
 def place_of(n, env):
-    """節 n が場所なら Place、場所でなければ None。名前を括った `[us]`・`(us)` は構造体として形を保った括りの字面で、場所でない(R116・R24)"""
+    """節 n が場所なら Place、場所でなければ None。名前を括った `[us]`・`(us)` は構造体として形を保った括りの字面で、場所でない(R116・R24)。
+    鍵で引いた所(`x ' k` と、鏡の `k @ x`。R26)は、中身が番地でも Place で返す(書く側が中身を見る)"""
     if not isinstance(n, tuple) or not n: return None
     k = n[0]
     if k == "id":
@@ -5954,13 +5953,13 @@ def place_of(n, env):
         if o_ is None or o_.parent is not None: return None             # 場所になる名前は `:` で定義した名前(トップレベル)。裸の仮引数は値で、場所でない
         if not _is_place_val(o_.vars.get(n[1])): return None
         return Place(o_, n[1])
-    if k == "bin" and len(n) == 4 and n[1] == "'":
-        p_ = place_of(n[2], env)
-        key_ = _place_key(n[3], env) if p_ is not None else None
-        if p_ is None or key_ is None: return None
-        if not _is_place_val(p_.get()): return None
-        return Place(p_.env, p_.name, p_.path + (key_,), p_.spread)
-    if k == "block" and len(n) == 2 and isinstance(n[1], tuple) and n[1][:2] == ("bin", "'"): return place_of(n[1], env)      # `(p ' k)` は括った切り出しで、同じ場所(名前だけを括った `(us)` は場所でない)
+    if k == "bin" and len(n) == 4 and n[1] in ("'", "@"):
+        x_, kn_ = (n[2], n[3]) if n[1] == "'" else (n[3], n[2])
+        p_ = place_of(x_, env)
+        if p_ is None: return None
+        c_ = p_.get()
+        return Place(p_.env, p_.name, p_.path + (_place_key(kn_, c_, env),), p_.spread) if _is_place_val(c_) else None
+    if k == "block" and len(n) == 2 and isinstance(n[1], tuple) and n[1][:1] == ("bin",) and n[1][1] in ("'", "@"): return place_of(n[1], env)      # `(p ' k)` は括った切り出しで、同じ場所(名前だけを括った `(us)` は場所でない)
     if k == "post" and len(n) == 3 and n[1] == "~":                    # R64: 1段の器を撒いた `xs~` は xs と同じ場所。2段からは1段下ろした新しい List で、場所でない
         p_ = place_of(n[2], env)
         if p_ is None: return None
@@ -5969,8 +5968,18 @@ def place_of(n, env):
         return None
     return None
 def _set_path(cur, path, val):
-    if not path: return val
+    """器 cur の path の所を val に替えた写し(種類と形は書く側が確かめてある)。無い所なら None"""
+    if not path: return Struct((k, val[k]) for k in cur) if isinstance(cur, Struct) and isinstance(val, Struct) else val      # 欄の順は生まれのまま(位置で引くのは書いた順、R115)
     k_, rest_ = path[0], path[1:]
+    if k_ is None: return None
+    if isinstance(k_, PlaceCut):
+        if not rest_ and len(k_) == 1 and isinstance(cur, list): sub_ = [val[0] if type(val) is list and len(val) == 1 else val]
+        else: sub_ = _set_path(_cut_get(cur, k_), rest_, val)
+        if sub_ is None: return None
+        if isinstance(cur, Struct): new_ = Struct(cur); new_.update(sub_); return new_
+        new_ = list(cur)
+        for i_, x_ in zip(k_, sub_): new_[i_] = x_
+        return new_
     if isinstance(cur, Struct):
         if isinstance(k_, int):
             ks_ = list(cur.keys())
@@ -5987,17 +5996,26 @@ def _set_path(cur, path, val):
         new_ = list(cur); new_[k_] = sub_; return new_
     return None
 def place_write(n, env):
-    """`#` の左が場所なら書く(場所でなければ None を返し、前からの番地の書き込みへ)。値は写した物を名前に結び直すので、前に `:` で写した名前は変わらない(V9 の D2)"""
+    """`#` の左が場所なら書く(場所でなければ None を返し、番地の書き込みへ)。値は写した物を名前に結び直すので、前に `:` で写した名前は変わらない(V9 の D2)"""
     pl_ = place_of(n[2], env)
     if pl_ is None: return None
+    cur_ = pl_.get()
+    if pl_.path and not _is_place_val(cur_):                            # 鍵で引いた中身が番地: `#` は番地の先へ書く(`(uart ' DR) # 65`、R62・R87)。欄や要素は番地のまま
+        if is_fn_target(cur_):                                          # 関数を指す番地: 関数は場所でない
+            ev(n[3], env)
+            warn("level-mismatch", LEVEL_MSG.format(op="#") + "(鍵で引いた中身が関数を指す番地で、関数は書く場所になりません。要素を差し替えるなら、要素の場所の切り出し `(fs ' [0 ~ 0]) # $f` に書きます)")
+            return UNIT
+        return binop("#", cur_, lambda: ev(n[3], env))
     r_ = ev(n[3], env)
     EFFECTS[0] += 1
     if isinstance(r_, Closure) and not r_.dead and r_ is not ID:
         if STRICT_GATES: warn("leftover-lambda", "`#` の右(書き込む値)は評価する所なので、裸の関数は `!_` になって消えます。関数の番地を書き込むなら `$inc` と書きます(R116)")
         return UNIT
     if is_unit(r_): return UNIT                                         # `!_` は書かない(段4)
+    if kind_of(cur_) != kind_of(r_): cross_kind_note(); return UNIT       # R62: `#` は場所の生まれた種類の中で値を替えるだけ。種類や形の違う値は、何も書かず `!_`
     new_ = _set_path(pl_.env.vars.get(pl_.name, UNIT), pl_.path, r_)
     if new_ is None: return UNIT                                        # 無い欄・範囲の外は書かず `!_`
+    if holds_addr(r_): store_warn(None, "`#`")                         # R62: 場所へ番地を書く行(同じ種類の書き込み)
     if pl_.spread and STRICT_GATES: warn("spread-write", "1段の器を撒いた `xs~` は xs と同じ場所なので、`#` で書くと元の xs が変わります(§4 R64)")
     pl_.env.vars[pl_.name] = new_
     e_ = env                                                            # この場所を受けた括りの仮引数(呼びの途中の本体)も、新しい値を見る
@@ -6019,8 +6037,12 @@ def _body_writes(body, env, seen=None):
             if isinstance(g_, Closure) and not g_.native and g_.body is not None and _body_writes(g_.body, env, seen): w_ = True; break
     _BW[id(body)] = w_; return w_
 _BW = {}
+def _simple_key(k):
+    """読んでも状態の動かない鍵(名前・字面・その範囲・実行時の鍵 `i~`・`@i`)か"""
+    return isinstance(k, tuple) and bool(k) and (k[0] in ("id", "lit") or k[0] in ("neg", "lift", "block") and len(k) == 2 and _simple_key(k[1]) or k[0] == "input" and k[1][0] == "id" or k[0] == "post" and k[1] == "~" and _simple_key(k[2])
+                                                 or k[0] == "bin" and len(k) == 4 and k[1] == "~" and _simple_key(k[2]) and _simple_key(k[3]))
 def _simple_arg(m):
-    return isinstance(m, tuple) and m and (m[0] in ("id", "lit") or (m[0] == "neg" and m[1][0] == "lit") or (m[0] == "bin" and len(m) == 4 and m[1] == "'" and _simple_arg(m[2]) and _simple_arg(m[3]))
+    return isinstance(m, tuple) and m and (m[0] in ("id", "lit") or (m[0] == "neg" and m[1][0] == "lit") or (m[0] == "bin" and len(m) == 4 and (m[1] == "'" and _simple_arg(m[2]) and _simple_key(m[3]) or m[1] == "@" and _simple_key(m[2]) and _simple_arg(m[3])))
                                            or (m[0] == "post" and m[1] == "~" and _simple_arg(m[2])) or (m[0] == "block" and not isinstance(m[1], list) and _simple_arg(m[1])))
 def place_call(items, env):
     """`f a1 … an`(f は口の数がちょうど n の関数)で、括りの仮引数に場所(`a`・`us~`・`p ' k`)か名前を括った `[us]` が来る呼び。次に走る本体へ渡す物を積む"""
@@ -6040,7 +6062,7 @@ def place_call(items, env):
             continue
         if _body_writes(g_.body, env):
             p_ = place_of(m_, env)
-            if p_ is not None: places_[sp[2]] = p_
+            if p_ is not None and _is_place_val(p_.get()): places_[sp[2]] = p_      # 引いた中身が番地なら、仮引数は番地を受けるだけ(`q # 7` は番地の先へ)
     if not places_ and not wrap_: return False
     PLACE_PENDING.append((id(g_.body), places_, wrap_)); return True
 def ev_seq(items, env, pre=None):
@@ -6503,7 +6525,6 @@ def _ev(n, env):
         if STRICT_GATES and op == "#" and len(n) == 4:
             pw_ = place_write(n, env)                             # R116: 場所(`:` で定義した名前・欄・`'` で切り出した物・括りの仮引数が受けた場所)へ書く
             if pw_ is not None: return pw_
-        if STRICT_GATES and op == "#" and len(n) == 4 and cross_kind_write(n, env): return UNIT      # R62: 種類を跨ぐ書き込みは何も書かず `!_`
         if op == "'":
             _l = fn_operand(id_operand(ev(n[2], env), "`'` の左(引く器の側)"), "`'` の左(引く器の側)")
             if STRICT_GATES and isinstance(_l, (Ref, VarRef)) and n[3][0] == "lit" and type(n[3][1]) is int and len(n[3]) == 2:     # R102: `$x ' 0` は x を下ろしたもの(`@[$x]`)、`' k≠0` は領域の外で `_`
