@@ -14228,6 +14228,23 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             if d[2][0] == "lam": fnames.add(d[1])
     nodes = struct_unit_fields(nodes, defs, fnames, unb, fields_of)
     snames_ = {nm for nm, r in defs.items() if fields_of(r) is not None}
+    def stof_(x, sh=frozenset(), dp=8):
+        """x の答えが必ず構造体なら、その欄の並び [(名前, 式), …](字面・その名前・それを返す関数の呼び・構造体の欄を引く式)。ほかは None"""
+        while isinstance(x, tuple) and x and x[0] == "block" and (len(x) == 2 or x[2] == "spid") and fields_of(x) is None: x = x[1]
+        if dp < 0 or not isinstance(x, tuple) or not x: return None
+        fs = fields_of(x)
+        if fs is not None: return fs
+        if x[0] == "id" and len(x) == 2: return stof_(defs[x[1]], frozenset(), dp - 1) if x[1] in defs and x[1] not in fnames and x[1] not in sh else None
+        if x[0] == "cases" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][-1][0] is None:
+            rs = [stof_(v, sh, dp - 1) for _, v in x[1]]
+            return rs[0] if all(r is not None and [f[0] for f in r] == [f[0] for f in rs[0]] for r in rs) and rs[0] is not None else None
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fnames and unb(x[1][0])[1] not in sh:
+            l_ = defs[unb(x[1][0])[1]]
+            if len(l_) == 3 and len(l_[1]) == len(x[1]) - 1 and all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in l_[1]): return stof_(l_[2], frozenset(q[1] for q in l_[1]), dp - 1)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("id",):
+            fs = stof_(x[2], sh, dp - 1); v = next((f[1] for f in fs or [] if f[0] == unb(x[3])[1]), None)
+            return stof_(v, frozenset(), dp - 1) if v is not None else None
+        return None
     def fkey_(x, sh=frozenset()):                       # 構造体の定義の名前を Float の字面の鍵で引く(`p ' 1.0`)は `!_`(処理系の読み。List にした後は位置として読まれてしまう)
         if isinstance(x, list): return [fkey_(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -14254,6 +14271,19 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         elif x[0] in ("neg", "abs", "norm_not") and len(x) == 2: ops_ = [x[1]]
         if any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in ops_): return True
         return any(arith_use_(z) for z in kids(x) if isinstance(z, (tuple, list)))
+    def one_unit_(x, sh=frozenset()):
+        """欄が 1 つの構造体は、下の段では中身の数と同じ物になる。算術の項なら先に `!_` に置き(処理系も `[k : 1] * 2` は `!_`)、値の口へ渡すなら断る"""
+        if isinstance(x, list): return [one_unit_(z, sh) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) == 3: return (x[0], x[1], one_unit_(x[2], sh | {q[1] for q in x[1] or [] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}))
+        one_ = lambda z: len(stof_(z, sh) or ()) == 1
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and (one_(x[2]) or one_(x[3])) or x[0] in ("neg", "abs") and len(x) == 2 and one_(x[1]): return ("cmp", [("lit", 1), ("lit", 2)], ["="])
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fnames and unb(x[1][0])[1] not in sh:
+            l_ = defs[unb(x[1][0])[1]]
+            for q, a in zip(l_[1] or [], x[1][1:]):
+                if q[:1] == ("name",) and one_(a): raise AsmError("欄が 1 つの構造体を関数の値の口へ渡す形は、まだ出せません(中身の数と区別できなくなります。`[k : 1] + 1` は `!_`)。欄を引いて(`p ' k`)渡してください")
+        return tuple(one_unit_(z, sh) if isinstance(z, (tuple, list)) else z for z in x)
+    if strict and not _has_opdef(nodes): nodes = [one_unit_(n) for n in nodes]
     def arith_unit_(x):                                # 構造体を算術の項に置く形は `!_`(処理系も `p + 1`・`p * 2`・`-p` は `!_`)
         if isinstance(x, list): return [arith_unit_(z) for z in x]
         if not isinstance(x, tuple) or not x: return x
