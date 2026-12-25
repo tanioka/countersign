@@ -4898,7 +4898,7 @@ class FnGen:
         if self.name in self.prog.flagfns:
             sk = self.prog.label()
             self.emit("mov x2, #0", "旗: 組み立てた結果が 1 個だけ(処理系は Int)なら 1")
-            if self.strip(n)[2:3] not in (("stack",), ("cell",)) and self.prog.row_left(items)[0] < 2 and self.prog.row_left(items)[1]:
+            if self.strip(n)[2:3] not in (("stack",), ("cell",)) and self.prog.row_left(items, n)[0] < 2 and self.prog.row_left(items, n)[1]:
                 self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk)
                 if cell_ is not None: self.emit("ldr x14, [x29, #%d]" % self.off(cell_)); self.emit("cbnz x14, %s" % sk, "残ったのは長さ 1 の器の項")
                 self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
@@ -8399,7 +8399,7 @@ class Program:
         if any(isinstance(it, tuple) and it and it[0] == "block" and len(it) > 2 and it[2] == "restc" for it in n[1]): return False      # 器の余りの積み(R142)
         its = self.builds(n)
         if its is None or n[2:3] in (("stack",), ("cell",)): return False
-        sure, van = self.row_left(its)
+        sure, van = self.row_left(its, n)
         return sure < 2 and bool(van)
     def collapsible_ret(self, b, depth):
         while b[0] == "block" and len(b) == 2: b = b[1]
@@ -8408,12 +8408,23 @@ class Program:
         if b == ("id", "__") or b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!=="): return True      # 外れれば `!_`(`__` は sign_rows が置いた、関数の残る枝)
         return self.collapsible(b, depth)
 
-    def row_left(self, its):
-        """並びの項のうち、必ず残る要素の数(2 で頭打ち)と、消えうる項の番号。項は、数と、器を答える呼び・撒いた器(0 個になりうる)"""
-        sure, van = 0, []
+    def shifts(self, a, mb):
+        """呼び a の値の口の実引数のうち、消えうる物の数: `!_` の実引数は消えて、後ろの項がその口に入る(V3)。括りの口に来た `!_` は席を取る(R122)"""
+        a = self.strip(a)
+        if not self.fn_call(a) or len(self.fns[a[1][0][1]]) != len(a[1]) - 1: return 0
+        return sum(1 for p, y in zip(self.fns[a[1][0][1]], a[1][1:]) if p not in DESTR_FRESH and mb(y))
+
+    def row_left(self, its, x=None, mb=None):
+        """並びの項のうち、必ず残る要素の数(2 で頭打ち)と、消えうる項の番号。項は、数と、器を答える呼び・撒いた器(0 個になりうる)。
+        消えうる実引数を m 個持つ呼びの後ろの m 項は、その口に入って、並びから無くなりうる(`f (6 / z) (x > 9) 1 2` は、2 つとも消えれば `f 1 2` の 1 つだけ)。`,` の辺は、隣の口に入らない"""
+        sure, van, take, mb = 0, [], 0, mb or self.maybe; row = x is None or self.strip(x)[0] == "seq"
         for i, it in enumerate(its):
             ty, a = self.item_info(it)
-            if self.maybe(a): van.append(i); continue
+            if mb(a):
+                m = self.shifts(a, mb) if row and ty == "scalar" and i < len(its) - 1 else 0
+                if m and sum(1 for y in its[i + 1:] if not mb(self.item_info(y)[1])) >= m and not mb(("seq", [self.strip(a)[1][0]] + [("lit", 1)] * (len(self.strip(a)[1]) - 1))): sure += 1      # 後ろの項で口が埋まれば、答えは必ず残る
+                take += m; van.append(i); continue
+            if take and ty == "scalar": take -= 1; van.append(i); continue
             sure += 1
             if ty == "spread":
                 try: sure += (self.static_len(a, {}) or 1) >= 2
@@ -8447,7 +8458,7 @@ class Program:
         its = self.builds(x)
         if its is not None:                                 # 書いた並びは、器を答える項だけが残れば、その器のまま(`(f 1) (g 2)` の f 1 が `!_`、g 2 が [4])
             if x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[:1] == ("block",) and len(it) > 2 and it[2] in ("stackrest", "restc") for it in x[1]): return True
-            van = set(self.row_left(its)[1])
+            van = set(self.row_left(its, x)[1])
             return any(self.item_info(it)[0] == "spread" and van >= set(range(len(its))) - {i} and self.one_cell(self.item_info(it)[1], seen) for i, it in enumerate(its))
         vs = self.list_values(x)
         return vs is None or len(vs) == 1
@@ -8834,7 +8845,7 @@ class Program:
                 if self.may_single_ret(h[1], seen + (f,)): return True
                 continue
             if any(self.item_info(it)[0] == "spread" for it in v[1]): continue
-            if sum(1 for it in v[1] if self.strip(it) != ("id", "__") and sure_(it)) < 2: return True
+            if self.row_left([it for it in v[1] if self.strip(it) != ("id", "__")], None, lambda y: not sure_(y))[0] < 2: return True
         return False
 
     def slice_in_range(self, x):
@@ -10931,7 +10942,7 @@ class Program:
         its = self.builds(x)
         if its is not None and (x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in its)): return False      # 答えのあとに余りを積んだ器
         if its is not None:                                 # 1 つだけ残る項が、数か、数でありうる呼びの答え
-            sure, van = self.row_left(its); inf = [self.item_info(it) for it in its]
+            sure, van = self.row_left(its, x); inf = [self.item_info(it) for it in its]
             return sure < 2 and bool(van) and any((ty == "scalar" or self.may_single(a, sp, relay)) and set(van) >= set(range(len(its))) - {i} for i, (ty, a) in enumerate(inf))
         if x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns:
             g = x[1][0][1]; args = x[1][1:]
@@ -11534,7 +11545,7 @@ class Program:
         x = self.eq_left(x); seen = seen if seen is not None else set()
         its = self.builds(x)
         if its is not None:                             # 1 つだけ残りうる項の呼びが、数も長さ 1 の器も答えうるなら、その旗が要る
-            if x[2:3] in (("stack",), ("cell",)) or self.row_left(its)[0] >= 2: return True
+            if x[2:3] in (("stack",), ("cell",)) or self.row_left(its, x)[0] >= 2: return True
             return all(self.flag_ok(a, seen) for ty, a in map(self.item_info, its) if ty == "spread" and self.fn_call(self.strip(a)) and self.may_single(a, self.sp, self.relay) and self.one_cell(a))
         if not (x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns): return False
         g = x[1][0][1]
