@@ -3,10 +3,12 @@
 - 表: 関数の形 × 実引数の種類(数・メモリ・字面の `!_`・実行時の `!_`・器・長さの見えない器・関数・部分適用・関数の余る並び …) × 置く場所
 - 論理: `|`・`;`・`&` の左に実行時に `!_` になる呼び、右に関数か値を置いた並び。頭の関数と後ろの項を変える
 - 混ざる: 答えが数か器か `!_` かが走らせる時に決まる関数を、当て方の決まる所へ置く
+- 名前: 並びに名前を付けて(`vq : (@p) 2 3`)、口へ渡す
+- 選ぶ: `|`・`;`・`&` の答えの器を、口へ渡す(`ad (3 & vk)`)
 - 乱数: 並び・積・比べ・論理・添字・既定値を混ぜた式
 違う値は 1 件も許さない。断り・罠は数えて、上限を超えたら失敗にする(出せていた形が出せなくなったら気づく)。
 表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)、論理は 40,572 件、混ざるは 5,587 件あるので、種を決めて抜き出す。
-使い方: python3 test_slots.py [例|表|論理|混ざる|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
+使い方: python3 test_slots.py [例|表|論理|混ざる|名前|選ぶ|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
 import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
@@ -184,6 +186,15 @@ def named(k, seed):
                     out.append(("%s_%s_%s" % (sh[0], ks, p), M + pre + (NDEF if set(ks) & set("QK") else "") + "f : " + sh[1] + "\n" + s))
     return random.Random(seed).sample(out, k) if k else out
 
+# ---- 選ぶ演算(`|`・`;`・`&`)の答えの器を、口へ配る
+SL = ["3", a, "(" + a + " > 3)", no, "vk", "vs", "(3 < 2)"]; SR = ["vk", "vq", "vs", "(2 " + a + ")", "(7 9)", "(tw 3)", "(" + a + " 2)", "5", "(3 < 2)"]
+SF = {"g": "g : x ? x + 1\n", "ad": "ad : a b ? a * 10 + b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "bv": "bv : [a] b ? b\n", "vd": "vd : a [b c] ? a * 100 + b * 10 + c\n", "r0": "r0 : [~l] ? ||l||\n", "vr": "vr : a [~l] ? a + ||l||\n"}
+def picks(k, seed):
+    out = []
+    for l, op, r, f, (p, form), tail in itertools.product(SL, "&|;", SR, SF, enumerate(["%s", "(%s) + 1", "(%s) | 77", "||%s||", "u : z ? %s\nu 1"]), ["", " 5", " (7 9)"]):
+        out.append(("%s%s%s_%s_%d%s" % (l, op, r, f, p, tail), M + "tw : x ? x x\nvs : 10 20 30\n" + NDEF + SF[f] + form % ("%s (%s %s %s)%s" % (f, l, op, r, tail))))
+    return random.Random(seed).sample(out, k) if k else out
+
 # ---- 乱数
 RD = {"g": "g : x ? x + 1\n", "d": "d : x ? x * 2\n", "add": "add : a b ? a + b\n", "sub": "sub : a b ? a - b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
       "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"), "fv": F(["x", "p : (x > 5)"], "x + p", "fv"), "fo": F(["x", "p : x + 1"], "x * p", "fo"),
@@ -236,7 +247,8 @@ def main(argv):
     if argv == ["論理", "全部"]: return both(logic(0, 0), 10 ** 9, "論理(全部)")
     if argv[:1] == ["名前"] and len(argv) > 1: return both(named(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "名前")
     if argv == ["混ざる", "全部"]: return both(mixed(0, 0), 10 ** 9, "混ざる(全部)")
-    what = argv or ["例", "表", "論理", "混ざる", "名前", "乱数"]; bad = 0
+    if argv[:1] == ["選ぶ"] and len(argv) > 1: return both(picks(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1), 10 ** 9, "選ぶ")
+    what = argv or ["例", "表", "論理", "混ざる", "名前", "選ぶ", "乱数"]; bad = 0
     if "例" in what:
         for i, (src, want) in enumerate(CASES + MAY):
             w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
@@ -246,6 +258,7 @@ def main(argv):
     if "論理" in what: bad += both(logic(1500, 1), 45, "論理")
     if "混ざる" in what: bad += both(mixed(600, 1), 150, "混ざる")
     if "名前" in what: bad += both(named(700, 1), 80, "名前")
+    if "選ぶ" in what: bad += both(picks(500, 1), 310, "選ぶ")
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
     return bad
 if __name__ == "__main__":

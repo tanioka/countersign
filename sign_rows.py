@@ -37,6 +37,7 @@ def size_of(x):
 
 
 class GiveUp(Exception): pass
+UNSURE_LEN = "数か器かが走らせる時に決まる答えを渡した、口の残る適用の長さは、まだ出せません(器なら口が埋まり、数なら関数のまま)"
 
 
 class Refuse(Exception): pass
@@ -301,6 +302,7 @@ class Info:
     def level1(self, x, loc):
         """必ず値になる数だけを並べた器(とその名前)か"""
         x = unb(x)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "&" and (self.known(x[2]) is False or self.level(x[2], loc) == 0): return self.level1(x[3], loc)
         if x[0] == "id" and x[1] in self.vals and x[1] not in loc and x[1] not in self.busy:
             self.busy.add(x[1])
             try: return self.level1(self.vals[x[1]], {})
@@ -310,6 +312,7 @@ class Info:
     def count(self, x, loc):
         """要素の数が前もって決まる式なら、その数(数 1 つは 1)。分からなければ None"""
         x = unb(x)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "&" and (self.known(x[2]) is False or self.level(x[2], loc) == 0): return self.count(x[3], loc)      # `3 & vk`・`(@a) & vk` は vk
         if x[0] == "id" and x[1] in self.vals and x[1] not in loc and x[1] not in self.busy:
             self.busy.add(x[1])
             try: return self.count(self.vals[x[1]], {})
@@ -550,7 +553,7 @@ class Rows:
             return u[1] in self.info.vals and u[1] not in seen and self.isfn(self.info.vals[u[1]], {}, seen + (u[1],))
         if u[0] != "seq" or not isinstance(u[1], list) or len(u[1]) < 2 or len(u) > 2: return False
         def all_f(t): return t[1][0] in "fF" if t[0] == "v" else all_f(t[2]) and all_f(t[3])
-        try: sv = Solve(self, u, loc, True); return bool(sv.used) and all_f(sv.tree())
+        try: sv = Solve(self, u, loc, True); return bool(sv.used) and all_f(sv.tree()) and not any(isinstance(v, Sy) and v.kind == "?" for v in sv.atoms.values())      # 数か器か分からない項は、器なら口を埋める
         except GiveUp: return False
 
     def isval(self, x, loc):
@@ -582,11 +585,13 @@ class Rows:
             sv = Solve(self, u, loc, True)
             if not sv.used: return None
             t = sv.tree()
-            return put(t) if any(k in "fF" for k in leaves(t)) else None
+            if not any(k in "fF" for k in leaves(t)): return None
+            if any(isinstance(v, Sy) and v.kind == "?" for v in sv.atoms.values()): raise Refuse(UNSURE_LEN)      # 器なら口が埋まる
+            return put(t)
         except GiveUp:
             h = unb(u[1][0])
             if sv is not None and sv.lost or h[0] == "id" and h[1] in self.info.fns and h[1] not in loc and len(u[1]) - 1 < len(self.info.fns[h[1]][0]) and any(self.info.kind(a, loc) == "?" for a in u[1][1:]):
-                raise Refuse("数か器かが走らせる時に決まる答えを渡した、口の残る適用の長さは、まだ出せません(器なら口が埋まり、数なら関数のまま)")
+                raise Refuse(UNSURE_LEN)
             return None
 
     def once(self, x, loc, inner, place=False):
@@ -847,7 +852,7 @@ class Solve:
             finally: self.inrow, self.uns = old, ou
         if y[0] == "id" and y[1] in self.info.fns and y[1] not in self.loc: self.used.add(y[1]); return y
         z = self.info.kept(y, self.loc, self.r.isval) if not top else None
-        if z is not None: return ("block", self.sym(z))
+        if z is not None: return ("bin", "|", ("id", "__"), ("block", self.sym(z))) if self.unseen(z) else ("block", self.sym(z))      # 選ぶ演算の答えは、長さの見えない器(R143)に数えない
         if y[0] == "prod" and not top and len(y) == 2:               # `!_` の辺は消える(V4): 1 つだけ残れば、その辺そのもの
             es = [z for z in y[1] if not self.info.void(z, self.loc)]
             if len(es) == 1 < len(y[1]) and not self.r.pend(es[0], self.loc) and not self.info.mayfn(es[0], self.loc): return ("block", self.sym(es[0]))
@@ -1240,7 +1245,7 @@ class Solve:
 
     def unseen(self, a):
         """長さの見えない器(R143)を右辺に持つ名前か"""
-        dr = S.DEFRHS[0]; S.DEFRHS[0] = {**self.r.rhss, **self.src}
+        dr = S.DEFRHS[0]; S.DEFRHS[0] = {**self.r.rhss, **getattr(self, "src", {})}
         try: return S._unseen_rhs(unb(a))
         finally: S.DEFRHS[0] = dr
 
