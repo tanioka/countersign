@@ -5642,6 +5642,14 @@ def strict_key_get(obj, key_node, env):
     if m[0] == "lift":
         k = lit_int(m[1])
         if k is not None: return positions([k])
+    if isinstance(obj, Struct):                                    # 字面の範囲 `pt ' [0 ~ 1]`: その位置の欄を、名前ごと保つ構造体
+        r = kn
+        while r[0] == "block" and isinstance(r[1], tuple): r = r[1]
+        if r[0] == "bin" and len(r) == 4 and r[1] == "~":
+            a_, b_ = lit_int(r[2]), lit_int(r[3])
+            if a_ is not None and b_ is not None and a_ >= 0 and b_ >= 0:
+                if abs(a_ - b_) >= len(obj): return UNIT
+                return positions(range(a_, b_ + 1) if a_ <= b_ else range(a_, b_ - 1, -1))
     if kn[0] == "post" and kn[1] == "~":
         k = lit_int(kn[2])
         if k is not None:
