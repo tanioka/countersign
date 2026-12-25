@@ -37,6 +37,10 @@ def cli_build(src, par, target="linux", spec=False, more=()):
     if isinstance(_built[key], Exception): raise _built[key]
     return _built[key]
 def build(src, par, target="linux"): return cli_build(src, par, target)
+def go(cpu, k):
+    """走らせる。別のスレッドが exit_group で終えると、待っていた主のスレッドは SystemExit で抜ける。ここで受けないと、試験が残りを見ずに成功で終わる"""
+    try: cpu.run("_start", limit=LIMIT)
+    except SystemExit: cpu.exit = next((c["cpu"].exit for c in getattr(k, "ctxs", []) if c["cpu"].exit is not None), cpu.exit)
 def run(src, par=None, seed=None, every=None, **kw):
     k = fake_kernel.Kernel(); k.sched_seed = seed; k.thread_limit = LIMIT
     for a, v in kw.items(): setattr(k, a, v)
@@ -44,7 +48,7 @@ def run(src, par=None, seed=None, every=None, **kw):
         def syscall(self, n): return k.handle(self, n)
     text = build(src, par); cpu = KC(text)
     if every: k.preempt(cpu, every)
-    cpu.run("_start", limit=LIMIT)
+    go(cpu, k)
     return cpu, k, text
 def wsteps(cpu, k): return sum(c["cpu"].steps for c in getattr(k, "ctxs", []) if c["cpu"] is not cpu)
 
@@ -187,7 +191,8 @@ def interp(src):
 # CLI の道(R142 の書き開き・`!_` の扱いを含む)では、今は仕事に出ないか、出る所が減る形。答えが同じ事だけを見る(速さの話で、値は変わらない)
 NO_SUBMIT = {"文字列の仮引数", "Int とリストの仮引数が混ざる", "末尾の切り出しで食う関数", "Char の実引数が文字列の要素 w ' 1", "答えが __ になる定義(最上位)",
              "実引数の中の呼び出し(2 本・段に分ける)", "実引数の中の呼び出し(3 本)", "実引数の中の式つき", "実引数の中の呼び出し(3 段)", "実引数の中の呼び出しを呼び出しの実引数に",
-             "実引数の中の呼び出しが並びの要素", "実引数の中の呼び出しが定義", "比べの両側が入れ子の呼び出し", "入れ子の器の仮引数", "入れ子の器を関数の中で"}
+             "実引数の中の呼び出しが並びの要素", "実引数の中の呼び出しが定義", "比べの両側が入れ子の呼び出し", "入れ子の器の仮引数", "入れ子の器を関数の中で",
+             "リストの要素を引数に", "リストの仮引数の関数どうし"}      # この 2 つは、器の要素を口へ 1 つずつ配る形に読み直してから出す(sign_rows)
 def submits(text): return text.split("_sign_par_boot:")[0].count("bl _sign_par_submit")
 cases106 = {
     "リストの要素の呼び出し(最上位の印字)": (LPS + "(lp 3000 0) (lp 2000 0)\n", 1),
@@ -243,6 +248,8 @@ cases106 = {
     "器を返す最上位の定義(使う所へ書き込む)": ("mk : n ? n (n + 1) (n + 2)\nxs : mk 3\nys : mk 7\n(xs ' 0) + (ys ' 2) + ||xs||\n", 0),
     "器を返す最上位の定義を関数から": (SM + "mk : n ? n (n + 1) (n + 2)\nxs : mk 3\nf : k ? (sm xs 0) + k\nf 4\n", 0),
     "器を返す最上位の定義の印字": ("mk : n ? n (n + 1) (n + 2)\nxs : mk 3\nxs\n", 0),
+    "既定値が使う実引数に呼び出し(前は断っていた)": (FIB + "g :\n\t\tn\n\t\ta : fib n\n\t? a\ng (fib 5)\n", None),
+    "実引数が `!_` の呼び出しを定義に": (FIB + "m : __\nq : fib (m)\nq\n", 0),
     "リストの関数の呼び出しを定義に": (SM + "xs : 1 2 3\nys : 4 5 6\na : sm xs 0\nb : sm ys 0\na * b\n", 1),
 }
 for name, (s_, wantsub) in cases106.items():
@@ -259,12 +266,6 @@ for name, (s_, wantsub) in cases106.items():
     elif wantsub and name in NO_SUBMIT: pass
     elif wantsub: check("%s: 仕事に出す所が %d 以上ある" % (name, wantsub), submits(text) >= wantsub, True)
     else: check("%s: 直列と同じで、この式自身は仕事に出さない(あっても内部の再帰だけ)" % name, cpu.out == c0.out, True)
-for src_, why in ((FIB + "g :\n\t\tn\n\t\ta : fib n\n\t? a\ng (fib 5)\n", "既定値が使う実引数に呼び出し"), (FIB + "m : __\nq : fib (m)\nq\n", ""), (FIB + "t : n\n\t\ta : 1\n\t? a\nt 1\n", "")):
-    if not why: continue
-    try: build(src_, 4); r = "通った"
-    except sign_asm.AsmError as e: r = "断った"
-    check("%s は断る(黙って違う答えにしない)" % why, r, "断った")
-
 # 溢れで __ になった実引数(設計者の答え 2026-11-25): 並列の包みが見て答えは __。処理系は --check-int と比べる
 def interp_ci(src):
     d = tempfile.mkdtemp(); p = os.path.join(d, "x.sn"); open(p, "w").write(blank(src))
@@ -332,7 +333,8 @@ DEEP = "s : n ?\n\tn = 0 : 0\n\tn + (s (n - 1))\n"; FB = "fib : n ?\n\tn < 2 : n
 TR = "t : n ?\n\tn < 1 : 1\n\t(t (n - 1)) + (t (n - 3000)) + (s 20)\n"
 CUTS = [("浅い", DEEP + "(s 500) + (s 600)\n", "305550", 0), ("左", DEEP + "(s 5000) + (s 10)\n(s 4) + (s 5)\n", "25", 1), ("右", DEEP + "(s 10) + (s 5000)\n(s 4) + (s 5)\n", "25", 1), ("両方", DEEP + "(s 5000) + (s 5000)\n", "__", 1),
         ("連なり", DEEP + "(s 50) + (s 5000) + (s 60) + (s 5000)\n(s 50) + (s 51) + (s 52) + (s 53)\n", "5410", 1), ("重い兄弟", DEEP + FB + "(fib 11) + (s 5000)\n(fib 10) + (fib 11)\n", "144", 1),
-        ("続けて", DEEP + "(s 5000) + (s 4)\n" * 4 + "(s 3) + (s 4)\n", "16", 4), ("定義", DEEP + "a : s 5000\nb : s 300\nc : s 5000\nb\n", "45150", 2), ("読む定義", DEEP + "a : s 5000\nb : s 300\na + b\n", "__", 2),
+        ("続けて", DEEP + "(s 5000) + (s 4)\n" * 4 + "(s 3) + (s 4)\n", "16", 4), ("定義", DEEP + "a : s 5000\nb : s 300\nc : s 5000\nb\n", "45150", 2), ("読む定義", DEEP + "a : s 5000\nb : s 300\na + b\n", "__", 1),      # 1 度だけ引く定義は引いた行へ開くので、知らせは引いた行の 1 回(処理系は定義の行の分と 2 回)
+        ("2 度読む定義", DEEP + "a : s 5000\nb : s 300\nf : x ? x + a + b\n(f 1) + (f 2)\nb\n", "45150", 2),
         ("木", DEEP + FB + TR + "(t 2900) + (fib 10)\n(fib 9) + (fib 10)\n", "89", 1), ("実引数", DEEP + "ad : a b ? a - b\nad (s 5000) (s 3)\nad (s 4) (s 3)\n", "4", 1), ("分ける所が無い", DEEP + "(s 4) | (s 5000)\n", "10", 0)]
 for name, src, last, told in CUTS:
     for spec in (False, True):
@@ -343,7 +345,7 @@ for name, src, last, told in CUTS:
                 def syscall(self, n): return k.handle(self, n)
             cpu = KC(cli_build(src, par, "linux", spec))
             if ev: k.preempt(cpu, ev)
-            try: cpu.run("_start", limit=LIMIT)
+            try: go(cpu, k)
             except Exception as e: bad.append((par, seed, ev, repr(e)[:120])); continue
             out = cpu.out.decode(); n = out.count("resource-depth") + sum(c["cpu"].out.decode().count("resource-depth") for c in getattr(k, "ctxs", []) if c["cpu"] is not cpu)
             if out.splitlines()[-1] != last or n != told or cpu.exit != 0 or k.thread_error is not None: bad.append((par, seed, ev, out[-60:], n, k.thread_error))

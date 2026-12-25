@@ -1416,14 +1416,14 @@ class FnGen:
     def _gen1(self, n, tail=False):
         k = n[0]
         if k == "id" and len(n) == 2 and n[1] in self.prog.__dict__.get("lazy_dyn", ()) and n[1] not in self.slot:
-            # 源でそれより前の行が読む、値が計算で決まる定義(V9: 定義は順に依らない。処理系は初めて読んだ時に評価して覚える)。
-            # 初めて読む所で評価してセルに置き、印を立てる。2 回目からはセルを読む
+            # 行の打ち切り(V10)になりうる、値が計算で決まる定義(と、源でそれより前の行が読む定義)。評価してセルに置き、印を立てる。
+            # 印があればセルを読む。打ち切られた定義は覚えていないので、読んだ行でまた走る(その行も打ち切られる)
             lb, fl, dn = dyn_label(n[1]), dyn_label(n[1]) + "_f", self.prog.label()
-            self.emit("adrp x9, %s" % fl, "定義 %s を評価したか" % n[1]); self.emit("ldr x9, [x9, :lo12:%s]" % fl)
+            self.emit("adrp x9, %s" % fl, "定義 %s を評価したか" % n[1])
+            if PAR[0] is None: self.emit("ldr x9, [x9, :lo12:%s]" % fl)
+            else: self.emit("add x9, x9, :lo12:%s" % fl); self.emit("ldar x9, [x9]", "ほかのスレッドが評価した時は、印より先に値が見える")
             self.emit("cbnz x9, %s" % dn)
-            self.gen(self.prog.dyn[n[1]])
-            self.emit("adrp x9, %s" % lb); self.emit("str x0, [x9, :lo12:%s]" % lb, "値を覚える")
-            self.emit("adrp x9, %s" % fl); self.emit("mov x10, #1"); self.emit("str x10, [x9, :lo12:%s]" % fl, "評価した印")
+            self.emit("bl %s_e" % lb, "評価してセルに置く"); self.has_call = True; self.prog.__dict__.setdefault("dyn_evals", set()).add(n[1])
             self.lines.append("%s:" % dn)
             self.emit("adrp x9, %s" % lb); self.emit("ldr x0, [x9, :lo12:%s]" % lb, "定義 " + n[1])
             return
@@ -1856,7 +1856,20 @@ class FnGen:
             return any(self.has_seq(a) for a in y[1][1:])
         return False
 
-    def par_hoist(self, n):
+    def par_flagged(self, n, op, l, r):
+        """答えに印(値の語と印の対)を頼まれた式(今は根の答え)で、項の印は要らない時: 項だけを並列に評価し、答えの印は最後の演算が作る。出せたら True"""
+        if PAR[0] is None or getattr(self.prog, "target", "bare") != "linux" or getattr(self.prog, "uint_on", False): return False
+        if self.nested_calls(n) and self.par_hoist(n, True): return True
+        ch = self.par_chain(n)
+        if ch is not None: self.par_emit_chain(*ch, True); return True
+        if self.simple(r): return False
+        pc_ = self.par_pair(op, l, r)
+        if pc_ is None: return self.par_hoist(n, True)
+        t = self.tmp(); self.par_emit(pc_, l, r, t)
+        self.emit("mov x10, x0"); self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
+        self.bin_tail(op, l, r); return True
+
+    def par_hoist(self, n, flag=False):
         """式の木のどこにあっても(足す・引く・かける・割る・負・括りの中。`|` `&` は右を要るときにだけ評価するので入らない)、
         互いに独立な純粋な整数関数の呼び出しが 2 つ以上あれば、全部を先に並列で評価して名前(スロット)に置き、式はその名前で評価する。
         呼び出しの答えは `__` にならない物だけ(式の評価の途中の `__` を見ない)。出せたら True。"""
@@ -1864,6 +1877,7 @@ class FnGen:
         pl = self.hoist_plan([n])
         if pl is None: return False
         names, vals = self.hoist_exec(pl[0]); rebuilt = pl[1][0]
+        if flag: self._freq = True                              # 答えの印を頼まれた式: 組み直した式へそのまま頼む
         self.gen(rebuilt)
         for nm in names: del self.slot[nm]; del self.kinds[nm]
         for _ in vals: self.free()
@@ -1913,15 +1927,19 @@ class FnGen:
         self.lines.append("%s:" % Ld)
         return vals
 
-    def par_emit_chain(self, leaves, subs, ops):
-        """k 個の葉: 最後を除く全部を仕事に出し、最後を自分で計算し、順に待つ。畳み込みは元のとおり左から、元の演算(溢れの罠・`__`)で。"""
+    def par_emit_chain(self, leaves, subs, ops, flag=False):
+        """k 個の葉: 最後を除く全部を仕事に出し、最後を自分で計算し、順に待つ。畳み込みは元のとおり左から、元の演算(溢れの罠・`__`)で。
+        flag なら答えの印を頼まれている: 印を作るのは最後の演算だけ(途中の答えは印無しで次の演算へ渡す)"""
         k = len(leaves); em = self.emit; off = self.off
         vals = self.par_run_leaves(leaves)
         em("ldr x9, [x29, #%d]" % off(vals[0]))
         for j in range(1, k):
             if j > 1: em("mov x9, x0")
             em("ldr x10, [x29, #%d]" % off(vals[j]))
+            mid = flag and j < k - 1
+            if mid: self._fstk.append({"want": False, "aware": False})
             self.bin_tail(ops[j - 1], (leaves[0][0] if j == 1 else subs[j - 2]), leaves[j][0])
+            if mid: self._fstk.pop()
         for _ in vals: self.free()
 
     def gen_bin_tail(self, op, l, r):
@@ -2243,6 +2261,7 @@ class FnGen:
             raise AsmError("演算子 `%s` はまだ出せません" % op)
         aw = self.faware()
         lf, rf = self.uflag(l), self.uflag(r)
+        if aw and not (lf or rf) and self.par_flagged(n, op, l, r): return
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
             self.ureq(l); self.gen(l)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
@@ -4791,6 +4810,23 @@ class FnGen:
             for nm in hoisted[0]: del self.slot[nm]; del self.kinds[nm]
             for _ in hoisted[1]: self.free()
 
+    def dyn_store(self, nm):
+        """定義 nm の値 x0 をセルに置く。後から読む所が印を見る定義なら、評価した印も立てる"""
+        lb = dyn_label(nm)
+        self.emit("adrp x9, %s" % lb, "定義 %s の値を置く" % nm); self.emit("add x9, x9, :lo12:%s" % lb); self.emit("str x0, [x9]")
+        if nm in self.prog.__dict__.get("lazy_dyn", ()):
+            self.emit("adrp x9, %s_f" % lb); self.emit("add x9, x9, :lo12:%s_f" % lb); self.emit("mov x10, #1"); self.emit("str x10, [x9]" if PAR[0] is None else "stlr x10, [x9]", "評価した印")
+
+    def dyn_rows(self, grp):
+        """定義を源の順に 1 行ずつ走らせる。打ち切られうる定義は、行の打ち切りで戻る所を預けてから走らせる(打ち切られたら覚えない。V10)"""
+        for d in grp:
+            if d[1] in self.prog.__dict__.get("lazy_dyn", ()):
+                cl_ = self.prog.label() if d[1] in self.prog.cut_dyn else None
+                if cl_: self.row_arm(cl_)
+                self.gen(("id", d[1]))                       # 前の行で読んで評価済みなら、そのまま(処理系も評価し直さない)
+                if cl_: self.row_disarm(); self.lines.append("%s:" % cl_)
+            else: self.gen(d[2]); self.dyn_store(d[1])
+
     def gen_dyn_init(self, dynn):
         """起動のとき、値が計算で決まる定義(`a : fib 30`)を源の順に評価して、セルに置く。続く定義が互いの名前を使わないかぎり(同じ組)、
         組の中の独立な純粋な呼び出しは、先に全部並列で評価する(--par)。"""
@@ -4812,21 +4848,19 @@ class FnGen:
                 if u & names: break
                 grp.append(dynn[j]); names.add(dynn[j][1]); j += 1
             i = j
-            exprs = [d[2] for d in grp]; vals = []; pre = None
-            hn = []
-            if PAR[0] is not None and getattr(self.prog, "target", "bare") == "linux":
-                pl = self.hoist_plan(exprs)
-                if pl is not None:
-                    hn, vals = self.hoist_exec(pl[0]); exprs = pl[1]
-            for d, x in zip(grp, exprs):
-                if d[1] in self.prog.__dict__.get("lazy_dyn", ()):
-                    self.gen(("id", d[1]))                   # 前の行で読んで評価済みなら、そのまま(処理系も評価し直さない)
-                    continue
-                self.gen(x)
-                lb = dyn_label(d[1])
-                self.emit("adrp x9, %s" % lb, "定義 %s の値を置く" % d[1]); self.emit("add x9, x9, :lo12:%s" % lb); self.emit("str x0, [x9]")
+            pl = self.hoist_plan([d[2] for d in grp]) if PAR[0] is not None and getattr(self.prog, "target", "bare") == "linux" else None
+            if pl is None: self.dyn_rows(grp); continue
+            # まとめて並列で評価する間に打ち切られたら、知らせを出さずに戻り、1 行ずつ計算し直す(打ち切りと知らせは行ごと。V10・V11)
+            quiet = bool(self.prog.deep_check) and any(d[1] in self.prog.cut_dyn for d in grp)
+            def told(v): self.emit("adrp x9, _sign_row"); self.emit("add x9, x9, :lo12:_sign_row"); self.emit("mov x10, #%d" % v); self.emit("str x10, [x9, #104]", "打ち切りの知らせを出すか")
+            if quiet: c_, e_ = self.prog.label(), self.prog.label(); told(0); self.row_arm(c_)
+            hn, vals = self.hoist_exec(pl[0])
+            for d, x in zip(grp, pl[1]): self.gen(x); self.dyn_store(d[1])
             for nm in hn: del self.slot[nm]; del self.kinds[nm]
             for _ in vals: self.free()
+            if quiet:
+                self.row_disarm(); told(1); self.emit("b %s" % e_)
+                self.lines.append("%s:" % c_); told(1); self.dyn_rows(grp); self.lines.append("%s:" % e_)
 
     def build_hoist(self, infos):
         """並びの要素(`(f a) (g b) (h c)`、`(f a) + 1` など。展開でない要素)のうち、独立な純粋な整数関数の呼び出しが 2 つ以上あれば、先に全部を並列で評価してスロットに置き、
@@ -12036,6 +12070,23 @@ class Program:
             rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
         if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
 
+    def find_cut_dyn(self):
+        """走らせると行の打ち切り(V10。深さ・計算の量・段の数の見積もりの外れ)になりうる、値が計算で決まる定義の名前"""
+        cutf = self.deep_check | self.work_check | set(getattr(self, "count_est", None) or ()); out = set()
+        for nm in self.dyn if cutf else ():
+            seen, work = set(), [self.dyn[nm]]
+            while work:
+                x = work.pop()
+                if isinstance(x, list): work.extend(x)
+                elif isinstance(x, tuple) and x[:1] == ("id",) and len(x) == 2:
+                    if x[1] in cutf: out.add(nm); break
+                    if x[1] in seen: continue
+                    seen.add(x[1])
+                    if x[1] in self.fns: work.append(self.bodies.get(x[1]))
+                    elif x[1] in self.dyn: work.append(self.dyn[x[1]])
+                elif isinstance(x, tuple): work.extend(y for y in x if isinstance(y, (tuple, list)))
+        return out
+
     def find_lazy_dyn(self):
         """源でそれより前の最上位の行が(関数を通しても)読む、値が計算で決まる定義の名前(V9: 処理系は初めて読んだ時に評価して覚える)。
         右辺が Int で、右辺が(関数を通しても)自分を読まない物だけ"""
@@ -12181,7 +12232,7 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
-        self.lazy_dyn = self.find_lazy_dyn()
+        self.cut_dyn = self.find_cut_dyn(); self.lazy_dyn = self.find_lazy_dyn() | self.cut_dyn
         for n in self.nodes:                             # 関数の置き場に作る器(繰り返し・分け・持ち上げ)を返す関数は出せない(返ると置き場が消える)
             if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[2][0] == "lam":
                 env_ = dict(zip(self.fns[n[1]], self.pkind.get(n[1], [])))
@@ -12296,10 +12347,7 @@ class Program:
                 imr_ = rq and self.dom(e) == "I"             # 段階 2: 根の答えの Int の最小値(印 1)は値
                 if imr_: self.root_imin = True
                 g.gen(e)
-                if cut_:
-                    g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
-                    if i == len(exprs) - 1: g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)")
-                    g.lines.append("%s:" % el_)
+                if cut_: g.row_disarm()
                 if i == len(exprs) - 1 and tk == "I" and (self.dom(e) == "U" or (self.uint_on and self._dom(e, None) == "R")) and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
                 elif rq:
@@ -12309,6 +12357,10 @@ class Program:
                     if imr_: g.emit("mov x2, #0x56", "根の答えは Int の最小値(値。x0 は niche と同じビット列。--target=bare の試験の約束)")
                     else: g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)")
                     g.lines.append("%s:" % sk_)
+                if cut_:
+                    if i == len(exprs) - 1: g.emit("b %s" % el_); g.lines.append("%s:" % cl_); g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)"); g.emit("mov x2, #0")
+                    else: g.lines.append("%s:" % cl_)
+                    g.lines.append("%s:" % el_)
                 continue
             top = tk
             if tk in ("L", "G") and mb is not None:
@@ -12350,6 +12402,10 @@ class Program:
         if not exprs: g.emit("mov x0, #0", "トップレベルに式が無い")
         out += ["// TOPKIND: %s" % top]                     # dt が答えの種類を知る印(器の答えで x1 = 0 なら `__`)
         out += g.finish("_.main", export=True) + [""]
+        evd_ = set()
+        while evd_ != self.__dict__.get("dyn_evals", set()):   # 定義の右辺を評価する関数(右辺がまた別の定義を読むこともある)
+            for nm in sorted(self.dyn_evals - evd_):
+                evd_.add(nm); g = FnGen(self, "_.main", []); g.reserve_shared(self.dyn[nm]); g.gen(self.dyn[nm]); g.dyn_store(nm); out += g.finish(dyn_label(nm) + "_e") + [""]
         cells = sorted(self.addr_cells)
         close = [(a, b) for a, b in zip(cells, cells[1:]) if b - a < self.addr_cells[a][1]]       # 幅(既定は語幅 8 byte)より近い番地の組は重なる
         if close:
@@ -12363,19 +12419,18 @@ class Program:
                     "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
             if self.target == "linux":
                 m_ = len(_CUT_MSG)
-                out += ["\tadrp x11, _sign_cut_told", "\tadd x11, x11, :lo12:_sign_cut_told", "\tldrb w12, [x11]", "\tcbnz w12, 1f", "\tmov w12, #1", "\tstrb w12, [x11]",
-                        "\tmov x0, #2", "\tadrp x1, _sign_cut_msg", "\tadd x1, x1, :lo12:_sign_cut_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
-                        "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "1:"]
+                out += ["\tmov x0, #2  // 知らせは行ごとに 1 回(V11)", "\tadrp x1, _sign_cut_msg", "\tadd x1, x1, :lo12:_sign_cut_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
+                        "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]"]
             out += ["_sign_rowjump:  // x9 = _sign_rowjb、x10 = 行の打ち切りの所(_sign_deep からも来る)", "\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
                     "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
             if self.work_check:
                 m_ = ("information resource-work: the amount of work went over the limit (%d), so this line is !_ (value_spec V10, V11)\n" % WORK_LIMIT[0]).encode("ascii")
-                out += ["_sign_work_over:  // --work-limit: 計算の量の打ち切り。知らせを出して行の打ち切りへ。行の外(定義の右辺)なら罠", "\tmov x0, #2", "\tadrp x1, _sign_work_msg", "\tadd x1, x1, :lo12:_sign_work_msg", "\tmov x2, #%d" % len(m_), "\tmov x8, #64", "\tsvc #0",
+                out += ["_sign_work_over:  // --work-limit: 計算の量の打ち切り。知らせを出して行の打ち切りへ。行の外なら罠", "\tmov x0, #2", "\tadrp x1, _sign_work_msg", "\tadd x1, x1, :lo12:_sign_work_msg", "\tmov x2, #%d" % len(m_), "\tmov x8, #64", "\tsvc #0",
                         "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work", "\tb _sign_rowjump",
                         "\t.section .rodata", "_sign_work_msg:", "\t.byte " + ", ".join(str(b) for b in m_), "\t.section .data", "\t.balign 8", "_sign_work_left:", "\t.quad %d" % WORK_LIMIT[0], "\t.text", ""]
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
-            out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
+            out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "\t.text", ""]
         for lab_ in getattr(self, "one_cells", []):
             out += ["\t.section .bss", "\t.balign 8", "%s:" % lab_, "\t.skip 8", "\t.text", ""]
         for lab_, ws_ in getattr(self, "vconsts", []):
@@ -12405,7 +12460,7 @@ class Program:
         if target == "linux":
             pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
             # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
-            out += linux_start(pr_, pr_ and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False))      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
+            out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False))      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
             out += ["\t.section .rodata"]
             for (is_str, vals), label in sorted(self.rodata.items(), key=lambda kv: kv[0][0] is not True):   # 文字列(バイト)を先に、そのあと 8 バイト境界のリストと記述子の表
@@ -13145,20 +13200,23 @@ def generate(nodes, target="bare", *a, **k):
             import sign_asmpar
             spec_ = "\n_sign_spec_rollback:" in text
             code += ["_sign_deep:", "\tmov x11, #0", *sign_asmpar.cut_begin(PAR[0], spec_), "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
-                     *sign_asmpar.cut_end(PAR[0], spec_), "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbnz x10, _sign_rowjump", "\tb .Ltrap_work  // 行の外(定義の右辺)",
-                     "\t.section .data", "\t.balign 8", "_sign_row:  // cut_begin が見る印(+104 が 0 でなければ知らせを出す)", "\t.skip 104", "\t.quad 1", "\t.text"]
-        else: code += ["_sign_deep:  // 入口で限界を越えた: 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)",
-                 "\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
+                     *sign_asmpar.cut_end(PAR[0], spec_), "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbnz x10, _sign_rowjump", "\tb .Ltrap_work  // 行の外(よそから呼ばれた関数)"]
+        else:
+            code += ["_sign_deep:  // 入口で限界を越えた"]
+            if "\n_sign_rowjump:" in text:
+                code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ldeep_out",
+                         "\tmov x0, #2  // 行の中: 知らせを出し、走っている行まで抜けて、その行の答えを `!_` にする(V10・V11。知らせは行ごと)", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                         "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tb _sign_rowjump", ".Ldeep_out:  // 行の外(よそから呼ばれた関数): 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)"]
+            code += ["\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
                  "\tmov w10, #1", "\tstrb w10, [x9]", "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg",
                  "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
                  ".Ldeep_done:", "\tldp x29, x30, [sp], #16"]
-        if PAR[0] is None and "\n_sign_rowjump:" in text:
-            code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]",
-                     "\tcbnz x10, _sign_rowjump  // 行の中: 走っている行まで抜けて、その行の答えを `!_` にする(V10)"]
         code += [*(["\tmovz x0, #0x8000, lsl #48  // !_(行の外: この呼びの答え)", "\tret", ""] if PAR[0] is None else []),
                  "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_deep_told:", "\t.skip 8", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
+    if PAR[0] is not None and (deep or re.search(r"\b_sign_row\b", text)):      # まとめて並列に評価する定義の前後(gen_dyn_init)も書く
+        code += ["\t.section .data", "\t.balign 8", "_sign_row:  // cut_begin が見る印(+104 が 0 でなければ知らせを出す)", "\t.skip 104", "\t.quad 1", "\t.text", ""]
     text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_segv_init\n", 1)
     return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
 

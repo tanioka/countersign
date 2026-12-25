@@ -67,7 +67,7 @@ class Kernel:
         nxt["ev"].set()
         if state == "dead": return
         me["ev"].wait(); me["ev"].clear()
-        if self.stopped: raise SystemExit
+        if self.stopped: raise SystemExit("疑似カーネル: ほかのスレッドが全部を終えた(試験がこの例外を受けないなら、ここで失敗にする)")      # 引数の無い SystemExit は終わりの値が 0 で、試験が途中で終わっても成功に見える
         me["state"] = "run"
 
     def clone_thread(self, cpu):
