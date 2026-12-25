@@ -1,16 +1,19 @@
 """並びの中の呼びの当て方(どの項がどの口に入るか。value_spec V2・V3、R27・R64・R76・R83・R122・R125・R143)。コンパイラ(--strict)の値を、処理系の値と比べる。
 - 例: 仕様から手で出した答えと、解釈器・コンパイラの答え
 - 表: 関数の形 × 実引数の種類(数・メモリ・字面の `!_`・実行時の `!_`・器・長さの見えない器・関数・部分適用・関数の余る並び …) × 置く場所
+- 論理: `|`・`;`・`&` の左に実行時に `!_` になる呼び、右に関数か値を置いた並び。頭の関数と後ろの項を変える
+- 混ざる: 答えが数か器か `!_` かが走らせる時に決まる関数を、当て方の決まる所へ置く
 - 乱数: 並び・積・比べ・論理・添字・既定値を混ぜた式
 違う値は 1 件も許さない。断り・罠は数えて、上限を超えたら失敗にする(出せていた形が出せなくなったら気づく)。
-表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)あるので、種を決めて抜き出す。
-使い方: python3 test_slots.py [例|表|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、表の全部は `表 全部`"""
+表は 4,095 件(実引数 1 つ)・86,000 件(2 つ)、論理は 40,572 件、混ざるは 5,587 件あるので、種を決めて抜き出す。
+使い方: python3 test_slots.py [例|表|論理|混ざる|乱数] …   乱数は `乱数 件数 種 [fn]`(fn: 関数の項も混ぜる)、全部は `表 全部`・`論理 全部`・`混ざる 全部`"""
 import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 import emu_cpu, sign_asm as A, sign_interp as S
 M = "0x10000 # 6\n"; a, no = "(@0x10000)", "((@0x10000) > 9)"      # a は 6、no は実行時の `!_`
 TW = "tw : x ? x (x + 1)\n"; V1 = "f : x ? x * 10\n"; V2 = "f : a b ? a * 10 + b\n"; BA = "f : [a] [b] ? a\n"; BB = "f : [a] [b] ? b\n"; INC = "inc : x ? x + 1\n"; SB = "sb : a b ? a - b\n"
+FV = "fv : x ? x > 10 & x\n"; HD = "hd : [a ~r] ? a\n"; TL = "tl : [a ~r] ? r\n"; KP = "kp : [~r] ? r\n"; AD = "add : a b ? a + b\n"; QR = "q : x [~r] ? x\n"
 def F(ps, body, n="f"): return n + " :\n" + "".join("\t\t%s\n" % p for p in ps) + "\t? " + body + "\n\n"
 CASES = [      # (源, 答え)
     # 値の並びの中の並びは 1 本に積む(V2)
@@ -58,6 +61,18 @@ CASES = [      # (源, 答え)
     (M + INC + TW + F(["x", "p : 3"], "x * 10 + p") + "inc (f (tw " + a + "))", "68"), (M + INC + TW + F(["x", "p : 3"], "x * 10 + p") + "inc (f (tw " + a + ")) 5", "[68, 5]"), (M + TW + F(["x", "p : 3"], "x * 10 + p") + "(f (tw " + a + ")) 5", "[67, 5]"),
     (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20 30\ninc (f (tl vs))", "231"), (INC + F(["x", "p : 3"], "x * 10 + p") + "tl : [a ~r] ? r\nvs : 10 20\ninc (f (tl vs))", "__"),
     (M + F(["x", "p : 3"], "x * 10 + p") + "u : x ? f 9 (x " + a + ")\n(u 7) + 1", "1"),
+    # 最後の括りの口に来た項が全部 `!_` なら、呼び全体が `!_`(R64)。論理の演算子の左なら、右の関数が後ろの項を取る(V7。`((3 < 2) | inc) 5` は 6)
+    (INC + FV + HD + "((hd (fv 5) (fv 6)) | inc) 3", "4"), (INC + FV + HD + "((hd (fv 5) (fv 6)) ; inc) 3", "4"), (INC + FV + HD + "((hd (fv 5) (fv 6)) & inc) 3", "3"), (INC + FV + HD + "((hd (fv 5) (fv 6) (fv 7)) | inc) 3", "4"),
+    (INC + FV + HD + "((hd (fv 5) (fv 16)) | inc) 3", "[16, 3]"), (INC + FV + HD + "((hd (fv 5) (fv 6)) inc) 3", "4"), (INC + FV + HD + "((hd (hd (fv 5) (fv 6)) (fv 7)) | inc) 3", "4"), (FV + HD + "g : [a] b ? (a | 50) + b\ng (hd (fv 5) (fv 6)) 3", "53"),
+    (FV + "vd : a [b c] ? a * 100 + b * 10 + c\nadd : a b ? a + b\n((vd 1 (fv 5) (fv 6)) | add) 3 4", "7"), (INC + FV + HD + "u : z ? ((hd (fv z) (fv (z + 1))) | inc) 3\n(u 5) (u 10) (u 20)", "[4, 11, 3, 20, 3]"),
+    # 合成で渡った器(前の関数の答え)は R143 の外で、要素が次の関数の口へ入る。長さの決まった器の余りは、答えの後ろに積む
+    (KP + AD + "kp add 3 4", "7"), (KP + AD + "kp 1 add 3 4", "[4, 4]"), (KP + AD + FV + "kp ((fv 5) | add) 3 4", "7"), (TW + AD + "tw add 3", "7"), (TW + INC + "inc (tw 3)", "[4, 4]"),
+    (TW + AD + QR + "add (q (tw 3)) 5", "8"), (FV + KP + "((fv 5 6) & (kp 3 4)) (3 4)", "[3, 4, 3, 4]"),
+    # 値の口に来た項が `!_` なら、口の開いた関数が残って後ろの項を取る(残りを受ける括りの口の前でも)。空になりうる器も、空なら消える・算術では単位
+    (INC + FV + QR + "q 1 (inc (fv 5)) 9", "2"), (TW + FV + QR + "q 1 (tw (fv 5)) 9", "[1, 2]"), (INC + FV + TL + "((tl (1 (fv 5))) inc) 3", "4"), (FV + TL + "(tl (1 (fv 5))) + 1", "1"), (FV + TL + "(tl (1 2)) + 1", "__"),
+    # 器の要素の `!_` は席を取らない(実引数の `!_` は括りの口の席を取る)。器で口が埋まれば、後ろの関数は余って消える
+    (FV + QR + "q (7 (fv 5))", "__"), (FV + QR + "q 7 (fv 5)", "7"), (INC + AD + TL + "add (7 (tl (1 2))) inc", "9"), (INC + AD + TL + "add 7 inc 2", "10"),
+    (TW + INC + QR + "inc q (tw 3)", "4"), (TW + INC + QR + "q (inc (tw 3))", "4"), (TW + INC + QR + FV + "inc ((fv 5) | q) (tw 3)", "4"),
     (M + "u : x ? (x 9) == (3 < 2)\n(u " + a + ") + 1", "1"), (M + "w : x ? x (x > 9)\nu : x ? (x > 9) - (w x)\nu " + a, "6"), ("w : (3 < 2) ' 0\n(w ' 0) + 1", "1"), ("w : 5 ' 2\nw ' 0", "__"),
 ]
 REFUSE = {"2.0"}      # 出せないなら断ってよい例の答え
@@ -124,6 +139,30 @@ def table(n, k, seed):
     out = [prog(sh, ar, p) for sh in SH for ar in itertools.product(AV + AF, repeat=n) for p in POS]
     return random.Random(seed).sample(out, k) if k and k < len(out) else out
 
+# ---- 論理の演算子の表
+LD = {"inc": INC, "add": AD, "f": "f : x ? x > 10 & x\n", "g": "g : [x] ? x\n", "h": "h : [x ~r] ? x\n", "k": "k : [~r] ? r\n", "p": "p : x [y] ? x + y\n", "q": QR, "t": "t : [a b] ? a + b\n", "u": "u : x [a b] ? x + a + b\n",
+      "w": "w : 1 2 3\n", "pr": "pr : x ? x (x + 1)\n", "ba": "ba : [x] ? x > 10 & x\n", "bs": "bs : [~r] ? (r ' 0) > 10 & (r ' 0)\n", "bp": "bp : x [y] ? x > 10 & y\n"}
+LL = ["f 5", "ba 5", "bs 5", "bs 5 6", "bp 5 6", "ba w", "bs w", "f 5 6", "ba 5 6", "bp 5", "f (f 5)", "add (f 5) (f 6)", "g (f 5)", "k (f 5)", "h (f 5)", "h (f 5) (f 6)", "k (f 5) (f 6)", "q (f 5) (f 6)", "t (f 5) (f 6)", "p 1 (f 5)",
+      "u 1 (f 5) (f 6)", "h ((f 5) (f 6))", "h (h (f 5) (f 6)) (f 7)"]
+LR = ["inc", "(inc)", "(add 1)", "add", "g", "k", "h", "p", "q", "t", "u", "(p 1)", "(u 1)", "[inc]", "(inc 3)", "inc 3", "(g 3)", "(k 3 4)", "(t 3 4)", "(p 1 3)", "(u 1 3 4)"]
+LT = ["", " 3", " 3 4", " (3 4)", " (pr 3)", " (f 5) 3", " w"]
+def logic(k, seed):
+    out = ["%s((%s) %s %s)%s" % z for z in itertools.product(["", "inc ", "k ", "add 1 "], LL, "|;&", LR, LT)]
+    if k and k < len(out): out = random.Random(seed).sample(out, k)
+    return [("論理 " + s, "".join(d for n, d in LD.items() if re.search(r"\b%s\b" % n, s)) + s) for s in out]
+
+# ---- 答えが数か器か `!_` かが走らせる時に決まる関数
+XD = {"inc": INC, "add": AD, "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "k": "k : [~r] ? r\n", "q": QR, "t": "t : [a b] ? a * 10 + b\n", "u": "u : x [a b] ? x * 100 + a * 10 + b\n", "g": "g : [a] y ? (a | 50) + y\n",
+      "mx": "mx : n ?\n\tn > 5 : n (n + 1)\n\tn\n\n", "my": "my : n ?\n\tn > 5 : n (n + 1)\n\tn > 2 : n\n\tn < 0 : 9\n\n", "mz": "mz : n ? (n > 5 & n (n + 1)) | n\n", "tl": TL, "hd": HD, "pr": "pr : x ? x (x + 1)\n", "f": "f : x ? x > 10 & x\n", "w3": "w3 : x ? x (x + 1) (x + 2)\n"}
+XM = ["mx 3", "mx 7", "my 1", "my 3", "my 7", "mz 3", "mz 7", "tl (1 2)", "tl (1 2 3)", "tl (1 (f 5) 3)", "tl (1 (f 5))", "tl (f 5)", "hd [(1 2) , 3]", "hd (3 4)", "k (f 5) 3", "k (f 5) (f 6)", "k 3 4", "pr 3", "w3 3", "k (f 15) (f 6) 4", "pr (f 5)", "pr (f 15)"]
+XH = ["", "inc ", "add 1 ", "add ", "h3 ", "h3 1 ", "k ", "q ", "q 1 ", "t ", "u 1 ", "u ", "g "]
+XP = ["H(M)", "H(M) 9", "1 (H(M)) 2", "(H(M)) | 77", "((H(M)) | inc) 3", "((H(M)) ; inc) 3", "((H(M)) inc) 3", "||H(M)||", "(H(M)) + 1", "H(M) (M)", "inc (H(M)) 5", "g (H(M)) 5", "H((M) | inc) 3", "H(M) inc", "H(M) add 4", "H(7 (M))", "H(7 (M)) 9", "H(7 (M)) inc", "1 (H(7 (M))) inc 4"]
+XC = ["M inc 3", "M inc 7", "M add 3", "M add 7", "M add 7 9", "M k 7", "M q 7", "M t 7", "M h3 7", "M g 7", "1 (M add 7) 2", "(M add 7) | 77", "((M add 3) | inc) 3", "((f 5) | M) add 7", "M ((f 5) | add) 7", "M inc add 7", "M inc k 7"]
+def mixed(k, seed):
+    out = [p.replace("H", h).replace("M", m) for h, m, p in itertools.product(XH, XM, XP)] + [c.replace("M", m) for m, c in itertools.product(["mx", "my", "mz", "pr", "w3", "k", "tl", "hd", "inc"], XC)]
+    if k and k < len(out): out = random.Random(seed).sample(out, k)
+    return [("混ざる " + s, "".join(d for n, d in XD.items() if re.search(r"\b%s\b" % n, s)) + s) for s in out]
+
 # ---- 乱数
 RD = {"g": "g : x ? x + 1\n", "d": "d : x ? x * 2\n", "add": "add : a b ? a + b\n", "sub": "sub : a b ? a - b\n", "h3": "h3 : a b c ? a * 100 + b * 10 + c\n", "lt": "lt : a b ? a < b\n",
       "f1": F(["x", "p : 3"], "x * 10 + p", "f1"), "f2": F(["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q", "f2"), "fv": F(["x", "p : (x > 5)"], "x + p", "fv"), "fo": F(["x", "p : x + 1"], "x * p", "fo"),
@@ -173,13 +212,17 @@ def rand(n, seed, fn=False):
 def main(argv):
     if argv[:1] == ["乱数"] and len(argv) > 1: return both(rand(int(argv[1]), int(argv[2]) if len(argv) > 2 else 1, "fn" in argv), 10 ** 9, "乱数")
     if argv == ["表", "全部"]: return both(table(1, 0, 0), 10 ** 9, "表(実引数 1 つ、全部)")
-    what = argv or ["例", "表", "乱数"]; bad = 0
+    if argv == ["論理", "全部"]: return both(logic(0, 0), 10 ** 9, "論理(全部)")
+    if argv == ["混ざる", "全部"]: return both(mixed(0, 0), 10 ** 9, "混ざる(全部)")
+    what = argv or ["例", "表", "論理", "混ざる", "乱数"]; bad = 0
     if "例" in what:
         for i, (src, want) in enumerate(CASES + MAY):
             w, g = interp(src + "\n"), comp(src + "\n"); ok = norm(w) == norm(want) and (norm(g) == norm(want) or (want in REFUSE or i >= len(CASES)) and g.startswith("断り"))
             if not ok: bad += 1; print("NG   答え %s / 処理系 %s / コンパイラ %s\n%s" % (want, w, g, src))
         print("例: %d 件" % len(CASES + MAY))
     if "表" in what: bad += both(table(1, 2000, 1), 105, "表(実引数 1 つ)") + both(table(2, 1000, 1), 120, "表(実引数 2 つ)")
+    if "論理" in what: bad += both(logic(1500, 1), 45, "論理")
+    if "混ざる" in what: bad += both(mixed(600, 1), 150, "混ざる")
     if "乱数" in what: bad += both(rand(500, 2), 70, "乱数") + both(rand(500, 8, True), 70, "乱数(関数の項も)")
     return bad
 if __name__ == "__main__":
