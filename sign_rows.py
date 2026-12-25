@@ -13,7 +13,7 @@
 読み直すのは、後の段の読みでは違う値になりうる並びだけ(Solve.worth)。どの呼びも口の数だけの数を受ける入れ子(`f (g x) (h y)`)は、
 どこかが `!_` なら機械語でも処理系でも `!_` なので触らない(Solve.exact)。読み切れない形(撒き・穴・関数を含む器・長さの分からない器を口へ配る形など)は後の段に任せ、
 違う値になりうるなら断る(Refuse)。"""
-import sys
+import collections, sys
 import sign_interp as S
 from sign_interp import kids
 
@@ -81,6 +81,12 @@ class Info:
             else: self.vals[d[1]] = d[2]
         def flt(x): return any(flt(y) for y in x) if isinstance(x, (tuple, list)) else type(x) is float
         self.flt = flt(list(nodes))                             # Float の字面がどこかにあるか
+        def dv(y):
+            if isinstance(y, list): return any(dv(z) for z in y)
+            if not isinstance(y, tuple) or not y: return False
+            if y[0] == "lit": return len(y) > 2 and y[2] == "Address" and isinstance(y[1], int) and 0x9000000 <= y[1] < 0xA000000
+            return any(dv(z) for z in kids(y) if isinstance(z, (tuple, list)))
+        self.dev = dv(list(nodes)); self.louds = {}             # 装置の番地の字面がどこかにあるか。関数 → 書き込み・装置の読みを含むか
         self.fnarg = {}                                         # 関数 → 関数が渡されうる仮引数の番号
         self.busy = set()
         self.find_fn_args(nodes)
@@ -440,14 +446,48 @@ class Info:
             return min(self.level(y, loc) for y in x[1])
         return 2
 
+    def noisy(self, x):
+        """書き込み・装置の読みを含む式か(そういう関数の呼びも)。いつも `!_` でも、項を落とすと、外への働きまで消える"""
+        def walk(y, out):
+            if isinstance(y, list): return any(walk(z, out) for z in y)
+            if not isinstance(y, tuple) or not y: return False
+            if y[0] == "bin" and len(y) == 4 and y[1] == "#" or y[0] == "input" and self.dev: return True
+            if y[0] == "id" and len(y) == 2 and y[1] in self.fns: out.add(y[1])
+            return any(walk(z, out) for z in kids(y) if isinstance(z, (tuple, list)))
+        def loud(f):
+            if f not in self.louds:
+                done, todo, hit = {f}, [f], False
+                while todo and not hit:
+                    new = set(); g = todo.pop(); hit = self.louds.get(g) or walk(self.fns[g][1], new); todo += new - done; done |= new
+                self.louds[f] = bool(hit)
+            return self.louds[f]
+        fs = set(); return walk(x, fs) or any(loud(f) for f in fs)
+
+    def acts(self, x, loc):
+        """どの枝を通っても必ず走る、書き込み・装置の読みの数。(式か関数の名前) → 回数。走るかどうかが値で決まる呼び(`wr (x > 5)`)は数えない"""
+        if isinstance(x, list): return sum((self.acts(y, loc) for y in x), collections.Counter())
+        if not isinstance(x, tuple) or not x: return collections.Counter()
+        if x[0] == "cases" and isinstance(x[1], list):
+            n = collections.Counter()
+            for c, v in reversed(x[1]): n = self.acts(v, loc) & n if c is not None else self.acts(v, loc); n += self.acts(c, loc) if c is not None else collections.Counter()
+            return n
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("|", "&"): return self.acts(x[2], loc)
+        n = sum((self.acts(y, loc) for y in kids(x) if isinstance(y, (tuple, list))), collections.Counter())
+        if x[0] == "bin" and len(x) == 4 and x[1] == "#" or x[0] == "input" and self.dev: n[repr(x)] += 1
+        if x[0] == "seq" and isinstance(x[1], list) and x[1]:
+            h = unb(x[1][0])
+            if h[0] == "id" and h[1] in self.fns and h[1] not in loc and self.noisy(h) and not any(self.level(a, loc) == 2 for a in x[1][1:]): n[h[1]] += 1
+        return n
+
     def void(self, x, loc):
-        """いつも `!_` と分かる式か(字面だけの式と、そういう定義の名前)"""
+        """いつも `!_` と分かり、落としてもよい式か(字面だけの式と、そういう定義の名前)"""
         x = unb(x)
         if x == ("id", "__"): return True
         if x[0] == "id" and x[1] in self.vals and x[1] not in loc and x[1] not in self.busy:
             self.busy.add(x[1])
             try: return self.void(self.vals[x[1]], {})
             finally: self.busy.discard(x[1])
+        if x[0] in ("bin", "cmp") and self.noisy(x): return False
         if x[0] == "bin" and len(x) == 4:
             if x[1] == "&" and (self.void(x[2], loc) or self.void(x[3], loc)): return True
             if x[1] in ("|", "+", "-", "*") and self.void(x[2], loc) and self.void(x[3], loc): return True
@@ -470,7 +510,7 @@ class Info:
 class Rows:
     def __init__(self, nodes):
         self.nodes = nodes; self.info = Info(nodes); self.memo = {}; self.keep = []; self.defs = []; self.clones = {}; self.count = 0
-        self.cur = None; self.cuts = set(); self.dev = None; self.changed = False; self.dead = {}; self.inl = []; self.unsized = set(); self.done = []; self.rhs = None; self.spent = set()      # spent: 右辺を使う所で開いた値の定義
+        self.cur = None; self.cuts = set(); self.changed = False; self.dead = {}; self.inl = []; self.unsized = set(); self.done = []; self.rhs = None; self.spent = set()      # spent: 右辺を使う所で開いた値の定義
         fns = self.info.fns
         self.brk = {f for f, (ps, _) in fns.items() if any(q[0] == "destr" for q in ps)}
         self.dfl = {f for f, (ps, _) in fns.items() if any(optional(q) for q in ps)}
@@ -707,7 +747,7 @@ class Rows:
         try:
             sv = Solve(self, x, loc, inner, place); r = sv.result()
             if r is not None:
-                if sv.fmix and place is None: raise GiveUp
+                if sv.fmix and place is None or self.info.noisy(x) and self.info.acts(x, loc) - self.info.acts(r, loc): raise GiveUp      # 直した形から、書き込みが消えていないか
                 r = self.spill(r, loc)
                 if sv.mixed and not place: r = self.wrap(r, loc)
                 self.changed = True
@@ -790,14 +830,7 @@ class Rows:
         if not isinstance(x, tuple) or not x or x[0] == "lit": return True
         if x[0] == "bin" and len(x) > 1 and x[1] == "#": return False
         if x[0] == "input":
-            if self.dev is None:
-                def dv(y):
-                    if isinstance(y, list): return any(dv(z) for z in y)
-                    if not isinstance(y, tuple) or not y: return False
-                    if y[0] == "lit": return len(y) > 2 and y[2] == "Address" and isinstance(y[1], int) and 0x9000000 <= y[1] < 0xA000000
-                    return any(dv(z) for z in kids(y) if isinstance(z, (tuple, list)))
-                self.dev = dv(list(self.nodes))
-            if self.dev: return False
+            if self.info.dev: return False
         if x[0] == "id" and len(x) == 2:
             if x[1] == self.cur: return False
             if x[1] in self.info.fns and x[1] not in seen:
@@ -840,6 +873,10 @@ class Rows:
 
 
     def dying(self, x, loc=()):
+        """いつも `!_` になり、落としてもよい式か(書き込み・装置の読みのある物は、値が `!_` でも落とさない)"""
+        return not self.info.noisy(x) and self.dies(x, loc)
+
+    def dies(self, x, loc=()):
         """いつも `!_` になる式か(`!_` に置いた名前のためのほか、字面の外れた比べ・そういう定義の名前も)。分からなければ False"""
         x = unb(x); k = x[0]
         if x == ("id", "__"): return True
@@ -847,27 +884,27 @@ class Rows:
             v = self.info.vals.get(x[1])
             if v is None or x[1] in loc or x[1] in self.info.busy: return False
             self.info.busy.add(x[1])
-            try: return self.dying(v)
+            try: return self.dies(v)
             finally: self.info.busy.discard(x[1])
-        if k in ("neg", "abs", "input"): return self.dying(x[1], loc)
+        if k in ("neg", "abs", "input"): return self.dies(x[1], loc)
         if k == "cmp" or k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "&"):      # 演算の辺に残った関数は `!_`(R76)
             f = [self.info.fnform(y, {n: 0 for n in loc}) and not self.info.fills(y, loc) for y in (x[1] if k == "cmp" else x[2:])]
-            if any(f) and (k == "cmp" or x[1] == "&" or all(g or self.dying(y, loc) for g, y in zip(f, x[2:]))): return True
+            if any(f) and (k == "cmp" or x[1] == "&" or all(g or self.dies(y, loc) for g, y in zip(f, x[2:]))): return True
         if (k == "bin" and len(x) == 4 or k == "cmp") and self.info.void_op(x, loc if isinstance(loc, dict) else {}): return True
-        if k == "cmp": return any(self.dying(y, loc) for y in x[1]) or self.info.known(x) is True
+        if k == "cmp": return any(self.dies(y, loc) for y in x[1]) or self.info.known(x) is True
         if k == "bin" and len(x) == 4:
             if x[1] == ";" and all(unb(y)[0] == "lit" and self.info.level(y, {}) == 0 for y in x[2:]): return True      # 両方が値の `;` は `!_`
-            if x[1] in ("&", "'", "~"): return self.dying(x[2], loc) or x[1] != "'" and self.dying(x[3], loc)
+            if x[1] in ("&", "'", "~"): return self.dies(x[2], loc) or x[1] != "'" and self.dies(x[3], loc)
             if x[1] in ("/", "%") and self.info.known(x) is True: return True      # 字面の 0 で割る `1 / 0`: 値の時の当て方は起きない(#582)
-            return x[1] != "#" and self.dying(x[2], loc) and self.dying(x[3], loc)      # `|`・`;` と、`!_` が両側で単位の算術
-        if k == "cases": return all(c is not None and self.dying(c, loc) or self.dying(v, loc) for c, v in x[1])
-        if k == "prod": return all(self.dying(y, loc) for y in x[1])
+            return x[1] != "#" and self.dies(x[2], loc) and self.dies(x[3], loc)      # `|`・`;` と、`!_` が両側で単位の算術
+        if k == "cases": return all(c is not None and self.dies(c, loc) or self.dies(v, loc) for c, v in x[1])
+        if k == "prod": return all(self.dies(y, loc) for y in x[1])
         if k == "seq" and isinstance(x[1], list) and x[1]:
             h = unb(x[1][0])
             if h[0] == "id" and h[1] in self.info.fns and h[1] not in loc:
                 ps, as_ = self.info.fns[h[1]][0], x[1][1:]
                 if len(as_) != len(ps) or any(y[0] in ("post", "hole") for y in as_): return False
-                bad = {i for i, y in enumerate(as_) if self.dying(y, loc)}
+                bad = {i for i, y in enumerate(as_) if self.dies(y, loc)}
                 if bad and any(self.info.kind(y, loc if isinstance(loc, dict) else {}) != "s" for i, y in enumerate(as_) if i not in bad and ps[i][0] == "name" or i > min(bad) and i not in bad): return False      # 後ろの器は、空いた口へ前から入る(`bc (3 < 2) [1 2 3]`)
                 if any(optional(q) for q in ps): return len(as_) - len(bad) < sum(1 for q in ps if not optional(q))      # 値の口の `!_` は消えて、後ろの実引数が詰まる(`f1 (3 < 2) 1` は `f1 1`)
                 if any(ps[i][0] == "name" and not optional(ps[i]) or ps[i][0] == "destr" and ps[i][1] and (i == len(ps) - 1 or ps[i][2]) for i in bad): return True
@@ -875,7 +912,7 @@ class Rows:
                 key = (h[1], tuple(sorted(bad)))
                 if key not in self.dead: self.dead[key] = True; self.dead[key] = self.dying(blank(self.info.fns[h[1]][1], {n for i in bad for n in names_of(ps[i])}))
                 return self.dead[key]
-            return all(self.dying(y, loc) for y in x[1])
+            return all(self.dies(y, loc) for y in x[1])
         return False
 
 
