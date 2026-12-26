@@ -2506,7 +2506,7 @@ class FnGen:
             if self.prog.kind(r, self.kinds) == "C":            # 文字を書く: 字面・文字の定数・文字列の取り出し(文字コードで書く)
                 self.gen_char_value(rs)
             else:
-                uf = self.ureq(r)                          # `!_` になりうる UInt: 値の語と印の対で受ける(印 1 なら x0 が 2^63 でも値。value_representation.md §3.5)
+                uf = self.ureq(r) or (INTMIN[0] and self.ireq(r))      # `!_` になりうる UInt: 値の語と印の対で受ける(印 1 なら x0 が 2^63 でも値。value_representation.md §3.5)。--intmin: Int の最小値も(ビット列のまま書く)
                 self.gen(r)
             self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
             skip = self.prog.label()
@@ -11212,6 +11212,8 @@ class Program:
                 if x[0] == "cmp" and isinstance(x[1], list):
                     for y in x[1]: walk(y, "val")
                     return
+                if x[0] == "bin" and x[1] == "#":             # メモリへ書く値: ビット列のまま書き、読む側は Int の読みで最小値(2026-12-26)
+                    walk(x[2], "other"); walk(x[3], "val"); return
                 if x[0] in ("neg", "abs", "bnot") and len(x) == 2: return walk(x[1], "val")
                 if x[0] == "cases" and isinstance(x[1], list):
                     for row in x[1]:
@@ -13256,8 +13258,12 @@ class Program:
                 if imr_: self.root_imin = True
                 g.gen(e)
                 if cut_: g.row_disarm()
-                if i == len(exprs) - 1 and tk == "I" and (self.dom(e) == "U" or (self.uint_on and self._dom(e, None) == "R")) and not g.mu(e):
+                if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
+                elif i == len(exprs) - 1 and tk == "I" and self.uint_on and self._dom(e, None) == "R" and not g.mu(e):
+                    sk_ = self.label(); self.root_imin = True         # 型の決まらない読んだ語: Int の読みで、印のビット列は最小値(インタープリタと同じ。2026-12-26)
+                    g.emit("mov x2, #0", "根の答えの印"); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_)
+                    g.emit("mov x2, #0x56", "根の答えは Int の最小値(読んだ語の Int の読み)"); g.lines.append("%s:" % sk_)
                 elif rq:
                     sk_ = self.label()
                     if imr_: g.emit("mov x2, #0", "根の答えの印(下で 0x56 なら Int の最小値)")
