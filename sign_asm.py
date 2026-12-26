@@ -11270,6 +11270,8 @@ class Program:
             except AsmError: return True
             return self.maybe(n[1])
         def box_(y):                                    # 器(リスト・文字列・入れ子)か: 算術の答えは `!_`
+            z = self.strip(y)
+            if z[0] == "bin" and len(z) == 4 and z[1] in ("*", "/", "^") and box_(z[2]): return True      # 書いた並びの繰り返し・分け `(x 2) * n`(kind は、出し方の決まる物だけを器と言う)
             try:
                 cf_ = self.cur_fn
                 return self.kind(y, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) in WIDE
