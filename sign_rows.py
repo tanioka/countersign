@@ -1873,7 +1873,8 @@ class Solve:
         vs = list(self.atoms.values())
         if WIDE[0] or (self.tailfn or self.fnitem or self.weakitem) and not self.exact(self.x): return True
         if self.rows and self.nested or self.shown: return True      # 書いた並びを実引数に置いた呼び(要素が幾つもの口へ入る)。積の辺が 1 つだけ残った器も、要素を口へ配る
-        if (not self.place or self.r.cur not in self.info.fns and any(self.info.kind(a, self.loc) == "l" for a in self.x[1][1:])) and self.over(): return True             # 後の段が後ろの項を口へ入れるのは、返す所に組む並びだけ(gen_build)。`,` の辺・添字の左・演算の項では入れない
+        ks = {self.info.kind(a, self.loc) for a in self.x[1][1:]}
+        if (not self.place or self.r.cur not in self.info.fns and "l" in ks and "?" not in ks) and self.over(): return True             # 後の段が後ろの項を口へ入れるのは、返す所に組む並びだけ(gen_build)。`,` の辺・添字の左・演算の項では入れない
         if (self.opaque() or self.rows) and any(isinstance(v, Sy) and v.lev == 2 for v in vs): return True      # 長さの分からない器・並びの実引数と、消えうる実引数が混ざる
         if any(isinstance(v, list) and v and v[0].lst and unb(v[0].node)[0] == "bin" and unb(v[0].node)[1] in ("|", ";", "&") for v in vs): return True      # 論理の演算子の答えの器は、後の段が器と気づかずに 1 つの口へ入れることがある
         if any(v is S.UNIT for v in vs) and any(isinstance(v, list) and any(isinstance(e, Sy) and e.lst for e in v) for v in vs): return True      # いつも `!_` の実引数と、器(`f (3 < 2) vk`)
