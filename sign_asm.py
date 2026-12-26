@@ -1415,6 +1415,7 @@ class FnGen:
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
+        if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
             return True                                # --intmin: `!_` を返さない 1 語の Int の呼び(実引数の `!_` で呼び全体は `!_` になりうる)
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
@@ -1429,6 +1430,11 @@ class FnGen:
     def ireq(self, n):
         if self.imay(n): self._freq = True; return True
         self.__dict__.pop("_freq", None); return False
+    def imel(self, l):
+        """--intmin: 器 l の Int の要素は、印のビット列でも最小値(値)か(`!_` の要素を残す形がプログラムに無い時)"""
+        if not INTMIN[0] or self.prog.keep_units(): return False
+        try: return self.prog.kind(l, self.kinds) == "L" and self.prog.dom(("bin", "'", l, ("lit", 0)), self.name) == "I"
+        except AsmError: return False
     def imin_aw(self):
         e = self.fent(); return bool(e is not None and e["want"] and e["aware"])
     def ureq(self, n):
@@ -3605,7 +3611,9 @@ class FnGen:
             if not -len(it) <= k < len(it): self.niche("x0"); return
             e = it[k]
             while e[0] == "block": e = e[1]
-            if not (e[0] == "seq" and not self.is_call(e)): self.gen(it[k]); return          # 選んだのが入れ子の並びなら、器が要る(今までの経路が断る)
+            if not (e[0] == "seq" and not self.is_call(e)):
+                if self.imel(l) and self.faware(): self._freq = True      # --intmin: 選んだ要素へ印をそのまま頼む
+                self.gen(it[k]); return          # 選んだのが入れ子の並びなら、器が要る(今までの経路が断る)
         mi = self.maybe_items(l)
         if mi is not None and (k is not None or self.prog.kind(r, self.kinds) == "I"): self.gen_seq_pick(mi, k, r); return
         lk = self.prog.kind(l, self.kinds)
@@ -3667,8 +3675,13 @@ class FnGen:
             self.lines.append("%s:" % unit); self.emit("mov x0, #0", "Char の `__` は U+0000(niche)")
         else:
             self.emit("ldr x0, [x9, x11, lsl #3]")
+            iaw_ = self.imel(l) and self.faware()
+            if self.imel(l):                             # --intmin: 範囲の中の要素は `!_` でない(器は `!_` を持たない)。印のビット列は最小値(値)
+                if iaw_: self.emit("mov x17, #1", "印: 範囲の中の要素は値")
+                else: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_intmin", "要素の Int の最小値は、ここでは運べない(罠 7)"); self.prog.trap_used = True; self.prog.intmin_trap = True
             self.emit("b %s" % done)
             self.lines.append("%s:" % unit); self.niche("x0")
+            if iaw_: self.emit("mov x17, #0", "印: 範囲の外は `!_`")
         self.lines.append("%s:" % done)
 
     ext_ok = False         # 入れ子の要素 `m ' i` を、取り出し・長さの底として読んでいる(混ざる入れ子でも出せる使い方)
@@ -4858,7 +4871,8 @@ class FnGen:
         tot, cap = self.tmp(), self.tmp()
         cells = {i: (self.tmp(), self.tmp()) for i in calls if i != inpl}
         mcells = {i: self.tmp() for i in mscalar + force}
-        mfl = {i: self.tmp() for i in mscalar if self.uflag(infos[i][1])}       # `!_` になりうる UInt の要素の印(値の語と印の対の2語目)
+        imel_ = INTMIN[0] and not self.prog.keep_units()      # --intmin: 器は `!_` の要素を持たない(残す形が無い時)。要素の最小値(印 1)は値として残す
+        mfl = {i: self.tmp() for i in mscalar if self.uflag(infos[i][1]) or (imel_ and self.imay(infos[i][1]))}       # `!_` になりうる UInt の要素の印(値の語と印の対の2語目)
         def unit_skip(i, sk):
             self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は並びから消える") if i not in mfl else None
             if i in mfl:
@@ -4871,7 +4885,7 @@ class FnGen:
             if i in force:
                 self.gen(infos[i][1]); self.emit("str x0, [x29, #%d]" % self.off(mcells[i]), "書いた順に評価するため、先に 1 度だけ評価"); return
             sk = self.prog.label()
-            if i in mfl: self.ureq(infos[i][1])
+            if i in mfl: self.ureq(infos[i][1]) or (imel_ and self.ireq(infos[i][1]))
             self.gen(infos[i][1]); self.emit("str x0, [x29, #%d]" % self.off(mcells[i]), "`__` になりうる要素(1 度だけ評価)")
             if i in mfl: self.emit("str x17, [x29, #%d]" % self.off(mfl[i]), "その印")
             unit_skip(i, sk)
@@ -10933,9 +10947,9 @@ class Program:
         あわせて、答えが 1 語の最小値でも安全な関数(self._w1ret: どの呼びも安全な所にある)を求める。最大の不動点(初めは全部安全とし、
         外れた物を外していく。再帰の呼びは自分を見る)"""
         if getattr(self, "_w1safe", None) is not None: return self._w1safe
-        lams = {n[1]: n[2] for n in self.nodes if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam" and self.retk.get(n[1]) == "I"}
+        lams = {n[1]: n[2] for n in self.nodes if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam"}      # 口の安全は答えの種類に依らない(器を答える関数も見る)
         safe = {f: {i for i, pr in enumerate(lam[1]) if pr[0] == "name"} for f, lam in lams.items()}
-        rsafe = {f for f in lams if not getattr(self, "ret_maybe", {}).get(f, False)}      # 呼ぶ側が `!_` になりうると見る関数は、答えの印のビット列を `!_` と読む(印を返す側で扱う)
+        rsafe = {f for f in lams if self.retk.get(f) == "I" and not getattr(self, "ret_maybe", {}).get(f, False)}      # 呼ぶ側が `!_` になりうると見る関数は、答えの印のビット列を `!_` と読む(印を返す側で扱う)
         flg = getattr(self, "iflagfns", set())
         def scan(f, body, pos0, ps, bad_p, bad_r):
             def ok(pos):
@@ -10964,6 +10978,9 @@ class Program:
                     g_ = x[1][0][1]
                     if not ok(pos): bad_r.add(g_)                # 呼びの答え(1 語の最小値でありうる)が安全でない所へ出る
                     for j, a in enumerate(x[1][1:]): walk(a, (g_, j))
+                    return
+                if x[0] == "seq" and isinstance(x[1], list) and not self.keep_units() and not (x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in self.fns):
+                    for y in x[1]: walk(y, "val")             # 器の字面の要素: 器は `!_` の要素を持たない(残す形が無い時)。読む所が印を作る
                     return
                 for y in x[1:]:
                     if isinstance(y, tuple): walk(y, "other")
