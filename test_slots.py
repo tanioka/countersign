@@ -167,8 +167,9 @@ def comp(t):
     r = emu_cpu.run_asm(o.getvalue(), linux=True)
     return "罠" if r[0] == "trap" else "\n".join(l for l in r[1].strip().split("\n") if not l.startswith(("知らせ", "警告")))
 def norm(v):
-    """比べる形。長さ 1 の器 `[x]` と値 `x` は分ける(2026-12-26 まで同じと見ていて、`[2, 7]` と `[[2], [7]]` の違いが隠れていた)。空の器の `[]` は `!_`、番地は十進"""
-    return re.sub(r"0x[0-9a-fA-F]+", lambda m: str(int(m[0], 16)), v).replace("[]", "__").replace(" ", "")
+    """比べる形。長さ 1 の器 `[x]` と値 `x` は分ける(2026-12-26 まで同じと見ていて、`[2, 7]` と `[[2], [7]]` の違いが隠れていた)。空の器の `[]` は `!_`、番地は十進。
+    器の要素の `!_`(`[/ 0,] 5 6` は [__, __])を、試験用の印字は `!_` の印のビット列の数で出すことがある"""
+    return re.sub(r"-9223372036854775808(?=[,\]])", "__", re.sub(r"0x[0-9a-fA-F]+", lambda m: str(int(m[0], 16)), v).replace("[]", "__").replace(" ", ""))
 def both(progs, cap, what):
     """(名前, 源) を全部照合する。違いは 0 件、出せない物(断り・罠)は cap 件まで"""
     cnt, bad = collections.Counter(), 0
