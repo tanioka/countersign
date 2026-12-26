@@ -381,6 +381,10 @@ ovl : a aw b bw ?
     const netHats = (proj.scripts || []).filter(s => s.hat === "onnet").sort(byY0);
     const netOn = uses(["netcon", "netpub", "netv", "neton"]) || netHats.length > 0;
     const gpioOn = uses(["gpout", "gppwm", "gpbtn", "gpin"]), ahtOn = uses(["ahtm", "ahtt", "ahth"]);   // 計測・制御(GPIO・温湿度センサー)
+    let usedStream = false;                                            // 流れのブロック(リストを Sign の流れにして 写像・絞り込み・畳み込み)
+    const SMOP = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%"}, SFOP = {"<": "<", "<=": "<=", "=": "=", "!=": "!=", ">=": ">=", ">": ">"};
+    const SMLBL = {"+": "+", "-": "−", "*": "×", "/": "÷", "%": "でわったあまりに"}, SFLBL = {"<": "<", "<=": "≦", "=": "=", "!=": "≠", ">=": "≧", ">": ">"};
+    const SFOLD = {sum: "合計", max: "最大", min: "最小", avg: "平均"};
     const NTT = [], ntHosts = [];                                      // 使うトピック(バイトの並び)・つなぐブロックごとの相手の名前
     const tbytes = t => [...new TextEncoder().encode(String(t == null ? "" : t).replace(/[+#\s]/g, ""))].slice(0, 100);
     const nti = t => { const b = tbytes(t), k = NTT.findIndex(x => x.join() === b.join()); if (k >= 0) return k + 1; NTT.push(b); return NTT.length; };
@@ -438,6 +442,13 @@ ovl : a aw b bw ?
         case "litem": usedList = true; return `(lget ${LN(e.l)} ${ex(e.k)})`;
         case "llen": usedList = true; return `(@${LN(e.l)})`;
         case "lfind": usedList = true; return `(lfind ${LN(e.l)} ${ex(e.e)} 1)`;
+        case "sfold": {                                               // リストを流れにして畳み込む(空なら 0)
+          usedList = true; usedStream = true;
+          const L = LN(e.l), name = "blk" + (++nh), xs = `(lv ${L} 1 (@${L}))~`;
+          const body = {sum: `([+] ${xs}) | 0`, max: `([mx2] ${xs}) | 0`, min: `([mn2] ${xs}) | 0`, avg: `((([+] ${xs}) / (@${L})) | 0)`}[e.f] || `([+] ${xs}) | 0`;
+          helpers.push([label(`ブロック「${X(e, true)}」(リストを流れにして畳み込む。空なら 0)`), `${name} : z${xp()} ?`, `\t(@${L}) = 0 : 0`, `\t${body}`].join("\n"));
+          return `(${name} 0${xp()})`;
+        }
         case "netv": return "(@MQV)";
         case "gpin": return `((@(GPIO + (${step(ex(e.p), 4)}))) | 0)`;   // ピンの値(装置が無ければ 0)
         case "ahtt": return "(ahtdeg (@AHT_T))";
@@ -543,6 +554,7 @@ ovl : a aw b bw ?
         case "clcount": return par(`${e.s || "(スプライト)"} のクローンの数`);
         case "litem": return par(`${e.l || "(リスト)"} の ${X(e.k)} 番目`);
         case "llen": return par(`${e.l || "(リスト)"} の長さ`);
+        case "sfold": return par(`${e.l || "(リスト)"} の${SFOLD[e.f] || "合計"}`);
         case "lfind": return par(`${e.l || "(リスト)"} の中の ${X(e.e)} の場所`);
         case "lhas": return par(`${e.l || "(リスト)"} に ${X(e.e)} が入っている`);
         case "mx": return "マウスの x"; case "my": return "マウスの y"; case "mb": return "クリックのボタン";
@@ -618,6 +630,8 @@ ovl : a aw b bw ?
         case "ldel": return `${s.l || "(リスト)"} の ${x(s.k)} 番目を削除する`;
         case "lclear": return `${s.l || "(リスト)"} のすべてを削除する`;
         case "lins": return `${x(s.e)} を ${s.l || "(リスト)"} の ${x(s.k)} 番目に入れる`;
+        case "smap": return `${s.l || "(リスト)"} の各要素に ${SMLBL[s.o] || "×"} ${x(s.k)} して ${s.l2 || "(リスト)"} に入れる`;
+        case "sfilt": return `${s.l || "(リスト)"} のうち ${SFLBL[s.o] || "≧"} ${x(s.k)} の要素だけを ${s.l2 || "(リスト)"} に入れる`;
         case "lset": return `${s.l || "(リスト)"} の ${x(s.k)} 番目を ${x(s.e)} にする`;
         default: return "";
       }
@@ -667,6 +681,29 @@ ovl : a aw b bw ?
         case "ldel": usedList = true; return safe(`(ldel ${LN(s.l)} ${ex(s.k)})`);
         case "lclear": usedList = true; return safe(`(${LN(s.l)} # 0)`);
         case "lins": usedList = true; return safe(`(lins ${LN(s.l)} ${ex(s.k)} ${ex(s.e)})`);
+        case "smap": case "sfilt": {                                    // リスト A を流れにして、写像・絞り込みの段に通し、リスト B に書く(A が空なら B も空)
+          usedList = true; usedStream = true;
+          const A = LN(s.l), B = LN(s.l2), name = "blk" + (++nh), map = s.t === "smap";
+          const op = map ? (SMOP[s.o] || "*") : (SFOP[s.o] || ">=");
+          const k = s.k && s.k.t === "n" ? Math.trunc(Number(s.k.v)) : null;
+          const xs = `(lv ${A} 1 (@${A}))~`;
+          let row;
+          if (k !== null && k >= 0 && (map ? ["+", "-", "*"].includes(op) : true)) row = `lfrom ${B} ([${op} ${k},] ${xs})`;   // 数を書いたなら、段は Sign の演算子の節 [* 2,] [>= 28,]
+          else {                                                       // 式なら、先に 1 回だけ計算して SK に置き、それを使う小さな関数で
+            const f = name + "_f";
+            if (map) {
+              helpers.push(`${f} : x ? ${{"/": "((x / (@SK)) | 0)", "%": "((x % (@SK)) | 0)"}[op] || `(x ${op} (@SK))`}`);
+              row = `seq2 ((SK # ${ex(s.k)}) | 0) (lfrom ${B} ([${f},] ${xs}))`;
+            } else {                                                   // 絞り込みの段は、演算子の節 [>= 28,] でなければ要素が落ちないので、流れを List にして 1 つずつ見る
+              const c = op === "!=" ? "ne (ys ' (k)) (@SK)" : `(ys ' (k)) ${op} (@SK)`;
+              helpers.push(`${f} : k n [~ys] ?\n\tk >= n : 0\n\t${c} : seq2 (ladd ${B} (ys ' (k))) (${f} (k + 1) n ys)\n\t${f} (k + 1) n ys\n`);
+              helpers.push(`${name}_s : [~ys] ? seq2 ((${B} # 0) | 0) (${f} 0 ||ys|| ys)`);
+              row = `seq2 ((SK # ${ex(s.k)}) | 0) (${name}_s (lv ${A} 1 (@${A})))`;
+            }
+          }
+          helpers.push([label(`ブロック「${T(s)}」(リストを流れにして ${map ? "写像" : "絞り込み"} の段に通す)`), `${name} : z${xp()} ?`, `\t(@${A}) = 0 : (${B} # 0) | 0`, `\t${row}`].join("\n"));
+          return safe(`(${name} 0${xp()})`);
+        }
         case "lset": usedList = true; return safe(`(lput ${LN(s.l)} ${ex(s.k)} ${ex(s.e)})`);
         case "rect": return safe(`(rect ${ex(s.x)} ${ex(s.y)} ${ex(s.w)} ${ex(s.h)} ${ex(s.c)})`);
         case "line": return safe(`(line ${ex(s.x)} ${ex(s.y)} ${ex(s.x2)} ${ex(s.y2)} ${ex(s.c)})`);
@@ -1035,7 +1072,13 @@ ovl : a aw b bw ?
       "ldel : b k ?\n\tk < 1 : 0\n\tk > (@b) : 0\n\tseq3 (lshl b k 0) ((b # ((@b) - 1)) | 0) 0",
       "lshr : b k j w ?\n\tj < k : 0\n\tlshr b k (j - 1) (((b + (" + step("(j + 1)", 8) + ")) # (@(b + (" + step("j", 8) + ")))) | 0)",
       `lins : b k v ?\n\t(@b) >= ${LMAX} : 0\n\tk < 1 : 0\n\tk > ((@b) + 1) : 0\n\tseq4 (lshr b k (@b) 0) (((b + (${step("k", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
-      "lfind : b v k ?\n\tk > (@b) : 0\n\t(@(b + (" + step("k", 8) + "))) = v : k\n\tlfind b v (k + 1)"].join("\n") + "\n\n";
+      "lfind : b v k ?\n\tk > (@b) : 0\n\t(@(b + (" + step("k", 8) + "))) = v : k\n\tlfind b v (k + 1)",
+      ...(usedStream ? ["`流れ: メモリのリスト(先頭に長さ)の k〜n 番目を Sign の List にする(n ≥ k ≥ 1)。後ろに ~ を付けると流れになり、[* 2,] などの段に通せる`",
+        `lv : b k n ?\n\tk >= n : [(@(b + (${step("k", 8)})))]\n\t[(@(b + (${step("k", 8)}))) (lv b (k + 1) n)~]\n`,
+        "`Sign の List ys をメモリのリスト b に書く(器は最後の口 [~ys] で受ける)`",
+        "lfrom : b [~ys] ? seq2 (lw b 0 ||ys|| ys) ((b # ||ys||) | 0)",
+        `lw : b k n [~ys] ?\n\tk >= n : 0\n\tseq2 (((b + (${step("(k + 1)", 8)})) # (ys ' (k))) | 0) (lw b (k + 1) n ys)\n`,
+        "`段に式を使うとき、その値を先に 1 回だけ計算して置く所`", "SK : 0x1FFF88"] : [])].join("\n") + "\n\n";
     const initFn = () => {
       const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(netOn ? [safe("(ntclose 0)"), safe("(MQV # 0)")] : []), ...(ahtOn ? [safe("(AHT_T # 0)"), safe("(AHT_H # 0)"), safe("(ahtinit 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
       return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : (vars.length && k === setup.length - vars.length ? "変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)" : "")})), ...initParts]);
@@ -1144,6 +1187,8 @@ const CMDS = {
   lclear:  {cat: "list", parts: [{lst: "l"}, "のすべてを削除する"], mk: () => ({t: "lclear", l: ""})},
   lins:    {cat: "list", parts: [{n: "e"}, "を", {lst: "l"}, "の", {n: "k"}, "番目に入れる"], mk: () => ({t: "lins", e: N(1), l: "", k: N(1)})},
   lset:    {cat: "list", parts: [{lst: "l"}, "の", {n: "k"}, "番目を", {n: "e"}, "にする"], mk: () => ({t: "lset", l: "", k: N(1), e: N(0)})},
+  smap:    {cat: "list", parts: [{lst: "l"}, "の各要素に", {sel: "o", opts: [["+", "+"], ["-", "−"], ["*", "×"], ["/", "÷"], ["%", "でわったあまりに"]]}, {n: "k"}, "して", {lst: "l2"}, "に入れる"], mk: () => ({t: "smap", l: "", o: "*", k: N(2), l2: ""})},
+  sfilt:   {cat: "list", parts: [{lst: "l"}, "のうち", {sel: "o", opts: [["<", "<"], ["<=", "≦"], ["=", "="], ["!=", "≠"], [">=", "≧"], [">", ">"]]}, {n: "k"}, "の要素だけを", {lst: "l2"}, "に入れる"], mk: () => ({t: "sfilt", l: "", o: ">=", k: N(28), l2: ""})},
   gpout:   {cat: "io", parts: ["ピン", {n: "p"}, "を", {sel: "v", opts: [["1", "ON"], ["0", "OFF"]]}, "にする"], mk: () => ({t: "gpout", p: N(17), v: "1"})},
   gppwm:   {cat: "io", parts: ["ピン", {n: "p"}, "の明るさを", {n: "e"}, "% にする"], mk: () => ({t: "gppwm", p: N(18), e: N(50)})},
   ahtm:    {cat: "io", parts: ["温湿度センサーで測る"], mk: () => ({t: "ahtm"})},
@@ -1185,6 +1230,7 @@ const REPS = {
   llen:  {cat: "list", ty: "n", parts: [{lst: "l"}, "の長さ"], mk: () => ({t: "llen", l: ""})},
   lfind: {cat: "list", ty: "n", parts: [{lst: "l"}, "の中の", {n: "e"}, "の場所"], mk: () => ({t: "lfind", l: "", e: N(1)})},
   lhas:  {cat: "list", ty: "b", parts: [{lst: "l"}, "に", {n: "e"}, "が入っている"], mk: () => ({t: "lhas", l: "", e: N(1)})},
+  sfold: {cat: "list", ty: "n", parts: [{lst: "l"}, "の", {sel: "f", opts: [["sum", "合計"], ["max", "最大"], ["min", "最小"], ["avg", "平均"]]}], mk: () => ({t: "sfold", l: "", f: "sum"})},
   gpbtn: {cat: "io", ty: "b", parts: ["ピン", {n: "p"}, "のボタンが押されている"], mk: () => ({t: "gpbtn", p: N(27)})},
   gpin:  {cat: "io", ty: "n", parts: ["ピン", {n: "p"}, "の値"], mk: () => ({t: "gpin", p: N(22)})},
   ahtt:  {cat: "io", ty: "n", parts: ["温度(℃)"], mk: () => ({t: "ahtt"})},
@@ -1429,7 +1475,29 @@ function exSense() {                                                  // 計測�
         {t: "if", c: CMPX(">=", V("温度"), N(28)), then: [{t: "gpout", p: N(17), v: "1"}], else: [{t: "gpout", p: N(17), v: "0"}]}]},
     ], sprites: [], next: 4};
 }
-const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw], ["func", "関数(枠を描く・階乗)", exFunc], ["net", "ネットで送り合う(MQTT)", exNet], ["sense", "温度で LED(計測・制御)", exSense]];
+function exStream() {                                                 // 流れ: クリックするたびに 0〜99 の数をリスト「値」に足す(8 個まで、古い物から消す)。値を流れにして、平均・最大と、50 以上だけ・2 倍を作る
+  const L = n => ({t: "v", v: n});
+  return {
+    vars: ["平均", "最大"],
+    lists: ["値", "大きい", "二倍"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [{t: "lclear", l: "値"}, {t: "lclear", l: "大きい"}, {t: "lclear", l: "二倍"}, {t: "set", v: "平均", e: N(0)}, {t: "set", v: "最大", e: N(0)}]},
+      {id: 2, x: 20, y: 160, hat: "tick", body: [
+        {t: "set", v: "平均", e: {t: "sfold", l: "値", f: "avg"}},
+        {t: "set", v: "最大", e: {t: "sfold", l: "値", f: "max"}},
+        {t: "clear", c: C("#101830")},
+        {t: "text", txt: "AVG", x: N(4), y: N(6), k: N(1), c: C("#ffffff")}, {t: "num", e: L("平均"), x: N(40), y: N(6), c: C("#ffffff")},
+        {t: "text", txt: "MAX", x: N(4), y: N(20), k: N(1), c: C("#ffcc00")}, {t: "num", e: L("最大"), x: N(40), y: N(20), c: C("#ffcc00")},
+        {t: "text", txt: ">=50", x: N(4), y: N(34), k: N(1), c: C("#66ccff")}, {t: "num", e: {t: "llen", l: "大きい"}, x: N(40), y: N(34), c: C("#66ccff")},
+        {t: "rect", x: N(0), y: N(60), w: OPX("/", {t: "sfold", l: "二倍", f: "sum"}, N(20)), h: N(6), c: C("#3fb950")}]},
+      {id: 3, x: 330, y: 20, hat: "click", body: [
+        {t: "ladd", e: {t: "rand", a: N(100)}, l: "値"},
+        {t: "if", c: CMPX(">", {t: "llen", l: "値"}, N(8)), then: [{t: "ldel", l: "値", k: N(1)}], else: []},
+        {t: "sfilt", l: "値", o: ">=", k: N(50), l2: "大きい"},
+        {t: "smap", l: "値", o: "*", k: N(2), l2: "二倍"}]},
+    ], sprites: [], next: 4};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw], ["func", "関数(枠を描く・階乗)", exFunc], ["net", "ネットで送り合う(MQTT)", exNet], ["sense", "温度で LED(計測・制御)", exSense], ["stream", "流れ(平均・最大・絞り込み・写像)", exStream]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
@@ -1556,7 +1624,7 @@ function slotEl(owner, key, kind, onChange, inPalette) {
 
 function blockEl(obj, opt) {                                          // 1 つの部品(命令・穴に入る式)の DOM
   const o = opt || {}, onChange = o.onChange || changed;
-  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas", "fcall", "arg", "ifv", "netv", "neton", "gpbtn", "gpin", "ahtt", "ahth"].includes(obj.t)) {
+  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas", "fcall", "arg", "ifv", "netv", "neton", "gpbtn", "gpin", "ahtt", "ahth", "sfold"].includes(obj.t)) {
     const def = defOf(obj);
     const b = el("span", `blk ${def.cat} ${def.ty === "b" ? "bool" : "num"}`);
     b._obj = obj; b._reporter = true;
@@ -1692,6 +1760,7 @@ function renderPalette() {
   palette.appendChild(lchips);
   ["ladd", "ldel", "lclear", "lins", "lset"].forEach(k => add("cmd", k));
   ["litem", "llen", "lfind", "lhas"].forEach(k => add("rep", k));
+  ["smap", "sfilt"].forEach(k => add("cmd", k)); add("rep", "sfold");
   sec("メッセージ");
   const mbox = el("div", "varbox"); const minp = el("input"); minp.placeholder = "メッセージの名前"; minp.maxLength = 12; minp.id = "msgName";
   const mbt = el("button", "btn", "つくる"); mbt.id = "msgMake"; mbt.style.minHeight = "26px"; mbt.style.padding = "2px 8px";
