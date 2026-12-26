@@ -869,6 +869,9 @@ class Rows:
             if any(z is not y for z, y in zip(zs, ys)): self.changed = True; x = (x[0], zs) + tuple(x[2:]) if x[0] == "cmp" else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%", "*", "/", "^"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
             if all(self.info.kind(y, loc) == "l" and self.info.level(y, loc) < 2 and self.dup(y) for y in x[2:]) and not all(self.info.mayflt(y, loc) for y in x[2:]): self.changed = True; return ("id", "__")      # 空でない器どうしの計算 `(0 x) * (tw x)` は、いつも `!_`(Float 4 つのベクトルどうしは、要素ごとに計算する)
+            def crate(y):      # 器か `!_`(数にはならない)。必ずある器の繰り返し・分け `vs * n` も(左の器が消えうる `(ev x) * n` は、数の `n` になる)
+                u = unb(y); return self.info.kind(u, loc) == "l" or u[0] == "bin" and len(u) == 4 and u[1] in ("*", "/", "^") and self.info.kind(u[2], loc) == "l" and self.info.level(u[2], loc) < 2
+            if any(crate(y) and self.dup(y) and not self.info.mayflt(y, loc) and self.dying(o, loc) for y, o in (x[2:], x[:1:-1])): self.changed = True; return ("id", "__")      # 器と、いつも `!_` の項の計算も
             for i in (2, 3):
                 c = unb(x[i]); rep = i == 2 and x[1] in ("*", "/", "^")      # 左の器に数を掛ける・割るのは、器の繰り返し・分け
                 d = unb(self.info.vals[c[1]]) if c[0] == "id" and len(c) == 2 and c[1] in self.info.vals and c[1] not in loc else ("",)
@@ -914,6 +917,7 @@ class Rows:
                 y = self.length(x[1], loc)
                 if y is not None: self.changed = True; return y
                 y = self.walk(x[1], loc); return ("lit", 0) if unb(y) == ("id", "__") and unb(x[1]) != ("id", "__") else ("norm", y)
+            if not place: x = ("prod", [self.sealed(y, loc) for y in x[1]])
             ys = [self.walk(y, loc) for y in x[1]]; ks = [y for y, y0 in zip(ys, x[1]) if not (unb(y) == ("id", "__") and unb(y0) != ("id", "__")) and not self.idle(y0, loc)]
             if len(ks) > 1 and not place and any(self.pend(y, loc) for y in ks): ks = [y for y in ks if not self.info.void(y, loc)]
             if len(ys) > len(ks) == 1 and not place and self.pend(ks[0], loc): raise Refuse("`,` の辺が 1 つだけ残り、それが既定値の口の開いた適用である形は、まだ出せません(`,` の辺は評価する所なので、既定値で埋まる)")
@@ -1006,6 +1010,17 @@ class Rows:
                     sure = any(self.info.seen_void(a) for a in may); HIT[0] = HIT[0] or not sure
                     if sure or WEAK[0]: raise Refuse(UNSURE_LEN)
             return None
+
+    def sealed(self, x, loc):
+        """`,` の辺に立つ、既定値のある関数の呼び `f1 (x > 5)` は、実引数が消えると値の口が開いて `!_`。並びの項に置くと、残った関数が隣の項を取るので、そう書いた行の関数の呼びにする"""
+        u = unb(x); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 else ("",)
+        if h[0] != "id" or h[1] not in self.dfl or h[1] in loc: return x
+        ps, as_ = self.info.fns[h[1]][0], u[1][1:]
+        if len(as_) != sum(not optional(q) for q in ps) or any(q[0] != "name" for q in ps) or any(self.info.kind(a, loc) != "s" or self.info.mayfn(a, loc) or not self.dup(a) for a in as_): return x
+        z = u
+        for a in [a for a in as_ if self.info.level(a, loc) == 2]: z = ("cases", [(a, ("block", z)), (None, ("id", "__"))], "nofall")
+        if z is u: return x
+        self.changed = True; return ("block", z)
 
     def fill(self, x, loc):
         """`,` の辺(評価する所)に立つ、既定値の口だけが開いた適用(と、それを右辺に持つ名前)を埋めた形と、`!_` になりうるか。違えば None(R107)"""
