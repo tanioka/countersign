@@ -13268,7 +13268,7 @@ class Program:
                     g.emit("mov x2, #0x56", "根の答えは Int の最小値(読んだ語の Int の読み)"); g.lines.append("%s:" % sk_)
                 elif rq:
                     sk_ = self.label()
-                    if imr_: g.emit("mov x2, #0", "根の答えの印(下で 0x56 なら Int の最小値)")
+                    g.emit("mov x2, #0", "根の答えの印(下で 0x56 なら Int の最小値、0x55 なら印 1 の UInt)")
                     g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_); g.emit("cbz x17, %s" % sk_, "印 0 なら `!_`")
                     if imr_: g.emit("mov x2, #0x56", "根の答えは Int の最小値(値。x0 は niche と同じビット列。--target=bare の試験の約束)")
                     else: g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)")
@@ -13380,7 +13380,7 @@ class Program:
         if target == "linux":
             pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
             # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
-            out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False))      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
+            out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False), bool(exprs) and top == "I" and self.uint_on and self.dom(exprs[-1]) == "U")      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
             out += ["\t.section .rodata"]
             for (is_str, vals), label in sorted(self.rodata.items(), key=lambda kv: kv[0][0] is not True):   # 文字列(バイト)を先に、そのあと 8 バイト境界のリストと記述子の表
@@ -13518,7 +13518,7 @@ def struct_printer(shape):
     return out
 
 
-def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, fn_text=None, imin=False):
+def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, fn_text=None, imin=False, uint=False):
     """単体の Linux 実行ファイル用の足場(この実装だけの選択)。結果を 10 進で 1 行出して exit(0) する。"""
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
@@ -13830,6 +13830,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
                "\tcmp x0, x13",
                "\tb.ne 3f",
                *(["\tcmp x2, #0x56  // 根の答えの印: Int の最小値(値)", "\tb.eq 3f"] if imin else []),
+               *(["\tcmp x2, #0x55  // 根の答えの印: 印 1 の UInt(x0 が 2^63 でも値)", "\tb.eq 3f"] if uint else []),
                "\tsub sp, sp, #16",
                "\tmov w10, #95  // '_'",
                "\tstrb w10, [sp]",
@@ -13848,9 +13849,10 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tadd x9, sp, #47",
             "\tmov w10, #10",
             "\tstrb w10, [x9]  // 改行",
+            *(["\tmov x11, #0  // UInt の答え: 符号なしで読む(負の印 - を付けない)"] if uint else [
             "\tmov x11, x0",
             "\tcmp x0, #0",
-            "\tcneg x0, x0, lt  // 絶対値(Int の最小値は同じビット列のままで、下の符号なしの割り算で正しく読める)",
+            "\tcneg x0, x0, lt  // 絶対値(Int の最小値は同じビット列のままで、下の符号なしの割り算で正しく読める)"]),
             "\tmov x12, #10",
             "1:",
             "\tudiv x13, x0, x12",
