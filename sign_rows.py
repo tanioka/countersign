@@ -761,6 +761,10 @@ class Rows:
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%", "*", "/", "^"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
             for i in (2, 3):
                 c = unb(x[i]); rep = i == 2 and x[1] in ("*", "/", "^")      # 左の器に数を掛ける・割るのは、器の繰り返し・分け
+                d = unb(self.info.vals[c[1]]) if c[0] == "id" and len(c) == 2 and c[1] in self.info.vals and c[1] not in loc else ("",)
+                if d[0] == "bin" and len(d) == 4 and d[1] in ("/", "^") and self.info.kind(d[2], {}) == "l" and self.info.level(c, loc) == 2 and self.dup(x[5 - i]):      # 名前を付けた分け・入れ子の繰り返し `w : vs ^ n` の `w + 1`: 空なら消える
+                    self.changed = True; ws = [self.walk(y, loc) for y in x[2:]]; no = self.walk(x[:2] + tuple(("id", "__") if j == i else x[j] for j in (2, 3)), loc)
+                    return ("block", ("cases", [(ws[i - 2], x[:2] + tuple(ws) if rep else ("id", "__")), (None, no)], "nofall"))
                 if c[0] == "bin" and len(c) == 4 and c[1] in ("/", "^", "*") and self.info.kind(c[2], loc) == "l" and not (unb(c[3])[0] == "lit" and type(unb(c[3])[1]) is int and unb(c[3])[1] > 0) \
                         and self.dup(c[3]) and self.dup(x[5 - i]):
                     kn, gone = self.info.kind(c[3], loc), self.info.level(c[3], loc) == 2
