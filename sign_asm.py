@@ -2506,7 +2506,7 @@ class FnGen:
             if self.prog.kind(r, self.kinds) == "C":            # 文字を書く: 字面・文字の定数・文字列の取り出し(文字コードで書く)
                 self.gen_char_value(rs)
             else:
-                uf = self.ureq(r)                          # `!_` になりうる UInt: 値の語と印の対で受ける(印 1 なら x0 が 2^63 でも値。value_representation.md §3.5)
+                uf = self.ureq(r) or (INTMIN[0] and self.ireq(r))      # `!_` になりうる UInt: 値の語と印の対で受ける(印 1 なら x0 が 2^63 でも値。value_representation.md §3.5)。--intmin: Int の最小値も(ビット列のまま書く)
                 self.gen(r)
             self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
             skip = self.prog.label()
@@ -11212,6 +11212,8 @@ class Program:
                 if x[0] == "cmp" and isinstance(x[1], list):
                     for y in x[1]: walk(y, "val")
                     return
+                if x[0] == "bin" and x[1] == "#":             # メモリへ書く値: ビット列のまま書き、読む側は Int の読みで最小値(2026-12-26)
+                    walk(x[2], "other"); walk(x[3], "val"); return
                 if x[0] in ("neg", "abs", "bnot") and len(x) == 2: return walk(x[1], "val")
                 if x[0] == "cases" and isinstance(x[1], list):
                     for row in x[1]:
@@ -13256,8 +13258,12 @@ class Program:
                 if imr_: self.root_imin = True
                 g.gen(e)
                 if cut_: g.row_disarm()
-                if i == len(exprs) - 1 and tk == "I" and (self.dom(e) == "U" or (self.uint_on and self._dom(e, None) == "R")) and not g.mu(e):
+                if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
+                elif i == len(exprs) - 1 and tk == "I" and self.uint_on and self._dom(e, None) == "R" and not g.mu(e):
+                    sk_ = self.label(); self.root_imin = True         # 型の決まらない読んだ語: Int の読みで、印のビット列は最小値(インタープリタと同じ。2026-12-26)
+                    g.emit("mov x2, #0", "根の答えの印"); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_)
+                    g.emit("mov x2, #0x56", "根の答えは Int の最小値(読んだ語の Int の読み)"); g.lines.append("%s:" % sk_)
                 elif rq:
                     sk_ = self.label()
                     if imr_: g.emit("mov x2, #0", "根の答えの印(下で 0x56 なら Int の最小値)")
@@ -19017,6 +19023,10 @@ def short_split_fold(nodes):
     def rw(x, bound, known, item=False):
         if isinstance(x, list): return [rw(y, bound, known) for y in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "block" and isinstance(x[1], tuple) and x[1][:1] != ("block",):      # 中が字面の器に畳まれた `((3 , 1) / 6)`: 括りを重ねると、「丸ごと渡す」印に見える
+            y = rw(x[1], bound, known, item and len(x) == 2)
+            while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+            return ("block", y) + tuple(x[2:])
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 3 and x[1][0] == ("sec", "fold", "^", None, False) and ilit(x[1][2]) \
                 and map_elems(x[1][1], True) is not None and not item:
             r_ = rw(("bin", "^", x[1][1], x[1][2]), bound, known)      # 畳む点なし `[^] a c` は `a ^ c`(2 項を畳む)
@@ -22437,8 +22447,11 @@ def strict_lower(nodes, comp_only=False):
         if not isinstance(n, tuple) or not n: return low0(n, head, False)
         if n[0] == "seq" and n[2:3] == ("cell",): return ("seq", [y if y == ("id", "__") else low(y) for y in n[1]], "cell")      # 1 つだけ残っても器の並び(`~5` の `5 __`、口へ撒いた余りの積み): `__` は 1 段上げた印で、消える項でない
         sv_ = in_blk_[0]; in_blk_[0] = n[0] == "block"
-        try: return low0(n, head, sv_)
+        try: r = low0(n, head, sv_)
         finally: in_blk_[0] = sv_
+        if n[0] == "block" and isinstance(n[1], tuple) and n[1][:1] != ("block",) and isinstance(r, tuple) and r[:1] == ("block",):      # 中が選んだ片方 `(tw x)` に置き換わった `((tw x) | inc)`: 括りを重ねて残すと、「丸ごと渡す」印に見える
+            while isinstance(r[1], tuple) and r[1][:1] == ("block",) and len(r[1]) == 2: r = ("block", r[1][1]) + tuple(r[2:])
+        return r
     def low0(n, head, blk_):
         if isinstance(n, list): return [low(x) for x in n]
         if not isinstance(n, tuple) or not n: return n

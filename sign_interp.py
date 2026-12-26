@@ -51,8 +51,8 @@ class Raw(int):
     @staticmethod
     def of(x, w=8):
         b = int(x) & ((1 << (8 * w)) - 1)
-        if w == 8 and b == (1 << 63): return UInt(b)                 # Int の値域に無いビット(Int の niche、value_representation §3.5)。§5.8 はデータの側から `!_` は来ないとするので、
-                                                                       # 数として読める唯一の読みの UInt で返す【実装の決め。設計者への問い N24 の残り】
+        # 0x8000000000000000 の語も、ほかの負の語と同じく Int の読みでは -2^63(alpha1 V5 で最小値は値。2026-12-26 に直した。前は、Int の値域を
+        # 対称とした documents の §3.5 と §5.8「`!_` はデータの側から来ない」から、数として読める唯一の読みの UInt の 2^63 で返していた。N24 の残り)
         v = b - (1 << 64) if w == 8 and b >= (1 << 63) else b
         r = Raw(v); r.bits = b
         return r
