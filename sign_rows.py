@@ -1879,7 +1879,7 @@ def sections(nodes, chain=False):
             return ("bin", "&", ("block", e), y) if h[1] == "left" and h[2] in SECOPS[5:] else e      # 選択写像 `[6 >,] x` が残すのは実引数(`6 > x` の値は左の 6)
         if call and (not r.dup(h[3]) or any(info.kind(("block", one(y)), loc) != "s" for y in as_)): return a
         return ("block", ("seq", [("block", one(y)) for y in as_])) if len(as_) > 1 else ("block", one(as_[0]))
-    def row(x, loc):
+    def row(x, loc, place):
         its = x[1]; k = 0; ss = []
         h = unb(its[0])
         if not chain and h[0] == "id" and h[1] in info.fns and h[1] not in loc and info.fns[h[1]][0] and all(q[0] == "name" and (len(q) < 3 or q[2] is None) for q in info.fns[h[1]][0]):
@@ -1910,6 +1910,8 @@ def sections(nodes, chain=False):
         if lev == 0 and kind != "f" and all(s[2] in SECOPS for s, _ in ss) and not (chain and any(unb(y)[0] == "id" for y in its[:k])): return plain      # 名前を並べた合成 `p q x` は、後の段が読まない
         if kind not in "sf":
             if chain and any(unb(y)[0] == "id" for y in its[:k]): raise Refuse("節の名前を並べた合成 `p q xs`(`p : [+ 1]`)を、器でありうる物に当てる形は、まだ出せません")      # 後の段は名前の並びを合成と読まない
+            if lev and place and not chain and len(ss) == 1 and k == len(its) - 1 and r.dup(a):      # 返す所で、後ろに取る項も無い: a があれば二項の式、無ければ節が残って `!_`
+                return ("cases", [(a, two_term(ss[0][0], a)), (None, ("id", "__"))], "nofall")
             if lev == 2 or lev and kind == "?": stop(lev == 2 and info.seen_void(a), SEC_BOX)      # 種類の分からない物の計算は、器なら `!_`
             return plain
         fs = [fn(s, l) for s, l in ss]
@@ -1918,21 +1920,24 @@ def sections(nodes, chain=False):
             return plain
         if len(fs) == 1: return ("seq", [("id", fs[0][0])] + [("id", n) for n in fs[0][1]] + its[1:])
         return ("seq", [("block", ("seq", [("id", f)] + [("id", n) for n in own])) if own else ("id", f) for f, own in fs] + its[k:])      # 関数を並べた合成(左から順に当てる)
-    def walk(x, loc):
+    def walk(x, loc, place=False):
+        """place: 答えがそのまま返る所(関数の本体・枝の値・いちばん外の式)か"""
         if isinstance(x, list): return [walk(y, loc) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and x[1] is not None: loc = {**loc, **info.plocs(x[1], ())}
+        if x[0] == "block" and len(x) == 2: return ("block", walk(x[1], loc, place)) if isinstance(x[1], tuple) else x
+        if x[0] == "cases" and isinstance(x[1], list): return (x[0], [(walk(c, loc) if c is not None else None, walk(v, loc, place)) for c, v in x[1]]) + tuple(x[2:])
         x = tuple(walk(y, loc) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "norm" and not chain:
             y = counted(x[1], loc)
             if y is not None: ch[0] = True; return y
         if x[0] != "seq" or len(x) != 2 or not isinstance(x[1], list) or len(x[1]) < 2: return x
-        y = row(x, loc); ch[0] = ch[0] or y is not x; return y
+        y = row(x, loc, place); ch[0] = ch[0] or y is not x; return y
     out = []
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
-        if d[0] == "def" and d[1] in info.fns and unb(d[2])[0] == "lam": b = unb(d[2]); new = (d[0], d[1], ("lam", b[1], walk(b[2], info.locs(d[1]))) + tuple(b[3:])) + tuple(d[3:])
-        else: new = walk(d, {})
+        if d[0] == "def" and d[1] in info.fns and unb(d[2])[0] == "lam": b = unb(d[2]); new = (d[0], d[1], ("lam", b[1], walk(b[2], info.locs(d[1]), True)) + tuple(b[3:])) + tuple(d[3:])
+        else: new = walk(d, {}, d[0] != "def")
         out.append(("export", new) + tuple(nd[2:]) if nd[0] == "export" else new)
     return defs + out if ch[0] else nodes
 

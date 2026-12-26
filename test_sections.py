@@ -60,6 +60,10 @@ CASES += [(mcase(e, v), w) for e, v, w in [("([> 6,] x) + 1", 5, "1"), ("([> 6,]
 def dense(last, use, n=11):
     """n 個の関数が、返す所で互いに呼び合う源。返す枝を道ごとにたどると、出し終わらない"""
     return "\n".join("s%d : x ?\n%s\t%s\n" % (i, "".join("\tx = %d : s%d (x - 1)\n" % (j + 1, j) for j in range(n) if j != i), last) for i in range(n)) + "\nu : x ? %s\nu 5" % use
+# 数か器か `!_` かの分からない物に当てた節が、答えとして返る所: 物があれば二項の式、無ければ節が残って `!_`
+EV = "ev : n ?\n\tn > 5 : n (n + 1)\n\ntl : [a ~r] ? r\nvs : 4 5 6\n"
+CASES += [(M % v + EV + "u : x ? " + e + "\nu (@0x10000)", w) for e, v, w in [("[+ 1] (ev x)", 5, "__"), ("[+ 1] (ev x)", 6, "__"), ("[* 2] (tl vs)", 5, "[5, 6, 5, 6]"), ("[10 -] (tl (tl (tl vs)))", 5, "__"), ("[> 3] (ev x)", 5, "__")]]
+CASES += [(M % 5 + EV + "u : x ?\n\tx > 3 : [+ 1] (ev x)\n\t7\n\nu (@0x10000)", "7")]
 CASES += [(dense("x", "(s0 x) + 1"), "1"), (dense("[* 2,] x", "(s0 x) & 7"), "7"), (dense("[* 2,] x", "((s0 x) + 1) | 7"), "7")]
 def main(argv):
     what = [a for a in argv if not a.isdigit()] or ["例", "表", "写像"]; k, seed = ([int(a) for a in argv if a.isdigit()] + [700, 1][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
