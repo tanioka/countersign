@@ -1622,6 +1622,12 @@ class FnGen:
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
             return True                                # --intmin: `!_` を返さない 1 語の Int の呼び(実引数の `!_` で呼び全体は `!_` になりうる)
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
+        if n[0] == "bin" and n[1] == "&" and len(n) == 4:          # `c & v` の答えは右(左が `!_` なら `!_`): 右が最小値に着きうるなら同じ(gen の `&` は右へ印を頼む)
+            try: return self.prog.kind(n[2], self.kinds) not in WIDE and self.prog.kind(n[3], self.kinds) == "I" and self.imay(n[3])
+            except AsmError: return False
+        if n[0] == "bin" and n[1] == "|" and len(n) == 4:          # `a | b` の答えは左か右: どちらかが最小値に着きうるなら同じ
+            try: return self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I" and (self.imay(n[2]) or self.imay(n[3]))
+            except AsmError: return False
         cmp_ = n[1] if n[0] == "cmp" and isinstance(n[1], list) else [n[2], n[3]] if n[0] == "bin" and n[1] in ("==", "!=", "<", "<=", ">", ">=", "=", "!==") else None
         if cmp_ is not None:                           # 比べの値(成り立てば左の項): 左の項の最小値は、印 1 の値として出す(gen_cmp の aw)
             try: return all(self.prog.kind(o_, self.kinds) == "I" and self.prog.dom(o_, self.name) == "I" for o_ in cmp_)
@@ -2221,26 +2227,44 @@ class FnGen:
         ls = l
         while ls[0] == "block": ls = ls[1]
         done = self.prog.label()
+        aw = self.faware()                              # 答えの印(x17)を頼まれている: 答えになる項へ頼み、`!_` の道は印 0(--intmin・根の答え。2026-12-26)
+        def rq_(y): return aw and (self.ureq(y) or self.ireq(y))
         if op == "|":
             if ls[0] == "bin" and ls[1] == "&" and self.prog.kind(ls[2], self.kinds) == "I" and self.prog.kind(ls[3], self.kinds) == "I" and not self.mu(ls[3]):
                 nxt = self.prog.label()                 # `(c & v) | r`: v は __ にならないので、c が成り立てば v が答え(末尾)、外れれば r
-                self.gen(ls[2])
+                cf_ = self.ureq(ls[2]) or (INTMIN[0] and self.ireq(ls[2])); self.gen(ls[2])
                 if self.mu(ls[2]):
-                    self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "条件が __ なら次の枝へ")
-                self.gen(ls[3], True)
+                    if cf_:
+                        go_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % go_)
+                        self.emit("cbz x17, %s" % nxt, "条件が __(印 0)なら次の枝へ"); self.lines.append("%s:" % go_)
+                    else: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "条件が __ なら次の枝へ")
+                q_ = rq_(ls[3]); self.gen(ls[3], True)
+                if aw: self.fset_from(ls[3], q_)
                 self.emit("b %s" % done)
                 self.lines.append("%s:" % nxt)
-                self.gen(r, True)
+                q_ = rq_(r); self.gen(r, True)
+                if aw: self.fset_from(r, q_)
                 self.lines.append("%s:" % done); return
-            self.gen(l)
+            lq = rq_(l); self.gen(l)
+            if aw: self.fset_from(l, lq)
             if not self.mu(l): return
             self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "左が __ でなければ左が答え")
-            self.gen(r, True)
+            if lq: self.emit("cbnz x17, %s" % done, "印 1 なら niche のビット列も値(左が答え)")
+            q_ = rq_(r); self.gen(r, True)
+            if aw: self.fset_from(r, q_)
             self.lines.append("%s:" % done); return
-        self.gen(l)                                     # `&`
+        lf = self.ureq(l) or (INTMIN[0] and self.ireq(l)); self.gen(l)      # `&`。--intmin: 左(条件)の最小値は値(`!_` でない)
         if self.mu(l):
-            self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "左が __ なら __")
-        self.gen(r, True)
+            go_ = self.prog.label() if lf else None
+            if aw and not lf: self.emit("mov x17, #0", "印: `!_`(左が __ の道)")
+            self.niche(); self.emit("cmp x0, x13")
+            if lf:
+                self.emit("b.ne %s" % go_); self.emit("cbnz x17, %s" % go_, "印 1 なら niche のビット列も値")
+                if aw: self.emit("mov x17, #0", "印: `!_`(左が __ の道)")
+                self.emit("b %s" % done, "左が __ なら __"); self.lines.append("%s:" % go_)
+            else: self.emit("b.eq %s" % done, "左が __ なら __")
+        q_ = rq_(r); self.gen(r, True)
+        if aw: self.fset_from(r, q_)
         self.lines.append("%s:" % done)
 
     def gen_bin(self, n, tail=False):
@@ -2451,14 +2475,14 @@ class FnGen:
             return self.gen(r, tail)                    # 左はいつも `!_` の文字(`(\a - 97) | 5`): 答えは右
         if op == "|":                                   # 左が `__` でなければ左。右は要るときにだけ評価する
             aw = self.faware()
-            lf = self.ureq(l); self.gen(l)
+            lf = self.ureq(l) or (aw and self.ireq(l)); self.gen(l)
             if not self.mu(l):
                 if aw: self.fset_from(l, lf)
                 return
             done = self.prog.label()
             self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "左が __ でなければ左が答え")
-            if lf: self.emit("cbnz x17, %s" % done, "印が 1 なら 2^63 の値")
-            rq = aw and self.ureq(r); self.gen(r)
+            if lf: self.emit("cbnz x17, %s" % done, "印が 1 なら 2^63 の値(Int なら最小値)")
+            rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
             if aw: self.fset_from(r, rq)
             self.lines.append("%s:" % done); return
         if op == "&" and self.prog.kind(l, self.kinds) in WIDE and self.prog.kind(r, self.kinds) in ("I", "C"):
@@ -2476,7 +2500,7 @@ class FnGen:
             self.lines.append("%s:" % done); return
         if op == "&":                                   # 左が `__` なら `__`、そうでなければ右
             aw = self.faware()
-            lf = self.ureq(l); self.gen(l)
+            lf = self.ureq(l) or (INTMIN[0] and self.ireq(l)); self.gen(l)      # --intmin: 左(条件)の最小値は値(`!_` でない)
             if self.mu(l):
                 done, go = self.prog.label(), self.prog.label()
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % go)
@@ -2484,12 +2508,12 @@ class FnGen:
                 if aw: self.emit("mov x17, #0", "印: `!_`")
                 self.emit("b %s" % done, "左が __ なら __")
                 self.lines.append("%s:" % go)
-                rq = aw and self.ureq(r); self.gen(r)
+                rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
                 if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()      # 右の UInt が `!_` になりうる所へ出る
                 elif aw: self.fset_from(r, rq)
                 self.lines.append("%s:" % done)
             else:
-                rq = aw and self.ureq(r); self.gen(r)
+                rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
                 if aw: self.fset_from(r, rq)
             return
         if op == "#": self.note_cell(l)
