@@ -535,6 +535,26 @@ def main():
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(iosrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("計測・制御: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
+    # --- 流れ(リストを Sign の流れ xs~ にして、写像 [* 2,]・絞り込み [>= 28,]・畳み込み [+] の段に通す) ---
+    sb = [{"t": "lclear", "l": "A"}] + [{"t": "ladd", "e": N(x), "l": "A"} for x in [20, 25, 31, 29]] + [
+        {"t": "smap", "l": "A", "o": "*", "k": N(2), "l2": "B"}, {"t": "sfilt", "l": "A", "o": ">=", "k": N(28), "l2": "C"}, SET("k", N(25)),
+        {"t": "sfilt", "l": "A", "o": "!=", "k": V("k"), "l2": "D"}, {"t": "smap", "l": "A", "o": "/", "k": N(3), "l2": "E"},
+        {"t": "lclear", "l": "Z"}, {"t": "smap", "l": "Z", "o": "+", "k": N(1), "l2": "F"},
+        SET("s", {"t": "sfold", "l": "A", "f": "sum"}), SET("mx", {"t": "sfold", "l": "A", "f": "max"}), SET("mn", {"t": "sfold", "l": "A", "f": "min"}),
+        SET("av", {"t": "sfold", "l": "A", "f": "avg"}), SET("z", {"t": "sfold", "l": "Z", "f": "max"}),
+        SET("b4", {"t": "litem", "l": "B", "k": N(4)}), SET("cn", {"t": "llen", "l": "C"}), SET("c1", {"t": "litem", "l": "C", "k": N(1)}),
+        SET("dn", {"t": "llen", "l": "D"}), SET("e1", {"t": "litem", "l": "E", "k": N(1)}), SET("fn", {"t": "llen", "l": "F"}),
+        {"t": "sfilt", "l": "A", "o": ">=", "k": N(28), "l2": "A"}, SET("an", {"t": "llen", "l": "A"})]
+    sp_ = {"vars": ["k", "s", "mx", "mn", "av", "z", "b4", "cn", "c1", "dn", "e1", "fn", "an"], "lists": ["A", "B", "C", "D", "E", "Z", "F"],
+           "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": sb}, {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": []}]}
+    vals, err, _, ssrc = play(sp_)
+    check("流れ: 合計 105・最大 31・最小 20・平均 26、空のリストの最大は 0。× 2 の 4 番目 58、28 以上は 2 個(先頭 31)、≠ k(変数)は 3 個、÷ 3 の先頭 6、空を写すと空、自分へ絞り込むと 2 個",
+          (vals, err), ([25, 105, 31, 20, 26, 0, 58, 2, 31, 3, 6, 0, 2], ""))
+    check("流れ: 数を書いた段は Sign の演算子の節(写像 [* 2,]・絞り込み [>= 28,])、畳み込みは [+]・[mx2]。リストは lv で List にし、~ で流れにする",
+          all(x in ssrc for x in ["lfrom L2 ([* 2,] (lv L1 1 (@L1))~)", "lfrom L3 ([>= 28,] (lv L1 1 (@L1))~)", "([+] (lv L1 1 (@L1))~) | 0", "([mx2] (lv L1 1 (@L1))~) | 0", "lv : b k n ?"]), True)
+    d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(ssrc)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
+    check("流れ: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
     # --- 厳格モード ---
     srcs = [gen(proj(["a"], init=[SET("a", N(1))], tick=[{"t": "if", "c": CMP("<", V("a"), N(5)), "then": [{"t": "change", "v": "a", "e": N(1)}], "else": []},
                                                         {"t": "for", "v": "a", "n": N(3), "body": []}])),
@@ -682,7 +702,7 @@ def ui():
             # 音・ペン・リスト: 棚に節とブロックがある。リストをつくると選びに出る
             heads = pg.locator("#palette h3").all_inner_texts()
             check("画面: 棚に「音」「ペン」「リスト」の節がある", all(h in heads for h in ["音", "ペン", "リスト"]), True)
-            check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (6, 6, 9))
+            check("画面: 棚の音・ペン・リストのブロックの数", (pg.locator("#palette .blk.sound").count(), pg.locator("#palette .blk.pen").count(), pg.locator("#palette .blk.list").count()), (6, 6, 12))   # リストは 9 + 流れの 3(写像・絞り込み・畳み込み)
             pg.fill("#listName", "てすと"); pg.click("#listMake"); pg.wait_for_timeout(200)
             check("画面: リストをつくると、リストのブロックの選びに出る", "てすと" in pg.locator("#palette .blk.list select").first.inner_text(), True)
             # 並べる: 重ねて置いたスクリプトを、重ならないように置き直す
@@ -697,7 +717,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 9 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net", "sense"])
+            check("画面: 見本が 10 こ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net", "sense", "stream"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -740,6 +760,9 @@ def ui():
                     v8, e8, _, _ = play(pj, frames=300, script="4600:md:1:5:5")
                     check("見本 shoot: ゲームオーバーのあとクリックすると、もういちどのメッセージで最初に戻る", (v8[1], v8[2] < 40, v8[3], e8), (0, True, 0, ""))
                     check("見本 shoot: 生成した Sign は --strict でも構文エラーなし", "エラー" in subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "s.sn"), "w", encoding="utf-8").write(s6), os.path.join(d, "s.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60).stderr, False)
+                if ex == "stream":
+                    vq, eq, _, sq = play(pj, frames=30, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30,250:mu:1:30:30,300:md:1:30:30")
+                    check("見本 stream: クリック 3 回で値が 3 個。平均は 0〜99、最大は平均以上。エラーなし", (0 <= vq[0] <= 99, vq[1] >= vq[0], eq, "[>= 50,]" in sq, "[* 2,]" in sq), (True, True, "", True, True))
                 if ex == "sense":
                     vs_, gs_, es_ = ioplay(gen(pj), "aht25:30.2,55", frames=90)
                     check("見本 sense: 測った温度・湿度(30 ℃・55 %)を出し、28 ℃以上なのでピン 17 の LED が点く", (vs_[:2], gs_.get(17), es_), ([30, 55], 1, ""))
@@ -785,6 +808,7 @@ def ui():
             check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(f1 0)" in code(), "ふやす" in code()), (0, False, False))
             check("画面: 棚に ネット(MQTT)の帽子・つなぐ・送る・届いた数・つながっている がある", [pg.locator("#palette .blk.net, #palette .blk.nethat", has_text=x).count() >= 1 for x in ["に数が届いたとき", "番につなぐ", "を送る", "届いた数", "ネットにつながっている"]], [True] * 5)
             check("画面: 棚に 計測・制御 のブロック(ON/OFF・明るさ・測る・ボタン・ピンの値・温度・湿度)がある", [pg.locator("#palette .blk.io", has_text=x).count() >= 1 for x in ["にする", "の明るさを", "温湿度センサーで測る", "のボタンが押されている", "の値", "温度(℃)", "湿度(%)"]], [True] * 7)
+            check("画面: 棚に 流れ のブロック(写像・絞り込み・畳み込み)がある", [pg.locator("#palette .blk.list", has_text=x).count() >= 1 for x in ["の各要素に", "の要素だけを"]] + [pg.locator("#palette .blk.list select option", has_text="平均").count() >= 1], [True] * 3)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:
