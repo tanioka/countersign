@@ -57,6 +57,10 @@ CASES += [(mcase(e, v), w) for e, v, w in [("([> 6,] x) + 1", 5, "1"), ("([> 6,]
     ("g ([> 2,] x 7)", 3, "[4, 7]"), ("g ([> 5,] x 7)", 3, "8"), ("add ([> 2,] x 7)", 3, "37"), ("add ([> 5,] x 7) 5", 3, "75"), ("1 (add ([* 2,] x 7)) 5", 3, "[1, 74, 5]"), ("add ([> 5,] vs) 5", 3, "65"), ("g ([6 >,] x 9 2)", 3, "[4, 2]"), ("add ([> 4,] vs)", 3, "56"),
     # 比べと論理: 枝が 2 つある関数の答えも器。要素が `!_` の [`!_`] は空でない
     ("(s2 x) < 50", 6, "__"), ("3 < (s2 (x > 5))", 6, "__"), ("((s2 x) != 5) | 4", 6, "4"), ("([/ 0,] x) & 4", 5, "4"), ("(dz (f x)) & 4", 3, "__"), ("([f,] x) & 4", 3, "4"), ("[+] (sl x) 3", 5, "3"), ("[+] 3 4 (sl x)", 5, "7")]]
+def dense(last, use, n=11):
+    """n 個の関数が、返す所で互いに呼び合う源。返す枝を道ごとにたどると、出し終わらない"""
+    return "\n".join("s%d : x ?\n%s\t%s\n" % (i, "".join("\tx = %d : s%d (x - 1)\n" % (j + 1, j) for j in range(n) if j != i), last) for i in range(n)) + "\nu : x ? %s\nu 5" % use
+CASES += [(dense("x", "(s0 x) + 1"), "1"), (dense("[* 2,] x", "(s0 x) & 7"), "7"), (dense("[* 2,] x", "((s0 x) + 1) | 7"), "7")]
 def main(argv):
     what = [a for a in argv if not a.isdigit()] or ["例", "表", "写像"]; k, seed = ([int(a) for a in argv if a.isdigit()] + [700, 1][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
     if "例" in what:

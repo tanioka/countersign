@@ -1711,9 +1711,10 @@ def sections(nodes, chain=False):
     def counted(a, loc):
         """写像の点なしの答えの長さ `||[> 6,] (f x) 3||`。数に当てた選択写像は、成り立つ数を数える(実引数が全部 `!_` なら、写像が残って `!_`)。器 1 つを写す形は、後の段が受けた器の空かで分ける(gen_norm)"""
         u = unb(a); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) >= 2 else ("",); as_ = u[1][1:] if h[0] == "sec" else []
-        if h[0] == "sec" and h[1] in ("left", "right") and len(h) > 4 and h[4] and h[3] is not None and unb(as_[0])[0] != "post":
-            if (h[2] in SECOPS[5:] or len(as_) == 1 and h[2] in SECOPS[:5]) and all(info.kind(y, loc) == "s" and r.dup(y) for y in as_) and info.kind(h[3], loc) == "s" and r.dup(h[3]):
-                n = None                                 # 計算の写像は、受けた実引数の数(`[/ 0,] x` の写した `!_` も要素)
+        if is_map(h) and as_ and unb(as_[0])[0] != "post":
+            call = h[1] == "mapf"
+            if (h[2] in SECOPS[5:] or len(as_) == 1 and (call or h[2] in SECOPS[:5])) and all(info.kind(y, loc) == "s" and r.dup(y) for y in as_) and (call or info.kind(h[3], loc) == "s") and r.dup(h[3]):
+                n = None                                 # 計算の写像と `[f,]` は、受けた実引数の数(`[/ 0,] x` の写した `!_` も要素)
                 for y in as_: z = ("norm", ("block", two_term(h, y) if h[2] in SECOPS[5:] else y)); n = z if n is None else ("bin", "+", n, z)
                 return ("block", n) if any(info.level(y, loc) == 0 for y in as_) else ("block", ("cases", [(y, n) for y in as_] + [(None, ("id", "__"))], "nofall"))
             if len(as_) == 1 and info.kind(as_[0], loc) == "l":      # 空の器は写像が残る

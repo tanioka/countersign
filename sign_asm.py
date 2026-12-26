@@ -688,13 +688,20 @@ def expand_aliases(nodes):
                     (out if q[0] == "name" and (len(q) < 3 or q[2] is None) else bad).update([q[1]] if q[0] == "name" else lam_names([q]))
             for y in x: params_(y, out, bad)
     bad_ = set(top_defs); params_(nodes, plain_, bad_); plain_ -= bad_
-    def quiet_(x, seen=()):
+    def quiet_(x):
         """読まずに済ませても外が変わらない式か(書き込み・装置の帯の番地・それを含む関数の呼びが無い)"""
-        if isinstance(x, list): return all(quiet_(y, seen) for y in x)
-        if not isinstance(x, tuple) or not x: return True
-        if x[0] == "lit": return not (len(x) > 2 and x[2] == "Address" and isinstance(x[1], int) and 0x9000000 <= x[1] < 0xA000000)
-        if x[0] == "id": return not isinstance(x[1], str) or x[1] in seen or x[1] not in top_defs or len(top_defs[x[1]]) < 3 or quiet_(top_defs[x[1]][2], seen + (x[1],))
-        return x[:2] != ("bin", "#") and all(quiet_(y, seen) for y in x[1:] if isinstance(y, (tuple, list)))
+        seen, work = set(), [x]
+        while work:
+            y = work.pop()
+            if isinstance(y, list): work += y; continue
+            if not isinstance(y, tuple) or not y: continue
+            if y[0] == "lit":
+                if len(y) > 2 and y[2] == "Address" and isinstance(y[1], int) and 0x9000000 <= y[1] < 0xA000000: return False
+            elif y[0] == "id":
+                if isinstance(y[1], str) and y[1] not in seen and y[1] in top_defs and len(top_defs[y[1]]) > 2: seen.add(y[1]); work.append(top_defs[y[1]][2])
+            elif y[:2] == ("bin", "#"): return False
+            else: work += [z for z in y[1:] if isinstance(z, (tuple, list))]
+        return True
     SEL_ = ("<", "<=", ">", ">=", "=", "!=")
     rinfo_ = []
     def ask_(what, a):
@@ -718,42 +725,62 @@ def expand_aliases(nodes):
         y = unb_(y); s = unb_(y[1][0]) if isinstance(y, tuple) and y[:1] == ("seq",) and isinstance(y[1], list) and len(y[1]) > 1 else ("",)
         if s[0] != "sec" or not (s[1] == "mapf" or s[1] in ("right", "left") and s[3] is not None and len(s) > 4 and s[4]): return None
         return ("call" if s[1] == "mapf" else s[2]), s, y[1][1:]
-    def sure_(a, loose=False, seen=()):
+    sured_ = {}
+    def sure_(a, loose=False):
         """必ず値の実引数か。loose: 足し引きと掛け算の溢れは見ない"""
         a = unb_(a)
-        if a[0] == "id" and isinstance(a[1], str) and a[1] in top_defs and a[1] not in seen and bound.get(a[1], 0) == 1 and len(top_defs[a[1]]) > 2: return sure_(top_defs[a[1]][2], loose, seen + (a[1],))      # 値の定義の名前(`x : (@0x10000)`)は、右辺で見る
+        if a[0] == "id" and isinstance(a[1], str) and a[1] in top_defs and bound.get(a[1], 0) == 1 and len(top_defs[a[1]]) > 2:      # 値の定義の名前(`x : (@0x10000)`)は、右辺で見る
+            if (a[1], loose) not in sured_: sured_[a[1], loose] = False; sured_[a[1], loose] = sure_(top_defs[a[1]][2], loose)
+            return sured_[a[1], loose]
         if loose and a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*"): return sure_(a[2], True) and sure_(a[3], True)
         return a[0] == "lit" and type(a[1]) is int or a[0] == "neg" and sure_(a[1]) or a[0] == "id" and a[1] in plain_ or a[0] == "input" and len(a) == 2 and a[1][:1] == ("lit",)      # 番地が字面の読みは、いつも数
-    def mapfn_(g, seen=()):
-        """関数 g の返す所が、写像の点なしの答えか: "いつも" 本体が走れば空でない・"選ぶ" 空になりうる(要素は `!_` にならない)・"残り" `[~v]` の v を写す・"不明" 空になる時が決まらない・"混" 数の枝もある。写像でなければ None"""
-        d = top_defs.get(g); lam = d[2] if d and len(d) > 2 else None
-        if g in seen: return "自分"
+    mapret_ = {}
+    def returns_(g):
+        """関数 g の返す枝: (写像の点なしの答えの種類の集まり, 返す所で呼ぶ関数の名前, 数などの枝があるか, 写像の節)。いちばん外で 1 度だけ定義した関数でなければ None"""
+        if g in mapret_: return mapret_[g]
+        d = top_defs.get(g); lam = d[2] if d and len(d) > 2 else None; mapret_[g] = None
         if not (isinstance(lam, tuple) and lam[:1] == ("lam",)) or bound.get(g, 0) != 1: return None
-        if g.startswith("__spr_"):                    # 器の要素を口へ配る包み(spread_rewrite): 中の呼び。器が空なら `!_`
-            b = lam[2]
-            while b[0] == "block": b = b[1]
-            h = unb_(b[1][0]) if b[0] == "seq" and isinstance(b[1], list) and b[1] else ("",); k = mapfn_(h[1], seen + (g,)) if h[0] == "id" and isinstance(h[1], str) else None
-            return "不明" if k == "残り" or k not in (None, "混") and len(b[1]) - 1 != len((top_defs[h[1]][2][1] or [])) else k
-        rs = []
-        def rets(b):
-            b = unb_(b)
+        ks, calls, num, maps, work = set(), set(), False, [], [lam[2]]
+        while g.startswith("__spr_") and work[0][0] == "block": work = [work[0][1]]      # 器の要素を口へ配る包み(spread_rewrite): 長さを確かめる印を外す
+        while work:
+            b = unb_(work.pop()); m = mapsec_(b); h = unb_(b[1][0]) if b[0] == "seq" and isinstance(b[1], list) and b[1] else ("",)
+            if m is not None: maps.append(b)
             if b[0] == "cases":
-                for _, v in b[1]: rets(v)
-                if b[1][-1][0] is not None: rs.append("無い枝")
-            else: rs.append(b)
-        rets(lam[2]); ks = set()
-        for b in rs:
-            m = None if b == "無い枝" else mapsec_(b); h = unb_(b[1][0]) if b != "無い枝" and b[0] == "seq" and isinstance(b[1], list) and b[1] else ("",)
-            if b == "無い枝" or b == ("id", "__"): ks.add("無い枝")
+                work += [v for _, v in b[1]]
+                if b[1][-1][0] is not None: ks.add("無い枝")
+            elif b == ("id", "__"): ks.add("無い枝")
             elif m is None:
-                k = mapfn_(h[1], seen + (g,)) if h[0] == "id" and isinstance(h[1], str) else None
-                if k != "自分": ks.add(k if k in (None, "混") else "不明")
+                if h[0] == "id" and isinstance(h[1], str): calls.add(h[1])
+                else: num = True
             elif m[0] == "|": ks.add("いつも")
             elif m[0] in SEL_: ks.add("選ぶ")
             elif any(sure_(a) for a in m[2]): ks.add("いつも")
             else: ks.add("残り" if len(m[2]) == 1 and len(lam[1] or []) == 1 and lam[1][0][0] == "destr" and not lam[1][0][1] and unb_(m[2][0]) == ("id", lam[1][0][2]) else "不明")
-        if ks <= {None, "無い枝"}: return None
-        return "混" if None in ks or "混" in ks else ks.pop() if len(ks) == 1 else "選ぶ" if ks <= {"選ぶ", "無い枝"} else "不明"
+        mapret_[g] = (ks, calls, num, maps); return mapret_[g]
+    mapfns_ = {}
+    def mapfn_(g):
+        """関数 g の返す所が、写像の点なしの答えか: "いつも" 本体が走れば空でない・"選ぶ" 空になりうる(要素は `!_` にならない)・"残り" `[~v]` の v を写す・"不明" 空になる時が決まらない・"混" 数の枝もある。写像でなければ None。
+        呼び合う関数は、返す所から着ける物をまとめて見る(道を 1 本ずつたどると、密に呼び合う関数で終わらない)"""
+        if g in mapfns_: return mapfns_[g]
+        r = returns_(g); mapfns_[g] = None
+        if r is None: return None
+        ks, calls, num, _ = r; seen, work, far = {g}, list(calls), False
+        while work:
+            h = work.pop()
+            if h in seen: continue
+            seen.add(h); q = returns_(h)
+            if q is None: num = True; continue
+            far = far or bool(q[0] - {"無い枝"}); num = num or q[2]; work += q[1]
+        if not far and not ks - {"無い枝"}: k = None
+        elif num: k = "混"
+        elif g.startswith("__spr_") and len(calls) == 1:      # 配る包みは、中の呼びと同じ。器が空なら `!_`
+            h = next(iter(calls)); b = top_defs[g][2][2]
+            while b[0] == "block": b = b[1]
+            k = mapfn_(h) if h != g and b[0] == "seq" and len(b[1]) - 1 == len(top_defs[h][2][1] or []) else "不明"
+            if k == "残り": k = "不明"
+        elif far: k = "不明"
+        else: k = next(iter(ks)) if len(ks) == 1 else "選ぶ" if ks <= {"選ぶ", "無い枝"} else "不明"
+        mapfns_[g] = k; return k
     def mapans_(y, seen=()):
         """写像の点なしの答えの器(空も含む)か。数の枝も持つ関数の答えなら "混" """
         y = unb_(y)
@@ -762,40 +789,53 @@ def expand_aliases(nodes):
         if mapsec_(y) is not None: return True
         h = unb_(y[1][0]) if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 else ("",); k = mapfn_(h[1]) if h[0] == "id" and isinstance(h[1], str) else None
         return False if k is None else "混" if k == "混" else True
-    def mapempty_(y, seen=(), loose=False):
+    def cond_(n):
+        """枝の条件に置く節(後ろに項は続かない)"""
+        sv, fol[0] = fol[0], False
+        try: return rw(n)
+        finally: fol[0] = sv
+    empties_ = {}
+    def mapempty_(y, loose=False):
         """写像の点なしの答え(と、それを返す関数の呼び・それに付けた名前)が空でない条件の並び(どれかが値なら空でない)。いつも空でなければ []、写像でなければ False"""
-        y = unb_(y)
+        y = unb_(y); k_ = (id(y), loose)
+        if k_ not in empties_ or empties_[k_][0] is not y: empties_[k_] = (y, empty1_(y, loose))      # 同じ節を何度も聞く(入れ子の計算で、聞く数が掛け算で増えないように覚える)
+        return empties_[k_][1]
+    nempty_ = {}
+    def empty1_(y, loose):
         if not isinstance(y, tuple) or not y: return False
-        if y[0] == "id" and isinstance(y[1], str) and y[1] in top_defs and y[1] not in seen and len(top_defs[y[1]]) > 2 and top_defs[y[1]][2][:1] != ("lam",):
-            r = mapempty_(top_defs[y[1]][2], seen + (y[1],), loose)
-            if r: raise AsmError("写像の点なしの答えに付けた名前の算術で、答えが空になりうる形は、まだ出せません")
-            return r
+        if y[0] == "id" and isinstance(y[1], str) and y[1] in top_defs and len(top_defs[y[1]]) > 2 and top_defs[y[1]][2][:1] != ("lam",):
+            if (y[1], loose) not in nempty_: nempty_[y[1], loose] = False; nempty_[y[1], loose] = mapempty_(top_defs[y[1]][2], loose)
+            if nempty_[y[1], loose]: raise AsmError("写像の点なしの答えに付けた名前の算術で、答えが空になりうる形は、まだ出せません")
+            return nempty_[y[1], loose]
         m = mapsec_(y)
         if m is None:
             h = unb_(y[1][0]) if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 else ("",); k = mapfn_(h[1]) if h[0] == "id" and isinstance(h[1], str) else None
             if k is None:
-                if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 and h[0] != "id" and any(mapempty_(z, seen, loose) is not False for z in y[1]): raise AsmError("写像の点なしの答えを並べた器を、算術の項にする形は、まだ出せません")
+                if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 and h[0] != "id" and any(mapempty_(z, loose) is not False for z in y[1]): raise AsmError("写像の点なしの答えを並べた器を、算術の項にする形は、まだ出せません")
                 return False
             ps, as_ = top_defs[h[1]][2][1], y[1][1:]; bad = [a for a in as_ if not sure_(a, loose)]
-            if k == "選ぶ" and len(as_) == len(ps): return [rw(y)]
-            if k == "残り": return [] if len(bad) < len(as_) else [rw(a) for a in bad]
-            if k == "いつも" and len(as_) == len(ps) and all(q[0] == "name" and (len(q) < 3 or q[2] is None) for q in ps) and len(bad) < 2: return [rw(a) for a in bad]      # 実引数が消えれば、関数が残って `!_`
-            raise AsmError("写像の点なしの答えを返すことのある関数 `%s` の答えを、算術の項にする形は、まだ出せません(答えが数か、長さ 1 の器かで値が違います)" % h[1])
+            if len(as_) == len(ps) and (k == "選ぶ" or k == "不明" and not cell_(y)): return [cond_(y)]      # 答えそのものが空かを見る(要素が `!_` の長さ 1 の器が無ければ、値なら空でない)
+            if k == "残り": return [] if len(bad) < len(as_) else [cond_(a) for a in bad]
+            if k == "いつも" and len(as_) == len(ps) and all(q[0] == "name" and (len(q) < 3 or q[2] is None) for q in ps) and len(bad) < 2: return [cond_(a) for a in bad]      # 実引数が消えれば、関数が残って `!_`
+            raise AsmError("写像の点なしの答えを返すことのある関数 `%s` の答えを、算術の項にする形は、まだ出せません(%s)" % (h[1], "答えが数か、長さ 1 の器かで値が違います" if k == "混" else "答えが空になる時が決まりません"))
         op, s, as_ = m
         if len(as_) > 1 and not all(num_(a) for a in as_): raise AsmError("写像の点なしの実引数に、器かもしれない物と、ほかの物を並べた答えの算術は、まだ出せません(並べた器は、要素でなく丸ごと写す)")
         if op == "|": return []                       # `!_` も捕まえるので、いつも要素が残る
-        if op in SEL_: return [rw(("seq", [s, a])) for a in as_]      # 選択写像: 成り立つ要素があるか
-        return [] if any(sure_(a, loose) for a in as_) else [rw(a) for a in as_]      # 計算の写像: `!_` でない実引数があれば、答えの `!_` も要素に残る
-    def cell_(y, seen=(), every=any):
-        """写像の点なしの答えが、要素 1 つで、その要素が `!_` になりうるか(`[/ 0,] x`・`[f,] x`)。長さ 1 の器は中身で持つので、後の段は空の器と見分けられない"""
+        if op in SEL_: return [cond_(("seq", [s, a])) for a in as_]      # 選択写像: 成り立つ要素があるか
+        return [] if any(sure_(a, loose) for a in as_) else [cond_(a) for a in as_]      # 計算の写像: `!_` でない実引数があれば、答えの `!_` も要素に残る
+    def cell_(y, every=any):
+        """写像の点なしの答えが、要素 1 つで、その要素が `!_` になりうるか(`[/ 0,] x`・`[f,] x`)。長さ 1 の器は中身で持つので、後の段は空の器と見分けられない。関数の答えなら、返す枝のどれか(every=all: どれも)"""
         y = unb_(y); m = mapsec_(y)
         if m is not None:
             v = unb_(m[1][3])
             return len(m[2]) == 1 and num_(m[2][0]) and (m[0] == "call" and ask_("level", ("seq", [v, m[2][0]])) == 2 or m[0] in ("/", "%") and not (m[1][1] == "right" and (v[0] == "lit" and v[1] or v[0] == "neg")))
         h = unb_(y[1][0]) if isinstance(y, tuple) and y[:1] == ("seq",) and isinstance(y[1], list) and len(y[1]) > 1 else ("",)
-        if h[0] != "id" or not isinstance(h[1], str) or h[1] in seen or mapfn_(h[1]) not in ("いつも", "残り", "不明"): return False
-        def rets(b): b = unb_(b); return [z for _, v in b[1] for z in rets(v)] if b[0] == "cases" else [b]
-        return every(cell_(b, seen + (h[1],), every) for b in rets(top_defs[h[1]][2][2]))
+        if h[0] != "id" or not isinstance(h[1], str) or mapfn_(h[1]) not in ("いつも", "残り", "不明"): return False
+        seen, work = set(), [h[1]]
+        while work:
+            g = work.pop()
+            if g not in seen: seen.add(g); work += returns_(g)[1]
+        return not (every is all and any("無い枝" in returns_(g)[0] for g in seen)) and every(cell_(b) for g in seen for b in returns_(g)[3])
     def full_(y, r):
         """写像の答え y が空でなければ r、空なら `!_` の節"""
         if not quiet_(y): raise AsmError("写した答えの要素が `!_` になりうる写像(v が 0 の `[/ v,] a`・答えが `!_` の `[f,] a`)を論理演算の左・枝の条件・長さに置いて、書き込みや装置の読みがある形は、まだ出せません")
@@ -891,7 +931,7 @@ def expand_aliases(nodes):
                 if mapempty_(t[1]) is not False:        # 器の符号を反すのも型どおり `!_`(原理8)。空でも `!_`
                     if not quiet_(t[1]): raise AsmError("写像の点なしの答えの符号を反して、項に書き込みや装置の読みがある形は、まだ出せません(答えは `!_`)")
                     return ("block", ("id", "__"))
-            if t[:1] == ("norm",) and len(t) == 2 and mapsec_(t[1]) is None and cell_(t[1], every=all): return rw(full_(t[1], ("lit", 1)))      # `||dz x||`(`dz : v ? [/ 0,] v`): 要素は 1 つ
+            if t[:1] == ("norm",) and len(t) == 2 and mapsec_(t[1]) is None and cell_(t[1], every=all) and all(num_(a_) for a_ in unb_(t[1])[1][1:]): return rw(full_(t[1], ("lit", 1)))      # `||dz x||`(`dz : v ? [/ 0,] v`): 要素は 1 つ(器を渡せば、余りの要素が後ろに並ぶ)
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("==", "!==") and (cell_(t[2]) or cell_(t[3])):
                 raise AsmError("写した答えの要素が `!_` になりうる長さ 1 の器(v が 0 の `[/ v,] a`・答えが `!_` の `[f,] a`)を `%s` で比べる形は、まだ出せません(長さ 1 の器は中身で持つので、`!_` との比べになります)" % t[1])
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("&", "|", ";") and cell_(t[2]):
@@ -3566,15 +3606,14 @@ class FnGen:
             self.lines.append("%s:" % lz)
 
     def sel_src(self, x, depth=0):
-        """選択写像 `[> 6,] xs`(補助 `_secm_sN` の呼び)の答えなら、受けた器の式。その答えを返す利用者の関数の呼びなら True。違えば None。名前は定義をたどる"""
+        """選択写像 `[> 6,] xs`(補助 `_secm_sN` の呼び)の答えなら、受けた器の式。写像の答えを返す利用者の関数の呼びなら True。違えば None。名前は定義をたどる"""
         x = self.prog.strip(x) if isinstance(x, tuple) and x else ("",)
         if depth > 4: return None
         if x[0] == "id" and isinstance(x[1], str) and x[1] in getattr(self.prog, "dyn", {}): return self.sel_src(self.prog.dyn[x[1]], depth + 1)
         if x[0] != "seq" or not x[1] or not isinstance(x[1][0], tuple) or x[1][0][0] != "id" or not isinstance(x[1][0][1], str): return None
         g = x[1][0][1]
-        if g.startswith("_secm_s"): return x[1][1] if len(x[1]) == 2 else None
-        if g == self.name or g not in self.prog.bodies or len(x[1]) - 1 != len(self.prog.fns.get(g, ())): return None
-        return True if self.sel_src(self.prog.bodies[g], depth + 1) is not None else None
+        if g.startswith("_secm_"): return x[1][1] if g.startswith("_secm_s") and len(x[1]) == 2 else None
+        return True if g in self.prog.bodies else None
 
     def itail0(self, x):
         """x が Int の末尾の切り出し `x ' 0~`(`' -1~`)か: 答えは長さ 1 の器(原理8)。算術・大小の比べでは型どおり `!_`"""
