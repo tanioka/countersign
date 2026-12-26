@@ -53,6 +53,18 @@ def play(p, frames=1, script="", read=()):
     vals = [si.MEMORY.get(vcell(i)) for i in range(len(p["vars"]))]
     return vals, out.getvalue(), con, src
 
+def ioplay(src, i2c, pressed=False, devices=True, frames=3):
+    """計測・制御の作品を、練習用の偽の GPIO・I2C 装置で動かす。(変数 4 つの値, 出したピンの値, 知らせ)"""
+    d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(src)
+    disp, timer, inp = sc.setup("null:96x96", True, "", **({"gpio": "fake:quiet", "i2c": i2c} if devices else {}))
+    g = [x for x in si.DEVICES if type(x).__name__ == "Gpio"]
+    if g and pressed: g[0].be.inputs[27] = 0
+    out = io.StringIO(); con = sc.Console(path, 60, False, out); con.display, con.timer = disp, timer
+    for _ in range(frames):
+        if not con.frame(): break
+        timer.write(4, 16)
+    return [si.MEMORY.get(vcell(i)) for i in range(4)], (dict(g[0].be.levels) if g else None), out.getvalue()
+
 def main():
     # --- 式 ---
     vals, err, con, src = play(proj(["a", "b", "c", "d", "e", "f", "g", "h"], init=[
@@ -504,6 +516,25 @@ def main():
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(nsrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("ネット: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
+    # --- 計測・制御(GPIO 装置 sign_gpio.py と I2C 装置 sign_bus.py。練習用の偽の装置で確かめる) ---
+    T_ = lambda k, **kw: dict({"t": k}, **kw)
+    iop = {"vars": ["温度", "湿度", "b", "v"], "scripts": [
+        {"id": 1, "x": 0, "y": 0, "hat": "init", "body": [T_("ahtm"), SET("温度", T_("ahtt")), SET("湿度", T_("ahth")),
+            {"t": "if", "c": CMP(">=", V("温度"), N(20)), "then": [T_("gpout", p=N(17), v="1")], "else": [T_("gpout", p=N(17), v="0")]},
+            {"t": "if", "c": T_("gpbtn", p=N(27)), "then": [SET("b", N(1))], "else": [SET("b", N(2))]},
+            SET("v", T_("gpin", p=N(22))), T_("gppwm", p=N(18), e=N(50))]},
+        {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": []}]}
+    iosrc = gen(iop)
+    check("計測・制御: 温度・湿度を四捨五入した整数で読む(23.5 ℃ → 24)。20 ℃以上でピン 17 が ON。ボタンを押していない。明るさ 50 % はピン 18 に 500",
+          ioplay(iosrc, "aht25:23.5,61"), ([24, 61, 2, 0], {17: 1, 18: 500}, ""))
+    check("計測・制御: 18.4 ℃ならピン 17 は OFF。ピン 27 を GND につなぐ(0)と、ボタンが押されている", ioplay(iosrc, "aht25:18.4,40", pressed=True), ([18, 40, 1, 0], {17: 0, 18: 500}, ""))
+    check("計測・制御: 装置が無ければ、温度・湿度は 0、ボタンは押されていない、ピンの値は 0(エラーなし)", ioplay(iosrc, None, devices=False), ([0, 0, 2, 0], None, ""))
+    check("計測・制御: 動かし方の案内に --gpio --i2c と、パソコンでの練習の付け方。使わない作品には部品を出さない",
+          ("--display=window:5:96x96 --gpio --i2c`" in iosrc, "--gpio=fake --i2c=aht25:23.5,61" in iosrc, "GPIO :" in gen(proj(["a"], init=[SET("a", N(1))]))), (True, True, False))
+    check("計測・制御: ピンだけなら --gpio だけ(温湿度センサーの部品は出さない)", (lambda c: ("96x96 --gpio`" in c, "ahtmeas" in c))(gen(proj([], init=[T_("gpout", p=N(17), v="1")]))), (True, False))
+    d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(iosrc)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
+    check("計測・制御: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
     # --- 厳格モード ---
     srcs = [gen(proj(["a"], init=[SET("a", N(1))], tick=[{"t": "if", "c": CMP("<", V("a"), N(5)), "then": [{"t": "change", "v": "a", "e": N(1)}], "else": []},
                                                         {"t": "for", "v": "a", "n": N(3), "body": []}])),
@@ -666,7 +697,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 8 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net"])
+            check("画面: 見本が 9 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net", "sense"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -709,6 +740,9 @@ def ui():
                     v8, e8, _, _ = play(pj, frames=300, script="4600:md:1:5:5")
                     check("見本 shoot: ゲームオーバーのあとクリックすると、もういちどのメッセージで最初に戻る", (v8[1], v8[2] < 40, v8[3], e8), (0, True, 0, ""))
                     check("見本 shoot: 生成した Sign は --strict でも構文エラーなし", "エラー" in subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "s.sn"), "w", encoding="utf-8").write(s6), os.path.join(d, "s.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60).stderr, False)
+                if ex == "sense":
+                    vs_, gs_, es_ = ioplay(gen(pj), "aht25:30.2,55", frames=90)
+                    check("見本 sense: 測った温度・湿度(30 ℃・55 %)を出し、28 ℃以上なのでピン 17 の LED が点く", (vs_[:2], gs_.get(17), es_), ([30, 55], 1, ""))
                 if ex == "net":
                     vn_, en_, _, sn_ = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30")
                     check("見本 net: つながっていなくても、クリックで点が増える(送るのは何もしない)。エラーなし", (vn_, en_, "ntcon1 1883" in sn_), ([2, 0], "", True))
@@ -750,6 +784,7 @@ def ui():
             pg.locator("#palette .chip", has_text="ふやす").locator("button").click(); pg.wait_for_timeout(400)
             check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(f1 0)" in code(), "ふやす" in code()), (0, False, False))
             check("画面: 棚に ネット(MQTT)の帽子・つなぐ・送る・届いた数・つながっている がある", [pg.locator("#palette .blk.net, #palette .blk.nethat", has_text=x).count() >= 1 for x in ["に数が届いたとき", "番につなぐ", "を送る", "届いた数", "ネットにつながっている"]], [True] * 5)
+            check("画面: 棚に 計測・制御 のブロック(ON/OFF・明るさ・測る・ボタン・ピンの値・温度・湿度)がある", [pg.locator("#palette .blk.io", has_text=x).count() >= 1 for x in ["にする", "の明るさを", "温湿度センサーで測る", "のボタンが押されている", "の値", "温度(℃)", "湿度(%)"]], [True] * 7)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:
