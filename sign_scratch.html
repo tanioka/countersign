@@ -8,7 +8,7 @@
   --bg:#eef1f5; --panel:#f8f9fb; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7a; --line:#c9d1db; --accent:#2155d4; --accent-ink:#fff;
   --bad:#b3261e; --ok:#17794a; --shadow:0 1px 0 rgba(0,0,0,.25);
   --c-var:#e8802a; --c-draw:#8b52d6; --c-ctl:#d9a21b; --c-op:#2fa05a; --c-in:#2d8ad6; --c-hat:#d6523f; --c-sp:#d64fa0;
-  --c-snd:#b54fc9; --c-pen:#0e9f7e; --c-list:#d2541a;
+  --c-snd:#b54fc9; --c-pen:#0e9f7e; --c-list:#d2541a; --c-fn:#5b5fc7;
   --ui:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
@@ -51,7 +51,8 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 .blk{--c:var(--c-var);position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;background:var(--c);color:#fff;
   padding:5px 9px;min-height:30px;font-size:13px;font-weight:600;border-radius:5px;cursor:grab;user-select:none;touch-action:none;white-space:nowrap;
   box-shadow:var(--shadow)}
-.blk.sound{--c:var(--c-snd)} .blk.pen{--c:var(--c-pen)} .blk.list{--c:var(--c-list)}
+.blk.sound{--c:var(--c-snd)} .blk.pen{--c:var(--c-pen)} .blk.list{--c:var(--c-list)} .blk.fn{--c:var(--c-fn)} .blk.hat.fndef{--c:var(--c-fn)}
+.pchip{display:inline-block;padding:0 6px;border-radius:9px;background:rgba(255,255,255,.28);font-size:12px;line-height:18px}
 .blk.var{--c:var(--c-var)} .blk.draw{--c:var(--c-draw)} .blk.ctl{--c:var(--c-ctl)} .blk.op{--c:var(--c-op)} .blk.inp{--c:var(--c-in)} .blk.hat{--c:var(--c-hat)} .blk.sprite{--c:var(--c-sp)}
 .blk.hat{border-radius:16px 16px 5px 5px;padding-top:9px;font-size:14px}
 .blk.cmd{border-top-left-radius:2px;border-top-right-radius:2px}
@@ -182,7 +183,7 @@ const GEN = (() => {
 \`  python3 sign_console.py <このファイル> --display=window:5:96x96\`
 \`  tick は毎こま、init は始めに 1 回。画面は毎こまの終わりに自動で出します\`
 
-\`このファイルの並び: 道具(画面・入力・乱数) → 変数 → ブロックの中身(blk…) → init → tick → 出来事の帽子\`
+\`このファイルの並び: 道具(画面・入力・乱数) → 変数 → ブロックの中身(blk…) → 作った関数 → init → tick → 出来事の帽子\`
 \`読み方\`
 \`  名前 : 値         名前を決める(変数は 名前 : 0x200000 のように、置き場の番地に名前を付ける)\`
 \`  番地 # 値         番地へ値を書く(変数は、番地に付けた名前で 名前 # 値。@番地 は、番地の中身を読む)\`
@@ -348,6 +349,15 @@ ovl : a aw b bw ?
     const msgs = [...(proj.msgs || [])];
     const mi = name => { let i = msgs.indexOf(name); if (i < 0) { msgs.push(name); i = msgs.length - 1; } return i; };
     let usedSend = false, usedClone = false;
+    // 関数(作品で作った手続き・値を返す関数)。名前は仮の名前で書き、最後に本当の名前に替える(変数と同じ)
+    const funcs = (proj.funcs || []).filter(f => f && f.name).slice(0, 16).map(f => ({name: String(f.name), params: (f.params || []).map(String).slice(0, 6), val: !!f.val}));
+    const fidx = name => funcs.findIndex(f => f.name === name);
+    const FN = i => "\uE004" + i + "\uE005";                          // 関数 i 番目の仮の名前
+    const PA = (i, j) => "\uE006" + i + "_" + j + "\uE007";           // 関数 i の j 番目の引数の仮の名前
+    const byY0 = (a, b) => (a.y - b.y) || (a.x - b.x);
+    const defScript = i => (proj.scripts || []).filter(s => s.hat === "def" && s.f === funcs[i].name).sort(byY0)[0] || null;
+    let curF = -1, FP = [];                                            // 今書いている関数の番号と、その引数の(仮の)名前
+    const xp = () => FP.length ? " " + FP.join(" ") : "";              // 関数の中で作る小さな関数には、引数をそのまま渡す(外の関数の引数は、中からは見えないため)
     const textBlocks = [];                                           // 「文字」ブロックごとの文(関数 ftN を作る)
     const ctx = [];                                                    // 「このクローン」が指す先 {i: スプライト番号, cell: 何番目かを入れた番地の名前}。各クローンについて・できたとき の中だけ有効
     let fdepth = 0;
@@ -371,6 +381,7 @@ ovl : a aw b bw ?
     const spi = name => { const i = sprites.findIndex(s => s.name === name); return i < 0 ? 0 : i; };   // 名前が見つからなければ最初のスプライト
     const SP = (name, k) => `S${spi(name) + 1}${k}`;                  // X Y S(大きさ) F(向き) C(見た目) H(表示)
 
+    const N0 = {t: "n", v: "0"};
     function ex(e) {                                                  // 数の式
       if (!e) return "0";
       switch (e.t) {
@@ -417,6 +428,20 @@ ovl : a aw b bw ?
         case "litem": usedList = true; return `(lget ${LN(e.l)} ${ex(e.k)})`;
         case "llen": usedList = true; return `(@${LN(e.l)})`;
         case "lfind": usedList = true; return `(lfind ${LN(e.l)} ${ex(e.e)} 1)`;
+        case "fcall": {                                               // 値を返す関数を呼ぶ
+          const i = fidx(e.f); if (i < 0 || !funcs[i].val || !defScript(i)) return "0";
+          const as = funcs[i].params.map((_, j) => ex(e["a" + j]));
+          return `(${FN(i)} ${as.length ? as.join(" ") : "0"})`;
+        }
+        case "arg": {                                                 // 関数の引数(その関数の定義の中だけで使える)
+          const i = fidx(e.f), j = i < 0 ? -1 : funcs[i].params.indexOf(e.a);
+          return i === curF && j >= 0 ? PA(i, j) : "0";
+        }
+        case "ifv": {                                                 // もし … なら 値 でなければ 値(選ばれた方だけを計算する)
+          const name = "blk" + (++nh);
+          helpers.push([label(`ブロック「${X(e, true)}」`), `${name} : z${xp()} ?`, `\t${cond(e.c)} : ${ex(e.a)}`, `\t${ex(e.b)}`].join("\n"));
+          return `(${name} 0${xp()})`;
+        }
         case "mx": return "(@mouse_x)";
         case "my": return "(@mouse_y)";
         case "mb": return "(@MB)";
@@ -505,6 +530,9 @@ ovl : a aw b bw ?
         case "lfind": return par(`${e.l || "(リスト)"} の中の ${X(e.e)} の場所`);
         case "lhas": return par(`${e.l || "(リスト)"} に ${X(e.e)} が入っている`);
         case "mx": return "マウスの x"; case "my": return "マウスの y"; case "mb": return "クリックのボタン";
+        case "fcall": { const f = funcs[fidx(e.f)]; return par([e.f || "(関数)", ...(f ? f.params.map((_, j) => X(e["a" + j])) : [])].join(" ")); }
+        case "arg": return String(e.a || "(引数)");
+        case "ifv": return par(`もし ${XC(e.c)} なら ${X(e.a)} でなければ ${X(e.b)}`);
         case "cmp": return par(`${X(e.a)} ${{"<": "<", ">": ">", "=": "=", "<=": "≦", ">=": "≧", "!=": "≠"}[e.o] || e.o} ${X(e.b)}`);
         case "and": return par(`${XC(e.a)} かつ ${XC(e.b)}`);
         case "or": return par(`${XC(e.a)} または ${XC(e.b)}`);
@@ -531,6 +559,7 @@ ovl : a aw b bw ?
         case "for": return `${s.v} を 0 から ${x(s.n)} 未満まで 1 ずつ変えて`;
         case "send": return `メッセージ ${s.m} を ${s.to || "みんな"} に送る`;
         case "stop": return "ゲームをおわる";
+        case "call": { const f = funcs[fidx(s.f)]; return [s.f || "(関数)", ...(f ? f.params.map((_, j) => x(s["a" + j])) : [])].join(" "); }
         case "spdraw": return `${sp} を描く`;
         case "spset": return `${sp} を x ${x(s.x)} y ${x(s.y)} に置く`;
         case "spmove": return `${sp} を x ${x(s.x)} y ${x(s.y)} ずつ動かす`;
@@ -578,8 +607,8 @@ ovl : a aw b bw ?
       const rows = items.flatMap(i => rowsFor(i.code));
       if (rows.length === 0) return {pre: [], value: "0"};
       if (rows.length === 1) return {pre: items.filter(i => i.label).slice(0, 1).map(i => label(i.label)), value: rows[0]};
-      helpers.push((why ? label(why) + "\n" : "") + procDef(`${name} : ${par || "z"} ?`, items));
-      return {pre: [], value: `${name} ${par || "0"}`};
+      helpers.push((why ? label(why) + "\n" : "") + procDef(`${name} : ${par || "z"}${xp()} ?`, items));
+      return {pre: [], value: `${name} ${par || "0"}${xp()}`};
     }
     const stl = list => (list || []).map(b => ({code: st(b), label: T(b)}));
     const safe = s => { const r = `(${s} | 0)`; uw.set(r, s); return r; };                                   // 単位 __ を引数に渡すと関数が死ぬので、どの文も 0 以上の値で返す
@@ -623,6 +652,11 @@ ovl : a aw b bw ?
           return safe(`(ft${id} ${ex(s.x)} ${ex(s.y)} ${ex(s.k)} ${ex(s.c)})`);
         }
         case "stop": return safe(`(QUIT # 1)`);
+        case "call": {                                                   // 作った手続きを呼ぶ
+          const i = fidx(s.f); if (i < 0 || funcs[i].val || !defScript(i)) return "0";
+          const as = funcs[i].params.map((_, j) => ex(s["a" + j]));
+          return safe(`(${FN(i)} ${as.length ? as.join(" ") : "0"})`);
+        }
         case "send": {                                                   // メッセージを待ち行列に入れる(値 = 名前の番号 × 32 + 宛先。0 は みんな、k は k 番目のスプライト)
           usedSend = true;
           const k = sprites.findIndex(x => x.name === s.to);
@@ -638,9 +672,9 @@ ovl : a aw b bw ?
           const bodyItems = stl(s.body);
           ctx.pop(); fdepth--;
           const bt = branchTo(inner + "_body", bodyItems, `ブロック「${T(s)}」の中身`);
-          helpers.push(`\`ブロック「${lbl(T(s))}」の中身(いる枠だけ)\`\n${inner} : z ?\n` + [...bt.pre, `\t(${cfld(i, FA, `(@${cell})`)} = 1) : ${bt.value}`, "\t0"].join("\n"));
-          helpers.push(`${name} : i ?\n\t(i >= ${CLN}) : 0\n\t(seq3 ((${cell} # i) | 0) (${inner} 0) 0) : ${name} (i + 1)`);
-          return safe(`(${name} 0)`);
+          helpers.push(`\`ブロック「${lbl(T(s))}」の中身(いる枠だけ)\`\n${inner} : z${xp()} ?\n` + [...bt.pre, `\t(${cfld(i, FA, `(@${cell})`)} = 1) : ${bt.value}`, "\t0"].join("\n"));
+          helpers.push(`${name} : i${xp()} ?\n\t(i >= ${CLN}) : 0\n\t(seq3 ((${cell} # i) | 0) (${inner} 0${xp()}) 0) : ${name} (i + 1)${xp()}`);
+          return safe(`(${name} 0${xp()})`);
         }
         case "cldel": case "clset": case "clmove": case "clnext": case "cldraw": {
           const c = ctx[ctx.length - 1]; if (!c || !sprites.length) return "0";
@@ -667,21 +701,43 @@ ovl : a aw b bw ?
           const name = "blk" + (++nh);
           const ti = stl(s.then), ei = stl(s.else);
           const tb = branchTo(name + "_then", ti, `ブロック「${T(s)}」の「そうなら」`), eb = branchTo(name + "_else", ei, `ブロック「${T(s)}」の「そうでなければ」`);
-          helpers.push([label(`ブロック「${T(s)}」`), `${name} : z ?`, label("  そうなら"), ...tb.pre, `\t${cond(s.c)} : ${tb.value}`, label(ei.length ? "  そうでなければ" : "  そうでなければ(何もしない)"), ...eb.pre, `\t${eb.value}`].join("\n"));
-          return safe(`(${name} 0)`);
+          helpers.push([label(`ブロック「${T(s)}」`), `${name} : z${xp()} ?`, label("  そうなら"), ...tb.pre, `\t${cond(s.c)} : ${tb.value}`, label(ei.length ? "  そうでなければ" : "  そうでなければ(何もしない)"), ...eb.pre, `\t${eb.value}`].join("\n"));
+          return safe(`(${name} 0${xp()})`);
         }
         case "for": {
           const name = "blk" + (++nh);
           const bi = stl(s.body), step = name + "_step";
-          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i ?\n\t(i >= ${ex(s.n)}) : 0\n\t${step} i`);
-          helpers.push(procDef(`${step} : i ?`, [{code: `(${vn(s.v)} # i)`, label: `${s.v} を i にする`}, ...bi, {code: `(${name} (i + 1))`, label: "つぎの i へ(くり返し)"}]));
-          return safe(`(${name} 0)`);
+          helpers.push(`\`ブロック「${lbl(T(s))}」。i は 0 から数える\`\n${name} : i${xp()} ?\n\t(i >= ${ex(s.n)}) : 0\n\t${step} i${xp()}`);
+          helpers.push(procDef(`${step} : i${xp()} ?`, [{code: `(${vn(s.v)} # i)`, label: `${s.v} を i にする`}, ...bi, {code: `(${name} (i + 1)${xp()})`, label: "つぎの i へ(くり返し)"}]));
+          return safe(`(${name} 0${xp()})`);
         }
         default: return "0";
       }
     }
     const byY = (a, b) => (a.y - b.y) || (a.x - b.x);
     const of = hat => stl((proj.scripts || []).filter(s => s.hat === hat).sort(byY).flatMap(s => s.body || []));
+    // 関数の定義: 帽子「定義 …」の下のブロックが中身。手続きは行を上から順に行う。値を返す関数は、中身を行ったあと「の値は」の式が答え
+    const fnDefs = funcs.map((f, i) => {
+      const ds = defScript(i); if (!ds) return null;
+      curF = i; FP = f.params.map((_, j) => PA(i, j));
+      const head = `${FN(i)} : ${FP.length ? FP.join(" ") : "z"} ?`;
+      const what = `関数「${[f.name, ...f.params].join(" ")}」を定義する(${f.val ? "値を返す関数" : "手続き"})\uE008${i}\uE009`;
+      const items = stl(ds.body);
+      let out;
+      if (!f.val) out = procDef(head, items);
+      else {
+        const ve = ds.e || N0;
+        if (!items.length && ve.t === "ifv") {                         // もし … なら … でなければ … は、そのまま枝の行にする(上から見て、最初に成り立った行が答え)
+          const rows = [label(`値は ${X(ve, true)}`)];
+          let cur = ve;
+          while (cur && cur.t === "ifv") { rows.push(`\t${cond(cur.c)} : ${ex(cur.a)}`); cur = cur.b; }
+          rows.push(`\t${ex(cur)}`);
+          out = [head, ...rows].join("\n");
+        } else out = procDef(head, [...items, {code: ex(ve), label: `値は ${X(ve, true)}`}]);
+      }
+      curF = -1; FP = [];
+      return label(what) + "\n" + out;
+    }).filter(Boolean);
     const initParts = of("init"), tickParts = of("tick");
     const hats = (h, k) => stl((proj.scripts || []).filter(s => s.hat === h && (k === undefined || s.k === k)).sort(byY).flatMap(s => s.body || []));
     const chkItem = {code: "(chk 0)", label: "つぎの出来事を読む(ゲームをおわるかも確かめる)"};
@@ -854,8 +910,8 @@ ovl : a aw b bw ?
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
     const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\`\nL${i + 1} : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
     const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + listConsts;
-    const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
-    const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
+    const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + (fnDefs.length ? fnDefs.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
+    const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").replace(/\uE004\d+\uE005/g, " ").replace(/\uE006\d+_\d+\uE007/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
     const names = [];
     vars.forEach((n, i) => {
       const ok = nm => !taken.has(nm) && !names.includes(nm) && !/^[ux][0-9a-f]*$/i.test(nm);
@@ -863,9 +919,24 @@ ovl : a aw b bw ?
       while (!ok(id)) id += "_";
       names.push(id);
     });
+    // 関数と引数の名前: 半角の英数字で、ほかの名前と重ならなければそのまま。そうでなければ f1, f2, … / a1, a2, …(元の名前はコメントに書く)
+    // on_ で始まる名前・init・tick は、ゲーム機が呼ぶ名前なので使わない
+    const free = (nm, also) => !taken.has(nm) && !names.includes(nm) && !also.includes(nm) && !/^[ux][0-9a-f]*$/i.test(nm) && !/^on_/.test(nm) && nm !== "init" && nm !== "tick";
+    const asc = n => /^[A-Za-z][A-Za-z0-9_]*$/.test(n);
+    const fnames = [];
+    funcs.forEach((f, i) => { let id = asc(f.name) && free(f.name, fnames) ? f.name : "f" + (i + 1); while (!free(id, fnames)) id += "_"; fnames.push(id); });
+    // 引数は関数の中だけの名前なので、重なってはいけないのは、外で定義した名前・変数・関数・中で作る小さな関数の引数(z と i)だけ
+    const globals = new Set(((pre + post).replace(/^`.*`$/gm, "").match(/^[A-Za-z_][A-Za-z0-9_]*(?= :)/gm) || []));
+    const pfree = (nm, also) => !globals.has(nm) && !names.includes(nm) && !also.includes(nm) && !/^[ux][0-9a-f]+$/i.test(nm) && nm !== "z" && nm !== "i";
+    const pnames = funcs.map(f => { const ps = []; f.params.forEach((p, j) => { const also = [...fnames, ...ps]; let id = asc(p) && pfree(p, also) ? p : "a" + (j + 1); while (!pfree(id, also)) id += "_"; ps.push(id); }); return ps; });
+    const fnNote = i => {
+      const f = funcs[i], same = fnames[i] === f.name && f.params.every((p, j) => pnames[i][j] === p);
+      return same ? "" : `(Sign の名前は ${[fnames[i], ...pnames[i]].join(" ")})`;
+    };
     const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0x${(0x200000 + 8 * i).toString(16).toUpperCase()}`).join("\n");
     const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
-    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => "L" + (+k + 1));
+    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => "L" + (+k + 1))
+      .replace(/\uE004(\d+)\uE005/g, (_, k) => fnames[+k]).replace(/\uE006(\d+)_(\d+)\uE007/g, (_, i, j) => pnames[+i][+j]).replace(/\uE008(\d+)\uE009/g, (_, k) => fnNote(+k));
     return {code: out, names, sound: soundOn};
   }
   return {generate, varNames, usesSound, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
@@ -948,6 +1019,7 @@ const REPS = {
   max:  {cat: "op", ty: "n", parts: ["大きい方", {n: "a"}, {n: "b"}], mk: () => ({t: "op", o: "max", a: N(0), b: N(0)})},
   abs:  {cat: "op", ty: "n", parts: ["絶対値", {n: "a"}], mk: () => ({t: "abs", a: N(0)})},
   rand: {cat: "op", ty: "n", parts: ["乱数 0〜", {n: "a"}, "未満"], mk: () => ({t: "rand", a: N(10)})},
+  ifv:  {cat: "op", ty: "n", parts: ["もし", {b: "c"}, "なら", {n: "a"}, "でなければ", {n: "b"}], mk: () => ({t: "ifv", c: null, a: N(1), b: N(0)})},
   lt:   {cat: "op", ty: "b", parts: [{n: "a"}, "<", {n: "b"}], mk: () => ({t: "cmp", o: "<", a: N(0), b: N(0)})},
   gt:   {cat: "op", ty: "b", parts: [{n: "a"}, ">", {n: "b"}], mk: () => ({t: "cmp", o: ">", a: N(0), b: N(0)})},
   eq:   {cat: "op", ty: "b", parts: [{n: "a"}, "=", {n: "b"}], mk: () => ({t: "cmp", o: "=", a: N(0), b: N(0)})},
@@ -980,8 +1052,18 @@ const HATS = {                                                        // 帽子�
   every: {parts: [{n: "ms"}, "ミリ秒ごと"], ms: 1000}, after: {parts: ["はじまって", {n: "ms"}, "ミリ秒後(1 回)"], ms: 3000},
 };
 const typeOf = e => e == null ? null : (["cmp", "and", "or", "not", "key", "touch", "cltouch", "cltouchc", "lhas"].includes(e.t) ? "b" : "n");
+// 関数のブロックの定義(作品の関数ごとに形が違うので、その場で作る)。引数の穴は a0, a1, …
+const funcOf = name => (P && P.funcs || []).find(f => f.name === name);
+const callParts = o => { const f = funcOf(o.f); return [o.f || "(関数)", ...(f ? f.params.flatMap((p, i) => [{chip: p}, {n: "a" + i}]) : [])]; };
+const fnCmdDef = o => ({cat: "fn", parts: callParts(o)});
+const fnRepDef = o => ({cat: "fn", ty: "n", parts: callParts(o)});
+const argDef = o => ({cat: "fn", ty: "n", parts: [o.a || "(引数)"]});
+const fnHatDef = o => { const f = funcOf(o.f); return {parts: ["定義", o.f || "(関数)", ...(f ? f.params.map(p => ({chip: p})) : []), ...(f && f.val ? ["の値は", {n: "e"}] : [])]}; };
+const mkCall = f => { const o = {t: f.val ? "fcall" : "call", f: f.name}; f.params.forEach((_, i) => { o["a" + i] = N(0); }); return o; };
 const defOf = e => {                                                  // モデルの形 → 定義
   if (e.t === "v") return REPS.v;
+  if (e.t === "fcall") return fnRepDef(e);
+  if (e.t === "arg") return argDef(e);
   if (e.t === "op") return {"+": REPS.add, "-": REPS.sub, "*": REPS.mul, "/": REPS.div, "%": REPS.mod, "min": REPS.min, "max": REPS.max}[e.o];
   if (e.t === "cmp") return {"<": REPS.lt, ">": REPS.gt, "=": REPS.eq, "<=": REPS.le, ">=": REPS.ge, "!=": REPS.ne}[e.o];
   return REPS[e.t];
@@ -1135,7 +1217,31 @@ function exDraw() {                                                   // ペン�
     sprites: [{name: "ふで", w: 4, h: 4, costumes: [[".pp.", "pppp", "pppp", ".pp."]]}],
     next: 7};
 }
-const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw]];
+function exFunc() {                                                   // 関数: 手続き「枠を描く x y」と、値を返す関数「階乗 n」(自分を呼ぶ)。クリックで数が 1 ずつ増える
+  const A = (f, a) => ({t: "arg", f, a});
+  return {
+    vars: ["数", "答え"],
+    funcs: [{name: "枠を描く", params: ["x", "y"], val: false}, {name: "階乗", params: ["n"], val: true}],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [{t: "set", v: "数", e: N(1)}, {t: "set", v: "答え", e: N(1)}]},
+      {id: 2, x: 20, y: 110, hat: "tick", body: [
+        {t: "set", v: "答え", e: {t: "fcall", f: "階乗", a0: V("数")}},
+        {t: "clear", c: C("#101830")},
+        {t: "call", f: "枠を描く", a0: N(4), a1: N(20)},
+        {t: "num", e: V("数"), x: N(10), y: N(26), c: C("#ffffff")},
+        {t: "call", f: "枠を描く", a0: N(4), a1: N(56)},
+        {t: "num", e: V("答え"), x: N(10), y: N(62), c: C("#ffcc00")}]},
+      {id: 3, x: 330, y: 20, hat: "click", body: [
+        {t: "change", v: "数", e: N(1)},
+        {t: "if", c: CMPX(">", V("数"), N(10)), then: [{t: "set", v: "数", e: N(1)}], else: []}]},
+      {id: 4, x: 330, y: 160, hat: "def", f: "枠を描く", body: [
+        {t: "rect", x: A("枠を描く", "x"), y: A("枠を描く", "y"), w: N(88), h: N(20), c: C("#66ccff")},
+        {t: "rect", x: OPX("+", A("枠を描く", "x"), N(2)), y: OPX("+", A("枠を描く", "y"), N(2)), w: N(84), h: N(16), c: C("#101830")}]},
+      {id: 5, x: 330, y: 300, hat: "def", f: "階乗", body: [],
+        e: {t: "ifv", c: CMPX("<", A("階乗", "n"), N(2)), a: N(1), b: OPX("*", A("階乗", "n"), {t: "fcall", f: "階乗", a0: OPX("-", A("階乗", "n"), N(1))})}},
+    ], sprites: [], next: 6};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw], ["func", "関数(枠を描く・階乗)", exFunc]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
@@ -1144,7 +1250,7 @@ function ghostSprite() {
     ["..eeee..", ".eeeeee.", "eebbebbe", "eebaebae", "eeeeeeee", "eeeeeeee", ".ee..ee.", "ee....ee"]]};
 }
 const newRestart = () => Date.now().toString(36);
-function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.lists = Array.isArray(p.lists) ? p.lists : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
+function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.funcs = Array.isArray(p.funcs) ? p.funcs.filter(f => f && f.name).map(f => ({name: String(f.name), params: Array.isArray(f.params) ? f.params.map(String) : [], val: !!f.val})) : []; p.lists = Array.isArray(p.lists) ? p.lists : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
 
 /* ---------- 描画(モデル → DOM) ---------- */
 const palette = $("#palette"), wsin = $("#wsin"), wsEl = $("#ws");
@@ -1156,6 +1262,7 @@ const spNames = () => (P.sprites || []).map(x => x.name);
 function renderParts(def, obj, host, onChange, inPalette) {
   for (const part of def.parts) {
     if (typeof part === "string") { host.appendChild(el("span", "lbl", part)); continue; }
+    if (part.chip) { host.appendChild(el("span", "pchip", part.chip)); continue; }
     if (part.n) host.appendChild(slotEl(obj, part.n, "n", onChange, inPalette));
     else if (part.b) host.appendChild(slotEl(obj, part.b, "b", onChange, inPalette));
     else if (part.c) host.appendChild(slotEl(obj, part.c, "c", onChange, inPalette));
@@ -1260,7 +1367,7 @@ function slotEl(owner, key, kind, onChange, inPalette) {
 
 function blockEl(obj, opt) {                                          // 1 つの部品(命令・穴に入る式)の DOM
   const o = opt || {}, onChange = o.onChange || changed;
-  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas"].includes(obj.t)) {
+  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas", "fcall", "arg", "ifv"].includes(obj.t)) {
     const def = defOf(obj);
     const b = el("span", `blk ${def.cat} ${def.ty === "b" ? "bool" : "num"}`);
     b._obj = obj; b._reporter = true;
@@ -1288,7 +1395,7 @@ function blockEl(obj, opt) {                                          // 1 つ�
   renderParts(def, obj, b, onChange);
   return b;
 }
-const cmdDef = obj => CMDS[obj.t];
+const cmdDef = obj => obj.t === "call" ? fnCmdDef(obj) : CMDS[obj.t];
 
 function stackEl(arr, onChange) {
   const s = el("div", "stack"); s._arr = arr;
@@ -1314,8 +1421,8 @@ function render() {
 }
 
 function hatEl(obj, onChange) {                                       // 帽子の DOM。obj は {hat, k?}
-  const def = HATS[obj.hat] || HATS.tick;
-  const h = el("div", "blk hat");
+  const def = obj.hat === "def" ? fnHatDef(obj) : (HATS[obj.hat] || HATS.tick);
+  const h = el("div", "blk hat" + (obj.hat === "def" ? " fndef" : ""));
   renderParts(def, obj, h, onChange);
   return h;
 }
@@ -1357,7 +1464,7 @@ function renderPalette() {
       const o = obj || def.mk();
       if (kind === "rep") { e = blockEl(o, {inline: true, onChange: () => {}}); e._reporter = true; }
       else { e = blockEl(o, {onChange: () => {}}); }
-      e._proto = {kind, key};
+      e._proto = {kind, key, obj: obj ? clone(obj) : null};
     }
     e._palette = true; palette.appendChild(e); return e;
   };
@@ -1407,9 +1514,43 @@ function renderPalette() {
     x.addEventListener("click", () => { P.msgs.splice(i, 1); changed(true); }); c.appendChild(x); mchips.appendChild(c); });
   palette.appendChild(mchips);
   add("cmd", "send");
+  sec("関数");
+  const fbox = el("div", "varbox"); fbox.style.flexWrap = "wrap";
+  const fname = el("input"); fname.placeholder = "関数の名前"; fname.maxLength = 12; fname.id = "fnName";
+  const fpar = el("input"); fpar.placeholder = "引数(例: x y)"; fpar.title = "引数の名前を空白で区切って書く(6 つまで。無くてもよい)"; fpar.maxLength = 40; fpar.id = "fnParams";
+  const fmake = val => {
+    const n = fname.value.trim().replace(/[`\s]/g, ""); if (!n) return;
+    if (P.funcs.some(f => f.name === n)) { setStatus(`関数「${n}」はもうあります`, "bad"); return; }
+    if (P.funcs.length >= 16) { setStatus("関数は 16 個までです", "bad"); return; }
+    const ps = [...new Set(fpar.value.split(/[\s,、]+/).map(x => x.replace(/`/g, "")).filter(Boolean))].slice(0, 6);
+    P.funcs.push({name: n, params: ps, val});
+    const y = P.scripts.reduce((m, sc) => Math.max(m, sc.y), 0) + 160;
+    P.scripts.push(Object.assign({id: P.next++, x: 20, y, hat: "def", f: n, body: []}, val ? {e: N(0)} : {}));
+    fname.value = ""; fpar.value = ""; changed(true);
+    setStatus(`関数「${n}」の定義をスクリプトの所に置きました。下にブロックを積むと中身になります`, "ok");
+  };
+  const fb1 = el("button", "btn", "手続きをつくる"); fb1.id = "fnMakeProc"; fb1.title = "引数を受け取って、ブロックを順に行う関数(値は返さない)";
+  const fb2 = el("button", "btn", "値の関数をつくる"); fb2.id = "fnMakeVal"; fb2.title = "引数から値を計算して返す関数(数の穴に入れて使う)";
+  for (const b of [fb1, fb2]) { b.style.minHeight = "26px"; b.style.padding = "2px 4px"; b.style.fontSize = "12px"; b.style.whiteSpace = "nowrap"; }
+  fb1.addEventListener("click", () => fmake(false)); fb2.addEventListener("click", () => fmake(true));
+  for (const inp of [fname, fpar]) { inp.addEventListener("keydown", e => e.stopPropagation()); inp.style.flex = "1 1 40%"; }
+  for (const b of [fb1, fb2]) b.style.flex = "1 1 40%";
+  fbox.append(fname, fpar, fb1, fb2); palette.appendChild(fbox);
+  const fchips = el("div", "chips");
+  P.funcs.forEach((f, i) => { const c = el("span", "chip", f.name + (f.params.length ? " " + f.params.join(" ") : "")); c.style.background = "var(--c-fn)"; const x = el("button", "", "×"); x.title = "この関数を消す(定義と、呼んでいるブロックも消す)"; x.setAttribute("aria-label", f.name + " を消す");
+    x.addEventListener("click", () => { P.funcs.splice(i, 1); removeFunc(f.name); changed(true); }); c.appendChild(x); fchips.appendChild(c); });
+  palette.appendChild(fchips);
+  for (const f of P.funcs) {
+    if (!P.scripts.some(sc => sc.hat === "def" && sc.f === f.name)) {       // 定義を消してしまったときは、棚から置き直せる
+      const spec = Object.assign({hat: "def", f: f.name}, f.val ? {e: N(0)} : {});
+      const e = hatEl(spec, () => {}); e._hatSpec = spec; e._palette = true; palette.appendChild(e);
+    }
+    add(f.val ? "rep" : "cmd", f.val ? "fcall" : "call", mkCall(f));
+    f.params.forEach(p => add("rep", "arg", {t: "arg", f: f.name, a: p}));
+  }
   sec("制御"); ["if", "for", "stop"].forEach(k => add("cmd", k));
   sec("入力"); ["key", "mx", "my", "mb"].forEach(k => add("rep", k));
-  sec("演算"); ["add", "sub", "mul", "div", "mod", "min", "max", "abs", "rand"].forEach(k => add("rep", k));
+  sec("演算"); ["add", "sub", "mul", "div", "mod", "min", "max", "abs", "rand", "ifv"].forEach(k => add("rep", k));
   sec("条件"); ["lt", "gt", "eq", "le", "ge", "ne", "and", "or", "not"].forEach(k => add("rep", k));
 }
 
@@ -1431,7 +1572,7 @@ function startDrag(t, e) {
   if (t._palette) {
     if (t._hatSpec) item = {type: "hat", spec: clone(t._hatSpec)};
     else {
-      const o = clone((t._proto.kind === "cmd" ? CMDS : REPS)[t._proto.key].mk());
+      const o = t._proto.obj ? clone(t._proto.obj) : clone((t._proto.kind === "cmd" ? CMDS : REPS)[t._proto.key].mk());
       item = t._proto.kind === "cmd" ? {type: "chain", blocks: [o]} : {type: "rep", obj: o};
     }
   } else if (t._hat) {
@@ -1551,7 +1692,7 @@ function onUp(e) {
     if (tg && tg.kind === "gap") tg.arr.splice(tg.i, 0, ...it.blocks);
     else if (tg && tg.kind === "free") P.scripts.push({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), hat: null, body: it.blocks});
   } else if (it.type === "hat") {
-    if (tg && tg.kind === "free") P.scripts.push(Object.assign({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), body: []}, {hat: it.spec.hat}, (it.spec.k ? {k: it.spec.k} : {}), (it.spec.ms ? {ms: it.spec.ms} : {}), (it.spec.m !== undefined ? {m: it.spec.m, me: it.spec.me} : {}), (it.spec.s !== undefined ? {s: it.spec.s} : {})));
+    if (tg && tg.kind === "free") P.scripts.push(Object.assign({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), body: []}, {hat: it.spec.hat}, (it.spec.k ? {k: it.spec.k} : {}), (it.spec.ms ? {ms: it.spec.ms} : {}), (it.spec.m !== undefined ? {m: it.spec.m, me: it.spec.me} : {}), (it.spec.s !== undefined ? {s: it.spec.s} : {}), (it.spec.f !== undefined ? {f: it.spec.f} : {}), (it.spec.e ? {e: clone(it.spec.e)} : {})));
   }
   // 孤立した積み重ねの頭に「はじめに」「毎こま」を重ねたとき: 帽子の下へ吸い付ける(帽子の近くに落とす)
   attachOrphans();
@@ -1647,6 +1788,16 @@ function resizeSprite() {
 }
 $("#spW").addEventListener("change", resizeSprite); $("#spH").addEventListener("change", resizeSprite);
 const SPKEYS = {pdown: ["s"], pup: ["s"], pcolor: ["s"], psize: ["s"], pstamp: ["s"], spdraw: ["s"], spset: ["s"], spmove: ["s"], spscale: ["s"], spflip: ["s"], spcost: ["s"], spnext: ["s"], spshow: ["s"], sp: ["s"], touch: ["a", "b"], send: ["to"], clmake: ["s"], clfor: ["s"], cldelall: ["s"], clcount: ["s"], cltouch: ["s"], cltouchc: ["s"]};
+function removeFunc(name) {                                             // 関数を消したら、その定義・呼び・引数のブロックも消す(穴は 0 に)
+  P.scripts = P.scripts.filter(sc => !(sc.hat === "def" && sc.f === name));
+  const gone = o => o && typeof o === "object" && (o.t === "fcall" || o.t === "arg") && o.f === name;
+  const walk = o => {
+    if (Array.isArray(o)) { for (let i = o.length - 1; i >= 0; i--) { if (o[i] && o[i].t === "call" && o[i].f === name) o.splice(i, 1); else walk(o[i]); } return; }
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) { if (gone(v)) o[k] = N(0); else walk(v); }
+  };
+  walk(P.scripts);
+}
 function renameInScripts(from, to) {                                    // 名前を変えたら、ブロックの中の指定も追いかける
   const walk = o => {
     if (Array.isArray(o)) { o.forEach(walk); return; }
