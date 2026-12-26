@@ -6450,7 +6450,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
             sign_interp.BLANK_CUR[0] = full
-            try: sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
+            try: sub = flat_parens(sign_interp.parse_source(open(full, encoding="utf-8").read()))
             finally: sign_interp.BLANK_CUR[0] = None
             if FIELD_MAP[0]: sub = rename_names(sub)
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
@@ -17834,6 +17834,14 @@ def struct_split_(nodes):
 SPREAD_INLINE = [False]                                # 器の裸の口への渡しで断った時だけ True: 名前の付いた整数の字面の器を、呼びの実引数の所で要素に書き開く
 NEST_INLINE = [False]                                  # 関数の置き場に作る器を返す形で断った時だけ True: 1 つの式を本体にした関数を、数の実引数の呼びの所で書き開く
 
+def flat_parens(x):
+    """書いた括りの重ね `g ((tl ws))`・`[[1 2]]` を 1 重にする([r] ≅ r)。後の段は、括りの重ねを「丸ごと渡す」`(~x)` の印に使う。変わらない節は同じ物を返す"""
+    if isinstance(x, list): r = [flat_parens(y) for y in x]; return r if any(a is not b for a, b in zip(r, x)) else x
+    if not isinstance(x, tuple) or not x: return x
+    while x[0] == "block" and len(x) == 2 and isinstance(x[1], tuple) and x[1][:1] == ("block",) and len(x[1]) == 2 and isinstance(x[1][1], tuple): x = x[1]
+    r = tuple(flat_parens(y) if isinstance(y, (tuple, list)) else y for y in x)
+    return r if any(a is not b for a, b in zip(r, x)) else x
+
 def inline_nest_ret(nodes):
     """本体が 1 つの式(枝・中の定義・自分への呼びが無い)の関数を、実引数が全部数と分かる式(字面・メモリの読み・数の字面の名前と、その算術)の呼びの所で、
     仮引数を実引数に置き換えて書き開く。関数の置き場に作る器(繰り返し・分け・入れ子を積む並び)を返す関数は返ると置き場が消えるので、
@@ -17886,6 +17894,9 @@ def inline_nest_ret(nodes):
         if isinstance(x, list): return [sub(y, env) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "id" and len(x) == 2 and x[1] in env: return ("block", env[x[1]])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):      # 裸の名前の鍵 `vs ' x`・`x @ vs` は欄の名前(R26)。仮引数ではない
+            key = 3 if x[1] == "'" else 2
+            if isinstance(x[key], tuple) and x[key][:1] == ("id",): return tuple(y if j == key else sub(y, env) if isinstance(y, (tuple, list)) else y for j, y in enumerate(x))
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
     ch = [False]
     fns_ = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}
@@ -22943,7 +22954,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(sign_interp.parse_source(src))))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
         rtkey_refuse(nodes_)
