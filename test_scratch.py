@@ -433,6 +433,44 @@ def main():
         d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(gen(pj_))
         r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
         check(f"{nm}: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
+    # --- 関数(作品で作る手続き・値を返す関数。帽子「定義 …」の下が中身。引数はその関数の中だけで使える) ---
+    A = lambda f, a: {"t": "arg", "f": f, "a": a}
+    def fproj(vars_, funcs, init=(), defs=()):
+        sc = [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": list(init)}, {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": []}]
+        sc += [dict({"id": 10 + k, "x": 300, "y": 100 * k, "hat": "def"}, **d) for k, d in enumerate(defs)]
+        return {"vars": list(vars_), "funcs": funcs, "scripts": sc}
+    fact = {"f": "階乗", "body": [], "e": {"t": "ifv", "c": CMP("<", A("階乗", "n"), N(2)), "a": N(1), "b": OP("*", A("階乗", "n"), {"t": "fcall", "f": "階乗", "a0": OP("-", A("階乗", "n"), N(1))})}}
+    fp = fproj(["数", "r", "s"], [{"name": "階乗", "params": ["n"], "val": True}, {"name": "たす", "params": ["x", "y"], "val": False}, {"name": "jump", "params": ["h", "i"], "val": False}],
+               init=[SET("数", N(5)), SET("r", {"t": "fcall", "f": "階乗", "a0": V("数")}), {"t": "call", "f": "たす", "a0": N(3), "a1": N(4)}, {"t": "call", "f": "jump", "a0": N(2), "a1": N(3)}],
+               defs=[fact,
+                     {"f": "たす", "body": [SET("s", OP("+", A("たす", "x"), A("たす", "y"))),
+                                           {"t": "if", "c": CMP(">", A("たす", "x"), N(1)), "then": [{"t": "change", "v": "s", "e": A("たす", "y")}, {"t": "change", "v": "s", "e": N(100)}], "else": []}]},
+                     {"f": "jump", "body": [{"t": "for", "v": "数", "n": A("jump", "h"), "body": [{"t": "change", "v": "s", "e": A("jump", "i")}]}]}])
+    vals, err, con, fsrc = play(fp)
+    check("関数: 値を返す関数が自分を呼ぶ(階乗 5 = 120)。手続きの引数が、中の もし・くりかえし にも届く(3+4 → +4 → +100 → +3 を 2 回)", (vals, err), ([1, 120, 117], ""))
+    check("関数: 値を返す関数の「もし … なら … でなければ」は、そのまま枝の行になる(小さな関数に分けない)", "f1 : n ?\n`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`\n\t(n < 2) : 1\n\t(n * (f1 (n - 1)))\n" in fsrc, True)
+    check("関数: 日本語の関数の名前は f1 のような別名にし、コメントに元の名前(引数の名前は、半角ならそのまま)", ("`関数「階乗 n」を定義する(値を返す関数)(Sign の名前は f1 n)`" in fsrc, "`関数「たす x y」を定義する(手続き)(Sign の名前は f2 x y)`" in fsrc), (True, True))
+    check("関数: 半角の名前はそのまま。中で作る小さな関数の引数(i)と重なる引数は a2 のような別名", ("\njump : h a2 ?\n" in fsrc, "(jump 2 3)" in fsrc), (True, True))
+    check("関数: 中の もし・くりかえし の小さな関数には、引数をそのまま渡す", ("blk1 : z x y ?" in fsrc, "(blk1 0 x y)" in fsrc, "blk2 : i h a2 ?" in fsrc, "(blk2 (i + 1) h a2)" in fsrc), (True, True, True, True))
+    check("関数: 呼ぶブロックの前の行に、ブロックの文言のコメント", ("`たす 3 4`\n\t(f2 3 4)\n" in fsrc, "`r を 階乗 数 にする`\n\t(r # (f1 (@v1)))\n" in fsrc), (True, True))
+    d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(fsrc)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
+    check("関数: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
+    # 互いに呼び合う関数(後ろで定義した関数も呼べる)・引数の無い関数・中身のある値の関数
+    ev = lambda nm, ot: {"f": nm, "body": [], "e": {"t": "ifv", "c": CMP("=", A(nm, "n"), N(0)), "a": N(1 if nm == "偶数" else 0), "b": {"t": "fcall", "f": ot, "a0": OP("-", A(nm, "n"), N(1))}}}
+    vals, err, _, _ = play(fproj(["a", "b", "c", "d"], [{"name": "偶数", "params": ["n"], "val": True}, {"name": "奇数", "params": ["n"], "val": True},
+                                                     {"name": "リセット", "params": [], "val": False}, {"name": "二倍たす", "params": ["k"], "val": True}],
+                                 init=[SET("a", {"t": "fcall", "f": "偶数", "a0": N(7)}), SET("b", {"t": "fcall", "f": "偶数", "a0": N(10)}), SET("c", N(9)), {"t": "call", "f": "リセット"},
+                                       SET("d", {"t": "fcall", "f": "二倍たす", "a0": N(5)})],
+                                 defs=[ev("偶数", "奇数"), ev("奇数", "偶数"), {"f": "リセット", "body": [SET("c", N(0))]},
+                                       {"f": "二倍たす", "body": [SET("c", OP("*", A("二倍たす", "k"), N(2)))], "e": OP("+", V("c"), N(1))}]))
+    check("関数: 互いに呼び合う(偶数 7 = 0・偶数 10 = 1)・引数の無い手続き(c を 0 に)・中身を行ってから値を返す(5×2+1)", (vals, err), ([0, 1, 10, 11], ""))
+    # 定義の無い関数・関数の外の引数は 0(エラーにしない)。もし … なら … でなければ は関数の外でも使える
+    vals, err, _, nsrc = play(fproj(["a", "b", "c"], [{"name": "g", "params": ["x"], "val": True}, {"name": "p", "params": [], "val": False}],
+                                    init=[SET("a", OP("+", {"t": "fcall", "f": "g", "a0": N(3)}, N(1))), {"t": "call", "f": "p"}, SET("b", A("g", "x")),
+                                          SET("c", {"t": "ifv", "c": CMP("<", N(1), N(2)), "a": N(5), "b": N(6)})]))
+    check("関数: 定義の帽子が無い関数の呼び・関数の外の引数は 0(エラーなし)。「もし … なら … でなければ」は関数の外でも選んだ方の値", (vals, err, bool(re.search(r"^(g|f1) : ", nsrc, re.M))), ([1, 0, 5], "", False))
+    check("関数: on_ で始まる名前(ゲーム機が呼ぶ名前)は関数に使わない", "\nf1 : z ?\n" in gen(fproj([], [{"name": "on_click", "params": [], "val": False}], init=[{"t": "call", "f": "on_click"}], defs=[{"f": "on_click", "body": []}])), True)
     # --- 厳格モード ---
     srcs = [gen(proj(["a"], init=[SET("a", N(1))], tick=[{"t": "if", "c": CMP("<", V("a"), N(5)), "then": [{"t": "change", "v": "a", "e": N(1)}], "else": []},
                                                         {"t": "for", "v": "a", "n": N(3), "body": []}])),
@@ -595,7 +633,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 6 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw"])
+            check("画面: 見本が 7 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -638,6 +676,9 @@ def ui():
                     v8, e8, _, _ = play(pj, frames=300, script="4600:md:1:5:5")
                     check("見本 shoot: ゲームオーバーのあとクリックすると、もういちどのメッセージで最初に戻る", (v8[1], v8[2] < 40, v8[3], e8), (0, True, 0, ""))
                     check("見本 shoot: 生成した Sign は --strict でも構文エラーなし", "エラー" in subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "s.sn"), "w", encoding="utf-8").write(s6), os.path.join(d, "s.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60).stderr, False)
+                if ex == "func":
+                    vf, ef, _, sf = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30,250:mu:1:30:30,300:md:1:30:30")
+                    check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き f1 で描く", (vf, ef, sf.count("(f1 4 "), "f2 : n ?" in sf), ([4, 24], "", 2, True))
                 if ex == "watch":
                     vals4, err4, _, _ = play(pj, frames=300, script="")
                     check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
@@ -654,6 +695,24 @@ def ui():
             pg.click("#btnEx"); pg.wait_for_timeout(1300)
             check("画面: 見本に戻すと再起動の目印が変わる", rid() != r2, True)
             pg.select_option("#exSel", "ball"); pg.wait_for_timeout(500)
+            # 関数: 名前と引数を書いて「手続きをつくる」→ 定義の帽子が置かれ、棚に呼ぶブロックと引数のブロックが出る
+            pg.fill("#fnName", "ふやす"); pg.fill("#fnParams", "k"); pg.click("#fnMakeProc"); pg.wait_for_timeout(400)
+            dh = pg.locator("#wsin .blk.hat.fndef", has_text="ふやす")
+            check("画面: 関数をつくると、定義の帽子が置かれ、棚に呼ぶブロックと引数がある", (dh.count(), pg.locator("#palette .blk.fn.cmd", has_text="ふやす").count(),
+                  pg.locator("#palette .blk.fn.num").filter(has_text=re.compile(r"^k$")).count(), "関数「ふやす k」を定義する(手続き)" in gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')")))), (1, 1, 1, True))
+            dh.first.scroll_into_view_if_needed(); pg.wait_for_timeout(100); hb = dh.first.bounding_box()
+            drag(pg.locator("#palette .blk.cmd", has_text="ずつ変える").first, (hb["x"] + 14, hb["y"] + hb["height"] + 12))
+            ch = pg.locator("#wsin .script", has=pg.locator(".blk.hat.fndef", has_text="ふやす")).locator(".blk.cmd", has_text="ずつ変える").first; ch.scroll_into_view_if_needed()
+            sb = ch.locator(".slot").first.bounding_box()
+            drag(pg.locator("#palette .blk.fn.num").filter(has_text=re.compile(r"^k$")).first, (sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2), (4, 6))
+            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nf1 : k \?\n\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
+            ih = pg.locator("#wsin .blk.hat", has_text="はじめに").first; ih.scroll_into_view_if_needed(); pg.wait_for_timeout(100); ib = ih.bounding_box()
+            drag(pg.locator("#palette .blk.fn.cmd", has_text="ふやす").first, (ib["x"] + 14, ib["y"] + ib["height"] + 6))
+            check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\t(f1 0)\n" in code().split("init : z ?")[1].split("tick :")[0], True)
+            pg.fill("#fnName", "二乗"); pg.fill("#fnParams", "n"); pg.click("#fnMakeVal"); pg.wait_for_timeout(400)
+            check("画面: 値の関数をつくると、帽子に「の値は」の穴があり、棚に数の部品として出る", (pg.locator("#wsin .blk.hat.fndef", has_text="の値は").count(), pg.locator("#palette .blk.fn.num", has_text="二乗").count()), (1, 1))
+            pg.locator("#palette .chip", has_text="ふやす").locator("button").click(); pg.wait_for_timeout(400)
+            check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(f1 0)" in code(), "ふやす" in code()), (0, False, False))
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:
