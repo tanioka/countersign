@@ -1415,7 +1415,13 @@ class FnGen:
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
+        if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
+            return True                                # --intmin: `!_` を返さない 1 語の Int の呼び(実引数の `!_` で呼び全体は `!_` になりうる)
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
+        cmp_ = n[1] if n[0] == "cmp" and isinstance(n[1], list) else [n[2], n[3]] if n[0] == "bin" and n[1] in ("==", "!=", "<", "<=", ">", ">=", "=", "!==") else None
+        if cmp_ is not None:                           # 比べの値(成り立てば左の項): 左の項の最小値は、印 1 の値として出す(gen_cmp の aw)
+            try: return all(self.prog.kind(o_, self.kinds) == "I" and self.prog.dom(o_, self.name) == "I" for o_ in cmp_)
+            except AsmError: return False
         if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/",) if W1MIN[0] else ()): return False
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
@@ -2333,16 +2339,17 @@ class FnGen:
         if op not in ("+", "-", "*", "/", "%", "<<", ">>", "||", ";;", "&&", ";", "^"):
             raise AsmError("演算子 `%s` はまだ出せません" % op)
         aw = self.faware()
-        lf, rf = self.uflag(l), self.uflag(r)
+        im_ = INTMIN[0] and op in ("+", "-", "*", "/", "%") and self.prog.dom(n, self.name) == "I"      # --intmin(案 D の段 3): Int の項の最小値も対で受ける
+        lf, rf = self.uflag(l) or (im_ and self.imay(l)), self.uflag(r) or (im_ and self.imay(r))
         if aw and not (lf or rf) and op in ("+", "-", "*") and self.prog.dom(n, self.name) == "I" and self.simple(r):
             # Int の最小値の対(段階 2): 印は冷たい道でだけ置くので、ふつうの道は頼まれない時と同じ並び(右の字面・名前をそのまま読む)
             self.gen(l); self.emit("mov x9, x0"); self.load(r, "x10"); self.bin_tail(op, l, r); return
         if aw and not (lf or rf) and self.par_flagged(n, op, l, r): return
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
-            self.ureq(l); self.gen(l)
+            self.ureq(l) or (im_ and self.ireq(l)); self.gen(l)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
             if lf: t2 = self.tmp(); self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対の2語目)")
-            self.ureq(r); self.gen(r)
+            self.ureq(r) or (im_ and self.ireq(r)); self.gen(r)
             self.emit("mov x10, x0")
             self.emit("ldr x9, [x29, #%d]" % self.off(t))
             if lf: self.emit("ldr x16, [x29, #%d]" % self.off(t2), "左の印"); self.free()
@@ -2564,7 +2571,7 @@ class FnGen:
                 self.lines.append("%s:" % big_)
                 self.emit("mov x0, #0" if op == "/" else "mov x0, x9", "割る数(UInt)が 2^63 以上: 商は 0、余りは被除数")
             elif op == "/":
-                if self.w1(l) and not (nonzero and int_literal(rr) not in (-1,) if rr[0] == "lit" else False):      # 案 D: 最小値 ÷ -1 は 2^63 で溢れ(sdiv は最小値を返す)
+                if (self.w1(l) or (lf and dl == "I")) and not (nonzero and int_literal(rr) not in (-1,) if rr[0] == "lit" else False):      # 案 D: 最小値 ÷ -1 は 2^63 で溢れ(sdiv は最小値を返す)
                     ok_ = self.prog.label()
                     if done is None: done = self.prog.label()
                     self.emit("cmn x10, #1"); self.emit("b.ne %s" % ok_)
@@ -2574,7 +2581,7 @@ class FnGen:
                     self.emit("mov x0, x13", "最小値 ÷ -1 は溢れの `!_`(V5)"); self.emit("b %s" % done)
                     self.lines.append("%s:" % ok_)
                 self.emit("sdiv x0, x9, x10", "商は被除数を超えず、値域は対称なので溢れない(integer_overflow.md §1.1)")
-                if self.w1(l): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる
+                if self.w1(l) or (lf and dl == "I"): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる
             else:
                 self.emit("sdiv x11, x9, x10")
                 self.emit("msub x0, x11, x10, x9", "余り = 被除数 - 商 × 割る数")
@@ -2692,7 +2699,7 @@ class FnGen:
             if True:                                      # 溢れの道は関数の後ろ(冷たい所)に置き、ふつうの道に飛びを足さない
                 cold = self.__dict__.setdefault("cold", [])
                 mv_ = self.prog.label() if aw else None            # 段階 2: 受ける所が印を読むなら、最小値は罠でなく印 1 の値
-                g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r), self.w1(l), self.w1(r))
+                g_ = min_guard_cold(op, self.prog, _cint_(l), _cint_(r), self.w1(l) or (lf and dl == "I"), self.w1(r) or (rf and dr == "I"))      # 印 1 で受けた項も、ここでは最小値の値
                 if mv_: g_ = [x.replace(".Ltrap_intmin  // 溢れずに Int の最小値に着いた(値。まだ運べないので罠 7)", "%s  // 溢れずに Int の最小値に着いた(値)" % mv_).replace("cbz x12, .Ltrap_intmin", "cbz x12, %s" % mv_) for x in g_]
                 cold += ["%s:" % ovf] + g_ + ["\tadrp x12, _sign_iovf", "\tmov x13, #1", "\tstr x13, [x12, :lo12:_sign_iovf]  // 溢れた印(V11 の information を終わりに出す)"]
                 if mv_: cold.append("\tmov x17, #0  // 印: 溢れの `!_` は印 0")
@@ -3786,6 +3793,11 @@ class FnGen:
             try: caw2 = self.prog.dom(("seq", items), self.name) == "U" and self.mu(("seq", items))
             except Exception: caw2 = False
             if caw2: self.faware()
+        w1r_ = INTMIN[0] and f not in getattr(self.prog, "iflagfns", ()) and self.prog.retk.get(f) == "I" and self.prog.w1safe() is not None and f in self.prog._w1ret
+        if not caw and not caw2 and w1r_ and f != self.name and self.fent() is not None and self.fent()["want"]:      # 自分への呼びは頼まない(末尾の呼びを飛びのままにする)
+            try: caw2 = self.prog.dom(("seq", items), self.name) == "I" and self.mu(("seq", items))      # --intmin: 呼び先は `!_` を返さない 1 語の Int(最小値も値)
+            except Exception: caw2 = False
+            if caw2: self.faware()
         params = self.prog.fns[f]
         args = items[1:]
         if not hasattr(self, "_argnodes"): self._argnodes = set()
@@ -4081,7 +4093,13 @@ class FnGen:
             ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
             self.emit("cbnz x17, .Ltrap_intmin", "印を読まない所へ出る Int の最小値(罠 7)"); self.lines.append("%s:" % ok_)
             self.prog.trap_used = True; self.prog.intmin_trap = True
-        if caw2: self.emit("mov x17, #1", "印: 呼べた(答えは 1 語の UInt。x0 が 2^63 でも値)")
+        if w1r_ and not caw and not caw2:             # --intmin: 呼び先の 1 語の答えが最小値(印のビット列)で、受ける所が印を読まない: 止まる(`!_` に見えるので)
+            try: m_ = self.mu(("seq", items))
+            except Exception: m_ = True
+            if m_:
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_intmin", "呼び先の答えの Int の最小値は、ここでは運べない(罠 7)")
+                self.prog.trap_used = True; self.prog.intmin_trap = True
+        if caw2: self.emit("mov x17, #1", "印: 呼べた(答えは 1 語。x0 が印のビット列でも値)")
         if unit_l:
             done = self.prog.label()
             self.emit("b %s" % done)
@@ -10851,26 +10869,25 @@ class Program:
         return None
 
     def w1safe(self):
-        """案 D の段 2: 仮引数が Int の最小値を 1 語の値として安全に持てる関数と口 {関数: {口の番号}}。仮引数の名前がそのまま
-        使われる所が、最小値を正しく扱える所(和・差・積・商・余り・比べ・符号・絶対値・`!!`、同じく安全な口への実引数、印を返す関数の答え)
-        だけなら安全。器・メモリ・名前の値・枝の条件(`!_` かどうか)などへそのまま出ると、印のビット列が `!_` に見えるので安全でない。
-        最大の不動点(初めは全部安全とし、外れた口を外していく。再帰の呼びは自分の口を見る)"""
+        """案 D の段 2・3: 仮引数が Int の最小値を 1 語の値として安全に持てる関数と口 {関数: {口の番号}}。仮引数の名前がそのまま
+        使われる所が、最小値を正しく扱える所(和・差・積・商・余り・比べ・符号・絶対値・`!!`・枝の条件、同じく安全な口への実引数、
+        答えが安全に使われる関数の答え)だけなら安全。器・メモリ・名前の値などへそのまま出ると、印のビット列が `!_` に見えるので安全でない。
+        あわせて、答えが 1 語の最小値でも安全な関数(self._w1ret: どの呼びも安全な所にある)を求める。最大の不動点(初めは全部安全とし、
+        外れた物を外していく。再帰の呼びは自分を見る)"""
         if getattr(self, "_w1safe", None) is not None: return self._w1safe
         lams = {n[1]: n[2] for n in self.nodes if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam" and self.retk.get(n[1]) == "I"}
         safe = {f: {i for i, pr in enumerate(lam[1]) if pr[0] == "name"} for f, lam in lams.items()}
+        rsafe = {f for f in lams if not getattr(self, "ret_maybe", {}).get(f, False)}      # 呼ぶ側が `!_` になりうると見る関数は、答えの印のビット列を `!_` と読む(印を返す側で扱う)
         flg = getattr(self, "iflagfns", set())
-        def unblock(x):
-            while x[:1] == ("block",) and (len(x) == 2 or (len(x) == 4 and x[2] in ("spid", "sh"))): x = x[1]
-            return x
-        def bad_uses(f, lam):
-            ps = {pr[1]: i for i, pr in enumerate(lam[1]) if pr[0] == "name"}
-            out = set()
+        def scan(f, body, pos0, ps, bad_p, bad_r):
+            def ok(pos):
+                return pos == "val" or (pos == "ret" and (f in flg or f in rsafe)) or (isinstance(pos, tuple) and pos[1] in safe.get(pos[0], ()))
             def walk(x, pos):
                 if not isinstance(x, tuple) or not x: return
                 if x[0] == "block" and (len(x) == 2 or (len(x) == 4 and x[2] in ("spid", "sh"))): return walk(x[1], pos)
                 if x[0] == "id":
                     i_ = ps.get(x[1])
-                    if i_ is not None and not (pos == "val" or (pos == "ret" and f in flg) or (isinstance(pos, tuple) and pos[1] in safe.get(pos[0], ()))): out.add(i_)
+                    if i_ is not None and not (ok(pos) or pos == "cond"): bad_p.add(i_)
                     return
                 if x[0] == "bin" and x[1] in ("+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="):
                     walk(x[2], "val"); walk(x[3], "val"); return
@@ -10887,6 +10904,7 @@ class Program:
                     return
                 if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in lams:
                     g_ = x[1][0][1]
+                    if not ok(pos): bad_r.add(g_)                # 呼びの答え(1 語の最小値でありうる)が安全でない所へ出る
                     for j, a in enumerate(x[1][1:]): walk(a, (g_, j))
                     return
                 for y in x[1:]:
@@ -10894,15 +10912,22 @@ class Program:
                     elif isinstance(y, list):
                         for z in y:
                             if isinstance(z, tuple): walk(z, "other")
-            walk(lam[2], "ret")
-            return out
+            walk(body, pos0)
         while True:
-            ch_ = False
+            bad_r = set(); ch_ = False
             for f, lam in lams.items():
-                b_ = bad_uses(f, lam) & safe[f]
-                if b_: safe[f] -= b_; ch_ = True
+                bp_ = set()
+                scan(f, lam[2], "ret", {pr[1]: i for i, pr in enumerate(lam[1]) if pr[0] == "name"}, bp_, bad_r)
+                if bp_ & safe[f]: safe[f] -= bp_; ch_ = True
+            tops = [n for n in self.nodes if n[0] != "def"]
+            for k_, n in enumerate(tops):                      # 一番上の行: 最後の行(根の答え)は値として出す。ほかの行の値は捨てる
+                scan(None, n, "val", {}, set(), bad_r)
+            for n in self.nodes:                               # 値の名前(関数でない定義)の値は、名前を通って広がるので安全でない
+                if n[0] == "def" and not (n[1] in self.fns and n[2][0] == "lam"): scan(None, n[2], "other", {}, set(), bad_r)
+            if bad_r & rsafe: rsafe -= bad_r; ch_ = True
             if not ch_: break
         self._w1safe = {f: v for f, v in safe.items() if v}
+        self._w1ret = rsafe
         return self._w1safe
     def maybe(self, n):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。
@@ -12768,7 +12793,7 @@ class Program:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
                     try:
-                        if self.dom(n[2][2], n[1]) == "I" and self.maybe(n[2][2]): self.iflagfns.add(n[1])
+                        if self.dom(n[2][2], n[1]) == "I" and (self.maybe(n[2][2]) or self.ret_maybe.get(n[1], False)): self.iflagfns.add(n[1])      # 呼ぶ側が `!_` になりうると見る関数(ret_maybe)も
                     except AsmError: pass
                     finally: self.cur_fn, self.rng = oc_, orng_
         self.cut_dyn = self.find_cut_dyn(); self.lazy_dyn = self.find_lazy_dyn() | self.cut_dyn
@@ -12794,6 +12819,8 @@ class Program:
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
                     if n[1] in self.uflagfns or n[1] in self.iflagfns: g._freq = True          # 返値の印を x17 に置く
+                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret:
+                        g._freq = True                 # --intmin: 答えが安全に使われる関数は、答えの最小値を 1 語の値で返す(枝の値の最小値を止めない)
                     try: g.gen_any(n[2][2], True, self.retk[n[1]])
                     finally: self.rng = {}
                     out += g.finish(symbol_of(n[1])) + [""]
@@ -12896,6 +12923,10 @@ class Program:
                     if imr_: g.emit("mov x2, #0x56", "根の答えは Int の最小値(値。x0 は niche と同じビット列。--target=bare の試験の約束)")
                     else: g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)")
                     g.lines.append("%s:" % sk_)
+                elif i == len(exprs) - 1 and tk == "I" and W1MIN[0] and g.w1(e):      # 案 D: `!_` にならない 1 語の答えは、印のビット列でも最小値(値)
+                    sk_ = self.label(); self.root_imin = True
+                    g.emit("mov x2, #0", "根の答えの印"); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_)
+                    g.emit("mov x2, #0x56", "根の答えは Int の最小値(1 語の値)"); g.lines.append("%s:" % sk_)
                 if cut_:
                     if i == len(exprs) - 1: g.emit("b %s" % el_); g.lines.append("%s:" % cl_); g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)"); g.emit("mov x2, #0")
                     else: g.lines.append("%s:" % cl_)
