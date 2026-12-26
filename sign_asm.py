@@ -22437,8 +22437,11 @@ def strict_lower(nodes, comp_only=False):
         if not isinstance(n, tuple) or not n: return low0(n, head, False)
         if n[0] == "seq" and n[2:3] == ("cell",): return ("seq", [y if y == ("id", "__") else low(y) for y in n[1]], "cell")      # 1 つだけ残っても器の並び(`~5` の `5 __`、口へ撒いた余りの積み): `__` は 1 段上げた印で、消える項でない
         sv_ = in_blk_[0]; in_blk_[0] = n[0] == "block"
-        try: return low0(n, head, sv_)
+        try: r = low0(n, head, sv_)
         finally: in_blk_[0] = sv_
+        if n[0] == "block" and isinstance(n[1], tuple) and n[1][:1] != ("block",) and isinstance(r, tuple) and r[:1] == ("block",):      # 中が選んだ片方 `(tw x)` に置き換わった `((tw x) | inc)`: 括りを重ねて残すと、「丸ごと渡す」印に見える
+            while isinstance(r[1], tuple) and r[1][:1] == ("block",) and len(r[1]) == 2: r = ("block", r[1][1]) + tuple(r[2:])
+        return r
     def low0(n, head, blk_):
         if isinstance(n, list): return [low(x) for x in n]
         if not isinstance(n, tuple) or not n: return n
