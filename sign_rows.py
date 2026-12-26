@@ -365,6 +365,8 @@ class Info:
                 z = self.kept(x, loc); return self.kind(z, loc) if z is not None else "?"
             if x[1] == "#": return a
             if x[1] == "'":
+                q = unb(x[3])
+                if q[:2] == ("post", "~") and len(q) == 3 and unb(q[2])[0] not in ("lit", "neg"): return self.kind(("bin", "'", x[2], q[2]), loc)      # 切り出しは鍵が字面の時だけ。`vs ' x~` は `(vs ' x)~` で、1 つの要素
                 e, u = self.elems(x[2], loc), unb(x[2])
                 if a != "s" and unb(x[3])[:1] in (("post",), ("lift",)) or unb(x[3])[:2] == ("bin", "~"): return "l" if a == "l" else "?"      # 切り出しは器
                 flat = u[0] in ("seq", "prod") and len(u) == 2 and isinstance(u[1], list) and u[1] and not self.mayfn(u[1][0], loc) and all(self.kind(y, loc) == "s" for y in u[1])      # 数だけを書き並べた器の要素
@@ -677,10 +679,23 @@ class Rows:
             if any(z is not y for z, y in zip(zs, ys)): self.changed = True; x = (x[0], zs) + tuple(x[2:]) if x[0] == "cmp" else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%", "*", "/", "^"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
             for i in ((2, 3) if x[1] in ("+", "-", "%") else (3,)):      # 左の器に数を掛ける・割るのは、器の繰り返し・分け
-                c = unb(x[i]); l = c[1][0] if c[0] == "cmp" else c[2] if c[0] == "bin" and len(c) == 4 and c[1] in ("==", "!==", "/") else c if self.info.boxed(c, loc) else None
+                c = unb(x[i])
+                if c[0] == "bin" and len(c) == 4 and c[1] in ("/", "^") and self.info.kind(c[2], loc) == "l" and not (unb(c[3])[0] == "lit" and type(unb(c[3])[1]) is int and unb(c[3])[1] > 0) \
+                        and self.info.kind(c[3], loc) == "s" and self.dup(c[3]) and self.dup(x[5 - i]):      # 器の分け・入れ子の繰り返し `(vs ^ n) + 1`: n が正の数でなければ空(`!_`)
+                    self.changed = True; put = lambda z: self.walk((x[0], x[1]) + tuple(z if j == i else x[j] for j in (2, 3)), loc)
+                    r = ("block", ("cases", [(("cmp", [self.walk(c[3], loc), ("lit", 0)], [">"]), ("id", "__")), (None, put(("id", "__")))], "nofall"))
+                    if self.info.level(c[2], loc) == 0: return r
+                    if self.dup(c[2]): return ("block", ("cases", [(self.walk(c[2], loc), r), (None, put(c[3]))], "nofall"))      # 器が空なら単位元で消えて、n が残る
+                l = c[1][0] if c[0] == "cmp" else c[2] if c[0] == "bin" and len(c) == 4 and c[1] in ("==", "!==", "/") else c if self.info.boxed(c, loc) else None
                 if l is not None and self.info.kind(l, loc) == "l" and self.dup(x[5 - i]):
                     self.changed = True
                     return ("block", ("cases", [(self.walk(c, loc), ("id", "__")), (None, self.walk((x[0], x[1]) + tuple(("id", "__") if j == i else x[j] for j in (2, 3)), loc))], "nofall"))
+            ys = [self.walk(y, loc) for y in x[2:]]
+            for i, (y, z) in enumerate(zip(x[2:], ys)):      # 上で分けた枝(`!_` か、左の器)が計算の項に立つ `1 + ((0 x) * (tl vs))`: 計算を枝の中へ入れる(枝ごとに、数か器かが違う)
+                u, o = unb(z), unb(y)
+                if u[0] == "cases" and u[2:] == ("nofall",) and len(u[1]) == 2 and u[1][0][1] == ("id", "__") and o[0] == "bin" and o[1] in ("+", "-", "%", "*", "/", "^") and self.dup(ys[1 - i]):
+                    return ("block", ("cases", [(k, x[:2] + (("block", v), ys[1]) if i == 0 else x[:2] + (ys[0], ("block", v))) for k, v in u[1]], "nofall"))
+            return x[:2] + tuple(ys)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";"):      # 丸ごとの関数が残る辺は、もう片方も関数か、答えを後で当てる所なら、`!_` と読み方が違う(place=None)
             l_, r_ = (False if place and not self.info.mayfn(x[i], loc) else None for i in (3, 2))
             return (x[0], x[1], self.walk(x[2], loc, l_), self.walk(x[3], loc, r_))
