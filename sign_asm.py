@@ -18212,6 +18212,7 @@ def pure_stack_fold(nodes, order=False):
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
+            if a[0] == "seq" and "cell" in a[2:]: return False                  # 長さ 1 の器の印 `[6 __]`(前に畳んだ答え)は、処理系に読ませると数になる
             if a[0] == "lit": return type(a[1]) is int or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[:2] == ("id", "__") and len(a) == 2: return "__" not in sh and "__" not in loc      # 字面の `!_`
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
@@ -18984,8 +18985,7 @@ def edges_left(t, t0):
         while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or y[2] == "folded"): y = y[1]
         return y
     def gone(y): y = bare(y); return y == ("id", "__") or y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and bool(y[1]) and all(gone(z) for z in y[1])
-    ks = [y for y, y0 in zip(t[1], t0[1]) if not gone(y) or gone(y0)]
-    if len(ks) == len(t[1]): return t
+    ks = [y for y, y0 in zip(t[1], t0[1]) if not gone(y) or gone(y0)]      # 辺の中が畳まれて数になった時(`((tl 9) , x) , 7`)も、並べて数へ戻す
     num = lambda y: bare(y)[1][0] if bare(y)[0] == "seq" and len(bare(y)[1]) == 2 and bare(bare(y)[1][1]) == ("id", "__") and not gone(bare(y)[1][0]) else y
     ks = [num(y) for y in ks]
     return ("prod", ks) if len(ks) > 1 else ks[0] if ks else ("id", "__")

@@ -2997,6 +2997,7 @@ def run_fixed_(g):
             if g.dop: strict_gate("G20: `$` で開いた関数を呼んだ形で、本体に値の上に積まれて余る関数があります。1つの関数と言い切れません(R59)。関数を値として並べる・渡すなら `$inc` のように `$` を付けて表明します(ほかは `$[…]`)", g.body)
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and type(r) is Closure and r.pd and not g.native: r = fill_pd(r)      # R107: 本体の根は評価する所。既定値の口だけが開いた適用(`h : x ? 1 & (f x)`)は既定値で埋める
+        if STRICT_GATES and not g.native: r = _desink(r)              # R143: 口の開いたまま `!_` になった適用が後ろの項を飲むのは、同じ並びの中だけ。関数の答えは値の `!_`(`u : x ? add (tw x)` の `1 (u 6) 3` は [1, 3])
         if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
         if STRICT_GATES and not g.native and r is ID and root_id_unit(g.body if not (isinstance(g.body, tuple) and g.body[:1] == ("cases",)) else ("seq", [])):

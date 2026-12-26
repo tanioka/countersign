@@ -664,6 +664,11 @@ class Rows:
             h = unb(u[1][0])
             if sv is not None and sv.lost or h[0] == "id" and h[1] in self.info.fns and h[1] not in loc and len(u[1]) - 1 < len(self.info.fns[h[1]][0]) and any(self.info.kind(a, loc) == "?" for a in u[1][1:]):
                 raise Refuse(UNSURE_LEN)
+            if h[0] == "id" and h[1] in self.dfl and h[1] not in loc:      # 既定値のある関数の、値の口が開いたまま残れば(`||f1 (x > 5)||`)、長さは `!_`
+                need = sum(not optional(q) for q in self.info.fns[h[1]][0]); may = [a for a in u[1][1:] if self.info.level(a, loc) == 2]
+                if len(u[1]) - 1 - len(may) < need:
+                    sure = any(self.info.seen_void(a) for a in may); HIT[0] = HIT[0] or not sure
+                    if sure or WEAK[0]: raise Refuse(UNSURE_LEN)
             return None
 
     def fill(self, x, loc):
@@ -1371,12 +1376,22 @@ class Solve:
         if a[0] != "v" and b[0] != "v":
             if t[1] in self.pourkeys: self.lost = True; raise GiveUp      # 上と同じ
             return ("u", ("id", "__"), frozenset(), False, None)
-        if a[0] == "v" and b[0] != "v" and t[1] in a[2]: return a      # `!_` なら呼び全体が `!_`(機械語の呼びがそうする)
+        again = self.refills(a[1], t[1]) if a[0] == "v" and b[0] != "v" else False
+        if a[0] == "v" and b[0] != "v" and t[1] in a[2] and not again: return a      # `!_` なら呼び全体が `!_`(機械語の呼びがそうする)
         node = self.node_of(t[1])
-        if not self.r.dup(node): raise GiveUp
+        if not self.r.dup(node): self.lost = self.lost or again; raise GiveUp
         an, bn = (z[1] if z[0] == "v" else ("id", "__") for z in (a, b))
         if a[4] or b[4]: self.mixed = True                    # 器になるか、値・`!_` になるかが、走らせる時に決まる
         return ("v", ("block", ("cases", [(node, an), (None, bn)], "nofall")), a[2] & b[2], True, b[4] if a[4] is None else a[4])
+
+    def refills(self, x, key):
+        """x の中に、key の実引数が消えても既定値で足りる呼びがあるか。後の段は、詰めた呼び(`f1 (x > 5) 5` は `f1 5`)を埋めて値にするので、`!_` にはならない"""
+        if isinstance(x, list): return any(self.refills(y, key) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "seq" and isinstance(x[1], list) and x[1]:
+            h = unb(x[1][0])
+            if h[0] == "id" and h[1] in self.r.dfl and h[1] not in self.loc and len(x[1]) - 2 >= sum(not optional(q) for q in self.info.fns[h[1]][0]) and any(repr(unb(y)) == key for y in x[1][1:]): return True
+        return any(self.refills(y, key) for y in kids(x) if isinstance(y, (tuple, list)))
 
     def node_of(self, key):
         for v in self.atoms.values():
