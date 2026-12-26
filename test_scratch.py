@@ -471,6 +471,39 @@ def main():
                                           SET("c", {"t": "ifv", "c": CMP("<", N(1), N(2)), "a": N(5), "b": N(6)})]))
     check("関数: 定義の帽子が無い関数の呼び・関数の外の引数は 0(エラーなし)。「もし … なら … でなければ」は関数の外でも選んだ方の値", (vals, err, bool(re.search(r"^(g|f1) : ", nsrc, re.M))), ([1, 0, 5], "", False))
     check("関数: on_ で始まる名前(ゲーム機が呼ぶ名前)は関数に使わない", "\nf1 : z ?\n" in gen(fproj([], [{"name": "on_click", "params": [], "val": False}], init=[{"t": "call", "f": "on_click"}], defs=[{"f": "on_click", "body": []}])), True)
+    # --- ネット(MQTT。練習用のブローカー iot_broker.py に、ネットワーク装置 sign_net.py でつなぐ) ---
+    import socket as _so
+    _s = _so.socket(); _s.bind(("127.0.0.1", 0)); bport = _s.getsockname()[1]; _s.close()
+    npj = {"vars": ["a", "b"], "scripts": [
+        {"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "netcon", "host": "127.0.0.1", "port": N(bport)}, {"t": "netpub", "tp": "t/out", "e": N(-42)},
+                                                      {"t": "if", "c": {"t": "neton"}, "then": [SET("b", N(1))], "else": [SET("b", N(2))]}]},
+        {"id": 2, "x": 0, "y": 100, "hat": "tick", "body": []},
+        {"id": 3, "x": 300, "y": 0, "hat": "onnet", "tp": "t/in", "body": [SET("a", {"t": "netv"}), {"t": "netpub", "tp": "t/echo", "e": OP("*", {"t": "netv"}, N(2))}]}]}
+    nsrc = gen(npj)
+    def netplay(src, sec, net="local"):
+        d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(src)
+        disp, timer, inp = sc.setup("null:96x96", True, "", net=net)
+        out = io.StringIO(); con = sc.Console(path, 60, False, out); con.display, con.timer = disp, timer
+        t0 = time.time()
+        while time.time() - t0 < sec:
+            if not con.frame(): break
+            timer.write(4, 16); time.sleep(0.02)
+        return [si.MEMORY.get(vcell(i)) for i in range(2)], out.getvalue()
+    br = subprocess.Popen([sys.executable, os.path.join(HERE, "iot_broker.py"), "--port", str(bport), "--inject", "1.5:t/in:21"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(0.5)
+    try: vals, err = netplay(nsrc, 3.5)
+    finally:
+        time.sleep(0.3); br.terminate(); blog = br.communicate()[0]
+    check("ネット: つないで送る(t/out = -42)・届いた数で帽子が走る(t/in = 21 → a = 21)・帽子の中から送る(t/echo = 42)・つながっている",
+          (vals, err, "t/out = -42" in blog, "t/echo = 42" in blog), ([21, 1], "", True, True))
+    vals, err = netplay(nsrc, 0.3)
+    check("ネット: ブローカーが無ければ、つながっていないだけ(エラーなし)", (vals, err), ([0, 2], ""))
+    vals, err = netplay(nsrc, 0.3, net=None)
+    check("ネット: --net を付けなければ、つながっていないだけ(エラーなし)", (vals, err), ([0, 2], ""))
+    check("ネット: 動かし方の案内に --net。使わない作品には、ネットの部品を出さない", ("--display=window:5:96x96 --net`" in nsrc, "ntcall" in gen(proj(["a"], init=[SET("a", N(1))]))), (True, False))
+    d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(nsrc)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
+    check("ネット: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
     # --- 厳格モード ---
     srcs = [gen(proj(["a"], init=[SET("a", N(1))], tick=[{"t": "if", "c": CMP("<", V("a"), N(5)), "then": [{"t": "change", "v": "a", "e": N(1)}], "else": []},
                                                         {"t": "for", "v": "a", "n": N(3), "body": []}])),
@@ -633,7 +666,7 @@ def ui():
             check("画面: 見本に戻すと追加した変数が消える", "たま" in " ".join(pg.locator("#palette .chip").all_inner_texts()), False)
             # 見本のゲーム: 選ぶと開き、どれも Sign ができて動く
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
-            check("画面: 見本が 7 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func"])
+            check("画面: 見本が 8 つ選べる", ids, ["ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net"])
             for ex in ids:
                 pg.select_option("#exSel", ex); pg.wait_for_timeout(1300)
                 pj = json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))
@@ -676,6 +709,9 @@ def ui():
                     v8, e8, _, _ = play(pj, frames=300, script="4600:md:1:5:5")
                     check("見本 shoot: ゲームオーバーのあとクリックすると、もういちどのメッセージで最初に戻る", (v8[1], v8[2] < 40, v8[3], e8), (0, True, 0, ""))
                     check("見本 shoot: 生成した Sign は --strict でも構文エラーなし", "エラー" in subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", (lambda d: (open(os.path.join(d, "s.sn"), "w", encoding="utf-8").write(s6), os.path.join(d, "s.sn"))[1])(tempfile.mkdtemp())], capture_output=True, text=True, timeout=60).stderr, False)
+                if ex == "net":
+                    vn_, en_, _, sn_ = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30")
+                    check("見本 net: つながっていなくても、クリックで点が増える(送るのは何もしない)。エラーなし", (vn_, en_, "ntcon1 1883" in sn_), ([2, 0], "", True))
                 if ex == "func":
                     vf, ef, _, sf = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30,250:mu:1:30:30,300:md:1:30:30")
                     check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き f1 で描く", (vf, ef, sf.count("(f1 4 "), "f2 : n ?" in sf), ([4, 24], "", 2, True))
@@ -713,6 +749,7 @@ def ui():
             check("画面: 値の関数をつくると、帽子に「の値は」の穴があり、棚に数の部品として出る", (pg.locator("#wsin .blk.hat.fndef", has_text="の値は").count(), pg.locator("#palette .blk.fn.num", has_text="二乗").count()), (1, 1))
             pg.locator("#palette .chip", has_text="ふやす").locator("button").click(); pg.wait_for_timeout(400)
             check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(f1 0)" in code(), "ふやす" in code()), (0, False, False))
+            check("画面: 棚に ネット(MQTT)の帽子・つなぐ・送る・届いた数・つながっている がある", [pg.locator("#palette .blk.net, #palette .blk.nethat", has_text=x).count() >= 1 for x in ["に数が届いたとき", "番につなぐ", "を送る", "届いた数", "ネットにつながっている"]], [True] * 5)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:

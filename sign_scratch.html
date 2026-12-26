@@ -8,7 +8,7 @@
   --bg:#eef1f5; --panel:#f8f9fb; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7a; --line:#c9d1db; --accent:#2155d4; --accent-ink:#fff;
   --bad:#b3261e; --ok:#17794a; --shadow:0 1px 0 rgba(0,0,0,.25);
   --c-var:#e8802a; --c-draw:#8b52d6; --c-ctl:#d9a21b; --c-op:#2fa05a; --c-in:#2d8ad6; --c-hat:#d6523f; --c-sp:#d64fa0;
-  --c-snd:#b54fc9; --c-pen:#0e9f7e; --c-list:#d2541a; --c-fn:#5b5fc7;
+  --c-snd:#b54fc9; --c-pen:#0e9f7e; --c-list:#d2541a; --c-fn:#5b5fc7; --c-net:#0a8f9e;
   --ui:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
@@ -51,7 +51,7 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 .blk{--c:var(--c-var);position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;background:var(--c);color:#fff;
   padding:5px 9px;min-height:30px;font-size:13px;font-weight:600;border-radius:5px;cursor:grab;user-select:none;touch-action:none;white-space:nowrap;
   box-shadow:var(--shadow)}
-.blk.sound{--c:var(--c-snd)} .blk.pen{--c:var(--c-pen)} .blk.list{--c:var(--c-list)} .blk.fn{--c:var(--c-fn)} .blk.hat.fndef{--c:var(--c-fn)}
+.blk.sound{--c:var(--c-snd)} .blk.pen{--c:var(--c-pen)} .blk.list{--c:var(--c-list)} .blk.fn{--c:var(--c-fn)} .blk.net{--c:var(--c-net)} .blk.hat.nethat{--c:var(--c-net)} .blk.hat.fndef{--c:var(--c-fn)}
 .pchip{display:inline-block;padding:0 6px;border-radius:9px;background:rgba(255,255,255,.28);font-size:12px;line-height:18px}
 .blk.var{--c:var(--c-var)} .blk.draw{--c:var(--c-draw)} .blk.ctl{--c:var(--c-ctl)} .blk.op{--c:var(--c-op)} .blk.inp{--c:var(--c-in)} .blk.hat{--c:var(--c-hat)} .blk.sprite{--c:var(--c-sp)}
 .blk.hat{border-radius:16px 16px 5px 5px;padding-top:9px;font-size:14px}
@@ -69,6 +69,7 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 .blk .slot{display:inline-flex;align-items:center;min-width:26px;min-height:22px}
 .blk .slot.empty-bool{background:rgba(0,0,0,.22);border-radius:4px;min-width:34px;height:22px;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%)}
 .blk input[type=text]{width:46px;border:0;border-radius:11px;padding:1px 6px;background:#fff;color:#1b2430;font-weight:600;text-align:center;min-height:22px}
+.blk input.txtin{width:auto;max-width:220px}
 .blk input[type=color]{width:34px;height:22px;border:2px solid #fff;border-radius:4px;padding:0;background:none}
 .blk select{border:0;border-radius:11px;padding:1px 4px;background:#fff;color:#1b2430;font-weight:600;min-height:22px}
 .blk .lbl{opacity:.97}
@@ -324,7 +325,8 @@ ovl : a aw b bw ?
   const col = v => { const m = /^#([0-9a-fA-F]{6})$/.exec(String(v || "")); return m ? "0x" + m[1].toUpperCase() : "0x000000"; };
 
   function generate(proj) { return fixBlank(generateRaw(proj).code); }
-  function usesSound(proj) { return generateRaw(proj).sound; }        // 音のブロックがあるか(ゲーム機に --sound を付ける)
+  function usesSound(proj) { return generateRaw(proj).sound; }
+  function usesNet(proj) { return generateRaw(proj).net; }          // ネットのブロックがあるか(ゲーム機に --net を付ける)        // 音のブロックがあるか(ゲーム機に --sound を付ける)
   function varNames(proj) { return generateRaw(proj).names; }       // 変数(proj.vars の並び)ごとの、Sign での名前
   // --strict: いちばん外の定義が字下げのブロックで終わったら、次の行の前に空行を1行置く(alpha1/README「定義の終わりの空行」)
   function fixBlank(code) {
@@ -374,6 +376,12 @@ ovl : a aw b bw ?
     const uses = ts => ts.some(k => projJson.includes(`"t":"${k}"`));
     const penOn = sprites.length > 0 && uses(["pdown", "pup", "pcolor", "psize", "pstamp", "pclear"]);
     const soundOn = uses(["note", "tone", "svol", "sstop", "wav", "stimbre"]);
+    // ネット(MQTT): トピック・相手の名前は UTF-8 のバイトにし、それを書き込む関数を作る(+ # 空白は使えないので除く)
+    const netHats = (proj.scripts || []).filter(s => s.hat === "onnet").sort(byY0);
+    const netOn = uses(["netcon", "netpub", "netv", "neton"]) || netHats.length > 0;
+    const NTT = [], ntHosts = [];                                      // 使うトピック(バイトの並び)・つなぐブロックごとの相手の名前
+    const tbytes = t => [...new TextEncoder().encode(String(t == null ? "" : t).replace(/[+#\s]/g, ""))].slice(0, 100);
+    const nti = t => { const b = tbytes(t), k = NTT.findIndex(x => x.join() === b.join()); if (k >= 0) return k + 1; NTT.push(b); return NTT.length; };
     let usedList = lists.length > 0;
     const wavFiles = [];                                             // 「音のファイル」ブロックごとのファイル名(関数 wavN を作る)
     let imgOff = IMG0;
@@ -428,6 +436,7 @@ ovl : a aw b bw ?
         case "litem": usedList = true; return `(lget ${LN(e.l)} ${ex(e.k)})`;
         case "llen": usedList = true; return `(@${LN(e.l)})`;
         case "lfind": usedList = true; return `(lfind ${LN(e.l)} ${ex(e.e)} 1)`;
+        case "netv": return "(@MQV)";
         case "fcall": {                                               // 値を返す関数を呼ぶ
           const i = fidx(e.f); if (i < 0 || !funcs[i].val || !defScript(i)) return "0";
           const as = funcs[i].params.map((_, j) => ex(e["a" + j]));
@@ -490,6 +499,7 @@ ovl : a aw b bw ?
           return `((${name} 0) = ${neg ? 0 : 1})`;
         }
         case "key": return `((@(keys + (${step(kn(b.k), 4)}))) = ${neg ? 0 : 1})`;
+        case "neton": return neg ? "((@MQH) <= 0)" : "((@MQH) > 0)";
         case "lhas": usedList = true; return neg ? `((lfind ${LN(b.l)} ${ex(b.e)} 1) = 0)` : `((lfind ${LN(b.l)} ${ex(b.e)} 1) > 0)`;
         case "and": return neg ? `(${cond(b.a, true)} | ${cond(b.b, true)})` : `(${cond(b.a, false)} & ${cond(b.b, false)})`;
         case "or": return neg ? `(${cond(b.a, true)} & ${cond(b.b, true)})` : `(${cond(b.a, false)} | ${cond(b.b, false)})`;
@@ -532,6 +542,8 @@ ovl : a aw b bw ?
         case "mx": return "マウスの x"; case "my": return "マウスの y"; case "mb": return "クリックのボタン";
         case "fcall": { const f = funcs[fidx(e.f)]; return par([e.f || "(関数)", ...(f ? f.params.map((_, j) => X(e["a" + j])) : [])].join(" ")); }
         case "arg": return String(e.a || "(引数)");
+        case "netv": return "届いた数";
+        case "neton": return "ネットにつながっている";
         case "ifv": return par(`もし ${XC(e.c)} なら ${X(e.a)} でなければ ${X(e.b)}`);
         case "cmp": return par(`${X(e.a)} ${{"<": "<", ">": ">", "=": "=", "<=": "≦", ">=": "≧", "!=": "≠"}[e.o] || e.o} ${X(e.b)}`);
         case "and": return par(`${XC(e.a)} かつ ${XC(e.b)}`);
@@ -544,7 +556,7 @@ ovl : a aw b bw ?
         default: return "?";
       }
     }
-    const XC = e => e && ["cmp", "key", "touch", "cltouch", "cltouchc", "lhas"].includes(e.t) ? X(e, true) : X(e);   // かつ・または の両側は、比べる式ならかっこなし
+    const XC = e => e && ["cmp", "key", "touch", "cltouch", "cltouchc", "lhas", "neton"].includes(e.t) ? X(e, true) : X(e);   // かつ・または の両側は、比べる式ならかっこなし
     const T = s => {                                                  // 1 つのブロックの文言
       const sp = s.s || "(スプライト)", x = e => X(e, true);
       switch (s.t) {
@@ -559,6 +571,8 @@ ovl : a aw b bw ?
         case "for": return `${s.v} を 0 から ${x(s.n)} 未満まで 1 ずつ変えて`;
         case "send": return `メッセージ ${s.m} を ${s.to || "みんな"} に送る`;
         case "stop": return "ゲームをおわる";
+        case "netcon": return `ブローカー ${s.host || "(なし)"} の ${x(s.port)} 番につなぐ`;
+        case "netpub": return `トピック ${s.tp || "(なし)"} に ${x(s.e)} を送る`;
         case "call": { const f = funcs[fidx(s.f)]; return [s.f || "(関数)", ...(f ? f.params.map((_, j) => x(s["a" + j])) : [])].join(" "); }
         case "spdraw": return `${sp} を描く`;
         case "spset": return `${sp} を x ${x(s.x)} y ${x(s.y)} に置く`;
@@ -652,6 +666,13 @@ ovl : a aw b bw ?
           return safe(`(ft${id} ${ex(s.x)} ${ex(s.y)} ${ex(s.k)} ${ex(s.c)})`);
         }
         case "stop": return safe(`(QUIT # 1)`);
+        case "netcon": {                                                 // ブローカーにつなぐ(TCP → MQTT の CONNECT → 帽子のトピックを購読)
+          const hb = [...new TextEncoder().encode(String(s.host == null ? "" : s.host).trim())].slice(0, 200);
+          if (!hb.length) return "0";
+          ntHosts.push(hb);
+          return safe(`(ntcon${ntHosts.length} ${ex(s.port)})`);
+        }
+        case "netpub": if (!tbytes(s.tp).length) return "0"; return safe(`(ntpub (ntnum (nts${nti(s.tp)} 2) ${ex(s.e)}))`);   // トピックを書き、数を 10 進の文字で後ろに書いて送る
         case "call": {                                                   // 作った手続きを呼ぶ
           const i = fidx(s.f); if (i < 0 || funcs[i].val || !defScript(i)) return "0";
           const as = funcs[i].params.map((_, j) => ex(s["a" + j]));
@@ -808,6 +829,13 @@ ovl : a aw b bw ?
       const b = branchTo(`mh${i + 1}_body`, [...stl(s.body), {code: "0", label: ""}], `メッセージ「${s.m}」を受け取ったときの中身`);
       return [label(`メッセージ「${s.m}」を${k ? s.me + "が" : ""}受け取ったとき`), `mh${i + 1} : v ?`, ...b.pre, `\t${c} : ${b.value}`, "\t0"].join("\n");
     });
+    const subTopics = [...new Set(netHats.map(s => tbytes(s.tp).length ? nti(s.tp) : 0).filter(k => k > 0))];
+    const nhDefs = netHats.map((s, i) => {
+      const b = tbytes(s.tp); if (!b.length) return null;
+      const k = nti(s.tp);
+      const body = branchTo(`nh${i + 1}_body`, [...stl(s.body), {code: "0", label: ""}], `トピック「${s.tp}」に数が届いたときの中身`);
+      return [label(`トピック「${s.tp}」に数が届いたとき`), `nh${i + 1} : tl ?`, ...body.pre, `\t(ntis${k} tl) = 1 : ${body.value}`, "\t0"].join("\n");
+    }).filter(Boolean);
     const msgOn = () => usedSend || msgHats.length > 0;
     const msgDefs = () => !msgOn() ? "" : "`メッセージ(送った物は待ち行列に入り、次のこまの頭に受け取る帽子が走る。64 個まで)`\n" + [
       `msend : v ?\n\t(@MQN) >= 64 : 0\n\tseq3 (((MQB + (${step("(@MQN)", 8)})) # v) | 0) ((MQN # ((@MQN) + 1)) | 0) 0`,
@@ -828,6 +856,7 @@ ovl : a aw b bw ?
     const events = evFns.filter(Boolean);
     let src = PRELUDE;
     if (soundOn) src = src.replace("--display=window:5:96x96`\n", "--display=window:5:96x96 --sound`\n`  音のブロックを使うので --sound を付けて動かすと鳴ります(付けなければ鳴らないだけ)`\n");
+    if (netOn) src = src.replace(/(--display=window:5:96x96(?: --sound)?)`\n/, "$1 --net`\n`  ネットのブロックを使うので --net を付けて動かします(付けなければ、つながらないだけで、ほかは同じに動く)`\n");
     if (proj.restart) src += "\n`再起動: " + String(proj.restart).replace(/[^0-9A-Za-z]/g, "") + "`\n";   // 見本の切り替えなどで変わる目印。ゲーム機はこれが変わると init をやり直す
     const body = [];
     const artHash = hashOf(JSON.stringify(sprites.map(s => [s.w, s.h, s.costumes])));
@@ -885,6 +914,64 @@ ovl : a aw b bw ?
       });
       return out.join("\n") + "\n\n";
     };
+    const ntDefs = () => {
+      if (!netOn) return "";
+      const W = (off, v) => `(((NOUT + (${step(off, 4)})) # ${v}) | 0)`;
+      const id = [...("sign-" + String(proj.restart || hashOf(JSON.stringify(proj.scripts || []))).replace(/[^0-9A-Za-z]/g, "").slice(0, 16))].map(c => c.charCodeAt(0));
+      const cpk = [16, 12 + id.length, 0, 4, 77, 81, 84, 84, 4, 2, 0, 0, 0, id.length, ...id];
+      const out = ["`ネット(MQTT 3.1.1 の QoS 0。ネットワーク装置 sign_net.py の上で動く。ゲーム機は --net を付けて動かす。数は 10 進の文字で送り合う)`",
+        "`  送る・受け取るバイトは、1 語(4 バイト)に 1 バイトずつ置く(NOUT は送る分、NIN は受け取った分)。MQH は接続の番号(0 ならつないでいない)、MQV は届いた数`",
+        "NET : 4x9900000", "NOUT : 4x320000", "NIN : 4x324000", "MQH : 0x1FFF68", "MQV : 0x1FFF70", "",
+        "`装置の結果は 32 ビットなので、負の数(-エラー番号)に戻す`", "s32 : v ?\n\tv >= 2147483648 : v - 4294967296\n\tv",
+        "`ネットワーク装置を呼ぶ(番号 n と引数 a b c。結果は 0 以上が成功、負は -エラー番号)。`",
+        "`  装置が無い(--net を付けていない)ときは、先に結果の所へ書いた -38(装置が無い)がそのまま読める`",
+        "ntcall : n a b c ? seq7 ((NET # n) | 0) (((NET + 0x4) # a) | 0) (((NET + 0x8) # b) | 0) (((NET + 0xC) # c) | 0) (((NET + 0x24) # (0 - 38)) | 0) (((NET + 0x20) # 1) | 0) (s32 (@(NET + 0x24)))",
+        "`いまの接続を閉じる(つないでいなければ何もしない)`",
+        "ntclose : z ?\n\t(@MQH) > 0 : seq2 (ntcall 4 (@MQH) 0 0) ((MQH # 0) | 0)\n\t(MQH # 0) | 0",
+        "ntbad : h ? seq2 (ntcall 4 h 0 0) ((MQH # 0) | 0)",
+        "`ちょうど n バイトを NIN の off 番目から読む。0 か負(-11 = 待ち時間切れ、-104 = 相手が閉じた)`",
+        `ntrd : h off n ?\n\toff >= n : 0\n\tntrd2 h off n (ntcall 3 h (NIN + (${step("off", 4)})) (n - off))`,
+        "ntrd2 : h off n r ?\n\tr < 0 : r\n\tr = 0 : 0 - 104\n\tntrd h (off + r) n",
+        "`つなぐ: TCP の接続 h に CONNECT(種類 1)を送り、CONNACK(4 バイト)を待つ。うまくいけば待たない読みにして、帽子のトピックを購読する`",
+        `ntcpk : z ? ${seqOf([...cpk.map((b, k) => W(k, b)), String(cpk.length)])}`,
+        "ntconn : h ?\n\th <= 0 : (MQH # 0) | 0\n\tntconn2 h (ntcall 2 h NOUT (ntcpk 0))",
+        "ntconn2 : h r ?\n\tr < 0 : ntbad h\n\tntconn3 h (ntrd h 0 4)",
+        "ntconn3 : h r ?\n\tr < 0 : ntbad h\n\t(@(NIN + 0xC)) = 0 : seq4 ((MQH # h) | 0) (ntcall 10 h 0 0) (ntsub h) 0\n\tntbad h",
+        ...ntHosts.map((hb, k) => `ntcon${k + 1} : port ? ${seqOf(["(ntclose 0)", ...hb.map((b, j) => W(j, b)), `(ntconn (ntcall 1 NOUT ${hb.length} port))`])}`),
+        "`購読: SUBSCRIBE(種類 8、印 2)。トピックを 4 バイト目から書き(e は書いた後ろの位置)、QoS 0 を足して送る`",
+        `ntsub1 : h id e ? seq6 ((NOUT # 130) | 0) (((NOUT + 0x4) # (e - 1)) | 0) (((NOUT + 0x8) # 0) | 0) (((NOUT + 0xC) # id) | 0) (((NOUT + (${step("e", 4)})) # 0) | 0) (ntcall 2 h NOUT (e + 1))`,
+        `ntsub : h ? ${seqOf([...subTopics.map((k, j) => `(ntsub1 h ${j + 1} (nts${k} 4))`), "0"])}`,
+        "`送る: PUBLISH(種類 3、QoS 0)。トピックを 2 バイト目から書き、数を 10 進の文字で後ろに書いたものを送る(e は書いた後ろの位置)`",
+        "ntpub : e ?\n\t(@MQH) <= 0 : 0\n\tseq3 ((NOUT # 48) | 0) (((NOUT + 0x4) # (e - 2)) | 0) (ntsent (ntcall 2 (@MQH) NOUT e))",
+        "ntsent : r ?\n\tr < 0 : ntbad (@MQH)\n\t0",
+        `ntb : off v ? seq2 ${W("off", "v")} (off + 1)`,
+        "ntnum : off v ?\n\tv < 0 : ntdig (ntb off 45) (0 - v)\n\tntdig off v",
+        "ntdig : off v ?\n\tv < 10 : ntb off (48 + v)\n\tntb (ntdig off ((v / 10) | 0)) (48 + (v % 10))",
+        ...NTT.map((b, k) => `\`トピック ${new TextDecoder().decode(new Uint8Array(b)).replace(/\`/g, "'")}(長さ 2 バイト + 中身)を off から書き、後ろの位置を返す\`\nnts${k + 1} : off ? ${seqOf([W("off", b.length >> 8), W("(off + 1)", b.length & 255), ...b.map((c, j) => W(`(off + ${j + 2})`, c)), `(off + ${b.length + 2})`])}`)];
+      if (netHats.length) out.push(
+        "`届いた物を読む(毎こまの頭。1 こまに 16 個まで)。来ていなければ待たない`",
+        "ntpoll : n ?\n\tn >= 16 : 0\n\t(@MQH) <= 0 : 0\n\tntpoll2 n (ntcall 3 (@MQH) NIN 1)",
+        "ntpoll2 : n r ?\n\tr = (0 - 11) : 0\n\tr <= 0 : ntbad (@MQH)\n\tseq3 (ntcall 10 (@MQH) 2000 0) (ntpk (@NIN)) (ntpoll (n + 1))",
+        "ntpk : b0 ? ntpk2 b0 (ntrl 1 0)",
+        "`残りの長さ(1〜3 バイトの可変長)`",
+        "ntrl : mult acc ? ntrl2 mult acc (ntrd (@MQH) 0 1)",
+        "ntrl2 : mult acc r ?\n\tr < 0 : r\n\t((@NIN) && 128) = 0 : acc + (((@NIN) && 127) * mult)\n\tmult > 16384 : 0 - 74\n\tntrl (mult * 128) (acc + (((@NIN) && 127) * mult))",
+        "ntpk2 : b0 n ?\n\tn < 0 : ntbad (@MQH)\n\tn > 2000 : ntbad (@MQH)\n\tntpk3 b0 n (ntrd (@MQH) 0 n)",
+        "ntpk3 : b0 n r ?\n\tr < 0 : ntbad (@MQH)\n\tseq2 (ntcall 10 (@MQH) 0 0) (ntgot b0 n)",
+        "`PUBLISH(種類 3)なら、本文の数を MQV に入れて、トピックの合う帽子を走らせる。ほかの種類(SUBACK など)は読み捨てる`",
+        "ntgot : b0 n ?\n\t(b0 >> 4) = 3 : ntmsg n (((@NIN) * 256) + (@(NIN + 0x4)))\n\t0",
+        "ntmsg : n tl ? seq3 ((MQV # (ntval (tl + 2) n 0 0)) | 0) (onnet tl) 0",
+        "`本文の 10 進の文字を数にする(先頭の - は負の数。数字でない字で止まる)`",
+        `ntval : i n acc neg ?\n\ti >= n : ntsign acc neg\n\tntval2 i n acc neg (@(NIN + (${step("i", 4)})))`,
+        "ntval2 : i n acc neg c ?\n\t(c = 45) & (acc = 0) : ntval (i + 1) n acc 1\n\t(c < 48) | (c > 57) : ntsign acc neg\n\tntval (i + 1) n ((acc * 10) + (c - 48)) neg",
+        "ntsign : acc neg ?\n\tneg = 1 : 0 - acc\n\tacc",
+        ...subTopics.map(k => { const b = NTT[k - 1]; const cs = b.map((c, j) => `((@(NIN + (${step(j + 2, 4)}))) = ${c})`);
+          const all = cs.reduceRight((acc, c) => acc ? `(${c} & ${acc})` : c, "");
+          return `ntis${k} : tl ?\n\t(ne tl ${b.length}) : 0\n\t${all} : 1\n\t0`; }),
+        `onnet : tl ? ${seqOf([...nhDefs.map((_, i) => `(nh${i + 1} tl)`), "0"])}`,
+        ...nhDefs);
+      return out.join("\n") + "\n\n";
+    };
     const listDefs = () => !usedList ? "" : [
       `\`リスト(1 つにつき 8 バイトの置き場を 512 個。先頭に長さ、1 番目からが中身。${LMAX} 個まで。番号が範囲の外なら何もしない・0)\``,
       `ladd : b v ?\n\t(@b) >= ${LMAX} : 0\n\tseq3 (((b + (${step("((@b) + 1)", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
@@ -897,11 +984,11 @@ ovl : a aw b bw ?
       `lins : b k v ?\n\t(@b) >= ${LMAX} : 0\n\tk < 1 : 0\n\tk > ((@b) + 1) : 0\n\tseq4 (lshr b k (@b) 0) (((b + (${step("k", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
       "lfind : b v k ?\n\tk > (@b) : 0\n\t(@(b + (" + step("k", 8) + "))) = v : k\n\tlfind b v (k + 1)"].join("\n") + "\n\n";
     const initFn = () => {
-      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
+      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(netOn ? [safe("(ntclose 0)"), safe("(MQV # 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
       return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : (vars.length && k === setup.length - vars.length ? "変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)" : "")})), ...initParts]);
     };
     const tickFn = () => {
-      const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...spTick, ...tmInit, ...(penOn && !uses(["clear"]) ? [safe("(penshow 0)")] : [])];
+      const pre = [...(msgOn() ? [safe("(mdisp 0)")] : []), ...(netHats.length ? [safe("(ntpoll 0)")] : []), ...spTick, ...tmInit, ...(penOn && !uses(["clear"]) ? [safe("(penshow 0)")] : [])];
       return label("「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する") + "\n" + procDef("tick : z ?", [...pre.map((c, k) => ({code: c, label: k === 0 ? "準備(メッセージ・スプライトの絵・時計。ブロックではありません)" : ""})), ...tickParts, {code: safe("(present 0)"), label: "画面に出す(毎こまの終わり)"}, events.length ? chkItem : {code: "(fin 0)", label: "ゲームをおわるか確かめて、たまった出来事を捨てる"}]);   // 出来事の帽子があれば、ゲーム機が出来事を読む(自分で drain しない)
     };
     // 変数の番地(使われた順で増えるので、式の生成が済んだあとに並べる)
@@ -909,7 +996,7 @@ ovl : a aw b bw ?
     // 変数の名前: 半角の英数字で、ほかの名前(部品・仮引数)と重ならなければ、ブロックの名前のまま。そうでなければ v1, v2, …(元の名前はコメントに書く)
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
     const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\`\nL${i + 1} : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
-    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + listConsts;
+    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + ntDefs() + listConsts;
     const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + (fnDefs.length ? fnDefs.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
     const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").replace(/\uE004\d+\uE005/g, " ").replace(/\uE006\d+_\d+\uE007/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
     const names = [];
@@ -937,9 +1024,9 @@ ovl : a aw b bw ?
     const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
     const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => "L" + (+k + 1))
       .replace(/\uE004(\d+)\uE005/g, (_, k) => fnames[+k]).replace(/\uE006(\d+)_(\d+)\uE007/g, (_, i, j) => pnames[+i][+j]).replace(/\uE008(\d+)\uE009/g, (_, k) => fnNote(+k));
-    return {code: out, names, sound: soundOn};
+    return {code: out, names, sound: soundOn, net: netOn};
   }
-  return {generate, varNames, usesSound, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
+  return {generate, varNames, usesSound, usesNet, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
 })();
 if (typeof module !== "undefined") module.exports = GEN;
 </script>
@@ -1004,6 +1091,8 @@ const CMDS = {
   lclear:  {cat: "list", parts: [{lst: "l"}, "のすべてを削除する"], mk: () => ({t: "lclear", l: ""})},
   lins:    {cat: "list", parts: [{n: "e"}, "を", {lst: "l"}, "の", {n: "k"}, "番目に入れる"], mk: () => ({t: "lins", e: N(1), l: "", k: N(1)})},
   lset:    {cat: "list", parts: [{lst: "l"}, "の", {n: "k"}, "番目を", {n: "e"}, "にする"], mk: () => ({t: "lset", l: "", k: N(1), e: N(0)})},
+  netcon:  {cat: "net", parts: ["ブローカー", {txt: "host"}, "の", {n: "port"}, "番につなぐ"], mk: () => ({t: "netcon", host: "127.0.0.1", port: N(1883)})},
+  netpub:  {cat: "net", parts: ["トピック", {txt: "tp"}, "に", {n: "e"}, "を送る"], mk: () => ({t: "netpub", tp: "sign/score", e: N(1)})},
 };
 const REPS = {
   v:    {cat: "var", ty: "n", parts: [{v: "v"}], mk: () => ({t: "v", v: ""})},
@@ -1040,6 +1129,8 @@ const REPS = {
   llen:  {cat: "list", ty: "n", parts: [{lst: "l"}, "の長さ"], mk: () => ({t: "llen", l: ""})},
   lfind: {cat: "list", ty: "n", parts: [{lst: "l"}, "の中の", {n: "e"}, "の場所"], mk: () => ({t: "lfind", l: "", e: N(1)})},
   lhas:  {cat: "list", ty: "b", parts: [{lst: "l"}, "に", {n: "e"}, "が入っている"], mk: () => ({t: "lhas", l: "", e: N(1)})},
+  netv:  {cat: "net", ty: "n", parts: ["届いた数"], mk: () => ({t: "netv"})},
+  neton: {cat: "net", ty: "b", parts: ["ネットにつながっている"], mk: () => ({t: "neton"})},
 };
 const KEYNAMES = {left: "←", right: "→", up: "↑", down: "↓", space: "スペース"};
 const OPKEY = {n: "n", c: "c", v: "v"};                              // 穴の初めの値の型
@@ -1049,9 +1140,10 @@ const HATS = {                                                        // 帽子�
   click: {parts: ["クリックされたとき"]}, mouse: {parts: ["マウスが動いたとき"]},
   onmsg: {parts: ["メッセージ", {msg: "m"}, "を", {sp2: "me", any: "だれ宛でも"}, "が受け取ったとき"], msgs: true},
   onclone: {parts: [{s: "s"}, "のクローンができたとき"], clone: true},
+  onnet: {parts: ["トピック", {txt: "tp"}, "に数が届いたとき"], tp: "sign/score"},
   every: {parts: [{n: "ms"}, "ミリ秒ごと"], ms: 1000}, after: {parts: ["はじまって", {n: "ms"}, "ミリ秒後(1 回)"], ms: 3000},
 };
-const typeOf = e => e == null ? null : (["cmp", "and", "or", "not", "key", "touch", "cltouch", "cltouchc", "lhas"].includes(e.t) ? "b" : "n");
+const typeOf = e => e == null ? null : (["cmp", "and", "or", "not", "key", "touch", "cltouch", "cltouchc", "lhas", "neton"].includes(e.t) ? "b" : "n");
 // 関数のブロックの定義(作品の関数ごとに形が違うので、その場で作る)。引数の穴は a0, a1, …
 const funcOf = name => (P && P.funcs || []).find(f => f.name === name);
 const callParts = o => { const f = funcOf(o.f); return [o.f || "(関数)", ...(f ? f.params.flatMap((p, i) => [{chip: p}, {n: "a" + i}]) : [])]; };
@@ -1241,7 +1333,25 @@ function exFunc() {                                                   // 関数:
         e: {t: "ifv", c: CMPX("<", A("階乗", "n"), N(2)), a: N(1), b: OPX("*", A("階乗", "n"), {t: "fcall", f: "階乗", a0: OPX("-", A("階乗", "n"), N(1))})}},
     ], sprites: [], next: 6};
 }
-const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw], ["func", "関数(枠を描く・階乗)", exFunc]];
+function exNet() {                                                    // ネット(MQTT): クリックで点を sign/score に送る。届いた数を下に出す(2 台で動かすと送り合える)
+  return {
+    vars: ["点", "届いた"],
+    scripts: [
+      {id: 1, x: 20, y: 20, hat: "init", body: [
+        {t: "set", v: "点", e: N(0)}, {t: "set", v: "届いた", e: N(0)},
+        {t: "netcon", host: "127.0.0.1", port: N(1883)}]},
+      {id: 2, x: 20, y: 160, hat: "tick", body: [
+        {t: "clear", c: C("#101830")},
+        {t: "if", c: {t: "neton"}, then: [{t: "rect", x: N(0), y: N(0), w: N(96), h: N(4), c: C("#3fb950")}], else: [{t: "rect", x: N(0), y: N(0), w: N(96), h: N(4), c: C("#e0453a")}]},
+        {t: "text", txt: "SEND", x: N(10), y: N(20), k: N(1), c: C("#ffffff")},
+        {t: "num", e: V("点"), x: N(10), y: N(32), c: C("#ffffff")},
+        {t: "text", txt: "RECV", x: N(10), y: N(56), k: N(1), c: C("#ffcc00")},
+        {t: "num", e: V("届いた"), x: N(10), y: N(68), c: C("#ffcc00")}]},
+      {id: 3, x: 330, y: 20, hat: "click", body: [{t: "change", v: "点", e: N(1)}, {t: "netpub", tp: "sign/score", e: V("点")}]},
+      {id: 4, x: 330, y: 140, hat: "onnet", tp: "sign/score", body: [{t: "set", v: "届いた", e: {t: "netv"}}]},
+    ], sprites: [], next: 5};
+}
+const EXAMPLES = [["ball", "ボールがはねる", example], ["catch", "つかまえゲーム", exCatch], ["ghost", "おばけがついてくる", exGhost], ["watch", "ストップウォッチ", exWatch], ["shoot", "うちおとしゲーム(クローンとメッセージ)", exShoot], ["draw", "おえかきとメロディ(ペン・音・リスト)", exDraw], ["func", "関数(枠を描く・階乗)", exFunc], ["net", "ネットで送り合う(MQTT)", exNet]];
 function uniqueName(base) { const have = new Set(spNames()); if (!have.has(base)) return base; for (let i = 2; ; i++) if (!have.has(base + i)) return base + i; }
 function blankSprite() { const w = 8, h = 8; return {name: uniqueName("スプライト"), w, h, costumes: [Array.from({length: h}, () => ".".repeat(w))]}; }
 function ghostSprite() {
@@ -1270,6 +1380,7 @@ function renderParts(def, obj, host, onChange, inPalette) {
       const inp = el("input", "txtin"); inp.type = "text"; inp.value = obj[part.txt] == null ? "" : obj[part.txt]; inp.size = Math.max(4, inp.value.length + 1); inp.maxLength = 40;
       inp.addEventListener("pointerdown", e => e.stopPropagation());
       inp.addEventListener("keydown", e => e.stopPropagation());
+      inp.addEventListener("input", () => { inp.size = Math.max(4, inp.value.length + 1); });
       inp.addEventListener("change", () => { obj[part.txt] = inp.value; onChange(); });
       host.appendChild(inp);
     }
@@ -1367,7 +1478,7 @@ function slotEl(owner, key, kind, onChange, inPalette) {
 
 function blockEl(obj, opt) {                                          // 1 つの部品(命令・穴に入る式)の DOM
   const o = opt || {}, onChange = o.onChange || changed;
-  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas", "fcall", "arg", "ifv"].includes(obj.t)) {
+  if (o.inline || REPS[obj._rep] || ["v", "op", "abs", "rand", "cmp", "and", "or", "not", "key", "sp", "touch", "cl", "clcount", "cltouch", "cltouchc", "litem", "llen", "lfind", "lhas", "fcall", "arg", "ifv", "netv", "neton"].includes(obj.t)) {
     const def = defOf(obj);
     const b = el("span", `blk ${def.cat} ${def.ty === "b" ? "bool" : "num"}`);
     b._obj = obj; b._reporter = true;
@@ -1422,7 +1533,7 @@ function render() {
 
 function hatEl(obj, onChange) {                                       // 帽子の DOM。obj は {hat, k?}
   const def = obj.hat === "def" ? fnHatDef(obj) : (HATS[obj.hat] || HATS.tick);
-  const h = el("div", "blk hat" + (obj.hat === "def" ? " fndef" : ""));
+  const h = el("div", "blk hat" + (obj.hat === "def" ? " fndef" : obj.hat === "onnet" ? " nethat" : ""));
   renderParts(def, obj, h, onChange);
   return h;
 }
@@ -1459,7 +1570,7 @@ function renderPalette() {
   const add = (kind, key, obj) => {
     const def = kind === "hat" ? null : (kind === "cmd" ? CMDS[key] : REPS[key]);
     let e;
-    if (kind === "hat") { const spec = {hat: key}; if (HATS[key].k) spec.k = HATS[key].k; if (HATS[key].ms) spec.ms = N(HATS[key].ms); if (HATS[key].msgs) { spec.m = ""; spec.me = ""; } if (HATS[key].clone) spec.s = ""; e = hatEl(spec, () => {}); e._hatSpec = spec; }
+    if (kind === "hat") { const spec = {hat: key}; if (HATS[key].k) spec.k = HATS[key].k; if (HATS[key].ms) spec.ms = N(HATS[key].ms); if (HATS[key].msgs) { spec.m = ""; spec.me = ""; } if (HATS[key].clone) spec.s = ""; if (HATS[key].tp) spec.tp = HATS[key].tp; e = hatEl(spec, () => {}); e._hatSpec = spec; }
     else {
       const o = obj || def.mk();
       if (kind === "rep") { e = blockEl(o, {inline: true, onChange: () => {}}); e._reporter = true; }
@@ -1548,6 +1659,7 @@ function renderPalette() {
     add(f.val ? "rep" : "cmd", f.val ? "fcall" : "call", mkCall(f));
     f.params.forEach(p => add("rep", "arg", {t: "arg", f: f.name, a: p}));
   }
+  sec("ネット(MQTT)"); add("hat", "onnet"); add("cmd", "netcon"); add("cmd", "netpub"); add("rep", "netv"); add("rep", "neton");
   sec("制御"); ["if", "for", "stop"].forEach(k => add("cmd", k));
   sec("入力"); ["key", "mx", "my", "mb"].forEach(k => add("rep", k));
   sec("演算"); ["add", "sub", "mul", "div", "mod", "min", "max", "abs", "rand", "ifv"].forEach(k => add("rep", k));
@@ -1692,7 +1804,7 @@ function onUp(e) {
     if (tg && tg.kind === "gap") tg.arr.splice(tg.i, 0, ...it.blocks);
     else if (tg && tg.kind === "free") P.scripts.push({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), hat: null, body: it.blocks});
   } else if (it.type === "hat") {
-    if (tg && tg.kind === "free") P.scripts.push(Object.assign({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), body: []}, {hat: it.spec.hat}, (it.spec.k ? {k: it.spec.k} : {}), (it.spec.ms ? {ms: it.spec.ms} : {}), (it.spec.m !== undefined ? {m: it.spec.m, me: it.spec.me} : {}), (it.spec.s !== undefined ? {s: it.spec.s} : {}), (it.spec.f !== undefined ? {f: it.spec.f} : {}), (it.spec.e ? {e: clone(it.spec.e)} : {})));
+    if (tg && tg.kind === "free") P.scripts.push(Object.assign({id: P.next++, x: Math.max(0, tg.x - 20), y: Math.max(0, tg.y - 10), body: []}, {hat: it.spec.hat}, (it.spec.k ? {k: it.spec.k} : {}), (it.spec.ms ? {ms: it.spec.ms} : {}), (it.spec.m !== undefined ? {m: it.spec.m, me: it.spec.me} : {}), (it.spec.s !== undefined ? {s: it.spec.s} : {}), (it.spec.f !== undefined ? {f: it.spec.f} : {}), (it.spec.tp !== undefined ? {tp: it.spec.tp} : {}), (it.spec.e ? {e: clone(it.spec.e)} : {})));
   }
   // 孤立した積み重ねの頭に「はじめに」「毎こま」を重ねたとき: 帽子の下へ吸い付ける(帽子の近くに落とす)
   attachOrphans();
@@ -1843,7 +1955,7 @@ async function saveToConsole() {
   try {
     const r = await api("/api/game", {code: lastCode});
     if (r.error) setStatus(r.error, "bad"); else setStatus("ゲーム機へ反映しました: " + r.path, "ok");
-    if (r.path) $("#cmdline").textContent = `python3 sign_console.py ${r.path} --display=window:5:${SCREEN}${GEN.usesSound(P) ? " --sound" : ""}`;
+    if (r.path) $("#cmdline").textContent = `python3 sign_console.py ${r.path} --display=window:5:${SCREEN}${GEN.usesSound(P) ? " --sound" : ""}${GEN.usesNet(P) ? " --net" : ""}`;
   } catch (e) { setStatus("保存できませんでした: " + e.message, "bad"); }
 }
 $("#auto").addEventListener("change", () => { try { localStorage.setItem("sign_scratch_auto", $("#auto").checked ? "1" : ""); } catch (e) {} if ($("#auto").checked) saveToConsole(); });
