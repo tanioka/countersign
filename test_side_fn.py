@@ -3,14 +3,16 @@
 `inc ((tw x) | inc)`・`((f x 6) ; inc) 3` のように、値の辺は関数の呼びの答え・器・`!_` になりうる物。値はメモリから読むので、コンパイラは前もって解けない。
 - 例: 確かめた答え
 - 深い: 辺の入れ子 18 段。辺を 2 度ずつ見ると、段ごとに手間が倍になって終わらない(1 本 20 秒まで)
-- 表: 値の辺 × 演算子 × 関数の辺 × 置き場。処理系(--strict)とコンパイラ(emu_cpu)の印字が同じか。コンパイラが断るのは数えるだけ
+- 表: 値の辺 × 演算子 × 関数の辺 × 置き場(3 本に 1 本は、いちばん外の式)。処理系(--strict)とコンパイラ(emu_cpu)の印字が同じか。コンパイラが断るのは数えるだけ
 使い方: python3 test_side_fn.py [例|深い|表] [件数] [種]"""
-import random, signal, sys
+import random, re, signal, sys
 import test_slots as T
 D = {"inc": "inc : v ? v + 1\n", "add": "add : a b ? a * 10 + b\n", "sub": "sub : a b ? a - b\n", "f": "f : v ? v > 10 & v\n", "g": "g : v ? v * 2\n", "k": "k : [~r] ? r\n", "tw": "tw : n ? n (n + 1)\n", "tl": "tl : [a ~r] ? r\n",
      "ev": "ev : n ?\n\tn > 5 : n (n + 1)\n\n", "p": "p : a [b] ? a + b\n", "a1": "a1 : add 1\n", "p1": "p1 : [+ 1]\n", "vs": "vs : 4 5 6\n", "ws": "ws : 7 8\n"}
-def src(e, v):
-    ws = set("".join(c if c.isalnum() else " " for c in e).split()); ws |= {"add"} if "a1" in ws else set(); return "0x10000 # %d\n" % v + "".join(D[z] for z in D if z in ws) + "u : x ? %s\nu (@0x10000)" % e
+def src(e, v, out=False):
+    """式 e の x に v を渡す源。out: 関数の中でなく、いちばん外の式に書く(前もって解く段が違う)"""
+    ws = set("".join(c if c.isalnum() else " " for c in e).split()); ws |= {"add"} if "a1" in ws else set(); ds = "0x10000 # %d\n" % v + "".join(D[z] for z in D if z in ws)
+    return ds + (re.sub(r"\bx\b", "(@0x10000)", e) if out else "u : x ? %s\nu (@0x10000)" % e)
 CASES = [(src(e, v), w) for e, v, w in [
     # 必ず残る器と、丸ごとの関数
     ("inc ((tw x) | inc)", 5, "[6, 6]"), ("inc (vs | inc)", 5, "[5, 5, 6]"), ("inc ((tl vs) | inc)", 5, "[6, 6]"), ("inc ((tl (tl vs)) | inc)", 5, "7"), ("inc (inc | (tw x))", 5, "[6, 6]"), ("inc ((tw x) ; inc)", 5, "[6, 6]"),
@@ -33,7 +35,7 @@ def side(r):
     return "((%s %s %s) %s %s)" % (v, o, w, r.choice("|;"), f) if z < .9 else "(%s %s (%s %s %s))" % (v, o, w, r.choice("|;"), f)
 def table(k, seed):
     r = random.Random(seed)
-    for i in range(k): e = r.choice(PUT) % side(r); v = r.choice([1, 5, 6, 12]); yield "辺%d_%d %s %d" % (seed, i, e, v), src(e, v)
+    for i in range(k): e = r.choice(PUT) % side(r); v = r.choice([1, 5, 6, 12]); yield "辺%d_%d %s %d%s" % (seed, i, e, v, " 外" * (i % 3 == 0)), src(e, v, i % 3 == 0)
 def main(argv):
     what = [a for a in argv if not a.isdigit()] or ["例", "深い", "表"]; k, seed = ([int(a) for a in argv if a.isdigit()] + [700, 3][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
     if "例" in what:

@@ -360,6 +360,7 @@ class Info:
                 try: return self.kind(self.vals[x[1]], {})
                 finally: self.busy.discard(x[1])
             return "?"
+        if k == "lift1": return "l"                              # 前もって解いた、長さ 1 の器
         if k in ("neg", "abs", "norm", "not", "addr"): return "s"
         if k == "cmp": return "s" if all(self.edge(y, loc) == "s" for y in x[1]) else "?"
         if k == "bin" and len(x) == 4:
@@ -590,6 +591,7 @@ class Info:
                 finally: self.busy.discard(x[1])
             return 2
         if k in ("norm", "struct", "addr", "lam", "sec"): return 0
+        if k == "lift1": return self.level(x[1], loc)
         if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else max(1, self.level(x[1], loc))
         if k == "input": return self.level(x[1], loc)
         if k == "prod": return min(self.level(y, loc) for y in x[1]) if x[1] else 2
@@ -757,14 +759,19 @@ class Rows:
             ys = x[1] if x[0] == "cmp" else list(x[2:]) if x[0] == "bin" else [x[1]]; zs = [("block", ("id", "__")) if gone(y) else self.valued(y, loc) for y in ys]
             if any(z is not y for z, y in zip(zs, ys)): self.changed = True; x = (x[0], zs) + tuple(x[2:]) if x[0] == "cmp" else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%", "*", "/", "^"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
-            for i in ((2, 3) if x[1] in ("+", "-", "%") else (3,)):      # 左の器に数を掛ける・割るのは、器の繰り返し・分け
-                c = unb(x[i])
-                if c[0] == "bin" and len(c) == 4 and c[1] in ("/", "^") and self.info.kind(c[2], loc) == "l" and not (unb(c[3])[0] == "lit" and type(unb(c[3])[1]) is int and unb(c[3])[1] > 0) \
-                        and self.info.kind(c[3], loc) == "s" and self.dup(c[3]) and self.dup(x[5 - i]):      # 器の分け・入れ子の繰り返し `(vs ^ n) + 1`: n が正の数でなければ空(`!_`)
-                    self.changed = True; put = lambda z: self.walk((x[0], x[1]) + tuple(z if j == i else x[j] for j in (2, 3)), loc)
-                    r = ("block", ("cases", [(("cmp", [self.walk(c[3], loc), ("lit", 0)], [">"]), ("id", "__")), (None, put(("id", "__")))], "nofall"))
-                    if self.info.level(c[2], loc) == 0: return r
-                    if self.dup(c[2]): return ("block", ("cases", [(self.walk(c[2], loc), r), (None, put(c[3]))], "nofall"))      # 器が空なら単位元で消えて、n が残る
+            for i in (2, 3):
+                c = unb(x[i]); rep = i == 2 and x[1] in ("*", "/", "^")      # 左の器に数を掛ける・割るのは、器の繰り返し・分け
+                if c[0] == "bin" and len(c) == 4 and c[1] in ("/", "^", "*") and self.info.kind(c[2], loc) == "l" and not (unb(c[3])[0] == "lit" and type(unb(c[3])[1]) is int and unb(c[3])[1] > 0) \
+                        and self.dup(c[3]) and self.dup(x[5 - i]):
+                    kn, gone = self.info.kind(c[3], loc), self.info.level(c[3], loc) == 2
+                    if kn == "l" or kn == "s" and (gone if rep else c[1] != "*"):      # 器の繰り返し・分け `(vs ^ n) + 1`・`(vs * n) * 2`: n が正の数でなければ空(`!_`)。n が器なら、器どうしの計算で、いつも `!_`
+                        self.changed = True; put = lambda z: self.walk((x[0], x[1]) + tuple(z if j == i else x[j] for j in (2, 3)), loc)
+                        if kn == "l": return put(("id", "__"))
+                        yes = x[:2] + (self.walk(x[2], loc), self.walk(x[3], loc)) if rep else ("id", "__")
+                        r = ("block", ("cases", [(("cmp", [self.walk(c[3], loc), ("lit", 0)], [">"]), yes), (None, put(("id", "__")))], "nofall"))
+                        if self.info.level(c[2], loc) == 0: return r
+                        if self.dup(c[2]): return ("block", ("cases", [(self.walk(c[2], loc), r), (None, put(c[3]))], "nofall"))      # 器が空なら単位元で消えて、n が残る
+                if rep: continue
                 l = c[1][0] if c[0] == "cmp" else c[2] if c[0] == "bin" and len(c) == 4 and c[1] in ("==", "!==", "/") else c if self.info.boxed(c, loc) or c[0] == "bin" and len(c) == 4 and c[1] == "&" and self.info.level(c, loc) == 2 else None
                 if l is not None and self.info.kind(l, loc) == "l" and self.dup(x[5 - i]):
                     self.changed = True
