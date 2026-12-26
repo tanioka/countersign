@@ -5781,10 +5781,14 @@ class FnGen:
             return
         if "L" in kinds and all(k == "I" or k == "L" and self.coll(o) for k, o in zip(kinds, operands)):      # 縮まない器が相手なら、下の器の比べへ(ここで途中まで出すと、飛び先の無い札が残る)
             unit_, done_ = self.prog.label(), self.prog.label()
+            if "!==" in ops and (len(ops) > 1 or kinds[0] != "I"): raise AsmError("数か器かが走らせる時に決まる答えを、`!==` の左に置く・連ねる形は、まだ出せません(長さ 2 以上の器は数と違うので、答えは左の器そのもの)")
             ops2 = self.unwrap_ops(list(operands), unit_)
             if ops2 is not None and all(self.prog.kind(o, self.kinds) == "I" for o in ops2):
                 self.gen_cmp(("cmp", ops2, ops) + tuple(c[3:]), false_label)
-                if false_label is not None:
+                if ops[0] == "!==":                          # `6 !== (tw x)`: 長さ 2 以上の器は数と違うので成り立ち、答えは左の数
+                    self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.gen(ops2[0])
+                    if false_label is not None: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label)
+                elif false_label is not None:
                     self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.emit("b %s" % false_label, "器の比べは外れ")
                 else:
                     self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13", "器の比べは __")
@@ -22664,6 +22668,9 @@ def main_(argv):
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = one_cut(at_to_get(nodes_))                   # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)。`xs ' ~k` は 1 つだけの切り出し
         nodes_ = prod_flat_mu(nodes_)                         # `,` の辺の `xs~`(数の字面の器)は撒かず、器のまま(list_model.md §3.2、N15)
+        import sign_rows
+        try: nodes_ = sign_rows.sections(nodes_, True)        # `!_` になりうる物に当てる合成は、括り直す前に関数にする
+        except sign_rows.Refuse as e: raise AsmError(str(e)) from e
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         check_field_lambdas(nodes_)
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
@@ -22706,7 +22713,7 @@ def main_(argv):
             if STRICT[0]:
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
-                try: ns_ = sign_rows.lower(ns_)                # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
+                try: ns_ = sign_rows.lower(sign_rows.sections(ns_))      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
             ns_ = struct_flow(struct_rows(ns_, True), True)      # 余りの引数の並びが決まってから
             ns_ = pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)
