@@ -10,6 +10,7 @@
 盤の保存と読み込みは、このフォルダの sign_projects/ に JSON で置く。
 
     GET  /scratch                           Scratch 風のブロックでゲームを作るページ
+    GET  /flow                              データフロー型(ノードを線でつなぐ)のページ。sign_scratch.html の生成器(script id="gen")を入れて配る
     POST /api/game    {code}                → sign_projects/blocks_game.sn に書く(sign_console.py が保存を見て差し替える)
     POST /api/preview {code, frames}        → {png(base64), log}  ゲーム機で frames こま動かした最後の画面
     POST /api/run     {code, strict, opt}  → {results[], stdout, warnings[], error|null}
@@ -24,6 +25,7 @@ PAGE = os.path.join(HERE, "sign_blocks.html")
 PROJECTS = os.path.join(HERE, "sign_projects")
 OPTION_MS = "layer : 1\ncharset : `utf32`\n"
 SCRATCH = os.path.join(HERE, "sign_scratch.html")           # Scratch 風のブロックでゲームを作るページ(/scratch)
+FLOWPAGE = os.path.join(HERE, "sign_flow.html")             # データフロー型(Node-RED 風)のページ(/flow)。ブロックの生成器は sign_scratch.html のものを入れて配る
 GAME = os.path.join(PROJECTS, "blocks_game.sn")             # そのページが書き出すゲーム。sign_console.py で動かす
 RUN_TIMEOUT = 10                                  # 秒。これを越えたら実行を打ち切る
 MAX_BODY = 1 << 20
@@ -122,6 +124,14 @@ def projects_ready():
     if not os.path.exists(p):
         with open(p, "w", encoding="utf-8") as f: f.write(OPTION_MS)
 
+
+def flow_page():
+    """sign_flow.html の空の <script id="gen"></script> に、sign_scratch.html の生成器を入れる(生成器は 1 つだけにして、2 つのページで同じ Sign を作る)。"""
+    scratch = open(SCRATCH, encoding="utf-8").read()
+    m = re.search(r'<script id="gen">([\s\S]*?)</script>', scratch)
+    gen = m.group(1) if m else ""
+    return open(FLOWPAGE, encoding="utf-8").read().replace('<script id="gen"></script>', '<script id="gen">' + gen + '</script>', 1)
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "SignEditor/1"
     def log_message(self, *a): pass
@@ -173,6 +183,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/scratch":
             if not os.path.exists(SCRATCH): return self.missing("sign_scratch.html")
             return self.send(200, open(SCRATCH, encoding="utf-8").read(), "text/html; charset=utf-8")
+        if path == "/flow":
+            if not os.path.exists(FLOWPAGE): return self.missing("sign_flow.html")
+            if not os.path.exists(SCRATCH): return self.missing("sign_scratch.html")
+            return self.send(200, flow_page(), "text/html; charset=utf-8")
         if path == "/api/ping": return self.send(200, {"ok": True})
         if path == "/api/projects":
             projects_ready()

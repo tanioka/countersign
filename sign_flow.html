@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>Sign フローで計測・制御</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+/* データフロー型(Node-RED 風)のエディタ。ノードを線でつなぎ、線に Sign の流れ(数の並び)を流す。
+   フロー → ブロックの作品(sign_scratch.html と同じ形)→ Sign の順に作るので、同じプログラムを 3 つの姿で見られる。 */
+:root{
+  --bg:#eef1f5; --panel:#f8f9fb; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7a; --line:#c9d1db; --accent:#2155d4; --accent-ink:#fff;
+  --bad:#b3261e; --ok:#17794a;
+  --c-in:#d6523f; --c-op:#2fa05a; --c-out:#6f8f1f; --c-net:#0a8f9e; --wire:#5d6b7a;
+  --ui:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#12161b; --panel:#1a2027; --card:#222a33; --ink:#e5eaf0; --muted:#98a5b3; --line:#35414d; --accent:#7a9dff; --accent-ink:#0e1520;
+  --bad:#ff8a80; --ok:#6fd49c; --wire:#98a5b3; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:14px;line-height:1.4;display:flex;flex-direction:column;
+  padding:10px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left));gap:8px;min-height:100%}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+h1{font-size:17px;margin:0;font-weight:650}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 10px;min-height:32px}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.bad{color:var(--bad)}
+.chk{display:flex;align-items:center;gap:4px;font-size:13px}
+main{flex:1;display:grid;grid-template-columns:200px minmax(320px,1fr) 360px;gap:8px;min-height:560px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:auto;min-height:0}
+#pal{padding:8px;display:flex;flex-direction:column;gap:4px}
+#pal h3{font-size:12px;margin:10px 0 2px;color:var(--muted);font-weight:600}
+#pal h3:first-child{margin-top:0}
+.pitem{border-radius:6px;padding:5px 9px;color:#fff;font-weight:600;font-size:13px;cursor:grab;user-select:none;touch-action:none;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.in{background:var(--c-in)} .op{background:var(--c-op)} .out{background:var(--c-out)} .net{background:var(--c-net)}
+#cv{position:relative;overflow:auto;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:20px 20px}
+#cvin{position:relative;width:1600px;height:1000px}
+#wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+#wires path{fill:none;stroke:var(--wire);stroke-width:2.5}
+#wires path.hit{stroke:transparent;stroke-width:14;cursor:pointer}
+#wires path.sel{stroke:var(--accent);stroke-width:3.5}
+.node{position:absolute;min-width:130px;border-radius:8px;color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.3);user-select:none;touch-action:none}
+.node.sel{outline:3px solid var(--accent);outline-offset:2px}
+.node .hd{padding:5px 12px 1px;font-weight:650;font-size:13px;cursor:move}
+.node .sm{padding:0 12px 6px;font-size:12px;opacity:.92;white-space:nowrap}
+.port{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #333;touch-action:none}
+.port.pin{left:-8px}
+.port.pout{right:-8px;cursor:crosshair}
+.port .pl{position:absolute;left:16px;top:-3px;font-size:10px;color:var(--ink);white-space:nowrap}
+#side{display:flex;flex-direction:column;gap:8px;padding:8px}
+.tabs{display:flex;gap:4px}
+.tabs .btn[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.form{display:flex;flex-direction:column;gap:8px;font-size:13px}
+.form label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.form input,.form select{border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:var(--card);min-width:0;width:150px}
+.form .note{color:var(--muted);font-size:12px}
+pre#code{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre;overflow:auto;max-height:60vh}
+.status{font-size:12px;color:var(--muted);min-height:18px;word-break:break-all}
+.status.bad{color:var(--bad)} .status.ok{color:var(--ok)}
+.cmdline{font-family:var(--mono);font-size:11.5px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px;word-break:break-all;user-select:all}
+#stage{image-rendering:pixelated;width:288px;border:1px solid var(--line);border-radius:6px}
+</style>
+</head><body>
+
+<header>
+  <h1>Sign フローで計測・制御 <small style="font-weight:400;color:var(--muted)">ノードを線でつなぎ、数の流れを流す</small></h1>
+  <div class="tools">
+    <label class="chk" id="autolbl"><input type="checkbox" id="auto"> ゲーム機へ自動で反映</label>
+    <button class="btn" id="btnPrev" title="30 こま動かした画面を見る(サーバー版)">▶ プレビュー</button>
+    <button class="btn" id="btnBlocks" title="同じプログラムを、ブロックのエディタで開く(読むための写し。フローへは戻らない)">ブロックで開く</button>
+    <button class="btn" id="btnSn">.sn を保存</button>
+    <button class="btn" id="btnJson">フローを保存</button>
+    <button class="btn" id="btnLoad">フローを開く</button>
+    <select id="exSel" class="btn" aria-label="見本を選ぶ"></select>
+    <button class="btn" id="btnEx">見本に戻す</button>
+    <a class="btn" href="/scratch" title="ブロックのエディタへ" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">ブロック型へ</a>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<main>
+  <aside class="col" id="pal" aria-label="ノードの棚"></aside>
+  <section class="col" id="cv" aria-label="フロー"><div id="cvin"><svg id="wires"></svg><div id="nodes"></div></div></section>
+  <aside class="col" id="side">
+    <div class="tabs"><button class="btn" id="tabSet" aria-pressed="true">設定</button><button class="btn" id="tabCode" aria-pressed="false">できた Sign</button></div>
+    <div id="paneSet" class="form"></div>
+    <div id="paneCode" hidden><pre id="code"></pre></div>
+    <img id="stage" alt="プレビュー" hidden>
+    <div class="status" id="status"></div>
+    <div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:3px">ゲーム機で動かす</div>
+      <div class="cmdline" id="cmdline"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- ブロックの生成器(GEN)。sign_editor.py が /flow で配るとき、sign_scratch.html の同じ名前の script の中身をここへ入れる -->
+<script id="gen"></script>
+
+<script id="flow">
+/* ---------- フロー → ブロックの作品(sign_scratch.html の作品と同じ形)。画面に頼らない(node でも動く) ----------
+   線 = 流れ。ノードの出口ごとにリストを 1 つ持ち、そこに流れ(数の並び)を入れる。
+   ノード = 引数の無い手続き(関数のブロック)。前のノードの出口のリストを読み、自分の出口のリストに書き、空でなければ次のノードを呼ぶ。
+   入口のノードは帽子(はじめに・n ミリ秒ごと・トピックに数が届いたとき・毎こま)。段はリストの流れのブロック(写像・絞り込み・畳み込み)。 */
+const FLOW = (() => {
+  "use strict";
+  const TYPES = {
+    start:   {cat: "in",  label: "はじめに",         outs: 1, props: {k: 1}},
+    timer:   {cat: "in",  label: "タイマー",         outs: 1, props: {ms: 1000, k: 1}},
+    sensor:  {cat: "in",  label: "温湿度センサー",   outs: 1, props: {ms: 1000, kind: "t"}},
+    button:  {cat: "in",  label: "ボタン",           outs: 1, props: {pin: 27}},
+    mqttin:  {cat: "net", label: "MQTT 受信",        outs: 1, props: {tp: "sign/in"}},
+    range:   {cat: "in",  label: "範囲",             outs: 1, props: {a: 1, b: 10}},
+    map:     {cat: "op",  label: "写像",     ins: 1, outs: 1, props: {o: "*", k: 2}},
+    filter:  {cat: "op",  label: "絞り込み", ins: 1, outs: 1, props: {o: ">=", k: 28}},
+    fold:    {cat: "op",  label: "畳み込み", ins: 1, outs: 1, props: {f: "sum"}},
+    avg:     {cat: "op",  label: "平均",     ins: 1, outs: 1, props: {}},
+    window:  {cat: "op",  label: "窓",       ins: 1, outs: 1, props: {n: 5}},
+    switch:  {cat: "op",  label: "振り分け", ins: 1, outs: 2, props: {o: ">=", k: 28}},
+    rbe:     {cat: "op",  label: "変わったときだけ", ins: 1, outs: 1, props: {}},
+    hyst:    {cat: "op",  label: "ヒステリシス", ins: 1, outs: 1, props: {hi: 28, lo: 26}},
+    led:     {cat: "out", label: "LED",      ins: 1, props: {pin: 17}},
+    pwm:     {cat: "out", label: "明るさ",   ins: 1, props: {pin: 18}},
+    mqttout: {cat: "net", label: "MQTT 送信", ins: 1, props: {tp: "sign/out"}},
+    screen:  {cat: "out", label: "画面",     ins: 1, props: {text: "VAL"}},
+    sound:   {cat: "out", label: "音",       ins: 1, props: {ms: 200}},
+  };
+  const MOPS = [["+", "+"], ["-", "−"], ["*", "×"], ["/", "÷"], ["%", "あまり"]];
+  const COPS = [["<", "<"], ["<=", "≦"], ["=", "="], ["!=", "≠"], [">=", "≧"], [">", ">"]];
+  const FOLDS = [["sum", "合計"], ["max", "最大"], ["min", "最小"], ["avg", "平均"]];
+  const NEG = {"<": ">=", "<=": ">", "=": "!=", "!=": "=", ">=": "<", ">": "<="};
+  const lab = (opts, v) => (opts.find(o => o[0] === String(v)) || opts[0])[1];
+  const int = (v, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? n : d; };
+  const P = n => Object.assign({}, (TYPES[n.type] || {}).props, n.props || {});
+  function summary(n) {                                               // ノードの箱に出す、設定の短い言い方
+    const p = P(n);
+    switch (n.type) {
+      case "start": return `${int(p.k, 1)} を 1 回`;
+      case "timer": return `${int(p.ms, 1000)} ms ごとに ${int(p.k, 1)}`;
+      case "sensor": return `${int(p.ms, 1000)} ms ごとに${p.kind === "h" ? "湿度" : "温度"}`;
+      case "button": return `ピン ${int(p.pin, 27)}(押す 1・離す 0)`;
+      case "mqttin": case "mqttout": return String(p.tp || "");
+      case "range": return `${int(p.a, 1)} 〜 ${int(p.b, 10)}`;
+      case "map": return `各要素に ${lab(MOPS, p.o)} ${int(p.k, 0)}`;
+      case "filter": return `${lab(COPS, p.o)} ${int(p.k, 0)} だけ`;
+      case "fold": return lab(FOLDS, p.f);
+      case "avg": return "流れの平均";
+      case "window": return `直近 ${int(p.n, 5)} 個`;
+      case "switch": return `${lab(COPS, p.o)} ${int(p.k, 0)} か`;
+      case "rbe": return "前と同じなら止める";
+      case "hyst": return `${int(p.hi, 28)} 以上で 1、${int(p.lo, 26)} 以下で 0`;
+      case "led": return `ピン ${int(p.pin, 17)}(0 でなければ ON)`;
+      case "pwm": return `ピン ${int(p.pin, 18)}(%)`;
+      case "screen": return `「${p.text || ""}」と数`;
+      case "sound": return `高さ(Hz)を ${int(p.ms, 200)} ms`;
+      default: return "";
+    }
+  }
+  // 閉路を作るか(from から to へつなぐと、to から from へ戻れるか)
+  function makesCycle(flow, from, to) {
+    if (from === to) return true;
+    const seen = new Set(), st = [to];
+    while (st.length) { const x = st.pop(); if (x === from) return true; if (seen.has(x)) continue; seen.add(x);
+      for (const w of flow.wires || []) if (w.from === x) st.push(w.to); }
+    return false;
+  }
+
+  const N = v => ({t: "n", v: String(v)}), C = v => ({t: "c", v}), V = v => ({t: "v", v});
+  const LEN = l => ({t: "llen", l}), ITEM = (l, k) => ({t: "litem", l, k});
+  const CMP = (o, a, b) => ({t: "cmp", o, a, b}), OP = (o, a, b) => ({t: "op", o, a, b});
+  const IF = (c, then, els) => ({t: "if", c, then, else: els || []});
+  const SET = (v, e) => ({t: "set", v, e}), CLR = l => ({t: "lclear", l}), ADD = (e, l) => ({t: "ladd", e, l});
+  const IV = "i", ITEMI = l => ITEM(l, OP("+", V(IV), N(1)));        // くり返しの中の i 番目(1 から数える)の要素
+  const EACH = (l, body) => ({t: "for", v: IV, n: LEN(l), body});
+
+  function toProject(flow) {
+    const nodes = (flow.nodes || []).filter(n => TYPES[n.type]), wires = flow.wires || [];
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    const name = n => TYPES[n.type].label.replace(/\s/g, "") + n.id;   // 関数とリストの名前(例: 平均3)
+    const outL = (n, p) => TYPES[n.type].outs > 1 ? name(n) + (p ? "の合わない" : "の合う") : name(n);
+    const inOf = n => { const w = wires.find(w => w.to === n.id && byId.has(w.from)); return w ? outL(byId.get(w.from), w.port || 0) : null; };
+    const succ = (n, p) => wires.filter(w => w.from === n.id && (w.port || 0) === p).map(w => byId.get(w.to)).filter(m => m && TYPES[m.type].ins);
+    const vars = [IV], lists = [], funcs = [], defs = [], warn = [];
+    const avar = v => { if (!vars.includes(v)) vars.push(v); return v; };
+    for (const n of nodes) for (let p = 0; p < (TYPES[n.type].outs || 0); p++) lists.push(outL(n, p));
+    const calls = (n, p) => { const ss = succ(n, p); return ss.length ? [IF(CMP(">", LEN(outL(n, p)), N(0)), ss.map(m => ({t: "call", f: name(m)})))] : []; };
+    const emit = (n, val) => [CLR(outL(n, 0)), ADD(val, outL(n, 0)), ...calls(n, 0)];   // 長さ 1 の流れを出して、次へ
+    const init = [], tick = [], hats = [], screens = [];
+    for (const n of nodes.filter(n => TYPES[n.type].ins)) {                // 処理と出口のノード: 手続き
+      const I = inOf(n), p = P(n), O = TYPES[n.type].outs ? outL(n, 0) : null;
+      if (!I) { warn.push(`${name(n)} は入口がつながっていません`); continue; }
+      const last = ITEM(I, LEN(I));
+      let body;
+      switch (n.type) {
+        case "map": body = [{t: "smap", l: I, o: p.o, k: N(int(p.k, 0)), l2: O}, ...calls(n, 0)]; break;
+        case "filter": body = [{t: "sfilt", l: I, o: p.o, k: N(int(p.k, 0)), l2: O}, ...calls(n, 0)]; break;
+        case "fold": case "avg": body = [CLR(O), ADD({t: "sfold", l: I, f: n.type === "avg" ? "avg" : p.f}, O), ...calls(n, 0)]; break;
+        case "window": body = [EACH(I, [ADD(ITEMI(I), O), IF(CMP(">", LEN(O), N(Math.max(1, int(p.n, 5)))), [{t: "ldel", l: O, k: N(1)}])]), ...calls(n, 0)]; break;
+        case "switch": body = [{t: "sfilt", l: I, o: p.o, k: N(int(p.k, 0)), l2: outL(n, 0)}, {t: "sfilt", l: I, o: NEG[p.o] || "<", k: N(int(p.k, 0)), l2: outL(n, 1)}, ...calls(n, 0), ...calls(n, 1)]; break;
+        case "rbe": { const has = avar(name(n) + "の済み"), pre = avar(name(n) + "の前");
+          body = [CLR(O), EACH(I, [IF({t: "or", a: CMP("=", V(has), N(0)), b: CMP("!=", ITEMI(I), V(pre))}, [ADD(ITEMI(I), O), SET(pre, ITEMI(I)), SET(has, N(1))])]), ...calls(n, 0)]; break; }
+        case "hyst": { const st = avar(name(n) + "の状態");
+          body = [CLR(O), EACH(I, [IF(CMP(">=", ITEMI(I), N(int(p.hi, 28))), [SET(st, N(1))]), IF(CMP("<=", ITEMI(I), N(int(p.lo, 26))), [SET(st, N(0))]), ADD(V(st), O)]), ...calls(n, 0)]; break; }
+        case "led": body = [IF(CMP("!=", last, N(0)), [{t: "gpout", p: N(int(p.pin, 17)), v: "1"}], [{t: "gpout", p: N(int(p.pin, 17)), v: "0"}])]; break;
+        case "pwm": body = [{t: "gppwm", p: N(int(p.pin, 18)), e: last}]; break;
+        case "mqttout": body = [EACH(I, [{t: "netpub", tp: String(p.tp || "sign/out"), e: ITEMI(I)}])]; break;
+        case "screen": { const dv = avar(name(n) + "の値"); screens.push({n, dv, text: String(p.text || "")}); body = [SET(dv, last)]; break; }
+        case "sound": body = [{t: "tone", f: last, ms: N(Math.max(1, int(p.ms, 200)))}]; break;
+        default: body = [];
+      }
+      funcs.push({name: name(n), params: [], val: false});
+      defs.push({f: name(n), body});
+    }
+    // 入口のノード
+    const hasNet = nodes.some(n => n.type === "mqttin" || n.type === "mqttout");
+    if (hasNet) init.push({t: "netcon", host: String((flow.mqtt && flow.mqtt.host) || "127.0.0.1"), port: N(int(flow.mqtt && flow.mqtt.port, 1883))});
+    for (const n of nodes.filter(n => !TYPES[n.type].ins)) {
+      const p = P(n), O = outL(n, 0);
+      switch (n.type) {
+        case "start": init.push(...emit(n, N(int(p.k, 1)))); break;
+        case "range": { const a = int(p.a, 1), b = Math.max(int(p.a, 1), Math.min(int(p.b, 10), int(p.a, 1) + 500));
+          init.push(CLR(O), {t: "for", v: IV, n: N(b - a + 1), body: [ADD(OP("+", V(IV), N(a)), O)]}, ...calls(n, 0)); break; }
+        case "timer": hats.push({hat: "every", ms: N(Math.max(1, int(p.ms, 1000))), body: emit(n, N(int(p.k, 1)))}); break;
+        case "sensor": hats.push({hat: "every", ms: N(Math.max(1, int(p.ms, 1000))), body: [{t: "ahtm"}, ...emit(n, {t: p.kind === "h" ? "ahth" : "ahtt"})]}); break;
+        case "mqttin": hats.push({hat: "onnet", tp: String(p.tp || "sign/in"), body: emit(n, {t: "netv"})}); break;
+        case "button": { const now = avar(name(n) + "の今"), pre = avar(name(n) + "の前");
+          tick.push(SET(now, {t: "ifv", c: {t: "gpbtn", p: N(int(p.pin, 27))}, a: N(1), b: N(0)}), IF(CMP("!=", V(now), V(pre)), [SET(pre, V(now)), ...emit(n, V(now))])); break; }
+      }
+    }
+    if (screens.length) {                                                // 画面のノード: 毎こま、ラベルと最後に届いた数を描く
+      tick.push({t: "clear", c: C("#101830")});
+      screens.forEach((s, j) => { const y = 4 + 14 * j;
+        tick.push({t: "text", txt: s.text.replace(/[^\x20-\x7e]/g, "").slice(0, 8), x: N(2), y: N(y), k: N(1), c: C("#ffffff")}, {t: "num", e: V(s.dv), x: N(56), y: N(y), c: C("#ffcc00")}); });
+    }
+    // はじめに: 変数とリストを 0・空にしてから(初期化を書くのが手本)
+    const reset = [...vars.map(v => SET(v, N(0))), ...lists.map(l => CLR(l))];
+    // 並べる位置(ブロックのエディタで重ならないよう、ブロックの数で高さを見積もる)
+    const height = body => 60 + 38 * JSON.stringify(body).split('"t":').length / 1.6;
+    const scripts = []; let id = 1;
+    const col = (x, items) => { let y = 20; for (const it of items) { scripts.push(Object.assign({id: id++, x, y}, it)); y += Math.min(900, height(it.body)) + 30; } };
+    col(20, [{hat: "init", body: [...reset, ...init]}, {hat: "tick", body: tick}]);
+    col(560, hats);
+    col(1000, defs.map(d => ({hat: "def", f: d.f, body: d.body})));
+    if (lists.length > 16) warn.push(`出口が 16 を越えました(${lists.length})。ブロックのリストは 16 個までです`);
+    if (funcs.length > 16) warn.push(`処理・出口のノードが 16 を越えました(${funcs.length})。関数は 16 個までです`);
+    return {project: {vars, lists, funcs, scripts, sprites: [], msgs: [], next: id, restart: flow.restart || ""}, warn};
+  }
+  return {TYPES, MOPS, COPS, FOLDS, summary, makesCycle, toProject};
+})();
+if (typeof module !== "undefined") module.exports = FLOW;
+</script>
+
+<script>
+(() => {
+"use strict";
+if (typeof document === "undefined") return;
+const $ = s => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const SCREEN = "96x96";
+const T = FLOW.TYPES;
+const hasGen = typeof GEN !== "undefined";
+let F = null, sel = null;                                             // フローと、選んでいる物({node: id} か {wire: 番号})
+
+/* ---------- 見本 ---------- */
+const nd = (id, type, x, y, props) => ({id, type, x, y, props: props || {}});
+const EXAMPLES = [
+  ["temp", "温度で LED(窓・平均・ヒステリシス)", () => ({nodes: [nd(1, "sensor", 20, 60, {ms: 1000, kind: "t"}), nd(2, "window", 200, 60, {n: 5}), nd(3, "avg", 360, 60),
+    nd(4, "hyst", 520, 40, {hi: 28, lo: 26}), nd(5, "led", 720, 40, {pin: 17}), nd(6, "screen", 520, 170, {text: "TEMP"}), nd(7, "screen", 360, 220, {text: "NOW"})],
+    wires: [{from: 1, port: 0, to: 2}, {from: 2, port: 0, to: 3}, {from: 3, port: 0, to: 4}, {from: 4, port: 0, to: 5}, {from: 3, port: 0, to: 6}, {from: 1, port: 0, to: 7}], next: 8})],
+  ["range", "範囲を写して絞って足す", () => ({nodes: [nd(1, "range", 20, 60, {a: 1, b: 10}), nd(2, "map", 190, 60, {o: "*", k: 2}), nd(3, "filter", 370, 60, {o: ">=", k: 10}),
+    nd(4, "fold", 550, 60, {f: "sum"}), nd(5, "screen", 720, 60, {text: "SUM"}), nd(6, "fold", 550, 170, {f: "max"}), nd(7, "screen", 720, 170, {text: "MAX"})],
+    wires: [{from: 1, port: 0, to: 2}, {from: 2, port: 0, to: 3}, {from: 3, port: 0, to: 4}, {from: 4, port: 0, to: 5}, {from: 2, port: 0, to: 6}, {from: 6, port: 0, to: 7}], next: 8})],
+  ["net", "ボタンを MQTT で送り合う", () => ({nodes: [nd(1, "button", 20, 60, {pin: 27}), nd(2, "mqttout", 240, 60, {tp: "sign/button"}), nd(3, "mqttin", 20, 200, {tp: "sign/button"}),
+    nd(4, "switch", 240, 200, {o: "=", k: 1}), nd(5, "led", 460, 170, {pin: 17}), nd(6, "map", 460, 260, {o: "*", k: 0}), nd(7, "led", 660, 260, {pin: 17}), nd(8, "screen", 240, 330, {text: "RECV"})],
+    wires: [{from: 1, port: 0, to: 2}, {from: 3, port: 0, to: 4}, {from: 4, port: 0, to: 5}, {from: 4, port: 1, to: 6}, {from: 6, port: 0, to: 7}, {from: 3, port: 0, to: 8}],
+    mqtt: {host: "127.0.0.1", port: 1883}, next: 9})],
+];
+const normalize = f => { f.nodes = Array.isArray(f.nodes) ? f.nodes : []; f.wires = Array.isArray(f.wires) ? f.wires : []; f.mqtt = f.mqtt || {host: "127.0.0.1", port: 1883};
+  f.next = Math.max(f.next || 1, ...f.nodes.map(n => n.id + 1), 1); f.restart = f.restart || Date.now().toString(36); return f; };
+
+/* ---------- 棚 ---------- */
+const pal = $("#pal");
+const SECS = [["入口", ["start", "timer", "sensor", "button", "mqttin", "range"]], ["処理(流れの段)", ["map", "filter", "fold", "avg", "window", "switch", "rbe", "hyst"]], ["出口", ["led", "pwm", "mqttout", "screen", "sound"]]];
+for (const [h, ks] of SECS) {
+  pal.appendChild(el("h3", "", h));
+  for (const k of ks) { const it = el("div", "pitem " + T[k].cat, T[k].label); it.dataset.type = k; it.title = "キャンバスへ引っぱって置く(クリックでも置ける)"; pal.appendChild(it); }
+}
+
+/* ---------- 描く ---------- */
+const nodesEl = $("#nodes"), wiresEl = $("#wires"), cv = $("#cv");
+const PORTY = (n, p) => T[n.type].outs > 1 ? 18 + 20 * p : 22;
+function render() {
+  nodesEl.textContent = "";
+  for (const n of F.nodes) {
+    const b = el("div", "node " + T[n.type].cat + (sel && sel.node === n.id ? " sel" : "")); b.dataset.id = n.id;
+    b.style.left = n.x + "px"; b.style.top = n.y + "px";
+    b.append(el("div", "hd", `${T[n.type].label} ${n.id}`), el("div", "sm", FLOW.summary(n)));
+    if (T[n.type].outs > 1) b.style.minHeight = "62px";
+    if (T[n.type].ins) { const p = el("div", "port pin"); p.style.top = "22px"; p.dataset.id = n.id; b.appendChild(p); }
+    for (let k = 0; k < (T[n.type].outs || 0); k++) {
+      const p = el("div", "port pout"); p.style.top = PORTY(n, k) + "px"; p.dataset.id = n.id; p.dataset.port = k;
+      if (T[n.type].outs > 1) p.appendChild(el("span", "pl", k ? "合わない" : "合う"));
+      b.appendChild(p);
+    }
+    nodesEl.appendChild(b);
+  }
+  drawWires();
+}
+function portXY(id, kind, port) {                                       // 出口・入口の丸の中心(キャンバスの中の座標)
+  const b = nodesEl.querySelector(`.node[data-id="${id}"]`); if (!b) return null;
+  const n = F.nodes.find(x => x.id === id);
+  return kind === "out" ? {x: n.x + b.offsetWidth, y: n.y + PORTY(n, port) + 7} : {x: n.x, y: n.y + 29};
+}
+const curve = (a, b) => { const dx = Math.max(40, Math.abs(b.x - a.x) / 2); return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`; };
+function drawWires(temp) {
+  wiresEl.textContent = "";
+  F.wires.forEach((w, i) => {
+    const a = portXY(w.from, "out", w.port || 0), b = portXY(w.to, "in"); if (!a || !b) return;
+    const d = curve(a, b);
+    const vis = document.createElementNS("http://www.w3.org/2000/svg", "path"); vis.setAttribute("d", d); if (sel && sel.wire === i) vis.setAttribute("class", "sel");
+    const hit = document.createElementNS("http://www.w3.org/2000/svg", "path"); hit.setAttribute("d", d); hit.setAttribute("class", "hit"); hit.dataset.wire = i;
+    wiresEl.append(vis, hit);
+  });
+  if (temp) { const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", curve(temp.a, temp.b)); p.setAttribute("stroke-dasharray", "5 4"); wiresEl.appendChild(p); }
+}
+
+/* ---------- 設定の欄 ---------- */
+const paneSet = $("#paneSet");
+function field(label, input) { const l = el("label"); l.append(el("span", "", label), input); paneSet.appendChild(l); return input; }
+function numIn(obj, key, def, onChange) { const i = el("input"); i.type = "number"; i.value = obj[key] ?? def; i.addEventListener("change", () => { obj[key] = Math.trunc(Number(i.value)) || 0; onChange(); }); return i; }
+function txtIn(obj, key, def, onChange) { const i = el("input"); i.type = "text"; i.value = obj[key] ?? def; i.maxLength = 60; i.addEventListener("change", () => { obj[key] = i.value.trim(); onChange(); }); return i; }
+function selIn(obj, key, opts, def, onChange) { const s = el("select"); for (const [v, l] of opts) { const o = el("option", "", l); o.value = v; s.appendChild(o); } s.value = String(obj[key] ?? def); s.addEventListener("change", () => { obj[key] = s.value; onChange(); }); return s; }
+function renderSet() {
+  paneSet.textContent = "";
+  const after = () => { changed(true); };
+  if (sel && sel.node != null) {
+    const n = F.nodes.find(x => x.id === sel.node); if (!n) { sel = null; return renderSet(); }
+    const p = n.props = Object.assign({}, T[n.type].props, n.props || {});
+    paneSet.appendChild(el("div", "", `ノード「${T[n.type].label} ${n.id}」`)).style.fontWeight = "650";
+    for (const k of Object.keys(T[n.type].props)) {
+      if (k === "o") field(n.type === "map" ? "演算" : "比べ方", selIn(p, k, n.type === "map" ? FLOW.MOPS : FLOW.COPS, p[k], after));
+      else if (k === "f") field("畳み方", selIn(p, k, FLOW.FOLDS, p[k], after));
+      else if (k === "kind") field("測る物", selIn(p, k, [["t", "温度(℃)"], ["h", "湿度(%)"]], p[k], after));
+      else if (k === "tp") field("トピック", txtIn(p, k, p[k], after));
+      else if (k === "text") field("ラベル(半角 8 字)", txtIn(p, k, p[k], after));
+      else field({k: "数", ms: "ミリ秒", pin: "ピン(BCM)", a: "はじめ", b: "おわり", n: "個数", hi: "上のしきい値", lo: "下のしきい値"}[k] || k, numIn(p, k, p[k], after));
+    }
+    const del = el("button", "btn bad", "このノードを消す"); del.addEventListener("click", () => removeNode(n.id)); paneSet.appendChild(del);
+  } else if (sel && sel.wire != null) {
+    paneSet.appendChild(el("div", "", "線を選んでいます"));
+    const del = el("button", "btn bad", "この線を消す"); del.addEventListener("click", () => { F.wires.splice(sel.wire, 1); sel = null; changed(true); }); paneSet.appendChild(del);
+  } else {
+    paneSet.appendChild(el("div", "note", "棚からノードを引っぱって置き、右の丸(出口)から左の丸(入口)へ線を引きます。線には数の並び(流れ)が流れます。ノードを選ぶと、ここで設定を変えられます。"));
+    field("MQTT のブローカー", txtIn(F.mqtt, "host", "127.0.0.1", after));
+    field("MQTT のポート", numIn(F.mqtt, "port", 1883, after));
+  }
+}
+function removeNode(id) { F.nodes = F.nodes.filter(n => n.id !== id); F.wires = F.wires.filter(w => w.from !== id && w.to !== id); sel = null; changed(true); }
+
+/* ---------- 操作 ---------- */
+let drag = null;
+function cvXY(e) { const r = $("#cvin").getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+function addNode(type, x, y) { const n = {id: F.next++, type, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)), props: clone(T[type].props)}; F.nodes.push(n); sel = {node: n.id}; return n; }
+pal.addEventListener("pointerdown", e => {
+  const it = e.target.closest(".pitem"); if (!it) return;
+  e.preventDefault();
+  drag = {kind: "pal", type: it.dataset.type, sx: e.clientX, sy: e.clientY};
+  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp, {once: true});
+});
+nodesEl.addEventListener("pointerdown", e => {
+  const port = e.target.closest(".port"), b = e.target.closest(".node"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = Number(b.dataset.id);
+  if (port && port.classList.contains("pout")) { drag = {kind: "wire", from: id, port: Number(port.dataset.port)}; }
+  else { const n = F.nodes.find(x => x.id === id), p = cvXY(e); drag = {kind: "node", id, dx: p.x - n.x, dy: p.y - n.y, moved: false}; sel = {node: id}; renderSet(); render(); }
+  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp, {once: true});
+});
+wiresEl.addEventListener("pointerdown", e => { const h = e.target.closest("path.hit"); if (!h) return; e.stopPropagation(); sel = {wire: Number(h.dataset.wire)}; renderSet(); drawWires(); });
+cv.addEventListener("pointerdown", e => { if (e.target === cv || e.target.id === "cvin" || e.target === wiresEl) { sel = null; renderSet(); render(); } });
+function onMove(e) {
+  if (!drag) return;
+  if (drag.kind === "node") { const n = F.nodes.find(x => x.id === drag.id), p = cvXY(e); n.x = Math.max(0, Math.round(p.x - drag.dx)); n.y = Math.max(0, Math.round(p.y - drag.dy)); drag.moved = true;
+    const b = nodesEl.querySelector(`.node[data-id="${n.id}"]`); b.style.left = n.x + "px"; b.style.top = n.y + "px"; drawWires(); }
+  else if (drag.kind === "wire") drawWires({a: portXY(drag.from, "out", drag.port), b: cvXY(e)});
+}
+function onUp(e) {
+  window.removeEventListener("pointermove", onMove);
+  const d = drag; drag = null; if (!d) return;
+  if (d.kind === "pal") {
+    const r = cv.getBoundingClientRect(), inside = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+    const moved = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
+    if (inside && moved) { const p = cvXY(e); addNode(d.type, p.x - 60, p.y - 16); }
+    else if (!moved) { const y = F.nodes.reduce((m, n) => Math.max(m, n.y), 0); addNode(d.type, 30, F.nodes.length ? y + 90 : 40); }   // クリック: 下の空いた所へ
+    changed(true); return;
+  }
+  if (d.kind === "node") { if (d.moved) changed(false); return; }
+  if (d.kind === "wire") {
+    const t = document.elementFromPoint(e.clientX, e.clientY), pin = t && t.closest(".port.pin");
+    drawWires();
+    if (!pin) return;
+    const to = Number(pin.dataset.id);
+    if (F.wires.some(w => w.to === to)) { setStatus("この入口には、もう線がつながっています(入口に入る線は 1 本だけ)", "bad"); return; }
+    if (FLOW.makesCycle(F, d.from, to)) { setStatus("線が輪になるので、つなげません", "bad"); return; }
+    F.wires.push({from: d.from, port: d.port, to}); sel = null; changed(true);
+  }
+}
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input,select,textarea")) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); if (sel.node != null) removeNode(sel.node); else { F.wires.splice(sel.wire, 1); sel = null; changed(true); } }
+});
+
+/* ---------- 生成・保存 ---------- */
+let lastCode = "", lastProject = null, server = false, genTimer = null, saveTimer = null;
+function setStatus(msg, cls) { const s = $("#status"); s.textContent = msg; s.className = "status " + (cls || ""); }
+function changed(rerender) { if (rerender) { render(); renderSet(); } try { localStorage.setItem("sign_flow_project", JSON.stringify(F)); } catch (e) {} clearTimeout(genTimer); genTimer = setTimeout(regen, 60); }
+function regen() {
+  if (!hasGen) { $("#code").textContent = "(ブロックの生成器がありません。sign_editor.py を起動して /flow を開いてください)"; return; }
+  const r = FLOW.toProject(F); lastProject = r.project;
+  try { lastCode = GEN.generate(lastProject); } catch (e) { $("#code").textContent = "生成に失敗: " + e.message; return; }
+  $("#code").textContent = lastCode.split("\n").filter(l => !/^`/.test(l)).join("\n").replace(/^\s+/, "");
+  if (r.warn.length) setStatus(r.warn.join(" / "), "bad");
+  $("#cmdline").textContent = `python3 sign_console.py sign_projects/blocks_game.sn --display=window:5:${SCREEN}${GEN.consoleFlags(lastProject).map(f => " " + f).join("")}`;
+  if (server && $("#auto").checked) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToConsole, 250); }
+}
+async function api(path, body) { const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); return r.json(); }
+async function saveToConsole() {
+  try { const r = await api("/api/game", {code: lastCode}); if (r.error) setStatus(r.error, "bad"); else setStatus("ゲーム機へ反映しました: " + r.path, "ok"); }
+  catch (e) { setStatus("保存できませんでした: " + e.message, "bad"); }
+}
+$("#auto").addEventListener("change", () => { if ($("#auto").checked) saveToConsole(); });
+$("#btnPrev").addEventListener("click", async () => {
+  if (!server) return; setStatus("動かしています…");
+  try { const r = await api("/api/preview", {code: lastCode, frames: 30});
+    if (r.error) { setStatus(r.error, "bad"); $("#stage").hidden = true; return; }
+    $("#stage").src = "data:image/png;base64," + r.png; $("#stage").hidden = false; setStatus(r.log || "30 こま動かした画面です", r.log ? "bad" : "ok");
+  } catch (e) { setStatus("プレビューできませんでした: " + e.message, "bad"); }
+});
+$("#btnBlocks").addEventListener("click", () => {
+  if (!lastProject) return;
+  const p = clone(lastProject); p.restart = Date.now().toString(36); p.tidy = true;   // ブロックのエディタが開いたときに並べる
+  try { localStorage.setItem("sign_scratch_project", JSON.stringify(p)); } catch (e) { setStatus("ブロックのエディタへ渡せませんでした", "bad"); return; }
+  window.open("/scratch", "_blank");
+  setStatus("ブロックのエディタで開きました(読むための写し。ブロックで直しても、フローへは戻りません)", "ok");
+});
+function download(name, text, type) { const a = el("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+$("#btnSn").addEventListener("click", () => download("flow_game.sn", lastCode, "text/plain"));
+$("#btnJson").addEventListener("click", () => download("flow.json", JSON.stringify(F, null, 1), "application/json"));
+$("#btnLoad").addEventListener("click", () => $("#file").click());
+$("#file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.nodes)) throw new Error("フローの形ではありません"); F = normalize(p); sel = null; changed(true); setStatus("開きました: " + f.name, "ok"); }
+  catch (er) { setStatus("開けませんでした: " + er.message, "bad"); }
+  e.target.value = "";
+});
+const exSel = $("#exSel");
+EXAMPLES.forEach(([id, nm]) => { const o = el("option", "", nm); o.value = id; exSel.appendChild(o); });
+const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; F = normalize(e[2]()); F.restart = Date.now().toString(36); sel = null; changed(true); setStatus(msg + "(" + e[1] + ")"); };
+$("#btnEx").addEventListener("click", () => loadExample("見本に戻しました"));
+exSel.addEventListener("change", () => loadExample("見本を開きました"));
+for (const [b, show] of [["#tabSet", "#paneSet"], ["#tabCode", "#paneCode"]]) $(b).addEventListener("click", () => {
+  for (const [b2, s2] of [["#tabSet", "#paneSet"], ["#tabCode", "#paneCode"]]) { $(b2).setAttribute("aria-pressed", String(b2 === b)); $(s2).hidden = s2 !== show; }
+});
+
+(async function init() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("sign_flow_project") || "null"); } catch (e) {}
+  F = normalize(saved && Array.isArray(saved.nodes) ? saved : EXAMPLES[0][2]());
+  changed(true);
+  try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }
+  $("#btnPrev").disabled = !server; $("#autolbl").hidden = !server; $("#btnBlocks").disabled = !server;
+})();
+})();
+</script>
+</body></html>

@@ -122,6 +122,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
     <select id="exSel" class="btn" aria-label="見本を選ぶ" title="見本を選ぶ(選ぶとその見本を開く)"></select>
     <button class="btn" id="btnTidy" title="重なったスクリプトを、列ごとに縦に並べ直す">並べる</button>
     <button class="btn" id="btnEx">見本に戻す</button>
+    <a class="btn" href="/flow" title="ノードを線でつなぐ、データフロー型のエディタ(サーバー版)" style="text-decoration:none;display:inline-flex;align-items:center">フロー型へ</a>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -978,7 +979,9 @@ ovl : a aw b bw ?
         "`ボタン: ピンを内蔵プルアップの入力にし(最初の 1 回だけ)、GND につながっていれば(0 なら)押されている。装置が無ければ押されていない`",
         "gpbtn : p ? seq2 (gpup p) (gprd ((@(GPIO + (0x4 * p))) | 1))",
         "gpup : p ?\n\t(@(GPU + (0x4 * p))) = 1 : 0\n\tseq3 ((((GPIO + 0x100) + (0x4 * p)) # 2) | 0) (((GPU + (0x4 * p)) # 1) | 0) 0",
-        "gprd : v ?\n\tv = 0 : 1\n\t0", "");
+        "gprd : v ?\n\tv = 0 : 1\n\t0",
+        "`はじめに、ボタンの設定の印を消す(ゲーム機を動かし直しても、ピンをもう一度プルアップの入力にする)`",
+        `gpclr : p ?\n\tp >= 64 : 0\n\tseq2 (((GPU + (${step("p", 4)})) # 0) | 0) (gpclr (p + 1))\n`, "");
       if (ahtOn) out.push("`温湿度センサー AHT25(I2C 装置 sign_bus.py、アドレス 56 = 0x38)。ゲーム機は --i2c を付けて動かす(パソコンでの練習は --i2c=aht25:23.5,61)`",
         "`  測ると AHT_T・AHT_H に 0.01 単位(2543 = 25.43 ℃)で入る。測れなかったときは前の値のまま。測るのに 0.1 秒ほどかかる(その間は止まる)`",
         "I2C : 4x9600000", "SLEEP : 4x9200004", "ABUF : 4x334000", "AHT_T : 0x1FFF78", "AHT_H : 0x1FFF80", "",
@@ -1080,7 +1083,7 @@ ovl : a aw b bw ?
         `lw : b k n [~ys] ?\n\tk >= n : 0\n\tseq2 (((b + (${step("(k + 1)", 8)})) # (ys ' (k))) | 0) (lw b (k + 1) n ys)\n`,
         "`段に式を使うとき、その値を先に 1 回だけ計算して置く所`", "SK : 0x1FFF88"] : [])].join("\n") + "\n\n";
     const initFn = () => {
-      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(netOn ? [safe("(ntclose 0)"), safe("(MQV # 0)")] : []), ...(ahtOn ? [safe("(AHT_T # 0)"), safe("(AHT_H # 0)"), safe("(ahtinit 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
+      const setup = [safe(`(SEED # 12345)`), safe(`(QUIT # 0)`), safe(`(MX # 0)`), safe(`(MY # 0)`), safe(`(MB # 0)`), ...(msgOn() ? [safe("(MQN # 0)")] : []), ...(netOn ? [safe("(ntclose 0)"), safe("(MQV # 0)")] : []), ...(ahtOn ? [safe("(AHT_T # 0)"), safe("(AHT_H # 0)"), safe("(ahtinit 0)")] : []), ...(gpioOn ? [safe("(gpclr 0)")] : []), ...(usedClone && sprites.length ? [...[0, 1, 2, 3].map(d => safe(`(CK${d} # 0)`)), ...sprites.map((_, i) => safe(`(clclr${i + 1} 0)`))] : []), ...spInit, ...(timerHats.length ? [safe("(TMV # 0)")] : []), ...tmInit, ...(penOn ? [...sprites.flatMap((_, i) => [safe(`(P${i + 1}D # 0)`), safe(`(P${i + 1}C # 0x2155D4)`), safe(`(P${i + 1}Z # 1)`)]), safe("(pclr 0)")] : []), ...(soundOn ? [safe("(s_vol # 100)")] : []), ...lists.map(l => safe(`(${LN(l)} # 0)`)), ...vars.map((_, i) => safe(`(${VP(i)} # 0)`))];
       return label("「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に") + "\n" + procDef("init : z ?", [...setup.map((c, k) => ({code: c, label: k === 0 ? "準備(ブロックではありません)" : (vars.length && k === setup.length - vars.length ? "変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)" : "")})), ...initParts]);
     };
     const tickFn = () => {
@@ -2159,7 +2162,7 @@ $("#btnTidy").addEventListener("click", () => { tidy(); schedule(); setStatus("�
   P = fresh ? exampleClean() : saved;
   normalizeProject(P);
   try { if (localStorage.getItem("sign_scratch_auto")) $("#auto").checked = true; } catch (e) {}
-  render(); if (fresh) tidy(); regen();
+  render(); if (fresh || P.tidy) { tidy(); delete P.tidy; schedule(); } regen();   // P.tidy: フローのエディタから渡された作品は、開いたときに並べる
   try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }
   $("#btnPrev").disabled = !server; $("#autolbl").hidden = !server;
   if (!server) { $("#cmdline").textContent = "(sign_editor.py を起動して開くと、ゲーム機へ自動で反映できます。いまは「.sn を保存」で書き出せます)"; }
