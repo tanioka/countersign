@@ -130,6 +130,8 @@ SECOPS = ("+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!=")      # 後�
 SECMORE = ("^", "<<", ">>", "&&", "||", ";;", "&", "|", ";", "==", "!==")      # 後の段が出せない節の演算子。数に当てるなら、いつも関数にする
 def is_sec(x): return x[0] == "sec" and x[1] in ("left", "right") and x[2] in SECOPS + SECMORE and x[3] is not None and not (len(x) > 4 and x[4])      # `[+ 1]`・`[10 -]`(写像の点なし `[+ 1,]` は除く)
 
+def is_map(x): return x[0] == "sec" and (x[1] == "mapf" or x[1] in ("left", "right") and x[3] is not None and len(x) > 4 and bool(x[4]))      # 写像の点なし `[+ 1,]`・`[f,]`
+
 def two_term(s, x):
     """節 s を x に当てた二項の式"""
     a, b = (x, s[3]) if s[1] == "right" else (s[3], x)
@@ -386,6 +388,7 @@ class Info:
                 if len(as_) > len(ps) and ps and ps[-1][0] != "destr" and all(k_ in ("s", "l") for k_ in ks) and sum(self.level(a, loc) < 2 for a in as_) > len(ps) + (self.rv[h[1]] == 2) or len(as_) == len(ps) and "l" in ks and all(self.level(a, loc) < 2 for a in as_):
                     return "l"                                   # 余りの出る呼び: 答えの後ろに積んだ器(答えが消えて余りが 1 つなら、その数そのものなので、余りは 2 つ要る)
                 return (self.rk[h[1]] or "s") if len(as_) == len(ps) and "l" not in ks else "?"
+            if is_map(h) and len(x[1]) > 1 and (h[2] == "|" or any(self.level(y, loc) < 2 for y in x[1][1:])): return "l"      # 写像の点なしの答え(1 つは当たる)
             if self.mayfn(h, loc): return "?"
             its = list(x[1])
             while len(its) > 1 and self.fnform(its[-1], loc) and any(self.level(y, loc) < 2 and not self.fnform(y, loc) for y in its[:-1]): its.pop()      # 値の後ろに余る関数は消える(`5 inc` は 5)
@@ -541,6 +544,8 @@ class Info:
                 if any(q[0] == "destr" and q[1] and self.kind(y, loc) == "l" for q, y in zip(ps, x[1][1:])): return 2      # 括りの名前が器になりうる: 本体の算術が `!_`(`gb : [x] ? x + 1` の `gb [1 2]`)
                 return max([self.rv[h[1]]] + [self.level(y, loc) for y in x[1][1:]])
             if h[0] == "input" and not self.plain_addr(h[1]): return 2      # 番地で呼ぶ `@f x`: 答えは分からない
+            if is_map(h) and len(x[1]) > 1:      # 写像の点なし: 選択写像は、成り立つ要素が無ければ空。計算の写像は、実引数が全部消えれば空
+                return 0 if h[2] == "|" else 2 if h[1] != "mapf" and h[2] in ("<", "<=", ">", ">=", "=", "!=") else min(self.level(y, loc) for y in x[1][1:])
             return min(self.level(y, loc) for y in x[1])
         return 2
 
@@ -1069,6 +1074,7 @@ class Solve:
         if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) >= 2:
             if not top: self.nested = True
             h = unb(y[1][0])
+            if not top and is_map(h) and self.info.kind(y, self.loc) == "l": return self.atom(y)      # 写像の点なしの答え: 書いた切り出しと同じ、見える器
             if self.info.mayfn(h, self.loc) and not (h[0] == "seq" or h[0] == "id" and (h[1] in self.info.fns or h[1] in self.info.vals) and h[1] not in self.loc or h[0] == "bin" and h[1] in ("|", ";", "&")): raise GiveUp
             if not top and unb(y[1][0])[0] == "input": self.head_input = True
             if not top and self.info.level(y, self.loc) == 2: self.maybe = True
@@ -1659,6 +1665,7 @@ class Solve:
 
 SEC_BOX = "数か器かの分からない、`!_` になりうる物に節 `[+ 1] …` を当てる形は、まだ出せません(`!_` なら節が残って `!_`。`… + 1` と書き直すと 1 になります)"
 SEC_MAP = "`!_` になりうる物だけに写像の点なし `[* 2,] …` を当てた答えを、並びの項や長さに使う形は、まだ出せません(全部 `!_` なら、写像が残って後ろの項を取ります)"
+SEC_GAP = "写した答えの要素が `!_` になりうる写像の点なし(`[/ v,]` の v が 0・`[f,]` の答えが `!_`)で、`!_` になりうる実引数や器を写した物を、値の口へ配る形は、まだ出せません(`!_` の要素は口に入らず、後ろの項が入ります)"
 SEC_FOLD = "口の開いたまま残りうる適用を、点なしの畳み `[+] …` の項に置く形は、まだ出せません(実引数が `!_` なら、関数が後ろの項を取ります)"
 
 def sections(nodes, chain=False):
@@ -1701,8 +1708,47 @@ def sections(nodes, chain=False):
         """写像の点なしが、実引数が全部消えて残りうる適用か(`1 ([* 2,] (f x)) 5` は後ろの 5 を取って [1, 10]。長さは `!_`)"""
         u = unb(a); h = unb(u[1][0]) if u[0] == "seq" and isinstance(u[1], list) and len(u[1]) >= 2 else ("",)
         if h[0] == "sec" and len(h) > 4 and h[4] and all(unb(y)[0] != "post" and info.level(y, loc) == 2 for y in u[1][1:]): stop(any(info.seen_void(y) for y in u[1][1:]), SEC_MAP)
+    def counted(a, loc):
+        """写像の点なしの答えの長さ `||[> 6,] (f x) 3||`。数に当てた選択写像は、成り立つ数を数える(実引数が全部 `!_` なら、写像が残って `!_`)。器 1 つを写す形は、後の段が受けた器の空かで分ける(gen_norm)"""
+        u = unb(a); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) >= 2 else ("",); as_ = u[1][1:] if h[0] == "sec" else []
+        if h[0] == "sec" and h[1] in ("left", "right") and len(h) > 4 and h[4] and h[3] is not None and unb(as_[0])[0] != "post":
+            if (h[2] in SECOPS[5:] or len(as_) == 1 and h[2] in SECOPS[:5]) and all(info.kind(y, loc) == "s" and r.dup(y) for y in as_) and info.kind(h[3], loc) == "s" and r.dup(h[3]):
+                n = None                                 # 計算の写像は、受けた実引数の数(`[/ 0,] x` の写した `!_` も要素)
+                for y in as_: z = ("norm", ("block", two_term(h, y) if h[2] in SECOPS[5:] else y)); n = z if n is None else ("bin", "+", n, z)
+                return ("block", n) if any(info.level(y, loc) == 0 for y in as_) else ("block", ("cases", [(y, n) for y in as_] + [(None, ("id", "__"))], "nofall"))
+            if len(as_) == 1 and info.kind(as_[0], loc) == "l":      # 空の器は写像が残る
+                if info.level(as_[0], loc) == 0: return None
+                if r.dup(as_[0]): return ("block", ("cases", [(as_[0], ("norm", a)), (None, ("id", "__"))], "nofall"))
+        bare(a, loc)
+    def spelled(a, loc):
+        """値の口へ配る写像の点なし `g ([> 2,] x 7)` を、要素を書いた並び `g ((x > 2) (7 > 2))` に直す(どちらも見える器。選択写像の長さは走らせる時に決まるので、後の段は口へ配れない)"""
+        u = unb(a); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) >= 2 else ("",); as_ = u[1][1:] if h[0] == "sec" else []
+        call = h[:2] == ("sec", "mapf")
+        if h[0] != "sec" or not call and (h[1] not in ("left", "right") or not (len(h) > 4 and h[4]) or h[2] not in SECOPS + ("&", "|") or h[3] is None or not r.dup(h[3])): return a
+        spr = [y for y in as_ if unb(y)[0] == "post"]
+        if spr:
+            es = [info.elems(unb(y)[2], loc) if unb(y)[1] == "~" else None for y in spr]
+            if None in es: return a
+            if len(as_) == 1 and h[2] in SECOPS[5:] and not call: return ("block", ("seq", [u[1][0], unb(as_[0])[2]]))      # `[> 6,] vs~` は `[> 6,] vs` と同じ(後の段が、答えの長さを走らせる時に確かめて配る)
+            if sum(len(e) for e in es) + len(as_) - len(spr) > 16: return a
+            as_ = [z for y in as_ for z in (info.elems(unb(y)[2], loc) if unb(y)[0] == "post" else [y])]
+        if any(info.kind(y, loc) != "s" or (call or h[2] in SECOPS[:5]) and info.level(y, loc) for y in as_ + ([h[3]] if not call and h[2] in "&|" else [])): return a      # 算術の写像は `!_` の実引数を除く(`!_ * 2` は 2)
+        if h[2] != "|" and all(info.level(y, loc) for y in as_): return a      # 実引数が全部 `!_` なら、当てられずに残った写像は関数で、`!_` ではない
+        def one(y):
+            if call: return ("seq", [unb(h[3]), y])
+            e = two_term(h, y)
+            return ("bin", "&", ("block", e), y) if h[1] == "left" and h[2] in SECOPS[5:] else e      # 選択写像 `[6 >,] x` が残すのは実引数(`6 > x` の値は左の 6)
+        if call and (not r.dup(h[3]) or any(info.kind(("block", one(y)), loc) != "s" for y in as_)): return a
+        return ("block", ("seq", [("block", one(y)) for y in as_])) if len(as_) > 1 else ("block", one(as_[0]))
     def row(x, loc):
         its = x[1]; k = 0; ss = []
+        h = unb(its[0])
+        if not chain and h[0] == "id" and h[1] in info.fns and h[1] not in loc and info.fns[h[1]][0] and all(q[0] == "name" and (len(q) < 3 or q[2] is None) for q in info.fns[h[1]][0]):
+            new = [its[0]] + [spelled(a, loc) for a in its[1:]]
+            for a in new[1:]:
+                u = unb(a); m = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 else ("",)
+                if is_map(m) and (m[1] == "mapf" and any(info.level(("seq", [unb(m[3]), y]), loc) == 2 for y in u[1][1:]) or m[2] in ("/", "%") and not (m[1] == "right" and (unb(m[3])[0] == "lit" and unb(m[3])[1] or unb(m[3])[0] == "neg"))): raise Refuse(SEC_GAP)
+            if any(p is not q for p, q in zip(new, its)): its = new; x = ("seq", its)
         while k < len(its):
             h = unb(its[k]); s = (h, loc) if is_sec(h) else (named[h[1]], {}) if h[0] == "id" and h[1] in named and h[1] not in loc else None
             if s is None or ss and not chain: break
@@ -1734,7 +1780,9 @@ def sections(nodes, chain=False):
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and x[1] is not None: loc = {**loc, **info.plocs(x[1], ())}
         x = tuple(walk(y, loc) if isinstance(y, (tuple, list)) else y for y in x)
-        if x[0] == "norm" and not chain: bare(x[1], loc)
+        if x[0] == "norm" and not chain:
+            y = counted(x[1], loc)
+            if y is not None: ch[0] = True; return y
         if x[0] != "seq" or len(x) != 2 or not isinstance(x[1], list) or len(x[1]) < 2: return x
         y = row(x, loc); ch[0] = ch[0] or y is not x; return y
     out = []
