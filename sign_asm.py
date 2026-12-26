@@ -8601,6 +8601,7 @@ class Program:
         if not self.fn_call(x): return False
         g = x[1][0][1]
         if g in seen or g not in self.bodies: return False          # 自分への呼びの答えは、ほかの枝が答える
+        if g.startswith("__spr_") and any(k_ in ("L", "S") and self.may_empty(a, seen + (g,)) for a, k_ in zip(x[1][1:], self.pkind.get(g, ()))): return True      # 器の要素を口へ配る包みは、受けた器が空なら本体を呼ばずに `!_`
         b = self.strip(self.bodies[g])
         return g.startswith("_secm_") or b[0] == "cases" and b[1] and b[1][-1][0] is not None or any(self.may_empty(v, seen + (g,)) for v in self.ret_nodes(b))
 
@@ -10239,6 +10240,12 @@ class Program:
                     raise AsmError("Int のリストの行と Float のリストの行が並ぶ積(揃わない、構造体)は、最上位の式でだけ出せます(関数の中では行の種類が呼ぶ側で決まらない)")
             if n[1] in self.orules and n[1] not in self.lists: return "R"
             if n[1] in self.lists and n[1] in self.__dict__.get("flists", ()): return "G"
+            if n[1] in self.dyn and not (n[1] in self.lists or n[1] in self.strs or n[1] in self.nests or n[1] in self.chars):      # 値が計算で決まる定義 `w : mk 2` は、右辺の種類(器なら、使う所へ右辺を書き込むまで名前のまま置かれる。inline_wide_dyn)
+                b_ = self.__dict__.setdefault("_dyn_busy", set())
+                if n[1] in b_: return "I"
+                b_.add(n[1])
+                try: return self.kind(self.dyn[n[1]], {})
+                finally: b_.discard(n[1])
             return "L" if n[1] in self.lists else "S" if n[1] in self.strs else "N" if n[1] in self.nests else "C" if n[1] in self.chars else "I"
         if k == "lit":
             if isinstance(n[1], Char) and len(n) == 2: return "C"
@@ -11838,14 +11845,18 @@ class Program:
                 except AsmError: continue
                 if kd in WIDE and not self.impure_rhs_(n[2]): wide[n[1]] = n[2]      # 使う所で作り直すので、読み直すと変わる右辺(メモリの読み・書き、副作用のある呼び)は書き込まない(値が計算で決まる定義の断りのまま)
         if not wide: return None
-        def sub(x, bound=()):
-            if isinstance(x, list): return [sub(y, bound) for y in x]
+        def uses_(x, nm): return isinstance(x, (tuple, list)) and (x == ("id", nm) or any(uses_(y, nm) for y in x))
+        for nm in wide:      # 構造体は欄の並びで運ぶので、並べて丸ごと使うと平らになる(`v : k ? nn` の `||v 1||`)
+            if nm in STRUCT_ROWS and any(uses_(n, nm) for n in self.nodes): raise AsmError("%s: 構造体を並べた値の定義を丸ごと使う形は、欄の値が計算で決まる時は、まだ出せません" % nm)
+        import sign_rows
+        def sub(x, bound=(), busy=()):
+            if isinstance(x, list): return [sub(y, bound, busy) for y in x]
             if not isinstance(x, tuple) or not x: return x
-            if x[0] == "id" and len(x) == 2: return ("block", wide[x[1]]) if x[1] in wide and x[1] not in bound else x
+            if x[0] == "id" and len(x) == 2: return (sign_rows.seen if sign_rows.NAMES.get(x[1]) == sign_rows.SHOWN else lambda y: ("block", y))(sub(wide[x[1]], (), busy + (x[1],))) if x[1] in wide and x[1] not in bound and x[1] not in busy else x      # 右辺の中の器の名前も(定義の節は外す)
             if x[0] == "lam":
                 nb = tuple(bound) + tuple(p[1] for p in x[1] if p[0] == "name")
-                return ("lam", [("name", p[1], sub(p[2], bound) if p[2] is not None else None) if p[0] == "name" else p for p in x[1]], sub(x[2], nb)) + tuple(x[3:])
-            return tuple(x[:1]) + tuple(sub(y, bound) for y in x[1:])
+                return ("lam", [("name", p[1], sub(p[2], bound, busy) if p[2] is not None else None) if p[0] == "name" else p for p in x[1]], sub(x[2], nb, busy)) + tuple(x[3:])
+            return tuple(sub(y, bound, busy) for y in x)      # 枝の組 (条件, 値) は、頭も節
         out = []; gone = set()
         for n in self.nodes:
             if n[0] == "dyn" and n[1] in wide: continue
@@ -12431,6 +12442,8 @@ class Program:
 
     def unseen_arg(self, e, depth=0):
         """R143: 中身の見えない並び = 実体の結果(関数・`@f` の呼び出し)と、それを右辺に持つ名前"""
+        import sign_rows
+        if sign_rows.is_seen(e): return False
         e = self.strip(e)
         if depth > 8 or not isinstance(e, tuple) or not e: return False
         if e[0] == "seq" and len(e[1]) >= 2:
@@ -14006,6 +14019,8 @@ def spread_rewrite(nodes, ns):
                         R143_SEEN.add(a[3])
                         import sys as _s
                         say_note("知らせ: unsized-container: 長さの見えない器(関数の答えか、それを右辺に持つ名前)を、決まった口2つ以上へ前から渡す適用は、後ろに書いた項ごと `!_` です(R143)。器は最後の括りの口 `[~xs]` で受けるか、`(~x)` で丸ごと渡します(%s)" % SPREAD_SITES[a[3]][0])
+                    h_ = unb_(x[1][0]); others_ = [unb_(y[1] if y[0] == "block" else y) for y in x[1][1:] if y is not a]
+                    if h_[0] == "id" and h_[1] in fparams and len(x[1]) - 1 >= len(fparams[h_[1]]) and all(y[0] in ("lit", "neg") or y[0] == "id" and y[1] != "__" and y[1] not in VALUE_RHS and all(y[1] != n_ for _, n_ in DESTR_REST) for y in others_): return ("block", ("id", "__"))      # 口が全部埋まっている呼び: 括って並びの項に置けば、そこで閉じる(`1 (add (hd m) 15) 9` は [1, 9])
                     return R143_UNIT
             for j, a in enumerate(x[1]):
                 if a == R143_UNIT or (isinstance(a, tuple) and a[0] == "block" and len(a) == 2 and a[1] == R143_UNIT):
@@ -14102,11 +14117,11 @@ def key_lower(nodes):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[2][0] == "lam" and d[2][1] is not None: fparams.setdefault(d[1], d[2][1]); fbodies.setdefault(d[1], d[2][2])
-    import sign_inline; sign_inline.SPEC_FROM.clear()
+    import sign_inline, sign_rows; sign_inline.SPEC_FROM.clear()
     SPREAD_POS.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); SPREAD_FOLD.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
-        if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = sign_interp.READ_HEAD.get(d[1], d[2])
+        if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = sign_interp.READ_HEAD.get(d[1], sign_rows.NAMES.get(d[1], d[2]))
     for f_, ps_ in fparams.items():
         for k_, sp_ in enumerate(ps_):
             if not isinstance(sp_, tuple): continue
@@ -15050,6 +15065,9 @@ def struct_rows(nodes, strict):
             if any(s is not None for s in ss) and all(one(y, sh, vp) for y in it) and not (top and it is x[1] and None not in ss): return ("block", ("prod", it))
         return x
     out = [("def", nd[1], rw(nd[2], frozenset(), frozenset(), True)) + tuple(nd[3:]) if nd[0] == "def" else rw(nd, frozenset(), frozenset()) for nd in nodes]
+    for nd in nodes:
+        r = unb(nd[2]) if nd[0] == "def" else ("",)
+        if r[0] == "seq" and len(r) == 2 and len(r[1]) > 1 and all(stof_(y) is not None for y in r[1]): STRUCT_ROWS.add(nd[1])
     return out if out != nodes else nodes
 
 def struct_flow(nodes, strict):
@@ -15919,6 +15937,7 @@ SPREAD_DONE = [False]  # 器の受け方(前から要素を取る口)の検査�
 SPREAD_POS = set()     # (関数, 口の番号): 器が来ると前から要素を取る口(裸の口・最後でない括りの口)
 WHOLE_ARGS = set()     # (関数, 口の番号, 実引数の字面): `(~x)` を外して丸ごと渡した実引数
 STRUCT_PARAMS = set()  # (関数, 口の番号): 構造体を受ける口(構造体は前から要素を取らない)
+STRUCT_ROWS = set()    # 構造体を空白で並べた値の定義 `nn : pt qt` の名前(struct_rows が見つける)
 ROOT_TEXT = [None]     # 根の最後の行を、決まった綴りで表示する時(深さの揃わない入れ子の字面)   # 根の最後の行が構造体の時、その欄の名前(印字用)
 
 def litfold(nodes):
@@ -19431,7 +19450,8 @@ def funcify_def(nodes, name):
             return pure(x[2], b2)
         return all(pure(y, bound) for y in kids(x) if isinstance(y, (tuple, list)))
     if not pure(defs[name], set()): return None
-    ref = ("block", ("seq", [("id", name), ("lit", 0)]))
+    import sign_rows
+    ref = ("block", ("seq", [("id", name), ("lit", 0)])) + (sign_rows.SEEN if sign_rows.NAMES.get(name) == sign_rows.SHOWN else ())      # 書いた並びの名前は、呼びに直しても長さの見える器(R143 の外)
     def sub(x, shadow=False):
         if isinstance(x, list): return [sub(y, shadow) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -20625,7 +20645,12 @@ def place_refuse(nodes):
         if x[:2] == ("post", "~"): return is_place(x[2])
         return False
     rest_of = {f: {sp[2] for sp in l[1] if sp[0] == "destr" and not sp[1] and sp[2]} for f, l in lams.items()}
-    bad = []
+    bad, info_ = [], [None]
+    def boxed_(n):
+        """値が計算で決まる器の名前(`w : mk 2`)か。数か器かが分からない物も"""
+        if rhss.get(n) is None or n in lams: return False
+        if info_[0] is None: import sign_rows; info_[0] = sign_rows.Info(nodes)
+        return info_[0].kind(("id", n), {}) in ("l", "?")
     def walk(x, rest, hid):
         if bad: return
         if isinstance(x, list):
@@ -20641,7 +20666,7 @@ def place_refuse(nodes):
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in lams:
             f = unb(x[1][0])[1]; ps = lams[f][1]
             for i, a in enumerate(x[1][1:]):
-                if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and a[:1] == ("block",) and not isinstance(a[1], list) and a[1][:1] == ("id",) and a[1][1] in vals:
+                if i < len(ps) and ps[i][0] == "destr" and not ps[i][1] and ps[i][2] and a[:1] == ("block",) and not isinstance(a[1], list) and a[1][:1] == ("id",) and (a[1][1] in vals or a[1][1] not in hid and boxed_(a[1][1])):
                     bad.append("名前を括った `[%s]` を括りの仮引数へ渡す呼び(R24: 構造体として形を保って受ける)" % a[1][1]); return
         for c in x[1:]:
             if isinstance(c, (tuple, list)): walk(c, rest, hid)
@@ -22472,11 +22497,14 @@ def strict_lower(nodes, comp_only=False):
             h = v[1][0]
             while isinstance(h, tuple) and h and h[0] == "block": h = h[1]
             def sc_(a, seen=()):                              # 器にならないと字面から言える実引数(器なら裸の口へ前から入り、口が埋まりうる)
+                if sign_rows.is_seen(a): return False
                 while isinstance(a, tuple) and a and a[0] == "block": a = a[1]
                 if not isinstance(a, tuple) or not a: return False
                 if a[0] == "lit": return not isinstance(a[1], str) or isinstance(a[1], Char) or len(a[1]) <= 1
                 if a[0] in ("prod", "struct"): return False
+                if a[0] == "id" and a[1] not in ps and sign_rows.NAMES.get(a[1]) == sign_rows.SHOWN and unb(vrhs_.get(a[1], ("lit", 0)))[0] == "seq": return False      # 書いた積が畳まれて呼びになった名前(`w : (mk 2) , (3 < 2)`)
                 if a[0] == "id" and a[1] not in ps and a[1] in vrhs_: return a[1] in seen or sc_(vrhs_[a[1]], seen + (a[1],))      # 値の定義の名前: 右辺が器なら器(`vk : 2 (@a)`)
+                if a[0] == "bin" and len(a) == 4 and a[1] in ("|", ";", "&"): return all(sc_(z, seen) and unb(z)[0] != "seq" and not (unb(z)[0] == "id" and unb(z)[1] not in ps and unb(vrhs_.get(unb(z)[1], ("lit", 0)))[0] == "seq") for z in a[2:])      # 選ぶ演算の答えの器は、長さの見えない器(R143)に数えない: 呼びの答え(と、それを右辺に持つ名前)も要素が口へ入る
                 if a[0] == "bin" and len(a) == 4: return a[1] not in ("~", "~+", "~-", "~*", "~/", "~^") and (sc_(a[2], seen) and sc_(a[3], seen) if a[1] != "'" else unb(a[3])[:1] not in (("post",), ("lift",)) and unb(a[3])[:2] != ("bin", "~"))
                 if a[0] == "seq" and a[1]:                    # 並置で作る器(頭が関数でない並び)は前から口へ入る
                     h_ = a[1][0]
@@ -22505,7 +22533,7 @@ def strict_lower(nodes, comp_only=False):
         if nb == UNIT_NODE: r125_u.add(d[1])
         d2 = ("def", d[1], (d[2][0], d[2][1], nb) + tuple(d[2][3:])) + tuple(d[3:])
         return ("export", d2) if nd[0] == "export" else d2
-    r125_u = set()
+    r125_u = set(); import sign_rows
     out = [fix125(nd) for nd in out]
     always_u = {f for f in r125_u if f in arity}             # 本体が丸ごと裸の関数だった関数(R125 で `!_`。消える `!_`)
     def atom(x):
@@ -22676,6 +22704,7 @@ def main_(argv):
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = fn_arg_compose_(id_hole_(post_scalar_(chain_fields(rest_args(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(sign_interp.parse_source(src))))), os.path.abspath(path)), path))))))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
+        import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
         rtkey_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
@@ -22736,7 +22765,7 @@ def main_(argv):
         check_g16(nodes_)                                     # 処理系の G16 と同じ形を字面で見て断る
         nodes_ = norm_of_seq_call(nodes_)                     # `||f a||`(f は Int の項を並べる)は項ごとの長さの和
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
-        nodes_ = drop_fn_factors(nodes_)                      # 当てない `,` の積の関数の因子は消える(R47。`inc , n` は n)
+        nodes_ = sign_rows.keep_seen(nodes_, drop_fn_factors(nodes_))      # 当てない `,` の積の関数の因子は消える(R47。`inc , n` は n)
         nodes_ = inline_struct_fields(nodes_)                 # 欄に呼びを持つ構造体を欄の名前で引くだけの形は、引いた所へ欄の式を置く
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
@@ -22764,7 +22793,8 @@ def main_(argv):
                 try: ns_ = sign_rows.lower(sign_rows.sections(ns_))      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
             ns_ = struct_flow(struct_rows(ns_, True), True)      # 余りの引数の並びが決まってから
-            ns_ = pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)
+            import sign_rows
+            ns_ = sign_rows.tidy_seen(sign_rows.keep_seen(ns_, pre_lower(ns_, 1 if LAYER_MIX[0] else lay_)))
             R51_SEEN[0] = False; R51_G19[0] = False
             ns_ = key_lower(ns_)
             if R51_SEEN[0] and R51_G19[0]: raise AsmError("G19 で前からの読みに切り替わる源の中の、2つの口への撒き `f xs~` は、まだ出せません(R51)")
