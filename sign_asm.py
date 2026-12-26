@@ -3887,6 +3887,7 @@ class FnGen:
         # 字面は後の引数の評価に壊されない。器の返す所・旗・並列・累積の伸びがある呼びは、今までの道のまま。
         late = {}
         ufl_ = {}               # 位置 → `!_` になりうる UInt の実引数の印のスロット
+        early_ = None; early_args = set()      # --intmin: 印をその場で見た実引数(後で `!_` かを見直さない)と、その時の飛び先
         late_ok = not self.prog.bound.get(f) and not accs and not fl_mask and not fl_relay and not pidx
         for ai, (a, kd) in enumerate(zip(args, pk)):
             if ai in pvals or (pidx and ai == pidx[0]):
@@ -3983,19 +3984,26 @@ class FnGen:
                 if lv is not None:
                     t = self.tmp(); tmps.append(([t], kd)); late[t] = lv
                 else:
-                    rq_ = self.ureq(a) or (INTMIN[0] and ai in self.prog.w1safe().get(f, ()) and self.ireq(a))      # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
+                    iq_ = False
+                    rq_ = self.ureq(a) or (INTMIN[0] and ai in self.prog.w1safe().get(f, ()) and self.ireq(a))
+                    iq_ = rq_ and self.prog.dom(a, self.name) == "I" and all(self.prog.effect_free(b_) for b_ in args[ai + 1:])      # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
                     # --intmin(案 D の段 2): 仮引数が最小値を安全に持てる関数へは、Int の最小値(印 1)も 1 語の値として渡す
                     self.gen(a)
                     t = self.tmp(); tmps.append(([t], kd))
                     self.emit("str x0, [x29, #%d]" % self.off(t), "実引数")
-                    if rq_:
+                    if iq_:                                  # --intmin: 後ろの実引数に効果が無ければ、印はすぐ見る(預けない。フレームとレジスタを増やさない)
+                        if early_ is None: early_ = self.prog.label()
+                        ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+                        self.emit("cbz x17, %s" % early_, "印 0 なら `!_` で、呼び全体が `!_`"); self.lines.append("%s:" % ok_)
+                        early_args.add(ai)
+                    elif rq_:
                         tf_ = self.tmp(); ufl_[ai] = tf_
                         self.emit("str x17, [x29, #%d]" % self.off(tf_), "その印(値の語と印の対の2語目)")
         nslots = sum(len(ts) for ts, _ in tmps) + sum(sum(1 for e in gw[0] if (e[0] == "chr" if gw[1] == "S" else True)) for gw in gws) + len(ufl_)
         # 実引数に `__` があれば、本体は走らず呼び全体が `__`(処理系と同じ。引数の評価は全部済んでいる)
-        unit_l = None; ovf_l = None
+        unit_l = early_; ovf_l = None
         rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in DESTR_REST}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
-        marg = [i for i, a in enumerate(args) if pk[i] in ("I", "D") and self.mu(a) and i not in rest0_]      # 小数(D)の `!_` も同じ niche のビット(-0.0 は NEGZ で別)
+        marg = [i for i, a in enumerate(args) if pk[i] in ("I", "D") and self.mu(a) and i not in rest0_ and i not in early_args]      # 小数(D)の `!_` も同じ niche のビット(-0.0 は NEGZ で別)
         warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] == "cases" or self.strip(a)[0:2] == ("bin", "'")))]
         rk = self.prog.retk.get(f, "I")
         carg = [i for i, a in enumerate(args) if pk[i] == "C" and not (self.strip(a)[0] == "lit" or self.strip(a)[0] == "id" and self.strip(a)[1] in self.prog.chars)]
@@ -4006,7 +4014,7 @@ class FnGen:
             if x_[0] == "id" or x_[:2] == ("bin", "~") and not any(self.mu(y_) for y_ in x_[2:] if isinstance(y_, tuple) and y_[:2] not in (("bin", "~+"), ("bin", "~-"), ("bin", "~*"), ("bin", "~/"))) and x_[2][:1] != ("bin",): continue
             rarg.append(i)
         if marg or warg or carg or rarg:
-            unit_l = self.prog.label()
+            unit_l = early_ or self.prog.label()
             for i in rarg:                               # `!_` の規則は {0, 1, -1}(emit_empty_rule)
                 ts_ = tmps[i][0]; ok_ = self.prog.label()
                 self.emit("ldr x9, [x29, #%d]" % self.off(ts_[2]), "規則の end"); self.emit("add x9, x9, #1"); self.emit("cbnz x9, %s" % ok_)
