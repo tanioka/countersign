@@ -348,6 +348,7 @@ WIDE = ("L", "S", "N", "G")      # {ptr, len} の 2 本で運ぶ種類: L = Int 
 MIXED = [False]        # 混ざる入れ子がある(印字の helper が ptr の bit0 を見る)
 
 
+MAP_BOX = "写像の点なしの実引数に、器とほかの物を並べた形 `[* 2,] vs 3` は、まだ出せません(並べた器は、要素でなく丸ごと写す: [[4, 5, 4, 5], 6])"
 def expand_aliases(nodes):
     """別名の展開と、算術の節(`[+] 2 3`)の書き直し(作るのは、仕様と処理系の答えが決まっている形だけ)。
     - 別名: 最上位の `p : inc`(関数・別名・節の名前をそのまま右辺に置く定義)は同じ関数なので、`p` の使用を右辺へ置き換えて、定義を消す(`add : [+]` も同じ)。名前が他で束縛されない・式が 1 つ以上ある・
@@ -556,7 +557,9 @@ def expand_aliases(nodes):
             a1, a2 = ("block", x, "sh", key), ("block", x, "ref", key)
             e = ("seq", [v, a2]) if op == "call" else ("bin", op, a2, v) if kind == "right" else ("bin", op, v, a2)
             return ("block", ("bin", "&", a1, ("block", e)))
-        if len(args) > 1 and any(a[0] != "post" and ask_("kind", a) == "l" for a in args): raise AsmError("写像の点なしの実引数に、器とほかの物を並べた形 `[* 2,] vs 3` は、まだ出せません(並べた器は、要素でなく丸ごと写す: [[4, 5, 4, 5], 6])")
+        if len(args) > 1:
+            if any(a[0] != "post" and (ask_("kind", a) == "l" or mapans_(a)) for a in args): raise AsmError(MAP_BOX)
+            args = [("block", a, "mapone") if unb_(a)[0] == "seq" and ask_("kind", a) == "?" else a for a in args]      # 呼び合う関数の答え: 器なら、種類を解いた後で断る(lift_args)
         if op == "|" and len(args) == 1 and args[0][0] != "post" and not is_simple_arg(args[0]) and not scal1(args[0]) and args[0][:1] != ("input",) and ask_("level", args[0]) != 0:
             m = spread_map(kind, op, v, args)                 # `!_` の実引数も捕まえて [v](`[| 3,] (f x)`)。`[v] ≅ v` で数のまま
             if m is None: return None
@@ -8794,10 +8797,11 @@ class Program:
     def is_eq(self, x):
         return x[0] == "cmp" and len(x[2]) == 1 and x[2][0] in ("==", "!==") or x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==")
 
-    def one_cell(self, x, seen=()):
+    def one_cell(self, x, seen=None):
         """式 x の値が、長さ 1 でも器のままの答えになりうるか: 切り出し(`xs ' 1~`)・括りの口が受けた器・余りの積み。書いた並びの `!_` が消えて 1 つ残った値(collapsible)とは、
-        長さだけでは見分けられない(`[4] + 1` は `!_`、`4 + 1` は 5。list_model §2.5)"""
-        x = self.eq_left(x)
+        長さだけでは見分けられない(`[4] + 1` は `!_`、`4 + 1` は 5。list_model §2.5)。
+        seen は見た関数(道ごとに持つと、密に呼び合う関数で終わらない。当たれば上までそのまま返るので、見た関数は 2 度見なくてよい。may_empty・may_single_ret も同じ)"""
+        x = self.eq_left(x); seen = set() if seen is None else seen
         if x == ("id", "__"): return False
         if x[0] == "cases": return any(self.one_cell(v, seen) for v in self.ret_nodes(x))
         if x[0] == "id":
@@ -8808,7 +8812,7 @@ class Program:
             g = x[1][0][1]
             if g.startswith("_secm_"): return True              # 写像の答えは、要素 1 つでも器(原理8)
             if g in seen or g not in self.bodies: return False      # 自分への呼びの答えは、ほかの枝が答える
-            return any(self.one_cell(v, seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+            seen.add(g); return any(self.one_cell(v, seen) for v in self.ret_nodes(self.bodies[g]))
         its = self.builds(x)
         if its is not None:                                 # 書いた並びは、器を答える項だけが残れば、その器のまま(`(f 1) (g 2)` の f 1 が `!_`、g 2 が [4])
             if x[2:3] in (("stack",), ("cell",)) or any(isinstance(it, tuple) and it[:1] == ("block",) and len(it) > 2 and it[2] in ("stackrest", "restc") for it in x[1]): return True
@@ -8817,9 +8821,9 @@ class Program:
         vs = self.list_values(x)
         return vs is None or len(vs) == 1
 
-    def may_empty(self, x, seen=()):
+    def may_empty(self, x, seen=None):
         """器の式 x が、走らせる時に空(`!_`)になりうるか: 切り出し(`xs ' 1~`)・器を受けた名前・それを答える関数・どの行にも当たらない枝"""
-        x = self.strip(x)
+        x = self.strip(x); seen = set() if seen is None else seen
         if x == ("id", "__"): return True
         if x[0] == "id":
             if x[1] in getattr(self, "dyn", {}): return self.may_empty(self.dyn[x[1]], seen)
@@ -8829,9 +8833,10 @@ class Program:
         if not self.fn_call(x): return False
         g = x[1][0][1]
         if g in seen or g not in self.bodies: return False          # 自分への呼びの答えは、ほかの枝が答える
-        if g.startswith("__spr_") and any(k_ in ("L", "S") and self.may_empty(a, seen + (g,)) for a, k_ in zip(x[1][1:], self.pkind.get(g, ()))): return True      # 器の要素を口へ配る包みは、受けた器が空なら本体を呼ばずに `!_`
+        seen.add(g)
+        if g.startswith("__spr_") and any(k_ in ("L", "S") and self.may_empty(a, seen) for a, k_ in zip(x[1][1:], self.pkind.get(g, ()))): return True      # 器の要素を口へ配る包みは、受けた器が空なら本体を呼ばずに `!_`
         b = self.strip(self.bodies[g])
-        return g.startswith("_secm_") or b[0] == "cases" and b[1] and b[1][-1][0] is not None or any(self.may_empty(v, seen + (g,)) for v in self.ret_nodes(b))
+        return g.startswith("_secm_") or b[0] == "cases" and b[1] and b[1][-1][0] is not None or any(self.may_empty(v, seen) for v in self.ret_nodes(b))
 
     def cell_flags(self):
         """数か器かを長さで見る所(unwrap_ops・gen_crep_top)に立つ呼びのうち、長さ 1 の器も答えうる物は、呼び先に旗(x2 = 1: 1 つ残った値)を運ばせる"""
@@ -9186,9 +9191,11 @@ class Program:
             for _, x in v[1]: yield from self.ret_nodes(x)
         else: yield v
 
-    def may_single_ret(self, f, seen=()):
+    def may_single_ret(self, f, seen=None):
         """器を答える関数 f が、数 1 つを答えることもあるか: 数の枝(kind が要素 1 つの器に包む)と、`!_` が消えて 1 つだけ残りうる書いた並び(残った 1 つは値そのもの)"""
+        seen = set() if seen is None else seen
         if f not in self.fns or f in seen or f not in self.bodies or f.startswith("__spr_"): return False      # 撒いた余りの積み(`__spr_…`)は、1 つだけ残っても器
+        seen.add(f)
         env = dict(zip(self.fns[f], self.pkind.get(f, [])))
         def sure_(y):                                          # 溢れのほかに `!_` にならない項(`n (n + 1)` は器)
             y = self.strip(y)
@@ -9198,7 +9205,7 @@ class Program:
             if v[0] != "seq" or not v[1] or len(v) > 2: continue
             h = self.strip(v[1][0])
             if h[0] == "id" and h[1] in self.fns and h[1] not in env:
-                if self.may_single_ret(h[1], seen + (f,)): return True
+                if self.may_single_ret(h[1], seen): return True
                 continue
             if any(self.item_info(it)[0] == "spread" for it in v[1]): continue
             if self.row_left([it for it in v[1] if self.strip(it) != ("id", "__")], None, lambda y: not sure_(y))[0] < 2: return True
@@ -9412,15 +9419,19 @@ class Program:
             dp_ = self.__dict__.setdefault("_size_call_depth", [0])
             if g_ in self.fns and g_ in self.bodies and g_ != f and len(x[1]) - 1 == len(self.fns[g_]) and dp_[0] < 8:
                 # 器を返す関数の呼び: 本体の答えの上界(g の仮引数の長さの式)に、実引数の上界を当てる(`tl : [h ~t] ? t` の `tl a` は ||a|| 以下)
-                dp_[0] += 1
+                if dp_[0] == 0: self._size_seen = {}      # 1 回の問いの間だけ、関数と深さごとに覚える(密に呼び合う関数を、道ごとに数え直さない)
+                mk_ = (g_, dp_[0]); dp_[0] += 1
                 try:
-                    b_ = self.bodies[g_]
-                    while isinstance(b_, tuple) and (b_[:1] == ("block",) and len(b_) == 2 or b_[:1] == ("cases",) and len(b_[1]) == 1 and b_[1][0][0] is None):
-                        b_ = b_[1] if b_[0] == "block" else b_[1][0][1]
-                    r_ = self.size_of(b_, g_) if isinstance(b_, tuple) and b_[0] not in ("cases", "seq") else None
-                    if isinstance(b_, tuple) and b_[0] == "cases":      # 枝: どの枝の値の上界も超えない式(定数も係数も大きい方)。自分への呼びの枝は見積もれない
-                        rs_ = [self.size_of(v_, g_) for v_ in (self.strip(y_) for y_ in self.ret_nodes(b_)) if v_ != ("id", "__")]
-                        if rs_ and None not in rs_: r_ = (max(z_[0] for z_ in rs_), {k_: max(z_[1].get(k_, 0) for z_ in rs_) for z0_ in rs_ for k_ in z0_[1]})
+                    if mk_ not in self._size_seen:
+                        b_ = self.bodies[g_]
+                        while isinstance(b_, tuple) and (b_[:1] == ("block",) and len(b_) == 2 or b_[:1] == ("cases",) and len(b_[1]) == 1 and b_[1][0][0] is None):
+                            b_ = b_[1] if b_[0] == "block" else b_[1][0][1]
+                        r_ = self.size_of(b_, g_) if isinstance(b_, tuple) and b_[0] not in ("cases", "seq") else None
+                        if isinstance(b_, tuple) and b_[0] == "cases":      # 枝: どの枝の値の上界も超えない式(定数も係数も大きい方)。自分への呼びの枝は見積もれない
+                            rs_ = [self.size_of(v_, g_) for v_ in (self.strip(y_) for y_ in self.ret_nodes(b_)) if v_ != ("id", "__")]
+                            if rs_ and None not in rs_: r_ = (max(z_[0] for z_ in rs_), {k_: max(z_[1].get(k_, 0) for z_ in rs_) for z0_ in rs_ for k_ in z0_[1]})
+                        self._size_seen[mk_] = r_
+                    r_ = self._size_seen[mk_]
                     if r_ is not None and all(isinstance(k_, int) for k_ in r_[1]):
                         c_, co_ = r_[0], {}
                         for k_, v_ in r_[1].items():
@@ -12219,6 +12230,7 @@ class Program:
             if isinstance(x, list): return [walk(y, f, env) for y in x]
             if not isinstance(x, tuple) or not x: return x
             x = tuple(x[:1]) + tuple(walk(y, f, env) for y in x[1:]) if x[0] != "id" else x
+            if x[0] == "block" and x[2:3] == ("mapone",) and self.kind(x[1], env) in ("L", "N", "S", "G"): raise AsmError(MAP_BOX)      # 器を答える関数と、種類を解いてから分かる物
             if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>"): x = (x[0], x[1], opnd_(x[2], f, env), opnd_(x[3], f, env))
             elif x[0] == "cmp" and isinstance(x[1], list): x = (x[0], [opnd_(y, f, env) for y in x[1]]) + tuple(x[2:])
             elif x[0] in ("neg", "abs", "bnot") and len(x) == 2: x = (x[0], opnd_(x[1], f, env))
