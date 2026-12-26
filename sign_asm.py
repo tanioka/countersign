@@ -19017,6 +19017,10 @@ def short_split_fold(nodes):
     def rw(x, bound, known, item=False):
         if isinstance(x, list): return [rw(y, bound, known) for y in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "block" and isinstance(x[1], tuple) and x[1][:1] != ("block",):      # 中が字面の器に畳まれた `((3 , 1) / 6)`: 括りを重ねると、「丸ごと渡す」印に見える
+            y = rw(x[1], bound, known, item and len(x) == 2)
+            while isinstance(y, tuple) and y[:1] == ("block",) and len(y) == 2: y = y[1]
+            return ("block", y) + tuple(x[2:])
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 3 and x[1][0] == ("sec", "fold", "^", None, False) and ilit(x[1][2]) \
                 and map_elems(x[1][1], True) is not None and not item:
             r_ = rw(("bin", "^", x[1][1], x[1][2]), bound, known)      # 畳む点なし `[^] a c` は `a ^ c`(2 項を畳む)

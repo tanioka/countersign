@@ -414,7 +414,7 @@ class Info:
     def beats(self, x, loc):
         """`a | f`・`a ; f`(どちらの順でも)で、f が丸ごとの関数、a が必ず残る値なら、a が残る(V7)。違えば None"""
         if x[0] != "bin" or len(x) != 4 or x[1] not in ("|", ";"): return None
-        z = x[2] if x[1] == "|" and any(self.whole(y, loc) for y in ends(x[3])) and self.firm(x[2], loc) and not self.mayfn(x[2], loc) else \
+        z = x[2] if x[1] == "|" and (self.mayfn(x[3], loc) or any(self.whole(y, loc) for y in ends(x[3]))) and self.firm(x[2], loc) and not self.mayfn(x[2], loc) else \
             next((x[i] for i, f in ((2, x[3]), (3, x[2])) if self.whole(f, loc) and self.firm(x[i], loc) and not self.mayfn(x[i], loc) and not self.noisy(f)), None)      # `a | …` は、a が残れば右を見ない
         return z if z is None else self.beats(unb(z), loc) or z
 
@@ -560,7 +560,7 @@ class Info:
             if x[1] not in ("|", "&", ";", "#"): return False
             l, r = self.mayfn(x[2], loc, sure), self.mayfn(x[3], loc, sure)
             if l == r or x[1] not in ("|", ";"): return l or r
-            f, a = (x[2], x[3]) if l else (x[3], x[2]); return not (self.whole(f, loc) and self.firm(a, loc) and (x[1] == "|" and not l or not self.noisy(f)))      # 必ず残る値は、丸ごとの関数に勝つ(beats)
+            f, a = (x[2], x[3]) if l else (x[3], x[2]); return not (self.firm(a, loc) and (x[1] == "|" and not l or self.whole(f, loc) and not self.noisy(f)))      # 必ず残る値は、関数に勝つ(beats)
         if k == "input": return not self.plain_addr(x[1])
         def left(ys):                                          # 値が必ず残る並び・積では、余った関数は消える(`5 inc` は 5、`5 , inc` は 5)
             return any(self.mayfn(y, loc, sure) for y in ys) and not any(self.level(y, loc) < 2 and not self.mayfn(y, loc) for y in ys)
@@ -967,8 +967,8 @@ class Rows:
         for u in map(unb, x[1][1:] if fn else x[1]):                          # 恒等射は値として口に入り(`inc _` は 1)、口の開いたまま残りうる呼び `(g (f x))` と組めば、どちらも関数で `!_`
             if u[0] == "bin" and len(u) == 4 and u[1] in ("|", ";") and any(self.info.ident(y, loc) for y in ends(u)) and self.info.mayfn(u, loc) and (fn or any(self.info.mayfn(y, loc) and not self.info.whole(y, loc) for y in ends(u))):
                 raise Refuse("`!_` になりうる値と恒等射 `_` を論理の演算子で組んだ項 `inc ((f x) | _)` は、まだ出せません(値が `!_` なら、恒等射が値として口に入ります)")
-        if fn and any(u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "*", "/", "%", "^") and any(unb(o)[0] in ("prod", "seq") and not self.info.mayfn(unb(o), loc) and self.info.kind(o, loc) == "?" and (unb(o)[0] == "prod" or not (unb(unb(o)[1][0])[0] == "id" and unb(unb(o)[1][0])[1] in self.info.fns)) for o in u[2:]) for u in map(unb, x[1][1:])):
-            raise Refuse("器か数 1 つかが走らせる時に決まる並び `[1 , (6 / x)]` を計算の項に置いた実引数は、まだ出せません(1 つだけ残れば数で、計算の答えがあります)")
+        if fn and any(u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "*", "/", "%", "^") and any(unb(o)[0] in ("prod", "seq") and not self.info.mayfn(unb(o), loc) and self.info.kind(o, loc) == "?" and (unb(o)[0] == "prod" or not (unb(unb(o)[1][0])[0] == "id" and unb(unb(o)[1][0])[1] in self.info.fns)) for o in u[2:]) for u in map(unb, x[1][1:-1])):
+            raise Refuse("器か数 1 つかが走らせる時に決まる並び `[1 , (6 / x)]` を計算の項に置いた実引数の後ろに、項が続く形は、まだ出せません(1 つだけ残れば数で、計算の答えがあります)")
         its = [self.info.beats(unb(y), loc) for y in x[1]]
         if not inner and place is not None and its[-1] is None: its[-1] = self.last(x, loc)
         if any(z is not None for z in its): self.changed = True; x = ("seq", [y if z is None else self.held(z) for y, z in zip(x[1], its)])      # `inc ((tw x) | inc)` は `inc (tw x)`: 必ず残る値が、丸ごとの関数に勝つ(V7)
