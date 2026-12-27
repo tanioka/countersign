@@ -328,7 +328,7 @@ def int_literal(n):
         return v - (1 << 64) if v > INT_MAX else v
     if v == -(1 << 63): raise AsmError("Int の最小値 -9223372036854775808 は、まだ出せません(alpha1 の V5 では値ですが、この機械語は同じビット列を `!_` の印に使っています)")
     if v > INT_MAX or v < -INT_MAX:
-        raise AsmError("字面 %d は Int の値域 -%d 〜 %d の外です(コンパイルエラー。integer_overflow.md §1.1)" % (v, INT_MAX, INT_MAX))
+        raise AsmError("字面 %d は Int の値域 -%d 〜 %d の外です(コンパイルエラー。integer_overflow.md §1.1・alpha1 V5)" % (v, INT_MAX + 1, INT_MAX))
     return v
 
 
@@ -1570,6 +1570,10 @@ class FnGen:
         if n[0] == "block": return self.load(n[1], reg)
         if n[0] == "lit": emit_imm(self.lines, reg, int_literal(n)); return
         if n[0] == "neg":
+            if self.minlit(n):                           # 畳んで出た Int の最小値の字面(`-9223372036854775808`。alpha1 V5 で値)
+                if reg == "x0" and self.imin_aw():       # 受ける所が印を読む: 値の語(niche と同じビット列)と印 1 の対
+                    self.niche(); self.emit("mov x0, x13", "Int の最小値(値)"); self.emit("mov x17, #1", "印: 値"); self.fent()["aware"] = True; return
+                int_literal(("lit", -(1 << 63))); return    # 運べない所: 断る(V5 の知らせ)
             emit_imm(self.lines, reg, -int_literal(n[1])); return
         if n[0] == "id":
             if n[1] == "__": emit_imm(self.lines, reg, NICHE_BITS, "__"); return
@@ -1630,7 +1634,8 @@ class FnGen:
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
-        if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True      # --intmin: 印も預けた共通部分式
+        if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True
+        if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)      # --intmin: 印も預けた共通部分式
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
@@ -1650,6 +1655,13 @@ class FnGen:
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
+    def minlit(self, n):
+        """n は Int の最小値の字面か(`neg` の中の 2^63。印つきでない十進の字面)"""
+        while n[:1] == ("block",) and len(n) == 2: n = n[1]
+        if n[:1] != ("neg",): return False
+        y = n[1]
+        while y[:1] == ("block",) and len(y) == 2: y = y[1]
+        return y[:1] == ("lit",) and type(y[1]) is int and y[1] == 1 << 63 and (len(y) < 3 or y[2] is None)
     def ireq(self, n):
         if self.imay(n): self._freq = True; return True
         self.__dict__.pop("_freq", None); return False
@@ -3116,6 +3128,7 @@ class FnGen:
             # 種類を決める前に Int と見て `xs ' 0~` を持ち上げに直した口(`[~acc]` に最初は数が来る)が、器と決まった: `xs ' 0~` は器そのもの
             return self.load_list(n[1], rp, rl)
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
+            if INTMIN[0] and not self.prog.keep_units() and self.minlit(n[1]): self._freq = True      # --intmin: 器の要素の最小値(印のビット列)は値
             self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
             if self.mu(n[1]): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % e_)
             self.emit("sub sp, sp, #16", "長さ 1 の器の置き場"); self.emit("str x0, [sp]")
@@ -8721,6 +8734,7 @@ class Program:
             if it[0] == "lit":
                 if isinstance(it[1], bool) or not isinstance(it[1], int): return None      # 文字・文字列の字面は数のリストの要素でない
                 out.append(int_literal(it))
+            elif it[0] == "neg" and it[1][0] == "lit" and INTMIN[0] and not self.keep_units() and FnGen.minlit(None, it): out.append(-(1 << 63))      # --intmin: 器の要素の最小値は印のビット列のまま(値)
             elif it[0] == "neg" and it[1][0] == "lit": out.append(-int_literal(it[1]))
             elif it[0] == "id" and isinstance(self.consts.get(it[1]), int): out.append(self.consts[it[1]])
             else: return None

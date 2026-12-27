@@ -5382,7 +5382,8 @@ class Parser:
             if g == "-":
                 q_ = self.peek()                                  # V5: 負の数の字面 `-N` は `-` と数字で1つの字面。最小値 `-9223372036854775808` は溢れない
                 if q_ is not None and q_.kind == "NUM" and q_.start == t.end and q_.text.isdigit() and int(q_.text) == 1 << 63 and INT_MIN == -(1 << 63) and lit_checked():
-                    if LIT_ASM[0]: raise SignError("字面 -9223372036854775808(Int の最小値)は、コンパイラではまだ値として出せません(`!_` の印に使っているため)")
+                    if LIT_ASM[0]:                                # コンパイラ: 同じ値の式 `(0 - 9223372036854775807) - 1` で読む(最小値は計算の答えとして運ぶ。運べない所は罠 7。2026-12-27)
+                        self.next(); return ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1)))
                     self.next(); return ("lit", INT_MIN)
                 return ("neg", self.parse_expr(230))
             if g == "$":
