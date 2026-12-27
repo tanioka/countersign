@@ -1829,6 +1829,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             if SPREAD_ARGS[0]:                                            # 器が裸の口(と最後でない括りの口)に来れば、口へ撒いて余りを積む(spread_ok。速い道はこれを持たない)
                 for k_, (sp_, (_, t_)) in enumerate(zip(f.params, args)):
                     if k_ not in up_ and t_ in ("l", "M", "s", "z", "S", "Z", "?", "x", "y") and (sp_[0] == "name" or k_ < len(f.params) - 1): return None
+                    if k_ not in up_ and t_ == "u" and (sp_[0] == "name" or k_ < len(f.params) - 1): args[k_] = (_coerce(args[k_][0], "u", "i"), "i")      # `!_` でなければ整数か List の答え(`ev : n ? …` の `kb (ev x) 3`): List なら撒くので、走らせて整数でなければ普通の道へ
             def _do_call(args):                                          # 実引数(コード, 型)の並びから呼びを作る((コード, 答えの型) か None)
                 sig = "".join(t if t in ("i", "l", "d", "M", "s", "S", "a", "U", "W") else "s" if t == "z" else "S" if t == "Z" else "x" if t in ("x", "y") else "?" for _, t in args)
                 call = _pure_build(f, sig, nodes, index, depth + 1)

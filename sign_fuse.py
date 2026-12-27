@@ -453,7 +453,8 @@ def share_exprs(nodes):
                 new.append((rep(c) if c is not None else None, rep(e)))
             cases = new
         nb = ("cases", cases) + tuple(body[2:])
-        out.append(d[:2] + (("lam", d[2][1], nb) + tuple(d[2][3:]),) + tuple(d[3:]))
+        def marks(t): return nb if t[0] != "block" else marks(t[1]) if len(t) == 2 else t[:1] + (marks(t[1]),) + tuple(t[2:])      # 本体の括りの印(包みの、器の長さの確かめ "lenchk")は残す
+        out.append(d[:2] + (("lam", d[2][1], marks(d[2][2])) + tuple(d[2][3:]),) + tuple(d[3:]))
     return out
 
 
