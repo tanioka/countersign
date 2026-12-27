@@ -1,0 +1,104 @@
+{
+ "nodes": [
+  {
+   "id": 1,
+   "type": "sensor",
+   "x": 20,
+   "y": 60,
+   "props": {
+    "ms": 1000,
+    "kind": "t"
+   }
+  },
+  {
+   "id": 2,
+   "type": "window",
+   "x": 200,
+   "y": 60,
+   "props": {
+    "n": 5
+   }
+  },
+  {
+   "id": 3,
+   "type": "avg",
+   "x": 360,
+   "y": 60,
+   "props": {}
+  },
+  {
+   "id": 4,
+   "type": "hyst",
+   "x": 520,
+   "y": 40,
+   "props": {
+    "hi": 28,
+    "lo": 26
+   }
+  },
+  {
+   "id": 5,
+   "type": "led",
+   "x": 720,
+   "y": 40,
+   "props": {
+    "pin": 17
+   }
+  },
+  {
+   "id": 6,
+   "type": "screen",
+   "x": 520,
+   "y": 170,
+   "props": {
+    "text": "TEMP"
+   }
+  },
+  {
+   "id": 7,
+   "type": "screen",
+   "x": 360,
+   "y": 220,
+   "props": {
+    "text": "NOW"
+   }
+  }
+ ],
+ "wires": [
+  {
+   "from": 1,
+   "port": 0,
+   "to": 2
+  },
+  {
+   "from": 2,
+   "port": 0,
+   "to": 3
+  },
+  {
+   "from": 3,
+   "port": 0,
+   "to": 4
+  },
+  {
+   "from": 4,
+   "port": 0,
+   "to": 5
+  },
+  {
+   "from": 3,
+   "port": 0,
+   "to": 6
+  },
+  {
+   "from": 1,
+   "port": 0,
+   "to": 7
+  }
+ ],
+ "mqtt": {
+  "host": "127.0.0.1",
+  "port": 1883
+ },
+ "next": 8
+}
