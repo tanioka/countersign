@@ -796,6 +796,9 @@ class Info:
             if h[0] == "input" and not self.plain_addr(h[1]): return 2      # 番地で呼ぶ `@f x`: 答えは分からない
             if is_map(h) and len(x[1]) > 1:      # 写像の点なし: 選択写像は、成り立つ要素が無ければ空。計算の写像は、実引数が全部消えれば空
                 return 0 if h[2] == "|" else 2 if h[1] != "mapf" and h[2] in ("<", "<=", ">", ">=", "=", "!=") else min(self.level(y, loc) for y in x[1][1:])
+            if h[0] == "sec" and h[1] == "fold" and len(x[1]) > 1:      # 畳み `[=] x 4` は外れれば `!_`。足し引き・掛けは、実引数が全部消えた時と、溢れだけ
+                if h[2] in ("/", "%") and len(x[1]) > 2 and all(unb(y)[0] == "lit" and type(unb(y)[1]) is int and unb(y)[1] > 1 for y in x[1][2:]): return max(1, self.level(x[1][1], loc))
+                return max(1, min(self.level(y, loc) for y in x[1][1:])) if h[2] in ("+", "-", "*") else 2
             return min(self.level(y, loc) for y in x[1])
         return 2
 
@@ -1131,8 +1134,8 @@ class Rows:
         if u[0] != "seq" or len(u) > 2 or not isinstance(u[1], list) or len(u[1]) < 2: return x
         out = [self.spill(y, loc, False) if isinstance(y, tuple) else y for y in u[1]] if top else list(u[1]); h = unb(out[0])
         if h[0] == "id" and h[1] in self.dfl and h[1] not in loc:
-            ps, as_ = self.info.fns[h[1]][0], out[1:]
-            if len(as_) < len(ps) and all(q[0] == "name" for q in ps) and any(self.info.kind(a, loc) == "l" for a in as_):
+            ps, as_ = self.info.fns[h[1]][0], out[1:]; short = len(as_) < len(ps)
+            if (short or any(self.info.level(a, loc) == 2 for a in as_)) and all(q[0] == "name" for q in ps) and any(self.info.kind(a, loc) == "l" for a in as_):      # 消えうる実引数 `ft (tw x) (f x) 9` があれば、どの口に来るかを決めるために
                 new = []
                 for a in as_:
                     if len(new) >= len(ps) or optional(ps[len(new)]) or self.info.kind(a, loc) != "l": new.append(a); continue      # 既定値の口に来た器は、丸ごと入る(spread_ok)
@@ -1140,7 +1143,7 @@ class Rows:
                     b, n = unb(a), self.info.count(a, loc); its = [b] if n == 1 else self.info.elems(b, loc) or (b[1] if b[0] in ("seq", "prod") and n == len(b[1]) and not self.info.mayfn(b[1][0], loc) else None)
                     if n is not None and its is None and self.dup(b): its = [("block", ("bin", "'", a, ("lit", i)), "inrange") for i in range(n)]
                     if its is None:
-                        if top: return x if out == u[1] else ("seq", out)
+                        if top or not short: return x if out == u[1] else ("seq", out) if top else ("block", ("seq", out))
                         raise Refuse("既定値のある関数に、長さが走らせる時に決まる器を渡した適用を、並びの項に置く形は、まだ出せません(器が短ければ既定値の口が開いたまま、後ろの項が入る。R107・R124)")
                     new += its
                 if len(new) != len(as_) or any(a is not b for a, b in zip(new, as_)): self.changed = True; out = [out[0]] + new
@@ -1525,6 +1528,7 @@ class Solve:
     def sym(self, y, top=False, head=False):
         if y[0] == "block" and y[2:] == SEEN: self.shown = True; return ("bin", "|", ("id", "__"), ("block", self.sym(y[1])))
         if y[0] == "block" and len(y) == 2 and isinstance(y[1], tuple): return ("block", self.sym(y[1], head=head))
+        if within(y): return self.atom(y)                      # 書き開いた器の要素 `(mk 75) ' 0`: 必ずある数
         if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) >= 2:
             if not top: self.nested = True
             h = unb(y[1][0])

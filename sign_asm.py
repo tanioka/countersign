@@ -629,9 +629,13 @@ def expand_aliases(nodes):
                 and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ `[&]`・`[!=]` は、まだ
             inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
             return ("block", inner, "secfold", op)
-        if kind == "fold" and opd is None and op in ("<<", ">>", "&&", "||", ";;") and not (len(sec) > 4 and sec[4]) and len(args) >= 2 \
+        if kind == "fold" and opd is None and op in ("<<", ">>", "&&", "||", ";;", ";", "^") and not (len(sec) > 4 and sec[4]) and len(args) >= 2 \
                 and not any(x[0] in ("post", "sec") for x in args):
-            e = args[0]                                   # シフト・ビットの点なしの畳み(`[<<] 1 4 2` は (1 << 4) << 2)。書いた実引数を左から
+            if op == "^":                                 # 累乗は右から(`[^] 2 3 2` は 2 ^ (3 ^ 2))
+                e = args[-1]
+                for x in args[-2::-1]: e = mk(op, x, e)
+                return e
+            e = args[0]                                   # シフト・ビット・`;` の点なしの畳み(`[<<] 1 4 2` は (1 << 4) << 2)。書いた実引数を左から
             for x in args[1:]: e = mk(op, e, x)
             return e
         if op not in secops or (len(sec) > 4 and sec[4]): return None
@@ -22744,7 +22748,8 @@ def strict_lower(nodes, comp_only=False):
                 # 既定値の口に、実行時に `!_` になりうる比べ(`(__ < 100 < __)`)を渡す呼びは、`(実引数) | (既定値)` に置く(`!_` なら既定値。Int の既定値の字面だけ)
                 ps_ = dfl_ps[items[0][1]]
                 def without_(its, i): return [("id", "__") if nuk_(y) == nuk_(its[i]) else y for y in its[i + 1:]]      # i 番目が `!_` の時の、後ろの実引数(同じ式も `!_`)
-                def gone_(y_): return nuk_(y_) not in NU_ and not lit_known_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_) or arith_rt_(y_))      # 走らせる時に `!_` になりうる実引数か
+                def sure_(y_): return nuk_(y_) in NU_ or read_("level", y_) == 0      # 必ずある実引数か(枝の条件に立った物・書き開いた器の要素など)
+                def gone_(y_): return not lit_known_(y_) and not sure_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_) or arith_rt_(y_))      # 走らせる時に `!_` になりうる実引数か
                 def cells_(y_):
                     """値の口に来た器の要素(前から 1 つずつ口を埋める。R142)。数の字面の器と、必ずある数だけを書いた並び。ほかは None"""
                     es_, b_ = read_("elems", y_), unb(bare_(y_))
@@ -22763,11 +22768,12 @@ def strict_lower(nodes, comp_only=False):
                     if ps_[j_ - 1][2] is not None:
                         if unit_arg_(y_) and plain_dflt_(ps_[j_ - 1][2]): items[j_] = ("block", ps_[j_ - 1][2])
                     elif unit_arg_(y_) or gone_(y_) or read_("kind", y_) != "s": break
-                if any(unit_arg_(y_) for y_ in items[1:]) and any(not unit_arg_(y_) and not lit_known_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_)) for y_ in items[1:]):
+                if any(unit_arg_(y_) for y_ in items[1:]) and any(not unit_arg_(y_) and not lit_known_(y_) and not sure_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_)) for y_ in items[1:]):
                     raise AsmError("%s: 既定値のある関数に、字面の `!_` と、実行時に `!_` になりうる実引数を一緒に渡す形はまだ出せません(消える・既定値で埋める口の数え方が実行で決まる)" % items[0][1])
                 for i_ in range(1, len(items)):
                     x_ = items[i_]
-                    if nuk_(x_) not in NU_ and i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) \
+                    if sure_(x_): continue
+                    if i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) \
                             and not any(unit_arg_(y_) for y_ in items[1:i_]) and dv_mv_(ps_[i_ - 1][2], frozenset(q_[1] for q_ in ps_[:i_ - 1])):
                         # 実引数も既定値も `!_` になりうる: 実引数が値なら書いたとおり、`!_` なら既定値を読む入口へ
                         if not dv_dup_ok_(x_, items[0][1]) or len(NU_) >= 64: raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる実引数を渡し、既定値も `!_` になりうる形で、実引数を 2 度読めない形はまだ出せません" % items[0][1])
@@ -22777,7 +22783,6 @@ def strict_lower(nodes, comp_only=False):
                         finally: NU_.discard(nuk_(x_))
                         b_ = low(("seq", items[:i_] + [("id", "__")] + without_(items, i_)) + tuple(n[2:]))
                         return ("cases", [(x_, a_), (None, b_)], "nofall")
-                    if nuk_(x_) in NU_: continue
                     if i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and unb(x_) != ("id", "__") and (maybe_unit_expr_(x_) or arith_rt_(x_) and not lit_known_(x_)) \
                             and isinstance(unb(ps_[i_ - 1][2]), tuple) and (unb(ps_[i_ - 1][2])[:1] == ("lit",) and type(unb(ps_[i_ - 1][2])[1]) is int or unb(ps_[i_ - 1][2])[:1] == ("neg",)) \
                             and not any(unit_arg_(y_) for y_ in items[1:i_]):      # 前に消える `!_` があれば口がずれる(`gd 3 ((__ = __ = 1)) (…)`)ので置かない
