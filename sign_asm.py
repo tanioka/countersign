@@ -4257,7 +4257,7 @@ class FnGen:
         unit_l = early_; ovf_l = None
         rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in DESTR_REST or i == len(args) - 1 and f.split("$")[0] in __import__("sign_rows").SURCHK}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
         marg = [i for i, a in enumerate(args) if pk[i] in ("I", "D") and self.mu(a) and i not in rest0_ and i not in early_args]      # 小数(D)の `!_` も同じ niche のビット(-0.0 は NEGZ で別)
-        warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] == "cases" or self.strip(a)[0:2] == ("bin", "'")))]
+        warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] in ("cases", "lift1") or self.strip(a)[0] == "bin" and (self.strip(a)[1] not in ("*", "/", "^") or self.prog.rep_empty(self.strip(a)))))]
         rk = self.prog.retk.get(f, "I")
         carg = [i for i, a in enumerate(args) if pk[i] == "C" and not (self.strip(a)[0] == "lit" or self.strip(a)[0] == "id" and self.strip(a)[1] in self.prog.chars)]
         rarg = []                                        # 規則(範囲)の実引数: 末尾の切り出しが尽きた・端点が `!_` などで、要素の無い規則になりうる物
@@ -4978,6 +4978,8 @@ class FnGen:
         ほかの呼びは先に 1 度だけ呼んで結果を写す(2 度呼ぶと再帰が指数になる)。"""
         if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
         items = self.prog.builds(n)
+        if n[0] == "seq" and len(n) == 2 and len(items) == 2 and items[1] == ("id", "__") and items[0][:2] == ("post", "~") and self.strip(items[0][2])[0] == "cases":
+            return self.gen_cases(self.strip(items[0][2]), False, self.prog.kind(n, self.kinds))      # 枝に分けた物が 1 つだけの並び `(枝) __`: 枝そのもの(枝の中で器を組む)
         if self.strip(n)[0] == "seq": self.gmix_check(items)     # 空白で並べた並びだけ(`,` の積は混ぜてよい)
         infos = []
         try: tgtG = FLOAT_ON[0] and self.prog.kind(n, self.kinds) == "G"
@@ -4993,7 +4995,7 @@ class FnGen:
             else:
                 if kx not in ("L", "N", "R"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
                 sx_ = self.prog.strip(x)
-                if sx_[0] == "cases" and any(self.prog.builds(self.prog.strip(v_)) is not None and self.prog.list_values(self.prog.strip(v_)) is None for _, v_ in sx_[1]):
+                if sx_[0] == "cases" and any(self.prog.builds(self.prog.strip(v_)) is not None and self.prog.list_values(self.prog.strip(v_)) is None for v_ in self.prog.ret_nodes(sx_)):      # 枝の中の枝も見る
                     raise AsmError("枝で組み立てる器を、並びの途中に置く形はまだ出せません(枝の器を、いま組んでいる置き場の頭に書いてしまう)")
             infos.append((ty, x))
         # V3: 呼びの実引数が実行時に `!_` なら、その実引数は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。
@@ -5915,7 +5917,11 @@ class FnGen:
     def least_items(self, ty, x):
         """並びの項が積む要素の数の下限: 数は 1(`!_` になりうれば 0)、撒いた器は、出す時に決まる長さか、空にならなければ 1"""
         if ty == "scalar": return 0 if self.mu(x) else 1
-        try: n = self.prog.static_len(x, {})
+        try:
+            n = self.prog.static_len(x, {}); u = self.prog.strip(x)
+            if n is None and self.is_call(u) and len(u[1]) == 2 and u[1][0][1] in self.prog.bodies:      # 残りを答える関数 `tl [1 , (@p) , 7]`
+                g = u[1][0][1]; t = self.prog.tail_of(self.prog.strip(self.prog.bodies[g])); m = self.prog.static_len(u[1][1], {})
+                if t is not None and m is not None and self.prog.strip(t[0]) == ("id", self.prog.fns[g][0]): return max(0, m - t[1])
         except AsmError: n = None
         return n if n is not None else 0 if self.prog.may_empty(x) else 1
 
@@ -8871,6 +8877,11 @@ class Program:
         vs = self.list_values(x)
         return vs is None or len(vs) == 1
 
+    def rep_empty(self, x):
+        """器の繰り返し・分け `vs * n` で、空になりうる物か: 回数が正の数の字面でない(0 以下・`!_` なら空)か、元の器が空になりうる"""
+        if x[0] != "bin" or len(x) != 4 or x[1] not in ("*", "/", "^"): return False
+        n = self.const_int(x[3]); return n is None or n <= 0 or self.may_empty(x[2])
+
     def may_empty(self, x, seen=None):
         """器の式 x が、走らせる時に空(`!_`)になりうるか: 切り出し(`xs ' 1~`)・器を受けた名前・それを答える関数・どの行にも当たらない枝"""
         x = self.strip(x); seen = set() if seen is None else seen
@@ -8880,6 +8891,7 @@ class Program:
             return not (x[1] in self.lists and len(self.lists[x[1]][1]) > 0)
         if x[0] == "bin" and len(x) == 4 and x[1] == "'": return True
         if x[0] == "lift1": return self.maybe(x[1])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("*", "/", "^"): return self.rep_empty(x)      # 器を答えると分かっている所でだけ聞く
         its = self.builds(x) if x[0] == "seq" and x[2:3] not in (("stack",), ("cell",)) else None
         if its is not None: return self.row_left(its, x)[0] == 0      # どの項も消えうる書いた並び(`(add a b) r~`: 器が口より短ければ、答えも余りも無い)
         if not self.fn_call(x): return False
@@ -23211,7 +23223,7 @@ def main_(argv):
             ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
             if STRICT[0]:
                 import sign_rows
-                sign_rows.NOTE[0] = say_note
+                sign_rows.NOTE[0] = say_note; ns_ = sign_rows.lone(ns_)
                 try: ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
             ns_ = struct_flow(struct_rows(ns_, True), True)      # 余りの引数の並びが決まってから
