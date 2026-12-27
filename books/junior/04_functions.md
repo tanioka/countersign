@@ -1,7 +1,7 @@
 # 第4章 自分のブロック(関数)
 
 <!-- nav -->
-[← 第3章 変数とリスト](03_variables-lists.md) | [この本の目次](README.md)
+[← 第3章 変数とリスト](03_variables-lists.md) | [この本の目次](README.md) | [次: 第5章 流れ →](05_streams.md)
 <!-- /nav -->
 
 Dec 27, 2026 · @たににゃん
