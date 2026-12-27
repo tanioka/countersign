@@ -1361,11 +1361,11 @@ oy92: strict=5            default=5            sasm=5
 oy93: strict=5            default=5            sasm=5             
 oy94: strict=5            default=5            sasm=5             
 oy95: strict=5            default=5            sasm=5             
-oy96: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 括った式を撒いた鍵 `xs ' ((式)~)` で、式が数と分からない形はまだ出せません(器を  <<<
+oy96: strict=5            default=5            sasm=5             
 oy97: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
 oy98: strict=4            default=4            sasm=4             
 oy99: strict=4            default=4            sasm=4             
-oy100: strict=!_           default=!_           sasm=!_            
+oy100: strict=5            default=5            sasm=5             
 oy101: strict=6            default=6            sasm=6             
 oy102: strict=4            default=4            sasm=4             
 oy103: strict=15           default=15           sasm=15            

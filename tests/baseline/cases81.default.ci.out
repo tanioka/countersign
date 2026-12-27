@@ -9,7 +9,7 @@ d08: strict=[4, 5, 6, 7] default=[4, 5, 6, 7] sasm=[4, 5, 6, 7]
 d09: strict=6            default=6            sasm=6             
 d10: strict=7            default=7            sasm=7             
 d11: strict=!_           default=!_           sasm=!_            
-d12: strict=!_           default=!_           sasm=!_            
+d12: strict=5            default=5            sasm=5             
 d13: strict=3            default=3            sasm=3             
 d14: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=[1, 8, 8]     
 d15: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8] 
