@@ -184,6 +184,12 @@ def ui():
                 if ex == "range":
                     vn = r["project"]["vars"]; vals, _, err = play(r["code"], len(vn))
                     check("見本 range: 合計 90・最大 20", ([dict(zip(vn, vals))[k] for k in ["画面5の値", "画面7の値"]], err), ([90, 20], ""))
+            fav = """(async () => { const l = document.querySelector('link[rel=icon]'); if (!l) return null;
+                const im = new Image(); im.src = l.href; await im.decode(); return [im.naturalWidth, im.naturalHeight]; })()"""
+            sizes = []
+            for path in ("/flow", "/scratch", "/"):
+                pg.goto(f"http://127.0.0.1:{port}{path}"); pg.wait_for_timeout(400); sizes.append(pg.evaluate(fav))
+            check("画面: フロー・ブロック・ブロックエディタのタブのアイコンは Sign のロゴ(64 ピクセルの PNG を埋めた物)", sizes, [[64, 64]] * 3)
             check("画面: ページにエラーがない", errs, [])
             b.close()
     finally:
