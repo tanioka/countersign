@@ -3382,7 +3382,7 @@ def spread_ok(f, x):
     if k >= len(f.params): return False
     sp = f.params[k]
     if slot_optional(sp): return False
-    if sp[0] == "destr" and k == len(f.params) - 1: return False                # 最後の括りの口は並びを丸ごと受ける
+    if sp[0] == "destr" and (k == len(f.params) - 1 or len(x) == 0): return False                # 最後の括りの口は並びを丸ごと受ける。空の器は、計算の `!_` と同じに席を取る(R122)
     return sp[0] in ("name", "destr")
 def spreads_any(f, xs):
     """末尾呼び出しの近道で、口に直に入れてよいか(器が前から要素を取る口に来るなら近道しない)"""
@@ -3394,11 +3394,11 @@ def spreads_any(f, xs):
         if not ((isinstance(x, list) and not isinstance(x, (Struct, dict))) or (isinstance(x, str) and not isinstance(x, Char))): continue
         if not (SPREAD_ARGS[0] or isinstance(x, Lowered)): continue
         sp = f.params[k]
-        if slot_optional(sp) or (sp[0] == "destr" and k == n - 1): continue
+        if slot_optional(sp) and type(x) not in FLOWS or (sp[0] == "destr" and (k == n - 1 or len(x) == 0)): continue      # 既定値の口も、撒いた流れ `fd 5 vs~` なら要素を 1 つ取る(R51)
         if sp[0] in ("name", "destr"): return True
     return False
 def apply_spread(f, x):
-    if id(x) in UNSEEN and UNSEEN[id(x)] is x and fixed_reach(f) >= 2:     # R143: 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
+    if len(x) and id(x) in UNSEEN and UNSEEN[id(x)] is x and fixed_reach(f) >= 2:     # R143: 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`。空の器は `!_` で、値の口では消える(R83)
         unsized_note()
         return sink_fn(len(f.params) - len(f.args) - 1)
     items = [Char(c) for c in x] if isinstance(x, str) else list(x)
@@ -3629,6 +3629,11 @@ def couple(a, b):
     return close(join(a, b))
 
 class LoweredOne(Lowered): pass      # 後置 `~` で下ろした値が1つ(`n~`・`[5]~`)。長さ1の流れ(受けるのは Pipe.feed だけ)
+FLOWS = frozenset((Lowered, LoweredOne, LoweredStr))      # 撒く印(後置 `~`)の付いた値
+def closed_flow(v):
+    """alpha1 R51・法則16 の注: 撒く印は、並びに直に書いた `xs~` の物で、括りが閉じる(`(vs~ (f 3))` は、`(f 3)` が消えて `vs~` だけが残っても、中身が 4 5 6 の器)。
+    名前は `w : vs~` のように右辺が `~` の項1つの時だけ印を持ち越し(`:` はメタ)、並び・計算・呼びの答えは印を持たない"""
+    return v[0] if type(v) is LoweredOne else str(v) if type(v) is LoweredStr else list(v)
 def flow_scalars(items, vals):
     """alpha1 R51: 撒いた `x~` は、中身が1つでも流れの1項(`add w1~`(w1 : [5])は畳み込みで 5、`add n~ 4` は `3 4`)。残りの口が2つ以上の関数へ来る所だけ印を付ける"""
     f = vals[0]
@@ -3636,6 +3641,8 @@ def flow_scalars(items, vals):
     need = len(f.params) - len(f.args); comp = False; out = None
     for i in range(1, len(items)):
         m = items[i]; v = vals[i]
+        if is_unit(v) and not comp and i - 1 < need:            # 値の口に来た `!_` は消えて、口を使わない(V3)。`add (3 < 2) 5~ 7` は `add 5~ 7`
+            q = f.params[len(f.params) - need + i - 1]; need += q[0] == "name" and not slot_optional(q); continue
         if m[0] == "post" and m[1] == "~" and m[2][0] != "post" and (comp or need - (i - 1) >= 2) \
                 and not isinstance(v, (list, dict, Closure, Stream)) and (not isinstance(v, str) or len(v) == 1) and not is_unit(v):
             if out is None: out = list(vals)
@@ -3860,6 +3867,7 @@ class Pipe:
             else: r = apply(s, v)
             if isinstance(r, Closure): self.stages[self.cur] = r; return None
             self.cur += 1
+            if type(r) in FLOWS: r = closed_flow(r)      # 段の答えは書いた流れでない
             if self.cur == len(self.stages): return ("done", r)
             v = r                                        # 閉じた結果が次の段の最初の口へ
             nxt = self.stages[self.cur]
@@ -5849,14 +5857,17 @@ def r84_whole(items, env):
     後ろに書いた `_` か関数しか続かなければ、元の流れを丸ごと受ける(`[* 2,] []~` は `[* 2,] []`、`i []~` は `i []`)。"""
     if len(items) < 2 or not (items[1][0] == "post" and items[1][1] == "~"): return None
     if not all(m == MARK or m[0] in ("id", "block") for m in items[2:]): return None
-    if empty_streams_to_marks(items[:2], env)[1] != MARK: return None
+    if empty_streams_to_marks(items[:2], env)[1] not in (MARK, NOFLOW): return None
     try:
         f = ev(items[0], env)
         if not all(m == MARK or isinstance(ev(m, env), Closure) for m in items[2:]): return None
     except SignError: return None
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and len(f.params) == len(f.args) + 1 and f.params[-1][0] == "destr"): return None     # R95: 点なしの可変長の口・恒等射は書いた `_` と同じ(元の流れで受けるのは括りの関数の最後の括りだけ)
     return [items[0], ("lit", [])] + list(items[2:])
+NOFLOW = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 長さ 0 の流れの代わりに置く、計算の `!_`
 def empty_streams_to_marks(items, env):
+    """長さ 0 の流れ `xs~` を、計算の `!_` に置いた並び。長さ 0 の流れは、着いた口で計算の `!_` と同じに読む: 値の口では消え、既定値の口では既定値、括りの口では席を取る(R112・R122・R84)。
+    書いた `_` の流れ `_~` は、書いた `_` の印のまま"""
     out = list(items)
     for i, m in enumerate(items):
         if not (m[0] == "post" and m[1] == "~"): continue
@@ -5867,7 +5878,7 @@ def empty_streams_to_marks(items, env):
         if x[0] == "id" and declined_reason(env, x[1]): continue
         try: v = ev(m[2], env)
         except SignError: continue
-        if empty_value(v) or (is_unit(v) and x[0] in ("block", "id") and not isinstance(v, (int, str))): out[i] = MARK
+        if empty_value(v) or (is_unit(v) and x[0] in ("block", "id") and not isinstance(v, (int, str))): out[i] = NOFLOW
     return out
 def spread_vals(items, env):
     """撒く実引数 `x~` に、2 度評価すると跡の残りうる式(呼びなど)がある並び: 項を書いた順に 1 回ずつ評価し、空の流れを `_` の印に替えて
@@ -5883,14 +5894,16 @@ def spread_vals(items, env):
         if m == MARK or m == HOLE: continue
         x = cand(m)
         if x is None:
-            if m[0] == "post" and m[1] == "~" and empty_streams_to_marks([m], env)[0] == MARK: out[i] = MARK
+            z = empty_streams_to_marks([m], env)[0] if m[0] == "post" and m[1] == "~" else m
+            if z == MARK: out[i] = MARK
+            elif z == NOFLOW: out[i] = NOFLOW; vals[i] = UNIT
             else: vals[i] = ev_head(m, env)
             continue
         v = ev(m[2], env)
-        if empty_value(v) or (is_unit(v) and x[0] == "block" and not isinstance(v, (int, str))): out[i] = MARK; continue
+        if empty_value(v) or (is_unit(v) and x[0] == "block" and not isinstance(v, (int, str))): out[i] = NOFLOW; vals[i] = UNIT; continue
         if v is ID: strict_gate("G7: 恒等射に後置の `~` は付けられません(中身に関数の見える器を撒く形。`inc _~`・`i~`。R138・§5 Q20)", m)
         vals[i] = expand(v)
-    if len(items) >= 2 and out[1] == MARK and items[1] != MARK and all(m == MARK or m[0] in ("id", "block") for m in items[2:]):      # R84(r84_whole)
+    if len(items) >= 2 and out[1] in (MARK, NOFLOW) and items[1] != MARK and all(m == MARK or m[0] in ("id", "block") for m in items[2:]):      # R84(r84_whole)
         f = vals[0]
         if all(m == MARK or isinstance(v, Closure) for m, v in zip(out[2:], vals[2:])) and isinstance(f, Closure) and f.native is None and not f.variadic \
                 and f.params is not None and len(f.params) == len(f.args) + 1 and f.params[-1][0] == "destr": out[1] = ("lit", []); vals[1] = []
@@ -6566,7 +6579,7 @@ def _ev(n, env):
                 and (inner[1][0] == HOLE or (inner[1][0][0] in ("neg", "bnot", "not") and inner[1][0][1] == ("hole",))) \
                 and not (inner[1][0][0] == "not" and len(inner[1]) == 2 and SECB[0] != id(n)):                  # R138: `(!_ _)` は書いた項どおり恒等射の括り
             strict_gate("G7: 1行の括りの中の点なしの形の項の後ろに書いた `_` だけが続く並びは、末尾の `_` を消すと点なし、書いた項で見ると中の並びで、読みが割れます(`(!_ _)`・`(-_ _)`。§5 Q74)", n)
-        if STRICT_GATES and SECB[0] != id(n) and inner[0] == "seq" and len(inner[1]) == 2 and inner[1][0] == HOLE and empty_streams_to_marks(inner[1], env)[1] == MARK:
+        if STRICT_GATES and SECB[0] != id(n) and inner[0] == "seq" and len(inner[1]) == 2 and inner[1][0] == HOLE and empty_streams_to_marks(inner[1], env)[1] in (MARK, NOFLOW):
             return ID                                                           # R138: `(!_ _)`・`[!_ []~]` は書いた項どおり恒等射の括り
         _kp = KEEP[0] is n
         if _kp: KEEP[0] = n[1]
@@ -6580,6 +6593,7 @@ def _ev(n, env):
                 warn("leftover-lambda", LEFTOVER_MSG); return UNIT
             raise
         if isinstance(v, Closure) and n[1][0] == "id" and not v.alias: v = _cp(v, alias=True)   # [inc] は逆適用の右にできない
+        if type(v) in FLOWS: v = closed_flow(v)                                # 括りは撒く印を閉じる
         return v
     if k == "hole": return UNIT                          # 書いた _ は印(単位)
     if k == "seq": return ev_seq(n[1], env)
@@ -6615,6 +6629,7 @@ def _ev(n, env):
                 its = n[2][1] if n[2][0] in ("prod", "list", "rows") and isinstance(n[2][1], list) else []
                 if not any(node_line(x) not in (None, ln_) for x in its if isinstance(x, tuple)): store_warn(ln_, "`:`")
         if type(v) is Closure and v.__dict__.get("sink"): v = UNIT     # R143: 閉じた適用の `!_` は値の `!_`
+        if type(v) in FLOWS and not (n[2][0] == "id" or n[2][0] == "post" and n[2][1] == "~"): v = closed_flow(v)      # `w : vs~` の w は撒く項のまま、`w : vs~ (f 3)` は器
         env.set(n[1], v); return v
     if k == "opdef":
         OVERRIDES = True
@@ -8336,7 +8351,7 @@ def r104_empty(t, env):
         o = env.owner(t[1])
         if o is None: return False
         return empty_value(o.vars[t[1]]) or t[1] in getattr(o, "zeronames", ())
-    return empty_streams_to_marks([("post", "~", t)], env)[0] == MARK
+    return empty_streams_to_marks([("post", "~", t)], env)[0] in (MARK, NOFLOW)
 def dollar_src(n):
     return "$" + node_src(n[1])
 def node_src(x):
