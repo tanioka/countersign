@@ -90,7 +90,7 @@ sp89: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]
 sp90: strict=7            default=7            sasm=7             
 sp91: strict=8            default=8            sasm=8             
 sp92: strict=10           default=10           sasm=10            
-sp93: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 関数を並べた合成へ `xs~` を撒く形(口が 2 つ)は、まだ出せません(R51)。畳む関数  <<<
+sp93: strict=3            default=3            sasm=3             
 sp94: strict=6            default=6            sasm=6             
 sp95: strict=4            default=4            sasm=4             
 sp96: strict=!_           default=!_           sasm=!_            
