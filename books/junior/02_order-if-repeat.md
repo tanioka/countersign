@@ -1,7 +1,7 @@
 # 第2章 順番・もし・くりかえし
 
 <!-- nav -->
-[← 第1章 コンピュータに頼むとは](01_first-picture.md) | [この本の目次](README.md)
+[← 第1章 コンピュータに頼むとは](01_first-picture.md) | [この本の目次](README.md) | [次: 第3章 変数とリスト →](03_variables-lists.md)
 <!-- /nav -->
 
 Dec 27, 2026 · @たににゃん
