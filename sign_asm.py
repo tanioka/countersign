@@ -18238,10 +18238,11 @@ def post_scalar_(nodes):
     import sign_rows
     info_, cur_ = [None], [None]
     def gone_(a):
-        """走らせる時に `!_` になりうる実引数か"""
+        """走らせる時に `!_` になりうる実引数か、関数(合成 `inc add 3~` の残りの口は 2 つ)か"""
         if a[0] in ("lit", "post"): return False
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
-        return info_[0].level(a, info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}) == 2
+        l_ = info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}
+        return info_[0].level(a, l_) == 2 or info_[0].mayfn(a, l_)
     def top_(n): d = n[1] if n[0] == "export" else n; cur_[0] = d[1] if d[0] == "def" and isinstance(d[1], str) else None; return w(n)
     return [top_(n) for n in nodes]
 

@@ -1379,10 +1379,16 @@ class Rows:
         """流れ `xs~` より前の値の口に、消えうる実引数がある呼び `add (f x) xs~` があれば、(その実引数, それを除いた並び)。残る口の数が変わると、流れの読みも変わる
         (1 つなら前から口へ、2 つなら左からの畳み込み。R51)。いつも消えるなら (None, 除いた並び)"""
         k = next((i for i, a in enumerate(x[1]) if i and unb(a)[:2] == ("post", "~") and len(unb(a)) == 3), 0)
-        if any(self.info.mayfn(a, loc) for a in x[1][1:k]):              # 合成 `ft 9 (fd 5) 9 0~`: 関数の項は口を使わない
+        if any(self.info.mayfn(a, loc) for a in x[1][1:k]):              # 合成 `ft 9 (fd 5) 9 0~`: 関数の項は口を使わず、残りの口を「口 - 1」増やす(R51。`inc add n~` の残りの口は 2 つ)
             z = unb(x[1][k])[2]; vs = [a for a in x[1][1:k] if not self.info.mayfn(a, loc)]
-            if len(ps) - len(vs) > 1 or self.info.kind(z, loc) != "s" or self.info.mayfn(z, loc) or any(self.info.kind(a, loc) != "s" or self.info.level(a, loc) == 2 for a in vs): return None
-            return None, ("seq", x[1][:k] + [("block", unb(z))] + x[1][k + 1:])
+            def opens(a):
+                u = unb(a); as_ = u[1][1:] if self.calls(u, loc) else ()
+                if not (as_ or u[0] == "id" and u[1] in self.info.fns and u[1] not in loc) or any(self.info.kind(y, loc) != "s" or self.info.level(y, loc) == 2 or self.info.mayfn(y, loc) for y in as_): return 9
+                qs = self.info.fns[unb(u[1][0])[1] if as_ else u[1]][0]; return 9 if qs[-1][0] == "destr" and qs[-1][2] else len(qs) - len(as_)      # 残りを受ける `[~r]` のある合成は G19
+            n = len(ps) - len(vs) + sum(opens(a) - 1 for a in x[1][1:k] if self.info.mayfn(a, loc)); z = ("block", unb(z))
+            if n > 2 or self.info.kind(z, loc) != "s" or self.info.mayfn(z, loc) or any(self.info.kind(a, loc) != "s" or self.info.level(a, loc) == 2 for a in vs): return None
+            if n <= 1: return None, ("seq", x[1][:k] + [z] + x[1][k + 1:])
+            return (None, ("seq", [z] + x[1][k + 1:]) if x[1][k + 1:] else z) if self.info.level(z, loc) < 2 and not self.info.noisy(x) else None      # 口 2 つなら、要素 1 つの畳み込みで、その数
         for j, (a, q) in enumerate(zip(x[1][1:k], ps), 1):
             if q[0] == "destr" and j == len(ps): return None
             if optional(q): continue                                     # 既定値の口は既定値になる
