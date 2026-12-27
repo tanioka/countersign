@@ -87,6 +87,25 @@ def write_png(path, w, h, pix):
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                 + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
+
+ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+ICON_SIZES = (16, 32, 48, 64, 128, 256)
+
+def set_icon(root, tk):
+    """窓のアイコンを Sign のロゴにする(assets/sign_logo_<大きさ>.png。johnny-shaman/Sign の Sign_logo.svg から作った)。
+    無い・読めない時は、何もしない(アイコンは窓を開く妨げにしない)。"""
+    imgs = []
+    for n in ICON_SIZES:
+        p = os.path.join(ICON_DIR, f"sign_logo_{n}.png")
+        if not os.path.exists(p): continue
+        try: imgs.append(tk.PhotoImage(file=p))
+        except Exception: pass
+    if not imgs: return
+    try:
+        root.iconphoto(True, *imgs)                         # True: この後に開く窓にも同じアイコン。大きさの違う物を並べると、OS が合う物を選ぶ
+        root._sign_icons = imgs                             # 捨てられないように持っておく
+    except Exception: pass
+
 class Display(DevMem):
     def __init__(self, w=64, h=32, backend="ascii", base=BASE_DEFAULT):
         self.w, self.h, self.base = w, h, base
@@ -228,6 +247,7 @@ class Display(DevMem):
         try:
             import tkinter as tk
             root = tk.Tk(); root.title("Sign display")
+            set_icon(root, tk)
             img = tk.PhotoImage(width=self.w, height=self.h)
             label = tk.Label(root, image=img.zoom(scale), borderwidth=0); label.pack()
         except Exception as e:                              # tkinter が入っていない・画面(DISPLAY)が無い、など。落とさず、理由を知らせて「窓が閉じられた」ことにする
