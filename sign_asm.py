@@ -1207,6 +1207,7 @@ class FnGen:
         self.pre_alloca = False                               # 入口で作業領域を取ったか(伸びる累積)
         self.entry_pos = None
         self.cse_lazy = []                                    # 入口で `__` にしておくスロットの鍵(ループ不変式)
+        self.cse_f = {}                                       # --intmin: 共通部分式の印のスロット(最小値に着きうる式)
         self.cse, self.cse_def = {}, set()                    # 共通部分式の鍵 → スロット(reserve_shared が決める)
         self.base = cell                                      # 一時のスロットはその後ろ
         self.depth = 0
@@ -1230,6 +1231,18 @@ class FnGen:
         walk(body)
         for kx in keys:
             self.cse[kx] = self.base; self.base += 1
+        if INTMIN[0]:                                    # --intmin: 最小値に着きうる共通部分式は、印 x17 も隣のスロットに預ける(2026-12-27)
+            def walk2(t):
+                if isinstance(t, list):
+                    for x in t: walk2(x)
+                elif isinstance(t, tuple) and t:
+                    if t[0] == "block" and len(t) > 3 and t[2] == "sh" and t[3] in self.cse and t[3] not in self.cse_f:
+                        try: ok_ = self.prog.kind(t[1], self.kinds) == "I" and self.imay(t[1])
+                        except AsmError: ok_ = False
+                        if ok_: self.cse_f[t[3]] = self.base; self.base += 1
+                    for x in t:
+                        if isinstance(x, (tuple, list)): walk2(x)
+            walk2(body)
         self.top = self.base
 
     # ---- スロット ----
@@ -1616,7 +1629,8 @@ class FnGen:
         """V5(alpha1)段階 2: 計算が Int の最小値に着きうる項(和・差・積・ビット演算・シフト・冪・`!!`)。頼まれれば、最小値を
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
-        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
+        if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True      # --intmin: 印も預けた共通部分式
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
@@ -1725,13 +1739,31 @@ class FnGen:
             if len(n) > 3 and n[2] in ("sh", "ref") and n[3] in self.cse:
                 # 共通部分式(sign_fuse.share_exprs): 最初の評価で値をスロットに置き、あとの出現は読む。置く前に読む形は、元の式を評価する(安全側)
                 off = self.off(self.cse[n[3]])
+                fo_ = self.off(self.cse_f[n[3]]) if n[3] in self.cse_f else None      # --intmin: 印のスロット
                 if n[2] == "sh":
-                    self.gen(n[1]); self.emit("str x0, [x29, #%d]" % off, "共通部分式の値を置く(あとの枝が読む)"); self.cse_def.add(n[3]); return
+                    if fo_ is None:
+                        self.gen(n[1]); self.emit("str x0, [x29, #%d]" % off, "共通部分式の値を置く(あとの枝が読む)"); self.cse_def.add(n[3]); return
+                    aw_ = self.faware(); self._freq = True; self.gen(n[1])
+                    self.emit("str x0, [x29, #%d]" % off, "共通部分式の値を置く(あとの枝が読む)")
+                    self.emit("str x17, [x29, #%d]" % fo_, "共通部分式の印も置く(1 なら印のビット列は最小値)"); self.cse_def.add(n[3])
+                    if not aw_:                          # 印は x0 が niche のビット列の時だけ意味がある
+                        ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+                        self.emit("cbnz x17, .Ltrap_intmin", "印を読まない所へ出る最小値(罠 7)"); self.lines.append("%s:" % ok_)
+                        self.prog.trap_used = True; self.prog.intmin_trap = True
+                    return
                 if n[3] in self.cse_def:
-                    self.emit("ldr x0, [x29, #%d]" % off, "共通部分式の値を読む(同じ式を再計算しない)"); return
+                    self.emit("ldr x0, [x29, #%d]" % off, "共通部分式の値を読む(同じ式を再計算しない)")
+                    if fo_ is not None:
+                        if self.faware(): self.emit("ldr x17, [x29, #%d]" % fo_, "共通部分式の印")
+                        else:
+                            ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+                            self.emit("ldr x14, [x29, #%d]" % fo_, "共通部分式の印"); self.emit("cbnz x14, .Ltrap_intmin", "印を読まない所へ出る最小値(罠 7)")
+                            self.lines.append("%s:" % ok_); self.prog.trap_used = True; self.prog.intmin_trap = True
+                    return
             if len(n) > 3 and n[2] == "secfold": return self.gen_secfold(n)
             if len(n) > 3 and n[2] == "secelem":
-                self.secelem_check(n)
+                aw_ = self.faware(); self.secelem_check(n)
+                if aw_: self._freq = True                # 写像の要素は印をそのまま中へ頼む(--intmin の器の要素)
                 return self.gen(n[1], tail)
             if (len(n) == 2 or n[2] in ("spid", "inrange")) and self.faware(): self._freq = True        # 括り(器の渡し方の印つきも)は印をそのまま中へ頼む
             return self.gen(n[1], tail)
