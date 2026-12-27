@@ -79,7 +79,7 @@ python3 sign_console.py sign_projects/jr7_net.sn --net=local --display=window:5:
 python3 sign_console.py sign_projects/jr7_net.sn --net=local --display=png:jn{n}.png:96x96 --frames=300 --fps=60 --input=1000:md:1:50:50,1050:mu:1:50:50,1800:md:1:50:50,1850:mu:1:50:50
 ```
 
-左は、ブローカーを動かして 2 回クリックした 300 こま目です。右は、ブローカーを動かさずに作品だけを動かした絵で、帯が赤くなっています。
+1 枚めは、ブローカーを動かして 2 回クリックした 300 こま目です。2 枚めは、ブローカーを動かさずに作品だけを動かした絵で、帯が赤くなっています。
 
 ![ブローカーにつながった画面。上の帯が緑で、SEND 0002、RECV 0042](images/jr7_game.png) ![ブローカーにつながっていない画面。上の帯が赤で、SEND 0000、RECV 0000](images/jr7_off.png)
 
