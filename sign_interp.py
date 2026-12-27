@@ -5530,7 +5530,7 @@ class Parser:
         if len(inner) == 1 and isop(inner[0]): sec = ("sec", "fold", inner[0].text, None, comma)
         elif len(inner) == 2 and isop(inner[0]) and inner[0].pos != "prefix" and inner[1].kind in ATOMS:
             sec = ("sec", "right", inner[0].text, atom_node(inner[1]), comma)
-        elif len(inner) == 2 and inner[0].kind in ATOMS and isop(inner[1]):
+        elif len(inner) == 2 and inner[0].kind in ATOMS and isop(inner[1]) and (comma or inner[1].text != "~" or inner[1].pos != "postfix"):      # `(vs~)` は節でなく、撒いた項を括った物(R51。空白のある `[1 ~]` は節)
             sec = ("sec", "left", inner[1].text, atom_node(inner[0]), comma)
         elif len(inner) == 2 and self.is_op(inner[0], "!") and inner[1].kind == "HOLE":
             sec = ("sec", "not", "!", None, comma)
