@@ -1576,8 +1576,8 @@ class FnGen:
         if n[0] == "lit": emit_imm(self.lines, reg, int_literal(n)); return
         if n[0] == "neg":
             if self.minlit(n):                           # 畳んで出た Int の最小値の字面(`-9223372036854775808`。alpha1 V5 で値)
-                if reg == "x0" and self.imin_aw():       # 受ける所が印を読む: 値の語(niche と同じビット列)と印 1 の対
-                    self.niche(); self.emit("mov x0, x13", "Int の最小値(値)"); self.emit("mov x17, #1", "印: 値"); self.fent()["aware"] = True; return
+                if reg == "x0" and self.fent() is not None and self.fent()["want"]:       # 受ける所が印を読む: 値の語(niche と同じビット列)と印 1 の対
+                    self.faware(); self.niche(); self.emit("mov x0, x13", "Int の最小値(値)"); self.emit("mov x17, #1", "印: 値"); return
                 int_literal(("lit", -(1 << 63))); return    # 運べない所: 断る(V5 の知らせ)
             emit_imm(self.lines, reg, -int_literal(n[1])); return
         if n[0] == "id":
@@ -2857,7 +2857,8 @@ class FnGen:
                 self.lines.append("%s:" % big_)
                 self.emit("mov x0, #0" if op == "/" else "mov x0, x9", "割る数(UInt)が 2^63 以上: 商は 0、余りは被除数")
             elif op == "/":
-                if (self.w1(l) or (lf and dl == "I")) and not (nonzero and int_literal(rr) not in (-1,) if rr[0] == "lit" else False):      # 案 D: 最小値 ÷ -1 は 2^63 で溢れ(sdiv は最小値を返す)
+                lv_ = int_literal(rr) if rr[0] == "lit" else (-int_literal(rr[1]) if rr[0] == "neg" and rr[1][0] == "lit" else None)      # 字面で割る時の割る数
+                if (self.w1(l) or (lf and dl == "I")) and not (nonzero and lv_ is not None and lv_ != -1):      # 案 D: 最小値 ÷ -1 は 2^63 で溢れ(sdiv は最小値を返す)
                     ok_ = self.prog.label()
                     if done is None: done = self.prog.label()
                     self.emit("cmn x10, #1"); self.emit("b.ne %s" % ok_)
@@ -2867,7 +2868,7 @@ class FnGen:
                     self.emit("mov x0, x13", "最小値 ÷ -1 は溢れの `!_`(V5)"); self.emit("b %s" % done)
                     self.lines.append("%s:" % ok_)
                 self.emit("sdiv x0, x9, x10", "商は被除数を超えず、値域は対称なので溢れない(integer_overflow.md §1.1)")
-                if self.w1(l) or (lf and dl == "I"): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる
+                if (self.w1(l) or (lf and dl == "I")) and not (lv_ is not None and abs(lv_) >= 2): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる。|割る数| ≥ 2 の字面なら商は最小値にならない
             else:
                 self.emit("sdiv x11, x9, x10")
                 self.emit("msub x0, x11, x10, x9", "余り = 被除数 - 商 × 割る数")
