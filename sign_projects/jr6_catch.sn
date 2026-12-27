@@ -1,0 +1,266 @@
+`ブロックで作ったゲーム(sign_scratch.html が作りました)。`
+`  python3 sign_console.py <このファイル> --display=window:5:96x96`
+`  tick は毎こま、init は始めに 1 回。画面は毎こまの終わりに自動で出します`
+
+`このファイルの並び: 道具(画面・入力・乱数) → 変数 → ブロックの中身(blk…) → 作った関数 → init → tick → 出来事の帽子`
+`読み方`
+`  名前 : 値         名前を決める(変数は 名前 : 0x200000 のように、置き場の番地に名前を付ける)`
+`  番地 # 値         番地へ値を書く(変数は、番地に付けた名前で 名前 # 値。@番地 は、番地の中身を読む)`
+`  条件の無い行だけの関数(手続き)   行を上から順に行い、最後の行の値を返す(tick・init など。1 行に 1 つのブロック)`
+`  seq2・seq3 …      道具の中で使う、式を順に評価して最後の値を返す関数`
+`  条件 : 値         条件が成り立てば値(行を上から見て、最初に成り立った行が答え)`
+
+gfx : 4x9100000
+inp : 4x9300000
+g_color : gfx + 0x08
+g_x : gfx + 0x0C
+g_y : gfx + 0x10
+g_cmd : gfx + 0x14
+g_arg0 : gfx + 0x18
+g_arg1 : gfx + 0x1C
+tmid : 4x9200008
+tmafter : 4x920000C
+tmevery : 4x9200010
+tmcancel : 4x9200014
+g_src : gfx + 0x28
+g_scale : gfx + 0x30
+g_flip : gfx + 0x34
+ev_count : inp + 0x00
+ev_type : inp + 0x04
+ev_code : inp + 0x08
+ev_pop : inp + 0x14
+mouse_x : inp + 0x20
+mouse_y : inp + 0x24
+keys : inp + 0x100
+SEED : 0x1FFF58
+TMV : 0x1FFF28
+MQN : 0x1FFF30
+MQB : 0x1FFC00
+QUIT : 0x1FFF60
+MX : 0x1FFF40
+MY : 0x1FFF48
+MB : 0x1FFF50
+
+seq2 : a b ? b
+seq3 : a b c ? c
+seq4 : a b c d ? d
+seq5 : a b c d e ? e
+seq6 : a b c d e f ? f
+seq7 : a b c d e f g ? g
+seq8 : a b c d e f g h ? h
+seq9 : a b c d e f g h i ? i
+seq10 : a b c d e f g h i j ? j
+
+ab : v ?
+	v < 0 : 0 - v
+	v
+
+mx2 : a b ?
+	a > b : a
+	b
+
+mn2 : a b ?
+	a < b : a
+	b
+
+ne : a b ?
+	a < b : 1
+	a > b : 1
+	(1 < 0)
+
+clear : c ? seq2 (g_color # c) (g_cmd # 2)
+rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
+line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
+present : z ? g_cmd # 3
+
+mask : d ?
+	d = 0 : 63
+	d = 1 : 6
+	d = 2 : 91
+	d = 3 : 79
+	d = 4 : 102
+	d = 5 : 109
+	d = 6 : 125
+	d = 7 : 7
+	d = 8 : 127
+	111
+
+seg : m k x y w h c ?
+	(((m / k) % 2) = 1) : rect x y w h c
+	0
+
+digit : d x y c ? seq8 (seg (mask d) 1 x y 3 1 c) (seg (mask d) 2 (x + 2) y 1 3 c) (seg (mask d) 4 (x + 2) (y + 2) 1 3 c) (seg (mask d) 8 x (y + 4) 3 1 c) (seg (mask d) 16 x (y + 2) 1 3 c) (seg (mask d) 32 x y 1 3 c) (seg (mask d) 64 x (y + 2) 3 1 c) 0
+number : v x y c ? seq4 (digit ((v / 1000) % 10) x y c) (digit ((v / 100) % 10) (x + 4) y c) (digit ((v / 10) % 10) (x + 8) y c) (digit (v % 10) (x + 12) y c)
+
+rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
+rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
+
+drain : q ?
+	@ev_count = 0 : q
+	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
+	@ev_type = 1 & @ev_code = 113 : seq2 (ev_pop # 0) (0 - 1)
+	seq2 (ev_pop # 0) (drain q)
+
+fin : z ?
+	(@QUIT) = 1 : 0 - 1
+	drain 0
+
+chk : z ?
+	(@QUIT) = 1 : 0 - 1
+	0
+
+`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`
+KEY_RIGHT : 29
+KEY_LEFT : 28
+KEY_SPACE : 32
+
+`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
+`変数 px`
+px : 0x200000
+`変数 bx`
+bx : 0x200008
+`変数 by`
+by : 0x200010
+`変数 点(Sign の名前は v4)`
+v4 : 0x200018
+
+`ブロック「もし キー「→」が押されている なら」`
+blk1 : z ?
+`そうなら`
+`px を 2 ずつ変える`
+	((@(keys + (0x4 * KEY_RIGHT))) = 1) : (px # ((@px) + 2))
+`そうでなければ(何もしない)`
+	0
+
+`ブロック「もし キー「←」が押されている なら」`
+blk2 : z ?
+`そうなら`
+`px を -2 ずつ変える`
+	((@(keys + (0x4 * KEY_LEFT))) = 1) : (px # ((@px) + (0 - 2)))
+`そうでなければ(何もしない)`
+	0
+
+`ブロック「もし (bx + 8) > px かつ bx < (px + 16) なら」`
+blk4 : z ?
+`そうなら`
+`点 を 1 ずつ変える`
+	((((@bx) + 8) > (@px)) & ((@bx) < ((@px) + 16))) : (v4 # ((@v4) + 1))
+`そうでなければ`
+`点 を 0 にする`
+	(v4 # 0)
+
+`ブロック「もし by ≧ 80 なら」の「そうなら」`
+blk3_then : z ?
+`もし (bx + 8) > px かつ bx < (px + 16) なら`
+	(blk4 0)
+`by を 0 にする`
+	(by # 0)
+`bx を 乱数 0〜88 未満 にする`
+	(bx # ((rnd 88) | 0))
+
+`ブロック「もし by ≧ 80 なら」`
+blk3 : z ?
+`そうなら`
+	((@by) >= 80) : blk3_then 0
+`そうでなければ(何もしない)`
+	0
+
+`ブロック「もし px < 0 なら」`
+blk5 : z ?
+`そうなら`
+`px を 0 にする`
+	((@px) < 0) : (px # 0)
+`そうでなければ(何もしない)`
+	0
+
+`ブロック「もし px > 80 なら」`
+blk6 : z ?
+`そうなら`
+`px を 80 にする`
+	((@px) > 80) : (px # 80)
+`そうでなければ(何もしない)`
+	0
+
+`キー「スペース」が押されたときの中身`
+on_key_space : z ?
+`点 を 0 にする`
+	(v4 # 0)
+`px を 40 にする`
+	(px # 40)
+`by を 0 にする`
+	(by # 0)
+`つぎの出来事を読む(ゲームをおわるかも確かめる)`
+	(chk 0)
+
+`「クリックされたとき」の中身`
+on_click_body : b ?
+`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
+	(MB # b)
+`px を マウスの x − 8 にする`
+	(px # ((@mouse_x) - 8))
+`つぎの出来事を読む(ゲームをおわるかも確かめる)`
+	(chk 0)
+
+`「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+init : z ?
+`準備(ブロックではありません)`
+	(SEED # 12345)
+	(QUIT # 0)
+	(MX # 0)
+	(MY # 0)
+	(MB # 0)
+`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
+	(px # 0)
+	(bx # 0)
+	(by # 0)
+	(v4 # 0)
+`px を 40 にする`
+	(px # 40)
+`bx を 乱数 0〜88 未満 にする`
+	(bx # ((rnd 88) | 0))
+`by を 0 にする`
+	(by # 0)
+`点 を 0 にする`
+	(v4 # 0)
+
+`「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+tick : z ?
+`もし キー「→」が押されている なら`
+	(blk1 0)
+`もし キー「←」が押されている なら`
+	(blk2 0)
+`by を 1 ずつ変える`
+	(by # ((@by) + 1))
+`もし by ≧ 80 なら`
+	(blk3 0)
+`もし px < 0 なら`
+	(blk5 0)
+`もし px > 80 なら`
+	(blk6 0)
+`画面を #101830 でぬりつぶす`
+	(clear 0x101830)
+`四角 x bx y by 幅 8 高さ 8 #ffcc00`
+	(rect (@bx) (@by) 8 8 0xFFCC00)
+`四角 x px y 88 幅 16 高さ 4 #ffffff`
+	(rect (@px) 88 16 4 0xFFFFFF)
+`数字 点 を x 2 y 2 #66ff99`
+	(number (ab (@v4)) 2 2 0x66FF99)
+`画面に出す(毎こまの終わり)`
+	(present 0)
+`つぎの出来事を読む(ゲームをおわるかも確かめる)`
+	(chk 0)
+
+on_key : code ?
+`キー「スペース」が押されたとき`
+	code = KEY_SPACE : on_key_space 0
+	0
+
+on_click : x y b ?
+`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
+	b = 1 : on_click_body b
+`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
+	(MB # b)
+
+on_release : x y b ?
+`ボタンを離したので MB を 0 にする`
+	(MB # 0)

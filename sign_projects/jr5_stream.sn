@@ -1,0 +1,312 @@
+`ブロックで作ったゲーム(sign_scratch.html が作りました)。`
+`  python3 sign_console.py <このファイル> --display=window:5:96x96`
+`  tick は毎こま、init は始めに 1 回。画面は毎こまの終わりに自動で出します`
+
+`このファイルの並び: 道具(画面・入力・乱数) → 変数 → ブロックの中身(blk…) → 作った関数 → init → tick → 出来事の帽子`
+`読み方`
+`  名前 : 値         名前を決める(変数は 名前 : 0x200000 のように、置き場の番地に名前を付ける)`
+`  番地 # 値         番地へ値を書く(変数は、番地に付けた名前で 名前 # 値。@番地 は、番地の中身を読む)`
+`  条件の無い行だけの関数(手続き)   行を上から順に行い、最後の行の値を返す(tick・init など。1 行に 1 つのブロック)`
+`  seq2・seq3 …      道具の中で使う、式を順に評価して最後の値を返す関数`
+`  条件 : 値         条件が成り立てば値(行を上から見て、最初に成り立った行が答え)`
+
+gfx : 4x9100000
+inp : 4x9300000
+g_color : gfx + 0x08
+g_x : gfx + 0x0C
+g_y : gfx + 0x10
+g_cmd : gfx + 0x14
+g_arg0 : gfx + 0x18
+g_arg1 : gfx + 0x1C
+tmid : 4x9200008
+tmafter : 4x920000C
+tmevery : 4x9200010
+tmcancel : 4x9200014
+g_src : gfx + 0x28
+g_scale : gfx + 0x30
+g_flip : gfx + 0x34
+ev_count : inp + 0x00
+ev_type : inp + 0x04
+ev_code : inp + 0x08
+ev_pop : inp + 0x14
+mouse_x : inp + 0x20
+mouse_y : inp + 0x24
+keys : inp + 0x100
+SEED : 0x1FFF58
+TMV : 0x1FFF28
+MQN : 0x1FFF30
+MQB : 0x1FFC00
+QUIT : 0x1FFF60
+MX : 0x1FFF40
+MY : 0x1FFF48
+MB : 0x1FFF50
+
+seq2 : a b ? b
+seq3 : a b c ? c
+seq4 : a b c d ? d
+seq5 : a b c d e ? e
+seq6 : a b c d e f ? f
+seq7 : a b c d e f g ? g
+seq8 : a b c d e f g h ? h
+seq9 : a b c d e f g h i ? i
+seq10 : a b c d e f g h i j ? j
+
+ab : v ?
+	v < 0 : 0 - v
+	v
+
+mx2 : a b ?
+	a > b : a
+	b
+
+mn2 : a b ?
+	a < b : a
+	b
+
+ne : a b ?
+	a < b : 1
+	a > b : 1
+	(1 < 0)
+
+clear : c ? seq2 (g_color # c) (g_cmd # 2)
+rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
+line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
+present : z ? g_cmd # 3
+
+mask : d ?
+	d = 0 : 63
+	d = 1 : 6
+	d = 2 : 91
+	d = 3 : 79
+	d = 4 : 102
+	d = 5 : 109
+	d = 6 : 125
+	d = 7 : 7
+	d = 8 : 127
+	111
+
+seg : m k x y w h c ?
+	(((m / k) % 2) = 1) : rect x y w h c
+	0
+
+digit : d x y c ? seq8 (seg (mask d) 1 x y 3 1 c) (seg (mask d) 2 (x + 2) y 1 3 c) (seg (mask d) 4 (x + 2) (y + 2) 1 3 c) (seg (mask d) 8 x (y + 4) 3 1 c) (seg (mask d) 16 x (y + 2) 1 3 c) (seg (mask d) 32 x y 1 3 c) (seg (mask d) 64 x (y + 2) 3 1 c) 0
+number : v x y c ? seq4 (digit ((v / 1000) % 10) x y c) (digit ((v / 100) % 10) (x + 4) y c) (digit ((v / 10) % 10) (x + 8) y c) (digit (v % 10) (x + 12) y c)
+
+rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
+rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
+
+drain : q ?
+	@ev_count = 0 : q
+	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
+	@ev_type = 1 & @ev_code = 113 : seq2 (ev_pop # 0) (0 - 1)
+	seq2 (ev_pop # 0) (drain q)
+
+fin : z ?
+	(@QUIT) = 1 : 0 - 1
+	drain 0
+
+chk : z ?
+	(@QUIT) = 1 : 0 - 1
+	0
+
+`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`
+FTB : 4x1FFE00
+ffill : g i ?
+	i > 34 : 0
+	((FTB + (0x4 * i)) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)
+	0
+
+fglyph : c ?
+	c = 48 : 0r3A33AE62E
+	c = 53 : 0r7E1E0862E
+	c = 61 : 0r1F07C00
+	c = 62 : 0r208208888
+	c = 65 : 0r3A31FC631
+	c = 71 : 0r3A30BC62F
+	c = 77 : 0r4775AC631
+	c = 86 : 0r46318C544
+	c = 88 : 0r462A22A31
+	0
+
+fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))
+ft1 : x y k col ? (seq4 ((fch 65 (x + (0 * k)) y k col) | 0) ((fch 86 (x + (6 * k)) y k col) | 0) ((fch 71 (x + (12 * k)) y k col) | 0) ((g_scale # 1) | 0))
+ft2 : x y k col ? (seq4 ((fch 77 (x + (0 * k)) y k col) | 0) ((fch 65 (x + (6 * k)) y k col) | 0) ((fch 88 (x + (12 * k)) y k col) | 0) ((g_scale # 1) | 0))
+ft3 : x y k col ? (seq5 ((fch 62 (x + (0 * k)) y k col) | 0) ((fch 61 (x + (6 * k)) y k col) | 0) ((fch 53 (x + (12 * k)) y k col) | 0) ((fch 48 (x + (18 * k)) y k col) | 0) ((g_scale # 1) | 0))
+
+`リスト(1 つにつき 8 バイトの置き場を 512 個。先頭に長さ、1 番目からが中身。511 個まで。番号が範囲の外なら何もしない・0)`
+ladd : b v ?
+	(@b) >= 511 : 0
+	seq3 (((b + (0x8 * ((@b) + 1))) # v) | 0) ((b # ((@b) + 1)) | 0) 0
+
+lget : b k ?
+	k < 1 : 0
+	k > (@b) : 0
+	@(b + (0x8 * k))
+
+lput : b k v ?
+	k < 1 : 0
+	k > (@b) : 0
+	seq2 (((b + (0x8 * k)) # v) | 0) 0
+
+`くり返しの関数は、1 回分の仕事を次の呼びの最後の引数(w)で行う(呼びが行の最後にあるので、深くならない)`
+lshl : b k w ?
+	k >= (@b) : 0
+	lshl b (k + 1) (((b + (0x8 * k)) # (@(b + (0x8 * (k + 1))))) | 0)
+
+ldel : b k ?
+	k < 1 : 0
+	k > (@b) : 0
+	seq3 (lshl b k 0) ((b # ((@b) - 1)) | 0) 0
+
+lshr : b k j w ?
+	j < k : 0
+	lshr b k (j - 1) (((b + (0x8 * (j + 1))) # (@(b + (0x8 * j)))) | 0)
+
+lins : b k v ?
+	(@b) >= 511 : 0
+	k < 1 : 0
+	k > ((@b) + 1) : 0
+	seq4 (lshr b k (@b) 0) (((b + (0x8 * k)) # v) | 0) ((b # ((@b) + 1)) | 0) 0
+
+lfind : b v k ?
+	k > (@b) : 0
+	(@(b + (0x8 * k))) = v : k
+	lfind b v (k + 1)
+
+`流れ: メモリのリスト(先頭に長さ)の k〜n 番目を Sign の List にする(n ≥ k ≥ 1)。後ろに ~ を付けると流れになり、[* 2,] などの段に通せる`
+lv : b k n ?
+	k >= n : [(@(b + (0x8 * k)))]
+	[(@(b + (0x8 * k))) (lv b (k + 1) n)~]
+
+`Sign の List ys をメモリのリスト b に書く(器は最後の口 [~ys] で受ける)`
+lfrom : b [~ys] ? seq2 (lw b 0 ||ys|| ys) ((b # ||ys||) | 0)
+lw : b k n [~ys] ?
+	k >= n : 0
+	seq2 (((b + (0x8 * (k + 1))) # (ys ' (k))) | 0) (lw b (k + 1) n ys)
+
+`段に式を使うとき、その値を先に 1 回だけ計算して置く所`
+SK : 0x1FFF88
+
+`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`
+`リスト 値`
+L1 : 0x300000
+`リスト 大きい`
+L2 : 0x301000
+`リスト 二倍`
+L3 : 0x302000
+
+`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
+`変数 平均(Sign の名前は v1)`
+v1 : 0x200000
+`変数 最大(Sign の名前は v2)`
+v2 : 0x200008
+
+`ブロック「値 の平均」(リストを流れにして畳み込む。空なら 0)`
+blk1 : z ?
+	(@L1) = 0 : 0
+	((([+] (lv L1 1 (@L1))~) / (@L1)) | 0)
+
+`ブロック「値 の最大」(リストを流れにして畳み込む。空なら 0)`
+blk2 : z ?
+	(@L1) = 0 : 0
+	([mx2] (lv L1 1 (@L1))~) | 0
+
+`ブロック「二倍 の合計」(リストを流れにして畳み込む。空なら 0)`
+blk3 : z ?
+	(@L3) = 0 : 0
+	([+] (lv L3 1 (@L3))~) | 0
+
+`ブロック「もし (値 の長さ) > 8 なら」`
+blk4 : z ?
+`そうなら`
+`値 の 1 番目を削除する`
+	((@L1) > 8) : (ldel L1 1)
+`そうでなければ(何もしない)`
+	0
+
+`ブロック「値 のうち ≧ 50 の要素だけを 大きい に入れる」(リストを流れにして 絞り込み の段に通す)`
+blk5 : z ?
+	(@L1) = 0 : (L2 # 0) | 0
+	lfrom L2 ([>= 50,] (lv L1 1 (@L1))~)
+
+`ブロック「値 の各要素に × 2 して 二倍 に入れる」(リストを流れにして 写像 の段に通す)`
+blk6 : z ?
+	(@L1) = 0 : (L3 # 0) | 0
+	lfrom L3 ([* 2,] (lv L1 1 (@L1))~)
+
+`「クリックされたとき」の中身`
+on_click_body : b ?
+`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
+	(MB # b)
+`マウスの x を 値 に追加する`
+	(ladd L1 (@mouse_x))
+`もし (値 の長さ) > 8 なら`
+	(blk4 0)
+`値 のうち ≧ 50 の要素だけを 大きい に入れる`
+	(blk5 0)
+`値 の各要素に × 2 して 二倍 に入れる`
+	(blk6 0)
+`つぎの出来事を読む(ゲームをおわるかも確かめる)`
+	(chk 0)
+
+`「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+init : z ?
+`準備(ブロックではありません)`
+	(SEED # 12345)
+	(QUIT # 0)
+	(MX # 0)
+	(MY # 0)
+	(MB # 0)
+	(L1 # 0)
+	(L2 # 0)
+	(L3 # 0)
+`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
+	(v1 # 0)
+	(v2 # 0)
+`値 のすべてを削除する`
+	(L1 # 0)
+`大きい のすべてを削除する`
+	(L2 # 0)
+`二倍 のすべてを削除する`
+	(L3 # 0)
+`平均 を 0 にする`
+	(v1 # 0)
+`最大 を 0 にする`
+	(v2 # 0)
+
+`「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+tick : z ?
+`平均 を 値 の平均 にする`
+	(v1 # (blk1 0))
+`最大 を 値 の最大 にする`
+	(v2 # (blk2 0))
+`画面を #101830 でぬりつぶす`
+	(clear 0x101830)
+`文字 AVG を x 4 y 6 倍率 1 #ffffff`
+	(ft1 4 6 1 0xFFFFFF)
+`数字 平均 を x 40 y 6 #ffffff`
+	(number (ab (@v1)) 40 6 0xFFFFFF)
+`文字 MAX を x 4 y 20 倍率 1 #ffcc00`
+	(ft2 4 20 1 0xFFCC00)
+`数字 最大 を x 40 y 20 #ffcc00`
+	(number (ab (@v2)) 40 20 0xFFCC00)
+`文字 >=50 を x 4 y 34 倍率 1 #66ccff`
+	(ft3 4 34 1 0x66CCFF)
+`数字 大きい の長さ を x 40 y 34 #66ccff`
+	(number (ab (@L2)) 40 34 0x66CCFF)
+`四角 x 0 y 60 幅 (二倍 の合計) ÷ 20 高さ 6 #3fb950`
+	(rect 0 60 (((blk3 0) / 20) | 0) 6 0x3FB950)
+`画面に出す(毎こまの終わり)`
+	(present 0)
+`つぎの出来事を読む(ゲームをおわるかも確かめる)`
+	(chk 0)
+
+on_click : x y b ?
+`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
+	b = 1 : on_click_body b
+`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
+	(MB # b)
+
+on_release : x y b ?
+`ボタンを離したので MB を 0 にする`
+	(MB # 0)
