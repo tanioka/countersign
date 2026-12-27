@@ -6,11 +6,12 @@
 周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。
 並列の比べ(sh run.sh par)は、直列・--par=2・--par=4・--par=4 --par-spec・--par=4 --par-light=0。
 割り算の比べ(sh run.sh div)は、字面で割る所を 掛け算とずらし(--divconst)と sdiv(既定)にした 2 通り。
+最小値の比べ(sh run.sh intmin)は、既定と --intmin(Int の最小値を値の語と印の対で運ぶ)の 2 通り。8 つのプログラム。
   div10  桁の和(10 で割る商と余り。割られる数は 0 以上)        div7    7 で割る商と -3 で割る余り(負の数も)
   mod    1000000007 で割る余り(掛ける数が 2^63 以上の並び)      time60  3600 と 60 で割る(時・分・秒)
-使い方: python3 speed.py [par|div] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
+使い方: python3 speed.py [par|div|intmin] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
 import os, statistics, subprocess, sys, time
-HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV else sys.argv[1:]
+HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; IMIN = "intmin" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV or IMIN else sys.argv[1:]
 RUN = ARGS[1:]; N = int(ARGS[0]) if ARGS else 5
 WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524"}
 KIND = [("今", ""), ("検査残し", "_norange"), ("最適化無", "_noopt")]
@@ -20,6 +21,9 @@ if PAR:                       # 並列の比べ(sh run.sh par): スレッドの�
 if DIV:                       # 割り算の比べ(sh run.sh div): 掛け算とずらし(今)と sdiv。答えは Python で求めた値
     WANT = {"div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
     KIND = [("掛け算とずらし", ""), ("sdiv", "_sdiv")]
+if IMIN:                      # 最小値の比べ(sh run.sh intmin): 既定(今)と --intmin。字面で割る 4 つは既定(sdiv)の物を基準にする
+    WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524", "div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
+    KIND = [("既定", ""), ("--intmin", "_intmin")]
 def state():
     o = []
     for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):
@@ -35,7 +39,8 @@ for p, want in WANT.items():
     T = {s: [] for _, s in KIND}
     for _ in range(N):
         for _, s in KIND:
-            t = time.perf_counter(); r = subprocess.run(RUN + [os.path.join(HERE, "bin", "speed_" + p + s)], stdin=subprocess.DEVNULL, capture_output=True, text=True); T[s].append(time.perf_counter() - t)
+            b_ = "speed_" + p + ("_sdiv" if IMIN and not s and p in ("div10", "div7", "mod", "time60") else s)
+            t = time.perf_counter(); r = subprocess.run(RUN + [os.path.join(HERE, "bin", b_)], stdin=subprocess.DEVNULL, capture_output=True, text=True); T[s].append(time.perf_counter() - t)
             if r.stdout.strip() != want or r.returncode: bad += 1; print("DIFF  speed_%s%s rc=%d %r(正しくは %s) %s" % (p, s, r.returncode, r.stdout[:80], want, r.stderr[:200]))
     base = statistics.median(T[""])
     print("%-8s" % p + "  ".join("%s 中央 %.3f 最速 %.3f 最遅 %.3f(%.2f 倍)" % (n, statistics.median(T[s]), min(T[s]), max(T[s]), statistics.median(T[s]) / base) for n, s in KIND), flush=True)
