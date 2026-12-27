@@ -208,6 +208,8 @@ class Cpu:
             elif op == "madd": self.setreg(args[0], (self.reg(args[3]) + self.reg(args[1]) * self.reg(args[2])) & M64)
             elif op == "cmp":
                 self.addflags(self.reg(args[0]), self.val(args[1] if len(args) < 3 else args[1] + "," + args[2]), True)
+            elif op == "cmn":
+                self.addflags(self.reg(args[0]), self.val(args[1] if len(args) < 3 else args[1] + "," + args[2]), False)
             elif op == "ccmp":
                 if self.cond(args[3]): self.addflags(self.reg(args[0]), self.val(args[1]), True)
                 else: f = int(args[2][1:], 0); self.nzcv = [(f >> 3) & 1, (f >> 2) & 1, (f >> 1) & 1, f & 1]
