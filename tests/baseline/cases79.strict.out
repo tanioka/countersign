@@ -420,7 +420,7 @@ k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 1, 2, 3, 4, 5, 6, 2], 
 k420: strict=[3, 3, 4, 0] default=[3, 3, 4, 0] sasm=[3, 3, 4, 0]  
 k421: strict=7            default=7            sasm=7             
 k422: strict=5            default=5            sasm=5             
-k423: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=ASMERR エラー: t.sn:5:4: empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。  (両方断る)
+k423: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=!_           sasm=ASMERR エラー: t.sn:5:4: empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。  (両方断る)
 k424: strict=[3.5, 3.0, 0.0] default=[3.5, 3.0, 0.0] sasm=[3.5, 3.0, 0.0]
 k425: strict=`30`         default=`30`         sasm=`30`          
 k426: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
