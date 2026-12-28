@@ -1,5 +1,5 @@
 # alpha1 追従: 設計者の仕様(johnny-shaman/Sign)の R 規則・V 規則の見本を strict と突き合わせ、前回との差を出す。
-# 仕様リポジトリが非公開なら、リポジトリの secret SPEC_TOKEN(読み取りの token)を設定する。
+# 仕様リポジトリは公開なので、token を使わずに取る(期限の切れた token があると、公開のリポジトリでも認証エラーになる)。
 name: spec-track
 on:
   schedule: [{cron: "17 21 * * *"}]   # 毎日 06:17 JST
@@ -12,11 +12,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: johnny-shaman/Sign
-          path: sign-spec
-          token: ${{ secrets.SPEC_TOKEN || github.token }}
+      - name: 仕様を取る(token なし)
+        run: git clone --depth 1 https://github.com/johnny-shaman/Sign sign-spec
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - name: 見本を突き合わせる
