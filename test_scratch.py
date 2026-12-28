@@ -92,7 +92,7 @@ def main():
     IFB = {"t": "if", "c": CMP(">", V("px"), N(3)), "then": [SET("px", N(1)), {"t": "change", "v": "px", "e": N(2)}], "else": [SET("px", N(9))]}
     cp = proj(["px"], init=[SET("px", N(5))], tick=[{"t": "rect", "x": V("px"), "y": N(1), "w": N(2), "h": N(3), "c": {"t": "c", "v": "#ff0000"}}, IFB])
     csrc = gen(cp)
-    check("手続き: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文。seq も | 0 も使わない)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t(rect (@px) 1 2 3 0xFF0000)\n" in csrc, "`px を 5 にする`\n\t(px # 5)\n" in csrc), (True, True))
+    check("手続き: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文。seq も | 0 も使わない)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t(rect (@px) 1 2 3 0rFF0000)\n" in csrc, "`px を 5 にする`\n\t(px # 5)\n" in csrc), (True, True))
     tk = csrc[csrc.index("tick : z ?"):]
     check("手続き: tick は seqN も | 0 も無い(行が並ぶだけ)", ("seq" in tk, "| 0" in tk, tk.startswith("tick : z ?\n")), (False, False, True))
     check("手続き: もし の中身が複数の文なら、枝の無い小さな関数(blkN_then)に分け、1 つなら枝の行にそのまま書く", ("blk1_then : z ?" in csrc, "`px を 1 にする`\n\t(px # 1)\n`px を 2 ずつ変える`\n\t(px # ((@px) + 2))" in csrc, "\t0\n" in csrc, "((@px) > 3) : blk1_then 0" in csrc, "\t(px # 9)" in csrc), (True, True, True, True, True))

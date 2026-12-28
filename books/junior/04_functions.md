@@ -65,9 +65,9 @@ python3 sign_console.py sign_projects/jr4_func.sn --display=png:jf{n}.png:96x96 
 `関数「枠を描く x y」を定義する(手続き)(Sign の名前は f1 x y)`
 f1 : x y ?
 `四角 x x y y 幅 88 高さ 20 #66ccff`
-	(rect x y 88 20 0x66CCFF)
+	(rect x y 88 20 0r66CCFF)
 `四角 x x + 2 y y + 2 幅 84 高さ 16 #101830`
-	(rect (x + 2) (y + 2) 84 16 0x101830)
+	(rect (x + 2) (y + 2) 84 16 0r101830)
 ```
 
 - `f1 : x y ?` は、「`x` と `y` を受け取る関数に、`f1` という名前を付ける」という意味です【仕様】。`?` の左が引数、右(ここでは次の行から)が中身です。日本語の名前は、エディタが `f1`・`f2` … に置きかえます【拡張】。

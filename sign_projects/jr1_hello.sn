@@ -138,15 +138,15 @@ init : z ?
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
 tick : z ?
 `画面を #101830 でぬりつぶす`
-	(clear 0x101830)
+	(clear 0r101830)
 `四角 x 0 y 70 幅 96 高さ 26 #2e8b57`
-	(rect 0 70 96 26 0x2E8B57)
+	(rect 0 70 96 26 0r2E8B57)
 `四角 x 60 y 50 幅 20 高さ 20 #ffcc00`
-	(rect 60 50 20 20 0xFFCC00)
+	(rect 60 50 20 20 0rFFCC00)
 `文字 HELLO を x 8 y 8 倍率 2 #ffffff`
-	(ft1 8 8 2 0xFFFFFF)
+	(ft1 8 8 2 0rFFFFFF)
 `数字 7 × 6 を x 8 y 34 #66ccff`
-	(number (ab (7 * 6)) 8 34 0x66CCFF)
+	(number (ab (7 * 6)) 8 34 0r66CCFF)
 `画面に出す(毎こまの終わり)`
 	(present 0)
 `ゲームをおわるか確かめて、たまった出来事を捨てる`

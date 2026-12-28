@@ -110,22 +110,22 @@ S1C : 0x1F0020
 S1H : 0x1F0028
 
 pcol : ch ?
-	ch = 0u61 : 0x000000
-	ch = 0u62 : 0xFFFFFF
-	ch = 0u63 : 0xE0453A
-	ch = 0u64 : 0xF0912A
-	ch = 0u65 : 0xF5D90A
-	ch = 0u66 : 0x3FB950
-	ch = 0u67 : 0x1F8A70
-	ch = 0u68 : 0x2AA8E0
-	ch = 0u69 : 0x2155D4
-	ch = 0u6A : 0x7A4BD8
-	ch = 0u6B : 0xC24EC4
-	ch = 0u6C : 0xFF9FB2
-	ch = 0u6D : 0x8A5A2B
-	ch = 0u6E : 0xD9B38C
-	ch = 0u6F : 0x8892A0
-	ch = 0u70 : 0x3A3F48
+	ch = 0u61 : 0r000000
+	ch = 0u62 : 0rFFFFFF
+	ch = 0u63 : 0rE0453A
+	ch = 0u64 : 0rF0912A
+	ch = 0u65 : 0rF5D90A
+	ch = 0u66 : 0r3FB950
+	ch = 0u67 : 0r1F8A70
+	ch = 0u68 : 0r2AA8E0
+	ch = 0u69 : 0r2155D4
+	ch = 0u6A : 0r7A4BD8
+	ch = 0u6B : 0rC24EC4
+	ch = 0u6C : 0rFF9FB2
+	ch = 0u6D : 0r8A5A2B
+	ch = 0u6E : 0rD9B38C
+	ch = 0u6F : 0r8892A0
+	ch = 0u70 : 0r3A3F48
 	0 - 1
 
 ldrow : base w r i [~s] ?
@@ -230,9 +230,9 @@ tick : z ?
 	(blk1 0)
 	(blk2 0)
 	(blk3 0)
-	(clear 0x101830)
-	(rect (@v1) (@v2) 8 8 0xFFCC00)
-	(number (ab (@v5)) 2 2 0xFFFFFF)
+	(clear 0r101830)
+	(rect (@v1) (@v2) 8 8 0rFFCC00)
+	(number (ab (@v5)) 2 2 0rFFFFFF)
 	(present 0)
 	(chk 0)
 
