@@ -3635,15 +3635,20 @@ def closed_flow(v):
     名前は `w : vs~` のように右辺が `~` の項1つの時だけ印を持ち越し(`:` はメタ)、並び・計算・呼びの答えは印を持たない"""
     return v[0] if type(v) is LoweredOne else str(v) if type(v) is LoweredStr else list(v)
 def flow_scalars(items, vals):
-    """alpha1 R51: 撒いた `x~` は、中身が1つでも流れの1項(`add w1~`(w1 : [5])は畳み込みで 5、`add n~ 4` は `3 4`)。残りの口が2つ以上の関数へ来る所だけ印を付ける"""
-    f = vals[0]
-    if type(f) is not Closure or f.variadic or f.params is None or not SPREAD_ARGS[0]: return vals
+    """alpha1 R51: 撒いた `x~` は、中身が1つでも流れの1項(`add w1~`(w1 : [5])は畳み込みで 5、`add n~ 4` は `3 4`)。残りの口が2つ以上の関数へ来る所だけ印を付ける。
+    関数は並びの途中でもよい(`1 (add) n~ 4` は `1 3 4`)"""
+    f, k = vals[0], 0
+    if type(f) is not Closure:
+        k = next((i for i, v in enumerate(vals) if type(v) is Closure), len(vals)) if any(m[0] == "post" for m in items) else len(vals)
+        if k >= len(vals) - 1: return vals
+        f = vals[k]
+    if f.variadic or f.params is None or not SPREAD_ARGS[0]: return vals
     need = len(f.params) - len(f.args); comp = False; out = None
-    for i in range(1, len(items)):
-        m = items[i]; v = vals[i]
-        if is_unit(v) and not comp and i - 1 < need:            # 値の口に来た `!_` は消えて、口を使わない(V3)。`add (3 < 2) 5~ 7` は `add 5~ 7`
-            q = f.params[len(f.params) - need + i - 1]; need += q[0] == "name" and not slot_optional(q); continue
-        if m[0] == "post" and m[1] == "~" and m[2][0] != "post" and (comp or need - (i - 1) >= 2) \
+    for i in range(k + 1, len(items)):
+        m = items[i]; v = vals[i]; j = i - k - 1
+        if is_unit(v) and not comp and j < need:                # 値の口に来た `!_` は消えて、口を使わない(V3)。`add (3 < 2) 5~ 7` は `add 5~ 7`
+            q = f.params[len(f.params) - need + j]; need += q[0] == "name" and not slot_optional(q); continue
+        if m[0] == "post" and m[1] == "~" and m[2][0] != "post" and (comp or need - j >= 2) \
                 and not isinstance(v, (list, dict, Closure, Stream)) and (not isinstance(v, str) or len(v) == 1) and not is_unit(v):
             if out is None: out = list(vals)
             out[i] = LoweredOne([v])
@@ -3899,9 +3904,12 @@ def resolve_fold(vs):
     items = list(vs)
     acc, pre = items[0], None                            # pre: 積まれた関数の下に残る値
     if isinstance(acc, Closure): acc = Pipe(acc)
-    def settle(out):                                     # 値になったら、下に残した値と並べる
+    def settle(out):                                     # 値になったら、下に残した値と並べる(答えの後ろに流れの残りを積んだ並びは、同じ階に続ける。R51)
         nonlocal acc, pre
-        acc, pre = (join(pre, out) if pre is not None else out), None
+        if pre is not None and type(out) is Open:
+            for e in out: pre = join(pre, e)
+            acc, pre = pre, None
+        else: acc, pre = (join(pre, out) if pre is not None else out), None
     for x in items[1:]:
         if isinstance(acc, Pipe):
             if isinstance(x, Closure): acc.stages.extend(parts_of(x))

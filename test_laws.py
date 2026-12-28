@@ -344,6 +344,8 @@ M = "map : f [~l] ? [@f,] l~\nmap2 : f [~t] ? @f t~\nvs : 1 , 2 , 3\n"
 val(c, "inc vs~", "[2, 2, 3]", only="strict"); val(c, "add vs~", "6", only="strict"); val(c, "add 1 vs~", "[2, 2, 3]", only="strict")
 val(c, "[+ 1] [1 2 3]~", "[2, 2, 3]", only="strict"); val(c, "inc [5]~", "6", only="strict"); val(c, "add [5]~ 3", "[5, 3]", only="strict")
 val(c, "add []~", "__", only="strict")
+val(c, "5 add vs~", "[5, 6]", only="strict"); val(c, "5 (add 1) vs~", "[5, 2, 2, 3]", only="strict"); val(c, "5 add 7~ 3", "[5, 7, 3]", only="strict"); val(c, "5 add [7]~ 3", "[5, 7, 3]", only="strict")      # 値の後ろに積まれた関数へ来た流れも同じ(中身が 1 つでも)
+val(c, "tw : x ? x x\n5 tw vs~", "[5, 1, 1, 2, 3]", only="strict")                                                                    # 答えが器でも、残りと同じ階に積む
 val(c, M + "map2 $inc vs", "[2, 2, 3]", only="strict")
 val(c, "inc []~ 5", "6"); val(c, "inc []~", "__", only="strict"); warns(c, "inc []~", "leftover-lambda"); gate(c, "f3 vs~", "G19"); gate(c, "[<<] vs~", "G19")
 val(c, "add 1 2 3", "[3, 3]", only="strict")
