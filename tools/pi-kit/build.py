@@ -26,11 +26,17 @@ def main():
     out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "pi-kit")); kit = os.path.join(out, "sign-pi-kit"); shutil.rmtree(kit, ignore_errors=True); bad = []
     for d in ("bin", "exp", "in", "iot", "tmp"): os.makedirs(os.path.join(kit, d))
     env = {**os.environ, "SIGN_SHOW_LAST": "0", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}      # Windows でも実機と同じ UTF-8 で出す(管の先の既定は cp932)
-    for s, suf, flags in [(n, "", []) for n in CHECK + WIRED] + SPEED:
+    for t_ in ("clang", "ld.lld"):
+        if not shutil.which(t_): raise SystemExit("%s が見つかりません(PATH に入れてください)" % t_)
+    jobs = [(n, "", []) for n in CHECK + WIRED] + SPEED
+    print("組みます: %d 本(数分かかります)" % len(jobs), flush=True)
+    for k_, (s, suf, flags) in enumerate(jobs):
         n = s + suf
+        print("  [%d/%d] %s" % (k_ + 1, len(jobs), n), flush=True)
         r = subprocess.run([sys.executable, SIGN, "--asm", src(s), "--target=linux", "--real-dev", "--charset=utf32", *flags, "--elf=" + os.path.join(kit, "bin", n)], capture_output=True, text=True)
         if r.returncode or not os.path.exists(os.path.join(kit, "bin", n)): raise SystemExit("%s を組めません:\n%s" % (n, r.stderr[-800:]))
         os.chmod(os.path.join(kit, "bin", n), 0o755)
+    print("インタープリタで答えを作ります: %d 本" % len(CHECK), flush=True)
     for n in CHECK:
         i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; stdin = stdin.replace(b"\r\n", b"\n") if os.name == "nt" else stdin; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
         r = subprocess.run([sys.executable, SIGN, "--check-int", src(n), *opt], input=stdin, capture_output=True, env=env, cwd=os.path.join(kit, "tmp")); got = r.stdout
