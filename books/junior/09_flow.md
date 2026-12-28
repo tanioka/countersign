@@ -1,7 +1,7 @@
 # 第9章 フローで組み立てる
 
 <!-- nav -->
-[← 第8章 センサーで測って LED を点ける](08_sensor-led.md) | [この本の目次](README.md)
+[← 第8章 センサーで測って LED を点ける](08_sensor-led.md) | [この本の目次](README.md) | [次: 第10章 Sign の文を自分で書く →](10_write-sign.md)
 <!-- /nav -->
 
 Dec 28, 2026 · @たににゃん
