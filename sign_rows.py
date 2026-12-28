@@ -2949,6 +2949,7 @@ NUM_OR_BOX = "答えが数か器かが、流れ `xs~` の長さで変わる呼�
 OPEN_FOLD = "途中の答えが `!_` になりうる畳み込み `%s … xs~` を、並びの途中や式の中に置く形は、まだ出せません(R51。`!_` は口に入らず、口の開いた関数が残って後ろの項を取ります)"
 END = ("end",)                                                     # streams.go: 並びの途中の呼びの、実引数の終わり
 HALTS = set()                                                      # streams が作った、必ず止まる関数
+NO_FLOW = "書き直せる流れがありません"
 TOO_MANY = "器を撒いた呼びの場合分けが多すぎて、書き切れません。呼びを関数に分けてください"
 MADE = set()                                                       # streams が作った包み。数と、数だけを並べた器だけを渡す
 DRAIN = [False]                                                    # 並びに残りうる関数の後ろに流れのある並び `(add r) xs~` があったか(streams.drain)
@@ -3349,7 +3350,7 @@ def streams(nodes):
                 def yes():
                     def close(y):
                         """式の中に置いた、畳んだ答え y と後ろの項。口が 2 つ以上残りうる所の実引数なら、後ろの項が 1 つでもあれば長さの見えない器で、全部消えれば数"""
-                        if not more or place is True: return None
+                        if not more: return None
                         if not arg: return call(("block", unb(y)) if unb(y)[0] != "id" else y, [], more)
                         ys = [b if flow(b) is None else flow(b) for b in more]
                         if any(info.mayfn(b, loc) for b in ys): stuck(MAY_OPEN % f[1])
@@ -3363,7 +3364,7 @@ def streams(nodes):
                     if how == "w" and vague and (more or not place): stuck(OPEN_FOLD % f[1])
                     join = how == "l" or how == "t" and all(flow(b) is None and info.kind(b, loc) == "s" and not info.mayfn(b, loc) for b in more)      # 後ろの項も包みが受ける。答えが消えて、後ろの器 1 つだけが残りうる時は、受けない(要素が 1 つでも器)
                     def pack(kp):
-                        ks, fold = [z for z in kp if z[0] is not void], how == "w"; direct = fold and place is True      # 後の段が畳むのは、答えの所だけ
+                        ks, fold = [z for z in kp if z[0] is not void], how == "w"; direct = fold and place is True and all(flow(b) is None and info.kind(b, loc) == "s" for b in more)      # 後の段が畳むのは、答えの所の、後ろに器の無い物だけ
                         h = f if direct and easy else wrap(f[1], tuple(b is void for b, _ in kp), "s" if fold and not direct else how)
                         if direct: return call(h, ks + [(("post", "~", bare(X)), False)], more)
                         if not fold: return call(h, ks + [(bare(X), False)], more) if join else tail(call(h, ks + [(bare(X), False)], []), more)
@@ -3498,11 +3499,11 @@ def streams(nodes):
         for j, y in enumerate(x[1][:-1]):
             if flow(y) is not None or not info.mayfn(y, loc): continue
             u, after = unb(y), x[1][j + 1:]; h, as_ = (u, []) if u[0] == "id" else (unb(u[1][0]), list(u[1][1:])) if r.calls(u, loc) else (("",), [])
-            if h[0] != "id" or h[1] not in info.fns or h[1] in loc or not any(flow(b) is not None for b in after) or any(flow(a) is not None for a in as_): return x
+            if h[0] != "id" or h[1] not in info.fns or h[1] in loc or not any(flow(b) is not None for b in after) or any(flow(a) is not None or isfn(a, loc) for a in as_): return x      # 関数を渡した合成 `(inc add) xs~` は、後ろの関数の口も数える
             ps, seats = info.fns[h[1]][0], 0; its = [b for b in after if flow(b) is not None]
             if not all(plain(flow(b), loc) for b in its): return x
             for a in as_: seats += seats < len(ps) and (ps[seats][0] == "destr" or optional(ps[seats]) or info.level(a, loc) < 2 and not info.mayfn(a, loc))
-            risk.append(h[1]); DRAIN[0] = True; tight = len(ps) - seats <= 1 and not any(optional(q) for q in ps)
+            risk.append(h[1]); DRAIN[0] = True; tight = len(ps) - seats <= 1 and not any(optional(q) for q in ps) and not any(info.mayfn(a, loc) for a in as_)
             try:
                 if arg and not j: raise Refuse(ROW_ARG % h[1])
                 z = pour(("seq", [h] + as_), loc, False if j else place, False, after)

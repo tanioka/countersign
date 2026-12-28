@@ -23550,7 +23550,7 @@ def main_(argv):
                 sign_rows.NOTE[0] = say_note
                 try:
                     nx_ = sign_rows.streams(ns_)                             # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
-                    if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse("書き直せる流れがありません")
+                    if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
                 for nm_, f_, ks_ in sign_rows.SEATED: USER_REST.update((nm_, j_) for j_, i_ in enumerate(ks_) if (f_, i_) in USER_REST)      # 写しの `[~xs]` も 0 個を受ける
@@ -23650,7 +23650,7 @@ def main_(argv):
                     weak_note(buf_); pass_notes(buf_, said_); print("information: %s: 撒いた器の呼びを、流れの無い呼びに書き直して出しました" % path, file=__import__("sys").stderr)
                     return 0
                 why_ = why_ or [l_.split("出せません: ", 1)[1] for l_ in buf_.getvalue().splitlines() if "出せません: " in l_][-1:]
-            if refuse_ and why_: e = AsmError(why_[0])         # 書き直した形で断った訳を言う
+            if refuse_ and why_ and why_[0] != sign_rows.NO_FLOW: e = AsmError(why_[0])      # 書き直した形で断った訳を言う
         def sur_():
             """値の口へ配る器の余りを、答えの後ろに積む形なら出せるか(出せたら True)"""
             if not STRICT[0] or any(z_[0] for z_ in (sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)) or not sign_rows.WEAK[0]: return False
