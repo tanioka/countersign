@@ -2830,7 +2830,7 @@ class FnGen:
                 if rf: self.emit("cbnz x17, %s" % nr, "右の印が 1 なら 2^63 の値")
                 self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nr)
-        iaw_ = aw and op in ("+", "-", "*") and dl == dr == "I" and not (lf or rf)     # Int の最小値の対: 印は冷たい道で置く(ふつうの道の答えは印のビット列にならない)
+        iaw_ = aw and op in ("+", "-", "*") and dl == dr == "I"     # Int の最小値の対: 印は冷たい道で置く(ふつうの道の答えは印のビット列にならない。項が `!_` の道は pass_flag が置く)
         if aw and not iaw_: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
         if op in ("<<", ">>") and done is None: done = self.prog.label()
         if op in ("/", "%"):
