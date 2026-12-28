@@ -537,6 +537,52 @@ def _lit_list(e, defs):
 
 
 REST_NAMES = set()                                             # `[~xs]` の口の名前(空の器でも本体が走るので、`!_` になりうる)。sign_asm が呼ぶ前に入れる
+WEAK = [frozenset()]                                           # いま見ている関数の仮引数のうち、数 1 つと決まらない物(残りの器 `~r`・渡されないことのある `[a b]` の b・器を丸ごと受けうる既定値の口)
+
+
+def _weak_params(nodes, defs):
+    """関数 → 数 1 つと決まらない仮引数の名前。どの呼びでも、括りの名前の数だけの必ず決まる数が渡されると分かる名前のほかは、決まらないと見る"""
+    lams = {f: d[2] for f, d in defs.items() if d[2][0] == "lam" and d[2][1]}
+    loose = {f: [([], [p[1]], None) if p[0] == "name" else (list(p[1]), [], p[2]) for p in b[1]] for f, b in lams.items() if any(p[0] == "destr" or len(p) > 2 and p[2] is not None for p in b[1]) and all(p[0] in ("name", "destr") for p in b[1])}
+    weak = {f: {r for _, _, r in v if r} for f, v in loose.items()}
+    def all_(f): weak[f] |= {n for ns, ds, _ in loose[f] for n in ns} | {p[1] for p in lams[f][1] if p[0] == "name" and len(p) > 2 and p[2] is not None}
+    def walk(t, own):
+        if isinstance(t, list):
+            for x in t: walk(x, own)
+            return
+        if not isinstance(t, tuple) or not t: return
+        if t[0] == "id" and len(t) == 2:
+            if t[1] in loose and t[1] not in own: all_(t[1])       # 呼びの頭でない所に書いた関数: 何を渡されるか分からない
+            return
+        if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2:
+            h = _strip(t[1][0]); f = h[1] if h[:1] == ("id",) and len(h) == 2 and h[1] in loose and h[1] not in own else None
+            if f is not None:
+                as_ = t[1][1:]; ps = lams[f][1]; dv = {k: v for k, v in defs.items() if k not in own}
+                if len(as_) > len(ps) or any(p[0] == "destr" for p in ps[len(as_):]): all_(f)
+                else:
+                    for p, a in zip(ps, as_):
+                        ll = _lit_list(a, dv) if p[0] == "destr" else None
+                        n = 0
+                        for x in ll or [a]:
+                            if not _scalar_total(x, dv, {}): break
+                            n += 1
+                        if p[0] == "destr": weak[f] |= set(p[1][n:])
+                        elif len(p) > 2 and p[2] is not None and not n: weak[f].add(p[1])
+                for x in as_: walk(x, own)
+                return
+        for x in kids(t):
+            if isinstance(x, (tuple, list)): walk(x, own)
+    keep = WEAK[0]
+    try:
+        while True:
+            n = sum(map(len, weak.values()))
+            for d in nodes:
+                d = d[1] if isinstance(d, tuple) and d and d[0] == "export" else d
+                b = d[2] if isinstance(d, tuple) and d and d[0] == "def" else d
+                own = {n_ for p in b[1] for n_ in ([p[1]] if p[0] == "name" else list(p[1]) + [p[2]] if p[0] == "destr" else []) if n_} if isinstance(b, tuple) and b and b[0] == "lam" and b[1] else set()
+                WEAK[0] = frozenset(weak.get(d[1], ())) if d is not b else frozenset(); walk(b[2] if own else b, own)
+            if sum(map(len, weak.values())) == n: return weak
+    finally: WEAK[0] = keep
 
 
 def _scalar_total(e, defs, totals, depth=0):
@@ -545,7 +591,7 @@ def _scalar_total(e, defs, totals, depth=0):
     if not isinstance(e, tuple) or not e: return False
     t = e[0]
     if t == "lit": return isinstance(e[1], int) and not isinstance(e[1], bool) and (len(e) < 3 or e[2] != "Address")
-    if t == "id": return len(e) == 2 and e[1] != "__" and e[1] not in REST_NAMES and (e[1] not in defs or _const_total(e[1], defs, totals, depth))
+    if t == "id": return len(e) == 2 and e[1] != "__" and e[1] not in REST_NAMES and e[1] not in WEAK[0] and (e[1] not in defs or _const_total(e[1], defs, totals, depth))
     if t == "neg": return _scalar_total(e[1], defs, totals, depth)
     if t == "bin" and len(e) == 4 and e[1] in SHARE_STRICT:
         if e[1] in ("/", "%"):
@@ -616,6 +662,7 @@ def scalarize_records(nodes):
             defs[d[1]] = d
     for n in dup: defs.pop(n, None)
     totals = {}
+    weak = _weak_params(nodes, defs)
     made = {}; newdefs = []
     shadow = [set()]                                       # いま見ている関数の仮引数(定義と同じ名前でも、仮引数が勝つ)
     def dv():
@@ -687,7 +734,7 @@ def scalarize_records(nodes):
         d = defs.get(p)
         if d is None or d[2][0] != "lam" or not all(q[0] in ("name", "destr") for q in d[2][1]): return None
         ks = set(); bad = [False]
-        saved = shadow[0]; shadow[0] = pnames(d[2])
+        saved = shadow[0], WEAK[0]; shadow[0] = pnames(d[2]); WEAK[0] = frozenset(weak.get(p, ()))
         def walk(R):
             b = _strip(R)
             if isinstance(b, tuple) and b and b[0] == "cases":
@@ -706,7 +753,7 @@ def scalarize_records(nodes):
                     elif k2 != -1: ks.add(k2)
                     return
             bad[0] = True
-        walk(d[2][2]); shadow[0] = saved
+        walk(d[2][2]); shadow[0], WEAK[0] = saved
         r = None if bad[0] or len(ks) != 1 else next(iter(ks))
         if bad[0] or len(ks) > 1: rl_memo[p] = None; return None
         if not ks: return -1
@@ -753,8 +800,8 @@ def scalarize_records(nodes):
                         return ("seq", [("id", q)] + list(b[1][1:]) + [("id", x) for x in extra])
             ok[0] = False
             return R
-        saved2 = shadow[0]; shadow[0] = pnames(pd[2])
-        nb = T(pd[2][2]); shadow[0] = saved2
+        saved2 = shadow[0], WEAK[0]; shadow[0] = pnames(pd[2]); WEAK[0] = frozenset(weak.get(p, ()))
+        nb = T(pd[2][2]); shadow[0], WEAK[0] = saved2
         if not ok[0]:
             # 失敗: この途中で作った物のうち、失敗した名前を使う物(輪の途中の物)を、不動点まで取り消す。使わない物は完成した関数なので残す
             failed = {nm}
@@ -802,9 +849,9 @@ def scalarize_records(nodes):
         return t
     def rw_top(n):
         if isinstance(n, tuple) and n and n[0] == 'def' and len(n) > 2 and n[2][0] == 'lam':
-            shadow[0] = pnames(n[2])
+            shadow[0] = pnames(n[2]); WEAK[0] = frozenset(weak.get(n[1], ()))
             try: return rw(n)
-            finally: shadow[0] = set()
+            finally: shadow[0] = set(); WEAK[0] = frozenset()
         return rw(n)
     out = [rw_top(n) for n in nodes]
     if not newdefs: return nodes
