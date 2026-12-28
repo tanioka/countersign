@@ -18345,6 +18345,9 @@ def post_scalar_(nodes):
         if isinstance(x, list): return [w(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "post" and len(x) == 3 and x[1] == "~" and sc_(x[2]): return x[2]
+        if STRICT[0] and x[0] == "seq" and len(x) == 2 and x[1] and not (x[1][0][0] == "id" and x[1][0][1] in ar_) and any(y[:2] == ("post", "~") and sc_(y[2]) for y in x[1][1:]):
+            fn_ = next((i_ for i_, y in enumerate(x[1]) if open_(y)), len(x[1]))      # 並びの途中の、口が開いたまま残りうる関数 `1 (add) 5~`: 後ろの流れは、その関数の口で読む(R51。sign_rows.streams)
+            return ("seq", [y if i_ > fn_ and y[:2] == ("post", "~") and sc_(y[2]) else w(y) for i_, y in enumerate(x[1])])
         if STRICT[0] and x[0] == "seq" and x[1] and x[1][0][0] == "id" and x[1][0][1] in ar_:      # alpha1 R51: 残りの口が2つ以上の所の `5~` は、中身が1つの流れ(key_lower が読む)
             return ("seq", [y if i_ and y[:2] == ("post", "~") and sc_(y[2]) and (ar_[x[1][0][1]] - i_ + 1 >= 2 or any(gone_(z) for z in x[1][1:i_])) else w(y) for i_, y in enumerate(x[1])]) + tuple(x[2:])      # 前に消えうる実引数があれば、残る口は増えうる(sign_rows.slide)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):       # 鍵の `x~` は切り出し(`'` は右、`@` は左が鍵)
@@ -18360,6 +18363,14 @@ def post_scalar_(nodes):
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         l_ = info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}
         return info_[0].level(a, l_) == 2 or info_[0].mayfn(a, l_)
+    def open_(a):
+        """並びの項のうち、口が 2 つ以上開いたまま残りうる、名前の付いた関数か、その呼び(1 つなら、`5~` は 5 と同じ)"""
+        while a[0] == "block" and len(a) == 2: a = a[1]
+        h, as_ = (a[1][0], a[1][1:]) if a[0] == "seq" and len(a) == 2 and a[1] else (a, [])
+        while h[0] == "block" and len(h) == 2: h = h[1]
+        if h[0] != "id" or h[1] not in ar_ or not gone_(a): return False
+        l_ = info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}
+        return info_[0].mayfn(a, l_) and ar_[h[1]] - sum(info_[0].level(b, l_) < 2 and not info_[0].mayfn(b, l_) for b in as_) >= 2
     def top_(n): d = n[1] if n[0] == "export" else n; cur_[0] = d[1] if d[0] == "def" and isinstance(d[1], str) else None; return w(n)
     return [top_(n) for n in nodes]
 
@@ -20562,10 +20573,10 @@ def import_addrs(nodes):
         new.append(("def", "_imp_" + f, ("lam", [("name", p_, None) for p_ in ps], ("seq", [("id", f)] + [("id", p_) for p_ in ps]))))
     return new + walk(nodes, frozenset(), put) if put else nodes
 
-def rest_args(nodes):
+def rest_args(nodes, undef=()):
     """最後の括りの口に残り `~t` がある関数(`g : a [h ~t] ? …`・`f : [~l] ? …`)へ、口の数より多い実引数を渡す呼びは、後ろを 1 つの並びにまとめる:
     `g 5 1 2 3` → `g 5 [1 2 3]`。最後の括りの口は、残りの流れを全部受ける(R142・list_cheat_sheet)ので、同じ読み。
-    まとめないと、後の段が「口の数だけ呼んで、余りを答えの後ろに積む」と読み違える(番地を渡す呼び `mp $sq 1 2 3` が `(mp $sq 1) 2 3` になっていた)"""
+    まとめないと、後の段が「口の数だけ呼んで、余りを答えの後ろに積む」と読み違える(番地を渡す呼び `mp $sq 1 2 3` が `(mp $sq 1) 2 3` になっていた)。undef: 定義の無い名前(いつも `!_`。R21)"""
     import sign_rows
     top = {}
     for n in nodes:
@@ -20616,7 +20627,7 @@ def rest_args(nodes):
         x = st(a)
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "id" and x[1] in hid and x[1] in thin_[0]: return True      # 残りの器 `~r` は空のことがあり、`[a b]` の b は渡されないことがある
-        if x[0] == "id": return x[1] == "__" or x[1] not in hid and x[1] not in seen and any(mayv(r, frozenset(), seen + (x[1],)) for r in top.get(x[1], []) if not (isinstance(r, tuple) and r[:1] == ("lam",)))
+        if x[0] == "id": return x[1] == "__" or x[1] not in hid and x[1] in undef or x[1] not in hid and x[1] not in seen and any(mayv(r, frozenset(), seen + (x[1],)) for r in top.get(x[1], []) if not (isinstance(r, tuple) and r[:1] == ("lam",)))
         if x[0] in ("cmp", "cases", "not"): return True
         if x[0] == "bin" and len(x) == 4: return x[1] in ("/", "%", "&", "|", ";", "'", "==", "!==") or mayv(x[2], hid, seen) or mayv(x[3], hid, seen)
         if x[0] == "seq" and x[1]:
@@ -20642,7 +20653,7 @@ def rest_args(nodes):
         if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) >= 3:
             h = st(y[1][0]); k = want.get(h[1]) if h[:1] == ("id",) and h[1] not in hid else None
             if k and len(y[1]) - 1 > k and all(plain(a, hid) for a in y[1][k:]) and not any(a[:2] == ("post", "~") or spreads(a, hid) for a in y[1][1:k]) \
-                    and not (any(mayv(a, hid) for a in y[1][1:k]) and any(mayv(a, hid) or a[:2] == ("post", "~") for a in y[1][k:])):      # 前の実引数が消えれば、流れは口 2 つ以上へ来る
+                    and not (any(mayv(a, hid) or fnish(a, hid) for a in y[1][1:k]) and any(mayv(a, hid) or a[:2] == ("post", "~") for a in y[1][k:])):      # 前の実引数が消えるか、関数で、口に数えなければ(`bq z (db) r z`)、流れは口 2 つ以上へ来る
                 tail = list(y[1][k:])
                 for i_, a in enumerate(tail):            # 口へ撒いた `!_` の要素は消える。まとめた並びでは、器の要素のまま残る
                     if a[:2] == ("post", "~") and len(a) == 3 and STRICT[0] and (p_ := pit_(a[2])):
@@ -23457,7 +23468,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path))))))
+        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path)))), undef_))
         nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
