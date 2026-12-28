@@ -1,7 +1,7 @@
 # 第12章 社会と情報の技術
 
 <!-- nav -->
-[← 第11章 問題を見つけて解決する](11_problem-solving.md) | [この本の目次](README.md)
+[← 第11章 問題を見つけて解決する](11_problem-solving.md) | [この本の目次](README.md) | [次: 付録 →](appendix.md)
 <!-- /nav -->
 
 Dec 28, 2026 · @たににゃん
