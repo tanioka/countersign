@@ -238,13 +238,13 @@ tick : z ?
 `もし px > 80 なら`
 	(blk6 0)
 `画面を #101830 でぬりつぶす`
-	(clear 0x101830)
+	(clear 0r101830)
 `四角 x bx y by 幅 8 高さ 8 #ffcc00`
-	(rect (@bx) (@by) 8 8 0xFFCC00)
+	(rect (@bx) (@by) 8 8 0rFFCC00)
 `四角 x px y 88 幅 16 高さ 4 #ffffff`
-	(rect (@px) 88 16 4 0xFFFFFF)
+	(rect (@px) 88 16 4 0rFFFFFF)
 `数字 点 を x 2 y 2 #66ff99`
-	(number (ab (@v4)) 2 2 0x66FF99)
+	(number (ab (@v4)) 2 2 0r66FF99)
 `画面に出す(毎こまの終わり)`
 	(present 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`

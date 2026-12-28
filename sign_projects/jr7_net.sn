@@ -272,10 +272,10 @@ v2 : 0x200008
 blk1 : z ?
 `そうなら`
 `四角 x 0 y 0 幅 96 高さ 4 #3fb950`
-	((@MQH) > 0) : (rect 0 0 96 4 0x3FB950)
+	((@MQH) > 0) : (rect 0 0 96 4 0r3FB950)
 `そうでなければ`
 `四角 x 0 y 0 幅 96 高さ 4 #e0453a`
-	(rect 0 0 96 4 0xE0453A)
+	(rect 0 0 96 4 0rE0453A)
 
 `「クリックされたとき」の中身`
 on_click_body : b ?
@@ -319,17 +319,17 @@ tick : z ?
 `準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
 	(ntpoll 0)
 `画面を #101830 でぬりつぶす`
-	(clear 0x101830)
+	(clear 0r101830)
 `もし ネットにつながっている なら`
 	(blk1 0)
 `文字 SEND を x 10 y 20 倍率 1 #ffffff`
-	(ft1 10 20 1 0xFFFFFF)
+	(ft1 10 20 1 0rFFFFFF)
 `数字 点 を x 10 y 32 #ffffff`
-	(number (ab (@v1)) 10 32 0xFFFFFF)
+	(number (ab (@v1)) 10 32 0rFFFFFF)
 `文字 RECV を x 10 y 56 倍率 1 #ffcc00`
-	(ft2 10 56 1 0xFFCC00)
+	(ft2 10 56 1 0rFFCC00)
 `数字 届いた を x 10 y 68 #ffcc00`
-	(number (ab (@v2)) 10 68 0xFFCC00)
+	(number (ab (@v2)) 10 68 0rFFCC00)
 `画面に出す(毎こまの終わり)`
 	(present 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`

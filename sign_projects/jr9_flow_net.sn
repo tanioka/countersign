@@ -565,15 +565,15 @@ tick : z ?
 `準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
 	(ntpoll 0)
 `画面を #101830 でぬりつぶす`
-	(clear 0x101830)
+	(clear 0r101830)
 `文字 TEMP を x 2 y 4 倍率 1 #ffffff`
-	(ft1 2 4 1 0xFFFFFF)
+	(ft1 2 4 1 0rFFFFFF)
 `数字 画面6の値 を x 56 y 4 #ffcc00`
-	(number (ab (@v3)) 56 4 0xFFCC00)
+	(number (ab (@v3)) 56 4 0rFFCC00)
 `文字 NOW を x 2 y 18 倍率 1 #ffffff`
-	(ft2 2 18 1 0xFFFFFF)
+	(ft2 2 18 1 0rFFFFFF)
 `数字 画面7の値 を x 56 y 18 #ffcc00`
-	(number (ab (@v4)) 56 18 0xFFCC00)
+	(number (ab (@v4)) 56 18 0rFFCC00)
 `画面に出す(毎こまの終わり)`
 	(present 0)
 `ゲームをおわるか確かめて、たまった出来事を捨てる`

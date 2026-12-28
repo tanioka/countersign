@@ -185,7 +185,7 @@ blk1_step : i ?
 `i を i にする`
 	(v2 # i)
 `四角 x 記録 の (i + 1) 番目 y 60 幅 4 高さ 12 #66ccff`
-	(rect (lget L1 ((@v2) + 1)) 60 4 12 0x66CCFF)
+	(rect (lget L1 ((@v2) + 1)) 60 4 12 0r66CCFF)
 `つぎの i へ(くり返し)`
 	(blk1 (i + 1))
 
@@ -232,11 +232,11 @@ init : z ?
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
 tick : z ?
 `画面を #101830 でぬりつぶす`
-	(clear 0x101830)
+	(clear 0r101830)
 `文字 CLICK を x 4 y 4 倍率 1 #ffffff`
-	(ft1 4 4 1 0xFFFFFF)
+	(ft1 4 4 1 0rFFFFFF)
 `数字 点 を x 50 y 4 #ffcc00`
-	(number (ab (@v1)) 50 4 0xFFCC00)
+	(number (ab (@v1)) 50 4 0rFFCC00)
 `i を 0 から 記録 の長さ 未満まで 1 ずつ変えて`
 	(blk1 0)
 `画面に出す(毎こまの終わり)`

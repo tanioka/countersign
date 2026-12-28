@@ -90,9 +90,9 @@ tick : z ?
 	(blk1 0)
 	(blk2 0)
 	(blk3 0)
-	(clear 0x101830)
-	(rect (@v1) (@v2) 8 8 0xFFCC00)
-	(number (ab (@v5)) 2 2 0xFFFFFF)
+	(clear 0r101830)
+	(rect (@v1) (@v2) 8 8 0rFFCC00)
+	(number (ab (@v5)) 2 2 0rFFFFFF)
 	(present 0)
 	(chk 0)
 ```
@@ -140,7 +140,7 @@ window:5 は 5 倍表示です。
 
 <!-- 見ない 増える 1 行だけの抜き書き -->
 ```
-	(rect 0 90 96 6 0x44AA66)
+	(rect 0 90 96 6 0r44AA66)
 ```
 
 ブロックを一つ足すと、tick の中の行が一つ増える、と読めます。
