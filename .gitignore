@@ -4,3 +4,7 @@ __pycache__/
 /t.sn
 /t.s
 /pi-kit/
+
+# 中学生向けの本の PDF(books/junior/build_pdf.py が作る)
+books/junior/*.pdf
+books/junior/.book.html
