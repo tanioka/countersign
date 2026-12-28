@@ -1,5 +1,5 @@
 {
-"rev": "3abcd345",
+"rev": "8335f53",
 "items": [
 {
 "doc": "coproduct_spec.md",
@@ -442,7 +442,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R24",
-"line": 395,
+"line": 397,
 "src": "tl 1 2 3",
 "kind": "R",
 "state": "skip",
@@ -455,7 +455,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R24",
-"line": 396,
+"line": 398,
 "src": "p3 1 [2 3] 4 5",
 "kind": "R",
 "state": "skip",
@@ -468,7 +468,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R24",
-"line": 397,
+"line": 399,
 "src": "f 1 2 3 4",
 "kind": "R",
 "state": "skip",
@@ -480,8 +480,73 @@
 },
 {
 "doc": "coproduct_spec.md",
-"rule": "R25",
+"rule": "R24",
+"line": 400,
+"src": "f 3",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply f 3)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R24|878e4b95c5"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R24",
+"line": 401,
+"src": "hd us",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply hd us)",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R24|225ef39a25"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R24",
+"line": 402,
+"src": "hd [us]",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply hd [us])",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R24|12a8fb16a6"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R24",
 "line": 403,
+"src": "hd ~us",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply hd ~us)",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R24|5b27c3f917"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R24",
+"line": 404,
+"src": "hd (us)",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply hd [us])",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R24|5593b01f53"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R25",
+"line": 410,
 "src": "pb : [x] ? x + 1",
 "kind": "R",
 "state": "skip",
@@ -494,7 +559,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 413,
+"line": 420,
 "src": "p ' a 5",
 "kind": "R",
 "state": "skip",
@@ -507,7 +572,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 414,
+"line": 421,
 "src": "5 ' 0",
 "kind": "R",
 "state": "ok",
@@ -521,7 +586,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 415,
+"line": 422,
 "src": "[5] ' 0",
 "kind": "R",
 "state": "ok",
@@ -535,7 +600,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 416,
+"line": 423,
 "src": "(5 ' 0) + 1",
 "kind": "R",
 "state": "ok",
@@ -549,7 +614,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 417,
+"line": 424,
 "src": "(3 < 2) ' 0",
 "kind": "R",
 "state": "ok",
@@ -563,7 +628,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 418,
+"line": 425,
 "src": "inc (5 ' 1) 5",
 "kind": "R",
 "state": "ok",
@@ -577,7 +642,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 419,
+"line": 426,
 "src": "inc ([1 2] ' 5) 5",
 "kind": "R",
 "state": "ok",
@@ -591,7 +656,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 420,
+"line": 427,
 "src": "inc n8 5",
 "kind": "R",
 "state": "ok",
@@ -605,7 +670,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 421,
+"line": 428,
 "src": "5 ' -1",
 "kind": "R",
 "state": "ok",
@@ -619,7 +684,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 422,
+"line": 429,
 "src": "5 ' ~-1",
 "kind": "R",
 "state": "ok",
@@ -633,7 +698,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 423,
+"line": 430,
 "src": "inc (5 ' a) 5",
 "kind": "R",
 "state": "ok",
@@ -647,7 +712,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 424,
+"line": 431,
 "src": "inc (vs ' _) 5",
 "kind": "R",
 "state": "ok",
@@ -661,7 +726,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 425,
+"line": 432,
 "src": "inc (5 ' [1 ~ 3]) 5",
 "kind": "R",
 "state": "ok",
@@ -675,7 +740,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 426,
+"line": 433,
 "src": "[1 2 3] ' ~1",
 "kind": "R",
 "state": "skip",
@@ -688,7 +753,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 427,
+"line": 434,
 "src": "pw ' 0",
 "kind": "R",
 "state": "ok",
@@ -702,7 +767,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 428,
+"line": 435,
 "src": "a @ pw",
 "kind": "R",
 "state": "skip",
@@ -715,7 +780,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 429,
+"line": 436,
 "src": "inc (b @ pw) 5",
 "kind": "R",
 "state": "ok",
@@ -729,7 +794,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 430,
+"line": 437,
 "src": "pt ' 1~",
 "kind": "R",
 "state": "skip",
@@ -742,7 +807,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 431,
+"line": 438,
 "src": "0x10 ' 0",
 "kind": "R",
 "state": "skip",
@@ -755,7 +820,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 432,
+"line": 439,
 "src": "0x10 ' 1~",
 "kind": "R",
 "state": "skip",
@@ -768,7 +833,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 433,
+"line": 440,
 "src": "0x10 ' [1 ~ 3]",
 "kind": "R",
 "state": "skip",
@@ -781,7 +846,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 434,
+"line": 441,
 "src": "(0x10 ' [1 ~ 3]) # [7 8 9]",
 "kind": "R",
 "state": "ok",
@@ -795,7 +860,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 435,
+"line": 442,
 "src": "inc (0x10 ' 1) 5",
 "kind": "R",
 "state": "skip",
@@ -808,7 +873,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 436,
+"line": 443,
 "src": "inc (0x10 ' a) 5",
 "kind": "R",
 "state": "ok",
@@ -822,7 +887,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 437,
+"line": 444,
 "src": "([0x10 0x20] ' 1~) ' 0",
 "kind": "R",
 "state": "ok",
@@ -836,7 +901,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 438,
+"line": 445,
 "src": "inc (([0x10 0x20] ' 1~) ' 1) 5",
 "kind": "R",
 "state": "ok",
@@ -850,7 +915,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R26",
-"line": 439,
+"line": 446,
 "src": "f [0x10]",
 "kind": "R",
 "state": "skip",
@@ -863,7 +928,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 449,
+"line": 456,
 "src": "use $inc 5",
 "kind": "R",
 "state": "skip",
@@ -876,7 +941,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 450,
+"line": 457,
 "src": "sh $vs",
 "kind": "R",
 "state": "ok",
@@ -894,7 +959,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 451,
+"line": 458,
 "src": "tg : q ? @q vs~",
 "kind": "R",
 "state": "ok",
@@ -908,7 +973,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 452,
+"line": 459,
 "src": "tg $add",
 "kind": "R",
 "state": "ok",
@@ -922,7 +987,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 453,
+"line": 460,
 "src": "tg $f3",
 "kind": "R",
 "state": "ok",
@@ -933,7 +998,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 454,
+"line": 461,
 "src": "gq vs~",
 "kind": "R",
 "state": "skip",
@@ -943,7 +1008,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 455,
+"line": 462,
 "src": "cnt $inc 5",
 "kind": "R",
 "state": "ok",
@@ -957,7 +1022,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R81",
-"line": 456,
+"line": 463,
 "src": "r2 $inc",
 "kind": "R",
 "state": "skip",
@@ -970,7 +1035,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 464,
+"line": 471,
 "src": "h : f x ? @f x inc",
 "kind": "R",
 "state": "ok",
@@ -984,7 +1049,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 465,
+"line": 472,
 "src": "t 5 inc",
 "kind": "R",
 "state": "ok",
@@ -1001,7 +1066,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 466,
+"line": 473,
 "src": "(inc , (3 < 4)) 5",
 "kind": "R",
 "state": "ok",
@@ -1018,7 +1083,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 467,
+"line": 474,
 "src": "inc (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1035,7 +1100,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 468,
+"line": 475,
 "src": "fz 3",
 "kind": "R",
 "state": "ok",
@@ -1052,7 +1117,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 469,
+"line": 476,
 "src": "g1 3",
 "kind": "R",
 "state": "ok",
@@ -1066,7 +1131,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 470,
+"line": 477,
 "src": "inc , (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1083,7 +1148,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 471,
+"line": 478,
 "src": "(3 | inc) 5",
 "kind": "R",
 "state": "ok",
@@ -1100,7 +1165,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 472,
+"line": 479,
 "src": "g6 1 (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1114,7 +1179,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 473,
+"line": 480,
 "src": "g7 (3 < 2) 5",
 "kind": "R",
 "state": "ok",
@@ -1128,7 +1193,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R136",
-"line": 474,
+"line": 481,
 "src": "g2 (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1145,7 +1210,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 482,
+"line": 489,
 "src": "add _ 10",
 "kind": "R",
 "state": "skip",
@@ -1158,7 +1223,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 483,
+"line": 490,
 "src": "add 3 _",
 "kind": "R",
 "state": "skip",
@@ -1171,7 +1236,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 484,
+"line": 491,
 "src": "p _ 2",
 "kind": "R",
 "state": "skip",
@@ -1184,7 +1249,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 485,
+"line": 492,
 "src": "[add] _ 2",
 "kind": "R",
 "state": "skip",
@@ -1197,7 +1262,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 486,
+"line": 493,
 "src": "q _ 2",
 "kind": "R",
 "state": "skip",
@@ -1210,7 +1275,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R16",
-"line": 487,
+"line": 494,
 "src": "go _ vs~",
 "kind": "R",
 "state": "ok",
@@ -1221,7 +1286,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 493,
+"line": 500,
 "src": "i 1 2 3",
 "kind": "R",
 "state": "skip",
@@ -1234,7 +1299,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 494,
+"line": 501,
 "src": "i inc 1 2",
 "kind": "R",
 "state": "skip",
@@ -1247,7 +1312,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 495,
+"line": 502,
 "src": "1 & _",
 "kind": "R",
 "state": "ok",
@@ -1264,7 +1329,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 496,
+"line": 503,
 "src": "_ ' 0",
 "kind": "R",
 "state": "ok",
@@ -1281,7 +1346,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 497,
+"line": 504,
 "src": "pp 1",
 "kind": "R",
 "state": "ok",
@@ -1298,7 +1363,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R29",
-"line": 498,
+"line": 505,
 "src": "fb 1",
 "kind": "R",
 "state": "ok",
@@ -1315,7 +1380,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R44",
-"line": 513,
+"line": 520,
 "src": "_ 5",
 "kind": "R",
 "state": "skip",
@@ -1328,7 +1393,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R44",
-"line": 514,
+"line": 521,
 "src": "5 _ 3",
 "kind": "R",
 "state": "skip",
@@ -1341,7 +1406,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R46",
-"line": 520,
+"line": 527,
 "src": "inc _ inc",
 "kind": "R",
 "state": "skip",
@@ -1354,7 +1419,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R46",
-"line": 521,
+"line": 528,
 "src": "[<<] _ 2",
 "kind": "R",
 "state": "ok",
@@ -1365,7 +1430,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R46",
-"line": 522,
+"line": 529,
 "src": "5 io1 _",
 "kind": "R",
 "state": "ok",
@@ -1376,7 +1441,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R69",
-"line": 528,
+"line": 535,
 "src": "inc 5 _",
 "kind": "R",
 "state": "skip",
@@ -1389,7 +1454,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R69",
-"line": 529,
+"line": 536,
 "src": "fp 1 _",
 "kind": "R",
 "state": "ok",
@@ -1400,7 +1465,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R69",
-"line": 530,
+"line": 537,
 "src": "fp 1 _ , 2",
 "kind": "R",
 "state": "ok",
@@ -1411,7 +1476,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R74",
-"line": 536,
+"line": 543,
 "src": "i inc 1 2",
 "kind": "R",
 "state": "skip",
@@ -1424,7 +1489,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R74",
-"line": 537,
+"line": 544,
 "src": "i 5 inc",
 "kind": "R",
 "state": "ok",
@@ -1441,7 +1506,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R74",
-"line": 538,
+"line": 545,
 "src": "inc i inc 5",
 "kind": "R",
 "state": "skip",
@@ -1454,7 +1519,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R74",
-"line": 539,
+"line": 546,
 "src": "inc i [* 2,] 1 2",
 "kind": "R",
 "state": "skip",
@@ -1467,7 +1532,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R89",
-"line": 545,
+"line": 552,
 "src": "inc 5 _ 6",
 "kind": "R",
 "state": "skip",
@@ -1480,7 +1545,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R89",
-"line": 546,
+"line": 553,
 "src": "pq 1 2 _ 5",
 "kind": "R",
 "state": "skip",
@@ -1493,18 +1558,18 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R89",
-"line": 547,
+"line": 554,
 "src": "add _ 1 _",
 "kind": "R",
 "state": "ok",
-"actual": "断り: G13: 前から n 個の外に穴があります(`add _ 1 _`・`inc 5 _ 6 _`・`add 1 _ _`。",
+"actual": "断り: G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・`add 1 _ _`",
 "expected": "G13",
 "id": "coproduct_spec.md|R89|53a8a74da4"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R126",
-"line": 553,
+"line": 560,
 "src": "inc i add 5 6",
 "kind": "R",
 "state": "skip",
@@ -1514,7 +1579,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R126",
-"line": 554,
+"line": 561,
 "src": "inc i inc vs~",
 "kind": "R",
 "state": "skip",
@@ -1524,7 +1589,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R83",
-"line": 562,
+"line": 569,
 "src": "f2 (3 < 2) 1 2",
 "kind": "R",
 "state": "ok",
@@ -1538,7 +1603,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R83",
-"line": 563,
+"line": 570,
 "src": "(add (3 < 2) 1) 5",
 "kind": "R",
 "state": "skip",
@@ -1548,7 +1613,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R83",
-"line": 564,
+"line": 571,
 "src": "gd 3 (3 < 2) 7",
 "kind": "R",
 "state": "skip",
@@ -1561,7 +1626,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R83",
-"line": 565,
+"line": 572,
 "src": "second (3 < 2) 1",
 "kind": "R",
 "state": "skip",
@@ -1571,7 +1636,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 571,
+"line": 578,
 "src": "seven (3 < 2)",
 "kind": "R",
 "state": "skip",
@@ -1581,7 +1646,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 572,
+"line": 579,
 "src": "fq w",
 "kind": "R",
 "state": "ok",
@@ -1595,7 +1660,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 573,
+"line": 580,
 "src": "fq $w",
 "kind": "R",
 "state": "ok",
@@ -1609,7 +1674,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 574,
+"line": 581,
 "src": "fq $vs",
 "kind": "R",
 "state": "ok",
@@ -1626,7 +1691,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 575,
+"line": 582,
 "src": "fq (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1643,7 +1708,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R122",
-"line": 576,
+"line": 583,
 "src": "fm w 5",
 "kind": "R",
 "state": "ok",
@@ -1657,7 +1722,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 582,
+"line": 589,
 "src": "inc w~ 5",
 "kind": "R",
 "state": "skip",
@@ -1670,7 +1735,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 583,
+"line": 590,
 "src": "inc q~ 5",
 "kind": "R",
 "state": "skip",
@@ -1683,7 +1748,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 584,
+"line": 591,
 "src": "inc [$w]~ 5",
 "kind": "R",
 "state": "skip",
@@ -1696,7 +1761,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 585,
+"line": 592,
 "src": "inc p~ 5",
 "kind": "R",
 "state": "ok",
@@ -1713,7 +1778,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 586,
+"line": 593,
 "src": "fz 1 2",
 "kind": "R",
 "state": "ok",
@@ -1730,7 +1795,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R84",
-"line": 587,
+"line": 594,
 "src": "g (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -1741,7 +1806,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R112",
-"line": 593,
+"line": 600,
 "src": "inc w 5",
 "kind": "R",
 "state": "skip",
@@ -1754,7 +1819,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R112",
-"line": 594,
+"line": 601,
 "src": "inc q 5",
 "kind": "R",
 "state": "skip",
@@ -1767,7 +1832,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R112",
-"line": 595,
+"line": 602,
 "src": "inc $vs 5",
 "kind": "R",
 "state": "ok",
@@ -1784,7 +1849,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R112",
-"line": 596,
+"line": 603,
 "src": "inc $vs",
 "kind": "R",
 "state": "ok",
@@ -1802,7 +1867,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R115",
-"line": 602,
+"line": 609,
 "src": "pw ' zz",
 "kind": "R",
 "state": "ok",
@@ -1813,7 +1878,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 615,
+"line": 622,
 "src": "_ , 5",
 "kind": "R",
 "state": "ok",
@@ -1827,7 +1892,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 616,
+"line": 623,
 "src": "1 , _ , 2",
 "kind": "R",
 "state": "ok",
@@ -1841,7 +1906,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 617,
+"line": 624,
 "src": "w , _",
 "kind": "R",
 "state": "ok",
@@ -1855,7 +1920,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 618,
+"line": 625,
 "src": "(3 < 2) , 5",
 "kind": "R",
 "state": "ok",
@@ -1866,7 +1931,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 619,
+"line": 626,
 "src": "$vs , 1",
 "kind": "R",
 "state": "ok",
@@ -1880,7 +1945,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 620,
+"line": 627,
 "src": "@[$w] , 1",
 "kind": "R",
 "state": "ok",
@@ -1891,7 +1956,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 621,
+"line": 628,
 "src": "inc , 2",
 "kind": "R",
 "state": "ok",
@@ -1908,7 +1973,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 622,
+"line": 629,
 "src": "(inc , double) 5",
 "kind": "R",
 "state": "ok",
@@ -1922,7 +1987,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 623,
+"line": 630,
 "src": "(inc , double , double) 5",
 "kind": "R",
 "state": "ok",
@@ -1936,7 +2001,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 624,
+"line": 631,
 "src": "(inc , (double , double)) 5",
 "kind": "R",
 "state": "skip",
@@ -1946,7 +2011,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 625,
+"line": 632,
 "src": "i i , 5",
 "kind": "R",
 "state": "ok",
@@ -1960,7 +2025,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 626,
+"line": 633,
 "src": "(i i , inc) 5",
 "kind": "R",
 "state": "ok",
@@ -1974,7 +2039,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 627,
+"line": 634,
 "src": "i i , i",
 "kind": "R",
 "state": "ok",
@@ -1988,7 +2053,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 628,
+"line": 635,
 "src": "(inc , (3 < 2)) 5",
 "kind": "R",
 "state": "ok",
@@ -2002,7 +2067,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 629,
+"line": 636,
 "src": "(_ , _) 5",
 "kind": "R",
 "state": "ok",
@@ -2013,7 +2078,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 630,
+"line": 637,
 "src": "x : _ , _",
 "kind": "R",
 "state": "skip",
@@ -2026,7 +2091,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R61",
-"line": 631,
+"line": 638,
 "src": "_ , _ ; 7",
 "kind": "R",
 "state": "skip",
@@ -2036,7 +2101,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 637,
+"line": 644,
 "src": "w | 5",
 "kind": "R",
 "state": "skip",
@@ -2046,7 +2111,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 638,
+"line": 645,
 "src": "$w | 5",
 "kind": "R",
 "state": "skip",
@@ -2056,7 +2121,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 639,
+"line": 646,
 "src": "$vs | 5",
 "kind": "R",
 "state": "ok",
@@ -2070,7 +2135,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 640,
+"line": 647,
 "src": "_ | 5",
 "kind": "R",
 "state": "skip",
@@ -2083,7 +2148,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 641,
+"line": 648,
 "src": "inc | 5",
 "kind": "R",
 "state": "ok",
@@ -2100,7 +2165,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 642,
+"line": 649,
 "src": "(inc | 1 & inc) 5",
 "kind": "R",
 "state": "ok",
@@ -2117,7 +2182,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 643,
+"line": 650,
 "src": "w 5",
 "kind": "R",
 "state": "skip",
@@ -2127,7 +2192,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 644,
+"line": 651,
 "src": "5 w 3",
 "kind": "R",
 "state": "skip",
@@ -2140,7 +2205,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 645,
+"line": 652,
 "src": "[w 5]",
 "kind": "R",
 "state": "skip",
@@ -2150,7 +2215,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 646,
+"line": 653,
 "src": "pc [w 1] 5",
 "kind": "R",
 "state": "ok",
@@ -2167,7 +2232,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 647,
+"line": 654,
 "src": "v : w 5",
 "kind": "R",
 "state": "skip",
@@ -2180,7 +2245,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 648,
+"line": 655,
 "src": "i w 5",
 "kind": "R",
 "state": "skip",
@@ -2193,7 +2258,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 649,
+"line": 656,
 "src": "[* 2,] 1 w 3",
 "kind": "R",
 "state": "skip",
@@ -2203,7 +2268,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 650,
+"line": 657,
 "src": "[+] 5 w 3",
 "kind": "R",
 "state": "ok",
@@ -2217,7 +2282,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 651,
+"line": 658,
 "src": "$vs 5",
 "kind": "R",
 "state": "ok",
@@ -2231,7 +2296,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 652,
+"line": 659,
 "src": "(1 & inc) 5",
 "kind": "R",
 "state": "ok",
@@ -2245,7 +2310,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 653,
+"line": 660,
 "src": "fq w 1 2",
 "kind": "R",
 "state": "ok",
@@ -2259,7 +2324,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 654,
+"line": 661,
 "src": "w w",
 "kind": "R",
 "state": "skip",
@@ -2269,7 +2334,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R137",
-"line": 655,
+"line": 662,
 "src": "inc [w w] 5",
 "kind": "R",
 "state": "skip",
@@ -2282,7 +2347,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R42",
-"line": 661,
+"line": 668,
 "src": "inc add 5",
 "kind": "R",
 "state": "ok",
@@ -2299,7 +2364,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R42",
-"line": 662,
+"line": 669,
 "src": "c1 5",
 "kind": "R",
 "state": "skip",
@@ -2309,7 +2374,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 668,
+"line": 675,
 "src": "5 inc",
 "kind": "R",
 "state": "ok",
@@ -2326,7 +2391,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 669,
+"line": 676,
 "src": "5 i i",
 "kind": "R",
 "state": "ok",
@@ -2337,7 +2402,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 670,
+"line": 677,
 "src": "7 ; i",
 "kind": "R",
 "state": "ok",
@@ -2351,7 +2416,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 671,
+"line": 678,
 "src": "1 & i",
 "kind": "R",
 "state": "ok",
@@ -2368,7 +2433,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 672,
+"line": 679,
 "src": "0x10 + i",
 "kind": "R",
 "state": "ok",
@@ -2385,7 +2450,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 673,
+"line": 680,
 "src": "f 0x10",
 "kind": "R",
 "state": "ok",
@@ -2402,7 +2467,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 674,
+"line": 681,
 "src": "f : x ? 0x10 + i",
 "kind": "R",
 "state": "ok",
@@ -2419,7 +2484,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 675,
+"line": 682,
 "src": "i == 1",
 "kind": "R",
 "state": "ok",
@@ -2436,7 +2501,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 676,
+"line": 683,
 "src": "i ' 0",
 "kind": "R",
 "state": "ok",
@@ -2453,7 +2518,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 677,
+"line": 684,
 "src": "(1 & _) | 5",
 "kind": "R",
 "state": "ok",
@@ -2467,7 +2532,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 678,
+"line": 685,
 "src": "1 ~ i",
 "kind": "R",
 "state": "ok",
@@ -2484,7 +2549,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 679,
+"line": 686,
 "src": "i # 5",
 "kind": "R",
 "state": "ok",
@@ -2501,7 +2566,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R48",
-"line": 680,
+"line": 687,
 "src": "f 3",
 "kind": "R",
 "state": "ok",
@@ -2518,7 +2583,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R52",
-"line": 686,
+"line": 693,
 "src": "(5 inc) 3",
 "kind": "R",
 "state": "ok",
@@ -2532,7 +2597,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R52",
-"line": 687,
+"line": 694,
 "src": "v 3",
 "kind": "R",
 "state": "ok",
@@ -2546,7 +2611,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R76",
-"line": 693,
+"line": 700,
 "src": "inc == 5",
 "kind": "R",
 "state": "ok",
@@ -2563,7 +2628,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R76",
-"line": 694,
+"line": 701,
 "src": "pp 1",
 "kind": "R",
 "state": "ok",
@@ -2580,7 +2645,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 700,
+"line": 707,
 "src": "inc + 1",
 "kind": "R",
 "state": "ok",
@@ -2594,7 +2659,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 701,
+"line": 708,
 "src": "_ + 1",
 "kind": "R",
 "state": "ok",
@@ -2608,7 +2673,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 702,
+"line": 709,
 "src": "-_ 5",
 "kind": "R",
 "state": "ok",
@@ -2622,7 +2687,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 703,
+"line": 710,
 "src": "!inc 5",
 "kind": "R",
 "state": "skip",
@@ -2635,7 +2700,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 704,
+"line": 711,
 "src": "inc ' 0",
 "kind": "R",
 "state": "ok",
@@ -2652,7 +2717,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 705,
+"line": 712,
 "src": "0 @ inc",
 "kind": "R",
 "state": "ok",
@@ -2669,7 +2734,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 706,
+"line": 713,
 "src": "[+ inc] 5",
 "kind": "R",
 "state": "ok",
@@ -2686,7 +2751,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 707,
+"line": 714,
 "src": "s : [+ inc]\ns 5",
 "kind": "R",
 "state": "ok",
@@ -2703,7 +2768,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 708,
+"line": 715,
 "src": "[+ i] 5",
 "kind": "R",
 "state": "ok",
@@ -2717,7 +2782,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 709,
+"line": 716,
 "src": "[< _] 5",
 "kind": "R",
 "state": "ok",
@@ -2734,7 +2799,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 710,
+"line": 717,
 "src": "inc # 5",
 "kind": "R",
 "state": "ok",
@@ -2751,7 +2816,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R87",
-"line": 711,
+"line": 718,
 "src": "[' 0] inc 5",
 "kind": "R",
 "state": "skip",
@@ -2764,11 +2829,11 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R116",
-"line": 717,
+"line": 726,
 "src": "box # inc",
 "kind": "R",
 "state": "ok",
-"actual": "0",
+"actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "leftover-lambda"
@@ -2781,11 +2846,11 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R116",
-"line": 718,
+"line": 727,
 "src": "box # _",
 "kind": "R",
 "state": "ok",
-"actual": "0",
+"actual": "!_",
 "expected": "知らせ",
 "tree_want": "(# box (unit _))",
 "tree_eval": "match",
@@ -2794,8 +2859,86 @@
 },
 {
 "doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 728,
+"src": "wr a",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr a)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R116|885e0490cb"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 729,
+"src": "wr (a + 0)",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr [a + 0])",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R116|610134e960"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 730,
+"src": "wr 3",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr 3)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R116|7726c924c4"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 731,
+"src": "wr m~",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr m~)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R116|64001a5430"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 732,
+"src": "wr [us]",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr [us])",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R116|17269669ff"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R116",
+"line": 733,
+"src": "wr (g us)",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr [g us])",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R116|dab69ae001"
+},
+{
+"doc": "coproduct_spec.md",
 "rule": "R107",
-"line": 724,
+"line": 739,
 "src": "gq 1",
 "kind": "R",
 "state": "skip",
@@ -2808,7 +2951,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R107",
-"line": 725,
+"line": 740,
 "src": "gq 1 _",
 "kind": "R",
 "state": "skip",
@@ -2821,7 +2964,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R124",
-"line": 731,
+"line": 746,
 "src": "[3 (gq 1)]",
 "kind": "R",
 "state": "skip",
@@ -2831,7 +2974,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R124",
-"line": 732,
+"line": 747,
 "src": "[gq 1] 5",
 "kind": "R",
 "state": "skip",
@@ -2841,7 +2984,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R124",
-"line": 733,
+"line": 748,
 "src": "(gq 1 , w) 5",
 "kind": "R",
 "state": "ok",
@@ -2855,7 +2998,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 741,
+"line": 756,
 "src": "k 1 5",
 "kind": "R",
 "state": "ok",
@@ -2872,7 +3015,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 742,
+"line": 757,
 "src": "adder 5",
 "kind": "R",
 "state": "ok",
@@ -2886,7 +3029,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 743,
+"line": 758,
 "src": "(q 1) ' g 4",
 "kind": "R",
 "state": "ok",
@@ -2900,7 +3043,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 744,
+"line": 759,
 "src": "(f 1) ' g 4",
 "kind": "R",
 "state": "ok",
@@ -2917,7 +3060,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 745,
+"line": 760,
 "src": "(q 1) ' g 4",
 "kind": "R",
 "state": "ok",
@@ -2934,7 +3077,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 746,
+"line": 761,
 "src": "adder2 5",
 "kind": "R",
 "state": "ok",
@@ -2951,7 +3094,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 747,
+"line": 762,
 "src": "q 1",
 "kind": "R",
 "state": "ok",
@@ -2968,7 +3111,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 748,
+"line": 763,
 "src": "(f 5) ' g 4",
 "kind": "R",
 "state": "ok",
@@ -2985,21 +3128,26 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 749,
+"line": 764,
 "src": "q 1",
 "kind": "R",
-"state": "ok",
+"state": "known",
 "actual": "[<fn/1>, 1]",
 "expected": "知らせ",
+"expected_warn": [
+"bare-function-return"
+],
+"why": "知らせ ['bare-function-return'] が出ない(出た: [])",
 "tree_want": "(apply q 1)",
 "tree_eval": "match",
 "tree": "match",
-"id": "coproduct_spec.md|R125|6565476899"
+"id": "coproduct_spec.md|R125|6565476899",
+"known": "取り込みの誤読: 知らせ名は説明文中の語で、本文は知らせ無し"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 750,
+"line": 765,
 "src": "q 1",
 "kind": "R",
 "state": "ok",
@@ -3016,7 +3164,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 751,
+"line": 766,
 "src": "q 1",
 "kind": "R",
 "state": "known",
@@ -3035,7 +3183,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 752,
+"line": 767,
 "src": "q 1",
 "kind": "R",
 "state": "ok",
@@ -3052,7 +3200,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 753,
+"line": 768,
 "src": "pq 1",
 "kind": "R",
 "state": "ok",
@@ -3069,7 +3217,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 754,
+"line": 769,
 "src": "t 1",
 "kind": "R",
 "state": "ok",
@@ -3086,7 +3234,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 755,
+"line": 770,
 "src": "pp 1",
 "kind": "R",
 "state": "ok",
@@ -3103,7 +3251,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 756,
+"line": 771,
 "src": "f 3",
 "kind": "R",
 "state": "ok",
@@ -3120,7 +3268,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R125",
-"line": 757,
+"line": 772,
 "src": "f 0",
 "kind": "R",
 "state": "ok",
@@ -3134,7 +3282,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 765,
+"line": 780,
 "src": "[-] 10 3 2",
 "kind": "R",
 "state": "ok",
@@ -3148,7 +3296,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 766,
+"line": 781,
 "src": "[&] 1 w 3",
 "kind": "R",
 "state": "ok",
@@ -3162,7 +3310,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 767,
+"line": 782,
 "src": "[+] 0x10 (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -3176,7 +3324,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 768,
+"line": 783,
 "src": "[<] 1 (5 / 0) 3",
 "kind": "R",
 "state": "skip",
@@ -3186,7 +3334,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 769,
+"line": 784,
 "src": "[<] ($inc + 1) 3",
 "kind": "R",
 "state": "ok",
@@ -3203,7 +3351,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 770,
+"line": 785,
 "src": "[|] ($inc + 1) 5",
 "kind": "R",
 "state": "ok",
@@ -3220,7 +3368,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R31",
-"line": 771,
+"line": 786,
 "src": "[+] 5 g 3",
 "kind": "R",
 "state": "skip",
@@ -3233,7 +3381,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R32",
-"line": 777,
+"line": 792,
 "src": "[<<] 1 4 2",
 "kind": "R",
 "state": "ok",
@@ -3250,7 +3398,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R50",
-"line": 783,
+"line": 798,
 "src": "[inc,] 1 2 3",
 "kind": "R",
 "state": "skip",
@@ -3263,7 +3411,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R50",
-"line": 784,
+"line": 799,
 "src": "[add,] vs",
 "kind": "R",
 "state": "skip",
@@ -3276,7 +3424,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 790,
+"line": 805,
 "src": "[' 0] [1 2] 5",
 "kind": "R",
 "state": "skip",
@@ -3289,7 +3437,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 791,
+"line": 806,
 "src": "[' 0] [1 2 3] inc 4",
 "kind": "R",
 "state": "skip",
@@ -3302,7 +3450,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 792,
+"line": 807,
 "src": "[' 0] 5",
 "kind": "R",
 "state": "ok",
@@ -3316,7 +3464,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 793,
+"line": 808,
 "src": "[' 0] $inc",
 "kind": "R",
 "state": "ok",
@@ -3330,7 +3478,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 794,
+"line": 809,
 "src": "@([' 0] $inc) 5",
 "kind": "R",
 "state": "ok",
@@ -3344,7 +3492,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R77",
-"line": 795,
+"line": 810,
 "src": "([' 0] $inc) + 1",
 "kind": "R",
 "state": "ok",
@@ -3361,7 +3509,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 801,
+"line": 816,
 "src": "fe 1 2",
 "kind": "R",
 "state": "ok",
@@ -3375,7 +3523,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 802,
+"line": 817,
 "src": "i w",
 "kind": "R",
 "state": "ok",
@@ -3389,7 +3537,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 803,
+"line": 818,
 "src": "[* 2,] w",
 "kind": "R",
 "state": "ok",
@@ -3406,7 +3554,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 804,
+"line": 819,
 "src": "i w , 5",
 "kind": "R",
 "state": "ok",
@@ -3420,7 +3568,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 805,
+"line": 820,
 "src": "1 & (i w)",
 "kind": "R",
 "state": "ok",
@@ -3437,7 +3585,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 806,
+"line": 821,
 "src": "v 5",
 "kind": "R",
 "state": "ok",
@@ -3451,7 +3599,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 807,
+"line": 822,
 "src": "$x",
 "kind": "R",
 "state": "ok",
@@ -3462,7 +3610,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 808,
+"line": 823,
 "src": "f 1",
 "kind": "R",
 "state": "ok",
@@ -3479,7 +3627,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 809,
+"line": 824,
 "src": "[+] w~",
 "kind": "R",
 "state": "skip",
@@ -3492,7 +3640,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 810,
+"line": 825,
 "src": "[+] w",
 "kind": "R",
 "state": "skip",
@@ -3505,7 +3653,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R95",
-"line": 811,
+"line": 826,
 "src": "[+] inc w~",
 "kind": "R",
 "state": "skip",
@@ -3518,7 +3666,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 817,
+"line": 832,
 "src": "||_|| 1 2 inc",
 "kind": "R",
 "state": "skip",
@@ -3531,7 +3679,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 818,
+"line": 833,
 "src": "||_|| w",
 "kind": "R",
 "state": "ok",
@@ -3545,7 +3693,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 819,
+"line": 834,
 "src": "||_|| w~",
 "kind": "R",
 "state": "ok",
@@ -3559,7 +3707,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 820,
+"line": 835,
 "src": "v 1 2",
 "kind": "R",
 "state": "ok",
@@ -3573,7 +3721,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 821,
+"line": 836,
 "src": "||_|| w 5",
 "kind": "R",
 "state": "ok",
@@ -3587,7 +3735,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 822,
+"line": 837,
 "src": "|_| w",
 "kind": "R",
 "state": "ok",
@@ -3601,7 +3749,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 823,
+"line": 838,
 "src": "||_||",
 "kind": "R",
 "state": "ok",
@@ -3618,7 +3766,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 824,
+"line": 839,
 "src": "|_| (0 - 5)",
 "kind": "R",
 "state": "skip",
@@ -3631,7 +3779,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 825,
+"line": 840,
 "src": "inc |_| (0 - 5)",
 "kind": "R",
 "state": "skip",
@@ -3644,7 +3792,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 826,
+"line": 841,
 "src": "|_| inc (0 - 5)",
 "kind": "R",
 "state": "skip",
@@ -3657,7 +3805,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 827,
+"line": 842,
 "src": "|_| (0 - 5) inc",
 "kind": "R",
 "state": "skip",
@@ -3670,7 +3818,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 828,
+"line": 843,
 "src": "|$w|",
 "kind": "R",
 "state": "ok",
@@ -3681,7 +3829,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 829,
+"line": 844,
 "src": "||0x10||",
 "kind": "R",
 "state": "skip",
@@ -3691,7 +3839,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 830,
+"line": 845,
 "src": "|inc| 5",
 "kind": "R",
 "state": "ok",
@@ -3708,7 +3856,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R27",
-"line": 831,
+"line": 846,
 "src": "||inc|| 1 2",
 "kind": "R",
 "state": "ok",
@@ -3725,7 +3873,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R64",
-"line": 839,
+"line": 854,
 "src": "f 1 2 3 4",
 "kind": "R",
 "state": "skip",
@@ -3738,7 +3886,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R64",
-"line": 840,
+"line": 855,
 "src": "f vs~",
 "kind": "R",
 "state": "skip",
@@ -3751,7 +3899,33 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R64",
-"line": 841,
+"line": 856,
+"src": "wr us~",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply wr us~)",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R64|c5ee84a2ef"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R64",
+"line": 857,
+"src": "g m~",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply g m~)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R64|cc16fb282b"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R64",
+"line": 858,
 "src": "f 1 2 3 w",
 "kind": "R",
 "state": "ok",
@@ -3765,7 +3939,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R91",
-"line": 847,
+"line": 864,
 "src": "fe 1 2",
 "kind": "R",
 "state": "ok",
@@ -3779,7 +3953,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R91",
-"line": 848,
+"line": 865,
 "src": "fe 1 w 2",
 "kind": "R",
 "state": "ok",
@@ -3789,8 +3963,21 @@
 },
 {
 "doc": "coproduct_spec.md",
+"rule": "R91",
+"line": 866,
+"src": "pk m~",
+"kind": "R",
+"state": "skip",
+"why": "期待が木(S 式)だけで値・断り・知らせが無い(実装は木を出さない)",
+"tree_want": "(apply pk m~)",
+"tree_eval": "unsupported",
+"tree": "unsupported",
+"id": "coproduct_spec.md|R91|15e606ab3e"
+},
+{
+"doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 854,
+"line": 872,
 "src": "add vs~",
 "kind": "R",
 "state": "ok",
@@ -3804,7 +3991,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 855,
+"line": 873,
 "src": "inc vs~",
 "kind": "R",
 "state": "skip",
@@ -3817,7 +4004,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 856,
+"line": 874,
 "src": "inc add vs~",
 "kind": "R",
 "state": "ok",
@@ -3831,7 +4018,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 857,
+"line": 875,
 "src": "f3 vs~",
 "kind": "R",
 "state": "ok",
@@ -3842,7 +4029,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 858,
+"line": 876,
 "src": "inc f3 vs~",
 "kind": "R",
 "state": "ok",
@@ -3853,7 +4040,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 859,
+"line": 877,
 "src": "inc i add vs~",
 "kind": "R",
 "state": "skip",
@@ -3863,7 +4050,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R51",
-"line": 860,
+"line": 878,
 "src": "inc i f3 vs~",
 "kind": "R",
 "state": "skip",
@@ -3873,7 +4060,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 866,
+"line": 884,
 "src": "~1 2 3",
 "kind": "R",
 "state": "skip",
@@ -3886,7 +4073,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 867,
+"line": 885,
 "src": "inc ~_ 5",
 "kind": "R",
 "state": "skip",
@@ -3896,7 +4083,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 868,
+"line": 886,
 "src": "inc ~$w 5",
 "kind": "R",
 "state": "skip",
@@ -3909,7 +4096,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 869,
+"line": 887,
 "src": "inc ~5~",
 "kind": "R",
 "state": "skip",
@@ -3922,7 +4109,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 870,
+"line": 888,
 "src": "inc ~w~ 5",
 "kind": "R",
 "state": "skip",
@@ -3935,7 +4122,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R79",
-"line": 871,
+"line": 889,
 "src": "~inc~",
 "kind": "R",
 "state": "ok",
@@ -3946,7 +4133,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R67",
-"line": 877,
+"line": 895,
 "src": "gx : a ~y ? a",
 "kind": "R",
 "state": "ok",
@@ -3957,7 +4144,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 885,
+"line": 903,
 "src": "$inc",
 "kind": "R",
 "state": "ok",
@@ -3968,7 +4155,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 886,
+"line": 904,
 "src": "$[add 1]",
 "kind": "R",
 "state": "ok",
@@ -3979,7 +4166,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 887,
+"line": 905,
 "src": "$$inc",
 "kind": "R",
 "state": "ok",
@@ -3990,7 +4177,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 888,
+"line": 906,
 "src": "$[$inc]",
 "kind": "R",
 "state": "ok",
@@ -4001,7 +4188,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 889,
+"line": 907,
 "src": "$vs",
 "kind": "R",
 "state": "ok",
@@ -4015,7 +4202,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 890,
+"line": 908,
 "src": "$p",
 "kind": "R",
 "state": "ok",
@@ -4029,7 +4216,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 891,
+"line": 909,
 "src": "tw $inc",
 "kind": "R",
 "state": "ok",
@@ -4043,7 +4230,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 892,
+"line": 910,
 "src": "tw (t 1)",
 "kind": "R",
 "state": "ok",
@@ -4057,7 +4244,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 893,
+"line": 911,
 "src": "tm $inc (t 1)",
 "kind": "R",
 "state": "ok",
@@ -4071,7 +4258,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 894,
+"line": 912,
 "src": "io@\n$say + 1",
 "kind": "R",
 "state": "ok",
@@ -4088,7 +4275,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 895,
+"line": 913,
 "src": "io@\nx : $say\nx + 1",
 "kind": "R",
 "state": "ok",
@@ -4105,7 +4292,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 896,
+"line": 914,
 "src": "tk : f ? $@f + 1",
 "kind": "R",
 "state": "ok",
@@ -4122,12 +4309,15 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 897,
+"line": 915,
 "src": "io@\n$say == 1",
 "kind": "R",
 "state": "known",
 "actual": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】",
 "expected": "!_",
+"expected_warn": [
+"level-mismatch"
+],
 "why": "断り: 標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `fo",
 "tree_want": "(== $say 1)",
 "tree_eval": "match",
@@ -4138,7 +4328,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 898,
+"line": 916,
 "src": "[sq : z ? z * z\n$sq]",
 "kind": "R",
 "state": "ok",
@@ -4149,7 +4339,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R99",
-"line": 899,
+"line": 917,
 "src": "$[5 inc]",
 "kind": "R",
 "state": "ok",
@@ -4160,7 +4350,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 905,
+"line": 923,
 "src": "$vs",
 "kind": "R",
 "state": "ok",
@@ -4174,7 +4364,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 906,
+"line": 924,
 "src": "$$vs",
 "kind": "R",
 "state": "ok",
@@ -4188,7 +4378,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 907,
+"line": 925,
 "src": "$[heavy 5]",
 "kind": "R",
 "state": "ok",
@@ -4202,7 +4392,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 908,
+"line": 926,
 "src": "tw : f ? $f",
 "kind": "R",
 "state": "ok",
@@ -4216,7 +4406,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 909,
+"line": 927,
 "src": "tw 5",
 "kind": "R",
 "state": "ok",
@@ -4233,7 +4423,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R100",
-"line": 910,
+"line": 928,
 "src": "$_",
 "kind": "R",
 "state": "ok",
@@ -4244,7 +4434,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 916,
+"line": 934,
 "src": "$[v , 1]",
 "kind": "R",
 "state": "ok",
@@ -4258,7 +4448,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 917,
+"line": 935,
 "src": "$[inc , double]",
 "kind": "R",
 "state": "ok",
@@ -4273,7 +4463,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 918,
+"line": 936,
 "src": "$[inc , 1]",
 "kind": "R",
 "state": "ok",
@@ -4288,7 +4478,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 919,
+"line": 937,
 "src": "tk : f ? $[@f , 1]",
 "kind": "R",
 "state": "ok",
@@ -4305,7 +4495,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 920,
+"line": 938,
 "src": "$[inc , _]",
 "kind": "R",
 "state": "ok",
@@ -4320,7 +4510,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 921,
+"line": 939,
 "src": "$[_ , _]",
 "kind": "R",
 "state": "ok",
@@ -4334,7 +4524,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 922,
+"line": 940,
 "src": "$_ , $inc",
 "kind": "R",
 "state": "ok",
@@ -4348,7 +4538,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 923,
+"line": 941,
 "src": "$[1 , $vs]",
 "kind": "R",
 "state": "ok",
@@ -4362,7 +4552,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 924,
+"line": 942,
 "src": "$[w , w]",
 "kind": "R",
 "state": "ok",
@@ -4373,7 +4563,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R101",
-"line": 925,
+"line": 943,
 "src": "$pq9",
 "kind": "R",
 "state": "ok",
@@ -4387,7 +4577,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 931,
+"line": 949,
 "src": "map $inc vs",
 "kind": "R",
 "state": "skip",
@@ -4400,7 +4590,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 932,
+"line": 950,
 "src": "map $p vs",
 "kind": "R",
 "state": "skip",
@@ -4413,7 +4603,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 933,
+"line": 951,
 "src": "@[$_] 1 2",
 "kind": "R",
 "state": "skip",
@@ -4426,7 +4616,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 934,
+"line": 952,
 "src": "@q 1 2",
 "kind": "R",
 "state": "skip",
@@ -4439,7 +4629,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 935,
+"line": 953,
 "src": "@[$[x ? x]] 1 2",
 "kind": "R",
 "state": "skip",
@@ -4452,7 +4642,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 936,
+"line": 954,
 "src": "@[$_] inc 1 2",
 "kind": "R",
 "state": "skip",
@@ -4465,7 +4655,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 937,
+"line": 955,
 "src": "@[$_] _",
 "kind": "R",
 "state": "ok",
@@ -4476,7 +4666,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 938,
+"line": 956,
 "src": "@[$_] w~",
 "kind": "R",
 "state": "ok",
@@ -4490,7 +4680,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 939,
+"line": 957,
 "src": "(@[$_] , inc) 5",
 "kind": "R",
 "state": "ok",
@@ -4504,7 +4694,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 940,
+"line": 958,
 "src": "$g9",
 "kind": "R",
 "state": "skip",
@@ -4514,7 +4704,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 941,
+"line": 959,
 "src": "h [s : $inc]",
 "kind": "R",
 "state": "ok",
@@ -4528,7 +4718,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 942,
+"line": 960,
 "src": "h [s : w]",
 "kind": "R",
 "state": "ok",
@@ -4542,7 +4732,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 943,
+"line": 961,
 "src": "h [s : 5]",
 "kind": "R",
 "state": "ok",
@@ -4556,7 +4746,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 944,
+"line": 962,
 "src": "@(fs ' 0) 5",
 "kind": "R",
 "state": "ok",
@@ -4570,7 +4760,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 945,
+"line": 963,
 "src": "@(ws ' 1) 5",
 "kind": "R",
 "state": "ok",
@@ -4584,7 +4774,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 946,
+"line": 964,
 "src": "(inc ' 0) , 1",
 "kind": "R",
 "state": "ok",
@@ -4598,7 +4788,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 947,
+"line": 965,
 "src": "(w < 3) , 5",
 "kind": "R",
 "state": "ok",
@@ -4609,7 +4799,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 948,
+"line": 966,
 "src": "(w != 3) , 5",
 "kind": "R",
 "state": "known",
@@ -4625,7 +4815,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 949,
+"line": 967,
 "src": "$(1 & inc)",
 "kind": "R",
 "state": "ok",
@@ -4639,7 +4829,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R49",
-"line": 950,
+"line": 968,
 "src": "($inc == $double) , 1",
 "kind": "R",
 "state": "ok",
@@ -4650,7 +4840,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 956,
+"line": 974,
 "src": "$w",
 "kind": "R",
 "state": "ok",
@@ -4661,7 +4851,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 957,
+"line": 975,
 "src": "$w~",
 "kind": "R",
 "state": "ok",
@@ -4672,7 +4862,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 958,
+"line": 976,
 "src": "$[w]",
 "kind": "R",
 "state": "ok",
@@ -4683,7 +4873,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 959,
+"line": 977,
 "src": "$q",
 "kind": "R",
 "state": "ok",
@@ -4694,7 +4884,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 960,
+"line": 978,
 "src": "$$w",
 "kind": "R",
 "state": "ok",
@@ -4705,7 +4895,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 961,
+"line": 979,
 "src": "inc $w 5",
 "kind": "R",
 "state": "skip",
@@ -4718,7 +4908,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 962,
+"line": 980,
 "src": "$w , 1",
 "kind": "R",
 "state": "skip",
@@ -4728,7 +4918,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 963,
+"line": 981,
 "src": "$w == $w",
 "kind": "R",
 "state": "ok",
@@ -4742,7 +4932,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R56",
-"line": 964,
+"line": 982,
 "src": "||$w||",
 "kind": "R",
 "state": "ok",
@@ -4753,7 +4943,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R57",
-"line": 970,
+"line": 988,
 "src": "$inc~",
 "kind": "R",
 "state": "ok",
@@ -4764,7 +4954,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 976,
+"line": 994,
 "src": "$[add (5 inc)]",
 "kind": "R",
 "state": "ok",
@@ -4775,7 +4965,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 977,
+"line": 995,
 "src": "$[add (5 _)]",
 "kind": "R",
 "state": "skip",
@@ -4785,7 +4975,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 978,
+"line": 996,
 "src": "$[5 _]",
 "kind": "R",
 "state": "ok",
@@ -4799,7 +4989,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 979,
+"line": 997,
 "src": "$[[x] ? f2 (5 inc) 1]",
 "kind": "R",
 "state": "ok",
@@ -4810,7 +5000,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 980,
+"line": 998,
 "src": "$[[x] ? x inc]",
 "kind": "R",
 "state": "ok",
@@ -4821,7 +5011,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 981,
+"line": 999,
 "src": "use $bq 5",
 "kind": "R",
 "state": "ok",
@@ -4832,7 +5022,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R59",
-"line": 982,
+"line": 1000,
 "src": "bq 5",
 "kind": "R",
 "state": "ok",
@@ -4849,7 +5039,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 988,
+"line": 1006,
 "src": "$inc ' 0",
 "kind": "R",
 "state": "ok",
@@ -4863,7 +5053,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 989,
+"line": 1007,
 "src": "($inc ' 0) 5",
 "kind": "R",
 "state": "skip",
@@ -4876,7 +5066,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 990,
+"line": 1008,
 "src": "@($inc ' 0) 5",
 "kind": "R",
 "state": "ok",
@@ -4890,7 +5080,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 991,
+"line": 1009,
 "src": "($$inc ' 0) 5",
 "kind": "R",
 "state": "ok",
@@ -4904,7 +5094,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 992,
+"line": 1010,
 "src": "(fs1 ' 0) 5",
 "kind": "R",
 "state": "skip",
@@ -4917,7 +5107,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 993,
+"line": 1011,
 "src": "use ($inc ' 0) 5",
 "kind": "R",
 "state": "skip",
@@ -4930,7 +5120,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 994,
+"line": 1012,
 "src": "t 1",
 "kind": "R",
 "state": "ok",
@@ -4944,7 +5134,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 995,
+"line": 1013,
 "src": "$inc ' 1",
 "kind": "R",
 "state": "ok",
@@ -4958,7 +5148,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 996,
+"line": 1014,
 "src": "$inc ' -1",
 "kind": "R",
 "state": "ok",
@@ -4972,7 +5162,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 997,
+"line": 1015,
 "src": "@($inc ' -1) 5",
 "kind": "R",
 "state": "ok",
@@ -4986,7 +5176,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 998,
+"line": 1016,
 "src": "inc ($inc ' a) 5",
 "kind": "R",
 "state": "ok",
@@ -5000,7 +5190,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 999,
+"line": 1017,
 "src": "$vs ' 0",
 "kind": "R",
 "state": "ok",
@@ -5017,7 +5207,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 1000,
+"line": 1018,
 "src": "$w ' 0",
 "kind": "R",
 "state": "ok",
@@ -5031,7 +5221,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 1001,
+"line": 1019,
 "src": "inc n8 5",
 "kind": "R",
 "state": "skip",
@@ -5044,7 +5234,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R102",
-"line": 1002,
+"line": 1020,
 "src": "inc n9 5",
 "kind": "R",
 "state": "ok",
@@ -5061,7 +5251,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1008,
+"line": 1026,
 "src": "5 @[$inc] 3",
 "kind": "R",
 "state": "skip",
@@ -5074,7 +5264,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1009,
+"line": 1027,
 "src": "inc @[$inc] 5",
 "kind": "R",
 "state": "skip",
@@ -5087,7 +5277,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1010,
+"line": 1028,
 "src": "5 @p 3",
 "kind": "R",
 "state": "skip",
@@ -5100,7 +5290,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1011,
+"line": 1029,
 "src": "@[$w] 5",
 "kind": "R",
 "state": "ok",
@@ -5111,7 +5301,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1012,
+"line": 1030,
 "src": "inc @[$w] 5",
 "kind": "R",
 "state": "ok",
@@ -5125,7 +5315,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1013,
+"line": 1031,
 "src": "inc @w 5",
 "kind": "R",
 "state": "ok",
@@ -5139,7 +5329,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1014,
+"line": 1032,
 "src": "@[$vs]",
 "kind": "R",
 "state": "ok",
@@ -5153,7 +5343,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R78",
-"line": 1015,
+"line": 1033,
 "src": "@(0x10 + 0x8)",
 "kind": "R",
 "state": "skip",
@@ -5163,11 +5353,11 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1023,
+"line": 1041,
 "src": "v : 1 , $[v + 1]",
 "kind": "R",
 "state": "ok",
-"actual": "1",
+"actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function"
@@ -5177,11 +5367,11 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1024,
+"line": 1042,
 "src": "v : 1 , $[v + $inc]",
 "kind": "R",
 "state": "ok",
-"actual": "1",
+"actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function",
@@ -5192,7 +5382,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1025,
+"line": 1043,
 "src": "$[inc + 1]",
 "kind": "R",
 "state": "ok",
@@ -5207,60 +5397,56 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1026,
+"line": 1044,
 "src": "v",
 "kind": "R",
-"state": "ok",
-"actual": "1",
+"state": "known",
+"actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function"
 ],
-"id": "coproduct_spec.md|R103|7a38d8cbd2"
+"why": "知らせ ['dollar-non-function'] が出ない(出た: [])",
+"id": "coproduct_spec.md|R103|7a38d8cbd2",
+"known": "未実装(D1 の後): `v : f9 1` が `f9` より上の時、読む段の dollar-non-function を出していない(行は `!_` で一致)"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1027,
+"line": 1045,
 "src": "v",
 "kind": "R",
 "state": "ok",
-"actual": "断り: name-cycle: 定義 v が `$v` を `@` で下ろして自分を引く輪です(持ち上げだけを通る輪ではない。§",
-"expected": "name-cycle",
+"actual": "!_",
+"expected": "!_",
 "id": "coproduct_spec.md|R103|7a38d8cbd2"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1028,
+"line": 1046,
 "src": "v : 1 , $v",
 "kind": "R",
 "state": "ok",
-"actual": "1",
-"expected": "1",
-"expected_warn": [
-"dollar-non-function"
-],
-"tree_want": "(: v 1)",
-"tree_eval": "match",
-"tree": "match",
+"actual": "!_",
+"expected": "!_",
 "id": "coproduct_spec.md|R103|3fe6c0a713"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1029,
+"line": 1047,
 "src": "v : inc , $v",
 "kind": "R",
 "state": "ok",
-"actual": "断り: name-cycle: 定義 v が `$v` を通って自分を引き、値と仮置きすると関数になる輪です(不動点が無い。§4",
-"expected": "name-cycle",
+"actual": "!_",
+"expected": "!_",
 "id": "coproduct_spec.md|R103|17fe5bdb3a"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R103",
-"line": 1030,
+"line": 1048,
 "src": "loop : s ? loop (s + 1)",
 "kind": "R",
 "state": "ok",
@@ -5274,7 +5460,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1048,
+"line": 1066,
 "src": "0x10 + 0x20",
 "kind": "R",
 "state": "skip",
@@ -5287,7 +5473,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1049,
+"line": 1067,
 "src": "0x10 - 0x20",
 "kind": "R",
 "state": "ok",
@@ -5301,7 +5487,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1050,
+"line": 1068,
 "src": "0x10 + 1",
 "kind": "R",
 "state": "ok",
@@ -5318,7 +5504,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1051,
+"line": 1069,
 "src": "0x4 * (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -5332,7 +5518,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1052,
+"line": 1070,
 "src": "0x4 * 0x2",
 "kind": "R",
 "state": "ok",
@@ -5349,7 +5535,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1053,
+"line": 1071,
 "src": "(0x4 * 0x2) + 1",
 "kind": "R",
 "state": "ok",
@@ -5366,7 +5552,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1054,
+"line": 1072,
 "src": "(0x10 + 1) * 2",
 "kind": "R",
 "state": "ok",
@@ -5383,7 +5569,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1055,
+"line": 1073,
 "src": "-(0x10)",
 "kind": "R",
 "state": "ok",
@@ -5397,7 +5583,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1056,
+"line": 1074,
 "src": "|0x10|",
 "kind": "R",
 "state": "ok",
@@ -5408,7 +5594,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1057,
+"line": 1075,
 "src": "0x10 ;; (0x0 + 24)",
 "kind": "R",
 "state": "ok",
@@ -5425,7 +5611,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1058,
+"line": 1076,
 "src": "0x10 && 0xF",
 "kind": "R",
 "state": "ok",
@@ -5439,7 +5625,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1059,
+"line": 1077,
 "src": "!!0xFFF",
 "kind": "R",
 "state": "ok",
@@ -5450,7 +5636,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1060,
+"line": 1078,
 "src": "0x20 < 0x30",
 "kind": "R",
 "state": "ok",
@@ -5464,7 +5650,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1061,
+"line": 1079,
 "src": "(0x10 ' 1~) + 0x8",
 "kind": "R",
 "state": "skip",
@@ -5477,7 +5663,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1062,
+"line": 1080,
 "src": "(w , 0x10) + 0x8",
 "kind": "R",
 "state": "ok",
@@ -5491,7 +5677,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1063,
+"line": 1081,
 "src": "p + q",
 "kind": "R",
 "state": "ok",
@@ -5505,7 +5691,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1064,
+"line": 1082,
 "src": "04x1000 + 0x3",
 "kind": "R",
 "state": "known",
@@ -5521,7 +5707,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1065,
+"line": 1083,
 "src": "r : 04x1000 + 0x3\n@r",
 "kind": "R",
 "state": "ok",
@@ -5532,7 +5718,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1066,
+"line": 1084,
 "src": "04x1000 || 0x3",
 "kind": "R",
 "state": "skip",
@@ -5545,7 +5731,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1067,
+"line": 1085,
 "src": "p : 04x1003\n@p",
 "kind": "R",
 "state": "ok",
@@ -5556,7 +5742,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1068,
+"line": 1086,
 "src": "$vs + 0x10",
 "kind": "R",
 "state": "ok",
@@ -5573,7 +5759,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1069,
+"line": 1087,
 "src": "($vs + 0x10) , 5",
 "kind": "R",
 "state": "ok",
@@ -5590,7 +5776,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1070,
+"line": 1088,
 "src": "$vs + $vs",
 "kind": "R",
 "state": "ok",
@@ -5607,7 +5793,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1071,
+"line": 1089,
 "src": "0x1000 - $vs",
 "kind": "R",
 "state": "ok",
@@ -5624,7 +5810,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1072,
+"line": 1090,
 "src": "$[inc 5] + 1",
 "kind": "R",
 "state": "ok",
@@ -5641,7 +5827,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1073,
+"line": 1091,
 "src": "($vs + 0x8) # 5",
 "kind": "R",
 "state": "ok",
@@ -5658,7 +5844,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1074,
+"line": 1092,
 "src": "$vs == 0x10",
 "kind": "R",
 "state": "ok",
@@ -5675,7 +5861,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1075,
+"line": 1093,
 "src": "$inc + 1",
 "kind": "R",
 "state": "ok",
@@ -5692,7 +5878,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1076,
+"line": 1094,
 "src": "$inc + 1 + 2",
 "kind": "R",
 "state": "ok",
@@ -5709,7 +5895,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1077,
+"line": 1095,
 "src": "1 + ($inc + 2)",
 "kind": "R",
 "state": "ok",
@@ -5726,7 +5912,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1078,
+"line": 1096,
 "src": "$inc + 0x80",
 "kind": "R",
 "state": "ok",
@@ -5743,7 +5929,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1079,
+"line": 1097,
 "src": "@($inc + 0x80)",
 "kind": "R",
 "state": "ok",
@@ -5757,7 +5943,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1080,
+"line": 1098,
 "src": "@($inc + 0x80 + 0x10)",
 "kind": "R",
 "state": "ok",
@@ -5771,7 +5957,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1081,
+"line": 1099,
 "src": "$inc + (3 < 2)",
 "kind": "R",
 "state": "ok",
@@ -5788,7 +5974,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1082,
+"line": 1100,
 "src": "$inc + $w",
 "kind": "R",
 "state": "ok",
@@ -5805,7 +5991,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1083,
+"line": 1101,
 "src": "$inc + $vs",
 "kind": "R",
 "state": "ok",
@@ -5823,7 +6009,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1084,
+"line": 1102,
 "src": "inc + $inc",
 "kind": "R",
 "state": "ok",
@@ -5841,7 +6027,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1085,
+"line": 1103,
 "src": "@($inc + $w) 5",
 "kind": "R",
 "state": "ok",
@@ -5858,7 +6044,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1086,
+"line": 1104,
 "src": "$inc == $inc",
 "kind": "R",
 "state": "ok",
@@ -5872,7 +6058,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1087,
+"line": 1105,
 "src": "$[x ? inc x] == $inc",
 "kind": "R",
 "state": "ok",
@@ -5886,7 +6072,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1088,
+"line": 1106,
 "src": "$[1 +] == $inc",
 "kind": "R",
 "state": "ok",
@@ -5900,7 +6086,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1089,
+"line": 1107,
 "src": "$inc == $double",
 "kind": "R",
 "state": "ok",
@@ -5914,7 +6100,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1090,
+"line": 1108,
 "src": "$inc !== $double",
 "kind": "R",
 "state": "ok",
@@ -5928,7 +6114,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1091,
+"line": 1109,
 "src": "$p == $[x ? x == 0 & 0 | p (x - 1)]",
 "kind": "R",
 "state": "ok",
@@ -5942,7 +6128,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1092,
+"line": 1110,
 "src": "$p == $q1",
 "kind": "R",
 "state": "ok",
@@ -5956,7 +6142,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1093,
+"line": 1111,
 "src": "($p == $q1) , 1",
 "kind": "R",
 "state": "ok",
@@ -5970,7 +6156,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1094,
+"line": 1112,
 "src": "$f == $g",
 "kind": "R",
 "state": "ok",
@@ -5984,7 +6170,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1095,
+"line": 1113,
 "src": "$f == $inc",
 "kind": "R",
 "state": "ok",
@@ -5998,7 +6184,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1096,
+"line": 1114,
 "src": "$is_even == $is_odd",
 "kind": "R",
 "state": "ok",
@@ -6012,7 +6198,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1097,
+"line": 1115,
 "src": "$inc == $w",
 "kind": "R",
 "state": "ok",
@@ -6026,7 +6212,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1098,
+"line": 1116,
 "src": "$inc == 0x08",
 "kind": "R",
 "state": "ok",
@@ -6040,7 +6226,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1099,
+"line": 1117,
 "src": "$inc == 5",
 "kind": "R",
 "state": "ok",
@@ -6057,7 +6243,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1100,
+"line": 1118,
 "src": "$inc == vs",
 "kind": "R",
 "state": "ok",
@@ -6074,7 +6260,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1101,
+"line": 1119,
 "src": "0x10 == vs",
 "kind": "R",
 "state": "ok",
@@ -6091,7 +6277,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1102,
+"line": 1120,
 "src": "$inc = $inc",
 "kind": "R",
 "state": "ok",
@@ -6108,7 +6294,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1103,
+"line": 1121,
 "src": "($inc == $inc) + 1",
 "kind": "R",
 "state": "ok",
@@ -6125,7 +6311,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1104,
+"line": 1122,
 "src": "($inc == $double) + 1",
 "kind": "R",
 "state": "ok",
@@ -6139,7 +6325,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1105,
+"line": 1123,
 "src": "g9 + 1",
 "kind": "R",
 "state": "ok",
@@ -6156,7 +6342,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1106,
+"line": 1124,
 "src": "$g9 + 1",
 "kind": "R",
 "state": "ok",
@@ -6173,7 +6359,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1107,
+"line": 1125,
 "src": "v : $inc + 1\nv + 2",
 "kind": "R",
 "state": "ok",
@@ -6190,7 +6376,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1108,
+"line": 1126,
 "src": "t : y ? $inc + 1",
 "kind": "R",
 "state": "ok",
@@ -6207,7 +6393,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1109,
+"line": 1127,
 "src": "(t 1) + 2",
 "kind": "R",
 "state": "ok",
@@ -6224,7 +6410,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1110,
+"line": 1128,
 "src": "(t 1) + 1",
 "kind": "R",
 "state": "ok",
@@ -6241,7 +6427,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1111,
+"line": 1129,
 "src": "-($inc)",
 "kind": "R",
 "state": "ok",
@@ -6255,7 +6441,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1112,
+"line": 1130,
 "src": "-($inc + 1)",
 "kind": "R",
 "state": "ok",
@@ -6269,7 +6455,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1113,
+"line": 1131,
 "src": "|$inc|",
 "kind": "R",
 "state": "ok",
@@ -6283,7 +6469,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1114,
+"line": 1132,
 "src": "[+ 1] $inc",
 "kind": "R",
 "state": "ok",
@@ -6300,7 +6486,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1115,
+"line": 1133,
 "src": "inc $inc",
 "kind": "R",
 "state": "ok",
@@ -6317,7 +6503,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1116,
+"line": 1134,
 "src": "tw2 : f ? $f + 1",
 "kind": "R",
 "state": "ok",
@@ -6334,7 +6520,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1117,
+"line": 1135,
 "src": "tw2 $inc",
 "kind": "R",
 "state": "ok",
@@ -6351,7 +6537,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1118,
+"line": 1136,
 "src": "tw2 5",
 "kind": "R",
 "state": "ok",
@@ -6368,7 +6554,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1119,
+"line": 1137,
 "src": "($inc + 1) | 5",
 "kind": "R",
 "state": "ok",
@@ -6385,7 +6571,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1120,
+"line": 1138,
 "src": "($inc + 1) , 3",
 "kind": "R",
 "state": "ok",
@@ -6402,7 +6588,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1121,
+"line": 1139,
 "src": "inc ($inc + 1) 5",
 "kind": "R",
 "state": "ok",
@@ -6419,7 +6605,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1122,
+"line": 1140,
 "src": "(($inc + 1) & 5) + 2",
 "kind": "R",
 "state": "ok",
@@ -6436,7 +6622,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1123,
+"line": 1141,
 "src": "v : $inc + 1\nv | 5",
 "kind": "R",
 "state": "ok",
@@ -6453,7 +6639,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1124,
+"line": 1142,
 "src": "!($inc + 1)",
 "kind": "R",
 "state": "ok",
@@ -6467,7 +6653,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1125,
+"line": 1143,
 "src": "$($inc + 1) + 2",
 "kind": "R",
 "state": "ok",
@@ -6485,7 +6671,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1126,
+"line": 1144,
 "src": "($inc + 0x80) # 5",
 "kind": "R",
 "state": "ok",
@@ -6502,7 +6688,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1127,
+"line": 1145,
 "src": "g9 : $inc",
 "kind": "R",
 "state": "skip",
@@ -6515,7 +6701,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1128,
+"line": 1146,
 "src": "fs : $inc , $double , 3",
 "kind": "R",
 "state": "skip",
@@ -6528,7 +6714,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1129,
+"line": 1147,
 "src": "fz3 : g9 , 3",
 "kind": "R",
 "state": "skip",
@@ -6541,7 +6727,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1130,
+"line": 1148,
 "src": "p : 0x10",
 "kind": "R",
 "state": "skip",
@@ -6554,21 +6740,23 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1131,
+"line": 1149,
 "src": "(fs ' [0 ~ 0]) # $double",
 "kind": "R",
-"state": "ok",
-"actual": "!_",
+"state": "known",
+"actual": "$double",
 "expected": "!_",
+"why": "値 '$double' (期待 !_)",
 "tree_want": "(# [fs ' [0 ~ 0]] $double)",
 "tree_eval": "match",
 "tree": "match",
-"id": "coproduct_spec.md|R62|89063341f4"
+"id": "coproduct_spec.md|R62|89063341f4",
+"known": "取り込みの誤読: 期待の `!_` は同じ行の `(vs ' [0 ~ 0]) # $inc` の値。本文は fs の要素 0 を `$double` に替える"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1132,
+"line": 1150,
 "src": "(fs ' [0 ~ 0]) # 5",
 "kind": "R",
 "state": "ok",
@@ -6582,7 +6770,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1133,
+"line": 1151,
 "src": "0x4000 # $inc",
 "kind": "R",
 "state": "known",
@@ -6598,7 +6786,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1134,
+"line": 1152,
 "src": "0x4000 # 65",
 "kind": "R",
 "state": "ok",
@@ -6612,7 +6800,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1135,
+"line": 1153,
 "src": "g9 # $double",
 "kind": "R",
 "state": "ok",
@@ -6629,7 +6817,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1136,
+"line": 1154,
 "src": "a3 : adder 3",
 "kind": "R",
 "state": "skip",
@@ -6642,7 +6830,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1137,
+"line": 1155,
 "src": "p : $vs + 0x10",
 "kind": "R",
 "state": "ok",
@@ -6659,7 +6847,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R62",
-"line": 1138,
+"line": 1156,
 "src": "hh $inc",
 "kind": "R",
 "state": "ok",
@@ -6673,7 +6861,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R98",
-"line": 1144,
+"line": 1162,
 "src": "(0x20 - 0x10) / 0x8",
 "kind": "R",
 "state": "ok",
@@ -6687,7 +6875,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R98",
-"line": 1145,
+"line": 1163,
 "src": "0x1010 % 0x100",
 "kind": "R",
 "state": "ok",
@@ -6701,7 +6889,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R98",
-"line": 1146,
+"line": 1164,
 "src": "0x10 / 2",
 "kind": "R",
 "state": "ok",
@@ -6718,7 +6906,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R138",
-"line": 1156,
+"line": 1174,
 "src": "!_ 1 2",
 "kind": "R",
 "state": "ok",
@@ -6729,7 +6917,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R138",
-"line": 1157,
+"line": 1175,
 "src": "_ : 5",
 "kind": "R",
 "state": "ok",
@@ -6740,7 +6928,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R138",
-"line": 1158,
+"line": 1176,
 "src": "inc _~",
 "kind": "R",
 "state": "skip",
@@ -6750,7 +6938,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R138",
-"line": 1159,
+"line": 1177,
 "src": "[!_] 1 2 3 4 5",
 "kind": "R",
 "state": "skip",
@@ -6763,7 +6951,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1165,
+"line": 1183,
 "src": "say 5",
 "kind": "R",
 "state": "ok",
@@ -6774,7 +6962,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1166,
+"line": 1184,
 "src": "inc typo 5",
 "kind": "R",
 "state": "ok",
@@ -6788,7 +6976,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1167,
+"line": 1185,
 "src": "q : typo\nq 5",
 "kind": "R",
 "state": "ok",
@@ -6799,7 +6987,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1168,
+"line": 1186,
 "src": "hh : [x] ? zz",
 "kind": "R",
 "state": "skip",
@@ -6812,7 +7000,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1169,
+"line": 1187,
 "src": "f : x ?\n\tx > 0 : typo\n\t7",
 "kind": "R",
 "state": "ok",
@@ -6823,20 +7011,18 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1170,
+"line": 1188,
 "src": "g :\n\t\tx\n\t\ty : typo\n\t? x + y",
 "kind": "R",
-"state": "known",
-"actual": "!_",
+"state": "ok",
+"actual": "断り: G22: 既定値が `!_` と分かる値の仮引数 `y` は、呼ばない定義でも断ります(§4 R139。無い欄を引いた ",
 "expected": "G22",
-"why": "断りのはずが 値 !_",
-"id": "coproduct_spec.md|R21|edc996e329",
-"known": "取り込みの誤読: 手で動かすと G22 で断る(定義の読みが PRE との連結で変わる)"
+"id": "coproduct_spec.md|R21|edc996e329"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R21",
-"line": 1171,
+"line": 1189,
 "src": "io@\nsay 5",
 "kind": "R",
 "state": "known",
@@ -6849,7 +7035,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R22",
-"line": 1177,
+"line": 1197,
 "src": "f2 _ inc 5",
 "kind": "R",
 "state": "ok",
@@ -6860,18 +7046,17 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R22",
-"line": 1178,
+"line": 1198,
 "src": "f [1]",
 "kind": "R",
-"state": "ok",
-"actual": "断り: G7: `f` が自分を呼ぶ実引数 `[xs , xs]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごと",
-"expected": "G7",
+"state": "skip",
+"why": "期待が値でも断りでも知らせでもない(説明文・括り付きの値など)",
 "id": "coproduct_spec.md|R22|f9943833fa"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1186,
+"line": 1206,
 "src": "0 <= 3 < 5",
 "kind": "R",
 "state": "ok",
@@ -6885,7 +7070,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1187,
+"line": 1207,
 "src": "$inc + 1",
 "kind": "R",
 "state": "ok",
@@ -6902,7 +7087,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1188,
+"line": 1208,
 "src": "1 != 2 != 3",
 "kind": "R",
 "state": "ok",
@@ -6913,7 +7098,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1189,
+"line": 1209,
 "src": "(+ 1 2)",
 "kind": "R",
 "state": "ok",
@@ -6924,7 +7109,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1190,
+"line": 1210,
 "src": "[:] x 20",
 "kind": "R",
 "state": "ok",
@@ -6935,7 +7120,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1191,
+"line": 1211,
 "src": "#zq 5",
 "kind": "R",
 "state": "ok",
@@ -6946,7 +7131,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R119",
-"line": 1192,
+"line": 1212,
 "src": "f : [#a] ? a",
 "kind": "R",
 "state": "ok",
@@ -6957,7 +7142,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R127",
-"line": 1198,
+"line": 1218,
 "src": "p [(inc 5) (inc 5)]",
 "kind": "R",
 "state": "ok",
@@ -6968,7 +7153,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R127",
-"line": 1199,
+"line": 1219,
 "src": "a : 1\na : !_",
 "kind": "R",
 "state": "ok",
@@ -6979,7 +7164,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R127",
-"line": 1200,
+"line": 1220,
 "src": "a : 1\n1 > 0 : 2\na : 3",
 "kind": "R",
 "state": "ok",
@@ -6990,7 +7175,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R127",
-"line": 1201,
+"line": 1221,
 "src": "g :\n\t\tx ? x : 1\n\t? x",
 "kind": "R",
 "state": "ok",
@@ -7001,7 +7186,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R117",
-"line": 1207,
+"line": 1227,
 "src": "width : 640\n␠+ 16",
 "kind": "R",
 "state": "skip",
@@ -7014,7 +7199,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R117",
-"line": 1208,
+"line": 1228,
 "src": "width : 640\n+ 16",
 "kind": "R",
 "state": "ok",
@@ -7025,7 +7210,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R117",
-"line": 1209,
+"line": 1229,
 "src": "- `width : 640` ⏎ 空行 ⏎ `␠+ 16` → 構文の断り",
 "kind": "R",
 "state": "skip",
@@ -7035,7 +7220,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1217,
+"line": 1237,
 "src": "h 3",
 "kind": "R",
 "state": "ok",
@@ -7049,7 +7234,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1218,
+"line": 1238,
 "src": "bb 5",
 "kind": "R",
 "state": "skip",
@@ -7059,7 +7244,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1219,
+"line": 1239,
 "src": "f 3",
 "kind": "R",
 "state": "skip",
@@ -7069,7 +7254,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1220,
+"line": 1240,
 "src": "f 3",
 "kind": "R",
 "state": "ok",
@@ -7083,7 +7268,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1221,
+"line": 1241,
 "src": "f 0",
 "kind": "R",
 "state": "skip",
@@ -7093,7 +7278,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1222,
+"line": 1242,
 "src": "pr : x ?\n\ty : x + 1\n\ty * 2",
 "kind": "R",
 "state": "ok",
@@ -7104,7 +7289,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1223,
+"line": 1243,
 "src": "f : x ?\n\tx > 0 : cfg ' hieght\n\t7",
 "kind": "R",
 "state": "ok",
@@ -7115,7 +7300,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1224,
+"line": 1244,
 "src": "g [width : 640]",
 "kind": "R",
 "state": "ok",
@@ -7129,7 +7314,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R128",
-"line": 1225,
+"line": 1245,
 "src": "f 0",
 "kind": "R",
 "state": "ok",
@@ -7143,7 +7328,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1247,
+"line": 1268,
 "src": "1 > 0 : 3",
 "kind": "R",
 "state": "ok",
@@ -7154,7 +7339,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1248,
+"line": 1269,
 "src": "s :\n\t1 > 0 : 1",
 "kind": "R",
 "state": "ok",
@@ -7165,7 +7350,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1249,
+"line": 1270,
 "src": "s : [x > 0 : 1]",
 "kind": "R",
 "state": "ok",
@@ -7176,7 +7361,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1250,
+"line": 1271,
 "src": "st : x ? [\n\tx > 0 : 1\n\ty : 2\n]",
 "kind": "R",
 "state": "ok",
@@ -7187,7 +7372,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1251,
+"line": 1272,
 "src": "a : 1 > 0 : 5",
 "kind": "R",
 "state": "ok",
@@ -7198,7 +7383,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1252,
+"line": 1273,
 "src": "_ : 5",
 "kind": "R",
 "state": "ok",
@@ -7209,7 +7394,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1253,
+"line": 1274,
 "src": "f : x ? x > 0 : 1",
 "kind": "R",
 "state": "ok",
@@ -7220,7 +7405,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1254,
+"line": 1275,
 "src": "f : x y ?\n\tx > 0 : y > 0 : 1\n\t0",
 "kind": "R",
 "state": "ok",
@@ -7231,7 +7416,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1255,
+"line": 1276,
 "src": "f 1 0",
 "kind": "R",
 "state": "skip",
@@ -7241,7 +7426,31 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1256,
+"line": 1277,
+"src": "- `` mk `a` 5 ``（`mk : [~k] v ? [k~ : v]`）→ `` (apply mk (construct `a` 5)) ``、値",
+"kind": "R",
+"state": "skip",
+"why": "源の形が読めない(⏎ でつながる code でない)",
+"id": "coproduct_spec.md|R144|084ca40437"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R144",
+"line": 1278,
+"src": "mk 1 5",
+"kind": "R",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"tree_want": "(apply mk (construct 1 5))",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R144|06c3dfc02d"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R144",
+"line": 1279,
 "src": "f : x y ?\n\tx > 0 :\n\t\ty > 0 : 1\n\t0",
 "kind": "R",
 "state": "skip",
@@ -7254,7 +7463,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1257,
+"line": 1280,
 "src": "f 1",
 "kind": "R",
 "state": "skip",
@@ -7264,7 +7473,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1258,
+"line": 1281,
 "src": "f : x ?\n\tx > 0 : [a : x]\n\t[a : 0]",
 "kind": "R",
 "state": "skip",
@@ -7277,7 +7486,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1259,
+"line": 1282,
 "src": "f : x ?\n\tx > 0 : y ? y + 1\n\t0",
 "kind": "R",
 "state": "ok",
@@ -7294,7 +7503,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R144",
-"line": 1260,
+"line": 1283,
 "src": "st : x ? [\n\ta : x\n\tb : 2\n]",
 "kind": "R",
 "state": "skip",
@@ -7307,7 +7516,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R130",
-"line": 1266,
+"line": 1289,
 "src": "f : x ?\n\tx > 0 : 1\n\tx\n\tx < 0 : 2\n\t0",
 "kind": "R",
 "state": "ok",
@@ -7318,7 +7527,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R130",
-"line": 1267,
+"line": 1290,
 "src": "f : x ?\n\tx > 0 : 1\n\tx\n\t0",
 "kind": "R",
 "state": "ok",
@@ -7329,7 +7538,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R131",
-"line": 1273,
+"line": 1296,
 "src": "gq : x [y : 1] ? x + y",
 "kind": "R",
 "state": "ok",
@@ -7340,7 +7549,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R131",
-"line": 1274,
+"line": 1297,
 "src": "f :\n\t\t[y] : 1\n\t? y",
 "kind": "R",
 "state": "ok",
@@ -7351,7 +7560,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1282,
+"line": 1305,
 "src": "gz 3",
 "kind": "R",
 "state": "ok",
@@ -7362,7 +7571,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1283,
+"line": 1306,
 "src": "gz :\n\t\tx\n\t\ty : pw ' zz\n\t? x + y",
 "kind": "R",
 "state": "ok",
@@ -7373,7 +7582,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1284,
+"line": 1307,
 "src": "area 3",
 "kind": "R",
 "state": "ok",
@@ -7384,7 +7593,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1285,
+"line": 1308,
 "src": "gz 3",
 "kind": "R",
 "state": "skip",
@@ -7397,7 +7606,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1286,
+"line": 1309,
 "src": "gz :\n\t\tx\n\t\ty : $inc + 1\n\t? x + y",
 "kind": "R",
 "state": "ok",
@@ -7411,7 +7620,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R139",
-"line": 1287,
+"line": 1310,
 "src": "o 3",
 "kind": "R",
 "state": "ok",
@@ -7428,7 +7637,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1293,
+"line": 1316,
 "src": "h 2",
 "kind": "R",
 "state": "ok",
@@ -7445,7 +7654,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1294,
+"line": 1317,
 "src": "a : 1\nf : a a ? a",
 "kind": "R",
 "state": "ok",
@@ -7456,7 +7665,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1295,
+"line": 1318,
 "src": "bb ' r",
 "kind": "R",
 "state": "ok",
@@ -7473,7 +7682,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1296,
+"line": 1319,
 "src": "(shape ' cube) 3",
 "kind": "R",
 "state": "ok",
@@ -7487,7 +7696,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1297,
+"line": 1320,
 "src": "obj ' r",
 "kind": "R",
 "state": "ok",
@@ -7501,7 +7710,45 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1298,
+"line": 1321,
+"src": "(mk 3) ' x",
+"kind": "R",
+"state": "skip",
+"why": "期待が値でも断りでも知らせでもない(説明文・括り付きの値など)",
+"id": "coproduct_spec.md|R133|baf7150255"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R133",
+"line": 1322,
+"src": "(f 3 4) ' y",
+"kind": "R",
+"state": "ok",
+"actual": "4",
+"expected": "4",
+"tree_want": "(' [f 3 4] y)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R133|ecd0bce7bd"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R133",
+"line": 1323,
+"src": "s ' x",
+"kind": "R",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"tree_want": "(' s x)",
+"tree_eval": "match",
+"tree": "match",
+"id": "coproduct_spec.md|R133|85c0ec928c"
+},
+{
+"doc": "coproduct_spec.md",
+"rule": "R133",
+"line": 1324,
 "src": "screen ' bytes",
 "kind": "R",
 "state": "ok",
@@ -7515,20 +7762,18 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R133",
-"line": 1299,
+"line": 1325,
 "src": "bb ' aa",
 "kind": "R",
-"state": "known",
+"state": "ok",
 "actual": "!_",
-"expected": "name-cycle",
-"why": "断りのはずが 値 !_",
-"id": "coproduct_spec.md|R133|9f894b77ef",
-"known": "設計者の答え(Sign#302 の B1、2026-11-25)が本文より新しい: 欄どうしの値の輪は name-cycle の知らせ + その欄は `!_`(断らない)。実装は知らせを出し、外側の算術が続いて値 2"
+"expected": "!_",
+"id": "coproduct_spec.md|R133|9f894b77ef"
 },
 {
 "doc": "coproduct_spec.md",
 "rule": "R134",
-"line": 1305,
+"line": 1331,
 "src": "f : c ?\n\tc :\n\t\t\ty : 1\n\t\t? y\n\t0",
 "kind": "R",
 "state": "ok",
@@ -7539,7 +7784,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R134",
-"line": 1306,
+"line": 1332,
 "src": "mk : x ? x ,\n\t\tm :\n\t\t\t\ty : 1\n\t\t\t? y",
 "kind": "R",
 "state": "ok",
@@ -7550,7 +7795,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R134",
-"line": 1307,
+"line": 1333,
 "src": "f : x ?\n\t\ty : 1\n\t? x + y",
 "kind": "R",
 "state": "ok",
@@ -7561,7 +7806,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R134",
-"line": 1308,
+"line": 1334,
 "src": "obj :\n\tm :\n\t\t\ty : 2\n\t\t? y",
 "kind": "R",
 "state": "skip",
@@ -7574,7 +7819,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R135",
-"line": 1314,
+"line": 1340,
 "src": "[\n\t\tx\n\t? x + 1\n] 5",
 "kind": "R",
 "state": "ok",
@@ -7585,7 +7830,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "R135",
-"line": 1315,
+"line": 1341,
 "src": "g : [\n\t\tx\n\t\ty\n]\n\t? x + y",
 "kind": "R",
 "state": "skip",
@@ -7595,7 +7840,7 @@
 {
 "doc": "coproduct_spec.md",
 "rule": "(前書き)",
-"line": 1613,
+"line": 1654,
 "src": "- `|f|`・`||f||`・`|_|` と、段18 の引く器の側・`#` の左・区間に書いた裸の関数（R27・R87）：仕様は `|f|`・`||f||` ",
 "kind": "R",
 "state": "skip",
@@ -7604,8 +7849,31 @@
 },
 {
 "doc": "value_spec.md",
+"rule": "(前書き)",
+"line": 14,
+"src": "(us)",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|(前書き)|b38163522e"
+},
+{
+"doc": "value_spec.md",
 "rule": "V2",
 "line": 34,
+"src": "g 3",
+"kind": "V",
+"state": "known",
+"actual": "30",
+"expected": "3",
+"why": "値 '30' (期待 3)",
+"id": "value_spec.md|V2|8a4b3c2790",
+"known": "取り込みの誤読: 文中の `g : x ? [` ⏎ `⇥x` ⏎ `]` でなく PRE の g で走る。手で動かすと 3"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 35,
 "src": "i 5",
 "kind": "V",
 "state": "ok",
@@ -7616,7 +7884,27 @@
 {
 "doc": "value_spec.md",
 "rule": "V2",
-"line": 35,
+"line": 36,
+"src": "hd us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V2|225ef39a25"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 36,
+"src": "hd ~us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V2|5b27c3f917"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
 "src": "i 1 2 3",
 "kind": "V",
 "state": "skip",
@@ -7625,8 +7913,58 @@
 },
 {
 "doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
+"src": "hd us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V2|225ef39a25"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
+"src": "hd [us]",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V2|12a8fb16a6"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
+"src": "hd ~us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V2|5b27c3f917"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V2|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V2",
+"line": 37,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V2|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
 "rule": "V4",
-"line": 56,
+"line": 58,
 "src": "i + 1",
 "kind": "V",
 "state": "ok",
@@ -7637,7 +7975,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 56,
+"line": 58,
 "src": "i == 1",
 "kind": "V",
 "state": "ok",
@@ -7648,7 +7986,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 59,
+"line": 61,
 "src": "(_ , _) 5",
 "kind": "V",
 "state": "ok",
@@ -7659,7 +7997,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 59,
+"line": 61,
 "src": "_ , _ ; 7",
 "kind": "V",
 "state": "ok",
@@ -7670,7 +8008,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 59,
+"line": 61,
 "src": "1 , _ , 2",
 "kind": "V",
 "state": "ok",
@@ -7681,7 +8019,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 60,
+"line": 62,
 "src": "(f3 1 , (3 < 2)) 2 3",
 "kind": "V",
 "state": "ok",
@@ -7692,7 +8030,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 61,
+"line": 63,
 "src": "(inc , double) 5",
 "kind": "V",
 "state": "ok",
@@ -7703,7 +8041,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 61,
+"line": 63,
 "src": "(inc , 3) 5",
 "kind": "V",
 "state": "ok",
@@ -7714,7 +8052,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 61,
+"line": 63,
 "src": "(inc , (double , double)) 5",
 "kind": "V",
 "state": "ok",
@@ -7725,7 +8063,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 61,
+"line": 63,
 "src": "((inc , double) , double) 5",
 "kind": "V",
 "state": "ok",
@@ -7736,7 +8074,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V4",
-"line": 63,
+"line": 65,
 "src": "(gq 1 , w) 5",
 "kind": "V",
 "state": "skip",
@@ -7746,7 +8084,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 73,
+"line": 75,
 "src": "(3 < 2) - 2",
 "kind": "V",
 "state": "ok",
@@ -7757,7 +8095,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 74,
+"line": 76,
 "src": "/",
 "kind": "V",
 "state": "skip",
@@ -7767,7 +8105,70 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 76,
+"line": 78,
+"src": "(MAX + 2) + (0 - 2)",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(MAX)",
+"id": "value_spec.md|V5|0de1c0a0ba"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 78,
+"src": "((MAX + 2) + 5) | 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(MAX)",
+"id": "value_spec.md|V5|be2e5f9156"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 78,
+"src": "9223372036854775808",
+"kind": "V",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"id": "value_spec.md|V5|d19055ecd1"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 78,
+"src": "-N",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(N)",
+"id": "value_spec.md|V5|7cac39ef1a"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 78,
+"src": "-9223372036854775809",
+"kind": "V",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"id": "value_spec.md|V5|ef999c532d"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 78,
+"src": "(0 - 9223372036854775807) - 1",
+"kind": "V",
+"state": "ok",
+"actual": "-9223372036854775808",
+"expected": "-9223372036854775808",
+"id": "value_spec.md|V5|c789cc00f5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V5",
+"line": 79,
 "src": "-(1 / 0)",
 "kind": "V",
 "state": "ok",
@@ -7778,7 +8179,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 76,
+"line": 79,
 "src": "neg (5 > 3)",
 "kind": "V",
 "state": "skip",
@@ -7788,7 +8189,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 77,
+"line": 80,
 "src": "!_",
 "kind": "V",
 "state": "skip",
@@ -7798,7 +8199,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 80,
+"line": 83,
 "src": "_! 5",
 "kind": "V",
 "state": "ok",
@@ -7809,7 +8210,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 80,
+"line": 83,
 "src": "-_ 5",
 "kind": "V",
 "state": "ok",
@@ -7820,7 +8221,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 80,
+"line": 83,
 "src": "[-_ 5] 3",
 "kind": "V",
 "state": "ok",
@@ -7831,7 +8232,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 81,
+"line": 84,
 "src": "[-(_)] 5",
 "kind": "V",
 "state": "ok",
@@ -7842,7 +8243,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V5",
-"line": 87,
+"line": 90,
 "src": "(MAX+2)+(0-2)",
 "kind": "V",
 "state": "skip",
@@ -7852,7 +8253,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 93,
+"line": 97,
 "src": "0 <= 0 < 5",
 "kind": "V",
 "state": "ok",
@@ -7863,7 +8264,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 93,
+"line": 97,
 "src": "0 <= 5 < 5",
 "kind": "V",
 "state": "ok",
@@ -7874,7 +8275,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 95,
+"line": 99,
 "src": "=",
 "kind": "V",
 "state": "skip",
@@ -7884,7 +8285,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 96,
+"line": 100,
 "src": "1 == 1 == 1",
 "kind": "V",
 "state": "ok",
@@ -7895,7 +8296,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 96,
+"line": 100,
 "src": "2 == 3 == 3",
 "kind": "V",
 "state": "ok",
@@ -7906,7 +8307,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 102,
+"line": 106,
 "src": "1 < (3 < 2)",
 "kind": "V",
 "state": "ok",
@@ -7917,7 +8318,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 102,
+"line": 106,
 "src": "[<] 1 (5 / 0) 3",
 "kind": "V",
 "state": "ok",
@@ -7928,7 +8329,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V6",
-"line": 102,
+"line": 106,
 "src": "[<] a b",
 "kind": "V",
 "state": "skip",
@@ -7938,7 +8339,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 110,
+"line": 114,
 "src": "inc ; 3",
 "kind": "V",
 "state": "ok",
@@ -7949,7 +8350,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 110,
+"line": 114,
 "src": "3 ; 4",
 "kind": "V",
 "state": "ok",
@@ -7960,7 +8361,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(inc ; (1 / 0)) 5",
 "kind": "V",
 "state": "ok",
@@ -7971,7 +8372,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(inc ; double) 5",
 "kind": "V",
 "state": "ok",
@@ -7982,7 +8383,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(inc | 3) 5",
 "kind": "V",
 "state": "ok",
@@ -7993,7 +8394,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(_ | _) 5",
 "kind": "V",
 "state": "ok",
@@ -8004,7 +8405,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(_ | 3) 5",
 "kind": "V",
 "state": "ok",
@@ -8015,7 +8416,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 111,
+"line": 115,
 "src": "(_ | (3 < 2)) 5",
 "kind": "V",
 "state": "ok",
@@ -8026,7 +8427,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 112,
+"line": 116,
 "src": ";",
 "kind": "V",
 "state": "skip",
@@ -8036,7 +8437,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 112,
+"line": 116,
 "src": "(inc ; double ; double) 5",
 "kind": "V",
 "state": "ok",
@@ -8047,7 +8448,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V7",
-"line": 112,
+"line": 116,
 "src": "(inc , double , double) 5",
 "kind": "V",
 "state": "ok",
@@ -8058,7 +8459,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V8",
-"line": 124,
+"line": 128,
 "src": "pr 3",
 "kind": "V",
 "state": "skip",
@@ -8069,6 +8470,232 @@
 "doc": "value_spec.md",
 "rule": "V9",
 "line": 136,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 136,
+"src": "ev 4",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ev)",
+"id": "value_spec.md|V9|4c6f466ec3"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 138,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 138,
+"src": "k : 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V9|5dbeb29312"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 138,
+"src": "k : 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V9|5dbeb29312"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 141,
+"src": "ka2 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ka2)",
+"id": "value_spec.md|V9|a69b401328"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 144,
+"src": "zz + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(zz)",
+"id": "value_spec.md|V9|b7e8473a5a"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 144,
+"src": "k : 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V9|5dbeb29312"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 147,
+"src": "v",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(v)",
+"id": "value_spec.md|V9|7a38d8cbd2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 148,
+"src": "a",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(a)",
+"id": "value_spec.md|V9|86f7e437fa"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 148,
+"src": "b",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(b)",
+"id": "value_spec.md|V9|e9d71f5ee7"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 151,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V9|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 151,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V9|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 151,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V9|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 151,
+"src": "f 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|a300d98380"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 152,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V9|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 154,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 154,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V9|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 154,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 158,
+"src": "y + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V9|3d05edff6b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 158,
+"src": "y",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V9|95cb0bfd29"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 158,
+"src": "y + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V9|3d05edff6b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 162,
 "src": "h 2",
 "kind": "V",
 "state": "skip",
@@ -8078,7 +8705,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V9",
-"line": 136,
+"line": 162,
 "src": "x + 1",
 "kind": "V",
 "state": "skip",
@@ -8088,7 +8715,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V9",
-"line": 137,
+"line": 163,
 "src": "f 3",
 "kind": "V",
 "state": "skip",
@@ -8097,8 +8724,258 @@
 },
 {
 "doc": "value_spec.md",
+"rule": "V9",
+"line": 165,
+"src": "k + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V9|807771e8d1"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 165,
+"src": "k + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V9|807771e8d1"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 165,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 165,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 166,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 166,
+"src": "d ' 0",
+"kind": "V",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"id": "value_spec.md|V9|943cf75005"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 166,
+"src": "d ' 0",
+"kind": "V",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
+"id": "value_spec.md|V9|943cf75005"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 166,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "7",
+"why": "値 '!_' (期待 7)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 168,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 168,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 168,
+"src": "!_",
+"kind": "V",
+"state": "known",
+"actual": "断り: void-written: 手で書いた `!_` の項 `!_` があります。`!_`(void)は手で書きません。何も",
+"expected": "09",
+"why": "断り: void-written: 手で書いた `!_` の項 `!_` があります。`!_`(void)は手で書きません。何も無い所には何も書かず",
+"id": "value_spec.md|V9|b62b556974",
+"known": "取り込みの誤読: 出どころの文の中の答えの語で、源ではない"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 169,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 169,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 169,
+"src": "ev 4",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ev)",
+"id": "value_spec.md|V9|4c6f466ec3"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 169,
+"src": "ev 4",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ev)",
+"id": "value_spec.md|V9|4c6f466ec3"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 170,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 171,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 171,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V9|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 171,
+"src": "d ' 0",
+"kind": "V",
+"state": "known",
+"actual": "!_",
+"expected": "1",
+"why": "値 '!_' (期待 1)",
+"id": "value_spec.md|V9|943cf75005",
+"known": "取り込みの誤読: 出どころの文の中の問いの形(`us : 1 2 3` ⏎ … ⏎ `d : us`)が前提。PRE の d で走る。手で動かすと D2 の答え(1・7)"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 171,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V9|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 175,
+"src": "y + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V9|3d05edff6b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 175,
+"src": "y + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V9|3d05edff6b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V9",
+"line": 189,
+"src": "f 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V9|a300d98380"
+},
+{
+"doc": "value_spec.md",
 "rule": "V10",
-"line": 144,
+"line": 200,
 "src": "lc 5000",
 "kind": "V",
 "state": "skip",
@@ -8108,7 +8985,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 145,
+"line": 201,
 "src": "(inc ; lz n) 5",
 "kind": "V",
 "state": "skip",
@@ -8118,7 +8995,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 145,
+"line": 201,
 "src": "lr2 5000",
 "kind": "V",
 "state": "skip",
@@ -8128,7 +9005,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 145,
+"line": 201,
 "src": ";",
 "kind": "V",
 "state": "skip",
@@ -8138,7 +9015,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 145,
+"line": 201,
 "src": "(inc ; double ; double ; lz n) 5",
 "kind": "V",
 "state": "skip",
@@ -8148,7 +9025,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 146,
+"line": 202,
 "src": "cd 5000",
 "kind": "V",
 "state": "skip",
@@ -8158,7 +9035,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V10",
-"line": 156,
+"line": 212,
 "src": "5 | (deep 100000)",
 "kind": "V",
 "state": "skip",
@@ -8168,7 +9045,27 @@
 {
 "doc": "value_spec.md",
 "rule": "V11",
-"line": 184,
+"line": 236,
+"src": "k : 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V11|5dbeb29312"
+},
+{
+"doc": "value_spec.md",
+"rule": "V11",
+"line": 242,
+"src": "mk 1 5",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(mk)",
+"id": "value_spec.md|V11|06c3dfc02d"
+},
+{
+"doc": "value_spec.md",
+"rule": "V11",
+"line": 248,
 "src": "(inc , (3 < 2)) 5",
 "kind": "V",
 "state": "ok",
@@ -8179,7 +9076,37 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 193,
+"line": 258,
+"src": "f 3",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V12|878e4b95c5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 258,
+"src": "hd us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V12|225ef39a25"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 258,
+"src": "hd ~us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V12|5b27c3f917"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 260,
 "src": "add 1 _ 5",
 "kind": "V",
 "state": "ok",
@@ -8190,7 +9117,120 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 230,
+"line": 271,
+"src": "wr m~",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(m,wr)",
+"id": "value_spec.md|V12|64001a5430"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 271,
+"src": "wr (g us)",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us,wr)",
+"id": "value_spec.md|V12|dab69ae001"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 272,
+"src": "1 2",
+"kind": "V",
+"state": "known",
+"actual": "[1, 2]",
+"expected": "f m~",
+"why": "値 '[1, 2]' (期待 f m~)",
+"id": "value_spec.md|V12|3c28d037e3",
+"known": "取り込みの誤読: 出どころの表の語(`f m~` は答えの綴り)で、源と期待が組になっていない"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 272,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V12|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 272,
+"src": "wr (g us)",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us,wr)",
+"id": "value_spec.md|V12|dab69ae001"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 275,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V12|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 275,
+"src": "g m~",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(m)",
+"id": "value_spec.md|V12|cc16fb282b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 276,
+"src": "g m~",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(m)",
+"id": "value_spec.md|V12|cc16fb282b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 276,
+"src": "g m~",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(m)",
+"id": "value_spec.md|V12|cc16fb282b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 276,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V12|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 276,
+"src": "us ' 0",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(us)",
+"id": "value_spec.md|V12|70c96f87f2"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 302,
 "src": "pp 3",
 "kind": "V",
 "state": "skip",
@@ -8200,7 +9240,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 230,
+"line": 302,
 "src": "inc pp 3",
 "kind": "V",
 "state": "skip",
@@ -8210,7 +9250,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 232,
+"line": 304,
 "src": "(f3 1 , (3 < 2)) 2 3",
 "kind": "V",
 "state": "ok",
@@ -8221,7 +9261,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 232,
+"line": 304,
 "src": "(f3 1 , (3 < 2) , 2) 2 3",
 "kind": "V",
 "state": "ok",
@@ -8232,7 +9272,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 233,
+"line": 305,
 "src": "f3 1 , 2",
 "kind": "V",
 "state": "ok",
@@ -8243,7 +9283,7 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 233,
+"line": 305,
 "src": "f3 1 , 2 , 3",
 "kind": "V",
 "state": "ok",
@@ -8254,7 +9294,47 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 261,
+"line": 321,
+"src": "hd [us]",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V12|12a8fb16a6"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 321,
+"src": "hd us",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(hd,us)",
+"id": "value_spec.md|V12|225ef39a25"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 332,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V12|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 332,
+"src": "x",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(x)",
+"id": "value_spec.md|V12|11f6ad8ec5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 334,
 "src": "5 | (deep 100000)",
 "kind": "V",
 "state": "skip",
@@ -8264,17 +9344,67 @@
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 276,
-"src": "(MAX+2)+(0-2)",
+"line": 346,
+"src": "k : 5",
 "kind": "V",
 "state": "skip",
-"why": "文中の定義が前提で取り込めない(MAX)",
-"id": "value_spec.md|V12|73ac9618fa"
+"why": "文中の定義が前提で取り込めない(k)",
+"id": "value_spec.md|V12|5dbeb29312"
 },
 {
 "doc": "value_spec.md",
 "rule": "V12",
-"line": 281,
+"line": 346,
+"src": "f : x ? x + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f,x)",
+"id": "value_spec.md|V12|e4bab233ff"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 346,
+"src": "y + 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(y)",
+"id": "value_spec.md|V12|3d05edff6b"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 346,
+"src": "f 1",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(f)",
+"id": "value_spec.md|V12|de744ca1e5"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 346,
+"src": "ev 4",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ev)",
+"id": "value_spec.md|V12|4c6f466ec3"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 346,
+"src": "ev 3",
+"kind": "V",
+"state": "skip",
+"why": "文中の定義が前提で取り込めない(ev)",
+"id": "value_spec.md|V12|b99712ed93"
+},
+{
+"doc": "value_spec.md",
+"rule": "V12",
+"line": 356,
 "src": "lx 300",
 "kind": "V",
 "state": "skip",
