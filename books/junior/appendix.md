@@ -121,7 +121,7 @@ Dec 28, 2026 · @たににゃん
 
 | したいこと | 命令 |
 | --- | --- |
-| ブロックのエディタ・フロー型のエディタを開く | `python3 sign_editor.py`(ブラウザで http://127.0.0.1:8765/scratch・/flow) |
+| ブロックのエディタ・フロー型のエディタを開く | `python3 sign_editor.py`(ブラウザで `http://127.0.0.1:8765/scratch` と `/flow`) |
 | REPL を開く | `python3 sign.py`(終わるには Ctrl+D) |
 | 仕様どおりの 64 ビットの整数で REPL を開く | `python3 sign.py --strict` |
 | ファイルを動かす | `python3 sign.py ファイル.sn` |
