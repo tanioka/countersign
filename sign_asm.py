@@ -13083,6 +13083,7 @@ class Program:
                                     in_ = self.strip(a[1]); in_ = self.strip(in_[1][0])[1] if in_[0] == "seq" and self.strip(in_[1][0])[0] == "id" else ""
                                     if (h[1].split("$")[0], re.sub(r"^__spr_(.+?)_\d+_\d+(_[ux]\d+)?$", r"\1", in_).split("$")[0]) in sign_rows.RISKS:
                                         raise AsmError("%s: 余りの出うる呼びの答えを決まった口 2 つ以上へ渡し、後ろにも項が続く形は、余りが出れば並びごと `!_`(R143)なので、まだ出せません" % h[1])
+                                    spids_(x[1], within_.setdefault(a[3], set()))
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if any(self.strip(b) == ("id", "__") and (h[1], k + 1 + i_) in SPREAD_POS for i_, b in enumerate(x[1][k + 2:])):      # 器が長ければ `!_` の来る口はもう埋まっている。`!_` を口に置いた呼びは、長さを確かめる前に答えが `!_` と決まってしまう
                                     raise AsmError("%s: 長さの分からない器の後ろで、いつも `!_` の実引数を渡す形はまだ出せません(どの口に来るかが、器の長さで決まる)" % h[1])
@@ -13122,14 +13123,15 @@ class Program:
             if isinstance(x, tuple) and x[:1] == ("block",) and len(x) > 3 and x[2] == "spid": acc.add(x[3])
             for y in (x if isinstance(x, list) else kids(x) if isinstance(x, tuple) and x else ()):
                 if isinstance(y, (tuple, list)): spids_(y, acc)
-        rw = set(); under_addr = set(); home_, held_ = {}, {}      # home_: 印の番号 → (その呼びのある関数, 呼び先)。held_: 印の番号 → 実引数の中の、ほかの印
+        rw = set(); under_addr = set(); home_, held_, within_ = {}, {}, {}      # home_: 印の番号 → (その呼びのある関数, 呼び先)。held_: 印の番号 → 実引数の中の、ほかの印。within_: R143 の印の番号 → 呼びの中の印
         for f, body in getattr(self, "bodies", {}).items():
             if f not in self.live: continue
             env = {p: k for p, k in zip(self.fns[f], self.pkind.get(f, []))}
             walk(body, f, env)
         for n in self.nodes:
             if n[0] not in ("def", "dyn"): walk(n, None, {})
-        rw = {(i, v) for i, v in rw if v != "r143"} or rw      # `ad (q (pr 3)) 5`: 中の `q (pr 3)` を包みに直すまで、その答えが器か数かは分からない。ほかの所の `q x (r 5)` も、直すまで q の口が器に見える。外が R143 かは、直した後に見る
+        sunk_ = {j for i, v in rw if v == "r143" for j in within_[i] - held_[i]}; first_ = {(i, v) for i, v in rw if v != "r143" and i not in sunk_}
+        rw = first_ or rw      # `ad (q (pr 3)) 5`: 中の `q (pr 3)` を包みに直すまで、その答えが器か数かは分からない。ほかの所の `q x (r 5)` も、直すまで q の口が器に見える。外が R143 かは、直した後に見る(R143 の呼びの、後ろの項の中の呼びは、並びごと消えるので待たない)
         late_ = {i for i, v in rw if v is not None and held_.get(i, set()) & {j for j, _ in rw}}      # 中の `bl r` を直すまで、その答えが器か数かは分からず、`ba (bl r) 5` の項の数も数えられない
         late_ |= {i for i, v in rw if isinstance(v, tuple) and v[0] == "upto" and home_[i][0] is not None and any(j != i and home_.get(j, (None, None))[1] == home_[i][0] for j, _ in rw)}
         if late_: rw = {(i, v) for i, v in rw if i not in late_} or {(i, None) for i, _ in rw}      # `p (ev x) 5` を直すまで p の仮引数の種類は決まらず、p の中の `bc r r` の項の数の上限も分からない(r は数 1 つでなく、残りの器)
