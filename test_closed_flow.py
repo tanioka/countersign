@@ -42,7 +42,7 @@ CASES = [
     ("ra vs", "[45, 6]"), ("ra 4 5", "45"), ("ra 4", "__"), ("rb vs", "[45, 6]"), ("rc vs", "56"), ("rg vs", "[6, 6]"), ("rn 5 6", "7"), ("rn 5 6 7", "[7, 7]"), ("rh vs", "[5, 9]"), ("rf 4 5 6 7", "[456, 7]"), ("rf vs", "456"), ("rf vk", "__"),
     # 空白のある `~` は節
     ("(vs ~)", "__"), ("g (vs ~)", "__")]
-LATER = {(e, q) for e in ("(vs ~)", "g (vs ~)") for q in (False, True)} | {("uh vs", True)}      # コンパイラがまだ断るか止まってよい形(文字列のあるプログラムでは、`[a ~r]` の a を数と見られない)
+LATER = {(e, q) for e in ("(vs ~)", "g (vs ~)") for q in (False, True)}      # コンパイラがまだ断ってよい形
 STOP = ["(g~) 5", "5 (g~)", "(_~) 5", "g (_~) 5", "((g)~) 5"]
 ATOM = re.compile(r"(?<![\w`'@#~$.\\])(x|vs|vk|\d+)(?![\w`~.])")
 def shut(r, s):
@@ -69,7 +69,7 @@ def main(argv):
         for e, want in CASES:
             for q in (False, True):
                 w, c = F.run(T.interp, prog(e, q) + "\n"), F.run(T.comp, prog(e, q) + "\n"); ok = [T.norm(z) == T.norm(want) for z in (w, c)]
-                if not ok[0] or not ok[1] and not ((c.startswith("断り") or c == "罠") and (e, q) in LATER): bad += 1; print("NG   %s%s の答えは %s / 処理系 %s / コンパイラ %s" % (e, "(文字列つき)" * q, want, w, c))
+                if not ok[0] or not ok[1] and not (c.startswith("断り") and (e, q) in LATER): bad += 1; print("NG   %s%s の答えは %s / 処理系 %s / コンパイラ %s" % (e, "(文字列つき)" * q, want, w, c))
         print("例: %d 件" % (2 * len(CASES)))
     if "断" in what:
         for e in STOP:
