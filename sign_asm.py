@@ -6418,6 +6418,9 @@ class FnGen:
             out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", *(["\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]"] if PAR[0] is None
                                   else ["\tmrs x10, tpidr_el0", "\tldr x10, [x10, #32]  // 限界はスレッドごと(sign_asmpar)"]),
                                  "\tcmp x9, x10", "\tb.lo _sign_deep"]
+            if self.name == SHAPE_FN:              # R22: スタックの残りに依らず、いつも打ち切る(`cmp xzr, #1 の値` は必ず lo)。知らせの名は印 _sign_shape_hit で伝える
+                k_ = next(k for k, l_ in enumerate(out) if l_ == "\tb.lo _sign_deep")
+                out[i_ + 1:k_] = [*(["\tadrp x9, _sign_shape_hit", "\tadd x9, x9, :lo12:_sign_shape_hit", "\tmov w10, #1", "\tstrb w10, [x9]"] if TARGET_LINUX[0] else []), "\tmov x10, #1", "\tcmp xzr, x10  // いつも打ち切る(R22)"]
             self.prog.deep_used = True
         return out
 
@@ -14251,6 +14254,7 @@ def big_frames(text):
 
 
 _CUT_MSG = "information resource-work: a recursion that grows its returned container did not reach its base within the estimated number of steps, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
+_SHAPE_MSG = "information resource-shape: a recursion rebuilds its rest into a deeper bracket on every call, so its shape never settles and this line is !_ (coproduct_spec R22, value_spec V10, V11)\n".encode("ascii")
 _DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this line is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
 INTMIN_MSG = b"sign: stopped: a result is the Int minimum -9223372036854775808, which the compiled code cannot carry yet (value_spec V5; the interpreter gives the value)\n"
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
@@ -14288,6 +14292,9 @@ def generate(nodes, target="bare", *a, **k):
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
     deep = "\tb.lo _sign_deep" in text
+    shape = "_sign_shape_hit" in text
+    pick = ["\tadrp x12, _sign_shape_hit", "\tadd x12, x12, :lo12:_sign_shape_hit", "\tldrb w13, [x12]", "\tstrb wzr, [x12]", "\tcbz w13, 9f  // 深さの打ち切り",
+            "\tadrp x1, _sign_shape_msg", "\tadd x1, x1, :lo12:_sign_shape_msg", "\tmov x2, #%d" % len(_SHAPE_MSG), "9:"] if shape else []
     code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
             "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
             "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
@@ -14315,20 +14322,20 @@ def generate(nodes, target="bare", *a, **k):
         if PAR[0] is not None:                                # --par: どのスレッドで尽きても、主スレッドの、走っている行の打ち切りの所へ戻す(sign_asmpar.cut_begin・cut_end)
             import sign_asmpar
             spec_ = "\n_sign_spec_rollback:" in text
-            code += ["_sign_deep:", "\tmov x11, #0", *sign_asmpar.cut_begin(PAR[0], spec_), "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+            code += ["_sign_deep:", "\tmov x11, #0", *sign_asmpar.cut_begin(PAR[0], spec_), "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, *pick, "\tmov x8, #64  // write", "\tsvc #0",
                      *sign_asmpar.cut_end(PAR[0], spec_), "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbnz x10, _sign_rowjump", "\tb .Ltrap_work  // 行の外(よそから呼ばれた関数)"]
         else:
             code += ["_sign_deep:  // 入口で限界を越えた"]
             if "\n_sign_rowjump:" in text:
                 code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ldeep_out",
-                         "\tmov x0, #2  // 行の中: 知らせを出し、走っている行まで抜けて、その行の答えを `!_` にする(V10・V11。知らせは行ごと)", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                         "\tmov x0, #2  // 行の中: 知らせを出し、走っている行まで抜けて、その行の答えを `!_` にする(V10・V11。知らせは行ごと)", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg", "\tmov x2, #%d" % m, *pick, "\tmov x8, #64  // write", "\tsvc #0",
                          "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tb _sign_rowjump", ".Ldeep_out:  // 行の外(よそから呼ばれた関数): 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)"]
             code += ["\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
                  "\tmov w10, #1", "\tstrb w10, [x9]", "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg",
-                 "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                 "\tmov x2, #%d" % m, *pick, "\tmov x8, #64  // write", "\tsvc #0",
                  ".Ldeep_done:", "\tldp x29, x30, [sp], #16"]
         code += [*(["\tmovz x0, #0x8000, lsl #48  // !_(行の外: この呼びの答え)", "\tret", ""] if PAR[0] is None else []),
-                 "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
+                 *(["\t.section .rodata", "_sign_shape_msg:", "\t.byte " + ", ".join(str(b) for b in _SHAPE_MSG), "\t.section .bss", "_sign_shape_hit:", "\t.skip 8", "\t.text"] if shape else []), "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_deep_told:", "\t.skip 8", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
     if PAR[0] is not None and (deep or re.search(r"\b_sign_row\b", text)):      # まとめて並列に評価する定義の前後(gen_dyn_init)も書く
@@ -21150,19 +21157,38 @@ def rtkey_refuse(nodes):
         elif isinstance(x, list):
             for y in x: walk(y)
     walk(nodes)
-def nest_shape_refuse(nodes):
-    """R22: 実体の形が深くなり続ける関数(`f : [x ~xs] ? f [xs , xs]`)を呼んだ行は、インタープリタが打ち切って `!_` にする(resource-shape)。
-    コンパイラはその打ち切りをまだ出せず、途中の値で走ってしまう(`(f [1]) | 9` が 9)ので、自分の定義の外で名前を使っていれば断る"""
+TARGET_LINUX = [False]
+SHAPE_FN = "zz_shape_cut"                               # 呼べば必ず行を打ち切る関数(R22)。入口の検査を無条件の飛びにする(func_entry)
+def nest_shape_cut(nodes, target):
+    """R22: 実体の形が深くなり続ける関数(`f : [x ~xs] ? f [xs , xs]`)を呼んだ行は、打ち切って `!_` と知らせ(resource-shape)にする。インタープリタと同じく、呼んだ所で打ち切る。
+    呼びを、必ず打ち切る関数 SHAPE_FN の呼びに置き換える(行の頭へ戻るのは、深さの打ち切り _sign_deep と同じ道)。口の数の揃わない呼び・関数のままの使い方・
+    実引数に効果や別の呼びがある形は、打ち切りの前に起きる事が変わりうるので断る"""
     import sign_interp
     ds = [n[1] if n[0] == "export" else n for n in nodes]
-    bad = {d[1]: t for d in ds if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",) for t in [sign_interp.nest_shape(d[1], d[2])] if t}
-    if not bad: return
-    def uses(x, own):
-        if isinstance(x, tuple) and len(x) == 2 and x[0] == "id" and x[1] in bad and x[1] != own:
-            raise AsmError("%s は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22)。呼んだ行は `!_` ですが、その打ち切りはまだコンパイルできません。処理系で走らせます" % bad[x[1]])
-        if isinstance(x, (tuple, list)):
-            for y in x: uses(y, own)
-    for d in ds: uses(d[2] if d[0] == "def" else d, d[1] if d[0] == "def" else None)
+    bad = {d[1]: (t, len(d[2][1])) for d in ds if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",) for t in [sign_interp.nest_shape(d[1], d[2])] if t}
+    if not bad: return nodes
+    hit = []
+    def plain(x):
+        if isinstance(x, list): return all(plain(y) for y in x)
+        if not isinstance(x, tuple) or not x: return True
+        if x[0] == "id": return x[1] not in fns
+        if x[0] in ("lit", "num", "str", "chr"): return True
+        return x[0] in ("block", "prod", "seq", "neg") and all(plain(y) for y in x[1:] if isinstance(y, (tuple, list)))
+    fns = {d[1] for d in ds if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",)}
+    def rw(x):
+        if isinstance(x, list): return [rw(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and isinstance(x[1][0], tuple) and x[1][0][:1] == ("id",) and x[1][0][1] in bad and len(x[1]) == 1 + bad[x[1][0][1]][1] and plain(x[1][1:]):
+            hit.append(x[1][0][1]); return ("seq", [("id", SHAPE_FN), ("lit", 0)]) + tuple(x[2:])
+        if len(x) == 2 and x[0] == "id" and x[1] in bad:
+            raise AsmError("%s は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22)。呼んだ行は `!_` ですが、この呼び方の打ち切りはまだコンパイルできません。処理系で走らせます" % bad[x[1]][0])
+        return tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [n for n, d in zip(nodes, ds) if not (d[0] == "def" and d[1] in bad)]          # 自分の定義は、呼ばれなければ要らない
+    out = rw(out)
+    if not hit: return nodes
+    if target not in ("linux", "bare") or not DEPTH_CHECK[0]: raise AsmError("実体の形が深くなり続ける関数(R22)を呼ぶ行の打ち切りは、--target=linux と bare だけで出せます")
+    TARGET_LINUX[0] = target == "linux"
+    return sign_interp.parse_source("%s : n ? 1 + (%s (n + 1))\n" % (SHAPE_FN, SHAPE_FN)) + out
 def place_refuse(nodes):
     """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
     コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
@@ -23443,7 +23469,7 @@ def main_(argv):
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
         rtkey_refuse(nodes_)
-        nest_shape_refuse(nodes_)
+        nodes_ = nest_shape_cut(nodes_, target)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = struct_rows(struct_cut(nodes_, True), True)      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
