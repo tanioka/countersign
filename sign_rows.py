@@ -3509,7 +3509,8 @@ def streams(nodes):
         except GiveUp:
             if after: stuck(MAY_OPEN % f[1])
             if arg and any(flow(a) is not None and info.kind(flow(a), loc) != "s" and info.count(flow(a), loc) is None for a in x[1][1:]): stuck(NUM_OR_BOX % f[1])
-            if len(risk) > seen_ or doubt() or gone[0] or any(flow(a) is None and drown(a, loc) is not None for a in x[1][1:]): stuck((HID_FLOW if any(flow(a) is None and info.kind(a, loc) != "s" and r.hid(a) for a in x[1][1:]) else MAY_OPEN) % f[1])
+            ys = x[1][1:]; tail_ = easy and (place is not True or flow(ys[-1]) is None)      # tail_: 合成 `g (add z) (tl r)~` の、空の流れの後ろに、残った関数が取る項がある `1 (g (add z) (tl r)~) 9`
+            if len(risk) > seen_ or doubt() or gone[0] or any(flow(a) is None and drown(a, loc) is not None or tail_ and flow(a) is not None and info.kind(flow(a), loc) != "s" and level(flow(a)) == 2 and any(flow(b) is None and info.mayfn(b, loc) for b in ys[:i]) for i, a in enumerate(ys)): stuck((HID_FLOW if any(flow(a) is None and info.kind(a, loc) != "s" and r.hid(a) for a in x[1][1:]) else MAY_OPEN) % f[1])
             return x
         finally: after_[0] = old
         ch[0] = True; return y
