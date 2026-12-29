@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6 regress7 regress8 regress9".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
-SPEED += [("speed_" + n, "_intmin", ["--intmin"]) for n in ("fib", "count", "primes", "collatz", "div10", "div7", "mod", "time60")]     # Int の最小値を値の語と印の対で運ぶ(--intmin)と既定(run.sh intmin)
+SPEED += [("speed_" + n, "_nointmin", ["--no-intmin"]) for n in ("fib", "count", "primes", "collatz", "div10", "div7", "mod", "time60")]     # 前の既定(--no-intmin。Int の最小値を印を読む所だけで運ぶ)と今の既定(run.sh intmin)
 SPEED += [("speed_" + n, s, f) for n in ("div10", "div7", "mod", "time60") for s, f in (("", ["--divconst"]), ("_sdiv", []))]     # 字面で割る所: 掛け算とずらし(--divconst)と sdiv(既定)(run.sh div)
 SPEED += [(n, s, f) for n in ("speed_fib", "speed_pick") for s, f in (("", []), ("_par2", ["--par=2"]), ("_par4", ["--par=4"]), ("_spec4", ["--par=4", "--par-spec"]), ("_light0", ["--par=4", "--par-light=0"])) if s or n == "speed_pick"]      # 速さの比べ(run.sh speed)
 TOLD = {"regress9": (5, 1)}      # 行の打ち切りの知らせの数(標準エラーの resource-shape・resource-depth)。文は処理系とコンパイラで違うので、数だけを比べる

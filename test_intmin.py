@@ -73,7 +73,7 @@ CASES = [      # (源, インタープリタ(--check-int)の最後の行, 機械
     (f"0x20000 # ((0 - {M}) - 1)\n@0x20000", "-9223372036854775808", False, ["--intmin", "--real-dev"]),        # 読んだ語は Int の読みで最小値(2026-12-26 にインタープリタを直した)
     (f"0x20000 # ((0 - {M}) - 1)\n(@0x20000) < 0", "-9223372036854775808", False, ["--intmin", "--real-dev"]),
     (f"0x20000 # ((0 - {M}) - 1)\n(@0x20000) - 1", "!_", False, ["--intmin", "--real-dev"]),
-    (f"0x20000 # ((0 - {M}) - 1)\n@0x20000", "-9223372036854775808", True, ["--real-dev"]),                     # 既定: 書く所で止まる
+    (f"0x20000 # ((0 - {M}) - 1)\n@0x20000", "-9223372036854775808", True, ["--real-dev", "--no-intmin"]),       # --no-intmin: 書く所で止まる
     # `&` と `|` の答え・条件の最小値(--intmin。2026-12-26)
     (f"f : x ? (x - 1) < 0 & (x - 1)\nf (0 - {M})", "-9223372036854775808", False, ["--intmin"]),
     (f"f : x ? (x - 1) < 0 & (x - 1)\n(f (0 - {M})) + 1", f"-{M}", False, ["--intmin"]),
@@ -114,7 +114,7 @@ D = tempfile.mkdtemp()
 env = dict(os.environ, SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 qemu = shutil.which("qemu-aarch64") and shutil.which("ld.lld")
 for k, (src, want, stops, *fl_) in enumerate(CASES):
-    fl_ = fl_[0] if fl_ else []
+    fl_ = fl_[0] if fl_ else ["--no-intmin"]      # 旗の無い件は前の既定(--no-intmin)の振る舞いを見る。--intmin の件は今の既定と同じ
     f = os.path.join(D, f"m{k}.sn"); open(f, "w").write(src + "\n")
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", f], capture_output=True, text=True, env=env, timeout=60)
     got = (r.stdout.strip().split("\n") or [""])[-1]
@@ -139,7 +139,7 @@ for src, want in [("-(-9223372036854775808)", "!_"), ("neg : a ? -a\nneg (-92233
 p = os.path.join(D, "b.sn"); open(p, "w").write("f : x ? x - 1\nf (@0x20000)\n")
 import io, contextlib
 o = io.StringIO()
-with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): sign_asm.main([p, "--no-lint"])
+with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): sign_asm.main([p, "--no-lint", "--no-intmin"])
 m = a64emu.Emu(o.getvalue(), b"", 1_000_000); m.mem_w = None
 for j in range(8): m.mem[0x20000 + j] = ((-int(M)) & ((1 << 64) - 1)) >> (8 * j) & 0xff
 why = m.run()

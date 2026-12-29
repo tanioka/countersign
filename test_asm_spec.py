@@ -121,7 +121,7 @@ matrix("--par の連なり・| の右は入れない・投機が混ざる", FIB 
 
 # (4) 『必ず終わる』の判定
 def term(src):
-    sign_asm.PAR[0] = 4; sign_asm.SPEC[0] = True
+    sign_asm.PAR[0] = 4; sign_asm.SPEC[0] = True; sign_asm.INTMIN[0] = False; sign_asm.W1MIN[0] = False      # --par の道と同じ(並列の包みは返値の印を運ばないので、--par では最小値は前のとおり)
     p = sign_asm.Program(sign_interp.parse_source(src)); p.generate("linux", None)
     return sign_asmpar.terminating(p, p.par_elig())
 t = term(FIB + "loopy : n ? loopy (n + 1)\nup : n ?\n\tn < 100 : 1 + (up (n + 1))\n\t0\nmix : n ?\n\tn > 0 : mix (n - 1)\n\tn < 0 : mix (n + 1)\n\t0\n"
