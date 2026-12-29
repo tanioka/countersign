@@ -11634,7 +11634,8 @@ class Program:
         n0 = n
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]
         k = n[0]
-        if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] in (None, "Address")): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
+        if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] is None): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
+        if k == "lit" and type(n[1]) is int and n[2] == "Address": return None if not 0 <= n[1] < (1 << 64) else TOP      # 番地の字面: 入らなければ `!_`。番地は数の範囲で見ない(番地と数の混ぜは R62)
         if k == "norm": return (0, INT_MAX)            # 長さ・大きさは 0 以上(`!_` のこともある)
         if k == "neg":
             y = self.strip(n[1])

@@ -28,7 +28,7 @@ def compile_src(src, flags, env=None):
         try:
             A.PEEP[0] = True
             with contextlib.redirect_stdout(buf):
-                A.main([p, "--charset=" + CHARSET[0]] + flags)
+                A.main([p, "--charset=" + CHARSET[0]] + flags + ([] if "--intmin" in flags else ["--no-intmin"]))      # 模型は前の既定の形(2026-12-29 に最小値の対を既定にした。対の冷たい道は最小値を本道へ戻すので、模型の ovL を広げるまでは --no-intmin の出力を照らす)
         finally:
             os.environ.clear(); os.environ.update(old)
             if d0:
