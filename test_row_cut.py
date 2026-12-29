@@ -8,6 +8,7 @@ import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = -(1 << 63)
 DEEP = "deep : n ?\n\tn < 1 : 0\n\t1 + (deep (n - 1))\n\n"
+SHAPE = "f : [x ~xs] ? f [xs , xs]\n\n"      # R22: 実体の形が深くなり続ける関数。呼んだ行を打ち切る(resource-shape)
 CASES = [
  ("linux", DEEP + "(deep 100000) | 7\n", UNIT, "打ち切りは書いた | でも受けない"),
  ("linux", DEEP + "5 | (deep 100000)\n", 5, "右を読まない | は左"),
@@ -22,6 +23,16 @@ CASES = [
  ("bare", "f : n ?\n\tn = 0 : 0\n\t(f (n - 2))~ n\n\ng : k ? ||f k|| + 1\ng 3\ng 4\n", 4, "見積もりの外れの次の行は走る"),
  ("bare", "f : n ?\n\tn = 0 : 0\n\t(f (n - 2))~ n\n\ng : k ? ||f k|| + 1\ng 4\ng 3\n", UNIT, "見積もりの外れの行は !_"),
  ("linux", "f : n ?\n\tn = 0 : 0\n\t(f (n - 2))~ n\n\ng : k ? ||f k|| + 1\ng 3\ng 5\ng 4\n", 4, "見積もりの外れの知らせも行ごと", 2),
+ ("linux", SHAPE + "(f [1]) | 9\n", UNIT, "R22: 書いた | でも受けない", 1),
+ ("linux", SHAPE + "5 | (f [1])\n", 5, "R22: 読まない右は打ち切らない", 0),
+ ("linux", SHAPE + "f [1]\n\nf [1 2]\n\n2 + 2\n", 4, "R22: 次の行は走る。知らせは行ごと", 2),
+ ("linux", SHAPE + "g : y ?\n\ty > 5 : 8\n\tf [y]\n\ng 1\n\ng 9\n", 8, "R22: 呼んだ時だけ打ち切る", 1),
+ ("linux", SHAPE + "v : f [1]\n\ng : y ? y + v\n\n(g 2) | 5\n", UNIT, "R22: 打ち切られた定義を読む行", 2),
+ ("linux", "h : [x ~xs] ?\n\tx > 5 : 0\n\th [xs , xs]\n\n(h [9]) + 1\n", UNIT, "R22: 止まる枝があっても、呼んだ行は !_", 1),
+ ("linux", SHAPE + DEEP + "f [1]\n\ndeep 100000\n\n9\n", 9, "R22: 深さの打ち切りと混ざる", 2),
+ ("linux", SHAPE + "2 + 2\n", 4, "R22: 呼ばなければ何も起きない", 0),
+ ("bare", SHAPE + "(f [1]) | 9\n", UNIT, "R22: 素の的"),
+ ("bare", SHAPE + "f [1]\n\n2 + 2\n", 4, "R22: 素の的で次の行は走る"),
 ]
 
 TOLD = [0]
@@ -45,6 +56,12 @@ def run(target, src):
 
 def main():
     bad = 0
+    d_ = tempfile.mkdtemp(); p_ = os.path.join(d_, "t.sn")      # R22: 打ち切りの前に起きる事が変わりうる呼び方は断る
+    for src in (SHAPE + "$f\n\n2\n", SHAPE + "wr : x ? 0x500000 # x\n\nf [(wr 5) 1]\n"):
+        open(p_, "w", encoding="utf-8").write(src)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "sign_interp.py"), "--asm", p_, "--target=linux"], capture_output=True, text=True, cwd=d_)
+        ok = r.returncode == 1 and "R22" in r.stderr; bad += not ok
+        print("%s  R22 断る形: %r" % ("ok " if ok else "NG ", src[-24:]))
     for target, src, want, name, *told in CASES:
         got = run(target, src)
         ok = got == want and (not told or TOLD[0] == told[0])
