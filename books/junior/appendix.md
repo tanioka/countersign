@@ -76,7 +76,7 @@ Dec 28, 2026 · @たににゃん
 - Raspberry Pi には、`gpiozero`(GPIO)と `smbus2`(I2C)を入れておきます。
 - 本物の部品が無くても、偽の装置(`--gpio=fake`・`--i2c=aht25:温度,湿度`)で、すべての例を動かせます。
 
-> **下書きの注** 本物の Raspberry Pi での確かめは、まだ済んでいません(第 8 章を見てください)。
+> 本物の Raspberry Pi 4 で、第 8・11 章の作品が動くことを確かめてあります(第 8 章 §4)。画面の無い Raspberry Pi でも、`python3 books/junior/pi_check.py` で、配線とセンサーを確かめられます【拡張】。
 
 ## 付録 B 用語集
 

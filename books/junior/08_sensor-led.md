@@ -93,7 +93,7 @@ python3 sign_console.py sign_projects/jr8_sense.sn --gpio --i2c --display=window
 python3 books/junior/pi_check.py
 ```
 
-> **下書きの注** この節のつなぎ方と命令は、本物の Raspberry Pi でまだ確かめていません。確かめたら、この注を消します。
+> **確かめた環境** Raspberry Pi 4(Raspberry Pi OS、Python 3.13、gpiozero・smbus2)に、この節の表のとおり LED・ボタン・AHT25 をつないで、`pi_check.py` の 6 段(環境・I2C・温湿度・LED・ボタン・第 11 章の作品)がすべて通ることを確かめました(2026 年 12 月 29 日)。
 
 ## 5. 生の値を、℃ に直す
 
