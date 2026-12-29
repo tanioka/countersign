@@ -8786,7 +8786,7 @@ class Program:
             if it[0] == "lit":
                 if isinstance(it[1], bool) or not isinstance(it[1], int): return None      # 文字・文字列の字面は数のリストの要素でない
                 out.append(int_literal(it))
-            elif it[0] == "neg" and it[1][0] == "lit" and INTMIN[0] and not self.keep_units() and FnGen.minlit(None, it): out.append(-(1 << 63))      # --intmin: 器の要素の最小値は印のビット列のまま(値)
+            elif it[0] == "neg" and it[1][0] == "lit" and INTMIN[0] and FnGen.minlit(None, it) and hasattr(self, "nodes") and not self.keep_units(): out.append(-(1 << 63))      # --intmin: 器の要素の最小値は印のビット列のまま(値)
             elif it[0] == "neg" and it[1][0] == "lit": out.append(-int_literal(it[1]))
             elif it[0] == "id" and isinstance(self.consts.get(it[1]), int): out.append(self.consts[it[1]])
             else: return None
