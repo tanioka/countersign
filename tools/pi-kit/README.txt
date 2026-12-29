@@ -3,6 +3,7 @@ Sign alpha1 実機確認キット(リポジトリの根で  python3 tools/pi-kit
 中身
   bin/   コンパイラ(--target=linux --real-dev --charset=utf32 --elf)で作った AArch64 の静的な実行ファイル
   exp/   同じ見本をインタープリタ(既定のモード + --check-int)で走らせた標準出力(比べる基準)
+         *.told は、行の打ち切りの知らせ(標準エラー)の数
   in/    標準入力を読む見本に渡す入力
   run.sh 走らせて比べるスクリプト
 

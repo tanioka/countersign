@@ -4,13 +4,14 @@
 exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
 import os, shutil, subprocess, sys, tarfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
-CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6 regress7 regress8".split()          # 走らせて比べる
+CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6 regress7 regress8 regress9".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
 SPEED += [("speed_" + n, "_intmin", ["--intmin"]) for n in ("fib", "count", "primes", "collatz", "div10", "div7", "mod", "time60")]     # Int の最小値を値の語と印の対で運ぶ(--intmin)と既定(run.sh intmin)
 SPEED += [("speed_" + n, s, f) for n in ("div10", "div7", "mod", "time60") for s, f in (("", ["--divconst"]), ("_sdiv", []))]     # 字面で割る所: 掛け算とずらし(--divconst)と sdiv(既定)(run.sh div)
 SPEED += [(n, s, f) for n in ("speed_fib", "speed_pick") for s, f in (("", []), ("_par2", ["--par=2"]), ("_par4", ["--par=4"]), ("_spec4", ["--par=4", "--par-spec"]), ("_light0", ["--par=4", "--par-light=0"])) if s or n == "speed_pick"]      # 速さの比べ(run.sh speed)
-WANT = {"regress8": "[0 1 2 3]\n[0 1 2 3 4 5 5 6 7 8]\n[-5 -4 -3 -2 -1 0 0 1 2 3]\n[0 9 4 1 0 1 4 9]\n[1 3 0 2]\n", "regress7": "[1 4 9]\n[3 4]\n6\n3\n[1 2 3]\n[1 4 9]\n[8 10]\n718[8 2 5 5 9]\n[3 4]\nBobby\n", "regress6": "-5\n7\n4\napple\n-12\n0\nXYZ\n[1 4 9 16 25]\n[1 4 9 16 25]\n7\nnegzeropos\nBobby\n25\n", "regress5": "5\n7\n-3\n-1\n0\n-7\n0\n-7\n4611686018427387903\n1\n1152921504606846975\n7\n1\n4611686018427387903\n-4611686018427387903\n-1\n-1152921504606846975\n-7\n-1\n-4611686018427387903\n-4\n0\n-1\n0\n0\n-8\n111\n0\n1\n", "regress4": "9\n9\n77\n4611686018427387892\n77\n2\n8\n2\n-9223372036854775807\n-1\n9223372036854775806\n0\n5\n1000000\n0\n1000\n2\n",
+TOLD = {"regress9": (5, 1)}      # 行の打ち切りの知らせの数(標準エラーの resource-shape・resource-depth)。文は処理系とコンパイラで違うので、数だけを比べる
+WANT = {"regress9": "1\n2\n5\n8\n3\n1000\n4\n", "regress8": "[0 1 2 3]\n[0 1 2 3 4 5 5 6 7 8]\n[-5 -4 -3 -2 -1 0 0 1 2 3]\n[0 9 4 1 0 1 4 9]\n[1 3 0 2]\n", "regress7": "[1 4 9]\n[3 4]\n6\n3\n[1 2 3]\n[1 4 9]\n[8 10]\n718[8 2 5 5 9]\n[3 4]\nBobby\n", "regress6": "-5\n7\n4\napple\n-12\n0\nXYZ\n[1 4 9 16 25]\n[1 4 9 16 25]\n7\nnegzeropos\nBobby\n25\n", "regress5": "5\n7\n-3\n-1\n0\n-7\n0\n-7\n4611686018427387903\n1\n1152921504606846975\n7\n1\n4611686018427387903\n-4611686018427387903\n-1\n-1152921504606846975\n-7\n-1\n-4611686018427387903\n-4\n0\n-1\n0\n0\n-8\n111\n0\n1\n", "regress4": "9\n9\n77\n4611686018427387892\n77\n2\n8\n2\n-9223372036854775807\n-1\n9223372036854775806\n0\n5\n1000000\n0\n1000\n2\n",
         "regress": "-1\n[-1 2]\n0\n2\n50\n60\n7\n3\n", "regress2": "1\n-1\n5\n2601\n",
         "regress3": "1.5\n2.0\n3.0\n-0.25\n0.3\n0.05\n0.000001\n10.0\n1234567.891\n999999999999999.0\n2\n100\n1\n13\n9\n2\n-1\n0\nPI\n-1\n9\n1\n11\nHello, PiPI\n-1\n5\n-1\n1\n0\nIP\n7\n2\n1\n0\n1\n-3\n"}                                                                                    # 手で求めた答え(続く 2 行の乱数は、評価器の答えと比べる)
 
@@ -42,6 +43,10 @@ def main():
         r = subprocess.run([sys.executable, SIGN, "--check-int", src(n), *opt], input=stdin, capture_output=True, env=env, cwd=os.path.join(kit, "tmp")); got = r.stdout
         if os.name == "nt": got = got.replace(b"\r\n", b"\n")      # Windows の標準出力は行の終わりを CRLF にする。実機(Linux)の答えは LF なので揃える
         with open(os.path.join(kit, "exp", n + ".out"), "wb") as f: f.write(got)
+        if n in TOLD:
+            t_ = tuple(sum(l_.split(b":")[1:2] == [w_] for l_ in r.stderr.splitlines()) for w_ in (b" resource-shape", b" resource-depth"))
+            if t_ != TOLD[n]: bad.append(n); print("  %s: 打ち切りの知らせの数 今=%r 基準=%r" % (n, t_, TOLD[n]))
+            with open(os.path.join(kit, "exp", n + ".told"), "wb") as f: f.write(b"%d %d\n" % TOLD[n])
         e = os.path.join(HERE, "exp", n + ".out")
         ref = open(e, "rb").read() if os.path.exists(e) else None
         if ref is not None and os.name == "nt": ref = ref.replace(b"\r\n", b"\n")      # 前に取り出した写しは、git が CRLF にしていることがある
