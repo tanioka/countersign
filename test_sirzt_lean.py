@@ -16,7 +16,7 @@ import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの
 import contextlib, io, os, random, re, subprocess, sys, tempfile
 import sign_asm as A
 H3 = "f (@0x10000) (@0x10008) (@0x10010)"
-FLAGS = ["--no-peephole", "--no-opt", "--no-range"]
+FLAGS = ["--no-peephole", "--no-opt", "--no-range", "--no-intmin"]      # 模型は前の既定の形(sirzt_gen と同じ。2026-12-29)
 COLD = ["adrp x12, _sign_iovf", "mov x13, #1", "str x13, [x12, :lo12:_sign_iovf]", "movz x0, #0x8000, lsl #48"]
 
 HERE = os.path.dirname(os.path.abspath(__file__))

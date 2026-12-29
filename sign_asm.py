@@ -1712,6 +1712,8 @@ class FnGen:
     def w1(self, n):
         """案 D: 項 n は、印のビット列を Int の最小値(値)として持ちうる 1 語の値か(`!_` にならない Int。読んだ語は除く)"""
         if not W1MIN[0]: return False
+        k_ = self.strip(n)[0] if isinstance(n, tuple) else None
+        if k_ not in ("id", "lit", "bin", "neg", "abs", "cases", "seq", "cmp"): return False      # `!_` になるかの見分け(mu)が細かい形だけ。ほかの形の印のビット列は前のとおり `!_` と読む
         try:
             fr_ = None if self.name == "_.main" else self.name
             return self.prog.dom(n, self.name) == "I" and not self.mu(n) and self.prog._dom(n, fr_) != "R" and not self.prog.nomin(n)      # 値の範囲から最小値に着かないと分かる項は除く
@@ -11632,7 +11634,8 @@ class Program:
         n0 = n
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]
         k = n[0]
-        if k == "lit" and len(n) == 2 and type(n[1]) is int: return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None
+        if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] in (None, "Address")): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
+        if k == "norm": return (0, INT_MAX)            # 長さ・大きさは 0 以上(`!_` のこともある)
         if k == "neg":
             y = self.strip(n[1])
             if y[:1] == ("lit",) and type(y[1]) is int and y[1] == 1 << 63 and (len(y) < 3 or y[2] is None): return (IMIN, IMIN)
