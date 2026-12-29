@@ -4,7 +4,7 @@ SirZAsm.lean(前の版の処理系 old/ の照合)の sirzasm_gen.py を、今�
     戻り先は `b.vs` の 2 つ先(次の `mov x0, …` の後)。この形を確かめてから、`b.vs` を `I.bvsC`(冷たい道を通って 2 つ先へ)に写す。
     冷たい道を後ろに置いた実の配置と `I.bvsC` が同じに動くことは SirZTOut.lean。
   * 呼び方: 字面の実引数だと、今の処理系は呼びを畳む(関数が残らない)。番地の読み `@0x10000` を渡す(値は分からない・`!_` にならない)。
-  * `--no-peephole --no-opt --no-range`、深さの検査なし(SIGN_DEPTH_CHECK=0。証明は検査を除いた命令列について)。
+  * `--no-peephole --no-opt --no-range --no-intmin`、深さの検査なし(SIGN_DEPTH_CHECK=0。証明は検査を除いた命令列について)。
 使い方: python3 sirzt_gen.py        (Lean の文字を出す)
         python3 sirzt_gen.py --check (formal/lean/SirZT.lean の GENERATED と同じか確かめる。違えば exit 1)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
@@ -12,7 +12,7 @@ import contextlib, io, re, sys, tempfile
 import sign_asm as A
 
 OPS = [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%")]
-FLAGS = ["--no-peephole", "--no-opt", "--no-range"]
+FLAGS = ["--no-peephole", "--no-opt", "--no-range", "--no-intmin"]      # 模型は前の既定の形(2026-12-29 に最小値の対を既定にした。対の冷たい道の見張りの正しさは SirZW1)
 COLD = ["adrp x12, _sign_iovf", "mov x13, #1", "str x13, [x12, :lo12:_sign_iovf]", "movz x0, #0x8000, lsl #48"]
 
 def compile_text(src):

@@ -27,10 +27,10 @@ def run1(e, y, row):
     """1 つの比べだけの本体(同じ式を何行にも書くと、出す側が式を 1 回にまとめる。まとめた式の最小値はまだ印を運ばない)"""
     src = "f : x y ?\n" + (GUARD[row] % e) + "\n\t4\n\nf ((@0x20000) + 0) 0\nf 5 %s\n" % (y if y >= 0 else "(0 - %d)" % -y)      # 読んだ語の呼びは、仮引数の範囲を広げるだけ
     open(P, "w").write(src)
-    o, er = io.StringIO(), io.StringIO(); sign_asm.W1MIN[0] = True
+    o, er = io.StringIO(), io.StringIO(); os.environ["SIGN_W1MIN"] = "1"      # 段 1 の入口だけ(--no-intmin と SIGN_W1MIN=1。返値の対は使わない)
     try:
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([P, "--no-lint", "--no-range"])
-    finally: sign_asm.W1MIN[0] = False
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([P, "--no-lint", "--no-range", "--no-intmin"])
+    finally: os.environ.pop("SIGN_W1MIN", None)
     if rc: return "出せない: " + er.getvalue()[-200:]
     t2, k = re.subn(r"\tmov x0, #5\s+// 実引数\(字面\)\n", "\tmovz x0, #0x8000, lsl #48  // 試験: 最小値を渡す\n", o.getvalue())
     if k != 1: return "実引数を差し替えられない"

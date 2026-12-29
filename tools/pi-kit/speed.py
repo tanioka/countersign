@@ -6,7 +6,7 @@
 周ごとに 3 通りを続けて走らせるので、温度や周波数の変化は 3 通りに同じようにかかる。時間は起動も含む 1 本ぶん(秒)。
 並列の比べ(sh run.sh par)は、直列・--par=2・--par=4・--par=4 --par-spec・--par=4 --par-light=0。
 割り算の比べ(sh run.sh div)は、字面で割る所を 掛け算とずらし(--divconst)と sdiv(既定)にした 2 通り。
-最小値の比べ(sh run.sh intmin)は、既定と --intmin(Int の最小値を値の語と印の対で運ぶ)の 2 通り。8 つのプログラム。
+最小値の比べ(sh run.sh intmin)は、--no-intmin(前の既定)と既定(Int の最小値を値の語と印の対で運ぶ。2026-12-29 から)の 2 通り。8 つのプログラム。
   div10  桁の和(10 で割る商と余り。割られる数は 0 以上)        div7    7 で割る商と -3 で割る余り(負の数も)
   mod    1000000007 で割る余り(掛ける数が 2^63 以上の並び)      time60  3600 と 60 で割る(時・分・秒)
 使い方: python3 speed.py [par|div|intmin] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
@@ -21,9 +21,9 @@ if PAR:                       # 並列の比べ(sh run.sh par): スレッドの�
 if DIV:                       # 割り算の比べ(sh run.sh div): 掛け算とずらし(今)と sdiv。答えは Python で求めた値
     WANT = {"div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
     KIND = [("掛け算とずらし", ""), ("sdiv", "_sdiv")]
-if IMIN:                      # 最小値の比べ(sh run.sh intmin): 既定(今)と --intmin。字面で割る 4 つは既定(sdiv)の物を基準にする
+if IMIN:                      # 最小値の比べ(sh run.sh intmin): --no-intmin(前の既定)と既定。字面で割る 4 つは既定(sdiv)の物を比べる
     WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524", "div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
-    KIND = [("既定", ""), ("--intmin", "_intmin")]
+    KIND = [("--no-intmin", "_nointmin"), ("既定", "")]
 def state():
     o = []
     for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):
