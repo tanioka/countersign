@@ -2010,11 +2010,11 @@ class FnGen:
         if k == "seq": return self.par_call(a) is not None
         return False
 
-    def par_call(self, n):
+    def par_call(self, n, iok=False):
         n = self.strip(n)
         if n[0] != "seq": return None
         items = n[1]; h = items[0]
-        el = self.prog.par_elig()
+        el = self.prog.par_elig_i() if iok else self.prog.par_elig()
         if h[0] != "id" or h[1] not in el or h[1] in self.slot or len(items) - 1 != el[h[1]]: return None
         import sign_asmpar
         for a, kd in zip(items[1:], self.prog.pkind[h[1]]):
@@ -2159,19 +2159,21 @@ class FnGen:
             if L >> 16: self.emit("movk x15, #%d, lsl #16" % ((L >> 16) & 0xFFFF))
             self.emit("cmp x9, x15")
 
-    def par_pair(self, op, l, r):
-        """('l', 左の呼び出し) か ('r', 右の呼び出し)。両方が呼び出しなら左を仕事に出す。片方だけなら、もう片方が呼び出しを含む(重そうな)ときだけ。"""
+    def par_pair(self, op, l, r, iok=False):
+        """('l', 左の呼び出し) か ('r', 右の呼び出し)。両方が呼び出しなら左を仕事に出す。片方だけなら、もう片方が呼び出しを含む(重そうな)ときだけ。
+        iok: 答えを対で返す関数(iflagfns)の呼びも仕事に出せる(包みが印を入れ物の +24 に書く。対の印を運ぶ所だけ)"""
         if PAR[0] is None or op not in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>") or getattr(self.prog, "target", "bare") != "linux": return None
-        a = self.par_call(l)
+        a = self.par_call(l, iok)
         if a is not None:
-            if self.par_call(r) is None and not self.has_seq(r): return None
+            if self.par_call(r, iok) is None and not self.has_seq(r): return None
             return ("l", a)
-        b = self.par_call(r)
+        b = self.par_call(r, iok)
         if b is not None and self.has_seq(l): return ("r", b)
         return None
 
-    def par_emit(self, pc_, l, r, t):
-        """左を(空いていれば)別のスレッドへ、右を自分で。左の答えを t に、右の答えを x0 に置く。直列のコードも同じ式に残し、実行時に選ぶ。"""
+    def par_emit(self, pc_, l, r, t, fz=None):
+        """左を(空いていれば)別のスレッドへ、右を自分で。左の答えを t に、右の答えを x0 に置く。直列のコードも同じ式に残し、実行時に選ぶ。
+        fz = (左の印を運ぶか, 右の印を運ぶか): 運ぶ側の印を、左は x16・右は x17 に置く(--intmin の値の語と印の対)。仕事に出した呼びの印は、包みが入れ物の +24 に書く"""
         import sign_asmpar
         side, (fl, al) = pc_
         sub_n, par_n = (l, r) if side == "l" else (r, l)         # 仕事に出す呼び出し / 自分で評価する式
@@ -2188,19 +2190,39 @@ class FnGen:
         self.par_put_args(fl, al, blk)
         em("add x0, x29, #%d" % off(blk[0])); em("mov x1, #0"); em("bl _sign_par_submit", "左を仕事に出す(空きが無ければ入れない)")
         em("mrs x9, tpidr_el0"); em("ldr x10, [x9, #8]"); em("add x10, x10, #1"); em("str x10, [x9, #8]", "段を 1 つ上げて右を計算")
+        fl_l, fl_r = fz or (False, False)
+        fsub_, fpar_ = (fl_l, fl_r) if side == "l" else (fl_r, fl_l)      # 仕事に出した側 / 自分で評価する側の印を運ぶか
+        if fpar_: self.ireq(par_n)
         self.gen(par_n)
-        tr = self.tmp(); em("str x0, [x29, #%d]" % off(tr), "自分で評価した式の答え"); jr = self.tmp()
+        tr = self.tmp(); em("str x0, [x29, #%d]" % off(tr), "自分で評価した式の答え")
+        if fpar_: trf = self.tmp(); em("str x17, [x29, #%d]" % off(trf), "その印")
+        jr = self.tmp()
         em("mrs x9, tpidr_el0"); em("ldr x10, [x9, #8]"); em("sub x10, x10, #1"); em("str x10, [x9, #8]")
         em("add x0, x29, #%d" % off(blk[0])); em("bl _sign_par_join", "仕事の答え(奪うか待つ)"); em("str x0, [x29, #%d]" % off(jr))
-        em("ldr x9, [x29, #%d]" % off(blk[4]), "左にかかった時計"); em("adrp x11, %s" % site); em("add x11, x11, :lo12:%s" % site)
+        em("ldr x9, [x29, #%d]" % off(blk[4]), "左にかかった時計")
+        fo_ = {}
+        if fsub_: fo_["sub"] = off(blk[3])                  # 包みが書いた印(答えを対で返す関数だけを、印を運ぶ側に出す: par_pair の iok)
+        if fpar_: fo_["par"] = off(trf); em("adrp x11, %s" % site); em("add x11, x11, :lo12:%s" % site)
         hv, af = self.prog.label(), self.prog.label()
         self.par_light_post(hv, af)
         self.lines.append("%s:" % af)
         a_, b_ = (jr, tr) if side == "l" else (tr, jr)           # 左の値は t へ、右の値は x0 へ
-        em("ldr x9, [x29, #%d]" % off(a_)); em("str x9, [x29, #%d]" % off(t)); em("ldr x0, [x29, #%d]" % off(b_)); em("b %s" % Ld)
-        self.free(); self.free(); [self.free() for _ in blk]
+        em("ldr x9, [x29, #%d]" % off(a_)); em("str x9, [x29, #%d]" % off(t)); em("ldr x0, [x29, #%d]" % off(b_))
+        if fl_l: em("ldr x16, [x29, #%d]" % fo_["sub" if side == "l" else "par"], "左の印")
+        if fl_r: em("ldr x17, [x29, #%d]" % fo_["par" if side == "l" else "sub"], "右の印")
+        em("b %s" % Ld)
+        self.free(); self.free()
+        if fpar_: self.free()
+        [self.free() for _ in blk]
         self.lines.append("%s:" % Ls)
-        self.gen(l); em("str x0, [x29, #%d]" % off(t), "途中の値はフレームへ(直列)"); self.gen(r)
+        if fz:                                                 # 直列: 対の印を運ぶ所と同じ並び(左の印はフレームに預ける)
+            if fl_l: self.ireq(l)
+            self.gen(l); em("str x0, [x29, #%d]" % off(t), "途中の値はフレームへ(直列)")
+            if fl_l: t2 = self.tmp(); em("str x17, [x29, #%d]" % off(t2), "その印")
+            if fl_r: self.ireq(r)
+            self.gen(r)
+            if fl_l: em("ldr x16, [x29, #%d]" % off(t2), "左の印"); self.free()
+        else: self.gen(l); em("str x0, [x29, #%d]" % off(t), "途中の値はフレームへ(直列)"); self.gen(r)
         self.lines.append("%s:" % Ld)
 
     def par_leaf(self, x):
@@ -2689,6 +2711,16 @@ class FnGen:
             # Int の最小値の対(段階 2): 印は冷たい道でだけ置くので、ふつうの道は頼まれない時と同じ並び(右の字面・名前をそのまま読む)
             self.gen(l); self.emit("mov x9, x0"); self.load(r, "x10"); self.bin_tail(op, l, r); return
         if aw and not (lf or rf) and self.par_flagged(n, op, l, r): return
+        if (lf or rf) and im_ and not (self.uflag(l) or self.uflag(r)):      # --par: 答えを対で返す関数の呼びも、印を運んで並列に(包みが印を書く)
+            pc_ = self.par_pair(op, l, r, True)
+            if pc_ is not None:
+                sub_ = l if pc_[0] == "l" else r
+                if (lf if pc_[0] == "l" else rf) and pc_[1][0] not in getattr(self.prog, "iflagfns", ()): pc_ = None      # 印を運ぶ側へ出す呼びは、印を返す関数だけ
+            if pc_ is not None:
+                t = self.tmp(); self.par_emit(pc_, l, r, t, (lf, rf))
+                self.emit("mov x10, x0"); self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
+                self._opf = (lf, rf)
+                self.bin_tail(op, l, r); return
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
             self.ureq(l) or (im_ and self.ireq(l)); self.gen(l)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
@@ -5812,7 +5844,7 @@ class FnGen:
         """行の並び: 条件が成り立てばその値、成り立たなければ次の行。全部外れて既定の行も無ければ `__`。"""
         rows = n[1]
         nofall_ = len(n) > 2 and n[2] == "nofall"            # 出す側が作った呼び分け(defunc の disp): 選んだ関数の答えが `!_` でも次の枝へ進まない
-        aw_ = vk == "I" and PAR[0] is None and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)
+        aw_ = vk == "I" and (PAR[0] is None or (INTMIN[0] and not SPEC[0])) and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)。--par でも Int の最小値の対は運ぶ(投機 --par-spec は前の既定で走る)
         rp_ = tail or self.__dict__.pop("_rp", False)         # 返す所の枝分かれ
         self.__dict__.setdefault("_caw", []).append(aw_)
         try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_, rp_)
@@ -11610,6 +11642,10 @@ class Program:
             import sign_asmpar
             self._par_elig = sign_asmpar.eligible(self)
         return {k: v for k, v in self._par_elig.items() if k not in getattr(self, "uflagfns", ()) and k not in getattr(self, "iflagfns", ())}      # 返値の印(x17)を運ぶ関数は並列の包みに通さない
+
+    def par_elig_i(self):                              # --par: 答えを値の語と印の対で返す関数(iflagfns)も入れた物。対の印を運ぶ並列の組(FnGen.par_emit の fz)だけが使う
+        self.par_elig()
+        return {k: v for k, v in self._par_elig.items() if k not in getattr(self, "uflagfns", ())}
 
     def spec_elig(self):                               # --par-spec: 投機に出せる(必ず終わると言える)関数 {名前: 再帰の測り}
         if not hasattr(self, "_spec_elig"):
@@ -20692,7 +20728,7 @@ def add_par(text, p):
     """--par: 包み・実行環境(スレッドの池・待ち行列・合流)・.bss を足し、起動で主スレッドの TLS を作り、終了を exit_group にする。"""
     import sign_asmpar
     el = p.par_elig(); body = []
-    for f in sorted(p.par_used): body += sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]))
+    for f in sorted(p.par_used): body += sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]), iflag=f in getattr(p, "iflagfns", ()))
     spec = bool(p.spec_used)
     clones = []
     if spec and SPEC_ABORT[0]:      # 再帰する関数と、それを(間接にも)呼ぶ関数が複製の対象(呼ぶ側も複製しないと元の再帰へ入ってしまう)
@@ -20711,7 +20747,7 @@ def add_par(text, p):
     for f in sorted(p.par_used):                      # 投機専用の複製を呼ぶ並列の包み(投機の中で合流が自分で走らせる左の半分も、確認つきの複製へ入る)
         if symbol_of(f) in csym:
             pwsym.add(symbol_of(f))
-            body += [l.replace("_sign_pw_%s:" % symbol_of(f), "_sign_pw_%s__sp:" % symbol_of(f)).replace("\tbl %s" % symbol_of(f), "\tbl %s__sp" % symbol_of(f)) for l in sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]))]
+            body += [l.replace("_sign_pw_%s:" % symbol_of(f), "_sign_pw_%s__sp:" % symbol_of(f)).replace("\tbl %s" % symbol_of(f), "\tbl %s__sp" % symbol_of(f)) for l in sign_asmpar.wrapper(f, symbol_of(f), sign_asmpar.nwords(p.pkind[f]), iflag=f in getattr(p, "iflagfns", ()))]
     body = ["\t.text"] + body + sign_asmpar.runtime(PAR[0], spec, "\tb.lo _sign_deep" in text)
     if spec:        # 罠は、投機の中なら巻き戻す(外なら今までどおり止まる)
         chk = ["\tmrs x16, tpidr_el0", "\tldr x16, [x16, #16]", "\tcbnz x16, _sign_spec_rollback"]
@@ -24158,7 +24194,7 @@ def main_(argv):
         elif a == "-o" or a.startswith("-o="): pass
         elif a in ("-h", "--help"): print(USAGE); return 0
         elif a.startswith("-") and a != "-": print("エラー: 知らないオプションです: %s\n%s" % (a, USAGE), file=sys.stderr); return 1
-    if (par and par > 1) and "--intmin" not in argv:   # --par: 並列の包みは返値の印(x17)を運ばないので、最小値は前のとおり(印を読む所だけ。--no-intmin と同じ)【実装の制限】
+    if par_spec and (par and par > 1) and "--intmin" not in argv:   # --par-spec: 投機の包み・枝の投機は返値の印(x17)を運ばないので、最小値は前の既定のとおり(印を読む所だけ。--no-intmin と同じ)【実装の制限】
         INTMIN[0] = False; W1MIN[0] = os.environ.get("SIGN_W1MIN") == "1"
     if "-o" in argv:
         i = argv.index("-o")

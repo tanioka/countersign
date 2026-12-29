@@ -253,7 +253,7 @@ def int_words(kinds):
     return out
 
 
-def wrapper(f, symbol, nparams, ints=()):          # nparams = 渡す語の数(リスト・文字列は 2 語)。ints = Int の語の位置
+def wrapper(f, symbol, nparams, ints=(), iflag=False):          # nparams = 渡す語の数(リスト・文字列は 2 語)。ints = Int の語の位置。iflag = 答えを値の語と印 x17 の対で返す関数(--intmin)
     ln = ["_sign_pw_%s:" % symbol,
           "\tstp x29, x30, [sp, #-32]!", "\tmov x29, sp", "\tstr x0, [x29, #16]",
           "\tmrs x10, cntvct_el0", "\tstr x10, [x29, #24]", "\tmov x9, x0"]
@@ -261,9 +261,9 @@ def wrapper(f, symbol, nparams, ints=()):          # nparams = 渡す語の数(�
     if ints:                                          # 溢れで `__` になった実引数(設計者の答え 2026-11-25)なら、関数は走らず答えが `__`(直列の呼びと同じ)
         ln += ["\tmovz x10, #0x8000, lsl #48"] + ["\tcmp x%d, x10" % i for i in ints[:1]] + ["\tb.eq 1f"]
         for i in ints[1:]: ln += ["\tcmp x%d, x10" % i, "\tb.eq 1f"]
-        ln += ["\tbl %s" % symbol, "\tb 2f", "1:", "\tmovz x0, #0x8000, lsl #48", "2:"]
+        ln += ["\tbl %s" % symbol, "\tb 2f", "1:", "\tmovz x0, #0x8000, lsl #48"] + (["\tmov x17, #0"] if iflag else []) + ["2:"]
     else: ln += ["\tbl %s" % symbol]
-    ln += ["\tldr x9, [x29, #16]", "\tstr x0, [x9, #16]",
+    ln += ["\tldr x9, [x29, #16]", "\tstr x0, [x9, #16]"] + (["\tstr x17, [x9, #24]  // 答えの印(入れ子の段は走らせる前にだけ読む)"] if iflag else []) + [
            "\tmrs x10, cntvct_el0", "\tldr x11, [x29, #24]", "\tsub x10, x10, x11", "\tstr x10, [x9, #32]",
            "\tldp x29, x30, [sp], #32", "\tret", ""]
     return ln
