@@ -5108,7 +5108,9 @@ class FnGen:
                     try: return self.gen_build(n2_)
                     finally: self._v3hoist -= 1
             if j is None: continue
-            alt_call = ("seq", [c_[1][0]] + args_[:j] + args_[j + 1:] + [items[i + 1]])
+            left_ = args_[:j] + args_[j + 1:] + [items[i + 1]]
+            if any(k_ == "I" and self.prog.kind(a, self.kinds) in ("L", "S") for k_, a in zip(self.prog.pkind.get(f_, []), left_)): continue      # 消えた後の実引数が、口の種類に合わない: 組み分けずに、`!_` なら止める
+            alt_call = ("seq", [c_[1][0]] + left_)
             alt_items = list(items[:i]) + [("block", alt_call)] + list(items[i + 2:])
             if len(alt_items) == 1: alt_items.append(("id", "__"))           # 1 つだけ残る並び: 長さ1の器(値として使う所は Program.collapsible が見る)
             alab, dlab = self.prog.label(), self.prog.label()
@@ -12726,6 +12728,10 @@ class Program:
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and not sc_(x[2], ps):
                     k3_ = self.strip(x[3])
                     return (x[0], x[1], walk(x[2], ps), ("post", "~", walk(k3_[2], ps)))      # 末尾の切り出しの鍵 `a~` は撒きでない
+                if STRICT[0] and x[0] == "seq" and isinstance(x[1], list) and x[1] and self.strip(x[1][0])[:1] == ("id",) and self.strip(x[1][0])[1] in self.fns:
+                    for i_, y_ in enumerate(x[1][1:]):       # 口が 2 つ以上残る関数へ撒いた数 1 つは、その数がそのまま呼びの答え(R51 の、要素が 1 つの畳み込み)。数を口へ渡す呼びではない
+                        if y_[0] == "block" and y_[2:3] == ("spid",) and y_[3] not in SPREAD_FOLD: y_ = y_[1]
+                        if y_[:2] == ("post", "~") and len(y_) == 3 and sc_(y_[2], ps) and len(self.fns[self.strip(x[1][0])[1]]) - i_ >= 2: raise AsmError("数 1 つになった器を、口が 2 つ以上残る関数へ撒く形は、まだ出せません")
                 if x[0] == "post" and x[1] == "~" and len(x) == 3 and isinstance(x[2], tuple) and sc_(x[2], ps):
                     return self.strip(x[2])                    # Int・文字の撒き `s~` は s そのもの(R24)。鍵の `a~`(末尾の切り出し)は下で除く
                 if x[0] == "norm" and isinstance(x[1], tuple) and self.strip(x[1])[:1] == ("id",) and self.strip(x[1])[1] in ps:
@@ -13208,6 +13214,7 @@ class Program:
                     for k, a in enumerate(x[1][1:]):
                         whole_ = a[0] == "block" and a[2:3] != ("spid",) and a[1][0] == "block" and a[1][1][0] == "block"
                         fs_ = SPREAD_FOLD.get(a[3]) if isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" else None
+                        if len(a) > 3 and a[0] == "block" and a[2] == "spid": home_[a[3]] = (f, h[1]); spids_(a[1], held_.setdefault(a[3], set()))
                         if fs_ is not None:
                             import copy as _cp
                             def wk0(b):
@@ -13223,7 +13230,6 @@ class Program:
                                     rw.add((a[3], "fold1h" if e1_[0] == "id" and (f, e1_[1]) in DESTR_REST else "fold1")); continue
                                 L_ = self.static_len(a, env)
                                 if not (L_ == 2 and self.site_of(a[3], h[1])[2] == 0 and ak in ("L", "S", "G")): rw.add((a[3], "fold")); continue
-                        if len(a) > 3 and a[0] == "block" and a[2] == "spid": home_[a[3]] = (f, h[1]); spids_(a[1], held_.setdefault(a[3], set()))
                         if (h[1], k) in SPREAD_POS and not whole_ and not (DEFUNCED[0] and (h[1], k) in FN_PARAMS):
                             import copy as _cp
                             try: ak = self.kind(_cp.deepcopy(a), env)      # kind は並びを書き換えることがあるので写しで見る
@@ -13290,9 +13296,22 @@ class Program:
             if n[0] not in ("def", "dyn"): walk(n, None, {})
         sunk_ = {j for i, v in rw if v == "r143" for j in within_[i] - held_[i]}; first_ = {(i, v) for i, v in rw if v != "r143" and i not in sunk_}
         rw = first_ or rw      # `ad (q (pr 3)) 5`: 中の `q (pr 3)` を包みに直すまで、その答えが器か数かは分からない。ほかの所の `q x (r 5)` も、直すまで q の口が器に見える。外が R143 かは、直した後に見る(R143 の呼びの、後ろの項の中の呼びは、並びごと消えるので待たない)
-        late_ = {i for i, v in rw if v is not None and held_.get(i, set()) & {j for j, _ in rw}}      # 中の `bl r` を直すまで、その答えが器か数かは分からず、`ba (bl r) 5` の項の数も数えられない
+        rw0_ = rw; late_ = {i for i, v in rw if v is not None and held_.get(i, set()) & {j for j, _ in rw}}      # 中の `bl r` を直すまで、その答えが器か数かは分からず、`ba (bl r) 5` の項の数も数えられない
         late_ |= {i for i, v in rw if isinstance(v, tuple) and v[0] == "upto" and home_[i][0] is not None and any(j != i and home_.get(j, (None, None))[1] == home_[i][0] for j, _ in rw)}
         if late_: rw = {(i, v) for i, v in rw if i not in late_} or {(i, None) for i, _ in rw}      # `p (ev x) 5` を直すまで p の仮引数の種類は決まらず、p の中の `bc r r` の項の数の上限も分からない(r は数 1 つでなく、残りの器)
+        folds_ = {i for i, v in rw if v in ("fold", "fold1", "fold1h")}; todo_ = [home_[i][1] for i, _ in rw0_ if i not in folds_]
+        if folds_ and todo_:                    # 直す呼び `p (ev x) 7` の先の p と、p の本体から呼ぶ関数の中の `ff 0 r~` は待つ。直すまで r の種類は決まらない(見かけは数 1 つでも、直すと残りの器)
+            far_ = set()
+            while todo_:
+                g_ = todo_.pop()
+                if g_ in far_: continue
+                far_.add(g_); st_ = [getattr(self, "bodies", {}).get(g_)]
+                while st_:
+                    y_ = st_.pop()
+                    if isinstance(y_, tuple) and y_[:1] == ("id",) and len(y_) == 2: todo_ += [y_[1]] * (y_[1] in self.fns)
+                    elif isinstance(y_, (tuple, list)): st_ += [z_ for z_ in y_ if isinstance(z_, (tuple, list))]
+            wait_ = {i for i in folds_ if home_[i][0] in far_}
+            if any(i not in wait_ for i, _ in rw): rw = {(i, v) for i, v in rw if i not in wait_}
         if rw and SPREAD_REST[0] and any(v is not None for _, v in rw) and any(v is None for _, v in rw):
             rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
         if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
@@ -14538,6 +14557,13 @@ def spread_rewrite(nodes, ns):
         body = ("seq", [("id", inner)] + args)                 # 長さ L は出す時に分かっている(static_len)ので確かめは要らない
         helpers[nm] = ("def", nm, ("lam", pre + [("name", "__spxs", None)], body))      # 裸の口(印で呼び分ける形は括りの口の関数を扱わない。包みは前から要素を取る口の表に載らない)
         return nm
+    info_ = [None]
+    def fades(f):
+        """関数 f の答えが `!_` になりうるか"""
+        if not STRICT[0]: return False
+        import sign_rows
+        if info_[0] is None: info_[0] = sign_rows.Info(nodes)
+        return info_[0].rv.get(f, 2) == 2
     def helper(f, k, t, L=None):
         nm = "__spr_%s_%d_%d" % (f, k, t) + (("_u%d" % L[1]) if isinstance(L, tuple) else ("_x%d" % L) if L else "")
         if nm in helpers: return nm
@@ -14556,7 +14582,10 @@ def spread_rewrite(nodes, ns):
             else: args.append(("block", ("bin", "'", xs, ("lit", j)), "inrange"))      # 長さを確かめた器の添字: `__` にならない
         args += [("id", "__spb%d" % i) for i in range(t)]
         call = ("seq", [("id", f)] + args)
-        if isinstance(L, tuple) and L[0] == "upto":
+        slack = t == 0 and L and not lastd and (L[1] if isinstance(L, tuple) else L) > m and fades(f)      # 答えが `!_` になりうる: 残る要素が 1 つなら、数でなく長さ 1 の器(`f : v ? v > 6 & v` の `f (5 9)` は `[9]`)
+        rest_ = ("post", "~", ("block", ("bin", "'", xs, ("sec", "left", "~", ("lit", m), False))))
+        if slack: body = ("block", ("seq", [("block", call), rest_]), "lenchk", *((m, xs, False) if isinstance(L, tuple) else (L, xs, True)))
+        elif isinstance(L, tuple) and L[0] == "upto":
             # 長さが実行時に m+1〜L[1] の器: 答えのあとに余りの要素を並べた器 `[答え (xs ' m) …]`。範囲の外の添字は `!_` で、器を組む時に消える。
             # 余りが無い(長さ m。答えは器でなく値になり、出す側では種類が変わる)形と、足りない(部分適用)形は罠(原因の印 3)
             body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j))) for j in range(m, L[1])]), "lenchk", m, xs, False)
@@ -14571,7 +14600,6 @@ def spread_rewrite(nodes, ns):
         elif L is None and not lastd and t == 0 and m >= 1 and SPREAD_REST[0]:
             # 長さが実行で決まる器: 口より長ければ、余り(m 番目から後ろ)を答えのあとに積む(R142。インタープリタの apply_spread)。
             # ちょうどなら答えそのもの。短い(部分適用)は種類が変わるので罠のまま
-            rest_ = ("post", "~", ("block", ("bin", "'", xs, ("sec", "left", "~", ("lit", m), False))))
             more_ = ("cmp", [("norm", xs), ("lit", m)], [">"])
             body = ("block", ("cases", [(more_, ("seq", [("post", "~", ("block", call)), rest_])), (None, call)]), "lenchk", m, xs, False); REST_USED[0] = True
         else:
@@ -14634,7 +14662,7 @@ def spread_rewrite(nodes, ns):
                         if y[0] != "seq" or not isinstance(y[1], list) or not y[1]: return False
                         g_ = unb_(y[1][0]); return len(y[1]) - 1 >= len(fparams[g_[1]]) and all(item_(z) and (unb_(z[1] if z[0] == "block" else z)[0] != "seq" or q_ < len(fparams[g_[1]]) and fparams[g_[1]][q_][0] == "destr") for q_, z in enumerate(y[1][1:])) if g_[0] == "id" and g_[1] in fparams else all(item_(z) or unb_(z)[:2] == ("post", "~") and item_(unb_(z)[2]) for z in y[1])
                     others_ = [y for i_, y in enumerate(ins_) if i_ not in (0, j) and not flow_[i_] and not (i_ > j and item_(y))]      # 後ろに書いた流れ `(ev x)~` は、空でも項に数える
-                    if h_[0] == "id" and h_[1] in fparams and len(x[1]) - 1 < len(fparams[h_[1]]) and any(flow_): r_ = R143_UNIT[:2] + (R143_UNIT[2],); _KEEP_IDS.append(r_); drinks.add(id(r_)); return r_      # 口が埋まるかどうかが、流れの長さで変わる
+                    if h_[0] == "id" and h_[1] in fparams and len(x[1]) - 1 < len(fparams[h_[1]]) and any(flow_) or h_[0] == "id" and h_[1] in fparams and any(flow_) and others_: r_ = R143_UNIT[:2] + (R143_UNIT[2],); _KEEP_IDS.append(r_); drinks.add(id(r_)); return r_      # 口が埋まるかどうかが、流れの長さで変わる
                     if h_[0] == "id" and h_[1] in fparams and len(x[1]) - 1 >= len(fparams[h_[1]]) and all(y[0] in ("lit", "neg") or y[0] == "id" and y[1] != "__" and y[1] not in VALUE_RHS and all(y[1] != n_ for _, n_ in DESTR_REST) for y in others_): return ("block", ("id", "__"))      # 口が全部埋まっている呼び: 括って並びの項に置けば、そこで閉じる(`1 (add (hd m) 15) 9` は [1, 9])
                     return R143_UNIT
             for j, a in enumerate(x[1]):
@@ -17988,10 +18016,12 @@ def splice_float_lit_args(nodes, need_float=True):
     """Float の道: 関数の呼びの実引数に書いた、数の字面だけの器(Float を含む `[1 2.5 3]`)を、実引数の並びへ開く(`f [1 2.5 3] 0` は `f 1 2.5 3 0`)。
     処理系は器の要素を口へ順に割り振り、余りを答えのあとに積む(R142)ので、字面の器と開いた並びは同じ値(括りの口 `[x ~xs]`・`[~r]` でも同じ。処理系で確かめた)。
     Int と Float の混ざる器は出す側に無いので、開いて数の実引数にする。開いて口より多くなれば `(f 口の数だけ) 余り…` に括る"""
-    fn, ar = set(), {}
+    fn, ar, whole = set(), {}, set()                       # whole: 最後の口が括りの関数。その口は、残りの項を 1 つの器で受ける(余りは出ない)
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
-        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam": fn.add(d[1]); ar[d[1]] = len(d[2][1] or [])
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam":
+            fn.add(d[1]); ar[d[1]] = len(d[2][1] or [])
+            if d[2][1] and (d[2][1][-1][0] == "destr" or d[2][1][-1][1] in DESTR_FRESH): whole.add(d[1])
     def numlit(y):
         while isinstance(y, tuple) and y[0] == "block" and len(y) == 2: y = y[1]
         if y[0] == "neg": return numlit(y[1])
@@ -18020,6 +18050,7 @@ def splice_float_lit_args(nodes, need_float=True):
                 if b is not None: items.extend(b); spl = True
                 else: items.append(walk(a))
             n_ = ar.get(x[1][0][1], 0)
+            if spl and n_ and len(items) - 1 > n_ and x[1][0][1] in whole: return ("seq", items[:n_] + [("block", ("seq", items[n_:]))]) + tuple(x[2:])
             if spl and n_ and len(items) - 1 > n_: return ("seq", [("post", "~", ("block", ("seq", items[:n_ + 1])))] + items[n_ + 1:]) + tuple(x[2:])      # 余りは答えのあとに積む(答えが器なら平らに、R142)
             return ("seq", items) + tuple(x[2:])
         return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
@@ -18482,6 +18513,9 @@ def post_scalar_(nodes):
         if isinstance(x, list): return [w(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "post" and len(x) == 3 and x[1] == "~" and sc_(x[2]): return x[2]
+        if STRICT[0] and x[0] == "seq" and len(x) == 2 and x[1] and not (x[1][0][0] == "id" and x[1][0][1] in ar_) and any(y[:2] == ("post", "~") and sc_(y[2]) for y in x[1][1:]):
+            fn_ = next((i_ for i_, y in enumerate(x[1]) if open_(y)), len(x[1]))      # 並びの途中の、口が開いたまま残りうる関数 `1 (add) 5~`: 後ろの流れは、その関数の口で読む(R51。sign_rows.streams)
+            return ("seq", [y if i_ > fn_ and y[:2] == ("post", "~") and sc_(y[2]) else w(y) for i_, y in enumerate(x[1])])
         if STRICT[0] and x[0] == "seq" and x[1] and x[1][0][0] == "id" and x[1][0][1] in ar_:      # alpha1 R51: 残りの口が2つ以上の所の `5~` は、中身が1つの流れ(key_lower が読む)
             return ("seq", [y if i_ and y[:2] == ("post", "~") and sc_(y[2]) and (ar_[x[1][0][1]] - i_ + 1 >= 2 or any(gone_(z) for z in x[1][1:i_])) else w(y) for i_, y in enumerate(x[1])]) + tuple(x[2:])      # 前に消えうる実引数があれば、残る口は増えうる(sign_rows.slide)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):       # 鍵の `x~` は切り出し(`'` は右、`@` は左が鍵)
@@ -18497,6 +18531,14 @@ def post_scalar_(nodes):
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         l_ = info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}
         return info_[0].level(a, l_) == 2 or info_[0].mayfn(a, l_)
+    def open_(a):
+        """並びの項のうち、口が 2 つ以上開いたまま残りうる、名前の付いた関数か、その呼び(1 つなら、`5~` は 5 と同じ)"""
+        while a[0] == "block" and len(a) == 2: a = a[1]
+        h, as_ = (a[1][0], a[1][1:]) if a[0] == "seq" and len(a) == 2 and a[1] else (a, [])
+        while h[0] == "block" and len(h) == 2: h = h[1]
+        if h[0] != "id" or h[1] not in ar_ or not gone_(a): return False
+        l_ = info_[0].locs(cur_[0]) if cur_[0] in info_[0].fns else {}
+        return info_[0].mayfn(a, l_) and ar_[h[1]] - sum(info_[0].level(b, l_) < 2 and not info_[0].mayfn(b, l_) for b in as_) >= 2
     def top_(n): d = n[1] if n[0] == "export" else n; cur_[0] = d[1] if d[0] == "def" and isinstance(d[1], str) else None; return w(n)
     return [top_(n) for n in nodes]
 
@@ -20699,10 +20741,10 @@ def import_addrs(nodes):
         new.append(("def", "_imp_" + f, ("lam", [("name", p_, None) for p_ in ps], ("seq", [("id", f)] + [("id", p_) for p_ in ps]))))
     return new + walk(nodes, frozenset(), put) if put else nodes
 
-def rest_args(nodes):
+def rest_args(nodes, undef=()):
     """最後の括りの口に残り `~t` がある関数(`g : a [h ~t] ? …`・`f : [~l] ? …`)へ、口の数より多い実引数を渡す呼びは、後ろを 1 つの並びにまとめる:
     `g 5 1 2 3` → `g 5 [1 2 3]`。最後の括りの口は、残りの流れを全部受ける(R142・list_cheat_sheet)ので、同じ読み。
-    まとめないと、後の段が「口の数だけ呼んで、余りを答えの後ろに積む」と読み違える(番地を渡す呼び `mp $sq 1 2 3` が `(mp $sq 1) 2 3` になっていた)"""
+    まとめないと、後の段が「口の数だけ呼んで、余りを答えの後ろに積む」と読み違える(番地を渡す呼び `mp $sq 1 2 3` が `(mp $sq 1) 2 3` になっていた)。undef: 定義の無い名前(いつも `!_`。R21)"""
     import sign_rows
     top = {}
     for n in nodes:
@@ -20753,14 +20795,15 @@ def rest_args(nodes):
         x = st(a)
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "id" and x[1] in hid and x[1] in thin_[0]: return True      # 残りの器 `~r` は空のことがあり、`[a b]` の b は渡されないことがある
-        if x[0] == "id": return x[1] == "__" or x[1] not in hid and x[1] not in seen and any(mayv(r, frozenset(), seen + (x[1],)) for r in top.get(x[1], []) if not (isinstance(r, tuple) and r[:1] == ("lam",)))
+        if x[0] == "id": return x[1] == "__" or x[1] not in hid and x[1] in undef or x[1] not in hid and x[1] not in seen and any(mayv(r, frozenset(), seen + (x[1],)) for r in top.get(x[1], []) if not (isinstance(r, tuple) and r[:1] == ("lam",)))
         if x[0] in ("cmp", "cases", "not"): return True
         if x[0] == "bin" and len(x) == 4: return x[1] in ("/", "%", "&", "|", ";", "'", "==", "!==") or mayv(x[2], hid, seen) or mayv(x[3], hid, seen)
         if x[0] == "seq" and x[1]:
             h = st(x[1][0])
             if h[0] == "sec" and sign_rows.is_map(h): return h[1] != "mapf" and h[2] in sign_rows.SECOPS[5:] or all(mayv(y, hid, seen) for y in x[1][1:])      # 選択写像の答えは空になりうる
-            return h[0] == "id" and h[1] not in hid and h[1] in top and any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[h[1]])
-        return x[0] in ("neg", "abs") and mayv(x[1], hid, seen)
+            if h[0] == "id" and h[1] not in hid and h[1] in top and any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[h[1]]): return True
+            return len(x[1]) > 1 and all(mayv(y, hid, seen) for y in x[1])      # 書き並べた器 `((tl r) (tl r))` は、項が全部消えれば空
+        return x[0] in ("neg", "abs") and mayv(x[1], hid, seen) or x[:2] == ("post", "~") and len(x) == 3 and mayv(x[2], hid, seen)
     def rw(x, hid):
         if isinstance(x, list): return [rw(y, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -20778,7 +20821,7 @@ def rest_args(nodes):
         if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) >= 3:
             h = st(y[1][0]); k = want.get(h[1]) if h[:1] == ("id",) and h[1] not in hid else None
             if k and len(y[1]) - 1 > k and all(plain(a, hid) for a in y[1][k:]) and not any(a[:2] == ("post", "~") or spreads(a, hid) for a in y[1][1:k]) \
-                    and not (any(mayv(a, hid) for a in y[1][1:k]) and any(mayv(a, hid) or a[:2] == ("post", "~") for a in y[1][k:])):      # 前の実引数が消えれば、流れは口 2 つ以上へ来る
+                    and not (any(mayv(a, hid) or fnish(a, hid) for a in y[1][1:k]) and any(mayv(a, hid) or a[:2] == ("post", "~") for a in y[1][k:])):      # 前の実引数が消えるか、関数で、口に数えなければ(`bq z (db) r z`)、流れは口 2 つ以上へ来る
                 tail = list(y[1][k:])
                 for i_, a in enumerate(tail):            # 口へ撒いた `!_` の要素は消える。まとめた並びでは、器の要素のまま残る
                     if a[:2] == ("post", "~") and len(a) == 3 and STRICT[0] and (p_ := pit_(a[2])):
@@ -23625,7 +23668,7 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path))))))
+        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path)))), undef_))
         nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
@@ -23717,7 +23760,10 @@ def main_(argv):
             if STRICT[0]:
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
-                try: ns_ = sign_rows.lone(sign_rows.smooth(ns_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
+                try:
+                    nx_ = sign_rows.streams(ns_)                             # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
+                    ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
                 for nm_, f_, ks_ in sign_rows.SEATED: USER_REST.update((nm_, j_) for j_, i_ in enumerate(ks_) if (f_, i_) in USER_REST)      # 写しの `[~xs]` も 0 個を受ける
             ns_ = struct_flow(struct_rows(ns_, True), True)      # 余りの引数の並びが決まってから
@@ -23766,19 +23812,20 @@ def main_(argv):
                     pass_notes(buf_, said_)
                 except (Exception, sign_interp.WorkLimit): globals()["LAST_INFOS"] = keep_[0]; LAST_LINT[:] = keep_[1]; MIX_SEEN.clear(); MIX_SEEN.update(keep_[2])
                 finally: seat_ = seat_ or sign_rows.SEATN[0] > 0; sign_rows.SUR[0] = sign_rows.OPEN[0] = False; sign_rows.SEATS[0] = True
-        if CLEAN[0] and (".Ltrap_spread" in text or ".Ltrap_kind" in text): raise AsmError("走らせる時に止まる所が残ります")
+        if CLEAN[0] and (".Ltrap_spread" in text or ".Ltrap_kind" in text and not sign_rows.FLOWN[0]): raise AsmError("走らせる時に止まる所が残ります")
         if STRICT[0] and ".Ltrap_spread" in text and not any(z_[0] for z_ in (sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)):
             import contextlib, io                              # 器の長さが口に合わないと止まる所が残った: 断った時の直し方(口ごとの呼びに直す・前もって解く)で、止まる所の無い物が出せれば、それにする
             keep_ = LAST_INFOS, list(LAST_LINT), dict(MIX_SEEN), list(SAID)
-            for flag_ in (sign_rows.WIDE, FOLD_ALL):
-                buf_ = io.StringIO(); flag_[0] = CLEAN[0] = True
+            for flag_ in ((sign_rows.FLOWN,) if sign_rows.FLOWS[0] and sign_rows.FLOWN[0] != "全部" else ()) + (sign_rows.WIDE, FOLD_ALL):
+                buf_ = io.StringIO(); was_ = flag_[0]; flag_[0] = CLEAN[0] = True
+                if flag_ is sign_rows.FLOWN: flag_[0] = "全部"      # 後の段が撒いたまま読める並び `add (r~ 5) 9` も
                 try:
                     with contextlib.redirect_stderr(buf_): r_ = main(argv)
                 except (KeyboardInterrupt, SystemExit): raise
                 except BaseException: r_ = 1
-                finally: flag_[0] = CLEAN[0] = False
+                finally: flag_[0], CLEAN[0] = was_, False
                 if r_ == 0:
-                    weak_note(buf_); pass_notes(buf_, keep_[3]); print("information: %s: 器の長さが口に合わないと止まる所があったので、%s出しました" % (path, "処理系で前もって解いて" if flag_ is FOLD_ALL else "並びの中の呼びを、口に 1 つずつ合った呼びに直して"), file=sys.stderr)
+                    weak_note(buf_); pass_notes(buf_, keep_[3]); print("information: %s: 器の長さが口に合わないと止まる所があったので、%s出しました" % (path, "処理系で前もって解いて" if flag_ is FOLD_ALL else "撒いた器の呼びを、流れの無い呼びに書き直して" if flag_ is sign_rows.FLOWN else "並びの中の呼びを、口に 1 つずつ合った呼びに直して"), file=sys.stderr)
                     return 0
                 globals()["LAST_INFOS"] = keep_[0]; LAST_LINT[:] = keep_[1]; MIX_SEEN.clear(); MIX_SEEN.update(keep_[2]); SAID[:] = keep_[3]
         if (real_dev or real_db) and any(n[0] == "def" and n[1] == "tick" for n in own_):      # こまの輪を付けられたか(付けないまま黙って出さない)
@@ -23798,7 +23845,24 @@ def main_(argv):
     except AsmError as e:
         import sign_rows
         left_, hit_, came_, refuse_ = sign_rows.LEFT[0], sign_rows.HIT[0], sign_rows.CAME[0], isinstance(e.__cause__, sign_rows.Refuse)
+        flows_, sign_rows.FLOWS[0] = sign_rows.FLOWS[0], False
         if sign_rows.SUR[0]: print("%s: 出せません: %s" % (path, old_name(str(e))), file=__import__("sys").stderr); return 1      # 余りを積む出し直しの中では、ほかの出し直しを重ねない
+        if STRICT[0] and flows_ and not any(z_[0] for z_ in (sign_rows.FLOWN, sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)):      # 実行で長さの決まる器を撒いた呼び `add 1 r~` で断ったら、流れの無い呼びに書き直して出し直す
+            import io, contextlib
+            said_ = list(SAID); sign_rows.DRAIN[0] = False; why_ = []
+            for way_ in (True, "止"):                      # 止: 並びに残った関数が後ろの流れを取る長さでは、走らせる時に止める
+                if way_ == "止" and not sign_rows.DRAIN[0]: break
+                buf_ = io.StringIO(); sign_rows.FLOWN[0] = way_
+                try:
+                    with contextlib.redirect_stderr(buf_): r_ = main(argv)
+                except (KeyboardInterrupt, SystemExit): raise
+                except BaseException: r_ = 1
+                finally: sign_rows.FLOWN[0] = False
+                if r_ == 0:
+                    weak_note(buf_); pass_notes(buf_, said_); print("information: %s: 撒いた器の呼びを、流れの無い呼びに書き直して出しました" % path, file=__import__("sys").stderr)
+                    return 0
+                why_ = why_ or [l_.split("出せません: ", 1)[1] for l_ in buf_.getvalue().splitlines() if "出せません: " in l_][-1:]
+            if refuse_ and why_ and why_[0] != sign_rows.NO_FLOW: e = AsmError(why_[0])      # 書き直した形で断った訳を言う
         def sur_():
             """値の口へ配る器の余りを、答えの後ろに積む形なら出せるか(出せたら True)"""
             if not STRICT[0] or any(z_[0] for z_ in (sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)) or not sign_rows.WEAK[0]: return False
