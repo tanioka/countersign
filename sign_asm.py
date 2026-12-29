@@ -10645,8 +10645,10 @@ class Program:
         if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.kind(n[3], env) == "C" and self.kind(n[2], env) == "I":
             return "I"                                 # Int ⊕ Char は Int(処理系: 数として読む `arith(op, n, ord(c))`、type_system.md §3.6 の文字の域)
         if k in ("lift1", "liftk"):                    # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)。Float の字面なら Float のリスト
-            u_ = self.strip(n[1]); u_ = self.strip(u_[1]) if u_[0] == "neg" else u_
-            return "G" if FLOAT_ON[0] and u_[0] == "lit" and type(u_[1]) is float else "L"
+            if not FLOAT_ON[0]: return "L"
+            try: u_ = self.kind(n[1], env)
+            except AsmError: return "L"
+            return "G" if u_ in ("D", "G") else "?" if u_ == "?" else "L"
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
@@ -10782,7 +10784,7 @@ class Program:
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
         if k == "nestflat": return "L"
-        if k == "restz": return "I"
+        if k == "restz": return self.kind(n[2], env) if FLOAT_ON[0] else "I"
         if k == "restk": return self.kind(n[2], env)
         if k == "nrow": return self.kind(n[1], env)          # 入れ子を積む並びの項(上の seq を見よ)
         if k == "ntail":
@@ -12737,6 +12739,9 @@ class Program:
                             e_[1 + 1 + (1 - z_[0])] = other_
                             return ("restz", v_, tuple(e_))
                         return FOLDED_UNIT              # 器(長さ 1)と Int の算術・大小の比べは型どおり `!_`(原理8 の `(xs ' 1~) + 1`)
+                if FLOAT_ON[0] and x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and itail_(x[2], ps):
+                    k_ = self.strip(x[3])[2]; c_ = self.const_int(k_) if isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") else None
+                    if c_ is not None: return walk(x[2], ps) if c_ in (0, -1) else FOLDED_UNIT      # 長さ 1 の Float の器の、末尾の切り出し
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and not sc_(x[2], ps):
                     k3_ = self.strip(x[3])
                     return (x[0], x[1], walk(x[2], ps), ("post", "~", walk(k3_[2], ps)))      # 末尾の切り出しの鍵 `a~` は撒きでない
@@ -12849,7 +12854,8 @@ class Program:
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and (guess is not None or n[1] in self.pkind) and n[2][1] is not None:
                 cur_f_[0] = n[1]
                 ps = {sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
-                ints_.clear(); ints_.update({sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "I"} & ps)
+                if FLOAT_ON[0]: ps |= {sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "D" and (n[1], sp[1]) in getattr(self, "destr_rest", ())} - locals_(n[2][2], set())      # `[~xs]` に来た Float 1 つも、Int と同じに長さ 1 の器
+                ints_.clear(); ints_.update({sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "D")} & ps)
                 dr_ = {p_ for (f_, p_) in getattr(self, "destr_rest", set()) if f_ == n[1]} & ints_
                 b0_ = n[2][2]
                 if dr_:                             # `[~xs]` に数だけが来る: 本体の xs は `xs ' 0~`(長さ 1 の器)と読む
@@ -13437,7 +13443,7 @@ class Program:
         nodes0_ = list(self.nodes)
         if not getattr(self, "nofold", False) and self.fold_int_len():      # 畳んで本体が変わった: 種類を解き直す(畳んだ形は畳む前の形より種類が細かく決まる。`(s ' 0) (s ' 5)` は s)
             sub = Program(self.nodes); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0); sub.destr_rest = set(getattr(self, "rest_left", ()))
-            def wrong_(): return any((getattr(sub, "pkind", {}).get(f_) or [None] * (i_ + 1))[i_] not in ("I", "C") for f_, i_ in self._folded)
+            def wrong_(): return any((getattr(sub, "pkind", {}).get(f_) or [None] * (i_ + 1))[i_] not in ("I", "C", "D") for f_, i_ in self._folded)
             redo_ = False
             try: out = sub.generate(target, source)
             except AsmError as e_:      # 畳みが誤っていたための断り(`_d0 ' (1~)` を `!_` に畳んだ後で、`_d0` が器だと分かった)なら、畳まずに出し直す
