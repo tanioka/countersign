@@ -86,6 +86,13 @@ Raspberry Pi には、部品をつなぐピン(GPIO)が並んでいます。こ�
 python3 sign_console.py sign_projects/jr8_sense.sn --gpio --i2c --display=window:5:96x96
 ```
 
+画面の無い(ヘッドレスの)Raspberry Pi では、SSH でつないで、次の命令で確かめられます【拡張】。環境・I2C・温湿度・LED・ボタン・第 11 章の作品を順に動かし、結果を文字で出します。
+
+<!-- 見ない 本物の Raspberry Pi と部品が要る -->
+```
+python3 books/junior/pi_check.py
+```
+
 > **下書きの注** この節のつなぎ方と命令は、本物の Raspberry Pi でまだ確かめていません。確かめたら、この注を消します。
 
 ## 5. 生の値を、℃ に直す
