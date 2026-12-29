@@ -1,0 +1,46 @@
+` 行の打ち切り(value_spec V10・V11、coproduct_spec R22)。打ち切った行は何も印字せず、次の行は走る
+` 知らせ(標準エラー)の数は exp/regress9.told と比べる
+`std.sn`@~
+
+` 呼ぶたびに形が深くなる再帰: 呼んだ行の答えは !_
+f : [x ~xs] ? f [xs , xs]
+
+` 止まる枝があっても同じ
+h : [x ~xs] ?
+	x > 5 : 0
+	h [xs , xs]
+
+` 深さの打ち切り(スタックが足りない)
+deep : n ?
+	n < 1 : 0
+	1 + (deep (n - 1))
+
+g : y ?
+	y > 5 : 8
+	f [y]
+
+println_int 1
+
+println_int (f [1])
+
+println_int ((f [1 2]) | 9)
+
+println_int 2
+
+println_int (5 | (f [1]))
+
+println_int ((h [9]) + 1)
+
+println_int (g 9)
+
+println_int (g 1)
+
+println_int 3
+
+println_int (deep 3000000)
+
+println_int (deep 1000)
+
+println_int (f [3])
+
+println_int 4
