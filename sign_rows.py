@@ -206,7 +206,7 @@ class Info:
         self.busy = set(); self.notes = {}; self.sure = frozenset()      # sure: 今読んでいる枝の条件に立った式(枝の値の中では、必ずある)
         self.left = None                                        # leaves の覚え(表を作り終えるまでは見ない)
         self.pits = None                                        # pitted の覚え: 要素が `!_` の器を使いうる関数
-        self.find_fn_args(nodes); self.nums, self.numb = frozenset(MADE & set(self.fns)), None      # nums: 器の入った器がどこかにあっても、口に来る器の要素はどれも数と分かる関数(numb: それを解いた表)
+        self.slim = set(); self.find_fn_args(nodes); self.nums, self.numb = frozenset(MADE & set(self.fns)), None      # nums: 器の入った器がどこかにあっても、口に来る器の要素はどれも数と分かる関数(numb: それを解いた表)
         def chars(y): return any(chars(z) for z in y if isinstance(z, (tuple, list))) or isinstance(y, tuple) and y[:1] == ("lit",) and isinstance(y[1], S.Char)
         def strs(y): return any(strs(z) for z in y if isinstance(z, (tuple, list))) or isinstance(y, tuple) and y[:1] == ("lit",) and isinstance(y[1], str) and not isinstance(y[1], S.Char)
         self.chars = chars(list(nodes))                         # 文字の字面がどこかにあるか
@@ -422,7 +422,15 @@ class Info:
         h = unb(x[1][0])
         if h[0] != "id" or h[1] not in self.fns or h[1] in loc: return False
         ps, as_ = self.fns[h[1]][0], x[1][1:]
-        return len(as_) == len(ps) and any(q[0] == "name" and not optional(q) and self.level(a, loc) == 2 and (not sure or self.seen_void(a) or self.void(a, loc)) for q, a in zip(ps, as_))
+        def gone(a): return self.level(a, loc) == 2 and (not sure or self.seen_void(a) or self.void(a, loc))
+        if len(as_) > len(ps) and FLOWN[0]:                      # 余りの項も、前の項が消えれば口へ詰まる。消えうる項が全部消えても、口が埋まるか(括りの口は、消える項も座る)。流れを書き直した並び `||((bl r) r~ (f z))||` で見る
+            left = list(as_)
+            for q in ps:
+                while left and q[0] == "name" and not optional(q) and gone(left[0]): left.pop(0)
+                if not left: return True
+                left.pop(0)
+            return False
+        return len(as_) == len(ps) and any(q[0] == "name" and not optional(q) and gone(a) for q, a in zip(ps, as_))
 
     def two(self, x, loc):
         """節を当てた並び `[+ 1] a …`(`p : [+ 1]` の `p a …` も)を、二項の式で始まる並び `(a + 1) …` と見た形。違えば None"""
@@ -832,7 +840,7 @@ class Info:
     def boxed(self, x, loc):
         """器を返す関数の呼びで、答えが空にもなりうるか(`(tl xs) + 1` は、空なら 1)"""
         h = unb(x[1][0]) if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] else x
-        return h[0] == "id" and h[1] in self.fns and h[1] not in loc and self.rk.get(h[1]) == "l" and len(x[1]) - 1 <= len(self.fns[h[1]][0]) and all(optional(q) for q in self.fns[h[1]][0][len(x[1]) - 1:]) and self.level(x, loc) == 2      # 足りない口は、既定値で埋まる所だけ
+        return h[0] == "id" and h[1] in self.fns and h[1] not in loc and self.rk.get(h[1]) == "l" and h[1] not in self.slim and len(x[1]) - 1 <= len(self.fns[h[1]][0]) and all(optional(q) for q in self.fns[h[1]][0][len(x[1]) - 1:]) and self.level(x, loc) == 2      # 足りない口は、既定値で埋まる所だけ
 
     def pitted(self, x, loc):
         """要素が `!_` の器でありうるか: 答えが `!_` になりうる写像の点なし `[/ 0,] x`・`[f,] x` と、それを使う関数の呼び"""
@@ -906,7 +914,7 @@ class Info:
         if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else max(1, self.level(x[1], loc))
         if k == "input": return self.level(x[1], loc)
         if k == "prod": return min(self.level(y, loc) for y in x[1]) if x[1] else 2
-        if k == "cases" and x[2:3] == ("nofall",):               # 分けた枝: 選んだ枝の値が、そのまま答え
+        if k == "cases" and x[2:3] == ("nofall",) and FLOWN[0]:      # 流れを書き直す時に分けた枝: 選んだ枝の値が、そのまま答え
             def arm(c, v):
                 old = self.sure; self.sure = old if c is None else old | {repr(unb(c))}
                 try: return self.level(v, loc)
@@ -1097,7 +1105,7 @@ class Nums:
             if not ok and h[0] not in ("sec", "post") and i.mayfn(h, loc): self.ins &= MADE
             def own(y): return y[0] == "id" and y[1] in loc or any(own(z) for z in y if isinstance(z, tuple) and z)
             if not ok and h[0] in ("id", "sec") and own(h): self.given = False
-            if h[0] != "sec" and (ok or not i.mayfn(h, loc)): return self.row(x[1], loc, f, nxt)      # 頭に残った関数が取るのも、後ろの項
+            if h[0] != "sec" and (ok or not i.mayfn(h[2] if h[:2] == ("post", "~") else h, loc)): return self.row(x[1], loc, f, nxt)      # 頭に残った関数が取るのも、後ろの項
             if h[0] == "sec": self.scan(h, loc, f); return self.row(as_, loc, f, nxt)
         num = x[0] in ("neg", "abs", "cmp", "norm") or x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "|", ";", "&")
         for y in (x[1] if x[0] == "cmp" else x[1:] if isinstance(x[0], str) else x): self.scan(y, loc, f, num)
@@ -1203,6 +1211,11 @@ class Rows:
             ys = x[1] if x[0] == "cmp" else list(x[2:]) if x[0] == "bin" else [x[1]]; zs = [("block", ("id", "__")) if gone(y) else self.valued(y, loc) for y in ys]
             if any(z is not y for z, y in zip(zs, ys)): self.changed = True; x = (x[0], zs) + tuple(x[2:]) if x[0] == "cmp" else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "%", "*", "/", "^"):      # `((5 3) == y) + 1`: 比べが外れれば `!_` で単位(答えは 1)、成り立てば左の器で、器の算術は `!_`
+            for i in (2, 3):                                     # `(bl (f x) 5) + 1`(bl : [a] y ? a y a): f x が `!_` なら、括りの口に座って、答えは器でなく y だけの数。ある時と無い時に分ける
+                c = unb(x[i]); j = next((j for j, (q, a) in enumerate(zip(self.info.fns[unb(c[1][0])[1]][0][:-1], c[1][1:]), 1) if q[0] == "destr" and unb(a) != ("id", "__") and self.info.kind(a, loc) == "s" and self.info.level(a, loc) == 2), None) if c[0] == "seq" and self.info.boxed(c, loc) else None
+                if j is None: continue
+                if not self.dup(c[1][j]) or not self.dup(x[5 - i]): raise Refuse("括りの口に来た `!_` で、答えが数か器かが変わる呼びの計算は、まだ出せません(R122)。先に名前を付けてください")
+                return self.fork(c[1][j], lambda: self.walk(x, loc, place, head), lambda: self.walk(x[:i] + (("block", unb(self.walk(("seq", c[1][:j] + [("id", "__")] + c[1][j + 1:]), loc))),) + x[i + 1:], loc, place, head), loc)
             box = [self.solid(y, loc) and not self.info.mayflt(y, loc) for y in x[2:]]      # 必ずある器(Float 4 つのベクトルどうしは、要素ごとに計算する)
             def crate(y):      # 器か `!_`(数にはならない)。必ずある器の繰り返し・分け `vs * n` も(左の器が消えうる `(ev x) * n` は、数の `n` になる)
                 u = unb(y); return self.info.kind(u, loc) == "l" and not self.mixed(u, loc) or u[0] == "bin" and len(u) == 4 and u[1] in ("*", "/", "^") and self.solid(u[2], loc)
@@ -1232,13 +1245,18 @@ class Rows:
                     no = self.walk((x[0], x[1]) + tuple(("id", "__") if j == i else x[j] for j in (2, 3)), loc)
                     return ("id", "__") if unb(no) == ("id", "__") and self.dup(c) else ("block", ("cases", [(self.walk(c, loc), ("id", "__")), (None, no)], "nofall"))
             ys = [self.walk(y, loc) for y in x[2:]]
+            def fade(i, z):
+                """i 番の辺に、器を答える口に合った呼び z を置いた計算。答えが空なら単位元で消える(`{z : __ ; _ : __ + 1}`)。そういう呼びでなければ None"""
+                u = unb(z)
+                if i == 0 and x[1] in ("*", "/", "^") or not self.info.boxed(u, loc) or self.info.kind(u, loc) != "l" or not self.dup(z) or not self.dup(x[3 - i]): return None
+                no = self.walk(x[:2] + tuple(("id", "__") if j == i + 2 else x[j] for j in (2, 3)), loc)
+                return ("id", "__") if unb(no) == ("id", "__") and self.dup(z) else ("block", ("cases", [(z, ("id", "__")), (None, no)], "nofall"))
             for i, (y, z) in enumerate(zip(x[2:], ys)):      # 上で分けた枝(`!_` か、左の器)が計算の項に立つ `1 + ((0 x) * (tl vs))`: 計算を枝の中へ入れる(枝ごとに、数か器かが違う)
                 u, o = unb(z), unb(y)
-                if z is not y and not (i == 0 and x[1] in ("*", "/", "^")) and self.info.boxed(u, loc) and self.info.kind(u, loc) == "l" and self.dup(z) and self.dup(x[3 - i]):      # 読んで、器を答える口に合った呼びになった `(h (f x) (vs ' 2~)) + 1`: 答えが空なら消える(上の l と同じ)
-                    no = self.walk(x[:2] + tuple(("id", "__") if j == i + 2 else x[j] for j in (2, 3)), loc)
-                    return ("id", "__") if unb(no) == ("id", "__") and self.dup(z) else ("block", ("cases", [(z, ("id", "__")), (None, no)], "nofall"))
+                w = fade(i, z) if z is not y else None      # 読んで、器を答える口に合った呼びになった `(h (f x) (vs ' 2~)) + 1`: 答えが空なら消える(上の l と同じ)
+                if w is not None: return w
                 if u[0] == "cases" and u[2:] == ("nofall",) and len(u[1]) == 2 and (u[1][0][1] == ("id", "__") and o[0] == "bin" and o[1] in ("+", "-", "%", "*", "/", "^") or o[0] == "seq" and self.info.kind(y, loc) != "s") and self.dup(ys[1 - i]):      # 器を答えうる呼びを分けた枝 `(h (f x) (tw x)) + 1` も
-                    return ("block", ("cases", [(k, x[:2] + (("block", v), ys[1]) if i == 0 else x[:2] + (ys[0], ("block", v))) for k, v in u[1]], "nofall"))
+                    return ("block", ("cases", [(k, fade(i, v) or (x[:2] + ((("block", v), ys[1]) if i == 0 else (ys[0], ("block", v))))) for k, v in u[1]], "nofall"))      # 枝の呼び `(bl z (tl r) (f z)) + 1` の、tl r が空の時の `bl z (f z)` も
             return x[:2] + tuple(ys)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!=="):      # 器を答えうる呼びを枝に分けた左 `(h (f x) (vs ' 1~)) == 5`: 答えは左そのもの(数か器か)なので、比べも枝の中へ入れる
             l, r_ = self.walk(x[2], loc), self.walk(x[3], loc); u = unb(l)
@@ -1902,7 +1920,7 @@ class Rows:
             self.info.rv[nm] = 0; self.info.rk[nm] = None
             for _ in range(6):                                   # 自分へ戻る呼びがあれば、落ち着くまで。種類も写しで見る(`bl : [a] y ? a y a` の a が `!_` なら、答えは器でなく y)
                 v, k = self.info.level(b, self.info.locs(nm)), self.info.kind(b, self.info.locs(nm)); k = k if self.info.rk[nm] in (None, k) else "?"
-                if k == "?" and self.info.rk.get(f) == "l" and self.info.rowish(b, self.info.locs(nm)): k = "l"
+                if k == "?" and self.info.rk.get(f) == "l" and self.info.rowish(b, self.info.locs(nm)): k = "l"; self.info.slim.add(nm)
                 if v <= self.info.rv[nm] and k == self.info.rk[nm]: break
                 self.info.rv[nm] = max(v, self.info.rv[nm]); self.info.rk[nm] = k; self.info.notes.clear()
             if any(q[0] == "destr" for q in rest): self.brk.add(nm)
@@ -2014,7 +2032,7 @@ class Solve:
         self.r, self.x, self.loc, self.info, self.inner, self.open = rows, x, loc, rows.info, inner, inner or place is None
         self.lifts = lifts or any(f in rows.dfl or f in rows.info.fns and any(q[0] == "destr" for q in rows.info.fns[f][0][:-1]) for f in _names(x))      # 1 段上げた器 `~(ev x)` を読むか: 空の時に、値の口だけの関数の呼びは、後の段でも `!_`
         self.atoms, self.used, self.asg, self.nested, self.n, self.seen, self.lastx, self.unsized, self.opened, self.place = {}, set(), {}, False, 0, {}, None, False, [], place
-        self.weak = set(); self.levs = {}; self.src = {}; self.hard = None; self.hung = []; self.fed = set(); self.over1 = set(); self.flood = {}; self.alone = set()      # alone: 実引数 1 つとして渡った項。over1: 答えに余りが出うる flood の呼び。bared: 長さの見えない器に数えない項(選ぶ演算の答え)があるか。hung: 器を配った呼びの答えを受けて、口が開いたまま閉じた括り。fed: そのうち、後の項を受けた物。flood: 長さの分からない器を口へ配った呼びの答えの鍵 → 呼びの形
+        self.weak = set(); self.levs = {}; self.src = {}; self.hard = None; self.hung = []; self.fed = set(); self.loose = set(); self.told = False; self.over1 = set(); self.flood = {}; self.alone = set()      # alone: 実引数 1 つとして渡った項。over1: 答えに余りが出うる flood の呼び。bared: 長さの見えない器に数えない項(選ぶ演算の答え)があるか。hung: 器を配った呼びの答えを受けて、口が開いたまま閉じた括り。fed: そのうち、後の項を受けた物。loose: 並びの中で、余りの出うる答えを受けて口が開いたままの呼び(後の項を受ければ外す)。flood: 長さの分からない器を口へ配った呼びの答えの鍵 → 呼びの形
         self.wide = False; self.head_input = self.maybe = self.mixed = self.rows = self.inrow = self.uns = self.fmix = self.tailfn = self.fnitem = self.weakitem = self.held = self.shown = self.bared = False; self.poured = set(); self.pours = []; self.pourkeys = {}; self.lost = False
         self.vloc = {k: (a, b, False) for k, (a, b, c) in loc.items()}      # 仮引数は値と見る(関数を受ける仮引数の並びは、後の段が読む)
         self.sx = self.sym(x, True)
@@ -2136,7 +2154,7 @@ class Solve:
             if isinstance(v, Sy) and self.asg.get(v.key) is False: v = S.UNIT
             elif type(v) is list and len(v) == 1 and self.asg.get(v[0].key) is False: v = S.UNIT
             env.set(nm, S.WLen(v) if type(v) is list and not any(e.lst for e in v) else v)
-        nw, nl, dr = len(S.WARNINGS), S.LEFTOVERS[0], S.DEFRHS[0]; self.pours = []; self.evs = {}; self.sank = False; self.hung = []; self.fed = set()
+        nw, nl, dr = len(S.WARNINGS), S.LEFTOVERS[0], S.DEFRHS[0]; self.pours = []; self.evs = {}; self.sank = False; self.hung = []; self.fed = set(); self.loose = set()
         S.DEFRHS[0] = {**self.r.rhss, **self.src}
         o = S.run_fixed, S.apply, S.ev, S.sink_fn, S._ev_seq, S.ev_unit_op, S.binop, S.Pipe, S.compose
         S.run_fixed, S.apply, S.ev, S.sink_fn, S._ev_seq = (lambda g: self.record(g, o[0])), (lambda f, x: self.feed(f, x, o[1])), (lambda n, e: self.read(n, e, o[2])), (lambda need=0: self.sink(o[3], need)), \
@@ -2199,18 +2217,22 @@ class Solve:
             lead = None
             for i, m in enumerate(items):
                 v = S.ev_head(m, env)                         # 並びの項なので、既定値の口だけが開いた適用は埋めない(R107)
-                if S.is_unit(v): continue
+                if S.is_unit(v) and not (isinstance(v, S.Closure) and v.__dict__.get("sink")): continue
                 w = v[0] if isinstance(v, list) and len(v) == 1 and isinstance(v[0], Sy) and v[0].lst else v      # 空になりうる器も、空なら消える
                 if isinstance(w, Sy) and self.undecided(w): lead = lead or self.undecided(w); continue
-                if lead and isinstance(v, S.Closure) and not v.dead:
+                if lead and isinstance(v, S.Closure) and (not v.dead or v.__dict__.get("sink")):
                     r = v if i == len(items) - 1 else ev_seq(items[i:], env)
-                    if isinstance(r, S.Closure) and not r.dead: raise Need(lead)
+                    if isinstance(r, S.Closure) and (not r.dead or r.__dict__.get("sink")): raise Need(lead)      # 飲みかけの呼び(R143)も、前の項が消えれば、括りの外の項まで飲む
                 elif i == 0 and isinstance(v, S.Closure) and len(items) > 2: self.after(items, env, ev_seq)
                 break
         r = ev_seq(items, env, pre)
         if self.flood and items is not self.sx[1] and isinstance(r, S.Closure) and not r.dead:      # 器を配った呼びの答えを受けて、口が開いたまま閉じた括り `(bn (bb z r))`(feed)。合成 `(cb (nl z) (g r))` なら、段ごとに
             for c in r.parts or (r,): self.hung.append((c.args, self.floods(c.args), any(self.floods([a]) & self.over1 and (self.shown or self.bared or len(c.args) - j + S.fixed_reach(c) < 2) for j, a in enumerate(c.args))))
         if isinstance(r, list) and len(r) > 1 and isinstance(r[0], Sy) and getattr(r[0], "risk", None) and items[0][0] == "id" and items[0][1] in self.used: EXACT.update(r[0].risk); RISKS.update((items[0][1], c.split("'", 6)[5]) for c in r[0].risk)      # `hd (g r) x 5`: g の答えに余りが出れば、長さの見えない器が口 2 つへ届いて、後ろの 5 ごと `!_`(R143)
+        if self.flood:                                           # `add 1 ((be r) (f z))`: f z が `!_` でも、口の開いたままの `be r` の括りの口に座る。項は落ちるので、足りない長さを `!_` と読まず、止める
+            for m, n in zip(items, items[1:]):
+                u = unb(m); h = unb(u[1][0]) if u[0] == "seq" and isinstance(u[1], list) and u[1] else ("",)
+                if h[0] == "id" and h[1] in self.used and any(q[0] == "destr" for q in self.info.fns[h[1]][0][1:]) and S.is_unit(S.ev_head(n, env)): STOPS.update(self.floods([S.ev_head(m, env)]))
         if isinstance(r, list) and items is not self.sx[1]:         # 括りの中の並びの器: 口へ配って余れば、1 つでも器のまま(out)
             for e in r:
                 if isinstance(e, Sy): e.inrow = True
@@ -2223,12 +2245,13 @@ class Solve:
 
     def after(self, items, env, ev_seq):
         """`(cs 4 (g (x > 5))) 8`: 口の埋まった呼びの後ろに関数が余る。呼びの答えがあれば関数は消え、`!_` なら関数が残って後ろの 8 を取るので、答えが消えるかどうかで分ける"""
+        def left(v): return isinstance(v, S.Closure) and (not v.dead or v.__dict__.get("sink"))      # 口の開いた関数か、後ろの項を飲む途中の呼び(R143)
         for j in range(2, len(items)):
             v = S.ev_head(items[j], env)
-            if not isinstance(v, S.Closure) or v.dead: continue
+            if not left(v): continue
             p = ev_seq(items[:j], env); k = self.undecided(p) if isinstance(p, Sy) and not p.lst else None
             r = v if j == len(items) - 1 else ev_seq(items[j:], env)
-            if k is None or not isinstance(r, S.Closure) or r.dead: return
+            if k is None or not left(r): return
             if not self.r.dup(p.node): raise GiveUp
             raise Need(k)
 
@@ -2296,7 +2319,13 @@ class Solve:
                     if z is None: break
                     own += z
             return self.pour(f, x) if its is None else S.apply(f, S.WLen(its))      # 長さが前もって決まる器は、要素を 1 つずつ配る(余りは答えの後ろに積む)
-        return apply(f, x)
+        def spare(c): return any(self.floods([a]) & self.over1 and (self.shown or self.bared or len(c.args) - j + S.fixed_reach(c) < 2) for j, a in enumerate(c.args))
+        def name(c): return repr((c.body, [getattr(e, "node", None) for a in c.args for e in (a if isinstance(a, list) else [a])]))
+        if self.loose and isinstance(f, S.Closure) and isinstance(f.args, list): self.loose.discard(name(f))
+        self.told = False; y = apply(f, x)
+        if self.flood and isinstance(y, S.Closure) and not y.dead and y.params is not None and isinstance(y.args, list) and spare(y): self.loose.add(name(y))
+        if S.is_unit(y) and self.flood and not self.told and isinstance(f, S.Closure) and f.params is not None and any(optional(q) for q in f.params): EXACT.update(self.floods(list(getattr(f, "args", None) or []) + [x]) & self.over1)      # `kd (add r 5) (tw z)`: add の答えを 1 つと見て `!_` になった呼び。余りが出れば、次の口へ入って値になりうるので、長さが違えば止める
+        return y
 
     def full(self, f):
         """長さの分からない器を渡した呼び(pour)の後ろに関数が続く: 器で口が埋まっていれば余った関数は消え、埋まっていなければ合成になる。どちらかは走らせるまで分からない"""
@@ -2483,7 +2512,7 @@ class Solve:
         elif (("id", "__") in args or self.info.tails(f)) and self.r.dying(("seq", [("id", f)] + args), self.loc): return S.UNIT      # 残りだけの口が空で、本体の答えがいつも `!_`(`sm : [~v] ? [+] v` の `sm r`、r が空)。残りがいつも空の `tl 5`
         else: x = ("seq", [("id", f)] + args); s = self.sy(("block", x), 2 if kind is None else 0 if self.info.leaves(x, self.loc) or self.info.sure and repr(x) in self.info.sure else self.info.rv[f] if self.hard is None else self.hard, False); self.hard = None
         s.call = f; s.guard = frozenset(guard); s.kind = "?" if kind == "?" else "s"
-        if self.asg.get(s.key) is False: return S.UNIT
+        if self.asg.get(s.key) is False: self.told = True; return S.UNIT      # この枝では `!_` と確かめてある
         if kind == "l": s.lst = True; return S.WLen([s])
         return s
 
@@ -2521,7 +2550,7 @@ class Solve:
         if self.sank and self.pours and isinstance(v, (Sy, list)):      # 長さの見えない器の適用(R143)に飲まれた、器を配った呼び `1 (add (ev z) (ca r)) 8`: 器の長さによっては、口が開いたまま残って、後ろの項を受ける
             t = repr([e.node for e in (v if isinstance(v, list) else [v]) if isinstance(e, Sy)])
             if any(c not in t and not any(c in k for k in self.asg) for c in self.pours): self.lost = True; raise GiveUp
-        if isinstance(v, (Sy, list)) and any(sp and id(a) not in self.fed for a, _, sp in self.hung): self.lost = True; raise GiveUp      # 口が開いたまま並びから消えた項 `(g r) (nl (g r))`: g の答えに余りが出れば、その余りで口が埋まって、値が残る(決まった口が 2 つ以上なら、R143 で `!_` のまま)
+        if isinstance(v, (Sy, list)) and (self.loose or any(sp and id(a) not in self.fed for a, _, sp in self.hung)): self.lost = True; raise GiveUp      # 口が開いたまま並びから消えた項 `(g r) (nl (g r))`: g の答えに余りが出れば、その余りで口が埋まって、値が残る(決まった口が 2 つ以上なら、R143 で `!_` のまま)
         if isinstance(v, S.Closure) and v.__dict__.get("sink") and self.inner: return ("w", None, frozenset(), False, None)
         if isinstance(v, S.Closure) and not v.dead and S.has_defaults(v) and len(v.args) >= S.required(v): raise GiveUp      # 既定値の口だけが開いた適用は、評価する所で埋まる(R107)
         if isinstance(v, S.Closure) and not v.dead: return ("f" if S.is_unit(S.ru_unit(v)) else "F", None, frozenset(), False, None)
@@ -2535,6 +2564,7 @@ class Solve:
                 h = unb(self.x[1][0]); call = h[0] == "id" and h[1] in self.info.fns and h[1] not in self.loc and bool(v[0].call) and not any(e.lst or e.kind != "s" for e in v)
                 if not call or not any(sure):
                     if bool(v[0].call) and any(sure) and not v[0].lst: self.held = True      # 答えの種類が分からない呼び(`ap $cs (x 1)`): 後の段は、残った余り 1 つを数と読む。器と分かる答え `(tl 7 r) z` は、後の段が、残った数を見分ける
+                    if any(unb(y)[0] == "seq" and not self.r.calls(unb(y), self.loc) and self.info.mayfn(y, self.loc) for y in self.x[1]): self.lost = True      # 括った並び `((tl r) (tl r) (g r)) 9` の、前の項が全部消えれば残る関数を、後の段は落とす
                     raise GiveUp      # 答えだけが残れば値、余りだけが 1 つ残れば器: どちらかが走らせる時に決まる
                 if not sure[0]: return ("v", ("seq", its) + (("cell",) if v[sure.index(True)].inrow else ()), frozenset(), any(hasattr(e, "void") for e in v), True)      # 必ず残る余りがある: 答えが `!_` で消えて余り 1 つでも、それが器の要素なら、積んだ器のまま(印 "cell")。書いた項なら、その値
             return ("v", ("seq", its), frozenset(), any(hasattr(e, "void") for e in v), True)
@@ -3079,15 +3109,24 @@ def surplus(nodes, before):
         """演算の項 ys を直して、put で組む。並びを読む段が枝に分けた項 `(cases …) + 1` の枝の呼びを直すと、枝ごとに数か器かが違ってくるので、演算を枝の中へ入れる"""
         zs, hit = [], None
         for i, y in enumerate(ys):
-            n = SURN[0]; z = walk(y, loc, True); zs.append(z)
-            if SURN[0] > n and unb(z)[0] == "cases": hit = i if hit is None else -1
+            n = SURN[0]; z = walk(y, loc, True); zs.append(z if SURN[0] == n else fade(z, loc))
+            if SURN[0] > n and unb(zs[-1])[0] == "cases": hit = i if hit is None else -1
         if hit is None: return put(zs)
         def push(c):
+            c = fade(c, loc)
             if unb(c)[0] != "cases": return put([("block", c) if i == hit else z for i, z in enumerate(zs)])
             c = unb(c)
             if hit < 0 or c[2:] != ("nofall",) or c[1][-1][0] is not None or not all(r.dup(z) for i, z in enumerate(zs) if i != hit): raise Refuse("枝ごとに数か器かが違う項の計算は、まだ出せません")
-            return ("block", ("cases", [(k, push(v)) for k, v in c[1]], "nofall"))
+            return ("block", ("cases", [(k, under(k, lambda: push(v))) for k, v in c[1]], "nofall"))
         return push(zs[hit])
+    def fade(z, loc):
+        """演算の項になる、器を答える呼び z の値の口に、足りない長さでは `!_` の `_sur1 r` が来ていれば、ある時と無い時に分ける: `(bl 6 (ca r)) + 1` は、r の要素が 1 つなら、bl の口が開いたままで 1"""
+        u = unb(z); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and u[1] else ("",)
+        if h[0] != "id" or h[1] not in info.fns or h[1] in loc or info.kind(u, loc) == "s" or len(u[1]) - 1 > len(info.fns[h[1]][0]): return z
+        for q, a in zip(info.fns[h[1]][0], u[1][1:]):
+            w = unb(a)
+            if q[0] == "name" and not optional(q) and w[0] == "seq" and isinstance(w[1], list) and unb(w[1][0])[0] == "id" and unb(w[1][0])[1] in made.values() and info.level(a, loc) == 2 and r.dup(a): return ("block", ("cases", [(a, u), (None, ("id", "__"))], "nofall"))
+        return z
     calls, split = set(), set()
     def spread(x):
         """呼びの実引数を、並びの括りを開いて並べた形"""
@@ -3363,7 +3402,7 @@ def streams(nodes):
                 last_ = max(i for i, a in enumerate(todo) if flow(a) is not None)
                 for a in todo[:last_]:                           # 流れの前に関数が立てば合成で、残る口の数が変わる `g add vs~`
                     if flow(a) is None and info.mayfn(a, loc):
-                        if isfn(a, loc) and a is todo[0] and not (last[0] == "destr" and any(optional(q) for q in info.fns[unb(a)[1] if unb(a)[0] == "id" else unb(unb(a)[1][0])[1]][0])): raise GiveUp      # 最後の括りの口に来た、既定値の口のある関数 `db (fd) z~` は、後の段が読み違える
+                        if isfn(a, loc) and a is todo[0] and not any(flow(b) is None and info.mayfn(b, loc) for b in todo[1:]) and not (last[0] == "destr" and any(optional(q) for q in info.fns[unb(a)[1] if unb(a)[0] == "id" else unb(unb(a)[1][0])[1]][0])): raise GiveUp      # 最後の括りの口に来た、既定値の口のある関数 `db (fd) z~` は、後の段が読み違える
                         if isfn(a, loc): stuck(MAY_OPEN % f[1])      # 前の項で口が埋まれば、合成ではなく、並びに残った関数 `nl 5 r (add z) z~`
                         if thins(a, loc): stuck(MAY_OPEN % f[1])
                         if repr(unb(a)) not in shut_[0]: return unsure(a)
@@ -3384,6 +3423,7 @@ def streams(nodes):
                     if not any(flow(b) is None and info.least(b, loc) for b in more): risk.append(f[1])
                     if es: return call(f, kept + [(e, False) for e in es], more)
                 if n - p == 2 and vague and info.kind(X, loc) != "s" and not (es and len(es) < 3) and (more or not place or ps[p][0] == "destr" or optional(ps[p]) or optional(last)): risk.append(f[1])
+                if n - p == 2 and more and info.kind(X, loc) != "s" and any(q[0] == "destr" or optional(q) for q in (ps[p], last)): risk.append(f[1])      # 括りの口・既定値の口のある関数の畳み込みの後ろの項 `ca r~ (kk (tl r))`: 後の段は、流れを項 1 つと読む
                 if n - p == 2 and vague and es and info.rk.get(f[1]) == "s":
                     y = es[0]
                     for e in es[1:]: y = ("block", call(f, kept + [(y, False), (e, False)], []))
@@ -3469,7 +3509,7 @@ def streams(nodes):
         except GiveUp:
             if after: stuck(MAY_OPEN % f[1])
             if arg and any(flow(a) is not None and info.kind(flow(a), loc) != "s" and info.count(flow(a), loc) is None for a in x[1][1:]): stuck(NUM_OR_BOX % f[1])
-            if len(risk) > seen_ or doubt() or gone[0]: stuck((HID_FLOW if any(flow(a) is None and info.kind(a, loc) != "s" and r.hid(a) for a in x[1][1:]) else MAY_OPEN) % f[1])
+            if len(risk) > seen_ or doubt() or gone[0] or any(flow(a) is None and drown(a, loc) is not None for a in x[1][1:]): stuck((HID_FLOW if any(flow(a) is None and info.kind(a, loc) != "s" and r.hid(a) for a in x[1][1:]) else MAY_OPEN) % f[1])
             return x
         finally: after_[0] = old
         ch[0] = True; return y
@@ -3490,7 +3530,7 @@ def streams(nodes):
         """分けた枝に、口の開いたままの関数が残りうるか"""
         u = unb(shed(z, loc))
         if u[0] == "cases": return forked(u) and (inside(u[1][0][0], True, lambda: loose(u[1][0][1], loc)) or inside(u[1][0][0], False, lambda: loose(u[1][1][1], loc)))
-        return u[0] == "id" and u[1] in info.fns and u[1] not in loc or r.calls(u, loc) and info.mayfn(u, loc)
+        return u[0] == "id" and u[1] in info.fns and u[1] not in loc or u[0] == "seq" and info.mayfn(u, loc)
     def lacks(z, loc):
         """口の開いたままの関数 z が、あと幾つの数を要るか(0 なら閉じている)。決められなければ 0。関数を渡した合成 `add 1 (fd) 9` は、`add 1` の答えを fd に渡す(`fd (add 1 9)`)。
         既定値の口だけが開いた適用は、評価する所で埋まって値になる(R107)。器は口を幾つも埋めうるので、決めない"""
@@ -3532,12 +3572,15 @@ def streams(nodes):
                 if x[0] == "norm" or x[:2] == ("bin", "&"): return ("id", "__")
                 v = ("id", "__")
             after = ys[i + 1:]; u = unb(v)
-            if x[0] == "seq" and not r.calls(x, loc) and flow(ys[i]) is None and (isfn(v, loc) or r.calls(u, loc) and info.fills(u, loc)):      # 並びに残った関数は、後ろの数を取る `1 (fd) 9` → `1 (fd 9)`
+            if x[0] == "seq" and not r.calls(x, loc) and flow(ys[i]) is None and (isfn(v, loc) or r.calls(u, loc) and info.fills(u, loc)) and not (u[0] == "seq" and any(info.mayfn(a, loc) for a in u[1][1:])):      # 合成 `(bq 5 _ (g)) 9` は、書いた順に当てるので、後の段に任せる。並びに残った関数は、後ろの数を取る `1 (fd) 9` → `1 (fd 9)`
                 if any(info.mayfn(y, loc) for y in ys[:i]): raise Refuse(MAY_OPEN % unb(u[1][0] if u[0] == "seq" else u)[1])      # `[+] (fd r~) 5` の `5` は `[+]` の実引数
                 u = list(u[1]) if u[0] == "seq" else [u]; qs = info.fns[unb(u[0])[1]][0]
                 while after and (len(u) <= len(qs) or qs[-1][0] == "destr") and info.kind(after[0], loc) == "s" and info.level(after[0], loc) < 2 and not info.mayfn(after[0], loc) and unb(after[0])[0] != "post": u.append(after[0]); after = after[1:]
                 if qs[-1][0] == "destr" and len(u) > len(qs) + 1: u[len(qs):] = [("block", ("seq", u[len(qs):]))]
-                if not after and all(optional(q) for q in qs[len(u) - 1:]) and all(info.kind(a, loc) == "s" and flow(a) is None for a in u[1:]): u += [void] * (len(qs) + 1 - len(u))      # 並びの終わりでは、開いた既定値の口は埋まる(R107)。器の実引数は、口を幾つ埋めるかが長さで決まる
+                if not after and all(optional(q) for q in qs[len(u) - 1:]) and all(info.kind(a, loc) == "s" and flow(a) is None for a in u[1:]):      # 並びの終わりでは、開いた既定値の口は埋まる(R107)。器の実引数は、口を幾つ埋めるかが長さで決まる
+                    front = [y if flow(y) is None else flow(y) for y in ys[:i]]
+                    if place or any(info.level(y, loc) < 2 and not info.mayfn(y, loc) for y in front): u += [void] * (len(qs) + 1 - len(u))
+                    elif not all(vacant(y, loc) for y in front): raise Refuse(MAY_OPEN % unb(u[0])[1])      # 前の項が全部消えれば、括りの中はこの関数だけ。開いた口は、括りの外の項を取る `1 (r~ (ft 5) r~) 9`
                 v = ("seq", u) if len(u) > 1 else u[0]
             v = v if v[0] == "block" else ("block", v); zs = ys[:i] + [("post", "~", v) if flow(ys[i]) is not None else v] + after
             return fan((x[0], zs) + tuple(x[2:]) if x[0] in ("seq", "prod", "cmp") else x[:2] + tuple(zs) if x[0] == "bin" else (x[0], zs[0]), loc, place, arg)
@@ -3550,7 +3593,9 @@ def streams(nodes):
         if its:                                                  # 関数より前の流れ `r~ (bp (f z)) 5` は、並びに積む項: 撒かない `r (bp (f z)) 5` と同じ。撒いたままでは、後の段が、残った関数に後ろの項を渡さなかったり、閉じた呼び `r~ (ba r (f z))` を落としたりする
             u = unb(x[1][k])
             ok = all(plain(z, loc) for z in its); h, as_ = (u, []) if u[0] == "id" else (unb(u[1][0]), u[1][1:]) if r.calls(u, loc) else (("",), [])
-            name = h[0] == "id" and (any(info.level(a, loc) == 2 for a in as_) or any(info.kind(b, loc) != "s" or info.level(b, loc) == 2 or info.mayfn(b, loc) for b in x[1][k + 1:] if flow(b) is None)) and h[1]
+            next_ = [b for b in x[1][k + 1:] if flow(b) is None]; lone = not place and not any(info.level(b if flow(b) is None else flow(b), loc) < 2 and not info.mayfn(b, loc) for b in x[1][:k])      # lone: 前の項が全部消えれば、残った関数が、括りの外の項を取る `1 (r~ (add z)) 9`
+            name = h[0] == "id" and h[1] in info.fns and (lone or place == "項" or any(info.level(a, loc) == 2 for a in as_) or next_ and any(q[0] != "name" or optional(q) for q in info.fns[h[1]][0])
+                                                         or any(info.kind(b, loc) != "s" or info.level(b, loc) == 2 or info.mayfn(b, loc) for b in next_)) and h[1]      # 値の口だけの関数の後ろに数が続く `r~ (add z) 5` は、後の段が読める
             if name: risk.append(name)
             if name and FLOWN[0] and not ok: raise Refuse(MAY_OPEN % name)      # 直せないなら断る
             if FLOWN[0] and ok: DRAIN[0] = lead = True; ch[0] = True; x = ("seq", [b if flow(b) is None or i > k else bare(flow(b)) for i, b in enumerate(x[1])])
@@ -3560,7 +3605,7 @@ def streams(nodes):
             if h[0] != "id" or h[1] not in info.fns or h[1] in loc or not (lead and FLOWN[0] == "止") and not any(flow(b) is not None for b in after) or any(flow(a) is not None or isfn(a, loc) for a in as_): return x      # 関数を渡した合成 `(inc add) xs~` は、後ろの関数の口も数える
             ps, seats = info.fns[h[1]][0], 0; its = [b for b in after if flow(b) is not None]
             if not all(plain(flow(b), loc) for b in its):
-                if any(info.kind(a, loc) == "s" and info.level(a, loc) == 2 for a in as_) or any(flow(b) is None and info.mayfn(b, loc) for b in after): risk.append(h[1]); raise Refuse(MAY_OPEN % h[1])      # 直せないなら断る
+                if any(info.kind(a, loc) == "s" and info.level(a, loc) == 2 for a in as_) or any(flow(b) is None and info.mayfn(b, loc) for b in after) or any(flow(b) is not None for b in x[1][:j]): risk.append(h[1]); raise Refuse(MAY_OPEN % h[1])      # 直せないなら断る
                 return x
             for a in as_: seats += seats < len(ps) and (ps[seats][0] == "destr" or optional(ps[seats]) or info.level(a, loc) < 2 and not info.mayfn(a, loc))
             calm[0] = place is True or place and not j or any(info.level(b if flow(b) is None else flow(b), loc) < 2 and not info.mayfn(b, loc) for b in x[1][:j])      # 答えの所・演算の項では `!_` で、前に必ずある値があれば余る。ほかは、括りの外の項も取る
