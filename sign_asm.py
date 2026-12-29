@@ -21150,6 +21150,19 @@ def rtkey_refuse(nodes):
         elif isinstance(x, list):
             for y in x: walk(y)
     walk(nodes)
+def nest_shape_refuse(nodes):
+    """R22: 実体の形が深くなり続ける関数(`f : [x ~xs] ? f [xs , xs]`)を呼んだ行は、インタープリタが打ち切って `!_` にする(resource-shape)。
+    コンパイラはその打ち切りをまだ出せず、途中の値で走ってしまう(`(f [1]) | 9` が 9)ので、自分の定義の外で名前を使っていれば断る"""
+    import sign_interp
+    ds = [n[1] if n[0] == "export" else n for n in nodes]
+    bad = {d[1]: t for d in ds if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",) for t in [sign_interp.nest_shape(d[1], d[2])] if t}
+    if not bad: return
+    def uses(x, own):
+        if isinstance(x, tuple) and len(x) == 2 and x[0] == "id" and x[1] in bad and x[1] != own:
+            raise AsmError("%s は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22)。呼んだ行は `!_` ですが、その打ち切りはまだコンパイルできません。処理系で走らせます" % bad[x[1]])
+        if isinstance(x, (tuple, list)):
+            for y in x: uses(y, own)
+    for d in ds: uses(d[2] if d[0] == "def" else d, d[1] if d[0] == "def" else None)
 def place_refuse(nodes):
     """R116・R64・R24(alpha1 V12 の入れる時の答え): 場所へ書く `#` と、名前を括った `[us]` を括りの仮引数へ渡す呼びは、インタープリタが場所として扱う。
     コンパイラはまだ出せないので断る(断れば、処理系で前もって解ける所は解いて出す)"""
@@ -23430,6 +23443,7 @@ def main_(argv):
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
         rtkey_refuse(nodes_)
+        nest_shape_refuse(nodes_)
         place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = struct_rows(struct_cut(nodes_, True), True)      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に

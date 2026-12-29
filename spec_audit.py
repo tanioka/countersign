@@ -47,6 +47,7 @@ def expect(right):
     warns = set(re.findall(r"\b((?:leftover-lambda|bare-function-return|dollar-non-function|level-mismatch|name-shadow|address-number-mix|address-without-arrow|pointfree-not-folded|dollar-non-function))\b", right))
     none_w = "知らせ無し" in right
     mv = re.search(r"値\s*`([^`]*)`", right) or re.search(r"、値\s+(-?\d+|!_|\$\w+|0x[0-9A-Fa-f]+)(?=[、（\s]|$)", right)
+    if not mv: mv = re.match(r"\s*行の `(!_)` と information", right)          # R22: 打ち切った行の答え(知らせの名は仕様がまだ決めていない)
     if mv:
         v = mv.group(1)
         if any(c in v for c in "[](){}`"): return None, warns, none_w

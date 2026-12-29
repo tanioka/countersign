@@ -319,6 +319,7 @@ f 2 3
 | `zero-division` | 知らせ | 0 で割ったので `!_`(V5) | 出る |
 | `name-later` | 知らせ | 下の行で定義する名前を、上の行で引いた。その行は `!_`(P2・V9)。知らせは【実装】 | 出る(`--strict` では出ない) |
 | `resource-depth` | 知らせ | 入れ子が深すぎるので、行を打ち切った(V10) | 出る |
+| `resource-shape` | 知らせ | 形が 1 段ずつ深くなり続ける再帰なので、呼んだ行を打ち切った(R22) | 出る |
 | `import-not-found` | 知らせ | 取り込むファイルが見つからない | 出る |
 | `definition-end-blank-line` | 知らせ | 字下げで終わる定義の後に空行が無い。空行があるものとして読んだ(`--strict` では断り) | 出る |
 
@@ -733,6 +734,7 @@ strict-name-duplicate
 | `name-later` | `知らせ:` | 既定のみ | 4 |
 | `import-not-found` | `知らせ:` | 両方 | 4 |
 | `resource-depth` | `知らせ:` | 両方 | 4(第10巻) |
+| `resource-shape` | `知らせ:` | 両方 | 4 |
 | `resource-work` | `知らせ:` | `--strict` のみ | 2(第10巻) |
 | `address-number-mix` | `警告:` | 両方 | 4 |
 | `name-undefined` | `警告:` | 両方 | 2・4 |
