@@ -1829,6 +1829,13 @@ class FnGen:
             try: self.load_list(n[1], "x9", "x10")
             finally: self.ext_ok = o_
             self.niche(); self.emit("mov x0, x13"); return
+        if k == "abs" and self.prog.kind(n[1], self.kinds) == "L" and self.coll(n[1]):        # `|[a -b]|`: `!_` が消えて 1 つ残った答えは値として絶対値(長さが 1 でなければ器なので `!_`)
+            unit_, done_ = self.prog.label(), self.prog.label()
+            o2 = self.unwrap_ops([n[1]], unit_)
+            self.gen(("abs", o2[0])); self.emit("b %s" % done_)
+            self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13")
+            self.lines.append("%s:" % done_)
+            return
         if k == "neg" and self.prog.kind(n[1], self.kinds) == "L" and self.coll(n[1]):        # `-(q 3)`: 1つ残った答えは値として符号を反す(長さが1でなければ `!_`)
             unit_, done_ = self.prog.label(), self.prog.label()
             o2 = self.unwrap_ops([n[1]], unit_)
@@ -11443,7 +11450,7 @@ class Program:
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
-        if k == "abs" and W1MIN[0] and not self.nomin(n[1]): return True         # 案 D: 1 語の最小値の絶対値は溢れて `!_`(最小値に着かない項は溢れない)
+        if k == "abs" and W1MIN[0] and not self.nomin(n[1]) and not self.raw_read(n[1]): return True         # 案 D: 1 語の最小値の絶対値は溢れて `!_`(最小値に着かない項・読んだ語は除く)
         if k == "abs":                                  # 器(リスト・規則・文字列・入れ子)の絶対値は `!_`(gen の abs)
             try:
                 cf_ = self.cur_fn
@@ -11458,7 +11465,7 @@ class Program:
                 cf_ = self.cur_fn
                 return self.kind(y, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) in WIDE
             except (AsmError, KeyError, AttributeError): return False
-        if k == "neg": return self.maybe(n[1]) or box_(n[1]) or (W1MIN[0] and not (self.strip(n[1])[:1] == ("lit",) and type(self.strip(n[1])[1]) is int and self.strip(n[1])[1] < (1 << 63)) and not self.nomin(n[1]))      # 案 D: 1 語の最小値の符号を反すと溢れて `!_`(字面と、最小値に着かない項は溢れない)
+        if k == "neg": return self.maybe(n[1]) or box_(n[1]) or (W1MIN[0] and not (self.strip(n[1])[:1] == ("lit",) and type(self.strip(n[1])[1]) is int and self.strip(n[1])[1] < (1 << 63)) and not self.nomin(n[1]) and not self.raw_read(n[1]))      # 案 D: 1 語の最小値の符号を反すと溢れて `!_`(字面と、最小値に着かない項は溢れない。読んだ語は前のとおり)
         if k == "ordc": return True                     # 文字の `!_`(U+0000)は `!_`
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
@@ -11732,6 +11739,15 @@ class Program:
         for f in self.vfret:
             if f not in cur: self.vfret[f] = (0, 0)
 
+    def raw_read(self, n):
+        """n は 1 語の Int の最小値を持ちえない形か: 読んだ語(型の決まらない語)・Int でない値(Float など)"""
+        y_ = self.strip(n)
+        if y_[:1] == ("lit",) and type(y_[1]) is not int: return True
+        try:
+            if self.kind(n, {}) not in ("I",): return True
+        except (AsmError, RecursionError, AttributeError, KeyError): pass
+        try: return self._dom(n, self.cur_fn) == "R" or self.dom(n, self.cur_fn) != "I"
+        except (AsmError, RecursionError, AttributeError): return True
     def vr_none(self, n):
         """vrange が「答えが無い」(None)と言うか"""
         try: return self.vrange(n) is None
