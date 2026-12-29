@@ -11593,7 +11593,8 @@ class Program:
             if not r: return None
             return (0 if r[0] <= 0 <= r[1] else min(abs(r[0]), abs(r[1])), max(abs(r[0]), abs(r[1])))
         if k == "id":
-            if n[1] in self.rng: return self.rng[n[1]]
+            r_ = self.rng.get(n[1])
+            if isinstance(r_, tuple) and len(r_) == 2 and all(type(x) is int for x in r_): return r_
             if n[1] in self.consts and type(self.consts[n[1]]) is int: return (self.consts[n[1]], self.consts[n[1]])
             return None
         if k == "bin" and n[1] in ("+", "-", "*"):
@@ -11637,11 +11638,12 @@ class Program:
             lo = 0 if a[0] <= 0 <= a[1] else min(abs(a[0]), abs(a[1]))
             return (lo, INT_MAX if a[0] == IMIN else max(abs(a[0]), abs(a[1])))      # |最小値| は溢れ(`!_`)
         if k == "id":
-            if n[1] in self.rng: return self.rng[n[1]]
+            r_ = self.rng.get(n[1])
+            if isinstance(r_, tuple) and len(r_) == 2 and all(type(x) is int for x in r_): return r_
             if n[1] in self.consts and type(self.consts[n[1]]) is int: return (self.consts[n[1]], self.consts[n[1]])
             return TOP
         if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 == len(self.fns[n[1][0][1]]):
-            f = n[1][0][1]; fr = self.__dict__.get("fret", {})
+            f = n[1][0][1]; fr = self.__dict__.get("vfret", {})
             return fr.get(f, TOP) if f in fr or not self.__dict__.get("fret_phase") else fr.get(f)
         if k == "bin" and n[1] in ("+", "-", "*"):
             a, b = self.vrange(n[2]), self.vrange(n[3])
@@ -11676,7 +11678,7 @@ class Program:
 
     def solve_fret(self):
         """--intmin: 関数ごとの答えの範囲(vrange)。下から始めて広げ、伸び続ける端は値域の端まで広げて止める"""
-        self.fret = {}
+        self.vfret = {}
         if not INTMIN[0]: return
         IMIN = -(1 << 63)
         fs = [nd for nd in self.nodes if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" and self.retk.get(nd[1]) == "I"]
@@ -11697,17 +11699,23 @@ class Program:
                     elif r is None: r = o
                     if r is not None: new[nd[1]] = r
                 if new == cur: break
-                cur = new; self.fret = dict(cur)
+                cur = new; self.vfret = dict(cur)
             else: cur = {nd[1]: (IMIN, INT_MAX) for nd in fs}
         finally: self.fret_phase = False
-        self.fret = {f: cur.get(f, (IMIN, INT_MAX)) for f in (nd[1] for nd in fs)}
+        self.vfret = {f: cur.get(f, (IMIN, INT_MAX)) for f in (nd[1] for nd in fs)}
         # 答えの無い関数(必ず `!_`)は最小値にも着かない: 範囲を空のままにせず (0, 0) と見なす
-        for f in self.fret:
-            if f not in cur: self.fret[f] = (0, 0)
+        for f in self.vfret:
+            if f not in cur: self.vfret[f] = (0, 0)
 
+    def vr_side(self, n):
+        """vrange の答えが最小値を含まず、少しでも絞れていればその範囲(solve_prange の実引数用)。ほかは None"""
+        try: r = self.vrange(n)
+        except (AsmError, RecursionError): return None
+        if not (isinstance(r, tuple) and len(r) == 2 and all(type(x) is int for x in r)) or r[0] <= -(1 << 63) or r == (-INT_MAX, INT_MAX): return None
+        return (max(r[0], -INT_MAX), r[1])
     def nomin(self, n):
         """--intmin: 式 n は Int の最小値に着かないと分かるか(vrange の下が最小値より上)"""
-        if not INTMIN[0] or not self.__dict__.get("fret"): return False
+        if not INTMIN[0] or not self.__dict__.get("vfret"): return False
         try: r = self.vrange(n)
         except (AsmError, RecursionError): return False
         return r is None or r[0] > -(1 << 63)
@@ -11799,7 +11807,7 @@ class Program:
                     f = n[1][0][1]; args = n[1][1:]; ps = self.fns[f]
                     if len(args) == len(ps):
                         old = self.rng; self.rng = dict(rng)
-                        try: rs = [self.range_of(a) for a in args]
+                        try: rs = [self.range_of(a) or (self.vr_side(a) if INTMIN[0] else None) for a in args]      # --intmin: 端が溢れても、値の範囲(vrange。溢れは `!_` で呼びも `!_`)の片側は残す
                         finally: self.rng = old
                         cur = acc.setdefault(f, [None] * len(ps) if f not in acc else acc[f])
                         if f not in acc or acc[f] is cur:
@@ -13466,6 +13474,11 @@ class Program:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
         self.solve_fret()
+        if INTMIN[0] and any(v[0] > -(1 << 63) for v in self.vfret.values()):      # 関数の答えの範囲が分かったら、それで仮引数の範囲をもう 1 度数え、答えの範囲も数え直す
+            rp_ = self.range_phase; self.range_phase = True
+            try: self.solve_prange()
+            finally: self.range_phase = rp_
+            self.solve_fret()
         self.iflagfns = set()          # --intmin: 返値を値の語と印の対で返す関数: `!_` になりうる Int を返す(最小値は印 1 の値。V5 段階 2)
         if INTMIN[0]:
             for n in self.nodes:
@@ -13473,7 +13486,7 @@ class Program:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
                     try:
-                        if self.dom(n[2][2], n[1]) == "I" and (self.maybe(n[2][2]) or self.ret_maybe.get(n[1], False)) and self.fret.get(n[1], (-(1 << 63),))[0] == -(1 << 63): self.iflagfns.add(n[1])      # 呼ぶ側が `!_` になりうると見る関数(ret_maybe)も。答えが最小値に着かない関数(solve_fret)は対で返さない
+                        if self.dom(n[2][2], n[1]) == "I" and (self.maybe(n[2][2]) or self.ret_maybe.get(n[1], False)) and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63): self.iflagfns.add(n[1])      # 呼ぶ側が `!_` になりうると見る関数(ret_maybe)も。答えが最小値に着かない関数(solve_fret)は対で返さない
                     except AsmError: pass
                     finally: self.cur_fn, self.rng = oc_, orng_
         self.cut_dyn = self.find_cut_dyn(); self.lazy_dyn = self.find_lazy_dyn() | self.cut_dyn
