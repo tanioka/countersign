@@ -26,8 +26,13 @@ def _fv(n):
     if n[0] == "neg" and len(n) == 2 and n[1][0] == "lit" and isinstance(n[1][1], float): return -n[1][1]
     return None
 
+def _shape():
+    """括りの形で Vector と読んでよいか。コンパイラ(sign_asm)から呼ばれた時は、源の Vector は節 "vec" に直してあり、4 つの Float の括りは、段がまとめた List(sign_interp.vec_nodes)"""
+    import sign_interp
+    return sign_interp.VEC_SHAPE[0]
+
 def _is_vec_lit(n):
-    return n[0] == "block" and len(n) == 2 and n[1][0] == "seq" and len(n[1][1]) == 4 and all(_fv(e) is not None for e in n[1][1])
+    return n[0] == "block" and len(n) == 2 and n[1][0] == "seq" and len(n[1][1]) == 4 and all(_fv(e) is not None for e in n[1][1]) and _shape()
 
 def _is_float_lit(n): return _fv(n) is not None
 
@@ -36,7 +41,7 @@ def _list_lit(n):
     n = n if n[0] == "block" else _strip(n)
     if n[0] == "block" and len(n) == 2 and n[1][0] == "seq":
         vs = [_fv(e) for e in n[1][1]]
-        if len(vs) >= 2 and len(vs) != 4 and all(v is not None for v in vs): return vs
+        if len(vs) >= 2 and all(v is not None for v in vs) and not _is_vec_lit(n): return vs
     return None
 
 def _strip(n):
