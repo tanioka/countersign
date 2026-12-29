@@ -238,7 +238,9 @@ class Emu:
                     except ZeroDivisionError: r = float("nan") if a == 0 or a != a else math.copysign(float("inf"), a) * math.copysign(1.0, b)
                 self.setreg(ops[0], _fb(r))
             elif mn == "fneg": self.setreg(ops[0], self.reg(ops[1]) ^ (1 << 63))
+            elif mn == "fabs": self.setreg(ops[0], self.reg(ops[1]) & ~(1 << 63))
             elif mn == "scvtf": self.setreg(ops[0], _fb(float(s64(self.reg(ops[1])))))
+            elif mn == "ucvtf": self.setreg(ops[0], _fb(float(self.reg(ops[1]) & M64)))
             elif mn == "fcmp":
                 a, b = _f(self.reg(ops[0])), _f(self.reg(ops[1]))
                 if a != a or b != b: self.n, self.z, self.c, self.v = 0, 0, 1, 1

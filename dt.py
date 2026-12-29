@@ -86,7 +86,7 @@ def asm(src, strict):
         if n_ == 0: return "!_"
         if not mw: return "FLIST?"
         ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
-        els_ = ["-0.0" if w_ == 0x7FF0000000000002 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_]
+        els_ = ["-0.0" if w_ == 0x7FF0000000000002 else "!_" if w_ == 1 << 63 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_]      # 素の -0.0 のビット列は `!_` の要素(-0.0 は別の印で持つ)
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
     if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
         import struct
