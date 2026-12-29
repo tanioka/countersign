@@ -129,6 +129,15 @@ AT = [      # (源, 答え, 出せるか)
 for src, want, can in AT:
     i, c = T.interp(src + "\n"), T.comp(src + "\n")
     ok("番地 " + src.replace("\n", "⏎"), T.norm(i) == T.norm(want) and (T.norm(c) == T.norm(want) if can else c.startswith("断り")), (want, i, c))
+# ---- R29・R116: `#` の右に残った恒等射(`_`・`i`)は `(unit _)` の `!_`。何も書かず、知らせない(前は恒等射で書き潰していた)
+_U = "i : _\nbox : 7\nvs : 1 2 3\nst : [a : 7]\n0x10000 # 5\n"
+for w_, look_, was_, ans_ in (("box # R", "box", "7", "!_"), ("(vs ' 1) # R", "vs", "[1, 2, 3]", "!_"), ("(vs ' [0 ~ 0]) # R", "vs", "[1, 2, 3]", "!_"), ("(st ' a) # R", "st", "[a: 7]", "!_"), ("0x10000 # R", "@0x10000", "5", "0x10000")):
+    for r_ in ("_", "i", "(_)", "[_]", "(3 < 2)"):
+        o_ = S.STRICT_GATES; S.STRICT_GATES = True; S.WARNINGS.clear()
+        try: v_ = [S.show(x) for x in S.run(_U + w_.replace("R", r_) + "\n" + look_ + "\n")][-2:]; n_ = [k[0] for k in S.WARNINGS]
+        except Exception as e: v_ = type(e).__name__; n_ = [str(e)[:80]]
+        finally: S.STRICT_GATES = o_
+        ok("恒等射を書かない " + w_.replace("R", r_), v_ == [ans_, was_] and not n_, (v_, n_))
 # ---- 速い道: 名前や要素に書く式を、値を番地と読んで走らせていた(`cnt : 0` の `cnt # x` が番地 0 への書き込みになった)。乱数で組を選ぶ
 import random, sign_pe
 sys.setrecursionlimit(200000)

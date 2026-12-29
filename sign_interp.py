@@ -4776,6 +4776,7 @@ def binop(op, l, rt):                                          # rt: 右辺の t
         if STRICT_GATES and isinstance(r, Closure) and not r.dead:       # R116: 書き込む値は評価する所。裸の関数は _ になり、`$inc` を案内する
             warn("leftover-lambda", "`#` の右(書き込む値)は評価する所なので、裸の関数は `!_` になって消えます。関数の番地を書き込むなら `$inc` と書きます(R116)")
             r = UNIT
+        if STRICT_GATES and r is ID: r = UNIT                          # R29・R116: 恒等射も `(unit _)` の `!_`(知らせ無し)。番地の先に恒等射を書かない
         if STRICT_GATES and isinstance(l, Closure) and not l.dead and l is not ID:      # R87: `#` の左に丸ごと残った関数は場所でなく `!_`(leftover-lambda)
             rt(); warn("leftover-lambda", LEFTOVER_MSG + "(`#` の左。関数は書く場所になりません。R87)", operand=True); return UNIT
         if STRICT_GATES and is_fn_target(l):                           # R62: 関数は場所でない。関数を指す番地を `#` の左に置いた行は level-mismatch で、何も書かない
@@ -6029,7 +6030,7 @@ def place_write(n, env):
     if isinstance(r_, Closure) and not r_.dead and r_ is not ID:
         if STRICT_GATES: warn("leftover-lambda", "`#` の右(書き込む値)は評価する所なので、裸の関数は `!_` になって消えます。関数の番地を書き込むなら `$inc` と書きます(R116)")
         return UNIT
-    if is_unit(r_): return UNIT                                         # `!_` は書かない(段4)
+    if is_unit(r_) or r_ is ID: return UNIT                             # `!_` は書かない(段4)。評価する所に残った恒等射 `_`・`i` も `(unit _)` の `!_` で、知らせない(R29・R116)
     if kind_of(cur_) != kind_of(r_): cross_kind_note(); return UNIT       # R62: `#` は場所の生まれた種類の中で値を替えるだけ。種類や形の違う値は、何も書かず `!_`
     new_ = _set_path(pl_.env.vars.get(pl_.name, UNIT), pl_.path, r_)
     if new_ is None: return UNIT                                        # 無い欄・範囲の外は書かず `!_`
