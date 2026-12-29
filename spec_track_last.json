@@ -7049,8 +7049,9 @@
 "line": 1198,
 "src": "f [1]",
 "kind": "R",
-"state": "skip",
-"why": "期待が値でも断りでも知らせでもない(説明文・括り付きの値など)",
+"state": "ok",
+"actual": "!_",
+"expected": "!_",
 "id": "coproduct_spec.md|R22|f9943833fa"
 },
 {

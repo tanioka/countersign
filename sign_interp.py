@@ -345,7 +345,7 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"branch-colon", "not-an-int", "space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-work", "name-duplicate", "name-cycle", "name-later", "int-overflow", "unsized-container",
+DEFAULT_NOTE_KINDS = {"branch-colon", "not-an-int", "space-indent", "zero-division", "loose-reading", "container-arith", "string-spread", "name-undefined", "field-undefined", "address-layer4", "resource-depth", "resource-shape", "resource-work", "name-duplicate", "name-cycle", "name-later", "int-overflow", "unsized-container",
                       "definition-end-blank-line",
                       "address-number-mix",       # 番地と数の混ぜ(R62)は答えが `!_` になり、書き込みも起きない。黙っていると気づけないので既定のモードでも知らせる(2026-12-18)
                       "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
@@ -2429,6 +2429,7 @@ def _pure_counted(plan, g, st):
 def run_pure(g):
     """g(整数か整数だけの List の実引数が全部そろった)を Python の関数で計算する。対象外・決まらないときは None(呼び側が普通の道で最初から)。
     書き込みは差分表に溜め、最後まで成功したときだけメモリへ反映する(決まらなければ全部捨てて、普通の道が最初から)。"""
+    if NEST_SHAPE: return None                    # R22: 形が深くなり続ける関数を呼ぶ行は打ち切る。速い道は呼びを中へ畳むので、普通の道で見る
     bs = PURE_BODYSTAT.get(id(g.body))
     if bs is not None and bs[0] is g.body and bs[1] >= 3 and not bs[2]: return None
     sig = ""; gw = False
@@ -2796,13 +2797,13 @@ STATIC_PEEK = [0]                             # 門が名前を覗いている�
 class FwdRef(BaseException):                  # V9・P2(alpha1 の D1): トップレベルは手続き。定義の行が走る前に、下に定義のある名前を引くと、走っている行まで抜けて行の `!_`
     def __init__(self, name): super().__init__(name); self.name = name
 class Cut(BaseException):                     # value_spec V10: 打ち切り(深さと計算の量)。値にせず、走っている行まで抜ける(途中の `|`・`&`・枝は素通り)
-    def __init__(self, reason, line): super().__init__(reason); self.reason = reason; self.line = line
+    def __init__(self, reason, line, what=None): super().__init__(reason); self.reason = reason; self.line = line; self.what = what
 CUT_SEEN = set()                               # V11: 同じ (理由, 入れなかった所の行, 走っている行) の知らせは1回
 def cut_note(c, row, is_def):
     k_ = (c.reason, c.line, row)
     if k_ in CUT_SEEN: return
     CUT_SEEN.add(k_)
-    what = f"入れ子の深さが上限({depth_limit()} 段)を超えた" if c.reason == "resource-depth" and STRICT_GATES else ("入れ子の深さが上限(Python のスタック)を超えた" if c.reason == "resource-depth" else f"走っている行の計算の量が上限({WORK_LIMIT[0]:,} 回)を超えた")
+    what = c.what if c.what else f"入れ子の深さが上限({depth_limit()} 段)を超えた" if c.reason == "resource-depth" and STRICT_GATES else ("入れ子の深さが上限(Python のスタック)を超えた" if c.reason == "resource-depth" else f"走っている行の計算の量が上限({WORK_LIMIT[0]:,} 回)を超えた")
     at = f"{c.line} 行目で" if c.line and c.line != row else ""
     tail = "定義の行なので覚えずに、引かれたらまた走ります" if is_def else "この行の答えは `!_` です"
     msg = f"{at}{what}ので、走っている行{f'({row} 行目)' if row else ''}を打ち切りました。{tail}(V10・V11。書いた `|` でも受けません)"
@@ -2922,6 +2923,7 @@ def run_fixed_(g):
     tried2 = False
     idle = Idle() if FUEL[0] is None else None
     while True:
+        if NEST_SHAPE and STRICT_GATES and not g.native and id(g.body) in NEST_SHAPE: raise Cut("resource-shape", CURLINE[0], NEST_SHAPE[id(g.body)][1] + " は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続ける")
         if STRICT_GATES: work_tick()
         if FUEL[0] is not None:
             FUEL[0] -= 1
@@ -6599,7 +6601,7 @@ def _ev(n, env):
     if k == "hole": return UNIT                          # 書いた _ は印(単位)
     if k == "seq": return ev_seq(n[1], env)
     if k == "def":
-        if STRICT_GATES and isinstance(n[2], tuple) and n[2] and n[2][0] == "lam": nest_shape_gate(n[1], n[2])
+        if STRICT_GATES and isinstance(n[2], tuple) and n[2] and n[2][0] == "lam": nest_shape_mark(n[1], n[2])
         _lo = LEFTOVERS[0]
         if STRICT_GATES: KEEP[0] = n[2]
         rhs_, out_ = outer_self(n[2], n[1]) if env.parent is None and isinstance(n[1], str) and n[2][0] != "lam" else (n[2], False)
@@ -7609,9 +7611,11 @@ def unit_like(x, env, pnames):                 # 既定値の綴りが `_` と�
         v = quiet_ev(x, env)
         return v is not None and v is not ID and is_unit(v) and not isinstance(v, Closure)
     return False
-def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数が、残りを受ける名前を積 `,` の要素に入れ直す形(`f : [x ~xs] ? f [xs , xs]`。空白の並びは同じ階に平らに繋がるので深くならない、list_model §2.2)は、実体の形が段ごとに深くなり続けるので G7(実体の守り)
+NEST_SHAPE = {}                                # 下の形で自分を呼ぶ関数の本体: id(本体) → (本体, 書いた実引数)
+def nest_shape(name, lam):                     # R22: 自分を呼ぶ実引数が、残りを受ける名前を積 `,` の要素に入れ直す形(`f : [x ~xs] ? f [xs , xs]`。空白の並びは同じ階に平らに繋がるので深くならない、list_model §2.2)は、実体の形が段ごとに深くなり続ける。断らず、呼んだ行を打ち切って `!_` と information にする(2026-12-01 の仕様。打ち切る段と知らせの名は仕様がまだ決めていないので【実装】)
     tails = {sp[2] for sp in lam[1] if sp[0] == "destr" and sp[2]}
-    if not tails: return
+    if not tails: return None
+    hit = []
     def walk(x):
         if isinstance(x, list):
             for y in x: walk(y)
@@ -7621,10 +7625,14 @@ def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数�
             for a in x[1][1:]:
                 inner = a[1] if isinstance(a, tuple) and a and a[0] == "block" else None
                 if isinstance(inner, tuple) and inner and inner[0] == "prod" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
-                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' , '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
+                    hit.append(f"`{name}` が自分を呼ぶ実引数 `[{' , '.join(node_src(e) for e in inner[1])}]`")
         for c in kids(x):
             if isinstance(c, (list, tuple)): walk(c)
     walk(lam[2])
+    return hit[0] if hit else None
+def nest_shape_mark(name, lam):
+    t_ = nest_shape(name, lam)
+    if t_: NEST_SHAPE[id(lam[2])] = (lam[2], t_)
 def unit_defaults_gate(n, env):                # R139(§5 Q84 は閉じた): 既定値が `!_` と分かる値(印 zero の物、R49)の行は、呼ばない定義でも G22
     pnames = set()
     for sp in n[1]:
@@ -8609,7 +8617,7 @@ def depth_gate(a):
     if not isinstance(a, (list, tuple)): return
     r = value_depth(a)
     if r > DEPTH_GATE[0]:
-        strict_gate(f"G7: 括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えました。形が1段ずつ深くなる再帰(`f : [x ~xs] ? f [xs xs]`)は、実体の鍵が深くなり続けて止まりません(実体の守り・深さの門。上限は 32 × 書いた括りの関数の数 + 1 に、書いた形の深さを掛けた数)")
+        raise Cut("resource-shape", CURLINE[0], f"括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えた(形が1段ずつ深くなる再帰)")      # R22: 断らず、走っている行を打ち切る
 
 def spread_import(v, node, env, own_):
     """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする"""
@@ -8654,7 +8662,7 @@ def run(src, env=None):
     if fresh: OVERRIDES = False                                  # 演算子の上書き([op] : …)は、その実行の中だけ(前の実行の上書きを持ち越さない。REPL は env を渡して続ける)
     env, results = env or Env(), []
     DEFERRED.clear() if fresh else None
-    (CUT_SEEN.clear(), DUP_SEEN.clear(), OVF_SEEN.clear(), NOTE_SEEN.clear()) if fresh else None
+    (NEST_SHAPE.clear(), CUT_SEEN.clear(), DUP_SEEN.clear(), OVF_SEEN.clear(), NOTE_SEEN.clear()) if fresh else None
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0

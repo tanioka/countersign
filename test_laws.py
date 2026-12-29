@@ -693,7 +693,7 @@ for src_, w_ in (("1 > 0 : 3\n", "define-not-name"), ("_ : 5\n", "define-not-nam
                  ("s :\n\t1 > 0 : 1\n", "define-not-name"), ("st : x ? [\n\tx > 0 : 1\n\ty : 2\n]\n", "define-not-name"),
                  ("f : x ? x > 0 : 1\n", "branch-one-line"), ("g :\n\t\tx ? x : 1\n\t? x\n", "branch-one-line"),
                  ("f : x y ?\n\tx > 0 : y > 0 : 1\n\t0\n", "branch-chain"), ("f : x y ?\n\tx > 0 : 1 | y > 0 : 2\n\t0\n", "branch-chain")): err(c, src_, w_, only="strict")
-gate(c, "f : [x ~xs] ? f [xs , xs]\nf [1]\n", "G7", only="strict")      # R22: `,` で書いた形も G7(仕様 2026-11-28 の見本)
+val(c, "f : [x ~xs] ? f [xs , xs]\n\nf [1]", "!_")      # R22: 断らず、行の `!_` と information(仕様 2026-12-01 の見本)。知らせは下の _shape_cut で見る
 val(c, "s :\n\ta : 1\n\tb : 2\ns'a", "1")                                                                                                  # 欄の `名前 : 値` は今までどおり構造体
 c = law("派生範囲", "stack_abi §1: `[a ~+ s ~ b]` は刻み付きレンジ、`[a ~+ s]` は開端レンジ(添字で取り出す)。`~-` `~*` `~/` `~^` も同じ作り。レンジの添字でスライス")
 for src, want in (("[0 ~+ 2 ~ 10]", "[0, 2, 4, 6, 8, 10]"), ("[10 ~- 3 ~ 0]", "[10, 7, 4, 1]"), ("[1 ~* 2 ~ 100]", "[1, 2, 4, 8, 16, 32, 64]"), ("[100 ~/ 2 ~ 5]", "[100, 50, 25, 12, 6]"),
@@ -1419,16 +1419,25 @@ def main(argv):
     print(f"\n{total - bad}/{total} 通った" + ("" if not bad else f"、{bad} 件 食い違い"))
     return 1 if bad else 0
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
-
-
-# R22: 残りを受ける名前を括りの要素に入れ直して自分を呼ぶ形は G7(実体の形が深くなり続ける)
-def _g7_nest():
+# R22: 残りを受ける名前を括りの要素に入れ直して自分を呼ぶ形は、断らずに、呼んだ行の `!_` と information(実体の形が深くなり続ける)
+def _shape_cut():
     import sign_interp as S
-    S.STRICT_GATES = True
-    try:
-        try: S.run("f : [x ~xs] ? f [xs xs]\nf [1]\n"); return False
-        except BaseException as e: return "G7" in str(e)
-    finally: S.STRICT_GATES = False
-print("ok  R22 実体の形が深くなる再帰は G7" if _g7_nest() else "NG  R22 G7 nest")
+    F = "f : [x ~xs] ? f [xs , xs]\n\n"; bad = []
+    for src, want, told in ((F + "f [1]\n\n2 + 2\n", ["!_", "4"], 1), (F + "(f [1]) | 9\n", ["!_"], 1), (F + "5 | (f [1])\n", ["5"], 0), (F + "2 + 2\n", ["4"], 0),
+                            (F + "v : f [1]\n\nv\n\n3\n", ["!_", "!_", "3"], 2),
+                            ("h : [x ~xs] ?\n\tx > 5 : 0\n\th [xs , xs]\n\n(h [9]) + 1\n", ["!_"], 1),
+                            ("f : [x ~xs] ? g [xs , xs]\n\ng : [x ~xs] ? f [xs , xs]\n\nf [1 2]\n\n2 + 2\n", ["!_", "4"], 1),       # 互いに呼ぶ形は、走らせている時の深さで見る
+                            ("f : [x ~xs] ? f [xs xs]\n\nf [1]\n\n2 + 2\n", None, 0)):                                            # 空白の並びは同じ階に繋がる(断らない)
+        S.STRICT_GATES = True; S.WARNINGS.clear()
+        try:
+            r = [S.show(x) for x in S.run(src)]
+            n = sum(w[0] == "resource-shape" for w in S.WARNINGS)
+            if want is not None and (r[-len(want):] != want or n != told): bad.append((src, r, n))
+        except BaseException as e: bad.append((src, type(e).__name__, str(e)[:80]))
+        finally: S.STRICT_GATES = False
+    return bad
+
+if __name__ == "__main__":
+    rc_ = main(sys.argv[1:])
+    b_ = _shape_cut(); print("ok  R22 実体の形が深くなる再帰は行の `!_` と知らせ" if not b_ else "NG  R22 shape cut %r" % b_)
+    sys.exit(rc_ or bool(b_))
