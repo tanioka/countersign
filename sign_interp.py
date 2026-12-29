@@ -90,10 +90,23 @@ def _float_lit(m):
     if m[0] == "neg" and len(m) == 2 and m[1][0] == "lit" and isinstance(m[1][1], float): return -m[1][1]
     return None
 
+def is_vec4(n):
+    """源に書いた Vector か: 4 つの Float の字面の括り `[1.0 2.0 3.0 4.0]`(layer 3 以上)"""
+    return n[0] == "block" and len(n) == 2 and isinstance(n[1], tuple) and n[1][0] == "seq" and len(n[1][1]) == 4 and (LAYER is None or LAYER >= 3) and all(_float_lit(m) is not None for m in n[1][1])
+def vec_nodes(x):
+    """源の木の、Vector の括りを、1 つの値の節 ("vec", a, b, c, d) に置いた木。コンパイラの段は、書き並べた実引数を括って 1 つの器にまとめる(`p 1.5 2.5 3.5 4.5` を `p (1.5 2.5 3.5 4.5)`)ので、
+    形だけでは、書いた Vector と、4 つの Float の List を見分けられない。変わらない節は同じ物を返す"""
+    if isinstance(x, list): r = [vec_nodes(y) for y in x]; return r if any(a is not b for a, b in zip(r, x)) else x
+    if not isinstance(x, tuple) or not x: return x
+    if x[0] == "block" and len(x) == 2 and isinstance(x[1], tuple) and is_vec4(x): return ("vec",) + tuple(_float_lit(m) for m in x[1][1])
+    r = tuple(vec_nodes(y) if isinstance(y, (tuple, list)) else y for y in x)
+    return r if any(a is not b for a, b in zip(r, x)) else x
+
 class Vec(tuple):
     def __new__(cls, it=()):
         t = tuple(it)
         return tuple.__new__(cls, tuple(f32(x) if isinstance(x, float) else x for x in t) if F32[0] else t)                       # Vector: 4 レーンの Float(SIMD)。リストではない
+VEC_SHAPE = [True]                             # 4 つの Float の字面の括りを Vector と読むか。コンパイラは、源の括りを先に ("vec", …) に直してから切る(vec_nodes)
 LAYER = None                                   # --layer N。未指定なら検査しない。Vector は layer >= 3                      # 後置 ~ で展開した列
 class Open(list): pass                        # 括っていない並置の途中経過(次の項で伸びる)。縮約が終われば閉じた器になる
 class Struct(dict): pass                      # 名前 → 値 の有限写像(宣言順は観測できない)
@@ -1642,6 +1655,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         else: return None
         nd["free"].append((nm, v, cd)); return cd
     if k == "block":
+        if VEC_SHAPE[0] and is_vec4(n): return None                 # 書いた Vector は普通の道で
         return None if isinstance(n[1], list) else _pure_expr(n[1], nd, nodes, index, depth, want)
     if k == "not" and not STRICT_GATES and n[1] == ("id", "__") and "__" not in nd["vars"] and peek(nd["env"], "__") is UNIT: return ("_ID", "k")      # `!__`(非単位の恒等射): 条件に使う印。型 k は呼び出しの条件(単位でないか)にだけ使える
     if k == "input":                             # @番地: 普通のメモリの値を読むだけ(装置・未書き込みは決めずに普通の道へ)
@@ -3080,7 +3094,9 @@ def ev_tail(n, env):
         r_ = tail_ops(n, env)                                     # V10(99d5d94): `&`・`|` の右、`,`・`;` の辺の呼び出しも返す所
         if r_ is not NOTAIL: return r_
     if k == "block" and n[1][0] != "id":
-        if STRICT_GATES and n[1][0] == "seq": NOREG[0] = True
+        if n[1][0] == "seq":
+            if len(n[1][1]) == 4 and VEC_SHAPE[0] and is_vec4(n): return ev(n, env)      # 書いた Vector は、返す所でも Vector(括りを外すと List になる)
+            if STRICT_GATES: NOREG[0] = True
         return ev_tail(n[1], env)
     if k == "seq":
         items = n[1]
@@ -6584,8 +6600,7 @@ def _ev(n, env):
         if STRICT_GATES and inner[0] == "def" and inner[2] == ("hole",):       # R113: 1行の `[s : _]` は `[]` と同じ(欄 s は席を取らない)
             erased_shadow(erased_node(("lit", []), [inner[1]]), env)
             return []
-        if (inner[0] == "seq" and len(inner[1]) == 4 and (LAYER is None or LAYER >= 3)
-                and all(_float_lit(m) is not None for m in inner[1])):
+        if inner[0] == "seq" and len(inner[1]) == 4 and VEC_SHAPE[0] and is_vec4(n):
             return Vec(_float_lit(m) for m in inner[1])     # 4 つの Float リテラル(負号つきも。type_system.md §2: Float の字面は `-0.5` も含む) → Vector
         if STRICT_GATES and inner[0] == "seq" and len(inner[1]) >= 2 and inner[1][-1] == MARK and all(m == MARK for m in inner[1][1:]) \
                 and (inner[1][0] == HOLE or (inner[1][0][0] in ("neg", "bnot", "not") and inner[1][0][1] == ("hole",))) \
@@ -6608,6 +6623,7 @@ def _ev(n, env):
         if type(v) in FLOWS: v = closed_flow(v)                                # 括りは撒く印を閉じる
         return v
     if k == "hole": return UNIT                          # 書いた _ は印(単位)
+    if k == "vec": return Vec(n[1:])                     # コンパイラが字面に直した Vector(vec_nodes)
     if k == "seq": return ev_seq(n[1], env)
     if k == "def":
         if STRICT_GATES and isinstance(n[2], tuple) and n[2] and n[2][0] == "lam": nest_shape_mark(n[1], n[2])

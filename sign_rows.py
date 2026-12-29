@@ -18,7 +18,7 @@ import sign_interp as S
 from sign_interp import kids
 
 HOLES = (("hole",), ("not", ("hole",)))
-ATOMS = {"lit", "id", "bin", "neg", "abs", "norm", "cmp", "input", "cases", "prod", "struct", "not", "addr", "lift1"}
+ATOMS = {"lit", "id", "bin", "neg", "abs", "norm", "cmp", "input", "cases", "prod", "struct", "not", "addr", "lift1", "vec"}
 LIMIT = 6                                                      # 1 つの並びで、`!_` かどうかを分ける項の数の上限
 FORKS = 256                                                    # `,` の辺が消えうる積を、場合に分ける数の上限(1 つのプログラムで)
 SIZE = 4000                                                    # 1 つの並びを分けた枝の、節の数の合計の上限(長い並びを 64 通りに分けると、機械語が何十万行にもなる)
@@ -210,6 +210,13 @@ class Info:
         def chars(y): return any(chars(z) for z in y if isinstance(z, (tuple, list))) or isinstance(y, tuple) and y[:1] == ("lit",) and isinstance(y[1], S.Char)
         def strs(y): return any(strs(z) for z in y if isinstance(z, (tuple, list))) or isinstance(y, tuple) and y[:1] == ("lit",) and isinstance(y[1], str) and not isinstance(y[1], S.Char)
         self.chars = chars(list(nodes))                         # 文字の字面がどこかにあるか
+        def vecs(y): return any(vecs(z) for z in y if isinstance(z, (tuple, list))) or isinstance(y, tuple) and (y[:1] == ("vec",) or y[:1] == ("id",) and len(y) == 2 and y[1] in self.vecs)
+        self.vecs = set()                                       # Vector の字面を(名前・関数を通しても)使う定義の名前
+        while True:
+            more = {d[1] for nd in nodes for d in [nd[1] if nd[0] == "export" else nd] if d[0] == "def" and isinstance(d[1], str) and d[1] not in self.vecs and vecs(d[2])}
+            if not more: break
+            self.vecs |= more
+        self.has_vec = vecs
         for self.flat in (False,) if strs(list(nodes)) else (True, False):      # flat: 器の要素はどれも数(器の入った器を作る式が、どこにも無い。文字列があれば、解くまでもない)
             self.answers()
             if self.flat and not self.nests(list(nodes), {}): break
@@ -446,6 +453,7 @@ class Info:
         x = unb(x); k = x[0]
         if k == "block" and x[1][:2] == ("post", "~"): return self.kind(x[1][2], loc)      # 閉じた流れ `(x~)`
         if k == "lit": return "l" if isinstance(x[1], (list, str)) and not isinstance(x[1], S.Char) else "s"
+        if k == "vec": return "s"                                # Vector は、器でなく 1 つの値
         if k == "id":
             if x[1] in loc: return loc[x[1]][0]
             if x[1] in self.fns: return "f"
@@ -810,7 +818,7 @@ class Info:
         if within(x): return False
         x = unb(x); k = x[0]
         if k == "block" and x[1][:2] == ("post", "~"): return self.mayfn(x[1][2], loc, sure)
-        if k in ("lit", "neg", "abs", "norm", "cmp", "struct", "addr", "lift1"): return False      # `$f` は番地の値
+        if k in ("lit", "neg", "abs", "norm", "cmp", "struct", "addr", "lift1", "vec"): return False      # `$f` は番地の値
         if k == "not": return x in HOLES
         if k == "lift" and len(x) == 2: return self.mayfn(x[1], loc, sure)      # 1 段上げた器は値
         if k == "id":
@@ -901,6 +909,7 @@ class Info:
         if self.sure and repr(x) in self.sure: return 0
         if k == "block" and x[1][:2] == ("post", "~"): return self.level(x[1][2], loc)
         if k == "lit": return 2 if isinstance(x[1], (str, list)) and len(x[1]) == 0 else 0
+        if k == "vec": return 0
         if k == "id":
             if x[1] in loc: return loc[x[1]][1]
             if x[1] in self.fns: return 0
@@ -2862,6 +2871,7 @@ def sections(nodes, chain=False):
         u = unb(a); h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) >= 2 else ("",); as_ = u[1][1:] if h[0] == "sec" else []
         if is_map(h) and as_ and unb(as_[0])[0] != "post":
             call = h[1] == "mapf"
+            if any(info.has_vec(y) for y in as_): raise Refuse("Vector に当てた写像の長さ `||[* 2.0,] v||` は、まだ出せません")      # 1 つの値だが、`||v||` は 4
             if (h[2] in SECOPS[5:] or len(as_) == 1 and (call or h[2] in SECOPS[:5])) and all(info.kind(y, loc) == "s" and r.dup(y) for y in as_) and (call or info.kind(h[3], loc) == "s") and r.dup(h[3]):
                 n = None                                 # 計算の写像と `[f,]` は、受けた実引数の数(`[/ 0,] x` の写した `!_` も要素)
                 for y in as_: z = ("norm", ("block", two_term(h, y) if h[2] in SECOPS[5:] else y)); n = z if n is None else ("bin", "+", n, z)

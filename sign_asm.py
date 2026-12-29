@@ -6572,7 +6572,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
             sign_interp.BLANK_CUR[0] = full
-            try: sub = flat_parens(sign_interp.parse_source(open(full, encoding="utf-8").read()))
+            try: sub = flat_parens(sign_interp.vec_nodes(sign_interp.parse_source(open(full, encoding="utf-8").read())))
             finally: sign_interp.BLANK_CUR[0] = None
             if FIELD_MAP[0]: sub = rename_names(sub)
             if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
@@ -7568,6 +7568,7 @@ class Program:
         while n[0] == "block" and len(n) == 2: n = n[1]
         if n[0] not in ("seq", "prod") or not isinstance(n[1], list) or (len(n[1]) < 2 and not (n[0] == "prod" and len(n[1]) == 1)): return None
         if n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns: return None
+        if n[0] == "seq" and self.flist_values(n) is not None: return None      # 空白の並びは、器を並べても平ら
         rows, nrow = [], 0
         irow_ = [False]
         for it in n[1]:
@@ -7582,6 +7583,7 @@ class Program:
             if u[0] == "lift1" and n[0] == "prod" and u[1][:1] in (("lit",), ("neg",)):       # 長さ 1 の Int の行(前もって解いた字面の積だけが作る)
                 w_ = u[1][1][1] if u[1][0] == "neg" else u[1][1]
                 if type(w_) is int: rows.append([-w_ if u[1][0] == "neg" else w_]); nrow += 1; irow_[0] = True; continue
+                if type(w_) is float: rows.append([fb(-w_ if u[1][0] == "neg" else w_)]); nrow += 1; continue
             if u[0] == "id" and u[1] in self.lists and u[1] in self.__dict__.get("flists", ()): rows.append(list(self.lists[u[1]][1])); nrow += 1; continue
             fv = self.flist_values(u) if u[0] in ("seq", "prod") else None
             if fv is not None: rows.append(list(fv)); nrow += 1; continue
@@ -8811,12 +8813,21 @@ class Program:
         return "D" in ks_
 
     def flist_values(self, n):
-        """n が数の字面の並びで Float を含むなら、Float へ上げた要素(type_system.md §3.2 の要素型の join)の binary64 のビット列の並び。でなければ None"""
+        """n が数の字面の並びで Float を含むなら、Float へ上げた要素(type_system.md §3.2 の要素型の join)の binary64 のビット列の並び。でなければ None。
+        空白の並びの項に立つ平らな器 `(1.5 2.5) 3.5`・`v 3.5` は、同じ階に積む(V2。`,` の並びなら行の入れ子で、_fnested が読む)"""
+        import struct
+        def fb(v): return struct.unpack("<q", struct.pack("<d", float(v)))[0]
         while n[0] == "block": n = n[1]
         if n[0] not in ("seq", "prod") or not isinstance(n[1], list) or len(n[1]) < 2: return None
-        vals, hf = [], False
+        vals, hf = [], False; ls, fl = self.__dict__.get("lists", {}), self.__dict__.get("flists", ())      # 定義を集め終える前にも呼ばれる
         for it in n[1]:
             while it[0] == "block" and len(it) == 2: it = it[1]
+            if n[0] == "seq":
+                if it[0] == "id" and it[1] in ls: hf = hf or it[1] in fl; vals += [w_ if it[1] in fl else fb(w_) for w_ in ls[it[1]][1]]; continue
+                if it[0] in ("seq", "prod"):
+                    fv = self.flist_values(it); iv = None if fv is not None else self.list_values(it)
+                    if fv is None and iv is None: return None
+                    hf = hf or fv is not None; vals += fv if fv is not None else [fb(w_) for w_ in iv]; continue
             neg = False
             if it[0] == "neg": neg = True; it = it[1]
             while it[0] == "block" and len(it) == 2: it = it[1]
@@ -8824,10 +8835,8 @@ class Program:
             elif it[0] == "id" and type(self.consts.get(it[1])) in (int,): v = self.consts[it[1]]
             else: return None
             if type(v) is float: hf = True
-            vals.append(-v if neg else v)
-        if not hf: return None
-        import struct
-        return [struct.unpack("<q", struct.pack("<d", float(v)))[0] for v in vals]
+            vals.append(fb(-v if neg else v))
+        return vals if hf else None
 
     def never_unit_list(self, y, depth=0):
         """リストの式 y が `!_`(長さ 0 の器)にならないと字面から言えるか: 字面の器、または本体のどの返し方も、要素を並べた形
@@ -10635,7 +10644,9 @@ class Program:
         if k == "ordc": return "I"                     # 文字の符号位置を Int として読む(`n + c`。文字の `!_` は `!_`)
         if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.kind(n[3], env) == "C" and self.kind(n[2], env) == "I":
             return "I"                                 # Int ⊕ Char は Int(処理系: 数として読む `arith(op, n, ord(c))`、type_system.md §3.6 の文字の域)
-        if k in ("lift1", "liftk"): return "L"         # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)
+        if k in ("lift1", "liftk"):                    # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)。Float の字面なら Float のリスト
+            u_ = self.strip(n[1]); u_ = self.strip(u_[1]) if u_[0] == "neg" else u_
+            return "G" if FLOAT_ON[0] and u_[0] == "lit" and type(u_[1]) is float else "L"
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
@@ -10694,6 +10705,7 @@ class Program:
                 it_ = sl_[1]                                          # Float の入れ子の積の行: スカラーは Float へ上げた長さ 1 の行、Int のリストの行は Int のリスト
                 if not -len(it_) <= kk_ < len(it_): return "G"
                 e_ = self.strip(it_[kk_])
+                if e_[0] == "lift1" and self._has_float_lit(e_[1]): return "G"      # 長さ 1 の Float の行
                 if e_[0] in ("lit", "neg"): return "G"
                 if self.flist_values(e_) is not None or (e_[0] == "id" and e_[1] in self.__dict__.get("flists", ())): return "G"
                 return "L"
@@ -14334,7 +14346,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
     done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
     nodes0_ = nodes; SPREAD_REST[0] = os.environ.get("SIGN_SPREAD_REST") == "1"; REST_USED[0] = False      # まだ既定では切る(伸びる器の上界が出せるまで、通る形が無い)
     nodes = short_split_fold(nodes) or nodes            # 丈が 0 の器の分けは元の器(type_system.md §3.2)。種類(入れ子か)を決める前に畳む
-    nodes = pure_stack_fold(nodes) or nodes             # 分け・繰り返しを含む字面だけの並びは、処理系で解いた値の字面に置く
+    nodes = vec_refuse(pure_stack_fold(nodes) or nodes)      # 分け・繰り返しを含む字面だけの並びは、処理系で解いた値の字面に置く。残った Vector は出せない
     while True:
         try:
             p = Program(nodes); text = p.generate(target, source); break
@@ -14456,6 +14468,11 @@ def rest_cells(nodes, slots):
 def generate(nodes, target="bare", *a, **k):
     """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
     深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
+    import sign_interp
+    if sign_interp.VEC_SHAPE[0]:                                # main を通らず、読んだままの木を直に渡された時: ここで源の Vector を 1 つの値の節に直す
+        sign_interp.VEC_SHAPE[0] = False
+        try: return generate(vec_reads(sign_interp.vec_nodes(nodes)), target, *a, **k)
+        finally: sign_interp.VEC_SHAPE[0] = True
     text = _generate_core(nodes, target, *a, **k)
     if target == "bare" and "\tb.lo _sign_deep" in text and "\n_.main:\n" in text:
         # 素の的(エミュレータ・OS の無い所)の深さの上限(V10): 起動の sp から SIGN_BARE_STACK バイト(既定 8 MiB。linux の既定の RLIMIT_STACK と同じ)までを使う。知らせは出せないので、答えを `!_` にするだけ
@@ -14773,6 +14790,22 @@ def key_lower(nodes):
             if opt_: continue
             if sp_[0] == "name" or (sp_[0] == "destr" and k_ < len(ps_) - 1): SPREAD_POS.add((f_, k_))     # 器が来ると前から要素を取る口
     busy = set()
+    def box_ans(g, seen=()):
+        """数だけを渡した関数 g の答えが、器になりうるか(分からなければ True)"""
+        def bx(y):
+            y = unb(y)
+            if y[0] == "lit": return isinstance(y[1], str) and not isinstance(y[1], sign_interp.Char)
+            if y[0] in ("neg", "norm", "abs", "not", "bnot", "hole"): return False
+            if y[0] == "id": return y[1] in fparams or y[1] in ldefs and not scal(ldefs[y[1]])
+            if y[0] == "cmp": return any(bx(z) for z in y[1])
+            if y[0] == "cases": return any(bx(e) for _, e in y[1])
+            if y[0] == "bin" and len(y) == 4 and y[1] not in ("'", "@", "#", "~", ","): return bx(y[2]) or bx(y[3])
+            if y[0] == "seq" and y[1]:
+                h = unb(y[1][0])
+                if h[0] == "id" and h[1] in fparams: return h[1] not in seen and len(y[1]) - 1 > len(fparams[h[1]]) or any(bx(z) for z in y[1][1:]) or h[1] not in seen and box_ans(h[1], seen + (h[1],))
+                return not (h[0] == "sec" and h[1] == "fold") or any(bx(z) for z in y[1][1:])
+            return True
+        return g not in fbodies or bx(fbodies[g])
     def lit_unit(y):
         """字面(数・字面の器の定義の名前)だけでできた比べ・引き(`(3 < 2)`・`xs ' [5 ~ 6]`)で、値が `!_` の物"""
         y = unb(y)
@@ -15069,6 +15102,8 @@ def key_lower(nodes):
                     if type(lv_) is int: lv_ = [lv_]               # 中身が1つの流れ(`5~`・`[5]~`・数の名前 `n~`): 畳み込みはその値
                     if rem_ == 2 and isinstance(lv_, list) and len(lv_) >= 1 and all(type(e) is int for e in lv_) and all(type(litv(y, bound)) is int for y in its[1:j_]):
                         R51_SEEN[0] = True
+                        if len(lv_) >= 3 and box_ans(f_, (f_,)):      # 途中の答えの器は、書いた呼び `f (f a b) c` では前から要素を口に配るので、撒きの畳み込み(器のまま 1 つの口へ)と同じでない
+                            raise AsmError("撒いた並び `xs~` を 2 つの口の関数 %s で畳む形で、途中の答えが器になりうる物は、まだ出せません(字面だけの式は、前もって解いて出します)" % f_)
                         c_ = ("lit", lv_[0]) if lv_[0] >= 0 else ("neg", ("lit", -lv_[0]))
                         for e in lv_[1:]: c_ = ("block", ("seq", [its[0]] + its[1:j_] + [c_, ("lit", e) if e >= 0 else ("block", ("neg", ("lit", -e)))]))
                         if j_ == len(its) - 1: x = c_[1] if c_[0] == "block" else c_
@@ -16570,6 +16605,7 @@ UNIT_NODE_S = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
 STRUCT_ROOT = [None]
 VALUE_RHS = {}         # ファイルのいちばん外の値の定義の右辺(R143 の「それを右辺に持つ名前」を見る)
 R143_SEEN = set()
+PLACED = [False]                           # 源に書いた `[us]` を括りの仮引数へ渡す呼びが無いと確かめた後か(place_refuse)。この後の `(us)` は、段が `us~` を直した物
 R51_SEEN = [False]; R51_G19 = [False]      # 既定のモード: 畳み込みの撒きと、G19 になる撒きが両方ある源(処理系は G19 で前からの読みに切り替わる)は出せない
 SPREAD_FOLD = {}       # 印の番号 → "fold"(残りの口が2つの `f … xs~`。左からの畳み込み)か "g19"(3つ以上。断る)。alpha1 R51(--strict の値の読み)
 SPREAD_SITES = {}      # 印の番号 → (関数, 口の番号): 実行時の器を前から要素を取る口へ渡す呼び(最後の実引数)の場所
@@ -19026,6 +19062,7 @@ def pure_stack_fold(nodes, order=False):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
             if a[0] == "seq" and "cell" in a[2:]: return False                  # 長さ 1 の器の印 `[6 __]`(前に畳んだ答え)は、処理系に読ませると数になる
+            if vec_lit(a): return True
             if a[0] == "lit": return type(a[1]) is int or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[:2] == ("id", "__") and len(a) == 2: return "__" not in sh and "__" not in loc      # 字面の `!_`
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
@@ -19058,6 +19095,7 @@ def pure_stack_fold(nodes, order=False):
         return False
     def has_float(a):
         if isinstance(a, tuple) and a:
+            if vec_lit(a): return True
             if a[0] == "lit": return type(a[1]) is float or isinstance(a[1], str)      # Float・文字・文字列(数と文字を積むと文字列、value_spec)
             if a[0] == "id" and a[1] in vdefs: return has_float(vdefs[a[1]][0][2])
             if a[0] == "id" and a[1] in pfns: return has_float(pfns[a[1]][0][2][2])
@@ -19142,6 +19180,7 @@ def pure_stack_fold(nodes, order=False):
             if a[0] == "abs" and len(a) == 2 and (abs_nonnum_(a[1]) or has_float(a[1])): return True      # 器・文字・文字列の絶対値(数でないので `!_`)
             if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3]) or charv_(a[2]) and charv_(a[3]) or a[1] in ("*", "/", "%") and (charv_(a[2]) or charv_(a[3]))): return True
             if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "'") and (listv_(a[2]) and (a[1] != "'" or unb(a[2])[:1] == ("bin",)) or a[1] != "'" and listv_(a[3])): return True      # 名前の字面の器の算術(`la * 2`・`la * la`・`(lb * la) ' 0`。処理系で解く)      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
+            if vec_lit(a) or a[0] == "id" and a[1] in vdefs and vec_lit(unb(vdefs[a[1]][0][2])): return True      # Vector は 1 つの値。機械語の器とは読みが違うので、処理系で解く
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True
             if a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2 and any(pcall_u_(z) for z in a[1]): return True
@@ -19181,12 +19220,21 @@ def pure_stack_fold(nodes, order=False):
         if not (isinstance(l_, tuple) and l_[:1] == ("lam",) and len(l_) == 3 and all(isinstance(q, tuple) and q[:1] == ("name",) and (len(q) < 3 or q[2] is None) for q in l_[1])): return None
         if not pure(l_[2], set(), frozenset(q[1] for q in l_[1])): return None
     def whole3_(z): return isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2 and z[1][:1] == ("block",) and len(z[1]) == 2 and z[1][1][:1] == ("block",) and unb(z)[:1] in (("id",), ("seq",), ("prod",))
-    def marked_(x): return any(marked_(z) for z in x) if isinstance(x, list) else isinstance(x, tuple) and (whole3_(x) or any(marked_(z) for z in x if isinstance(z, (tuple, list))))
+    def flat_name_(f, i, z):
+        """括りの口 `[~v]` へ渡す、段が撒きを外した名前 `(us)`(sign_rows.smooth)。処理系は、書いた `f [us]` を形を保って渡す物(R24)と読むので、`us~` に戻して読ませる"""
+        ps_ = pfns[f][0][2][1]
+        return PLACED[0] and z[:1] == ("block",) and len(z) == 2 and z[1][:1] == ("id",) and z[1][1] in vdefs and i < len(ps_) and ps_[i][0] == "destr" and not ps_[i][1] and bool(ps_[i][2])
+    def marked_(x):
+        if isinstance(x, list): return any(marked_(z) for z in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in pfns and any(flat_name_(unb(x[1][0])[1], i, z) for i, z in enumerate(x[1][1:])): return True
+        return whole3_(x) or any(marked_(z) for z in x if isinstance(z, (tuple, list)))
     def raw_(x):
         """呼びの実引数の「丸ごと渡す」印(三重の括り。前の段が `f (~vs)` に付ける)を、書いた `~vs` に戻した木。処理系は、括りを重ねても 1 段上げた器とは読まない"""
         if isinstance(x, list): return [raw_(z) for z in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in pfns: x = ("seq", [x[1][0]] + [("block", ("lift", unb(z))) if whole3_(z) else z for z in x[1][1:]]) + tuple(x[2:])
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in pfns:
+            x = ("seq", [x[1][0]] + [("block", ("lift", unb(z))) if whole3_(z) else ("post", "~", z[1]) if flat_name_(unb(x[1][0])[1], i, z) else z for i, z in enumerate(x[1][1:])]) + tuple(x[2:])
         return tuple(raw_(z) if isinstance(z, (tuple, list)) else z for z in x)
     if not marked_(nodes): raw_ = lambda x: x
     env_ = sign_interp.Env()
@@ -19222,6 +19270,7 @@ def pure_stack_fold(nodes, order=False):
         return ("lit", z) if z >= 0 else ("neg", ("lit", -z))
     def flit_of(v):                                    # Float を含む値: 数・平らな数のリスト・数の行の入れ子(長さ 1 の Int の行は lift1)
         if num(v): return litv(v)
+        if isinstance(v, sign_interp.Vec): return ("vec",) + tuple(v)
         if isinstance(v, sign_interp._Unit):
             if "[=]" in ovs: return None
             return ("cmp", [("lit", 1), ("lit", 2)], ["="])      # `__`(偽の比べ `1 = 2` と同じ値)
@@ -19231,11 +19280,12 @@ def pure_stack_fold(nodes, order=False):
             return ("prod", [("lit", r) if type(r) is str else (("block", ("seq", [("lit", z) for z in r])) if len(r) >= 2 else ("block", ("lit", r[0]))) for r in v])      # 文字列と Int のリストの行の積
         if type(v) is str and len(v) == 1 and "[*]" not in ovs: return ("bin", "*", ("lit", sign_interp.Char(v)), ("lit", 1))      # 長さ 1 の文字列(`\b * 1`)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
         if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
-        if isinstance(v, list) and len(v) == 1 and type(v[0]) is int: return ("lift1", litv(v[0]))      # 長さ 1 の Int の器
+        if isinstance(v, list) and len(v) == 1 and num(v[0]): return ("lift1", litv(v[0]))      # 長さ 1 の Int・Float の器
         if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) >= 2 and all(type(z) is float for z in v[0]):
             return ("prod", [("block", ("seq", [litv(z) for z in v[0]]))])      # 群 1 つの Float の入れ子(器を 1 段上げた物、list_model.md §3.2)
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(num(z) for z in r) for r in v):
-            return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
+            one_ = all(len(r) == 1 for r in v)              # どの行も 1 つなら、数で書くと平らな `[3.5, 9.5]` になる
+            return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float and not one_ else ("lift1", litv(r[0]))) for r in v])
         return None
     def lit_of(v):
         if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) >= 2 and all(type(z) is int and z >= 0 for z in v[0]):
@@ -21750,6 +21800,66 @@ def check_g16(nodes):
             if isinstance(y, (tuple, list)): walk(y)
     walk(nodes)
 
+def vec_lit(x):
+    """源に書いた Vector `[1.0 2.0 3.0 4.0]` の節 ("vec", 1.0, 2.0, 3.0, 4.0) か(sign_interp.vec_nodes)"""
+    return isinstance(x, tuple) and len(x) == 5 and x[0] == "vec"
+
+def vec_reads(nodes):
+    """Vector(か、それに付けた名前)の長さとレーンの読み `||v||`・`v ' 2`・`v ' k` を、数・器の読みに直す。レーンの添字は 0 から 3 の整数だけで、負の数は後ろから数えずに `!_`。
+    使われなくなった Vector の定義は落とす。ほかの使い方(関数・並びへ渡す・算術)は字面のまま残し、前もって解く段が処理系で解く。解けなければ vec_refuse が断る"""
+    if not any_node(nodes, vec_lit): return nodes
+    def unb(x):
+        while isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2 and isinstance(x[1], tuple): x = x[1]
+        return x
+    cnt, binds = {}, set()
+    def bind(x):                                               # 仮引数・欄・局所の定義の名前。同じ名前の定義は、隠されうるので触らない
+        if isinstance(x, list): [bind(y) for y in x]
+        elif isinstance(x, tuple) and x:
+            if x[0] == "lam" and x[1]: binds.update(z for z in _flat(x[1]) if isinstance(z, str))
+            if x[0] == "struct" and isinstance(x[1], list): binds.update(q[0] for q in x[1] if isinstance(q, tuple) and q and isinstance(q[0], str))
+            if x[0] == "def" and isinstance(x[1], str): binds.add(x[1])
+            for y in x: bind(y) if isinstance(y, (tuple, list)) else None
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[1], str): cnt[d[1]] = cnt.get(d[1], 0) + 1; bind(d[2])
+        else: bind(d)
+    vs = {nd[1]: unb(nd[2])[1:] for nd in nodes if nd[0] == "def" and isinstance(nd[1], str) and cnt[nd[1]] == 1 and nd[1] not in binds and vec_lit(unb(nd[2]))}
+    def val(x): u = unb(x); return u[1:] if vec_lit(u) else vs.get(u[1]) if u[:1] == ("id",) and len(u) == 2 else None
+    def num(z): return ("lit", z) if z >= 0 and str(z)[:1] != "-" else ("neg", ("lit", -z))
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "norm" and len(x) == 2 and val(x[1]) is not None: return ("lit", 4)
+        if x[:2] == ("bin", "'") and len(x) == 4 and val(x[2]) is not None:
+            v, k = val(x[2]), unb(x[3])
+            if k[0] == "lit" and len(k) == 2 and type(k[1]) is int: return num(v[k[1]]) if k[1] < 4 else ("id", "__")
+            if k[0] == "neg" and unb(k[1])[0] == "lit" and type(unb(k[1])[1]) is int and unb(k[1])[1] > 0: return ("id", "__")
+            if x[3][0] == "id": return ("id", "__")                             # 裸の名前の鍵は、欄の名前。Vector に欄は無い
+            if k[0] == "id" and len(k) == 2 and k[1] in binds: return ("block", ("bin", "&", ("block", ("cmp", [k, ("lit", 0)], [">="])), ("block", ("bin", "'", ("block", ("seq", [num(z) for z in v])), ("block", k)))))      # 実行で決まる添字: 負なら `!_`
+        return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [nd if nd[0] == "def" and nd[1] in vs else walk(nd) for nd in nodes]
+    ids = {}
+    for nd in out:
+        for y in _walk_ids(nd[2] if nd[0] == "def" else nd): ids[y] = 1
+    return [nd for nd in out if not (nd[0] == "def" and nd[1] in vs and nd[1] not in ids)]
+
+def any_node(x, p):
+    """木のどこかに p の立つ節があるか"""
+    if isinstance(x, list): return any(any_node(y, p) for y in x)
+    return isinstance(x, tuple) and bool(x) and (p(x) or any(any_node(y, p) for y in x if isinstance(y, (tuple, list))))
+
+def vec_refuse(nodes):
+    """前もって解けずに残った Vector は出せない。どこからも使われない定義の中の物は、定義ごと落とす"""
+    nodes = vec_reads(nodes)                                    # 欄を字面に置いた後(`||s ' a||`)の長さ・レーンの読み
+    if not any_node(nodes, vec_lit): return nodes
+    defs = {nd[1]: nd for nd in nodes if nd[0] == "def" and isinstance(nd[1], str)}; seen, todo = set(), [nd for nd in nodes if nd[0] != "def"]
+    while todo:
+        for y in _walk_ids(todo.pop()):
+            if y in defs and y not in seen: seen.add(y); todo.append(defs[y][2])
+    left = [nd for nd in nodes if not (nd[0] == "def" and nd[1] in defs and nd[1] not in seen and any_node(nd[2], vec_lit))]
+    if any_node(left, vec_lit): raise AsmError("Vector(4 つの Float の字面の括り `[a b c d]`)を、関数や並びへ渡す形・実行で決まる値との算術は、まだ出せません。4 つの Float の器なら `a , b , c , d` と書きます")
+    return left
+
 def fold_float_consts(nodes):
     """Float の道: 最上位の式で、字面と、字面だけの値の定義の名前だけでできた物は、処理系で畳む(定数の畳み込み)。
     答えが Vector(4 つの Float の字面の並び。レーンごとの算術)なら ("vconst", 値の組) に、Float・Int なら字面にする。畳んで使われなくなった値の定義は出さない"""
@@ -21758,6 +21868,7 @@ def fold_float_consts(nodes):
     def lo(z, seen=()):
         while isinstance(z, tuple) and z and z[0] == "block" and len(z) == 2: z = z[1]
         if not isinstance(z, tuple) or not z: return False
+        if vec_lit(z): return True
         if z[0] == "lit": return type(z[1]) in (int, float)
         if z[0] == "neg": return lo(z[1], seen)
         if z[0] == "id": return z[1] in vdefs and z[1] not in seen and lo(vdefs[z[1]], seen + (z[1],))
@@ -21918,7 +22029,7 @@ def inline_struct_fields(nodes):
     cands = {}
     for n in nodes:
         if n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
-                and any(unb(v)[:1] == ("seq",) for _, v in n[2][1]):
+                and any(unb(v)[:1] in (("seq",), ("vec",)) for _, v in n[2][1]):
             cands[n[1]] = dict(n[2][1])
     if not cands: return nodes
     def ids_(x, acc):
@@ -23561,14 +23672,18 @@ LOOSE_WHY = [""]                                         # 既定のモードで
 MIX_OUT = [None]                                         # 番地と数の混ぜを知らせる先。出し直し(main を内側で呼び、その stderr を捨てる所)でも届くように、外側の stderr を覚える
 def main(argv):
     import sys
-    if MIX_OUT[0] is not None: return main_(argv)
-    MIX_OUT[0] = sys.stderr
-    try: return main_(argv)
-    finally: MIX_OUT[0] = None
+    import sign_interp
+    shape_ = sign_interp.VEC_SHAPE[0]                          # 源の Vector の括りを字面に直した後は、段が括った並びを Vector と読まない(vec_nodes)
+    try:
+        if MIX_OUT[0] is not None: return main_(argv)
+        MIX_OUT[0] = sys.stderr
+        try: return main_(argv)
+        finally: MIX_OUT[0] = None
+    finally: sign_interp.VEC_SHAPE[0] = shape_
 def main_(argv):
     import os, subprocess, sys, tempfile
     try:
-        import sign_interp as _si; _si.READ_HEAD.clear(); _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
+        import sign_interp as _si; _si.READ_HEAD.clear(); _si.VEC_SHAPE[0] = True; PLACED[0] = False; _si.LIT_ASM[0] = True       # 機械は 64 ビット: 値域の外の字面(十進・0r・0b)はモードに依らずコンパイルエラー(integer_overflow.md §1.1)
     except (ImportError, AttributeError): pass
     path = out = elf = None; WORK_LIMIT[0] = None; VIA_SIR[0] = False      # 前の呼びの --via-sir を持ち越さない(1 つの処理の中で、指定を変えて何度も呼ぶ所がある)
     import sign_peep; sign_peep.OFF[0] = False
@@ -23668,13 +23783,14 @@ def main_(argv):
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(sign_interp.parse_source(src)))))), os.path.abspath(path)), path)))), undef_))
-        nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
+        nd0_ = sign_interp.vec_nodes(sign_interp.parse_source(src)); sign_interp.VEC_SHAPE[0] = False
+        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)))), undef_))
+        raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
         rtkey_refuse(nodes_)
         nodes_ = nest_shape_cut(nodes_, target)
-        place_refuse(nodes_)                                  # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
+        place_refuse(nodes_); PLACED[0] = True                # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
         nodes_ = struct_rows(struct_cut(nodes_, True), True)      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
@@ -23891,7 +24007,7 @@ def main_(argv):
                 weak_note(buf_)
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
-        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が消えて 1 つ残りうる並びを、" in str(e) or "が構造体か分からない所はまだ出せません" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
+        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が消えて 1 つ残りうる並びを、" in str(e) or "が構造体か分からない所はまだ出せません" in str(e) or "Vector(4 つの Float の字面の括り" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); NEST_INLINE[0] = True
             try:
