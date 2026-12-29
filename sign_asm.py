@@ -1714,6 +1714,13 @@ class FnGen:
         if not W1MIN[0]: return False
         k_ = self.strip(n)[0] if isinstance(n, tuple) else None
         if k_ not in ("id", "lit", "bin", "neg", "abs", "cases", "seq", "cmp"): return False      # `!_` になるかの見分け(mu)が細かい形だけ。ほかの形の印のビット列は前のとおり `!_` と読む
+        def adr_(x):
+            if isinstance(x, tuple):
+                if x[:1] == ("lit",) and len(x) > 2 and x[2] == "Address": return True
+                return any(adr_(y) for y in x[1:] if isinstance(y, (tuple, list)))
+            if isinstance(x, list): return any(adr_(y) for y in x)
+            return False
+        if adr_(n): return False                       # 番地の算術(R62 の `!_` は mu が見ない)
         try:
             fr_ = None if self.name == "_.main" else self.name
             return self.prog.dom(n, self.name) == "I" and not self.mu(n) and self.prog._dom(n, fr_) != "R" and not self.prog.nomin(n)      # 値の範囲から最小値に着かないと分かる項は除く
