@@ -1646,7 +1646,8 @@ class FnGen:
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True
-        if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)      # --intmin: 印も預けた共通部分式
+        if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)
+        if INTMIN[0] and n[0] in ("bin", "seq", "cases", "neg", "abs") and self.prog.nomin(n): return False      # 値の範囲(vrange)から、最小値に着かないと分かる項      # --intmin: 印も預けた共通部分式
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
@@ -1666,6 +1667,14 @@ class FnGen:
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
+    def flagfree(self, n):
+        """n は、評価しても x16・x17 を書かない形か(字面・Int の名前・それらの和・差・積・商・余り・符号・絶対値。呼びを含まない)"""
+        while n[:1] == ("block",) and len(n) == 2: n = n[1]
+        if n[0] == "lit": return type(n[1]) is int
+        if n[0] == "id": return n[1] in self.slot and self.kinds.get(n[1]) == "I"
+        if n[0] in ("neg", "abs") and len(n) == 2: return self.flagfree(n[1])
+        if n[0] == "bin" and n[1] in ("+", "-", "*", "/", "%"): return self.flagfree(n[2]) and self.flagfree(n[3])
+        return False
     def minlit(self, n):
         """n は Int の最小値の字面か(`neg` の中の 2^63。印つきでない十進の字面)"""
         while n[:1] == ("block",) and len(n) == 2: n = n[1]
@@ -1832,7 +1841,7 @@ class FnGen:
             if self.mu(n[1]):
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "|__| は __")
             self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
-            if W1MIN[0]: self.w1_negovf()               # 案 D: |最小値| は溢れ(cneg の答えが最小値のまま)
+            if W1MIN[0] and not self.prog.nomin(n[1]): self.w1_negovf()               # 案 D: |最小値| は溢れ(cneg の答えが最小値のまま)。最小値に着かない項は要らない
             self.lines.append("%s:" % done)
             return
         if k == "abs" and not self.coll(n[1]):
@@ -1851,11 +1860,11 @@ class FnGen:
                 done = self.prog.label()
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "-__ は __")
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
-                if W1MIN[0]: self.w1_negovf()
+                if W1MIN[0] and not self.prog.nomin(n[1]): self.w1_negovf()
                 self.lines.append("%s:" % done)
             else:
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
-                if W1MIN[0]: self.w1_negovf()
+                if W1MIN[0] and not self.prog.nomin(n[1]): self.w1_negovf()
             return
         if k == "unwrap1":                              # 書いた並びで `!_` が消えて1つだけ残った答え(Program.collapsible): 長さ1なら要素の値、ほかは `!_`(器を算術に使う形)
             o_, self.ext_ok = self.ext_ok, True
@@ -2641,11 +2650,13 @@ class FnGen:
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
             self.ureq(l) or (im_ and self.ireq(l)); self.gen(l)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
-            if lf: t2 = self.tmp(); self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対の2語目)")
+            keep16_ = lf and not rf and self.flagfree(r)       # 右が印を触らない算術だけ: 左の印は x16 に置いたまま(預けない)
+            if keep16_: self.emit("mov x16, x17", "左の印(右は印を触らない)")
+            elif lf: t2 = self.tmp(); self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対の2語目)")
             self.ureq(r) or (im_ and self.ireq(r)); self.gen(r)
             self.emit("mov x10, x0")
             self.emit("ldr x9, [x29, #%d]" % self.off(t))
-            if lf: self.emit("ldr x16, [x29, #%d]" % self.off(t2), "左の印"); self.free()
+            if lf and not keep16_: self.emit("ldr x16, [x29, #%d]" % self.off(t2), "左の印"); self.free()
             self.free()
             self._opf = (lf, rf)
             self.bin_tail(op, l, r); return
@@ -11413,7 +11424,7 @@ class Program:
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
-        if k == "abs" and W1MIN[0]: return True         # 案 D: 1 語の最小値の絶対値は溢れて `!_`
+        if k == "abs" and W1MIN[0] and not self.nomin(n[1]): return True         # 案 D: 1 語の最小値の絶対値は溢れて `!_`(最小値に着かない項は溢れない)
         if k == "abs":                                  # 器(リスト・規則・文字列・入れ子)の絶対値は `!_`(gen の abs)
             try:
                 cf_ = self.cur_fn
@@ -11428,7 +11439,7 @@ class Program:
                 cf_ = self.cur_fn
                 return self.kind(y, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) in WIDE
             except (AsmError, KeyError, AttributeError): return False
-        if k == "neg": return self.maybe(n[1]) or box_(n[1]) or W1MIN[0]      # 案 D: 1 語の最小値の符号を反すと溢れて `!_`
+        if k == "neg": return self.maybe(n[1]) or box_(n[1]) or (W1MIN[0] and not (self.strip(n[1])[:1] == ("lit",) and type(self.strip(n[1])[1]) is int and self.strip(n[1])[1] < (1 << 63)) and not self.nomin(n[1]))      # 案 D: 1 語の最小値の符号を反すと溢れて `!_`(字面と、最小値に着かない項は溢れない)
         if k == "ordc": return True                     # 文字の `!_`(U+0000)は `!_`
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
@@ -11593,10 +11604,110 @@ class Program:
             return (lo, hi)
         if k == "bin" and n[1] in ("/", "%"):
             a, b = self.range_of(n[2]), self.range_of(n[3])
+            if INTMIN[0] and n[1] == "%" and not a and b and not b[0] <= 0 <= b[1]:      # --intmin: 余りは割る数だけで絞れる(|余り| < |割る数|)
+                m = max(abs(b[0]), abs(b[1])) - 1; return (-m, m)
             if not a or not b or b[0] <= 0 <= b[1]: return None
             if n[1] == "%": m = max(abs(b[0]), abs(b[1])) - 1; return (max(-m, a[0]) if a[0] < 0 else 0, min(m, a[1]) if a[1] > 0 else 0)      # 余りは割られる数の符号で、割られる数より大きくならない
             qs = [abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1) for x in a for y in b]; return (min(qs), max(qs))      # 0 へ丸める商は、割る数の符号が決まっていれば、端で最大・最小になる
         return None
+
+    def vrange(self, n):
+        """--intmin: Int の式 n の値(`!_` でない答え)が取りうる範囲 (下, 上)。下が IMIN なら最小値 -2^63 に着きうる。
+        溢れは `!_`(値でない)なので、和・差・積は値域で切る。答えが無い(必ず `!_`、または関数の答えがまだ決まらない)なら None。
+        分からなければ (IMIN, INT_MAX)。関数の呼びは fret(関数の答えの範囲。solve_fret)"""
+        IMIN, TOP = -(1 << 63), (-(1 << 63), INT_MAX)
+        def cl(lo, hi): return (max(lo, IMIN), min(hi, INT_MAX)) if lo <= INT_MAX and hi >= IMIN and lo <= hi else None
+        def un(a, b): return b if a is None else a if b is None else (min(a[0], b[0]), max(a[1], b[1]))
+        n0 = n
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]
+        k = n[0]
+        if k == "lit" and len(n) == 2 and type(n[1]) is int: return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None
+        if k == "neg":
+            y = self.strip(n[1])
+            if y[:1] == ("lit",) and type(y[1]) is int and y[1] == 1 << 63 and (len(y) < 3 or y[2] is None): return (IMIN, IMIN)
+            a = self.vrange(n[1])
+            if a is None or a[1] == IMIN: return None
+            return (-a[1], -max(a[0], -INT_MAX))      # -最小値 は溢れ(`!_`)
+        if k == "abs":
+            a = self.vrange(n[1])
+            if a is None: return None
+            lo = 0 if a[0] <= 0 <= a[1] else min(abs(a[0]), abs(a[1]))
+            return (lo, INT_MAX if a[0] == IMIN else max(abs(a[0]), abs(a[1])))      # |最小値| は溢れ(`!_`)
+        if k == "id":
+            if n[1] in self.rng: return self.rng[n[1]]
+            if n[1] in self.consts and type(self.consts[n[1]]) is int: return (self.consts[n[1]], self.consts[n[1]])
+            return TOP
+        if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 == len(self.fns[n[1][0][1]]):
+            f = n[1][0][1]; fr = self.__dict__.get("fret", {})
+            return fr.get(f, TOP) if f in fr or not self.__dict__.get("fret_phase") else fr.get(f)
+        if k == "bin" and n[1] in ("+", "-", "*"):
+            a, b = self.vrange(n[2]), self.vrange(n[3])
+            if a is None or b is None: return un(a, b)      # `!_` は単位元(片方が `!_` なら残った辺が答え)
+            if n[1] == "+": return cl(a[0] + b[0], a[1] + b[1])
+            if n[1] == "-": return cl(a[0] - b[1], a[1] - b[0])
+            ps = [x * y for x in a for y in b]; return cl(min(ps), max(ps))
+        if k == "bin" and n[1] in ("/", "%"):
+            a, b = self.vrange(n[2]), self.vrange(n[3])
+            if a is None or b is None: return un(a, b)
+            m = max(abs(a[0]), abs(a[1]))
+            if n[1] == "%":
+                bm = max(abs(b[0]), abs(b[1])) - 1
+                return (0 if a[0] >= 0 else max(a[0], -bm), 0 if a[1] <= 0 else min(a[1], bm))      # 余りは割られる数の符号で、|余り| < |割る数| ≤ 2^63(最小値にならない)
+            if b[0] > 1 or b[1] < -1: return (-min(m, INT_MAX), min(m, INT_MAX))      # |割る数| ≥ 2 なら |商| ≤ |割られる数| / 2
+            return (IMIN if a[0] == IMIN else -min(m, INT_MAX), min(m, INT_MAX))
+        if k == "cases":
+            rows = n[1]; acc = None
+            for i, (c, v) in enumerate(rows):
+                old = self.rng
+                try:
+                    self.rng = self.row_ranges(rows, i)
+                    acc = un(acc, self.vrange(v))
+                except AsmError: acc = TOP
+                finally: self.rng = old
+            return acc
+        if k == "cmp" and isinstance(n[1], list) and n[1]: return self.vrange(n[1][0])      # 比べの値は(成り立てば)左の項
+        if k == "bin" and n[1] in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="): return self.vrange(n[2])
+        if k == "bin" and n[1] == "&": return self.vrange(n[3])
+        if k == "bin" and n[1] == "|": return un(self.vrange(n[2]), self.vrange(n[3]))
+        return TOP
+
+    def solve_fret(self):
+        """--intmin: 関数ごとの答えの範囲(vrange)。下から始めて広げ、伸び続ける端は値域の端まで広げて止める"""
+        self.fret = {}
+        if not INTMIN[0]: return
+        IMIN = -(1 << 63)
+        fs = [nd for nd in self.nodes if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" and self.retk.get(nd[1]) == "I"]
+        cur = {}; self.fret_phase = True
+        try:
+            for rnd in range(24):
+                new = {}
+                for nd in fs:
+                    oc_, orng_ = self.cur_fn, self.rng
+                    self.cur_fn = nd[1]; self.rng = dict(getattr(self, "prange", {}).get(nd[1], {}))
+                    try: r = self.vrange(nd[2][2])
+                    except (AsmError, RecursionError): r = (IMIN, INT_MAX)
+                    finally: self.cur_fn, self.rng = oc_, orng_
+                    o = cur.get(nd[1])
+                    if r is not None and o is not None:
+                        r = (min(r[0], o[0]), max(r[1], o[1]))
+                        if rnd >= 3: r = (IMIN if r[0] < o[0] else r[0], INT_MAX if r[1] > o[1] else r[1])
+                    elif r is None: r = o
+                    if r is not None: new[nd[1]] = r
+                if new == cur: break
+                cur = new; self.fret = dict(cur)
+            else: cur = {nd[1]: (IMIN, INT_MAX) for nd in fs}
+        finally: self.fret_phase = False
+        self.fret = {f: cur.get(f, (IMIN, INT_MAX)) for f in (nd[1] for nd in fs)}
+        # 答えの無い関数(必ず `!_`)は最小値にも着かない: 範囲を空のままにせず (0, 0) と見なす
+        for f in self.fret:
+            if f not in cur: self.fret[f] = (0, 0)
+
+    def nomin(self, n):
+        """--intmin: 式 n は Int の最小値に着かないと分かるか(vrange の下が最小値より上)"""
+        if not INTMIN[0] or not self.__dict__.get("fret"): return False
+        try: r = self.vrange(n)
+        except (AsmError, RecursionError): return False
+        return r is None or r[0] > -(1 << 63)
 
     range_phase = True         # solve_prange の間: 関数の答えが `!_` になりうるか(ret_maybe)が、まだ決まっていない
     def has_call(self, x):
@@ -11662,7 +11773,7 @@ class Program:
         """--strict: 関数ごとに、Int の仮引数の値の範囲を、全部の呼び出しの実引数の範囲から決める(伸び続ける端は値域の端まで広げて止める)。
         関数の名前が呼び出しの頭のほか(`$f`・実引数・器の要素)に出れば、その関数の仮引数は分からないとする"""
         self.prange = {}
-        if not STRICT[0]: return
+        if not (STRICT[0] or INTMIN[0]): return              # --intmin: 仮引数の範囲から、最小値に着かない関数・項を見分ける(vrange)
         escaped = set()
         def calls(rnow):
             acc = {}
@@ -11707,6 +11818,22 @@ class Program:
                 else: visit(nd, {})
             return acc
         aff = self.affine_params(escaped_hint=None)
+        thrf_ = {}                                         # --intmin の閾値: 関数ごとに、その本体の比べに出る字面と、その ±1・±2(と 0)
+        def thr_walk(x, acc):
+            if isinstance(x, tuple):
+                if x[:1] == ("cmp",) and isinstance(x[1], list):
+                    for o_ in x[1]:
+                        o_ = self.strip(o_)
+                        if o_[:1] == ("lit",) and type(o_[1]) is int and abs(o_[1]) < (1 << 40): acc.update(o_[1] + d_ for d_ in (-2, -1, 0, 1, 2))
+                for y in x: thr_walk(y, acc) if isinstance(y, (tuple, list)) else None
+            elif isinstance(x, list):
+                for y in x: thr_walk(y, acc) if isinstance(y, (tuple, list)) else None
+        if INTMIN[0]:
+            for nd in self.nodes:
+                if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" and nd[1] in self.live: a_ = thrf_.setdefault(nd[1], {0}); thr_walk(nd[2][2], a_)
+                elif nd[0] != "def": thr_walk(nd, thrf_.setdefault("", {0}))
+        thrall_ = set().union(*thrf_.values()) if thrf_ else {0}      # 使われる関数と根の行の比べの字面
+        wid_ = {}
         cur = {}
         called = set()                                        # 源のどこかから呼ばれる関数
         def heads(x):
@@ -11733,7 +11860,14 @@ class Program:
                         r = (min(r[0], o[0]), max(r[1], o[1]))       # 範囲は増える一方(止まるため)
                         if rnd >= 2 and not more:
                             cap_ = aff.get((f, j), INT_MAX)                                  # 足し引きの段だけで変わる仮引数は、その段の回数の上限で止まる(affine_params)
-                            r = (-cap_ if r[0] < o[0] else r[0], cap_ if r[1] > o[1] else r[1])      # 伸び続ける端は値域の端まで広げる
+                            if INTMIN[0]:              # --intmin: 伸びる端は、まずプログラムの比べの字面(閾値)で止めてみる(`n < 2` の再帰の n は 0 で止まる)
+                                wl_, wh_ = wid_.get((f, j, 0), 0), wid_.get((f, j, 1), 0); thr_ = thrall_      # 閾値で止めるのは端ごとに 12 度まで(そのあとは前のとおり値域の端まで)
+                                lo_ = (max([t_ for t_ in thr_ if t_ <= r[0]] + [-cap_]) if wl_ < 12 else -cap_) if r[0] < o[0] else r[0]
+                                hi_ = (min([t_ for t_ in thr_ if t_ >= r[1]] + [cap_]) if wh_ < 12 else cap_) if r[1] > o[1] else r[1]
+                                if r[0] < o[0]: wid_[(f, j, 0)] = wl_ + 1
+                                if r[1] > o[1]: wid_[(f, j, 1)] = wh_ + 1
+                                r = (lo_, hi_)
+                            else: r = (-cap_ if r[0] < o[0] else r[0], cap_ if r[1] > o[1] else r[1])      # 伸び続ける端は値域の端まで広げる
                     d[p_] = r
                 if d: new[f] = d
             if os.environ.get("PRDBG"): import sys as _s; print("round", rnd, "escaped", sorted(escaped)[:20], "new", {k_: v_ for k_, v_ in list(new.items())[:6]}, file=_s.stderr)
@@ -11742,6 +11876,19 @@ class Program:
                 more = live_ - reached                        # 残り(輪の中だけで呼び合うなど)も走るとみなして、数え直す
             cur = new; reached |= more
         else: cur = {}
+        if INTMIN[0] and cur:                             # --intmin: 狭め(narrowing)。広げて止めた範囲で実引数の範囲を 1 度数え直し、今の範囲と重なる所だけにする(広げた後の範囲で数えた物も正しい)
+            for _nr in range(3):
+                acc = calls(cur); nw = {}
+                for f, d in cur.items():
+                    lst = acc.get(f)
+                    if f in escaped or lst is None: nw[f] = d; continue
+                    d2 = {}
+                    for p_, r in d.items():
+                        j = self.fns[f].index(p_); a_ = lst[j] if j < len(lst) else "top"
+                        d2[p_] = (max(r[0], a_[0]), min(r[1], a_[1])) if isinstance(a_, tuple) and max(r[0], a_[0]) <= min(r[1], a_[1]) else r
+                    nw[f] = d2
+                if nw == cur: break
+                cur = nw
         self.prange = cur
 
     def g7_real(self):
@@ -13315,6 +13462,7 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
+        self.solve_fret()
         self.iflagfns = set()          # --intmin: 返値を値の語と印の対で返す関数: `!_` になりうる Int を返す(最小値は印 1 の値。V5 段階 2)
         if INTMIN[0]:
             for n in self.nodes:
@@ -13322,7 +13470,7 @@ class Program:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
                     try:
-                        if self.dom(n[2][2], n[1]) == "I" and (self.maybe(n[2][2]) or self.ret_maybe.get(n[1], False)): self.iflagfns.add(n[1])      # 呼ぶ側が `!_` になりうると見る関数(ret_maybe)も
+                        if self.dom(n[2][2], n[1]) == "I" and (self.maybe(n[2][2]) or self.ret_maybe.get(n[1], False)) and self.fret.get(n[1], (-(1 << 63),))[0] == -(1 << 63): self.iflagfns.add(n[1])      # 呼ぶ側が `!_` になりうると見る関数(ret_maybe)も。答えが最小値に着かない関数(solve_fret)は対で返さない
                     except AsmError: pass
                     finally: self.cur_fn, self.rng = oc_, orng_
         self.cut_dyn = self.find_cut_dyn(); self.lazy_dyn = self.find_lazy_dyn() | self.cut_dyn
