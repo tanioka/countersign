@@ -1647,7 +1647,7 @@ class FnGen:
         while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True
         if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)
-        if INTMIN[0] and n[0] in ("bin", "seq", "cases", "neg", "abs") and self.prog.nomin(n): return False      # 値の範囲(vrange)から、最小値に着かないと分かる項      # --intmin: 印も預けた共通部分式
+        if INTMIN[0] and n[0] in ("bin", "seq", "cases", "neg", "abs", "cmp") and self.prog.nomin(n): return False      # 値の範囲(vrange)から、最小値に着かないと分かる項      # --intmin: 印も預けた共通部分式
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
         if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
@@ -1714,7 +1714,7 @@ class FnGen:
         if not W1MIN[0]: return False
         try:
             fr_ = None if self.name == "_.main" else self.name
-            return self.prog.dom(n, self.name) == "I" and not self.mu(n) and self.prog._dom(n, fr_) != "R"
+            return self.prog.dom(n, self.name) == "I" and not self.mu(n) and self.prog._dom(n, fr_) != "R" and not self.prog.nomin(n)      # 値の範囲から最小値に着かないと分かる項は除く
         except AsmError: return False
     def intmin_guard(self, reg="x0"):
         """V5(alpha1): Int の最小値 -2^63 は値だが、この機械語は同じビット列を `!_` の印(niche)に使っている。
@@ -4183,7 +4183,9 @@ class FnGen:
             # 実引数は左から評価する(呼びの中の出力・罠はそのまま起きる)。別の関数へ渡す形は、まだ断る
             for a_ in args: self.gen(a_)
             if self.prog.retk.get(f, "I") in WIDE: self.emit("mov x0, #0"); self.emit("mov x1, #0", "器を答える関数の部分適用の答え(裸の関数)は、len = 0 の `__`(R125)"); return
-            self.niche(); self.emit("mov x0, x13", "部分適用の答え(裸の関数)は __(R125)"); return
+            self.niche(); self.emit("mov x0, x13", "部分適用の答え(裸の関数)は __(R125)")
+            if INTMIN[0]: self.emit("mov x17, #0", "印: `!_`")
+            return
         if len(args) != len(params):
             raise AsmError("%s は引数 %d 個の関数ですが、%d 個で呼ばれています(部分適用・余った引数はまだ出せません)" % (f, len(params), len(args)))
         pk = self.prog.pkind[f]
@@ -4592,7 +4594,7 @@ class FnGen:
         """種類 vk の `__` を x0(と x1)へ。Int は niche、文字は U+0000、器は len = 0。"""
         if vk in ("I", "D"):
             self.niche("x0")                # Float の `!_` も niche のビット列(Int と同じ語)
-            if vk == "I" and INTMIN[0]: self.emit("mov x17, #0", "印: `!_`(呼び全体が `!_`。答えを対で返す関数の呼び元が印を読む)")
+            if vk == "I" and INTMIN[0] and (self.name in getattr(self.prog, "iflagfns", ()) or (self.fent() is not None and self.fent()["want"])): self.emit("mov x17, #0", "印: `!_`(呼び全体が `!_`。答えを対で返す関数の呼び元・印を頼んだ所が印を読む)")
         elif vk == "R": self.emit_empty_rule()
         elif vk == "C": self.emit("mov x0, #0", "Char の `__` は U+0000")
         else: self.emit("mov x0, #0"); self.emit("mov x1, #0", "器の `__` は len = 0")
@@ -11731,7 +11733,7 @@ class Program:
         return (max(r[0], -INT_MAX), r[1])
     def nomin(self, n):
         """--intmin: 式 n は Int の最小値に着かないと分かるか(vrange の下が最小値より上)"""
-        if not INTMIN[0] or not self.__dict__.get("vfret"): return False
+        if not INTMIN[0]: return False                   # 関数の答えの範囲がまだ無ければ、呼びは値域全部(vrange)
         try: r = self.vrange(n)
         except (AsmError, RecursionError): return False
         return r is None or r[0] > -(1 << 63)
@@ -13577,7 +13579,7 @@ class Program:
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
                     if n[1] in self.uflagfns or n[1] in self.iflagfns: g._freq = True          # 返値の印を x17 に置く
-                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret:
+                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63):      # 答えが最小値に着かない関数は頼まない
                         g._freq = True                 # --intmin: 答えが安全に使われる関数は、答えの最小値を 1 語の値で返す(枝の値の最小値を止めない)
                     try: g.gen_any(n[2][2], True, self.retk[n[1]])
                     finally: self.rng = {}

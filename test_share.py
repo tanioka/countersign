@@ -31,7 +31,7 @@ for name, src, want_share in CASES:
     r = {}
     for sh in (True, False):
         try:
-            t = gen(src, sh); r[sh] = (run_asm(t), t.count("lsr #63"))
+            t = gen(src, sh); r[sh] = (run_asm(t), t.count("lsr #63") + t.count("2 で割った商(負にならない)"))      # 範囲が分かると、2 で割る所は lsr 1 本になる(2026-12-29。最小値の対を既定にして範囲が細かくなった)
         except Exception as e:
             r[sh] = (("断り", str(e)[:50]), False)
     ok = r[True][0] == want and r[False][0] == want and (r[True][1] < r[False][1]) == want_share     # 働いたかは、2 で割る所の命令(`lsr #63`。div_pow2)が減ったかで見る(使われない保存は消される)
