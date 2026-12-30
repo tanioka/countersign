@@ -947,7 +947,7 @@ def undefined_names(nodes):
     found = set(); static_undefined(nodes, Env(), found=found); return found
 def static_undefined(nodes, env, repl=False, found=None):
     """R21・R91(--strict): 読む段で、書かれた名前のうち定義の無い物すべてに information `undefined-name`(実行で通らない枝の名前も)。
-    撒く取り込み(`f`@~)は、取り込む先の定義の名前も見える(P2)。先が読めない・ファイルの頭でない所で撒く・名前のパッケージなら、決まらないので出さない。裸の名前の鍵(`s'a`・`a@s`・欄の名前)は名前として引かない。
+    撒く取り込み(`f`@~・`std@~`)は、取り込む先の定義の名前も見える(P2)。先が読めない・ファイルの頭でない所で撒くなら、決まらないので出さない。裸の名前の鍵(`s'a`・`a@s`・欄の名前)は名前として引かない。
     括りの仮引数を持つ関数の本体は、呼ばれるまで読まない(R25)。名前の有無は、ファイル全体の定義・欄・仮引数の名前の和で見る(出しすぎないための広めの見立て)。"""
     declared, uses = set(), []
     def has_spread(n):
@@ -995,10 +995,13 @@ def static_undefined(nodes, env, repl=False, found=None):
         if n[0] != "importspread":
             if has_spread(n): return
             continue
-        if not (isinstance(n[1], tuple) and n[1][0] == "lit" and isinstance(n[1][1], str)): return
-        got = import_names(n[1][1])
+        q_ = n[1]
+        if isinstance(q_, tuple) and q_[:1] == ("id",) and len(q_) == 2 and env.owner(q_[1]) is None and not any(d_[0] == "def" and d_[1] == q_[1] for d_ in (m_[1] if m_[0] == "export" else m_ for m_ in nodes)):
+            q_ = ("lit", q_[1] + ".sn")                                # 名前のパッケージ `std@~`(N36): その名前の値が無ければ、隣の `std.sn`
+        if not (isinstance(q_, tuple) and q_[0] == "lit" and isinstance(q_[1], str)): return
+        got = import_names(q_[1])
         if got is None: return
-        declared |= got; std = std or n[1][1].split("/")[-1] == "std.sn" or "println_int" in got
+        declared |= got; std = std or q_[1].split("/")[-1] == "std.sn" or "println_int" in got
     nodes = [n for n in nodes if n[0] != "importspread"]
     walk(nodes, True)
     if repl:                                                           # REPL: 後の入力で定義する名前もあるので、定義の行で使った名前は覚えておき、定義でない入力が来た時にまだ無ければ知らせる

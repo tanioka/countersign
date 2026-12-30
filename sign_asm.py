@@ -6801,10 +6801,11 @@ def old_name(s):
     for a, b in FIELD_MAP[0].items(): s = s.replace(b, a)
     return s
 
-def expand_imports(nodes, seen=None, stack=(), _nested=False):
+def expand_imports(nodes, seen=None, stack=(), _nested=False, again=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
-    撒かれるのが公開の名前だけになるので、まだ出せない。同じファイルは 1 回だけ。名前が既にある定義と重なれば断る。"""
+    撒かれるのが公開の名前だけになるので、まだ出せない。同じファイルは 1 回だけ。名前が既にある定義と重なれば断る。
+    again: 取り込む側のファイルが 2 回定義した名前は、そのまま残す(後の d1_lower が、上の行から順に読む)"""
     import os, sign_interp
     if seen is None: seen = set()
     base = IMPORT_DIR[0] or os.getcwd()
@@ -6848,7 +6849,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
         if n[0] == "def" and isinstance(n[1], str): pos.setdefault(n[1], []).append(i)
     drop = set()
     for nm, ps in pos.items():
-        if len(ps) < 2: continue
+        if len(ps) < 2 or again: continue                       # 取り込みと重なる名前は split_dups が除いたので、ここに残るのは同じファイルの中の重なりだけ
         # 同じ名前の定義が重なるとき、あとの定義が勝つ(名前は呼ばれるときに引かれる)。見分けがつくのは、前の定義が関数で、
         # 重なりの間に最上位の式(前の定義を見てしまう物)が無いときだけ。それ以外は断る
         if any(out[i][2][0] != "lam" for i in ps[:-1]) or any(out[j][0] != "def" for j in range(ps[0], ps[-1])):
@@ -22121,49 +22122,37 @@ def fold_fn_addr_eq(nodes):
 
 def undef_to_unit(nodes, names):
     """読む段が name-undefined と知らせた名前(定義も仮引数も無い名前)を、`!_` と分かる名前 `__` に置き換える(R21: 値は `!_`)。
-    どこかで定義・仮引数・欄の名前として使う名前と、鍵の位置(`x ' k` の k)は置き換えない"""
-    bound = set()
-    def coll(x):
-        if isinstance(x, list):
-            for y in x: coll(y)
-            return
-        if not isinstance(x, tuple) or not x: return
-        if x[0] == "def" and isinstance(x[1], str): bound.add(x[1])
-        if x[0] == "lam" and x[1] is not None:
-            for q in x[1]:
-                if isinstance(q, tuple) and len(q) > 1:
-                    if isinstance(q[1], str): bound.add(q[1])
-                    elif isinstance(q[1], list): bound.update(z for z in q[1] if isinstance(z, str))
-                    if len(q) > 2 and isinstance(q[2], str): bound.add(q[2])
-        for y in kids(x):
-            if isinstance(y, (tuple, list)): coll(y)
-    coll(nodes)
-    names = set(names) - bound - {"__", "_"}
+    最上位で定義した名前と、鍵の位置(`x ' k` の k)は置き換えない。取り込んだ関数の仮引数・欄が、たまたま同じ綴りのことがあるので、その関数・括りの中も置き換えない"""
+    names = set(names) - {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[1], str)} - {"__", "_"}
     if not names: return nodes
+    def pnames_(ps): return {z for q in ps or [] if isinstance(q, tuple) and len(q) > 1 for z in ([q[1]] if isinstance(q[1], str) else list(q[1] or []) if isinstance(q[1], (list, tuple)) else []) + list(q[2:3]) + (list(q[4]) if len(q) > 4 and q[0] == "destr" and q[4] else []) if isinstance(z, str)}
     def seat_(q): return isinstance(q, tuple) and (q[:1] == ("destr",) or q[:1] == ("name",) and len(q) > 2 and q[2] is not None)      # 括りの口は `!_` にも席を取らせ(R122)、既定値の口に来た `!_` は既定値(R107)
     seats = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and any(seat_(q) for q in d[2][1] or [])}
-    def walk(x):
-        if isinstance(x, list): return [walk(y) for y in x]
+    def walk(x, names):
+        if isinstance(x, list): return [walk(y, names) for y in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2: names = names - pnames_(x[1])
+        elif x[0] in ("struct", "fieldblock") and isinstance(x[1], list): names = names - {f_[0] for f_ in x[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        if not names: return x
         if x[0] == "id" and len(x) == 2 and x[1] in names: return ("id", "__")
-        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return (x[0], x[1], walk(x[2]), x[3])
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return (x[0], x[1], walk(x[2], names), x[3])
         if x[0] == "seq" and isinstance(x[1], list) and any(isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names for y in x[1]) \
                 and not (x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in seats):      # 括りの口(参照の口)に来た `!_` は、空の器として席を取る(R122・R131)。`second nope 1` は 1
-            its = [walk(y) for y in x[1] if not (isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names)]     # 空白の並びの `!_` は消える(V3)
+            its = [walk(y, names) for y in x[1] if not (isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names)]     # 空白の並びの `!_` は消える(V3)
             if not its: return ("id", "__")
             if len(its) == 1: return ("block", its[0])
             return ("seq", its) + tuple(x[2:])
         if x[0] == "prod" and isinstance(x[1], list):          # `,` の辺の `!_` も消える(V4・R61: `nope , 1 2` は `1 2`)。残った辺が 1 つなら `,` は無くなる
-            ws = [walk(y) for y in x[1]]; its = [y for y in ws if unb(y) != ("id", "__")]
+            ws = [walk(y, names) for y in x[1]]; its = [y for y in ws if unb(y) != ("id", "__")]
             if len(its) < len(ws):
                 if not its: return ("id", "__")
                 return ("block", its[0]) if len(its) == 1 else ("prod", its) + tuple(x[2:])
             return ("prod", ws) + tuple(x[2:])
-        return map_kids(x, lambda y: walk(y))
+        return map_kids(x, lambda y: walk(y, names))
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
         return x
-    return [walk(n) for n in nodes]
+    return [walk(n, names) for n in nodes]
 
 def norm_of_seq_call(nodes):
     """`||f a||` で、f の本体が Int の項だけを並べた並び(`f : a ? a (a * 2)`)なら、器を組み立てずに項ごとの長さの和
@@ -24259,7 +24248,7 @@ def main_(argv):
         import sign_rows; own_ = raw_ = d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)
         DEF_LAYER.clear()
         if any(n[0] == "importspread" for n in raw_):           # 取り込みは、撒いた定義を書き並べたのと同じ(どの段より先に開く): 取り込んだ関数への呼びも、取り込んだ定義の中も、自分のファイルに書いた物と同じ段を通る
-            raw_ = drop_unused_imports(expand_imports(raw_), own_)
+            raw_ = drop_unused_imports(expand_imports(raw_, again=True), own_)
         raw_ = chain_fields(rest_args(close_flows(fn_addr_values(raw_)), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}

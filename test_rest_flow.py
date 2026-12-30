@@ -10,7 +10,7 @@
 - 断: コンパイラが断るか、長さによっては走らせる時に止まる形。違う答えを出してはいけない
 - 表: 関数の口の種類 × 前の実引数 × 流れの中身 × 後ろの項 × 置く所(並びの途中の呼びも)から選んだ式で、処理系(--strict)とコンパイラ(emu_cpu)の印字が同じか
 使い方: python3 test_rest_flow.py [例|走|断|表] [件数] [種]"""
-import random, re, sys
+import multiprocessing, os, random, re, sys, tempfile
 import test_flow_items as F, test_rest_slots as R, test_slots as T
 R.H.update({"kk": "a b ? a > b & a", "kq": "a [~q] ? a > 6 & a + ||q||", "kc": "a [b] ? a > 6 & a * 10 + b", "ku": "[a] y ? y > 6 & a * 10 + y", "kt": "a b c ? a > b & a * 10 + c", "kd": "\n\t\ta\n\t\tb : 6\n\t? a > b & a\n", "tz": "a b ? a b"})      # 答えが `!_` になりうる関数と、器を答える関数
 prog = R.prog
@@ -103,45 +103,27 @@ def table(n, seed):
         c = " ".join(["p"] + ["(@0x10000)" if r.random() < .7 else "3"] * min(need, 1) + ["4"] * (need > 1) + [r.choice(["", "5", "5 7", "5 7 8", "9 8 5"] if r.random() < .5 else ["(ev (@0x10000))", "(ev (@0x10000)) 5", "(f (@0x10000))", "(f (@0x10000)) 5", "(tw (@0x10000))", "5 (ev (@0x10000))"])]).rstrip()
         s = prog(e, c, r.choice([3, 7]), r.random() < .33, ps)
         if c != "p" and s not in seen: seen.add(s); yield "流%d" % len(seen), s.rstrip("\n")
+def ask(job):
+    """1 件を比べる: (数える件か, 違いの知らせ)。答え want が無ければ、処理系が断る物は数えない。「断」では、コンパイラが断るか止まる事も許す"""
+    kind, e, c, z, q, ps, want = job; s = prog(e, c, z, q, ps); w = F.run(T.interp, s); at = "NG   p : %s ? %s の `%s`%s(読む数は %d)" % (ps, e, c, "(文字列つき)" * q, z)
+    if want == "処": return False, None if w.startswith("断り") else at + "は、処理系が断るはずが %s" % w
+    if want is None and w.startswith("断り"): return False, None
+    g = F.run(T.comp, s); a, b = T.norm(w), T.norm(g)
+    if a == b and (want is None or a == T.norm(want)) or kind == "断" and (g.startswith("断り") or g == "罠"): return True, None
+    return True, at + "は %s処理系 %s / コンパイラ %s" % ("" if want is None else "%s のはずが、" % want, w, g)
+def own_dir(): T.D = tempfile.mkdtemp()                       # 源を書く場所を、仕事のプロセスごとに分ける
+def ask_all(jobs):
+    """全部の件を、CPU の数だけのプロセスで(fork の無い所では順に)"""
+    if "fork" not in multiprocessing.get_all_start_methods() or (os.cpu_count() or 1) < 2: yield from map(ask, jobs); return
+    with multiprocessing.get_context("fork").Pool(os.cpu_count(), own_dir, maxtasksperchild=400) as ex: yield from ex.imap(ask, jobs, 8)
 def main(argv):
-    what = [a for a in argv if not a.isdigit()] or ["例", "走", "断", "表"]; ns = [int(a) for a in argv if a.isdigit()]; n, seed = (ns + [240, 5][len(ns):])[:2]; bad = 0
-    if "例" in what:
-        k = 0
-        for e, wants in CASES:
-            for c, want in zip(R.CALLS, wants):
-                for q in (False, True):
-                    s = prog(e, c, q=q); w = F.run(T.interp, s)
-                    if want == "処":
-                        if not w.startswith("断り"): bad += 1; print("NG   p : [z ~r] ? %s の `%s` は、処理系が断るはずが %s" % (e, c, w))
-                        continue
-                    k += 1; g = F.run(T.comp, s)
-                    if [T.norm(w), T.norm(g)] != [T.norm(want)] * 2: bad += 1; print("NG   p : [z ~r] ? %s の `%s`%s の答えは %s / 処理系 %s / コンパイラ %s" % (e, c, "(文字列つき)" * q, want, w, g))
-        print("例: %d 件" % k)
-    if "走" in what:
-        k = 0
-        for e, _ in CASES:
-            for c in FAR:
-                for z in (3, 7):
-                    s = prog(e, c, z); w = F.run(T.interp, s)
-                    if w.startswith("断り"): continue
-                    k += 1; g = F.run(T.comp, s)
-                    if T.norm(w) != T.norm(g): bad += 1; print("NG   p : [z ~r] ? %s の `%s`(読む数は %d)は 処理系 %s / コンパイラ %s" % (e, c, z, w, g))
-        for ps, e, c in MORE:
-            for z in (3, 7):
-                s = prog(e, c, z, ps=ps); w = F.run(T.interp, s)
-                if w.startswith("断り"): continue
-                k += 1; g = F.run(T.comp, s)
-                if T.norm(w) != T.norm(g): bad += 1; print("NG   p : %s ? %s の `%s`(読む数は %d)は 処理系 %s / コンパイラ %s" % (ps, e, c, z, w, g))
-        print("走: %d 件" % k)
-    if "断" in what:
-        k = 0
-        for e in STAY:
-            for c, q in [(c, False) for c in R.CALLS + FAR] + [(c, True) for c in R.CALLS]:      # q: 関係の無い文字列の定義も足す(器の要素がどれも数とは決められず、書き直せない)
-                s = prog(e, c, 7, q); w = F.run(T.interp, s)
-                if w.startswith("断り"): continue
-                k += 1; g = F.run(T.comp, s)
-                if not (g.startswith("断り") or g == "罠" or T.norm(w) == T.norm(g)): bad += 1; print("NG   p : [z ~r] ? %s の `%s`%s は 処理系 %s / コンパイラ %s" % (e, c, "(文字列つき)" * q, w, g))
-        print("断: %d 件" % k)
+    what = [a for a in argv if not a.isdigit()] or ["例", "走", "断", "表"]; ns = [int(a) for a in argv if a.isdigit()]; n, seed = (ns + [240, 5][len(ns):])[:2]; bad = 0; P = "[z ~r]"
+    jobs = {"例": [("例", e, c, 6, q, P, want) for e, wants in CASES for c, want in zip(R.CALLS, wants) for q in (False, True)],
+            "走": [("走", e, c, z, False, P, None) for e, _ in CASES for c in FAR for z in (3, 7)] + [("走", e, c, z, False, ps, None) for ps, e, c in MORE for z in (3, 7)],
+            "断": [("断", e, c, 7, q, P, None) for e in STAY for c, q in [(c, False) for c in R.CALLS + FAR] + [(c, True) for c in R.CALLS]]}      # q: 関係の無い文字列の定義も足す(器の要素がどれも数とは決められず、書き直せない)
+    for k in jobs:
+        if k not in what: continue
+        got = list(ask_all(jobs[k])); ng = [m for _, m in got if m]; bad += len(ng); print("".join(m + "\n" for m in ng) + "%s: %d 件" % (k, sum(c for c, _ in got)), flush=True)
     if "表" in what: bad += T.both(table(n, seed), .3 * n, "残りの器を流れにして渡す呼び")
     print("全部 ok" if not bad else "%d 件 NG" % bad); return 1 if bad else 0
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

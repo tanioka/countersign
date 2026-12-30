@@ -8,6 +8,7 @@
   4. 文字の字面や文字列の印字があっても、数だけの流れは同じに読む。文字列を撒く `tl s~`・文字列を前から読む再帰も
   5. 前は違う印字を出していた所(空の文字列の println、長さ 1 の残り、関数が答える文字の繰り返し、`print_int_list (xs)`)
   6. 使わない取り込みは除くが、取り込んだ時に走る定義は残す。取り込んだ名前と、自分の仮引数・定義の名前の重なり
+  7. 取り込みのある源でも、2 回定義した名前・下の行で定義する名前・定義の無い名前を、取り込みの無い源と同じに読む
 どれも、機械語を a64emu で走らせた UART の印字を、処理系の印字と比べる。
 python test_std_print.py"""
 import contextlib, io, os, random, re, shutil, sys, tempfile
@@ -100,7 +101,14 @@ check("既定のモードでも、取り込んだ時に走る", comp("`ef.sn`@~\
 both("p : [a ~q] ? q\nl : 1 2 3\ne : 2\ni : 7\nprint_int (sm (p l~)~)\nprint_int (i * e)\nprint_int_list l~", "514[1 2 3]"); both("dst : [h ~t] ? h\nlo : 5\nhi : 9\nprint_int (dst lo hi)\nprint_int (clamp 100 lo hi)", "59")
 both("max : a b ? 100\nprint_int (abs (0 - 3))\nprint_int (max 1 2)", modes=(True,)); both("f : seq2 seq3 ? seq2 * seq3\nprint_int (seq2 1 (f 3 4))", "12")
 
-# 7. 乱数の源(種は固定): 取り込み・印字・自分の関数の組み合わせ。出した印字はどれも処理系と同じ
+# 7. 最上位は上の行から順に読む: 2 回定義した名前・下の行で定義する名前・定義の無い名前(std.sn の関数の仮引数と同じ綴りの物も)
+for lib in ("std@~\n", "`std.sn`@~\n"):
+    both("a : 1\na : 2\nprintln_int (a + 100)", "102\n", lib=lib); both("f : x ? x + 1\n\nprintln_int (f 1)\nf : x ? x + 10\n\nprintln_int (f 1)", "2\n11\n", lib=lib, modes=(True,))
+    both("a : 1\nprintln_int a\na : a + 5\nprintln_int (sm a xs~)", "1\n12\n", lib=lib, modes=(True,)); both("b : 1\nprintln_int (a | b)\nprintln_int (n b)", "1\n1\n", lib=lib)
+    both("k : n\nn : 3\nprintln_int (k | 7)\nprintln_int n", "7\n3\n", lib=lib, modes=(True,)); both("b : i\nprintln_int b\nprintln_int (b | 2)", "2\n", lib=lib, modes=(True,))
+    comp(lib + "println_int (prnt 5)\n"); check("定義の無い名前を知らせる " + lib, "name-undefined: 名前 `prnt`" in SAID[0], True)
+
+# 8. 乱数の源(種は固定): 取り込み・印字・自分の関数の組み合わせ。出した印字はどれも処理系と同じ
 def gen(rd):
     num = lambda: rd.choice(["1", "2", "3", "5", "x"])
     def L(d):
