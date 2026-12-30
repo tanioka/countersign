@@ -2571,8 +2571,8 @@ class FnGen:
                     self.lines.append("%s:" % dn_)
                     self.free(); self.free(); return
                 def poured_(x_): return self.is_call(x_) and any(n_ == "__" or n_.startswith("__spr_") for n_ in _ids_of(x_))      # 要素の数が口の数と合うかを、走らせる時に確かめる呼び `bt 5 (kb r) z`・畳んで `!_` になった実引数のある呼び: 口が開けば `!_` なので、作らずに決めない
-                if (kl_ == "I") != (kr_ == "I") and any(k_ in ("L", "N") and (self.prog.may_empty(x_) or poured_(x_)) for x_, k_ in ((l, kl_), (r, kr_))):
-                    # 数と、空になりうる器(切り出し・括りの残り・それを答える呼び): 空なら `!_` で単位元として消え、答えは数。空でなければ `!_`
+                if (kl_ == "I") != (kr_ == "I") and any(k_ in ("L", "N") and (self.prog.may_empty(x_) or poured_(x_)) or k_ == "S" and not self.prog.str_definite(x_) for x_, k_ in ((l, kl_), (r, kr_))):
+                    # 数と、空になりうる器(切り出し・括りの残り・それを答える呼び)や文字列: 空なら `!_` で単位元として消え、答えは数。空でなければ `!_`
                     te_, ti_ = self.tmp(), self.tmp(); un_, dn_ = self.prog.label(), self.prog.label()
                     for x_, k_ in ((l, kl_), (r, kr_)):
                         if k_ == "I": self.gen(x_); self.emit("str x0, [x29, #%d]" % self.off(ti_), "数の項"); continue
@@ -9238,15 +9238,15 @@ class Program:
         if b == ("id", "__") or b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!=="): return True      # 外れれば `!_`(`__` は sign_rows が置いた、関数の残る枝)
         return self.collapsible(b, depth)
 
-    def thin_prod(self, x, env, seen=()):
+    def thin_prod(self, x, env, seen=None):
         """積 `a , b`(それを答える枝・関数の呼び)の辺が走らせる時に消えて、数の辺 1 つだけか、何も残らない事があるか。1 つ残れば `,` は消えて、その辺の値そのもの(alpha1 V4)なので、器とも数とも決まらない"""
-        x = self.strip(x)
+        x = self.strip(x); seen = set() if seen is None else seen      # 着ける関数を 1 度ずつ見る
         if x[0] == "cases": return any(self.thin_prod(v, env, seen) for v in self.ret_nodes(x))
         if self.fn_call(x):
             g = x[1][0][1]
             if g in seen or g not in self.bodies: return False
-            sv, self.cur_fn = self.cur_fn, g
-            try: return any(self.thin_prod(v, dict(zip(self.fns[g], self.pkind.get(g, ()))), seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+            seen.add(g); sv, self.cur_fn = self.cur_fn, g
+            try: return any(self.thin_prod(v, dict(zip(self.fns[g], self.pkind.get(g, ()))), seen) for v in self.ret_nodes(self.bodies[g]))
             finally: self.cur_fn = sv
         def fades(y):                                    # 消えうる辺か(計算の溢れだけの `!_` は数えない)
             y = self.strip(y)
@@ -10852,7 +10852,7 @@ class Program:
                 u = u[1]
             if u[0] == "cases": return any(soft(w, seen) for _, w in u[1])
             if u[0] != "seq" or not isinstance(u[1], list) or not head(u) or head(u) in seen or head(u) not in self.bodies: return False
-            return soft(self.bodies[head(u)], seen | {head(u)})
+            seen.add(head(u)); return soft(self.bodies[head(u)], seen)      # 着ける関数を 1 度ずつ見る(道ごとにたどると、呼び合う関数で終わらない)
         cf = self.cur_fn
         try:
             thin, gone, seqs = set(), set(), [(f, env, x) for f, env, b in tops for x in nodes_(b) if x[0] == "bin" or len(x) > 1 and isinstance(x[1], list)]      # thin: 空でありうる `[~v]` の口(空でありうる実引数の来る口)。gone: その口などを答えて、空でありうる関数
@@ -10870,7 +10870,7 @@ class Program:
             for f, env, x in seqs:
                 self.cur_fn = f
                 if x[0] == "bin":
-                    if len(x) == 4 and x[1] in ("+", "-") and any(soft(y, frozenset()) and self.kind(y, env) == "S" for y in x[2:]):
+                    if len(x) == 4 and x[1] in ("+", "-") and any(soft(y, set()) and self.kind(y, env) == "S" for y in x[2:]):
                         raise AsmError("文字か文字列かが実行で決まる値の `%s` は、まだ出せません(文字なら文字の計算、文字列なら `!_`)" % x[1] + (" [関数 %s の中]" % f if f else ""))
                     continue
                 if head(x) or len(x[1]) < 2: continue
@@ -12096,11 +12096,14 @@ class Program:
             if x[0] != "seq" or not self.fn_call(x): return False
             g = self.strip(x[1][0])[1]; ps, ks = self.fns[g], self.pkind.get(g, ())
             return any(i < len(ks) and ks[i] in ("L", "G") and ps[i] not in DESTR_FRESH and ok(a) and calc(g, i) for i, a in enumerate(x[1][1:]))
-        def mixed(x, seen=()):
+        def mixed(x, seen=None):
             """数の枝 `[v __]`(kind が長さ 1 の器に揃えた物)のある答えか。書いた並びの項が消えて 1 つ残る形は、sign_rows が前もって組み分けている"""
-            x = self.strip(x)
+            x = self.strip(x); seen = set() if seen is None else seen      # 着ける関数を 1 度ずつ見る
             if x[0] == "cases": return any(mixed(v, seen) for v in self.ret_nodes(x))
-            if self.fn_call(x): g = x[1][0][1]; return g not in seen and g in self.bodies and not re.match(r"mkrow\d+_q|mkarg\d+", g) and any(mixed(v, seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+            if self.fn_call(x):
+                g = x[1][0][1]
+                if g in seen or g not in self.bodies or re.match(r"mkrow\d+_q|mkarg\d+", g): return False
+                seen.add(g); return any(mixed(v, seen) for v in self.ret_nodes(self.bodies[g]))
             return x[0] == "seq" and len(x) == 2 and len(x[1]) == 2 and self.strip(x[1][1]) == ("id", "__")
         def walk(x, f):
             if isinstance(x, list):
@@ -18898,6 +18901,30 @@ def float_site_split(nodes):
 
 STRUCT_SPLIT = [False]                                 # 値が字面でない定義で断った時だけ True: 欄で引くだけの構造体を、欄ごとの値の定義に分ける
 
+def struct_row_choice(nodes):
+    """構造体を並べた値の定義 `nn : pt qt` は、欄の値が字面でないと、欄を平らに並べて運ぶ。丸ごと選ぶ `(x > 2) & nn`・丸ごと答える `h : x ? nn` は、長さも要素も変わるので断る"""
+    defs = {d[1]: d[2] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def"}
+    def bare(x):
+        while isinstance(x, tuple) and x[:1] == ("block",): x = x[1]
+        return x
+    known = {}                                           # 定義の名前 → flat の答え(見ている間は False)
+    def flat(x):                                         # 字面・それを並べた器・構造体・そういう定義の名前か
+        x = bare(x)
+        if x[0] in ("lit", "neg"): return x[0] == "lit" or flat(x[1])
+        if x[0] in ("seq", "prod"): return isinstance(x[1], list) and all(flat(y) for y in x[1])
+        if x[0] == "struct": return all(flat(y) for _, y in x[1])
+        if x[0] != "id" or x[1] not in defs: return False
+        if x[1] not in known: known[x[1]] = False; known[x[1]] = flat(defs[x[1]])
+        return known[x[1]]
+    names = {n for n in STRUCT_ROWS if n in defs and not flat(("id", n))}
+    def walk(x):
+        k = x[0] if isinstance(x, tuple) and x else None
+        for y in x[3 if x[1] == "&" else 2:] if k == "bin" and len(x) == 4 and x[1] in ("&", "|") else [v for _, v in x[1]] if k == "cases" else [x[2]] if k == "lam" else ():      # 選ぶ辺・枝の値・関数の答え
+            if bare(y)[:1] == ("id",) and bare(y)[1] in names: raise AsmError("%s: 構造体を並べた値の定義を丸ごと使う形は、欄の値が計算で決まる時は、まだ出せません" % bare(y)[1])
+        for y in x if isinstance(x, (tuple, list)) else (): walk(y)
+    if names: walk(nodes)
+    return nodes
+
 def struct_split_(nodes):
     """最上位の構造体の定義(`p :` ⏎ `	a : (@0x10000)`)の欄の式を、欄ごとの値の定義(`p$a : (@0x10000)`)に分け、
     構造体はその名前を引くだけの欄にする(`p :` ⏎ `	a : p$a`)。欄の式は構造体の行で源の順に一度評価する(V9)ので、
@@ -18993,7 +19020,7 @@ def shut_values(nodes):
         if not isinstance(x, tuple) or not x: return x
         x = tuple(go(y) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "lam" and len(x) > 2: return x[:2] + (shut(x[2]),) + x[3:]
-        if x[0] == "cases" and isinstance(x[1], list): return ("cases", [(shut(c), shut(v)) + tuple(r) for c, v, *r in x[1]]) + x[2:]
+        if x[0] == "cases" and isinstance(x[1], list): return ("cases", [(c if x[2:3] == ("bracket",) else shut(c), shut(v)) + tuple(r) for c, v, *r in x[1]]) + x[2:]      # 括りの欄の左の `[k~ : v]` は、実行時の鍵(R144)の印
         return x[:2] + (shut(x[2]), shut(x[3])) if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|") else x
     return [go(n) for n in nodes]
 
@@ -24480,7 +24507,7 @@ def main_(argv):
         nodes_ = nest_shape_cut(nodes_, target)
         place_refuse(nodes_); PLACED[0] = True                # 場所への `#` と `[us]` を括りの仮引数へ渡す呼びは、まだ出さない(前もって解く段より前に見る)
         nodes_ = ctor_inline_(nodes_) or nodes_                 # 構造体を組むだけの関数の、字面だけの呼びを構造体の字面に
-        nodes_ = struct_rows(struct_cut(nodes_, True), True)      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
+        nodes_ = struct_row_choice(struct_rows(struct_cut(nodes_, True), True))      # 構造体の別名・切り出し・並び。欄の名前や鍵を書き直す段より前に
         nodes_ = dyn_struct_safe_(nodes_) or nodes_                 # 欄の値が計算で決まる構造体を、字面の鍵で引くだけなら欄ごとの値の定義に分ける
         if STRUCT_SPLIT[0]:
             f_ = struct_split_(nodes_)

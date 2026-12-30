@@ -537,9 +537,9 @@ class Info:
             return "l" if sum(self.level(y, loc) < 2 for y in its) >= 2 or any(self.level(y, loc) < 2 and self.kind(y, loc) == "l" for y in its) else "?"
         return "?"
 
-    def single(self, v, loc, ink=None, seen=()):
+    def single(self, v, loc, ink=None, seen=None):
         """値が、器でない(数・文字 1 つか `!_`)と分かるか。kind が "?" の選ぶ形 `(c & (@p)) | 5` を、数と見分ける。ink(文字を見分ける Ink)を渡せば、文字でもないか"""
-        u = unb(v); k = u[0]
+        u = unb(v); k = u[0]; seen = {} if seen is None else seen      # 見た関数 → 答え(見ている間は False)
         def one(y): return self.single(y, loc, ink, seen)
         if k in ("input", "norm", "abs", "neg"): return True      # 読んだ語・長さ
         if k == "cmp": return any(one(y) for y in u[1])        # 数との比べは、器や文字なら `!_`
@@ -550,8 +550,9 @@ class Info:
         if k == "cases": return all(one(w) for _, w in u[1])
         if self.kind(u, loc) == "s": return ink is None or not ink.has(u, loc)
         h = unb(u[1][0]) if k == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 else ("",)
-        if h[0] != "id" or h[1] not in self.fns or h[1] in loc or h[1] in seen or len(u[1]) - 1 != len(self.fns[h[1]][0]) or any(self.kind(a, loc) != "s" for a in u[1][1:]): return False
-        return self.single(self.fns[h[1]][1], self.locs(h[1]), ink, seen + (h[1],))      # 数だけを渡した呼びは、本体の答えしだい
+        if h[0] != "id" or h[1] not in self.fns or h[1] in loc or len(u[1]) - 1 != len(self.fns[h[1]][0]) or any(self.kind(a, loc) != "s" for a in u[1][1:]): return False
+        if h[1] not in seen: seen[h[1]] = False; seen[h[1]] = self.single(self.fns[h[1]][1], self.locs(h[1]), ink, seen)      # 数だけを渡した呼びは、本体の答えしだい
+        return seen[h[1]]
 
     def thinrow(self, a, loc):
         """空でありうる器と、ほかの項を書き並べた項 `(r 5)` か。r が空なら数 1 つ、そうでなければ器で、値の口から余りが出る"""
@@ -3248,30 +3249,33 @@ def choose(nodes, all_=False):
     def pick(x): u = unb(x); return u[:1] == ("bin",) and len(u) == 4 and u[1] in ("&", "|")
     def shut(v): return ("block", v) if v[:2] == ("post", "~") else shut(unb(v)) if is_seen(v) else v      # 値の `xs~` は、閉じた器 `(xs~)`。見える器の印は、実引数の物なので外す
     def ends_(x): return [y for _, v in alts(x) for y in (ends_(v) if pick(v) else [shut(v)])]
-    def fnv(v, loc, seen=()):
+    def once(n, seen):
+        """名前 n を、まだ見ていないか(どれか 1 つの道で成り立てばよい見分けなので、名前ごとに 1 度だけ見る。道ごとに見ると、呼び合う関数で終わらない)"""
+        new = n not in seen; seen.add(n); return new
+    def fnv(v, loc, seen):
         """関数の値でありうるか(当てた点なし・撒く並びは、ここでは値と見る)"""
         u = unb(v); k = u[0]
-        if k == "id": return loc[u[1]][2] if u[1] in loc else u[1] in info.fns or u[1] in info.vals and u[1] not in seen and fnv(info.vals[u[1]], {}, seen + (u[1],))
+        if k == "id": return loc[u[1]][2] if u[1] in loc else u[1] in info.fns or u[1] in info.vals and once(u[1], seen) and fnv(info.vals[u[1]], {}, seen)
         if k == "cases": return any(fnv(w, loc, seen) for _, w in u[1])
         if k == "bin" and len(u) == 4 and u[1] in ("&", "|", ";"): return fnv(u[2], loc, seen) or fnv(u[3], loc, seen)
         if k == "seq" and isinstance(u[1], list) and u[1]:
             h = unb(u[1][0])
-            if h[0] == "id" and h[1] in info.fns and h[1] not in loc: return info.fnform(u, loc) or h[1] not in seen and fnv(info.fns[h[1]][1], info.locs(h[1]), seen + (h[1],))
-            return fnv(h, loc, seen) and (h[0] == "id" or len(u[1]) < 2)
+            if h[0] == "id" and h[1] in info.fns and h[1] not in loc: return info.fnform(u, loc) or once(h[1], seen) and fnv(info.fns[h[1]][1], info.locs(h[1]), seen)
+            return (h[0] == "id" or len(u[1]) < 2) and fnv(h, loc, seen)
         return k in ("lam", "sec", "hole", "not", "addr", "lift")
-    def solid(v, loc, seen=()):
+    def solid(v, loc, seen):
         """器か文字・文字列でありうると、はっきり分かるか(字面・残りの器・器を答える関数の呼び)"""
         u = unb(v); k = u[0]
         if info.kind(u, loc) == "l" or k == "lit" and isinstance(u[1], (str, list)): return True
-        if k == "id": return u[1] not in loc and u[1] in info.vals and u[1] not in seen and solid(info.vals[u[1]], {}, seen + (u[1],))
+        if k == "id": return u[1] not in loc and u[1] in info.vals and once(u[1], seen) and solid(info.vals[u[1]], {}, seen)
         if k == "cases": return any(solid(w, loc, seen) for _, w in u[1])
         if k == "bin" and len(u) == 4: return u[1] in ("|", ";", "*") and solid(u[2], loc, seen) or u[1] in ("&", "|", ";") and solid(u[3], loc, seen)
         if k != "seq" or len(u) != 2 or not isinstance(u[1], list) or not u[1]: return False
-        h = unb(u[1][0]); return h[1] not in seen and solid(info.fns[h[1]][1], info.locs(h[1]), seen + (h[1],)) if h[0] == "id" and h[1] in info.fns and h[1] not in loc else any(solid(y, loc, seen) for y in u[1])
+        h = unb(u[1][0]); return once(h[1], seen) and solid(info.fns[h[1]][1], info.locs(h[1]), seen) if h[0] == "id" and h[1] in info.fns and h[1] not in loc else any(solid(y, loc, seen) for y in u[1])
     def wants(x, loc):
         vs = [bare(v) for v in ends_(x)]
-        if any(fnv(v, loc) for v in vs) or all(info.single(v, loc, ink) for v in vs): return False
-        if not any(solid(v, loc) for v in vs): UNSURE[0] = True; return all_      # 数かもしれない: まず数として出してみて、出せなければ枝に直す
+        if any(fnv(v, loc, set()) for v in vs) or all(info.single(v, loc, ink) for v in vs): return False
+        if not any(solid(v, loc, set()) for v in vs): UNSURE[0] = True; return all_      # 数かもしれない: まず数として出してみて、出せなければ枝に直す
         return True
     def rows(x, loc):
         as_ = [(c, v) for c, v in alts(x) if not info.void(bare(v), loc) and (c is None or not info.void(bare(c), loc))]; out = []      # いつも `!_` の辺は読まない
