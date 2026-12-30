@@ -108,7 +108,7 @@ f 3 4
 python3 tools/asm_count.py div.sn base sir
 
 段        書いた数  走った数  答え
-base            23        15  4
+base            16        14  4
 sir              5         5  4
 ```
 
