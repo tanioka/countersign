@@ -42,11 +42,15 @@ for nm, src, vals, want in [
     s = STD + src + calls("f", vals); t, e = asm(s); got = run(t) if t else e[-200:]
     check("誤り: " + nm, got == want == interp(s), repr((got, interp(s))))
 
-# メモリから読んだだけの語(型の決まらない語)の最小値のビット列も、`!_` の相手として残る時は値(2026-12-31 に直した)。まだ運べない所は止まる(違う値は出さない)
-for ex_, want, stop in [("(b || (b - a)) && 255", "0\n", False), ("((b * b) / b) % 100", "-8\n", False), ("(b | b)", num(MIN), True), ("b << (b - a)", num(MIN), True)]:
+# メモリから読んだだけの語(型の決まらない語)の最小値のビット列も、`!_` の相手として残る時は値。関数の答え・条件・器の要素に出ても同じ(2026-12-31 に直した)
+for ex_ in ("(b || (b - a)) && 255", "((b * b) / b) % 100", "(b | b)", "b << (b - a)", "b || (b - a)", "b + (b - a)", "b / (b - a)", "(b - 0) | 3", "b && (-1)", "[b 3] ' 0", "[(b - 1) b 3] ' 0", "[3 (g b)] ' 1", "||[(g b) 3]||",
+            "([b 3] ' 0) + 1", "(g b) & 4", "4 & (g b)", "g (g b)"):
     for pre in ("f : a b ? %s\n\n", "f : a b ?\n\tb < 0 : %s\n\t7\n\n"):
-        s = STD + pre % ex_ + calls("f", [(63, MIN)]); got = run(asm(s)[0]); w_ = interp(s)
-        check("読んだ語: " + (pre % ex_).strip().replace("\n", " / "), got == w_ or stop and got == "<trap>", repr((got, w_)))
+        s = STD + "g : n ? n + 0\n\n" + pre % ex_ + calls("f", [(63, MIN)]); t, e = asm(s); got = run(t) if t else e[-200:]
+        check("読んだ語: " + (pre % ex_).strip().replace("\n", " / "), got == interp(s), repr((got, interp(s))))
+for c_ in ("g b", "b + 0", "(g b) & (b < 0)", "(g b) | (b > 0)", "(b > 0) | (g b)"):
+    s = STD + "g : n ?\n\tn < 5 : n - 0\n\nf : a b ?\n\t%s : 1\n\t2\n\n" % c_ + calls("f", [(63, MIN), (63, 9)]); t, e = asm(s); got = run(t) if t else e[-200:]
+    check("条件の値が最小値: " + c_, got == interp(s), repr((got, interp(s))))
 for a_ in ("(@0x20000) + 0", "(@0x20000) * 1", "0 + (@0x20000)"):
     s = STD + "0x20000 # %s\nf : n ? n %% 10\n\nprintln_int ((f (%s)) | 12345)\n" % (num(MIN), a_); got = run(asm(s)[0])
     check("読んだ語を渡す: " + a_, got == "-8\n" == interp(s), repr(got))
