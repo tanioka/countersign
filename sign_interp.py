@@ -5084,6 +5084,9 @@ def tokenize(src, nodes=None):                 # \x01 は括りブロックの�
                                               or (p.kind == "OP" and p.pos == "postfix"))
         nt = bool(q) and q.start == t.end and q.kind != "CLOSE"
         if t.text in ("~", "@") and q and q.kind == "OP" and q.text == "~" and q.start == t.end and pt: nt = False   # i~~ / `f`@~
+        if t.text == "~" and pt and nt and q.kind == "OP" and q.text in ("|", "||"):      # `||xs ' 1~||`: 後ろに付いた閉じの `||`(その後ろが空白・閉じ・行の終わり)の前の `~` は後置
+            q2 = toks[n + 2] if n + 2 < len(toks) else None
+            if q2 is None or q2.start != q.end or q2.kind == "CLOSE": nt = False
         t.pos = {(0, 1): "prefix", (1, 0): "postfix", (0, 0): "infix", (1, 1): "infix_tight"}[(pt, nt)]
         if t.pos in ("prefix", "postfix") and t.text in BINARY_ONLY: t.pos = "infix"
     if GROUP_SPACE[0]: toks = group_spaces(toks, str(src))
