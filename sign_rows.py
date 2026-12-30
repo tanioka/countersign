@@ -488,6 +488,7 @@ class Info:
         if k == "bin" and len(x) == 4:
             a, b = (self.edge(y, loc) if x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>") else self.kind(y, loc) for y in x[2:])
             if x[1] == "&": return b                             # 左が真なら右
+            if x[1] in ("==", "!==") and a == "l": return "l"      # 成り立てば左
             if x[1] in ("|", ";"):
                 if a == b or x[1] == "|" and a != "?" and self.level(x[2], loc) < 2 and not self.mayfn(x[2], loc): return a      # 必ず残る左
                 z = self.kept(x, loc); return "?" if z is None else a if z is x[2] else b
@@ -505,7 +506,8 @@ class Info:
         if k == "input": return "s" if self.plain_addr(x[1]) else "?"
         if k == "prod":
             es = [y for y in x[1] if not self.void(y, loc)]        # `!_` の辺は消える(V4)
-            return "s" if not es else self.kind(es[0], loc) if len(es) == 1 else "l" if sum(self.level(y, loc) < 2 for y in es) >= 2 or any(self.kind(y, loc) == "l" for y in es) else "?"
+            ks = [self.kind(y, loc) for y in es]
+            return "s" if not es else ks[0] if len(es) == 1 else "l" if sum(self.level(y, loc) < 2 for y in es) >= 2 or set(ks) == {"l"} or any(k_ == "l" and self.level(y, loc) < 2 for k_, y in zip(ks, es)) else "?"      # `(x + 2) , (ev x)` は、器の辺が消えれば数
         if k == "cases":
             ks = {self.kind(v, loc) for _, v in x[1]}
             return ks.pop() if len(ks) == 1 else "?"
@@ -3231,7 +3233,13 @@ def choose(nodes, all_=False):
         if isinstance(x, list): return [bare(y) for y in x]
         if not isinstance(x, tuple): return x
         return ("block", bare(x[1])) if x[0:1] == ("block",) and x[2:3] in (("spid",), ("choose",)) else tuple(bare(y) for y in x)
-    ns = bare(list(nodes)); info = Rows(ns).info; ink = Ink(ns, info); ch = [False]
+    ns = bare(list(nodes)); r = Rows(ns); info = r.info; ink = Ink(ns, info); ch = [False]
+    def under(c, go):
+        """条件 c が立った枝の値を、go で読む(その中では、c は必ずある)"""
+        old = info.sure
+        if c is not None and r.dup(bare(c)): info.sure = old | {repr(unb(bare(c)))}
+        try: return go()
+        finally: info.sure = old
     def alts(x):
         """`|` で並べた、(条件, 値) の並び。条件が無ければ None"""
         u = unb(x)
@@ -3286,7 +3294,7 @@ def choose(nodes, all_=False):
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and x[1] is not None: return ("lam", x[1], walk(x[2], {**loc, **info.plocs(x[1], ())}, True)) + tuple(x[3:])
         if x[0] == "block" and len(x) == 2: return ("block", walk(x[1], loc, tail))
-        if x[0] == "cases" and isinstance(x[1], list): return ("cases", [(cond(c, loc) if c is not None else None, walk(v, loc, tail)) for c, v in x[1]]) + tuple(x[2:])
+        if x[0] == "cases" and isinstance(x[1], list): return ("cases", [(cond(c, loc) if c is not None else None, under(c, lambda: walk(v, loc, tail))) for c, v in x[1]]) + tuple(x[2:])
         if pick(x) and x[0] == "bin" and wants(x, loc): ch[0] = True; b = rows(x, loc); return b if tail else ("block", b, "choose")
         if x[0] == "bin" and len(x) == 4 and x[1] == "&": return x[:2] + (cond(x[2], loc), walk(x[3], loc))
         return tuple(walk(y, loc) if isinstance(y, (tuple, list)) else y for y in x)
@@ -3294,9 +3302,9 @@ def choose(nodes, all_=False):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[1] in info.fns and unb(d[2])[0] == "lam":
-            b = unb(d[2]); y = ("def", d[1], ("lam", b[1], walk(b[2], info.locs(d[1]), True)) + tuple(b[3:])) + tuple(d[3:])
+            r.cur = d[1]; b = unb(d[2]); y = ("def", d[1], ("lam", b[1], walk(b[2], info.locs(d[1]), True)) + tuple(b[3:])) + tuple(d[3:])
             out.append(("export", y) + tuple(nd[2:]) if nd[0] == "export" else y)
-        else: out.append(walk(nd, {}))
+        else: r.cur = None; out.append(walk(nd, {}))
     return out if ch[0] else nodes
 
 
@@ -3973,6 +3981,8 @@ def smooth(nodes):
             ls = [{**info.locs(f), ps[i][1]: (k, 0, False)} for k in "sl"]; w = unb(u[1]); g_ = unb(w[1][0])[1]; ns = [info.count(y, loc) for y in w[1][1:]]
             fits = None not in ns and sum(ns) <= len(info.fns[g_][0]) and info.rk.get(g_) == "s" and all(level_(y, loc) for y in w[1][1:])      # 要素の数の分かる器が、口に収まって余らない `fd (tw x)` は、数
             if not fits and len({(info.inside(f, info.kind, l), info.inside(f, info.level, l)) for l in ls}) > 1: raise Refuse(EITHER)
+        if u[0] == "lift" and len(u) == 2 and i < len(ps) and ps[i][0] == "name" and chosen(unb(u[1])) and info.kind(u[1], loc) == "?" and not info.single(u[1], loc) and not info.mayfn(u[1], loc):      # 数か器かの決まらない、選ぶ形 `~((x > 5) & vs | 4)`
+            if len({(info.inside(f, info.kind, l), info.inside(f, info.level, l)) for l in [{**info.locs(f), ps[i][1]: (k, 0, False)} for k in "sl"]}) > 1: raise Refuse(EITHER)
         if spread(u):
             firm = all(info.level(b, loc) < 2 for b in as_[:i])
             if ps and i >= len(ps) - 1 and ps[-1][0] == "destr" and firm: return a      # 最後の括りの口は並びを丸ごと受ける(前に消えうる実引数があれば、前の口へも配られる)

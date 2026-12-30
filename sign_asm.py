@@ -2505,6 +2505,8 @@ class FnGen:
                 if op == "*" and kl_ == "R" and kr_ == "I": raise AsmError("名前や仮引数で受けた範囲 `r` の繰り返し `r * k` は、まだ出せません(`([+ 0 ,] r) * k` と、器に写してから繰り返してください)")
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
+                if any(k_ == "N" and self.prog.thin_prod(x_, self.kinds) for x_, k_ in ((l, kl_), (r, kr_))):
+                    raise AsmError("積 `,` の辺が実行時に消えて 1 つだけ残りうる物の計算は、まだ出せません(alpha1 V4: 1 つ残れば `,` が消えて、その値の計算になる)")
                 if self.prog.scalar_nest:
                     for x_, k_ in ((l, kl_), (r, kr_)):
                         u_ = self.prog.strip(x_)
@@ -9236,6 +9238,28 @@ class Program:
         if b == ("id", "__") or b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!=="): return True      # 外れれば `!_`(`__` は sign_rows が置いた、関数の残る枝)
         return self.collapsible(b, depth)
 
+    def thin_prod(self, x, env, seen=()):
+        """積 `a , b`(それを答える枝・関数の呼び)の辺が走らせる時に消えて、数の辺 1 つだけか、何も残らない事があるか。1 つ残れば `,` は消えて、その辺の値そのもの(alpha1 V4)なので、器とも数とも決まらない"""
+        x = self.strip(x)
+        if x[0] == "cases": return any(self.thin_prod(v, env, seen) for v in self.ret_nodes(x))
+        if self.fn_call(x):
+            g = x[1][0][1]
+            if g in seen or g not in self.bodies: return False
+            sv, self.cur_fn = self.cur_fn, g
+            try: return any(self.thin_prod(v, dict(zip(self.fns[g], self.pkind.get(g, ()))), seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+            finally: self.cur_fn = sv
+        def fades(y):                                    # 消えうる辺か(計算の溢れだけの `!_` は数えない)
+            y = self.strip(y)
+            if y[0] == "seq" and len(y[1]) == 2 and self.strip(y[1][1]) == ("id", "__") and not self.fn_call(y): y = self.strip(y[1][0])      # 数の辺を長さ 1 の行にした物
+            if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*"): return fades(y[2]) and fades(y[3])
+            return self.may_empty(y) if box(y) else self.maybe(y)
+        def box(y):
+            try: return self.kind(y, env) in ("L", "G", "S", "N")
+            except AsmError: return True
+        if x[0] != "prod" or not any(map(fades, x[1])): return False
+        left = [box(y) and not (self.strip(y)[0] == "seq" and len(self.strip(y)[1]) == 2 and self.strip(y)[1][1] == ("id", "__")) and not self.collapsible(y) for y in x[1] if not fades(y)]      # 必ず残る辺が、器か
+        return len(left) < 2 and not any(left)                   # 器の辺が必ず残れば、1 つでも器
+
     def shifts(self, a, mb):
         """呼び a の値の口の実引数のうち、消えうる物の数: `!_` の実引数は消えて、後ろの項がその口に入る(V3)。括りの口に来た `!_` は席を取る(R122)"""
         a = self.strip(a)
@@ -11713,6 +11737,7 @@ class Program:
         d = next((n for n in nodes if n[0] == "def" and n[1] == f), None)
         if d is None or d[2][0] != "lam": return None
         SPREAD_POS.update([(f2, k_) for g_, k_ in SPREAD_POS if g_ == f])      # 複製の裸の口も、器が来れば前から要素を取る(`g : z ? f z` があると、`f (tw 3)` の f を器の口の複製にして、器ごと計算していた)
+        self.__dict__.setdefault("destr_rest", set()).update([(f2, k_) for g_, k_ in getattr(self, "destr_rest", ()) if g_ == f])
         DESTR_REST.update([(f2, k_) for g_, k_ in DESTR_REST if g_ == f]); USER_REST.update([(f2, k_) for g_, k_ in USER_REST if g_ == f])      # 複製の `[~xs]` も 0 個を受ける
         DFL_SLOTS.update([(f2, k_) for g_, k_ in DFL_SLOTS if g_ == f])
         fd_ = FLOAT_ON[0] and {kd, (pk_.get(f) or [None] * (i + 1))[i]} in ({"I", "D"}, {"L", "G"}, {"D", "G"}, {"I", "G"})      # 数・Float のリストの分け(累積が Float のリストへ上がる形、k413)
@@ -12050,6 +12075,48 @@ class Program:
             return g in sp or any(j < len(args) and self.may_single(args[j], sp, relay) for j in relay.get(g, ()))
         if x[0] == "cases": return any(self.may_single(v, sp, relay) for v in self.ret_nodes(x))      # いちばん外の式を枝に分けた物
         return False
+
+    def whole_mixed(self):
+        """数か器かが走らせる時に決まる答えを、丸ごと受ける口(既定値の口・`(~x)` を渡した口)へ渡し、本体がその口で計算する形を断る。口は器で運ぶので、数 1 つで来ても、本体は器の計算の `!_` にしてしまう"""
+        memo = {}
+        def calc(g, i):
+            """関数 g の本体が、i 番目の仮引数を、計算・大小の比べ・積の項に置くか"""
+            if (g, i) not in memo:
+                p = ("id", self.fns[g][i]); memo[g, i] = False
+                def has(x):
+                    if isinstance(x, list): return any(map(has, x))
+                    if not isinstance(x, tuple) or not x: return False
+                    its = x[2:4] if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>") else x[1] if x[0] == "cmp" and not self.is_eq(x) or x[0] == "prod" else x[1:2] if x[0] in ("neg", "abs", "bnot") else ()
+                    if any(isinstance(y, tuple) and self.strip(y) == p for y in its): return True
+                    return whole(x, lambda a: self.strip(a) == p) or any(has(y) for y in kids(x) if isinstance(y, (tuple, list)))
+                memo[g, i] = has(self.bodies.get(g))
+            return memo[g, i]
+        def whole(x, ok):
+            """呼び x に、丸ごと受ける口へ渡す実引数で、ok を満たす物があり、本体が計算するか"""
+            if x[0] != "seq" or not self.fn_call(x): return False
+            g = self.strip(x[1][0])[1]; ps, ks = self.fns[g], self.pkind.get(g, ())
+            return any(i < len(ks) and ks[i] in ("L", "G") and ps[i] not in DESTR_FRESH and ok(a) and calc(g, i) for i, a in enumerate(x[1][1:]))
+        def mixed(x, seen=()):
+            """数の枝 `[v __]`(kind が長さ 1 の器に揃えた物)のある答えか。書いた並びの項が消えて 1 つ残る形は、sign_rows が前もって組み分けている"""
+            x = self.strip(x)
+            if x[0] == "cases": return any(mixed(v, seen) for v in self.ret_nodes(x))
+            if self.fn_call(x): g = x[1][0][1]; return g not in seen and g in self.bodies and not re.match(r"mkrow\d+_q|mkarg\d+", g) and any(mixed(v, seen + (g,)) for v in self.ret_nodes(self.bodies[g]))
+            return x[0] == "seq" and len(x) == 2 and len(x[1]) == 2 and self.strip(x[1][1]) == ("id", "__")
+        def walk(x, f):
+            if isinstance(x, list):
+                for y in x: walk(y, f)
+            if not isinstance(x, tuple) or not x: return
+            if whole(x, mixed):
+                raise AsmError("数か器かが走らせる時に決まる物を、器を丸ごと受ける口(既定値の口など)へ渡し、本体で計算する形は、まだ出せません(数なら数の計算、器なら `!_`)" + (" [関数 %s の中]" % f if f else ""))
+            for y in kids(x):
+                if isinstance(y, (tuple, list)): walk(y, f)
+        sv = self.cur_fn
+        try:
+            for f, b in self.live_bodies(): self.cur_fn = f; walk(b, f)
+            self.cur_fn = None
+            for n in self.nodes:
+                if n[0] not in ("def", "dyn"): walk(n, None)
+        finally: self.cur_fn = sv
 
     def single_possible(self):
         """関数ごとに『返値が、1 個だけ残った Int(処理系はリストでなく Int として扱う)になりうるか』。
@@ -13439,7 +13506,8 @@ class Program:
             x = tuple(pass_(y) if isinstance(y, (tuple, list)) else y for y in x)
             if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in self.fns and guess is None:
                 g_ = x[1][0][1]; ps_, pk_ = self.fns[g_], self.pkind.get(g_, [])
-                its_ = [x[1][0]] + [self.strip(a)[1] if i < len(pk_) and pk_[i] == "I" and (g_, ps_[i]) in getattr(self, "destr_rest", ()) and self.strip(a)[:1] == ("lift1",) else a for i, a in enumerate(x[1][1:])]
+                one_ = g_.startswith("_foldS_") and self.bodies.get(g_) == ("id", ps_[0])      # 数 1 つの畳み(その数そのもの。上の sc_fold_)
+                its_ = [x[1][0]] + [self.strip(a)[1] if i < len(pk_) and pk_[i] == "I" and (one_ or (g_, ps_[i]) in getattr(self, "destr_rest", ())) and self.strip(a)[:1] == ("lift1",) else a for i, a in enumerate(x[1][1:])]
                 if its_ != list(x[1]): return ("seq", its_) + tuple(x[2:])
             return x
         out = [pass_(n) for n in out]
@@ -13955,24 +14023,24 @@ class Program:
                 e = e0
                 nn = self.split_kind(e)
                 if nn is None: raise
-                sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+                sub = Program(nn); sub.destr_rest = set(getattr(self, "destr_rest", ())); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
                 out = sub.generate(target, source)
                 self.__dict__.update(sub.__dict__)
                 return out
-            sub = Program(self.nodes); sub.prefolded = True; sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
+            sub = Program(self.nodes); sub.prefolded = True; sub.destr_rest = set(getattr(self, "rest_left", ())); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
         except KindConflict as e:
             nn = self.split_kind(e)
             if nn is None: raise
-            sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+            sub = Program(nn); sub.destr_rest = set(getattr(self, "destr_rest", ())); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
         rw_ = self.rule_spread_rewrite()
         if rw_ is not None:                                # 規則を裸の口へ撒く呼びを包み(__rsp_f)へ向けて、作り直す
-            sub = Program(rw_); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+            sub = Program(rw_); sub.destr_rest = set(getattr(self, "destr_rest", ())); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
@@ -13986,7 +14054,7 @@ class Program:
             for n in self.nodes:
                 if n[0] == "def" and n[1] in sc_fold_ and n[2][0] == "lam": n = ("def", n[1], (n[2][0], n[2][1], ("id", n[2][1][0][1])) + tuple(n[2][3:])) + tuple(n[3:])
                 nn_.append(n)
-            sub = Program(nn_); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
+            sub = Program(nn_); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0); sub.destr_rest = set(getattr(self, "destr_rest", ()))
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
@@ -14015,7 +14083,7 @@ class Program:
         if nn is None and not getattr(self, "_urf_done", False):
             nn = unit_arg_ret_fold(self.nodes)            # 返す所の呼びの実引数が畳んで `!_`: 呼びは `!_`(V3・R125)。呼ばれなくなった実体は解かない
         if nn is not None:
-            sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); out = sub.generate(target, source)
+            sub = Program(nn); sub.destr_rest = set(getattr(self, "destr_rest", ())); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
         self.check_callmap()
@@ -14030,7 +14098,7 @@ class Program:
             self.__dict__.update(sub.__dict__)
             return out
         self.check_dyn()
-        self.sp = self.single_possible()
+        self.whole_mixed(); self.sp = self.single_possible()
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
         if ex0 and self.kind(ex0[-1], {}) in ("L", "G") and not self.stack_top(ex0[-1]) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
@@ -24626,7 +24694,7 @@ def main_(argv):
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が消えて 1 つ残りうる並びを、" in str(e) or "が構造体か分からない所はまだ出せません" in str(e) or "Vector(4 つの Float の字面の括り" in str(e)
-                or "を返しうる関数の結果(" in str(e) or "を並べた形だけです" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
+                or "を返しうる関数の結果(" in str(e) or "を並べた形だけです" in str(e) or "積 `,` の辺が実行時に消えて 1 つだけ残りうる" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); NEST_INLINE[0] = True
             try:
