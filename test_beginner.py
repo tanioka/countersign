@@ -30,6 +30,7 @@ SAY = [                                          # 名前, 源, 出力, stderr �
  ("枝の : の書き忘れ(&)", "f : x ?\n\tx > 0 & x < 9 1\n\t2\n\nprintln_int (f 5)\n", "", ["branch-colon"]),
  ("枝の : の書き忘れ(前の読み)", "f : x ?\n\tx > 0 1\n\t2\n\nprintln_int (f 5)\n", "2", ["branch-colon", "次の行へ進みます"], ["--compare-high"]),
  ("小数を println_int", "r : 2.5\nprintln_int (r * 2)\n", "", ["not-an-int", "`println_float`"]),
+ ("小数を int_to_str", "r : 2.5\nprintln (`r = ` (int_to_str r))\n", "r =", ["not-an-int", "`println_float`"]),
  ("0 除算", "println_int ((1 / 0) + 5)\n", "5", ["zero-division"]),
 ]
 for nm, src, out, has, *fl in SAY:
@@ -40,6 +41,7 @@ TIPS = [                                         # 案内した書き方は、�
  ("小数を出す", "println_float 1.5\nprintln_float (0.1 + 0.2)\n", "1.5 0.3"), ("逆の比べ", "f : x ?\n\tx <= 3 : 1\n\t0\n\nprintln_int (f 1)\n", "1"), ("括った鍵", "xs : 10 20 30\ni : 1\nprintln_int (xs ' (i))\n", "20"),
  ("仮引数を並べる", "add : x y ? x + y\nprintln_int (add 1 2)\n", "3"), ("`$` で渡す", "ap : h x ? @h x\ninc : x ? x + 1\nprintln_int (ap $inc 5)\n", "6"), ("呼び出しを括る", "f : x ? x + 1\nprintln_int ((f 1) + (f 2))\n", "5"),
  ("[~s] で受ける", "f : [~s] ?\n\ts = `ab` : 1\n\t0\n\nprintln_int (f `ab`)\n", "1"), ("文字の数", "println_int ||`abc`||\n", "3"), ("メモリの文字列", "str_put 0x500000 `abc`\nprintln_int (str_len 0x500000)\n", "3"),
+ ("数を文字列にする", "fz : n ? (n % 3 = 0 & `Fizz`) (n % 5 = 0 & `Buzz`) | (int_to_str n)\nprintln (fz 7)\nprintln (fz 9)\nprintln (fz 15)\n", "7 Fizz FizzBuzz"),
  ("小数のベクトルの +", "v : [1.0 2.0 3.0 4.0]\nw : v + v\nprintln_int (((w ' 0) = 2.0) & 7)\n", "7"), ("最後の行が既定", "f : x ?\n\tx > 0 : 1\n\t2\n\nprintln_int (f -5)\n", "2"),
 ]
 for nm, src, out in TIPS:

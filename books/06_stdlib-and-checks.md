@@ -288,6 +288,51 @@ fields 0 (str_split S 44 TAB 10)
 
 **確かめていないこと** 日本語など ASCII 以外の文字を、これらの関数で扱う例は、確かめていません。
 
+#### 数を文字列にする
+
+`int_to_str` は、整数を 10 進の文字列にして返します【拡張】。`str_int` と違って、置き場の番地は要りません。返るのは、バッククォートで囲んだものと同じ Sign の文字列です。空白で並べてつなげたり、そのまま `println` へ渡したりできます。
+
+<!-- 例 出力 -->
+```
+`std.sn`@~
+
+row : a b ? (int_to_str a) ` x ` (int_to_str b) ` = ` (int_to_str (a * b))
+fz : n ? (n % 3 = 0 & `Fizz`) (n % 5 = 0 & `Buzz`) | (int_to_str n)
+lp : n ?
+	n <= 15 : (println (fz n)) & (lp (n + 1))
+
+println (row 12 34)
+println_int ||int_to_str 12345||
+lp 1
+```
+
+<!-- 出力 -->
+```
+12 x 34 = 408
+5
+1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+```
+
+`fz` は、FizzBuzz の答えを 1 行で書いたものです。3 でも 5 でも割り切れない数では、`Fizz` と `Buzz` がどちらも `!_` になって消えます。何も残らないので、`|` の右の `int_to_str n` が答えになります【仕様】。
+
+`int_to_str` が受けるのは整数だけです。小数や文字を渡すと、答えは `!_` です【拡張】。
+
+文字列の隣に数をそのまま置いても(`` `x = ` 42 ``)、この処理系は数を 10 進の綴りにしてつなぎます【実装】。数と文字列を並べた時の読みは、仕様では決まっていません。`int_to_str` を通せば、文字列どうしの並びになります。
+
 ### レシピ5 ファイルを読み書きする
 
 **やりたいこと** 作業フォルダの中にファイルを作り、足して書き、読み戻す。無いファイルを読むとどうなるかを見る。
@@ -570,7 +615,7 @@ b 2 3 2 ^ ^ :
 | 乱数 | `rand_seed` `rand_int` `rand_range` |
 | 並び | `arr_get` `arr_set` `arr_sum` `arr_max` `arr_min` `arr_find` `arr_reverse` `arr_sort` `arr_sorted` `arr_bsearch` |
 | 文字列 | `str_put` `str_len` `str_cat` `str_cmp` `str_find` `str_starts` `str_ends` `str_sub` `str_upper` `str_lower` `str_trim` `str_reverse` `str_split` |
-| 変換 | `str_int` `str_to_int` `str_is_int` `str_hex` |
+| 変換 | `str_int` `str_to_int` `str_is_int` `str_hex` `int_to_str` |
 | 出す | `print` `println` `print_mem` `println_mem` `print_int` `println_int` `print_float` `println_float` `newline` |
 | ファイル | `write_file` `append_file` `read_file` `file_size` `file_exists` |
 

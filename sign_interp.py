@@ -919,6 +919,8 @@ def static_misc(nodes, env):
             f_ = strip(n[1][0])[1]; a = bare(f_, bound)
             if f_ in ("print_int", "println_int") and f_ in stds and f_ not in tops and len(n[1]) == 2 and is_float(n[1][1], bound):
                 note_at("not-an-int", f"`{f_}` は整数だけを出します。小数には何も出しません。`{f_[:-3]}float` を使います", line_in(n))
+            if f_ == "int_to_str" and f_ in stds and f_ not in tops and len(n[1]) == 2 and is_float(n[1][1], bound):
+                note_at("not-an-int", "`int_to_str` は整数だけを文字列にします。小数の答えは `!_` です。小数は `println_float` で出せます", line_in(n))
             for y in n[1][1:] if a else []:
                 if kind(y, bound) == "文字列" and length(y) > 1:
                     if f_ in stds: tip = f"。`{f_}` の引数は、メモリに置いた文字列の番地です。`str_put 0x500000 {text(y)}` のように空いている番地へ置いて、その番地を渡します" if f_.startswith(("str_", "print_mem", "println_mem", "file_", "read_file", "write_file", "append_file")) else ""
