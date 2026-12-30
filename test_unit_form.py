@@ -41,4 +41,8 @@ for s, w in ((P + "0 < x", "5"), (P + "0 <= x", "5"), (P + "1 <= x", "5"), (P + 
 check("x : 5.5\n0 < x", "5.5", asm=False)                                  # コンパイラは Float の答えの印字をまだ持たない
 m = machine("x : 5.5\n0 < x"); ok = "Float の答えの印字はまだ出せません" in m; bad += not ok; print(("ok  " if ok else "NG  ") + "Float の答えの印字は、内部エラーでなく断る", "" if ok else m)
 check(P + "[0 < _] x", "5", asm=False)
+# Int の最小値も字面なので左を答える(コンパイラは式の木で読む)。コンパイラは答えるか、最小値を運べないと止まる(main からの制限)か。右の最小値を答えてはならない
+for s, w in (("(0 > -9223372036854775808) + 1", "1"), ("(1 >= (-9223372036854775808)) + 1", "2")):
+    check(s, w, asm=False); m = machine(s); ok = m == w or "Int minimum" in m; bad += not ok
+    print(("ok  " if ok else "NG  ") + "コンパイラ " + repr(s), "" if ok else m)
 print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)

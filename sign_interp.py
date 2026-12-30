@@ -4308,6 +4308,7 @@ def strict_addr_bin(n, op, env):
 
 CMP = {"<", "<=", "=", "==", ">=", ">", "!=", "!=="}
 
+MIN_LIT = {}                                     # コンパイラが式の木で読んだ字面 -9223372036854775808(id → 節)。単位の形の判定(_bare_lit)で字面と見分ける。手で書いた同じ式は字面でない
 UNIT_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
 def _unit_lit(n):
     """字面の 0・1(`(0)`・`-0`・`0.0` も)なら、その数。`0r0`・`0b0`・`0x0` は語の綴りなので単位と読まない"""
@@ -4316,7 +4317,9 @@ def _unit_lit(n):
     return n[1] if n[0] == "lit" and len(n) == 2 and type(n[1]) in (int, float) and n[1] in (0, 1) else None
 def _bare_lit(n):
     """字面1つ(`5`・`-5`・`(5)`・`[5]`・`\\a`・文字列)か"""
-    while n[0] in ("block", "lift") and len(n) == 2 and isinstance(n[1], tuple): n = n[1]
+    while n[0] in ("block", "lift") and len(n) == 2 and isinstance(n[1], tuple):
+        if id(n) in MIN_LIT: return True
+        n = n[1]
     return n[0] in ("lit", "str") or n[0] == "neg" and n[1][0] == "lit"
 def unit_form(n):
     """単位の形(設計者の答え 2026-12-30、Discussion #313 のオ。範囲は core0.2 の 2026-12-06 の決め): `0 < x`・`1 <= x` は x を答える。
@@ -5452,7 +5455,7 @@ class Parser:
                 q_ = self.peek()                                  # V5: 負の数の字面 `-N` は `-` と数字で1つの字面。最小値 `-9223372036854775808` は溢れない
                 if q_ is not None and q_.kind == "NUM" and q_.start == t.end and q_.text.isdigit() and int(q_.text) == 1 << 63 and INT_MIN == -(1 << 63) and lit_checked():
                     if LIT_ASM[0]:                                # コンパイラ: 同じ値の式 `(0 - 9223372036854775807) - 1` で読む(最小値は計算の答えとして運ぶ。運べない所は罠 7。2026-12-27)
-                        self.next(); return ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1)))
+                        self.next(); n_ = ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1))); MIN_LIT[id(n_)] = n_; return n_
                     self.next(); return ("lit", INT_MIN)
                 return ("neg", self.parse_expr(230))
             if g == "$":
