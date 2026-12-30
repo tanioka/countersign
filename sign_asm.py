@@ -12488,7 +12488,7 @@ class Program:
     def solve_prange(self):
         """仮引数の範囲(_solve_prange)。詰まる呼び(slid_in)の呼び先の仮引数は「分からない」とする。詰まる呼びは範囲が広いほど増えるので、
         見つかるたびに、その関数を外して始めから数え直す(増える一方なので止まる)"""
-        self.slid = frozenset()
+        self.slid = frozenset(); self._pr_has = {}; self._pr_memo = {}
         while True:
             self._solve_prange()
             found = self.slid_scan()
@@ -12528,13 +12528,23 @@ class Program:
         self.prange = {}
         if not (STRICT[0] or INTMIN[0]): return              # --intmin: 仮引数の範囲から、最小値に着かない関数・項を見分ける(vrange)
         escaped = set(self.slid)
-        def calls(rnow):
-            acc = {}
+        has = self._pr_has                                  # id(節) → 中に関数の名前があるか(無い所は歩かない)
+        def refs(x):
+            r = has.get(id(x))
+            if r is None:
+                r = x[:1] == ("id",) and len(x) == 2 and x[1] in self.fns if isinstance(x, tuple) else False
+                for y in x:
+                    if isinstance(y, (tuple, list)) and refs(y): r = True
+                has[id(x)] = r
+            return r
+        def site(root, rng0):
+            """1 つの定義・行の中の呼びが、呼び先の仮引数へ渡す範囲(acc)と、値として使われる関数の名前(escaped)"""
+            acc = {}; escaped = set()
             def visit(n, rng):
+                if not isinstance(n, (tuple, list)) or not n or not refs(n): return
                 if isinstance(n, list):
                     for x in n: visit(x, rng)
                     return
-                if not isinstance(n, tuple) or not n: return
                 k = n[0]
                 if k == "cases":
                     rows = n[1]
@@ -12572,10 +12582,25 @@ class Program:
                     return
                 if k == "id" and len(n) == 2 and n[1] in self.fns: escaped.add(n[1]); return
                 for x in n[1:]: visit(x, rng)
-            for nd in self.nodes:
+            visit(root, rng0); return acc, escaped
+        memo = self._pr_memo                               # (定義, その仮引数の範囲) → site の答え。関数の答えの範囲(vfret)などは、solve_prange の間は変わらないので、範囲が同じなら同じ
+        def calls(rnow):
+            acc = {}
+            for i_, nd in enumerate(self.nodes):
                 if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam":
-                    if nd[1] in self.live and nd[1] in reached: visit(nd[2][2], {p_: r_ for p_, r_ in rnow.get(nd[1], {}).items()})
-                else: visit(nd, {})
+                    if not (nd[1] in self.live and nd[1] in reached): continue
+                    root, rng0 = nd[2][2], dict(rnow.get(nd[1], {}))
+                else: root, rng0 = nd, {}
+                key = (i_, frozenset(rng0.items())); m = memo.get(key)
+                if m is None: m = memo[key] = site(root, rng0)
+                escaped.update(m[1])
+                for f, rs in m[0].items():
+                    lst = acc.get(f)
+                    if lst is None: acc[f] = list(rs); continue
+                    for j, r in enumerate(rs):
+                        a = lst[j]
+                        if a == "top" or r is None: continue
+                        lst[j] = r if r == "top" or a is None else (min(a[0], r[0]), max(a[1], r[1]))
             return acc
         aff = self.affine_params(escaped_hint=None)
         for q_, c_ in self.__dict__.get("aff_ext", {}).items(): aff[q_] = min(c_, aff.get(q_, INT_MAX))
@@ -18957,9 +18982,14 @@ def inline_struct_ctor(nodes):
     out = [walk(nd) for nd in nodes]
     return out if changed[0] else None
 
+_OPDEF_MEMO = {}           # id(節) → (節, _has_opdef の答え)。同じ定義の並びを何度も尋ねるので、並びの要素(定義・行)ごとに覚える。節も持つのは、番号が使い回されないように
+def _opdef_in(y):
+    m = _OPDEF_MEMO.get(id(y))
+    if m is None or m[0] is not y: m = _OPDEF_MEMO[id(y)] = (y, _has_opdef(y))
+    return m[1]
 def _has_opdef(x):
     """演算子の上書き(`[+] : a b ? a * b`)が木のどこかにあるか。あれば、演算を出す側で計算して畳まない"""
-    if isinstance(x, list): return any(_has_opdef(y) for y in x)
+    if isinstance(x, list): return any(_opdef_in(y) if isinstance(y, tuple) else _has_opdef(y) for y in x)
     return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(_has_opdef(y) for y in kids(x) if isinstance(y, (tuple, list))))
 
 def float_site_split(nodes):
@@ -24483,6 +24513,7 @@ def main_(argv):
     path = out = elf = None; WORK_LIMIT[0] = None; VIA_SIR[0] = False      # 前の呼びの --via-sir を持ち越さない(1 つの処理の中で、指定を変えて何度も呼ぶ所がある)
     import sign_peep; sign_peep.OFF[0] = False
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
+    _OPDEF_MEMO.clear()
     INTMIN[0] = True; W1MIN[0] = True                  # 既定(同じ処理系で何度も呼ばれても、前の呼びの --no-intmin・--par を持ち越さない)
     if "--compare-high" not in argv and "--compare-low" not in argv:      # 比較演算の段も同じ(前の呼びの --compare-high を持ち越さない)
         import sign_interp as _si0; _si0.COMPARE_LOW[0] = True
