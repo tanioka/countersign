@@ -1686,7 +1686,7 @@ class FnGen:
         if cmp_ is not None:                           # 比べの値(成り立てば左の項): 左の項の最小値は、印 1 の値として出す(gen_cmp の aw)
             try: return all(self.prog.kind(o_, self.kinds) == "I" and self.prog.dom(o_, self.name) == "I" for o_ in cmp_)
             except AsmError: return False
-        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/",) if W1MIN[0] else ()): return False
+        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/", "%") if W1MIN[0] else ()): return False      # 余りも: `最小値 % !_` は最小値(`!_` は単位元)
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) == "I" for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
@@ -12024,21 +12024,13 @@ class Program:
         if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 == len(self.fns[n[1][0][1]]):
             f = n[1][0][1]; fr = self.__dict__.get("vfret", {})
             return fr.get(f, TOP) if f in fr or not self.__dict__.get("fret_phase") else fr.get(f)
-        if k == "bin" and n[1] in ("+", "-", "*"):
+        if k == "bin" and n[1] in ("+", "-", "*", "/", "%"):
             a, b = self.vrange(n[2]), self.vrange(n[3])
             if a is None or b is None: return un(a, b)      # `!_` は単位元(片方が `!_` なら残った辺が答え)
-            if n[1] == "+": return cl(a[0] + b[0], a[1] + b[1])
-            if n[1] == "-": return cl(a[0] - b[1], a[1] - b[0])
-            ps = [x * y for x in a for y in b]; return cl(min(ps), max(ps))
-        if k == "bin" and n[1] in ("/", "%"):
-            a, b = self.vrange(n[2]), self.vrange(n[3])
-            if a is None or b is None: return un(a, b)
-            m = max(abs(a[0]), abs(a[1]))
-            if n[1] == "%":
-                bm = max(abs(b[0]), abs(b[1])) - 1
-                return (0 if a[0] >= 0 else max(a[0], -bm), 0 if a[1] <= 0 else min(a[1], bm))      # 余りは割られる数の符号で、|余り| < |割る数| ≤ 2^63(最小値にならない)
-            if b[0] > 1 or b[1] < -1: return (-min(m, INT_MAX), min(m, INT_MAX))      # |割る数| ≥ 2 なら |商| ≤ |割られる数| / 2
-            return (IMIN if a[0] == IMIN else -min(m, INT_MAX), min(m, INT_MAX))
+            r = self.vr_arith(n[1], a, b, cl)
+            if self.maybe(n[3]): r = un(r, a)               # 右が `!_` になりうるなら、答えは左のままでありうる(`!_` は単位元。SirZP の証明で見つけた。2026-12-30)
+            if self.maybe(n[2]): r = un(r, b)
+            return r
         if k == "cases":
             rows = n[1]; acc = None
             for i, (c, v) in enumerate(rows):
@@ -12054,6 +12046,18 @@ class Program:
         if k == "bin" and n[1] == "&": return self.vrange(n[3])
         if k == "bin" and n[1] == "|": return un(self.vrange(n[2]), self.vrange(n[3]))
         return TOP
+
+    def vr_arith(self, op, a, b, cl):
+        """両方の項が値の時の、和・差・積・商・余りの答えの範囲(溢れは `!_` なので値域で切る)"""
+        if op == "+": return cl(a[0] + b[0], a[1] + b[1])
+        if op == "-": return cl(a[0] - b[1], a[1] - b[0])
+        if op == "*": ps = [x * y for x in a for y in b]; return cl(min(ps), max(ps))
+        m = max(abs(a[0]), abs(a[1]))
+        if op == "%":
+            bm = max(abs(b[0]), abs(b[1])) - 1
+            return (0 if a[0] >= 0 else max(a[0], -bm), 0 if a[1] <= 0 else min(a[1], bm))      # 余りは割られる数の符号で、|余り| < |割る数| ≤ 2^63(最小値にならない)
+        if b[0] > 1 or b[1] < -1: return (-min(m, INT_MAX), min(m, INT_MAX))      # |割る数| ≥ 2 なら |商| ≤ |割られる数| / 2
+        return (-(1 << 63) if a[0] == -(1 << 63) else -min(m, INT_MAX), min(m, INT_MAX))
 
     def solve_fret(self):
         """--intmin: 関数ごとの答えの範囲(vrange)。下から始めて広げ、伸び続ける端は値域の端まで広げて止める"""

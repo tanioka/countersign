@@ -3,8 +3,9 @@ formal/lean/SirZP.lean の `J` の配列(Lean の文字)に写す。sirzt_gen.py
   * 取り出すのは、算術の命令(`adds` など)から合流点(`ret` の前のラベル)までと、関数の後ろの冷たい道。
   * 合流点は `J.done`、冷たい道から合流点へ戻る `b` は `J.back`、罠 7 へ飛ぶ `cbz` は `J.cbzT`。
   * `--no-peephole --no-opt --no-range`、深さの検査なし(SIGN_DEPTH_CHECK=0)。
-使い方: python3 sirzp_gen.py        (Lean の文字を出す)
-        python3 sirzp_gen.py --check (formal/lean/SirZP.lean の GENERATED と同じか確かめる。違えば exit 1)"""
+使い方: python3 sirzp_gen.py         (Lean の文字を出す)
+        python3 sirzp_gen.py --write (formal/lean/SirZP{add,sub,div,mod}.lean を書く)
+        python3 sirzp_gen.py --check (その 4 つが今の出力と同じか確かめる。違えば exit 1)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import contextlib, io, re, sys, tempfile
 import sign_asm as A
@@ -20,7 +21,7 @@ M = ("m : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk\n\n"
      "n : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk > 5 : k\n\n")
 # 項の種類 → 左・右の項の書き方(SirZP.K)
 KINDS = {"val": ("(x / 7)", "(y / 7)"), "may": ("(x / y)", "(y / x)"), "w1": ("(m x)", "(m y)"), "pair": ("(n x)", "(n y)")}
-OPS = [("add", "+"), ("sub", "-")]
+OPS = [("add", "+"), ("sub", "-"), ("div", "/"), ("mod", "%")]
 TEMPLATES = [("tpl_%s_%s_%s" % (o, kl, kr), o, kl, kr, "%s %s %s" % (KINDS[kl][0], sym, KINDS[kr][1])) for o, sym in OPS for kl in KINDS for kr in KINDS]
 CAP = []
 UNKNOWN = set()
@@ -83,6 +84,10 @@ def to_lean(hot, cold, join):
         elif g(r"mov x(\d+), x(\d+)"): s = "J.i (I.mov %s %s)" % m.groups()
         elif g(r"cmp x(\d+), x(\d+)"): s = "J.i (I.cmpR %s %s)" % m.groups()
         elif g(r"cmp x(\d+), #(\d+)"): s = "J.i (I.cmpI %s %s)" % m.groups()
+        elif g(r"cmn x(\d+), #1"): s = "J.cmn1 %s" % m.group(1)
+        elif g(r"cset x(\d+), eq"): s = "J.csetEq %s" % m.group(1)
+        elif g(r"sdiv x(\d+), x(\d+), x(\d+)"): s = "J.i (I.sdiv %s %s %s)" % m.groups()
+        elif g(r"msub x(\d+), x(\d+), x(\d+), x(\d+)"): s = "J.i (I.msub %s %s %s %s)" % m.groups()
         elif g(r"mov x(\d+), #0"): s = "J.mov0 %s" % m.group(1)
         elif g(r"mov x(\d+), #1"): s = "J.mov1 %s" % m.group(1)
         elif g(r"movz x(\d+), #0x8000, lsl #48"): s = "J.i (I.movz %s)" % m.group(1)
@@ -95,6 +100,7 @@ def to_lean(hot, cold, join):
             t = rel(m.group(1)); s = ("J." + t) if isinstance(t, str) else "J.i (I.b %d)" % t
         elif l == "adrp x12, _sign_iovf": s = "J.i I.adrpI"
         elif l == "str x13, [x12, :lo12:_sign_iovf]": s = "J.i I.strF"
+        elif l == "str x14, [x12, :lo12:_sign_iovf]": s = "J.strF14"
         else: UNKNOWN.add(l); s = "?? " + l
 
         out.append(s); k += 1
@@ -105,7 +111,7 @@ THM = """theorem {n}_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x
     (pl : pre K.{kl} x) (pr : pre K.{kr} y) : Spec AOp.{o} K.{kl} K.{kr} K.{rk} x fx y fy (runJ {n} 80 s) := by
   rw [st_pc0 s hs]
   simp [{n}, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 """
 THM_INT = """
@@ -123,28 +129,50 @@ def rkind():
     return "pair" if "f" in getattr(p, "iflagfns", ()) else "may"
 
 
-def generate():
+HEAD = """import SirZP
+import Std.Tactic.BVDecide
+/-! 既定の形の {op} のテンプレートと、その正しさ(`sirzp_gen.py --write` が今の sign_asm.py の出力から作る。手で直さない) -/
+
+namespace SirZP
+open SirZT
+
+-- BEGIN GENERATED
+"""
+TAIL = """-- END GENERATED
+
+end SirZP
+"""
+
+
+def generate(op=None):
+    """演算 op のテンプレートと定理の Lean の文字(op が None なら全部)"""
     blocks = []
     for name, o, kl, kr, e in TEMPLATES:
+        if op is not None and o != op: continue
         ls = func(compile_text(M + "f : x y ? %s\n\nf (@0x10000) (@0x10008)\n" % e))
         hot, cold, join = tail(ls)
         body = to_lean(hot, cold, join)
         rk = rkind()
         blocks.append("def %s : Array J := #[\n%s]\n\nset_option maxHeartbeats 4000000 in\n" % (name, ",\n".join("  " + x for x in body))
-                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk) + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" else ""))
+                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk).replace("unfold NICHE at *; bv_decide", "generalize BitVec.srem x y = q at *\n  by_cases hxn : x = NICHE <;> by_cases hyn : y = NICHE <;> simp only [hxn, hyn] at * <;>\n    (unfold NICHE at *; bv_decide)" if o == "mod" else "unfold NICHE at *; bv_decide")
+                      + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" and o in ("add", "sub") else ""))
     return "\n".join(blocks)
 
 
+def path_of(op):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "formal", "lean", "SirZP%s.lean" % op)
+
+
 if __name__ == "__main__":
-    g = generate()
+    texts = {o: HEAD.format(op=o) + generate(o).strip() + "\n" + TAIL for o, _ in OPS}
     if UNKNOWN: print("知らない命令:\n  " + "\n  ".join(sorted(UNKNOWN))); sys.exit(1)
-    if "--check" in sys.argv:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "formal", "lean", "SirZP.lean")
-        t = open(path, encoding="utf-8").read()
-        m = re.search(r"-- BEGIN GENERATED\n(.*?)-- END GENERATED", t, re.S)
-        if m is None: print("SirZP.lean に GENERATED の区切りがありません"); sys.exit(1)
-        if m.group(1).strip() != g.strip():
-            print("SirZP.lean の GENERATED が今の sign_asm.py の出力と違います。python3 sirzp_gen.py の出力で置き換えてください")
-            print(g); sys.exit(1)
+    if "--write" in sys.argv:
+        for o, t in texts.items(): open(path_of(o), "w", encoding="utf-8").write(t)
+        print("書いた: " + ", ".join(os.path.basename(path_of(o)) for o in texts))
+    elif "--check" in sys.argv:
+        bad = [o for o, t in texts.items() if not os.path.exists(path_of(o)) or open(path_of(o), encoding="utf-8").read() != t]
+        if bad:
+            print("formal/lean/SirZP{%s}.lean が今の sign_asm.py の出力と違います。python3 sirzp_gen.py --write で作り直してください" % ",".join(bad)); sys.exit(1)
         print("SirZP: %d 個のテンプレート(と定理の文)が今の sign_asm.py の出力と同じ" % len(TEMPLATES))
-    else: print(g)
+    else:
+        for t in texts.values(): print(t)
