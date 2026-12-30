@@ -2077,6 +2077,7 @@ def _pure_l4(cl):                                # 本体を書いたファイ�
     return bool(p) and file_layer(p[0]) == 4
 def _pure_build(cl, sig, nodes, index, depth):
     """cl を型 sig(各引数 'i' 整数 / 'l' List / '?')で Python の関数にする。(番号, 答えの型) か、作れなければ None"""
+    if LIST_V2[0] and cl.params and any(sp[0] == "destr" and not sp[1] and sp[2] and not (len(sp) > 4 and sp[4]) for sp in cl.params): return None      # --list-v2: 位置 0 の残りの単独要素は要素自身(速い道は [x] にするので普通の道へ)
     key = (id(cl.body), id(cl.env), sig)
     if key in index:
         n2 = nodes[index[key]]
@@ -3384,6 +3385,8 @@ def bind_destr(spec, a, env):
     if rest and isinstance(a, ZList) and not names: env.__dict__.setdefault("uncount", set()).add(rest)       # R90 残り
     if rest:
         mid = items[nb:n_all - na] if na else items[nb:]
+        if LIST_V2[0] and not nb and not na and not is_text and len(mid) == 1:      # --list-v2: 位置 0 の残り(全体受け `[~xs]`)は恒等で、単独の要素は要素自身(list_cheat_sheet.md §3)
+            env.set(rest, mid[0]); return
         env.set(rest, mid if mid else UNIT)
 
 def _hof_inner_mark(items, hof):               # R138: 穴を全部埋めた後ろの内側の `_`(後ろに値が続く)。並びの終わりの `_` は消えて通る
@@ -6116,6 +6119,13 @@ def place_call(items, env):
             if p_ is not None and _is_place_val(p_.get()): places_[sp[2]] = p_      # 引いた中身が番地なら、仮引数は番地を受けるだけ(`q # 7` は番地の先へ)
     if not places_ and not wrap_: return False
     PLACE_PENDING.append((id(g_.body), places_, wrap_)); return True
+def v2_slice(v):
+    """--list-v2: 後置 `~` の鍵の切り出し(list_cheat_sheet.md §4)。残りが1つのスカラーなら要素自身(`[5 6] ' 1~` は 6)、
+    1つの器なら段を保つ。空の切り出しは `!_`(`[1 2 3] ' 3~`)"""
+    if isinstance(v, list) and not isinstance(v, (Struct, dict, Open)):
+        if not v: return UNIT
+        if len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): return v[0]
+    return v
 def element_seat(items, env):
     """--list-v2: 括りの中の並び(要素の席)。どの項も値(数・文字列・器)なら、器の項は器のまま1つの要素にする
     (list_cheat_sheet.md: `[[1 2] [3 4]]` の長さ 2、`[1 2 [3 4]]` の長さ 3、`[`ab` `cd`]` は 2 つの要素)。
@@ -6596,6 +6606,8 @@ def _ev(n, env):
             _l = fn_operand(id_operand(ev(n[2], env), "`'` の左(引く器の側)"), "`'` の左(引く器の側)")
             if STRICT_GATES and isinstance(_l, (Ref, VarRef)) and n[3][0] == "lit" and type(n[3][1]) is int and len(n[3]) == 2:     # R102: `$x ' 0` は x を下ろしたもの(`@[$x]`)、`' k≠0` は領域の外で `_`
                 return _l if n[3][1] in (0, -1) else UNIT      # R102・R26: 関数の番地の `' 0`(と長さ1の `' -1`)は同じ番地。ほかの位置は領域の外で `!_`
+            if LIST_V2[0] and n[3][0] == "post" and n[3][1] == "~":
+                return v2_slice(do_get(_l, n[3], env))
             return do_get(_l, n[3], env)
         if op == "@": return do_get(fn_operand(id_operand(ev(n[3], env), "`@` の右(引く器の側)"), "`@` の右(引く器の側)"), n[2], env)
         if STRICT_GATES and (op in ARITH_ADDR or op in CMP_ADDR): return strict_addr_bin(n, op, env)
