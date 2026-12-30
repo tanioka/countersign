@@ -122,7 +122,7 @@ jobs:
           key: olean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean/*.lean', 'formal/lean/lean-toolchain', 'formal/lean/build_tree.py') }}
       - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
         if: steps.olean.outputs.cache-hit != 'true'
-        run: python3 formal/lean/build_tree.py /tmp/olean 3
+        run: python3 formal/lean/build_tree.py /tmp/olean 2          # 3 本以上にしない: 機械が混むと bv_decide が時間切れになりうる(2026-12-31 に SirZPdiv が落ちた)。速くもならない
       - name: 定数で割る割り算を掛け算とずらしにする証明(formal/divmagic/DivMagic.lean。エラー・sorry があれば失敗)
         run: |
           set -euo pipefail
