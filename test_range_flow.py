@@ -42,6 +42,18 @@ for nm, src, vals, want in [
     s = STD + src + calls("f", vals); t, e = asm(s); got = run(t) if t else e[-200:]
     check("誤り: " + nm, got == want == interp(s), repr((got, interp(s))))
 
+# メモリから読んだだけの語(型の決まらない語)の最小値のビット列も、`!_` の相手として残る時は値(2026-12-31 に直した)。まだ運べない所は止まる(違う値は出さない)
+for ex_, want, stop in [("(b || (b - a)) && 255", "0\n", False), ("((b * b) / b) % 100", "-8\n", False), ("(b | b)", num(MIN), True), ("b << (b - a)", num(MIN), True)]:
+    for pre in ("f : a b ? %s\n\n", "f : a b ?\n\tb < 0 : %s\n\t7\n\n"):
+        s = STD + pre % ex_ + calls("f", [(63, MIN)]); got = run(asm(s)[0]); w_ = interp(s)
+        check("読んだ語: " + (pre % ex_).strip().replace("\n", " / "), got == w_ or stop and got == "<trap>", repr((got, w_)))
+for a_ in ("(@0x20000) + 0", "(@0x20000) * 1", "0 + (@0x20000)"):
+    s = STD + "0x20000 # %s\nf : n ? n %% 10\n\nprintln_int ((f (%s)) | 12345)\n" % (num(MIN), a_); got = run(asm(s)[0])
+    check("読んだ語を渡す: " + a_, got == "-8\n" == interp(s), repr(got))
+
+# `!_` の実引数は消えて、関数は後ろの要素を取る(V3): `dv X 8 0` は X が `!_` なら dv 8 0。仮引数 b の範囲を 8 だけと見て、0 で割る検査を省いてはいけない
+s = "dv : a b ? a / b\ndv ((@0x10000) > 9) 8 (@0x10008)\n"; t, e = asm(s); check("詰まる実引数: 0 で割る検査が残る", t is not None and "0 で割ると" in t, e[-200:])
+
 # 2. 形(関数の中に溢れの検査 b.vs があるか)
 for nm, src, f, chk in [
         ("`&` の条件", "f : n ?\n\tn > 0 & n < 100 : n * 1000\n\t7\n\nf (@0x20000)\n", "f", False),
@@ -87,7 +99,7 @@ def cond():
     if k < .5: return cmp1()
     return "(%s) %s (%s)" % (cmp1(), "&" if k < .8 else "|", cmp1())
 def fn(name): return "%s : a b ?\n%s\t%s\n\n" % (name, "".join("\t%s : %s\n" % (cond(), ex()) for _ in range(r.randint(1, 3))), ex())
-cnt = skip = trap = other = 0; wrong = []
+cnt = skip = trap = 0; wrong = []
 for q in range(n):
     hb = r.choice(["x % 10", "x && 255", "x >> 60", "x + 1", "0 - x", "|x|"])
     src = STD + ("h : x ? %s\n\n" % hb if r.random() < .5 else "h : x ?\n\tx > 0 & x < 1000 : %s\n\t%s\n\n" % (hb, r.choice(["5", "x", "x / 3"]))) + fn("f")
@@ -105,12 +117,7 @@ for q in range(n):
     got, want = run(t), interp(s); cnt += 1
     if got.endswith("<trap>") and want.startswith(got[:-6]): trap += 1      # 最小値をまだ運べない所で止まる【実装の制限】。違う値ではない
     elif got != want:
-        # 読んだだけの語(型の決まらない語)の最小値のビット列が、`!_` の相手として残る形(`b || (b - a)` で右が溢れた時など)は、
-        # 範囲の解析と関係なく `!_` に化ける(前からの誤り。docs/interp_vs_compiler.md)。違う行の入力がどれも最小値を含む時だけ別に数え、多ければ失敗にする
-        g_, w_ = got.split("\n"), want.split("\n")
-        cut = g_[-1] == "<trap>"; g_ = g_[:-1]           # 途中で止まった時は、止まる前の行だけを比べる
-        if (cut or len(g_) == len(w_) - 1) and all(MIN in vals[i] for i in range(len(g_)) if g_[i] != w_[i]): other += 1
-        else: wrong.append((s, got, want))
+        wrong.append((s, got, want))
 for s, g, w in wrong[:3]: print(s, "機械語:", g.split(), "\n処理系:", w.split(), sep="\n")
-check("乱数: 照らした %d 件・断り %d 件・止まる %d 件・前からの誤り %d 件・違い %d 件" % (cnt, skip, trap, other, len(wrong)), not wrong and other <= 3 + cnt // 100 and cnt - trap >= n // 2)
+check("乱数: 照らした %d 件・断り %d 件・止まる %d 件・違い %d 件" % (cnt, skip, trap, len(wrong)), not wrong and cnt - trap >= n // 2)
 print("全部通った" if not bad else "失敗 %d" % bad); sys.exit(1 if bad else 0)
