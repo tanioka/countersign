@@ -3109,7 +3109,7 @@ def ev_tail(n, env):
         if n[1][0] == "seq":
             if LIST_V2[0]:                                           # --list-v2: 返す所の括りも要素の席(`f : x ? [x x]`)
                 _es = element_seat(n[1][1], env)
-                if _es is not None: return _es
+                if _es is not NOSEAT: return _es
             if len(n[1][1]) == 4 and VEC_SHAPE[0] and is_vec4(n): return ev(n, env)      # 書いた Vector は、返す所でも Vector(括りを外すと List になる)
             if STRICT_GATES: NOREG[0] = True
         return ev_tail(n[1], env)
@@ -6188,9 +6188,13 @@ def v2_probe(argv):
     import io, contextlib
     global STRICT_GATES, arith
     LIST_V2[0] = "--list-v2" in argv; strict = "--strict" in argv
+    low = "--v2-lower" in argv                                          # 書き直した木(sign_v2check.lower)を前の読みで走らせる
     cs = [a[10:] for a in argv if a.startswith("--charset=")]
     path = [a for a in argv if not a.startswith("--")][0]
     src = open(path, encoding="utf-8").read()
+    if low:
+        import sign_v2check
+        LIST_V2[0] = False; NODES_HOOK[0] = (src, sign_v2check.lower)
     CHARSET[0] = cs[0] if cs else "ascii"; CHARSET_CLI[0] = CHARSET[0]
     DEF_END_BLANK[0] = True; STRICT_GATES = strict
     if not strict: INTCHK[0] = True; arith = arith_checked              # 機械と同じ 64 ビットの Int で比べる
@@ -6214,22 +6218,27 @@ def v2_probe(argv):
     try: print(sorted((str(k), str(v)) for k, v in MEMORY.items()))
     except Exception: print("?")
     return 0
+NOSEAT = object()
 def element_seat(items, env):
     """--list-v2: 括りの中の並び(要素の席)。どの項も値(数・文字列・器)なら、器の項は器のまま1つの要素にする
     (list_cheat_sheet.md: `[[1 2] [3 4]]` の長さ 2、`[1 2 [3 4]]` の長さ 3、`[`ab` `cd`]` は 2 つの要素)。
-    関数・流れ・印・穴の混じる並びは今の読みに任せる(None)"""
+    答え: NOSEAT なら何も評価していない(印・穴・流れ・番地の読みの混じる並び、名前の関数が頭の呼び)ので、呼んだ側が今の道で評価する。
+    それ以外は値。関数・`!_`・数だけの並びなど要素の席にならない時は、評価した項をそのまま今の道(ev_seq)へ渡して畳んだ値を返す
+    (項を 2 度評価しない: 番地への書き・読みを繰り返さない)"""
     for m in items:
-        if m in (MARK, HOLE) or m[0] in ("post", "input", "hole") or (m[0] == "not" and m[1] == ("hole",)): return None
+        if m in (MARK, HOLE) or m[0] in ("post", "input", "hole") or (m[0] == "not" and m[1] == ("hole",)): return NOSEAT
+    v0 = ev_head(items[0], env)
+    if items[0][0] == "id" and (isinstance(v0, Closure) or v0 is ID or callable(v0)): return NOSEAT      # 名前の関数が頭: 呼び(今の道。末尾呼びもそのまま)
+    raw = [v0] + [ev_head(m, env) for m in items[1:]]
     vals = []
-    for m in items:
-        v = ev(m, env)
+    for v in raw:
         if isinstance(v, Open): v = close(v)
-        if isinstance(v, (Closure, Stream, Struct, dict)) or v is ID or type(v) in FLOWS or is_unit(v): return None
-        if not (isinstance(v, (list, str)) or is_num(v)): return None
+        if isinstance(v, (Closure, Stream, Struct, dict)) or v is ID or type(v) in FLOWS or is_unit(v): vals = None; break
+        if not (isinstance(v, (list, str)) or is_num(v)): vals = None; break
         if type(v) in (list, WLen) and len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): v = v[0]      # 長さ1の器の答えは、その数(`[(f 1) (f 4)]`。core0.2 の実測)
         vals.append(v)
-    if len(vals) < 2: return None
-    if all(is_num(v) for v in vals): return None                 # 数だけの並びは今の読みと同じ器(数の昇格・番地と Int の並びの検査は今の道がする)
+    if vals is None or len(vals) < 2 or all(is_num(v) for v in vals):      # 数だけの並びは今の読みと同じ器(数の昇格・番地と Int の並びの検査は今の道がする)
+        return ev_seq(items, env, raw)
     return v2_floats(list(vals))
 def ev_seq(items, env, pre=None):
     if STRICT_GATES and len(items) >= 2 and items[0][0] == "id" and place_call(items, env):
@@ -6733,9 +6742,7 @@ def _ev(n, env):
             strict_gate("G7: 1行の括りの中の点なしの形の項の後ろに書いた `_` だけが続く並びは、末尾の `_` を消すと点なし、書いた項で見ると中の並びで、読みが割れます(`(!_ _)`・`(-_ _)`。§5 Q74)", n)
         if STRICT_GATES and SECB[0] != id(n) and inner[0] == "seq" and len(inner[1]) == 2 and inner[1][0] == HOLE and empty_streams_to_marks(inner[1], env)[1] in (MARK, NOFLOW):
             return ID                                                           # R138: `(!_ _)`・`[!_ []~]` は書いた項どおり恒等射の括り
-        if LIST_V2[0] and inner[0] == "seq":
-            _es = element_seat(inner[1], env)
-            if _es is not None: return _es
+        _es = element_seat(inner[1], env) if LIST_V2[0] and inner[0] == "seq" else NOSEAT
         if LIST_V2[0] and inner[0] == "block":                  # --list-v2: 括りの中の単独の括りの器は、段を保って1つの要素(`[[0 8]] ' 0~` は `[0 8]` を要素に持つ器。list_cheat_sheet.md §4)
             _v = ev(inner, env)
             if type(_v) in (list, WLen) and len(_v) >= 2: return [_v]
@@ -6743,7 +6750,7 @@ def _ev(n, env):
         _kp = KEEP[0] is n
         if _kp: KEEP[0] = n[1]
         try:
-            try: v = ev(n[1], env)
+            try: v = ev(n[1], env) if _es is NOSEAT else _es
             finally:
                 if _kp: KEEP[0] = n
         except Gate as e:
@@ -6999,7 +7006,7 @@ def _ev(n, env):
             if STRICT_GATES:                             # R27: `||f||` も関数に演算子を直接当てた解なし。囲みごと `!_`(leftover-lambda)
                 warn("leftover-lambda", LEFTOVER_MSG + "(`||f||` の中が関数。R27)"); return UNIT
             return compose(v, native_fixed(count, 1))   # 既定のモード: ||f|| は f の後にノルムを当てる合成
-        if LIST_V2[0] and v is UNIT: return UNIT          # --list-v2: `||!_||` は `!_`(absent。空の器の長さ 0 と潰れない。list_cheat_sheet.md §5.5 確定・実測)
+        if LIST_V2[0] and (v is UNIT or v is ABS): return UNIT          # --list-v2: `||!_||` は `!_`(absent。空の器の長さ 0 と潰れない。list_cheat_sheet.md §5.5 確定・実測)
         return count(v)
     if k == "lift":
         # 前の G4(前置 ~ の項が2項以上の並びを断る)は、段 10 の読み(#302 の 7、`~1 2 3` は `~(1 2 3)`)で外した
@@ -7980,8 +7987,13 @@ def _cache_path(src):
     if not _CACHE_SALT[0]: return None
     d = os.environ.get("SIGN_CACHE_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "sign")
     return os.path.join(d, hashlib.sha1((_CACHE_SALT[0] + "\0" + src).encode("utf-8", "surrogatepass")).hexdigest() + ".pkl")
+NODES_HOOK = [None]                              # (ソース, 関数): そのソースを読んだ木に関数を当てる(--list-v2 の書き直し sign_v2check.lower を、前の読みの道へ渡すため)
 def parse_source(src, defer=False):
     """ソース全体を構文木(文の並び)にする。評価はしない(型の静的パスもこれを使う)。"""
+    h = NODES_HOOK[0]
+    if h is not None and h[0] == src: return h[1](parse_source_(src, defer))
+    return parse_source_(src, defer)
+def parse_source_(src, defer=False):
     global PARSE_FILE
     if not CACHE_ON[0] or STRICT_GATES or len(src) < 400: return _parse_source(src, defer)
     path = None
