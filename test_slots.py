@@ -70,6 +70,11 @@ CASES = [      # (源, 答え)
     (BA + "w : f 5\nw 3", "5"), (M + BA + f"w : f {no}\nw 3", "__"), (M + V1 + INC + f"w : f ({no} inc)\nw 3", "31"), (M + V2 + f"w : f ({a} 9)\nw 3", "3"),
     # 既定値の口に来た `!_` は席を取る
     (M + F(["x", "p : 3"], "x * 10 + p") + "vn : (3 < 2)\nf 0 vn 5", "[3, 5]"),
+    # 細かい見立て(#704)が選んだ直し方では断り、前の見立てでは出せる形: 断ったら、粗い見立て(sign_rows.DULL)でもう一度出す
+    ("0x10000 # 7\nqst : `ab`\nbc : [a] [b] y ? a * 100 + b * 10 + y\nbt : [a] y [~t] ? t a y\ntl : [a ~q] ? q\np : [~r] ? bt r r (bc (tl r) 5 r r)\np (@0x10000) 9 8 5", "[8, 5, 7, 9, 8, 5, 7, 9]"),
+    ("0x10000 # 7\nqst : `ab`\ng : v ? v + 1\nf : v ? v > 6 & v\nca : a [~q] ? a + ||q||\ntl : [a ~q] ? q\ndb : [~v] ? v\ntw : n ? n (n + 1)\np : [z ~r] ? g (ca (db (f z)) (tl r) r)\np (@0x10000) (tl (tl (tw 3)))", "8"),
+    ("0x10000 # 7\nqst : `ab`\ntl : [a ~r] ? r\nbc : [a] [b] y ? a * 100 + b * 10 + y\nbq : y [a] [~q] ? a * 10 + y + ||q||\np : z [~r] ? bq (bq (r~) (tl r) (tl r))~ (bc 0 r~ (r~) 0)~ z\np (@0x10000)", "__"),
+    ("0x10000 # 7\nf : v ? v > 6 & v\nca : a [~q] ? a + ||q||\ntl : [a ~q] ? q\ndb : [~v] ? v\ntw : n ? n (n + 1)\np : [z ~r] ? ca (db (f z)) (tl r) r\np (tw (@0x10000)) 5", "10"),
     # Int と Float の混ざる並びは Float に揃える(断ってよいが、2 と答えてはいけない)
     (M + BB + "f [1.5 2] 3", "2.0"),
     # 答えが数か器か空かが走らせる時に決まる関数

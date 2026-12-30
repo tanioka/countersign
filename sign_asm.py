@@ -11357,17 +11357,19 @@ class Program:
         return self._fnval
 
     def solve_kinds(self):
+        import sign_rows
         pre, ret0 = {}, dict(self.retk)
         while True:
             self._flips = {}
             try: return self._solve_kinds_inner(pre)
             except KindConflict:                               # 数と見た口が、後で器の口と分かった(`print_list 5` の後の `print_list (mp 2 xs)`): 数と見て決めた先の口と食い違うので、器の口として始めから解き直す
-                if not set(self._flips) - set(pre): raise
-                pre.update(self._flips); self.retk.clear(); self.retk.update(ret0)
+                if sign_rows.DULL[0] or not set(self._flips) - set(pre): raise
+                pre.update(self._flips); self.retk.clear(); self.retk.update(ret0); sign_rows.KEEN[0] = True
             finally: self._solving = False
 
     def _solve_kinds_inner(self, pre=()):
         """仮引数の種類を、呼び出しに渡される実引数の種類から決める(観測に代わる。compiler_pipeline.md §6.5)。動かなくなるまで繰り返す。"""
+        import sign_rows
         pk = {f: [None] * len(ps) for f, ps in self.fns.items()}
         for f_, i_ in pre: pk[f_][i_] = pre[f_, i_]
         self._pk_live = pk; self._solving = True
@@ -11423,7 +11425,8 @@ class Program:
                                 while isinstance(aa, tuple) and aa and aa[0] == "block": aa = aa[1]
                                 wrapped = isinstance(aa, tuple) and aa and aa[0] == "seq" and len(aa[1]) == 2 and aa[1][1] == ("id", "__")
                                 isc_ = isinstance(aa, tuple) and aa and aa[0] == "seq" and aa[1] and isinstance(aa[1][0], tuple) and self.strip(aa[1][0])[0] == "id" and self.strip(aa[1][0])[1] in self.fns
-                                if kd == "I" and isc_ and not final: continue          # 呼びの答え(返値の種類がまだ決まらないことがある)は、ほかが全部決まるまで包まない
+                                if kd == "I" and isc_ and (sign_rows.DULL[0] or not final): continue          # 呼びの答え(返値の種類がまだ決まらないことがある)は、ほかが全部決まるまで包まない
+                                if kd == "I" and isc_: sign_rows.KEEN[0] = True
                                 if kd == "I" and not wrapped: x[1][i + 1] = ("seq", [("block", a), ("id", "__")]); changed = True
                                 if pk[f][i] != "L": pk[f][i] = self._flips[f, i] = "L"; changed = True
                                 continue
@@ -13269,7 +13272,9 @@ class Program:
                 if any(i < len(ks_) and ks_[i] == "I" and (g_, self.fns[g_][i]) not in dr0_ and self.strip(a)[:1] == ("id",) and (f, self.strip(a)[1]) in dr0_ and self.pkind[f][self.fns[f].index(self.strip(a)[1])] == "I" for i, a in enumerate(x[1][1:]) if isinstance(a, tuple)): return True
             return any(hands_(y, f) for y in x if isinstance(y, (tuple, list)))
         # 渡した先の口に来るのは長さ 1 の器で、数ではない: この回は `[~xs]` を持つ関数だけを直し、ほかは種類を解き直してから畳む
-        rest1_ = guess is None and any(n[0] == "def" and n[1] in self.live and n[2][0] == "lam" and n[1] in self.fns and any(f_ == n[1] for f_, _ in dr0_) and hands_(n[2][2], n[1]) for n in self.nodes)
+        import sign_rows
+        rest1_ = not sign_rows.DULL[0] and guess is None and any(n[0] == "def" and n[1] in self.live and n[2][0] == "lam" and n[1] in self.fns and any(f_ == n[1] for f_, _ in dr0_) and hands_(n[2][2], n[1]) for n in self.nodes)
+        if rest1_: sign_rows.KEEN[0] = True
         for n in self.nodes:
             if rest1_ and not (n[0] == "def" and any(f_ == n[1] for f_, _ in dr0_)): out.append(n); continue
             pk_ = (lambda f: [guess.get(f, {}).get(sp[1]) for sp in n[2][1]]) if guess is not None else (lambda f: self.pkind[f])
@@ -24133,7 +24138,8 @@ def main(argv):
     shape_ = sign_interp.VEC_SHAPE[0]                          # 源の Vector の括りを字面に直した後は、段が括った並びを Vector と読まない(vec_nodes)
     try:
         if MIX_OUT[0] is not None: return main_(argv)
-        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = False
+        import sign_rows
+        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False
         try: return main_(argv)
         finally: MIX_OUT[0] = None
     finally: sign_interp.VEC_SHAPE[0] = shape_
@@ -24555,6 +24561,15 @@ def main_(argv):
                 print("information: %s: 断った形(%s)を、処理系で前もって解いて出しました" % (path, e), file=__import__("sys").stderr)
                 return 0
         if not came_ and sur_(): return 0
+        if STRICT[0] and sign_rows.KEEN[0] and not sign_rows.DULL[0] and sign_rows.WEAK[0] and not any(z_[0] for z_ in (sign_rows.FLOWN, sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)):      # 細かい見立てが選んだ直し方で断ったら、粗い見立てでもう一度
+            import io, contextlib
+            buf_ = io.StringIO(); sign_rows.DULL[0] = True; said_ = list(SAID)
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: sign_rows.DULL[0] = False
+            if r_ == 0: weak_note(buf_); pass_notes(buf_, said_); return 0
         if STRICT[0] and hit_ and sign_rows.WEAK[0] and not sign_rows.WIDE[0] and not FOLD_ALL[0]:      # 割り算・添字・関数の答えなど、見立てで `!_` になりうるだけの実引数の組み分けで断ったら、値の時の当て方で出し直す(`!_` なら呼びごと `!_`)
             import io, contextlib
             buf_ = io.StringIO(); sign_rows.WEAK[0] = False; said_ = list(SAID)

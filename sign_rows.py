@@ -175,6 +175,10 @@ def told(fn):
     run.__doc__ = fn.__doc__; return run
 
 
+DULL = [False]                                           # 粗い見立てで出し直す: 器の要素がどれも数かを、分かった所からだけ数え、文字の字面のある源では流れを書き直さない
+KEEN = [False]                                           # 細かい見立て(Info の cut・Ink)を使ったか。使って断ったら、粗い見立てでもう一度だけ出してみる
+
+
 class Names(dict):
     """仮引数の名前の表。fn: 口に来る器の要素がどれも数と分かっている関数の、名前の表そのもの(中の λ の名前などを足した写しは、ただの dict)なら、その関数"""
     def __init__(self, fn=None): super().__init__(); self.fn = fn; self.of = None      # of: どの関数の表か
@@ -220,7 +224,11 @@ class Info:
         for self.flat in (False,) if strs(list(nodes)) else (True, False):      # flat: 器の要素はどれも数(器の入った器を作る式が、どこにも無い。文字列があれば、解くまでもない)
             self.answers()
             if self.flat and not self.nests(list(nodes), {}): break
-        if not self.flat and any(q[0] == "destr" for ps, _ in self.fns.values() for q in ps):
+        while DULL[0] and not self.flat and any(q[0] == "destr" for ps, _ in self.fns.values() for q in ps):
+            new = Nums(nodes, self); more = new.ins - self.nums; self.numb, self.nums = new, self.nums | new.ins
+            if not any(q[0] == "destr" and q[1] for f in more for q in self.fns[f][0]): break
+            self.answers()                                      # 括りの名前の種類が細かく決まると、ほかの関数も分かることがある
+        if not DULL[0] and not self.flat and any(q[0] == "destr" for ps, _ in self.fns.values() for q in ps):
             def named(fs): return frozenset(f for f in fs if any(q[0] == "destr" and q[1] for q in self.fns[f][0]))      # 括りに名前のある口を持つ関数
             made, cut = self.nums, named(self.fns)
             while cut:                                          # どの関数にも数だけの器しか来ないと置いて解き、そうでない関数を外して解き直す。外す物が無くなれば、置いた事はどの呼びでも守られている
@@ -228,6 +236,7 @@ class Info:
                 if cut <= new.ins: break
                 cut &= new.ins
             else: self.nums = made; self.answers(); new = Nums(nodes, self)
+            KEEN[0] = KEEN[0] or bool(cut)
             for _ in range(8):                                  # 数だけと分かった所を使うと、答えの種類が細かく決まって(`[+] v` は、v が数だけなら数)、ほかの関数も分かることがある
                 old, self.numb, self.nums = self.numb, new, self.nums | new.ins
                 if old is not None and (old.ins, old.outs) == (new.ins, new.outs): break
@@ -3313,7 +3322,8 @@ def streams(nodes):
     FLOWS[0] = S.STRICT_GATES and "('post', '~', " in repr(nodes) and pours(list(nodes))
     if not FLOWS[0]: return nodes
     r = Rows(nodes); info = r.info
-    ink = Ink(nodes, info) if info.chars else None              # 文字の並びは文字列に繋がる。書き直した形は、後の段がまだ正しく読めないので、文字の来うる呼びは書き直さない
+    if DULL[0] and info.chars: return nodes                     # 文字の並びは文字列に繋がる。粗い見立てでは、文字の字面が 1 つでもあれば書き直さない
+    KEEN[0] = KEEN[0] or info.chars; ink = Ink(nodes, info) if info.chars else None              # 文字の並びは文字列に繋がる。書き直した形は、後の段がまだ正しく読めないので、文字の来うる呼びは書き直さない
     def wet(z, loc): return ink is not None and ink.has(z, loc)
     ch = [False]; risk = []; defs, made, taken = [], {}, set(info.fns) | set(info.vals); void = ("block", ("id", "__")); gone, forks = [frozenset()], [0]      # gone: 今の枝では `!_` と分かっている式
     def flow(a): u = unb(a); return u[2] if u[:2] == ("post", "~") and len(u) == 3 else None
