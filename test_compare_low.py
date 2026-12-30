@@ -2,7 +2,7 @@
 """test_compare_low.py — 比較演算は空白2つ以上と空白1つの間(alpha2、演算子表の段 11、--compare-low)。
 `inc 4 < 5` は `[inc 4] < 5` で、`inc [4 < 5]`(alpha1)ではない。範囲 `~` は比較より強い。`,`・`==`・`:`・`?` は比較より緩い。
 設計者の alpha2/javascript/test/compare_low.test.js と同じく、期待値は書かずに、括らずに書いた綴りと括りで書いた綴りを比べる
-(インタープリタの既定のモードと --strict の答え、コンパイラの機械語の答え)。既定(--compare-low なし)は alpha1 の読みのまま。
+(インタープリタの既定のモードと --strict の答え、コンパイラの機械語の答え)。2026-12-30 から既定。前の読みは --compare-high。以前の既定(--compare-low なし)は alpha1 の読みのまま。
 使い方: python3 test_compare_low.py"""
 import contextlib, io, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -44,8 +44,12 @@ for name, a, b in SAME:
     ra, rb = interp(a, F, "--strict"), interp(b, F, "--strict"); check("--strict(断る時は同じ断り): " + name, ra == rb, "%r / %r" % (ra, rb))
 for name, a, b in DIFFER:
     ra, rb = interp(a, F), interp(b, F); check("既定のモード: " + name, ra != rb, "同じ答え %r" % (ra,))
-# 既定(--compare-low なし)は alpha1 の読み: `inc 4 < 5` は `inc [4 < 5]`
-ra, rb = interp(DEFS + "inc 4 < 5"), interp(DEFS + "inc [4 < 5]"); check("既定は alpha1 の読み: `inc 4 < 5` は `inc [4 < 5]`", ra == rb and ra[0] == 0, "%r / %r" % (ra, rb))
+# 既定(2026-12-30 から)も段 11 の読み: 旗なしでも --compare-low と同じ答え
+for name, a, b in SAME + DIFFER:
+    check("旗なしは --compare-low と同じ: " + name, interp(a) == interp(a, F), "%r / %r" % (interp(a), interp(a, F)))
+# --compare-high は前の alpha1 の読み: `inc 4 < 5` は `inc [4 < 5]`
+H = "--compare-high"
+ra, rb = interp(DEFS + "inc 4 < 5", H), interp(DEFS + "inc [4 < 5]", H); check("--compare-high は alpha1 の読み: `inc 4 < 5` は `inc [4 < 5]`", ra == rb and ra[0] == 0, "%r / %r" % (ra, rb))
 # 値まで見る: alpha2 では (inc 4) = 5 が 5 < 5 なので外れ、(inc 4 < 6) は成り立つ
 r1 = interp(DEFS + "inc 4 < 6", F)[1].strip(); r2 = interp(DEFS + "inc 4 < 5", F)[1].strip()
 check("値: `inc 4 < 6` は成り立ち(左の値 5)、`inc 4 < 5` は外れて `!_`", (r1, r2) == ("5", "__") or (r1, r2) == ("5", ""), repr((r1, r2)))
