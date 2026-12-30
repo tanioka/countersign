@@ -1219,9 +1219,11 @@ class FieldEnv(Env):
         if name in self.fnodes and not self.vars.done(name): self.force(name)
         return super().owner(name)
 
+class EmptyC(list): pass                      # --list-v2: 空の器(位置 > 0 の残りが空の時など)。`!_` と違って条件の席で present(list_cheat_sheet.md §2)。余積の行では長さ 0 の器として落ちる
 def is_unit(v):
     if v is UNIT or v is ABS: return True
     t = type(v)
+    if t is EmptyC: return False
     if t is int or t is float or t is str: return False                    # よくある値は早く抜ける
     return (v is UNIT or (isinstance(v, (list, Struct)) and len(v) == 0)
             or (isinstance(v, Closure) and v.dead))
@@ -1783,7 +1785,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         return (_pov(("(-%s)" if k == "neg" else "abs(%s)") % x), "d" if wd else "i")
     if k == "bin" and len(n) == 4 and n[1] == "|":                       # 値の `a | b`: a が単位でなければ a、単位なら b(b は必要なときだけ評価する)
         a = _pure_expr(n[2], nd, nodes, index, depth); b = _pure_expr(n[3], nd, nodes, index, depth)
-        if a is None or b is None or a[1] in ("s", "k") or b[1] in ("s", "k"): return None
+        if a is None or b is None or a[1] in ("s", "k", "z", "X") or b[1] in ("s", "k"): return None      # z・X(空かもしれない文字列・`!_` かもしれない番地)は、普通の道で見分ける
         if a[1] not in ("u", "y"): return a if b[1] != "" else None
         if b[1] in ("a", "X", "U", "W"): return None
         wd = a[1] in _WIDE or b[1] in _WIDE
@@ -2077,7 +2079,7 @@ def _pure_l4(cl):                                # 本体を書いたファイ�
     return bool(p) and file_layer(p[0]) == 4
 def _pure_build(cl, sig, nodes, index, depth):
     """cl を型 sig(各引数 'i' 整数 / 'l' List / '?')で Python の関数にする。(番号, 答えの型) か、作れなければ None"""
-    if LIST_V2[0] and cl.params and any(sp[0] == "destr" and not sp[1] and sp[2] and not (len(sp) > 4 and sp[4]) for sp in cl.params): return None      # --list-v2: 位置 0 の残りの単独要素は要素自身(速い道は [x] にするので普通の道へ)
+    if LIST_V2[0] and cl.params and any(sp[0] == "destr" and sp[2] for sp in cl.params): return None      # --list-v2: 位置 0 の残りの単独要素は要素自身(速い道は [x] にするので普通の道へ)
     key = (id(cl.body), id(cl.env), sig)
     if key in index:
         n2 = nodes[index[key]]
@@ -3103,6 +3105,9 @@ def ev_tail(n, env):
         if r_ is not NOTAIL: return r_
     if k == "block" and n[1][0] != "id":
         if n[1][0] == "seq":
+            if LIST_V2[0]:                                           # --list-v2: 返す所の括りも要素の席(`f : x ? [x x]`)
+                _es = element_seat(n[1][1], env)
+                if _es is not None: return _es
             if len(n[1][1]) == 4 and VEC_SHAPE[0] and is_vec4(n): return ev(n, env)      # 書いた Vector は、返す所でも Vector(括りを外すと List になる)
             if STRICT_GATES: NOREG[0] = True
         return ev_tail(n[1], env)
@@ -3385,8 +3390,12 @@ def bind_destr(spec, a, env):
     if rest and isinstance(a, ZList) and not names: env.__dict__.setdefault("uncount", set()).add(rest)       # R90 残り
     if rest:
         mid = items[nb:n_all - na] if na else items[nb:]
+        if LIST_V2[0] and not nb and not na and type(a) is EmptyC:                 # --list-v2: 位置 0 の残りは恒等。空の器は空の器のまま
+            env.set(rest, a); return
         if LIST_V2[0] and not nb and not na and not is_text and len(mid) == 1:      # --list-v2: 位置 0 の残り(全体受け `[~xs]`)は恒等で、単独の要素は要素自身(list_cheat_sheet.md §3)
             env.set(rest, mid[0]); return
+        if LIST_V2[0] and not mid and (nb or na) and not is_text and not is_unit(a):      # --list-v2: 位置 > 0 の残りは長さ 0 でも器(present。list_cheat_sheet.md §0・§2 確定・実測)
+            env.set(rest, EmptyC()); return
         env.set(rest, mid if mid else UNIT)
 
 def _hof_inner_mark(items, hof):               # R138: 穴を全部埋めた後ろの内側の `_`(後ろに値が続く)。並びの終わりの `_` は消えて通る
@@ -3404,6 +3413,7 @@ SPREAD_ARGS = [True]           # 器を関数へ渡すと裸の口が前から�
 def spread_ok(f, x):
     """list_model・list_cheat_sheet(2026-11-20・21): 器(List・String・器を持つ名前)を関数へ渡すと、裸の口と最後でない括りの口は
     器を先に繋いで前から要素を取る。可変長の口・組み込みの関数・既定値のある口(届くかは未決)・最後の括りの口(丸ごと受ける)は従来どおり"""
+    if type(x) is EmptyC: return False                       # --list-v2: 空の器は撒かず、1つの値として口に入る
     if not (SPREAD_ARGS[0] or isinstance(x, Lowered)) or SPREAD_IN[0] or not isinstance(f, Closure) or f.variadic or f.native is not None or f.params is None: return False
     if not ((isinstance(x, list) and not isinstance(x, (Struct, dict))) or (isinstance(x, str) and not isinstance(x, Char))): return False
     k = len(f.args)
@@ -3613,6 +3623,8 @@ def mu(v):
 def join(a, b):                                # Atom|List ⊙ Atom|List
     ea = is_unit(a) or a is ID or (isinstance(a, Stream) and not a)
     eb = is_unit(b) or b is ID or (isinstance(b, Stream) and not b)
+    if type(a) is EmptyC and not eb: return b                 # --list-v2: 空の器は余積の行で長さ 0(隣の値がそのまま残る)
+    if type(b) is EmptyC and not ea: return a
     if ea: return b                                # 空白の並び(余積)で `!_` は恒等射として落ちる(operator_table 10.0。`!_ 7` は `7` と同じ値の 7)
     if eb: return a
     if isinstance(a, SpreadStruct) and isinstance(b, SpreadStruct): return MergedStruct({**a, **b})  # 構造体の結合(後勝ち。3つ以上も続けて繋がる)
@@ -4308,7 +4320,31 @@ def strict_addr_bin(n, op, env):
 
 CMP = {"<", "<=", "=", "==", ">=", ">", "!=", "!=="}
 
-def witness(a, b): return a        # value_spec V6: 0/1 の例外なし(成り立てばいつも左。`0 < 5` は 0。既定も --strict も同じ)
+MIN_LIT = {}                                     # コンパイラが式の木で読んだ字面 -9223372036854775808(id → 節)。単位の形の判定(_bare_lit)で字面と見分ける。手で書いた同じ式は字面でない
+UNIT_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
+def _unit_lit(n):
+    """字面の 0・1(`(0)`・`-0`・`0.0` も)なら、その数。`0r0`・`0b0`・`0x0` は語の綴りなので単位と読まない"""
+    while n[0] == "block" and len(n) == 2 and isinstance(n[1], tuple): n = n[1]
+    if n[0] == "neg" and n[1][0] == "lit" and not isinstance(n[1][1], str) and n[1][1] == 0: n = n[1]
+    return n[1] if n[0] == "lit" and len(n) == 2 and type(n[1]) in (int, float) and n[1] in (0, 1) else None
+def _bare_lit(n):
+    """字面1つ(`5`・`-5`・`(5)`・`[5]`・`\\a`・文字列)か"""
+    while n[0] in ("block", "lift") and len(n) == 2 and isinstance(n[1], tuple):
+        if id(n) in MIN_LIT: return True
+        n = n[1]
+    return n[0] in ("lit", "str") or n[0] == "neg" and n[1][0] == "lit"
+def unit_form(n):
+    """単位の形(設計者の答え 2026-12-30、Discussion #313 のオ。範囲は core0.2 の 2026-12-06 の決め): `0 < x`・`1 <= x` は x を答える。
+    字面の 0(`<`・`<=`・`>`・`>=`)か 1(`<=`・`>=` だけ)が左にあり、右が字面1つでない2項の比べは、左右を入れ替えた比べ(`x > 0`・`x >= 1`)と同じ木にする。
+    比べは成り立てば左(V6)なので、値の段・コンパイラ・SIR の比べは変えない。点なしの `[0 <]` は `[> 0]`。
+    `1 < x`・`0 < 5`・名前に入れた 0・3項の範囲・畳みの `[<] 0 x` は、今までどおり"""
+    left, op = (n[3], n[2]) if n[0] == "sec" else (n[1][0], n[2][0])
+    if op not in UNIT_FLIP or n[0] == "cmp" and len(n[2]) != 1: return n
+    u = _unit_lit(left)
+    if u is None or u == 1 and op not in ("<=", ">=") or n[0] == "cmp" and _bare_lit(n[1][1]): return n
+    return ("sec", "right", UNIT_FLIP[op], left, n[4]) if n[0] == "sec" else ("cmp", [n[1][1], left], [UNIT_FLIP[op]])
+
+def witness(a, b): return a        # value_spec V6: 成り立てばいつも左(`0 < 5` は 0。既定も --strict も同じ)。`0 < x` の形は、読む段で `x > 0` にしてある(unit_form)
 
 def _box_name(v):                                   # `=` の被演算子の型の名(器なら List・Struct・String、ほかは None)
     if isinstance(v, Struct): return "Struct"
@@ -5161,6 +5197,7 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "*": (140, False), "/": (140, False), "%": (140, False), "^": (150, True),
          "'": (170, False), "@": (170, True), "<<": (180, False), ">>": (180, False),
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
+PROBE_OPEN = [None]                             # --v2-probe の間だけ数: 装置・標準入力からの読みの回数
 LIST_V2 = [False]                               # --list-v2: リスト操作チートシート(documents/ja-jp/guide/list_cheat_sheet.md、2026-12-25)の読み。括りの中の項は器のまま1つの要素(要素の席)。段階的に入れる途中の旗
 COMPARE_LOW = [True]                            # 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(演算子表の段 11、alpha2。`inc 4 < 5` は `[inc 4] < 5`)。2026-12-30 利用者の決めで既定(段の並びは documents に合わせる)。--compare-high で前の alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
 CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
@@ -5400,7 +5437,7 @@ class Parser:
                 for o in operands: no_hole(o)
                 if STRICT_GATES and len(ops) >= 2 and not (len(ops) == 2 and (all(o in ("<", "<=") for o in ops) or all(o in (">", ">=") for o in ops))) and not all(o == "=" for o in ops):
                     raise SyntaxError("compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・`a <= b < c`・`a > b >= c` など。`<` と `<=`、`>` と `>=` は混ぜてよい)と、`=` だけ・`==` だけの連鎖(何項でも)です(R119)。4項以上の範囲・向きの揃わない物・`=` と `==` の混ぜ・範囲と等しさの混ぜ・`!=` `!==` の連鎖は、括りで分けて書きます(`(a < b) < c`)")
-                left = ("cmp", operands, ops); continue
+                left = unit_form(("cmp", operands, ops)); continue
             info = INFIX.get(g)
             if info is None: break
             p, right = info
@@ -5434,7 +5471,7 @@ class Parser:
                 q_ = self.peek()                                  # V5: 負の数の字面 `-N` は `-` と数字で1つの字面。最小値 `-9223372036854775808` は溢れない
                 if q_ is not None and q_.kind == "NUM" and q_.start == t.end and q_.text.isdigit() and int(q_.text) == 1 << 63 and INT_MIN == -(1 << 63) and lit_checked():
                     if LIT_ASM[0]:                                # コンパイラ: 同じ値の式 `(0 - 9223372036854775807) - 1` で読む(最小値は計算の答えとして運ぶ。運べない所は罠 7。2026-12-27)
-                        self.next(); return ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1)))
+                        self.next(); n_ = ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1))); MIN_LIT[id(n_)] = n_; return n_
                     self.next(); return ("lit", INT_MIN)
                 return ("neg", self.parse_expr(230))
             if g == "$":
@@ -5573,7 +5610,7 @@ class Parser:
         elif len(inner) == 2 and isop(inner[0]) and inner[0].pos != "prefix" and inner[1].kind in ATOMS:
             sec = ("sec", "right", inner[0].text, atom_node(inner[1]), comma)
         elif len(inner) == 2 and inner[0].kind in ATOMS and isop(inner[1]) and (comma or inner[1].text != "~" or inner[1].pos != "postfix"):      # `(vs~)` は節でなく、撒いた項を括った物(R51。空白のある `[1 ~]` は節)
-            sec = ("sec", "left", inner[1].text, atom_node(inner[0]), comma)
+            sec = unit_form(("sec", "left", inner[1].text, atom_node(inner[0]), comma))
         elif len(inner) == 2 and self.is_op(inner[0], "!") and inner[1].kind == "HOLE":
             sec = ("sec", "not", "!", None, comma)
         elif len(inner) == 2 and self.is_op(inner[0], "-") and inner[1].kind == "HOLE":
@@ -6144,6 +6181,37 @@ def v2_slice(v):
         if not v: return UNIT
         if len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): return v[0]
     return v
+def v2_probe(argv):
+    """コンパイラの --list-v2 の確かめ用。行ごとの答え(show)と、終わった時の記憶を書く。sign_asm.py が旗あり・旗なしで呼んで比べる"""
+    import io, contextlib
+    global STRICT_GATES, arith
+    LIST_V2[0] = "--list-v2" in argv; strict = "--strict" in argv
+    cs = [a[10:] for a in argv if a.startswith("--charset=")]
+    path = [a for a in argv if not a.startswith("--")][0]
+    src = open(path, encoding="utf-8").read()
+    CHARSET[0] = cs[0] if cs else "ascii"; CHARSET_CLI[0] = CHARSET[0]
+    DEF_END_BLANK[0] = True; STRICT_GATES = strict
+    if not strict: INTCHK[0] = True; arith = arith_checked              # 機械と同じ 64 ビットの Int で比べる
+    class ProbeMem(dict):                                               # 書いていない番地の読み(= プログラムの外から来る入力)を数える
+        miss = 0
+        def get(self, k, d=None):
+            if k not in self: ProbeMem.miss += 1
+            return dict.get(self, k, d)
+    PROBE_OPEN[0] = 0; globals()["MEMORY"] = ProbeMem(); PARSE_FILE_ = os.path.abspath(path); CURFILE[0] = PARSE_FILE_
+    globals()["PARSE_FILE"] = PARSE_FILE_
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(out):
+            if strict:
+                IMPORT_STACK.append(PARSE_FILE_); r = run(src)
+            else: r = run_default(src, path)[0]
+        vals = ["!_" if is_unit(v) else show(v) for v in (r or [])]
+    except BaseException as e:
+        vals = ["ERR " + type(e).__name__ + " " + str(e)[:80].replace("\n", " ")]
+    print("\n".join(vals)); print("--out--"); print(out.getvalue()); print("--open-- %d" % (ProbeMem.miss + PROBE_OPEN[0])); print("--mem--")
+    try: print(sorted((str(k), str(v)) for k, v in MEMORY.items()))
+    except Exception: print("?")
+    return 0
 def element_seat(items, env):
     """--list-v2: 括りの中の並び(要素の席)。どの項も値(数・文字列・器)なら、器の項は器のまま1つの要素にする
     (list_cheat_sheet.md: `[[1 2] [3 4]]` の長さ 2、`[1 2 [3 4]]` の長さ 3、`[`ab` `cd`]` は 2 つの要素)。
@@ -6159,6 +6227,7 @@ def element_seat(items, env):
         if type(v) in (list, WLen) and len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): v = v[0]      # 長さ1の器の答えは、その数(`[(f 1) (f 4)]`。core0.2 の実測)
         vals.append(v)
     if len(vals) < 2: return None
+    if all(is_num(v) for v in vals): return None                 # 数だけの並びは今の読みと同じ器(数の昇格・番地と Int の並びの検査は今の道がする)
     return v2_floats(list(vals))
 def ev_seq(items, env, pre=None):
     if STRICT_GATES and len(items) >= 2 and items[0][0] == "id" and place_call(items, env):
@@ -6928,6 +6997,7 @@ def _ev(n, env):
             if STRICT_GATES:                             # R27: `||f||` も関数に演算子を直接当てた解なし。囲みごと `!_`(leftover-lambda)
                 warn("leftover-lambda", LEFTOVER_MSG + "(`||f||` の中が関数。R27)"); return UNIT
             return compose(v, native_fixed(count, 1))   # 既定のモード: ||f|| は f の後にノルムを当てる合成
+        if LIST_V2[0] and v is UNIT: return UNIT          # --list-v2: `||!_||` は `!_`(absent。空の器の長さ 0 と潰れない。list_cheat_sheet.md §5.5 確定・実測)
         return count(v)
     if k == "lift":
         # 前の G4(前置 ~ の項が2項以上の並びを断る)は、段 10 の読み(#302 の 7、`~1 2 3` は `~(1 2 3)`)で外した
@@ -6986,6 +7056,7 @@ def _ev(n, env):
             vw = v.w if type(v) is WInt else 0                        # 幅つきの番地は、読んだ値をその幅(byte)へ切る(`ldrb` `ldrh` `ldr w`)
             if STRICT_GATES and vw and v % vw: return UNIT              # R62: 生まれた幅の倍数でない番地の `@` は `!_`(何も読まない)
             v = int(v)
+            if PROBE_OPEN[0] is not None and (v == UART or device_at(v) is not None): PROBE_OPEN[0] += 1      # --v2-probe: 装置・標準入力からの読みは、プログラムの外から来る入力
             if v == UART: return uart_read()                          # 標準入力から 1 バイト(終わりは __)
             if (d := device_at(v)) is not None:
                 x = d.read(v - d.base); x = UNIT if x is None else x
@@ -8184,8 +8255,9 @@ def closed_expr(x, env, params):
     if not isinstance(x, tuple) or not x: return False
     k = x[0]
     if k == "lit": return True
-    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and (env.owner(x[1]) is not None or undefined_plain(env, x[1]))      # R21: 未定義の名前は `!_` と分かる値(閉じている)
+    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and x[1] not in RO_UNKNOWN and (env.owner(x[1]) is not None or undefined_plain(env, x[1]))      # R21: 未定義の名前は `!_` と分かる値(閉じている)
     if k in ("addr", "input"): return closed_expr(x[1], env, params)
+    if k == "bin" and RO_READS and any(("'id', '%s'" % n_) in repr(x[3] if x[1] == "'" else x) for n_ in RO_READS): return False      # 番地の読みを含む値: 要素の数は分かるが、計算・比べ・鍵の答えは分からない
     if k == "bin" and len(x) > 3 and (x[1] in VALUE_OPS or x[1] in ("'", "==", "!==")): return closed_expr(x[2], env, params) and closed_expr(x[3], env, params)
     if k == "prod": return bool(x[1]) and all(closed_expr(y, env, params) for y in x[1] if y != ("not", ("hole",)))
     if k == "post" and x[1] == "~": return closed_expr(x[2], env, params)
@@ -8433,7 +8505,7 @@ def only_hole(t, env=None):
         return t[1] in getattr(o, "zeronames", ())
     return False
 def undefined_plain(env, name):
-    if name in BUILTINS or name == "__": return False
+    if name in BUILTINS or name == "__" or name in RO_UNKNOWN: return False
     if DECL_USED[0] and declined_reason(env, name): return False
     e_ = env
     while e_:
@@ -8643,9 +8715,36 @@ def force_pending(root, name):
     root.forced[idx] = v
     return root.vars.get(name, UNIT)
 
-def hoist_lambdas(nodes, env):
+RO_UNKNOWN = set()                             # 行を走らせずに関数の門を見る時、上の行で定義されていて、値の分からない名前(呼びの答え・2 度定義した名前など)
+RO_READS = set()                               # そのうち、番地の読みを含み、形(要素の数)だけが分かる名前
+def written_value(x, env):
+    """行を走らせずに分かる、値の定義の右辺の値(字面・それを並べた器・構造体・範囲・計算・比べ・上の行の値の名前)。並びの項に立つ字面の番地の読み `(@0x10000)` は、数 1 つなので 1 と見る。分からなければ None"""
+    def bare(y):
+        while isinstance(y, tuple) and y and y[0] == "block": y = y[1]
+        return y
+    def one(x, mem):                                   # mem: 番地の読みを 1 と見てよい所か(計算・比べ・範囲の端では、値で答えが変わる)
+        if not isinstance(x, tuple) or not x: raise ValueError
+        k = x[0]
+        if k == "lit" or x == ("not", ("hole",)): return x                 # `_` は恒等射
+        if k == "addr" and bare(x[1])[0] == "id" and bare(x[1])[1] in env.vars: return x      # 上の行の関数の番地
+        if k == "sec" and len(x) > 3: return x if x[3] is None else x[:3] + (one(x[3], False),) + tuple(x[4:])      # 点なし `[+ 1]`
+        if k == "input" and mem and bare(x[1])[:1] == ("lit",): return ("lit", 1)
+        if k == "id" and x[1] not in RO_UNKNOWN and x[1] in env.vars and (mem or x[1] not in RO_READS) and not isinstance(env.vars[x[1]], Closure): reads[0] = reads[0] or x[1] in RO_READS; return x
+        if k == "block" and isinstance(x[1], tuple): return (k, one(x[1], mem)) + tuple(x[2:])
+        if k in ("neg", "abs"): return (k, one(x[1], False)) + tuple(x[2:])
+        if k in ("seq", "prod") and isinstance(x[1], list): return (k, [one(y, mem) for y in x[1]]) + tuple(x[2:])
+        if k == "struct" and isinstance(x[1], list): return (k, [(f, one(y, mem)) for f, y in x[1]]) + tuple(x[2:])
+        if k == "post" and x[1] == "~": return ("post", "~", one(x[2], mem))
+        if k == "cmp": return (k, [one(y, False) for y in x[1]]) + tuple(x[2:])
+        if k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "~", "~+", "~-", "~*", "~/", "~^"): return ("bin", x[1], one(x[2], False), one(x[3], False))
+        raise ValueError
+    reads = ["('input', " in repr(x)]
+    try: return quiet_ev(one(x, True), env), reads[0]
+    except (ValueError, TypeError, RecursionError): return None, False
+def hoist_lambdas(nodes, env, reading=False):
     """P2(法則3): いちばん外の `名前 : 引数 ? 本体` を先に全部集める。並びの順に依らず、後ろの定義の関数も呼べる。
-    1回しか定義されていない名前だけを対象にする(同名の再定義は、書いた順のまま)。"""
+    1回しか定義されていない名前だけを対象にする(同名の再定義は、書いた順のまま)。
+    reading: 行を走らせずに門だけを見る。走る時は、関数の行までに、上の行の値の定義が済んでいる(D1)ので、書いてあるだけで分かる値は束ね、分からない値は RO_UNKNOWN に入れて、門が見ないようにする"""
     defs = []
     for node in nodes:
         d = node[1] if node[0] == "export" else node
@@ -8658,6 +8757,12 @@ def hoist_lambdas(nodes, env):
             v = ev(d[2], env)
             if STRICT_GATES and LEFTOVERS[0] != _lo and isinstance(v, Closure): v = _cp(v, lo=True)
             env.set(d[1], v)
+        elif reading and d[2][0] != "lam" and isinstance(d[1], str) and not unit_like(d[2], env, ()):      # `!_` と分かる右辺は束ねない(門が、定義の綴りで見る)
+            v, read = written_value(d[2], env) if counts[d[1]] == 1 and env.vars.get(d[1]) is None else (None, False)
+            if v is None: RO_UNKNOWN.add(d[1])
+            elif not is_unit(v):
+                env.set(d[1], v)
+                if read: RO_READS.add(d[1])
 
 DEPTH_GATE = [0]                               # 深さの門の上限(--strict。0 は無効)。run が決める
 DEPTH_TICK = [0]
@@ -8801,7 +8906,8 @@ def run(src, env=None):
         DEFRHS[0] = fd_                                            # R143: 両方のモードで、名前の右辺が実体の結果か(長さの見えない器)を綴りで見る
         if STRICT_GATES: FILE_DEFNODES[0] = fd_
     if READ_ONLY[0]:                                              # --asm --strict: 読む段(断り・知らせ・関数の定義の門)だけを通し、行は走らせない
-        hoist_lambdas(nodes, env)                                 # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
+        try: hoist_lambdas(nodes, env, True)                      # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
+        finally: RO_UNKNOWN.clear(); RO_READS.clear()
         return nodes
     if env.parent is None:                                        # V9: 値の定義の遅延(引かれた時に1回走る)。既定のモードも同じ(2026-11-29、利用者の指示で既定も仕様に揃える)
         env.later = {}                                            # V9・P2(D1): トップレベルは手続き。まだ定義の行が走っていない名前と、その定義の数
@@ -8944,6 +9050,8 @@ def _cli():                                       # コマンド行の入口(`py
         sys.argv.remove("--check")
         sign_check = _tool("sign_check")
         sys.exit(sign_check.main(sys.argv[1:]))
+    if "--v2-probe" in sys.argv:                        # コンパイラの --list-v2 の確かめ用(sign_asm.py が呼ぶ): プログラムを走らせ、行ごとの答えと記憶を 1 行ずつ書く
+        sys.argv.remove("--v2-probe"); sys.exit(v2_probe(sys.argv[1:]))
     if "--asm" in sys.argv:                             # 実行せずに AArch64 のアセンブリを書き出す【拡張】(sign_asm.py。整数と関数だけ。出せない形は理由を言って終わる)
         sys.argv.remove("--asm")
         sign_asm = _tool("sign_asm")

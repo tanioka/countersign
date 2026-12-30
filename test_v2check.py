@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""test_v2check.py — sign_v2check.py(読みで答えの変わりうる形を、走らせずに見つける)の確かめ。
+
+sign_v2check.sensitive が None(入力が何でも同じ答え)と答えたプログラムを、インタープリタの前の読みと新しい読み(--list-v2)で走らせ、
+答え・書き出し・記憶が同じことを見る。相手は、今ある試験(tests/cases*.txt)の全部と、種を決めた乱数のプログラム。
+None と答えるはずの形・理由を答えるはずの形も、いくつか名指しで見る。
+使い方: python3 test_v2check.py"""
+import glob, os, random, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(100000)
+import sign_interp as S, sign_v2check as V
+D = tempfile.mkdtemp(); bad = 0
+def check(name, ok, note=""):
+    global bad
+    if not ok: print("NG  " + name, note)
+    bad += not ok
+def probe(i_src):
+    i, src = i_src; d = os.path.join(D, "p%d" % i); os.makedirs(d, exist_ok=True); p = os.path.join(d, "t.sn")
+    open(p, "w", encoding="utf-8").write(src)
+    out = []
+    for fl in ([], ["--list-v2"]):
+        try: out.append(subprocess.run([sys.executable, os.path.join(HERE, "sign_interp.py"), "--v2-probe"] + fl + [p], capture_output=True, text=True, timeout=120, cwd=d).stdout)
+        except subprocess.TimeoutExpired: out.append("TIMEOUT")
+    return src, out[0], out[1]
+def accepted(srcs):
+    r = []
+    for src in srcs:
+        try: nodes = S.parse_source(src)
+        except BaseException: continue
+        if V.sensitive(nodes) is None: r.append(src)
+    return r
+# 1. 名指し
+for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "f : a b ? [a b]\n\nf 1 2\n", "f : a ? a * 2 + 1\n\nf (@0x10000)\n",
+            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n"]:
+    check("None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(S.parse_source(src)) is None, str(V.sensitive(S.parse_source(src))))
+for src, key in [("xs : 1 2\n\n[xs xs]\n", "A"), ("[[1 2]]\n", "B"), ("xs : 1 2 3\n\nxs ' 1~\n", "C"), ("f : [x ~xs] ? x\n\nf 1 2\n", "D"), ("f : a ? a a\n\nf [1 2]\n", "E"),
+                 ("||u||\n", "F"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "prod")]:
+    r = V.sensitive(S.parse_source(src))
+    check("理由を答えるはず(%s): %s" % (key, src.strip().replace("\n", " ⏎ ")), r is not None and (key in r), str(r))
+# 2. 今ある試験
+corpus = []
+for f in sorted(glob.glob(os.path.join(HERE, "tests", "cases*.txt"))):
+    for line in open(f, encoding="utf-8"):
+        if "§" in line: corpus.append(line.rstrip("\n").split("§", 1)[1].replace("⏎", "\n") + "\n")
+acc = accepted(corpus)
+# 3. 乱数のプログラム(tools の fuzz と同じ文法)
+R = random.Random(20261231)
+def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`"])
+def expr(names, fns, d=0):
+    r = R.random()
+    if d > 3 or r < 0.25: return lit() if (R.random() < 0.45 or not names) else R.choice(names)
+    if r < 0.40: return "%s %s %s" % (sub(names, fns, d), R.choice(["+", "-", "*", "/", "%", "+", "*"]), sub(names, fns, d))
+    if r < 0.50: return "[%s]" % " ".join(sub(names, fns, d) for _ in range(R.randint(1, 3)))
+    if r < 0.58: return " ".join(sub(names, fns, d) for _ in range(R.randint(2, 3)))
+    if r < 0.66: return "%s ' %s" % (sub(names, fns, d), R.choice(["0", "1", "2", "1~", "0~"]))
+    if r < 0.72: return "||%s||" % expr(names, fns, d + 1)
+    if r < 0.80 and fns:
+        f, ar = R.choice(fns); return "%s %s" % (f, " ".join(sub(names, fns, d) for _ in range(max(1, ar + R.choice([0, 0, 0, 0, 1, -1])))))
+    if r < 0.86: return "%s %s %s" % (sub(names, fns, d), R.choice(["<", "=", ">"]), sub(names, fns, d))
+    if r < 0.93: return "%s %s %s" % (sub(names, fns, d), R.choice(["&", "|"]), sub(names, fns, d))
+    if r < 0.97: return "@0x10000"
+    return "[[%s]]" % expr(names, fns, d + 1)
+def sub(names, fns, d):
+    e = expr(names, fns, d + 1)
+    return e if e.replace(".", "").replace("`", "").isalnum() or e.startswith("[") else "(%s)" % e
+def prog():
+    lines = []; names = []; fns = []
+    if R.random() < 0.4: lines.append("0x10000 # %s" % R.choice(["5", "2", "0", "1.5", "[1 2]"]))
+    for i in range(R.randint(0, 3)):
+        if R.random() < 0.5:
+            nm = "v%d" % i; lines.append("%s : %s" % (nm, expr(names, fns))); names.append(nm)
+        else:
+            nm = "f%d" % i; ar = R.randint(1, 2); ps = ["a", "b"][:ar]
+            lines.append("%s : %s ? %s\n" % (nm, " ".join(ps), expr(names + ps, fns + [(nm, ar)] if R.random() < 0.1 else fns))); fns.append((nm, ar))
+    lines.append(expr(names, fns))
+    return "\n".join(lines) + "\n"
+fz = accepted([prog() for _ in range(int(os.environ.get("V2CHECK_FUZZ", "1500")))])
+with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+    res = list(ex.map(probe, enumerate(acc + fz)))
+nd = 0
+for src, a, b in res:
+    if a != b or "--mem--" not in a:
+        nd += 1
+        if nd <= 10: check("None と答えたのに読みで変わる: " + repr(src)[:120], False, "\n  前: %s\n  新: %s" % (a.split("\n--out--")[0][:80], b.split("\n--out--")[0][:80]))
+        else: bad += 1
+print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。読みで変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
+print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)

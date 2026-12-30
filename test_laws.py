@@ -1273,7 +1273,8 @@ for e, w in (("[<] 1 2 3", "1"), ("[<] 1 5 3", "1"), ("[>] 1 5 3", "5"), ("[>] 3
 for op in ("<", "<=", ">", ">="):                                              # 2項の書き下し(`_` も含む 6×6)
     for a in ("0", "1", "3", "(0 - 2)", "5", "_"):
         for b in ("0", "1", "3", "(0 - 2)", "5", "_"):
-            same(c, "((([%s] %s %s)) | 99)" % (op, a, b), "((((%s %s %s) | %s | %s)) | 99)" % (a, op, b, b, a), only="strict", prelude=False)
+            a_ = "(%s + 0)" % a if a in ("0", "1") and b == "(0 - 2)" else a      # 左が字面の 0・1 で右が字面でない比べは、右を答える(単位の形。設計者の答え 2026-12-30)。R31 の等式は値の話なので、字面でない綴りで見る
+            same(c, "((([%s] %s %s)) | 99)" % (op, a, b), "((((%s %s %s) | %s | %s)) | 99)" % (a_, op, b, b, a), only="strict", prelude=False)
 for e in ("[<] 1 2 3", "[>] 3 2 1"): val(c, e, "1" if e.startswith("[<]") else "3", only="default", prelude=False)       # 既定の読みは畳みの向きなどを変えない。ただし V6(比べは左)は既定にも入れたので `[<] 1 2 3` は 1
 for perm in ("1 5 3", "3 1 5", "5 3 1"):                                       # 並べる順に依らない
     val(c, "[<] " + perm, "1", only="strict", prelude=False); val(c, "[>] " + perm, "5", only="strict", prelude=False)
