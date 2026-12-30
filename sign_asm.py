@@ -4341,7 +4341,9 @@ class FnGen:
                         try: self.load_list(z, "x9", "x10")
                         finally: self.ext_ok = sv_
             if self.prog.retk.get(f, "I") in WIDE: self.emit("mov x0, #0"); self.emit("mov x1, #0", "器の `__` は len = 0(部分適用を渡した呼び)"); return
-            self.niche(); self.emit("mov x0, x13", "部分適用(裸の関数)を渡した呼びは __"); return
+            self.niche(); self.emit("mov x0, x13", "部分適用(裸の関数)を渡した呼びは __")
+            if INTMIN[0]: self.emit("mov x17, #0", "印: `!_`(前の呼びが残した印を、値と読ませない)")
+            return
         if len(args) < len(params) and not self.prog.has_fnval() and id(n) not in self._argnodes and all(self.prog.kind(a_, self.kinds) == "I" for a_ in args) and not inplace:
             # 実引数が全部 Int で口より少ない: 部分適用の答えは裸の関数(R125)。値として使う所(根・返値・算術の項)では `!_`。
             # 実引数は左から評価する(呼びの中の出力・罠はそのまま起きる)。別の関数へ渡す形は、まだ断る
