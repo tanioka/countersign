@@ -21338,7 +21338,25 @@ def fn_addr_values(nodes):
         if k not in funcs and isval(k): vals.add(k)
     faddr = {k for k, v in rhs.items() if st(v)[:1] == ("addr",) and st(st(v)[1])[:1] == ("id",) and st(st(v)[1])[1] in funcs}
     fret = {k for k, v in rhs.items() if st(v)[:1] == ("lam",) and st(st(v)[2])[:1] == ("addr",) and st(st(st(v)[2])[1])[:1] == ("id",) and st(st(st(v)[2])[1])[1] in funcs}
-    if not (vals or funcs): return nodes
+    def real(k):                                     # 別名をたどった、関数の名前
+        seen = {k}
+        while k in funcs and st(rhs[k])[:1] == ("id",) and st(rhs[k])[1] not in seen: k = st(rhs[k])[1]; seen.add(k)
+        return k
+    def fnval(v):                                    # 関数の値と、書いた所で分かる右辺か: 点なし `[+ 1]`・口の残る適用 `add 3`・関数を並べた合成 `f g`
+        u = st(v)
+        if u[:1] == ("sec",): return True
+        if u[:1] != ("seq",) or not isinstance(u[1], list) or len(u[1]) < 2: return False
+        h = st(u[1][0]); l = st(rhs.get(real(h[1]), ("x",))) if h[:1] == ("id",) else ("x",)
+        return l[:1] == ("lam",) and (isinstance(l[1], list) and len(u[1]) - 1 < len(l[1]) or any(st(y)[:1] == ("sec",) or st(y)[:1] == ("id",) and st(y)[1] in funcs for y in u[1][1:]))
+    def addr_of(v, seen=()):                         # 右辺 v の値の番地(関数の値と分からなければ None)
+        u = st(v)
+        if u[:1] == ("addr",) and len(u) == 2: return addr_of(u[1], seen)      # `$$f` は `$f`(μ、R99)
+        if u[:1] == ("id",): return None if u[1] not in rhs or u[1] in seen else ("addr", ("id", u[1])) if st(rhs[u[1]])[:1] == ("lam",) else addr_of(rhs[u[1]], seen + (u[1],))
+        return ("addr", v) if fnval(v) else None
+    # 関数の値に付けた名前 → その番地: `ks : f`・`ks : $f` の `$ks` は `$f`、`ks : [+ 1]`・`ks : add 3` の `$ks` は `$[+ 1]`・`$(add 3)`
+    named = {k: a_ for k, v in rhs.items() if st(v)[:1] != ("lam",) for a_ in [addr_of(v, (k,))] if a_ is not None}
+    def names(x): return {x[1]} if isinstance(x, tuple) and x[:1] == ("id",) and len(x) == 2 else {n for y in x if isinstance(y, (tuple, list)) for n in names(y)} if isinstance(x, (tuple, list)) else set()
+    if not (vals or funcs or named): return nodes
     def pn(ps): return {z for q in ps or [] for z in ([q[1]] if q[0] == "name" else list(q[1]) + [q[2]] if q[0] == "destr" else []) if isinstance(z, str)}
     ARITH = ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;")
     def isfa(y, hid):
@@ -21371,6 +21389,13 @@ def fn_addr_values(nodes):
         if lit_(y) or y == U or y == st(AB) or valexpr(y, hid): return True
         if y[:1] == ("addr",) and (valexpr(y[1], hid) or st(y[1])[:1] == ("id",) and st(y[1])[1] in vals and st(y[1])[1] not in hid): return True      # 値に当てた `$`(`!_`)
         return y[:1] == ("id",) and y[1] not in hid and (y[1] in vals or y[1] in unit_names)
+    def fa_(y, hid):                                 # `$` を当てれば関数の番地になる、と書いた所で分かる物
+        y = st(y); return y[:1] == ("id",) and y[1] in funcs and y[1] not in hid or y[:1] == ("sec",) or fnval(y) and not names(y) & hid
+    def one_(c, hid):                                # 枝の条件・`&` の右の、いつも値の関数の番地は、1 と同じ
+        u = st(c)
+        if u[:1] == ("bin",) and len(u) == 4 and u[1] in ("&", "|"): return ("block", (u[0], u[1], one_(u[2], hid), one_(u[3], hid)))
+        w = st(walk(u, hid)) if u[:1] == ("addr",) else ("x",)
+        return ("lit", 1) if w[:1] == ("addr",) and fa_(w[1], hid) else c
     def walk(x, hid):
         if isinstance(x, list): return [walk(y, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -21378,6 +21403,9 @@ def fn_addr_values(nodes):
             hid = hid | pn(x[1])
             if x is not top_lam[0]: hid = hid | {("inner", z) for z in pn(x[1]) & cur_vp[0]}      # 中の括りが同じ名前を束ね直す
         if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in vals and st(x[1])[1] not in hid: return U
+        if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in named and st(x[1])[1] not in hid:
+            if names(named[st(x[1])[1]]) & hid: raise AsmError("関数の値に付けた名前の番地 `$%s` を、右辺の名前と同じ名前の仮引数の中に置く形は、まだ出せません" % st(x[1])[1])
+            return named[st(x[1])[1]]
         if x[0] == "addr" and len(x) == 2 and valexpr(x[1], hid): return U
         if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",) and st(x[1])[1] in cur_vp[0] and ("inner", st(x[1])[1]) not in hid: return U      # 値だけが来る括りの仮引数の名前に当てた `$`(R99)
         if x[0] == "bin" and len(x) == 4 and x[1] in VOPS and (st(x[2]) in HOLES or st(x[3]) in HOLES):      # 値の演算子の被演算子の恒等射 `_` は `!_`(R87。`_ + 1` は 1、`_ ' 0` は `!_`)
@@ -21392,6 +21420,9 @@ def fn_addr_values(nodes):
             y_ = st(walk(x[1], hid))
             if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
         if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return AB
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|") and st(x[2])[:1] == ("addr",) and st(walk(x[2], hid))[:1] == ("addr",) and fa_(st(walk(x[2], hid))[1], hid): return walk(x[3 if x[1] == "&" else 2], hid)      # 関数の番地は、いつも値(`!_` でない)
+        if x[0] == "cases" and isinstance(x[1], list):
+            x = ("cases", [(one_(c, hid) if c is not None else None, v) for c, v in x[1]]) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",) and st(x[2])[:1] == ("seq",) and isinstance(st(x[2])[1], list) and st(x[2])[1] \
                 and st(st(x[2])[1][0])[:1] == ("id",) and st(st(x[2])[1][0])[1] not in hid and all(lit_(st(a_)) for a_ in st(x[2])[1][1:]):
             ff_ = fn_field(st(st(x[2])[1][0])[1], st(x[3])[1])            # 返した構造体の関数の欄(R125)
@@ -21402,6 +21433,9 @@ def fn_addr_values(nodes):
             if c_ in (0, -1): return walk(x[2], hid)
             if c_ is not None: return U
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return AB
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and st(x[1][0])[:1] == ("input",):      # `(@$[+ 1]) 3` は `[+ 1] 3`(番地を開けば元の関数、R99)
+            a_ = st(walk(st(x[1][0])[1], hid))
+            if a_[:1] == ("addr",) and st(a_[1])[0] in ("sec", "seq"): return walk((x[0], [("block", st(a_[1]))] + x[1][1:]) + tuple(x[2:]), hid)
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",): r = (x[0], x[1], walk(x[2], hid), x[3])      # 裸の名前の鍵は欄の名前(R26)。同じ名前の定義が `!_` でも、鍵は置き換えない
         else: r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
         if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (r[2] == AB or r[3] == AB): return AB      # 運ぶ
