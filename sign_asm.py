@@ -3216,7 +3216,7 @@ class FnGen:
             return self.gen_list_rep(n[2], n[3], rp, rl)
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
-        if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "C" and self.prog.kind(n, self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
+        if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "C" and self.prog.kind(n, self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I" and not self.prog.char_rep(n):
             return self.gen_list_rep(("lit", chr(self.prog.char_const(n[2]))), n[3], rp, rl, byte=True)      # 字面の文字は長さ 1 の文字列
         if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G", "R") and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
@@ -4865,7 +4865,7 @@ class FnGen:
         if v[0] == "prod" and id(v) in self.prog.__dict__.get("prod_fflat", {}): return True     # 数どうしの Float の積(load_flat_build)
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] in ("seq", "prod") and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
-        if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) == "S" and self.prog.kind(v[3], self.kinds) == "I": return True      # 文字列の繰り返し
+        if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) in ("S", "C") and self.prog.kind(v[3], self.kinds) == "I": return not self.prog.char_rep(v)      # 文字列・文字の繰り返し
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) in ("L", "G" if v[1] != "*" else "L") and self.prog.kind(v[3], self.kinds) == "I"
 
     # ---- 規則(レンジ) {start, step, end}: メモリ上に無く、3 本のレジスタで値渡し ----
@@ -6861,6 +6861,28 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False):
 
 _PRIV = [0]
 
+def drop_unused_imports(nodes, own):
+    """取り込んだ定義のうち、own(取り込む側のファイルの節)から名前で辿れない物を除く。どの道、機械語には出ない定義で、残すと、中に文字の字面が 1 つあるだけで、
+    利用者の撒いた器の呼びまで直せなくなる(sign_rows.streams)。取り込んだ時に走る値の定義(呼び・読み書きを含む物)は残す"""
+    mine = {id(n) for n in own} | {id(n[1]) for n in own if n[0] == "export"}
+    got = {n[1]: n for n in nodes if n[0] == "def" and id(n) not in mine and isinstance(n[1], str)}
+    if not got: return nodes
+    fns = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and _unb1(n[2])[:1] == ("lam",)}
+    def names(x, acc):                                     # 木の中の、取り込んだ定義と同じ綴り(番地 `$f`・欄の印なども。多めに拾う)
+        for y in x:
+            if isinstance(y, str):
+                if y in got: acc.add(y)
+            elif isinstance(y, (tuple, list)): names(y, acc)
+        return acc
+    def runs(x):                                           # 取り込んだ時に、何かを呼ぶか読み書きする式か
+        return isinstance(x, (tuple, list)) and (x[:1] in (("input",), ("post",), ("write",)) or x[:1] == ("id",) and len(x) == 2 and x[1] in fns or x[:1] == ("bin",) and len(x) > 1 and x[1] in ("#", "@") or any(runs(y) for y in x))
+    live = {z for z in LOOP_FNS if z in got}                # こまの輪が呼ぶ関数は、誰も呼ばなくても残す
+    work = [n for n in nodes if not (n[0] == "def" and got.get(n[1]) is n) or n[1] in live or n[1] not in fns and runs(n[2])]
+    while work:
+        new = names(work.pop(), set()) - live
+        live |= new; work += [got[z] for z in new]
+    return [n for n in nodes if not (n[0] == "def" and got.get(n[1]) is n) or n[1] in live or n[1] not in fns and runs(n[2])]
+
 def l4_written(nodes):
     """layer 4 の本体のファイルに、番地の字面を使った計算・順序の比べが書いてあるか(字面の名前も。定義の畳みは関数の中でないので、先に見る)"""
     nd_ = [n[1] if n[0] == "export" else n for n in nodes]; vals = {n[1]: n[2] for n in nd_ if n[0] == "def" and isinstance(n[1], str) and n[2][:1] != ("lam",)}
@@ -8459,6 +8481,13 @@ class Program:
             return False
         raise AsmError("入れ子の要素にできる形ではありません(仮引数・字面・定数端のスライス・器を組み立てない関数の結果だけ)")
 
+    def char_rep(self, n):
+        """文字の字面の、字面の回数の繰り返し `\\b * 1` か: .rodata の文字列に置ける(関数の置き場に作ると、関数が返った後に読めない)"""
+        n = self.strip(n)
+        if not (n[0] == "bin" and n[1] == "*"): return False
+        ch, cnt = self.strip(n[2]), self.const_int(n[3])
+        return ch[0] == "lit" and isinstance(ch[1], Char) and len(ch) == 2 and char_ok(ord(ch[1])) and cnt is not None and 1 <= cnt <= min(4096, self.RANGE_LIMIT)
+
     def str_value(self, n):
         """n が文字列の字面なら文字コードの並び(ASCII・1 文字 1 バイト。target_info.sn の ascii)、でなければ None。
         字面・文字の字面・文字列の名前だけを並置した並び(`` `ab` `cd` ``)は連結した文字列(list_model.md §4.2 の余積)。"""
@@ -8476,6 +8505,7 @@ class Program:
             for it in n[1]:
                 while it[0] == "block": it = it[1]
                 if it[0] == "id" and it[1] in self.strs: out += self.strs[it[1]][1]; has = True; continue
+                if it[0] == "id" and it[1] in getattr(self, "chars", {}) and char_ok(self.chars[it[1]]): out.append(self.chars[it[1]]); continue      # 文字の名前 `c : \\x`
                 iv = self.const_int(it) if it[0] in ("lit", "neg", "id") else None
                 if iv is not None and not (it[0] == "lit" and isinstance(it[1], str)):
                     out += [ord(c) for c in str(iv)]; continue                 # 数は十進の文字列にして並べる
@@ -11326,12 +11356,19 @@ class Program:
         return self._fnval
 
     def solve_kinds(self):
-        try: return self._solve_kinds_inner()
-        finally: self._solving = False
+        pre, ret0 = {}, dict(self.retk)
+        while True:
+            self._flips = {}
+            try: return self._solve_kinds_inner(pre)
+            except KindConflict:                               # 数と見た口が、後で器の口と分かった(`print_list 5` の後の `print_list (mp 2 xs)`): 数と見て決めた先の口と食い違うので、器の口として始めから解き直す
+                if not set(self._flips) - set(pre): raise
+                pre.update(self._flips); self.retk.clear(); self.retk.update(ret0)
+            finally: self._solving = False
 
-    def _solve_kinds_inner(self):
+    def _solve_kinds_inner(self, pre=()):
         """仮引数の種類を、呼び出しに渡される実引数の種類から決める(観測に代わる。compiler_pipeline.md §6.5)。動かなくなるまで繰り返す。"""
         pk = {f: [None] * len(ps) for f, ps in self.fns.items()}
+        for f_, i_ in pre: pk[f_][i_] = pre[f_, i_]
         self._pk_live = pk; self._solving = True
         nonone, whole_ = set(), set()           # Int の字面でない Int が渡されている仮引数(これはリストに直せない)
         def walk(x, env, cb):
@@ -11378,16 +11415,16 @@ class Program:
                                 if pk[f][i] == "L": pk[f][i] = "G"; changed = True      # `[2.5]` は要素 1 個の Float のリスト ≅ 2.5(R24)。リストを受ける口は Float のリストへ
                                 continue
                             if kd == "I" and one is None: nonone.add((f, i))
-                            if pk[f][i] == "I" and kd == "L" and (f, i) not in nonone: pk[f][i] = "L"; changed = True; continue      # Int の字面だけが先に来ていた
+                            if pk[f][i] == "I" and kd == "L" and (f, i) not in nonone: pk[f][i] = self._flips[f, i] = "L"; changed = True; continue      # Int の字面だけが先に来ていた
                             if {pk[f][i], kd} == {"I", "L"} and (f, i) not in SPREAD_POS and isinstance(x[1], list) and i < len(self.fns[f]) and self.fns[f][i].startswith("_d"):
                                 # 器を丸ごと受ける口(参照の口 `[~xs]`)に Int とリストが来る: Int x は要素1つのリスト [x] と同じ(R24)なので、Int の実引数をリストにして揃える
                                 aa = a
                                 while isinstance(aa, tuple) and aa and aa[0] == "block": aa = aa[1]
                                 wrapped = isinstance(aa, tuple) and aa and aa[0] == "seq" and len(aa[1]) == 2 and aa[1][1] == ("id", "__")
                                 isc_ = isinstance(aa, tuple) and aa and aa[0] == "seq" and aa[1] and isinstance(aa[1][0], tuple) and self.strip(aa[1][0])[0] == "id" and self.strip(aa[1][0])[1] in self.fns
-                                if kd == "I" and isc_: continue          # 呼びの答え(返値の種類がまだ決まらないことがある)は包まない
+                                if kd == "I" and isc_ and not final: continue          # 呼びの答え(返値の種類がまだ決まらないことがある)は、ほかが全部決まるまで包まない
                                 if kd == "I" and not wrapped: x[1][i + 1] = ("seq", [("block", a), ("id", "__")]); changed = True
-                                if pk[f][i] != "L": pk[f][i] = "L"; changed = True
+                                if pk[f][i] != "L": pk[f][i] = self._flips[f, i] = "L"; changed = True
                                 continue
                             if pk[f][i] is None: pk[f][i] = kd; changed = True
                             elif pk[f][i] != kd:
@@ -13221,8 +13258,19 @@ class Program:
                 for y in x: locals_(y, out)
             return out
         self._folded = []; changed = False; out = []
-        ints_, done_ = set(), set()
+        ints_, done_ = set(), set(); dr0_ = getattr(self, "destr_rest", set())
+        def hands_(x, f):
+            """数だけの来る `[~xs]` を持つ関数 f の本体が、その xs を、ほかの関数の値の口へ丸ごと渡すか"""
+            if isinstance(x, list): return any(hands_(y, f) for y in x)
+            if not isinstance(x, tuple) or not x: return False
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in self.fns:
+                g_ = x[1][0][1]; ks_ = self.pkind.get(g_, [])
+                if any(i < len(ks_) and ks_[i] == "I" and (g_, self.fns[g_][i]) not in dr0_ and self.strip(a)[:1] == ("id",) and (f, self.strip(a)[1]) in dr0_ and self.pkind[f][self.fns[f].index(self.strip(a)[1])] == "I" for i, a in enumerate(x[1][1:]) if isinstance(a, tuple)): return True
+            return any(hands_(y, f) for y in x if isinstance(y, (tuple, list)))
+        # 渡した先の口に来るのは長さ 1 の器で、数ではない: この回は `[~xs]` を持つ関数だけを直し、ほかは種類を解き直してから畳む
+        rest1_ = guess is None and any(n[0] == "def" and n[1] in self.live and n[2][0] == "lam" and n[1] in self.fns and any(f_ == n[1] for f_, _ in dr0_) and hands_(n[2][2], n[1]) for n in self.nodes)
         for n in self.nodes:
+            if rest1_ and not (n[0] == "def" and any(f_ == n[1] for f_, _ in dr0_)): out.append(n); continue
             pk_ = (lambda f: [guess.get(f, {}).get(sp[1]) for sp in n[2][1]]) if guess is not None else (lambda f: self.pkind[f])
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and (guess is not None or n[1] in self.pkind) and n[2][1] is not None:
                 cur_f_[0] = n[1]
@@ -18791,7 +18839,7 @@ def inline_nest_ret(nodes):
         if isinstance(x, list):
             for y in x: kinds_(y, acc)
         elif isinstance(x, tuple) and x:
-            acc.add(x[0])
+            if isinstance(x[0], str): acc.add(x[0])            # 枝の (条件, 値) は、節でない組
             for y in kids(x):
                 if isinstance(y, (tuple, list)): kinds_(y, acc)
         return acc
@@ -18856,6 +18904,16 @@ def inline_nest_ret(nodes):
         if b_[0] in ("lit", "neg", "abs", "norm", "cmp") or b_[0] == "bin" and b_[1] in ("+", "-", "%"): return False      # 数の答え
         open_ = any(unb(y)[:1] == ("id",) and unb(y)[1] in slots_ or unb(y)[:1] == ("seq",) and unb(y)[1] and unb(unb(y)[1][0])[:1] == ("id",) and len(unb(y)[1]) - 1 < len(slots_.get(unb(unb(y)[1][0])[1], ())) for y in its[1:i])      # 前に関数の項があれば合成
         return open_ or sum(1 for q in slots_[h_[1]][i - 1:] if q[0] == "name" or q[1]) >= 2
+    def stars_(b):
+        """字面の文字列(文字)の繰り返し `n ? `*` * n` か。回数が `!_` なら、呼びも、書き開いた式も `!_`"""
+        b = unb(b); return b[:2] == ("bin", "*") and len(b) == 4 and unb(b[2])[:1] == ("lit",) and isinstance(unb(b[2])[1], str) and unb(b[3])[:1] == ("id",)
+    rows_ = []
+    def num_(a, cur, hid):
+        """器でも関数でもない、数 1 つか `!_` と分かる式か(仮引数の名前も)"""
+        import sign_rows
+        if not rows_: rows_.extend([sign_rows.Rows(nodes)]); rows_.append(sign_rows.whole_params(nodes, rows_[0].info))
+        info, loc = rows_[0].info, rows_[0].info.locs(cur) if cur in rows_[0].info.fns else {}
+        return not (hid - set(loc) - {""}) and sign_rows.unb(a)[0] != "post" and info.kind(a, loc) == "s" and not info.mayfn(a, loc) and not any(n in loc and (cur, n) in rows_[1] for n in sign_rows._names(a))
     def w(x, cur, hid=frozenset()):
         if isinstance(x, list): return [w(y, cur, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -18867,7 +18925,7 @@ def inline_nest_ret(nodes):
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur:
             ps_, b_ = cand[unb(x[1][0])[1]]
             def argok_(pk, a_):
-                if pk[0] == "n": return intish(a_) or unb(a_)[:1] == ("id",) and unb(a_)[1] in structdefs
+                if pk[0] == "n": return intish(a_) or unb(a_)[:1] == ("id",) and unb(a_)[1] in structdefs or stars_(b_) and num_(a_, cur, hid)
                 u_ = unb(a_)                                   # `[~xs]` には数の並び(2 個以上)の字面の器: xs は器そのもの
                 def rng_(r):                                   # 端が数の規則(範囲)`a ~ b`: xs は規則そのもの(R142 の撒きは無い。口が `[~xs]` だけ)
                     r = unb(r)
@@ -21200,39 +21258,6 @@ def id_addrs(nodes):
             if u[:1] == ("id",) and u[1] in live: return ("addr", live[u[1]])
         return tuple(walk(y, live) if isinstance(y, (tuple, list)) else y for y in x)
     return [n if (n[0] == "def" and n[1] in ids) else walk(n, ids) for n in nodes]
-
-def import_addrs(nodes):
-    """取り込んだ関数の番地 `$abs`: 取り込みを開く前の段は、ここに定義の無い名前の番地を `!_` と読む。自分の側の包み `_imp_abs : a0 ? abs a0` の番地に替える"""
-    imps = [n for n in nodes if n[0] == "importspread"]
-    own = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def"}
-    if not imps: return nodes
-    seen = set()
-    def st(x):
-        while isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2 and isinstance(x[1], tuple): x = x[1]
-        return x
-    def pn(ps): return {z for q in ps or [] for z in ([q[1]] if q[0] == "name" else list(q[1]) + [q[2]] if q[0] == "destr" else []) if isinstance(z, str)}
-    def walk(x, hid, put):
-        if isinstance(x, list): return [walk(y, hid, put) for y in x]
-        if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam" and len(x) > 2 and isinstance(x[1], list): hid = hid | pn(x[1])
-        if x[0] == "addr" and len(x) == 2 and st(x[1])[:1] == ("id",):
-            f = st(x[1])[1]
-            if f not in hid and f not in own:
-                if put is None: seen.add(f)
-                elif f in put: return ("addr", ("id", "_imp_" + f))
-        return tuple(walk(y, hid, put) if isinstance(y, (tuple, list)) else y for y in x)
-    walk(nodes, frozenset(), None)
-    if not seen: return nodes
-    try: got = {d[1]: d[2] for d in (n[1] if n[0] == "export" else n for n in expand_imports(imps, _nested=True)) if d[0] == "def" and d[1] in seen}
-    except (AsmError, SyntaxError): return nodes
-    new, put = [], set()
-    for f in sorted(got):
-        l = got[f]
-        if l[:1] != ("lam",) or not isinstance(l[1], list) or not l[1]: continue
-        if not all(q[0] == "name" and (len(q) < 3 or q[2] is None) for q in l[1]): raise AsmError("取り込んだ関数 %s の番地 `$%s` は、括りの仮引数・既定値があるので、まだ出せません(自分の側で包んだ関数の番地を渡します)" % (f, f))
-        ps = ["a%d_" % i for i in range(len(l[1]))]; put.add(f)
-        new.append(("def", "_imp_" + f, ("lam", [("name", p_, None) for p_ in ps], ("seq", [("id", f)] + [("id", p_) for p_ in ps]))))
-    return new + walk(nodes, frozenset(), put) if put else nodes
 
 def rest_args(nodes, undef=()):
     """最後の括りの口に残り `~t` がある関数(`g : a [h ~t] ? …`・`f : [~l] ? …`)へ、口の数より多い実引数を渡す呼びは、後ろを 1 つの並びにまとめる:
@@ -24231,7 +24256,11 @@ def main_(argv):
         MIX_SEEN.clear(); D1_SAID.clear()
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nd0_ = sign_interp.vec_nodes(sign_interp.parse_source(src)); sign_interp.VEC_SHAPE[0] = False
-        import sign_rows; raw_ = chain_fields(rest_args(close_flows(import_addrs(fn_addr_values(d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)))), undef_))
+        import sign_rows; own_ = raw_ = d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)
+        DEF_LAYER.clear()
+        if any(n[0] == "importspread" for n in raw_):           # 取り込みは、撒いた定義を書き並べたのと同じ(どの段より先に開く): 取り込んだ関数への呼びも、取り込んだ定義の中も、自分のファイルに書いた物と同じ段を通る
+            raw_ = drop_unused_imports(expand_imports(raw_), own_)
+        raw_ = chain_fields(rest_args(close_flows(fn_addr_values(raw_)), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
         import sign_rows; sign_rows.read_names(nodes_); STRUCT_ROWS.clear()
@@ -24302,10 +24331,7 @@ def main_(argv):
         nodes_ = inline_struct_fields(nodes_)                 # 欄に呼びを持つ構造体を欄の名前で引くだけの形は、引いた所へ欄の式を置く
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
-        DEF_LAYER.clear(); LAYER_MIX[0] = False; own_ = nodes_
-        if any(n[0] == "importspread" for n in nodes_):
-            nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
-            nodes_ = rename_shadowing_params(nodes_)          # 取り込んだ定義と合わせて、もう一度見る。利用者の関数 `d` と std.sn の仮引数 `d`、利用者の仮引数 `max` と std.sn の関数 `max` が、後の段(名前だけで関数か値かを決める)で取り違わないように
+        LAYER_MIX[0] = False
         nodes_ = split_widths(nodes_)                         # 幅の違う番地を受ける関数を、幅ごとに分ける
         if (real_dev or real_db): nodes_ = uart_reads(nodes_)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None

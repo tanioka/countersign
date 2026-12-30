@@ -539,7 +539,7 @@ def import_names(path, seen=()):
     pub = set(re.findall(r"(?m)^#+[ \t]*([^\s:`#\[\]]+)[ \t]*:", src))
     if pub: return pub                                                # 前置 `#` の公開があれば、外へ出るのは公開だけ
     out = set(re.findall(r"(?m)^([^\s:`#\[\]]+)[ \t]*:", src))
-    for q in re.findall(r"(?m)^`([^`\n]+)`@~", src):
+    for q in re.findall(r"(?m)^`([^`\n]+)`@~", src) + [q + ".sn" for q in re.findall(r"(?m)^([^\W\d]\w*)@~", src) if q not in out]:      # 名前のパッケージ `std@~` も(同じ名前の値があれば、その値)
         more = import_names(q, seen + (full,))
         if more is None: return None
         out |= more
