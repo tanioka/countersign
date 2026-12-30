@@ -97,6 +97,9 @@ check("文字列: split の中身(欄ごとの長さ)", val(sl + seq(put(A, "a,b
 # --- 数値と文字列 ---
 for n in (0, 7, 10, 99, 100, 1204, 2147483647, -1, -1204, 123456789):
     check(f"変換: str_int {n}", val(seq(f"str_int {A} {neg(n)}", f"(str_len {A} , str_to_int {A})")), f"[{len(str(n))}, {n}]")
+for n in (0, 7, 10, -1, -9, -10, 9223372036854775807, -9223372036854775808, 10 ** 30):      # 文字列の値(10 ** 30 は、桁に限りのない既定のモードだけ)
+    check(f"変換: int_to_str {n}", run(f"println (int_to_str {n if abs(n) < 2 ** 63 or n == -2 ** 63 else '(10 ^ 30)'})", strict=abs(n) <= 2 ** 63)[0].split("\n")[0], str(n))
+o_, e_ = run("(int_to_str 1.5) | 7"); check("変換: int_to_str に小数を渡すと、知らせて __", (o_, "not-an-int" in e_), ("7", True))
 check("変換: to_int は数字でない所で止まる", val(seq(put(A, "-1204xyz"), put(B, "12a"), f"(str_to_int {A} , str_to_int {B})")), "[-1204, 12]")
 check("変換: to_int(+ 符号・数字なし)", val(seq(put(A, "+5"), put(B, "abc"), f"(str_to_int {A} , str_to_int {B})")), "[5, 0]")
 check("変換: is_int", val(seq(put(A, "-42"), put(B, "12a"), f"({C} # 0)", f"(str_is_int {A} , str_is_int {B} , str_is_int {C})")), "[1, 0, 0]")
