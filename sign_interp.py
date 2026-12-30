@@ -8130,7 +8130,7 @@ def closed_expr(x, env, params):
     if not isinstance(x, tuple) or not x: return False
     k = x[0]
     if k == "lit": return True
-    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and (env.owner(x[1]) is not None or undefined_plain(env, x[1]))      # R21: 未定義の名前は `!_` と分かる値(閉じている)
+    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and x[1] not in RO_UNKNOWN and (env.owner(x[1]) is not None or undefined_plain(env, x[1]))      # R21: 未定義の名前は `!_` と分かる値(閉じている)
     if k in ("addr", "input"): return closed_expr(x[1], env, params)
     if k == "bin" and len(x) > 3 and (x[1] in VALUE_OPS or x[1] in ("'", "==", "!==")): return closed_expr(x[2], env, params) and closed_expr(x[3], env, params)
     if k == "prod": return bool(x[1]) and all(closed_expr(y, env, params) for y in x[1] if y != ("not", ("hole",)))
@@ -8379,7 +8379,7 @@ def only_hole(t, env=None):
         return t[1] in getattr(o, "zeronames", ())
     return False
 def undefined_plain(env, name):
-    if name in BUILTINS or name == "__": return False
+    if name in BUILTINS or name == "__" or name in RO_UNKNOWN: return False
     if DECL_USED[0] and declined_reason(env, name): return False
     e_ = env
     while e_:
@@ -8589,9 +8589,32 @@ def force_pending(root, name):
     root.forced[idx] = v
     return root.vars.get(name, UNIT)
 
-def hoist_lambdas(nodes, env):
+RO_UNKNOWN = set()                             # 行を走らせずに関数の門を見る時、上の行で定義されていて、値の分からない名前(呼びの答え・2 度定義した名前など)
+def written_value(x, env):
+    """行を走らせずに分かる、値の定義の右辺の値(字面・それを並べた器・構造体・範囲・計算・上の行の値の名前)。字面の番地の読み `(@0x10000)` は、数 1 つなので 1 と見る。分からなければ None"""
+    def bare(y):
+        while isinstance(y, tuple) and y and y[0] == "block": y = y[1]
+        return y
+    def one(x):
+        if not isinstance(x, tuple) or not x: raise ValueError
+        k = x[0]
+        if k == "lit" or x == ("not", ("hole",)): return x                 # `_` は恒等射
+        if k == "addr" and bare(x[1])[0] == "id" and bare(x[1])[1] in env.vars: return x      # 上の行の関数の番地
+        if k == "sec" and len(x) > 3: return x if x[3] is None else x[:3] + (one(x[3]),) + tuple(x[4:])      # 点なし `[+ 1]`
+        if k == "input" and bare(x[1])[:1] == ("lit",): return ("lit", 1)
+        if k == "id" and x[1] not in RO_UNKNOWN and x[1] in env.vars and not isinstance(env.vars[x[1]], Closure): return x
+        if k in ("block", "neg", "abs") and isinstance(x[1], tuple): return (k, one(x[1])) + tuple(x[2:])
+        if k in ("seq", "prod") and isinstance(x[1], list): return (k, [one(y) for y in x[1]]) + tuple(x[2:])
+        if k == "struct" and isinstance(x[1], list): return (k, [(f, one(y)) for f, y in x[1]]) + tuple(x[2:])
+        if k == "post" and x[1] == "~": return ("post", "~", one(x[2]))
+        if k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "~", "~+", "~-", "~*", "~/", "~^"): return ("bin", x[1], one(x[2]), one(x[3]))
+        raise ValueError
+    try: return quiet_ev(one(x), env)
+    except (ValueError, TypeError, RecursionError): return None
+def hoist_lambdas(nodes, env, reading=False):
     """P2(法則3): いちばん外の `名前 : 引数 ? 本体` を先に全部集める。並びの順に依らず、後ろの定義の関数も呼べる。
-    1回しか定義されていない名前だけを対象にする(同名の再定義は、書いた順のまま)。"""
+    1回しか定義されていない名前だけを対象にする(同名の再定義は、書いた順のまま)。
+    reading: 行を走らせずに門だけを見る。走る時は、関数の行までに、上の行の値の定義が済んでいる(D1)ので、書いてあるだけで分かる値は束ね、分からない値は RO_UNKNOWN に入れて、門が見ないようにする"""
     defs = []
     for node in nodes:
         d = node[1] if node[0] == "export" else node
@@ -8604,6 +8627,10 @@ def hoist_lambdas(nodes, env):
             v = ev(d[2], env)
             if STRICT_GATES and LEFTOVERS[0] != _lo and isinstance(v, Closure): v = _cp(v, lo=True)
             env.set(d[1], v)
+        elif reading and d[2][0] != "lam" and isinstance(d[1], str) and not unit_like(d[2], env, ()):      # `!_` と分かる右辺は束ねない(門が、定義の綴りで見る)
+            v = written_value(d[2], env) if counts[d[1]] == 1 and env.vars.get(d[1]) is None else None
+            if v is None: RO_UNKNOWN.add(d[1])
+            elif not is_unit(v): env.set(d[1], v)
 
 DEPTH_GATE = [0]                               # 深さの門の上限(--strict。0 は無効)。run が決める
 DEPTH_TICK = [0]
@@ -8747,7 +8774,8 @@ def run(src, env=None):
         DEFRHS[0] = fd_                                            # R143: 両方のモードで、名前の右辺が実体の結果か(長さの見えない器)を綴りで見る
         if STRICT_GATES: FILE_DEFNODES[0] = fd_
     if READ_ONLY[0]:                                              # --asm --strict: 読む段(断り・知らせ・関数の定義の門)だけを通し、行は走らせない
-        hoist_lambdas(nodes, env)                                 # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
+        try: hoist_lambdas(nodes, env, True)                      # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
+        finally: RO_UNKNOWN.clear()
         return nodes
     if env.parent is None:                                        # V9: 値の定義の遅延(引かれた時に1回走る)。既定のモードも同じ(2026-11-29、利用者の指示で既定も仕様に揃える)
         env.later = {}                                            # V9・P2(D1): トップレベルは手続き。まだ定義の行が走っていない名前と、その定義の数
