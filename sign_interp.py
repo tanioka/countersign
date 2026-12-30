@@ -1779,7 +1779,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         return (_pov(("(-%s)" if k == "neg" else "abs(%s)") % x), "d" if wd else "i")
     if k == "bin" and len(n) == 4 and n[1] == "|":                       # 値の `a | b`: a が単位でなければ a、単位なら b(b は必要なときだけ評価する)
         a = _pure_expr(n[2], nd, nodes, index, depth); b = _pure_expr(n[3], nd, nodes, index, depth)
-        if a is None or b is None or a[1] in ("s", "k") or b[1] in ("s", "k"): return None
+        if a is None or b is None or a[1] in ("s", "k", "z", "X") or b[1] in ("s", "k"): return None      # z・X(空かもしれない文字列・`!_` かもしれない番地)は、普通の道で見分ける
         if a[1] not in ("u", "y"): return a if b[1] != "" else None
         if b[1] in ("a", "X", "U", "W"): return None
         wd = a[1] in _WIDE or b[1] in _WIDE
