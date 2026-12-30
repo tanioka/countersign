@@ -3630,7 +3630,8 @@ def join(a, b):                                # Atom|List ⊙ Atom|List
 def close(v, nogate=False):
     if type(v) is MergedStruct: return Struct(v)
     if isinstance(v, Open):
-        r = stack(list(v))
+        r = v2_row(v) if LIST_V2[0] else None
+        if r is None: r = stack(list(v))
         if not isinstance(r, list): return r
         if STRICT_GATES and not nogate and len(r) >= 2 and not isinstance(r, (Struct, dict)):
             _ha = _hi = _hu = _hf = False
@@ -6119,6 +6120,20 @@ def place_call(items, env):
             if p_ is not None and _is_place_val(p_.get()): places_[sp[2]] = p_      # 引いた中身が番地なら、仮引数は番地を受けるだけ(`q # 7` は番地の先へ)
     if not places_ and not wrap_: return False
     PLACE_PENDING.append((id(g_.body), places_, wrap_)); return True
+def v2_floats(xs):
+    """--list-v2 でも、Float の混じる並びの Int は Float にする(今の stack と同じ。実装の決め)"""
+    if any(type(x) is float for x in xs) and any(type(x) is int for x in xs):
+        return [float(x) if type(x) is int else x for x in xs]
+    return xs
+def v2_row(v):
+    """--list-v2: 余積の行(括らずに空白で並べた行)。隣り合う器は平らに連結する(list_cheat_sheet.md §0・§1: `[1 2] [3 4]` は `1 2 3 4`、
+    `[[1 2] [3 4]] [5 6]` は長さ 4)。器の要素は段を保つ。数・文字列・器でない項が混じれば今の読み(None)"""
+    out = []
+    for x in v:
+        if type(x) is list or type(x) is WLen: out.extend(x)
+        elif is_num(x) or isinstance(x, UInt): out.append(x)
+        else: return None                                   # 文字列・関数・流れなどは今の読み(文字列の隣接は文字の連結)
+    return v2_floats(out)
 def v2_slice(v):
     """--list-v2: 後置 `~` の鍵の切り出し(list_cheat_sheet.md §4)。残りが1つのスカラーなら要素自身(`[5 6] ' 1~` は 6)、
     1つの器なら段を保つ。空の切り出しは `!_`(`[1 2 3] ' 3~`)"""
@@ -6138,9 +6153,10 @@ def element_seat(items, env):
         if isinstance(v, Open): v = close(v)
         if isinstance(v, (Closure, Stream, Struct, dict)) or v is ID or type(v) in FLOWS or is_unit(v): return None
         if not (isinstance(v, (list, str)) or is_num(v)): return None
+        if type(v) in (list, WLen) and len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): v = v[0]      # 長さ1の器の答えは、その数(`[(f 1) (f 4)]`。core0.2 の実測)
         vals.append(v)
     if len(vals) < 2: return None
-    return list(vals)
+    return v2_floats(list(vals))
 def ev_seq(items, env, pre=None):
     if STRICT_GATES and len(items) >= 2 and items[0][0] == "id" and place_call(items, env):
         n_ = len(PLACE_PENDING)
@@ -6646,6 +6662,10 @@ def _ev(n, env):
         if LIST_V2[0] and inner[0] == "seq":
             _es = element_seat(inner[1], env)
             if _es is not None: return _es
+        if LIST_V2[0] and inner[0] == "block":                  # --list-v2: 括りの中の単独の括りの器は、段を保って1つの要素(`[[0 8]] ' 0~` は `[0 8]` を要素に持つ器。list_cheat_sheet.md §4)
+            _v = ev(inner, env)
+            if type(_v) in (list, WLen) and len(_v) >= 2: return [_v]
+            return _v
         _kp = KEEP[0] is n
         if _kp: KEEP[0] = n[1]
         try:
