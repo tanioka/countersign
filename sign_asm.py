@@ -4440,7 +4440,7 @@ class FnGen:
         nslots = sum(len(ts) for ts, _ in tmps) + sum(sum(1 for e in gw[0] if (e[0] == "chr" if gw[1] == "S" else True)) for gw in gws) + len(ufl_)
         # 実引数に `__` があれば、本体は走らず呼び全体が `__`(処理系と同じ。引数の評価は全部済んでいる)
         unit_l = early_; ovf_l = None
-        rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in DESTR_REST or i == len(args) - 1 and f.split("$")[0] in __import__("sign_rows").SURCHK}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
+        rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if self.prog.rest0(f, p_, i, len(args))}
         def nil_(a): u_ = self.strip(a); return u_ == ("id", "__") or u_[0] == "seq" and bool(u_[1]) and all(self.strip(y_) == ("id", "__") for y_ in u_[1])      # `!_` か、`!_` だけの並び(器を受ける口へ渡す時の形)
         void_ = [i < len(args) - 1 and self.prog.fns[f][i] in DESTR_FRESH for i, a in enumerate(args) if nil_(a) and i not in rest0_ and i < len(self.prog.fns.get(f, []))]
         if any(void_) and all(void_):
@@ -11681,6 +11681,9 @@ class Program:
                 return o_ if char_ok(o_) else "unit"      # 域の外と U+0000 は `!_`(value_representation.md §3.1)
         return None
 
+    def rest0(self, f, p, i, n):
+        """関数 f の i 番目(全部で n 個)の口 p は、`!_` が来ても本体の走る口か: `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)"""
+        return (f, p) in DESTR_REST or i == n - 1 and f.split("$")[0] in __import__("sign_rows").SURCHK
     def w1safe(self):
         """案 D の段 2・3: 仮引数が Int の最小値を 1 語の値として安全に持てる関数と口 {関数: {口の番号}}。仮引数の名前がそのまま
         使われる所が、最小値を正しく扱える所(和・差・積・商・余り・比べ・符号・絶対値・`!!`・枝の条件、同じく安全な口への実引数、
@@ -11689,7 +11692,7 @@ class Program:
         外れた物を外していく。再帰の呼びは自分を見る)"""
         if getattr(self, "_w1safe", None) is not None: return self._w1safe
         lams = {n[1]: n[2] for n in self.nodes if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam"}      # 口の安全は答えの種類に依らない(器を答える関数も見る)
-        safe = {f: {i for i, pr in enumerate(lam[1]) if pr[0] == "name"} for f, lam in lams.items()}
+        safe = {f: {i for i, pr in enumerate(lam[1]) if pr[0] == "name" and not self.rest0(f, pr[1], i, len(lam[1]))} for f, lam in lams.items()}      # `!_` の来る口は、印のビット列を `!_` と読む
         rsafe = {f for f in lams if self.retk.get(f) == "I" and not getattr(self, "ret_maybe", {}).get(f, False)}      # 呼ぶ側が `!_` になりうると見る関数は、答えの印のビット列を `!_` と読む(印を返す側で扱う)
         flg = getattr(self, "iflagfns", set())
         def scan(f, body, pos0, ps, bad_p, bad_r):
