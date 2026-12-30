@@ -47,6 +47,8 @@ inductive J
   | mov1 (d : Nat)                     -- mov xd, #1
   | cmn1 (a : Nat)                     -- cmn xa, #1(xa + 1 の旗。商・余りで割る数が -1 かを見る)
   | csetEq (d : Nat)                   -- cset xd, eq
+  | subI1 (d a : Nat)                  -- sub xd, xa, #1(旗は変えない。積の冷たい道で、項が 1 かを見る)
+  | addI1 (d a : Nat)                  -- add xd, xa, #1(旗は変えない。積の冷たい道で、上の 64 ビットが -1 かを見る)
   | strF14                             -- str x14, [x12, :lo12:_sign_iovf](溢れた印。商の溢れの道は x14 を使う)
 
 def DONE : Nat := 100000
@@ -70,6 +72,8 @@ def stepJ (j : J) (s : St) : St :=
   | .cmn1 a => { s' with z := decide (s.r a + 1 = 0), n := (s.r a + 1).msb, v := (s.r a).saddOverflow 1 }
   | .csetEq d => s'.set d (if s.z then 1 else 0)
   | .strF14 => { s' with iovf := s.r 14 != 0 }
+  | .addI1 d a => s'.set d (s.r a + 1)
+  | .subI1 d a => s'.set d (s.r a - 1)
 
 def runJ (p : Array J) : Nat → St → St
   | 0, s => s
@@ -201,8 +205,37 @@ theorem clampD_some (z : Int) (h : -(2 ^ 63 : Int) ≤ z ∧ z < 2 ^ 63) : clamp
 theorem clampD_none (z : Int) (h : z < -(2 ^ 63) ∨ z ≥ 2 ^ 63) : clampD z = none := by
   unfold clampD; rw [if_neg]; unfold MINI M; omega
 
-/-- 両方が値の時: `okA` と `valA` は、Int の演算と `clampD` に同じ(和・差・商・余り) -/
-theorem core_as (o : AOp) (ho : o ≠ .mul) (x y : W) :
+/-- 積の上の 64 ビットが、下の 64 ビットを 63 右へずらした物と同じ ⇔ 積は溢れない(`cmp x12, x11, asr #63` の見張り) -/
+theorem smulh_eq_iff (x y : W) : (smulh x y == (x * y).sshiftRight 63) = !x.smulOverflow y := by
+  have hb := prod_bound x y
+  have hlo : (x * y).toInt = (x.toInt * y.toInt).bmod (2 ^ 64) := by rw [BitVec.toInt_mul]
+  have hsh : ((x * y).sshiftRight 63).toInt = (x * y).toInt >>> 63 := by rw [BitVec.toInt_sshiftRight]
+  have hhi : (smulh x y).toInt = (x.toInt * y.toInt / 2 ^ 64).bmod (2 ^ 64) := by
+    unfold smulh; rw [BitVec.toInt_ofInt]
+  generalize hP : x.toInt * y.toInt = P at hb hlo hhi
+  rw [Int.shiftRight_eq_div_pow] at hsh
+  have hov : x.smulOverflow y = (decide (P ≥ 2 ^ 63) || decide (P < -(2 ^ 63))) := by
+    simp only [BitVec.smulOverflow, hP]
+  rw [hov]
+  by_cases hc : smulh x y = (x * y).sshiftRight 63
+  · have e := congrArg BitVec.toInt hc
+    rw [hhi, hsh, hlo] at e
+    have hr : -(2 ^ 63 : Int) ≤ P ∧ P < 2 ^ 63 := by
+      simp only [Int.bmod_def] at e hlo ⊢; omega
+    simp only [hc, beq_self_eq_true]
+    simp; omega
+  · have : P < -(2 ^ 63) ∨ P ≥ 2 ^ 63 := by
+      refine Classical.byContradiction fun hn => ?_
+      apply hc
+      apply BitVec.eq_of_toInt_eq
+      rw [hhi, hsh, hlo]
+      simp only [Int.bmod_def]; omega
+    have hne : (smulh x y == (x * y).sshiftRight 63) = false := by simpa using hc
+    rw [hne]
+    simp; omega
+
+/-- 両方が値の時: `okA` と `valA` は、Int の演算と `clampD` に同じ -/
+theorem core_as (o : AOp) (x y : W) :
     arithIntD o x.toInt y.toInt = if okA o x y then some (valA o x y).toInt else none := by
   have hx := toInt_bounds x
   have hy := toInt_bounds y
@@ -219,7 +252,12 @@ theorem core_as (o : AOp) (ho : o ≠ .mul) (x y : W) :
     · simp only [arithIntD, okA, hv, Bool.not_false, ite_true, valA]
       rw [BitVec.toInt_sub_of_not_ssubOverflow hv]
       apply clampD_some; simp [BitVec.ssubOverflow] at hv; omega
-  · exact absurd rfl ho
+  · by_cases hv : x.smulOverflow y = true
+    · simp only [arithIntD, okA, hv, Bool.not_true, Bool.false_eq_true, ite_false]
+      apply clampD_none; simp [BitVec.smulOverflow] at hv; omega
+    · simp only [arithIntD, okA, hv, Bool.not_false, ite_true, valA]
+      rw [BitVec.toInt_mul_of_not_smulOverflow hv]
+      apply clampD_some; simp [BitVec.smulOverflow] at hv; omega
   · -- 商: 0 で割れば `!_`。最小値 ÷ -1 は 2^63 で値域の外。ほかは BitVec の商の値
     by_cases hy0 : y = 0
     · have : y.toInt = 0 := by rw [hy0]; rfl
@@ -257,8 +295,8 @@ theorem core_as (o : AOp) (ho : o ≠ .mul) (x y : W) :
         rw [BitVec.toInt_srem, Int.tmod_def, Int.mul_comm]
       rw [e]; exact clampD_some _ (toInt_bounds _)
 
-/-- `Spec` どおりの答えは、Int の仕様の答え(和・差・商・余り)。答えを対で返す時は対の読みで、1 語で返す時は 1 語の読みで -/
-theorem spec_int (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St)
+/-- `Spec` どおりの答えは、Int の仕様の答え(和・差・積・商・余り)。答えを対で返す時は対の読みで、1 語で返す時は 1 語の読みで -/
+theorem spec_int (o : AOp) (kl kr : K) (x fx y fy : W) (t : St)
     (pl : pre kl x) (pr : pre kr y) (h : Spec o kl kr .pair x fx y fy t) (hd : t.pc = DONE) :
     decodeP (t.r 0) (t.r 17) = arithD o (decK kl x fx) (decK kr y fy) := by
   have hdt : t.pc ≠ TRAP := by rw [hd]; decide
@@ -272,7 +310,7 @@ theorem spec_int (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St
     · obtain ⟨hr0, hf⟩ := h2; simp [arithD, decodeP, hr0, hf]
     · obtain ⟨hr0, hf⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; exact decodeP_val _ _ hf
     · obtain ⟨hr0, hf⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; exact decodeP_val _ _ hf
-    · simp only [ite_true, arithD]; rw [core_as o ho x y]
+    · simp only [ite_true, arithD]; rw [core_as o x y]
       cases hk : okA o x y
       · simp only [hk, Bool.false_eq_true, ite_false] at h2 ⊢
         obtain ⟨hr0, hf⟩ := (by simpa using h2 : t.r 0 = NICHE ∧ t.r 17 = 0); simp [decodeP, hr0, hf]
@@ -280,7 +318,7 @@ theorem spec_int (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St
         obtain ⟨hr0, hf⟩ := h1; rw [hr0]; exact decodeP_val _ _ hf
   · exact absurd ht hdt
 
-theorem spec_int_may (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St)
+theorem spec_int_may (o : AOp) (kl kr : K) (x fx y fy : W) (t : St)
     (pl : pre kl x) (pr : pre kr y) (h : Spec o kl kr .may x fx y fy t) (hd : t.pc = DONE) :
     decode (t.r 0) = arithD o (decK kl x fx) (decK kr y fy) := by
   have hdt : t.pc ≠ TRAP := by rw [hd]; decide
@@ -294,7 +332,7 @@ theorem spec_int_may (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t 
     · simp [arithD, decode, h2]
     · obtain ⟨hr0, hn⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; simp [decode, hn]
     · obtain ⟨hr0, hn⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; simp [decode, hn]
-    · simp only [ite_true, arithD]; rw [core_as o ho x y]
+    · simp only [ite_true, arithD]; rw [core_as o x y]
       cases hk : okA o x y
       · simp only [hk, Bool.false_eq_true, ite_false] at h2 ⊢
         have hr0 : t.r 0 = NICHE := by simpa using h2

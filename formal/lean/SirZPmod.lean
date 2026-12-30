@@ -29,7 +29,7 @@ theorem tpl_mod_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_val_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.val y) (hd : (runJ tpl_mod_val_val 80 s).pc = DONE) :
     decode ((runJ tpl_mod_val_val 80 s).r 0) = arithD AOp.mod (decK K.val x fx) (decK K.val y fy) :=
-  spec_int_may AOp.mod (by decide) K.val K.val x fx y fy _ pl pr (tpl_mod_val_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.val K.val x fx y fy _ pl pr (tpl_mod_val_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_val_may : Array J := #[
   J.i (I.movz 13),
@@ -59,7 +59,7 @@ theorem tpl_mod_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_val_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.may y) (hd : (runJ tpl_mod_val_may 80 s).pc = DONE) :
     decode ((runJ tpl_mod_val_may 80 s).r 0) = arithD AOp.mod (decK K.val x fx) (decK K.may y fy) :=
-  spec_int_may AOp.mod (by decide) K.val K.may x fx y fy _ pl pr (tpl_mod_val_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.val K.may x fx y fy _ pl pr (tpl_mod_val_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_val_w1 : Array J := #[
   J.i (I.cmpI 10 0),
@@ -84,7 +84,7 @@ theorem tpl_mod_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
 theorem tpl_mod_val_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.w1 y) (hd : (runJ tpl_mod_val_w1 80 s).pc = DONE) :
     decode ((runJ tpl_mod_val_w1 80 s).r 0) = arithD AOp.mod (decK K.val x fx) (decK K.w1 y fy) :=
-  spec_int_may AOp.mod (by decide) K.val K.w1 x fx y fy _ pl pr (tpl_mod_val_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.val K.w1 x fx y fy _ pl pr (tpl_mod_val_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_val_pair : Array J := #[
   J.i (I.movz 13),
@@ -115,7 +115,7 @@ theorem tpl_mod_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
 theorem tpl_mod_val_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.pair y) (hd : (runJ tpl_mod_val_pair 80 s).pc = DONE) :
     decode ((runJ tpl_mod_val_pair 80 s).r 0) = arithD AOp.mod (decK K.val x fx) (decK K.pair y fy) :=
-  spec_int_may AOp.mod (by decide) K.val K.pair x fx y fy _ pl pr (tpl_mod_val_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.val K.pair x fx y fy _ pl pr (tpl_mod_val_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_may_val : Array J := #[
   J.i (I.movz 13),
@@ -145,7 +145,7 @@ theorem tpl_mod_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_may_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.val y) (hd : (runJ tpl_mod_may_val 80 s).pc = DONE) :
     decode ((runJ tpl_mod_may_val 80 s).r 0) = arithD AOp.mod (decK K.may x fx) (decK K.val y fy) :=
-  spec_int_may AOp.mod (by decide) K.may K.val x fx y fy _ pl pr (tpl_mod_may_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.may K.val x fx y fy _ pl pr (tpl_mod_may_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_may_may : Array J := #[
   J.i (I.movz 13),
@@ -182,7 +182,7 @@ theorem tpl_mod_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_may_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.may y) (hd : (runJ tpl_mod_may_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_may_may 80 s).r 0) ((runJ tpl_mod_may_may 80 s).r 17) = arithD AOp.mod (decK K.may x fx) (decK K.may y fy) :=
-  spec_int AOp.mod (by decide) K.may K.may x fx y fy _ pl pr (tpl_mod_may_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.may K.may x fx y fy _ pl pr (tpl_mod_may_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_may_w1 : Array J := #[
   J.i (I.movz 13),
@@ -214,7 +214,7 @@ theorem tpl_mod_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
 theorem tpl_mod_may_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.w1 y) (hd : (runJ tpl_mod_may_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_may_w1 80 s).r 0) ((runJ tpl_mod_may_w1 80 s).r 17) = arithD AOp.mod (decK K.may x fx) (decK K.w1 y fy) :=
-  spec_int AOp.mod (by decide) K.may K.w1 x fx y fy _ pl pr (tpl_mod_may_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.may K.w1 x fx y fy _ pl pr (tpl_mod_may_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_may_pair : Array J := #[
   J.i (I.movz 13),
@@ -251,7 +251,7 @@ theorem tpl_mod_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
 theorem tpl_mod_may_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.pair y) (hd : (runJ tpl_mod_may_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_may_pair 80 s).r 0) ((runJ tpl_mod_may_pair 80 s).r 17) = arithD AOp.mod (decK K.may x fx) (decK K.pair y fy) :=
-  spec_int AOp.mod (by decide) K.may K.pair x fx y fy _ pl pr (tpl_mod_may_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.may K.pair x fx y fy _ pl pr (tpl_mod_may_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_w1_val : Array J := #[
   J.i (I.cmpI 10 0),
@@ -276,7 +276,7 @@ theorem tpl_mod_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
 theorem tpl_mod_w1_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.val y) (hd : (runJ tpl_mod_w1_val 80 s).pc = DONE) :
     decode ((runJ tpl_mod_w1_val 80 s).r 0) = arithD AOp.mod (decK K.w1 x fx) (decK K.val y fy) :=
-  spec_int_may AOp.mod (by decide) K.w1 K.val x fx y fy _ pl pr (tpl_mod_w1_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.w1 K.val x fx y fy _ pl pr (tpl_mod_w1_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_w1_may : Array J := #[
   J.i (I.movz 13),
@@ -308,7 +308,7 @@ theorem tpl_mod_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
 theorem tpl_mod_w1_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.may y) (hd : (runJ tpl_mod_w1_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_w1_may 80 s).r 0) ((runJ tpl_mod_w1_may 80 s).r 17) = arithD AOp.mod (decK K.w1 x fx) (decK K.may y fy) :=
-  spec_int AOp.mod (by decide) K.w1 K.may x fx y fy _ pl pr (tpl_mod_w1_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.w1 K.may x fx y fy _ pl pr (tpl_mod_w1_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_w1_w1 : Array J := #[
   J.i (I.cmpI 10 0),
@@ -333,7 +333,7 @@ theorem tpl_mod_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = 
 theorem tpl_mod_w1_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.w1 y) (hd : (runJ tpl_mod_w1_w1 80 s).pc = DONE) :
     decode ((runJ tpl_mod_w1_w1 80 s).r 0) = arithD AOp.mod (decK K.w1 x fx) (decK K.w1 y fy) :=
-  spec_int_may AOp.mod (by decide) K.w1 K.w1 x fx y fy _ pl pr (tpl_mod_w1_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.w1 K.w1 x fx y fy _ pl pr (tpl_mod_w1_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_w1_pair : Array J := #[
   J.i (I.movz 13),
@@ -366,7 +366,7 @@ theorem tpl_mod_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_w1_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.pair y) (hd : (runJ tpl_mod_w1_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_w1_pair 80 s).r 0) ((runJ tpl_mod_w1_pair 80 s).r 17) = arithD AOp.mod (decK K.w1 x fx) (decK K.pair y fy) :=
-  spec_int AOp.mod (by decide) K.w1 K.pair x fx y fy _ pl pr (tpl_mod_w1_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.w1 K.pair x fx y fy _ pl pr (tpl_mod_w1_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_pair_val : Array J := #[
   J.i (I.movz 13),
@@ -397,7 +397,7 @@ theorem tpl_mod_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
 theorem tpl_mod_pair_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.val y) (hd : (runJ tpl_mod_pair_val 80 s).pc = DONE) :
     decode ((runJ tpl_mod_pair_val 80 s).r 0) = arithD AOp.mod (decK K.pair x fx) (decK K.val y fy) :=
-  spec_int_may AOp.mod (by decide) K.pair K.val x fx y fy _ pl pr (tpl_mod_pair_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int_may AOp.mod K.pair K.val x fx y fy _ pl pr (tpl_mod_pair_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_pair_may : Array J := #[
   J.i (I.movz 13),
@@ -435,7 +435,7 @@ theorem tpl_mod_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
 theorem tpl_mod_pair_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.may y) (hd : (runJ tpl_mod_pair_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_pair_may 80 s).r 0) ((runJ tpl_mod_pair_may 80 s).r 17) = arithD AOp.mod (decK K.pair x fx) (decK K.may y fy) :=
-  spec_int AOp.mod (by decide) K.pair K.may x fx y fy _ pl pr (tpl_mod_pair_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.pair K.may x fx y fy _ pl pr (tpl_mod_pair_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_pair_w1 : Array J := #[
   J.i (I.movz 13),
@@ -468,7 +468,7 @@ theorem tpl_mod_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 theorem tpl_mod_pair_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.w1 y) (hd : (runJ tpl_mod_pair_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_pair_w1 80 s).r 0) ((runJ tpl_mod_pair_w1 80 s).r 17) = arithD AOp.mod (decK K.pair x fx) (decK K.w1 y fy) :=
-  spec_int AOp.mod (by decide) K.pair K.w1 x fx y fy _ pl pr (tpl_mod_pair_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.pair K.w1 x fx y fy _ pl pr (tpl_mod_pair_w1_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_mod_pair_pair : Array J := #[
   J.i (I.movz 13),
@@ -506,7 +506,7 @@ theorem tpl_mod_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
 theorem tpl_mod_pair_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.pair y) (hd : (runJ tpl_mod_pair_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_mod_pair_pair 80 s).r 0) ((runJ tpl_mod_pair_pair 80 s).r 17) = arithD AOp.mod (decK K.pair x fx) (decK K.pair y fy) :=
-  spec_int AOp.mod (by decide) K.pair K.pair x fx y fy _ pl pr (tpl_mod_pair_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+  spec_int AOp.mod K.pair K.pair x fx y fy _ pl pr (tpl_mod_pair_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 -- END GENERATED
 
 end SirZP
