@@ -2075,6 +2075,7 @@ theorem tpl_mod_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_val_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_val_may : Array J := #[
@@ -2097,6 +2098,7 @@ theorem tpl_mod_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_val_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_val_w1 : Array J := #[
@@ -2114,6 +2116,7 @@ theorem tpl_mod_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
   rw [st_pc0 s hs]
   simp [tpl_mod_val_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_val_pair : Array J := #[
@@ -2137,6 +2140,7 @@ theorem tpl_mod_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
   rw [st_pc0 s hs]
   simp [tpl_mod_val_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_may_val : Array J := #[
@@ -2159,6 +2163,7 @@ theorem tpl_mod_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_may_may : Array J := #[
@@ -2188,6 +2193,7 @@ theorem tpl_mod_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_may_w1 : Array J := #[
@@ -2212,6 +2218,7 @@ theorem tpl_mod_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
   rw [st_pc0 s hs]
   simp [tpl_mod_may_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_may_pair : Array J := #[
@@ -2241,6 +2248,7 @@ theorem tpl_mod_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
   rw [st_pc0 s hs]
   simp [tpl_mod_may_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_w1_val : Array J := #[
@@ -2258,6 +2266,7 @@ theorem tpl_mod_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
   rw [st_pc0 s hs]
   simp [tpl_mod_w1_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_w1_may : Array J := #[
@@ -2282,6 +2291,7 @@ theorem tpl_mod_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
   rw [st_pc0 s hs]
   simp [tpl_mod_w1_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_w1_w1 : Array J := #[
@@ -2299,6 +2309,7 @@ theorem tpl_mod_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = 
   rw [st_pc0 s hs]
   simp [tpl_mod_w1_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_w1_pair : Array J := #[
@@ -2324,6 +2335,7 @@ theorem tpl_mod_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_w1_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_pair_val : Array J := #[
@@ -2347,6 +2359,7 @@ theorem tpl_mod_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
   rw [st_pc0 s hs]
   simp [tpl_mod_pair_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_pair_may : Array J := #[
@@ -2377,6 +2390,7 @@ theorem tpl_mod_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
   rw [st_pc0 s hs]
   simp [tpl_mod_pair_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_pair_w1 : Array J := #[
@@ -2402,6 +2416,7 @@ theorem tpl_mod_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
   rw [st_pc0 s hs]
   simp [tpl_mod_pair_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 
 def tpl_mod_pair_pair : Array J := #[
@@ -2432,6 +2447,7 @@ theorem tpl_mod_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
   rw [st_pc0 s hs]
   simp [tpl_mod_pair_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  generalize BitVec.srem x y = q at *
   unfold NICHE at *; bv_decide
 -- END GENERATED
 

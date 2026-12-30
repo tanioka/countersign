@@ -136,7 +136,7 @@ def generate():
         body = to_lean(hot, cold, join)
         rk = rkind()
         blocks.append("def %s : Array J := #[\n%s]\n\nset_option maxHeartbeats 4000000 in\n" % (name, ",\n".join("  " + x for x in body))
-                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk) + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" and o in ("add", "sub") else ""))
+                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk).replace("unfold NICHE at *; bv_decide", "generalize BitVec.srem x y = q at *\n  unfold NICHE at *; bv_decide" if o == "mod" else "unfold NICHE at *; bv_decide") + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" and o in ("add", "sub") else ""))
     return "\n".join(blocks)
 
 
