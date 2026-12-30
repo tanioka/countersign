@@ -7,6 +7,7 @@ sign_st.py
 sign_gfx.py
 sign_mem.py
 sign_types.py
+sign_v2check.py
 sign_audio.py
 sign_bus.py
 sign_check.py
