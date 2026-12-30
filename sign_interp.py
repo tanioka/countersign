@@ -5154,6 +5154,7 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "*": (140, False), "/": (140, False), "%": (140, False), "^": (150, True),
          "'": (170, False), "@": (170, True), "<<": (180, False), ">>": (180, False),
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
+LIST_V2 = [False]                               # --list-v2: リスト操作チートシート(documents/ja-jp/guide/list_cheat_sheet.md、2026-12-25)の読み。括りの中の項は器のまま1つの要素(要素の席)。段階的に入れる途中の旗
 COMPARE_LOW = [True]                            # 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(演算子表の段 11、alpha2。`inc 4 < 5` は `[inc 4] < 5`)。2026-12-30 利用者の決めで既定(段の並びは documents に合わせる)。--compare-high で前の alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
 CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
 CMPCHAIN = {"<", "<=", "=", ">=", ">", "!="}   # 120
@@ -6115,6 +6116,21 @@ def place_call(items, env):
             if p_ is not None and _is_place_val(p_.get()): places_[sp[2]] = p_      # 引いた中身が番地なら、仮引数は番地を受けるだけ(`q # 7` は番地の先へ)
     if not places_ and not wrap_: return False
     PLACE_PENDING.append((id(g_.body), places_, wrap_)); return True
+def element_seat(items, env):
+    """--list-v2: 括りの中の並び(要素の席)。どの項も値(数・文字列・器)なら、器の項は器のまま1つの要素にする
+    (list_cheat_sheet.md: `[[1 2] [3 4]]` の長さ 2、`[1 2 [3 4]]` の長さ 3、`[`ab` `cd`]` は 2 つの要素)。
+    関数・流れ・印・穴の混じる並びは今の読みに任せる(None)"""
+    for m in items:
+        if m in (MARK, HOLE) or m[0] in ("post", "input", "hole") or (m[0] == "not" and m[1] == ("hole",)): return None
+    vals = []
+    for m in items:
+        v = ev(m, env)
+        if isinstance(v, Open): v = close(v)
+        if isinstance(v, (Closure, Stream, Struct, dict)) or v is ID or type(v) in FLOWS or is_unit(v): return None
+        if not (isinstance(v, (list, str)) or is_num(v)): return None
+        vals.append(v)
+    if len(vals) < 2: return None
+    return list(vals)
 def ev_seq(items, env, pre=None):
     if STRICT_GATES and len(items) >= 2 and items[0][0] == "id" and place_call(items, env):
         n_ = len(PLACE_PENDING)
@@ -6615,6 +6631,9 @@ def _ev(n, env):
             strict_gate("G7: 1行の括りの中の点なしの形の項の後ろに書いた `_` だけが続く並びは、末尾の `_` を消すと点なし、書いた項で見ると中の並びで、読みが割れます(`(!_ _)`・`(-_ _)`。§5 Q74)", n)
         if STRICT_GATES and SECB[0] != id(n) and inner[0] == "seq" and len(inner[1]) == 2 and inner[1][0] == HOLE and empty_streams_to_marks(inner[1], env)[1] in (MARK, NOFLOW):
             return ID                                                           # R138: `(!_ _)`・`[!_ []~]` は書いた項どおり恒等射の括り
+        if LIST_V2[0] and inner[0] == "seq":
+            _es = element_seat(inner[1], env)
+            if _es is not None: return _es
         _kp = KEEP[0] is n
         if _kp: KEEP[0] = n[1]
         try:
@@ -8936,6 +8955,8 @@ def _cli():                                       # コマンド行の入口(`py
         F32[0] = True; sys.argv.remove("--check-f32")
     if "--compare-low" in sys.argv:                     # 比較演算を空白1つの余積より緩く読む(既定。前からの綴りを受ける)
         COMPARE_LOW[0] = True; sys.argv.remove("--compare-low")
+    if "--list-v2" in sys.argv:
+        LIST_V2[0] = True; sys.argv.remove("--list-v2")
     if "--compare-high" in sys.argv:                    # 前の alpha1 の読み: 比較演算が空白1つの余積より強い
         COMPARE_LOW[0] = False; sys.argv.remove("--compare-high")
     if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
