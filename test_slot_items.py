@@ -11,7 +11,7 @@ import test_slots as T
 from test_rest_row import comp_min
 def dfl(n, ps, body): return "%s :\n%s\t? %s\n\n" % (n, "".join("\t\t%s\n" % p for p in ps), body)      # 仮引数のブロックで書く関数(`b : 3` は既定値)
 H = {"vk": "vk : 1 2\n", "vs": "vs : 4 5 6\n", "f": "f : v ? v > 6 & v\n", "g": "g : v ? v + 1\n", "tw": "tw : n ? n (n + 1)\n", "tl": "tl : [a ~r] ? r\n", "ev": "ev : n ?\n\tn > 5 : n (n + 1)\n\n", "db": "db : [~v] ? v\n", "sm": "sm : [~xs] ? [+] xs\n", "hh": "hh : [a ~r] ? (g a) r\n",
-     "add": "add : a b ? a * 10 + b\n", "kb": "kb : a b ? b\n", "fd": dfl("fd", ["a", "b : 3"], "a * 10 + b"), "ft": dfl("ft", ["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q"), "fb": dfl("fb", ["a", "b : 3"], "a b"), "fl": dfl("fl", ["a", "b : 3"], "||b|| + a"),
+     "add": "add : a b ? a * 10 + b\n", "kb": "kb : a b ? b\n", "ki": "ki : a ? a\n", "fd": dfl("fd", ["a", "b : 3"], "a * 10 + b"), "ft": dfl("ft", ["x", "p : 3", "q : 4"], "x * 100 + p * 10 + q"), "fb": dfl("fb", ["a", "b : 3"], "a b"), "fl": dfl("fl", ["a", "b : 3"], "||b|| + a"),
      "fc": dfl("fc", ["a", "b", "c : 7"], "a * 100 + b * 10 + c"), "fe": dfl("fe", ["a", "b : a"], "a * 10 + b"), "fv": dfl("fv", ["a", "b : vs"], "a b")}
 def src(e, v, out=False):
     """式 e の x に v を渡す源。out: 関数の中でなく、いちばん外の式に書く。`:` のある e は枝の行"""
@@ -63,10 +63,14 @@ def args(r):
 def terms(r): return r.choice(["%s + 1", "10 - %s", "%s * 2", "||%s||", "%s | 7", "%s = 5", "%s ' 0", "%s", "1 %s 9", "[+] %s", "[* 2,] %s", "2 , %s", "-%s", "%s < 9", "3 * %s"]) % comma(r)
 def compares(r): return r.choice(["%s : 1", "(%s) + 1", "(%s) & 3"]) % " ".join(r.choice(z) for z in (AC, ["==", "!==", "=", "!=", "<", "<=", ">", ">="], AC))
 AC = ["x", "7", "vk", "(tw x)", "(ev x)", "(tl (tw x))", "(vs ' 2~)", "(f x)", "(tl (tl (tw x)))", "([> 5,] vs)", "([* 1,] vk)"]
-TABLES = {"既": (defaults, .8, "既定値の口のある関数へ渡す物"), "積": (args, .85, "実引数に置いた積"), "項": (terms, .75, "計算の項に置いた積"), "比": (compares, .2, "器の比べ")}
+def surplus(r):
+    """口より多い実引数に、1 段上げた器 `~l` の混ざる呼び。余りは組のまま残る(`kb vs 7 (~vs)` は [5 6] [7] [4 5 6])"""
+    as_ = [r.choice(AS) for _ in range(r.choice([1, 2, 2]))]; as_.insert(r.randint(0, len(as_)), r.choice(["(~(5 9 8))", "(~vs)", "(~vs)"])); return " ".join([r.choice(["kb", "add", "ki"])] + as_)
+AS = ["vs", "vs", "7", "x", "(5 9 8)", "(6 4 2)", "(~vs)"]
+TABLES = {"既": (defaults, .8, "既定値の口のある関数へ渡す物"), "積": (args, .85, "実引数に置いた積"), "項": (terms, .75, "計算の項に置いた積"), "比": (compares, .2, "器の比べ"), "余": (surplus, .3, "1 段上げた器と並べた余り")}
 def table(w, k, seed):
     r = R("%s%d" % (w, seed))
-    for i in range(k): e, v = TABLES[w][0](r), r.choice(V); out = i % 4 == 0 and " : " not in e; yield "%s%d_%d %s %d%s" % (w, seed, i, e, v, " 外" * out), src(e, v, out)
+    for i in range(k): e, v = TABLES[w][0](r), r.choice(V); out = i % 4 == 0 and " : " not in e or w == "余" and i % 4 < 3; yield "%s%d_%d %s %d%s" % (w, seed, i, e, v, " 外" * out), src(e, v, out)
 def main(argv):
     what = [a for a in argv if not a.isdigit()] or ["例", *TABLES]; k, seed = ([int(a) for a in argv if a.isdigit()] + [300, 3][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
     if "例" in what:

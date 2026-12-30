@@ -651,6 +651,14 @@ def _simple_total(e, defs):
     return False
 
 
+def _choice(a):
+    """条件で選ぶ形 `(c & xs) | 5` を枝に直した実引数(sign_rows.choose の印)か: 答えが器なら、要素が前から口へ入る"""
+    while isinstance(a, tuple) and a[:1] == ("block",):
+        if a[2:3] == ("choose",): return True
+        a = a[1]
+    return False
+
+
 def scalarize_records(nodes):
     """`c .. [e0 .. ek-1] ..`(c の仮引数が `[a0 .. ak-1]` の形、または `v ' 0` のような字面の添字でしか使われない)を、
     要素を仮引数へそのまま渡す作業用の関数 `_sr_c…` の呼びにする。器を作らない。要素は全部、値が必ず決まる式に限る。"""
@@ -830,6 +838,7 @@ def scalarize_records(nodes):
                 if len(args) == len(ps):
                     for pos, a in enumerate(args):
                         ll = _lit_list(a, dv())
+                        if any(_choice(o) for o in args[:pos]): break      # 前の実引数が器でありうる: どの口まで埋まるかが、実行で決まる
                         if ll is not None:
                             if not all(_scalar_total(x, defs, totals) for x in ll): continue
                             w = worker(c, pos, len(ll), isinstance(a, tuple) and a[0] == "block" and isinstance(a[1], tuple) and a[1][0] == "block" and isinstance(a[1][1], tuple) and a[1][1][0] == "block")
