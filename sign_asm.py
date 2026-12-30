@@ -23016,7 +23016,7 @@ def strict_lower(nodes, comp_only=False):
         return any(may_unit_call(z) for z in x[1:] if isinstance(z, (tuple, list)))
     def gone_call_(x):
         """呼びか、無いかもしれない仮引数の名前で、`!_` になりうるか"""
-        return may_unit_call(x) or read_("level", x) == 2 and thin_name_(x)
+        return may_unit_call(x) or read_("level", x) == 2 and (thin_name_(x) or unb(x)[0] == "seq" and unb(unb(x)[1][0])[:1] == ("id",))      # 呼びは、器が来た算術(`fe ([+ 5,] x) (2 9)` の `b * 10 + c`)も
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and d[2][1] and all(isinstance(sp, tuple) and sp and sp[0] == "name" for sp in d[2][1]) \
