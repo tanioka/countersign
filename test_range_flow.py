@@ -48,6 +48,9 @@ for ex_ in ("(b || (b - a)) && 255", "((b * b) / b) % 100", "(b | b)", "b << (b 
     for pre in ("f : a b ? %s\n\n", "f : a b ?\n\tb < 0 : %s\n\t7\n\n"):
         s = STD + "g : n ? n + 0\n\n" + pre % ex_ + calls("f", [(63, MIN)]); t, e = asm(s); got = run(t) if t else e[-200:]
         check("読んだ語: " + (pre % ex_).strip().replace("\n", " / "), got == interp(s), repr((got, interp(s))))
+for nm, src, call in [("写像の要素", "f : x ? [< 0,] (x - 1) (x + 1)\n\n", "||f (0 - %d)||" % M), ("溢れないと分かる差", "g : n ? n + 0\n\nf : x ? g (x - 1)\n\n", "f (0 - %d)" % M)]:
+    s = STD + src + "println_int ((%s) | 12345)\n" % call; t, e = asm(s); got = run(t) if t else e[-200:]      # 検査を省いた道も、最小値の印を置く
+    check("検査を省いた最小値: " + nm, got == interp(s), repr((got, interp(s))))
 for c_ in ("g b", "b + 0", "(g b) & (b < 0)", "(g b) | (b > 0)", "(b > 0) | (g b)"):
     s = STD + "g : n ?\n\tn < 5 : n - 0\n\nf : a b ?\n\t%s : 1\n\t2\n\n" % c_ + calls("f", [(63, MIN), (63, 9)]); t, e = asm(s); got = run(t) if t else e[-200:]
     check("条件の値が最小値: " + c_, got == interp(s), repr((got, interp(s))))

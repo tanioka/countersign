@@ -1771,6 +1771,7 @@ class FnGen:
         st.append(e)
         try: self._gen1(n, tail)
         finally: st.pop()
+        if want and not e["aware"] and (self.w1(n) or self.w1raw(n)): self.emit("mov x17, #1", "印: この項は必ず値(印のビット列は最小値)"); return
         if want and not e["aware"]: self.emit("mov x17, #0", "印: この項は niche を `!_` として出す(2^63 の値は中で罠)")
 
     def _gen1(self, n, tail=False):
@@ -2984,6 +2985,7 @@ class FnGen:
         elif op in ("<<", ">>") and DROP_CHECKS[0] and not UL and dr != "U" and (self.prog.range_of(("bin", op, l, r)) is not None) and self.prog.range_of(r)[1] <= 63:      # シフト数が 0〜63 で、答えが値域に収まると分かる: 検査は要らない
             c_ = self.prog.range_of(r)
             self.emit("%s x0, x9, %s" % ("lsl" if op == "<<" else "asr", "#%d" % c_[0] if c_[0] == c_[1] else "x10"), "シフト数は 0〜63 で、溢れないと分かっている")
+            if aw and self.prog.range_of(("bin", op, l, r))[0] == -(1 << 63): self.emit("mov x17, #1", "印: 値(最小値に着きうるが、溢れない)")
         elif op == ">>":                                     # 算術右シフト。数が負なら __。64 以上は符号だけが残る(UInt は論理右シフトで、64 以上は 0)
             ok, sh = self.prog.label(), self.prog.label()
             if dr == "U": self.emit("b %s" % ok, "シフト数は UInt(負にならない)")
@@ -3056,6 +3058,7 @@ class FnGen:
             self.lines.append("%s:" % end)
         elif DROP_CHECKS[0] and not UL and not RU and self.prog.range_of(("bin", op, l, r)) is not None:      # 枝の条件と呼び出しの実引数から、答えが値域に収まると分かる(項も `!_` でない): 溢れの検査は要らない
             self.emit("%s x0, x9, x10" % {"+": "add", "-": "sub", "*": "mul"}[op], "溢れないと分かっている")
+            if aw and self.prog.range_of(("bin", op, l, r))[0] == -(1 << 63): self.emit("mov x17, #1", "印: 値(最小値に着きうるが、溢れない)")
         else:
             if True:                                       # V5: Int の溢れは `!_`(罠にしない。設計者の答え 2026-11-25 #302 の 1 で、コンパイラも同じ)。溢れずに INT64_MIN に着いた結果も `!_`(その綴りは `!_` の印)
                 ovf = self.prog.label()
