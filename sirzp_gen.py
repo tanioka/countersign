@@ -9,14 +9,25 @@ import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import contextlib, io, re, sys, tempfile
 import sign_asm as A
 
+_fcd = A.Program.find_cut_dyn
+def _cap(self):
+    CAP.append(self); return _fcd(self)
+A.Program.find_cut_dyn = _cap
+
 FLAGS = ["--no-peephole", "--no-opt", "--no-range"]
-# 最小値を 1 語で返す関数 m(`!_` を返さない。答えの最小値は 1 語の値: 処理系の w1)
-M = "m : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk\n\n"
-# 名前 → (式, 算術の最初の命令)
-TEMPLATES = [("tplWW_add", "(m x) + (m y)", "adds x9, x9, x10"), ("tplWW_sub", "(m x) - (m y)", "subs x9, x9, x10")]
+# 項を作る関数: m は最小値を 1 語で返す(`!_` を返さない。処理系の w1)。n は `!_` も最小値も返す(答えを値の語と印の対で返す)
+M = ("m : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk\n\n"
+     "n : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk > 5 : k\n\n")
+# 項の種類 → 左・右の項の書き方(SirZP.K)
+KINDS = {"val": ("(x / 7)", "(y / 7)"), "may": ("(x / y)", "(y / x)"), "w1": ("(m x)", "(m y)"), "pair": ("(n x)", "(n y)")}
+OPS = [("add", "+"), ("sub", "-")]
+TEMPLATES = [("tpl_%s_%s_%s" % (o, kl, kr), o, kl, kr, "%s %s %s" % (KINDS[kl][0], sym, KINDS[kr][1])) for o, sym in OPS for kl in KINDS for kr in KINDS]
+CAP = []
+UNKNOWN = set()
 
 
 def compile_text(src):
+    CAP.clear()
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn"); open(p, "w").write(src)
         buf = io.StringIO()
@@ -32,11 +43,11 @@ def func(ls, name="f"):
     return ls[a + 1:z]
 
 
-def tail(ls, first):
-    """算術の命令から合流点まで(ラベルを含む)と、`ret` の後ろの冷たい道。合流点のラベルを返す"""
-    a = ls.index(first)
-    r = ls.index("ret", a)
-    hot = ls[a:r - 1]                     # `ldp x29, x30, …` の前まで
+def tail(ls):
+    """外の演算の命令(項を x9・x10・印 x16・x17 に置いた後)から合流点まで(ラベルを含む)と、`ret` の後ろの冷たい道。合流点のラベルも返す"""
+    r = ls.index("ret")
+    st = max(i for i in range(r) if ls[i].startswith("ldr x9, [x29") or ls[i] == "mov x9, x0" or ls[i].startswith("ldr x16, [x29")) + 1
+    hot = ls[st:r - 1]                    # `ldp x29, x30, …` の前まで
     if not hot[-1].endswith(":"): raise SystemExit("合流点のラベルが無い: %r" % hot[-1])
     return hot, ls[r + 1:], hot[-1][:-1]
 
@@ -70,6 +81,8 @@ def to_lean(hot, cold, join):
             if isinstance(t, str): raise SystemExit("後ろへの条件つきの分岐: %s" % l)
             s = "J.i (I.bc Cond.%s %d)" % (m.group(1), t)
         elif g(r"mov x(\d+), x(\d+)"): s = "J.i (I.mov %s %s)" % m.groups()
+        elif g(r"cmp x(\d+), x(\d+)"): s = "J.i (I.cmpR %s %s)" % m.groups()
+        elif g(r"cmp x(\d+), #(\d+)"): s = "J.i (I.cmpI %s %s)" % m.groups()
         elif g(r"mov x(\d+), #0"): s = "J.mov0 %s" % m.group(1)
         elif g(r"mov x(\d+), #1"): s = "J.mov1 %s" % m.group(1)
         elif g(r"movz x(\d+), #0x8000, lsl #48"): s = "J.i (I.movz %s)" % m.group(1)
@@ -82,23 +95,49 @@ def to_lean(hot, cold, join):
             t = rel(m.group(1)); s = ("J." + t) if isinstance(t, str) else "J.i (I.b %d)" % t
         elif l == "adrp x12, _sign_iovf": s = "J.i I.adrpI"
         elif l == "str x13, [x12, :lo12:_sign_iovf]": s = "J.i I.strF"
-        else: raise SystemExit("知らない命令: %s" % l)
+        else: UNKNOWN.add(l); s = "?? " + l
+
         out.append(s); k += 1
     return out
 
 
+THM = """theorem {n}_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.{kl} x) (pr : pre K.{kr} y) : Spec AOp.{o} K.{kl} K.{kr} K.{rk} x fx y fy (runJ {n} 80 s) := by
+  rw [st_pc0 s hs]
+  simp [{n}, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+"""
+THM_INT = """
+/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+theorem {n}_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.{kl} x) (pr : pre K.{kr} y) (hd : (runJ {n} 80 s).pc = DONE) :
+    decodeP ((runJ {n} 80 s).r 0) ((runJ {n} 80 s).r 17) = arithD AOp.{o} (decK K.{kl} x fx) (decK K.{kr} y fy) :=
+  spec_int AOp.{o} (by decide) K.{kl} K.{kr} x fx y fy _ pl pr ({n}_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+"""
+
+
+def rkind():
+    """関数 f の答えの種類: 答えを対で返す関数(iflagfns)なら pair、そうでなければ may"""
+    p = CAP[-1]
+    return "pair" if "f" in getattr(p, "iflagfns", ()) else "may"
+
+
 def generate():
     blocks = []
-    for name, e, first in TEMPLATES:
+    for name, o, kl, kr, e in TEMPLATES:
         ls = func(compile_text(M + "f : x y ? %s\n\nf (@0x10000) (@0x10008)\n" % e))
-        hot, cold, join = tail(ls, first)
+        hot, cold, join = tail(ls)
         body = to_lean(hot, cold, join)
-        blocks.append("def %s : Array J := #[\n%s]\n" % (name, ",\n".join("  " + x for x in body)))
+        rk = rkind()
+        blocks.append("def %s : Array J := #[\n%s]\n\nset_option maxHeartbeats 4000000 in\n" % (name, ",\n".join("  " + x for x in body))
+                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk) + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" else ""))
     return "\n".join(blocks)
 
 
 if __name__ == "__main__":
     g = generate()
+    if UNKNOWN: print("知らない命令:\n  " + "\n  ".join(sorted(UNKNOWN))); sys.exit(1)
     if "--check" in sys.argv:
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "formal", "lean", "SirZP.lean")
         t = open(path, encoding="utf-8").read()
@@ -107,5 +146,5 @@ if __name__ == "__main__":
         if m.group(1).strip() != g.strip():
             print("SirZP.lean の GENERATED が今の sign_asm.py の出力と違います。python3 sirzp_gen.py の出力で置き換えてください")
             print(g); sys.exit(1)
-        print("SirZP: %d 個のテンプレートが今の sign_asm.py の出力と同じ" % len(TEMPLATES))
+        print("SirZP: %d 個のテンプレート(と定理の文)が今の sign_asm.py の出力と同じ" % len(TEMPLATES))
     else: print(g)
