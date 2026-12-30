@@ -21,8 +21,14 @@ for src in SAME:
 for src in DIFF:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")
     check("答えの変わる物は断る: " + src.replace("\n", " ⏎ "), rc1 != 0 and o1.strip() == "" and "--list-v2" in e1 and "新しい読み" in e1, "(rc %d %s)" % (rc1, (e1 or o1)[:120]))
-rc, o, e = asm("f : a ? a + 1\n\nf (@0x10000)", "--list-v2")
-check("書いていない番地を読む物(入力)は断る", rc != 0 and "書いていない番地" in e, e[:120])
-rc, o, e = asm("1 + 2", "--list-v2", "--real-dev")
-check("--real-dev とは一緒に使えない", rc != 0 and "--real-dev" in e, e[:120])
+rc, o, e = asm("f : a ? a + 1\n\n||f (@0x10000)||", "--list-v2")
+check("読みの分かれうる形があって、書いていない番地を読む物(入力)は断る", rc != 0 and "書いていない番地" in e, e[:120])
+# 形を見ただけで同じ答えと分かる物(sign_v2check.py)は、入力を読んでも、--real-dev でも通す
+OPEN = "f : a ? a * 2 + 1\n\nf (@0x10000)"
+rc0, o0, e0 = asm(OPEN); rc1, o1, e1 = asm(OPEN, "--list-v2")
+check("形で分かる物は、入力を読んでも旗なしと同じ機械語", rc0 == 0 and rc1 == 0 and o0 == o1 and o0.strip() != "", e1[:120])
+rc0, o0, e0 = asm(OPEN, "--real-dev"); rc1, o1, e1 = asm(OPEN, "--list-v2", "--real-dev")
+check("形で分かる物は --real-dev でも通す", rc0 == rc1 and o0 == o1, e1[:120])
+rc, o, e = asm("xs : 1 2\n\n||[xs xs]||", "--list-v2", "--real-dev")
+check("読みの分かれうる形は --real-dev と一緒に出さない", rc != 0 and "--real-dev" in e, e[:120])
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)

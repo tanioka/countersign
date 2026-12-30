@@ -6227,6 +6227,7 @@ def element_seat(items, env):
         if type(v) in (list, WLen) and len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): v = v[0]      # 長さ1の器の答えは、その数(`[(f 1) (f 4)]`。core0.2 の実測)
         vals.append(v)
     if len(vals) < 2: return None
+    if all(is_num(v) for v in vals): return None                 # 数だけの並びは今の読みと同じ器(数の昇格・番地と Int の並びの検査は今の道がする)
     return v2_floats(list(vals))
 def ev_seq(items, env, pre=None):
     if STRICT_GATES and len(items) >= 2 and items[0][0] == "id" and place_call(items, env):
