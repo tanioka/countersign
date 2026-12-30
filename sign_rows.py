@@ -3453,7 +3453,7 @@ def streams(nodes):
     if DULL[0] and info.chars: return nodes                     # 文字の並びは文字列に繋がる。粗い見立てでは、文字の字面が 1 つでもあれば書き直さない
     KEEN[0] = KEEN[0] or info.chars; ink = Ink(nodes, info) if info.chars else None              # 文字の並びは文字列に繋がる。書き直した形は、後の段がまだ正しく読めないので、文字の来うる呼びは書き直さない
     def wet(z, loc): return ink is not None and ink.has(z, loc)
-    ch = [False]; risk = []; defs, made, taken = [], {}, set(info.fns) | set(info.vals); void = ("block", ("id", "__")); gone, forks = [frozenset()], [0]      # gone: 今の枝では `!_` と分かっている式
+    ch = [False]; risk = []; defs, made, taken = [], {}, set(info.fns) | set(info.vals); void = ("block", ("id", "__")); gone, forks, turns = [frozenset()], [0], [0]      # gone: 今の枝では `!_` と分かっている式
     def flow(a): u = unb(a); return u[2] if u[:2] == ("post", "~") and len(u) == 3 else None
     def solid(z, loc):
         """関数でないか、口が開いたままかどうかが器の長さや `!_` で決まる呼び `g r` か(開いた関数は撒けない。G7)"""
@@ -3870,6 +3870,8 @@ def streams(nodes):
                 if not tight: raise
                 z = None
             if tight and (z is None or halted(z)): ch[0] = True; return ("seq", x[1][:j + 1] + [b if flow(b) is None else bare(flow(b)) for b in after])      # 書き並べた形の方が、止まる長さが少ない
+            turns[0] += 1                                        # 書き直しても、同じ関数が開いたまま残り続ける形 `(kd (tw z)) (tl r)~`(器が既定値の口まで埋めうる)は、いつまでも終わらない
+            if turns[0] > FORKS: raise Refuse(MAY_OPEN % h[1])
             return fan(("seq", x[1][:j] + [("block", z)]) if j else z, loc, place, arg)
         return x
     def walk(x, loc, place=False, arg=False):
@@ -3894,7 +3896,7 @@ def streams(nodes):
         if x[0] == "lift" and x != o: raise Refuse("1 段上げた器 `~(f xs~)` の中の、撒いた器の呼びは、まだ出せません(R51)")
         return fan(x, loc, place, arg)
     def top(nd):
-        d = nd[1] if nd[0] == "export" else nd; r.cur = None; forks[0] = 0      # 場合分けの数の上限は、定義ごとに見る
+        d = nd[1] if nd[0] == "export" else nd; r.cur = None; forks[0] = turns[0] = 0      # 場合分けの数の上限は、定義ごとに見る
         if d[0] == "def" and d[1] in info.fns and unb(d[2])[0] == "lam": r.cur = d[1]; b = unb(d[2]); l = info.locs(d[1]); new = (d[0], d[1], ("lam", b[1], shut(walk(b[2], l, True), l)) + tuple(b[3:])) + tuple(d[3:])
         elif d[0] == "def" and len(d) > 2 and isinstance(d[2], tuple): new = d[:2] + (shut(walk(d[2], {}, True), {}),) + tuple(d[3:])
         else: new = d if d[0] in ("import", "importspread", "opdef", "def") else shut(walk(d, {}, True), {})

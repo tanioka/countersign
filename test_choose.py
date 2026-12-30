@@ -15,7 +15,7 @@ import collections, random, re, sys
 import test_flow_items as F, test_slots as T
 bad = 0
 H = {"st": "[~v] ? `<` v `>`", "ln": "[~v] ? ||v||", "hd": "[a ~q] ? a", "tl": "[a ~q] ? q", "id": "[~v] ? v", "sm": "[~v] ? [+] v", "ad": "a b ? a * 10 + b", "k1": "a ? a", "w1": "x [~v] ? x v", "ap": "g x ? @g x",
-     "tw": "n ? n (n + 1)", "ev": "n ?\n\tn > 5 : n (n + 1)\n", "h3": "a b c ? a * 100 + b * 10 + c", "vd": "a [b c] ? a * 100 + b * 10 + c", "ks": "3 4 5", "nm": "`name`", "up": "[a ~q] ?\n\ta : (a + 1) (up q~)~\n", "ys": "n ?\n\tn = 2 : yt (n - 1)\n\tn > 5 : `ab`\n", "yt": "n ?\n\tn > 5 : `ab`\n", "py": "n ?\n\tn > 2 : \\y\n", "sn": "n ?\n\tn > 2 : `yes`\n\t\\n\n"}
+     "tw": "n ? n (n + 1)", "ev": "n ?\n\tn > 5 : n (n + 1)\n", "h3": "a b c ? a * 100 + b * 10 + c", "vd": "a [b c] ? a * 100 + b * 10 + c", "ks": "3 4 5", "nm": "`name`", "up": "[a ~q] ?\n\ta : (a + 1) (up q~)~\n", "ds": "n ?\n\tn > 9 : (ds (n / 10)) (\\0 + (n % 10))\n\t\\0 + n\n", "ys": "n ?\n\tn = 2 : yt (n - 1)\n\tn > 5 : `ab`\n", "yt": "n ?\n\tn > 5 : `ab`\n", "py": "n ?\n\tn > 2 : \\y\n", "sn": "n ?\n\tn > 2 : `yes`\n\t\\n\n"}
 def words(t): return re.findall(r"(?<!\\)\b[a-z][a-z0-9]*", re.sub(r"`[^`]*`|\\.", "", t))
 def src(body, x=3, call=None, y=5):
     """本体が body の関数 p の源。A・B は走らせる時に読む数(x・y)。body が `:` を含む定義なら、そのまま置く"""
@@ -77,6 +77,8 @@ CASES = [      # (本体か定義, x, 答え, 呼び)
     ("p : [~v] ? ([+] v) & ((2 > 3 & v | v)~ (2 > 7 & 3)) | (tw ||v||)", 4, "__", "(p A) + 1"), ("p : [~v] ?\n\t||v|| > 9 : v\n\tsm v\n", 8, "8"), ("p : [~v] ? 9 > 5 & (7 + 1) | (sm v)", 3, "[8]", "id (p A B)"),
     # 積の器の辺が消えれば、`,` も消えて数(V4)
     ("((x + 2) , (ev x)) + 1", 1, "4"), ("h : x ? (x + 2) , (ev x)\np : x ? (h x) + 1", 1, "4"), ("h : x ? (x + 2) , (ev x)\np : x ? (h x) + 1", 6, "__"), ("h : x ? (ev x) , (x + 2)\np : x ? 1 + (h x)", 1, "4"),
+    # 消えうる文字列を並べ、何も残らなければ右: FizzBuzz(ds は数を十進の文字列にする)
+    ("(x % 3 = 0 & `fizz`) (x % 5 = 0 & `buzz`) | (ds x)", 15, "`fizzbuzz`"), ("(x % 3 = 0 & `fizz`) (x % 5 = 0 & `buzz`) | (ds x)", 9, "`fizz`"), ("(x % 3 = 0 & `fizz`) (x % 5 = 0 & `buzz`) | (ds x)", 10, "`buzz`"), ("(x % 3 = 0 & `fizz`) (x % 5 = 0 & `buzz`) | (ds x)", 14, "`14`"), ("(x % 3 = 0 & `fizz`) (x % 5 = 0 & `buzz`) | (ds x)", 7, "\\7"),
     # 枝の中の呼びが答える文字列と数の計算: 空なら `!_` で消えて数、空でなければ `!_`
     ("(ys x) + 1", 3, "1"), ("(ys x) + 1", 9, "__"), ("((ys x) + 1) | (7 8)", 3, "1"), ("((ys x) + 1) | (7 8)", 9, "[7, 8]"), ("2 ^ (ys x)", 3, "2"), ("(9 - (ys x)) | 7", 9, "7"),
     # 来なかった文字を `[~v]` で受ける

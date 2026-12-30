@@ -10838,11 +10838,24 @@ class Program:
             if isinstance(x, (tuple, list)):
                 for y in x: yield from nodes_(y)
         def head(x): return x[1][0][1] if x[1] and x[1][0][0] == "id" and x[1][0][1] in self.fns else None
+        def open_(b):
+            """どの枝にも当たらない事のある本体か"""
+            b = self.strip(b); return b[0] == "cases" and (not b[1] or b[1][-1][0] is not None or any(open_(v) for _, v in b[1]))
+        def there(y, f, env, thin):
+            """消えない項か。計算の溢れだけの `!_` は数えない(`x + 1` が消えるのは、x も消えうる時)"""
+            u = self.strip(y)
+            if u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "*"): return there(u[2], f, env, thin) or there(u[3], f, env, thin)
+            try: k = self.kind(y, env)
+            except AsmError: return False
+            return sure(y, f, env, thin) if k in ("C", "S") else not self.maybe(y)
         def sure(y, f, env, thin):
-            """文字・文字列の項 y が必ず残るか"""
-            u = self.strip(y); k = self.kind(y, env)
+            """文字・文字列の項 y が、文字・文字列として必ず残るか"""
+            u = self.strip(y); k = self.kind(y, env); g = head(u) if u[0] == "seq" and isinstance(u[1], list) else None
             if u[0] == "id": return u != ("id", "__") and (f, u[1]) not in thin
-            if u[0] == "seq" and isinstance(u[1], list) and head(u) in gone: return False
+            if g in gone: return False
+            if g and k == "C": return not self.maybe(y) or not open_(self.bodies.get(g, ("cases", []))) and all(there(a, f, env, thin) for a in u[1][1:])      # 文字を答える関数の呼び(答えが消えうる関数は gone)
+            if k == "C" and u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-"): return there(u[2], f, env, thin) and there(u[3], f, env, thin)      # `c - 1`。片方が消えれば、数か、元の文字が残る
+            if k == "S" and u[0] == "seq" and len(u) == 2 and not g and any(self.kind(it, env) in ("C", "S") and sure(it, f, env, thin) for it in u[1] if self.item_info(it)[0] == "scalar"): return True      # 文字・文字列を並べた項 `s t`
             return not self.maybe(y) if k == "C" else self.str_definite(y)
         def soft(v, seen):
             """答えの文字列が、文字の枝から来た物でありうるか"""
@@ -19247,6 +19260,9 @@ def spread_inline_(nodes):
         if not isinstance(z, tuple) or not z: return False
         h_, n_ = (z[1][0], len(z[1]) - 1) if z[0] == "seq" and isinstance(z[1], list) and z[1] else (z, 0)
         return isinstance(h_, tuple) and h_[:1] == ("id",) and h_[1] in slots_ and h_[1] not in sh and n_ < slots_[h_[1]]
+    def up_(z):                                        # 1 段上げた器 `~l` か
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return isinstance(z, tuple) and z[:1] == ("lift",)
     def w(x, sh, top=False):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -19273,6 +19289,8 @@ def spread_inline_(nodes):
             n_ = fns_[x[1][0][1]]
             if nl_ and len(its_) - 1 > n_ and not top:
                 return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])      # 余りの積み(長さ 1 でも器)は最上位の行でだけ出せる(stk_): ほかの所では開かない
+            if nl_ and len(its_) - 1 > n_ and any(up_(z) for z in x[1][1:]):
+                return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])      # 1 段上げた器 `~l` と並ぶと、余りは組のまま残る(`kb vs 7 (~(5 9))` は [5 6] [7] [5 9])。開くと、要素ごとの組になる
             if nl_ and len(its_) - 1 > n_ and not all(sure_(z) for z in its_[1:n_ + 1]):
                 return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])      # 口へ来る項が `!_` か器になりうる(`g (ev (@a)) vs`): 項の数で口を数えられず、余りがどこからかも決まらない
             if nl_: ch_[0] = True
@@ -23945,6 +23963,13 @@ def strict_lower(nodes, comp_only=False):
             for y in x[2:4] if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^") else x[1] if x[0] == "cmp" else x[1:2] if x[0] in ("neg", "abs") else (): root_(y)
         for y in x:
             if isinstance(y, (tuple, list)): opnds_(y)
+    info1_ = [None]
+    def one_num_(y):                                   # 必ず 1 つの数か
+        u = unb(y)
+        if u[0] == "lit": return not isinstance(u[1], (str, list))
+        import sign_rows
+        if info1_[0] is None: info1_[0] = sign_rows.Info(nodes)
+        return info1_[0].kind(u, {}) == "s" and info1_[0].level(u, {}) < 2
     def low(n, head=False):
         if not isinstance(n, tuple) or not n: return low0(n, head, False)
         if n[0] == "seq" and n[2:3] == ("cell",): return ("seq", [y if y == ("id", "__") else low(y) for y in n[1]], "cell")      # 1 つだけ残っても器の並び(`~5` の `5 __`、口へ撒いた余りの積み): `__` は 1 段上げた印で、消える項でない
@@ -24252,7 +24277,8 @@ def strict_lower(nodes, comp_only=False):
             if items and items[0][0] == "id" and items[0][1] in arity and isinstance(arity[items[0][1]], int) and len(items) - 1 > arity[items[0][1]] > 0 \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):         # 穴 `_` のある呼び(`inc _ 5`)は別の読み
                 k_ = arity[items[0][1]]                     # 口より多い実引数: 呼んだ答えの後ろに余りを積む(V3・R142。`f (5 + f) 20` は `[(f (5 + f)) 20]`)
-                items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
+                if not (any(unb(y)[0] == "lift" for y in items[k_ + 1:]) and any(not one_num_(y) for y in items[1:k_ + 1])):      # 1 段上げた器 `~l` と並ぶと、余りは組のまま残る。口へ器を撒く `kb vs vk (~vs)` を括ると、[5 6] [1 2] が 1 つの組になる
+                    items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             elif items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) - 1 > len(dfl_ps[items[0][1]]) \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]) \
                     and not any(unit_arg_(y) or nuk_(y) not in NU_ and not lit_known_(y) and (maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y)) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)

@@ -1966,8 +1966,8 @@ cc06: strict=`12a9`       default=`12a9`       sasm=`12a9`
 cc07: strict=\1           default=\1           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 cc08: strict=\1           default=\1           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 cc09: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-cc10: strict=[1, 9]       default=[1, 9]       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
-cc11: strict=`z19`        default=`z19`        sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+cc10: strict=[1, 9]       default=[1, 9]       sasm=ASMERR t.sn: 出せません: 数と並べた文字・文字列が、どれも消えうる形です(消えれば数の並びに変わるので、文字列として出せ  <<<
+cc11: strict=`z19`        default=`z19`        sasm=ASMERR t.sn: 出せません: 数と並べた文字・文字列が、どれも消えうる形です(消えれば数の並びに変わるので、文字列として出せ  <<<
 cc12: strict=`ab1c`       default=`ab1c`       sasm=`ab1c`        
 cc13: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 cc14: strict=[1, 3, 9]    default=[1, 3, 9]    sasm=[1, 3, 9]     
@@ -1982,9 +1982,9 @@ ix05: strict=\1           default=\1           sasm=\1
 ix06: strict=\a           default=\a           sasm=\a            
 ix07: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 ix08: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-ix09: strict=1            default=1            sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
-ix10: strict=1            default=1            sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
-ix11: strict=\1           default=\1           sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+ix09: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 数と並べた文字・文字列が、どれも消えうる形です(消えれば数の並びに変わるので、文字列として出せ  <<<
+ix10: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 数と並べた文字・文字列が、どれも消えうる形です(消えれば数の並びに変わるので、文字列として出せ  <<<
+ix11: strict=\1           default=\1           sasm=ASMERR t.sn: 出せません: 数と並べた文字・文字列が、どれも消えうる形です(消えれば数の並びに変わるので、文字列として出せ  <<<
 ix12: strict=4            default=4            sasm=4             
 ix13: strict=!_           default=!_           sasm=!_            
 ix14: strict=3            default=3            sasm=3             
@@ -2012,7 +2012,7 @@ yc19: strict=[[1.5], [1, 1], [2.5, 3.5]] default=[[1.5], [1, 1], [2.5, 3.5]] sas
 yc20: strict=3            default=3            sasm=3             
 yc21: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
 yc22: strict=[[9, 2], [1.0, 2.0]] default=[[9, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
-yc23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 yc24: strict=[[3, 4], [1.0, 1.0]] default=[[3, 4], [1.0, 1.0]] sasm=[[3, 4], [1.0, 1.0]]
 fe01: strict=0.5          default=0.5          sasm=0.5           
 fe02: strict=1            default=1            sasm=1             
