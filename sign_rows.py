@@ -177,7 +177,7 @@ def told(fn):
 
 class Names(dict):
     """仮引数の名前の表。fn: 口に来る器の要素がどれも数と分かっている関数の、名前の表そのもの(中の λ の名前などを足した写しは、ただの dict)なら、その関数"""
-    def __init__(self, fn=None): super().__init__(); self.fn = fn
+    def __init__(self, fn=None): super().__init__(); self.fn = fn; self.of = None      # of: どの関数の表か
 
 
 class Info:
@@ -220,10 +220,18 @@ class Info:
         for self.flat in (False,) if strs(list(nodes)) else (True, False):      # flat: 器の要素はどれも数(器の入った器を作る式が、どこにも無い。文字列があれば、解くまでもない)
             self.answers()
             if self.flat and not self.nests(list(nodes), {}): break
-        while not self.flat and any(q[0] == "destr" for ps, _ in self.fns.values() for q in ps):
-            new = Nums(nodes, self); more = new.ins - self.nums; self.numb, self.nums = new, self.nums | new.ins
-            if not any(q[0] == "destr" and q[1] for f in more for q in self.fns[f][0]): break
-            self.answers()                                      # 括りの名前の種類が細かく決まると、ほかの関数も分かることがある
+        if not self.flat and any(q[0] == "destr" for ps, _ in self.fns.values() for q in ps):
+            def named(fs): return frozenset(f for f in fs if any(q[0] == "destr" and q[1] for q in self.fns[f][0]))      # 括りに名前のある口を持つ関数
+            made, cut = self.nums, named(self.fns)
+            while cut:                                          # どの関数にも数だけの器しか来ないと置いて解き、そうでない関数を外して解き直す。外す物が無くなれば、置いた事はどの呼びでも守られている
+                self.nums = made | cut; self.answers(); new = Nums(nodes, self)
+                if cut <= new.ins: break
+                cut &= new.ins
+            else: self.nums = made; self.answers(); new = Nums(nodes, self)
+            for _ in range(8):                                  # 数だけと分かった所を使うと、答えの種類が細かく決まって(`[+] v` は、v が数だけなら数)、ほかの関数も分かることがある
+                old, self.numb, self.nums = self.numb, new, self.nums | new.ins
+                if old is not None and (old.ins, old.outs) == (new.ins, new.outs): break
+                self.answers(); new = Nums(nodes, self)
         self.left = {}; self.sinks = {}; self.notes.clear()       # 表を作る途中の見立ては捨てる
 
     def answers(self):
@@ -325,7 +333,7 @@ class Info:
     def locs(self, f):
         """関数 f の仮引数の名前 → (種類, `!_` になりうるか, 関数でありうるか)"""
         m = self.notes.get(("locs", f))
-        if m is None: m = self.notes["locs", f] = self.plocs(self.fns[f][0], self.fnarg.get(f, ()), f if f in self.nums else None)
+        if m is None: m = self.notes["locs", f] = self.plocs(self.fns[f][0], self.fnarg.get(f, ()), f if f in self.nums else None); m.of = f
         return m
 
     def lump(self, f, as_, loc):
@@ -1038,7 +1046,8 @@ class Info:
 class Nums:
     """器の入った器を作る式がどこかにあるプログラム(Info.flat でない)で、値が数・文字か、それだけを並べた器か、`!_` と分かる式を見分ける(flat)。
     どの関数も、口に来る物(ins)と答え(outs)はそうだと置いて、そうでない所から崩す"""
-    def __init__(self, nodes, info):
+    def __init__(self, nodes, info, text=False):
+        self.text = text                                        # 文字列も、文字だけを並べた器と見る(文字列の要素は、どれも 1 文字)
         self.info = info; fns = info.fns; self.outs = set(fns); self.memo = {}; self.given = True      # given: 仮引数の名前に渡す物が、どこでも数や数だけの器か(実引数に来た、口の残る適用が受ける物)
         self.ins = {f for f, (ps, _) in fns.items() if not any(q[0] != "name" and (q[0] != "destr" or any(q[3:5])) or q[0] == "name" and optional(q) and not self.flat(q[2], {}, None) for q in ps)}
         tops = [(d[2], {}, None, False) if d[0] == "def" and len(d) > 2 else (d, {}, None, True) for d in (n[1] if n[0] == "export" else n for n in nodes) if not (d[0] == "def" and d[1] in fns)] + [(b, info.locs(f), f, True) for f, (_, b) in fns.items()]
@@ -1055,7 +1064,7 @@ class Nums:
         i = self.info; x = unb(x); k = x[0]
         def all_(ys): return all(self.flat(y, loc, f) for y in ys)
         if k == "block": return self.flat(x[1], loc, f)         # 閉じた流れ `(x~)`(後の段では、印の付いた括りも)
-        if k == "lit": return type(x[1]) in (int, float) or isinstance(x[1], S.Char) or isinstance(x[1], list) and all(type(e) in (int, float) for e in x[1])
+        if k == "lit": return type(x[1]) in (int, float) or isinstance(x[1], S.Char) or self.text and isinstance(x[1], str) or isinstance(x[1], list) and all(type(e) in (int, float) for e in x[1])
         if k == "id":
             if x[1] in loc: return len(loc[x[1]]) == 3 and f in self.ins and not (f in self.deep and i.fns[f][0][-1][2:3] == (x[1],))
             if x[1] == "__" or x[1] in i.fns or x[1] not in i.vals: return x[1] == "__"
@@ -1076,7 +1085,7 @@ class Nums:
             if h[0] == "sec": return (h[3] is None or i.kind(h[3], loc) == "s" and all_([h[3]])) and all_(as_)
             def left(y): u = unb(y); return u[0] == "id" and u[1] in self.outs and u[1] not in loc      # 並びに残った関数は、後ろの数か、数だけの器を取る
             g = unb(h[1][0]) if h[0] == "seq" and isinstance(h[1], list) and h[1] else h
-            return (not i.mayfn(h[2] if h[:2] == ("post", "~") else h, loc) or g[0] == "id" and g[1] in i.fns and g[1] not in loc) and all(left(y) or self.flat(y, loc, f) for y in x[1])
+            return (h[:2] == ("post", "~") or not i.mayfn(h, loc) or g[0] == "id" and g[1] in i.fns and g[1] not in loc) and all(left(y) or self.flat(y, loc, f) for y in x[1])      # 口の開いた関数は撒けない(G7): 撒いた頭 `(rv t~)~ h` は、後ろの項を取らない
         return False
 
     def drop(self, f):
@@ -1107,7 +1116,7 @@ class Nums:
             h, as_ = unb(x[1][0]), x[1][1:]; ok = all(self.flat(a, loc, f) for a in as_); g = unb(h[3]) if h[0] == "sec" and h[1] == "mapf" else h
             if g[0] == "id" and g[1] in i.fns and g[1] not in loc:
                 ps = i.fns[g[1]][0]; must = sum(not optional(q) for q in ps)
-                n = sum(i.level(a, loc) < 2 for a in as_) if g[1] in self.brk else len(as_)      # 埋まる口の数(少なくとも)
+                n = sum(i.level(unb(a)[2] if unb(a)[:2] == ("post", "~") else a, loc) < 2 for a in as_) if g[1] in self.brk else len(as_)      # 埋まる口の数(少なくとも)。空でない器を撒けば、1 つは埋まる
                 if not ok or (n < must and not nxt if g is h else len(ps) != 1): self.drop(g[1])      # 口の残る適用は、後で何を渡されるか分からない
                 if g is h and i.lump(g[1], as_, loc): self.deep.add(g[1])
                 return self.row(as_, loc, f, nxt and self.given)
@@ -1116,7 +1125,7 @@ class Nums:
             if not ok and h[0] in ("id", "sec") and own(h): self.given = False
             if h[0] != "sec" and (ok or not i.mayfn(h[2] if h[:2] == ("post", "~") else h, loc)): return self.row(x[1], loc, f, nxt)      # 頭に残った関数が取るのも、後ろの項
             if h[0] == "sec": self.scan(h, loc, f); return self.row(as_, loc, f, nxt)
-        num = x[0] in ("neg", "abs", "cmp", "norm") or x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "|", ";", "&")
+        num = x[0] in ("neg", "abs", "cmp", "norm") or x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "'", "|", ";", "&")
         for y in (x[1] if x[0] == "cmp" else x[1:] if isinstance(x[0], str) else x): self.scan(y, loc, f, num)
 
 
@@ -3169,12 +3178,15 @@ def guarded(nodes):
 def whole_params(nodes, info):
     """1 段上げた器 `f (~l)` で、器が丸ごと来うる仮引数の、名前(関数を見分けず、広めに見る)と (関数, 名前)。値の口の仮引数は、これのほかは数"""
     calls, out = [], set()
-    def walk(x, loc):
+    def walk(x, loc, of=None):
+        """of: loc がその関数の仮引数だけの時の、関数の名前"""
         if isinstance(x, list):
-            for y in x: walk(y, loc)
+            for y in x: walk(y, loc, of)
             return
         if not isinstance(x, tuple) or not x: return
-        if x[0] == "lam" and x[1] is not None: loc = {**loc, **info.plocs(x[1], ())}
+        if x[0] == "def" and len(x) > 2 and x[1] in info.fns and isinstance(x[2], tuple) and unb(x[2])[0] == "lam" and not loc:
+            b = unb(x[2]); walk(b[1], {}); return walk(b[2], info.plocs(b[1] or [], ()), x[1])
+        if x[0] == "lam" and x[1] is not None: loc, of = {**loc, **info.plocs(x[1], ())}, None
         h = unb(x[1][0]) if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) > 1 else ("",)
         for i, a in enumerate(x[1][1:] if h[0] == "id" else ()):
             u = unb(a)
@@ -3182,14 +3194,104 @@ def whole_params(nodes, info):
             ps = [m for q in info.fns[h[1]][0][i:] for n in names_of(q) for m in (n, (h[1], n))] if h[1] in info.fns and h[1] not in loc else None      # 前に消えうる実引数があれば、後ろの口へずれるので、そこから後ろの口を全部
             if ps is None: out.update(m for f, (qs, _) in info.fns.items() for q in qs for n in names_of(q) for m in (n, (f, n))); continue      # どの関数か分からない呼び
             if info.kind(u[1], loc) != "s": out.update(ps)
-            else: calls.append(({n for n in _names(u[1]) if n in loc}, ps))
+            else: calls.append(({n if of is None else (of, n) for n in _names(u[1]) if n in loc}, ps))
         for y in x:
-            if isinstance(y, (tuple, list)): walk(y, loc)
+            if isinstance(y, (tuple, list)): walk(y, loc, of)
     walk(list(nodes), {})
     while True:
         new = {n for src, ps in calls if src & out for n in ps} - out
         if not new: return out
         out |= new
+
+
+class Ink:
+    """文字の字面のあるプログラムで、値が文字・文字列や、それを並べた器でありうる式を見分ける(has)。文字の並びは文字列に繋がるので、数だけの流れとは別に読む。
+    どの関数の口(ins)にも答え(outs)にも文字は来ないと置いて、来うる所を足していく"""
+    def __init__(self, nodes, info):
+        self.info, self.ins, self.outs, self.memo = info, set(), set(), {}; fns = info.fns
+        tops = [(d[2] if d[0] == "def" and len(d) > 2 else d, {}) for d in (n[1] if n[0] == "export" else n for n in nodes) if not (d[0] == "def" and d[1] in fns)] + [(b, info.locs(f)) for f, (_, b) in fns.items()]
+        self.loose = set()                                      # 呼びの頭でない所に書いた関数: どこかの仮引数に渡って、何を渡されるか分からない
+        for x, loc in tops: self.free(x, loc)
+        for f, (ps, _) in fns.items():
+            for k, q in enumerate(ps):
+                if q[0] not in ("name", "destr") or optional(q) and (q[0] == "destr" or self.has(q[2], {})): self.stain(f, k)
+        while True:
+            n = len(self.ins) + len(self.outs); self.memo.clear()
+            for x, loc in tops: self.scan(x, loc)
+            self.outs |= {f for f, (_, b) in fns.items() if self.has(b, info.locs(f))}
+            if len(self.ins) + len(self.outs) == n: break
+
+    def fn(self, y, loc): u = unb(y); return u[1] if u[0] == "id" and u[1] in self.info.fns and u[1] not in loc else None
+
+    def one(self, a, loc):
+        """口 1 つに入る項か(数・文字 1 つか、1 段上げた器 `(~s)`)"""
+        return unb(a)[0] == "lift" or self.info.kind(a, loc) == "s" and unb(a)[0] != "post"
+
+    def free(self, x, loc, head=False):
+        if isinstance(x, tuple) and x and x[0] == "lam" and x[1] is not None: loc = {**loc, **self.info.plocs(x[1], ())}
+        f = self.fn(x, loc) if isinstance(x, tuple) and x and x[0] in ("id", "block") else None
+        if f is not None: self.loose |= set() if head else {f}; return
+        call = isinstance(x, tuple) and len(x) == 2 and x[0] == "seq" and isinstance(x[1], list)
+        for k, y in enumerate(x[1] if call else x if isinstance(x, (tuple, list)) else ()): self.free(y, loc, call and k == 0) if isinstance(y, (tuple, list)) else None
+
+    def stain(self, f, k=0, only=False):
+        """関数 f の k 番目からの口に、文字が来うる。only: その口だけ"""
+        self.ins |= {(f, n) for q in self.info.fns[f][0][k:k + 1 if only else None] for n in names_of(q)}
+
+    def callee(self, y, loc):
+        """並びの項 y に残って、ほかの項を受けうる関数の名前(λ なら None)"""
+        u, i = unb(y), self.info
+        if u[0] == "id": return {u[1]} if self.fn(u, loc) else self.loose if u[1] in loc and (len(loc[u[1]]) < 3 or loc[u[1]][2]) else set()
+        if u[0] == "lam": return None
+        if u[0] not in ("sec", "hole", "addr") and not i.mayfn(u, loc): return set()
+        f = self.fn(u[1][0], loc) if u[0] == "seq" and isinstance(u[1], list) and u[1] else None
+        if f is None: return {g for g in _names(u) if g in i.fns} | (self.loose if any(g in loc for g in _names(u)) else set())
+        cs = [self.callee(a, loc) for a in u[1][1:]]; return None if None in cs else {f}.union(*cs)
+
+    def has(self, x, loc):
+        if isinstance(x, list): return any(self.has(y, loc) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if not isinstance(x[0], str): return any(self.has(y, loc) for y in x)
+        x = unb(x); k = x[0]; i = self.info; of = getattr(loc, "of", None)
+        if k == "lit": return isinstance(x[1], str) or isinstance(x[1], list) and any(isinstance(e, str) for e in x[1])
+        if k == "id":
+            if x[1] in loc: return of is None or (of, x[1]) in self.ins
+            if x[1] in i.fns or x[1] == "__" or x[1] not in i.vals: return False
+            if x[1] not in self.memo: self.memo[x[1]] = True; self.memo[x[1]] = self.has(i.vals[x[1]], {})
+            return self.memo[x[1]]
+        if k in ("norm", "input", "addr") or x[:2] == ("bin", "#"): return False
+        if k == "lam": return True
+        if k == "cases": return any(self.has(v, loc) for _, v in x[1])
+        if k == "bin" and len(x) == 4: return self.has(x[2], loc) or x[1] != "'" and self.has(x[3], loc)
+        if k == "seq" and isinstance(x[1], list) and x[1]:
+            f, as_ = self.fn(x[1][0], loc), x[1][1:]
+            for y in as_ if f is not None else x[1]:             # 並びに残る関数・渡した関数が、文字を答えうる
+                cs = self.callee(y, loc)
+                if cs is None or cs & self.outs: return True
+            if f is not None:
+                ps = i.fns[f][0]; sit = len(as_) <= len(ps) and all(self.one(a, loc) for a in as_) or len(ps) == 1 and ps[0][0] == "destr"
+                return f in self.outs or not sit and self.has(as_, loc)      # 口に収まらない項は、答えの後ろに積まれる
+        if k == "sec" and any(n in self.outs for n in _names(x)): return True
+        return any(self.has(y, loc) for y in kids(x) if isinstance(y, (tuple, list)))
+
+    def scan(self, x, loc):
+        """口に文字が来うる呼びを見つける"""
+        i = self.info
+        if isinstance(x, list):
+            for y in x: self.scan(y, loc)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "lam" and x[1] is not None: loc = {**loc, **i.plocs(x[1], ())}
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and any(self.has(y, loc) for y in x[1]):
+            f, sure = self.fn(x[1][0], loc), True
+            for k, a in enumerate(x[1][1:] if f is not None else ()):      # 項の来る口が決まっていれば、その口だけ
+                n, one = len(i.fns[f][0]), self.one(a, loc)
+                if self.has(a, loc): self.stain(f, min(k, n - 1) if sure else 0, sure and k < n and (one or k == n - 1))
+                sure = sure and one and i.level(a, loc) < 2 and not i.mayfn(a, loc)
+            for y in x[1][f is not None:]:                        # 並びに残る関数・渡した関数は、どの項を渡されるか分からない
+                for g in self.callee(y, loc) or (): self.stain(g)
+        for y in x:
+            if isinstance(y, (tuple, list)): self.scan(y, loc)
 
 
 def streams(nodes):
@@ -3211,7 +3313,8 @@ def streams(nodes):
     FLOWS[0] = S.STRICT_GATES and "('post', '~', " in repr(nodes) and pours(list(nodes))
     if not FLOWS[0]: return nodes
     r = Rows(nodes); info = r.info
-    if info.chars: return nodes                                 # 文字の並びは文字列に繋がる。書き直した形は、後の段がまだ正しく読めない
+    ink = Ink(nodes, info) if info.chars else None              # 文字の並びは文字列に繋がる。書き直した形は、後の段がまだ正しく読めないので、文字の来うる呼びは書き直さない
+    def wet(z, loc): return ink is not None and ink.has(z, loc)
     ch = [False]; risk = []; defs, made, taken = [], {}, set(info.fns) | set(info.vals); void = ("block", ("id", "__")); gone, forks = [frozenset()], [0]      # gone: 今の枝では `!_` と分かっている式
     def flow(a): u = unb(a); return u[2] if u[:2] == ("post", "~") and len(u) == 3 else None
     def solid(z, loc):
@@ -3220,7 +3323,7 @@ def streams(nodes):
         return not info.mayfn(z, loc) or r.calls(u, loc) and not info.short(u, loc) and all(solid(a, loc) for a in u[1][1:]) and any(info.kind(a, loc) != "s" or info.level(a, loc) == 2 for a in u[1][1:])
     def plain(z, loc):
         """数か、数だけを並べた器で、`!_` の要素も無いと分かる式か"""
-        return unb(z)[0] != "post" and info.kind(z, loc) in ("s", "l", "?", "f") and solid(z, loc) and not info.pitted(z, loc) and info.even(z, loc) and not info.noisy(z)
+        return unb(z)[0] != "post" and info.kind(z, loc) in ("s", "l", "?", "f") and solid(z, loc) and not info.pitted(z, loc) and info.even(z, loc) and not info.noisy(z) and not wet(z, loc)
     def bare(z): u = unb(z); return u if u[0] == "id" else ("block", u)      # 名前だけの括り `(r)` は、丸ごと 1 つの項になる(R24)
     def vacant(X, loc):
         """今の枝では空と分かっている項か。空の項だけを書き並べた器 `(r r)` と、空の器の残り `tl r` も"""
@@ -3349,7 +3452,7 @@ def streams(nodes):
             """流れの前に、関数か、口が開いたまま残りうる呼びがあって、合成になるか、並びに残るかが、走らせる時に決まるか"""
             ys = x[1][1:]; ys = ys[:max((i for i, a in enumerate(ys) if flow(a) is not None), default=0)]
             return any(flow(a) is None and info.mayfn(a, loc) and (not isfn(a, loc) or any(flow(b) is not None or info.kind(b, loc) != "s" or info.level(b, loc) == 2 for b in ys[:i])) for i, a in enumerate(ys))
-        if any(q[0] not in ("name", "destr") or q[0] == "destr" and any(q[3:5]) for q in ps) or not all(plain(flow(a), loc) for a in x[1][1:] + (after or []) if flow(a) is not None):
+        if any(q[0] not in ("name", "destr") or q[0] == "destr" and any(q[3:5]) for q in ps) or not all(plain(flow(a), loc) for a in x[1][1:] + (after or []) if flow(a) is not None) or wet(x, loc) or wet(after or [], loc):
             if doubt(): risk.append(f[1]); raise Refuse(MAY_OPEN % f[1])      # 直せないなら断る
             return x
         old, seen_ = after_[0], len(risk)
@@ -3572,8 +3675,9 @@ def streams(nodes):
         """器が空の時に口の開いた関数が残る枝を持つ項 `1 (ca r~) 9` は、式ごと枝に分ける(残った関数は、後ろの項を取る)。枝ごとに数か器かが違う並びの項も"""
         loc_[0] = loc; ys = x[1] if x[0] in ("seq", "prod", "cmp") and isinstance(x[1], list) else list(x[2:4]) if x[0] == "bin" and len(x) == 4 else [x[1]] if x[0] in ("neg", "abs", "norm", "input", "lift") and len(x) == 2 else []
         i = next((i for i, y in enumerate(ys) if isinstance(y, tuple) and (forked(unb(y)) and (x[0] in ("seq", "prod") and info.kind(y, loc) != "s" or loose(y, loc) or halted(y) or info.level(y, loc) == 2 and r.calls(x, loc) and any(flow(z) is not None for z in ys)) or flow(y) is not None and forked(unb(flow(y))))), None)
+        if i is not None and x[0] in ("seq", "prod") and wet(ys, loc): raise Refuse("文字を並べた並びの項に、実行で長さの決まる流れ `f xs~` の答えを置く形は、まだ出せません(R51)")
         if i is None:
-            if not r.calls(x, loc): return drain(x, loc, place, arg)
+            if not r.calls(x, loc): return drain(x, loc, place, arg) if not wet(x, loc) else x
             x = rows(x, loc, place); return pour(x, loc, place, arg) if any(flow(a) is not None for a in x[1][1:]) else x
         def put(v):
             if forked(unb(v)): return over(unb(v), put)
@@ -3675,7 +3779,7 @@ def smooth(nodes):
     r = Rows(nodes); info = r.info; ch = [False]; fat = whole_params(nodes, info)
     def num(z, loc):
         """必ず数か、数か `!_` の式か(1 段上げた器 `f (~l)` の来うる仮引数は、器でもありうる)"""
-        return info.kind(z, loc) == "s" and not info.mayfn(z, loc) and not any(n in loc and n in fat for n in _names(z))
+        of = getattr(loc, "of", None); return info.kind(z, loc) == "s" and not info.mayfn(z, loc) and not any(n in loc and (n if of is None else (of, n)) in fat for n in _names(z))
     def level_(z, loc, busy=()):
         """数か、数だけを並べた器か(後置 `~` で下ろしても、並びに積む要素は同じ)。busy: 中を見ている関数・名前"""
         if info.mayfn(z, loc): return False
@@ -3688,6 +3792,28 @@ def smooth(nodes):
         if h[0] != "id" or h[1] not in info.fns or h[1] in loc: return all(level_(y, loc, busy) for y in u[1])
         ps, as_ = info.fns[h[1]][0], u[1][1:]
         return h[1] not in busy and len(ps) == len(as_) and all(q[0] == "name" and not optional(q) for q in ps) and all(info.kind(a, loc) == "s" for a in as_) and level_(info.fns[h[1]][1], info.locs(h[1]), busy + (h[1],))
+    def text(z, loc, busy=()):
+        """必ず文字列(文字だけの器)か、`!_` と分かる式か。`fn s~` の要素はどれも文字なので、器を渡した `fn s` と同じ要素を受ける"""
+        u = unb(z)
+        if u[0] == "lit": return isinstance(u[1], str) and not isinstance(u[1], S.Char)
+        if u[0] == "id": return u[1] in info.vals and u[1] not in loc and u[1] not in busy and text(info.vals[u[1]], {}, busy + (u[1],))
+        if u[0] == "cases": return any(text(v, loc, busy) for _, v in u[1]) and all(unb(v) == ("id", "__") or text(v, loc, busy) for _, v in u[1])
+        if u[0] == "bin" and len(u) == 4 and u[1] == "'": k = unb(u[3]); return (k[:2] == ("post", "~") or k[:2] == ("bin", "~")) and text(u[2], loc, busy)      # 切り出し `s ' 1~`・`s ' [1 ~ 3]`
+        if u[0] != "seq" or len(u) != 2 or not isinstance(u[1], list): return False
+        h = unb(u[1][0])
+        if h[0] == "id" and h[1] in info.fns and h[1] not in loc:      # 口の数だけ渡した呼びで、本体が必ず文字列か、文字列の残り `tl s`(`tl : [a ~q] ? q`)
+            ps, as_ = info.fns[h[1]][0], u[1][1:]
+            if info.tails(h[1]) and len(as_) == 1: return text(unb(as_[0])[2] if unb(as_[0])[:2] == ("post", "~") else as_[0], loc, busy)
+            return h[1] not in busy and len(ps) == len(as_) and all(q[0] == "name" and not optional(q) for q in ps) and all(num(a, loc) for a in as_) and text(info.fns[h[1]][1], info.locs(h[1]), busy + (h[1],))
+        return any(text(y, loc, busy) for y in u[1]) and all(text(y, loc, busy) or num(y, loc) for y in u[1])      # 文字列と、文字・数を並べた文字列
+    wide = {}
+    def letters(z, loc):
+        """文字列の来うる仮引数の残り `t`(`cn c [h ~t]` の `cn c t~`)など、要素がどれも文字か数 1 つの器か"""
+        if info.mayfn(z, loc) or info.pitted(z, loc) or info.kind(z, loc) not in ("l", "?"): return False
+        n = info.flat or info.even(z, loc)                      # 数か文字と分かっている: 文字の来うる物だけ
+        if n and not info.chars: return False
+        if n not in wide: wide[n] = Ink(nodes, info) if n else Nums(nodes, info, True)
+        return wide[n].has(z, loc) if n else wide[n].flat(z, loc, getattr(loc, "of", None))
     def even(u, loc):
         """値の並び u の、撒いた項を開いた並び(開けない項があれば、元のまま)"""
         its = []
@@ -3806,6 +3932,7 @@ def smooth(nodes):
             if m == 0 and unb(z)[0] == "seq" and is_map(unb(unb(z)[1][0])): continue      # 余りとして積むだけの写像の答えは、撒いたまま(計算の項に置いた並びで、後の段が器と見分ける)
             if m is not None and m <= 1 and (m == 0 or not optional(ps[-1])) and unb(z)[0] != "lit" and not named(z) and level_(z, loc) and not info.pitted(z, loc):
                 new[k] = ("block", unb(z))      # 残る口が 1 つか、口の埋まった関数へ来た流れ `g (ev x)~` は、器を渡した `g (ev x)` と同じに、前から口へ入り、余りは答えの後ろに積む(R51・R142)
+            elif m is not None and m <= 1 and ps[-1][0] == "destr" and (m == 0 or not optional(ps[-1])) and (text(z, loc) or letters(z, loc)): new[k] = unb(z) if unb(z)[0] in ("id", "lit") else ("block", unb(z))      # 最後の括りの口へ撒いた文字列 `cn 1 s~` も同じ
         k = next((i for i, a in enumerate(new) if pour(a)), None)
         z = only(unb(new[k])[2], loc) if k is not None and len(ps) - k == 2 and all(q[0] == "name" for q in ps[:-1]) and all(num(z, loc) and info.level(z, loc) < 2 for z in new[:k]) else None
         if z is not None and (z is not unb(new[k])[2] or any(optional(q) or q[0] == "destr" for q in ps[k:])):
