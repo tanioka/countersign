@@ -4320,7 +4320,31 @@ def strict_addr_bin(n, op, env):
 
 CMP = {"<", "<=", "=", "==", ">=", ">", "!=", "!=="}
 
-def witness(a, b): return a        # value_spec V6: 0/1 の例外なし(成り立てばいつも左。`0 < 5` は 0。既定も --strict も同じ)
+MIN_LIT = {}                                     # コンパイラが式の木で読んだ字面 -9223372036854775808(id → 節)。単位の形の判定(_bare_lit)で字面と見分ける。手で書いた同じ式は字面でない
+UNIT_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
+def _unit_lit(n):
+    """字面の 0・1(`(0)`・`-0`・`0.0` も)なら、その数。`0r0`・`0b0`・`0x0` は語の綴りなので単位と読まない"""
+    while n[0] == "block" and len(n) == 2 and isinstance(n[1], tuple): n = n[1]
+    if n[0] == "neg" and n[1][0] == "lit" and not isinstance(n[1][1], str) and n[1][1] == 0: n = n[1]
+    return n[1] if n[0] == "lit" and len(n) == 2 and type(n[1]) in (int, float) and n[1] in (0, 1) else None
+def _bare_lit(n):
+    """字面1つ(`5`・`-5`・`(5)`・`[5]`・`\\a`・文字列)か"""
+    while n[0] in ("block", "lift") and len(n) == 2 and isinstance(n[1], tuple):
+        if id(n) in MIN_LIT: return True
+        n = n[1]
+    return n[0] in ("lit", "str") or n[0] == "neg" and n[1][0] == "lit"
+def unit_form(n):
+    """単位の形(設計者の答え 2026-12-30、Discussion #313 のオ。範囲は core0.2 の 2026-12-06 の決め): `0 < x`・`1 <= x` は x を答える。
+    字面の 0(`<`・`<=`・`>`・`>=`)か 1(`<=`・`>=` だけ)が左にあり、右が字面1つでない2項の比べは、左右を入れ替えた比べ(`x > 0`・`x >= 1`)と同じ木にする。
+    比べは成り立てば左(V6)なので、値の段・コンパイラ・SIR の比べは変えない。点なしの `[0 <]` は `[> 0]`。
+    `1 < x`・`0 < 5`・名前に入れた 0・3項の範囲・畳みの `[<] 0 x` は、今までどおり"""
+    left, op = (n[3], n[2]) if n[0] == "sec" else (n[1][0], n[2][0])
+    if op not in UNIT_FLIP or n[0] == "cmp" and len(n[2]) != 1: return n
+    u = _unit_lit(left)
+    if u is None or u == 1 and op not in ("<=", ">=") or n[0] == "cmp" and _bare_lit(n[1][1]): return n
+    return ("sec", "right", UNIT_FLIP[op], left, n[4]) if n[0] == "sec" else ("cmp", [n[1][1], left], [UNIT_FLIP[op]])
+
+def witness(a, b): return a        # value_spec V6: 成り立てばいつも左(`0 < 5` は 0。既定も --strict も同じ)。`0 < x` の形は、読む段で `x > 0` にしてある(unit_form)
 
 def _box_name(v):                                   # `=` の被演算子の型の名(器なら List・Struct・String、ほかは None)
     if isinstance(v, Struct): return "Struct"
@@ -5412,7 +5436,7 @@ class Parser:
                 for o in operands: no_hole(o)
                 if STRICT_GATES and len(ops) >= 2 and not (len(ops) == 2 and (all(o in ("<", "<=") for o in ops) or all(o in (">", ">=") for o in ops))) and not all(o == "=" for o in ops):
                     raise SyntaxError("compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・`a <= b < c`・`a > b >= c` など。`<` と `<=`、`>` と `>=` は混ぜてよい)と、`=` だけ・`==` だけの連鎖(何項でも)です(R119)。4項以上の範囲・向きの揃わない物・`=` と `==` の混ぜ・範囲と等しさの混ぜ・`!=` `!==` の連鎖は、括りで分けて書きます(`(a < b) < c`)")
-                left = ("cmp", operands, ops); continue
+                left = unit_form(("cmp", operands, ops)); continue
             info = INFIX.get(g)
             if info is None: break
             p, right = info
@@ -5446,7 +5470,7 @@ class Parser:
                 q_ = self.peek()                                  # V5: 負の数の字面 `-N` は `-` と数字で1つの字面。最小値 `-9223372036854775808` は溢れない
                 if q_ is not None and q_.kind == "NUM" and q_.start == t.end and q_.text.isdigit() and int(q_.text) == 1 << 63 and INT_MIN == -(1 << 63) and lit_checked():
                     if LIT_ASM[0]:                                # コンパイラ: 同じ値の式 `(0 - 9223372036854775807) - 1` で読む(最小値は計算の答えとして運ぶ。運べない所は罠 7。2026-12-27)
-                        self.next(); return ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1)))
+                        self.next(); n_ = ("block", ("bin", "-", ("block", ("bin", "-", ("lit", 0), ("lit", INT_MAX))), ("lit", 1))); MIN_LIT[id(n_)] = n_; return n_
                     self.next(); return ("lit", INT_MIN)
                 return ("neg", self.parse_expr(230))
             if g == "$":
@@ -5585,7 +5609,7 @@ class Parser:
         elif len(inner) == 2 and isop(inner[0]) and inner[0].pos != "prefix" and inner[1].kind in ATOMS:
             sec = ("sec", "right", inner[0].text, atom_node(inner[1]), comma)
         elif len(inner) == 2 and inner[0].kind in ATOMS and isop(inner[1]) and (comma or inner[1].text != "~" or inner[1].pos != "postfix"):      # `(vs~)` は節でなく、撒いた項を括った物(R51。空白のある `[1 ~]` は節)
-            sec = ("sec", "left", inner[1].text, atom_node(inner[0]), comma)
+            sec = unit_form(("sec", "left", inner[1].text, atom_node(inner[0]), comma))
         elif len(inner) == 2 and self.is_op(inner[0], "!") and inner[1].kind == "HOLE":
             sec = ("sec", "not", "!", None, comma)
         elif len(inner) == 2 and self.is_op(inner[0], "-") and inner[1].kind == "HOLE":

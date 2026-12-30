@@ -14400,6 +14400,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
     if struct_n: s.append("\tbl _sign_print_struct")
     elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
+    elif prints and top in ("D", "Q"): raise AsmError("Float の答えの印字はまだ出せません(--target=bare だけ)")
     elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed", "T": "snest"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
