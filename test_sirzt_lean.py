@@ -63,7 +63,15 @@ def src(e):
     if e[0] == "neg": return "-%s" % (src(e[1]) if e[1][0] in ("var", "lit") else "(%s)" % src(e[1]))
     return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))   # op・cmp とも
 
+def unit(e):
+    """単位の形(設計者の答え 2026-12-30、sign_interp.unit_form): 読む段が `0 < x` を `x > 0`、`1 <= x` を `x >= 1` の木にするので、模型の式も同じ木にする。ソースの綴り(src)は書いたまま"""
+    _, o, l, r = e; z = l in (("lit", 0), ("neg", ("lit", 0)))
+    bare = r[0] == "lit" or r[0] == "neg" and r[1][0] == "lit"
+    if bare or not (z and o != "=" or l == ("lit", 1) and o in ("<=", ">=")): return e
+    return ("cmp", {"<": ">", "<=": ">=", ">": "<", ">=": "<="}[o], r, l)
+
 def lean_term(e):
+    if e[0] == "cmp": e = unit(e)
     if e[0] == "call": return "(E.call2 0 %s %s)" % (lean_term(e[1]), lean_term(e[2]))
     if e[0] == "var": return "(E.var %d)" % e[1]
     if e[0] == "lit": return "(E.lit %d)" % e[1]

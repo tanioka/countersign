@@ -2255,19 +2255,19 @@ vq17: strict=3            default=3            sasm=3
 vq18: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
 vq19: strict=[10, 2]      default=[10, 2]      sasm=[10, 2]       
 vq20: strict=-1           default=-1           sasm=-1            
-vq21: strict=0            default=0            sasm=0             
+vq21: strict=5            default=5            sasm=5             
 vq22: strict=!_           default=!_           sasm=!_            
 vq23: strict=3            default=3            sasm=3             
 vq24: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
 vq25: strict=[10, 2]      default=[10, 2]      sasm=[10, 2]       
 vq26: strict=-1           default=-1           sasm=-1            
-vq27: strict=0            default=0            sasm=0             
+vq27: strict=5            default=5            sasm=5             
 vq28: strict=!_           default=!_           sasm=!_            
 vq29: strict=!_           default=!_           sasm=!_            
 vq30: strict=3            default=3            sasm=3             
 vq31: strict=[10, 2]      default=[10, 2]      sasm=[10, 2]       
 vq32: strict=-1           default=-1           sasm=-1            
-vq33: strict=0            default=0            sasm=0             
+vq33: strict=5            default=5            sasm=5             
 vq34: strict=!_           default=!_           sasm=!_            
 vq35: strict=6            default=6            sasm=6             
 vq36: strict=6            default=6            sasm=6             
