@@ -7,7 +7,9 @@ CHECKINT = os.environ.get("DT_CHECKINT") == "1"          # 既定のモードの
 _ARITH, _FAST = S.arith, S.FAST[0]
 def needs_utf32(src):                                          # ASCII でない文字(日本語など)を使う源は --charset=utf32 を付けて走らせる(仕様: 既定の ascii では U+0080 以上はコンパイルエラー。option_ms_schema.md §4.2)
     return any(ord(c) > 127 for c in src)
+LISTV2 = os.environ.get("DT_LIST_V2") == "1"            # インタープリタとコンパイラの両方を --list-v2 で走らせる(リスト操作チートシートの読み)
 def interp(src, strict):
+    S.LIST_V2[0] = LISTV2
     S.CHARSET[0] = "utf32" if needs_utf32(src) else "ascii"; S.CHARSET_CLI[0] = S.CHARSET[0]
     S.STRICT_GATES = strict
     ci = CHECKINT and not strict
@@ -33,7 +35,7 @@ def interp(src, strict):
 S0 = {}; W0 = {}; TK = {}; RR = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
-    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else []) + os.environ.get("SIGN_ASM_FLAGS", "").split()      # SIGN_ASM_FLAGS: 組み立てに足すオプション(--intmin などを照らす時)
+    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else []) + os.environ.get("SIGN_ASM_FLAGS", "").split() + (["--list-v2"] if LISTV2 else [])      # SIGN_ASM_FLAGS: 組み立てに足すオプション(--intmin などを照らす時)
 
     r = subprocess.run(cmd + ['t.sn'], capture_output=True, text=True, timeout=300)
     if VIA_SIR:                                                # どちらの道で出したかの 1 行は比べから外す(DT_SIR_LOG があればそこへ書く)
