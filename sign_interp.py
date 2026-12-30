@@ -902,6 +902,10 @@ def static_misc(nodes, env):
                 while isinstance(r_, tuple) and r_ and r_[0] == "bin" and len(r_) == 4 and r_[1] in ("&", "|") and is_cmp(r_[2]): r_ = r_[3]      # `x > 0 & x < 9 1` は `&` の右に値が付く
                 if c[0] is None and i < len(n[1]) - 1 and isinstance(r_, tuple) and r_ and r_[0] == "seq" and isinstance(r_[1], list) and len(r_[1]) > 1 and is_cmp(r_[1][0]):
                     note_at("branch-colon", "比べの後ろに値が並んでいます。枝の `:` がないので、この行の値は使われず、次の行へ進みます。枝なら `条件 : 答え` と書きます(`x > 0 : 1`)", line_in(c[1]))
+                elif (c[0] is None and i < len(n[1]) - 1 and isinstance(r_, tuple) and r_ and r_[0] == "cmp" and isinstance(r_[1], list) and r_[1]
+                      and isinstance(r_[1][-1], tuple) and r_[1][-1][:1] == ("seq",) and isinstance(r_[1][-1][1], list) and len(r_[1][-1][1]) > 1      # 括らない並び(括った `[0 1]` は block なので知らせない)
+                      and isinstance(r_[1][-1][1][0], tuple) and r_[1][-1][1][0][:1] == ("lit",)):
+                    note_at("branch-colon", "比べの右に値が並んでいます。比較演算は空白1つの余積より緩い(演算子表の段 11)ので、`x > 0 1` は `x > [0 1]` と読み、成り立たなければ関数はここで `!_` で終わります。枝なら `条件 : 答え` と書きます(`x > 0 : 1`)", line_in(c[1]))
                 if c[0] is not None: cond(c[0], bound)
                 walk(c[0], bound); walk(c[1], bound)
             return
