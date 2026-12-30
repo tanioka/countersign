@@ -4626,7 +4626,7 @@ class FnGen:
                 self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.emit("str x9, [x10, #%d]" % (8 * i), "累積の末尾へ書く")
         elif gw:
             # 文字列の累積: 末尾の位置を持つセル(t2 を借りる)から、文字(U+0000 は消える)と字面を順に書き、長さを決める
-            ets, _, t1, t2, _c = gw
+            ets, _, t1, t2 = gw[:4]
             cur = self.tmp()
             self.emit("ldr x10, [x29, #%d]" % self.off(t1)); self.emit("ldr x11, [x29, #%d]" % self.off(t2)); self.emit("add x10, x10, x11, lsl #%d" % csh(), "いまの末尾")
             self.emit("str x10, [x29, #%d]" % self.off(cur))
@@ -5614,9 +5614,16 @@ class FnGen:
                 self.emit("str x9, [x29, #%d]" % self.off(self.scur))
                 self.lines.append("%s:" % skip)
             elif i == inpl:
-                self.gen_call(d, False, (self.scur, cap))
+                self.gen_call(d, False, (self.scur, cap)); out_ = self.prog.ret_outside(self.prog.builder_call(d)); ski, dni = self.prog.label(), self.prog.label()
+                if out_:                                       # 字面の文字列や、もらった文字列をそのまま返す枝がある: 置き場の外を指していれば、書き先へ写す
+                    self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(長さ 0)は進めない")
+                    self.emit("cmp x0, x9"); self.emit("b.eq %s" % ski, "置き場に直に書いてきた")
+                    self.emit("ldr x10, [x29, #%d]" % self.off(cap)); self.emit("cmp x1, x10"); self.emit_fit_fail(fail)
+                    self.emit("mov x11, x0"); self.emit("mov x12, x1"); self.copy_bytes(self.scur); self.emit("b %s" % dni)
+                    self.lines.append("%s:" % ski)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("add x9, x9, x1, lsl #%d" % csh(), "返ってきた長さぶん位置を進める(`__` なら 0)")
                 self.emit("str x9, [x29, #%d]" % self.off(self.scur))
+                if out_: self.lines.append("%s:" % dni)
             else:
                 if kd in ("call", "int", "keep"): self.emit("ldr x11, [x29, #%d]" % self.off(cells[i][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[i][1]))
                 else: self.load_list(d, "x11", "x12")
@@ -7754,6 +7761,7 @@ class Program:
         self.strs = {}         # 名前 → (像のラベル, 文字コードの並び)(文字列の字面の定義)
         self.pkind = {}        # 関数 → 仮引数の種類の並び("I" か "L" か "S")
         self.live = set()      # 最上位の式から辿れる関数
+        self.long_ret = set()  # 文字列を組み立てる枝と、長さの見積もれない文字列をそのまま返す枝がある関数(答えを続けて連結できない)
         self.bound = {}        # 関数 → 返す器の要素数の上界(0 でなければ x8/x15 で呼ぶ側の置き場をもらう。stack_abi.md §4.7)
         self.retk = {}         # 関数 → 返値の種類("I" "L" "S" "C" "N")
         self.nests = {}        # 名前 → (記述子の表のラベル, 内側のリストの数, 要素の総数)(入れ子のリストの字面の定義)
@@ -9949,9 +9957,11 @@ class Program:
         its = self.builds(x) if x[0] in ("seq", "prod") else None
         if its is not None:                              # 組み立てた並び: 要素の数 + 展開の長さ(組み立ててから使う側の見積もり用)
             M, t = 0, {}
+            try: text_ = self.kind(x, env_) == "S"
+            except AsmError: text_ = False
             for it in its:
-                ty, y = self.item_info(it)
-                if ty == "scalar": M += 1; continue
+                ty, y = self.item_info(it); ky_ = self.kind(y, env_) if ty == "scalar" and text_ else None      # 文字列の連結の項: 文字列はその長さ、数は十進の綴り(符号 + 19 桁)
+                if ty == "scalar" and ky_ != "S": M += 20 if ky_ == "I" else 1; continue
                 sz = self.size_of(y, f)
                 if sz is None: return None
                 M += sz[0]
@@ -10473,6 +10483,17 @@ class Program:
         if x[0] == "seq" and x[1][0][0] == "id" and x[1][0][1] in self.fns and self.bound.get(x[1][0][1]) is not None: return x[1][0][1]
         return None
 
+    def ret_outside(self, f, seen=None):
+        """器を組み立てて返す関数 f に、もらった置き場へ書かずに、ほかの所にある器(字面・もらった器・ほかの関数の答え)をそのまま返す枝がありうるか"""
+        seen = set() if seen is None else seen; seen.add(f); cf_, self.cur_fn = self.cur_fn, f
+        try:
+            for v in self.ret_nodes(self.bodies[f]):
+                u = self.strip(v); g = self.builder_call(u)
+                if u == ("id", "__") or g in seen or self.builds(u) is not None: continue
+                if g is None or self.ret_outside(g, seen): return True
+            return False
+        finally: self.cur_fn = cf_
+
     def nest_cost(self, items, f):
         """入れ子の組み立て(並び items)が要る (記述子の数 K, 内容の語数 M, {係数の鍵: 係数})。
         式で作る内側の要素は 1 語ずつ、展開は size_of、器を組み立てて返す関数の結果は、その関数の上界(arena へ写す)。既にある器は内容を使わない。"""
@@ -10567,6 +10588,7 @@ class Program:
             if self.str_definite(x): definite = True
             g = self.builder_call(x)
             if g is not None:
+                if g in self.long_ret: self.cant("連結する文字列の長さが見積もれません(%s の、器を組み立てない枝の答え)" % g)
                 bg, args = self.bound[g], self.strip(x)[1][1:]
                 M += bg[0]
                 for j, c in bg[1].items():
@@ -10598,7 +10620,7 @@ class Program:
         """文字列を組み立てて返す関数の置き場(長さの上界 konst + Σ coef×||器||)。L の solve_slots と同じ考え方。"""
         Mmax, Mt, hops = 0, {}, []
         rings = rings or {}
-        gr, rec_seen = None, False
+        gr, rec_seen, outs = None, False, []
         growing = self.has_grow(f, body)
         for v in self.ret_nodes(body):
             items = self.builds(v)
@@ -10634,9 +10656,16 @@ class Program:
                 sz = self.size_of(v, f)
                 if sz is None: self.cant("%s: 返す文字列の長さが見積もれません" % f); continue
                 M, t = sz[0], dict(sz[1])
-            else: continue
+            else: outs.append(v); continue
             Mmax = max(Mmax, M)
             for j, c in t.items(): Mt[j] = max(Mt.get(j, 0), c)
+        self.long_ret.discard(f)
+        for v in outs if Mmax or Mt else ():                 # 字面の文字列や、もらった文字列をそのまま返す枝: 呼ぶ側が答えを続けて連結するので、置き場はその長さも要る
+            if self.strip(v) == ("id", "__") or self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) != "S": continue
+            sz = self.size_of(v, f)
+            if sz is None: self.long_ret.add(f); continue
+            Mmax = max(Mmax, sz[0])
+            for j, c in sz[1].items(): Mt[j] = max(Mt.get(j, 0), c)
         ka, ta = self.fresh_extra(f, body, Mt)
         Mmax += ka
         for k, cc in ta.items(): Mt[k] = Mt.get(k, 0) + cc

@@ -3099,7 +3099,7 @@ def surplus(nodes, before):
         if info.rv.get(h[1]) == 2 and (len(as_) > k + 1 or unb(as_[k])[0] in ("seq", "cases") and info.mayrow(as_[k], loc) and not (repr(bare(x)) in calls and spread(x) not in split)): return x
         if m > 1 and any(info.sunk(("seq", [("id", h[1])] + [("lit", 0)] * k + [a]), loc) for a in as_[k:]): return x      # 長さの見えない器を口 2 つ以上へ配れば、並びごと `!_`(R143)
         q = place(ks, k, as_, loc)
-        if q is None: return x
+        if q is None or q[1] is not None and info.void(as_[q[1]], loc): return x      # いつも `!_` の項は、無い時へ分けても同じ式のままで、終わらない
         if q[1] is not None:                                   # 空の器や `!_` が席を取る口: ある時と無い時に分ける
             i = q[1] + 1; c = as_[q[1]]; no = walk(r.once(("seq", x[1][:i] + [("id", "__")] + x[1][i + 1:]), loc, False, calc), loc, calc)
             if not calc and info.mayfn(no, loc): return x        # 空の時に関数が残り、後ろの項を取る所: 止める形のまま
