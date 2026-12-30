@@ -35,7 +35,7 @@ theorem tpl_add_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_val_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.val y) (hd : (runJ tpl_add_val_val 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_val_val 80 s).r 0) ((runJ tpl_add_val_val 80 s).r 17) = arithD AOp.add (decK K.val x fx) (decK K.val y fy) :=
@@ -76,7 +76,7 @@ theorem tpl_add_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_val_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.may y) (hd : (runJ tpl_add_val_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_val_may 80 s).r 0) ((runJ tpl_add_val_may 80 s).r 17) = arithD AOp.add (decK K.val x fx) (decK K.may y fy) :=
@@ -110,7 +110,7 @@ theorem tpl_add_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_val_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.w1 y) (hd : (runJ tpl_add_val_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_val_w1 80 s).r 0) ((runJ tpl_add_val_w1 80 s).r 17) = arithD AOp.add (decK K.val x fx) (decK K.w1 y fy) :=
@@ -151,7 +151,7 @@ theorem tpl_add_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_val_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.val x) (pr : pre K.pair y) (hd : (runJ tpl_add_val_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_val_pair 80 s).r 0) ((runJ tpl_add_val_pair 80 s).r 17) = arithD AOp.add (decK K.val x fx) (decK K.pair y fy) :=
@@ -192,7 +192,7 @@ theorem tpl_add_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_may_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.val y) (hd : (runJ tpl_add_may_val 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_may_val 80 s).r 0) ((runJ tpl_add_may_val 80 s).r 17) = arithD AOp.add (decK K.may x fx) (decK K.val y fy) :=
@@ -238,7 +238,7 @@ theorem tpl_add_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_may_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.may y) (hd : (runJ tpl_add_may_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_may_may 80 s).r 0) ((runJ tpl_add_may_may 80 s).r 17) = arithD AOp.add (decK K.may x fx) (decK K.may y fy) :=
@@ -278,7 +278,7 @@ theorem tpl_add_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_may_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.w1 y) (hd : (runJ tpl_add_may_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_may_w1 80 s).r 0) ((runJ tpl_add_may_w1 80 s).r 17) = arithD AOp.add (decK K.may x fx) (decK K.w1 y fy) :=
@@ -323,7 +323,7 @@ theorem tpl_add_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_may_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.pair y) (hd : (runJ tpl_add_may_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_may_pair 80 s).r 0) ((runJ tpl_add_may_pair 80 s).r 17) = arithD AOp.add (decK K.may x fx) (decK K.pair y fy) :=
@@ -361,7 +361,7 @@ theorem tpl_add_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_w1_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.val y) (hd : (runJ tpl_add_w1_val 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_w1_val 80 s).r 0) ((runJ tpl_add_w1_val 80 s).r 17) = arithD AOp.add (decK K.w1 x fx) (decK K.val y fy) :=
@@ -405,7 +405,7 @@ theorem tpl_add_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_w1_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.may y) (hd : (runJ tpl_add_w1_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_w1_may 80 s).r 0) ((runJ tpl_add_w1_may 80 s).r 17) = arithD AOp.add (decK K.w1 x fx) (decK K.may y fy) :=
@@ -441,7 +441,7 @@ theorem tpl_add_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_w1_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.w1 y) (hd : (runJ tpl_add_w1_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_w1_w1 80 s).r 0) ((runJ tpl_add_w1_w1 80 s).r 17) = arithD AOp.add (decK K.w1 x fx) (decK K.w1 y fy) :=
@@ -484,7 +484,7 @@ theorem tpl_add_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_w1_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.w1 x) (pr : pre K.pair y) (hd : (runJ tpl_add_w1_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_w1_pair 80 s).r 0) ((runJ tpl_add_w1_pair 80 s).r 17) = arithD AOp.add (decK K.w1 x fx) (decK K.pair y fy) :=
@@ -529,7 +529,7 @@ theorem tpl_add_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_pair_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.val y) (hd : (runJ tpl_add_pair_val 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_pair_val 80 s).r 0) ((runJ tpl_add_pair_val 80 s).r 17) = arithD AOp.add (decK K.pair x fx) (decK K.val y fy) :=
@@ -579,7 +579,7 @@ theorem tpl_add_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_pair_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.may y) (hd : (runJ tpl_add_pair_may 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_pair_may 80 s).r 0) ((runJ tpl_add_pair_may 80 s).r 17) = arithD AOp.add (decK K.pair x fx) (decK K.may y fy) :=
@@ -622,7 +622,7 @@ theorem tpl_add_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_pair_w1_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.w1 y) (hd : (runJ tpl_add_pair_w1 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_pair_w1 80 s).r 0) ((runJ tpl_add_pair_w1 80 s).r 17) = arithD AOp.add (decK K.pair x fx) (decK K.w1 y fy) :=
@@ -670,7 +670,7 @@ theorem tpl_add_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_add_pair_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.pair x) (pr : pre K.pair y) (hd : (runJ tpl_add_pair_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_add_pair_pair 80 s).r 0) ((runJ tpl_add_pair_pair 80 s).r 17) = arithD AOp.add (decK K.pair x fx) (decK K.pair y fy) :=

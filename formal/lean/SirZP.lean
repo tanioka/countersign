@@ -201,12 +201,12 @@ theorem clampD_some (z : Int) (h : -(2 ^ 63 : Int) ≤ z ∧ z < 2 ^ 63) : clamp
 theorem clampD_none (z : Int) (h : z < -(2 ^ 63) ∨ z ≥ 2 ^ 63) : clampD z = none := by
   unfold clampD; rw [if_neg]; unfold MINI M; omega
 
-/-- 両方が値の時: `okA` と `valA` は、Int の演算と `clampD` に同じ(和・差) -/
-theorem core_as (o : AOp) (ho : o = .add ∨ o = .sub) (x y : W) :
+/-- 両方が値の時: `okA` と `valA` は、Int の演算と `clampD` に同じ(和・差・商・余り) -/
+theorem core_as (o : AOp) (ho : o ≠ .mul) (x y : W) :
     arithIntD o x.toInt y.toInt = if okA o x y then some (valA o x y).toInt else none := by
   have hx := toInt_bounds x
   have hy := toInt_bounds y
-  rcases ho with rfl | rfl
+  cases o
   · by_cases hv : x.saddOverflow y = true
     · simp only [arithIntD, okA, hv, Bool.not_true, Bool.false_eq_true, ite_false]
       apply clampD_none; simp [BitVec.saddOverflow] at hv; omega
@@ -219,9 +219,46 @@ theorem core_as (o : AOp) (ho : o = .add ∨ o = .sub) (x y : W) :
     · simp only [arithIntD, okA, hv, Bool.not_false, ite_true, valA]
       rw [BitVec.toInt_sub_of_not_ssubOverflow hv]
       apply clampD_some; simp [BitVec.ssubOverflow] at hv; omega
+  · exact absurd rfl ho
+  · -- 商: 0 で割れば `!_`。最小値 ÷ -1 は 2^63 で値域の外。ほかは BitVec の商の値
+    by_cases hy0 : y = 0
+    · have : y.toInt = 0 := by rw [hy0]; rfl
+      simp [arithIntD, okA, hy0, this]
+    · have hyt : y.toInt ≠ 0 := by intro e; apply hy0; apply BitVec.eq_of_toInt_eq; simp [e]
+      by_cases hm : x = NICHE ∧ y = -1
+      · obtain ⟨h1, h2⟩ := hm
+        have e1 : x.toInt = -(2 ^ 63) := by rw [h1, toInt_niche]
+        have e2 : y.toInt = -1 := by rw [h2]; decide
+        have hk : okA .div x y = false := by simp [okA, h1, h2]
+        simp only [arithIntD, hyt, ite_false, hk, Bool.false_eq_true]
+        rw [e1, e2, Int.tdiv_neg, Int.tdiv_one]; apply clampD_none; omega
+      · have hm' : x ≠ BitVec.intMin 64 ∨ y ≠ -1#64 := by
+          by_cases h1 : x = NICHE
+          · right; intro h2; exact hm ⟨h1, h2⟩
+          · left; exact h1
+        have hq := BitVec.toInt_sdiv_of_ne_or_ne x y hm'
+        have hok : okA .div x y = true := by
+          have hy0' : (y != 0) = true := by simpa using hy0
+          have hn : (x == NICHE && y == -1) = false := by
+            cases h1 : (x == NICHE) <;> cases h2 : (y == -1) <;> simp_all
+          simp only [okA, hy0', hn, Bool.not_false, Bool.and_self]
+        simp only [arithIntD, hyt, ite_false, hok, ite_true, valA]
+        rw [← hq]; exact clampD_some _ (toInt_bounds _)
+  · -- 余り: 0 で割れば `!_`。ほかは BitVec の余り(いつも値域の中)
+    by_cases hy0 : y = 0
+    · have : y.toInt = 0 := by rw [hy0]; rfl
+      simp [arithIntD, okA, hy0, this]
+    · have hyt : y.toInt ≠ 0 := by intro e; apply hy0; apply BitVec.eq_of_toInt_eq; simp [e]
+      have hok : okA .mod x y = true := by
+        have hy0' : (y != 0) = true := by simpa using hy0
+        simpa [okA] using hy0'
+      simp only [arithIntD, hyt, ite_false, hok, ite_true, valA]
+      have e : x.toInt - x.toInt.tdiv y.toInt * y.toInt = (x.srem y).toInt := by
+        rw [BitVec.toInt_srem, Int.tmod_def, Int.mul_comm]
+      rw [e]; exact clampD_some _ (toInt_bounds _)
 
-/-- 対で返す答えが `Spec` どおりなら、答えの対の読みは Int の仕様の答え(和・差) -/
-theorem spec_int (o : AOp) (ho : o = .add ∨ o = .sub) (kl kr : K) (x fx y fy : W) (t : St)
+/-- `Spec` どおりの答えは、Int の仕様の答え(和・差・商・余り)。答えを対で返す時は対の読みで、1 語で返す時は 1 語の読みで -/
+theorem spec_int (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St)
     (pl : pre kl x) (pr : pre kr y) (h : Spec o kl kr .pair x fx y fy t) (hd : t.pc = DONE) :
     decodeP (t.r 0) (t.r 17) = arithD o (decK kl x fx) (decK kr y fy) := by
   have hdt : t.pc ≠ TRAP := by rw [hd]; decide
@@ -241,6 +278,29 @@ theorem spec_int (o : AOp) (ho : o = .add ∨ o = .sub) (kl kr : K) (x fx y fy :
         obtain ⟨hr0, hf⟩ := (by simpa using h2 : t.r 0 = NICHE ∧ t.r 17 = 0); simp [decodeP, hr0, hf]
       · simp only [hk, ite_true, forall_const] at h1 ⊢
         obtain ⟨hr0, hf⟩ := h1; rw [hr0]; exact decodeP_val _ _ hf
+  · exact absurd ht hdt
+
+theorem spec_int_may (o : AOp) (ho : o ≠ .mul) (kl kr : K) (x fx y fy : W) (t : St)
+    (pl : pre kl x) (pr : pre kr y) (h : Spec o kl kr .may x fx y fy t) (hd : t.pc = DONE) :
+    decode (t.r 0) = arithD o (decK kl x fx) (decK kr y fy) := by
+  have hdt : t.pc ≠ TRAP := by rw [hd]; decide
+  rcases h with ⟨-, he⟩ | ⟨ht, -⟩
+  · rw [decK_eq kl x fx pl, decK_eq kr y fy pr]
+    simp only [encOk] at he
+    obtain ⟨h1, h2⟩ := he
+    cases hl : present kl x fx <;> cases hr : present kr y fy <;> simp only [hl, hr] at h1 h2 <;>
+      simp only [Bool.false_and, Bool.true_and, Bool.and_false, Bool.and_true, Bool.not_false, Bool.not_true,
+        Bool.false_or, Bool.or_false, Bool.true_or, ite_true, ite_false, Bool.false_eq_true, forall_const] at h1 h2
+    · simp [arithD, decode, h2]
+    · obtain ⟨hr0, hn⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; simp [decode, hn]
+    · obtain ⟨hr0, hn⟩ := h1; simp only [ite_false, ite_true, arithD]; rw [hr0]; simp [decode, hn]
+    · simp only [ite_true, arithD]; rw [core_as o ho x y]
+      cases hk : okA o x y
+      · simp only [hk, Bool.false_eq_true, ite_false] at h2 ⊢
+        have hr0 : t.r 0 = NICHE := by simpa using h2
+        simp [decode, hr0]
+      · simp only [hk, ite_true, forall_const] at h1 ⊢
+        obtain ⟨hr0, hn⟩ := h1; rw [hr0]; simp [decode, hn]
   · exact absurd ht hdt
 
 /-! ## 余り: `sdiv; msub` で求める余りは `srem`(`bv_decide` に掛け算と割り算の回路から見つけさせると時間切れになるので、先に示す) -/

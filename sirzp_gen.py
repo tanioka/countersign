@@ -115,11 +115,11 @@ THM = """theorem {n}_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x
   unfold NICHE at *; bv_decide
 """
 THM_INT = """
-/-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
+/-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem {n}_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.{kl} x) (pr : pre K.{kr} y) (hd : (runJ {n} 80 s).pc = DONE) :
-    decodeP ((runJ {n} 80 s).r 0) ((runJ {n} 80 s).r 17) = arithD AOp.{o} (decK K.{kl} x fx) (decK K.{kr} y fy) :=
-  spec_int AOp.{o} (by decide) K.{kl} K.{kr} x fx y fy _ pl pr ({n}_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+    {dec} = arithD AOp.{o} (decK K.{kl} x fx) (decK K.{kr} y fy) :=
+  {sp} AOp.{o} (by decide) K.{kl} K.{kr} x fx y fy _ pl pr ({n}_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 """
 
 
@@ -155,7 +155,9 @@ def generate(op=None):
         rk = rkind()
         blocks.append("def %s : Array J := #[\n%s]\n\nset_option maxHeartbeats 4000000 in\n" % (name, ",\n".join("  " + x for x in body))
                       + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk).replace("unfold NICHE at *; bv_decide", "generalize BitVec.srem x y = q at *\n  by_cases hxn : x = NICHE <;> by_cases hyn : y = NICHE <;> simp only [hxn, hyn] at * <;>\n    (unfold NICHE at *; bv_decide)" if o == "mod" else "unfold NICHE at *; bv_decide")
-                      + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" and o in ("add", "sub") else ""))
+                      + (THM_INT.format(n=name, o=o, kl=kl, kr=kr,
+                         dec="decodeP ((runJ %s 80 s).r 0) ((runJ %s 80 s).r 17)" % (name, name) if rk == "pair" else "decode ((runJ %s 80 s).r 0)" % name,
+                         sp="spec_int" if rk == "pair" else "spec_int_may") if rk in ("pair", "may") else ""))
     return "\n".join(blocks)
 
 
