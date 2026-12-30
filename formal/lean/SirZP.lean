@@ -45,6 +45,9 @@ inductive J
   | cbzT (a : Nat)                     -- cbz xa, .Ltrap_intmin(罠 7: 最小値をまだ運べない所)
   | mov0 (d : Nat)                     -- mov xd, #0(印 0 など。`I.movi` は `BitVec.ofInt` で、simp が計算で開くと重いので分ける)
   | mov1 (d : Nat)                     -- mov xd, #1
+  | cmn1 (a : Nat)                     -- cmn xa, #1(xa + 1 の旗。商・余りで割る数が -1 かを見る)
+  | csetEq (d : Nat)                   -- cset xd, eq
+  | strF14                             -- str x14, [x12, :lo12:_sign_iovf](溢れた印。商の溢れの道は x14 を使う)
 
 def DONE : Nat := 100000
 def TRAP : Nat := 100001
@@ -64,6 +67,9 @@ def stepJ (j : J) (s : St) : St :=
   | .cbzT a => if s.r a = 0 then { s with pc := TRAP } else s'
   | .mov0 d => s'.set d 0
   | .mov1 d => s'.set d 1
+  | .cmn1 a => { s' with z := decide (s.r a + 1 = 0), n := (s.r a + 1).msb, v := (s.r a).saddOverflow 1 }
+  | .csetEq d => s'.set d (if s.z then 1 else 0)
+  | .strF14 => { s' with iovf := s.r 14 != 0 }
 
 def runJ (p : Array J) : Nat → St → St
   | 0, s => s
@@ -237,6 +243,48 @@ theorem spec_int (o : AOp) (ho : o = .add ∨ o = .sub) (kl kr : K) (x fx y fy :
         obtain ⟨hr0, hf⟩ := h1; rw [hr0]; exact decodeP_val _ _ hf
   · exact absurd ht hdt
 
+/-! ## 余り: `sdiv; msub` で求める余りは `srem`(`bv_decide` に掛け算と割り算の回路から見つけさせると時間切れになるので、先に示す) -/
+
+/-- `msub` で求める余り(商と掛けて引く)は、BitVec の余り `srem` -/
+theorem sub_sdiv_mul (x y : W) : x - x.sdiv y * y = x.srem y := by
+  apply BitVec.eq_of_toInt_eq
+  rw [BitVec.toInt_srem, BitVec.toInt_sub, BitVec.toInt_mul, BitVec.toInt_sdiv]
+  rw [Int.bmod_mul_bmod, Int.sub_bmod_bmod]
+  have hx := toInt_bounds x
+  have hy := toInt_bounds y
+  have e : x.toInt - x.toInt.tdiv y.toInt * y.toInt = x.toInt.tmod y.toInt := by
+    rw [Int.tmod_def]; rw [Int.mul_comm]
+  rw [e]
+  have ha : (x.toInt.tmod y.toInt).natAbs = x.toInt.natAbs % y.toInt.natAbs := Int.natAbs_tmod _ _
+  have hb : x.toInt.natAbs % y.toInt.natAbs ≤ x.toInt.natAbs := Nat.mod_le _ _
+  have hc : x.toInt.natAbs ≤ 2 ^ 63 := by omega
+  by_cases hy0 : y.toInt.natAbs = 0
+  · have : y.toInt = 0 := by omega
+    rw [this, Int.tmod_zero]
+    apply Int.bmod_eq_of_le <;> simp <;> omega
+  · have hd : x.toInt.natAbs % y.toInt.natAbs < y.toInt.natAbs := Nat.mod_lt _ (by omega)
+    have hyb : y.toInt.natAbs ≤ 2 ^ 63 := by omega
+    apply Int.bmod_eq_of_le <;> simp <;> omega
+
+/-- 余りが印のビット列(最小値)になるのは、0 で割った(答えは割られる数のまま)時だけ -/
+theorem srem_eq_niche (x y : W) : (x.srem y = NICHE) = (y = 0 ∧ x = NICHE) := by
+  apply propext
+  by_cases hy0 : y = 0
+  · subst hy0; simp [BitVec.srem_zero]
+  · simp only [hy0, false_and, iff_false]
+    intro h
+    have h1 := congrArg BitVec.toInt h
+    rw [BitVec.toInt_srem, toInt_niche] at h1
+    have ha : (x.toInt.tmod y.toInt).natAbs = x.toInt.natAbs % y.toInt.natAbs := Int.natAbs_tmod _ _
+    have hyt : y.toInt ≠ 0 := by intro e; apply hy0; apply BitVec.eq_of_toInt_eq; simp [e]
+    have hd : x.toInt.natAbs % y.toInt.natAbs < y.toInt.natAbs := Nat.mod_lt _ (by omega)
+    have hy := toInt_bounds y
+    omega
+
+/-- 等しさを `if` の中へ配る(余りの補題が `if` の枝の中で効くように) -/
+theorem ite_eq_dist (c : Prop) [Decidable c] (a b d : W) : ((if c then a else b) = d) = ((c ∧ a = d) ∨ (¬ c ∧ b = d)) := by
+  by_cases h : c <;> simp [h]
+
 /-! ## 今の処理系の出力(`sirzp_gen.py` が作る。手で直さない) -/
 
 -- BEGIN GENERATED
@@ -266,7 +314,7 @@ theorem tpl_add_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.val x) (pr : pre K.val y) : Spec AOp.add K.val K.val K.pair x fx y fy (runJ tpl_add_val_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_val_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -307,7 +355,7 @@ theorem tpl_add_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.val x) (pr : pre K.may y) : Spec AOp.add K.val K.may K.pair x fx y fy (runJ tpl_add_val_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_val_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -341,7 +389,7 @@ theorem tpl_add_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.val x) (pr : pre K.w1 y) : Spec AOp.add K.val K.w1 K.pair x fx y fy (runJ tpl_add_val_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_val_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -382,7 +430,7 @@ theorem tpl_add_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.val x) (pr : pre K.pair y) : Spec AOp.add K.val K.pair K.pair x fx y fy (runJ tpl_add_val_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_val_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -423,7 +471,7 @@ theorem tpl_add_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.add K.may K.val K.pair x fx y fy (runJ tpl_add_may_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -469,7 +517,7 @@ theorem tpl_add_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.add K.may K.may K.pair x fx y fy (runJ tpl_add_may_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -509,7 +557,7 @@ theorem tpl_add_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.may x) (pr : pre K.w1 y) : Spec AOp.add K.may K.w1 K.pair x fx y fy (runJ tpl_add_may_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_may_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -554,7 +602,7 @@ theorem tpl_add_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.may x) (pr : pre K.pair y) : Spec AOp.add K.may K.pair K.pair x fx y fy (runJ tpl_add_may_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_may_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -592,7 +640,7 @@ theorem tpl_add_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.w1 x) (pr : pre K.val y) : Spec AOp.add K.w1 K.val K.pair x fx y fy (runJ tpl_add_w1_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_w1_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -636,7 +684,7 @@ theorem tpl_add_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.w1 x) (pr : pre K.may y) : Spec AOp.add K.w1 K.may K.pair x fx y fy (runJ tpl_add_w1_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_w1_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -672,7 +720,7 @@ theorem tpl_add_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = 
     (pl : pre K.w1 x) (pr : pre K.w1 y) : Spec AOp.add K.w1 K.w1 K.pair x fx y fy (runJ tpl_add_w1_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_w1_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -715,7 +763,7 @@ theorem tpl_add_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.w1 x) (pr : pre K.pair y) : Spec AOp.add K.w1 K.pair K.pair x fx y fy (runJ tpl_add_w1_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_w1_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -760,7 +808,7 @@ theorem tpl_add_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.pair x) (pr : pre K.val y) : Spec AOp.add K.pair K.val K.pair x fx y fy (runJ tpl_add_pair_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_pair_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -810,7 +858,7 @@ theorem tpl_add_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.pair x) (pr : pre K.may y) : Spec AOp.add K.pair K.may K.pair x fx y fy (runJ tpl_add_pair_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_pair_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -853,7 +901,7 @@ theorem tpl_add_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.pair x) (pr : pre K.w1 y) : Spec AOp.add K.pair K.w1 K.pair x fx y fy (runJ tpl_add_pair_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_pair_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -901,7 +949,7 @@ theorem tpl_add_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
     (pl : pre K.pair x) (pr : pre K.pair y) : Spec AOp.add K.pair K.pair K.pair x fx y fy (runJ tpl_add_pair_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_add_pair_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -935,7 +983,7 @@ theorem tpl_sub_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.val x) (pr : pre K.val y) : Spec AOp.sub K.val K.val K.pair x fx y fy (runJ tpl_sub_val_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_val_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -975,7 +1023,7 @@ theorem tpl_sub_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.val x) (pr : pre K.may y) : Spec AOp.sub K.val K.may K.pair x fx y fy (runJ tpl_sub_val_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_val_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1009,7 +1057,7 @@ theorem tpl_sub_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.val x) (pr : pre K.w1 y) : Spec AOp.sub K.val K.w1 K.pair x fx y fy (runJ tpl_sub_val_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_val_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1050,7 +1098,7 @@ theorem tpl_sub_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.val x) (pr : pre K.pair y) : Spec AOp.sub K.val K.pair K.pair x fx y fy (runJ tpl_sub_val_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_val_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1090,7 +1138,7 @@ theorem tpl_sub_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.sub K.may K.val K.pair x fx y fy (runJ tpl_sub_may_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1135,7 +1183,7 @@ theorem tpl_sub_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.sub K.may K.may K.pair x fx y fy (runJ tpl_sub_may_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1175,7 +1223,7 @@ theorem tpl_sub_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.may x) (pr : pre K.w1 y) : Spec AOp.sub K.may K.w1 K.pair x fx y fy (runJ tpl_sub_may_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_may_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1220,7 +1268,7 @@ theorem tpl_sub_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.may x) (pr : pre K.pair y) : Spec AOp.sub K.may K.pair K.pair x fx y fy (runJ tpl_sub_may_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_may_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1253,7 +1301,7 @@ theorem tpl_sub_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.w1 x) (pr : pre K.val y) : Spec AOp.sub K.w1 K.val K.pair x fx y fy (runJ tpl_sub_w1_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_w1_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1292,7 +1340,7 @@ theorem tpl_sub_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 =
     (pl : pre K.w1 x) (pr : pre K.may y) : Spec AOp.sub K.w1 K.may K.pair x fx y fy (runJ tpl_sub_w1_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_w1_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1325,7 +1373,7 @@ theorem tpl_sub_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = 
     (pl : pre K.w1 x) (pr : pre K.w1 y) : Spec AOp.sub K.w1 K.w1 K.pair x fx y fy (runJ tpl_sub_w1_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_w1_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1365,7 +1413,7 @@ theorem tpl_sub_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.w1 x) (pr : pre K.pair y) : Spec AOp.sub K.w1 K.pair K.pair x fx y fy (runJ tpl_sub_w1_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_w1_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1405,7 +1453,7 @@ theorem tpl_sub_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.pair x) (pr : pre K.val y) : Spec AOp.sub K.pair K.val K.pair x fx y fy (runJ tpl_sub_pair_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_pair_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1450,7 +1498,7 @@ theorem tpl_sub_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9
     (pl : pre K.pair x) (pr : pre K.may y) : Spec AOp.sub K.pair K.may K.pair x fx y fy (runJ tpl_sub_pair_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_pair_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1490,7 +1538,7 @@ theorem tpl_sub_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
     (pl : pre K.pair x) (pr : pre K.w1 y) : Spec AOp.sub K.pair K.w1 K.pair x fx y fy (runJ tpl_sub_pair_w1 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_pair_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1535,7 +1583,7 @@ theorem tpl_sub_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
     (pl : pre K.pair x) (pr : pre K.pair y) : Spec AOp.sub K.pair K.pair K.pair x fx y fy (runJ tpl_sub_pair_pair 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_sub_pair_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 
 /-- 合流点に着けば、答えの対の読みは Int の仕様の答え -/
@@ -1543,6 +1591,848 @@ theorem tpl_sub_pair_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r
     (pl : pre K.pair x) (pr : pre K.pair y) (hd : (runJ tpl_sub_pair_pair 80 s).pc = DONE) :
     decodeP ((runJ tpl_sub_pair_pair 80 s).r 0) ((runJ tpl_sub_pair_pair 80 s).r 17) = arithD AOp.sub (decK K.pair x fx) (decK K.pair y fy) :=
   spec_int AOp.sub (by decide) K.pair K.pair x fx y fy _ pl pr (tpl_sub_pair_pair_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+
+def tpl_div_val_val : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.val y) : Spec AOp.div K.val K.val K.may x fx y fy (runJ tpl_div_val_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_val_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_val_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.mov 0 9),
+  J.i (I.b 6),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.may y) : Spec AOp.div K.val K.may K.may x fx y fy (runJ tpl_div_val_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_val_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_val_w1 : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.w1 y) : Spec AOp.div K.val K.w1 K.may x fx y fy (runJ tpl_div_val_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_val_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_val_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.cbnz 17 3,
+  J.i (I.mov 0 9),
+  J.i (I.b 6),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.pair y) : Spec AOp.div K.val K.pair K.may x fx y fy (runJ tpl_div_val_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_val_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_may_val : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 7),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.div K.may K.val K.pair x fx y fy (runJ tpl_div_may_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_may_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 12),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.mov0 17,
+  J.i (I.b 7),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.div K.may K.may K.pair x fx y fy (runJ tpl_div_may_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_may_w1 : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 10),
+  J.mov1 17,
+  J.i (I.b 7),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.w1 y) : Spec AOp.div K.may K.w1 K.pair x fx y fy (runJ tpl_div_may_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_may_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_may_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.mov 0 10),
+  J.i (I.b 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.mov0 17,
+  J.i (I.b 7),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 2),
+  J.i (I.sdiv 0 9 10),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.pair y) : Spec AOp.div K.may K.pair K.pair x fx y fy (runJ tpl_div_may_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_may_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_w1_val : Array J := #[
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.val y) : Spec AOp.div K.w1 K.val K.pair x fx y fy (runJ tpl_div_w1_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_w1_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_w1_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.mov1 17,
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.may y) : Spec AOp.div K.w1 K.may K.pair x fx y fy (runJ tpl_div_w1_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_w1_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_w1_w1 : Array J := #[
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.w1 y) : Spec AOp.div K.w1 K.w1 K.pair x fx y fy (runJ tpl_div_w1_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_w1_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_w1_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.mov1 17,
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.pair y) : Spec AOp.div K.w1 K.pair K.pair x fx y fy (runJ tpl_div_w1_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_w1_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_pair_val : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 16 4,
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.val y) : Spec AOp.div K.pair K.val K.pair x fx y fy (runJ tpl_div_pair_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_pair_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_pair_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 16 4,
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 25),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.i (I.mov 17 16),
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.may y) : Spec AOp.div K.pair K.may K.pair x fx y fy (runJ tpl_div_pair_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_pair_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_pair_w1 : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 16 4,
+  J.i (I.mov 0 10),
+  J.mov1 17,
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.w1 y) : Spec AOp.div K.pair K.w1 K.pair x fx y fy (runJ tpl_div_pair_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_pair_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_div_pair_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.cbnz 16 3,
+  J.i (I.mov 0 10),
+  J.i (I.b 26),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.i (I.mov 17 16),
+  J.i (I.b 20),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 15),
+  J.cmn1 10,
+  J.i (I.bc Cond.ne 9),
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 6),
+  J.i I.adrpI,
+  J.mov1 14,
+  J.strF14,
+  J.i (I.mov 0 13),
+  J.i (I.b 5),
+  J.i (I.sdiv 0 9 10),
+  J.i (I.movz 13),
+  J.i (I.cmpR 0 13),
+  J.csetEq 17,
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_div_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.pair y) : Spec AOp.div K.pair K.pair K.pair x fx y fy (runJ tpl_div_pair_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_div_pair_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_val_val : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_val_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.val y) : Spec AOp.mod K.val K.val K.may x fx y fy (runJ tpl_mod_val_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_val_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_val_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.mov 0 9),
+  J.i (I.b 7),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_val_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.may y) : Spec AOp.mod K.val K.may K.may x fx y fy (runJ tpl_mod_val_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_val_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_val_w1 : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_val_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.w1 y) : Spec AOp.mod K.val K.w1 K.may x fx y fy (runJ tpl_mod_val_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_val_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_val_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.cbnz 17 3,
+  J.i (I.mov 0 9),
+  J.i (I.b 7),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_val_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.val x) (pr : pre K.pair y) : Spec AOp.mod K.val K.pair K.may x fx y fy (runJ tpl_mod_val_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_val_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_may_val : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.mov 0 10),
+  J.i (I.b 7),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.mod K.may K.val K.may x fx y fy (runJ tpl_mod_may_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_may_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.mov0 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.mod K.may K.may K.pair x fx y fy (runJ tpl_mod_may_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_may_w1 : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 10),
+  J.mov1 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_may_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.w1 y) : Spec AOp.mod K.may K.w1 K.pair x fx y fy (runJ tpl_mod_may_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_may_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_may_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.mov 0 10),
+  J.i (I.b 14),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.mov0 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_may_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.may x) (pr : pre K.pair y) : Spec AOp.mod K.may K.pair K.pair x fx y fy (runJ tpl_mod_may_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_may_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_w1_val : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_w1_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.val y) : Spec AOp.mod K.w1 K.val K.may x fx y fy (runJ tpl_mod_w1_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_w1_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_w1_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.mov1 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_w1_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.may y) : Spec AOp.mod K.w1 K.may K.pair x fx y fy (runJ tpl_mod_w1_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_w1_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_w1_w1 : Array J := #[
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_w1_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.w1 y) : Spec AOp.mod K.w1 K.w1 K.may x fx y fy (runJ tpl_mod_w1_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_w1_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_w1_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.mov1 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_w1_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.w1 x) (pr : pre K.pair y) : Spec AOp.mod K.w1 K.pair K.pair x fx y fy (runJ tpl_mod_w1_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_w1_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_pair_val : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.cbnz 16 3,
+  J.i (I.mov 0 10),
+  J.i (I.b 7),
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_pair_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.val y) : Spec AOp.mod K.pair K.val K.may x fx y fy (runJ tpl_mod_pair_val 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_pair_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_pair_may : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 16 4,
+  J.i (I.mov 0 10),
+  J.mov0 17,
+  J.i (I.b 13),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 4),
+  J.i (I.mov 0 9),
+  J.i (I.mov 17 16),
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_pair_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.may y) : Spec AOp.mod K.pair K.may K.pair x fx y fy (runJ tpl_mod_pair_may 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_pair_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_pair_w1 : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 16 4,
+  J.i (I.mov 0 10),
+  J.mov1 17,
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_pair_w1_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.w1 y) : Spec AOp.mod K.pair K.w1 K.pair x fx y fy (runJ tpl_mod_pair_w1 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_pair_w1, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
+
+def tpl_mod_pair_pair : Array J := #[
+  J.i (I.movz 13),
+  J.i (I.cmpR 9 13),
+  J.i (I.bc Cond.ne 4),
+  J.cbnz 16 3,
+  J.i (I.mov 0 10),
+  J.i (I.b 14),
+  J.i (I.cmpR 10 13),
+  J.i (I.bc Cond.ne 5),
+  J.cbnz 17 4,
+  J.i (I.mov 0 9),
+  J.i (I.mov 17 16),
+  J.i (I.b 8),
+  J.mov0 17,
+  J.i (I.cmpI 10 0),
+  J.i (I.bc Cond.ne 3),
+  J.i (I.movz 0),
+  J.i (I.b 3),
+  J.i (I.sdiv 11 9 10),
+  J.i (I.msub 0 11 10 9),
+  J.done]
+
+set_option maxHeartbeats 4000000 in
+theorem tpl_mod_pair_pair_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
+    (pl : pre K.pair x) (pr : pre K.pair y) : Spec AOp.mod K.pair K.pair K.pair x fx y fy (runJ tpl_mod_pair_pair 80 s) := by
+  rw [st_pc0 s hs]
+  simp [tpl_mod_pair_pair, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
+  unfold NICHE at *; bv_decide
 -- END GENERATED
 
 end SirZP

@@ -20,7 +20,7 @@ M = ("m : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk\n\n"
      "n : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk > 5 : k\n\n")
 # 項の種類 → 左・右の項の書き方(SirZP.K)
 KINDS = {"val": ("(x / 7)", "(y / 7)"), "may": ("(x / y)", "(y / x)"), "w1": ("(m x)", "(m y)"), "pair": ("(n x)", "(n y)")}
-OPS = [("add", "+"), ("sub", "-")]
+OPS = [("add", "+"), ("sub", "-"), ("div", "/"), ("mod", "%")]
 TEMPLATES = [("tpl_%s_%s_%s" % (o, kl, kr), o, kl, kr, "%s %s %s" % (KINDS[kl][0], sym, KINDS[kr][1])) for o, sym in OPS for kl in KINDS for kr in KINDS]
 CAP = []
 UNKNOWN = set()
@@ -83,6 +83,10 @@ def to_lean(hot, cold, join):
         elif g(r"mov x(\d+), x(\d+)"): s = "J.i (I.mov %s %s)" % m.groups()
         elif g(r"cmp x(\d+), x(\d+)"): s = "J.i (I.cmpR %s %s)" % m.groups()
         elif g(r"cmp x(\d+), #(\d+)"): s = "J.i (I.cmpI %s %s)" % m.groups()
+        elif g(r"cmn x(\d+), #1"): s = "J.cmn1 %s" % m.group(1)
+        elif g(r"cset x(\d+), eq"): s = "J.csetEq %s" % m.group(1)
+        elif g(r"sdiv x(\d+), x(\d+), x(\d+)"): s = "J.i (I.sdiv %s %s %s)" % m.groups()
+        elif g(r"msub x(\d+), x(\d+), x(\d+), x(\d+)"): s = "J.i (I.msub %s %s %s %s)" % m.groups()
         elif g(r"mov x(\d+), #0"): s = "J.mov0 %s" % m.group(1)
         elif g(r"mov x(\d+), #1"): s = "J.mov1 %s" % m.group(1)
         elif g(r"movz x(\d+), #0x8000, lsl #48"): s = "J.i (I.movz %s)" % m.group(1)
@@ -95,6 +99,7 @@ def to_lean(hot, cold, join):
             t = rel(m.group(1)); s = ("J." + t) if isinstance(t, str) else "J.i (I.b %d)" % t
         elif l == "adrp x12, _sign_iovf": s = "J.i I.adrpI"
         elif l == "str x13, [x12, :lo12:_sign_iovf]": s = "J.i I.strF"
+        elif l == "str x14, [x12, :lo12:_sign_iovf]": s = "J.strF14"
         else: UNKNOWN.add(l); s = "?? " + l
 
         out.append(s); k += 1
@@ -105,7 +110,7 @@ THM = """theorem {n}_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x
     (pl : pre K.{kl} x) (pr : pre K.{kr} y) : Spec AOp.{o} K.{kl} K.{kr} K.{rk} x fx y fy (runJ {n} 80 s) := by
   rw [st_pc0 s hs]
   simp [{n}, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
-    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk] at pl pr ⊢
+    pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
   unfold NICHE at *; bv_decide
 """
 THM_INT = """
@@ -131,7 +136,7 @@ def generate():
         body = to_lean(hot, cold, join)
         rk = rkind()
         blocks.append("def %s : Array J := #[\n%s]\n\nset_option maxHeartbeats 4000000 in\n" % (name, ",\n".join("  " + x for x in body))
-                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk) + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" else ""))
+                      + THM.format(n=name, o=o, kl=kl, kr=kr, rk=rk) + (THM_INT.format(n=name, o=o, kl=kl, kr=kr) if rk == "pair" and o in ("add", "sub") else ""))
     return "\n".join(blocks)
 
 
