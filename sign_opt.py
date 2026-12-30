@@ -300,18 +300,24 @@ class Analysis:
                         st[k] = frozenset([("s", n)])
                         if record: union(("l", n), ("s", n))
             return st
+        gen = [{} for _ in blocks]             # ブロックの中で最後に書く定義(不動点を解く間は、命令を 1 つずつ見ずにこれだけを重ねる)
+        for b, ns in enumerate(blocks):
+            for n in ns:
+                sl = eff[n].slot
+                if sl and sl[0] != "ld": gen[b][sl[1]] = frozenset([("s", n)])
         work = list(range(len(blocks))); inq = set(work)
         while work:
             b = work.pop(0); inq.discard(b)
-            st = {}
-            for k in slots:
-                u = set()
-                if b in entries: u.add(("e", k))
-                for p in pb[b]:
-                    if out[p] is not None: u |= out[p][k]
-                st[k] = frozenset(u)
-            inn[b] = dict(st)
-            o = transfer(b, st, False)
+            ps = [out[p] for p in pb[b] if out[p] is not None]
+            if b not in entries and len(ps) == 1: st = dict(ps[0])
+            else:
+                st = {}
+                for k in slots:
+                    u = {("e", k)} if b in entries else set()
+                    for o_ in ps: u |= o_[k]
+                    st[k] = frozenset(u)
+            inn[b] = st
+            o = {**st, **gen[b]}
             if out[b] != o:
                 out[b] = o
                 for t in sb[b]:

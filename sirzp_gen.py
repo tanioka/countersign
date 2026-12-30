@@ -20,7 +20,7 @@ FLAGS = ["--no-peephole", "--no-opt", "--no-range"]
 M = ("m : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk\n\n"
      "n : k ?\n\tk < 1 : (0 - 9223372036854775807) - 1\n\tk > 5 : k\n\n")
 # 項の種類 → 左・右の項の書き方(SirZP.K)
-KINDS = {"val": ("(x / 7)", "(y / 7)"), "may": ("(x / y)", "(y / x)"), "w1": ("(m x)", "(m y)"), "pair": ("(n x)", "(n y)")}
+KINDS = {"val": ("(x / 7)", "(y / 7)"), "may": ("((x / 7) / y)", "((y / 7) / x)"), "w1": ("(m x)", "(m y)"), "pair": ("(n x)", "(n y)")}
 OPS = [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%")]
 TEMPLATES = [("tpl_%s_%s_%s" % (o, kl, kr), o, kl, kr, "%s %s %s" % (KINDS[kl][0], sym, KINDS[kr][1])) for o, sym in OPS for kl in KINDS for kr in KINDS]
 CAP = []

@@ -126,6 +126,7 @@ def ok(name, cond, info=""):
 D = tempfile.mkdtemp()
 env = dict(os.environ, SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 qemu = shutil.which("qemu-aarch64") and shutil.which("ld.lld")
+if not qemu: print("--  qemu-aarch64 か ld.lld が無いので、機械語の答えは照らさない(CI では照らす)")
 for k, (src, want, stops, *fl_) in enumerate(CASES):
     fl_ = fl_[0] if fl_ else ["--no-intmin"]      # 旗の無い件は前の既定(--no-intmin)の振る舞いを見る。--intmin の件は今の既定と同じ
     f = os.path.join(D, f"m{k}.sn"); open(f, "w").write(src + "\n")

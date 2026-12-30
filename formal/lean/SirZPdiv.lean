@@ -108,11 +108,9 @@ theorem tpl_div_val_pair_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 
 def tpl_div_may_val : Array J := #[
   J.i (I.movz 13),
   J.i (I.cmpR 9 13),
-  J.i (I.bc Cond.ne 4),
+  J.i (I.bc Cond.ne 3),
   J.i (I.mov 0 10),
-  J.mov0 17,
-  J.i (I.b 7),
-  J.mov0 17,
+  J.i (I.b 6),
   J.i (I.cmpI 10 0),
   J.i (I.bc Cond.ne 3),
   J.i (I.movz 0),
@@ -122,7 +120,7 @@ def tpl_div_may_val : Array J := #[
 
 set_option maxHeartbeats 4000000 in
 theorem tpl_div_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
-    (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.div K.may K.val K.pair x fx y fy (runJ tpl_div_may_val 80 s) := by
+    (pl : pre K.may x) (pr : pre K.val y) : Spec AOp.div K.may K.val K.may x fx y fy (runJ tpl_div_may_val 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_div_may_val, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
@@ -131,22 +129,19 @@ theorem tpl_div_may_val_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 /-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_div_may_val_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.val y) (hd : (runJ tpl_div_may_val 80 s).pc = DONE) :
-    decodeP ((runJ tpl_div_may_val 80 s).r 0) ((runJ tpl_div_may_val 80 s).r 17) = arithD AOp.div (decK K.may x fx) (decK K.val y fy) :=
-  spec_int AOp.div K.may K.val x fx y fy _ pl pr (tpl_div_may_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+    decode ((runJ tpl_div_may_val 80 s).r 0) = arithD AOp.div (decK K.may x fx) (decK K.val y fy) :=
+  spec_int_may AOp.div K.may K.val x fx y fy _ pl pr (tpl_div_may_val_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_div_may_may : Array J := #[
   J.i (I.movz 13),
   J.i (I.cmpR 9 13),
-  J.i (I.bc Cond.ne 4),
+  J.i (I.bc Cond.ne 3),
   J.i (I.mov 0 10),
-  J.mov0 17,
-  J.i (I.b 12),
+  J.i (I.b 10),
   J.i (I.cmpR 10 13),
-  J.i (I.bc Cond.ne 4),
+  J.i (I.bc Cond.ne 3),
   J.i (I.mov 0 9),
-  J.mov0 17,
-  J.i (I.b 7),
-  J.mov0 17,
+  J.i (I.b 6),
   J.i (I.cmpI 10 0),
   J.i (I.bc Cond.ne 3),
   J.i (I.movz 0),
@@ -156,7 +151,7 @@ def tpl_div_may_may : Array J := #[
 
 set_option maxHeartbeats 4000000 in
 theorem tpl_div_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
-    (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.div K.may K.may K.pair x fx y fy (runJ tpl_div_may_may 80 s) := by
+    (pl : pre K.may x) (pr : pre K.may y) : Spec AOp.div K.may K.may K.may x fx y fy (runJ tpl_div_may_may 80 s) := by
   rw [st_pc0 s hs]
   simp [tpl_div_may_may, stepJ, step, St.set, St.flagsSub, Cond.holds, h9, h10, h16, h17, cmpV_zero, DONE, TRAP, runJ_eq, runJ_zero, runJ_ite,
     pc_ite, r_ite, Spec, present, pre, okA, valA, encOk, sdivW, immW_zero, sub_sdiv_mul, srem_eq_niche, ite_eq_dist] at pl pr ⊢
@@ -165,8 +160,8 @@ theorem tpl_div_may_may_ok (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 
 /-- 合流点に着けば、答えの読みは Int の仕様の答え -/
 theorem tpl_div_may_may_int (s : St) (hs : s.pc = 0) (x fx y fy : W) (h9 : s.r 9 = x) (h16 : s.r 16 = fx) (h10 : s.r 10 = y) (h17 : s.r 17 = fy)
     (pl : pre K.may x) (pr : pre K.may y) (hd : (runJ tpl_div_may_may 80 s).pc = DONE) :
-    decodeP ((runJ tpl_div_may_may 80 s).r 0) ((runJ tpl_div_may_may 80 s).r 17) = arithD AOp.div (decK K.may x fx) (decK K.may y fy) :=
-  spec_int AOp.div K.may K.may x fx y fy _ pl pr (tpl_div_may_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
+    decode ((runJ tpl_div_may_may 80 s).r 0) = arithD AOp.div (decK K.may x fx) (decK K.may y fy) :=
+  spec_int_may AOp.div K.may K.may x fx y fy _ pl pr (tpl_div_may_may_ok s hs x fx y fy h9 h16 h10 h17 pl pr) hd
 
 def tpl_div_may_w1 : Array J := #[
   J.i (I.movz 13),
