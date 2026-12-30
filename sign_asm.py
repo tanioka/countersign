@@ -5481,6 +5481,7 @@ class FnGen:
                 ski, dni = self.prog.label(), self.prog.label()
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(0 個)は進めない")
                 self.emit("cmp x0, x9"); self.emit("b.eq %s" % ski, "置き場に直に書いてきた")
+                self.emit("ldr x10, [x29, #%d]" % self.off(cap)); self.emit("cmp x1, x10"); self.emit_fit_fail(fail)
                 self.emit("mov x11, x0"); self.emit("mov x12, x1", "字面の像など、置き場の外の器を返した(底の行が字面だけの関数): 書き先へ写す")
                 self.copy_words(self.scur); self.emit("b %s" % dni)
                 self.lines.append("%s:" % ski)
@@ -7855,6 +7856,7 @@ class Program:
         self.live = set()      # 最上位の式から辿れる関数
         self.long_ret = set()  # 文字列を組み立てる枝と、長さの見積もれない文字列をそのまま返す枝がある関数(答えを続けて連結できない)
         self.bound = {}        # 関数 → 返す器の要素数の上界(0 でなければ x8/x15 で呼ぶ側の置き場をもらう。stack_abi.md §4.7)
+        self.plain = {}        # 関数 → もらった置き場に組まずに返す器(字面・名前の器・もらった器・ほかの関数の答え)の長さの上界。None は見積もれない(plain_of)
         self.retk = {}         # 関数 → 返値の種類("I" "L" "S" "C" "N")
         self.nests = {}        # 名前 → (記述子の表のラベル, 内側のリストの数, 要素の総数)(入れ子のリストの字面の定義)
         self.nest_emit_seen = set()
@@ -8799,6 +8801,32 @@ class Program:
             return False
         try: return not any(self.maybe(v) for v in self.ret_nodes(body) if not calls_f(v))
         except AsmError: return False
+    def count_more(self, f, body):
+        """数え下げる再帰の段の数が、始めの値 max(n, 0) をいくつ超えうるか (定数, {係数の鍵: 1})。底の条件が `n < 1`・`n = 0` なら 0、`n < 0` なら 1、`n < -3` なら 4、
+        `n < k`(k は自分への呼びでそのままか増やして渡す Int の仮引数)なら 1 + max(-k, 0)。条件から読めなければ 1。"""
+        ps, pk = self.fns[f], self.pkind[f]; c, t, hit = 0, {}, False
+        def lin(x):                                             # `n`・`n + 3`・`n - 3` → (n の番号, 足す定数)
+            x = self.strip(x)
+            if x[0] == "id": return (ps.index(x[1]), 0) if x[1] in ps and pk[ps.index(x[1])] == "I" else None
+            if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-"):
+                u, d = lin(x[2]), self.const_int(x[3])
+                if u is not None and d is not None: return (u[0], u[1] + (d if x[1] == "+" else -d))
+            return None
+        def walk(x):
+            nonlocal c, hit
+            if not isinstance(x, (tuple, list)): return
+            if isinstance(x, tuple) and x[:1] == ("cmp",) and len(x) > 2 and isinstance(x[1], list):
+                for a, op, b in zip(x[1], x[2], x[1][1:]):
+                    for u, w, strict in ((lin(a), b, op in ("<", ">=")), (lin(b), a, op in (">", "<="))):
+                        if u is None: continue
+                        d = self.const_int(w); k = lin(w) if d is None else None
+                        if d is None and (k is None or k[0] == u[0] or any((lin(y[k[0]]) or (None, 0))[0] != k[0] or lin(y[k[0]])[1] < 0 for y in self.self_calls(f))): continue
+                        hit = True; c = max(c, (1 if strict else 0) - ((d if d is not None else k[1]) - u[1]))
+                        if k is not None: t[("neg", k[0])] = 1
+            for y in x: walk(y)
+        walk(body)
+        return (c, t) if hit else (1, {})
+
     def count_index(self, x, f):
         """x が f 自身の呼びで、Int の仮引数 n を `n - c`(c ≥ 1 の定数)にして渡し、器の仮引数は同じか短くして渡す形なら n の番号(数え下げ)。"""
         x = self.strip(x)
@@ -8869,7 +8897,7 @@ class Program:
         if self.pkind[f][j] not in ("L", "G") or x[0] != "seq" or len(x[1]) < 2: return None
         g = self.builder_call(x)
         if g is None or g == f or self.retk.get(g) != self.pkind[f][j]: return None
-        c, co = self.bound[g]
+        c, co = self.ans_bound(g) or (0, {})
         me = ("id", self.fns[f][j]); pos = []
         for k, ax in enumerate(x[1][1:]):
             u = self.strip(ax)
@@ -9817,8 +9845,8 @@ class Program:
             return (c, t)
         if a[0] == "seq" and self.pkind[f][j] in ("L", "S"):
             g = self.builder_call(a)                              # 定数の大きさの器を組み立てて返す、ほかの関数の呼び(構造体を作る `mk a b` など)
-            if g is not None and g != f and self.bound.get(g) is not None and not self.bound[g][1] and self.retk.get(g) == self.pkind[f][j]:
-                return (self.bound[g][0], {})
+            bg = self.ans_bound(g) if g is not None and g != f and self.retk.get(g) == self.pkind[f][j] else None
+            if bg is not None and not bg[1]: return (bg[0], {})
         hd = self.nest_head(a, f) if a[0] == "bin" else None      # 入れ子の 1 つの内側 `m ' i` をそのまま(見せるだけ。置き場は要らない)
         if hd is not None and self.pkind[f][j] in ("L", "S") and hd[0] != j and self.nongrow(f, hd[0]): return (0, {("m", hd[0]): 1})
         return None
@@ -9827,7 +9855,8 @@ class Program:
         a = self.strip(a)
         if a[0] == "seq" and a[1][0][0] == "id" and a[1][0][1] in self.mk_const: return True
         g = self.builder_call(a)                          # 定数の大きさの器を組み立てて返す、ほかの関数の呼び(ループにせず、呼びごとに置き場を取る)
-        return g is not None and self.bound.get(g) is not None and not self.bound[g][1]
+        bg = self.ans_bound(g) if g is not None else None
+        return bg is not None and not bg[1]
 
     def nongrow(self, f, k):
         """f の第 k 仮引数(器)が、自分への呼びのどれでも『同じか短い』か(回っても初めより長くならない)。"""
@@ -10051,7 +10080,8 @@ class Program:
             return (c, {}) if not t else None
         g = self.builder_call(x)
         if g is not None:                                # 器を組み立てて返す関数の結果: その上界(引数の長さで置き換える)
-            bg, args = self.bound[g], self.strip(x)[1][1:]
+            bg, args = self.ans_bound(g), self.strip(x)[1][1:]
+            if bg is None: return None
             M, t = bg[0], {}
             for j, c in bg[1].items():
                 sz = self.key_size(j, args[self.argof(j)], f, g=g)
@@ -10091,6 +10121,7 @@ class Program:
             self.sz_seen.add(g)
             try: rs = self.max_sizes([self.size_of(v, g) for v in self.ret_nodes(self.bodies[g])])
             finally: self.sz_seen.discard(g)
+            if rs is None: rs = self.plain.get(g)       # 自分を末尾で呼ぶ関数など: 枝ごとの表(plain_of)から
             if rs is None: return None
             M, t = rs[0], {}
             for j, c in rs[1].items():
@@ -10102,6 +10133,58 @@ class Program:
         return None
 
     sz_seen = set()
+
+    def ans_bound(self, g):
+        """器を組み立てて返す関数 g の答えの長さの上界: 組む枝の上界 bound[g] と、組まずに返す枝の長さ plain[g] の大きい方(文字列は bound[g] に入っている)。見積もれなければ None。"""
+        b = self.bound.get(g)
+        return b if b is None or self.retk.get(g) not in ("L", "G") else self.max_sizes([b, self.plain.get(g, (0, {}))])
+
+    def at_call(self, sz, g, args, f):
+        """関数 g の仮引数の長さで書いた上界 sz を、呼び `g args` のある関数 f の仮引数の長さに書き直す。見積もれなければ None。"""
+        if sz is None: return None
+        M, t = sz[0], {}
+        for j, c in sz[1].items():
+            z = self.key_size(j, args[self.argof(j)], f, g=g) if self.argof(j) < len(args) else None
+            if z is None: return None
+            M += c * z[0]
+            for jj, cc in z[1].items(): t[jj] = t.get(jj, 0) + c * cc
+        return (M, t)
+
+    def plain_of(self, f, body, skip=()):
+        """関数 f の答えのうち、もらった置き場に組まずに返す物(字面・名前の器・もらった器・ほかの関数の答え)の長さの上界 (定数, {係数の鍵: 係数})。見積もれない物があれば None。
+        bound[f] は f が組む枝の分だけで、呼ぶ側が答えを写す時(展開・続けて並べる再帰)は、この長さも要る。skip の関数の呼びは見ない(輪の相手。輪の式で数える)。"""
+        env = dict(zip(self.fns[f], self.pkind[f])); M, t, me = 0, {}, False
+        held = f in self.copyret or self.has_grow(f, body)     # 器をそのまま返す枝も置き場へ写す関数: その長さは bound に入っている
+        au_, self.allow_unit = self.allow_unit, True
+        try:
+            for v in self.ret_nodes(body):
+                v = self.strip(v)
+                if v == ("id", "__") or self.builds(v) is not None or self.rt_alloc_ret(v, f): continue
+                h = v[1][0][1] if self.fn_call(v) else None
+                if h == f: me = True; continue                # 自分への末尾の呼び: 答えは、いちばん深い段の枝の物
+                if h in skip: continue
+                if h in self.plain:                           # ほかの関数の答え: 今の表から(本体はたどらない。密に呼び合う関数で、道の数だけ数え直さない)
+                    sz = self.at_call(self.max_sizes([self.bound.get(h) or (0, {}), self.plain[h]]), h, v[1][1:], f)
+                else:
+                    try: kd = self.kind(v, env)
+                    except AsmError: kd = None
+                    if held and h is None and kd in ("L", "G"): continue
+                    sz = (1, {}) if kd in ("I", "F", "C") else self.size_of(v, f)
+                if sz is None: return None
+                M = max(M, sz[0]); t = {k_: max(t.get(k_, 0), sz[1].get(k_, 0)) for k_ in set(t) | set(sz[1])}
+        finally: self.allow_unit = au_
+        if me:
+            ka, ta = self.fresh_extra(f, body, t); M += ka
+            for k_, c_ in ta.items(): t[k_] = t.get(k_, 0) + c_
+        return (M, t)
+
+    def set_plain(self, f, new):
+        """plain[f] を new にする。変わったら真。解いている途中(lenient)の「見積もれない」は、呼び先がまだ決まっていないだけかもしれないので、今の値のままにする。
+        落ち着かない(回るたびに長くなる)物は、見積もれないとする。"""
+        old = self.plain.get(f, (0, {}))
+        if new == old or old is None or new is None and self.lenient: return False
+        n_ = self.__dict__.setdefault("_plain_n", {}); n_[f] = n_.get(f, 0) + 1
+        self.plain[f] = new if n_[f] <= 60 else None; return True
 
     @staticmethod
     def max_sizes(szs):
@@ -10283,6 +10366,7 @@ class Program:
         自分への呼びは、器の引数を素通しするとき(T = T)だけ何も足さない。"""
         self.lenient = True
         rings = self.find_rings()
+        self.plain = {f: (0, {}) for f, b in self.live_bodies() if self.retk.get(f) in ("L", "G")}; self._plain_n = {}
         frozen_ = set(); hist_ = {}
         for rounds in range(400):
             changed = False
@@ -10308,7 +10392,7 @@ class Program:
                     continue
                 if self.retk.get(f) not in ("L", "G"): continue      # Float のリスト(G)も置き場は Int のリストと同じ語の並び
                 kmax, tmax = 0, {}
-                gr, rec_seen = None, False
+                gr, rec_seen, krec, spr = None, False, 0, False   # krec: 数え下げる再帰が 1 段で足す個数の最大。spr: 輪の相手の答えを続けて並べる枝がある
                 growing = self.has_grow(f, body)
                 hm = 0                                          # 輪を 1 辺回る枝が撒く『入れ子の先頭の内側』の数の最大
                 hops = []                                       # 輪を 1 辺回る枝: (相手, その枝が足す個数, 辺で減る器の長さの和)(輪の関数だけ)
@@ -10374,7 +10458,7 @@ class Program:
                                         nh_by[(hj, hi)] = nh_by.get((hj, hi), 0) + 1; break
                             nh = max(nh_by.values(), default=0)        # 同じ内側を何回撒くか(違う内側どうしは重ならない)
                             if t: raise AsmError("%s: 輪を回りながら別の器も撒く枝は、上界が二次になりうるのでまだ出せません" % f)
-                            hops.append((hop_e[0], k, hop_e[1])); hm = max(hm, nh); continue
+                            hops.append((hop_e[0], k, hop_e[1])); hm = max(hm, nh); spr = True; continue
                     elif v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns:
                         g = v[1][0][1]; args = v[1][1:]
                         if f in rings and g in rings[f]:
@@ -10413,8 +10497,19 @@ class Program:
                         if sz is None: self.cant("%s: 返す器の長さが見積もれません" % f); continue
                         k = sz[0]; t = dict(sz[1])
                     else: continue
-                    kmax = max(kmax, k)
+                    if cnt_rec: krec = max(krec, k)
+                    else: kmax = max(kmax, k)
                     for j, c in t.items(): tmax[j] = max(tmax.get(j, 0), c)
+                out_ = self.plain_of(f, body, rings.get(f, ()))
+                if rec_seen:                                    # 自分の答えを続けて並べる再帰 `1 (f q~)`: 底の枝が字面・名前の器をそのまま返しても、浅い段の置き場へ写すので、その長さも要る
+                    if out_ is None: self.cant("%s: 自分の答えを続けて並べる再帰で、そのまま返す器の長さが見積もれません" % f)
+                    else:
+                        kmax = max(kmax, out_[0])
+                        for j, c in out_[1].items(): tmax[j] = max(tmax.get(j, 0), c)
+                if krec:                                       # 数え下げる再帰: 底の長さ + 段の数 × 1 段で足す個数。段の数は max(n, 0) + mc_ 以下
+                    mc_, mt_ = self.count_more(f, body); kmax = max(krec, kmax + krec * mc_)
+                    for j, c in mt_.items(): tmax[j] = max(tmax.get(j, 0), krec * c)
+                if f not in rings and self.set_plain(f, out_): changed = True
                 ka, ta = self.fresh_extra(f, body, tmax)
                 kmax += ka
                 for k, cc in ta.items(): tmax[k] = tmax.get(k, 0) + cc
@@ -10423,7 +10518,7 @@ class Program:
                     # 底の枝は累積の器を ||acc|| × c 語使うので、||acc|| → ||acc|| + d × ||食われる器|| と見て、係数を食われる器へ足す
                     kmax += self.set_grow(f, gr, tmax)
                 if f in rings:
-                    loc[f] = (kmax, tmax, hops, hm); continue
+                    loc[f] = (kmax, tmax, hops, hm, spr or rec_seen, out_); continue
                 new = (kmax, tmax) if (kmax or tmax) else None
                 if new is not None and new != self.bound.get(f): self.bound[f] = new; changed = True
             done_r = set()
@@ -10438,9 +10533,13 @@ class Program:
                 # つまり β_f ≥ k_e − α a_e + β_g。α は、正の輪(Σ(k_e − α a_e) > 0)が無くなる最小の整数(≥ 底の係数の最大)。β は最長経路
                 cb, cm, H = 0, 0, 0
                 kb, edges, cq = {}, [], {}
+                join_ = any(loc[g][4] for g in grp)           # 相手の答えを続けて並べる輪: 字面・名前の器をそのまま返す底の枝も、浅い段の置き場へ写す
                 for g in grp:
                     es = [j for j, kd in enumerate(self.pkind[g]) if kd in WIDE]
-                    kg, tg, hops_g, hm_ = loc[g]
+                    kg, tg, hops_g, hm_, _j, out_ = loc[g]
+                    if join_ and out_ is None: self.cant("%s: 相手の答えを続けて並べる相互再帰で、そのまま返す答えの長さが見積もれません" % g)
+                    elif join_: kg, tg = self.max_sizes([(kg, tg), out_])
+                    if self.retk.get(g) in ("L", "G") and self.set_plain(g, (0, {}) if join_ else self.plain_of(g, self.bodies[g])): changed = True
                     if any((j[1] if isinstance(j, tuple) else j) not in es for j in tg): raise AsmError("%s: 相互再帰の輪の中で、器の仮引数以外の長さに頼る形はまだ出せません" % g)
                     kb[g] = kg; H = max(H, hm_)
                     for j, cc in tg.items():
@@ -10632,7 +10731,8 @@ class Program:
             if g is None:
                 if self.kind(x, dict(zip(self.fns[f], self.pkind[f])) if f in self.fns else {}) == "I": M += 1      # スカラーの要素: 値のセル 1 語
                 continue                                      # 既にある器は写すだけ(内容を使わない)
-            bg, args = self.bound[g], self.strip(x)[1][1:]
+            bg, args = self.ans_bound(g), self.strip(x)[1][1:]
+            if bg is None: self.cant("%s: 入れ子の要素にする %s の答えの長さが見積もれません" % (f or "最上位", g)); continue
             M += bg[0]
             for j, c in bg[1].items():
                 sz = self.key_size(j, args[self.argof(j)], f, g=g)
@@ -10732,7 +10832,7 @@ class Program:
 
     def solve_str_slot(self, f, body, rings=None, loc=None):
         """文字列を組み立てて返す関数の置き場(長さの上界 konst + Σ coef×||器||)。L の solve_slots と同じ考え方。"""
-        Mmax, Mt, hops = 0, {}, []
+        Mmax, Mt, hops, spr = 0, {}, [], False
         rings = rings or {}
         gr, rec_seen, outs = None, False, []
         growing = self.has_grow(f, body)
@@ -10746,7 +10846,7 @@ class Program:
                 if gj is not None:
                     gr = self.merge_gr(f, gr, gj)
                 if self.last_hop:
-                    hops.append((self.last_hop_e[0], M, self.last_hop_e[1])); continue
+                    hops.append((self.last_hop_e[0], M, self.last_hop_e[1])); spr = True; continue
             elif v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns:
                 g = v[1][0][1]; args = v[1][1:]
                 if f in rings and g in rings[f]:
@@ -10759,7 +10859,7 @@ class Program:
                         gr = self.merge_gr(f, gr, gj)
                     continue
                 bg = self.bound.get(g)
-                if bg is None: continue
+                if bg is None: outs.append(v); continue          # 字面や、もらった文字列をそのまま返す関数の答え
                 M, t = bg[0], {}
                 for j, c in bg[1].items():
                     sz = self.key_size(j, args[self.argof(j)], f, g=g)
@@ -10773,20 +10873,23 @@ class Program:
             else: outs.append(v); continue
             Mmax = max(Mmax, M)
             for j, c in t.items(): Mt[j] = max(Mt.get(j, 0), c)
-        self.long_ret.discard(f)
-        for v in outs if Mmax or Mt else ():                 # 字面の文字列や、もらった文字列をそのまま返す枝: 呼ぶ側が答えを続けて連結するので、置き場はその長さも要る
+        self.long_ret.discard(f); out_ = (0, {})
+        for v in outs if Mmax or Mt or f in rings else ():      # 字面の文字列や、もらった文字列をそのまま返す枝: 呼ぶ側が答えを続けて連結するので、置き場はその長さも要る
             if self.strip(v) == ("id", "__") or self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) != "S": continue
             sz = self.size_of(v, f)
-            if sz is None: self.long_ret.add(f); continue
-            Mmax = max(Mmax, sz[0])
-            for j, c in sz[1].items(): Mt[j] = max(Mt.get(j, 0), c)
+            if sz is None: out_ = None; break
+            out_ = self.max_sizes([out_, sz])
+        if out_ is None:
+            self.long_ret.add(f)
+            if rec_seen: self.cant("%s: 自分の答えを続けて連結する再帰で、そのまま返す文字列の長さが見積もれません" % f)
+        elif Mmax or Mt: Mmax, Mt = self.max_sizes([(Mmax, Mt), out_])
         ka, ta = self.fresh_extra(f, body, Mt)
         Mmax += ka
         for k, cc in ta.items(): Mt[k] = Mt.get(k, 0) + cc
         if gr:
             Mmax += self.set_grow(f, gr, Mt)
         if f in rings:
-            loc[f] = (Mmax, Mt, hops, 0); return False
+            loc[f] = (Mmax, Mt, hops, 0, spr or rec_seen, out_); return False
         new = (Mmax, Mt) if (Mmax or Mt) else None
         if new is not None and new != self.bound.get(f): self.bound[f] = new; return True
         return False
