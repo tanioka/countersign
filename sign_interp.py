@@ -1219,9 +1219,11 @@ class FieldEnv(Env):
         if name in self.fnodes and not self.vars.done(name): self.force(name)
         return super().owner(name)
 
+class EmptyC(list): pass                      # --list-v2: 空の器(位置 > 0 の残りが空の時など)。`!_` と違って条件の席で present(list_cheat_sheet.md §2)。余積の行では長さ 0 の器として落ちる
 def is_unit(v):
     if v is UNIT or v is ABS: return True
     t = type(v)
+    if t is EmptyC: return False
     if t is int or t is float or t is str: return False                    # よくある値は早く抜ける
     return (v is UNIT or (isinstance(v, (list, Struct)) and len(v) == 0)
             or (isinstance(v, Closure) and v.dead))
@@ -2077,7 +2079,7 @@ def _pure_l4(cl):                                # 本体を書いたファイ�
     return bool(p) and file_layer(p[0]) == 4
 def _pure_build(cl, sig, nodes, index, depth):
     """cl を型 sig(各引数 'i' 整数 / 'l' List / '?')で Python の関数にする。(番号, 答えの型) か、作れなければ None"""
-    if LIST_V2[0] and cl.params and any(sp[0] == "destr" and not sp[1] and sp[2] and not (len(sp) > 4 and sp[4]) for sp in cl.params): return None      # --list-v2: 位置 0 の残りの単独要素は要素自身(速い道は [x] にするので普通の道へ)
+    if LIST_V2[0] and cl.params and any(sp[0] == "destr" and sp[2] for sp in cl.params): return None      # --list-v2: 位置 0 の残りの単独要素は要素自身(速い道は [x] にするので普通の道へ)
     key = (id(cl.body), id(cl.env), sig)
     if key in index:
         n2 = nodes[index[key]]
@@ -3103,6 +3105,9 @@ def ev_tail(n, env):
         if r_ is not NOTAIL: return r_
     if k == "block" and n[1][0] != "id":
         if n[1][0] == "seq":
+            if LIST_V2[0]:                                           # --list-v2: 返す所の括りも要素の席(`f : x ? [x x]`)
+                _es = element_seat(n[1][1], env)
+                if _es is not None: return _es
             if len(n[1][1]) == 4 and VEC_SHAPE[0] and is_vec4(n): return ev(n, env)      # 書いた Vector は、返す所でも Vector(括りを外すと List になる)
             if STRICT_GATES: NOREG[0] = True
         return ev_tail(n[1], env)
@@ -3385,8 +3390,12 @@ def bind_destr(spec, a, env):
     if rest and isinstance(a, ZList) and not names: env.__dict__.setdefault("uncount", set()).add(rest)       # R90 残り
     if rest:
         mid = items[nb:n_all - na] if na else items[nb:]
+        if LIST_V2[0] and not nb and not na and type(a) is EmptyC:                 # --list-v2: 位置 0 の残りは恒等。空の器は空の器のまま
+            env.set(rest, a); return
         if LIST_V2[0] and not nb and not na and not is_text and len(mid) == 1:      # --list-v2: 位置 0 の残り(全体受け `[~xs]`)は恒等で、単独の要素は要素自身(list_cheat_sheet.md §3)
             env.set(rest, mid[0]); return
+        if LIST_V2[0] and not mid and (nb or na) and not is_text and not is_unit(a):      # --list-v2: 位置 > 0 の残りは長さ 0 でも器(present。list_cheat_sheet.md §0・§2 確定・実測)
+            env.set(rest, EmptyC()); return
         env.set(rest, mid if mid else UNIT)
 
 def _hof_inner_mark(items, hof):               # R138: 穴を全部埋めた後ろの内側の `_`(後ろに値が続く)。並びの終わりの `_` は消えて通る
@@ -3404,6 +3413,7 @@ SPREAD_ARGS = [True]           # 器を関数へ渡すと裸の口が前から�
 def spread_ok(f, x):
     """list_model・list_cheat_sheet(2026-11-20・21): 器(List・String・器を持つ名前)を関数へ渡すと、裸の口と最後でない括りの口は
     器を先に繋いで前から要素を取る。可変長の口・組み込みの関数・既定値のある口(届くかは未決)・最後の括りの口(丸ごと受ける)は従来どおり"""
+    if type(x) is EmptyC: return False                       # --list-v2: 空の器は撒かず、1つの値として口に入る
     if not (SPREAD_ARGS[0] or isinstance(x, Lowered)) or SPREAD_IN[0] or not isinstance(f, Closure) or f.variadic or f.native is not None or f.params is None: return False
     if not ((isinstance(x, list) and not isinstance(x, (Struct, dict))) or (isinstance(x, str) and not isinstance(x, Char))): return False
     k = len(f.args)
@@ -3613,6 +3623,8 @@ def mu(v):
 def join(a, b):                                # Atom|List ⊙ Atom|List
     ea = is_unit(a) or a is ID or (isinstance(a, Stream) and not a)
     eb = is_unit(b) or b is ID or (isinstance(b, Stream) and not b)
+    if type(a) is EmptyC and not eb: return b                 # --list-v2: 空の器は余積の行で長さ 0(隣の値がそのまま残る)
+    if type(b) is EmptyC and not ea: return a
     if ea: return b                                # 空白の並び(余積)で `!_` は恒等射として落ちる(operator_table 10.0。`!_ 7` は `7` と同じ値の 7)
     if eb: return a
     if isinstance(a, SpreadStruct) and isinstance(b, SpreadStruct): return MergedStruct({**a, **b})  # 構造体の結合(後勝ち。3つ以上も続けて繋がる)
@@ -6928,6 +6940,7 @@ def _ev(n, env):
             if STRICT_GATES:                             # R27: `||f||` も関数に演算子を直接当てた解なし。囲みごと `!_`(leftover-lambda)
                 warn("leftover-lambda", LEFTOVER_MSG + "(`||f||` の中が関数。R27)"); return UNIT
             return compose(v, native_fixed(count, 1))   # 既定のモード: ||f|| は f の後にノルムを当てる合成
+        if LIST_V2[0] and v is UNIT: return UNIT          # --list-v2: `||!_||` は `!_`(absent。空の器の長さ 0 と潰れない。list_cheat_sheet.md §5.5 確定・実測)
         return count(v)
     if k == "lift":
         # 前の G4(前置 ~ の項が2項以上の並びを断る)は、段 10 の読み(#302 の 7、`~1 2 3` は `~(1 2 3)`)で外した
