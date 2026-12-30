@@ -24447,10 +24447,15 @@ def main(argv):
     finally: sign_interp.VEC_SHAPE[0] = shape_
 def list_v2_gate(path, argv, real_dev):
     """--list-v2(リスト操作チートシートの読み。段階的に入れる途中の旗)の関門。コンパイラは新しい読みをまだ機械語にしていないので、
-    インタープリタで前の読みと新しい読みの両方を走らせ、行ごとの答え・書き出し・記憶が同じプログラムだけを通す(機械語は前の読みのまま正しい)。
+    まず形を見る(sign_v2check.py): 読みの分かれる形が無ければ、入力が何でも答えは同じなので通す。
+    分かれうる形があれば、インタープリタで前の読みと新しい読みの両方を走らせ、行ごとの答え・書き出し・記憶が同じプログラムだけを通す(機械語は前の読みのまま正しい)。
     違うプログラム・確かめられないプログラム(止まらない・実機の入力を読む)は断る。黙って前の読みの答えを出さないため"""
     import os, subprocess, sys
-    if real_dev: raise AsmError("--list-v2 と --real-dev は、まだ一緒に使えません(実機の入力を読むプログラムは、新しい読みで答えが変わらないかを前もって確かめられない)")
+    import sign_interp, sign_v2check
+    try: why_ = sign_v2check.sensitive(sign_interp.parse_source(open(path, encoding="utf-8").read()))
+    except Exception: why_ = "読めませんでした"
+    if why_ is None: return                               # 形を見ただけで、入力が何でも前の読みと同じ答えと分かる(sign_v2check.py)
+    if real_dev: raise AsmError("--list-v2: 読みで答えの変わりうる形があります(" + why_ + ")。--real-dev(実機の入力を読む)とは、まだ一緒に出せません。--list-v2 と --real-dev は、まだ一緒に使えません(実機の入力を読むプログラムは、新しい読みで答えが変わらないかを前もって確かめられない)")
     here = os.path.dirname(os.path.abspath(__file__))
     fl = [a for a in argv if a == "--strict" or a.startswith("--charset=") or a in ("--compare-high", "--compare-low")]
     outs = []
