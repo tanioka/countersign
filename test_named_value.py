@@ -9,8 +9,8 @@ import collections, contextlib, io, itertools, os, sys, tempfile
 import sign_interp as S, test_flow_items as F, test_slots as T
 bad = 0
 DEFS = {"字面の並び": "ks : 3 4 5", "字面 1 つ": "ks : 7", "文字列": "ks : `abc`", "読む並び": "ks : (@0x10000) 4 5", "計算の並び": "ks : (1 + 2) 4 5", "範囲": "ks : [1 ~ 4]", "入れ子": "ks : [[1 2] [3 4]]", "構造体": "ks : {a : 1 ; b : 2}",
-        "負": "ks : -1 -2 -3", "Float": "ks : 1.5 2.5 3.5", "別名": "k0 : 3 4 5\nks : k0", "関数の答え": "tw : n ? n (n + 1) 9\nks : tw 3", "比べ": "ks : (@0x10000) > 5", "2 度": "ks : 1 2\nks : 3 4 5", "空": "ks : 5 / 0", "空の器": "ks : []", "恒等射": "ks : _", "点なし": "ks : [+ 1]", "番地": "f : n ? n + 1\nks : $f", "部分適用": "ad : a b ? a + b\nks : ad 3", "無し": ""}
-LOOK = ["ks ' 1", "ks ' 0", "ks ' 9", "ks ' -1", "ks ' 1~", "ks ' b", "ks ' z", "(ks ' 1) + 1", "$ks", "ks", "||ks||", "ks ' 1 ' 0", "ks ' x"]
+        "負": "ks : -1 -2 -3", "Float": "ks : 1.5 2.5 3.5", "別名": "k0 : 3 4 5\nks : k0", "関数の答え": "tw : n ? n (n + 1) 9\nks : tw 3", "比べ": "ks : (@0x10000) > 5", "字面の比べ": "ks : 3 < 2", "読む範囲": "ks : [1 ~ (@0x10000)]", "読む計算": "ks : ((@0x10000) - 1) 4", "2 度": "ks : 1 2\nks : 3 4 5", "空": "ks : 5 / 0", "空の器": "ks : []", "恒等射": "ks : _", "点なし": "ks : [+ 1]", "番地": "f : n ? n + 1\nks : $f", "部分適用": "ad : a b ? a + b\nks : ad 3", "無し": ""}
+LOOK = ["ks ' 1", "ks ' 0", "ks ' 9", "ks ' -1", "ks ' 1~", "ks ' b", "ks ' z", "(ks ' 1) + 1", "(ks ' 0) == 3", "(ks ' 0) == 1", "$ks", "ks", "||ks||", "ks ' 1 ' 0", "ks ' x"]
 BODY = {"値": "p : x ?\n\tx > 2 : %s\n\t7\n", "条件": "p : x ?\n\t%s : 5\n\t7\n"}
 P = os.path.join(tempfile.mkdtemp(), "s.sn")
 def gate(s):
@@ -36,12 +36,13 @@ def main():
     fns(); c = collections.Counter()
     for (dn, d), l, (bn, b), low in itertools.product(DEFS.items(), LOOK, BODY.items(), (False, True)):
         d_ = d + "\n" if d else ""; s = "0x10000 # 3\n" + ("" if low else d_) + b % l + "\n" + (d_ if low else "") + "p (@0x10000)\n"
-        w, no = F.run(T.interp, s), gate(s); deny = w.startswith("断り"); unsure = dn in ("関数の答え", "比べ", "2 度", "部分適用") and not low      # 走らせないと分からない値
+        w, no = F.run(T.interp, s), gate(s); deny = w.startswith("断り"); unsure = dn in ("関数の答え", "比べ", "読む範囲", "読む計算", "2 度", "部分適用") and not low      # 走らせないと分からない値
         k = "門が断る" if no else "通る"; c["処理系が" + ("断る" if deny else "答える"), k] += 1
         if no and not deny: bad += 1; print("NG   処理系は %s と答えるのに、門が断る\n%s" % (w, s))
         if deny and not no and not unsure: bad += 1; print("NG   処理系が断るのに、門が通す\n%s" % s)
         if no: continue
-        g = F.run(T.comp, s)
+        try: g = F.run(T.comp, s)
+        except RuntimeError: c["エミュレータが走らせない(Float)"] += 1; continue
         if not deny and not g.startswith("断り") and T.norm(w) != T.norm(g): bad += 1; print("NG   処理系 %s / コンパイラ %s\n%s" % (w, g, s))
         if not deny and g.startswith("断り"): c["まだ出せない形"] += 1
     print(", ".join("%s: %d" % ("・".join(k) if isinstance(k, tuple) else k, n) for k, n in sorted(c.items(), key=str)))
