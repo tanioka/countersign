@@ -54,6 +54,8 @@ cnt = collections.Counter(); shown = 0
 V9_LAG = {"k + 1\nk : 5", "f 1\nf : x ? x + 1", "f : x ? x + k\nf 1\nk : 5", "k | 0\nk : 5",
           "y : x + 1\nx : 5\ny\ny + 1", "add : x y ? x + y\nk2 + 1\nk2 : add 1 2",
           "add : x y ? x + y\nka2 5\nka2 : add 1 (3 < 2)", "y : x + 1\nx : 5\ny", "z : x = 5\nx : 5\nz"}
+# 設計者の 2026-12-30 の答え(Discussion #313 のオ: `0 < x` は x)に、alpha1(V6)がまだ追いついていない所。core0.2 とこちらは 5
+UNIT_LAG = {"0 < 5 " + t for t in ("(3 < 2)", "(1 / 0)", "nope", "(nope)", "_", "i", "(_)", "[i]", "i i", "(i i)", "(_ i)")}
 def main():
     global shown
     for i, l in enumerate(open(args[0], encoding="utf-8")):
@@ -68,6 +70,7 @@ def main():
         r = "一致" if k == "値" and norm(got) == norm(d["last"]) else ("断り" if k == "断り" else ("壊れ" if k == "壊れ" else "食い違い"))
         if ASM and r == "壊れ" and (got == "時間切れ" or got.startswith("判定できない")): r = "判定できない(時間か命令数の上限)"
         if r == "食い違い" and d["src"] in V9_LAG: r = "設計者の実装の遅れ(V9)"
+        if r == "食い違い" and d["src"].split("\n")[-1] in UNIT_LAG and (norm(d["last"]), norm(got)) == ("0", "5"): r = "alpha1 が単位の形の答え(2026-12-30)より前"
         cnt[r] += 1
         if verbose and r in ("食い違い", "壊れ") and shown < 80: shown += 1; print(repr(d["src"][-90:]), "alpha1", d["last"], "こちら", got)
     print(dict(cnt))
