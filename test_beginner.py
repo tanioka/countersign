@@ -26,13 +26,14 @@ SAY = [                                          # 名前, 源, 出力, stderr �
  ("str_len に文字列", "println_int ((str_len `abc`) + 0)\n", "", ["string-spread", "||`abc`||", "str_put"]),
  ("str_eq に文字列", "println_int ((str_eq `abc` `abc`) + 0)\n", None, ["string-spread", "`=` で比べられます"]),
  ("既定値の口が開いた呼び出しを渡す", "f :\n\t\tx\n\t\ty : x + 1\n\t? y * 2\n\nprintln_int (f 5)\n", "", ["leftover-lambda", "R124", "`(f …) + 0`"]),
- ("枝の : の書き忘れ", "f : x ?\n\tx > 0 1\n\t2\n\nprintln_int (f 5)\n", "2", ["branch-colon", "[3 行目]"]),
- ("枝の : の書き忘れ(&)", "f : x ?\n\tx > 0 & x < 9 1\n\t2\n\nprintln_int (f 5)\n", "2", ["branch-colon"]),
+ ("枝の : の書き忘れ", "f : x ?\n\tx > 0 1\n\t2\n\nprintln_int (f 5)\n", "", ["branch-colon", "[3 行目]", "`x > [0 1]`"]),      # 比較演算は段 11(2026-12-30 から既定): `x > [0 1]` は成り立たず、関数は `!_` で終わる
+ ("枝の : の書き忘れ(&)", "f : x ?\n\tx > 0 & x < 9 1\n\t2\n\nprintln_int (f 5)\n", "", ["branch-colon"]),
+ ("枝の : の書き忘れ(前の読み)", "f : x ?\n\tx > 0 1\n\t2\n\nprintln_int (f 5)\n", "2", ["branch-colon", "次の行へ進みます"], ["--compare-high"]),
  ("小数を println_int", "r : 2.5\nprintln_int (r * 2)\n", "", ["not-an-int", "`println_float`"]),
  ("0 除算", "println_int ((1 / 0) + 5)\n", "5", ["zero-division"]),
 ]
-for nm, src, out, has in SAY:
-    o, e, r = run(src); ok("言う: " + nm, (out is None or o == out) and r.returncode == 0 and all(h in e for h in has), (o, e))
+for nm, src, out, has, *fl in SAY:
+    o, e, r = run(src, *(fl[0] if fl else ())); ok("言う: " + nm, (out is None or o == out) and r.returncode == 0 and all(h in e for h in has), (o, e))
 TIPS = [                                         # 案内した書き方は、そのとおり動く
  ("もう 1 つの関数で受ける", "f : x ? f2 (x + 1)\nf2 : y ? y * 2\nprintln_int (f 5)\n", "12"), ("既定値の口を計算で閉じる", "f :\n\t\tx\n\t\ty : x + 1\n\t? y * 2\n\nprintln_int ((f 5) + 0)\n", "12"), ("呼ぶだけの関数を挟む", "f :\n\t\tx\n\t\ty : x + 1\n\t? y * 2\n\ng : x ? f x\nprintln_int (g 5)\n", "12"), ("空白でつなぐ", "println (`ab` `cd`)\n", "abcd"), ("並びをつなぐ", "println_int_list ([1 2]~ [3 4]~)\n", "[1 2 3 4]"),
  ("要素ごとに足す", "println_int_list ([+ 1,] [1 2])\n", "[2 3]"), ("比べだけの行は、そこで終わる条件", "f : x ?\n\tx > 0\n\tx + 1\n\nprintln_int (f 5)\nprintln_int ((f -5) + 0)\n", "6 0"),

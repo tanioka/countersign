@@ -902,6 +902,10 @@ def static_misc(nodes, env):
                 while isinstance(r_, tuple) and r_ and r_[0] == "bin" and len(r_) == 4 and r_[1] in ("&", "|") and is_cmp(r_[2]): r_ = r_[3]      # `x > 0 & x < 9 1` は `&` の右に値が付く
                 if c[0] is None and i < len(n[1]) - 1 and isinstance(r_, tuple) and r_ and r_[0] == "seq" and isinstance(r_[1], list) and len(r_[1]) > 1 and is_cmp(r_[1][0]):
                     note_at("branch-colon", "比べの後ろに値が並んでいます。枝の `:` がないので、この行の値は使われず、次の行へ進みます。枝なら `条件 : 答え` と書きます(`x > 0 : 1`)", line_in(c[1]))
+                elif (c[0] is None and i < len(n[1]) - 1 and isinstance(r_, tuple) and r_ and r_[0] == "cmp" and isinstance(r_[1], list) and r_[1]
+                      and isinstance(r_[1][-1], tuple) and r_[1][-1][:1] == ("seq",) and isinstance(r_[1][-1][1], list) and len(r_[1][-1][1]) > 1      # 括らない並び(括った `[0 1]` は block なので知らせない)
+                      and isinstance(r_[1][-1][1][0], tuple) and r_[1][-1][1][0][:1] == ("lit",)):
+                    note_at("branch-colon", "比べの右に値が並んでいます。比較演算は空白1つの余積より緩い(演算子表の段 11)ので、`x > 0 1` は `x > [0 1]` と読み、成り立たなければ関数はここで `!_` で終わります。枝なら `条件 : 答え` と書きます(`x > 0 : 1`)", line_in(c[1]))
                 if c[0] is not None: cond(c[0], bound)
                 walk(c[0], bound); walk(c[1], bound)
             return
@@ -5150,7 +5154,7 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "*": (140, False), "/": (140, False), "%": (140, False), "^": (150, True),
          "'": (170, False), "@": (170, True), "<<": (180, False), ">>": (180, False),
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
-COMPARE_LOW = [False]                           # --compare-low: 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(alpha2、演算子表の段 11。`inc 4 < 5` は `[inc 4] < 5`)。既定は alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
+COMPARE_LOW = [True]                            # 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(演算子表の段 11、alpha2。`inc 4 < 5` は `[inc 4] < 5`)。2026-12-30 利用者の決めで既定(段の並びは documents に合わせる)。--compare-high で前の alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
 CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
 CMPCHAIN = {"<", "<=", "=", ">=", ">", "!="}   # 120
 POSTP = {"!": 220, "~": 220, "@": 240}
@@ -8930,8 +8934,10 @@ def _cli():                                       # コマンド行の入口(`py
     if "--par-stats" in sys.argv: sys.argv.remove("--par-stats")
     if "--check-f32" in sys.argv:                       # Vector の Float を 32 ビット精度で扱う(ハードウェア上の SIMD と同じ精度。既定は Python の 64 ビット)
         F32[0] = True; sys.argv.remove("--check-f32")
-    if "--compare-low" in sys.argv:                     # 比較演算を空白1つの余積より緩く読む(alpha2)
+    if "--compare-low" in sys.argv:                     # 比較演算を空白1つの余積より緩く読む(既定。前からの綴りを受ける)
         COMPARE_LOW[0] = True; sys.argv.remove("--compare-low")
+    if "--compare-high" in sys.argv:                    # 前の alpha1 の読み: 比較演算が空白1つの余積より強い
+        COMPARE_LOW[0] = False; sys.argv.remove("--compare-high")
     if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
         GROUP_SPACE[0] = False; sys.argv.remove("--no-group-space")
     if "--check-int" in sys.argv:                       # Int(64 bit)の溢れを `!_` と知らせにし(V5・#302 の 1)、値域の外の十進の字面を断る(仕様どおり。既定は Python の整数)

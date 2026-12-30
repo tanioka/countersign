@@ -24298,6 +24298,8 @@ def main_(argv):
     import sign_peep; sign_peep.OFF[0] = False
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
     INTMIN[0] = True; W1MIN[0] = True                  # 既定(同じ処理系で何度も呼ばれても、前の呼びの --no-intmin・--par を持ち越さない)
+    if "--compare-high" not in argv and "--compare-low" not in argv:      # 比較演算の段も同じ(前の呼びの --compare-high を持ち越さない)
+        import sign_interp as _si0; _si0.COMPARE_LOW[0] = True
     for a in argv:
         if a.startswith("--target="): target = a[9:]
         elif a.startswith("--elf="): elf = a[6:]; target = "linux"
@@ -24338,7 +24340,8 @@ def main_(argv):
         elif a == "--strict": STRICT[0] = True
         elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
-        elif a == "--compare-low": import sign_interp as _si; _si.COMPARE_LOW[0] = True      # 比較演算を空白1つの余積より緩く読む(alpha2、演算子表の段 11)
+        elif a == "--compare-low": import sign_interp as _si; _si.COMPARE_LOW[0] = True      # 比較演算を空白1つの余積より緩く読む(演算子表の段 11。既定)
+        elif a == "--compare-high": import sign_interp as _si; _si.COMPARE_LOW[0] = False    # 前の alpha1 の読み(比較演算が空白1つより強い)
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
