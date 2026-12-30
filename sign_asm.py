@@ -24139,7 +24139,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-intmin] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -24179,6 +24179,25 @@ def main(argv):
         try: return main_(argv)
         finally: MIX_OUT[0] = None
     finally: sign_interp.VEC_SHAPE[0] = shape_
+def list_v2_gate(path, argv, real_dev):
+    """--list-v2(リスト操作チートシートの読み。段階的に入れる途中の旗)の関門。コンパイラは新しい読みをまだ機械語にしていないので、
+    インタープリタで前の読みと新しい読みの両方を走らせ、行ごとの答え・書き出し・記憶が同じプログラムだけを通す(機械語は前の読みのまま正しい)。
+    違うプログラム・確かめられないプログラム(止まらない・実機の入力を読む)は断る。黙って前の読みの答えを出さないため"""
+    import os, subprocess, sys
+    if real_dev: raise AsmError("--list-v2 と --real-dev は、まだ一緒に使えません(実機の入力を読むプログラムは、新しい読みで答えが変わらないかを前もって確かめられない)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    fl = [a for a in argv if a == "--strict" or a.startswith("--charset=") or a in ("--compare-high", "--compare-low")]
+    outs = []
+    for v2 in ([], ["--list-v2"]):
+        try: r = subprocess.run([sys.executable, os.path.join(here, "sign_interp.py"), "--v2-probe"] + v2 + fl + [path], capture_output=True, text=True, timeout=float(os.environ.get("SIGN_V2_PROBE_S", "30")))
+        except subprocess.TimeoutExpired: raise AsmError("--list-v2: 新しい読み(リスト操作チートシート)で答えが変わらないかを、時間の中で確かめられませんでした。コンパイラは新しい読みをまだ機械語にしていないので、確かめられないプログラムは出しません")
+        if r.returncode != 0 or "--mem--" not in r.stdout: raise AsmError("--list-v2: 新しい読み(リスト操作チートシート)で答えが変わらないかを確かめられませんでした")
+        if "--open-- 0\n" not in r.stdout: raise AsmError("--list-v2: このプログラムは、書いていない番地を読みます(プログラムの外から来る入力)。入力で答えが決まるプログラムは、新しい読み(リスト操作チートシート)で答えが変わらないかを前もって確かめられないので、まだ出しません")
+        outs.append(r.stdout)
+    if outs[0] != outs[1]:
+        a_, b_ = outs[0].split("\n--out--")[0].split("\n"), outs[1].split("\n--out--")[0].split("\n")
+        d_ = next(((x, y) for x, y in zip(a_, b_) if x != y), None)
+        raise AsmError("--list-v2: このプログラムは、新しい読み(リスト操作チートシート)で答えが変わります" + ("(前の読み %s、新しい読み %s)" % (d_[0][:30], d_[1][:30]) if d_ else "") + "。コンパイラは新しい読みをまだ機械語にしていません。インタープリタ(`python3 sign.py --list-v2`)で走らせてください")
 def main_(argv):
     import os, subprocess, sys, tempfile
     try:
@@ -24188,6 +24207,7 @@ def main_(argv):
     import sign_peep; sign_peep.OFF[0] = False
     target = "bare"; charset = None; real_dev = False; fps = 60; real_db = False; bundle = None; display = (64, 32); par = None; par_spec = False
     INTMIN[0] = True; W1MIN[0] = True                  # 既定(同じ処理系で何度も呼ばれても、前の呼びの --no-intmin・--par を持ち越さない)
+    import sign_interp as _siv; _siv.LIST_V2[0] = False      # コンパイラの中の読み(前もって解く段も)は前のまま。--list-v2 は下の list_v2_gate が、答えの変わらないプログラムだけを通す
     if "--compare-high" not in argv and "--compare-low" not in argv:      # 比較演算の段も同じ(前の呼びの --compare-high を持ち越さない)
         import sign_interp as _si0; _si0.COMPARE_LOW[0] = True
     for a in argv:
@@ -24231,6 +24251,7 @@ def main_(argv):
         elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
         elif a == "--compare-low": import sign_interp as _si; _si.COMPARE_LOW[0] = True      # 比較演算を空白1つの余積より緩く読む(演算子表の段 11。既定)
+        elif a == "--list-v2": pass
         elif a == "--compare-high": import sign_interp as _si; _si.COMPARE_LOW[0] = False    # 前の alpha1 の読み(比較演算が空白1つより強い)
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
@@ -24288,6 +24309,7 @@ def main_(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
             DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         MIX_SEEN.clear(); D1_SAID.clear()
+        if "--list-v2" in argv: list_v2_gate(path, argv, real_dev)
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nd0_ = sign_interp.vec_nodes(sign_interp.parse_source(src)); sign_interp.VEC_SHAPE[0] = False
         import sign_rows; own_ = raw_ = d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)
