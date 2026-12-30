@@ -6,12 +6,13 @@
 # tests/baseline/<名前>.L1.strict.out がある試験は、L1(tests/L1/option.ms を置いた場所)でも strict・既定を比べる。
 set -u
 b=$1; here=$(cd "$(dirname "$0")" && pwd); rc=0
-jobs=${DT_JOBS:-$(nproc)}; case $jobs in ''|*[!0-9]*|0) jobs=1;; esac
+[ -s "$here/tests/$b.txt" ] || { echo "試験のファイルが無いか空です: tests/$b.txt"; exit 1; }          # 1 件も走らせずに ok にしない
+jobs=${DT_JOBS:-$(nproc)}; case $jobs in ''|*[!0-9]*) jobs=1;; esac; jobs=$((10#$jobs)); [ "$jobs" -ge 1 ] || jobs=1          # 10#: 08 を 8 進と読まない
 top=$(mktemp -d); trap 'rm -rf "$top"' EXIT
 base=$top/base; mkdir "$base"; cp "$here"/*.py "$here"/std.sn "$base"/; cp -r "$here"/tests "$base"/; rm -rf "$base/tests/baseline"
 (cd "$base" && python3 -m compileall -q . > /dev/null 2>&1)          # 組ごとに翻訳し直さない(写す時は cp -p で時刻を保つ)
 n=$(grep -c '' "$here/tests/$b.txt"); size=$(( n / (jobs * 6) + 1 )); [ $size -lt 8 ] && size=8; [ "$jobs" = 1 ] && size=$((n + 1))
-mkdir "$top/parts"; split -l $size -a 4 -d "$here/tests/$b.txt" "$top/parts/p"
+mkdir "$top/parts"; split -l $size -a 4 -d "$here/tests/$b.txt" "$top/parts/p" || exit 1
 export top base
 part() {       # part <組> <layer の option.ms か空> <strict|default>
   w=$top/w.$1; cp -rp "$base" "$w"; [ -n "$2" ] && cp "$2" "$w"/; cp "$top/parts/$1" "$w/part.txt"
