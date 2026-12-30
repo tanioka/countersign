@@ -9,6 +9,7 @@
   5. 前は違う印字を出していた所(空の文字列の println、長さ 1 の残り、関数が答える文字の繰り返し、`print_int_list (xs)`)
   6. 使わない取り込みは除くが、取り込んだ時に走る定義は残す。取り込んだ名前と、自分の仮引数・定義の名前の重なり
   7. 取り込みのある源でも、2 回定義した名前・下の行で定義する名前・定義の無い名前を、取り込みの無い源と同じに読む
+  8. 数を文字列にする `int_to_str` の答えを、並べる・測る・切り出す・渡す・選ぶ
 どれも、機械語を a64emu で走らせた UART の印字を、処理系の印字と比べる。
 python test_std_print.py"""
 import contextlib, io, os, random, re, shutil, sys, tempfile
@@ -108,7 +109,17 @@ for lib in ("std@~\n", "`std.sn`@~\n"):
     both("k : n\nn : 3\nprintln_int (k | 7)\nprintln_int n", "7\n3\n", lib=lib, modes=(True,)); both("b : i\nprintln_int b\nprintln_int (b | 2)", "2\n", lib=lib, modes=(True,))
     comp(lib + "println_int (prnt 5)\n"); check("定義の無い名前を知らせる " + lib, "name-undefined: 名前 `prnt`" in SAID[0], True)
 
-# 8. 乱数の源(種は固定): 取り込み・印字・自分の関数の組み合わせ。出した印字はどれも処理系と同じ
+# 8. 数を文字列にする int_to_str。返るのは Sign の文字列で、並べる・測る・切り出す・渡す・選ぶ
+def its(body, want): both(body, want, skip=H)
+its("\n".join("println (int_to_str %s)" % ("(0 - %d)" % -n if n < 0 else n) for n in (0, 7, 9, 10, 99, 120, -1, -9, -10, -305, 9223372036854775807, -9223372036854775807)), "0\n7\n9\n10\n99\n120\n-1\n-9\n-10\n-305\n9223372036854775807\n-9223372036854775807\n")
+its("println (`x = ` (int_to_str 42) ` !`)\nprintln ((int_to_str 1) `,` (int_to_str 23))\nprintln ((int_to_str 1) (int_to_str 23))\nprintln_int ||int_to_str 1234||\nprintln ((int_to_str 120) ' 1~)\nprintln ((int_to_str 120) ' 0)", "x = 42 !\n1,23\n123\n4\n20\n1\n")
+its("0x20000 # 105\nf : n ? `n=` (int_to_str n)\nprintln (f (@0x20000))\nprintln (f (0 - (@0x20000)))\nprintln_int ||f (@0x20000)||", "n=105\nn=-105\n5\n")
+its("fz : n ? (n % 3 = 0 & `Fizz`) (n % 5 = 0 & `Buzz`) | (int_to_str n)\nlp : n ?\n\tn <= 15 : (println (fz n)) & (lp (n + 1))\n\nlp 1", "".join((("Fizz" * (n % 3 == 0) + "Buzz" * (n % 5 == 0)) or str(n)) + "\n" for n in range(1, 16)))
+its("f : n ?\n\tn > 50 : `big`\n\tint_to_str n\n\ng : n ? (n > 50) & (int_to_str n) | `small`\nprintln (f 7)\nprintln (f 70)\nprintln (g 7)\nprintln (g 70)", "7\nbig\nsmall\n70\n")
+its("g : [~t] ? `[` t `]`\nrow : a b ? (int_to_str a) ` x ` (int_to_str b) ` = ` (int_to_str (a * b))\nprintln (g (int_to_str 7))\nprintln (g (int_to_str 70))\nprintln (row 3 4)\nprintln (row 12 (0 - 12))", "[7]\n[70]\n3 x 4 = 12\n12 x -12 = -144\n")
+its("println_int (str_to_int (seq2 (str_put 4x600100 (int_to_str (0 - 305))) 4x600100))\nprintln_int (((int_to_str 12) = `12`) & 1 | 0)\nprintln_int (((int_to_str 12) = `13`) & 1 | 0)\nv : 7\nt : int_to_str v\nprintln (t `/` t)", "-305\n1\n0\n7/7\n")
+
+# 9. 乱数の源(種は固定): 取り込み・印字・自分の関数の組み合わせ。出した印字はどれも処理系と同じ
 def gen(rd):
     num = lambda: rd.choice(["1", "2", "3", "5", "x"])
     def L(d):
