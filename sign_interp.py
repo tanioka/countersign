@@ -5197,6 +5197,7 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "*": (140, False), "/": (140, False), "%": (140, False), "^": (150, True),
          "'": (170, False), "@": (170, True), "<<": (180, False), ">>": (180, False),
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
+PROBE_OPEN = [None]                             # --v2-probe の間だけ数: 装置・標準入力からの読みの回数
 LIST_V2 = [False]                               # --list-v2: リスト操作チートシート(documents/ja-jp/guide/list_cheat_sheet.md、2026-12-25)の読み。括りの中の項は器のまま1つの要素(要素の席)。段階的に入れる途中の旗
 COMPARE_LOW = [True]                            # 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(演算子表の段 11、alpha2。`inc 4 < 5` は `[inc 4] < 5`)。2026-12-30 利用者の決めで既定(段の並びは documents に合わせる)。--compare-high で前の alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
 CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
@@ -6180,6 +6181,37 @@ def v2_slice(v):
         if not v: return UNIT
         if len(v) == 1 and (is_num(v[0]) or isinstance(v[0], UInt)): return v[0]
     return v
+def v2_probe(argv):
+    """コンパイラの --list-v2 の確かめ用。行ごとの答え(show)と、終わった時の記憶を書く。sign_asm.py が旗あり・旗なしで呼んで比べる"""
+    import io, contextlib
+    global STRICT_GATES, arith
+    LIST_V2[0] = "--list-v2" in argv; strict = "--strict" in argv
+    cs = [a[10:] for a in argv if a.startswith("--charset=")]
+    path = [a for a in argv if not a.startswith("--")][0]
+    src = open(path, encoding="utf-8").read()
+    CHARSET[0] = cs[0] if cs else "ascii"; CHARSET_CLI[0] = CHARSET[0]
+    DEF_END_BLANK[0] = True; STRICT_GATES = strict
+    if not strict: INTCHK[0] = True; arith = arith_checked              # 機械と同じ 64 ビットの Int で比べる
+    class ProbeMem(dict):                                               # 書いていない番地の読み(= プログラムの外から来る入力)を数える
+        miss = 0
+        def get(self, k, d=None):
+            if k not in self: ProbeMem.miss += 1
+            return dict.get(self, k, d)
+    PROBE_OPEN[0] = 0; globals()["MEMORY"] = ProbeMem(); PARSE_FILE_ = os.path.abspath(path); CURFILE[0] = PARSE_FILE_
+    globals()["PARSE_FILE"] = PARSE_FILE_
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(out):
+            if strict:
+                IMPORT_STACK.append(PARSE_FILE_); r = run(src)
+            else: r = run_default(src, path)[0]
+        vals = ["!_" if is_unit(v) else show(v) for v in (r or [])]
+    except BaseException as e:
+        vals = ["ERR " + type(e).__name__ + " " + str(e)[:80].replace("\n", " ")]
+    print("\n".join(vals)); print("--out--"); print(out.getvalue()); print("--open-- %d" % (ProbeMem.miss + PROBE_OPEN[0])); print("--mem--")
+    try: print(sorted((str(k), str(v)) for k, v in MEMORY.items()))
+    except Exception: print("?")
+    return 0
 def element_seat(items, env):
     """--list-v2: 括りの中の並び(要素の席)。どの項も値(数・文字列・器)なら、器の項は器のまま1つの要素にする
     (list_cheat_sheet.md: `[[1 2] [3 4]]` の長さ 2、`[1 2 [3 4]]` の長さ 3、`[`ab` `cd`]` は 2 つの要素)。
@@ -7023,6 +7055,7 @@ def _ev(n, env):
             vw = v.w if type(v) is WInt else 0                        # 幅つきの番地は、読んだ値をその幅(byte)へ切る(`ldrb` `ldrh` `ldr w`)
             if STRICT_GATES and vw and v % vw: return UNIT              # R62: 生まれた幅の倍数でない番地の `@` は `!_`(何も読まない)
             v = int(v)
+            if PROBE_OPEN[0] is not None and (v == UART or device_at(v) is not None): PROBE_OPEN[0] += 1      # --v2-probe: 装置・標準入力からの読みは、プログラムの外から来る入力
             if v == UART: return uart_read()                          # 標準入力から 1 バイト(終わりは __)
             if (d := device_at(v)) is not None:
                 x = d.read(v - d.base); x = UNIT if x is None else x
@@ -9016,6 +9049,8 @@ def _cli():                                       # コマンド行の入口(`py
         sys.argv.remove("--check")
         sign_check = _tool("sign_check")
         sys.exit(sign_check.main(sys.argv[1:]))
+    if "--v2-probe" in sys.argv:                        # コンパイラの --list-v2 の確かめ用(sign_asm.py が呼ぶ): プログラムを走らせ、行ごとの答えと記憶を 1 行ずつ書く
+        sys.argv.remove("--v2-probe"); sys.exit(v2_probe(sys.argv[1:]))
     if "--asm" in sys.argv:                             # 実行せずに AArch64 のアセンブリを書き出す【拡張】(sign_asm.py。整数と関数だけ。出せない形は理由を言って終わる)
         sys.argv.remove("--asm")
         sign_asm = _tool("sign_asm")
