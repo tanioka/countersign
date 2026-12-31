@@ -7163,7 +7163,10 @@ theorem selftailA_rec_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Op
     rw [this]; exact hreg j hj'
 
 
-/-! ### `--strict` の行(値が `!_` なら次の行へ落ちる) -/
+/-! ### 印 fall の行(値が `!_` なら次の行へ落ちる)
+
+コンパイラが `(c & v) | 残り` を枝に直した内部の形(と `--branch-fall`)だけがこの読みを取る。ソースに書いた枝は `Rows`(下の `rowsSem`)で、
+値が `!_` でも答え(設計者の決め 2026-12-31)。それより前は `--strict` の枝がこの読みだったので、名前に `strict` が残っている。 -/
 
 /-- `--strict` の行の値の後ろ: `x13 := niche; cmp x0, x13; b.eq 次の行`(`b end` の 1 つ先まで飛ぶので `2`) -/
 def strictChk : Array I := #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2]

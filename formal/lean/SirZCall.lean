@@ -56,7 +56,8 @@ inductive T
   | and (a b : T)
   | or (a b : T)
   | rowD (v rest : T)
-  | rowC (c v rest : T)
+  | rowC (c v rest : T)       -- `(c & v) | 残り`: 値が `!_` なら残りへ(SIR の印の無い `rows`)
+  | pickC (c v rest : T)      -- ソースに書いた枝 `c : v`(SIR の印つきの `rows`): 条件が通れば、値は `!_` でも答え(設計者の決め 2026-12-31)
   | anil
   | acons (a rest : T)
   | call (f : Nat) (as : T)
@@ -171,6 +172,11 @@ def ev (fs : Fs) (sel : Sel) : Nat → Env → T → Res
           match x with
           | none => ev fs sel n ρ rest
           | some _ => rowR (ev fs sel n ρ v) fun _ => ev fs sel n ρ rest
+    | .pickC c v rest =>
+        bnd (ev fs sel n ρ c) fun x =>
+          match x with
+          | none => ev fs sel n ρ rest
+          | some _ => dePF (ev fs sel n ρ v)
     | .anil => .args []
     | .acons a r => consR (ev fs sel n ρ a) fun _ => ev fs sel n ρ r
     | .call f as => callR fs f (ev fs sel n ρ as) fun l body => ev fs sel n (fun i => l.getD i none) body
@@ -224,6 +230,10 @@ inductive Ev (fs : Fs) (sel : Sel) : Env → T → Res → Prop
       Ev fs sel ρ v (.v none) → Ev fs sel ρ rest r → Ev fs sel ρ (.rowC c v rest) r
   | rowCFallP {ρ c v rest rc x r} : Ev fs sel ρ c rc → co rc = some (some x) →
       Ev fs sel ρ v .pf → Ev fs sel ρ rest r → Ev fs sel ρ (.rowC c v rest) r
+  | pickSkip {ρ c v rest rc r} : Ev fs sel ρ c rc → co rc = some none → Ev fs sel ρ rest r →
+      Ev fs sel ρ (.pickC c v rest) r
+  | pickHit {ρ c v rest rc x rv} : Ev fs sel ρ c rc → co rc = some (some x) →
+      Ev fs sel ρ v rv → Ev fs sel ρ (.pickC c v rest) (dePF rv)
   | anil {ρ} : Ev fs sel ρ .anil (.args [])
   | acons {ρ a r x l} : Ev fs sel ρ a (.v x) → Ev fs sel ρ r (.args l) → Ev fs sel ρ (.acons a r) (.args (x :: l))
   | callPF {ρ f as l k body} : Ev fs sel ρ as (.args l) → fs f = some (k, body) → l.length = k →
@@ -337,6 +347,18 @@ theorem ev_sound (fs : Fs) (sel : Sel) : ∀ (n : Nat) (ρ : Env) (t : T) (r : R
         · subst h1; exact Ev.rowCHit Hc hx (IH _ _ _ hr (by simp) (by simp))
         · exact Ev.rowCFallP Hc hx (IH _ _ _ hr (by simp) (by simp)) (IH _ _ _ h1 hu hf)
         all_goals (subst h1; first | exact absurd rfl hu | exact absurd rfl hf)
+    | pickC c v rest =>
+      simp only [ev] at h
+      obtain ⟨x, hx, h1⟩ := bnd_inv h hu hf
+      have Hc := IH _ _ _ rfl (co_ok hx).1 (co_ok hx).2
+      cases x with
+      | none => simp only at h1; exact Ev.pickSkip Hc hx (IH _ _ _ h1 hu hf)
+      | some x' =>
+        simp only at h1
+        subst h1
+        have hb : ev fs sel n ρ v ≠ .unsup ∧ ev fs sel n ρ v ≠ .fuel := by
+          constructor <;> intro e <;> rw [e] at hu hf <;> simp [dePF] at hu hf
+        exact Ev.pickHit Hc hx (IH _ _ _ rfl hb.1 hb.2)
     | anil => simp only [ev, andR, orR, rowR, consR, callR] at h; subst h; exact Ev.anil
     | acons a rest =>
       simp only [ev, andR, orR, rowR, consR, callR] at h
@@ -513,6 +535,15 @@ theorem ev_mono (fs : Fs) (sel : Sel) : ∀ (n m : Nat), n ≤ m → ∀ (ρ : E
       cases x with
       | none => exact IH _ _
       | some _ => exact rowR_mono (IH _ _) (IH _ _)
+    | pickC c v rest =>
+      simp only [ev]
+      refine bnd_mono (IH _ _) fun x => ?_
+      cases x with
+      | none => exact IH _ _
+      | some _ =>
+        rcases IH ρ v with h | h
+        · left; simp only []; rw [h]; rfl
+        · right; simp only []; rw [h]
     | anil => right; simp [ev]
     | acons a r => simp only [ev]; exact consR_mono (IH _ _) (IH _ _)
     | call f as => simp only [ev]; exact callR_mono (IH _ _) fun l b => IH _ _
@@ -532,6 +563,7 @@ theorem Ev_nf {fs : Fs} {sel : Sel} {ρ : Env} {t : T} {r : Res} (h : Ev fs sel 
     r ≠ .fuel ∧ r ≠ .unsup := by
   induction h with
   | callRun _ _ _ _ _ _ ih => cases rb : ‹Res› <;> simp_all [dePF]
+  | pickHit _ _ _ _ ih => rename_i rv _ _ _ _; cases rv <;> simp_all [dePF]
   | cmpV => constructor <;> (split <;> (try split) <;> simp)
   | chainD => constructor <;> (split <;> (try split) <;> simp)
   | _ => first | (constructor <;> simp; done) | assumption
@@ -656,6 +688,20 @@ theorem Ev_complete (fs : Fs) (sel : Sel) {ρ : Env} {t : T} {r : Res} (h : Ev f
     have e2 := ev_at_ge fs sel (n := n2) (m := max n1 (max n2 n3)) (by omega) h2 (by simp)
     have e3 := ev_at_ge fs sel (n := n3) (m := max n1 (max n2 n3)) (by omega) h3 (Ev_nf hr).1
     simp only [ev]; rw [e1, bnd_co hx]; simp only [rowR]; rw [e2, e3]
+  | pickSkip _ hx _ iha ihb =>
+    rename_i ρ c v rest rc r hc hr
+    obtain ⟨n1, h1⟩ := iha; obtain ⟨n2, h2⟩ := ihb
+    refine ⟨max n1 n2 + 1, ?_⟩
+    have e1 := ev_at_ge fs sel (n := n1) (m := max n1 n2) (by omega) h1 (co_ok hx).2
+    have e2 := ev_at_ge fs sel (n := n2) (m := max n1 n2) (by omega) h2 (Ev_nf hr).1
+    simp only [ev]; rw [e1, bnd_co hx]; simp only []; rw [e2]
+  | pickHit _ hx _ iha ihb =>
+    rename_i ρ c v rest rc x rv hc hr
+    obtain ⟨n1, h1⟩ := iha; obtain ⟨n2, h2⟩ := ihb
+    refine ⟨max n1 n2 + 1, ?_⟩
+    have e1 := ev_at_ge fs sel (n := n1) (m := max n1 n2) (by omega) h1 (co_ok hx).2
+    have e2 := ev_at_ge fs sel (n := n2) (m := max n1 n2) (by omega) h2 (Ev_nf hr).1
+    simp only [ev]; rw [e1, bnd_co hx]; simp only []; rw [e2]
   | acons _ _ iha ihb =>
     obtain ⟨n1, h1⟩ := iha; obtain ⟨n2, h2⟩ := ihb
     refine ⟨max n1 n2 + 1, ?_⟩
@@ -696,7 +742,36 @@ theorem call_void_arg_pf (fs : Fs) (sel : Sel) (ρ : Env) (f k : Nat) (body : T)
     Ev fs sel ρ (.call f as) .pf :=
   Ev.callPF ha hf hl (by simpa using hv)
 
+/-- 利用者の枝 `pickC` と `rowC`(`(c & v) | 残り`)は、通った行の値が値(`!_`・部分適用でない)なら同じ答え。
+    違うのは、通った行の値が `!_`(か部分適用)の時だけ(`pick_void`) -/
+theorem pick_iff_row (fs : Fs) (sel : Sel) (ρ : Env) (c v rest : T) (r : Res)
+    (hv : ∀ rc x, Ev fs sel ρ c rc → co rc = some (some x) → ∃ y, Ev fs sel ρ v (.v (some y))) :
+    Ev fs sel ρ (.pickC c v rest) r ↔ Ev fs sel ρ (.rowC c v rest) r := by
+  constructor
+  · intro h
+    cases h with
+    | pickSkip hc hx hr => exact Ev.rowCSkip hc hx hr
+    | pickHit hc hx hr =>
+        obtain ⟨y, hy⟩ := hv _ _ hc hx
+        cases Ev_det fs sel hr hy
+        exact Ev.rowCHit hc hx hy
+  · intro h
+    cases h with
+    | rowCSkip hc hx hr => exact Ev.pickSkip hc hx hr
+    | rowCHit hc hx hr => exact Ev.pickHit hc hx hr
+    | rowCFallV hc hx h0 _ => obtain ⟨y, hy⟩ := hv _ _ hc hx; cases Ev_det fs sel h0 hy
+    | rowCFallP hc hx h0 _ => obtain ⟨y, hy⟩ := hv _ _ hc hx; cases Ev_det fs sel h0 hy
+
+/-- 通った行の値が `!_`(か部分適用)なら、利用者の枝の答えは `!_`(残りの行は見ない) -/
+theorem pick_void (fs : Fs) (sel : Sel) (ρ : Env) (c v rest : T) (rc rv : Res) (x : Int)
+    (hc : Ev fs sel ρ c rc) (hx : co rc = some (some x)) (hv : Ev fs sel ρ v rv) (h0 : co rv = some none) :
+    Ev fs sel ρ (.pickC c v rest) (.v none) := by
+  have := Ev.pickHit (rest := rest) hc hx hv
+  cases rv <;> simp_all [co, dePF]
+
 end SirZC
 
 #print axioms SirZC.ev_iff
 #print axioms SirZC.Ev_det
+#print axioms SirZC.pick_iff_row
+#print axioms SirZC.pick_void
