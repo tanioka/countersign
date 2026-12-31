@@ -152,7 +152,7 @@ e91: strict=[\5, \c, 5, 6] default=[\5, \c, 5, 6] sasm=[\5, \c, 5, 6]
 e92: strict=`30`         default=`30`         sasm=`30`          
 e93: strict=5            default=5            sasm=5             
 e94: strict=`1a3`        default=`1a3`        sasm=`1a3`         
-e95: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
+e95: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
 e96: strict=!_           default=!_           sasm=!_            
 e97: strict=20           default=20           sasm=20            
 e98: strict=7            default=7            sasm=7             

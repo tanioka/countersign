@@ -466,7 +466,7 @@ k465: strict=157          default=157          sasm=157
 k466: strict=4            default=4            sasm=4             
 k467: strict=22           default=22           sasm=22            
 k468: strict=12           default=12           sasm=12            
-k469: strict=ERR G7: !_ は関数の実引数の位置にだけ置けます(穴の位置の外)   → 修正案: `!_` は ` default=11           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow1_q の中]   <<<
+k469: strict=ERR G7: !_ は関数の実引数の位置にだけ置けます(穴の位置の外)   → 修正案: `!_` は ` default=11           sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`)   <<<
 k470: strict=21           default=21           sasm=21            
 k471: strict=16           default=16           sasm=16            
 k472: strict=9            default=9            sasm=9             
@@ -686,7 +686,7 @@ k686: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右
 k687: strict=ERR operator-unknown: `!` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '!' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '!'   (両方断る)
 k688: strict=ERR operator-unknown: `$` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '$' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '$'   (両方断る)
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
-k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
+k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  <<<
 k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 名前 `v` の定義の行より上の行で、`v` に届くかどうかが走らせる時に決まる形は、まだコン  <<<
 k693: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)

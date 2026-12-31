@@ -6,7 +6,7 @@ sp05: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]
 sp06: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
 sp07: strict=8            default=8            sasm=8             
 sp08: strict=16           default=16           sasm=16            
-sp09: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+sp09: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   <<<
 sp10: strict=[11, 2]      default=[11, 2]      sasm=[11, 2]       
 sp11: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
 sp12: strict=4            default=4            sasm=4             
@@ -18,7 +18,7 @@ sp17: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]
 sp18: strict=18           default=18           sasm=18            
 sp19: strict=11           default=11           sasm=11            
 sp20: strict=3            default=3            sasm=3             
-sp21: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
+sp21: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
 sp22: strict=13           default=13           sasm=13            
 sp23: strict=8            default=8            sasm=8             
 sp24: strict=15           default=15           sasm=15            
@@ -59,7 +59,7 @@ sp58: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]
 sp59: strict=[6, 1, 2, 3] default=[6, 1, 2, 3] sasm=[6, 1, 2, 3]  
 sp60: strict=7            default=7            sasm=7             
 sp61: strict=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま default=ERR G7: `[F,]` の F は口が1つの関数にします(口が2つ以上か口の数が分からない関数は写せま sasm=ASMERR t.sn: 出せません: 写像の点なし `[f,]` で出せるのは、いちばん外で定義した、仮引数が 1 つの関数だけです  (両方断る)
-sp62: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec) [関数 mkarg1 の中]   <<<
+sp62: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(点なしの関数 `[+ 1]`・`[* n,]`)   <<<
 sp63: strict=1            default=1            sasm=1             
 sp64: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
 sp65: strict=6            default=6            sasm=6             
@@ -99,7 +99,7 @@ sp98: strict=45           default=45           sasm=45
 sp99: strict=`a3`         default=`a3`         sasm=`a3`          
 sp100: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
 sp101: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
-sp102: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+sp102: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   <<<
 sp103: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
 sp104: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
 sp105: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
