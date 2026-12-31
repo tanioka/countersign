@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory() as d:
     open(ok, "w", encoding="utf-8").write("f : n ?\n\tn > 0 : n + (f (n - 1))\n\t0\n\nf 10\n"); open(ng, "w", encoding="utf-8").write("x : (\n")
     rc, t, e = run("--rounds=2", ok); r = rows(t)
     check("源を測る", rc == 0 and set(r) == {"初回だけ", "1 + 2 だけ", "足し算.sn"}, t + e)
+    check("版の行に、読めない書式が残らない", re.search(r"(?m)^版: (?:[0-9a-f]{7,} \d{4}-\d\d-\d\d|不明.*)$", t) is not None, t)
     check("数がありうる大きさ", bool(r) and all(20 < i < 5000 and 0 < s < 60 and 10 < mb < 2000 for i, s, mb in r.values()), str(r))
     check("初回は、コンパイラ自身の翻訳の分だけ重い", bool(r) and r["初回だけ"][2] > r["1 + 2 だけ"][2], str(r))
     check("一時フォルダに写しを残さない", not [x for x in os.listdir(d) if not x.endswith(".sn")], str(os.listdir(d)))
