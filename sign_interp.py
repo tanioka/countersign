@@ -9112,6 +9112,7 @@ def _cli():                                       # コマンド行の入口(`py
         F32[0] = True; sys.argv.remove("--check-f32")
     if "--compare-low" in sys.argv:                     # 比較演算を空白1つの余積より緩く読む(既定。前からの綴りを受ける)
         COMPARE_LOW[0] = True; sys.argv.remove("--compare-low")
+    if os.environ.get("SIGN_LIST_V2") == "1": LIST_V2[0] = True      # 旗を書けない所(本の例の確かめ・REPL を呼ぶ道具)から、新しい読みで走らせる
     if "--list-v2" in sys.argv:
         LIST_V2[0] = True; sys.argv.remove("--list-v2")
     if "--compare-high" in sys.argv:                    # 前の alpha1 の読み: 比較演算が空白1つの余積より強い
