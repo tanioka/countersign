@@ -69,7 +69,7 @@ for f in sorted(glob.glob(os.path.join(HERE, "tests", "cases*.txt"))):
 acc = [] if os.environ.get("V2CHECK_NO_CORPUS") == "1" else accepted(corpus)      # 乱数のプログラムだけを種を変えて走らせる時
 # 3. 乱数のプログラム(tools の fuzz と同じ文法)
 R = random.Random(int(os.environ.get("V2CHECK_SEED", "20261231")))
-def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`", "\\a", "\\b", "[[1 2] [3 4]]", "[[5 6] [7 8] [9 10]]", "[1 2 3]", "__"])
+def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`", "\\a", "\\b", "[[1 2] [3 4]]", "[[5 6] [7 8] [9 10]]", "[1 2 3]", "__", "(~`ab`)", "(~`c`)"])
 def expr(names, fns, d=0):
     r = R.random()
     if d > 3 or r < 0.25: return lit() if (R.random() < 0.45 or not names) else R.choice(names)
@@ -183,5 +183,10 @@ check("定義の無い `__` の長さは書き直さない(None でないはず)
 for src_, want in [("M : `abc`\nf : i ? i < ||M||\n\nf 1\n", True), ("f : i ? i < ||M||\n0x10000 # (f 1)\nM : `abc`\n\nf 1\n", False), ("K : @0x10000\nM : `abc`\nf : i ? i < ||M||\n\nf 1\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("%s: %s" % ("None のはず" if want else "None でないはず(定義より前に関数が動きうる)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
+# 字面の文字列を丸ごと渡す `(~`文字列`)`: 名前の仮引数が、撒かれずに文字列 1 つを受ける
+for src_, want in [("f : p n ? ||p|| + n\n\nf (~`abc`) 5\n", True), ("x : p ? (p ' 0) - \\a\n\n[(x (~`c`)) 9]\n", True),
+                   ("m : b [~s] ? ||s|| + b\nw : p n ? m n p\n\nw (~`abc`) 5\n", True), ("f : p n ? [p n]\n\nf (~`abc`) 5\n", False), ("f : p n ? ||p|| + n\n\nf `abc` 5\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("%s: %s" % ("None のはず" if want else "None でないはず", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
