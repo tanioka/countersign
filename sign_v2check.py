@@ -480,7 +480,21 @@ class Check:
         if k == "seq": return len(n[1]) >= 1 and all(x[0] == "lit" and _is_num(x[1]) for x in n[1])
         if k == "id" and n[1] not in env and self.defs.get(n[1]) is not None and at is not None and self.order.get(n[1], 1 << 30) < at:
             return self.nonunit(self.defs[n[1]], {}, self.order[n[1]])
+        if k == "id" and n[1] not in env and self.defs.get(n[1]) is not None and self.order.get(n[1], 1 << 30) < self.quiet_end():
+            return self.nonunit(self.defs[n[1]], {}, self.order[n[1]])      # 関数の中から: どの関数が動くよりも前に定義が済んでいる名前
         return False
+
+    def quiet_end(self):
+        """頭から続く「静かな行」の終わりの位置。静かな行 = 関数の定義か、関数を呼ばず記憶にも触れない式の定義。
+        ここまでに定義した名前は、どの関数の本体が動く時にも、もう定義が済んでいる"""
+        if getattr(self, "_qe", None) is not None: return self._qe
+        e = 0
+        for n in self.nodes:
+            if n[0] != "def": break
+            if not (n[1] in self.fns and self.fns[n[1]] is n[2]):
+                if any(isinstance(x, tuple) and x and (x[0] in ("input", "lam", "sec", "hole", "post", "lift") or (x[0] == "bin" and len(x) > 1 and x[1] == "#") or (x[0] == "id" and x[1] in self.fns)) for x in self._all(n[2])): break
+            e += 1
+        self._qe = e; return e
 
     # ---- 木を歩く
     def run(self):

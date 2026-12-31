@@ -131,6 +131,10 @@ def prog():
                 "%s : a ?\n\ta > 3 : %s\n\t%s (0x10008 # %s) (%s (a + 1))\n" % (nm, R.choice(["__", "0", "a"]), q, v(), nm),
                 "%s : a ?\n\ta > 3 : __\n\t(@0x10008) = 0 : %s (%s (a + 1)) (%s (a + 2))\n\t%s %s (%s (a + 1))\n" % (nm, q, nm, nm, q, v(), nm)]))
             fns.append((nm, 1)); fns.append((q, 2))
+        elif R.random() < 0.08:                                     # 上で定義した文字列・器の長さを、関数の中から見る
+            nm = "n%d" % i; v = "M%d" % i
+            lines.append("%s : %s\n%s : a ? %s\n" % (v, R.choice(["`abc`", "`c`", "1 2 3", "7", "__", "(@0x10000)", "[[1 2] [3 4]]"]), nm, R.choice(["a < ||%s||" % v, "||%s|| + a" % v, "[||%s|| a]" % v])))
+            fns.append((nm, 1)); names.append(v)
         else:
             nm = "f%d" % i; ar = R.randint(1, 2); ps = ["a", "b"][:ar]
             lines.append("%s : %s ? %s\n" % (nm, " ".join(ps), expr(names + ps, fns + [(nm, ar)] if R.random() < 0.1 else fns))); fns.append((nm, ar))
@@ -175,5 +179,9 @@ r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0\n"), os.path.join(HERE, "_.s
 check("`名前… [~s]` の残りを渡さない呼びは None でないはず", r_ is not None, str(r_))
 r_ = V.sensitive_program(S.parse_source("[2 3] * (||__||)\n"), os.path.join(HERE, "_.sn"))
 check("定義の無い `__` の長さは書き直さない(None でないはず)", r_ is not None, str(r_))
+# 関数の中から見る、上で定義した名前の長さ: どの関数が動くよりも前に定義が済んでいれば通す
+for src_, want in [("M : `abc`\nf : i ? i < ||M||\n\nf 1\n", True), ("f : i ? i < ||M||\n0x10000 # (f 1)\nM : `abc`\n\nf 1\n", False), ("K : @0x10000\nM : `abc`\nf : i ? i < ||M||\n\nf 1\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("%s: %s" % ("None のはず" if want else "None でないはず(定義より前に関数が動きうる)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
