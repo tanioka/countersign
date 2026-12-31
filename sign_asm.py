@@ -20176,12 +20176,21 @@ def inline_nest_ret(nodes):
             if isinstance(q, tuple) and len(q) == 5 and q[0] == "destr" and q[1] == [] and isinstance(q[2], str) and not q[3] and not q[4]: return ("r", q[2])
             return None
         if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and isinstance(nd[2][1], list) and nd[2][1] \
-                and all(pk_(q) is not None for q in nd[2][1]):
+                and all(pk_(q) is not None for q in nd[2][1]) and not any(pk_(q)[0] == "r" for q in nd[2][1][:-1]):      # 最後でない `[~xs]` は、器の要素を 1 つだけ取る
             b_ = nd[2][2]
-            if kinds_(b_, set()) & ({"lam", "def", "cases", "branch", "match", "write", "print", "dev", "post", "hole"} | (set() if re.fullmatch(r"mkrow\d+_q", nd[1]) else {"input"})): continue
+            if kinds_(b_, set()) & ({"lam", "def", "cases", "branch", "match", "write", "print", "dev", "post", "hole", "rows"} | (set() if re.fullmatch(r"mkrow\d+_q", nd[1]) else {"input"})): continue      # rows: 裸の名前の行は、名前が欄の名前になる
             # 出す側が最上位の行を持ち上げた関数(mkrowN_q)は、本体が元の最上位の式なので、メモリの読みを含んでも書き戻せる
             if nd[1] in ids_(b_, set()): continue
             cand[nd[1]] = ([pk_(q) for q in nd[2][1]], b_)
+    import sign_rows
+    info_ = sign_rows.Info(nodes)
+    def ajar_(x, loc):
+        """答えが関数か、口の開いたまま残った適用でありうるか(`f : n ? inc`・`h : n ? add n`・`p : x ? g (x > 5)`)。呼びの答えは `!_`(R125)だが、書き開くと後ろの項を取る"""
+        x = unb(x)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|", ";"): return ajar_(x[3], loc) or x[1] != "&" and ajar_(x[2], loc)
+        h = unb(x[1][0]) if x[0] == "seq" and isinstance(x[1], list) and x[1] else ("",)
+        return info_.mayfn(x, loc) or h[0] == "id" and h[1] in info_.fns and h[1] not in loc and sum(info_.level(y, loc) < 2 for y in x[1][1:]) < sum(1 for q in info_.fns[h[1]][0] if not sign_rows.optional(q))
+    cand = {f_: c_ for f_, c_ in cand.items() if f_ in info_.fns}; lax_ = {f_ for f_, c_ in cand.items() if ajar_(c_[1], info_.locs(f_))}      # lax_: 後ろに項の無い、答えそのものの所でだけ書き開く
     def intish(a):
         a = unb(a)
         if not isinstance(a, tuple) or not a: return False
@@ -20199,8 +20208,10 @@ def inline_nest_ret(nodes):
             key = 3 if x[1] == "'" else 2
             if isinstance(x[key], tuple) and x[key][:1] == ("id",): return tuple(y if j == key else sub(y, env) if isinstance(y, (tuple, list)) else y for j, y in enumerate(x))
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in slots_ and unb(x[1][0])[1] not in env:
-            def head_(y):                                  # 口 2 つ以上の関数に渡す、書いた並び `h (x 7)`: 頭の仮引数が番地の読みに変わっても、長さの見える器のまま(R143 に数えない)
-                u = unb(y); n_ = unb(u[1][0])[1] if u[:1] == ("seq",) and isinstance(u[1], list) and u[1] and unb(u[1][0])[:1] == ("id",) else None
+            def head_(y):                                  # 口 2 つ以上の関数に渡す、書いた並び `h (x 7)` と、書いた並びを受けた仮引数 `h r`: 頭が番地の読みに変わっても、長さの見える器のまま(R143 に数えない)
+                u = unb(y)
+                if u[:1] == ("id",) and u[1] in env and unb(env[u[1]])[:1] == ("seq",): u = unb(env[u[1]]); return unb(u[1][0])[:1] == ("input",) and sum(1 for q in slots_[unb(x[1][0])[1]] if q[0] == "name" or q[1]) >= 2
+                n_ = unb(u[1][0])[1] if u[:1] == ("seq",) and isinstance(u[1], list) and u[1] and unb(u[1][0])[:1] == ("id",) else None
                 return n_ in env and unb(env[n_])[:1] == ("input",) and sum(1 for q in slots_[unb(x[1][0])[1]] if q[0] == "name" or q[1]) >= 2
             return (x[0], [("block", sub(y, env), "seen") if i and head_(y) else sub(y, env) for i, y in enumerate(x[1])]) + tuple(x[2:])
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
@@ -20214,33 +20225,38 @@ def inline_nest_ret(nodes):
         c_ = unb(r_[1]) if r_[:1] in (("nestdec",), ("nestflat",)) else ()
         if c_[:1] == ("seq",) and len(c_) == 2 and len(c_[1]) >= 2 and unb(c_[1][0])[:1] == ("id",) and unb(c_[1][0])[1] in fns_ and all(flat_(y) for y in c_[1][1:]): called[nd[1]] = r_
     slots_ = {nd[1]: nd[2][1] or [] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}
-    def unseen_arg_(its, i, hid):
+    def unseen_arg_(its, i, hid, cur):
         """並び its の i 番目が、決まった口 2 つ以上へ届く、器を返す呼びか(R143 で並びごと `!_`)。書き開くと長さの見える器になり、要素が口へ入ってしまう"""
         h_, c_ = unb(its[0]), unb(its[i])
         if h_[:1] != ("id",) or h_[1] not in slots_ or h_[1] in hid or c_[:1] != ("seq",) or not c_[1] or unb(c_[1][0])[:1] != ("id",) or unb(c_[1][0])[1] not in cand: return False
         b_ = unb(cand[unb(c_[1][0])[1]][1])
-        if b_[0] in ("lit", "neg", "abs", "norm", "cmp") or b_[0] == "bin" and b_[1] in ("+", "-", "%"): return False      # 数の答え
+        if b_[0] in ("neg", "abs", "norm", "cmp") or b_[0] == "lit" and (not isinstance(b_[1], str) or isinstance(b_[1], Char)) or b_[0] == "bin" and b_[1] in ("+", "-", "%"): return False      # 数・文字の答え
         open_ = any(unb(y)[:1] == ("id",) and unb(y)[1] in slots_ or unb(y)[:1] == ("seq",) and unb(y)[1] and unb(unb(y)[1][0])[:1] == ("id",) and len(unb(y)[1]) - 1 < len(slots_.get(unb(unb(y)[1][0])[1], ())) for y in its[1:i])      # 前に関数の項があれば合成
-        return open_ or sum(1 for q in slots_[h_[1]][i - 1:] if q[0] == "name" or q[1]) >= 2
+        loc_ = info_.locs(cur) if cur in info_.fns else {}; took_ = sum(info_.level(y, loc_) == 0 for y in its[1:i])      # 前の実引数が `!_` で消えれば、前の口へも届く
+        return open_ or any(info_.mayfn(y, loc_) for y in its[1:i]) or sum(1 for q in slots_[h_[1]][took_:] if q[0] == "name" or q[1]) >= 2
     def stars_(b):
         """字面の文字列(文字)の繰り返し `n ? `*` * n` か。回数が `!_` なら、呼びも、書き開いた式も `!_`"""
         b = unb(b); return b[:2] == ("bin", "*") and len(b) == 4 and unb(b[2])[:1] == ("lit",) and isinstance(unb(b[2])[1], str) and unb(b[3])[:1] == ("id",)
-    rows_ = []
+    rows_ = []; put_ = []                                 # put_: 書き開いて置いた括り。外の括りとは重ねない(三重の括りは、丸ごと渡す `~x` の印。pure_stack_fold)
     def num_(a, cur, hid):
         """器でも関数でもない、数 1 つか `!_` と分かる式か(仮引数の名前も)"""
         import sign_rows
         if not rows_: rows_.extend([sign_rows.Rows(nodes)]); rows_.append(sign_rows.whole_params(nodes, rows_[0].info))
         info, loc = rows_[0].info, rows_[0].info.locs(cur) if cur in rows_[0].info.fns else {}
         return not (hid - set(loc) - {""}) and sign_rows.unb(a)[0] != "post" and info.kind(a, loc) == "s" and not info.mayfn(a, loc) and not any(n in loc and (cur, n) in rows_[1] for n in sign_rows._names(a))
-    def w(x, cur, hid=frozenset()):
+    def w(x, cur, hid=frozenset(), ans=False):
+        """ans: 答えそのものの所か(最上位の式・関数の本体・枝の値)"""
         if isinstance(x, list): return [w(y, cur, hid) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "id" and len(x) == 2 and x[1] in called and x[1] not in hid: ch[0] = True; return ("block", called[x[1]])
-        if x[0] == "seq" and isinstance(x[1], list) and any(unseen_arg_(x[1], i, hid) for i in range(1, len(x[1]))):
-            return ("seq", [("seq", [w(z, cur, hid) for z in unb(y)[1]]) if unseen_arg_(x[1], i, hid) else w(y, cur, hid) for i, y in enumerate(x[1])]) + tuple(x[2:])
+        if x[0] == "seq" and isinstance(x[1], list) and any(unseen_arg_(x[1], i, hid, cur) for i in range(1, len(x[1]))):
+            return ("seq", [("seq", [w(z, cur, hid) for z in unb(y)[1]]) if unseen_arg_(x[1], i, hid, cur) else w(y, cur, hid) for i, y in enumerate(x[1])]) + tuple(x[2:])
         if x[0] == "lam" and isinstance(x[1], list): hid = hid | {n_ for q in x[1] for n_ in ids_(q, set()) | {q[1] if isinstance(q[1], str) else ""} | set(q[1] if isinstance(q[1], list) else ()) | ({q[2]} if len(q) > 2 and isinstance(q[2], str) else set())}
-        x = tuple(w(y, cur, hid) if isinstance(y, (tuple, list)) else y for y in x)
-        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur:
+        if x[0] == "cases" and ans and isinstance(x[1], list): x = (x[0], [(w(c, cur, hid) if c is not None else None, w(v, cur, hid, True)) for c, v in x[1]]) + tuple(x[2:])
+        else:
+            down = x[0] == "lam" or ans and x[0] == "block" and len(x) == 2
+            x = tuple(w(y, cur, hid, down) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur and (ans or unb(x[1][0])[1] not in lax_):
             ps_, b_ = cand[unb(x[1][0])[1]]
             def argok_(pk, a_):
                 if pk[0] == "n": return intish(a_) or unb(a_)[:1] == ("id",) and unb(a_)[1] in structdefs or stars_(b_) and num_(a_, cur, hid)
@@ -20256,12 +20272,12 @@ def inline_nest_ret(nodes):
                 def av_(pk, a_):
                     if pk[0] != "n" and unb(a_)[0] != "seq" and intish(a_): return ("lift1", a_)
                     return a_
-                return ("block", sub(b_, {pk[1]: av_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])}))
-        return x
+                put_.append(("block", unb(sub(b_, {pk[1]: av_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])})))); return put_[-1]
+        return x[1] if x[0] == "block" and len(x) == 2 and any(x[1] is y for y in put_) else x
     out = []
     for nd in nodes:
         if nd[0] == "def": out.append(("def", nd[1], w(nd[2], nd[1])) + tuple(nd[3:]))
-        else: out.append(w(nd, None))
+        else: out.append(w(nd, None, ans=True))
     if not ch[0]: return nodes
     used_ = set()                                       # 書き開いた後どこからも呼ばれない候補の関数は消す(本体が置き場の器を返す形のまま残ると断る)
     for nd in out:
@@ -20759,7 +20775,9 @@ def str_flat_(nodes):
     def chr_(z):
         z = un_(z)
         return isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], str)
-    ch_ = [False]; one_ = [frozenset()]
+    import sign_rows
+    ch_ = [False]; one_ = [frozenset()]; inf_ = sign_rows.Info(nodes); loc_ = [{}]
+    def open_(q): return inf_.mayfn(q, loc_[0]) or inf_.mayopen(q, loc_[0])      # 口の開いたまま残りうる項 `(5 (add (pr 3 4))) 9`: 開くと、外の並びの後ろの項まで取る
     def ones_(ps):                                      # 仮引数の並び → 値を 1 つだけ受ける名前(裸の名前と、括りの口の頭)
         r_ = set()
         for q_ in ps or []:
@@ -20770,14 +20788,14 @@ def str_flat_(nodes):
         if isinstance(x, list): return [w(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and len(x) >= 3:
-            old_ = one_[0]; one_[0] = ones_(x[1])
+            old_ = one_[0], loc_[0]; one_[0] = ones_(x[1]); loc_[0] = {**loc_[0], **inf_.plocs(x[1] or [], ())}
             try: return ("lam", x[1]) + tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x[2:])
-            finally: one_[0] = old_
+            finally: one_[0], loc_[0] = old_
         x = tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
         if cat_(x) and len(x) == 2 and x[0] == "seq" and any(cat_(y) for y in x[1]):
             out_ = []
             for y in x[1]:
-                if cat_(y) and all(part_(q) for q in un_(y)[1]) and any(chr_(q) or un_(q)[:1] == ("seq",) for q in un_(y)[1]): out_.extend(un_(y)[1]); ch_[0] = True
+                if cat_(y) and all(part_(q) and not open_(q) for q in un_(y)[1]) and any(chr_(q) or un_(q)[:1] == ("seq",) for q in un_(y)[1]): out_.extend(un_(y)[1]); ch_[0] = True
                 elif part_(y) or cat_(y): out_.append(y)
                 else: return x
             return ("seq", out_)
@@ -20803,6 +20821,7 @@ def stack_list_(nodes):
     ch_ = [False]
     import sign_rows
     inf_ = sign_rows.Info(nodes)
+    def many_(h, sh): return h[:1] == ("id",) and h[1] in inf_.fns and h[1] not in sh and sum(1 for q in inf_.fns[h[1]][0] if q[0] == "name" or q[1]) >= 2      # 決まった口 2 つ以上: 関数の答えの器は並びごと `!_`(R143)、書き並べた器は要素を配る
     def w(x, sh, top=False):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -20810,9 +20829,10 @@ def stack_list_(nodes):
             sh = {**sh, **inf_.plocs(x[1] or [], ())}
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "block" and len(x) == 2: return ("block", w(x[1], sh, top))
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and many_(sign_rows.unb(x[1][0]), sh) and not (x[1][0][:1] == ("id",) and x[1][0][1] in fns_): return ("seq", [x[1][0]] + [w(z, sh, True) for z in x[1][1:]])
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
-            n_ = fns_[x[1][0][1]]; its_ = [x[1][0]] + [w(z, sh) for z in x[1][1:]]
-            if len(its_) - 1 > n_ and not top and not any(inf_.kind(a_, sh) == "l" or inf_.level(a_, sh) == 2 for a_ in x[1][1:n_ + 1]):      # 器は幾つもの口を埋め、`!_` は口を埋めない: 書いた数で分けられるのは、数と分かる実引数だけ
+            n_ = fns_[x[1][0][1]]; its_ = [x[1][0]] + [w(z, sh, many_(x[1][0], sh)) for z in x[1][1:]]
+            if len(its_) - 1 > n_ and not top and not any(inf_.mayfn(a_, sh) for a_ in x[1][1:]) and not any(inf_.kind(a_, sh) == "l" or inf_.level(a_, sh) == 2 for a_ in x[1][1:n_ + 1]):      # 器は幾つもの口を埋め、`!_` は口を埋めない: 書いた数で分けられるのは、数と分かる実引数だけ
                 ch_[0] = True
                 return ("seq", [("block", ("seq", its_[:n_ + 1]))] + its_[n_ + 1:])
             return ("seq", its_)
