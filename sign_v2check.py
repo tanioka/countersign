@@ -21,7 +21,7 @@ ARITH = ("+", "-", "*", "/", "%", "^")
 BITS = ("<<", ">>", "&&", "||")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
 EQ = ("==", "!==")                           # 深い等しさ: 答えは左の値か `!_`
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
-KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec"}
+KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec", "struct"}
 
 
 class Sens(Exception):
@@ -93,6 +93,7 @@ class Check:
             try: return self.shape(d, {})
             finally: self.busy.discard(nm)
         if k == "prod": return "N" if self.rows(n, env) else "U"
+        if k == "struct": return "S"
         if k == "cmp":
             return "I" if all(self.shape(x, env) == "I" for x in n[1]) else "U"
         if k == "bin":
@@ -102,6 +103,12 @@ class Check:
             if op == "'":
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
                 if a == "N" and b == "I": return "L"
+                if a == "S":                                   # 構造体の欄(名前で引く)
+                    st = self.struct_of(n[2], env)
+                    if st is not None and n[3][0] == "id" and n[3][1] not in env:
+                        for it_ in st[1]:
+                            if isinstance(it_, tuple) and len(it_) == 2 and it_[0] == n[3][1]: return self.shape(it_[1], {})
+                    return "U"
                 if a == "RS" and b == "I": return "I"          # 残りの要素(空なら、どちらの読みでも `!_`)           # 行の器の行(か、範囲の外の `!_`)      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
                 return "I" if a == "L" and b == "I" else "U"
             if op == "&": return b if a in ("I", "L", "T") else "U"
@@ -147,6 +154,21 @@ class Check:
         ps = lam[1] or []
         if not all(isinstance(p, tuple) and p[0] == "name" and len(p) == 3 and p[2] is None for p in ps): return None
         return ps
+
+    def struct_of(self, n, env, depth=0):
+        """字面の構造体(か、それを右辺に持つ名前)なら、その節"""
+        if depth > 20: return None
+        if n[0] == "block": return self.struct_of(n[1], env, depth + 1)
+        if n[0] == "struct": return n
+        if n[0] == "id" and n[1] not in env and self.defs.get(n[1]) is not None: return self.struct_of(self.defs[n[1]], {}, depth + 1)
+        return None
+
+    def sure_struct(self, n, env, at):
+        """必ず構造体である項(字面か、上で定義した名前): 括りや行にこれが混じると、どちらの読みでも前の道で並ぶ"""
+        if n[0] == "block": return self.sure_struct(n[1], env, at)
+        if n[0] == "struct": return True
+        return n[0] == "id" and n[1] not in env and at is not None and self.order.get(n[1], 1 << 30) < at and self.defs.get(n[1]) is not None \
+            and self.defs[n[1]][0] == "struct"
 
     def sec_app(self, items, env):
         """頭が演算子の節の呼び。写像 `[+ 1,] xs`(答えは Int の器 "L")と畳み込み `[+] xs`(答えは Int "I")で、
@@ -337,6 +359,11 @@ class Check:
         if k == "lam": raise Sens("名前の付かない関数・関数の中の関数は、まだ形を追っていません")
         if k in ("post", "destr", "def", "name"): raise Sens("まだ見ていない所に `%s` があります" % k)
         if k == "sec": raise Sens("演算子の節を、呼びの頭以外で使っています")
+        if k == "struct":
+            for it in n[1]:
+                if not (isinstance(it, tuple) and len(it) == 2 and isinstance(it[0], str)): raise Sens("構造体の欄が、名前と値の形ではありません")
+                self.walk(it[1], env, at)
+            return
         if k in ("neg", "abs", "bnot", "not"): return self.walk(n[1], env, at)
         if k == "input": return self.walk(n[1], env, at)
         if k == "norm":
@@ -415,6 +442,7 @@ class Check:
                 self.walk(a, env, at)
             return
         for x in items: self.walk(x, env, at)
+        if any(self.sure_struct(x, env, at) for x in items): return      # 構造体の混じる並びは、括りの中でも行でも前の読みのまま
         ss = [self.shape(x, env) for x in items]
         old_path = any(x[0] == "input" for x in items)            # 括りの中でも、番地の読みの混じる並びは前の読みのまま
         if seat and not old_path:
