@@ -4,7 +4,8 @@
 - 例: 確かめた答え
 - 表: 節 × 実引数 × 後ろの項 × 置き場 × 番地の値。処理系(--strict)とコンパイラ(emu_cpu)の印字が同じか。コンパイラが断るのは数えるだけ
 - 写像: 写像の点なし `[> 6,] a` の答えを算術の項に置く形。答えは器なので算術は `!_` だが、空(`!_`)なら単位元として消えて、相手の項が答え(V5)
-使い方: python3 test_sections.py [例|表|写像] [件数] [種]"""
+- 名前: 写像の答えに名前を付けて引く形 `q : [* 2,] (xs ' [2~])` の `||q||`・`g q`。写す物が無ければ写像が残る(R95)ので、右辺を書いた `||[* 2,] (xs ' [2~])||` と同じに `!_`
+使い方: python3 test_sections.py [例|表|写像|名前] [件数] [種]"""
 import itertools, random, sys
 import test_slots as T
 M = "0x10000 # %d\n"; F = "f : x ?\n\tx > 5 : x\n\n"
@@ -65,8 +66,18 @@ EV = "ev : n ?\n\tn > 5 : n (n + 1)\n\ntl : [a ~r] ? r\nvs : 4 5 6\n"
 CASES += [(M % v + EV + "u : x ? " + e + "\nu (@0x10000)", w) for e, v, w in [("[+ 1] (ev x)", 5, "__"), ("[+ 1] (ev x)", 6, "__"), ("[* 2] (tl vs)", 5, "[5, 6, 5, 6]"), ("[10 -] (tl (tl (tl vs)))", 5, "__"), ("[> 3] (ev x)", 5, "__")]]
 CASES += [(M % 5 + EV + "u : x ?\n\tx > 3 : [+ 1] (ev x)\n\t7\n\nu (@0x10000)", "__")]
 CASES += [(dense("x", "(s0 x) + 1"), "1"), (dense("[* 2,] x", "(s0 x) & 7"), "7"), (dense("[* 2,] x", "((s0 x) + 1) | 7"), "7")]
+NP = M % 3 + "xs : (@0x10000) 5\nev : n ?\n\tn % 2 = 0 : n\n\ndb : n ? n * 2\nmk : n ? [n (n + 1)]\nzs : [~v] ? ||v||\nln : v ? ||v||\n"
+NMAP = "[* 2,]|[db,]|[ev,]|[> 4,]|[= 3,]|[+ 1,]".split("|")
+NSRC = "(xs ' [2 ~ 3])|(xs ' [1 ~ 3])|(xs ' [0 ~ 1])|(xs ' [1~])|(xs ' [2~])|(xs ' 5)|(xs ' 1)|(mk (@0x10000))|((mk (@0x10000)) ' [2~])|xs".split("|")
+NUSE = ["||q||", "||q|| + 1", "||q|| = 0", "||q|| > 0", "1 + ||q||", "||q|| * 2", "-||q||", "(||q||) | 9", "||q|| & 5", "||q|| 4", "db ||q||", "[||q|| 1]", "||q 1||", "||1 q||", "ln q", "zs q"]
+def names(k, seed):
+    al = list(itertools.product(NMAP, NSRC, NUSE)); random.Random(seed).shuffle(al)
+    for m, a, u in al[:k]: yield "名前 q : %s %s / %s" % (m, a, u), NP + "q : %s %s\n%s" % (m, a, u)
+CASES += [(NP + "q : %s\n%s" % (q, u), w) for q, u, w in [
+    ("[* 2,] (xs ' [2 ~ 3])", "||q||", "__"), ("[* 2,] (xs ' [2 ~ 3])", "1 + ||q||", "1"), ("[* 2,] (xs ' [2~])", "||q||", "__"), ("[> 4,] (xs ' [2~])", "(||q||) | 9", "9"), ("[> 9,] xs", "||q||", "0"), ("[db,] (xs ' [0 ~ 1])", "||q||", "2"),
+    ("[* 2,] (xs ' [2 ~ 3])", "||q 1||", "1"), ("[* 2,] (xs ' [2 ~ 3])", "||1 q||", "1"), ("[> 4,] (xs ' [2~])", "zs q", "__"), ("[> 9,] xs", "zs q", "0"), ("[* 2,] (xs ' [2~])", "zs q", "__"), ("[* 2,] ((mk (@0x10000)) ' [2~])", "||q|| + 1", "1")]]
 def main(argv):
-    what = [a for a in argv if not a.isdigit()] or ["例", "表", "写像"]; k, seed = ([int(a) for a in argv if a.isdigit()] + [700, 1][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
+    what = [a for a in argv if not a.isdigit()] or ["例", "表", "写像", "名前"]; k, seed = ([int(a) for a in argv if a.isdigit()] + [700, 1][len([a for a in argv if a.isdigit()]):])[:2]; bad = 0
     if "例" in what:
         for s, want in CASES:
             w, c = T.interp(s + "\n"), T.comp(s + "\n")
@@ -74,5 +85,6 @@ def main(argv):
         print("例: %d 件" % len(CASES))
     if "表" in what: bad += T.both(table(k, seed), .5 * k, "節")
     if "写像" in what: bad += T.both(maps(k, seed), .35 * k, "写像の算術")
+    if "名前" in what: bad += T.both(names(k * 4 // 7, seed), .15 * k, "名前を付けた写像の答え")
     print("全部 ok" if not bad else "%d 件 NG" % bad); return 1 if bad else 0
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))
