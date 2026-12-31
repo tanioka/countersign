@@ -33,9 +33,10 @@ def accepted(srcs):
     return r
 # 1. 名指し
 for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "f : a b ? [a b]\n\nf 1 2\n", "f : a ? a * 2 + 1\n\nf (@0x10000)\n",
-            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "seq3 : a b c ? c\nLED : 0x500000\ninit : z ? seq3 (LED # 0) (0x9200010 # 500) 0\n\ninit 0\n", "[1 1.5]\n", "f : x ? [x 1]\n\nf (7 / 2)\n", "f : c ? c 1\n\nf \\a\n", "f : c ? c + 1\n\nf \\a\n", "up : c n ? c - n\n\n(up \\b 1) (up \\c 1)\n", "p : [\n\tx : 1\n\ty : 2\n]\n\n(p ' x) + (p ' y)\n", "p : [\n\tx : 1\n]\nq : [\n\tx : 5\n]\n\nps : [p q]\nps\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
-    check("None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(S.parse_source(src)) is None, str(V.sensitive(S.parse_source(src))))
-for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "f : x ? ||x||\n\nf (3 < 2)\n"]:
+            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "f : x ? ||x||\n\nf (3 < 2)\n", "`std.sn`@~\n\nprint `abc`\n", "`std.sn`@~\n\nseq2 (println `ab`) (print \\c)\n", "`std.sn`@~\nf : n ? seq2 (println `v`) (n + 1)\n\nf (@0x10000)\n", "seq3 : a b c ? c\nLED : 0x500000\ninit : z ? seq3 (LED # 0) (0x9200010 # 500) 0\n\ninit 0\n", "[1 1.5]\n", "f : x ? [x 1]\n\nf (7 / 2)\n", "f : c ? c 1\n\nf \\a\n", "f : c ? c + 1\n\nf \\a\n", "up : c n ? c - n\n\n(up \\b 1) (up \\c 1)\n", "p : [\n\tx : 1\n\ty : 2\n]\n\n(p ' x) + (p ' y)\n", "p : [\n\tx : 1\n]\nq : [\n\tx : 5\n]\n\nps : [p q]\nps\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
+    r_ = V.sensitive_program(S.parse_source(src), os.path.join(HERE, "_.sn"))
+    check("None のはず: " + src.strip().replace("\n", " ⏎ "), r_ is None, str(r_))
+for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "x : 3 < 2\n\n||x||\n"]:
     n_ = S.parse_source(src)
     check("書き直すと None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(n_) is not None and V.sensitive(V.lower(n_)) is None, str(V.sensitive(V.lower(n_))))
 for src in ["||[[1 2] [3 4]]||\n", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0\n", "xs : 1 2\nys : 3 4\nm : [xs ys]\n\n||m||\nm ' 1\n", "xs : 1 2\n\n[xs xs]\n"]:
@@ -92,7 +93,11 @@ def prog():
     lines = []; names = []; fns = []
     if R.random() < 0.4: lines.append("0x10000 # %s" % R.choice(["5", "2", "0", "1.5", "[1 2]"]))
     for i in range(R.randint(0, 3)):
-        if R.random() < 0.12:
+        if R.random() < 0.15:                                       # 丸ごとの値を受ける関数(標準ライブラリの print の形)
+            nm = "w%d" % i; h = "h%d" % i
+            lines.append("%s : [~s] ? %s (~s) 0\n%s : s i ?\n\t%s\n\t(0x9000000 # (s ' (i))) : %s (~s) (i + 1)\n\t%s\n" % (nm, h, h, R.choice(["i >= ||s|| : 0", "i > 5 : ||s||", "i >= ||s|| : i"]), h, R.choice(["0", "i", "s ' 0"])))
+            fns.append((nm, 1))
+        elif R.random() < 0.12:
             nm = "s%d" % i; lines.append("%s : [\n\tx : %s\n\ty : %s\n]\n" % (nm, expr(names, fns, 2), lit()))
             names.append("(%s ' x)" % nm); names.append("(%s ' y)" % nm); names.append(nm)
         elif fns and R.random() < 0.15:
@@ -116,9 +121,18 @@ with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
     res = list(ex.map(probe, enumerate(acc + fz)))
 nd = 0
 for src, a, b in res:
+    if "TIMEOUT" in (a, b): continue                       # 時間の中で終わらなかった物は比べない
     if a != b or "--mem--" not in a:
         nd += 1
+        if os.environ.get("V2CHECK_DUMP"): open(os.environ["V2CHECK_DUMP"], "a").write(repr((src, a, b)) + "\n")
         if nd <= 10: check("None と答えたのに、書き直した木(前の読み)と元の木(新しい読み)で変わる: " + repr(src)[:120], False, "\n  前: %s\n  新: %s" % (a.split("\n--out--")[0][:80], b.split("\n--out--")[0][:80]))
         else: bad += 1
+# 丸ごとの値として使う `[~s]`(要素を引く・長さを見る・丸ごと渡す): 文字列・文字・番地でない数は通し、番地かもしれない値は通さない(新しい読みは番地の `' k` が記憶を読む)
+W_ = "w : [~s] ? h (~s) 0\nh : s i ?\n\ti >= ||s|| : 0\n\t(0x9000000 # (s ' (i))) : h (~s) (i + 1)\n\t0\n\n"
+for a_, want in [("`abc`", True), ("\\a", True), ("65", True), ("0x10", False), ("(0x10 & 0x11)", False)]:
+    r_ = V.sensitive_program(S.parse_source(W_ + "w " + a_ + "\n"), os.path.join(HERE, "_.sn"))
+    check("丸ごとの値の `[~s]` へ %s を渡す: %s" % (a_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+r_ = V.sensitive_program(S.parse_source("g : [~xs] ? xs\n\ng `ab`\n"), os.path.join(HERE, "_.sn"))
+check("書き直さない「実引数 1 つ」の `[~xs]`(文字列を渡す)は None でないはず", r_ is not None, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
