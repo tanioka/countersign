@@ -16,7 +16,7 @@
   - 罠(`.Ltrap*`)は何も読まない。
 環境変数 SIGN_OPT=0 で、この段だけ切れる(sign_peep は残る)。
 """
-import re
+import functools, re
 import sign_peep
 from sign_peep import Ins, _parse, _regs
 
@@ -68,6 +68,7 @@ class Fn:
     """解析の対象: 項目(命令・ラベル・コメント)の並びと、枠の様子。"""
     def __init__(self, lines):
         self.items = parse_items(lines)
+        self.an = None                          # 今の命令列の解析(analysis)。命令列を変えたら None に戻す
         self.F = None
         self.cand = set()
         self.scan_frame()
@@ -119,14 +120,21 @@ class Fn:
     def slot_of(self, i):
         """x29 相対の 8 バイトの読み書きなら ('ld'|'st', k)。"""
         if i.mn in ("ldr", "str") and len(i.ops) == 2:
-            m = MEM8.match(i.ops[1])
-            if m and re.fullmatch(r"(x\d+|xzr)", i.ops[0]):
-                k = int(m.group(1) or 0)
+            k = _slotkey(i.ops[0], i.ops[1])
+            if k is not None:
                 if k in self.cand: return ("ld" if i.mn == "ldr" else "st", k)
         return None
 
 
+@functools.lru_cache(maxsize=1 << 13)
+def _slotkey(reg, mem):
+    """8 バイトの読み書き `reg, [x29, #k]` の k。ほかの形なら None"""
+    m = MEM8.match(mem)
+    return int(m.group(1) or 0) if m and re.fullmatch(r"(x\d+|xzr)", reg) else None
+
+
 # ---- 命令の効果 ----
+@functools.lru_cache(maxsize=1 << 13)
 def regbits(o):
     b = 0
     for _, n in _regs(o): b |= 1 << n
@@ -146,9 +154,16 @@ class Eff:
 
 
 def effect(fn, i, slotbit, wbit=None):
-    e = Eff(); mn, ops = i.mn, i.ops
-    if mn == "stp" and ops[:2] == ["x29", "x30"] and len(ops) == 3 and ops[2].startswith("[sp"): e.use = (1 << 29) | (1 << 30); return e
-    if mn == "ldp" and ops[:2] == ["x29", "x30"] and len(ops) == 4: e.defs = (1 << 29) | (1 << 30); return e
+    """命令 i の効果。同じ綴りの命令は、同じ Eff を使い回す(Eff は作った後で書き換えない)"""
+    sl = fn.slot_of(i)
+    return _effect(i.mn, tuple(i.ops), sl, None if sl is None else wbit if wbit is not None else slotbit[sl[1]])
+
+
+@functools.lru_cache(maxsize=1 << 13)
+def _effect(mn, ops, sl, b):
+    e = Eff()
+    if mn == "stp" and ops[:2] == ("x29", "x30") and len(ops) == 3 and ops[2].startswith("[sp"): e.use = (1 << 29) | (1 << 30); return e
+    if mn == "ldp" and ops[:2] == ("x29", "x30") and len(ops) == 4: e.defs = (1 << 29) | (1 << 30); return e
     if mn == "ret": e.use = RETUSE; e.term = True; e.uncond = True; return e
     if mn == "b" and len(ops) == 1: e.br = "b"; e.tgt = ops[0]; e.uncond = True; return e
     if mn.startswith("b.") and len(ops) == 1: e.br = "bc"; e.tgt = ops[0]; e.use = F_BIT; return e
@@ -165,10 +180,8 @@ def effect(fn, i, slotbit, wbit=None):
     if mn in ("blr", "br", "svc") or mn == "bl":
         if mn == "br": raise Bail("br")
         e.call = "help"; e.use = ALLREG; e.defs = CALLER | F_BIT | HELPER_EXTRA; return e
-    sl = fn.slot_of(i)
     if sl:
         e.slot = sl
-        b = wbit if wbit is not None else slotbit[sl[1]]
         if sl[0] == "ld": e.defs = regbits(ops[0]); e.use = b; e.rm = True
         else: e.use = regbits(ops[0]); e.defs = b; e.rm = True
         if sl[0] == "ld" and not (e.defs and e.defs <= (1 << 31) - 1): e.unk = True
@@ -201,6 +214,12 @@ def effect(fn, i, slotbit, wbit=None):
         return e
     e.unk = True; e.use = ALLREG | F_BIT
     return e
+
+
+def analysis(fn):
+    """fn の今の命令列の解析。前の段が何も変えていなければ、前の物をそのまま使う"""
+    if fn.an is None: fn.an = Analysis(fn)
+    return fn.an
 
 
 class Analysis:
@@ -242,6 +261,7 @@ class Analysis:
                 if e.br == "bc" and t.startswith(".Ltrap"): pass
             elif self.nxt[n] is not None: s.append(self.nxt[n])
             self.succ[n] = s
+        self.make_blocks()
         self.make_webs()
         self.liveness()
 
@@ -250,19 +270,9 @@ class Analysis:
         self.eff[n] = effect(self.fn, self.fn.items[n].ins, self.slotbit, self.wbit[w] if w is not None else None)
         return self.eff[n]
 
-    def make_webs(self):
-        """スロットの定義(str)と使用(ldr)を、届く定義でつないだ『網』に分ける。同じスロットでも、生きている区間が別なら別の変数になる。"""
-        if not self.slots: return
+    def make_blocks(self):
+        """基本ブロック(命令の番号の並び)と、その前後"""
         idx = self.idx; eff = self.eff
-        parent = {}
-        def find(x):
-            while parent.setdefault(x, x) != x:
-                parent[x] = parent[parent[x]]; x = parent[x]
-            return x
-        def union(a_, b_):
-            ra, rb = find(a_), find(b_)
-            if ra != rb: parent[ra] = rb
-        # ブロック
         leaders = {idx[0]} if idx else set()
         for n in idx:
             e = eff[n]
@@ -277,29 +287,40 @@ class Analysis:
         for b, ns in enumerate(blocks):
             for t in self.succ[ns[-1]]:
                 if t in blk and blk[t] not in sb[b]: sb[b].append(blk[t]); pb[blk[t]].append(b)
+        self.blocks, self.blk_of, self.succ_b, self.pred_b = blocks, blk, sb, pb
+
+    def make_webs(self):
+        """スロットの定義(str)と使用(ldr)を、届く定義でつないだ『網』に分ける。同じスロットでも、生きている区間が別なら別の変数になる。"""
+        if not self.slots: return
+        idx = self.idx; eff = self.eff
+        parent = {}
+        def find(x):
+            while parent.setdefault(x, x) != x:
+                parent[x] = parent[parent[x]]; x = parent[x]
+            return x
+        def union(a_, b_):
+            ra, rb = find(a_), find(b_)
+            if ra != rb: parent[ra] = rb
+        blocks, blk, sb, pb = self.blocks, self.blk_of, self.succ_b, self.pred_b
         entries = {0} | {blk[k] for name, k in self.first_after.items() if k is not None and not name.startswith(".L") and k in blk}
         slots = self.slots
         # 入口で届いている定義: 各スロットの ("e", k)
         out = [None] * len(blocks)             # out[b][k] = frozenset
         inn = [None] * len(blocks)
-        def transfer(b, st, record):
+        def join(b, st):
+            """ブロック b の読みと書きを、届く定義とつなぐ(st = 入口で届いている定義。書き換えない)"""
+            here = {}
             for n in blocks[b]:
                 e = eff[n]
-                if e.slot:
-                    kind, k = e.slot
-                    if kind == "ld":
-                        if record:
-                            ds = st[k]
-                            first = None
-                            for d_ in ds:
-                                if first is None: first = d_
-                                else: union(first, d_)
-                            if first is None: first = ("u", n)
-                            union(("l", n), first)
-                    else:
-                        st[k] = frozenset([("s", n)])
-                        if record: union(("l", n), ("s", n))
-            return st
+                if not e.slot: continue
+                kind, k = e.slot
+                if kind == "ld":
+                    first = None
+                    for d_ in here.get(k) or st[k]:
+                        if first is None: first = d_
+                        else: union(first, d_)
+                    union(("l", n), ("u", n) if first is None else first)
+                else: here[k] = (("s", n),); union(("l", n), ("s", n))
         gen = [{} for _ in blocks]             # ブロックの中で最後に書く定義(不動点を解く間は、命令を 1 つずつ見ずにこれだけを重ねる)
         for b, ns in enumerate(blocks):
             for n in ns:
@@ -309,7 +330,13 @@ class Analysis:
         while work:
             b = work.pop(0); inq.discard(b)
             ps = [out[p] for p in pb[b] if out[p] is not None]
-            if b not in entries and len(ps) == 1: st = dict(ps[0])
+            if b not in entries and ps:                    # 前のブロックごとに違う所だけを合わせる
+                st = dict(ps[0])
+                for o_ in ps[1:]:
+                    if o_ is ps[0]: continue
+                    for k, v in o_.items():
+                        w = st[k]
+                        if v is not w and v != w: st[k] = w | v
             else:
                 st = {}
                 for k in slots:
@@ -323,7 +350,7 @@ class Analysis:
                 for t in sb[b]:
                     if t not in inq: work.append(t); inq.add(t)
         for b in range(len(blocks)):
-            if inn[b] is not None: transfer(b, dict(inn[b]), True)
+            if inn[b] is not None: join(b, inn[b])
         roots = {}
         for n in idx:
             e = eff[n]
@@ -334,18 +361,25 @@ class Analysis:
         for n, w in self.webof.items(): self.reeff(n)
 
     def liveness(self):
-        live_in = {n: 0 for n in self.idx}; live_out = {n: 0 for n in self.idx}
-        order = list(reversed(self.idx))
-        ch = True
-        while ch:
-            ch = False
-            for n in order:
-                e = self.eff[n]
-                lo = 0
-                for s in self.succ[n]: lo |= live_in[s]
-                li = e.use | (lo & ~e.defs)
-                if lo != live_out[n] or li != live_in[n]:
-                    live_out[n] = lo; live_in[n] = li; ch = True
+        blocks, sb, pb, eff = self.blocks, self.succ_b, self.pred_b, self.eff
+        use = []; dfs = []                                 # ブロックごとの、読む物(ブロックの中で書く前に)と書く物
+        for ns in blocks:
+            u = d = 0
+            for n in reversed(ns): e = eff[n]; u = e.use | (u & ~e.defs); d |= e.defs
+            use.append(u); dfs.append(d)
+        bin_ = [0] * len(blocks); bout = [0] * len(blocks); work = list(range(len(blocks))); inq = set(work)
+        while work:
+            b = work.pop(); inq.discard(b); lo = 0
+            for t in sb[b]: lo |= bin_[t]
+            bout[b] = lo; li = use[b] | (lo & ~dfs[b])
+            if li != bin_[b]:
+                bin_[b] = li
+                for q in pb[b]:
+                    if q not in inq: work.append(q); inq.add(q)
+        live_in, live_out = {}, {}
+        for b, ns in enumerate(blocks):
+            lo = bout[b]
+            for n in reversed(ns): e = eff[n]; live_out[n] = lo; lo = live_in[n] = e.use | (lo & ~e.defs)
         self.live_in, self.live_out = live_in, live_out
 
 
@@ -353,13 +387,14 @@ class Analysis:
 def dce(fn):
     total = 0
     while True:
-        a = Analysis(fn); ch = 0
+        a = analysis(fn); ch = 0
         for n in a.idx:
             e = a.eff[n]
             if e.rm and e.defs and (e.defs & a.live_out[n]) == 0 and not fn.items[n].keep:
                 fn.items[n].dead = True; ch += 1
         total += ch
         if not ch: return total
+        fn.an = None
 
 
 # ---- 共通部分式・コピーの伝播(前向き) ----
@@ -371,27 +406,28 @@ def bits_of(mask):
     return out
 
 
+@functools.lru_cache(maxsize=1 << 13)
+def _operand(o):
+    """オペランドの読み: (レジスタの番号, None) か (None, 値の印)"""
+    o = o.strip()
+    if o.startswith("#") or o.startswith(":"): return None, ("i", o)
+    m = re.fullmatch(r"x(\d+)", o)
+    if m and int(m.group(1)) < 29: return int(m.group(1)), None
+    return None, ("i", "#0") if o == "xzr" else ("t", o)
+
+
+@functools.lru_cache(maxsize=1 << 13)
+def _dest(mn, ops):
+    """計算の命令の書き先 x0〜x28 の番号。movk(前の値も読む)・w の形・ほかの命令は None"""
+    if mn in ALU and mn != "movk" and ops and re.fullmatch(r"x\d+", ops[0]) and int(ops[0][1:]) < 29 and not any(re.fullmatch(r"w\d+", o) for o in ops): return int(ops[0][1:])
+    return None
+
+
 def avail(fn):
-    a = Analysis(fn); its = fn.items
+    a = analysis(fn); its = fn.items
     idx = a.idx
     if not idx: return 0
-    # 基本ブロック
-    leaders = {idx[0]}
-    for n in idx:
-        e = a.eff[n]
-        if e.br or e.term:
-            if a.nxt[n] is not None: leaders.add(a.nxt[n])
-    for name, k in a.first_after.items():
-        if k is not None: leaders.add(k)
-    blocks = []; blk_of = {}
-    cur = None
-    for n in idx:
-        if n in leaders: cur = []; blocks.append(cur)
-        cur.append(n); blk_of[n] = len(blocks) - 1
-    succ_b = [[] for _ in blocks]
-    for b, ns in enumerate(blocks):
-        for s in a.succ[ns[-1]]:
-            if s in blk_of and blk_of[s] not in succ_b[b]: succ_b[b].append(blk_of[s])
+    blocks, blk_of, succ_b = a.blocks, a.blk_of, a.succ_b
     in_st = [None] * len(blocks)
     in_st[0] = {}
     entries = {0}
@@ -403,12 +439,8 @@ def avail(fn):
         return st[key]
 
     def opid(st, o, n):
-        o = o.strip()
-        if o.startswith("#") or o.startswith(":"): return ("i", o)
-        m = re.fullmatch(r"x(\d+)", o)
-        if m and int(m.group(1)) < 29: return getid(st, int(m.group(1)), n)
-        if o == "xzr": return ("i", "#0")
-        return ("t", o)
+        r, v = _operand(o)
+        return v if r is None else getid(st, r, n)
 
     def transfer(st, n, rewrite):
         """命令 n を通したあとの状態を st に作る。rewrite なら (消す・置き換える) を返す。"""
@@ -447,12 +479,8 @@ def avail(fn):
                 st[key] = v
                 return None
         # 一般
-        for r in bits_of(e.defs & ALLREG):
-            if r < 29 and not (mn in ALU and ops and re.fullmatch(r"[xw]\d+", ops[0]) and int(ops[0][1:]) == r and mn in EXPR | {"mov"} and not any(re.fullmatch(r"w\d+", o) for o in ops)):
-                pass
-        d = None
-        if mn in ALU and ops and re.fullmatch(r"x\d+", ops[0]) and int(ops[0][1:]) < 29: d = int(ops[0][1:])
-        if d is not None and not (e.defs & F_BIT) and mn != "movk" and not any(re.fullmatch(r"w\d+", o) for o in ops):
+        d = _dest(mn, tuple(ops))                       # 値を覚える書き先(64 ビットの計算だけ)
+        if d is not None and not (e.defs & F_BIT):
             if mn == "mov" and len(ops) == 2:
                 v = opid(st, ops[1], n)
                 if v[0] == "t": v = ("d", n)
@@ -460,7 +488,6 @@ def avail(fn):
                 v = (mn,) + tuple(opid(st, o, n) for o in ops[1:])
                 if any(x[0] == "t" for x in v[1:] if isinstance(x, tuple)): v = ("d", n)
             else: v = ("d", n)
-            if v[0] == "i" and False: pass
             if st.get(d) == v and v[0] != "d": return ("del",)
             if rewrite and mn in EXPENSIVE and v[0] not in ("d",):
                 for r in sorted(r for r, vv in st.items() if isinstance(r, int) and vv == v and r != d and (r < 13 or r >= 19)):
@@ -475,11 +502,12 @@ def avail(fn):
         return None
 
     # 不動点
-    work = sorted(entries); seen_iter = 0
+    work = sorted(entries); seen_iter = 0; last = [None] * len(blocks)
     while work and seen_iter < 20000:
         seen_iter += 1
         b = work.pop(0)
-        st = dict(in_st[b])
+        if last[b] is in_st[b]: continue                   # 前に通した時と入口の状態が同じ: もう一度通しても何も変わらない
+        last[b] = in_st[b]; st = dict(in_st[b])
         for n in blocks[b]: transfer(st, n, False)
         for s in succ_b[b]:
             if in_st[s] is None: in_st[s] = dict(st); work.append(s)
@@ -525,6 +553,7 @@ def avail(fn):
                 if act[0] == "del": it.dead = True; changed += 1
                 elif act[0] == "mov":
                     it.ins = Ins("mov", [act[1], act[2]], i.cm); it.raw = None; changed += 1
+    if changed: fn.an = None
     return changed
 
 
@@ -537,7 +566,7 @@ def _readpos(i):
 
 # ---- ループ不変式の移動 ----
 def licm(fn):
-    a = Analysis(fn); its = fn.items; moved = 0
+    a = analysis(fn); its = fn.items; moved = 0
     # 戻り辺: 後ろのラベルへ飛ぶ分岐
     loops = []
     for n in a.idx:
@@ -586,7 +615,7 @@ def licm(fn):
             inss = [its[m_].ins for m_ in chain]
             for m_ in chain: its[m_].dead = True
             for ins in reversed(inss): its.insert(hl, It("i", ins=ins, raw=None))
-            moved += len(chain)
+            moved += len(chain); fn.an = None
             return moved + licm(fn)
         for n in body:
             i = its[n].ins; e = a.eff[n]
@@ -605,7 +634,7 @@ def licm(fn):
         node = its[n]
         node.dead = True
         its.insert(hl, It("i", ins=node.ins, raw=None))
-        moved += 1
+        moved += 1; fn.an = None
         return moved + licm(fn)             # 添字が動いたので解析し直す
     return moved
 
@@ -623,7 +652,7 @@ def loop_ranges(a):
 
 
 def promote(fn):
-    a = Analysis(fn); its = fn.items
+    a = analysis(fn); its = fn.items
     if fn.F is None or fn.rets != 1 or fn.ldps != 1 or not a.slots: return 0
     if fn.F + 200 > 30000: return 0
     for n in a.idx:                         # 関数が既に x19〜x28 を使っていれば手を出さない
@@ -706,7 +735,7 @@ def promote(fn):
         if mn == "mov" and ops == ["x29", "sp"]:
             for (m2, o2) in saves(F):
                 x = It("i", ins=Ins(m2, o2, " 呼ぶ側のために保存(x19〜x28 は呼び出し先が保つ約束)")); x.keep = True; out.append(x)
-    fn.items = out; fn.F = NF
+    fn.items = out; fn.F = NF; fn.an = None
     return len(color)
 
 
@@ -849,7 +878,7 @@ def optimize(lines):
     if os.environ.get("SIGN_OPT", "1") == "0": return sign_peep.optimize(lines)
     try:
         fn = Fn(lines)
-        Analysis(fn)
+        analysis(fn)
     except Bail:
         return sign_peep.optimize(lines)
     tr = None
