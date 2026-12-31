@@ -133,6 +133,8 @@ jobs:
       - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
         if: steps.olean.outputs.cache-hit != 'true'
         run: python3 formal/lean/build_tree.py /tmp/olean 2          # 3 本以上にしない: 機械が混むと bv_decide が時間切れになりうる(2026-12-31 に SirZPdiv が落ちた)。速くもならない
+      - name: 設計者の Lean との橋(formal/link。設計者の 2 ファイルは sign_version.json の版を取ってくる。エラー・sorry・余分な公理があれば失敗)
+        run: python3 formal/link/build_link.py --olean /tmp/olean --out /tmp/olean-link
       - name: 定数で割る割り算を掛け算とずらしにする証明(formal/divmagic の 3 本。エラー・sorry があれば失敗)
         run: |
           set -euo pipefail
