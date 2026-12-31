@@ -4,7 +4,7 @@
 # 使い方: sh run.sh            (配線の要らない 22 本を比べる)
 #         sh run.sh speed      (速さの比べ。4 つのプログラムを 3 通りに組んだ物を 5 周。数分)
 #         sh run.sh par        (並列の比べ。2 つのプログラムを 直列・2 本・4 本・投機・軽さ見ず で 5 周。1 分ほど)
-#         sh run.sh div        (割り算の比べ。字面で割る 4 つのプログラムを sdiv・範囲の掛け算・掛け算とずらし で 5 周。1〜2 分)
+#         sh run.sh div        (割り算の比べ。字面で割る 4 つのプログラムを sdiv・掛け算とずらし・今(範囲の掛け算) で 5 周。1〜2 分)
 #         sh run.sh intmin     (最小値の比べ。8 つのプログラムを --no-intmin(前の既定) と 既定 で 5 周。数分)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)

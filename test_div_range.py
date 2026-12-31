@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""test_div_range.py — 割られる数の範囲が分かる時に、字面で割る所を掛け算 1 つとずらしにする(sign_asm.py の div_range、--rangediv)こと。
+"""test_div_range.py — 割られる数の範囲が分かる時に、字面で割る所を掛け算 1 つとずらしにする(sign_asm.py の div_range、既定。--no-rangediv で切る)こと。
  1. 選ぶ数: range_magic の (k, m) が、Lean の RangeMagic.Good と同じ条件を満たし、並びの答えが 0 へ丸めた商と同じ(端と乱数。小さい範囲は全数)
- 2. 形: 範囲が分かれば割り算の命令が出ない。分からない・`!_` になりうる・旗が無い時は出る
+ 2. 形: 範囲が分かれば割り算の命令が出ない。分からない・広すぎる・旗を切った時は出る
  3. 答え: 機械語(a64emu.py)を、インタープリタ(--check-int)と比べる
  4. Lean: lean があれば RangeMagic.lean を検査する(sorry が無いこと)。SIGN_REQUIRE_LEAN=1 なら、lean が無いことを失敗にする
 使い方: python3 test_div_range.py [種=1] [個数=60]"""
@@ -18,7 +18,7 @@ def asm(src, *a):
     open(P, "w").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO()
     try:
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
-    finally: sign_asm.RANGEDIV[0] = False
+    finally: sign_asm.RANGEDIV[0] = True
     return o.getvalue() if rc == 0 else None, e.getvalue()
 def run(t):
     m = a64emu.Emu(t, b"", 20_000_000); why = m.run(); return bytes(m.out).decode() + ("" if why == "ret" else "<%s>" % why)
@@ -46,7 +46,7 @@ GET = "\nprintln_int ((f (@0x20000)) | 5)\n"
 for nm, src, args, want in [
         ("範囲が分かる(0 以上)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", ("--rangediv",), "smull"), ("負にもなる", "f : n ?\n\t(-1000) < n < 1000 : n %% 7\n\t7\n".replace("%%", "%"), ("--rangediv",), "smull"),
         ("32 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 4000000000 : n / 1000\n\t7\n", ("--rangediv",), "mul"), ("範囲が分からない", "f : n ? n / 60\n", ("--rangediv",), "sdiv"),
-        ("積が 64 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 100000000000 : n / 10\n\t7\n", ("--rangediv",), "sdiv"), ("範囲が広すぎる", "f : n ?\n\tn >= 0 : n / 60\n\t7\n", ("--rangediv",), "sdiv"), ("旗が無い(既定)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", (), "sdiv")]:
+        ("積が 64 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 100000000000 : n / 10\n\t7\n", ("--rangediv",), "sdiv"), ("範囲が広すぎる", "f : n ?\n\tn >= 0 : n / 60\n\t7\n", ("--rangediv",), "sdiv"), ("旗が無い(既定)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", (), "smull"), ("旗を切る", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", ("--no-rangediv",), "sdiv")]:
     t, e = asm(src + GET, *args); b = part(t, "f") if t else ""
     check("形: " + nm, bool(t) and "\t%s " % want in b and ("sdiv" in b) == (want == "sdiv"), b[-600:] + e[-200:])
 
