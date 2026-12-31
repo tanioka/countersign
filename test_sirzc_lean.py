@@ -22,7 +22,7 @@ def gen(r, d, vars_, funcs):
     if k in ("and", "or"): return (k, g(), g())
     if k == "call":
         f = r.choice(list(funcs)); return ("call", f, [g() for _ in funcs[f]])
-    return ("rows", [((g() if r.random() < 0.8 else None), g()) for _ in range(r.randint(1, 3))])
+    return ("rows", [((g() if r.random() < 0.8 else None), g()) for _ in range(r.randint(1, 3))]) + ((True,) if r.random() < 0.6 else ())      # 印つき(ソースに書いた枝)と、印なし(`(c & v) | 残り`)
 
 def lean_t(t, params):
     k = t[0]
@@ -40,6 +40,7 @@ def lean_t(t, params):
         return f"(.call {t[1]} {acc})"
     acc = ".void"
     for c, v in reversed(t[1]):
+        if len(t) > 2: acc = f"(.pickC {'(.int 1)' if c is None else lean_t(c, params)} {lean_t(v, params)} {acc})"; continue          # 既定の行は、条件がいつも通る枝
         acc = f"(.rowD {lean_t(v, params)} {acc})" if c is None else f"(.rowC {lean_t(c, params)} {lean_t(v, params)} {acc})"
     return acc
 
@@ -51,14 +52,14 @@ def prog(r):
         body = gen(r, r.randint(1, 3), ps, dict(ar))
         if r.random() < 0.6:                        # 自分を呼ぶ(再帰)のは、止まる形の条件つきの行だけ(数が増えて爆発しないように)
             self_call = ("call", i, [("op", "-", ("var", ps[0]), ("int", 1))] + [("var", p) for p in ps[1:]])
-            body = ("rows", [(("cmp", ">", ("var", ps[0]), ("int", 0)), ("op", "+", ("var", ps[0]), self_call)), (None, body)])
+            body = ("rows", [(("cmp", ">", ("var", ps[0]), ("int", 0)), ("op", "+", ("var", ps[0]), self_call)), (None, body)]) + ((True,) if r.random() < 0.6 else ())
         funcs[i] = (ps, body); ar[i] = ps
     top = gen(r, r.randint(1, 3), [], ar)
     return funcs, ar, top
 
 def to_py(t, nm):
     if t[0] == "call": return ("call", nm(t[1]), [to_py(a, nm) for a in t[2]])
-    if t[0] == "rows": return ("rows", [((None if c is None else to_py(c, nm)), to_py(v, nm)) for c, v in t[1]])
+    if t[0] == "rows": return ("rows", [((None if c is None else to_py(c, nm)), to_py(v, nm)) for c, v in t[1]]) + t[2:]
     if t[0] in ("int", "void", "var"): return t
     if t[0] == "chain": return ("chain", t[1], [to_py(x, nm) for x in t[2]])
     return tuple([t[0]] + [x if isinstance(x, str) else to_py(x, nm) for x in t[1:]])
