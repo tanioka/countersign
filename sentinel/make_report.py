@@ -40,6 +40,8 @@ def oracle_sweep(limit):
     return w + n[1] * 10**9 + n[2] * 10**14
 
 def run(cmd, **kw): return subprocess.run(cmd, capture_output=True, text=True, timeout=300, **kw)
+def refusal(r):                                # 断りの 1 行(その下に、断った所と直し方の行が続く)
+    ls = r.stderr.strip().splitlines() or [""]; return next((l for l in ls if "出せません: " in l), ls[-1])[:160]
 class Engines:
     def __init__(self, tmp): self.tmp = tmp; self.qemu = shutil.which("qemu-aarch64"); shutil.copy(os.path.join(ROOT, "std.sn"), tmp)       # 取り込みは、ファイルのあるフォルダから探す
     def make(self, name, body, src_file):
@@ -52,7 +54,7 @@ class Engines:
     def aarch64(self, p, extra=(), timeout=300):
         if not self.qemu: return None
         elf = p[:-3] + ".elf"; r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + list(extra) + [p, "--elf=" + elf])
-        if r.returncode != 0: return "出せません: " + r.stderr.strip().splitlines()[-1][:160]
+        if r.returncode != 0: return "出せません: " + refusal(r)
         via = "SIR 経由で出します" in r.stderr
         q = subprocess.run([self.qemu, elf], capture_output=True, text=True, timeout=timeout); return ((q.stdout.strip().splitlines() or [""])[-1], via)
 
@@ -60,7 +62,7 @@ class Engines:
         """機械語を走らせて、出力の全部の行を返す((行のリスト, SIR 経由か)。出せなければ文字列)。"""
         if not self.qemu: return None
         elf = p[:-3] + ".elf"; r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir", p, "--elf=" + elf])
-        if r.returncode != 0: return "出せません: " + r.stderr.strip().splitlines()[-1][:160]
+        if r.returncode != 0: return "出せません: " + refusal(r)
         q = subprocess.run([self.qemu, elf], capture_output=True, text=True, timeout=timeout)
         return (q.stdout.strip().splitlines(), "SIR 経由で出します" in r.stderr)
 
@@ -138,7 +140,7 @@ def stages(eng, src_file, tmp, all_opt=None, all_opt2=None):
         elf = p[:-3] + "_" + tag + ".elf"
         r = run([sys.executable, SIGN, "--asm", "--strict", "--via-sir"] + extra + [p, "--elf=" + elf])
         via = "SIR 経由で出します" in r.stderr
-        res[tag] = (r.returncode, via, r.stderr.strip().splitlines()[-1][:160] if r.returncode and r.stderr.strip() else "", elf)
+        res[tag] = (r.returncode, via, refusal(r) if r.returncode else "", elf)
     rc, via, why, _ = res["opt"]
     if rc: out.append(("3. SIR 経由の機械語", "断り", "出せません: " + why))
     elif not via: out.append(("3. SIR 経由の機械語", "断り", "SIR の道が断り、ふつうの道(旧経路)に降りた"))

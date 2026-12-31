@@ -425,6 +425,12 @@ def error_hint(e):
         if not tip and re.match(r"解釈できないトークン: '[)\]}]'", msg): tip = "閉じる括弧が 1 つ多いか、開く括弧がありません"
         return "  → 案内: " + tip if tip else ""
     except Exception: return ""                                      # 案内の補助。失敗してもエラーはそのまま出す
+def error_lines(e):
+    """誤りの所の、源の行と桁の印(場所の分からない誤りなら空)"""
+    loc = getattr(e, "loc", None); src = SRC_LINES.get(loc[0]) if loc else None
+    if not src or not 0 < loc[1] <= len(src): return []
+    row = src[loc[1] - 1]
+    return [f"  {loc[1]:>4} | {row}", f"       | {''.join(c if c == chr(9) else ' ' for c in row[:loc[2] - 1])}^"]
 def refusal_note(why):
     """既定のモードが、--strict の断る源を前からの寛容な読みで走らせた時の言い添え【実装】。答えが思った物と違う理由になる事が多い"""
     why = why[4:] if why.startswith("エラー: ") else why
@@ -5349,7 +5355,9 @@ class Parser:
             while self.peek() is not None and self.peek().kind != "CLOSE":
                 u = self.next()
                 if self.is_op(u, "~"):
+                    if self.peek() is None: raise SyntaxError("仮引数の閉じ括弧がありません")
                     r_ = self.next(); rest = r_.text
+                    if r_.kind == "CLOSE" and not STRICT_GATES: raise SyntaxError("param-not-name: 残りを受ける括りには名前が要ります(`[~xs]`。§4 R119)")
                     if STRICT_GATES and r_.kind != "ID": raise SyntaxError(f"param-not-name: 括りの仮引数の中は名前で書きます(`~{rest}` は名前でない。§4 R119)")
                 elif STRICT_GATES and self.is_op(u, ":") and u.kind == "OP":      # R131: 括りの中の `:` の行は、読む段で止める(G22 より先)
                     nm_ = (names[-1] if names else rest) or None
@@ -5379,7 +5387,9 @@ class Parser:
             if self.peek() is None: raise SyntaxError("仮引数の閉じ括弧がありません")
             self.next(); return ("destr", names, rest, dflts, after)
         if self.is_op(t, "~"):
-            raise Gate("G22: 括りの外の ~x は仮引数に書けません(2026-10-04 に廃止、R67)。`[x ~xs]` と括って書きます")
+            e_ = Gate("G22: 括りの外の ~x は仮引数に書けません(2026-10-04 に廃止、R67)。`[x ~xs]` と括って書きます")
+            if t.line: e_.loc = (PARSE_FILE, t.line, t.col)
+            raise e_
         if t.kind == "HOLE" and not STRICT_GATES: return ("name", f"_{self.i}", None)      # 使わない位置(名前は付けない)
         if t.kind != "ID": raise SyntaxError(f"param-not-name: 仮引数は名前か括りで書きます(§3.4・R24・R119): {t.text!r}" + ("。仮引数は外へ渡す名前でないので `#` は付けません。外へ渡すなら定義の行の頭に `#` を付けます" if t.text == "#" else ""))
         return ("name", t.text, None)
@@ -7483,6 +7493,11 @@ def check_bracket_question_rows(rows):
         k, i, j = best; ind, text = rows[i]
         raise bracket_question_error(text, getattr(rows[k][1], "lineno", 0), rows[k][0], ind, rows[:i], [(rows[m][0], rows[m][1]) for m in range(i + 1, j)])
 
+def row_error(kind, msg, row, ind=None):
+    """行 row(論理行)を名指す誤り"""
+    e = kind(msg); ln = getattr(row, "lineno", 0)
+    if ln: e.loc = (PARSE_FILE, ln, (getattr(row, "indent", 0) if ind is None else ind) + 1)
+    return e
 def take_block(rows, i):                       # rows[i] の子(より深い行)と、括りの閉じ行を取り出す
     ind, text = rows[i]
     j, children = i + 1, []
@@ -7498,7 +7513,7 @@ def take_block(rows, i):                       # rows[i] の子(より深い行)
                 children = ChainRows(children); children.more = [ch2] + list(getattr(ch2, "more", ())); j = j2
             else:
                 tail = t0 if question_in_open(text.rstrip()) else t0[1:]; j += 1          # `[x ?` ⏎ 本体 ⏎ `]` は閉じを残す(spliced)
-        else: raise SyntaxError("閉じ括弧の行がありません(開きと同じ深さに置きます)")
+        else: raise row_error(SyntaxError, "閉じ括弧の行がありません(開きと同じ深さに置きます)", text, ind)
     return children, tail, j
 
 class ChainRows(list):
@@ -7632,7 +7647,7 @@ def make_block_value(rows, in_brackets=False, real_bracket=False):  # 字下げ/
         elif key is not None and rest and text.rstrip().endswith("?"):      # `名前 : 仮引数 ?` の下の字下げの本体(欄の関数)
             items.append((key, finish(rest, parse_rows(children))))
         else:                                  # `key :` の下に字下げした入れ子
-            if key is None or rest: raise NotImplementedError("入れ子の字下げは `名前 :`・`名前 : 仮引数 ?` の下だけ実装")
+            if key is None or rest: raise row_error(NotImplementedError, "入れ子の字下げは `名前 :`・`名前 : 仮引数 ?` の下だけ実装", children[0][1], children[0][0])
             if not real_bracket and own_question_row(children):          # R134: 欄の `名前 :` の下の仮引数のブロック(`obj :` ⏎ `⇥m :` ⏎ `⇥⇥⇥y : 2` ⏎ `⇥⇥? y`)は欄の関数
                 rel = [(d - ind, r) for d, r in children]
                 items.append((key, build_block_def(lstr(f"{key} :", getattr(text, "lineno", 0), getattr(text, "indent", 0)), rel)[2])); i = nxt; continue
@@ -7677,7 +7692,7 @@ def parse_rows(rows):                          # match_case の行(括りのブ�
     while i < len(rows):
         ind, text = rows[i]
         marks.append((len(out), getattr(text, "lineno", 0), ind))
-        if ind != base: raise SyntaxError("本体の行は字下げを揃えます")
+        if ind != base: raise row_error(SyntaxError, "本体の行は字下げを揃えます", text, ind)
         children, tail, nxt = take_block(rows, i)
         if tail is not None: toks = spliced(text, children, tail)
         elif children and ends_infix(text):                    # 行末の中置演算子の右の字下げのブロック
@@ -7696,7 +7711,7 @@ def parse_rows(rows):                          # match_case の行(括りのブ�
             except SyntaxError as e: raise syntax_at(e, p)
             out.append(r); i = nxt; continue
         elif children:                         # `条件 :` の下の字下げのブロック(`:` の右に置ける)。枝の行を含めば入れ子の cases、値の行だけなら括りと同じ値
-            if not text.rstrip().endswith(":"): raise NotImplementedError("入れ子の字下げは `条件 :` の下だけ実装")
+            if not text.rstrip().endswith(":"): raise row_error(NotImplementedError, "入れ子の字下げは `条件 :` の下だけ実装", children[0][1], children[0][0])
             if STRICT_GATES and any(str(r).lstrip().startswith("?") for _, r in children): raise param_block_position_error(text)       # R134: 枝の値に仮引数のブロック
             cp = Parser(tokenize(lstr(text.rstrip()[:-1], getattr(text, "lineno", 0), getattr(text, "indent", 0))))
             try:
@@ -7896,15 +7911,15 @@ def build_block_def(text, children):           # name :  / 仮引数ブロック
     prows, params, i = children[:q], [], 0
     while i < len(prows):
         ind, row = prows[i]
-        if ind > 2: raise SyntaxError("仮引数の行は2段に揃えます(3段以上の行があります)")
-        if ind < 2: raise SyntaxError("仮引数の行は2段字下げです")
+        if ind > 2: raise row_error(SyntaxError, "仮引数の行は2段に揃えます(3段以上の行があります)", row, ind)
+        if ind < 2: raise row_error(SyntaxError, "仮引数の行は2段字下げです", row, ind)
         sub, tail, nxt = take_block(prows, i)
         if tail is not None:                   # [ ... ] の複数行
             if tail.strip().startswith("?"):
                 raise SyntaxError("複数の行に書いた括りの閉じの行に ? を続けられません")
             params.append(group_spec(sub))
         else:
-            if sub: raise SyntaxError("仮引数の行は2段に揃えます(3段以上の行があります)")
+            if sub: raise row_error(SyntaxError, "仮引数の行は2段に揃えます(3段以上の行があります)", sub[0][1], sub[0][0])
             try: sp_ = parse_param_line(row)
             except SyntaxError as e_:                                    # 仮引数のブロックの行の断りは、その行を名指す(R131)
                 if getattr(e_, "loc", None) is None and getattr(row, "lineno", 0): e_.loc = (PARSE_FILE, row.lineno, ind + 1)
@@ -8225,13 +8240,13 @@ def _parse_source(src, defer=False):
         i0 = i
         try:
             indent, text = lines[i]
-            if indent != 0: raise SyntaxError(f"字下げの位置が不正です: {text!r}")
-            if text.startswith("?"): raise SyntaxError("? を0桁目に置けません(定義の行より深く字下げします)")
+            if indent != 0: raise row_error(SyntaxError, f"字下げの位置が不正です: {text!r}", text, indent)
+            if text.startswith("?"): raise row_error(SyntaxError, "? を0桁目に置けません(定義の行より深く字下げします)", text, 0)
             if STRICT_GATES and underscore_row(text): raise underscore_left_error(getattr(text, "lineno", 0))
             children, tail, i = take_block(lines, i)
             if STRICT_GATES: _r144_check([lines[i0]] + list(children) + ([(0, lstr("]" + (tail or ""), 0, 0))] if False else []), "def")
             if children and i < len(lines) and lines[i][0] == 0 and lines[i][1].startswith("?"):
-                raise SyntaxError("? を0桁目に置けません(定義の行より深く字下げします)")
+                raise row_error(SyntaxError, "? を0桁目に置けません(定義の行より深く字下げします)", lines[i][1], 0)
             stripped = text.rstrip()
             if tail is not None and not tail.strip() and stripped.endswith(("[", "(")) and i < len(lines) and lines[i][0] > 0 and lines[i][1].startswith("?") and _PARAM_HEAD.match(stripped):
                 j_ = i                             # `g : [` ⏎ `⇥⇥x` ⏎ `⇥⇥y` ⏎ `]` ⏎ `⇥? x + y`: 行に割った仮引数の括りの後の `?` の行(R135 の例。参照の口の関数)
@@ -9197,10 +9212,7 @@ def _cli():                                       # コマンド行の入口(`py
             f, ln, col = loc
             name = os.path.relpath(f) if f else "<入力>"
             print(f"エラー: {name}:{ln}:{col}: {e}", file=sys.stderr)
-            src = SRC_LINES.get(f)
-            if src and 0 < ln <= len(src):
-                print(f"  {ln:>4} | {src[ln - 1]}", file=sys.stderr)
-                print(f"       | {''.join(c if c == chr(9) else ' ' for c in src[ln - 1][:col - 1])}^", file=sys.stderr)
+            for l in error_lines(e): print(l, file=sys.stderr)
             if error_hint(e): print(error_hint(e), file=sys.stderr)
         else: print(f"エラー: {e}", file=sys.stderr)
         status.append(1)

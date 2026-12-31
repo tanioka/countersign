@@ -124,7 +124,8 @@ DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずら�
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
-    """出せない形(名指しで断る)。"""
+    """出せない形(名指しで断る)。at は、断った節が分かっている時の節(sign_where が源の行を引く)"""
+    def __init__(self, why="", at=None): super().__init__(why); self.at = at
 
 SAID = []                                              # 読む途中で出した知らせ(出し直した時に、同じ知らせを 2 度言わない)
 def say_note(t):
@@ -6896,6 +6897,9 @@ def read_import(full, shown):
     try:
         S.BLANK_CUR[0] = full
         try: sub = flat_parens(S.vec_nodes(S.parse_source(text)))
+        except (SyntaxError, S.SignError, NotImplementedError) as e:      # 誤りの所は、取り込むファイルの行
+            if getattr(e, "loc", None): e.loc = (full,) + tuple(e.loc[1:]); S.SRC_LINES[full] = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+            raise
         finally: S.BLANK_CUR[0] = None
         if FIELD_MAP[0]: sub = rename_names(sub)
         if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % shown)
@@ -23320,6 +23324,11 @@ def any_node(x, p):
     if isinstance(x, list): return any(any_node(y, p) for y in x)
     return isinstance(x, tuple) and bool(x) and (p(x) or any(any_node(y, p) for y in x if isinstance(y, (tuple, list))))
 
+def first_node(x, p):
+    """p の立つ、いちばん前の節"""
+    if isinstance(x, tuple) and x and p(x): return x
+    return next((r for y in x if isinstance(y, (tuple, list)) for r in [first_node(y, p)] if r is not None), None)
+
 def vec_refuse(nodes):
     """前もって解けずに残った Vector は出せない。どこからも使われない定義の中の物は、定義ごと落とす"""
     nodes = vec_reads(nodes)                                    # 欄を字面に置いた後(`||s ' a||`)の長さ・レーンの読み
@@ -23329,7 +23338,7 @@ def vec_refuse(nodes):
         for y in _walk_ids(todo.pop()):
             if y in defs and y not in seen: seen.add(y); todo.append(defs[y][2])
     left = [nd for nd in nodes if not (nd[0] == "def" and nd[1] in defs and nd[1] not in seen and any_node(nd[2], vec_lit))]
-    if any_node(left, vec_lit): raise AsmError("Vector(4 つの Float の字面の括り `[a b c d]`)を、関数や並びへ渡す形・実行で決まる値との算術は、まだ出せません。4 つの Float の器なら `a , b , c , d` と書きます")
+    if any_node(left, vec_lit): raise AsmError("Vector(4 つの Float の字面の括り `[a b c d]`)を、関数や並びへ渡す形・実行で決まる値との算術は、まだ出せません。4 つの Float の器なら `a , b , c , d` と書きます", first_node(left, vec_lit))
     return left
 
 def fold_float_consts(nodes):
@@ -25149,15 +25158,36 @@ USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=b
 
 
 LOOSE_WHY = [""]                                         # 既定のモードで、--strict の読む段が断った理由(前からの寛容な読みで出した時に言い添える)
+def refusal_line(err):
+    """知らせの文から、断りの 1 行を取り出す(その下に、断った所と直し方の行が続く。試験の道具が使う)"""
+    ls = err.strip().split("\n"); return next((l for l in ls if "出せません: " in l or "読めません" in l), ls[-1])
+AGAIN = [0]                                              # 出し直しの中か(main を内側で呼んだ深さ)
+SEEK = [None]                                            # 断った所を探す読み(sign_where.py)の間だけ、断りの例外を入れる並び
+SRC_NOW = [None]                                         # 断った所を探す間だけ、ファイルの代わりに読む源(関わりの無い行を空けた物)
+QUICK = [False]                                          # 直し方を確かめる間だけ: 断った時の出し直しを、撒いた器(FLOWN)と文字列を組む再帰(TEXT_TAIL)だけにする(どれも駄目な源は、全部の出し直しに時間がかかる)
+TRIED = []                                               # 断った読みの (出し直しの旗, 断りの文)。いちばん外の main の間だけ
+def ways_():
+    """出し直しの旗"""
+    import sign_rows as R
+    return [R.FLOWN, R.SUR, R.OPEN, R.SEATS, R.WIDE, R.DULL, R.WEAK, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, TEXT_TAIL, STACK_LIST, SPREAD_INLINE, LOOSE_G, CLEAN]
+def note_try(why, flown=False):
+    """断った読みを、旗と一緒に覚える。flown: 撒いた器の呼びを書き直した形で断った時の文"""
+    import sign_rows
+    w = [c[0] for c in ways_()]
+    if flown: w[0] = True
+    TRIED.append((w, why))
 MIX_OUT = [None]                                         # 番地と数の混ぜを知らせる先。出し直し(main を内側で呼び、その stderr を捨てる所)でも届くように、外側の stderr を覚える
 def main(argv):
     import sys
     import sign_interp
     shape_ = sign_interp.VEC_SHAPE[0]                          # 源の Vector の括りを字面に直した後は、段が括った並びを Vector と読まない(vec_nodes)
     try:
-        if MIX_OUT[0] is not None: return main_(argv)
+        if MIX_OUT[0] is not None:
+            AGAIN[0] += 1
+            try: return main_(argv)
+            finally: AGAIN[0] -= 1
         import sign_rows
-        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear()
+        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear(); TRIED.clear()
         try: return main_(argv)
         finally: MIX_OUT[0] = None
     finally: sign_interp.VEC_SHAPE[0] = shape_
@@ -25279,7 +25309,7 @@ def main_(argv):
     path = files[0]
     if target not in ("bare", "linux"): print("エラー: --target は bare か linux です(%s)" % target, file=sys.stderr); return 1
     try:
-        src = open(path, encoding="utf-8").read()
+        src = open(path, encoding="utf-8").read() if SRC_NOW[0] is None else SRC_NOW[0]
         IMPORT_DIR[0] = os.path.dirname(os.path.abspath(path))
     except (OSError, UnicodeDecodeError) as e:
         print("エラー: %s を読めません(%s)" % (path, e), file=sys.stderr); return 1
@@ -25304,7 +25334,9 @@ def main_(argv):
         MIX_SEEN.clear(); D1_SAID.clear()
         if "--list-v2" in argv: list_v2_gate(path, argv, real_dev, src)
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
-        nd0_ = sign_interp.vec_nodes(sign_interp.parse_source(src)); sign_interp.VEC_SHAPE[0] = False
+        nd0_ = sign_interp.parse_source(src)
+        if SEEK[0] is not None: import sign_where; nd0_ = sign_where.mark(nd0_, sign_interp.POS, sign_interp.POS_KEEP, src)
+        nd0_ = sign_interp.vec_nodes(nd0_); sign_interp.VEC_SHAPE[0] = False
         import sign_rows; own_ = raw_ = d1_first(d1_imports(proc_rows(id_addrs(drop_import_dups(field_names(flat_parens(nd0_))))), os.path.abspath(path)), path)
         DEF_LAYER.clear()
         if any(n[0] == "importspread" for n in raw_):           # 取り込みは、撒いた定義を書き並べたのと同じ(どの段より先に開く): 取り込んだ関数への呼びも、取り込んだ定義の中も、自分のファイルに書いた物と同じ段を通る
@@ -25482,10 +25514,11 @@ def main_(argv):
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=__import__("sys").stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=__import__("sys").stderr)
     except AsmError as e:
-        import sign_rows
+        if SEEK[0] is not None: SEEK[0].append(e); return 1
+        import sign_rows; flown_ = False
         left_, hit_, came_, refuse_ = sign_rows.LEFT[0], sign_rows.HIT[0], sign_rows.CAME[0], isinstance(e.__cause__, sign_rows.Refuse)
         flows_, sign_rows.FLOWS[0] = sign_rows.FLOWS[0], False
-        if sign_rows.SUR[0]: print("%s: 出せません: %s" % (path, old_name(str(e))), file=__import__("sys").stderr); return 1      # 余りを積む出し直しの中では、ほかの出し直しを重ねない
+        if sign_rows.SUR[0]: note_try(str(e)); print("%s: 出せません: %s" % (path, old_name(str(e))), file=__import__("sys").stderr); return 1      # 余りを積む出し直しの中では、ほかの出し直しを重ねない
         if STRICT[0] and flows_ and not any(z_[0] for z_ in (sign_rows.FLOWN, sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)):      # 実行で長さの決まる器を撒いた呼び `add 1 r~` で断ったら、流れの無い呼びに書き直して出し直す
             import io, contextlib
             said_ = list(SAID); sign_rows.DRAIN[0] = False; why_ = []
@@ -25501,7 +25534,7 @@ def main_(argv):
                     weak_note(buf_); pass_notes(buf_, said_); print("information: %s: 撒いた器の呼びを、流れの無い呼びに書き直して出しました" % path, file=__import__("sys").stderr)
                     return 0
                 why_ = why_ or [l_.split("出せません: ", 1)[1] for l_ in buf_.getvalue().splitlines() if "出せません: " in l_][-1:]
-            if refuse_ and why_ and why_[0] != sign_rows.NO_FLOW: e = AsmError(why_[0])      # 書き直した形で断った訳を言う
+            if refuse_ and why_ and why_[0] != sign_rows.NO_FLOW: e = AsmError(why_[0]); flown_ = True      # 書き直した形で断った訳を言う
         def sur_():
             """値の口へ配る器の余りを、答えの後ろに積む形なら出せるか(出せたら True)"""
             if not STRICT[0] or any(z_[0] for z_ in (sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)) or not sign_rows.WEAK[0]: return False
@@ -25517,8 +25550,8 @@ def main_(argv):
                 if r_ == 0: break
             if r_ == 0: weak_note(buf_); pass_notes(buf_, said_); print("information: %s: 値の口へ配る器の余りを、答えの後ろに積む関数に直して出しました" % path, file=__import__("sys").stderr)
             return r_ == 0
-        if came_ and sur_(): return 0                      # `bq (r z) __` は、余りを積む形の段だけが読める
-        if not STRUCT_SPLIT[0] and not SPREAD_INLINE[0] and not FOLD_ALL[0] and "値が字面でない定義" in str(e):      # 欄で引くだけの構造体を、欄ごとの値の定義に分けて出し直す
+        if came_ and not QUICK[0] and sur_(): return 0                      # `bq (r z) __` は、余りを積む形の段だけが読める
+        if not QUICK[0] and not STRUCT_SPLIT[0] and not SPREAD_INLINE[0] and not FOLD_ALL[0] and "値が字面でない定義" in str(e):      # 欄で引くだけの構造体を、欄ごとの値の定義に分けて出し直す
             import io, contextlib
             buf_ = io.StringIO(); STRUCT_SPLIT[0] = True
             try:
@@ -25530,7 +25563,7 @@ def main_(argv):
                 weak_note(buf_)
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
-        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が消えて 1 つ残りうる並びを、" in str(e) or "が構造体か分からない所はまだ出せません" in str(e) or "Vector(4 つの Float の字面の括り" in str(e)
+        if not QUICK[0] and not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が消えて 1 つ残りうる並びを、" in str(e) or "が構造体か分からない所はまだ出せません" in str(e) or "Vector(4 つの Float の字面の括り" in str(e)
                 or "を返しうる関数の結果(" in str(e) or "を並べた形だけです" in str(e) or "積 `,` の辺が実行時に消えて 1 つだけ残りうる" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); NEST_INLINE[0] = True
@@ -25543,7 +25576,7 @@ def main_(argv):
                 weak_note(buf_)
                 print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=__import__("sys").stderr)
                 return 0
-        if not STR_LIFT[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):
+        if not QUICK[0] and not STR_LIFT[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):
             import io, contextlib
             buf_ = io.StringIO(); STR_LIFT[0] = True
             try:
@@ -25555,7 +25588,7 @@ def main_(argv):
                 weak_note(buf_)
                 print("information: %s: 途中の値の文字列の連結を、補助の関数に括り出して出しました" % path, file=__import__("sys").stderr)
                 return 0
-        if not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
+        if not QUICK[0] and not STR_FLAT[0] and not FOLD_ALL[0] and ("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e) or "文字列の連結に、`__` にならない文字列も" in str(e)):
             import io, contextlib
             buf_ = io.StringIO(); STR_FLAT[0] = True
             try:
@@ -25579,6 +25612,7 @@ def main_(argv):
                 weak_note(buf_)
                 print("information: %s: 文字列を組む再帰を、続く部品が消える所で枝に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
+        if QUICK[0]: note_try(str(e), flown_); return 1
         if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
             import io, contextlib
             buf_ = io.StringIO(); STACK_LIST[0] = True
@@ -25662,7 +25696,14 @@ def main_(argv):
                 weak_note(buf_); pass_notes(buf_, said_)
                 if LOOSE_USED[0]: print("information: %s: Int と Float を並べた器で、Float の項がみな `!_` で消えた時は、残った Int を `1.0` のように Float のつづりで出します(インタープリタは `1`)" % path, file=__import__("sys").stderr)
                 return 0
+        note_try(str(e), flown_); more_ = []
+        if not AGAIN[0]:                                   # いちばん外: どの出し直しでも断った。断った所(関数・行)と直し方を添える
+            import sign_where; tried_ = list(TRIED)
+            if not STRICT[0] or DVS_ASM[0]:                # 既定のモード: 出せた時と同じ知らせ(名前の打ち間違いなど)。断った訳がそこにある事も多い
+                for m_ in ([sign_interp.refusal_text(LOOSE_WHY[0])] if LOOSE_WHY[0] and not STRICT[0] else []) + sign_interp.typo_notes(src, path): print(m_, file=MIX_OUT[0] or sys.stderr)
+            e, more_ = sign_where.tell(argv, src, str(e), tried_)
         print("%s: 出せません: %s" % (path, old_name(str(e))), file=__import__("sys").stderr)
+        for l_ in more_: print(l_, file=sys.stderr)
         if re.search(r"測れない|収束|上界|食わずに|食う器", str(e)):          # 上界まわりの断りは、仕様の禁止ではなく処理系の未対応/証明の不足
             if os.environ.get("SIGN_ESTIMATE") == "0":
                 print("  (証明できる形だけを通すモードです。--no-estimate を外すと、仕様どおり見積もり+実行時の確認で通る形があります)", file=__import__("sys").stderr)
@@ -25677,6 +25718,9 @@ def main_(argv):
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
         if FIELD_LEFT[0]: print("%s: 出せません: 構造体の欄の名前 %s は、コンパイラの中の印と同じ綴りなので、まだ出せません(外へ出す名前か、同じ綴りの文字列があるので付け替えられません)。別の名前にすると出せます" % (path, "・".join("`%s`" % s for s in FIELD_LEFT[0])), file=sys.stderr); return 1
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=__import__("sys").stderr)
+        at_ = getattr(e, "loc", None)
+        if at_ and at_[0] and os.path.abspath(at_[0]) != os.path.abspath(path): print("  場所: 取り込んだ %s の %d 行目" % (os.path.basename(at_[0]), at_[1]), file=sys.stderr)
+        for l_ in sign_interp.error_lines(e): print(l_, file=sys.stderr)
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=__import__("sys").stderr)
         return 1
     for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (CUT_FROM.get(fn_) or old_name(fn_), old_name(why_)), file=__import__("sys").stderr)

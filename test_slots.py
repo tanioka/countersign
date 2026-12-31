@@ -171,7 +171,7 @@ def comp(t):
     f = os.path.join(D, "s.sn"); open(f, "w", encoding="utf-8").write(t); o, e = io.StringIO(), io.StringIO()
     A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False      # 前の呼びの指定を持ち越さない
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([f, "--no-lint", "--target=linux", "--strict"])
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1][-120:]
+    if rc: return "断り " + A.refusal_line(e.getvalue())[-120:]
     if "組み分けずに出しました" in e.getvalue(): return "断り 見立てで `!_` になりうるだけの実引数の当て方を、組み分けずに出した(知らせがある)"
     r = emu_cpu.run_asm(o.getvalue(), linux=True)
     return "罠" if r[0] == "trap" else "\n".join(l for l in r[1].strip().split("\n") if not l.startswith(("知らせ", "警告")))
