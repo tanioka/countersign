@@ -71,11 +71,11 @@ for q in range(NQ):
     if not ok: bads.append((src, "インタープリタと違う", g1, y1, w))
 for b in bads[:2]: print(*b, sep="\n---\n")
 check("答え: %d 本(飛びを使った %d 本、最小値の罠で止まった %d 本、断った %d 本)" % (cnt, jumps, traps, ref), not bads and jumps > cnt // 2, "違い %d 本" % len(bads))
-# 左の項が溢れて、右の項に呼びがある: 旗の有無で同じ(コンパイラは右の項も評価する。インタープリタは評価しない: 前からの食い違い、docs/interp_vs_compiler.md)
+# 左の項が溢れて、右の項に呼びがある: 旗の有無でも、インタープリタとも同じ(比べは両側を読む。V7、test_cmp_both.py)
 src = "g : x ? println_int x\n\nf : a b ?\n\ta * a > g b : 1\n\t0\n\n0x20000 # %d\n0x20008 # 9\nprintln_int ((f (@0x20000) (@0x20008)) | 77)\n" % M
 t, e = asm(src)
 t0, e0 = asm(src, "--no-ovfjump")
-check("左の項が溢れて、右の項に呼びがある: 旗の有無で同じ", bool(t and t0) and run(t) == run(t0), str((run(t), run(t0))))
+check("左の項が溢れて、右の項に呼びがある: 旗の有無で同じ", bool(t and t0) and run(t) == run(t0) and run(t)[0] == interp(), str((run(t), run(t0))))
 # 溢れの印(V11)は残る
 t, e = asm("f : a b ?\n\ta * a > b : 1\n\t0\n" + IN.replace("# 5", "# %d" % M))
 check("溢れの印 _sign_iovf を、冷たい道で前と同じく置く", "_sign_iovf]" in part(t, "f") and run(t) == ("0\n", "ret"), str(run(t)))
