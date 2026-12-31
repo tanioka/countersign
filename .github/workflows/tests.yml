@@ -133,11 +133,12 @@ jobs:
       - name: formal/lean をすべて組み立てる(エラー・sorry があれば失敗)
         if: steps.olean.outputs.cache-hit != 'true'
         run: python3 formal/lean/build_tree.py /tmp/olean 2          # 3 本以上にしない: 機械が混むと bv_decide が時間切れになりうる(2026-12-31 に SirZPdiv が落ちた)。速くもならない
-      - name: 定数で割る割り算を掛け算とずらしにする証明(formal/divmagic の 2 本。エラー・sorry があれば失敗)
+      - name: 定数で割る割り算を掛け算とずらしにする証明(formal/divmagic の 3 本。エラー・sorry があれば失敗)
         run: |
           set -euo pipefail
           lean formal/divmagic/DivMagic.lean 2>&1 | tee /tmp/divmagic.log
           lean formal/divmagic/RangeMagic.lean 2>&1 | tee -a /tmp/divmagic.log
+          lean formal/divmagic/Mul32.lean 2>&1 | tee -a /tmp/divmagic.log
           if grep -Eq "error|sorry" /tmp/divmagic.log; then echo "DivMagic: エラーか sorry"; exit 1; fi
       - name: テンプレートが今の sign_asm.py の出力と同じか
         run: python3 sirzt_gen.py --check
