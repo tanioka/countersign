@@ -4894,7 +4894,7 @@ def product(vals):                             # 直積: Unit は落ち、要素
     out = []
     for x in vals:
         if not is_unit(x): out.append(x)
-    return align_rows(out)
+    return chars_text(align_rows(out))                          # `\a , \b` は `ab`(`\a \b` と同じ)
 
 def logical_not(v): return ID if is_unit(v) else UNIT
 FACT_LIMIT = 100_000                           # 実装の守り: 階乗の引数の上限(超えると結果が大きすぎて計算を終えられない)
@@ -4968,6 +4968,10 @@ def fold_args(op, args):
     for a in args[1:]: acc = binop(op, acc, lambda a=a: a)
     return acc
 
+def chars_text(out):
+    """要素が全部文字の器は、文字列 1 本(【仕様】guide/reference.md「文字のリストは文字列として扱う」・type_system.md「`String ≅ List(Char)`」)"""
+    return "".join(out) if out and set(map(type, out)) == {Char} else out
+
 def map_args(op, kind, v, args):
     text = len(args) == 1 and isinstance(args[0], str) and not isinstance(args[0], Char)
     if text: args = [Char(c) for c in args[0]]                                  # 文字列は文字の並び
@@ -4983,8 +4987,7 @@ def map_args(op, kind, v, args):
         if op in CMP:                                           # 選択写像: 真なら要素を残す
             if not is_unit(r): out.append(x)
         else: out.append(r)
-    if text and out and all(isinstance(r, str) for r in out): return "".join(out)   # 文字列に写せば、String が吸収して1本になる
-    return out
+    return chars_text(out)                                      # 文字に写せば、String が吸収して1本になる
 
 def map_unary(f, args):                                         # 席の写像(§2): 並び全体を受け、要素ごとに値の印を当てる。文字列は文字の並び
     text = len(args) == 1 and isinstance(args[0], str) and not isinstance(args[0], Char)
@@ -5013,7 +5016,7 @@ def map_fn(f, args):
     for x in args:
         if is_unit(x): return UNIT
         out.append(finalize(apply(f, x)))
-    return out
+    return chars_text(out)                                      # `[up,] `abc`` は `ABC`(`[+ 1,] `abc`` と同じ)
 
 def make_section(kind, op, v, comma):
     c = _make_section(kind, op, v, comma)
