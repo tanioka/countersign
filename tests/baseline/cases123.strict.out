@@ -1,0 +1,14 @@
+ap01: strict=77           default=77           sasm=77            
+ap02: strict=77           default=77           sasm=77            
+ap03: strict=78           default=78           sasm=78            
+ap04: strict=77           default=77           sasm=77            
+ap05: strict=!_           default=!_           sasm=!_            
+ap06: strict=!_           default=!_           sasm=!_            
+ap07: strict=!_           default=!_           sasm=!_            
+ap08: strict=5929         default=5929         sasm=5929          
+ap09: strict=78           default=78           sasm=78            
+ap10: strict=80           default=80           sasm=80            
+ap11: strict=77           default=77           sasm=ASMERR t.sn: 出せません: 仮引数で受けた番地の先を引く形はまだ出せません(関数 `f`。番地の字面か、番地を運ぶ名前に直  <<<
+ap12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 番地の先を、字面の 0 以上の整数でない鍵で引く形はまだ出せません(`0x… ' 式`。alp  <<<
+ap13: strict=5            default=5            sasm=5             
+ap14: strict=5            default=5            sasm=5             
