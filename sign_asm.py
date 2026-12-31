@@ -7380,6 +7380,48 @@ def struct_fn_fields(nodes):
     extra = [("def", e[1], e[2][2]) if e[2][:1] == ("lam",) and not e[2][1] and e[1] in spec.values() else e for e in extra]
     return extra + body
 
+TEXT_TAIL = [False]                                    # 文字列の連結で断った時だけ True: 文字列を受けて答える関数も撒く形に直さず、続く部品が消える所を枝に分ける
+TEXT_CAND = [False]                                    # いまの木に、TEXT_TAIL で変わる関数があるか
+
+def some_left(un, c, rest, truth):
+    """条件 c が真(truth)・偽の時に、流れ rest がまだ残っていると分かるなら truth、分からなければ None"""
+    c = un(c)
+    if c[:1] != ("cmp",) or len(c[2]) != 1: return None
+    a, b, op = un(c[1][0]), un(c[1][1]), c[2][0]
+    if b[:1] == ("norm",): a, b, op = b, a, {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(op, op)
+    if a[:1] != ("norm",) or un(a[1]) != ("id", rest) or b[:1] != ("lit",) or type(b[1]) is not int: return None
+    k = b[1]; more = {">": k >= 0, ">=": k >= 1, "=": k >= 1, "!=": k == 0}.get(op, False) if truth else {"=": k == 0, "<": k >= 1, "<=": k >= 0}.get(op, False)
+    return truth if more else None
+
+def text_rows_(v, f, n, rest, heads, un, calm, d=0):
+    """文字列を組む関数 f(仮引数 n 個)の答えの並び v を、消えうる部品のある所で枝に分ける(値は同じ。並びの `!_` は消える)。
+    `(rv s~) c`(rest = s: 括りの口の残り)は、s が尽きれば `(rv s~)` が消えるので `||s|| = 0 : c` を先に置く。
+    `((n > 9) & (dg (n / 10))) (\\0 + n % 10)` は、比べが外れれば前の部品が消えるので、`n > 9` の枝と、その部品の無い並びの枝にする。
+    heads: 並びの頭に来ても値と分かる名前。calm(式): 外を読み書きしない(比べを先に計算しても同じ)"""
+    u = un(v); go = lambda x, r=rest, k=1: text_rows_(x, f, n, r, heads, un, calm, d + k)
+    if u[:1] == ("cases",):
+        out, r_ = [], rest
+        for c_, x_ in u[1]:
+            left = {some_left(un, c_, rest, t_) for t_ in (True, False)} if c_ is not None and r_ is not None else ()
+            out.append((c_, go(x_, None if True in left else r_, 0)))
+            if False in left: r_ = None                 # 尽きた時は前の枝が答える
+        return ("cases", out) + u[2:]
+    test = lambda y: y[:2] == ("bin", "&") and len(y) == 4 and un(y[2])[:1] == ("cmp",)          # `比べ & 値`
+    if u[:2] == ("bin", "|") and len(u) == 4 and test(un(u[2])): return ("cases", [(un(un(u[2])[2]), go(un(u[2])[3])), (None, go(u[3]))])
+    if test(u): return ("cases", [(un(u[2]), go(u[3])), (None, ("id", "__"))])
+    if u[:1] != ("seq",) or not isinstance(u[1], list) or len(u[1]) < 2 or d > 3: return v
+    its = u[1]; h_ = un(its[0])
+    if h_[:1] == ("id",) and h_[1] not in heads or h_[:1] not in (("id",), ("lit",), ("bin",), ("seq",), ("neg",)): return v      # 関数の呼びかもしれない
+    row = lambda a: a[0] if len(a) == 1 else ("seq", a) + u[2:]
+    def spent(y):                                        # 尽きうる流れを渡す自分への呼び `(kv k s~)`
+        y = un(y); return rest is not None and y[:1] == ("seq",) and isinstance(y[1], list) and y[1][0] == ("id", f) and len(y[1]) == n + 1 and un(y[1][-1]) in (("post", "~", ("id", rest)), ("id", rest))
+    me = [i for i, y in enumerate(its) if spent(y)]
+    if me and len(me) < len(its): return ("cases", [(("cmp", [("norm", ("id", rest)), ("lit", 0)], ["="]), go(row([y for i, y in enumerate(its) if i not in me]), None)), (None, go(v, None))])
+    for i, y in enumerate(its):
+        if test(un(y)) and all(calm(z) for z in its[:i]):
+            return ("cases", [(un(un(y)[2]), go(row(its[:i] + [un(y)[3]] + its[i + 1:]), None)), (None, go(row(its[:i] + its[i + 1:]), None))])
+    return v
+
 def spread_self_tail(nodes):
     """関数の本体の並びの末尾に自分への呼びを置いた形 `(h * 10) (f t)`・`@f h  map f t` は、呼びの答え(器)を並びへ積む
     (処理系: 並びに置いた呼びの答えの器は、その並びへ平らに積まれる。`1 (g 2)` は `[1, 2, 2]`)。撒く形 `(f t)~` と同じ値なので、そう直す。
@@ -7427,6 +7469,71 @@ def spread_self_tail(nodes):
         if h[:1] == ("id",) and (h[1] in vals or any(isinstance(p_, tuple) and p_[:2] == ("name", h[1]) for p_ in lams[f][1])): return 0      # 値の名前・仮引数(関数でない)
         return None                                     # 見えない名前(読み込む std.sn の関数 `seq2` など): 頭の口の数が分からないので直さない
     vals = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] != ("lam",)}
+    texts = set()                                        # 文字・文字列を答える関数。答えは並びに置けば連結するので、撒く形に直さない(`` `*-` (st (n - 1)) ``)
+    def text(x):
+        x = un(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return isinstance(x[1], str) or isinstance(x[1], list) and bool(x[1]) and all(isinstance(c_, str) for c_ in x[1])
+        if x[0] == "cases": return any(text(v_[1]) for v_ in x[1])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|", ";"): return text(x[3]) or x[1] != "&" and text(x[2])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-"): return text(x[2]) != text(x[3]) and (x[1] == "+" or text(x[2]))      # 文字と数の足し引き `\\0 + n` は文字
+        if x[0] != "seq" or not isinstance(x[1], list) or not x[1]: return False
+        h_ = un(x[1][0]); return h_[1] in texts if h_[:1] == ("id",) and h_[1] in ar else any(text(y_) for y_ in x[1])
+    def grow():
+        while True:
+            new_ = {f_ for f_, l_ in lams.items() if f_ not in texts and text(l_[2])}
+            if not new_: return
+            texts.update(new_)
+    grow()
+    # 文字列を実引数に渡される関数(`` cv `HAL`~ `` の cv): 本体に字面が無くても、答えは文字・文字列かもしれない。初めは撒く形のまま出し、文字列の連結で断ったら直さずに出し直す
+    lit_ = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and un(n[2])[:1] == ("lit",) and text(n[2])}; got_ = set()
+    def names(ps):
+        r_ = set()
+        for q_ in ps or []:
+            if isinstance(q_, tuple) and q_[:1] == ("name",): r_.add(q_[1])
+            elif isinstance(q_, tuple) and q_[:1] == ("destr",): r_ |= {h_ for h_ in q_[1] if isinstance(h_, str)} | ({q_[2]} if isinstance(q_[2], str) else set())
+        return r_
+    def has(x, own):
+        if isinstance(x, list): return any(has(y, own) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return text(x)
+        if x[0] == "id": return x[1] in lit_ or x[1] in own or x[1] in texts
+        return any(has(y, own) for y in x[1:] if isinstance(y, (tuple, list)))
+    def seek(x, own):
+        if isinstance(x, tuple) and x:
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and un(x[1][0])[:1] == ("id",) and un(x[1][0])[1] in ar and has(x[1][1:], own): got_.add(un(x[1][0])[1])
+            for z in x: seek(z, own) if isinstance(z, (tuple, list)) else None
+        elif isinstance(x, list):
+            for z in x: seek(z, own)
+    while True:
+        n_ = len(got_)
+        for n in nodes: f_ = n[1] if n[0] == "def" else None; seek(n[2] if f_ else n, names(lams[f_][1]) if f_ in got_ and f_ in lams else ())
+        if len(got_) == n_: break
+    got_ |= texts; one_ = {}                             # one_: 口が `[c ~s]` か `k [c ~s]`(終わりが頭 1 つの括り、前は裸の名前)の関数 → 残りの名前
+    for f_, l_ in lams.items():
+        ps_ = l_[1] or []; e_ = ps_[-1] if ps_ else None
+        if isinstance(e_, tuple) and e_[:1] == ("destr",) and len(e_[1]) == 1 and isinstance(e_[2], str) and not e_[3] and not (len(e_) > 4 and e_[4]) \
+                and all(isinstance(q_, tuple) and q_[:1] == ("name",) and (len(q_) < 3 or q_[2] is None) for q_ in ps_[:-1]): one_[f_] = e_[2]
+    def loud(x, own):                                    # 外を読み書きするか、見えない名前を使う
+        if isinstance(x, list): return any(loud(y, own) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "id": return x[1] not in own and x[1] not in vals and x[1] not in still
+        return x[0] in ("input", "addr", "lam") or x[:2] in (("bin", "#"), ("bin", "@")) or any(loud(y, own) for y in x[1:] if isinstance(y, (tuple, list)))
+    still = set(lams)
+    while True:
+        bad_ = {f_ for f_ in still if loud(lams[f_][2], names(lams[f_][1]))}
+        if not bad_: break
+        still -= bad_
+    def split(f_):
+        own = names(lams[f_][1]); hit = [False]
+        def seek_(x):
+            if x == ("id", f_): hit[0] = True
+            elif isinstance(x, (tuple, list)): [seek_(y) for y in x]
+        seek_(lams[f_][2])
+        if not hit[0]: return lams[f_]                   # 自分を呼ばない関数はそのまま
+        return ("lam", lams[f_][1], text_rows_(lams[f_][2], f_, ar[f_], one_.get(f_), own | vals, un, lambda x: not loud(x, own))) + lams[f_][3:]
+    split_ = {f_: split(f_) for f_ in got_ if f_ in lams}
+    if TEXT_TAIL[0]: texts |= got_; nodes = [("def", n[1], split_[n[1]]) + n[3:] if n[0] == "def" and n[1] in split_ else n for n in nodes]
     def rw(x, f):
         if isinstance(x, tuple) and x:
             if x[0] == "lam": return x
@@ -7448,10 +7555,11 @@ def spread_self_tail(nodes):
         return x
     out = []
     for n in nodes:
-        if n[0] == "def" and n[1] in ar and ar[n[1]] >= 1:
+        if n[0] == "def" and n[1] in ar and ar[n[1]] >= 1 and n[1] not in texts:
             lam = n[2]
             out.append(("def", n[1], ("lam", lam[1], rw(lam[2], n[1])) + lam[3:]))
         else: out.append(n)
+    if not TEXT_TAIL[0]: TEXT_CAND[0] = any(split_[f_] != lams[f_] for f_ in split_) or any(a_ != b_ for a_, b_ in zip(out, nodes) if a_[0] == "def" and a_[1] in got_)
     return out
 
 def stack_str_nests(nodes):
@@ -10765,7 +10873,7 @@ class Program:
         """文字列の連結(並び items)の長さの上界 (定数, {係数の鍵: 係数})。文字は 1、文字列は size_of、器を組み立てて返す関数の結果はその上界。
         1 つは `__` にならない文字列が要る(全部が消えうると、結果が文字や `__` に変わる)。"""
         env = dict(zip(self.fns[f], self.pkind[f])) if f in self.fns else {}
-        M, t, definite, rec, hop, ndef_c = 0, {}, False, None, False, 0
+        M, t, definite, rec, hop, ndef_c, ndef_1 = 0, {}, False, None, False, 0, False
         def add(sz, c=1):
             nonlocal M
             M += c * sz[0]
@@ -10792,7 +10900,7 @@ class Program:
                 rec = ej; self.last_rec = True; continue
             if kx == "C":
                 M += 1
-                if not self.maybe(x): ndef_c += 1
+                if not self.maybe(x): ndef_c += 1; ndef_1 = True
                 continue
             if kx == "I":                                    # 数の十進の綴り: 符号 + 19 桁まで
                 M += 20
@@ -10814,7 +10922,7 @@ class Program:
             if sz is None: self.cant("連結する文字列の長さが見積もれません(仮引数・字面・名前・定数端のスライス・組み立てる関数の結果だけ)"); continue
             add(sz)
         self.last_soft = False
-        if not definite and ndef_c < 2:
+        if not definite and ndef_c < 2 and not ndef_1:    # ndef_1: 消えない文字が 1 つある。ほかが全部消えても、答えは 1 文字の文字列(= 文字)
             kz_ = set()
             for it_ in items:
                 try: kz_.add(self.kind(self.item_info(it_)[1], env))
@@ -11009,11 +11117,42 @@ class Program:
             try: k = self.kind(y, env)
             except AsmError: return False
             return sure(y, f, env, thin) if k in ("C", "S") else not self.maybe(y)
+        def flow(a):
+            a = self.strip(a)
+            try: return repr((self.strip(self.tail_of(a)[0]), self.tail_of(a)[1])) if a[0] == "bin" and self.tail_of(a) is not None else None
+            except AsmError: return None
+        def some(g, truth):
+            """条件 g が真(truth)・偽の時に、空でないと分かる流れ"""
+            g = self.strip(g)
+            if g[0] == "bin" and len(g) == 4 and g[1] == ("&" if truth else "|"): return some(g[2], truth) | some(g[3], truth)
+            if truth and flow(g): return {flow(g)}
+            if g[0] != "cmp" or len(g[2]) != 1: return set()
+            a, b, op = self.strip(g[1][0]), self.strip(g[1][1]), g[2][0]
+            if b[0] == "norm": a, b, op = b, a, {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(op, op)
+            c = self.const_int(b); t = flow(a[1]) if a[0] == "norm" else None
+            if c is None or t is None: return set()
+            return {t} if (op in (">",) and c >= 0 or op in (">=", "=") and c >= 1 or op == "!=" and c == 0 if truth else op in ("=", "<=") and c == 0 or op == "<" and c >= 1 or op == "<=" and c > 0) else set()
+        full = {}                                       # 並び・呼びの節 → そこで空でないと分かる流れ
+        def mark(x, know):
+            if isinstance(x, tuple) and x:
+                if x[0] == "cases":
+                    for g, v in x[1]:
+                        if g is None: mark(v, know); continue
+                        mark(g, know); mark(v, know | some(g, True)); know = know | some(g, False)
+                    return
+                if x[0] == "seq" and know: full[id(x)] = know
+                for y in x: mark(y, know)
+            elif isinstance(x, list):
+                for y in x: mark(y, know)
+        for f_, _e, b_ in tops: mark(b_, frozenset())
+        def spent(a, know):
+            """尽きうる流れ `s~`(`p ' 1~`)か。尽きれば、渡した呼びが丸ごと消える"""
+            t = flow(a); return t is not None and t not in know and not self.tail_nonempty(self.strip(a))
         def sure(y, f, env, thin):
             """文字・文字列の項 y が、文字・文字列として必ず残るか"""
             u = self.strip(y); k = self.kind(y, env); g = head(u) if u[0] == "seq" and isinstance(u[1], list) else None
             if u[0] == "id": return u != ("id", "__") and (f, u[1]) not in thin
-            if g in gone: return False
+            if g in gone or g and any(spent(a, full.get(id(u), ())) for a in u[1][1:]): return False
             if g and k == "C": return not self.maybe(y) or not open_(self.bodies.get(g, ("cases", []))) and all(there(a, f, env, thin) for a in u[1][1:])      # 文字を答える関数の呼び(答えが消えうる関数は gone)
             if k == "C" and u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-"): return there(u[2], f, env, thin) and there(u[3], f, env, thin)      # `c - 1`。片方が消えれば、数か、元の文字が残る
             if k == "S" and u[0] == "seq" and len(u) == 2 and not g and any(self.kind(it, env) in ("C", "S") and sure(it, f, env, thin) for it in u[1] if self.item_info(it)[0] == "scalar"): return True      # 文字・文字列を並べた項 `s t`
@@ -20124,6 +20263,8 @@ def str_flat_(nodes):
     def part_(z):
         z = un_(z)
         if isinstance(z, tuple) and z[:1] == ("neg",) and len(z) == 2: return part_(z[1])
+        if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in one_[0]: return True      # 裸の仮引数・括りの口の頭: 数か文字が 1 つ
+        if isinstance(z, tuple) and z[:1] == ("bin",) and len(z) == 4 and z[1] in ("+", "-", "*", "/", "%"): return part_(z[2]) and part_(z[3])      # その計算
         if isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], (int, str)) and not isinstance(z[1], bool): return True
         if isinstance(z, tuple) and z[:1] == ("input",) and len(z) == 2 and isinstance(z[1], tuple) and z[1][:1] == ("lit",): return True
         if isinstance(z, tuple) and z[:1] == ("seq",) and len(z) == 2 and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in fns_: return True
@@ -20134,10 +20275,20 @@ def str_flat_(nodes):
     def chr_(z):
         z = un_(z)
         return isinstance(z, tuple) and z[:1] == ("lit",) and len(z) == 2 and isinstance(z[1], str)
-    ch_ = [False]
+    ch_ = [False]; one_ = [frozenset()]
+    def ones_(ps):                                      # 仮引数の並び → 値を 1 つだけ受ける名前(裸の名前と、括りの口の頭)
+        r_ = set()
+        for q_ in ps or []:
+            if isinstance(q_, tuple) and q_[:1] == ("name",) and isinstance(q_[1], str): r_.add(q_[1])
+            elif isinstance(q_, tuple) and q_[:1] == ("destr",) and isinstance(q_[1], (list, tuple)): r_ |= {h_ for h_ in q_[1] if isinstance(h_, str)}
+        return frozenset(r_)
     def w(x):
         if isinstance(x, list): return [w(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) >= 3:
+            old_ = one_[0]; one_[0] = ones_(x[1])
+            try: return ("lam", x[1]) + tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x[2:])
+            finally: one_[0] = old_
         x = tuple(w(y) if isinstance(y, (tuple, list)) else y for y in x)
         if cat_(x) and len(x) == 2 and x[0] == "seq" and any(cat_(y) for y in x[1]):
             out_ = []
@@ -25284,6 +25435,18 @@ def main_(argv):
             if r_ == 0:
                 weak_note(buf_)
                 print("information: %s: 括った文字列の連結を、外の連結に開いて出しました" % path, file=__import__("sys").stderr)
+                return 0
+        if not TEXT_TAIL[0] and TEXT_CAND[0] and not FOLD_ALL[0] and "文字列" in str(e):
+            import io, contextlib
+            buf_ = io.StringIO(); TEXT_TAIL[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: TEXT_TAIL[0] = TEXT_CAND[0] = False
+            if r_ == 0:
+                weak_note(buf_)
+                print("information: %s: 文字列を組む再帰を、続く部品が消える所で枝に分けて出しました" % path, file=__import__("sys").stderr)
                 return 0
         if not STACK_LIST[0] and not FOLD_ALL[0] and "要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか" in str(e):      # 余りを積む呼びを途中の値に置いた形で断ったら、書き並べた器に直して出し直す
             import io, contextlib
