@@ -21969,7 +21969,7 @@ def const_param_fold(nodes):
                         a, b = ilit(cc[1][0]), ilit(cc[1][1])
                         if a is not None and b is not None:
                             if not CMP[cc[2][0]](a, b): changed[0] = True; continue
-                            if sure(v2): rows.append((None, v2)); changed[0] = True; break
+                            if sure(v2) or decided(x): rows.append((None, v2)); changed[0] = True; break      # 条件の成り立った最初の枝の値が答え(`!_` でも)
                 rows.append((c2, v2))
             if len(rows) == 1 and rows[0][0] is None: return rows[0][1]
             return ("cases", rows) + tuple(x[2:])
@@ -22037,17 +22037,16 @@ def const_param_fold(nodes):
                 return tuple(lift(y) if isinstance(y, (tuple, list)) else y for y in x)
             body_ = lift(v_[1])
             extra += helpers + [("def", v_[0], ("lam", ps_, body_) + tuple(defs[k_[0]][2][3:]))]
-        return extra + top_
     changed[0] = False
-    out = []
-    for nd in nodes:
-        if nd[0] == "def" and nd[1] in defs and nd[1] not in bad and consts.get(nd[1]):
+    out = []; cl_ = {k_[0] for k_, _ in newc}                      # 複製を作った回でも、ほかの関数の決まった仮引数は字面に置く(前に作った複製の、枝の種類が揃わないまま残らないように)
+    for nd in top_ if newc else nodes:
+        if nd[0] == "def" and nd[1] in defs and nd[1] not in bad and nd[1] not in cl_ and consts.get(nd[1]):
             env = {defs[nd[1]][2][1][j][1]: v for j, v in consts[nd[1]].items() if v != "top"}
             if env:                                                 # 字面の決まる仮引数だけ置く(入れ子の関数の中は置かない)
                 lam = nd[2]
                 nd = ("def", nd[1], ("lam", lam[1], sub(lam[2], env)) + tuple(lam[3:])) + tuple(nd[3:])
         out.append(nd)
-    return out if changed[0] else None
+    return extra + out if newc else out if changed[0] else None
 
 def unwrap_last_mkrow(nodes):
     """Float の道: 最上位の最後の行を持ち上げた補助(`(mkrowN_q 0)`)を、行の式そのものに戻す。Int と Float の混ざる並びの答え(種類 M)は
