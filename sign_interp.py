@@ -4921,16 +4921,16 @@ def expand(v):
 
 # --- ポイントフリー ---
 CMP_FOLD = ("<", "<=", ">", ">=", "==", "=")
-def fold_items(args):
+def fold_items(op, args):
     """畳む2項の点なしの項。器1つなら中の要素を並べた物と同じ(R31・R84。`[+] w` は `[+] w~`)。文字列は文字の List なので、文字を並べた物と同じ(`[+] `34`` は `\\3 + \\4`)"""
     if len(args) == 1 and isinstance(args[0], list): return list(args[0])      # [+] ([< 3,] 1 5 2) = 3(利用者の回答 2026-10-07)
-    if len(args) == 1 and isinstance(args[0], str) and not isinstance(args[0], Char): return [Char(c) for c in args[0]]
+    if len(args) == 1 and op != "," and isinstance(args[0], str) and not isinstance(args[0], Char): return [Char(c) for c in args[0]]
     return args
 
 def fold_cmp(op, args):
     """R31(2026-11-05 の寄せ4、--strict): 比べの点なしはその比べの圏の積。`[<]`・`[<=]` は min、`[>]`・`[>=]` は max(2項の値は `(a < b) | b | a` と同じ)、
     `[==]`・`[=]` は全部等しければその値(一番左の項)で、どこかが違えば `_`。`_` はどれでも単位で消える。項が1つならその値、`_` を除いて項が残らなければ `_`。"""
-    args = fold_items(args)
+    args = fold_items(op, args)
     if any(a is ABS for a in args): return ABS                  # R62: 関数を指す番地を当てた答えの `!_` は、比べの点なしの項に来ても消えずに運ばれる(`[<] ($inc + 1) 3` は `!_`)
     xs = [a for a in args if not is_unit(a)]
     if not xs: return UNIT
@@ -4946,7 +4946,7 @@ def fold_cmp(op, args):
 
 def fold_args(op, args):
     if STRICT_GATES and op in CMP_FOLD: return fold_cmp(op, args)
-    if op != ",": args = fold_items(args)
+    args = fold_items(op, args)
     if op == "|":
         return next((a for a in args if not is_unit(a)), UNIT)
     if STRICT_GATES:                                           # R31(--strict): `[op] x1 … xn` は `x1 op … op xn` を結合の向きどおりに並べた物と同じ。`_` は中置の被演算子と同じに読む(`[+] 1 _ 3` は 4、`[&] 1 _ 3` は `_`)

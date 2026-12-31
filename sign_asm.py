@@ -12519,11 +12519,11 @@ class Program:
             return not nonneg or (self.maybe(l) and self.maybe(r))                                   # シフト数・指数が負なら `!_`
         if k == "bin":
             op, l, r = n[1], n[2], n[3]
-            if op in ("/", "%") and self.strip(r)[0] != "lit" and self.maybe(l) or op in ("/", "%") and isinstance(self.strip(r)[1], Char) and self.maybe(l):      # `!_ / c`: 文字は `!_` を吸う(数なら右が残る)
+            if op in ("/", "%") and type(self.strip(r)[1]) is not int:      # `!_ / c`: 文字は `!_` を吸う(数なら右が残る)
                 cf_ = self.cur_fn
-                try:
-                    if self.kind(r, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) == "C": return True
-                except AsmError: pass
+                try: c_ = self.kind(r, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) == "C"
+                except AsmError: c_ = False
+                if c_ and self.maybe(l): return True
             if op in ("&&", "||", ";;", "<<", ">>", "/", "%") and STRICT[0] and self.range_of(n) is not None: return False      # 範囲が言えるのは、必ず値の時だけ
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):

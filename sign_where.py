@@ -351,6 +351,7 @@ def fixes(text, p, why):
     """直し方の候補。どれも、書き換えた源が出せることを確かめてから見せる"""
     t = Text(text); ls = set(p.lines); here = [(x, up) for i in sorted({owner(l) for l in p.lines}) for x, up in walk(OWN[i][1]) if (t.start(x) or (0,))[0] in ls]
     yield from renamed(t, here)
+    yield from counted(t, here)
     if "枝の値の種類が揃って" in why: yield from mixed(t, p, here)
     for x, up in here:
         call = up[0] if up and up[0][0] == "seq" and isinstance(up[0][1], list) else None; its = call[1] if call else []
@@ -379,6 +380,13 @@ def renamed(t, here):
             if n[0] == "def" and n[1] == f: edits.append((l, 0, len(f), to))
             edits += [t.span(x) + (to,) for x, _ in walk(n[2:] if n[0] == "def" else n) if x == ("id", f) and t.span(x)]
         if edits: yield Fix("`%s` は取り込んだファイルにもある名前で、どちらの定義も使えません。別の名前にします" % f, edits)
+def counted(t, here):
+    """数の文字列に計算を当てた `(int_to_str n) + 1` を、計算してから文字列にする `int_to_str (n + 1)` に"""
+    def num(y): y = unb(y); return y[1][1] if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) == 2 and unb(y[1][0]) == ("id", "int_to_str") else None
+    for x, up in here:
+        if x[0] != "bin" or len(x) != 4 or x[1] not in ("+", "-", "*", "/", "%", "^") or not (num(x[2]) or num(x[3])) or any(unb(y)[0] == "lit" and isinstance(unb(y)[1], str) for y in x[2:]): continue
+        s, a, b = t.span(x), t.said(num(x[2]) or x[2]), t.said(num(x[3]) or x[3])
+        if s and a and b: yield Fix("数のまま計算してから、`int_to_str` で文字列にします", [s + (("int_to_str (%s %s %s)" if not up or up[0][0] in ("block", "lam", "def", "cases") else "(int_to_str (%s %s %s))") % (a, x[1], b),)])
 def tally(x):
     """`(x = c) & 1 | 0` の比べ"""
     a = unb(x[2]) if x[0] == "bin" and x[1] == "|" and unb(x[3]) == ("lit", 0) else ("",)
@@ -487,6 +495,9 @@ def advice(t, p, why, here):
         for x, _ in here:
             g = unb(x[3]) if x[0] == "sec" and x[1] == "mapf" else ("",); g, k = (unb(g[1][0]), len(g[1]) - 1) if g[0] == "seq" else (g, 0)
             if g[0] == "id" and params(g[1]) and len(params(g[1])) != k + 1: return "`%s` の口は %d つです。写せるのは、残りの口が 1 つの関数だけです" % (g[1], len(params(g[1])))
+    if "文字か文字列かが実行で決まる値の" in why and len(p.nodes) == 1 and isinstance(p.nodes[0], tuple) and type(p.nodes[0][0]) is At:
+        k = (p.nodes[0][0].at, p.nodes[0][0].col - 1); a = next((t.said(x) for x, _ in here if x[0] in ("block", "seq") and t.start(x) == k and t.said(x)), None)
+        if a: return "`%s` の答えは、1 文字なら文字、長ければ文字列です。計算には使えません。中の 1 文字を使うなら `%s ' 0` と引きます" % (a, atom(a))
     if "長さが見積もれません" in why:
         for x, _ in here:
             if x[:2] == ("bin", "'") and unb(x[2])[0] == "id" and values.get(unb(x[2])[1], ("",))[0] == "prod" and unb(x[3])[0] != "lit":
