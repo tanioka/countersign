@@ -2793,16 +2793,8 @@ class FnGen:
             self.niche()
             if self.mu(l): self.emit("cmp x9, x13"); self.emit("b.eq %s" % unit, "番地の答えの算術: `!_` は吸収する")
             if self.mu(r): self.emit("cmp x10, x13"); self.emit("b.eq %s" % unit)
-        LIM = 1 << 63
-        rl = self.prog.arange(l); rr = self.prog.arange(r) if ar == "A" else self.prog.range_of(r)
-        if op == "+" and rl and rr and rl[0] >= 0 and rr[0] >= 0 and rl[1] + rr[1] < LIM:
-            self.emit("add x0, x9, x10", "範囲が分かっている: 2^63 に届かない(検査を省く)"); self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
-        if op == "-" and rl and rr and rr[0] >= 0 and rl[1] < LIM and rl[0] - rr[1] >= 0:
-            self.emit("sub x0, x9, x10", "範囲が分かっている: 負にならない(検査を省く)"); self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
-        if op == "*" and rl and rr and rl[0] >= 0 and rr[0] >= 0 and rl[1] * rr[1] < LIM:
-            self.emit("mul x0, x9, x10", "範囲が分かっている: 負の数を掛けず、2^63 に届かない(検査を省く)"); self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
-        if op in ("&&", "||", ";;") and rl and rr and rl[0] >= 0 and rr[0] >= 0 and rl[1] < LIM and rr[1] < LIM:
-            self.emit({"&&": "and x0, x9, x10", "||": "orr x0, x9, x10", ";;": "eor x0, x9, x10"}[op], "範囲が分かっている: 上のビットが立たない(検査を省く)")
+        if self.prog.addr_fits(op, l, r, al, ar):
+            self.emit({"+": "add x0, x9, x10", "-": "sub x0, x9, x10", "*": "mul x0, x9, x10", "&&": "and x0, x9, x10", "||": "orr x0, x9, x10", ";;": "eor x0, x9, x10"}[op], "範囲が分かっている: 負にならず、2^63 に届かない(検査を省く)")
             self.lines.append("%s:" % unit); self.lines.append("%s:" % done); return True
         if op == "+": self.emit("adds x0, x9, x10"); self.emit("b.cs %s" % unit, "2^64 以上の番地は無い")
         elif op == "-": self.emit("subs x0, x9, x10"); self.emit("b.cc %s" % unit, "負の番地は無い")
@@ -9799,12 +9791,80 @@ class Program:
             return (v, "A") if 0 <= v < 1 << 64 and v != 1 << 63 else "unit"
         return None
 
+    parng = {}                 # (関数, 仮引数) → 渡ってくる番地の範囲(addr_params)
+    def addr_params(self):
+        """番地だけが来る仮引数に、渡ってくる番地の範囲(parng)を決める。どの呼ぶ所の実引数も範囲の分かる番地なら、その全部を含む範囲。
+        自分の同じ口へそのまま渡す実引数(`lp p (i + 1)` の p)は、範囲を増やさない。分からない所から始めて、分かった物だけを足すので、途中で止めても正しい。
+        関数を値として使う物・詰まる呼び(slid)の呼び先は見ない。前より分かった物があれば True"""
+        if not (STRICT[0] and DROP_CHECKS[0] and getattr(self, "addr_on", False)): return False
+        sites, bad = {}, set(self.slid)
+        def visit(n, fn):
+            if isinstance(n, list):
+                for x in n: visit(x, fn)
+                return
+            if not isinstance(n, tuple) or not n: return
+            k = n[0]
+            if k == "cases":
+                for i, (c, v) in enumerate(n[1]):
+                    if c is not None: visit(c, fn)
+                    old = self.rng
+                    try: self.rng = self.row_ranges(n[1], i); visit(v, fn)
+                    finally: self.rng = old
+                return
+            if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns:
+                f = n[1][0][1]; args = n[1][1:]
+                if len(args) != len(self.fns[f]): bad.add(f)
+                else: sites.setdefault(f, []).append((fn, self.rng, args))
+                for a in args: visit(a, fn)
+                return
+            if k == "id" and len(n) == 2 and n[1] in self.fns: bad.add(n[1]); return
+            for x in n[1:]: visit(x, fn)
+        oc_, orng_ = self.cur_fn, self.rng; new = {}
+        try:
+            for nd in self.nodes:
+                fn = nd[1] if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" else None
+                if fn is not None and fn not in self.live: continue
+                self.cur_fn = fn; self.rng = dict(self.prange.get(fn, {})) if fn is not None else {}
+                visit(nd[2][2] if fn is not None else nd, fn)
+            for _ in range(8):
+                ch = False
+                for f, ss in sites.items():
+                    if f in bad: continue
+                    for j, p_ in enumerate(self.fns[f]):
+                        if (f, p_) in new or j >= len(self.pkind.get(f) or []) or self.pkind[f][j] != "I": continue
+                        rs = []
+                        for fn, rng, args in ss:
+                            a = self.strip(args[j])
+                            if fn == f and a == ("id", p_): continue
+                            self.cur_fn, self.rng = fn, rng
+                            try: r = self.arange(a) if self.adom(a, fn) == "A" and not self.maybe(a) else None
+                            except (AsmError, RecursionError): r = None
+                            if r is None or r[0] < 0 or r[1] >= 1 << 63: rs = None; break
+                            rs.append(r)
+                        if rs: new[(f, p_)] = (min(r[0] for r in rs), max(r[1] for r in rs)); ch = True
+                old, self.parng = self.parng, {**self.parng, **new}
+                if not ch: break
+        finally: self.cur_fn, self.rng = oc_, orng_
+        r_ = bool(new) and new != self.__dict__.get("_parng_seen"); self._parng_seen = new; self.parng = new
+        return r_
+    def addr_fits(self, op, l, r, al, ar):
+        """番地の計算 `l op r`(両辺とも値)の答えが、負にならず 2^63 にも届かないと、範囲から分かるか(出す側は検査を省き、maybe は `!_` にならないと見る)"""
+        if op not in ("+", "-", "*", "&&", "||", ";;"): return False
+        rl = self.arange(l); rr = self.arange(r) if ar == "A" else self.range_of(r)
+        if not rl or not rr or rl[0] < 0 or rr[0] < 0: return False
+        LIM = 1 << 63
+        if op == "+": return rl[1] + rr[1] < LIM
+        if op == "-": return rl[1] < LIM and rl[0] - rr[1] >= 0
+        if op == "*": return rl[1] * rr[1] < LIM
+        return rl[1] < LIM and rr[1] < LIM
+
     def arange(self, n, d=0):
         """番地の式 n の値の範囲(下, 上)。字面・字面だけの定義と、範囲の分かる数との + - * << % && から。分からなければ None"""
         if d > 12 or not isinstance(n, tuple) or not n: return None
         while n[0] == "block": n = n[1]
         c_ = self.aconst(n)
         if isinstance(c_, tuple) and c_[1] == "A": return (c_[0], c_[0])
+        if n[0] == "id" and self.cur_fn in self.fns and n[1] in self.fns[self.cur_fn]: return self.parng.get((self.cur_fn, n[1]))      # 仮引数の番地(addr_params)
         if n[0] != "bin" or len(n) != 4: return None
         op = n[1]
         if op in ("+", "-", "%", "&&"):
@@ -12357,6 +12417,12 @@ class Program:
             if op in ("&&", "||", ";;", "<<", ">>", "/", "%") and STRICT[0] and self.range_of(n) is not None: return False      # 範囲が言えるのは、必ず値の時だけ
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):
+                if STRICT[0] and getattr(self, "addr_on", False):      # 番地の計算: 範囲から収まると分かれば、`!_` は項からだけ来る(番地の算術では両側で吸収する)
+                    try:
+                        al_, ar_ = self.adom(l, self.cur_fn), self.adom(r, self.cur_fn)
+                        fits_ = al_ == "A" and (ar_ == "A" and op != "*" or ar_ == "I" and op == "*") and self.addr_fits(op, l, r, al_, ar_) and not layer4(self.cur_fn or "_.main")
+                    except AsmError: fits_ = False
+                    if fits_: return self.maybe(l) or self.maybe(r)
                 if not (op in ("+", "-", "*") and self.range_of(n) is not None): return True      # --strict(V5): 溢れは罠でなく `!_`(範囲が分かって溢れない時だけ、既定と同じ見方)
                 return self.maybe(l) and self.maybe(r)
             if op in ("<<", ">>", ";", "^"): return True     # シフト数が負なら __。`;` は両方とも値なら __、冪は負の指数と溢れで __
@@ -12585,7 +12651,7 @@ class Program:
             if a[0] < 0 or b[0] < 0: return None
             top = (1 << max(a[1], b[1]).bit_length()) - 1
             return (max(a[0], b[0]) if n[1] == "||" else 0, top)
-        if k in ("norm", "seq", "cases") or k == "bin" and n[1] in ("|", "&"):      # 長さ・関数の答え・枝・`|`: 必ず値なら、値の範囲(vrange)がそのまま使える
+        if k in ("norm", "seq", "cases", "input") or k == "bin" and n[1] in ("|", "&"):      # 長さ・関数の答え・枝・`|`: 必ず値なら、値の範囲(vrange)がそのまま使える
             if not self.definite(n): return None
             r = self.vrange(n)
             return r if r and r[0] >= FL and r != (IMIN, INT_MAX) and r[0] <= r[1] else None
@@ -12603,6 +12669,7 @@ class Program:
         k = n[0]
         if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] is None): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
         if k == "lit" and type(n[1]) is int and n[2] == "Address": return None if not 0 <= n[1] < (1 << 64) else TOP      # 番地の字面: 入らなければ `!_`。番地は数の範囲で見ない(番地と数の混ぜは R62)
+        if k == "input": return self.read_range(n) or TOP
         if k == "norm": return (0, INT_MAX)            # 長さ・大きさは 0 以上(`!_` のこともある)
         if k == "neg":
             y = self.strip(n[1])
@@ -13002,7 +13069,7 @@ class Program:
                     if isinstance(y, (tuple, list)) and refs(y): r = True
                 has[id(x)] = r
             return r
-        def site(root, rng0):
+        def site(root, rng0, fn):
             """1 つの定義・行の中の呼びが、呼び先の仮引数へ渡す範囲(acc)と、値として使われる関数の名前(escaped)"""
             acc = {}; escaped = set()
             def visit(n, rng):
@@ -13047,7 +13114,10 @@ class Program:
                     return
                 if k == "id" and len(n) == 2 and n[1] in self.fns: escaped.add(n[1]); return
                 for x in n[1:]: visit(x, rng)
-            visit(root, rng0); return acc, escaped
+            oc_ = self.cur_fn; self.cur_fn = fn
+            try: visit(root, rng0)
+            finally: self.cur_fn = oc_
+            return acc, escaped
         memo = self._pr_memo                               # (定義, その仮引数の範囲) → site の答え。関数の答えの範囲(vfret)などは、solve_prange の間は変わらないので、範囲が同じなら同じ
         def calls(rnow):
             acc = {}
@@ -13057,7 +13127,7 @@ class Program:
                     root, rng0 = nd[2][2], dict(rnow.get(nd[1], {}))
                 else: root, rng0 = nd, {}
                 key = (i_, frozenset(rng0.items())); m = memo.get(key)
-                if m is None: m = memo[key] = site(root, rng0)
+                if m is None: m = memo[key] = site(root, rng0, nd[1] if root is not nd else None)
                 escaped.update(m[1])
                 for f, rs in m[0].items():
                     lst = acc.get(f)
@@ -13275,6 +13345,17 @@ class Program:
             self.cur_fn = None
             return any(walk(n, {}) for n in self.nodes if n[0] != "def")
         finally: self.cur_fn = oc_
+
+    def read_range(self, n):
+        """`@番地` で読む数の範囲。1・2・4 バイトの幅の番地(`1x…` `2x…` `4x…`)はゼロ拡張で読む(value_representation.md §5。機械語も ldrb・ldrh・ldr w)。
+        語幅の読みは、どんなビット列もありうるので None。幅は、出す側(addr_width)と同じ width_expr で決める"""
+        if not DROP_CHECKS[0] or not self.__dict__.get("pw"): return None
+        try:
+            w = self.width_expr(n[1], self.cur_fn)
+            if FLOAT_ON[0] and self.dom(n, self.cur_fn) != "I": return None
+        except (AsmError, KeyError, ValueError): return None
+        if w == 4 and REALDEV[0]: return None              # 実機の装置の中継は、答えの幅を約束していない
+        return (0, (1 << (8 * w)) - 1) if w in (1, 2, 4) else None
 
     def width_expr(self, a, f):
         """番地の項 a(関数 f の中)の幅(byte)。`1x…` `2x…` `4x…` `8x…` の字面・それを定義した名前・幅の分かった仮引数、
@@ -14777,6 +14858,11 @@ class Program:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
         self.refine_ranges()
+        if self.addr_params():                            # 番地の範囲が分かると、読みの答えが `!_` にならないと分かる関数が増える
+            old_ = self.ret_maybe; self.ret_maybe = {}; self.ret_known = False
+            self.solve_maybe(); self.ret_known = True
+            self.ret_maybe = {f: v for f, v in self.ret_maybe.items() if old_.get(f)}
+            self.refine_ranges()
         for _r in range(2):                              # 範囲の分かった増分だけを足していく仮引数(`acc + (n % 10)`・`acc + (f i)`)の上限を足して、数え直す
             ax_ = self.affine_steps(); old_ = self.__dict__.get("aff_ext", {})
             if not {q: c for q, c in ax_.items() if c < old_.get(q, INT_MAX)}: break
@@ -14824,7 +14910,7 @@ class Program:
                     elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63):      # 答えが最小値に着かない関数は頼まない
                         g._freq = True                 # --intmin: 答えが安全に使われる関数は、答えの最小値を 1 語の値で返す(枝の値の最小値を止めない)
                     ocf_ = self.cur_fn
-                    if getattr(self, "mbk", None) is not None: self.cur_fn = n[1]
+                    self.cur_fn = n[1]
                     try: g.gen_any(n[2][2], True, self.retk[n[1]])
                     finally: self.rng = {}; self.cur_fn = ocf_
                     out += g.finish(symbol_of(n[1])) + [""]

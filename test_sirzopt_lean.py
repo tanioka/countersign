@@ -8,7 +8,7 @@ import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの
 import glob, os, shutil, sys
 import peep_validate as V
 
-MIN_REAL = {"dce": 64, "avail": 31, "licm": 3, "peep2": 10, "sched": 10, "promote": 2, "promote_body": 2}   # 2026-12-22: 今の版(samples/ の部分集合)で数え直した
+MIN_REAL = {"dce": 63, "avail": 31, "licm": 3, "peep2": 10, "sched": 10, "promote": 2, "promote_body": 2}   # 2026-12-31: dce は 64 から 1 つ減った(メモリの読みの範囲で検査が減り、消す命令の無い関数が 1 つ増えた。対象外の数は 6 のまま)。2026-12-22: 今の版(samples/ の部分集合)で数え直した
 SUBSET = {"dce": ["backoff.sn", "fib_bench.sn", "animate.sn", "draw_circle.sn", "lt.sn", "se.sn"], "avail": ["backoff.sn", "lt.sn"], "licm": ["rot13.sn", "turtle_square.sn", "spi_loopback.sn", "lt.sn"], "peep2": ["backoff.sn"], "sched": ["backoff.sn"], "promote": ["backoff.sn"], "promote_body": ["backoff.sn", "draw_circle.sn"]}      # 既定は CI の時間のための部分集合。全部は SIRZ_OPT_ALL=1(約 1 時間、148 関数・1555 文)
 
 def run_stage(stage, files, minreal, lean, olean, full):
