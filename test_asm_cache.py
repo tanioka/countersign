@@ -51,6 +51,26 @@ run(src, at=W); was = hit(src, at=W); open(os.path.join(W, "sign_opt.py"), "a").
 if shutil.which("clang") and shutil.which("ld.lld"):
     e = os.path.join(D, "prog"); r1 = run(src, "--elf=" + e); t = open(e, "rb").read(); os.remove(e); r2 = run(src, "--elf=" + e); check("--elf: 2 度目も同じ ELF を書く", r1 == r2 and r1[0] == 0 and open(e, "rb").read() == t, r2)
     e2 = os.path.join(D, "nodir", "prog"); check("--elf: 書けない先は、覚えがあっても誤りを言う", run(src, "--elf=" + e2)[0] == 1 == run(src, "--elf=" + e2)[0])
+# 源を直した時: 直していない関数の最適化・取り込むファイルを読んだ木は使い回し、出る物は覚えない時と同じ
+import json, re, zlib
+def shelf(end): return {n: zlib.decompress(open(os.path.join(C, n), "rb").read()) for n in os.listdir(C) if n.endswith(end)}
+BIG = "`std.sn`@~\n\n" + "".join("k%d : n a ?\n\tn > %d : (k%d (n - 1) (a + n * %d))\n\tn = 3 : a * a\n\ta - n\n\n" % (i, i, i, i + 2) for i in range(8)) + "".join("println_int (k%d 9 1)\n" % i for i in range(8))
+def edits(t):
+    yield "定義を前に足す(ラベルの番号がずれる)", "z : n ?\n\tn > 1 : z (n - 1)\n\tn < 0 : 5\n\t7\n\n" + t + "println_int (z 3)\n"
+    yield "本体を直す", t.replace("a * a", "a * a + 1", 1)
+    yield "呼ぶ所の値を変える(範囲が変わる)", t.replace("(k3 9 1)", "(k3 9 9223372036854775000)")
+    yield "行を消す", t.replace("println_int (k7 9 1)\n", "")
+    yield "元に戻す", t
+shutil.rmtree(C); q = put("big.sn", BIG); run(q); f0 = json.loads(list(shelf(".fns.z").values())[0]); read0 = set(shelf(".read.z"))
+check("関数ごとの最適化と、std.sn を読んだ木を覚える", len(f0) > 8 and len(read0) >= 1, (len(f0), read0))
+for name, t in edits(BIG):
+    put("big.sn", t); r = run(q); w = run(q, SIGN_NO_CACHE="1"); f1 = json.loads(list(shelf(".fns.z").values())[0]); check("直した時: " + name, r == w and r[0] == 0 and len(set(f1) & set(f0)) >= 6, (r[2], w[2], len(set(f1) & set(f0)))); f0 = f1
+check("std.sn は読み直していない", set(shelf(".read.z")) == read0, (read0, set(shelf(".read.z"))))
+fns = [n for n in os.listdir(C) if n.endswith(".fns.z")][0]; bent = {k: "\tnop" for k in f0}; put("big.sn", BIG + "1\n"); open(os.path.join(C, fns), "wb").write(zlib.compress(json.dumps(bent).encode()))
+check("棚の答えを実際に使っている", run(q)[1].count(b"\tnop") >= 6)
+for bad_ in (b"x", zlib.compress(b"[1]"), zlib.compress(b"{")):
+    for n in os.listdir(C): open(os.path.join(C, n), "wb").write(bad_)
+    check("壊れた棚は捨てる", run(q) == run(q, SIGN_NO_CACHE="1"))
 # コンパイルの途中で書き換えた源
 sys.path.insert(0, HERE); os.environ["SIGN_CACHE_DIR"] = C
 import sign_ccache as M
