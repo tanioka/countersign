@@ -271,6 +271,9 @@ class Emu:
                     f = self.imm(nzcv); self.n, self.z, self.c, self.v = (f >> 3) & 1, (f >> 2) & 1, (f >> 1) & 1, f & 1
             elif mn == "mul": self.setreg(ops[0], self.reg(ops[1]) * self.operand(ops, 2))
             elif mn == "smulh": self.setreg(ops[0], (s64(self.reg(ops[1])) * s64(self.reg(ops[2]))) >> 64)
+            elif mn == "smull":                              # 32 ビットどうしの符号つきの積(64 ビット)
+                a, b = self.reg(ops[1]) & 0xFFFFFFFF, self.reg(ops[2]) & 0xFFFFFFFF
+                self.setreg(ops[0], (a - ((a >> 31) << 32)) * (b - ((b >> 31) << 32)))
             elif mn == "umulh": self.setreg(ops[0], ((self.reg(ops[1]) & M64) * (self.reg(ops[2]) & M64)) >> 64)
             elif mn in ("adc", "sbc"):                       # 桁上がり(C)を足す・借り(not C)を引く
                 a, b = self.reg(ops[1]) & M64, self.reg(ops[2]) & M64

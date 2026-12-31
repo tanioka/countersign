@@ -120,6 +120,7 @@ STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め�
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
 W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は、印のビット列も値(Int の最小値)。--no-intmin で切る(SIGN_W1MIN=1 なら段 1 だけ残す)
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
+RANGEDIV = [False]  # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--rangediv で入れる。実機で測るまで既定にしない
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
@@ -211,6 +212,15 @@ def div_magic_good(d, m, s):
     (DivMagic.seqQ_correct)。途中の値は 64 ビットに収まる(hi_fits・q_fits)"""
     P = 1 << (64 + s)
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
+
+
+def range_magic(d, N):
+    """大きさ N 以下の数を d(2 の冪でない 3 以上)で割るための (k, m)。m = ⌈2^k / d⌉ で、N·(m·d − 2^k) < 2^k かつ N·m < 2^63。無ければ None。いちばん小さい k を選ぶ(m も小さい)"""
+    for k in range(1, 63):
+        m = ((1 << k) + d - 1) // d
+        if N * m >= 1 << 63: return None
+        if N * (m * d - (1 << k)) < 1 << k: return k, m
+    return None
 
 
 def div_magic(d):
@@ -2841,6 +2851,31 @@ class FnGen:
         if uint and self.mu(("bin", op, l, r)): self.uint_guard()
         return True
 
+    def div_range(self, op, l, r):
+        """x9(Int)の大きさが N 以下と分かる時、2 の冪でない字面 r(x10 にも入っている)で割った商・余りを、掛け算 1 つとずらしで x0 へ(出したら True)。
+        商 = (n × m) >> k(算術)、n が負なら 1 を足す。m = ⌈2^k / d⌉。正しい条件は、e = m·d − 2^k(1 ≤ e < d)として N·e < 2^k:
+          n ≥ 0: n·m / 2^k = n/d + n·e/(d·2^k) で、後ろは 1/d より小さいので、切り捨てると ⌊n/d⌋。
+          n < 0: |n|·m / 2^k は ⌊|n|/d⌋ より大きく ⌊|n|/d⌋ + 1 より小さい。符号を返して切り捨てると −(⌊|n|/d⌋ + 1) なので、1 を足すと 0 へ丸めた商。
+        正しさは Lean で証明した(formal/divmagic/RangeMagic.lean の seqR_correct・prod_fits)。
+        N と m が 2^31 より小さければ smull(32 ビットどうしの積)、そうでなくても N·m < 2^63 なら mul"""
+        v = int_literal(r) if r[0] == "lit" else (-int_literal(r[1]) if r[0] == "neg" and r[1][0] == "lit" else 0)
+        a = abs(v); rg = self.prog.range_of(l)
+        if a < 3 or not a & (a - 1) or a >= 1 << 31 or not rg: return False
+        N = max(abs(rg[0]), abs(rg[1]))
+        km = range_magic(a, N)
+        if km is None: return False
+        k, m = km
+        w = N < 1 << 31 and m < 1 << 31
+        emit_imm(self.lines, "x11", m, "%d で割る掛ける数 ⌈2^%d / %d⌉(割られる数の大きさは %d 以下)" % (a, k, a, N))
+        self.emit("smull x12, w9, w11" if w else "mul x12, x9, x11", "積は 64 ビットに収まる")
+        self.emit("asr x12, x12, #%d" % k)
+        if rg[0] < 0:
+            self.emit("lsr x11, x9, #63", "割られる数の符号の 1"); self.emit("add x12, x12, x11", "負なら 1 を足す(商を 0 へ丸める)")
+        if v < 0: self.emit("neg x12, x12", "割る数が負: 商の符号を返す")
+        if op == "/": self.emit("mov x0, x12", "%d で割った商(割り算の命令なし)" % v)
+        else: self.emit("msub x0, x12, x10, x9", "%d で割った余り = 割られる数 − 商 × 割る数" % v)
+        return True
+
     def div_const(self, op, l, r):
         """x9(Int)を、2 の冪でない字面 r(x10 にも入っている)で割った商・余りを、割り算の命令なしで x0 へ(出したら True)。
         商 = smulh(x9, M)(M は掛ける数 m を 64 ビットに置いた値。m ≥ 2^63 なら足す x9)を s だけ算術右シフトし、負なら 1 を足す
@@ -2938,6 +2973,7 @@ class FnGen:
                 self.niche("x0"); self.emit("b %s" % done)
                 self.lines.append("%s:" % ok)
             if PEEP[0] and nonzero and not RU and self.div_pow2(op, l, rr, UL): pass      # 2 の冪の字面で割る: 割り算の命令は要らない
+            elif PEEP[0] and RANGEDIV[0] and DROP_CHECKS[0] and nonzero and not RU and not UL and not ml and not lf and self.div_range(op, l, rr): pass   # 割られる数の範囲が分かる: 掛け算 1 つとずらしで
             elif PEEP[0] and DIVCONST[0] and nonzero and not RU and not UL and self.div_const(op, l, rr): pass   # ほかの字面で割る: 掛け算とずらしで
             elif UL:                                         # UInt の割り算: 符号なし(udiv)。負の Int で割ると `!_`(integer_overflow.md §2)
                 if dr == "I":
@@ -25137,7 +25173,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--rangediv] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25288,6 +25324,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--rangediv": RANGEDIV[0] = True              # 割られる数の範囲が分かる時、字面で割る所を掛け算 1 つとずらしにする
+        elif a == "--no-rangediv": RANGEDIV[0] = False
         elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
         elif a == "--divconst": DIVCONST[0] = True              # 2 の冪でない字面で割る所を、掛け算とずらしにする
         elif a == "--intmin": INTMIN[0] = True; W1MIN[0] = True # Int の最小値を返値・実引数でも運ぶ(V5。2026-12-29 から既定。残しておく)
