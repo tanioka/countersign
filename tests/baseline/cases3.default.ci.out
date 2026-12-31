@@ -6,4 +6,4 @@ e05: strict=5            default=5            sasm=5
 e06: strict=5            default=5            sasm=5             
 e07: strict=0            default=0            sasm=0             
 e08: strict=!_           default=!_           sasm=!_            
-e09: strict=9            default=9            sasm=9             
+e09: strict=!_           default=!_           sasm=!_

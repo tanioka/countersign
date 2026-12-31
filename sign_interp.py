@@ -169,7 +169,7 @@ def map_kids(x, f):
 FIXES = [
     ("G22: 既定値が `!_`", "既定値を付けずに `y`(値の口)か `[y]`(参照の口)と書く。既定値を使いたいなら、`!_` と分かる値でなく実際の値を書く"),
     ("G22: 既定値に `_`", "既定値を付けずに `y`(値の口)か `[y]`(参照の口)と書く。既定値を使いたいなら `_` でなく実際の値を書く"),
-    ("G22: 本体の枝の", "名前の書き間違いなら直す。`!_` を返して終えたい枝なら、その枝は書かない(値が `!_` の枝は次の枝へ進む、R128)。本体で値を名前に束ねたいなら、仮引数のブロックの既定値に置く(`⇥⇥y : x + 1`)"),
+    ("G22: 本体の枝の", "名前の書き間違いなら直す。`!_` を返して終えたいなら、続ける条件を枝にして、既定の行を書かない(どの枝も選ばれなければ答えは `!_`)。本体で値を名前に束ねたいなら、仮引数のブロックの既定値に置く(`⇥⇥y : x + 1`)"),
     ("G22:", "残りを受けるのは括りの中だけ: `[x ~xs]`。括りの外の `~xs`・残りの既定値は書かない"),
     ("G20:", "`$` は1つの関数にだけ付ける(`$inc`・`$[x ? x + 1]`・`$!_`)。関数を指す番地を受けた名前は、`$` を付けずにそのまま渡す(`map f t`)。`$` が受けるのは関数だけで、値の名前に付けた `$vs` は `!_` になります。データの番地は `0x…` で書きます(R99・R62)"),
     ("前置 @ は並びの頭", "括って `(@x)` と書く。例: `line @tx y` → `line (@tx) y`、`dx @th` → `dx (@th)`、`@a + 1` はそのままでよい(頭だから)"),
@@ -2113,7 +2113,7 @@ def _pure_build(cl, sig, nodes, index, depth):
             unpack = ", ".join("q%d_%d" % (i, t) for t in range(nb)) + ("," if nb == 1 else "")
             if rest:                                                  # 残りは位置で読む(毎回切り出さない。名前で読まれたときだけ、その場で切り出す)
                 offs.add(i); nd["offrest"][rest] = (i, nb)
-                pro.append("if len(p%d) - o%d <= 0: return None" % (i, i))          # 残りが空 = 単位の実引数(呼び出しは死んで __)
+                pro.append("if len(p%d) - o%d <= 0: %s" % (i, i, "return None" if cl.params[i][1] or not STRICT_GATES else "raise _PureBail()"))          # 残りが空 = 単位の実引数(呼び出しは死んで __)
                 if nb: pro.append("if len(p%d) - o%d < %d: raise _PureBail()" % (i, i, nb))
                 if nb and sg[i] == "s": pro.append("%s = [Char(c) for c in p%d[o%d:o%d + %d]]" % (unpack, i, i, i, nb))
                 elif nb: pro.append("%s = p%d[o%d:o%d + %d]" % (unpack, i, i, i, nb))
@@ -2252,7 +2252,8 @@ def _pure_build(cl, sig, nodes, index, depth):
     lines = [pad + p for p in pro + pre]                       # 括りの分解・局所の定義は、輪なら回ごとにやり直す
     nonlast = False                                           # 最後でない枝で自分を呼び直す輪があるか。その答えが `!_` なら、呼んだ側の次の枝へ進むので(V8)、輪では決められない
     for ri_, (cond, v) in enumerate(rows_out):
-        if cond is not None and ri_ < len(rows_out) - 1 and v and v[-1].startswith("return ") and v[-1] != "return None":      # R128: 最後でない枝の値が `!_`(None)なら、次の枝へ進む
+        if decided(body): pass                                # 選んだ枝の値が、`!_` でも答え
+        elif cond is not None and ri_ < len(rows_out) - 1 and v and v[-1].startswith("return ") and v[-1] != "return None":      # R128: 最後でない枝の値が `!_`(None)なら、次の枝へ進む
             v = v[:-1] + ["_bv = " + v[-1][7:], "if _bv is not None: return _bv"]
         elif ri_ < len(rows_out) - 1 and v and v[-1] == "return None": v = v[:-1] + ["pass"]          # 値が `!_` と書いてある枝も、次の枝へ進む
         elif ri_ < len(rows_out) - 1 and v and v[-1] == "continue": v = v[:-1] + ["_nl = True", "continue"]; nonlast = True
@@ -2622,7 +2623,7 @@ def run_loop(g):
                 return v, None
             nv = [ei(a, vals, g.env) for a in x]
             if any(v is None for v in nv): return None, [vals[p] for p in ps]
-            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [vals[p] for p in ps])
+            if c is not None and not decided(g.body) and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [vals[p] for p in ps])
             vals = dict(zip(ps, nv)); break
         else:
             return None, [vals[p] for p in ps]
@@ -2717,7 +2718,7 @@ def run_list_loop(g):
                 nv[ps[k]] = v
             ts = [ei(t, vals, g.env) for t in x[ai]]
             if any(t is None for t in ts): return None, cur()
-            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [list(a) if type(a) is list else a for a in cur()])
+            if c is not None and not decided(g.body) and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), lambda: [list(a) if type(a) is list else a for a in cur()])
             if type(L) is int: L = [L]
             L.extend(ts); vals = nv; break
         else:
@@ -2812,7 +2813,7 @@ def run_destr_loop(g):
                 v = ei(a, vals, g.env)
                 if v is None: return None, cur()
                 nv[ps[k]] = v
-            if c is not None and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), cur)
+            if c is not None and not decided(g.body) and (not LOOP_MID[0] or LOOP_REC[0] is not None): loop_mid(table.index((c, kind, x)), cur)
             pos += nb
             if pos >= len(L): return UNIT, None           # 残りが空 = _ を渡す呼び出し(完全性公理で _)
             vals = nv; break
@@ -3096,7 +3097,7 @@ def ev_tail(n, env):
                 if _p: CURLINE[0] = _p[1]                          # R127
             if cond is None or not is_unit(cond_value(cond, env)):
                 expr, e2 = field_block(expr, env)
-                if cond is None or i_ == len(rows_) - 1: return ev_tail(expr, e2)       # 既定の行と最後の枝の値は末尾
+                if cond is None or i_ == len(rows_) - 1 or decided(n): return ev_tail(expr, e2)       # 選んだ枝の値は、どの枝でも末尾(--branch-fall では、既定の行と最後の枝だけ)
                 v = ev(expr, e2)                                                         # R128: 最後でない枝の値は末尾でない(`c & v | 次の行` の v)。`_` なら消えて次へ進む
                 if is_unit(v) or (STRICT_GATES and len(n) < 3 and branch_bare(v)): continue      # R128: 既定のモードも、値が `!_` の枝は次の枝へ      # 括りの枝(`[5 > 1 : inc]`)は関数も値(R24 の [x] ≅ x)
                 return v
@@ -5201,6 +5202,12 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
 PROBE_OPEN = [None]                             # --v2-probe の間だけ数: 装置・標準入力からの読みの回数
 LIST_V2 = [False]                               # --list-v2: リスト操作チートシート(documents/ja-jp/guide/list_cheat_sheet.md、2026-12-25)の読み。括りの中の項は器のまま1つの要素(要素の席)。段階的に入れる途中の旗
+BRANCH_FALL = [False]                          # 前の alpha1 の読み(V8・R128: 条件が成り立っても、値が `!_` の枝は次の枝へ進む)。既定は、条件の成り立った最初の枝の値が、`!_` でも答え(2026-12-31 の設計者の決め。alpha2・core-v02)。--branch-fall
+def decided(n):
+    """枝の節 n は、選んだ枝の値が `!_` でも答えか。印 "nofall"(コンパイラが作った呼び分け)はいつも答え、印 "fall"(`(c & a) | b` を枝に直した物。V7)はいつも次の枝へ進む。
+    印の無い、ソースに書いた枝は、既定で答え、--branch-fall で次の枝へ進む"""
+    m = n[2] if len(n) > 2 else None
+    return m == "nofall" or m != "fall" and not BRANCH_FALL[0]
 COMPARE_LOW = [True]                            # 比較演算(`<` `<=` `=` `>=` `>` `!=`)を空白1つの余積より緩く読む(演算子表の段 11、alpha2。`inc 4 < 5` は `[inc 4] < 5`)。2026-12-30 利用者の決めで既定(段の並びは documents に合わせる)。--compare-high で前の alpha1 の読み(比較が空白より強い: `inc [4 < 5]`)
 CMP_LOW = 102                                   # 空白2つ以上(95 前後)と空白1つ(SP = 105)の間
 CMPCHAIN = {"<", "<=", "=", ">=", ">", "!="}   # 120
@@ -5797,13 +5804,14 @@ def cond_value(cond, env):
     c = ev(cond, env)
     if STRICT_GATES: c = id_operand(leftover_operand(ru_unit(c)), "枝の条件")
     return c
-BARE_BRANCH_MSG = "枝の値に裸の関数が残り、この枝は消えて次へ進みます(R125・R128)。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
+BARE_BRANCH_MSG = "枝の値に裸の関数が残り、%s。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
+def bare_branch_msg(): return BARE_BRANCH_MSG % ("この枝は消えて次へ進みます(R125・R128)" if BRANCH_FALL[0] else "その値の `!_` が答えになります(R125)")
 def branch_bare(v):
-    """R128: 最後でない枝の値に残った裸の関数は `_`(R125)で、その枝は消えて次へ進む。知らせは「この枝は消えて次へ進みます」"""
+    """R128: 最後でない枝の値に残った裸の関数は `_`(R125)で、その値が答え(--branch-fall では、その枝は消えて次へ進む)"""
     if STRICT_GATES and v is ID:                                   # R125・R29: 枝の値に残った恒等射も返す所の裸の関数で `!_`(この枝は消えて次へ)
-        info("bare-function-return", BARE_BRANCH_MSG); return True
+        info("bare-function-return", bare_branch_msg()); return True
     if STRICT_GATES and isinstance(v, Closure) and not v.dead and v is not ID:
-        info("bare-function-return", BARE_BRANCH_MSG); return True
+        info("bare-function-return", bare_branch_msg()); return True
     return False
 def default_row_id(body):
     """本体が枝の並びで、最後の既定の行が書いた `_`(恒等射)だけか"""
@@ -5811,7 +5819,7 @@ def default_row_id(body):
     c, v = body[1][-1]
     while isinstance(v, tuple) and v and v[0] == "block" and not isinstance(v[1], list): v = v[1]
     return c is None and v == ("not", ("hole",))
-def cases(rows, env, bracket=False):
+def cases(rows, env, bracket=False, done=True):
     for i_, (cond, expr) in enumerate(rows):
         if STRICT_GATES:
             _p = POS.get(id(cond)) if cond is not None else None
@@ -5826,6 +5834,7 @@ def cases(rows, env, bracket=False):
         if not is_unit(cond_value(cond, env)):
             expr, e2 = field_block(expr, env)
             v = ev(expr, e2)
+            if done: return UNIT if STRICT_GATES and not bracket and i_ < len(rows) - 1 and branch_bare(v) else v      # 選んだ枝の値が、`!_` でも答え
             if is_unit(v) or (STRICT_GATES and not bracket and i_ < len(rows) - 1 and branch_bare(v)): continue                              # R128: 値が `_` の枝は消えて次の枝へ進む(書いた `_`・名前の `_`・計算の `_`)
             return v
     return UNIT
@@ -6850,7 +6859,7 @@ def _ev(n, env):
     if k == "cases":
         r_ = rt_key_field(n, env)
         if r_ is not None: return r_
-        return cases(n[1], env, len(n) > 2)
+        return cases(n[1], env, len(n) > 2, decided(n))
     if k == "rows":                                                # --strict: 行に割った括りの List(R133・list_model)
         if len(n[1]) >= 2 and all(type(m_) is tuple and len(m_) == 2 and m_[0] == "id" for m_ in n[1]) and len({m_[1] for m_ in n[1]}) == len(n[1]) \
                 and all(param_scope(env, m_[1]) for m_ in n[1]):      # #302 の 3・function_guide.md「フィールド名の省略記法」: 2行以上の括りの、仮引数の名前だけの行は `x : x` の略(構造体)
@@ -8413,7 +8422,7 @@ def lam_static(n, env):
         if b[0] == "cases":                                           # R125・R128・R144: 枝の値に置いた1行の関数(`⇥x > 0 : y ? y + 1`)は、返す所の裸の関数
             for _c, v_ in b[1]:
                 vv = core(v_)
-                if vv[0] == "lam": emit_at(vv, lambda: info("bare-function-return", BARE_BRANCH_MSG))
+                if vv[0] == "lam": emit_at(vv, lambda: info("bare-function-return", bare_branch_msg()))
         if b[0] == "id" and b[1] not in ps and env.owner(b[1]) is not None:
             f = env.get(b[1])
             if isinstance(f, Closure) and not f.dead and f is not ID:
@@ -9134,6 +9143,8 @@ def _cli():                                       # コマンド行の入口(`py
         LIST_V2[0] = True; sys.argv.remove("--list-v2")
     if "--compare-high" in sys.argv:                    # 前の alpha1 の読み: 比較演算が空白1つの余積より強い
         COMPARE_LOW[0] = False; sys.argv.remove("--compare-high")
+    if "--branch-fall" in sys.argv:                     # 前の alpha1 の読み(V8・R128): 値が `!_` の枝は、次の枝へ進む
+        BRANCH_FALL[0] = True; sys.argv.remove("--branch-fall")
     if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
         GROUP_SPACE[0] = False; sys.argv.remove("--no-group-space")
     if "--check-int" in sys.argv:                       # Int(64 bit)の溢れを `!_` と知らせにし(V5・#302 の 1)、値域の外の十進の字面を断る(仕様どおり。既定は Python の整数)

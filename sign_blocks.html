@@ -275,7 +275,7 @@ function evaluator(){
         break}
       case"cases":{
         v=U; let hit=false;
-        for(let i=0;i<n.rows;i++){ const c=ev(tab,n.inputs["c"+i],env,memo); if(!isU(c)){v=ev(tab,n.inputs["v"+i],env,memo);if(!isU(v)){hit=true;break}} }   // 条件が成り立っても値が !_ の行は次の行へ【仕様】(alpha1 value_spec「値が !_ の枝は次の枝へ進む」)
+        for(let i=0;i<n.rows;i++){ const c=ev(tab,n.inputs["c"+i],env,memo); if(!isU(c)){v=ev(tab,n.inputs["v"+i],env,memo);hit=true;break} }   // 条件の成り立った最初の行の値が、!_ でも答え【仕様】(2026-12-31 の決め。alpha2/README.md「選んだ枝の値が答え」)
         if(!hit)v=ev(tab,n.inputs.d,env,memo);
         break}
       case"call":{

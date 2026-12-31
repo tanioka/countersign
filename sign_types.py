@@ -362,7 +362,7 @@ class Checker:
         if k == "bin" and n[1] in ("&", "==", "!==", "'"): return True
         if k == "bin" and n[1] in ("/", "%"): return not (n[3][0] == "lit" and n[3][1] != 0)
         if k == "bin" and n[1] in ("|", ";"): return self.may_unit(n[3], depth + 1)
-        if k == "cases": return n[1][-1][0] is not None or any(self.may_unit(v, depth + 1) for _, v in n[1][-1:])
+        if k == "cases": return n[1][-1][0] is not None or any(self.may_unit(v, depth + 1) for _, v in (n[1] if S.decided(n) else n[1][-1:]))
         if k == "id" and n[1] in self.defs and self.defs[n[1]][0] != "lam": return self.may_unit(self.defs[n[1]], depth + 1)
         if k == "seq" and n[1] and n[1][0] is not None and n[1][0][0] == "id" and self.defs.get(n[1][0][1], ("",))[0] == "lam":
             f = self.defs[n[1][0][1]]                   # 口が残る呼び(既定値の口も)・消えうる実引数の呼びは、後ろの項がまだ入りうる

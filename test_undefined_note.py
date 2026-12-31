@@ -25,7 +25,7 @@ for nm, (src, val, name, ln, more) in CASES.items():
     for m in ([], ["--strict"], ["--check-int"]):
         out, w, r = run("t.sn", *m)
         ok(f"{nm} {m}", len(w) == 1 and f"名前 `{name}`" in w[0] and f"[{ln} 行目]" in w[0] and more in w[0] and (val is None or out.split("\n")[-1] == val), (out, r.stderr))
-put("t.sn", STD + "f : k ?\n\tk = 1 : typo\n\tk + 4\n\nprintln_int (f 1)\n")          # --strict は G22 で断る源。既定は前からの読みで走り、知らせる
+put("t.sn", STD + "f : k ?\n\tk = 1 : typo\n\tk + 4\n\nprintln_int ((f 1) | 5)\n")          # --strict は G22 で断る源。既定は前からの読みで走り、知らせる
 out, w, r = run("t.sn"); ok("既定: 枝の値", len(w) == 1 and "[3 行目]" in w[0] and out == "5", (out, r.stderr))
 put("t.sn", "zz\nzz + 1\nzz\n"); out, w, r = run("t.sn"); ok("同じ名前はまとめる", len(w) == 1 and "(ほかに 2・3 行目)" in w[0], r.stderr)
 put("lib.sn", "#pubf : a ? a + 1\n\nhid : 3\n\nq : zork + 1\n"); put("lib2.sn", "`lib3.sn`@~\naa : 1\n"); put("lib3.sn", "bb : 2\n")

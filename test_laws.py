@@ -852,19 +852,19 @@ val(c, "x : 5\n5 @x", "5", only="strict")      # R126: G6 は廃止
 c = law("R79", "前置 ~ は単一の対象を要素1つの List に持ち上げる([x] と同じ項): ~1 2 3 は (~1) 2 3、inc ~5 は inc [5]")
 for src, want in (("~1 2 3", "[1, 2, 3]"), ("inc ~5", "6"), ("~(1 2 3) 4", "[[1, 2, 3], 4]"), ("~vs 1", "[[1, 2, 3], 1]"), ("~inc 5", "6")): val(c, src, want, only="strict")
 same(c, "$~vs", "$[vs]", only="strict"); same(c, "~_ 5", "[_] 5", only="strict")
-c = law("R128〜R130", "2026-11-04 の寄せ1: 関数の本体の `:` の行は左が名前1つでも枝で、本体に局所の定義は無い(R80 は廃止)。値が `_` の枝は消えて次へ進む(R129)。枝のある本体の最後でない裸の行は読む段で止める(R130)")
+c = law("R128〜R130", "2026-11-04 の寄せ1: 関数の本体の `:` の行は左が名前1つでも枝で、本体に局所の定義は無い(R80 は廃止)。条件の成り立った最初の枝の値が、`!_` でも答え(2026-12-31 の決め。前の R129 は次の枝へ進んだ)。枝のある本体の最後でない裸の行は読む段で止める(R130)")
 for src, want in (("pr : x ?\n\ty : x + 1\n\ty * 2\npr 5", "2"), ("tt : x ?\n\tsq : z ? z * z\n\tsq x\ntt 5", "5"), ("tt : a ?\n\tk : z ? z + a\n\tk 5\ntt 1", "5"),
                   ("tt : a ?\n\tyy : 5\n\ta\ntt 1", "1"), ("tt : x ?\n\tx > 0 : 1\n\tsq : z ? z * z\n\tsq x\ntt 5", "1"), ("sq : z ? z * z\ntt : x ?\n\tsq x\ntt 5", "25"),
                   ("gg : a ?\n\ta = 1 : 7\n\t99\ngg 1", "7"), ("gg : a ?\n\ta = 2 : 7\n\t99\ngg 1", "99"),
                   ("lq9 : w9 acc ?\n\tw9 > 0 : lq9 (w9 - 1) (acc + w9)\n\tacc\nlq9 500 0", "125250")): val(c, src, want)
-for src, want in (("gg : a ?\n\ta = 1 : _\n\ta + 10\ngg 1", "11"), ("gg : a ?\n\ta = 1 : _\n\ta = 1 : 7\n\t99\ngg 1", "7")): val(c, src, want, only="strict")      # R129: 値が _ の枝は消えて次へ(既定は旧来どおり _ を返して終わる)
+for src, want in (("gg : a ?\n\ta = 1 : _\n\ta + 10\ngg 1", "!_"), ("gg : a ?\n\ta = 1 : _\n\ta = 1 : 7\n\t99\ngg 1", "!_")): val(c, src, want, only="strict")      # 選んだ枝の値の `!_` が答え
 for src in ("gg : a ?\n\tzz\n\ta = 1 : 7\n\t99\ngg 1", "gg : a ?\n\ta = 1 : 7\n\t5\n\t99\ngg 1"): err(c, src, "body-bare-row-between")
 for src, want in (("gg : a ?\n\tzz\n\ta = 1 : 7\n\t99\ngg 1", (2, 2)), ("gg : a ?\n\ta = 1 : 7\n\t5\n\t99\ngg 1", (3, 2)),
                   ("gg : a ?\n\ta = 1 :\n\t\tzz\n\t\tb = 2 : 3\n\t\t4\n\t9\ngg 1", (3, 3))):      # R130: 最初に当たった裸の行(行:桁)を名指しする
     try: S.run(_fixblank(src) if S.STRICT_GATES else src); loc = None
     except SyntaxError as e: loc = getattr(e, "loc", None)
     c.append(("raw", loc is not None and tuple(loc[1:]) == want, f"{src!r}: R130 は {want} を名指すはずが {loc!r}", {}))
-for src, want in (("sq9 : z ? z * z\ng9 : a ?\n\ta = 1 : sq9\n\t5\ng9 1", "5"), ("sq9 : z ? z * z\ng9 : a ?\n\ta = 2 : sq9\n\t5\ng9 1", "5"), ("g9 : a ?\n\ta = 1 : inc9\n\ta = 1 : 7\n\t5\ninc9 : z ? z + 1\ng9 1", "7")): val(c, src, want, only="strict")      # R129: 最後でない枝の値の裸の関数は消えて次へ進む
+for src, want in (("sq9 : z ? z * z\ng9 : a ?\n\ta = 1 : sq9\n\t5\ng9 1", "!_"), ("sq9 : z ? z * z\ng9 : a ?\n\ta = 2 : sq9\n\t5\ng9 1", "5"), ("g9 : a ?\n\ta = 1 : inc9\n\ta = 1 : 7\n\t5\ninc9 : z ? z + 1\ng9 1", "!_")): val(c, src, want, only="strict")      # 選んだ枝の値に残った裸の関数は `!_`(R125)で、それが答え
 c = law("法則45・46", "law_map §11.4: 条件が未定義の名前の枝の行は、消した本体と同じ値(45)。`⇥x : v` は `⇥(x) : v` と同じ(46)。どちらも期待値を書かず、2つの綴りを比べる")
 _bodies = (("a = 1 : 10", "a > 5 : 20", "a"), ("a = 1 : 10", "a + 1"), ("a > 0 : a * 2", "a < 0 : 0 - a", "0"), ("a"), ("a = 2 : a", "a = 1 : a + 100", "7"))
 for _b in ("a = 1 : 10\n\t99", "a > 5 : 20\n\ta + 1", "a = 3 : 5\n\ta > 0 : 6\n\t7", "a + 1", "a = 2 : _\n\ta + 4"):
@@ -1214,7 +1214,7 @@ for e, want in (("9223372036854775807 + 2", "__"), ("9223372036854775807 * 2", "
     val(c, e, want, only="strict")
 val(c, "9223372036854775807 + 2", "9223372036854775809", only="default")
 P = "fa : n acc ?\n\tn > 0 : fa (n - 1) (acc * n)\n\tacc\n"
-val(c, P + "fa 20 1", "2432902008176640000", only="strict"); val(c, P + "fa 21 1", "8515157028618240000", only="strict")      # 溢れた枝は R129 で消えて次の行(acc)へ進む
+val(c, P + "fa 20 1", "2432902008176640000", only="strict"); val(c, P + "fa 21 1", "!_", only="strict")      # 溢れた枝の `!_` が答え
 warns(c, "v : 9223372036854775807 + 2\nv", "int-overflow", only="strict")
 
 # ---- R127 6. 解く段の中の順: 同じ本体の中では、ブロックの中の門(返す番地の G21 も)が前の行の返す番地の G21 より先 ----
@@ -1237,7 +1237,7 @@ c = law("R134", "字下げの仮引数のブロックは名前の定義の綴り
 err(c, "f : c ?\n\tc :\n\t\t\ty : 1\n\t\t? y\n\t0\n", "param-block-position", only="strict")
 err(c, "g :\n\t\tx\n\t\tk :\n\t\t\t\ty : 1\n\t\t\t? y\n\t? x\n", "param-block-position", only="strict")
 err(c, "f : c ?\n\tc :\n\t\t\ty\n\t\t? y\n\t0\n", "param-block-position", only="strict")
-val(c, "f : c ?\n\tc : [y ? y + 1]\n\t0\nf 1", "0", only="strict")           # 枝の値に1行の括りの関数は書ける(返す所の裸の関数は R125 で枝が消える)
+val(c, "f : c ?\n\tc : [y ? y + 1]\n\t0\nf 1", "!_", only="strict")           # 枝の値に1行の括りの関数は書ける(返す所の裸の関数は R125 で `!_`)
 c = law("R135", "複数行の括りの中の `?` で始まる行は、TAB に依らず前処理で止める(param-block-bracket)")
 for src in ("[\n\t\tx\n\t? x + 1\n] 5\n", "g : [\n\t\tx\n\t\ty\n\t? x + y\n]\n", "[x\n\t? x + 1] 5\n", "[\nx\ny\n? x + y\n]\n", "[\n\tx\n\t? x + 1\n]\n"): err(c, src, "param-block-bracket", only="strict")
 val(c, "[\n\tx ? x + 1\n] 5", "6", only="strict")

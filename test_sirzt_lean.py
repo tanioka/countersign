@@ -9,7 +9,7 @@ import os
   * `!_` になりうるかの見積もりで枝の条件の範囲を使う所(`Program.maybe` の `range_of`)は、模型の `rng`・`condUpd`・`rowNext`
     (SirZT の「枝の文脈の範囲」)が同じ規則で持つ。行の半分強は、範囲が分かる形の条件(`x > 3` の類)で作る。
   * 条件の `&`・`|` の辺に変数を含まない式を置く形は、今の処理系が木の段で畳む(模型の compileC に無い)ので生成しない。
-  * 行(`rows`): 今の処理系は R128(枝の値が `!_` なら次の枝へ)に従う。SirZT の `compileR`・`rowsSem` は R128 の形(前の版の模型から改めた)。
+  * 行(`rows`): 条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の決め)。SirZT の `compileR`・`rowsSem` も同じ形。
   * 前の版の SIRZ_OLEAN の道(呼びの橋・ループの例)は、SirZT の下流のファイルがまだ無いので使わない。
 使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzt_lean.py [個数] [種]   (lean が無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"          # 証明は、深さの検査(V10)を除いた命令列について。既定の出力との差が検査の命令だけなことは old/test_depth.py で見ていた(今の処理系の同じ試験はまだ無い)

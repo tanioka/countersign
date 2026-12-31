@@ -1,5 +1,5 @@
-m01: strict=7            default=7            sasm=7             
-m02: strict=7            default=7            sasm=7             
+m01: strict=!_           default=!_           sasm=!_
+m02: strict=!_           default=!_           sasm=!_
 m03: strict=!_           default=!_           sasm=!_            
 m04: strict=1            default=1            sasm=1             
 m05: strict=6            default=6            sasm=6             
