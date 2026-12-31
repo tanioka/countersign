@@ -143,4 +143,10 @@ for j in range(300):
     else: check("乱数 " + s, g, w)
 check("乱数の式で断るのは 1 割まで(300 本中 %d 本)" % no, no <= 30, True)
 
+# 字面の実引数で枝を畳んだ複製(const_param_fold)の名前は、段ごとに別。2027-01-01 までは、`f 2` の複製と、その中の `f 1` の複製が同じ `f$c0` で、前の複製が消え、答えの前の方が無くなった
+FC = "f : n ?\n\tn < 1 : 1.5 2.5\n\t%s (f (n - 1))~\n\n"
+for s in [FC % a + b for a in ("5", "n", "0 n") for b in ("f 1", "f 2", "f 3", "||(f 2)||", "(f 1)~ (f 2)~")] + ["f : n ?\n\tn < 1 : 1.5 2.5\n\tn < 2 : (n + 0.5) (f (n - 1))~\n\tn != 2 : f (n - 1)\n\t0 (f (n - 1))~\n\n||(f 3)||"]:
+    for st in (True, False):
+        w, g = interp(s, st), comp(s, st); check("複製の名前 " + s, w if isinstance(g, str) and g.startswith("断り") else g, w)      # 断るのはよい。違う答えは出さない
+
 print("%d 件 ok" % n_ok if not bad else "NG %d 件(ok %d 件)" % (bad, n_ok)); print("全部通った" if not bad else ""); sys.exit(1 if bad else 0)
