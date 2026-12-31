@@ -26,7 +26,7 @@ import os
   - 先に --strict の読む段を通す(sign_interp.strict_read。断りはファイルごと止め、アセンブリを出さない。知らせは stderr へ)。
     行は走らせないので、走らせて初めて当たる門は見えない。
   - 値の決め方を --strict の値の段(value_spec の V5・V8・R128)に合わせる: Int の溢れは罠でなく `!_`(niche)。
-    枝の値が `!_` なら次の枝へ進む(だから `!_` になりうる枝の値は末尾の呼び出しにしない、V10)。
+    条件の成り立った枝の値が、`!_` でも答え(2026-12-31 の決め。だからどの枝の値も末尾。前の V8・R128 は --branch-fall)。
   - 出せる形の範囲は既定と同じで、--strict の値の段だけにある形(`_ 5`・`(inc , double) 5`・余った実引数など)は出せないと断る。
     ただし字面で決まる物は、出す前に畳む(strict_lower): 恒等射の項、関数の名前だけの鎖(`(inc | double) 5`)、
     値として評価される所の `,`・`|`・`;` で値の辺が1つでもある鎖からは関数の辺を消す(`inc | 5` は 5、V4・V7)。
@@ -6109,7 +6109,7 @@ class FnGen:
                 if self.row_rng is not None: self.prog.rng = self.row_rng
                 try: falls_ = self.mu(val) and not nofall_
                 finally: self.prog.rng = pre_
-                self._gen_row(cond, val, tail, vk, nxt, end, falls_, rp=rp_)          # R128: 既定のモードも、値が `!_` の枝は次の枝へ(2026-11-29)
+                self._gen_row(cond, val, tail, vk, nxt, end, falls_, rp=rp_)          # falls_: 値が `!_` なら次へ進む枝(印 "fall" と --branch-fall)で、値が `!_` になりうる
             finally:
                 self.prog.rng = _old_rng; self.row_rng = _old_row
             continue
@@ -6132,7 +6132,7 @@ class FnGen:
         if not strict_row and getattr(self, "ucases", None) is not None and self.uguard_row(self.ucases, val, vk):
             self.row_cond(cond, nxt); self.gen_any(val, False, vk); self.uint_guard(); self.emit("b %s" % end)
             self.lines.append("%s:" % nxt); return
-        if strict_row:                                  # --strict(V8・R128): 値が `!_` の枝は次の枝へ進む。だからこの値は末尾でない(V10)
+        if strict_row:                                  # 値が `!_` なら次へ進む枝(印 "fall" と --branch-fall。前の V8・R128)。だからこの値は末尾でない(V10)
             self.row_cond(cond, nxt)
             if vk == "R":                                # 規則の `!_` は要素の無い規則: 数えて 0 個なら次の枝へ(R128)
                 self.gen_any(val, False, vk)
