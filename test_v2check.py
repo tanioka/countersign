@@ -69,7 +69,7 @@ for f in sorted(glob.glob(os.path.join(HERE, "tests", "cases*.txt"))):
 acc = [] if os.environ.get("V2CHECK_NO_CORPUS") == "1" else accepted(corpus)      # 乱数のプログラムだけを種を変えて走らせる時
 # 3. 乱数のプログラム(tools の fuzz と同じ文法)
 R = random.Random(int(os.environ.get("V2CHECK_SEED", "20261231")))
-def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`", "\\a", "\\b", "[[1 2] [3 4]]", "[[5 6] [7 8] [9 10]]", "[1 2 3]"])
+def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`", "\\a", "\\b", "[[1 2] [3 4]]", "[[5 6] [7 8] [9 10]]", "[1 2 3]", "__"])
 def expr(names, fns, d=0):
     r = R.random()
     if d > 3 or r < 0.25: return lit() if (R.random() < 0.45 or not names) else R.choice(names)
@@ -111,6 +111,14 @@ def prog():
             nm = "f%d" % i; fns.append((nm, R.choice([1, 1, 2, 3])))
             if R.random() < 0.5: lines.append("%s : [h ~t] ? %s\n" % (nm, expr(names + ["h", "t"], fns)))
             else: lines.append("%s : [h ~t] ?\n\tt ' 0 : %s\n\t%s\n" % (nm, R.choice(["h + (%s t)" % nm, "1 + (%s t)" % nm, "(%s t) h" % nm, expr(names + ["h", "t"], fns)]), R.choice(["h", "1", "0"])))
+        elif R.random() < 0.2:                                      # 記憶へ仮引数を書く関数・順に行う関数・その再帰の輪(実物のプログラムの形)。`__` は「無い」
+            nm = "m%d" % i; q = "q%d" % i; v = lambda: R.choice(["a", "a", "(a + 1)", "\\a", "`ab`", "[1 2]", "__", "(@0x10008)"])
+            lines.append("%s : a b ? b\n" % q)
+            lines.append(R.choice([
+                "%s : a ? 0x10008 # %s\n" % (nm, v()),
+                "%s : a ?\n\ta > 3 : %s\n\t%s (0x10008 # %s) (%s (a + 1))\n" % (nm, R.choice(["__", "0", "a"]), q, v(), nm),
+                "%s : a ?\n\ta > 3 : __\n\t(@0x10008) = 0 : %s (%s (a + 1)) (%s (a + 2))\n\t%s %s (%s (a + 1))\n" % (nm, q, nm, nm, q, v(), nm)]))
+            fns.append((nm, 1)); fns.append((q, 2))
         else:
             nm = "f%d" % i; ar = R.randint(1, 2); ps = ["a", "b"][:ar]
             lines.append("%s : %s ? %s\n" % (nm, " ".join(ps), expr(names + ps, fns + [(nm, ar)] if R.random() < 0.1 else fns))); fns.append((nm, ar))
@@ -134,5 +142,13 @@ for a_, want in [("`abc`", True), ("\\a", True), ("65", True), ("0x10", False), 
     check("丸ごとの値の `[~s]` へ %s を渡す: %s" % (a_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
 r_ = V.sensitive_program(S.parse_source("g : [~xs] ? xs\n\ng `ab`\n"), os.path.join(HERE, "_.sn"))
 check("書き直さない「実引数 1 つ」の `[~xs]`(文字列を渡す)は None でないはず", r_ is not None, str(r_))
+# 実物のプログラムの形: 記憶へ仮引数の数を書く関数、順に行う関数と再帰の輪、「無い」の `__`・`!_`
+for src_, want in [("q : a b ? b\nm : a ?\n\ta > 3 : __\n\tq (0x10008 # a) (m (a + 1))\n\nm 1\n[(@0x10008) 2]\n", True),
+                   ("m : a ? 0x10008 # a\n\nm 5\n[(@0x10008) 2]\n", True),
+                   ("f : a ?\n\ta : __\n\t!_\n\n[(f 1) 2]\n", True),
+                   ("m : a ? 0x10008 # [a a]\n\nm 1\n[(@0x10008) 2]\n", False),
+                   ("m : a ? 0x10008 # `ab`\n\nm 1\n[(@0x10008) 2]\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("%s: %s" % ("None のはず" if want else "None でないはず(記憶へ数でない物を書く)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
