@@ -2,6 +2,7 @@
 """test_reuse.py — コンパイラが、変わっていない物の解析を使い回しても、出力が 1 文字も違わないこと。
  1. sign_opt.py: 使い回した解析(analysis)が、今の命令列から作り直した物と同じか。生きている値を、定義どおりの素朴な数え方とも比べる
  2. sign_rows.py: Info の表の写し・見直す関数を絞った解き方(answers)が、作り直し・全部の見直しと同じか
+ 3. sign_asm.py: 仮引数と答えの範囲を決める間の覚え(recall)が、数え直した物と同じか
 使い方: python3 test_reuse.py"""
 import contextlib, glob, io, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
@@ -68,4 +69,20 @@ finally: sign_rows.TABLES, sign_rows.Info.answers = T, A
 diff = [s for s, a, b in zip(CASES, got, want) if a != b]
 check("試験の源 %d 本(出せた %d 本)" % (len(CASES), sum(g[0] == 0 for g in got)), not diff, "\n".join(diff[:3]))
 check("見本 %d 本" % len(SRC), full == ref)
+# 3. 仮引数と答えの範囲(sign_asm.py の recall・known)
+P = sign_asm.Program; kept = [0, 0]; R = P.recall
+def fresh(self, now, key, ask):                         # 覚えを使う所で、いつも数え直して、覚えと比べる
+    n = 0 if self._known is None else len(self._known.get((now, key), [])); r = R(self, now, key, ask)
+    if self._known is not None:
+        again = len(self._known[now, key]) == n; kept[again] += 1
+        if again:
+            up = self._reads; self._reads = None
+            try: s = ask()
+            finally: self._reads = up
+            if s != r: wrong.append((key, r, s))
+    return r
+wrong.clear(); P.recall = fresh
+try: now3 = [asm(p) for p in SRC]
+finally: P.recall = R
+check("範囲の答え(数えた %d 回、使い回した %d 回)" % tuple(kept), not wrong and all(kept) and now3 == ref, str(wrong[:2]))
 print("失敗 %d" % bad); sys.exit(bool(bad))

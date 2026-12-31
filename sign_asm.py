@@ -6855,7 +6855,7 @@ class FnGen:
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
-            out = to_smull(sign_opt.optimize(out))          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+            out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -7004,7 +7004,10 @@ def read_import(full, shown):
     import pickle, sign_interp as S, sys
     text = open(full, encoding="utf-8").read(); st = S.IMPORT_STACK
     state = S.read_state(); key = (full, shown, text, tuple(st[:1] + st[-1:]), tuple(sorted(FIELD_MAP[0].items())), state)
-    memo = IMPORT_MEMO.get(key)
+    memo = IMPORT_MEMO.get(key); far = None
+    if memo is None and SHELF[0] is not None:              # 前のコンパイルで読んだ物
+        far = SHELF[0].read_key(full, shown, text, tuple(st[:1] + st[-1:]), tuple(sorted(FIELD_MAP[0].items())), S.read_state(True)); memo = SHELF[0].read(far)
+        if memo: IMPORT_MEMO[key] = memo
     if memo:
         S.note_source(text); sub, undef, at, places = pickle.loads(memo)
         for n, p in zip(at, places): S.POS[id(n)] = p
@@ -7036,7 +7039,8 @@ def read_import(full, shown):
                     if isinstance(y, (tuple, list, dict)): seek(y)
             seek(sub); whole = (sub, undef, at, [S.POS[id(n)] for n in at])
             try: b_ = pickle.dumps(whole, pickle.HIGHEST_PROTOCOL); IMPORT_MEMO[key] = b_ if _twin(whole, pickle.loads(b_)) else b""
-            except (pickle.PicklingError, TypeError, AttributeError): pass
+            except (pickle.PicklingError, TypeError, AttributeError): b_ = b""
+            if far and IMPORT_MEMO[key]: SHELF[0].keep(far, b_)
     return sub, undef
 
 def expand_imports(nodes, seen=None, stack=(), _nested=False, again=False):
@@ -12938,6 +12942,7 @@ class Program:
             return TOP
         if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 == len(self.fns[n[1][0][1]]):
             f = n[1][0][1]; fr = self.__dict__.get("vfret", {})
+            if self._reads is not None: self._reads.add(f)
             return fr.get(f, TOP) if f in fr or not self.__dict__.get("fret_phase") else fr.get(f)
         if k == "bin" and n[1] in ("+", "-", "*", "/", "%"):
             a, b = self.vrange(n[2]), self.vrange(n[3])
@@ -12977,22 +12982,42 @@ class Program:
         if qs and a[0] < 0 < a[1]: qs.append(0)
         return cl(min(qs), max(qs)) if qs else None      # 最小値 ÷ -1 は溢れ
 
+    _known = None              # 範囲の解析の答えの覚え(generate_ が、範囲を決める間だけ置く)。同じ状態から同じ答えを、何度も数え直さない
+    _reads = None              # recall の間: 答えの範囲(vfret)を見た関数の名前
+    def known(self):
+        """範囲の問い(range_of・vrange・maybe)の答えを決める物のうち、範囲を決める間に変わる物の、今の印(vfret のほか)"""
+        return repr((self.__dict__.get("fret_phase"), self.range_phase, self.ret_known, sorted(self.ret_maybe.items()), sorted(self.parng.items(), key=repr)))
+    def recall(self, now, key, ask):
+        """ask() の答え。同じ状態(now = known())・同じ問い(key)で前に数えていて、その時に見た関数の答えの範囲がどれも今と同じなら、前の答え"""
+        if self._known is None: return ask()
+        old = self._known.setdefault((now, key), []); fr = self.__dict__.get("vfret", {}); up = self._reads
+        for seen, r in old:
+            if all(fr.get(f) == v for f, v in seen):
+                if up is not None: up.update(f for f, _ in seen)
+                return r
+        self._reads = set()
+        try: r = ask(); old.append(([(f, fr.get(f)) for f in self._reads], r)); return r
+        finally:
+            if up is not None: up |= self._reads
+            self._reads = up
     def solve_fret(self):
         """--intmin: 関数ごとの答えの範囲(vrange)。下から始めて広げ、伸び続ける端は値域の端まで広げて止める"""
         self.vfret = {}
         if not INTMIN[0]: return
         IMIN = -(1 << 63)
         fs = [nd for nd in self.nodes if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" and self.retk.get(nd[1]) == "I"]
-        cur = {}; self.fret_phase = True
+        cur = {}; self.fret_phase = True; now = None if self._known is None else self.known()
         try:
             for rnd in range(24):
                 new = {}
                 for nd in fs:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = nd[1]; self.rng = dict(getattr(self, "prange", {}).get(nd[1], {}))
-                    try:
-                        with self.asking(): r = self.vrange(nd[2][2])
-                    except (AsmError, RecursionError): r = (IMIN, INT_MAX)
+                    def ask():
+                        try:
+                            with self.asking(): return self.vrange(nd[2][2])
+                        except (AsmError, RecursionError): return (IMIN, INT_MAX)
+                    try: r = self.recall(now, ("fret", id(nd), frozenset(self.rng.items())), ask)
                     finally: self.cur_fn, self.rng = oc_, orng_
                     o = cur.get(nd[1])
                     if r is not None and o is not None:
@@ -13290,10 +13315,14 @@ class Program:
     def solve_prange(self):
         """仮引数の範囲(_solve_prange)。詰まる呼び(slid_in)の呼び先の仮引数は「分からない」とする。詰まる呼びは範囲が広いほど増えるので、
         見つかるたびに、その関数を外して始めから数え直す(増える一方なので止まる)"""
-        self.slid = frozenset(); self._pr_has = {}; self._pr_memo = {}
+        self.slid = frozenset(); self._pr_has = {}; self._pr_memo = {}; kn = self._known; k = None
+        if kn is not None:
+            k = self.known(), repr((sorted(self.__dict__.get("vfret", {}).items()), sorted(self.__dict__.get("aff_ext", {}).items()))); self._pr_has = kn.setdefault("has", {})
+            if k in kn: self.slid = kn[k][0]; self.prange = {f: dict(r) for f, r in kn[k][1].items()}; return
         while True:
             self._solve_prange()
             found = self.slid_scan()
+            if k and found <= self.slid: kn[k] = self.slid, {f: dict(r) for f, r in self.prange.items()}
             if found <= self.slid: return
             self.slid = self.slid | found
 
@@ -13314,15 +13343,20 @@ class Program:
                 return
             if n[0] == "seq" and isinstance(n[1], list) and len(n[1]) > 1: found.update(self.slid_in(n, fn))
             for x in n[1:]: visit(x, fn)
-        orng_ = self.rng
+        orng_ = self.rng; now = None if self._known is None else self.known(); every = found
         try:
             for nd in self.nodes:
                 fn = nd[1] if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" else None
                 if fn is not None and fn not in self.live: continue
                 self.rng = dict(self.prange.get(fn, {})) if fn is not None else {}
-                with self.asking(): visit(nd[2][2] if fn is not None else nd, fn)
+                def ask():
+                    nonlocal found
+                    found = set()
+                    with self.asking(): visit(nd[2][2] if fn is not None else nd, fn)
+                    return found
+                every |= self.recall(now, ("slid", id(nd), frozenset(self.rng.items()), self.cur_fn), ask)
         finally: self.rng = orng_
-        return found
+        return every
 
     def _solve_prange(self):
         """--strict: 関数ごとに、Int の仮引数の値の範囲を、全部の呼び出しの実引数の範囲から決める(伸び続ける端は値域の端まで広げて止める)。
@@ -13389,6 +13423,7 @@ class Program:
                 with self.asking(): visit(root, rng0)
             finally: self.cur_fn = oc_
             return acc, escaped
+        now = None if self._known is None else self.known()
         memo = self._pr_memo                               # (定義, その仮引数の範囲) → site の答え。関数の答えの範囲(vfret)などは、solve_prange の間は変わらないので、範囲が同じなら同じ
         def calls(rnow):
             acc = {}
@@ -13398,7 +13433,7 @@ class Program:
                     root, rng0 = nd[2][2], dict(rnow.get(nd[1], {}))
                 else: root, rng0 = nd, {}
                 key = (i_, frozenset(rng0.items())); m = memo.get(key)
-                if m is None: m = memo[key] = site(root, rng0, nd[1] if root is not nd else None)
+                if m is None: m = memo[key] = self.recall(now, ("site", key), lambda: site(root, rng0, nd[1] if root is not nd else None))
                 escaped.update(m[1])
                 for f, rs in m[0].items():
                     lst = acc.get(f)
@@ -15149,6 +15184,7 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
+        self._known = {}                                 # ここから、範囲が決まるまで
         self.refine_ranges()
         if self.addr_params():                            # 番地の範囲が分かると、読みの答えが `!_` にならないと分かる関数が増える
             old_ = self.ret_maybe; self.ret_maybe = {}; self.ret_known = False
@@ -15165,6 +15201,7 @@ class Program:
             self.solve_maybe(); self.ret_known = True
             self.ret_maybe = {f: v for f, v in self.ret_maybe.items() if old_.get(f)}      # 前の答えも正しいので、どちらかが「ならない」と言えば、ならない
             if old_ != self.ret_maybe: self._w1safe = None; self.refine_ranges()
+        self._known = None
         self.iflagfns = set()          # --intmin: 返値を値の語と印の対で返す関数: `!_` になりうる Int を返す(最小値は印 1 の値。V5 段階 2)
         if INTMIN[0]:
             for n in self.nodes:
@@ -26051,6 +26088,7 @@ def main_(argv):
 
 
 WROTE = []                                               # この処理の中で書き出した (アセンブリ, 書く先)。コンパイルの結果の覚え(cli)が見る
+SHELF = [None]                                           # 前のコンパイルの途中の結果(関数ごとの最適化・取り込むファイルを読んだ木)の棚(cli。sign_ccache.Shelf)
 WATCH = [None]                                           # コンパイルの間に見たファイルを書き留めている物(cli)
 def write_out(text, bundle, elf, out, real_db, real_dev):
     """出したアセンブリを、頼まれた先(標準出力・ファイル・ELF・Pi へ送る一式)へ書く"""
@@ -26104,9 +26142,10 @@ def cli(argv, layer=None):
         said = io.StringIO()
         with contextlib.redirect_stderr(said): rc = write_out(e["text"], *e["to"])
         sys.stderr.write(e["said"] if rc == 0 else said.getvalue()); return rc
-    err = sys.stderr; tee = sys.stderr = C.Tee(err); del WROTE[:]
+    err = sys.stderr; tee = sys.stderr = C.Tee(err); del WROTE[:]; SHELF[0] = C.Shelf(argv)
     try:
         with C.Watch() as w: WATCH[0] = w; rc = main(argv)
-    finally: sys.stderr = err; WATCH[0] = None
+    finally: sys.stderr = err; WATCH[0] = None; shelf = SHELF[0]; SHELF[0] = None
+    if rc == 0: shelf.close()
     if rc == 0 and len(WROTE) == 1 and w.seen: C.save(at, w.seen, "".join(tee.said), *WROTE[0])
     return rc

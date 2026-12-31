@@ -6,9 +6,10 @@
   - 指定(オプション・源の名前と場所・書く先)と、SIGN_ で始まる環境変数
   - コンパイルの間に読んだファイルの中身(源・取り込んだファイル・option.ms)と、有るか無いかを尋ねた場所の答え(後から近くに option.ms を置いた時も見分ける)
 断った時・途中で止めた時は覚えない。ELF は、覚えたアセンブリから毎回組み立てる。
+源を直した時は、途中の結果のうち変わらない物(関数ごとの最適化・取り込むファイルを読んだ木)を使い回す(Shelf)。
 置き場は構文木の覚え(sign_interp.py)と同じ: SIGN_CACHE_DIR か ~/.cache/sign。使わないなら SIGN_NO_CACHE=1。古い物から消し、40 個・64 MB までにする。
 読めない・壊れている・書けない時は、黙ってふつうにコンパイルする。"""
-import hashlib, json, os, sys, zlib
+import hashlib, io, json, os, pickle, re, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEEP, KEEP_BYTES, EXT = 40, 64 * 2 ** 20, ".asm.z"
 CODE = (".py", ".pyc", ".pyo", ".so", ".pyd", ".dll", ".dylib")      # 読み込んだプログラム。sign_*.py は鍵の側で見る
@@ -29,15 +30,22 @@ def state(path):
     except OSError: return "dir" if os.path.isdir(path) else ""
 
 
-def place(argv, extra):
-    """この指定の結果を置くファイル"""
+def maker():
+    """コンパイラの中身・Python の版・環境変数の印"""
     h = hashlib.sha256()
     for n in sorted(os.listdir(HERE)):
         if n.startswith("sign") and n.endswith((".py", ".c")) or n == "std.sn":
             with open(os.path.join(HERE, n), "rb") as f: h.update(n.encode() + b"\0" + hashlib.sha256(f.read()).digest())
     env = sorted((k, v) for k, v in os.environ.items() if k.startswith("SIGN_") and not k.startswith("SIGN_CACHE"))
-    h.update(repr((sys.version, HERE, list(argv), [os.path.abspath(a) for a in argv if not a.startswith("-")], env, extra)).encode("utf-8", "surrogatepass"))
-    return os.path.join(folder(), h.hexdigest() + EXT)
+    h.update(repr((sys.version, HERE, env)).encode("utf-8", "surrogatepass")); return h.hexdigest()
+
+
+def spot(ext, *what): return os.path.join(folder(), hashlib.sha256(repr(what).encode("utf-8", "surrogatepass")).hexdigest() + ext)
+
+
+def place(argv, extra):
+    """この指定の結果を置くファイル"""
+    return spot(EXT, maker(), list(argv), [os.path.abspath(a) for a in argv if not a.startswith("-")], extra)
 
 
 def load(path):
@@ -51,13 +59,18 @@ def load(path):
 
 def save(path, seen, said, text, to):
     if any(state(p) != s for p, s in seen.items()): return      # コンパイルの間に書き換わった物は覚えない
+    store(path, json.dumps({"seen": sorted(seen.items()), "said": said, "text": text, "to": to}).encode("utf-8", "surrogatepass"), EXT)
+
+
+def store(path, data, ext):
+    """data を path に置き、同じ種類(ext)の古い物を消す"""
     d = os.path.dirname(path); tmp = path + ".%d.tmp" % os.getpid()
     try:
         os.makedirs(d, mode=0o700, exist_ok=True)
-        with open(tmp, "wb") as f: f.write(zlib.compress(json.dumps({"seen": sorted(seen.items()), "said": said, "text": text, "to": to}).encode("utf-8", "surrogatepass"), 6))
+        with open(tmp, "wb") as f: f.write(zlib.compress(data, 6))
         os.replace(tmp, path); all_ = []
         for n in os.listdir(d):
-            if n.endswith(EXT):
+            if n.endswith(ext):
                 try: s = os.stat(os.path.join(d, n)); all_.append((s.st_mtime, s.st_size, n))
                 except OSError: pass
         size = 0
@@ -69,6 +82,63 @@ def save(path, seen, said, text, to):
     except (OSError, ValueError, TypeError):
         try: os.remove(tmp)
         except OSError: pass
+
+
+def fetch(path):
+    """store で置いた物か None"""
+    try:
+        with open(path, "rb") as f: data = zlib.decompress(f.read())
+        os.utime(path); return data
+    except (OSError, zlib.error): return None
+
+
+LABEL = re.compile(r"(?:\.L|\b__v3h)\d+\b")               # 源の前の方が変わると番号のずれる名前: ラベルと、注釈に出る中の名前
+FNS, READ = ".fns.z", ".read.z"
+class Shelf:
+    """源を直した時のための、途中の結果の棚。
+      関数ごとの最適化: 最適化の前の命令列が同じ関数は、前の答えを使う。ラベル `.L12` などの通し番号は、前の関数が変わるとずれるので、出てきた順の番号に直して比べる
+      取り込むファイルを読んだ木: 中身と、読み方の旗が同じなら、前の木(sign_asm.read_import の写し)を使う"""
+    def __init__(self, argv):
+        self.made = maker(); self.path = spot(FNS, self.made, [os.path.abspath(a) for a in argv if not a.startswith("-")]); self.new = {}; self.old = {}; self.used = 0
+        try: self.old = json.loads(fetch(self.path) or b"{}")
+        except ValueError: pass
+        if not isinstance(self.old, dict): self.old = {}
+
+    def optimized(self, lines, optimize):
+        names = {}; back = []                              # ラベル → 出てきた順の番号、番号 → ラベル
+        def out(m):
+            if m[0] not in names: names[m[0]] = "\x01%d\x02" % len(back); back.append(m[0])
+            return names[m[0]]
+        import sign_opt, sign_peep
+        if sign_opt.STAGE[0] is not None or sign_peep.TRACE[0] is not None: return optimize(lines)      # 段ごとの列を見る試験
+        key = hashlib.sha256(("%s\n" % sign_peep.OFF[0] + LABEL.sub(out, "\n".join(lines))).encode("utf-8", "surrogatepass")).hexdigest()
+        got = self.new.get(key) or self.old.get(key)
+        if isinstance(got, str):
+            try: res = re.sub("\x01(\\d+)\x02", lambda m: back[int(m[1])], got).split("\n"); self.new[key] = got; self.used += 1; return res
+            except IndexError: pass
+        n = len(back); res = optimize(lines); text = "\n".join(res)
+        if res and not any("\n" in l for l in res): self.new[key] = LABEL.sub(out, text)
+        if len(back) != n: self.new.pop(key, None)         # 最適化が新しいラベルを作った(今は無い)
+        return res
+
+    def close(self):
+        if self.new and self.new != self.old: store(self.path, json.dumps(self.new).encode("utf-8", "surrogatepass"), FNS)
+
+    def read_key(self, *what): return spot(READ, self.made, what)
+    def keep(self, path, data): store(path, data, READ)
+    def read(self, path):
+        """置いた木の綴り(pickle)か None。木に出る型だけなのを確かめる"""
+        data = fetch(path)
+        if data is None: return None
+        try: Trees(io.BytesIO(data)).load(); return data
+        except Exception: return None
+
+
+class Trees(pickle.Unpickler):
+    def find_class(self, module, name):
+        t = super().find_class(module, name) if (module, name) in (("builtins", "set"), ("builtins", "frozenset")) or module == "sign_interp" and "." not in name else None
+        if isinstance(t, type) and issubclass(t, (str, int, float, tuple, list, dict, set, frozenset)): return t      # 木の部品(Char・WInt・Rows)
+        raise pickle.UnpicklingError("この型は読まない: %s.%s" % (module, name))
 
 
 class Watch:
