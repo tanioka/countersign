@@ -1386,7 +1386,7 @@ oz10: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作�
 oz11: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
 oz12: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
 oz13: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
-oz14: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz14: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: `!_` になりうる実引数と、長さの分からない器か関数の項を一緒に渡す並びは、どの項がどの口に  (両方断る)
 oz15: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
 oz16: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   (両方断る)
 oz17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<

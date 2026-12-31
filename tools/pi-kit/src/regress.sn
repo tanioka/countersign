@@ -1,7 +1,7 @@
 `regress.sn - 2026-12-18 fixes, checked on the real machine (expected values are in build.py)`
 `std.sn`@~
 
-`V8: a branch whose answer is void goes on to the next branch`
+`the first branch whose condition holds gives the answer, even when it is void (2026-12-31)`
 down : n ?
 	n = 0 : __
 	n > 0 : down (n - 1)
@@ -29,8 +29,8 @@ wr : n ?
 
 println_int (0 - 1)
 println_int_list [(0 - 1) 2]
-println_int (down 3)
-println_int (pick 9)
+println_int ((down 3) | 77)
+println_int ((pick 9) | 77)
 println_int (both (~[1 2]) [1 2])
 println_int (both (~[1 2]) [3 2])
 println_int (wr 3)

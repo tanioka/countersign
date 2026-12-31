@@ -226,7 +226,7 @@ k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の
 k226: strict=[2, 1, 3, 5, 5] default=[2, 1, 3, 5, 5] sasm=[2, 1, 3, 5, 5]
 k227: strict=[2, 3, 5, 5] default=[2, 3, 5, 5] sasm=[2, 3, 5, 5]  
 k228: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
-k229: strict=!_           default=!_           sasm=!_            
+k229: strict=[1, 1, 3, 3] default=[1, 1, 3, 3] sasm=[1, 1, 3, 3]
 k230: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 k231: strict=[1, 1, 2, 3] default=[1, 1, 2, 3] sasm=[1, 1, 2, 3]  
 k232: strict=`bcx`        default=`bcx`        sasm=`bcx`         
@@ -344,11 +344,11 @@ k343: strict=`lo world00` default=`lo world00` sasm=`lo world00`
 k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR エラー: t.sn:3:21: compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b  (両方断る)
 k345: strict=`lo00`       default=`lo00`       sasm=`lo00`        
 k346: strict=`lo00`       default=`lo00`       sasm=`lo00`        
-k347: strict=2            default=2            sasm=2             
+k347: strict=!_           default=!_           sasm=!_
 k348: strict=6            default=6            sasm=6             
 k349: strict=!_           default=!_           sasm=!_            
-k350: strict=6            default=6            sasm=6             
-k351: strict=5            default=5            sasm=5             
+k350: strict=!_           default=!_           sasm=!_
+k351: strict=!_           default=!_           sasm=!_
 k352: strict=9            default=9            sasm=9             
 k353: strict=5            default=5            sasm=5             
 k354: strict=3            default=3            sasm=3             
@@ -546,11 +546,11 @@ k546: strict=169          default=169          sasm=169
 k547: strict=5050         default=5050         sasm=5050          
 k548: strict=!_           default=!_           sasm=!_            
 k549: strict=100          default=100          sasm=100           
-k550: strict=0            default=0            sasm=0             
+k550: strict=!_           default=!_           sasm=!_
 k551: strict=11           default=11           sasm=11            
 k552: strict=100          default=100          sasm=100           
 k553: strict=100          default=100          sasm=100           
-k554: strict=0            default=0            sasm=0             
+k554: strict=!_           default=!_           sasm=!_
 k555: strict=7            default=7            sasm=7             
 k556: strict=[100, 2]     default=[100, 2]     sasm=ASMERR t.sn: 出せません: `#` の書き込みは、番地も値も Int か文字の形だけ出せます。リスト・文字列(器)を番地へ  <<<
 k557: strict=100          default=100          sasm=100           

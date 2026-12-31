@@ -147,7 +147,7 @@ svg.dia{display:block;width:1100px;height:720px;background-image:radial-gradient
   <aside class="shelf" aria-label="ブロック棚">
     <h2>ブロック</h2>
     <button class="chip" data-add="num"><i style="background:var(--c-value)"></i>数</button>
-    <button class="chip" data-add="unit"><i style="background:var(--c-unit)"></i>未定義 __</button>
+    <button class="chip" data-add="unit"><i style="background:var(--c-unit)"></i>無い !_</button>
     <button class="chip" data-add="op"><i style="background:var(--c-op)"></i>演算</button>
     <button class="chip" data-add="cases"><i style="background:var(--c-cases)"></i>条件の行</button>
     <button class="chip" data-add="call"><i style="background:var(--c-call)"></i>関数を呼ぶ</button>
@@ -158,7 +158,7 @@ svg.dia{display:block;width:1100px;height:720px;background-image:radial-gradient
     <div class="box"><div class="hd"><h2>Sign</h2><button class="btn" id="copy">コピー</button></div>
       <pre class="code" id="code" tabindex="0"></pre><ul class="warn" id="warns"></ul></div>
     <div class="box"><h2>値(この画面での簡易評価)</h2><div id="outs"></div>
-      <p class="note">整数・小数・__ の計算と、条件の行・再帰を、Sign 本体と同じ規則で評価します。本体とのずれは生成した文章を <code>sign_interp.py</code> に通して確かめられます。</p></div>
+      <p class="note">整数・小数・「無い」(<code>!_</code>)の計算と、条件の行・再帰を、Sign 本体と同じ規則で評価します。本体とのずれは生成した文章を <code>sign_interp.py</code> に通して確かめられます。</p></div>
   </section>
 </div>
 
@@ -211,25 +211,46 @@ function ensureFn(tab){
 function dropRefs(tab,id){for(const n of Object.values(tab.nodes))for(const k in n.inputs)if(n.inputs[k]===id)n.inputs[k]=null}
 
 /* ---------- 値と評価(sign_interp.py の規則) ---------- */
+/* 整数は BigInt(既定のモードの Int はけたの限りが無い【実装】)、小数は Flt、「無い」(!_)は U。 */
 class Flt{constructor(v){this.v=v}}
 const U=null;
-const isU=v=>v===U, isNum=v=>typeof v==="number"||v instanceof Flt, nv=v=>v instanceof Flt?v.v:v;
-function show(v){ if(isU(v))return"__"; if(v instanceof Flt)return Number.isInteger(v.v)?v.v.toFixed(1):String(v.v); return String(v) }
+const isU=v=>v===U, isNum=v=>typeof v==="bigint"||v instanceof Flt, nv=v=>v instanceof Flt?v.v:v;
+const toI=s=>BigInt(s);
+// 小数の書き方は Python の repr と同じ(sign_interp.py の印字): 2.0・-0.0・1e+16・1e-05・nan・inf
+function showF(x){
+  if(Number.isNaN(x))return"nan"; if(x===Infinity)return"inf"; if(x===-Infinity)return"-inf";
+  if(x===0)return Object.is(x,-0)?"-0.0":"0.0";
+  const a=Math.abs(x);
+  if(a>=1e16||a<1e-4)return x.toExponential().replace(/e([+-])(\d)$/,"e$10$2");
+  return Number.isInteger(x)?x.toFixed(1):String(x);
+}
+function show(v){ if(isU(v))return"!_"; if(v instanceof Flt)return showF(v.v); return String(v) }
+// 小数の剰余は Python の % と同じ(割る数の符号。0 で割ると nan)【実装】。仕様は小数の剰余の符号を決めていない
+function fmodPy(x,y){ if(y===0)return NaN; let m=x%y; if(m!==0){ if((y<0)!==(m<0))m+=y } else m=y<0?-0:0; return m }
 function arith(op,a,b){
-  if(isU(a))return isNum(b)?b:U; if(isU(b))return isNum(a)?a:U;
-  const fl=a instanceof Flt||b instanceof Flt, x=nv(a), y=nv(b); let r;
-  if(op==="+")r=x+y; else if(op==="-")r=x-y; else if(op==="*")r=x*y;
-  else if(op==="/"){ if(y===0)return U; r=fl?x/y:Math.trunc(x/y) }
-  else if(op==="%"){ if(y===0)return U; r=x%y }
-  else return U;
-  return fl?new Flt(r):r;
+  if(isU(a))return isNum(b)?b:U; if(isU(b))return isNum(a)?a:U;      // 算術の !_ は両側とも恒等射(!_ + 3 は 3)【仕様】
+  const fl=a instanceof Flt||b instanceof Flt;
+  if(fl){ const x=Number(nv(a)),y=Number(nv(b)); let r;
+    if(op==="+")r=x+y; else if(op==="-")r=x-y; else if(op==="*")r=x*y; else if(op==="/")r=x/y; else if(op==="%")r=fmodPy(x,y); else return U;
+    return new Flt(r) }
+  const x=a,y=b;
+  if(op==="+")return x+y; if(op==="-")return x-y; if(op==="*")return x*y;
+  if(op==="/")return y===0n?U:x/y;                                     // 整数の商は 0 の方へ切る。0 で割ると !_【仕様】
+  if(op==="%")return y===0n?U:x%y;
+  return U;
 }
-function witness(a,b){return(nv(a)===0||nv(a)===1)?b:a}
-function compare(op,a,b){
+// 比べは、成り立てば左の値、成り立たなければ !_【仕様】。ただし単位の形(左にじかに書いた 0 の < <= > >=、1 の <= >= で、
+// 右が字面 1 つでない)は、左右を入れ替えた比べと同じで右の値【仕様】(設計者の答え 2026-12-30、Discussion #313。sign_interp.py の unit_form)
+const UNIT_OPS={0:["<","<=",">",">="],1:["<=",">="]};
+const unitForm=(op,leftLit,rightBare)=>leftLit!==null&&!rightBare&&(UNIT_OPS[leftLit]||[]).includes(op);
+function compare(op,a,b,flip){
   const x=nv(a),y=nv(b);
-  const ok=op==="<"?x<y:op==="<="?x<=y:op===">"?x>y:op===">="?x>=y:x===y;
-  return ok?witness(a,b):U;
+  const ok=op==="<"?x<y:op==="<="?x<=y:op===">"?x>y:op===">="?x>=y:x==y;
+  return ok?(flip?b:a):U;
 }
+// 数のブロックが字面の 0・1 か(負の数は (0 - k) と書くので字面でない)
+const litUnit=n=>{if(!n||n.type!=="num")return null;const s=String(n.value??"").trim();if(!/^\d+(\.\d+)?$/.test(s))return null;const v=Number(s);return v===0||v===1?v:null};
+const litBare=n=>!!n&&n.type==="num"&&/^\d+(\.\d+)?$/.test(String(n.value??"").trim());
 const OPS=["+","-","*","/","%","<","<=",">",">=","=","&","|"];
 class Budget extends Error{}
 function evaluator(){
@@ -242,19 +263,19 @@ function evaluator(){
     if(++steps>400000)throw new Budget("steps");
     let v=U;
     switch(n.type){
-      case"num":{const s=String(n.value??"").trim(); if(/^-?\d+$/.test(s))v=parseInt(s,10); else if(/^-?\d+\.\d+$/.test(s))v=new Flt(parseFloat(s)); break}
+      case"num":{const s=String(n.value??"").trim(); if(/^-?\d+$/.test(s))v=toI(s); else if(/^-?\d+\.\d+$/.test(s))v=new Flt(parseFloat(s)); break}
       case"unit":v=U;break;
       case"param":v=env[n.name]??U;break;
       case"op":{
         const a=ev(tab,n.inputs.a,env,memo);
         if(n.op==="&"){ v=isU(a)?U:ev(tab,n.inputs.b,env,memo) }
         else if(n.op==="|"){ v=isU(a)?ev(tab,n.inputs.b,env,memo):a }
-        else if(["<","<=",">",">=","="].includes(n.op)){ if(isU(a))v=U; else{const b=ev(tab,n.inputs.b,env,memo); v=isU(b)?U:compare(n.op,a,b)} }
+        else if(["<","<=",">",">=","="].includes(n.op)){ if(isU(a))v=U; else{const b=ev(tab,n.inputs.b,env,memo); v=isU(b)?U:compare(n.op,a,b,unitForm(n.op,litUnit(tab.nodes[n.inputs.a]),litBare(tab.nodes[n.inputs.b])))} }
         else v=arith(n.op,a,ev(tab,n.inputs.b,env,memo));
         break}
       case"cases":{
         v=U; let hit=false;
-        for(let i=0;i<n.rows;i++){ const c=ev(tab,n.inputs["c"+i],env,memo); if(!isU(c)){v=ev(tab,n.inputs["v"+i],env,memo);hit=true;break} }
+        for(let i=0;i<n.rows;i++){ const c=ev(tab,n.inputs["c"+i],env,memo); if(!isU(c)){v=ev(tab,n.inputs["v"+i],env,memo);hit=true;break} }   // 条件の成り立った最初の行の値が、!_ でも答え【仕様】(2026-12-31 の決め。alpha2/README.md「選んだ枝の値が答え」)
         if(!hit)v=ev(tab,n.inputs.d,env,memo);
         break}
       case"call":{
@@ -276,41 +297,43 @@ function evaluator(){
 }
 
 /* ---------- Sign の文章を作る ---------- */
+// 「無い」(!_)は手で書かない【仕様】(R138)。計算の答えとしてだけ生まれるので、成り立たない比べ (0 = 1) と書く(ゲームのエディタの生成器と同じ)
+const VOID="(0 = 1)";
 function generate(){
   const warns=[]; const out=[];
   const warn=m=>{if(!warns.includes(m))warns.push(m)};
   function ex(tab,id,top,stack){
-    if(!id){warn("つながっていない入力は __ になります(関数に渡すと、その関数は何も返しません)");return"__"}
-    const n=tab.nodes[id]; if(!n)return"__";
-    if(stack.includes(id)){warn("線が輪になっています。輪の所は __ にしました");return"__"}
+    if(!id){warn("つながっていない入力は「無い」(!_)になります。文章では (0 = 1) と書きます(関数に渡すと、その関数は何も返しません)");return VOID}
+    const n=tab.nodes[id]; if(!n)return VOID;
+    if(stack.includes(id)){warn("線が輪になっています。輪の所は「無い」(0 = 1)にしました");return VOID}
     const st=stack.concat(id), wrap=s=>top?s:"("+s+")";
     switch(n.type){
       case"num":{const s=String(n.value??"").trim();
-        if(!/^-?\d+(\.\d+)?$/.test(s)){warn("数が読めません: "+(s||"(空)"));return"__"}
+        if(!/^-?\d+(\.\d+)?$/.test(s)){warn("数が読めません: "+(s||"(空)"));return VOID}
         return s[0]==="-"?wrap("0 - "+s.slice(1)):s}
-      case"unit":return"__";
+      case"unit":return VOID;
       case"param":return n.name;
       case"op":return wrap(ex(tab,n.inputs.a,false,st)+" "+n.op+" "+ex(tab,n.inputs.b,false,st));
       case"call":{
-        if(!n.fn||!S.tabs.some(t=>t.name===n.fn&&t.id!=="main")){warn("呼ぶ関数を選んでいません");return"__"}
+        if(!n.fn||!S.tabs.some(t=>t.name===n.fn&&t.id!=="main")){warn("呼ぶ関数を選んでいません");return VOID}
         const f=S.tabs.find(t=>t.name===n.fn);
         const s=[n.fn].concat(f.params.map((_,i)=>ex(tab,n.inputs["a"+i],false,st))).join(" ");
         return f.params.length?wrap(s):s}
-      case"cases":warn("「条件の行」は、関数の出力・別の行の値・既定にだけつなげます");return"__";
+      case"cases":warn("「条件の行」は、関数の出力・別の行の値・既定にだけつなげます");return VOID;
     }
-    return"__";
+    return VOID;
   }
   function rows(tab,id,ind,stack){
     const n=id&&tab.nodes[id];
     if(!n||n.type!=="cases")return[ind+ex(tab,id,true,stack)];
-    if(stack.includes(id)){warn("線が輪になっています。輪の所は __ にしました");return[ind+"__"]}
+    if(stack.includes(id)){warn("線が輪になっています。輪の所は「無い」(0 = 1)にしました");return[ind+VOID]}
     const st=stack.concat(id), L=[];
     for(let i=0;i<n.rows;i++){
       const c=n.inputs["c"+i], v=n.inputs["v"+i], vn=v&&tab.nodes[v];
       const cond=ex(tab,c,true,st);
       if(vn&&vn.type==="cases"){
         const inner=rows(tab,v,ind+"\t",st);
-        L.push(ind+cond+" :"); L.push(...(inner.length?inner:[ind+"\t__"]));
+        L.push(ind+cond+" :"); L.push(...(inner.length?inner:[ind+"\t"+VOID]));
       }else L.push(ind+cond+" : "+ex(tab,v,true,st));
     }
     const d=n.inputs.d;
@@ -326,7 +349,7 @@ function generate(){
     if(!t.params.length){warn(t.name+": 仮引数が 1 つも無い関数は作れません");continue}
     if(t.params.some(p=>!IDENT.test(p))){warn(t.name+": 仮引数の名前が使えません");continue}
     const res=Object.values(t.nodes).find(n=>n.type==="result");
-    const body=res?rows(t,res.inputs.in,"\t",[]):["\t__"];
+    const body=res?rows(t,res.inputs.in,"\t",[]):["\t"+VOID];
     out.push(t.name+" : "+t.params.join(" ")+" ?",...body,"");
   }
   const main=tabOf("main");
@@ -344,7 +367,7 @@ function render(){
   for(const n of Object.values(tab.nodes)) board.appendChild(els[n.id]=buildNode(tab,n));
   refreshTabs(); refreshHead(); update();
 }
-const TITLES={num:"数",unit:"未定義 __",param:"仮引数",op:"演算",cases:"条件の行",call:"関数を呼ぶ",result:"出力"};
+const TITLES={num:"数",unit:"無い !_",param:"仮引数",op:"演算",cases:"条件の行",call:"関数を呼ぶ",result:"出力"};
 function inRow(n,key,label){
   const r=document.createElement("div");r.className="prow";
   r.innerHTML=`<span class="port in${n.inputs[key]?" on":""}" data-node="${n.id}" data-key="${key}" role="button" aria-label="入力 ${label}"></span><span class="plabel"></span>`;
@@ -612,7 +635,7 @@ function parseBody(src){
     if(k.neg){const e=atom();return{t:"neg",e}}
     if(k.t==="(")return paren();
     if(k.t==="x")return{t:"x"};
-    if(/^\d/.test(k.t))return{t:"num",v:k.t.includes(".")?new Flt(parseFloat(k.t)):parseInt(k.t,10)};
+    if(/^\d/.test(k.t))return{t:"num",v:k.t.includes(".")?new Flt(parseFloat(k.t)):toI(k.t)};
     throw"ここに "+k.t+" は置けません";
   }
   function paren(){const e=expr(0,true);const c=next();if(!c||c.t!==")")throw"括弧が閉じていません";return e}
@@ -628,6 +651,9 @@ function parseBody(src){
   }
   try{const e=expr(0);if(p<toks.length)throw"式の後ろに余りがあります: "+toks[p].t;return{ast:e}}catch(x){return{err:String(x)}}
 }
+// 書いた本体の字面の 0・1(-0 も)か、字面 1 つ(負の字面も)か。括弧は読む時に外してある(sign_interp.py の _unit_lit・_bare_lit)
+const astUnit=a=>{if(a.t==="neg"&&a.e.t==="num"&&Number(nv(a.e.v))===0)a=a.e;if(a.t!=="num")return null;const v=Number(nv(a.v));return v===0||v===1?v:null};
+const astBare=a=>a.t==="num"||a.t==="neg"&&a.e.t==="num";
 function evalAst(a,x){
   switch(a.t){
     case"num":return a.v; case"x":return x;
@@ -635,7 +661,7 @@ function evalAst(a,x){
     case"bin":{const l=evalAst(a.l,x);
       if(a.op==="&")return isU(l)?U:evalAst(a.r,x);
       if(a.op==="|")return isU(l)?evalAst(a.r,x):l;
-      if(["<","<=",">",">=","="].includes(a.op)){if(isU(l))return U;const r=evalAst(a.r,x);return isU(r)?U:compare(a.op,l,r)}
+      if(["<","<=",">",">=","="].includes(a.op)){if(isU(l))return U;const r=evalAst(a.r,x);return isU(r)?U:compare(a.op,l,r,unitForm(a.op,astUnit(a.l),astBare(a.r)))}
       return arith(a.op,l,evalAst(a.r,x))}
   }
 }
@@ -781,7 +807,7 @@ function genD(){
   return{text:L.join("\n"),warns};
 }
 function parseInputs(s){
-  const vals=[],bad=[];for(const t of s.split(/[\s,]+/).filter(Boolean)){if(/^-?\d+$/.test(t))vals.push(parseInt(t,10));else if(/^-?\d+\.\d+$/.test(t))vals.push(new Flt(parseFloat(t)));else bad.push(t)}
+  const vals=[],bad=[];for(const t of s.split(/[\s,]+/).filter(Boolean)){if(/^-?\d+$/.test(t))vals.push(toI(t));else if(/^-?\d+\.\d+$/.test(t))vals.push(new Flt(parseFloat(t)));else bad.push(t)}
   return{vals,bad};
 }
 

@@ -9,7 +9,8 @@
     命令 `ccmpVc`・`ccmpEq` と、`b.vs` を「冷たい道を通って 2 つ先へ戻る」1 歩にした `bvsC` を足し、状態に溢れた印 `iovf` を足した。
     冷たい道を本当に後ろに置いた配置でも同じに動くことは SirZTOut.lean(`lower_steps`)。
   * テンプレート(GENERATED の 24 個)は今の処理系の出力から sirzt_gen.py が作る。溢れの所の 12 個だけが前の版と違う。
-  * 行(`Rows`): R128(条件が成り立っても値が `!_` なら次の行へ)。`rowsSem` を改め、`compileR` に見張り `rguard` を足した。
+  * 行(`Rows`): 条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の設計者の決め。前の alpha1 の R128 では、値が `!_` なら次の行へ進み、
+    `compileR` に見張り `rguard` があった)。
   * 枝の文脈の範囲(2026-12-21): 今の処理系は `!_` になりうるかの見積もりで、仮引数の範囲(枝の条件で絞った物)から
     `+ - *` が溢れないと分かれば見張りを省く。範囲の文脈 `Ctx`・式の範囲 `rng`(`+ - * / %`)・条件で絞る `condUpd`・
     次の行へ渡す `rowNext` を今の処理系と同じ規則で定め、`compileR` は文脈を持つ。正しさは `rng_sound`・`novG_sound`・
@@ -2699,11 +2700,11 @@ inductive Rows
   | dflt (e : E)
   | row (c : Cn) (v : E) (rest : Rows)
 
-/-- 行の意味(R128): 条件が成り立っても、値が `!_` なら次の行へ進む。どの行も値を出さなければ `!_` -/
+/-- 行の意味: 条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の決め)。どの行も当たらなければ `!_` -/
 def rowsSem (ρ : Nat → Option Int) : Rows → Option Int
   | .nil => none
   | .dflt e => sem ρ e
-  | .row c v rest => if ctruth ρ c then (match sem ρ v with | some z => some z | none => rowsSem ρ rest) else rowsSem ρ rest
+  | .row c v rest => if ctruth ρ c then sem ρ v else rowsSem ρ rest
 
 def Rows.lits : Rows → Prop
   | .nil => True
@@ -3165,49 +3166,19 @@ theorem condUpd_sound (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs :
             exact key op hop (.var k') r op hll hrl (Or.inl ⟨rfl, rfl, rfl⟩) k' rfl p.1 p.2 hs
         | _ => simp at hu
     | _ => simp [condUpd]; exact hΓ
-/-- 値が `!_` になりうる行の見張り(R128): `movz x13, …; cmp x0, x13; b.eq 次の行`(次の行は、この後の `b 終わり` を飛び越えた所) -/
-def rguard (nov : AOp → E → E → Bool) (v : E) : Array I :=
-  if mb nov v then #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2] else #[]
+/-- 次の行へ渡す文脈(`row_ranges`): 次の行へ来るのは、前の行の条件が外れた時だけなので、外れた条件で絞る -/
+def rowNext (Γ : Ctx) (c : Cn) : Ctx := condUpd Γ c false
 
-/-- 次の行へ渡す文脈(`row_ranges`): 値が `!_` になりえない行からは、条件が外れた時だけ次へ来るので、外れた条件で絞る。
-    値が `!_` になりうる行からは、条件が成り立ったままでも来る(R128)ので、絞らない -/
-def rowNext (Γ : Ctx) (c : Cn) (v : E) : Ctx :=
-  if mb (novG (condUpd Γ c true)) v then Γ else condUpd Γ c false
-
-/-- `sign_asm.py` の `gen_cases`(既定のモード): 条件が成り立てば値を出し、値が `!_` になりうる行は見張り(R128)を通って終わりへ、
-    外れれば(または値が `!_` なら)次の行。条件は前の行までの文脈 `Γ`、値はこの行の条件でも絞った文脈で読む(`row_cond`) -/
+/-- `sign_asm.py` の `gen_cases`: 条件が成り立てば値を出して終わりへ(値が `!_` でも、それが答え)、外れれば次の行。
+    条件は前の行までの文脈 `Γ`、値はこの行の条件でも絞った文脈で読む(`row_cond`) -/
 def compileR (base d : Nat) : Ctx → Rows → Array I
   | _, .nil => #[I.movz 0]
   | Γ, .dflt e => compileS (novG Γ) base d e
   | Γ, .row c v rest =>
-      compileC (novG Γ) base d ((compileC (novG Γ) base d 0 c).size + (compileS (novG (condUpd Γ c true)) base d v).size
-          + (rguard (novG (condUpd Γ c true)) v).size + 1) c
+      compileC (novG Γ) base d ((compileC (novG Γ) base d 0 c).size + (compileS (novG (condUpd Γ c true)) base d v).size + 1) c
         ++ compileS (novG (condUpd Γ c true)) base d v
-        ++ rguard (novG (condUpd Γ c true)) v
-        ++ #[I.b ((compileR base d (rowNext Γ c v) rest).size + 1)]
-        ++ compileR base d (rowNext Γ c v) rest
-
-/-- 見張りを通る: `x0` が `!_` で見張りがあれば次の行(見張りの後の 1 つ先)へ、そうでなければ見張りの終わりへ -/
-theorem rguard_ok (nov : AOp → E → E → Bool) (v : E) (s : St) (hs : s.pc = 0) :
-    ∃ s', Steps (rguard nov v) s s' ∧ s'.m = s.m ∧ s'.r 0 = s.r 0 ∧
-      (s.r 0 = NICHE → mb nov v = true → s'.pc = (rguard nov v).size + 1) ∧
-      (s.r 0 ≠ NICHE ∨ mb nov v = false → s'.pc = (rguard nov v).size) := by
-  by_cases hm : mb nov v = true
-  · have hG : rguard nov v = #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2] := by simp [rguard, hm]
-    rw [hG]
-    obtain ⟨s1, h1, p1, r13, rr, m1⟩ := L_movz13 #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2] (by simp) (by simp) s hs
-    obtain ⟨s2, h2, m2, r2, hn, hne⟩ := L_guard #[I.movz 13, I.cmpR 0 13, I.bc Cond.eq 2] 1 0 2 (by simp) rfl rfl s1 p1 (s.r 0)
-      (rr 0 (by decide)) r13
-    refine ⟨s2, h1.trans h2, by rw [m2, m1], by rw [r2]; exact rr 0 (by decide), ?_, ?_⟩
-    · intro hx _; rw [hn hx]; simp
-    · intro h; cases h with
-      | inl hx => rw [hne hx]; simp
-      | inr hf => rw [hm] at hf; cases hf
-  · have hf : mb nov v = false := by simpa using hm
-    have hG : rguard nov v = #[] := by simp [rguard, hf]
-    refine ⟨s, Steps.refl s, rfl, rfl, ?_, ?_⟩
-    · intro _ h; rw [hf] at h; cases h
-    · intro _; rw [hG, hs]; rfl
+        ++ #[I.b ((compileR base d (rowNext Γ c) rest).size + 1)]
+        ++ compileR base d (rowNext Γ c) rest
 
 theorem compileR_ok (ρ : Nat → Option Int)
     (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base d : Nat) :
@@ -3236,10 +3207,10 @@ theorem compileR_ok (ρ : Nat → Option Int)
       have hvr : rest.maxVar ≤ base := by simp only [Rows.maxVar] at hv; omega
       -- 文脈: 条件は Γ、値は Γv、次の行は Γn
       obtain ⟨Γv, hΓv⟩ : ∃ Γv, Γv = condUpd Γ c true := ⟨_, rfl⟩
-      obtain ⟨Γn, hΓn⟩ : ∃ Γn, Γn = rowNext Γ c v := ⟨_, rfl⟩
-      obtain ⟨fo, hfo⟩ : ∃ fo, fo = (compileC (novG Γ) base d 0 c).size + (compileS (novG Γv) base d v).size + (rguard (novG Γv) v).size + 1 := ⟨_, rfl⟩
+      obtain ⟨Γn, hΓn⟩ : ∃ Γn, Γn = rowNext Γ c := ⟨_, rfl⟩
+      obtain ⟨fo, hfo⟩ : ∃ fo, fo = (compileC (novG Γ) base d 0 c).size + (compileS (novG Γv) base d v).size + 1 := ⟨_, rfl⟩
       have hdef : compileR base d Γ (.row c v rest) =
-          (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)])
+          ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ #[I.b ((compileR base d Γn rest).size + 1)])
             ++ compileR base d Γn rest := by
         simp only [compileR]; rw [← hΓv, ← hΓn, ← hfo]
       have hCs : (compileC (novG Γ) base d fo c).size = (compileC (novG Γ) base d 0 c).size := compileC_size (novG Γ) base c d fo 0
@@ -3251,57 +3222,26 @@ theorem compileR_ok (ρ : Nat → Option Int)
         obtain ⟨sV, hV, pV, rV, mV, iV⟩ := compileS_ok (novG Γv) ρ (novG_sound ρ Γv hGv) hρ hvs base v d { sC with pc := 0 } hlv hvv rfl
           (by intro k hk; show sC.m k = _; rw [mC k (by omega)]; exact hm k hk)
         have hCV := Steps.append hC pC hV
-        obtain ⟨sG, hG, mG, rG, gSkip, gOn⟩ := rguard_ok (novG Γv) v { { sV with pc := sV.pc + (compileC (novG Γ) base d fo c).size } with pc := 0 } rfl
-        have hCVG := Steps.append hCV (by simp [pV]; omega) hG
-        have rG0 : sG.r 0 = encode (sem ρ v) := by rw [rG]; exact rV
-        have mG' : ∀ j < base + d, sG.m j = s.m j := by
-          intro j hj; rw [mG]; show sV.m j = _; rw [mV j hj]; exact mC j hj
-        cases hsv : sem ρ v with
-        | none =>
-            have hmb : mb (novG Γv) v = true := by
-              cases h : mb (novG Γv) v with
-              | true => rfl
-              | false => obtain ⟨z, hz⟩ := mb_sound (novG Γv) ρ (novG_sound ρ Γv hGv) hρ hvs v hlv h; rw [hsv] at hz; cases hz
-            have hGn : GSound ρ Γn := by rw [hΓn]; simp only [rowNext, ← hΓv, hmb, ite_true]; exact hΓ
-            have pG := gSkip (by show sV.r 0 = NICHE; rw [rV, hsv]; rfl) hmb
-            have hCVGb : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s
-                { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } := hCVG.left _
-            obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih Γn { { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } with pc := 0 } hGn hlr hvr rfl
-              (by intro k hk; show sG.m k = _; rw [mG' k (by omega)]; exact hm k hk)
-            have hAll := Steps.append hCVGb (by simp [pG]; omega) hR
-            refine ⟨_, hAll, ?_, ?_, ?_, ?_⟩
-            · show sR.pc + _ = _
-              rw [pR]; simp only [Array.size_append, Array.size_singleton]; omega
-            · show sR.r 0 = _
-              simp [rowsSem, hct, hsv, rR]
-            · intro j hj; show sR.m j = s.m j; rw [mR j hj]; exact mG' j hj
-            · simp [rowsSem, hct, hsv]; exact iR
-        | some z =>
-            have pG := gOn (Or.inl (by show sV.r 0 ≠ NICHE; rw [rV, hsv]; exact encode_ne_niche z (hsv ▸ iV)))
-            let s2 : St := step (I.b ((compileR base d Γn rest).size + 1)) { { sG with pc := sG.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } with pc := 0 }
-            have h2 : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s
-                { s2 with pc := s2.pc + ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v).size } := by
-              refine Steps.append hCVG (by simp [pG]; omega) (single _ _ rfl)
-            refine ⟨{ s2 with pc := s2.pc + ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v).size }, h2.left _, ?_, ?_, ?_, ?_⟩
-            · show s2.pc + _ = _
-              simp only [s2, step, Array.size_append, Array.size_singleton]; omega
-            · show s2.r 0 = _
-              simp [s2, step, rowsSem, hct, hsv]; rw [rG0, hsv]
-            · intro j hj; show s2.m j = s.m j; simp [s2, step]; exact mG' j hj
-            · simp [rowsSem, hct, hsv]; exact hsv ▸ iV
+        let s2 : St := step (I.b ((compileR base d Γn rest).size + 1)) { { sV with pc := sV.pc + (compileC (novG Γ) base d fo c).size } with pc := 0 }
+        have h2 : Steps ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s
+            { s2 with pc := s2.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size } := by
+          refine Steps.append hCV (by simp [pV]; omega) (single _ _ rfl)
+        refine ⟨{ s2 with pc := s2.pc + (compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v).size }, h2.left _, ?_, ?_, ?_, ?_⟩
+        · show s2.pc + _ = _
+          simp only [s2, step, Array.size_append, Array.size_singleton]; omega
+        · show s2.r 0 = _
+          simp [s2, step, rowsSem, hct]; exact rV
+        · intro j hj; show s2.m j = s.m j; simp [s2, step]; rw [mV j hj]; exact mC j hj
+        · simp [rowsSem, hct]; exact iV
       · have hcf : ctruth ρ c = false := by simpa using hct
         have pC := fC hcf
-        have hGn : GSound ρ Γn := by
-          rw [hΓn]; unfold rowNext
-          split
-          · exact hΓ
-          · exact condUpd_sound ρ hρ hvs Γ hΓ c hlc false hcf
-        have h1 : Steps (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s sC :=
-          ((hC.left (compileS (novG Γv) base d v)).left _).left _
+        have hGn : GSound ρ Γn := by rw [hΓn]; exact condUpd_sound ρ hρ hvs Γ hΓ c hlc false hcf
+        have h1 : Steps ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ #[I.b ((compileR base d Γn rest).size + 1)]) s sC :=
+          (hC.left (compileS (novG Γv) base d v)).left _
         obtain ⟨sR, hR, pR, rR, mR, iR⟩ := ih Γn { sC with pc := 0 } hGn hlr hvr rfl
           (by intro k hk; show sC.m k = _; rw [mC k (by omega)]; exact hm k hk)
         have hAB := Steps.append h1 (by simp; omega) hR
-        refine ⟨{ sR with pc := sR.pc + (((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ rguard (novG Γv) v) ++ #[I.b ((compileR base d Γn rest).size + 1)]).size },
+        refine ⟨{ sR with pc := sR.pc + ((compileC (novG Γ) base d fo c ++ compileS (novG Γv) base d v) ++ #[I.b ((compileR base d Γn rest).size + 1)]).size },
           hAB, ?_, ?_, ?_, ?_⟩
         · show sR.pc + _ = _
           rw [pR]; simp only [Array.size_append, Array.size_singleton]; omega

@@ -962,7 +962,7 @@ class Info:
         if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else max(1, self.level(x[1], loc))
         if k == "input": return self.level(x[1], loc)
         if k == "prod": return min(self.level(y, loc) for y in x[1]) if x[1] else 2
-        if k == "cases" and x[2:3] == ("nofall",) and FLOWN[0]:      # 流れを書き直す時に分けた枝: 選んだ枝の値が、そのまま答え
+        if k == "cases" and (x[2:3] == ("nofall",) and FLOWN[0] or x[2:3] != ("nofall",) and S.decided(x)):      # 流れを書き直す時に分けた枝: 選んだ枝の値が、そのまま答え
             def arm(c, v):
                 old = self.sure; self.sure = old if c is None else old | {repr(unb(c))}
                 try: return self.level(v, loc)
@@ -3284,7 +3284,7 @@ def choose(nodes, all_=False):
             last = i == len(as_) - 1 or c is None and info.level(bare(v), loc) == 0      # 必ず残る値の後ろは読まない(溢れなどで `!_` になりうる計算は 1)
             out.append((None if c is None and last else ("lit", 1) if c is None else cond(c, loc), walk(shut(v), loc, True)))
             if last: break
-        return ("cases", out) if out else ("id", "__")
+        return ("cases", out, "fall") if out else ("id", "__")
     def cond(c, loc):
         """枝の条件・`&` の左: 値が有るかだけを見るので、選ぶ形のままでも出せることが多い。出せなかった時の出し直しで、有れば 1 の枝に直す(種類が揃わなくてもよい)"""
         u = unb(c)

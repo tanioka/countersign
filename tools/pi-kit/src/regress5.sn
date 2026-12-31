@@ -8,7 +8,7 @@ f : n ?
 	n > 0 : last2 (0x20000 # 7) (255 + 9223372036854775807)
 	5
 
-println_int (f 1)
+println_int ((f 1) | 5)
 println_int @0x20000
 
 `dividing by a power of two uses no divide instruction: the quotient goes toward 0, the remainder keeps the sign`

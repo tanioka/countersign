@@ -648,3 +648,16 @@ core0.2 で測った物で、チートシートの表に書かれていない物
 | N40 | 構造体に無い欄を引いた `cfg ' hieght`(値は R115 の `!_`)を、書いた所で分かる時に、未定義の名前(R21)と同じく知らせるか | 既定のモードだけ warning の `field-undefined`(【実装】の名前)。`--strict` は黙る |
 
 文書の直しだけを頼む物(答えは条文から出た): 文字列の比べ(categorical\_truth.md §7.2 の表)、N15(type\_system.md §2)、N21(operator\_table.md 332 行・type\_system.md 1822 行)、N22・N28(function\_guide.md 359 行)、N26(list\_model.md 264 行)、N29・N30(reference.md 1132 行ほか)、N32 の後半(list\_model.md 178 行の `|[1 ~ 1000000]|`)、遅れの一覧(spec\_lag\_list.md)。
+
+## N42 本体の枝の値が `!_` の時(答えあり、2026-12-31、Sign 2ff9b3b2)
+
+- **alpha1 の決め**: V8・R128。値が `!_` の枝は次の枝へ進む。value\_spec.md §4 に「利用者の答えと割れている文」として残っていた([Discussion #313](https://github.com/johnny-shaman/Sign/discussions/313) の問5)。
+- **設計者の決め(2026-12-31)**: 進まない。条件の成り立った最初の枝の値が、`!_` でも答え。alpha2(2ff9b3b2)と core-v02(5a46e119)が変わった。#313 への返事としてはまだ書かれていない。
+- **【実装】の今**: この決めに合わせた。alpha1 の読みは `--branch-fall`。仕様の見本で答えが変わるのは R125 の `f 3` の 1 本(`spec_track.py` の既知)。
+- **残る事**: alpha1/docs の V8・R128・R125 の見本の文は、まだ前の読み。
+
+## N43 成り立った比較が返す辺(2026-12-31、Sign 2ff9b3b2)
+
+- **alpha2 の決め**: 「最後に具体化される名前を含む辺」。`f : a b ? a < b` の `f 3 5` は 5。`(a > b) | b` は、いつも b になる。
+- **alpha1 V6 と #313 のオの答え**: いつも左。`0 < x`・`1 <= x` の形だけ x。core-v02 も同じ。
+- **【実装】の今**: #313 のオの答えのまま。[#313 に問24 として聞いた](https://github.com/johnny-shaman/Sign/discussions/313#discussioncomment-20932832)。答え待ち。

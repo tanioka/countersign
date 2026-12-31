@@ -33,7 +33,7 @@ def accepted(srcs):
     return r
 # 1. 名指し
 for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "f : a b ? [a b]\n\nf 1 2\n", "f : a ? a * 2 + 1\n\nf (@0x10000)\n",
-            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n"]:
+            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
     check("None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(S.parse_source(src)) is None, str(V.sensitive(S.parse_source(src))))
 for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "f : x ? ||x||\n\nf (3 < 2)\n"]:
     n_ = S.parse_source(src)
@@ -44,8 +44,8 @@ for src in ["||[[1 2] [3 4]]||\n", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0\n", "xs : 1
 for src in ["len : [x ~xs] ?\n\txs ' 0 : 1 + (len xs)\n\t1\n\nlen 1 2 3\n", "sum : [x ~xs] ?\n\txs ' 0 : x + (sum xs)\n\tx\n\nys : 1 2 3 4\nsum ys\n", "f : [x ~xs] ? x + (xs ' 0)\n\nf 5\n"]:
     check("None のはず(残り): " + src.strip().replace("\n", " ⏎ "), V.sensitive(V.lower(S.parse_source(src))) is None, str(V.sensitive(V.lower(S.parse_source(src)))))
 for src, key in [("f : [x ~xs] ? xs & 1 | 2\n\nf 5\n", "D"), ("f : [x ~xs] ?\n\txs : 1\n\t2\n\nf 5\n", "D"), ("f : [x ~xs] ? xs 9\n\nf 5\n", "D"), ("f : [x ~xs] ? ||xs||\n\nf 5\n", "F"),
-                 ("f : a ? [a a]\n\nf [1 2]\n", "E"), ("m : [[1 2] [3 4]]\n\nm [5 6]\n", "A"), ("[[1 2] 3]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), ("f : a ? a a\n\nf [1 2]\n", "E"),
-                 ("||u||\n", "F"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "E"), ("`ab` , `cd`\n", "積")]:
+                 ("f : a b ? a b\n\nxs : 1 2\nf xs xs\n", "E"), ("m : [[1 2] [3 4]]\n\nm [5 6]\n", "A"), ("[[1 2] 3]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), 
+                 ("||u||\n", "F"), ("xs : 1 2\n\nxs << 1\n", "ビット"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "E"), ("`ab` , `cd`\n", "積")]:
     r = V.sensitive(S.parse_source(src))
     check("理由を答えるはず(%s): %s" % (key, src.strip().replace("\n", " ⏎ ")), r is not None and (key in r), str(r))
 # 2. 今ある試験
@@ -60,7 +60,7 @@ def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`"
 def expr(names, fns, d=0):
     r = R.random()
     if d > 3 or r < 0.25: return lit() if (R.random() < 0.45 or not names) else R.choice(names)
-    if r < 0.40: return "%s %s %s" % (sub(names, fns, d), R.choice(["+", "-", "*", "/", "%", "+", "*"]), sub(names, fns, d))
+    if r < 0.40: return "%s %s %s" % (sub(names, fns, d), R.choice(["+", "-", "*", "/", "%", "+", "*", "<<", ">>", "&&", "||", "==", "!==", "=="]), sub(names, fns, d))
     if r < 0.50: return "[%s]" % " ".join(sub(names, fns, d) for _ in range(R.randint(1, 3)))
     if r < 0.58: return " ".join(sub(names, fns, d) for _ in range(R.randint(2, 3)))
     if r < 0.66: return "%s ' %s" % (sub(names, fns, d), R.choice(["0", "1", "2", "1~", "0~", "(@0x10000)", "1 ' 0"]))
