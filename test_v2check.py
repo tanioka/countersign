@@ -33,7 +33,7 @@ def accepted(srcs):
     return r
 # 1. 名指し
 for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "f : a b ? [a b]\n\nf 1 2\n", "f : a ? a * 2 + 1\n\nf (@0x10000)\n",
-            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "[1 1.5]\n", "f : x ? [x 1]\n\nf (7 / 2)\n", "f : c ? c 1\n\nf \\a\n", "f : c ? c + 1\n\nf \\a\n", "up : c n ? c - n\n\n(up \\b 1) (up \\c 1)\n", "p : [\n\tx : 1\n\ty : 2\n]\n\n(p ' x) + (p ' y)\n", "p : [\n\tx : 1\n]\nq : [\n\tx : 5\n]\n\nps : [p q]\nps\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
+            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "seq3 : a b c ? c\nLED : 0x500000\ninit : z ? seq3 (LED # 0) (0x9200010 # 500) 0\n\ninit 0\n", "[1 1.5]\n", "f : x ? [x 1]\n\nf (7 / 2)\n", "f : c ? c 1\n\nf \\a\n", "f : c ? c + 1\n\nf \\a\n", "up : c n ? c - n\n\n(up \\b 1) (up \\c 1)\n", "p : [\n\tx : 1\n\ty : 2\n]\n\n(p ' x) + (p ' y)\n", "p : [\n\tx : 1\n]\nq : [\n\tx : 5\n]\n\nps : [p q]\nps\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
     check("None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(S.parse_source(src)) is None, str(V.sensitive(S.parse_source(src))))
 for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "f : x ? ||x||\n\nf (3 < 2)\n"]:
     n_ = S.parse_source(src)
@@ -48,6 +48,18 @@ for src, key in [("f : c ? [c c]\n\nf \\a\n", "A"), ("f : c ? [c 1]\n\nf \\a\nf 
                  ("||u||\n", "F"), ("xs : 1 2\n\nxs << 1\n", "ビット"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "E"), ("`ab` , `cd`\n", "積")]:
     r = V.sensitive(S.parse_source(src))
     check("理由を答えるはず(%s): %s" % (key, src.strip().replace("\n", " ⏎ ")), r is not None and (key in r), str(r))
+# 1b. 取り込み: 取り込んだファイルの定義も開いて見る(使う定義だけ)。書き直しは自分のファイルの木にだけ掛かる
+imp = os.path.join(D, "imp"); os.makedirs(imp)
+open(os.path.join(imp, "lib.sn"), "w", encoding="utf-8").write("seq2 : a b ? b\ndbl : x ? x * 2\nbad : [x ~xs] ? xs & 1 | 2\n")
+for name, src, want in [("使う定義が通る", "`lib.sn`@~\n\nseq2 (0x10008 # 3) (dbl (@0x10008))\n", None), ("自分の木を書き直す", "`lib.sn`@~\n\nxs : 5 6\n(dbl (xs ' 1~)) + 1\n", None),
+                        ("使う定義が変わりうる形", "`lib.sn`@~\n\nbad 5\n", "D"), ("無いファイル", "`nai.sn`@~\n\n1 + 2\n", "取り込み")]:
+    p_ = os.path.join(imp, "main.sn"); open(p_, "w", encoding="utf-8").write(src)
+    r = V.sensitive_program(S.parse_source(src), p_)
+    check("取り込み: " + name, (r is None) if want is None else (r is not None and want in r), str(r))
+    if want is None:
+        o = [subprocess.run([sys.executable, os.path.join(HERE, "sign_interp.py"), "--v2-probe", fl, p_], capture_output=True, text=True, timeout=60, cwd=imp).stdout for fl in ("--v2-lower", "--list-v2")]
+        cut_ = lambda t: "\n".join(l for l in t.split("\n") if not l.startswith("--open--"))
+        check("取り込み: " + name + "(書き直した木の前の読み = 元の木の新しい読み)", cut_(o[0]) == cut_(o[1]) and "--mem--" in o[0], o[0][:80] + " / " + o[1][:80])
 # 2. 今ある試験
 corpus = []
 for f in sorted(glob.glob(os.path.join(HERE, "tests", "cases*.txt"))):
@@ -70,7 +82,8 @@ def expr(names, fns, d=0):
     if r < 0.86: return "%s %s %s" % (sub(names, fns, d), R.choice(["<", "=", ">"]), sub(names, fns, d))
     if r < 0.93: return "%s %s %s" % (sub(names, fns, d), R.choice(["&", "|"]), sub(names, fns, d))
     if r < 0.955: return "%s %s" % (R.choice(["[+ 1,]", "[* 2,]", "[- 1,]", "[+]", "[*]", "[% 3,]"]), " ".join(sub(names, fns, d) for _ in range(R.randint(1, 2))))
-    if r < 0.97: return "@0x10000"
+    if r < 0.963: return "(0x10008 # %s)" % sub(names, fns, d)
+    if r < 0.97: return R.choice(["@0x10000", "@0x10008"])
     return "[[%s]]" % expr(names, fns, d + 1)
 def sub(names, fns, d):
     e = expr(names, fns, d + 1)

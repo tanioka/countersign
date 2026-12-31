@@ -6221,7 +6221,7 @@ def v2_probe(argv):
     src = open(path, encoding="utf-8").read()
     if low:
         import sign_v2check
-        LIST_V2[0] = False; NODES_HOOK[0] = (src, sign_v2check.lower)
+        LIST_V2[0] = False; NODES_HOOK[0] = (src, lambda n_: sign_v2check.lower_program(n_, path)[0])
     CHARSET[0] = cs[0] if cs else "ascii"; CHARSET_CLI[0] = CHARSET[0]
     DEF_END_BLANK[0] = True; STRICT_GATES = strict
     if not strict: INTCHK[0] = True; arith = arith_checked              # 機械と同じ 64 ビットの Int で比べる

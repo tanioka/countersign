@@ -155,7 +155,7 @@ class Check:
                 return "I" if a == "L" and b == "I" else "U"
             if op == "&": return b if a in ("I", "L", "T", "C") else "U"
             if op == "|": return self.join(a, b)
-            if op == "#": return "U"
+            if op == "#": return "I" if a == "I" and b == "I" else "U"       # 数を書く `番地 # 値` の答えは番地(数)
             if op in BITS: return "I" if a == "I" and b == "I" else "U"
             if op in EQ: return a if a in ("I", "D", "L", "T", "N", "C") else "U"
             if op in ("+", "-") and {a, b} == {"I", "C"}: return "C"      # 文字と数の足し引きは文字
@@ -571,6 +571,97 @@ def lower_(nodes):
         import copy
         res = copy.copy(nodes); res[:] = out; return res      # 並びの型と、並びに付いた印(layer など)を保つ
     except Exception: return out
+
+
+def expand(nodes, path, seen=None):
+    """最上位の取り込み `ファイル`@~ を、そのファイルの定義に開いた並び。(並び, 自分の節の位置 → 並びの位置 の表, 取り込んだ節の位置の集まり)。
+    開けない時は None(ファイルが無い・定義以外がある・公開の印がある・名前が重なる・字面でない取り込み)。
+    取り込んだ定義は、自分の節から名前でたどれる物だけを残す(使わない標準ライブラリの定義は見ない)"""
+    import os
+    import sign_interp as S
+    if not any(isinstance(n, tuple) and n and n[0] == "importspread" for n in nodes): return list(nodes), {i: i for i in range(len(nodes))}, set()
+    if path is None: return None
+    seen = set() if seen is None else seen
+    def load(node, base):
+        p = node[1]
+        while p[0] == "block": p = p[1]
+        if not (p[0] == "lit" and isinstance(p[1], str) and len(p) == 2): return None
+        full = S.import_path(base, p[1])
+        if full in seen: return []
+        seen.add(full)
+        if not os.path.exists(full): return None
+        try: sub = S.parse_source_(open(full, encoding="utf-8").read())
+        except BaseException: return None
+        out = []
+        for n in sub:
+            if isinstance(n, tuple) and n and n[0] == "importspread":
+                r = load(n, os.path.dirname(full))
+                if r is None: return None
+                out += r
+            elif isinstance(n, tuple) and n and n[0] == "def": out.append(n)
+            else: return None                                  # 定義以外(式・公開の印)のあるファイルは追わない
+        return out
+    base = os.path.dirname(os.path.abspath(path))
+    parts = []
+    for n in nodes:
+        if isinstance(n, tuple) and n and n[0] == "importspread":
+            r = load(n, base)
+            if r is None: return None
+            parts.append(("imp", r))
+        else: parts.append(("own", n))
+    own_names = {n[1] for k, n in parts if k == "own" and n[0] in ("def",)} | {n[1][1] for k, n in parts if k == "own" and n[0] == "export" and n[1][0] == "def"}
+    imp = {}
+    for k, r in parts:
+        if k == "imp":
+            for d in r:
+                if d[1] in imp or d[1] in own_names: return None      # 名前が重なる
+                imp[d[1]] = d
+    def ids(x, acc):
+        st = [x]
+        while st:
+            y = st.pop()
+            if isinstance(y, tuple) and len(y) == 2 and y[0] == "id" and isinstance(y[1], str): acc.add(y[1])
+            elif isinstance(y, (tuple, list)): st.extend(z for z in y if isinstance(z, (tuple, list)))
+        return acc
+    need = set(); todo = list(ids([n for k, n in parts if k == "own"], set()))
+    while todo:
+        nm = todo.pop()
+        if nm in imp and nm not in need: need.add(nm); todo += list(ids(imp[nm][2], set()))
+    out = []; own_at = {}; imp_at = set(); i = 0
+    for k, x in parts:
+        if k == "own": own_at[i] = len(out); out.append(x)
+        else:
+            for d in x:
+                if d[1] in need: imp_at.add(len(out)); out.append(d)
+        i += 1
+    return out, own_at, imp_at
+
+
+def lower_program(nodes, path=None):
+    """取り込みを開いたプログラム全体で書き直す。(自分のファイルの書き直した木, 全体の書き直した木)。
+    取り込んだ定義に書き直しが要る時・取り込みを開けない時は、全体を None にする(= 形では通さない)"""
+    ex = expand(nodes, path)
+    if ex is None: return nodes, None
+    comb, own_at, imp_at = ex
+    if not imp_at and len(comb) == len(nodes): low = lower(nodes); return low, low
+    low = lower(comb)
+    if low is comb: return nodes, comb
+    if any(low[j] is not comb[j] for j in imp_at): return nodes, None      # 取り込んだファイルの木は書き直せない(コンパイラへ渡せるのは自分のファイルの木だけ)
+    own = [low[own_at[i]] if i in own_at else nodes[i] for i in range(len(nodes))]
+    if all(a is b for a, b in zip(own, nodes)): return nodes, low
+    try:
+        import copy
+        res = copy.copy(nodes); res[:] = own; return res, low
+    except Exception: return own, low
+
+
+def sensitive_program(nodes, path=None):
+    """取り込みを開いて、書き直してから見る。None: 読みで答えが変わらない。文字列: 変わりうる理由"""
+    try: own, comb = lower_program(nodes, path)
+    except RecursionError: return "式が深すぎて形を追えません"
+    except Exception as e: return "形を追えませんでした(%s)" % type(e).__name__
+    if comb is None: return "取り込み `ファイル`@~ を開いて追えませんでした(ファイルが無い・定義以外がある・名前が重なる・取り込んだ定義に書き直しが要る)"
+    return sensitive(comb)
 
 
 def sensitive(nodes):

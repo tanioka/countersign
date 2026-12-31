@@ -25349,11 +25349,11 @@ def list_v2_gate(path, argv, real_dev, src):
     import os, subprocess, sys
     import sign_interp, sign_v2check
     try:
-        nd_ = sign_interp.parse_source(src); low_ = sign_v2check.lower(nd_)      # 前の読みで同じ意味に書ける形は書き直す(`[5 6] ' 1~` → `[5 6] ' 1` など)
-        why_ = sign_v2check.sensitive(low_)
+        nd_ = sign_interp.parse_source(src); low_, comb_ = sign_v2check.lower_program(nd_, path)      # 取り込みを開いて、前の読みで同じ意味に書ける形は書き直す(`[5 6] ' 1~` → `[5 6] ' 1` など)
+        why_ = sign_v2check.sensitive_program(nd_, path)
     except Exception: why_ = "読めませんでした"; low_ = nd_ = None
     if why_ is None:                                      # 形を見ただけで、入力が何でも(書き直した木の)前の読みが新しい読みと同じ答えと分かる(sign_v2check.py)
-        if low_ is not nd_: sign_interp.NODES_HOOK[0] = (src, sign_v2check.lower)      # この後の読みは書き直した木(機械語は新しい読みの答えを出す)
+        if low_ is not nd_: sign_interp.NODES_HOOK[0] = (src, lambda n_: sign_v2check.lower_program(n_, path)[0])      # この後の読みは書き直した木(機械語は新しい読みの答えを出す)
         return
     if real_dev: raise AsmError("--list-v2: 読みで答えの変わりうる形があります(" + why_ + ")。--real-dev(実機の入力を読む)とは、まだ一緒に出せません。--list-v2 と --real-dev は、まだ一緒に使えません(実機の入力を読むプログラムは、新しい読みで答えが変わらないかを前もって確かめられない)")
     here = os.path.dirname(os.path.abspath(__file__))
