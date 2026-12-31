@@ -1019,7 +1019,7 @@ val(c, "_ , 5", "5", only="strict"); val(c, "5 , _", "5", only="strict"); val(c,
 val(c, "_ , _", "__", only="strict"); val(c, "_ , inc 1", "2", only="strict"); val(c, "inc 1 , _", "2", only="strict")
 val(c, "2 , _ , inc 1", "[2, 2]", only="strict"); val(c, "_ , !_", "__", only="strict")      # R121: G3 は廃止
 c = law("R55/R56", "$!_ は1引数の恒等射 [x ? x]、$_ は零射 [x ? _]。map $!_ は恒等写像、map $[!_] は否定の写像")
-val(c, M2 + "map $!_ vs", "[1, 2, 3]", only="strict"); val(c, M2 + "map $[!_] vs", "[__, __, __]", only="strict")
+val(c, M2 + "map $!_ vs", "[1, 2, 3]", only="strict"); val(c, M2 + "map $[!_] vs", "__", only="strict")      # 値はどれも否定で `!_`: 要素は消え、全部消えて `!_`(R50・V4。2026-12-31)
 val(c, M2 + "map $_ vs", "[__, __, __]", only="strict")
 
 # ============================================================ 末尾再帰(TCO。処理系の性質で、言語の意味は変えない)

@@ -4990,10 +4990,8 @@ def map_args(op, kind, v, args):
     for x in args:
         if is_unit(x) and op != "|": return UNIT
         r = binop(op, x, lambda: v) if kind == "right" else binop(op, v, lambda: x)
-        if op in CMP:                                           # 選択写像: 真なら要素を残す
-            if not is_unit(r): out.append(x)
-        else: out.append(r)
-    return chars_text(out)                                      # 文字に写せば、String が吸収して1本になる
+        if not is_unit(r): out.append(x if op in CMP else r)    # `[F,] a b` は `F a , F b`(R50)で、`!_` の辺は積の単位として消える(V4)。選択写像は、真なら要素を残す
+    return chars_text(out) if out else UNIT                     # 文字に写せば、String が吸収して1本になる。辺が全部消えた積は `!_`(V4)
 
 def map_unary(f, args):                                         # 席の写像(§2): 並び全体を受け、要素ごとに値の印を当てる。文字列は文字の並び
     text = len(args) == 1 and isinstance(args[0], str) and not isinstance(args[0], Char)
@@ -5021,8 +5019,9 @@ def map_fn(f, args):
     out = []
     for x in args:
         if is_unit(x): return UNIT
-        out.append(finalize(apply(f, x)))
-    return chars_text(out)                                      # `[up,] `abc`` は `ABC`(`[+ 1,] `abc`` と同じ)
+        r = finalize(apply(f, x))
+        if not is_unit(r): out.append(r)                          # 答えが `!_` の要素は消える(R50・V4。`ev : n ? (n % 2 = 0) & n` の `[ev,] 1 2 3 4` は `[2, 4]`)
+    return chars_text(out) if out else UNIT                     # `[up,] `abc`` は `ABC`(`[+ 1,] `abc`` と同じ)
 
 def make_section(kind, op, v, comma):
     c = _make_section(kind, op, v, comma)

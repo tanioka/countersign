@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """test_text_map.py — 文字列への写像 `[f,] s` と、計算した器を撒いて渡す `f (計算)~` を、書き換えなくても機械語へ出せるか。出した答えがインタープリタと同じか(sign_last.py)
 - 本: 初めて書く人の源のうち、断っていた 11 本。印字が同じ
-- 表: 源 × 関数 × 使い方。答えが同じか、断るか、知らせて止まる(写した答えに `!_` がある時だけ)
+- 表: 源 × 関数 × 使い方。答えが同じか、断るか
 - 重: 写像・撒き・文字列の並びを重ねた乱数
-- 穴: 写した答えの文字が `!_` の時。じかに println へ渡せば読み飛ばし、ほかの所では知らせて止まる
+- 消: 写した答えの文字が `!_` の時。文字は文字列から消える(R50・V4)。長さも番号も、残った文字で数える
 - 直: 一緒に直した違い(写像の答えと文字列の比べ・器の繰り返しを写す写像・無い文字の書き込み・種類を決める途中で文字列に広げた枝)と、文字の並び `\\a , \\b` は文字列
 - 断: 器の入った器を撒く・前の実引数が `!_` になりうる、などは直さない(直すと答えが変わる)
-使い方: python3 test_text_map.py [本|表|重|穴|直|断] …"""
+使い方: python3 test_text_map.py [本|表|重|消|直|断] …"""
 import contextlib, io, itertools, multiprocessing as mp, os, random, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
 import test_slots as T
 import sign_asm as A, sign_interp as S, a64emu
-STOP = "sign: stopped: in a map over text"
 SUM = "sum : [~v] ? [+] v~\n"; M23 = "m : [1 2 3] , [4 5 6]\n"; LEN = "len : [~s] ? ||s||\n"
 BOOK = [("評価を並べる", "grade : p ?\n\tp >= 80 : \\A\n\tp >= 60 : \\B\n\t\\C\n\nprintln ([grade,] (90 70 50))", "ABC\n"), ("大文字", "up : c ? (c >= \\a & c <= \\z) & (c - 32) | c\n\nprintln ([up,] `Hello`)", "HELLO\n"),
         ("行の和", M23 + SUM + "println_int (sum (m ' 0)~)\nprintln_int (sum (m ' 1)~)", "6\n15\n"), ("母音を数える", "vowel : c ? (c = \\a | c = \\e | c = \\i | c = \\o | c = \\u) & 1 | 0\n" + SUM + "count : [~s] ? sum ([vowel,] s)~\n\nprintln_int (count `education`~)", "5\n"),
@@ -62,25 +61,24 @@ def layered(seed, N):
         ds = [DEFS[u] for u in DEFS if u in use] + ["%s : x ? %s" % (n, b) for M in EL.values() for n, b in M.items() if n in use]
         ds += [RV.rstrip("\n") + "\n" if n == "rv" else "%s : %s ? %s" % (n, p, b) for n, (p, b, _) in {**CON, **TCON}.items() if n in use]
         yield "\n".join(ds + go) + "\n\n" + e, None
-# ---- 穴・直・断
+# ---- 消・直・断
 KP = "kp : c ? (c != \\a) & c\n\n"; UP = "up : c ? c - 32\n\n"
-HOLE = [(KP + "r : [kp,] `banana`\n||r||", STOP), (KP + "([kp,] `banana`) ' 0", STOP), (KP + LEN + "len ([kp,] `banana`)", STOP), (KP + "([kp,] `banana`)~ `!`", STOP), (UP + "||[up,] `a b`||", STOP), (KP + "||[kp,] `bond`||", "4"),
-        (KP + LEN + "len ([kp,] `banana`)~", "3"), (KP + RV + "rv ([kp,] `banana`)~", "`nnb`"), ("||[> \\m,] `banana`||", "2")]
+GONE = [(KP + "r : [kp,] `banana`\n||r||", "3"), (KP + "([kp,] `banana`) ' 0", "\\b"), (KP + LEN + "len ([kp,] `banana`)", "3"), (KP + "([kp,] `banana`)~ `!`", "`bnn!`"), (UP + "||[up,] `a b`||", "2"), (KP + "||[kp,] `bond`||", "4"),
+        (KP + LEN + "len ([kp,] `banana`)~", "3"), (KP + RV + "rv ([kp,] `banana`)~", "`nnb`"), ("||[> \\m,] `banana`||", "2"), (KP + "[kp,] `aaa`", "__"), (KP + "||[kp,] `aaa`||", "0"), (KP + "s : `banana`\nr : [kp,] s\nr ' 2", "\\n"), (KP + "([kp,] `ab`) = `b`", "`b`")]
 SHOW = [("歯抜け", KP + "println ([kp,] `banana`)\nprint ([kp,] `aaa`)\nprintln ([kp,] `aaa`)\nprintln ([kp,] `ab`)", "bnn\n\nb\n"), ("空白は 32 を引くと無い文字", UP + "println ([up,] `a b`)", "AB\n"),
         ("出すだけの名前と関数", KP + "r : [kp,] `banana`\ncl : [~s] ? [kp,] s\n\nprintln r\nprintln (cl `aab`)\nprintln ([kp,] `aaa`)~", "bnn\nb\n\n")]
 MEND = [("([+ 1,] `abca`) = `bcdb`", "`bcdb`"), ("s : `abca`\n`bc` = ([> \\a,] s)", "`bc`"), (UP + "([up,] `ab`) = `AB`", "`AB`"), (UP + "([up,] `ab`) = `AC`", "__"), ("([* 2,] 1 2) = (2 4)", "__"), ("([* 2,] 5) = 10", "__"), (RV + "rv ([- \\a,] `abca`)", "[0, 2, 1, 0]"),
         ("rp : n ? [n 1] * 2\nnx : n ? n + 1\n\n[nx,] (rp 3)", "[4, 2, 4, 2]"), ("0x10000 # 3\nrp : n ? [n 1] * 2\n\n[+ 1,] (rp (@0x10000))", "[4, 2, 4, 2]"),
         ("0x10000 # 65\n0x10000 # (`abc` ' 9)\n@0x10000", "65"), ("tl : [x ~r] ? r\n\ntl (\\a , \\b , \\c)", "`bc`"), (UP + "[up,] \\a \\b", "`AB`")]
-KEEP = [("m : [1 2 3] , [4 5 6]\nid : [~v] ? ||v||\n\n(id m~) + (id m)", "8"), ("dv : x ? 6 / (x - 2)\n" + LEN + "\n(len ([dv,] 1 2 3)) + (len ([dv,] 1 2 3)~)", "5"), ("ad : a [~v] ? a + ||v||\nmk : n ? [n (n + 1)]\nev : x ? (x % 2 = 0) & x\n\nad (ev 3) (mk 7)~", "8"), ("dup : c ? c c\n\n||[dup,] `ab`||", "2"),
-        ("s : `hello`\n" + UP + "r : [up,] (s ' [8 ~ 9])\n\n||r||", "__"), ("s : `hello`\ndg : c ? (c < \\e) & (c - \\a)\ngo : [~q] ? [dg,] q\n\n||go (s ' 1)||", "1"), (LEN + "mk : n ? [n (n + 1)] , [n n]\nap : f n ? len (@f n)~\n\nap $mk 3", "4")]
-def same(v): return re.sub(r"^`(.)`$", r"\\\1", T.norm(v))      # 長さ 1 の文字列と文字は、出した字が同じ
+KEEP = [("m : [1 2 3] , [4 5 6]\nid : [~v] ? ||v||\n\n(id m~) + (id m)", "8"), ("dv : x ? 6 / (x - 2)\n" + LEN + "\n(len ([dv,] 1 2 3)) + (len ([dv,] 1 2 3)~)", "4"), ("ad : a [~v] ? a + ||v||\nmk : n ? [n (n + 1)]\nev : x ? (x % 2 = 0) & x\n\nad (ev 3) (mk 7)~", "8"), ("dup : c ? c c\n\n||[dup,] `ab`||", "2"),
+        ("s : `hello`\n" + UP + "r : [up,] (s ' [8 ~ 9])\n\n||r||", "__"), ("s : `hello`\ndg : c ? (c < \\e) & (c - \\a)\ngo : [~q] ? [dg,] q\n\n||go (s ' 1)||", "0"), (LEN + "mk : n ? [n (n + 1)] , [n n]\nap : f n ? len (@f n)~\n\nap $mk 3", "4")]
+def same(v):
+    v = T.norm(v); m = re.fullmatch(r"\[(\\.(?:,\\.)*)\]", v); v = "`" + m[1][1::3] + "`" if m else v      # 要素が文字だけの器は文字列(数の答えが消えて、文字だけが残った並び)
+    return re.sub(r"^`(.)`$", r"\\\1", v)                        # 長さ 1 の文字列と文字は、出した字が同じ
 def go(p):
     if getattr(T, "PID", None) != os.getpid(): T.PID = os.getpid(); T.D = tempfile.mkdtemp()      # 働き手ごとに別のフォルダ
-    src, want = p[:2]; w, c = T.interp(src + "\n"), T.comp(src + "\n"); stop = c.startswith(STOP); no = c == "罠" or c.startswith("断り")
-    if want == STOP: return src, want, w, c, stop, False
-    if stop: ok = want is None and ("__" in T.interp(src + "\n") or bool(re.search(r"kp|gk|up|ch|\[\+ 1|\[-", src)))      # 止まるのは、写した答えに `!_` がありうる源だけ
-    else: ok = (want is None or same(w) == same(want)) and (no and (want is None or len(p) > 2) or same(w) == same(c))
-    return src, want, w, c, ok, no or stop
+    src, want = p[:2]; w, c = T.interp(src + "\n"), T.comp(src + "\n"); no = c == "罠" or c.startswith("断り")
+    return src, want, w, c, (want is None or same(w) == same(want)) and (no and (want is None or len(p) > 2) or same(w) == same(c)), no
 def shown(p):
     """既定のモードで、印字を比べる"""
     name, src, want = p; d = tempfile.mkdtemp(); f = d + "/t.sn"; src = "std@~\n\n" + src + "\n"; open(f, "w", encoding="utf-8").write(src); open(d + "/std.sn", "w", encoding="utf-8").write(open(HERE + "/std.sn", encoding="utf-8").read())
@@ -90,12 +88,12 @@ def shown(p):
     m = a64emu.Emu(o.getvalue(), b"", 20_000_000); why = m.run(); c = m.out if isinstance(m.out, str) else bytes(m.out).decode("utf-8", "replace")
     return src, want, r.stdout, c + ("" if why == "ret" else " 止まった"), r.stdout == want == c and why == "ret", False
 if __name__ == "__main__":
-    what = sys.argv[1:] or ["本", "表", "重", "穴", "直", "断"]; bad = 0
-    jobs = {"本": (shown, BOOK), "表": (go, list(table())), "重": (go, [p for i in (1, 2) for p in layered(i, 160)]), "穴": (go, HOLE), "直": (go, MEND), "断": (go, [(s_, w_, "断ってもよい") for s_, w_ in KEEP])}
+    what = sys.argv[1:] or ["本", "表", "重", "消", "直", "断"]; bad = 0
+    jobs = {"本": (shown, BOOK), "表": (go, list(table())), "重": (go, [p for i in (1, 2) for p in layered(i, 160)]), "消": (go, GONE), "直": (go, MEND), "断": (go, [(s_, w_, "断ってもよい") for s_, w_ in KEEP])}
     with mp.Pool(min(3, os.cpu_count() or 1), maxtasksperchild=60) as pool:
         for k in what:
-            fn, src = jobs[k]; res = pool.map(fn, src, chunksize=4) + (pool.map(shown, SHOW) if k == "穴" else []); ng = [r for r in res if not r[4]]; bad += len(ng); no = sum(r[5] for r in res)
+            fn, src = jobs[k]; res = pool.map(fn, src, chunksize=4) + (pool.map(shown, SHOW) if k == "消" else []); ng = [r for r in res if not r[4]]; bad += len(ng); no = sum(r[5] for r in res)
             for s, want, w, c, _, _ in ng: print("NG  インタープリタ %r / 機械語 %r%s\n    %s" % (w, c[:200], "" if want is None else " / はず %r" % want, s.replace("\n", "\n    ")))
-            if k in ("表", "重") and no > .3 * len(res): bad += 1; print("NG  断る形・止まる形が多すぎます: %d / %d" % (no, len(res)))
-            print("%s: %d 件、違い %d、出せない・止まる %d" % (k, len(res), len(ng), no))
+            if k in ("表", "重") and no > .3 * len(res): bad += 1; print("NG  断る形が多すぎます: %d / %d" % (no, len(res)))
+            print("%s: %d 件、違い %d、出せない %d" % (k, len(res), len(ng), no))
     print("全部 ok" if not bad else "NG(%d)" % bad); sys.exit(bad > 0)

@@ -29,7 +29,7 @@ check("xs : 1 2 3\n" + L("[sq,] xs~") + L("[sq,] xs"), "[1 4 9]\n[1 4 9]\n")
 check("xs : [sq,] [1 2 3]~\nprintln_int (xs ' 1)\n", "4\n"); check("println_int ||([sq,] [1 2 3]~)||\n", "3\n"); check("println_int ([+] ([sq,] 1 2 3)~)\n", "14\n"); check("println_int ([sq,] 4)\n", "16\n")
 check("0x20000 # 7\nxs : 1 (@0x20000) 2\n" + L("[sq,] xs~"), "[1 49 4]\n"); check("0x20000 # 2\n" + L("[sq,] 1 (3 < (@0x20000)) 3"), "[1 9]\n")
 check("fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n\n" + L("[fib,] [1 ~ 10]~"), "[1 1 2 3 5 8 13 21 34 55]\n")
-check("println_int ([+] ([pos,] 1 2 3 4)~)\nprintln_int ||([pos,] 1 2 3 4)||\n", "7\n4\n")                       # 写した答えの `!_` は器に残り、畳みでは単位
+check("println_int ([+] ([pos,] 1 2 3 4)~)\nprintln_int ||([pos,] 1 2 3 4)||\n", "7\n2\n")                       # 答えが `!_` の要素は消える(R50 の `F a , F b` と V4)
 check("big : x ? x * 9223372036854775807\nprintln_int ((([big,] 1 2) ' 0) = 9223372036854775807 & 1)\n", "1\n", None)
 check("tw : x ? x x\n" + L("[tw,] 1 2"), "", False); check("f : [~l] ? [sq,] l~\n" + L("f 1 2 3"), "[1 4 9]\n", None)
 # 範囲に関数の番地を並べた繰り返し `[a ~ b] $f`(stack_abi.md §3.1)。答えの `!_` は並びから消える

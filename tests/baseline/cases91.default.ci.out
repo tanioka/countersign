@@ -17,25 +17,25 @@ s83a18: strict=[4]          default=[4]          sasm=[4]
 s83a19: strict=!_           default=!_           sasm=!_            
 s83a20: strict=[5]          default=[5]          sasm=[5]           
 s83a21: strict=[4]          default=[4]          sasm=[4]           
-s83a22: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+s83a22: strict=[5]          default=[5]          sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 s83a23: strict=!_           default=!_           sasm=!_            
 s83a24: strict=!_           default=!_           sasm=!_            
 s83a25: strict=!_           default=!_           sasm=!_            
 s83a26: strict=!_           default=!_           sasm=!_            
-s83a28: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた sasm=!_              <<<
+s83a28: strict=!_           default=!_           sasm=!_            
 s83a29: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=1             
 s83a30: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=4            sasm=4             
-s83p1: strict=[4611686018427387904, 2] default=[4611686018427387904, 2] sasm=[4611686018427387904, 2]
+s83p1: strict=[4611686018427387904, 1] default=[4611686018427387904, 1] sasm=[4611686018427387904, 1]
 s83p2: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p3: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p4: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
-s83p5: strict=!_           default=!_           sasm=!_            
-s83p6: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた sasm=!_              <<<
-s83p7: strict=[3, 4611686018427387904] default=[3, 4611686018427387904] sasm=[3, 4611686018427387904]
+s83p5: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
+s83p6: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた sasm=4611686018427387904  <<<
+s83p7: strict=[4611686018427387904] default=[4611686018427387904] sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 s83p8: strict=[4611686018427387907] default=[4611686018427387907] sasm=[4611686018427387907]
 s83p9: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p10: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
-s83p11: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
+s83p11: strict=!_           default=!_           sasm=!_            
 s83p12: strict=3            default=3            sasm=3             
 s83r1: strict=!_           default=!_           sasm=!_            
 s83r2: strict=3            default=3            sasm=3             
@@ -49,22 +49,22 @@ s83r6: strict=5            default=5            sasm=5
 s83r7: strict=5            default=5            sasm=5             
 s83u1: strict=[4]          default=[4]          sasm=[4]           
 s83u2: strict=!_           default=!_           sasm=!_            
-s83u3: strict=[!_]         default=[!_]         sasm=[!_]          
+s83u3: strict=!_           default=!_           sasm=!_            
 s83u4: strict=[12, 18]     default=[12, 18]     sasm=[12, 18]      
 s83u5: strict=[-9223372036854775808] default=[-9223372036854775808] sasm=[-9223372036854775808]
 s83e1: strict=0            default=0            sasm=0             
-s83e2: strict=2            default=2            sasm=2             
-s83e3: strict=3            default=3            sasm=3             
+s83e2: strict=0            default=0            sasm=0             
+s83e3: strict=0            default=0            sasm=0             
 s83e4: strict=2            default=2            sasm=2             
-s83e5: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
+s83e5: strict=!_           default=!_           sasm=!_            
 s83e6: strict=!_           default=!_           sasm=!_            
 s83e7: strict=[-9223372036854775808, 4, 3] default=[-9223372036854775808, 4, 3] sasm=ASMERR t.sn: 出せません: Int の最小値 -9223372036854775808 は、まだ出せません(alpha1   (最小値の字面: 出す側はまだ断る)
-s83c1: strict=2            default=2            sasm=2             
+s83c1: strict=0            default=0            sasm=0             
 s83c2: strict=7            default=7            sasm=7             
 s83c3: strict=!_           default=!_           sasm=!_            
-s83c5: strict=7            default=7            sasm=7             
-s83c6: strict=1            default=1            sasm=1             
-s83d1: strict=2            default=2            sasm=2             
-s83d2: strict=7            default=7            sasm=7             
+s83c5: strict=!_           default=!_           sasm=!_            
+s83c6: strict=!_           default=!_           sasm=!_            
+s83d1: strict=0            default=0            sasm=0             
+s83d2: strict=!_           default=!_           sasm=!_            
 s83d3: strict=7            default=7            sasm=7             
 s83d4: strict=!_           default=!_           sasm=!_            

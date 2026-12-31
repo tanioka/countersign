@@ -1882,8 +1882,8 @@ ac17: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=[0, 99, 1, 2, 3]
 ac18: strict=!_           default=!_           sasm=!_            
 ac19: strict=[1, 7, 7]    default=[1, 7, 7]    sasm=[1, 7, 7]     
 ac20: strict=[1, 2, 2, 2] default=[1, 2, 2, 2] sasm=[1, 2, 2, 2]  
-mq01: strict=[[!_], [!_]] default=[[!_], [!_]] sasm=[[!_], [!_]]  
-mq02: strict=[[!_]]       default=[[!_]]       sasm=[[!_]]        
+mq01: strict=2            default=2            sasm=END trap        <<<
+mq02: strict=1            default=1            sasm=END trap        <<<
 mq03: strict=!_           default=!_           sasm=!_            
 mq04: strict=[[4], [4], [4]] default=[[4], [4], [4]] sasm=[[4], [4], [4]]
 mq05: strict=[4]          default=[4]          sasm=[4]           
