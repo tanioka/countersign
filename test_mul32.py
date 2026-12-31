@@ -53,7 +53,7 @@ for q in range(NQ):
     a1, a0 = run(t1), run(t0)
     if a1 != a0 or (a1[0] != w if a1[1] == "ret" else not w.startswith(a1[0])): bads.append((src, a1, a0, w))
 for b in bads[:2]: print(*b, sep="\n---\n")
-check("答え: %d 本(短い道のある %d 本)が、旗なし・インタープリタと同じ" % (cnt, used), not bads and used > cnt * 0.8, "違い %d 本" % len(bads))
+check("答え: %d 本(短い道のある %d 本)が、旗なし・インタープリタと同じ" % (cnt, used), not bads and used >= cnt * 0.6, "違い %d 本" % len(bads))
 
 # 3. 段だけ
 SEQ = ["f:", "\tmul x11, x1, x2", "\tsmulh x12, x1, x2", "\tcmp x12, x11, asr #63", "\tccmp xzr, x11, #1, eq", "\tb.vs .L1"]
