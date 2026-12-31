@@ -9,7 +9,7 @@
   4. ループ不変式の移動 戻り辺をもつループで、毎回同じ値を作る副作用の無い命令を、ループの前へ出す。
   5. レジスタ割り付け   フレームのスロット(x29 相対)のうち、番地を取られないものを、生きている区間の干渉グラフで色分けして、
                       呼び出し先が保存する x19〜x28 に置く(ループの中で使われるほど優先)。入口で保存し、出口で戻す。
-  そのあと sign_peep(窓の置き換え)にかける。
+  そのあと sign_peep(窓の置き換え)と、その「定義の付け替え」を x19〜x28 へ広げた sign_peep.seat にかける。
 判らないものは何もしない(制御が読めない関数・x29 の番地を取る関数・知らない命令など)。
   - `bl` は x0〜x18・x30・フラグを壊し、x0〜x7・x8・x15・x17 を読む。Sign の関数は x19〜x28 を保つが、`_sign_*` の補助・`blr` は x19〜x25 も壊す
     (手書きの補助が使うため)ので、補助の呼びをまたいで生きる値は x26〜x28 にしか置かない。
@@ -910,6 +910,8 @@ def optimize(lines):
     out = [(it.raw if it.raw is not None else it.ins.text()) for it in fn.items if not it.dead]
     out = sign_peep.optimize(out)
     if tr is not None: tr.append(("peep2", list(out)))
+    out = sign_peep.seat(out)
+    if tr is not None: tr.append(("seat", list(out)))
     if os.environ.get("SIGN_SCHED", "1") != "0":
         try: out = schedule(out)
         except Bail: pass

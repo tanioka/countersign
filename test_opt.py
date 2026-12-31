@@ -146,6 +146,14 @@ src = ["sum:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tstr x0, [x29, 
 o = strip(sign_opt.optimize(src))
 check("割り付け: ループの中のスロットが x19〜 に載り、枠が広がる", (any(re.search(r"x19", l) for l in o), "stp x29, x30, [sp, #-80]!" in o or any("#-80]!" in l or "#-64]!" in l for l in o)), (True, True))
 
+# x19〜 に載せた物へ、写さずにじかに作る(sign_peep.seat)
+seat = lambda *b: mid(sign_peep.seat(body("\tmov x19, x0", *b, "\tmov x0, x19")))[1:-1]
+check("載せる: 足した値を写さずに作る(間に関わりの無い保存があってもよい)", seat("\tadd x9, x19, #8", "\tstr x1, [x2]", "\tmov x19, x9"), ["add x19, x19, #8", "str x1, [x2]"])
+check("載せる: 輪の頭へ戻っても、後で読まれなければ替える", seat(".Lh:", "\tadd x9, x19, #8", "\tmov x19, x9", "\tcbnz x1, .Lh"), [".Lh:", "add x19, x19, #8", "cbnz x1, .Lh"])
+for why, b in (("間で前の値を読む", ("\tadd x9, x19, #8", "\tstr x1, [x19]", "\tmov x19, x9")), ("作った値を後でも読む", ("\tadd x9, x19, #8", "\tmov x19, x9", "\tmov x1, x9")), ("間に分岐がある", ("\tadd x9, x19, #8", "\tcbz x1, .Lx", "\tmov x19, x9", ".Lx:")),
+               ("間に呼びがある", ("\tadd x9, x19, #8", "\tbl g", "\tmov x19, x9")), ("輪の頭で読まれる", (".Lh:", "\tadd x1, x1, x9", "\tadd x9, x19, #8", "\tmov x19, x9", "\tcbnz x1, .Lh"))):
+    check("載せる: %sなら替えない" % why, seat(*b), [l.strip() for l in b])
+
 two = ["fn:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", "\tmov x9, #5", "\tb .L1", "fn.rec:", "\tstp x29, x30, [sp, #-48]!", "\tmov x29, sp", ".L1:", "\tadd x0, x0, x9", "\tldp x29, x30, [sp], #48", "\tret"]
 check("入口が 2 つ(`.rec`)の関数: 片方の入口の値を、もう片方に持ち込まない", any(re.fullmatch(r"add x0, x0, x9", l) for l in strip(sign_opt.optimize(two))), True)
 
@@ -164,10 +172,10 @@ check("並べ替え: 読みと使いの間に独立な命令が入る", osd.inde
 
 # ---- 2. 乱数 ----
 rng = random.Random(108)
-bad = 0; total = 0; shrunk = 0; promoted = 0; ncalls = 0
+bad = 0; total = 0; shrunk = 0; promoted = 0; ncalls = 0; seated = 0
 for t in range(1500):
-    code = gen_fn(rng)
-    new = sign_opt.optimize(code)
+    code = gen_fn(rng); sign_opt.STAGE[0] = []
+    new = sign_opt.optimize(code); st_ = dict(sign_opt.STAGE[0][-1]) if sign_opt.STAGE[0] else {}; sign_opt.STAGE[0] = None; seated += st_.get("peep2") != st_.get("seat")
     total += len(code); shrunk += len(code) - len(new)
     if any(re.search(r"x19", l) for l in new): promoted += 1
     for trial in range(3):
@@ -184,7 +192,7 @@ for t in range(1500):
             if bad <= 2: print("差:", "\n".join(code), "\n---\n", "\n".join(new), "\n", a, "\n", b)
             break
 check("乱数 1500 本: 最適化の前後で x0〜x8・x19〜x28・sp・罠が一致", bad, 0)
-check("乱数: 命令は減っている(%d → %d 行)・x19〜に載せた関数 %d 本" % (total, total - shrunk, promoted), shrunk > 0 and promoted > 0, True)
+check("乱数: 命令は減っている(%d → %d 行)・x19〜に載せた関数 %d 本・じかに作るように直した関数 %d 本" % (total, total - shrunk, promoted, seated), shrunk > 0 and promoted > 0 and seated > 50, True)
 
 # ---- 2b. A53 向けの並べ替えの変種(既定の A53 向け): 同じ乱数で、前後の答えが一致する ----
 import os
