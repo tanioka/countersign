@@ -6866,6 +6866,58 @@ def old_name(s):
         s = re.sub(r"_ch\d+", lambda m: "条件で選ぶ形" if m[0] in CUT_FROM else m[0], s)
     return s
 
+IMPORT_MEMO = {}                                         # 1 回の出力(いちばん外の main)の間の、取り込むファイルを読んだ木の覚え(read_import)
+class _Ear:
+    """書かれたかを覚えるだけの、stdout・stderr の代わり"""
+    def __init__(self, to): self.to = to; self.heard = False
+    def write(self, s): self.heard = True; return self.to.write(s)
+    def __getattr__(self, k): return getattr(self.to, k)
+def _twin(a, b):
+    """写し b が、元の木 a と、型も値も(付いている印も)同じか"""
+    if type(a) is not type(b) or getattr(a, "__dict__", None) != getattr(b, "__dict__", None): return False
+    if isinstance(a, (tuple, list)): return len(a) == len(b) and all(map(_twin, a, b))
+    if isinstance(a, dict): return len(a) == len(b) and all(map(_twin, a.keys(), b.keys())) and all(map(_twin, a.values(), b.values()))
+    return a is b or isinstance(a, (str, bytes, int, float)) and repr(a) == repr(b) or isinstance(a, (set, frozenset)) and a == b
+def read_import(full, shown):
+    """取り込むファイル full を読んだ木と、その中で定義の無い名前。
+    1 回の出力の間に同じファイルを何度も開く(欄の名前・重なる名前・撒いた定義を見る 3 回が、出し直しのたび。断る源では数十回)ので、読むのは 1 度だけにして、木の写しを返す。
+    写しは毎回新しい木: 後の段は木を書き換え、節の id で表を引くので、同じ物は渡せない。中身か、読み方の旗(sign_interp.read_state)が違えば読み直す。
+    読んだ時に知らせが出たか、位置のほかの表が変わったファイルと、写しが元と同じにならない木は、覚えずに毎回読む"""
+    import pickle, sign_interp as S, sys
+    text = open(full, encoding="utf-8").read(); st = S.IMPORT_STACK
+    state = S.read_state(); key = (full, shown, text, tuple(st[:1] + st[-1:]), tuple(sorted(FIELD_MAP[0].items())), state)
+    memo = IMPORT_MEMO.get(key)
+    if memo:
+        S.note_source(text); sub, undef, at, places = pickle.loads(memo)
+        for n, p in zip(at, places): S.POS[id(n)] = p
+        S.POS_KEEP.extend(at)
+        return sub, undef
+    ears = sys.stdout, sys.stderr = _Ear(sys.stdout), _Ear(sys.stderr)
+    try:
+        S.BLANK_CUR[0] = full
+        try: sub = flat_parens(S.vec_nodes(S.parse_source(text)))
+        finally: S.BLANK_CUR[0] = None
+        if FIELD_MAP[0]: sub = rename_names(sub)
+        if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % shown)
+        st.append(full)                                      # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
+        try: undef = S.undefined_names(sub)                  # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
+        finally: st.pop()
+    finally: sys.stdout, sys.stderr = (e.to for e in ears)
+    if memo is None:
+        IMPORT_MEMO[key] = b""                               # 覚えられない木は、次も試さない
+        if not any(e.heard for e in ears) and S.read_state() == state:
+            at, done = [], set()
+            def seek(x):
+                if id(x) in done: return
+                done.add(id(x))
+                if id(x) in S.POS: at.append(x)
+                for y in x.values() if isinstance(x, dict) else x:
+                    if isinstance(y, (tuple, list, dict)): seek(y)
+            seek(sub); whole = (sub, undef, at, [S.POS[id(n)] for n in at])
+            try: b_ = pickle.dumps(whole, pickle.HIGHEST_PROTOCOL); IMPORT_MEMO[key] = b_ if _twin(whole, pickle.loads(b_)) else b""
+            except (pickle.PicklingError, TypeError, AttributeError): pass
+    return sub, undef
+
 def expand_imports(nodes, seen=None, stack=(), _nested=False, again=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
@@ -6889,14 +6941,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False, again=False):
         seen.add(full)
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
-            sign_interp.BLANK_CUR[0] = full
-            try: sub = flat_parens(sign_interp.vec_nodes(sign_interp.parse_source(open(full, encoding="utf-8").read())))
-            finally: sign_interp.BLANK_CUR[0] = None
-            if FIELD_MAP[0]: sub = rename_names(sub)
-            if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
-            sign_interp.IMPORT_STACK.append(full)                                # 取り込んだ先で定義の無い名前は、そこで `!_`(R21)。取り込む側に同じ名前の定義があっても、そちらを見ない
-            try: undef_ = sign_interp.undefined_names(sub)                       # 開く前に見る(開いた後は、2 回目の取り込みの定義が省かれている)
-            finally: sign_interp.IMPORT_STACK.pop()
+            sub, undef_ = read_import(full, p[1])
             sub = d1_first(d1_imports(sub, full), p[1], True)                      # V9: 取り込むファイルも、上の行から順に走る
             sub = undef_to_unit(sub, undef_)
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
@@ -25112,7 +25157,7 @@ def main(argv):
     try:
         if MIX_OUT[0] is not None: return main_(argv)
         import sign_rows
-        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False
+        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear()
         try: return main_(argv)
         finally: MIX_OUT[0] = None
     finally: sign_interp.VEC_SHAPE[0] = shape_
