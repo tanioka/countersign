@@ -41,7 +41,10 @@ for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2
 for src in ["||[[1 2] [3 4]]||\n", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0\n", "xs : 1 2\nys : 3 4\nm : [xs ys]\n\n||m||\nm ' 1\n", "xs : 1 2\n\n[xs xs]\n"]:
     n_ = S.parse_source(src)
     check("書き直すと None のはず(行の器): " + src.strip().replace("\n", " ⏎ "), V.sensitive(n_) is not None and V.sensitive(V.lower(n_)) is None, str(V.sensitive(V.lower(n_))))
-for src, key in [("f : a ? [a a]\n\nf [1 2]\n", "E"), ("m : [[1 2] [3 4]]\n\nm [5 6]\n", "A"), ("[[1 2] 3]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), ("f : [x ~xs] ? x\n\nf 1 2\n", "D"), ("f : a ? a a\n\nf [1 2]\n", "E"),
+for src in ["len : [x ~xs] ?\n\txs ' 0 : 1 + (len xs)\n\t1\n\nlen 1 2 3\n", "sum : [x ~xs] ?\n\txs ' 0 : x + (sum xs)\n\tx\n\nys : 1 2 3 4\nsum ys\n", "f : [x ~xs] ? x + (xs ' 0)\n\nf 5\n"]:
+    check("None のはず(残り): " + src.strip().replace("\n", " ⏎ "), V.sensitive(V.lower(S.parse_source(src))) is None, str(V.sensitive(V.lower(S.parse_source(src)))))
+for src, key in [("f : [x ~xs] ? xs & 1 | 2\n\nf 5\n", "D"), ("f : [x ~xs] ?\n\txs : 1\n\t2\n\nf 5\n", "D"), ("f : [x ~xs] ? xs 9\n\nf 5\n", "D"), ("f : [x ~xs] ? ||xs||\n\nf 5\n", "F"),
+                 ("f : a ? [a a]\n\nf [1 2]\n", "E"), ("m : [[1 2] [3 4]]\n\nm [5 6]\n", "A"), ("[[1 2] 3]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), ("f : a ? a a\n\nf [1 2]\n", "E"),
                  ("||u||\n", "F"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "E"), ("`ab` , `cd`\n", "積")]:
     r = V.sensitive(S.parse_source(src))
     check("理由を答えるはず(%s): %s" % (key, src.strip().replace("\n", " ⏎ ")), r is not None and (key in r), str(r))
@@ -79,6 +82,10 @@ def prog():
             nm = "v%d" % i; lines.append("%s : %s" % (nm, expr(names, fns))); names.append(nm)
         elif R.random() < 0.3:
             nm = "f%d" % i; lines.append("%s : [~r] ? %s\n" % (nm, expr(names + ["r"], fns))); fns.append((nm, R.choice([1, 1, 2, 3])))
+        elif R.random() < 0.4:
+            nm = "f%d" % i; fns.append((nm, R.choice([1, 1, 2, 3])))
+            if R.random() < 0.5: lines.append("%s : [h ~t] ? %s\n" % (nm, expr(names + ["h", "t"], fns)))
+            else: lines.append("%s : [h ~t] ?\n\tt ' 0 : %s\n\t%s\n" % (nm, R.choice(["h + (%s t)" % nm, "1 + (%s t)" % nm, "(%s t) h" % nm, expr(names + ["h", "t"], fns)]), R.choice(["h", "1", "0"])))
         else:
             nm = "f%d" % i; ar = R.randint(1, 2); ps = ["a", "b"][:ar]
             lines.append("%s : %s ? %s\n" % (nm, " ".join(ps), expr(names + ps, fns + [(nm, ar)] if R.random() < 0.1 else fns))); fns.append((nm, ar))

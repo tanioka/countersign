@@ -8,6 +8,20 @@ _ARITH, _FAST = S.arith, S.FAST[0]
 def needs_utf32(src):                                          # ASCII でない文字(日本語など)を使う源は --charset=utf32 を付けて走らせる(仕様: 既定の ascii では U+0080 以上はコンパイルエラー。option_ms_schema.md §4.2)
     return any(ord(c) > 127 for c in src)
 LISTV2 = os.environ.get("DT_LIST_V2") == "1"            # インタープリタとコンパイラの両方を --list-v2 で走らせる(リスト操作チートシートの読み)
+def wl(ls, fmt):
+    """最後の行の答えを調べ直す式を足したプログラム。fmt の `{}` が最後の行の答え。普通は `(行)` と括る。
+    --list-v2 では括りの中の並びが要素の席になり、行と意味が変わるので、名前 1 つ・括り 1 つの行はそのまま、ほかは名前に入れてから引く"""
+    last = ls[-1]
+    if not LISTV2: return '\n'.join(ls[:-1] + [fmt.replace('{}', '(%s)' % last)])
+    t = last.strip()
+    if re.fullmatch(r"[A-Za-z_]\w*", t): return '\n'.join(ls[:-1] + [fmt.replace('{}', '(%s)' % t)])
+    if t[:1] in "[(" and t[-1:] in "])":
+        d = 0; whole = True
+        for i, ch in enumerate(t):
+            d += ch in "[("; d -= ch in "])"
+            if d == 0 and i < len(t) - 1: whole = False; break
+        if whole and "`" not in t: return '\n'.join(ls[:-1] + [fmt.replace('{}', t)])
+    return '\n'.join(ls[:-1] + ['dt_last__ : ' + last, fmt.replace('{}', 'dt_last__')])
 def interp(src, strict):
     S.LIST_V2[0] = LISTV2
     S.CHARSET[0] = "utf32" if needs_utf32(src) else "ascii"; S.CHARSET_CLI[0] = S.CHARSET[0]
@@ -146,7 +160,7 @@ def main_():                                                  # CLI と同じ大
                     and len(W0[(src, strict)]) == len(vals) and all((w_ & M_) == (v & M_) for w_, v in zip(W0[(src, strict)], vals)): return iv      # UInt の要素(2^63 以上)は語のビット列で比べる
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
-                s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
+                s2 = wl(ls, "{} ' %d" % k) + '\n'
                 a = asm(s2, strict); want = ("!_" if vals[k] is None else str(vals[k])) if k < len(vals) else "!_"
                 if k < len(vals) and vals[k] == 'F' and a.isdigit() and int(a) > 0: continue
                 if a != want: return "LIST[%d]=%s want %s" % (k, a, want)
@@ -161,7 +175,7 @@ def main_():                                                  # CLI と同じ大
             if '\\' in body: return None
             if '`' in body: return None                      # 1 文字ずつの読み直しは、綴りの中の ` を区切りと取り違えるのでしない(答えのバイトで比べた物だけ)      # 答えの番地の x1 バイトが文字列そのもの(出す側の文字列はバイトの並び)
             for k in range(len(body)):
-                s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
+                s2 = wl(ls, "{} ' %d" % k) + '\n'
                 a = asm(s2, strict)
                 if a != str(ord(body[k])): return "STR[%d]=%s want %d" % (k, a, ord(body[k]))
             return iv
@@ -172,8 +186,8 @@ def main_():                                                  # CLI と同じ大
             出す側が 0 でない数なら、空の器(要素が全部消えた器。x0 は置き場の番地)かを `(行) ' 0` が `!_` で `||(行)||` が 0 かで見る(Int なら長さは絶対値)"""
             if iv != "!_" or not sa.lstrip("-").isdigit(): return False
             ls = src.rstrip('\n').split('\n')
-            if asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) != "!_": return False
-            return sa == "0" or asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "0"
+            if asm(wl(ls, "{} ' 0") + '\n', strict) != "!_": return False
+            return sa == "0" or asm(wl(ls, "||{}||") + '\n', strict) == "0"
         def flist1ok(src, iv, sa, strict):
             """答えが要素 1 個の Float のリスト(`[1.5]`): dt は根の種類 G の長さ 1 を括らずに表示するので、括って同じなら同じ答え"""
             return TK.get((src, strict)) == "G" and iv == "[%s]" % sa
@@ -181,7 +195,7 @@ def main_():                                                  # CLI と同じ大
             """答えが Int で、出す側が器(長さ 1 になりうる器の番地。根の印字では旗 x2 で Int として出す): `||(行)||` が 1 で `(行) ' 0` が同じ数なら同じ答え(R24 の [x] ≅ x)"""
             if not iv.lstrip("-").isdigit() or not sa.lstrip("-").isdigit() or iv == sa: return False
             ls = src.rstrip('\n').split('\n')
-            return asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "1" and asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == iv
+            return asm(wl(ls, "||{}||") + '\n', strict) == "1" and asm(wl(ls, "{} ' 0") + '\n', strict) == iv
         def addrok(iv, sa): return iv.startswith("0x") and sa.lstrip("-").isdigit() and int(iv, 16) == int(sa)
         def parse_show(t):
             """インタープリタの表示(`[x: 3, y: [a: 7]]`・`[[1, 2], 3]`・数・`!_`)を読む。読めなければ None"""
@@ -237,7 +251,7 @@ def main_():                                                  # CLI と同じ大
                 if n_[0] > 40: return False
                 if isinstance(v, tuple) and v[:1] == ('s',):           # 文字列の葉: 1 文字ずつ比べる(strchk)
                     n_[0] += 1
-                    s1 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
+                    s1 = wl(ls, "{}" + path) + '\n'
                     a1_ = asm(s1, strict)                       # 答えのバイト(S0)を先に読む
                     if a1_.startswith("ASMERR"): return ok_(a1_, v[1])
                     r1_ = strchk(s1, v[1], strict)
@@ -245,20 +259,20 @@ def main_():                                                  # CLI と同じ大
                     return ok_(r1_, v[1])
                 if isinstance(v, tuple) and v[:1] == ('c',):             # 文字の葉: 出す側は文字コード
                     n_[0] += 1
-                    return ok_(asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict), str(ord(v[1])))
+                    return ok_(asm(wl(ls, "{}" + path) + '\n', strict), str(ord(v[1])))
                 if isinstance(v, int) or v == ('u',) or (isinstance(v, tuple) and v[:1] == ('f',)):
                     n_[0] += 1
                     want = "!_" if v == ('u',) else (v[1] if isinstance(v, tuple) else str(v))      # Float の葉は処理系の綴りのまま比べる
-                    return ok_(asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict), want)
+                    return ok_(asm(wl(ls, "{}" + path) + '\n', strict), want)
                 if isinstance(v, dict): return all(walk(x, path + " ' " + k) for k, x in v.items())
                 if path and isinstance(v, list) and len(v) > 8 and all(type(x) is int for x in v):      # 長い Int の行は、行を丸ごと引いて刷った綴りで比べる(葉ごとに引くと 40 を超える)
                     n_[0] += 1
-                    s3 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
+                    s3 = wl(ls, "{}" + path) + '\n'
                     asm(s3, strict)
                     return TK.get((s3, strict)) == "L" and W0.get((s3, strict)) == list(v)
                 if not all(walk(x, path + " ' %d" % k) for k, x in enumerate(v)): return False
                 n_[0] += 1
-                s2 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path + " ' %d" % len(v))]) + '\n'
+                s2 = wl(ls, "{}" + path + " ' %d" % len(v)) + '\n'
                 a2 = asm(s2, strict)
                 return a2 == "!_" or ok_(a2, "!_") or unitok(s2, "!_", a2, strict)          # 範囲の外の器の要素は、出す側では長さ 0 の器(器の `!_`)
             r_ = walk(v, "")
