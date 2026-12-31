@@ -1411,12 +1411,19 @@ class FnGen:
             return True
         if n[0] == "cmp":
             if len(n[2]) == 1 and n[2][0] in ("=", "!=") and any(self.prog.kind(o_, self.kinds) in WIDE for o_ in n[1]): return False      # 器の `=`・`!=` は中身を見ず `!_`(gen_cmp)
+            if len(n[2]) == 1 and any(self.prog.kind(o_, self.kinds) in ("C", "S") for o_ in n[1]): return False      # 数と文字の比べ(gen_cmp)
             self.gen_fcmp(n, None); return True
         return False
 
     def gen_fcmp(self, n, false_label):
         """Float の比べ(項の片方が Float)。false_label があれば外れでそこへ飛ぶ。無ければ値: 成り立てば左の値(Float に揃えた値)、外れは `!_`"""
         ops_, os_ = n[2], n[1]
+        b_ = self.bind_operands(os_, [self.prog.kind(o_, self.kinds) for o_ in os_])
+        if b_ is not None:                                     # 比べは両側を読む(V7)
+            self.gen_fcmp(("cmp", b_[0], ops_) + tuple(n[3:]), false_label)
+            for nm in b_[1]: del self.slot[nm]; del self.kinds[nm]
+            for _ in range(b_[2]): self.free()
+            return
         if len(ops_) == 2 and len(os_) == 3 and (set(ops_) <= {"<", "<="} or set(ops_) <= {">", ">="}):
             # 向きの揃った 3 項の範囲 `a < b <= c`(処理系の比べの連鎖で通すのはこの形だけ): 両方成り立てば真ん中の値(その種類のまま: `0.5 < 1 <= 2.5` は 1)、外れは `!_`
             km_ = self.prog.kind(os_[1], self.kinds)
@@ -2410,8 +2417,10 @@ class FnGen:
         if op == "|":
             if ls[0] == "bin" and ls[1] == "&" and self.prog.kind(ls[2], self.kinds) == "I" and self.prog.kind(ls[3], self.kinds) == "I" and not self.mu(ls[3]):
                 nxt = self.prog.label()                 # `(c & v) | r`: v は __ にならないので、c が成り立てば v が答え(末尾)、外れれば r
-                cf_ = self.ureq(ls[2]) or (INTMIN[0] and self.ireq(ls[2])); self.gen(ls[2])
-                if self.mu(ls[2]):
+                chl_ = self.char_unit(ls[2])
+                if chl_: self.gen_cond(ls[2], nxt)
+                else: cf_ = self.ureq(ls[2]) or (INTMIN[0] and self.ireq(ls[2])); self.gen(ls[2])
+                if not chl_ and self.mu(ls[2]):
                     if cf_:
                         go_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % go_)
                         self.emit("cbz x17, %s" % nxt, "条件が __(印 0)なら次の枝へ"); self.lines.append("%s:" % go_)
@@ -2430,6 +2439,13 @@ class FnGen:
             if lq: self.emit("cbnz x17, %s" % done, "印 1 なら niche のビット列も値(左が答え)")
             q_ = rq_(r); self.gen(r, True)
             if aw: self.fset_from(r, q_)
+            self.lines.append("%s:" % done); return
+        if self.char_unit(l) and self.prog.kind(r, self.kinds) in ("I", "D"):      # 文字が左: `!_` は 0(gen_bin と同じ)
+            no = self.prog.label(); self.gen_cond(l, no)
+            q_ = rq_(r); self.gen(r, True)
+            if aw: self.fset_from(r, q_)
+            self.emit("b %s" % done); self.lines.append("%s:" % no); self.niche(); self.emit("mov x0, x13", "左が `!_` なら `!_`")
+            if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done); return
         lf = self.ureq(l) or (INTMIN[0] and self.ireq(l)); self.gen(l)      # `&`。--intmin: 左(条件)の最小値は値(`!_` でない)
         if self.mu(l):
@@ -2682,6 +2698,17 @@ class FnGen:
             self.emit("b %s" % done); self.lines.append("%s:" % go)
             if self.prog.kind(r, self.kinds) == "C": self.gen_char_value(r)
             else: self.gen(r)
+            self.lines.append("%s:" % done); return
+        if op == "&" and self.char_unit(l) and self.prog.kind(r, self.kinds) in ("I", "D"):
+            # 文字(文字の比べの答えも)が左の `c & v`: 文字の `!_` は 0 で、数の印のビット列ではないので、条件として見る。右も文字の形は gen_char_value が出す
+            no, done, aw = self.prog.label(), self.prog.label(), self.faware()
+            self.gen_cond(l, no)
+            rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
+            if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()
+            elif aw: self.fset_from(r, rq)
+            self.emit("b %s" % done); self.lines.append("%s:" % no)
+            self.niche(); self.emit("mov x0, x13", "左が `!_` なら `!_`")
+            if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done); return
         if op == "&":                                   # 左が `__` なら `__`、そうでなければ右
             aw = self.faware()
@@ -6527,7 +6554,10 @@ class FnGen:
                 else: self.gen(o_)
             if false_label is not None: self.emit("b %s" % false_label, "外れ(`!_`)"); return
             self.niche(); self.emit("mov x0, x13"); return
-        if FLOAT_ON[0] and any(self.prog.kind(o_, self.kinds) in ("D", "Q") for o_ in operands): return self.gen_fcmp(c, false_label)
+        if FLOAT_ON[0] and any(self.prog.kind(o_, self.kinds) in ("D", "Q") for o_ in operands):
+            ks_ = [self.prog.kind(o_, self.kinds) for o_ in operands]
+            if not (len(ops) == 1 and any(k_ in ("C", "S") for k_ in ks_)):      # Float と文字・文字列は、数と文字の比べ(下。種類が違うので外れ)
+                return self.gen_fcmp(c, false_label)
         for o in ops:
             if o not in self.CC:
                 raise AsmError("比較 `%s` はまだ出せません(< <= > >= = != == !== だけ)" % o)
@@ -6601,6 +6631,8 @@ class FnGen:
             self.lines.append("%s:" % dn_); return
         if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
             return self.gen_strcmp(operands, ops[0], kinds, false_label)
+        if false_label is None and ops[0] in ("!=", "!==") and kinds == ["S", "C"]:
+            raise AsmError("文字列と文字の `%s` を値として使う形はまだ出せません(成り立つ時の答えが、左の文字列そのものになります)。枝の条件にするか、`(s %s c) & 値` と書いてください" % (ops[0], ops[0]))
         if false_label is None and len(ops) == 1 and "S" in kinds and "C" in kinds and all(k in ("S", "C") for k in kinds):
             # 文字と文字列の比べの値(文字は1文字の文字列として比べる)。成り立てば左の値の文字(長さ1の文字列 ≅ 文字)、外れれば `!_`(文字の 0)
             no_, dn_ = self.prog.label(), self.prog.label()
@@ -6609,30 +6641,43 @@ class FnGen:
             self.emit("ldr w0, [x9]" if CW == 4 or c_[2] else "ldrb w0, [x9]", "左の文字"); self.emit("b %s" % dn_)
             self.lines.append("%s:" % no_); self.emit("mov x0, #0", "文字の `!_` は 0")
             self.lines.append("%s:" % dn_); return
-        if len(ops) == 1 and "I" in kinds and any(k in ("C", "S") for k in kinds) and all(k in ("I", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "C")):
+        if len(ops) == 1 and any(k in ("I", "D", "Q") for k in kinds) and any(k in ("C", "S") for k in kinds) and all(k in ("I", "D", "Q", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "D", "C")):
+            num_ = lambda o_, k_: self.gen_q(o_, False) if k_ == "Q" else self.gen(o_)
             # 数と文字・文字列の比べ(type_system: 種類の違う物の比べ): `=`・`<` ほかは外れ(`!_`)、`!=`・`!==` は成り立って左の値(処理系と同じ)
             op_ = ops[0]
             if op_ in ("!=", "!=="):
                 # 種類が違うので等しくない: 成り立って左の値。ただし `!_` の項があれば外れ(`!=` も `!_` を吸う。数の比べ・処理系と同じ)
                 if false_label is not None:
-                    for o_, k_ in zip(operands, kinds):
-                        if k_ == "I":
-                            self.gen(o_)
-                            if self.mu(o_): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label, "`!_` との比べは外れ")
-                        elif k_ == "C":
-                            self.gen_char_value(o_); self.emit("cbz x0, %s" % false_label, "文字の `!_` との比べは外れ")
+                    ts_ = []
+                    for o_, k_ in zip(operands, kinds):          # 比べは両側を読む(V7): 左から両方を評価してから、`!_` を見る
+                        if k_ in ("I", "D", "Q"): num_(o_, k_)
+                        elif k_ == "C": self.gen_char_value(o_)
                         else:
                             sv_, self.ext_ok = self.ext_ok, True
                             try: self.load_list(o_, "x9", "x10")
                             finally: self.ext_ok = sv_
-                            self.emit("cbz x10, %s" % false_label, "文字列の `!_` との比べは外れ")
+                            self.emit("mov x0, x10", "長さ")
+                        t_ = self.tmp(); ts_.append(t_); self.emit("str x0, [x29, #%d]" % self.off(t_), "比べる項")
+                    for o_, k_, t_ in zip(operands, kinds, ts_):
+                        if k_ in ("I", "D", "Q") and not self.mu(o_): continue
+                        self.emit("ldr x0, [x29, #%d]" % self.off(t_))
+                        if k_ in ("I", "D", "Q"): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label, "`!_` との比べは外れ")
+                        else: self.emit("cbz x0, %s" % false_label, "文字・文字列の `!_` との比べは外れ")
+                    for _ in ts_: self.free()
                     return
                 if self.mu(operands[0]) or self.mu(operands[1]): raise AsmError("`!_` になりうる数と文字の `!=` を値として使う形はまだ出せません")
-                (self.gen if kinds[1] == "I" else (self.gen_char_value if kinds[1] == "C" else (lambda o: self.load_list(o, "x9", "x10"))))(operands[1])
-                (self.gen if kinds[0] == "I" else self.gen_char_value)(operands[0])
+                (self.gen_char_value if kinds[0] == "C" else self.gen)(operands[0])      # 項は左から評価する
+                t_ = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t_), "左の値(答え)")
+                if kinds[1] in ("I", "D", "Q"): num_(operands[1], kinds[1])
+                elif kinds[1] == "C": self.gen_char_value(operands[1])
+                else:
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(operands[1], "x9", "x10")
+                    finally: self.ext_ok = sv_
+                self.emit("ldr x0, [x29, #%d]" % self.off(t_)); self.free()
                 return
             for o_, k_ in zip(operands, kinds):          # 項は左から評価する
-                if k_ == "I": self.gen(o_)
+                if k_ in ("I", "D", "Q"): num_(o_, k_)
                 elif k_ == "C": self.gen_char_value(o_)
                 else:
                     sv_, self.ext_ok = self.ext_ok, True
@@ -6702,7 +6747,8 @@ class FnGen:
         as_value = false_label is None
         aw = as_value and self.faware()
         if as_value: false_label = self.prog.label()
-        # 各項は左から順に、必要になったときにだけ評価する(外れた時点で止まり、後ろの項は評価しない)。
+        # 各項は左から順に評価する。比べは短絡しない(alpha1 V7「ほかの演算子は両側を読む」)ので、後ろの項に外へ何かを起こす物(出力・書き込み)があれば、
+        # 先に全部を評価してから比べる。無ければ、外れた時点で止まる(後ろの項を評価しなくても、違いは見えない)。
         # 連なった比較 `a < b < c` の真ん中は 2 回使うので、式ならスロットに預ける。
         held = 0; never = set()                                  # never: 溢れた時は外れの道へ飛んだので、ここまで来れば `!_` でない項
         def operand(o, ix, pure_next):
@@ -6735,9 +6781,11 @@ class FnGen:
         def put(ref, reg):
             if ref[0] == "n": self.load(ref[1], reg)
             else: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(ref[1])))
-        prev = operand(operands[0], 0, not isc and self.simple(operands[1]))      # 左が溢れても、右の項は評価する(中の出力・罠): 右が字面か名前の時だけ飛べる
+        quiet = [all(self.prog.effect_free(z) for z in operands[j + 1:]) for j in range(len(operands))]      # j より後ろの項が、外へ何も起こさないか
+        prev = operand(operands[0], 0, not isc and all(self.simple(z) for z in operands[1:]))      # 左が溢れても、右の項は評価する(中の出力・罠): 右が字面か名前の時だけ飛べる
+        early = [prev] + [operand(z, j + 1, quiet[j + 1]) for j, z in enumerate(operands[1:])] if len(ops) > 1 and not quiet[1] else None
         for i, o in enumerate(ops):
-            cur = operand(operands[i + 1], i + 1, True)
+            cur = early[i + 1] if early else operand(operands[i + 1], i + 1, quiet[i + 1])
             put(prev, "x9"); put(cur, "x10")
             ml, mr = mu(operands[i]) and i not in never, mu(operands[i + 1]) and i + 1 not in never
             ident = False        # V6・R62: `!=`・`!==` も、相手が `!_` なら `!_`(前は「片方だけ `!_` なら成り立つ」と読んでいた。インタープリタと同じに直す)
@@ -6774,6 +6822,33 @@ class FnGen:
             self.lines.append("%s:" % false_label); unit_val("x0")
             if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
+
+    def char_unit(self, x):
+        """x の答えの `!_` が、数の印のビット列でなく文字の 0 か(文字・文字の比べ・左が文字列の比べ)"""
+        y = self.prog.strip(x)
+        if y[0] == "bin" and y[1] in ("==", "!=="): y = ("cmp", [y[2], y[3]])
+        if y[0] == "bin" and y[1] == "&": return self.char_unit(y[3])
+        if y[0] == "bin" and y[1] == "|": return self.char_unit(y[2]) and self.char_unit(y[3])
+        return self.prog.kind(x, self.kinds) == "C" or y[0] == "cmp" and self.prog.kind(y[1][0], self.kinds) in ("C", "S")
+
+    def bind_operands(self, operands, kinds):
+        """Float の比べの後ろの項に、外へ何かを起こす物(出力・書き込み)がある時、項を左から全部評価して、枠の名前に置く
+        (比べは短絡しない。alpha1 V7)。(名前に替えた項, 名前, 使った枠の数)。要らなければ None"""
+        if all(self.prog.effect_free(o_) for o_ in operands[1:]) or any(k_ not in ("I", "D", "Q", "C") for k_ in kinds): return None
+        if any(k_ == "I" and self.prog.dom(o_, self.name) != "I" for o_, k_ in zip(operands, kinds)): raise AsmError("出力や書き込みのある項を持つ、UInt と Float の比べはまだ出せません")
+        out, names, n = [], [], 0; pre = self.pv_prefix()
+        for j, (o_, k_) in enumerate(zip(operands, kinds)):
+            if self.prog.strip(o_)[0] == "lit": out.append(o_); continue
+            if k_ == "Q": self.gen_q(o_, False)
+            elif k_ == "C": self.gen_char_value(o_)
+            else: self.gen(o_)
+            t = self.tmp(); n += 1; self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項(先に全部評価する)")
+            if k_ == "Q":
+                t2 = self.tmp(); n += 1
+                if t2 != t + 1: raise AsmError("種類が実行で決まる数の比べの項を置く枠が続きません")
+                self.emit("str x1, [x29, #%d]" % self.off(t2), "種類の印")
+            nm = pre + str(j); self.slot[nm] = t; self.kinds[nm] = k_; self.prog.maybe_ids.add(nm); names.append(nm); out.append(("id", nm))
+        return out, names, n
 
     def ovf_jump(self, o, n0, c0, false_label, pair):
         """比べの項 o(いま self.gen(o) で出した所。命令は self.lines の n0 から、冷たい道は cold の c0 から)が Int の和・差・積で、`!_` になるのが
@@ -11833,6 +11908,7 @@ class Program:
             ops__ = n[2] if k == "cmp" else ([n[1]] if k == "bin" else [])
             opd__ = n[1] if k == "cmp" else ([n[2], n[3]] if k == "bin" else [])
             if len(ops__) == 1 and ops__[0] in ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and len(opd__) == 2 and [self.kind(o_, env) for o_ in opd__] == ["S", "S"]: return "S"      # 文字列の大小: 成り立てば左の文字列      # Int のリストの構造比較: 成り立てば左の器
+            if len(ops__) == 1 and len(opd__) == 2 and [self.kind(o_, env) for o_ in opd__] == ["S", "C"]: return "C"      # 文字列と文字: 成り立てば左の値(長さ1の文字列はその文字、R24)
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
         if k == "nestflat": return "L"
