@@ -19391,6 +19391,16 @@ def pre_lower(nodes, layer=None):
             sv = SHADOW[0]; SHADOW[0] = sv | pnames(x[1])
             try: return (x[0], x[1], akill(x[2])) + tuple(x[3:])
             finally: SHADOW[0] = sv
+        if x[:2] == ("bin", "'") and len(x) == 4 and isinstance(x[3], tuple) and unb(x[3])[:1] not in (("post",), ("lift",), ("id",)) and atype(x[2]) == "A":
+            # 番地の先を引く `0x… ' k`(alpha1 R26: k 語先の中身。`0x10 ' 0` は `@0x10` と同じ)。前は番地そのものを長さ 1 の値として引いていた
+            k_ = unb(x[3])
+            if k_[0] == "lit" and type(k_[1]) is int and len(k_) == 2 and k_[1] >= 0:
+                l_ = akill(x[2])
+                if k_[1] > 0 and layer != 4: raise AsmError("番地の k 語先の中身を引く形(`0x… ' k`、k > 0)は、layer 0〜3 ではまだ出せません(alpha1 R26。`@(番地 + 0x…)` と書けます)")
+                return ("input", l_ if k_[1] == 0 else ("block", ("bin", "'", l_, ("post", "~", k_))))
+            if (k_[0] == "neg" and unb(k_[1])[0] == "lit" and type(unb(k_[1])[1]) is int and not writes_(x[2], [])) or (k_[0] == "lit" and type(k_[1]) is int and len(k_) == 2 and k_[1] < 0 and not writes_(x[2], [])):
+                return U_NODE                                # 負の鍵は `!_`(番地の先には終わりが無い)
+            raise AsmError("番地の先を、字面の 0 以上の整数でない鍵で引く形はまだ出せません(`0x… ' 式`。alpha1 R26)")
         if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X":
             say_mix_(x); r = U_NODE
             for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w), r))      # 中の書き込みは起きる
@@ -19401,6 +19411,26 @@ def pre_lower(nodes, layer=None):
             CUR_[0] = nd[1] if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam" else "_"
             return (nd[0], nd[1], akill(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else akill(nd)
         out = [kill_(nd) for nd in out]
+        # 仮引数で受けた番地の先を引く形(`f : p ? p ' 0` に `f 0x10`): 本体は仮引数の種類を知らないので、番地そのものを引いてしまう。断る
+        pget_ = {}
+        for f_, lam_ in afns.items():
+            ps_ = [q[1] for q in lam_[1]]
+            def find_(x, acc):
+                if isinstance(x, tuple) and x[:2] == ("bin", "'") and len(x) == 4 and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in ps_ and isinstance(x[3], tuple) and unb(x[3])[:1] not in (("post",), ("lift",), ("id",)): acc.add(ps_.index(unb(x[2])[1]))
+                if isinstance(x, (tuple, list)):
+                    for y in x: find_(y, acc)
+                return acc
+            g_ = find_(lam_[2], set())
+            if g_: pget_[f_] = g_
+        if pget_:
+            def chk_(x):
+                if isinstance(x, tuple) and x[:1] == ("seq",) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in pget_:
+                    for i_ in pget_[unb(x[1][0])[1]]:
+                        if i_ + 1 < len(x[1]) and atype(x[1][i_ + 1]) == "A":
+                            raise AsmError("仮引数で受けた番地の先を引く形はまだ出せません(関数 `%s`。番地の字面か、番地を運ぶ名前に直に `' k` を書いてください。alpha1 R26)" % unb(x[1][0])[1])
+                if isinstance(x, (tuple, list)):
+                    for y in x: chk_(y)
+            chk_(out)
         out = [(nd[0], nd[1], simp(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else simp(nd) for nd in out]      # `!_` になった因子を積から消す
     hoisted.clear()
     out = [hoist(nd) for nd in out]

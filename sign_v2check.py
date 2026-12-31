@@ -113,7 +113,7 @@ class Check:
             for n in self.nodes:
                 if n[0] == "def" and self.fns.get(n[1]) is n[2]:
                     lam = n[2]
-                    env = self.penv(n[1]) if self.simple_fn(n[1]) is not None else self.denv(n[1]) if self.dfn(n[1]) is not None else self.renv(n[1]) if self.rest0(n[1]) is not None else None
+                    env = self.fenv(n[1])
                     cur[0] = n[1]; cur[1] = [p[1] for p in lam[1]] if self.simple_fn(n[1]) is not None else []
                     if env is not None: col(lam[2], env)
                     cur[0] = None; cur[1] = []
@@ -150,7 +150,7 @@ class Check:
         if all(k == 1 for k in ks): return "whole" if self.wbody(self.fns[nm][2], self.rest0(nm)) else "one"
         return "many" if all(k >= 2 for k in ks) else None
 
-    def wbody(self, body, r):
+    def wbody(self, body, r, norm=False):
         """本体が名前 r を「丸ごとの値」としてだけ使う: 要素を引く `r ' k`、丸ごと渡す `(~r)`、`[~xs]` の関数へそのまま渡す。
         この使い方なら、実引数 1 つの `[~r]` は書き直さなくても読みで変わらない(前の読みの長さ 1 の器も、新しい読みの値そのものも、同じ要素になる)"""
         ok = [True]
@@ -170,8 +170,12 @@ class Check:
             if k == "lam": ok[0] = False; return
             if k == "cases" and any(isinstance(c, tuple) and c[:1] == ("id",) and c[1] == r for c, _ in x[1]): ok[0] = False; return
             if k == "lift" and x[1] == ("id", r): return
+            if norm and k == "norm" and x[1] == ("id", r): return      # 長さ(文字列・文字だけを受ける `名前… [~s]` の残り。どちらの読みでも同じ)
             if k == "bin" and len(x) == 4 and x[1] == "'" and x[2] == ("id", r) and not (isinstance(x[3], tuple) and x[3][:1] == ("post",)): return go(x[3])
             if k == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and x[1][1] == ("id", r): return
+            if k == "seq" and len(x[1]) >= 3 and x[1][0][0] == "id" and self.mfn(x[1][0][1]) is not None and x[1][-1] == ("id", r) and len(x[1]) - 1 == len(self.mfn(x[1][0][1])[0]) + 1:
+                for y in x[1][1:-1]: go(y)                     # 最後の実引数として、同じ形(名前… + `[~s]`)の関数へそのまま渡す
+                return
             for y in x[1:]:
                 if isinstance(y, (tuple, list)): go(y)
         go(body)
@@ -355,6 +359,11 @@ class Check:
             if m != "many": return None
             # 字面の Int を 2 つ以上渡す呼びは、どちらの読みでも xs がその器(`!_` の実引数は消えて数が変わるので、字面の Int だけ)
             return h[1] if all(a[0] == "lit" and type(a[1]) is int and len(a) == 2 for a in items[1:]) else None
+        if self.mfn(h[1]) is not None:                         # `名前… [~s]`: 名前へ数、残りへ文字列・文字(か、受けた丸ごとの値)を 1 つ
+            if not self.mwhole(h[1]) or len(items) - 1 != len(self.mfn(h[1])[0]) + 1: return None
+            if not all(self.shape(a, env) == "I" for a in items[1:-1]): return None
+            l_ = items[-1]
+            return h[1] if self.shape(l_, env) in ("T", "C") or (l_[0] == "id" and env.get(l_[1]) == "W") else None
         ps = self.simple_fn(h[1])
         if ps is None: return None
         if self.spread_n(items, env) is not None: return h[1]
@@ -373,8 +382,9 @@ class Check:
     def ret_shape(self, nm):
         if nm in self.ret: return self.ret[nm]
         self.ret[nm] = "I"                                   # 再帰の途中は数と見て、終わりに確かめる(違えば U)
-        lam = self.fns[nm]; r0 = self.rest0(nm)
-        env = self.denv(nm) if self.dfn(nm) is not None else self.renv(nm) if r0 is not None else self.penv(nm)
+        lam = self.fns[nm]
+        env = self.fenv(nm)
+        if env is None: self.ret[nm] = "U"; return "U"
         s = self.shape(lam[2], env)
         self.ret[nm] = s
         if s != "I": s2 = self.shape(lam[2], env); self.ret[nm] = s if s2 == s else "U"
@@ -415,6 +425,35 @@ class Check:
         if lam is None: return None
         ps = lam[1] or []
         if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and not ps[0][1] and ps[0][2] and not ps[0][3] and not ps[0][4]: return ps[0][2]
+        return None
+
+    def mfn(self, nm):
+        """仮引数が「名前 1 つ以上 + 最後に残りだけの口 `[~s]`」の関数(`putstr : base i [~s]`)なら (名前の並び, 残りの名前)"""
+        lam = self.fns.get(nm)
+        if lam is None: return None
+        ps = lam[1] or []
+        if len(ps) < 2 or not all(isinstance(p, tuple) and p[0] == "name" and len(p) == 3 and p[2] is None for p in ps[:-1]): return None
+        d = ps[-1]
+        if isinstance(d, tuple) and d[:1] == ("destr",) and len(d) == 5 and not d[1] and isinstance(d[2], str) and not d[3] and not d[4]: return [p[1] for p in ps[:-1]], d[2]
+        return None
+
+    def mwhole(self, nm):
+        """mfn の関数で、どの呼びも実引数がちょうど(名前の数 + 1)、本体は残りを丸ごとの値としてだけ使う"""
+        m = self.mfn(nm)
+        if m is None or nm in self.other or not self.calls.get(nm): return False
+        return all(k == len(m[0]) + 1 for k in self.calls[nm]) and self.wbody(self.fns[nm][2], m[1], norm=True)
+
+    def menv(self, nm):
+        names, rest = self.mfn(nm)
+        env = {q: "I" for q in names}; env[rest] = "W" if self.mwhole(nm) else "U"
+        return env
+
+    def fenv(self, nm):
+        """関数の本体を見る時の、仮引数の形(形の追えない仮引数の関数は None)"""
+        if self.dfn(nm) is not None: return self.denv(nm)
+        if self.rest0(nm) is not None: return self.renv(nm)
+        if self.mfn(nm) is not None: return self.menv(nm)
+        if self.simple_fn(nm) is not None: return self.penv(nm)
         return None
 
     def dfn(self, nm):
@@ -477,7 +516,7 @@ class Check:
         for n in self.nodes:
             if n[0] == "def" and n[1] in self.fns and self.fns[n[1]] is n[2]:
                 nm = n[1]; lam = n[2]
-                env = self.denv(nm) if self.dfn(nm) is not None else self.renv(nm) if self.rest0(nm) is not None else self.penv(nm) if self.simple_fn(nm) is not None else None
+                env = self.fenv(nm)
                 if env is None:
                     if not go(lam, {}): return False
                 elif not go(lam[2], env): return False
@@ -502,7 +541,11 @@ class Check:
             nm_ = next((k for k, v in self.fns.items() if v is lam), None)
             return self.walk(lam[2], self.renv(nm_) if nm_ else {ps[0][2]: "U"}, at)         # `[~xs]`: xs は、2 つ以上の呼びなら数の器、1 つの呼びなら `(xs ' 0)` でだけ読める物
         nm_ = next((k for k, v in self.fns.items() if v is lam), None)
-        if nm_ and self.dfn(nm_) is not None: return self.walk(lam[2], self.denv(nm_), at)      # `[x ~xs]`: xs は、要素を引く・同じ形の関数へ渡す所でだけ読める(walk の id)
+        if nm_ and self.dfn(nm_) is not None: return self.walk(lam[2], self.denv(nm_), at)
+        if nm_ and self.mfn(nm_) is not None and self.mwhole(nm_):      # `名前… [~s]`: s は丸ごとの値(文字列か文字)。呼ばれた時は必ずある
+            self.nparams = set(self.mfn(nm_)[0]) | {self.mfn(nm_)[1]}
+            try: return self.walk(lam[2], self.menv(nm_), at)
+            finally: self.nparams = set()      # `[x ~xs]`: xs は、要素を引く・同じ形の関数へ渡す所でだけ読める(walk の id)
         for p in ps:
             if isinstance(p, tuple) and p[:1] == ("destr",):
                 if p[2]: raise Sens("残りを受ける口 `[… ~%s]` があります(D)" % p[2])
@@ -617,7 +660,7 @@ class Check:
             if self.spread_n(items, env) and self.ret_shape(h[1]) not in ("I", "L"): raise Sens("器を渡して余った要素が、形の分からない答えの後ろに並びます(E)")
             for a in items[1:]:
                 if a[0] == "id" and env.get(a[1]) == "RS" and self.dfn(h[1]) is not None: continue      # 残りを、同じ形の関数へそのまま渡す
-                if a[0] == "id" and env.get(a[1]) == "W" and self.rmode(h[1]) == "whole": continue      # 丸ごとの値を、`[~xs]` の関数へそのまま渡す
+                if a[0] == "id" and env.get(a[1]) == "W" and (self.rmode(h[1]) == "whole" or (self.mfn(h[1]) is not None and a is items[-1])): continue      # 丸ごとの値を、`[~xs]` の関数へそのまま渡す
                 self.walk(a, env, at)
             return
         for x in items: self.walk(x, env, at)
@@ -672,7 +715,7 @@ def lower_(nodes):
                 if key[1] == 0 and a[0] == "id" and c.shape(a, env) == "I": return a      # 名前だけ: 式を外へ出すと、式の形で決まる決まり(番地と Int の比べなど)に触れる
         if k == "block" and x[1][0] == "seq" and len(x[1][1]) >= 2 and all(c.slen(y, env) is not None for y in x[1][1]):
             return ("block", ("prod", list(x[1][1])))         # 要素の席に長さの分かる器が並ぶ: 行の器(前の読みでは積 `,` が同じ値)
-        if k == "norm" and x[1][0] == "id" and x[1][1] not in env and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
+        if k == "norm" and x[1][0] == "id" and x[1][1] not in env and c.defs.get(x[1][1]) is not None and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
             return ("bin", "&", x[1], x)
         if k == "lam":
             env = dict(env)
