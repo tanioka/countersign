@@ -21976,7 +21976,7 @@ def const_param_fold(nodes):
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
     # 呼ぶ所ごとの複製: どの呼びも同じ字面ではないが、字面を渡す呼び(最上位の `bf 3 [1]` など)では、その字面で枝が畳める関数は、
     # その呼びだけを字面を置いた複製へ向ける(複製の中の自分への呼びは元の関数のまま)。複製は呼びの答えを変えない
-    clones = {}
+    clones = {}; taken_ = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[1], str)}
     def site_clone(x):
         if isinstance(x, list): return [site_clone(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -21991,7 +21991,8 @@ def const_param_fold(nodes):
                             changed[0] = False
                             body2 = sub(defs[f][2][2], env)
                             if not changed[0]: clones[key] = None
-                            else: clones[key] = ("%s$c%d" % (f, len(clones)), body2)
+                            else:                              # 名前は、前に回った時の複製(`f$c0` の中の `f 1` を、次の回がまた複製にする)とも重ねない
+                                clones[key] = (next(nm_ for i_ in range(len(clones), len(clones) + len(taken_) + 1) if (nm_ := "%s$c%d" % (f, i_)) not in taken_), body2); taken_.add(clones[key][0])
                         if clones[key] is not None:
                             return ("seq", [("id", clones[key][0])] + [site_clone(a) for a in args]) + tuple(x[2:])
             return ("seq", [site_clone(y) for y in x[1]]) + tuple(x[2:])
