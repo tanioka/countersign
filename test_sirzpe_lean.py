@@ -1,0 +1,150 @@
+"""formal/lean/SirZPE.lean の式の翻訳 `rootP` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の式で並べて比べる。
+既定の形 = Int の最小値を値の語と印 x17 の対で運ぶ(2026-12-29 から)。`--no-peephole --no-opt --no-range`、深さの検査なし。
+式は、名前(仮引数)・小さい字面・符号・`+ - * / %`。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
+import random, re, shutil, subprocess, sys, tempfile
+import sirzp_gen as G
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+OPS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}
+
+
+def gen(r, d):
+    if d == 0 or r.random() < 0.15:
+        q = r.random()
+        if q < 0.6: return ("var", r.randrange(3))
+        n = r.choice([0, 1, 1, 2, 3, 5, 7, 100]); return ("lit", n) if q < 0.85 else ("neg", ("lit", max(n, 1)))
+    if r.random() < 0.12:
+        a = gen(r, d - 1); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
+    return ("op", r.choice("++--**//%"), gen(r, d - 1), gen(r, d - 1))
+
+
+def src(e):
+    if e[0] == "var": return "xyz"[e[1]]
+    if e[0] == "lit": return str(e[1])
+    if e[0] == "neg": return "(-%s)" % src(e[1])
+    return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))
+
+
+def lean(e):
+    if e[0] in ("var", "lit"): return "(E.%s %d)" % e
+    if e[0] == "neg": return "(E.neg %s)" % lean(e[1])
+    return "(E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
+
+
+def ins(l, rel):
+    """命令 1 つの共通の書き方(飛び先は rel(ラベル) で相対に)"""
+    r = lambda x: x[1:]
+    m = re.fullmatch(r"(ldr|str) (x\d+), \[x29, #(\d+)\]", l)
+    if m: return "%s %s %d" % (m[1], r(m[2]), (int(m[3]) - 16) // 8)
+    m = re.fullmatch(r"mov (x\d+), #(\d+)", l)
+    if m: return "movi %s %s" % (r(m[1]), m[2])
+    m = re.fullmatch(r"movn (x\d+), #(0x[0-9a-f]+|0)", l)
+    if m: return "movi %s %d" % (r(m[1]), -int(m[2], 0) - 1)
+    m = re.fullmatch(r"movz (x\d+), #0x8000, lsl #48", l)
+    if m: return "movz " + r(m[1])
+    m = re.fullmatch(r"ccmp xzr, (x\d+), #1, (vc|eq)", l)
+    if m: return "ccmp%s %s" % (m[2], r(m[1]))
+    m = re.fullmatch(r"cset (x\d+), eq", l)
+    if m: return "cseteq " + r(m[1])
+    if l == "adrp x12, _sign_iovf": return "adrp"
+    m = re.fullmatch(r"str (x1[34]), \[x12, :lo12:_sign_iovf\]", l)
+    if m: return "iovf " + r(m[1])
+    if l == "b.eq .Ltrap_intmin": return "trapeq"
+    m = re.fullmatch(r"cbz (x\d+), \.Ltrap_intmin", l)
+    if m: return "cbzT " + r(m[1])
+    m = re.fullmatch(r"(tbnz|tbz) (x\d+), #63, (\S+)", l)
+    if m: return "%s %s %s" % (m[1], r(m[2]), rel(m[3]))
+    m = re.fullmatch(r"(cbnz|cbz) (x\d+), (\S+)", l)
+    if m: return "%s %s %s" % (m[1], r(m[2]), rel(m[3]))
+    m = re.fullmatch(r"(b|b\.\w+) (\.L\w+)", l)
+    if m: return "%s %s" % (m[1], rel(m[2]))
+    m = re.fullmatch(r"cmp (x\d+), (x\d+), asr #63", l)
+    if m: return "cmpasr %s %s" % (r(m[1]), r(m[2]))
+    m = re.fullmatch(r"(\w+) ((?:[x#]\d+(?:, )?)+)", l)
+    if m: return "%s %s" % (m[1], " ".join(x[1:] if x[0] == "x" else x for x in m[2].split(", ")))
+    raise SystemExit("知らない命令: " + l)
+
+
+def asm(e):
+    """関数 f の本体(仮引数の str の後から ldp の前まで)。`b.vs` は冷たい道の中身を角括弧に入れて添える"""
+    ls = G.func(G.compile_text("f : x y z ? %s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src(e)))
+    a = ls.index("mov x29, sp") + 4; z = next(i for i, l in enumerate(ls) if l.startswith("ldp x29, x30"))
+    hot, cold = ls[a:z], ls[ls.index("ret") + 1:]
+    def pos(seq):
+        p, n = {}, 0
+        for l in seq:
+            if l.endswith(":"): p[l[:-1]] = n
+            else: n += 1
+        return p
+    hp, heads = pos(hot), [re.fullmatch(r"b\.vs (\S+)", l)[1] for l in hot if l.startswith("b.vs ")]
+    out, k = [], 0
+    for l in hot:
+        if l.endswith(":"): continue
+        m = re.fullmatch(r"b\.vs (\S+)", l)
+        if m:
+            i = cold.index(m[1] + ":"); j = next((q for q in range(i + 1, len(cold)) if cold[q][:-1] in heads), len(cold))
+            blk = cold[i + 1:j]; cp = pos(blk); c, n = [], 0
+            for x in blk:
+                if x.endswith(":"): continue
+                b = re.fullmatch(r"b (\S+)", x)
+                if b and b[1] not in cp:
+                    if hp.get(b[1]) != k + 2: raise SystemExit("冷たい道の戻り先が 2 つ先でない: %s" % x)
+                    c.append("done")
+                else: c.append(ins(x, lambda t, n=n: str(cp[t] - n)))
+                n += 1
+            out.append("cold[" + ",".join(c) + "]")
+        else: out.append(ins(l, lambda t: str(hp[t] - k)))
+        k += 1
+    return ";".join(out)
+
+
+HEAD = r'''import SirZPE
+open SirZT SirZP
+def shC : Cond → String
+  | .ne => "ne" | .eq => "eq" | .vs => "vs" | .lt => "lt" | .ge => "ge" | .gt => "gt" | .le => "le"
+def shI : I → String
+  | .movz d => s!"movz {d}" | .mov d a => s!"mov {d} {a}" | .cmpR a b => s!"cmp {a} {b}" | .cmpI a n => s!"cmp {a} #{n}"
+  | .cmpAsr a b _ => s!"cmpasr {a} {b}" | .adds d a b => s!"adds {d} {a} {b}" | .subs d a b => s!"subs {d} {a} {b}"
+  | .mul d a b => s!"mul {d} {a} {b}" | .smulh d a b => s!"smulh {d} {a} {b}" | .sdiv d a b => s!"sdiv {d} {a} {b}"
+  | .msub d a b c => s!"msub {d} {a} {b} {c}" | .bc c t => s!"b.{shC c} {t}" | .b t => s!"b {t}" | .movi d n => s!"movi {d} {n}"
+  | .str a k => s!"str {a} {k}" | .ldr d k => s!"ldr {d} {k}" | .neg d a => s!"neg {d} {a}"
+  | .ccmpVc a => s!"ccmpvc {a}" | .ccmpEq a => s!"ccmpeq {a}" | .adrpI => "adrp" | .strF => "iovf 13" | _ => "?"
+def shJ : J → String
+  | .i x => shI x | .tbnz a t => s!"tbnz {a} {t}" | .tbz a t => s!"tbz {a} {t}" | .cbz a t => s!"cbz {a} {t}" | .cbnz a t => s!"cbnz {a} {t}"
+  | .subR d a b => s!"sub {d} {a} {b}" | .addR d a b => s!"add {d} {a} {b}" | .back t => s!"back {t}" | .done => "done" | .cbzT a => s!"cbzT {a}"
+  | .mov0 d => s!"movi {d} 0" | .mov1 d => s!"movi {d} 1" | .cmn1 a => s!"cmn {a} #1" | .csetEq d => s!"cseteq {d}"
+  | .subI1 d a => s!"sub {d} {a} #1" | .addI1 d a => s!"add {d} {a} #1" | .strF14 => "iovf 14"
+def shH : H → String
+  | .j x => shJ x | .trapEq => "trapeq" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
+def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP 3 e).map shH))
+'''
+
+
+def main(n=150, seed=1):
+    if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
+    r = random.Random(seed); es = []
+    FIX = [("op", o, a, b) for o in "+-*/%" for a in (("var", 0), ("lit", 0), ("lit", 1), ("lit", 5), ("neg", ("lit", 1)), ("neg", ("lit", 5)))
+           for b in (("var", 1), ("lit", 0), ("lit", 1), ("lit", 5), ("neg", ("lit", 1)), ("neg", ("lit", 5)))]      # 名前と字面の組を全部
+    for e in FIX + [gen(r, r.randrange(1, 5)) for _ in range(n)]:
+        es.append((e, asm(e)))
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ); pre = os.environ.get("SIRZ_OLEAN")
+        env["LEAN_PATH"] = d + (os.pathsep + pre if pre else "")
+        for m in ("SirZT", "SirZP", "SirZPE"):
+            if not pre: subprocess.run([LEAN, "-o", os.path.join(d, m + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % m)], check=True, capture_output=True, env=env)
+        f = os.path.join(d, "T.lean"); open(f, "w").write(HEAD + "".join("#eval out %s\n" % lean(e) for e, _ in es))
+        res = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
+    got = [l for l in res.stdout.split("\n") if l]
+    if len(got) != len(es): print("Lean の出力が足りない:", res.stdout[-800:], res.stderr[-500:]); return 1
+    bad = 0
+    for (e, w), g in zip(es, got):
+        if w != g:
+            bad += 1
+            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), "\n  asm :", w, "\n  lean:", g)
+    print("既定の形の算術の式: 名前と字面の組 %d 個・乱数 %d 個、食い違い %d" % (len(FIX), n, bad)); return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*(int(a) for a in sys.argv[1:3])))

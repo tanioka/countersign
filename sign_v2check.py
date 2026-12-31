@@ -140,7 +140,7 @@ class Check:
         if self.rows_name(x, env): return "WR"
         y = x
         while y[0] == "block": y = y[1]
-        if y[0] == "bin" and len(y) == 4 and y[1] == "'" and y[2][0] == "id" and env.get(y[2][1]) == "WR" and isinstance(y[3], tuple) and y[3][:1] != ("post",) and self.shape(y[3], env) == "I":
+        if y[0] == "bin" and len(y) == 4 and y[1] == "'" and y[2][0] == "id" and (env.get(y[2][1]) == "WR" or self.rows_name(y[2], env)) and isinstance(y[3], tuple) and y[3][:1] != ("post",) and self.shape(y[3], env) == "I":
             return "W"                                         # 積んだ文字列の 1 行(範囲の外は `!_` で、`~!_` は `!_`: 実引数が消える)
         return None
 
