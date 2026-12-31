@@ -76,7 +76,6 @@ class Check:
             v = n[1]
             if isinstance(v, str): return "T"
             if type(v) is float: return "D"
-            if len(n) > 2: return "U"                          # 番地の字面: Int と並べられるかの検査が道によって違うので、値としては追わない(`@`・`#` の相手にだけ書ける)
             return "I" if _is_num(v) else "U"
         if k in ("neg", "abs", "bnot", "not"):
             s_ = self.shape(n[1], env); return s_ if s_ in ("I", "D") and k in ("neg", "abs") else "I" if s_ == "I" else "U"
@@ -123,7 +122,10 @@ class Check:
             items = n[1]
             if len(items) == 1: return self.shape(items[0], env)
             f = self.clean_app(items, env)
-            if f is not None: return self.ret_shape(f)
+            if f is not None:
+                r_ = self.ret_shape(f); k_ = self.spread_n(items, env)
+                if k_: return "L" if r_ in ("I", "L") else "U"   # 余った要素が答えの後ろに並ぶ
+                return r_
             ss = [self.shape(x, env) for x in items]
             if all(s == "I" for s in ss): return "L"
             if all(s in ("I", "L") for s in ss): return "L"
@@ -151,9 +153,19 @@ class Check:
             # 字面の Int を 2 つ以上渡す呼びは、どちらの読みでも xs がその器(`!_` の実引数は消えて数が変わるので、字面の Int だけ)
             return h[1] if all(a[0] == "lit" and type(a[1]) is int and len(a) == 2 for a in items[1:]) else None
         ps = self.simple_fn(h[1])
-        if ps is None or len(items) - 1 != len(ps): return None
+        if ps is None: return None
+        if self.spread_n(items, env) is not None: return h[1]
+        if len(items) - 1 != len(ps): return None
         if not all(self.shape(a, env) == "I" for a in items[1:]): return None
         return h[1]
+
+    def spread_n(self, items, env):
+        """名前だけの仮引数 p 個の関数へ、長さ n(字面から分かる。n >= p)の Int の器を 1 つ渡す呼び: 前から p 個が仮引数に入り、残りの n - p 個は答えの後ろに並ぶ。n - p を返す"""
+        h = items[0]
+        if not (h[0] == "id" and h[1] not in env and h[1] in self.fns) or len(items) != 2: return None
+        ps = self.simple_fn(h[1]); n = self.slen(items[1], env)
+        if ps is None or n is None or n < len(ps) or len(ps) < 1: return None
+        return n - len(ps)
 
     def ret_shape(self, nm):
         if nm in self.ret: return self.ret[nm]
@@ -333,6 +345,7 @@ class Check:
         h = items[0]
         if h[0] == "id" and h[1] not in env and h[1] in self.fns:
             if self.clean_app(items, env) is None: raise Sens("関数 `%s` の呼びが、数だけを過不足なく渡す形ではありません(器を渡す・余る・足りない。E)" % h[1])
+            if self.spread_n(items, env) and self.ret_shape(h[1]) not in ("I", "L"): raise Sens("器を渡して余った要素が、形の分からない答えの後ろに並びます(E)")
             for a in items[1:]:
                 if a[0] == "id" and env.get(a[1]) == "RS" and self.dfn(h[1]) is not None: continue      # 残りを、同じ形の関数へそのまま渡す
                 self.walk(a, env, at)
