@@ -850,7 +850,7 @@ def expand_aliases(nodes):
             """実引数 a を写した答えが残る条件。数 1 つなら、写さずに計算だけを書く"""
             if not num_(a) or op == "&": return cond_(("seq", [s, a]))
             p = (a, s[3]) if s[1] == "right" else (s[3], a); e = ("block", ("bin", op) + p)
-            return cond_(("seq", [s[3], a]) if op == "call" else ("cmp", list(p), [op]) if op in SEL_ else e if sure_(a) else ("bin", "&", a, e))      # `!_` の実引数は、写す前に消える(`!_ / 0` は 0 で、`!_` でない)
+            return cond_(("seq", [unb_(s[3]), a]) if op == "call" else ("cmp", list(p), [op]) if op in SEL_ else e if sure_(a) else ("bin", "&", a, e))      # `!_` の実引数は、写す前に消える(`!_ / 0` は 0 で、`!_` でない)
         if van_(m): return [left_(a) for a in as_]      # 消えずに残る答えがあるか(選択写像なら、成り立つ要素)
         if any(sure_(a, loose) for a in as_): return [] if loose or op not in ("+", "-", "*", "call") else [left_(a) for a in as_ if sure_(a)]      # 計算の写像: 必ずある実引数があれば、答えも空でない(溢れれば消える)
         return [cond_(a) for a in as_]
