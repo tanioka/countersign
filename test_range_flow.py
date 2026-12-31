@@ -9,6 +9,7 @@ import contextlib, io, os, random, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_asm, a64emu
 M = 2**63 - 1; bad = 0; D = tempfile.mkdtemp(); P = os.path.join(D, "t.sn")
+open(os.path.join(D, "option.ms"), "w").write("layer : 1\n")      # 番地の計算をする(R62)
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 150; r = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
 def check(name, c, why=""):
     global bad
@@ -76,6 +77,18 @@ for nm, src, f, chk in [
     t, e = asm(src); b = body(t, f) if t else ""
     check("形: " + nm, t is not None and ("b.vs" in b) == chk, "%s %s" % (b.count("b.vs"), e[-200:]))
 
+# 2b. 幅つきの読み(1・2・4 バイトはゼロ拡張。value_representation.md §5)と、番地の仮引数の範囲
+RD = "rd : p i ? @(p + (4x4 * i))\n\n"
+for nm, src, f, chk in [
+        ("4 バイトの読みの和", RD + "f : i ? (rd 4x500000 (i % 8)) + (rd 4x500000 3)\n\nf (@0x20000)\n", "f", True),      # i % 8 は負にもなる: 番地が負になりうる
+        ("4 バイトの読みの和(添字が負にならない)", RD + "f : i ? (rd 4x500000 (i && 7)) + (rd 4x600000 3)\n\nf (@0x20000)\n", "f", False),
+        ("1 バイトの読み", "f : i ? (@(1x500000 + (0x1 * (i && 7)))) * 1000\n\nf (@0x20000)\n", "f", False),
+        ("語幅の読みは分からない", "f : i ? (@(0x500000 + (0x8 * (i && 7)))) * 1000\n\nf (@0x20000)\n", "f", True)]:
+    t, e = asm(src); b = body(t, f) if t else ""
+    check("形: " + nm, t is not None and ("b.vs" in b or "Int の範囲の外" in b) == chk, "%s %s" % (b.count("b.vs"), e[-200:]))
+t, e = asm(RD + "rd 4x500000 (@0x20000)\nrd 4x500000 3\n"); check("形: 添字の分からない番地は検査が残る", t is not None and "2^64 以上の番地は無い" in body(t, "rd"), e[-200:])
+t, e = asm(RD + "rd 4x500000 5\nrd 4x500000 3\n"); check("形: 番地が収まると分かれば検査を省く", t is not None and "2^64 以上の番地は無い" not in body(t, "rd"), e[-200:])
+
 # 3. 乱数
 EDGE = [MIN, -M, -M + 1, M, M - 1, 0, 1, -1, 2, 7, -8, 63, 64, 255, 2**31, -2**31, 2**62, -2**62, 3037000500]
 V = ["a", "b"]
@@ -106,7 +119,17 @@ def cond():
     if k < .5: return cmp1()
     return "(%s) %s (%s)" % (cmp1(), "&" if k < .8 else "|", cmp1())
 def fn(name): return "%s : a b ?\n%s\t%s\n\n" % (name, "".join("\t%s : %s\n" % (cond(), ex()) for _ in range(r.randint(1, 3))), ex())
-cnt = skip = trap = 0; wrong = []
+def mem_prog():
+    """幅の違うメモリを、番地の仮引数を通して読み書きする"""
+    w = r.choice([1, 2, 4, 8]); W = {1: "1x", 2: "2x", 4: "4x", 8: "0x"}[w]
+    ix = lambda: r.choice(["i", "(i && 7)", "(i % 8)", "(i + 1)", "(|i| % 5)", "3", "(i - 2)"])
+    s_ = STD + "rd : p i ? @(p + (%s%d * i))\n\nwr : p i v ? ((p + (%s%d * i)) # v) & 0\n\n" % (W, w, W, w)
+    b1, b2 = W + "500000", W + r.choice(["500000", "500100"])
+    e_ = lambda: r.choice(["(rd %s %s)" % (r.choice([b1, b2]), ix()), "i", "7", "((rd %s %s) * %d)" % (b1, ix(), r.choice([2, 1000, 2**31, 2**40]))])
+    s_ += "f : i ?\n\t%s %s %s : %s %s %s\n\t%s %s %s\n\n" % (r.choice(["i", "(rd %s (i && 3))" % b1]), r.choice(["<", ">", "="]), r.choice(["0", "3", "100"]), e_(), r.choice("+-*"), e_(), e_(), r.choice("+-*/%"), e_())
+    s_ += "".join("wr %s %d %s\n" % (b1, i_, num(r.choice([0, 1, 200, 255, 65535, 2**31, 2**32 - 1, 2**62, 5]))) for i_ in range(10))
+    return s_ + "".join("println_int ((f %s) | 12345)\n" % num(v_) for v_ in (0, 1, 3, 7))
+cnt = skip = trap = mems = 0; wrong = []
 for q in range(n):
     hb = r.choice(["x % 10", "x && 255", "x >> 60", "x + 1", "0 - x", "|x|"])
     src = STD + ("h : x ? %s\n\n" % hb if r.random() < .5 else "h : x ?\n\tx > 0 & x < 1000 : %s\n\t%s\n\n" % (hb, r.choice(["5", "x", "x / 3"]))) + fn("f")
@@ -115,16 +138,16 @@ for q in range(n):
         src += "lp : i n a b ?\n\ti >= n : a\n\t%s : lp (i + 1) n (a + %s) %s\n\tlp (i + 1) n (a - (%s %% 100)) b\n\n" % (cond(), r.choice(["(b % 10)", "(i / 3)", "(h i)", "(b && 15)", "b"]), r.choice(["b", "(b >> 1)", "i"]), ex(1))
         src += "g : a b ? lp 0 %d %s b\n\n" % (r.randint(1, 6), r.choice(["0", "a", "(f a b)"])); top = "g"
     vals = [(r.choice(EDGE), r.choice(EDGE)) for _ in range(8)]
-    s = src + calls(top, vals)
+    s = src + calls(top, vals) if q % 3 else mem_prog()
     t, e = asm(s)
     if t is None:
         skip += 1
         if "内部の誤り" in e: wrong.append((s, e, ""))
         continue
-    got, want = run(t), interp(s); cnt += 1
+    got, want = run(t), interp(s); cnt += 1; mems += q % 3 == 0
     if got.endswith("<trap>") and want.startswith(got[:-6]): trap += 1      # 最小値をまだ運べない所で止まる【実装の制限】。違う値ではない
     elif got != want:
         wrong.append((s, got, want))
 for s, g, w in wrong[:3]: print(s, "機械語:", g.split(), "\n処理系:", w.split(), sep="\n")
-check("乱数: 照らした %d 件・断り %d 件・止まる %d 件・違い %d 件" % (cnt, skip, trap, len(wrong)), not wrong and cnt - trap >= n // 2)
+check("乱数: 照らした %d 件(うちメモリ %d 件)・断り %d 件・止まる %d 件・違い %d 件" % (cnt, mems, skip, trap, len(wrong)), not wrong and cnt - trap >= n // 2 and mems >= n // 6)
 print("全部通った" if not bad else "失敗 %d" % bad); sys.exit(1 if bad else 0)
