@@ -272,6 +272,9 @@ class Emu:
                     f = self.imm(nzcv); self.n, self.z, self.c, self.v = (f >> 3) & 1, (f >> 2) & 1, (f >> 1) & 1, f & 1
             elif mn == "mul": self.setreg(ops[0], self.reg(ops[1]) * self.operand(ops, 2))
             elif mn == "smulh": self.setreg(ops[0], (s64(self.reg(ops[1])) * s64(self.reg(ops[2]))) >> 64)
+            elif mn == "sbfx":                               # 下の n ビットを符号つきで取り出す(#lsb, #幅)
+                q, n = self.imm(ops[2]), self.imm(ops[3]); v = (self.reg(ops[1]) >> q) & ((1 << n) - 1)
+                self.setreg(ops[0], v - ((v >> (n - 1)) << n))
             elif mn == "smull":                              # 32 ビットどうしの符号つきの積(64 ビット)
                 a, b = self.reg(ops[1]) & 0xFFFFFFFF, self.reg(ops[2]) & 0xFFFFFFFF
                 self.setreg(ops[0], (a - ((a >> 31) << 32)) * (b - ((b >> 31) << 32)))

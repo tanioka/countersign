@@ -3,6 +3,7 @@
 
 * `mul_fits`: 32 ビットの符号つきの数どうしの積の大きさは 2^62 以下。だから 64 ビットで溢れず、最小値 -2^63 にも着かない
   (前の 5 つの命令なら `b.vs` は飛ばず、`smull` の答えは `mul` の答えと同じ)
+* `const_fits`: 片方が小さい字面の時は、もう片方がもっと大きくても溢れない
 * `rem_low`: 割られる数 n が 0 以上 2^31 未満なら、n − q·d(= 余り)は、2^32 を法とする計算で足りる。q と d は 32 ビットに収まらなくてよい
 -/
 namespace Mul32
@@ -11,6 +12,13 @@ theorem mul_fits (a b : Int) (ha : -2 ^ 31 ≤ a ∧ a < 2 ^ 31) (hb : -2 ^ 31 �
     -2 ^ 62 ≤ a * b ∧ a * b ≤ 2 ^ 62 := by
   have h : (a * b).natAbs ≤ 2 ^ 31 * 2 ^ 31 := by
     rw [Int.natAbs_mul]; exact Nat.mul_le_mul (by omega) (by omega)
+  omega
+
+/-- 字面 c との積: c の大きさが 2^p 以下で、a の大きさが 2^(62-p) 以下なら、積の大きさは 2^62 以下(溢れず、最小値にも着かない) -/
+theorem const_fits (a c : Int) (p : Nat) (hp : p ≤ 62) (hc : c.natAbs ≤ 2 ^ p) (ha : a.natAbs ≤ 2 ^ (62 - p)) :
+    -2 ^ 62 ≤ a * c ∧ a * c ≤ 2 ^ 62 := by
+  have h : (a * c).natAbs ≤ 2 ^ (62 - p) * 2 ^ p := by rw [Int.natAbs_mul]; exact Nat.mul_le_mul ha hc
+  rw [← Nat.pow_add, Nat.sub_add_cancel hp] at h
   omega
 
 /-- 余りは 0 以上 2^31 未満 -/

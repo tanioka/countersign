@@ -28,18 +28,18 @@ num = lambda v: "((-%d) - 1)" % M if v == -M - 1 else str(v) if v >= 0 else "(-%
 IN = "\n0x20000 # 5\n0x20008 # 9\nprintln_int ((f (@0x20000) (@0x20008)) | 77)\n"
 for nm, body, a, yes, no in [
         ("2 つの数の積", "f : a b ? a * b\n", ("--mul32",), ("smull x", "sxtw", "smulh"), ()), ("2 乗の比べ", "f : a b ?\n\ta * a > b : 1\n\t0\n", ("--mul32",), ("smull x",), ()),
-        ("積が 2 つ", "f : a b ? (a * 3) - (b * 2)\n", ("--mul32",), ("smull x",), ()), ("旗なし(既定)", "f : a b ? a * b\n", (), ("smulh",), ("smull", "sxtw")), ("積(両方の範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & 0 <= b < 1000000 : a * b\n\t7\n", ("--mul32",), ("smull x",), ("sxtw", "smulh")), ("余り(範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & b > 0 : a % b\n\t7\n", ("--mul32",), ("msub w",), ("msub x",)),
+        ("字面との積(3 倍)", "f : a b ? a * 3\n", ("--mul32",), ("sbfx", ", #0, #61", "lsl #1"), ("smull",)), ("字面との積(1000 倍)", "f : a b ? a * 1000\n", ("--mul32",), ("sbfx", ", #0, #53"), ("smull",)), ("旗なし(既定)", "f : a b ? a * b\n", (), ("smulh",), ("smull", "sxtw")), ("積(両方の範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & 0 <= b < 1000000 : a * b\n\t7\n", ("--mul32",), ("smull x",), ("sxtw", "smulh")), ("余り(範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & b > 0 : a % b\n\t7\n", ("--mul32",), ("msub w",), ("msub x",)),
         ("余り(範囲が分からない)", "f : a b ?\n\tb > 0 : a % b\n\t7\n", ("--mul32",), ("msub x",), ("msub w",)), ("余り(負になりうる)", "f : a b ?\n\t(-1000) < a < 1000 & b > 0 : a % b\n\t7\n", ("--mul32",), ("msub x",), ("msub w",))]:
     t, e = asm(body + IN, *a); b = part(t, "f") if t else ""
     check("形: " + nm, bool(t) and all(y in b for y in yes) and not any(y in b for y in no), b[-900:] + e[-200:])
-t, e = asm("f : a b ? (a * 3) - (b * 2)\n" + IN, "--mul32"); check("形: 積が 2 つとも短い道になる", part(t, "f").count("smull x") == 2 and "smulh" not in part(t, "f").split("\tret", 1)[0], part(t, "f"))
+t, e = asm("f : a b ? (a * 3) - (b * 2)\n" + IN, "--mul32"); check("形: 積が 2 つとも短い道になる", part(t, "f").count("sbfx x") >= 1 and part(t, "f").count("m0:") + part(t, "f").count("m1:") == 2 and "smulh" not in part(t, "f").split("\tret", 1)[0], part(t, "f"))
 t, e = asm("f : a b ?\n\ta * a > b : 1\n\t0\n" + IN, "--mul32"); check("形: ふつうの道に smulh が無い", "smulh" not in part(t, "f").split("\tret", 1)[0])
 
 # 2. 答え
-B = 1 << 31; EDGE = [0, 1, -1, 2, 3, -3, B, B - 1, -B, -B - 1, B + 1, 2 * B, 2 * B - 1, -2 * B, M, M - 1, -M, -M - 1, 1 << 62, -(1 << 62), 3037000499, 3037000500, -3037000500, 46341, 10**9 + 7, (1 << 32) + 5, 3 << 40]
+B = 1 << 31; EDGE = [0, 1, -1, 2, 3, -3, B, B - 1, -B, -B - 1, B + 1, 2 * B, 2 * B - 1, -2 * B, M, M - 1, -M, -M - 1, 1 << 62, -(1 << 62), 1 << 60, (1 << 60) - 1, (1 << 60) + 1, -(1 << 60), -(1 << 60) - 1, M // 3, M // 3 + 1, -(M // 3) - 1, 3037000499, 3037000500, -3037000500, 46341, 10**9 + 7, (1 << 32) + 5, 3 << 40]
 bads = []; cnt = used = 0
 for q in range(NQ):
-    k = r.random(); c = num(r.choice([2, 3, 7, -1, -5, 1000, B - 1, B, 10**12]))
+    k = r.random(); c = num(r.choice([2, 3, 4, 5, 7, 9, 17, 33, -1, -3, -5, 1000, 65537, B - 1, B, 10**12, 1 << 40, 1 << 61, M]))
     e_ = r.choice(["a * b", "a * a", "a * %s" % c, "(a * b) + a", "(a * b) * a", "(a * b) - (b * b)", "%s * b" % c, "(a * a) * %s" % c])
     if k < 0.4: body = "f : a b ? %s\n" % e_
     elif k < 0.65: body = "f : a b ?\n\t%s > b : 1\n\t%s = a : 2\n\ta < %s : 3\n\t4\n" % (e_, e_, e_)
@@ -49,7 +49,7 @@ for q in range(NQ):
     src = body + "\n" + "".join("0x%x # %s\n0x%x # %s\nprintln_int ((f (@0x%x) (@0x%x)) | 12345)\n" % (0x20000 + 16 * i, num(x), 0x20008 + 16 * i, num(y), 0x20000 + 16 * i, 0x20008 + 16 * i) for i, (x, y) in enumerate(vs))
     t1, e1 = asm(src, "--mul32"); t0, e0 = asm(src)
     if t1 is None or t0 is None: bads.append((src, e1, e0)); continue
-    cnt += 1; used += "sxtw" in t1 or "msub w" in t1; w = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", P], capture_output=True, text=True).stdout
+    cnt += 1; used += "sxtw" in t1 or "sbfx" in t1 or "msub w" in t1; w = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", P], capture_output=True, text=True).stdout
     a1, a0 = run(t1), run(t0)
     if a1 != a0 or (a1[0] != w if a1[1] == "ret" else not w.startswith(a1[0])): bads.append((src, a1, a0, w))
 for b in bads[:2]: print(*b, sep="\n---\n")
