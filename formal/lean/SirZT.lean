@@ -1345,7 +1345,7 @@ theorem tplV_ok (o : AOp) (ml mr : Bool) (s : St) (hs : s.pc = 0) (x y : W) (h9 
 theorem tplV_nostr (o : AOp) (ml mr : Bool) : ∀ i ∈ tplV o ml mr, i.isStr = false := by
   cases ml <;> cases mr <;> cases o <;> decide
 
-/-- 整数の `+ - *` の溢れが無いと言える(値域の解析。`sign_asm.py` の `no_overflow`)ことを、抽象の述語 `nov` で受ける -/
+/-- 両辺が値なら、答えも必ず値だと言える(値域の解析。`+ - *` は溢れない、`/ %` は 0 で割らない)ことを、抽象の述語 `nov` で受ける -/
 def nzlit : E → Bool
   | .lit n => decide (n ≠ 0)
   | .neg (.lit n) => decide (n ≠ 0)
@@ -1365,7 +1365,7 @@ def mb (nov : AOp → E → E → Bool) : E → Bool
   | .op o l r =>
       match o with
       | .add | .sub | .mul => !nov o l r || (mb nov l && mb nov r)
-      | .div | .mod => (mb nov l && mb nov r) || !nzlit r
+      | .div | .mod => (mb nov l && mb nov r) || !(nov o l r || nzlit r)          -- 割る数が 0 でない字面か、範囲に 0 が無い(`nov`)
 
 theorem sem_inR (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) : ∀ e : E, e.lits → InR (sem ρ e)
   | .lit n, _ => InR_clamp n
@@ -1439,8 +1439,9 @@ theorem mb_sound (nov : AOp → E → E → Bool)
   | .op o l r, h, hm => by
       have hl' := h.1
       have hr' := h.2
-      by_cases hd : o = .div ∨ o = .mod
-      · have hm' : (mb nov l && mb nov r || !nzlit r) = false := by rcases hd with rfl | rfl <;> simpa [mb] using hm
+      by_cases hd' : (o = .div ∨ o = .mod) ∧ nov o l r = false
+      · obtain ⟨hd, hnf⟩ := hd'
+        have hm' : (mb nov l && mb nov r || !nzlit r) = false := by rcases hd with rfl | rfl <;> simpa [mb, hnf] using hm
         simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hm'
         obtain ⟨_, hnz⟩ := hm'
         obtain ⟨n, hn', hn, _⟩ := nz_sem ρ r hr' hnz
@@ -1450,7 +1451,7 @@ theorem mb_sound (nov : AOp → E → E → Bool)
             obtain ⟨z, hz⟩ := arithInt_nz o a n (hsl ▸ sem_inR ρ hρ l hl') hn hd
             exact ⟨z, by show arith o (sem ρ l) (sem ρ r) = some z; rw [hsl, hn']; simpa [arith] using hz⟩
       · have hm' : (!nov o l r || (mb nov l && mb nov r)) = false := by
-          cases o <;> first | simpa [mb] using hm | (exfalso; exact hd (by simp))
+          cases hno : nov o l r <;> cases o <;> simp_all [mb]
         simp only [Bool.or_eq_false_iff, Bool.not_eq_false', Bool.not_not] at hm'
         obtain ⟨hn, hlr⟩ := hm'
         have hk := hnov o l r hn
@@ -2845,11 +2846,10 @@ def rng (Γ : Ctx) : E → Option (Int × Int)
       | _, _, _ => none
   | _ => none
 
-/-- 溢れない演算の判定(`maybe` の `range_of(n) is not None`) -/
+/-- 必ず値になる演算の判定(`maybe` の `range_of(n) is not None`)。`+ - *` は溢れない、`/ %` は割る数の範囲に 0 が無い -/
 def novG (Γ : Ctx) (o : AOp) (l r : E) : Bool :=
   match o with
-  | .add | .sub | .mul => (rng Γ (.op o l r)).isSome
-  | _ => false
+  | .add | .sub | .mul | .div | .mod => (rng Γ (.op o l r)).isSome
 
 theorem lin_bound (x xl xh y : Int) (h1 : xl ≤ x) (h2 : x ≤ xh) :
     min (xl * y) (xh * y) ≤ x * y ∧ x * y ≤ max (xl * y) (xh * y) := by
@@ -4557,8 +4557,9 @@ theorem mb_sound2c (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
   | .op o l r, h, hm => by
       have hl' := h.1
       have hr' := h.2
-      by_cases hd : o = .div ∨ o = .mod
-      · have hm' : (mb nov l && mb nov r || !nzlit r) = false := by rcases hd with rfl | rfl <;> simpa [mb] using hm
+      by_cases hd' : (o = .div ∨ o = .mod) ∧ nov o l r = false
+      · obtain ⟨hd, hnf⟩ := hd'
+        have hm' : (mb nov l && mb nov r || !nzlit r) = false := by rcases hd with rfl | rfl <;> simpa [mb, hnf] using hm
         simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hm'
         obtain ⟨_, hnz⟩ := hm'
         have hrl := nzlit_lits r hnz hr'
@@ -4570,7 +4571,7 @@ theorem mb_sound2c (nov : AOp → E → E → Bool) (Φ : Nat → List (Option I
             obtain ⟨z, hz⟩ := arithInt_nz o a n (hsl ▸ sem2_inRc Φ hΦ ρ hρ l hl') hn hd
             exact ⟨z, by show arith o (sem2 Φ ρ l) (sem2 Φ ρ r) = some z; rw [hsl, hn']; simpa [arith] using hz⟩
       · have hm' : (!nov o l r || (mb nov l && mb nov r)) = false := by
-          cases o <;> first | simpa [mb] using hm | (exfalso; exact hd (by simp))
+          cases hno : nov o l r <;> cases o <;> simp_all [mb]
         simp only [Bool.or_eq_false_iff, Bool.not_eq_false', Bool.not_not] at hm'
         obtain ⟨hn, hlr⟩ := hm'
         have hk := hnov o l r hn ρ
