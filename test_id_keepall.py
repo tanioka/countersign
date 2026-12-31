@@ -54,7 +54,7 @@ def build(arg):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--strict", "--charset=utf32", "--target=linux", f, "-o", out],
                        capture_output=True, text=True, timeout=300, env=env, preexec_fn=cap if resource else None)
     if "MemoryError" in r.stderr: big.append("%s%s" % (os.path.basename(f), "(全部生かす)" if keep else ""))      # 枝分けが膨らむと 1 本で 5 GB を超え、CI の機械ごと落ちたことがある(v3_085)
-    return open(out, "rb").read() if r.returncode == 0 and os.path.exists(out) else ("断り: " + (r.stderr.strip().splitlines() or [""])[-1][:100]).encode()
+    return open(out, "rb").read() if r.returncode == 0 and os.path.exists(out) else ("断り: " + next((l for l in r.stderr.splitlines() if "出せません: " in l), (r.stderr.strip().splitlines() or [""])[-1])[:100]).encode()
 jobs = [(f, k) for f in SAMP for k in (False, True)]
 with ThreadPoolExecutor(2) as ex: res = list(ex.map(build, jobs))
 bad = 0; made = 0

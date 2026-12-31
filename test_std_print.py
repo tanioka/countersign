@@ -34,7 +34,7 @@ def comp(src, strict=True):
     open(F_, "w", encoding="utf-8").write(src); A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False; o, e = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([F_, "--no-lint"] + ["--strict"] * strict)
     SAID[0] = e.getvalue()
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1][-160:]
+    if rc: return "断り " + A.refusal_line(e.getvalue())[-160:]
     m = a64emu.Emu(o.getvalue(), b"", 60_000_000); why = m.run(); out = m.out if isinstance(m.out, str) else bytes(m.out).decode("latin1")
     return out if why == "ret" else "止まる %s %r" % (why, out)
 H = {"ad": "a b ? a + b", "a3": "a b c ? a + b * c", "sq": "x ? x * x", "sm": "[~v] ? [+] v", "tl": "[a ~q] ? q", "t2": "[a b ~q] ? q", "hd": "[a ~q] ? a", "id": "[~v] ? v", "ln": "[~v] ? ||v||", "w9": "[~v] ? v 9",

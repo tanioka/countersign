@@ -32,7 +32,7 @@ def comp(src, strict=True):
     """出した機械語を a64emu で走らせた答え(印 TOPKIND で読む)。断れば "断り …" """
     open(F_, "w", encoding="utf-8").write(src); A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False; o, e = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([F_, "--no-lint"] + ["--strict"] * strict)
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1]
+    if rc: return "断り " + A.refusal_line(e.getvalue())
     m = a64emu.Emu(o.getvalue(), b"", 20_000_000); why = m.run()
     if why != "ret": return "止まる " + why
     k = re.search(r"// TOPKIND: (\S+)", o.getvalue()); k = k.group(1) if k else "I"; x, n, fl = m.r[0] & M64, m.r[1] & M64, m.r[2] & M64

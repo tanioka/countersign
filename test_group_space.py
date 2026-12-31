@@ -19,7 +19,7 @@ def machine(src):
     p = os.path.join(D, "m.sn"); open(p, "w", encoding="utf-8").write("`std.sn`@~\n\n" + src)
     o = io.StringIO(); e = io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([p, "--no-lint"])
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1][:120]
+    if rc: return "断り " + sign_asm.refusal_line(e.getvalue())[:120]
     m = a64emu.Emu(o.getvalue(), b"", 10**7); why = m.run(); return why + " " + bytes(m.out).decode()
 DEFS = "inc : x ? x + 1\ndouble : x ? x * 2\nx : 1\ny : 2\nz : 3\n\n"
 SAME = [("利用者の例: `+ 2  * 4  5` は `[+ 2] [* 4] 5`", "+ 2  * 4  5", "[+ 2] [* 4] 5"),
