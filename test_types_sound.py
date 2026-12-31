@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """型の静的パス(sign_types.py。エディタの注釈と sign_check.py が使う)の健全さ: 型が付いた最後の式を --strict で走らせた値が、その型に合う。
 値は `!_` でもよい(どの型にも入る)。決まらない物は Atom。
- 1. tests/cases*.txt の全部。合わないのは、下の KNOWN(溢れ・0 回の繰り返しなど、値を見ないと決まらない物)だけ。
+ 1. tests/cases*.txt の全部。合わないのは、下の KNOWN(溢れ・0 回の繰り返し・要素の全部消える写像 `([/ 0,] 5 6) * 2` など、値を見ないと決まらない物)だけ。
  2. ふだんの書き方(samples/)で、名前の型が Atom だらけになっていない。
  3. 知っている形の型。"""
 import collections, contextlib, glob, io, os, sys, tempfile
@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import sign_interp as S, sign_types as T
 S.DEF_END_BLANK[0] = True; S.WORK_LIMIT[0] = 200000
 D = tempfile.mkdtemp(); os.chdir(D); open("option.ms", "w").write("layer : 1\n"); P = os.path.join(D, "t.sn")
-KNOWN = set("""cases115:z3 cases69:v07 cases79:k652 cases81:e36 cases81:e72 cases93:s85b4 casesP1:bl10 casesP1:dx1 casesP1:hd32 casesP1:ls04 casesP1:oz33 casesP1:pp23 casesP1:vd38""".split())
+KNOWN = set("""cases115:z3 cases69:v07 cases79:k652 cases81:e36 cases81:e72 cases93:s85b4 cases98:c5 cases99:e5 casesP1:bl10 casesP1:dx1 casesP1:hd32 casesP1:ls04 casesP1:oz33 casesP1:pp23 casesP1:vd38""".split())
 
 
 def kinds(v):
