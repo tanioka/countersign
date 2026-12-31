@@ -195,7 +195,7 @@ def rewrite(nodes, info):
     def applied(x):
         """写像の点なしを当てた式か"""
         u = unb(x); return u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 and is_map(unb(u[1][0]))
-    def bare(x): return x[2] if x[2][0] == "block" else ("block", x[2])      # 撒いた項 `X~` の X
+    def bare(x): return x[2] if x[2][0] in ("block", "id") else ("block", x[2])      # 撒いた項 `X~` の X。名前は括らない(名前だけの括り `(q)` は、丸ごと 1 つの項になる。R24)
     def go(x, loc, il):
         if isinstance(x, list): return [go(y, loc, il) if isinstance(y, (tuple, list)) else y for y in x]
         if not x or x[0] == "lam": return x                       # 入れ子の関数の中は、仮引数に来る値を見積もっていない

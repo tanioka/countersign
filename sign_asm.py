@@ -846,8 +846,13 @@ def expand_aliases(nodes):
         op, s, as_ = m
         if len(as_) > 1 and not all(num_(a) for a in as_): raise AsmError("写像の点なしの実引数に、器かもしれない物と、ほかの物を並べた答えの算術は、まだ出せません(並べた器は、要素でなく丸ごと写す)")
         if op == "|": return []                       # `!_` も捕まえるので、いつも要素が残る
-        if van_(m): return [cond_(("seq", [s, a])) for a in as_]      # 消えずに残る答えがあるか(選択写像なら、成り立つ要素)
-        if any(sure_(a, loose) for a in as_): return [] if loose or op not in ("+", "-", "*", "call") else [cond_(("seq", [s, a])) for a in as_ if sure_(a)]      # 計算の写像: 必ずある実引数があれば、答えも空でない(溢れれば消える)
+        def left_(a):
+            """実引数 a を写した答えが残る条件。数 1 つなら、写さずに計算だけを書く"""
+            if not num_(a) or op == "&": return cond_(("seq", [s, a]))
+            p = (a, s[3]) if s[1] == "right" else (s[3], a); e = ("block", ("bin", op) + p)
+            return cond_(("seq", [s[3], a]) if op == "call" else ("cmp", list(p), [op]) if op in SEL_ else e if sure_(a) else ("bin", "&", a, e))      # `!_` の実引数は、写す前に消える(`!_ / 0` は 0 で、`!_` でない)
+        if van_(m): return [left_(a) for a in as_]      # 消えずに残る答えがあるか(選択写像なら、成り立つ要素)
+        if any(sure_(a, loose) for a in as_): return [] if loose or op not in ("+", "-", "*", "call") else [left_(a) for a in as_ if sure_(a)]      # 計算の写像: 必ずある実引数があれば、答えも空でない(溢れれば消える)
         return [cond_(a) for a in as_]
     def scal_lit_(y, d=0):                            # 数の字面か、数の字面を本体にした値の名前(`xs : [10]` は数 10、`[x] ≅ x`)
         while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]

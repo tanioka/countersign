@@ -27,6 +27,7 @@ SEATED = []                                                    # 括りの口に
 LEFT = [False]                                                 # 後の段に任せた並びがあるか(無ければ、WIDE で出し直しても同じ)
 WEAK = [True]                                                  # 見立てで `!_` になりうるだけの項(割り算・添字・関数の答えなど、外れの見えない物)も組み分けるか。断ったら切って出し直す(sign_asm.main_)
 HIT = [False]                                                  # そういう項で組み分けたか、断ったか
+PART = [False]                                                 # sections が、見立てだけで、写像の受ける器の有無の枝に分けたか(lower が HIT に入れる)
 NOTE = [lambda t: print(t, file=sys.stderr)]                   # 知らせの出し先(sign_asm.main_ が差し替える)
 
 
@@ -2896,6 +2897,7 @@ def sections(nodes, chain=False):
     書き直していたので、`!_ + 1` の 1 になっていた。器の実引数は、節が丸ごと受ける(`[* 2] xs` は繰り返し)ので、関数にするのは数と分かる物だけ。消えない物は二項の式にする。
     chain: 節を並べた合成 `[- 1] [* 2] (f x)`(左から順に当てる)だけを見て、関数を並べた合成にする。後の段(compose_sections)が括り直すと、残った時の順が変わるので、その前に呼ぶ"""
     def seen(x): return isinstance(x, (tuple, list)) and (isinstance(x, tuple) and len(x) > 3 and x[0] == "sec" and (is_sec(x) or not chain and (x[1] == "fold" or len(x) > 4 and x[4])) or any(seen(y) for y in x))
+    if not chain: PART[0] = False
     if not S.STRICT_GATES or not seen(nodes): return nodes
     HIT[0] = False; ch = [False]; r = Rows(nodes); info = r.info; defs = []; made = {}; taken = set(info.fns) | set(info.vals); spent = set()
     named = info.secs                                       # `p : [+ 1]` の `p (f x)`
@@ -2942,7 +2944,9 @@ def sections(nodes, chain=False):
             lose = info.loses(h, loc)
             if (lose == 2 or len(as_) == 1 and (call or h[2] in SECOPS[:5])) and all(info.kind(y, loc) == "s" and r.dup(y) for y in as_) and (call or info.kind(h[3], loc) == "s") and r.dup(h[3]):
                 n = None                                 # 答えの消えない写像は、受けた実引数の数。消えうる写像(溢れも)は、残る答えの数
-                for y in as_: z = ("norm", ("block", ("seq", [unb(h[3]), y]) if call else two_term(h, y)) if lose else y); n = z if n is None else ("bin", "+", n, z)
+                def got(y):                              # y を写した答え。`!_` の実引数は、写す前に消える(`!_ / 0` は 0 で、`!_` でない)
+                    e = ("seq", [unb(h[3]), y]) if call else two_term(h, y); return ("block", ("bin", "&", y, ("block", e)) if not call and h[2] in SECOPS[:5] and info.level(y, loc) else e)
+                for y in as_: z = ("norm", got(y) if lose else y); n = z if n is None else ("bin", "+", n, z)
                 return ("block", n) if any(info.level(y, loc) == 0 for y in as_) else ("block", ("cases", [(y, n) for y in as_] + [(None, ("id", "__"))], "nofall"))
             if len(as_) == 1 and info.kind(as_[0], loc) == "l":      # 空の器は写像が残る
                 if info.level(as_[0], loc) == 0: return None
@@ -2961,7 +2965,7 @@ def sections(nodes, chain=False):
         if u[0] != "seq" or len(u) != 2 or not isinstance(u[1], list) or len(u[1]) < 2 or not is_map(unb(u[1][0])): return None
         as_ = [unb(y)[2] if unb(y)[:2] == ("post", "~") and len(unb(y)) == 3 else y for y in u[1][1:]]
         if unb(u[1][0])[2] == "|" or any(info.level(y, at) < 2 for y in as_): return True      # 必ず 1 つは受ける
-        if len(its) - 1 != len(ps) or any(info.level(y, loc) == 2 or info.mayfn(y, loc) for y in its[1:-1]): return None
+        if len(its) - 1 != len(ps) or any(info.kind(y, loc) != "s" or info.level(y, loc) == 2 or info.mayfn(y, loc) for y in its[1:-1]): return None      # 前の実引数が 1 つずつ口を埋めて、写像が最後の口に来る時だけ
         if ps[-1][0] == "destr" and r.nil(blank(b, set(names_of(ps[-1])))): return True
         if len(as_) == 1 and r.dup(as_[0]) and (w is None or all(r.steady(n, loc) for n in w[1])): return as_[0]
         return True if ps[-1][0] == "name" and not optional(ps[-1]) else None
@@ -3006,7 +3010,10 @@ def sections(nodes, chain=False):
                 more = i < len(its) - 1 or place is False and i > 0 and info.mayfn(its[0], loc)
                 u = unb(a); w = mapname(u[2] if u[:2] == ("post", "~") and len(u) == 3 else a, loc); c = None if more else parted(h, its, w, loc)
                 if c is True: continue                           # 空の器を受けても `!_` を答える関数: 残った時と同じ
-                if c is not None: return ("block", ("cases", [(c, x), (None, ("id", "__"))], "nofall"))      # 答えが全部消えただけの空の器なら、g は走る
+                if c is not None:
+                    guess = w is None and not info.seen_void(c)
+                    if guess and not WEAK[0]: continue           # 枝に分けて断った時の出し直し: 組み分けずに出す(知らせが付く)
+                    PART[0] = PART[0] or guess; return ("block", ("cases", [(c, x), (None, ("id", "__"))], "nofall"))      # 答えが全部消えただけの空の器なら、g は走る
                 if w is None: bare(a, loc, more)
                 elif more and info.fades(unb(unb(w[0])[1][0]), {}): bare(w[0], {}, True)      # 答えの消えない写像の `q 7` は、残っても後ろの 1 つを写すので、並べた器と同じ
         if not ss:
@@ -4184,7 +4191,7 @@ def whole_items(nodes, info):
 
 def lower(nodes):
     """並びを読んだ後の節の並び(直す所が無ければ、元のまま)"""
-    LEFT[0] = HIT[0] = CAME[0] = False; EXACT.clear(); STOPS.clear(); RISKS.clear()
+    LEFT[0] = CAME[0] = False; HIT[0] = PART[0]; EXACT.clear(); STOPS.clear(); RISKS.clear()
     if not S.STRICT_GATES: return nodes
     r = Rows(nodes); whole_items(nodes, r.info); out = r.run()
     if out is not nodes: r.notes()
