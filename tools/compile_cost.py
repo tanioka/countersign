@@ -79,7 +79,7 @@ def machine():
     out = ["機械: %s(%s、CPU %s 本%s)" % (cpu or "不明", platform.machine(), os.cpu_count(), "、メモリ %d MB" % mem if mem else ""), "OS: %s / Python %s" % (platform.platform(), platform.python_version())]
     hot = [x for x in (ask("vcgencmd", c) if len(c.split()) == 1 else ask("vcgencmd", *c.split()) for c in ("measure_temp", "get_throttled", "measure_clock arm")) if x]
     if hot: out.append("状態: " + "  ".join(hot))
-    ver = ask("git", "-C", HERE, "log", "-1", "--format=%h %cs"); out.append("版: " + (ver or "不明(git の置き場でない)"))
+    ver = ask("git", "-C", HERE, "log", "-1", "--date=short", "--format=%h %cd"); out.append("版: " + (ver or "不明(git の置き場でない)"))
     return out
 
 
