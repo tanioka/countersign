@@ -2440,7 +2440,7 @@ class FnGen:
             q_ = rq_(r); self.gen(r, True)
             if aw: self.fset_from(r, q_)
             self.lines.append("%s:" % done); return
-        if self.char_unit(l):                              # 文字が左: `!_` は 0(gen_bin と同じ)
+        if self.char_unit(l) and self.prog.kind(r, self.kinds) in ("I", "D"):      # 文字が左: `!_` は 0(gen_bin と同じ)
             no = self.prog.label(); self.gen_cond(l, no)
             q_ = rq_(r); self.gen(r, True)
             if aw: self.fset_from(r, q_)
@@ -2699,20 +2699,16 @@ class FnGen:
             if self.prog.kind(r, self.kinds) == "C": self.gen_char_value(r)
             else: self.gen(r)
             self.lines.append("%s:" % done); return
-        if op == "&" and self.char_unit(l) and self.prog.kind(r, self.kinds) in ("I", "C", "D"):
-            # 文字(文字の比べの答えも)が左の `c & v`: 文字の `!_` は 0 で、数の印のビット列ではないので、条件として見る
+        if op == "&" and self.char_unit(l) and self.prog.kind(r, self.kinds) in ("I", "D"):
+            # 文字(文字の比べの答えも)が左の `c & v`: 文字の `!_` は 0 で、数の印のビット列ではないので、条件として見る。右も文字の形は gen_char_value が出す
             no, done, aw = self.prog.label(), self.prog.label(), self.faware()
             self.gen_cond(l, no)
-            if self.prog.kind(r, self.kinds) == "C": self.gen_char_value(r)
-            else:
-                rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
-                if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()
-                elif aw: self.fset_from(r, rq)
+            rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
+            if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()
+            elif aw: self.fset_from(r, rq)
             self.emit("b %s" % done); self.lines.append("%s:" % no)
-            if self.prog.kind(r, self.kinds) == "C": self.emit("mov x0, #0", "文字の `!_`")
-            else:
-                self.niche(); self.emit("mov x0, x13", "左が `!_` なら `!_`")
-                if aw: self.emit("mov x17, #0", "印: `!_`")
+            self.niche(); self.emit("mov x0, x13", "左が `!_` なら `!_`")
+            if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done); return
         if op == "&":                                   # 左が `__` なら `__`、そうでなければ右
             aw = self.faware()
