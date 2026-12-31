@@ -111,6 +111,18 @@ def prog():
             nm = "f%d" % i; fns.append((nm, R.choice([1, 1, 2, 3])))
             if R.random() < 0.5: lines.append("%s : [h ~t] ? %s\n" % (nm, expr(names + ["h", "t"], fns)))
             else: lines.append("%s : [h ~t] ?\n\tt ' 0 : %s\n\t%s\n" % (nm, R.choice(["h + (%s t)" % nm, "1 + (%s t)" % nm, "(%s t) h" % nm, expr(names + ["h", "t"], fns)]), R.choice(["h", "1", "0"])))
+        elif R.random() < 0.3:                                      # 名前の仮引数 + 残りだけの口(標準ライブラリの str_put・サンプルの putstr の形)
+            nm = "p%d" % i; h = "k%d" % i
+            if R.random() < 0.5:
+                lines.append("%s : b i [~s] ?\n\t%s\n\t(0x9000000 # (s ' (i))) : %s b (i + 1) s\n\t%s\n" % (nm, R.choice(["i >= ||s|| : i", "i > 4 : ||s||", "i >= ||s|| : b"]), nm, R.choice(["b", "i", "0"])))
+                fns.append((nm, 3)); wa = "%s %s 0 %%s" % (nm, R.choice(["1", "2", "(@0x10000)"]))
+            else:
+                lines.append("%s : b [~s] ? %s b (~s) 0\n%s : b s i ?\n\ti >= ||s|| : i\n\t(0x9000000 # ((s ' (i)) - \\a)) : %s b (~s) (i + 1)\n\tb\n" % (nm, h, h, h))
+                fns.append((nm, 2)); wa = "%s %s %%s" % (nm, R.choice(["1", "2", "(@0x10000)"]))
+            if R.random() < 0.85:                                   # 形の合う呼びを 1 つは置く(乱数の実引数だけでは、通る形がほとんど出ない)
+                fns.pop(); v = "u%d" % i
+                lines.append("%s : %s\n" % (v, wa % R.choice(["`ab`", "`abc`", "`c`", "\\a", "`ab`", "7", "[1 2]", "__", "0x10", "``"])))
+                names.append(v)
         elif R.random() < 0.2:                                      # 記憶へ仮引数を書く関数・順に行う関数・その再帰の輪(実物のプログラムの形)。`__` は「無い」
             nm = "m%d" % i; q = "q%d" % i; v = lambda: R.choice(["a", "a", "(a + 1)", "\\a", "`ab`", "[1 2]", "__", "(@0x10008)"])
             lines.append("%s : a b ? b\n" % q)
@@ -154,5 +166,14 @@ for src_, want in [("q : a b ? b\nm : a ?\n\ta > 3 : __\n\tq (0x10008 # a) (m (a
 for src_, want in [("f : c ? [(c - \\a) 1]\n\nf \\b\n", True), ("f : c ? [(c && 255) 1]\n\nf \\b\n", True), ("f : c ? [(c * 2) 1]\n\nf \\b\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("%s: %s" % ("None のはず" if want else "None でないはず(文字 * 数 は文字列)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
+# 名前の仮引数 + 残りだけの口(`putstr : base i [~s]`): 残りへ文字列・文字を 1 つ渡す呼びだけを通す
+M_ = "q : a b ? b\np : b i [~s] ?\n\ti >= ||s|| : 0\n\tq ((0x10000 + (0x8 * i)) # ((s ' (i)) - \\a)) (p b (i + 1) s)\n\n"
+for a_, want in [("`abc`", True), ("`c`", True), ("\\a", True), ("7", False), ("[1 2]", False), ("0x10", False)]:
+    r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0 " + a_ + "\n[(@0x10000) 5]\n"), os.path.join(HERE, "_.sn"))
+    check("`名前… [~s]` の残りへ %s を渡す: %s" % (a_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0\n"), os.path.join(HERE, "_.sn"))
+check("`名前… [~s]` の残りを渡さない呼びは None でないはず", r_ is not None, str(r_))
+r_ = V.sensitive_program(S.parse_source("[2 3] * (||__||)\n"), os.path.join(HERE, "_.sn"))
+check("定義の無い `__` の長さは書き直さない(None でないはず)", r_ is not None, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
