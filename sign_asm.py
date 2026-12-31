@@ -122,6 +122,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [False]  # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--rangediv で入れる。実機で測るまで既定にしない
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
+OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
@@ -6661,15 +6662,18 @@ class FnGen:
         if as_value: false_label = self.prog.label()
         # 各項は左から順に、必要になったときにだけ評価する(外れた時点で止まり、後ろの項は評価しない)。
         # 連なった比較 `a < b < c` の真ん中は 2 回使うので、式ならスロットに預ける。
-        held = 0
-        def operand(o):
+        held = 0; never = set()                                  # never: 溢れた時は外れの道へ飛んだので、ここまで来れば `!_` でない項
+        def operand(o, ix, pure_next):
             nonlocal held
             if not isc and self.simple(o) and not self.uflag(o): return ("n", o)
             # UInt の 2^63・Int の最小値は、値の語と印の対で受ける。Int の最小値は、比べの答えが値として外へ出る(as_value)のに
             # その先が印を読まない時は頼まない(頼むと、外へ出た最小値が印なしの `!_` に見える。頼まなければ、作る所で止まる)
             rq = (not isc) and (self.ureq(o) or ((not as_value or aw) and self.ireq(o)))
             if isc: self.gen_char_value(o)
-            else: self.gen(o)
+            else:
+                n0_, c0_ = len(self.lines), len(self.__dict__.get("cold", []))
+                self.gen(o)
+                if pure_next and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
             t = self.tmp(); held += 1
             self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項")
             if rq:
@@ -6689,11 +6693,11 @@ class FnGen:
         def put(ref, reg):
             if ref[0] == "n": self.load(ref[1], reg)
             else: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(ref[1])))
-        prev = operand(operands[0])
+        prev = operand(operands[0], 0, not isc and self.simple(operands[1]))      # 左が溢れても、右の項は評価する(中の出力・罠): 右が字面か名前の時だけ飛べる
         for i, o in enumerate(ops):
-            cur = operand(operands[i + 1])
+            cur = operand(operands[i + 1], i + 1, True)
             put(prev, "x9"); put(cur, "x10")
-            ml, mr = mu(operands[i]), mu(operands[i + 1])
+            ml, mr = mu(operands[i]) and i not in never, mu(operands[i + 1]) and i + 1 not in never
             ident = False        # V6・R62: `!=`・`!==` も、相手が `!_` なら `!_`(前は「片方だけ `!_` なら成り立つ」と読んでいた。インタープリタと同じに直す)
             if ident:
                 if not isc: self.niche()
@@ -6728,6 +6732,34 @@ class FnGen:
             self.lines.append("%s:" % false_label); unit_val("x0")
             if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
+
+    def ovf_jump(self, o, n0, c0, false_label, pair):
+        """比べの項 o(いま self.gen(o) で出した所。命令は self.lines の n0 から、冷たい道は cold の c0 から)が Int の和・差・積で、`!_` になるのが
+        自分の溢れだけの時、溢れの冷たい道の終わりを「x0 に `!_` を置いて戻る」から「外れの道へ飛ぶ」へ替える(替えたら True)。
+        `!_` との比べは外れなので答えは同じで(V6)、ふつうの道では「`!_` か」の比べが要らなくなる。溢れた印(V11)は冷たい道が前と同じく置く。
+        ふつうの道の答えは印のビット列にならない(溢れの検査の ccmp が、最小値に着いた時も冷たい道へ送る)。
+        pair: 最小値を値の語と印の対で受ける形。冷たい道が 2 つ(溢れ・最小値)あり、溢れの方だけを飛ばす。最小値の方は値として合流する"""
+        while o[0] == "block": o = o[1]
+        if not (OVFJUMP[0] and PEEP[0]) or o[0] != "bin" or o[1] not in ("+", "-", "*"): return False
+        ls, cold = self.lines[n0:], self.__dict__.get("cold", [])
+        if len(ls) < 4 or not re.fullmatch(r"\.L\w+:", ls[-1]): return False
+        done = ls[-1][:-1]; hot = [l_.split("//")[0].strip() for l_ in ls[-4:-1]]
+        m = re.fullmatch(r"b\.vs (\.L\w+)", hot[1]); v = re.fullmatch(r"mov x0, (x9|x11)", hot[2])
+        if not (m and v and re.fullmatch(r"ccmp xzr, %s, #1, (vc|eq)" % v.group(1), hot[0])): return False
+        ref = re.compile(re.escape(done) + r"(?!\w)")
+        if any(ref.search(l_) for l_ in ls[:-1]): return False                       # 項が `!_` の時の道など、ほかからも合流する
+        at = [k for k in range(c0, len(cold)) if ref.search(cold[k])]
+        if not at or "%s:" % m.group(1) not in cold[c0:] or any(cold[k] != "\tb %s" % done for k in at) or at[-1] != len(cold) - 1: return False
+        code = lambda k: cold[k].split("//")[0].strip()
+        if any(code(k - 1) != "movz x0, #0x8000, lsl #48" for k in at): return False
+        jump = "\tb %s  // 溢れは `!_`(V5)。`!_` との比べは外れ(V6)" % false_label
+        if pair:
+            if len(at) != 2 or code(at[0] - 2) != "mov x17, #0" or code(at[1] - 2) != "mov x17, #1" or not re.fullmatch(r"\.L\w+:", cold[at[1] - 3]) or at[1] - 3 != at[0] + 1: return False
+            cold[at[0] - 2:at[0] + 1] = [jump]
+        else:
+            if len(at) != 1: return False
+            cold[at[0] - 1:] = [jump]; self.lines.pop()                          # 合流の印にはもう誰も飛ばない
+        return True
 
     # ---- 組み立て ----
     def finish(self, label, export=False):
@@ -25279,7 +25311,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--rangediv] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--rangediv] [--no-ovfjump] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25430,6 +25462,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--ovfjump": OVFJUMP[0] = True                # 比べの項の計算が溢れたら、外れの道へ直に飛ぶ(既定)
+        elif a == "--no-ovfjump": OVFJUMP[0] = False
         elif a == "--rangediv": RANGEDIV[0] = True              # 割られる数の範囲が分かる時、字面で割る所を掛け算 1 つとずらしにする
         elif a == "--no-rangediv": RANGEDIV[0] = False
         elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
