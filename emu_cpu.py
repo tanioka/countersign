@@ -196,6 +196,9 @@ class Cpu:
             elif op == "cneg":
                 v = self.reg(args[1]); self.setreg(args[0], (-v) & M64 if self.cond(args[2]) else v)
             elif op == "mul": self.setreg(args[0], (self.reg(args[1]) * self.reg(args[2])) & M64)
+            elif op == "smull":
+                a_, b_ = self.reg(args[1]) & 0xFFFFFFFF, self.reg(args[2]) & 0xFFFFFFFF
+                self.setreg(args[0], ((a_ - ((a_ >> 31) << 32)) * (b_ - ((b_ >> 31) << 32))) & M64)
             elif op == "smulh": self.setreg(args[0], ((s64(self.reg(args[1])) * s64(self.reg(args[2]))) >> 64) & M64)
             elif op == "umulh": self.setreg(args[0], ((self.reg(args[1]) * self.reg(args[2])) >> 64) & M64)
             elif op == "sdiv":
