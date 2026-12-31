@@ -4855,10 +4855,9 @@ def binop(op, l, rt):                                          # rt: 右辺の t
             rt = (lambda: _rt3()) if op == "'" else (lambda: id_operand(_rt3(), _wh))
     if STRICT_GATES and op in ABS_OPS:                          # R62: 関数を指す番地を当てた値の演算子の答え(ABS)は、外の値の演算子と `==`・`!==` で運ばれる
         if l is ABS: rt(); return ABS
-        if not (is_unit(l) and op in ("<", "<=", "=", "==", ">=", ">")):
-            r_ = rt()
-            if r_ is ABS: return ABS
-            rt = lambda: r_
+        r_ = rt()
+        if r_ is ABS: return ABS if not (is_unit(l) and op in ("<", "<=", "=", "==", ">=", ">")) else UNIT
+        rt = lambda: r_
     if op == "#":
         EFFECTS[0] += 1
         r = rt()
@@ -4879,8 +4878,8 @@ def binop(op, l, rt):                                          # rt: 右辺の t
         r = rt(); return UNIT if is_unit(r) else r
     if op == "|": return l if not is_unit(l) else rt()
     if op in ("<", "<=", "=", "==", ">=", ">"):
-        if is_unit(l): return UNIT                             # 零射: 右辺は評価しない
-        r = rt(); return UNIT if is_unit(r) else compare(op, l, r)
+        r = rt()                                               # V7「ほかの演算子は両側を読む」: 左が `!_` でも右を評価する(短絡は `&`・`|` だけ)
+        return UNIT if is_unit(l) or is_unit(r) else compare(op, l, r)
     r = rt()
     if op in ("!=", "!=="):                                    # 両辺とも恒等射
         if STRICT_GATES and (is_unit(l) or is_unit(r)): return UNIT          # R48: `!=`・`!==` も `!_` が答えを `!_` にする所
@@ -6968,19 +6967,17 @@ def _ev(n, env):
         vals, ops = [ev(n[1][0], env)], n[2]
         if STRICT_GATES and len(ops) > 1: vals[0] = leftover_operand(ru_unit(vals[0]))     # 法則48: 連鎖の項に残った関数も `==` と同じ知らせ
         if STRICT_GATES and len(ops) == 1 and addr_face(vals[0]) != "other":
-            if is_unit(vals[0]): return UNIT
+            if is_unit(vals[0]): ev(n[1][1], env); return UNIT      # V7: 比べは両側を読む
             return addr_op(ops[0], vals[0], ev(n[1][1], env), n[1][0], n[1][1], n, env)
         if STRICT_GATES and len(ops) == 1 and not is_unit(vals[0]):         # R62: 右が関数を指す番地か、その演算の答え(ABS)なら番地の比べ
             r0 = ev(n[1][1], env)
             if r0 is ABS or addr_face(r0) == "fn": return addr_op(ops[0], vals[0], r0, n[1][0], n[1][1], n, env)
             return binop(ops[0], vals[0], lambda: r0)
         if len(ops) == 1: return binop(ops[0], vals[0], lambda: ev(n[1][1], env))
-        for i, op in enumerate(ops):           # 零射に落ちた時点で以降は評価しない
-            if is_unit(vals[i]): return UNIT
-            nxt = ev(n[1][i + 1], env)
-            if STRICT_GATES: nxt = leftover_operand(ru_unit(nxt))
-            if is_unit(nxt) or is_unit(compare(op, vals[i], nxt)): return UNIT
-            vals.append(nxt)
+        for x in n[1][1:]:                     # V7: 比べは短絡しない。連鎖も、項を全部読んでから比べる(alpha1 の interpret.js の infixOperands と同じ)
+            nxt = ev(x, env); vals.append(leftover_operand(ru_unit(nxt)) if STRICT_GATES else nxt)
+        for i, op in enumerate(ops):
+            if is_unit(vals[i]) or is_unit(vals[i + 1]) or is_unit(compare(op, vals[i], vals[i + 1])): return UNIT
         return vals[len(vals) // 2] if len(vals) > 2 else compare(ops[0], vals[0], vals[1])
     if k == "not": return logical_not(ev(n[1], env))
     if k == "neg":
