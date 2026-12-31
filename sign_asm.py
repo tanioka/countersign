@@ -3843,6 +3843,11 @@ class FnGen:
         self.emit("mov x0, x11", "`__` でない要素の数")
         for _ in range(len(ts) + sum(v != "val" for v in fl.values())): self.free()
 
+    def gen_norm_item(self, it):
+        """並びの項の長さを x0 に。当てられずに残った写像 `q : [* 2,] (空)` は、並べても要素を足さない(`||1 q||` は 1)"""
+        self.gen_norm(("norm", it))
+        if STRICT[0] and self.mapped(it): self.niche(); self.emit("cmp x0, x13"); self.emit("csel x0, xzr, x0, eq", "残った写像は 0 個")
+
     def gen_norm(self, n):
         ls = self.static_list(n[1]); it = ls[1] if ls is not None else None
         if it is not None: self.emit("mov x0, #%d" % len(it), "要素が全部 `__` にならない Int の並びの長さ"); return
@@ -3861,7 +3866,7 @@ class FnGen:
                 acc_ = self.tmp()
                 self.emit("mov x9, #0"); self.emit("str x9, [x29, #%d]" % self.off(acc_), "長さの和")
                 for it_ in sq_[1]:
-                    self.gen_norm(("norm", it_))
+                    self.gen_norm_item(it_)
                     self.emit("ldr x9, [x29, #%d]" % self.off(acc_)); self.emit("add x9, x9, x0"); self.emit("str x9, [x29, #%d]" % self.off(acc_))
                 self.emit("ldr x0, [x29, #%d]" % self.off(acc_)); self.free()
                 return
@@ -3875,7 +3880,7 @@ class FnGen:
                 acc_ = self.tmp()
                 self.emit("mov x9, #0"); self.emit("str x9, [x29, #%d]" % self.off(acc_), "長さの和")
                 for it_ in its_:
-                    self.gen_norm(("norm", it_))
+                    self.gen_norm_item(it_)
                     self.emit("ldr x9, [x29, #%d]" % self.off(acc_)); self.emit("add x9, x9, x0"); self.emit("str x9, [x29, #%d]" % self.off(acc_))
                 self.emit("ldr x0, [x29, #%d]" % self.off(acc_)); self.free()
                 return
@@ -19998,13 +20003,13 @@ def struct_split_(nodes):
                     and any(rd_(f[1]) for f in n[2][1]) and not any(cnt_.get(n[1] + "$" + f) for f in fs_):
                 st_.add(n[1])
     fnn_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
-    sq_ = set()                                         # 頭が関数の名前でない並び(器)の値の定義で、メモリを読む項を持つ物(`vl : vq (@a)`)
+    sq_ = set()                                         # 頭が関数(名前・点なし)でない並び(器)の値の定義で、メモリを読む項を持つ物(`vl : vq (@a)`)
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and n[1] not in st_:
             r_ = n[2]
             while isinstance(r_, tuple) and r_[:1] == ("block",) and len(r_) == 2: r_ = r_[1]
             if isinstance(r_, tuple) and r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) >= 2 and len(r_) == 2 \
-                    and not (isinstance(r_[1][0], tuple) and r_[1][0][:1] == ("id",) and (r_[1][0][1] in fnn_ or r_[1][0][1] not in cnt_)) \
+                    and not (isinstance(r_[1][0], tuple) and (r_[1][0][:1] == ("id",) and (r_[1][0][1] in fnn_ or r_[1][0][1] not in cnt_) or r_[1][0][:1] == ("sec",))) \
                     and any(rd_(z) for z in r_[1]) and not any(cnt_.get(n[1] + "$" + str(i)) for i in range(len(r_[1]))):
                 sq_.add(n[1])
     if not st_ and not sq_: return None

@@ -156,6 +156,19 @@ def is_sec(x): return x[0] == "sec" and x[1] in ("left", "right") and x[2] in SE
 
 def chosen(u): return u[:1] == ("bin",) and len(u) == 4 and u[1] in ("|", ";", "&")      # 選ぶ演算子の答え
 def is_fold(x): return x[:2] == ("sec", "fold") and x[3] is None and not (len(x) > 4 and x[4])      # 畳みの点なし `[+]`
+def refs(x, acc):
+    """x の中で引いている名前を acc に足す"""
+    if isinstance(x, tuple) and len(x) == 2 and x[0] == "id": acc.add(x[1])
+    elif isinstance(x, (tuple, list)):
+        for y in x: refs(y, acc)
+    return acc
+def unspent(nodes, spent):
+    """右辺を使う所で開いて(名前は spent)、もう誰も引かない値の定義を落とす(読み書きの無い右辺だけを開いている)"""
+    while spent:
+        gone = [nd for nd in nodes[:-1] if nd[0] == "def" and nd[1] in spent and nd[1] not in refs([z for z in nodes if z is not nd], set())]
+        if not gone: break
+        nodes = [nd for nd in nodes if not any(nd is g for g in gone)]
+    return nodes
 def is_map(x): return x[0] == "sec" and (x[1] == "mapf" or x[1] in ("left", "right") and x[3] is not None and len(x) > 4 and bool(x[4]))      # 写像の点なし `[+ 1,]`・`[f,]`
 
 def two_term(s, x):
@@ -1224,16 +1237,7 @@ class Rows:
             d = self.defs[i]; self.cur = d[1]; self.defs[i] = (d[0], d[1], self.walk(d[2], {}, True)); i += 1
         if not self.changed: return self.nodes
         res = self.done + self.defs + out
-        def refs(x, acc):
-            if isinstance(x, tuple) and len(x) == 2 and x[0] == "id": acc.add(x[1])
-            elif isinstance(x, (tuple, list)):
-                for y in x: refs(y, acc)
-            return acc
-        while self.spent:                                      # 右辺を使う所で開いて、もう誰も引かない値の定義は落とす(読み書きの無い右辺だけを開いている)
-            gone = [nd for nd in res[:-1] if nd[0] == "def" and nd[1] in self.spent and nd[1] not in refs([z for z in res if z is not nd], set())]
-            if not gone: break
-            res = [nd for nd in res if not any(nd is g for g in gone)]
-        return res
+        return unspent(res, self.spent)
 
     def gapped(self, y, loc):
         """口が埋まらないまま残った呼びか、それを右辺に持つ名前 `w : ca 5`(括りの口のある関数。名前だけの仮引数の関数は、後の段が数える)か"""
@@ -2910,7 +2914,7 @@ def sections(nodes, chain=False):
     chain: 節を並べた合成 `[- 1] [* 2] (f x)`(左から順に当てる)だけを見て、関数を並べた合成にする。後の段(compose_sections)が括り直すと、残った時の順が変わるので、その前に呼ぶ"""
     def seen(x): return isinstance(x, (tuple, list)) and (isinstance(x, tuple) and len(x) > 3 and x[0] == "sec" and (is_sec(x) or not chain and (x[1] == "fold" or len(x) > 4 and x[4])) or any(seen(y) for y in x))
     if not S.STRICT_GATES or not seen(nodes): return nodes
-    HIT[0] = False; ch = [False]; r = Rows(nodes); info = r.info; defs = []; made = {}; taken = set(info.fns) | set(info.vals)
+    HIT[0] = False; ch = [False]; r = Rows(nodes); info = r.info; defs = []; made = {}; taken = set(info.fns) | set(info.vals); spent = set()
     named = info.secs                                       # `p : [+ 1]` の `p (f x)`
     def free(x, loc):
         if isinstance(x, list): return [n for y in x for n in free(y, loc)]
@@ -2959,6 +2963,12 @@ def sections(nodes, chain=False):
                 if info.level(as_[0], loc) == 0: return None
                 if r.dup(as_[0]): return ("block", ("cases", [(as_[0], ("norm", a)), (None, ("id", "__"))], "nofall"))
         bare(a, loc)
+    def mapname(a, loc):
+        """写像の点なしの答えに付けた名前 `q : [* 2,] (xs ' [2~])` なら、(その右辺, たどった名前)。違えば None"""
+        u = unb(a); via = []
+        while u[0] == "id" and len(u) == 2 and u[1] in info.vals and u[1] not in loc and u[1] not in via: via.append(u[1]); u = unb(info.vals[u[1]])
+        h = unb(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) >= 2 else ("",)
+        return (("block", u), via) if via and is_map(h) else None
     def spelled(a, loc):
         """値の口へ配る写像の点なし `g ([> 2,] x 7)` を、要素を書いた並び `g ((x > 2) (7 > 2))` に直す(どちらも見える器。選択写像の長さは走らせる時に決まるので、後の段は口へ配れない)"""
         u = unb(a)
@@ -3012,6 +3022,14 @@ def sections(nodes, chain=False):
             ss.append(s); k += 1
         if not chain and len(its) > 1:
             for i, a in enumerate(its): bare(a, loc, i < len(its) - 1 or place is False and i > 0 and info.mayfn(its[0], loc))
+            for i, a in enumerate(its):                    # 名前で引いた写像の答え `q : [> 6,] (tl xs)`。受けた器が空なら写像が残って、`q 7` は後ろの 7 を取り(計算の写像は、残っても後ろの 1 つを写すので、並べた器と同じ)、`g q` は写像との合成で `!_`
+                u = unb(a); fl = u[:2] == ("post", "~") and len(u) == 3; w = mapname(u[2] if fl else a, loc)
+                if w is None: continue
+                m, as_ = unb(unb(w[0])[1][0]), unb(w[0])[1][1:]; pick = m[1] != "mapf" and m[2] in SECOPS[5:]
+                if i < len(its) - 1:
+                    if pick: bare(w[0], {}, True)
+                elif len(its) == 2 and h[0] == "id" and h[1] in info.fns and h[1] not in loc and (pick or not fl) and len(as_) == 1 and info.level(as_[0], {}) == 2 and all(r.steady(n, loc) for n in w[1]):
+                    return ("block", ("cases", [(as_[0], x), (None, ("id", "__"))], "nofall"))      # 成り立つ要素が無いだけの空の器なら、g は走る
             if h[0] == "id" and h[1] in info.fns and h[1] not in loc and any(unb(a)[:2] == ("post", "~") and len(unb(a)) == 3 and info.holed(unb(a)[2], loc) for a in its[1:-1]): raise Refuse(SEC_PIT)
         if not ss:
             h = unb(its[0])
@@ -3049,8 +3067,13 @@ def sections(nodes, chain=False):
         if x[0] == "cmp" and isinstance(x[1], list): x = (x[0], [walk(y, loc, None) for y in x[1]]) + tuple(x[2:])
         else: x = tuple(walk(y, loc, None if x[0] in ("bin", "neg", "abs") else False) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "norm" and not chain:
-            y = counted(x[1], loc)
-            if y is not None: ch[0] = True; return y
+            w = mapname(x[1], loc)                         # `||q||` は、右辺を書いた `||[* 2,] (xs ' [2~])||` と同じに読む
+            if w is None or not all(r.steady(n, loc) for n in w[1]): y = counted(x[1] if w is None else w[0], loc)
+            else: y = counted(w[0], loc)
+            if y is not None and (w is None or all(r.steady(n, loc) for n in w[1])):
+                ch[0] = True
+                if w is not None: spent.update(w[1])
+                return y
         if x[0] != "seq" or len(x) != 2 or not isinstance(x[1], list) or len(x[1]) < 2: return x
         y = row(x, loc, place); ch[0] = ch[0] or y is not x; return y
     out = []
@@ -3059,7 +3082,7 @@ def sections(nodes, chain=False):
         if d[0] == "def" and d[1] in info.fns and unb(d[2])[0] == "lam": b = unb(d[2]); new = (d[0], d[1], ("lam", b[1], walk(b[2], info.locs(d[1]), True)) + tuple(b[3:])) + tuple(d[3:])
         else: new = walk(d, {}, d[0] != "def")
         out.append(("export", new) + tuple(nd[2:]) if nd[0] == "export" else new)
-    return defs + out if ch[0] else nodes
+    return unspent(defs + out, spent) if ch[0] else nodes
 
 SUR = [False]                                                      # 値の口へ配る、長さが実行で決まる器の余りを、答えの後ろに積む形で出す(出した物に、長さが合わなければ止める所があった時の出し直し)
 SURN = [0]                                                         # surplus が直した呼びの数
