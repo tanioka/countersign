@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56">
+  <title>countersign</title>
+  <rect width="56" height="56" rx="8" fill="#ffffff"/>
+  <path d="M20 8 L11 8 L11 48 L20 48" fill="none" stroke="#142140" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36 8 L45 8 L45 48 L36 48" fill="none" stroke="#C8412B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="23" y1="22" x2="33" y2="22" stroke="#142140" stroke-width="7" stroke-linecap="round"/>
+  <line x1="23" y1="34" x2="33" y2="34" stroke="#C8412B" stroke-width="7" stroke-linecap="round"/>
+</svg>

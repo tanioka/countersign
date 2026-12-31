@@ -14,9 +14,10 @@ def check(name, ok, note=""):
     print(("ok  " if ok else "NG  ") + name, "" if ok else note); bad += not ok
 SAME = ["1 + 2", "f : a b ? a * b\n\nf 3 4", "xs : 1 2 3\n\nxs ' 1", "f : a b ? [a b]\n\nf 1 2", "len : [x ~xs] ?\n\txs ' 0 : 1 + (len xs)\n\t1\n\nlen 1 2 3",
         "0x10000 # 5\nf : a ? a + 1\n\nf (@0x10000)"]
-DIFF = ["||[[1 2] [3 4]]||", "g : [~xs] ? xs\n\ng 5\ng 5 6", "f : [x ~xs] ? xs & 1 | 2\n\nf 5", "m : 1 2 , 3 4\n\n||m [5 6]||"]
+DIFF = ["||[[1 2] 3]||", "g : [~xs] ? xs\n\ng 5\ng 5 6", "f : [x ~xs] ? xs & 1 | 2\n\nf 5", "m : 1 2 , 3 4\n\n||m [5 6]||"]
 # 前の読みで同じ意味に書ける形(sign_v2check.lower)は、書き直した木から機械語を出す = 新しい読みの答え
 NEW = ["([5 6] ' 1~) + 1", "xs : 5 6 7\n\n(xs ' 2~) + 1", "g : [~xs] ? xs * 2\n\ng 5", "0x10000 # 5\ng : [~xs] ? xs + 1\n\ng (@0x10000)", "g : [~xs] ? xs * 2\n\n(g (3 < 2)) + 1",
+       "||[[1 2] [3 4]]||", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0", "0x10000 # 1\nxs : 1 2\nys : 3 4\nm : [xs ys]\n\n(m ' (@0x10000)) ' 0", "m : [[1 2] [3 4] [5 6]]\n\nm ' 2",
        "f : x ? x ' 0~\n\n(f 5) + 1", "0x10000 # 5\nf : x ? ||x||\n\n(f (@0x10000)) + 10", "f : x ? ||x||\n\nf (3 < 2)"]
 for src in SAME:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")

@@ -92,11 +92,11 @@ ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 ICON_SIZES = (16, 32, 48, 64, 128, 256)
 
 def set_icon(root, tk):
-    """窓のアイコンを Sign のロゴにする(assets/sign_logo_<大きさ>.png。johnny-shaman/Sign の Sign_logo.svg から作った)。
+    """窓のアイコンを countersign のロゴにする(assets/countersign_<大きさ>.png。作り方は assets/README.md)。
     無い・読めない時は、何もしない(アイコンは窓を開く妨げにしない)。"""
     imgs = []
     for n in ICON_SIZES:
-        p = os.path.join(ICON_DIR, f"sign_logo_{n}.png")
+        p = os.path.join(ICON_DIR, f"countersign_{n}.png")
         if not os.path.exists(p): continue
         try: imgs.append(tk.PhotoImage(file=p))
         except Exception: pass
