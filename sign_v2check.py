@@ -18,6 +18,8 @@
 無いことを見る。"""
 
 ARITH = ("+", "-", "*", "/", "%", "^")
+BITS = ("<<", ">>", "&&", "||")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
+EQ = ("==", "!==")                           # 深い等しさ: 答えは左の値か `!_`
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
 KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod"}
 
@@ -106,6 +108,8 @@ class Check:
             if op == "&": return b if a in ("I", "L", "T") else "U"
             if op == "|": return self.join(a, b)
             if op == "#": return "U"
+            if op in BITS: return "I" if a == "I" and b == "I" else "U"
+            if op in EQ: return a if a in ("I", "D", "L", "T", "N") else "U"
             if op in ("/", "^") and {a, b} <= {"I", "D"}: return "D"                # 割り算・冪の答えは Float かもしれない
             if op in ARITH and a == "I" and b == "I": return "I"
             if op in ARITH and {a, b} <= {"I", "D"}: return "D"
@@ -304,7 +308,10 @@ class Check:
                 return self.walk(b, env, at)                    # 残りの要素 `xs ' k`
             if op == "&" and a[0] == "id" and b == ("norm", a) and self.shape(a, env) == "I": return      # lower が作る形 `x & ||x||`(数の長さ。`!_` なら `!_`)
             self.walk(a, env, at); self.walk(b, env, at)
-            if op in ("'", "&", "|", "#"): return
+            if op in ("'", "&", "|", "#") or op in EQ: return
+            if op in BITS:
+                if self.shape(a, env) == "I" and self.shape(b, env) == "I": return
+                raise Sens("Int でない物へのビットの演算 `%s` があります" % op)
             if op not in ARITH: raise Sens("演算 `%s` は、まだ形を追っていません" % op)
             sa, sb = self.shape(a, env), self.shape(b, env)
             if {sa, sb} <= {"I", "D"}: return
