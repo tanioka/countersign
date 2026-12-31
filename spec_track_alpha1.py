@@ -12,6 +12,7 @@ ASM = "--asm" in sys.argv; PART, PARTS = map(int, next((a[7:] for a in sys.argv 
 lim_n = int(sys.argv[sys.argv.index("-n") + 1]) if "-n" in sys.argv else 10 ** 9
 if "-n" in sys.argv: args = [a for a in args if a != sys.argv[sys.argv.index("-n") + 1]]
 import sign_interp as S
+S.BRANCH_FALL[0] = True                        # 本体の枝は alpha1 の読み(V8・R128)で比べる。既定の読みは 2026-12-31 の決め(選んだ枝の値が `!_` でも答え)で、alpha1 と違う
 def norm(v):
     v = (v or "").strip().replace("__", "!_")
     if v.startswith("[") and v.endswith("]") and "[" not in v[1:-1]: v = " ".join(x.strip() for x in v[1:-1].split(","))
@@ -39,7 +40,7 @@ def comp(prog):
     p = os.path.join(tempfile.gettempdir(), "alpha1_%d.sn" % os.getpid()); open(p, "w", encoding="utf-8").write(prog + "\n")
     o, e = io.StringIO(), io.StringIO()
     try:
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([p, "--no-lint", "--target=linux", "--strict"])
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([p, "--no-lint", "--target=linux", "--strict", "--branch-fall"])
         if rc: return ("断り", e.getvalue().strip().split("\n")[-1][-60:])
         r = emu_cpu.run_asm(o.getvalue(), linux=True)
         return ("断り", "罠") if r[0] == "trap" else ("値", "\n".join(l for l in r[1].strip().split("\n") if not l.startswith(("知らせ", "警告"))))

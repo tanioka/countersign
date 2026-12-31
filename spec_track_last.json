@@ -1,5 +1,5 @@
 {
-"rev": "8335f53",
+"rev": "2ff9b3b2",
 "items": [
 {
 "doc": "coproduct_spec.md",
@@ -3254,16 +3254,18 @@
 "line": 771,
 "src": "f 3",
 "kind": "R",
-"state": "ok",
-"actual": "7",
+"state": "known",
+"actual": "!_",
 "expected": "7",
 "expected_warn": [
 "bare-function-return"
 ],
+"why": "値 '!_' (期待 7)",
 "tree_want": "(apply f 3)",
 "tree_eval": "match",
 "tree": "match",
-"id": "coproduct_spec.md|R125|878e4b95c5"
+"id": "coproduct_spec.md|R125|878e4b95c5",
+"known": "決めが変わった: 2026-12-31 から、条件の成り立った枝の値は `!_` でも答え(alpha2・core-v02)。見本 `x > 0 : _` ⏎ `7` の 7 は前の読み(--branch-fall)"
 },
 {
 "doc": "coproduct_spec.md",
@@ -7259,7 +7261,7 @@
 "src": "f 3",
 "kind": "R",
 "state": "ok",
-"actual": "7",
+"actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "level-mismatch"
