@@ -131,6 +131,17 @@ def prog():
                 "%s : a ?\n\ta > 3 : %s\n\t%s (0x10008 # %s) (%s (a + 1))\n" % (nm, R.choice(["__", "0", "a"]), q, v(), nm),
                 "%s : a ?\n\ta > 3 : __\n\t(@0x10008) = 0 : %s (%s (a + 1)) (%s (a + 2))\n\t%s %s (%s (a + 1))\n" % (nm, q, nm, nm, q, v(), nm)]))
             fns.append((nm, 1)); fns.append((q, 2))
+        elif R.random() < 0.1:                                      # 穴 `_` を返す枝のある関数(サンプルの当たり判定の形)
+            nm = "o%d" % i
+            lines.append("%s : a b ?\n\t%s : %s\n\t_\n" % (nm, R.choice(["a < b", "(a < b) & (b < 5)", "a = b"]), R.choice(["1", "a", "b + 1"])))
+            fns.append((nm, 2))
+        elif R.random() < 0.1:                                      # 文字列を積んだ物を丸ごと渡し、行を引いて渡す(サンプルの絵の読み込みの形)
+            nm = "t%d" % i; v = "A%d" % i; rw = "r%d" % i
+            lines.append("%s : [%s]\n" % (v, " , ".join(R.choice(["`ab`", "`abc`", "`c`", "`.e`"]) for _ in range(R.randint(2, 3)))))
+            lines.append("%s : b s i ?\n\ti >= ||s|| : b\n\t%s (b + ((s ' (i)) - \\a)) (~s) (i + 1)\n" % (rw, rw))
+            lines.append("%s : b rows r ?\n\tr >= %s : b\n\t%s (%s b (~(rows ' (r))) 0) (~rows) (r + 1)\n" % (nm, R.choice(["2", "3", "||rows||"]), nm, rw))
+            u = "w%dx" % i; lines.append("%s : %s %s (~%s) 0\n" % (u, nm, R.choice(["0", "1", "(@0x10000)"]), v)); names.append(u)
+            if R.random() < 0.3: names.append(v)
         elif R.random() < 0.08:                                     # 上で定義した文字列・器の長さを、関数の中から見る
             nm = "n%d" % i; v = "M%d" % i
             lines.append("%s : %s\n%s : a ? %s\n" % (v, R.choice(["`abc`", "`c`", "1 2 3", "7", "__", "(@0x10000)", "[[1 2] [3 4]]"]), nm, R.choice(["a < ||%s||" % v, "||%s|| + a" % v, "[||%s|| a]" % v])))
@@ -188,5 +199,13 @@ for src_, want in [("f : p n ? ||p|| + n\n\nf (~`abc`) 5\n", True), ("x : p ? (p
                    ("m : b [~s] ? ||s|| + b\nw : p n ? m n p\n\nw (~`abc`) 5\n", True), ("f : p n ? [p n]\n\nf (~`abc`) 5\n", False), ("f : p n ? ||p|| + n\n\nf `abc` 5\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("%s: %s" % ("None のはず" if want else "None でないはず", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
+# 文字列を積んだ物を丸ごと渡し、行を引いて渡す(絵の読み込みの形)。穴 `_` を返す枝
+T_ = "A : [`ab` , `c`]\nrw : b s i ?\n\ti >= ||s|| : b\n\trw (b + ((s ' (i)) - \\a)) (~s) (i + 1)\nld : b rows r ?\n\tr >= 2 : b\n\tld (rw b (~(rows ' (r))) 0) (~rows) (r + 1)\n\n"
+for tl_, want in [("x : ld 0 (~A) 0\n[x 2]\n", True), ("A ' 0\n", False), ("ld 0 A 0\n", False), ("x : ld 0 (~A) 0\n[A x]\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(T_ + tl_), os.path.join(HERE, "_.sn"))
+    check("積んだ文字列: %s %s" % (tl_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+for src_, want in [("o : a b ?\n\ta < b : 1\n\t_\n\n[(o 1 2) (o 2 1) 5]\n", True), ("o : a b ?\n\ta < b : 1\n\t_\n\n||(o 2 1)||\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("穴を返す枝: %s %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
