@@ -21,13 +21,13 @@ def body(t, f): return re.search(r"(?ms)^%s:$.*?^\tret$" % f, t).group(0)
 # 1. 形(関数 f の中の、溢れの検査と、スタックを使う自分への呼び)
 for src, ovf, bl in [("f : i n ?\n\ti < n : f (i + 1) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 0, 0), ("f : i n ?\n\tn > i : f (i + 1) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 0, 0), ("f : i n ?\n\ti >= n : i\n\tf (i + 1) n\n\nf (@0x20000) (@0x20008)\n", 0, 0),
                      ("f : i n ?\n\ti > n : f (i - 1) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 0, 0), ("f : n ?\n\tn > 0 : f (n - 1)\n\t7\n\nf (@0x20000)\n", 0, 0),
-                     ("f : i n ?\n\ti <= n : f (i * 3 + 1) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 2, 1), ("f : i n ?\n\ti < n : f (i + i + 2) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 1, 1), ("f : i n ?\n\ti < n * 2 : f (i + i) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 2, 1)]:
+                     ("f : i n ?\n\ti <= n : f (i * 3 + 1) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 2, 0), ("f : i n ?\n\ti < n : f (i + i + 2) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 1, 0), ("f : i n ?\n\ti < n * 2 : f (i + i) n\n\ti\n\nf (@0x20000) (@0x20008)\n", 2, 0)]:
     t, e = asm(src); b = body(t, "f") if t else ""
     got = (b.count("b.vs"), b.count("bl f")); check("形: %s" % src.split("\n")[1].strip() + " / " + src.split("\n")[2].strip(), (got[0] > 0) == (ovf > 0) and got[1] == bl, "検査 %d・呼び %d %s" % (got + (e[-200:],)))
 
-# 前の枝の値が `!_` だった時は、条件が成り立ったまま次の枝へ来る(R128)。字面だけの条件の枝も同じ。輪の範囲は、呼ばれ方から分かる
-for nm, src, want in [("成り立つ枝の値が溢れる", "f : a b ?\n\t3 > 1 : a - b\n\t77\n\n0x20000 # %d\nprintln_int (f @0x20000 (-9))\n" % (M - 2), "77\n"),
-                      ("成り立つ枝の値が、呼びの `!_`", "j : a b ?\n\ta > b : a\n\nf : a b ?\n\t2 > 1 : j a b\n\t8\n\nprintln_int (f 1 2)\nprintln_int (f 2 1)\n", "8\n2\n"),
+# 選んだ枝の値が `!_` なら、それが答え(次の枝へは進まない)。字面だけの条件の枝も同じ。輪の範囲は、呼ばれ方から分かる
+for nm, src, want in [("成り立つ枝の値が溢れる", "f : a b ?\n\t3 > 1 : a - b\n\t77\n\n0x20000 # %d\nprintln_int ((f @0x20000 (-9)) | 5)\n" % (M - 2), "5\n"),
+                      ("成り立つ枝の値が、呼びの `!_`", "j : a b ?\n\ta > b : a\n\nf : a b ?\n\t2 > 1 : j a b\n\t8\n\nprintln_int ((f 1 2) | 5)\nprintln_int (f 2 1)\n", "5\n2\n"),
                       ("次の枝で、前の条件は外れていない", "f : a ?\n\ta > 0 - 1 : (a - 1) * %d\n\ta + 3\n\nprintln_int ((f %d) | 5)\n" % (M, M - 1), "5\n"),
                       ("枝の範囲は次の枝へ漏れない", "f : b ?\n\tb < b : 1\n\tb - 2\n\nprintln_int ((f (-%d)) | 5)\nprintln_int (f 0)\n" % M, "5\n-2\n"),      # -M - 2 は溢れ(-M - 1 は V5 で最小値の値)
                       ("呼び合う関数", "ev : n ?\n\tn = 0 : 1\n\tod (n - 1)\n\nod : n ?\n\tn = 0 : 0\n\tev (n - 1)\n\nprintln_int (ev 1001)\n", "0\n")]:
@@ -35,15 +35,15 @@ for nm, src, want in [("成り立つ枝の値が溢れる", "f : a b ?\n\t3 > 1 
     p = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", os.path.join(D, "t.sn")], capture_output=True, text=True)
     check("道: " + nm, bytes(m.out).decode() == want and p.stdout == want, "%r %r %s" % (bytes(m.out), p.stdout, e[-200:]))
 
-# インタープリタの速い道(1 歩ずつの輪)でも、最後でない枝から呼んだ答えが `!_` なら、呼んだ側の次の枝へ進む
+# インタープリタの速い道(1 歩ずつの輪)でも、最後でない枝から呼んだ答えが `!_` なら、それが答え
 def routes(args=()):
     o = []
     for env in ({}, {"SIGN_NO_PURE": "1"}, {"SIGN_NO_FAST": "1"}, {"SIGN_NO_PURE": "1", "SIGN_NO_FAST": "1"}):
         o.append(subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), *args, os.path.join(D, "t.sn")], capture_output=True, text=True, env=dict(os.environ, **env)).stdout)
     return o
-for nm, src, want, args in [("整数の輪", "q : i b ?\n\ti > 0 : q (i - 1) 0\n\t(b > 5)\n\nprintln_int ((q 1 9) | 77)\nprintln_int ((q 3 9) | 77)\nprintln_int ((q 3 4) | 77)\n", "9\n9\n77\n", ()),
+for nm, src, want, args in [("整数の輪", "q : i b ?\n\ti > 0 : q (i - 1) 0\n\t(b > 5)\n\nprintln_int ((q 1 9) | 77)\nprintln_int ((q 3 9) | 77)\nprintln_int ((q 3 4) | 77)\n", "77\n77\n77\n", ()),
                             ("括りの輪", "d : [x ~xs] b ?\n\t||xs|| > 0 : d xs 0\n\t(b > 5)\n\nys : [1 2 3]\nprintln_int ((d ys 9) | 77)\nprintln_int ((d ys 4) | 77)\n", None, ()),
-                            ("溢れで止まる輪", "lp : i n a b ?\n\ti >= n : a\n\ta < b : lp (i + 1) n (b - a) a\n\tlp (i + 1) n (a * 3) b\n\nprintln_int ((lp 0 4 4611686018427387904 9223372036854775805) | 5)\n", "4611686018427387892\n", ("--check-int",))]:
+                            ("溢れで止まる輪", "lp : i n a b ?\n\ti >= n : a\n\ta < b : lp (i + 1) n (b - a) a\n\tlp (i + 1) n (a * 3) b\n\nprintln_int ((lp 0 4 4611686018427387904 9223372036854775805) | 5)\n", "5\n", ("--check-int",))]:
     open(os.path.join(D, "t.sn"), "w").write("`std.sn`@~\n" + src); o = routes(args); check("速い道: " + nm, o == [want or o[3]] * 4, repr(o))
 
 # 2. 乱数

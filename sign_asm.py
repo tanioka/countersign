@@ -24257,7 +24257,7 @@ def strict_lower(nodes, comp_only=False):
         if k in ("neg", "abs", "lift") and len(x) == 2: return dv_mv_(x[1], loc, seen)
         if k == "post": return dv_mv_(x[2], loc, seen)
         if k == "prod": return all(dv_mv_(z, loc, seen) for z in x[1])
-        if k == "cases": return x[1][-1][0] is not None or dv_mv_(x[1][-1][1], loc, seen)
+        if k == "cases": return x[1][-1][0] is not None or any(dv_mv_(v, loc, seen) for _, v in (x[1] if decided(x) else x[1][-1:]))
         if k == "bin" and len(x) == 4:
             l, r = (dv_mv_(z, loc, seen) for z in (x[2], x[3]))
             if x[1] == "|": return l and r
