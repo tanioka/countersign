@@ -8243,16 +8243,18 @@ def note_source(src):
     PARSE_FILE = IMPORT_STACK[-1] if IMPORT_STACK else None
     SRC_LINES[PARSE_FILE] = src.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 _NOT_READING = frozenset(("POS", "POS_KEEP", "SRC_LINES", "PARSE_FILE", "IMPORT_STACK",      # 読んだ物の位置。木の写し(sign_asm.read_import)が自分で移す
-                          "STD_SEEN", "LAYER_CACHE", "EFFECTS", "KEEP", "_BW", "DEFRHS", "FILE_DEFNODES", "_OUTER_CACHE"))      # ソースを読む関数からは届かない表(値を計算する時と、門の物。test_read_once.py が確かめる)
-def read_state():
+                          "STD_SEEN", "LAYER_CACHE", "EFFECTS", "KEEP", "_BW", "DEFRHS", "FILE_DEFNODES", "_OUTER_CACHE", "DEPTH_GATE"))      # ソースを読む関数からは届かない表(値を計算する時と、門の物。test_read_once.py が確かめる)
+def read_state(lasting=False):
     """このモジュールの旗と表の、いまの中身の写し。同じなら、ソースを読む(parse_source)結果も同じ。読む前後で違えば、読むだけで表が変わった。
-    名前を選ばずに全部見る: 新しく足した旗も自動で入り、読みに関わらない物が変わっても、読み直す側に倒れるだけ"""
-    def sig(v): return v if v is None or isinstance(v, (int, str, bytes)) else repr(v) if isinstance(v, float) else (id(v), len(v)) if isinstance(v, (list, tuple, set, frozenset, dict)) else id(v)
+    名前を選ばずに全部見る: 新しく足した旗も自動で入り、読みに関わらない物が変わっても、読み直す側に倒れるだけ。
+    lasting: 別の処理の写しと比べられる形(物の番号 id でなく、中身の綴り)"""
+    def sig(v): return v if v is None or isinstance(v, (int, str, bytes)) else repr(v) if isinstance(v, float) else ((id(v), len(v)) if not lasting else same(v)) if isinstance(v, (list, tuple, set, frozenset, dict)) else id(v) if not lasting else type(v).__name__
+    def same(v): return repr(sorted(map(repr, v)) if isinstance(v, (set, frozenset)) else v) if len(v) <= 64 else len(v)
     out = []
     for k, v in globals().items():
         if k in _NOT_READING or k[:2] == "__" or callable(v): continue
         if isinstance(v, (list, tuple)): out.append((k, len(v), tuple(sig(y) for y in v[:64])))
-        elif isinstance(v, (set, frozenset)): out.append((k, len(v), frozenset(sig(y) for y in v) if len(v) <= 64 else 0))
+        elif isinstance(v, (set, frozenset)): out.append((k, len(v), (frozenset if not lasting else lambda g: tuple(sorted(map(repr, g))))(sig(y) for y in v) if len(v) <= 64 else 0))
         elif isinstance(v, dict): out.append((k, len(v), tuple((sig(a), sig(b)) for a, b in v.items()) if len(v) <= 64 else 0))
         else: out.append((k, sig(v)))
     return tuple(out)
