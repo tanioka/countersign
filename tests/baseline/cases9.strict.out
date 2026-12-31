@@ -6,7 +6,7 @@ q05: strict=1            default=1            sasm=1
 q06: strict=!_           default=!_           sasm=!_            
 q07: strict=5            default=5            sasm=5             
 q08: strict=!_           default=!_           sasm=!_            
-q09: strict=7            default=7            sasm=7             
+q09: strict=!_           default=!_           sasm=!_
 q10: strict=!_           default=!_           sasm=!_            
 q11: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 q12: strict=3            default=3            sasm=3             

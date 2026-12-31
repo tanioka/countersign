@@ -77,7 +77,7 @@ matrix("& 左が決まる・右は罠(直列と同じに止まる)", FIB + "h : 
 matrix("& 左が __・右は罠(止まらない)", FIB + "h : n ? ((slow n) = 99) & (ov n)\nh 10\n", b"__\n")
 matrix("枝 条件が成り立つ", FIB + "h : n ?\n\t(slow n) = 45 : cnt 30\n\t7\nh 10\n", b"30\n")
 matrix("枝 条件が外れる", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t7\nh 10\n", b"7\n")
-matrix("枝 成り立つ・値は溢れて `!_`(次の行へ進む。V8)", FIB + "h : n ?\n\t(slow n) = 45 : ov 3\n\t7\nh 10\n", b"7\n")
+matrix("枝 成り立つ・値は溢れて `!_`(それが答え)", FIB + "h : n ?\n\t(slow n) = 45 : ov 3\n\t7\n(h 10) | 9\n", b"9\n")
 matrix("枝 外れる・投機の罠は捨てる", FIB + "h : n ?\n\t(slow n) = 5 : ov 3\n\t7\nh 10\n", b"7\n")
 matrix("枝 次の行も投機", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 45 : cnt 31\n\t7\nh 10\n", b"31\n")
 matrix("枝 最後の行は既定", FIB + "h : n ?\n\t(slow n) = 1 : cnt 30\n\t(slow n) = 2 : cnt 31\n\t9\nh 10\n", b"9\n")
@@ -101,7 +101,7 @@ matrix("先読み 全部外れて既定", FIB + "h : n ?\n\t(slow n) = 5 : cnt 3
 matrix("先読み 全部外れて既定が無い(__)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 6 : cnt 31\nh 10\n", b"__\n")
 matrix("先読み 1 行目が成り立つ(後ろは捨てる)", FIB + "h : n ?\n\t(slow n) = 45 : cnt 30\n\t(slow n) = 6 : cnt 31\n\t(slow n) = 45 : cnt 32\n\t7\nh 10\n", b"30\n")
 fl2 = matrix("先読み 外れる行の値は罠(捨てる)", FIB + "h : n ?\n\t(slow n) = 5 : ov 3\n\t(slow n) = 6 : ov 4\n\t(slow n) = 45 : cnt 31\n\t7\nh 10\n", b"31\n")
-matrix("先読み 成り立つ行の値は溢れて `!_`(次の行へ進む。V8)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 45 : ov 3\n\t7\nh 10\n", b"7\n")
+matrix("先読み 成り立つ行の値は溢れて `!_`(それが答え)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 45 : ov 3\n\t7\n(h 10) | 9\n", b"9\n")
 matrix("先読み 既定の値も投機", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 6 : cnt 31\n\tslow 12\nh 10\n", b"132\n")
 # 溢れは罠でなく `__`(設計者の答え 2026-11-25)になったので、Int の純粋な関数に罠の源が無く、「罠で巻き戻る」試験は今は組めない(捨てた投機の巻き戻しは上の試験で見る)
 sign_asm.SPEC_LOOK[0] = 1

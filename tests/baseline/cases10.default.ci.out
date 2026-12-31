@@ -1,4 +1,4 @@
-r01: strict=[7, 3]       default=[7, 3]       sasm=[7, 3]        
+r01: strict=3            default=3            sasm=3
 r02: strict=3            default=3            sasm=3             
 r03: strict=3            default=3            sasm=3             
 r04: strict=!_           default=!_           sasm=!_            
