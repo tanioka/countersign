@@ -123,6 +123,9 @@ class Check:
         self.pshape = {f: ["U"] * len(self.simple_fn(f)) for f in self.fns if self.simple_fn(f) is not None}; self.ret = {}
         return False
 
+    def text_lit(self, n):
+        return n[0] == "lit" and type(n[1]) is str and n[1] != "" and len(n) == 2
+
     def is_lift(self, a):
         while a[0] == "block": a = a[1]
         return a[0] == "lift"
@@ -223,7 +226,8 @@ class Check:
             finally: self.busy.discard(nm)
         if k == "prod": return "N" if self.rows(n, env) else "U"
         if k == "struct": return "S"
-        if k == "lift": return "W" if n[1][0] == "id" and env.get(n[1][1]) == "W" else "U"        # 丸ごと渡す `(~s)`
+        if k == "lift":                                        # 丸ごと渡す `(~s)`・`(~`文字列`)`(字面の文字列は撒かずに 1 つの値として渡る)
+            return "W" if (n[1][0] == "id" and env.get(n[1][1]) == "W") or self.text_lit(n[1]) else "U"
         if k == "cmp":
             ss_ = [self.shape(x, env) for x in n[1]]
             return ss_[0] if all(x in ("I", "C", "E") for x in ss_) else "U"
@@ -586,6 +590,7 @@ class Check:
         if k == "sec": raise Sens("演算子の節を、呼びの頭以外で使っています")
         if k == "lift":
             if n[1][0] == "id" and env.get(n[1][1]) == "W": return
+            if self.text_lit(n[1]): return
             raise Sens("丸ごと渡す `~` を、丸ごとの値の名前以外に付けています")
         if k == "struct":
             for it in n[1]:
