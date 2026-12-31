@@ -1739,12 +1739,13 @@ class FnGen:
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) in ("I", "R", "Q") for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
     def flagfree(self, n):
-        """n は、評価しても x16・x17 を書かない形か(字面・Int の名前・それらの和・差・積・商・余り・符号・絶対値。呼びを含まない)"""
+        """n は、評価しても x16 を書かない形か(字面・Int の名前・それらの和・差・積・商・余り・符号・絶対値。呼びを含まない)。
+        左の項を最小値の印との対で受ける演算(`(y - z) % 300`)は、その印を x16 に置くので外す(2027-01-01。外の左の印を消し、最小値が `!_` に化けていた)"""
         while n[:1] == ("block",) and len(n) == 2: n = n[1]
         if n[0] == "lit": return type(n[1]) is int
         if n[0] == "id": return n[1] in self.slot and self.kinds.get(n[1]) == "I"
         if n[0] in ("neg", "abs") and len(n) == 2: return self.flagfree(n[1])
-        if n[0] == "bin" and n[1] in ("+", "-", "*", "/", "%"): return self.flagfree(n[2]) and self.flagfree(n[3])
+        if n[0] == "bin" and n[1] in ("+", "-", "*", "/", "%"): return self.flagfree(n[2]) and self.flagfree(n[3]) and not (INTMIN[0] and self.imay(n[2]))
         return False
     def minlit(self, n):
         """n は Int の最小値の字面か(`neg` の中の 2^63。印つきでない十進の字面)"""
@@ -2810,8 +2811,8 @@ class FnGen:
         if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
             self.ureq(l) or (im_ and self.ireq(l)); self.gen(l)
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
-            keep16_ = lf and not rf and self.flagfree(r)       # 右が印を触らない算術だけ: 左の印は x16 に置いたまま(預けない)
-            if keep16_: self.emit("mov x16, x17", "左の印(右は印を触らない)")
+            keep16_ = lf and not rf and self.flagfree(r)       # 右が x16 を書かない算術だけ: 左の印は x16 に置いたまま(預けない)
+            if keep16_: self.emit("mov x16, x17", "左の印(右は x16 を書かない)")
             elif lf: t2 = self.tmp(); self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対の2語目)")
             self.ureq(r) or (im_ and self.ireq(r)); self.gen(r)
             self.emit("mov x10, x0")
