@@ -126,7 +126,7 @@ def main():
              ("整数を 0 で割ると無い", op2("/", "7", "0"), "!_"), ("無い + 5 は 5", op2("+", "U", "5"), "5"),
              ("けたの多い整数(既定のモードは限りなし)", op2("*", "123456789012345", "123456789012345"), str(123456789012345 ** 2)),
              ("-0 は (0 - 0) と書く", op2("*", "-0", "1.5"), "0.0")]
-    fixed.append(("条件が成り立っても値が無い行は、次の行へ", lambda b, m: fall(b), "-1"))
+    fixed.append(("条件が成り立てば、値が無くてもそれが答え", lambda b, m: fall(b), "!_"))
     q = {"ex": ["sum", "unit", "nest"], "boards": [simple(f) for _, f, _ in fixed] + [random_board(rnd) for _ in range(n)],
          "bodies": [[body_random(rnd), rnd.choice(["0", "1", "2", "-2", "0.5", "7"])] for _ in range(n)]}
     res = run_page(q)
