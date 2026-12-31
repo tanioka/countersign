@@ -3,7 +3,7 @@
 出す先/sign-pi-kit/ に bin/(samples/ と src/ を --real-dev --elf で組んだ物)・exp/(同じ源をインタープリタで走らせた標準出力)・in/・iot/・run.sh・broker.py・README.txt を作り、sign-pi-kit.tar.gz にまとめる。
 exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
 import os, shutil, subprocess, sys, tarfile
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import divlat; ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
 CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6 regress7 regress8 regress9".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
@@ -24,6 +24,15 @@ def src(n):
     raise SystemExit("見本がありません: " + n)
 
 
+def link(text, path, tmp):
+    """アセンブリの文を、静的な実行ファイルにする(sign.py の --elf と同じ組み方)"""
+    s, o = os.path.join(tmp, "a.s"), os.path.join(tmp, "a.o"); open(s, "w", encoding="utf-8").write(text)
+    for c in ([shutil.which("clang"), "--target=aarch64-linux-gnu", "-c", s, "-o", o], [shutil.which("ld.lld"), "-static", "-e", "_start", "--image-base=0x10000000", o, "-o", path]):
+        r = subprocess.run(c, capture_output=True, text=True)
+        if r.returncode: raise SystemExit("%s を組めません:\n%s" % (os.path.basename(path), r.stderr[-800:]))
+    os.chmod(path, 0o755)
+
+
 def main():
     out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "pi-kit")); kit = os.path.join(out, "sign-pi-kit"); shutil.rmtree(kit, ignore_errors=True); bad = []
     for d in ("bin", "exp", "in", "iot", "tmp"): os.makedirs(os.path.join(kit, d))
@@ -38,6 +47,10 @@ def main():
         r = subprocess.run([sys.executable, SIGN, "--asm", src(s), "--target=linux", "--real-dev", "--charset=utf32", *flags, "--elf=" + os.path.join(kit, "bin", n)], capture_output=True, text=True)
         if r.returncode or not os.path.exists(os.path.join(kit, "bin", n)): raise SystemExit("%s を組めません:\n%s" % (n, r.stderr[-800:]))
         os.chmod(os.path.join(kit, "bin", n), 0o755)
+    for i, k in divlat.jobs(): link(divlat.source(i, k), os.path.join(kit, "bin", divlat.name(i, k)), os.path.join(kit, "tmp"))      # 割り算だけを測る(run.sh sdiv)
+    r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_primes"), "--target=linux", "--real-dev", "--charset=utf32"], capture_output=True, text=True, encoding="utf-8", env=env)
+    if r.returncode: raise SystemExit("speed_primes を出せません:\n" + r.stderr[-800:])
+    link(divlat.narrow(r.stdout), os.path.join(kit, "bin", "speed_primes_divw"), os.path.join(kit, "tmp"))
     print("インタープリタで答えを作ります: %d 本" % len(CHECK), flush=True)
     for n in CHECK:
         i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; stdin = stdin.replace(b"\r\n", b"\n") if os.name == "nt" else stdin; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
@@ -64,7 +77,7 @@ def main():
         with open(os.path.join(d_, os.path.basename(a_)), "wb") as f_: f_.write(b_)
     for f in ("mqtt_demo.out", "mqtt_broker.log"): put_(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
     for f in os.listdir(os.path.join(HERE, "in")): put_(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
-    for f in ("run.sh", "broker.py", "speed.py", "README.txt"): put_(os.path.join(HERE, f), kit)
+    for f in ("run.sh", "broker.py", "speed.py", "divlat.py", "README.txt"): put_(os.path.join(HERE, f), kit)
     r = subprocess.run([sys.executable, SIGN, "--asm", src("iot_demo"), "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + os.path.join(kit, "iot")], capture_output=True, text=True)
     if r.returncode: raise SystemExit("iot_demo を組めません:\n" + r.stderr[-800:])
     t = os.path.join(out, "sign-pi-kit.tar.gz")
