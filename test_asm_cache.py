@@ -9,7 +9,7 @@ def check(name, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + name, "" if c else str(why)[:600]); bad += not c
 def run(*a, at=HERE, cwd=D, **env):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("SIGN_")}; e.update(SIGN_CACHE_DIR=C, PYTHONIOENCODING="utf-8", **env)
+    e = {k: v for k, v in os.environ.items() if not k.startswith("SIGN_")}; e.update({"SIGN_CACHE_DIR": C, "PYTHONIOENCODING": "utf-8", **env})
     r = subprocess.run([sys.executable, os.path.join(at, "sign.py"), "--asm", *a], capture_output=True, cwd=cwd, env=e); return r.returncode, r.stdout, r.stderr
 def kept(): return {n: os.stat(os.path.join(C, n)).st_mtime_ns for n in os.listdir(C) if n.endswith(".asm.z")} if os.path.isdir(C) else {}
 def put(name, text):
