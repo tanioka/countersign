@@ -1,0 +1,8 @@
+`speed_wide.sn - the value never fits in 32 bits, so the short multiply only costs time`
+`std.sn`@~
+
+wide : i x ?
+	i < 1 : x
+	wide (i - 1) (((x * 3) - (x * 2)) + 1)
+
+println_int (wide 60000000 10000000000000)

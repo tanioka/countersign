@@ -122,6 +122,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
+MUL32FAST = [False] # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。--mul32 で入れる。実機で測ってから既定にするかを決める
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
@@ -215,6 +216,7 @@ def div_magic_good(d, m, s):
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
 
 
+import sign_mul32
 MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
 def to_smull(lines):
     """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
@@ -3003,7 +3005,8 @@ class FnGen:
                 if (self.w1(l) or (lf and dl == "I")) and not (lv_ is not None and abs(lv_) >= 2): self.intmin_guard("x0")       # 案 D: 最小値 ÷ 1 は最小値(値)。受ける所が印を読めば印 1、読まなければ止まる。|割る数| ≥ 2 の字面なら商は最小値にならない
             else:
                 self.emit("sdiv x11, x9, x10")
-                self.emit("msub x0, x11, x10, x9", "余り = 被除数 - 商 × 割る数")
+                rg_ = self.prog.range_of(l) if MUL32FAST[0] and PEEP[0] and dl == "I" and not RU and not UL else None
+                self.emit("msub x0, x11, x10, x9", sign_mul32.MOD32 if rg_ and 0 <= rg_[0] and rg_[1] < 1 << 31 else "余り = 被除数 - 商 × 割る数")
         elif op in ("&&", "||", ";;"):                       # ビット演算(operator_table.md): 2 の補数の 64 ビットで。結果が INT64_MIN になれば値域の外(罠)
             self.emit({"&&": "and x0, x9, x10", "||": "orr x0, x9, x10", ";;": "eor x0, x9, x10"}[op])
             if UL and self.mu(("bin", op, l, r)): self.uint_guard()
@@ -3083,7 +3086,8 @@ class FnGen:
             self.niche("x0")
             self.lines.append("%s:" % end)
         elif DROP_CHECKS[0] and not UL and not RU and self.prog.range_of(("bin", op, l, r)) is not None:      # 枝の条件と呼び出しの実引数から、答えが値域に収まると分かる(項も `!_` でない): 溢れの検査は要らない
-            self.emit("%s x0, x9, x10" % {"+": "add", "-": "sub", "*": "mul"}[op], "溢れないと分かっている")
+            s32_ = op == "*" and MUL32FAST[0] and PEEP[0] and all(g_ is not None and -(1 << 31) <= g_[0] and g_[1] < 1 << 31 for g_ in (self.prog.range_of(l), self.prog.range_of(r)))
+            self.emit("%s x0, x9, x10" % {"+": "add", "-": "sub", "*": "mul"}[op], MUL32 if s32_ else "溢れないと分かっている")
             if aw and self.prog.range_of(("bin", op, l, r))[0] == -(1 << 63): self.emit("mov x17, #1", "印: 値(最小値に着きうるが、溢れない)")
         else:
             if True:                                       # V5: Int の溢れは `!_`(罠にしない。設計者の答え 2026-11-25 #302 の 1 で、コンパイラも同じ)。溢れずに INT64_MIN に着いた結果も `!_`(その綴りは `!_` の印)
@@ -6824,7 +6828,9 @@ class FnGen:
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
-            out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+            out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))
+            if MUL32FAST[0] and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_mul32.short(out)
+            # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -25440,7 +25446,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--mul32] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25593,6 +25599,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--mul32": MUL32FAST[0] = True                # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)
+        elif a == "--no-mul32": MUL32FAST[0] = False
         elif a == "--ovfjump": OVFJUMP[0] = True                # 比べの項の計算が溢れたら、外れの道へ直に飛ぶ(既定)
         elif a == "--no-ovfjump": OVFJUMP[0] = False
         elif a == "--rangediv": RANGEDIV[0] = True              # 割られる数の範囲が分かる時、字面で割る所を掛け算 1 つとずらしにする

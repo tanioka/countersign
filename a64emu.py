@@ -171,6 +171,7 @@ class Emu:
                 if k == "lsl": v = (v << n) & M64
                 elif k == "lsr": v = v >> n
                 else: v = (s64(v) >> n) & M64
+            elif len(ops) > i + 1 and ops[i + 1] == "sxtw": v &= 0xFFFFFFFF; v = (v - ((v >> 31) << 32)) & M64
             return v
         v = self.imm(o)
         if len(ops) > i + 1 and ops[i + 1].startswith("lsl #"): v <<= int(ops[i + 1][5:], 0)

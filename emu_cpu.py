@@ -77,6 +77,8 @@ class Cpu:
         if m: return (self.reg(m.group(1)) & M64) >> int(m.group(2))
         m = re.fullmatch(r"(\w+),\s*lsl\s*#(\d+)", tok)
         if m: return (self.reg(m.group(1)) << int(m.group(2))) & M64
+        m = re.fullmatch(r"(\w+),\s*sxtw", tok)
+        if m: v = self.reg(m.group(1)) & 0xFFFFFFFF; return (v - ((v >> 31) << 32)) & M64
         if tok.startswith("#"): return int(tok[1:], 0) & M64
         if tok.startswith(":lo12:"): return self.data[tok[6:]] & 0xFFF
         return self.reg(tok)
