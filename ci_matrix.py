@@ -11,7 +11,7 @@ ALONE = ["test_rest_flow.py:例,表", "test_rest_flow.py:走", "test_rest_flow.p
 W = {"test_rest_slots.py": 727, "test_slots.py": 337, "test_pure_float.py": 285, "test_std_print.py": 278, "test_asm_spec.py": 266, "test_slot_items.py": 238, "test_refusal_where.py": 260, "test_one_cell.py": 159, "test_memory.py": 144,
      "test_pi_kit.py": 141, "test_range_check.py": 127, "test_range_flow.py": 110, "test_choose.py": 114, "test_branch_decided.py": 116, "test_rest_row.py": 104, "test_asm_dev.py": 103, "test_dense.py": 90, "test_sections.py": 79, "test_widths.py": 78, "test_struct_rows.py": 76,
      "test_def_row.py": 74, "test_float_run.py": 70, "test_sentinel.py": 69, "test_laws.py": 64, "test_sir.py": 63, "test_higher_order.py": 59, "test_named_box.py": 58, "test_div_magic.py": 53, "test_div_range.py": 45, "test_ovf_jump.py": 65, "test_map_fn.py": 53,
-     "test_asm_net.py": 51, "test_samples_compile.py": 50, "test_strict_fast.py": 49, "test_div_pow2.py": 47, "test_struct_use.py": 43, "test_text_arith.py": 45, "test_flow_items.py": 41, "test_dead_frame.py": 39, "test_books_compile.py": 38}
+     "test_asm_net.py": 51, "test_samples_compile.py": 50, "test_strict_fast.py": 49, "test_div_pow2.py": 47, "test_struct_use.py": 43, "test_text_arith.py": 45, "test_text_map.py": 95, "test_flow_items.py": 41, "test_dead_frame.py": 39, "test_books_compile.py": 38}
 UNIT_BUNDLES, UNIT_JOBS = 6, 3
 DT_SPLIT = {"casesP1": 3}
 DT_ALONE = ["casesP2", "cases79"]
