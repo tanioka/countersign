@@ -38,8 +38,11 @@ for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "
 for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "f : x ? ||x||\n\nf (3 < 2)\n"]:
     n_ = S.parse_source(src)
     check("書き直すと None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(n_) is not None and V.sensitive(V.lower(n_)) is None, str(V.sensitive(V.lower(n_))))
-for src, key in [("xs : 1 2\n\n[xs xs]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), ("f : [x ~xs] ? x\n\nf 1 2\n", "D"), ("f : a ? a a\n\nf [1 2]\n", "E"),
-                 ("||u||\n", "F"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "prod")]:
+for src in ["||[[1 2] [3 4]]||\n", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0\n", "xs : 1 2\nys : 3 4\nm : [xs ys]\n\n||m||\nm ' 1\n", "xs : 1 2\n\n[xs xs]\n"]:
+    n_ = S.parse_source(src)
+    check("書き直すと None のはず(行の器): " + src.strip().replace("\n", " ⏎ "), V.sensitive(n_) is not None and V.sensitive(V.lower(n_)) is None, str(V.sensitive(V.lower(n_))))
+for src, key in [("f : a ? [a a]\n\nf [1 2]\n", "E"), ("m : [[1 2] [3 4]]\n\nm [5 6]\n", "A"), ("[[1 2] 3]\n", "A"), ("[[1 2]]\n", "B"), ("0x10000 # 2\nxs : 1 2 3\n\nxs ' (@0x10000)~\n", "C"), ("g : [~xs] ? xs\n\ng 5\ng 5 6\n", "E"), ("f : [x ~xs] ? x\n\nf 1 2\n", "D"), ("f : a ? a a\n\nf [1 2]\n", "E"),
+                 ("||u||\n", "F"), ("[1 1.5]\n", "A"), ("m : 1 2 , 3 4\n\nm [5 6]\n", "E"), ("`ab` , `cd`\n", "積")]:
     r = V.sensitive(S.parse_source(src))
     check("理由を答えるはず(%s): %s" % (key, src.strip().replace("\n", " ⏎ ")), r is not None and (key in r), str(r))
 # 2. 今ある試験
@@ -50,14 +53,14 @@ for f in sorted(glob.glob(os.path.join(HERE, "tests", "cases*.txt"))):
 acc = [] if os.environ.get("V2CHECK_NO_CORPUS") == "1" else accepted(corpus)      # 乱数のプログラムだけを種を変えて走らせる時
 # 3. 乱数のプログラム(tools の fuzz と同じ文法)
 R = random.Random(int(os.environ.get("V2CHECK_SEED", "20261231")))
-def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`"])
+def lit(): return R.choice(["1", "2", "3", "0", "7", "10", "1.5", "0x10", "`ab`", "`c`", "[[1 2] [3 4]]", "[[5 6] [7 8] [9 10]]", "[1 2 3]"])
 def expr(names, fns, d=0):
     r = R.random()
     if d > 3 or r < 0.25: return lit() if (R.random() < 0.45 or not names) else R.choice(names)
     if r < 0.40: return "%s %s %s" % (sub(names, fns, d), R.choice(["+", "-", "*", "/", "%", "+", "*"]), sub(names, fns, d))
     if r < 0.50: return "[%s]" % " ".join(sub(names, fns, d) for _ in range(R.randint(1, 3)))
     if r < 0.58: return " ".join(sub(names, fns, d) for _ in range(R.randint(2, 3)))
-    if r < 0.66: return "%s ' %s" % (sub(names, fns, d), R.choice(["0", "1", "2", "1~", "0~"]))
+    if r < 0.66: return "%s ' %s" % (sub(names, fns, d), R.choice(["0", "1", "2", "1~", "0~", "(@0x10000)", "1 ' 0"]))
     if r < 0.72: return "||%s||" % expr(names, fns, d + 1)
     if r < 0.80 and fns:
         f, ar = R.choice(fns); return "%s %s" % (f, " ".join(sub(names, fns, d) for _ in range(max(1, ar + R.choice([0, 0, 0, 0, 1, -1])))))
