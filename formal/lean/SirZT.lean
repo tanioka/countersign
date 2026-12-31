@@ -6852,9 +6852,9 @@ def stI (nov : AOp → E → E → Bool) (base d : Nat) (as : List E) : Array I 
   (if as.any (mb nov) then #[I.movz 13] else #[]) ++
     guardCode nov base as d ((guardCode nov base as d 0).size + 2 * as.length + 1) ++ moveCodeL base d (lateAt as) as.length
 
-theorem stI_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+theorem stI_ok_at (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (ρ : Nat → Option Int) (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (as : List E) (hl : ∀ a ∈ as, a.lits2) (d : Nat) (s : St) (hs : s.pc = 0)
     (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
     ∃ s', Steps (stI nov base d as) s s' ∧ s'.stk = s.stk ∧
@@ -6867,8 +6867,8 @@ theorem stI_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) 
       simp [stI, hany]
     obtain ⟨u1, hu1, up, ur13, ur, um⟩ := L_movz13 #[I.movz 13] (by simp) (by simp) s hs
     have hu1ls := Steps.ls_eq hu1
-    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2 nov Φ hΦ hnov ρ hρ hvs base as d
-      ((guardCode nov base as d 0).size + 2 * as.length + 1) { u1 with pc := 0 } hl
+    obtain ⟨s2, hg, gm, gl, gk, gr13, gall, gnone⟩ := guard_ok2c_at nov Φ hΦ ρ hnov hρ hvs base as d
+      ((guardCode nov base as d 0).size + 2 * as.length + 1) { u1 with pc := 0 } (fun a ha => lits2_c a (hl a ha))
       (by rw [guardCode_size]; omega) rfl ur13 (by
         intro j hj hmj; show u1.m _ = _; rw [um]; exact hslot j hj (by cases hh : lateN as[j] with | none => rfl | some c => exact absurd (lateN_mb nov _ c hh) (by simpa using hmj)))
     have hMG := Steps.append hu1 (by simp [up]) hg
@@ -6915,7 +6915,7 @@ theorem stI_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) 
     have hsite : stI nov base d as = moveCodeL base d (lateAt as) as.length := by
       simp [stI, hany, hG]
     have hall : ∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z := fun a ha =>
-      mb_sound2 nov Φ hΦ hnov ρ hρ hvs a (hl a ha) (hn a ha)
+      mb_sound2c_at nov Φ hΦ ρ hnov hρ hvs a (lits2_c a (hl a ha)) (hn a ha)
     obtain ⟨sL, hL, lp, lm1, lm2, ll, lk⟩ := moves_okL base d (lateAt as) as.length s hs
     refine ⟨sL, by rw [hsite]; exact hL, lk, ?_, ?_⟩
     · intro _
@@ -6927,6 +6927,17 @@ theorem stI_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) 
       obtain ⟨a, ha, hn'⟩ := hex
       obtain ⟨z, hz⟩ := hall a ha
       rw [hn'] at hz; cases hz
+
+theorem stI_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d : Nat) (s : St) (hs : s.pc = 0)
+    (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps (stI nov base d as) s s' ∧ s'.stk = s.stk ∧
+      ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
+        s'.pc = (stI nov base d as).size ∧ (∀ k (h : k < as.length), s'.m k = encode (sem2 Φ ρ as[k]))) ∧
+      ((∃ a ∈ as, sem2 Φ ρ a = none) → s'.pc = (stI nov base d as).size + 1) :=
+  stI_ok_at nov Φ hΦ ρ (fun o l r h => hnov o l r h ρ) hρ hvs base as hl d s hs hslot
 
 /-- 実引数を左から評価して枠の `base+d+i` に置く(`call2_ok` の前半を、個数について一般にしたもの) -/
 def argsCode2 (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat → Nat) : Nat → Nat → List E → Array I2
@@ -8026,10 +8037,10 @@ theorem tgTail_size (nov : AOp → E → E → Bool) (base : Nat) (tgt : Nat →
     (tgTail nov base tgt d g as).size = (tailIL nov base d as).size + 2 + (if as.any (mb nov) then 1 else 0) := by
   unfold tgTail; split <;> simp [*]
 
-theorem tgTail_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+theorem tgTail_ok_at (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
     (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
-    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
-    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (ρ : Nat → Option Int) (hnov : ∀ o l r, nov o l r = true → ∀ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
     (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
     (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
       (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
@@ -8044,7 +8055,7 @@ theorem tgTail_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
         s'.pc = S.lr ∧ s'.r 0 = encode (Φ g (as.map (sem2 Φ ρ))) ∧ s'.m = S.m ∧ s'.lr = S.lr ∧ s'.stk = S.stk) ∧
       ((∃ a ∈ as, sem2 Φ ρ a = none) →
         s'.pc = a' + (tgTail nov base tgt d g as).size ∧ s'.r 0 = encode none ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) := by
-  obtain ⟨s1, h1, k1, m1, A, B⟩ := tail_okL nov Φ hΦ hnov ρ hρ hvs base as hl d { s with pc := 0 } rfl
+  obtain ⟨s1, h1, k1, m1, A, B⟩ := tail_okLc_at nov Φ hΦ ρ hnov hρ hvs base as (fun a ha => lits2_c a (hl a ha)) d { s with pc := 0 } rfl
     (by intro j hj hn; exact hslot j hj hn)
   have hT : ∀ k x, ((tailIL nov base d as).map I2.base)[k]? = some x → P[a' + k]? = some x := by
     intro k x hk
@@ -8108,7 +8119,7 @@ theorem tgTail_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
       cases h : mb nov a with
       | true => simp [List.any_eq_true]; exact ⟨a, ha, h⟩
       | false =>
-          obtain ⟨z, hz⟩ := mb_sound2 nov Φ hΦ hnov ρ hρ hvs a (hl a ha) h
+          obtain ⟨z, hz⟩ := mb_sound2c_at nov Φ hΦ ρ hnov hρ hvs a (lits2_c a (hl a ha)) h
           rw [hn] at hz; cases hz
     have hu0pc : u0.pc = a' + ((tailIL nov base d as).size + 2) := by rw [hu0]; simp [hpc1]; omega
     obtain ⟨u3, hu3⟩ : ∃ u3, u3 = step2 (I2.base (I.movz 0)) u0 := ⟨_, rfl⟩
@@ -8122,6 +8133,25 @@ theorem tgTail_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option In
     · simp [hu3, step2, step, St.set, hu0, hlsl.1]
     · simp [hu3, step2, step, St.set, hu0, k1]
 
+theorem tgTail_ok (nov : AOp → E → E → Bool) (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
+    (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs))
+    (hnov : ∀ o l r, nov o l r = true → ∀ ρ a b, sem2 Φ ρ l = some a → sem2 Φ ρ r = some b → ∃ z, arithInt o a b = some z)
+    (ρ : Nat → Option Int) (hρ : ∀ k, InR (ρ k)) (hvs : ∀ k, ∃ z, ρ k = some z) (base : Nat)
+    (tgt : Nat → Nat) (ar : Nat → Nat) (P : Array I2)
+    (hcall : ∀ f (vs : List (Option Int)) (s : St), s.pc = tgt f → vs.length = ar f → (∀ v ∈ vs, ∃ z, v = some z) → (∀ v ∈ vs, InR v) →
+      (∀ k (h : k < vs.length), s.r k = encode vs[k]) → Dom f vs →
+      ∃ s', Steps2 P s s' ∧ s'.pc = s.lr ∧ s'.r 0 = encode (Φ f vs) ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk)
+    (as : List E) (hl : ∀ a ∈ as, a.lits2) (d g a' : Nat) (har : ar g = as.length)
+    (hD : (∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) → Dom g (as.map (sem2 Φ ρ)))
+    (hG : ∀ k x, (tgTail nov base tgt d g as)[k]? = some x → P[a' + k]? = some x)
+    (S s : St) (hs : s.pc = a') (hstk : s.stk = (S.m, S.lr) :: S.stk)
+    (hslot : ∀ j (h : j < as.length), lateN as[j] = none → s.m (base + d + j) = encode (sem2 Φ ρ as[j])) :
+    ∃ s', Steps2 P s s' ∧
+      ((∀ a ∈ as, ∃ z, sem2 Φ ρ a = some z) →
+        s'.pc = S.lr ∧ s'.r 0 = encode (Φ g (as.map (sem2 Φ ρ))) ∧ s'.m = S.m ∧ s'.lr = S.lr ∧ s'.stk = S.stk) ∧
+      ((∃ a ∈ as, sem2 Φ ρ a = none) →
+        s'.pc = a' + (tgTail nov base tgt d g as).size ∧ s'.r 0 = encode none ∧ s'.m = s.m ∧ s'.lr = s.lr ∧ s'.stk = s.stk) :=
+  tgTail_ok_at nov Φ Dom hΦ ρ (fun o l r h => hnov o l r h ρ) hρ hvs base tgt ar P hcall as hl d g a' har hD hG S s hs hstk hslot
 
 /-- 末尾呼びの節: 実引数の評価 + `tgTail` -/
 def tgBlock (nov : AOp → E → E → Bool) (tgt : Nat → Nat) (n g : Nat) (as : List E) (a1 : Nat) : Array I2 :=
