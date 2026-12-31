@@ -1,0 +1,8 @@
+`speed_wide2.sn - a product of two values that are not literals, one of them never fits in 32 bits`
+`std.sn`@~
+
+wide2 : i x ?
+	i < 1 : x
+	wide2 (i - 1) ((x * ((i && 1) + 2)) - (x * ((i && 1) + 1)) + 1)
+
+println_int (wide2 60000000 10000000000000)
