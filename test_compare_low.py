@@ -20,7 +20,7 @@ def machine(src, *flags):
     p = os.path.join(D, "m.sn"); open(p, "w", encoding="utf-8").write("`std.sn`@~\n\n" + src)
     o = io.StringIO(); e = io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([p, "--no-lint", *flags])
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1][:120]
+    if rc: return "断り " + sign_asm.refusal_line(e.getvalue())[:120]
     m = a64emu.Emu(o.getvalue(), b"", 10**7); why = m.run(); return why + " " + bytes(m.out).decode()
 DEFS = "inc : x ? x + 1\nx : 1\n\n"
 SAME = [("`inc 4 < 5` は `[inc 4] < 5`", DEFS + "inc 4 < 5", DEFS + "[inc 4] < 5"),

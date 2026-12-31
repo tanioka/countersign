@@ -21,7 +21,7 @@ ARITH = ("+", "-", "*", "/", "%", "^")
 BITS = ("<<", ">>", "&&", "||")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
 EQ = ("==", "!==")                           # 深い等しさ: 答えは左の値か `!_`
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
-KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod"}
+KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec"}
 
 
 class Sens(Exception):
@@ -121,6 +121,15 @@ class Check:
         if k == "seq":
             items = n[1]
             if len(items) == 1: return self.shape(items[0], env)
+            sa = self.sec_app(items, env)
+            if sa is not None: return sa
+            pa = self.papp(items, env)
+            if pa is not None:
+                k_, f_ = pa[0], pa[1]
+                if k_ == "partial": return "F"
+                r_ = self.ret_shape(f_)
+                if k_ == "exact": return r_
+                return "L" if r_ in ("I", "L") else "U"          # 余った数が答えの後ろに並ぶ
             f = self.clean_app(items, env)
             if f is not None:
                 r_ = self.ret_shape(f); k_ = self.spread_n(items, env)
@@ -138,6 +147,44 @@ class Check:
         ps = lam[1] or []
         if not all(isinstance(p, tuple) and p[0] == "name" and len(p) == 3 and p[2] is None for p in ps): return None
         return ps
+
+    def sec_app(self, items, env):
+        """頭が演算子の節の呼び。写像 `[+ 1,] xs`(答えは Int の器 "L")と畳み込み `[+] xs`(答えは Int "I")で、
+        演算が `+ - * %` かビットの演算、相手が Int、実引数が全部 Int か Int の平らな器の形だけ。ほかは None"""
+        h = items[0]
+        if h[0] != "sec" or len(h) < 5 or len(items) < 2: return None
+        kind, op, operand, comma = h[1], h[2], h[3], h[4]
+        if op not in FLAT_OK and op not in BITS: return None
+        if not all(self.shape(a, env) in ("I", "L") for a in items[1:]): return None
+        if kind in ("right", "left") and comma and operand is not None and self.shape(operand, env) == "I": return "L"
+        if kind == "fold" and operand is None and not comma and op in FLAT_OK: return "I"
+        return None
+
+    def callee(self, n, env, depth=0):
+        """呼びの頭になれる物: 名前だけの仮引数の関数 f と、もう渡した数 b。関数の名前・その別名の定義・部分適用(`add 1`)・それを括った物"""
+        if depth > 20: return None
+        k = n[0]
+        if k == "block": return self.callee(n[1], env, depth + 1)
+        if k == "id":
+            if n[1] in env: return None
+            if n[1] in self.fns: return (n[1], 0) if self.simple_fn(n[1]) is not None else None
+            d = self.defs.get(n[1])
+            return self.callee(d, {}, depth + 1) if d is not None else None
+        if k == "seq" and len(n[1]) >= 2:
+            pa = self.papp(n[1], env, depth + 1)
+            if pa is not None and pa[0] == "partial": return (pa[1], pa[2])
+        return None
+
+    def papp(self, items, env, depth=0):
+        """頭が callee で、実引数が全部数の呼び。("exact" | "partial" | "surplus", 関数の名前, 渡し終えた数)。
+        関数の名前そのものが頭で数がちょうどの呼びは clean_app が見る(None を返す)"""
+        if len(items) < 2: return None
+        c = self.callee(items[0], env, depth)
+        if c is None: return None
+        f, b = c; p = len(self.simple_fn(f)); n = b + len(items) - 1
+        if not all(self.shape(a, env) == "I" for a in items[1:]): return None
+        if n == p and b == 0 and items[0][0] == "id" and items[0][1] in self.fns: return None
+        return ("exact" if n == p else "partial" if n < p else "surplus", f, n)
 
     def clean_app(self, items, env):
         """頭が名前の付いた関数(仮引数は名前だけ)で、実引数の数が仮引数と同じ、実引数が全部数の呼び。関数の名前を返す"""
@@ -289,6 +336,7 @@ class Check:
             return
         if k == "lam": raise Sens("名前の付かない関数・関数の中の関数は、まだ形を追っていません")
         if k in ("post", "destr", "def", "name"): raise Sens("まだ見ていない所に `%s` があります" % k)
+        if k == "sec": raise Sens("演算子の節を、呼びの頭以外で使っています")
         if k in ("neg", "abs", "bnot", "not"): return self.walk(n[1], env, at)
         if k == "input": return self.walk(n[1], env, at)
         if k == "norm":
@@ -339,10 +387,26 @@ class Check:
         if k == "seq": return self.walk_seq(n, env, at, seat=False)
         raise Sens("まだ見ていない形 `%s` があります" % k)
 
+    def walk_head(self, h, env, at):
+        """呼びの頭の部分適用(`(add 1)`)の中を歩く"""
+        while h[0] == "block": h = h[1]
+        if h[0] == "seq": return self.walk_seq(h, env, at, seat=False)
+
     def walk_seq(self, n, env, at, seat):
         items = n[1]
         if len(items) == 1: return self.walk(items[0], env, at)
         h = items[0]
+        if h[0] == "sec":
+            if self.sec_app(items, env) is None: raise Sens("演算子の節の呼びが、数と数の器へ当てる写像・畳み込みの形ではありません")
+            if h[3] is not None: self.walk(h[3], env, at)
+            for a in items[1:]: self.walk(a, env, at)
+            return
+        pa = self.papp(items, env)
+        if pa is not None:                                          # 部分適用・その続き・数の余る呼び
+            if pa[0] == "surplus" and self.ret_shape(pa[1]) not in ("I", "L"): raise Sens("余った実引数が、形の分からない答えの後ろに並びます(E)")
+            if not (h[0] == "id" and h[1] not in env and (h[1] in self.fns or self.defs.get(h[1]) is not None)): self.walk_head(h, env, at)
+            for a in items[1:]: self.walk(a, env, at)
+            return
         if h[0] == "id" and h[1] not in env and h[1] in self.fns:
             if self.clean_app(items, env) is None: raise Sens("関数 `%s` の呼びが、数だけを過不足なく渡す形ではありません(器を渡す・余る・足りない。E)" % h[1])
             if self.spread_n(items, env) and self.ret_shape(h[1]) not in ("I", "L"): raise Sens("器を渡して余った要素が、形の分からない答えの後ろに並びます(E)")
@@ -360,6 +424,13 @@ class Check:
 
 
 def lower(nodes):
+    """lower_ を、落ちない形で呼ぶ(追えない木は書き直さずに返す。後の sensitive が「変わりうる」と答える)"""
+    try: return lower_(nodes)
+    except RecursionError: return nodes
+    except Exception: return nodes
+
+
+def lower_(nodes):
     """新しい読みの形のうち、前の読みで同じ意味に書ける物を書き直した木を返す(書き直しが無ければ同じ木)。
     書き直した木を前の読みで読んだ答え = 元の木を新しい読みで読んだ答え、になる物だけ:
       1 長さ n の分かる器の `xs ' k~` で残りが 1 つ      → `xs ' k`(新しい読みは要素自身)

@@ -218,10 +218,10 @@ k217: strict=[3, 3, 1, 2] default=[3, 3, 1, 2] sasm=[3, 3, 1, 2]
 k218: strict=[2, 0, 1, 2] default=[2, 0, 1, 2] sasm=[2, 0, 1, 2]  
 k219: strict=[0, 1, 2]    default=[0, 1, 2]    sasm=[0, 1, 2]     
 k220: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]        
-k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
-k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
-k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
-k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
+k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
+k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
+k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
+k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
 k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=!_              (処理系は解釈できない形。出す側は打ち切りで !_)
 k226: strict=[2, 1, 3, 5, 5] default=[2, 1, 3, 5, 5] sasm=[2, 1, 3, 5, 5]
 k227: strict=[2, 3, 5, 5] default=[2, 3, 5, 5] sasm=[2, 3, 5, 5]  
@@ -375,7 +375,7 @@ k374: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 k375: strict=0            default=0            sasm=0             
 k376: strict=!_           default=!_           sasm=!_            
 k377: strict=[1, 9, 2, 3] default=[1, 9, 2, 3] sasm=[1, 9, 2, 3]  
-k378: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+k378: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
 k379: strict=8            default=8            sasm=8             
 k380: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
 k381: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=3            sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  (両方断る)
@@ -466,7 +466,7 @@ k465: strict=157          default=157          sasm=157
 k466: strict=4            default=4            sasm=4             
 k467: strict=22           default=22           sasm=22            
 k468: strict=12           default=12           sasm=12            
-k469: strict=ERR G7: !_ は関数の実引数の位置にだけ置けます(穴の位置の外)   → 修正案: `!_` は ` default=11           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow1_q の中]   (両方断る)
+k469: strict=ERR G7: !_ は関数の実引数の位置にだけ置けます(穴の位置の外)   → 修正案: `!_` は ` default=11           sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`)   (両方断る)
 k470: strict=21           default=21           sasm=21            
 k471: strict=16           default=16           sasm=16            
 k472: strict=9            default=9            sasm=9             
@@ -519,7 +519,7 @@ k518: strict=inf          default=inf          sasm=inf
 k519: strict=nan          default=nan          sasm=nan           
 k520: strict=ERR 前置 @ は単値の鍵にだけ書けます(並びで引くなら ' vs と書きます) default=ERR 前置 @ は単値の鍵にだけ書けます(並びで引くなら ' vs と書きます) sasm=ASMERR t.sn: 出せません: 添字は Int だけです   (両方断る)
 k522: strict=ERR 閉じ括弧がありません default=ERR 閉じ括弧がありません sasm=ASMERR エラー: t.sn:1:6: 閉じ括弧がありません      1 | ((((1        |      ^   (両方断る)
-k523: strict=ERR 解釈できないトークン: ')' default=ERR 解釈できないトークン: ')' sasm=ASMERR エラー: t.sn:1:2: 解釈できないトークン: ')'      1 | 1))]]        |  ^   (両方断る)
+k523: strict=ERR 解釈できないトークン: ')' default=ERR 解釈できないトークン: ')' sasm=ASMERR エラー: t.sn:1:2: 解釈できないトークン: ')'      1 | 1))]]        |  ^     (両方断る)
 k524: strict=!_           default=9223372036854775808 sasm=!_            
 k525: strict=!_           default=9223372036854775808 sasm=!_            
 k526: strict=!_           default=9223372037000250000 sasm=!_            
@@ -686,7 +686,7 @@ k686: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右
 k687: strict=ERR operator-unknown: `!` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '!' sasm=ASMERR エラー: t.sn:1:1: operator-unknown: `!` は中置の演算子として表にありません(§4・P1  (両方断る)
 k688: strict=ERR operator-unknown: `$` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '$' sasm=ASMERR エラー: t.sn:1:1: operator-unknown: `$` は中置の演算子として表にありません(§4・P1  (両方断る)
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR エラー: t.sn:1:1: operator-removed: `===` は廃止されました(ねじれは `p ' 0`  (両方断る)
-k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
+k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  (両方断る)
 k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 名前 `v` の定義の行より上の行で、`v` に届くかどうかが走らせる時に決まる形は、まだコン  <<<
 k693: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)

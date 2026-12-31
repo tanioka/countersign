@@ -26,7 +26,7 @@ def compile_one(path, out):
     if "書きました" in last and shutil.which("clang"):          # 組み立ても通る(2026-12-18: フレームが 512 バイトを超える `stp …, [sp, #-560]!` を clang が断っていた)
         a = subprocess.run(["clang", "--target=aarch64-linux-gnu", "-c", out, "-o", out + ".o"], capture_output=True, text=True, timeout=600)
         if a.returncode: return False, "組み立て: " + a.stderr.strip()[:300]
-    return "書きました" in last, last
+    return "書きました" in last, next((l for l in r.stderr.split("\n") if "出せません: " in l), last)      # 断りの下には、所と直し方の行が続く
 
 
 def main():
