@@ -100,7 +100,8 @@ class Check:
             a, b = self.shape(n[2], env), self.shape(n[3], env) if isinstance(n[3], tuple) and n[3][:1] != ("post",) else "U"
             if op == "'":
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
-                if a == "N" and b == "I": return "L"           # 行の器の行(か、範囲の外の `!_`)      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
+                if a == "N" and b == "I": return "L"
+                if a == "RS" and b == "I": return "I"          # 残りの要素(空なら、どちらの読みでも `!_`)           # 行の器の行(か、範囲の外の `!_`)      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
                 return "I" if a == "L" and b == "I" else "U"
             if op == "&": return b if a in ("I", "L", "T") else "U"
             if op == "|": return self.join(a, b)
@@ -136,6 +137,9 @@ class Check:
         """頭が名前の付いた関数(仮引数は名前だけ)で、実引数の数が仮引数と同じ、実引数が全部数の呼び。関数の名前を返す"""
         h = items[0]
         if not (h[0] == "id" and h[1] not in env and h[1] in self.fns): return None
+        if self.dfn(h[1]) is not None:                         # `[x ~xs]`: 数を並べて渡すか、数の器(か別の残り)を 1 つ渡す
+            ss = [self.shape(a, env) for a in items[1:]]
+            return h[1] if all(x == "I" for x in ss) or (len(ss) == 1 and ss[0] in ("L", "RS")) else None
         if self.rest0(h[1]) is not None:
             m = self.rmode(h[1])
             if m == "one": return h[1] if self.shape(items[1], env) == "I" else None      # 実引数 1 つ: lower が本体の xs を `(xs ' 0)` に書き直した形だけ(walk が見る)
@@ -151,7 +155,7 @@ class Check:
         if nm in self.ret: return self.ret[nm]
         self.ret[nm] = "I"                                   # 再帰の途中は数と見て、終わりに確かめる(違えば U)
         lam = self.fns[nm]; r0 = self.rest0(nm)
-        env = self.renv(nm) if r0 is not None else {p[1]: "I" for p in lam[1]}
+        env = self.denv(nm) if self.dfn(nm) is not None else self.renv(nm) if r0 is not None else {p[1]: "I" for p in lam[1]}
         s = self.shape(lam[2], env)
         self.ret[nm] = s
         if s != "I": s2 = self.shape(lam[2], env); self.ret[nm] = s if s2 == s else "U"
@@ -194,6 +198,20 @@ class Check:
         if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and not ps[0][1] and ps[0][2] and not ps[0][3] and not ps[0][4]: return ps[0][2]
         return None
 
+    def dfn(self, nm):
+        """仮引数が `[x … ~xs]`(名前 1 つ以上と残り)1 つだけの関数なら (名前の並び, 残りの名前)"""
+        lam = self.fns.get(nm)
+        if lam is None: return None
+        ps = lam[1] or []
+        if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and ps[0][1] and all(isinstance(q, str) for q in ps[0][1]) \
+                and isinstance(ps[0][2], str) and not ps[0][3] and not ps[0][4]: return list(ps[0][1]), ps[0][2]
+        return None
+
+    def denv(self, nm):
+        names, rest = self.dfn(nm)
+        env = {q: "I" for q in names}; env[rest] = "RS"       # RS: 位置 > 0 の残り。数の器か、空(前の読みは `!_`、新しい読みは空の器)
+        return env
+
     def nonunit(self, n, env, at):
         """必ず `!_` でない物(数の字面・数の字面の器・文字列の字面・それを右辺に持つ、上で定義した名前)"""
         k = n[0]
@@ -234,6 +252,8 @@ class Check:
         if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and not ps[0][1] and ps[0][2] and not ps[0][3] and not ps[0][4]:
             nm_ = next((k for k, v in self.fns.items() if v is lam), None)
             return self.walk(lam[2], self.renv(nm_) if nm_ else {ps[0][2]: "U"}, at)         # `[~xs]`: xs は、2 つ以上の呼びなら数の器、1 つの呼びなら `(xs ' 0)` でだけ読める物
+        nm_ = next((k for k, v in self.fns.items() if v is lam), None)
+        if nm_ and self.dfn(nm_) is not None: return self.walk(lam[2], self.denv(nm_), at)      # `[x ~xs]`: xs は、要素を引く・同じ形の関数へ渡す所でだけ読める(walk の id)
         for p in ps:
             if isinstance(p, tuple) and p[:1] == ("destr",):
                 if p[2]: raise Sens("残りを受ける口 `[… ~%s]` があります(D)" % p[2])
@@ -248,6 +268,7 @@ class Check:
         if k == "lit": return
         if k == "id":
             if n[1] not in env and n[1] in self.fns and not head and not top: raise Sens("関数 `%s` を値として使っています(呼びの頭以外)" % n[1])
+            if env.get(n[1]) == "RS": raise Sens("残り `~%s` を、要素の取り出し・同じ形の関数へ渡す所以外で使っています(空の残りは、前の読みで `!_`、新しい読みで空の器。D)" % n[1])
             if env.get(n[1]) == "X1": raise Sens("実引数 1 つで呼ぶ `[~%s]` の残りを、頭の取り出し以外で使っています(D)" % n[1])
             return
         if k == "lam": raise Sens("名前の付かない関数・関数の中の関数は、まだ形を追っていません")
@@ -265,6 +286,8 @@ class Check:
             for x in n[1]: self.walk(x, env, at)
             return
         if k == "cases":
+            for c, _ in n[1]:
+                if isinstance(c, tuple) and c[:1] == ("id",) and env.get(c[1]) in ("RS", "X1"): raise Sens("残り `~%s` を枝の条件にしています(D)" % c[1])
             env = self.case_env(n, env)
             for c, body in n[1]:
                 if c is not None and not (isinstance(c, tuple) and c[:1] == ("id",)): self.walk(c, env, at)
@@ -277,6 +300,8 @@ class Check:
                 if self.shape(a, env) != "T" and not self.slice_same(a, b[2], env): raise Sens("後置 `~` の鍵の切り出しがあります(C)")
                 self.walk(a, env, at); return self.walk(b[2], env, at)
             if op == "'" and a[0] == "id" and env.get(a[1]) == "X1" and b == ("lit", 0): return      # lower が作る形 `(xs ' 0)`
+            if op == "'" and a[0] == "id" and env.get(a[1]) == "RS" and not (isinstance(b, tuple) and b[:1] == ("post",)) and self.shape(b, env) == "I":
+                return self.walk(b, env, at)                    # 残りの要素 `xs ' k`
             if op == "&" and a[0] == "id" and b == ("norm", a) and self.shape(a, env) == "I": return      # lower が作る形 `x & ||x||`(数の長さ。`!_` なら `!_`)
             self.walk(a, env, at); self.walk(b, env, at)
             if op in ("'", "&", "|", "#"): return
@@ -301,7 +326,9 @@ class Check:
         h = items[0]
         if h[0] == "id" and h[1] not in env and h[1] in self.fns:
             if self.clean_app(items, env) is None: raise Sens("関数 `%s` の呼びが、数だけを過不足なく渡す形ではありません(器を渡す・余る・足りない。E)" % h[1])
-            for a in items[1:]: self.walk(a, env, at)
+            for a in items[1:]:
+                if a[0] == "id" and env.get(a[1]) == "RS" and self.dfn(h[1]) is not None: continue      # 残りを、同じ形の関数へそのまま渡す
+                self.walk(a, env, at)
             return
         for x in items: self.walk(x, env, at)
         ss = [self.shape(x, env) for x in items]
@@ -363,6 +390,9 @@ def lower(nodes):
             if any(isinstance(y, tuple) and y[:1] == ("cases",) and r0 in [q[1] for q, _ in y[1] if isinstance(q, tuple) and q[:1] == ("id",)] for y in c._all(lam[2])):
                 out.append(n); continue                      # 本体が同じ名前を定義し直すかもしれない: 書き直さない
             b_ = rw(lam[2], {r0: "X1"})
+            out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
+        elif n[0] == "def" and c.fns.get(n[1]) is n[2] and c.dfn(n[1]) is not None:
+            lam = n[2]; b_ = rw(lam[2], c.denv(n[1]))
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and c.rest0(n[1]) is not None:
             lam = n[2]; b_ = rw(lam[2], {c.rest0(n[1]): "L"})
