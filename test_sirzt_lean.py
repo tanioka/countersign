@@ -177,7 +177,8 @@ NFUNS = [
 ]
 
 HEAD = r'''import SirZT
-open SirZT
+import SirZRowsG
+open SirZT SirZBody
 def shc : Cond → String
   | .ne => "ne" | .eq => "eq" | .vs => "vs" | .lt => "lt" | .ge => "ge" | .gt => "gt" | .le => "le"
 def sh : I → String
@@ -209,6 +210,18 @@ def gen_rows(rnd):
         return ("rows", rows, gen(rnd, rnd.randrange(0, 3)) if rnd.random() < 0.7 else None)
     rows = [(gen_cn(rnd, rnd.randrange(0, 3)), gen(rnd, rnd.randrange(0, 3))) for _ in range(rnd.randrange(1, 4))]
     return ("rows", rows, gen(rnd, rnd.randrange(0, 3)) if rnd.random() < 0.7 else None)
+
+def gen_rcfun(rnd):
+    """枝と再帰のある 2 引数の関数 g(本体の行の値で g を呼ぶ。末尾呼びはループになるので作らない): (Sign の本体, Lean の行)"""
+    def two(t):                                       # 仮引数は x y だけ
+        return ("var", min(t[1], 1)) if t[0] == "var" else tuple(two(x) if isinstance(x, tuple) else x for x in t)
+    def cond():
+        c = gen_rcond(rnd)
+        return (rnd.choice(["and", "or"]), c, gen_rcond(rnd)) if rnd.random() < 0.4 else c
+    rows = [(two(cond()), two(gen_c(rnd, rnd.randrange(1, 3)) if rnd.random() < 0.7 else gen(rnd, 1))) for _ in range(rnd.randrange(1, 4))]
+    last = two(gen_c(rnd, 1) if rnd.random() < 0.2 else gen(rnd, 1)) if rnd.random() < 0.8 else None
+    t = ("rows", rows, last)
+    return src_rows(t).replace("(f ", "(g "), lean_rows(t)
 
 def src_rows(t):
     return "".join("\t%s : %s\n" % (src_cn(c), src(v)) for c, v in t[1]) + ("\t%s\n" % src(t[2]) if t[2] else "")
@@ -367,14 +380,13 @@ def main(n=60, seed=1):
     pitems = []
     items = []                                  # (見出し, 式の木か条件の木, asm の出力, 枠の底)
     skipped = 0
-    if True: RCF = []
-    else: RCF = RCFUNS
+    RCF = RCFUNS + [gen_rcfun(rnd) for _ in range(n // 2)]      # 枝と再帰のある関数(手で選んだ 6 本と乱数)。Lean の側は SirZRowsG の compileR2G(2026-12-31)
     for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [] + [("nfun", x) for x in NFUNS]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
-            elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%sg 5\n" if rar(t) == 1 else "g : x y ?\n%sg 8 2\n") % t[1][0], rar=rar(t))
+            elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%s\ng (@0x10000)\n" if rar(t) == 1 else "g : x y ?\n%s\ng (@0x10000) (@0x10008)\n") % t[1][0], rar=rar(t))
             elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%sg %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
             elif t[0] == "nfun": want, base = asm_body(None, rsrc="%sg : p ? %s\ng (@0x10000)\n" % (t[1][3], t[1][0]), rar=t[1][2])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
@@ -387,6 +399,7 @@ def main(n=60, seed=1):
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZT.olean"), os.path.join(HERE, "formal/lean/SirZT.lean")], check=True, capture_output=True, env=env)
+        subprocess.run([LEAN, "-o", os.path.join(d, "SirZRowsG.olean"), os.path.join(HERE, "formal/lean/SirZRowsG.lean")], check=True, capture_output=True, env=env)
         olean0 = None
         if olean0: env = dict(env, LEAN_PATH=d + os.pathsep + olean0)
         prog = (HEAD.replace("import SirZAsm\nopen SirZAsm", "import SirZAsm\nimport SirZCallU\nopen SirZAsm SirZBody") if olean0 else HEAD) + "".join(
@@ -395,7 +408,7 @@ def main(n=60, seed=1):
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
             else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
             else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 (%s)))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
-            else "#eval outc (fcodeG %d (compileR2 novR %d (fun _ => 0) 0 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
+            else "#eval outc (fcodeG %d (compileR2G %d (fun _ => 0) 0 (fun _ => none) 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
             else "#eval out2 (site novR 3 [%s, %s] 0)\n" % (lean_term(t[1]), lean_term(t[2])) if t[0] == "site"
             else "#eval out2 (fcode novR 3 %s)\n" % (lean_term(t[1])) if t[0] == "fun"
@@ -464,7 +477,7 @@ def main(n=60, seed=1):
     if olean:   # 9 個以上の引数の呼び: 模型(compileS2 の callN)の積み込みの並びが実 asm と同じか(test_stkarg.check_shape)
         import test_stkarg
         bad += test_stkarg.check_shape()
-    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個(出せない %d)、食い違い %d(うち冷たい道の形 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), skipped, bad, cold_bad[0])); return 1 if bad else 0
+    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・枝と再帰のある関数 %d 個(出せない %d)、食い違い %d(うち冷たい道の形 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF), skipped, bad, cold_bad[0])); return 1 if bad else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None

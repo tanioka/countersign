@@ -1,4 +1,5 @@
 import SirZCallS
+import SirZRowsG
 open SirZT SirZF SirZStkArg SirZBody
 
 /-!
@@ -9,29 +10,6 @@ open SirZT SirZF SirZStkArg SirZBody
 停止性の条件 `TermR` は、実際に選ばれる行の値の呼びだけに `Dom`(尺度の減少)を求める。
 -/
 namespace SirZBody
-
-/-- 行の意味(値は呼びを含んでよい `sem2`、条件は呼びを含まない) -/
-def rowsSem2 (Φ : Nat → List (Option Int) → Option Int) (ρ : Nat → Option Int) : Rows → Option Int
-  | .nil => none
-  | .dflt e => sem2 Φ ρ e
-  | .row c v rest => if ctruth ρ c then sem2 Φ ρ v else rowsSem2 Φ ρ rest
-
-/-- 行の停止の条件: 選ばれる行の値だけが `Term` -/
-def TermR (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int) :
-    Rows → Prop
-  | .nil => True
-  | .dflt e => Term Φ Dom ρ e
-  | .row c v rest => (ctruth ρ c = true → Term Φ Dom ρ v) ∧ (ctruth ρ c = false → TermR Φ Dom ρ rest)
-
-def rowsLits2 : Rows → Prop
-  | .nil => True
-  | .dflt e => e.lits2
-  | .row c v rest => c.lits ∧ v.lits2 ∧ rowsLits2 rest
-
-def rowsArOk (ar : Nat → Nat) : Rows → Prop
-  | .nil => True
-  | .dflt e => e.arOk ar
-  | .row _ v rest => v.arOk ar ∧ rowsArOk ar rest
 
 /-- 値を呼びを含んでよい `compileS2` に替えた行のコンパイル。位置 `a`(`I2` の列の中の番地)・深さ `d` -/
 def compileR2 (nov : AOp → SirZT.E → SirZT.E → Bool) (base : Nat) (tgt : Nat → Nat) (d : Nat) : Nat → Rows → Array I2
