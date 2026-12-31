@@ -1,0 +1,12 @@
+lv01: strict=`ef`         default=`ef`         sasm=`ef`          
+lv02: strict=4            default=4            sasm=4             
+lv03: strict=5            default=5            sasm=5             
+lv04: strict=9            default=9            sasm=9             
+lv05: strict=9            default=9            sasm=9             
+lv06: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+lv07: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+lv08: strict=7            default=7            sasm=7             
+lv09: strict=\a           default=\a           sasm=\a            
+lv10: strict=4            default=4            sasm=4             
+lv11: strict=1            default=1            sasm=1             
+lv12: strict=2            default=2            sasm=2             
