@@ -501,7 +501,11 @@ def avail(fn):
             if r < 29: st.pop(r, None)
         return None
 
-    # 不動点
+    # 不動点。前のブロックが 1 つだけの所(溢れの冷たい道など)は、前の状態をそのまま受ける: 値の番号は輪の頭の状態が変わると付け替わるので、
+    # 古い状態との共通部分を取ると、分かっていることまで消える
+    npred = [0] * len(blocks)
+    for ss in succ_b:
+        for s in ss: npred[s] += 1
     work = sorted(entries); seen_iter = 0; last = [None] * len(blocks)
     while work and seen_iter < 20000:
         seen_iter += 1
@@ -512,9 +516,12 @@ def avail(fn):
         for s in succ_b[b]:
             if in_st[s] is None: in_st[s] = dict(st); work.append(s)
             elif s in entries and not in_st[s]: pass
+            elif npred[s] == 1 and s not in entries:
+                if in_st[s] != st: in_st[s] = dict(st); work.append(s)
             else:
                 new = {k: v for k, v in in_st[s].items() if st.get(k) == v}
                 if new != in_st[s]: in_st[s] = new; work.append(s)
+    if work: return 0      # 回りきらなかった(状態がまだ決まっていない): 書き換えない
     # 書き換え
     changed = 0
     for b, ns in enumerate(blocks):

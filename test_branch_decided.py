@@ -31,6 +31,10 @@ EX = [
     ("入れ子の枝で何も選ばれなければ `!_`", "f : x ?\n\tx > 0 :\n\t\tx > 10 : 1\n\t\tx > 20 : 2\n\t7\n\nprintln_int ((f 3) | 100)\nprintln_int ((f 12) | 100)\nprintln_int ((f 0) | 100)", "100\n1\n7\n", "7\n1\n7\n"),
     ("最後でない枝の再帰の答えが `!_`", "f : n ?\n\tn = 0 : 1 / 0\n\tn > 0 : f (n - 1)\n\tn\n\nprintln_int ((f 3) | 100)", "100\n", "0\n"),
     ("最後でない枝の再帰も末尾(積まない)", "f : n a ?\n\tn > 0 : f (n - 1) (a + 1)\n\ta\n\nprintln_int (f 300000 0)", "300000\n", "300000\n"),
+    ("枝の値のブロックに枝が無ければ手続き(V8・R130)", "t : x ?\n\tx > 10 :\n\t\tx < 20\n\t\tx * 2\n\t2\n\nprintln_int ((t 15) | 100)\nprintln_int ((t 25) | 100)\nprintln_int ((t 5) | 100)", "30\n100\n2\n", "30\n2\n2\n"),
+    ("枝の値の手続き: 書いてから読む", "w : x ?\n\tx > 0 :\n\t\t0x20000 # x\n\t\t0x20008 # (x + 1)\n\t\t@0x20000 + @0x20008\n\t0\n\nprintln_int (w 4)", "9\n", "9\n"),
+    ("枝の値の手続き: 最後の行は末尾", "lp : n acc ?\n\tn > 0 :\n\t\tn < 100000\n\t\tlp (n - 1) (acc + n)\n\tacc\n\nprintln_int (lp 20000 0)", "200010000\n", None),          # 前の読みでは末尾でないので、深さで打ち切られる
+    ("枝の値の手続き: 入れ子", "h : x ?\n\tx > 0 :\n\t\tx > 5 :\n\t\t\tx < 9\n\t\t\tx * 3\n\t\t1\n\t0\n\nprintln_int ((h 7) | 100)\nprintln_int ((h 9) | 100)\nprintln_int (h 3)", "21\n100\n1\n", "21\n1\n1\n"),
     ("溢れ", "f : a ?\n\ta > 0 : a + 9223372036854775807\n\t7\n\nprintln_int ((f 3) | 100)", "100\n", "7\n"),
     ("枝の値に残った裸の関数は `!_`", "inc : x ? x + 1\nf : x ?\n\tx > 0 : inc\n\t7\n\nprintln_int ((f 1) | 100)", "100\n", "7\n"),
     ("範囲の外の添字", "f : i ?\n\ti > 0 : [1 2 3] ' (i + 0)\n\t7\n\nprintln_int ((f 2) | 100)\nprintln_int ((f 9) | 100)", "3\n100\n", "3\n7\n"),
@@ -40,6 +44,7 @@ EX = [
 ]
 for nm, src, new, old in EX:
     for how, got in (("既定", interp(src)), ("--strict", interp(src, "--strict")), ("機械語", machine(src)), ("機械語 --strict", machine(src, "--strict"))): check("%s(%s)" % (nm, how), got == new, "%r のはずが %r" % (new, got))
+    if old is None: continue
     for how, got in (("処理系", interp(src, "--branch-fall")), ("機械語", machine(src, "--branch-fall"))): check("%s(--branch-fall %s)" % (nm, how), got == old, "%r のはずが %r" % (old, got))
 
 # 2. 乱数の枝: 元の形・1 枝ずつ別の関数へ剥がした形・機械語

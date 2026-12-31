@@ -560,7 +560,7 @@ k560: strict=100          default=100          sasm=100
 k561: strict=100          default=100          sasm=100           
 k562: strict=200          default=200          sasm=200           
 k563: strict=2            default=2            sasm=2             
-k564: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+k564: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]
 k565: strict=3            default=3            sasm=3             
 k566: strict=6            default=6            sasm=6             
 k567: strict=7            default=7            sasm=7             

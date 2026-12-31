@@ -3785,6 +3785,13 @@ def as_proc(rows):
     """R76: 枝の行の無い2行以上の本体は手続き `l1 & … & ln`。各行は評価する所(余った関数は _ で知らせる・括らない !_ だけの行は G7)"""
     if len(rows) >= 2 and all(c is None for c, _ in rows): return ("proc", [v for _, v in rows])      # 既定のモードも手続き(最初の行を黙って返さない)
     return ("cases", rows)
+def proc_value(rows):
+    """V8・R130: 枝の値の字下げのブロックに枝が無ければ、本体と同じ手続き `l1 & … & ln`(`!_` の行で止まり、最後の行の値)。`&` の鎖の木で返すので、コンパイラも同じに読む"""
+    e = rows[-1][1]
+    for _, v in reversed(rows[:-1]):
+        e = ("bin", "&", v, e)
+        if POS.get(id(v)): POS[id(e)] = POS[id(v)]; POS_KEEP.append(e)
+    return ("block", e)
 def ev_proc(lines, env, last_tail=False):
     for i, ln in enumerate(lines):
         if STRICT_GATES:
@@ -5810,7 +5817,7 @@ def field_block(expr, env):
     return expr, env
 def check_body_rows(rows, body=False):
     """R130: 枝の行が1つでもある本体(と枝の値のブロック)で、最後の行でない裸の行(条件の無い行)があれば、ファイルごと止める(match_case.md §5)。
-    枝の無い本体は手続き(R76。最後でない行は評価する所、最後の行が返す値)。枝の無い枝の値のブロックは要素の列。body は呼ぶ所の印(今は同じ扱い)"""
+    枝の無い本体は手続き(R76。最後でない行は評価する所、最後の行が返す値)。枝の値のブロックも同じ規則(V8)で、枝が無ければ手続き(proc_value)。body は呼ぶ所の印(今は同じ扱い)"""
     if any(c is not None for c, _ in rows):
         for k, (c, _) in enumerate(rows[:-1]):
             if c is None:
@@ -7730,7 +7737,7 @@ def parse_rows(rows):                          # match_case の行(括りのブ�
                 if p.i != len(p.t): raise SyntaxError(leftover_tok_msg(p.t[p.i]))
             except SyntaxError as e: raise syntax_at(e, p)
             out.append(r); i = nxt; continue
-        elif children:                         # `条件 :` の下の字下げのブロック(`:` の右に置ける)。枝の行を含めば入れ子の cases、値の行だけなら括りと同じ値
+        elif children:                         # `条件 :` の下の字下げのブロック(`:` の右に置ける)。枝の行を含めば入れ子の cases、枝が無ければ手続き(V8)
             if not text.rstrip().endswith(":"): raise row_error(NotImplementedError, "入れ子の字下げは `条件 :` の下だけ実装", children[0][1], children[0][0])
             if STRICT_GATES and any(str(r).lstrip().startswith("?") for _, r in children): raise param_block_position_error(text)       # R134: 枝の値に仮引数のブロック
             cp = Parser(tokenize(lstr(text.rstrip()[:-1], getattr(text, "lineno", 0), getattr(text, "indent", 0))))
@@ -7739,7 +7746,7 @@ def parse_rows(rows):                          # match_case の行(括りのブ�
                 if cp.i != len(cp.t): raise SyntaxError(leftover_tok_msg(cp.t[cp.i]))
             except SyntaxError as e: raise syntax_at(e, cp)
             inner = check_body_rows(parse_rows(children))
-            val = ("cases", inner) if any(c is not None for c, _ in inner) else make_block_value(children)
+            val = ("cases", inner) if any(c is not None for c, _ in inner) else (proc_value(inner) if len(inner) >= 2 else make_block_value(children))
             out.append((cond, val)); i = nxt; continue
         elif text.startswith("`") and text.endswith("`") and text.count("`") == 2 and nxt < len(rows):
             i = nxt; continue                  # docstring(最後の行は既定値なので捨てない)
@@ -9124,7 +9131,7 @@ def _cli():                                       # コマンド行の入口(`py
         _tool("sign_interp").LAYER_CLI[0] = LAYER_CLI[0]         # `python sign_interp.py` で走ると、組み立てが読む sign_interp は別の写し
         rc_ = [1]
         def _asm_main():
-            try: rc_[0] = sign_asm.main(sys.argv[1:])
+            try: rc_[0] = sign_asm.cli(sys.argv[1:], LAYER_CLI[0])
             except SystemExit as e_: rc_[0] = e_.code if isinstance(e_.code, int) else (0 if e_.code is None else 1)
         run_with_big_stack(_asm_main)                   # 組み立ても深い式を再帰で読む。Windows の既定のスタック(1 MiB)と上限では足りないことがある
         sys.exit(rc_[0])

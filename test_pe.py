@@ -43,7 +43,7 @@ CASES = [
  ("入れ子 GPC: 真", "f : n ?\n\t\tn > 10 :\n\t\t\t\tn > 5 : 100\n\t\t\t\t200\n\t\t0\n0x1000 # 11\nf (@0x1000)", {"row-true": 1}),
  ("入れ子 GPC: 偽", "f : n ?\n\t\tn > 10 :\n\t\t\t\tn < 5 : 100\n\t\t\t\t200\n\t\t0\n0x1000 # 11\nf (@0x1000)", {"row-dead": 1}),
  ("入れ子 GPC: 負の事実", "f : n ?\n\t\tn > 0 :\n\t\t\t\tn <= 0 : 1\n\t\t\t\tn > 0 : 2\n\t\t\t\t3\n\t\t4\n0x1000 # 5\nf (@0x1000)", {"row-dead": 1}),
- ("入れ子: 値の行は List", "f : n ?\n\t\tn > 0 :\n\t\t\t\t1 2\n\t\t\t\t3 4\n\t\t0\nf 5", {}),
+ ("入れ子: 枝の無いブロックは手続き(V8)", "f : n ?\n\t\tn > 0 :\n\t\t\t\t1 2\n\t\t\t\t3 4\n\t\t0\nf 5", {}),
  ("影", "K : 5\nf : K ? K + 1\nf 2", {}),
  ("$ で番地", "K : 5\nz : $K\nK + 1", {}),
  ("再定義", "K : 5\nK : 6\nK + 1", {}),

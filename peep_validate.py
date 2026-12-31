@@ -6,6 +6,7 @@
 Lean で `decide` する。`peep_valid`(健全性)により、各段で「止まるなら止まり、出力は同じ」。
 扱う命令は忠実な機械 `FI`(SirZFaith.lean)の範囲(スカラ・枠・分岐・ラベル)。呼び・ヒープの命令を含む関数は対象外(数を報告する)。
 """
+import os; os.environ["SIGN_SMULL"] = "0"      # smull への置き換え(sign_asm.to_smull)は全部の段の後: 検証は mul のままの列について
 import contextlib, io, os, re, shutil, subprocess, sys, tempfile, difflib
 import sign_asm as A
 

@@ -120,8 +120,9 @@ STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め�
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
 W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は、印のビット列も値(Int の最小値)。--no-intmin で切る(SIGN_W1MIN=1 なら段 1 だけ残す)
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
-RANGEDIV = [False]  # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--rangediv で入れる。実機で測るまで既定にしない
+RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
+OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
 class AsmError(Exception):
@@ -212,6 +213,15 @@ def div_magic_good(d, m, s):
     (DivMagic.seqQ_correct)。途中の値は 64 ビットに収まる(hi_fits・q_fits)"""
     P = 1 << (64 + s)
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
+
+
+MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
+def to_smull(lines):
+    """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
+    最適化の段はレジスタを替えても値を変えないので、全部の段の後でしてよい。段の翻訳検証(Lean)は、ここより前の mul のままの列について
+    (peep_validate.py が SIGN_SMULL=0 で切る)"""
+    if os.environ.get("SIGN_SMULL", "1") == "0": return lines
+    return [re.sub(r"^\tmul (x\d+), x(\d+), x(\d+)", r"\tsmull \1, w\2, w\3", l_) if l_.endswith(MUL32) else l_ for l_ in lines]
 
 
 def range_magic(d, N):
@@ -2888,13 +2898,15 @@ class FnGen:
         v = int_literal(r) if r[0] == "lit" else (-int_literal(r[1]) if r[0] == "neg" and r[1][0] == "lit" else 0)
         a = abs(v); rg = self.prog.range_of(l)
         if a < 3 or not a & (a - 1) or a >= 1 << 31 or not rg: return False
+        x_ = self.prog.strip(l)
+        if x_[0] == "id" and (self.name, x_[1]) in self.prog.shrinking(): return False      # 桁を取り出す輪など: 割られる数がすぐ小さくなり、sdiv が早く終わる(実機で、div10 は Pi 4 +4%・UNO Q +62%)
         N = max(abs(rg[0]), abs(rg[1]))
         km = range_magic(a, N)
         if km is None: return False
         k, m = km
         w = N < 1 << 31 and m < 1 << 31
         emit_imm(self.lines, "x11", m, "%d で割る掛ける数 ⌈2^%d / %d⌉(割られる数の大きさは %d 以下)" % (a, k, a, N))
-        self.emit("smull x12, w9, w11" if w else "mul x12, x9, x11", "積は 64 ビットに収まる")
+        self.emit("mul x12, x9, x11", MUL32 if w else "積は 64 ビットに収まる")      # 32 ビットどうしなら、最適化の後で smull にする(to_smull)
         self.emit("asr x12, x12, #%d" % k)
         if rg[0] < 0:
             self.emit("lsr x11, x9, #63", "割られる数の符号の 1"); self.emit("add x12, x12, x11", "負なら 1 を足す(商を 0 へ丸める)")
@@ -6687,15 +6699,18 @@ class FnGen:
         if as_value: false_label = self.prog.label()
         # 各項は左から順に、必要になったときにだけ評価する(外れた時点で止まり、後ろの項は評価しない)。
         # 連なった比較 `a < b < c` の真ん中は 2 回使うので、式ならスロットに預ける。
-        held = 0
-        def operand(o):
+        held = 0; never = set()                                  # never: 溢れた時は外れの道へ飛んだので、ここまで来れば `!_` でない項
+        def operand(o, ix, pure_next):
             nonlocal held
             if not isc and self.simple(o) and not self.uflag(o): return ("n", o)
             # UInt の 2^63・Int の最小値は、値の語と印の対で受ける。Int の最小値は、比べの答えが値として外へ出る(as_value)のに
             # その先が印を読まない時は頼まない(頼むと、外へ出た最小値が印なしの `!_` に見える。頼まなければ、作る所で止まる)
             rq = (not isc) and (self.ureq(o) or ((not as_value or aw) and self.ireq(o)))
             if isc: self.gen_char_value(o)
-            else: self.gen(o)
+            else:
+                n0_, c0_ = len(self.lines), len(self.__dict__.get("cold", []))
+                self.gen(o)
+                if pure_next and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
             t = self.tmp(); held += 1
             self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項")
             if rq:
@@ -6715,11 +6730,11 @@ class FnGen:
         def put(ref, reg):
             if ref[0] == "n": self.load(ref[1], reg)
             else: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(ref[1])))
-        prev = operand(operands[0])
+        prev = operand(operands[0], 0, not isc and self.simple(operands[1]))      # 左が溢れても、右の項は評価する(中の出力・罠): 右が字面か名前の時だけ飛べる
         for i, o in enumerate(ops):
-            cur = operand(operands[i + 1])
+            cur = operand(operands[i + 1], i + 1, True)
             put(prev, "x9"); put(cur, "x10")
-            ml, mr = mu(operands[i]), mu(operands[i + 1])
+            ml, mr = mu(operands[i]) and i not in never, mu(operands[i + 1]) and i + 1 not in never
             ident = False        # V6・R62: `!=`・`!==` も、相手が `!_` なら `!_`(前は「片方だけ `!_` なら成り立つ」と読んでいた。インタープリタと同じに直す)
             if ident:
                 if not isc: self.niche()
@@ -6754,6 +6769,34 @@ class FnGen:
             self.lines.append("%s:" % false_label); unit_val("x0")
             if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
+
+    def ovf_jump(self, o, n0, c0, false_label, pair):
+        """比べの項 o(いま self.gen(o) で出した所。命令は self.lines の n0 から、冷たい道は cold の c0 から)が Int の和・差・積で、`!_` になるのが
+        自分の溢れだけの時、溢れの冷たい道の終わりを「x0 に `!_` を置いて戻る」から「外れの道へ飛ぶ」へ替える(替えたら True)。
+        `!_` との比べは外れなので答えは同じで(V6)、ふつうの道では「`!_` か」の比べが要らなくなる。溢れた印(V11)は冷たい道が前と同じく置く。
+        ふつうの道の答えは印のビット列にならない(溢れの検査の ccmp が、最小値に着いた時も冷たい道へ送る)。
+        pair: 最小値を値の語と印の対で受ける形。冷たい道が 2 つ(溢れ・最小値)あり、溢れの方だけを飛ばす。最小値の方は値として合流する"""
+        while o[0] == "block": o = o[1]
+        if not (OVFJUMP[0] and PEEP[0]) or o[0] != "bin" or o[1] not in ("+", "-", "*"): return False
+        ls, cold = self.lines[n0:], self.__dict__.get("cold", [])
+        if len(ls) < 4 or not re.fullmatch(r"\.L\w+:", ls[-1]): return False
+        done = ls[-1][:-1]; hot = [l_.split("//")[0].strip() for l_ in ls[-4:-1]]
+        m = re.fullmatch(r"b\.vs (\.L\w+)", hot[1]); v = re.fullmatch(r"mov x0, (x9|x11)", hot[2])
+        if not (m and v and re.fullmatch(r"ccmp xzr, %s, #1, (vc|eq)" % v.group(1), hot[0])): return False
+        ref = re.compile(re.escape(done) + r"(?!\w)")
+        if any(ref.search(l_) for l_ in ls[:-1]): return False                       # 項が `!_` の時の道など、ほかからも合流する
+        at = [k for k in range(c0, len(cold)) if ref.search(cold[k])]
+        if not at or "%s:" % m.group(1) not in cold[c0:] or any(cold[k] != "\tb %s" % done for k in at) or at[-1] != len(cold) - 1: return False
+        code = lambda k: cold[k].split("//")[0].strip()
+        if any(code(k - 1) != "movz x0, #0x8000, lsl #48" for k in at): return False
+        jump = "\tb %s  // 溢れは `!_`(V5)。`!_` との比べは外れ(V6)" % false_label
+        if pair:
+            if len(at) != 2 or code(at[0] - 2) != "mov x17, #0" or code(at[1] - 2) != "mov x17, #1" or not re.fullmatch(r"\.L\w+:", cold[at[1] - 3]) or at[1] - 3 != at[0] + 1: return False
+            cold[at[0] - 2:at[0] + 1] = [jump]
+        else:
+            if len(at) != 1: return False
+            cold[at[0] - 1:] = [jump]; self.lines.pop()                          # 合流の印にはもう誰も飛ばない
+        return True
 
     # ---- 組み立て ----
     def finish(self, label, export=False):
@@ -6807,7 +6850,7 @@ class FnGen:
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
-            out = sign_opt.optimize(out)          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+            out = to_smull(sign_opt.optimize(out))          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -12983,6 +13026,24 @@ class Program:
                     try: self.solve_prange()
                     finally: self.range_phase = rp_
                     self.solve_fret()
+
+    def shrinking(self):
+        """自分への呼びで、自分を字面で割った数(`f (n / 10)`)が渡る仮引数の組 {(関数, 仮引数)}。回るたびに小さくなる"""
+        nodes = self.nodes
+        if self.__dict__.get("_shrink", (None,))[0] is nodes: return self._shrink[1]
+        out = set()
+        def visit(n, f, ps):
+            if isinstance(n, list):
+                for x in n: visit(x, f, ps)
+            elif isinstance(n, tuple) and n:
+                if n[0] == "seq" and isinstance(n[1], list) and n[1] and n[1][0] == ("id", f):
+                    for p, a in zip(ps, n[1][1:]):
+                        a = self.strip(a)
+                        if a[0] == "bin" and len(a) == 4 and a[1] == "/" and self.strip(a[2]) == ("id", p) and self.strip(a[3])[0] == "lit": out.add((f, p))
+                for x in n[1:]: visit(x, f, ps)
+        for nd in nodes:
+            if nd[0] == "def" and nd[1] in self.fns and isinstance(nd[2], tuple) and nd[2][0] == "lam": visit(nd[2][2], nd[1], self.fns[nd[1]])
+        self._shrink = (nodes, out); return out
 
     def affine_steps(self):
         """affine_params を広げた物: 実引数が「同じ組の仮引数 ± 範囲の分かる式」か「範囲の分かる式」だけの Int の仮引数の上限。
@@ -25358,7 +25419,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--rangediv] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25512,6 +25573,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--ovfjump": OVFJUMP[0] = True                # 比べの項の計算が溢れたら、外れの道へ直に飛ぶ(既定)
+        elif a == "--no-ovfjump": OVFJUMP[0] = False
         elif a == "--rangediv": RANGEDIV[0] = True              # 割られる数の範囲が分かる時、字面で割る所を掛け算 1 つとずらしにする
         elif a == "--no-rangediv": RANGEDIV[0] = False
         elif a == "--no-divconst": DIVCONST[0] = False          # 字面で割る所も sdiv のまま(掛け算とずらしにしない。既定)
@@ -25978,6 +26041,15 @@ def main_(argv):
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=__import__("sys").stderr)
         return 1
     for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (CUT_FROM.get(fn_) or old_name(fn_), old_name(why_)), file=__import__("sys").stderr)
+    if WATCH[0] is not None: WATCH[0].stop()             # ここから先(書く先・clang など)は、アセンブリの中身を変えない
+    WROTE.append((text, [bundle, elf, out, bool(real_db), bool(real_dev)])); return write_out(text, bundle, elf, out, real_db, real_dev)
+
+
+WROTE = []                                               # この処理の中で書き出した (アセンブリ, 書く先)。コンパイルの結果の覚え(cli)が見る
+WATCH = [None]                                           # コンパイルの間に見たファイルを書き留めている物(cli)
+def write_out(text, bundle, elf, out, real_db, real_dev):
+    """出したアセンブリを、頼まれた先(標準出力・ファイル・ELF・Pi へ送る一式)へ書く"""
+    import os, subprocess, sys, tempfile
     if bundle:
         import shutil
         try:
@@ -26013,3 +26085,23 @@ def main_(argv):
     else:
         sys.stdout.write(text)
     return 0
+
+
+def cli(argv, layer=None):
+    """コマンド行の `sign.py --asm`: main と同じ。何も変わっていなければ、前に覚えた結果を書き出す(sign_ccache.py)"""
+    import contextlib, io, sys
+    import sign_ccache as C
+    if not C.on(argv): return main(argv)
+    try: at = C.place(argv, layer)
+    except OSError: return main(argv)
+    e = C.load(at)
+    if e is not None:
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said): rc = write_out(e["text"], *e["to"])
+        sys.stderr.write(e["said"] if rc == 0 else said.getvalue()); return rc
+    err = sys.stderr; tee = sys.stderr = C.Tee(err); del WROTE[:]
+    try:
+        with C.Watch() as w: WATCH[0] = w; rc = main(argv)
+    finally: sys.stderr = err; WATCH[0] = None
+    if rc == 0 and len(WROTE) == 1 and w.seen: C.save(at, w.seen, "".join(tee.said), *WROTE[0])
+    return rc
