@@ -108,7 +108,7 @@ RCFUNS = [
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.var 0) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))) (Rows.dflt (E.lit 0)))", 1),
     ("\t(x > 0) : (g (x - 2)) + 1\n\t0\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .add (E.call1 0 (E.op .sub (E.var 0) (E.lit 2))) (E.lit 1)) (Rows.dflt (E.lit 0)))", 1),
-    # 末尾呼び `(x > 0) : g (x - 1)` は実 asm が自分への末尾呼びをループ(b)にするので、橋の鎖の経路(compileR2 の bl)と食い違う。ループ形は loopCode の経路で、橋の鎖にはまだ載っていない(DESIGN_OPT_PROOF.md)
+    # 末尾呼び `(x > 0) : g (x - 1)` は実 asm が自分への末尾呼びをループ(b)にするので、橋の鎖の経路(compileR2 の bl)と食い違う。末尾の呼びは下の LPFUNS と gen_tfun(SirZTailG の compileT)
     ("\t(x > 0) : x * (g (x - 1) y)\n\t1\n",
      "(Rows.row (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (E.op .mul (E.var 0) (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.var 1))) (Rows.dflt (E.lit 1)))"),
     ("\t(x > 0) : (g (x - 1) y) + y\n\t0\n",
@@ -117,7 +117,7 @@ RCFUNS = [
      "(Rows.row (Cn.and (Cn.val (E.cmp .gt (E.var 0) (E.lit 0))) (Cn.val (E.cmp .gt (E.var 1) (E.lit 0)))) (E.op .add (E.call2 0 (E.op .sub (E.var 0) (E.lit 1)) (E.op .sub (E.var 1) (E.lit 1))) (E.lit 1)) (Rows.dflt (E.var 0)))"),
 ]
 
-# 自分への末尾呼びのループ形(c : v、そうでなければ g as): (Sign の本体, c, v, as(Lean), 引数の個数)。実 asm の出力と loopCode の出力を突き合わせる
+# 自分への末尾呼びのループ形(c : v、そうでなければ g as): (Sign の本体, c, v, as(Lean), 引数の個数)。実 asm の出力と SirZTailG の compileT の出力を突き合わせる(前の loopCode は、終わりの `movz x0` を必ず付けるので今の出力と違う)
 LPFUNS = [
     ("\t(x <= 0) : y\n\tg (x - 1) (y + x)\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .add (E.var 1) (E.var 0)]", 2),
@@ -137,7 +137,7 @@ LPFUNS = [
     # 呼び先が入れ子(f は x + 1 の呼び先 h を呼んで 2 倍にする形の関数。ここでは f の本体だけ、ループの asm は呼び先の中身に依らない)
     ("\t(x <= 0) : y\n\tg (x - 1) (y + (f x))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.var 1)", "[E.op .sub (E.var 0) (E.lit 1), E.op .add (E.var 1) (E.call1 0 (E.var 0))]", 2, "f : p ? (p + 1) + (p + 1)\n", 1),
-    # ループの中の自分への非末尾呼び(末尾呼びの引数の中に `g (x - 1)`。自分は番地 0。loopCode の `tgt` は `fun _ => 0`)
+    # ループの中の自分への非末尾呼び(末尾呼びの引数の中に `g (x - 1)`。自分は番地 0。`tgt` は `fun _ => 0`)
     ("\t(x <= 0) : 0\n\tg ((x - 1) + (g (x - 1)))\n",
      "(Cn.val (E.cmp .le (E.var 0) (E.lit 0)))", "(E.lit 0)", "[E.op .add (E.op .sub (E.var 0) (E.lit 1)) (E.call1 0 (E.op .sub (E.var 0) (E.lit 1)))]", 1),
     # 条件の定数が違う自己呼び(SirZLoopZ8: `x <= 1` で 0。SirZLoopY の命令列とは比較の定数だけが違う)
@@ -177,7 +177,7 @@ NFUNS = [
 ]
 
 HEAD = r'''import SirZT
-import SirZRowsG
+import SirZTailG
 open SirZT SirZBody
 def shc : Cond → String
   | .ne => "ne" | .eq => "eq" | .vs => "vs" | .lt => "lt" | .ge => "ge" | .gt => "gt" | .le => "le"
@@ -191,7 +191,9 @@ def sh : I → String
 def sh2 : I2 → String
   | .base i => sh i | .enter => "enter" | .leave => "leave" | .bl t => s!"bl {t}" | .ret => "ret" | .bk t => s!"bk {t}" | .jmp t => s!"jmp {t}" | .alloca => "alloca" | .sto a j => s!"sto {a} {j}" | .ldo d j => s!"ldo {d} {j}"
 def sh2b : I2 → String
-  | .bl _ => "bl 0" | i => sh2 i
+  | .bl _ => "bl 0" | .jmp _ => "jmp" | i => sh2 i
+def mkCall (f : Nat) : List E → E
+  | [a] => .call1 f a | [a, b] => .call2 f a b | _ => .anil
 def outc (p : Array I2) : IO Unit := IO.println (String.intercalate ";" (p.toList.map sh2b))
 def out2 (p : Array I2) : IO Unit := IO.println (String.intercalate ";" (p.toList.map sh2))
 def out (p : Array I) : IO Unit := IO.println (String.intercalate ";" (p.toList.map sh))
@@ -222,6 +224,40 @@ def gen_rcfun(rnd):
     last = two(gen_c(rnd, 1) if rnd.random() < 0.2 else gen(rnd, 1)) if rnd.random() < 0.8 else None
     t = ("rows", rows, last)
     return src_rows(t).replace("(f ", "(g "), lean_rows(t)
+
+TDEFS = "h : p ?\n\tp > 3 : p * p\n\t1 / p\n\nk : p q ?\n\tp > q : p * q\n\t1 / q\n\n"      # 末尾の呼びの相手(h は番号 1、k は番号 2。自分 g は 0)
+
+def gen_tfun(rnd):
+    """枝の値(と既定の行)に呼びそのもの(末尾の呼び)を置いた 2 引数の関数 g: (源の全体, Lean の行)。
+    自分への呼びはループ、h・k への呼びは `b h`。模型に無い 2 つの形は作らない: 字面だけの比べ(木の段で畳む)と、答えが `!_` に
+    なりえない g(呼びの後の `!_` の検査を処理系が省く)。後の方は、`!_` になりうる枝 `1 / x` を先頭に置いて避ける"""
+    def two(t): return ("var", min(t[1], 1)) if t[0] == "var" else tuple(two(x) if isinstance(x, tuple) else x for x in t)
+    def hasv(t): return t[0] == "var" or any(hasv(x) for x in t if isinstance(x, tuple))
+    def litcmp(t): return t[0] == "cmp" and not hasv(t) or any(litcmp(x) for x in t if isinstance(x, tuple))
+    def leaf(d):
+        while True:
+            t = two(gen(rnd, d))
+            if not litcmp(t): return t
+    def arg():
+        if rnd.random() < 0.15:
+            a, b = leaf(1), leaf(0); return "(g (%s) (%s))" % (src(a), src(b)), "(E.call2 0 %s %s)" % (lean_term(a), lean_term(b))
+        e = leaf(rnd.randrange(3)); return "(%s)" % src(e), lean_term(e)
+    def val():
+        q = rnd.random()
+        if q < 0.45: a, b = arg(), arg(); return "g %s %s" % (a[0], b[0]), "(E.call2 0 %s %s)" % (a[1], b[1])
+        if q < 0.6: a = arg(); return "h %s" % a[0], "(E.call1 1 %s)" % a[1]
+        if q < 0.75: a, b = arg(), arg(); return "k %s %s" % (a[0], b[0]), "(E.call2 2 %s %s)" % (a[1], b[1])
+        e = leaf(1); return src(e), lean_term(e)
+    def cond():
+        while True:
+            c = two(gen_rcond(rnd))
+            if rnd.random() < 0.4: c = (rnd.choice(["and", "or"]), c, two(gen_rcond(rnd)))
+            if hasv(c): return c
+    rows = [(("val", ("cmp", "=", ("var", 1), ("lit", 77))), ("1 / x", "(E.op .div (E.lit 1) (E.var 0))"))] + [(cond(), val()) for _ in range(rnd.randrange(4))]
+    last = val() if rnd.random() < 0.8 else None
+    l = "(Rows.dflt %s)" % last[1] if last else "Rows.nil"
+    for c, v in reversed(rows): l = "(Rows.row %s %s %s)" % (lean_cn(c), v[1], l)
+    return TDEFS + "g : x y ?\n" + "".join("\t%s : %s\n" % (src_cn(c), v[0]) for c, v in rows) + ("\t%s\n" % last[0] if last else "") + "\ng (@0x10000) (@0x10008)\n", l
 
 def src_rows(t):
     return "".join("\t%s : %s\n" % (src_cn(c), src(v)) for c, v in t[1]) + ("\t%s\n" % src(t[2]) if t[2] else "")
@@ -326,6 +362,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             out.append("bvsC")
         elif op == "ccmp": assert a[0] == "xzr" and a[2] == "#1" and a[3] in ("vc", "eq"), l; out.append("ccmp%s %d" % (a[3].capitalize(), r(a[1])))
         elif op.startswith("b."): out.append("bc %s %d" % (op[2:], labels[rest.strip()] - cur))
+        elif op == "b" and rest.strip() not in labels: out.append("jmp")      # 兄弟への末尾呼び `b g`
         elif op == "b": out.append(("b %d" if labels[rest.strip()] - cur > 0 else "bk %d") % abs(labels[rest.strip()] - cur))   # 後ろ向きは bk(自分への末尾呼びの `b entry`)
         else: raise SystemExit("知らない命令: " + l)
     if cond is not None:                    # 条件の後ろの `mov x0, #1`・`b 終わり`・`mov x0, #0` は外す(外れの飛び先は条件の大きさ + 2)
@@ -354,6 +391,7 @@ def asm_body(e, cond=None, full=False, site=None, withcall=False, cfull=False, r
             op, _, rest = l.partition(" ")
             if op == "b.vs" and rest.strip() in cold: its.append(".ins (emb I.bvsC)")
             elif op.startswith("b."): its.append(".bcL (embC .%s) %d" % (op[2:], lid[rest.strip()]))
+            elif op == "b" and rest.strip() not in lid: its.append(".ins FI.ret")      # 兄弟への末尾呼び(項目の列は今は使わない)
             elif op == "b": its.append(".bL %d" % lid[rest.strip()])
             elif op == "bl": its.append(".ins (FI.call %d)" % CALLEE_IDS.get(rest.strip(), 0))   # 呼び先の番号 = 定義順(g 以外)
             else: its.append(".ins (emb %s)" % lit(out[len([x for x in its if not x.startswith(".lab")])]))
@@ -381,13 +419,15 @@ def main(n=60, seed=1):
     items = []                                  # (見出し, 式の木か条件の木, asm の出力, 枠の底)
     skipped = 0
     RCF = RCFUNS + [gen_rcfun(rnd) for _ in range(n // 2)]      # 枝と再帰のある関数(手で選んだ 6 本と乱数)。Lean の側は SirZRowsG の compileR2G(2026-12-31)
-    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [] + [("nfun", x) for x in NFUNS]:
+    TFS = [gen_tfun(rnd) for _ in range(n // 2)]               # 末尾の呼びのある関数。Lean の側は SirZTailG の compileT(2026-12-31)
+    for t in trees + conds + rowss + [("fun", x) for x in funs] + sites + [("ce", x) for x in ctrees] + [("cfun", x) for x in cfuns] + [("rcfun", x) for x in RCF] + [("lpfun", x) for x in LPFUNS] + [("tfun", x) for x in TFS] + [("nfun", x) for x in NFUNS]:
         isc = t[0] in ("val", "and", "or")
         try:
             if t[0] == "ce": want, base = asm_body(t[1], withcall=True)
             elif t[0] == "cfun": want, base = asm_body(t[1], cfull=True)
             elif t[0] == "rcfun": want, base = asm_body(None, rsrc=("g : x ?\n%s\ng (@0x10000)\n" if rar(t) == 1 else "g : x y ?\n%s\ng (@0x10000) (@0x10008)\n") % t[1][0], rar=rar(t))
-            elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%sg %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["5", "0"][:t[1][4]])), rar=t[1][4])
+            elif t[0] == "lpfun": want, base = asm_body(None, rsrc="%sg : %s ?\n%s\ng %s\n" % (t[1][5] if len(t[1]) > 5 else "", " ".join("xy"[:t[1][4]]), t[1][0], " ".join(["(@0x10000)", "(@0x10008)"][:t[1][4]])), rar=t[1][4])
+            elif t[0] == "tfun": want, base = asm_body(None, rsrc=t[1][0], rar=2)
             elif t[0] == "nfun": want, base = asm_body(None, rsrc="%sg : p ? %s\ng (@0x10000)\n" % (t[1][3], t[1][0]), rar=t[1][2])
             elif t[0] == "site": want, base = asm_body(None, None, False, (t[1], t[2]))
             elif t[0] == "fun": want, base = asm_body(t[1], None, True)
@@ -395,18 +435,20 @@ def main(n=60, seed=1):
         except ColdShape as e: print(e); cold_bad[0] += 1; continue
         except AsmErrorLike: skipped += 1; continue
         pitems.append(LAST_ITEMS if t[0] != "fun" and not isc else None)
-        items.append(("入れ子の呼び先の関数 " + t[1][1] if t[0] == "nfun" else "ループ形の関数 " + t[1][0] if t[0] == "lpfun" else "再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
+        items.append(("入れ子の呼び先の関数 " + t[1][1] if t[0] == "nfun" else "ループ形の関数 " + t[1][0] if t[0] == "lpfun" else "末尾の呼びのある関数 " + t[1][0][len(TDEFS):] if t[0] == "tfun" else "再帰の行つき関数 " + t[1][0] if t[0] == "rcfun" else "呼びを含む式 " + src(t[1]) if t[0] == "ce" else "呼びを含む関数 " + src(t[1]) if t[0] == "cfun" else "呼び f (%s) (%s)" % (src(t[1]), src(t[2])) if t[0] == "site" else "関数 " + src(t[1]) if t[0] == "fun" else src_cn(t) if isc else (src_rows(t) if t[0] == "rows" else src(t)), t, isc, want, base))
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEAN_PATH=d)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZT.olean"), os.path.join(HERE, "formal/lean/SirZT.lean")], check=True, capture_output=True, env=env)
         subprocess.run([LEAN, "-o", os.path.join(d, "SirZRowsG.olean"), os.path.join(HERE, "formal/lean/SirZRowsG.lean")], check=True, capture_output=True, env=env)
+        subprocess.run([LEAN, "-o", os.path.join(d, "SirZTailG.olean"), os.path.join(HERE, "formal/lean/SirZTailG.lean")], check=True, capture_output=True, env=env)
         olean0 = None
         if olean0: env = dict(env, LEAN_PATH=d + os.pathsep + olean0)
         prog = (HEAD.replace("import SirZAsm\nopen SirZAsm", "import SirZAsm\nimport SirZCallU\nopen SirZAsm SirZBody") if olean0 else HEAD) + "".join(
             ("#eval let c := %s; out (compileC novR %d 0 ((compileC novR %d 0 0 c).size + 2) c)\n" % (lean_cn(t), b, b)) if isc
             else "#eval out (compileR %d 0 (fun _ => none) %s)\n" % (b, lean_rows(t)) if t[0] == "rows"
             else "#eval outc (compileS2 novR %d (fun _ => 0) 0 0 %s)\n" % (b, lean_term(t[1])) if t[0] == "ce"
-            else "#eval outc (fcodeG %d (loopCode novR (fun _ => 0) %s %s %s %d))\n" % (t[1][4], t[1][1], t[1][2], t[1][3], 1 + t[1][4]) if t[0] == "lpfun"
+            else "#eval outc (fnT (fun _ => 0) %d %d 0 (Rows.row %s %s (Rows.dflt (mkCall %d %s))))\n" % (t[1][4], 9 if len(t[1]) > 5 else 0, t[1][1], t[1][2], 9 if len(t[1]) > 5 else 0, t[1][3]) if t[0] == "lpfun"      # 自分の番号: 呼び先が別にあれば 9
+            else "#eval outc (fnT (fun _ => 0) 2 0 0 %s)\n" % t[1][1] if t[0] == "tfun"
             else "#eval outc (fcodeG %d (compileS2 novR %d (fun _ => 0) %d 0 (%s)))\n" % (t[1][2], t[1][2], 1 + t[1][2], t[1][1]) if t[0] == "nfun"
             else "#eval outc (fcodeG %d (compileR2G %d (fun _ => 0) 0 (fun _ => none) 4 %s))\n" % (rar(t), rar(t), t[1][1]) if t[0] == "rcfun"
             else "#eval outc (fcodeG 3 (compileS2 novR 3 (fun _ => 0) 4 0 %s))\n" % lean_term(t[1]) if t[0] == "cfun"
@@ -477,7 +519,7 @@ def main(n=60, seed=1):
     if olean:   # 9 個以上の引数の呼び: 模型(compileS2 の callN)の積み込みの並びが実 asm と同じか(test_stkarg.check_shape)
         import test_stkarg
         bad += test_stkarg.check_shape()
-    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・枝と再帰のある関数 %d 個(出せない %d)、食い違い %d(うち冷たい道の形 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF), skipped, bad, cold_bad[0])); return 1 if bad else 0
+    print("式 %d 個・条件 %d 個・行 %d 個・呼び %d 個・呼びを含む式 %d 個・呼びを含む関数 %d 個・枝と再帰のある関数 %d 個・末尾の呼びのある関数 %d 個(出せない %d)、食い違い %d(うち冷たい道の形 %d)" % (len(trees), len(conds), len(rowss), len(sites), len(ctrees), len(cfuns), len(RCF), sum(t[0] in ("lpfun", "tfun") for _, t, _, _, _ in items), skipped, bad, cold_bad[0])); return 1 if bad else 0
 
 CMPS_ASM = {"eq","ne","vs","lt","ge","gt","le"}
 LAST_ITEMS = None
