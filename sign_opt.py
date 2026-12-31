@@ -33,9 +33,9 @@ FLAGSET = {"adds", "subs", "negs", "ands", "bics", "adcs", "sbcs"}
 FLAGUSE = {"csel", "csinc", "csinv", "csneg", "cset", "cinc", "csetm", "cneg", "adc", "sbc", "adcs", "sbcs"}
 CMPS = {"cmp", "cmn", "tst"}
 CCMPS = {"ccmp", "ccmn"}
-EXPR = {"add", "sub", "mul", "lsl", "lsr", "asr", "and", "orr", "eor", "neg", "mvn", "sdiv", "udiv", "madd", "msub", "smulh", "umulh",
+EXPR = {"add", "sub", "mul", "lsl", "lsr", "asr", "and", "orr", "eor", "neg", "mvn", "sdiv", "udiv", "madd", "msub", "smulh", "umulh", "smull",
         "sxtw", "uxtw", "sxtb", "uxtb", "sxth", "uxth", "ror", "ubfx", "sbfx"}
-EXPENSIVE = {"mul", "sdiv", "udiv", "madd", "msub", "smulh", "umulh", "lsl", "lsr", "asr"}
+EXPENSIVE = {"mul", "smull", "sdiv", "udiv", "madd", "msub", "smulh", "umulh", "lsl", "lsr", "asr"}
 HOIST = {"mov", "add", "sub", "lsl", "lsr", "asr", "and", "orr", "eor", "neg", "mvn", "movz", "movn", "adrp", "adr", "mul", "sxtw", "uxtw", "sxtb", "uxtb"}
 MEM8 = re.compile(r"^\[x29(?:, #(-?\d+))?\]$")
 
