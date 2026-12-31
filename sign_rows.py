@@ -193,14 +193,15 @@ class Names(dict):
     def __init__(self, fn=None): super().__init__(); self.fn = fn; self.of = None      # of: どの関数の表か
 
 
-TABLES = []                                             # 直前に作った Info の表(前から 8 つまで)。main が始めに捨てる
+TABLES = []                                             # 直前に作った Info の表(前から 2 つまで)。main が始めに捨てる
 def _copied(v): return type(v)(v) if type(v) in (dict, set, list) else v
 
 
 class Info:
     """定義の表と、式の種類・`!_` になりうるかの見立て"""
-    def __init__(self, nodes):
-        """同じ木(節がどれも同じ物で、中身も変わっていない)の表は、作り直さずに写す。1 回の出力で、同じ木を何度も見るため"""
+    def __init__(self, nodes, keep=False):
+        """keep なら表を取っておく。同じ木(節がどれも同じ物で、中身も変わっていない)の表は、作り直さずに写す。1 回の出力で、同じ木を何度も見るため"""
+        if not keep: return self.build(nodes)
         key = DULL[0], frozenset(MADE), hashlib.md5(repr(nodes).encode("utf-8", "backslashreplace")).digest()
         for ns, k, tab, num, keen in TABLES:
             if len(ns) == len(nodes) and all(a is b for a, b in zip(ns, nodes)) and k == key:
@@ -210,7 +211,7 @@ class Info:
         was = KEEN[0]; KEEN[0] = False
         try: self.build(nodes); keen = KEEN[0]
         finally: KEEN[0] = KEEN[0] or was
-        TABLES.insert(0, (list(nodes), key, {n: _copied(v) for n, v in self.__dict__.items()}, self.numb and self.numb.of(None), keen)); del TABLES[8:]
+        TABLES.insert(0, (list(nodes), key, {n: _copied(v) for n, v in self.__dict__.items()}, self.numb and self.numb.of(None), keen)); del TABLES[2:]
 
     def build(self, nodes):
         self.fns, self.vals, seen = {}, {}, set()
@@ -1193,7 +1194,7 @@ class Nums:
 
 class Rows:
     def __init__(self, nodes):
-        self.nodes = nodes; self.info = Info(nodes); self.memo = {}; self.keep = []; self.defs = []; self.clones = {}; self.count = 0
+        self.nodes = nodes; self.info = Info(nodes, True); self.memo = {}; self.keep = []; self.defs = []; self.clones = {}; self.count = 0
         self.cur = None; self.cuts = set(); self.changed = False; self.dead = {}; self.drunk = {}; self.comma = {}; self.mixes = {}; self.forks = 0; self.inl = []; self.unsized = set(); self.done = []; self.rhs = None; self.spent = set()      # spent: 右辺を使う所で開いた値の定義
         fns = self.info.fns
         self.brk = {f for f, (ps, _) in fns.items() if any(q[0] == "destr" for q in ps)}

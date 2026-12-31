@@ -126,7 +126,7 @@ class Fn:
         return None
 
 
-@functools.lru_cache(maxsize=1 << 15)
+@functools.lru_cache(maxsize=1 << 13)
 def _slotkey(reg, mem):
     """8 バイトの読み書き `reg, [x29, #k]` の k。ほかの形なら None"""
     m = MEM8.match(mem)
@@ -134,7 +134,7 @@ def _slotkey(reg, mem):
 
 
 # ---- 命令の効果 ----
-@functools.lru_cache(maxsize=1 << 15)
+@functools.lru_cache(maxsize=1 << 13)
 def regbits(o):
     b = 0
     for _, n in _regs(o): b |= 1 << n
@@ -159,7 +159,7 @@ def effect(fn, i, slotbit, wbit=None):
     return _effect(i.mn, tuple(i.ops), sl, None if sl is None else wbit if wbit is not None else slotbit[sl[1]])
 
 
-@functools.lru_cache(maxsize=1 << 16)
+@functools.lru_cache(maxsize=1 << 13)
 def _effect(mn, ops, sl, b):
     e = Eff()
     if mn == "stp" and ops[:2] == ("x29", "x30") and len(ops) == 3 and ops[2].startswith("[sp"): e.use = (1 << 29) | (1 << 30); return e
@@ -406,7 +406,7 @@ def bits_of(mask):
     return out
 
 
-@functools.lru_cache(maxsize=1 << 15)
+@functools.lru_cache(maxsize=1 << 13)
 def _operand(o):
     """オペランドの読み: (レジスタの番号, None) か (None, 値の印)"""
     o = o.strip()
@@ -416,7 +416,7 @@ def _operand(o):
     return None, ("i", "#0") if o == "xzr" else ("t", o)
 
 
-@functools.lru_cache(maxsize=1 << 16)
+@functools.lru_cache(maxsize=1 << 13)
 def _dest(mn, ops):
     """計算の命令の書き先 x0〜x28 の番号。movk(前の値も読む)・w の形・ほかの命令は None"""
     if mn in ALU and mn != "movk" and ops and re.fullmatch(r"x\d+", ops[0]) and int(ops[0][1:]) < 29 and not any(re.fullmatch(r"w\d+", o) for o in ops): return int(ops[0][1:])
