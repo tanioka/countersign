@@ -19,7 +19,7 @@
 
 ARITH = ("+", "-", "*", "/", "%", "^")
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
-KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr"}
+KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod"}
 
 
 class Sens(Exception):
@@ -91,6 +91,7 @@ class Check:
             self.busy.add(nm)
             try: return self.shape(d, {})
             finally: self.busy.discard(nm)
+        if k == "prod": return "N" if self.rows(n, env) else "U"
         if k == "cmp":
             return "I" if all(self.shape(x, env) == "I" for x in n[1]) else "U"
         if k == "bin":
@@ -98,7 +99,8 @@ class Check:
             if len(n) != 4: return "U"
             a, b = self.shape(n[2], env), self.shape(n[3], env) if isinstance(n[3], tuple) and n[3][:1] != ("post",) else "U"
             if op == "'":
-                if a == "X1": return "I" if n[3] == ("lit", 0) else "U"      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
+                if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
+                if a == "N" and b == "I": return "L"           # 行の器の行(か、範囲の外の `!_`)      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
                 return "I" if a == "L" and b == "I" else "U"
             if op == "&": return b if a in ("I", "L", "T") else "U"
             if op == "|": return self.join(a, b)
@@ -174,6 +176,10 @@ class Check:
             finally: self.busy.discard(n[1])
         return None
 
+    def rows(self, n, env):
+        """積 `,` の辺が全部、字面から長さの分かる Int の器(長さ 2 以上): 行の器(入れ子)。lower が要素の席 `[[1 2] [3 4]]`・`[xs ys]` をこの形にする"""
+        return n[0] == "prod" and len(n[1]) >= 2 and all(self.slen(x, env) is not None for x in n[1])
+
     def slice_same(self, a, key, env):
         """`a ' k~` が、どちらの読みでも同じ答えになる形: 長さ n の分かる器と字面の k(0 以上)で、残りが 1 つでない(2 つ以上は同じ器、0 以下はどちらも `!_`)"""
         if not (key[0] == "lit" and type(key[1]) is int and key[1] >= 0): return False
@@ -193,6 +199,7 @@ class Check:
         k = n[0]
         if k == "lit": return _is_num(n[1]) or (isinstance(n[1], str) and n[1] != "")
         if k == "block": return self.nonunit(n[1], env, at)
+        if k == "prod": return self.rows(n, env)
         if k == "seq": return len(n[1]) >= 1 and all(x[0] == "lit" and _is_num(x[1]) for x in n[1])
         if k == "id" and n[1] not in env and self.defs.get(n[1]) is not None and at is not None and self.order.get(n[1], 1 << 30) < at:
             return self.nonunit(self.defs[n[1]], {}, self.order[n[1]])
@@ -250,6 +257,10 @@ class Check:
         if k == "norm":
             if not self.nonunit(n[1], env, at if not env else None): raise Sens("`!_` かもしれない物の長さ `||…||` があります(F)")
             return self.walk(n[1], env, at)
+        if k == "prod":
+            if not self.rows(n, env): raise Sens("積 `,` は、辺が全部長さの分かる Int の器の形だけを追っています")
+            for x in n[1]: self.walk(x, env, at)
+            return
         if k == "cmp":
             for x in n[1]: self.walk(x, env, at)
             return
@@ -308,6 +319,7 @@ def lower(nodes):
       2 数の名前の `x ' 0~`                              → `x`
       3 `[~xs]` 1 つだけの関数で、どの呼びも実引数 1 つ  → 本体の `xs` を `(xs ' 0)` に(新しい読みは単独の実引数をそれ自身で束縛。前の読みの xs は長さ 1 の器か `!_`)
       4 数の名前の長さ `||x||`                           → `x & ||x||`(新しい読みは `!_` の長さが `!_`)
+      5 括りの中に長さの分かる Int の器が並ぶ `[[1 2] [3 4]]`・`[xs ys]` → 積 `[[1 2] , [3 4]]`(新しい読みは器を 1 つの要素に持つ行の器)
     書き直した後の木に sensitive を当てて None なら、その木を前の読みのコンパイラへ渡せる"""
     try: c = Check(nodes)
     except Exception: return nodes
@@ -328,6 +340,8 @@ def lower(nodes):
                 n = c.slen(a, env)
                 if n is not None and n - key[1] == 1: return ("bin", "'", rw(a, env), key)
                 if key[1] == 0 and a[0] == "id" and c.shape(a, env) == "I": return a      # 名前だけ: 式を外へ出すと、式の形で決まる決まり(番地と Int の比べなど)に触れる
+        if k == "block" and x[1][0] == "seq" and len(x[1][1]) >= 2 and all(c.slen(y, env) is not None for y in x[1][1]):
+            return ("block", ("prod", list(x[1][1])))         # 要素の席に長さの分かる器が並ぶ: 行の器(前の読みでは積 `,` が同じ値)
         if k == "norm" and x[1][0] == "id" and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
             return ("bin", "&", x[1], x)
         if k == "lam":

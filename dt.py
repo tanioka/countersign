@@ -66,7 +66,7 @@ def asm(src, strict):
         if mr_: RR[(src, strict)] = (sg_(int(m.group(2)) & ((1 << 64) - 1)), sg_(int(mr_.group(1)) & ((1 << 64) - 1)), sg_(int(m.group(3)) & ((1 << 64) - 1)))
     mf0 = re.search(r" f0=(\d+)", e.stdout)
     if "_neon_" in r.stdout and mf0 and "\n.LN" in r.stdout and re.search(r"_neon_\S+_F\S*:", r.stdout) is None or False: pass
-    if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
+    if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n(?:\tmov sp, x29[^\n]*\n)?\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
         import struct
         if x == 1: return "!_"
         return repr(struct.unpack("<d", struct.pack("<Q", int(mf0.group(1))))[0])
