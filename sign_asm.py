@@ -25940,6 +25940,15 @@ def main_(argv):
         if sign_interp.error_hint(e): print(sign_interp.error_hint(e), file=__import__("sys").stderr)
         return 1
     for fn_, why_ in [x_ for x_ in LAST_INFOS if not x_[0].startswith("zz_")]: print("information: %s: %s" % (CUT_FROM.get(fn_) or old_name(fn_), old_name(why_)), file=__import__("sys").stderr)
+    if WATCH[0] is not None: WATCH[0].stop()             # ここから先(書く先・clang など)は、アセンブリの中身を変えない
+    WROTE.append((text, [bundle, elf, out, bool(real_db), bool(real_dev)])); return write_out(text, bundle, elf, out, real_db, real_dev)
+
+
+WROTE = []                                               # この処理の中で書き出した (アセンブリ, 書く先)。コンパイルの結果の覚え(cli)が見る
+WATCH = [None]                                           # コンパイルの間に見たファイルを書き留めている物(cli)
+def write_out(text, bundle, elf, out, real_db, real_dev):
+    """出したアセンブリを、頼まれた先(標準出力・ファイル・ELF・Pi へ送る一式)へ書く"""
+    import os, subprocess, sys, tempfile
     if bundle:
         import shutil
         try:
@@ -25975,3 +25984,23 @@ def main_(argv):
     else:
         sys.stdout.write(text)
     return 0
+
+
+def cli(argv, layer=None):
+    """コマンド行の `sign.py --asm`: main と同じ。何も変わっていなければ、前に覚えた結果を書き出す(sign_ccache.py)"""
+    import contextlib, io, sys
+    import sign_ccache as C
+    if not C.on(argv): return main(argv)
+    try: at = C.place(argv, layer)
+    except OSError: return main(argv)
+    e = C.load(at)
+    if e is not None:
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said): rc = write_out(e["text"], *e["to"])
+        sys.stderr.write(e["said"] if rc == 0 else said.getvalue()); return rc
+    err = sys.stderr; tee = sys.stderr = C.Tee(err); del WROTE[:]
+    try:
+        with C.Watch() as w: WATCH[0] = w; rc = main(argv)
+    finally: sys.stderr = err; WATCH[0] = None
+    if rc == 0 and len(WROTE) == 1 and w.seen: C.save(at, w.seen, "".join(tee.said), *WROTE[0])
+    return rc
