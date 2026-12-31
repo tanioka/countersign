@@ -1,4 +1,4 @@
-import os
+import contextlib, os
 """sign_asm.py — Sign の構文木から AArch64 のアセンブリ(GNU as の綴り)を出す。
 
 設計者の Pass 4(pass4.js)と、integer_overflow.md §1.1 の命令列に合わせている。
@@ -12391,7 +12391,39 @@ class Program:
         self._w1safe = {f: v for f, v in safe.items() if v}
         self._w1ret = rsafe
         return self._w1safe
+    def _asked(self, tag, n, f):
+        """範囲の解析(range_of・vrange・maybe)の答えを覚えて使い回す。いちばん外の問い(か asking の区間)が始まると覚え始め、終われば捨てる:
+        その間は、関数の答えの範囲(vfret)・`!_` になりうるか(ret_maybe)などは変わらないので、同じ節を、同じ範囲(rng)・同じ関数・同じ深さ(definite の限り)で尋ねれば、答えは同じ。
+        範囲の表 rng は、作った後で書き換えない(変える時は新しい表を作る)"""
+        d = self.__dict__; memo = d.get("_ask_memo"); top = memo is None
+        if top: memo = d["_ask_memo"] = {}; d["_ask_rngs"] = ({}, {})
+        try:
+            key = (tag, id(n), self._rng_no(), self.cur_fn, d.get("_defd", 0), tuple(sorted(d["_vr_busy"])) if d.get("_vr_busy") else ())
+            r = memo.get(key)
+            if r is None: r = memo[key] = (f(n), n)       # n も持つ(その場で作った節が捨てられて、id が使い回されないように)
+            return r[0]
+        finally:
+            if top: d["_ask_memo"] = d["_ask_rngs"] = None
+    def _rng_no(self):
+        """今の範囲の表の番号(中身が同じなら同じ番号)"""
+        ids, nos = self._ask_rngs; r = ids.get(id(self.rng))
+        if r is None: r = ids[id(self.rng)] = (nos.setdefault(frozenset(self.rng.items()), len(nos)), self.rng)
+        return r[0]
+    @contextlib.contextmanager
+    def asking(self):
+        """この区間の間は、範囲の解析の答えを覚えたままにする(区間の中で、vfret・ret_maybe などを変えない所だけに使う)"""
+        d = self.__dict__
+        if d.get("_ask_memo") is not None: yield; return
+        d["_ask_memo"] = {}; d["_ask_rngs"] = ({}, {})
+        try: yield
+        finally: d["_ask_memo"] = d["_ask_rngs"] = None
+
     def maybe(self, n):
+        k = n[0]
+        while k == "block" and len(n) == 2: n = n[1]; k = n[0]
+        if k == "lit" or k == "id": return self._maybe(n)
+        return self._asked("m", n, self._maybe)
+    def _maybe(self, n):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。
         関数の本体が走るのは実引数が全部 `__` でないときだけ(処理系と同じ)なので、仮引数は `__` にならない。"""
         k = n[0]
@@ -12633,6 +12665,10 @@ class Program:
         finally: self._defd = d_
 
     def range_of(self, n):
+        n = self.strip(n)
+        if n[0] == "lit" or n[0] == "id": return self._range_of(n)
+        return self._asked("r", n, self._range_of)
+    def _range_of(self, n):
         """--strict: 必ず値になる(`!_` でない)Int の式 n の、値の範囲(下, 上)。溢れうる・`!_` になりうる・分からない時は None。
         答えがあれば、その計算は溢れない(gen の和・差・積・`<<` は検査を省く)"""
         n = self.strip(n)
@@ -12701,6 +12737,9 @@ class Program:
         return None
 
     def vrange(self, n):
+        if n[0] == "lit" or n[0] == "id" and n[1] in self.rng: return self._vrange(n)
+        return self._asked("v", n, self._vrange)
+    def _vrange(self, n):
         """--intmin: Int の式 n の値(`!_` でない答え)が取りうる範囲 (下, 上)。下が IMIN なら最小値 -2^63 に着きうる。
         溢れは `!_`(値でない)なので、和・差・積は値域で切る。答えが無い(必ず `!_`、または関数の答えがまだ決まらない)なら None。
         分からなければ (IMIN, INT_MAX)。関数の呼びは fret(関数の答えの範囲。solve_fret)"""
@@ -12791,7 +12830,8 @@ class Program:
                 for nd in fs:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = nd[1]; self.rng = dict(getattr(self, "prange", {}).get(nd[1], {}))
-                    try: r = self.vrange(nd[2][2])
+                    try:
+                        with self.asking(): r = self.vrange(nd[2][2])
                     except (AsmError, RecursionError): r = (IMIN, INT_MAX)
                     finally: self.cur_fn, self.rng = oc_, orng_
                     o = cur.get(nd[1])
@@ -12890,7 +12930,7 @@ class Program:
                 if nd[0] == "def" and nd[1] in self.fns and isinstance(nd[2], tuple) and nd[2][0] == "lam":
                     if nd[1] in self.live:
                         self.cur_fn = nd[1]; self.rng = dict(self.prange.get(nd[1], {}))
-                        visit(nd[2][2], {p_: (nd[1], j_) for j_, p_ in enumerate(self.fns[nd[1]])})
+                        with self.asking(): visit(nd[2][2], {p_: (nd[1], j_) for j_, p_ in enumerate(self.fns[nd[1]])})
                 else: self.cur_fn = None; self.rng = {}; visit(nd, {})
         finally: self.cur_fn, self.rng = oc_, orng_
         BIG = INT_MAX; called = {q for q, _, _ in sites}
@@ -13031,17 +13071,26 @@ class Program:
 
     def row_ranges(self, rows, i, fn=None, own=True, done=False):
         """--strict: 行の並びの i 行目の値を読む時の範囲(前の行の条件は外れ、この行の条件は成り立った)"""
-        old = self.rng; oc_ = self.cur_fn; self.rng = dict(old)       # 写しに足す(呼ぶ側が前の範囲に戻すので、元を書き換えると、この枝で分かった事が次の枝に漏れる)
+        old = self.rng; oc_ = self.cur_fn                    # 新しい表を作って足す(元を書き換えると、この枝で分かった事が次の枝に漏れる)
         if fn is not None: self.cur_fn = fn
-        for j in range(i):
-            if rows[j][0] is None: continue
-            here = self.rng; self.rng = dict(here); self.rng.update(self.cond_ranges(rows[j][0], True))
-            try: falls = not done and (self.range_phase and not self.ret_known and self.has_call(rows[j][1]) or self.maybe(rows[j][1]))
-            finally: self.rng = here
-            if not falls: self.rng.update(self.cond_ranges(rows[j][0], False))       # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128): 外れたとは言えない
-        if own and rows[i][0] is not None: self.rng.update(self.cond_ranges(rows[i][0], True))
-        new = self.rng; self.rng = old; self.cur_fn = oc_
-        return new
+        with self.asking():
+            memo = self._ask_memo; j0 = 0                   # 前の行までの範囲(行 j の手前)も覚える: 行ごとに頭から数え直さない
+            key = lambda j: ("rows", id(rows), j, no_, self.cur_fn, self.__dict__.get("_defd", 0), done)
+            no_ = self._rng_no()
+            try:
+                for j in range(i, 0, -1):
+                    r_ = memo.get(key(j))
+                    if r_ is not None: self.rng = r_[0]; j0 = j; break
+                for j in range(j0, i):
+                    if rows[j][0] is not None:
+                        here = self.rng; self.rng = {**here, **self.cond_ranges(rows[j][0], True)}
+                        try: falls = not done and (self.range_phase and not self.ret_known and self.has_call(rows[j][1]) or self.maybe(rows[j][1]))
+                        finally: self.rng = here
+                        if not falls: self.rng = {**here, **self.cond_ranges(rows[j][0], False)}       # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(--branch-fall の R128): 外れたとは言えない
+                    memo[key(j + 1)] = (self.rng, rows)
+                if own and rows[i][0] is not None: self.rng = {**self.rng, **self.cond_ranges(rows[i][0], True)}
+                return dict(self.rng)
+            finally: self.rng = old; self.cur_fn = oc_
 
     slid = frozenset()         # 詰まる呼びの呼び先(solve_prange が決める)
     def slid_in(self, n, fn):
@@ -13093,7 +13142,7 @@ class Program:
                 fn = nd[1] if nd[0] == "def" and nd[1] in self.fns and nd[2][0] == "lam" else None
                 if fn is not None and fn not in self.live: continue
                 self.rng = dict(self.prange.get(fn, {})) if fn is not None else {}
-                visit(nd[2][2] if fn is not None else nd, fn)
+                with self.asking(): visit(nd[2][2] if fn is not None else nd, fn)
         finally: self.rng = orng_
         return found
 
@@ -13158,7 +13207,8 @@ class Program:
                 if k == "id" and len(n) == 2 and n[1] in self.fns: escaped.add(n[1]); return
                 for x in n[1:]: visit(x, rng)
             oc_ = self.cur_fn; self.cur_fn = fn
-            try: visit(root, rng0)
+            try:
+                with self.asking(): visit(root, rng0)
             finally: self.cur_fn = oc_
             return acc, escaped
         memo = self._pr_memo                               # (定義, その仮引数の範囲) → site の答え。関数の答えの範囲(vfret)などは、solve_prange の間は変わらないので、範囲が同じなら同じ
