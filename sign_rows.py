@@ -13,7 +13,7 @@
 読み直すのは、後の段の読みでは違う値になりうる並びだけ(Solve.worth)。どの呼びも口の数だけの数を受ける入れ子(`f (g x) (h y)`)は、
 どこかが `!_` なら機械語でも処理系でも `!_` なので触らない(Solve.exact)。読み切れない形(撒き・穴・関数を含む器・長さの分からない器を口へ配る形など)は後の段に任せ、
 違う値になりうるなら断る(Refuse)。"""
-import collections, itertools, sys
+import collections, hashlib, itertools, sys
 import sign_interp as S
 from sign_interp import kids
 
@@ -181,14 +181,39 @@ DULL = [False]                                           # 粗い見立てで出
 KEEN = [False]                                           # 細かい見立て(Info の cut・Ink)を使ったか。使って断ったら、粗い見立てでもう一度だけ出してみる
 
 
+class Told(dict):
+    """関数の答えの表(解いている間)。どの関数の答えが読まれたかを asked に書き留める"""
+    asked = set()
+    def __getitem__(self, f): self.asked.add(f); return dict.__getitem__(self, f)
+    def get(self, f, d=None): self.asked.add(f); return dict.get(self, f, d)
+
+
 class Names(dict):
     """仮引数の名前の表。fn: 口に来る器の要素がどれも数と分かっている関数の、名前の表そのもの(中の λ の名前などを足した写しは、ただの dict)なら、その関数"""
     def __init__(self, fn=None): super().__init__(); self.fn = fn; self.of = None      # of: どの関数の表か
 
 
+TABLES = []                                             # 直前に作った Info の表(前から 2 つまで)。main が始めに捨てる
+def _copied(v): return type(v)(v) if type(v) in (dict, set, list) else v
+
+
 class Info:
     """定義の表と、式の種類・`!_` になりうるかの見立て"""
-    def __init__(self, nodes):
+    def __init__(self, nodes, keep=False):
+        """keep なら表を取っておく。同じ木(節がどれも同じ物で、中身も変わっていない)の表は、作り直さずに写す。1 回の出力で、同じ木を何度も見るため"""
+        if not keep: return self.build(nodes)
+        key = DULL[0], frozenset(MADE), hashlib.md5(repr(nodes).encode("utf-8", "backslashreplace")).digest()
+        for ns, k, tab, num, keen in TABLES:
+            if len(ns) == len(nodes) and all(a is b for a, b in zip(ns, nodes)) and k == key:
+                self.__dict__.update({n: _copied(v) for n, v in tab.items()}); KEEN[0] = KEEN[0] or keen
+                if num is not None: self.numb = num.of(self)
+                return
+        was = KEEN[0]; KEEN[0] = False
+        try: self.build(nodes); keen = KEEN[0]
+        finally: KEEN[0] = KEEN[0] or was
+        TABLES.insert(0, (list(nodes), key, {n: _copied(v) for n, v in self.__dict__.items()}, self.numb and self.numb.of(None), keen)); del TABLES[2:]
+
+    def build(self, nodes):
         self.fns, self.vals, seen = {}, {}, set()
         for nd in nodes:
             d = nd[1] if nd[0] == "export" else nd
@@ -247,18 +272,19 @@ class Info:
 
     def answers(self):
         """関数の答えが `!_` になりうるか(rv)と、種類(rk)の表を、動かなくなるまで解く"""
-        self.rv = {f: 0 for f in self.fns}; self.rk = {f: None for f in self.fns}; self.notes.clear()
+        self.rv = Told((f, 0) for f in self.fns); self.rk = Told((f, None) for f in self.fns); reads = {}; stale = set(self.fns)
         for _ in range(12):
             ch = False
             for f in self.fns:
-                v, k = self.level(self.fns[f][1], self.locs(f)), self.kind(self.fns[f][1], self.locs(f))
-                if v > self.rv[f]: self.rv[f] = v; ch = True; self.notes.clear()
-                k = k if self.rk[f] in (None, k) else "?"
-                if k != self.rk[f]: self.rk[f] = k; ch = True; self.notes.clear()
+                if f not in stale: continue                 # 前に見た時に読んだ関数の答えが、どれも変わっていない: 見直しても同じ
+                stale.discard(f); self.notes.clear(); reads[f] = self.rv.asked = self.rk.asked = set()
+                v, k = self.level(self.fns[f][1], self.locs(f)), self.kind(self.fns[f][1], self.locs(f)); was = self.rv[f], self.rk[f]
+                self.rv[f] = max(v, was[0]); self.rk[f] = k if was[1] in (None, k) else "?"
+                if (self.rv[f], self.rk[f]) != was: ch = True; stale |= {g for g, r in reads.items() if f in r}
             if not ch: break
         else:
             for f in self.fns: self.rv[f] = 2; self.rk[f] = "?"
-            self.notes.clear()
+        self.rv, self.rk = dict(self.rv), dict(self.rk); self.notes.clear()
 
     def end(self, n):
         """値の名前 n を、名前だけの定義 `q : p` をたどって行き着いた右辺"""
@@ -1091,6 +1117,11 @@ class Nums:
             self.outs = {f for f in self.outs if self.flat(fns[f][1], info.locs(f), f)}
             if len(self.ins) + len(self.outs) - len(self.deep) + self.given == n: break
 
+    def of(self, info):
+        """同じ中身の表を、info に付けた物"""
+        new = object.__new__(Nums); new.__dict__.update({n: _copied(v) for n, v in self.__dict__.items()}); new.info = info; new.memo = {}
+        return new
+
     def flat(self, x, loc, f):
         """関数 f の本体(いちばん外なら None)の式 x が、数・文字か、それだけを並べた器か、`!_` と分かるか"""
         i = self.info; x = unb(x); k = x[0]
@@ -1163,7 +1194,7 @@ class Nums:
 
 class Rows:
     def __init__(self, nodes):
-        self.nodes = nodes; self.info = Info(nodes); self.memo = {}; self.keep = []; self.defs = []; self.clones = {}; self.count = 0
+        self.nodes = nodes; self.info = Info(nodes, True); self.memo = {}; self.keep = []; self.defs = []; self.clones = {}; self.count = 0
         self.cur = None; self.cuts = set(); self.changed = False; self.dead = {}; self.drunk = {}; self.comma = {}; self.mixes = {}; self.forks = 0; self.inl = []; self.unsized = set(); self.done = []; self.rhs = None; self.spent = set()      # spent: 右辺を使う所で開いた値の定義
         fns = self.info.fns
         self.brk = {f for f, (ps, _) in fns.items() if any(q[0] == "destr" for q in ps)}

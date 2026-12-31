@@ -25280,9 +25280,9 @@ def main(argv):
             try: return main_(argv)
             finally: AGAIN[0] -= 1
         import sign_rows
-        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear(); TRIED.clear(); DUP_SAID.clear()
+        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear(); TRIED.clear(); DUP_SAID.clear(); sign_rows.TABLES.clear()
         try: return main_(argv)
-        finally: MIX_OUT[0] = None
+        finally: MIX_OUT[0] = None; sign_rows.TABLES.clear()
     finally: sign_interp.VEC_SHAPE[0] = shape_
 def list_v2_gate(path, argv, real_dev, src):
     """--list-v2(リスト操作チートシートの読み。段階的に入れる途中の旗)の関門。コンパイラは新しい読みをまだ機械語にしていないので、
