@@ -123,6 +123,30 @@ class Check:
         self.pshape = {f: ["U"] * len(self.simple_fn(f)) for f in self.fns if self.simple_fn(f) is not None}; self.ret = {}
         return False
 
+    def text_rows(self, n, depth=0):
+        """字面の文字列を 2 つ以上積んだ物(`[`..` , `..`]`)か、それを右辺に持つ、上で定義した名前"""
+        if depth > 10: return False
+        if n[0] == "block": return self.text_rows(n[1], depth + 1)
+        if n[0] == "prod": return len(n[1]) >= 2 and all(self.text_lit(x) for x in n[1])
+        return False
+
+    def rows_name(self, n, env):
+        return n[0] == "id" and n[1] not in env and self.defs.get(n[1]) is not None and self.text_rows(self.defs[n[1]])
+
+    def lift_shape(self, x, env):
+        """`~x` の形: "W" = 丸ごとの値 1 つ(文字列など)、"WR" = 文字列を積んだ物、None = 追えない"""
+        if x[0] == "id" and env.get(x[1]) in ("W", "WR"): return env[x[1]]
+        if self.text_lit(x): return "W"
+        if self.rows_name(x, env): return "WR"
+        y = x
+        while y[0] == "block": y = y[1]
+        if y[0] == "bin" and len(y) == 4 and y[1] == "'" and y[2][0] == "id" and env.get(y[2][1]) == "WR" and isinstance(y[3], tuple) and y[3][:1] != ("post",) and self.shape(y[3], env) == "I":
+            return "W"                                         # 積んだ文字列の 1 行(範囲の外は `!_` で、`~!_` は `!_`: 実引数が消える)
+        return None
+
+    def text_lit(self, n):
+        return n[0] == "lit" and type(n[1]) is str and n[1] != "" and len(n) == 2
+
     def is_lift(self, a):
         while a[0] == "block": a = a[1]
         return a[0] == "lift"
@@ -206,6 +230,7 @@ class Check:
             if type(v) is float: return "I"               # Float も数(数だけの並びは、括りの中でも行でも前の道が昇格を見る)
             return "I" if _is_num(v) else "U"
         if k == "not" and n[1] == ("hole",): return "I"      # `!_`
+        if k == "hole": return "I"                             # 値の所の `_`(穴): 数の所では「無い」と同じく消えるか、相手をそのまま通す
         if k in ("neg", "abs", "bnot", "not"):
             s_ = self.shape(n[1], env); return s_ if s_ in ("I", "D") and k in ("neg", "abs") else "I" if s_ == "I" else "U"
         if k == "norm": return "I"
@@ -223,7 +248,8 @@ class Check:
             finally: self.busy.discard(nm)
         if k == "prod": return "N" if self.rows(n, env) else "U"
         if k == "struct": return "S"
-        if k == "lift": return "W" if n[1][0] == "id" and env.get(n[1][1]) == "W" else "U"        # 丸ごと渡す `(~s)`
+        if k == "lift":                                        # 丸ごと渡す `(~s)`・`(~`文字列`)`(字面の文字列は撒かずに 1 つの値として渡る)
+            return self.lift_shape(n[1], env) or "U"
         if k == "cmp":
             ss_ = [self.shape(x, env) for x in n[1]]
             return ss_[0] if all(x in ("I", "C", "E") for x in ss_) else "U"
@@ -341,7 +367,7 @@ class Check:
         c = self.callee(items[0], env, depth)
         if c is None: return None
         f, b = c; p = len(self.simple_fn(f)); n = b + len(items) - 1
-        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) == "W" and self.is_lift(a)) for a in items[1:]): return None
+        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) in ("W", "WR") and self.is_lift(a)) for a in items[1:]): return None
         if n == p and b == 0 and items[0][0] == "id" and items[0][1] in self.fns: return None
         return ("exact" if n == p else "partial" if n < p else "surplus", f, n)
 
@@ -368,7 +394,7 @@ class Check:
         if ps is None: return None
         if self.spread_n(items, env) is not None: return h[1]
         if len(items) - 1 != len(ps): return None
-        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) == "W" and self.is_lift(a)) for a in items[1:]): return None
+        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) in ("W", "WR") and self.is_lift(a)) for a in items[1:]): return None
         return h[1]
 
     def spread_n(self, items, env):
@@ -473,14 +499,28 @@ class Check:
     def nonunit(self, n, env, at):
         """必ず `!_` でない物(数の字面・数の字面の器・文字列の字面・それを右辺に持つ、上で定義した名前)"""
         k = n[0]
-        if k == "id" and n[1] in env and n[1] in self.nparams and env[n[1]] in ("I", "C", "W", "E"): return True
+        if k == "id" and n[1] in env and n[1] in self.nparams and env[n[1]] in ("I", "C", "W", "WR", "E"): return True
         if k == "lit": return _is_num(n[1]) or (isinstance(n[1], str) and n[1] != "")
         if k == "block": return self.nonunit(n[1], env, at)
         if k == "prod": return self.rows(n, env)
         if k == "seq": return len(n[1]) >= 1 and all(x[0] == "lit" and _is_num(x[1]) for x in n[1])
         if k == "id" and n[1] not in env and self.defs.get(n[1]) is not None and at is not None and self.order.get(n[1], 1 << 30) < at:
             return self.nonunit(self.defs[n[1]], {}, self.order[n[1]])
+        if k == "id" and n[1] not in env and self.defs.get(n[1]) is not None and self.order.get(n[1], 1 << 30) < self.quiet_end():
+            return self.nonunit(self.defs[n[1]], {}, self.order[n[1]])      # 関数の中から: どの関数が動くよりも前に定義が済んでいる名前
         return False
+
+    def quiet_end(self):
+        """頭から続く「静かな行」の終わりの位置。静かな行 = 関数の定義か、関数を呼ばず記憶にも触れない式の定義。
+        ここまでに定義した名前は、どの関数の本体が動く時にも、もう定義が済んでいる"""
+        if getattr(self, "_qe", None) is not None: return self._qe
+        e = 0
+        for n in self.nodes:
+            if n[0] != "def": break
+            if not (n[1] in self.fns and self.fns[n[1]] is n[2]):
+                if any(isinstance(x, tuple) and x and (x[0] in ("input", "lam", "sec", "hole", "post", "lift") or (x[0] == "bin" and len(x) > 1 and x[1] == "#") or (x[0] == "id" and x[1] in self.fns)) for x in self._all(n[2])): break
+            e += 1
+        self._qe = e; return e
 
     # ---- 木を歩く
     def run(self):
@@ -491,6 +531,7 @@ class Check:
             if n[0] == "def":
                 if n[1] in self.fns and self.fns[n[1]] is n[2]: self.walk_fn(n[2], i)
                 elif isinstance(n[2], tuple) and n[2][:1] == ("lam",): raise Sens("同じ名前の関数の定義が 2 つあります")
+                elif self.text_rows(n[2]) and self.defs.get(n[1]) is n[2]: pass      # 名前の右辺の、文字列を積んだ物(使う所は `(~名前)` だけを通す。walk の id)
                 else: self.walk(n[2], {}, i, top=True)
             else: self.walk(n, {}, i, top=True)
 
@@ -559,11 +600,14 @@ class Check:
         if not (isinstance(n, tuple) and n and isinstance(n[0], str)): raise Sens("まだ見ていない形があります")
         k = n[0]
         if k == "not" and n[1] == ("hole",): return          # `!_`
+        if k == "hole": return
         if k not in KNOWN: raise Sens("まだ見ていない形 `%s` があります" % k)
         if k == "lit": return
         if k == "id":
+            if self.rows_name(n, env): raise Sens("積んだ文字列の名前 `%s` を、丸ごと渡す `(~%s)` 以外で使っています" % (n[1], n[1]))
             if n[1] not in env and n[1] in self.fns and not head and not top: raise Sens("関数 `%s` を値として使っています(呼びの頭以外)" % n[1])
             if env.get(n[1]) == "RS": raise Sens("残り `~%s` を、要素の取り出し・同じ形の関数へ渡す所以外で使っています(空の残りは、前の読みで `!_`、新しい読みで空の器。D)" % n[1])
+            if env.get(n[1]) == "WR": raise Sens("積んだ文字列 `%s` を、行を引いて渡す `(~(%s ' k))`・丸ごと渡す `(~%s)` 以外で使っています" % (n[1], n[1], n[1]))
             if env.get(n[1]) == "W": raise Sens("丸ごとの値 `%s` を、要素の取り出し・丸ごと渡す `(~%s)` 以外で使っています(D)" % (n[1], n[1]))
             if env.get(n[1]) == "X1": raise Sens("実引数 1 つで呼ぶ `[~%s]` の残りを、頭の取り出し以外で使っています(D)" % n[1])
             return
@@ -571,7 +615,11 @@ class Check:
         if k in ("post", "destr", "def", "name"): raise Sens("まだ見ていない所に `%s` があります" % k)
         if k == "sec": raise Sens("演算子の節を、呼びの頭以外で使っています")
         if k == "lift":
-            if n[1][0] == "id" and env.get(n[1][1]) == "W": return
+            if self.lift_shape(n[1], env) is not None:
+                y_ = n[1]
+                while y_[0] == "block": y_ = y_[1]
+                if y_[0] == "bin": self.walk(y_[3], env, at)
+                return
             raise Sens("丸ごと渡す `~` を、丸ごとの値の名前以外に付けています")
         if k == "struct":
             for it in n[1]:
@@ -581,7 +629,7 @@ class Check:
         if k in ("neg", "abs", "bnot", "not"): return self.walk(n[1], env, at)
         if k == "input": return self.walk(n[1], env, at)
         if k == "norm":
-            if n[1][0] == "id" and env.get(n[1][1]) == "W" and n[1][1] in self.nparams: return      # 丸ごとの値の長さ(名前の仮引数は `!_` にならない)
+            if n[1][0] == "id" and env.get(n[1][1]) in ("W", "WR") and n[1][1] in self.nparams: return      # 丸ごとの値の長さ(名前の仮引数は `!_` にならない)
             if not self.nonunit(n[1], env, at if not env else None): raise Sens("`!_` かもしれない物の長さ `||…||` があります(F)")
             return self.walk(n[1], env, at)
         if k == "prod":

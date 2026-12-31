@@ -117,7 +117,7 @@ e56: strict=!_           default=!_           sasm=!_
 e57: strict=!_           default=!_           sasm=!_            
 e58: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
 e59: strict=[4]          default=[4]          sasm=[4]           
-e60: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
+e60: strict=!_           default=!_           sasm=!_            
 e61: strict=16           default=16           sasm=16            
 e62: strict=!_           default=!_           sasm=!_            
 e63: strict=[[9], [3, 3], [-2]] default=[[9], [3, 3], [-2]] sasm=[[9], [3, 3], [-2]]

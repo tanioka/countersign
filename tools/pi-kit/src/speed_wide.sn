@@ -1,4 +1,4 @@
-`speed_wide.sn - the value never fits in 32 bits, so the short multiply only costs time`
+`speed_wide.sn - the value never fits in 32 bits, but the other side is a small literal`
 `std.sn`@~
 
 wide : i x ?

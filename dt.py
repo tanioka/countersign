@@ -145,7 +145,7 @@ def main_():                                                  # CLI と同じ大
         def listchk(src, iv, strict):
             """答えがリストの時: 最後の行を `(行) ' k` にして、要素ごとに比べる(長さは、1つ先が `!_` かで見る)"""
             iv2 = re.sub(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", "'F'", iv)      # 関数の番地(`$inc`)は、出す側では印の数(利用者の決め 2026-11-29): 正の数なら通す
-            iv2 = re.sub(r"(?<![\w`])!_(?![\w`])", "None", iv2)                 # 要素の `!_`(写像の点なしが器に残す答え): 出す側では niche の要素で、`(行) ' k` が `!_`
+            iv2 = re.sub(r"(?<![\w`])!_(?![\w`])", "None", iv2)                 # 要素の `!_`: 器には残らない(写像の答えの `!_` も、2026-12-31 から消える)。もし残れば、出す側では niche の要素で、`(行) ' k` が `!_`
             try: vals = eval(iv2)
             except Exception: return None
             if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None

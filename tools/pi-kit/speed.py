@@ -9,8 +9,9 @@
 最小値の比べ(sh run.sh intmin)は、--no-intmin(前の既定)と既定(Int の最小値を値の語と印の対で運ぶ。2026-12-29 から)の 2 通り。8 つのプログラム。
   div10  桁の和(10 で割る商と余り。割られる数は 0 以上)        div7    7 で割る商と -3 で割る余り(負の数も)
   mod    1000000007 で割る余り(掛ける数が 2^63 以上の並び)      time60  3600 と 60 で割る(時・分・秒)
-掛け算の比べ(sh run.sh mul)は、今(既定)と、値が 32 ビットに収まる時だけ短い掛け算を使う版(--mul32)。wide は、値がいつも 32 ビットを超えるので、損だけをする形。
-  lcg    48271 を掛けて 2147483647 で割った余り                wide   10^13 くらいの数の 3 倍と 2 倍
+掛け算の比べ(sh run.sh mul)は、短い掛け算なし(--no-mul32)・小さい字面との積も短くした版(--mul32)・今(既定。2 乗と余りなどだけ)の 3 通り。wide2 は、字面でない数との積で、値がいつも 32 ビットを超えるので、損だけをする形。
+  lcg    48271 を掛けて 2147483647 で割った余り                wide   10^13 くらいの数の 3 倍と 2 倍(字面)
+  wide2  同じ数の、字面でない 2〜3 倍と 1〜2 倍
 使い方: python3 speed.py [par|div|intmin|mul] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
 import os, statistics, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; IMIN = "intmin" in sys.argv[1:2]; MUL = "mul" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV or IMIN or MUL else sys.argv[1:]
@@ -26,9 +27,9 @@ if DIV:                       # 割り算の比べ(sh run.sh div): sdiv・掛け
 if IMIN:                      # 最小値の比べ(sh run.sh intmin): --no-intmin(前の既定)と既定
     WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524", "div10": "84000003", "div7": "35714292142857", "mod": "146685056", "time60": "56725534548"}
     KIND = [("--no-intmin", "_nointmin"), ("既定", "")]
-if MUL:                       # 掛け算の比べ(sh run.sh mul): 今と --mul32
-    WANT = {"primes": "78498", "collatz": "524", "lcg": "1141913883", "wide": "10000060000000"}
-    KIND = [("短い掛け算", "_mul32"), ("今", "")]
+if MUL:                       # 掛け算の比べ(sh run.sh mul): --no-mul32・--mul32・今
+    WANT = {"primes": "78498", "collatz": "524", "lcg": "1141913883", "wide": "10000060000000", "wide2": "10000060000000"}
+    KIND = [("短い掛け算なし", "_nomul"), ("字面も", "_mul32"), ("今", "")]
 def state():
     o = []
     for c in (["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"], ["vcgencmd", "measure_clock", "arm"]):
