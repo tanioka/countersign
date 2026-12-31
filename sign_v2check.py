@@ -21,7 +21,7 @@ ARITH = ("+", "-", "*", "/", "%", "^")
 BITS = ("<<", ">>", "&&", "||")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
 EQ = ("==", "!==")                           # 深い等しさ: 答えは左の値か `!_`
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
-KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec", "struct"}
+KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec", "struct", "lift"}
 
 
 class Sens(Exception):
@@ -45,6 +45,8 @@ class Check:
                 if isinstance(n[2], tuple) and n[2][:1] == ("lam",): self.fns[nm] = n[2]
                 else: self.defs[nm] = n[2]
         self.mem_scalar = True
+        self.nparams = set()                                   # 今歩いている関数の、名前だけの仮引数(`!_` の実引数は消えるので、本体が動く時は必ず `!_` でない)
+        self.rargs = {}                                        # `[~xs]` の関数 → 実引数 1 つの呼びの、実引数の形の並び
         self.pshape = {}                                       # 関数 → 仮引数ごとの形(呼ぶ所の実引数の形の合わせ)。infer が決める
         self.calls = {}; self.other = set()
         def scan(x):
@@ -67,12 +69,18 @@ class Check:
     def infer(self):
         """仮引数の形を、呼ぶ所の実引数の形から決める(数 "I" か文字 "C"。混じれば "U")。形が変わらなくなるまで繰り返す"""
         for _ in range(6):
-            new = {}
+            new = {}; self.rargs = {}
             def rec(f, i, sh):
                 ps = self.simple_fn(f)
                 if ps is None or i >= len(ps): return
                 cur = new.setdefault(f, [None] * len(ps))
                 cur[i] = sh if cur[i] is None else cur[i] if cur[i] == sh else "U"
+            cur = [None, []]                                        # 今見ている関数と、その仮引数の名前
+            def same_param(a, f, i):
+                """自分自身への呼びで、同じ位置の仮引数をそのまま(丸ごと渡す `~` 付きでも)渡している: 形の手掛かりにならない"""
+                if f != cur[0] or i >= len(cur[1]): return False
+                while a[0] in ("block", "lift"): a = a[1]
+                return a == ("id", cur[1][i])
             def col(x, env):
                 if isinstance(x, list):
                     for y in x: col(y, env)
@@ -83,29 +91,83 @@ class Check:
                     return
                 if x[0] == "lam": return
                 if x[0] == "cases": env = self.case_env(x, env)
+                if x[0] == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and x[1][0][1] not in env and self.rest0(x[1][0][1]) is not None:
+                    self.rargs.setdefault(x[1][0][1], []).append("N" if (self.shape(x[1][1], env) == "I" and self.plain_num(x[1][1])) else self.shape(x[1][1], env))      # "N" = 番地でないと字面で分かる数
                 if x[0] == "seq" and len(x[1]) >= 2:
                     c = self.callee(x[1][0], env)
                     if c is not None and self.spread_n(x[1], env) is None:
-                        for j, a in enumerate(x[1][1:]): rec(c[0], c[1] + j, self.shape(a, env))
+                        for j, a in enumerate(x[1][1:]):
+                            if not same_param(a, c[0], c[1] + j): rec(c[0], c[1] + j, self.shape(a, env))
                 for y in x[1:]:
                     if isinstance(y, (tuple, list)): col(y, env)
             for n in self.nodes:
                 if n[0] == "def" and self.fns.get(n[1]) is n[2]:
                     lam = n[2]
                     env = self.penv(n[1]) if self.simple_fn(n[1]) is not None else self.denv(n[1]) if self.dfn(n[1]) is not None else self.renv(n[1]) if self.rest0(n[1]) is not None else None
+                    cur[0] = n[1]; cur[1] = [p[1] for p in lam[1]] if self.simple_fn(n[1]) is not None else []
                     if env is not None: col(lam[2], env)
+                    cur[0] = None; cur[1] = []
                 else: col(n[2] if n[0] == "def" else n, {})
             if new == self.pshape: break
             self.pshape = new; self.ret = {}
+
+    def is_lift(self, a):
+        while a[0] == "block": a = a[1]
+        return a[0] == "lift"
+
+    def plain_num(self, n):
+        """字面の数で、番地(0x…)でない物(番地は `' k` が記憶を読むので、丸ごとの値にできない)"""
+        while n[0] == "block": n = n[1]
+        return (n[0] == "lit" and type(n[1]) in (int, float) and len(n) == 2) or n[0] == "input"      # 記憶から読んだ値は Int(番地の型は付かない)
+
+    def device_addr(self, n, depth=0):
+        """字面からたどれる装置の番地(標準出力など。記憶ではないので、書いた物を `@` で読み返さない)"""
+        import sign_interp as S
+        if depth > 10: return False
+        if n[0] == "block": return self.device_addr(n[1], depth + 1)
+        if n[0] == "id" and self.defs.get(n[1]) is not None: return self.device_addr(self.defs[n[1]], depth + 1)
+        if n[0] == "lit" and isinstance(n[1], int) and not isinstance(n[1], bool):
+            try: return int(n[1]) == S.UART or S.device_at(int(n[1])) is not None
+            except Exception: return False
+        return False
 
     def rmode(self, nm):
         """`[~xs]` 1 つだけの関数の呼ばれ方: "one" = どの呼びも実引数 1 つ、"many" = どの呼びも 2 つ以上、None = 混じる・値として使う"""
         if self.rest0(nm) is None or nm in self.other or not self.calls.get(nm): return None
         ks = self.calls[nm]
-        return "one" if all(k == 1 for k in ks) else "many" if all(k >= 2 for k in ks) else None
+        if all(k == 1 for k in ks): return "whole" if self.wbody(self.fns[nm][2], self.rest0(nm)) else "one"
+        return "many" if all(k >= 2 for k in ks) else None
+
+    def wbody(self, body, r):
+        """本体が名前 r を「丸ごとの値」としてだけ使う: 要素を引く `r ' k`、丸ごと渡す `(~r)`、`[~xs]` の関数へそのまま渡す。
+        この使い方なら、実引数 1 つの `[~r]` は書き直さなくても読みで変わらない(前の読みの長さ 1 の器も、新しい読みの値そのものも、同じ要素になる)"""
+        ok = [True]
+        def go(x, allowed=False):
+            if not ok[0]: return
+            if isinstance(x, list):
+                for y in x: go(y)
+                return
+            if not (isinstance(x, tuple) and x): return
+            if not isinstance(x[0], str):
+                for y in x: go(y)
+                return
+            k = x[0]
+            if k == "id":
+                if x[1] == r and not allowed: ok[0] = False
+                return
+            if k == "lam": ok[0] = False; return
+            if k == "cases" and any(isinstance(c, tuple) and c[:1] == ("id",) and c[1] == r for c, _ in x[1]): ok[0] = False; return
+            if k == "lift" and x[1] == ("id", r): return
+            if k == "bin" and len(x) == 4 and x[1] == "'" and x[2] == ("id", r) and not (isinstance(x[3], tuple) and x[3][:1] == ("post",)): return go(x[3])
+            if k == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and x[1][1] == ("id", r): return
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): go(y)
+        go(body)
+        return ok[0]
 
     def renv(self, nm):
-        return {self.rest0(nm): "X1" if self.rmode(nm) == "one" else "L"}
+        m = self.rmode(nm)
+        return {self.rest0(nm): "W" if m == "whole" else "X1" if m == "one" else "L"}
 
     # ---- 値の形
     def join(self, a, b): return a if a == b else "U"
@@ -135,15 +197,17 @@ class Check:
             finally: self.busy.discard(nm)
         if k == "prod": return "N" if self.rows(n, env) else "U"
         if k == "struct": return "S"
+        if k == "lift": return "W" if n[1][0] == "id" and env.get(n[1][1]) == "W" else "U"        # 丸ごと渡す `(~s)`
         if k == "cmp":
             ss_ = [self.shape(x, env) for x in n[1]]
-            return ss_[0] if all(x in ("I", "C") for x in ss_) else "U"
+            return ss_[0] if all(x in ("I", "C", "E") for x in ss_) else "U"
         if k == "bin":
             op = n[1]
             if len(n) != 4: return "U"
             a, b = self.shape(n[2], env), self.shape(n[3], env) if isinstance(n[3], tuple) and n[3][:1] != ("post",) else "U"
             if op == "'":
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
+                if a == "W" and b in ("I", "E"): return "E"     # 丸ごとの値の要素: 数か文字(か `!_`)
                 if a == "N" and b == "I": return "L"
                 if a == "S":                                   # 構造体の欄(名前で引く)
                     st = self.struct_of(n[2], env)
@@ -153,12 +217,13 @@ class Check:
                     return "U"
                 if a == "RS" and b == "I": return "I"          # 残りの要素(空なら、どちらの読みでも `!_`)           # 行の器の行(か、範囲の外の `!_`)      # 実引数 1 つの `[~xs]` の xs(前の読みでは長さ 1 の器か `!_`)の頭
                 return "I" if a == "L" and b == "I" else "U"
-            if op == "&": return b if a in ("I", "L", "T", "C") else "U"
+            if op == "&": return b if a in ("I", "L", "T", "C", "E") else "U"
             if op == "|": return self.join(a, b)
-            if op == "#": return "I" if a == "I" and b == "I" else "U"       # 数を書く `番地 # 値` の答えは番地(数)
+            if op == "#": return "I" if a == "I" and (b == "I" or (b in ("C", "E") and self.device_addr(n[2]))) else "U"       # 数を書く `番地 # 値` の答えは番地(数)。文字は装置へだけ
             if op in BITS: return "I" if a == "I" and b == "I" else "U"
             if op in EQ: return a if a in ("I", "D", "L", "T", "N", "C") else "U"
             if op in ("+", "-") and {a, b} == {"I", "C"}: return "C"      # 文字と数の足し引きは文字
+            if op in ARITH and "E" in (a, b) and {a, b} <= {"I", "E", "C"}: return "E"
             if op in ("/", "^") and {a, b} <= {"I", "D"}: return "I"
             if op in ARITH and a == "I" and b == "I": return "I"
             if op in ARITH and {a, b} <= {"I", "D"}: return "I"
@@ -247,7 +312,7 @@ class Check:
         c = self.callee(items[0], env, depth)
         if c is None: return None
         f, b = c; p = len(self.simple_fn(f)); n = b + len(items) - 1
-        if not all(self.shape(a, env) in ("I", "C") for a in items[1:]): return None
+        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) == "W" and self.is_lift(a)) for a in items[1:]): return None
         if n == p and b == 0 and items[0][0] == "id" and items[0][1] in self.fns: return None
         return ("exact" if n == p else "partial" if n < p else "surplus", f, n)
 
@@ -261,6 +326,7 @@ class Check:
         if self.rest0(h[1]) is not None:
             m = self.rmode(h[1])
             if m == "one": return h[1] if self.shape(items[1], env) == "I" else None      # 実引数 1 つ: lower が本体の xs を `(xs ' 0)` に書き直した形だけ(walk が見る)
+            if m == "whole": return h[1] if self.shape(items[1], env) in ("I", "C", "T", "L", "W") else None      # 丸ごとの値としてだけ使う本体: 数・文字・文字列・数の器を 1 つ
             if m != "many": return None
             # 字面の Int を 2 つ以上渡す呼びは、どちらの読みでも xs がその器(`!_` の実引数は消えて数が変わるので、字面の Int だけ)
             return h[1] if all(a[0] == "lit" and type(a[1]) is int and len(a) == 2 for a in items[1:]) else None
@@ -268,7 +334,7 @@ class Check:
         if ps is None: return None
         if self.spread_n(items, env) is not None: return h[1]
         if len(items) - 1 != len(ps): return None
-        if not all(self.shape(a, env) in ("I", "C") for a in items[1:]): return None
+        if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) == "W" and self.is_lift(a)) for a in items[1:]): return None
         return h[1]
 
     def spread_n(self, items, env):
@@ -343,6 +409,7 @@ class Check:
     def nonunit(self, n, env, at):
         """必ず `!_` でない物(数の字面・数の字面の器・文字列の字面・それを右辺に持つ、上で定義した名前)"""
         k = n[0]
+        if k == "id" and n[1] in env and n[1] in self.nparams and env[n[1]] in ("I", "C", "W", "E"): return True
         if k == "lit": return _is_num(n[1]) or (isinstance(n[1], str) and n[1] != "")
         if k == "block": return self.nonunit(n[1], env, at)
         if k == "prod": return self.rows(n, env)
@@ -356,7 +423,7 @@ class Check:
         self.infer()
         for n in self._all(self.nodes):
             if isinstance(n, tuple) and n and isinstance(n[0], str):
-                if n[0] == "bin" and len(n) == 4 and n[1] == "#" and not (isinstance(n[3], tuple) and self.shape0(n[3]) == "I"): self.mem_scalar = False
+                if n[0] == "bin" and len(n) == 4 and n[1] == "#" and not (isinstance(n[3], tuple) and self.shape0(n[3]) == "I") and not self.device_addr(n[2]): self.mem_scalar = False
         for i, n in enumerate(self.nodes):
             if n[0] == "def":
                 if n[1] in self.fns and self.fns[n[1]] is n[2]: self.walk_fn(n[2], i)
@@ -388,7 +455,9 @@ class Check:
                 if p[2]: raise Sens("残りを受ける口 `[… ~%s]` があります(D)" % p[2])
                 raise Sens("括りの口のある関数は、まだ形を追っていません")
             if not (isinstance(p, tuple) and p[0] == "name" and len(p) == 3 and p[2] is None): raise Sens("名前だけでない仮引数は、まだ形を追っていません")
-        self.walk(lam[2], self.penv(nm_) if nm_ else {p[1]: "I" for p in ps}, at)           # 仮引数は数: 関数の名前は、数だけを過不足なく渡す呼びの頭にしか書けない(下の id の検査)
+        self.nparams = {p[1] for p in ps}
+        try: self.walk(lam[2], self.penv(nm_) if nm_ else {p[1]: "I" for p in ps}, at)
+        finally: self.nparams = set()           # 仮引数は数: 関数の名前は、数だけを過不足なく渡す呼びの頭にしか書けない(下の id の検査)
 
     def walk(self, n, env, at, top=False, head=False):
         if not (isinstance(n, tuple) and n and isinstance(n[0], str)): raise Sens("まだ見ていない形があります")
@@ -398,11 +467,15 @@ class Check:
         if k == "id":
             if n[1] not in env and n[1] in self.fns and not head and not top: raise Sens("関数 `%s` を値として使っています(呼びの頭以外)" % n[1])
             if env.get(n[1]) == "RS": raise Sens("残り `~%s` を、要素の取り出し・同じ形の関数へ渡す所以外で使っています(空の残りは、前の読みで `!_`、新しい読みで空の器。D)" % n[1])
+            if env.get(n[1]) == "W": raise Sens("丸ごとの値 `%s` を、要素の取り出し・丸ごと渡す `(~%s)` 以外で使っています(D)" % (n[1], n[1]))
             if env.get(n[1]) == "X1": raise Sens("実引数 1 つで呼ぶ `[~%s]` の残りを、頭の取り出し以外で使っています(D)" % n[1])
             return
         if k == "lam": raise Sens("名前の付かない関数・関数の中の関数は、まだ形を追っていません")
         if k in ("post", "destr", "def", "name"): raise Sens("まだ見ていない所に `%s` があります" % k)
         if k == "sec": raise Sens("演算子の節を、呼びの頭以外で使っています")
+        if k == "lift":
+            if n[1][0] == "id" and env.get(n[1][1]) == "W": return
+            raise Sens("丸ごと渡す `~` を、丸ごとの値の名前以外に付けています")
         if k == "struct":
             for it in n[1]:
                 if not (isinstance(it, tuple) and len(it) == 2 and isinstance(it[0], str)): raise Sens("構造体の欄が、名前と値の形ではありません")
@@ -411,6 +484,7 @@ class Check:
         if k in ("neg", "abs", "bnot", "not"): return self.walk(n[1], env, at)
         if k == "input": return self.walk(n[1], env, at)
         if k == "norm":
+            if n[1][0] == "id" and env.get(n[1][1]) == "W" and n[1][1] in self.nparams: return      # 丸ごとの値の長さ(名前の仮引数は `!_` にならない)
             if not self.nonunit(n[1], env, at if not env else None): raise Sens("`!_` かもしれない物の長さ `||…||` があります(F)")
             return self.walk(n[1], env, at)
         if k == "prod":
@@ -435,6 +509,9 @@ class Check:
                 if self.shape(a, env) != "T" and not self.slice_same(a, b[2], env): raise Sens("後置 `~` の鍵の切り出しがあります(C)")
                 self.walk(a, env, at); return self.walk(b[2], env, at)
             if op == "'" and a[0] == "id" and env.get(a[1]) == "X1" and b == ("lit", 0): return      # lower が作る形 `(xs ' 0)`
+            if op == "'" and a[0] == "id" and env.get(a[1]) == "W" and not (isinstance(b, tuple) and b[:1] == ("post",)):
+                if self.shape(b, env) not in ("I", "E"): raise Sens("丸ごとの値の要素を、数でない鍵で引いています")
+                return self.walk(b, env, at)
             if op == "'" and a[0] == "id" and env.get(a[1]) == "RS" and not (isinstance(b, tuple) and b[:1] == ("post",)) and self.shape(b, env) == "I":
                 return self.walk(b, env, at)                    # 残りの要素 `xs ' k`
             if op == "&" and a[0] == "id" and b == ("norm", a) and self.shape(a, env) == "I": return      # lower が作る形 `x & ||x||`(数の長さ。`!_` なら `!_`)
@@ -447,6 +524,7 @@ class Check:
             sa, sb = self.shape(a, env), self.shape(b, env)
             if {sa, sb} <= {"I", "D"}: return
             if op in ("+", "-") and {sa, sb} == {"I", "C"}: return
+            if "E" in (sa, sb) and {sa, sb} <= {"I", "E", "C"}: return
             if op in FLAT_OK and {sa, sb} <= {"I", "L"}: return
             raise Sens("数でない物への演算 `%s` があります(入れ子の器を作るかもしれない。E)" % op)
         if k == "block":
@@ -484,6 +562,7 @@ class Check:
             if self.spread_n(items, env) and self.ret_shape(h[1]) not in ("I", "L"): raise Sens("器を渡して余った要素が、形の分からない答えの後ろに並びます(E)")
             for a in items[1:]:
                 if a[0] == "id" and env.get(a[1]) == "RS" and self.dfn(h[1]) is not None: continue      # 残りを、同じ形の関数へそのまま渡す
+                if a[0] == "id" and env.get(a[1]) == "W" and self.rmode(h[1]) == "whole": continue      # 丸ごとの値を、`[~xs]` の関数へそのまま渡す
                 self.walk(a, env, at)
             return
         for x in items: self.walk(x, env, at)
@@ -493,7 +572,12 @@ class Check:
         if seat and not old_path:
             if not all(s == "I" for s in ss): raise Sens("括りの中に、数でないかもしれない項が並んでいます(要素の席。A)")
             return
-        if not all(s in ("I", "L", "T", "C") for s in ss): raise Sens("行に、形の分からない項が並んでいます(入れ子の器かもしれない。E)")
+        if not all(s in ("I", "L", "T", "C", "E") for s in ss): raise Sens("行に、形の分からない項が並んでいます(入れ子の器かもしれない。E)")
+
+
+class Flagged(list):
+    """書き直しの途中で「読みで変わりうる」と分かった木(中身は元の木のまま。sensitive がこの印を見て理由を返す)"""
+    def __init__(self, nodes, sens): list.__init__(self, nodes); self.sens = sens
 
 
 def lower(nodes):
@@ -514,7 +598,7 @@ def lower_(nodes):
     書き直した後の木に sensitive を当てて None なら、その木を前の読みのコンパイラへ渡せる"""
     try: c = Check(nodes); c.infer()
     except Exception: return nodes
-    one = {nm for nm in c.fns if c.rmode(nm) == "one"}
+    one = {nm for nm in c.fns if c.rmode(nm) == "one" and c.rargs.get(nm) and all(x in ("I", "N") for x in c.rargs[nm])}      # 実引数が全部数の時だけ(文字列は `[~xs]` でも文字列のままなので、書き直すと意味が変わる)
     def same(x, ys):                                          # 子が 1 つも変わらなければ元の節そのもの(節に付いた印は節の同一性で引かれる)
         return x if len(ys) == len(x) and all(a is b for a, b in zip(x, ys)) else None
     def rw(x, env):
@@ -533,7 +617,7 @@ def lower_(nodes):
                 if key[1] == 0 and a[0] == "id" and c.shape(a, env) == "I": return a      # 名前だけ: 式を外へ出すと、式の形で決まる決まり(番地と Int の比べなど)に触れる
         if k == "block" and x[1][0] == "seq" and len(x[1][1]) >= 2 and all(c.slen(y, env) is not None for y in x[1][1]):
             return ("block", ("prod", list(x[1][1])))         # 要素の席に長さの分かる器が並ぶ: 行の器(前の読みでは積 `,` が同じ値)
-        if k == "norm" and x[1][0] == "id" and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
+        if k == "norm" and x[1][0] == "id" and x[1][1] not in env and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
             return ("bin", "&", x[1], x)
         if k == "lam":
             env = dict(env)
@@ -548,6 +632,9 @@ def lower_(nodes):
         ys = (k,) + tuple(rw(y, env) if isinstance(y, (tuple, list)) else y for y in x[1:])
         return x if same(x, ys) is not None else ys
     out = []
+    for nm in c.fns:                                          # 元の本体が要素を引く(`s ' k`)関数へ、番地かもしれない値を渡す呼び: 新しい読みは番地の `' k` が記憶を読む
+        if c.rmode(nm) == "whole" and not all(x in ("N", "C", "T", "L", "W") for x in c.rargs.get(nm, ["U"])):
+            return Flagged(nodes, "丸ごとの値として使う `[~%s]` の関数 `%s` へ、番地かもしれない値・形の分からない値を渡しています(D)" % (c.rest0(nm), nm))
     for n in c.nodes:
         if n[0] == "def" and n[1] in one and c.fns.get(n[1]) is n[2]:
             lam = n[2]; r0 = c.rest0(n[1])
@@ -559,7 +646,7 @@ def lower_(nodes):
             lam = n[2]; b_ = rw(lam[2], c.denv(n[1]))
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and c.rest0(n[1]) is not None:
-            lam = n[2]; b_ = rw(lam[2], {c.rest0(n[1]): "L"})
+            lam = n[2]; b_ = rw(lam[2], {a: ("U" if b == "X1" else b) for a, b in c.renv(n[1]).items()})      # 書き直さない「実引数 1 つ」の関数(文字列や器を渡す呼びがある)は、残りを形の分からない物として読む
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         elif n[0] == "def" and c.fns.get(n[1]) is n[2] and c.simple_fn(n[1]) is not None:
             lam = n[2]; b_ = rw(lam[2], c.penv(n[1]))        # 仮引数の形は、呼ぶ所から決めた物
@@ -643,9 +730,10 @@ def lower_program(nodes, path=None):
     ex = expand(nodes, path)
     if ex is None: return nodes, None
     comb, own_at, imp_at = ex
-    if not imp_at and len(comb) == len(nodes): low = lower(nodes); return low, low
+    if not imp_at and len(comb) == len(nodes): low = lower(nodes); return (nodes if isinstance(low, Flagged) else low), low
     low = lower(comb)
     if low is comb: return nodes, comb
+    if isinstance(low, Flagged): return nodes, low
     if any(low[j] is not comb[j] for j in imp_at): return nodes, None      # 取り込んだファイルの木は書き直せない(コンパイラへ渡せるのは自分のファイルの木だけ)
     own = [low[own_at[i]] if i in own_at else nodes[i] for i in range(len(nodes))]
     if all(a is b for a, b in zip(own, nodes)): return nodes, low
@@ -667,6 +755,7 @@ def sensitive_program(nodes, path=None):
 def sensitive(nodes):
     """None: 前の読みと新しい読みで、入力が何でも同じ答え。文字列: 変わりうる理由"""
     try:
+        if isinstance(nodes, Flagged): return nodes.sens
         Check(nodes).run()
         return None
     except Sens as e: return str(e)
