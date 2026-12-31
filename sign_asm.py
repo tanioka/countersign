@@ -120,7 +120,7 @@ STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め�
 DROP_CHECKS = [True]   # 溢れないと分かる計算の検査を省く。--no-range で切る(検査を全部残す)
 W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は、印のビット列も値(Int の最小値)。--no-intmin で切る(SIGN_W1MIN=1 なら段 1 だけ残す)
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
-RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%・div10 +4%(2026-12-31)なので既定
+RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -213,6 +213,15 @@ def div_magic_good(d, m, s):
     (DivMagic.seqQ_correct)。途中の値は 64 ビットに収まる(hi_fits・q_fits)"""
     P = 1 << (64 + s)
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
+
+
+MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
+def to_smull(lines):
+    """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
+    最適化の段はレジスタを替えても値を変えないので、全部の段の後でしてよい。段の翻訳検証(Lean)は、ここより前の mul のままの列について
+    (peep_validate.py が SIGN_SMULL=0 で切る)"""
+    if os.environ.get("SIGN_SMULL", "1") == "0": return lines
+    return [re.sub(r"^\tmul (x\d+), x(\d+), x(\d+)", r"\tsmull \1, w\2, w\3", l_) if l_.endswith(MUL32) else l_ for l_ in lines]
 
 
 def range_magic(d, N):
@@ -2869,13 +2878,15 @@ class FnGen:
         v = int_literal(r) if r[0] == "lit" else (-int_literal(r[1]) if r[0] == "neg" and r[1][0] == "lit" else 0)
         a = abs(v); rg = self.prog.range_of(l)
         if a < 3 or not a & (a - 1) or a >= 1 << 31 or not rg: return False
+        x_ = self.prog.strip(l)
+        if x_[0] == "id" and (self.name, x_[1]) in self.prog.shrinking(): return False      # 桁を取り出す輪など: 割られる数がすぐ小さくなり、sdiv が早く終わる(実機で、div10 は Pi 4 +4%・UNO Q +62%)
         N = max(abs(rg[0]), abs(rg[1]))
         km = range_magic(a, N)
         if km is None: return False
         k, m = km
         w = N < 1 << 31 and m < 1 << 31
         emit_imm(self.lines, "x11", m, "%d で割る掛ける数 ⌈2^%d / %d⌉(割られる数の大きさは %d 以下)" % (a, k, a, N))
-        self.emit("smull x12, w9, w11" if w else "mul x12, x9, x11", "積は 64 ビットに収まる")
+        self.emit("mul x12, x9, x11", MUL32 if w else "積は 64 ビットに収まる")      # 32 ビットどうしなら、最適化の後で smull にする(to_smull)
         self.emit("asr x12, x12, #%d" % k)
         if rg[0] < 0:
             self.emit("lsr x11, x9, #63", "割られる数の符号の 1"); self.emit("add x12, x12, x11", "負なら 1 を足す(商を 0 へ丸める)")
@@ -6813,7 +6824,7 @@ class FnGen:
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
-            out = sign_opt.optimize(out)          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+            out = to_smull(sign_opt.optimize(out))          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -12945,6 +12956,24 @@ class Program:
                     try: self.solve_prange()
                     finally: self.range_phase = rp_
                     self.solve_fret()
+
+    def shrinking(self):
+        """自分への呼びで、自分を字面で割った数(`f (n / 10)`)が渡る仮引数の組 {(関数, 仮引数)}。回るたびに小さくなる"""
+        nodes = self.nodes
+        if self.__dict__.get("_shrink", (None,))[0] is nodes: return self._shrink[1]
+        out = set()
+        def visit(n, f, ps):
+            if isinstance(n, list):
+                for x in n: visit(x, f, ps)
+            elif isinstance(n, tuple) and n:
+                if n[0] == "seq" and isinstance(n[1], list) and n[1] and n[1][0] == ("id", f):
+                    for p, a in zip(ps, n[1][1:]):
+                        a = self.strip(a)
+                        if a[0] == "bin" and len(a) == 4 and a[1] == "/" and self.strip(a[2]) == ("id", p) and self.strip(a[3])[0] == "lit": out.add((f, p))
+                for x in n[1:]: visit(x, f, ps)
+        for nd in nodes:
+            if nd[0] == "def" and nd[1] in self.fns and isinstance(nd[2], tuple) and nd[2][0] == "lam": visit(nd[2][2], nd[1], self.fns[nd[1]])
+        self._shrink = (nodes, out); return out
 
     def affine_steps(self):
         """affine_params を広げた物: 実引数が「同じ組の仮引数 ± 範囲の分かる式」か「範囲の分かる式」だけの Int の仮引数の上限。

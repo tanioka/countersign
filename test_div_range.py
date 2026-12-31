@@ -46,8 +46,8 @@ GET = "\nprintln_int ((f (@0x20000)) | 5)\n"
 for nm, src, args, want in [
         ("範囲が分かる(0 以上)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", ("--rangediv",), "smull"), ("負にもなる", "f : n ?\n\t(-1000) < n < 1000 : n %% 7\n\t7\n".replace("%%", "%"), ("--rangediv",), "smull"),
         ("32 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 4000000000 : n / 1000\n\t7\n", ("--rangediv",), "mul"), ("範囲が分からない", "f : n ? n / 60\n", ("--rangediv",), "sdiv"),
-        ("積が 64 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 100000000000 : n / 10\n\t7\n", ("--rangediv",), "sdiv"), ("範囲が広すぎる", "f : n ?\n\tn >= 0 : n / 60\n\t7\n", ("--rangediv",), "sdiv"), ("旗が無い(既定)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", (), "smull"), ("旗を切る", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", ("--no-rangediv",), "sdiv")]:
-    t, e = asm(src + GET, *args); b = part(t, "f") if t else ""
+        ("積が 64 ビットに収まらない範囲", "f : n ?\n\t0 <= n < 100000000000 : n / 10\n\t7\n", ("--rangediv",), "sdiv"), ("自分を割って回る輪(桁を取り出す)", "f : n ? g n 0\n\ng : n a ?\n\tn = 0 : a\n\tg (n / 10) (a + (n % 10))\n", (), "sdiv"), ("範囲が広すぎる", "f : n ?\n\tn >= 0 : n / 60\n\t7\n", ("--rangediv",), "sdiv"), ("旗が無い(既定)", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", (), "smull"), ("旗を切る", "f : n ?\n\t0 <= n < 1000000 : n / 60\n\t7\n", ("--no-rangediv",), "sdiv")]:
+    t, e = asm(src + GET, *args); b = part(t, "g" if "\ng :" in src else "f") if t else ""
     check("形: " + nm, bool(t) and "\t%s " % want in b and ("sdiv" in b) == (want == "sdiv"), b[-600:] + e[-200:])
 
 # 3. 答え
