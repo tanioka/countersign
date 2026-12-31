@@ -9705,7 +9705,7 @@ class Program:
         if not (e[0] == "bin" and len(e) == 4 and e[1] == "*"): return False
         try:
             return self.collapsible(e[2]) and self.kind(e[3], {}) == "I" and self.kind(e[2], {}) == "L" \
-                and not getattr(self, "row_cut", False) and not getattr(self, "count_est", None) and not self.deep_check
+                and not getattr(self, "row_cut", False) and not getattr(self, "count_est", None) and not self.deep_check and not self.rule_fns()
         except AsmError: return False
 
     def collapsible(self, n, depth=0):
@@ -10730,6 +10730,10 @@ class Program:
         if b[0] == "id" and b[1] in self.fns[f] and self.pkind[f][self.fns[f].index(b[1])] == "N" and i is not None and i >= 0:
             return (self.fns[f].index(b[1]), i)
         return None
+
+    def rule_fns(self):
+        """答えの長さを、受けた規則(範囲)の要素の数で測る関数。呼ぶ時に、置き場がスタックに入らなければ、行の打ち切り(emit_slot)"""
+        return {f for f, b in self.bound.items() if b and f in self.live and any(type(j) is int and self.pkind[f][j:j + 1] == ["R"] for j in b[1])}
 
     def est_fns(self):
         """置き場の大きさを見積もった関数(count_est)と、そこから呼ばれる関数: もらった置き場に入らないのは見積もりの外れなので、黙って `!_` にせず、走っている行を打ち切る(V10)"""
@@ -15170,7 +15174,7 @@ class Program:
 
     def find_cut_dyn(self):
         """走らせると行の打ち切り(V10。深さ・計算の量・段の数の見積もりの外れ)になりうる、値が計算で決まる定義の名前"""
-        cutf = self.deep_check | self.work_check | set(getattr(self, "count_est", None) or ()); out = set()
+        cutf = self.deep_check | self.work_check | set(getattr(self, "count_est", None) or ()) | self.rule_fns(); out = set()
         for nm in self.dyn if cutf else ():
             seen, work = set(), [self.dyn[nm]]
             while work:
@@ -15474,7 +15478,7 @@ class Program:
         if exprs: g.gen_dyn_init(at_(0))
         else: g.gen_dyn_init(dynn)
         cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check) or bool(self.work_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
-        cut_ = cut_ or getattr(self, "big_cut", False) or any(b_ and f_ in self.live and any(type(j_) is int and self.pkind[f_][j_:j_ + 1] == ["R"] for j_ in b_[1]) for f_, b_ in self.bound.items())      # 規則の要素の数だけ取る置き場が、スタックに入らない時
+        cut_ = cut_ or getattr(self, "big_cut", False) or bool(self.rule_fns())      # 規則の要素の数だけ取る置き場が、スタックに入らない時
         if cut_: self.row_cut = True
         for i, e in enumerate(exprs):
             if i > 0 and at_(i): g.gen_dyn_init(at_(i))          # 源の順: 前の行の副作用(メモリの書き・印字)のあとで評価する

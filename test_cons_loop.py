@@ -51,7 +51,8 @@ def both(p):
     src, _ = p; w = T.interp(src + "\n"); r = []; A.CONS_STEPS[0] = 1 << 12
     for opts in ((), ("--no-consloop",)): r.append(shown(src + "\n", opts)); A.CONSLOOP[0] = True
     no = [c.startswith(("断り", "止")) for c in r]
-    return src, None, w, r, all(n or plain(c) == plain(w) for c, n in zip(r, no)) and (no[0] <= no[1]), no[0]
+    if w.startswith("断り"): return src, None, w, r, no[0] == no[1] and (no[0] or r[0] == r[1]), no[0]      # インタープリタが走らせながら断る形(G7)を、機械語は見分けない: 2 つの機械語だけを比べる
+    return src, None, w, r, all(n or plain(c) == plain(w) for c, n in zip(r, no)) and no[0] <= no[1], no[0]
 # ---- 長さ: 写す物 × 出どころ。答えは Python で数える
 KINDS = [("[* 2,] V", lambda x: 2 * x), ("[> 40,] V", lambda x: x if x > 40 else None), ("[inc,] V", lambda x: x + 1), ("[ev,] V", lambda x: x if x % 2 == 0 else None), ("[10 /,] V", lambda x: 10 // x if x else None), ("d V", lambda x: x * 3)]
 DEFS = {"inc": "inc : n ? n + 1\n", "ev": EV, "d ": "d : [h ~t] ? (h * 3) (d t)~\n"}
@@ -71,7 +72,7 @@ def shown(src, opts):
     w = lambda a: int.from_bytes(bytes(m.mem.get(a + i, 0) for i in range(8)), "little"); d = lambda b: 0.0 if b == 1 << 63 else struct.unpack("<d", struct.pack("<Q", b))[0]
     if k in "LG": return "[%s]" % ", ".join(str(a64emu.s64(w(x + 8 * i)) if k == "L" else d(w(x + 8 * i))) for i in range(n)) if n else "__"
     if k == "S": return "`%s`" % bytes(m.mem.get(x + i, 0) for i in range(n)).decode() if n else "__"
-    if k == "C": return "`%s`" % chr(x) if x else "__"
+    if k == "C": return "__" if x in (0, 1 << 63) else "`%s`" % chr(x)      # 打ち切った行の文字は、Int と同じ印
     if k not in "ID": return "止 種類 " + k
     return "__" if x == 1 << 63 and m.r[2] != 0x56 else str(d(x) if k == "D" else a64emu.s64(x))
 def machine(src, opts=(), lim=400_000_000, floats=False, raw=False):
@@ -98,7 +99,7 @@ LONG = [(k, rule, 5000) for k in range(len(KINDS)) for rule in (0, 1)] + [(0, 1,
 # ---- 打ち切り
 CUT = "information resource-work"
 STOP = [("何も書かずに回り続ける", MEM % 3 + "f : n ? (n > 100 & n) (f (n - 1))~\n\n||f (@0x10000)||\n7", True), ("書きながら回り続ける", MEM % 3 + "f : n ? n (f (n - 1))~\n\n||f (@0x10000)||\n7", True),
-        ("長すぎる範囲", MEM % 10 ** 12 + "f : [~v] ? [+] ([* 2,] v)\n\nf [1 ~ (@0x10000)]\n7", True), ("長すぎる範囲(定義の行)", MEM % 10 ** 12 + "a : [+] ([* 2,] [1 ~ (@0x10000)])\n\na\n7", True), ("`|` でも受けない", MEM % 10 ** 12 + "f : [~v] ? ||[* 2,] v||\n\n(f [1 ~ (@0x10000)]) | 5", False),
+        ("長すぎる範囲", MEM % 10 ** 12 + "f : [~v] ? [+] ([* 2,] v)\n\nf [1 ~ (@0x10000)]\n7", True), ("長すぎる範囲(定義の行)", MEM % 10 ** 12 + "a : [+] ([* 2,] [1 ~ (@0x10000)])\n\na\n7", True), ("長すぎる範囲を読む定義を、ほかの定義が読む", MEM % 10 ** 12 + "sm : [~v] ? [+] v\na : sm ([* 2,] [1 ~ (@0x10000)])\nb : a + 1\n\nb", False), ("`|` でも受けない", MEM % 10 ** 12 + "f : [~v] ? ||[* 2,] v||\n\n(f [1 ~ (@0x10000)]) | 5", False),
         ("見積もった置き場に入らない写像", MEM % 9000 + "f : a ? [* 2,] [1 ~ (@a)]\n\n||f 0x10000||", False)]
 def stop_(p):
     name, src, next_ = p; import emu_cpu
