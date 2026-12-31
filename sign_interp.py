@@ -8198,10 +8198,27 @@ def _r144_check(rows, ctx):
             _r144_check(children, cctx)
         i = j
 
-def _parse_source(src, defer=False):
+def note_source(src):
+    """これから読むソースの行を、位置を言う時のために置く"""
     global PARSE_FILE
     PARSE_FILE = IMPORT_STACK[-1] if IMPORT_STACK else None
     SRC_LINES[PARSE_FILE] = src.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+_NOT_READING = frozenset(("POS", "POS_KEEP", "SRC_LINES", "PARSE_FILE", "IMPORT_STACK",      # 読んだ物の位置。木の写し(sign_asm.read_import)が自分で移す
+                          "STD_SEEN", "LAYER_CACHE", "EFFECTS", "KEEP", "_BW", "DEFRHS", "FILE_DEFNODES", "_OUTER_CACHE"))      # ソースを読む関数からは届かない表(値を計算する時と、門の物。test_read_once.py が確かめる)
+def read_state():
+    """このモジュールの旗と表の、いまの中身の写し。同じなら、ソースを読む(parse_source)結果も同じ。読む前後で違えば、読むだけで表が変わった。
+    名前を選ばずに全部見る: 新しく足した旗も自動で入り、読みに関わらない物が変わっても、読み直す側に倒れるだけ"""
+    def sig(v): return v if v is None or isinstance(v, (int, str, bytes)) else repr(v) if isinstance(v, float) else (id(v), len(v)) if isinstance(v, (list, tuple, set, frozenset, dict)) else id(v)
+    out = []
+    for k, v in globals().items():
+        if k in _NOT_READING or k[:2] == "__" or callable(v): continue
+        if isinstance(v, (list, tuple)): out.append((k, len(v), tuple(sig(y) for y in v[:64])))
+        elif isinstance(v, (set, frozenset)): out.append((k, len(v), frozenset(sig(y) for y in v) if len(v) <= 64 else 0))
+        elif isinstance(v, dict): out.append((k, len(v), tuple((sig(a), sig(b)) for a, b in v.items()) if len(v) <= 64 else 0))
+        else: out.append((k, sig(v)))
+    return tuple(out)
+def _parse_source(src, defer=False):
+    note_source(src)
     nodes, lines, i = [], logical_lines(src), 0
     errs = []                                                   # --strict: 断りの順(R127 の段)のために、行ごとの断りを集めてから、いちばん先の段の物で断る
     while i < len(lines):
