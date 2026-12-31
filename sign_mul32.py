@@ -1,9 +1,10 @@
-"""sign_mul32.py — 64 ビットの掛け算を、値が 32 ビットに収まる時だけ短い掛け算にする(--mul32)。関数ごとに、最適化の全部の段の後で 1 回だけ当てる。
+"""sign_mul32.py — 64 ビットの掛け算を、値が 32 ビットに収まる時だけ短い掛け算にする(既定。--no-mul32 で切る)。関数ごとに、最適化の全部の段の後で 1 回だけ当てる。
 
 Cortex-A72 では、64 ビットの積(mul・msub)は掛け算器を 3 サイクル、積の上の語(smulh)は 4 サイクル塞ぐ。32 ビットどうしの積(smull・w の msub)は 1 サイクル
 (ARM「Cortex-A72 Software Optimization Guide」§3.5)。
 
- 1. 溢れを調べる積(short_mul): `mul`・`smulh`・`cmp`・`ccmp`・`b.vs .Lc` の 5 つを、「両方の項が 32 ビットの符号の伸びなら smull、でなければ前の 5 つ(関数の後ろ)」に替える。
+ 1. 溢れを調べる積(short_mul): `mul`・`smulh`・`cmp`・`ccmp`・`b.vs .Lc` の 5 つを、「項が 32 ビットの符号の伸びなら smull、でなければ前の 5 つ(関数の後ろ)」に替える。
+    替えるのは、同じ物どうしの積(2 乗)と、--mul32 の時の小さい字面との積だけ。違う 2 つの数の積は、確かめが 2 つ要り、収まらない時に UNO Q で 23% 遅くなったので、替えない(2027-01-01)。
     32 ビットどうしの積の大きさは 2^62 以下なので、溢れず、最小値にも着かない: 前の 5 つなら `b.vs` は飛ばず、x11 は同じ積になる。
     前の 5 つが書く上の語(x12)と旗は、この後で読まれない(読まれないことを確かめた所だけを替える)。
     片方が小さい字面 c の時(`x * 3`)は、32 ビットでなく「c 倍しても 2^62 以下」の大きさまで短い道に乗せる(3 倍なら 2^60 まで)。3・5・9・17 倍と 2 の冪倍は、
@@ -12,6 +13,7 @@ Cortex-A72 では、64 ビットの積(mul・msub)は掛け算器を 3 サイク
     (2^32 を法とする計算なので、商と割る数が 32 ビットに収まる必要は無い)。
 """
 import re
+NONNEG = "積の下の語(字面でない方は負にならない)"
 MOD32 = "余り(割られる数は 0 以上 2^31 未満: 下の 32 ビットで足りる)"
 _BR = re.compile(r"\t(b|b\.\w+|bl|blr|br|ret|cbz|cbnz|tbz|tbnz|svc)\b")
 _FLAGW = re.compile(r"\t(cmp|cmn|adds|subs|ands|tst|ccmp|ccmn|fcmp)\b")
@@ -73,18 +75,29 @@ def _const(lines, at, n):
     return None
 
 
-def _by_const(r, x, y, c, t):
+def _by_const(r, x, y, c, t, pos):
     """x<x> と字面 c(x<y> にも入っている)の積の、短い道の命令 (確かめ, 積)。確かめが成り立てば |x| ≤ 2^(n-1) で、|積| ≤ 2^62(Mul32.lean の const_fits)"""
     n = 63 - (abs(c) - 1).bit_length()                             # |c| ≤ 2^(63-n) なので、2^(n-1)·|c| ≤ 2^62
     if n < 2: return None
     if c > 0 and not c & (c - 1): p = "\tlsl x%s, x%s, #%d" % (r, x, c.bit_length() - 1)
     elif c > 2 and not (c - 1) & (c - 2) and c <= 17: p = "\tadd x%s, x%s, x%s, lsl #%d" % (r, x, x, (c - 1).bit_length() - 1)
     else: p = "\tmul x%s, x%s, x%s" % (r, x, y)
+    if pos: return ["\ttst x%s, #0x%x  // 0 以上で 2^%d より小さければ、%d 倍しても溢れない" % (x, (1 << 64) - (1 << (n - 1)), n - 1, c)], p
     return ["\tsbfx x%s, x%s, #0, #%d  // %d ビットに収まれば、%d 倍しても溢れない" % (t, x, n, n, c), "\tcmp x%s, x%s" % (t, x)], p
 
 
-def short_mul(lines):
-    """溢れを調べる積を、32 ビットに収まる時の短い道に替える。(新しい列, 替えた数)"""
+def _drop_const(lines, k, y, end, full, labels):
+    """字面を入れる `mov x<y>, #c` が、この積の後で要らなければ、その行の番号(後ろの道へ移せる)。要るなら None"""
+    if not 9 <= int(y) <= 12: return None
+    for q in range(k - 1, max(-1, k - 16), -1):
+        c = _code(lines[q])
+        if re.match(r"\tmov x%s, #" % y, c): return q if _dead(full, end + 1, y, labels, set()) else None
+        if not c.startswith("\t") or _BR.match(c) or _uses(c, y): return None
+    return None
+
+
+def short_mul(lines, lit=True):
+    """溢れを調べる積(2 乗と、lit なら小さい字面との積)を、溢れない大きさの時の短い道に替える。(新しい列, 替えた数)"""
     out = list(lines); tail = []; done = 0; k = 0
     while k < len(out):
         m = re.match(r"\tmul x(\d+), x(\d+), x(\d+)$", _code(out[k]))
@@ -115,17 +128,19 @@ def short_mul(lines):
             if _FLAGW.match(c) or _BR.match(c): break                    # 区切りの先は、旗を読む前に必ず比べ直す(コンパイラの出し方)
             f += 1
         if bad: k += 1; continue
+        if a != b and (not lit or _const(out, k, a) is None and _const(out, k, b) is None): k += 1; continue
         base = "%sm%d" % (tgt, done); back = "%sn%d" % (tgt, done)
         hot = [out[i] for i in mid]; ca, cb = _const(out, k, a), _const(out, k, b)
         x, y, c = (a, b, cb) if cb is not None else (b, a, ca)
-        g = _by_const(r, x, y, c, hi) if a != b and c else None
-        if a != b and c == 0 or a != b and c is not None and g is None: k += 1; continue
+        g = _by_const(r, x, y, c, hi, out[k].endswith(NONNEG)) if a != b and c else None
+        if a != b and g is None: k += 1; continue
+        q = _drop_const(out, k, y, end, full, labels) if g and not _uses(g[1].split(",", 1)[1], y) and not any(_uses(l, y) for l in hot) else None
         if g: hot += g[0] + ["\tb.ne %s" % base, g[1] + "  // 溢れない", "%s:" % back]
         else:
-            for x in dict.fromkeys((a, b)): hot += ["\tcmp x%s, w%s, sxtw  // 32 ビットに収まるか" % (x, x), "\tb.ne %s" % base]
-            hot += ["\tsmull x%s, w%s, w%s  // 32 ビットどうしの積は溢れない" % (r, a, b), "%s:" % back]
-        tail += ["%s:" % base] + [out[i] for i in idx] + ["\tb %s" % back]; done += 1
+            hot += ["\tcmp x%s, w%s, sxtw  // 32 ビットに収まるか" % (a, a), "\tb.ne %s" % base, "\tsmull x%s, w%s, w%s  // 32 ビットどうしの積は溢れない" % (r, a, b), "%s:" % back]
+        tail += ["%s:" % base] + ([out[q]] if q is not None else []) + [out[i] for i in idx] + ["\tb %s" % back]; done += 1
         out[k:end + 1] = hot; k += len(hot)
+        if q is not None: del out[q]; k -= 1
     return out + tail, done
 
 
@@ -137,4 +152,4 @@ def short_mod(lines):
     return out
 
 
-def short(lines): return short_mul(short_mod(lines))[0]
+def short(lines, lit): return short_mul(short_mod(lines), lit)[0]
