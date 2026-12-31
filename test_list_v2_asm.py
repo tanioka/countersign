@@ -42,6 +42,11 @@ for l in lines:
 for src in NEW[:3]:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")
     check("前の読みと違う機械語: " + src.replace("\n", " ⏎ "), rc1 == 0 and o1.strip() != "" and o0 != o1, e1[:120])
+# 取り込みのあるプログラム: 取り込んだ定義も開いて形を見る。書き直した自分の木から機械語を出す
+open(os.path.join(D, "lib.sn"), "w", encoding="utf-8").write("seq2 : a b ? b\ndbl : x ? x * 2\n")
+IMP = "`lib.sn`@~\n\nseq2 (0x10008 # 3) (dbl (@0x10000))"
+rc0, o0, e0 = asm(IMP); rc1, o1, e1 = asm(IMP, "--list-v2")
+check("取り込みのある物も、形で分かれば入力を読んでも旗なしと同じ機械語", rc0 == 0 and rc1 == 0 and o0 == o1 and o0.strip() != "", e1[:160])
 # 形を見ただけで同じ答えと分かる物(sign_v2check.py)は、入力を読んでも、--real-dev でも通す
 OPEN = "f : a ? a * 2 + 1\n\nf (@0x10000)"
 rc0, o0, e0 = asm(OPEN); rc1, o1, e1 = asm(OPEN, "--list-v2")
