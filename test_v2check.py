@@ -33,7 +33,7 @@ def accepted(srcs):
     return r
 # 1. 名指し
 for src in ["1 + 2\n", "f : a b ? a * b\n\nf 3 4\n", "xs : 1 2 3\n\nxs ' 1\n", "f : a b ? [a b]\n\nf 1 2\n", "f : a ? a * 2 + 1\n\nf (@0x10000)\n",
-            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
+            "f : n ? n < 1 & 0 | 1 + (f (n - 1))\n\nf 10\n", "xs : 1 2 3\n\n||xs||\n", "`abc` ' 1~\n", "xs : 1 2 3\n\nxs ' 1~\n", "xs : 1 2 3\n\nxs ' 3~\n", "g : [~xs] ? xs ' 1\n\ng 5 6\n", "f : a b ? (a << 2) || (b && 3)\n\nf (@0x10000) 5\n", "f : p ? (@p) + 1\n\nf 0x10000\n", "add : a b ? a + b\n\n(add 1) 3\n", "p : [\n\tx : 1\n\ty : 2\n]\n\n(p ' x) + (p ' y)\n", "p : [\n\tx : 1\n]\nq : [\n\tx : 5\n]\n\nps : [p q]\nps\n", "xs : 1 2 3\n\n([* 2,] xs) ' 1\n", "xs : 1 2 3\n\n([+] xs) + 1\n", "[+ 1,] 1 2 (@0x10000)\n", "add : a b ? a + b\ninc : add 1\n\ninc (@0x10000)\n", "inc : x ? x + 1\n\ninc 4 5\n", "inc : x ? x + 1\np : inc\n\np 3\n", "add : a b ? a + b\n\nadd [1 2]\n", "add : a b ? a + b\nxs : 1 2 3\n\n(add xs) ' 1\n", "xs : 1 2 3\n\n(xs == xs) ' 0\n"]:
     check("None のはず: " + src.strip().replace("\n", " ⏎ "), V.sensitive(S.parse_source(src)) is None, str(V.sensitive(S.parse_source(src))))
 for src in ["([5 6] ' 1~) + 1\n", "xs : 5 6 7\n\nxs ' 2~\n", "g : [~xs] ? xs * 2\n\ng 5\n", "f : x ? x ' 0~\n\n(f 5) + 1\n", "f : x ? ||x||\n\nf (3 < 2)\n"]:
     n_ = S.parse_source(src)
@@ -79,7 +79,10 @@ def prog():
     lines = []; names = []; fns = []
     if R.random() < 0.4: lines.append("0x10000 # %s" % R.choice(["5", "2", "0", "1.5", "[1 2]"]))
     for i in range(R.randint(0, 3)):
-        if fns and R.random() < 0.15:
+        if R.random() < 0.12:
+            nm = "s%d" % i; lines.append("%s : [\n\tx : %s\n\ty : %s\n]\n" % (nm, expr(names, fns, 2), lit()))
+            names.append("(%s ' x)" % nm); names.append("(%s ' y)" % nm); names.append(nm)
+        elif fns and R.random() < 0.15:
             f, ar = R.choice(fns); nm = "g%d" % i                    # 別名・部分適用の定義
             lines.append("%s : %s" % (nm, f if R.random() < 0.4 else "%s %s" % (f, lit()))); fns.append((nm, max(1, ar - 1)))
         elif R.random() < 0.5:
