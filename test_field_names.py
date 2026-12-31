@@ -27,7 +27,7 @@ def comp_at(src, *fl):
     import contextlib, io, emu_cpu
     f = os.path.join(D, "a.sn"); open(f, "w").write(src); o, e = io.StringIO(), io.StringIO(); sign_asm.STRICT[0] = sign_asm.DVS_ASM[0] = sign_interp.STRICT_GATES = False
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([f, "--no-lint", "--target=linux", "--strict"])
-    return "断り " + e.getvalue().strip().split("\n")[-1] if rc else emu_cpu.run_asm(o.getvalue(), linux=True)[1].strip()
+    return "断り " + sign_asm.refusal_line(e.getvalue()) if rc else emu_cpu.run_asm(o.getvalue(), linux=True)[1].strip()
 for s, want in [("(pkt ' seq) * 10 + (pkt ' lam)", "45"), ("seq : 9\n(pkt ' seq) * 100 + seq", "409"), ("(mkp 1 2) ' def", "2")]:
     g = comp_at("`lib.sn`@~\n\n" + s + "\n")
     if g != want: ng("取り込み", s, g, want)

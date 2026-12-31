@@ -33,7 +33,7 @@ def comp(src, strict=True):
     open(F_, "w", encoding="utf-8").write(src); A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False; o, e = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([F_, "--no-lint"] + ["--strict"] * strict)
     SAID[0] = e.getvalue()
-    if rc: return "断り " + e.getvalue().strip().split("\n")[-1]
+    if rc: return "断り " + A.refusal_line(e.getvalue())
     tx = o.getvalue(); m = a64emu.Emu(tx, b"", 20_000_000)
     try: why = m.run()
     except KeyError as x: return "飛び先の無い札 " + str(x)      # 出した機械語が、置いていない札へ飛ぶ(組み立てられない)

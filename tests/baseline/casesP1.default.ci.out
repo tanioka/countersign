@@ -708,7 +708,7 @@ sq2: strict=12           default=12           sasm=12
 sq3: strict=27           default=27           sasm=27            
 sq4: strict=2            default=2            sasm=2             
 sq5: strict=3            default=3            sasm=3             
-sq6: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+sq6: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=ASMERR t.sn: 出せません: まだ出せない形です(構造体)   <<<
 sq7: strict=!_           default=!_           sasm=!_            
 sq8: strict=9            default=9            sasm=9             
 sq9: strict=10           default=10           sasm=10            
@@ -1277,15 +1277,15 @@ oy8: strict=!_           default=!_           sasm=!_
 oy9: strict=!_           default=!_           sasm=!_            
 oy10: strict=0x1000       default=0x1000       sasm=0x1000        
 oy11: strict=!_           default=!_           sasm=!_            
-oy12: strict=[7, 0x10]    default=[7, 0x10]    sasm=ASMERR t.sn: 出せません: 番地と数の両方が来うる項の比べはまだ出せません(R62) [関数 f の中]   <<<
-oy13: strict=[0x10, 7]    default=[0x10, 7]    sasm=ASMERR t.sn: 出せません: 番地と数の両方が来うる項の比べはまだ出せません(R62) [関数 f の中]   <<<
+oy12: strict=[7, 0x10]    default=[7, 0x10]    sasm=ASMERR t.sn: 出せません: 番地と数の両方が来うる項の比べはまだ出せません(R62)   <<<
+oy13: strict=[0x10, 7]    default=[0x10, 7]    sasm=ASMERR t.sn: 出せません: 番地と数の両方が来うる項の比べはまだ出せません(R62)   <<<
 oy14: strict=0x10         default=0x10         sasm=0x10          
 oy15: strict=7            default=7            sasm=7             
 oy16: strict=!_           default=!_           sasm=!_            
 oy17: strict=[[10]]       default=[[10]]       sasm=[[10]]        
 oy18: strict=[10, 10]     default=[10, 10]     sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ  <<<
 oy19: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
-oy20: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+oy20: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(点なしの関数 `[+ 1]`・`[* n,]`)   <<<
 oy21: strict=[[10, 1], [10, 1]] default=[[10, 1], [10, 1]] sasm=ASMERR t.sn: 出せません: `!_` が消えて 1 つ残りうる並びを、`^` で繰り返す・分ける形(長さで器の繰り返しか数  <<<
 oy22: strict=[7]          default=[7]          sasm=[7]           
 oy23: strict=[[7], [7], [7]] default=[[7], [7], [7]] sasm=[[7], [7], [7]]
@@ -1333,7 +1333,7 @@ oy64: strict=!_           default=!_           sasm=!_
 oy65: strict=-2.0         default=-2.0         sasm=-2.0          
 oy66: strict=!_           default=!_           sasm=!_            
 oy67: strict=2.0          default=2.0          sasm=2.0           
-oy68: strict=6.0          default=6.0          sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: 混ざる並び(Float・文  <<<
+oy68: strict=6.0          default=6.0          sasm=ASMERR t.sn: 出せません: 混ざる並び(Float・文字と数)の項の呼びに、実行時に `!_` になりうる実引数を渡し、後  <<<
 oy69: strict=6            default=6            sasm=6             
 oy70: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
 oy71: strict=[10, 3]      default=[10, 3]      sasm=[10, 3]       
@@ -1384,12 +1384,12 @@ oz8: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作�
 oz9: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
 oz10: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
 oz11: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
-oz12: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
-oz13: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz12: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
+oz13: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
 oz14: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: `!_` になりうる実引数と、長さの分からない器か関数の項を一緒に渡す並びは、どの項がどの口に  (両方断る)
-oz15: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
-oz16: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   (両方断る)
-oz17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+oz15: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (両方断る)
+oz16: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
+oz17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   <<<
 oz18: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz19: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz20: strict=[1, 15, 3]   default=[1, 15, 3]   sasm=[1, 15, 3]    
@@ -1418,10 +1418,10 @@ ov8: strict=27           default=27           sasm=27
 ov9: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=[2, 2, 15, 27]
 ov10: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=5               <<<
 ov11: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流 default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: g: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら  (両方断る)
-ov12: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
-ov13: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
-ov14: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
-ov15: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   (両方断る)
+ov12: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
+ov13: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
+ov14: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
+ov15: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   (両方断る)
 ov16: strict=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から default=ERR G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(口が3つ以上か口の数が分から sasm=ASMERR t.sn: 出せません: 数 1 つになった器を、口が 2 つ以上残る関数へ撒く形は、まだ出せません   (両方断る)
 or1: strict=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] default=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] sasm=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
 or2: strict=[1, 4, 7, 10, 13, 16, 19] default=[1, 4, 7, 10, 13, 16, 19] sasm=[1, 4, 7, 10, 13, 16, 19]
@@ -1522,7 +1522,7 @@ os9: strict=3            default=3            sasm=3
 os10: strict=[2, 3, 4]    default=[2, 3, 4]    sasm=[2, 3, 4]     
 os11: strict=2            default=2            sasm=2             
 os12: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
-os13: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs) [関数 f の中]   <<<
+os13: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない形です(絶対値 `|x|`)   <<<
 os14: strict=7            default=7            sasm=7             
 os15: strict=3            default=3            sasm=3             
 os16: strict=!_           default=!_           sasm=!_            
@@ -1863,7 +1863,7 @@ pp22: strict=[[7, 1], [0]] default=[[7, 1], [0]] sasm=ASMERR t.sn: 出せませ�
 pp23: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: 積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4:   <<<
 pp24: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 積 `,` の辺が実行時に消えて 1 つだけ残りうる形はまだ出せません(alpha1 V4:   <<<
 ac01: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
-ac02: strict=[0, 1, 2, 3, 4, 5, 7] default=[0, 1, 2, 3, 4, 5, 7] sasm=ASMERR t.sn: 出せません: mkrow1_q: 展開(~)する物の長さが見積もれません(仮引数の器・字面・定数の範囲・定数  <<<
+ac02: strict=[0, 1, 2, 3, 4, 5, 7] default=[0, 1, 2, 3, 4, 5, 7] sasm=ASMERR t.sn: 出せません: 展開(~)する物の長さが見積もれません(仮引数の器・字面・定数の範囲・定数端のスライスだけ)   <<<
 ac03: strict=[2, 2, 5]    default=[2, 2, 5]    sasm=[2, 2, 5]     
 ac04: strict=[2, 2, 5]    default=[2, 2, 5]    sasm=[2, 2, 5]     
 ac05: strict=!_           default=!_           sasm=!_            
@@ -1907,11 +1907,11 @@ pz07: strict=[5, 3]       default=[5, 3]       sasm=[5, 3]
 pz08: strict=8            default=8            sasm=8             
 pz09: strict=8            default=8            sasm=8             
 pz10: strict=[6, 4]       default=[6, 4]       sasm=[6, 4]
-pz11: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(lift)   <<<
+pz11: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(前置の `~`)   <<<
 pz12: strict=-10          default=-10          sasm=-10           
 pz13: strict=8            default=8            sasm=8             
 fs01: strict=3            default=3            sasm=3             
-fs02: strict=30           default=30           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec) [関数 gd の中]   <<<
+fs02: strict=30           default=30           sasm=ASMERR t.sn: 出せません: まだ出せない形です(点なしの関数 `[+ 1]`・`[* n,]`)   <<<
 fs03: strict=3            default=3            sasm=3             
 fs04: strict=4            default=4            sasm=4             
 fs05: strict=6            default=6            sasm=6             
@@ -2001,17 +2001,17 @@ yc08: strict=!_           default=!_           sasm=!_
 yc09: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
 yc10: strict=2            default=2            sasm=2             
 yc11: strict=!_           default=!_           sasm=!_            
-yc12: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Int のリストの行と F  <<<
-yc13: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Int のリストの行と F  <<<
+yc12: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=ASMERR t.sn: 出せません: Int のリストの行と Float のリストの行が並ぶ入れ子(揃わない積、構造体)の行は、字面  <<<
+yc13: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: Int のリストの行と Float のリストの行が並ぶ積(揃わない、構造体)は、最上位の式でだ  <<<
 yc14: strict=[[1, 2], [1.0, 2.0], [3, 4]] default=[[1, 2], [1.0, 2.0], [3, 4]] sasm=[[1, 2], [1.0, 2.0], [3, 4]]
-yc15: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: Float の `+` は  <<<
-yc16: strict=1.0          default=1.0          sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: xs: 値が字面でない定義  <<<
-yc17: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc15: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: Float の `+` はまだ出せません   <<<
+yc16: strict=1.0          default=1.0          sasm=ASMERR t.sn: 出せません: xs: 値が字面でない定義はまだ出せません   <<<
+yc17: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
 yc18: strict=1.5          default=1.5          sasm=1.5           
 yc19: strict=[[1.5], [1, 1], [2.5, 3.5]] default=[[1.5], [1, 1], [2.5, 3.5]] sasm=[[1.5], [1, 1], [2.5, 3.5]]
 yc20: strict=3            default=3            sasm=3             
-yc21: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
-yc22: strict=[[9, 2], [1.0, 2.0]] default=[[9, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります / Float の道: `[a , b]`(積)で  <<<
+yc21: strict=[[2.0], [1.0, 2.0]] default=[[2.0], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
+yc22: strict=[[9, 2], [1.0, 2.0]] default=[[9, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
 yc23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 yc24: strict=[[3, 4], [1.0, 1.0]] default=[[3, 4], [1.0, 1.0]] sasm=[[3, 4], [1.0, 1.0]]
 fe01: strict=0.5          default=0.5          sasm=0.5           
@@ -2060,7 +2060,7 @@ hz04: strict=-1           default=-1           sasm=-1
 hz05: strict=7            default=7            sasm=7             
 hz06: strict=[7, 6]       default=[7, 6]       sasm=[7, 6]        
 hz07: strict=ERR G7: 閉じた頭の後ろに、書いた `_` が2つ以上あります(`inc 5 _ 6 _`)。口の外の default=6            sasm=6             
-hz08: strict=ERR G7: 関数や撒く項が混ざった並びの _ / !_ は読みが決まりません   → 修正案: 関数を名 default=ERR G5: 書いた _ の読みが決まらない位置   → 修正案: `_` を外すか、関数に名前を付けて引 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
+hz08: strict=ERR G7: 関数や撒く項が混ざった並びの _ / !_ は読みが決まりません   → 修正案: 関数を名 default=ERR G5: 書いた _ の読みが決まらない位置   → 修正案: `_` を外すか、関数に名前を付けて引 sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`)   (両方断る)
 hz09: strict=6            default=6            sasm=6             
 hz10: strict=6            default=6            sasm=6             
 hz11: strict=6            default=6            sasm=6             
@@ -2072,7 +2072,7 @@ hz16: strict=ERR G13: 前から n 個に穴があり、その外にも書いた 
 hz17: strict=3            default=3            sasm=3             
 hz18: strict=6            default=6            sasm=6             
 hz19: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=!_              <<<
-hz20: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) 
+hz20: strict=ERR G13: 前から n 個に穴があり、その外にも書いた `_` があります(`add _ 1 _`・` default=<fn/1>       sasm=ASMERR t.sn: 出せません: まだ出せない形です(`!x` か、恒等射 `_`) 
 hz21: strict=12           default=12           sasm=12            
 hz22: strict=14           default=14           sasm=14            
 hz23: strict=9            default=9            sasm=9             
@@ -2155,7 +2155,7 @@ dq13: strict=17           default=17           sasm=17
 dq14: strict=7            default=7            sasm=7             
 dq15: strict=9            default=9            sasm=9             
 dq16: strict=[a: 7, b: 2] default=[a: 7, b: 2] sasm=[a: 7, b: 2]  
-dq17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: p$a: 値が字面でない定義はまだ出せません   <<<
+dq17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
 dq18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
 ci01: strict=[x: 1, y: 2] default=[x: 1, y: 2] sasm=[x: 1, y: 2]  
 ci02: strict=2            default=2            sasm=2             
@@ -2204,11 +2204,11 @@ hc23: strict=5            default=5            sasm=5
 hc24: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 hc25: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 hc26: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
-hc27: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(lam) [関数 mk の中]   <<<
+hc27: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(名前の無い関数 `[x ? …]`)   <<<
 hc28: strict=2            default=2            sasm=2             
-hc29: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(lam) [関数 mk の中]   <<<
-hc30: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(lam) [関数 mk の中]   <<<
-hc31: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(lam) [関数 mk の中]   <<<
+hc29: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(名前の無い関数 `[x ? …]`)   <<<
+hc30: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(名前の無い関数 `[x ? …]`)   <<<
+hc31: strict=15           default=15           sasm=ASMERR t.sn: 出せません: まだ出せない形です(名前の無い関数 `[x ? …]`)   <<<
 hc32: strict=15           default=15           sasm=15            
 hc40: strict=5            default=5            sasm=5             
 hc41: strict=5            default=5            sasm=5             
