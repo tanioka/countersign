@@ -6,7 +6,7 @@
 #         sh run.sh par        (並列の比べ。2 つのプログラムを 直列・2 本・4 本・投機・軽さ見ず で 5 周。1 分ほど)
 #         sh run.sh div        (割り算の比べ。字面で割る 4 つのプログラムを sdiv・掛け算とずらし・今(範囲の掛け算) で 5 周。1〜2 分)
 #         sh run.sh intmin     (最小値の比べ。8 つのプログラムを --no-intmin(前の既定) と 既定 で 5 周。数分)
-#         sh run.sh mul        (掛け算の比べ。4 つのプログラムを 短い掛け算(--mul32)と 今 で 5 周。1 分ほど)
+#         sh run.sh mul        (掛け算の比べ。5 つのプログラムを 短い掛け算(--mul32)と 今 で 5 周。1 分ほど)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
 #         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)

@@ -1,0 +1,8 @@
+{
+  "repo": "johnny-shaman/Sign",
+  "commit": "dd772de8e9009e96e8781ceddae9d4577888f855",
+  "files": {
+    "formal/lean/SignMath/Row.lean": "29a76fe2d1cc6b96c094df50f0dc23614ed97eae8a6d0ebe2834484daffbabf9",
+    "formal/lean/SignMath/Scope/Core.lean": "8182c94d573e2bc6db1e569f875d8a0ed4b11138201003bd7cfe5c1600cb420a"
+  }
+}
