@@ -81,7 +81,7 @@ import re
 _KEEP_ALL = bool(os.environ.get("SIGN_KEEP_ALL"))     # 試験用: kind に入る節を全部生かす(id が絶対に再利用されない場合と、出力が同じかを test_id_keepall.py で見る)
 _KEEP_IDS = []     # id() を鍵にする表に入れた節を生かしておく(解放後に id が別の節へ再利用されて当たるのを防ぐ)
 
-from sign_interp import kids, map_kids
+from sign_interp import kids, map_kids, decided
 from sign_interp import Char, WInt      # 文字(`\\a`)は str の部分クラス。素の str が文字列
 
 INT_MAX = (1 << 63) - 1
@@ -5899,7 +5899,7 @@ class FnGen:
     def gen_cases(self, n, tail, vk="I"):
         """行の並び: 条件が成り立てばその値、成り立たなければ次の行。全部外れて既定の行も無ければ `__`。"""
         rows = n[1]
-        nofall_ = len(n) > 2 and n[2] == "nofall"            # 出す側が作った呼び分け(defunc の disp): 選んだ関数の答えが `!_` でも次の枝へ進まない
+        nofall_ = decided(n)                                 # 選んだ枝の値が `!_` でも答えか(次の枝へ進むのは、`(c & a) | b` を枝に直した物と --branch-fall だけ)
         aw_ = vk == "I" and (PAR[0] is None or (INTMIN[0] and not SPEC[0])) and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)。--par でも Int の最小値の対は運ぶ(投機 --par-spec は前の既定で走る)
         rp_ = tail or self.__dict__.pop("_rp", False)         # 返す所の枝分かれ
         self.__dict__.setdefault("_caw", []).append(aw_)
@@ -6091,7 +6091,7 @@ class FnGen:
             if cond is None:
                 if i != len(rows) - 1: raise AsmError("既定の行が最後でない形はまだ出せません")
                 _old_rng = self.prog.rng
-                if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i, self.name)          # --strict: 前の行の条件が全部外れた所の範囲
+                if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i, self.name, done=nofall_)          # --strict: 前の行の条件が全部外れた所の範囲
                 try:
                     if self.uguard_row(n, val, vk): self.gen_any(val, False, vk); self.uint_guard()
                     else: self.rowval(val, tail, vk, rp_)
@@ -6102,7 +6102,7 @@ class FnGen:
             _old_rng = self.prog.rng
             _old_row = self.__dict__.get("row_rng"); self.row_rng = None
             if STRICT[0]:                                  # 条件は、前の枝から来た所の範囲で読み、値は、この枝の条件も成り立った所の範囲で読む(row_cond が切り替える)
-                self.row_rng = self.prog.row_ranges(rows, i, self.name); self.prog.rng = self.prog.row_ranges(rows, i, self.name, False)
+                self.row_rng = self.prog.row_ranges(rows, i, self.name, done=nofall_); self.prog.rng = self.prog.row_ranges(rows, i, self.name, False, nofall_)
             try:
                 self.ucases = n
                 pre_ = self.prog.rng
@@ -7444,7 +7444,7 @@ def text_rows_(v, f, n, rest, heads, un, calm, d=0):
             if False in left: r_ = None                 # 尽きた時は前の枝が答える
         return ("cases", out) + u[2:]
     test = lambda y: y[:2] == ("bin", "&") and len(y) == 4 and un(y[2])[:1] == ("cmp",)          # `比べ & 値`
-    if u[:2] == ("bin", "|") and len(u) == 4 and test(un(u[2])): return ("cases", [(un(un(u[2])[2]), go(un(u[2])[3])), (None, go(u[3]))])
+    if u[:2] == ("bin", "|") and len(u) == 4 and test(un(u[2])): return ("cases", [(un(un(u[2])[2]), go(un(u[2])[3])), (None, go(u[3]))], "fall")
     if test(u): return ("cases", [(un(u[2]), go(u[3])), (None, ("id", "__"))])
     if u[:1] != ("seq",) or not isinstance(u[1], list) or len(u[1]) < 2 or d > 3: return v
     its = u[1]; h_ = un(its[0])
@@ -9808,7 +9808,7 @@ class Program:
                 for i, (c, v) in enumerate(n[1]):
                     if c is not None: visit(c, fn)
                     old = self.rng
-                    try: self.rng = self.row_ranges(n[1], i); visit(v, fn)
+                    try: self.rng = self.row_ranges(n[1], i, done=decided(n)); visit(v, fn)
                     finally: self.rng = old
                 return
             if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns:
@@ -12447,8 +12447,15 @@ class Program:
             return True
         if k == "cases":
             rows = n[1]
-            if len(n) > 2 and n[2] == "nofall":                 # 呼び分け: 選んだ枝の値がそのまま答え(次の枝へ進まない)
-                return not rows or rows[-1][0] is not None or any(self.maybe(v) for _, v in rows)
+            if decided(n):                                      # 選んだ枝の値がそのまま答え(次の枝へ進まない): どの行の値の `!_` も、答えの `!_` の元
+                if not rows or rows[-1][0] is not None: return True
+                for i, (_, v) in enumerate(rows):
+                    old = self.rng
+                    if STRICT[0]: self.rng = self.row_ranges(rows, i, done=True)
+                    try:
+                        if self.maybe(v): return True
+                    finally: self.rng = old
+                return False
             if STRICT[0]:                                       # --strict: 枝ごとに、条件から分かる範囲で見る。値が `!_` の枝は次へ進むので、最後の行の値と、既定の行が無いことだけが `!_` の元
                 res = not rows or rows[-1][0] is not None
                 for i, (_, v) in enumerate(rows):
@@ -12709,7 +12716,7 @@ class Program:
             for i, (c, v) in enumerate(rows):
                 old = self.rng
                 try:
-                    self.rng = self.row_ranges(rows, i)
+                    self.rng = self.row_ranges(rows, i, done=decided(n))
                     acc = un(acc, self.vrange(v))
                 except AsmError: acc = TOP
                 finally: self.rng = old
@@ -12828,7 +12835,7 @@ class Program:
                 for i, (c, v) in enumerate(n[1]):
                     if c is not None: visit(c, penv)
                     old = self.rng
-                    try: self.rng = self.row_ranges(n[1], i); visit(v, penv)
+                    try: self.rng = self.row_ranges(n[1], i, done=decided(n)); visit(v, penv)
                     finally: self.rng = old
                 return
             if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns:
@@ -12986,14 +12993,14 @@ class Program:
         if lo > hi: return {}
         return {a[1]: (lo, hi)}
 
-    def row_ranges(self, rows, i, fn=None, own=True):
+    def row_ranges(self, rows, i, fn=None, own=True, done=False):
         """--strict: 行の並びの i 行目の値を読む時の範囲(前の行の条件は外れ、この行の条件は成り立った)"""
         old = self.rng; oc_ = self.cur_fn; self.rng = dict(old)       # 写しに足す(呼ぶ側が前の範囲に戻すので、元を書き換えると、この枝で分かった事が次の枝に漏れる)
         if fn is not None: self.cur_fn = fn
         for j in range(i):
             if rows[j][0] is None: continue
             here = self.rng; self.rng = dict(here); self.rng.update(self.cond_ranges(rows[j][0], True))
-            try: falls = self.range_phase and not self.ret_known and self.has_call(rows[j][1]) or self.maybe(rows[j][1])
+            try: falls = not done and (self.range_phase and not self.ret_known and self.has_call(rows[j][1]) or self.maybe(rows[j][1]))
             finally: self.rng = here
             if not falls: self.rng.update(self.cond_ranges(rows[j][0], False))       # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128): 外れたとは言えない
         if own and rows[i][0] is not None: self.rng.update(self.cond_ranges(rows[i][0], True))
@@ -13039,7 +13046,7 @@ class Program:
                 for i, (c, v) in enumerate(n[1]):
                     if c is not None: visit(c, fn)
                     old = self.rng
-                    try: self.rng = self.row_ranges(n[1], i); visit(v, fn)
+                    try: self.rng = self.row_ranges(n[1], i, done=decided(n)); visit(v, fn)
                     finally: self.rng = old
                 return
             if n[0] == "seq" and isinstance(n[1], list) and len(n[1]) > 1: found.update(self.slid_in(n, fn))
@@ -13082,7 +13089,7 @@ class Program:
                     rows = n[1]
                     for i, (c, v) in enumerate(rows):
                         old = self.rng; self.rng = dict(rng)
-                        try: ri = self.row_ranges(rows, i)
+                        try: ri = self.row_ranges(rows, i, done=decided(n))
                         finally: self.rng = old
                         if c is not None: visit(c, ri if False else rng)
                         visit(v, ri)
@@ -14155,7 +14162,7 @@ class Program:
                         if g is None: rows.append((g, v)); break
                         cv = False if self.strip(g) == ("id", "__") else cfold(g)      # 畳んで `!_` になった条件(空と分かった残りの器)の枝は、通らない
                         if cv is False: folded = True; continue
-                        if cv is True and not (unit_able_(v) and (g, v) != t[1][-1]): rows.append((None, v)); folded = True; break
+                        if cv is True and (decided(t) or not (unit_able_(v) and (g, v) != t[1][-1])): rows.append((None, v)); folded = True; break
                         rows.append((g, v))                  # 必ず成り立つ枝でも、値が `!_` なら次の枝へ進む(R128): 後ろの枝を落とさない
                     if not folded or not rows or rows[-1][0] is not None: return t
                     if not any(cfold(g) is True or self.strip(g) == ("id", "__") for g, _ in t[1] if g is not None): return t       # 必ず通る枝が分かった時だけ畳む(全部の枝が外れる形は、そのまま種類に任せる)
@@ -25178,7 +25185,7 @@ def list_v2_gate(path, argv, real_dev, src):
         return
     if real_dev: raise AsmError("--list-v2: 読みで答えの変わりうる形があります(" + why_ + ")。--real-dev(実機の入力を読む)とは、まだ一緒に出せません。--list-v2 と --real-dev は、まだ一緒に使えません(実機の入力を読むプログラムは、新しい読みで答えが変わらないかを前もって確かめられない)")
     here = os.path.dirname(os.path.abspath(__file__))
-    fl = [a for a in argv if a == "--strict" or a.startswith("--charset=") or a in ("--compare-high", "--compare-low")]
+    fl = [a for a in argv if a == "--strict" or a.startswith("--charset=") or a in ("--compare-high", "--compare-low", "--branch-fall")]
     outs = []
     for v2 in ([], ["--list-v2"]):
         try: r = subprocess.run([sys.executable, os.path.join(here, "sign_interp.py"), "--v2-probe"] + v2 + fl + [path], capture_output=True, text=True, timeout=float(os.environ.get("SIGN_V2_PROBE_S", "30")))
@@ -25201,6 +25208,7 @@ def main_(argv):
     _OPDEF_MEMO.clear()
     INTMIN[0] = True; W1MIN[0] = True                  # 既定(同じ処理系で何度も呼ばれても、前の呼びの --no-intmin・--par を持ち越さない)
     import sign_interp as _siv; _siv.NODES_HOOK[0] = None; _siv.LIST_V2[0] = False      # コンパイラの中の読み(前もって解く段も)は前のまま。--list-v2 は下の list_v2_gate が、答えの変わらないプログラムだけを通す
+    _siv.BRANCH_FALL[0] = False
     if "--compare-high" not in argv and "--compare-low" not in argv:      # 比較演算の段も同じ(前の呼びの --compare-high を持ち越さない)
         import sign_interp as _si0; _si0.COMPARE_LOW[0] = True
     for a in argv:
@@ -25244,6 +25252,7 @@ def main_(argv):
         elif a == "--no-peephole": import sign_peep; sign_peep.OFF[0] = True       # 窓の置き換えだけを切る(全部切るのは --no-opt)
         elif a == "--no-lint": LINT[0] = False
         elif a == "--compare-low": import sign_interp as _si; _si.COMPARE_LOW[0] = True      # 比較演算を空白1つの余積より緩く読む(演算子表の段 11。既定)
+        elif a == "--branch-fall": import sign_interp as _si; _si.BRANCH_FALL[0] = True      # 前の alpha1 の読み(V8・R128): 値が `!_` の枝は、次の枝へ進む
         elif a == "--list-v2": pass
         elif a == "--compare-high": import sign_interp as _si; _si.COMPARE_LOW[0] = False    # 前の alpha1 の読み(比較演算が空白1つより強い)
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない

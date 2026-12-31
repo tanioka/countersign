@@ -10,7 +10,8 @@ SIR は、strict の読みを**木の形そのものに書き出した**中間�
   ("chain", [記号...], [項...])                  比べの連鎖: 3 項の範囲(`a < b < c` 等)は両方成り立てば真ん中の項、`=`・`==` だけの連鎖は全部等しければ最初の項。外れたら後ろの項は評価しない
   ("cmp", 記号, a, b)                           < > <= >= = == != !==。成り立てば a、外れ・どちらかが void なら void(R-rule、`a op b` は a か void)
   ("and", a, b) / ("or", a, b)                  `&`: a が void でなければ b、void なら void。`|`: a が void でなければ a、void なら b
-  ("rows", [(条件 か None, 値), ...])             行の列。各行は `c & v | 次の行`(V10): 条件が void でなく値も void でなければその値。値が void なら次の行へ落ちる。条件 None は既定の行。尽きれば void
+  ("rows", [(条件 か None, 値), ...])             行の列。各行は `c & v | 次の行`(V10): 条件が void でなく値も void でなければその値。値が void なら次の行へ落ちる。条件 None は既定の行。尽きれば void。
+                                                3 つ目に印があれば、条件の成り立った最初の行の値が、void でも答え(ソースに書いた枝。2026-12-31 の決め)
   ("call", 名前, [実引数...])                     関数の呼び。口の数ちょうど。実引数が 1 つでも void なら呼びは成り立たず(部分適用)、SIR の評価は ("partial",) を返す
   ("str", "abc") / ("chr", コード)              文字列・文字の定数(S1、SIR_VALUES.md)。ASCII だけ。使える所は `||s||`(長さ)・名前・答えだけで、算術・比べ・添字・実引数・並びに置く形は断る
   ("struct", [(名前, 式)...]) / ("field", 式, 名前)    欄ブロック(構造体)と、名前の鍵の欄引き `p ' a`(S3・S5、SIR_VALUES.md)。欄の式は前の欄の名前を見られる。欄引きの底が欄ブロックでなければ `!_`(R64)
@@ -18,7 +19,7 @@ SIR は、strict の読みを**木の形そのものに書き出した**中間�
 SIR に下げられない形は Unsup を投げ、理由を持つ(未対応の数え方が、そのまま次の段の仕事の一覧になる)。"""
 I64_MAX, I64_MIN = 2**63 - 1, -(2**63 - 1)     # 範囲の下は -MAX(MIN に着くのも `!_`、value_spec V5)
 
-from sign_interp import kids
+from sign_interp import kids, decided
 from sign_interp import Char
 
 class Unsup(Exception):
@@ -201,7 +202,7 @@ def expr(n, params, arity):
         raise Unsup("比べの連鎖の形(R119)")
     if k == "cases":
         INROWS[0] += 1
-        try: return ("rows", [(None if c is None else expr(c, params, arity), expr(v, params, arity)) for c, v in n[1]])
+        try: return ("rows", [(None if c is None else expr(c, params, arity), expr(v, params, arity)) for c, v in n[1]]) + ((True,) if decided(n) else ())
         finally: INROWS[0] -= 1
     if k == "seq":
         items = n[1]
@@ -452,7 +453,7 @@ def evaluate(funcs, top, fuel=200000):
                 if c is None or cv is not None:
                     r = ev(v, env)
                     if isinstance(r, PF): r = None                                 # 行の値に裸の関数が残れば `!_`(coproduct_spec bare-function-return)。枝の値の `!_` は次の行へ進む(V8・V10)
-                    if r is not None: return r
+                    if r is not None or len(e) > 2: return r                      # 3 つ目の印: 選んだ行の値が `!_` でも答え
             return None
         if k == "call":
             args = []
@@ -715,6 +716,7 @@ def raise_ast(funcs, top):
             return ("block", ("cases", [(blk(r(e[1], False)), blk(r(e[2], False))), (None, blk(r(e[3], False)))]))
         if k == "rows":
             rows = e[1]
+            if len(e) > 2: return ("cases", [(None if c is None else blk(r(c, False)), blk(r(v, False))) for c, v in rows], "nofall")
             if any(c is not None and not nonvoid(v) for c, v in rows[:-1]) or (rows[-1][0] is not None and not nonvoid(rows[-1][1]) and len(rows) > 1 and False):
                 # 値が void になりうる行は次の行へ落ちる(V10)。`cases` ではなく `(c & v) | 残り` の連鎖で表す(旧経路の補正 3 と同じ形)
                 acc = None
@@ -722,7 +724,7 @@ def raise_ast(funcs, top):
                     cur = blk(r(v, False)) if c is None else ("bin", "&", blk(r(c, False)), blk(r(v, False)))
                     acc = cur if acc is None else ("bin", "|", ("block", cur), ("block", acc))
                 return ("block", acc)
-            return ("cases", [(None if c is None else blk(r(c, False)), blk(r(v, False))) for c, v in rows])
+            return ("cases", [(None if c is None else blk(r(c, False)), blk(r(v, False))) for c, v in rows], "fall")
         if k == "call":
             if not e[2]: return ("id", e[1])
             if e[1] in getattr(funcs, "defaults", {}) and not all(nonvoid(x) for x in e[2]):

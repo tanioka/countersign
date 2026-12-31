@@ -380,19 +380,19 @@ class PE:
             if d is True:
                 count("row-true"); count("gpc") if u is None else None; changed = True
                 e = self.rec(expr, cur, tracked, use_consts=use_consts)
-                if not has_value(e, cur) and cond is not n[1][-1][0]: rows.append((c, e)); continue       # 必ず成り立つ枝でも、値が `!_` なら次の枝へ進む(R128)
+                if not self.S.decided(n) and not has_value(e, cur) and cond is not n[1][-1][0]: rows.append((c, e)); continue       # 必ず成り立つ枝でも、値が `!_` なら次の枝へ進む(R128)
                 rows.append((None, e)); break
             for f in facts_of(c):
                 if f[0] in tracked: row_facts = with_fact(row_facts, f)
             e = self.rec(expr, row_facts, tracked, use_consts=use_consts)
             rows.append((c, e)); changed |= (c is not cond) or (e is not expr)
             f = cmp_fact(c)                                   # 負の事実は、すでに数だと分かっている変数にだけ
-            if f and f[0] in tracked and f[0] in cur and not empty(cur[f[0]]) and has_value(e, row_facts):      # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128)
+            if f and f[0] in tracked and f[0] in cur and not empty(cur[f[0]]) and (self.S.decided(n) or has_value(e, row_facts)):      # 値が `!_` になりうる枝からは、条件が成り立ったままでも次の枝へ来る(R128)
                 cur = with_fact(cur, (f[0], NEG[f[1]], f[2]))
         if not changed and len(rows) == len(n[1]): return n
         if not rows: return self.lit(n, self.S.UNIT)
         if rows[0][0] is None: return rows[0][1]
-        return self.mk(n, ("cases", rows))
+        return self.mk(n, ("cases", rows) + tuple(n[2:]))
 
     # --- 部分計算(静的な呼び出し)
     def static_call(self, n):
