@@ -100,6 +100,9 @@ NEON = [True]       # Float / Vector の算術の関数を NEON 命令で出す(
 SCALAR = [True]     # レコードの分解(sign_fuse.scalarize_records)。--no-scalar で切る
 HOIST = [True]      # ループ不変式(sign_fuse.lazy_invariants)。--no-hoist で切る
 SHARE = [True]      # 枝をまたぐ共通部分式(sign_fuse.share_exprs)。--no-share で切る
+CONSLOOP = [os.environ.get("SIGN_CONSLOOP", "1") != "0"]      # 並びの最後に自分を呼んで撒く再帰 `e (f t)~`(写像 `[f,] xs` の補助も)を、呼びを積まない輪で出す。--no-consloop で切る
+RULE_COUNT = [os.environ.get("SIGN_RULE_COUNT", "1") != "0"]      # 規則(範囲)を受ける関数の答えの長さを、規則の要素の数で測る(切ると、いつも見積もり BUDGET_SLOTS 個)
+CONS_STEPS = [1 << 16]     # その輪が、何も書かない回を続けてよい回数(もらった個数に足す)。器を食わない再帰だけで数える。超えたら行の打ち切り(V10)
 FUSE = [True]       # 融合変換(sign_fuse.py)。--no-fuse で切る
 LINT = [True]       # 生成した asm の置き場の寿命の検査(sign_lint.py)。--no-lint で切る。違反は警告にとどめ、生成は止めない
 LAST_LINT = []      # 直近の generate の違反の一覧
@@ -1191,6 +1194,10 @@ class FnGen:
         if self.sret: self.sdest, self.slim, self.scur = cell, cell + 1, cell + 2; cell += 3
         if self.sret and (self.retk == "N" or force_nest): self.scon = cell; cell += 1      # 入れ子の器: 内容の領域(arena)に書いていく位置
         if name in prog.maskfns: self.mcell = cell; cell += 1                                # 呼ぶ側が x17 に置いた、器の実引数ごとの旗のビット
+        self.cons = self.cons_n = None; self.cons_used = self.cons_cnt = False      # 並びの最後の自分への呼びを輪で出す時の、器の先頭と、残りの回数のスロット(gen_build・cons_join)
+        if loop and self.sret and prog.cons_self(name):
+            self.cons = cell; cell += 1
+            if name in prog.__dict__.get("count_est", ()): self.cons_n = cell; cell += 1
         self.pbase = {}                                                                     # 前へ足す累積の仮引数 → 作業領域の先頭を置くスロット
         for j_, p_ in enumerate(params):
             if (name, j_) in prog.grow_pre: self.pbase[p_] = cell; cell += 1
@@ -1616,7 +1623,7 @@ class FnGen:
     def emit_fit_fail(self, fail):
         """返す器が置き場に入らない時。段の数を見積もった関数(数え下げ)は、見積もりの外れなので罠(原因の印 2)で止める(途中まで伸ばした器を答えにしない)。
         ほかは何も書かず、器は作らない(`__`。stack_abi.md §4.7)"""
-        if self.name in getattr(self.prog, "count_est", ()):
+        if self.name in self.prog.est_fns():
             # 段の数の見積もりが外れた: 数えが底に届かない(止まらない再帰)か、見積もりより深い。処理系の計算の量・深さの打ち切りと同じく、
             # 走っている行まで抜けて、その行の答えを `!_` にする(value_spec V10・V11。途中まで伸ばした器を答えにしない)
             self.emit("b.hi _sign_rowcut", "入らない: 段の数の見積もりが外れた(行の打ち切り。V10)"); self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
@@ -4221,12 +4228,84 @@ class FnGen:
         if rp != "x0": self.emit("mov %s, x0" % rp)
         if rl != "x1": self.emit("mov %s, x1" % rl)
 
-    def gen_call(self, n, tail=False, inplace=None):
+    def cons_ok(self, x):
+        """並びの最後に撒く自分への呼び x を輪にできるか: 実引数の器が、この関数の置き場(回るたびに捨てる)に組んだ物でない"""
+        c = self.strip(x)
+        if self.cons is None or not self.entry or not self.is_call(c) or c[1][0] != ("id", self.name) or len(c[1]) - 1 != len(self.prog.fns[self.name]): return False
+        return not any(k_ in WIDE and self.prog.own_cell(a_) for k_, a_ in zip(self.prog.pkind[self.name], c[1][1:]))
+
+    def gen_cons(self, infos, last_, mscalar, tgtG):
+        """並び `e1 … ek (f a)~`(前の要素 infos はみな数。最後の呼びは last_)を、輪の 1 回として出す: 要素を順に計算して続きを書く所(sdest)へ書き、実引数を替えて先頭へ戻る。
+        実引数が `!_` なら、最後の回の答えは `!_`(長さ 0): 輪で書いた分だけが答え(cons_join)"""
+        fail = self.prog.label(); k = len(infos); bad = fail
+        if self.name in self.prog.est_fns(): bad = "_sign_rowcut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True      # 段の数の見積もりが外れた(emit_fit_fail と同じ)
+        def room(c):
+            self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る残りの個数")
+            if c == 1: self.emit("cbz x10, %s" % bad, "入らない")
+            else: self.emit("cmp x10, #%d" % c); self.emit("b.lo %s" % bad, "入らない")
+            self.emit("sub x10, x10, #%d" % c); self.emit("str x10, [x29, #%d]" % self.off(self.slim))
+        sure = [i for i in range(k) if i not in mscalar]
+        if sure: room(len(sure))
+        for i in range(k):
+            x = infos[i][1]; sk = self.prog.label(); kx = self.prog.kind(x, self.kinds)
+            fl = i in mscalar and (self.uflag(x) or (INTMIN[0] and self.imay(x)))
+            if fl: self.ureq(x) or (INTMIN[0] and self.ireq(x))
+            if tgtG and kx == "Q": self.gen_gitem(x)
+            else: self.gen(x)
+            if i in mscalar:
+                self.niche(); self.emit("cmp x0, x13")
+                if fl: ok_ = self.prog.label(); self.emit("b.ne %s" % ok_); self.emit("cbz x17, %s" % sk, "印 0 なら `!_` で、並びから消える"); self.lines.append("%s:" % ok_)
+                else: self.emit("b.eq %s" % sk, "`!_` は並びから消える")
+                room(1)
+            if tgtG and kx == "I": self.to_d0(x); self.emit("fmov x0, d0")
+            self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("str x0, [x9]", "要素を書く"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.sdest), "続きを書く所")
+            self.lines.append("%s:" % sk)
+        self.gen_call(self.strip(last_), True, cons=(None, not sure))
+        self.lines.append("%s:" % fail); self.unit_result("L")
+
+    def gen_cons_str(self, plan, last_):
+        """文字だけを並べて最後に自分を呼ぶ連結 `c1 … ck (f a)` を、輪の 1 回として出す(gen_cons の文字列の版。U+0000 = `!_` は書かない)"""
+        fail = self.prog.label(); bad = fail
+        if self.name in self.prog.est_fns(): bad = "_sign_rowcut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
+        for _, d in plan:
+            sk = self.prog.label()
+            self.gen_char_value(d); self.emit("cbz x0, %s" % sk, "U+0000(__)は並びから消える")
+            self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る残りの長さ"); self.emit("cbz x10, %s" % bad, "入らない"); self.emit("sub x10, x10, #1"); self.emit("str x10, [x29, #%d]" % self.off(self.slim))
+            self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("strb w0, [x9]" if CW == 1 else "str w0, [x9]", "文字を書く"); self.emit("add x9, x9, #%d" % CW); self.emit("str x9, [x29, #%d]" % self.off(self.sdest), "続きを書く所")
+            self.lines.append("%s:" % sk)
+        self.gen_call(last_, True, cons=(None, True))
+        self.lines.append("%s:" % fail); self.unit_result("S")
+
+    def cons_join(self):
+        """輪で書いた分(器の先頭から、最後の回が書き始めた所まで)と、最後の回の答え(x0, x1)を、1 つの器にする"""
+        esz = CW if self.retk == "S" else 8; sh = csh() if self.retk == "S" else 3
+        done, add_, sum_, bad_ = (self.prog.label() for _ in range(4))
+        self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest), "最後の回が書き始めた所"); self.emit("ldr x10, [x29, #%d]" % self.off(self.cons), "器の先頭")
+        self.emit("cmp x9, x10"); self.emit("b.eq %s" % done, "前の回が書いた物は無い: 最後の回の答えのまま")
+        self.emit("cbz x1, %s" % sum_, "最後の回の答えが `!_`: 前の回が書いた分だけ")
+        if self.prog.ret_outside(self.name):               # 字面の器や、もらった器をそのまま返す枝がある: 置き場の外を指していれば、続きへ写す
+            lp_ = self.prog.label()
+            self.emit("cmp x0, x9"); self.emit("b.eq %s" % add_, "置き場に直に書いてきた")
+            self.emit("ldr x11, [x29, #%d]" % self.off(self.slim)); self.emit("cmp x1, x11"); self.emit_fit_fail(bad_)
+            self.emit("mov x14, #0"); self.lines.append("%s:" % lp_)
+            op_ = {1: ("ldrb w13", "strb w13"), 4: ("ldr w13", "str w13"), 8: ("ldr x13", "str x13")}[esz]; at_ = ", lsl #%d" % sh if sh else ""
+            self.emit("%s, [x0, x14%s]" % (op_[0], at_)); self.emit("%s, [x9, x14%s]" % (op_[1], at_), "置き場の外の器を、続きへ写す")
+            self.emit("add x14, x14, #1"); self.emit("cmp x14, x1"); self.emit("b.lo %s" % lp_)
+            self.lines.append("%s:" % add_)
+        self.emit("add x9, x9, x1%s" % (", lsl #%d" % sh if sh else ""), "最後の回の分を足す")
+        self.lines.append("%s:" % sum_)
+        self.emit("mov x0, x10"); self.emit("sub x1, x9, x10")
+        if sh: self.emit("lsr x1, x1, #%d" % sh, "個数")
+        if any(l_.startswith("\tb.hi %s " % bad_) for l_ in self.lines[-24:]):
+            self.emit("b %s" % done); self.lines.append("%s:" % bad_); self.unit_result(self.retk)
+        self.lines.append("%s:" % done)
+
+    def gen_call(self, n, tail=False, inplace=None, cons=None):
         own = self.__dict__.pop("_rp", False)                # 答えを自分がもらった置き場に組ませる呼び(gen_ret)
         h = self.hoist_call(n) if inplace is None else None
-        if h is None: return self.gen_call_core(n, tail, inplace, own)
+        if h is None: return self.gen_call_core(n, tail, inplace, own, cons)
         rebuilt, names, vals = h
-        self.gen_call_core(rebuilt, tail, inplace, own)
+        self.gen_call_core(rebuilt, tail, inplace, own, cons)
         for nm in names: del self.slot[nm]; del self.kinds[nm]
         for _ in vals: self.free()
 
@@ -4303,7 +4382,7 @@ class FnGen:
         if y[0] == "neg": return ("neg", self.hoist_walk(y[1], leaves, pre, allow_mu, deep))
         return y
 
-    def gen_call_core(self, n, tail=False, inplace=None, own_=False):
+    def gen_call_core(self, n, tail=False, inplace=None, own_=False, cons=None):
         """inplace = (書く位置のセル, 入る個数のセル): 器を組み立てて返す関数を、置き場を新しく取らずに、いま書いている位置へ直に書かせる
         (設計者の『撒きながら食う』。コピーも積み上げも無い)。"""
         items = n[1]
@@ -4577,6 +4656,20 @@ class FnGen:
                     else: self.emit("ldr x9, [x29, #%d]" % self.off(t))
                     self.emit("str x9, [x29, #%d]" % self.off(self.slot[p] + j), "仮引数 %s を更新" % p)
             for _ in range(nslots): self.free()
+            if cons is None and (self.pre_alloca or any(kd in WIDE and self.prog.own_cell(a) for a, kd in zip(args, pk))): self.plain_loop = True      # 渡す器が、この関数の置き場(sub sp)にある
+            elif cons is None: self.lines.append("@@SPBACK")
+            else:                                      # 並びの最後の自分への呼び: 続きを書く所と残りの個数を渡して、先頭へ戻る(呼びは積まない)
+                self.cons_used = True
+                if cons[0] is not None:                       # cons[0] は 1 要素のバイト数の対数(gen_cons は、書くたびに進めてあるので None)
+                    self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("ldr x10, [x29, #%d]" % self.off(self.sdest)); self.emit("sub x10, x9, x10", "この回に書いた分")
+                    self.emit("ldr x11, [x29, #%d]" % self.off(self.slim)); self.emit("sub x11, x11, x10%s" % (", lsr #%d" % cons[0] if cons[0] else "")); self.emit("str x11, [x29, #%d]" % self.off(self.slim), "残りの個数")
+                    self.emit("str x9, [x29, #%d]" % self.off(self.sdest), "次の回は、いま書いている所から書く")
+                for kx in self.cse_lazy: self.emit("movz x9, #0x8000, lsl #48"); self.emit("str x9, [x29, #%d]" % self.off(self.cse[kx]), "ループ不変式のスロットを空にする(仮引数が替わる)")
+                if self.cons_n is not None and cons[1] and self.prog.eat_index(("seq", items), self.name) is None:      # 器を食わず、書かない回もある: 止まらない輪になりうるので数える
+                    self.cons_cnt = True; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
+                    self.emit("ldr x9, [x29, #%d]" % self.off(self.cons_n), "残りの回数"); self.emit("cbz x9, _sign_rowcut", "底に届かない(行の打ち切り。V10)")
+                    self.emit("sub x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(self.cons_n))
+                self.lines.append("@@SPBACK")
             self.emit("b %s" % self.entry, "自分への末尾呼び出し")
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
                 self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
@@ -4724,12 +4817,17 @@ class FnGen:
             else: emit_imm(self.lines, "x11", bd[0], "置き場の語数")
         else:
             # 上界 = 定数 + Σ 係数 × ||実引数の器||。実引数の長さは評価済みで、スロットに残っている
+            big_ = False
             emit_imm(self.lines, "x11", ceil(bd[0]), "上界: 定数ぶん")
             for j, c in sorted(bd[1].items(), key=str):
                 if isinstance(j, int) and len(tmps[j][0]) == 1:           # Int の引数で回る回数を見積もる: 値(負なら 0)
                     lk = self.prog.label()
                     self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][0]), "第 %d 引数(Int)の値: 回る回数の見積もり" % (j + 1)); self.emit("cmp x9, #0"); self.emit("b.ge %s" % lk); self.emit("mov x9, #0")
                     self.lines.append("%s:" % lk)
+                elif isinstance(j, int) and len(tmps[j][0]) == 3:         # 規則(範囲)の引数: 要素の数は 3 つ組から数える。いくらでも大きくなれるので、残りのスタックに入るかを見る
+                    for rg_, t_ in zip(("x9", "x10", "x12"), tmps[j][0]): self.emit("ldr %s, [x29, #%d]" % (rg_, self.off(t_)), "第 %d 引数の規則" % (j + 1))
+                    self.emit_rule_count("x9", "x10", "x12", "x14"); self.emit("mov x9, x14", "要素の数")
+                    self.emit("lsr x10, x9, #32"); self.emit("cbnz x10, _sign_rowbig", "多すぎる(行の打ち切り。V10)"); big_ = True
                 elif isinstance(j, int): self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][1]), "第 %d 引数の器の長さ" % (j + 1))
                 elif j[0] == "neg":                                       # Int の引数を負にした値(負なら 0): 負から始まるカウンタの回る回数の見積もり
                     lk = self.prog.label()
@@ -4754,6 +4852,12 @@ class FnGen:
             elif esz == 4: self.emit("lsl x9, x11, #2", "バイト数(1 文字 4 バイト)")
             else: self.emit("mov x9, x11", "バイト数(1 要素 1 バイト)")
             self.emit("add x9, x9, #15"); self.emit("and x9, x9, #0xfffffffffffffff0", "16 バイトへ丸める")
+            if big_:
+                self.prog.row_cut = self.prog.big_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
+                self.emit("mov x10, sp"); self.emit("subs x10, x10, x9")
+                if PAR[0] is None: self.emit("adrp x12, _sign_stack_limit"); self.emit("add x12, x12, :lo12:_sign_stack_limit"); self.emit("ldr x12, [x12]", "スタックの限り")
+                else: self.emit("mrs x12, tpidr_el0"); self.emit("ldr x12, [x12, #32]", "スタックの限り(スレッドごと)")
+                self.emit("ccmp x10, x12, #0, hs"); self.emit("b.lo _sign_rowbig", "残りのスタックに入らない(行の打ち切り。V10)")
             self.emit("sub sp, sp, x9", "返値スロット。呼ぶ側が実行時の上界で取る")
             self.emit("mov x8, sp")
             if bk is None: self.emit("mov x15, x11", "入る個数")
@@ -4908,10 +5012,10 @@ class FnGen:
         if self.is_call(v): return self.gen_call(v, tail)
         if (self.prog.grow.get(self.name) or self.name in self.prog.copyret) and vk in ("L", "S", "G") and self.prog.builds(v) is None and self.sret:
             return self.gen_copy_result(v, vk)
-        if vk in ("L", "G") and self.prog.builds(v) is not None: return self.gen_build(v)
+        if vk in ("L", "G") and self.prog.builds(v) is not None: return self.gen_build(v, tail)
         if vk == "N" and self.name != "_.main" and self.sret and self.prog.nest_rt_ret(v, self.name) is not None: return self.gen_nest_rt_ret(v)
         if vk == "N" and self.prog.builds(v) is not None: return self.gen_build_nest(v)
-        if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
+        if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v, tail)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
         if self.name != "_.main" and self.rt_alloc(v) and self.sret and vk in ("L", "G") and self.prog.rt_alloc_ret(v, self.name):
@@ -5238,7 +5342,7 @@ class FnGen:
         if LOOSE_G[0]: LOOSE_USED[0] = True; return
         LOOSE_HIT[0] = True; raise AsmError(LOOSE_MSG + "は、まだ出せません")
 
-    def gen_build(self, n):
+    def gen_build(self, n, tail=False):
         """要素を式で組み立てて(`x~` は展開して繋いで)返す: もらった置き場(x8)へ左から書き、x0 = 先頭、x1 = 個数。
         要る個数を先に数えて、もらった個数(x15)に入らなければ何も書かずに器を作らない(`__`。stack_abi.md §4.7)。
         展開が器を組み立てて返す関数の呼び(`(f xs)~`。再帰を含む)で、そういう呼びがその並びに 1 つだけなら、その関数には新しい置き場を取らずに
@@ -5305,7 +5409,7 @@ class FnGen:
                     call2_ = ("seq", [c_[1][0]] + args_[:jh_] + [("id", nm_)] + args_[jh_ + 1:])
                     n2_ = ("seq", list(items[:i]) + [("block", call2_)] + list(items[i + 1:])) + tuple(n[2:])
                     self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1
-                    try: return self.gen_build(n2_)
+                    try: return self.gen_build(n2_, tail)
                     finally: self._v3hoist -= 1
             if j is None: continue
             left_ = args_[:j] + args_[j + 1:] + [items[i + 1]]
@@ -5326,9 +5430,9 @@ class FnGen:
             _KEEP_IDS.append(n); v3ok.add((id(n), i, j))
             self._v3depth = self.__dict__.get("_v3depth", 0) + 1
             try:
-                self.gen_build(n); self.emit("b %s" % dlab)
+                self.gen_build(n, tail); self.emit("b %s" % dlab)
                 self.lines.append("%s:" % alab)
-                self.gen_build(("seq", alt_items))
+                self.gen_build(("seq", alt_items), tail)
             finally: self._v3depth -= 1
             self.lines.append("%s:" % dlab)
             return
@@ -5336,6 +5440,8 @@ class FnGen:
         rspr = {i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.prog.kind(x, self.kinds) == "R"}      # 規則の展開: 3 つ組を 1 度だけ求めて預ける
         calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x) and i not in rspr]
         bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == ("G" if tgtG else "L")]      # Float のリストを組む所へは Float のリストを返す関数だけ(Int の語をそのまま書かせない)
+        cons = tail and len(infos) > 1 and infos[-1][0] == "spread" and self.cons_ok(infos[-1][1])      # 最後に自分を呼んで撒く: 前の要素を書いてから、呼ばずに、続きを書く所から先頭へ戻る
+        if cons: last_ = infos[-1][1]; infos = infos[:-1]; calls = [i for i in calls if i < len(infos)]; bcalls = [i for i in bcalls if i < len(infos)]
         inpl = bcalls[0] if len(bcalls) == 1 else None
         # `__` になりうる要素(`xs ' 5` が範囲の外、など)は並びから消える: 個数が実行時に決まる。値は 1 度だけ評価してセルに預け、数える・書くで使う
         mscalar = [i for i, (t, x) in enumerate(infos) if t == "scalar" and self.mu(x)]
@@ -5385,7 +5491,7 @@ class FnGen:
                         else: args2_.append(a)
                     n2_ = ("seq", list(items[:i]) + [("block", ("seq", [c_[1][0]] + args2_))] + list(items[i + 1:])) + tuple(n[2:])
                     self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1; d0_ = self.__dict__.get("_v3depth", 0); self._v3depth = 6      # 預けた後は組み分けず、罠で確かめる
-                    try: return self.gen_build(n2_)
+                    try: return self.gen_build(n2_, tail)
                     finally: self._v3hoist -= 1; self._v3depth = d0_
                 # V3: 実引数の `!_` は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。出す側は呼びごと `!_` にするので食い違う
                 raise AsmError("`!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び(`!_` の実引数は消えて、関数が後ろの要素を取る。V3)はまだ出せません")
@@ -5404,6 +5510,7 @@ class FnGen:
                         self.gen(x); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne .Ltrap_kind", "`!_` の実引数は消えて、関数が後ろの要素を取る(V3)。出す側は表せないので罠")
                 else: self.emit("b .Ltrap_kind", "`!_` の実引数は消えて、関数が後ろの要素を取る(V3)。後ろの要素を先に見られないので罠")
                 self.lines.append("%s:" % ok_)
+        if cons and not hoisted and all(t_ == "scalar" for t_, _ in infos): return self.gen_cons(infos, last_, mscalar, tgtG)
         fail, done = self.prog.label(), self.prog.label()
         tot, cap = self.tmp(), self.tmp()
         cells = {i: (self.tmp(), self.tmp()) for i in calls if i != inpl}
@@ -5515,6 +5622,7 @@ class FnGen:
             else:
                 self.spread_copy(x, self.scur)
             if cvt_: self.words_to_float(st_, self.scur, x); self.free()
+        if cons: self.gen_call(self.strip(last_), True, cons=(3, bool(mscalar) or any(t_ == "spread" for t_, _ in infos)))      # 実引数が `!_` なら、ここまでの分が答え
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest))
         self.emit("ldr x1, [x29, #%d]" % self.off(self.scur))
         self.emit("sub x1, x1, x0"); self.emit("lsr x1, x1, #3", "個数")
@@ -5612,7 +5720,7 @@ class FnGen:
         self.lines.append("%s:" % le)
         self.emit("add x9, x9, x12, lsl #%d" % csh()); self.emit("str x9, [x29, #%d]" % self.off(cur))
 
-    def gen_build_str(self, n):
+    def gen_build_str(self, n, tail=False):
         """文字列の連結 `a b`(文字列・文字の並置。余積): もらった置き場(x8)へ左から 1 バイトずつ書く。x0 = 先頭、x1 = 長さ。
         `__` の要素(長さ 0 の文字列・U+0000 の文字)は並びから消える(何も足さない)。器を組み立てて返す関数の結果は、
         先に呼んで置き場へ写す。要る長さを先に数え、もらった個数(x15)に入らなければ何も書かずに `__`。"""
@@ -5626,9 +5734,12 @@ class FnGen:
         self.prog.str_cost(self.prog.builds(n), None if self.name == "_.main" else self.name)
         soft_ = getattr(self.prog, "last_soft", False)
         fail, done = self.prog.label(), self.prog.label()
+        cons = tail and not soft_ and len(plan) > 1 and plan[-1][0] == "call" and self.cons_ok(plan[-1][1])      # 最後に自分を呼んで続ける: 前の項を書いてから、呼ばずに先頭へ戻る(gen_build と同じ)
+        if cons: last_ = plan[-1][1]; plan = plan[:-1]
         bc = [i for i, (kd, d) in enumerate(plan) if kd == "call"]
         inpl = bc[0] if len(bc) == 1 else None            # 器を組み立てて返す呼びが 1 つだけなら、置き場を取らずに直に書かせる
         if inpl is not None and not self.prog.effect_free(plan[inpl][1]) and any(not self.prog.effect_free(d) for kd, d in plan[inpl + 1:]): inpl = None      # 後ろの項も外に何かを起こす: 書いた順に呼ぶ
+        if cons and all(kd == "chr" for kd, _ in plan): return self.gen_cons_str(plan, last_)
         tot = self.tmp(); cap = self.tmp(); cells = {}; bufs = {}; ccells = {}
         for i, (kd, d) in enumerate(plan):
             if kd in ("call", "int", "keep") and i != inpl: cells[i] = (self.tmp(), self.tmp())
@@ -5698,6 +5809,7 @@ class FnGen:
                 if kd in ("call", "int", "keep"): self.emit("ldr x11, [x29, #%d]" % self.off(cells[i][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[i][1]))
                 else: self.load_list(d, "x11", "x12")
                 self.copy_bytes(self.scur, narrow=(kd == "int"))
+        if cons: self.gen_call(last_, True, cons=(csh(), True))      # 実引数が `!_` なら、ここまでの分が答え
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x1, [x29, #%d]" % self.off(self.scur))
         self.emit("sub x1, x1, x0", "長さ(バイト)")
         if CW == 4: self.emit("lsr x1, x1, #2", "文字数")
@@ -6785,6 +6897,7 @@ class FnGen:
 
     # ---- 組み立て ----
     def finish(self, label, export=False):
+        if self.cons_used: self.cons_join()
         cells = self.top
         frame = 16 + ((cells * 8 + 15) // 16) * 16
         head = []
@@ -6808,6 +6921,10 @@ class FnGen:
         if self.sret and label != "_.main":
             head.append("\tstr x8, [x29, #%d]  // 返値スロットの先頭(呼ぶ側が用意)" % self.off(self.sdest))
             head.append("\tstr x15, [x29, #%d]  // そこに入る個数" % self.off(self.slim))
+            if self.cons_used: head.append("\tstr x8, [x29, #%d]  // 輪で書く器の先頭" % self.off(self.cons))
+            if self.cons_cnt:
+                emit_imm(head, "x9", CONS_STEPS[0], "何も書かない回を続けてよい回数")
+                head += ["\tadd x9, x9, x15", "\tstr x9, [x29, #%d]  // 輪の残りの回数" % self.off(self.cons_n)]
         for kx in self.cse_lazy:
             head.append("\tmovz x9, #0x8000, lsl #48  // __")
             head.append("\tstr x9, [x29, #%d]  // ループ不変式のスロットを空にする" % self.off(self.cse[kx]))
@@ -6827,11 +6944,11 @@ class FnGen:
         elif looped:      # 末尾呼び出しが使ったときだけ
             if self.entry_pos is None: head.append("%s:" % self.entry)
             else: lines = lines[:self.entry_pos] + ["%s:" % self.entry] + lines[self.entry_pos:]
-        if looped and self.alloca:
+        if looped and self.alloca and self.__dict__.get("plain_loop"):
             raise AsmError("%s: 自分への末尾呼び出し(ループ)と、器の置き場を取る呼びが同じ関数にあります(回るたびに sub sp が積み上がるため、まだ出せません)" % label.lstrip("_."))
         tail = (["\tmov sp, x29  // sub sp で取った置き場を捨てる"] if (self.alloca or self.pre_alloca) else []) + ["\tldp x29, x30, [sp], #%d  // フレームを戻す" % frame, "\tret"]
         epi = [l_ for l_ in tail if not l_.strip().startswith("ret")]
-        lines = [x for y in lines for x in (epi if y.strip().startswith("@@EPILOGUE") else [y])]
+        lines = [x for y in lines for x in (epi if y.strip().startswith("@@EPILOGUE") else ["\tmov sp, x29  // この回に取った置き場を捨てる"] * bool(self.alloca) if y == "@@SPBACK" else [y])]
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
@@ -9070,20 +9187,33 @@ class Program:
             v = L_ + v if L_ + v >= 0 else L_         # 長さより前は範囲の外: 空の切り出しで `!_`
         return (n[2], v)
 
+    def cons_self(self, f):
+        """関数 f に、並びの最後に自分を呼んで撒く枝 `e (f a)~` があり、輪で出せるか(gen_build)。旗・累積の作業領域を運ぶ関数は、呼びのまま"""
+        if not CONSLOOP[0] or f in self.flagfns or f in self.maskfns or f in self.flagrelay or f in self.copyret or self.grow.get(f) or any(f in k_ for k_ in self.ring_grow) or self.retk.get(f) not in ("L", "G", "S"): return False
+        for v in self.ret_nodes(self.bodies.get(f, ("id", "__"))):
+            its = self.builds(v)
+            if its and len(its) > 1:
+                ty, x = self.item_info(its[-1]); x = self.strip(x)
+                if ty == ("scalar" if self.retk.get(f) == "S" else "spread") and self.fn_call(x) and x[1][0][1] == f: return True      # 文字列は `~` を付けずに並べる
+        return False
+
     def eat_index(self, x, f):
         """x が f 自身の呼びで、器の仮引数を 1 つだけ末尾切り出し `p ' a~`(a ≥ 1。毎段で短くなる)にして渡し、ほかの器は同じ仮引数のまま渡す形なら、
         食われる仮引数の番号。そうでなければ None(設計者の selfConsumes)。"""
         x = self.strip(x)
         if not (f in self.fns and x[0] == "seq" and x[1][0] == ("id", f)): return None
-        eaten = None
+        eaten = erule = None
         for j, a in enumerate(x[1][1:]):
+            if RULE_COUNT[0] and j < len(self.pkind[f]) and self.pkind[f][j] == "R" and erule is None:      # 規則(範囲)の末尾 `[h ~t]` の t: 要素の数は、呼ぶ時に 3 つ組から数えられる(emit_slot)
+                tl = self.tail_of(a)
+                if tl and self.strip(tl[0]) == ("id", self.fns[f][j]) and tl[1] >= 1: erule = j
             if j >= len(self.pkind[f]) or self.pkind[f][j] not in WIDE: continue
             if self.strip(a) == ("id", self.fns[f][j]): continue
             tl = self.tail_of(a)
             if tl and self.strip(tl[0]) == ("id", self.fns[f][j]) and tl[1] >= 1 and eaten is None: eaten = j; continue
             if self.grow_form(a, f, j) is not None: continue          # 累積を後ろへ伸ばして渡す(食う器は別に要る)
             return None
-        return eaten
+        return eaten if eaten is not None else erule
 
     def count_base_ok(self, f, body):
         """数え下げの見積もりを使ってよい関数か: 自分を呼ばない返す所(底)が `!_` にならない(底の `!_` を展開した並びは、器の長さでは表せない)。"""
@@ -9575,7 +9705,7 @@ class Program:
         if not (e[0] == "bin" and len(e) == 4 and e[1] == "*"): return False
         try:
             return self.collapsible(e[2]) and self.kind(e[3], {}) == "I" and self.kind(e[2], {}) == "L" \
-                and not getattr(self, "row_cut", False) and not getattr(self, "count_est", None) and not self.deep_check
+                and not getattr(self, "row_cut", False) and not getattr(self, "count_est", None) and not self.deep_check and not self.rule_fns()
         except AsmError: return False
 
     def collapsible(self, n, depth=0):
@@ -10383,10 +10513,12 @@ class Program:
             j = self.fns[f].index(x[1])
             pk = self.pkind[f][j]
             if pk == "I" and intok: return (0, {j: 1})          # 回る回数を Int の値で見積もる引数: 値(負なら 0)が係数の鍵になる
-            return (0, {j: 1}) if pk in ("L", "S", "G") else (0, {("m", j): 1}) if pk == "N" else None
+            if pk != "R" or not RULE_COUNT[0] or not BUDGET_SLOTS[0]: return (0, {j: 1}) if pk in ("L", "S", "G") else (0, {("m", j): 1}) if pk == "N" else None
         if BUDGET_SLOTS[0]:                               # 規則の要素の数は実行で決まるだけで、走らせて当たる門には関わらないので --strict でも見積もる
             try: kx_ = self.kind(x, dict(zip(self.fns[f], self.pkind.get(f, []))) if f is not None and f in self.fns else {})
             except AsmError: kx_ = None
+            rs_ = self.rule_size(x, f) if kx_ == "R" and RULE_COUNT[0] else None
+            if rs_ is not None: return rs_
             if kx_ == "R":                               # 規則の展開: 要素の数は実行で決まる。見積もり(BUDGET 個)にし、入らなければ行の打ち切り(V10)
                 self.__dict__.setdefault("count_est", set()).add(f if f is not None else "_.main")
                 return (BUDGET_SLOTS[0], {})
@@ -10496,6 +10628,27 @@ class Program:
 
     sz_seen = set()
 
+    def rule_size(self, x, f):
+        """規則(範囲)の式 x の要素の数の上界 (定数, {係数の鍵: 係数})。鍵は、規則の仮引数ならその要素の数、Int の仮引数ならその値(負なら 0)か負にした値("neg", j)。
+        分からなければ None(size_of は見積もり BUDGET_SLOTS にする)。自分を呼ぶ関数では、回るたびに替わる仮引数の値では測れない"""
+        x = self.strip(x); v_ = self.view_of(x)
+        if v_ is not None: return self.rule_size(v_, f)        # 切り出しは、元の規則より長くならない
+        rv_ = self.range_values(x) if x[0] == "bin" and x[1] == "~" else None
+        if rv_ is not None: return (len(rv_), {})
+        if f is None or f not in self.fns: return None
+        sc_ = self.self_calls(f)
+        if x[0] == "id" and x[1] in self.fns[f]:
+            j = self.fns[f].index(x[1])
+            return (0, {j: 1}) if self.pkind[f][j] == "R" and all(j < len(c_) and self.same_or_shrunk(c_[j], f, j) for c_ in sc_) else None
+        if x[0] == "bin" and x[1] == "~" and not sc_ and f not in self.__dict__.get("_ring_fns", ()):
+            lo, _st, hi = self.rule_parts(x); M, t = 1, {}         # |hi - lo| ÷ |歩幅| + 1 ≤ max(hi, 0) + max(-hi, 0) + max(lo, 0) + max(-lo, 0) + 1
+            for z in (self.int_size(lo, f), self.neg_size(lo, f), self.int_size(hi, f), self.neg_size(hi, f)):
+                if z is None: return None
+                M += z[0]
+                for k_, c_ in z[1].items(): t[k_] = t.get(k_, 0) + c_
+            return (M, t) if M <= 1 << 16 else None                # 大きい字面の端(番地など)は、置き場を取りすぎる
+        return None
+
     def ans_bound(self, g):
         """器を組み立てて返す関数 g の答えの長さの上界: 組む枝の上界 bound[g] と、組まずに返す枝の長さ plain[g] の大きい方(文字列は bound[g] に入っている)。見積もれなければ None。"""
         b = self.bound.get(g)
@@ -10577,6 +10730,28 @@ class Program:
         if b[0] == "id" and b[1] in self.fns[f] and self.pkind[f][self.fns[f].index(b[1])] == "N" and i is not None and i >= 0:
             return (self.fns[f].index(b[1]), i)
         return None
+
+    def rule_fns(self):
+        """答えの長さを、受けた規則(範囲)の要素の数で測る関数。呼ぶ時に、置き場がスタックに入らなければ、行の打ち切り(emit_slot)"""
+        return {f for f, b in self.bound.items() if b and f in self.live and any(type(j) is int and self.pkind[f][j:j + 1] == ["R"] for j in b[1])}
+
+    def est_fns(self):
+        """置き場の大きさを見積もった関数(count_est)と、そこから呼ばれる関数: もらった置き場に入らないのは見積もりの外れなので、黙って `!_` にせず、走っている行を打ち切る(V10)"""
+        seed = frozenset(self.__dict__.get("count_est") or ()); m_ = self.__dict__.get("_est_memo")
+        if m_ is not None and m_[0] == seed: return m_[1]
+        def calls(x, out):
+            if isinstance(x, tuple):
+                if len(x) == 2 and x[0] == "id" and x[1] in self.fns: out.add(x[1])
+                for y in x: calls(y, out)
+            elif isinstance(x, list):
+                for y in x: calls(y, out)
+            return out
+        seen, work = set(seed), list(seed)
+        while work:
+            g = work.pop()
+            for h in calls(self.bodies.get(g) if g != "_.main" else [n for n in self.nodes if not (n[0] == "def" and n[1] in self.fns)], set()):
+                if h not in seen: seen.add(h); work.append(h)
+        self._est_memo = (seed, seen); return seen
 
     def eat_call(self, items, f):
         """items の展開のうち、f を食って呼ぶもの(式)。"""
@@ -10727,7 +10902,7 @@ class Program:
         分岐は枝ごとの最大(定数と各係数を別々に)。呼び先の結果をそのまま返す枝は、呼び先の式の仮引数を実引数の長さで置き換えて引き継ぐ。
         自分への呼びは、器の引数を素通しするとき(T = T)だけ何も足さない。"""
         self.lenient = True
-        rings = self.find_rings()
+        rings = self.find_rings(); self._ring_fns = set(rings)
         self.plain = {f: (0, {}) for f, b in self.live_bodies() if self.retk.get(f) in ("L", "G")}; self._plain_n = {}
         frozen_ = set(); hist_ = {}
         for rounds in range(400):
@@ -14999,7 +15174,7 @@ class Program:
 
     def find_cut_dyn(self):
         """走らせると行の打ち切り(V10。深さ・計算の量・段の数の見積もりの外れ)になりうる、値が計算で決まる定義の名前"""
-        cutf = self.deep_check | self.work_check | set(getattr(self, "count_est", None) or ()); out = set()
+        cutf = self.deep_check | self.work_check | set(getattr(self, "count_est", None) or ()) | self.rule_fns(); out = set()
         for nm in self.dyn if cutf else ():
             seen, work = set(), [self.dyn[nm]]
             while work:
@@ -15303,7 +15478,8 @@ class Program:
         if exprs: g.gen_dyn_init(at_(0))
         else: g.gen_dyn_init(dynn)
         cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check) or bool(self.work_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
-        if self.deep_check or self.work_check: self.row_cut = True
+        cut_ = cut_ or getattr(self, "big_cut", False) or bool(self.rule_fns())      # 規則の要素の数だけ取る置き場が、スタックに入らない時
+        if cut_: self.row_cut = True
         for i, e in enumerate(exprs):
             if i > 0 and at_(i): g.gen_dyn_init(at_(i))          # 源の順: 前の行の副作用(メモリの書き・印字)のあとで評価する
             if i == len(exprs) - 1 and self.crep_top(e):
@@ -15416,6 +15592,13 @@ class Program:
                         "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]"]
             out += ["_sign_rowjump:  // x9 = _sign_rowjb、x10 = 行の打ち切りの所(_sign_deep からも来る)", "\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
                     "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
+            if getattr(self, "big_cut", False):
+                m_ = len(_BIG_MSG)
+                out += ["_sign_rowbig:  // 返す器の置き場が、残りのスタックに入らない(確保の失敗。V10): 行の打ち切り。預けていなければ罠", "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
+                if self.target == "linux":
+                    out += ["\tmov x0, #2  // 知らせは行ごとに 1 回(V11)", "\tadrp x1, _sign_big_msg", "\tadd x1, x1, :lo12:_sign_big_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
+                            "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]"]
+                out += ["\tb _sign_rowjump", ""] + (["\t.section .rodata", "_sign_big_msg:", "\t.byte " + ", ".join(str(b) for b in _BIG_MSG), "\t.text", ""] if self.target == "linux" else [])
             if self.work_check:
                 m_ = ("information resource-work: the amount of work went over the limit (%d), so this line is !_ (value_spec V10, V11)\n" % WORK_LIMIT[0]).encode("ascii")
                 out += ["_sign_work_over:  // --work-limit: 計算の量の打ち切り。知らせを出して行の打ち切りへ。行の外なら罠", "\tmov x0, #2", "\tadrp x1, _sign_work_msg", "\tadd x1, x1, :lo12:_sign_work_msg", "\tmov x2, #%d" % len(m_), "\tmov x8, #64", "\tsvc #0",
@@ -16147,6 +16330,7 @@ def big_frames(text):
 
 
 _CUT_MSG = "information resource-work: a recursion that grows its returned container did not reach its base within the estimated number of steps, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
+_BIG_MSG = "information resource-work: the container to return is too long for the stack, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
 _SHAPE_MSG = "information resource-shape: a recursion rebuilds its rest into a deeper bracket on every call, so its shape never settles and this line is !_ (coproduct_spec R22, value_spec V10, V11)\n".encode("ascii")
 _DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this line is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
 INTMIN_MSG = b"sign: stopped: a result is the Int minimum -9223372036854775808, which the compiled code cannot carry yet (value_spec V5; the interpreter gives the value)\n"
@@ -16175,7 +16359,7 @@ def generate(nodes, target="bare", *a, **k):
         try: return generate(vec_reads(sign_interp.vec_nodes(nodes)), target, *a, **k)
         finally: sign_interp.VEC_SHAPE[0] = True
     text = _generate_core(nodes, target, *a, **k)
-    if target == "bare" and "\tb.lo _sign_deep" in text and "\n_.main:\n" in text:
+    if target == "bare" and ("\tb.lo _sign_deep" in text or "\n_sign_rowbig:" in text) and "\n_.main:\n" in text:
         # 素の的(エミュレータ・OS の無い所)の深さの上限(V10): 起動の sp から SIGN_BARE_STACK バイト(既定 8 MiB。linux の既定の RLIMIT_STACK と同じ)までを使う。知らせは出せないので、答えを `!_` にするだけ
         lim = int(os.environ.get("SIGN_BARE_STACK", str(8 << 20)))
         init = ["\tadrp x9, _sign_stack_limit  // 深さの上限(V10): 最初に入った時の sp から決める", "\tadd x9, x9, :lo12:_sign_stack_limit", "\tldr x10, [x9]",
@@ -16189,7 +16373,7 @@ def generate(nodes, target="bare", *a, **k):
         return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
-    deep = "\tb.lo _sign_deep" in text
+    deep = "\tb.lo _sign_deep" in text or "\n_sign_rowbig:" in text      # スタックの限りの番地を、起動で決める
     shape = "_sign_shape_hit" in text
     pick = ["\tadrp x12, _sign_shape_hit", "\tadd x12, x12, :lo12:_sign_shape_hit", "\tldrb w13, [x12]", "\tstrb wzr, [x12]", "\tcbz w13, 9f  // 深さの打ち切り",
             "\tadrp x1, _sign_shape_msg", "\tadd x1, x1, :lo12:_sign_shape_msg", "\tmov x2, #%d" % len(_SHAPE_MSG), "9:"] if shape else []
@@ -25503,7 +25687,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--mul32|--no-mul32] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-consloop] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--mul32|--no-mul32] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25668,6 +25852,7 @@ def main_(argv):
         elif a == "--no-intmin": INTMIN[0] = False; W1MIN[0] = os.environ.get("SIGN_W1MIN") == "1"      # Int の最小値を運ぶ所を、印を読む所(根の答え・比べの項)だけにする(前の既定。運べない所は罠 7)
         elif a == "--no-share": SHARE[0] = False
         elif a == "--no-hoist": HOIST[0] = False
+        elif a == "--no-consloop": CONSLOOP[0] = False          # 並びの最後に自分を呼んで撒く再帰を、輪にせず呼びのまま出す
         elif a == "--no-scalar": SCALAR[0] = False
         elif a == "--no-neon": NEON[0] = False
         elif a == "--via-sir": VIA_SIR[0] = True                 # 別の道: SIR(sign_sir.py)を通して出す。下げられない形・機械語が断った形は、ふつうの道で出す
