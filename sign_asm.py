@@ -1860,6 +1860,12 @@ class FnGen:
             self.emit("cbnz x0, %s" % done_); self.niche(); self.emit("mov x0, x13", "文字の `!_` は `!_`")
             self.lines.append("%s:" % done_); return
         if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.prog.kind(n[3], self.kinds) == "C" and self.prog.kind(n[2], self.kinds) == "I":
+            if self.prog.maybe(n[2]):               # 左が `!_` なら `!_`(文字の域は `!_` を両側で吸う、type_system.md §3.6。数どうしの `!_ - 5` は 5)
+                t_, un_, dn_ = self.tmp(), self.prog.label(), self.prog.label(); nm_ = "_lun%d" % t_
+                self.gen(n[2]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % un_); self.emit("str x0, [x29, #%d]" % self.off(t_), "左の数")
+                self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.gen(("bin", n[1], ("id", nm_), ("ordc", n[3]))); self.emit("b %s" % dn_)
+                self.lines.append("%s:" % un_); self.gen_char_value(n[3]); self.niche(); self.emit("mov x0, x13", "左が `!_`")
+                self.lines.append("%s:" % dn_); self.free(); return
             return self.gen(("bin", n[1], n[2], ("ordc", n[3])), tail)      # Int ⊕ Char: 右を符号位置の Int にして Int の算術へ
         if k == "norm": return self.gen_norm(n)
         if k == "neg" and self.itail0(n[1]):          # Int の 0 番目からの切り出しは長さ 1 の器: 符号を反すと `!_`
@@ -1964,9 +1970,10 @@ class FnGen:
             if done: self.lines.append("%s:" % done)
             return
         if k == "restz":
-            # `[~xs]` の口の数(器が尽きれば `!_`)を器として使う算術: xs が `!_` なら n[2](その項を `!_` に置いた式)、そうでなければ器と Int の算術で `!_`
+            # `[~xs]` の口の数・文字(器が尽きれば `!_`)を器として使う算術: xs が `!_` なら n[2](その項を `!_` に置いた式)、そうでなければ器と Int の算術で `!_`
             bx_, dn_ = self.prog.label(), self.prog.label()
-            self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % bx_, "器(長さ 1)と Int の算術は `!_`")
+            if self.prog.kind(n[1], self.kinds) == "C": self.gen_char_value(n[1]); self.emit("cbnz x0, %s" % bx_, "器(長さ 1)と Int の算術は `!_`。文字の `!_` は 0")
+            else: self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % bx_, "器(長さ 1)と Int の算術は `!_`")
             self.gen(n[2]); self.emit("b %s" % dn_)
             self.lines.append("%s:" % bx_); self.niche(); self.emit("mov x0, x13")
             self.lines.append("%s:" % dn_); return
@@ -11298,15 +11305,33 @@ class Program:
             if k == "C" and u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-"): return there(u[2], f, env, thin) and there(u[3], f, env, thin)      # `c - 1`。片方が消えれば、数か、元の文字が残る
             if k == "S" and u[0] == "seq" and len(u) == 2 and not g and any(self.kind(it, env) in ("C", "S") and sure(it, f, env, thin) for it in u[1] if self.item_info(it)[0] == "scalar"): return True      # 文字・文字列を並べた項 `s t`
             return not self.maybe(y) if k == "C" else self.str_definite(y)
-        def soft(v, seen):
-            """答えの文字列が、文字の枝から来た物でありうるか"""
+        def soft(v, f, env, seen):
+            """文字列の値が、走らせると文字 1 つになりうるか(その時の足し引きは、文字の計算になる)"""
             u = v
             while isinstance(u, tuple) and u and u[0] == "block":
                 if u[2:3] == ("c2s",): return True
                 u = u[1]
-            if u[0] == "cases": return any(soft(w, seen) for _, w in u[1])
-            if u[0] != "seq" or not isinstance(u[1], list) or not head(u) or head(u) in seen or head(u) not in self.bodies: return False
-            seen.add(head(u)); return soft(self.bodies[head(u)], seen)      # 着ける関数を 1 度ずつ見る(道ごとにたどると、呼び合う関数で終わらない)
+            if u[0] == "cases": return any(soft(w, f, env, seen) for _, w in u[1])
+            if u[0] == "cmp": return any(soft(w, f, env, seen) for w in u[1])      # 成り立った比べの答えは、比べた文字列
+            if u[0] == "bin" and u[1] in ("|", "&", ";"): return any(soft(w, f, env, seen) for w in (u[2:] if u[1] != "&" else u[3:]))
+            if u[0] != "seq" or not isinstance(u[1], list): return False
+            g = head(u)
+            if g:
+                if g in seen or g not in self.bodies: return False
+                seen.add(g); return soft(self.bodies[g], g, dict(zip(self.fns[g], self.pkind.get(g, []))), seen)      # 着ける関数を 1 度ずつ見る(道ごとにたどると、呼び合う関数で終わらない)
+            stay, may, cf_ = 0, False, self.cur_fn; self.cur_fn = f      # 並べた物 `((n > 5) & \\a) c`: 必ず残る項が 2 つ以上か、長さ 2 以上の字面があれば文字列
+            try:
+                for it in u[1]:
+                    w, y = self.strip(it), self.item_info(it)
+                    if w[0] == "lit" and isinstance(w[1], str) and len(w[1]) > 1: return False
+                    if y[0] == "scalar" and sure(it, f, env, thin): stay += 1
+                    k = self.kind(y[1], env); may = may or k == "C" or k == "S" and soft(it, f, env, seen)
+            except AsmError: return False
+            finally: self.cur_fn = cf_
+            return stay < 2 and may
+        def kind_(y, env):
+            try: return self.kind(y, env)
+            except AsmError: return None
         cf = self.cur_fn
         try:
             thin, gone, seqs = set(), set(), [(f, env, x) for f, env, b in tops for x in nodes_(b) if x[0] == "bin" or len(x) > 1 and isinstance(x[1], list)]      # thin: 空でありうる `[~v]` の口(空でありうる実引数の来る口)。gone: その口などを答えて、空でありうる関数
@@ -11324,9 +11349,17 @@ class Program:
             for f, env, x in seqs:
                 self.cur_fn = f
                 if x[0] == "bin":
-                    if len(x) == 4 and x[1] in ("+", "-") and any(soft(y, set()) and self.kind(y, env) == "S" for y in x[2:]):
+                    if len(x) != 4: continue
+                    # 文字 1 つが、文字列と違う答えになる所: 足し引きの両側と、数の右(`5 * c` は文字コードの計算。`c * 5` は文字列と同じ繰り返し、ほかの `c / 5` は `!_`)
+                    hot = x[2:] if x[1] in ("+", "-") else x[3:] if x[1] in ("*", "/", "%", "^", "&&", "||", ";;", "<<", ">>") and kind_(x[2], env) in ("I", "D", "Q") else ()
+                    if any(kind_(y, env) == "S" and soft(y, f, env, set()) for y in hot) or x[1] == "*" and kind_(x[2], env) == "S" and self.strip(x[2])[0] == "cmp":      # `(s = t) * 2` は、比べが外れると 2(数)
                         raise AsmError("文字か文字列かが実行で決まる値の `%s` は、まだ出せません(文字なら文字の計算、文字列なら `!_`)" % x[1] + (" [関数 %s の中]" % f if f else ""))
                     continue
+                if (head(x) or "").startswith("_fold") and len(x[1]) == 2:      # `[+] 1 s~`: 並べた器を畳む補助へ、数と文字を混ぜて渡せない(`1 s` は文字列 `1ab` になる)
+                    a, e = self.strip(x[1][1]), env
+                    if a[0] == "seq" and re.match(r"mk(arg|row)\d", head(a) or "") and head(a) in self.bodies: a, e = self.strip(self.bodies[head(a)]), dict(zip(self.fns[head(a)], self.pkind.get(head(a), [])))      # 段が括り出した並び
+                    ks = {kind_(self.item_info(it)[1], e) for it in a[1]} if a[0] == "seq" and isinstance(a[1], list) and not head(a) else set()
+                    if ks & {"I", "D", "Q", "L", "G"} and ks & {"S", "C"}: raise AsmError("数と文字列を一緒に畳む点なし(`[+] 1 s~`)は、まだ出せません" + (" [関数 %s の中]" % f if f else ""))
                 if head(x) or len(x[1]) < 2: continue
                 try: ks = [self.kind(self.item_info(it)[1], env) for it in x[1]]
                 except AsmError: continue
@@ -12450,6 +12483,11 @@ class Program:
             return not nonneg or (self.maybe(l) and self.maybe(r))                                   # シフト数・指数が負なら `!_`
         if k == "bin":
             op, l, r = n[1], n[2], n[3]
+            if op in ("/", "%") and self.strip(r)[0] != "lit" and self.maybe(l) or op in ("/", "%") and isinstance(self.strip(r)[1], Char) and self.maybe(l):      # `!_ / c`: 文字は `!_` を吸う(数なら右が残る)
+                cf_ = self.cur_fn
+                try:
+                    if self.kind(r, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) == "C": return True
+                except AsmError: pass
             if op in ("&&", "||", ";;", "<<", ">>", "/", "%") and STRICT[0] and self.range_of(n) is not None: return False      # 範囲が言えるのは、必ず値の時だけ
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):
@@ -14250,6 +14288,24 @@ class Program:
                         if isinstance(x, list): return [dsub_(y) for y in x]
                         return x
                     b0_ = dsub_(b0_)
+                cr_ = {p_ for (f_, p_) in getattr(self, "destr_rest", set()) if f_ == n[1]} & ps - ints_
+                if cr_ and guess is None:           # `[~s]` に文字だけが来る: 並べる・比べる・繰り返すのは文字と同じ。計算だけは、器(長さ 1)なので `!_`(s が尽きれば、その項の消えた式)
+                    done_ |= {(n[1], p_) for p_ in cr_}; env_ = dict(zip(self.fns[n[1]], self.pkind[n[1]]))
+                    def csub_(x):
+                        if isinstance(x, list): return [csub_(y) for y in x]
+                        if not isinstance(x, tuple) or not x or x[0] == "lam": return x
+                        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>"):
+                            hit_ = [self.strip(y)[:1] == ("id",) and self.strip(y)[1] in cr_ for y in x[2:]]
+                            if all(hit_) and x[1] != "*": return FOLDED_UNIT
+                            if hit_[1] or hit_[0] and x[1] in ("+", "-"):
+                                o_ = x[2] if hit_[1] else x[3]
+                                try: k_ = self.kind(o_, env_)
+                                except AsmError: k_ = None
+                                if k_ != "I": raise AsmError("括りの口 `[~s]` に来た文字 1 つは、長さ 1 の器です。器との `%s` は、まだ出せません(答えは `!_`。中の文字なら `s ' 0` と引きます) [関数 %s の中]" % (x[1], n[1]))
+                                u_ = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"])); o_ = csub_(o_)
+                                return ("restz", self.strip(x[3] if hit_[1] else x[2]), (x[0], x[1], o_, u_) if hit_[1] else (x[0], x[1], u_, o_))
+                        return tuple(csub_(y) if isinstance(y, (tuple, list)) else y for y in x)
+                    b0_ = csub_(b0_)
                 if True:                            # 仮引数が無くても、数・文字の字面の添字・切り出しは畳む
                     b2 = walk(b0_, ps)
                     if b2 != n[2][2]:
