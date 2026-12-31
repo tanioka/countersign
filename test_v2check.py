@@ -150,5 +150,9 @@ for src_, want in [("q : a b ? b\nm : a ?\n\ta > 3 : __\n\tq (0x10008 # a) (m (a
                    ("m : a ? 0x10008 # `ab`\n\nm 1\n[(@0x10008) 2]\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("%s: %s" % ("None のはず" if want else "None でないはず(記憶へ数でない物を書く)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
+# 文字の混じる算術・ビットの演算: 文字を引くと数、文字 * 数 は文字列(数とは追わない)
+for src_, want in [("f : c ? [(c - \\a) 1]\n\nf \\b\n", True), ("f : c ? [(c && 255) 1]\n\nf \\b\n", True), ("f : c ? [(c * 2) 1]\n\nf \\b\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("%s: %s" % ("None のはず" if want else "None でないはず(文字 * 数 は文字列)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)

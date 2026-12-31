@@ -18,7 +18,7 @@
 無いことを見る。"""
 
 ARITH = ("+", "-", "*", "/", "%", "^")
-BITS = ("<<", ">>", "&&", "||")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
+BITS = ("<<", ">>", "&&", "||", ";;")              # ビットの演算: Int どうしなら Int(読みの分かれる所が無い)
 EQ = ("==", "!==")                           # 深い等しさ: 答えは左の値か `!_`
 FLAT_OK = ("+", "-", "*", "%")              # 平らな器に当てても入れ子を作らない算術
 KNOWN = {"lit", "id", "block", "seq", "bin", "def", "name", "lam", "cmp", "input", "cases", "norm", "neg", "abs", "not", "bnot", "export", "post", "destr", "prod", "sec", "struct", "lift"}
@@ -78,13 +78,13 @@ class Check:
     def infer_from(self, start):
         """start から、割り当てが変わらなくなるまで繰り返す。収まれば True。収まらなければ、全部「分からない」にして False"""
         self.pshape = start; self.ret = {}
-        for _ in range(8):
+        for _ in range(40):
             new = {}; self.rargs = {}
             def rec(f, i, sh):
                 ps = self.simple_fn(f)
                 if ps is None or i >= len(ps): return
                 cur = new.setdefault(f, [None] * len(ps))
-                cur[i] = sh if cur[i] is None else cur[i] if cur[i] == sh else "U"
+                cur[i] = sh if cur[i] is None else self.join(cur[i], sh)
             cur = [None, []]                                        # 今見ている関数と、その仮引数の名前
             def same_param(a, f, i):
                 """自分自身への呼びで、同じ位置の仮引数をそのまま(丸ごと渡す `~` 付きでも)渡している: 形の手掛かりにならない"""
@@ -179,10 +179,19 @@ class Check:
 
     def renv(self, nm):
         m = self.rmode(nm)
+        if m == "whole" and self.rargs.get(nm) and all(x in ("I", "N") for x in self.rargs[nm]) and self.head_only(self.fns[nm][2], self.rest0(nm)):
+            m = "one"                                          # どの呼びも数を渡し、本体は頭 `(xs ' 0)` だけを読む(lower の作る形): 頭は数
         return {self.rest0(nm): "W" if m == "whole" else "X1" if m == "one" else "L"}
 
+    def head_only(self, body, r):
+        ids = sum(1 for x in self._all(body) if x == ("id", r))
+        heads = sum(1 for x in self._all(body) if isinstance(x, tuple) and x[:3] == ("bin", "'", ("id", r)) and len(x) == 4 and x[3] == ("lit", 0))
+        return ids == heads and not any(isinstance(x, tuple) and x[:1] == ("cases",) and any(isinstance(q, tuple) and q == ("id", r) for q, _ in x[1]) for x in self._all(body))
+
     # ---- 値の形
-    def join(self, a, b): return a if a == b else "U"
+    def join(self, a, b):
+        if a == b: return a
+        return "E" if {a, b} <= {"I", "C", "E"} else "U"       # 数か文字 1 つ(か `!_`)
 
     def shape(self, n, env):
         k = n[0]
@@ -220,7 +229,7 @@ class Check:
             a, b = self.shape(n[2], env), self.shape(n[3], env) if isinstance(n[3], tuple) and n[3][:1] != ("post",) else "U"
             if op == "'":
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
-                if a == "W" and b in ("I", "E"): return "E"     # 丸ごとの値の要素: 数か文字(か `!_`)
+                if a in ("W", "T") and b in ("I", "E"): return "E"     # 丸ごとの値・文字列の要素: 数か文字(か `!_`)
                 if a == "N" and b == "I": return "L"
                 if a == "S":                                   # 構造体の欄(名前で引く)
                     st = self.struct_of(n[2], env)
@@ -233,10 +242,13 @@ class Check:
             if op == "&": return b if a in ("I", "L", "T", "C", "E") else "U"
             if op == "|": return self.join(a, b)
             if op == "#": return "I" if a == "I" and (b == "I" or (b in ("C", "E") and self.device_addr(n[2]))) else "U"       # 数を書く `番地 # 値` の答えは番地(数)。文字は装置へだけ
-            if op in BITS: return "I" if a == "I" and b == "I" else "U"
+            if op in BITS: return "I" if a in ("I", "C", "E") and b in ("I", "C", "E") else "U"      # 文字が混じっても答えは数か `!_`
             if op in EQ: return a if a in ("I", "D", "L", "T", "N", "C") else "U"
-            if op in ("+", "-") and {a, b} == {"I", "C"}: return "C"      # 文字と数の足し引きは文字
-            if op in ARITH and "E" in (a, b) and {a, b} <= {"I", "E", "C"}: return "E"
+            if op == "-" and b == "C" and a in ("I", "C", "E"): return "I"      # 文字を引くと数(文字 - 文字、数 - 文字。`!_` は `!_`)
+            if op in ("+", "-") and a == "I" and b in ("C", "E"): return "I"     # 左が数なら答えは数(数 + 文字 も数)
+            if op in ("+", "-") and a == "C" and b == "I": return "E"           # 文字 ± 数は文字(小数・番地・`!_` なら `!_`)
+            if op in ("/", "%") and a == "E" and b == "I": return "I"           # 文字の割り算・余りは `!_`
+            if op in ("+", "-", "/", "%") and "E" in (a, b) and {a, b} <= {"I", "E", "C"}: return "E"      # `*`・`^` は入れない(文字 * 数 は文字列)
             if op in ("/", "^") and {a, b} <= {"I", "D"}: return "I"
             if op in ARITH and a == "I" and b == "I": return "I"
             if op in ARITH and {a, b} <= {"I", "D"}: return "I"
@@ -560,13 +572,14 @@ class Check:
             self.walk(a, env, at); self.walk(b, env, at)
             if op in ("'", "&", "|", "#") or op in EQ: return
             if op in BITS:
-                if self.shape(a, env) == "I" and self.shape(b, env) == "I": return
+                if self.shape(a, env) in ("I", "C", "E") and self.shape(b, env) in ("I", "C", "E"): return
                 raise Sens("Int でない物へのビットの演算 `%s` があります" % op)
             if op not in ARITH: raise Sens("演算 `%s` は、まだ形を追っていません" % op)
             sa, sb = self.shape(a, env), self.shape(b, env)
             if {sa, sb} <= {"I", "D"}: return
             if op in ("+", "-") and {sa, sb} == {"I", "C"}: return
-            if "E" in (sa, sb) and {sa, sb} <= {"I", "E", "C"}: return
+            if op in ("+", "-", "/", "%") and "E" in (sa, sb) and {sa, sb} <= {"I", "E", "C"}: return
+            if op == "-" and sb == "C" and sa in ("I", "C"): return
             if op in FLAT_OK and {sa, sb} <= {"I", "L"}: return
             raise Sens("数でない物への演算 `%s` があります(入れ子の器を作るかもしれない。E)" % op)
         if k == "block":
