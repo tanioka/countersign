@@ -204,6 +204,8 @@ T_ = "A : [`ab` , `c`]\nrw : b s i ?\n\ti >= ||s|| : b\n\trw (b + ((s ' (i)) - \
 for tl_, want in [("x : ld 0 (~A) 0\n[x 2]\n", True), ("A ' 0\n", False), ("ld 0 A 0\n", False), ("x : ld 0 (~A) 0\n[A x]\n", False)]:
     r_ = V.sensitive_program(S.parse_source(T_ + tl_), os.path.join(HERE, "_.sn"))
     check("積んだ文字列: %s %s" % (tl_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+r_ = V.sensitive_program(S.parse_source("A : [`ab` , `c`]\nrw : b s i ?\n\ti >= ||s|| : b\n\trw (b + ((s ' (i)) - \\a)) (~s) (i + 1)\nld : b r ?\n\tr >= 2 : b\n\tld (rw b (~(A ' (r))) 0) (r + 1)\n\n[(ld 0 0) 2]\n"), os.path.join(HERE, "_.sn"))
+check("積んだ文字列の名前から、関数の中で直に 1 行を引いて渡す `(~(A ' (r)))` は None のはず", r_ is None, str(r_))
 for src_, want in [("o : a b ?\n\ta < b : 1\n\t_\n\n[(o 1 2) (o 2 1) 5]\n", True), ("o : a b ?\n\ta < b : 1\n\t_\n\n||(o 2 1)||\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("穴を返す枝: %s %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
