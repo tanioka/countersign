@@ -68,7 +68,17 @@ class Check:
 
     def infer(self):
         """仮引数の形を、呼ぶ所の実引数の形から決める(数 "I" か文字 "C"。混じれば "U")。形が変わらなくなるまで繰り返す"""
-        for _ in range(6):
+        def nu(d): return sum(v.count("U") for v in d.values())
+        self.infer_from({})
+        if nu(self.pshape):                                   # 途中の回で付いた「分からない」が、再帰の輪の中で残り続けることがある: 数と置き直してもう 1 度(つじつまの合う割り当てなら、どれも正しい)
+            keep = (self.pshape, self.rargs)
+            ok_ = self.infer_from({f: ["I" if x == "U" else x for x in v] for f, v in self.pshape.items()})
+            if not ok_ or nu(self.pshape) >= nu(keep[0]): self.pshape, self.rargs = keep; self.ret = {}
+
+    def infer_from(self, start):
+        """start から、割り当てが変わらなくなるまで繰り返す。収まれば True。収まらなければ、全部「分からない」にして False"""
+        self.pshape = start; self.ret = {}
+        for _ in range(8):
             new = {}; self.rargs = {}
             def rec(f, i, sh):
                 ps = self.simple_fn(f)
@@ -108,8 +118,10 @@ class Check:
                     if env is not None: col(lam[2], env)
                     cur[0] = None; cur[1] = []
                 else: col(n[2] if n[0] == "def" else n, {})
-            if new == self.pshape: break
+            if new == self.pshape: return True
             self.pshape = new; self.ret = {}
+        self.pshape = {f: ["U"] * len(self.simple_fn(f)) for f in self.fns if self.simple_fn(f) is not None}; self.ret = {}
+        return False
 
     def is_lift(self, a):
         while a[0] == "block": a = a[1]
@@ -180,6 +192,7 @@ class Check:
             if isinstance(v, str): return "T"
             if type(v) is float: return "I"               # Float も数(数だけの並びは、括りの中でも行でも前の道が昇格を見る)
             return "I" if _is_num(v) else "U"
+        if k == "not" and n[1] == ("hole",): return "I"      # `!_`
         if k in ("neg", "abs", "bnot", "not"):
             s_ = self.shape(n[1], env); return s_ if s_ in ("I", "D") and k in ("neg", "abs") else "I" if s_ == "I" else "U"
         if k == "norm": return "I"
@@ -190,7 +203,7 @@ class Check:
             if nm in env: return env[nm]
             if nm in self.fns: return "F"
             d = self.defs.get(nm)
-            if d is None: return "U"
+            if d is None: return "I" if len(nm) >= 2 and set(nm) == {"_"} else "U"      # 定義の無い `__` は `!_`(数の所に書ける「無い」)
             if nm in self.busy: return "U"
             self.busy.add(nm)
             try: return self.shape(d, {})
@@ -421,15 +434,43 @@ class Check:
     # ---- 木を歩く
     def run(self):
         self.infer()
-        for n in self._all(self.nodes):
-            if isinstance(n, tuple) and n and isinstance(n[0], str):
-                if n[0] == "bin" and len(n) == 4 and n[1] == "#" and not (isinstance(n[3], tuple) and self.shape0(n[3]) == "I") and not self.device_addr(n[2]): self.mem_scalar = False
+        if not self.mem_ok():                                  # 数でないかもしれない物を記憶へ書く所がある: 読んだ値は形の分からない物として、決め直す
+            self.mem_scalar = False; self.ret = {}; self.pshape = {}; self.infer()
         for i, n in enumerate(self.nodes):
             if n[0] == "def":
                 if n[1] in self.fns and self.fns[n[1]] is n[2]: self.walk_fn(n[2], i)
                 elif isinstance(n[2], tuple) and n[2][:1] == ("lam",): raise Sens("同じ名前の関数の定義が 2 つあります")
                 else: self.walk(n[2], {}, i, top=True)
             else: self.walk(n, {}, i, top=True)
+
+    def mem_ok(self):
+        """記憶へ書く値が全部数か。「読んだ値は数」と仮に置いて、書く値を(関数の中は仮引数の形で)見る。
+        全部数なら仮定は正しい(最初に数でない物を書く所は、その前に数でない物を読んでいなければならないが、書くまでは記憶に数しか無い)"""
+        def go(x, env):
+            if isinstance(x, list): return all(go(y, env) for y in x)
+            if not (isinstance(x, tuple) and x): return True
+            if not isinstance(x[0], str): return all(go(y, env) for y in x)
+            k = x[0]
+            if k == "lam":
+                env = dict(env)
+                for p_ in self._all(x[1] or []):
+                    if isinstance(p_, tuple) and len(p_) >= 2 and isinstance(p_[1], str): env[p_[1]] = "U"
+                    if isinstance(p_, tuple) and p_[:1] == ("destr",) and len(p_) > 2 and isinstance(p_[2], str): env[p_[2]] = "U"
+            if k == "cases": env = self.case_env(x, env)
+            if k == "bin" and len(x) == 4 and x[1] == "#" and not self.device_addr(x[2]):
+                try: ok_ = isinstance(x[3], tuple) and self.shape(x[3], env) == "I"
+                except RecursionError: ok_ = False
+                if not ok_: return False
+            return all(go(y, env) for y in x[1:] if isinstance(y, (tuple, list)))
+        for n in self.nodes:
+            if n[0] == "def" and n[1] in self.fns and self.fns[n[1]] is n[2]:
+                nm = n[1]; lam = n[2]
+                env = self.denv(nm) if self.dfn(nm) is not None else self.renv(nm) if self.rest0(nm) is not None else self.penv(nm) if self.simple_fn(nm) is not None else None
+                if env is None:
+                    if not go(lam, {}): return False
+                elif not go(lam[2], env): return False
+            elif not go(n, {}): return False
+        return True
 
     def shape0(self, n):
         try: return self.shape(n, {})
@@ -462,6 +503,7 @@ class Check:
     def walk(self, n, env, at, top=False, head=False):
         if not (isinstance(n, tuple) and n and isinstance(n[0], str)): raise Sens("まだ見ていない形があります")
         k = n[0]
+        if k == "not" and n[1] == ("hole",): return          # `!_`
         if k not in KNOWN: raise Sens("まだ見ていない形 `%s` があります" % k)
         if k == "lit": return
         if k == "id":
