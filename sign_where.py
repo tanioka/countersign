@@ -43,7 +43,7 @@ def mark(nodes, pos, keep, text):
     for n in nodes:
         l = (place(n, pos) or (0,))[0]
         while l > 1 and rows[l - 1][:1] in ("\t", " ", ""): l -= 1      # 構造体の定義の節は、欄の行しか持たない
-        if l: OWN.append((l, n))
+        if l: OWN.append((l, n[1] if n[0] == "export" else n))
     return [go(n, None) for n in nodes]
 def split(text): return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
@@ -222,7 +222,7 @@ def ids(x):
     return out
 def tops():
     """最上位の式の番号"""
-    return {i for i, (_, n) in enumerate(OWN) if n[0] not in ("def", "opdef", "import", "importspread", "export")}
+    return {i for i, (_, n) in enumerate(OWN) if n[0] not in ("def", "opdef", "import", "importspread")}
 def owner(l): return max((i for i, (k, _) in enumerate(OWN) if k <= l), default=0)      # 行 l を持つ、いちばん外の文の番号
 def runs(own):
     """文 own を使う、最上位の式の番号"""
@@ -322,8 +322,8 @@ class Fix:
         out = self.rows(text); k = self.before() - 1
         return "\n".join(out[:k] + self.more + ([""] if self.more and not self.top else []) + out[k:])
     def show(self, text):
-        out = self.rows(text)
-        return ["  直し方: " + self.why] + ["     + | " + l for l in self.more] + ["  %4d | %s" % (l, out[l - 1]) for l in sorted({e[0] for e in self.edits})]
+        out = self.rows(text); ls = sorted({e[0] for e in self.edits})
+        return ["  直し方: " + self.why] + ["     + | " + l for l in self.more] + ["  %4d | %s" % (l, out[l - 1]) for l in ls[:SHOW]] + (["       | …(ほか %d 行)" % (len(ls) - SHOW)] if len(ls) > SHOW else [])
 def walk(x, up=()):
     """(節, 親の節の並び。近い順)"""
     if isinstance(x, tuple) and x and isinstance(x[0], str): yield x, up; up = (x,) + up
@@ -410,7 +410,7 @@ def mapped(t, x, its):
     one = len(its) == 2; flow = args if not one or args.endswith("~") else args + "~"
     if x[1] == "mapf":
         f = unb(x[3]); its_ = f[1] if f[0] == "seq" else [f]; g = unb(its_[0])
-        if g[0] != "id": return
+        if g[0] != "id" or params(g[1]) is not None and len(params(g[1])) != len(its_): return      # 残りの口が 1 つでない関数は写せない
         given = ["k%d" % i if len(its_) > 2 else "k" for i in range(1, len(its_))]; vals = [t.said(y) for y in its_[1:]]; nm, call = fresh(str(g[1]) + "_all"), " ".join([str(g[1])] + given + ["x"])
         rows = unb(next((n[2] for _, n in OWN if n[0] == "def" and unb(its[1]) == ("id", n[1])), ("",)))      # 行の並び `m : a , b` の名前
         if one and not given and rows[0] == "prod":
@@ -483,6 +483,10 @@ def misused(t, p):
 def advice(t, p, why, here):
     """書き換えて確かめる形にならない時の、言葉だけの直し方"""
     values = {str(n[1]): unb(n[2]) for _, n in OWN if n[0] == "def"}; said = set().union(*(ids(x) for x, _ in here)) if here else set()
+    if "いちばん外で定義した、仮引数が 1 つの関数だけです" in why:
+        for x, _ in here:
+            g = unb(x[3]) if x[0] == "sec" and x[1] == "mapf" else ("",); g, k = (unb(g[1][0]), len(g[1]) - 1) if g[0] == "seq" else (g, 0)
+            if g[0] == "id" and params(g[1]) and len(params(g[1])) != k + 1: return "`%s` の口は %d つです。写せるのは、残りの口が 1 つの関数だけです" % (g[1], len(params(g[1])))
     if "長さが見積もれません" in why:
         for x, _ in here:
             if x[:2] == ("bin", "'") and unb(x[2])[0] == "id" and values.get(unb(x[2])[1], ("",))[0] == "prod" and unb(x[3])[0] != "lit":
@@ -538,8 +542,9 @@ def tell(argv, src, why, tried):
             return plain(why, True), [head(Place(ls), False)] + show(text, ls, None, (k[0], k[1] + 1) if len(ls) == 1 else None) + [
                 "  直し方: `%s` の答えは文字列か並びです。計算には使えません(1 文字の文字列なら文字の計算、ほかは `!_`)。中の 1 つを使うなら `%s ' 0` と引きます" % (t.said(unb(a)), atom(t.said(a)))]
         one = [v for v in p.nodes if isinstance(v, tuple) and type(v[0]) is At and v[0].col]
+        ks = kinds(p) if "枝の値の種類が揃って" in why else []; p.lines = sorted(set(p.lines).union(*(ls for ls, _ in ks)))      # 値の決まった枝は、印が消えていることがある
         caret = (one[0][0].at, one[0][0].col) if len(one) == 1 and p.lines == [one[0][0].at] else None
-        ks = kinds(p) if "枝の値の種類が揃って" in why else []; notes = {l: "と".join(dict.fromkeys(KIND.get(k, k) for ls, k in ks if l in ls)) for l in p.lines}
+        notes = {l: "と".join(dict.fromkeys(KIND.get(k, k) for ls, k in ks if l in ls)) for l in p.lines}
         out = [head(p, alone)] + show(text, p.lines, notes, caret); said = plain(why, True); rows = split(part)
         if "--list-v2" in argv: return said, out          # 読みの違いを確かめる段は、源を書き換えて呼べない
         for f in list(fixes(rows, p, why))[:TRIES]:

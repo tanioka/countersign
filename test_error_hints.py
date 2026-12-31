@@ -17,7 +17,7 @@ HINT = [("x : \"a\"\n", STR), ("x : 'a'\n", STR), ("p : [\n\ta : 1\n]\np.a\n", "
  ("x : 1 + 2)\n", "閉じる括弧が 1 つ多い"), ("while x < 3 :\n\tx\n", "自分を呼ぶ関数"), ("for i in 1 ~ 3 :\n\ti\n", "自分を呼ぶ関数"), ("if x > 3 : 1\n", "関数の本体の枝"), ("x : 5\u3000+ 3\n", "全角の空白"), ("x\uff1a5\n", "半角の `:`"), ("f(x) : x + 1\n", FUN), ("p : [a : 1, b : 2]\n", "1 行に 1 つずつタブ"), ("x : 1 , 2 ,\n", "最後の `,`")]
 for src, has in HINT:
     o, e, r = run(src); ok("案内: " + repr(src)[1:40], r.returncode == 1 and e.count("→ 案内:") == 1 and has in e and "エラー: t.sn:" in e, e)
-NONE = ["x : (1 + 2\n", "x : 3 +\n", "f : 5 ? 1\n", "x : `a \"b\" // c` +\n", "x : 5 +\n\t* 3\n"]
+NONE = ["x : (1 + 2\n", "x : 3 +\n", "f : 5 ? 1\n", "x : `a \"b\" // c` +\n", "x : 5 +\n\t* 3\n", "表 : k ? [* k,] [1 ~ 9]\n"]
 for src in NONE: o, e, r = run(src); ok("案内なし: " + repr(src)[1:40], r.returncode == 1 and "案内" not in e, e)
 P = "`std.sn`@~\n"
 for src, out in [("`これはコメント`\nx : 5\nprintln_int x\n", "5"), ("println `hello`\n", "hello"), ("println_int (2 ^ 3)\n", "8"), ("hi : z ? 7\nprintln_int (hi 0)\n", "7"), ("x : 5\nprintln_int (((x > 3) & 1) | 0)\nprintln_int (((x > 9) & 1) | 0)\n", "1 0"), ("println_int (3 != 4)\n", "3"),

@@ -25194,7 +25194,7 @@ def main(argv):
             try: return main_(argv)
             finally: AGAIN[0] -= 1
         import sign_rows
-        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear(); TRIED.clear()
+        MIX_OUT[0] = sys.stderr; LOOSE_HIT[0] = LOOSE_G[0] = sign_rows.KEEN[0] = sign_rows.DULL[0] = False; IMPORT_MEMO.clear(); TRIED.clear(); DUP_SAID.clear()
         try: return main_(argv)
         finally: MIX_OUT[0] = None
     finally: sign_interp.VEC_SHAPE[0] = shape_

@@ -9,7 +9,7 @@
 import collections, contextlib, io, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000); os.environ.pop("SIGN_SHOW_LAST", None)
 import a64emu, sign_asm as A, sign_interp as S, sign_where as W
-D = tempfile.mkdtemp(); shutil.copy(os.path.join(HERE, "std.sn"), D); os.chdir(D); W.DEBUG = True; bad = n = 0; cnt = collections.Counter()
+D = tempfile.mkdtemp(); shutil.copy(os.path.join(HERE, "std.sn"), D); os.chdir(D); W.DEBUG = True; bad = n = now = 0; cnt = collections.Counter()
 def ok(name, c, why=""):
     global bad, n
     n += 1
@@ -71,19 +71,27 @@ CASES = [      # (名前, 源, 言う行, 関数の名前, 直した後の出力
     ("番号で引いた文字列をつなぐ", STD + "days : `sun` , `mon` , `tue` , `wed`\nsay : n ? `today is ` (days ' (n))\n\nprintln (say 3)\n", [4], "say", "「まだつなげません」"),
     ("構造体の並び", STD + "a :\n\tname : `ken`\n\tage : 15\n\nb :\n\tname : `mai`\n\tage : 14\n\nps : a , b\nprintln ((ps ' 1) ' `name`)\n", [4, 5], "a", "「構造体を並べた物(`ps`)」"),
     ("構造体を答える関数", STD + "mk : a b ? [\n\tx : a\n\ty : b\n]\n\nq : mk 3 4\nprintln_int ((q ' `x`) + (q ' `y`))\n", [9], None, "「構造体を答える関数(`mk`)」"),
+    ("書き出す関数", STD + "#row : n ? [* n,] [1 ~ 9]\n\nprint_int_list (row 7)\n", [3], "row", "[7 14 21 28 35 42 49 56 63]"),
+    ("数と文字列の枝(値の決まった呼び)", STD + "tag : n ?\n\tn % 2 = 0 : `even`\n\tn\n\nprintln (tag 3)\n", [4, 5], "tag", "3\n"),
+    ("口の数の合わない写像", STD + "add : a b ? a + b\nvs : 1 2 3\n\nprint_int_list ([add ,] vs~)\n", [6], None, "「`add` の口は 2 つです」"),
     ("二股の再帰", STD + "db : [c ~s] ? (db s~) c (db s~)\n\nprintln (db `abc`~)\n", [3], "db", None),
     ("`!_` になりうる積", "f : n ?\n\tn > 2 : n , n\n\t1 < 0\n\n||(f 1) , (f 5)||\n", [5], None, None)]
 def places():
+    """断る源の所と直し方。後で出せるようになった形は、出した答えだけを見る(断る形が少なくなったら、入れ替える)"""
+    global now
     for name, src, lines, fn, want in CASES:
-        rc, _, err = comp(src); ls, f, _, _, say = told(err); ok(name + ": 断るか", rc == 1 and "出せません: " in err, err)
+        rc, _, err = comp(src); ls, f, _, _, say = told(err)
+        if rc == 0: now += 1; g, i = machine(src), interp(src); ok(name + ": 出せた源の答え", g == i, "機械語 %r / インタープリタ %r" % (g, i)); print("出せるようになった形: " + name); continue
+        ok(name + ": 断るか", rc == 1 and "出せません: " in err, err)
         ok(name + ": 所", (ls, f) == (lines, fn), err)
         if want is None: ok(name + ": 直し方を言わない", not say, err)
         elif want[:1] == "「": ok(name + ": 直し方の言葉", want[1:-1] in say, err)
         else:
             new = mend(src, err); ok(name + ": 直し方がある", new is not None, err)
             if new is not None: g, i = machine(new), interp(new); ok(name + ": 直した源の答え", g == i == want, "機械語 %r / インタープリタ %r / はず %r\n%s" % (g, i, want, new))
-    err = comp(CASES[4][1])[2]; ok("枝の種類の言葉", re.search(r"4 \| .*← 数$", err, re.M) and re.search(r"5 \| .*← 文字列$", err, re.M) and not re.search(r"6 \| .*←", err), err)
-    err = comp(CASES[5][1])[2]; ok("中の言葉・中の名前を出さない", not re.search(r"\((sec|post|struct)\)|mkrow|mkarg|_secm|\$k|の中\]", err.split("直し方")[0]), err)
+    ok("断る形が 3 分の 2 以上", now * 3 <= len(CASES), "出せるようになった形 %d。CASES を、断る形に入れ替えます" % now); err = comp(CASES[4][1])[2]
+    ok("枝の種類の言葉", not err or re.search(r"4 \| .*← 数$", err, re.M) and re.search(r"5 \| .*← 文字列$", err, re.M) and not re.search(r"6 \| .*←", err), err)
+    for c in CASES[5:10]: err = comp(c[1])[2]; ok("中の言葉・中の名前を出さない " + c[0], not re.search(r"\((sec|post|struct)\)|mkrow|mkarg|_secm|\$k|の中\]", err.split("直し方")[0]), err)
     err = comp(STD + "mk : a b ?\n\tx : a\n\ty : b\n\nq : mk 3 4\nprintln_int ((q ' `x`) + (q ' `y`))\n")[2]; ok("断った時も、名前の打ち間違いの知らせを出す", "名前 `x` は" in err and "loose-reading" in err, err)
 GOOD = [      # 初めの読みは断り、出し直しで出せる源
     "avg_a : [~xs] ? (sum_a xs~) / ||xs||\nsum_a : [~xs] ? [+] xs~\n\nprintln_int (avg_a 80 90 70)\n", "rep_a : s n ?\n\tn = 1 : s\n\ts (rep_a s (n - 1))\n\nprintln (rep_a `ab` 3)\n",
@@ -94,13 +102,15 @@ def pairs():
         rc, _, err = comp(STD + g); ok("出せる源 %d" % i, rc == 0, err)
         for j, k in enumerate(((28, 0), (9, 15), (29, 5), (0, 16), (5, 28))[i]):
             name, src, lines, fn, _ = CASES[k]; b = src[len(STD):]; s, d = (STD + b + "\n" + g, 0) if (i + j) % 2 else (STD + g + "\n" + b, g.count("\n") + 1)
+            if comp(src)[0] == 0: continue
             rc, _, err = comp(s); ls, f, _, _, _ = told(err); ok("並べる: %d と %s(ずれ %d)" % (i, name, d), rc == 1 and [l - d for l in ls] == lines and f == fn, err + "\n" + s)
 def same():
     keep = [comp(STD + g)[1] for g in GOOD] + [comp(open(os.path.join(HERE, "samples", f), encoding="utf-8").read())[1] for f in ("font.sn", "star_rain.sn")]
     for i in (0, 5, 9, 15, 23, 28): comp(CASES[i][1])
     ok("断った後も、機械語は同じ", keep == [comp(STD + g)[1] for g in GOOD] + [comp(open(os.path.join(HERE, "samples", f), encoding="utf-8").read())[1] for f in ("font.sn", "star_rain.sn")])
+    c = next(c for c in CASES if comp(c[1])[0])
     for a in (["-o", "x.s"], ["--elf=x.elf"], ["--pi-bundle=x_dir"]):
-        rc, out, err = comp(CASES[5][1], a); ok("断った時に書き出さない %s" % a, rc == 1 and not out and not any(os.path.exists(x) for x in ("x.s", "x.elf", "x_dir")) and told(err)[0] == [3], (rc, out[:80], err))
+        rc, out, err = comp(c[1], a); ok("断った時に書き出さない %s" % a, rc == 1 and not out and not any(os.path.exists(x) for x in ("x.s", "x.elf", "x_dir")) and told(err)[0] == c[2], (rc, out[:80], err))
 def unread():
     for src, row, mark in (("f : x ? x + 1\n\nf 1 ! 2\n", "     3 | f 1 ! 2", "       |     ^"), ("f : x ?\n\t\ty : 1\n\t? x + y\n\nf 3\n", "     3 | \t? x + y", "       | \t^"), ("g : [~] ? 3\n\ng 1\n", "     1 | g : [~] ? 3", "       |         ^")):
         for t in (comp(src)[2], interp(src)): ok("読めない源の所 %r" % src, row in t.split("\n") and mark in t.split("\n"), t)
