@@ -398,6 +398,8 @@ theorem complete_aux (ar : Nat → Nat) (body : Nat → E)
   case rowCHit => vac
   case rowCFallV => vac
   case rowCFallP => vac
+  case pickSkip => vac
+  case pickHit => vac
   case anil ρ =>
       constructor
       · intro ρE e he; cases e <;> simp [tr] at he <;> (intro hl; exact hl.elim)
@@ -681,7 +683,7 @@ def trc : Cn → SirZC.T
 
 /-- ループ関数の本体の項: `c : v` の行、既定の行 `self(as..)`、(全部外れたら)`!_` -/
 def loopT (self : Nat) (c : Cn) (v : E) (as : List E) : SirZC.T :=
-  .rowC (trc c) (tr v) (.rowD (.call self (trs as)) .void)
+  .pickC (trc c) (tr v) (.rowD (.call self (trs as)) .void)
 
 theorem arOk_of_lits (ar : Nat → Nat) : ∀ e : E, e.lits → e.arOk ar
   | .lit _, _ => trivial
@@ -816,7 +818,7 @@ theorem rowD_void_ev (fs : SirZC.Fs) (sel : SirZC.Sel) (ρ : SirZC.Env) (t : Sir
   | unsup => simp [SirZC.co] at hc
   | fuel => simp [SirZC.co] at hc
 
-/-- `LΦ` が止まる条件(評価器と合わせる版): 条件が成り立つ行の値は `!_` でなく(評価器は `!_` の値で次の行へ落ちる)、
+/-- `LΦ` が止まる条件(評価器と合わせる版): 条件が成り立つ行の値は `!_` でなく(前の読み〔値が `!_` なら次の行へ〕の時からの仮定で、今の読みでは要らないが、広げずに残している)、
 実引数は `pf` にならない -/
 def LDomG (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (c : Cn) (v : E) (as : List E) :
     Nat → (Nat → Option Int) → Prop
@@ -855,8 +857,8 @@ theorem loop_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hf
         | some y =>
             have hrv' : rv = .v (some y) := co_v (by rw [hcvv, hs]) (by intro h; subst h; simp [SirZC.co, hs] at hcvv)
             subst hrv'
-            refine ⟨_, SirZC.Ev.rowCHit hrc rfl hrv, ?_⟩
-            simp [LΦ, hctr, hs, SirZC.co]
+            refine ⟨_, SirZC.Ev.pickHit hrc rfl hrv, ?_⟩
+            simp [LΦ, hctr, hs, SirZC.co, SirZC.dePF]
       · have hctf : ctruth ρE c = false := by simpa using hctr
         have hrc' := hcf hctf
         subst hrc'
@@ -881,7 +883,7 @@ theorem loop_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hf
           have hcc : SirZC.co (SirZC.dePF r') = some (LΦ Φ c v as k (envOf (as.map (sem2 Φ ρE)))) := by
             rw [co_dePF]; exact hc'
           obtain ⟨r2, hr2, hc2⟩ := rowD_void_ev fs SirZC.selLeft ρT _ _ _ hcall hcc
-          refine ⟨r2, SirZC.Ev.rowCSkip hrc rfl hr2, ?_⟩
+          refine ⟨r2, SirZC.Ev.pickSkip hrc rfl hr2, ?_⟩
           rw [hc2]
           have hall' : (as.map (sem2 Φ ρE)).all Option.isSome = true := by
             simp only [List.all_eq_true]; intro w hw; obtain ⟨z, hz⟩ := hallv w hw; simp [hz]
@@ -897,7 +899,7 @@ theorem loop_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hf
           have hlen' : (as.map (sem2 Φ ρE)).length = ar self := by simp [hlen]
           have hcall := SirZC.Ev.callPF hargs (hfs self) hlen' hany
           obtain ⟨r2, hr2, hc2⟩ := rowD_void_ev fs SirZC.selLeft ρT _ _ none hcall rfl
-          refine ⟨r2, SirZC.Ev.rowCSkip hrc rfl hr2, ?_⟩
+          refine ⟨r2, SirZC.Ev.pickSkip hrc rfl hr2, ?_⟩
           rw [hc2]
           have hnall : (as.map (sem2 Φ ρE)).all Option.isSome = false := by
             cases h : (as.map (sem2 Φ ρE)).all Option.isSome
@@ -1147,7 +1149,15 @@ theorem args_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
           | inl h => subst h; exact ⟨ht, fun hp => by have := hpf.2 hp; cases this⟩
           | inr h => exact hr y h
 
-/-- ループ関数の本体を辿る帰納法(逆向き)。`rowC → rowD → call → 本体(再び rowC …)` -/
+/-- 結果が `!_` でも部分適用でもなければ、演算の項は `!_` でない -/
+theorem co_ne_none {r : SirZC.Res} {y : Option Int} (h : SirZC.co r = some y) (h1 : r ≠ .v none ∧ r ≠ .pf) : y ≠ none := by
+  intro e; subst e
+  cases r with
+  | v z => simp [SirZC.co] at h; exact h1.1 (by rw [h])
+  | pf => exact h1.2 rfl
+  | _ => simp [SirZC.co] at h
+
+/-- ループ関数の本体を辿る帰納法(逆向き)。`pickC → rowD → call → 本体(再び pickC …)` -/
 theorem loop_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hfs : ∀ f, fs f = some (ar f, bd f))
     (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
     (hΦ : ∀ f vs, (∀ v ∈ vs, InR v) → InR (Φ f vs)) (HP : HΦ' ar fs bd Φ Dom)
@@ -1176,10 +1186,10 @@ theorem loop_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC
     subst this
     exact ⟨h1, h2⟩
   induction h
-  case rowCSkip ρ c' v' rest rc r' hrc hco hrest ihrc ihrest =>
+  case pickSkip ρ c' v' rest rc r' hrc hco hrest ihrc ihrest =>
       refine ⟨?_, fun heq => by simp [loopT] at heq, fun heq => by simp [loopT] at heq⟩
       intro heq ρE hρ hag x hx
-      simp only [loopT, SirZC.T.rowC.injEq] at heq
+      simp only [loopT, SirZC.T.pickC.injEq] at heq
       obtain ⟨e1, e2, e3⟩ := heq
       subst e1
       have hctf : ctruth ρE c = false := by
@@ -1188,10 +1198,10 @@ theorem loop_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC
         | true => obtain ⟨y, hy⟩ := (hdet ρE ρ rc hρ hag hrc).1 hb; subst hy; simp [SirZC.co] at hco
       obtain ⟨k, hD, hL⟩ := ihrest.2.1 e3 ρE hρ hag hctf x hx
       exact ⟨k + 1, hD, hL⟩
-  case rowCHit ρ c' v' rest rc x' r' hrc hco hv' ihrc ihv =>
+  case pickHit ρ c' v' rest rc x' r' hrc hco hv' ihrc ihv =>
       refine ⟨?_, fun heq => by simp [loopT] at heq, fun heq => by simp [loopT] at heq⟩
       intro heq ρE hρ hag x hx
-      simp only [loopT, SirZC.T.rowC.injEq] at heq
+      simp only [loopT, SirZC.T.pickC.injEq] at heq
       obtain ⟨e1, e2, e3⟩ := heq
       subst e1
       have hctr : ctruth ρE c = true := by
@@ -1201,33 +1211,9 @@ theorem loop_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC
       rw [e2] at hv'
       obtain ⟨ht, hcoe, _⟩ := tree_complete_fs ar fs bd hfs Φ Dom hΦ HP ρE hρ v hv.1 hv.2.1 ρ _
         (fun i hi => hag i (by have := hv.2.2; omega)) hv'
-      simp [SirZC.co] at hcoe hx
-      refine ⟨1, ⟨fun _ => ⟨ht, by rw [← hcoe]; simp⟩, fun hf => by simp [hctr] at hf⟩, ?_⟩
-      simp [LΦ, hctr, ← hcoe, hx]
-  case rowCFallV ρ c' v' rest rc x' r' hrc hco hv' hrest ihrc ihv ihrest =>
-      refine ⟨?_, fun heq => by simp [loopT] at heq, fun heq => by simp [loopT] at heq⟩
-      intro heq ρE hρ hag x hx
-      simp only [loopT, SirZC.T.rowC.injEq] at heq
-      obtain ⟨e1, e2, e3⟩ := heq
-      subst e1
-      have hctr : ctruth ρE c = true := by
-        cases hb : ctruth ρE c with
-        | true => rfl
-        | false => have := (hdet ρE ρ rc hρ hag hrc).2 hb; subst this; simp [SirZC.co] at hco
-      rw [e2] at hv'
-      exact absurd rfl ((hnf ρE ρ hρ hag hctr _ hv').1)
-  case rowCFallP ρ c' v' rest rc x' r' hrc hco hv' hrest ihrc ihv ihrest =>
-      refine ⟨?_, fun heq => by simp [loopT] at heq, fun heq => by simp [loopT] at heq⟩
-      intro heq ρE hρ hag x hx
-      simp only [loopT, SirZC.T.rowC.injEq] at heq
-      obtain ⟨e1, e2, e3⟩ := heq
-      subst e1
-      have hctr : ctruth ρE c = true := by
-        cases hb : ctruth ρE c with
-        | true => rfl
-        | false => have := (hdet ρE ρ rc hρ hag hrc).2 hb; subst this; simp [SirZC.co] at hco
-      rw [e2] at hv'
-      exact absurd rfl ((hnf ρE ρ hρ hag hctr _ hv').2)
+      rw [co_dePF, hcoe] at hx
+      refine ⟨1, ⟨fun _ => ⟨ht, co_ne_none hcoe (hnf ρE ρ hρ hag hctr _ hv')⟩, fun hf => by simp [hctr] at hf⟩, ?_⟩
+      simp [LΦ, hctr, Option.some.inj hx]
   case rowDHit ρ v' rest r' hv' ihv =>
       refine ⟨fun heq => by simp [loopT] at heq, ?_, fun heq => by simp at heq⟩
       intro heq ρE hρ hag hctf x hx
@@ -1328,7 +1314,7 @@ theorem loop_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
 /-- 行の並びの項: `c₁ : v₁` の行、`c₂ : v₂` の行、…、最後に `tail` -/
 def rowsT : List (Cn × E) → SirZC.T → SirZC.T
   | [], t => t
-  | (c, v) :: rs, t => .rowC (trc c) (tr v) (rowsT rs t)
+  | (c, v) :: rs, t => .pickC (trc c) (tr v) (rowsT rs t)
 
 /-- 複数行のループ関数の本体の項: 行の並び + 既定の行 `self(as..)` -/
 def loopTS (self : Nat) (rs : List (Cn × E)) (as : List E) : SirZC.T :=
@@ -1377,7 +1363,7 @@ theorem rows_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hf
             refine ⟨fun v' hv' => ?_, fun h => by simp [rowHit, hctr] at h⟩
             simp [rowHit, hctr] at hv'
             subst hv'
-            exact ⟨_, SirZC.Ev.rowCHit hrc rfl hrv, by simp [SirZC.co, hs]⟩
+            exact ⟨_, SirZC.Ev.pickHit hrc rfl hrv, by simp [SirZC.co, SirZC.dePF, hs]⟩
       · have hctf : ctruth ρE c = false := by simpa using hctr
         have hrc' := hcf hctf
         subst hrc'
@@ -1386,9 +1372,9 @@ theorem rows_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hf
         refine ⟨fun v' hv' => ?_, fun hn => fun r hr => ?_⟩
         · rw [hrh] at hv'
           obtain ⟨r, hr, hc'⟩ := ih1 v' hv'
-          exact ⟨r, SirZC.Ev.rowCSkip hrc rfl hr, hc'⟩
+          exact ⟨r, SirZC.Ev.pickSkip hrc rfl hr, hc'⟩
         · rw [hrh] at hn
-          exact SirZC.Ev.rowCSkip hrc rfl (ih2 hn r hr)
+          exact SirZC.Ev.pickSkip hrc rfl (ih2 hn r hr)
 
 theorem loopS_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hfs : ∀ f, fs f = some (ar f, bd f))
     (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
@@ -1516,14 +1502,14 @@ theorem loopS_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZ
     subst this
     exact ⟨h1, h2⟩
   induction h
-  case rowCSkip ρ c1 v1 rest rc r' hrc hco hrest ihrc ihrest =>
+  case pickSkip ρ c1 v1 rest rc r' hrc hco hrest ihrc ihrest =>
       refine ⟨?_, fun heq => by simp at heq⟩
       intro rs' hsub heq ρE hρ hag x hx
       cases rs' with
       | nil => simp [rowsT] at heq
       | cons p rs'' =>
           obtain ⟨c, v⟩ := p
-          simp only [rowsT, SirZC.T.rowC.injEq] at heq
+          simp only [rowsT, SirZC.T.pickC.injEq] at heq
           obtain ⟨e1, e2, e3⟩ := heq
           subst e1
           obtain ⟨hc, hcv, _, _, _⟩ : c.lits ∧ c.maxVar ≤ as.length ∧ v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ as.length :=
@@ -1537,14 +1523,14 @@ theorem loopS_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZ
           unfold RowRes at this ⊢
           rw [hrh]
           exact this
-  case rowCHit ρ c1 v1 rest rc x1 r' hrc hco hv' ihrc ihv =>
+  case pickHit ρ c1 v1 rest rc x1 r' hrc hco hv' ihrc ihv =>
       refine ⟨?_, fun heq => by simp at heq⟩
       intro rs' hsub heq ρE hρ hag x hx
       cases rs' with
       | nil => simp [rowsT] at heq
       | cons p rs'' =>
           obtain ⟨c, v⟩ := p
-          simp only [rowsT, SirZC.T.rowC.injEq] at heq
+          simp only [rowsT, SirZC.T.pickC.injEq] at heq
           obtain ⟨e1, e2, e3⟩ := heq
           subst e1
           obtain ⟨hc, hcv, hv1, hv2, hv3⟩ : c.lits ∧ c.maxVar ≤ as.length ∧ v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ as.length :=
@@ -1556,44 +1542,8 @@ theorem loopS_complete_aux (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZ
           rw [e2] at hv'
           obtain ⟨ht, hcoe, _⟩ := tree_complete_fs ar fs bd hfs Φ Dom hΦ HP ρE hρ v hv1 hv2 ρ _
             (fun i hi => hag i (by omega)) hv'
-          simp [SirZC.co] at hcoe hx
-          refine Or.inl ⟨v, by simp [rowHit, hctr], ht, by rw [← hcoe]; simp, by rw [← hcoe, hx]⟩
-  case rowCFallV ρ c1 v1 rest rc x1 r' hrc hco hv' hrest ihrc ihv ihrest =>
-      refine ⟨?_, fun heq => by simp at heq⟩
-      intro rs' hsub heq ρE hρ hag x hx
-      cases rs' with
-      | nil => simp [rowsT] at heq
-      | cons p rs'' =>
-          obtain ⟨c, v⟩ := p
-          simp only [rowsT, SirZC.T.rowC.injEq] at heq
-          obtain ⟨e1, e2, e3⟩ := heq
-          subst e1
-          obtain ⟨hc, hcv, _, _, _⟩ : c.lits ∧ c.maxVar ≤ as.length ∧ v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ as.length :=
-            hrs (c, v) (hsub _ (by simp))
-          have hctr : ctruth ρE c = true := by
-            cases hb : ctruth ρE c with
-            | true => rfl
-            | false => have := (hdet c hc hcv ρE ρ rc hρ hag hrc).2 hb; subst this; simp [SirZC.co] at hco
-          rw [e2] at hv'
-          exact absurd rfl ((hnf ρE ρ hρ hag (c, v) (hsub _ (by simp)) hctr _ hv').1)
-  case rowCFallP ρ c1 v1 rest rc x1 r' hrc hco hv' hrest ihrc ihv ihrest =>
-      refine ⟨?_, fun heq => by simp at heq⟩
-      intro rs' hsub heq ρE hρ hag x hx
-      cases rs' with
-      | nil => simp [rowsT] at heq
-      | cons p rs'' =>
-          obtain ⟨c, v⟩ := p
-          simp only [rowsT, SirZC.T.rowC.injEq] at heq
-          obtain ⟨e1, e2, e3⟩ := heq
-          subst e1
-          obtain ⟨hc, hcv, _, _, _⟩ : c.lits ∧ c.maxVar ≤ as.length ∧ v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ as.length :=
-            hrs (c, v) (hsub _ (by simp))
-          have hctr : ctruth ρE c = true := by
-            cases hb : ctruth ρE c with
-            | true => rfl
-            | false => have := (hdet c hc hcv ρE ρ rc hρ hag hrc).2 hb; subst this; simp [SirZC.co] at hco
-          rw [e2] at hv'
-          exact absurd rfl ((hnf ρE ρ hρ hag (c, v) (hsub _ (by simp)) hctr _ hv').2)
+          rw [co_dePF, hcoe] at hx
+          exact Or.inl ⟨v, by simp [rowHit, hctr], ht, co_ne_none hcoe (hnf ρE ρ hρ hag (c, v) (hsub _ (by simp)) hctr _ hv'), Option.some.inj hx⟩
   case rowDHit ρ v' rest r' hv' ihv =>
       refine ⟨?_, fun heq => by simp at heq⟩
       intro rs' hsub heq ρE hρ hag x hx
@@ -1804,7 +1754,7 @@ theorem rows_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
         hrs (c, v) (hsub _ (by simp))
       simp only [rowsT] at h
       cases h with
-      | rowCSkip hrc hco hrest =>
+      | pickSkip hrc hco hrest =>
           have hctf : ctruth ρE c = false := by
             cases hb : ctruth ρE c with
             | false => rfl
@@ -1812,27 +1762,15 @@ theorem rows_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) 
           have hrh : rowHit ρE ((c, v) :: rs'') = rowHit ρE rs'' := by simp [rowHit, hctf]
           rw [hrh]
           exact ih (fun q hq => hsub q (by simp [hq])) r x hrest hx
-      | rowCHit hrc hco hv' =>
+      | pickHit hrc hco hv' =>
           have hctr : ctruth ρE c = true := by
             cases hb : ctruth ρE c with
             | true => rfl
             | false => have := (hdet c hc hcv _ hrc).2 hb; subst this; simp [SirZC.co] at hco
           obtain ⟨ht, hcoe, _⟩ := tree_complete_fs ar fs bd hfs Φ Dom hΦ HP ρE hρ v hv1 hv2 ρT _
             (fun i hi => hag i (by omega)) hv'
-          simp [SirZC.co] at hcoe hx
-          exact Or.inl ⟨v, by simp [rowHit, hctr], ht, by rw [← hcoe]; simp, by rw [← hcoe, hx]⟩
-      | rowCFallV hrc hco hv' hrest =>
-          have hctr : ctruth ρE c = true := by
-            cases hb : ctruth ρE c with
-            | true => rfl
-            | false => have := (hdet c hc hcv _ hrc).2 hb; subst this; simp [SirZC.co] at hco
-          exact absurd rfl ((hnf ρE ρT hρ hag (c, v) (hsub _ (by simp)) hctr _ hv').1)
-      | rowCFallP hrc hco hv' hrest =>
-          have hctr : ctruth ρE c = true := by
-            cases hb : ctruth ρE c with
-            | true => rfl
-            | false => have := (hdet c hc hcv _ hrc).2 hb; subst this; simp [SirZC.co] at hco
-          exact absurd rfl ((hnf ρE ρT hρ hag (c, v) (hsub _ (by simp)) hctr _ hv').2)
+          rw [co_dePF, hcoe] at hx
+          exact Or.inl ⟨v, by simp [rowHit, hctr], ht, co_ne_none hcoe (hnf ρE ρT hρ hag (c, v) (hsub _ (by simp)) hctr _ hv'), Option.some.inj hx⟩
 
 /-- 兄弟への呼び `g(as..)` の逆向き -/
 theorem calltail_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hfs : ∀ f, fs f = some (ar f, bd f))
@@ -1921,9 +1859,14 @@ theorem tailg_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T)
 #print axioms tailg_sound
 #print axioms tailg_complete
 
-/-! ### `--strict` の行(値が `!_` なら次の行へ落ちる)と評価器 -/
+/-! ### 印 fall の行(`(c & v) | 残り` を枝に直した形。値が `!_` なら次の行へ落ちる)と評価器 -/
 
-/-- `--strict` の行の並びの項の仮定(評価する行まで。値が `!_`(部分適用も同じ)なら次の行も要る) -/
+/-- 印 fall の行の並びの項(利用者の書いた枝は上の `rowsT`) -/
+def rowsF : List (Cn × E) → SirZC.T → SirZC.T
+  | [], t => t
+  | (c, v) :: rs, t => .rowC (trc c) (tr v) (rowsF rs t)
+
+/-- 印 fall の行の並びの項の仮定(評価する行まで。値が `!_`(部分適用も同じ)なら次の行も要る) -/
 def TermRowsG (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop) (ρ : Nat → Option Int) :
     List (Cn × E) → Prop
   | [] => True
@@ -1938,8 +1881,8 @@ theorem rowsS_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (h
     (n : Nat) (ρT : SirZC.Env) (ρE : Nat → Option Int) (hρ : ∀ i, InR (ρE i)) (hag : ∀ i < n, ρT i = ρE i) (tail : SirZC.T) :
     ∀ rs : List (Cn × E), (∀ p ∈ rs, p.1.lits ∧ p.1.maxVar ≤ n ∧ p.2.lits2 ∧ p.2.arOk ar ∧ p.2.maxVar ≤ n) →
       TermRowsG Φ Dom ρE rs →
-      (∀ v, rowHitS Φ ρE rs = some v → ∃ r, SirZC.Ev fs SirZC.selLeft ρT (rowsT rs tail) r ∧ SirZC.co r = some (sem2 Φ ρE v)) ∧
-      (rowHitS Φ ρE rs = none → ∀ r, SirZC.Ev fs SirZC.selLeft ρT tail r → SirZC.Ev fs SirZC.selLeft ρT (rowsT rs tail) r) := by
+      (∀ v, rowHitS Φ ρE rs = some v → ∃ r, SirZC.Ev fs SirZC.selLeft ρT (rowsF rs tail) r ∧ SirZC.co r = some (sem2 Φ ρE v)) ∧
+      (rowHitS Φ ρE rs = none → ∀ r, SirZC.Ev fs SirZC.selLeft ρT tail r → SirZC.Ev fs SirZC.selLeft ρT (rowsF rs tail) r) := by
   intro rs
   induction rs with
   | nil =>
@@ -2007,8 +1950,8 @@ theorem rowsS_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (h
           exact SirZC.Ev.rowCSkip hrc rfl (ih2 hn r hr)
 
 
-/-- `--strict` の行の並び + 既定の行 `dv` を持つ関数の本体の項 -/
-def strictT (rs : List (Cn × E)) (dv : E) : SirZC.T := rowsT rs (.rowD (tr dv) .void)
+/-- 印 fall の行の並び + 既定の行 `dv` を持つ関数の本体の項 -/
+def strictT (rs : List (Cn × E)) (dv : E) : SirZC.T := rowsF rs (.rowD (tr dv) .void)
 
 theorem strict_sound (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T) (hfs : ∀ f, fs f = some (ar f, bd f))
     (Φ : Nat → List (Option Int) → Option Int) (Dom : Nat → List (Option Int) → Prop)
@@ -2038,7 +1981,7 @@ theorem rowsS_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T)
     (n : Nat) (rs : List (Cn × E)) (hrs : ∀ p ∈ rs, p.1.lits ∧ p.1.maxVar ≤ n ∧ p.2.lits2 ∧ p.2.arOk ar ∧ p.2.maxVar ≤ n)
     (tail : SirZC.T) (ρE : Nat → Option Int) (ρT : SirZC.Env) (hρ : ∀ i, InR (ρE i)) (hag : ∀ i < n, ρT i = ρE i) :
     ∀ rs' : List (Cn × E), (∀ p ∈ rs', p ∈ rs) → ∀ (r : SirZC.Res) (x : Option Int),
-      SirZC.Ev fs SirZC.selLeft ρT (rowsT rs' tail) r → SirZC.co r = some x →
+      SirZC.Ev fs SirZC.selLeft ρT (rowsF rs' tail) r → SirZC.co r = some x →
       TermRowsG Φ Dom ρE rs' ∧
       ((∃ v, rowHitS Φ ρE rs' = some v ∧ sem2 Φ ρE v = x) ∨
       (rowHitS Φ ρE rs' = none ∧ SirZC.Ev fs SirZC.selLeft ρT tail r)) := by
@@ -2059,7 +2002,7 @@ theorem rowsS_complete (ar : Nat → Nat) (fs : SirZC.Fs) (bd : Nat → SirZC.T)
       obtain ⟨hc, hcv, hv1, hv2, hv3⟩ : c.lits ∧ c.maxVar ≤ n ∧ v.lits2 ∧ v.arOk ar ∧ v.maxVar ≤ n :=
         hrs (c, v) (hsub _ (by simp))
       have hsub' : ∀ q ∈ rs'', q ∈ rs := fun q hq => hsub q (by simp [hq])
-      simp only [rowsT] at h
+      simp only [rowsF] at h
       cases h with
       | rowCSkip hrc hco hrest =>
           have hctf : ctruth ρE c = false := by

@@ -2527,7 +2527,7 @@ fz : n ? (n % 3 = 0 & `Fizz`) (n % 5 = 0 & `Buzz`) | (ds n)
 - 枝の節 `("cases", 行, 印)` の読みを `sign_interp.decided` が決める。印 `nofall`(コンパイラが作った呼び分け)と、印の無いソースの枝は、選んだ枝で決まる。印 `fall`(`sign_rows.choose` が `(c & a) | b` を枝に直した物)は、値が `!_` なら次へ進む(V7)
 - どの枝の値も末尾。インタープリタは最後でない枝の再帰も積まずに回り、コンパイラは `bl` でなく輪にする
 - 範囲の推論(`row_ranges`)は、前の行の条件が外れたことを、いつも使える。検査も減る。`lp`(本の第19章の例)で、走る命令は 33336 → 24075
-- SIR は、`rows` の 3 つ目の印で分ける。印の無い `rows` は前の読みのまま(`(c & v) | r` の形と、`SirZ`・`SirZC` の模型)
+- SIR は、`rows` の 3 つ目の印で分ける。印の無い `rows` は前の読みのまま(`(c & v) | r` の形。`SirZ` の `rowC`)。印つきの `rows` は `SirZC` の `pickC` で、`SirZBridge` のループと行の定理(`loop_sound`・`loopS_sound`・`tailg_sound` と逆向き)はこちらについて言う。2 つの読みが違うのは、通った行の値が `!_` の時だけ(`pick_iff_row`・`pick_void`)
 - Lean(`SirZT.lean`): `rowsSem` と `compileR` を今の決めに改め、`compileR_ok` を証明し直した。値の見張り `rguard` は要らなくなった。下流のファイルが使う `compileR2` は、もともと選んだ行で決まる形
 - 前の読みは `--branch-fall`。alpha1 の試験との照合(`spec_track_alpha1.py`)は、前の読みで比べる
 
