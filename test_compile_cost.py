@@ -8,7 +8,7 @@ def check(name, c, why=""):
     print(("ok  " if c else "NG  ") + name, "" if c else why); bad += not c
 def run(*a):
     r = subprocess.run([sys.executable, TOOL, *a], capture_output=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")); return r.returncode, r.stdout.decode("utf-8").replace("\r", ""), r.stderr.decode("utf-8")
-def rows(t): return {m[1].strip(): (int(m[2]), float(m[3]), int(m[4])) for m in re.finditer(r"(?m)^(.+?) +(\d+) +(\d+\.\d\d) +(?:\d+\.\d\d-\d+\.\d\d|1 回だけ) +(\d+)$", t)}
+def rows(t): return {m[1].strip(): (int(m[2]), float(m[3]), int(m[4])) for m in re.finditer(r"(?m)^(.+?) +(\d+) +(\d+\.\d\d) +(?:\d+\.\d\d-\d+\.\d\d|1 回だけ) +(\d+) +(?:-|\d+\.\d\d)$", t)}
 with tempfile.TemporaryDirectory() as d:
     ok, ng = os.path.join(d, "足し算.sn"), os.path.join(d, "ng.sn")
     open(ok, "w", encoding="utf-8").write("f : n ?\n\tn > 0 : n + (f (n - 1))\n\t0\n\nf 10\n"); open(ng, "w", encoding="utf-8").write("x : (\n")

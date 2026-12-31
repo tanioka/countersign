@@ -39,14 +39,14 @@ def child(note, argv):
     sys.exit(rc)
 
 
-def one(src, flags, work, cache=None):
-    """1 回コンパイルする → (秒, MB, 命令の数) か、断りの文(str)"""
+def one(src, flags, work, memo):
+    """1 回コンパイルする → (秒, MB, 命令の数) か、断りの文(str)。memo: コンパイルの結果の覚えの置き場(空なら、初めての源と同じ)"""
     out, note = os.path.join(work, "out.s"), os.path.join(work, "note.json")
     for p in (out, note):
         if os.path.exists(p): os.remove(p)
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    for k in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"): env.pop(k, None)
-    env["PYTHONPYCACHEPREFIX"] = cache or os.path.join(work, "cache")      # 翻訳した物(.pyc)は、作業用の一時フォルダへ
+    for k in ("PYTHONDONTWRITEBYTECODE", "SIGN_NO_CACHE"): env.pop(k, None)
+    env["SIGN_CACHE_DIR"] = os.path.join(work, memo); env["PYTHONPYCACHEPREFIX"] = os.path.join(work, "cache")      # 翻訳した物(.pyc)は、作業用の一時フォルダへ
     t = time.perf_counter()
     r = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", note, "--asm", src, "--target=linux", "--no-lint", "-o", out] + flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
     t = time.perf_counter() - t; said = [l for l in r.stderr.decode("utf-8", "replace").split("\n") if l.strip()]
@@ -105,24 +105,26 @@ def main(argv):
     with tempfile.TemporaryDirectory(prefix="sign_cost_") as work:
         tiny = os.path.join(work, "tiny.sn")
         with open(tiny, "w", encoding="utf-8") as f: f.write("1 + 2\n")
-        first = one(tiny, [], work)                        # .pyc がまだ無い: コンパイラ自身の翻訳を含む
+        first = one(tiny, [], work, "m")                        # .pyc がまだ無い: コンパイラ自身の翻訳を含む
         if isinstance(first, str): print("エラー: コンパイラが動きません: " + first, file=sys.stderr); return 1
-        head = ("源", "命令", "時間(秒)", "ぶれ(秒)", "メモリ(MB)"); w = (max([14] + [width(j[0]) for j in jobs]), 7, 9, 15, 11)
+        head = ("源", "命令", "時間(秒)", "ぶれ(秒)", "メモリ(MB)", "2 度目(秒)"); w = (max([14] + [width(j[0]) for j in jobs]), 7, 9, 15, 11, 11)
         print("  ".join(cell(h, n, i > 0) for i, (h, n) in enumerate(zip(head, w))))
-        def row(name, rs):
+        def row(name, rs, again=None):
             ts = [r[0] for r in rs]; mb = [r[1] for r in rs if r[1] is not None]
-            print("  ".join(cell(s, n, i > 0) for i, (s, n) in enumerate(zip((name, str(rs[0][2]), "%.2f" % statistics.median(ts), "%.2f-%.2f" % (min(ts), max(ts)) if len(ts) > 1 else "1 回だけ", "%.0f" % max(mb) if mb else "?"), w))), flush=True)
+            print("  ".join(cell(s, n, i > 0) for i, (s, n) in enumerate(zip((name, str(rs[0][2]), "%.2f" % statistics.median(ts), "%.2f-%.2f" % (min(ts), max(ts)) if len(ts) > 1 else "1 回だけ", "%.0f" % max(mb) if mb else "?", "-" if again is None else "%.2f" % again), w))), flush=True)
         row("初回だけ", [first])
-        for name, src, fl in [("1 + 2 だけ", tiny, [])] + jobs:
+        for k, (name, src, fl) in enumerate([("1 + 2 だけ", tiny, [])] + jobs):
             rs = []
-            for _ in range(rounds):
-                r = one(src, fl, work)
+            for i in range(rounds):
+                r = one(src, fl, work, "m%d_%d" % (k, i))
                 if isinstance(r, str): print("%s: 測れません: %s" % (name, r), flush=True); bad += 1; rs = []; break
                 rs.append(r)
                 if r[0] > 20: break
-            if rs: row(name, rs)
+            if not rs: continue
+            r = one(src, fl, work, "m%d_%d" % (k, i)); row(name, rs, None if isinstance(r, str) else r[0])
         end = [l for l in machine() if l.startswith("状態")]
         print("\n「初回だけ」は `1 + 2` を、コンパイラ自身の翻訳(.pyc)が無い所から出した時。2 回目からは「1 + 2 だけ」になる")
+        print("「2 度目」は、何も変えずにもう一度コンパイルした時。前に覚えた結果を使う(使わないなら環境変数 SIGN_NO_CACHE=1)")
         if end: print("終わりの" + end[0])
     return 1 if bad else 0
 
