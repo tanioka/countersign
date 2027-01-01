@@ -14,10 +14,11 @@
   wide2  同じ数の、字面でない 2〜3 倍と 1〜2 倍
 呼び出しの比べ(sh run.sh call)は、今(既定)と、すぐ返る呼びを枠を作る前に返す版(--early)。
   tree   二分木の形の呼び(半分がすぐ返る)                     deep   500 段の再帰(すぐ返るのは最後の 1 回だけ。得がほとんど無い形)
+並ぶ位置の比べ(sh run.sh align)は、fib・deep・tree の関数を 0・4・8・12 バイトずらした物(layout.py)。命令は同じで、位置だけが違う。
 割り算の幅の比べ(sh run.sh sdiv)は、割り算の命令 1 つの待ち時間(sdiv x と sdiv w。divlat.py)と、素数の割り算を手で sdiv w に替えた物。コンパイラにはまだ入れていない。
-使い方: python3 speed.py [par|div|intmin|mul|sdiv|call] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
+使い方: python3 speed.py [par|div|intmin|mul|sdiv|call|align] [周の数 5] [走らせる前に置く命令(qemu-aarch64 など)]"""
 import os, statistics, subprocess, sys, time
-HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; IMIN = "intmin" in sys.argv[1:2]; MUL = "mul" in sys.argv[1:2]; SDIV = "sdiv" in sys.argv[1:2]; CALL = "call" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV or IMIN or MUL or SDIV or CALL else sys.argv[1:]
+HERE = os.path.dirname(os.path.abspath(__file__)); PAR = "par" in sys.argv[1:2]; DIV = "div" in sys.argv[1:2]; IMIN = "intmin" in sys.argv[1:2]; MUL = "mul" in sys.argv[1:2]; SDIV = "sdiv" in sys.argv[1:2]; CALL = "call" in sys.argv[1:2]; ALIGN = "align" in sys.argv[1:2]; ARGS = sys.argv[2:] if PAR or DIV or IMIN or MUL or SDIV or CALL or ALIGN else sys.argv[1:]
 RUN = ARGS[1:]; N = int(ARGS[0]) if ARGS else 5
 WANT = {"fib": "14930352", "count": "300000000", "primes": "78498", "collatz": "524"}
 KIND = [("今", ""), ("検査残し", "_norange"), ("最適化無", "_noopt")]
@@ -36,6 +37,7 @@ if MUL:                       # 掛け算の比べ(sh run.sh mul): --no-mul32・
 if CALL:                      # 呼び出しの比べ(sh run.sh call)
     WANT = {"fib": "14930352", "tree": "419430400", "deep": "50000000"}
     KIND = [("早く返る", "_early"), ("今", "")]
+if ALIGN: WANT = {}           # 並ぶ位置の比べ(sh run.sh align): 下で別に測る
 if SDIV:                      # 割り算の幅の比べ(sh run.sh sdiv)
     WANT = {"primes": "78498"}
     KIND = [("sdiv w(手で替えた)", "_divw"), ("今(sdiv x)", "")]
@@ -62,6 +64,17 @@ for p, want in WANT.items():
             if r.stdout.strip() != want or r.returncode: bad += 1; print("DIFF  speed_%s%s rc=%d %r(正しくは %s) %s" % (p, s, r.returncode, r.stdout[:80], want, r.stderr[:200]))
     base = statistics.median(T[""])
     print("%-8s" % p + "  ".join("%s 中央 %.3f 最速 %.3f 最遅 %.3f(%.2f 倍)" % (n, statistics.median(T[s]), min(T[s]), max(T[s]), statistics.median(T[s]) / base) for n, s in KIND), flush=True)
+if ALIGN:
+    import layout
+    ans = {"fib": "14930352", "deep": "50000000", "tree": "419430400"}
+    for p, _ in layout.PROGS:
+        T = {(v, s): [] for v in layout.VERS for s in layout.SHIFTS}
+        for _ in range(N):
+            for v, s in T:
+                t = time.perf_counter(); r = subprocess.run(RUN + [os.path.join(HERE, "bin", layout.name(p, v, s))], stdin=subprocess.DEVNULL, capture_output=True, text=True); T[v, s].append(time.perf_counter() - t)
+                if r.stdout.strip() != ans[p] or r.returncode: bad += 1; print("DIFF  %s rc=%d %r" % (layout.name(p, v, s), r.returncode, r.stdout[:80]))
+        print("%-5s ずらし  %s   (中央、秒)" % (p, "  ".join("%5d" % s for s in layout.SHIFTS)))
+        for v, n in zip(layout.VERS, ("今        ", "早く返る・前の検査", "早く返る・短い検査")): print("  %s  %s" % (n, "  ".join("%.3f" % statistics.median(T[v, s]) for s in layout.SHIFTS)), flush=True)
 if SDIV:
     import divlat
     T = {j: [] for j in divlat.jobs()}
