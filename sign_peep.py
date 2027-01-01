@@ -6,6 +6,7 @@
   P3 コピーの伝播          mov xA,xB … xA を読む              →  xB を読む(あとで xA が読まれなければ mov を消す)
   P4 定義の付け替え        … xA を作る … mov xB,xA             →  最初から xB に作る(xA がそのあと読まれなければ)
   P5 次の行へ飛ぶだけの b、mov xA,xA を消す
+  P4 は、x19〜x28 に載せた物へも別の段(seat)で広げる
 安全のための決まり(判らなければ何もしない):
   - ラベル・指令・未知の命令・bl/blr/br/ret・罠以外への分岐は『全部読まれる』とみなす(そこで探索を止め、消さない)。
   - 罠(`.Ltrap*`)への分岐は何も読まない(罠の先はレジスタを見ない。x16 だけ書く)。
@@ -110,6 +111,9 @@ def _dead_after(items, pos, r):
             if mn == "bl" and len(ops) == 1 and not ops[0].startswith(("_sign_", "_.", ".")) : return r >= 9 and r != 17      # Sign の関数の呼び: 引数は x0〜x7・x8・x15・x17 だけ。x9〜x12 の値は呼びをまたいで生きない(AAPCS の破壊される側)
             if mn == "b" and len(ops) == 1 and ops[0] in labels: k = labels[ops[0]]; continue
             kind, rd, wr, wf = _info(it, strict=False)
+            if kind == "barrier" and _CTX.get("saved") and mn in ("ldp", "stp") and len(ops) == 3 and ops[2].startswith("[x29, #") and "!" not in ops[2] and all(re.fullmatch(r"x(19|2[0-8])", o) for o in ops[:2]):
+                kind, rd, wr = "frame", set() if mn == "ldp" else {int(o[1:]) for o in ops[:2]}, set() if mn == "stp" else {int(o[1:]) for o in ops[:2]}      # x19〜x28 の保存と復元(seat の間だけ見分ける)
+            elif kind == "barrier" and _CTX.get("saved") and mn == "cneg" and re.fullmatch(r"x\d+", ops[0]): kind, rd, wr = "alu", {n for _, n in _regs(ops[1])}, {int(ops[0][1:])}
             if mn.startswith("b.") and len(ops) == 1 and ops[0] in labels:
                 if not walk(labels[ops[0]]): return False
                 k += 1; continue
@@ -218,13 +222,13 @@ def p_copy_prop(items):
     return ch
 
 
-def p_retarget(items):
+def p_retarget(items, seats=SAFE):
     ch = False
     for j, it in enumerate(items):
         if not isinstance(it, Ins) or it.mn != "mov" or len(it.ops) != 2: continue
         if not (re.fullmatch(r"x\d+", it.ops[0]) and re.fullmatch(r"x\d+", it.ops[1])): continue
         b, a = int(it.ops[0][1:]), int(it.ops[1][1:])
-        if a == b or a not in SAFE or b not in SAFE: continue
+        if a == b or a not in SAFE or b not in seats: continue
         if not _dead_after(items, j, a): continue
         trial = {}; found = False
         for k in range(j - 1, -1, -1):
@@ -254,6 +258,21 @@ def p_selfmov(items):
         if isinstance(it, Ins) and it.mn == "mov" and len(it.ops) == 2 and it.ops[0] == it.ops[1] and re.fullmatch(r"x\d+", it.ops[0]):
             items[i] = "del"; ch = True
     return ch
+
+
+def seat(lines):
+    """P4 を、枠の代わりに x19〜x28 に載せた物(sign_opt.promote)へ広げる: `add x9, x19, #8` … `mov x19, x9` → `add x19, x19, #8`。
+    x19〜x28 は関数の中では普通のレジスタで、間に x19 を読む命令・分岐・呼びが無い時だけ替えるので、付け替えの確かめは P4 と同じ"""
+    if OFF[0]: return lines
+    work = [_parse(ln) for ln in lines]; _CTX["labels"] = {}; _CTX["labidx"] = set()
+    for k, ln in enumerate(lines):
+        mm = re.match(r"^([A-Za-z_.][\w.$]*):\s*$", ln)
+        if mm: _CTX["labels"][mm.group(1)] = k; _CTX["labidx"].add(k)
+    _CTX["saved"] = True
+    try:
+        while p_retarget(work, range(19, 29)): pass
+    finally: _CTX.pop("saved")
+    return [w.text() if isinstance(w, Ins) else ln for w, ln in zip(work, lines) if w != "del"]
 
 
 OFF = [False]                  # --no-peephole

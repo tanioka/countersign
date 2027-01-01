@@ -2,11 +2,12 @@
 """test_cons_loop.py — 並びの最後に自分を呼んで撒く再帰 `e (f t)~` を、機械語が輪で出す(写像 `[f,] xs` の補助も)。長い器でもスタックに積まない
 【実装】答えは、呼びを積む形(--no-consloop)とインタープリタの両方と同じ。変わるのは、使うスタックの量と速さだけ
 - 例: 答えを名指しした例。--strict で、インタープリタ = 輪 = 呼びのまま = 書いた答え
+- 端: 字面の番号で引く `v ' k` と、残り `v ' k~`。長さ 1〜5 の器・範囲・文字列 × 番号 -6〜6。範囲は刻みと向きも変える。答えは Python で数える
 - 小数: Float のリストを組む再帰(模擬機 a64emu で走らせて、ビット列を読む)
 - 長さ: 5,000 個・20,000 個の器と範囲を写す。答えが正しく、使うスタックが「答えの器の分 + 少し」に収まる(要素ごとの呼びなら 64 バイト以上)
 - 打切: 底に届かない再帰・スタックに入らない長さは、その行だけ `!_` にして知らせ、次の行は走る(value_spec V10・V11)
 - 乱: 種を決めて作った再帰。3 つの答えが同じか、断るか
-使い方: python3 test_cons_loop.py [例|小数|長さ|打切|乱 [件数] [種]] …"""
+使い方: python3 test_cons_loop.py [例|端|小数|長さ|打切|乱 [件数] [種]] …"""
 import contextlib, io, multiprocessing as mp, os, random, struct, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
 import test_slots as T
@@ -56,6 +57,20 @@ def both(p):
 # ---- 長さ: 写す物 × 出どころ。答えは Python で数える
 KINDS = [("[* 2,] V", lambda x: 2 * x), ("[> 40,] V", lambda x: x if x > 40 else None), ("[inc,] V", lambda x: x + 1), ("[ev,] V", lambda x: x if x % 2 == 0 else None), ("[10 /,] V", lambda x: 10 // x if x else None), ("d V", lambda x: x * 3)]
 DEFS = {"inc": "inc : n ? n + 1\n", "ev": EV, "d ": "d : [h ~t] ? (h * 3) (d t)~\n"}
+def edges():
+    """(源, 答え)。番地 0x10000 の n が、器の長さか範囲の終わりを決める"""
+    out = []; ks = range(-6, 7); at = "".join(" (v ' %d)" % k for k in ks); got = lambda xs: [xs[k] for k in ks if -len(xs) <= k < len(xs)]
+    for n in range(1, 6):
+        lo = n - 3 * n + 2
+        for src, xs in (("(b (@0x10000))", list(range(n, -1, -1))), ("[1 ~ (@0x10000)]", list(range(1, n + 1))), ("[(@0x10000) ~ 1]", list(range(n, 0, -1))), ("[%d ~+ 3 ~ (@0x10000)]" % lo, list(range(lo, n + 1, 3))), ("[9 ~+ -2 ~ (@0x10000)]", list(range(9, n - 1, -2)))):
+            out.append((MEM % n + B + "f : [~v] ?%s 77\n\nf %s" % (at, src), got(xs) + [77]))
+            for k in (1, 2, 3): out.append((MEM % n + B + "f : [~v] ? ||v ' %d~|| 5 ((v ' %d~) ' 0) 77\n\nf %s" % (k, k, src), [max(len(xs) - k, 0), 5] + xs[k:k + 1] + [77]))
+        t = "abcde"[:n]; out.append((MEM % n + "s : `%s`\nf : [~v] ?%s `z`\n\nf s" % (t, at), "".join(got(t)) + "z"))
+    return out
+def edge(p):
+    if getattr(T, "PID", None) != os.getpid(): T.PID = os.getpid(); T.D = tempfile.mkdtemp()
+    src, want = p; w = T.interp(src + "\n"); c = shown(src + "\n", ()); want = str(want) if isinstance(want, list) else "`%s`" % want
+    return src, want, w, c, T.norm(c) == T.norm(w) == T.norm(want), c.startswith(("断り", "止"))
 FLOAT = [("f : [h ~t] ? (h + 0.5) (f t)~\n\nf (1 (@0x10000))", [1.5, 3.5]), ("f : [h ~t] ?\n\t||t|| = 0 : 0.25 8.5\n\t(h / 2.0) (f t)~\n\nf [1 ~ (@0x10000)]", [0.5, 1.0, 0.25, 8.5]), ("f : [h ~t] ? (h > 1.0 & h) (h * 2.0) (f t)~\n\nf (0.5 1.5)", [1.0, 1.5, 3.0])]
 def float_(p):
     src, want = p; r = []
@@ -163,8 +178,8 @@ def rnd(r):
     e = r.choice(("F0", "F0", "||F||", "F ' 0", "ln F") if kind == "S" else ("F0", "F0", "||F||", "F ' 0", "F ' -1", "1 F~ 9", "ln F~", "ln F", "F0")); use |= {"ln"} if "ln" in e else set()
     return MEM % r.choice((0, 1, 3, 5, -2)) + "".join(HELP[k] for k in HELP if k in use) + "f : %s ?\n\t%s\n\n" % (" ".join(ps), "\n\t".join(rows)) + e.replace("F0", c0).replace("F", "(%s)" % c0)
 if __name__ == "__main__":
-    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["例", "小数", "長さ", "打切", "乱"]; r = random.Random(nums[1] if len(nums) > 1 else 1); bad = 0
-    jobs = {"例": (go, [(MEM % 3 + s, w) for s, w in CASE]), "小数": (float_, [(MEM % 3 + s, w) for s, w in FLOAT]), "長さ": (long_, LONG), "打切": (stop_, STOP), "乱": (both, [(rnd(r), None) for _ in range(nums[0] if nums else 400)])}
+    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["例", "端", "小数", "長さ", "打切", "乱"]; r = random.Random(nums[1] if len(nums) > 1 else 1); bad = 0
+    jobs = {"例": (go, [(MEM % 3 + s, w) for s, w in CASE]), "端": (edge, edges()), "小数": (float_, [(MEM % 3 + s, w) for s, w in FLOAT]), "長さ": (long_, LONG), "打切": (stop_, STOP), "乱": (both, [(rnd(r), None) for _ in range(nums[0] if nums else 400)])}
     with mp.Pool(min(3, os.cpu_count() or 1), maxtasksperchild=60) as pool:
         for k in what:
             fn, src = jobs[k]; res = pool.map(fn, src, chunksize=2); ng = [x for x in res if not x[4]]; bad += len(ng); no = sum(x[5] for x in res)

@@ -182,6 +182,8 @@ sorry なし、公理は propext・Classical.choice・Quot.sound のみ(この�
 | `sched` | 10 | 56 |
 | `promote`・`promote_body` | 2・2 | 30・8 |
 
+2027-01-01 に、`peep2` の後の `seat`(枠の代わりに x19〜x28 に載せた値を、写さずに最初からそのレジスタに作る付け替え)を足した。検証器はそのまま使える(部分集合で 23 関数・文 60、全見本では 53 関数・文 132)。
+
 対象外の主な理由: 模型に無い命令(`umulh`・`and`・`eor`・`udiv`・`asr`・レジスタでのシフトなど。UInt と bit 演算)、順序をつけられない窓、大きすぎる関数。
 CI は tests.yml の `lean-opt` の job(`lean` の job の olean を受け取り、覗き穴を 2 つに分けて全部、sign_opt の段は部分集合)。
 

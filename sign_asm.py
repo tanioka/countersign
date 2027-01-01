@@ -1626,7 +1626,7 @@ class FnGen:
         if self.name in self.prog.est_fns():
             # 段の数の見積もりが外れた: 数えが底に届かない(止まらない再帰)か、見積もりより深い。処理系の計算の量・深さの打ち切りと同じく、
             # 走っている行まで抜けて、その行の答えを `!_` にする(value_spec V10・V11。途中まで伸ばした器を答えにしない)
-            self.emit("b.hi _sign_rowcut", "入らない: 段の数の見積もりが外れた(行の打ち切り。V10)"); self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
+            self.emit("b.hi .Ltrap_cut", "入らない: 段の数の見積もりが外れた(行の打ち切り。V10)"); self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
         else: self.emit("b.hi %s" % fail, "入らなければ何も書かず、器は作らない(`__`)")
 
     def emit_lenchk(self, n):
@@ -4152,14 +4152,21 @@ class FnGen:
             raise AsmError("`'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)")
         if self.prog.kind(r, self.kinds) != "I":
             raise AsmError("添字は Int だけです")
-        self.gen(r)
-        self.emit("mov x11, x0")
+        ll = l
+        while ll[0] == "block": ll = ll[1]
+        esz_ = CW if lk == "S" else 8; ck_ = k is not None and -4096 < k < 4096 // esz_ and self.still_list(ll)      # 字面の添字(`[h ~t]` の h は 0 番目): 長さと比べて、じかに読む
+        if not ck_:
+            self.gen(r)
+            self.emit("mov x11, x0")
         unit, done = self.prog.label(), self.prog.label()
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
-        ll = l
-        while ll[0] == "block": ll = ll[1]
-        if not self.still_list(ll):                          # 器を組む式・呼びは x11 を壊すので、添字を預けておく
+        if ck_:
+            self.load_list(l, "x9", "x10")
+            if k == 0: self.emit("cbz x10, %s" % unit, "空なら要素は無い")
+            elif k > 0: self.emit("cmp x10, #%d" % k); self.emit("b.ls %s" % unit, "範囲の外。読まない")
+            else: self.emit("subs x11, x10, #%d" % -k, "後ろから"); self.emit("b.lo %s" % unit, "範囲の外。読まない")
+        elif not self.still_list(ll):                          # 器を組む式・呼びは x11 を壊すので、添字を預けておく
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             o, self.ext_ok = self.ext_ok, True
             try: self.load_list(l, "x9", "x10")
@@ -4167,17 +4174,19 @@ class FnGen:
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
         else:
             self.load_list(l, "x9", "x10")
-        pos = self.prog.label()
-        self.emit("cmp x11, #0"); self.emit("b.ge %s" % pos)
-        self.emit("add x11, x11, x10", "負の添字は後ろから")
-        self.lines.append("%s:" % pos)
-        self.emit("cmp x11, x10"); self.emit("b.hs %s" % unit, "範囲の外(符号なしで比べると、後ろからでも足りない負の数も外れる)。読まない")
+        if not ck_:
+            pos = self.prog.label()
+            self.emit("cmp x11, #0"); self.emit("b.ge %s" % pos)
+            self.emit("add x11, x11, x10", "負の添字は後ろから")
+            self.lines.append("%s:" % pos)
+            self.emit("cmp x11, x10"); self.emit("b.hs %s" % unit, "範囲の外(符号なしで比べると、後ろからでも足りない負の数も外れる)。読まない")
+        at_ = "x9" if ck_ and k == 0 else "x9, #%d" % (k * esz_) if ck_ and k > 0 else "x9, x11" if esz_ == 1 else "x9, x11, lsl #%d" % (2 if esz_ == 4 else 3)
         if lk == "S":
-            self.emit("ldrb w0, [x9, x11]", "文字(ASCII の 1 バイト)") if CW == 1 else self.emit("ldr w0, [x9, x11, lsl #2]", "文字(utf32 の 4 バイト)")
+            self.emit("ldrb w0, [%s]" % at_, "文字(ASCII の 1 バイト)") if CW == 1 else self.emit("ldr w0, [%s]" % at_, "文字(utf32 の 4 バイト)")
             self.emit("b %s" % done)
             self.lines.append("%s:" % unit); self.emit("mov x0, #0", "Char の `__` は U+0000(niche)")
         else:
-            self.emit("ldr x0, [x9, x11, lsl #3]")
+            self.emit("ldr x0, [%s]" % at_, "%d 番目の要素" % k if ck_ else None)
             iaw_ = self.imel(l) and self.faware()
             if self.imel(l):                             # --intmin: 範囲の中の要素は `!_` でない(器は `!_` を持たない)。印のビット列は最小値(値)
                 if iaw_: self.emit("mov x17, #1", "印: 範囲の中の要素は値")
@@ -4228,6 +4237,16 @@ class FnGen:
         if rp != "x0": self.emit("mov %s, x0" % rp)
         if rl != "x1": self.emit("mov %s, x1" % rl)
 
+    def late_tail(self, a, f, i, args, flags):
+        """関数 f の i 番目の実引数 a が、読むだけの器・規則の末尾の切り出し `p ' k~` で、尽きた時に「呼び全体が `!_`」へすぐ飛べるなら (元の器, k)、でなければ None。
+        すぐ飛べるのは、後ろの実引数が外に何も起こさない時(実引数は、呼ぶ前に全部評価する)。残りだけの口 `[~xs]` は、尽きても本体が走る"""
+        u_ = self.strip(a)
+        if flags or u_[0] != "bin" or self.prog.rest0(f, self.prog.fns[f][i], i, len(args)): return None
+        tl_ = self.prog.tail_of(u_)
+        if tl_ is None or not 1 <= tl_[1] < 256: return None
+        b_ = self.strip(tl_[0])
+        return (b_, tl_[1]) if b_[0] == "id" and b_[1] in self.slot and all(self.prog.effect_free(x_) for x_ in args[i + 1:]) else None
+
     def cons_ok(self, x):
         """並びの最後に撒く自分への呼び x を輪にできるか: 実引数の器が、この関数の置き場(回るたびに捨てる)に組んだ物でない"""
         c = self.strip(x)
@@ -4238,7 +4257,7 @@ class FnGen:
         """並び `e1 … ek (f a)~`(前の要素 infos はみな数。最後の呼びは last_)を、輪の 1 回として出す: 要素を順に計算して続きを書く所(sdest)へ書き、実引数を替えて先頭へ戻る。
         実引数が `!_` なら、最後の回の答えは `!_`(長さ 0): 輪で書いた分だけが答え(cons_join)"""
         fail = self.prog.label(); k = len(infos); bad = fail
-        if self.name in self.prog.est_fns(): bad = "_sign_rowcut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True      # 段の数の見積もりが外れた(emit_fit_fail と同じ)
+        if self.name in self.prog.est_fns(): bad = ".Ltrap_cut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True      # 段の数の見積もりが外れた(emit_fit_fail と同じ)
         def room(c):
             self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る残りの個数")
             if c == 1: self.emit("cbz x10, %s" % bad, "入らない")
@@ -4266,7 +4285,7 @@ class FnGen:
     def gen_cons_str(self, plan, last_):
         """文字だけを並べて最後に自分を呼ぶ連結 `c1 … ck (f a)` を、輪の 1 回として出す(gen_cons の文字列の版。U+0000 = `!_` は書かない)"""
         fail = self.prog.label(); bad = fail
-        if self.name in self.prog.est_fns(): bad = "_sign_rowcut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
+        if self.name in self.prog.est_fns(): bad = ".Ltrap_cut"; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
         for _, d in plan:
             sk = self.prog.label()
             self.gen_char_value(d); self.emit("cbz x0, %s" % sk, "U+0000(__)は並びから消える")
@@ -4535,6 +4554,14 @@ class FnGen:
                 tmps.append(([t1, t2], kd)); gws.append((ets, kd, t1, t2, cacc, pre_))
                 continue
             if kd in WIDE:
+                tl_ = self.late_tail(a, f, ai, args, fl_mask or fl_relay)
+                if tl_ is not None and self.prog.kind(tl_[0], self.kinds) == kd:      # `[h ~t]` の t をそのまま渡す: 尽きていれば、器を作らずに「呼び全体が `!_`」へ飛ぶ
+                    if early_ is None: early_ = self.prog.label()
+                    es_ = {"L": 8, "G": 8, "S": CW, "N": 16}[kd]; self.load_list(tl_[0], "x9", "x10")
+                    self.emit("cmp x10, #%d" % tl_[1]); self.emit("b.ls %s" % early_, "尽きた末尾は `!_` で、呼び全体が `!_`")
+                    t1 = self.tmp(); t2 = self.tmp(); self.emit("add x0, x9, #%d" % (tl_[1] * es_), "%d 番目から終わりまで(コピーしない)" % tl_[1]); self.emit("sub x1, x10, #%d" % tl_[1])
+                    self.emit("str x0, [x29, #%d]" % self.off(t1), "実引数(ptr)"); self.emit("str x1, [x29, #%d]" % self.off(t2), "実引数(len)")
+                    tmps.append(([t1, t2], kd)); early_args.add(ai); continue
                 if self.prog.kind(a, self.kinds) != kd and not (kd == "L" and self.prog.one_elem(a) is not None): raise AsmError("%s: %s を受ける仮引数に、別の種類の物が渡されています" % (f, {"L": "リスト", "S": "文字列", "N": "入れ子のリスト"}[kd]))
                 self.load_list(a, "x0", "x1")
                 if fl_mask and ai in mcells:
@@ -4549,7 +4576,11 @@ class FnGen:
                 sa = self.strip(a)
                 if self.prog.kind(a, self.kinds) != "R" and not (sa[0] == "bin" and sa[1] == "~" and self.prog.range_values(sa) is not None):
                     raise AsmError("%s: 規則を受ける仮引数に、別の種類の物が渡されています" % f)
-                self.load_rule(a, "x0", "x1", "x2")
+                tl_ = self.late_tail(a, f, ai, args, False)
+                if tl_ is not None and tl_[1] == 1 and self.rule_param(tl_[0]):      # 規則の末尾: 次の要素が無ければ「呼び全体が `!_`」へ飛ぶ
+                    if early_ is None: early_ = self.prog.label()
+                    self.load_rule(tl_[0], "x9", "x1", "x2"); self.rule_has("x9", "x1", "x2", True, early_); self.emit("add x0, x9, x1", "start + step"); early_args.add(ai)
+                else: self.load_rule(a, "x0", "x1", "x2")
                 ts = [self.tmp() for _ in range(3)]
                 for t, rg, nm in zip(ts, ("x0", "x1", "x2"), ("start", "step", "end")): self.emit("str %s, [x29, #%d]" % (rg, self.off(t)), "実引数(%s)" % nm)
                 tmps.append((ts, kd))
@@ -4592,12 +4623,12 @@ class FnGen:
         if any(void_) and all(void_):
             self.prog.trap_used = True; self.prog.kind_trap = True; self.emit("b .Ltrap_kind", "括りの口に来た `!_` は席を取り、本体は走る(R122)。出す側は、写しの無い呼びの席を表せないので罠"); return
         marg = [i for i, a in enumerate(args) if pk[i] in ("I", "D", "Q") and self.mu(a) and i not in rest0_ and i not in early_args]      # 小数(D)の `!_` も同じ niche のビット(-0.0 は NEGZ で別)
-        warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (nil_(a) or self.strip(a)[0] == "id" and (self.name, self.strip(a)[1]) in DESTR_REST or self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] in ("cases", "lift1") or self.strip(a)[0] == "bin" and (self.strip(a)[1] not in ("*", "/", "^") or self.prog.rep_empty(self.strip(a)))))]
+        warg = [i for i, a in enumerate(args) if i not in rest0_ and i not in early_args and pk[i] in WIDE and (nil_(a) or self.strip(a)[0] == "id" and (self.name, self.strip(a)[1]) in DESTR_REST or self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] in ("cases", "lift1") or self.strip(a)[0] == "bin" and (self.strip(a)[1] not in ("*", "/", "^") or self.prog.rep_empty(self.strip(a)))))]
         rk = self.prog.retk.get(f, "I")
         carg = [i for i, a in enumerate(args) if pk[i] == "C" and i not in rest0_ and not (self.strip(a)[0] == "lit" or self.strip(a)[0] == "id" and self.strip(a)[1] in self.prog.chars)]
         rarg = []                                        # 規則(範囲)の実引数: 末尾の切り出しが尽きた・端点が `!_` などで、要素の無い規則になりうる物
         for i, a in enumerate(args):
-            if pk[i] != "R" or i in rest0_: continue
+            if pk[i] != "R" or i in rest0_ or i in early_args: continue
             x_ = self.strip(a)
             if x_[0] == "id" or x_[:2] == ("bin", "~") and not any(self.mu(y_) for y_ in x_[2:] if isinstance(y_, tuple) and y_[:2] not in (("bin", "~+"), ("bin", "~-"), ("bin", "~*"), ("bin", "~/"))) and x_[2][:1] != ("bin",): continue
             rarg.append(i)
@@ -4667,7 +4698,7 @@ class FnGen:
                 for kx in self.cse_lazy: self.emit("movz x9, #0x8000, lsl #48"); self.emit("str x9, [x29, #%d]" % self.off(self.cse[kx]), "ループ不変式のスロットを空にする(仮引数が替わる)")
                 if self.cons_n is not None and cons[1] and self.prog.eat_index(("seq", items), self.name) is None:      # 器を食わず、書かない回もある: 止まらない輪になりうるので数える
                     self.cons_cnt = True; self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
-                    self.emit("ldr x9, [x29, #%d]" % self.off(self.cons_n), "残りの回数"); self.emit("cbz x9, _sign_rowcut", "底に届かない(行の打ち切り。V10)")
+                    self.emit("ldr x9, [x29, #%d]" % self.off(self.cons_n), "残りの回数"); self.emit("cbz x9, .Ltrap_cut", "底に届かない(行の打ち切り。V10)")
                     self.emit("sub x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(self.cons_n))
                 self.lines.append("@@SPBACK")
             self.emit("b %s" % self.entry, "自分への末尾呼び出し")
@@ -4827,7 +4858,7 @@ class FnGen:
                 elif isinstance(j, int) and len(tmps[j][0]) == 3:         # 規則(範囲)の引数: 要素の数は 3 つ組から数える。いくらでも大きくなれるので、残りのスタックに入るかを見る
                     for rg_, t_ in zip(("x9", "x10", "x12"), tmps[j][0]): self.emit("ldr %s, [x29, #%d]" % (rg_, self.off(t_)), "第 %d 引数の規則" % (j + 1))
                     self.emit_rule_count("x9", "x10", "x12", "x14"); self.emit("mov x9, x14", "要素の数")
-                    self.emit("lsr x10, x9, #32"); self.emit("cbnz x10, _sign_rowbig", "多すぎる(行の打ち切り。V10)"); big_ = True
+                    self.emit("lsr x10, x9, #32"); self.emit("cbnz x10, .Ltrap_big", "多すぎる(行の打ち切り。V10)"); big_ = True
                 elif isinstance(j, int): self.emit("ldr x9, [x29, #%d]" % self.off(tmps[j][0][1]), "第 %d 引数の器の長さ" % (j + 1))
                 elif j[0] == "neg":                                       # Int の引数を負にした値(負なら 0): 負から始まるカウンタの回る回数の見積もり
                     lk = self.prog.label()
@@ -4857,7 +4888,7 @@ class FnGen:
                 self.emit("mov x10, sp"); self.emit("subs x10, x10, x9")
                 if PAR[0] is None: self.emit("adrp x12, _sign_stack_limit"); self.emit("add x12, x12, :lo12:_sign_stack_limit"); self.emit("ldr x12, [x12]", "スタックの限り")
                 else: self.emit("mrs x12, tpidr_el0"); self.emit("ldr x12, [x12, #32]", "スタックの限り(スレッドごと)")
-                self.emit("ccmp x10, x12, #0, hs"); self.emit("b.lo _sign_rowbig", "残りのスタックに入らない(行の打ち切り。V10)")
+                self.emit("ccmp x10, x12, #0, hs"); self.emit("b.lo .Ltrap_big", "残りのスタックに入らない(行の打ち切り。V10)")
             self.emit("sub sp, sp, x9", "返値スロット。呼ぶ側が実行時の上界で取る")
             self.emit("mov x8, sp")
             if bk is None: self.emit("mov x15, x11", "入る個数")
@@ -5123,6 +5154,12 @@ class FnGen:
         tl_ = self.prog.tail_of(n) if n[0] == "bin" and n[1] == "'" else None
         if tl_ is not None and self.prog.kind(tl_[0], self.kinds) == "R":
             # 規則の末尾の切り出し `r ' k~`: k が要素の数より小さければ {start + k·step, step, end}、尽きれば `!_`(要素の無い規則)
+            if tl_[1] == 1 and self.rule_param(tl_[0]):
+                u_, d_ = self.prog.label(), self.prog.label()
+                self.load_rule(tl_[0], "x9", "x10", "x12"); self.rule_has("x9", "x10", "x12", True, u_)
+                self.emit("add %s, x9, x10" % r0, "start + step"); self.emit("mov %s, x10" % r1); self.emit("mov %s, x12" % r2); self.emit("b %s" % d_)
+                self.lines.append("%s:" % u_); self.emit("mov %s, #0" % r0); self.emit("mov %s, #1" % r1); self.emit("movn %s, #0" % r2, "要素の無い規則")
+                self.lines.append("%s:" % d_); return
             self.load_rule(tl_[0], "x0", "x1", "x2")
             ts_ = [self.tmp() for _ in range(3)]
             for t_, rg_ in zip(ts_, ("x0", "x1", "x2")): self.emit("str %s, [x29, #%d]" % (rg_, self.off(t_)))
@@ -5178,9 +5215,25 @@ class FnGen:
         for r, src in ((r0, "x0"), (r1, "x1"), (r2, "x2")):
             if r != src: self.emit("mov %s, %s" % (r, src))
 
+    def rule_param(self, l):
+        """規則の仮引数か(作った所で要素の数を 1 度数えてあり、溢れない)。終わりの無い規則を使うプログラムでは、いつもの道"""
+        u_ = self.strip(l); return not self.prog.open_used and u_[0] == "id" and u_[1] in self.slot and self.kinds[u_[1]] == "R"
+
+    def rule_has(self, rs, rst, re_, one, unit):
+        """規則 {rs, rst, re_} に 0 番目(one なら 1 番目)の要素が無ければ unit へ飛ぶ。割り算はしない: 終わりまでの隔たりを歩幅の向きで見て、0 以上(one なら歩幅の大きさ以上)か。x13・x14 を壊す"""
+        self.emit("sub x14, %s, %s" % (re_, rs), "end - start"); self.emit("cmp %s, #0" % rst); self.emit("cneg x14, x14, lt", "歩幅の向きで見た隔たり")
+        if one: self.emit("cneg x13, %s, lt" % rst, "歩幅の大きさ(-2^63 なら符号なしで 2^63)"); self.emit("cmp x14, #0"); self.emit("ccmp x14, x13, #0, ge"); self.emit("b.lo %s" % unit, "次の要素は無い")
+        else: self.emit("tbnz x14, #63, %s" % unit, "要素は無い")
+
     def gen_index_rule(self, l, r):
         """`規則 ' i`: 添字を 0 〜 個数-1(負は後ろから)に均し、start + i × step。外れれば `__`。ロードではなく算術。"""
         if self.prog.kind(r, self.kinds) != "I": raise AsmError("添字は Int だけです")
+        if self.prog.const_int(r) in (0, 1) and self.rule_param(l):
+            unit, done = self.prog.label(), self.prog.label(); one_ = self.prog.const_int(r) == 1
+            self.load_rule(l, "x9", "x10", "x12"); self.rule_has("x9", "x10", "x12", one_, unit)
+            if one_: self.emit("add x0, x9, x10", "start + step")
+            else: self.emit("mov x0, x9", "start")
+            self.emit("b %s" % done); self.lines.append("%s:" % unit); self.niche("x0"); self.lines.append("%s:" % done); return
         self.gen(r); self.emit("mov x11, x0")
         unit, done, pos = self.prog.label(), self.prog.label(), self.prog.label()
         if self.mu(r):
@@ -15584,7 +15637,7 @@ class Program:
         if getattr(self, "q_dom", False) and getattr(self, "q_used", False): raise AsmError("UInt・番地か Float かが実行で決まる数の計算は、まだ出せません(印は Int と Float しか分けない)")
         if getattr(self, "row_cut", False):
             self.trap_used = True; self.work_trap = True      # 預けていない所での打ち切りは .Ltrap_work へ飛ぶ: 罠の札を必ず出す(無いと組み立てで「Undefined temporary symbol」)
-            out += ["_sign_rowcut:  // 行の打ち切り(V10): 行の始めに預けた sp・x29・x19〜x28 へ戻り、その行の打ち切りの所へ飛ぶ。預けていなければ罠",
+            out += [".Ltrap_cut:  // 飛ぶ所からは罠と同じ(戻らず、レジスタも見ない)なので、罠の名で飛ぶ(最適化が、ふつうの道だけを見られる)", "_sign_rowcut:  // 行の打ち切り(V10): 行の始めに預けた sp・x29・x19〜x28 へ戻り、その行の打ち切りの所へ飛ぶ。預けていなければ罠",
                     "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
             if self.target == "linux":
                 m_ = len(_CUT_MSG)
@@ -15594,7 +15647,7 @@ class Program:
                     "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
             if getattr(self, "big_cut", False):
                 m_ = len(_BIG_MSG)
-                out += ["_sign_rowbig:  // 返す器の置き場が、残りのスタックに入らない(確保の失敗。V10): 行の打ち切り。預けていなければ罠", "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
+                out += [".Ltrap_big:", "_sign_rowbig:  // 返す器の置き場が、残りのスタックに入らない(確保の失敗。V10): 行の打ち切り。預けていなければ罠", "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
                 if self.target == "linux":
                     out += ["\tmov x0, #2  // 知らせは行ごとに 1 回(V11)", "\tadrp x1, _sign_big_msg", "\tadd x1, x1, :lo12:_sign_big_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
                             "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]"]
