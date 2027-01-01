@@ -60,7 +60,7 @@ check("並び: sort(逆順)", val(seq(*setarr(A, [5, 4, 3, 2, 1]), f"arr_sort {A
 ld = f"ld : i n ?\n\ti >= n : 0\n\t(arr_set {A} i (n - i)) : ld (i + 1) n\n\n"
 check("並び: sort(300 個の逆順)", val(ld + f"seq3 (ld 0 300) (arr_sort {A} 300) (arr_sorted {A} 300 , {g(A, 0)} , {g(A, 299)})"), "[1 1 300]")
 check("並び: max min find count", val(seq(*setarr(A, [5, 2, 9, 2]), "(" + f"arr_max {A} 4 , arr_min {A} 4 , arr_find {A} 4 9 , arr_find {A} 4 77 , arr_count {A} 4 2" + ")")), "[9 2 2 -1 2]")
-check("並び: reverse(偶数・奇数)", val(seq(*setarr(A, [1, 2, 3, 4]), f"arr_reverse {A} 4", arr_list(A, 4))) + val(seq(*setarr(B, [1, 2, 3]), f"arr_reverse {B} 3", arr_list(B, 3))), "[4, 3, 2, 1][3, 2, 1]")
+check("並び: reverse(偶数・奇数)", val(seq(*setarr(A, [1, 2, 3, 4]), f"arr_reverse {A} 4", arr_list(A, 4))) + val(seq(*setarr(B, [1, 2, 3]), f"arr_reverse {B} 3", arr_list(B, 3))), "[4 3 2 1][3 2 1]")
 check("並び: swap", val(seq(f"arr_set {A} 0 1", f"arr_set {A} 1 2", f"arr_swap {A} 0 1", f"({g(A, 0)} , {g(A, 1)})")), "[2 1]")
 check("並び: bsearch と sorted", val(seq(*setarr(A, [1, 3, 5, 7]), f"(arr_bsearch {A} 4 5 , arr_bsearch {A} 4 1 , arr_bsearch {A} 4 7 , arr_bsearch {A} 4 4 , arr_sorted {A} 4)")), "[2 0 3 -1 1]")
 check("並び: sorted(崩れている)", val(seq(*setarr(A, [1, 3, 2]), f"arr_sorted {A} 3")), "0")
@@ -96,7 +96,7 @@ sl = "sl : p ? str_len p\n"
 check("文字列: split の中身(欄ごとの長さ)", val(sl + seq(put(A, "a,bb,,ccc"), f"str_split {A} 44 {B} 10", f"(sl (arr_get {B} 0) , sl (arr_get {B} 1) , sl (arr_get {B} 2) , sl (arr_get {B} 3))")), "[1 2 0 3]")
 # --- 数値と文字列 ---
 for n in (0, 7, 10, 99, 100, 1204, 2147483647, -1, -1204, 123456789):
-    check(f"変換: str_int {n}", val(seq(f"str_int {A} {neg(n)}", f"(str_len {A} , str_to_int {A})")), f"[{len(str(n))}, {n}]")
+    check(f"変換: str_int {n}", val(seq(f"str_int {A} {neg(n)}", f"(str_len {A} , str_to_int {A})")), f"[{len(str(n))} {n}]")
 for n in (0, 7, 10, -1, -9, -10, 9223372036854775807, -9223372036854775808, 10 ** 30):      # 文字列の値(10 ** 30 は、桁に限りのない既定のモードだけ)
     check(f"変換: int_to_str {n}", run(f"println (int_to_str {n if abs(n) < 2 ** 63 or n == -2 ** 63 else '(10 ^ 30)'})", strict=abs(n) <= 2 ** 63)[0].split("\n")[0], str(n))
 o_, e_ = run("(int_to_str 1.5) | 7"); check("変換: int_to_str に小数を渡すと、知らせて __", (o_, "not-an-int" in e_), ("7", True))
@@ -139,7 +139,7 @@ check("見本 std_demo.sn: 統計を出す", (r.stdout.decode().splitlines()[:6]
 r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.sample("std_demo.sn")], input=b"", capture_output=True, cwd=HERE, timeout=60)
 check("見本 std_demo.sn: 空の入力", r.stdout.decode().splitlines()[0], "数がありません")
 # alpha1 R142: 器は口に前から 1 つずつ取られる。余った要素は、そこまでの答えの後ろに並ぶ
-check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0, 1]")
+check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0 1]")
 check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n!_")
 check("出力: println_int_list", run("seq3 (println_int_list [2 1]) (println_int_list [5]) (println_int_list [0 - 3 10 200 0])")[0].startswith("[2 1]\n[5]\n[-3 10 200 0]\n"), True)
 check("出力: print_int_list は改行なし", run("seq2 (print_int_list [1 2 3]) (print_int_list [4])")[0].startswith("[1 2 3][4]"), True)

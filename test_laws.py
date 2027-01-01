@@ -337,7 +337,7 @@ c = law("R41", "可変長の口は並びの終わりまで受ける。後から�
 val(c, "[+] 1 2 inc 3", "7", only="strict"); val(c, "inc [+] 5 6", "12", only="strict")
 val(c, "n 1 2 3", "[1 2 3]"); val(c, "[+] 1 2 3", "6")
 c = law("R47/G8G9廃止", "G8・G9 は廃止: 値の後ろに積まれた関数が、右の実引数を普通に受ける")
-val(c, "xs~ inc", "~[1, 2]", only="strict"); val(c, "5 add 3 _", "5", only="strict"); val(c, "5 f2 _ 3 4", "[5 -1]", only="strict")
+val(c, "xs~ inc", "~[1 2]", only="strict"); val(c, "5 add 3 _", "5", only="strict"); val(c, "5 f2 _ 3 4", "[5 -1]", only="strict")
 val(c, "5 f2", "5", only="strict"); val(c, "5 f2 _", "5", only="strict")
 c = law("R51/撒いた並び", "撒いた並びは流れの1項: 口が2つなら左からの畳み込み、口が1つなら書き下し(写像は [f,] だけ)、ほかは G19(2026-10-25 に決定)")
 M = "map : f [~l] ? [@f,] l~\nmap2 : f [~t] ? @f t~\nvs : 1 , 2 , 3\n"
@@ -649,7 +649,7 @@ for e in ("$[v , 1]", "$[inc , double]", "$(five , 99)", "$[(five , 1)]", "$[fiv
 for e in ("$[inc , !_]", "$[_ , 5]", "$[_ , !_]", "$[inc , i]", "[$five , 1]", "[$inc , $double]"): gate_not(c, PD + e, only="strict")
 c = law("R102", "`$x ' 0` は x を下ろした物(`@[$x]`)、`' k≠0` は領域の外で `_`")
 same(c, PD + "$vs ' 0", PD + "@[$vs]", only="strict"); same(c, PD + "[$five] ' 0", PD + "@[$five]", only="strict")
-val(c, "inc : x ? x + 1\n($inc ' 0) 5", "[$inc 5]")   # 仕様(`$x ' k` の段): `$inc ' 0` は `$inc` のまま(下ろさない)なので、5 に当てると [$inc, 5]。前の期待 6 は古い読みだった
+val(c, "inc : x ? x + 1\n($inc ' 0) 5", "[$inc 5]")   # 仕様(`$x ' k` の段): `$inc ' 0` は `$inc` のまま(下ろさない)なので、5 に当てると [$inc 5]。前の期待 6 は古い読みだった
 val(c, PD + "$vs ' 1", "__", only="strict")
 c = law("R104", "長さ 0 と分かる流れの `$` は `$_`(零射の番地。知らせない)。ほかの後置の印は G20")
 for e in ("$[]~", "$_~", "$[_]~", "$e0~"): same(c, PD + e, PD + "$_", only="strict"); warns(c, PD + e, "dollar-non-function", no=True, only="strict")

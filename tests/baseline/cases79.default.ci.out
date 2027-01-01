@@ -677,7 +677,7 @@ k677: strict=9            default=9            sasm=9
 k678: strict=9            default=9            sasm=9             
 k679: strict=$f           default=$f           sasm=$f            
 k680: strict=$h           default=$h           sasm=$h            
-k681: strict=ERR G22: 本体の枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4 default=1            sasm=1             
+k681: strict=ERR G22: 本体の枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4  default=1            sasm=1             
 k682: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R1 default=2            sasm=2             
 k683: strict=ERR G22: 本体の枝の値が `!_` と分かる値です。呼ばない定義でも断ります(§4 R128・R21 default=1            sasm=1             
 k684: strict=ERR G22: 既定値が `!_` と分かる値の仮引数 `y` は、呼ばない定義でも断ります(§4 R13 default=1            sasm=1             

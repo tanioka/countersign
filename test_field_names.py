@@ -15,7 +15,6 @@ def ng(what, src, got, want): global bad; bad += 1; print("NG  %s 答え %s / %s
 for n in ["zz1"] + sorted(sign_asm.NODE_KINDS):
     for f, (s, want) in FORM.items():
         src, want = s.replace("N", n) + "\n", want.replace("N", n)
-        if f == "印字": want = "[%s]" % ", ".join("%s: %d" % x for x in sorted([(n, 4), ("zz", 5)]))      # 欄は名前の順(docs/external_form.md)
         i = T.interp(src)
         if i != want: ng("処理系 " + f, src, i, want)
         try: c = T.comp(src)
