@@ -6,7 +6,8 @@ import { pathToFileURL } from "url";
 const at = f => import(pathToFileURL(path.join(path.resolve(process.argv[2]), f)).href);
 const { compile } = await at("compile.js"), { evaluate, newRuntimeEnv, isUnit, observe } = await at("interpreter.js");
 const only = process.argv.includes("--compile");
-const show = v => isUnit(v) ? "!_" : Array.isArray(v) ? "[" + v.map(show).join(", ") + "]" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v, (k, x) => typeof x === "bigint" ? String(x) : x) : String(v);
+// 並びは countersign の見せ方([1 2 3])に合わせる
+const show = v => isUnit(v) ? "!_" : Array.isArray(v) ? "[" + v.map(show).join(" ") + "]" : typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v, (k, x) => typeof x === "bigint" ? String(x) : x) : String(v);
 for (const [name, src] of JSON.parse(fs.readFileSync(0, "utf8"))) {
   const r = { name };
   try {
