@@ -1,12 +1,13 @@
 """formal/lean/SirZPE.lean の式の翻訳 `rootP` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の式で並べて比べる。
 既定の形 = Int の最小値を値の語と印 x17 の対で運ぶ(2026-12-29 から)。`--no-peephole --no-opt --no-range`、深さの検査なし。
-式は、名前(仮引数)・小さい字面・符号・`+ - * / %`。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, shutil, subprocess, sys, tempfile
 import sirzp_gen as G
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+CMP = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "=": "eq"}
 OPS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}
 
 
@@ -17,7 +18,15 @@ def gen(r, d):
         n = r.choice([0, 1, 1, 2, 3, 5, 7, 100]); return ("lit", n) if q < 0.85 else ("neg", ("lit", max(n, 1)))
     if r.random() < 0.12:
         a = gen(r, d - 1); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
+    if r.random() < 0.15:                                                       # 比べの値 `(x < 3) + 1`。字面どうしは前段が畳み、`(7 / 0) < y` は必ず `!_` と見て実引数から消す
+        a, b = (("lit", 3) if "var" not in str(x) and ("op" in str(x) or "vcmp" in str(x)) else x for x in (gen(r, d - 1), gen(r, d - 1))); return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
     return ("op", r.choice("++--**//%"), gen(r, d - 1), gen(r, d - 1))
+
+
+def flip(op, a, b):
+    """単位の形(#313 のオ): 字面の 0・1 が左の `0 < x`・`1 <= x` は、読む段で `x > 0`・`x >= 1` と同じ木になる(答えは x)"""
+    n = 0 if a == ("neg", ("lit", 0)) else a[1] if a[0] == "lit" else None; lit = b[0] == "lit" or b[0] == "neg" and b[1][0] == "lit"
+    return ({"<": ">", "<=": ">=", ">": "<", ">=": "<="}[op], b, a) if not lit and (n == 0 and op != "=" or n == 1 and op in ("<=", ">=")) else (op, a, b)
 
 
 def src(e):
@@ -35,6 +44,7 @@ def lean(e):
         c = "E.anil"
         for a in reversed(e[2]): c = "(E.acons %s %s)" % (lean(a), c)
         return "(E.callN %d %s)" % (e[1], c)
+    if e[0] == "vcmp": o, a, b = flip(*e[1:]); return "(E.cmp .%s %s %s)" % (CMP[o], lean(a), lean(b))
     return "(E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
 
 
