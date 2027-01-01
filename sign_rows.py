@@ -1230,9 +1230,13 @@ class Info:
     def hasty(self, c, x):
         """式 x の中の c を先に読むと、x の中で c より前にある書き込みの、書く前の値を見てしまうか(c はメモリを読む式)"""
         if not self.reads(c) or not self.noisy(x): return False
-        parts = set(); wrote = [False]
+        parts, seen = set(), set(); wrote = [False]
+        def flat(y):
+            """括りと、後の段への印を除いた式"""
+            if isinstance(y, list): return [flat(z) for z in y]
+            if not isinstance(y, tuple) or not y: return y
+            return flat(y[1]) if y[0] == "block" else tuple(flat(z) if isinstance(z, (tuple, list)) else z for z in y)
         def atoms(y):
-            y = unb(y)
             if y[0] in ("bin", "norm") and (y[0] == "norm" or len(y) == 4 and y[1] in ("&", "|", ";")):
                 for z in y[1:] if y[0] == "norm" else y[2:]: atoms(z)
             elif self.reads(y): parts.add(repr(y))
@@ -1240,10 +1244,12 @@ class Info:
             """読む順にたどって、書き込みの後で、先に読む式に着くか"""
             if isinstance(y, list): return any([go(z) for z in y])
             if not isinstance(y, tuple) or not y: return False
-            u = unb(y); hit = wrote[0] and repr(u) in parts; hit = any([go(z) for z in kids(u) if isinstance(z, (tuple, list))]) or hit
-            if u[0] == "bin" and len(u) == 4 and u[1] == "#" or u[0] == "seq" and isinstance(u[1], list) and u[1] and unb(u[1][0])[0] == "id" and self.noisy(u[1][0]): wrote[0] = True
-            return hit
-        atoms(c); return go(x)
+            k = repr(y); late = k in parts and wrote[0]
+            if k in parts: seen.add(k)
+            late = any([go(z) for z in kids(y) if isinstance(z, (tuple, list))]) or late
+            if y[0] == "bin" and len(y) == 4 and y[1] == "#" or y[0] == "seq" and isinstance(y[1], list) and y[1] and y[1][0][0] == "id" and self.noisy(y[1][0]): wrote[0] = True      # 書くのは、項を読んだ後
+            return late
+        atoms(flat(c)); return go(flat(x)) or not parts <= seen      # 直した後の式で、x の中のどこに当たるか分からなければ、先に読まない
 
     def acts(self, x, loc):
         """どの枝を通っても必ず走る、書き込み・装置の読みの数。(式か関数の名前) → 回数。走るかどうかが値で決まる呼び(`wr (x > 5)`)は数えない"""

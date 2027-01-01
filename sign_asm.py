@@ -5728,7 +5728,7 @@ class FnGen:
                 # 軽くない実引数(関数の呼び `sh … (bv …)`)が `!_` になりうる: 1 度だけ先に計算して置き場に預け、預けた値を軽い実引数として組み分ける。
                 # 先に計算するので、並びの前の要素は外に何も起こさない物だけ(処理系と同じ順の効果。実引数は処理系でも 1 度だけ評価される)
                 hv_ = [jj for jj, a in enumerate(args_) if jj not in seat_ and self.mu(a) and not light0(a)]
-                if len(hv_) == 1 and self.prog.kind(args_[hv_[0]], self.kinds) in ("I", "D") and all(self.prog.effect_free(it_) for it_ in items[:i]) \
+                if len(hv_) == 1 and self.prog.kind(args_[hv_[0]], self.kinds) in ("I", "D") and all(self.prog.effect_free(it_) for it_ in items[:i]) and not self.prog.hasty(args_, hv_) \
                         and self.__dict__.get("_v3hoist", 0) < 8:
                     jh_ = hv_[0]; kh_ = self.prog.kind(args_[jh_], self.kinds)
                     t_ = self.tmp(); self.gen(args_[jh_]); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の組み分け)")
@@ -5808,7 +5808,8 @@ class FnGen:
                 # 軽くない実引数(関数の呼び)を 1 度だけ先に計算して預け、預けた値を軽い実引数として、下の罠の確かめに乗せる(前の要素は外に何も起こさない物だけ。
                 # 実引数は処理系でも 1 度だけ評価される)。組み分けの深さの上限に達した後も、`!_` でない時は正しい値、`!_` の時は罠(誤った値は出さない)
                 hv_ = [a for a in c_[1][1:] if self.mu(a) and not light(a)]
-                if all(self.prog.kind(a, self.kinds) in ("I", "D") for a in hv_) and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8:
+                if all(self.prog.kind(a, self.kinds) in ("I", "D") for a in hv_) and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8 \
+                        and not self.prog.hasty(c_[1][1:], [j_ for j_, a in enumerate(c_[1][1:]) if any(a is h_ for h_ in hv_)]):
                     args2_ = []
                     for a in c_[1][1:]:
                         if any(a is h_ for h_ in hv_):
@@ -6634,7 +6635,7 @@ class FnGen:
 
     def gen_cond(self, c, false_label):
         """条件 c が成り立たなければ false_label へ飛ぶ(成り立てば下へ流れる)。成り立つ = `__` でない。"""
-        while c[0] == "block" and not (len(c) > 3 and (c[2] == "secfold" or c[2] in ("sh", "ref") and c[3] in self.cse)): c = c[1]      # 比べの点なし(`[>] 3 100` は max、R31)は中置の連鎖比較でないので、値を求めて `__` かを見る。あとで読む値(`sh`)も、求めて置く
+        while c[0] == "block" and not (len(c) > 3 and (c[2] == "secfold" or c[2] in ("sh", "ref") and "@" in c[3] and c[3] in self.cse)): c = c[1]      # 比べの点なし(`[>] 3 100` は max、R31)は中置の連鎖比較でないので、値を求めて `__` かを見る。組み分けた枝の中で読む値(sign_fuse.share_calls の印)も、求めて置く
         if c[0] == "bin" and c[1] in ("==", "!=="): c = ("cmp", [c[2], c[3]], [c[1]])
         if c[0] == "cmp": return self.gen_cmp(c, false_label)
         if c[0] == "not" and len(c) == 2 and c[1] != ("hole",):
@@ -12990,6 +12991,23 @@ class Program:
             return all(walk(z) for z in kids(y) if isinstance(z, (tuple, list)))
         try: return walk(x)
         except RecursionError: return False
+
+    def hasty(self, args, first):
+        """実引数 args の first 番目を先に計算すると、その前の実引数の書き込みの、書く前の値を読んでしまうか(先に計算する物どうしの順は変わらない)"""
+        memo = self.__dict__.setdefault("_write_memo", {})
+        def writes(y, seen):
+            """書き込みのある式か(呼ぶ関数も)"""
+            if isinstance(y, list): return any(writes(z, seen) for z in y)
+            if not isinstance(y, tuple) or not y: return False
+            if y[0] in ("import", "export", "dev", "write", "print") or y[0] == "bin" and len(y) > 1 and y[1] == "#": return True
+            if y[0] == "id" and len(y) == 2 and isinstance(y[1], str) and y[1] in self.fns:
+                if y[1] in memo: return memo[y[1]]
+                if y[1] in seen: return False
+                seen.add(y[1]); r = self.bodies.get(y[1]) is None or writes(self.bodies[y[1]], seen)
+                if r or len(seen) == 1: memo[y[1]] = r
+                return r
+            return any(writes(z, seen) for z in kids(y) if isinstance(z, (tuple, list)))
+        return any(not self.effect_free(args[j]) and any(writes(a, set()) for i, a in enumerate(args[:j]) if i not in first) for j in first)
 
     def par_elig(self):                                # --par: 並列にできる純粋な整数関数 {名前: 仮引数の数}(最初に聞かれた時に求める)
         if not hasattr(self, "_par_elig"):
