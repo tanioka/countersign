@@ -59,7 +59,7 @@ class Emu:
             if line.startswith(".text"): sec = "text"; continue
             if line.startswith(".data"): sec = "data"; continue
             if line.startswith(".global") or line.startswith(".globl") or line.startswith(".type") or line.startswith(".size"): continue
-            if line.startswith(".balign") or line.startswith(".align"):
+            if line.startswith((".balign", ".align", ".p2align")):
                 a = int(line.split()[1], 0)
                 if line.startswith(".align"): a = 1 << a
                 if sec == "data": daddr = (daddr + a - 1) // a * a
