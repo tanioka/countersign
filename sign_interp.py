@@ -5022,7 +5022,9 @@ def fold_args(op, args):
             for a in reversed(args[:-1]): acc = binop(op, a, lambda acc=acc: acc)
             return acc
         acc = args[0]
-        for a in args[1:]: acc = binop(op, acc, lambda a=a: a)
+        for a in args[1:]:
+            acc = binop(op, acc, lambda a=a: a)
+            if op in ("!=", "!==") and is_unit(acc): return UNIT      # 途中が外れれば、中置の連なり `3 != 3 != 7` と同じに `!_`
         return acc
     if not args or any(is_unit(a) for a in args): return UNIT   # 完全性公理
     if op == "&": return args[-1]
@@ -5031,7 +5033,9 @@ def fold_args(op, args):
         for a in reversed(args[:-1]): acc = binop(op, a, lambda acc=acc: acc)
         return acc
     acc = args[0]
-    for a in args[1:]: acc = binop(op, acc, lambda a=a: a)
+    for a in args[1:]:
+        acc = binop(op, acc, lambda a=a: a)
+        if op in ("!=", "!==") and is_unit(acc): return UNIT
     return acc
 
 def chars_text(out):
