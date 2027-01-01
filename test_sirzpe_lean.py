@@ -67,9 +67,10 @@ def ins(l, rel):
     raise SystemExit("知らない命令: " + l)
 
 
-def asm(e):
-    """関数 f の本体(仮引数の str の後から ldp の前まで)。`b.vs` は冷たい道の中身を角括弧に入れて添える"""
-    ls = G.func(G.compile_text("f : x y z ? %s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src(e)))
+def asm(e): return asm_body("f : x y z ? %s" % src(e))
+def asm_body(t):
+    """定義 t の関数 f の本体(仮引数の str の後から ldp の前まで)。`b.vs` は冷たい道の中身を角括弧に入れて添える"""
+    ls = G.func(G.compile_text(t + "\n\nf (@0x10000) (@0x10008) (@0x10010)\n"))
     a = ls.index("mov x29, sp") + 4; z = next(i for i, l in enumerate(ls) if l.startswith("ldp x29, x30"))
     hot, cold = ls[a:z], ls[ls.index("ret") + 1:]
     def pos(seq):
@@ -118,8 +119,20 @@ def shJ : J → String
   | .subI1 d a => s!"sub {d} {a} #1" | .addI1 d a => s!"add {d} {a} #1" | .strF14 => "iovf 14"
 def shH : H → String
   | .j x => shJ x | .trapEq => "trapeq" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
-def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP 3 e).map shH))
+def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))
 '''
+
+
+def run_lean(mods, text):
+    """Lean の源 text を走らせた出力の行と、誤りの文。SIRZ_OLEAN があれば、組み立て済みの olean を使う"""
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ); pre = os.environ.get("SIRZ_OLEAN")
+        env["LEAN_PATH"] = d + (os.pathsep + pre if pre else "")
+        for m in mods:
+            if not pre: subprocess.run([LEAN, "-o", os.path.join(d, m + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % m)], check=True, capture_output=True, env=env)
+        f = os.path.join(d, "T.lean"); open(f, "w").write(text)
+        res = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
+    return [l for l in res.stdout.split("\n") if l], res.stdout[-400:] + res.stderr
 
 
 def main(n=150, seed=1):
@@ -129,15 +142,8 @@ def main(n=150, seed=1):
            for b in (("var", 1), ("lit", 0), ("lit", 1), ("lit", 5), ("neg", ("lit", 1)), ("neg", ("lit", 5)))]      # 名前と字面の組を全部
     for e in FIX + [gen(r, r.randrange(1, 5)) for _ in range(n)]:
         es.append((e, asm(e)))
-    with tempfile.TemporaryDirectory() as d:
-        env = dict(os.environ); pre = os.environ.get("SIRZ_OLEAN")
-        env["LEAN_PATH"] = d + (os.pathsep + pre if pre else "")
-        for m in ("SirZT", "SirZP", "SirZPE"):
-            if not pre: subprocess.run([LEAN, "-o", os.path.join(d, m + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % m)], check=True, capture_output=True, env=env)
-        f = os.path.join(d, "T.lean"); open(f, "w").write(HEAD + "".join("#eval out %s\n" % lean(e) for e, _ in es))
-        res = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
-    got = [l for l in res.stdout.split("\n") if l]
-    if len(got) != len(es): print("Lean の出力が足りない:", res.stdout[-800:], res.stderr[-500:]); return 1
+    got, err = run_lean(("SirZT", "SirZP", "SirZPE"), HEAD + "".join("#eval out %s\n" % lean(e) for e, _ in es))
+    if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-500:]); return 1
     bad = 0
     for (e, w), g in zip(es, got):
         if w != g:
