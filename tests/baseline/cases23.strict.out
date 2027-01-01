@@ -6,4 +6,4 @@ h05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作�
 h06: strict=!_           default=!_           sasm=!_            
 h07: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 5]    sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
 h08: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 5]    sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
-h09: strict=4            default=4            sasm=4             
+h09: strict=7            default=7            sasm=7
