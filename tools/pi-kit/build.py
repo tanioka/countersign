@@ -9,7 +9,7 @@ WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split() 
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
 SPEED += [("speed_" + n, "_nointmin", ["--no-intmin"]) for n in ("fib", "count", "primes", "collatz", "div10", "div7", "mod", "time60")]     # 前の既定(--no-intmin。Int の最小値を印を読む所だけで運ぶ)と今の既定(run.sh intmin)
 SPEED += [("speed_" + n, s, f) for n in ("div10", "div7", "mod", "time60") for s, f in (("", []), ("_sdiv", ["--no-rangediv"]), ("_dc", ["--no-rangediv", "--divconst"]))]     # 字面で割る所: 範囲の掛け算(既定)・sdiv(--no-rangediv)・掛け算とずらし(--divconst)(run.sh div)
-SPEED += [("speed_" + n, s, f) for s, f in (("_mul32", ["--mul32"]), ("_nomul", ["--no-mul32"])) for n in ("primes", "collatz", "lcg", "wide", "wide2")] + [("speed_lcg", "", []), ("speed_wide", "", []), ("speed_wide2", "", [])]     # 値が 32 ビットに収まる時だけ短い掛け算を使う(--mul32)か(run.sh mul)
+SPEED += [("speed_" + n, s, f) for s, f in (("_sq", ["--mul32=1"]), ("_nomul", ["--no-mul32"])) for n in ("primes", "collatz", "lcg", "wide", "wide2")] + [("speed_lcg", "", []), ("speed_wide", "", []), ("speed_wide2", "", [])]     # 値が 32 ビットに収まる時だけ短い掛け算を使う(--mul32)か(run.sh mul)
 SPEED += [("speed_" + n, "_noearly", ["--no-early"]) for n in ("fib", "tree", "deep")] + [("speed_tree", "", []), ("speed_deep", "", [])]     # すぐ返る呼びを、枠を作る前に返すか(run.sh call)
 SPEED += [(n, s, f) for n in ("speed_fib", "speed_pick") for s, f in (("", []), ("_par2", ["--par=2"]), ("_par4", ["--par=4"]), ("_spec4", ["--par=4", "--par-spec"]), ("_light0", ["--par=4", "--par-light=0"])) if s or n == "speed_pick"]      # 速さの比べ(run.sh speed)
 TOLD = {"regress9": (5, 1)}      # 行の打ち切りの知らせの数(標準エラーの resource-shape・resource-depth)。文は処理系とコンパイラで違うので、数だけを比べる
@@ -57,6 +57,10 @@ def main():
             r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_" + p), "--target=linux", "--real-dev", "--charset=utf32", *layout.flags(v)], capture_output=True, text=True, encoding="utf-8", env=env)
             if r.returncode: raise SystemExit("speed_%s を出せません:\n%s" % (p, r.stderr[-800:]))
             for s in layout.SHIFTS: link(layout.make(r.stdout, fn, v, s), os.path.join(kit, "bin", layout.name(p, v, s)), os.path.join(kit, "tmp"))
+    for p, fn in layout.LPROGS:                    # 輪の頭の位置だけを変えた物(run.sh loop)
+        r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_" + p), "--target=linux", "--real-dev", "--charset=utf32"], capture_output=True, text=True, encoding="utf-8", env=env)
+        if r.returncode: raise SystemExit("speed_%s を出せません:\n%s" % (p, r.stderr[-800:]))
+        for s in layout.HEADS: link(layout.make_loop(r.stdout, fn, s), os.path.join(kit, "bin", layout.name(p, "l", s)), os.path.join(kit, "tmp"))
     print("インタープリタで答えを作ります: %d 本" % len(CHECK), flush=True)
     for n in CHECK:
         i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; stdin = stdin.replace(b"\r\n", b"\n") if os.name == "nt" else stdin; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []

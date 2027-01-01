@@ -125,9 +125,9 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
-THREAD = [False]    # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--thread で入れる。実機で測ってから既定にするかを決める
+THREAD = [True]     # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--no-thread で切る(実機の比べは docs/interp_vs_compiler.md)
 EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
-MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
+MUL32FAST = [2]     # 値が小さい時だけ、短い掛け算を使う(sign_mul32.py)。2(既定)= 2 乗・余り・前もって収まると分かる積・小さい字面との積。1(--mul32=1)= 字面との積を除く。--no-mul32 で切る。実機の比べは docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
 
@@ -26344,6 +26344,7 @@ def main_(argv):
         elif a == "--early": EARLY[0] = True                    # すぐ返る呼びを、枠を作る前に返す(sign_early.py)
         elif a == "--no-early": EARLY[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)
+        elif a == "--mul32=1": MUL32FAST[0] = 1                 # 2 乗・余りなどだけ(2027-01-01 までの既定)
         elif a == "--no-mul32": MUL32FAST[0] = 0
         elif a == "--ovfjump": OVFJUMP[0] = True                # 比べの項の計算が溢れたら、外れの道へ直に飛ぶ(既定)
         elif a == "--no-ovfjump": OVFJUMP[0] = False

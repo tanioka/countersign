@@ -62,11 +62,11 @@ f : n ?
 f 3
 ```
 
-前の読みの出力を見る。
+前の読みの出力を見る。`--no-thread` は、結果の決まっている確かめを道ごとに飛ばす後の段を切る旗で、ここでは並びを見やすくするために付けている。
 
 <!-- 画面 -->
 ```
-python3 sign.py --asm --branch-fall rows.sn | sed -n '/^\.L5:/,/^\.L3:/p'
+python3 sign.py --asm --no-thread --branch-fall rows.sn | sed -n '/^\.L5:/,/^\.L3:/p'
 
 .L5:
 	movz x13, #0x8000, lsl #48  // __
@@ -83,7 +83,7 @@ python3 sign.py --asm --branch-fall rows.sn | sed -n '/^\.L5:/,/^\.L3:/p'
 
 <!-- 画面 -->
 ```
-python3 sign.py --asm rows.sn | sed -n '/^\.L5:/,/^\.L3:/p'
+python3 sign.py --asm --no-thread rows.sn | sed -n '/^\.L5:/,/^\.L3:/p'
 
 .L5:
 	b .L2

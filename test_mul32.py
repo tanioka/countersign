@@ -17,7 +17,7 @@ def asm(src, *a):
     open(P, "w").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO()
     try:
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
-    finally: sign_asm.MUL32FAST[0] = 1
+    finally: sign_asm.MUL32FAST[0] = 2
     return o.getvalue() if rc == 0 else None, e.getvalue()
 def run(t):
     m = a64emu.Emu(t, b"", 20_000_000); why = m.run(); return bytes(m.out).decode(), why
@@ -27,7 +27,7 @@ num = lambda v: "((-%d) - 1)" % M if v == -M - 1 else str(v) if v >= 0 else "(-%
 # 1. 形
 IN = "\n0x20000 # 5\n0x20008 # 9\nprintln_int ((f (@0x20000) (@0x20008)) | 77)\n"
 for nm, body, a, yes, no in [
-        ("2 つの数の積(替えない)", "f : a b ? a * b\n", ("--mul32",), ("smulh",), ("smull", "sxtw")), ("2 乗の比べ(既定)", "f : a b ?\n\ta * a > b : 1\n\t0\n", (), ("smull x",), ()), ("字面との積(既定では替えない)", "f : a b ? a * 3\n", (), ("smulh",), ("sbfx",)), ("字面との積(負にならない)", "f : a b ?\n\ta > 0 : a * 3\n\t7\n", ("--mul32",), ("tst x", "lsl #1"), ("sbfx",)),
+        ("2 つの数の積(替えない)", "f : a b ? a * b\n", ("--mul32",), ("smulh",), ("smull", "sxtw")), ("2 乗の比べ(既定)", "f : a b ?\n\ta * a > b : 1\n\t0\n", (), ("smull x",), ()), ("字面との積(--mul32=1 では替えない)", "f : a b ? a * 3\n", ("--mul32=1",), ("smulh",), ("sbfx",)), ("字面との積(負にならない)", "f : a b ?\n\ta > 0 : a * 3\n\t7\n", ("--mul32",), ("tst x", "lsl #1"), ("sbfx",)),
         ("字面との積(3 倍)", "f : a b ? a * 3\n", ("--mul32",), ("sbfx", ", #0, #61", "lsl #1"), ("smull",)), ("字面との積(1000 倍)", "f : a b ? a * 1000\n", ("--mul32",), ("sbfx", ", #0, #53"), ("smull",)), ("切る", "f : a b ? a * a\n", ("--no-mul32",), ("smulh",), ("smull", "sxtw")), ("積(両方の範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & 0 <= b < 1000000 : a * b\n\t7\n", ("--mul32",), ("smull x",), ("sxtw", "smulh")), ("余り(範囲が分かる)", "f : a b ?\n\t0 <= a < 1000000 & b > 0 : a % b\n\t7\n", (), ("msub w",), ("msub x",)),
         ("余り(範囲が分からない)", "f : a b ?\n\tb > 0 : a % b\n\t7\n", ("--mul32",), ("msub x",), ("msub w",)), ("余り(負になりうる)", "f : a b ?\n\t(-1000) < a < 1000 & b > 0 : a % b\n\t7\n", ("--mul32",), ("msub x",), ("msub w",))]:
     t, e = asm(body + IN, *a); b = part(t, "f") if t else ""
@@ -47,7 +47,7 @@ for q in range(NQ):
     else: body = "f : a b ? g 4 a b\n\ng : i x y ?\n\ti < 1 : x\n\tx * y > 1000000 : g (i - 1) (x - y) y\n\tg (i - 1) (x * y) (y + 1)\n"
     vs = [(r.choice(EDGE), r.choice(EDGE)) for _ in range(9)] + [(r.randint(-B, B), r.randint(-B, B))]
     src = body + "\n" + "".join("0x%x # %s\n0x%x # %s\nprintln_int ((f (@0x%x) (@0x%x)) | 12345)\n" % (0x20000 + 16 * i, num(x), 0x20008 + 16 * i, num(y), 0x20000 + 16 * i, 0x20008 + 16 * i) for i, (x, y) in enumerate(vs))
-    t1, e1 = asm(src, *([] if q % 4 == 0 else ["--mul32"])); t0, e0 = asm(src, "--no-mul32")
+    t1, e1 = asm(src, *(["--mul32=1"] if q % 4 == 0 else [])); t0, e0 = asm(src, "--no-mul32")
     if t1 is None or t0 is None: bads.append((src, e1, e0)); continue
     cnt += 1; used += "sxtw" in t1 or "sbfx" in t1 or "\ttst x" in t1 or "msub w" in t1; w = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", P], capture_output=True, text=True).stdout
     a1, a0 = run(t1), run(t0)
