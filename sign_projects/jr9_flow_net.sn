@@ -275,223 +275,217 @@ nh1 : tl ?
 	0
 
 `ブロック「もし (窓2 の長さ) > 5 なら」`
+`1 行目: そうなら、窓2 の 1 番目を削除する`
 blk2 : z ?
-`そうなら`
-`窓2 の 1 番目を削除する`
-	((@window2) > 5) : (ldel window2 1)
+	@window2 > 5 : ldel window2 1
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「i を 0 から MQTT受信1 の長さ 未満まで 1 ずつ変えて」。i は 0 から数える`
 blk1 : i ?
-	(i >= (@MQTT_receive1)) : 0
+	i >= @MQTT_receive1 : 0
 	blk1_step i
 
+`1 行目: i を i にする`
 blk1_step : i ?
-`i を i にする`
-	(var_i # i)
+	var_i # i
 `MQTT受信1 の (i + 1) 番目 を 窓2 に追加する`
-	(ladd window2 (lget MQTT_receive1 ((@var_i) + 1)))
+	ladd window2 (lget MQTT_receive1 (@var_i + 1))
 `もし (窓2 の長さ) > 5 なら`
-	(blk2 0)
+	blk2 0
 `つぎの i へ(くり返し)`
-	(blk1 (i + 1))
+	blk1 (i + 1)
 
 `ブロック「もし (窓2 の長さ) > 0 なら」`
+`1 行目: そうなら、平均3`
 blk3 : z ?
-`そうなら`
-`平均3`
-	((@window2) > 0) : (func_average3 0)
+	@window2 > 0 : func_average3 0
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「窓2 の平均」(リストを流れにして畳み込む。空なら 0)`
 blk4 : z ?
-	(@window2) = 0 : 0
-	((([+] (lv window2 1 (@window2))~) / (@window2)) | 0)
+	@window2 = 0 : 0
+	(([+] (lv window2 1 @window2)~) / @window2) | 0
 
 `ブロック「もし (平均3 の長さ) > 0 なら」の「そうなら」`
+`1 行目: ヒステリシス4`
 blk5_then : z ?
-`ヒステリシス4`
-	(func_hysteresis4 0)
+	func_hysteresis4 0
 `画面6`
-	(screen6 0)
+	screen6 0
 
 `ブロック「もし (平均3 の長さ) > 0 なら」`
+`1 行目: そうなら`
 blk5 : z ?
-`そうなら`
-	((@average3) > 0) : blk5_then 0
+	@average3 > 0 : blk5_then 0
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「もし (平均3 の (i + 1) 番目) ≧ 28 なら」`
+`1 行目: そうなら、ヒステリシス4の状態 を 1 にする`
 blk7 : z ?
-`そうなら`
-`ヒステリシス4の状態 を 1 にする`
-	((lget average3 ((@var_i) + 1)) >= 28) : (hysteresis4_state # 1)
+	(lget average3 (@var_i + 1)) >= 28 : hysteresis4_state # 1
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「もし (平均3 の (i + 1) 番目) ≦ 26 なら」`
+`1 行目: そうなら、ヒステリシス4の状態 を 0 にする`
 blk8 : z ?
-`そうなら`
-`ヒステリシス4の状態 を 0 にする`
-	((lget average3 ((@var_i) + 1)) <= 26) : (hysteresis4_state # 0)
+	(lget average3 (@var_i + 1)) <= 26 : hysteresis4_state # 0
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「i を 0 から 平均3 の長さ 未満まで 1 ずつ変えて」。i は 0 から数える`
 blk6 : i ?
-	(i >= (@average3)) : 0
+	i >= @average3 : 0
 	blk6_step i
 
+`1 行目: i を i にする`
 blk6_step : i ?
-`i を i にする`
-	(var_i # i)
+	var_i # i
 `もし (平均3 の (i + 1) 番目) ≧ 28 なら`
-	(blk7 0)
+	blk7 0
 `もし (平均3 の (i + 1) 番目) ≦ 26 なら`
-	(blk8 0)
+	blk8 0
 `ヒステリシス4の状態 を ヒステリシス4 に追加する`
-	(ladd hysteresis4 (@hysteresis4_state))
+	ladd hysteresis4 @hysteresis4_state
 `つぎの i へ(くり返し)`
-	(blk6 (i + 1))
+	blk6 (i + 1)
 
 `ブロック「もし (ヒステリシス4 の長さ) > 0 なら」`
+`1 行目: そうなら、LED5`
 blk9 : z ?
-`そうなら`
-`LED5`
-	((@hysteresis4) > 0) : (LED5 0)
+	@hysteresis4 > 0 : LED5 0
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「もし (ヒステリシス4 の (ヒステリシス4 の長さ) 番目) ≠ 0 なら」`
+`1 行目: そうなら、ピン 17 を ON にする`
 blk10 : z ?
-`そうなら`
-`ピン 17 を ON にする`
-	(ne (lget hysteresis4 (@hysteresis4)) 0) : ((GPIO + (0x4 * 17)) # 1)
+	ne (lget hysteresis4 @hysteresis4) 0 : (GPIO + (0x4 * 17)) # 1
 `そうでなければ`
 `ピン 17 を OFF にする`
-	((GPIO + (0x4 * 17)) # 0)
+	(GPIO + (0x4 * 17)) # 0
 
 `ブロック「もし (MQTT受信1 の長さ) > 0 なら」の「そうなら」`
+`1 行目: 窓2`
 blk11_then : z ?
-`窓2`
-	(func_window2 0)
+	func_window2 0
 `画面7`
-	(screen7 0)
+	screen7 0
 
 `ブロック「もし (MQTT受信1 の長さ) > 0 なら」`
+`1 行目: そうなら`
 blk11 : z ?
-`そうなら`
-	((@MQTT_receive1) > 0) : blk11_then 0
+	@MQTT_receive1 > 0 : blk11_then 0
 `そうでなければ(何もしない)`
 	0
 
 `トピック「sign/temp」に数が届いたときの中身`
+`1 行目: MQTT受信1 のすべてを削除する`
 nh1_body : z ?
-`MQTT受信1 のすべてを削除する`
-	(MQTT_receive1 # 0)
+	MQTT_receive1 # 0
 `届いた数 を MQTT受信1 に追加する`
-	(ladd MQTT_receive1 (@MQV))
+	ladd MQTT_receive1 @MQV
 `もし (MQTT受信1 の長さ) > 0 なら`
-	(blk11 0)
+	blk11 0
 	0
 
 `関数「窓2」を定義する(手続き)(Sign の名前は func_window2)`
+`1 行目: i を 0 から MQTT受信1 の長さ 未満まで 1 ずつ変えて`
 func_window2 : z ?
-`i を 0 から MQTT受信1 の長さ 未満まで 1 ずつ変えて`
-	(blk1 0)
+	blk1 0
 `もし (窓2 の長さ) > 0 なら`
-	(blk3 0)
+	blk3 0
 
 `関数「平均3」を定義する(手続き)(Sign の名前は func_average3)`
+`1 行目: 平均3 のすべてを削除する`
 func_average3 : z ?
-`平均3 のすべてを削除する`
-	(average3 # 0)
+	average3 # 0
 `窓2 の平均 を 平均3 に追加する`
-	(ladd average3 (blk4 0))
+	ladd average3 (blk4 0)
 `もし (平均3 の長さ) > 0 なら`
-	(blk5 0)
+	blk5 0
 
 `関数「ヒステリシス4」を定義する(手続き)(Sign の名前は func_hysteresis4)`
+`1 行目: ヒステリシス4 のすべてを削除する`
 func_hysteresis4 : z ?
-`ヒステリシス4 のすべてを削除する`
-	(hysteresis4 # 0)
+	hysteresis4 # 0
 `i を 0 から 平均3 の長さ 未満まで 1 ずつ変えて`
-	(blk6 0)
+	blk6 0
 `もし (ヒステリシス4 の長さ) > 0 なら`
-	(blk9 0)
+	blk9 0
 
 `関数「LED5」を定義する(手続き)`
+`1 行目: もし (ヒステリシス4 の (ヒステリシス4 の長さ) 番目) ≠ 0 なら`
 LED5 : z ?
-`もし (ヒステリシス4 の (ヒステリシス4 の長さ) 番目) ≠ 0 なら`
-	(blk10 0)
+	blk10 0
 
 `関数「画面6」を定義する(手続き)(Sign の名前は screen6)`
+`1 行目: 画面6の値 を 平均3 の (平均3 の長さ) 番目 にする`
 screen6 : z ?
-`画面6の値 を 平均3 の (平均3 の長さ) 番目 にする`
-	(screen6_value # (lget average3 (@average3)))
+	screen6_value # (lget average3 @average3)
 
 `関数「画面7」を定義する(手続き)(Sign の名前は screen7)`
+`1 行目: 画面7の値 を MQTT受信1 の (MQTT受信1 の長さ) 番目 にする`
 screen7 : z ?
-`画面7の値 を MQTT受信1 の (MQTT受信1 の長さ) 番目 にする`
-	(screen7_value # (lget MQTT_receive1 (@MQTT_receive1)))
+	screen7_value # (lget MQTT_receive1 @MQTT_receive1)
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(ntclose 0)
-	(MQV # 0)
-	(gpclr 0)
-	(MQTT_receive1 # 0)
-	(window2 # 0)
-	(average3 # 0)
-	(hysteresis4 # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	ntclose 0
+	MQV # 0
+	gpclr 0
+	MQTT_receive1 # 0
+	window2 # 0
+	average3 # 0
+	hysteresis4 # 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(var_i # 0)
-	(hysteresis4_state # 0)
-	(screen6_value # 0)
-	(screen7_value # 0)
+	var_i # 0
+	hysteresis4_state # 0
+	screen6_value # 0
+	screen7_value # 0
 `i を 0 にする`
-	(var_i # 0)
+	var_i # 0
 `ヒステリシス4の状態 を 0 にする`
-	(hysteresis4_state # 0)
+	hysteresis4_state # 0
 `画面6の値 を 0 にする`
-	(screen6_value # 0)
+	screen6_value # 0
 `画面7の値 を 0 にする`
-	(screen7_value # 0)
+	screen7_value # 0
 `MQTT受信1 のすべてを削除する`
-	(MQTT_receive1 # 0)
+	MQTT_receive1 # 0
 `窓2 のすべてを削除する`
-	(window2 # 0)
+	window2 # 0
 `平均3 のすべてを削除する`
-	(average3 # 0)
+	average3 # 0
 `ヒステリシス4 のすべてを削除する`
-	(hysteresis4 # 0)
+	hysteresis4 # 0
 `ブローカー 127.0.0.1 の 1883 番につなぐ`
-	(ntcon1 1883)
+	ntcon1 1883
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
 tick : z ?
-`準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
-	(ntpoll 0)
+	ntpoll 0
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `文字 TEMP を x 2 y 4 倍率 1 #ffffff`
-	(ft1 2 4 1 0rFFFFFF)
+	ft1 2 4 1 0rFFFFFF
 `数字 画面6の値 を x 56 y 4 #ffcc00`
-	(number (ab (@screen6_value)) 56 4 0rFFCC00)
+	number (ab @screen6_value) 56 4 0rFFCC00
 `文字 NOW を x 2 y 18 倍率 1 #ffffff`
-	(ft2 2 18 1 0rFFFFFF)
+	ft2 2 18 1 0rFFFFFF
 `数字 画面7の値 を x 56 y 18 #ffcc00`
-	(number (ab (@screen7_value)) 56 18 0rFFCC00)
+	number (ab @screen7_value) 56 18 0rFFCC00
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `ゲームをおわるか確かめて、たまった出来事を捨てる`
-	(fin 0)
+	fin 0

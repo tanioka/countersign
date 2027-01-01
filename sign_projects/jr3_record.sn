@@ -115,78 +115,77 @@ var_i : 0x200008
 
 `ブロック「i を 0 から 記録 の長さ 未満まで 1 ずつ変えて」。i は 0 から数える`
 blk1 : i ?
-	(i >= (@record)) : 0
+	i >= @record : 0
 	blk1_step i
 
+`1 行目: i を i にする`
 blk1_step : i ?
-`i を i にする`
-	(var_i # i)
+	var_i # i
 `四角 x 記録 の (i + 1) 番目 y 60 幅 4 高さ 12 #66ccff`
-	(rect (lget record ((@var_i) + 1)) 60 4 12 0r66CCFF)
+	rect (lget record (@var_i + 1)) 60 4 12 0r66CCFF
 `つぎの i へ(くり返し)`
-	(blk1 (i + 1))
+	blk1 (i + 1)
 
 `ブロック「もし (記録 の長さ) > 5 なら」`
+`1 行目: そうなら、記録 の 1 番目を削除する`
 blk2 : z ?
-`そうなら`
-`記録 の 1 番目を削除する`
-	((@record) > 5) : (ldel record 1)
+	@record > 5 : ldel record 1
 `そうでなければ(何もしない)`
 	0
 
 `「クリックされたとき」の中身`
+`1 行目: 押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
 on_click_body : b ?
-`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 `点 を 1 ずつ変える`
-	(point # ((@point) + 1))
+	point # (@point + 1)
 `マウスの x を 記録 に追加する`
-	(ladd record (@mouse_x))
+	ladd record @mouse_x
 `もし (記録 の長さ) > 5 なら`
-	(blk2 0)
+	blk2 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(record # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	record # 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(point # 0)
-	(var_i # 0)
+	point # 0
+	var_i # 0
 `点 を 0 にする`
-	(point # 0)
+	point # 0
 `i を 0 にする`
-	(var_i # 0)
+	var_i # 0
 `記録 のすべてを削除する`
-	(record # 0)
+	record # 0
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 画面を #101830 でぬりつぶす`
 tick : z ?
-`画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `文字 CLICK を x 4 y 4 倍率 1 #ffffff`
-	(ft1 4 4 1 0rFFFFFF)
+	ft1 4 4 1 0rFFFFFF
 `数字 点 を x 50 y 4 #ffcc00`
-	(number (ab (@point)) 50 4 0rFFCC00)
+	number (ab @point) 50 4 0rFFCC00
 `i を 0 から 記録 の長さ 未満まで 1 ずつ変えて`
-	(blk1 0)
+	blk1 0
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
+`1 行目: 「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 on_click : x y b ?
-`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 	b = 1 : on_click_body b
 `押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 
+`1 行目: ボタンを離したので MB を 0 にする`
 on_release : x y b ?
-`ボタンを離したので MB を 0 にする`
-	(MB # 0)
+	MB # 0

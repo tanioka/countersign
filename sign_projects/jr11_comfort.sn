@@ -185,96 +185,94 @@ humidity : 0x200008
 index : 0x200010
 
 `ブロック「もし 指数 ≧ 80 なら」`
+`1 行目: そうなら、四角 x 0 y 60 幅 96 高さ 36 #ff4040`
 blk1 : z ?
-`そうなら`
-`四角 x 0 y 60 幅 96 高さ 36 #ff4040`
-	((@index) >= 80) : (rect 0 60 96 36 0rFF4040)
+	@index >= 80 : rect 0 60 96 36 0rFF4040
 `そうでなければ`
 `四角 x 0 y 60 幅 96 高さ 36 #203040`
-	(rect 0 60 96 36 0r203040)
+	rect 0 60 96 36 0r203040
 
 `ブロック「もし 指数 ≧ 80 なら」`
+`1 行目: そうなら、ピン 17 を ON にする`
 blk2 : z ?
-`そうなら`
-`ピン 17 を ON にする`
-	((@index) >= 80) : ((GPIO + (0x4 * 17)) # 1)
+	@index >= 80 : (GPIO + (0x4 * 17)) # 1
 `そうでなければ`
 `ピン 17 を OFF にする`
-	((GPIO + (0x4 * 17)) # 0)
+	(GPIO + (0x4 * 17)) # 0
 
 `1000 ミリ秒ごとの中身`
+`1 行目: 温湿度センサーで測る`
 on_timer_1 : z ?
-`温湿度センサーで測る`
-	(ahtmeas 0)
+	ahtmeas 0
 `温度 を 温度(℃) にする`
-	(temperature # (ahtdeg (@AHT_T)))
+	temperature # (ahtdeg @AHT_T)
 `湿度 を 湿度(%) にする`
-	(humidity # (ahtdeg (@AHT_H)))
+	humidity # (ahtdeg @AHT_H)
 `指数 を 不快指数 温度 湿度 にする`
-	(index # (discomfort_index (@temperature) (@humidity)))
+	index # (discomfort_index @temperature @humidity)
 `もし 指数 ≧ 80 なら`
-	(blk2 0)
+	blk2 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
 `関数「不快指数 t h」を定義する(値を返す関数)(Sign の名前は discomfort_index t h)`
+`1 行目: 値は (((81 × t) + ((h × ((99 × t) − 1430)) ÷ 100)) + 4630) ÷ 100`
 discomfort_index : t h ?
-`値は (((81 × t) + ((h × ((99 × t) − 1430)) ÷ 100)) + 4630) ÷ 100`
-	(((((81 * t) + (((h * ((99 * t) - 1430)) / 100) | 0)) + 4630) / 100) | 0)
+	((((81 * t) + (((h * ((99 * t) - 1430)) / 100) | 0)) + 4630) / 100) | 0
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(AHT_T # 0)
-	(AHT_H # 0)
-	(ahtinit 0)
-	(gpclr 0)
-	(TMV # 0)
-	(tmchk 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	AHT_T # 0
+	AHT_H # 0
+	ahtinit 0
+	gpclr 0
+	TMV # 0
+	tmchk 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(temperature # 0)
-	(humidity # 0)
-	(index # 0)
+	temperature # 0
+	humidity # 0
+	index # 0
 `温湿度センサーで測る`
-	(ahtmeas 0)
+	ahtmeas 0
 `温度 を 温度(℃) にする`
-	(temperature # (ahtdeg (@AHT_T)))
+	temperature # (ahtdeg @AHT_T)
 `湿度 を 湿度(%) にする`
-	(humidity # (ahtdeg (@AHT_H)))
+	humidity # (ahtdeg @AHT_H)
 `指数 を 不快指数 温度 湿度 にする`
-	(index # (discomfort_index (@temperature) (@humidity)))
+	index # (discomfort_index @temperature @humidity)
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
 tick : z ?
-`準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
-	(tmchk 0)
+	tmchk 0
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `文字 TEMP を x 4 y 6 倍率 1 #ffffff`
-	(ft1 4 6 1 0rFFFFFF)
+	ft1 4 6 1 0rFFFFFF
 `数字 温度 を x 40 y 6 #ffffff`
-	(number (ab (@temperature)) 40 6 0rFFFFFF)
+	number (ab @temperature) 40 6 0rFFFFFF
 `文字 HUM を x 4 y 20 倍率 1 #66ccff`
-	(ft2 4 20 1 0r66CCFF)
+	ft2 4 20 1 0r66CCFF
 `数字 湿度 を x 40 y 20 #66ccff`
-	(number (ab (@humidity)) 40 20 0r66CCFF)
+	number (ab @humidity) 40 20 0r66CCFF
 `文字 DI を x 4 y 34 倍率 1 #ffcc00`
-	(ft3 4 34 1 0rFFCC00)
+	ft3 4 34 1 0rFFCC00
 `数字 指数 を x 40 y 34 #ffcc00`
-	(number (ab (@index)) 40 34 0rFFCC00)
+	number (ab @index) 40 34 0rFFCC00
 `もし 指数 ≧ 80 なら`
-	(blk1 0)
+	blk1 0
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
+`1 行目から: 1000 ミリ秒ごと`
 on_timer : id ?
-`1000 ミリ秒ごと`
 	id = 1 : on_timer_1 0
 	0
