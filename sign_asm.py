@@ -26835,7 +26835,9 @@ def main_(argv):
                 # `i : _`(恒等射の名前)を値の所に置いた形: 口 1 つの恒等の関数 `i : x ? x` として読み直す(R138。出せなければ前の断りを出す)
                 try: text = gen_(lower_all_(ia_))
                 except AsmError: raise e_
-        if STRICT[0] and (".Ltrap_spread" in text or ".Ltrap_kind" in text) and not sign_rows.SUR[0]:      # 口へ配る器の長さが合わない時・器の前の実引数が `!_` の時に止まる所がある: 余りを答えの後ろに積む形で出し直す。出せなければ、止まる形のまま
+        def spread_(text):
+            """口へ配る器の長さが合わない時・器の前の実引数が `!_` の時に止まる所があれば、余りを答えの後ろに積む形で出し直す。出せなければ、止まる形のまま"""
+            if not STRICT[0] or ".Ltrap_spread" not in text and ".Ltrap_kind" not in text or sign_rows.SUR[0]: return text
             import contextlib, io
             done_ = seat_ = False
             for seats_, open_ in ((True, False), (True, True), (False, False), (False, True)):      # 撒いた並びは、撒いたままでまず試す。出せないか、まだ止まる所があれば、開いた形で。どちらも出せなければ、値の口だけの関数の呼びに絞って
@@ -26848,6 +26850,16 @@ def main_(argv):
                     pass_notes(buf_, said_)
                 except (Exception, sign_interp.WorkLimit): globals()["LAST_INFOS"] = keep_[0]; LAST_LINT[:] = keep_[1]; MIX_SEEN.clear(); MIX_SEEN.update(keep_[2])
                 finally: seat_ = seat_ or sign_rows.SEATN[0] > 0; sign_rows.SUR[0] = sign_rows.OPEN[0] = False; sign_rows.SEATS[0] = True
+            return text
+        text = spread_(text)
+        if STRICT[0] and ".Ltrap_spread" in text and sign_rows.SLIP[0] and sign_rows.SLIPPED[0]:      # 溢れで消える実引数を分けると、答えの器の長さが枝で変わり、それを口へ配る所が止まる形になった: 分けずに出せば止まらないなら、そちらにする
+            import contextlib, io
+            keep_ = LAST_INFOS, list(LAST_LINT), dict(MIX_SEEN), list(SAID); buf_ = io.StringIO(); sign_rows.SLIP[0] = False
+            try:
+                with contextlib.redirect_stderr(buf_): t_ = spread_(gen_(lower_all_(nodes_)))
+            except (Exception, sign_interp.WorkLimit): t_ = text
+            if ".Ltrap_spread" not in t_: text = t_; pass_notes(buf_, keep_[3])
+            else: sign_rows.SLIP[0] = True; globals()["LAST_INFOS"] = keep_[0]; LAST_LINT[:] = keep_[1]; MIX_SEEN.clear(); MIX_SEEN.update(keep_[2]); SAID[:] = keep_[3]
         if CLEAN[0] and (".Ltrap_spread" in text or ".Ltrap_kind" in text and not sign_rows.FLOWN[0]): raise AsmError("走らせる時に止まる所が残ります")
         if LOOSE_HIT[0] and not LOOSE_G[0] and (".Ltrap_spread" in text or ".Ltrap_kind" in text): raise AsmError("走らせる時に止まる所が残ります")      # 止まるより、LOOSE_G で出す方がよい
         if STRICT[0] and ".Ltrap_spread" in text and not any(z_[0] for z_ in (sign_rows.SUR, sign_rows.WIDE, FOLD_ALL, STRUCT_SPLIT, NEST_INLINE, STR_LIFT, STR_FLAT, STACK_LIST, SPREAD_INLINE)):
