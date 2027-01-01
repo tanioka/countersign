@@ -176,7 +176,8 @@ class Check:
         sh = self.shape(a, env)
         if sh == "I": return "N" if self.plain_num(a) or self.na(a, env) else "I"
         if sh == "L": return "L" if self.na(a, env) else "LA"
-        if sh in ("W", "WR") and a[0] != "id": return "U"      # 丸ごと渡す `(~…)` を `[~s]` へ: 前の読みは 1 つの要素として包み、新しい読みはそのまま束ねる(長さが変わる)
+        if sh == "N": return "ROWS"                            # 行の器(形の名前 "N" は、ここでは「番地でない数」の印と重なるので別の名前にする)
+        if sh in ("W", "WR") and not (a[0] == "id" and env.get(a[1]) in ("W", "WR")): return "U"      # 丸ごと渡す `(~…)`(と、それを右辺に持つ名前)を `[~s]` へ: 前の読みは 1 つの要素として包み、新しい読みはそのまま束ねる(長さが変わる)。受けた丸ごとの値の名前だけを通す
         return sh
 
     def plain_num(self, n):
@@ -232,6 +233,7 @@ class Check:
             if k == "lift" and x[1] == ("id", r): return
             if norm and k == "norm" and x[1] == ("id", r): return      # 長さ(文字列・文字だけを受ける `名前… [~s]` の残り。どちらの読みでも同じ)
             if k == "bin" and len(x) == 4 and x[1] == "'" and x[2] == ("id", r) and not (isinstance(x[3], tuple) and x[3][:1] == ("post",)): return go(x[3])
+            if k == "bin" and len(x) == 4 and x[1] == "'" and x[2] == ("id", r) and x[3] == ("post", "~", ("neg", ("lit", 1))): return      # 最後の 1 つ `r ' -1~`(lower が `r ' -1` に書き直す。書き直せない時は、切り出しの所で止まる)
             if k == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and x[1][1] == ("id", r): return
             if k == "seq" and len(x[1]) > 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and all(y == ("id", r) or self.text_lit(y) for y in x[1][1:]): return      # 文字列とつないで渡す
             if k == "seq" and len(x[1]) >= 3 and x[1][0][0] == "id" and self.mfn(x[1][0][1]) is not None and x[1][-1] == ("id", r) and len(x[1]) - 1 == len(self.mfn(x[1][0][1])[0]) + 1:
@@ -283,7 +285,7 @@ class Check:
             self.busy.add(nm)
             try: return self.shape(d, {})
             finally: self.busy.discard(nm)
-        if k == "prod": return "N" if self.rows(n, env) else "U"
+        if k == "prod": return "N" if self.rows(n, env) else "L" if self.int_prod(n) else "U"
         if k == "struct": return "S"
         if k == "lift":                                        # 丸ごと渡す `(~s)`・`(~`文字列`)`(字面の文字列は撒かずに 1 つの値として渡る)
             return self.lift_shape(n[1], env) or "U"
@@ -298,6 +300,9 @@ class Check:
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
                 if a == "W" and b in ("I", "E") and n[2][0] == "id" and env.get(FN) in self.fns and self.mfn(env[FN]) is not None and self.mfn(env[FN])[1] == n[2][1] and env[FN] not in self.mtext and n[2][1] not in env.get(LOC, ()):
                     return "I"                                 # 数・数の器だけを受ける `名前… [~v]` の残りの要素: 数(か `!_`)
+                if a == "W" and b in ("I", "E") and n[2][0] == "id" and env.get(FN) in self.fns and self.rest0(env[FN]) == n[2][1] and n[2][1] not in env.get(LOC, ()) and self.rargs.get(env[FN]) and all(r in ("L", "N") for r in self.rargs[env[FN]]):
+                    return "I"                                 # 数・数の器だけを受ける `[~xs]` の要素: 数(か `!_`)
+                if a == "I" and b == "I": return "I"          # 数の要素(`5 ' 0` は 5、範囲の外は `!_`。番地なら記憶の中身): どれも数か `!_`
                 if a in ("W", "T") and b in ("I", "E"): return "E"     # 丸ごとの値・文字列の要素: 数か文字(か `!_`)
                 if a == "N" and b == "I": return "L"
                 if a == "S":                                   # 構造体の欄(名前で引く)
@@ -476,6 +481,9 @@ class Check:
             try: return self.slen(self.defs[n[1]], {})
             finally: self.busy.discard(n[1])
         return None
+
+    def int_prod(self, n):
+        return n[0] == "prod" and len(n[1]) >= 2 and all(y[0] == "lit" and type(y[1]) is int and len(y) == 2 for y in n[1])
 
     def rows(self, n, env):
         """積 `,` の辺が全部、字面から長さの分かる Int の器(長さ 2 以上): 行の器(入れ子)。lower が要素の席 `[[1 2] [3 4]]`・`[xs ys]` をこの形にする"""
@@ -760,6 +768,7 @@ class Check:
             if not self.nonunit(n[1], env, at if not env else None): raise Sens("`!_` かもしれない物の長さ `||…||` があります(F)")
             return self.walk(n[1], env, at)
         if k == "prod":
+            if self.int_prod(n): return                    # 数の字面だけを積んだ `10 , 20`: 平らな数の器(どちらの読みでも)
             if not self.rows(n, env): raise Sens("積 `,` は、辺が全部長さの分かる Int の器の形だけを追っています")
             for x in n[1]: self.walk(x, env, at)
             return
@@ -878,6 +887,19 @@ def lower_(nodes):
     one = {nm for nm in c.fns if c.rmode(nm) == "one" and c.rargs.get(nm) and all(x in ("I", "N") for x in c.rargs[nm])}      # 実引数が全部数の時だけ(文字列は `[~xs]` でも文字列のままなので、書き直すと意味が変わる)
     def same(x, ys):                                          # 子が 1 つも変わらなければ元の節そのもの(節に付いた印は節の同一性で引かれる)
         return x if len(ys) == len(x) and all(a is b for a, b in zip(x, ys)) else None
+    def flat_prod(a, env):                                    # 数の字面だけを積んだ `[10 , 20]`: 長さ(それ以外は None)
+        while a[0] == "block": a = a[1]
+        return len(a[1]) if a[0] == "prod" and len(a[1]) >= 2 and all(y[0] == "lit" and type(y[1]) is int and len(y) == 2 for y in a[1]) else None
+    def numlike(a, env):                                      # 数(か `!_`)か、数の平らな器と分かる物
+        if c.shape(a, env) == "I": return True
+        if c.shape(a, env) == "L":                             # 平らと字面で分かる物だけ(入れ子の器を括った `[[1 2] [3 4]]` も形は L だが、新しい読みでは行の器)
+            b = a
+            while b[0] == "block": b = b[1]
+            if c.slen(a, env) is not None or (b[0] == "seq" and len(b[1]) >= 2 and all(c.shape(y, env) == "I" for y in b[1])): return True
+            return False
+        f = env.get(FN)
+        return (a[0] == "id" and env.get(a[1]) == "W" and f is not None and c.rest0(f) == a[1] and a[1] not in env.get(LOC, ())
+                and bool(c.rargs.get(f)) and all(r in ("L", "N") for r in c.rargs[f]))      # 数・数の器だけを受ける `[~xs]`
     def rw(x, env):
         if isinstance(x, list):
             ys = [rw(y, env) for y in x]; return x if same(x, ys) is not None else ys
@@ -891,7 +913,11 @@ def lower_(nodes):
             if key[0] == "lit" and type(key[1]) is int and key[1] >= 0:
                 n = c.slen(a, env)
                 if n is not None and n - key[1] == 1: return ("bin", "'", rw(a, env), key)
-                if key[1] == 0 and a[0] == "id" and c.shape(a, env) == "I": return a      # 名前だけ: 式を外へ出すと、式の形で決まる決まり(番地と Int の比べなど)に触れる
+                if key[1] == 0 and a[0] == "id" and c.shape(a, env) == "I" and c.na(a, env): return a      # 番地でない数の名前だけ(番地は、並べた時の番地と Int の検査が `x ' 0~` と `x` で違う)。名前だけ: 式を外へ出すと、式の形で決まる決まり(番地と Int の比べなど)に触れる
+                if key[1] == 0 and c.plain_num(a) and a[0] == "lit": return a
+                if n is None and flat_prod(a, env) is not None and flat_prod(a, env) - key[1] == 1: return ("bin", "'", rw(a, env), key)
+            if key == ("neg", ("lit", 1)) and (numlike(a, env) or flat_prod(a, env) is not None):
+                return ("bin", "'", rw(a, env), key)          # 最後の 1 つ `x ' -1~`: 新しい読みは要素自身(数はその数、`!_` は `!_`)。前の読みの `x ' -1` と同じ値
         if k == "block" and x[1][0] == "seq" and len(x[1][1]) >= 2 and all(c.slen(y, env) is not None for y in x[1][1]):
             return ("block", ("prod", list(x[1][1])))         # 要素の席に長さの分かる器が並ぶ: 行の器(前の読みでは積 `,` が同じ値)
         if k == "norm" and x[1][0] == "id" and x[1][1] not in env and c.defs.get(x[1][1]) is not None and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
@@ -923,10 +949,10 @@ def lower_(nodes):
             lam = n[2]; b_ = rw(lam[2], c.denv(n[1]))
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and c.rest0(n[1]) is not None:
-            lam = n[2]; b_ = rw(lam[2], {a: ("U" if b == "X1" else b) for a, b in c.renv(n[1]).items()})      # 書き直さない「実引数 1 つ」の関数(文字列や器を渡す呼びがある)は、残りを形の分からない物として読む
+            lam = n[2]; b_ = rw(lam[2], {a: ("U" if b == "X1" else b) for a, b in (c.fenv(n[1]) or c.renv(n[1])).items()})      # 書き直さない「実引数 1 つ」の関数(文字列や器を渡す呼びがある)は、残りを形の分からない物として読む
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         elif n[0] == "def" and c.fns.get(n[1]) is n[2] and c.simple_fn(n[1]) is not None:
-            lam = n[2]; b_ = rw(lam[2], c.penv(n[1]))        # 仮引数の形は、呼ぶ所から決めた物
+            lam = n[2]; b_ = rw(lam[2], c.fenv(n[1]) or c.penv(n[1]))        # 仮引数の形は、呼ぶ所から決めた物
             out.append(n if b_ is lam[2] else ("def", n[1], ("lam", lam[1], b_) + tuple(lam[3:])) + tuple(n[3:]))
         else: out.append(rw(n, {}))
     if all(a is b for a, b in zip(out, c.nodes)): return nodes                         # 書き直しが無ければ、元の木をそのまま(木に付いた印を失わない)

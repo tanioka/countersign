@@ -228,5 +228,12 @@ r_ = V.sensitive_program(S.parse_source("k1 : l i [~e] ? e ' 0\n\nk1 1 2 0x10\n"
 check("`名前… [~e]` の残りへ番地を渡す呼びは None でないはず", r_ is not None, str(r_))
 r_ = V.sensitive_program(S.parse_source("w : [~s] ? h (~s) 0\nh : s i ? ||s|| + i\n\nw (~`ab`)\n"), os.path.join(HERE, "_.sn"))
 check("丸ごと渡す `(~`ab`)` を `[~s]` へ渡す呼びは None でないはず(長さが読みで変わる)", r_ is not None, str(r_))
+r_ = V.sensitive_program(S.parse_source("v0 : (~`ab`)\nw : [~s] ? h (~s) 0\nh : s i ? ||s|| + i\n\nw v0\n"), os.path.join(HERE, "_.sn"))
+check("丸ごと渡す `(~`ab`)` を右辺に持つ名前を `[~s]` へ渡す呼びは None でないはず", r_ is not None, str(r_))
+# 切り出しの書き直し: 最後の 1 つ `x ' -1~` → `x ' -1`、数の字面の `5 ' 0~` → `5`
+for src_, want in [("xs : [10 20]\nxs ' -1~\n", True), ("5 ' 0~\n", True), ("f : [~xs] ? xs ' -1~\n\nf [4 5 6]\n", True), ("f : x ? (x ' -1~) + 1\n\nf 5\n", True),
+                   ("x : [[1 2] [3 4]]\nx ' -1~\n", False), ("x : 0x10\n(x ' 0~) 3\n", False)]:
+    r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
+    check("切り出し %s: %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
