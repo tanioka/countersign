@@ -519,7 +519,7 @@ h 3
 
 ### 同じ名前の2つ目(`name-duplicate`)と、値の輪(`name-later`)
 
-<!-- 例 出力 101 -->
+<!-- 例 出力 101 知らせ name-duplicate -->
 ```
 `std.sn`@~
 a : 1
