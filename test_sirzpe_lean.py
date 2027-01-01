@@ -1,6 +1,6 @@
 """formal/lean/SirZPE.lean の式の翻訳 `rootP` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の式で並べて比べる。
 既定の形 = Int の最小値を値の語と印 x17 の対で運ぶ(2026-12-29 から)。`--no-peephole --no-opt --no-range`、深さの検査なし。
-式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`)・選ぶ演算(`(c & v) + 1`・`(a | b) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, shutil, subprocess, sys, tempfile
 import sirzp_gen as G
@@ -11,16 +11,18 @@ CMP = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "=": "eq"}
 OPS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}
 
 
-def gen(r, d):
+def gen(r, d, root=True):
     if d == 0 or r.random() < 0.15:
         q = r.random()
         if q < 0.6: return ("var", r.randrange(3))
         n = r.choice([0, 1, 1, 2, 3, 5, 7, 100]); return ("lit", n) if q < 0.85 else ("neg", ("lit", max(n, 1)))
     if r.random() < 0.12:
-        a = gen(r, d - 1); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
+        a = gen(r, d - 1, False); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
     if r.random() < 0.15:                                                       # 比べの値 `(x < 3) + 1`。字面どうしは前段が畳み、`(7 / 0) < y` は必ず `!_` と見て実引数から消す
-        a, b = (("lit", 3) if "var" not in str(x) and ("op" in str(x) or "vcmp" in str(x)) else x for x in (gen(r, d - 1), gen(r, d - 1))); return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
-    return ("op", r.choice("++--**//%"), gen(r, d - 1), gen(r, d - 1))
+        a, b = (("lit", 3) if "var" not in str(x) and ("op" in str(x) or "vcmp" in str(x)) else x for x in (gen(r, d - 1, False), gen(r, d - 1, False))); return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
+    if not root and r.random() < 0.25:                                            # 選ぶ演算 `(c & v) + 1`・`(a | b) + 1`。根(関数の答え)に直に置いた物は、処理系が別の並びで出す
+        a, b = gen(r, d - 1, False), gen(r, d - 1, False); return (r.choice(["sel", "alt"]), a if "var" in str(a) else ("var", r.randrange(3)), b)
+    return ("op", r.choice("++--**//%"), gen(r, d - 1, False), gen(r, d - 1, False))
 
 
 def flip(op, a, b):
@@ -34,18 +36,20 @@ def src(e):
     if e[0] == "lit": return str(e[1])
     if e[0] == "neg": return "(-%s)" % src(e[1])
     if e[0] == "call": return "(g%d %s)" % (e[1], " ".join(src(a) for a in e[2]))
+    if e[0] in ("sel", "alt"): return "(%s %s %s)" % (src(e[1]), "&" if e[0] == "sel" else "|", src(e[2]))
     return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))
 
 
 def lean(e):
-    if e[0] in ("var", "lit"): return "(E.%s %d)" % e
-    if e[0] == "neg": return "(E.neg %s)" % lean(e[1])
+    if e[0] in ("var", "lit"): return "(SirZP.E.%s %d)" % e
+    if e[0] == "neg": return "(SirZP.E.neg %s)" % lean(e[1])
     if e[0] == "call":
-        c = "E.anil"
-        for a in reversed(e[2]): c = "(E.acons %s %s)" % (lean(a), c)
-        return "(E.callN %d %s)" % (e[1], c)
-    if e[0] == "vcmp": o, a, b = flip(*e[1:]); return "(E.cmp .%s %s %s)" % (CMP[o], lean(a), lean(b))
-    return "(E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
+        c = "SirZP.E.anil"
+        for a in reversed(e[2]): c = "(SirZP.E.acons %s %s)" % (lean(a), c)
+        return "(SirZP.E.callN %d %s)" % (e[1], c)
+    if e[0] == "vcmp": o, a, b = flip(*e[1:]); return "(SirZP.E.cmp .%s %s %s)" % (CMP[o], lean(a), lean(b))
+    if e[0] in ("sel", "alt"): return "(SirZP.E.%s %s %s)" % (e[0], lean(e[1]), lean(e[2]))
+    return "(SirZP.E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
 
 
 def ins(l, rel):
@@ -143,7 +147,7 @@ def shJ : J → String
 def shH : H → String
   | .j x => shJ x | .trapEq => "trapeq" | .trapNz r => s!"trapnz {r}" | .call f => s!"bl {f}" | .tail f _ => s!"tail {f}" | .loop _ => "loop" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
 instance noCall : Att := ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => none, fun _ _ => false, 0, false⟩          -- 呼びの無い式では使わない
-def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))
+def out (e : SirZP.E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))
 '''
 
 
@@ -159,6 +163,12 @@ def run_lean(mods, text):
     return [l for l in res.stdout.split("\n") if l], res.stdout[-400:] + res.stderr
 
 
+def diff(w, g):
+    """食い違いの始まりの前後だけ(飛び先の数だけの違いは、後の食い違いの結果なので飛ばす)"""
+    a, b = w.split(";"), g.split(";"); i = next((i for i, (x, y) in enumerate(zip(a, b)) if re.sub(r"^(c?b\S*.*?) @?\d+$", r"\1", x) != re.sub(r"^(c?b\S*.*?) @?\d+$", r"\1", y)), min(len(a), len(b))); z = slice(max(i - 20, 0), i + 16)
+    return "\n  %d 番目から\n  asm : %s\n  lean: %s" % (i, ";".join(a[z]), ";".join(b[z]))
+
+
 def main(n=150, seed=1):
     if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
@@ -172,7 +182,7 @@ def main(n=150, seed=1):
     for (e, w), g in zip(es, got):
         if w != g:
             bad += 1
-            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), "\n  asm :", w, "\n  lean:", g)
+            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), diff(w, g))
     print("既定の形の算術の式: 名前と字面の組 %d 個・乱数 %d 個、食い違い %d" % (len(FIX), n, bad)); return 1 if bad else 0
 
 

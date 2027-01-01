@@ -1822,8 +1822,8 @@ class FnGen:
         if n[0] == "cases" and INTMIN[0]:              # 枝(入れ子の枝・式の中の枝): どれかの枝の値が最小値に着きうるなら同じ(gen_cases は枝の値へ印を頼む)
             try: return self.prog.kind(n, self.kinds) == "I" and self.prog.dom(n, self.name) == "I" and any(self.imay(v_) or self.mmin(n, v_) for _, v_ in n[1])
             except AsmError: return False
-        if n[0] == "bin" and n[1] == "|" and len(n) == 4:          # `a | b` の答えは左か右: どちらかが最小値に着きうるなら同じ
-            try: return self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I" and (self.imay(n[2]) or self.imay(n[3]))
+        if n[0] == "bin" and n[1] == "|" and len(n) == 4:          # `a | b` の答えは左か右: どちらかが最小値に着きうるなら同じ。左が必ず値なら右は読まない
+            try: return self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I" and (self.imay(n[2]) or self.mu(n[2]) and self.imay(n[3]))
             except AsmError: return False
         cmp_ = n[1] if n[0] == "cmp" and isinstance(n[1], list) else [n[2], n[3]] if n[0] == "bin" and n[1] in ("==", "!=", "<", "<=", ">", ">=", "=", "!==") else None
         if cmp_ is not None:                           # 比べの値(成り立てば左の項): 左の項の最小値は、印 1 の値として出す(gen_cmp の aw)
@@ -6376,7 +6376,7 @@ class FnGen:
         nofall_ = decided(n)                                 # 選んだ枝の値が `!_` でも答えか(次の枝へ進むのは、`(c & a) | b` を枝に直した物と --branch-fall だけ)
         aw_ = vk == "I" and (PAR[0] is None or (INTMIN[0] and not SPEC[0])) and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)。--par でも Int の最小値の対は運ぶ(投機 --par-spec は前の既定で走る)
         rp_ = tail or self.__dict__.pop("_rp", False)         # 返す所の枝分かれ
-        self.__dict__.setdefault("_caw", []).append(aw_); self.__dict__.setdefault("_cwh", []).append(n)
+        self.__dict__.setdefault("_caw", []).append(aw_); self.__dict__.setdefault("_cwh", []).append(vk == "I" and not aw_ and INTMIN[0] and self.mu(n))      # 枝全体が `!_` になりうるかは、行の条件で名前の範囲を絞る前に見る(中で見ると、外では「必ず値」の枝が「なりうる」に戻り、正しい最小値で止まる。2027-01-02)
         try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_, rp_)
         finally: self._caw.pop(); self._cwh.pop()
     def gen_q(self, v, tail):
@@ -6514,7 +6514,7 @@ class FnGen:
         rq = aw and vk == "I" and (self.ureq(val) or self.ireq(val))
         self.gen_ret(val, tail, vk, rp)
         if aw and vk == "I" and not rq: self.fset_from(val, False)
-        elif vk == "I" and not aw and self.__dict__.get("_cwh"): self.merge_guard(self._cwh[-1], val)
+        elif vk == "I" and not aw and self.__dict__.get("_cwh") and self._cwh[-1] and not self.imin_aw() and (self.w1(val) or self.w1raw(val)): self.intmin_guard()      # merge_guard と同じ見張り
     def _gen_cases(self, n, tail, vk, rows, nofall_, aw_, rp_=False):
         end = self.prog.label()
         has_default = False

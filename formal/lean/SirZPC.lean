@@ -956,7 +956,11 @@ theorem compQ_ok {Γ : Ctx} {base : Nat} (c : Cn) (d n : Nat) (s : St) (hΓ : GS
 
 theorem compV_ok {Γ : Ctx} {base d : Nat} {aw : Bool} {e : E} {s : St} (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hn : aw = false → nomin Γ e = true) :
     WP (compV Γ base d aw e) 0 s (Hit s.m e) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ RP aw (semE s.m e) (t.r 0) (t.r 17)) := by
-  have hni : nomin Γ e = true → imay Γ e = false := by intro h; cases e <;> simp [imay, h]
+  have hni : nomin Γ e = true → imay Γ e = false := by
+    intro h
+    cases e with
+    | sel c v => have h2 : nomin Γ v = true := h; simp [imay, h2]
+    | _ => simp [imay, h]
   unfold compV
   apply WP.append
   refine WP.mono (compP_ok base e (aw && imay Γ e) d s hΓ hw) id ?_
@@ -1003,6 +1007,8 @@ theorem compV_ok {Γ : Ctx} {base d : Nat} {aw : Bool} {e : E} {s : St} (hΓ : G
       cases e with
       | op o l r => exact tp
       | cmp c l r => exact tp
+      | sel c v => exact tp
+      | alt c v => exact tp
       | callN g as => simp only [PostE, Bool.true_and, hi, ite_true] at tp; exact tp
       | _ => cases hi
 

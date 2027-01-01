@@ -326,7 +326,7 @@ theorem core_nt (o : AOp) (kl : K) (aw nz nm big : Bool) (g : G) : NT (core o kl
 theorem blk_nt (src oth fl n : Nat) (pr : Bool) (p : List H) (hp : NT p = true) : NT (blk src oth fl pr p n) = true := by
   unfold blk; refine NT.app rfl (NT.app ?_ (NT.app rfl (NT.app hp rfl))); cases pr <;> rfl
 theorem ite_nt {c : Prop} [Decidable c] {a b : List H} (h1 : NT a = true) (h2 : NT b = true) : NT (if c then a else b) = true := by split <;> assumption
-theorem tail_nt (o : AOp) (kl kr : K) (aw nz nm big : Bool) (g : G) : NT (tailP o kl kr aw nz nm big g) = true := by
+theorem tail_nt (o : AOp) (kl kr : K) (ul ur : Bool) (aw nz nm big : Bool) (g : G) : NT (tailP o kl kr ul ur aw nz nm big g) = true := by
   unfold tailP; simp only
   refine NT.app (ite_nt rfl rfl) (NT.app (ite_nt (blk_nt _ _ _ _ _ _ (passF_nt _ _ _)) rfl) (NT.app (ite_nt (blk_nt _ _ _ _ _ _ (passF_nt _ _ _)) rfl) (core_nt _ _ _ _ _ _ _)))
 theorem negP_nt (m nm : Bool) : NT (negP m nm) = true := by cases m <;> cases nm <;> rfl
@@ -363,6 +363,10 @@ theorem stG_nt (base d : Nat) (q : Bool) : NT (stG base d q) = true := by unfold
 theorem valCmp_nt (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (c : CmpOp) (l r : E) : NT (valCmp Γ base d dr aw ql qr c l r) = true := by
   unfold valCmp; simp only
   exact NT.app (pairG_nt _ _ _ _ _ _ _ _ _ _) (NT.app (NT.app rfl (NT.app (ite_nt rfl (ite_nt rfl rfl)) rfl)) (NT.app rfl (ite_nt rfl rfl)))
+theorem tailV_nt (Γ : Ctx) (aw g : Bool) (e : E) : NT (tailV Γ aw g e) = true := by
+  unfold tailV; exact ite_nt (ite_nt rfl (by unfold markE; split <;> rfl)) (ite_nt rfl rfl)
+theorem selT_nt (q aw : Bool) (n : Nat) : NT (selT q aw n) = true := by cases q <;> cases aw <;> rfl
+theorem altT_nt (q : Bool) (n : Nat) : NT (altT q n) = true := by cases q <;> rfl
 theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base aw d e) = true) ∧ (∀ f i d n, NT (compA Γ base f i d n e) = true) := by
   induction e with
   | neg a ih =>
@@ -373,12 +377,20 @@ theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base 
   | op o l r ihl ihr =>
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
-    refine ite_nt (NT.app (NT.app (ihl.1 _ _) rfl) (tail_nt _ _ _ _ _ _ _ _)) ?_
-    exact NT.app (NT.app (NT.app (NT.app (NT.app (NT.app (ihl.1 _ _) rfl) (ite_nt (ite_nt rfl rfl) rfl)) (ihr.1 _ _)) rfl) (ite_nt rfl rfl)) (tail_nt _ _ _ _ _ _ _ _)
+    refine ite_nt (NT.app (NT.app (ihl.1 _ _) rfl) (tail_nt _ _ _ _ _ _ _ _ _ _)) ?_
+    exact NT.app (NT.app (NT.app (NT.app (NT.app (NT.app (ihl.1 _ _) rfl) (ite_nt (ite_nt rfl rfl) rfl)) (ihr.1 _ _)) rfl) (ite_nt rfl rfl)) (tail_nt _ _ _ _ _ _ _ _ _ _)
   | cmp c l r ihl ihr =>
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
     exact NT.app (ite_nt rfl (NT.app (ihl.1 _ _) (stG_nt _ _ _))) (NT.app (ite_nt rfl (NT.app (ihr.1 _ _) (stG_nt _ _ _))) (valCmp_nt _ _ _ _ _ _ _ _ _ _))
+  | sel c v ihc ihv =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact NT.app (ihc.1 _ _) (NT.app (ite_nt (selT_nt _ _ _) rfl) (NT.app (ihv.1 _ _) (tailV_nt _ _ _ _)))
+  | alt a b iha ihb =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact NT.app (iha.1 _ _) (ite_nt (NT.app (altT_nt _ _) (NT.app (ihb.1 _ _) (tailV_nt _ _ _ _))) (tailV_nt _ _ _ _))
   | callN f as ih => exact ⟨fun aw d => by simp only [compP]; exact callP_nt _ _ _ _ _ _ _ (ih.2 _ _ _ _), fun _ _ _ _ => rfl⟩
   | acons a r iha ihr =>
     refine ⟨fun aw d => rfl, fun f i d n => ?_⟩
