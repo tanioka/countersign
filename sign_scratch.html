@@ -441,7 +441,30 @@ ovl : a aw b bw ?
 
   function generate(proj) { return split(proj).join(""); }
   // できた Sign を [道具の部分, ブロックの部分] に分けて返す(つなぐと generate と同じ)。ブロックの部分は、変数・リストの置き場と、積んだブロックから作った関数
-  function split(proj) { const c = fixBlank(generateRaw(proj).code), i = c.indexOf("\uE00F"); return [c.slice(0, i), c.slice(i + 1)]; }
+  function split(proj) { const c = fixBlank(generateRaw(proj).code), i = c.indexOf("\uE00F"); return [hoist(c.slice(0, i)), tidy(hoist(c.slice(i + 1)))]; }
+  // 関数の頭のすぐ下に説明は書けない(式の途中にコメントは置けない。説明は式の上)。頭の上へ移し、「1 行目」と添える
+  function hoist(text) {
+    const ls = text.split("\n"), out = [], ind = l => /^\t*/.exec(l)[0].length;
+    for (let i = 0; i < ls.length; i++) {
+      let j = i + 1; while (j < ls.length && ls[j][0] === "`") j++;
+      if (j > i + 1 && j < ls.length && ls[i] !== "" && ls[i][0] !== "`" && ind(ls[j]) > ind(ls[i])) {
+        const more = ls[j + 1] !== undefined && /^\t/.test(ls[j + 1]);                 // 次の説明までに 2 行以上ある
+        out.push("`1 行目" + (more ? "から" : "") + ": " + ls.slice(i + 1, j).map(c => c.replace(/^`\s*|`$/g, "")).join("。").replace(/(^|。)(そうなら|そうでなければ)。/g, "$1$2、") + "`", ls[i]); i = j - 1;
+      } else out.push(ls[i]);
+    }
+    return out.join("\n");
+  }
+  // ブロックの部分の、無くても意味が同じ括弧を外す: 行全体・枝の条件と値・@名前。呼びと計算の順を示す括弧は残す
+  function tidy(text) {
+    const whole = s => { if (s[0] !== "(" || s[s.length - 1] !== ")") return false; let n = 0; for (let i = 0; i < s.length; i++) { n += s[i] === "(" ? 1 : s[i] === ")" ? -1 : 0; if (!n && i < s.length - 1) return false; } return true; };
+    const bare = s => whole(s) ? s.slice(1, -1) : s;
+    const arm = s => { let n = 0; for (let i = 0; i < s.length; i++) { n += s[i] === "(" || s[i] === "[" ? 1 : s[i] === ")" || s[i] === "]" ? -1 : 0; if (!n && s.startsWith(" : ", i)) return i; } return -1; };
+    return text.split("\n").map(l => {
+      if (l[0] !== "\t" || l.includes("`")) return l;
+      const s = l.slice(1), k = whole(s) ? -1 : arm(s);
+      return "\t" + (k < 0 ? bare(s) : bare(s.slice(0, k)) + " : " + bare(s.slice(k + 3))).replace(/\((@[A-Za-z_][A-Za-z0-9_]*)\)/g, "$1");
+    }).join("\n");
+  }
   function usesSound(proj) { return generateRaw(proj).sound; }
   function usesNet(proj) { return generateRaw(proj).net; }
   function consoleFlags(proj) { return generateRaw(proj).flags; }    // ゲーム機に付ける装置の指定(--sound --net --gpio --i2c)          // ネットのブロックがあるか(ゲーム機に --net を付ける)        // 音のブロックがあるか(ゲーム機に --sound を付ける)

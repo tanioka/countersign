@@ -132,15 +132,15 @@ ntval2 : i n acc neg c ?
 <!-- 引用 sign_projects/jr7_net.sn -->
 ```
 `トピック sign/score に 点 を送る`
-	(ntpub (ntnum (nts1 2) (@point)))
+	ntpub (ntnum (nts1 2) @point)
 ```
 
 <!-- 引用 sign_projects/jr7_net.sn -->
 ```
 `トピック「sign/score」に数が届いたときの中身`
+`1 行目から: 届いた を 届いた数 にする`
 nh1_body : z ?
-`届いた を 届いた数 にする`
-	(arrived # (@MQV))
+	arrived # @MQV
 	0
 ```
 
