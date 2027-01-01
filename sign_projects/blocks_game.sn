@@ -104,82 +104,82 @@ vy : 0x200018
 point : 0x200020
 
 blk1_then : z ?
-	(var_x # 0)
-	(vx # (0 - (@vx)))
+	var_x # 0
+	vx # (0 - @vx)
 
 blk1 : z ?
-	((@var_x) < 0) : blk1_then 0
+	@var_x < 0 : blk1_then 0
 	0
 
 blk2_then : z ?
-	(var_x # 86)
-	(vx # (0 - (@vx)))
+	var_x # 86
+	vx # (0 - @vx)
 
 blk2 : z ?
-	((@var_x) > 86) : blk2_then 0
+	@var_x > 86 : blk2_then 0
 	0
 
 blk3_then : z ?
-	(var_y # 86)
-	(vy # (0 - ((((@vy) * 9) / 10) | 0)))
-	(point # ((@point) + 1))
+	var_y # 86
+	vy # (0 - (((@vy * 9) / 10) | 0))
+	point # (@point + 1)
 
 blk3 : z ?
-	((@var_y) > 86) : blk3_then 0
+	@var_y > 86 : blk3_then 0
 	0
 
 on_key_left : z ?
-	(vx # ((@vx) + (0 - 1)))
-	(chk 0)
+	vx # (@vx + (0 - 1))
+	chk 0
 
 on_key_right : z ?
-	(vx # ((@vx) + 1))
-	(chk 0)
+	vx # (@vx + 1)
+	chk 0
 
 on_click_body : b ?
-	(MB # b)
-	(var_x # (@mouse_x))
-	(var_y # (@mouse_y))
-	(vy # 0)
-	(chk 0)
+	MB # b
+	var_x # @mouse_x
+	var_y # @mouse_y
+	vy # 0
+	chk 0
 
 init : z ?
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(S1X # 0)
-	(S1Y # 0)
-	(S1S # 1)
-	(S1F # 0)
-	(S1C # 0)
-	(S1H # 1)
-	(artchk 0)
-	(var_x # 0)
-	(var_y # 0)
-	(vx # 0)
-	(vy # 0)
-	(point # 0)
-	(var_x # 40)
-	(var_y # 10)
-	(vx # 2)
-	(vy # 0)
-	(point # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	S1X # 0
+	S1Y # 0
+	S1S # 1
+	S1F # 0
+	S1C # 0
+	S1H # 1
+	artchk 0
+	var_x # 0
+	var_y # 0
+	vx # 0
+	vy # 0
+	point # 0
+	var_x # 40
+	var_y # 10
+	vx # 2
+	vy # 0
+	point # 0
 
 tick : z ?
-	(artchk 0)
-	(vy # ((@vy) + 1))
-	(var_x # ((@var_x) + (@vx)))
-	(var_y # ((@var_y) + (@vy)))
-	(blk1 0)
-	(blk2 0)
-	(blk3 0)
-	(clear 0r101830)
-	(rect (@var_x) (@var_y) 8 8 0rFFCC00)
-	(number (ab (@point)) 2 2 0rFFFFFF)
-	(present 0)
-	(chk 0)
+	artchk 0
+	vy # (@vy + 1)
+	var_x # (@var_x + @vx)
+	var_y # (@var_y + @vy)
+	blk1 0
+	blk2 0
+	blk3 0
+	clear 0r101830
+	rect @var_x @var_y 8 8 0rFFCC00
+	number (ab @point) 2 2 0rFFFFFF
+	present 0
+	chk 0
 
 on_key : code ?
 	code = KEY_LEFT : on_key_left 0
@@ -188,7 +188,7 @@ on_key : code ?
 
 on_click : x y b ?
 	b = 1 : on_click_body b
-	(MB # b)
+	MB # b
 
 on_release : x y b ?
-	(MB # 0)
+	MB # 0

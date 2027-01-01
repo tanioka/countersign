@@ -65,78 +65,77 @@ var_number : 0x200000
 answer : 0x200008
 
 `ブロック「もし 数 > 10 なら」`
+`1 行目: そうなら、数 を 1 にする`
 blk1 : z ?
-`そうなら`
-`数 を 1 にする`
-	((@var_number) > 10) : (var_number # 1)
+	@var_number > 10 : var_number # 1
 `そうでなければ(何もしない)`
 	0
 
 `「クリックされたとき」の中身`
+`1 行目: 押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
 on_click_body : b ?
-`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 `数 を 1 ずつ変える`
-	(var_number # ((@var_number) + 1))
+	var_number # (@var_number + 1)
 `もし 数 > 10 なら`
-	(blk1 0)
+	blk1 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
 `関数「枠を描く x y」を定義する(手続き)(Sign の名前は draw_frame x y)`
+`1 行目: 四角 x x y y 幅 88 高さ 20 #66ccff`
 draw_frame : x y ?
-`四角 x x y y 幅 88 高さ 20 #66ccff`
-	(rect x y 88 20 0r66CCFF)
+	rect x y 88 20 0r66CCFF
 `四角 x x + 2 y y + 2 幅 84 高さ 16 #101830`
-	(rect (x + 2) (y + 2) 84 16 0r101830)
+	rect (x + 2) (y + 2) 84 16 0r101830
 
 `関数「階乗 n」を定義する(値を返す関数)(Sign の名前は factorial n)`
+`1 行目から: 値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`
 factorial : n ?
-`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`
-	(n < 2) : 1
-	(n * (factorial (n - 1)))
+	n < 2 : 1
+	n * (factorial (n - 1))
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(var_number # 0)
-	(answer # 0)
+	var_number # 0
+	answer # 0
 `数 を 1 にする`
-	(var_number # 1)
+	var_number # 1
 `答え を 1 にする`
-	(answer # 1)
+	answer # 1
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 答え を 階乗 数 にする`
 tick : z ?
-`答え を 階乗 数 にする`
-	(answer # (factorial (@var_number)))
+	answer # (factorial @var_number)
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `枠を描く 4 20`
-	(draw_frame 4 20)
+	draw_frame 4 20
 `数字 数 を x 10 y 26 #ffffff`
-	(number (ab (@var_number)) 10 26 0rFFFFFF)
+	number (ab @var_number) 10 26 0rFFFFFF
 `枠を描く 4 56`
-	(draw_frame 4 56)
+	draw_frame 4 56
 `数字 答え を x 10 y 62 #ffcc00`
-	(number (ab (@answer)) 10 62 0rFFCC00)
+	number (ab @answer) 10 62 0rFFCC00
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
+`1 行目: 「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 on_click : x y b ?
-`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 	b = 1 : on_click_body b
 `押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 
+`1 行目: ボタンを離したので MB を 0 にする`
 on_release : x y b ?
-`ボタンを離したので MB を 0 にする`
-	(MB # 0)
+	MB # 0

@@ -95,13 +95,12 @@ hit 44 60
 <!-- 引用 sign_projects/jr6_catch.sn -->
 ```
 `ブロック「もし (bx + 8) > px かつ bx < (px + 16) なら」`
+`1 行目: そうなら、点 を 1 ずつ変える`
 blk4 : z ?
-`そうなら`
-`点 を 1 ずつ変える`
-	((((@bx) + 8) > (@px)) & ((@bx) < ((@px) + 16))) : (point # ((@point) + 1))
+	((@bx + 8) > @px) & (@bx < (@px + 16)) : point # (@point + 1)
 `そうでなければ`
 `点 を 0 にする`
-	(point # 0)
+	point # 0
 ```
 
 ## 5. ゲーム機は、出来事をどう渡すか
@@ -110,8 +109,8 @@ blk4 : z ?
 
 <!-- 引用 sign_projects/jr6_catch.sn -->
 ```
+`1 行目から: キー「スペース」が押されたとき`
 on_key : code ?
-`キー「スペース」が押されたとき`
 	code = KEY_SPACE : on_key_space 0
 	0
 ```
@@ -122,8 +121,9 @@ on_key : code ?
 
 <!-- 引用 sign_projects/jr6_catch.sn -->
 ```
-`px を 2 ずつ変える`
-	((@(keys + (0x4 * KEY_RIGHT))) = 1) : (px # ((@px) + 2))
+`1 行目: そうなら、px を 2 ずつ変える`
+blk1 : z ?
+	(@(keys + (0x4 * KEY_RIGHT))) = 1 : px # (@px + 2)
 ```
 
 `keys + (0x4 * KEY_RIGHT)` は、→ のキーの所の番地です。そこを `@` で読んで 1 なら、押されています。第 3 章の、番地を読む `@` と同じです。
