@@ -3034,7 +3034,7 @@ def run_fixed_(g):
             if g.dop: strict_gate("G20: `$` で開いた関数を呼んだ形で、本体に値の上に積まれて余る関数があります。1つの関数と言い切れません(R59)。関数を値として並べる・渡すなら `$inc` のように `$` を付けて表明します(ほかは `$[…]`)", g.body)
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and not g.native: r = _desink(r)              # R143: 口の開いたまま `!_` になった適用が後ろの項を飲むのは、同じ並びの中だけ。関数の答えは値の `!_`(`u : x ? add (tw x)` の `1 (u 6) 3` は [1, 3])
-        if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
+        if STRICT_GATES and not FN_RETURN[0] and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)。今は関数のまま返る(#313 の問3 ウ)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
         if STRICT_GATES and not g.native and r is ID and root_id_unit(g.body if not (isinstance(g.body, tuple) and g.body[:1] == ("cases",)) else ("seq", [])):
             r = UNIT                                                       # V4(alpha1): 本体の返す所に丸ごと残った id も `!_`(`t : n ? _`・`t : n ? i i`。知らせない、R48)
@@ -5833,11 +5833,12 @@ def cond_value(cond, env):
     return c
 BARE_BRANCH_MSG = "枝の値に裸の関数が残り、%s。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
 def bare_branch_msg(): return BARE_BRANCH_MSG % ("この枝は消えて次へ進みます(R125・R128)" if BRANCH_FALL[0] else "その値の `!_` が答えになります(R125)")
+FN_RETURN = [True]                             # 本体の返す所に残った関数は、関数のまま返る(設計者の答え 2026-12-31、#313 の問3 ウ。alpha2 の README「本体が返す関数」)
 def branch_bare(v):
     """R128: 最後でない枝の値に残った裸の関数は `_`(R125)で、その値が答え(--branch-fall では、その枝は消えて次へ進む)"""
     if STRICT_GATES and v is ID:                                   # R125・R29: 枝の値に残った恒等射も返す所の裸の関数で `!_`(この枝は消えて次へ)
         info("bare-function-return", bare_branch_msg()); return True
-    if STRICT_GATES and isinstance(v, Closure) and not v.dead and v is not ID:
+    if STRICT_GATES and not FN_RETURN[0] and isinstance(v, Closure) and not v.dead and v is not ID:
         info("bare-function-return", bare_branch_msg()); return True
     return False
 def default_row_id(body):
