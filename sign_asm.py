@@ -6690,12 +6690,14 @@ class FnGen:
         if "L" in kinds and not eqs_ and all(k == "I" or k == "L" and self.coll(o) for k, o in zip(kinds, operands)):      # 縮まない器が相手なら、下の器の比べへ(ここで途中まで出すと、飛び先の無い札が残る)
             unit_, done_ = self.prog.label(), self.prog.label()
             if "!==" in ops and (len(ops) > 1 or kinds[0] != "I"): raise AsmError("数か器かが走らせる時に決まる答えを、`!==` の左に置く・連ねる形は、まだ出せません(長さ 2 以上の器は数と違うので、答えは左の器そのもの)")
+            if "!=" in ops and any(k_ == "L" and any(self.uvoid(p_) for j_, p_ in enumerate(operands) if j_ != i_) for i_, k_ in enumerate(kinds)) or "!==" in ops and false_label is None and self.uvoid(operands[0]):
+                raise AsmError("数か器かが走らせる時に決まる答えを、`!_` になりうる物と `%s` で比べる形は、まだ出せません(相手が `!_` なら、答えは器そのもの)" % ops[0])
             ops2 = self.unwrap_ops(list(operands), unit_)
             if ops2 is not None and all(self.prog.kind(o, self.kinds) == "I" for o in ops2):
                 self.gen_cmp(("cmp", ops2, ops) + tuple(c[3:]), false_label)
                 if ops[0] == "!==":                          # `6 !== (tw x)`: 長さ 2 以上の器は数と違うので成り立ち、答えは左の数
-                    self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.gen(ops2[0])
-                    if false_label is not None: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label)
+                    self.emit("b %s" % done_); self.lines.append("%s:" % unit_)
+                    if false_label is None: self.gen(ops2[0])      # 枝の条件なら、左が `!_` でも有る方の器が答えで、成り立つ
                 elif false_label is not None:
                     self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.emit("b %s" % false_label, "器の比べは外れ")
                 else:
@@ -7041,8 +7043,7 @@ class FnGen:
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
         if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
-            out, ok_ = sign_early.early(out, label)
-            if ok_: quick = next(k for k, l_ in enumerate(out) if l_.startswith(".Learly_"))      # 深さの検査は、すぐ返る道の後に置く
+            out, quick = sign_early.early(out, label)             # 深さの検査は、すぐ返る比べの後に置く
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -9188,6 +9189,7 @@ class Program:
         if c is not None: return c[1]
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in self.CMP and len(n[1]) == 2:
             a, b = self.const_val(n[1][0]), self.const_val(n[1][1])
+            if n[2][0] == "!=" and a is not self.NOF and b is not self.NOF and (a is None or b is None): return b if a is None else a      # 片方だけ `!_` なら有る方(#313 の問1 ウ)
             return None if (a is not self.NOF and b is not self.NOF and (a is None or b is None)) else self.NOF
         if n[0] == "id" and n[1] in self.consts:
             v = self.consts[n[1]]
@@ -20466,6 +20468,7 @@ def inline_nest_ret(nodes):
         x = unb(x)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|", ";"): return ajar_(x[3], loc) or x[1] != "&" and ajar_(x[2], loc)
         h = unb(x[1][0]) if x[0] == "seq" and isinstance(x[1], list) and x[1] else ("",)
+        if h[0] in ("seq", "bin") and ajar_(h, loc): return True      # 頭の適用の口が開いたまま残りうる `(c (f x) (f y)) 3`
         return info_.mayfn(x, loc) or h[0] == "id" and h[1] in info_.fns and h[1] not in loc and sum(info_.level(y, loc) < 2 for y in x[1][1:]) < sum(1 for q in info_.fns[h[1]][0] if not sign_rows.optional(q))
     cand = {f_: c_ for f_, c_ in cand.items() if f_ in info_.fns}; lax_ = {f_ for f_, c_ in cand.items() if ajar_(c_[1], info_.locs(f_))}      # lax_: 後ろに項の無い、答えそのものの所でだけ書き開く
     def intish(a):

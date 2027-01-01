@@ -77,16 +77,18 @@ def _step(c, env, mem):
 
 
 def early(lines, label):
-    """(新しい列, 替えたか)"""
+    """(新しい列, 足した比べと飛びの最後の行の番号。替えなければ None)"""
     at = next((i for i, l in enumerate(lines) if l == "%s:" % label), None)
-    if at is None or not any(l.startswith("\tbl ") for l in lines): return lines, False
+    if at is None or not any(l.startswith("\tbl ") for l in lines): return lines, None
     i = at + 1; m = re.fullmatch(r"\tstp x29, x30, \[sp, #-(\d+)\]!", _code(lines[i]) if i < len(lines) else "")
-    if not m or _code(lines[i + 1]) != "\tmov x29, sp": return lines, False
+    if not m or _code(lines[i + 1]) != "\tmov x29, sp": return lines, None
+    end = next((_split(_code(l))[0] for l in reversed(lines) if l.startswith("\t")), None)
+    if end not in ("ret", "b") or next((l for l in reversed(lines) if l.strip()), "").endswith(":"): return lines, None      # 後ろに足した道へ、流れ込まないこと
     size = m.group(1); env, mem = {}, {}; cmp_ = None; i += 2
     while i < len(lines):                                         # E: 最初の分かれ道まで
         c = _code(lines[i]); mn, p = _split(c)
         if mn in ("cmp", "cmn") and len(p) == 2:
-            if cmp_ is not None: return lines, False
+            if cmp_ is not None: return lines, None
             def side(o):
                 if o.startswith("#"): return o
                 v = env.get(int(o[1:]), ("in", int(o[1:]))) if re.fullmatch(r"x\d+", o) else None
@@ -97,11 +99,11 @@ def early(lines, label):
                 u = w[1] & ((1 << 64) - 1); u -= (1 << 64) if u >> 63 else 0
                 if -4096 < u < 0: cmp_ = (i, cmp_[1], "#%d" % -u, "cmn")
         elif mn is not None and mn[:2] == "b.": break
-        elif mn is None or not _step(c, env, mem): return lines, False
+        elif mn is None or not _step(c, env, mem): return lines, None
         i += 1
-    else: return lines, False
+    else: return lines, None
     cc, tgt = _split(_code(lines[i]))[0][2:], _split(_code(lines[i]))[1][0]
-    if cmp_ is None or cc not in _NOT or None in cmp_[:3] or not cmp_[1].startswith("x"): return lines, False
+    if cmp_ is None or cc not in _NOT or None in cmp_[:3] or not cmp_[1].startswith("x"): return lines, None
     where = {l[:-1]: k for k, l in enumerate(lines) if re.fullmatch(r"\.?[\w$.]+:", l)}
 
     def run(k):
@@ -141,7 +143,11 @@ def early(lines, label):
         if o is None: continue
         if not take and tgt not in where or _flags_read(lines, i + 1 if take else where[tgt]): continue      # 消す比べの旗が、まだ要る
         go = ".Learly_%s" % re.sub(r"\W", "_", label); q = cmp_[0]
-        rest = lines[at + 1:q] + lines[q + 1:i] + ([] if take else ["\tb %s" % tgt]) + lines[i + 1:]
-        head = ["\t%s %s, %s  // すぐ返る呼びは、枠を作る前に返す" % (cmp_[3], cmp_[1], cmp_[2]), "\tb.%s %s" % (_NOT[cc] if take else cc, go)] + o + ["\tret", "%s:" % go]
-        return lines[:at + 1] + head + rest, True
-    return lines, False
+        after = lines[i + 1:]
+        if not take:                                              # 比べが外れた時に続いていた、すぐ返る側の一続きは、もう通らない: 次の札まで消す
+            n = next((j for j, l in enumerate(after) if not l.startswith("\t")), len(after)); after = after[n:]
+            if not after or after[0] != "%s:" % tgt: after = ["\tb %s" % tgt] + after
+        # すぐ返る側は関数の後ろに置く: 続けて進む側は 1 度も飛ばない(途中に置くと、深い再帰が Pi 4 で 10% 遅くなった。2027-01-01)
+        head = ["\t%s %s, %s  // すぐ返る呼びは、枠を作る前に返す" % (cmp_[3], cmp_[1], cmp_[2]), "\tb.%s %s" % (cc if take else _NOT[cc], go)]
+        return lines[:at + 1] + head + lines[at + 1:q] + lines[q + 1:i] + after + ["%s:" % go] + o + ["\tret"], at + 2
+    return lines, None
