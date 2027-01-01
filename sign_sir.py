@@ -504,10 +504,11 @@ def evaluate(funcs, top, fuel=200000):
 # ---- SIR → 旧 AST(段階 C の試作): strict_rewrite を通さずに generate へ渡せる木を、SIR から作る ----
 FIELDS = [frozenset()]                                                          # いま読んでいる構造体の、前の欄の名前。仮引数と違い `!_` でありうる
 def has_field(e): return isinstance(e, (tuple, list)) and (e[:1] == ("var",) and e[1] in FIELDS[0] or any(has_field(y) for y in e))
+def may_flip(e): return isinstance(e, (tuple, list)) and (e[:1] in (("neg",), ("abs",)) and const_int_val(e) is None or any(may_flip(y) for y in e))      # 最小値の符号を反すと溢れて `!_`
 def ne_(op, a, b):
     """Sign の `a != b`: 片方だけ void なら有る方(設計者の答え 2026-12-31、#313 の問1 ウ)。SIR の "cmp" は両方ある時だけの比べなので、残りを枝で足す"""
     c = ("cmp", op, a, b)
-    if nonvoid(a) and nonvoid(b) and not (FIELDS[0] and (has_field(a) or has_field(b))): return c
+    if nonvoid(a) and nonvoid(b) and not may_flip([a, b]) and not (FIELDS[0] and (has_field(a) or has_field(b))): return c
     if has_call(a) or has_call(b): raise Unsup("`%s` の void になりうる被演算子が呼びを含む" % op)      # 被演算子を 2 回書くので
     return ("or", c, ("rows", [(("and", a, b), ("void",)), (None, ("or", a, b))], True))
 def nonvoid(e):

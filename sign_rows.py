@@ -466,7 +466,7 @@ class Info:
         """必ず器になる辺のせいで、いつも `!_` の算術・ビット演算・比べか(`3 - (0 , x , x)`。左の器に数を掛ける `*`・割る `/`・畳む `^` は器を返すので、右の器だけ)"""
         def box(y): return self.stays(y, loc) and self.kind(y, loc) == "l"
         if x[0] == "cmp":                                        # 文字列どうしの順は決まるので、器と数の比べだけ
-            if x[2] in (["!="], ["!=="]) and any(not self.stays(y, loc) for y in x[1]): return False      # `!=` は、片方だけ `!_` なら有る方(#313 の問1 ウ)
+            if x[2] in (["!="], ["!=="]) and any(self.level(y, loc) != 0 for y in x[1]): return False      # `!=` は、片方だけ `!_` なら有る方(#313 の問1 ウ)
             return any(box(p) and self.edge(q, loc) == "s" or box(q) and self.edge(p, loc) == "s" for p, q in zip(x[1], x[1][1:]))
         return x[1] in ("+", "-", "%", "&&", "||", ";;", "<<", ">>") and (box(x[2]) or box(x[3])) or x[1] in ("*", "/", "^") and box(x[3])
 
