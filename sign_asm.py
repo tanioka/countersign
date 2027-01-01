@@ -4840,7 +4840,7 @@ class FnGen:
                     iq_ = rq_ and self.prog.dom(a, self.name) == "I" and all(self.prog.effect_free(b_) for b_ in args[ai + 1:])      # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
                     # --intmin(案 D の段 2): 仮引数が最小値を安全に持てる関数へは、Int の最小値(印 1)も 1 語の値として渡す
                     self.gen(a)
-                    if INTMIN[0] and kd != "D" and not rq_ and not self.prog.w1safe().get(f) and (self.prog.rest0(f, self.prog.fns[f][ai], ai, len(self.prog.fns[f])) or f not in self.prog.w1safe()) and (self.w1(a) or self.w1raw(a)): self.intmin_guard(stop=True)      # `!_` も来る口(括りの口など): 最小値を黙って `!_` にしない
+                    if INTMIN[0] and kd != "D" and not rq_ and not self.prog.w1safe().get(f) and (self.prog.rest0(f, self.prog.fns[f][ai], ai, len(self.prog.fns[f])) or self.name == "_.main" and f not in self.prog.w1safe()) and (self.w1(a) or self.w1raw(a)): self.intmin_guard(stop=True)      # `!_` も来る口(括りの口など): 最小値を黙って `!_` にしない
                     t = self.tmp(); tmps.append(([t], kd))
                     self.emit("str x0, [x29, #%d]" % self.off(t), "実引数")
                     if iq_:                                  # --intmin: 後ろの実引数に効果が無ければ、印はすぐ見る(預けない。フレームとレジスタを増やさない)
