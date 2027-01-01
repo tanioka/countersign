@@ -1,4 +1,4 @@
-"""test_intmin_expr.py — 既定の形(Int の最小値を値の語と印の対で運ぶ)の算術の式と枝を、乱数の式と端の値で、値域 [-2^63, 2^63 - 1] の Python の計算と比べる。
+"""test_intmin_expr.py — 既定の形(Int の最小値を値の語と印の対で運ぶ)の算術の式・枝・呼びを、乱数の式と端の値で、値域 [-2^63, 2^63 - 1] の Python の計算と比べる。
 2027-01-01: `(x + y) + ((y - z) % 300)` で、左の最小値の印(x16)を右の中の対の演算が消し、答えが 300 になっていた(SirZPE の証明の準備で見つけた)。
 最小値をまだ運べない所で止まるのは、式の途中の値が最小値になる時だけ許す。使い方: python3 test_intmin_expr.py [本数] [種]"""
 import contextlib, io, os, random, sys, tempfile
@@ -21,6 +21,7 @@ def gen(r, d):
 
 def src(e):
     if isinstance(e, str): return "(0 - %s)" % e[1:] if e[0] == "-" else e
+    if e[0] == "call": return "(g%d %s)" % (e[1], " ".join(src(a) for a in e[2]))
     return "(-%s)" % src(e[1]) if e[0] == "neg" else "(%s %s %s)" % (src(e[1]), e[0], src(e[2]))
 
 
@@ -40,6 +41,12 @@ def ev(e, env, hit):
     if isinstance(e, str): return env[e] if e in env else int(e)
     if e[0] == "neg":
         a = ev(e[1], env, hit); return None if a is None or a == MIN else -a
+    if e[0] == "call":                                      # 実引数に `!_` があれば、呼び全体が `!_`
+        vs = [ev(a, env, hit) for a in e[2]]
+        if None in vs: return None
+        v = ev_body(env["g"][e[1]], dict(zip("xyz", vs), g=env["g"]), hit)
+        if v == MIN: hit.append(e)
+        return v
     a, b = ev(e[1], env, hit), ev(e[2], env, hit)
     if a is None or b is None: v = b if a is None else a      # `!_` は算術の単位元
     elif e[0] in "/%":
@@ -79,25 +86,59 @@ def ev_body(e, env, hit):
     return next((ev(v, env, hit) for c, v in e[1] if c is None or ev_cond(c, env, hit)), None)
 
 
-def code(e, flags):
+def calls(r, e, ar, p):
+    """式 e の所々を、関数 g0〜(実引数の数 ar)への呼びに替える(実引数の中にも入る)"""
+    if ar and r.random() < p:
+        f = r.randrange(len(ar)); return ("call", f, [calls(r, gen(r, r.choice([0, 0, 1, 2])), ar, p * 0.6) for _ in range(ar[f])])
+    return e if isinstance(e, str) else (e[0],) + tuple(calls(r, a, ar, p) for a in e[1:])
+
+
+def calls_cond(r, c, ar):
+    if c is None or c[0] == "val": return c and ("val", calls(r, c[1], ar, 0.2))
+    return ("cmp", c[1], calls(r, c[2], ar, 0.15), calls(r, c[3], ar, 0.15)) if c[0] == "cmp" else (c[0], calls_cond(r, c[1], ar), calls_cond(r, c[2], ar))
+
+
+def gen_calls(r):
+    """呼びを含む本体と、呼び先の並び [(仮引数の数, 本体)]。呼び先は、自分より前の関数を呼ぶことがある"""
+    ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
+    def body(ar):
+        if r.random() < 0.5: return calls(r, gen(r, r.randrange(3)), ar, 0.3)
+        return ("rows", [(calls_cond(r, c, ar), calls(r, v, ar, 0.3)) for c, v in gen_rows(r)[1]])
+    return body(ar), [(n, sub(body(ar[:i]), {1: {"y": "x", "z": "x"}, 2: {"z": "y"}, 3: {}}[n])) for i, n in enumerate(ar)]
+
+
+def sub(e, m):
+    """仮引数に無い名前を、ある名前へ読み替える"""
+    return m.get(e, e) if isinstance(e, str) else type(e)(sub(a, m) for a in e) if isinstance(e, (tuple, list)) else e
+
+
+def code(e, flags, gs=()):
     sirzp_gen.CAP.clear()
     with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "t.sn"); open(p, "w").write("f : x y z ?%s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src_body(e)); o, er = io.StringIO(), io.StringIO()
+        p = os.path.join(d, "t.sn"); open(p, "w").write("".join("g%d : %s ?%s\n\n" % (i, " ".join("xyz"[:k]), src_body(g)) for i, (k, g) in enumerate(gs)) + "f : x y z ?%s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src_body(e)); o, er = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([p, "--no-lint"] + flags)
-    if rc: raise SystemExit("出せない: %s\n%s" % (src_body(e), er.getvalue()[-300:]))
+    if rc and gs and "として使う形" in er.getvalue(): return None, None      # 字面だけの `!_` の実引数(`g1 ((0 - 1) % 0)`)は、前段が部分適用と見て断る
+    if rc: raise SystemExit("出せない: %s %s\n%s" % (src_body(e), [src_body(g) for _, g in gs], er.getvalue()[-300:]))
     P = sirzp_gen.CAP[-1]
     return o.getvalue(), "pair" if "f" in P.iflagfns else "may" if P.maybe(("seq", [("id", "f")] + [("lit", 5)] * 3)) else "w1"      # 答えの種類: 対・1 語(印のビット列は `!_`)・1 語(`!_` にならない。印のビット列は最小値)
 
 
+# 溢れうる左の `|` の右を、前段が捨てていた(2027-01-01。x が最小値なら左は `!_` で、右を見る)
+FIXC = [(("rows", [(("|", ("val", ("neg", "x")), ("val", ("call", 0, [("/", "1", "y")]))), "x")]), [(1, ("+", "x", "x"))]),
+        (("rows", [(("|", ("val", ("-", "z", "x")), ("val", ("call", 0, ["7", ("/", "z", "y")]))), "1"), (None, "2")]), [(2, ("+", "x", "y"))])]
+
+
 def main(n=40, seed=1):
-    r = random.Random(seed); bad = runs = stops = 0
-    for i, e in enumerate([parse(s) for s in FIX] + [gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(r) for k in range(n)]):
-        flags = ["--no-peephole", "--no-opt", "--no-range"] if i % 2 else []
-        t, rk = code(e, flags); m = a64emu.Emu(t, b"", 100000); m.labels["_.main"] = m.labels["f"]
+    r = random.Random(seed); bad = runs = stops = no = 0
+    for i, (e, gs) in enumerate([(parse(s), ()) for s in FIX] + FIXC + [gen_calls(r) if k % 4 > 1 else (gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(r), ()) for k in range(n)]):
+        flags = ["--no-peephole", "--no-opt", "--no-range"] if i % 3 == 0 else []
+        t, rk = code(e, flags, gs)
+        if t is None: no += 1; continue
+        m = a64emu.Emu(t, b"", 100000); m.labels["_.main"] = m.labels["f"]
         for _ in range(60):
             env = {c: r.choice(EDGE) for c in "xyz"}
             if r.random() < 0.3: env["y"] = max(MIN, min(MAX, MIN - env["x"]))      # 和がちょうど最小値になる組
-            hit = []; want = ev_body(e, env, hit); m.r = [0] * 31; m.sp = 0x7F000000; m.n = m.z = m.c = m.v = 0
+            hit = []; want = ev_body(e, dict(env, g=[g for _, g in gs]), hit); m.r = [0] * 31; m.sp = 0x7F000000; m.n = m.z = m.c = m.v = 0
             m.r[17] = m.r[16] = r.choice([0, 1])                                     # 印の残り物に頼らない
             for j, c in enumerate("xyz"): m.r[j] = env[c] & a64emu.M64
             why = m.run(); runs += 1
@@ -110,8 +151,8 @@ def main(n=40, seed=1):
                 got = None if x0 == MIN and (rk == "may" or rk == "pair" and m.r[17] == 0) else x0
             if got != want:
                 bad += 1
-                if bad <= 5: print("食い違い:", src_body(e), flags, env, "正", want, "機械語", got)
-    print("既定の形の算術の式と枝: %d 本・%d 回、最小値で止まった %d 回、食い違い %d" % (len(FIX) + n, runs, stops, bad)); return 1 if bad else 0
+                if bad <= 5: print("食い違い:", src_body(e), [src_body(g) for _, g in gs], flags, env, "正", want, "機械語", got)
+    print("既定の形の算術の式・枝・呼び: %d 本・%d 回、最小値で止まった %d 回、断った %d 本、食い違い %d" % (len(FIX) + len(FIXC) + n, runs, stops, no, bad)); return 1 if bad or no * 20 > n + 20 else 0
 
 
 if __name__ == "__main__": sys.exit(main(*(int(a) for a in sys.argv[1:3])))
