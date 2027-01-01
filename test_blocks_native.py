@@ -35,7 +35,7 @@ def examples(html):
 def drive(src):
     """ゲーム機の代わりに呼ぶ行を足す。こまの合計は FRAMES。"""
     has = lambda f: re.search(rf"^{f} :", src, re.M)
-    out = ["", "zz_run : n ?", "\tn < 1 : 0", "\tseq3 (4x9200004 # 16) (tick 0) (zz_run (n - 1))", "", "(init 0)"]
+    out = ["", "zz_run : n ?", "\tn < 1 : 0", "\tzz_seq3 (4x9200004 # 16) (tick 0) (zz_run (n - 1))", "", "zz_seq3 : a b c ? c", "", "(init 0)"]
     keys = [int(k) for k in re.findall(r"^KEY_\w+ : (\d+)$", src, re.M)] if has("on_key") else []
     alarms = sorted({int(k) for k in re.findall(r"tmid # (\d+)", src)}) if has("on_timer") else []
     for i in range(7):                                     # 初めの 10 こまは出来事なし(測る前・押す前の画面も比べる)

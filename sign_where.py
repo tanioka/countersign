@@ -502,6 +502,9 @@ def advice(t, p, why, here):
         for x, _ in here:
             if x[:2] == ("bin", "'") and unb(x[2])[0] == "id" and values.get(unb(x[2])[1], ("",))[0] == "prod" and unb(x[3])[0] != "lit":
                 return "`%s` から番号で引いた文字列は、長さが走らせる時に決まるので、まだつなげません。続けて出すだけなら、`print` を 2 回に分けます" % unb(x[2])[1]
+    if "文字の欄と、数の欄の両方がある" in why: return "文字の欄を、文字の番号の数で持つと出せます(`\\a` は 97)。文字と数を、別々の実引数で渡しても出せます"
+    if "構造体を組む呼びで、消えうる実引数" in why: return "構造体は数ではないので、計算には使えません。欄を引いて使います(例: `(mk 3 4) ' x + 1`)"
+    if "構造体かもしれない物で、欄の並びが前もって決まらない" in why: return "構造体を受ける口を、括りのない名前の口にすると出せます(例: `f : [~p] ? p` を `f : p ? p` に)"
     makers = [f for f, v in values.items() if v[0] == "lam" and unb(v[2])[0] == "struct"]; boxes = [f for f, v in values.items() if v[0] == "struct"]
     near_ = said | {str(OWN[owner(l)][1][1]) for l in p.lines if OWN[owner(l)][1][0] == "def"}; near_ |= set().union(*(ids(values[f]) for f in near_ if f in values and values[f][0] != "lam"), set())
     f = next((f for f in makers if f in near_), None)

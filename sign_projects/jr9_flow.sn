@@ -12,7 +12,6 @@
 `  条件 : 値         条件が成り立てば値(行を上から見て、最初に成り立った行が答え)`
 
 gfx : 4x9100000
-inp : 4x9300000
 g_color : gfx + 0x08
 g_x : gfx + 0x0C
 g_y : gfx + 0x10
@@ -20,23 +19,13 @@ g_cmd : gfx + 0x14
 g_arg0 : gfx + 0x18
 g_arg1 : gfx + 0x1C
 tmid : 4x9200008
-tmafter : 4x920000C
 tmevery : 4x9200010
 tmcancel : 4x9200014
 g_src : gfx + 0x28
 g_scale : gfx + 0x30
 g_flip : gfx + 0x34
-ev_count : inp + 0x00
-ev_type : inp + 0x04
-ev_code : inp + 0x08
-ev_pop : inp + 0x14
-mouse_x : inp + 0x20
-mouse_y : inp + 0x24
-keys : inp + 0x100
 SEED : 0x1FFF58
 TMV : 0x1FFF28
-MQN : 0x1FFF30
-MQB : 0x1FFC00
 QUIT : 0x1FFF60
 MX : 0x1FFF40
 MY : 0x1FFF48
@@ -47,7 +36,6 @@ seq3 : a b c ? c
 seq4 : a b c d ? d
 seq5 : a b c d e ? e
 seq6 : a b c d e f ? f
-seq7 : a b c d e f g ? g
 seq8 : a b c d e f g h ? h
 seq9 : a b c d e f g h i ? i
 seq10 : a b c d e f g h i j ? j
@@ -56,14 +44,6 @@ ab : v ?
 	v < 0 : 0 - v
 	v
 
-mx2 : a b ?
-	a > b : a
-	b
-
-mn2 : a b ?
-	a < b : a
-	b
-
 ne : a b ?
 	a < b : 1
 	a > b : 1
@@ -71,7 +51,6 @@ ne : a b ?
 
 clear : c ? seq2 (g_color # c) (g_cmd # 2)
 rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
-line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
 present : z ? g_cmd # 3
 
 mask : d ?
@@ -92,19 +71,6 @@ seg : m k x y w h c ?
 
 digit : d x y c ? seq8 (seg (mask d) 1 x y 3 1 c) (seg (mask d) 2 (x + 2) y 1 3 c) (seg (mask d) 4 (x + 2) (y + 2) 1 3 c) (seg (mask d) 8 x (y + 4) 3 1 c) (seg (mask d) 16 x (y + 2) 1 3 c) (seg (mask d) 32 x y 1 3 c) (seg (mask d) 64 x (y + 2) 3 1 c) 0
 number : v x y c ? seq4 (digit ((v / 1000) % 10) x y c) (digit ((v / 100) % 10) (x + 4) y c) (digit ((v / 10) % 10) (x + 8) y c) (digit (v % 10) (x + 12) y c)
-
-rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
-rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
-
-drain : q ?
-	@ev_count = 0 : q
-	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
-	@ev_type = 1 & @ev_code = 113 : seq2 (ev_pop # 0) (0 - 1)
-	seq2 (ev_pop # 0) (drain q)
-
-fin : z ?
-	(@QUIT) = 1 : 0 - 1
-	drain 0
 
 chk : z ?
 	(@QUIT) = 1 : 0 - 1
@@ -147,11 +113,6 @@ lget : b k ?
 	k > (@b) : 0
 	@(b + (0x8 * k))
 
-lput : b k v ?
-	k < 1 : 0
-	k > (@b) : 0
-	seq2 (((b + (0x8 * k)) # v) | 0) 0
-
 `くり返しの関数は、1 回分の仕事を次の呼びの最後の引数(w)で行う(呼びが行の最後にあるので、深くならない)`
 lshl : b k w ?
 	k >= (@b) : 0
@@ -162,34 +123,10 @@ ldel : b k ?
 	k > (@b) : 0
 	seq3 (lshl b k 0) ((b # ((@b) - 1)) | 0) 0
 
-lshr : b k j w ?
-	j < k : 0
-	lshr b k (j - 1) (((b + (0x8 * (j + 1))) # (@(b + (0x8 * j)))) | 0)
-
-lins : b k v ?
-	(@b) >= 511 : 0
-	k < 1 : 0
-	k > ((@b) + 1) : 0
-	seq4 (lshr b k (@b) 0) (((b + (0x8 * k)) # v) | 0) ((b # ((@b) + 1)) | 0) 0
-
-lfind : b v k ?
-	k > (@b) : 0
-	(@(b + (0x8 * k))) = v : k
-	lfind b v (k + 1)
-
 `流れ: メモリのリスト(先頭に長さ)の k〜n 番目を Sign の List にする(n ≥ k ≥ 1)。後ろに ~ を付けると流れになり、[* 2,] などの段に通せる`
 lv : b k n ?
 	k >= n : [(@(b + (0x8 * k)))]
 	[(@(b + (0x8 * k))) (lv b (k + 1) n)~]
-
-`Sign の List ys をメモリのリスト b に書く(器は最後の口 [~ys] で受ける)`
-lfrom : b [~ys] ? seq2 (lw b 0 ||ys|| ys) ((b # ||ys||) | 0)
-lw : b k n [~ys] ?
-	k >= n : 0
-	seq2 (((b + (0x8 * (k + 1))) # (ys ' (k))) | 0) (lw b (k + 1) n ys)
-
-`段に式を使うとき、その値を先に 1 回だけ計算して置く所`
-SK : 0x1FFF88
 
 `装置の結果は 32 ビットなので、負の数(-エラー番号)に戻す`
 s32 : v ?
@@ -200,21 +137,10 @@ s32 : v ?
 `  ゲーム機は --gpio を付けて動かす(パソコンでの練習は --gpio=fake)。GPU はボタンの設定を済ませたピンの印`
 GPIO : 4x9500000
 GPU : 4x330000
-`ボタン: ピンを内蔵プルアップの入力にし(最初の 1 回だけ)、GND につながっていれば(0 なら)押されている。装置が無ければ押されていない`
-gpbtn : p ? seq2 (gpup p) (gprd ((@(GPIO + (0x4 * p))) | 1))
-gpup : p ?
-	(@(GPU + (0x4 * p))) = 1 : 0
-	seq3 ((((GPIO + 0x100) + (0x4 * p)) # 2) | 0) (((GPU + (0x4 * p)) # 1) | 0) 0
-
-gprd : v ?
-	v = 0 : 1
-	0
-
 `はじめに、ボタンの設定の印を消す(ゲーム機を動かし直しても、ピンをもう一度プルアップの入力にする)`
 gpclr : p ?
 	p >= 64 : 0
 	seq2 (((GPU + (0x4 * p)) # 0) | 0) (gpclr (p + 1))
-
 
 `温湿度センサー AHT25(I2C 装置 sign_bus.py、アドレス 56 = 0x38)。ゲーム機は --i2c を付けて動かす(パソコンでの練習は --i2c=aht25:23.5,61)`
 `  測ると AHT_T・AHT_H に 0.01 単位(2543 = 25.43 ℃)で入る。測れなかったときは前の値のまま。測るのに 0.1 秒ほどかかる(その間は止まる)`

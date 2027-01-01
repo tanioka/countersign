@@ -953,8 +953,7 @@ theorem rootW_ok (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) :
 /-- 読む所の、どの演算の値も最小値にならなければ、必ず終わりに着いて、答えは枝の値 -/
 theorem rootW_reaches (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hh : ¬ HitR s.m R) :
     ∃ t, ex (rootW base R) 0 s = some (0, t) ∧ (∀ i, i < base → t.m i = s.m i) ∧ RP (Att.me || !nomR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17) := by
-  have h := rootW_ok base R s hw
-  unfold WP at h
+  have h := (rootW_ok base R s hw).sound
   cases he : ex (rootW base R) 0 s with
   | none => rw [he] at h; exact absurd h hh
   | some p => obtain ⟨k, t⟩ := p; rw [he] at h; obtain ⟨rfl, h1, h2⟩ := h; exact ⟨t, rfl, h1, h2⟩
