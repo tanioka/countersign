@@ -346,6 +346,9 @@ def drop_min_guards(ls):
         if hit: i += hit; continue
         out.append(ls[i]); i += 1
     return out
+def elem_literal(n):
+    """器の要素に書いた字面。器の要素は `!_` にならないので、Int の最小値も印のビット列のまま値(V5)"""
+    return n[1] if INTMIN[0] and len(n) < 3 and n[1] == -(1 << 63) and type(n[1]) is int else int_literal(n)
 def int_literal(n):
     """字面の値を取り出す。十進の整数だけ。値域の外はコンパイルエラー(integer_overflow.md §1.1 末)。"""
     v = n[1]
@@ -1691,6 +1694,13 @@ class FnGen:
         if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)
         if INTMIN[0] and n[0] in ("bin", "seq", "cases", "neg", "abs", "cmp") and self.prog.nomin(n): return False      # 値の範囲(vrange)から、最小値に着かないと分かる項      # --intmin: 印も預けた共通部分式
         if self.is_call(n) and n[1][0][1] in getattr(self.prog, "iflagfns", ()): return True      # --intmin: 最小値を対で返す関数の呼び
+        if n[:1] == ("block",) and len(n) > 3 and n[2] == "secfold":      # 畳む点なし(gen_secfold_min)
+            t_, as_ = n[1], []
+            while t_[0] == "bin" and t_[1] == n[3]: as_.append(t_[3]); t_ = t_[2]
+            as_ += list(t_[1]) if t_[0] == "cmp" else [t_]
+            try: return any(self.imay(a_) or self.w1(a_) or self.w1raw(a_) for a_ in as_)
+            except AsmError: return False
+        if n[0] == "bin" and n[1] == "'" and self.prog.const_int(n[3]) in (0, -1) and self.prog.kind(n[2], self.kinds) == "I": return self.imay(n[2]) or self.w1(n[2]) or self.w1raw(n[2])
         if n[0] == "bin" and n[1] == "'" and self.imel(n[2]): return True      # --intmin: 器の要素(範囲の中の印のビット列は最小値)
         if INTMIN[0] and self.is_call(n) and n[1][0][1] != self.name and self.prog.retk.get(n[1][0][1]) == "I" and self.prog.w1safe() is not None and n[1][0][1] in self.prog._w1ret and self.mu(n):
             return True                                # --intmin: `!_` を返さない 1 語の Int の呼び(実引数の `!_` で呼び全体は `!_` になりうる)
@@ -1705,7 +1715,7 @@ class FnGen:
         if cmp_ is not None:                           # 比べの値(成り立てば左の項): 左の項の最小値は、印 1 の値として出す(gen_cmp の aw)
             try: return all(self.prog.kind(o_, self.kinds) == "I" and self.prog.dom(o_, self.name) == "I" for o_ in cmp_)
             except AsmError: return False
-        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^") + (("/", "%") if W1MIN[0] else ()): return False      # 余りも: `最小値 % !_` は最小値(`!_` は単位元)
+        if n[0] != "bin" or n[1] not in ("+", "-", "*", "&&", "||", ";;", "<<", "^", ";") + (("/", "%") if W1MIN[0] else ()): return False      # 余りも: `最小値 % !_` は最小値(`!_` は単位元)
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) in ("I", "R", "Q") for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
@@ -1745,6 +1755,19 @@ class FnGen:
         elif self.w1(n) or self.w1raw(n): self.emit("mov x17, #1", "印: `!_` にならない 1 語の Int(印のビット列は最小値。案 D)")
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
+    def flagged_sign(self, n):
+        """`-x`・`|x|` の x が、値の語と印の対で出る項なら、印を読んで出す(最小値なら溢れの `!_`、`!_` なら `!_`)。そうでなければ False"""
+        if not self.mu(n[1]) or not self.ireq(n[1]): return False
+        self.gen(n[1]); ok_, done_ = self.prog.label(), self.prog.label()
+        self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_); self.emit("cbz x17, %s" % done_, "印 0: `!_`")
+        self.emit("adrp x12, _sign_iovf"); self.emit("mov x14, #1"); self.emit("str x14, [x12, :lo12:_sign_iovf]", "最小値の符号を反すと溢れ(`!_`)")
+        self.prog.ovf_flag_used = True
+        if self.imin_aw(): self.emit("mov x17, #0")
+        self.emit("b %s" % done_); self.lines.append("%s:" % ok_)
+        if n[0] == "neg": self.emit("neg x0, x0")
+        else: self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
+        self.lines.append("%s:" % done_); return True
+
     def w1_negovf(self):
         """案 D: 1 語の Int の最小値の符号を反すと 2^63 で溢れる(`neg`・`cneg` の答えは最小値のまま)。答えが最小値なら溢れの `!_`
         (溢れた印を立てる)。最小値は 1 語の値の側からしか来ない(`!_` の項は先に分けた)"""
@@ -1760,6 +1783,7 @@ class FnGen:
         def adr_(x):
             if isinstance(x, tuple):
                 if x[:1] == ("lit",) and len(x) > 2 and x[2] == "Address": return True
+                if x[:1] == ("input",) and self.strip(x[1])[:1] == ("lit",): return False      # 字面の番地を読んだ語(`@0x10000`)は、番地の算術ではない
                 return any(adr_(y) for y in x[1:] if isinstance(y, (tuple, list)))
             if isinstance(x, list): return any(adr_(y) for y in x)
             return False
@@ -1774,10 +1798,10 @@ class FnGen:
         if not W1MIN[0] or not INTMIN[0]: return False
         try: return self.prog.kind(n, self.kinds) == "I" and self.prog._dom(n, None if self.name == "_.main" else self.name) in ("R", "Q") and not self.mu(n)
         except AsmError: return False
-    def intmin_guard(self, reg="x0"):
+    def intmin_guard(self, reg="x0", stop=False):
         """V5(alpha1): Int の最小値 -2^63 は値だが、この機械語は同じビット列を `!_` の印(niche)に使っている。
         計算が最小値に着いたら、黙って `!_` にせず止める(罠 7。印を別の所へ移すまでの【実装】の限り)"""
-        if self.imin_aw():                              # 段階 2: 受ける所が印を読む。最小値なら印 1(値)
+        if self.imin_aw() and not stop:                 # 段階 2: 受ける所が印を読む。最小値なら印 1(値)
             self.niche(); self.emit("cmp %s, x13" % reg); self.emit("cset x17, eq", "印: 最小値(niche と同じビット列)なら 1 で値"); return
         self.niche(); self.emit("cmp %s, x13" % reg, "Int の最小値 -2^63(`!_` の印と同じビット列)か")
         self.emit("b.eq .Ltrap_intmin", "Int の最小値はまだ運べない(罠 7)")
@@ -1908,6 +1932,7 @@ class FnGen:
                 raise AsmError("関数 %s を値として使う形(部分適用・関数値)はまだ出せません" % n[1])
             raise AsmError("まだ出せない識別子です(%s)" % n[1])
         if k == "abs" and self.prog.kind(n[1], self.kinds) == "I" and not self.coll(n[1]):      # 絶対値 `|x|`(Int の 1 つの値)。`|__|` は `__`。値域が 0 を挟んで対称なので溢れない
+            if self.flagged_sign(n): return
             self.gen(n[1])
             done = self.prog.label()
             if self.mu(n[1]):
@@ -1927,6 +1952,7 @@ class FnGen:
                     else: self.load_list(n[1], "x9", "x10")
                 self.niche(); self.emit("mov x0, x13", "器の絶対値は `!_`"); return
         if k == "neg":
+            if self.flagged_sign(n): return
             self.gen(n[1])
             if self.mu(n[1]):
                 done = self.prog.label()
@@ -2435,7 +2461,30 @@ class FnGen:
         if aw: self.fset_from(r, q_)
         self.lines.append("%s:" % done)
 
+    def gen_xor_min(self, l, r):
+        """`l ; r` で、辺が Int の最小値になりうる形: 有るか(1)・`!_` か(0)を値と別に持ち、片方だけが有ればその辺"""
+        aw = self.faware(); ts = []
+        for x in (l, r):
+            rq = self.ireq(x)
+            if not rq: self._freq = True                  # 1 語の最小値を返す呼びを、止めずに受ける
+            self.gen(x)
+            if not rq: self.fset_from(x, False)
+            self.niche(); self.emit("cmp x0, x13"); k_ = self.prog.label(); self.emit("b.eq %s" % k_); self.emit("mov x17, #1"); self.lines.append("%s:" % k_)
+            ti, tf = self.tmp(), self.tmp(); ts += [ti, tf]
+            self.emit("str x0, [x29, #%d]" % self.off(ti)); self.emit("str x17, [x29, #%d]" % self.off(tf), "有るか(0 なら `!_`)")
+        for reg, t in zip(("x9", "x11", "x10", "x12"), ts): self.emit("ldr %s, [x29, #%d]" % (reg, self.off(t)))
+        for _ in ts: self.free()
+        out, one = self.prog.label(), self.prog.label()
+        self.emit("cmp x11, x12"); self.emit("b.ne %s" % one, "片方だけが有る"); self.niche("x0")
+        if aw: self.emit("mov x17, #0")
+        self.emit("b %s" % out); self.lines.append("%s:" % one); self.emit("cmp x11, #0"); self.emit("csel x0, x9, x10, ne")
+        if aw: self.emit("mov x17, #1", "印: 値")
+        else: self.intmin_guard()
+        self.lines.append("%s:" % out)
+
     def gen_bin(self, n, tail=False):
+        if INTMIN[0] and n[1] == ";" and len(n) == 4 and all(self.prog.kind(x_, self.kinds) == "I" and not self.coll(x_) and self.prog.dom(x_, self.name) == "I" and self.prog.adom(x_, self.name, True) != "A" for x_ in n[2:]) and (self.maymin(n[2]) or self.maymin(n[3])):
+            return self.gen_xor_min(n[2], n[3])
         _, op, l, r = n
         if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
             def notv_(y):                              # 値の `!x`: x が `!_` なら恒等射 `_`、でなければ `!_`。算術の項では、関数に演算子が当たる段で `!_`
@@ -4076,6 +4125,53 @@ class FnGen:
         self.emit("ldr x1, [x29, #%d]" % self.off(cnt))
         self.emit("adrp x2, _sign_mix_t"); self.emit("add x2, x2, :lo12:_sign_mix_t", "x0 = 語の並び、x1 = 数、x2 = 印(1 = 文字)")
 
+    def maymin(self, a): return self.imay(a) or self.w1(a) or self.w1raw(a)
+    def gen_secfold_min(self, op, args):
+        """gen_secfold で、実引数が Int の最小値になりうる形: 有るか(1)・`!_` か(0)を、値と別の枠に置いて畳む。答えは x0、有るかは x12"""
+        aw = self.faware(); ts = []
+        for a in args:
+            rq = self.mu(a) and self.ireq(a); self.gen(a)
+            if not self.mu(a): self.emit("mov x17, #1")
+            else:
+                self.niche(); self.emit("cmp x0, x13")
+                if rq: l1 = self.prog.label(); self.emit("b.eq %s" % l1); self.emit("mov x17, #1"); self.lines.append("%s:" % l1)
+                else: self.emit("cset x17, ne")
+            ti, tf = self.tmp(), self.tmp(); ts.append((ti, tf))
+            self.emit("str x0, [x29, #%d]" % self.off(ti), "畳む点なしの実引数"); self.emit("str x17, [x29, #%d]" % self.off(tf), "有るか(0 なら `!_`)")
+        end, fail = self.prog.label(), self.prog.label()
+        def ld(i, v="x10", f="x11"): self.emit("ldr %s, [x29, #%d]" % (v, self.off(ts[i][0]))); self.emit("ldr %s, [x29, #%d]" % (f, self.off(ts[i][1])))
+        if op in ("&", "!="):
+            ld(0, "x0", "x12"); self.emit("cbz x12, %s" % fail)
+            for i in range(1, len(ts)):
+                ld(i); self.emit("cbz x11, %s" % fail)
+                if op == "&": self.emit("mov x0, x10")
+                else: self.emit("cmp x0, x10"); self.emit("b.eq %s" % fail)
+        elif op == "|":
+            for i in range(len(ts)): ld(i, "x0", "x12"); self.emit("cbnz x12, %s" % end)
+        elif op in ("<", "<=", ">", ">=", "=", "=="):
+            cond = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge"}.get(op)
+            self.emit("mov x12, #0")
+            for i in range(len(ts)):
+                sk, take = self.prog.label(), self.prog.label()
+                ld(i); self.emit("cbz x11, %s" % sk); self.emit("cbz x12, %s" % take); self.emit("cmp x0, x10")
+                if cond: self.emit("b.%s %s" % (cond, sk))
+                else: self.emit("b.ne %s" % fail); self.emit("b %s" % sk)
+                self.lines.append("%s:" % take); self.emit("mov x0, x10"); self.emit("mov x12, #1"); self.lines.append("%s:" % sk)
+            self.emit("b %s" % end)
+        else: raise AsmError("畳む点なし `[%s]` はまだ出せません" % op)
+        if op != "|": 
+            if op in ("&", "!="): self.emit("b %s" % end)
+            self.lines.append("%s:" % fail); self.emit("mov x12, #0")
+        self.lines.append("%s:" % end)
+        ok, out = self.prog.label(), self.prog.label()
+        self.emit("cbnz x12, %s" % ok); self.niche("x0")
+        if aw: self.emit("mov x17, #0")
+        self.emit("b %s" % out); self.lines.append("%s:" % ok)
+        if aw: self.emit("mov x17, #1", "印: 値")
+        else: self.intmin_guard()
+        self.lines.append("%s:" % out)
+        for _ in range(2 * len(ts)): self.free()
+
     def gen_secfold(self, n):
         """畳む点なし `[op] a b …`(op は比べ・`!=`・`&`・`|`)の値を x0 へ(R31、sign_interp.fold_args と同じ)。実引数は書いた順に1回ずつ評価してフレームに預け、
         それから畳む(短絡しない)。`[<]`・`[<=]` は min、`[>]`・`[>=]` は max、`[=]`・`[==]` は全部等しければ一番左、`!=` は左から2つずつ(左が残る)、
@@ -4089,6 +4185,7 @@ class FnGen:
         for a in args:
             if self.prog.kind(a, self.kinds) != "I" or self.prog.dom(a, self.name) not in ("I", None):
                 raise AsmError("畳む点なし `[%s]` の実引数に、Int でない物(器・文字列・UInt・番地)が来る形はまだ出せません" % op)
+        if INTMIN[0] and any(self.maymin(a) for a in args): return self.gen_secfold_min(op, args)
         ts = []
         for a in args:
             self.gen(a); ti = self.tmp(); ts.append(ti)
@@ -4158,6 +4255,11 @@ class FnGen:
         if lk == "N": raise AsmError("内部の誤り: 入れ子の取り出しは load_list の道")
         if lk in ("I", "D"):                             # Int・Float は長さ 1 の並びと読まれる(処理系の観測): 添字が 0 か -1 なら自分、ほかは `__`。自分が `__` なら `__` のまま
             if self.prog.kind(r, self.kinds) != "I": raise AsmError("添字は Int だけです")
+            if lk == "I" and k in (0, -1):                  # 自分そのもの。最小値の印もそのまま
+                aw_ = self.faware(); rq_ = aw_ and self.ireq(l); self.gen(l)
+                if aw_ and not rq_: self.fset_from(l, False)
+                elif not aw_ and (self.w1(l) or self.w1raw(l)): self.intmin_guard()
+                return
             t = self.tmp(); self.gen(l); self.emit("str x0, [x29, #%d]" % self.off(t), "Int の値を預ける")
             self.gen(r); self.emit("mov x11, x0")
             unit, done, take = self.prog.label(), self.prog.label(), self.prog.label()
@@ -4457,7 +4559,7 @@ class FnGen:
             if caw2: self.faware()
         w1r_ = INTMIN[0] and f not in getattr(self.prog, "iflagfns", ()) and self.prog.retk.get(f) == "I" and self.prog.w1safe() is not None and f in self.prog._w1ret
         if not caw and not caw2 and w1r_ and f != self.name and self.fent() is not None and self.fent()["want"]:      # 自分への呼びは頼まない(末尾の呼びを飛びのままにする)
-            try: caw2 = self.prog.dom(("seq", items), self.name) == "I" and self.mu(("seq", items))      # --intmin: 呼び先は `!_` を返さない 1 語の Int(最小値も値)
+            try: caw2 = self.prog.dom(("seq", items), self.name) == "I"      # --intmin: 呼び先は `!_` を返さない 1 語の Int(最小値も値)
             except Exception: caw2 = False
             if caw2: self.faware()
         params = self.prog.fns[f]
@@ -4638,6 +4740,7 @@ class FnGen:
                     iq_ = rq_ and self.prog.dom(a, self.name) == "I" and all(self.prog.effect_free(b_) for b_ in args[ai + 1:])      # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
                     # --intmin(案 D の段 2): 仮引数が最小値を安全に持てる関数へは、Int の最小値(印 1)も 1 語の値として渡す
                     self.gen(a)
+                    if INTMIN[0] and kd != "D" and not rq_ and not self.prog.w1safe().get(f) and (self.prog.rest0(f, self.prog.fns[f][ai], ai, len(self.prog.fns[f])) or f not in self.prog.w1safe()) and (self.w1(a) or self.w1raw(a)): self.intmin_guard(stop=True)      # `!_` も来る口(括りの口など): 最小値を黙って `!_` にしない
                     t = self.tmp(); tmps.append(([t], kd))
                     self.emit("str x0, [x29, #%d]" % self.off(t), "実引数")
                     if iq_:                                  # --intmin: 後ろの実引数に効果が無ければ、印はすぐ見る(預けない。フレームとレジスタを増やさない)
@@ -6873,7 +6976,7 @@ class FnGen:
             if not isc and self.simple(o) and not self.uflag(o): return ("n", o)
             # UInt の 2^63・Int の最小値は、値の語と印の対で受ける。Int の最小値は、比べの答えが値として外へ出る(as_value)のに
             # その先が印を読まない時は頼まない(頼むと、外へ出た最小値が印なしの `!_` に見える。頼まなければ、作る所で止まる)
-            rq = (not isc) and (self.ureq(o) or ((not as_value or aw) and self.ireq(o)))
+            rq = (not isc) and (self.ureq(o) or ((not as_value or aw or ix != len(operands) - 2 and ops[0] not in ("!=", "!==")) and self.ireq(o)))
             if isc: self.gen_char_value(o)
             else:
                 n0_, c0_ = len(self.lines), len(self.__dict__.get("cold", []))
@@ -6909,10 +7012,11 @@ class FnGen:
             if ident:
                 if not isc: self.niche()
                 ok, lok = self.prog.label(), self.prog.label()
-                unit_br("x9", prev, lok, False)
-                unit_br("x10", cur, false_label)
-                self.emit("b %s" % ok, "左だけ __ なら成り立つ(値は右)")
-                self.lines.append("%s:" % lok)
+                if ml:
+                    unit_br("x9", prev, lok, False)
+                    if mr: unit_br("x10", cur, false_label)
+                    self.emit("b %s" % ok, "左だけ __ なら成り立つ(値は右)")
+                    self.lines.append("%s:" % lok)
                 if mr: unit_br("x10", cur, ok)
                 if doms[i] != doms[i + 1]: self.emit("tbnz %s, #63, %s" % ("x10" if doms[i + 1] == "U" else "x9", ok), "2^63 以上の UInt はどの Int とも違う")
                 self.emit("cmp x9, x10"); self.emit("b.eq %s" % false_label)
@@ -8516,7 +8620,7 @@ class Program:
         for it in n[1]:
             while it[0] == "block": it = it[1]
             sc = it[1] if it[0] == "lit" and isinstance(it[1], int) and not isinstance(it[1], bool) else None
-            if sc is not None: sc = int_literal(it)
+            if sc is not None: sc = elem_literal(it)
             elif it[0] == "neg" and it[1][0] == "lit" and isinstance(it[1][1], int) and not isinstance(it[1][1], bool): sc = -int_literal(it[1])
             elif it[0] == "id" and isinstance(self.consts.get(it[1]), int) and it[1] not in self.lists: sc = self.consts[it[1]]
             if sc is not None: out.append(Sc((sc,))); continue      # スカラーの要素(`[1 [2 3]]` の 1。字面の `[3]` も同じ 3)
@@ -9738,7 +9842,7 @@ class Program:
             while it[0] == "block": it = it[1]
             if it[0] == "lit":
                 if isinstance(it[1], bool) or not isinstance(it[1], int): return None      # 文字・文字列の字面は数のリストの要素でない
-                out.append(int_literal(it))
+                out.append(elem_literal(it))
             elif it[0] == "neg" and it[1][0] == "lit" and INTMIN[0] and FnGen.minlit(None, it) and hasattr(self, "nodes"): out.append(-(1 << 63))      # --intmin: 器の要素の最小値は印のビット列のまま(値)
             elif it[0] == "neg" and it[1][0] == "lit":
                 if type(it[1][1]) is float: return None         # `-1.5` のある並び(正の Float の字面と同じ)
@@ -12808,7 +12912,7 @@ class Program:
                     i_ = ps.get(x[1])
                     if i_ is not None and not ok(pos): bad_p.add(i_)
                     return
-                if x[0] == "bin" and x[1] in ("+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", ";;", "<<", ">>"):
+                if x[0] == "bin" and x[1] in ("+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", ";;", "<<", ">>", "!==", ";"):
                     walk(x[2], "val"); walk(x[3], "val"); return
                 if x[0] == "bin" and x[1] in ("|", "&") and len(x) == 4:      # `a | b` の答えは左か右、`a & b` の答えは右: 答えの使われる所しだい。左は、値かどうかを印で見る(gen の `|`・`&`)
                     walk(x[2], pos if x[1] == "|" else "val"); walk(x[3], pos); return
@@ -13267,6 +13371,10 @@ class Program:
                 except AsmError: acc = TOP
                 finally: self.rng = old
             return acc
+        if k == "cmp" and isinstance(n[1], list) and n[1] and (len(n[1]) > 2 or n[2] and n[2][0] in ("!=", "!==")) or k == "bin" and n[1] in ("!=", "!=="):
+            rs_ = [self.vrange(y) for y in (n[1] if k == "cmp" else n[2:4])]      # `!=` は、片方だけ `!_` なら有る方(右のことも)。3 項の範囲は真ん中の項
+            rs_ = [y for y in rs_ if y is not None]
+            return (min(y[0] for y in rs_), max(y[1] for y in rs_)) if rs_ else None
         if k == "cmp" and isinstance(n[1], list) and n[1]: return self.vrange(n[1][0])      # 比べの値は(成り立てば)左の項
         if k == "bin" and n[1] in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="): return self.vrange(n[2])
         if k == "bin" and n[1] == "&": return self.vrange(n[3])
@@ -13475,7 +13583,7 @@ class Program:
         try:
             if self.kind(n, {}) not in ("I",): return True
         except (AsmError, RecursionError, AttributeError, KeyError): pass
-        try: return self._dom(n, self.cur_fn) == "R" or self.dom(n, self.cur_fn) != "I"
+        try: return self._dom(n, self.cur_fn) == "R" and not INTMIN[0] or self.dom(n, self.cur_fn) != "I"      # 読んだ語も、Int の読みで最小値を持つ(V5)
         except (AsmError, RecursionError, AttributeError): return True
     def vr_none(self, n):
         """vrange が「答えが無い」(None)と言うか"""
@@ -15655,7 +15763,7 @@ class Program:
                     if imr_: g.emit("mov x2, #0x56", "根の答えは Int の最小値(値。x0 は niche と同じビット列。--target=bare の試験の約束)")
                     else: g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)")
                     g.lines.append("%s:" % sk_)
-                elif i == len(exprs) - 1 and tk == "I" and W1MIN[0] and g.w1(e):      # 案 D: `!_` にならない 1 語の答えは、印のビット列でも最小値(値)
+                elif i == len(exprs) - 1 and tk == "I" and W1MIN[0] and (g.w1(e) or g.w1raw(e)):      # 案 D: `!_` にならない 1 語の答えは、印のビット列でも最小値(値)
                     sk_ = self.label(); self.root_imin = True
                     g.emit("mov x2, #0", "根の答えの印"); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_)
                     g.emit("mov x2, #0x56", "根の答えは Int の最小値(1 語の値)"); g.lines.append("%s:" % sk_)
