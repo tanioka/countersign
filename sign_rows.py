@@ -1054,6 +1054,15 @@ class Info:
         return row(body)
 
     @told
+    def arms(self, x, read, sure):
+        """枝 x の値を、順に read で読んだ答え。sure: 枝の値を読む間は、条件に立った式が必ずあると見る"""
+        out = []
+        for c, v in x[1]:
+            old = self.sure; self.sure = old if c is None or not sure else old | {repr(unb(c))}
+            try: out.append(read(v))
+            finally: self.sure = old
+        return out
+
     def mayfn(self, x, loc, sure=False):
         """関数の値でありうるか"""
         if within(x): return False
@@ -1079,7 +1088,7 @@ class Info:
         def left(ys):                                          # 値が必ず残る並び・積では、余った関数は消える(`5 inc` は 5、`5 , inc` は 5)
             return any(self.mayfn(y, loc, sure) for y in ys) and not any(self.level(y, loc) < 2 and not self.mayfn(y, loc) for y in ys)
         if k == "prod": return left(x[1])
-        if k == "cases": return any(self.mayfn(v, loc, sure) for _, v in x[1])
+        if k == "cases": return any(self.arms(x, lambda v: self.mayfn(v, loc, sure), cut_early(x)))
         if k == "seq" and isinstance(x[1], list) and x[1]:
             h = unb(x[1][0])
             if h[0] == "id" and h[1] in self.fns and h[1] not in loc: return self.fnform(x, loc) or self.mayopen(x, loc, sure) or any(isinstance(a, tuple) and self.mayfn(a, loc, sure) for a in x[1][1:])
@@ -1150,12 +1159,8 @@ class Info:
         if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else max(1, self.level(x[1], loc))
         if k == "input": return self.level(x[1], loc)
         if k == "prod": return min(self.level(y, loc) for y in x[1]) if x[1] else 2
-        if k == "cases" and (x[2:3] == ("nofall",) and FLOWN[0] or x[2:3] != ("nofall",) and S.decided(x)):      # 流れを書き直す時に分けた枝: 選んだ枝の値が、そのまま答え
-            def arm(c, v):
-                old = self.sure; self.sure = old if c is None else old | {repr(unb(c))}
-                try: return self.level(v, loc)
-                finally: self.sure = old
-            return max([arm(c, v) for c, v in x[1]] + [2] * (x[1][-1][0] is not None))
+        if k == "cases" and (cut_early(x) or x[2:3] != ("nofall",) and S.decided(x)):      # 前の段が分けた枝: 選んだ枝の値が、そのまま答え
+            return max(self.arms(x, lambda v: self.level(v, loc), True) + [2] * (x[1][-1][0] is not None))
         if k == "cases": return 2 if x[1][-1][0] is not None else self.level(x[1][-1][1], loc)
         if k == "cmp":
             u = self.known(x) if not any(self.fnform(y, loc) for y in x[1]) else True
@@ -1454,7 +1459,7 @@ class Rows:
                 k = self.truth(self.walk(c, loc), loc) if c is not None else None
                 if k is not None and unb(k) == ("id", "__") and unb(c) != ("id", "__") and not self.pins(v): self.changed = True; continue      # 条件がいつも `!_` と解けた枝 `(x 7) + 1 : …` は通らない
                 old = self.info.sure
-                if FLOWN[0] and c is not None and x[2:] == ("nofall",) and self.dup(c): self.info.sure = old | {repr(unb(c))}      # 前の段(streams)が分けた枝の中では、分けた式は必ずある
+                if c is not None and cut_early(x) and self.dup(c): self.info.sure = old | {repr(unb(c))}      # 前の段が分けた枝の中では、分けた式は必ずある
                 try: rows.append((k, self.walk(v, loc, place)))
                 finally: self.info.sure = old
             return ("id", "__") if not rows else rows[0][1] if len(rows) == 1 < len(x[1]) and rows[0][0] is None else (x[0], rows) + tuple(x[2:])
@@ -4534,6 +4539,11 @@ def last_call(nodes):
     return out if ch[0] else nodes
 
 
+def cut_early(x):
+    """前の段(streams・slips)が、条件の式の値と `!_` に分けた枝か"""
+    return x[2:3] == ("nofall",) and bool(FLOWN[0] or SLIPPED[0])
+
+
 SLIP = [True]                                            # slips を使うか(使って出せなければ、使わずに出し直す)
 SLIPPED = [False]                                        # slips が呼びを分けたか
 
@@ -4572,7 +4582,7 @@ def slips(nodes):
                 finally: info.sure = old
             return ("cases", rows, "nofall")
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list):
-            y = split(x, loc, cur)
+            y = split(x, loc, cur, 0, inner)
             if y is None or y[2] and inner: y = None if inner else deep(x, loc, cur)
             if y is not None and rest[0] and not info.hasty(y[0], x): rest[0] -= 1; ch[0] = True; return walk(("block", ("cases", [(y[0], ("block", x)), (None, ("block", y[1]))], "nofall")), loc, cur, inner)
             return ("seq", [walk(z, loc, cur, True) for z in x[1]])
@@ -4599,20 +4609,23 @@ def slips(nodes):
             y = split(u, loc, cur, op); y = y if y is not None and y[2] else deep(u, loc, cur)
             if y is not None: return y[0], ("seq", x[1][:i] + [("block", y[1])] + x[1][i + 1:]), True
         return None
-    def split(x, loc, cur, op=0):
+    def split(x, loc, cur, op=0, inner=False):
         """分ける呼びなら、(消えうる実引数, それを除いた呼び, 1: 除くと既定値の口が開いたまま・2: 口より後ろに余りがある)。
-        op: 余りも見る。1 は計算・比べの項(余りが全部消えれば、答えは数 1 つ)、2 は関数の実引数(余りが消えれば、後ろの項の口がずれる)"""
+        op: 余りも見る。1 は計算・比べの項(余りが全部消えれば、答えは数 1 つ)、2 は関数の実引数(余りが消えれば、後ろの項の口がずれる)。
+        inner: 並びの項・呼びの実引数。比べなどで消えうる実引数もある呼びを枝にすると、外の並びを読む段(Rows)が、中の呼びの口の残り方を読めなくなるので、分けない"""
         h, as_ = unb(x[1][0]), x[1][1:]
         if h[0] != "id" or h[1] not in fs or h[1] not in info.fns or h[1] in loc or not as_ or cur is not None and (h[1] == cur or cur in reach(h[1])) or len(as_) <= fs[h[1]]: return None
         ps = info.fns[h[1]][0]; n = front(ps); box = ps[-1][0] == "destr"; w = unb(as_[-1])
         if box and len(as_) == len(ps) and w[0] in ("seq", "prod") and len(w) == 2 and isinstance(w[1], list) and len(w[1]) > 1 and not r.calls(w, loc): as_ = as_[:-1] + w[1]      # 最後の括りの口へまとめた項(rest_args)
         if len(as_) <= n + box or any(unb(a)[0] in ("post", "lift", "hole", "not") or info.mayfn(a, loc) or info.kind(a, loc) != "s" for a in as_): return None
         levs = [0 if repr(unb(a)) in info.sure else info.level(a, loc) for a in as_]
-        for i, a in enumerate(as_[:n]):
+        flat = box or n == len(ps); upto = n                    # flat: どの項も、消えれば後ろが詰まるだけ(既定値の口は、`!_` でも席を取る)
+        for i, a in enumerate(as_):
             u = unb(a)
+            if i >= upto: break
             if levs[i] == 0 or u[0] in ("input", "lit", "neg", "id"): continue
-            if levs[i] == 2 and (box or not r.calls(u, loc) and u[:2] != ("bin", "'")) and 1 not in levs[i + 1:]: continue      # 後の段が分ける
-            if size(u) > 240 or not r.dup(a): return None
+            if levs[i] == 2 and (flat or not r.calls(u, loc) and u[:2] != ("bin", "'")): upto += flat; continue      # 後の段が分ける。消えれば、次の項が値の口へ来る
+            if size(u) > 240 or not r.dup(a) or levs[i] == 1 and (sum(v < 2 for v in levs) <= n + box or inner and box and 2 in levs): return None
             ys = as_[:i] + as_[i + 1:]; ys = ys[:n] + [ys[n] if len(ys) == n + 1 else ("block", ("seq", ys[n:]))] if box else ys
             return a, ("seq", [x[1][0]] + ys), not box and (2 if len(as_) > len(ps) else len(ys) < len(ps))
         i = next((i for i in range(len(ps), len(as_)) if levs[i] == 1), None) if op and not box and (op == 2 or all(levs[len(ps):])) else None

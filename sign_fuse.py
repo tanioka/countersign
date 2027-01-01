@@ -460,8 +460,12 @@ def share_exprs(nodes):
 
 def share_calls(nodes):
     """組み分けた枝(sign_rows の "nofall")の条件に立てた式 C を、その枝の値でもう一度使う `C : fo C 3` で、条件が求めた値を読む印(`sh`・`ref`)をつける。
-    C は、書き込みも読みも無い呼びと算術だけなので、求め直しても同じ値(省くのは手間だけ)"""
-    defs = {d[1]: d[2] for d in nodes if isinstance(d, tuple) and d[0] == "def" and len(d) > 2}; memo = {}
+    C は、数を答える、書き込みも読みも無い呼びと算術だけなので、求め直しても同じ値(省くのは手間だけ)。器でありうる答え(要素が 1 つなら数と読む所がある)には、印をつけない"""
+    defs = {d[1]: d[2] for d in nodes if isinstance(d, tuple) and d[0] == "def" and len(d) > 2}; memo = {}; info = []
+    def number(t, f):
+        """関数 f の中の式 t の答えが、いつも数か"""
+        if not info: import sign_rows; info.append(sign_rows.Info(nodes))
+        return info[0].kind(t, info[0].locs(f)) == "s"
     def pure(t):
         if isinstance(t, list): return all(pure(y) for y in t)
         if not isinstance(t, tuple) or not t: return True
@@ -490,7 +494,7 @@ def share_calls(nodes):
                         if y[0] == u[0] and _shape_key(y) == key: hit[0] += 1; return ("block", y, "ref", k, "ある")      # 条件に立ったので、必ずある
                         return tuple(rep(z) if isinstance(z, (tuple, list)) else z for z in y)
                     w = rep(v)
-                    if hit[0]: n[0] += 1; rows.append((("block", u, "sh", k), walk(w))); continue
+                    if hit[0] and number(u, d[1]): n[0] += 1; rows.append((("block", u, "sh", k), walk(w))); continue
                 rows.append((walk(c) if c is not None else None, walk(v)))
             return ("cases", rows, "nofall")
         out.append(d[:2] + (d[2][:2] + (walk(d[2][2]),) + tuple(d[2][3:]),) + tuple(d[3:]))
