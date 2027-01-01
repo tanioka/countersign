@@ -1,0 +1,8 @@
+`speed_tree.sn - a binary tree of calls, half of the calls return at once`
+`std.sn`@~
+
+tr : n a ?
+	n = 0 : a
+	(tr (n - 1) (a + 1)) + (tr (n - 1) a)
+
+println_int (tr 25 0)

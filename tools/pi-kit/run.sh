@@ -8,6 +8,7 @@
 #         sh run.sh intmin     (最小値の比べ。8 つのプログラムを --no-intmin(前の既定) と 既定 で 5 周。数分)
 #         sh run.sh mul        (掛け算の比べ。5 つのプログラムを 短い掛け算なし・字面も短く(--mul32)・今 で 5 周。1 分ほど)
 #         sh run.sh sdiv       (割り算の幅の比べ。sdiv x と sdiv w の待ち時間と、素数の割り算を手で sdiv w に替えた物。1 分ほど)
+#         sh run.sh call       (呼び出しの比べ。3 つのプログラムを 早く返る(--early)と 今 で 5 周。1 分ほど)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
 #         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)
@@ -24,6 +25,7 @@ case "$1" in
   intmin) exec python3 speed.py intmin ;;
   mul)   exec python3 speed.py mul ;;
   sdiv)  exec python3 speed.py sdiv ;;
+  call)  exec python3 speed.py call ;;
   led)   exec ./bin/led_gpio ;;
   morse) exec ./bin/morse_led ;;
   i2c)   exec ./bin/i2c_scan ;;
