@@ -41,7 +41,7 @@ def go(p):
     return src, want, w, r, all(T.norm(c) == T.norm(w) == T.norm(want) for c in r), no[0]
 def plain(v):
     """答えの印字を、数の並びか文字列に(長さ 1 の器 `[2]` と 2、`\\a` と `a` は、同じ物の見せ方の違い)"""
-    v = T.norm(v).strip().replace("[]", "__")
+    v = T.norm(v).strip().replace("[]", "!_")
     if v[:1] == "\\": return v[1:]
     if v[:1] == "`": return v[1:-1]
     try: return [float(x) for x in v.strip("[]").split(",")]
@@ -85,11 +85,11 @@ def shown(src, opts):
     m, why, k = m; x, n = m.r[0], m.r[1]
     if why != "ret": return "止 " + str(why)[:80]
     w = lambda a: int.from_bytes(bytes(m.mem.get(a + i, 0) for i in range(8)), "little"); d = lambda b: 0.0 if b == 1 << 63 else struct.unpack("<d", struct.pack("<Q", b))[0]
-    if k in "LG": return "[%s]" % ", ".join(str(a64emu.s64(w(x + 8 * i)) if k == "L" else d(w(x + 8 * i))) for i in range(n)) if n else "__"
-    if k == "S": return "`%s`" % bytes(m.mem.get(x + i, 0) for i in range(n)).decode() if n else "__"
-    if k == "C": return "__" if x in (0, 1 << 63) else "`%s`" % chr(x)      # 打ち切った行の文字は、Int と同じ印
+    if k in "LG": return "[%s]" % ", ".join(str(a64emu.s64(w(x + 8 * i)) if k == "L" else d(w(x + 8 * i))) for i in range(n)) if n else "!_"
+    if k == "S": return "`%s`" % bytes(m.mem.get(x + i, 0) for i in range(n)).decode() if n else "!_"
+    if k == "C": return "!_" if x in (0, 1 << 63) else "`%s`" % chr(x)      # 打ち切った行の文字は、Int と同じ印
     if k not in "ID": return "止 種類 " + k
-    return "__" if x == 1 << 63 and m.r[2] != 0x56 else str(d(x) if k == "D" else a64emu.s64(x))
+    return "!_" if x == 1 << 63 and m.r[2] != 0x56 else str(d(x) if k == "D" else a64emu.s64(x))
 def machine(src, opts=(), lim=400_000_000, floats=False, raw=False):
     f = tempfile.mkdtemp() + "/s.sn"; open(f, "w", encoding="utf-8").write(src); o, e = io.StringIO(), io.StringIO(); A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = True
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([f, "--no-lint", "--strict", *opts])
@@ -126,7 +126,7 @@ def stop_(p):
     c = emu_cpu.Cpu(o.getvalue())
     try: c.run("_start", 30_000_000)
     except BaseException as x: return name, None, None, repr(x)[:200], False, False
-    ls = c.out.decode().strip().split("\n"); ok = c.exit == 0 and sum(l.startswith(CUT) for l in ls) == 1 and ls[-1] == ("7" if next_ else "__")
+    ls = c.out.decode().strip().split("\n"); ok = c.exit == 0 and sum(l.startswith(CUT) for l in ls) == 1 and ls[-1] == ("7" if next_ else "!_")
     return name, "知らせ 1 つと " + ("7" if next_ else "!_"), None, "\n".join(ls), ok, False
 # ---- 乱数の再帰
 HELP = {"ev": EV, "inc": "inc : n ? n + 1\n", "dv": "dv : n ? 10 / n\n", "pr": "pr : n ? n (n * 2)\n", "id": "id : [~v] ? v\n", "ln": "ln : [~v] ? ||v||\n", "up": "up : c ? c - 32\n", "kp": "kp : c ? (c != \\b) & c\n", "b": B}

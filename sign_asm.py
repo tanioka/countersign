@@ -10540,13 +10540,14 @@ class Program:
         y = self.strip(n)
         if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "<<", "&&", "||", ";;") and not self.lost(y[2], f) and not self.lost(y[3], f): return False
         return self.gone(n, f)
-    def root_uint(self, e):
-        """根の答えを UInt として出すか。Int か UInt かが道で決まる答えは、左が UInt で、残る右が 2^63 より小さい字面の時だけ、UInt として出せば同じ数"""
+    def root_uint(self, e, text=False):
+        """根の答えを UInt として出すか。Int か UInt かが道で決まる答えは、左が UInt で、残る右が 2^63 より小さい字面の時だけ、UInt として出せば同じ数。
+        text は答えを綴る時(試験用の印字): `0r7` と `7` は違う綴りなので、数が同じでも型が決まらなければ断る(docs/external_form.md)"""
         d_ = self.dom(e)
         if d_ != "M": return d_ == "U"
         y = self.strip(e)
-        if y[0] == "bin" and len(y) == 4 and y[1] in (";", "|") and (self.blank(y[2]) or self.blank(y[3])): return self.root_uint(y[2] if self.blank(y[3]) else y[3])
-        if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and self.half(y[3]): return self.dom(y[2]) == "U"
+        if y[0] == "bin" and len(y) == 4 and y[1] in (";", "|") and (self.blank(y[2]) or self.blank(y[3])): return self.root_uint(y[2] if self.blank(y[3]) else y[3], text)
+        if not text and y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and self.half(y[3]): return self.dom(y[2]) == "U"
         raise AsmError("答えが UInt(`0r`・`0b`)か Int かが走らせる時に決まる形は、まだ出せません")
     def half(self, n):
         """2^63 より小さいと字面で分かる UInt か(Int として出しても同じ数。`(c << 1) ;; 0r31`)"""
@@ -16047,7 +16048,8 @@ class Program:
         if target == "linux":
             pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
             # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
-            uint_ = bool(exprs) and top == "I" and self.uint_on and self.root_uint(exprs[-1])
+            uint_ = bool(exprs) and top == "I" and self.uint_on and self.root_uint(exprs[-1], pr_)
+            if pr_ and top in ("L", "N", "E", "R", "M") and self.uint_on: raise AsmError("UInt のあるプログラムの器の答えの印字(要素ごとの `0r…` の綴り)はまだ出せません(--target=bare と、印字しない実行は出せます)")
             box_ = pr_ and top == "I" and not uint_ and self.map_one(exprs[-1])      # 長さ 1 の器の答えを、中身の 1 語で持っている
             out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), "L" if box_ else top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False), uint_, box_)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
@@ -16117,11 +16119,11 @@ _UTF8_PUTC = [
             "\tadd sp, sp, #16", "\tret", "",
 ]
 _UTF32_PRINT_STR = [
-            "// 文字列(x0 = 先頭, x1 = 文字数。4 バイトの文字)を `...` で包んで 1 行(UTF-8 で出す)。空(= __)は __",
+            "// 文字列(x0 = 先頭, x1 = 文字数。4 バイトの文字)を `...` で包んで 1 行(UTF-8 で出す)。空は !_",
             "_sign_print_str:",
             "\tmov x22, x30",
             "\tcbnz x1, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #10", "\tbl _sign_putc", "\tb 3f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #10", "\tbl _sign_putc", "\tb 3f",
             "1:",
             "\tmov x19, x0", "\tmov x20, x1", "\tmov x21, #0",
             "\tmov x0, #96", "\tbl _sign_putc",
@@ -16132,11 +16134,11 @@ _UTF32_PRINT_STR = [
             "\tmov x30, x22", "\tret", "",
 ]
 _UTF32_PRINT_CHAR = [
-            "// 文字(x0。0 は __)を `\\c` の綴りで 1 行(UTF-8 で出す)",
+            "// 文字(x0。0 は !_)を `\\c` の綴りで 1 行(UTF-8 で出す)",
             "_sign_print_char:",
             "\tmov x22, x30",
             "\tcbnz x0, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #10", "\tbl _sign_putc", "\tb 2f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #10", "\tbl _sign_putc", "\tb 2f",
             "1:",
             "\tmov x19, x0", "\tmov x0, #92", "\tbl _sign_putc", "\tmov x0, x19", "\tbl _sign_putc", "\tmov x0, #10", "\tbl _sign_putc",
             "2:",
@@ -16156,7 +16158,7 @@ def struct_printer(shape):
     out = ["// 構造体(入れ子)を `[x: 3, y: [a: 7, b: 8]]` の綴りで 1 行", "_sign_print_struct:",
            "\tadrp x27, _sign_pn_stack", "\tadd x27, x27, :lo12:_sign_pn_stack", "\tadd x27, x27, #2048",
            "\tmov x28, x30", "\tcmp x1, #%d" % len(shape), "\tb.eq .Lsps_go",
-           "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb .Lsps_end", ".Lsps_go:", "\tmov x23, x0"]
+           "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb .Lsps_end", ".Lsps_go:", "\tmov x23, x0"]
     cnt = [0]
     def lab():
         cnt[0] += 1; return ".Lsps%d" % cnt[0]
@@ -16168,16 +16170,16 @@ def struct_printer(shape):
     def level(sh, depth):
         if depth > 3: raise AsmError("構造体の入れ子が深すぎて、印字はまだ出せません")
         reg = "x%d" % (23 + depth); r = []
-        for i_, (nm, sub) in enumerate(sh):
-            r += text((", " if i_ else "[") + nm + ": ")
+        for k_, i_ in enumerate(sorted(range(len(sh)), key=lambda j: sh[j][0])):      # 欄は名前の順(docs/external_form.md)
+            nm, sub = sh[i_]; r += text((", " if k_ else "[") + nm + ": ")
             r += ["\tldr x19, [%s, #%d]" % (reg, 16 * i_), "\tldr x20, [%s, #%d]" % (reg, 16 * i_ + 8)]
             if sub is None: r += ["\tbl _sign_pn_one"]; continue
             nreg = "x%d" % (24 + depth); lf, le = lab(), lab()
             r += ["\tlsr %s, x19, #3" % nreg, "\tlsl %s, %s, #3" % (nreg, nreg), "\ttbz x19, #2, %s" % lf]
             r += level(sub, depth + 1) + ["\tb %s" % le, "%s:" % lf]
             if all(ss is None for _, ss in sub):       # 平らな Int のリスト
-                for j_, (n2, _) in enumerate(sub):
-                    r += text((", " if j_ else "[") + n2 + ": ") + ["\tldr x0, [%s, #%d]" % (nreg, 8 * j_), "\tbl _sign_put_int"]
+                for k2_, j_ in enumerate(sorted(range(len(sub)), key=lambda j: sub[j][0])):
+                    r += text((", " if k2_ else "[") + sub[j_][0] + ": ") + ["\tldr x0, [%s, #%d]" % (nreg, 8 * j_), "\tbl _sign_put_int"]
                 r += text("]")
             else: r += ["\tbl _sign_pn_one"]
             r += ["%s:" % le]
@@ -16194,7 +16196,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
     if struct_n: s.append("\tbl _sign_print_struct")
     elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
-    elif prints and top in ("D", "Q"): raise AsmError("Float の答えの印字はまだ出せません(--target=bare だけ)")
+    elif prints and top in ("D", "Q", "V"): raise AsmError("Float の答えの印字はまだ出せません(--target=bare だけ)")
     elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed", "T": "snest"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
@@ -16215,11 +16217,11 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += _UTF32_PRINT_STR + put_helpers()
     elif prints and top == "S":
         s += [
-            "// 文字列(x0 = 先頭, x1 = 長さ)を `...` で包んで 1 行。空(= __)は __",
+            "// 文字列(x0 = 先頭, x1 = 長さ)を `...` で包んで 1 行。空は !_",
             "_sign_print_str:",
             "\tsub sp, sp, #16",
             "\tcbnz x1, 1f",
-            "\tmov w10, #95", "\tstrb w10, [sp]", "\tstrb w10, [sp, #1]", "\tmov w10, #10", "\tstrb w10, [sp, #2]",
+            "\tmov w10, #33", "\tstrb w10, [sp]", "\tmov w10, #95", "\tstrb w10, [sp, #1]", "\tmov w10, #10", "\tstrb w10, [sp, #2]",
             "\tmov x0, #1", "\tmov x1, sp", "\tmov x2, #3", "\tmov x8, #64", "\tsvc #0",
             "\tb 2f",
             "1:",
@@ -16244,33 +16246,33 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             return s + put_helpers()
         if top != "L" or (not flt and any(sub is not None for _, sub in shp)): raise AsmError("根の構造体の欄に Int でない値があると、構造体の印字(`[x: 3, y: 4]`)はまだ出せません")
         def nleaf_(t): return sum(1 if sub is None else nleaf_(sub) for _, sub in t)
-        s += ["// 構造体(x0 = 葉の値を書いた順に平らに並べたもの, x1 = 葉の数)を `[x: 3, y: [a: 7, b: 8]]` の綴りで 1 行(欄の名前と形は字面で決まる)。空(= __)は __",
+        s += ["// 構造体(x0 = 葉の値を書いた順に平らに並べたもの, x1 = 葉の数)を `[x: 3, y: [a: 7, b: 8]]` の綴りで 1 行(欄の名前と形は字面で決まる)。空は !_",
               "_sign_print_list:", "\tmov x22, x30", "\tmov x19, x0", "\tmov x20, x1",
               "\tcmp x20, #%d" % nleaf_(shp), "\tb.eq 1f",
-              "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f", "1:"]
+              "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f", "1:"]
         def puttext(txt):
             r = []
             for ch in (list(txt) if CW == 4 else list(txt.encode("utf-8"))):
                 r += ["\tmov x0, #%d" % (ord(ch) if isinstance(ch, str) else ch), "\tbl _sign_putc"]
             return r
-        pos = [0]
-        def walk(t):
-            r = []
-            for i_, (n_, sub) in enumerate(t):
-                r += puttext((", " if i_ else "[") + n_ + ": ")
-                if sub is None: r += ["\tldr x0, [x19, #%d]" % (8 * pos[0]), "\tbl _sign_put_int"]; pos[0] += 1
-                else: r += walk(sub)
+        def walk(t, at=0):                            # at: この構造体の葉の先頭の位置(葉は書いた順に並ぶ)。欄は名前の順に出す
+            r = []; pos = []
+            for _, sub in t: pos.append(at); at += 1 if sub is None else nleaf_(sub)
+            for k_, i_ in enumerate(sorted(range(len(t)), key=lambda j: t[j][0])):
+                r += puttext((", " if k_ else "[") + t[i_][0] + ": ")
+                if t[i_][1] is None: r += ["\tldr x0, [x19, #%d]" % (8 * pos[i_]), "\tbl _sign_put_int"]
+                else: r += walk(t[i_][1], pos[i_])
             return r + puttext("]")
         s += walk(shp)
         s += ["4:", "\tmov x0, #10", "\tbl _sign_putc", "\tmov x30, x22", "\tret", ""]
         s += put_helpers()
     elif prints and top == "M":
         s += [
-            "// 文字と数の混ざる並び(x0 = 語, x1 = 数, x2 = 印のバイト。1 = 文字)を `[\\a, 1, 2]` の綴りで 1 行。空(= __)は __",
+            "// 文字と数の混ざる並び(x0 = 語, x1 = 数, x2 = 印のバイト。1 = 文字)を `[\\a, 1, 2]` の綴りで 1 行。空は !_",
             "_sign_print_mixed:",
             "\tmov x22, x30", "\tmov x19, x0", "\tmov x20, x1", "\tmov x23, x2", "\tmov x21, #0",
             "\tcbnz x20, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
             "1:",
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
@@ -16291,7 +16293,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += put_helpers()
     elif prints and top == "L":
         s += [
-            "// リスト(x0 = 先頭, x1 = 長さ)を `[10, 20, 30]` の綴りで 1 行。空(= __)は __",
+            "// リスト(x0 = 先頭, x1 = 長さ)を `[10, 20, 30]` の綴りで 1 行。空は !_",
             "_sign_print_list:",
             "\tmov x22, x30",
             *(["\tcmp x1, #1", "\tb.ne 5f", "\tcmp x2, #1", "\tb.ne 5f",
@@ -16300,7 +16302,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             *(["\ttbz x0, #0, 9f", "\tsub x0, x0, #1", "\tldr x0, [x0]", "\tbl _sign_put_int", "\tb 4f", "9:"] if MIXED[0] else []),      # ptr の bit0 = スカラーの要素(混ざる入れ子の要素そのもの)
             "\tmov x19, x0", "\tmov x20, x1", "\tmov x21, #0",
             "\tcbnz x20, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
             "1:",
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
@@ -16371,7 +16373,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tadrp x27, _sign_pn_stack", "\tadd x27, x27, :lo12:_sign_pn_stack", "\tadd x27, x27, #2048",
             "\tsub x27, x27, #16", "\tstr x30, [x27]",
             "\tcbnz x1, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 2f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 2f",
             "1:",
             "\tbl _sign_pn_elems",
             "2:",
@@ -16383,7 +16385,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tsub x27, x27, #16", "\tstr x30, [x27]",
             "\tmov x19, x0", "\tmov x20, x1",
             "\tcbnz x20, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 2f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 2f",
             "1:",
             "\tbl _sign_pn_one",
             "2:",
@@ -16398,7 +16400,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x22, x30",
             "\tmov x24, x0", "\tmov x25, x1", "\tmov x23, #0",
             "\tcbnz x25, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
             "1:",
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
@@ -16428,7 +16430,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x22, x30",
             "\tmov x24, x0", "\tmov x25, x1", "\tmov x23, #0",
             "\tcbnz x25, 1f",
-            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
+            "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
             "1:",
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
@@ -16482,11 +16484,11 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += _UTF32_PRINT_CHAR + put_helpers()
     elif prints and top == "C":
         s += [
-            "// 文字(x0。0 は __)を `\\c` の綴りで 1 行",
+            "// 文字(x0。0 は !_)を `\\c` の綴りで 1 行",
             "_sign_print_char:",
             "\tsub sp, sp, #16",
             "\tcbnz x0, 1f",
-            "\tmov w10, #95", "\tstrb w10, [sp]", "\tstrb w10, [sp, #1]", "\tmov w10, #10", "\tstrb w10, [sp, #2]", "\tmov x2, #3", "\tb 2f",
+            "\tmov w10, #33", "\tstrb w10, [sp]", "\tmov w10, #95", "\tstrb w10, [sp, #1]", "\tmov w10, #10", "\tstrb w10, [sp, #2]", "\tmov x2, #3", "\tb 2f",
             "1:",
             "\tmov w10, #92", "\tstrb w10, [sp]", "\tstrb w0, [sp, #1]", "\tmov w10, #10", "\tstrb w10, [sp, #2]", "\tmov x2, #3",
             "2:",
@@ -16495,7 +16497,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         ]
     elif prints:
         s += [
-            "// x0 を 10 進で標準出力へ(負なら先頭に -)、あとに改行",
+            "// x0 を" + (" `0r` と 16 進" if uint else " 10 進") + "で標準出力へ(負なら先頭に -)、あとに改行",
             "_sign_print_int:",
             *(["\tmovz x13, #0x8000, lsl #48  // __",
                "\tcmp x0, x13",
@@ -16503,8 +16505,9 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
                *(["\tcmp x2, #0x56  // 根の答えの印: Int の最小値(値)", "\tb.eq 3f"] if imin else []),
                *(["\tcmp x2, #0x55  // 根の答えの印: 印 1 の UInt(x0 が 2^63 でも値)", "\tb.eq 3f"] if uint else []),
                "\tsub sp, sp, #16",
-               "\tmov w10, #95  // '_'",
+               "\tmov w10, #33  // '!'",
                "\tstrb w10, [sp]",
+               "\tmov w10, #95  // '_'",
                "\tstrb w10, [sp, #1]",
                "\tmov w10, #10",
                "\tstrb w10, [sp, #2]",
@@ -16520,10 +16523,12 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tadd x9, sp, #47",
             "\tmov w10, #10",
             "\tstrb w10, [x9]  // 改行",
-            *(["\tmov x11, #0  // UInt の答え: 符号なしで読む(負の印 - を付けない)"] if uint else [
+            *([] if uint else [
             "\tmov x11, x0",
             "\tcmp x0, #0",
             "\tcneg x0, x0, lt  // 絶対値(Int の最小値は同じビット列のままで、下の符号なしの割り算で正しく読める)"]),
+            *(["1:", "\tand x14, x0, #15", "\tadd x10, x14, #48", "\tcmp x14, #10", "\tadd x14, x14, #55", "\tcsel x14, x14, x10, hs", "\tsub x9, x9, #1", "\tstrb w14, [x9]",
+               "\tlsr x0, x0, #4", "\tcbnz x0, 1b", "\tmov w10, #114  // 'r'", "\tsub x9, x9, #1", "\tstrb w10, [x9]", "\tmov w10, #48  // '0'", "\tsub x9, x9, #1", "\tstrb w10, [x9]"] if uint else [
             "\tmov x12, #10",
             "1:",
             "\tudiv x13, x0, x12",
@@ -16537,7 +16542,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov w10, #45  // '-'",
             "\tsub x9, x9, #1",
             "\tstrb w10, [x9]",
-            "2:",
+            "2:"]),
             "\tadd x2, sp, #48",
             "\tsub x2, x2, x9  // 長さ",
             "\tmov x1, x9",
@@ -18844,7 +18849,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
     STRUCT_ROOT[0] = None
     if roots:                                          # 根の最後の行が構造体そのもの: 印字の形を覚える(`[x: 3, y: 4]`、linux の印字だけが使う)
         t = stype(roots[-1], {})
-        if t is not None and not strict:                # --strict は根の値を表示しない(V9)
+        if t is not None and (not strict or os.environ.get("SIGN_SHOW_LAST") == "1"):      # 根の値は表示しない(V9)。試験用の印字の時だけ形を覚える
             if len(t) < 2 and t[0][1] is not None: return nodes      # 欄が1つで、その欄が構造体: 値1つと同じになるので、印字を分けられない
             def chk1(t_):
                 for _, sub in t_:

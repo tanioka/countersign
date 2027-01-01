@@ -20,7 +20,7 @@ SIR に下げられない形は Unsup を投げ、理由を持つ(未対応の�
 I64_MAX, I64_MIN = 2**63 - 1, -(2**63 - 1)     # 範囲の下は -MAX(MIN に着くのも `!_`、value_spec V5)
 
 from sign_interp import kids, decided
-from sign_interp import Char
+from sign_interp import Char, Struct, UNIT, float_text, show
 
 class Unsup(Exception):
     pass
@@ -35,11 +35,9 @@ class Rec:                                                                      
     __slots__ = ("items",)
     def __init__(self, items): self.items = items
 def show_rec(v):
-    if v is None: return "!_"
-    if isinstance(v, Rec): return "[" + ", ".join("%s: %s" % (n, show_rec(x)) for n, x in v.items) + "]"
-    if isinstance(v, Str): return "`" + str(v) + "`"
-    if isinstance(v, Chr): return "\\" + chr(v.c)
-    return str(v)
+    """処理系と同じ綴り(sign_interp.show。docs/external_form.md)"""
+    def val(x): return UNIT if x is None else Struct((n, val(y)) for n, y in x.items) if isinstance(x, Rec) else str(x) if isinstance(x, Str) else Char(chr(x.c)) if isinstance(x, Chr) else x
+    return show(val(v))
 def textual(v): return isinstance(v, (Str, Chr, Rec))
 
 class Funcs(dict):
@@ -497,7 +495,7 @@ def evaluate(funcs, top, fuel=200000):
     if isinstance(v, Rec): return ("rec", show_rec(v))
     if isinstance(v, Str): return ("str", str(v))
     if isinstance(v, Chr): return ("chr", v.c)
-    if isinstance(v, float): return ("flt", repr(v))
+    if isinstance(v, float): return ("flt", float_text(v))
     if isinstance(v, tuple): return ("flow", v)                                 # 整数の並び(リスト)は流れと同じ字で出る
     return ("void",) if v is None else ("val", v)
 

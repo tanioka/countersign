@@ -263,7 +263,7 @@ def _got(got):
     if got[0] == "ok": return ("void",) if got[1] == "__" else ("val", got[1])
     if got[0] == "exit":                                                       # linux: 出力の文字
         v = got[1].strip()
-        if v == "__": return ("void",)
+        if v == "!_": return ("void",)
         if v.lstrip("-").isdigit(): return ("val", int(v))
         if len(v) >= 3 and v[0] == v[-1] == "`": return ("str", v[1:-1])
         if len(v) == 2 and v[0] == "\\" and v[1].isalnum(): return ("chr", ord(v[1]))

@@ -8,10 +8,10 @@ MK = "mk : [~k] v ? [k~ : v]\n"
 CASES = [      # (源, 最後の値, stderr に warning が出るか)
     (MK + "mk `a` 5", "[a: 5]", False),                 # 欄 a が 5 の構造体
     (MK + "(mk `a` 5) ' a", "5", False),
-    (MK + "mk 1 5", "__", True),                        # 文字列でない鍵は `!_` と warning
+    (MK + "mk 1 5", "!_", True),                        # 文字列でない鍵は `!_` と warning
     ("k : `bc`\n[k~ : 7]", "[bc: 7]", False),           # 2 文字以上の鍵
     ("k : `bc`\np : [k~ : 7]\np ' bc", "7", False),
-    ("k : 5\n[k~ : 7]", "__", True),
+    ("k : 5\n[k~ : 7]", "!_", True),
 ]
 fails = 0
 D = tempfile.mkdtemp()

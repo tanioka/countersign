@@ -140,11 +140,11 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), sample_path.s
 check("見本 std_demo.sn: 空の入力", r.stdout.decode().splitlines()[0], "数がありません")
 # alpha1 R142: 器は口に前から 1 つずつ取られる。余った要素は、そこまでの答えの後ろに並ぶ
 check("出力: println_int に List を渡すと止まらず、何も出さず __", run("println_int [2 1]")[0], "2\n[0, 1]")
-check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n__")
+check("出力: print_int に List を渡すと何も出さない", run("seq2 (print_int [2 1]) (println_int 7)")[0], "27\n!_")
 check("出力: println_int_list", run("seq3 (println_int_list [2 1]) (println_int_list [5]) (println_int_list [0 - 3 10 200 0])")[0].startswith("[2 1]\n[5]\n[-3 10 200 0]\n"), True)
 check("出力: print_int_list は改行なし", run("seq2 (print_int_list [1 2 3]) (print_int_list [4])")[0].startswith("[1 2 3][4]"), True)
-check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list (1 2 , 3 4)) (println_int 9)")[0], "9\n__")
-check("出力: println_int に小数を渡すと何も出さない", run("seq2 (println_int 2.5) (println_int 3)")[0], "3\n__")
+check("出力: println_int_list に小数・入れ子が混ざると何も出さず __", run("seq3 (println_int_list [1 2.5]) (println_int_list (1 2 , 3 4)) (println_int 9)")[0], "9\n!_")
+check("出力: println_int に小数を渡すと何も出さない", run("seq2 (println_int 2.5) (println_int 3)")[0], "3\n!_")
 # --- --strict(仕様 R62: 番地と素の数は混ぜられない。STD_W4 の `(0x4 * 1) | 4` が両モードで番地の幅になる)。strict ではファイルの値は捨てるので、出力だけを比べる ---
 for body, w in [("println_int 42", "42"), ("println_int (0 - 305)", "-305"), (f"seq2 (str_put {A} `hello`) (println_mem {A})", "hello"), (f"seq2 (str_hex {A} 255) (println_mem {A})", "ff"),
                 (f"seq4 (arr_set {B} 0 5) (arr_set {B} 1 2) (arr_sort {B} 2) (println_int (arr_get {B} 0))", "2"), ("println_int_list [3 1 2]", "[3 1 2]"),

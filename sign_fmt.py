@@ -3,12 +3,12 @@
 
 `_sign_fmt_float`: x0 = ビット列、x1 = 0(binary64)/ 1(binary32)、x2 = 書き込み先 → x0 = 書いた長さ。
 表記は処理系と同じ:
-  - binary64 は Python の `repr`(最短で読み戻せる十進。-4 <= 指数 < 16 は固定小数、それ以外は `1e-05`・`1.5e+20`)。
-    `inf`・`-inf`・`nan`・`0.0`・`-0.0`。
+  - binary64 は `float_text`(最短で読み戻せる桁。Sign の字面に指数は無いので、いつも固定小数: `0.00001`・`150000000000000000000.0`)。
+    `inf`・`-inf`・`nan`・`0.0`・`-0.0`。長さは FLOAT_TEXT(sign_neon.py)まで。
   - binary32 は `f32_repr`(binary32 として読み戻せる最短。同じ綴り)。
 作り方は Burger–Dybvig の free-format(Steele–White / dragon4): 1280 ビットの多倍長(32 ビットの肢 40 本)で
-r, s, m+, m- を持ち、桁を 1 つずつ出す。丸めの同点は偶数へ(処理系の %g と同じ)。
-参照実装は /tmp ではなく test_fmt.py の中の Python 版(同じ手順)で、repr / f32_repr と 12 万件突き合わせた。"""
+r, s, m+, m- を持ち、桁を 1 つずつ出す。丸めの同点は偶数へ(処理系と同じ)。
+参照実装は /tmp ではなく test_fmt.py の中の Python 版(同じ手順)で、float_text / f32_repr と 12 万件突き合わせた。"""
 
 N = 40                     # 肢の数(1 本 = 32 ビット)
 BN = 4 * N                 # 1 つの多倍長のバイト数
@@ -187,8 +187,6 @@ def routine():
     def digit_at(idx, tmp="w6"):   # idx の桁を '0'+d にして putc
         e("ldrb %s, [x27, %s]" % (tmp, idx)); e("add %s, %s, #48" % (tmp, tmp)); e("strb %s, [x25]" % tmp); e("add x25, x25, #1")
     e("sub x4, x21, #1")                                     # x4 = 指数 x(科学表記の 10 の冪)
-    e("cmp x4, #-4"); e("b.lt .Lex")                          # x < -4
-    e("cmp x4, #16"); e("b.ge .Lex")
     e("cmp x4, #0"); e("b.lt .Lfn")
     # 固定・整数部あり: 0..x の桁(足りなければ 0)
     e("mov x5, #0"); lab(".Lfi")
@@ -201,14 +199,6 @@ def routine():
     lab(".Lfn")                                              # 0.000ddd
     puts("0."); e("neg x5, x4"); e("sub x5, x5, #1"); lab(".Lfn1"); e("cbz x5, .Lfn2"); putc_imm("0"); e("sub x5, x5, #1"); e("b .Lfn1")
     lab(".Lfn2"); e("mov x5, #0"); lab(".Lfn3"); digit_at("x5"); e("add x5, x5, #1"); e("cmp x5, x23"); e("b.lt .Lfn3"); e("b .Lout")
-    lab(".Lex")                                              # d.ddde+XX
-    e("mov x5, #0"); digit_at("x5"); e("mov x5, #1"); e("cmp x23, #1"); e("b.le .Lex2"); putc_imm(".")
-    lab(".Lex1"); digit_at("x5"); e("add x5, x5, #1"); e("cmp x5, x23"); e("b.lt .Lex1")
-    lab(".Lex2"); putc_imm("e"); e("cmp x4, #0"); e("b.ge .Lex3"); putc_imm("-"); e("neg x4, x4"); e("b .Lex4"); lab(".Lex3"); putc_imm("+")
-    lab(".Lex4"); e("cmp x4, #100"); e("b.lt .Lex5")
-    e("mov x7, #100"); e("udiv x5, x4, x7"); e("msub x4, x5, x7, x4"); e("add w5, w5, #48"); e("strb w5, [x25]"); e("add x25, x25, #1")
-    lab(".Lex5"); e("mov x7, #10"); e("udiv x5, x4, x7"); e("msub x4, x5, x7, x4"); e("add w5, w5, #48"); e("strb w5, [x25]"); e("add x25, x25, #1")
-    e("add w4, w4, #48"); e("strb w4, [x25]"); e("add x25, x25, #1")
     lab(".Lout")
     e("ldr x5, [sp, #96]"); e("sub x0, x25, x5")
     e("ldp x19, x20, [sp, #16]"); e("ldp x21, x22, [sp, #32]"); e("ldp x23, x24, [sp, #48]"); e("ldp x25, x26, [sp, #64]"); e("ldp x27, x28, [sp, #80]"); e("ldp x29, x30, [sp], #112"); e("ret")
