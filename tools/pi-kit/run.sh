@@ -10,6 +10,7 @@
 #         sh run.sh sdiv       (割り算の幅の比べ。sdiv x と sdiv w の待ち時間と、素数の割り算を手で sdiv w に替えた物。1 分ほど)
 #         sh run.sh call       (呼び出しの比べ。3 つのプログラムを 今 と、早く返らない版(--no-early)で 5 周。1 分ほど)
 #         sh run.sh align      (並ぶ位置の比べ。fib・deep・tree の関数を 0〜12 バイトずらした 36 本を 5 周。2 分ほど)
+#         sh run.sh thread     (確かめを飛ばす段と、短い掛け算の比べ。3 つのプログラムを 4 つの版・4 通りの位置で 5 周。5 分ほど)
 #         速さの比べは、後ろに周の数を書ける(sh run.sh call 20。書かなければ 5)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
@@ -28,6 +29,7 @@ case "$1" in
   mul)   shift; exec python3 speed.py mul "$@" ;;
   sdiv)  shift; exec python3 speed.py sdiv "$@" ;;
   call)  shift; exec python3 speed.py call "$@" ;;
+  thread) shift; exec python3 speed.py thread "$@" ;;
   align) shift; exec python3 speed.py align "$@" ;;
   led)   exec ./bin/led_gpio ;;
   morse) exec ./bin/morse_led ;;
