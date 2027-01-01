@@ -224,16 +224,16 @@ ahtdeg : v ?
 	((v + 50) / 100) | 0
 
 `変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
-`変数 温度(Sign の名前は v1)`
-v1 : 0x200000
-`変数 湿度(Sign の名前は v2)`
-v2 : 0x200008
+`変数 温度(Sign の名前は temperature)`
+temperature : 0x200000
+`変数 湿度(Sign の名前は humidity)`
+humidity : 0x200008
 
 `ブロック「もし 温度 ≧ 28 なら」`
 blk1 : z ?
 `そうなら`
 `四角 x 66 y 14 幅 20 高さ 20 #ff4040`
-	((@v1) >= 28) : (rect 66 14 20 20 0rFF4040)
+	((@temperature) >= 28) : (rect 66 14 20 20 0rFF4040)
 `そうでなければ`
 `四角 x 66 y 14 幅 20 高さ 20 #402020`
 	(rect 66 14 20 20 0r402020)
@@ -250,7 +250,7 @@ blk2 : z ?
 blk3 : z ?
 `そうなら`
 `ピン 17 を ON にする`
-	((@v1) >= 28) : ((GPIO + (0x4 * 17)) # 1)
+	((@temperature) >= 28) : ((GPIO + (0x4 * 17)) # 1)
 `そうでなければ`
 `ピン 17 を OFF にする`
 	((GPIO + (0x4 * 17)) # 0)
@@ -260,9 +260,9 @@ on_timer_1 : z ?
 `温湿度センサーで測る`
 	(ahtmeas 0)
 `温度 を 温度(℃) にする`
-	(v1 # (ahtdeg (@AHT_T)))
+	(temperature # (ahtdeg (@AHT_T)))
 `湿度 を 湿度(%) にする`
-	(v2 # (ahtdeg (@AHT_H)))
+	(humidity # (ahtdeg (@AHT_H)))
 `もし 温度 ≧ 28 なら`
 	(blk3 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
@@ -283,14 +283,14 @@ init : z ?
 	(TMV # 0)
 	(tmchk 0)
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(v1 # 0)
-	(v2 # 0)
+	(temperature # 0)
+	(humidity # 0)
 `温湿度センサーで測る`
 	(ahtmeas 0)
 `温度 を 温度(℃) にする`
-	(v1 # (ahtdeg (@AHT_T)))
+	(temperature # (ahtdeg (@AHT_T)))
 `湿度 を 湿度(%) にする`
-	(v2 # (ahtdeg (@AHT_H)))
+	(humidity # (ahtdeg (@AHT_H)))
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
 tick : z ?
@@ -301,11 +301,11 @@ tick : z ?
 `文字 TEMP を x 10 y 10 倍率 1 #ffffff`
 	(ft1 10 10 1 0rFFFFFF)
 `数字 温度 を x 10 y 22 #ffffff`
-	(number (ab (@v1)) 10 22 0rFFFFFF)
+	(number (ab (@temperature)) 10 22 0rFFFFFF)
 `文字 HUM を x 10 y 44 倍率 1 #66ccff`
 	(ft2 10 44 1 0r66CCFF)
 `数字 湿度 を x 10 y 56 #66ccff`
-	(number (ab (@v2)) 10 56 0r66CCFF)
+	(number (ab (@humidity)) 10 56 0r66CCFF)
 `もし 温度 ≧ 28 なら`
 	(blk1 0)
 `もし ピン 27 のボタンが押されている なら`
