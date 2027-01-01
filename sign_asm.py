@@ -1853,9 +1853,9 @@ class FnGen:
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
     def mreq(self, n):
-        """符号・絶対値の項が、最小値に着きうる合流する形(枝・`&`・`|`)なら、印を頼む"""
+        """符号・絶対値の項が、最小値に着きうる合流する形(枝・`&`・`|`・比べの値)なら、印を頼む"""
         u_ = self.strip(n)
-        return INTMIN[0] and (u_[0] == "cases" or u_[0] == "bin" and len(u_) == 4 and u_[1] in ("&", "|")) and self.ireq(n)
+        return INTMIN[0] and (u_[0] in ("cases", "cmp") or u_[0] == "bin" and len(u_) == 4 and u_[1] in ("&", "|")) and self.ireq(n)
     def pair_negovf(self, done):
         """対で受けた項を niche と比べた所: 印 0 なら `!_` のまま done へ。印 1(最小値)なら、符号を反すと溢れるので `!_`(V5。溢れた印を立てる)"""
         vl_ = self.prog.label(); self.emit("b.ne %s" % vl_); self.emit("cbz x17, %s" % done, "`!_` は `!_`")
@@ -7058,6 +7058,7 @@ class FnGen:
             done = self.prog.label()
             if "U" in doms: self.uint_guard()            # 比べの値(成り立てば左の項)は `!_` になりうる所へ出る
             elif aw: self.emit("mov x17, #1", "印: 値")
+            elif not isc and INTMIN[0] and any(self.w1(o_) or self.w1raw(o_) for o_ in (operands if ops[-1] in ("!=", "!==") else operands[-2:-1])): self.intmin_guard()      # 受ける所が印を読まない: 左の項(必ず値の 1 語)の最小値は `!_` と見分けられないので止まる(2027-01-01。`(x < 3) ^ 1`)
             self.emit("b %s" % done)
             self.lines.append("%s:" % false_label); unit_val("x0")
             if aw: self.emit("mov x17, #0", "印: `!_`")
