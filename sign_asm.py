@@ -10397,6 +10397,12 @@ class Program:
         try: return self.const_val(n) is None
         except Exception: return False
 
+    def half(self, n):
+        """2^63 より小さいと字面で分かる UInt か(Int として出しても同じ数。`(c << 1) ;; 0r31`)"""
+        n = self.strip(n)
+        if n[0] == "lit": return type(n[1]) is int and 0 <= n[1] < 1 << 63
+        return n[0] == "bin" and len(n) == 4 and n[1] == "&&" and (self.half(n[2]) or self.half(n[3]))
+
     def gone(self, n, f):
         """n(関数 f の中の式)が `!_` になりうるか"""
         oc_ = self.cur_fn; self.cur_fn = f
@@ -10436,7 +10442,7 @@ class Program:
                     return "I" if b_ in (None, "R") else b_
                 if m == "U" and a_ in ("U", "M", "I"):            # 左が `!_` なら、答えは残った右。種類が違えば、どちらになるかは走らせる時に決まる
                     b_ = self._dom(n[3], f, d + 1, m)
-                    if (b_ in ("I", "R") if a_ != "I" else b_ in ("U", "M")) and self.gone(n[2], f) and not self.blank(n[3]): return b_ if self.blank(n[2]) else "M"
+                    if (b_ in ("I", "R") if a_ != "I" else b_ in ("U", "M") and not self.half(n[3])) and self.gone(n[2], f) and not self.blank(n[3]): return b_ if self.blank(n[2]) else "M"
                 return a_
             if op == "!==": return self._dom(("cmp", [n[2], n[3]], ["!=="]), f, d, m) if m == "U" else "I"
             if op == "&": return self._dom(n[3], f, d + 1, m)

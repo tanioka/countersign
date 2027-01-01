@@ -220,6 +220,8 @@ def check(nodes, mixed, tops):
     """道によって関数を返す関数 mixed が、値の所のちょうどの呼びと、mixed の返す所のほかに出てくれば断る"""
     def bad(nm): raise Refuse(WHY % nm)
     def arity(nm): b = tops[nm]; return len(b[1])
+    def takes_all(nm):                                # 口が残り付きの括り 1 つ(`ra : [~r] ? add r`): 実引数は、いくつでも括りが受け、後ろに余らない
+        ps = tops[nm][1]; return len(ps) == 1 and ps[0][0] == "destr" and isinstance(ps[0][2], str)
     def walk(t, place, loc):                          # place: "v" 値の所 / "r" mixed の返す所 / None ほか
         if isinstance(t, list):
             for y in t: walk(y, None, loc)
@@ -252,7 +254,7 @@ def check(nodes, mixed, tops):
         if k == "seq":
             its = t[1]; h = strip(its[0])
             if h[0] == "id" and h[1] in mixed and h[1] not in loc:
-                if place is None or len(its) - 1 != arity(h[1]) or any(isinstance(y, tuple) and y[0] == "post" for y in its[1:]): bad(h[1])
+                if place is None or len(its) - 1 != arity(h[1]) and not takes_all(h[1]) or any(isinstance(y, tuple) and y[0] == "post" for y in its[1:]): bad(h[1])
                 return walk(list(its[1:]), None, loc)
         for y in kids(t): walk(y, None, loc)
     for n in nodes:
