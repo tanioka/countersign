@@ -4576,16 +4576,19 @@ def slips(nodes):
             if y is None or y[2] and inner: y = None if inner else deep(x, loc, cur)
             if y is not None and rest[0] and not info.hasty(y[0], x): rest[0] -= 1; ch[0] = True; return walk(("block", ("cases", [(y[0], ("block", x)), (None, ("block", y[1]))], "nofall")), loc, cur, inner)
             return ("seq", [walk(z, loc, cur, True) for z in x[1]])
-        if (x[0] == "norm" or x[:2] == ("bin", "'") and len(x) == 4) and unb(x[i1 := 1 if x[0] == "norm" else 2])[0] == "seq":      # 長さ・添字: 器を組む所を枝に置けないので、式ごと分ける
+        if (x[0] == "norm" or x[:2] == ("bin", "'") and len(x) == 4 and not inner) and unb(x[i1 := 1 if x[0] == "norm" else 2])[0] == "seq":      # 長さ・添字: 器を組む所を枝に置けないので、式ごと分ける
             u = unb(x[i1]); y = split(u, loc, cur) if len(u) == 2 and isinstance(u[1], list) else False; y = deep(u, loc, cur) if y is None else y if y and y[2] else None
             if y is not None and rest[0] and not info.hasty(y[0], x): rest[0] -= 1; ch[0] = True; return walk(("block", ("cases", [(y[0], ("block", x)), (None, ("block", x[:i1] + (("block", y[1]),) + x[i1 + 1:]))], "nofall")), loc, cur)
-        if x[0] == "bin" and len(x) == 4 and x[1] in SECOPS[:5] or x[0] == "cmp":      # 余りのある呼びの答えは並び: 計算・比べごと分ける
-            i0, zs = (2, x[2:]) if x[0] == "bin" else (None, x[1])
+        if x[0] == "bin" and len(x) == 4 and x[1] in SECOPS[:5] or x[0] in ("cmp", "neg", "abs"):      # 余りのある呼びの答えは並びで、計算・比べは、ふだんいつも `!_`: 分けるなら、計算ごと
+            n = {"bin": 2, "cmp": 1}.get(x[0], 1); zs = list(x[1] if x[0] == "cmp" else x[n:])
+            def put(zs): return ("cmp", zs) + tuple(x[2:]) if x[0] == "cmp" else x[:n] + tuple(zs)
             for i, z in enumerate(zs):
-                y = split(unb(z), loc, cur, 1) if unb(z)[0] == "seq" and len(unb(z)) == 2 and isinstance(unb(z)[1], list) else None
-                if y is None or y[2] != 2 or not rest[0] or info.hasty(y[0], x): continue
-                new = list(zs); new[i] = ("block", y[1]); new = x[:2] + tuple(new) if i0 else ("cmp", new) + tuple(x[2:])
-                rest[0] -= 1; ch[0] = True; return walk(("block", ("cases", [(y[0], ("block", x)), (None, ("block", new))], "nofall")), loc, cur)
+                u = unb(z); y = split(u, loc, cur, 1) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) else None
+                if y is None or y[2] != 2: zs[i] = walk(z, loc, cur); continue
+                if inner or not rest[0] or info.hasty(y[0], x): zs[i] = ("block", ("seq", [walk(a, loc, cur, True) for a in u[1]])); continue      # 項・実引数の中の計算は分けない(いつも `!_` と分からなくなると、口のずれを読み違える)
+                rest[0] -= 1; ch[0] = True; new = list(x[1] if x[0] == "cmp" else x[n:]); new[i] = ("block", y[1])
+                return walk(("block", ("cases", [(y[0], ("block", x)), (None, ("block", put(new)))], "nofall")), loc, cur)
+            return put(zs)
         return tuple(walk(y, loc, cur) if isinstance(y, (tuple, list)) else y for y in x)
     def deep(x, loc, cur):
         """並び x の中の、消えれば既定値の口が開いたまま残る呼び `1 (fo (gt x) 3) 4` と、余りのある呼び `inc (add (f x) 3 4)`: 並びごと分ける"""
