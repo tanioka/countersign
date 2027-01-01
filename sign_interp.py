@@ -9105,6 +9105,11 @@ def free_names(t, bound=frozenset(), acc=None):
     return acc
 
 def top_order(nodes):
+    """top_order_ の答え。使った表は空に戻す(残すと、取り込むファイルの読みの使い回し read_state が効かない)"""
+    was = BASE_KEYS[0]
+    try: return top_order_(nodes)
+    finally: BASE_KEYS[0] = was
+def top_order_(nodes):
     """ファイルのいちばん外の行を、走らせる順にする(設計者の答え 2026-12-31・2027-01-01、Discussion #313 の問1 ア・問3 ク。下の行の決まりは alpha2 の README「定義の順」)。(行の並び, 2つ目からの同名の定義)を返す。
     - 同じ名前の定義は、先の定義を残す。2つ目からは走らせない
     - 下の行の定義は、引く行の前へ移す(値も関数も。呼ぶ関数の本体を通って引く物も)
