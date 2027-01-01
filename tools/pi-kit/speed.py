@@ -48,6 +48,9 @@ def state():
 def model():
     try: return open("/proc/device-tree/model").read().strip("\0\n")
     except OSError: return os.uname().machine
+for f in os.listdir(os.path.join(HERE, "bin")):      # Windows などから写すと、実行の許可が落ちる(run.sh を通さずに走らせた時のため)
+    p = os.path.join(HERE, "bin", f)
+    if not os.access(p, os.X_OK): os.chmod(p, 0o755)
 bad = 0
 print("機種: %s" % model()); print("始め: " + state(), flush=True)
 for p, want in WANT.items():

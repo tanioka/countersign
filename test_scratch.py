@@ -65,6 +65,10 @@ def ioplay(src, i2c, pressed=False, devices=True, frames=3):
         timer.write(4, 16)
     return [si.MEMORY.get(vcell(i)) for i in range(4)], (dict(g[0].be.levels) if g else None), out.getvalue()
 
+def fproj0(vs, ls, fs):
+    p = proj(vs, init=[SET(vs[0], N(1)), {"t": "lclear", "l": ls[0]}]); p["lists"] = ls; p["funcs"] = fs
+    p["scripts"].append({"id": 3, "x": 0, "y": 0, "hat": "def", "f": fs[0]["name"], "body": []}); return p
+
 def main():
     # --- 式 ---
     vals, err, con, src = play(proj(["a", "b", "c", "d", "e", "f", "g", "h"], init=[
@@ -83,9 +87,28 @@ def main():
     vp = proj(["px", "点", "x", "rect", "a b"], init=[SET("px", N(5)), SET("点", N(7)), SET("x", N(1))], tick=[{"t": "change", "v": "px", "e": V("点")}])
     vsrc = gen(vp); vn = names_of(vsrc)
     check("変数: 半角英数字の名前はそのまま(px)", vn[0], "px")
-    check("変数: 日本語・部品の名前・仮引数の名前・空白入りは v1 のような別名(重ならない)", (vn[1:], len(set(vn))), (["v2", "v3", "v4", "v5"], 5))
-    check("変数: 8 バイトずつ離した番地に名前を付ける(`px : 0x200000`、書くのは `px # 値`、読むのは `@px`)", ("\npx : 0x200000\n" in vsrc, "(px # ((@px) + (@v2)))" in vsrc, "\nv2 : 0x200008\n" in vsrc, "$px" in vsrc), (True, True, True, False))
-    check("変数: 日本語の名前はコメントで元の名前を示す", "`変数 点(Sign の名前は v2)`" in vsrc, True)
+    check("変数: 日本語・部品の名前・仮引数の名前・空白入りは英語の名前(部品・仮引数と重なれば var_ を付ける。どれも重ならない)", (vn[1:], len(set(vn))), (["point", "var_x", "var_rect", "a_b"], 5))
+    check("変数: 8 バイトずつ離した番地に名前を付ける(`px : 0x200000`、書くのは `px # 値`、読むのは `@px`)", ("\npx : 0x200000\n" in vsrc, "(px # ((@px) + (@point)))" in vsrc, "\npoint : 0x200008\n" in vsrc, "$px" in vsrc), (True, True, True, False))
+    check("変数: 日本語の名前はコメントで元の名前を示す", "`変数 点(Sign の名前は point)`" in vsrc, True)
+    # --- 英語の名前の表(日本語 → 英語)・重なり・生徒が付けた名前 ---
+    nn = lambda vs, **k: names_of(gen({**proj(vs), **k}))
+    check("英語: 表の語・語に分けてつなぐ・「を」は動詞を前に・かなはローマ字・決められない漢字は v1", nn(["温度", "敵の速さ", "最高点", "窓2", "枠を描く", "じゃんけん", "まっちゃ", "魔王", "ℎ❓"]),
+          ["temperature", "enemy_speed", "high_score", "window2", "draw_frame", "janken", "matcha", "v8", "v9"])
+    check("英語: 同じ英語になる名前は後ろに数。部品の名前と重なれば var_", nn(["秒", "びょう", "数", "かず"]), ["second", "second2", "var_number", "var_number2"])
+    check("英語: 生徒が付けた名前(eng)が先。使えない字・ゲーム機が呼ぶ名前・u と 16 進の字の名前はそのままは使わない", nn(["点", "秒", "数", "差", "和"], eng={"点": "score", "秒": "a b", "数": "tick", "差": "on_key", "和": "uff"}), ["score", "second", "var_tick", "var_on_key", "var_uff"])
+    mx = {**fproj0(["点"], ["点", "記録"], [{"name": "点", "params": ["点", "数"], "val": False}]), "eng": {}}; ms = gen(mx)
+    check("英語: 変数・リスト・関数・引数が同じ日本語でも、名前は重ならない", ("`変数 点(Sign の名前は point)`" in ms, "`関数「点 点 数」を定義する(手続き)(Sign の名前は func_point arg_point arg_number)`" in ms), (True, True))
+    words = re.search(r"const WORDS = `([^`]*)`", HTML).group(1); ent = [e.strip() for e in re.split(r"[/\n]", words) if e.strip()]
+    jw = [j for e in ent for j in e.split("=")[0].split()]
+    check("英語: 表の形(英語は Sign の名前・段は A1〜B2・日本語の重なりなし)と出典", ([e for e in ent if not re.fullmatch(r"[^=:]+=[A-Za-z][A-Za-z0-9_]*(:(A1|A2|B1|B2))?", e)], len(jw) - len(set(jw)), "『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室" in HTML), ([], 0, True))
+    stale, numbered = [], []
+    for f in sorted(os.listdir(os.path.join(HERE, "sign_projects"))):
+        if not re.fullmatch(r"jr.*\.json", f): continue
+        pj0 = json.load(open(os.path.join(HERE, "sign_projects", f), encoding="utf-8"))
+        have = open(os.path.join(HERE, "sign_projects", f[:-5] + ".sn"), encoding="utf-8").read()
+        if "nodes" not in pj0 and gen(pj0) != have: stale.append(f)                      # フロー型の作品(nodes)は、変換がページの側にある
+        numbered += [(f, x) for x in re.findall(r"Sign の名前は ((?:v|L|f)\d+)\b", have)]
+    check("作品: 置いてある .sn は今の生成と同じで、番号だけの名前(v1・L1・f1)が無い", (stale, numbered), ([], []))
     vals, err, con, src = play(vp, frames=3)
     check("変数: 動かして値が入る(px = 5 + 7×3, 点 = 7)", (vals[:2], err), ([26, 7], ""))
     # --- 設計者の流儀: 条件の無い行だけの関数(手続き、R76)に、1 行に 1 つの文。前の行にブロックの文言のコメント ---
@@ -109,7 +132,7 @@ def main():
     check("手続き: 生成した Sign は --strict でも構文エラーなし(R130 の「枝のある本体の裸の行」も出ない)", ("エラー" in r.stderr, "body-bare-row-between" in r.stderr), (False, False))
     # --- 変数の初期化: 準備で全部 0(ブロックではない)。変数の行の前にコメント。見本はどれも、ブロックでも 0 にする ---
     ip = gen(proj(["px", "s"], init=[SET("px", N(5))]))
-    check("初期化: 準備で変数をすべて 0 にし、その行の前に「ブロックではありません」のコメント", ("`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`\n\t(px # 0)\n\t(v2 # 0)\n" in ip, ip.index("(px # 0)") < ip.index("(px # 5)")), (True, True))
+    check("初期化: 準備で変数をすべて 0 にし、その行の前に「ブロックではありません」のコメント", ("`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`\n\t(px # 0)\n\t(var_s # 0)\n" in ip, ip.index("(px # 0)") < ip.index("(px # 5)")), (True, True))
     m = re.search(r"function example\(\) \{[\s\S]*?\n\}\n", HTML).group(0)
     check("初期化: ボールの見本は、使う変数(点も)を はじめに のブロックで 0 や初期値にする", all(('{t: "set", v: "%s"' % v) in m.split("hat: \"tick\"")[0] for v in ["x", "y", "vx", "vy", "点"]), True)
     # --- マウスの動きが続いても、クリックは押し出されない(動きは 1 つにまとめる) ---
@@ -412,7 +435,7 @@ def main():
         {"t": "if", "c": {"t": "lhas", "l": "L", "e": N(9)}, "then": [SET("f", N(1))], "else": [SET("f", N(2))]}]}]}
     vals, err, con, src = play(lp)
     check("リスト: 追加・入れる・削除・置き換え・長さ・番目・場所・入っている(範囲の外は何もしない)", (vals, err), ([3, 9, 3, 0, 0, 1], ""))
-    check("リスト: 置き場は名前 L1 の番地(先頭に長さ)。名前はコメントで示す", ("`リスト L`\nL1 : 0x300000" in src, "(ladd L1 262)" in src), (True, True))
+    check("リスト: 置き場は名前 L の番地(先頭に長さ)。名前はコメントで示す", ("`リスト L`\nL : 0x300000" in src, "(ladd L 262)" in src), (True, True))
     big = {"vars": ["a"], "lists": ["L"], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "for", "v": "a", "n": N(600), "body": [LST("lins", e=V("a"), k=N(1))]}, SET("a", {"t": "llen", "l": "L"})]}]}
     vals, err, con, src = play(big)
     check("リスト: 511 個まで(それより後の追加は何もしない)。先頭に入れても深くならない", (vals, err), ([511], ""))
@@ -460,11 +483,11 @@ def main():
                      {"f": "jump", "body": [{"t": "for", "v": "数", "n": A("jump", "h"), "body": [{"t": "change", "v": "s", "e": A("jump", "i")}]}]}])
     vals, err, con, fsrc = play(fp)
     check("関数: 値を返す関数が自分を呼ぶ(階乗 5 = 120)。手続きの引数が、中の もし・くりかえし にも届く(3+4 → +4 → +100 → +3 を 2 回)", (vals, err), ([1, 120, 117], ""))
-    check("関数: 値を返す関数の「もし … なら … でなければ」は、そのまま枝の行になる(小さな関数に分けない)", "f1 : n ?\n`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`\n\t(n < 2) : 1\n\t(n * (f1 (n - 1)))\n" in fsrc, True)
-    check("関数: 日本語の関数の名前は f1 のような別名にし、コメントに元の名前(引数の名前は、半角ならそのまま)", ("`関数「階乗 n」を定義する(値を返す関数)(Sign の名前は f1 n)`" in fsrc, "`関数「たす x y」を定義する(手続き)(Sign の名前は f2 x y)`" in fsrc), (True, True))
-    check("関数: 半角の名前はそのまま。中で作る小さな関数の引数(i)と重なる引数は a2 のような別名", ("\njump : h a2 ?\n" in fsrc, "(jump 2 3)" in fsrc), (True, True))
-    check("関数: 中の もし・くりかえし の小さな関数には、引数をそのまま渡す", ("blk1 : z x y ?" in fsrc, "(blk1 0 x y)" in fsrc, "blk2 : i h a2 ?" in fsrc, "(blk2 (i + 1) h a2)" in fsrc), (True, True, True, True))
-    check("関数: 呼ぶブロックの前の行に、ブロックの文言のコメント", ("`たす 3 4`\n\t(f2 3 4)\n" in fsrc, "`r を 階乗 数 にする`\n\t(r # (f1 (@v1)))\n" in fsrc), (True, True))
+    check("関数: 値を返す関数の「もし … なら … でなければ」は、そのまま枝の行になる(小さな関数に分けない)", "factorial : n ?\n`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`\n\t(n < 2) : 1\n\t(n * (factorial (n - 1)))\n" in fsrc, True)
+    check("関数: 日本語の関数の名前は英語にし、コメントに元の名前(引数の名前は、半角ならそのまま)", ("`関数「階乗 n」を定義する(値を返す関数)(Sign の名前は factorial n)`" in fsrc, "`関数「たす x y」を定義する(手続き)(Sign の名前は add x y)`" in fsrc), (True, True))
+    check("関数: 半角の名前はそのまま。中で作る小さな関数の引数(i)と重なる引数は arg_i のような別名", ("\njump : h arg_i ?\n" in fsrc, "(jump 2 3)" in fsrc), (True, True))
+    check("関数: 中の もし・くりかえし の小さな関数には、引数をそのまま渡す", ("blk1 : z x y ?" in fsrc, "(blk1 0 x y)" in fsrc, "blk2 : i h arg_i ?" in fsrc, "(blk2 (i + 1) h arg_i)" in fsrc), (True, True, True, True))
+    check("関数: 呼ぶブロックの前の行に、ブロックの文言のコメント", ("`たす 3 4`\n\t(add 3 4)\n" in fsrc, "`r を 階乗 数 にする`\n\t(r # (factorial (@var_number)))\n" in fsrc), (True, True))
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(fsrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("関数: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
@@ -482,7 +505,7 @@ def main():
                                     init=[SET("a", OP("+", {"t": "fcall", "f": "g", "a0": N(3)}, N(1))), {"t": "call", "f": "p"}, SET("b", A("g", "x")),
                                           SET("c", {"t": "ifv", "c": CMP("<", N(1), N(2)), "a": N(5), "b": N(6)})]))
     check("関数: 定義の帽子が無い関数の呼び・関数の外の引数は 0(エラーなし)。「もし … なら … でなければ」は関数の外でも選んだ方の値", (vals, err, bool(re.search(r"^(g|f1) : ", nsrc, re.M))), ([1, 0, 5], "", False))
-    check("関数: on_ で始まる名前(ゲーム機が呼ぶ名前)は関数に使わない", "\nf1 : z ?\n" in gen(fproj([], [{"name": "on_click", "params": [], "val": False}], init=[{"t": "call", "f": "on_click"}], defs=[{"f": "on_click", "body": []}])), True)
+    check("関数: on_ で始まる名前(ゲーム機が呼ぶ名前)は関数に使わない", "\nfunc_on_click : z ?\n" in gen(fproj([], [{"name": "on_click", "params": [], "val": False}], init=[{"t": "call", "f": "on_click"}], defs=[{"f": "on_click", "body": []}])), True)
     # --- ネット(MQTT。練習用のブローカー iot_broker.py に、ネットワーク装置 sign_net.py でつなぐ) ---
     import socket as _so
     _s = _so.socket(); _s.bind(("127.0.0.1", 0)); bport = _s.getsockname()[1]; _s.close()
@@ -551,7 +574,7 @@ def main():
     check("流れ: 合計 105・最大 31・最小 20・平均 26、空のリストの最大は 0。× 2 の 4 番目 58、28 以上は 2 個(先頭 31)、≠ k(変数)は 3 個、÷ 3 の先頭 6、空を写すと空、自分へ絞り込むと 2 個",
           (vals, err), ([25, 105, 31, 20, 26, 0, 58, 2, 31, 3, 6, 0, 2], ""))
     check("流れ: 数を書いた段は Sign の演算子の節(写像 [* 2,]・絞り込み [>= 28,])、畳み込みは [+]・[mx2]。リストは lv で List にし、~ で流れにする",
-          all(x in ssrc for x in ["lfrom L2 ([* 2,] (lv L1 1 (@L1))~)", "lfrom L3 ([>= 28,] (lv L1 1 (@L1))~)", "([+] (lv L1 1 (@L1))~) | 0", "([mx2] (lv L1 1 (@L1))~) | 0", "lv : b k n ?"]), True)
+          all(x in ssrc for x in ["lfrom B ([* 2,] (lv A 1 (@A))~)", "lfrom C ([>= 28,] (lv A 1 (@A))~)", "([+] (lv A 1 (@A))~) | 0", "([mx2] (lv A 1 (@A))~) | 0", "lv : b k n ?"]), True)
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(ssrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("流れ: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
@@ -585,7 +608,13 @@ def ui():
             cb = pg.evaluate("""() => [...document.querySelectorAll('#palette .cblk')].map(w => { const h = w.querySelector('.head'), f = w.querySelector('.foot'), r = w.querySelector('.arm'); const cs = e => getComputedStyle(e); return [h.textContent.trim(), cs(h).backgroundColor, cs(f).backgroundColor, cs(r).borderLeftColor]; })""")
             check("画面: 棚の C 形のブロック(もし・くりかえし・各クローンについて)は、頭・腕・足が同じ色", [(n, h == f == r) for n, h, f, r in cb if "各クローン" in n or "もし" in n], [(n, True) for n, h, f, r in cb if "各クローン" in n or "もし" in n])
             check("画面: 棚に「各クローンについて」がある", any("各クローン" in n for n, *_ in cb), True)
+            full = pg.inner_text("#code"); pj_now = gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')")) ) if pg.evaluate("localStorage.getItem('sign_scratch_project')") else None
+            check("画面: できた Sign に、ブロックの文言の説明の行も出る(色つき。生成したコードと同じ)", ("`変数 点(Sign の名前は point)`\npoint : 0x" in full, pg.locator("#code .cm").count() > 0, pj_now is None or full.rstrip("\n") == pj_now.rstrip("\n")), (True, True, True))
+            pg.uncheck("#showCm"); pg.wait_for_timeout(100)
+            check("画面: 「説明の行も見せる」を外すと、説明の行だけが消える", (re.findall(r"^`", pg.inner_text("#code"), re.M), [l for l in pg.inner_text("#code").split("\n") if l] == [l for l in full.split("\n") if l and not l.startswith("`")]), ([], True))
             check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (pg.inner_text("#code").rstrip("\n") + "\n"), True)
+            pg.reload(); pg.wait_for_timeout(500); check("画面: 説明を隠したことは、開き直しても覚えている", pg.is_checked("#showCm"), False)
+            pg.check("#showCm"); pg.wait_for_timeout(100)
             code = lambda: pg.inner_text("#code")
             def drag(src, dst_xy, offset=(8, 8)):
                 src.scroll_into_view_if_needed(); pg.wait_for_timeout(80)
@@ -771,7 +800,7 @@ def ui():
                     check("見本 net: つながっていなくても、クリックで点が増える(送るのは何もしない)。エラーなし", (vn_, en_, "ntcon1 1883" in sn_), ([2, 0], "", True))
                 if ex == "func":
                     vf, ef, _, sf = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30,250:mu:1:30:30,300:md:1:30:30")
-                    check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き f1 で描く", (vf, ef, sf.count("(f1 4 "), "f2 : n ?" in sf), ([4, 24], "", 2, True))
+                    check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き draw_frame で描く", (vf, ef, sf.count("(draw_frame 4 "), "factorial : n ?" in sf), ([4, 24], "", 2, True))
                 if ex == "watch":
                     vals4, err4, _, _ = play(pj, frames=300, script="")
                     check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
@@ -798,14 +827,23 @@ def ui():
             ch = pg.locator("#wsin .script", has=pg.locator(".blk.hat.fndef", has_text="ふやす")).locator(".blk.cmd", has_text="ずつ変える").first; ch.scroll_into_view_if_needed()
             sb = ch.locator(".slot").first.bounding_box()
             drag(pg.locator("#palette .blk.fn.num").filter(has_text=re.compile(r"^k$")).first, (sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2), (4, 6))
-            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nf1 : k \?\n\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
+            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nincrease : k \?\n(?:`[^\n]*`\n)?\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
             ih = pg.locator("#wsin .blk.hat", has_text="はじめに").first; ih.scroll_into_view_if_needed(); pg.wait_for_timeout(100); ib = ih.bounding_box()
             drag(pg.locator("#palette .blk.fn.cmd", has_text="ふやす").first, (ib["x"] + 14, ib["y"] + ib["height"] + 6))
-            check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\t(f1 0)\n" in code().split("init : z ?")[1].split("tick :")[0], True)
+            check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\t(increase 0)\n" in code().split("init : z ?")[1].split("tick :")[0], True)
+            # 英語の名前の欄: 自動で入り、書き直せて、保存され、空にすると自動に戻る
+            ei = lambda n: pg.locator(f'#palette input[aria-label="{n} の英語の名前"]')
+            pg.fill("#palette .varbox input", "温度"); pg.click("#palette .varbox button"); pg.wait_for_timeout(400)
+            got = [ei("温度").input_value(), pg.locator("#palette .chip", has_text="温度").locator(".neweng").count()]
+            ei("温度").fill("temp"); ei("温度").press("Enter"); pg.wait_for_timeout(600)
+            got += [ei("温度").input_value(), json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')"))["eng"].get("温度"), "\ntemp : 0x" in code()]
+            ei("温度").fill("1 2"); ei("温度").press("Enter"); pg.wait_for_timeout(300); got.append(ei("温度").input_value())
+            ei("温度").fill(""); ei("温度").press("Enter"); pg.wait_for_timeout(600); got.append(ei("温度").input_value())
+            check("画面: 英語の名前が自動で入り(A1 より上は「新しい語」)、書き直せて保存され、使えない字は断り、空にすると自動に戻る", got, ["temperature", 1, "temp", "temp", True, "temp", "temperature"])
             pg.fill("#fnName", "二乗"); pg.fill("#fnParams", "n"); pg.click("#fnMakeVal"); pg.wait_for_timeout(400)
             check("画面: 値の関数をつくると、帽子に「の値は」の穴があり、棚に数の部品として出る", (pg.locator("#wsin .blk.hat.fndef", has_text="の値は").count(), pg.locator("#palette .blk.fn.num", has_text="二乗").count()), (1, 1))
             pg.locator("#palette .chip", has_text="ふやす").locator("button").click(); pg.wait_for_timeout(400)
-            check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(f1 0)" in code(), "ふやす" in code()), (0, False, False))
+            check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(increase 0)" in code(), "ふやす" in code()), (0, False, False))
             check("画面: 棚に ネット(MQTT)の帽子・つなぐ・送る・届いた数・つながっている がある", [pg.locator("#palette .blk.net, #palette .blk.nethat", has_text=x).count() >= 1 for x in ["に数が届いたとき", "番につなぐ", "を送る", "届いた数", "ネットにつながっている"]], [True] * 5)
             check("画面: 棚に 計測・制御 のブロック(ON/OFF・明るさ・測る・ボタン・ピンの値・温度・湿度)がある", [pg.locator("#palette .blk.io", has_text=x).count() >= 1 for x in ["にする", "の明るさを", "温湿度センサーで測る", "のボタンが押されている", "の値", "温度(℃)", "湿度(%)"]], [True] * 7)
             check("画面: 棚に 流れ のブロック(写像・絞り込み・畳み込み)がある", [pg.locator("#palette .blk.list", has_text=x).count() >= 1 for x in ["の各要素に", "の要素だけを"]] + [pg.locator("#palette .blk.list select option", has_text="平均").count() >= 1], [True] * 3)

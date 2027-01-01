@@ -227,18 +227,18 @@ ahtdeg : v ?
 	((v + 50) / 100) | 0
 
 `変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
-`変数 温度(Sign の名前は v1)`
-v1 : 0x200000
-`変数 湿度(Sign の名前は v2)`
-v2 : 0x200008
-`変数 指数(Sign の名前は v3)`
-v3 : 0x200010
+`変数 温度(Sign の名前は temperature)`
+temperature : 0x200000
+`変数 湿度(Sign の名前は humidity)`
+humidity : 0x200008
+`変数 指数(Sign の名前は index)`
+index : 0x200010
 
 `ブロック「もし 指数 ≧ 80 なら」`
 blk1 : z ?
 `そうなら`
 `四角 x 0 y 60 幅 96 高さ 36 #ff4040`
-	((@v3) >= 80) : (rect 0 60 96 36 0rFF4040)
+	((@index) >= 80) : (rect 0 60 96 36 0rFF4040)
 `そうでなければ`
 `四角 x 0 y 60 幅 96 高さ 36 #203040`
 	(rect 0 60 96 36 0r203040)
@@ -247,7 +247,7 @@ blk1 : z ?
 blk2 : z ?
 `そうなら`
 `ピン 17 を ON にする`
-	((@v3) >= 80) : ((GPIO + (0x4 * 17)) # 1)
+	((@index) >= 80) : ((GPIO + (0x4 * 17)) # 1)
 `そうでなければ`
 `ピン 17 を OFF にする`
 	((GPIO + (0x4 * 17)) # 0)
@@ -257,18 +257,18 @@ on_timer_1 : z ?
 `温湿度センサーで測る`
 	(ahtmeas 0)
 `温度 を 温度(℃) にする`
-	(v1 # (ahtdeg (@AHT_T)))
+	(temperature # (ahtdeg (@AHT_T)))
 `湿度 を 湿度(%) にする`
-	(v2 # (ahtdeg (@AHT_H)))
+	(humidity # (ahtdeg (@AHT_H)))
 `指数 を 不快指数 温度 湿度 にする`
-	(v3 # (f1 (@v1) (@v2)))
+	(index # (discomfort_index (@temperature) (@humidity)))
 `もし 指数 ≧ 80 なら`
 	(blk2 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
 	(chk 0)
 
-`関数「不快指数 t h」を定義する(値を返す関数)(Sign の名前は f1 t h)`
-f1 : t h ?
+`関数「不快指数 t h」を定義する(値を返す関数)(Sign の名前は discomfort_index t h)`
+discomfort_index : t h ?
 `値は (((81 × t) + ((h × ((99 × t) − 1430)) ÷ 100)) + 4630) ÷ 100`
 	(((((81 * t) + (((h * ((99 * t) - 1430)) / 100) | 0)) + 4630) / 100) | 0)
 
@@ -287,17 +287,17 @@ init : z ?
 	(TMV # 0)
 	(tmchk 0)
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(v1 # 0)
-	(v2 # 0)
-	(v3 # 0)
+	(temperature # 0)
+	(humidity # 0)
+	(index # 0)
 `温湿度センサーで測る`
 	(ahtmeas 0)
 `温度 を 温度(℃) にする`
-	(v1 # (ahtdeg (@AHT_T)))
+	(temperature # (ahtdeg (@AHT_T)))
 `湿度 を 湿度(%) にする`
-	(v2 # (ahtdeg (@AHT_H)))
+	(humidity # (ahtdeg (@AHT_H)))
 `指数 を 不快指数 温度 湿度 にする`
-	(v3 # (f1 (@v1) (@v2)))
+	(index # (discomfort_index (@temperature) (@humidity)))
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
 tick : z ?
@@ -308,15 +308,15 @@ tick : z ?
 `文字 TEMP を x 4 y 6 倍率 1 #ffffff`
 	(ft1 4 6 1 0rFFFFFF)
 `数字 温度 を x 40 y 6 #ffffff`
-	(number (ab (@v1)) 40 6 0rFFFFFF)
+	(number (ab (@temperature)) 40 6 0rFFFFFF)
 `文字 HUM を x 4 y 20 倍率 1 #66ccff`
 	(ft2 4 20 1 0r66CCFF)
 `数字 湿度 を x 40 y 20 #66ccff`
-	(number (ab (@v2)) 40 20 0r66CCFF)
+	(number (ab (@humidity)) 40 20 0r66CCFF)
 `文字 DI を x 4 y 34 倍率 1 #ffcc00`
 	(ft3 4 34 1 0rFFCC00)
 `数字 指数 を x 40 y 34 #ffcc00`
-	(number (ab (@v3)) 40 34 0rFFCC00)
+	(number (ab (@index)) 40 34 0rFFCC00)
 `もし 指数 ≧ 80 なら`
 	(blk1 0)
 `画面に出す(毎こまの終わり)`

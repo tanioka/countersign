@@ -51,7 +51,7 @@ def att(P, n):
     b = lambda s: "fun f => [%s].getD f false" % ", ".join("true" if "g%d" % i in s else "false" for i in range(n))
     P.w1safe(); rg = [P.__dict__.get("vfret", {}).get("g%d" % i, TOP) for i in range(n)]
     rm = {"g%d" % i for i in range(n) if P.ret_maybe.get("g%d" % i, False)}
-    return "⟨%s, %s, %s, fun f => [%s].getD f none, fun f i => ([%s].getD f []).contains i, 99, %s⟩" % (b(P.iflagfns), b(rm), b(P._w1ret),
+    return ("{ pr := %s, rm := %s, w1 := %s, rg := fun f => [%s].getD f none, sf := fun f i => ([%s].getD f []).contains i, slf := 99, me := %s : Att }") % (b(P.iflagfns), b(rm), b(P._w1ret),
         ", ".join("none" if x is None else "some (%d, %d)" % x for x in rg), ", ".join(str(sorted(P._w1safe.get("g%d" % i, ()))) for i in range(n)), "true" if "f" in P.iflagfns else "false")
 
 

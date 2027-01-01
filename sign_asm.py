@@ -125,7 +125,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
-EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)。--early で入れる。実機で測ってから既定にするかを決める
+EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする。--early で入れる。実機で測ってから既定にするかを決める
 MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -7068,6 +7068,8 @@ class FnGen:
             out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", *(["\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]"] if PAR[0] is None
                                   else ["\tmrs x10, tpidr_el0", "\tldr x10, [x10, #32]  // 限界はスレッドごと(sign_asmpar)"]),
                                  "\tcmp x9, x10", "\tb.lo _sign_deep"]
+            if EARLY[0] and PEEP[0] and PAR[0] is None and self.name != SHAPE_FN:      # 上限を 2 命令で読み、読み終わるのを待つ間に sp を写す(順に進める A53 で待ちが減る)
+                out[i_ + 1:i_ + 5] = ["\tadrp x10, _sign_stack_limit  // 深さの上限の検査(V10)", "\tldr x10, [x10, :lo12:_sign_stack_limit]", "\tmov x9, sp"]
             if self.name == SHAPE_FN:              # R22: スタックの残りに依らず、いつも打ち切る(`cmp xzr, #1 の値` は必ず lo)。知らせの名は印 _sign_shape_hit で伝える
                 k_ = next(k for k, l_ in enumerate(out) if l_ == "\tb.lo _sign_deep")
                 out[i_ + 1:k_] = [*(["\tadrp x9, _sign_shape_hit", "\tadd x9, x9, :lo12:_sign_shape_hit", "\tmov w10, #1", "\tstrb w10, [x9]"] if TARGET_LINUX[0] else []), "\tmov x10, #1", "\tcmp xzr, x10  // いつも打ち切る(R22)"]
@@ -13330,6 +13332,7 @@ class Program:
         # 答えの無い関数(必ず `!_`)は最小値にも着かない: 範囲を空のままにせず (0, 0) と見なす
         for f in self.vfret:
             if f not in cur: self.vfret[f] = (0, 0)
+        self.fret_none = {f for f in self.vfret if f not in cur}      # 答えの無い関数(test_sirzpf_lean.py の検査が読む)
 
     def refine_ranges(self):
         """関数の答えの範囲(vfret)と仮引数の範囲(prange)を決める"""
@@ -13783,10 +13786,11 @@ class Program:
                     if o is not None:
                         r = (min(r[0], o[0]), max(r[1], o[1]))       # 範囲は増える一方(止まるため)
                         if rnd >= 2 and not more:
+                            lcap_ = -(1 << 63) if INTMIN[0] and (f, j) not in aff else -aff.get((f, j), INT_MAX)      # 下の端は最小値まで(-INT_MAX で止めていて、最小値に着く仮引数を「着かない」と見ていた。2027-01-01)
                             cap_ = aff.get((f, j), INT_MAX)                                  # 足し引きの段だけで変わる仮引数は、その段の回数の上限で止まる(affine_params)
                             if INTMIN[0]:              # --intmin: 伸びる端は、まずプログラムの比べの字面(閾値)で止めてみる(`n < 2` の再帰の n は 0 で止まる)
                                 wl_, wh_ = wid_.get((f, j, 0), 0), wid_.get((f, j, 1), 0); thr_ = thrall_      # 閾値で止めるのは端ごとに 12 度まで(そのあとは前のとおり値域の端まで)
-                                lo_ = (max([t_ for t_ in thr_ if t_ <= r[0]] + [-cap_]) if wl_ < 12 else -cap_) if r[0] < o[0] else r[0]
+                                lo_ = (max([t_ for t_ in thr_ if t_ <= r[0]] + [lcap_]) if wl_ < 12 else lcap_) if r[0] < o[0] else r[0]
                                 hi_ = (min([t_ for t_ in thr_ if t_ >= r[1]] + [cap_]) if wh_ < 12 else cap_) if r[1] > o[1] else r[1]
                                 if r[0] < o[0]: wid_[(f, j, 0)] = wl_ + 1
                                 if r[1] > o[1]: wid_[(f, j, 1)] = wh_ + 1
@@ -13813,7 +13817,7 @@ class Program:
                     nw[f] = d2
                 if nw == cur: break
                 cur = nw
-        self.prange = cur
+        self.prange = {f: {p_: r for p_, r in d.items() if r != (-(1 << 63), INT_MAX)} for f, d in cur.items()}      # 値域の全部は「分からない」と同じ
 
     def g7_real(self):
         """--strict: 関数の撒き(G7)になりうると印を付けた呼び(`(f a)~`)のうち、本当に実引数が `!_` になりうるものが残るか。

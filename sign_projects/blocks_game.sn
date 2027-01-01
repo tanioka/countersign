@@ -152,35 +152,35 @@ sdraw1 : z ?
 	(@S1H) = 1 : seq9 (g_x # (@S1X)) (g_y # (@S1Y)) (g_arg0 # 8) (g_arg1 # 8) (g_src # (4x400000 + ((0x100 * ((@S1C) % 2))))) (g_scale # (@S1S)) (g_flip # (@S1F)) (g_cmd # 6) 0
 	0
 
-v1 : 0x200000
-v2 : 0x200008
+var_x : 0x200000
+var_y : 0x200008
 vx : 0x200010
 vy : 0x200018
-v5 : 0x200020
+point : 0x200020
 
 blk1_then : z ?
-	(v1 # 0)
+	(var_x # 0)
 	(vx # (0 - (@vx)))
 
 blk1 : z ?
-	((@v1) < 0) : blk1_then 0
+	((@var_x) < 0) : blk1_then 0
 	0
 
 blk2_then : z ?
-	(v1 # 86)
+	(var_x # 86)
 	(vx # (0 - (@vx)))
 
 blk2 : z ?
-	((@v1) > 86) : blk2_then 0
+	((@var_x) > 86) : blk2_then 0
 	0
 
 blk3_then : z ?
-	(v2 # 86)
+	(var_y # 86)
 	(vy # (0 - ((((@vy) * 9) / 10) | 0)))
-	(v5 # ((@v5) + 1))
+	(point # ((@point) + 1))
 
 blk3 : z ?
-	((@v2) > 86) : blk3_then 0
+	((@var_y) > 86) : blk3_then 0
 	0
 
 on_key_left : z ?
@@ -193,8 +193,8 @@ on_key_right : z ?
 
 on_click_body : b ?
 	(MB # b)
-	(v1 # (@mouse_x))
-	(v2 # (@mouse_y))
+	(var_x # (@mouse_x))
+	(var_y # (@mouse_y))
 	(vy # 0)
 	(chk 0)
 
@@ -211,28 +211,28 @@ init : z ?
 	(S1C # 0)
 	(S1H # 1)
 	(artchk 0)
-	(v1 # 0)
-	(v2 # 0)
+	(var_x # 0)
+	(var_y # 0)
 	(vx # 0)
 	(vy # 0)
-	(v5 # 0)
-	(v1 # 40)
-	(v2 # 10)
+	(point # 0)
+	(var_x # 40)
+	(var_y # 10)
 	(vx # 2)
 	(vy # 0)
-	(v5 # 0)
+	(point # 0)
 
 tick : z ?
 	(artchk 0)
 	(vy # ((@vy) + 1))
-	(v1 # ((@v1) + (@vx)))
-	(v2 # ((@v2) + (@vy)))
+	(var_x # ((@var_x) + (@vx)))
+	(var_y # ((@var_y) + (@vy)))
 	(blk1 0)
 	(blk2 0)
 	(blk3 0)
 	(clear 0r101830)
-	(rect (@v1) (@v2) 8 8 0rFFCC00)
-	(number (ab (@v5)) 2 2 0rFFFFFF)
+	(rect (@var_x) (@var_y) 8 8 0rFFCC00)
+	(number (ab (@point)) 2 2 0rFFFFFF)
 	(present 0)
 	(chk 0)
 
