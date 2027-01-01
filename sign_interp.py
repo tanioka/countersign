@@ -1209,7 +1209,7 @@ def has_name(env, name):
 def param_scope(env, name):
     """name を持つ範囲が関数の呼び出し(仮引数の範囲)か。ファイルのいちばん外・欄の範囲は違う"""
     o = env.owner(name)
-    return o is not None and o.parent is not None and not isinstance(o, FieldEnv) and not name.startswith(OUTER_PREFIX)
+    return o is not None and o.parent is not None and not isinstance(o, (FieldEnv, BaseEnv)) and not name.startswith(OUTER_PREFIX)
 OUTER_PREFIX = "\x00outer:"
 _OUTER_CACHE = {}
 def outer_self(node, name):
@@ -1222,6 +1222,18 @@ def outer_self(node, name):
         if isinstance(n, tuple):
             if n == ("id", name): hit[0] = True; return ("id", OUTER_PREFIX + name)
             if n and n[0] == "lam" and len(n) > 2: return n
+            if len(n) == 4 and n[0] == "bin" and n[1] in ("'", "@"):      # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前(R26)
+                i_ = 3 if n[1] == "'" else 2
+                if n[i_] == ("id", name):
+                    c_ = walk(n[5 - i_])
+                    if c_ is n[5 - i_]: return n
+                    m = (n[0], n[1], c_, n[3]) if i_ == 3 else (n[0], n[1], n[2], c_)
+                    p_ = POS.get(id(n))
+                    if p_: POS[id(m)] = p_; POS_KEEP.append(m)
+                    return m
+            if n and n[0] == "struct" and isinstance(n[1], list) and any(f_[0] == name for f_ in n[1]):      # 内側の構造体の同じ名前の欄が隠す。その欄の右辺だけは、外を指す
+                m = [(f_[0], walk(f_[1])) if f_[0] == name else f_ for f_ in n[1]]
+                return n if all(a[1] is b[1] for a, b in zip(m, n[1])) else (n[0], m) + tuple(n[2:])
             # (前の版: 自分を指す `$v` は持ち上げの輪として残した。alpha1 の P2 で、自分の行の右辺の `$v` の v も前の定義を指す形に替わった)
             m = tuple(walk(x) for x in n)
             if m == n: return n
@@ -1276,6 +1288,10 @@ class FieldEnv(Env):
     def owner(self, name):
         if name in self.fnodes and not self.vars.done(name): self.force(name)
         return super().owner(name)
+
+class BaseEnv(Env):
+    """撒いた構造体 `p~` の欄の名前。同じ括りの欄は、外の名前より先にここを引く。上書きする欄の右辺の自分の名前(`x : x + 1`)は、撒いた x を指す
+    (設計者の答え 2027-01-01、#313「名前はブロックで決まる。右辺でこれから定義する名前を使えば、古い定義」。core0.2 と同じ)"""
 
 class EmptyC(list): pass                      # --list-v2: 空の器(位置 > 0 の残りが空の時など)。`!_` と違って条件の席で present(list_cheat_sheet.md §2)。余積の行では長さ 0 の器として落ちる
 def is_unit(v):
@@ -6955,6 +6971,12 @@ def _ev(n, env):
         return v
     if k == "struct":
         if STRICT_GATES and type(n) is ErasedNode: erased_shadow(n, env)
+        base_ = [v_ for v_ in (ev(sn_, env) for sn_ in n[2]) if isinstance(v_, Struct)] if len(n) > 2 else ()      # 撒く行 `p~`
+        if base_:
+            env = BaseEnv(env)
+            for v_ in base_:
+                for kk_, vv_ in v_.items():
+                    if kk_ not in n[3]: env.vars.setdefault(kk_, vv_); env.vars.setdefault(OUTER_PREFIX + str(kk_), vv_)      # 名前だけの行 `x`(`x : x` の略)の x は、撒いた x でなく 1 つ外
         if STRICT_GATES:                                           # P2・R133: 欄は同じ範囲から順序に依らず引け、外の名前を隠す
             seen_ = set()
             for key, vn in n[1]:
@@ -6976,11 +6998,8 @@ def _ev(n, env):
         if STRICT_GATES:
             for key, vn in n[1]:
                 if holds_addr(st_.get(key)): store_warn(node_line(vn), "`:`")     # R62: 欄の行(`ob :` ⏎ `⇥run : $inc` は run の行)
-        if len(n) > 2:                                            # 撒く行: 書かれなかった欄だけを足す
-            for sn_ in n[2]:
-                sv_ = ev(sn_, env)
-                if isinstance(sv_, Struct):
-                    for kk_, vv_ in sv_.items(): st_.setdefault(kk_, vv_)
+        for v_ in base_:                                          # 撒く行: 書かれなかった欄だけを足す
+            for kk_, vv_ in v_.items(): st_.setdefault(kk_, vv_)
         return st_
     if k == "fieldblock":                                         # P2・R133(R80 は使わない番号): 欄でない行も、同じ括りの欄を順序に依らず引ける(`[sq : z ? z * z` ⏎ `$sq]`)
         fe_ = FieldEnv(env, n[1])
@@ -7797,10 +7816,10 @@ def make_block_value(rows, in_brackets=False, real_bracket=False):  # 字下げ/
 def block_items_value(items, in_brackets=False):
     """行の (鍵, 節) の並びから、構造体か行の列の節を組む(字下げのブロック・括りのブロック・改行で割った括りに共通)"""
     if any(k is not None for k, _ in items):   # 1つでも `名前 : 値` があれば構造体
-        fields, extras, spreads = [], [], []
+        fields, extras, spreads, short = [], [], [], []
         for k, node in items:
             if k is not None: fields.append((k, node))
-            elif node[0] == "id" and not STRICT_GATES: fields.append((node[1], node))      # 既定: 裸の識別子は名前も値もそれ(--strict では欄でない行、R133)
+            elif node[0] == "id" and not STRICT_GATES: fields.append((node[1], node)); short.append(node[1])      # 既定: 裸の識別子は名前も値もそれ(--strict では欄でない行、R133)
             elif STRICT_GATES and node[0] == "id" and not any(k_ == node[1] for k_, _ in items if k_ is not None): fields.append((node[1], node))      # #302 の 3: 名前だけの行は `x : x` の略(右の x は1つ外を指す)
             elif not STRICT_GATES and node[0] == "post" and node[1] == "~": spreads.append(node)      # 既定: 器に撒く行(`[ foo : v / this~ ]`)。書いた行が勝ち、撒く行は書かれなかった残りを埋める(list_model.md §5.3)
             elif STRICT_GATES: extras.append(node)                    # R80: 欄でない行(欄を指す名前なら local-field で断る。評価の所で)
@@ -7814,7 +7833,7 @@ def block_items_value(items, in_brackets=False):
             if len(kept) != len(fields):
                 gone = [k for k, v in fields if v == ("hole",) and k not in {kk for kk, _ in kept}]
                 return erased_node(("struct", kept) if kept else ("lit", []), gone)
-        return ("struct", fields, spreads) if spreads else ("struct", fields)
+        return ("struct", fields, spreads, short) if spreads else ("struct", fields)
     nodes = [n for _, n in items]
     if in_brackets and not STRICT_GATES and len(nodes) >= 2 and all(n[0] == "id" for n in nodes):   # 既定: [ x \n y ] は省略記法(--strict では名前1つの行も要素、R133・list_model)
         return ("struct", [(n[1], n) for n in nodes])
@@ -9040,6 +9059,13 @@ def quiet_import(node, seen=()):
         elif not (d[0] == "def" and (d[2][0] == "lam" or still(d[2]))): return False
     return True
 
+BASE_KEYS = [{}]      # いちばん外の構造体の定義の名前 → 欄の名前(撒く行のある構造体の中で、外の名前を引かない物を見分ける。top_order が置く)
+def base_keys(t, bound=frozenset()):
+    """構造体の節 t の撒く行 `p~` が持つと、書いたままで分かる欄の名前"""
+    ks = set()
+    for y in t[2] if len(t) > 3 else ():
+        if y[2][:1] == ("id",) and y[2][1] not in bound: ks |= BASE_KEYS[0].get(y[2][1], set())
+    return ks
 def free_names(t, bound=frozenset(), acc=None):
     """木 t が引く名前(仮引数・構造体の欄で隠れた物を除く)を、書いた順に集める"""
     if acc is None: acc = []
@@ -9065,8 +9091,9 @@ def free_names(t, bound=frozenset(), acc=None):
         return free_names(list(t[2:]), b_, acc)
     if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、欄の右辺の同じ名前を隠す(P2)
         b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        ks_ = base_keys(t, bound); b_ = b_ | ks_                    # 撒いた欄の名前は、括りの中の名前
         for f_ in t[1]:
-            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
+            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound and (f_[0] not in ks_ or f_[0] in t[3]) else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
             free_names([c for c in (f_[1:] if isinstance(f_, tuple) else ()) if isinstance(c, (tuple, list))], b_ if own is None else b_ - {own} | {("own", own)}, acc)
         return free_names(list(t[2:]), bound, acc)                  # 撒く行 `p~` は、外の名前を引く
     if t[0] == "bin" and len(t) > 3 and t[1] in ("'", "@"):        # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前で、値の名前を引かない(R26)
@@ -9078,6 +9105,11 @@ def free_names(t, bound=frozenset(), acc=None):
     return acc
 
 def top_order(nodes):
+    """top_order_ の答え。使った表は空に戻す(残すと、取り込むファイルの読みの使い回し read_state が効かない)"""
+    was = BASE_KEYS[0]
+    try: return top_order_(nodes)
+    finally: BASE_KEYS[0] = was
+def top_order_(nodes):
     """ファイルのいちばん外の行を、走らせる順にする(設計者の答え 2026-12-31・2027-01-01、Discussion #313 の問1 ア・問3 ク。下の行の決まりは alpha2 の README「定義の順」)。(行の並び, 2つ目からの同名の定義)を返す。
     - 同じ名前の定義は、先の定義を残す。2つ目からは走らせない
     - 下の行の定義は、引く行の前へ移す(値も関数も。呼ぶ関数の本体を通って引く物も)
@@ -9091,6 +9123,15 @@ def top_order(nodes):
             if d[1] in first: dup.append((d[1], n)); continue
             first[d[1]] = len(rows)
         rows.append(n)
+    BASE_KEYS[0] = {}
+    while True:                                                    # 撒いた物を撒く `q : [p~ …]`・別名 `r : p` も。増えなくなるまで
+        was_ = dict(BASE_KEYS[0])
+        for k, i in first.items():
+            v_ = d_of(rows[i])[2]
+            while isinstance(v_, tuple) and v_[:1] == ("block",): v_ = v_[1]
+            if isinstance(v_, tuple) and v_[:1] == ("struct",): BASE_KEYS[0][k] = {f_[0] for f_ in v_[1] if isinstance(f_[0], str)} | base_keys(v_)
+            elif isinstance(v_, tuple) and v_[:1] == ("id",) and v_[1] in BASE_KEYS[0]: BASE_KEYS[0][k] = BASE_KEYS[0][v_[1]]
+        if was_ == BASE_KEYS[0]: break
     isfn = lambda d: isinstance(d[2], tuple) and d[2][:1] == ("lam",)
     late = {k for k, i in first.items() if not isfn(d_of(rows[i]))}
     names = {}
