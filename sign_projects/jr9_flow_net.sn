@@ -248,10 +248,6 @@ ntis1 : tl ?
 	0
 
 onnet : tl ? (seq2 (nh1 tl) 0)
-`トピック「sign/temp」に数が届いたとき`
-nh1 : tl ?
-	(ntis1 tl) = 1 : nh1_body 0
-	0
 
 `リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`
 `リスト MQTT受信1(Sign の名前は MQTT_receive1)`
@@ -272,6 +268,11 @@ hysteresis4_state : 0x200008
 screen6_value : 0x200010
 `変数 画面7の値(Sign の名前は screen7_value)`
 screen7_value : 0x200018
+
+`トピック「sign/temp」に数が届いたとき`
+nh1 : tl ?
+	(ntis1 tl) = 1 : nh1_body 0
+	0
 
 `ブロック「もし (窓2 の長さ) > 5 なら」`
 blk2 : z ?
