@@ -183,7 +183,7 @@ for src_, want in [("f : c ? [(c - \\a) 1]\n\nf \\b\n", True), ("f : c ? [(c && 
     check("%s: %s" % ("None のはず" if want else "None でないはず(文字 * 数 は文字列)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 # 名前の仮引数 + 残りだけの口(`putstr : base i [~s]`): 残りへ文字列・文字を 1 つ渡す呼びだけを通す
 M_ = "q : a b ? b\np : b i [~s] ?\n\ti >= ||s|| : 0\n\tq ((0x10000 + (0x8 * i)) # ((s ' (i)) - \\a)) (p b (i + 1) s)\n\n"
-for a_, want in [("`abc`", True), ("`c`", True), ("\\a", True), ("7", False), ("[1 2]", False), ("0x10", False)]:
+for a_, want in [("`abc`", True), ("`c`", True), ("\\a", True), ("7", True), ("[1 2]", False), ("0x10", False), ("__", False), ("(@0x10008)", False)]:
     r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0 " + a_ + "\n[(@0x10000) 5]\n"), os.path.join(HERE, "_.sn"))
     check("`名前… [~s]` の残りへ %s を渡す: %s" % (a_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
 r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0\n"), os.path.join(HERE, "_.sn"))
@@ -209,5 +209,14 @@ check("積んだ文字列の名前から、関数の中で直に 1 行を引い�
 for src_, want in [("o : a b ?\n\ta < b : 1\n\t_\n\n[(o 1 2) (o 2 1) 5]\n", True), ("o : a b ?\n\ta < b : 1\n\t_\n\n||(o 2 1)||\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("穴を返す枝: %s %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+# 無いかもしれない残り(`k1 … (l ' (i))`): 本体が長さを `||e|| = k :` の形でだけ見るなら通す
+U_ = "w : [~l] ? d (~l) 0\nd : l i ?\n\ti >= 4 : i\n\t(k1 3 i (l ' (i))) | (d (~l) (i + 1))\n\nw [5 6 7]\n"
+for b_, want in [("\t||e|| = 1 : e ' 0\n\t__\n", True), ("\t||e|| > 0 : e ' 0\n\t__\n", False), ("\t||e|| = 0 : 5\n\t__\n", False)]:
+    r_ = V.sensitive_program(S.parse_source("k1 : l i [~e] ?\n" + b_ + U_), os.path.join(HERE, "_.sn"))
+    check("無いかもしれない残りの長さ %s: %s" % (b_.strip().split("\n")[0].strip(), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+r_ = V.sensitive_program(S.parse_source("k1 : l i [~e] ? e ' 0\n\nk1 1 2 0x10\n"), os.path.join(HERE, "_.sn"))
+check("`名前… [~e]` の残りへ番地を渡す呼びは None でないはず", r_ is not None, str(r_))
+r_ = V.sensitive_program(S.parse_source("w : [~s] ? h (~s) 0\nh : s i ? ||s|| + i\n\nw (~`ab`)\n"), os.path.join(HERE, "_.sn"))
+check("丸ごと渡す `(~`ab`)` を `[~s]` へ渡す呼びは None でないはず(長さが読みで変わる)", r_ is not None, str(r_))
 print("今ある試験 %d 件のうち None が %d 件、乱数のプログラムの None が %d 件。答えの変わった物 %d 件" % (len(corpus), len(acc), len(fz), nd))
 print("NG %d" % bad if bad else "all ok"); sys.exit(1 if bad else 0)
