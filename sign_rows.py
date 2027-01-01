@@ -466,6 +466,7 @@ class Info:
         """必ず器になる辺のせいで、いつも `!_` の算術・ビット演算・比べか(`3 - (0 , x , x)`。左の器に数を掛ける `*`・割る `/`・畳む `^` は器を返すので、右の器だけ)"""
         def box(y): return self.stays(y, loc) and self.kind(y, loc) == "l"
         if x[0] == "cmp":                                        # 文字列どうしの順は決まるので、器と数の比べだけ
+            if x[2] in (["!="], ["!=="]) and any(self.level(y, loc) != 0 for y in x[1]): return False      # `!=` は、片方だけ `!_` なら有る方(#313 の問1 ウ)
             return any(box(p) and self.edge(q, loc) == "s" or box(q) and self.edge(p, loc) == "s" for p, q in zip(x[1], x[1][1:]))
         return x[1] in ("+", "-", "%", "&&", "||", ";;", "<<", ">>") and (box(x[2]) or box(x[3])) or x[1] in ("*", "/", "^") and box(x[3])
 
@@ -531,7 +532,7 @@ class Info:
         if k == "bin" and len(x) == 4:
             a, b = (self.edge(y, loc) if x[1] in ("+", "-", "*", "/", "%", "^", "&&", "||", ";;", "<<", ">>") else self.kind(y, loc) for y in x[2:])
             if x[1] == "&": return b                             # 左が真なら右
-            if x[1] in ("==", "!==") and a == "l": return "l"      # 成り立てば左
+            if x[1] in ("==", "!==") and a == "l": return "l" if x[1] == "==" or b == "l" or self.level(x[2], loc) == 0 else "?"      # 成り立てば左。`!==` は、左だけ `!_` なら右
             if x[1] in ("|", ";"):
                 if a == b or x[1] == "|" and a != "?" and self.level(x[2], loc) < 2 and not self.mayfn(x[2], loc): return a      # 必ず残る左
                 z = self.kept(x, loc); return "?" if z is None else a if z is x[2] else b
@@ -1086,7 +1087,7 @@ class Info:
         if x[0] == "bin" and len(x) == 4:
             if x[1] == "&" and (self.void(x[2], loc) or self.void(x[3], loc)): return True
             if x[1] in ("|", "+", "-", "*") and self.void(x[2], loc) and self.void(x[3], loc): return True
-        if x[0] == "cmp" and any(self.void(y, loc) for y in x[1]): return True
+        if x[0] == "cmp" and (all if len(x[2]) == 1 and x[2][0] in ("!=", "!==") else any)(self.void(y, loc) for y in x[1]): return True      # `!=` は、片方だけ `!_` なら有る方(#313 の問1 ウ)
         return self.known(x) is True
 
     def known(self, x):
@@ -1312,6 +1313,8 @@ class Rows:
                         if self.dup(c[2]): return ("block", ("cases", [(self.walk(c[2], loc), r), (None, put(c[3]))], "nofall"))      # 器が空なら単位元で消えて、n が残る
                 if rep: continue
                 l = c[1][0] if c[0] == "cmp" else c[2] if c[0] == "bin" and len(c) == 4 and c[1] in ("==", "!==", "/") else c if self.info.boxed(c, loc) or c[0] == "bin" and len(c) == 4 and c[1] == "&" and self.info.level(c, loc) == 2 else None
+                ne_ = c[1] if c[0] == "cmp" and c[2] in (["!="], ["!=="]) else c[2:] if c[0] == "bin" and len(c) == 4 and c[1] == "!==" else d[2:] if d[0] == "bin" and len(d) == 4 and d[1] == "!==" else None
+                if ne_ and self.info.level(ne_[0], loc) != 0 and self.info.edge(ne_[1], loc) != "l": l = None; d = ("lit", 0)      # `!=` は、左だけ `!_` なら右(数)が答え
                 named = d[0] == "bin" and len(d) == 4 and d[1] in ("==", "!==")      # 名前を付けた器の比べ `w : (6 , (@p)) == 5` の `w + 1`
                 if (named and self.info.edge(d[2], {}) == "l" or l is not None and self.info.edge(l, loc) == "l") and self.dup(x[5 - i]):
                     self.changed = True
@@ -2023,9 +2026,10 @@ class Rows:
         if k in ("neg", "abs", "input"): return self.dies(x[1], loc)
         if k == "cmp" or k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "&"):      # 演算の辺に残った関数は `!_`(R76)
             f = [self.info.fnform(y, {n: 0 for n in loc}) and not self.info.fills(y, loc) for y in (x[1] if k == "cmp" else x[2:])]
-            if any(f) and (k == "cmp" or x[1] == "&" or all(g or self.dies(y, loc) for g, y in zip(f, x[2:]))): return True
+            if any(f) and (x[2] not in (["!="], ["!=="]) if k == "cmp" else x[1] == "&"): return True
+            if any(f) and all(g or self.dies(y, loc) for g, y in zip(f, x[1] if k == "cmp" else x[2:])): return True      # 単独の `!=` も、算術と同じに、有る方が残る(#313 の問1 ウ)
         if (k == "bin" and len(x) == 4 or k == "cmp") and self.info.void_op(x, loc if isinstance(loc, dict) else {}): return True
-        if k == "cmp": return any(self.dies(y, loc) for y in x[1]) or self.info.known(x) is True
+        if k == "cmp": return (all if len(x[2]) == 1 and x[2][0] in ("!=", "!==") else any)(self.dies(y, loc) for y in x[1]) or self.info.known(x) is True      # `!=` は、片方だけ `!_` なら有る方
         if k == "bin" and len(x) == 4:
             if x[1] == ";" and all(unb(y)[0] == "lit" and self.info.level(y, {}) == 0 for y in x[2:]): return True      # 両方が値の `;` は `!_`
             if x[1] == "'" and x[3][0] == "id" and self.info.elems(x[2], loc if isinstance(loc, dict) else {}) is not None: return True      # 裸の名前の鍵は欄の名前(R26)で、書いた並び `vs : 4 5 6` には無い

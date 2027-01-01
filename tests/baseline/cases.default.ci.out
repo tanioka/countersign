@@ -12,7 +12,7 @@ c11: strict=!_           default=!_           sasm=!_
 c12: strict=0            default=0            sasm=0             
 c13: strict=!_           default=!_           sasm=!_            
 c14: strict=1            default=1            sasm=1             
-c15: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
+c15: strict=5            default=5            sasm=5
 c16: strict=5            default=5            sasm=5             
 c17: strict=6            default=6            sasm=6             
 c18: strict=6            default=6            sasm=6             

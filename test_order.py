@@ -1,6 +1,5 @@
-"""定義の行の順(仕様 value_spec V9): ファイルの行は上から順に走り、まだ定義の行が走っていない名前(下の行の定義・自分の行の名前)を評価した行は、行ごと `!_`。
-評価しない所(`5 | k` の右・読まない枝)に書いただけの名前では `!_` にならない。関数の本体を通しても同じ。
-前は、解釈器が速い道の計画を作る時に本体の名前を引いて、評価しない名前でも行を `!_` にしていた。コンパイラは、前もって解く段が行の順を見ずに、下の定義の値で解いていた。
+"""定義の行の順(設計者の答え 2026-12-31・2027-01-01、Discussion #313 の問3 ク。決まりは alpha2 の README「定義の順」): 下の行の定義も引ける。定義は、引く行の前に走る。同じ名前は先の定義を残す(問1 ア)。
+輪になる値の定義だけは、先に引いた行が `!_`。関数の本体を通しても同じ。どの走らせ方(--opt・--via-sir・前もって解く段)でも同じ答えかを見る。
 使い方: python3 test_order.py"""
 import contextlib, io, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -8,40 +7,40 @@ os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
 import emu_cpu, sign_asm, sign_interp
 NO = True                       # コンパイラはまだ断ってよい(違う値を黙って出してはいけない)
 CASES = [                       # (源, 答え[, 断ってよいか])
-    # V9 の文面の例
+    # 下の行の定義
     ("f : x ? x + k\nk : 5\n\nf 1", "6"),
     ("ev : n ?\n\tn == 0 : 1\n\tod (n - 1)\n\nod : n ?\n\tn == 0 : 0\n\tev (n - 1)\n\nev 4", "1"),
-    ("v : k + 1\nk : 5\nv", "__"), ("v : f 1\nf : x ? x + 1\nv", "__"), ("f : x ? x + k\nv : f 1\nk : 5\nv", "__"),
-    ("v : k | 0\nk : 5\nv", "__"), ("v : 5 | k\nk : 6\nv", "5"),
+    ("v : k + 1\nk : 5\nv", "6"), ("v : f 1\nf : x ? x + 1\nv", "2"), ("f : x ? x + k\nv : f 1\nk : 5\nv", "6"),
+    ("v : k | 0\nk : 5\nv", "5"), ("v : 5 | k\nk : 6\nv", "5"),
     ("v : 1 , $v\nv", "__"), ("v : $v , 1\nv", "__"), ("inc : x ? x + 1\nv : inc , $v\nv", "__"),
     ("f : x ? v\nv : f 1\nv", "__", NO), ("a : b + 1\nb : a + 1\na", "__"), ("a : b + 1\nb : a + 1\nb", "1"),
-    ("x : 5\nx : 6\nx", "6"), ("x : 5\nx : x + 1\nx", "6"), ("x : 5\nx : x\nx", "5"), ("x : 5\nf : y ? x\nx : x + 1\nf 0", "6", NO),
-    ("y : x + 1\nx : 5\ny + 1", "1"),
+    ("x : 5\nx : 6\nx", "5"), ("x : 5\nx : x + 1\nx", "5"), ("x : 5\nx : x\nx", "5"), ("x : 5\nf : y ? x\nx : x + 1\nf 0", "5", NO),
+    ("y : x + 1\nx : 5\ny + 1", "7"),
     # `$名前`・自分の名前
-    ("v : 1 , $w\nw : 3\nv", "__"), ("v : [1 , $v]\nv", "__"), ("v : 5\nv : 1 , $v\nv", "1"), ("v : (1 | $v)\nv", "1"), ("v : (1 | v)\nv", "1"),
+    ("v : 1 , $w\nw : 3\nv", "1"), ("v : [1 , $v]\nv", "__"), ("v : 5\nv : 1 , $v\nv", "5"), ("v : (1 | $v)\nv", "1"), ("v : (1 | v)\nv", "1"),
     # 本体を通す。評価しない所の名前
-    ("f : x ? x | w\nv : f 1\nw : 3\nv", "1"), ("f : x ? (x > 5) | w\nv : f 1\nw : 3\nv", "__"), ("f : x ? (x > 5) | w\nv : f 9\nw : 3\nv", "9"),
+    ("f : x ? x | w\nv : f 1\nw : 3\nv", "1"), ("f : x ? (x > 5) | w\nv : f 1\nw : 3\nv", "3"), ("f : x ? (x > 5) | w\nv : f 9\nw : 3\nv", "9"),
     ("f : x ? x | (h x)\nv : f 1\nh : y ? y + 1\nv", "1"), ("g : x ? x + 1\nf : x ? g (x | w)\nv : f 1\nw : 3\nv", "2"), ("f : x ? 0 | w\nv : f 1\nw : 3\nv", "0"),
     ("f : x ? [x (x | w)]\nv : f 1\nw : 3\nv", "[1, 1]", NO), ("f : [x ~xs] ? x | w\nv : f [1 2]\nw : 3\nv", "1"),
-    ("f : x ?\n\tx > 0 : 1\n\th x\n\nv : f 1\nh : y ? y + 1\nv", "1", NO), ("f : x ?\n\tx > w : 7\n\tx + 1\n\nv : f 3\nw : 2\nv", "__", NO),
-    ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1\nw : 3\nv", "__", NO), ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1 2\nw : 3\nv", "3", NO),
-    ("inc : x ? x + 1\nv : inc | w\nw : 3\nv", "__"), ("inc : x ? x + 1\nv : inc | dbl\ndbl : x ? x * 2\nv 5", "5"),      # `|` の左が丸ごとの関数なら、右は必ず読む(V7)
+    ("f : x ?\n\tx > 0 : 1\n\th x\n\nv : f 1\nh : y ? y + 1\nv", "1", NO), ("f : x ?\n\tx > w : 7\n\tx + 1\n\nv : f 3\nw : 2\nv", "7", NO),
+    ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1\nw : 3\nv", "4", NO), ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1 2\nw : 3\nv", "3", NO),
+    ("inc : x ? x + 1\nv : inc | w\nw : 3\nv", "3"), ("inc : x ? x + 1\nv : inc | dbl\ndbl : x ? x * 2\nv 5", "5"),      # `|` の左が丸ごとの関数なら、右は必ず読む(V7)
     ("p : v + 1\nv : 3\nw : [\n\tz : 5\n\tp : 1\n]\n(w) ' p", "1"),                       # 鍵の p は欄の名前(R26)で、`!_` になった定義 p ではない
     # 関数の表は、置くだけなら本体を走らせない。表から呼べば、同じ
-    ("f : x ? x + w\ntb : $f , $f\nw : 3\n@(tb ' 0) 1", "4"), ("v : $[x ? x + w]\nw : 3\n@v 1", "4"), ("f : x ? x + w\nv : $f\nu : @v 1\nw : 3\nu", "__", NO), ("f : x ? x + w\nv : f\nu : v 1\nw : 3\nu", "__", NO),
+    ("f : x ? x + w\ntb : $f , $f\nw : 3\n@(tb ' 0) 1", "4"), ("v : $[x ? x + w]\nw : 3\n@v 1", "4"), ("f : x ? x + w\nv : $f\nu : @v 1\nw : 3\nu", "4", NO), ("f : x ? x + w\nv : f\nu : v 1\nw : 3\nu", "4", NO),
     # 速い道の計画は、定義の行が走った後に作り直す(前の行で `!_` でも、後の行では値)
-    ("f : x ? x + (w * 2)\nv : f 1\nw : 3\nv , f 1", "7", NO), ("f : x ? x + w\nv : f 1\nw : 3\n(v | 100) + (f 1)", "104", NO),
+    ("f : x ? x + (w * 2)\nv : f 1\nw : 3\nv , f 1", "[7, 7]", NO), ("f : x ? x + w\nv : f 1\nw : 3\n(v | 100) + (f 1)", "8", NO),
     # 行の一部だけが残らない
-    ("s : [\n\ta : 1\n\tb : w + 1\n]\nw : 5\ns ' a", "__"), ("s : [\n\ta : 1\n\tb : a + 1\n]\na : 5\ns ' b", "2"), ("a : 5\nf : x ? [\n\ta : x\n\tb : a * 2\n]\n(f 3) ' b", "6"),
-    ("v : 1 & w\nw : 3\nv", "__"), ("v : __ | w\nw : 3\nv", "__"), ("v : (3 < 2) | w\nw : 3\nv", "__"),
-    # 引く前に書いた跡は残る。引いた後の書き込みは起きない
-    ("0x10000 # 7\n0x10000 # w\nw : 3\n@0x10000", "7"), ("(0x10000 # 1) ; w\nw : 3\n@0x10000", "1", NO), ("p : x ? 0x10000 # x\nv : (p 1) , w\nw : 3\n@0x10000", "1", NO),
-    ("p : x ? 0x10000 # x\nv : w , (p 1)\nw : 3\n@0x10000", "0"),
+    ("s : [\n\ta : 1\n\tb : w + 1\n]\nw : 5\ns ' a", "1"), ("s : [\n\ta : 1\n\tb : a + 1\n]\na : 5\ns ' b", "2"), ("a : 5\nf : x ? [\n\ta : x\n\tb : a * 2\n]\n(f 3) ' b", "6"),
+    ("v : 1 & w\nw : 3\nv", "3"), ("v : __ | w\nw : 3\nv", "3"), ("v : (3 < 2) | w\nw : 3\nv", "3"),
+    # 書き込みのある行
+    ("0x10000 # 7\n0x10000 # w\nw : 3\n@0x10000", "3"), ("(0x10000 # 1) ; w\nw : 3\n@0x10000", "1", NO), ("p : x ? 0x10000 # x\nv : (p 1) , w\nw : 3\n@0x10000", "1", NO),
+    ("p : x ? 0x10000 # x\nv : w , (p 1)\nw : 3\n@0x10000", "1", NO),
 ]
 LIBS = [                        # (取り込むファイル, 源, 答え[, 断ってよいか])
-    ("#v : w + 1\nw : 3\n#u : 5\n", "`lib.sn`@~\nv", "__"), ("#v : w + 1\nw : 3\n#u : 5\n", "`lib.sn`@~\nu", "5"), ("#v : 5 | w\nw : 3\n", "`lib.sn`@~\nv", "5"),
-    ("f : x ? x + w\n#v : f 1\nw : 3\n#g : x ? v + x\n", "`lib.sn`@~\ng 2", "2", NO), ("f : x ? x + w\nw : 3\n#v : f 1\n", "`lib.sn`@~\nv", "4"),
-    ("#s : [\n\ta : 1\n\tb : w\n]\nw : 3\n", "`lib.sn`@~\ns ' a", "__"), ("#w : 3\n", "v : w + 1\n`lib.sn`@~\nv", "4"), ("#w : 3\n", "v : k + w\n`lib.sn`@~\nk : 2\nv", "__"),
+    ("#v : w + 1\nw : 3\n#u : 5\n", "`lib.sn`@~\nv", "4"), ("#v : w + 1\nw : 3\n#u : 5\n", "`lib.sn`@~\nu", "5"), ("#v : 5 | w\nw : 3\n", "`lib.sn`@~\nv", "5"),
+    ("f : x ? x + w\n#v : f 1\nw : 3\n#g : x ? v + x\n", "`lib.sn`@~\ng 2", "6", NO), ("f : x ? x + w\nw : 3\n#v : f 1\n", "`lib.sn`@~\nv", "4"),
+    ("#s : [\n\ta : 1\n\tb : w\n]\nw : 3\n", "`lib.sn`@~\ns ' a", "1"), ("#w : 3\n", "v : w + 1\n`lib.sn`@~\nv", "4"), ("#w : 3\n", "v : k + w\n`lib.sn`@~\nk : 2\nv", "5"),
     # 取り込んだ名前は、取り込みより上の行からも引ける(P2)。読み・書き・呼びのある値の定義を持つ取り込みは、自分の行で済ませる
     ("#f : x ? x + 1\n", "v : f 1\n`lib.sn`@~\nv", "2"), ("k : 4\n#f : x ? x + k\n", "v : f 1\n`lib.sn`@~\nv", "5"), ("#w : 3\n", "g : x ? x + w\nv : g 1\n`lib.sn`@~\nv", "4"),
     ("#w : (@0x10000) + 1\n", "0x10000 # 5\nv : w + 1\n`lib.sn`@~\nv", "1", NO), ("#w : (@0x10000) + 1\n", "0x10000 # 5\nv : 7\n`lib.sn`@~\nv + w", "13"),

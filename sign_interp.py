@@ -4881,8 +4881,7 @@ def binop(op, l, rt):                                          # rt: 右辺の t
         r = rt()                                               # V7「ほかの演算子は両側を読む」: 左が `!_` でも右を評価する(短絡は `&`・`|` だけ)
         return UNIT if is_unit(l) or is_unit(r) else compare(op, l, r)
     r = rt()
-    if op in ("!=", "!=="):                                    # 両辺とも恒等射
-        if STRICT_GATES and (is_unit(l) or is_unit(r)): return UNIT          # R48: `!=`・`!==` も `!_` が答えを `!_` にする所
+    if op in ("!=", "!=="):                                    # 残った側が答え: 片方だけ `!_` なら、有る方と違うので、有る方を答える(設計者の答え 2026-12-31、Discussion #313 の問1 ウ。`!==` も同じなのは core0.2 と operator_table.md に合わせた)
         if is_unit(l) or is_unit(r):
             return UNIT if is_unit(l) and is_unit(r) else (r if is_unit(l) else l)
         return compare(op, l, r)
@@ -4955,6 +4954,7 @@ def fold_args(op, args):
     args = fold_items(op, args)
     if op == "|":
         return next((a for a in args if not is_unit(a)), UNIT)
+    if op in ("!=", "!==") and any(is_unit(a) for a in args): return UNIT      # 点なしは口に来た `!_` が消える(残った側の決まりは中置だけ。core0.2 も同じ)
     if STRICT_GATES:                                           # R31(--strict): `[op] x1 … xn` は `x1 op … op xn` を結合の向きどおりに並べた物と同じ。`_` は中置の被演算子と同じに読む(`[+] 1 _ 3` は 4、`[&] 1 _ 3` は `_`)
         if not args: return UNIT
         if op == "^":                                          # 右から(`[^] 2 3 2` は 2 ^ (3 ^ 2) で 512)
@@ -4962,7 +4962,9 @@ def fold_args(op, args):
             for a in reversed(args[:-1]): acc = binop(op, a, lambda acc=acc: acc)
             return acc
         acc = args[0]
-        for a in args[1:]: acc = binop(op, acc, lambda a=a: a)
+        for a in args[1:]:
+            acc = binop(op, acc, lambda a=a: a)
+            if op in ("!=", "!==") and is_unit(acc): return UNIT      # 途中が外れれば、中置の連なり `3 != 3 != 7` と同じに `!_`
         return acc
     if not args or any(is_unit(a) for a in args): return UNIT   # 完全性公理
     if op == "&": return args[-1]
@@ -4971,7 +4973,9 @@ def fold_args(op, args):
         for a in reversed(args[:-1]): acc = binop(op, a, lambda acc=acc: acc)
         return acc
     acc = args[0]
-    for a in args[1:]: acc = binop(op, acc, lambda a=a: a)
+    for a in args[1:]:
+        acc = binop(op, acc, lambda a=a: a)
+        if op in ("!=", "!==") and is_unit(acc): return UNIT
     return acc
 
 def chars_text(out):
@@ -5045,6 +5049,7 @@ def _make_section(kind, op, v, comma):
         if comma: return native_var(lambda args: map_unary(one, args))          # 席の写像 `[-_,]`・`[!_,]`・`[!!_,]`・`[_!,]`: 要素ごとに当てる貪欲な単項(§2 の表)
         return native_fixed(one, 1)
     if comma: return native_var(lambda args: map_args(op, kind, v, args))
+    if op in ("!=", "!=="): return native_fixed(lambda x: UNIT if is_unit(x) else binop(op, x, lambda: v) if kind == "right" else binop(op, v, lambda: x), 1)      # 点なしは口に来た `!_` が消える(残った側の決まりは中置だけ。core0.2 も同じ)
     if kind == "right": return native_fixed(lambda x: binop(op, x, lambda: v), 1)
     return native_fixed(lambda x: binop(op, v, lambda: x), 1)
 
@@ -8774,6 +8779,14 @@ def dup_note(name, line, why):
     DUP_SEEN.add((name, why))
     try: sys.stderr.write("知らせ: name-duplicate: " + msg + (f" [{line} 行目]" if line else "") + "\n")
     except Exception: pass
+def dup_kept_note(name, line):
+    """いちばん外の同名の定義は、先の定義を残す(#313 の問1 ア)。既定のモードでも知らせる"""
+    if (name, line) in DUP_SEEN: return
+    DUP_SEEN.add((name, line)); msg = f"名前 {name} は、上の行でもう定義されています。先の定義を残し、この行の定義は使いません(設計者の答え 2026-12-31)"
+    _cl = CURLINE[0]
+    if line: CURLINE[0] = line
+    try: info("name-duplicate", msg)
+    finally: CURLINE[0] = _cl
 def force_pending(root, name):
     """value_spec V9: ファイルのいちばん外の値の定義は順序に依らない。自分の行で1回走らせて覚え、先に引かれたらその時に1回走る。"""
     idx, node = root.pending.pop(name)
@@ -8918,6 +8931,119 @@ def quiet_import(node, seen=()):
         elif not (d[0] == "def" and (d[2][0] == "lam" or still(d[2]))): return False
     return True
 
+def free_names(t, bound=frozenset(), acc=None):
+    """木 t が引く名前(仮引数・構造体の欄で隠れた物を除く)を、書いた順に集める"""
+    if acc is None: acc = []
+    if isinstance(t, list):
+        for y in t: free_names(y, bound, acc)
+        return acc
+    if not isinstance(t, tuple) or not t: return acc
+    if t[0] == "id" and len(t) == 2 and isinstance(t[1], str):
+        if t[1] not in bound: acc.append(t[1])
+        return acc
+    if t[0] == "lam":
+        ps, dfl = set(), []
+        def w(x):
+            if isinstance(x, str): ps.add(x)
+            elif isinstance(x, dict): ps.update(k_ for k_ in x if isinstance(k_, str)); dfl.extend(x.values())
+            elif isinstance(x, (list, tuple)):
+                for y in x: w(y)
+        for sp in t[1] or []:
+            if isinstance(sp, tuple) and sp[:1] == ("name",): ps.add(sp[1]); dfl.extend(y for y in sp[2:] if isinstance(y, tuple))
+            elif isinstance(sp, tuple) and sp[:1] == ("destr",): w(list(sp[1:5]))
+        b_ = bound | ps | {m_[1] for m_ in bound if isinstance(m_, tuple)}      # ("own", 欄): 関数の本体の中では、自分の名前も欄を指す(outer_self と同じ)
+        for y in dfl: free_names(y, b_, acc)
+        return free_names(list(t[2:]), b_, acc)
+    if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、欄の右辺の同じ名前を隠す(P2)
+        b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        for f_ in t[1]:
+            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
+            free_names([c for c in (f_[1:] if isinstance(f_, tuple) else ()) if isinstance(c, (tuple, list))], b_ if own is None else b_ - {own} | {("own", own)}, acc)
+        return free_names(list(t[2:]), bound, acc)                  # 撒く行 `p~` は、外の名前を引く
+    if t[0] == "bin" and len(t) > 3 and t[1] in ("'", "@"):        # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前で、値の名前を引かない(R26)
+        key, box_ = (t[3], t[2]) if t[1] == "'" else (t[2], t[3])
+        for y in (box_,) if isinstance(key, tuple) and key[:1] == ("id",) else (t[2], t[3]): free_names(y, bound, acc)
+        return acc
+    for c in t if not isinstance(t[0], str) else t[1:]:             # 枝の行 (条件, 値) は、頭が節の種類でない
+        if isinstance(c, (tuple, list)): free_names(c, bound, acc)
+    return acc
+
+def top_order(nodes):
+    """ファイルのいちばん外の行を、走らせる順にする(設計者の答え 2026-12-31・2027-01-01、Discussion #313 の問1 ア・問3 ク。下の行の決まりは alpha2 の README「定義の順」)。(行の並び, 2つ目からの同名の定義)を返す。
+    - 同じ名前の定義は、先の定義を残す。2つ目からは走らせない
+    - 下の行の定義は、引く行の前へ移す(値も関数も。呼ぶ関数の本体を通って引く物も)
+    - 輪になる値の定義は、輪の中では動かさない(今までどおり、まだ定義の無い名前を引いた行が `!_`)
+    行の節は書いたまま(行番号は節の同一性で引く)。解釈器とコンパイラの両方がこれを通す"""
+    d_of = lambda n: n[1] if n[0] == "export" else n
+    first, dup, rows = {}, [], []
+    for n in nodes:
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str):
+            if d[1] in first: dup.append((d[1], n)); continue
+            first[d[1]] = len(rows)
+        rows.append(n)
+    isfn = lambda d: isinstance(d[2], tuple) and d[2][:1] == ("lam",)
+    late = {k for k, i in first.items() if not isfn(d_of(rows[i]))}
+    names = {}
+    def refs(i):
+        if i not in names: d = d_of(rows[i]); names[i] = [x for x in dict.fromkeys(free_names(d[2] if d[0] == "def" and isinstance(d[1], str) else d)) if x in first]
+        return names[i]
+    ops_ = [i for i, n in enumerate(rows) if n[0] == "opdef"]
+    def inert(t):
+        """番地を運ぶだけで、関数を走らせない式か(`q : $f`・`tb : $f , $g`)"""
+        if isinstance(t, list): return all(inert(y) for y in t)
+        return isinstance(t, tuple) and bool(t) and (t[0] in ("addr", "lit", "id") or t[0] in ("block", "prod") and inert(t[1]) or t[0] == "struct" and all(inert(f_[1]) for f_ in t[1]) and inert([y for z in t[2:3] for y in z]))
+    carry_ = {}
+    def carries(k):
+        """値の名前 k が運びうる、番地を取った関数の名前"""
+        if k in carry_: return carry_[k]
+        carry_[k] = []; i = first[k]
+        if inert(d_of(rows[i])[2]): carry_[k] = [y for x in refs(i) for y in ([x] if x not in late else carries(x))]
+        return carry_[k]
+    need = {}
+    def needs(i):
+        """行 i を走らせるのに要る定義の行(関数の本体を通って引く物も。書いた順)"""
+        if i in need: return need[i]
+        if d_of(rows[i])[0] == "def" and d_of(rows[i])[1] in first and d_of(rows[i])[1] not in late: need[i] = []; return []      # 関数の定義の行は、何も引かない
+        got, done, todo = [o for o in ops_ if o < i], set(), list(reversed(refs(i)))      # 前へ移す行は、それより上の演算子の上書きの後に走る
+        if d_of(rows[i])[0] == "def" and d_of(rows[i])[1] in first and inert(d_of(rows[i])[2]): got += [first[k] for k in todo]; need[i] = got; return got      # `q : $f` は f の本体を走らせない
+        while todo:
+            k = todo.pop()
+            if k in done: continue
+            done.add(k); j = first[k]
+            got.append(j)
+            todo.extend(reversed(refs(j) if k not in late else carries(k)))      # 番地を運ぶ名前を引く行は、その関数を走らせうる
+        need[i] = got; return got
+    if not any(j > i for i in range(len(rows)) for j in needs(i)): return rows, dup
+    idx, low, st, comp, cnt = {}, {}, [], {}, [0]                # 輪(強連結成分)。入れ子の深さで落ちないよう、輪で回す
+    for r0 in range(len(rows)):
+        if r0 in idx: continue
+        work = [(r0, iter(needs(r0)))]; idx[r0] = low[r0] = cnt[0]; cnt[0] += 1; st.append(r0)
+        while work:
+            i, it = work[-1]; nx = next(it, None)
+            if nx is None:
+                work.pop()
+                if work: low[work[-1][0]] = min(low[work[-1][0]], low[i])
+                if low[i] == idx[i]:
+                    while True:
+                        j = st.pop(); comp[j] = i
+                        if j == i: break
+            elif nx not in idx: idx[nx] = low[nx] = cnt[0]; cnt[0] += 1; st.append(nx); work.append((nx, iter(needs(nx))))
+            elif nx not in comp: low[i] = min(low[i], idx[nx])
+    members = {}
+    for i in range(len(rows)): members.setdefault(comp[i], []).append(i)
+    placed, out = set(), []
+    for r0 in range(len(rows)):
+        todo = [(r0, False)]
+        while todo:
+            i, ready = todo.pop()
+            if i in placed: continue
+            if ready: placed.add(i); out.append(rows[i]); continue
+            mates = [j for j in members[comp[i]] if j not in placed]      # 輪は、書いた順のまままとめて置く
+            todo.extend((j, True) for j in reversed(mates))
+            todo.extend((j, False) for k in reversed(mates) for j in reversed(needs(k)) if j not in placed and comp[j] != comp[i])
+    return out, dup
+
 def run(src, env=None):
     global OVERRIDES
     fresh = env is None
@@ -8928,6 +9054,10 @@ def run(src, env=None):
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
+    if fresh or id(env) in IMPORT_ENVS:
+        all_ = nodes; nodes, dup_ = top_order(nodes)
+        for nm_, n_ in dup_:
+            p_ = POS.get(id(n_)) or POS.get(id(n_[1]) if n_[0] == "export" else None); dup_kept_note(nm_, p_[1] if p_ else None)
     dups_ = set()
     if False:                                                    # (前の版: #302 の 2 で同名の定義は `!_` だった。alpha1 の Q137 で、トップレベルの自分の2つ目の定義は新しく同じ名前を付ける形に替わった)
         seen_ = {}
@@ -8956,7 +9086,7 @@ def run(src, env=None):
         nodes = sign_pe.optimize(sys.modules[__name__], nodes)
     if STRICT_GATES and fresh:                                    # R127 の断りの順 5(仮引数: R134・param-not-name・R131・同じ関数の同名)→ 6(使う所の `#`)
         late = [(refusal_stage(e), getattr(e, "tdepth", 0), (getattr(e, "loc", None) or (0, 10**9))[1], 0, e) for e in DEFERRED]; DEFERRED.clear()
-        try: static_param_dup(nodes)
+        try: static_param_dup(all_)                                # 使わない2つ目の定義の仮引数も見る
         except (SyntaxError, SignError) as e_: late.append((5, getattr(e_, "tdepth", 0), (getattr(e_, "loc", None) or (0, 10**9))[1], 1, e_))      # 木の順(外の関数の `?` が先、既定値の中が後)。同じ `?` では、R134・param-not-name・R131 の後
         if late: raise sorted(late, key=lambda t: t[:4])[0][4]
     if fresh or REPL_ENV[0] is env or id(env) in IMPORT_ENVS:
@@ -9022,7 +9152,7 @@ def run(src, env=None):
             v = UNIT
             if DVS[0]:                                            # 【実装】既定のモードだけ、`!_` になった理由を言い添える(仕様の知らせではないので --strict は黙る)
                 nm_ = fr_.name[len(OUTER_PREFIX):] if fr_.name.startswith(OUTER_PREFIX) else fr_.name
-                info("name-later", f"名前 `{nm_}` は、この行より下で定義します。トップレベルは上の行から順に走るので、ここではまだ引けず、この行の値は `!_` です(§4 P2・V9)。定義を、使う行より上へ動かします")
+                info("name-later", f"名前 `{nm_}` の値が、まだ決まっていません。値の定義が輪になっているので、先に引いたこの行の値は `!_` です(§4 P2)。輪になる所を、仮引数を持つ関数にするか、片方を値で書きます")
             if def_nm_ is not None: env.set(def_nm_, UNIT)
         except (Cut, RecursionError) as c_:                       # V10: 打ち切りは走っている行まで抜ける。定義でない行は `!_`、定義の行は覚えずに次へ
             if isinstance(c_, RecursionError): c_ = Cut("resource-depth", ROW_LINE[0])

@@ -137,20 +137,20 @@ k136: strict=5            default=5            sasm=5
 k137: strict=!_           default=!_           sasm=!_            
 k138: strict=!_           default=!_           sasm=!_            
 k139: strict=!_           default=!_           sasm=!_            
-k140: strict=!_           default=!_           sasm=!_            
-k141: strict=!_           default=!_           sasm=!_            
+k140: strict=5            default=5            sasm=5
+k141: strict=5            default=5            sasm=5
 k142: strict=!_           default=!_           sasm=!_            
-k143: strict=!_           default=!_           sasm=!_            
-k144: strict=!_           default=!_           sasm=!_            
+k143: strict=5            default=5            sasm=5
+k144: strict=5            default=5            sasm=5
 k145: strict=5            default=5            sasm=5             
 k146: strict=!_           default=!_           sasm=!_            
-k147: strict=!_           default=!_           sasm=!_            
+k147: strict=3            default=3            sasm=3
 k148: strict=!_           default=!_           sasm=!_            
 k149: strict=1            default=1            sasm=1             
 k150: strict=0            default=0            sasm=0             
 k151: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=2            sasm=2             
 k152: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=!_           sasm=!_            
-k153: strict=0            default=0            sasm=0             
+k153: strict=7            default=7            sasm=7
 k154: strict=3            default=3            sasm=3             
 k155: strict=10           default=10           sasm=10            
 k156: strict=30           default=30           sasm=30            
@@ -324,8 +324,8 @@ k323: strict=\h           default=\h           sasm=\h
 k324: strict=!_           default=!_           sasm=!_            
 k325: strict=!_           default=!_           sasm=!_            
 k326: strict=!_           default=!_           sasm=!_            
-k327: strict=!_           default=!_           sasm=!_            
-k328: strict=!_           default=!_           sasm=!_            
+k327: strict=\h           default=\h           sasm=\h
+k328: strict=\h           default=\h           sasm=\h
 k329: strict=!_           default=!_           sasm=!_            
 k330: strict=\h           default=\h           sasm=\h            
 k331: strict=!_           default=!_           sasm=!_            
@@ -563,7 +563,7 @@ k563: strict=2            default=2            sasm=2
 k564: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]
 k565: strict=3            default=3            sasm=3             
 k566: strict=6            default=6            sasm=6             
-k567: strict=7            default=7            sasm=7             
+k567: strict=6            default=6            sasm=6
 k568: strict=7            default=7            sasm=7             
 k569: strict=8            default=8            sasm=8             
 k570: strict=12           default=12           sasm=12            

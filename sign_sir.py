@@ -60,10 +60,10 @@ def lower(nodes):
     for n in nodes:
         if n[0] == "def" and n[2] != ("hole",): cnt[n[1]] = cnt.get(n[1], 0) + 1
     dup = {k for k, v in cnt.items() if v > 1}
-    if True:                                                   # alpha1 の D1: トップレベルは手続き。2つ目は新しく同じ名前(コンパイラの d1_lower と同じ付け替え)。走らせる時に決まる形は下げない
-        import contextlib, io, sign_asm
+    if True:                                                   # alpha1 の D1: トップレベルは手続き。同名は先の定義が残り、下の行の定義も使う(コンパイラの d1_first と同じ並べ替え)。走らせる時に決まる形は下げない
+        import contextlib, io, sign_asm, sign_interp
         try:
-            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(list(nodes), "<SIR>")
+            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(sign_interp.top_order(list(nodes))[0], "<SIR>")
         except sign_asm.AsmError as e: raise Unsup("D1: %s" % e)
     for n in nodes:
         if n[0] == "def":
@@ -163,9 +163,12 @@ def expr(n, params, arity):
     if k == "struct":
         names = [f[0] for f in n[1]]
         if len(set(names)) != len(names): raise Unsup("欄の名前が同じ括りで 2 回(P2。strict が断る)")
-        out, seen = [], set(params)
-        for name, fe in n[1]:
-            out.append((name, expr(fe, seen, arity))); seen = seen | {name}
+        if len(n) > 2 and n[2]: raise Unsup("撒く行のある構造体")
+        out, seen, old = [], set(params), FIELDS[0]
+        try:
+            for name, fe in n[1]:
+                out.append((name, expr(fe, seen, arity))); seen = seen | {name}; FIELDS[0] = FIELDS[0] | {name}
+        finally: FIELDS[0] = old
         return ("struct", out)
     if k == "neg":
         x = expr(n[1], params, arity)
@@ -189,13 +192,14 @@ def expr(n, params, arity):
             if key[0] == "id" and key[1] != "__":                                  # R64: 鍵の名前は欄の名前(値の名前でも)。欄ブロックなら欄、ほかは `!_`
                 return ("field", expr(n[2], params, arity), key[1])
             return ("idx", expr(n[2], params, arity), expr(n[3], params, arity))
-        if op in ("==", "!==", "!="): return ("cmp", op, expr(n[2], params, arity), expr(n[3], params, arity))
+        if op in ("!==", "!="): return ne_(op, expr(n[2], params, arity), expr(n[3], params, arity))
+        if op == "==": return ("cmp", op, expr(n[2], params, arity), expr(n[3], params, arity))
         raise Unsup("演算子 " + op)
     if k == "abs": return ("abs", expr(n[1], params, arity))
     if k == "norm": return ("len", expr(n[1], params, arity))
     if k == "cmp":
         xs = [expr(x, params, arity) for x in n[1]]
-        if len(xs) == 2: return ("cmp", n[2][0], xs[0], xs[1])
+        if len(xs) == 2: return ne_(n[2][0], xs[0], xs[1]) if n[2][0] in ("!=", "!==") else ("cmp", n[2][0], xs[0], xs[1])
         ops = n[2]
         rng = all(o in ("<", "<=") for o in ops) or all(o in (">", ">=") for o in ops)
         if (len(xs) == 3 and rng) or all(o == "=" for o in ops) or all(o == "==" for o in ops): return ("chain", list(ops), xs)
@@ -498,6 +502,15 @@ def evaluate(funcs, top, fuel=200000):
     return ("void",) if v is None else ("val", v)
 
 # ---- SIR → 旧 AST(段階 C の試作): strict_rewrite を通さずに generate へ渡せる木を、SIR から作る ----
+FIELDS = [frozenset()]                                                          # いま読んでいる構造体の、前の欄の名前。仮引数と違い `!_` でありうる
+def has_field(e): return isinstance(e, (tuple, list)) and (e[:1] == ("var",) and e[1] in FIELDS[0] or any(has_field(y) for y in e))
+def may_flip(e): return isinstance(e, (tuple, list)) and (e[:1] in (("neg",), ("abs",)) and const_int_val(e) is None or any(may_flip(y) for y in e))      # 最小値の符号を反すと溢れて `!_`
+def ne_(op, a, b):
+    """Sign の `a != b`: 片方だけ void なら有る方(設計者の答え 2026-12-31、#313 の問1 ウ)。SIR の "cmp" は両方ある時だけの比べなので、残りを枝で足す"""
+    c = ("cmp", op, a, b)
+    if nonvoid(a) and nonvoid(b) and not may_flip([a, b]) and not (FIELDS[0] and (has_field(a) or has_field(b))): return c
+    if has_call(a) or has_call(b): raise Unsup("`%s` の void になりうる被演算子が呼びを含む" % op)      # 被演算子を 2 回書くので
+    return ("or", c, ("rows", [(("and", a, b), ("void",)), (None, ("or", a, b))], True))
 def nonvoid(e):
     """e は void にならない(被演算子に置いても単位の読みが要らない)と静的に言える。"""
     k = e[0]
@@ -505,7 +518,7 @@ def nonvoid(e):
     if k in ("neg", "abs"): return nonvoid(e[1])
     if k == "op":
         if not (nonvoid(e[2]) and nonvoid(e[3])): return False
-        if e[1] in ("/", "%"): return e[3][0] == "int" and e[3][1] != 0
+        if e[1] in ("/", "%"): return e[3][0] == "int" and e[3][1] not in (0, -1)      # 最小値 / -1 は溢れる
         v = const_int_val(e)                                                  # 設計者の答え 2026-11-25: Int の溢れは `!_`。溢れないと言えるのは、定数に畳めて値域に収まる式だけ
         return v is not None
     return False
