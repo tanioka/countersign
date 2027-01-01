@@ -75,17 +75,30 @@ def valR (Γ : Ctx) (e : E) : Option (Int × Int) := match rng Γ e with
   | none => match e with
     | .op o l r => if !mu Γ l && !mu Γ r then (match rngOp o (sqV l r) (an Γ l).1 (an Γ r).1 with | some q => some q | none => (an Γ e).1) else (an Γ e).1
     | _ => (an Γ e).1
+/-- 比べが必ず成り立つか(両方が必ず値で、範囲から分かる) -/
+def sureC (Γ : Ctx) (c : CmpOp) (l r : E) : Bool := !mu Γ l && !mu Γ r && (match valR Γ l, valR Γ r with
+      | some a, some b => (match negC c with | some o => never o a b | none => decide (a.1 = b.2 ∧ a.2 = b.1)) | _, _ => false)
+def deadC (Γ : Ctx) (c : CmpOp) (l r : E) : Bool := match valR Γ l, valR Γ r with | some a, some b => never c a b | _, _ => true
+def deadH (Γ : Ctx) : E → List (CmpOp × E) → Bool
+  | _, [] => false
+  | p, (o, e) :: xs => deadC Γ o p e || deadH Γ e xs
+def sureH (Γ : Ctx) : E → List (CmpOp × E) → Bool
+  | _, [] => true
+  | p, (o, e) :: xs => sureC Γ o p e && sureH Γ e xs
 /-- 条件が決して成り立たないか -/
 def deadQ (Γ : Ctx) : Cn → Bool
-  | .val (.cmp c l r) => match valR Γ l, valR Γ r with | some a, some b => never c a b | _, _ => true
+  | .val (.cmp c l r) => deadC Γ c l r
   | .val e => (valR Γ e).isNone
+  | .ne l r => match valR Γ l, valR Γ r with | none, none => true | some a, some b => !mu Γ l && !mu Γ r && decide (a.1 = b.2 ∧ a.2 = b.1) | _, _ => false
+  | .ch l xs => deadH Γ l xs
   | .and a b => deadQ Γ a || deadQ Γ b
   | .or a b => deadQ Γ a && deadQ Γ b
 /-- 条件が必ず成り立つか -/
 def sureQ (Γ : Ctx) : Cn → Bool
-  | .val (.cmp c l r) => !mu Γ l && !mu Γ r && (match valR Γ l, valR Γ r with
-      | some a, some b => (match negC c with | some o => never o a b | none => decide (a.1 = b.2 ∧ a.2 = b.1)) | _, _ => false)
+  | .val (.cmp c l r) => sureC Γ c l r
   | .val e => !mu Γ e
+  | .ne l r => (!mu Γ l || !mu Γ r) && (match valR Γ l, valR Γ r with | some a, some b => never .eq a b | _, _ => true)
+  | .ch l xs => sureH Γ l xs
   | .and a b => sureQ Γ a && sureQ Γ b
   | .or a b => sureQ Γ a || sureQ Γ b
 
@@ -123,9 +136,12 @@ def okE (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : E → Boo
   | .acons a r => okE ar G base Γ a && okE ar G base Γ r
   | .anil => true
   | _ => false
+def okH (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) (xs : List (CmpOp × E)) : Bool := xs.all fun x => okE ar G base Γ x.2
 def okQ (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : Cn → Bool
   | .val (.cmp _ l r) => okE ar G base Γ l && okE ar G base Γ r
   | .val e => okE ar G base Γ e
+  | .ne l r => okE ar G base Γ l && okE ar G base Γ r
+  | .ch l xs => okE ar G base Γ l && okH ar G base Γ xs
   | .and a b | .or a b => okQ ar G base Γ a && okQ ar G base Γ b
 def okR (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) : Ctx → Rows → Bool
   | _, .nil => true
@@ -414,6 +430,56 @@ theorem valR_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e
       · exact base'
     | _ => exact base'
 
+theorem deadC_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {c : CmpOp} {l r : E} (hl' : wfA base m l) (hr' : wfA base m r) (h : deadC Γ c l r = true) : trC c (semE m l) (semE m r) = false := by
+  cases hl : semE m l with
+  | none => rfl
+  | some x => cases hr : semE m r with
+    | none => rfl
+    | some y =>
+      obtain ⟨a, ha, a1⟩ := valR_ok hΓ hl' hl
+      obtain ⟨b, hb, b1⟩ := valR_ok hΓ hr' hr
+      simp only [deadC, ha, hb] at h
+      exact never_ok h a1 b1
+theorem sureC_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {c : CmpOp} {l r : E} (hl' : wfA base m l) (hr' : wfA base m r) (h : sureC Γ c l r = true) : trC c (semE m l) (semE m r) = true := by
+  simp only [sureC, Bool.and_eq_true] at h
+  obtain ⟨x, hl⟩ := (an_ok hΓ hl').2 (by simpa [mu] using h.1.1)
+  obtain ⟨y, hr⟩ := (an_ok hΓ hr').2 (by simpa [mu] using h.1.2)
+  obtain ⟨a, ha, a1⟩ := valR_ok hΓ hl' hl
+  obtain ⟨b, hb, b1⟩ := valR_ok hΓ hr' hr
+  have h := h.2
+  simp only [ha, hb] at h
+  simp only [hl, hr, trC]
+  cases hn : negC c with
+  | none =>
+    rw [hn] at h; simp only [decide_eq_true_eq] at h
+    have : c = .eq := by cases c <;> simp [negC] at hn <;> rfl
+    subst this; simp only [CmpOp.holds, decide_eq_true_eq]; omega
+  | some o =>
+    rw [hn] at h
+    have h1 := never_ok h a1 b1
+    cases h2 : c.holds x y with
+    | true => rfl
+    | false => rw [neg_holds c o hn x y h2] at h1; cases h1
+theorem deadH_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (xs : List (CmpOp × E)) : ∀ p, wfA base m p → wfH base m (semE m p) xs → deadH Γ p xs = true → trH m (semE m p) xs = false := by
+  induction xs with
+  | nil => intro p _ _ h; cases h
+  | cons x xs ih =>
+    intro p hp hw h
+    simp only [deadH, Bool.or_eq_true] at h
+    cases hc : trC x.1 (semE m p) (semE m x.2)
+    · simp only [trH, hc, Bool.false_and]
+    · rcases h with h | h
+      · rw [deadC_ok hΓ hp hw.1 h] at hc; cases hc
+      · simp only [trH, hc, Bool.true_and]; exact ih x.2 hw.1 (hw.2 hc) h
+theorem sureH_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (xs : List (CmpOp × E)) : ∀ p, wfA base m p → wfH base m (semE m p) xs → sureH Γ p xs = true → trH m (semE m p) xs = true := by
+  induction xs with
+  | nil => intro p _ _ _; rfl
+  | cons x xs ih =>
+    intro p hp hw h
+    simp only [sureH, Bool.and_eq_true] at h
+    have hc := sureC_ok hΓ hp hw.1 h.1
+    simp only [trH, hc, Bool.true_and]; exact ih x.2 hw.1 (hw.2 hc) h.2
+
 theorem deadQ_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (c : Cn) (hw : wfQ base m c) (h : deadQ Γ c = true) : trQ m c = false := by
   have val : ∀ e, wfA base m e → (valR Γ e).isNone = true → (semE m e).isSome = false := by
     intro e hw h; cases hs : semE m e with
@@ -422,17 +488,33 @@ theorem deadQ_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (
   induction c with
   | val e => cases e with
     | cmp c l r =>
-      simp only [trQ]
-      cases hl : semE m l with
-      | none => rfl
-      | some x => cases hr : semE m r with
-        | none => rfl
-        | some y =>
-          obtain ⟨a, ha, a1⟩ := valR_ok hΓ hw.1 hl
-          obtain ⟨b, hb, b1⟩ := valR_ok hΓ hw.2 hr
-          simp only [deadQ, ha, hb] at h
-          exact never_ok h a1 b1
+      exact deadC_ok hΓ hw.1 hw.2 h
     | _ => exact val _ hw h
+  | ne l r =>
+    simp only [deadQ] at h; simp only [trQ]
+    cases hl : semE m l with
+    | none => cases hr : semE m r with
+      | none => rfl
+      | some y =>
+        obtain ⟨b, hb, b1⟩ := valR_ok hΓ hw.2 hr
+        cases ha : valR Γ l with
+        | none => rw [ha, hb] at h; cases h
+        | some a =>
+          rw [ha, hb] at h; simp only [Bool.and_eq_true] at h
+          obtain ⟨x, hx⟩ := (an_ok hΓ hw.1).2 (by simpa [mu] using h.1.1); rw [hl] at hx; cases hx
+    | some x =>
+      obtain ⟨a, ha, a1⟩ := valR_ok hΓ hw.1 hl
+      cases hr : semE m r with
+      | none => cases hb : valR Γ r with
+        | none => rw [ha, hb] at h; cases h
+        | some b =>
+          rw [ha, hb] at h; simp only [Bool.and_eq_true] at h
+          obtain ⟨x, hx⟩ := (an_ok hΓ hw.2).2 (by simpa [mu] using h.1.2); rw [hr] at hx; cases hx
+      | some y =>
+        obtain ⟨b, hb, b1⟩ := valR_ok hΓ hw.2 hr
+        rw [ha, hb] at h; simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+        simp only [trN, decide_eq_false_iff_not, ne_eq, Decidable.not_not]; omega
+  | ch l xs => exact deadH_ok hΓ xs l hw.1 hw.2 h
   | and a b iha ihb =>
     simp only [deadQ, Bool.or_eq_true] at h
     cases ha : trQ m a
@@ -451,26 +533,27 @@ theorem sureQ_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (
   induction c with
   | val e => cases e with
     | cmp c l r =>
-      simp only [sureQ, Bool.and_eq_true] at h
-      obtain ⟨x, hl⟩ := (an_ok hΓ hw.1).2 (by simpa [mu] using h.1.1)
-      obtain ⟨y, hr⟩ := (an_ok hΓ hw.2).2 (by simpa [mu] using h.1.2)
-      obtain ⟨a, ha, a1⟩ := valR_ok hΓ hw.1 hl
-      obtain ⟨b, hb, b1⟩ := valR_ok hΓ hw.2 hr
-      have h := h.2
-      simp only [ha, hb] at h
-      simp only [trQ, hl, hr, trC]
-      cases hn : negC c with
-      | none =>
-        rw [hn] at h; simp only [decide_eq_true_eq] at h
-        have : c = .eq := by cases c <;> simp [negC] at hn <;> rfl
-        subst this; simp only [CmpOp.holds, decide_eq_true_eq]; omega
-      | some o =>
-        rw [hn] at h
-        have h1 := never_ok h a1 b1
-        cases h2 : c.holds x y with
-        | true => rfl
-        | false => rw [neg_holds c o hn x y h2] at h1; cases h1
+      exact sureC_ok hΓ hw.1 hw.2 h
     | _ => exact val _ hw h
+  | ne l r =>
+    simp only [sureQ, Bool.and_eq_true, Bool.or_eq_true] at h; simp only [trQ]
+    cases hl : semE m l with
+    | none => cases hr : semE m r with
+      | some y => rfl
+      | none =>
+        rcases h.1 with h | h
+        · obtain ⟨x, hx⟩ := (an_ok hΓ hw.1).2 (by simpa [mu] using h); rw [hl] at hx; cases hx
+        · obtain ⟨x, hx⟩ := (an_ok hΓ hw.2).2 (by simpa [mu] using h); rw [hr] at hx; cases hx
+    | some x => cases hr : semE m r with
+      | none => rfl
+      | some y =>
+        obtain ⟨a, ha, a1⟩ := valR_ok hΓ hw.1 hl
+        obtain ⟨b, hb, b1⟩ := valR_ok hΓ hw.2 hr
+        have h := h.2; rw [ha, hb] at h
+        have := never_ok h a1 b1
+        simp only [CmpOp.holds, decide_eq_false_iff_not] at this
+        simp only [trN, decide_eq_true_eq]; exact this
+  | ch l xs => exact sureH_ok hΓ xs l hw.1 hw.2 h
   | and a b iha ihb =>
     simp only [sureQ, Bool.and_eq_true] at h
     have ha := iha hw.1 h.1
@@ -714,6 +797,10 @@ theorem sem_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (e : E) : @semE E1 m e = @se
   | callN f as ih => exact ⟨by simp only [semE, ih.2, h], rfl⟩
   | acons a r iha ihr => exact ⟨rfl, by simp only [semA, iha.1, ihr.2]⟩
   | _ => exact ⟨rfl, rfl⟩
+theorem trH_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (xs : List (CmpOp × E)) : ∀ v, @trH E1 m v xs = @trH E2 m v xs := by
+  induction xs with
+  | nil => intro v; rfl
+  | cons x xs ih => intro v; simp only [trH, (sem_phi h m x.2).1, ih]
 theorem trQ_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (c : Cn) : @trQ E1 m c = @trQ E2 m c := by
   induction c with
   | val e =>
@@ -721,6 +808,8 @@ theorem trQ_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (c : Cn) : @trQ E1 m c = @tr
     cases e with
     | cmp c l r => simp only [trQ, (sem_phi h m l).1, (sem_phi h m r).1]
     | _ => exact key
+  | ne l r => simp only [trQ, (sem_phi h m l).1, (sem_phi h m r).1]
+  | ch l xs => simp only [trQ, (sem_phi h m l).1, trH_phi h m xs]
   | and a b iha ihb => simp only [trQ, iha, ihb]
   | or a b iha ihb => simp only [trQ, iha, ihb]
 theorem semR_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (R : Rows) : @semR E1 m R = @semR E2 m R := by
@@ -735,6 +824,10 @@ theorem Hit_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (e : 
   | callN f as ih => simp only [Hit, ih, (sem_phi h m as).2, h, hb]
   | acons a r iha ihr => simp only [Hit, iha, ihr]
   | _ => rfl
+theorem HitH_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (xs : List (CmpOp × E)) : ∀ v, @HitH E1 m v xs = @HitH E2 m v xs := by
+  induction xs with
+  | nil => intro v; rfl
+  | cons x xs ih => intro v; simp only [HitH, (sem_phi h m x.2).1, Hit_phi h hb m x.2, ih]
 theorem HitQ_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (c : Cn) : @HitQ E1 m c = @HitQ E2 m c := by
   induction c with
   | val e =>
@@ -742,6 +835,8 @@ theorem HitQ_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (c :
     cases e with
     | cmp c l r => simp only [HitQ, Hit_phi h hb m l, Hit_phi h hb m r]
     | _ => exact key
+  | ne l r => simp only [HitQ, Hit_phi h hb m l, Hit_phi h hb m r]
+  | ch l xs => simp only [HitQ, Hit_phi h hb m l, (sem_phi h m l).1, HitH_phi h hb m xs]
   | and a b iha ihb => simp only [HitQ, iha, ihb, trQ_phi h m a]
   | or a b iha ihb => simp only [HitQ, iha, ihb, trQ_phi h m a]
 theorem HitR_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (R : Rows) : @HitR E1 m R = @HitR E2 m R := by
@@ -778,6 +873,19 @@ theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
     exact ⟨⟨a1, b1⟩, by simp only [semA, a2, b2], by simp only [Hit, a3, b3]⟩
   | anil => exact ⟨fun h => h.elim, fun h => ⟨h, rfl, Iff.rfl⟩⟩
   | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
+theorem step_H (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ f vs ∧ (E2.Bad f vs ↔ E1.Bad f vs)) {base : Nat} {m : Nat → W} (xs : List (CmpOp × E)) : ∀ v, @wfH E1 base m v xs →
+    @wfH E2 base m v xs ∧ @trH E2 m v xs = @trH E1 m v xs ∧ (@HitH E2 m v xs ↔ @HitH E1 m v xs) := by
+  induction xs with
+  | nil => intro v _; exact ⟨trivial, rfl, Iff.rfl⟩
+  | cons x xs ih =>
+    intro v hw
+    obtain ⟨o, e⟩ := x
+    obtain ⟨a1, a2, a3⟩ := (step_E h e).1 hw.1
+    cases hc : trC o v (@semE E1 m e)
+    · refine ⟨⟨a1, fun h' => by rw [a2, hc] at h'; cases h'⟩, by simp only [trH, a2, hc, Bool.false_and], ?_⟩
+      simp only [HitH, a2, a3, hc, Bool.false_eq_true, false_and]
+    · obtain ⟨b1, b2, b3⟩ := ih _ (hw.2 hc)
+      exact ⟨⟨a1, fun _ => by rw [a2]; exact b1⟩, by simp only [trH, a2, b2], by simp only [HitH, a2, a3, b3]⟩
 theorem step_Q (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ f vs ∧ (E2.Bad f vs ↔ E1.Bad f vs)) {base : Nat} {m : Nat → W} (c : Cn) (hw : @wfQ E1 base m c) :
     @wfQ E2 base m c ∧ @trQ E2 m c = @trQ E1 m c ∧ (@HitQ E2 m c ↔ @HitQ E1 m c) := by
   induction c with
@@ -789,6 +897,12 @@ theorem step_Q (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
       obtain ⟨a1, a2, a3⟩ := (step_E h l).1 hw.1; obtain ⟨b1, b2, b3⟩ := (step_E h r).1 hw.2
       exact ⟨⟨a1, b1⟩, by simp only [trQ, a2, b2], by simp only [HitQ, a3, b3]⟩
     | _ => exact key hw
+  | ne l r =>
+    obtain ⟨a1, a2, a3⟩ := (step_E h l).1 hw.1; obtain ⟨b1, b2, b3⟩ := (step_E h r).1 hw.2
+    exact ⟨⟨a1, b1⟩, by simp only [trQ, a2, b2], by simp only [HitQ, a3, b3]⟩
+  | ch l xs =>
+    obtain ⟨a1, a2, a3⟩ := (step_E h l).1 hw.1; obtain ⟨b1, b2, b3⟩ := step_H h xs _ hw.2
+    exact ⟨⟨a1, by rw [a2]; exact b1⟩, by simp only [trQ, a2, b2], by simp only [HitQ, a2, a3, b3]⟩
   | and a b iha ihb =>
     obtain ⟨a1, a2, a3⟩ := iha hw.1
     cases ha : @trQ E1 m a
@@ -918,6 +1032,17 @@ theorem up_E (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
     exact ⟨fun h => h.elim, fun hw => ⟨(iha ho.1).1 hw.1, (ihr ho.2).2 hw.2⟩⟩
   | anil => exact ⟨fun h => h.elim, fun h => h⟩
   | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
+theorem up_H (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar f → P.G f k = some r → MINI ≤ r.1 ∧ r.2 ≤ M)
+    (hD : ∀ f vs, E1.Dom f vs → vs.length = P.ar f → (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) → GSP (P.ar f) (argM vs) (P.G f) → E2.Dom f vs)
+    {Γ : Ctx} (hΓ : GSP base m Γ) (xs : List (CmpOp × E)) : ∀ v, @okH B P.ar P.G base Γ xs = true → @wfH E1 base m v xs → @wfH E2 base m v xs := by
+  induction xs with
+  | nil => intro v _ _; trivial
+  | cons x xs ih =>
+    intro v ho hw
+    simp only [okH, List.all_cons, Bool.and_eq_true] at ho
+    have he : @semE E1 m x.2 = @semE E2 m x.2 := (sem_phi hΦ m x.2).1
+    refine ⟨(up_E hE hΦ hG hD hΓ x.2 ho.1).1 hw.1, fun hc => ?_⟩
+    have := ih _ ho.2 (hw.2 (by rw [he]; exact hc)); rw [he] at this; exact this
 theorem up_Q (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar f → P.G f k = some r → MINI ≤ r.1 ∧ r.2 ≤ M)
     (hD : ∀ f vs, E1.Dom f vs → vs.length = P.ar f → (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) → GSP (P.ar f) (argM vs) (P.G f) → E2.Dom f vs)
     {Γ : Ctx} (hΓ : GSP base m Γ) (c : Cn) (ho : @okQ B P.ar P.G base Γ c = true) (hw : @wfQ E1 base m c) : @wfQ E2 base m c := by
@@ -929,6 +1054,12 @@ theorem up_Q (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
       simp only [okQ, Bool.and_eq_true] at ho
       exact ⟨(up_E hE hΦ hG hD hΓ l ho.1).1 hw.1, (up_E hE hΦ hG hD hΓ r ho.2).1 hw.2⟩
     | _ => exact key ho hw
+  | ne l r =>
+    simp only [okQ, Bool.and_eq_true] at ho
+    exact ⟨(up_E hE hΦ hG hD hΓ l ho.1).1 hw.1, (up_E hE hΦ hG hD hΓ r ho.2).1 hw.2⟩
+  | ch l xs =>
+    simp only [okQ, Bool.and_eq_true] at ho
+    exact ⟨(up_E hE hΦ hG hD hΓ l ho.1).1 hw.1, by rw [← (sem_phi hΦ m l).1]; exact up_H hE hΦ hG hD hΓ xs _ ho.2 hw.2⟩
   | and a b iha ihb =>
     simp only [okQ, Bool.and_eq_true] at ho
     exact ⟨iha ho.1 hw.1, fun h => ihb ho.2 (hw.2 (by rw [trQ_phi hΦ]; exact h))⟩

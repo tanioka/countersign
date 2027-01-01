@@ -220,16 +220,17 @@ ntis1 : tl ?
 	0
 
 onnet : tl ? (seq2 (nh1 tl) 0)
-`トピック「sign/score」に数が届いたとき`
-nh1 : tl ?
-	(ntis1 tl) = 1 : nh1_body 0
-	0
 
 `変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
 `変数 点(Sign の名前は point)`
 point : 0x200000
 `変数 届いた(Sign の名前は arrived)`
 arrived : 0x200008
+
+`トピック「sign/score」に数が届いたとき`
+nh1 : tl ?
+	(ntis1 tl) = 1 : nh1_body 0
+	0
 
 `ブロック「もし ネットにつながっている なら」`
 blk1 : z ?

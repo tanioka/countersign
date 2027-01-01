@@ -59,15 +59,21 @@ def ev(e, env, hit):
 
 
 def gen_cond(r, d):
-    """条件: ("&"/"|", 条件, 条件)・("cmp", 記号, 左, 右)・("val", 式)"""
+    """条件: ("&"/"|", 条件, 条件)・("cmp", 記号, 左, 右)・("val", 式)・連ねた比べ ("ch", 左, [(記号, 項), …])(R119: 向きの揃った 3 項か `=` だけ)"""
     if d and r.random() < 0.35: return (r.choice("&|"), gen_cond(r, d - 1), gen_cond(r, d - 1))
     if r.random() < 0.12: return ("val", gen(r, 1))
     a = gen(r, r.choice([0, 0, 1, 2])); b = gen(r, r.choice([0, 0, 1])) if r.random() < 0.6 else str(r.choice([0, 1, 5, 300, -3]))
-    return ("cmp", r.choice(["<", "<=", ">", ">=", "="]), a, b) if r.random() < 0.7 else ("cmp", r.choice(["<", "<=", ">", ">=", "="]), b, a)
+    if r.random() < 0.2:
+        os_ = [r.choice(d) for d in [r.choice([["<", "<="], [">", ">="]])] * 2] if r.random() < 0.8 else ["="] * r.randrange(2, 4)
+        return ("ch", a, [(o, gen(r, r.choice([0, 0, 1, 2]))) for o in os_])
+    op = r.choice(["<", "<=", ">", ">=", "=", "!=", "!="])
+    return ("cmp", op, a, b) if r.random() < 0.7 else ("cmp", op, b, a)
 
 
 def gen_rows(r): return ("rows", [(gen_cond(r, r.randrange(3)), gen(r, r.randrange(3))) for _ in range(r.randrange(1, 4))] + ([(None, gen(r, r.randrange(3)))] if r.random() < 0.8 else []))
-def src_cond(c): return "(%s %s %s)" % (src(c[2]), c[1], src(c[3])) if c[0] == "cmp" else src(c[1]) if c[0] == "val" else "(%s %s %s)" % (src_cond(c[1]), c[0], src_cond(c[2]))
+def src_cond(c):
+    if c[0] == "ch": return "(%s%s)" % (src(c[1]), "".join(" %s %s" % (o, src(e)) for o, e in c[2]))
+    return "(%s %s %s)" % (src(c[2]), c[1], src(c[3])) if c[0] == "cmp" else src(c[1]) if c[0] == "val" else "(%s %s %s)" % (src_cond(c[1]), c[0], src_cond(c[2]))
 def src_body(e): return "".join("\n\t%s%s" % ("" if c is None else src_cond(c) + " : ", src(v)) for c, v in e[1]) if e[0] == "rows" else " " + src(e)
 
 
@@ -76,7 +82,11 @@ def ev_cond(c, env, hit):
     if c[0] == "&": return ev_cond(c[1], env, hit) and ev_cond(c[2], env, hit)
     if c[0] == "|": return ev_cond(c[1], env, hit) or ev_cond(c[2], env, hit)
     if c[0] == "val": return ev(c[1], env, hit) is not None
+    if c[0] == "ch":
+        vs = [ev(c[1], env, hit)] + [ev(e, env, hit) for _, e in c[2]]
+        return None not in vs and all({"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b}[o] for a, b, (o, _) in zip(vs, vs[1:], c[2]))
     a, b = ev(c[2], env, hit), ev(c[3], env, hit)
+    if c[1] == "!=": return a != b                          # 片方だけ `!_` なら成り立ち、両方 `!_` なら外れ(#313 の問1 ウ)
     return a is not None and b is not None and {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b}[c[1]]
 
 
@@ -95,6 +105,7 @@ def calls(r, e, ar, p):
 
 def calls_cond(r, c, ar):
     if c is None or c[0] == "val": return c and ("val", calls(r, c[1], ar, 0.2))
+    if c[0] == "ch": return ("ch", calls(r, c[1], ar, 0.15), [(o, calls(r, e, ar, 0.15)) for o, e in c[2]])
     return ("cmp", c[1], calls(r, c[2], ar, 0.15), calls(r, c[3], ar, 0.15)) if c[0] == "cmp" else (c[0], calls_cond(r, c[1], ar), calls_cond(r, c[2], ar))
 
 
