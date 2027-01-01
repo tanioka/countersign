@@ -2,7 +2,7 @@ import SirZP
 /-!
 # 既定の形(最小値を対で運ぶ)の、算術の式の翻訳と意味保存(SirZPE、2027-01-01)
 
-`SirZP` は演算 1 つの命令列を扱う。ここでは、式の木(名前・字面・符号・`+ - * / %`・ほかの関数への呼び)全体の翻訳 `compP` を、今の処理系の規則で定める。
+`SirZP` は演算 1 つの命令列を扱う。ここでは、式の木(名前・字面・符号・`+ - * / %`・比べの値・ほかの関数への呼び)全体の翻訳 `compP` を、今の処理系の規則で定める。
 
   * `an`: 式の値の範囲(処理系の `vrange`)と、`!_` になりうるか(`maybe`)。
   * `kd`: 項の種類。最小値にも `!_` にもなりうる項だけを、値の語と印の対で受ける(`imay`)。
@@ -129,6 +129,7 @@ def an [Att] (Γ : Ctx) : E → Option (Int × Int) × Bool
         | .div => !g && ((ml && mr) || !(c.isSome && c != some 0) || !(c.isSome && c != some (-1)))
         | .mod => !g && ((ml && mr) || !(c.isSome && c != some 0)))
   | .callN f as => (Att.rg f, Att.rm f || (an Γ as).2)
+  | .cmp _ l _ => ((an Γ l).1, true)
   | .acons a r => (none, (an Γ a).2 || (an Γ r).2)
   | .anil => (none, false)
   | _ => (some (MINI, M), true)
@@ -140,6 +141,7 @@ def nomin [Att] (Γ : Ctx) (e : E) : Bool := nominR (an Γ e).1
 def imay [Att] (Γ : Ctx) : E → Bool
   | .op o l r => !nomin Γ (.op o l r) && mu Γ (.op o l r)
   | .callN f as => !nomin Γ (.callN f as) && (Att.pr f || (Att.w1 f && f != Att.slf && mu Γ (.callN f as)))
+  | .cmp c l r => !nomin Γ (.cmp c l r)
   | _ => false
 
 def kd [Att] (Γ : Ctx) (e : E) : K := if imay Γ e then .pair else if mu Γ e then .may else if nomin Γ e then .val else .w1
@@ -244,6 +246,15 @@ def negP (m nm : Bool) : List H :=
   let t : List H := [h (.neg 0 0)] ++ (if nm then [] else [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 4), h .adrpI, .j (.mov1 14), .j .strF14])
   (if m then [h (.movz 13), h (.cmpR 0 13), h (.bc .eq (t.length + 1))] else []) ++ t
 
+/-- 符号の尾(項が、対で受けた比べの値の時): 印 0 の niche は `!_` のまま、印 1(最小値)は、符号を反すと溢れるので `!_` -/
+def negQ : List H :=
+  [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 6), .j (.cbz 17 12), h .adrpI, .j (.mov1 14), .j .strF14, h (.b 8),
+   h (.neg 0 0), h (.movz 13), h (.cmpR 0 13), h (.bc .ne 4), h .adrpI, .j (.mov1 14), .j .strF14]
+/-- 符号の項に、印を頼むか(処理系の `mreq`) -/
+def mreq [Att] (Γ : Ctx) : E → Bool
+  | .cmp c l r => imay Γ (.cmp c l r)
+  | _ => false
+
 def loadP (r : Nat) : E → I
   | .lit n => .movi r n
   | .neg (.lit n) => .movi r (-n)
@@ -266,6 +277,7 @@ def ff [Att] (Γ : Ctx) : E → Bool
   | .neg a => ff Γ a
   | .op _ l r => ff Γ l && ff Γ r && !imay Γ l
   | .callN _ _ => false
+  | .cmp _ _ _ => false
   | _ => true
 
 /-! ### 呼び -/
@@ -311,13 +323,37 @@ def callN1 [Att] (Γ : Ctx) (base : Nat) (aw : Bool) (d f : Nat) (as : E) : Nat 
 /-- 呼びの全体: 実引数を求める並び `A`・`!_` の見張り・レジスタへ・`bl`・答えの始末 -/
 def callP [Att] (Γ : Ctx) (base : Nat) (aw : Bool) (d f : Nat) (as : E) (A : List H) : List H := A ++ (preC Γ base aw d f as ++ finC Γ aw f as)
 
+/-! ### 比べの部品(条件の比べと、比べの値で使う)。`q` は、項に印を頼んだか -/
+
+/-- 成り立たない時の条件 -/
+def invC : CmpOp → Cond
+  | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt | .eq => .ne
+def stG (base d : Nat) (q : Bool) : List H := [h (.str 0 (base + d))] ++ (if q then [h (.str 17 (base + d + 1))] else [])
+def opdM (q : Bool) (e : E) : Nat := if simpleP e then 0 else if q then 2 else 1
+def opdL (base d reg : Nat) (e : E) : I := if simpleP e then loadP reg e else .ldr reg (base + d)
+/-- 項が `!_` なら外れへ(この塊の後ろの n 命令を飛ばす) -/
+def unitG [Att] (Γ : Ctx) (base d reg n : Nat) (q : Bool) (e : E) : List H :=
+  if mu Γ e then
+    (if q then [h (.cmpR reg 13), h (.bc .ne 3), h (.ldr 16 (base + d + 1)), .j (.cbz 16 (n + 1))] else [h (.cmpR reg 13), h (.bc .eq (n + 1))])
+  else []
+/-- 置いてある 2 つの項の比べ: `l` は枠の `dl`、`r` は `dr`。どちらかが `!_` か、成り立たなければ外れへ -/
+def pairG [Att] (Γ : Ctx) (base dl dr n : Nat) (ql qr : Bool) (c : CmpOp) (l r : E) : List H :=
+  let ur := unitG Γ base dr 10 (n + 2) qr r
+  [h (opdL base dl 9 l), h (opdL base dr 10 r)] ++
+    ((if mu Γ l || mu Γ r then [h (.movz 13)] else []) ++ (unitG Γ base dl 9 (ur.length + (n + 2)) ql l ++ (ur ++ [h (.cmpR 9 10), h (.bc (invC c) (n + 1))])))
+/-- 比べの値の、項を預けた後: 成り立てば左の項、外れれば `!_`。印を読まない所(`aw` でない)では、左の項(必ず値の 1 語)の最小値は `!_` と見分けられないので止まる -/
+def valCmp [Att] (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (c : CmpOp) (l r : E) : List H :=
+  let U : List H := [h (.movz 0)] ++ (if aw then [.j (.mov0 17)] else [])
+  let V : List H := [h (opdL base d 0 l)] ++ ((if aw then [.j (.mov1 17)] else if !mu Γ l && !nomin Γ l then [h (.movz 13), h (.cmpR 0 13), .trapEq] else []) ++ [h (.b (U.length + 1))])
+  pairG Γ base d dr V.length ql qr c l r ++ (V ++ U)
+
 mutual
 /-- 式の翻訳。`aw` は、受ける所が印を読むか(読むなら最小値を印 1 の対で出し、読まないなら最小値で罠 7 に止まる)。`d` は途中の値の枠の深さ -/
 def compP [Att] (Γ : Ctx) (base : Nat) : Bool → Nat → E → List H
   | _, _, .lit n => [h (.movi 0 n)]
   | _, _, .var k => [h (.ldr 0 k)]
   | _, _, .neg (.lit n) => [h (.movi 0 (-n))]
-  | _, d, .neg a => compP Γ base false d a ++ negP (mu Γ a) (nomin Γ a)
+  | _, d, .neg a => compP Γ base (mreq Γ a) d a ++ (if mreq Γ a then negQ else negP (mu Γ a) (nomin Γ a))
   | aw, d, .op o l r =>
       let lf := imay Γ l; let rf := imay Γ r; let c := cint r; let keep := !rf && ff Γ r
       let t := tailP o (kd Γ l) (kd Γ r) aw (c.isSome && c != some 0) (c.isSome && c != some (-1)) (bigL c)
@@ -327,6 +363,9 @@ def compP [Att] (Γ : Ctx) (base : Nat) : Bool → Nat → E → List H
         ++ compP Γ base rf (if lf && !keep then d + 2 else d + 1) r ++ [h (.mov 10 0), h (.ldr 9 (base + d))]
         ++ (if lf && !keep then [h (.ldr 16 (base + d + 1))] else []) ++ t
   | aw, d, .callN f as => callP Γ base aw d f as (compA Γ base f 0 d (callN1 Γ base aw d f as) as)
+  | aw, d, .cmp c l r =>
+      let ql := aw && imay Γ l; let qr := aw && imay Γ r; let dr := d + opdM ql l
+      (if simpleP l then [] else compP Γ base ql d l ++ stG base d ql) ++ ((if simpleP r then [] else compP Γ base qr dr r ++ stG base dr qr) ++ valCmp Γ base d dr aw ql qr c l r)
   | _, _, _ => []
 
 /-- 実引数の翻訳: 左から順に求めて枠に置く。最小値を渡してよい口の、対で受ける項は、`!_` ならその場で「呼び全体が `!_`」(この並びの後ろの n 命令の先)へ -/
@@ -338,6 +377,9 @@ def compA [Att] (Γ : Ctx) (base f : Nat) : Nat → Nat → Nat → E → List H
           (if Att.sf f i && imay Γ a then [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 2), .j (.cbz 17 (R.length + n + 1))] else []))) ++ R
   | _, _, _, _ => []
 end
+
+/-- 比べの項: 名前・字面でなければ求めて、枠に預ける(印を頼んだ項は、印も隣へ) -/
+def opdG [Att] (Γ : Ctx) (base d : Nat) (q : Bool) (e : E) : List H := if simpleP e then [] else compP Γ base q d e ++ stG base d q
 
 /-- 関数の答えとしての式: 対で返すか、最小値を持ちうる 1 語の値(印 1 を添える)なら印を読む -/
 def rootAw [Att] (Γ : Ctx) (e : E) : Bool := imay Γ e || (!mu Γ e && !nomin Γ e)
@@ -1215,6 +1257,11 @@ def negD : Option Int → Option Int
   | none => none
   | some z => clampD (-z)
 
+/-- 比べが成り立つか(どちらかが `!_` なら外れ) -/
+def trC (c : CmpOp) : Option Int → Option Int → Bool
+  | some a, some b => c.holds a b
+  | _, _ => false
+
 mutual
 /-- 式の意味(値域 `[-2^63, M]`。`!_` は算術の単位元)。名前の値は、枠の語をそのまま読んだ数(どのビット列も値)。呼びは、`!_` の実引数があれば呼び全体が `!_` -/
 def semE (m : Nat → W) : E → Option Int
@@ -1223,6 +1270,7 @@ def semE (m : Nat → W) : E → Option Int
   | .neg a => negD (semE m a)
   | .op o l r => arithD o (semE m l) (semE m r)
   | .callN f as => match semA m as with | some vs => Env.Φ f vs | none => none
+  | .cmp c l r => if trC c (semE m l) (semE m r) then semE m l else none
   | _ => none
 /-- 実引数の並び: 全部が値なら、その並び -/
 def semA (m : Nat → W) : E → Option (List Int)
@@ -1244,6 +1292,7 @@ def wfA (base : Nat) (m : Nat → W) : E → Prop
   | .neg a => wfA base m a
   | .op _ l r => wfA base m l ∧ wfA base m r
   | .callN f as => wfL base m as ∧ lenA as ≤ 8 ∧ ∀ vs, semA m as = some vs → Env.Dom f vs
+  | .cmp _ l r => wfA base m l ∧ wfA base m r
   | _ => False
 def wfL (base : Nat) (m : Nat → W) : E → Prop
   | .acons a r => wfA base m a ∧ wfL base m r
@@ -1318,6 +1367,10 @@ theorem semE_in {m : Nat → W} {base : Nat} {e : E} (hw : wfA base m e) {z : In
       rw [ha] at h
       obtain ⟨r, hr, h1, h2⟩ := EnvOk.rg f vs z (hw.2.2 vs ha) h
       have := EnvOk.bd f r hr; omega
+  | cmp c l r ihl _ =>
+    simp only [semE] at h; split at h
+    · exact ihl hw.1 h
+    · cases h
   | _ => exact absurd hw (by simp [wfA])
 
 /-! 積と商は、範囲の 4 つの角の間 -/
@@ -1581,6 +1634,7 @@ theorem an_bd {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e :
         · exact un_bd h3 h2
         · exact un_bd (un_bd h3 h1) h2
   | callN f as _ => exact fun r h => EnvOk.bd f r h
+  | cmp c l r ihl _ => intro q h; simp only [an] at h; exact ihl hw.1 q h
   | _ => exact absurd hw (by simp [wfA])
 
 /-- 範囲の見積もりの正しさ(`rng` が答えた式は必ず値で範囲の中。`an` の範囲と、`!_` になりうるかの見分け。実引数の並びは、なりえなければ全部が値) -/
@@ -1769,6 +1823,11 @@ theorem both_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (e
     obtain ⟨vs, hvs⟩ := ihr.2 hw.2 h.2
     exact ⟨z :: vs, by simp only [semA, hz, hvs]⟩
   | anil => exact ⟨fun hw => hw.elim, fun _ _ => ⟨[], rfl⟩⟩
+  | cmp c l r ihl _ =>
+    refine ⟨fun hw => ⟨fun r h => (by cases h), fun z h => ?_, fun h => (by cases h)⟩, fun hw => hw.elim⟩
+    simp only [semE] at h; split at h
+    · exact (ihl.1 hw.1).2.1 z h
+    · cases h
   | _ => exact ⟨fun hw => hw.elim, fun hw => hw.elim⟩
 
 theorem rng_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : wfA base m e) {r : Int × Int} (h : rng Γ e = some r) :
@@ -1894,7 +1953,7 @@ omit [Att] [Env] [EnvOk] in
 theorem negP_nw (m nm : Bool) : (negP m nm).all nwH = true := by cases m <;> cases nm <;> decide
 omit [Env] [EnvOk] in
 theorem compP_neg (Γ : Ctx) (base : Nat) (aw : Bool) (d : Nat) {a : E} (h : ∀ n, a ≠ .lit n) :
-    compP Γ base aw d (.neg a) = compP Γ base false d a ++ negP (mu Γ a) (nomin Γ a) := by cases a <;> first | rfl | exact absurd rfl (h _)
+    compP Γ base aw d (.neg a) = compP Γ base (mreq Γ a) d a ++ (if mreq Γ a then negQ else negP (mu Γ a) (nomin Γ a)) := by cases a <;> first | rfl | exact absurd rfl (h _)
 
 omit [Env] [EnvOk] in
 theorem compP_nw (Γ : Ctx) (base : Nat) (e : E) (aw : Bool) (d : Nat) (h : ff Γ e = true) : (compP Γ base aw d e).all nwH = true := by
@@ -1904,7 +1963,10 @@ theorem compP_nw (Γ : Ctx) (base : Nat) (e : E) (aw : Bool) (d : Nat) (h : ff �
   | neg a ih =>
     by_cases hl : ∃ n, a = .lit n
     · obtain ⟨n, rfl⟩ := hl; rfl
-    · rw [compP_neg Γ base aw d (fun n hn => hl ⟨n, hn⟩), List.all_append, ih false d h, negP_nw]; rfl
+    · rw [compP_neg Γ base aw d (fun n hn => hl ⟨n, hn⟩), List.all_append, ih _ d h]
+      cases mreq Γ a
+      · simp only [Bool.false_eq_true, ite_false, negP_nw]; rfl
+      · rfl
   | op o l r ihl ihr =>
     simp only [ff, Bool.and_eq_true] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
@@ -1916,6 +1978,7 @@ theorem compP_nw (Γ : Ctx) (base : Nat) (e : E) (aw : Bool) (d : Nat) (h : ff �
     · simp only [List.all_append, List.all_cons, List.all_nil, tail_nw, ihl false d h1, Bool.false_and, Bool.false_eq_true, ite_false]
       rw [ihr _ _ h2]; rfl
   | callN f as _ => cases h
+  | cmp c l r _ _ => cases h
   | _ => rfl
 
 /-! ## 式の翻訳の正しさ -/
@@ -1926,6 +1989,7 @@ def PostE (Γ : Ctx) (aw : Bool) : E → Option Int → W → W → Prop
   | .var _, v, x, _ => v = some x.toInt
   | .neg _, v, x, _ => decode x = v
   | .op _ _ _, v, x, f => RP aw v x f
+  | .cmp _ _ _, v, x, f => RP aw v x f
   | .callN g as, v, x, f => if aw && imay Γ (.callN g as) then decodeP x f = v else if mu Γ (.callN g as) then decode x = v else v = some x.toInt
   | _, _, _, _ => False
 
@@ -1935,6 +1999,7 @@ def Hit (m : Nat → W) : E → Prop
   | .op o l r => semE m (.op o l r) = some MINI ∨ Hit m l ∨ Hit m r
   | .callN f as => Hit m as ∨ ∃ vs, semA m as = some vs ∧ (Env.Bad f vs ∨ Env.Φ f vs = some MINI)
   | .acons a r => Hit m a ∨ Hit m r
+  | .cmp c l r => semE m (.cmp c l r) = some MINI ∨ Hit m l ∨ Hit m r
   | _ => False
 
 omit [Att] [EnvOk] in
@@ -1948,6 +2013,7 @@ theorem semB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i
   | callN f as ih => exact ⟨fun hw => by simp only [semE]; rw [ih.2 hw.1], fun h => h.elim⟩
   | acons a r iha ihr => exact ⟨fun h => h.elim, fun hw => by simp only [semA]; rw [iha.1 hw.1, ihr.2 hw.2]⟩
   | anil => exact ⟨fun h => h.elim, fun _ => rfl⟩
+  | cmp c l r ihl ihr => exact ⟨fun hw => by simp only [semE]; rw [ihl.1 hw.1, ihr.1 hw.2], fun h => h.elim⟩
   | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
 omit [Att] [EnvOk] in
 theorem semE_congr {m m' : Nat → W} {base : Nat} {e : E} (hw : wfA base m e) (h : ∀ i, i < base → m' i = m i) : semE m' e = semE m e := (semB_congr h e).1 hw
@@ -1964,6 +2030,7 @@ theorem wfB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i 
   | callN f as ih => exact ⟨fun hw => ⟨ih.2 hw.1, hw.2.1, fun vs hv => hw.2.2 vs (by rw [← semA_congr hw.1 h]; exact hv)⟩, fun h => h.elim⟩
   | acons a r iha ihr => exact ⟨fun h => h.elim, fun hw => ⟨iha.1 hw.1, ihr.2 hw.2⟩⟩
   | anil => exact ⟨fun h => h.elim, fun h => h⟩
+  | cmp c l r ihl ihr => exact ⟨fun hw => ⟨ihl.1 hw.1, ihr.1 hw.2⟩, fun h => h.elim⟩
   | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
 omit [Att] [EnvOk] in
 theorem wfA_congr {m m' : Nat → W} {base : Nat} {e : E} (hw : wfA base m e) (h : ∀ i, i < base → m' i = m i) : wfA base m' e := (wfB_congr h e).1 hw
@@ -1990,6 +2057,13 @@ theorem HitB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i
     intro hw hh
     have hw := hw.elim False.elim id
     exact hh.imp (iha (Or.inl hw.1)) (ihr (Or.inr hw.2))
+  | cmp c l r ihl ihr =>
+    intro hw hh
+    have hw := hw.elim id False.elim
+    rcases hh with h1 | h1 | h1
+    · left; rw [← semE_congr (e := .cmp c l r) hw h]; exact h1
+    · right; left; exact ihl (Or.inl hw.1) h1
+    · right; right; exact ihr (Or.inl hw.2) h1
   | _ => exact fun _ hh => hh
 omit [Att] [EnvOk] in
 theorem Hit_congr {m m' : Nat → W} {base : Nat} {e : E} (hw : wfA base m e) (h : ∀ i, i < base → m' i = m i) (hh : Hit m' e) : Hit m e := HitB_congr h e (Or.inl hw) hh
@@ -2032,6 +2106,12 @@ theorem opd_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e 
     | neg a => exact two h rfl
     | op o l r =>
       cases hi : imay Γ (.op o l r)
+      · rw [hi] at h; exact two h hi
+      · rw [hi] at h
+        unfold kd; rw [hi]; simp only [ite_true]
+        exact ⟨h, trivial, fun _ h2 => by simp [isK] at h2⟩
+    | cmp c l r =>
+      cases hi : imay Γ (.cmp c l r)
       · rw [hi] at h; exact two h hi
       · rw [hi] at h
         unfold kd; rw [hi]; simp only [ite_true]
@@ -2113,6 +2193,31 @@ theorem negP_ok {m : Bool} {nm : Bool} {v : Option Int} {x : W} {s : St} {T : Pr
     cases m <;> cases nm <;> simp [WP, negP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, h0, hN] <;>
       (try simp only [show (-x = NICHE) = False by simpa using hzn, decide_false, Bool.not_false, ite_true]) <;> (try simp [ex]) <;> simpa using goal
 
+omit [Att] in
+/-- 符号の尾(対で受けた比べの値) -/
+theorem negQ_ok {v : Option Int} {s : St} {T : Prop} (hd : decodeP (s.r 0) (s.r 17) = v) :
+    WP negQ 0 s T (fun k t => k = 0 ∧ t.m = s.m ∧ decode (t.r 0) = negD v) := by
+  refine WP.ofEx rfl ?_
+  have hx := toInt_bounds (s.r 0)
+  by_cases hN : s.r 0 = NICHE
+  · by_cases hf : s.r 17 = 0#64
+    · have hv : v = none := by rw [← hd]; simp [decodeP, hN, hf]
+      subst hv
+      simp [WP, negQ, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hN, hf, decode, negD]
+    · have hv : v = some (-(2 ^ 63)) := by rw [← hd]; simp [decodeP, hN, hf]; rfl
+      subst hv
+      have hc : negD (some (-(2 ^ 63))) = none := by simp only [negD]; exact clampD_none _ (by omega)
+      rw [hc]
+      simp [WP, negQ, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hN, hf, decode]
+  · have hv : v = some (s.r 0).toInt := by rw [← hd]; simp [decodeP, hN]
+    have hN' := mt (niche_iff (s.r 0)).2 hN
+    have hz : (0 - s.r 0).toInt = -(s.r 0).toInt := by rw [BitVec.toInt_sub]; simp only [Int.bmod_def]; simp; omega
+    have hzn : ¬ (0 - s.r 0 = NICHE) := by rw [niche_iff, hz]; omega
+    have goal : decode (0 - s.r 0) = negD v := by
+      rw [hv]; simp only [negD]; rw [clampD_some _ (by omega), ← hz]; simp only [decode]; exact ite_eq_right hzn
+    simp [WP, negQ, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hN]
+    (try simp only [show (-(s.r 0) = NICHE) = False by simpa using hzn, decide_false, Bool.not_false, ite_true]) <;> (try simp [ex]) <;> simpa using goal
+
 /-- 尾を式の値へつなぐ: 左(x9・x16)と右(x10・x17)に項の値が置かれていれば、尾の後に演算の値が置かれる -/
 theorem op_tail {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {o : AOp} {l r : E} {aw : Bool} (hwl : wfA base m l) (hwr : wfA base m r) {x fx y fy : W} {s : St}
     (hl : PostE Γ (imay Γ l) l (semE m l) x fx) (hr : PostE Γ (imay Γ r) r (semE m r) y fy)
@@ -2170,10 +2275,276 @@ theorem post_word {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) 
   | var k => exact ⟨fun h => (by cases h), fun _ => h⟩
   | neg a => exact ⟨fun _ => h, fromDec h⟩
   | op o l r => exact ⟨fun _ => h, fromDec h⟩
+  | cmp c l r => exact ⟨fun _ => h, fromDec h⟩
   | callN g as =>
     simp only [PostE, Bool.false_and, Bool.false_eq_true, ite_false] at h
     exact ⟨fun hu => by rw [hu] at h; exact h, fun hu => by rw [hu] at h; exact h⟩
   | _ => exact absurd hw (by simp [wfA])
+
+/-! ### 比べの値 -/
+
+/-- 預けた項: 後で(枠の `base + d + opdM` より前が同じ状態から)取り出せば、値の語がレジスタに、印が枠にある -/
+def Ldd (Γ : Ctx) (base d : Nat) (q : Bool) (e : E) (v : Option Int) (m : Nat → W) : Prop :=
+  ∀ (u : St) (reg : Nat), (∀ i, i < base + d + opdM q e → u.m i = m i) →
+    ∃ x f u', actH (h (opdL base d reg e)) u = some (0, u') ∧ u'.m = u.m ∧ u'.r reg = x ∧ (∀ i, i ≠ reg → u'.r i = u.r i) ∧
+      PostE Γ q e v x f ∧ (q = true → u.m (base + d + 1) = f)
+
+omit [EnvOk] in
+theorem opdG_ok {Γ : Ctx} {base d : Nat} {q : Bool} {e : E} {s : St} (hq : q = true → imay Γ e = true) (hw : wfA base s.m e)
+    (hc : WP (compP Γ base q d e) 0 s (Hit s.m e) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ PostE Γ q e (semE s.m e) (t.r 0) (t.r 17))) :
+    WP (opdG Γ base d q e) 0 s (Hit s.m e) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ Ldd Γ base d q e (semE s.m e) t.m) := by
+  cases hs : simpleP e
+  · simp only [opdG, stG, hs, Bool.false_eq_true, ite_false]
+    apply WP.append
+    refine WP.mono hc id ?_
+    rintro k t ⟨rfl, hm, hp⟩
+    refine WP.append (a := [h (.str 0 (base + d))]) (wp_act rfl ?_)
+    generalize hS1 : stepJ (.i (.str 0 (base + d))) t = s1
+    have r1 : s1.r = t.r := by rw [← hS1]; rfl
+    have m1 : s1.m (base + d) = t.r 0 := by rw [← hS1]; simp [stepJ, step]
+    have m1' : ∀ i, i < base + d → s1.m i = s.m i := by intro i hi; rw [← hm i hi, ← hS1]; simp [stepJ, step]; omega
+    have hL : ∀ (t' : St), t'.m (base + d) = t.r 0 → (q = true → t'.m (base + d + 1) = t.r 17) → Ldd Γ base d q e (semE s.m e) t'.m := by
+      intro t' h0 h1 u reg hu
+      have hN : 1 ≤ opdM q e := by simp only [opdM, hs, Bool.false_eq_true, ite_false]; split <;> omega
+      refine ⟨t.r 0, t.r 17, stepJ (.i (.ldr reg (base + d))) u, by simp only [opdL, hs, Bool.false_eq_true, ite_false]; rfl, rfl, ?_, ?_, hp, ?_⟩
+      · simp [stepJ, step, St.set]; rw [hu _ (by omega)]; exact h0
+      · intro i hi; simp [stepJ, step, St.set, hi]
+      · intro hi
+        have hN2 : opdM q e = 2 := by simp only [opdM, hs, hi, Bool.false_eq_true, ite_false, ite_true]
+        rw [hu _ (by omega)]; exact h1 hi
+    cases hi : q
+    · rw [hi] at hL; exact ⟨rfl, m1', hL s1 m1 (fun h => by cases h)⟩
+    · rw [hi] at hL; refine wp_act rfl ⟨rfl, ?_, hL _ ?_ ?_⟩
+      · intro i hi; rw [← m1' i hi]; simp [stepJ, step]; omega
+      · simp [stepJ, step]; exact m1
+      · intro _; simp [stepJ, step, r1]
+  · simp only [opdG, hs, ite_true]
+    refine ⟨rfl, fun _ _ => rfl, ?_⟩
+    intro u reg hu
+    obtain ⟨hi, hf⟩ := simple_facts Γ hs
+    have hq0 : q = false := by cases q
+                               · rfl
+                               · rw [hq rfl] at hi; cases hi
+    obtain ⟨t, h1, h2, h3, h4⟩ := hf u.m base (wfA_congr hw (fun i hi => hu i (by omega))) u reg rfl
+    refine ⟨t.r reg, t.r 17, t, by simp only [opdL, hs, ite_true]; exact h1, h2, rfl, h3, ?_, fun h => by rw [hq0] at h; cases h⟩
+    rw [hq0, ← semE_congr hw (fun i hi => hu i (by omega))]; exact h4
+
+/-- 見分けと種類のつながり: `!_` になりえないなら値、なりうる 1 語の項は `NICHE` が `!_`、対の項は印で読む -/
+theorem unit_read {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : wfA base m e) {x f : W} (hp : PostE Γ (imay Γ e) e (semE m e) x f) :
+    (mu Γ e = false → (semE m e).isSome = true) ∧
+    (mu Γ e = true → imay Γ e = false → (semE m e).isSome = decide (x ≠ NICHE)) ∧
+    (imay Γ e = true → (semE m e).isSome = (decide (x ≠ NICHE) || decide (f ≠ 0))) ∧
+    ((semE m e).isSome = true → semE m e = some x.toInt) := by
+  obtain ⟨a, b, c⟩ := opd_ok hΓ hw hp
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro hm; obtain ⟨z, hz⟩ := (an_ok (m := m) hΓ hw).2 hm; rw [hz]; rfl
+  · intro hm hi
+    have : kd Γ e = .may := by unfold kd; rw [hi, hm]; rfl
+    rw [← a, this]; simp only [decK, decode]; by_cases hx : x = NICHE <;> simp [hx]
+  · intro hi
+    have : kd Γ e = .pair := by unfold kd; rw [hi]; rfl
+    rw [← a, this]; simp only [decK, decodeP]; by_cases hx : x = NICHE <;> by_cases hf : f = 0#64 <;> simp [hx, hf]
+  · intro hs
+    rw [← a] at hs ⊢
+    rw [decK_eq _ _ _ b] at hs ⊢
+    cases hpr : present (kd Γ e) x f
+    · rw [hpr] at hs; cases hs
+    · rfl
+
+/-- 同じ事を、印を頼んだか `q` で -/
+theorem read_g {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : wfA base m e) {q : Bool} (hq : q = true → imay Γ e = true) {x f : W} (hp : PostE Γ q e (semE m e) x f) :
+    (mu Γ e = false → (semE m e).isSome = true) ∧
+    (mu Γ e = true → q = false → (semE m e).isSome = decide (x ≠ NICHE)) ∧
+    (q = true → (semE m e).isSome = (decide (x ≠ NICHE) || decide (f ≠ 0))) ∧
+    ((semE m e).isSome = true → semE m e = some x.toInt) := by
+  cases q
+  · obtain ⟨p1, p2⟩ := post_word hΓ hw hp
+    refine ⟨fun hm => by rw [p2 hm]; rfl, fun hm _ => ?_, fun h => (by cases h), fun hs => ?_⟩
+    · rw [← p1 hm]; simp only [decode]; by_cases hx : x = NICHE <;> simp [hx]
+    · cases hm : mu Γ e
+      · exact p2 hm
+      · have h1 := p1 hm; rw [← h1] at hs ⊢; simp only [decode] at hs ⊢; by_cases hx : x = NICHE <;> simp [hx] at hs ⊢
+  · have hi := hq rfl
+    obtain ⟨a, -, c, d⟩ := unit_read hΓ hw (by rw [hi]; exact hp)
+    exact ⟨a, fun _ h => (by cases h), fun _ => c hi, d⟩
+
+theorem unitG_ok {Γ : Ctx} {m : Nat → W} {base d reg n : Nat} {q : Bool} {e : E} {s : St} {T : Prop} (hΓ : GSP base m Γ) (hw : wfA base m e) (hq : q = true → imay Γ e = true) {x f : W}
+    (hp : PostE Γ q e (semE m e) x f) (hx : s.r reg = x) (hf : q = true → s.m (base + d + 1) = f) (h13 : mu Γ e = true → s.r 13 = NICHE) :
+    WP (unitG Γ base d reg n q e) 0 s T (fun k t => k = (if (semE m e).isSome = true then 0 else n) ∧ t.m = s.m ∧ ∀ i, i ≠ 16 → t.r i = s.r i) := by
+  obtain ⟨u1, u3, u4, -⟩ := read_g hΓ hw hq hp
+  unfold unitG
+  cases hm : mu Γ e
+  · simp only [Bool.false_eq_true, ite_false]; rw [u1 hm]; exact ⟨rfl, rfl, fun _ _ => rfl⟩
+  · simp only [ite_true]
+    have h13 := h13 hm
+    cases hi : q
+    · rw [u3 hm hi]
+      by_cases hn : x = NICHE
+      · have hc : (s.r reg = s.r 13) = True := by rw [hx, h13, hn]; simp
+        simp [WP, ex, actH, actJ, stepJ, step, St.flagsSub, Cond.holds, hc, hn]
+      · have hc : (s.r reg = s.r 13) = False := by rw [hx, h13]; simp [hn]
+        simp [WP, ex, actH, actJ, stepJ, step, St.flagsSub, Cond.holds, hc, hn]
+    · rw [u4 hi]
+      have hf := hf hi
+      by_cases hn : x = NICHE
+      · have hc : (s.r reg = s.r 13) = True := by rw [hx, h13, hn]; simp
+        by_cases hz : f = 0#64
+        · simp [WP, ex, actH, actJ, stepJ, step, St.flagsSub, St.set, Cond.holds, hc, hn, hf, hz]
+          intro i hi h16; exact absurd h16 hi
+        · simp [WP, ex, actH, actJ, stepJ, step, St.flagsSub, St.set, Cond.holds, hc, hn, hf, hz]
+          intro i hi h16; exact absurd h16 hi
+      · have hc : (s.r reg = s.r 13) = False := by rw [hx, h13]; simp [hn]
+        simp [WP, ex, actH, actJ, stepJ, step, St.flagsSub, Cond.holds, hc, hn]
+
+omit [Att] [Env] [EnvOk] in
+theorem invC_ok (s : St) (c : CmpOp) (a b : W) : (invC c).holds (s.flagsSub a b) = !c.holds a.toInt b.toInt := by
+  cases c <;> simp only [invC, CmpOp.holds, hold_lt, hold_ge, hold_gt, hold_le, hold_ne] <;> rw [← decide_not] <;> apply decide_eq_decide.2 <;> omega
+
+omit [Env] [EnvOk] in
+theorem unitG_len (Γ : Ctx) (base d reg n n' : Nat) (q : Bool) (e : E) : (unitG Γ base d reg n q e).length = (unitG Γ base d reg n' q e).length := by
+  unfold unitG; split
+  · split <;> rfl
+  · rfl
+
+omit [Att] [Env] [EnvOk] in
+theorem skip_b (b : Bool) (n : Nat) : (if (!b) = true then n + 1 - 1 else 0) = if b = true then 0 else n := by cases b <;> simp
+
+omit [EnvOk] in
+theorem Ldd.up {Γ : Ctx} {base d : Nat} {q : Bool} {e : E} {v : Option Int} {m m' : Nat → W} (h : Ldd Γ base d q e v m) (hm : ∀ i, i < base + d + opdM q e → m' i = m i) : Ldd Γ base d q e v m' :=
+  fun u reg hu => h u reg (fun i hi => by rw [hu i hi, hm i hi])
+
+/-- 置いてある 2 つの項の比べ -/
+theorem pairG_ok {Γ : Ctx} {base dl dr n : Nat} {ql qr : Bool} {c : CmpOp} {l r : E} {m : Nat → W} {t2 : St} {T : Prop} (hΓ : GSP base m Γ) (hwl : wfA base m l) (hwr : wfA base m r) (hql : ql = true → imay Γ l = true) (hqr : qr = true → imay Γ r = true)
+    (tl : Ldd Γ base dl ql l (semE m l) t2.m) (tr : Ldd Γ base dr qr r (semE m r) t2.m) :
+    WP (pairG Γ base dl dr n ql qr c l r) 0 t2 T (fun k t => k = (if trC c (semE m l) (semE m r) = true then 0 else n) ∧ t.m = t2.m) := by
+  unfold pairG; simp only
+  obtain ⟨x, fx, u1, a1, a2, a3, a4, a5, a6⟩ := tl t2 9 (fun i hi => rfl)
+  obtain ⟨y, fy, u2, b1, b2, b3, b4, b5, b6⟩ := tr u1 10 (fun i hi => by rw [a2])
+  have hload : WP [h (opdL base dl 9 l), h (opdL base dr 10 r)] 0 t2 T (fun k t => k = 0 ∧ t = u2) := by
+    simp only [WP, ex, a1, b1]; exact ⟨trivial, trivial⟩
+  apply WP.append
+  refine WP.mono hload id ?_
+  rintro k t' ⟨rfl, rfl⟩
+  have h9 : t'.r 9 = x := by rw [b4 9 (by omega)]; exact a3
+  have hm : t'.m = t2.m := by rw [b2, a2]
+  -- 印のビット列
+  apply WP.append
+  have h13 : WP (if (mu Γ l || mu Γ r) = true then [h (.movz 13)] else []) 0 t' (T)
+      (fun k t => k = 0 ∧ t.m = t'.m ∧ t.r 9 = x ∧ t.r 10 = y ∧ ((mu Γ l || mu Γ r) = true → t.r 13 = NICHE)) := by
+    cases hu : (mu Γ l || mu Γ r)
+    · exact ⟨rfl, rfl, h9, b3, fun h => by cases h⟩
+    · refine wp_act rfl ⟨rfl, rfl, ?_, ?_, ?_⟩ <;> simp [stepJ, step, St.set, h9, b3]
+  refine WP.mono h13 id ?_
+  rintro k t3 ⟨rfl, m3, r9, r10, r13⟩
+  -- 左
+  apply WP.append
+  refine WP.mono (unitG_ok hΓ hwl hql a5 r9 (fun hi => by rw [m3, hm, ← a6 hi]) (fun hu => r13 (by simp [hu]))) id ?_
+  rintro k t4 ⟨rfl, m4, e4⟩
+  have sl := (read_g hΓ hwl hql a5).2.2.2
+  have sr := (read_g hΓ hwr hqr b5).2.2.2
+  have frame : t4.m = t2.m := by rw [m4, m3, hm]
+  cases hvl : semE m l with
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ite_false, trC]
+    refine WP.skip (k := n) (by simp; omega) ⟨rfl, frame⟩
+  | some zl =>
+    have hxl : x.toInt = zl := by have := sl (by rw [hvl]; rfl); rw [hvl] at this; cases this; rfl
+    simp only [Option.isSome_some, ite_true]
+    -- 右
+    apply WP.append
+    refine WP.mono (unitG_ok hΓ hwr hqr b5 (s := t4) (by rw [e4 10 (by omega)]; exact r10) (fun hi => by rw [m4, m3, b2, ← b6 hi]) (fun hu => by rw [e4 13 (by omega)]; exact r13 (by simp [hu]))) id ?_
+    rintro k t5 ⟨rfl, m5, e5⟩
+    have frame5 : t5.m = t2.m := by rw [m5]; exact frame
+    cases hvr : semE m r with
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ite_false, trC]
+      exact WP.skip (k := n) (by simp; omega) ⟨rfl, frame5⟩
+    | some zr =>
+      have hyr : y.toInt = zr := by have := sr (by rw [hvr]; rfl); rw [hvr] at this; cases this; rfl
+      simp only [Option.isSome_some, ite_true, trC]
+      have q9 : t5.r 9 = x := by rw [e5 9 (by omega), e4 9 (by omega)]; exact r9
+      have q10 : t5.r 10 = y := by rw [e5 10 (by omega), e4 10 (by omega)]; exact r10
+      simp only [WP, ex, actH, actJ, stepJ, step, q9, q10]
+      have hh := invC_ok { t5 with pc := t5.pc + 1 } c x y
+      rw [hxl, hyr] at hh
+      rw [hh]
+      refine ⟨?_, frame5⟩
+      exact skip_b _ _
+
+/-- 比べの値: 項を預けた後 -/
+theorem valCmp_ok {Γ : Ctx} {base d dr : Nat} {aw ql qr : Bool} {c : CmpOp} {l r : E} {m : Nat → W} {t2 : St} (hΓ : GSP base m Γ) (hwl : wfA base m l) (hwr : wfA base m r)
+    (hql : ql = true → imay Γ l = true) (hqr : qr = true → imay Γ r = true) (hqa : ql = true → aw = true)
+    (tl : Ldd Γ base d ql l (semE m l) t2.m) (tr : Ldd Γ base dr qr r (semE m r) t2.m) :
+    WP (valCmp Γ base d dr aw ql qr c l r) 0 t2 (semE m (.cmp c l r) = some MINI) (fun k t => k = 0 ∧ t.m = t2.m ∧ RP aw (semE m (.cmp c l r)) (t.r 0) (t.r 17)) := by
+  unfold valCmp; simp only
+  generalize hU : ([h (.movz 0)] ++ (if aw = true then [.j (.mov0 17)] else []) : List H) = U
+  generalize hG : (if aw = true then [.j (.mov1 17)] else if (!mu Γ l && !nomin Γ l) = true then [h (.movz 13), h (.cmpR 0 13), .trapEq] else [] : List H) = G
+  apply WP.append
+  refine WP.mono (pairG_ok hΓ hwl hwr hql hqr tl tr) id ?_
+  rintro k t ⟨rfl, tm⟩
+  cases hc : trC c (semE m l) (semE m r)
+  · -- 外れ
+    have hs : semE m (.cmp c l r) = none := by simp only [semE, hc]; rfl
+    simp only [Bool.false_eq_true, ite_false]
+    rw [hs]
+    apply WP.append
+    refine WP.skip (k := 0) (by simp) ?_
+    rw [← hU]
+    cases aw
+    · exact ⟨rfl, tm, by simp [RP, decode, stepJ, step, St.set]⟩
+    · exact ⟨rfl, tm, by simp [RP, decodeP, stepJ, step, St.set]⟩
+  · have hs : semE m (.cmp c l r) = semE m l := by simp only [semE, hc, ite_true]
+    simp only [ite_true]
+    rw [hs]
+    have hsome : (semE m l).isSome = true := by
+      cases hl : semE m l with
+      | none => rw [hl] at hc; cases hc
+      | some z => rfl
+    obtain ⟨x, f, u, a1, a2, a3, a4, a5, a6⟩ := tl t 0 (fun i _ => by rw [tm])
+    obtain ⟨-, r2, -, r4⟩ := read_g hΓ hwl hql a5
+    have hx : semE m l = some x.toInt := r4 hsome
+    rw [hx]
+    apply WP.append; apply WP.append
+    refine wp_act a1 ?_
+    apply WP.append
+    have fin : ∀ w : St, w.m = t2.m → w.r 0 = x → (if aw = true then w.r 17 = 1#64 else x ≠ NICHE) →
+        WP [h (.b (U.length + 1))] 0 w (some x.toInt = some MINI) (fun k t => WP U k t (some x.toInt = some MINI) (fun k t => k = 0 ∧ t.m = t2.m ∧ RP aw (some x.toInt) (t.r 0) (t.r 17))) := by
+      intro w wm w0 w1
+      refine wp_b ?_
+      refine WP.skip (k := 0) (by simp) ⟨rfl, wm, ?_⟩
+      rw [w0]
+      cases aw
+      · have w1 : x ≠ NICHE := w1
+        simp only [RP, Bool.false_eq_true, ite_false, decode]; exact ite_eq_right w1
+      · have w1 : w.r 17 = 1#64 := w1
+        by_cases hn : x = NICHE
+        · simp [RP, decodeP, hn, w1]; rw [toInt_niche]; rfl
+        · simp [RP, decodeP, hn]
+    rw [← hG]
+    cases haw : aw
+    · rw [haw] at fin
+      have ql0 : ql = false := by cases hh : ql
+                                  · rfl
+                                  · rw [hqa hh] at haw; cases haw
+      simp only [Bool.false_eq_true, ite_false] at fin ⊢
+      cases hg : (!mu Γ l && !nomin Γ l)
+      · simp only [Bool.false_eq_true, ite_false]
+        refine fin u (by rw [a2, tm]) a3 ?_
+        cases hm : mu Γ l
+        · have hn : nomin Γ l = true := by simpa [hm] using hg
+          intro hh; exact nomin_ok hΓ hwl hn hx (by rw [hh, toInt_niche]; rfl)
+        · have := r2 hm ql0; rw [hsome] at this; simpa using this.symm
+      · simp only [ite_true]
+        by_cases hn : x = NICHE
+        · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, a3, hn]; rw [toInt_niche]; rfl
+        · have : WP [h (.movz 13), h (.cmpR 0 13), H.trapEq] 0 u (some x.toInt = some MINI) (fun k w => k = 0 ∧ w.m = u.m ∧ w.r 0 = x) := by
+            simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, a3, hn]
+          refine WP.mono this id ?_
+          rintro k w ⟨rfl, w1, w2⟩
+          exact fin w (by rw [w1, a2, tm]) w2 hn
+    · rw [haw] at fin
+      simp only [ite_true] at fin ⊢
+      exact wp_act rfl (fin _ (by show u.m = _; rw [a2, tm]) (by simp [stepJ, St.set, a3]) (by simp [stepJ, St.set]))
 
 /-! ### 呼び -/
 
@@ -2471,8 +2842,21 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
       exact wp_act h1 ⟨rfl, fun i _ => by rw [h2], h4⟩
     · rw [compP_neg Γ base aw d (fun n hn => hl ⟨n, hn⟩)]
       apply WP.append
-      refine WP.mono (ih.1 false d s hΓ hw) id ?_
+      refine WP.mono (ih.1 (mreq Γ a) d s hΓ hw) id ?_
       rintro k t ⟨rfl, hm, hp⟩
+      cases hq : mreq Γ a
+      rotate_left
+      · -- 対で受けた比べの値
+        have hd : decodeP (t.r 0) (t.r 17) = semE s.m a := by
+          cases a with
+          | cmp c l r => rw [hq] at hp; exact hp
+          | _ => cases hq
+        simp only [ite_true]
+        refine WP.mono (negQ_ok (T := Hit s.m (.neg a)) hd) id ?_
+        rintro k u ⟨rfl, hu, hd⟩
+        exact ⟨rfl, fun i hi => by rw [hu]; exact hm i hi, hd⟩
+      rw [hq] at hp
+      simp only [Bool.false_eq_true, ite_false]
       obtain ⟨hdec, hval⟩ := post_word hΓ (e := a) hw hp
       refine WP.mono (negP_ok (T := Hit s.m (.neg a)) rfl hdec hval ?_) id ?_
       · intro hu hn h
@@ -2622,6 +3006,7 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
       have hd : decodeP (t.r 0) (t.r 17) = semE s.m a := by
         cases a with
         | op o l r => exact tp
+        | cmp c l r => exact tp
         | callN g as => simp only [PostE, hp.2, Bool.and_self, ite_true] at tp; exact tp
         | _ => cases hp.2
       have hlate : lateU Γ f i a = false := by simp [lateU, hp]
@@ -2650,6 +3035,23 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
         rintro k u ⟨rfl, um⟩
         refine rest u (fun j hj => by rw [um]; exact m1' j hj) (fun _ => ?_)
         rw [um, m1, hlate]; simp only [Bool.false_eq_true, ite_false]; exact hv
+  | cmp c l r ihl ihr =>
+    refine ⟨fun aw d s hΓ hw => ?_, fun f i d n s _ hw => hw.elim⟩
+    obtain ⟨hwl, hwr⟩ := hw
+    have hql : (aw && imay Γ l) = true → imay Γ l = true := fun h => (Bool.and_eq_true _ _ ▸ h).2
+    have hqr : (aw && imay Γ r) = true → imay Γ r = true := fun h => (Bool.and_eq_true _ _ ▸ h).2
+    show WP (opdG Γ base d (aw && imay Γ l) l ++ (opdG Γ base (d + opdM (aw && imay Γ l) l) (aw && imay Γ r) r ++ valCmp Γ base d (d + opdM (aw && imay Γ l) l) aw (aw && imay Γ l) (aw && imay Γ r) c l r)) 0 s _ _
+    apply WP.append
+    refine WP.mono (opdG_ok hql hwl (ihl.1 _ d s hΓ hwl)) (fun h => Or.inr (Or.inl h)) ?_
+    rintro k t ⟨rfl, tm, tl⟩
+    have tb : ∀ i, i < base → t.m i = s.m i := fun i hi => tm i (by omega)
+    apply WP.append
+    refine WP.mono (opdG_ok hqr (wfA_congr hwr tb) (ihr.1 _ _ t (hΓ.congr tb) (wfA_congr hwr tb))) (fun h => Or.inr (Or.inr (Hit_congr hwr tb h))) ?_
+    rintro k t2 ⟨rfl, tm2, tr⟩
+    rw [semE_congr hwr tb] at tr
+    refine WP.mono (valCmp_ok hΓ hwl hwr hql hqr (fun h => (Bool.and_eq_true _ _ ▸ h).1) (tl.up (fun i hi => tm2 i (by omega))) tr) Or.inl ?_
+    rintro k t3 ⟨rfl, h1, h2⟩
+    exact ⟨rfl, fun i hi => by rw [h1, tm2 i (by omega)]; exact tm i hi, h2⟩
   | anil => exact ⟨fun aw d s _ hw => hw.elim, fun f i d n s _ _ => ⟨fun _ _ => rfl, Or.inl ⟨rfl, trivial⟩⟩⟩
   | _ => exact ⟨fun aw d s _ hw => hw.elim, fun f i d n s _ hw => hw.elim⟩
 
@@ -2661,7 +3063,7 @@ theorem compP_ok {Γ : Ctx} (base : Nat) (e : E) (aw : Bool) (d : Nat) (s : St) 
 /-- 関数の答えの読み: 演算は、頼まれていれば対の読み・そうでなければ 1 語の読み。名前は対の読み(印 1 を添える)、呼びは `PostE` の読み、字面・符号は 1 語の読み -/
 def RootE (Γ : Ctx) (e : E) (v : Option Int) (x f : W) : Prop :=
   match e with
-  | .op _ _ _ => RP (rootAw Γ e) v x f
+  | .op _ _ _ | .cmp _ _ _ => RP (rootAw Γ e) v x f
   | .var _ => decodeP x f = v
   | .callN _ _ => PostE Γ (rootAw Γ e) e v x f
   | _ => decode x = v
@@ -2692,6 +3094,7 @@ theorem rootP_ok {Γ : Ctx} (base : Nat) (e : E) (s : St) (hΓ : GSP base s.m Γ
     exact ite_eq_right (by rw [niche_iff]; omega)
   | neg a => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | op o l r => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
+  | cmp c l r => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | callN f as => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | _ => exact absurd hw (by simp [wfA])
 

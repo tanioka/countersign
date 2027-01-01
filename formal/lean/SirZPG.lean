@@ -354,18 +354,31 @@ theorem unitC_nt (aw : Bool) (f : Nat) (mc : Bool) : NT (unitC aw f mc) = true :
 theorem callP_nt (Γ : Ctx) (base : Nat) (aw : Bool) (d f : Nat) (as : E) (A : List H) (h : NT A = true) : NT (callP Γ base aw d f as A) = true := by
   unfold callP preC finC; simp only
   exact NT.app h (NT.app (NT.app (ite_nt rfl rfl) (NT.app (chkA_nt _ _ _ _ _ _ _) (loadA_nt _ _ _ _))) (NT.app rfl (NT.app (postC_nt _ _ _) (ite_nt (NT.app rfl (unitC_nt _ _ _)) rfl))))
+theorem unitG_nt (Γ : Ctx) (base d reg n : Nat) (q : Bool) (e : E) : NT (unitG Γ base d reg n q e) = true := by
+  unfold unitG; exact ite_nt (ite_nt rfl rfl) rfl
+theorem pairG_nt (Γ : Ctx) (base dl dr n : Nat) (ql qr : Bool) (c : CmpOp) (l r : E) : NT (pairG Γ base dl dr n ql qr c l r) = true := by
+  unfold pairG; simp only
+  exact NT.app rfl (NT.app (ite_nt rfl rfl) (NT.app (unitG_nt _ _ _ _ _ _ _) (NT.app (unitG_nt _ _ _ _ _ _ _) rfl)))
+theorem stG_nt (base d : Nat) (q : Bool) : NT (stG base d q) = true := by unfold stG; exact NT.app rfl (ite_nt rfl rfl)
+theorem valCmp_nt (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (c : CmpOp) (l r : E) : NT (valCmp Γ base d dr aw ql qr c l r) = true := by
+  unfold valCmp; simp only
+  exact NT.app (pairG_nt _ _ _ _ _ _ _ _ _ _) (NT.app (NT.app rfl (NT.app (ite_nt rfl (ite_nt rfl rfl)) rfl)) (NT.app rfl (ite_nt rfl rfl)))
 theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base aw d e) = true) ∧ (∀ f i d n, NT (compA Γ base f i d n e) = true) := by
   induction e with
   | neg a ih =>
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     by_cases hl : ∃ n, a = .lit n
     · obtain ⟨n, rfl⟩ := hl; rfl
-    · rw [compP_neg Γ base aw d (fun n hn => hl ⟨n, hn⟩)]; exact NT.app (ih.1 _ _) (negP_nt _ _)
+    · rw [compP_neg Γ base aw d (fun n hn => hl ⟨n, hn⟩)]; exact NT.app (ih.1 _ _) (ite_nt rfl (negP_nt _ _))
   | op o l r ihl ihr =>
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
     refine ite_nt (NT.app (NT.app (ihl.1 _ _) rfl) (tail_nt _ _ _ _ _ _ _ _)) ?_
     exact NT.app (NT.app (NT.app (NT.app (NT.app (NT.app (ihl.1 _ _) rfl) (ite_nt (ite_nt rfl rfl) rfl)) (ihr.1 _ _)) rfl) (ite_nt rfl rfl)) (tail_nt _ _ _ _ _ _ _ _)
+  | cmp c l r ihl ihr =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact NT.app (ite_nt rfl (NT.app (ihl.1 _ _) (stG_nt _ _ _))) (NT.app (ite_nt rfl (NT.app (ihr.1 _ _) (stG_nt _ _ _))) (valCmp_nt _ _ _ _ _ _ _ _ _ _))
   | callN f as ih => exact ⟨fun aw d => by simp only [compP]; exact callP_nt _ _ _ _ _ _ _ (ih.2 _ _ _ _), fun _ _ _ _ => rfl⟩
   | acons a r iha ihr =>
     refine ⟨fun aw d => rfl, fun f i d n => ?_⟩
@@ -373,12 +386,9 @@ theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base 
     exact NT.app (ite_nt rfl (NT.app (iha.1 _ _) (NT.app rfl (ite_nt rfl rfl)))) (ihr.2 _ _ _ _)
   | _ => exact ⟨fun _ _ => rfl, fun _ _ _ _ => rfl⟩
 theorem opdC_nt (Γ : Ctx) (base d : Nat) (e : E) : NT (opdC Γ base d e) = true := by
-  unfold opdC; exact ite_nt rfl (NT.app ((compB_nt _ _ _).1 _ _) (NT.app rfl (ite_nt rfl rfl)))
-theorem unitB_nt (Γ : Ctx) (base d reg n : Nat) (e : E) : NT (unitB Γ base d reg n e) = true := by
-  unfold unitB; exact ite_nt (ite_nt rfl rfl) rfl
-theorem pairC_nt (Γ : Ctx) (base dl dr n : Nat) (c : CmpOp) (l r : E) : NT (pairC Γ base dl dr n c l r) = true := by
-  unfold pairC; simp only
-  exact NT.app rfl (NT.app (ite_nt rfl rfl) (NT.app (unitB_nt _ _ _ _ _ _) (NT.app (unitB_nt _ _ _ _ _ _) rfl)))
+  unfold opdC opdG; exact ite_nt rfl (NT.app ((compB_nt _ _ _).1 _ _) (stG_nt _ _ _))
+theorem unitB_nt (Γ : Ctx) (base d reg n : Nat) (e : E) : NT (unitB Γ base d reg n e) = true := unitG_nt _ _ _ _ _ _ _
+theorem pairC_nt (Γ : Ctx) (base dl dr n : Nat) (c : CmpOp) (l r : E) : NT (pairC Γ base dl dr n c l r) = true := pairG_nt _ _ _ _ _ _ _ _ _ _
 theorem cmpC_nt (Γ : Ctx) (base d n : Nat) (c : CmpOp) (l r : E) : NT (cmpC Γ base d n c l r) = true := by
   unfold cmpC; exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (pairC_nt _ _ _ _ _ _ _ _))
 theorem chC_nt (Γ : Ctx) (base n : Nat) (xs : List (CmpOp × E)) : ∀ dp d p, NT (chC Γ base n dp d p xs) = true := by

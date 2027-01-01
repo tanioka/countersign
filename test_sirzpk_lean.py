@@ -16,12 +16,13 @@ def with_calls(r, e, ar, p):
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]      # 字面だけの計算・字面だけの実引数の呼びは、前段が畳む
         if "var" not in str(args): args[0] = ("var", 2)
         return ("call", f, args)
-    if e[0] == "op": return ("op", e[1], with_calls(r, e[2], ar, p), with_calls(r, e[3], ar, p))
+    if e[0] in ("op", "vcmp"): return (e[0], e[1], with_calls(r, e[2], ar, p), with_calls(r, e[3], ar, p))
     if e[0] == "neg" and e[1][0] != "lit": return ("neg", with_calls(r, e[1], ar, p))
     return e
 
 
 def cond(r, c, ar):
+    if c[0] == "or" and c[1][0] == "val" and c[1][1][0] == "var": c = ("or", ("cmp", "<", c[1][1], ("lit", 5)), c[2])      # `y | (g (x < 3))`: 左は必ず値なので、右の実引数が消えうる呼びは、前段が捨てる
     if c[0] in ("and", "or"): return (c[0], cond(r, c[1], ar), cond(r, c[2], ar))
     if c[0] == "ne": return ("ne", with_calls(r, c[1], ar, 0.12), with_calls(r, c[2], ar, 0.12))
     if c[0] == "ch": return ("ch", with_calls(r, c[1], ar, 0.12), [(o, with_calls(r, e, ar, 0.12)) for o, e in c[2]])
