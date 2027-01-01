@@ -1362,6 +1362,7 @@ class FnGen:
     def gen_fcmp(self, n, false_label):
         """Float の比べ(項の片方が Float)。false_label があれば外れでそこへ飛ぶ。無ければ値: 成り立てば左の値(Float に揃えた値)、外れは `!_`"""
         ops_, os_ = n[2], n[1]
+        self.ne_gate(os_, ops_, false_label is None)
         b_ = self.bind_operands(os_, [self.prog.kind(o_, self.kinds) for o_ in os_])
         if b_ is not None:                                     # 比べは両側を読む(V7)
             self.gen_fcmp(("cmp", b_[0], ops_) + tuple(n[3:]), false_label)
@@ -1577,6 +1578,23 @@ class FnGen:
         oc_ = self.prog.cur_fn; self.prog.cur_fn = None if self.name == "_.main" else self.name
         try: return self.prog.maybe(n)
         finally: self.prog.cur_fn = oc_
+
+    def uvoid(self, o):
+        """比べの項 o(どの種類でも)が `!_` になりうるか。字面・字面の器なら否。分からなければ真"""
+        y, k = self.prog.strip(o), self.prog.kind(o, self.kinds)
+        if k in ("I", "D", "Q"): return self.mu(o)
+        if y[0] in ("lit", "str") and (y[0] == "str" or not isinstance(y[1], str) or len(y[1]) > 0): return False
+        if k == "C": return not (y[0] == "id" and y[1] in self.prog.chars and y[1] not in self.slot)
+        return not (k == "L" and self.prog.list_values(y))            # never_unit_list は使わない(本体の `条件 & 器` の条件を見ない)
+
+    def ne_gate(self, operands, ops, as_value):
+        """`!=`・`!==` は、片方だけ `!_` なら有る方が答え(#313 の問1 ウ)。数どうし・文字どうしのほかは、`!_` になりうる項を持つ値の形と、器・Float の混じる条件をまだ出さない"""
+        if len(ops) != 1 or len(operands) != 2 or ops[0] not in ("!=", "!=="): return
+        ks = [self.prog.kind(o_, self.kinds) for o_ in operands]
+        if ks in (["I", "I"], ["C", "C"]) or not any(self.uvoid(o_) for o_ in operands): return
+        if as_value: raise AsmError("`!_` になりうる項を持つ、数どうし・文字どうしでない `%s` を値として使う形はまだ出せません(片方だけ `!_` なら、有る方が答えになります)" % ops[0])
+        if set(ks) <= {"C", "S"} or set(ks) == {"C", "I"} or ops[0] == "!==" and (set(ks) <= {"L", "I"} or set(ks) == {"I", "S"}): return
+        raise AsmError("`!_` になりうる項を持つ、器か Float の混じる `%s` はまだ出せません(片方だけ `!_` なら、成り立ちます)" % ops[0])
 
     def niche(self, reg="x13"):
         emit_imm(self.lines, reg, NICHE_BITS, "__")
@@ -3247,6 +3265,7 @@ class FnGen:
         if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
         if n[0] == "bin" and n[1] in ("<", "<=", ">", ">=") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
         if n[0] == "bin" and n[1] in ("=", "!=") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "cmp": self.ne_gate(n[1], n[2], True)
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["S", "S"]:
             # 文字列の比べの値: 先頭から文字の番号の辞書順(`=`・`!=` も中身を比べる。type_system.md §4 の NOTE)。成り立てば左の文字列、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
@@ -6473,7 +6492,7 @@ class FnGen:
             self.keep_flag(o_, not cells); cells.append((tp, tl))
         self.emit("ldr x9, [x29, #%d]" % self.off(cells[0][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[0][1]))
         self.emit("ldr x11, [x29, #%d]" % self.off(cells[1][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[1][1]))
-        self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
+        if op != "!==": self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)      # `!==` は片方だけ `!_` なら成り立つ(長さが違う)
         eq_, ne_, ok = self.prog.label(), self.prog.label(), self.prog.label()
         self.emit("cmp x10, x12"); self.emit("b.ne %s" % ne_, "長さが違えば同型でない")
         self.emit("mov x14, #0")
@@ -6510,7 +6529,7 @@ class FnGen:
 
     def gen_listint(self, operands, kinds, op, false_label):
         """Int のリストと数の構造比較 `==`・`!==`(狭い側を持ち上げて比べる、原理8。数 x は要素 1 つの器 [x]。categorical_truth.md §7)。
-        `!_`(長さ 0 の器・`!_` の数)が混ざれば `==` も `!==` も外れ。成り立たなければ false_label へ。左の値を置いた枠を返す
+        `!_`(長さ 0 の器・`!_` の数)が混ざれば `==` は外れ、`!==` は片方だけなら成り立つ。成り立たなければ false_label へ。左の値を置いた枠を返す
         (左が器なら (番地, 長さ)、左が数なら (値,))"""
         cells = []
         for o_, k_ in zip(operands, kinds):
@@ -6528,9 +6547,14 @@ class FnGen:
         li_ = kinds.index("L"); ii_ = 1 - li_
         self.emit("ldr x9, [x29, #%d]" % self.off(cells[li_][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[li_][1]))
         self.emit("ldr x11, [x29, #%d]" % self.off(cells[ii_][0]))
-        self.emit("cbz x10, %s" % false_label, "`!_`(長さ 0 の器)との比べは外れ")
-        if self.mu(operands[ii_]): self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % false_label, "`!_` の数との比べは外れ")
         eq_, ne_, ok = self.prog.label(), self.prog.label(), self.prog.label()
+        if op == "!==":                                          # 片方だけ `!_` なら成り立つ(#313 の問1 ウ)。両方 `!_` なら外れ。数だけが有れば、下の長さの比べで成り立つ
+            if self.mu(operands[ii_]):
+                here_ = self.prog.label(); self.niche(); self.emit("cmp x11, x13"); self.emit("b.ne %s" % here_)
+                self.emit("cbz x10, %s" % false_label, "両方 `!_`"); self.emit("b %s" % ne_, "器だけが有る"); self.lines.append("%s:" % here_)
+        else:
+            self.emit("cbz x10, %s" % false_label, "`!_`(長さ 0 の器)との比べは外れ")
+            if self.mu(operands[ii_]): self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % false_label, "`!_` の数との比べは外れ")
         self.emit("cmp x10, #1"); self.emit("b.ne %s" % ne_, "長さ 1 の器でなければ数と等しくない")
         self.emit("ldr x15, [x9]"); self.emit("cmp x15, x11"); self.emit("b.ne %s" % ne_, "中身が違えば等しくない")
         self.lines.append("%s:" % eq_); self.emit("b %s" % (ok if op == "==" else false_label))
@@ -6563,8 +6587,8 @@ class FnGen:
         ok = self.prog.label()
         one_u, lp, aend, bend, lt_, gt_, eq_ = [self.prog.label() for _ in range(7)]
         # `!_`(長さ 0)の扱い
-        # `!_` との比べは外れ(`!=` も。alpha1 coproduct_spec: 中置の比べは `!=` も `!_` が答えを `!_` にする所。数の比べ・処理系と同じ)
-        self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
+        # `!=`・`!==` は片方だけ `!_` なら成り立つ(#313 の問1 ウ)。長さ 0 として下の比べに任せれば、片方だけなら長さが違い、両方なら等しい。ほかの比べは外れ
+        if op not in ("!=", "!=="): self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
         sh = 2 if CW == 4 else 0
         ld = "ldr w15, [x9, x14, lsl #2]" if CW == 4 else "ldrb w15, [x9, x14]"
         ld2 = "ldr w16, [x11, x14, lsl #2]" if CW == 4 else "ldrb w16, [x11, x14]"
@@ -6595,6 +6619,7 @@ class FnGen:
                     old_, self._modz = self.__dict__.get("_modz"), a_[2]
                     try: return self.gen_cmp(c, false_label)
                     finally: self._modz = old_
+        self.ne_gate(operands, ops, false_label is None)
         if len(ops) == 1 and ops[0] in ("=", "!=") and any(k_ in WIDE and not (k_ == "L" and self.coll(o_)) for k_, o_ in ((self.prog.kind(o_, self.kinds), o_) for o_ in operands)) \
                 and not all(self.prog.kind(o_, self.kinds) in ("S", "C") for o_ in operands):      # 文字列・文字どうしは例外で中身を比べる(type_system.md §4 の NOTE)
             # 器(リスト・文字列・リストのリスト)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
@@ -6717,7 +6742,7 @@ class FnGen:
             # 数と文字・文字列の比べ(type_system: 種類の違う物の比べ): `=`・`<` ほかは外れ(`!_`)、`!=`・`!==` は成り立って左の値(処理系と同じ)
             op_ = ops[0]
             if op_ in ("!=", "!=="):
-                # 種類が違うので等しくない: 成り立って左の値。ただし `!_` の項があれば外れ(`!=` も `!_` を吸う。数の比べ・処理系と同じ)
+                # 種類が違うので等しくない: 成り立って左の値。片方だけ `!_` でも成り立つ。両方 `!_` の時だけ外れ(#313 の問1 ウ)
                 if false_label is not None:
                     ts_ = []
                     for o_, k_ in zip(operands, kinds):          # 比べは両側を読む(V7): 左から両方を評価してから、`!_` を見る
@@ -6729,11 +6754,14 @@ class FnGen:
                             finally: self.ext_ok = sv_
                             self.emit("mov x0, x10", "長さ")
                         t_ = self.tmp(); ts_.append(t_); self.emit("str x0, [x29, #%d]" % self.off(t_), "比べる項")
-                    for o_, k_, t_ in zip(operands, kinds, ts_):
-                        if k_ in ("I", "D", "Q") and not self.mu(o_): continue
-                        self.emit("ldr x0, [x29, #%d]" % self.off(t_))
-                        if k_ in ("I", "D", "Q"): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label, "`!_` との比べは外れ")
-                        else: self.emit("cbz x0, %s" % false_label, "文字・文字列の `!_` との比べは外れ")
+                    ok_ = self.prog.label()
+                    if all(self.uvoid(o_) for o_ in operands):
+                        for o_, k_, t_ in zip(operands, kinds, ts_):
+                            self.emit("ldr x0, [x29, #%d]" % self.off(t_))
+                            if k_ in ("I", "D", "Q"): self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_, "有るので成り立つ")
+                            else: self.emit("cbnz x0, %s" % ok_, "有るので成り立つ")
+                        self.emit("b %s" % false_label, "両方 `!_`")
+                        self.lines.append("%s:" % ok_)
                     for _ in ts_: self.free()
                     return
                 if self.mu(operands[0]) or self.mu(operands[1]): raise AsmError("`!_` になりうる数と文字の `!=` を値として使う形はまだ出せません")
@@ -6859,7 +6887,7 @@ class FnGen:
             cur = early[i + 1] if early else operand(operands[i + 1], i + 1, quiet[i + 1])
             put(prev, "x9"); put(cur, "x10")
             ml, mr = mu(operands[i]) and i not in never, mu(operands[i + 1]) and i + 1 not in never
-            ident = False        # V6・R62: `!=`・`!==` も、相手が `!_` なら `!_`(前は「片方だけ `!_` なら成り立つ」と読んでいた。インタープリタと同じに直す)
+            ident = len(ops) == 1 and o in ("!=", "!==") and (ml or mr)        # 残った側が答え: 片方だけ `!_` なら成り立ち、値は有る方(設計者の答え 2026-12-31、Discussion #313 の問1 ウ)
             if ident:
                 if not isc: self.niche()
                 ok, lok = self.prog.label(), self.prog.label()

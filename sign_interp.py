@@ -4881,8 +4881,7 @@ def binop(op, l, rt):                                          # rt: 右辺の t
         r = rt()                                               # V7「ほかの演算子は両側を読む」: 左が `!_` でも右を評価する(短絡は `&`・`|` だけ)
         return UNIT if is_unit(l) or is_unit(r) else compare(op, l, r)
     r = rt()
-    if op in ("!=", "!=="):                                    # 両辺とも恒等射
-        if STRICT_GATES and (is_unit(l) or is_unit(r)): return UNIT          # R48: `!=`・`!==` も `!_` が答えを `!_` にする所
+    if op in ("!=", "!=="):                                    # 残った側が答え: 片方だけ `!_` なら、有る方と違うので、有る方を答える(設計者の答え 2026-12-31、Discussion #313 の問1 ウ。`!==` も同じなのは core0.2 と operator_table.md に合わせた)
         if is_unit(l) or is_unit(r):
             return UNIT if is_unit(l) and is_unit(r) else (r if is_unit(l) else l)
         return compare(op, l, r)
