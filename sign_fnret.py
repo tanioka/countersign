@@ -172,6 +172,7 @@ def analyse(tops, nodes=()):
                     unsure = unsure or not sure(y, loc); open_ -= 1
                     if open_ <= 0: open_ = None; val = True; done = i_ if done is None else done
             hd = strip(its[0])
+            if unsure and any(strip(y)[0] not in ("id", "lam", "sec", "post") and kind(y, loc, busy) - {V} for y in its): return {V, ANY}      # `(k x) (1 / x)`: 返った関数は、`!_` を受けても関数のまま
             if open_ is None:
                 r = ret[hd[1]] if hd[0] == "id" and hd[1] in ret and hd[1] not in loc else kind(hd[2], frozenset(loc) | {p[1] for p in hd[1] if isinstance(p[1], str)}, busy) if hd[0] == "lam" else {V}
                 if not r: return set()                          # まだ決まっていない(輪の途中)
