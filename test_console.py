@@ -290,9 +290,9 @@ si.run_with_big_stack(go)
 pys = [p for p in [sys.executable, "python3.12", "python3.13", "python3.11", "python3"] if shutil.which(p) and subprocess.run([p, "-c", "import tkinter"], capture_output=True).returncode == 0]
 if pys and shutil.which("xvfb-run"):
     r = subprocess.run(["xvfb-run", "-a", pys[0], "-c", STALL], capture_output=True, text=True, timeout=120)
-    m = re.search(r"STALL (\d+) OPEN (\w+)", r.stdout)
-    check("窓のスレッドが 1 秒止まっても、プログラムのこまは進む(0.8 秒で 30 こまより多い)・終わると窓のスレッドを片付ける",
-          (bool(m) and int(m.group(1)) > 30, m and m.group(2), "Traceback" in r.stderr), (True, "True", False))
+    m = re.search(r"STALL (\d+) OPEN (\w+)", r.stdout)      # 止まれば 0〜1 こま、止まらなければ 48 こまほど。混んだ機械では減るので、10 で見分ける(30 では CI で時々落ちた)
+    check("窓のスレッドが 1 秒止まっても、プログラムのこまは進む(0.8 秒で 10 こまより多い)・終わると窓のスレッドを片付ける",
+          (bool(m) and int(m.group(1)) > 10, m and m.group(2), "Traceback" in r.stderr), (True, "True", False))
 else:
     print("飛ばす  窓のスレッドの試験(tkinter の入った Python か xvfb-run が無い)")
 
