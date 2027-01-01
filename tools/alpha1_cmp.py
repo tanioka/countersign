@@ -39,7 +39,7 @@ def capture(sign_repo, out_jsonl):
 def norm(v):
     v = (v or "").strip()
     if v.startswith("[") and v.endswith("]") and "[" not in v[1:-1]:
-        return " ".join(x.strip() for x in v[1:-1].split(","))
+        return " ".join(x.strip() for x in v[1:-1].split())
     return v
 
 
