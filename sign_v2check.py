@@ -45,6 +45,7 @@ class Check:
                 if isinstance(n[2], tuple) and n[2][:1] == ("lam",): self.fns[nm] = n[2]
                 else: self.defs[nm] = n[2]
         self.mem_scalar = True
+        self.napar = set(); self.retna = {}; self.munit = set()      # munit: 残りへ `!_` かもしれない値を渡す呼びのある `名前… [~s]` の関数
         self.nparams = set()                                   # 今歩いている関数の、名前だけの仮引数(`!_` の実引数は消えるので、本体が動く時は必ず `!_` でない)
         self.rargs = {}                                        # `[~xs]` の関数 → 実引数 1 つの呼びの、実引数の形の並び
         self.pshape = {}                                       # 関数 → 仮引数ごとの形(呼ぶ所の実引数の形の合わせ)。infer が決める
@@ -70,19 +71,28 @@ class Check:
         """仮引数の形を、呼ぶ所の実引数の形から決める(数 "I" か文字 "C"。混じれば "U")。形が変わらなくなるまで繰り返す"""
         def nu(d): return sum(v.count("U") for v in d.values())
         self.infer_from({})
-        if nu(self.pshape):                                   # 途中の回で付いた「分からない」が、再帰の輪の中で残り続けることがある: 数と置き直してもう 1 度(つじつまの合う割り当てなら、どれも正しい)
+        for cand in ("I", "W"):                               # 途中の回で付いた「分からない」が、再帰の輪の中で残り続けることがある: 数(次に、丸ごとの値)と置き直してもう 1 度(つじつまの合う割り当てなら、どれも正しい)
+            if not nu(self.pshape): break
             keep = (self.pshape, self.rargs)
-            ok_ = self.infer_from({f: ["I" if x == "U" else x for x in v] for f, v in self.pshape.items()})
+            ok_ = self.infer_from({f: [cand if x == "U" else x for x in v] for f, v in self.pshape.items()})
             if not ok_ or nu(self.pshape) >= nu(keep[0]): self.pshape, self.rargs = keep; self.ret = {}
+
+    def infer_all(self):
+        """仮引数の形と、番地でない仮引数を、つじつまが合うまで決める"""
+        self.napar = set(); self.infer(); self.infer_na()
+        for _ in range(6):
+            old = set(self.napar); self.infer(); self.infer_na()
+            if self.napar == old: return
+        self.napar = set(); self.retna = {}; self.infer()
 
     def infer_from(self, start):
         """start から、割り当てが変わらなくなるまで繰り返す。収まれば True。収まらなければ、全部「分からない」にして False"""
         self.pshape = start; self.ret = {}
         for _ in range(40):
-            new = {}; self.rargs = {}
+            new = {}; self.rargs = {}; self.munit = set()
             def rec(f, i, sh):
-                ps = self.simple_fn(f)
-                if ps is None or i >= len(ps): return
+                ps = self.pnames(f)
+                if not ps or i >= len(ps): return
                 cur = new.setdefault(f, [None] * len(ps))
                 cur[i] = sh if cur[i] is None else self.join(cur[i], sh)
             cur = [None, []]                                        # 今見ている関数と、その仮引数の名前
@@ -102,9 +112,13 @@ class Check:
                 if x[0] == "lam": return
                 if x[0] == "cases": env = self.case_env(x, env)
                 if x[0] == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and x[1][0][1] not in env and self.rest0(x[1][0][1]) is not None:
-                    self.rargs.setdefault(x[1][0][1], []).append("N" if (self.shape(x[1][1], env) == "I" and self.plain_num(x[1][1])) else self.shape(x[1][1], env))      # "N" = 番地でないと字面で分かる数
+                    self.rargs.setdefault(x[1][0][1], []).append(self.rarg(x[1][1], env))      # "N" = 番地でないと字面で分かる数
                 if x[0] == "seq" and len(x[1]) >= 2:
                     c = self.callee(x[1][0], env)
+                    if c is None and x[1][0][0] == "id" and x[1][0][1] not in env and self.mfn(x[1][0][1]) is not None:
+                        c = (x[1][0][1], 0)                    # `名前… [~s]`: 名前の仮引数の形も、呼ぶ所から決める
+                        l_ = x[1][-1]
+                        if self.shape(l_, env) not in ("T", "C") and not (l_[0] == "id" and env.get(l_[1]) == "W") and not self.nonunit(l_, env, None): self.munit.add(c[0])
                     if c is not None and self.spread_n(x[1], env) is None:
                         for j, a in enumerate(x[1][1:]):
                             if not same_param(a, c[0], c[1] + j): rec(c[0], c[1] + j, self.shape(a, env))
@@ -114,13 +128,13 @@ class Check:
                 if n[0] == "def" and self.fns.get(n[1]) is n[2]:
                     lam = n[2]
                     env = self.fenv(n[1])
-                    cur[0] = n[1]; cur[1] = [p[1] for p in lam[1]] if self.simple_fn(n[1]) is not None else []
+                    cur[0] = n[1]; cur[1] = self.pnames(n[1])
                     if env is not None: col(lam[2], env)
                     cur[0] = None; cur[1] = []
                 else: col(n[2] if n[0] == "def" else n, {})
             if new == self.pshape: return True
             self.pshape = new; self.ret = {}
-        self.pshape = {f: ["U"] * len(self.simple_fn(f)) for f in self.fns if self.simple_fn(f) is not None}; self.ret = {}
+        self.pshape = {f: ["U"] * len(self.pnames(f)) for f in self.fns if self.pnames(f)}; self.ret = {}
         return False
 
     def text_rows(self, n, depth=0):
@@ -150,6 +164,14 @@ class Check:
     def is_lift(self, a):
         while a[0] == "block": a = a[1]
         return a[0] == "lift"
+
+    def rarg(self, a, env):
+        """`[~s]` へ渡す実引数の形。"N" = 番地でないと分かる数、"L" = 番地の混じらないと分かる数の器、"LA" = 番地が混じるかもしれない器"""
+        sh = self.shape(a, env)
+        if sh == "I": return "N" if self.plain_num(a) or self.na(a, env) else "I"
+        if sh == "L": return "L" if self.na(a, env) else "LA"
+        if sh in ("W", "WR") and a[0] != "id": return "U"      # 丸ごと渡す `(~…)` を `[~s]` へ: 前の読みは 1 つの要素として包み、新しい読みはそのまま束ねる(長さが変わる)
+        return sh
 
     def plain_num(self, n):
         """字面の数で、番地(0x…)でない物(番地は `' k` が記憶を読むので、丸ごとの値にできない)"""
@@ -387,9 +409,10 @@ class Check:
             return h[1] if all(a[0] == "lit" and type(a[1]) is int and len(a) == 2 for a in items[1:]) else None
         if self.mfn(h[1]) is not None:                         # `名前… [~s]`: 名前へ数、残りへ文字列・文字(か、受けた丸ごとの値)を 1 つ
             if not self.mwhole(h[1]) or len(items) - 1 != len(self.mfn(h[1])[0]) + 1: return None
-            if not all(self.shape(a, env) == "I" for a in items[1:-1]): return None
+            if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) in ("W", "WR") and self.is_lift(a)) for a in items[1:-1]): return None
             l_ = items[-1]
-            return h[1] if self.shape(l_, env) in ("T", "C") or (l_[0] == "id" and env.get(l_[1]) == "W") else None
+            if self.shape(l_, env) in ("T", "C") or (l_[0] == "id" and env.get(l_[1]) == "W"): return h[1]
+            return h[1] if self.shape(l_, env) in ("I", "E") and self.na(l_, env) else None      # 数・文字 1 つ(番地でなく、番地は、新しい読みで残りがその番地そのものになる。`!_` かもしれない時は、本体で残りの長さを `||e|| = k :` の形でしか見られない)
         ps = self.simple_fn(h[1])
         if ps is None: return None
         if self.spread_n(items, env) is not None: return h[1]
@@ -421,6 +444,7 @@ class Check:
         if not loc: return env
         env = dict(env)
         for nm in loc: env[nm] = "U"
+        env[LOC] = frozenset(loc) | env.get(LOC, frozenset())
         return env
 
     def slen(self, n, env):
@@ -453,6 +477,87 @@ class Check:
         if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and not ps[0][1] and ps[0][2] and not ps[0][3] and not ps[0][4]: return ps[0][2]
         return None
 
+    def pnames(self, nm):
+        if self.mfn(nm) is not None: return self.mfn(nm)[0]
+        ps = self.simple_fn(nm)
+        return [q[1] for q in self.fns[nm][1]] if ps is not None else []
+
+    def na(self, x, env, depth=0):
+        """番地でないと分かる値か(数・文字・文字列・`!_`、それらだけの器)。番地は `' k` が記憶を読むので、丸ごとの値にできない"""
+        if depth > 30 or not isinstance(x, tuple) or not x: return False
+        k = x[0]
+        if k in ("block", "lift", "neg", "abs", "not", "bnot"): return self.na(x[1], env, depth + 1)
+        if k == "lit": return len(x) == 2 and type(x[1]) in (int, float, str)
+        if k in ("input", "hole", "norm"): return True
+        if k == "id":
+            nm = x[1]; f = env.get(FN)
+            if env.get(nm) == "W": return True                 # 丸ごとの値(文字列・文字・番地でない数とその器だけを受ける。番地かもしれない値を渡す呼びがあれば、プログラムごと通さない)
+            if nm in env:
+                return f is not None and nm not in env.get(LOC, ()) and nm in self.pnames(f) and (f, self.pnames(f).index(nm)) in self.napar
+            if nm in self.fns: return False
+            d = self.defs.get(nm)
+            if d is None: return len(nm) >= 2 and set(nm) == {"_"}
+            return self.na(d, {}, depth + 1)
+        if k == "cmp": return all(self.na(y, env, depth + 1) for y in x[1])
+        if k == "bin" and len(x) == 4:
+            if x[1] == "#": return False
+            if x[1] == "'": return self.na(x[2], env, depth + 1)          # 番地でない器・文字列の要素
+            return self.na(x[2], env, depth + 1) and isinstance(x[3], tuple) and self.na(x[3], env, depth + 1)
+        if k == "cases":
+            env = self.case_env(x, env)
+            return all(self.na(b, env, depth + 1) for _, b in x[1])
+        if k == "seq":
+            h = x[1][0]
+            if h[0] == "id" and h[1] not in env and h[1] in self.fns:
+                return self.clean_app(x[1], env) == h[1] and self.ret_na(h[1])
+            return all(self.na(y, env, depth + 1) for y in x[1])
+        return False
+
+    def ret_na(self, nm):
+        if nm in self.retna: return self.retna[nm]
+        env = self.fenv(nm) if (self.simple_fn(nm) is not None or self.mfn(nm) is not None) else None
+        if env is None: self.retna[nm] = False; return False
+        self.retna[nm] = True                                  # 再帰の途中は仮に「番地でない」(答えは必ずどこかの底の枝から来る)
+        r = self.na(self.fns[nm][2], env)
+        self.retna[nm] = r
+        return r
+
+    def infer_na(self):
+        """番地でないと分かる仮引数の集まり napar を決める。全部そうだと置いて、番地かもしれない値を渡す呼びのある仮引数を外していく"""
+        self.napar = {(f, i) for f in self.fns if f not in self.other for i in range(len(self.pnames(f)))}
+        for _ in range(40):
+            self.retna = {}; drop = set()
+            def col(x, env):
+                if isinstance(x, list):
+                    for y in x: col(y, env)
+                    return
+                if not (isinstance(x, tuple) and x): return
+                if not isinstance(x[0], str):
+                    for y in x: col(y, env)
+                    return
+                if x[0] == "lam": env = {}
+                if x[0] == "cases": env = self.case_env(x, env)
+                if x[0] == "seq" and len(x[1]) >= 2:
+                    c = self.callee(x[1][0], env)
+                    if c is None and x[1][0][0] == "id" and x[1][0][1] not in env and self.mfn(x[1][0][1]) is not None: c = (x[1][0][1], 0)
+                    if c is not None:
+                        n_ = len(self.pnames(c[0]))
+                        if self.spread_n(x[1], env) is not None: drop.update((c[0], i) for i in range(n_))
+                        else:
+                            for j, a in enumerate(x[1][1:]):
+                                if c[1] + j < n_ and not self.na(a, env): drop.add((c[0], c[1] + j))
+                for y in x[1:]:
+                    if isinstance(y, (tuple, list)): col(y, env)
+            for n in self.nodes:
+                if n[0] == "def" and self.fns.get(n[1]) is n[2]:
+                    env = self.fenv(n[1])
+                    col(n[2][2], env if env is not None else {})
+                else: col(n[2] if n[0] == "def" else n, {})
+            new = self.napar - drop
+            if new == self.napar: self.retna = {}; return
+            self.napar = new
+        self.napar = set(); self.retna = {}
+
     def mfn(self, nm):
         """仮引数が「名前 1 つ以上 + 最後に残りだけの口 `[~s]`」の関数(`putstr : base i [~s]`)なら (名前の並び, 残りの名前)"""
         lam = self.fns.get(nm)
@@ -471,16 +576,15 @@ class Check:
 
     def menv(self, nm):
         names, rest = self.mfn(nm)
-        env = {q: "I" for q in names}; env[rest] = "W" if self.mwhole(nm) else "U"
+        sh = self.pshape.get(nm)
+        env = {q: ((sh[i] or "I") if sh else "I") for i, q in enumerate(names)}; env[rest] = "W" if self.mwhole(nm) else "U"
         return env
 
     def fenv(self, nm):
         """関数の本体を見る時の、仮引数の形(形の追えない仮引数の関数は None)"""
-        if self.dfn(nm) is not None: return self.denv(nm)
-        if self.rest0(nm) is not None: return self.renv(nm)
-        if self.mfn(nm) is not None: return self.menv(nm)
-        if self.simple_fn(nm) is not None: return self.penv(nm)
-        return None
+        e = self.denv(nm) if self.dfn(nm) is not None else self.renv(nm) if self.rest0(nm) is not None else self.menv(nm) if self.mfn(nm) is not None else self.penv(nm) if self.simple_fn(nm) is not None else None
+        if e is not None: e = dict(e); e[FN] = nm                  # どの関数の本体か(番地でないと分かる仮引数を引くため。名前とぶつからない鍵)
+        return e
 
     def dfn(self, nm):
         """仮引数が `[x … ~xs]`(名前 1 つ以上と残り)1 つだけの関数なら (名前の並び, 残りの名前)"""
@@ -524,9 +628,9 @@ class Check:
 
     # ---- 木を歩く
     def run(self):
-        self.infer()
+        self.infer_all()
         if not self.mem_ok():                                  # 数でないかもしれない物を記憶へ書く所がある: 読んだ値は形の分からない物として、決め直す
-            self.mem_scalar = False; self.ret = {}; self.pshape = {}; self.infer()
+            self.mem_scalar = False; self.ret = {}; self.pshape = {}; self.infer_all()
         for i, n in enumerate(self.nodes):
             if n[0] == "def":
                 if n[1] in self.fns and self.fns[n[1]] is n[2]: self.walk_fn(n[2], i)
@@ -576,16 +680,21 @@ class Check:
                 yield y
                 st.extend(z for z in y if isinstance(z, (tuple, list)))
 
+    def len_eq(self, c, env):
+        while isinstance(c, tuple) and c[:1] == ("block",): c = c[1]
+        return (isinstance(c, tuple) and c[:1] == ("cmp",) and len(c[1]) == 2 and c[2] == ["="] and c[1][0][:1] == ("norm",) and c[1][0][1][:1] == ("id",)
+                and env.get(c[1][0][1][1]) == "W" and c[1][1][:1] == ("lit",) and type(c[1][1][1]) is int and len(c[1][1]) == 2 and c[1][1][1] >= 1)
+
     def walk_fn(self, lam, at):
         ps = lam[1] or []
         if len(ps) == 1 and isinstance(ps[0], tuple) and ps[0][:1] == ("destr",) and len(ps[0]) == 5 and not ps[0][1] and ps[0][2] and not ps[0][3] and not ps[0][4]:
             nm_ = next((k for k, v in self.fns.items() if v is lam), None)
-            return self.walk(lam[2], self.renv(nm_) if nm_ else {ps[0][2]: "U"}, at)         # `[~xs]`: xs は、2 つ以上の呼びなら数の器、1 つの呼びなら `(xs ' 0)` でだけ読める物
+            return self.walk(lam[2], self.fenv(nm_) if nm_ else {ps[0][2]: "U"}, at)         # `[~xs]`: xs は、2 つ以上の呼びなら数の器、1 つの呼びなら `(xs ' 0)` でだけ読める物
         nm_ = next((k for k, v in self.fns.items() if v is lam), None)
-        if nm_ and self.dfn(nm_) is not None: return self.walk(lam[2], self.denv(nm_), at)
+        if nm_ and self.dfn(nm_) is not None: return self.walk(lam[2], self.fenv(nm_), at)
         if nm_ and self.mfn(nm_) is not None and self.mwhole(nm_):      # `名前… [~s]`: s は丸ごとの値(文字列か文字)。呼ばれた時は必ずある
-            self.nparams = set(self.mfn(nm_)[0]) | {self.mfn(nm_)[1]}
-            try: return self.walk(lam[2], self.menv(nm_), at)
+            self.nparams = set(self.mfn(nm_)[0]) | (set() if nm_ in self.munit else {self.mfn(nm_)[1]})      # 残りは、`!_` を渡す呼びがありうるなら「必ずある」とは言えない
+            try: return self.walk(lam[2], self.fenv(nm_), at)
             finally: self.nparams = set()      # `[x ~xs]`: xs は、要素を引く・同じ形の関数へ渡す所でだけ読める(walk の id)
         for p in ps:
             if isinstance(p, tuple) and p[:1] == ("destr",):
@@ -593,7 +702,7 @@ class Check:
                 raise Sens("括りの口のある関数は、まだ形を追っていません")
             if not (isinstance(p, tuple) and p[0] == "name" and len(p) == 3 and p[2] is None): raise Sens("名前だけでない仮引数は、まだ形を追っていません")
         self.nparams = {p[1] for p in ps}
-        try: self.walk(lam[2], self.penv(nm_) if nm_ else {p[1]: "I" for p in ps}, at)
+        try: self.walk(lam[2], self.fenv(nm_) if nm_ else {p[1]: "I" for p in ps}, at)
         finally: self.nparams = set()           # 仮引数は数: 関数の名前は、数だけを過不足なく渡す呼びの頭にしか書けない(下の id の検査)
 
     def walk(self, n, env, at, top=False, head=False):
@@ -644,7 +753,8 @@ class Check:
                 if isinstance(c, tuple) and c[:1] == ("id",) and env.get(c[1]) in ("RS", "X1"): raise Sens("残り `~%s` を枝の条件にしています(D)" % c[1])
             env = self.case_env(n, env)
             for c, body in n[1]:
-                if c is not None and not (isinstance(c, tuple) and c[:1] == ("id",)): self.walk(c, env, at)
+                if self.len_eq(c, env): pass                   # `||e|| = 1 :`(無いかもしれない残りの長さ。無い時、前の読みは 0、新しい読みは `!_` で、どちらもこの枝に入らない)
+                elif c is not None and not (isinstance(c, tuple) and c[:1] == ("id",)): self.walk(c, env, at)
                 self.walk(body, env, at)
             return
         if k == "bin":
@@ -721,6 +831,9 @@ class Check:
         if not all(s in ("I", "L", "T", "C", "E") for s in ss): raise Sens("行に、形の分からない項が並んでいます(入れ子の器かもしれない。E)")
 
 
+FN, LOC = "\0fn", "\0loc"
+
+
 class Flagged(list):
     """書き直しの途中で「読みで変わりうる」と分かった木(中身は元の木のまま。sensitive がこの印を見て理由を返す)"""
     def __init__(self, nodes, sens): list.__init__(self, nodes); self.sens = sens
@@ -742,7 +855,7 @@ def lower_(nodes):
       4 数の名前の長さ `||x||`                           → `x & ||x||`(新しい読みは `!_` の長さが `!_`)
       5 括りの中に長さの分かる Int の器が並ぶ `[[1 2] [3 4]]`・`[xs ys]` → 積 `[[1 2] , [3 4]]`(新しい読みは器を 1 つの要素に持つ行の器)
     書き直した後の木に sensitive を当てて None なら、その木を前の読みのコンパイラへ渡せる"""
-    try: c = Check(nodes); c.infer()
+    try: c = Check(nodes); c.infer_all()
     except Exception: return nodes
     one = {nm for nm in c.fns if c.rmode(nm) == "one" and c.rargs.get(nm) and all(x in ("I", "N") for x in c.rargs[nm])}      # 実引数が全部数の時だけ(文字列は `[~xs]` でも文字列のままなので、書き直すと意味が変わる)
     def same(x, ys):                                          # 子が 1 つも変わらなければ元の節そのもの(節に付いた印は節の同一性で引かれる)
