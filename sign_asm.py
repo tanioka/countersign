@@ -1761,6 +1761,8 @@ class FnGen:
 
     def flagged_sign(self, n):
         """`-x`・`|x|` の x が、値の語と印の対で出る項なら、印を読んで出す(最小値なら溢れの `!_`、`!_` なら `!_`)。そうでなければ False"""
+        k_ = self.strip(n[1])
+        if k_[0] in ("seq", "prod") and not self.is_call(k_) or k_[0] == "neg" or k_[0] == "bin" and k_[1] in ("+", "-", "*", "/", "%"): return False      # 器は `!_`。整数の式は Lean の翻訳の模型と同じ形で出す(最小値なら止まる)
         if not self.mu(n[1]) or not self.ireq(n[1]): return False
         self.gen(n[1]); ok_, done_ = self.prog.label(), self.prog.label()
         self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_); self.emit("cbz x17, %s" % done_, "印 0: `!_`")
@@ -3003,7 +3005,7 @@ class FnGen:
             if dr == "I" and self.prog._dom(r, fr_) == "R": dr = "U"
         if "M" in (dl, dr) and op != ";":
             raise AsmError("UInt(`0r`・`0b`)と Int の両方が来うる項に `%s` を当てる形はまだ出せません(域で答えが変わります。type_system.md §3.6。片方の域だけを渡すようにします)" % op)
-        if op != ";" and getattr(self.prog, "uint_on", False) and self.prog._dom(("bin", op, l, r), None if self.name == "_.main" else self.name) == "M":
+        if op != ";" and getattr(self.prog, "uint_on", False) and self.prog._dom(("bin", op, l, r), None if self.name == "_.main" else self.name) == "M" and not self.prog.half(r):      # 右が 2^63 より小さい字面なら、どちらの種類でも同じビット列。使う側(算術・比べ・根の印字)が種類を見る
             raise AsmError("`%s` の左が `!_` の時に残る右と、左とで、UInt(`0r`・`0b`)と Int が違う形は、まだ出せません(答えの種類が走らせる時に決まります)" % op)
         UL = dl == "U"; RU = dl == "I" and dr == "U"
         if RU and op == "^": raise AsmError("Int の冪で指数が UInt(`n ^ 0r…`)の形はまだ出せません")
@@ -8396,7 +8398,7 @@ def cut_choices(nodes):
 
 class Program:
     def __init__(self, nodes):
-        if any(n[0] == "importspread" for n in nodes): nodes = expand_imports(nodes)
+        if any(n[0] == "importspread" for n in nodes): nodes = expand_imports(drop_import_dups(nodes))
         else: nodes = [n[1] if n[0] == "export" else n for n in nodes]          # 実行する本体の公開の印は、定義と同じ
         nodes = rename_shadowing_params(nodes)                 # 仮引数が定義と同じ名前なら、仮引数を付け替える(asm は名前だけで呼びか器かを決めるため。処理系は仮引数が勝つ)
         if FUSE[0]:
@@ -10395,9 +10397,23 @@ class Program:
         try: return self.const_val(n) is None
         except Exception: return False
 
+    def lost(self, n, f):
+        """gone から、Int の溢れだけで `!_` になる式を除く(`(c << 1) ;; 0r31`。溢れた時だけ、後の演算で Int と UInt の差が出うる)"""
+        y = self.strip(n)
+        if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "<<", "&&", "||", ";;") and not self.lost(y[2], f) and not self.lost(y[3], f): return False
+        return self.gone(n, f)
+    def root_uint(self, e):
+        """根の答えを UInt として出すか。Int か UInt かが道で決まる答えは、左が UInt で、残る右が 2^63 より小さい字面の時だけ、UInt として出せば同じ数"""
+        d_ = self.dom(e)
+        if d_ != "M": return d_ == "U"
+        y = self.strip(e)
+        if y[0] == "bin" and len(y) == 4 and y[1] in (";", "|") and (self.blank(y[2]) or self.blank(y[3])): return self.root_uint(y[2] if self.blank(y[3]) else y[3])
+        if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and self.half(y[3]): return self.dom(y[2]) == "U"
+        raise AsmError("答えが UInt(`0r`・`0b`)か Int かが走らせる時に決まる形は、まだ出せません")
     def half(self, n):
         """2^63 より小さいと字面で分かる UInt か(Int として出しても同じ数。`(c << 1) ;; 0r31`)"""
         n = self.strip(n)
+        if n[0] == "id" and n[1] in getattr(self, "udefs", {}) and not (self.cur_fn in self.fns and n[1] in self.fns[self.cur_fn]): d_ = self.strip(self.udefs[n[1]]); return d_[0] == "lit" and self.half(d_)
         if n[0] == "lit": return type(n[1]) is int and 0 <= n[1] < 1 << 63
         return n[0] == "bin" and len(n) == 4 and n[1] == "&&" and (self.half(n[2]) or self.half(n[3]))
 
@@ -10440,7 +10456,7 @@ class Program:
                     return "I" if b_ in (None, "R") else b_
                 if m == "U" and a_ in ("U", "M", "I"):            # 左が `!_` なら、答えは残った右。種類が違えば、どちらになるかは走らせる時に決まる
                     b_ = self._dom(n[3], f, d + 1, m)
-                    if (b_ in ("I", "R") if a_ != "I" else b_ in ("U", "M")) and not self.half(n[3]) and self.gone(n[2], f) and not self.blank(n[3]): return b_ if self.blank(n[2]) else "M"
+                    if (b_ in ("I", "R") if a_ != "I" else b_ in ("U", "M")) and (self.gone if a_ != "I" or not self.half(n[3]) else self.lost)(n[2], f) and not self.blank(n[3]): return b_ if self.blank(n[2]) else "M"
                 return a_
             if op == "!==": return self._dom(("cmp", [n[2], n[3]], ["!=="]), f, d, m) if m == "U" else "I"
             if op == "&": return self._dom(n[3], f, d + 1, m)
@@ -15585,6 +15601,20 @@ class Program:
         if source: out.append("// source: %s" % source)
         out += ["\t.text", ""]
         done = set()
+        if getattr(self, "uint_on", False):              # 仮引数の域は、`!_` になりうるかが決まる前に求めた。決まった後で、UInt と Int が道で変わる実引数が無いかを見る
+            def args_(x, f):
+                if isinstance(x, list): return [args_(y, f) for y in x] and None
+                if not isinstance(x, tuple) or not x: return
+                h = self.strip(x[1][0]) if x[0] == "seq" and isinstance(x[1], list) and x[1] else ("",)
+                if h[0] == "id" and h[1] in self.fns and not (f in self.fns and h[1] in self.fns[f]):
+                    for i_, a in enumerate(x[1][1:len(self.fns[h[1]]) + 1]):
+                        if self.dom(a, f) == "M" and self.dstate["U"][0].get((h[1], i_)) != "M": raise AsmError("関数 %s へ渡す値が、UInt(`0r`・`0b`)か Int かが走らせる時に決まる形は、まだ出せません" % h[1])
+                for y in x:
+                    if isinstance(y, (tuple, list)): args_(y, f)
+            for n in self.nodes:
+                lam_ = n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",)
+                if lam_ and n[1] not in self.live: continue
+                args_(n[2][2] if lam_ else n, n[1] if lam_ else None)
         self.uflagfns = set()          # 返値を値の語と印の対(x0・x17)で返す関数: `!_` になりうる UInt を返す(value_representation.md §3.5)
         if getattr(self, "uint_on", False):
             for n in self.nodes:
@@ -15749,7 +15779,7 @@ class Program:
                 if imr_: self.root_imin = True
                 g.gen(e)
                 if cut_: g.row_disarm()
-                if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
+                if i == len(exprs) - 1 and tk == "I" and self.root_uint(e) and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
                 elif i == len(exprs) - 1 and tk == "I" and self.uint_on and self._dom(e, None) == "R" and not g.mu(e):
                     sk_ = self.label(); self.root_imin = True         # 型の決まらない読んだ語: Int の読みで、印のビット列は最小値(インタープリタと同じ。2026-12-26)
@@ -15877,7 +15907,7 @@ class Program:
         if target == "linux":
             pr_ = bool(exprs) and os.environ.get("SIGN_SHOW_LAST") == "1"          # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
             # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
-            uint_ = bool(exprs) and top == "I" and self.uint_on and self.dom(exprs[-1]) == "U"
+            uint_ = bool(exprs) and top == "I" and self.uint_on and self.root_uint(exprs[-1])
             box_ = pr_ and top == "I" and not uint_ and self.map_one(exprs[-1])      # 長さ 1 の器の答えを、中身の 1 語で持っている
             out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), "L" if box_ else top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False), uint_, box_)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:

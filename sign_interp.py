@@ -550,6 +550,33 @@ def import_names(path, seen=()):
         if more is None: return None
         out |= more
     return out
+_IMPORT_DEFS = {}
+def spread_path(n, own):
+    """撒く取り込みの行 n(括った形も)の、ファイルの綴り。取り込みの行でなければ None"""
+    d = n[1] if n[0] == "export" else n
+    while d[0] == "block" and isinstance(d[1], tuple): d = d[1]
+    if d[0] != "importspread": return None
+    p = d[1]
+    while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
+    if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
+    return p[1] if p[0] == "lit" and isinstance(p[1], str) else None
+def import_defs(full, seen=()):
+    """撒く取り込みが範囲に入れる名前を、読んだ木で見る(欄の名前は数えない。走らせない)。読めなければ None"""
+    if full in seen: return set()
+    try: key = (full, os.stat(full).st_mtime_ns)
+    except OSError: return None
+    if key in _IMPORT_DEFS: return _IMPORT_DEFS[key]
+    try:
+        with open(full, encoding="utf-8") as fh: sub = parse_source(fh.read())
+    except Exception: return None
+    own = {d[1] for n in sub for d in [n[1] if n[0] == "export" else n] if d[0] == "def" and isinstance(d[1], str)}
+    pub = {n[1][1] for n in sub if n[0] == "export" and n[1][0] == "def" and isinstance(n[1][1], str)}
+    out = set(pub or own)
+    for n in () if pub else sub:
+        q = spread_path(n, own)
+        if q is not None: out |= import_defs(import_path(os.path.dirname(full), q), seen + (full,)) or set()
+    if not seen: _IMPORT_DEFS[key] = out                    # 輪の途中の答えは、全部の名前でないことがある
+    return out
 def lost_to_import(nodes, base):
     """取り込みの行より後に書いた、取り込んだ名前と同じ名前の自分の定義(先に書いた方が残るので、使わない)。[(名前, 行の節, 取り込みの節)]。取り込むファイルは字面だけを見る"""
     d_of = lambda n: n[1] if n[0] == "export" else n
@@ -559,12 +586,9 @@ def lost_to_import(nodes, base):
         if d[0] == "def" and isinstance(d[1], str): own.setdefault(d[1], i)
     lose = {}
     for i, n in enumerate(nodes if own else ()):
-        if d_of(n)[0] != "importspread": continue
-        p = d_of(n)[1]
-        while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
-        if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
-        if p[0] != "lit" or not isinstance(p[1], str): continue
-        for k in import_names(p[1], (os.path.join(base, "_"),)) or ():
+        q = spread_path(n, own)
+        if q is None: continue
+        for k in import_defs(import_path(base, q)) or ():
             if own.get(k, -1) > i: lose.setdefault(k, n)
     return [(d_of(n)[1], n, lose[d_of(n)[1]]) for n in nodes if d_of(n)[0] == "def" and d_of(n)[1] in lose]
 OTHER_WORDS = {                                # ほかの言語の言葉 → Sign での書き方【実装の案内】

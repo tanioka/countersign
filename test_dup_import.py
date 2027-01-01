@@ -4,7 +4,7 @@
 取り込みを後ろに書いても名前が引ける事(P2)を見る。
 使い方: python3 test_dup_import.py"""
 import os, re, shutil, subprocess, sys, tempfile
-HERE = os.path.dirname(os.path.abspath(__file__)); D = tempfile.mkdtemp(); bad = 0
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); D = tempfile.mkdtemp(); bad = 0
 shutil.copy(os.path.join(HERE, "std.sn"), D)
 W = lambda n, s: open(os.path.join(D, n), "w", encoding="utf-8").write(s)
 W("a.sn", "`std.sn`@~\ntwice : n ? max (n * 2) 10\n"); W("b.sn", "max : a b ? a - b\nsub3 : n ? max n 3\n"); W("c.sn", "`std.sn`@~\n#pub : n ? max n 10\n")
@@ -44,6 +44,10 @@ W("x1.sn", "x : 1\n"); W("x2.sn", "x : 2\n"); W("x3.sn", "x : 1\n"); W("m1.sn", 
 check("後ろの取り込みが先に開かれても、書いた順で先の物", "`x1.sn`@~\nprintln_int 7\n`x2.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
 check("同じ定義の取り込みを挟んでも、いちばん先の物", "`x1.sn`@~\n`x2.sn`@~\nprintln_int 7\n`x3.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
 check("別のファイルの、同じ値の同名も知らせる", "`x1.sn`@~\n`x3.sn`@~\nprintln_int x\n`std.sn`@~\n", "1\n", ["x"])
+W("x4.sn", "box : [\nx : 1\n]\n")
+check("取り込んだ物の欄の名前は、同名でない", "`x4.sn`@~\n`std.sn`@~\nx : 7\nprintln_int x\n", "7\n")
+import sign_asm, sign_interp, emu_cpu      # CLI を通らない出し方(sign_asm.generate)でも、書いた順で先の物
+os.chdir(D); sign_asm.IMPORT_DIR[0] = D; r_ = emu_cpu.run_asm(sign_asm.generate(sign_interp.parse_source("`x1.sn`@~\nx : 2\nx\n")))[:2]; ok = r_[1] == 1 or 1 in r_; bad += not ok; print("ok  " if ok else "NG  ", "generate でも先の物", r_)
 W("t.sn", "`m1.sn`@~\nmm : 3\nmm\n")      # 互いを取り込む: 循環と言って止まる
 for a in ((), ("--asm",)):
     p = sh(os.path.join(HERE, "sign.py"), *a, "t.sn"); ok = "循環" in p.stderr and "Recursion" not in p.stderr; bad += not ok; print(("ok  " if ok else "NG  ") + "互いを取り込む" + " ".join(a), "" if ok else p.stderr[-300:])
