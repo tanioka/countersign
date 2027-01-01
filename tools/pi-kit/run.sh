@@ -9,6 +9,7 @@
 #         sh run.sh mul        (掛け算の比べ。5 つのプログラムを 短い掛け算なし・字面も短く(--mul32)・今 で 5 周。1 分ほど)
 #         sh run.sh sdiv       (割り算の幅の比べ。sdiv x と sdiv w の待ち時間と、素数の割り算を手で sdiv w に替えた物。1 分ほど)
 #         sh run.sh call       (呼び出しの比べ。3 つのプログラムを 早く返る(--early)と 今 で 5 周。1 分ほど)
+#         速さの比べは、後ろに周の数を書ける(sh run.sh call 20。書かなければ 5)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
 #         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)
@@ -19,13 +20,13 @@
 cd "$(dirname "$0")"
 chmod +x bin/* 2>/dev/null
 case "$1" in
-  speed) exec python3 speed.py ;;
-  par)   exec python3 speed.py par ;;
-  div)   exec python3 speed.py div ;;
-  intmin) exec python3 speed.py intmin ;;
-  mul)   exec python3 speed.py mul ;;
-  sdiv)  exec python3 speed.py sdiv ;;
-  call)  exec python3 speed.py call ;;
+  speed) shift; exec python3 speed.py "$@" ;;
+  par)   shift; exec python3 speed.py par "$@" ;;
+  div)   shift; exec python3 speed.py div "$@" ;;
+  intmin) shift; exec python3 speed.py intmin "$@" ;;
+  mul)   shift; exec python3 speed.py mul "$@" ;;
+  sdiv)  shift; exec python3 speed.py sdiv "$@" ;;
+  call)  shift; exec python3 speed.py call "$@" ;;
   led)   exec ./bin/led_gpio ;;
   morse) exec ./bin/morse_led ;;
   i2c)   exec ./bin/i2c_scan ;;

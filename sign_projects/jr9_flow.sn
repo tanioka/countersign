@@ -279,43 +279,43 @@ ahtdeg : v ?
 	((v + 50) / 100) | 0
 
 `リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`
-`リスト 温湿度センサー1`
-L1 : 0x300000
-`リスト 窓2`
-L2 : 0x301000
-`リスト 平均3`
-L3 : 0x302000
-`リスト ヒステリシス4`
-L4 : 0x303000
+`リスト 温湿度センサー1(Sign の名前は climate_sensor1)`
+climate_sensor1 : 0x300000
+`リスト 窓2(Sign の名前は window2)`
+window2 : 0x301000
+`リスト 平均3(Sign の名前は average3)`
+average3 : 0x302000
+`リスト ヒステリシス4(Sign の名前は hysteresis4)`
+hysteresis4 : 0x303000
 
 `変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`
-`変数 i(Sign の名前は v1)`
-v1 : 0x200000
-`変数 ヒステリシス4の状態(Sign の名前は v2)`
-v2 : 0x200008
-`変数 画面6の値(Sign の名前は v3)`
-v3 : 0x200010
-`変数 画面7の値(Sign の名前は v4)`
-v4 : 0x200018
+`変数 i(Sign の名前は var_i)`
+var_i : 0x200000
+`変数 ヒステリシス4の状態(Sign の名前は hysteresis4_state)`
+hysteresis4_state : 0x200008
+`変数 画面6の値(Sign の名前は screen6_value)`
+screen6_value : 0x200010
+`変数 画面7の値(Sign の名前は screen7_value)`
+screen7_value : 0x200018
 
 `ブロック「もし (窓2 の長さ) > 5 なら」`
 blk2 : z ?
 `そうなら`
 `窓2 の 1 番目を削除する`
-	((@L2) > 5) : (ldel L2 1)
+	((@window2) > 5) : (ldel window2 1)
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「i を 0 から 温湿度センサー1 の長さ 未満まで 1 ずつ変えて」。i は 0 から数える`
 blk1 : i ?
-	(i >= (@L1)) : 0
+	(i >= (@climate_sensor1)) : 0
 	blk1_step i
 
 blk1_step : i ?
 `i を i にする`
-	(v1 # i)
+	(var_i # i)
 `温湿度センサー1 の (i + 1) 番目 を 窓2 に追加する`
-	(ladd L2 (lget L1 ((@v1) + 1)))
+	(ladd window2 (lget climate_sensor1 ((@var_i) + 1)))
 `もし (窓2 の長さ) > 5 なら`
 	(blk2 0)
 `つぎの i へ(くり返し)`
@@ -325,26 +325,26 @@ blk1_step : i ?
 blk3 : z ?
 `そうなら`
 `平均3`
-	((@L2) > 0) : (f2 0)
+	((@window2) > 0) : (func_average3 0)
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「窓2 の平均」(リストを流れにして畳み込む。空なら 0)`
 blk4 : z ?
-	(@L2) = 0 : 0
-	((([+] (lv L2 1 (@L2))~) / (@L2)) | 0)
+	(@window2) = 0 : 0
+	((([+] (lv window2 1 (@window2))~) / (@window2)) | 0)
 
 `ブロック「もし (平均3 の長さ) > 0 なら」の「そうなら」`
 blk5_then : z ?
 `ヒステリシス4`
-	(f3 0)
+	(func_hysteresis4 0)
 `画面6`
-	(f5 0)
+	(screen6 0)
 
 `ブロック「もし (平均3 の長さ) > 0 なら」`
 blk5 : z ?
 `そうなら`
-	((@L3) > 0) : blk5_then 0
+	((@average3) > 0) : blk5_then 0
 `そうでなければ(何もしない)`
 	0
 
@@ -352,7 +352,7 @@ blk5 : z ?
 blk7 : z ?
 `そうなら`
 `ヒステリシス4の状態 を 1 にする`
-	((lget L3 ((@v1) + 1)) >= 28) : (v2 # 1)
+	((lget average3 ((@var_i) + 1)) >= 28) : (hysteresis4_state # 1)
 `そうでなければ(何もしない)`
 	0
 
@@ -360,24 +360,24 @@ blk7 : z ?
 blk8 : z ?
 `そうなら`
 `ヒステリシス4の状態 を 0 にする`
-	((lget L3 ((@v1) + 1)) <= 26) : (v2 # 0)
+	((lget average3 ((@var_i) + 1)) <= 26) : (hysteresis4_state # 0)
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「i を 0 から 平均3 の長さ 未満まで 1 ずつ変えて」。i は 0 から数える`
 blk6 : i ?
-	(i >= (@L3)) : 0
+	(i >= (@average3)) : 0
 	blk6_step i
 
 blk6_step : i ?
 `i を i にする`
-	(v1 # i)
+	(var_i # i)
 `もし (平均3 の (i + 1) 番目) ≧ 28 なら`
 	(blk7 0)
 `もし (平均3 の (i + 1) 番目) ≦ 26 なら`
 	(blk8 0)
 `ヒステリシス4の状態 を ヒステリシス4 に追加する`
-	(ladd L4 (@v2))
+	(ladd hysteresis4 (@hysteresis4_state))
 `つぎの i へ(くり返し)`
 	(blk6 (i + 1))
 
@@ -385,7 +385,7 @@ blk6_step : i ?
 blk9 : z ?
 `そうなら`
 `LED5`
-	((@L4) > 0) : (LED5 0)
+	((@hysteresis4) > 0) : (LED5 0)
 `そうでなければ(何もしない)`
 	0
 
@@ -393,7 +393,7 @@ blk9 : z ?
 blk10 : z ?
 `そうなら`
 `ピン 17 を ON にする`
-	(ne (lget L4 (@L4)) 0) : ((GPIO + (0x4 * 17)) # 1)
+	(ne (lget hysteresis4 (@hysteresis4)) 0) : ((GPIO + (0x4 * 17)) # 1)
 `そうでなければ`
 `ピン 17 を OFF にする`
 	((GPIO + (0x4 * 17)) # 0)
@@ -401,14 +401,14 @@ blk10 : z ?
 `ブロック「もし (温湿度センサー1 の長さ) > 0 なら」の「そうなら」`
 blk11_then : z ?
 `窓2`
-	(f1 0)
+	(func_window2 0)
 `画面7`
-	(f6 0)
+	(screen7 0)
 
 `ブロック「もし (温湿度センサー1 の長さ) > 0 なら」`
 blk11 : z ?
 `そうなら`
-	((@L1) > 0) : blk11_then 0
+	((@climate_sensor1) > 0) : blk11_then 0
 `そうでなければ(何もしない)`
 	0
 
@@ -417,34 +417,34 @@ on_timer_1 : z ?
 `温湿度センサーで測る`
 	(ahtmeas 0)
 `温湿度センサー1 のすべてを削除する`
-	(L1 # 0)
+	(climate_sensor1 # 0)
 `温度(℃) を 温湿度センサー1 に追加する`
-	(ladd L1 (ahtdeg (@AHT_T)))
+	(ladd climate_sensor1 (ahtdeg (@AHT_T)))
 `もし (温湿度センサー1 の長さ) > 0 なら`
 	(blk11 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
 	(chk 0)
 
-`関数「窓2」を定義する(手続き)(Sign の名前は f1)`
-f1 : z ?
+`関数「窓2」を定義する(手続き)(Sign の名前は func_window2)`
+func_window2 : z ?
 `i を 0 から 温湿度センサー1 の長さ 未満まで 1 ずつ変えて`
 	(blk1 0)
 `もし (窓2 の長さ) > 0 なら`
 	(blk3 0)
 
-`関数「平均3」を定義する(手続き)(Sign の名前は f2)`
-f2 : z ?
+`関数「平均3」を定義する(手続き)(Sign の名前は func_average3)`
+func_average3 : z ?
 `平均3 のすべてを削除する`
-	(L3 # 0)
+	(average3 # 0)
 `窓2 の平均 を 平均3 に追加する`
-	(ladd L3 (blk4 0))
+	(ladd average3 (blk4 0))
 `もし (平均3 の長さ) > 0 なら`
 	(blk5 0)
 
-`関数「ヒステリシス4」を定義する(手続き)(Sign の名前は f3)`
-f3 : z ?
+`関数「ヒステリシス4」を定義する(手続き)(Sign の名前は func_hysteresis4)`
+func_hysteresis4 : z ?
 `ヒステリシス4 のすべてを削除する`
-	(L4 # 0)
+	(hysteresis4 # 0)
 `i を 0 から 平均3 の長さ 未満まで 1 ずつ変えて`
 	(blk6 0)
 `もし (ヒステリシス4 の長さ) > 0 なら`
@@ -455,15 +455,15 @@ LED5 : z ?
 `もし (ヒステリシス4 の (ヒステリシス4 の長さ) 番目) ≠ 0 なら`
 	(blk10 0)
 
-`関数「画面6」を定義する(手続き)(Sign の名前は f5)`
-f5 : z ?
+`関数「画面6」を定義する(手続き)(Sign の名前は screen6)`
+screen6 : z ?
 `画面6の値 を 平均3 の (平均3 の長さ) 番目 にする`
-	(v3 # (lget L3 (@L3)))
+	(screen6_value # (lget average3 (@average3)))
 
-`関数「画面7」を定義する(手続き)(Sign の名前は f6)`
-f6 : z ?
+`関数「画面7」を定義する(手続き)(Sign の名前は screen7)`
+screen7 : z ?
 `画面7の値 を 温湿度センサー1 の (温湿度センサー1 の長さ) 番目 にする`
-	(v4 # (lget L1 (@L1)))
+	(screen7_value # (lget climate_sensor1 (@climate_sensor1)))
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
 init : z ?
@@ -479,31 +479,31 @@ init : z ?
 	(gpclr 0)
 	(TMV # 0)
 	(tmchk 0)
-	(L1 # 0)
-	(L2 # 0)
-	(L3 # 0)
-	(L4 # 0)
+	(climate_sensor1 # 0)
+	(window2 # 0)
+	(average3 # 0)
+	(hysteresis4 # 0)
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(v1 # 0)
-	(v2 # 0)
-	(v3 # 0)
-	(v4 # 0)
+	(var_i # 0)
+	(hysteresis4_state # 0)
+	(screen6_value # 0)
+	(screen7_value # 0)
 `i を 0 にする`
-	(v1 # 0)
+	(var_i # 0)
 `ヒステリシス4の状態 を 0 にする`
-	(v2 # 0)
+	(hysteresis4_state # 0)
 `画面6の値 を 0 にする`
-	(v3 # 0)
+	(screen6_value # 0)
 `画面7の値 を 0 にする`
-	(v4 # 0)
+	(screen7_value # 0)
 `温湿度センサー1 のすべてを削除する`
-	(L1 # 0)
+	(climate_sensor1 # 0)
 `窓2 のすべてを削除する`
-	(L2 # 0)
+	(window2 # 0)
 `平均3 のすべてを削除する`
-	(L3 # 0)
+	(average3 # 0)
 `ヒステリシス4 のすべてを削除する`
-	(L4 # 0)
+	(hysteresis4 # 0)
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
 tick : z ?
@@ -514,11 +514,11 @@ tick : z ?
 `文字 TEMP を x 2 y 4 倍率 1 #ffffff`
 	(ft1 2 4 1 0rFFFFFF)
 `数字 画面6の値 を x 56 y 4 #ffcc00`
-	(number (ab (@v3)) 56 4 0rFFCC00)
+	(number (ab (@screen6_value)) 56 4 0rFFCC00)
 `文字 NOW を x 2 y 18 倍率 1 #ffffff`
 	(ft2 2 18 1 0rFFFFFF)
 `数字 画面7の値 を x 56 y 18 #ffcc00`
-	(number (ab (@v4)) 56 18 0rFFCC00)
+	(number (ab (@screen7_value)) 56 18 0rFFCC00)
 `画面に出す(毎こまの終わり)`
 	(present 0)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`

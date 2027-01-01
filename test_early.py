@@ -55,6 +55,8 @@ n1, n0 = run(asm(FIB, "--early")[0]), run(asm(FIB)[0]); check("fib 15: 答えが
 t, e = asm("d : n ?\n\tn < 1 : 0\n\t1 + (d (n - 1))\n\nprintln_int (d 5)\n", "--early"); b = t.split("\nd:\n", 1)[1].split("\tbl d", 1)[0]
 check("続けて進む側は、自分を呼ぶまでに 1 度も必ず飛ぶ命令を通らない", "\tb " not in b and b.count("\tb.") == 2, b)
 
+check("深さの検査が 1 命令短い", "\tldr x10, [x10, :lo12:_sign_stack_limit]\n\tmov x9, sp\n\tcmp x9, x10\n\tb.lo _sign_deep" in b and "add x10" not in b, b)
+
 # 4. 深さの上限
 D = "d : n ?\n\tn < 1 : 0\n\t1 + (d (n - 1))\n\nprintln_int ((d 50) | 77)\nprintln_int ((d 10000000) | 77)\nprintln_int 5\n"
 a1, a0 = run(asm(D, "--early")[0]), run(asm(D)[0]); check("深すぎる再帰: 前と同じに打ち切る", a1[:2] == a0[:2] and a1[0].startswith("50\n") and a1[0].endswith("5\n"), str((a1, a0)))

@@ -138,6 +138,9 @@ def ui():
             pg.evaluate("localStorage.clear()"); pg.select_option("#exSel", "range"); pg.wait_for_timeout(500)
             code = lambda: pg.inner_text("#code")
             check("画面: /flow で生成器が入り、見本のフローから Sign ができる", ("tick : z ?" in code(), "[* 2,]" in code()), (True, True))
+            pg.click("#tabCode"); shown = [bool(re.search(r"^`変数 |^`リスト ", code(), re.M))]; pg.uncheck("#showCm"); pg.wait_for_timeout(100); shown.append(bool(re.search(r"^`", code(), re.M)))
+            pg.check("#showCm"); pg.click("#tabSet")
+            check("画面: できた Sign に説明の行が出て、「説明の行も見せる」を外すと消える", shown, [True, False])
             check("画面: 見本のノードと線が描かれる", (pg.locator("#nodes .node").count(), pg.locator("#wires path.hit").count()), (7, 6))
             # ノードを置く(棚をクリック)→ 線を引く
             n0 = pg.locator("#nodes .node").count()
