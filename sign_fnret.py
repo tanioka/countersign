@@ -25,7 +25,7 @@ def lower(nodes):
         for n in nodes:
             d = d_of(n)
             if d[0] == "def" and isinstance(d[1], str): tops.setdefault(d[1], d[2])
-        ret = analyse(tops)
+        ret = analyse(tops, nodes)
         if not any(r - {V} for r in ret.values()): return nodes
         todo = {nm: next(iter(r)) for nm, r in ret.items() if len(r) == 1 and isinstance(next(iter(r)), int) and plain(tops[nm]) and not effect(tops[nm], tops)}
         todo = {nm: m for nm, m in todo.items() if not mentions(nodes, nm, ("addr", "lift"))}
@@ -61,10 +61,49 @@ def effect(t, tops, seen=None):
         if effect(tops[t[1]], tops, seen): return True
     return any(effect(y, tops, seen) for y in t if isinstance(y, (tuple, list)))
 
-def analyse(tops):
+def analyse(tops, nodes=()):
     """いちばん外の関数の名前 → 本体の返す所に残りうる物の集まり(V・整数・ANY)"""
     fns = {nm: b for nm, b in tops.items() if isinstance(b, tuple) and b[:1] == ("lam",)}
     ret = {nm: set() for nm in fns}
+    taken, calls = [], {}                            # `$` で番地を取った関数の木 / 関数の名前 → 呼びの実引数の並び(実引数でない所に名前があれば None)
+    def scan(t, own, loc):
+        if isinstance(t, list):
+            for y in t: scan(y, own, loc)
+            return
+        if not isinstance(t, tuple) or not t: return
+        if t[0] == "def" and isinstance(t[1], str) and isinstance(t[2], tuple) and t[2][:1] == ("lam",): return scan(t[2], t[1], frozenset())
+        if t[0] == "lam": loc = loc | {p[1] for p in t[1] or () if isinstance(p[1], str)}
+        if t[0] == "addr": taken.append(t[1]); u = strip(t[1]); calls.setdefault(u[1], []).append(None) if u[0] == "id" else None
+        if t[0] == "seq" and t[1]:
+            h = strip(t[1][0])
+            if h[0] == "id" and h[1] in fns and h[1] not in loc:
+                calls.setdefault(h[1], []).append((own, t[1][1:])); return scan(list(t[1][1:]), own, loc)
+        if t[0] == "id" and len(t) == 2 and t[1] in fns and t[1] not in loc: calls.setdefault(t[1], []).append(None)
+        for y in kids(t): scan(y, own, loc) if isinstance(y, (tuple, list)) else None
+    for n_ in nodes: scan(n_, None, frozenset())
+    def targets(nm, q, seen):
+        """関数 nm の仮引数 q が運びうる関数の木の並び。呼びで分からなければ、番地を取った関数の全部"""
+        if (nm, q) in seen: return []
+        seen.add((nm, q)); ps = [p[1] for p in fns[nm][1]] if nm in fns and plain(fns[nm]) else []
+        if q not in ps or not calls.get(nm) or None in calls[nm]: return taken
+        i = ps.index(q); out = []
+        for own, as_ in calls[nm]:
+            if len(as_) <= i or any(isinstance(a, tuple) and a[0] == "post" for a in as_[:i + 1]): return taken
+            a = strip(as_[i])
+            if a[0] == "addr": out.append(a[1])
+            elif a[0] == "id" and own is not None and a[1] in {p[1] for p in fns[own][1] or ()}: out += targets(own, a[1], seen)
+            elif a[0] != "lit": return taken
+        return out
+    def through(q, n_args):
+        """`@q a b` の答えに残りうる物"""
+        out = {V}
+        for t in targets(CUR[0], q, set()):
+            u = strip(t); m = None; r_ = set()
+            if u[0] == "id" and u[1] in fns and plain(fns[u[1]]): m = len(fns[u[1]][1]); r_ = ret[u[1]]
+            elif u[0] == "lam" and plain(u): m = len(u[1])
+            if m is not None and (m > n_args or r_ - {V}): out.add(ANY)
+        return out
+    CUR = [None]
     def name(nm, busy=()):
         """名前が指す物の口の数。値なら None、分からない関数なら ANY"""
         if nm in fns: return len(fns[nm][1]) if plain(fns[nm]) else ANY
@@ -106,7 +145,8 @@ def analyse(tops):
             if sum(1 for e in es if e and V not in e) >= 2: return {V}      # 関数の辺が 2 つ以上残る: どれも `!_`
             return out | {V}
         if k == "seq":
-            its = x[1]
+            its = x[1]; h0 = strip(its[0])
+            if h0[0] == "input" and len(its) > 1 and strip(h0[1])[0] == "id" and strip(h0[1])[1] in loc: return through(strip(h0[1])[1], len(its) - 1)
             if len(its) == 1: return kind(its[0], loc, busy)
             open_ = None; val = solid = False; unsure = loose = False; done = None; fn_in = False
             for i_, y in enumerate(its):
@@ -117,7 +157,10 @@ def analyse(tops):
                     unsure = True; continue
                 e = kind(y, loc, busy); fs = e - {V}
                 if fs:
-                    if V in e or len(fs) > 1: return {V, ANY}        # 道によって関数になる項
+                    if V in e or len(fs) > 1:                    # 道によって関数になる項。口が足りて、どの関数も関数を返さなければ値
+                        rest = [kind(z, loc, busy) for z in its[i_ + 1:]]
+                        if ANY not in fs and open_ is None and len(rest) >= max(fs) and all(sure(z, loc) for z in its[i_ + 1:]) and not any(r - {V} for r in ret.values()): return {V}
+                        return {V, ANY}
                     f = next(iter(fs)); ar = f
                     if f == ANY:
                         ar = required(ys, busy); loose = True
@@ -141,7 +184,7 @@ def analyse(tops):
     for _ in range(len(fns) * 4 + 4):
         ch = False
         for nm, b in fns.items():
-            loc = set()
+            loc = set(); CUR[0] = nm
             for p in b[1] or ():
                 if p[0] == "name": loc.add(p[1])
                 else: loc |= {q for q in list(p[1] or ()) + [p[2] if len(p) > 2 else None] if isinstance(q, str)}
