@@ -23395,12 +23395,49 @@ def d1_imports(nodes, full):
             if hit: raise AsmError(f"取り込んだ名前 `{hit[0]}` を、取り込みの行より上の行で引く形は、まだコンパイルできません(取り込むファイルに、読み・書き・呼びのある値の定義があります。取り込みの行を上へ動かします)")
     return [nodes[i] for i in late if i in quiet] + [n for i, n in enumerate(nodes) if i not in quiet]
 D1_SAID = set()                                                          # 出した知らせ(取り込むファイルは、名前だけを調べる時にも開くので、同じ知らせを重ねない)
+def unspread(nodes):
+    """撒く行のある構造体 `[p~ ⏎ x : x + 1]` を、撒く物の欄が書いたままで分かる時だけ、欄を書き並べた構造体 `[x : (p ' x) + 1 ⏎ z : p ' z]` にする。分からなければ断る(欄を落とさない)。
+    右辺の自分の名前は撒いた欄を指し(設計者の答え 2027-01-01、#313)、名前だけの行 `x` の x は 1 つ外(sign_interp の BaseEnv と同じ)"""
+    SI = __import__("sign_interp"); d_of = lambda n: n[1] if n[0] == "export" else n; keys = {}
+    def why(t): raise AsmError("構造体に撒く行 `%s~` は、撒く物がいちばん外で欄を書いた構造体の名前の時だけ出せます" % (t[2][1] if t[2][:1] == ("id",) else "…"))
+    def put(t, old, new):
+        if t == old: return new
+        if isinstance(t, list): return [put(y, old, new) for y in t]
+        if isinstance(t, tuple): return tuple(put(y, old, new) if isinstance(y, (tuple, list)) else y for y in t)
+        return t
+    def walk(t, bound):
+        if isinstance(t, list): return [walk(y, bound) for y in t]
+        if not isinstance(t, tuple) or not t: return t
+        if t[0] == "lam": bound = bound | _d1_params(t[1])
+        if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list) and all(isinstance(f_, tuple) and len(f_) == 2 for f_ in t[1]):
+            own = [k for k, _ in t[1]]; b_ = bound | {k for k in own if isinstance(k, str)}
+            if len(t) < 4: return ("struct", [(k, walk(v, b_)) for k, v in t[1]]) + tuple(t[2:])
+            base = {}
+            for y in t[2]:
+                if y[2][:1] != ("id",) or y[2][1] in b_ or y[2][1] not in keys: why(y)
+                for k in keys[y[2][1]]: base.setdefault(k, ("bin", "'", y[2], ("id", k)))
+            if any(y[2][1] in base for y in t[2]): why(t[2][0])      # 撒いた欄の名前が、撒く物の名前を隠す
+            out = []
+            for k, v in t[1]:
+                v_, hit = SI.outer_self(v, k) if k in base and k not in t[3] else (v, False)
+                out.append((k, walk(put(v_, ("id", SI.OUTER_PREFIX + k), ("block", base[k])) if hit else v, b_ | set(base))))
+            return ("struct", out + [(k, g) for k, g in base.items() if k not in own])
+        new = tuple(walk(y, bound) if isinstance(y, (tuple, list)) else y for y in t)
+        return t if all(a is b or a == b for a, b in zip(new, t)) else new
+    def has(t): return any(has(y) for y in t) if isinstance(t, list) else isinstance(t, tuple) and bool(t) and (t[0] == "struct" and len(t) > 3 or any(has(y) for y in t if isinstance(y, (tuple, list))))
+    if not any(has(n) for n in nodes): return nodes
+    out = []
+    for n in nodes:
+        d = d_of(n); m = walk(n, frozenset()) if has(n) else n; e = d_of(m); out.append(m)
+        if d[0] == "def" and isinstance(d[1], str) and isinstance(e[2], tuple) and e[2][:1] == ("struct",) and len(e[2]) < 4: keys[d[1]] = [k for k, _ in e[2][1] if isinstance(k, str)]
+    return out
 def d1_first(nodes, path, whole=False):
     """V9 を、読んだままの木でいちばん先に見る: まだ定義の行が走っていない名前(下の行の名前と、自分の行の名前)を必ず評価する行は `!_`。
     後の段が、欄ごとの値に分けたり(`s : [a : 1 ⏎ b : w + 1]` の a は 1、にしない)、値の名前に当てた `$` を `!_` の項に置いたり(`v : 1 , $v`。項の `!_` は消えて 1 が残る)、処理系で前もって解いたりするより前に決める。
     左が数の字面の `5 | k` の右は読まれないので、まだ定義の無い名前がそこにあれば左だけを残す。
     whole: 取り込むファイル(後に d1_lower が来ない)。`x : x` も `!_` に置き、走らせる時に決まる行はここで断る"""
     nodes = __import__("sign_interp").top_order(nodes)[0]      # 下の行の値の定義は引く行の前へ並べ、同名は先の定義を残す(処理系の run と同じ関数。同名の知らせは読む段が出す)。下の `!_` が残るのは、輪になる定義だけ
+    nodes = unspread(nodes)
     def d_of(n): return n[1] if n[0] == "export" else n
     first = {}
     for i, n in enumerate(nodes):
