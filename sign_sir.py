@@ -61,9 +61,9 @@ def lower(nodes):
         if n[0] == "def" and n[2] != ("hole",): cnt[n[1]] = cnt.get(n[1], 0) + 1
     dup = {k for k, v in cnt.items() if v > 1}
     if True:                                                   # alpha1 の D1: トップレベルは手続き。同名は先の定義が残り、下の行の定義も使う(コンパイラの d1_first と同じ並べ替え)。走らせる時に決まる形は下げない
-        import contextlib, io, sign_asm
+        import contextlib, io, sign_asm, sign_interp
         try:
-            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(sign_asm.sign_interp.top_order(list(nodes))[0], "<SIR>")
+            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(sign_interp.top_order(list(nodes))[0], "<SIR>")
         except sign_asm.AsmError as e: raise Unsup("D1: %s" % e)
     for n in nodes:
         if n[0] == "def":
@@ -189,13 +189,14 @@ def expr(n, params, arity):
             if key[0] == "id" and key[1] != "__":                                  # R64: 鍵の名前は欄の名前(値の名前でも)。欄ブロックなら欄、ほかは `!_`
                 return ("field", expr(n[2], params, arity), key[1])
             return ("idx", expr(n[2], params, arity), expr(n[3], params, arity))
-        if op in ("==", "!==", "!="): return ("cmp", op, expr(n[2], params, arity), expr(n[3], params, arity))
+        if op in ("!==", "!="): return ne_(op, expr(n[2], params, arity), expr(n[3], params, arity))
+        if op == "==": return ("cmp", op, expr(n[2], params, arity), expr(n[3], params, arity))
         raise Unsup("演算子 " + op)
     if k == "abs": return ("abs", expr(n[1], params, arity))
     if k == "norm": return ("len", expr(n[1], params, arity))
     if k == "cmp":
         xs = [expr(x, params, arity) for x in n[1]]
-        if len(xs) == 2: return ("cmp", n[2][0], xs[0], xs[1])
+        if len(xs) == 2: return ne_(n[2][0], xs[0], xs[1]) if n[2][0] in ("!=", "!==") else ("cmp", n[2][0], xs[0], xs[1])
         ops = n[2]
         rng = all(o in ("<", "<=") for o in ops) or all(o in (">", ">=") for o in ops)
         if (len(xs) == 3 and rng) or all(o == "=" for o in ops) or all(o == "==" for o in ops): return ("chain", list(ops), xs)
@@ -498,6 +499,12 @@ def evaluate(funcs, top, fuel=200000):
     return ("void",) if v is None else ("val", v)
 
 # ---- SIR → 旧 AST(段階 C の試作): strict_rewrite を通さずに generate へ渡せる木を、SIR から作る ----
+def ne_(op, a, b):
+    """Sign の `a != b`: 片方だけ void なら有る方(設計者の答え 2026-12-31、#313 の問1 ウ)。SIR の "cmp" は両方ある時だけの比べなので、残りを枝で足す"""
+    c = ("cmp", op, a, b)
+    if nonvoid(a) and nonvoid(b): return c
+    if has_call(a) or has_call(b): raise Unsup("`%s` の void になりうる被演算子が呼びを含む" % op)      # 被演算子を 2 回書くので
+    return ("or", c, ("rows", [(("and", a, b), ("void",)), (None, ("or", a, b))], True))
 def nonvoid(e):
     """e は void にならない(被演算子に置いても単位の読みが要らない)と静的に言える。"""
     k = e[0]
