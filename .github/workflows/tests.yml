@@ -148,6 +148,12 @@ jobs:
           lean formal/divmagic/Early.lean 2>&1 | tee /tmp/early.log
           if grep -Eq "error|sorry" /tmp/early.log; then echo "Early: エラーか sorry"; exit 1; fi
           SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_early_lean.py 1 && SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_early_lean.py 2
+      - name: 「!_ か」の確かめを飛ばす段の証明(formal/divmagic/Thread.lean)と、実際に出た関数の判定
+        run: |
+          set -euo pipefail
+          lean formal/divmagic/Thread.lean 2>&1 | tee /tmp/thread.log
+          if grep -Eq "error|sorry" /tmp/thread.log; then echo "Thread: エラーか sorry"; exit 1; fi
+          SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_thread_lean.py 1
       - name: テンプレートが今の sign_asm.py の出力と同じか
         run: python3 sirzt_gen.py --check
       - name: 既定の形(最小値の対)のテンプレートが今の sign_asm.py の出力と同じか(SirZP)
