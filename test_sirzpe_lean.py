@@ -53,6 +53,7 @@ def ins(l, rel):
     if m: return "ccmp%s %s" % (m[2], r(m[1]))
     m = re.fullmatch(r"cset (x\d+), eq", l)
     if m: return "cseteq " + r(m[1])
+    if l[:1] == "@": return l[1:]                            # 末尾の呼び(test_sirzpf_lean.py が印にした物)
     if l == "adrp x12, _sign_iovf": return "adrp"
     m = re.fullmatch(r"str (x1[34]), \[x12, :lo12:_sign_iovf\]", l)
     if m: return "iovf " + r(m[1])
@@ -80,7 +81,11 @@ def asm_body(t):
     """定義 t の関数 f の本体(仮引数の str の後から ldp の前まで)。`b.vs` は冷たい道の中身を角括弧に入れて添える"""
     ls = G.func(G.compile_text(t + "\n\nf (@0x10000) (@0x10008) (@0x10010)\n"))
     a = ls.index("mov x29, sp") + 4; z = next(i for i, l in enumerate(ls) if l.startswith("ldp x29, x30"))
-    hot, cold = ls[a:z], ls[ls.index("ret") + 1:]
+    return seq(ls[a:z], ls[ls.index("ret") + 1:])
+
+
+def seq(hot, cold):
+    """ふつうの道の命令の並び hot を 1 行に。cold は関数の後ろの冷たい道"""
     def pos(seq):
         p, n = {}, 0
         for l in seq:
@@ -126,7 +131,7 @@ def shJ : J → String
   | .mov0 d => s!"movi {d} 0" | .mov1 d => s!"movi {d} 1" | .cmn1 a => s!"cmn {a} #1" | .csetEq d => s!"cseteq {d}"
   | .subI1 d a => s!"sub {d} {a} #1" | .addI1 d a => s!"add {d} {a} #1" | .strF14 => "iovf 14"
 def shH : H → String
-  | .j x => shJ x | .trapEq => "trapeq" | .trapNz r => s!"trapnz {r}" | .call f => s!"bl {f}" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
+  | .j x => shJ x | .trapEq => "trapeq" | .trapNz r => s!"trapnz {r}" | .call f => s!"bl {f}" | .tail f _ => s!"tail {f}" | .loop _ => "loop" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
 instance noCall : Att := ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => none, fun _ _ => false, 0, false⟩          -- 呼びの無い式では使わない
 def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))
 '''

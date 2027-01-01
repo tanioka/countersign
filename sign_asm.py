@@ -13265,6 +13265,7 @@ class Program:
         # 答えの無い関数(必ず `!_`)は最小値にも着かない: 範囲を空のままにせず (0, 0) と見なす
         for f in self.vfret:
             if f not in cur: self.vfret[f] = (0, 0)
+        self.fret_none = {f for f in self.vfret if f not in cur}      # 答えの無い関数(test_sirzpf_lean.py の検査が読む)
 
     def refine_ranges(self):
         """関数の答えの範囲(vfret)と仮引数の範囲(prange)を決める"""
