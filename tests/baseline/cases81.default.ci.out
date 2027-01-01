@@ -20,7 +20,7 @@ d19: strict=4            default=4            sasm=4
 d20: strict=5            default=5            sasm=5             
 d21: strict=[x: [1, 2], y: 4] default=[x: [1, 2], y: 4] sasm=[x: [1, 2], y: 4]
 d22: strict=2            default=2            sasm=2             
-d23: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
+d23: strict=5            default=5            sasm=5
 d24: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 d25: strict=5            default=5            sasm=5             
 d26: strict=5            default=5            sasm=5             
