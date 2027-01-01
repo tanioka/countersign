@@ -1,6 +1,6 @@
-r01: strict=3            default=3            sasm=3
-r02: strict=3            default=3            sasm=3             
-r03: strict=3            default=3            sasm=3             
+r01: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 関数を返すかもしれない関数 `f`(本体の返す所に関数が残る)を、ちょうどの実引数で呼んで値と  <<<
+r02: strict=4            default=4            sasm=4
+r03: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 関数を返すかもしれない関数 `f`(本体の返す所に関数が残る)を、ちょうどの実引数で呼んで値と  <<<
 r04: strict=!_           default=!_           sasm=!_            
 r05: strict=!_           default=!_           sasm=!_            
 r06: strict=!_           default=!_           sasm=!_            

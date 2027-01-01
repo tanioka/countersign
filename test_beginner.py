@@ -19,7 +19,7 @@ SAY = [                                          # 名前, 源, 出力, stderr �
  ("並びの +", "println_int_list ([1 2] + [3 4])\n", "", ["container-arith", "`[1 2]~ [3 4]~`"]),
  ("条件の !", "f : x ?\n\t!(x > 3) : 1\n\t0\n\nprintln_int (f 1)\n", "0", ["leftover-lambda", "この枝は選ばれません"]),
  ("並びを変数で引く", "xs : 10 20 30\ni : 1\nprintln_int ((xs ' i) + 0)\n", "0", ["field-undefined", "`(i)` と括ります"]),
- ("関数を返す関数", "add : x ? y ? x + y\nprintln_int (add 1 2)\n", "2", ["bare-function-return", "`x y ? …`"]),
+ ("関数を返す関数", "add : x ? y ? x + y\nprintln_int (add 1 2)\n", "3", []),
  ("関数を値のつもりで渡す", "ap : h x ? @h x\ninc : x ? x + 1\nprintln_int (ap inc 5)\n", "", ["`$inc` と書き"]),
  ("f 1 + f 2", "f : x ? x + 1\nprintln_int (f 1 + f 2)\n", "2", ["`+ (f …)` と書きます"]),
  ("文字列を裸の仮引数へ", "f : s ?\n\ts = `ab` : 1\n\t0\n\nprintln_int ((f `ab`) + 0)\n", "", ["string-spread", "`[~s]`"]),
