@@ -505,7 +505,7 @@ k504: strict=!_           default=!_           sasm=!_
 k505: strict=3            default=3            sasm=3             
 k506: strict=1            default=1            sasm=1             
 k507: strict=3            default=3            sasm=3             
-k508: strict=!_           default=!_           sasm=!_            
+k508: strict=8            default=8            sasm=8
 k509: strict=!_           default=!_           sasm=!_            
 k510: strict=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) default=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) sasm=ASMERR t.sn: 出せません: 範囲が 1000000000 個あり、大きすぎます(.rodata に広げるので 131072  (両方断る)
 k511: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=ASMERR t.sn: 出せません: 範囲が 1000000000000 個あり、大きすぎます(.rodata に広げるので 131  (両方断る)
@@ -666,7 +666,7 @@ k666: strict=!_           default=!_           sasm=!_
 k667: strict=5            default=5            sasm=5             
 k668: strict=6            default=6            sasm=6             
 k669: strict=10           default=10           sasm=10            
-k670: strict=[9, 5]       default=[9, 5]       sasm=[9, 5]        
+k670: strict=[9, 5]       default=[9, 5]       sasm=ASMERR t.sn: 出せません: 関数を返すかもしれない関数 `lz`(本体の返す所に関数が残る)を、ちょうどの実引数で呼んで値  <<<
 k671: strict=5            default=5            sasm=5             
 k672: strict=6            default=6            sasm=6             
 k673: strict=5            default=5            sasm=5             

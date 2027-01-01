@@ -321,7 +321,7 @@ val(c, "(f2 10) inc 3", "8"); val(c, "f2 1 inc 2", "0", only="strict"); val(c, "
 c = law("R35/M16", "余りは後ろに積む。余りの印と G12 は廃止(左からの畳み込みで決まる)")
 val(c, "inc 1 2", "[2, 2]"); val(c, "k1 1 2", "1")
 val(c, "5 inc 3 4", "[5, 4, 4]", only="strict"); val(c, "inc 1 2 inc", "[2, 2]", only="strict")
-val(c, "(adder 5) 3", "8", only="default"); val(c, "(adder 5) 3", "3", only="strict")      # R125: strict は本体の根の裸の関数が _
+val(c, "(adder 5) 3", "8", only="default"); val(c, "(adder 5) 3", "8", only="strict")      # 本体の根に残った関数は、関数のまま返る(#313 の問3 ウ)
 
 # ============================================================ 逆適用
 c = law("R47/逆適用", "逆適用は廃止(2026-10-24): 値の後ろの関数は積まれて右からだけ受ける。何も受けなければ余って消える(既定は旧 alpha の逆適用)")
@@ -922,7 +922,7 @@ for _src, _d, _s in (("x9 : 3\nx9 + 1\n", "4\n", ""), ("1 + 1\n", "2\n", "")):
 c = law("R73/R75/R80輪", "`$v` の辺だけで閉じる輪は通る。値の輪・`@[$v]`・`$v ' 0` は name-cycle。局所の値の輪と局所関数の G16。`$` で開いた括りの余りは G20")
 for e in ("v : f9 1\nf9 : x ? x , $v", "v : 1 , $v", "v : $v", "v : 1 , ||$v||"): static(c, e, "name-cycle", no=True)
 for e in ("v : f9 1\nf9 : x ? @[$v]", "v : 1 , ($v ' 0)", "f9 : x ? x , $v , v\nv : f9 1", "w : v\nv : w", "tt : y ?\n\tw : v\n\tv : w\n\tv + 1"): static(c, e, "name-cycle")
-static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq", "bare-function-return"); static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq y", "bare-function-return", no=True)
+static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq", "bare-function-return", no=True); static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq y", "bare-function-return", no=True)
 MP2 = "mp2 : h [~l] ? [@h,] l~\n"
 gate(c, MP2 + "mp2 $[[x] ? x inc] [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n" + MP2 + "mp2 $bq [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n@[$bq] 5", "G20")
 val(c, MP2 + "mp2 $inc [1,2]", "[2, 3]", only="strict"); warns(c, "bq : [x] ? x inc\nbq 5", "leftover-lambda")
@@ -935,7 +935,7 @@ for e in ("hb : [s] ? use $s 1\nhb [s : _]", "hb : [s] ? use $s 1\nhb [s : 5]", 
 c = law("R76/手続き", "枝の行の無い2行以上の本体は `l1 & … & ln`。各行は評価する所(余った関数は _ で知らせる)、括らない !_ だけの行は G7、名前の恒等射の行は通る")
 HOL = "i : !_\n"
 val(c, "tt : a ?\n\ta\n\t5 inc\ntt 1", "5", only="strict")
-warns(c, "tt : a ?\n\ta\n\tinc\ntt 1", "bare-function-return"); warns(c, "tt : a ?\n\tinc\n\ta\ntt 1", "leftover-lambda")      # R125: 返す行の裸の関数は information
+warns(c, "tt : a ?\n\ta\n\tinc\ntt 1", "leftover-lambda"); val(c, "tt : a ?\n\ta\n\tinc\ntt 1 5", "6", only="strict"); warns(c, "tt : a ?\n\tinc\n\ta\ntt 1", "leftover-lambda")      # R125: 返す行の裸の関数は information
 val(c, "tt : a ?\n\ta\n\tinc 5\ntt 1", "6", only="strict"); val(c, HOL + "tt : a ?\n\ti\n\ta\ntt 1", "1", only="strict")
 gate(c, "tt : a ?\n\t!_\n\ta\ntt 1", "G7"); gate(c, "tt : a ?\n\ta\n\t!_\ntt 1", "G7")
 c = law("R80/local-field", "括りと関数の本体でない字下げのブロックの中の `名前 : 関数` の行は局所の定義でなく、同じ範囲から `$` で指せば G20、裸は G7")
@@ -948,7 +948,7 @@ for src, want in (("$5", "$5"), ("@$5", "5"), ("@$5 + 1", "6"), ("@$[1 2]", "[1,
 c = law("R81", "素の関数も印のある実引数で実体を作る: 答えが口の開いた関数なら G16。定義の行の印の無い @ の門・自分の `$` を渡す再帰は静的に断る")
 U = "use : f x ? @f x\n"
 for src, want in ((U + "use $inc 5", "6"), (U + "use [$inc] 5", "6"), (U + "p : use $inc\np 5", "6"), (U + "(use $inc) 5", "6"), (U + "use $inc 5 3", "[6, 3]"), (U + "use !_ 5 $inc", "6")): val(c, src, want, only="strict")
-val(c, U + "use $add 5", "__", only="strict"); warns(c, U + "use $add 5", "bare-function-return", only="strict"); val(c, U + "use $add 5 3", "3", only="strict");      # R125: G16 は廃止
+val(c, U + "use $add 5", "__", only="strict"); warns(c, U + "use $add 5", "leftover-lambda", only="strict"); val(c, U + "use $add 5 3", "8", only="strict");      # 返った関数が後ろの 3 を受ける(#313 の問3 ウ)
 gate(c, "inc $inc", "G7")
 for e, k in (("tg : g9 ? @g9 vs~", "unknown-input"), ("tb : f ? [@f,] vs", "unknown-input"),
              ("rr : f n ? n == 0 & 0 | rr $f (n - 1)", "instance-nest-limit"), ("r2 : f ? r2 $f", "instance-nest-limit"), ("r8 : f ? r8 $(f3 f f)", "instance-nest-limit"),
@@ -1070,9 +1070,9 @@ c = law("R120〜R126", "片イ(2026-11-03): 並びは左から読む(R120)・`,`
 for src, want in (("(gq 1) 5", "6"), ("(gq 1) _", "2"), ("[3 (gq 1)]", "[3, 2]"), ("[3 (gq 1) 5]", "[3, 6]"), ("[gq 1] 5", "6"),
                   ("inc , 2", "2"), ("f3 1 , 2", "2"), ("f3 1 , 2 , 3", "[2, 3]"), ("inc 1 , 2", "[2, 2]"), ("gq 1 , 2", "[2, 2]"), ("$inc , 2", "[$inc, 2]"),
                   ("second (3 < 2) 1", "1"), ("second [] 1", "1"), ("seven []", "__"), ("second 5 []", "__"),
-                  ("adder 5", "__"), ("k 1 5", "5"), ("use $add 5 3", "3"),
+                  ("adder 5", "__"), ("k 1 5", "6"), ("use $add 5 3", "8"),
                   ("inc i add 5 6", "12"), ("inc 5 i", "6"), ("5 i", "5")): val(c, "gq :\n\t\tx\n\t\ty : 1\n\t? x + y\nadd : x y ? x + y\nf3 : a b c ? a + b + c\nsecond : [a] [b] ? b\nseven : [a b c] ? 7\nadder : m ? [+ m]\nk : x ? inc\nuse : f x ? @f x\ni : !_\n" + src, want, only="strict")
-for src, kind in (("inc , 2", "leftover-lambda"), ("f3 1 , 2", "leftover-lambda"), ("adder 5", "bare-function-return")):
+for src, kind in (("inc , 2", "leftover-lambda"), ("f3 1 , 2", "leftover-lambda"), ("adder 5", "leftover-lambda")):
     warns(c, "f3 : a b c ? a + b + c\nadder : m ? [+ m]\n" + src, kind, only="strict")
 c = law("V6/V7", "value_spec V6: 比べは成り立てばいつも左(0/1 の例外なし)、どちらかが _ なら _。V7: `&` `|` `;`")
 for src, want in (("0 < 5", "0"), ("1 < 5", "1"), ("5 > 3 > 0", "3"), ("0 == 0", "0"), ("2 == 3", "__"), ("_ == 1", "__"), ("1 < _", "__"),
@@ -1156,7 +1156,7 @@ for src in ("zq : 5\n#zq 5", "zq : 5\n5 #zq", "p : #zq", "zq : 5\n[z : #zq]"): e
 # ---- R136 予想の上の余りは知らせない(2026-11-06 の寄せ5) ----
 c = law("R136", "関数でありうる項(`@f`・`@f x`・点なしの答え・既定値のある仮引数)の上の余りは、定義の行で知らせない。実体が当たれば当たった方だけ(`h $inc 5` は leftover-lambda、`h $add 5` は bare-function-return)。関数になりえない答えの上は今のまま")
 P = "inc : x ? x + 1\nadd : x y ? x + y\nh : f x ? @f x inc\n"
-warns(c, P, "leftover-lambda", no=True); warns(c, P + "h $inc 5", "leftover-lambda"); warns(c, P + "h $add 5", "bare-function-return"); warns(c, P + "h $add 5", "leftover-lambda", no=True); warns(c, P + "h $inc 5", "bare-function-return", no=True)
+warns(c, P, "leftover-lambda", no=True); warns(c, P + "h $inc 5", "leftover-lambda"); warns(c, P + "h $add 5", "leftover-lambda"); warns(c, P + "h $inc 5", "bare-function-return", no=True)
 warns(c, "inc : x ? x + 1\nh : y ? y inc\n", "leftover-lambda")
 
 # ---- 法則48 通る比べの連鎖は記号を入れ替えても知らせが同じ(--strict) ----

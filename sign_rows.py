@@ -2455,7 +2455,7 @@ class Solve:
         o = S.run_fixed, S.apply, S.ev, S.sink_fn, S._ev_seq, S.ev_unit_op, S.binop, S.Pipe, S.compose
         S.run_fixed, S.apply, S.ev, S.sink_fn, S._ev_seq = (lambda g: self.record(g, o[0])), (lambda f, x: self.feed(f, x, o[1])), (lambda n, e: self.read(n, e, o[2])), (lambda need=0: self.sink(o[3], need)), \
             (lambda items, e, pre=None: self.tail(items, e, pre, o[4]))
-        S.ev_unit_op, S.binop = (lambda n, e: (n[2] == ("id", "__") or (self.decide(n[2], e), self.decide(n[3], e))) and o[5](n, e)), (lambda op, l, rt: self.known_binop(op, l, rt, o[6]))
+        S.ev_unit_op, S.binop = (lambda n, e: (n[2] == ("id", "__") or (self.decide(n[2], e), self.decide(n[3], e), n[1] == "|" and self.overs(n, e))) and o[5](n, e)), (lambda op, l, rt: self.known_binop(op, l, rt, o[6]))
         S.Pipe, S.compose = self.piped(o[7]), (lambda f, g: self.full(f) and o[8](f, g))
         try: return S.ev(self.sx, env)
         except (S.SignError, RecursionError): raise GiveUp
@@ -2475,6 +2475,14 @@ class Solve:
     def decide(self, n, env):
         """論理の演算子の辺: 値か `!_` かで読み方が変わる"""
         self.settle(S.ev(n, env)); return True
+
+    def overs(self, n, env):
+        """`a | b` の左が、計算の溢れだけで `!_` になりうる(level 1)時も、右が値なら、そこで分ける(分けないと右が捨てられる。2027-01-01。
+        `g ((h (z / y) (z * 300)) | 2)` で z * 300 が溢れると、2 でなく `!_` を渡していた)。右が関数・器の時は、前のとおり溢れを読まない"""
+        a, b = S.ev(n[2], env), S.ev(n[3], env)
+        if not isinstance(a, Sy) or a.lst or not isinstance(b, Sy) or b.lst: return
+        k = next((k for k in ([a.key] if a.lev == 1 and not a.guard else []) + sorted(a.guard) if k not in self.asg and (k == a.key or self.levs.get(k) == 1)), None)
+        if k is not None: raise Need(k)
 
     def settle(self, v):
         for e in (v if isinstance(v, list) else [v]):

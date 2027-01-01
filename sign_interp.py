@@ -723,13 +723,20 @@ def static_short(nodes, env, repl=False):
         if x[0] == "seq" and isinstance(x[1], list) and x[1]:
             k = need(x[1][0], bound, busy)
             if not k: return 0
-            for y in x[1][1:]:
+            lam_ = strip(x[1][0]); seen_ = busy
+            while lam_[0] == "id" and lam_[1] not in bound and lam_[1] in tops and lam_[1] not in many and lam_[1] not in seen_: seen_ += (lam_[1],); lam_ = strip(tops[lam_[1]])
+            for i_, y in enumerate(x[1][1:]):
                 f = need(y, bound, busy)
-                if f: k += f - 1
+                if f: k += f - 1; lam_ = ("?",)
                 elif openpd(y, bound): pass                          # 既定値の口だけが開いた `(f 5)` は、渡す所では関数のまま(R124)。値に数えず、合成になる
                 elif scalar(y, bound): k -= 1
                 else: return 0
-                if k <= 0: return 0
+                if k <= 0:                                           # `h : y ? sq` の `h 3` は、関数 sq のまま返る(#313 の問3 ウ)
+                    if FN_RETURN[0] and lam_[0] == "lam" and len(seen_) < 20 and strip(lam_[2])[0] in ("id", "lam", "seq"):
+                        k = need(lam_[2], {sp[1]: True for sp in lam_[1]}, seen_); lam_ = ("?",)
+                        if k and i_ < len(x[1]) - 2: continue
+                        return k
+                    return 0
             return k
         return 0
     def openpd(x, bound):
@@ -763,6 +770,7 @@ def static_short(nodes, env, repl=False):
             pd = [head(y)[1] for y in its[1:] if openpd(y, bound)]
             if not fs and pd: more = f"。`{pd[0]}` には既定値のある仮引数があり、`({pd[0]} …)` は関数のまま渡るので、値に数えません(§4 R124)。計算の中に置くか(`({pd[0]} …) + 0`)、`{pd[0]}` を呼ぶだけの関数を挟みます"
         what = f"関数 `{h[1]}` に渡す値が {k} つ足りません" + (f"({whole} つ受ける関数に、{g_} つ)" if g_ >= 0 else "")
+        if sum(1 for y in its[i + 1:] if not need(y, bound)) >= whole > 0: what = f"`{h[1]}` の呼びの答えは関数で、その関数に渡す値が {k} つ足りません"      # 返す所に残った関数(#313 の問3 ウ)
         if ret: kind, m_ = "bare-function-return", what + "。本体の返す所に残った関数は `!_` になります(§4 R125)。足りないまま返すなら `$[…]` で持ち上げます"
         else: kind, m_ = "leftover-lambda", what + "。足りないままの関数は `!_` になって消えます(§4 R48)" + (tight.get(id(h)) or more)
         STATIC_NOTES.add((kind, m_))
@@ -771,10 +779,11 @@ def static_short(nodes, env, repl=False):
     def place(x, bound, ret=False):                                  # x は評価する所に丸ごと立つ
         y = strip(x)
         if not isinstance(y, tuple) or not y: return
-        if y[0] == "bin" and len(y) == 4 and y[1] in LOGIC: place(y[2], bound); place(y[3], bound, False); return
+        if y[0] == "bin" and len(y) == 4 and y[1] in LOGIC: place(y[2], bound, ret and FN_RETURN[0] and y[1] != "&"); place(y[3], bound, ret and FN_RETURN[0]); return
         if y[0] == "cases": return                                   # 行は walk が見る
         if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 and need(y[1][-1], bound) and all(scalar(c, bound) for c in y[1][:-1]):
             say(y[1][-1], bound, False, "。実引数は、関数の後ろに書きます(R47)"); return
+        if ret and FN_RETURN[0]: return                              # 返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         say(y, bound, ret)
     def walk(n, bound):
         if isinstance(n, list):
@@ -789,7 +798,7 @@ def static_short(nodes, env, repl=False):
                 else:
                     for q in list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ()): b2[q] = False
             in_ = strip(n[2])
-            if in_[0] == "lam" and in_[1] and all(sp[0] == "name" for sp in in_[1]) and all(sp[0] == "name" for sp in n[1] or []):      # `add : x ? y ? x + y`
+            if not FN_RETURN[0] and in_[0] == "lam" and in_[1] and all(sp[0] == "name" for sp in in_[1]) and all(sp[0] == "name" for sp in n[1] or []):      # `add : x ? y ? x + y`
                 m_ = ("本体が関数 `" + " ".join(sp[1] for sp in in_[1]) + " ? …` なので、呼ぶと `!_` を返します(§4 R125)。仮引数を並べて `" + " ".join(sp[1] for sp in (n[1] or []) + in_[1]) + " ? …` と書くと、値を 1 つずつ渡せます")
                 STATIC_NOTES.add(("bare-function-return", m_)); INFO_KINDS.add("bare-function-return"); note_at("bare-function-return", m_, line_in(n))
             place(n[2], b2, True); walk(n[2], b2); return
@@ -1292,8 +1301,8 @@ BUILTINS = {"vec4": native_fixed(_vec4, 4)}      # 利用者の定義が優先�
 def native_var(fn): return Closure(native=fn, variadic=True)
 
 class TailCall:                                # 末尾呼び出し: 呼び出しの入れ子を作らず、run_fixed の輪に戻して続ける
-    __slots__ = ("g",)
-    def __init__(self, g): self.g = g
+    __slots__ = ("g", "pend")
+    def __init__(self, g): self.g = g; self.pend = None      # pend: 答えが返ってから合わせる、論理と `,` の関数の辺(内側から順)。ret_edge が積む
 
 FAST = [os.environ.get("SIGN_NO_FAST") != "1"]               # 整数の速い道・輪(SIGN_NO_FAST=1 で切って比べられる)
 ACC = {}                                        # 構文木の lam の節 id → (隠れた累積版の名前, 単位元)。sign_pe のアキュムレータ導入が置く
@@ -2924,7 +2933,7 @@ def run_fixed(g):
         DEPTH[0] = d + 1
         _cl = CURLINE[0]; _cf = CURFILE[0]; pb_ = body_pos(g.body)
         if pb_: CURLINE[0] = pb_[1]; CURFILE[0] = pb_[0]     # R127: 関数の本体の中で生まれた知らせは本体の行。R62: layer は本体を書いたファイル
-        try: return run_fixed_(g)
+        try: pe_ = [UNIT, None, 0]; r_ = run_fixed_(g, pe_); return r_ if pe_[1] is None else ret_pends(pe_, r_)
         finally:
             DEPTH[0] = d; DOP[0] = _saved; NOFILL[0] = _nf; CURLINE[0] = _cl; CURFILE[0] = _cf
             if akey is not None: ACTIVE.pop(akey, None)
@@ -2935,7 +2944,7 @@ def run_fixed(g):
         if ACTIVE.get(akey) == EFFECTS[0]: DEPTH[0] = d; idle_stop("答えを出している途中の呼び出しを、同じ関数・同じ実引数でもう一度呼びました")
         if akey not in ACTIVE: ACTIVE[akey] = EFFECTS[0]
         else: akey = None
-    try: return run_fixed_(g)
+    try: pe_ = [UNIT, None, 0]; r_ = run_fixed_(g, pe_); return r_ if pe_[1] is None else ret_pends(pe_, r_)
     except RecursionError: raise Cut("resource-depth", ROW_LINE[0]) from None       # 既定: Python のスタックが尽きたら深さの打ち切り(V10)
     finally:
         DEPTH[0] = d; DOP[0] = _saved; NOFILL[0] = _nf
@@ -2949,7 +2958,16 @@ def _argkind(ga):
             if t is list: k = 1
             else: return 2
     return k
-def run_fixed_(g):
+def pend_add(t, f):
+    """積んだ関数の辺をまとめる。t: [答えが `!_` の時, 関数の時(None はそのまま), 知らせる辺の数]。値の答えはいつもそのまま通る。輪の回数だけ積まないよう、1 つにまとめる"""
+    u_ = f is ID or f.ru
+    t[0], t[1], t[2] = t[0] if u_ else f if t[1] is None else t[1], t[0], t[2] + (f is not ID)
+def ret_pends(t, r):
+    if t[2] and (not is_unit(r) or t[2] > 1): drop_fn_edge("(論理・`,` の被演算子。関数を値として置くなら `$` を付けます)")
+    if is_unit(r): r = t[0]
+    elif r is ID or isinstance(r, Closure) and not r.dead: r = t[1]
+    return _cp(r, from_ret=True) if STRICT_GATES and FN_RETURN[0] and type(r) is Closure and not r.dead and r is not ID and not r.parts else r
+def run_fixed_(g, pends):
     hops = 0
     pg = None
     tried = False
@@ -3017,12 +3035,13 @@ def run_fixed_(g):
                     if STRICT_GATES and g.__dict__.get("hid") and i in g.hid: env.__dict__.setdefault("hid", set()).update(g.hid[i])        # R99・R100: 形の見えない値を受けた名前
             body = local_defs_body(g.body) if g.body[0] == "cases" else g.body
             _nw = len(WARNINGS)
-            try: r = ev_place(body, env, TCO)
+            try: r = ev_place(body, env, TCO, ret=True)
             except SignError as e: raise locate(e, g.body)
             if STRICT_GATES and ((len(WARNINGS) > _nw and any(w[0] == "leftover-lambda" for w in WARNINGS[_nw:])) or (isinstance(r, Closure) and not r.dead and r.params is not None and (r.variadic or len(r.args) < len(r.params)))) and any(sp[0] == "destr" for sp in g.params) and ends_with_stream(g.body):
                 if g.__dict__.get("uidx") and isinstance(r, Closure) and r.params is not None and len(r.params) - len(r.args) >= 3: strict_gate("G19: 撒いた並び x~ を受ける関数の口が1つか2つに決まりません(計算の `!_` を撒いた流れは、読む段では空と分からず流れの1項。R84・R51)。要素を書き並べるか、括りの関数の最後の口で受けてください")
                 strict_gate("G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです(`k2 : [~t] ? inc t~` ⏎ `k2 []`。R84)。関数を返すなら `$` を明示します。空の List は `[]` と書かずに `_` と書きます。すぐ List にしたいなら `,` で組みます(R109)", g.body)
         if type(r) is TailCall:
+            for f_ in reversed(r.pend or ()): pend_add(pends, f_)      # r.pend は内側から順
             g, hops = r.g, hops + 1
             if STRICT_GATES:
                 _pb = body_pos(g.body)
@@ -3034,7 +3053,8 @@ def run_fixed_(g):
             if g.dop: strict_gate("G20: `$` で開いた関数を呼んだ形で、本体に値の上に積まれて余る関数があります。1つの関数と言い切れません(R59)。関数を値として並べる・渡すなら `$inc` のように `$` を付けて表明します(ほかは `$[…]`)", g.body)
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and not g.native: r = _desink(r)              # R143: 口の開いたまま `!_` になった適用が後ろの項を飲むのは、同じ並びの中だけ。関数の答えは値の `!_`(`u : x ? add (tw x)` の `1 (u 6) 3` は [1, 3])
-        if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
+        if STRICT_GATES and FN_RETURN[0] and not g.native and type(r) is Closure and not r.dead and r is not ID and not r.parts: r = _cp(r, from_ret=True)      # 呼びが返した関数: 後から来た `!_` は消えるだけで、関数のまま(`k x (1 / 0)`。alpha2・core0.2)
+        if STRICT_GATES and not FN_RETURN[0] and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)。今は関数のまま返る(#313 の問3 ウ)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
         if STRICT_GATES and not g.native and r is ID and root_id_unit(g.body if not (isinstance(g.body, tuple) and g.body[:1] == ("cases",)) else ("seq", [])):
             r = UNIT                                                       # V4(alpha1): 本体の返す所に丸ごと残った id も `!_`(`t : n ? _`・`t : n ? i i`。知らせない、R48)
@@ -3091,7 +3111,7 @@ def ev_tail(n, env):
     k = n[0]
     if STRICT_GATES:
         if NOREG[0]: NOREG[0] = False                       # 括りを通った中の並びは評価する所に数えない(R110、括りの中は G7)
-        else: eval_place(n)
+        else: eval_place(n, True)
     if k == "cases":
         r_ = rt_key_field(n, env)
         if r_ is not None: return r_
@@ -3166,6 +3186,9 @@ def seq_tail(n, items, env, vals):
         if STRICT_GATES and not f.dead and any(is_unit(x) for x in vals[1:]) and not any(slot_optional(sp) for sp in f.params):
             # R83: 値の口に来た `!_` は消えて口を使わない(`f !_` は f)。口が残った関数は返す所の裸の関数で `!_`(R125・R136)。評価した実引数は読み直さない
             if all(sp[0] == "name" for sp in f.params[len(f.args):]) and not any(isinstance(x, (list, str)) and not isinstance(x, Char) and len(x) for x in vals[1:]):
+                if FN_RETURN[0]:                                  # 論理と `,` の辺では関数のまま数える。本体の根に残れば run_fixed_ が `!_` にする
+                    for x in vals[1:]: f = apply(f, x)
+                    return f
                 info("bare-function-return", BARE_RETURN_MSG + "(実引数が `!_` で消え、関数が口を開けたまま返る所に残りました。R83・R136)")
                 return UNIT
             g_ = seat_tail(f, items, vals, env)                    # 括りの口に来た `!_` は席を取る(R122)。並びの実引数は、消えた口の先まで埋める(根の並びと同じ)
@@ -3228,35 +3251,51 @@ def _edge_kind(v):
         if isinstance(w, Closure) and w is not ID and not w.dead: return "f"
         return "u" if is_unit(w) else "v"
     return "v"
+def ret_edge(n, f, r):
+    """返す所の論理・`,` の行で、後ろの呼び出しの答え r と、先に読んだ関数の辺 f(関数・恒等射・関数が2つ以上なら ID)を合わせる。
+    r が末尾の呼び出しなら、答えが返ってから合わせるように積む(呼び出しの入れ子を作らない)"""
+    if f is None or id(n) not in RET_PRODS: return r
+    if type(r) is TailCall: r.pend = (r.pend or []) + [f]; return r
+    return ret_join(f, r)
+def ret_join(f, r):
+    if is_unit(r): return UNIT if f is ID or f.ru else f
+    if f is not ID: drop_fn_edge("(論理・`,` の被演算子。関数を値として置くなら `$` を付けます)")
+    return UNIT if r is ID or isinstance(r, Closure) and not r.dead else r
+def in_place(n): return id(n) in EVAL_PRODS or id(n) in RET_PRODS
+def edge_ru(v): return v if FN_RETURN[0] else ru_unit(v)      # 渡した物の解が無くて口の残った関数も、辺では関数
 def tail_ops(n, env):
     """V10(2026-11-17 の 99d5d94): 行の答えが最後の呼び出しの答えそのものなら返す所(末尾)。
     `a & B`・`a | B` の右、`,` の鎖の呼び出しの辺(前の辺が丸ごとの関数だけで、後ろの辺が全部 `!_`)、`B ; c`(c が `!_` か丸ごとの関数)。
     当たらなければ NOTAIL(ふつうに読む)。読む順だけが先になる所は、2度読んでよい項(pure_node)に限る"""
     k = n[0]
-    if k == "bin" and len(n) == 4 and n[1] == "&" and call_node(n[3]):
-        eval_place(n[3]); eval_place(n[2])
+    if k == "bin" and len(n) == 4 and n[1] == "&" and (FN_RETURN[0] or call_node(n[3])):      # `x > 0 & inc`: `&` の右も返す所(alpha2 の interpret.js・core0.2 と同じ 6)
+        eval_place(n[3], True); eval_place(n[2])
         l = ru_unit(ev(n[2], env)); l = leftover_operand(l); l = id_operand(l, "`&` の被演算子")
         if is_unit(l): return UNIT
-        return ev_tail(n[3], env)
-    if k == "bin" and len(n) == 4 and n[1] == "|" and id(n) in EVAL_PRODS and call_node(n[3]):
-        v = ru_unit(ev(n[2], env))
+        r = ev_tail(n[3], env)
+        return UNIT if r is ID else r
+    if k == "bin" and len(n) == 4 and n[1] == "|" and in_place(n) and call_node(n[3]):
+        v = edge_ru(ev(n[2], env))
         kd = _edge_kind(v)
         if kd == "v": return finalize(v) if isinstance(v, Closure) else v
         if kd == "f" or kd == "i":
+            if id(n) in RET_PRODS: return ret_edge(n, finalize(v), ev_tail(n[3], env))
             if kd == "f": drop_fn_edge("(`|` の被演算子。関数を値として置くなら `$` を付けます)")
         return ev_tail(n[3], env)
-    if k == "bin" and len(n) == 4 and n[1] == ";" and id(n) in EVAL_PRODS and call_node(n[2]) and pure_node(n[3]):
+    if k == "bin" and len(n) == 4 and n[1] == ";" and in_place(n) and call_node(n[2]) and pure_node(n[3]):
         v = quiet_ev(n[3], env)
         if v is None: return NOTAIL
-        kd = _edge_kind(ru_unit(v))
+        kd = _edge_kind(edge_ru(v))
         if kd == "v": return NOTAIL
+        if id(n) in RET_PRODS and kd in "fi": return ret_edge(n, finalize(ev(n[3], env)), ev_tail(n[2], env))
         if kd == "f": ev(n[3], env); drop_fn_edge("(`;` の被演算子。関数を値として置くなら `$` を付けます)")
         return ev_tail(n[2], env)
-    if k == "bin" and len(n) == 4 and n[1] == ";" and id(n) in EVAL_PRODS and call_node(n[3]) and pure_edge(n[2], env):
+    if k == "bin" and len(n) == 4 and n[1] == ";" and in_place(n) and call_node(n[3]) and pure_edge(n[2], env):
         v = quiet_ev(n[2], env)                                   # `inc ; ly (n - 1)`: 左が `!_` か丸ごとの関数なら、行の答えは右の呼んだ答えそのもの(V7)
         if v is None: return NOTAIL
-        kd = _edge_kind(ru_unit(v))
+        kd = _edge_kind(edge_ru(v))
         if kd == "v": return NOTAIL
+        if id(n) in RET_PRODS and kd in "fi": return ret_edge(n, finalize(ev(n[2], env)), ev_tail(n[3], env))
         if kd == "f": ev(n[2], env); drop_fn_edge("(`;` の被演算子。関数を値として置くなら `$` を付けます)")
         return ev_tail(n[3], env)
     if k == "seq" and len(n[1]) >= 3 and n[1][0][0] == "id":
@@ -3271,6 +3310,11 @@ def tail_ops(n, env):
             for j_, m in enumerate(items[1:p_]):
                 v = quiet_ev(m, env) if pure_node(m) else None
                 if v is None or is_unit(v) or f.params[len(f.args) + j_][0] == "name" and isinstance(v, (list, str)) and not isinstance(v, Char): return NOTAIL
+        for m in items[1:p_]:                                     # `inc inc (1 / x)`: 実引数の所の関数は合成。後ろの `!_` は、その開いた口に来る
+            if m[0] == "id":
+                try:
+                    if isinstance(env.get(m[1]), Closure): return NOTAIL
+                except Exception: return NOTAIL
         for m in items[p_:]:                                      # 呼び出しの後ろの項が全部 `!_` か id(`f x (3 < 2)`・`f x _`)なら、行の答えは呼んだ答えそのもの
             if m == HOLE: continue
             v = quiet_ev(m, env)
@@ -3281,7 +3325,7 @@ def tail_ops(n, env):
             if id(n) in POS: POS[id(pre)] = POS[id(n)]; POS_KEEP.append(pre)
             ent = (n, pre); _TAILPFX[id(n)] = ent
         return ev_tail(ent[1], env)
-    if k == "prod" and id(n) in EVAL_PRODS:
+    if k == "prod" and in_place(n):
         items = n[1]
         c = None
         for i_ in range(len(items) - 1, -1, -1):
@@ -3295,9 +3339,14 @@ def tail_ops(n, env):
             if m == HOLE: kinds.append((j, "i")); continue              # `_` は関数の因子(R61・869aeab)
             v = quiet_ev(m, env)
             if v is None: return NOTAIL
-            kinds.append((j, _edge_kind(ru_unit(v))))
+            kinds.append((j, _edge_kind(edge_ru(v))))
         if any(kd == "v" for _, kd in kinds): return NOTAIL
         if any(kd != "u" for j, kd in kinds if j > c): return NOTAIL      # 呼び出しの後ろの辺は全部 `!_`
+        if id(n) in RET_PRODS:
+            fs_ = [j for j, kd in kinds if kd != "u"]
+            if fs_:
+                f_ = [finalize(ev(items[j], env)) for j in fs_]
+                return ret_edge(n, f_[0] if len(f_) == 1 else ID, ev_tail(items[c], env))
         for j, kd in kinds:
             if kd == "f":
                 ev(items[j], env)                                         # 名前の知らせ(未定義ほか)は、ふつうに読んだ時と同じに出す
@@ -3507,8 +3556,9 @@ def apply(f, x):
         if spec is not None and spec[0] == "destr":                         # 参照の口には空の器で入る(位置はずれない)
             x = []
             if not DVS[0] and not KNOWN_UNIT[0]: uidx_ = len(f.args)
-        else: return f if f.ru else _cp(f, ru=True)                         # 値の口では並びの単位として消える(口は開いたまま)
+        else: return f if f.ru or f.__dict__.get("from_ret") else _cp(f, ru=True)                         # 値の口では並びの単位として消える(口は開いたまま)
     g = _cp(f, args=f.args + [x], dead=f.dead or (is_unit(x) and not optional and not (STRICT_GATES and spec is not None and spec[0] == "destr")))
+    if "from_ret" in g.__dict__: del g.__dict__["from_ret"]
     if uidx_ is not None: g.__dict__["uidx"] = set(f.__dict__.get("uidx", ())) | {uidx_}      # 計算の `!_` が空の器で入った口(読む段では空と分からず本体を読む。R122)
     if len(g.args) < arity(g): return g        # アリティ不足 → Lambda のまま(デフォルトは finalize で補う)
     if g.dead: return UNIT                     # 完全性公理: __ を受けた呼び出しは __
@@ -3524,7 +3574,7 @@ def finalize(v):                               # 可変長・デフォルト引�
         if v.variadic and v.args:
             if len(v.args) < v.__dict__.get("sink", 0): return v
             if STRICT_GATES and v.__dict__.get("mapsec") and all(is_unit(a) and not isinstance(a, (list, Stream)) for a in v.args):
-                return _cp(v, args=[])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)
+                return _cp(v, args=[], ru=v.ru or FN_RETURN[0])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)
             _sf = STREAM_FEED[0]; STREAM_FEED[0] = _sf or getattr(v, 'sf', False)
             EFFECTS[0] += 1
             try: return v.native(v.args)
@@ -3567,6 +3617,7 @@ def compose(f, g):                             # f g = 「f してから g」(�
          else native_fixed(lambda *xs: second(run_with(f, list(xs))), rem(f)))
     c.pf = f.pf or g.pf                                    # 点なしを含む合成は、点なしとして扱う
     c.parts = tuple(parts_of(f)) + tuple(parts_of(g))
+    if FN_RETURN[0] and (f.ru or g.ru): c.ru = True                           # 渡した物の解が無くて口の残った関数を含む合成も、返す所では `!_`(alpha2 の README「本体が返す関数」)
     return c
 
 # ---- list_model.md §2.2(2026-11-20): 空白は同じ階に積む。括らない項は、いちばん深い項の階に揃えてから左から積み、同じ階どうしは平らに繋がる ----
@@ -3833,13 +3884,17 @@ NOREG = [False]
 SECB = [None]
 EVAL_ITEMS = {}                              # R107・R110: 評価する所(行の根・本体の根・枝の値・比べと論理の被演算子)の並びの項の表(id)
 EVAL_PRODS = set()
-def eval_place(n):
+RET_PRODS = set()                            # 本体の返す所の `,`・`|`・`;`。1つだけ残った関数の辺は、括りの中と同じに関数のまま返る(#313 の問3 ウ)
+def eval_place(n, ret=False):
+    if ret and FN_RETURN[0] and n[0] == "bin" and n[1] == "&" and len(n) == 4: RET_PRODS.add(id(n)); eval_place(n[2]); eval_place(n[3], True); return
+    if ret and FN_RETURN[0] and (n[0] == "prod" or n[0] == "bin" and n[1] in ("|", ";") and len(n) == 4): RET_PRODS.add(id(n)); return
     if n[0] == "seq": EVAL_ITEMS[id(n[1])] = n[1]
     elif n[0] == "prod": EVAL_PRODS.add(id(n))
     elif n[0] == "bin" and n[1] in ("|", ";") and len(n) == 4: EVAL_PRODS.add(id(n))       # R137・V7: 評価する所の `|`・`;` の辺に1つだけ残った関数は `_`
-def ev_place(n, env, tail=False, rhs=False):
+def ev_place(n, env, tail=False, rhs=False, ret=False):
     """評価する所(行の根・値の定義の右辺・本体の根)。R84: 空の流れを口が1つの関数へ渡して何も当たらずラムダが余ったら _(知らせる)。"""
-    if STRICT_GATES and not rhs: eval_place(n)
+    if STRICT_GATES and not rhs: eval_place(n, ret)
+    if ret and not tail and STRICT_GATES and FN_RETURN[0] and n[0] == "proc": return ev_proc(n[1], env, True)      # 手続きの最後の行も返す所
     try:
         r = ev_tail(n, env) if tail else ev(n, env)
         return r
@@ -3929,7 +3984,7 @@ class Pipe:
             if isinstance(v, Stream) and not last_is_group(s):       # R51: 撒いた並びは流れの1項。段の残りの口の数で受ける
                 r = stream_feed(s, v)
             else: r = apply(s, v)
-            if isinstance(r, Closure): self.stages[self.cur] = r; return None
+            if isinstance(r, Closure): self.stages[self.cur:self.cur + 1] = parts_of(r) if FN_RETURN[0] else [r]; return None      # 合成を返した関数 `k (k x)` は、段に開いて続きを受ける
             self.cur += 1
             if type(r) in FLOWS: r = closed_flow(r)      # 段の答えは書いた流れでない
             if self.cur == len(self.stages): return ("done", r)
@@ -3971,7 +4026,9 @@ def resolve_fold(vs):
         else: acc, pre = (join(pre, out) if pre is not None else out), None
     for x in items[1:]:
         if isinstance(acc, Pipe):
-            if isinstance(x, Closure): acc.stages.extend(parts_of(x))
+            if isinstance(x, Closure):
+                acc.stages.extend(parts_of(x))
+                if FN_RETURN[0]: acc.stages[acc.cur:] = [_cp(g_, from_ret=False) if g_.__dict__.get("from_ret") else g_ for g_ in acc.stages[acc.cur:]]
             elif STRICT_GATES and x is ID: continue          # R47・V3: 関数の次の id は合成(`fp i` は `(compose fp i)`、`inc i` も関数のまま)。id との合成は関数そのもの
             else:
                 out = acc.feed(x)
@@ -4806,9 +4863,11 @@ def ev_unit_op(n, env):
     """R137・V7(2026-11-07): `|`・`;` の辺は関数のまま読む。`_` の辺(出どころに依らず)は演算子ごと消え、1つだけ残れば行の置かれた所のまま
     (括りの中・定義の右辺なら関数、評価する所なら `_` で知らせる)。2つ以上残れば `,` と同じく丸ごとの関数の辺は `_` で消える。
     `|`: 左が(関数でない)値なら右を読まずに左。`;`: 両側を読み、片方だけが値ならその値、両方値か両方 `_` なら `_`。"""
-    op = n[1]; here = id(n) in EVAL_PRODS
+    op = n[1]; here = id(n) in EVAL_PRODS; ret = id(n) in RET_PRODS
     def edge(m):
-        v = ru_unit(ev(m, env))
+        v = ev(m, env)
+        if not FN_RETURN[0]: v = ru_unit(v)
+        elif isinstance(v, Closure) and v.ru: return FnEdge(v)      # 渡した物の解が無くて口の残った関数も、辺では関数(alpha2・core0.2。`[(inc (1 / 0)) | dbl] 5` は 5)
         if v is ID: return FnEdge(ID)                             # V7(869aeab): 辺に丸ごと立った恒等射も丸ごとの関数(知らせない。`(_ | inc) 5` は 5、`7 ; i` は 7)
         return comma_edge(v, keep=True) if isinstance(v, Closure) else v
     def drop(e, what):
@@ -4816,6 +4875,7 @@ def ev_unit_op(n, env):
     def lone(e):                                                  # 1つだけ残った辺
         if isinstance(e, FnEdge):
             if here: drop(e, "(`%s` の被演算子。関数を値として置くなら `$` を付けます)" % op); return UNIT
+            if ret and (e.v is ID or e.v.ru): return UNIT                       # 返す所に残った恒等射は `!_`(V4)
             return e.v
         return e
     l = edge(n[2])
@@ -5837,11 +5897,12 @@ def cond_value(cond, env):
     return c
 BARE_BRANCH_MSG = "枝の値に裸の関数が残り、%s。関数を返すなら `$` を付けて持ち上げます(`$[+ m]`)、入れ子の `?` なら仮引数を並べます(`x y ? x + y`)"
 def bare_branch_msg(): return BARE_BRANCH_MSG % ("この枝は消えて次へ進みます(R125・R128)" if BRANCH_FALL[0] else "その値の `!_` が答えになります(R125)")
+FN_RETURN = [True]                             # 本体の返す所に残った関数は、関数のまま返る(設計者の答え 2026-12-31、#313 の問3 ウ。alpha2 の README「本体が返す関数」)
 def branch_bare(v):
     """R128: 最後でない枝の値に残った裸の関数は `_`(R125)で、その値が答え(--branch-fall では、その枝は消えて次へ進む)"""
     if STRICT_GATES and v is ID:                                   # R125・R29: 枝の値に残った恒等射も返す所の裸の関数で `!_`(この枝は消えて次へ)
         info("bare-function-return", bare_branch_msg()); return True
-    if STRICT_GATES and isinstance(v, Closure) and not v.dead and v is not ID:
+    if STRICT_GATES and not FN_RETURN[0] and isinstance(v, Closure) and not v.dead and v is not ID:
         info("bare-function-return", bare_branch_msg()); return True
     return False
 def default_row_id(body):
@@ -5856,7 +5917,7 @@ def cases(rows, env, bracket=False, done=True):
             _p = POS.get(id(cond)) if cond is not None else None
             _p = _p or POS.get(id(expr))
             if _p: CURLINE[0] = _p[1]                            # R127: 知らせはその行を持つ
-            eval_place(expr)
+            eval_place(expr, not bracket)
         if cond is None:
             expr, e2 = field_block(expr, env); v = ev(expr, e2)
             if STRICT_GATES and not bracket and v is ID and i_ > 0:          # R125(law_map 段26): 枝の後の既定の行に残った恒等射 `_` は返す所の裸の関数で `!_`
@@ -6737,6 +6798,10 @@ def _ev(n, env):
     if k == "bin":
         op = n[1]
         if STRICT_GATES and op in ("|", ";") and len(n) == 4 and not (OVERRIDES and env.owner("[" + op + "]") is not None): return ev_unit_op(n, env)      # 上書きは、その演算子([|]・[;])を上書きした時だけ勝つ(ほかの演算子の上書きで単位律を外さない)       # R137・V7: 辺は関数のまま読み、`_` の辺は消える
+        if STRICT_GATES and op == "&" and id(n) in RET_PRODS and not (OVERRIDES and env.owner("[&]") is not None):      # 返す所の `&`: 右に残った関数は、関数のまま返る(tail_ops と同じ。末尾の最適化を使わない時)
+            l = id_operand(leftover_operand(ru_unit(ev(n[2], env))), "`&` の被演算子")
+            r = UNIT if is_unit(l) else ev(n[3], env)
+            return UNIT if r is ID or is_unit(r) else r
         if STRICT_GATES and (op in CMP_ADDR or op in ("&", "|") or op == "#"): eval_place(n[3]); (eval_place(n[2]) if op != "#" else None)      # R76・R107: 比べと論理の被演算子は評価する所
         if STRICT_GATES and op == "#" and len(n) == 4:
             pw_ = place_write(n, env)                             # R116: 場所(`:` で定義した名前・欄・`'` で切り出した物・括りの仮引数が受けた場所)へ書く
@@ -6944,7 +7009,7 @@ def _ev(n, env):
             out = [v.filled if isinstance(v, FillEdge) else v for v in out]                  # 2つ以上残るか評価する所なら既定値で埋める(R107・R124)
         if STRICT_GATES and any(isinstance(v, FnEdge) for v in out):       # R137・V4 の 1〜3: `_` の辺は消え、1つだけ残れば `,` ごと消えてその辺のまま(括りの中・定義の右辺なら関数)。2つ以上なら関数の辺は `_`
             _others = [v for v in out if not is_unit(v)]
-            if len(_others) == 1 and id(n) not in EVAL_PRODS: return _others[0].v
+            if len(_others) == 1 and id(n) not in EVAL_PRODS and not (_others[0].v is ID and id(n) in RET_PRODS): return _others[0].v
             if len(_others) == 1 and _others[0].v is ID: return UNIT                  # 評価する所に1つ立った恒等射は `!_`(`w , _`。知らせない、R48)
             _nout = []
             for v in out:
@@ -8452,6 +8517,7 @@ def lam_static(n, env):
         for c in kids(x):
             if isinstance(c, (tuple, list)): walk_dollar(c)
     def bare_ret(lam, outer):                                         # R125: 返す所に書いた裸の関数の名前(`k : x ? inc`・既定値の `[y ? inc]`)
+        if FN_RETURN[0]: return                                       # 今は関数のまま返る(#313 の問3 ウ)
         ps = set(outer)
         for sp in lam[1]: ps.update(_param_names_of(sp))
         b = core(lam[2])
