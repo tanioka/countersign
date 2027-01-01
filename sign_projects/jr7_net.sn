@@ -233,78 +233,77 @@ nh1 : tl ?
 	0
 
 `ブロック「もし ネットにつながっている なら」`
+`1 行目: そうなら、四角 x 0 y 0 幅 96 高さ 4 #3fb950`
 blk1 : z ?
-`そうなら`
-`四角 x 0 y 0 幅 96 高さ 4 #3fb950`
-	((@MQH) > 0) : (rect 0 0 96 4 0r3FB950)
+	@MQH > 0 : rect 0 0 96 4 0r3FB950
 `そうでなければ`
 `四角 x 0 y 0 幅 96 高さ 4 #e0453a`
-	(rect 0 0 96 4 0rE0453A)
+	rect 0 0 96 4 0rE0453A
 
 `「クリックされたとき」の中身`
+`1 行目: 押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
 on_click_body : b ?
-`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 `点 を 1 ずつ変える`
-	(point # ((@point) + 1))
+	point # (@point + 1)
 `トピック sign/score に 点 を送る`
-	(ntpub (ntnum (nts1 2) (@point)))
+	ntpub (ntnum (nts1 2) @point)
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
 `トピック「sign/score」に数が届いたときの中身`
+`1 行目から: 届いた を 届いた数 にする`
 nh1_body : z ?
-`届いた を 届いた数 にする`
-	(arrived # (@MQV))
+	arrived # @MQV
 	0
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(ntclose 0)
-	(MQV # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	ntclose 0
+	MQV # 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(point # 0)
-	(arrived # 0)
+	point # 0
+	arrived # 0
 `点 を 0 にする`
-	(point # 0)
+	point # 0
 `届いた を 0 にする`
-	(arrived # 0)
+	arrived # 0
 `ブローカー 127.0.0.1 の 1883 番につなぐ`
-	(ntcon1 1883)
+	ntcon1 1883
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
 tick : z ?
-`準備(メッセージ・スプライトの絵・時計。ブロックではありません)`
-	(ntpoll 0)
+	ntpoll 0
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `もし ネットにつながっている なら`
-	(blk1 0)
+	blk1 0
 `文字 SEND を x 10 y 20 倍率 1 #ffffff`
-	(ft1 10 20 1 0rFFFFFF)
+	ft1 10 20 1 0rFFFFFF
 `数字 点 を x 10 y 32 #ffffff`
-	(number (ab (@point)) 10 32 0rFFFFFF)
+	number (ab @point) 10 32 0rFFFFFF
 `文字 RECV を x 10 y 56 倍率 1 #ffcc00`
-	(ft2 10 56 1 0rFFCC00)
+	ft2 10 56 1 0rFFCC00
 `数字 届いた を x 10 y 68 #ffcc00`
-	(number (ab (@arrived)) 10 68 0rFFCC00)
+	number (ab @arrived) 10 68 0rFFCC00
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
+`1 行目: 「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 on_click : x y b ?
-`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 	b = 1 : on_click_body b
 `押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 
+`1 行目: ボタンを離したので MB を 0 にする`
 on_release : x y b ?
-`ボタンを離したので MB を 0 にする`
-	(MB # 0)
+	MB # 0

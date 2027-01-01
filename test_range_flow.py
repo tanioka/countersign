@@ -14,9 +14,9 @@ n = int(sys.argv[1]) if len(sys.argv) > 1 else 150; r = random.Random(int(sys.ar
 def check(name, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + name, "" if c else why); bad += not c
-def asm(src):
+def asm(src, *a):
     open(P, "w").write(src); o = io.StringIO(); e = io.StringIO()
-    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint"])
+    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
     return o.getvalue() if rc == 0 else None, e.getvalue()
 def run(t):
     m = a64emu.Emu(t, b"", 5_000_000); w = m.run(); return bytes(m.out).decode() + ("" if w == "ret" else "<%s>" % w)
@@ -74,7 +74,7 @@ for nm, src, f, chk in [
         ("関数の答え", "g : n ? n % 10\n\nf : n ? (g n) * 1000 + 7\n\nf (@0x20000)\n", "f", False),
         ("増分の範囲が分かる輪", "f : i n a ?\n\ti >= n : a\n\tf (i + 1) n (a + i % 10)\n\nf 0 1000 0\n", "f", False),
         ("増分の範囲が分からない輪", "f : i n a ?\n\ti >= n : a\n\tf (i + 1) n (a + (@0x20000))\n\nf 0 1000 0\n", "f", True)]:
-    t, e = asm(src); b = body(t, f) if t else ""
+    t, e = asm(src, "--mul32=1"); sign_asm.MUL32FAST[0] = 2; b = body(t, f) if t else ""
     check("形: " + nm, t is not None and ("b.vs" in b) == chk, "%s %s" % (b.count("b.vs"), e[-200:]))
 
 # 2b. 幅つきの読み(1・2・4 バイトはゼロ拡張。value_representation.md §5)と、番地の仮引数の範囲
@@ -84,7 +84,7 @@ for nm, src, f, chk in [
         ("4 バイトの読みの和(添字が負にならない)", RD + "f : i ? (rd 4x500000 (i && 7)) + (rd 4x600000 3)\n\nf (@0x20000)\n", "f", False),
         ("1 バイトの読み", "f : i ? (@(1x500000 + (0x1 * (i && 7)))) * 1000\n\nf (@0x20000)\n", "f", False),
         ("語幅の読みは分からない", "f : i ? (@(0x500000 + (0x8 * (i && 7)))) * 1000\n\nf (@0x20000)\n", "f", True)]:
-    t, e = asm(src); b = body(t, f) if t else ""
+    t, e = asm(src, "--mul32=1"); sign_asm.MUL32FAST[0] = 2; b = body(t, f) if t else ""
     check("形: " + nm, t is not None and ("b.vs" in b or "Int の範囲の外" in b) == chk, "%s %s" % (b.count("b.vs"), e[-200:]))
 t, e = asm(RD + "rd 4x500000 (@0x20000)\nrd 4x500000 3\n"); check("形: 添字の分からない番地は検査が残る", t is not None and "2^64 以上の番地は無い" in body(t, "rd"), e[-200:])
 t, e = asm(RD + "rd 4x500000 5\nrd 4x500000 3\n"); check("形: 番地が収まると分かれば検査を省く", t is not None and "2^64 以上の番地は無い" not in body(t, "rd"), e[-200:])

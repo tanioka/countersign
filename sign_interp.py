@@ -550,6 +550,47 @@ def import_names(path, seen=()):
         if more is None: return None
         out |= more
     return out
+_IMPORT_DEFS = {}
+def spread_path(n, own):
+    """撒く取り込みの行 n(括った形も)の、ファイルの綴り。取り込みの行でなければ None"""
+    d = n[1] if n[0] == "export" else n
+    while d[0] == "block" and isinstance(d[1], tuple): d = d[1]
+    if d[0] != "importspread": return None
+    p = d[1]
+    while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
+    if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
+    return p[1] if p[0] == "lit" and isinstance(p[1], str) else None
+def import_defs(full, seen=()):
+    """撒く取り込みが範囲に入れる名前を、読んだ木で見る(欄の名前は数えない。走らせない)。読めなければ None"""
+    if full in seen: return set()
+    try: key = (full, os.stat(full).st_mtime_ns)
+    except OSError: return None
+    if key in _IMPORT_DEFS: return _IMPORT_DEFS[key]
+    try:
+        with open(full, encoding="utf-8") as fh: sub = parse_source(fh.read())
+    except Exception: return None
+    own = {d[1] for n in sub for d in [n[1] if n[0] == "export" else n] if d[0] == "def" and isinstance(d[1], str)}
+    pub = {n[1][1] for n in sub if n[0] == "export" and n[1][0] == "def" and isinstance(n[1][1], str)}
+    out = set(pub or own)
+    for n in () if pub else sub:
+        q = spread_path(n, own)
+        if q is not None: out |= import_defs(import_path(os.path.dirname(full), q), seen + (full,)) or set()
+    if not seen: _IMPORT_DEFS[key] = out                    # 輪の途中の答えは、全部の名前でないことがある
+    return out
+def lost_to_import(nodes, base):
+    """取り込みの行より後に書いた、取り込んだ名前と同じ名前の自分の定義(先に書いた方が残るので、使わない)。[(名前, 行の節, 取り込みの節)]。取り込むファイルは字面だけを見る"""
+    d_of = lambda n: n[1] if n[0] == "export" else n
+    own = {}
+    for i, n in enumerate(nodes):
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str): own.setdefault(d[1], i)
+    lose = {}
+    for i, n in enumerate(nodes if own else ()):
+        q = spread_path(n, own)
+        if q is None: continue
+        for k in import_defs(import_path(base, q)) or ():
+            if own.get(k, -1) > i: lose.setdefault(k, n)
+    return [(d_of(n)[1], n, lose[d_of(n)[1]]) for n in nodes if d_of(n)[0] == "def" and d_of(n)[1] in lose]
 OTHER_WORDS = {                                # ほかの言語の言葉 → Sign での書き方【実装の案内】
  "else": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "otherwise": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "default": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます",
  "return": "最後の行がそのまま答えになるので、`return` は要りません",
@@ -7060,6 +7101,7 @@ def _ev(n, env):
             elif not v.dead:
                 if v is not ID: warn("leftover-lambda", LEFTOVER_MSG + "(前置 - の核。R87)")
                 v = UNIT
+        if type(v) is UInt: return UInt(-int(v) & UMASK)              # UInt は環の上で回る(コンパイラ・core0.2 と同じ)
         return unary_ovf(-v, "-", v) if is_num(v) else UNIT
     if k == "bnot":
         v = ev(n[1], env)
@@ -7461,17 +7503,21 @@ def blank_note(hits):
 def check_definition_end_blank(merged, starts, hits=None):
     """いちばん外の定義が字下げのブロックで終わったら、続きの行でない次の行の前に空行を1行置く。無ければ definition-end-blank-line(§4 の表・P1・alpha1/README.md)。
     空行が要らない所: ブロックの中の深さの変わり目・ブロックの中の定義の終わり・1行で書き終えた定義・仮引数のブロックの後の `?` の行の前・括りで行をまたいだ定義・ファイルの終わり。
-    行頭のコメントの行は空行に数えない"""
-    saw_blank = False; bdepth = 0; depth = 0
+    行頭のコメントの行は空行に数えない。
+    --strict では、コメントの行をまたいで、前の行へ続ける行とブロックを開く行も断る(既定のモードとコンパイラの既定は、hits を渡して読み、断らない)"""
+    saw_blank = saw_comment = False; bdepth = 0; depth = 0
     top = {"logical": "", "had": False, "isdef": False}
     for j, ln in enumerate(merged):
         if not ln.strip(): saw_blank = True; continue
         ind = len(ln) - len(ln.lstrip("\t")); content = ln[ind:]
-        if ind == 0 and is_comment_line(content): continue
+        if ind == 0 and is_comment_line(content): saw_comment = True; continue
         if bdepth > 0:
             if not top["had"]: top["logical"] += " " + content.lstrip(" ")
-            saw_blank = False; bdepth += depth_of(content); continue
+            saw_blank = saw_comment = False; bdepth += depth_of(content); continue
         cont = content.startswith(" ") or content.startswith("?")
+        if saw_comment and hits is None and (cont or ind > depth):      # 式の途中にコメントは置けない(alpha1 lexer.js。続きの行と、前の行の下に開くブロック)
+            e = SyntaxError(f"コメントの行の後なので、{'前の行へ続けられません' if cont else '前の行の下にブロックを開けません'}。説明は、式の上に書きます(この行は `{content.strip()[:40]}`)")
+            e.loc = (PARSE_FILE, starts[j], 1); raise e
         if cont and saw_blank and (ind == 0 or depth == 0): cont = False
         if not cont and ind == 0:
             if top["had"] and top["isdef"] and not saw_blank and hits is not None:
@@ -7484,7 +7530,7 @@ def check_definition_end_blank(merged, starts, hits=None):
         if not cont and ind > depth and depth == 0:
             top["had"] = True; top["isdef"] = _top_define(top["logical"])
         if not cont: depth = ind
-        saw_blank = False
+        saw_blank = saw_comment = False
         bdepth = max(0, bdepth + depth_of(content))
     return
 
@@ -8037,6 +8083,7 @@ IMPORT_NOTED = set()
 IMPORT_FAILED = []                             # 失敗した import のパス(診断 information の材料)
 
 IMPORT_ENVS = set()                             # いま読んでいる取り込み先の環境(その中の未定義の名前も、ファイルの名前を添えて知らせる)
+IMPORT_SRC = [{}]
 def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイルの全定義を展開する。pkg: 名前のパッケージ(`tools@~`)の名前
     import os
     if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `foo @ Foo@`・持つ `lib : Foo@` は設計者の experimental でも今は止める形)")
@@ -8061,6 +8108,7 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
         finally: IMPORT_STACK.pop(); IMPORT_ENVS.discard(id(env))
         MODULES[full] = (env, last)
     env, last = MODULES[full]
+    if spread: IMPORT_SRC[0] = {k: env.__dict__.get("import_src", {}).get(k, full) for k in env.vars}      # 名前 → 定義を書いたファイル(spread_import が、同じ定義か、別の同名かを見分ける)
     if env.exports: return Struct(env.exports)   # `#` の公開があれば、撒く/返すのは公開だけ(execution_model.md §2)
     return Struct(env.vars) if spread else path   # 公開が無い(alpha の自己ホストのソース): @~ は頂の束縛を全部、@ は字面の文字列
 
@@ -8826,25 +8874,15 @@ def ev_addr_strict(n, env):
     if not is_unit(v) or v == [] or v is ABS: dollar_warn(n, None)               # R100(計算に当てた `$` も。`$($inc + 1)`): 先が関数でない `$` の項は `!_` で、知らせる(撒かない空の括り `$[]` も。§5 Q78 (e))
     return UNIT                                                      # R99(2026-11-13): 値に当てた `$` は `!_`(データの番地は作らない。番地は `0x…` で書く、R62)
 
-def same_def(a, b):
-    """2つの取り込みの値が、同じファイルの同じ定義から来た物か(関数は本体の木が同じ物、値は等しい物)"""
-    if isinstance(a, Closure) and isinstance(b, Closure): return a.body is not None and a.body is b.body or (a.native is not None and a.native is b.native)
-    try: return type(a) is type(b) and not isinstance(a, Closure) and a == b
-    except Exception: return False
 DUP_SEEN = set()
-def dup_note(name, line, why):
-    """#302 の 2: 同じ名前の定義は知らせて、その名前は `!_`"""
-    msg = f"名前 {name} が{why}。どの定義も使わず、{name} は `!_` です(P2。設計者の答え 2026-11-25)" + ("。自分の定義の名前を変えると、どちらも使えます" if "取り込みと" in why else "")
-    if STRICT_GATES:
-        _cl = CURLINE[0]
-        if line: CURLINE[0] = line
-        try: info("name-duplicate", msg)
-        finally: CURLINE[0] = _cl
-        return
-    if (name, why) in DUP_SEEN: return
-    DUP_SEEN.add((name, why))
-    try: sys.stderr.write("知らせ: name-duplicate: " + msg + (f" [{line} 行目]" if line else "") + "\n")
-    except Exception: pass
+def dup_import_note(name, line, kept):
+    """取り込みと定義(か2つの取り込み)の同名は、先に書いた方を残す。既定のモードでも知らせる"""
+    if (name, kept) in DUP_SEEN: return
+    DUP_SEEN.add((name, kept)); msg = f"名前 {name} が、取り込みと定義(か2つの取り込み)の両方にあります。先に書いた方({kept})を使います(設計者の答え 2027-01-01)。名前を変えると、どちらも使えます"
+    _cl = CURLINE[0]
+    if line: CURLINE[0] = line
+    try: info("name-duplicate", msg)
+    finally: CURLINE[0] = _cl
 def dup_kept_note(name, line):
     """いちばん外の同名の定義は、先の定義を残す(#313 の問1 ア)。既定のモードでも知らせる"""
     if (name, line) in DUP_SEEN: return
@@ -8961,18 +8999,23 @@ def depth_gate(a):
         raise Cut("resource-shape", CURLINE[0], f"括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えた(形が1段ずつ深くなる再帰)")      # R22: 断らず、走っている行を打ち切る
 
 def spread_import(v, node, env, own_):
-    """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする"""
+    """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする。同名は、ファイルの中で先に書いた方(取り込みの行か、自分の定義の行)が残る(#313 の問1、2027-01-01)"""
     imp_ = env.__dict__.setdefault("imported", {}); d_ = node[1] if node[0] == "export" else node
+    at_ = env.__dict__.setdefault("import_at", {}); row_ = env.__dict__.get("row_ix", {}); here_ = row_.get(id(node), row_.get(repr(node), 1 << 60))
+    src_ = env.__dict__.setdefault("import_src", {}); org_ = IMPORT_SRC[0]
+    def note(k, kept):
+        p_ = POS.get(id(node)) or POS.get(id(d_)); dup_import_note(k, p_[1] if p_ else None, kept)
     for k, x in v.items():
-        if k in env.dups: continue
-        if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
-        if k in own_ or k in imp_:                        # #302 の 2: 枚を跨ぐ同名も、知らせて `!_`
-            p_ = POS.get(id(node)) or POS.get(id(d_))
-            dup_note(k, p_[1] if p_ else None, "取り込みと定義(か2つの取り込み)の両方にあります")
-            env.dups.add(k); env.set(k, UNIT)
+        if k in imp_ and src_.get(k) == org_.get(k, src_.get(k)): at_[k] = min(at_.get(k, here_), here_); continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
+        if k in own_ and env.__dict__.get("own_ix", {}).get(k, -1) < here_ and k not in env.dups: note(k, "自分の定義"); continue
+        if k in imp_:
+            note(k, "先の取り込み")
+            if at_.get(k, -1) < here_: continue
+        elif k in own_:
+            note(k, "取り込んだ物"); env.dups.add(k)
             if env.__dict__.get("pending"): env.pending.pop(k, None)
-            continue
-        imp_[k] = x; env.set(k, x)
+            if env.__dict__.get("later"): env.later.pop(k, None)
+        imp_[k] = x; at_[k] = here_; src_[k] = org_.get(k); env.set(k, x)
 
 def quiet_import(node, seen=()):
     """`file`@~ の取り込みが、先に済ませても観測の変わらない物か: 取り込む先(の先)のいちばん外が、関数の定義と、呼び・読み・書きの無い値の定義だけ"""
@@ -9120,24 +9163,20 @@ def run(src, env=None):
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
+    env.row_ix = {id(n_): i_ for i_, n_ in enumerate(nodes)}; env.own_ix = {}      # 取り込みと自分の定義の、ファイルの中の先後(並べ替える前に覚える)
+    for i_, n_ in enumerate(nodes):
+        d_ = n_[1] if n_[0] == "export" else n_
+        if d_[0] == "importspread": env.row_ix.setdefault(repr(n_), i_)      # --opt が組み直した節のため
+        if d_[0] == "def" and isinstance(d_[1], str): env.own_ix.setdefault(d_[1], i_)
     if fresh or id(env) in IMPORT_ENVS:
-        all_ = nodes; nodes, dup_ = top_order(nodes)
+        all_ = nodes; lost_ = lost_to_import(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd())
+        for nm_, n_, i_ in lost_:                                 # 並べ替えの前に除く(負けた定義が、引く行の前へ移らないように)
+            p_ = POS.get(id(i_)) or POS.get(id(i_[1]) if i_[0] == "export" else None); dup_import_note(nm_, p_[1] if p_ else None, "取り込んだ物")
+        if lost_: nodes = [n_ for n_ in nodes if all(n_ is not m_ for _, m_, _ in lost_)]
+        nodes, dup_ = top_order(nodes)
         for nm_, n_ in dup_:
             p_ = POS.get(id(n_)) or POS.get(id(n_[1]) if n_[0] == "export" else None); dup_kept_note(nm_, p_[1] if p_ else None)
     dups_ = set()
-    if False:                                                    # (前の版: #302 の 2 で同名の定義は `!_` だった。alpha1 の Q137 で、トップレベルの自分の2つ目の定義は新しく同じ名前を付ける形に替わった)
-        seen_ = {}
-        for node in nodes:
-            d_ = node[1] if node[0] == "export" else node
-            if d_[0] == "def" and not (STRICT_GATES and d_[2] == ("hole",)) and isinstance(d_[1], str):
-                if d_[1] in seen_ and d_[1] not in dups_:
-                    p_ = POS.get(id(node)) or POS.get(id(d_))
-                    dup_note(d_[1], p_[1] if p_ else None, "ファイルのいちばん外で2回定義されています")
-                    dups_.add(d_[1])
-                seen_[d_[1]] = d_
-        if dups_:
-            nodes = [(("not", ("hole",)) if (lambda d: d[0] == "def" and d[1] in dups_)(n_[1] if n_[0] == "export" else n_) else n_) for n_ in nodes]
-            for nm_ in dups_: env.set(nm_, UNIT)
     own_names_ = set()
     if env.parent is None:
         for n_ in nodes:

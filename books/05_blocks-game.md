@@ -83,18 +83,18 @@ python3 sign_console.py sign_projects/blocks_game.sn --display=png:bc{n}.png:96x
 <!-- 引用 sign_projects/blocks_game.sn -->
 ```
 tick : z ?
-	(artchk 0)
-	(vy # ((@vy) + 1))
-	(var_x # ((@var_x) + (@vx)))
-	(var_y # ((@var_y) + (@vy)))
-	(blk1 0)
-	(blk2 0)
-	(blk3 0)
-	(clear 0r101830)
-	(rect (@var_x) (@var_y) 8 8 0rFFCC00)
-	(number (ab (@point)) 2 2 0rFFFFFF)
-	(present 0)
-	(chk 0)
+	artchk 0
+	vy # (@vy + 1)
+	var_x # (@var_x + @vx)
+	var_y # (@var_y + @vy)
+	blk1 0
+	blk2 0
+	blk3 0
+	clear 0r101830
+	rect @var_x @var_y 8 8 0rFFCC00
+	number (ab @point) 2 2 0rFFFFFF
+	present 0
+	chk 0
 ```
 
 - 条件の無い行だけを並べた関数(手続き)は、行を上から順に行い、最後の行の値を返します【仕様】。1 行が、積んだブロック 1 つにあたります。
