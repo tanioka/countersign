@@ -1,6 +1,6 @@
 """test_intmin_expr.py — 既定の形(Int の最小値を値の語と印の対で運ぶ)の算術の式・枝・呼びを、乱数の式と端の値で、値域 [-2^63, 2^63 - 1] の Python の計算と比べる。
 2027-01-01: `(x + y) + ((y - z) % 300)` で、左の最小値の印(x16)を右の中の対の演算が消し、答えが 300 になっていた(SirZPE の証明の準備で見つけた)。
-最小値をまだ運べない所で止まるのは、式の途中の値が最小値になる時だけ許す。使い方: python3 test_intmin_expr.py [本数] [種]"""
+最小値をまだ運べない所で止まるのは、式の途中の値が最小値になる時だけ許す。使い方: python3 test_intmin_expr.py [本数] [種] [1 なら、合流する形(`c & v`・`a | b`・比べの値)と枝の入れ子も混ぜる]"""
 import contextlib, io, os, random, sys, tempfile
 os.environ.setdefault("SIGN_DEPTH_CHECK", "0")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -12,15 +12,26 @@ FIX = ["(x + y) + ((y - z) % 300)", "(x + y) + ((z - y) / 7)", "(x * y) - ((y - 
        "(x + y) % ((y - z) % 300)", "(x + y) + ((x * z) + ((y - z) % 7))", "((x + y) + 1) - ((z * z) / (0 - 3))"]
 
 
+MERGE = [0.0]; NEST = [0]      # 合流する形(`c & v`・`a | b`・比べの値)を混ぜる割合と、枝の入れ子の深さ
+
+
 def gen(r, d):
     if d == 0 or r.random() < 0.12:
         return r.choice("xyz") if r.random() < 0.65 else str(r.choice([0, 1, 1, 2, 3, 7, 300, -1, -2]))
     if r.random() < 0.1: return ("neg", gen(r, d - 1))
+    if r.random() < MERGE[0]:                               # 合流する形: `c & v`・`a | b`・比べの値
+        q = r.random()
+        if q < 0.45: return ("sel", gen_cond(r, 0), gen(r, d - 1))
+        if q < 0.7: return ("or", gen(r, d - 1), gen(r, d - 1))
+        return ("vc", next(c for c in iter(lambda: gen_cond(r, 0), None) if c[0] != "val"))
     return (r.choice("++--**//%"), gen(r, d - 1), gen(r, d - 1))
 
 
 def src(e):
     if isinstance(e, str): return "(0 - %s)" % e[1:] if e[0] == "-" else e
+    if e[0] == "sel": return "(%s & %s)" % (src_cond(e[1]), src(e[2]))
+    if e[0] == "or": return "(%s | %s)" % (src(e[1]), src(e[2]))
+    if e[0] == "vc": return src_cond(e[1])
     if e[0] == "call": return "(g%d %s)" % (e[1], " ".join(src(a) for a in e[2]))
     return "(-%s)" % src(e[1]) if e[0] == "neg" else "(%s %s %s)" % (src(e[1]), e[0], src(e[2]))
 
@@ -37,10 +48,28 @@ def parse(s):
 
 
 def ev(e, env, hit):
+    """答え。合流する形の答えが最小値なら、受ける所が印を読まずに止まることがある(許す)"""
+    v = ev_(e, env, hit)
+    if v == MIN and e[0] in ("sel", "or", "vc"): hit.append(e)
+    return v
+
+
+def ev_(e, env, hit):
     """答え(None は `!_`)。途中で最小値になった演算があれば hit に入れる"""
     if isinstance(e, str): return env[e] if e in env else int(e)
     if e[0] == "neg":
         a = ev(e[1], env, hit); return None if a is None or a == MIN else -a
+    if e[0] == "sel": return ev(e[2], env, hit) if ev_cond(e[1], env, hit) else None
+    if e[0] == "or":
+        a = ev(e[1], env, hit); return ev(e[2], env, hit) if a is None else a
+    if e[0] == "vc":                                        # 比べの値: 成り立てば最後の比べの左の項(`!=` は有る方)、外れれば `!_`
+        c = e[1]
+        if not ev_cond(c, env, hit): return None
+        if c[0] == "ch": return ev(c[2][-2][1] if len(c[2]) > 1 else c[1], env, hit)
+        u = lambda x: abs(int(x if isinstance(x, str) else x[1])) if isinstance(x, str) and x in ("0", "1") or x == ("neg", "0") else None
+        lit = lambda x: isinstance(x, str) and x.isdigit() or x[0] == "neg" and isinstance(x[1], str) and x[1].isdigit()
+        if (u(c[2]) == 0 and c[1] in ("<", "<=", ">", ">=") or u(c[2]) == 1 and c[1] in ("<=", ">=")) and not lit(c[3]): return ev(c[3], env, hit)      # 単位の形 `0 < x`・`1 <= x` は x を答える(#313 のオ)
+        a = ev(c[2], env, hit); return ev(c[3], env, hit) if a is None else a
     if e[0] == "call":                                      # 実引数に `!_` があれば、呼び全体が `!_`
         vs = [ev(a, env, hit) for a in e[2]]
         if None in vs: return None
@@ -70,11 +99,14 @@ def gen_cond(r, d):
     return ("cmp", op, a, b) if r.random() < 0.7 else ("cmp", op, b, a)
 
 
-def gen_rows(r): return ("rows", [(gen_cond(r, r.randrange(3)), gen(r, r.randrange(3))) for _ in range(r.randrange(1, 4))] + ([(None, gen(r, r.randrange(3)))] if r.random() < 0.8 else []))
+def gen_rows(r, d=0): return ("rows", [(gen_cond(r, r.randrange(3)), gen_val(r, d)) for _ in range(r.randrange(1, 4))] + ([(None, gen(r, r.randrange(3)))] if r.random() < 0.8 else []))
+def gen_val(r, d): return gen_rows(r, d - 1) if d and r.random() < 0.3 else gen(r, r.randrange(3))      # 枝の値は、枝の入れ子のことがある
 def src_cond(c):
     if c[0] == "ch": return "(%s%s)" % (src(c[1]), "".join(" %s %s" % (o, src(e)) for o, e in c[2]))
     return "(%s %s %s)" % (src(c[2]), c[1], src(c[3])) if c[0] == "cmp" else src(c[1]) if c[0] == "val" else "(%s %s %s)" % (src_cond(c[1]), c[0], src_cond(c[2]))
-def src_body(e): return "".join("\n\t%s%s" % ("" if c is None else src_cond(c) + " : ", src(v)) for c, v in e[1]) if e[0] == "rows" else " " + src(e)
+def src_body(e, t="\n\t"):
+    if e[0] != "rows": return " " + src(e)
+    return "".join(t + ("" if c is None else src_cond(c) + " :") + (src_body(v, t + "\t") if c is not None else src(v)) for c, v in e[1])
 
 
 def ev_cond(c, env, hit):
@@ -93,13 +125,16 @@ def ev_cond(c, env, hit):
 def ev_body(e, env, hit):
     """枝は、条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の決め)"""
     if e[0] != "rows": return ev(e, env, hit)
-    return next((ev(v, env, hit) for c, v in e[1] if c is None or ev_cond(c, env, hit)), None)
+    return next((ev_body(v, env, hit) for c, v in e[1] if c is None or ev_cond(c, env, hit)), None)
 
 
 def calls(r, e, ar, p):
     """式 e の所々を、関数 g0〜(実引数の数 ar)への呼びに替える(実引数の中にも入る)"""
-    if ar and r.random() < p:
+    if ar and p and r.random() < p:
         f = r.randrange(len(ar)); return ("call", f, [calls(r, gen(r, r.choice([0, 0, 1, 2])), ar, p * 0.6) for _ in range(ar[f])])
+    if e[0] == "rows": return ("rows", [(calls_cond(r, c, ar), calls(r, v, ar, 0.3)) for c, v in e[1]])
+    if e[0] == "sel": return ("sel", calls_cond(r, e[1], ar), calls(r, e[2], ar, p))
+    if e[0] == "vc": return ("vc", calls_cond(r, e[1], ar))
     return e if isinstance(e, str) else (e[0],) + tuple(calls(r, a, ar, p) for a in e[1:])
 
 
@@ -114,7 +149,7 @@ def gen_calls(r):
     ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
     def body(ar):
         if r.random() < 0.5: return calls(r, gen(r, r.randrange(3)), ar, 0.3)
-        return ("rows", [(calls_cond(r, c, ar), calls(r, v, ar, 0.3)) for c, v in gen_rows(r)[1]])
+        return calls(r, gen_rows(r, NEST[0]), ar, 0)
     return body(ar), [(n, sub(body(ar[:i]), {1: {"y": "x", "z": "x"}, 2: {"z": "y"}, 3: {}}[n])) for i, n in enumerate(ar)]
 
 
@@ -128,7 +163,7 @@ def code(e, flags, gs=()):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn"); open(p, "w").write("".join("g%d : %s ?%s\n\n" % (i, " ".join("xyz"[:k]), src_body(g)) for i, (k, g) in enumerate(gs)) + "f : x y z ?%s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src_body(e)); o, er = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([p, "--no-lint"] + flags)
-    if rc and gs and "として使う形" in er.getvalue(): return None, None      # 字面だけの `!_` の実引数(`g1 ((0 - 1) % 0)`)は、前段が部分適用と見て断る
+    if rc and gs and ("として使う形" in er.getvalue() or "どの口に入るか" in er.getvalue()): return None, None      # 字面だけの `!_` の実引数(`g1 ((0 - 1) % 0)`)は、前段が部分適用と見て断る
     if rc: raise SystemExit("出せない: %s %s\n%s" % (src_body(e), [src_body(g) for _, g in gs], er.getvalue()[-300:]))
     P = sirzp_gen.CAP[-1]
     return o.getvalue(), "pair" if "f" in P.iflagfns else "may" if P.maybe(("seq", [("id", "f")] + [("lit", 5)] * 3)) else "w1"      # 答えの種類: 対・1 語(印のビット列は `!_`)・1 語(`!_` にならない。印のビット列は最小値)
@@ -136,12 +171,20 @@ def code(e, flags, gs=()):
 
 # 溢れうる左の `|` の右を、前段が捨てていた(2027-01-01。x が最小値なら左は `!_` で、右を見る)
 FIXC = [(("rows", [(("|", ("val", ("neg", "x")), ("val", ("call", 0, [("/", "1", "y")]))), "x")]), [(1, ("+", "x", "x"))]),
-        (("rows", [(("|", ("val", ("-", "z", "x")), ("val", ("call", 0, ["7", ("/", "z", "y")]))), "1"), (None, "2")]), [(2, ("+", "x", "y"))])]
+        (("rows", [(("|", ("val", ("-", "z", "x")), ("val", ("call", 0, ["7", ("/", "z", "y")]))), "1"), (None, "2")]), [(2, ("+", "x", "y"))]),
+        # `|` の左の呼びを、消えうる実引数で場合分けした後、溢れうる実引数を見ずに右を捨てていた(2027-01-01。z * 300 が溢れれば左は `!_` で、答えは 5)
+        (("call", 0, [("or", ("call", 1, [("/", "z", "y"), "1", ("*", "z", "300")]), "2"), "1", "5"]), [(3, "z"), (3, "300")])]
+
+# 合流する形(`c & v`・入れ子の枝)の中の、必ず値の 1 語が最小値の時、`!_` に化けていた(2027-01-01)。既定の形で止まりもしない事まで見る
+LT = lambda a, b: ("cmp", "<", a, b); SX = ("sel", LT("x", "3"), "x"); NX = ("rows", [(LT("x", "3"), ("rows", [(LT("y", "4"), "x"), (LT("y", "5"), "2")])), (None, "7")])
+FIXM = [("+", SX, "1"), ("+", "1", SX), ("-", "y", SX), ("*", SX, "1"), ("/", SX, "2"), ("%", SX, "10"), ("neg", SX), ("+", ("or", SX, "y"), "1"), ("sel", LT("y", "3"), SX), ("vc", LT(SX, "5")),
+        ("rows", [(LT("y", "3"), SX), (None, "2")]), ("rows", [(LT(SX, "5"), "1"), (None, "2")]), NX, ("rows", [(LT("x", "3"), ("rows", [(LT("y", "4"), "x")])), (None, ("*", "x", "y"))])]
 
 
-def main(n=40, seed=1):
+def main(n=40, seed=1, merge=0):
+    MERGE[0], NEST[0] = (0.25, 2) if merge else (0.0, 0)
     r = random.Random(seed); bad = runs = stops = no = 0
-    for i, (e, gs) in enumerate([(parse(s), ()) for s in FIX] + FIXC + [gen_calls(r) if k % 4 > 1 else (gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(r), ()) for k in range(n)]):
+    for i, (e, gs) in enumerate([(parse(s), ()) for s in FIX] + FIXC + [(e, ()) for e in FIXM] + [gen_calls(r) if k % 4 > 1 else (gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(r, NEST[0]), ()) for k in range(n)]):
         flags = ["--no-peephole", "--no-opt", "--no-range"] if i % 3 == 0 else []
         t, rk = code(e, flags, gs)
         if t is None: no += 1; continue
@@ -155,7 +198,7 @@ def main(n=40, seed=1):
             why = m.run(); runs += 1
             if why != "ret":
                 stops += 1
-                if hit: continue
+                if hit and not len(FIX) + len(FIXC) <= i < len(FIX) + len(FIXC) + len(FIXM): continue
                 got = "止まった(%s)" % why
             else:
                 x0 = a64emu.s64(m.r[0])
@@ -163,7 +206,7 @@ def main(n=40, seed=1):
             if got != want:
                 bad += 1
                 if bad <= 5: print("食い違い:", src_body(e), [src_body(g) for _, g in gs], flags, env, "正", want, "機械語", got)
-    print("既定の形の算術の式・枝・呼び: %d 本・%d 回、最小値で止まった %d 回、断った %d 本、食い違い %d" % (len(FIX) + len(FIXC) + n, runs, stops, no, bad)); return 1 if bad or no * 20 > n + 20 else 0
+    print("既定の形の算術の式・枝・呼び: %d 本・%d 回、最小値で止まった %d 回、断った %d 本、食い違い %d" % (len(FIX) + len(FIXC) + len(FIXM) + n, runs, stops, no, bad)); return 1 if bad or no * 20 > n + 20 else 0
 
 
-if __name__ == "__main__": sys.exit(main(*(int(a) for a in sys.argv[1:3])))
+if __name__ == "__main__": sys.exit(main(*(int(a) for a in sys.argv[1:4])))
