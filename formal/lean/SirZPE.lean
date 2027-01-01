@@ -341,7 +341,7 @@ def pairG [Att] (Γ : Ctx) (base dl dr n : Nat) (ql qr : Bool) (c : CmpOp) (l r 
   let ur := unitG Γ base dr 10 (n + 2) qr r
   [h (opdL base dl 9 l), h (opdL base dr 10 r)] ++
     ((if mu Γ l || mu Γ r then [h (.movz 13)] else []) ++ (unitG Γ base dl 9 (ur.length + (n + 2)) ql l ++ (ur ++ [h (.cmpR 9 10), h (.bc (invC c) (n + 1))])))
-/-- 比べの値の、項を預けた後: 成り立てば左の項、外れれば `!_`。印を読まない所(`aw` でない)では、左の項(必ず値の 1 語)の最小値は `!_` と見分けられないので止まる -/
+/-- 比べの値の、項を預けた後: 成り立てば左の項、外れれば `!_`。右の項は外へ出ないので、対で受けうるなら、いつも印を頼む。印を読まない所(`aw` でない)では、左の項(必ず値の 1 語)の最小値は `!_` と見分けられないので止まる -/
 def valCmp [Att] (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (c : CmpOp) (l r : E) : List H :=
   let U : List H := [h (.movz 0)] ++ (if aw then [.j (.mov0 17)] else [])
   let V : List H := [h (opdL base d 0 l)] ++ ((if aw then [.j (.mov1 17)] else if !mu Γ l && !nomin Γ l then [h (.movz 13), h (.cmpR 0 13), .trapEq] else []) ++ [h (.b (U.length + 1))])
@@ -364,7 +364,7 @@ def compP [Att] (Γ : Ctx) (base : Nat) : Bool → Nat → E → List H
         ++ (if lf && !keep then [h (.ldr 16 (base + d + 1))] else []) ++ t
   | aw, d, .callN f as => callP Γ base aw d f as (compA Γ base f 0 d (callN1 Γ base aw d f as) as)
   | aw, d, .cmp c l r =>
-      let ql := aw && imay Γ l; let qr := aw && imay Γ r; let dr := d + opdM ql l
+      let ql := aw && imay Γ l; let qr := imay Γ r; let dr := d + opdM ql l
       (if simpleP l then [] else compP Γ base ql d l ++ stG base d ql) ++ ((if simpleP r then [] else compP Γ base qr dr r ++ stG base dr qr) ++ valCmp Γ base d dr aw ql qr c l r)
   | _, _, _ => []
 
@@ -3039,8 +3039,8 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
     refine ⟨fun aw d s hΓ hw => ?_, fun f i d n s _ hw => hw.elim⟩
     obtain ⟨hwl, hwr⟩ := hw
     have hql : (aw && imay Γ l) = true → imay Γ l = true := fun h => (Bool.and_eq_true _ _ ▸ h).2
-    have hqr : (aw && imay Γ r) = true → imay Γ r = true := fun h => (Bool.and_eq_true _ _ ▸ h).2
-    show WP (opdG Γ base d (aw && imay Γ l) l ++ (opdG Γ base (d + opdM (aw && imay Γ l) l) (aw && imay Γ r) r ++ valCmp Γ base d (d + opdM (aw && imay Γ l) l) aw (aw && imay Γ l) (aw && imay Γ r) c l r)) 0 s _ _
+    have hqr : imay Γ r = true → imay Γ r = true := id
+    show WP (opdG Γ base d (aw && imay Γ l) l ++ (opdG Γ base (d + opdM (aw && imay Γ l) l) (imay Γ r) r ++ valCmp Γ base d (d + opdM (aw && imay Γ l) l) aw (aw && imay Γ l) (imay Γ r) c l r)) 0 s _ _
     apply WP.append
     refine WP.mono (opdG_ok hql hwl (ihl.1 _ d s hΓ hwl)) (fun h => Or.inr (Or.inl h)) ?_
     rintro k t ⟨rfl, tm, tl⟩
