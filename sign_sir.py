@@ -60,10 +60,10 @@ def lower(nodes):
     for n in nodes:
         if n[0] == "def" and n[2] != ("hole",): cnt[n[1]] = cnt.get(n[1], 0) + 1
     dup = {k for k, v in cnt.items() if v > 1}
-    if True:                                                   # alpha1 の D1: トップレベルは手続き。2つ目は新しく同じ名前(コンパイラの d1_lower と同じ付け替え)。走らせる時に決まる形は下げない
+    if True:                                                   # alpha1 の D1: トップレベルは手続き。同名は先の定義が残り、下の行の定義も使う(コンパイラの d1_first と同じ並べ替え)。走らせる時に決まる形は下げない
         import contextlib, io, sign_asm
         try:
-            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(list(nodes), "<SIR>")
+            with contextlib.redirect_stderr(io.StringIO()): nodes = sign_asm.d1_lower(sign_asm.sign_interp.top_order(list(nodes))[0], "<SIR>")
         except sign_asm.AsmError as e: raise Unsup("D1: %s" % e)
     for n in nodes:
         if n[0] == "def":

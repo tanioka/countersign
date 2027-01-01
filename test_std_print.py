@@ -102,11 +102,11 @@ check("既定のモードでも、取り込んだ時に走る", comp("`ef.sn`@~\
 both("p : [a ~q] ? q\nl : 1 2 3\ne : 2\ni : 7\nprint_int (sm (p l~)~)\nprint_int (i * e)\nprint_int_list l~", "514[1 2 3]"); both("dst : [h ~t] ? h\nlo : 5\nhi : 9\nprint_int (dst lo hi)\nprint_int (clamp 100 lo hi)", "59")
 both("max : a b ? 100\nprint_int (abs (0 - 3))\nprint_int (max 1 2)", modes=(True,)); both("f : seq2 seq3 ? seq2 * seq3\nprint_int (seq2 1 (f 3 4))", "12")
 
-# 7. 最上位は上の行から順に読む: 2 回定義した名前・下の行で定義する名前・定義の無い名前(std.sn の関数の仮引数と同じ綴りの物も)
+# 7. 最上位の名前: 2 回定義した名前(先の定義が残る)・下の行で定義する名前(使える)・定義の無い名前(std.sn の関数の仮引数と同じ綴りの物も)
 for lib in ("std@~\n", "`std.sn`@~\n"):
-    both("a : 1\na : 2\nprintln_int (a + 100)", "102\n", lib=lib); both("f : x ? x + 1\n\nprintln_int (f 1)\nf : x ? x + 10\n\nprintln_int (f 1)", "2\n11\n", lib=lib, modes=(True,))
-    both("a : 1\nprintln_int a\na : a + 5\nprintln_int (sm a xs~)", "1\n12\n", lib=lib, modes=(True,)); both("b : 1\nprintln_int (a | b)\nprintln_int (n b)", "1\n1\n", lib=lib)
-    both("k : n\nn : 3\nprintln_int (k | 7)\nprintln_int n", "7\n3\n", lib=lib, modes=(True,)); both("b : i\nprintln_int b\nprintln_int (b | 2)", "2\n", lib=lib, modes=(True,))
+    both("a : 1\na : 2\nprintln_int (a + 100)", "101\n", lib=lib); both("f : x ? x + 1\n\nprintln_int (f 1)\nf : x ? x + 10\n\nprintln_int (f 1)", "2\n2\n", lib=lib, modes=(True,))
+    both("a : 1\nprintln_int a\na : a + 5\nprintln_int (sm a xs~)", "1\n7\n", lib=lib, modes=(True,)); both("b : 1\nprintln_int (a | b)\nprintln_int (n b)", "1\n1\n", lib=lib)
+    both("k : n\nn : 3\nprintln_int (k | 7)\nprintln_int n", "3\n3\n", lib=lib, modes=(True,)); both("b : i\nprintln_int b\nprintln_int (b | 2)", "2\n", lib=lib, modes=(True,))
     comp(lib + "println_int (prnt 5)\n"); check("定義の無い名前を知らせる " + lib, "name-undefined: 名前 `prnt`" in SAID[0], True)
 
 # 8. 数を文字列にする int_to_str。返るのは Sign の文字列で、並べる・測る・切り出す・渡す・選ぶ
