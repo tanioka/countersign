@@ -10839,8 +10839,8 @@ class Program:
             try: text_ = self.kind(x, env_) == "S"
             except AsmError: text_ = False
             for it in its:
-                ty, y = self.item_info(it); ky_ = self.kind(y, env_) if ty == "scalar" and text_ else None      # 文字列の連結の項: 文字列はその長さ、数は十進の綴り(符号 + 19 桁)
-                if ty == "scalar" and ky_ != "S": M += 20 if ky_ == "I" else 1; continue
+                ty, y = self.item_info(it); ky_ = self.kind(y, env_) if ty == "scalar" and (text_ or x[0] == "prod") else None      # 文字列の連結の項: 文字列はその長さ、数は十進の綴り(符号 + 19 桁)
+                if ty == "scalar" and ky_ not in (("S",) if text_ else ("L", "S", "N")): M += 20 if ky_ == "I" and text_ else 1; continue      # 器を並べた積は、中の長さの総和(`q : (7 1 4) , (g2 5)` の `hd q` は 3 語)
                 sz = self.size_of(y, f)
                 if sz is None: return None
                 M += sz[0]
@@ -17929,6 +17929,8 @@ def struct_rows(nodes, strict):
                 if all(q[0] == "name" and not (len(q) > 2 and q[2] is not None) for q in ps):      # 長さの見える器・文字列は、要素が前から口へ入る(R142)。余った要素は、答えの隣に並ぶ(`mk `ab` 3` は 2 項)
                     jt = it[:1] + [z for y in it[1:] for z in (parts_(y, sh, vp) or [y])]
                     if len(jt) > len(it) and stof_(("seq", jt[:k + 1]), sh) is not None: it = jt; x = ("seq", it)
+                if ps and ps[-1][0] == "destr" and not (len(ps[-1]) > 3 and ps[-1][3]) and len(it) - 1 > k and any(stof_(y, sh) is not None for y in it[k:]) and all(one(y, sh, vp) for y in it[1:]):      # 残りの口へ、構造体と続きの項(rest_args と同じまとめ方)。構造体は 1 つの項
+                    return ("seq", it[:k] + [("block", ("prod", it[k:]))])
                 if len(it) - 1 <= k or any(q[0] != "name" or len(q) > 2 and q[2] is not None for q in ps) or not all(one(y, sh, vp, True) for y in it[1:k + 1]): return x
                 it = [("block", ("seq", it[:k + 1]))] + it[k + 1:]
             ss = [stof_(y, sh) for y in it]

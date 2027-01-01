@@ -136,7 +136,7 @@ def ui():
             errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"http://127.0.0.1:{port}/flow"); pg.wait_for_timeout(600)
             pg.evaluate("localStorage.clear()"); pg.select_option("#exSel", "range"); pg.wait_for_timeout(500)
-            code = lambda: pg.inner_text("#code")
+            code = lambda: pg.text_content("#tools") + pg.text_content("#code")
             check("画面: /flow で生成器が入り、見本のフローから Sign ができる", ("tick : z ?" in code(), "[* 2,]" in code()), (True, True))
             pg.click("#tabCode"); shown = [bool(re.search(r"^`変数 |^`リスト ", code(), re.M))]; pg.uncheck("#showCm"); pg.wait_for_timeout(100); shown.append(bool(re.search(r"^`", code(), re.M)))
             pg.check("#showCm"); pg.click("#tabSet")
@@ -169,7 +169,7 @@ def ui():
                 pg.click("#btnBlocks")
             bp = np_.value; bp.wait_for_timeout(1200)
             check("画面: ブロックで開くと、ブロックのエディタに定義の帽子(写像2・絞り込み3 …)が出て、同じ Sign になる",
-                  (bp.locator("#wsin .blk.hat.fndef", has_text="写像2").count(), "[* 2,]" in bp.inner_text("#code")), (1, True))
+                  (bp.locator("#wsin .blk.hat.fndef", has_text="写像2").count(), "[* 2,]" in bp.text_content("#code")), (1, True))
             bp.close()
             # 見本: どれも Sign ができ、ノードが重ならない
             ids = pg.evaluate("[...document.querySelectorAll('#exSel option')].map(o => o.value)")
