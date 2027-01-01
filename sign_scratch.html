@@ -902,7 +902,7 @@ ovl : a aw b bw ?
       const used = [...new Set(textBlocks.flat())].filter(c => c !== 32).sort((a, b) => a - b);
       const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 4x1FFE00",
         `ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (${step("i", 4)})) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0`,
-        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c]).replace("0x", "0r")}`).join("\n") + "\n\t0",
+        "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c]).replace("0x", "0r")}`).join("\n") + "\n\t0r0",
         "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
       textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(g_scale # 1)")])}`));
       return out.join("\n") + "\n\n";

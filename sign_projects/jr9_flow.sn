@@ -131,7 +131,7 @@ fglyph : c ?
 	c = 80 : 0r7A31F4210
 	c = 84 : 0r7C8421084
 	c = 87 : 0r4631AD771
-	0
+	0r0
 
 fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))
 ft1 : x y k col ? (seq5 ((fch 84 (x + (0 * k)) y k col) | 0) ((fch 69 (x + (6 * k)) y k col) | 0) ((fch 77 (x + (12 * k)) y k col) | 0) ((fch 80 (x + (18 * k)) y k col) | 0) ((g_scale # 1) | 0))
