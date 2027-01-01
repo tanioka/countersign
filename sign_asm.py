@@ -125,7 +125,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
-EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする。--early で入れる。実機で測ってから既定にするかを決める
+EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--early で入れる。実機で測ってから既定にするかを決める
 MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -7025,6 +7025,8 @@ class FnGen:
                 k_ = next(k for k, l_ in enumerate(out) if l_ == "\tb.lo _sign_deep")
                 out[i_ + 1:k_] = [*(["\tadrp x9, _sign_shape_hit", "\tadd x9, x9, :lo12:_sign_shape_hit", "\tmov w10, #1", "\tstrb w10, [x9]"] if TARGET_LINUX[0] else []), "\tmov x10, #1", "\tcmp xzr, x10  // いつも打ち切る(R22)"]
             self.prog.deep_used = True
+        if quick is not None:                                  # 並ぶ位置で 1〜2 割動くので、始まりを 64 バイトの境目にそろえる(間は通らない nop。docs/interp_vs_compiler.md)
+            at_ = out.index("%s:" % label); out[at_:at_] = ["\t.p2align 6"]
         return out
 
 
