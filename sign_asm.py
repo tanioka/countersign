@@ -955,6 +955,10 @@ def expand_aliases(nodes):
                 ms_ = [mapans_(y_) for y_ in t[1]]
                 if any(ms_) and not (all(o_ in ("=", "!=") for o_ in t[2]) and map_texts(t[1], [w_ for y_, m_ in zip(t[1], ms_) if m_ for w_ in mapsof_(y_)], {k_: [v_[2]] for k_, v_ in top_defs.items() if len(v_) > 2})):      # 器と Int の比べは `!_`(`==`・`!==` は持ち上げて比べる)
                     if "混" in ms_: raise AsmError("数の枝と写像の点なしの答えの枝を持つ関数の答えの比べは、まだ出せません(答えが数か、長さ 1 の器かで値が違います)")
+                    if t[2] == ["!="] and len(t[1]) == 2 and sum(map(bool, ms_)) == 1:      # 写した答えが空(`!_`)なら、有る方 o_ が答え
+                        y_, o_ = t[1] if ms_[0] else t[1][::-1]; cs_ = mapempty_(y_)
+                        if cs_ and sure_(o_) and quiet_(y_): return ("block", ("cases", [(c, ("id", "__")) for c in cs_] + [(None, rw(o_))], "nofall"))
+                    if t[2] == ["!="] and any(m_ and mapempty_(y_) != [] for y_, m_ in zip(t[1], ms_)): raise AsmError("写像の点なしの答えを `!=` で比べて、答えが空(`!_`)になりうる形は、まだ出せません(空なら、有る方が答えになります)")
                     if not all(quiet_(y_) for y_ in t[1]): raise AsmError("写像の点なしの答えを比べの項にして、項に書き込みや装置の読みがある形は、まだ出せません")
                     return ("block", ("id", "__"))
             if t[:1] == ("seq",) and isinstance(t[1], list) and len(t[1]) >= 3:
@@ -6755,6 +6759,7 @@ class FnGen:
         if any(o_ in ("<", "<=", ">", ">=", "=", "!=") for o_ in ops) and any(self.map_result(o_) or self.itail0(o_) for o_ in operands):
             # 写像の答え(計算の答えの器)と Int の大小の比べ・`=`・`!=` は `!_`(原理8「演算は型どおり」、categorical_truth.md §7.2)。項は書いた順に評価する
             if len(ops) != 1: raise AsmError("写像の点なしの答えを連ねた大小の比べの項にする形はまだ出せません")
+            if ops[0] == "!=" and any(self.itail0(o_) or self.prog.maybe(o_) for o_ in operands): raise AsmError("写像の点なしの答えを `!=` で比べて、答えが空(`!_`)になりうる形は、まだ出せません(空なら、有る方が答えになります)")
             for o_ in operands:
                 if self.itail0(o_): o_ = self.prog.strip(o_)[2]
                 if self.prog.kind(o_, self.kinds) in WIDE:
@@ -8358,6 +8363,7 @@ def eq_struct_unit(nodes):
             if y[0] == "cmp" and len(y[2]) == 1 and y[2][0] in ("=", "!=") and any(is_st(o) for o in y[1]):
                 if texts_(y[1]): return y
                 if y[2][0] == "!=" and any(un(o)[:1] == ("id",) and not is_st(o) for o in y[1]): raise AsmError("構造体・写像の答えと名前を `!=` で比べる形はまだ出せません(名前が `!_` なら、有る方が答えになります)")
+                if y[2][0] == "!=" and any(is_map(o) and not (un(o)[1][0][2] in ("+", "-", "*") and all(type(un(v)[1]) in (int, float) for v in un(o)[1][1:] if un(v)[0] == "lit")) for o in y[1]): return y      # 空(`!_`)になりうる: 後の段(map_args)が枝に分けるか断る
                 if not all(pure(o) for o in y[1]): raise AsmError("構造体・写像の答えを `%s` で比べる形(答えは `!_`)のうち、項に字面でない物がある形はまだ出せません" % y[2][0])
                 return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
             if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 3 and isinstance(y[1][0], tuple) and y[1][0][:3] in (("sec", "fold", "="), ("sec", "fold", "!=")) \

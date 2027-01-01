@@ -244,9 +244,24 @@ CASES = [
     ("q : x ? y ? x\nq 1 2", "1")]
 MORE = [      # alpha2 がまだ持たない形。値は core0.2 の今の答えか、決まりからの読み
     ("g : x ? [+ x]\n\ng 1 5", "6"), ("s : x ? [a : inc]\n\n(s 1) ' a 5", "6"), ("use : f x ? @f x\n\nuse $add 5 3", "8"),
-    ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4001 5", "5"), ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4000 5", "6")]      # 関数の辺を残した末尾の再帰も、呼びを重ねずに回る
+    ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4001 5", "5"), ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4000 5", "6"),
+    ("[x ? inc] 1 5", "6"),
+    ("w : x ? [y ? inc] x\nw 1 5", "6"),
+    ("k : [x ? inc]\nk 1 5", "6"),
+    ("0x10000 # 0\nk : x ?\n\t(@0x10000) = 0 : inc\n\tdbl\n\n(k 1) ((0x10000 # 1) & 5)", "6"),
+    ("use : f x ? @f x\nuse $[y ? inc] 1 5", "6"),
+    ("n : x ? 1 / 0\ng : x ? inc | n x\nh : x ? g x (1 / 0)\nh 0 5", "6"),
+    ("g : x ? !(1 / 0)\nf : x ? inc | g x\nh : x ? (f x) | dbl\nh 1 5", "10"),
+    ("[^] : a b ? a\ng : x ? x & inc\ng 1 5", "6"),
+    ("ap : f x ? @f x\nrun : g [a b] ? ap g a\nrun $inc (3 4)", "4"),
+    ("ap : f x ? @f x\ns : [m : g x ? ap g x]\n(s ' m) $inc 3", "4"),
+    ("q : x ? inc | (1 / x)\nq [0 5]", "6"),
+    ("vs : 0 5\nq : x ? inc | (1 / x)\nq vs", "6"),
+    ("q : x ? inc | (1 / x)\nu : x ? (q x) + 1\nu [0 5]", "1 5"),
+    ("q : x ? inc | (1 / x)\nq `ab`", "`0b`"),
+    ("q : x ? inc | (1 / x)\nf : [q] ? q + 1\nf [5]", "6")]      # 関数の辺を残した末尾の再帰も、呼びを重ねずに回る
 MUST = ["k 1 5", "g : x ? add x\n\ng 1 5", "q : x ? y ? z ? x + y + z\nq 1 2 3", "r : n ?\n\tn < 1 : inc\n\tdbl\n\nr 1 5"]      # コンパイラも値を出す物
-n_ = lambda v: v.replace("[", "").replace("]", "").replace(",", "").replace("__", "!_")
+n_ = lambda v: (v[1:-1] if v[:1] == "[" and v.count("[") == 1 else v).replace(",", "").replace("__", "!_")      # 平らな並びの括りだけ外す(入れ子は残す)
 bad = ref = 0; P = os.path.join(tempfile.mkdtemp(), "t.sn"); S.STRICT_GATES = True
 for src, want in CASES + MORE + [(m, None) for m in MUST]:
     with contextlib.redirect_stderr(io.StringIO()):

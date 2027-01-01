@@ -517,7 +517,7 @@ def nonvoid(e):
     if k in ("neg", "abs"): return nonvoid(e[1])
     if k == "op":
         if not (nonvoid(e[2]) and nonvoid(e[3])): return False
-        if e[1] in ("/", "%"): return e[3][0] == "int" and e[3][1] != 0
+        if e[1] in ("/", "%"): return e[3][0] == "int" and e[3][1] not in (0, -1)      # 最小値 / -1 は溢れる
         v = const_int_val(e)                                                  # 設計者の答え 2026-11-25: Int の溢れは `!_`。溢れないと言えるのは、定数に畳めて値域に収まる式だけ
         return v is not None
     return False
