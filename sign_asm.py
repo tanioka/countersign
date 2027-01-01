@@ -782,7 +782,7 @@ def expand_aliases(nodes):
             try: return mapempty_(z, True) == [] or mapsec_(z) is None and h[0] == "id" and mapfn_(h[1]) == "いつも" and all(own_(a) or sure_(a) for a in u[1][1:])
             except AsmError: return False
         ok = [z for z in its if solid_(z)]
-        if len(ok) != 1: return "器" if ok else "不明" if all(boxy_(z) for z in its) else "混"
+        if len(ok) != 1: return "器" if ok else "不明" if all(boxy_(z) for z in its) and not any(mapans_(z) == "混" for z in its) else "混"
         return "いつも" if mapish_(ok[0], set()) else False
     def bound_in_(x):
         """式の中で、もう一度仮引数に取る名前"""
@@ -1593,17 +1593,27 @@ class FnGen:
     def unwrap_ops(self, xs, unit_label):
         """書いた並びで `!_` が消えて1つ残りうる答え(Program.collapsible)の項を、長さ1なら要素の値にして仮の名前のセルへ預け、
         その名前に置き換えた項の並びを返す。長さが1でなければ unit_label へ飛ぶ(器と値で答えが変わる所の器の読み = `!_`)。
-        項は書いた順に評価する(並びの項より前の項も、ここで先に評価して預ける)"""
+        後ろに書き込みや装置の読みのある項が残っていれば、それを読んでから飛ぶ。項は書いた順に評価する(並びの項より前の項も、ここで先に評価して預ける)"""
         idx = [i for i, x in enumerate(xs) if self.prog.kind(x, self.kinds) == "L" and self.coll(x)]
         if not idx: return None
-        out = list(xs)
+        out = list(xs); end_ = unit_label
         for i, x in enumerate(xs):
             if i > max(idx): break
+            late_ = [y for y in xs[i + 1:] if not self.prog.effect_free(y)] if i in idx else []
+            unit_label = self.prog.label() if late_ else end_
+            def leave_():                                      # 器と決まった時の、残りの項の読み(答えは捨てる)
+                if not late_: return
+                go_ = self.prog.label(); self.emit("b %s" % go_); self.lines.append("%s:" % unit_label)
+                for y in late_:
+                    if self.prog.kind(y, self.kinds) == "L": self.load_list(y, "x9", "x10")
+                    elif self.prog.kind(y, self.kinds) == "I": self.gen(y)
+                    else: raise AsmError("走らせる時に器か数かが決まる答えの後ろに、書き込みや装置の読みのある、整数でない項を置く計算は、まだ出せません")
+                self.emit("b %s" % end_); self.lines.append("%s:" % go_)
             t_ = self.tmp(); nm_ = "_unwrap%d" % t_
             sp_ = self.spsel_of(x) if i in idx else None
             if sp_ is not None:
                 self.gen_spsel(sp_, unit_label)
-                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_); leave_()
                 self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
                 out[i] = ("id", nm_)
                 continue
@@ -1648,7 +1658,7 @@ class FnGen:
                 self.lines.append("%s:" % st_)
             elif self.prog.kind(x, self.kinds) == "I": self.gen(x)
             else: continue
-            self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+            self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_); leave_()
             self.slot[nm_] = t_; self.kinds[nm_] = "I"
             if i in idx or self.mu(x): self.prog.maybe_ids.add(nm_)            # 全部消えた並びは `!_`: 仮の名前は `!_` になりうる(数の項が `!_` になりうる時も)
             out[i] = ("id", nm_)
@@ -12976,7 +12986,7 @@ class Program:
             if op in ("/", "%"):
                 rr = r
                 while rr[0] == "block": rr = rr[1]
-                nonzero = (rr[0] == "lit" and rr[1] != 0) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)
+                nonzero = (rr[0] == "lit" and (type(rr[1]) is Char and rr[1] != "\0" if isinstance(rr[1], str) else rr[1] != 0)) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)      # 文字列で割れば `!_`
                 m1_ = op == "/" and W1MIN[0] and not ((rr[0] == "lit" and rr[1] != -1) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 1))      # 案 D: 最小値 ÷ -1 は溢れ
                 return (self.maybe(l) and self.maybe(r)) or not nonzero or op == "%" and box_(l) or m1_
             if op == "#": return self.maybe(l)                # 番地が答え。左が __ なら __(右は評価しない)
@@ -18752,6 +18762,10 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
             at = [x[1] if x[0] == "norm" else x[2]]            # 欄に構造体を置く構造体は、葉を平らに並べて運ぶので、位置と数が違う
             kn_ = unb(at[0]); ty_ = {t for _, t in stype(kn_[2], env) or ()} if kn_[0] == "bin" and len(kn_) == 4 and kn_[1] == "'" else set()
             if len(ty_) == 1 and None not in ty_ and all(t is None for _, t in next(iter(ty_))): at = []      # どの欄にも同じ並びの構造体がある `(ln p q) ' (@k) ' 0` は、葉の数がそろっている
+        if x[0] == "seq" and u[0] == "sec" and len(x[1]) > 1 and (u[1] in ("fold", "mapf") or len(u) > 4 and u[4]):
+            for a in x[1][1:]:
+                a = unb(unb(a)[2]) if unb(a)[0] == "post" and len(unb(a)) == 3 else a
+                if fields_of(a) is None and (stype(a, env) is not None or crates_.at(a, f) & 1): raise AsmError("構造体かもしれない物を、畳む点なし `[+] v`・写像の点なし `[* 2,] v` に当てる形は、まだ出せません(構造体は 1 つの項で、欄の値を並べた器ではありません)")
         if any(hazy_(a, env, f) for a in at): raise AsmError("構造体かもしれない物で、欄の並びが前もって決まらない物(残りの口 `[~p]` を通した構造体など)を、並びの項・欄・ほかの関数の口に置く形は、まだ出せません(構造体は 1 つの項で、器のように要素を配りません)")
         if x[0] == "lam": return haze_(x[2], env, f)
         for y in kids(x):
@@ -19219,10 +19233,16 @@ def defunc(nodes):
         if x[0] == "cmp": return any(absorbing(y, f) for y in x[1]) and not all(o in ("==", "!==") for o in x[2])
         if x[0] == "neg": return absorbing(x[1], f)
         return False
+    keepf_ = acts_keeper(nodes)
+    def rest_(x, f):                                     # 吸う `!_` に畳む計算の、項(中の書き込みは起きる)
+        u = unb(x)
+        if u[0] == "bin" and len(u) == 4 and u[1] in ARITH_OPS and absorbing(u, f) and not isF(u, f): return rest_(u[2], f) + rest_(u[3], f)
+        if u[0] in ("cmp", "neg") and absorbing(u, f) and not isF(u, f): return [z for y in (u[1] if u[0] == "cmp" else u[1:]) for z in rest_(y, f)]
+        return [x]
     def kill(x, f):                                      # 関数を指す番地を当てた値の演算子の答えは `!_`(R62・level-mismatch。算術を通って吸う。`==`・`!==` は木の同一性で比べるので残す)
         if isinstance(x, list): return [kill(y, f) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] in ("bin", "cmp", "neg") and not isF(x, f) and (x[0] != "bin" or (len(x) == 4 and x[1] in ARITH_OPS)) and absorbing(x, f): return UNIT_NODE_S
+        if x[0] in ("bin", "cmp", "neg") and not isF(x, f) and (x[0] != "bin" or (len(x) == 4 and x[1] in ARITH_OPS)) and absorbing(x, f): return keepf_(rest_(x, f), UNIT_NODE_S)
         return tuple(kill(y, f) if isinstance(y, (tuple, list)) else y for y in x)
     ch_ = True
     while ch_:
@@ -19838,13 +19858,22 @@ def pre_lower(nodes, layer=None):
                 if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
         return acc
     wfn_ = {}
-    def wfns_(x):                                            # 式の中か、呼ぶ関数の本体に、書き込みがあるか
-        if isinstance(x, tuple) and x[:1] == ("id",) and len(x) == 2 and isinstance(x[1], str):
-            if x[1] not in wfn_: wfn_[x[1]] = False; wfn_[x[1]] = any(wfns_(nd[2]) for nd in out if nd[0] == "def" and nd[1] == x[1] and nd[2][0] == "lam")
-            return wfn_[x[1]]
-        return isinstance(x, tuple) and x[:2] == ("bin", "#") or isinstance(x, (tuple, list)) and any(wfns_(y) for y in x if isinstance(y, (tuple, list)))
-    def writes_(x, acc):                                     # 式の中の、いちばん外の書き込みと、書き込みのある関数の呼び(左から)
-        if isinstance(x, tuple) and (x[:2] == ("bin", "#") or x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and wfns_(unb(x[1][0]))): acc.append(x)
+    def wfns_(x):                                            # 式の中か、呼ぶ関数の本体(その先も)に、書き込みがあるか
+        def here(y, out):
+            if isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and isinstance(y[1], str): out.add(y[1]); return False
+            return isinstance(y, tuple) and y[:2] == ("bin", "#") or isinstance(y, (tuple, list)) and any([here(z, out) for z in y if isinstance(z, (tuple, list))])
+        todo, seen = set(), set()
+        if here(x, todo): return True
+        for f in sorted(todo):
+            if f not in wfn_:
+                done, work, hit = {f}, [f], False
+                while work and not hit:
+                    new = set(); g = work.pop(); hit = wfn_.get(g) or any([here(nd[2], new) for nd in out if nd[0] == "def" and nd[1] == g and nd[2][0] == "lam"]); work += new - done; done |= new
+                wfn_[f] = bool(hit)
+            if wfn_[f]: return True
+        return False
+    def writes_(x, acc):                                     # 式の中の、いちばん外の書き込みと、書き込みのある関数の呼び(左から)。条件で選ぶ式は、選び方ごと残す
+        if isinstance(x, tuple) and (x[:2] == ("bin", "#") or (x[:1] == ("cases",) or x[:1] == ("bin",) and x[1] in ("&", "|", ";") or x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",)) and wfns_(x)): acc.append(x)
         elif isinstance(x, (tuple, list)):
             for y in x: writes_(y, acc)
         return acc
@@ -19877,7 +19906,7 @@ def pre_lower(nodes, layer=None):
             raise AsmError("番地の先を、字面の 0 以上の整数でない鍵で引く形はまだ出せません(`0x… ' 式`。alpha1 R26)")
         if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X":
             say_mix_(x); r = U_NODE
-            for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w), r))      # 中の書き込みは起きる
+            for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w if w[:2] == ("bin", "#") else ("bin", "|", ("block", w), ("lit", 0))), r))      # 中の書き込みは起きる(答えが `!_` の呼びでも、後ろへ進む)
             return r
         return tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
     if anames or any("Address" in repr(nd) for nd in out):
@@ -22887,6 +22916,11 @@ def fn_addr_values(nodes):
     仮引数や局所の定義で同じ名前を束ね直す所の中は触らない。"""
     U = ("id", "__")
     AB = ("block", ("id", "__"), "absorbed")        # 番地の算術の `!_`: 外の値の演算子と比べは何段でも `!_` を運ぶ(R62。数の `x + !_` の単位律で消えない)
+    keepab_ = acts_keeper(nodes)
+    def isab(y): return isinstance(y, tuple) and y[:1] == ("block",) and y[2:] == ("absorbed",)
+    def absorb(*ys):
+        """項 ys を持つ計算の、運ぶ `!_`。項の中の書き込みや装置の読みは、書いた順に残す"""
+        r = keepab_([y for y in ys if y != AB], ("id", "__")); return AB if r == ("id", "__") else ("block", r, "absorbed")
     tops = [d for d in (n[1] if n[0] == "export" else n for n in nodes) if isinstance(d, tuple) and d[:1] == ("def",)]
     cnt = {}
     for d in tops: cnt[d[1]] = cnt.get(d[1], 0) + 1
@@ -22994,14 +23028,14 @@ def fn_addr_values(nodes):
             x = (x[0], x[1], U if st(x[2]) in HOLES else x[2], U if st(x[3]) in HOLES else x[3])
         if x[0] in ("neg", "abs") and len(x) == 2 and st(x[1]) in HOLES: return U        # `-_`・`|_|`(R87)
         if x[0] == "post" and len(x) == 3 and x[1] == "!" and st(x[2]) in HOLES: return U     # `_!`
-        if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return AB          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
+        if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return absorb(x[1])          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
         if x[0] == "abs" and len(x) == 2 and st(x[1])[:1] == ("id",) and (st(x[1])[1] in funcs or st(x[1])[1] in idn) and st(x[1])[1] not in hid: return U     # 関数に当てた値の演算子は解なし(R87。`|inc| 5` は 5)
         if x[0] == "sec" and len(x) >= 4 and x[2] in VOPS and isinstance(x[3], tuple) and st(x[3])[:1] == ("id",) and (st(x[3])[1] in funcs or st(x[3])[1] in idn) and st(x[3])[1] not in hid: return U      # `[+ inc]`・`[+ i]` の被演算子の関数(R87)
-        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return AB      # 関数の番地と値の `==`(R62)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return absorb(x[2], x[3])      # 関数の番地と値の `==`(R62)
         if x[0] == "input" and len(x) == 2:          # `!_` と分かる物を `@` で開いても `!_`(R78。`@[$w]`・`@w` の w が無い欄)
             y_ = st(walk(x[1], hid))
             if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
-        if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return AB
+        if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return absorb(x[2], x[3])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|") and st(x[2])[:1] == ("addr",) and st(walk(x[2], hid))[:1] == ("addr",) and fa_(st(walk(x[2], hid))[1], hid): return walk(x[3 if x[1] == "&" else 2], hid)      # 関数の番地は、いつも値(`!_` でない)
         if x[0] == "cases" and isinstance(x[1], list):
             x = ("cases", [(one_(c, hid) if c is not None else None, v) for c, v in x[1]]) + tuple(x[2:])
@@ -23014,19 +23048,19 @@ def fn_addr_values(nodes):
             c_ = k_[1] if k_[:1] == ("lit",) and type(k_[1]) is int else (-st(k_[1])[1] if k_[:1] == ("neg",) and st(k_[1])[:1] == ("lit",) and type(st(k_[1])[1]) is int else None)
             if c_ in (0, -1): return walk(x[2], hid)
             if c_ is not None: return U
-        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return AB
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return absorb(x[1][1])
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and st(x[1][0])[:1] == ("input",):      # `(@$[+ 1]) 3` は `[+ 1] 3`(番地を開けば元の関数、R99)
             a_ = st(walk(st(x[1][0])[1], hid))
             if a_[:1] == ("addr",) and st(a_[1])[0] in ("sec", "seq"): return walk((x[0], [("block", st(a_[1]))] + x[1][1:]) + tuple(x[2:]), hid)
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",): r = (x[0], x[1], walk(x[2], hid), x[3])      # 裸の名前の鍵は欄の名前(R26)。同じ名前の定義が `!_` でも、鍵は置き換えない
         else: r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
-        if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (r[2] == AB or r[3] == AB): return AB      # 運ぶ
-        if r[0] == "cmp" and any(y == AB for y in r[1]): return AB
-        if r[0] == "block" and len(r) == 2 and r[1] == AB: return AB
-        if r[0] == "bin" and len(r) == 4 and r[1] == "'" and st(r[2]) in (U, st(AB)): return st(r[2]) if st(r[2]) == U else AB      # `!_` の添字は `!_`
-        if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2 and st(r[1][0])[:1] == ("sec",) and st(r[1][0])[2] in ARITH + ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and any(y == AB for y in r[1][1:]): return AB      # 値の演算子と比べの括りは運ぶ(`|`・`&` は運ばない)
+        if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (isab(r[2]) or isab(r[3])): return absorb(r[2], r[3])      # 運ぶ
+        if r[0] == "cmp" and any(isab(y) for y in r[1]): return absorb(*r[1])
+        if r[0] == "block" and len(r) == 2 and isab(r[1]): return r[1]
+        if r[0] == "bin" and len(r) == 4 and r[1] == "'" and (isab(r[2]) or st(r[2]) in (U, st(AB))): return st(r[2]) if st(r[2]) == U else absorb(r[2], r[3])      # `!_` の添字は `!_`
+        if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2 and st(r[1][0])[:1] == ("sec",) and st(r[1][0])[2] in ARITH + ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and any(isab(y) for y in r[1][1:]): return absorb(*r[1][1:])      # 値の演算子と比べの括りは運ぶ(`|`・`&` は運ばない)
         if r[0] == "id" and r[1] not in hid and r[1] in carry: return carry[r[1]]           # 名前は運ぶ(R62)
-        if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return AB      # 返値も運ぶ
+        if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return absorb(r)      # 返値も運ぶ
         return r
     # 括りの仮引数(`[a ~r]`)の名前で、呼ぶ所の実引数のどれにも関数(番地・関数の名前・括り)が無い物: 値だけが来る(`$a` は `!_`)
     heads, uses = {}, {}
@@ -23096,8 +23130,8 @@ def fn_addr_values(nodes):
         for n in out:
             if n[0] == "def" and cnt.get(n[1]) == 1:
                 b_ = st(n[2])
-                if b_ == U or b_ == st(AB) or n[2] == AB: c2[n[1]] = AB if (n[2] == AB or b_ == st(AB) and n[2] != U) else U
-                elif b_[:1] == ("lam",) and (b_[2] == AB or st(b_[2]) == st(AB)): f2.add(n[1])
+                if b_ == U or b_ == st(AB) or isab(n[2]): c2[n[1]] = AB if (isab(n[2]) or b_ == st(AB) and n[2] != U) else U
+                elif b_[:1] == ("lam",) and (isab(b_[2]) or st(b_[2]) == st(AB)): f2.add(n[1])
         if c2 == carry and f2 == fcarry: break
         carry, fcarry = c2, f2
     return out
