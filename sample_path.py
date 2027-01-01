@@ -28,7 +28,7 @@ def offsets(s):
     """番地に足せるのは `0x…` の差だけ(R62)。試験の源の `(名前 + 数)` を、`番地 : …` と書いた名前に限って `0x…` へ、`4 * i` の幅を `0x4 * i` へ直す"""
     names = set(re.findall(r"^(\w+) : \(?[0-9]*x[0-9A-Fa-f]+", s, re.M)); C = r"(?:0x[0-9A-Fa-f]+|\d+)"
     if not names: return s
-    n = r"(?<![\w.])(" + "|".join(sorted(names, key=len, reverse=True)) + r")\s\+\s"
+    n = r"(?<![\w.@])(" + "|".join(sorted(names, key=len, reverse=True)) + r")\s\+\s"
     s = re.sub(n + "(" + C + r"(?:\s[+*]\s" + C + r")*)(?=\))", lambda m: "%s + 0x%X" % (m.group(1), eval(m.group(2))), s)
     s = re.sub(n + r"((?:" + C + r"\s\+\s)?)\(?4 \* (\w+)\)?(?=\))", r"\1 + \2(0x4 * \3)", s); s = re.sub(n + r"(\w+) \* 4(?=\))", r"\1 + (0x4 * \2)", s)
     if re.search(r"^w : r v \?", s, re.M): s = re.sub(r"(?<=\(w )\d+(?= )", lambda m: "0x%X" % int(m.group(0)), s)          # w は「装置の r 番目の欄へ書く」
