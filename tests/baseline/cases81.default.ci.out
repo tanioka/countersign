@@ -126,7 +126,7 @@ e65: strict=3            default=3            sasm=3
 e66: strict=!_           default=!_           sasm=!_            
 e67: strict=7            default=7            sasm=7             
 e68: strict=3            default=3            sasm=3             
-e69: strict=!_           default=!_           sasm=!_            
+e69: strict=8            default=8            sasm=8
 e70: strict=11           default=11           sasm=11            
 e71: strict=!_           default=!_           sasm=!_            
 e72: strict=5            default=5            sasm=5             

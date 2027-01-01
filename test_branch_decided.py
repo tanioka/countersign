@@ -36,7 +36,7 @@ EX = [
     ("枝の値の手続き: 最後の行は末尾", "lp : n acc ?\n\tn > 0 :\n\t\tn < 100000\n\t\tlp (n - 1) (acc + n)\n\tacc\n\nprintln_int (lp 20000 0)", "200010000\n", None),          # 前の読みでは末尾でないので、深さで打ち切られる
     ("枝の値の手続き: 入れ子", "h : x ?\n\tx > 0 :\n\t\tx > 5 :\n\t\t\tx < 9\n\t\t\tx * 3\n\t\t1\n\t0\n\nprintln_int ((h 7) | 100)\nprintln_int ((h 9) | 100)\nprintln_int (h 3)", "21\n100\n1\n", "21\n1\n1\n"),
     ("溢れ", "f : a ?\n\ta > 0 : a + 9223372036854775807\n\t7\n\nprintln_int ((f 3) | 100)", "100\n", "7\n"),
-    ("枝の値に残った裸の関数は `!_`", "inc : x ? x + 1\nf : x ?\n\tx > 0 : inc\n\t7\n\nprintln_int ((f 1) | 100)", "100\n", "7\n"),
+    ("枝の値に残った裸の関数は関数のまま返り(#313 の問3 ウ)、`|` の辺では値に譲る", "inc : x ? x + 1\nf : x ?\n\tx > 0 : inc\n\t7\n\nprintln_int ((f 1) | 100)", "100\n", None),
     ("範囲の外の添字", "f : i ?\n\ti > 0 : [1 2 3] ' (i + 0)\n\t7\n\nprintln_int ((f 2) | 100)\nprintln_int ((f 9) | 100)", "3\n100\n", "3\n7\n"),
     ("値が空の器", "tl : [a ~q] ? q\nf : [~v] ?\n\t9 > 5 : tl v\n\t1 2\n\nprintln_int ||f 3||\nprintln_int ||f [3 4 5]||", "0\n2\n", "2\n2\n"),
     ("文字列の枝", "g : [~a] ?\n\t||a|| > 2 : a `cd`\n\nk : [~a] ?\n\t||a|| > 1 : g a\n\t`zz` a\n\nprintln ((k `xyz`) (k `ab`) (k `a`))", "xyzcdzza\n", "xyzcdzzabzza\n"),

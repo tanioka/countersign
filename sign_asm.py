@@ -125,6 +125,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
+THREAD = [False]    # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--thread で入れる。実機で測ってから既定にするかを決める
 EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
 MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
@@ -220,7 +221,7 @@ def div_magic_good(d, m, s):
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
 
 
-import sign_mul32, sign_early
+import sign_mul32, sign_early, sign_thread
 MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
 def to_smull(lines):
     """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
@@ -1792,7 +1793,10 @@ class FnGen:
             return True                                # --intmin: `!_` を返さない 1 語の Int の呼び(実引数の `!_` で呼び全体は `!_` になりうる)
         if n[0] == "bnot": return self.prog.dom(n[1], self.name) == "I" and self.prog.adom(n[1], self.name) == "I"
         if n[0] == "bin" and n[1] == "&" and len(n) == 4:          # `c & v` の答えは右(左が `!_` なら `!_`): 右が最小値に着きうるなら同じ(gen の `&` は右へ印を頼む)
-            try: return self.prog.kind(n[2], self.kinds) not in WIDE and self.prog.kind(n[3], self.kinds) == "I" and self.imay(n[3])
+            try: return self.prog.kind(n[2], self.kinds) not in WIDE and self.prog.kind(n[3], self.kinds) == "I" and (self.imay(n[3]) or self.mmin(n, n[3]))
+            except AsmError: return False
+        if n[0] == "cases" and INTMIN[0]:              # 枝(入れ子の枝・式の中の枝): どれかの枝の値が最小値に着きうるなら同じ(gen_cases は枝の値へ印を頼む)
+            try: return self.prog.kind(n, self.kinds) == "I" and self.prog.dom(n, self.name) == "I" and any(self.imay(v_) or self.mmin(n, v_) for _, v_ in n[1])
             except AsmError: return False
         if n[0] == "bin" and n[1] == "|" and len(n) == 4:          # `a | b` の答えは左か右: どちらかが最小値に着きうるなら同じ
             try: return self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I" and (self.imay(n[2]) or self.imay(n[3]))
@@ -1805,6 +1809,13 @@ class FnGen:
         if not self.mu(n): return False                 # `!_` にならないと分かる項は、最小値(同じビット列)にもならない
         return all(self.prog.dom(x, self.name) == "I" and self.prog.adom(x, self.name, True) in ("I", "R", "Q") for x in (n, n[2], n[3])) \
             and self.prog.kind(n[2], self.kinds) == "I" and self.prog.kind(n[3], self.kinds) == "I"
+    def mmin(self, whole, part):
+        """合流する形 whole(`c & v`・枝)は `!_` になりうるのに、その値 part は必ず値の 1 語で、最小値を持ちうるか。受ける所が印を読まないと、
+        part の最小値(印と同じビット列)が `!_` に化ける(2027-01-01。`((x < 3) & x) + 1`・入れ子の枝)"""
+        return INTMIN[0] and (self.w1(part) or self.w1raw(part)) and self.mu(whole)
+    def merge_guard(self, whole, part):
+        """合流する形の値 part を x0 に置いた所。受ける所が印を読まない時、part の最小値は `!_` と見分けられないので止まる(罠 7)"""
+        if not self.imin_aw() and self.mmin(whole, part): self.intmin_guard()
     def flagfree(self, n):
         """n は、評価しても x16 を書かない形か(字面・Int の名前・それらの和・差・積・商・余り・符号・絶対値。呼びを含まない)。
         左の項を最小値の印との対で受ける演算(`(y - z) % 300`)は、その印を x16 に置くので外す(2027-01-01。外の左の印を消し、最小値が `!_` に化けていた)"""
@@ -1841,6 +1852,15 @@ class FnGen:
         elif self.w1(n) or self.w1raw(n): self.emit("mov x17, #1", "印: `!_` にならない 1 語の Int(印のビット列は最小値。案 D)")
         else: self.emit("mov x17, #0", "印: niche は `!_`")
 
+    def mreq(self, n):
+        """符号・絶対値の項が、最小値に着きうる合流する形(枝・`&`・`|`)なら、印を頼む"""
+        u_ = self.strip(n)
+        return INTMIN[0] and (u_[0] == "cases" or u_[0] == "bin" and len(u_) == 4 and u_[1] in ("&", "|")) and self.ireq(n)
+    def pair_negovf(self, done):
+        """対で受けた項を niche と比べた所: 印 0 なら `!_` のまま done へ。印 1(最小値)なら、符号を反すと溢れるので `!_`(V5。溢れた印を立てる)"""
+        vl_ = self.prog.label(); self.emit("b.ne %s" % vl_); self.emit("cbz x17, %s" % done, "`!_` は `!_`")
+        self.emit("adrp x12, _sign_iovf"); self.emit("mov x14, #1"); self.emit("str x14, [x12, :lo12:_sign_iovf]", "溢れた印"); self.emit("b %s" % done, "-(最小値) は溢れの `!_`(V5)")
+        self.lines.append("%s:" % vl_)
     def w1_negovf(self):
         """案 D: 1 語の Int の最小値の符号を反すと 2^63 で溢れる(`neg`・`cneg` の答えは最小値のまま)。答えが最小値なら溢れの `!_`
         (溢れた印を立てる)。最小値は 1 語の値の側からしか来ない(`!_` の項は先に分けた)"""
@@ -2004,10 +2024,12 @@ class FnGen:
                 raise AsmError("関数 %s を値として使う形(部分適用・関数値)はまだ出せません" % n[1])
             raise AsmError("まだ出せない識別子です(%s)" % n[1])
         if k == "abs" and self.prog.kind(n[1], self.kinds) == "I" and not self.coll(n[1]):      # 絶対値 `|x|`(Int の 1 つの値)。`|__|` は `__`。値域が 0 を挟んで対称なので溢れない
-            self.gen(n[1])
+            mg_ = self.mreq(n[1]); self.gen(n[1])
             done = self.prog.label()
             if self.mu(n[1]):
-                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "|__| は __")
+                self.niche(); self.emit("cmp x0, x13")
+                if mg_: self.pair_negovf(done)
+                else: self.emit("b.eq %s" % done, "|__| は __")
             self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
             if W1MIN[0] and not self.prog.nomin(n[1]): self.w1_negovf()               # 案 D: |最小値| は溢れ(cneg の答えが最小値のまま)。最小値に着かない項は要らない
             self.lines.append("%s:" % done)
@@ -2023,10 +2045,13 @@ class FnGen:
                     else: self.load_list(n[1], "x9", "x10")
                 self.niche(); self.emit("mov x0, x13", "器の絶対値は `!_`"); return
         if k == "neg":
+            mg_ = self.mreq(n[1])
             self.gen(n[1])
             if self.mu(n[1]):
                 done = self.prog.label()
-                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "-__ は __")
+                self.niche(); self.emit("cmp x0, x13")
+                if mg_: self.pair_negovf(done)
+                else: self.emit("b.eq %s" % done, "-__ は __")
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
                 if W1MIN[0] and not self.prog.nomin(n[1]): self.w1_negovf()
                 self.lines.append("%s:" % done)
@@ -2776,6 +2801,7 @@ class FnGen:
             rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
             if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()
             elif aw: self.fset_from(r, rq)
+            else: self.merge_guard(("bin", op, l, r), r)
             self.emit("b %s" % done); self.lines.append("%s:" % no)
             self.niche(); self.emit("mov x0, x13", "左が `!_` なら `!_`")
             if aw: self.emit("mov x17, #0", "印: `!_`")
@@ -2793,6 +2819,7 @@ class FnGen:
                 rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
                 if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()      # 右の UInt が `!_` になりうる所へ出る
                 elif aw: self.fset_from(r, rq)
+                else: self.merge_guard(("bin", op, l, r), r)
                 self.lines.append("%s:" % done)
             else:
                 rq = aw and (self.ureq(r) or self.ireq(r)); self.gen(r)
@@ -6215,9 +6242,9 @@ class FnGen:
         nofall_ = decided(n)                                 # 選んだ枝の値が `!_` でも答えか(次の枝へ進むのは、`(c & a) | b` を枝に直した物と --branch-fall だけ)
         aw_ = vk == "I" and (PAR[0] is None or (INTMIN[0] and not SPEC[0])) and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)。--par でも Int の最小値の対は運ぶ(投機 --par-spec は前の既定で走る)
         rp_ = tail or self.__dict__.pop("_rp", False)         # 返す所の枝分かれ
-        self.__dict__.setdefault("_caw", []).append(aw_)
+        self.__dict__.setdefault("_caw", []).append(aw_); self.__dict__.setdefault("_cwh", []).append(n)
         try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_, rp_)
-        finally: self._caw.pop()
+        finally: self._caw.pop(); self._cwh.pop()
     def gen_q(self, v, tail):
         """種類 Q(Int か Float かが実行で決まる数。関数の返値と最上位の答えだけ)の値: x0 に値、x1 に種類の印(0 = Int、1 = Float)"""
         kv = self.prog.kind(v, self.kinds)
@@ -6353,6 +6380,7 @@ class FnGen:
         rq = aw and vk == "I" and (self.ureq(val) or self.ireq(val))
         self.gen_ret(val, tail, vk, rp)
         if aw and vk == "I" and not rq: self.fset_from(val, False)
+        elif vk == "I" and not aw and self.__dict__.get("_cwh"): self.merge_guard(self._cwh[-1], val)
     def _gen_cases(self, n, tail, vk, rows, nofall_, aw_, rp_=False):
         end = self.prog.label()
         has_default = False
@@ -7148,6 +7176,7 @@ class FnGen:
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
             out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))
+            if THREAD[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_thread.thread(out, label)
             if MUL32FAST[0] and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_mul32.short(out, MUL32FAST[0] >= 2)
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
@@ -26314,6 +26343,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--thread": THREAD[0] = True                  # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)
+        elif a == "--no-thread": THREAD[0] = False
         elif a == "--early": EARLY[0] = True                    # すぐ返る呼びを、枠を作る前に返す(sign_early.py)
         elif a == "--no-early": EARLY[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)
@@ -26385,6 +26416,9 @@ def main_(argv):
         DEF_LAYER.clear()
         if any(n[0] == "importspread" for n in raw_):           # 取り込みは、撒いた定義を書き並べたのと同じ(どの段より先に開く): 取り込んだ関数への呼びも、取り込んだ定義の中も、自分のファイルに書いた物と同じ段を通る
             raw_ = drop_unused_imports(expand_imports(raw_, again=True), own_)
+        import sign_fnret
+        try: raw_ = sign_fnret.lower(raw_)                       # 本体の返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
+        except sign_fnret.Refuse as e: raise AsmError(str(e)) from e
         raw_ = chain_fields(rest_args(close_flows(shut_values(fn_addr_values(raw_))), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}

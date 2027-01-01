@@ -52,8 +52,8 @@ def main():
     r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_primes"), "--target=linux", "--real-dev", "--charset=utf32"], capture_output=True, text=True, encoding="utf-8", env=env)
     if r.returncode: raise SystemExit("speed_primes を出せません:\n" + r.stderr[-800:])
     link(divlat.narrow(r.stdout), os.path.join(kit, "bin", "speed_primes_divw"), os.path.join(kit, "tmp"))
-    for p, fn in layout.PROGS:                     # 並ぶ位置だけをずらした物(run.sh align)
-        for v in layout.VERS:
+    for p, fn, vs in [(*q, layout.VERS) for q in layout.PROGS] + [(*q, layout.TVERS) for q in layout.TPROGS]:      # 並ぶ位置だけをずらした物(run.sh align・thread)
+        for v in vs:
             r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_" + p), "--target=linux", "--real-dev", "--charset=utf32", *layout.flags(v)], capture_output=True, text=True, encoding="utf-8", env=env)
             if r.returncode: raise SystemExit("speed_%s を出せません:\n%s" % (p, r.stderr[-800:]))
             for s in layout.SHIFTS: link(layout.make(r.stdout, fn, v, s), os.path.join(kit, "bin", layout.name(p, v, s)), os.path.join(kit, "tmp"))
