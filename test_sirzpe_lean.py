@@ -24,12 +24,17 @@ def src(e):
     if e[0] == "var": return "xyz"[e[1]]
     if e[0] == "lit": return str(e[1])
     if e[0] == "neg": return "(-%s)" % src(e[1])
+    if e[0] == "call": return "(g%d %s)" % (e[1], " ".join(src(a) for a in e[2]))
     return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))
 
 
 def lean(e):
     if e[0] in ("var", "lit"): return "(E.%s %d)" % e
     if e[0] == "neg": return "(E.neg %s)" % lean(e[1])
+    if e[0] == "call":
+        c = "E.anil"
+        for a in reversed(e[2]): c = "(E.acons %s %s)" % (lean(a), c)
+        return "(E.callN %d %s)" % (e[1], c)
     return "(E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
 
 
@@ -52,6 +57,9 @@ def ins(l, rel):
     m = re.fullmatch(r"str (x1[34]), \[x12, :lo12:_sign_iovf\]", l)
     if m: return "iovf " + r(m[1])
     if l == "b.eq .Ltrap_intmin": return "trapeq"
+    if l == "cbnz x17, .Ltrap_intmin": return "trapnz 17"
+    m = re.fullmatch(r"bl g(\d+)", l)
+    if m: return "bl " + m[1]
     m = re.fullmatch(r"cbz (x\d+), \.Ltrap_intmin", l)
     if m: return "cbzT " + r(m[1])
     m = re.fullmatch(r"(tbnz|tbz) (x\d+), #63, (\S+)", l)
@@ -118,7 +126,8 @@ def shJ : J → String
   | .mov0 d => s!"movi {d} 0" | .mov1 d => s!"movi {d} 1" | .cmn1 a => s!"cmn {a} #1" | .csetEq d => s!"cseteq {d}"
   | .subI1 d a => s!"sub {d} {a} #1" | .addI1 d a => s!"add {d} {a} #1" | .strF14 => "iovf 14"
 def shH : H → String
-  | .j x => shJ x | .trapEq => "trapeq" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
+  | .j x => shJ x | .trapEq => "trapeq" | .trapNz r => s!"trapnz {r}" | .call f => s!"bl {f}" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
+instance noCall : Att := ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => none, fun _ _ => false, 0, false⟩          -- 呼びの無い式では使わない
 def out (e : E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))
 '''
 

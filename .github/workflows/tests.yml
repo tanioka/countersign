@@ -158,6 +158,10 @@ jobs:
         env:
           SIRZ_REQUIRE_LEAN: "1"
         run: SIRZ_LEAN="$HOME/lean/bin/lean" SIRZ_OLEAN=/tmp/olean python3 test_sirzpc_lean.py 300 1 && SIRZ_LEAN="$HOME/lean/bin/lean" SIRZ_OLEAN=/tmp/olean python3 test_sirzpc_lean.py 300 2
+      - name: 既定の形の呼びを含む式と枝の翻訳と、今の sign_asm.py の出力の照合
+        env:
+          SIRZ_REQUIRE_LEAN: "1"
+        run: SIRZ_LEAN="$HOME/lean/bin/lean" SIRZ_OLEAN=/tmp/olean python3 test_sirzpk_lean.py 200 1 && SIRZ_LEAN="$HOME/lean/bin/lean" SIRZ_OLEAN=/tmp/olean python3 test_sirzpk_lean.py 200 2
       - name: 組み立てた olean を後の job へ渡す
         uses: actions/upload-artifact@v4
         with:

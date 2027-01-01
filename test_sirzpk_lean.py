@@ -1,0 +1,75 @@
+"""formal/lean/SirZPC.lean の枝の翻訳のうち、ほかの関数への呼びを含む物を、今の sign_asm.py の既定の出力と並べて比べる。
+呼び先の性質(答えを対で返すか・`!_` になりうるか・範囲・最小値を渡してよい口)は、処理系が決めた物をそのまま Lean へ渡す。
+関数の最後の仕事になる呼び(枝の値が呼びそのもの)は、飛びになる別の形なので入れない。旗は test_sirzpc_lean.py と同じ。
+使い方: python3 test_sirzpk_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
+import random, sys
+import test_sirzpc_lean as C
+E = C.E
+TOP = (-(1 << 63), (1 << 63) - 1)
+
+
+def with_calls(r, e, ar, p):
+    """式 e の所々を、関数 g0〜 への呼びに替える"""
+    if r.random() < p:
+        f = r.randrange(len(ar)); args = [with_calls(r, E.gen(r, r.randrange(0, 3)), ar, p * 0.5) for _ in range(ar[f])]
+        args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]      # 字面だけの計算・字面だけの実引数の呼びは、前段が畳む
+        if "var" not in str(args): args[0] = ("var", 2)
+        return ("call", f, args)
+    if e[0] == "op": return ("op", e[1], with_calls(r, e[2], ar, p), with_calls(r, e[3], ar, p))
+    if e[0] == "neg" and e[1][0] != "lit": return ("neg", with_calls(r, e[1], ar, p))
+    return e
+
+
+def cond(r, c, ar):
+    if c[0] in ("and", "or"): return (c[0], cond(r, c[1], ar), cond(r, c[2], ar))
+    return (c[0], c[1], with_calls(r, c[2], ar, 0.12), with_calls(r, c[3], ar, 0.12)) if c[0] == "cmp" else ("val", with_calls(r, c[1], ar, 0.2))
+
+
+def val(r, e, ar):
+    e = with_calls(r, e, ar, 0.25); return e if e[0] != "call" else ("op", r.choice("+-*"), e, ("var", 0))
+
+
+def gen_prog(r):
+    ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
+    gs = [E.src(v) if r.random() < 0.6 else "".join("\n\t%s%s" % ("" if c is None else C.src_c(c) + " : ", E.src(v)) for c, v in C.gen_r(r)) for v in (E.gen(r, r.randrange(0, 3)) for _ in ar)]
+    while True:
+        rows = [(None if c is None else cond(r, c, ar), val(r, v, ar)) for c, v in C.gen_r(r)]
+        if "call" in str(rows): return ar, gs, rows
+
+
+def text(ar, gs, rows):
+    """g の仮引数は、先頭の ar 個の名前。ほかの名前は x に読み替える"""
+    import re
+    out = []
+    for i, (n, g) in enumerate(zip(ar, gs)):
+        ps = "xyz"[:n]; out.append("g%d : %s ? %s\n" % (i, " ".join(ps), re.sub(r"[xyz]", lambda m: m[0] if m[0] in ps else "x", g)))
+    return "\n".join(out) + "\nf : x y z ?%s" % C.src(rows)
+
+
+def att(P, n):
+    b = lambda s: "fun f => [%s].getD f false" % ", ".join("true" if "g%d" % i in s else "false" for i in range(n))
+    P.w1safe(); rg = [P.__dict__.get("vfret", {}).get("g%d" % i, TOP) for i in range(n)]
+    rm = {"g%d" % i for i in range(n) if P.ret_maybe.get("g%d" % i, False)}
+    return "⟨%s, %s, %s, fun f => [%s].getD f none, fun f i => ([%s].getD f []).contains i, 99, %s⟩" % (b(P.iflagfns), b(rm), b(P._w1ret),
+        ", ".join("none" if x is None else "some (%d, %d)" % x for x in rg), ", ".join(str(sorted(P._w1safe.get("g%d" % i, ()))) for i in range(n)), "true" if "f" in P.iflagfns else "false")
+
+
+def main(n=150, seed=1):
+    if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
+    r = random.Random(seed); es = []
+    while len(es) < n:
+        ar, gs, rows = gen_prog(r); t = text(ar, gs, rows); w = E.asm_body(t); es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW A 3 R).map shH))\n"
+                          + "".join("#eval outK %s %s\n" % (a, C.lean(e)) for _, e, a, _ in es))
+    if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
+    bad = 0
+    for (t, e, a, w), g in zip(es, got):
+        if w != g:
+            bad += 1
+            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", t, "\n  性質:", a, "\n  asm :", w, "\n  lean:", g)
+    print("既定の形の呼びを含む枝: %d 本(呼び %d 個)、食い違い %d" % (n, sum(w.count("bl ") for *_, w in es), bad)); return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*(int(a) for a in sys.argv[1:3])))

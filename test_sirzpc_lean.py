@@ -44,12 +44,12 @@ def lean(rows):
 def main(n=150, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
-    for _ in range(n): e = gen_r(r); es.append((e, E.asm_body("f : x y z ?%s" % src(e))))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (R : Rows) : IO Unit := IO.println (\";\".intercalate ((rootW 3 R).map shH))\n"
-                          + "".join("#eval outW %s\n" % lean(e) for e, _ in es))
+    for _ in range(n): e = gen_r(r); w = E.asm_body("f : x y z ?%s" % src(e)); es.append((e, w, "f" in E.G.CAP[-1].iflagfns))
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (me : Bool) (R : Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW { noCall with me := me } 3 R).map shH))\n"
+                          + "".join("#eval outW %s %s\n" % ("true" if me else "false", lean(e)) for e, _, me in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = 0
-    for (e, w), g in zip(es, got):
+    for (e, w, _), g in zip(es, got):
         if w != g:
             bad += 1
             if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), "\n  asm :", w, "\n  lean:", g)
