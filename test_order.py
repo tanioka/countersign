@@ -21,7 +21,7 @@ CASES = [                       # (源, 答え[, 断ってよいか])
     # 本体を通す。評価しない所の名前
     ("f : x ? x | w\nv : f 1\nw : 3\nv", "1"), ("f : x ? (x > 5) | w\nv : f 1\nw : 3\nv", "3"), ("f : x ? (x > 5) | w\nv : f 9\nw : 3\nv", "9"),
     ("f : x ? x | (h x)\nv : f 1\nh : y ? y + 1\nv", "1"), ("g : x ? x + 1\nf : x ? g (x | w)\nv : f 1\nw : 3\nv", "2"), ("f : x ? 0 | w\nv : f 1\nw : 3\nv", "0"),
-    ("f : x ? [x (x | w)]\nv : f 1\nw : 3\nv", "[1, 1]", NO), ("f : [x ~xs] ? x | w\nv : f [1 2]\nw : 3\nv", "1"),
+    ("f : x ? [x (x | w)]\nv : f 1\nw : 3\nv", "[1 1]", NO), ("f : [x ~xs] ? x | w\nv : f [1 2]\nw : 3\nv", "1"),
     ("f : x ?\n\tx > 0 : 1\n\th x\n\nv : f 1\nh : y ? y + 1\nv", "1", NO), ("f : x ?\n\tx > w : 7\n\tx + 1\n\nv : f 3\nw : 2\nv", "7", NO),
     ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1\nw : 3\nv", "4", NO), ("f :\n\t\tx\n\t\tp : w\n\t? x + p\n\nv : f 1 2\nw : 3\nv", "3", NO),
     ("inc : x ? x + 1\nv : inc | w\nw : 3\nv", "3"), ("inc : x ? x + 1\nv : inc | dbl\ndbl : x ? x * 2\nv 5", "5"),      # `|` の左が丸ごとの関数なら、右は必ず読む(V7)
@@ -29,7 +29,7 @@ CASES = [                       # (源, 答え[, 断ってよいか])
     # 関数の表は、置くだけなら本体を走らせない。表から呼べば、同じ
     ("f : x ? x + w\ntb : $f , $f\nw : 3\n@(tb ' 0) 1", "4"), ("v : $[x ? x + w]\nw : 3\n@v 1", "4"), ("f : x ? x + w\nv : $f\nu : @v 1\nw : 3\nu", "4", NO), ("f : x ? x + w\nv : f\nu : v 1\nw : 3\nu", "4", NO),
     # 速い道の計画は、定義の行が走った後に作り直す(前の行で `!_` でも、後の行では値)
-    ("f : x ? x + (w * 2)\nv : f 1\nw : 3\nv , f 1", "[7, 7]", NO), ("f : x ? x + w\nv : f 1\nw : 3\n(v | 100) + (f 1)", "8", NO),
+    ("f : x ? x + (w * 2)\nv : f 1\nw : 3\nv , f 1", "[7 7]", NO), ("f : x ? x + w\nv : f 1\nw : 3\n(v | 100) + (f 1)", "8", NO),
     # 行の一部だけが残らない
     ("s : [\n\ta : 1\n\tb : w + 1\n]\nw : 5\ns ' a", "1"), ("s : [\n\ta : 1\n\tb : a + 1\n]\na : 5\ns ' b", "2"), ("a : 5\nf : x ? [\n\ta : x\n\tb : a * 2\n]\n(f 3) ' b", "6"),
     ("v : 1 & w\nw : 3\nv", "3"), ("v : __ | w\nw : 3\nv", "3"), ("v : (3 < 2) | w\nw : 3\nv", "3"),

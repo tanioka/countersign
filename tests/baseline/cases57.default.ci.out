@@ -6,4 +6,4 @@ a05: strict=7            default=7            sasm=7
 a06: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 関数を返すかもしれない関数 `f`(本体の返す所に関数が残る)を、ちょうどの実引数で呼んで値と  <<<
 a07: strict=6            default=6            sasm=6             
 a08: strict=1            default=1            sasm=1             
-a09: strict=[0x10, 1]    default=[0x10, 1]    sasm=[0x10, 1]     
+a09: strict=[0x10 1]     default=[0x10 1]     sasm=[0x10 1]      

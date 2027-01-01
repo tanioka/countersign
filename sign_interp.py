@@ -1340,6 +1340,8 @@ def fn_addr_text(f, env, name=None):
         b = named_def(_cp(f, args=[]), env)
         if b: return "$[" + " ".join([b] + [show(x) for x in f.args]) + "]"
     return "$" + (n or name or show(f))
+def show_item(x):                               # List の要素。`\\` の文字を挟んで空白で並べた文字列は、要素の区切りと見分けるために括る
+    t = show(x); return "(" + t + ")" if type(x) is str and " " in t and not re.fullmatch(r"`[^`]*`", t) else t
 def show(v):
     """値の外部表現(docs/external_form.md)。型と値が決まれば綴りは 1 つで、モード(--strict かどうか)に依らない。正規化もここだけでする"""
     if v is UNIT or v is ABS: return "!_"                                        # R138: void の綴りは `!_`
@@ -1348,13 +1350,13 @@ def show(v):
     if isinstance(v, UInt): return "0r%X" % int(v)                            # UInt は `0r…`(Int の `5` と見分ける)
     if isinstance(v, OpenRange): return repr(v)
     if isinstance(v, Lift): return "$?"
-    if isinstance(v, Vec): return "[" + " ".join(f32_repr(float(x)) if F32[0] else float_text(x) for x in v) + "]"      # Vector は空白、List は `,`(`[1.0 2.0 3.0 4.0]` は Vector の字面)
+    if isinstance(v, Vec): return "[" + " ".join(f32_repr(float(x)) if F32[0] else float_text(x) for x in v) + "]"
     if isinstance(v, float): return float_text(v)
     if isinstance(v, Char): return "\\" + v
     if isinstance(v, str): return text_form(v) if v else "!_"                 # 空文字列は `!_` と同じ値
-    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(v[k])}" for k in sorted(v)) + "]" if v else "!_"      # 欄は名前の順(type_system.md §6.2・stack_abi.md §7.1 の正規順)
+    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(x)}" for k, x in v.items()) + "]" if v else "!_"      # 欄は書いた順(`p ' 0` の順)
     if isinstance(v, EmptyC): return "[]"                                      # --list-v2 の空の器は `!_` と別の値
-    if isinstance(v, list): return "[" + ", ".join(show(x) for x in v) + "]" if v else "!_"
+    if isinstance(v, list): return "[" + " ".join(show_item(x) for x in v) + "]" if v else "!_"      # 空白で区切る(設計者の実装と同じ)
     if isinstance(v, Closure): return "!_" if v.dead else "<fn *>" if v.variadic else f"<fn/{rem(v)}>"
     if isinstance(v, Ref): return fn_addr_text(v.value, v.value.env) if isinstance(v.value, Closure) else "$" + show(v.value)
     if isinstance(v, VarRef):

@@ -245,7 +245,7 @@ def obs_strict(t):
         try: float(v); return ("flt", v)
         except ValueError: pass
     if v.startswith("[") and v.endswith("]"):
-        try: return ("flow", tuple(int(x) for x in v[1:-1].split(",")))
+        try: return ("flow", tuple(int(x) for x in v[1:-1].split()))
         except ValueError: pass
     if len(v) >= 3 and v[0] == v[-1] == "`" and v[1:-1].isascii(): return ("str", v[1:-1])
     if len(v) == 2 and v[0] == "\\" and v[1].isalnum() and v[1].isascii(): return ("chr", ord(v[1]))
@@ -268,7 +268,7 @@ def _got(got):
         if len(v) >= 3 and v[0] == v[-1] == "`": return ("str", v[1:-1])
         if len(v) == 2 and v[0] == "\\" and v[1].isalnum(): return ("chr", ord(v[1]))
         if v.startswith("[") and v.endswith("]"):
-            try: return ("flow", tuple(int(x) for x in v[1:-1].split(",")))
+            try: return ("flow", tuple(int(x) for x in v[1:-1].split()))
             except ValueError: pass
     return ("refuse", str(got)[:30])
 

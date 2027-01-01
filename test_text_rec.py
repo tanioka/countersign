@@ -32,7 +32,7 @@ CASES = [      # (読む数, 源, 答え。None は断る形)
     (3, DS + "jn : [x ~q] ?\n\t||q|| = 0 : ds x\n\t(ds x) `, ` (jn q~)\n\njn 1 20 (@0x10000)", "`1, 20, 3`"), (3, DS + "jn : [x ~q] ? (ds x) ((||q|| > 0) & `, `) (jn q~)\njn 1 20 (@0x10000)", "`1, 20, 3`"),
     (42, DS + "pd : n w ?\n\t||ds n|| >= w : ds n\n\t` ` (pd n (w - 1))\n\npd (@0x10000) 6", "`    42`"), (3, "st : n ?\n\tn > 1 : `*-` (st (n - 1))\n\t`*`\n\nst (@0x10000)", "`*-*-*`"),
     (5, "rv : [c ~s] ? (rv s~) c\nf : n ? rv (`ab` n `bc`)\nf (@0x10000)", "`cb5ba`"), (5, "rv : [c ~s] ? (rv s~) c\ns : `hello`\nrv s~", "`olleh`"), (5, "rv : [c ~s] ? (rv s~) c\n||rv `abc`~||", "3"),
-    (5, "rv : [c ~s] ? (rv s~) c\nrv `abc`~\nrv 1 2 (@0x10000)", "[5, 2, 1]"), (5, "cv : [c ~s] ? (c + 1) (cv s~)\ncv `HAL`~", "`IBM`"), (5, "kv : k [c ~s] ? (c + k) (kv k s~)\nkv (@0x10000) `abc`", "`fgh`"),
+    (5, "rv : [c ~s] ? (rv s~) c\nrv `abc`~\nrv 1 2 (@0x10000)", "[5 2 1]"), (5, "cv : [c ~s] ? (c + 1) (cv s~)\ncv `HAL`~", "`IBM`"), (5, "kv : k [c ~s] ? (c + k) (kv k s~)\nkv (@0x10000) `abc`", "`fgh`"),
     (5, "cv : [c ~s] ?\n\tc = \\a : \\A (cv s~)\n\t(c + 1) (cv s~)\n\ncv `abca`~", "`AcdA`"), (5, "up : [c ~s] ? ((c >= \\a & c <= \\z) & (c - 32) | c) (up s~)\nup `aBc`~", "`ABC`"),
     (5, "sp : [c ~s] ? c ((||s|| > 0) & `-`) (sp s~)\nsp `abc`~", "`a-b-c`"), (5, "fl : [c ~s] ? ((c != \\b) & c) (fl s~)\nfl `abcb`~", "`ac`"), (5, "db : [c ~s] ? (db s~) c c\ndb `abc`~", "`ccbbaa`"),
     (2, "tk : n [c ~s] ? (n > 0) & (c (tk (n - 1) s~))\ntk (@0x10000) `abcdef`~", "`ab`"), (345, "dg : n ? ((n > 9) & (dg (n / 10))) (\\0 + n % 10)\ndg (@0x10000)", "`345`"),
