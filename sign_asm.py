@@ -1395,13 +1395,22 @@ class FnGen:
         if len(ops_) != 1 or ops_[0] not in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="): raise AsmError("Float の比べ `%s` はまだ出せません" % " ".join(ops_))
         kl_ = self.prog.kind(os_[0], self.kinds)
         inv_ = {"<": "pl", "<=": "hi", ">": "le", ">=": "lt", "=": "ne", "==": "ne", "!=": "eq", "!==": "eq"}[ops_[0]]      # 外れ(NaN との比べも外れ。`!=` だけは NaN なら成り立つ)
-        if "Q" in (kl_, self.prog.kind(os_[1], self.kinds)):           # 種類が実行で決まる数: 両方 Int なら Int で、片方でも Float なら Float で比べる
+        ne_ = ops_[0] in ("!=", "!==") and any(self.uvoid(o_) for o_ in os_)      # 片方だけ `!_` なら有る方が答え(#313 の問1 ウ)
+        if "Q" in (kl_, self.prog.kind(os_[1], self.kinds)) or ne_:           # 種類が実行で決まる数: 両方 Int なら Int で、片方でも Float なら Float で比べる
             self.prog.q_used = True
             u_, d_, ok_, flt = (false_label or self.prog.label()), self.prog.label(), self.prog.label(), self.prog.label()
             tl, ml, tr, mr = (self.tmp() for _ in range(4))
-            self.gen_q(os_[0], False); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % u_, "`!_`")
+            self.gen_q(os_[0], False)
+            if not ne_: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % u_, "`!_`")
             self.emit("str x0, [x29, #%d]" % self.off(tl), "左の値"); self.emit("str x1, [x29, #%d]" % self.off(ml), "左の種類の印")
-            self.gen_q(os_[1], False); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % u_, "`!_`")
+            self.gen_q(os_[1], False); self.niche()
+            if ne_:
+                lv_ = self.prog.label()
+                self.emit("ldr x9, [x29, #%d]" % self.off(tl)); self.emit("cmp x9, x13"); self.emit("b.ne %s" % lv_)
+                if false_label is None: self.emit("b %s" % d_, "左だけ `!_`: 右そのもの")
+                else: self.emit("cmp x0, x13"); self.emit("b.eq %s" % u_, "両方 `!_`"); self.emit("b %s" % ok_)
+                self.lines.append("%s:" % lv_); self.emit("cmp x0, x13"); self.emit("b.eq %s" % ok_, "右だけ `!_`: 左そのもの")
+            else: self.emit("cmp x0, x13"); self.emit("b.eq %s" % u_, "`!_`")
             self.emit("ldr x9, [x29, #%d]" % self.off(tl)); self.emit("ldr x11, [x29, #%d]" % self.off(ml))
             self.emit("orr x12, x11, x1"); self.emit("cbnz x12, %s" % flt, "片方でも Float なら Float の比べ")
             self.emit("cmp x9, x0"); self.emit("b.%s %s" % (self.INV[self.CC[ops_[0]]], u_)); self.emit("b %s" % ok_)
@@ -1583,6 +1592,7 @@ class FnGen:
         """比べの項 o(どの種類でも)が `!_` になりうるか。字面・字面の器なら否。分からなければ真"""
         y, k = self.prog.strip(o), self.prog.kind(o, self.kinds)
         if k in ("I", "D", "Q"): return self.mu(o)
+        if y[0] == "seq" and any(self.prog.strip(z)[0] == "lit" and type(self.prog.strip(z)[1]) in (int, float) for z in y[1]) and self.prog.kind(y[1][0], self.kinds) in ("I", "D", "Q"): return False      # 字面の数を持つ並びは消えない
         if y[0] in ("lit", "str") and (y[0] == "str" or not isinstance(y[1], str) or len(y[1]) > 0): return False
         if k == "C": return not (y[0] == "id" and y[1] in self.prog.chars and y[1] not in self.slot)
         return not (k == "L" and self.prog.list_values(y))            # never_unit_list は使わない(本体の `条件 & 器` の条件を見ない)
@@ -1592,6 +1602,7 @@ class FnGen:
         if len(ops) != 1 or len(operands) != 2 or ops[0] not in ("!=", "!=="): return
         ks = [self.prog.kind(o_, self.kinds) for o_ in operands]
         if ks in (["I", "I"], ["C", "C"]) or not any(self.uvoid(o_) for o_ in operands): return
+        if set(ks) <= {"I", "D", "Q"} and (not as_value or ks[0] == "Q" or ks == ["D", "D"]): return      # gen_fcmp が、有る方を答える
         if as_value: raise AsmError("`!_` になりうる項を持つ、数どうし・文字どうしでない `%s` を値として使う形はまだ出せません(片方だけ `!_` なら、有る方が答えになります)" % ops[0])
         if set(ks) <= {"C", "S"} or set(ks) == {"C", "I"} or ops[0] == "!==" and (set(ks) <= {"L", "I"} or set(ks) == {"I", "S"}): return
         raise AsmError("`!_` になりうる項を持つ、器か Float の混じる `%s` はまだ出せません(片方だけ `!_` なら、成り立ちます)" % ops[0])
