@@ -13111,7 +13111,7 @@ class Program:
                     for row in x[1]:
                         if isinstance(row, tuple) and len(row) == 2:
                             if row[0] is not None: walk(row[0], "cond")
-                            walk(row[1], pos if pos == "ret" else "other")
+                            walk(row[1], pos)      # 式の中の枝も、受ける所が印を読む(imay の cases。2026-12 は「ほか」と見ていた)
                         else: walk(row, "other")
                     return
                 if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in lams:

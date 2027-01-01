@@ -2528,7 +2528,7 @@ class Solve:
         `g ((h (z / y) (z * 300)) | 2)` で z * 300 が溢れると、2 でなく `!_` を渡していた)。右が関数・器の時は、前のとおり溢れを読まない"""
         a, b = S.ev(n[2], env), S.ev(n[3], env)
         if not isinstance(a, Sy) or a.lst or not isinstance(b, Sy) or b.lst: return
-        k = next((k for k in ([a.key] if a.lev == 1 and not a.guard else []) + sorted(a.guard) if k not in self.asg and (k == a.key or self.levs.get(k) == 1)), None)
+        k = next((k for k in sorted(a.guard) + [a.key] * (a.lev == 1) if k not in self.asg and (k == a.key or self.levs.get(k) == 1)), None)      # 実引数の次に、呼びそのもの(呼び先の中の溢れ)
         if k is not None: raise Need(k)
 
     def settle(self, v):
