@@ -154,7 +154,7 @@ x12: strict=!_           default=!_           sasm=!_
 x13: strict=!_           default=!_           sasm=!_            
 x14: strict=!_           default=!_           sasm=!_            
 x15: strict=!_           default=!_           sasm=!_            
-y00: strict=[0x10, 1]    default=[0x10, 1]    sasm=[0x10, 1]     
+y00: strict=[0x10 1]     default=[0x10 1]     sasm=[0x10 1]      
 y01: strict=0            default=0            sasm=0             
 y02: strict=0            default=0            sasm=0             
 y03: strict=!_           default=!_           sasm=!_            

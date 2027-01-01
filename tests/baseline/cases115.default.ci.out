@@ -4,4 +4,4 @@ z3: strict=1            default=1            sasm=1
 z4: strict=3            default=3            sasm=3             
 z5: strict=!_           default=!_           sasm=!_            
 z6: strict=4            default=4            sasm=4             
-z7: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     
+z7: strict=[5 5 5]      default=[5 5 5]      sasm=[5 5 5]       

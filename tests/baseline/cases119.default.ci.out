@@ -2,7 +2,7 @@ c1: strict=60           default=60           sasm=ASMERR t.sn: 出せません: 
 c2: strict=50           default=50           sasm=50            
 c3: strict=60           default=60           sasm=60            
 c4: strict=10           default=10           sasm=10            
-c5: strict=[7, 3]       default=[7, 3]       sasm=[7, 3]        
+c5: strict=[7 3]        default=[7 3]        sasm=[7 3]         
 c6: strict=21           default=21           sasm=21            
 c7: strict=!_           default=!_           sasm=!_
 c8: strict=!_           default=!_           sasm=!_

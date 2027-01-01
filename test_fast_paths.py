@@ -20,11 +20,11 @@ def run(src, fast):
     finally: S.FAST[0] = True
 
 CASES = [
- ("器を足す輪(撒いて余りを積む)", "bd : n acc ?\n\t\tn = 0 : acc\n\t\tbd (n - 1) (acc~ n)\n\nbd 5 [0]\n", "[0, 1, 2, 3, 4, 5]"),
- ("器を足す輪(初めが長い器)", "bd : n acc ?\n\t\tn = 0 : acc\n\t\tbd (n - 1) (acc~ n)\n\nbd 3 [7 8]\n", "[7, 1, 2, 3, 8]"),
- ("器を足す輪(途中で値を返す)", "bz : n acc ?\n\t\tn = 3 : 77\n\t\tn = 0 : acc\n\t\tbz (n - 1) (acc~ n)\n\nbz 5 [0]\n", "[77, 4, 5]"),
- ("純粋な関数: 字面の器を裸の口へ", "p : i v ? (v ' 0) + (v ' 2) + i\ng : x ? p x [x (x + 1) 3]\ng 5\n", "[10, 6, 3]"),
- ("純粋な関数: 器を1つの口へ", "u : v ? (v ' 0) + ||v||\ng : x ? u [x x x]\ng 2\n", "[3, 2, 2]"),
+ ("器を足す輪(撒いて余りを積む)", "bd : n acc ?\n\t\tn = 0 : acc\n\t\tbd (n - 1) (acc~ n)\n\nbd 5 [0]\n", "[0 1 2 3 4 5]"),
+ ("器を足す輪(初めが長い器)", "bd : n acc ?\n\t\tn = 0 : acc\n\t\tbd (n - 1) (acc~ n)\n\nbd 3 [7 8]\n", "[7 1 2 3 8]"),
+ ("器を足す輪(途中で値を返す)", "bz : n acc ?\n\t\tn = 3 : 77\n\t\tn = 0 : acc\n\t\tbz (n - 1) (acc~ n)\n\nbz 5 [0]\n", "[77 4 5]"),
+ ("純粋な関数: 字面の器を裸の口へ", "p : i v ? (v ' 0) + (v ' 2) + i\ng : x ? p x [x (x + 1) 3]\ng 5\n", "[10 6 3]"),
+ ("純粋な関数: 器を1つの口へ", "u : v ? (v ' 0) + ||v||\ng : x ? u [x x x]\ng 2\n", "[3 2 2]"),
  ("layer 4: 番地どうしの足し算", "f : p q ? p + q\n\nf 0x1000 0x10\n", "!_"),
  ("layer 4: 数と番地", "f : p q ? p + q\n\nf 16 0x1000\n", "!_"),
  ("layer 4: 番地の輪", "c : n a ?\n\t\tn <= 0 : a\n\t\tc (n - 1) (a + 0x2)\n\nc 3 0x1\n", "!_"),

@@ -107,7 +107,7 @@ def asm(src, strict):
     if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
         import struct
         ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
-        return "[" + " ".join(S.float_text(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_) + "]"
+        return "[" + ", ".join(S.float_text(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_) + "]"
     if mk and mk.group(1) == "Q":                              # Int か Float かが実行で決まる答え: x1 が種類の印(1 = Float)
         if x == -(1 << 63): return "!_"
         if mx1 and int(mx1.group(1)) == 1:
@@ -142,6 +142,20 @@ def untext(t):
 def plain_uint(t):
     """`0r…`(UInt の外部表現)を 10 進に直した綴り(文字列の中は変えない)。出す側の答えは語なので、数で比べる。型は見ない"""
     return re.sub(TEXT + r"|\\.|\b0r([0-9A-F]+)", lambda m: str(int(m.group(1), 16)) if m.group(1) else m.group(0), t)
+def relist(t, sep, to):
+    """リストの外部表現の区切りを sep から to に替えた綴り(構造体の欄の `, `・文字列・文字・番地の中は変えない)。インタープリタの表示は空白、ここの比べは `, ` で持つ"""
+    out = []; st = []; i = 0
+    while i < len(t):
+        m = re.match(r"`[^`]*`|\\.|\$?<fn[^>]*>|\$\[[^]]*\]|\[\S+ ~[-+*/^] [^]]*\]", t[i:], re.S)
+        if m: out.append(m.group(0)); i += m.end(); continue
+        if t[i] == "[": st.append("" if re.match(r"\[\w+: ", t[i:]) else "l")
+        elif t[i] == "(": st.append("")
+        elif t[i] in "])" and st: st.pop()
+        elif st and st[-1] == "l" and t.startswith(sep, i): out.append(to); i += len(sep); continue
+        if t[i] not in "()" or to == " ": out.append(t[i])
+        i += 1
+    return "".join(out)
+def inner(t): return t if t.startswith("ERR") else relist(plain_uint(t), " ", ", ")
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
 def main_():                                                  # CLI と同じ大きいスタックで(入れ子の深さの上限を CLI と揃える。V10)
     for line in open(sys.argv[1], encoding='utf-8'):
@@ -300,24 +314,24 @@ def main_():                                                  # CLI と同じ大
             return iv.startswith("<fn") and re.match(r"[A-Za-z_][\w$]* :", last) is not None and not sa.startswith(("ASMERR", "EMU", "END"))
         def uintok(iv, sa): return iv.isdigit() and sa.lstrip("-").isdigit() and (1 << 63) <= int(iv) < (1 << 64) and int(iv) - (1 << 64) == int(sa)    # UInt の 2^63 以上は、x0 の 64 ビットを符号つきで読むと負
         if mode == "default":
-            sa = asm(src, False); dp = plain_uint(di)
+            sa = asm(src, False); dp = inner(di)
             if dp.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, dp, False) or sa
             DEEPERR[0] = None
             if uintok(dp, sa) or deflast(src, dp, sa) or str1ok(dp, sa) or flist1ok(src, dp, sa, False) or deepchk(src, dp, sa, False) or collok(src, dp, sa, False): sa = dp
             if DEEPERR[0] and sa != dp: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(dp, sa) or fnok(dp, sa) or addrok(dp, sa) or unitok(src, dp, sa, False) or oneok(src, dp, sa, False) or (dp[:1] in ("`", "\\") and strchk(src, dp, False) == dp)): sa = dp
-            if sa == dp: sa = di
+            sa = di if sa == dp else sa if sa.startswith(("ASMERR", "EMU", "END")) else relist(sa, ", ", " ")
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" \
                 else minflag(src, di, sa) or "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
-            sa = asm(src, True) if mode != "noasm" else "-"; sp = plain_uint(si)
+            sa = asm(src, True) if mode != "noasm" else "-"; sp = inner(si)
             if sp.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, sp, True) or sa
             DEEPERR[0] = None
             if uintok(sp, sa) or deflast(src, sp, sa) or str1ok(sp, sa) or flist1ok(src, sp, sa, True) or deepchk(src, sp, sa, True) or collok(src, sp, sa, True): sa = sp
             if DEEPERR[0] and sa != sp: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(sp, sa) or fnok(sp, sa) or addrok(sp, sa) or unitok(src, sp, sa, True) or oneok(src, sp, sa, True) or (sp[:1] in ("`", "\\") and strchk(src, sp, True) == sp)): sa = sp
-            if sa == sp: sa = si
+            sa = si if sa == sp else sa if sa.startswith(("ASMERR", "EMU", "END")) else relist(sa, ", ", " ")
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" \
                 else minflag(src, si, sa) or "  <<<"

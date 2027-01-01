@@ -12,10 +12,10 @@ import test_slots as T
 import sign_asm as A, sign_interp as S
 P5 = "0x10000 # 5\nf : [~xs] ? xs ^ 2\n"; P2 = "0x10000 # 2\nf : n ? `ab` * n\n"; P1 = "0x10000 # 1\nf : c ? c - 1\n"; INC = "inc : x ? x + 1\n"      # ふだんの道が断って、書き直しで出る源に、書き直すと意味の変わる呼びを足した物
 CASE = [("mk : n ? [n (n + 1)]\ntl : [x ~r] ? r\n\n([* 2,] (tl (mk 3))) ; 7", "!_"),      # 書き開いた括りが三重に重なって、丸ごと渡す `~x` の印と同じ形になっていた
-        (P5 + INC + "h : n ? inc\n\n(f (@0x10000)) ((h 1) 3)", "[[5], [5], [4]]"),      # 答えが関数の呼びは、関数のまま返って後ろの 3 を取る(#313 の問3 ウ)
-        (P2 + "k : [~xs] b ? b\n\n0x10008 # (||f (@0x10000)||)\nk [1 2] 9", "[2, 9]"),      # 最後でない `[~xs]` は、器の要素を 1 つだけ取る
-        ("0x10000 # 3\nf : [~xs] ? xs ^ 2\nbq : y [a] [~q] ? a * 10 + y + ||q||\np : [~r] ? (bq r r 5) + 1\n\n(f (@0x10000)) (p (@0x10000) 5)", "[[3], [3], [57]]"),      # 書いた並び `(@0x10000) 5` を受けた r は、書き開いても長さの見える器(番地を呼ぶ答えではない)
-        (P5 + "c : a b ? a\nw : n ? `abc`\n\n(f (@0x10000)) (c (w 1))", "[[5], [5]]"), (P5 + "ad : a b ? a * 10 + b\nw : n ? [n 7]\n\n(f (@0x10000)) (ad (w 1))", "[[5], [5]]"),      # 関数の答えの器は、口 2 つ以上へ配れない(R143)
+        (P5 + INC + "h : n ? inc\n\n(f (@0x10000)) ((h 1) 3)", "[[5] [5] [4]]"),      # 答えが関数の呼びは、関数のまま返って後ろの 3 を取る(#313 の問3 ウ)
+        (P2 + "k : [~xs] b ? b\n\n0x10008 # (||f (@0x10000)||)\nk [1 2] 9", "[2 9]"),      # 最後でない `[~xs]` は、器の要素を 1 つだけ取る
+        ("0x10000 # 3\nf : [~xs] ? xs ^ 2\nbq : y [a] [~q] ? a * 10 + y + ||q||\np : [~r] ? (bq r r 5) + 1\n\n(f (@0x10000)) (p (@0x10000) 5)", "[[3] [3] [57]]"),      # 書いた並び `(@0x10000) 5` を受けた r は、書き開いても長さの見える器(番地を呼ぶ答えではない)
+        (P5 + "c : a b ? a\nw : n ? `abc`\n\n(f (@0x10000)) (c (w 1))", "[[5] [5]]"), (P5 + "ad : a b ? a * 10 + b\nw : n ? [n 7]\n\n(f (@0x10000)) (ad (w 1))", "[[5] [5]]"),      # 関数の答えの器は、口 2 つ以上へ配れない(R143)
         (P1 + "add : a b ? a + b\n\n((@0x10000) (f \\b) (add 5)) 9", "`1a9`"), (P1 + INC + "\n((@0x10000) (f \\b) (inc (3 < 2))) 9", "`1a9`"), (P1 + "\n((@0x10000) (f \\b)) 9", "`1a9`")]      # 口の開いた関数の残る並びは、括りを開くと後ろの項を取る
 REWRITE = {"NEST_INLINE": lambda n: A.inline_nest_ret(n) is not n, "STR_FLAT": lambda n: A.str_flat_(n) is not None, "STACK_LIST": lambda n: A.stack_list_(n) is not None,
            "STR_LIFT": lambda n: A.str_lift_(n) is not None, "SPREAD_INLINE": lambda n: A.spread_inline_(n) is not None, "STRUCT_SPLIT": lambda n: A.struct_split_(n) is not None}

@@ -65,6 +65,7 @@ def main():
             check(f"{name}:   温度で画面が変わる", (len(pics), want != want2), (FRAMES, True)); continue
         check(f"{name}:   画面が {FRAMES} 枚あり、途中で変わる(違う絵 {len(set(pics))} 種類)", (len(pics), len(set(pics)) > 1), (FRAMES, True))
 
-if not shutil.which("node"): print("(node が無いので飛ばします)")
-else: main()
-print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)
+if __name__ == "__main__":      # books/check_alpha.py も examples を使う
+    if not shutil.which("node"): print("(node が無いので飛ばします)")
+    else: main()
+    print("\n" + ("全部通った" if not bad else f"{bad} 件 食い違い")); sys.exit(1 if bad else 0)

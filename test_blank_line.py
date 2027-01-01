@@ -36,7 +36,7 @@ r = interp("`std.sn`@~\nf : n ?\n\tn\ng : n ?\n\tn\nprintln_int (f 5)\n"); check
 put("ff : n ?\n\tn + 1\ngg : 3\n", "lib.sn"); s = "`lib.sn`@~\n`std.sn`@~\nprintln_int (ff 3)\n"
 for nm, r in (("評価器", interp(s)), ("コンパイラ", comp(s))): check("取り込んだファイル(%s): 名前を言う" % nm, (r[0], "lib.sn の定義" in r[1]), ("4\n", True))
 r = interp("`std.sn`@~\nf : n ?\n\tn\nx : (1 +\n"); check("ほかの誤りは、その誤りとして断る", ("式が必要です" in r[1], r[2]), (True, 1))
-put("f : n ?\n\tn + 1\nf 3\n"); r = sh([os.path.join(R, "sign.py")], input="f : n ?\n\t0 < n < 10 : 1\n\t0\nf 5 + f 20\n\n"); check("REPL へ流し込む", "[1, 20]" in r.stdout, True)
+put("f : n ?\n\tn + 1\nf 3\n"); r = sh([os.path.join(R, "sign.py")], input="f : n ?\n\t0 < n < 10 : 1\n\t0\nf 5 + f 20\n\n"); check("REPL へ流し込む", "[1 20]" in r.stdout, True)
 # 式の途中にコメントは置けない(alpha1 lexer.js・block_rules.test.js)。--strict は断り、既定のモードとコンパイラの既定は、コメントが無い時と同じに読む
 W = "コメントの行の後なので"
 for name, src, want in [

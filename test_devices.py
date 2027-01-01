@@ -18,7 +18,7 @@ def check(name, got, want):
     ok = got == want; bad += not ok
     print(("ok  " if ok else "NG  ") + name + ("" if ok else f"  got {got!r} want {want!r}"))
 
-check("幅と高さ", run(f"(@{G_ + 0}) , (@{G_ + 4})")[0], "[8, 4]")
+check("幅と高さ", run(f"(@{G_ + 0}) , (@{G_ + 4})")[0], "[8 4]")
 check("PLOT の画素を直に読む", run(f"a : {G_ + 8} # 0xABCDEF\nb : {G_ + 12} # 3\nc : {G_ + 16} # 2\nd : {G_ + 20} # 1\n@{G_ + 0x1000 + 4 * (2 * 8 + 3)}")[0], str(0xABCDEF))
 check("CLEAR", run(f"a : {G_ + 8} # 0x112233\nb : {G_ + 20} # 2\n@{G_ + 0x1000 + 4 * 31}")[0], str(0x112233))
 check("範囲外は STATUS=1", run(f"a : {G_ + 12} # 99\nb : {G_ + 20} # 1\n@{G_ + 0x20}")[0], "1")
@@ -28,11 +28,11 @@ check("LINE の端", (d.pix[0], d.pix[3 * 8 + 7]), (0xFFFFFF, 0xFFFFFF))
 check("SLEEP は仮想時計を進める", run(f"a : {T_ + 4} # 120\nb : {T_ + 4} # 30\n@{T_}")[0], "150")
 check("負の SLEEP は無視", run(f"a : {T_ + 4} # 0 - 5\n@{T_}")[0], "0")
 check("入力: 時刻前は空", run(f"@{I_}", "100:kd:97")[0], "0")
-check("入力: 時刻が来ると届く", run(f"a : {T_ + 4} # 100\n(@{I_ + 4}) , (@{I_ + 8})", "100:kd:a")[0], "[1, 97]")
+check("入力: 時刻が来ると届く", run(f"a : {T_ + 4} # 100\n(@{I_ + 4}) , (@{I_ + 8})", "100:kd:a")[0], "[1 97]")
 check("入力: POP で先頭が進む", run(f"a : {T_ + 4} # 100\nb : {I_ + 20} # 0\n@{I_ + 8}", "10:kd:a,20:kd:b")[0], "98")
 check("入力: キーの押下状態", run(f"a : {T_ + 4} # 100\n@{I_ + 0x100 + 4 * 97}", "10:kd:a")[0], "1")
 check("入力: 離すと 0", run(f"a : {T_ + 4} # 100\n@{I_ + 0x100 + 4 * 97}", "10:kd:a,20:ku:a")[0], "0")
-check("入力: マウスの位置とボタン", run(f"a : {T_ + 4} # 100\n(@{I_ + 0x20}) , (@{I_ + 0x24}) , (@{I_ + 0x28})", "10:md:1:5:2")[0], "[5, 2, 1]")
+check("入力: マウスの位置とボタン", run(f"a : {T_ + 4} # 100\n(@{I_ + 0x20}) , (@{I_ + 0x24}) , (@{I_ + 0x28})", "10:md:1:5:2")[0], "[5 2 1]")
 check("入力: 閉じる", run(f"a : {T_ + 4} # 100\n@{I_ + 4}", "10:close")[0], "6")
 import subprocess, tempfile, os
 def uart(src, data):
@@ -40,7 +40,7 @@ def uart(src, data):
     try: return subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sign.py"), n], input=data, capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
     finally: os.unlink(n)
 check("UART: 標準入力を 1 バイト読む", uart("@0x9000000", b"A").strip(), "65")
-check("UART: 続けて読むと次のバイト", uart("(@0x9000000) , (@0x9000000)", b"AB").strip(), "[65, 66]")
+check("UART: 続けて読むと次のバイト", uart("(@0x9000000) , (@0x9000000)", b"AB").strip(), "[65 66]")
 check("UART: 入力の終わりは __", uart("@0x9000000", b"").strip(), "!_")
 check("UART: echo.sn は入力をそのまま返す", uart(open(sample_path.sample("echo.sn"), encoding="utf-8").read(), b"hi\n").split("\n")[0], "hi")
 # --- BLIT(スプライト) ---

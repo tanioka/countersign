@@ -4,7 +4,7 @@ e3: strict=!_           default=!_           sasm=!_
 e4: strict=`ab`         default=`ab`         sasm=`ab`          
 e5: strict=`ab`         default=`ab`         sasm=`ab`          
 e6: strict=`ab`         default=`ab`         sasm=`ab`          
-e7: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+e7: strict=[1 2 3]      default=[1 2 3]      sasm=[1 2 3]       
 e8: strict=[20]         default=[20]         sasm=[20]          
 e9: strict=5            default=5            sasm=5             
 e10: strict=\a           default=\a           sasm=\a            
