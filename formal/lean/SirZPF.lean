@@ -133,11 +133,10 @@ def okE (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : E → Boo
   | .lit n => decide (0 ≤ n ∧ n ≤ M)
   | .var k => decide (k < base)
   | .neg a => okE ar G base Γ a
-  | .op _ l r | .cmp _ l r => okE ar G base Γ l && okE ar G base Γ r
+  | .op _ l r | .cmp _ l r | .sel l r | .alt l r => okE ar G base Γ l && okE ar G base Γ r
   | .callN f as => okE ar G base Γ as && decide (lenA as = ar f ∧ lenA as ≤ 8) && (someNone Γ as || fits Γ (G f) 0 as)
   | .acons a r => okE ar G base Γ a && okE ar G base Γ r
   | .anil => true
-  | _ => false
 def okH (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) (xs : List (CmpOp × E)) : Bool := xs.all fun x => okE ar G base Γ x.2
 def okQ (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : Cn → Bool
   | .val (.cmp _ l r) => okE ar G base Γ l && okE ar G base Γ r
@@ -815,6 +814,8 @@ theorem sem_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (e : E) : @semE E1 m e = @se
   | op o l r ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | callN f as ih => exact ⟨by simp only [semE, ih.2, h], rfl⟩
   | cmp c l r ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
+  | sel c v ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
+  | alt a b ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | acons a r iha ihr => exact ⟨rfl, by simp only [semA, iha.1, ihr.2]⟩
   | _ => exact ⟨rfl, rfl⟩
 theorem trH_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (xs : List (CmpOp × E)) : ∀ v, @trH E1 m v xs = @trH E2 m v xs := by
@@ -842,6 +843,8 @@ theorem Hit_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (e : 
   | neg a ih => exact ih
   | op o l r ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m (.op o l r)).1]
   | cmp c l r ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m (.cmp c l r)).1]
+  | sel c v ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m c).1, (sem_phi h m v).1]
+  | alt a b ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m a).1, (sem_phi h m b).1]
   | callN f as ih => simp only [Hit, ih, (sem_phi h m as).2, h, hb]
   | acons a r iha ihr => simp only [Hit, iha, ihr]
   | _ => rfl
@@ -882,6 +885,20 @@ theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
     refine ⟨fun hw => ?_, fun h => h.elim⟩
     obtain ⟨a1, a2, a3⟩ := ihl.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihr.1 hw.2
     exact ⟨⟨a1, b1⟩, by simp only [semE, a2, b2], by simp only [Hit, semE, a2, b2, a3, b3]⟩
+  | sel c v ihc ihv =>
+    refine ⟨fun hw => ?_, fun h => h.elim⟩
+    obtain ⟨a1, a2, a3⟩ := ihc.1 hw.1
+    cases hc : (@semE E1 m c).isSome
+    · exact ⟨⟨a1, hw.2.1, fun h => by rw [a2, hc] at h; cases h⟩, by simp only [semE, a2, hc]; rfl, by simp only [Hit, a2, a3, hc, Bool.false_eq_true, false_and]⟩
+    · obtain ⟨b1, b2, b3⟩ := ihv.1 (hw.2.2 hc)
+      exact ⟨⟨a1, hw.2.1, fun _ => b1⟩, by simp only [semE, a2, hc, b2], by simp only [Hit, a2, a3, b2, b3]⟩
+  | alt a b iha ihb =>
+    refine ⟨fun hw => ?_, fun h => h.elim⟩
+    obtain ⟨a1, a2, a3⟩ := iha.1 hw.1
+    cases hc : (@semE E1 m a).isSome
+    · obtain ⟨b1, b2, b3⟩ := ihb.1 (hw.2.2 hc)
+      exact ⟨⟨a1, hw.2.1, fun _ => b1⟩, by simp only [semE, a2, hc, b2], by simp only [Hit, a2, a3, b2, b3]⟩
+    · exact ⟨⟨a1, hw.2.1, fun h => by rw [a2, hc] at h; cases h⟩, by simp only [semE, a2, hc, ite_true], by simp only [Hit, a2, a3, hc, Bool.true_eq_false, false_and]⟩
   | callN f as ih =>
     refine ⟨fun hw => ?_, fun h => h.elim⟩
     obtain ⟨a1, a2, a3⟩ := ih.2 hw.1
@@ -897,7 +914,6 @@ theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
     obtain ⟨a1, a2, a3⟩ := iha.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihr.2 hw.2
     exact ⟨⟨a1, b1⟩, by simp only [semA, a2, b2], by simp only [Hit, a3, b3]⟩
   | anil => exact ⟨fun h => h.elim, fun h => ⟨h, rfl, Iff.rfl⟩⟩
-  | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
 theorem step_H (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ f vs ∧ (E2.Bad f vs ↔ E1.Bad f vs)) {base : Nat} {m : Nat → W} (xs : List (CmpOp × E)) : ∀ v, @wfH E1 base m v xs →
     @wfH E2 base m v xs ∧ @trH E2 m v xs = @trH E1 m v xs ∧ (@HitH E2 m v xs ↔ @HitH E1 m v xs) := by
   induction xs with
@@ -1042,6 +1058,12 @@ theorem up_E (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
   | cmp c l r ihl ihr =>
     simp only [okE, Bool.and_eq_true] at ho
     exact ⟨fun hw => ⟨(ihl ho.1).1 hw.1, (ihr ho.2).1 hw.2⟩, fun h => h.elim⟩
+  | sel c v ihc ihv =>
+    simp only [okE, Bool.and_eq_true] at ho
+    exact ⟨fun hw => ⟨(ihc ho.1).1 hw.1, hw.2.1, fun hc => (ihv ho.2).1 (hw.2.2 (by rw [(sem_phi hΦ m c).1]; exact hc))⟩, fun h => h.elim⟩
+  | alt a b iha ihb =>
+    simp only [okE, Bool.and_eq_true] at ho
+    exact ⟨fun hw => ⟨(iha ho.1).1 hw.1, hw.2.1, fun hc => (ihb ho.2).1 (hw.2.2 (by rw [(sem_phi hΦ m a).1]; exact hc))⟩, fun h => h.elim⟩
   | callN f as ih =>
     simp only [okE, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ho
     refine ⟨fun hw => ?_, fun h => h.elim⟩
@@ -1059,7 +1081,6 @@ theorem up_E (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
     simp only [okE, Bool.and_eq_true] at ho
     exact ⟨fun h => h.elim, fun hw => ⟨(iha ho.1).1 hw.1, (ihr ho.2).2 hw.2⟩⟩
   | anil => exact ⟨fun h => h.elim, fun h => h⟩
-  | _ => exact ⟨fun h => h.elim, fun h => h.elim⟩
 theorem up_H (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar f → P.G f k = some r → MINI ≤ r.1 ∧ r.2 ≤ M)
     (hD : ∀ f vs, E1.Dom f vs → vs.length = P.ar f → (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) → GSP (P.ar f) (argM vs) (P.G f) → E2.Dom f vs)
     {Γ : Ctx} (hΓ : GSP base m Γ) (xs : List (CmpOp × E)) : ∀ v, @okH B P.ar P.G base Γ xs = true → @wfH E1 base m v xs → @wfH E2 base m v xs := by

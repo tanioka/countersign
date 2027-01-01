@@ -71,7 +71,7 @@ def main(n=150, seed=1):
     for (t, e, a, w), g in zip(es, got):
         if w != g:
             bad += 1
-            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", t, "\n  性質:", a, "\n  asm :", w, "\n  lean:", g)
+            if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", t, "\n  性質:", a, E.diff(w, g))
     print("既定の形の呼びを含む枝: %d 本(呼び %d 個)、食い違い %d" % (n, sum(w.count("bl ") for *_, w in es), bad)); return 1 if bad else 0
 
 
