@@ -58,7 +58,7 @@ s83e3: strict=0            default=0            sasm=0
 s83e4: strict=2            default=2            sasm=2             
 s83e5: strict=!_           default=!_           sasm=!_            
 s83e6: strict=!_           default=!_           sasm=!_            
-s83e7: strict=[-9223372036854775808, 4, 3] default=[-9223372036854775808, 4, 3] sasm=ASMERR t.sn: 出せません: Int の最小値 -9223372036854775808 は、まだ出せません(alpha1   (最小値の字面: 出す側はまだ断る)
+s83e7: strict=[-9223372036854775808, 4, 3] default=[-9223372036854775808, 4, 3] sasm=[-9223372036854775808, 4, 3]
 s83c1: strict=0            default=0            sasm=0             
 s83c2: strict=7            default=7            sasm=7             
 s83c3: strict=!_           default=!_           sasm=!_            

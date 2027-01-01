@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as d:
     check("撒いた公開の関数", interp(d, "Foo@~\nfoo 41\n"), "42")
     check("撒いた公開の値", interp(d, "Foo@~\nanswer\n"), "42")
     check("公開でない名前は撒かれない", interp(d, "Foo@~\nsecret\n"), "!_")
-    check("取り込みと定義の同名は `!_`(P2。experimental は取り込む側が勝つ)", interp(d, "answer : 7\nFoo@~\nanswer\n"), "!_")
+    check("取り込みと定義の同名は、先に書いた方(#313 の問1)", interp(d, "answer : 7\nFoo@~\nanswer\n"), "7")
     check("コンパイラ: 撒いた公開の関数", asm(d, "Foo@~\nfoo 41\n"), "42")
     check("コンパイラ: 撒いた公開の値", asm(d, "Foo@~\nanswer\n"), "42")
     check("無い名前のパッケージは何も定義しない", interp(d, "Bar@~\n5\n"), "5")
