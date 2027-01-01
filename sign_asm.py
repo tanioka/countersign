@@ -17958,7 +17958,7 @@ def struct_flow(nodes, strict):
                 if hit(r) and any(a == ("L",) and q[0] == "name" for a, q in zip(as_, ps)): raise AsmError("器かもしれない物を、構造体を返す関数 `%s` の名前の口へ渡す形は、まだ出せません(前から 1 つずつ取られ、余りが答えの隣に並びます)" % h[1])
                 return r if len(as_) == len(ps) else row([r] + as_[len(ps):], False)
             if h[:1] in (("lam",), ("sec",)) or h[:1] == ("id",) and (h[1] in env and not hit(env[h[1]]) or h[1] not in defs and h[1] not in env):
-                if h[:1] == ("id",) and env.get(h[1]) in (N, M, B) and not (count and env[h[1]] == N): raise AsmError(NUM)      # 残りの器 r に続けて積む並び `(r 8) ' 1`: r の数は、1 要素の器で持っている
+                if h[:1] == ("id",) and env.get(h[1]) in (N, M, B) and not count: raise AsmError(NUM)      # 残りの器 r に続けて積む並び `(r 8) ' 1`: r の数は、1 要素の器で持っている(項を数えるだけの `||r 8||` は同じ)
                 vs = [ev(y, env) for y in x[1][1:]]
                 if any(hit(v) and v[0] == "C" and v[2] for v in vs): raise AsmError(ROW)
                 if h[:1] == ("lam",) and len(vs) == len(h[1] or []) and all(q[0] == "name" for q in h[1]): return ev(h[2], {**env, **{q[1]: v for q, v in zip(h[1], vs)}})
@@ -18688,8 +18688,8 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         """構造体かもしれないが、型が決まらない式か(型の決まらない口を通った構造体): 下の段では、欄の値を並べた器と見分けられない"""
         u = unb(x)
         if u[0] == "bin" and len(u) == 4 and u[1] == "'" and unb(u[3])[0] in ("id", "lit") and stype(u[2], env) is not None: return False      # 欄の並びが決まった構造体の欄: 構造体なら stype が型を答える
-        return stype(x, env) is None and crates_.at(x, f) & 1
-    def haze_(x, env, f):
+        return stype(x, env) is None and crates_.at(x, f) & 5
+    def haze_(x, env, f, count=False):
         """型の決まらない構造体を、器と違う読みになる所に置いていないか。構造体は 1 つの項で、器のように前から要素を取られず、並びや欄に入れても 1 つのまま"""
         if isinstance(x, list):
             for y in x: haze_(y, env, f)
@@ -18697,10 +18697,11 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if not isinstance(x, tuple) or not x: return
         fs = fields_of(x); u = unb(x[1][0]) if x[0] in ("seq", "prod") and isinstance(x[1], list) and x[1] else ("",); at = []
         if fs is not None: at = [v for _, v in fs]
-        elif x[0] == "prod" or x[0] == "seq" and len(x[1]) > 1 and not (u[0] == "id" and u[1] in fnames or u[0] in ("sec", "lam")): at = x[1]
+        elif x[0] == "prod": at = [] if count else x[1]        # 項を数えるだけなら、積の辺はどれも 1 つ
+        elif x[0] == "seq" and len(x[1]) > 1 and not (u[0] == "id" and u[1] in fnames or u[0] in ("sec", "lam")): at = [a for a in x[1] if not count or crates_.at(a, f) & 1]      # `||a r||` の r が構造体を入れた器なら、そのままでよい
         elif x[0] == "seq" and u[0] == "id" and u[1] in fnames: at = [a for k_, a in enumerate(x[1][1:]) if (u[1], k_) in SPREAD_POS]
         elif x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^") or x[0] in ("cmp", "neg", "abs"): at = (list(x[1]) if x[0] == "cmp" else list(x[2:]) if x[0] == "bin" else [x[1]]) if crates_.one else []      # 欄が 1 つの構造体は、中の数と同じ物で運ぶ
-        elif x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!=="): at = list(x[2:])
+        elif x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (crates_.one or not any(single_(y, set(), f) for y in x[2:])): at = list(x[2:])      # 2 つ以上の欄の構造体は、数とは等しくない
         elif nested_ and (x[0] == "norm" or x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] != ("id",)):
             at = [x[1] if x[0] == "norm" else x[2]]            # 欄に構造体を置く構造体は、葉を平らに並べて運ぶので、位置と数が違う
             kn_ = unb(at[0]); ty_ = {t for _, t in stype(kn_[2], env) or ()} if kn_[0] == "bin" and len(kn_) == 4 and kn_[1] == "'" else set()
@@ -18708,7 +18709,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if any(hazy_(a, env, f) for a in at): raise AsmError("構造体かもしれない物で、欄の並びが前もって決まらない物(残りの口 `[~p]` を通した構造体など)を、並びの項・欄・ほかの関数の口に置く形は、まだ出せません(構造体は 1 つの項で、器のように要素を配りません)")
         if x[0] == "lam": return haze_(x[2], env, f)
         for y in kids(x):
-            if isinstance(y, (tuple, list)): haze_(y, env, f)
+            if isinstance(y, (tuple, list)): haze_(y, env, f, x[0] == "norm" or count and x[0] == "block")
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd; f_ = d[1] if d[0] == "def" and d[2][0] == "lam" else None
         haze_(d[2] if d[0] == "def" else d, ptype.get(f_, {}) if f_ else {}, f_)
@@ -25863,7 +25864,7 @@ def strict_lower(nodes, comp_only=False):
                 k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
-            if len(items) >= 2 and any(is_id(y) for y in items[1:]) and not (unb(items[0])[:1] == ("id",) and (unb(items[0])[1] in bodies_ or unb(items[0])[1] in fnv_)):      # 値の並びの途中・終わりの恒等射は、後ろの項をそのまま返すか、余って消える(V3)。前の項が消えうる時は、恒等射が残るので外さない
+            if len(items) >= 2 and any(is_id(y) for y in items[1:]) and unb(items[0])[0] not in ("sec", "lam", "addr") and not (unb(items[0])[:1] == ("id",) and (unb(items[0])[1] in bodies_ or unb(items[0])[1] in fnv_)):      # 値の並びの途中・終わりの恒等射は、後ろの項をそのまま返すか、余って消える(V3)。前の項が消えうる時は、恒等射が残るので外さない
                 kept_ = []
                 for y in items:
                     if is_id(y) and (at_[0] or any(read_("level", z) < 2 and not fnish(z) for z in kept_)): continue

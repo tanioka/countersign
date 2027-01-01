@@ -13,7 +13,7 @@
 読み直すのは、後の段の読みでは違う値になりうる並びだけ(Solve.worth)。どの呼びも口の数だけの数を受ける入れ子(`f (g x) (h y)`)は、
 どこかが `!_` なら機械語でも処理系でも `!_` なので触らない(Solve.exact)。読み切れない形(撒き・穴・関数を含む器・長さの分からない器を口へ配る形など)は後の段に任せ、
 違う値になりうるなら断る(Refuse)。"""
-import collections, hashlib, itertools, sys
+import collections, functools, hashlib, itertools, sys
 import sign_interp as S
 from sign_interp import kids
 
@@ -202,7 +202,7 @@ KEEN = [False]                                           # 細かい見立て(In
 
 
 class Crates:
-    """構造体の流れの見立て: 式の値が、構造体そのもの(1)・構造体を項に持つ器(2)でありうるか(和で持つ)。構造体は 1 つの項で、器のように前から要素を取られないが、
+    """構造体の流れの見立て: 式の値が、構造体そのもの(1)・構造体を項に持つ器(6。1 つだけなら構造体とも読める)でありうるか(和で持つ)。構造体は 1 つの項で、器のように前から要素を取られないが、
     後の段は欄の値を並べた器で運ぶので、どこへ流れるかを先に見る。欄を名前で引く `pt ' x` は、その名前の欄に構造体を置く所がある時だけ構造体になりうる"""
     def __init__(self, nodes):
         self.fns, self.vals, self.hold, self.back, self.fields, self.one = {}, {}, {}, {}, {}, False      # one: 欄が 1 つの構造体がある
@@ -245,14 +245,42 @@ class Crates:
                     if not v: continue
                     for i, q in enumerate(ps):
                         if i < j and not (i == last and q[0] == "destr") or i > j and not v & 2: continue      # 器に入った構造体は、後ろの口へも配られうる
-                        if q[0] != "destr": self.put(self.hold, (h[1], q[1]), v if i == j else 3); continue
+                        if q[0] != "destr": self.put(self.hold, (h[1], q[1]), v | 1 if v & 2 or i != j else v); continue
                         lone = v == 1 and j == i and (i < last or len(x[1]) - 2 == j)      # 構造体 1 つだけが来る括りの口: 名前は欄の名前で当たり(R115)、残り `~p` は構造体そのもの
+                        its = self.items(a, f) if v & 2 and j == i and (i < last or len(x[1]) - 2 == j) else None
+                        if its:                          # 書いた積 `(n , pt)` を受ける括りの口 `[a ~r]`: a には前の項が来る
+                            g, ys = its
+                            for k_, n in enumerate(q[1] or []):
+                                if isinstance(n, str): self.put(self.hold, (h[1], n), functools.reduce(lambda r, y: r | self.at(y, g), ys[k_:], 0) if k_ or self.sure(ys[0]) is False else self.at(ys[0], g))
+                            if isinstance(q[2], str) and any(self.at(y, g) for y in ys[len(q[1] or []):]): self.put(self.hold, (h[1], q[2]), 6)
+                            continue
                         for n in q[1] or []:
-                            if isinstance(n, str) and not lone: self.put(self.hold, (h[1], n), 1 if v == 1 else 3)
-                        if isinstance(q[2], str): self.put(self.hold, (h[1], q[2]), 1 if lone else 3)
+                            if isinstance(n, str) and not lone: self.put(self.hold, (h[1], n), 1 if v == 1 else 7)
+                        if isinstance(q[2], str): self.put(self.hold, (h[1], q[2]), 1 if lone else 6)
         if isinstance(x, (tuple, list)):
             for y in x:
                 if isinstance(y, (tuple, list)): self.walk(y, f)
+
+    def items(self, x, f, dp=6):
+        """書いた積 `a , b` か、口より多い実引数を渡した呼び `mk 1 2 n`(と、それに付けた名前・それを答える関数の呼び)の、(項を読む関数, 項の並び)。分からなければ None"""
+        u = unb(x) if not self.fs(x) else ("",)
+        if dp < 0: return None
+        if u[0] == "prod" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1: return f, u[1]
+        if u[0] == "id" and len(u) == 2 and u[1] in self.vals and not (f and u[1] in self.names[f]): return self.items(self.vals[u[1]], None, dp - 1)
+        h = unb(u[1][0]) if u[0] == "seq" and isinstance(u[1], list) and len(u[1]) > 1 else ("",)
+        if h[0] != "id" or h[1] not in self.fns or f and h[1] in self.names[f]: return None
+        ps, b = self.fns[h[1]]; k = len(ps)
+        if len(u[1]) - 1 == k: return self.items(b, h[1], dp - 1)
+        its = [("seq", u[1][:k + 1])] + u[1][k + 1:]
+        return (f, its) if len(u[1]) - 1 > k and all(q[0] == "name" for q in ps) and not any(self.at(y, f) & 2 or self.wide(y) for y in u[1][1:]) else None
+
+    def sure(self, y):
+        """必ずある項か(字面・構造体・番地が字面のメモリの読み)。分からなければ False"""
+        u = unb(y); return bool(self.fs(y)) or u[0] in ("lit", "norm") or u[0] == "input" and unb(u[1])[0] == "lit"
+
+    def wide(self, y):
+        """器でありうる項か(空白の並びでは、要素が平らに並ぶので、項の番号が変わる)"""
+        u = unb(y); return not self.fs(y) and u[0] not in ("lit", "input", "cmp", "neg", "abs", "norm") and not (u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-")) or u[0] == "lit" and isinstance(u[1], str) and len(u[1]) > 1
 
     def at(self, x, f):
         """関数 f(いちばん外なら None)の中の式 x"""
@@ -272,22 +300,25 @@ class Crates:
                 box, q = (x[2], unb(x[3])) if x[1] == "'" else (x[3], unb(x[2])); deep = any(self.fields.values())
                 if q[0] == "id" and len(q) == 2: return self.fields.get(q[1], 0)      # 裸の名前の鍵は、欄の名前(R26)
                 b = self.at(box, f)
-                if q[0] in ("post", "lift", "lift1", "seq", "prod") or q[:2] == ("bin", "~"): return 3 if b & 2 or b and deep else 0      # 切り出し
-                return 3 if b & 2 else 1 if b and deep else 0
+                if q[0] in ("post", "lift", "lift1", "seq", "prod") or q[:2] == ("bin", "~"): return 6 if b & 2 or b and deep else 0      # 切り出し
+                i = q[1] if q[0] == "lit" and type(q[1]) is int else -q[1][1] if q[0] == "neg" and q[1][:1] == ("lit",) and type(q[1][1]) is int else None
+                its = self.items(box, f) if b and i is not None else None
+                if its: g, ys = its; return functools.reduce(lambda r, y: r | self.at(y, g), ys[i:] if i >= 0 else ys[:len(ys) + i + 1], 0)      # 字面の番号で引く `(pt , n) ' 1`: 前の項が消えれば、後ろの項が来る
+                return 7 if b & 2 else 1 if b and deep else 0
             return self.at(x[3], f) if x[1] == "&" else self.at(x[2], f) | self.at(x[3], f) if x[1] in ("|", ";") else self.at(x[2], f) if x[1] == "#" else 0
         if k == "cases":
             r = 0
             for _, v in x[1]: r |= self.at(v, f)
             return r
         if k == "post" and len(x) == 3: return self.at(x[2], f)
-        if k in ("lift", "lift1"): return 3 if self.at(x[-1], f) else 0
+        if k in ("lift", "lift1"): return 6 if self.at(x[-1], f) else 0
         if k in ("seq", "prod") and isinstance(x[1], list) and x[1]:
-            h = unb(x[1][0]); some = lambda ys: 3 if any(self.at(y, f) for y in ys) else 0
+            h = unb(x[1][0]); some = lambda ys: 6 if any(self.at(y, f) for y in ys) else 0
             if k == "seq" and len(x[1]) > 1:
                 if h[0] == "sec" and h[1] == "fold": return 0      # 数の畳みの答え
-                if h[0] == "id" and h[1] in self.fns and not (f and h[1] in self.names[f]): return self.back.get(h[1], 0) | (some(x[1][1:]) | (3 if self.back.get(h[1], 0) else 0) if len(x[1]) - 1 > len(self.fns[h[1]][0]) else 0)
+                if h[0] == "id" and h[1] in self.fns and not (f and h[1] in self.names[f]): return self.back.get(h[1], 0) | (some(x[1][1:]) | (6 if self.back.get(h[1], 0) else 0) if len(x[1]) - 1 > len(self.fns[h[1]][0]) else 0)
             return some(x[1]) if len(x[1]) > 1 else self.at(x[1][0], f)
-        return 3 if any(self.at(y, f) for z in x[1:] for y in (z if isinstance(z, list) else [z]) if isinstance(y, tuple)) else 0
+        return 7 if any(self.at(y, f) for z in x[1:] for y in (z if isinstance(z, list) else [z]) if isinstance(y, tuple)) else 0
 
 
 class Told(dict):
@@ -4289,7 +4320,7 @@ def unlift(nodes):
     """関数でありうる物を 1 段上げて渡した実引数 `inc (~(inc (f x))) 3` の `~` を外す: 関数を上げても関数のまま(口が開いたまま後ろの項を取る)で、数 1 つなら、前から要素を取る口では `~n` は n と同じ(R142)。
     後の段は、1 段上げた物をいつも値と見て、口に 1 つ入れてしまう"""
     if not S.STRICT_GATES or "('lift', " not in repr(nodes): return nodes
-    info = Info(nodes); ch = [False]
+    info = Info(nodes, True); ch = [False]
     def walk(x, loc):
         if isinstance(x, list): return [walk(y, loc) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -4299,7 +4330,7 @@ def unlift(nodes):
         as_, ps, one = [], info.fns[h[1]][0], True            # one: 前の実引数がどれも必ず 1 つの口を埋める(この実引数は、書いた番号の口に来る)
         for i, a in enumerate(x[1][1:]):
             u = unb(a)
-            if u[0] == "lift" and len(u) == 2 and info.mayfn(u[1], loc):
+            if u[0] == "lift" and len(u) == 2 and not (unb(u[1])[0] == "id" and unb(u[1])[1] in loc) and info.mayfn(u[1], loc):      # 仮引数 `g f (~l)` の l は、番地 `$sq` の後ろに書いただけで、関数とは限らない
                 if not info.whole(u[1], loc) and (info.kind(u[1], loc) != "s" or any(optional(q) for q in ps) and not (one and i < len(ps) and ps[i][0] == "name" and not optional(ps[i]))):
                     raise Refuse("1 段上げた `~x` を実引数に渡す形で、x が、実引数が消えれば口の開いた関数、消えなければ器になる物は、まだ出せません")
                 ch[0] = True; a = ("block", unb(u[1]))
