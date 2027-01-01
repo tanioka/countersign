@@ -47,19 +47,21 @@ def compVT (Γ : Ctx) (base d n : Nat) (aw : Bool) : E → List H
       if isTail f then compT Γ base d (S.length + n) f as ++ S else compV Γ base d aw (.callN f as)
   | e => compV Γ base d aw e
 
-/-- 枝(末尾の呼びを含む)。並びの終わりが関数の終わり -/
-def compWT (base d : Nat) (aw : Bool) : Ctx → Rows → List H
-  | _, .nil => [h (.movz 0)] ++ (if aw then [.j (.mov0 17), .j (.mov0 17)] else [])
-  | Γ, .dflt e => compVT Γ base d 0 aw e
-  | Γ, .row c v rest =>
-      let R := compWT base d aw (cuP Γ c false) rest
-      let V := compVT (cuP Γ c true) base d (R.length + 1) aw v
+/-- 枝(末尾の呼びを含む)。`n` は、この並びの後ろに残る、関数の終わりまでの命令の数。入れ子の内側の末尾の呼びも、関数の終わりへ直に飛ぶ -/
+def compWT (base d : Nat) : Nat → Bool → Ctx → Rows → List H
+  | _, aw, _, .nil => [h (.movz 0)] ++ ((if Att.me || aw then [.j (.mov0 17)] else []) ++ (if aw then [.j (.mov0 17)] else []))
+  | n, aw, Γ, .dflt e => compVT Γ base d n aw e
+  | n, aw, Γ, .row c v rest =>
+      let Γt := cuP Γ c true
+      let S : List H := if aw && !imayV Γt v then [.j (markV Γt v)] else []
+      let R := compWT base d n aw (cuP Γ c false) rest
+      let V := compWT base d (S.length + (R.length + 1 + n)) (aw && imayV Γt v) Γt v ++ S
       compQ Γ base d (V.length + 1) c ++ (V ++ ([h (.b (R.length + 1))] ++ R))
 
 /-- 仮引数を枠へ置く -/
 def prolog (n : Nat) : List H := (List.range n).map fun i => h (.str i i)
 /-- 関数の本体: 仮引数 n 個・仮引数の範囲 Γ -/
-def bodyF (n : Nat) (Γ : Ctx) (R : Rows) : List H := compWT n 0 (Att.me || !nomR Γ R) Γ R
+def bodyF (n : Nat) (Γ : Ctx) (R : Rows) : List H := compWT n 0 0 (rootAwR Γ R) Γ R
 
 /-! ## 性質の表の検査
 
@@ -106,7 +108,7 @@ def sureQ (Γ : Ctx) : Cn → Bool
 def allR (p : Ctx → E → Bool) (q : Bool) : Ctx → Rows → Bool
   | _, .nil => q
   | Γ, .dflt e => p Γ e
-  | Γ, .row c v rest => (deadQ Γ c || p (cuP Γ c true) v) && (sureQ Γ c || allR p q (cuP Γ c false) rest)
+  | Γ, .row c v rest => (deadQ Γ c || allR p q (cuP Γ c true) v) && (sureQ Γ c || allR p q (cuP Γ c false) rest)
 /-- 範囲 `r` が `q` に入るか(`r` が none なら、値は無い) -/
 def sub (r q : Option (Int × Int)) : Bool := match r, q with
   | none, _ => true
@@ -146,7 +148,7 @@ def okQ (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : Cn → Bo
 def okR (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) : Ctx → Rows → Bool
   | _, .nil => true
   | Γ, .dflt e => okE ar G base Γ e
-  | Γ, .row c v rest => okQ ar G base Γ c && (deadQ Γ c || okE ar G base (cuP Γ c true) v) && (sureQ Γ c || okR ar G base (cuP Γ c false) rest)
+  | Γ, .row c v rest => okQ ar G base Γ c && (deadQ Γ c || okR ar G base (cuP Γ c true) v) && (sureQ Γ c || okR ar G base (cuP Γ c false) rest)
 end Code
 
 /-! ## 末尾の呼びの翻訳の正しさ -/
@@ -315,12 +317,11 @@ theorem good_rp {aw : Bool} {v : Option Int} {x fl : W} (h1 : Att.me = true → 
     · exact Or.inl h
   · rw [h1 hm] at h; exact h
 
-/-- 枝の値: 終わりに着くか(k = 0)、末尾の呼びで関数の終わりへ(k = n) -/
-theorem compVT_ok {Γ : Ctx} {base d n : Nat} {aw : Bool} {e : E} {s : St} (hL : LoopOk base) (hme : Att.me = true → aw = true) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hn : aw = false → nomin Γ e = true) :
-    WP (compVT Γ base d n aw e) 0 s (Hit s.m e) (fun k t => (k = 0 ∨ k = n) ∧ Good (semE s.m e) (t.r 0) (t.r 17)) := by
-  have plain : WP (compV Γ base d aw e) 0 s (Hit s.m e) (fun k t => (k = 0 ∨ k = n) ∧ Good (semE s.m e) (t.r 0) (t.r 17)) := by
-    refine WP.mono (compV_ok hΓ hw hn) id ?_
-    rintro k t ⟨rfl, -, h⟩; exact ⟨Or.inl rfl, good_rp hme h⟩
+/-- 枝の値: 並びの後ろへ流れるか(k = 0)、末尾の呼びで関数の終わりへ飛ぶ(k = n) -/
+theorem compVT_ok {Γ : Ctx} {base d n : Nat} {aw m : Bool} {e : E} {s : St} (hL : LoopOk base) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hn : ckW aw m Γ (.dflt e) = true) :
+    WP (compVT Γ base d n aw e) 0 s (Hit s.m e) (fun k t => (k = n ∧ Good (semE s.m e) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semE s.m e) (t.r 0) (t.r 17))) := by
+  have plain : WP (compV Γ base d aw e) 0 s (Hit s.m e) (fun k t => (k = n ∧ Good (semE s.m e) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semE s.m e) (t.r 0) (t.r 17))) :=
+    WP.mono (compW_ok (.dflt e) d aw m Γ s hΓ hw hn) id (fun k t h => Or.inr ⟨h.1, h.2.2⟩)
   cases e with
   | callN f as =>
     simp only [compVT]
@@ -330,67 +331,84 @@ theorem compVT_ok {Γ : Ctx} {base d n : Nat} {aw : Bool} {e : E} {s : St} (hL :
       apply WP.append
       refine WP.mono (compT_ok hL hΓ hw ht) id ?_
       rintro k t (⟨rfl, hg⟩ | ⟨rfl, hs, h0, h17⟩)
-      · exact WP.skip rfl ⟨Or.inr rfl, hg⟩
+      · exact WP.skip rfl (Or.inl ⟨rfl, hg⟩)
       · have hse : semE s.m (.callN f as) = none := by simp only [semE, hs]
         have hmu : mu Γ (.callN f as) = true := by
           cases h : mu Γ (.callN f as)
           · obtain ⟨z, hz⟩ := (an_ok hΓ hw).2 h; rw [hse] at hz; cases hz
           · rfl
         rw [hse]
-        have g0 : ∀ fl : W, (Att.me = true → fl = 0#64) → Good none (t.r 0) fl := by
-          intro fl hfl; unfold Good; cases hm : Att.me
-          · simp only [Bool.false_eq_true, ite_false]; exact Or.inr (Or.inr (by simp [decode, h0]))
-          · simp [decodeP, h0, hfl hm]
-        cases hS : (aw && !imay Γ (.callN f as))
-        · simp only [Bool.false_eq_true, ite_false]; exact ⟨Or.inl rfl, g0 _ h17⟩
-        · simp only [ite_true]
-          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hS
-          have hk : kd Γ (.callN f as) = .may := by unfold kd; rw [hS.2, hmu]; rfl
-          simp only [hk]
-          exact ⟨Or.inl rfl, by simpa [stepJ, St.set] using g0 0#64 (fun _ => rfl)⟩
+        cases aw
+        · have hm : m = true := by cases m
+                                   · simp [ckW, hmu] at hn
+                                   · rfl
+          subst hm
+          simp only [Bool.false_and, Bool.false_eq_true, ite_false]
+          exact Or.inr ⟨rfl, by simp [PW, decode, h0]⟩
+        · cases hi : imay Γ (.callN f as)
+          · have hk : kd Γ (.callN f as) = .may := by unfold kd; rw [hi, hmu]; rfl
+            simp only [Bool.not_false, Bool.and_self, ite_true, hk]
+            exact Or.inr ⟨rfl, by simp [PW, decodeP, stepJ, St.set, h0]⟩
+          · simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false]
+            have hme : Att.me = true := by simpa [ckW, hi] using hn
+            exact Or.inr ⟨rfl, by simp [PW, decodeP, h0, h17 hme]⟩
   | _ => exact plain
 
-/-- **末尾の呼びを含む枝の意味保存**: 関数の終わりに着けば、条件の成り立った最初の行の値が答え -/
-theorem compWT_ok {base : Nat} (hL : LoopOk base) (R : Rows) (d : Nat) (aw : Bool) (hme : Att.me = true → aw = true) (Γ : Ctx) (s : St) (hΓ : GSP base s.m Γ) (hw : wfR base s.m R) (hn : aw = false → nomR Γ R = true) :
-    WP (compWT base d aw Γ R) 0 s (HitR s.m R) (fun k t => k = 0 ∧ Good (semR s.m R) (t.r 0) (t.r 17)) := by
-  induction R generalizing Γ s with
-  | nil =>
-    refine WP.mono (compW_ok (d := d) .nil aw Γ s hΓ hw hn) id ?_
-    rintro k t ⟨rfl, -, h⟩; exact ⟨rfl, good_rp hme h⟩
-  | dflt e =>
-    refine WP.mono (compVT_ok hL hme hΓ hw hn) id ?_
-    rintro k t ⟨h, hg⟩; exact ⟨h.elim id id, hg⟩
-  | row c v rest ih =>
+/-- **末尾の呼びを含む枝の意味保存**: 関数の終わりへ飛ぶか、並びの後ろへ流れる。どちらでも、条件の成り立った最初の行の値が答え -/
+theorem compWT_ok {base : Nat} (hL : LoopOk base) (R : Rows) (d n : Nat) (aw m : Bool) (Γ : Ctx) (s : St) (hΓ : GSP base s.m Γ) (hw : wfR base s.m R) (hn : ckW aw m Γ R = true) :
+    WP (compWT base d n aw Γ R) 0 s (HitR s.m R) (fun k t => (k = n ∧ Good (semR s.m R) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semR s.m R) (t.r 0) (t.r 17))) := by
+  induction R generalizing Γ s n aw m with
+  | nil => exact WP.mono (compW_ok .nil d aw m Γ s hΓ hw hn) id (fun k t h => Or.inr ⟨h.1, h.2.2⟩)
+  | dflt e => exact compVT_ok hL hΓ hw hn
+  | row c v rest iv ih =>
     obtain ⟨wc, wv, wr⟩ := hw
+    simp only [ckW, Bool.and_eq_true] at hn
+    obtain ⟨nv, nr⟩ := hn
     simp only [compWT]
     apply WP.append
     refine WP.mono (compQ_ok c d _ s hΓ wc) Or.inl ?_
     rintro k t ⟨hk, tm⟩
     have tb : ∀ i, i < base → t.m i = s.m i := fun i hi => tm i (by omega)
-    have nm : aw = false → nomin (cuP Γ c true) v = true ∧ nomR (cuP Γ c false) rest = true := by
-      intro h; have := hn h; simpa [nomR] using this
+    generalize hRR : compWT base d n aw (cuP Γ c false) rest = RR
     cases hc : trQ s.m c
-    · rw [hc] at hk; simp only [Bool.false_eq_true, ite_false] at hk
+    · rw [hc, hRR] at hk; simp only [Bool.false_eq_true, ite_false] at hk
       apply WP.append
       refine WP.skip (k := 1) hk ?_
       apply WP.append
       refine WP.skip (k := 0) rfl ?_
-      refine WP.mono (ih _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wr hc) tb) (fun h => (nm h).2)) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wr hc) tb h)) ?_
-      rintro k t' ⟨rfl, h2⟩
+      rw [← hRR]
+      refine WP.mono (ih n aw m _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wr hc) tb) nr) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wr hc) tb h)) ?_
+      intro k t' h2
       rw [semR_congr (wr hc) tb] at h2
-      exact ⟨rfl, by simp only [semR, hc]; exact h2⟩
+      simp only [semR, hc]; exact h2
     · rw [hc] at hk; simp only [ite_true] at hk; subst hk
+      -- 並びの後ろへ流れた時: 「終わりへ」で、次の行を飛ばす
+      have fin : ∀ t' : St, PW aw m (semR s.m v) (t'.r 0) (t'.r 17) →
+          WP ([h (.b (RR.length + 1))] ++ RR) 0 t' (HitR s.m (.row c v rest))
+            (fun k u => (k = n ∧ Good (semR s.m (.row c v rest)) (u.r 0) (u.r 17)) ∨ (k = 0 ∧ PW aw m (semR s.m (.row c v rest)) (u.r 0) (u.r 17))) := by
+        intro t' h2
+        refine WP.append (wp_b ?_)
+        exact WP.skip (k := 0) (by omega) (Or.inr ⟨rfl, by simp only [semR, hc]; exact h2⟩)
+      -- 関数の終わりへ飛んだ時
+      have far : ∀ t' : St, Good (semR s.m v) (t'.r 0) (t'.r 17) → WP ([h (.b (RR.length + 1))] ++ RR) (RR.length + 1 + n) t' (HitR s.m (.row c v rest))
+            (fun k u => (k = n ∧ Good (semR s.m (.row c v rest)) (u.r 0) (u.r 17)) ∨ (k = 0 ∧ PW aw m (semR s.m (.row c v rest)) (u.r 0) (u.r 17))) := by
+        intro t' h2
+        exact WP.skip (k := n) (by simp) (Or.inl ⟨rfl, by simp only [semR, hc]; exact h2⟩)
       apply WP.append
-      refine WP.mono (compVT_ok hL hme ((cuP_ok c hΓ wc hc).congr tb) (wfA_congr (wv hc) tb) (fun h => (nm h).1)) (fun h => Or.inr (by rw [hc]; exact Hit_congr (wv hc) tb h)) ?_
-      rintro k t' ⟨hk, h2⟩
-      rw [semE_congr (wv hc) tb] at h2
-      have fin : Good (semR s.m (.row c v rest)) (t'.r 0) (t'.r 17) := by simp only [semR, hc]; exact h2
-      rcases hk with rfl | rfl
-      · refine WP.append (wp_b ?_)
-        exact WP.skip (k := 0) (by omega) ⟨rfl, fin⟩
-      · apply WP.append
-        refine WP.skip (k := (compWT base d aw (cuP Γ c false) rest).length) (by simp; omega) ?_
-        exact WP.skip (k := 0) rfl ⟨rfl, fin⟩
+      apply WP.append
+      refine WP.mono (iv _ _ _ _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wv hc) tb) nv) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wv hc) tb h)) ?_
+      intro k t' h2
+      rw [semR_congr (wv hc) tb] at h2
+      rcases h2 with ⟨rfl, h2⟩ | ⟨rfl, h2⟩
+      · exact WP.skip (k := RR.length + 1 + n) rfl (far t' h2)
+      · cases aw
+        · simp only [Bool.false_and, Bool.false_eq_true, ite_false] at h2 ⊢
+          exact fin t' h2
+        · cases hi : imayV (cuP Γ c true) v
+          · simp only [hi, Bool.and_false, ite_true, Bool.not_false, Bool.and_self] at h2 ⊢
+            exact wp_act (mark_act _ _ _) (fin _ (mark_ok h2))
+          · simp only [hi, Bool.and_true, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false] at h2 ⊢
+            exact fin t' h2
 end Body
 
 /-! ## 検査の正しさ(1 段分) -/
@@ -572,7 +590,7 @@ theorem allR_ok {p : Ctx → E → Bool} {q : Bool} {m : Nat → W} {base : Nat}
   induction R generalizing Γ with
   | nil => exact Or.inr ⟨h, rfl⟩
   | dflt e => exact Or.inl ⟨Γ, e, hΓ, hw, h, rfl⟩
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     simp only [allR, Bool.and_eq_true, Bool.or_eq_true] at h
     cases hc : trQ m c
     · have h2 := h.2.resolve_left (fun hs => by rw [sureQ_ok hΓ c hw.1 hs] at hc; cases hc)
@@ -580,7 +598,7 @@ theorem allR_ok {p : Ctx → E → Bool} {q : Bool} {m : Nat → W} {base : Nat}
       exact ih _ (cuP_ok c hΓ hw.1 hc) (hw.2.2 hc) h2
     · have h1 := h.1.resolve_left (fun hs => by rw [deadQ_ok hΓ c hw.1 hs] at hc; cases hc)
       simp only [semR, hc, ite_true]
-      exact Or.inl ⟨_, v, cuP_ok c hΓ hw.1 hc, hw.2.1 hc, h1, rfl⟩
+      exact iv _ (cuP_ok c hΓ hw.1 hc) (hw.2.1 hc) h1
 
 /-- 検査を通った表は、本体の答えと合う -/
 theorem chkRet_ok {m : Nat → W} {base f : Nat} {Γ : Ctx} {R : Rows} (hΓ : GSP base m Γ) (hw : wfR base m R) (h : chkRet f Γ R = true) :
@@ -703,6 +721,7 @@ structure Tab (A : Att) (P : Prog) (rg' : Nat → Option (Int × Int)) : Prop wh
   rg : ∀ f r, rg' f = some r → A.rg f = some r
   bd : ∀ f r, A.rg f = some r → MINI ≤ r.1 ∧ r.1 ≤ M ∧ MINI ≤ r.2 ∧ r.2 ≤ M
   ret : ∀ f, @chkRet { A with rg := rg' } f (P.G f) (P.R f) = true
+  ck : ∀ f, @ckW (attF A f) (@rootAwR (attF A f) (P.G f) (P.R f)) true (P.G f) (P.R f) = true
 
 /-- **約束は、どの深さの、どの関数でも成り立つ** -/
 theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option (Int × Int)} (hT : Tab A P rg') (n : Nat) : ∀ f,
@@ -731,9 +750,9 @@ theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option
       intro g vs s hl hv hG hw hs
       letI := attF A g; letI := lev A P J n g; haveI := (ih g).2.1
       have hm : ∀ i, i < P.ar g → s.m i = argM vs i := fun i hi => argM_eq hv hs i (by omega)
-      have hb := compWT_ok (ih g).2.2 (P.R g) 0 (Att.me || !nomR (P.G g) (P.R g)) (by intro h; rw [h]; rfl) (P.G g) s (hG.congr hm) (wfR_congr hw hm) (by intro h; simp only [Bool.or_eq_false_iff] at h; simpa using h.2)
+      have hb := compWT_ok (ih g).2.2 (P.R g) 0 0 (rootAwR (P.G g) (P.R g)) true (P.G g) s (hG.congr hm) (wfR_congr hw hm) (hT.ck g)
       rw [semR_congr hw hm] at hb
-      exact WP.mono hb (HitR_congr hw hm) (fun _ _ h => h)
+      exact WP.mono hb (HitR_congr hw hm) (fun _ _ h => h.elim id (fun h => ⟨h.1, good_rp (aw := rootAwR (P.G g) (P.R g)) (by intro h; simp [rootAwR, h]) h.2⟩))
     have good : ∀ g vs (x fl : W), (lev A P J (n + 1) g).Dom g vs → @Good (attF A g) (@semR (lev A P J n g) (argM vs) (P.R g)) x fl → @AnsK A g (@semR (lev A P J n g) (argM vs) (P.R g)) x fl := by
       intro g vs x fl hd hg
       have hr := ret g vs hd
@@ -816,7 +835,7 @@ theorem semR_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (R : Rows) : @semR E1 m R =
   induction R with
   | nil => rfl
   | dflt e => exact (sem_phi h m e).1
-  | row c v rest ih => simp only [semR, trQ_phi h m c, (sem_phi h m v).1, ih]
+  | row c v rest iv ih => simp only [semR, trQ_phi h m c, iv, ih]
 theorem Hit_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (e : E) : @Hit E1 m e = @Hit E2 m e := by
   induction e with
   | neg a ih => exact ih
@@ -843,7 +862,7 @@ theorem HitR_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (R :
   induction R with
   | nil => rfl
   | dflt e => exact Hit_phi h hb m e
-  | row c v rest ih => simp only [HitR, HitQ_phi h hb m c, Hit_phi h hb m v, ih, trQ_phi h m c]
+  | row c v rest iv ih => simp only [HitR, HitQ_phi h hb m c, iv, ih, trQ_phi h m c]
 
 /-- 約束の中で答えが同じなら、式の意味も同じ -/
 theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ f vs ∧ (E2.Bad f vs ↔ E1.Bad f vs)) {base : Nat} {m : Nat → W} (e : E) :
@@ -922,13 +941,13 @@ theorem step_R (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
   induction R with
   | nil => exact ⟨trivial, rfl, Iff.rfl⟩
   | dflt e => exact (step_E h e).1 hw
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     obtain ⟨a1, a2, a3⟩ := step_Q h c hw.1
     cases hc : @trQ E1 m c
     · obtain ⟨b1, b2, b3⟩ := ih (hw.2.2 hc)
       refine ⟨⟨a1, fun h => (by rw [a2, hc] at h; cases h), fun _ => b1⟩, by simp only [semR, a2, hc, Bool.false_eq_true, ite_false, b2], ?_⟩
       simp only [HitR, a2, a3, hc, Bool.false_eq_true, ite_false, b3]
-    · obtain ⟨b1, b2, b3⟩ := (step_E h v).1 (hw.2.1 hc)
+    · obtain ⟨b1, b2, b3⟩ := iv (hw.2.1 hc)
       refine ⟨⟨a1, fun _ => b1, fun h => by rw [a2, hc] at h; cases h⟩, by simp only [semR, a2, hc, ite_true, b2], ?_⟩
       simp only [HitR, a2, a3, hc, ite_true, b3]
 end Two
@@ -1073,12 +1092,12 @@ theorem up_R (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
   induction R generalizing Γ with
   | nil => trivial
   | dflt e => exact (up_E hE hΦ hG hD hΓ e ho).1 hw
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     simp only [okR, Bool.and_eq_true, Bool.or_eq_true] at ho
     have hq := up_Q hE hΦ hG hD hΓ c ho.1.1 hw.1
     refine ⟨hq, fun hc => ?_, fun hc => ?_⟩
     · have h1 := ho.1.2.resolve_left (fun hs => by rw [deadQ_ok hΓ c hq hs] at hc; cases hc)
-      exact (up_E hE hΦ hG hD (cuP_ok c hΓ hq hc) v h1).1 (hw.2.1 (by rw [trQ_phi hΦ]; exact hc))
+      exact iv _ (cuP_ok c hΓ hq hc) h1 (hw.2.1 (by rw [trQ_phi hΦ]; exact hc))
     · have h1 := ho.2.resolve_left (fun hs => by rw [sureQ_ok hΓ c hq hs] at hc; cases hc)
       exact ih _ (cuP_ok c hΓ hq hc) h1 (hw.2.2 (by rw [trQ_phi hΦ]; exact hc))
 end Up
@@ -1128,6 +1147,7 @@ def rgOf (L : List Fn) (f : Nat) : Option (Int × Int) := if (fnAt L f).nv then 
 /-- 答えの性質の検査(全部の関数) -/
 def chkTab (L : List Fn) : Bool := (List.range L.length).all fun f =>
   @chkRet { attOf L with rg := rgOf L } f ((progOf L).G f) ((progOf L).R f) &&
+  @ckW (attF (attOf L) f) (@rootAwR (attF (attOf L) f) ((progOf L).G f) ((progOf L).R f)) true ((progOf L).G f) ((progOf L).R f) &&
   (match (fnAt L f).rg with | none => true | some r => decide (MINI ≤ r.1 ∧ r.1 ≤ M ∧ MINI ≤ r.2 ∧ r.2 ≤ M))
 /-- 呼びの検査(全部の関数) -/
 def chkCalls (L : List Fn) : Bool := (List.range L.length).all fun f =>
@@ -1140,7 +1160,7 @@ theorem chkRet_nil [Att] {f : Nat} (Γ : Ctx) (h1 : Att.rm f = true) (h2 : Att.p
   simp [chkRet, allR, h1, h2, h3]
 theorem tab_of {L : List Fn} (h : chkTab L = true) : Tab (attOf L) (progOf L) (rgOf L) := by
   simp only [chkTab, List.all_eq_true, List.mem_range, Bool.and_eq_true] at h
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro f r hr; simp only [rgOf] at hr; split at hr
     · cases hr
     · exact hr
@@ -1150,13 +1170,18 @@ theorem tab_of {L : List Fn} (h : chkTab L = true) : Tab (attOf L) (progOf L) (r
     · have hr : (fnAt L f).rg = some r := hr; rw [fnAt_ge hf] at hr; cases hr
   · intro f
     by_cases hf : f < L.length
-    · exact (h f hf).1
+    · exact (h f hf).1.1
     · have e := fnAt_ge hf
       have h1 : @Att.rm { attOf L with rg := rgOf L } f = true := by show (fnAt L f).rm = true; rw [e]
       have h2 : @Att.pr { attOf L with rg := rgOf L } f = true := by show (fnAt L f).pr = true; rw [e]
       have h3 : @Att.rg { attOf L with rg := rgOf L } f = none := by show rgOf L f = none; rw [rgOf, e]; rfl
       have h4 : (progOf L).R f = .nil := by show (fnAt L f).R = _; rw [e]
       rw [h4]; exact @chkRet_nil { attOf L with rg := rgOf L } f _ h1 h2 h3
+  · intro f
+    by_cases hf : f < L.length
+    · exact (h f hf).1.2
+    · have h4 : (progOf L).R f = .nil := by show (fnAt L f).R = _; rw [fnAt_ge hf]
+      rw [h4]; simp [ckW]
 theorem calls_of {L : List Fn} (h : chkCalls L = true) : Calls (attOf L) (progOf L) (rgOf L) := by
   simp only [chkCalls, List.all_eq_true, List.mem_range, Bool.and_eq_true] at h
   refine ⟨?_, ?_⟩
@@ -1188,7 +1213,7 @@ theorem run_list {L : List Fn} (h1 : chkTab L = true) (h2 : chkCalls L = true) (
 
 `f : x ? (x < 1) : 5 | f (x - 1)`(下の行は自分への末尾の呼び)。x が 2 なら 3 段で止まり、答えは 5。輪の翻訳が、必ず 5 を置いて戻る -/
 namespace RecEx
-def body : Rows := .row (.val (.cmp .lt (.var 0) (.lit 1))) (.lit 5) (.dflt (.callN 0 (.acons (.op .sub (.var 0) (.lit 1)) .anil)))
+def body : Rows := .row (.val (.cmp .lt (.var 0) (.lit 1))) (.dflt (.lit 5)) (.dflt (.callN 0 (.acons (.op .sub (.var 0) (.lit 1)) .anil)))
 def tab : List Fn := [{ ar := 1, G := [some (0, 5)], R := body, pr := false, rm := false, w1 := true, rg := some (5, 5), sf := [0] }]
 theorem ok1 : chkTab tab = true := by decide
 theorem ok2 : chkCalls tab = true := by decide

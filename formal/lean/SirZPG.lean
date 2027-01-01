@@ -422,15 +422,16 @@ theorem compVT_tw (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : Tw n (compVT
         rw [Bool.and_true]; exact decide_eq_true (by simp)
     · exact NT.tw (compV_nt _ _ _ _ _) _
   | _ => exact NT.tw (compV_nt _ _ _ _ _) _
-theorem compWT_tw (base d : Nat) (aw : Bool) (R : Rows) : ∀ Γ, Tw 0 (compWT base d aw Γ R) = true := by
+theorem compWT_tw (base d : Nat) (R : Rows) : ∀ (n : Nat) (aw : Bool) (Γ : Ctx), Tw n (compWT base d n aw Γ R) = true := by
   induction R with
-  | nil => intro Γ; exact NT.tw (NT.app rfl (ite_nt rfl rfl)) _
-  | dflt e => intro Γ; exact compVT_tw _ _ _ _ _ _
-  | row c v rest ih =>
-    intro Γ; simp only [compWT]
-    refine Tw.app _ _ (NT.tw (compQ_nt _ _ _ _ _) _) (Tw.app _ _ ?_ (Tw.app _ _ rfl (ih _)))
-    have := compVT_tw (cuP Γ c true) base d ((compWT base d aw (cuP Γ c false) rest).length + 1) aw v
-    rwa [show ([h (.b ((compWT base d aw (cuP Γ c false) rest).length + 1))] ++ compWT base d aw (cuP Γ c false) rest).length + 0 = (compWT base d aw (cuP Γ c false) rest).length + 1 by simp]
+  | nil => intro n aw Γ; exact NT.tw (NT.app rfl (NT.app (ite_nt rfl rfl) (ite_nt rfl rfl))) _
+  | dflt e => intro n aw Γ; exact compVT_tw _ _ _ _ _ _
+  | row c v rest iv ih =>
+    intro n aw Γ; simp only [compWT]
+    have hS : NT (if (aw && !imayV (cuP Γ c true) v) = true then [H.j (markV (cuP Γ c true) v)] else []) = true := ite_nt (by unfold markV; split <;> rfl) rfl
+    refine Tw.app _ _ (NT.tw (compQ_nt _ _ _ _ _) _) (Tw.app _ _ (Tw.app _ _ ?_ (NT.tw hS _)) (Tw.app _ _ rfl (ih _ _ _)))
+    have := iv ((if (aw && !imayV (cuP Γ c true) v) = true then [H.j (markV (cuP Γ c true) v)] else []).length + ((compWT base d n aw (cuP Γ c false) rest).length + 1 + n)) (aw && imayV (cuP Γ c true) v) (cuP Γ c true)
+    rwa [show ([h (.b ((compWT base d n aw (cuP Γ c false) rest).length + 1))] ++ compWT base d n aw (cuP Γ c false) rest).length + n = (compWT base d n aw (cuP Γ c false) rest).length + 1 + n by simp]
 end Nt
 
 /-! ## 関数の全体 -/
@@ -448,7 +449,7 @@ theorem prolog_len (n : Nat) : (prolog n).length = n := by simp [prolog]
 theorem prolog_nt (n : Nat) : NT (prolog n) = true := by
   simp only [NT, prolog, List.all_eq_true]; intro x hx; obtain ⟨i, -, rfl⟩ := List.mem_map.1 hx; rfl
 theorem fnH_tw (A : Att) (P : Prog) (f : Nat) : Tw 0 (fnH A P f) = true :=
-  Tw.app _ _ (NT.tw (prolog_nt _) _) (@compWT_tw (attF A f) _ _ _ _ _)
+  Tw.app _ _ (NT.tw (prolog_nt _) _) (@compWT_tw (attF A f) _ _ _ _ _ _)
 
 /-- 関数の本体の実行(大きな歩み)。呼びが約束の中にあることを残した形 -/
 theorem body_wp {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option (Int × Int)} (hT : Tab A P rg') (n g : Nat) {vs : List Int} {s : St}
@@ -456,8 +457,8 @@ theorem body_wp {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Optio
     (hs : ∀ i (h : i < vs.length), (s.m i).toInt = vs[i]) : @WP (lev A P J n g) (codeF A P g) 0 s True (fun k _ => k = 0) := by
   letI := attF A g; letI := lev A P J n g; haveI := (lev_ok (J := J) hT n g).2.1
   have hm : ∀ i, i < P.ar g → s.m i = argM vs i := fun i hi => argM_eq hv hs i (by omega)
-  exact WP.mono (compWT_ok (lev_ok (J := J) hT n g).2.2 (P.R g) 0 (Att.me || !nomR (P.G g) (P.R g)) (by intro h; rw [h]; rfl) (P.G g) s (hG.congr hm) (wfR_congr hw hm)
-    (by intro h; simp only [Bool.or_eq_false_iff] at h; simpa using h.2)) (fun _ => trivial) (fun _ _ h => h.1)
+  exact WP.mono (compWT_ok (lev_ok (J := J) hT n g).2.2 (P.R g) 0 0 (rootAwR (P.G g) (P.R g)) true (P.G g) s (hG.congr hm) (wfR_congr hw hm)
+    (hT.ck g)) (fun _ => trivial) (fun _ _ h => h.elim (·.1) (·.1))
 
 /-- 位置 `k`(頭か、本体の頭)から、戻り先か罠まで -/
 theorem fn_sim {A : Att} {P : Prog} {J : St → Nat → W} {n f k : Nat} {s : St} (hK : SimK (codeT A P) J P.ar (lev A P J n f)) (hL : SimL (codeT A P) J P.ar (lev A P J n f) f)
