@@ -771,10 +771,11 @@ def static_short(nodes, env, repl=False):
     def place(x, bound, ret=False):                                  # x は評価する所に丸ごと立つ
         y = strip(x)
         if not isinstance(y, tuple) or not y: return
-        if y[0] == "bin" and len(y) == 4 and y[1] in LOGIC: place(y[2], bound); place(y[3], bound, False); return
+        if y[0] == "bin" and len(y) == 4 and y[1] in LOGIC: place(y[2], bound, ret and FN_RETURN[0] and y[1] != "&"); place(y[3], bound, ret and FN_RETURN[0]); return
         if y[0] == "cases": return                                   # 行は walk が見る
         if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) > 1 and need(y[1][-1], bound) and all(scalar(c, bound) for c in y[1][:-1]):
             say(y[1][-1], bound, False, "。実引数は、関数の後ろに書きます(R47)"); return
+        if ret and FN_RETURN[0]: return                              # 返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         say(y, bound, ret)
     def walk(n, bound):
         if isinstance(n, list):
@@ -789,7 +790,7 @@ def static_short(nodes, env, repl=False):
                 else:
                     for q in list(sp[1]) + list(sp[4] if len(sp) > 4 else []) + ([sp[2]] if sp[2] else []) + list(sp[3] if len(sp) > 3 and isinstance(sp[3], dict) else ()): b2[q] = False
             in_ = strip(n[2])
-            if in_[0] == "lam" and in_[1] and all(sp[0] == "name" for sp in in_[1]) and all(sp[0] == "name" for sp in n[1] or []):      # `add : x ? y ? x + y`
+            if not FN_RETURN[0] and in_[0] == "lam" and in_[1] and all(sp[0] == "name" for sp in in_[1]) and all(sp[0] == "name" for sp in n[1] or []):      # `add : x ? y ? x + y`
                 m_ = ("本体が関数 `" + " ".join(sp[1] for sp in in_[1]) + " ? …` なので、呼ぶと `!_` を返します(§4 R125)。仮引数を並べて `" + " ".join(sp[1] for sp in (n[1] or []) + in_[1]) + " ? …` と書くと、値を 1 つずつ渡せます")
                 STATIC_NOTES.add(("bare-function-return", m_)); INFO_KINDS.add("bare-function-return"); note_at("bare-function-return", m_, line_in(n))
             place(n[2], b2, True); walk(n[2], b2); return
@@ -8477,6 +8478,7 @@ def lam_static(n, env):
         for c in kids(x):
             if isinstance(c, (tuple, list)): walk_dollar(c)
     def bare_ret(lam, outer):                                         # R125: 返す所に書いた裸の関数の名前(`k : x ? inc`・既定値の `[y ? inc]`)
+        if FN_RETURN[0]: return                                       # 今は関数のまま返る(#313 の問3 ウ)
         ps = set(outer)
         for sp in lam[1]: ps.update(_param_names_of(sp))
         b = core(lam[2])

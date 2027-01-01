@@ -5,7 +5,8 @@
 - 道によって関数か値になる関数(`q : x ? inc | (1 / x)`)は、呼びがちょうどの実引数で値の所(算術・比べ・行の根)に立つ時だけ、
   今までどおり(残った関数は `!_`)出す。ほかの形は断る(黙って違う答えを出さない)。
 """
-from sign_interp import kids, map_kids
+import sign_interp
+from sign_interp import kids
 
 class Refuse(Exception): pass
 V, ANY = "V", "?"                                # 値か `!_` / 口の数の分からない関数。ほかは整数 m(口が m 個の関数)
@@ -17,6 +18,7 @@ def strip(x):
 
 def lower(nodes):
     """nodes を書き直して返す。関数を返す定義が無ければ nodes のまま"""
+    if not sign_interp.FN_RETURN[0]: return nodes
     def d_of(n): return n[1] if n[0] == "export" else n
     for _ in range(64):
         tops = {}
@@ -72,6 +74,12 @@ def analyse(tops):
         k = kind(b, frozenset(), busy + (nm,))
         fs = k - {V}
         return None if not fs else next(iter(fs)) if len(k) == 1 else ANY
+    def required(x, busy):                            # 括り・既定値の口を持つ関数が、値をいくつ受ければ呼ばれるか
+        if x[0] == "lam": return max(1, sum(1 for p in x[1] or () if not (p[0] == "name" and len(p) > 2 and p[2] is not None)))
+        if x[0] == "sec": return 1
+        if x[0] != "id" or x[1] in busy: return None
+        b = strip(tops.get(x[1]))
+        return required(b, busy + (x[1],)) if isinstance(b, tuple) and b else None
     def sure(x, loc):                                # 必ず値が 1 つある項(字面・仮引数)
         x = strip(x)
         return x[0] == "lit" and isinstance(x[1], (int, float)) or x[0] == "id" and x[1] in loc
@@ -98,19 +106,37 @@ def analyse(tops):
             if sum(1 for e in es if e and V not in e) >= 2: return {V}      # 関数の辺が 2 つ以上残る: どれも `!_`
             return out | {V}
         if k == "seq":
-            its = x[1]; h = kind(its[0], loc, busy); fs = h - {V}
-            if len(its) == 1: return h
-            args = [kind(y, loc, busy) for y in its[1:]]
-            if not fs:                                              # 値の後ろの関数は、値の上に積まれて消える。ただし先頭が `!_` なら残る
-                return {V} if sure(its[0], loc) or not any(a - {V} for a in args) else {V, ANY}
-            if len(h) > 1 or ANY in h or any(a - {V} for a in args): return {V, ANY} if h != {ANY} or True else h
-            m = next(iter(fs)); n_ = len(its) - 1; hd = strip(its[0]); ok = all(sure(y, loc) for y in its[1:])
-            if n_ < m: return {m - n_} if ok else {V, ANY}
-            r = ret[hd[1]] if hd[0] == "id" and hd[1] in ret else kind(hd[2], frozenset(p[1] for p in hd[1]), busy) if hd[0] == "lam" else {V}
-            if n_ == m:
-                if ok: return set(r)
-                return set(r) | {V, ANY} if r - {V} or False else {V}      # 実引数が `!_` なら口が残る。返す所では `!_`(ru)
-            return {V, ANY} if r - {V} else {V}
+            its = x[1]
+            if len(its) == 1: return kind(its[0], loc, busy)
+            open_ = None; val = solid = False; unsure = loose = False; done = None; fn_in = False
+            for i_, y in enumerate(its):
+                ys = strip(y)
+                if ys[0] == "post" and ys[1] == "~":             # 撒く並び: 残りの口を埋める
+                    if open_ is not None: open_ = None; done = i_ if done is None else done; val = True
+                    else: val = True
+                    unsure = True; continue
+                e = kind(y, loc, busy); fs = e - {V}
+                if fs:
+                    if V in e or len(fs) > 1: return {V, ANY}        # 道によって関数になる項
+                    f = next(iter(fs)); ar = f
+                    if f == ANY:
+                        ar = required(ys, busy); loose = True
+                        if ar is None: return {V, ANY}
+                    if i_: fn_in = True
+                    open_ = ar if open_ is None else open_ + ar - 1
+                elif open_ is None: val = True; solid = solid or sure(y, loc)
+                else:
+                    unsure = unsure or not sure(y, loc); open_ -= 1
+                    if open_ <= 0: open_ = None; val = True; done = i_ if done is None else done
+            hd = strip(its[0])
+            if open_ is None:
+                r = ret[hd[1]] if hd[0] == "id" and hd[1] in ret and hd[1] not in loc else kind(hd[2], frozenset(loc) | {p[1] for p in hd[1] if isinstance(p[1], str)}, busy) if hd[0] == "lam" else {V}
+                if not r: return set()                          # まだ決まっていない(輪の途中)
+                if not r - {V}: return {V}
+                if done == len(its) - 1 and not fn_in: return set(r) if not unsure else set(r) | {V}
+                return {V, ANY}
+            if not val: return {V, ANY} if loose else {V, open_} if unsure else {open_}
+            return {V} if solid else {V, ANY}
         return {V}
     for _ in range(len(fns) * 4 + 4):
         ch = False
