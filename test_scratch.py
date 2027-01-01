@@ -109,6 +109,25 @@ def main():
         if "nodes" not in pj0 and gen(pj0) != have: stale.append(f)                      # フロー型の作品(nodes)は、変換がページの側にある
         numbered += [(f, x) for x in re.findall(r"Sign の名前は ((?:v|L|f)\d+)\b", have)]
     check("作品: 置いてある .sn は今の生成と同じで、番号だけの名前(v1・L1・f1)が無い", (stale, numbered), ([], []))
+    # --- 使わない道具は出さない。使う物は、道具の中でたどって使う物まで残る ---
+    def tools_of(src):
+        """(どこからも使われない道具の定義, 定義が無いのに使っている元の道具の名前)"""
+        bare = re.sub(r"`[^`\n]*`", " ", src); ds = re.findall(r"^(\w+) :", bare, re.M)
+        used = lambda n: len(re.findall(rf"(?<![0-9A-Za-z_]){n}(?![0-9A-Za-z_])", bare))
+        mine = set(names_of(src)) | {"init", "tick"} | {n for n in ds if n.startswith("on_")} | set(re.findall(r"^`関数「.*\n(\w+) :", src, re.M)) | set(re.findall(r"^`リスト [^`]*`\n(\w+) :", src, re.M))
+        return [n for n in ds if used(n) < 2 and n not in mine]
+    empty = gen(proj([])); one = gen(proj([], tick=[{"t": "num", "v": {"t": "rand", "a": N(6)}, "x": N(1), "y": N(2), "c": {"t": "c", "v": "#ffffff"}}]))
+    has = lambda src, n: bool(re.search(rf"^{n} :", src, re.M))
+    check("道具: 何も積まなければ、四角・数字・乱数などの道具は出ない", [n for n in ["rect", "line", "number", "digit", "rnd", "mx2", "seq10", "KEY_LEFT"] if has(empty, n)], [])
+    check("道具: 数字を描くと、その中で使う道具(digit・seg・mask・rect)も出る。使わない線・大小は出ない", ([n for n in ["number", "digit", "seg", "mask", "rect"] if has(one, n)], [n for n in ["line", "mx2"] if has(one, n)]), (["number", "digit", "seg", "mask", "rect"], []))
+    left = {f: tools_of(open(os.path.join(HERE, "sign_projects", f), encoding="utf-8").read()) for f in sorted(os.listdir(os.path.join(HERE, "sign_projects"))) if re.fullmatch(r"jr.*\.sn", f)}
+    check("道具: 作品のどれにも、使わない道具の定義が残っていない", {f: v for f, v in left.items() if v}, {})
+    hp = {"vars": ["a"], "msgs": ["m"], "sprites": [{"name": "s", "w": 8, "h": 8, "costumes": [["........"] * 8]}], "scripts": [
+        {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77)), {"t": "cldel"}]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
+        {"id": 3, "x": 0, "y": 0, "hat": "onnet", "tp": "t/in", "body": [SET("a", N(79))]}, {"id": 4, "x": 0, "y": 0, "hat": "key", "k": "←", "body": [SET("a", N(80))]}]}
+    hsrc = gen(hp)
+    check("道具: 呼ぶブロックがまだ無い帽子(クローン・メッセージ・ネット・キー)の中身は消えない", [f"# {n})" in hsrc for n in (77, 78, 79, 80)], [True] * 4)
+    check("道具: ブロックを足しても、変数の名前は変わらない(数は、数字の道具が無い作品でも var_number)", names_of(gen(proj(["数"]))), ["var_number"])
     vals, err, con, src = play(vp, frames=3)
     check("変数: 動かして値が入る(px = 5 + 7×3, 点 = 7)", (vals[:2], err), ([26, 7], ""))
     # --- 設計者の流儀: 条件の無い行だけの関数(手続き、R76)に、1 行に 1 つの文。前の行にブロックの文言のコメント ---
@@ -118,7 +137,7 @@ def main():
     check("手続き: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文。seq も | 0 も使わない)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t(rect (@px) 1 2 3 0rFF0000)\n" in csrc, "`px を 5 にする`\n\t(px # 5)\n" in csrc), (True, True))
     tk = csrc[csrc.index("tick : z ?"):]
     check("手続き: tick は seqN も | 0 も無い(行が並ぶだけ)", ("seq" in tk, "| 0" in tk, tk.startswith("tick : z ?\n")), (False, False, True))
-    check("手続き: もし の中身が複数の文なら、枝の無い小さな関数(blkN_then)に分け、1 つなら枝の行にそのまま書く", ("blk1_then : z ?" in csrc, "`px を 1 にする`\n\t(px # 1)\n`px を 2 ずつ変える`\n\t(px # ((@px) + 2))" in csrc, "\t0\n" in csrc, "((@px) > 3) : blk1_then 0" in csrc, "\t(px # 9)" in csrc), (True, True, True, True, True))
+    check("手続き: もし の中身が複数の文なら、枝の無い小さな関数(blkN_then)に分け、1 つなら枝の行にそのまま書く", ("blk1_then : z ?" in csrc, "`px を 1 にする`\n\t(px # 1)\n`px を 2 ずつ変える`\n\t(px # ((@px) + 2))" in csrc, "((@px) > 3) : blk1_then 0" in csrc, "\t(px # 9)" in csrc), (True, True, True, True))
     check("手続き: もし のブロックは、文言・「そうなら」「そうでなければ」・中の文のコメントつき", all(x in csrc for x in ["`ブロック「もし px > 3 なら」`", "`そうなら`", "`そうでなければ`", "`px を 1 にする`", "`px を 2 ずつ変える`", "`px を 9 にする`"]), True)
     vals, err, con, src = play(cp, frames=1)
     check("手続き: 動かしてもとの意味のまま(px=5>3 → 1 → 3)", (vals, err), ([3], ""))
@@ -873,7 +892,7 @@ check("番地: 道具の置き場(SEED・MX・CK・スプライトの状態な�
 
 _g = open(os.path.join(HERE, "sign_projects", "blocks_game.sn"), encoding="utf-8").read()
 check("番地: 装置の欄(gfx・inp・時計)は 4 バイトの語として 4x で宣言する(0x だと 8 バイトで隣と重なる)",
-      [("gfx : 4x9100000" in _g), ("inp : 4x9300000" in _g), all(f"{n} : 4x92000" in _g for n in ["tmid", "tmafter", "tmevery", "tmcancel"]), "gfx : 0x" in _g, "inp : 0x" in _g, "(ldart 4x" in _g, "(ldart 0x" in _g], [True, True, True, False, False, True, False])
+      [("gfx : 4x9100000" in _g), ("inp : 4x9300000" in _g), all(f"{n} : 4x92000" in HTML for n in ["tmid", "tmafter", "tmevery", "tmcancel"]), "gfx : 0x" in _g, "inp : 0x" in _g, "(ldart 4x" in _g, "(ldart 0x" in _g], [True, True, True, False, False, True, False])
 
 def _alive(path, sec=4):
     try:
