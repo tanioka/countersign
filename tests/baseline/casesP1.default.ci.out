@@ -1526,8 +1526,8 @@ os13: strict=5            default=5            sasm=ASMERR t.sn: 出せません
 os14: strict=7            default=7            sasm=7             
 os15: strict=3            default=3            sasm=3             
 os16: strict=!_           default=!_           sasm=!_            
-os17: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-os18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+os17: strict=!_           default=!_           sasm=!_            
+os18: strict=!_           default=!_           sasm=!_            
 os19: strict=!_           default=!_           sasm=!_            
 os20: strict=!_           default=!_           sasm=!_            
 pm01: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
@@ -1544,8 +1544,8 @@ nt04: strict=!_           default=!_           sasm=!_
 nt05: strict=6            default=6            sasm=6             
 nt06: strict=2            default=2            sasm=2             
 nt07: strict=[4]          default=[4]          sasm=[4]           
-ab01: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-ab02: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+ab01: strict=1            default=1            sasm=1             
+ab02: strict=1            default=1            sasm=1             
 ab03: strict=1            default=1            sasm=1             
 ab04: strict=5            default=5            sasm=5             
 ri01: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2]]
