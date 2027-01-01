@@ -624,6 +624,7 @@ class Info:
     def void_op(self, x, loc):
         """必ず器になる辺のせいで、いつも `!_` の算術・ビット演算・比べか(`3 - (0 , x , x)`。左の器に数を掛ける `*`・割る `/`・畳む `^` は器を返すので、右の器だけ)"""
         def box(y): return self.stays(y, loc) and self.kind(y, loc) == "l"
+        if x[0] in ("neg", "abs"): return box(x[1])              # `-(x x)`・`|x x|`
         if x[0] == "cmp":                                        # 文字列どうしの順は決まるので、器と数の比べだけ
             if x[2] in (["!="], ["!=="]) and any(self.level(y, loc) != 0 for y in x[1]): return False      # `!=` は、片方だけ `!_` なら有る方(#313 の問1 ウ)
             return any(box(p) and self.edge(q, loc) == "s" or box(q) and self.edge(p, loc) == "s" for p, q in zip(x[1], x[1][1:]))
@@ -1156,7 +1157,7 @@ class Info:
             return 2
         if k in ("norm", "struct", "addr", "lam", "sec"): return 0
         if k in ("lift1", "lift") and len(x) == 2: return self.level(x[1], loc)
-        if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else max(1, self.level(x[1], loc))
+        if k in ("neg", "abs"): return self.level(x[1], loc) if unb(x[1])[0] == "lit" else 2 if self.kind(x[1], loc) == "l" else max(1, self.level(x[1], loc))      # 器の算術は `!_`
         if k == "input": return self.level(x[1], loc)
         if k == "prod": return min(self.level(y, loc) for y in x[1]) if x[1] else 2
         if k == "cases" and (cut_early(x) or x[2:3] != ("nofall",) and S.decided(x)):      # 前の段が分けた枝: 選んだ枝の値が、そのまま答え
@@ -2289,12 +2290,12 @@ class Rows:
             self.info.busy.add(x[1])
             try: return self.dies(v)
             finally: self.info.busy.discard(x[1])
-        if k in ("neg", "abs", "input"): return self.dies(x[1], loc)
+        if k == "input" or k in ("neg", "abs") and self.dies(x[1], loc): return self.dies(x[1], loc)
         if k == "cmp" or k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "&"):      # 演算の辺に残った関数は `!_`(R76)
             f = [self.info.fnform(y, {n: 0 for n in loc}) and not self.info.fills(y, loc) for y in (x[1] if k == "cmp" else x[2:])]
             if any(f) and (x[2] not in (["!="], ["!=="]) if k == "cmp" else x[1] == "&"): return True
             if any(f) and all(g or self.dies(y, loc) for g, y in zip(f, x[1] if k == "cmp" else x[2:])): return True      # 単独の `!=` も、算術と同じに、有る方が残る(#313 の問1 ウ)
-        if (k == "bin" and len(x) == 4 or k == "cmp") and self.info.void_op(x, loc if isinstance(loc, dict) else {}): return True
+        if (k == "bin" and len(x) == 4 or k in ("cmp", "neg", "abs")) and self.info.void_op(x, loc if isinstance(loc, dict) else {}): return True
         if k == "cmp": return (all if len(x[2]) == 1 and x[2][0] in ("!=", "!==") else any)(self.dies(y, loc) for y in x[1]) or self.info.known(x) is True      # `!=` は、片方だけ `!_` なら有る方
         if k == "bin" and len(x) == 4:
             if x[1] == ";" and all(unb(y)[0] == "lit" and self.info.level(y, {}) == 0 for y in x[2:]): return True      # 両方が値の `;` は `!_`
@@ -4473,15 +4474,17 @@ def lone(nodes):
 
 
 def keyless(nodes):
-    """要素の見えている並びを裸の名前で引いた `vs ' x`(欄の名前の鍵で、並びに欄は無いので、いつも `!_`。R26)を、字面の `__` に置く。後の段ごとに気づく所が違うと、それを渡した呼び `add 2 (vs ' x)` の口の残り方の読みがずれる"""
-    def hit(x): return isinstance(x, (tuple, list)) and (x[:2] == ("bin", "'") and len(x) == 4 and x[3][:1] == ("id",) and x[3][1] != "__" or any(hit(y) for y in x))
+    """要素の見えている並びを裸の名前で引いた `vs ' x`(欄の名前の鍵で、並びに欄は無いので、いつも `!_`。R26)と、必ず器になる並びの符号・絶対値 `-(x x)`・`|x x|` を、字面の `__` に置く。後の段ごとに気づく所が違うと、それを渡した呼び `add 2 (vs ' x)` の口の残り方の読みがずれる"""
+    def key(x): return x[:2] == ("bin", "'") and len(x) == 4 and x[3][:1] == ("id",) and x[3][1] != "__"
+    def sign(x): return x[:1] in (("neg",), ("abs",)) and unb(x[1])[0] == "seq"
+    def hit(x): return isinstance(x, (tuple, list)) and (key(x) or sign(x) or any(hit(y) for y in x))
     if not S.STRICT_GATES or not hit(nodes): return nodes
     info = Info(nodes, True); ch = [False]
     def walk(x, loc):
         if isinstance(x, list): return [walk(y, loc) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and x[1] is not None: loc = {**loc, **info.plocs(x[1], ())}
-        if x[:2] == ("bin", "'") and len(x) == 4 and x[3][:1] == ("id",) and x[3][1] != "__" and info.elems(x[2], loc) is not None and not info.noisy(x): ch[0] = True; return ("id", "__")
+        if (key(x) and info.elems(x[2], loc) is not None or sign(x) and info.void_op(x, loc)) and not info.noisy(x): ch[0] = True; return ("id", "__")
         return tuple(walk(y, loc) if isinstance(y, (tuple, list)) else y for y in x)
     out = []
     for nd in nodes:

@@ -135,6 +135,8 @@ class AsmError(Exception):
     """出せない形(名指しで断る)。at は、断った節が分かっている時の節(sign_where が源の行を引く)"""
     def __init__(self, why="", at=None): super().__init__(why); self.at = at
 
+INROW = "枝で組み立てる器を、並びの途中に置く形はまだ出せません(枝の器を、いま組んでいる置き場の頭に書いてしまう)"
+
 SAID = []                                              # 読む途中で出した知らせ(出し直した時に、同じ知らせを 2 度言わない)
 def say_note(t):
     import sys
@@ -4039,6 +4041,9 @@ class FnGen:
         mi = self.maybe_items(n[1])
         if mi is not None: self.gen_seq_count(mi); return
         sq_ = self.strip(n[1])
+        if sq_[0] == "cases" and decided(sq_) and self.prog.branch_builds(sq_):
+            # 枝で組み立てる器の長さは、枝ごとに数える(組み立てると、いま組んでいる置き場の頭に書いてしまう: `3 ||fo 0 ((x + 1) - (g x)) x||` が `[1, 6, 2]` になっていた)
+            self.gen_cases(("cases", [(c_, ("norm", v_)) for c_, v_ in sq_[1]]) + sq_[2:], False, "I"); return
         if sq_[0] == "seq" and isinstance(sq_[1], list) and len(sq_[1]) >= 2 and not (sq_[1][0][0] == "id" and sq_[1][0][1] in self.prog.fns) \
                 and not any(isinstance(it_, tuple) and it_[:1] in (("post",), ("nrow",), ("pre",)) for it_ in sq_[1]):
             # 並べた器の長さ: 同じ階に積む並び(list_model.md §2.2)の長さは、項ごとの長さ(Int は 1・`!_` は 0・器はその長さ)の和(処理系: `||xs 5||` は 3、`||xs (1 < 0)||` は 2)
@@ -4543,8 +4548,7 @@ class FnGen:
             x = infos[i][1]; sk = self.prog.label(); kx = self.prog.kind(x, self.kinds)
             fl = i in mscalar and (self.uflag(x) or (INTMIN[0] and self.imay(x)))
             if fl: self.ureq(x) or (INTMIN[0] and self.ireq(x))
-            if tgtG and kx == "Q": self.gen_gitem(x)
-            else: self.gen(x)
+            self.in_row(self.gen_gitem if tgtG and kx == "Q" else self.gen, x)
             if i in mscalar:
                 self.niche(); self.emit("cmp x0, x13")
                 if fl: ok_ = self.prog.label(); self.emit("b.ne %s" % ok_); self.emit("cbz x17, %s" % sk, "印 0 なら `!_` で、並びから消える"); self.lines.append("%s:" % ok_)
@@ -5670,13 +5674,24 @@ class FnGen:
         if LOOSE_G[0]: LOOSE_USED[0] = True; return
         LOOSE_HIT[0] = True; raise AsmError(LOOSE_MSG + "は、まだ出せません")
 
+    def may_build(self):
+        """器を、もらった置き場(1 つだけ)に組んでよいか: 返す位置で、ほかの器の要素を書いている途中でない事"""
+        if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
+        if self.__dict__.get("_inrow"): raise AsmError(INROW)
+
+    def in_row(self, f, *a):
+        """並びの要素 1 つを出す(f は gen など)。その中で同じ置き場へもう 1 つ器を組むと、書いた要素を潰すので断る(may_build)"""
+        o_, self._inrow = self.__dict__.get("_inrow", False), True
+        try: return f(*a)
+        finally: self._inrow = o_
+
     def gen_build(self, n, tail=False):
         """要素を式で組み立てて(`x~` は展開して繋いで)返す: もらった置き場(x8)へ左から書き、x0 = 先頭、x1 = 個数。
         要る個数を先に数えて、もらった個数(x15)に入らなければ何も書かずに器を作らない(`__`。stack_abi.md §4.7)。
         展開が器を組み立てて返す関数の呼び(`(f xs)~`。再帰を含む)で、そういう呼びがその並びに 1 つだけなら、その関数には新しい置き場を取らずに
         いま書いている位置へ直に書かせる(入る個数は『全体 - 先に数えた分』)。上界は呼び先の上界で足りる。
         ほかの呼びは先に 1 度だけ呼んで結果を写す(2 度呼ぶと再帰が指数になる)。"""
-        if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
+        self.may_build()
         items = self.prog.builds(n)
         if n[0] == "seq" and len(n) == 2 and len(items) == 2 and items[1] == ("id", "__") and items[0][:2] == ("post", "~") and self.strip(items[0][2])[0] == "cases":
             return self.gen_cases(self.strip(items[0][2]), False, self.prog.kind(n, self.kinds))      # 枝に分けた物が 1 つだけの並び `(枝) __`: 枝そのもの(枝の中で器を組む)
@@ -5694,9 +5709,7 @@ class FnGen:
                 if kx != "I": raise AsmError("並びの要素にリストがあります(入れ子)。平らに繋ぐには `xs~` と展開してください(`xs ys` は入れ子、`xs~ ys~` が連結。operator_table.md の unshift / concat)")
             else:
                 if kx not in ("L", "N", "R"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
-                sx_ = self.prog.strip(x)
-                if sx_[0] == "cases" and any(self.prog.builds(self.prog.strip(v_)) is not None and self.prog.list_values(self.prog.strip(v_)) is None for v_ in self.prog.ret_nodes(sx_)):      # 枝の中の枝も見る
-                    raise AsmError("枝で組み立てる器を、並びの途中に置く形はまだ出せません(枝の器を、いま組んでいる置き場の頭に書いてしまう)")
+                if self.prog.branch_builds(self.prog.strip(x)): raise AsmError(INROW)
             infos.append((ty, x))
         if tgtG: self.loose_check(infos)
         # V3: 呼びの実引数が実行時に `!_` なら、その実引数は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。
@@ -5914,8 +5927,7 @@ class FnGen:
                 if i in mcells:
                     self.emit("ldr x0, [x29, #%d]" % self.off(mcells[i]))
                     if i not in force: unit_skip(i, sk)
-                elif tgtG and self.prog.kind(x, self.kinds) == "Q": self.gen_gitem(x)
-                else: self.gen(x)
+                else: self.in_row(self.gen_gitem if tgtG and self.prog.kind(x, self.kinds) == "Q" else self.gen, x)
                 if tgtG and self.prog.kind(x, self.kinds) == "I": self.to_d0(x); self.emit("fmov x0, d0")
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur))
                 self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scur))
@@ -5949,7 +5961,7 @@ class FnGen:
                 if self.prog.kind(x, self.kinds) == "N": self.flat_copy_regs(self.scur)
                 else: self.copy_words(self.scur)
             else:
-                self.spread_copy(x, self.scur)
+                self.in_row(self.spread_copy, x, self.scur)
             if cvt_: self.words_to_float(st_, self.scur, x); self.free()
         if cons: self.gen_call(self.strip(last_), True, cons=(3, bool(mscalar) or any(t_ == "spread" for t_, _ in infos)))      # 実引数が `!_` なら、ここまでの分が答え
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest))
@@ -6053,7 +6065,7 @@ class FnGen:
         """文字列の連結 `a b`(文字列・文字の並置。余積): もらった置き場(x8)へ左から 1 バイトずつ書く。x0 = 先頭、x1 = 長さ。
         `__` の要素(長さ 0 の文字列・U+0000 の文字)は並びから消える(何も足さない)。器を組み立てて返す関数の結果は、
         先に呼んで置き場へ写す。要る長さを先に数え、もらった個数(x15)に入らなければ何も書かずに `__`。"""
-        if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
+        self.may_build()
         plan = []
         for it in self.prog.builds(n):
             ty, x = self.prog.item_info(it)
@@ -6081,7 +6093,7 @@ class FnGen:
             if kd == "int":
                 z, dn, lp, pos = (self.prog.label() for _ in range(4))
                 end = self.off(bufs[i][0]) + 24
-                self.gen(d)
+                self.in_row(self.gen, d)
                 self.emit("add x9, x29, #%d" % end, "綴りの終わり(右詰めで書く)")
                 if self.mu(d): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % z, "__ は並びから消える(長さ 0)")
                 self.emit("mov x11, x0"); self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "絶対値"); self.emit("mov x12, #10")
@@ -6098,12 +6110,12 @@ class FnGen:
                 self.emit("str x9, [x29, #%d]" % self.off(cells[i][0]), "綴りの先頭"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12"); self.emit("str x9, [x29, #%d]" % self.off(tot))
             elif kd == "chr":
-                self.gen_char_value(d); self.emit("str x0, [x29, #%d]" % self.off(ccells[i]), "文字(1 度だけ評価)")
+                self.in_row(self.gen_char_value, d); self.emit("str x0, [x29, #%d]" % self.off(ccells[i]), "文字(1 度だけ評価)")
                 self.emit("cbz x0, %s" % skip, "U+0000(__)は並びから消える")
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
                 self.lines.append("%s:" % skip)
             else:
-                self.load_list(d, "x11", "x12")
+                self.in_row(self.load_list, d, "x11", "x12")
                 if kd in ("call", "keep"):
                     self.emit("str x11, [x29, #%d]" % self.off(cells[i][0]), "結果の先頭(この関数の一時の置き場)"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12"); self.emit("str x9, [x29, #%d]" % self.off(tot))
@@ -6136,7 +6148,7 @@ class FnGen:
                 if out_: self.lines.append("%s:" % dni)
             else:
                 if kd in ("call", "int", "keep"): self.emit("ldr x11, [x29, #%d]" % self.off(cells[i][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[i][1]))
-                else: self.load_list(d, "x11", "x12")
+                else: self.in_row(self.load_list, d, "x11", "x12")
                 self.copy_bytes(self.scur, narrow=(kd == "int"))
         if cons: self.gen_call(last_, True, cons=(csh(), True))      # 実引数が `!_` なら、ここまでの分が答え
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x1, [x29, #%d]" % self.off(self.scur))
@@ -6154,7 +6166,7 @@ class FnGen:
         コピーせず、その {ptr, len} を記述子に写す。器を組み立てて返す関数の結果(`(mk a)`)は、呼ぶ側(ここ)の一時の置き場に
         できるので、先に呼んで arena へ写す(置き場は関数が返ると消えるため)。要る内容の語数と記述子の数を先に数え、
         入らなければ何も書かずに `__`。"""
-        if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
+        self.may_build()
         items = self.prog.builds(n)
         if len(items) > 1000: raise AsmError("入れ子のリストの要素が多すぎます(1000 まで)")
         plan = []                                  # ("build", [(ty, x)...]) / ("call", x) / ("view", x)
@@ -6247,7 +6259,7 @@ class FnGen:
         if box_ is not None: self.emit("str xzr, [x29, #%d]" % self.off(box_), "器の答えの辺があったか")
         for i, (kd, d) in enumerate(plan):
             if kd in ("call", "callm"):
-                self.load_list(d, "x0", "x1")
+                self.in_row(self.load_list, d, "x0", "x1")
                 self.emit("str x0, [x29, #%d]" % self.off(cells[i][0]), "結果の先頭(この関数の一時の置き場)"); self.emit("str x1, [x29, #%d]" % self.off(cells[i][1]), "結果の長さ")
                 if box_ is not None:
                     self.emit("cmp x1, #1"); self.emit("cset x9, hi", "長さ 2 以上なら器")
@@ -6257,7 +6269,7 @@ class FnGen:
                 self.emit("str x9, [x29, #%d]" % self.off(tot))
             elif kd == "row1m":
                 sk = self.prog.label()
-                self.gen(d); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, 0)]), "`!_` になりうる行の要素(1 度だけ評価)")
+                self.in_row(self.gen, d); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, 0)]), "`!_` になりうる行の要素(1 度だけ評価)")
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "`!_` の因子は行ごと消える")
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
                 self.lines.append("%s:" % sk)
@@ -6265,7 +6277,7 @@ class FnGen:
                 for k, (t, x) in enumerate(d):
                     if (i, k) in mc:
                         sk = self.prog.label()
-                        self.gen(x); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, k)]), "`__` になりうる要素(1 度だけ評価)")
+                        self.in_row(self.gen, x); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, k)]), "`__` になりうる要素(1 度だけ評価)")
                         self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は並びから消える")
                         self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
                         self.lines.append("%s:" % sk)
@@ -6308,17 +6320,16 @@ class FnGen:
                             sk = self.prog.label()
                             if (i, k) in mc:
                                 self.emit("ldr x0, [x29, #%d]" % self.off(mc[(i, k)])); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は書かない")
-                            elif fk_.get((i, k)) == "Q": self.gen_gitem(x)
-                            else: self.gen(x)
+                            else: self.in_row(self.gen_gitem if fk_.get((i, k)) == "Q" else self.gen, x)
                             if fk_.get((i, k)) == "I": self.to_d0(x); self.emit("fmov x0, d0")
                             self.emit("ldr x9, [x29, #%d]" % self.off(self.scon))
                             self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
                             self.lines.append("%s:" % sk)
                         elif i in frow_ and self.prog.kind(x, self.kinds) == "L":
                             st_ = self.tmp(); self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x9, [x29, #%d]" % self.off(st_), "上げる所の始まり")
-                            self.spread_copy(x, self.scon); self.words_to_float(st_, self.scon, x); self.free()
+                            self.in_row(self.spread_copy, x, self.scon); self.words_to_float(st_, self.scon, x); self.free()
                         else:
-                            self.spread_copy(x, self.scon)
+                            self.in_row(self.spread_copy, x, self.scon)
                 self.emit("ldr x11, [x29, #%d]" % self.off(cur)); self.emit("ldr x10, [x29, #%d]" % self.off(self.scon))
                 self.emit("sub x12, x10, x11"); self.emit("lsr x12, x12, #3", "内側のリストの長さ")
             elif kd == "row1m":
@@ -6326,7 +6337,7 @@ class FnGen:
                 self.emit("ldr x11, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x11]", "要素 1 つの行")
                 self.emit("add x9, x11, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon)); self.emit("mov x12, #1", "行の長さ 1")
             elif kd == "sc":
-                self.gen(d)
+                self.in_row(self.gen, d)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x9]", "スカラーの値のセル")
                 self.emit("orr x11, x9, #1", "記述子の ptr = セル | 1(bit0 = スカラーの印)"); self.emit("mov x12, #1")
                 self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
@@ -10259,6 +10270,10 @@ class Program:
                 if inner is not None: out += inner; continue      # `(a b)~` は a b をそのまま並べたのと同じ
             out.append(it)
         return out
+
+    def branch_builds(self, sx):
+        """枝分かれの値 sx(括弧は剥いてある)のどこかの枝(枝の中の枝も)が、器を式で組み立てるか"""
+        return sx[0] == "cases" and any(self.builds(self.strip(v_)) is not None and self.list_values(self.strip(v_)) is None for v_ in self.ret_nodes(sx))
 
     @staticmethod
     def item_info(it):
