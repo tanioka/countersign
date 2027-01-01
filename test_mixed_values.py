@@ -25,7 +25,7 @@ def close(src, more=()):
     return "\n".join([D[w] for w in D if w in need] + [t for _, t in more])
 def fn(e, more=(), x=5): return "0x10000 # %d\n%s\nu : x ? %s\nu (@0x10000)" % (x, close(e, more), e)      # 関数の中で、走らせる時に決まる数 x を使う
 def top(e, more=(), x=5): return "0x10000 # %d\n%s\n%s" % (x, close(e, more), e)
-P1, P2 = [("p1", "p1 : [+ 1]")], [("p1", "p1 : _")]; SL = [("sl", "sl : v ? [> 6,] v"), ("f", "f : [p ~r] ? (sl p) r~")]
+P1, P2 = [("p1", "p1 : [+ 1]")], [("p1", "p1 : _")]; QS = [("q", "q : (mk 5 6) (mk 7 8)")]; SL = [("sl", "sl : v ? [> 6,] v"), ("f", "f : [p ~r] ? (sl p) r~")]
 CASE = [# 左が必ずある `&` の右に残った恒等射・節(関数の長さは `!_`、計算で来た `!_` の長さは 0)
         (top("||((3 4) & _)||"), "0"), (top("||(3 & _)|| + 1"), "1"), (top("||(5 & [+ 1])||"), "0"),
         # 関数の値に付けた名前・括りの口の関数を、論理の辺・`,` の辺・演算の項に置く
@@ -51,9 +51,16 @@ CASE = [# 左が必ずある `&` の右に残った恒等射・節(関数の長�
         (fn("(mk (gt x) x) + 1"), "1"), (fn("(mk (gt x) x) + 1", (), 8), "__"), (top("3 - (mk (ev (@0x10000)) 1)"), "3"), (fn("-(mk (gt x) x)"), "__"), (fn("(mk (gt x) x) * (mk x (gt x))"), "__"), (fn("||ff x||"), "0"), (fn("||ff x||", (), 8), "2"), (fn("(ff x) + 1"), "1"),
         # 文字列・長さの見える器は、要素が前から口へ入り、余りは答えの隣に並ぶ
         (fn("||mk `ab` 3||"), "2"), (fn("(mk `ab` 3) ' 1"), "3"), (fn("(mk s3) ' 1"), "\\c"), (fn("(mk st) ' y"), "\\b"), (fn("(mk v2) ' y"), "8"), (top("||mk ((@0x10000) 3) 1||"), "0"),
+        # 構造体を並べた名前 `q : (mk 5 6) (mk 7 8)` から、構造体を丸ごと引く
+        (top("||q ' 1||", QS), "2"), (top("(q ' 1) ' x", QS), "7"), (top("(q ' 1) + 1", QS), "__"), (top("ln q", [("q", "q : 5 7 (nm zt)")]), "3"), (top("||q||", QS), "2"), (top("ln q", QS), "2"),
+        # 写像の答えを畳んだ物は数、選んだ物 `[|]`・`[&]` は器のまま(中置と同じ)
+        (top("(sd (@0x10000)) + 1", [("sd", "sd : v ? [+] ([* 2,] v)")]), "11"), (fn("([|] ([* 2,] x) 3) + 1"), "__"), (top("([&] 3 ([* 2,] (@0x10000))) + 1"), "__"), (fn("[|] (x > 9) (tl (x x x))"), "[5, 5]"),
+        # 答えが `!_` と決まる計算でも、項の中の書き込みは起きる(呼んだ関数の中の物も)
+        ("u : a ? (1 2) + (0x10008 # a)\nu 7\n@0x10008", "7"), ("u : a ? (a 3) > (0x10008 # a)\nw : b ? (u b) * 2\nw 7\n@0x10008", "7"), (close("mk") + "\nu : a ? (mk a 1) + (0x10008 # a)\nu 7\n@0x10008", "7"), (close("m1") + "\nu : a ? -(m1 1 (0x10008 # a))\nu 7\n@0x10008", "7"),
+        (close("zt") + "\nu : a ? zt + (0x10008 # a)\nu 7\n@0x10008", "7"), (close("m1") + "\nw : a ? (0x10008 # a) & (a + 1)\nu : a ? (m1 1 (w a)) > 1\nu 7\n@0x10008", "7"),
         # 欄が 1 つの構造体も、数ではない。構造体は、ほかの欄の構造体・数と等しくない
         (top("(m1 1 (@0x10000)) > 1"), "__"), (fn("((mk x x) == x) | 7"), "7"), (fn("((mk x 1) == (pw x)) & 7"), "7"), (fn("(mk (1 2) 3) > 2"), "__")]
-STOP = [(top("(f0 zt (@0x10000)) + 1", [("f0", "f0 : [p ~r] ? (r 8) ' 1")]), "9"), (top("(mk (f0 (mk (@0x10000) 5)) 9) ' y"), "9"), (fn("(pq (f0 (mk 1 3)) x) ' 0"), "5"), (top("(pw (mk 1 5)) ' y", [("g", "g : [~p] ? mk p 1")]), "1"), (fn("(mk (h1 (mk 7 1) x) x) ' y"), "5"),
+STOP = [(fn("((mk x 1) == (m2 x 1)) | 7", [("m2", "m2 : a b ? [\n\tp : a\n\tq : b\n]")]), "7"), (top("||q ' 1||", [("s1", "s1 : sw zt"), ("q", "q : s1 zt")]), "3"), (fn("([|] ([* 2,] 5) (0x10008 # x)) & 7"), "7"), (fn("(([* 2,] x) ; (x > 9)) + 1"), "__"), (top("(f0 zt (@0x10000)) + 1", [("f0", "f0 : [p ~r] ? (r 8) ' 1")]), "9"), (top("(mk (f0 (mk (@0x10000) 5)) 9) ' y"), "9"), (fn("(pq (f0 (mk 1 3)) x) ' 0"), "5"), (top("(pw (mk 1 5)) ' y", [("g", "g : [~p] ? mk p 1")]), "1"), (fn("(mk (h1 (mk 7 1) x) x) ' y"), "5"),
         (fn("(pw (tl vs)) * 2"), "[[x: 5, y: 1], 6, [x: 5, y: 1], 6]"), (fn("(mk \\a x) ' y"), "5"), (fn("-((mk 1 `a`) ' x)"), "-1"), (fn("((mk x x) == (x x)) | 7"), "7"), (fn("(m1 1 x) == 5"), "__"), (top("(s2 (@0x10000) (gt (@0x10000))) * 2", (), 3), "[6, 6]"), (fn("ln (p1 | (x > 9))", P1), "__"), (fn("1 (p1 | (x > 9)) 8", P1), "[1, 9]"), (fn("||((x > 9) , p1)||", P1), "__"), (fn("inc ((x > 9) p1)", P2), "1"),
         (fn("fo (~(7 2)) (vs ' x) (2~)", (), 7), "2"), (fn("fq (~(tw (gt x))) 3"), "[3, 4]"), (fn("((dr (gt x)) (gt x)) + 1"), "1")]
 # ---- 関数の値(名前を付けた物と、じかに書いた物)× 置く所 × 使い方
@@ -113,18 +120,26 @@ def prog(r, kind):
 KINDS = ("既定値", "写像", "残り", "構造体")
 def same(w, c):
     """長さ 1 の器 `[x]` と x(`[[7], [8]]` と `[7, 8]`)、構造体 `[x: 1, y: 2]` と欄の値の並び(文字の欄だけなら文字列)は、同じ物の見せ方の違い"""
-    one = lambda v: re.sub(r"\[([^,\[\]]*)\]", r"\1", v); flat = lambda v: re.sub(r"\\(.)(?:, ?)?|`(?:, ?)?", r"\1", re.sub(r"[\[\]]|[a-z]\w*: ?", "", v)).replace(" ", "").strip(",")
-    w, c = T.norm(w), T.norm(c); return one(w) == one(c) or ":" in w and flat(w) == flat(c)
+    one = lambda v: re.sub(r"\[([^,:\[\]]*)\]", r"\1", v); flat = lambda v: re.sub(r"\\(.)(?:, ?)?|`(?:, ?)?", r"\1", re.sub(r"[\[\]]|[a-z]\w*: ?", "", v)).replace(" ", "").strip(",")
+    w, c = T.norm(w), T.norm(c); return one(w) == one(c) or ":" in w and ":" not in c and flat(w) == flat(c)      # 双方に欄の名前があれば、名前と入れ子まで比べる
 def go(p):
     if getattr(T, "PID", None) != os.getpid(): T.PID = os.getpid(); T.D = tempfile.mkdtemp()      # 働き手ごとに別のフォルダ
-    src, want = p; w, c = T.interp(src + "\n"), T.comp(src + "\n"); no = c == "罠" or c.startswith(("断り", "sign: stopped"))
-    return src, want, w, c, w.startswith("断り") or (no or same(w, c)) and (want is None or T.norm(w) == T.norm(want)), no
+    src, want = p; alarm = getattr(T.signal, "alarm", lambda n: 0); alarm(60)
+    try: w, c = T.interp(src + "\n"), T.comp(src + "\n")
+    except T.TO: return src, want, "", "時間切れ", False, False
+    finally: alarm(0)
+    no = c == "罠" or c.startswith(("断り", "sign: stopped"))
+    return src, want, w, c, (want is None and w.startswith("断り") or no or same(w, c)) and (want is None or T.norm(w) == T.norm(want)), no      # 答えを書いた例は、インタープリタの断りも違い
 if __name__ == "__main__":
-    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["例", "断", "名", "乱"]; n = nums[0] if nums else 0; r = random.Random(nums[1] if len(nums) > 1 else 1); bad = 0
-    jobs = {"例": CASE, "断": STOP, "名": [(s, None) for s in r.sample(list(names()), n or 500)], "乱": [(prog(r, k), None) for k in KINDS for _ in range((n or 400) // 4)]}
+    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["例", "断", "名", "乱"]; n = nums[0] if nums else 0; bad = 0
+    def rnd(k): return random.Random("%s %d" % (k, nums[1] if len(nums) > 1 else 1))      # 組ごとに種を分ける(1 組だけ流しても、同じ源)
+    def some(k):
+        if k in ("例", "断"): return CASE if k == "例" else STOP
+        r = rnd(k); every = list(names()) if k == "名" else []
+        return [(s, None) for s in r.sample(every, min(n or 500, len(every)))] if k == "名" else [(prog(r, kind), None) for kind in KINDS for _ in range((n or 400) // 4)]
     with mp.Pool(min(3, os.cpu_count() or 1), maxtasksperchild=60) as pool:
         for k in what:
-            res = pool.map(go, jobs[k], chunksize=4); ng = [x for x in res if not x[4] or k == "例" and x[5]]; bad += len(ng); no = sum(x[5] for x in res)
+            res = pool.map(go, some(k), chunksize=4); ng = [x for x in res if not x[4] or k == "例" and x[5]]; bad += len(ng); no = sum(x[5] for x in res)
             for s, want, w, c, _, _ in ng: print("NG  %sインタープリタ %r / 機械語 %s\n    %s" % ("" if want is None else "はず %r / " % want, w[:120], c[-300:], s.replace("\n", "\n    ")))
             lim = {"名": .2, "乱": .55}.get(k, 1)
             if no > lim * len(res): bad += 1; print("NG  断る形・止まる形が多すぎます: %d / %d" % (no, len(res)))
