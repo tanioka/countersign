@@ -125,6 +125,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
+EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)。--early で入れる。実機で測ってから既定にするかを決める
 MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -219,7 +220,7 @@ def div_magic_good(d, m, s):
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
 
 
-import sign_mul32
+import sign_mul32, sign_early
 MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
 def to_smull(lines):
     """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
@@ -7008,10 +7009,14 @@ class FnGen:
             out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))
             if MUL32FAST[0] and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_mul32.short(out, MUL32FAST[0] >= 2)
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+        quick = None
+        if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
+            out, ok_ = sign_early.early(out, label)
+            if ok_: quick = next(k for k, l_ in enumerate(out) if l_.startswith(".Learly_"))      # 深さの検査は、すぐ返る道の後に置く
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
-            i_ = next((k for k, l_ in enumerate(out) if l_ == "%s:" % label), 0)
+            i_ = quick if quick is not None else next((k for k, l_ in enumerate(out) if l_ == "%s:" % label), 0)
             out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", *(["\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]"] if PAR[0] is None
                                   else ["\tmrs x10, tpidr_el0", "\tldr x10, [x10, #32]  // 限界はスレッドごと(sign_asmpar)"]),
                                  "\tcmp x9, x10", "\tb.lo _sign_deep"]
@@ -25740,7 +25745,7 @@ def strict_lower(nodes, comp_only=False):
 HOLE_NODE = ("not", ("hole",))
 IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-consloop] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--mul32|--no-mul32] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-consloop] [--no-range] [--no-scalar] [--no-neon] [--divconst] [--no-rangediv] [--no-ovfjump] [--mul32|--no-mul32] [--early] [--no-intmin] [--list-v2] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
@@ -25893,6 +25898,8 @@ def main_(argv):
         elif a == "--no-group-space": import sign_interp as _si; _si.GROUP_SPACE[0] = False      # 空白2つ以上の余積(alpha2)を読まない
         elif a == "--no-fuse": FUSE[0] = False
         elif a == "--no-range": DROP_CHECKS[0] = False
+        elif a == "--early": EARLY[0] = True                    # すぐ返る呼びを、枠を作る前に返す(sign_early.py)
+        elif a == "--no-early": EARLY[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)
         elif a == "--no-mul32": MUL32FAST[0] = 0
         elif a == "--ovfjump": OVFJUMP[0] = True                # 比べの項の計算が溢れたら、外れの道へ直に飛ぶ(既定)

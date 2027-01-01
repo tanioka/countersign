@@ -1,0 +1,12 @@
+`speed_deep.sn - a recursion 500 deep, only the last call returns at once`
+`std.sn`@~
+
+dn : n ?
+	n < 1 : 0
+	1 + (dn (n - 1))
+
+go : i acc ?
+	i < 1 : acc
+	go (i - 1) (acc + (dn 500))
+
+println_int (go 100000 0)
