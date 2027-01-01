@@ -2026,7 +2026,8 @@ class Rows:
         if k in ("neg", "abs", "input"): return self.dies(x[1], loc)
         if k == "cmp" or k == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "&"):      # 演算の辺に残った関数は `!_`(R76)
             f = [self.info.fnform(y, {n: 0 for n in loc}) and not self.info.fills(y, loc) for y in (x[1] if k == "cmp" else x[2:])]
-            if any(f) and (k == "cmp" or x[1] == "&" or all(g or self.dies(y, loc) for g, y in zip(f, x[2:]))): return True
+            if any(f) and (x[2] not in (["!="], ["!=="]) if k == "cmp" else x[1] == "&"): return True
+            if any(f) and all(g or self.dies(y, loc) for g, y in zip(f, x[1] if k == "cmp" else x[2:])): return True      # 単独の `!=` も、算術と同じに、有る方が残る(#313 の問1 ウ)
         if (k == "bin" and len(x) == 4 or k == "cmp") and self.info.void_op(x, loc if isinstance(loc, dict) else {}): return True
         if k == "cmp": return (all if len(x[2]) == 1 and x[2][0] in ("!=", "!==") else any)(self.dies(y, loc) for y in x[1]) or self.info.known(x) is True      # `!=` は、片方だけ `!_` なら有る方
         if k == "bin" and len(x) == 4:
