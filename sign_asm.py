@@ -6875,7 +6875,7 @@ class FnGen:
             else:
                 n0_, c0_ = len(self.lines), len(self.__dict__.get("cold", []))
                 self.gen(o)
-                if pure_next and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
+                if pure_next and not (len(ops) == 1 and ops[0] in ("!=", "!==")) and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
             t = self.tmp(); held += 1
             self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項")
             if rq:
@@ -6906,10 +6906,11 @@ class FnGen:
             if ident:
                 if not isc: self.niche()
                 ok, lok = self.prog.label(), self.prog.label()
-                unit_br("x9", prev, lok, False)
-                unit_br("x10", cur, false_label)
-                self.emit("b %s" % ok, "左だけ __ なら成り立つ(値は右)")
-                self.lines.append("%s:" % lok)
+                if ml:
+                    unit_br("x9", prev, lok, False)
+                    if mr: unit_br("x10", cur, false_label)
+                    self.emit("b %s" % ok, "左だけ __ なら成り立つ(値は右)")
+                    self.lines.append("%s:" % lok)
                 if mr: unit_br("x10", cur, ok)
                 if doms[i] != doms[i + 1]: self.emit("tbnz %s, #63, %s" % ("x10" if doms[i + 1] == "U" else "x9", ok), "2^63 以上の UInt はどの Int とも違う")
                 self.emit("cmp x9, x10"); self.emit("b.eq %s" % false_label)
@@ -13238,6 +13239,10 @@ class Program:
                 except AsmError: acc = TOP
                 finally: self.rng = old
             return acc
+        if k == "cmp" and isinstance(n[1], list) and n[1] and (len(n[1]) > 2 or n[2] and n[2][0] in ("!=", "!==")) or k == "bin" and n[1] in ("!=", "!=="):
+            rs_ = [self.vrange(y) for y in (n[1] if k == "cmp" else n[2:4])]      # `!=` は、片方だけ `!_` なら有る方(右のことも)。3 項の範囲は真ん中の項
+            rs_ = [y for y in rs_ if y is not None]
+            return (min(y[0] for y in rs_), max(y[1] for y in rs_)) if rs_ else None
         if k == "cmp" and isinstance(n[1], list) and n[1]: return self.vrange(n[1][0])      # 比べの値は(成り立てば)左の項
         if k == "bin" and n[1] in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="): return self.vrange(n[2])
         if k == "bin" and n[1] == "&": return self.vrange(n[3])
