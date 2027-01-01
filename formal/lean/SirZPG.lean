@@ -376,9 +376,20 @@ theorem opdC_nt (Γ : Ctx) (base d : Nat) (e : E) : NT (opdC Γ base d e) = true
   unfold opdC; exact ite_nt rfl (NT.app ((compB_nt _ _ _).1 _ _) (NT.app rfl (ite_nt rfl rfl)))
 theorem unitB_nt (Γ : Ctx) (base d reg n : Nat) (e : E) : NT (unitB Γ base d reg n e) = true := by
   unfold unitB; exact ite_nt (ite_nt rfl rfl) rfl
+theorem pairC_nt (Γ : Ctx) (base dl dr n : Nat) (c : CmpOp) (l r : E) : NT (pairC Γ base dl dr n c l r) = true := by
+  unfold pairC; simp only
+  exact NT.app rfl (NT.app (ite_nt rfl rfl) (NT.app (unitB_nt _ _ _ _ _ _) (NT.app (unitB_nt _ _ _ _ _ _) rfl)))
 theorem cmpC_nt (Γ : Ctx) (base d n : Nat) (c : CmpOp) (l r : E) : NT (cmpC Γ base d n c l r) = true := by
-  unfold cmpC; simp only
-  exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (NT.app rfl (NT.app (ite_nt rfl rfl) (NT.app (unitB_nt _ _ _ _ _ _) (NT.app (unitB_nt _ _ _ _ _ _) rfl)))))
+  unfold cmpC; exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (pairC_nt _ _ _ _ _ _ _ _))
+theorem chC_nt (Γ : Ctx) (base n : Nat) (xs : List (CmpOp × E)) : ∀ dp d p, NT (chC Γ base n dp d p xs) = true := by
+  induction xs with
+  | nil => intro dp d p; rfl
+  | cons x xs ih => intro dp d p; simp only [chC]; exact NT.app (opdC_nt _ _ _ _) (NT.app (pairC_nt _ _ _ _ _ _ _ _) (ih _ _ _))
+theorem presB_nt (Γ : Ctx) (base d reg n : Nat) (e : E) : NT (presB Γ base d reg n e) = true := by unfold presB; exact ite_nt rfl rfl
+theorem neC_nt (Γ : Ctx) (base d n : Nat) (l r : E) : NT (neC Γ base d n l r) = true := by
+  unfold neC nePC; simp only
+  exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (NT.app rfl (NT.app (ite_nt rfl rfl)
+    (NT.app (ite_nt (NT.app (presB_nt _ _ _ _ _ _) (NT.app (unitB_nt _ _ _ _ _ _) rfl)) rfl) (NT.app (unitB_nt _ _ _ _ _ _) rfl)))))
 theorem valC_nt (Γ : Ctx) (base d n : Nat) (e : E) : NT (valC Γ base d n e) = true := by
   unfold valC; exact NT.app ((compB_nt _ _ _).1 _ _) (ite_nt rfl (ite_nt rfl rfl))
 theorem compQ_nt (Γ : Ctx) (base d : Nat) (c : Cn) : ∀ n, NT (compQ Γ base d n c) = true := by
@@ -386,6 +397,8 @@ theorem compQ_nt (Γ : Ctx) (base d : Nat) (c : Cn) : ∀ n, NT (compQ Γ base d
   | val e => intro n; cases e with
     | cmp c l r => simp only [compQ]; exact ite_nt (cmpC_nt _ _ _ _ _ _ _) (cmpC_nt _ _ _ _ _ _ _)
     | _ => exact valC_nt _ _ _ _ _
+  | ne l r => intro n; exact neC_nt _ _ _ _ _ _
+  | ch l xs => intro n; simp only [compQ]; exact NT.app (opdC_nt _ _ _ _) (chC_nt _ _ _ _ _ _ _)
   | and a b iha ihb => intro n; simp only [compQ]; exact NT.app (iha _) (ihb _)
   | or a b iha ihb => intro n; simp only [compQ]; exact NT.app (iha _) (NT.app rfl (ihb _))
 theorem compV_nt (Γ : Ctx) (base d : Nat) (aw : Bool) (e : E) : NT (compV Γ base d aw e) = true := by

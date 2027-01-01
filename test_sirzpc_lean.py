@@ -22,30 +22,45 @@ def gen_c(r, d):
     elif q < 0.8: a, b = ("op", r.choice("+-"), *((v, n) if r.random() < 0.7 else (n, v))), r.choice([n, ("var", r.randrange(3)), ("lit", 4)])      # `x + 3 < 9`
     else: a, b = E.gen(r, r.randrange(0, 3)), E.gen(r, r.randrange(0, 3))
     if con(a) and con(b): a = v
+    if r.random() < 0.15: return ("ne", a, b) if r.random() < 0.7 else ("ne", b, a)
+    if r.random() < 0.2:                                                         # 連ねた比べ(R119): 向きの揃った 3 項 `0 <= x < 9` か、`=` だけ。隣が字面どうしの物は、前段が畳む
+        os_ = [r.choice(d) for d in [r.choice([["<", "<="], [">", ">="]])] * 2] if r.random() < 0.8 else ["="] * r.randrange(2, 4)
+        ks = [r.choice([v, ("var", r.randrange(3)), n, E.gen(r, r.randrange(0, 3))]) for _ in range(len(os_) + 1)]
+        for i in range(len(os_)):
+            if con(ks[i]) and con(ks[i + 1]): ks[i + 1] = ("var", r.randrange(3))
+        return ("ch", ks[0], list(zip(os_, ks[1:])))
     return ("cmp", op, a, b) if r.random() < 0.7 else ("cmp", op, b, a)
 
 
 def gen_r(r): return [(gen_c(r, r.randrange(0, 3)), E.gen(r, r.randrange(0, 3))) for _ in range(r.randrange(1, 4))] + ([(None, E.gen(r, r.randrange(0, 3)))] if r.random() < 0.8 else [])
 
 
-def src_c(c): return "(%s %s %s)" % (E.src(c[2]), c[1], E.src(c[3])) if c[0] == "cmp" else E.src(c[1]) if c[0] == "val" else "(%s %s %s)" % (src_c(c[1]), {"and": "&", "or": "|"}[c[0]], src_c(c[2]))
+def src_c(c):
+    if c[0] == "cmp": return "(%s %s %s)" % (E.src(c[2]), c[1], E.src(c[3]))
+    if c[0] == "ne": return "(%s != %s)" % (E.src(c[1]), E.src(c[2]))
+    if c[0] == "ch": return "(%s%s)" % (E.src(c[1]), "".join(" %s %s" % (o, E.src(e)) for o, e in c[2]))
+    return E.src(c[1]) if c[0] == "val" else "(%s %s %s)" % (src_c(c[1]), {"and": "&", "or": "|"}[c[0]], src_c(c[2]))
+
+
 def lean_c(c):
-    if c[0] == "cmp": return "(Cn.val (E.cmp .%s %s %s))" % (CMP[c[1]], E.lean(c[2]), E.lean(c[3]))
-    return "(Cn.val %s)" % E.lean(c[1]) if c[0] == "val" else "(Cn.%s %s %s)" % (c[0], lean_c(c[1]), lean_c(c[2]))
+    if c[0] == "cmp": return "(SirZP.Cn.val (E.cmp .%s %s %s))" % (CMP[c[1]], E.lean(c[2]), E.lean(c[3]))
+    if c[0] == "ne": return "(SirZP.Cn.ne %s %s)" % (E.lean(c[1]), E.lean(c[2]))
+    if c[0] == "ch": return "(SirZP.Cn.ch %s [%s])" % (E.lean(c[1]), ", ".join("(.%s, %s)" % (CMP[o], E.lean(e)) for o, e in c[2]))
+    return "(SirZP.Cn.val %s)" % E.lean(c[1]) if c[0] == "val" else "(SirZP.Cn.%s %s %s)" % (c[0], lean_c(c[1]), lean_c(c[2]))
 
 
 def src(rows): return "".join("\n\t%s%s" % ("" if c is None else src_c(c) + " : ", E.src(v)) for c, v in rows)
 def lean(rows):
-    if not rows: return "Rows.nil"
+    if not rows: return "SirZP.Rows.nil"
     c, v = rows[0]
-    return "(Rows.dflt %s)" % E.lean(v) if c is None else "(Rows.row %s %s %s)" % (lean_c(c), E.lean(v), lean(rows[1:]))
+    return "(SirZP.Rows.dflt %s)" % E.lean(v) if c is None else "(SirZP.Rows.row %s %s %s)" % (lean_c(c), E.lean(v), lean(rows[1:]))
 
 
 def main(n=150, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
     for _ in range(n): e = gen_r(r); w = E.asm_body("f : x y z ?%s" % src(e)); es.append((e, w, "f" in E.G.CAP[-1].iflagfns))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (me : Bool) (R : Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW { noCall with me := me } 3 R).map shH))\n"
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (me : Bool) (R : SirZP.Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW { noCall with me := me } 3 R).map shH))\n"
                           + "".join("#eval outW %s %s\n" % ("true" if me else "false", lean(e)) for e, _, me in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = 0

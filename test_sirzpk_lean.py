@@ -23,6 +23,8 @@ def with_calls(r, e, ar, p):
 
 def cond(r, c, ar):
     if c[0] in ("and", "or"): return (c[0], cond(r, c[1], ar), cond(r, c[2], ar))
+    if c[0] == "ne": return ("ne", with_calls(r, c[1], ar, 0.12), with_calls(r, c[2], ar, 0.12))
+    if c[0] == "ch": return ("ch", with_calls(r, c[1], ar, 0.12), [(o, with_calls(r, e, ar, 0.12)) for o, e in c[2]])
     return (c[0], c[1], with_calls(r, c[2], ar, 0.12), with_calls(r, c[3], ar, 0.12)) if c[0] == "cmp" else ("val", with_calls(r, c[1], ar, 0.2))
 
 
@@ -60,7 +62,7 @@ def main(n=150, seed=1):
     r = random.Random(seed); es = []
     while len(es) < n:
         ar, gs, rows = gen_prog(r); t = text(ar, gs, rows); w = E.asm_body(t); es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW A 3 R).map shH))\n"
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW A 3 R).map shH))\n"
                           + "".join("#eval outK %s %s\n" % (a, C.lean(e)) for _, e, a, _ in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = 0

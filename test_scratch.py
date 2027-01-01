@@ -69,6 +69,10 @@ def fproj0(vs, ls, fs):
     p = proj(vs, init=[SET(vs[0], N(1)), {"t": "lclear", "l": ls[0]}]); p["lists"] = ls; p["funcs"] = fs
     p["scripts"].append({"id": 3, "x": 0, "y": 0, "hat": "def", "f": fs[0]["name"], "body": []}); return p
 
+def sign_text(pg):
+    """エディタの「できた Sign」の全部(折りたたんだ道具の部分と、ブロックの部分)。"""
+    return pg.text_content("#tools") + pg.text_content("#code")
+
 def main():
     # --- 式 ---
     vals, err, con, src = play(proj(["a", "b", "c", "d", "e", "f", "g", "h"], init=[
@@ -123,10 +127,12 @@ def main():
     left = {f: tools_of(open(os.path.join(HERE, "sign_projects", f), encoding="utf-8").read()) for f in sorted(os.listdir(os.path.join(HERE, "sign_projects"))) if re.fullmatch(r"jr.*\.sn", f)}
     check("道具: 作品のどれにも、使わない道具の定義が残っていない", {f: v for f, v in left.items() if v}, {})
     hp = {"vars": ["a"], "msgs": ["m"], "sprites": [{"name": "s", "w": 8, "h": 8, "costumes": [["........"] * 8]}], "scripts": [
-        {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77)), {"t": "cldel"}]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
+        {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77))]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
         {"id": 3, "x": 0, "y": 0, "hat": "onnet", "tp": "t/in", "body": [SET("a", N(79))]}, {"id": 4, "x": 0, "y": 0, "hat": "key", "k": "←", "body": [SET("a", N(80))]}]}
     hsrc = gen(hp)
     check("道具: 呼ぶブロックがまだ無い帽子(クローン・メッセージ・ネット・キー)の中身は消えない", [f"# {n})" in hsrc for n in (77, 78, 79, 80)], [True] * 4)
+    vals, err, _, _ = play({**hp, "scripts": hp["scripts"][:1]}, frames=3)
+    check("クローン: 帽子だけの作品も動く(クローンは作られないので、変数は 0 のまま。エラーなし)", (vals, err), ([0], ""))
     check("道具: ブロックを足しても、変数の名前は変わらない(数は、数字の道具が無い作品でも var_number)", names_of(gen(proj(["数"]))), ["var_number"])
     vals, err, con, src = play(vp, frames=3)
     check("変数: 動かして値が入る(px = 5 + 7×3, 点 = 7)", (vals[:2], err), ([26, 7], ""))
@@ -627,14 +633,18 @@ def ui():
             cb = pg.evaluate("""() => [...document.querySelectorAll('#palette .cblk')].map(w => { const h = w.querySelector('.head'), f = w.querySelector('.foot'), r = w.querySelector('.arm'); const cs = e => getComputedStyle(e); return [h.textContent.trim(), cs(h).backgroundColor, cs(f).backgroundColor, cs(r).borderLeftColor]; })""")
             check("画面: 棚の C 形のブロック(もし・くりかえし・各クローンについて)は、頭・腕・足が同じ色", [(n, h == f == r) for n, h, f, r in cb if "各クローン" in n or "もし" in n], [(n, True) for n, h, f, r in cb if "各クローン" in n or "もし" in n])
             check("画面: 棚に「各クローンについて」がある", any("各クローン" in n for n, *_ in cb), True)
-            full = pg.inner_text("#code"); pj_now = gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')")) ) if pg.evaluate("localStorage.getItem('sign_scratch_project')") else None
+            full = sign_text(pg); pj_now = gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')")) ) if pg.evaluate("localStorage.getItem('sign_scratch_project')") else None
             check("画面: できた Sign に、ブロックの文言の説明の行も出る(色つき。生成したコードと同じ)", ("`変数 点(Sign の名前は point)`\npoint : 0x" in full, pg.locator("#code .cm").count() > 0, pj_now is None or full.rstrip("\n") == pj_now.rstrip("\n")), (True, True, True))
+            fold = [pg.locator("#toolsBox").get_attribute("open") is None, pg.is_visible("#tools"), "gfx : " in pg.text_content("#tools"), "gfx : " in pg.text_content("#code"), pg.text_content("#code").startswith("`変数の置き場"), "tick : z ?" in pg.text_content("#code")]
+            check("画面: 道具の部分は折りたたまれ、欄はブロックの部分(変数の置き場)から始まる", fold, [True, False, True, False, True, True])
+            pg.click("#toolsSum"); pg.wait_for_timeout(100); vis = pg.is_visible("#tools"); pg.reload(); pg.wait_for_timeout(500); vis2 = pg.is_visible("#tools"); pg.click("#toolsSum"); pg.wait_for_timeout(100)
+            check("画面: 見出しを押すと道具が開き、開いたことは開き直しても覚えている", (vis, vis2, pg.is_visible("#tools")), (True, True, False))
             pg.uncheck("#showCm"); pg.wait_for_timeout(100)
-            check("画面: 「説明の行も見せる」を外すと、説明の行だけが消える", (re.findall(r"^`", pg.inner_text("#code"), re.M), [l for l in pg.inner_text("#code").split("\n") if l] == [l for l in full.split("\n") if l and not l.startswith("`")]), ([], True))
-            check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (pg.inner_text("#code").rstrip("\n") + "\n"), True)
+            check("画面: 「説明の行も見せる」を外すと、説明の行だけが消える", (re.findall(r"^`", sign_text(pg), re.M), [l for l in sign_text(pg).split("\n") if l] == [l for l in full.split("\n") if l and not l.startswith("`")]), ([], True))
+            check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (sign_text(pg).rstrip("\n") + "\n"), True)
             pg.reload(); pg.wait_for_timeout(500); check("画面: 説明を隠したことは、開き直しても覚えている", pg.is_checked("#showCm"), False)
             pg.check("#showCm"); pg.wait_for_timeout(100)
-            code = lambda: pg.inner_text("#code")
+            code = lambda: sign_text(pg)
             def drag(src, dst_xy, offset=(8, 8)):
                 src.scroll_into_view_if_needed(); pg.wait_for_timeout(80)
                 bb = src.bounding_box(); sx, sy = bb["x"] + offset[0], bb["y"] + offset[1]
