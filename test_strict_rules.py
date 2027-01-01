@@ -5,21 +5,21 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); os.
 import emu_cpu, sign_asm as A, sign_interp as S
 from fixblank import fix
 SAMPLES = [      # (形, 源, 答え)。答えが None なら、処理系もコンパイラも断る
-    ("名前の添字", "l : 1 2 3\nk : 1\nl ' k\n", "__"),
+    ("名前の添字", "l : 1 2 3\nk : 1\nl ' k\n", "!_"),
     ("値の後ろに余った関数", "f : x ? x\nn : 4\nn f\n", "4"), ("値に挟まれた関数", "f : x ? x\n5 f 1\n", "[5, 1]"),
     ("枝の値が `!_` でも答え", "f : x ?\n\tx < 3 : 5 / 0\n\t7\n(f 1) | 9\n", "9"),
     ("条件に立つ名前", "f : x ?\n\tx : 5\n\t7\nf 1\n", "5"), ("条件に立つ、定義の無い名前", "f : x ?\n\tzz : 5\n\t7\nf 1\n", None),
     ("比べの答え", "f : x y ? x != y\nf 3 4\n", "3"),
     ("点なしの比べ", "[>] 3 5 4\n", "5"), ("点なしの比べと `!_`", "[>] 3 __\n", "3"), ("点なしの等しさと `!_`", "[==] 3 __ 3\n", "3"), ("点なしの比べと式", "[<] (1 + 2) 5\n", "3"),
     # 欄が 1 つの構造体は、中身の数ではない
-    ("欄 1 つの構造体の算術", "[k : 1] * 2\n", "__"), ("その名前", "p :\n\tk : 1\np * 2\n", "__"), ("その別名", "p :\n\tk : 1\nx : p\nx + 1\n", "__"), ("それを返す関数", "mk : x ? [k : x]\n(mk 3) + 1\n", "__"),
-    ("それが入った欄", "p :\n\tk :\n\t\tj : 1\n(p ' k) + 1\n", "__"), ("値の口へ渡す", "f : x ? x + 1\nf [a : 1]\n", "__"), ("欄を引けば数", "mk : x ? [k : x]\n((mk 3) ' k) + 1\n", "4"),
+    ("欄 1 つの構造体の算術", "[k : 1] * 2\n", "!_"), ("その名前", "p :\n\tk : 1\np * 2\n", "!_"), ("その別名", "p :\n\tk : 1\nx : p\nx + 1\n", "!_"), ("それを返す関数", "mk : x ? [k : x]\n(mk 3) + 1\n", "!_"),
+    ("それが入った欄", "p :\n\tk :\n\t\tj : 1\n(p ' k) + 1\n", "!_"), ("値の口へ渡す", "f : x ? x + 1\nf [a : 1]\n", "!_"), ("欄を引けば数", "mk : x ? [k : x]\n((mk 3) ' k) + 1\n", "4"),
 ]
 def interp(t):
     S.STRICT_GATES = True; S.MEMORY.clear()
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): r = S.run(t)
-        return S.show(r[-1]).replace("!_", "__")
+        return S.show(r[-1])
     except Exception: return None
 def comp(t):
     with tempfile.TemporaryDirectory() as d:

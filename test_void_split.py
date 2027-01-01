@@ -10,21 +10,21 @@ M = "0x10000 # 5\n0x10008 # 0\n0x10010 # 9\n"; A, B, C = "(@0x10000)", "(@0x1000
 D2 = "f :\n\t\tx\n\t\tp : 2\n\t? x / p\n\n"
 DV = "dv : a b ? a / b\n"; LT = "lt : a b ? (a < b) & b\n"
 CASES = [      # (源, 答え)
-    (M + D2 + "f (%s > 3) %s" % (A, B), "__"),           # f 5 0 は 0 割り。`f 0`(= 0 / 2 = 0)へ落ちない
+    (M + D2 + "f (%s > 3) %s" % (A, B), "!_"),           # f 5 0 は 0 割り。`f 0`(= 0 / 2 = 0)へ落ちない
     (M + D2 + "f (%s > 9) %s" % (A, B), "0"),            # 実引数が `!_`: 消えて `f 0`
     (M + D2 + "f (%s > 3) %s" % (A, C), "0"),
     (M + DV + "dv (%s > 3) %s 7" % (A, B), "7"),         # (dv 5 0) 7
     (M + DV + "dv (%s > 9) %s 7" % (A, B), "0"),         # dv 0 7
-    (M + DV + "dv (%s > 9) 8 %s" % (A, B), "__"),        # dv 8 0
+    (M + DV + "dv (%s > 9) 8 %s" % (A, B), "!_"),        # dv 8 0
     (M + "g : a ? a > 100\ng (%s > 3) 7" % A, "7"),      # (g 5) 7 の g 5 は `!_`
-    (M + "g : a ? a > 100\ng (%s > 9) 7" % A, "__"),     # g 7
+    (M + "g : a ? a > 100\ng (%s > 9) 7" % A, "!_"),     # g 7
     # 撒いた器の畳み込み `f xs~` は `f (f x0 x1) x2`。途中が `!_` なら積んだ途中の値を出さない
-    (M + DV + "h : [~xs] ? dv xs~\nh %s %s" % (A, B), "__"),
-    (M + DV + "h : [~xs] ? dv xs~\nh %s %s %s" % (C, A, B), "__"),
+    (M + DV + "h : [~xs] ? dv xs~\nh %s %s" % (A, B), "!_"),
+    (M + DV + "h : [~xs] ? dv xs~\nh %s %s %s" % (C, A, B), "!_"),
     (M + DV + "h : [~xs] ? dv xs~\nh %s %s" % (C, A), "1"),
     (M + DV + "h : [~xs] ? dv xs~\nh %s" % C, "9"),
     (M + LT + "h : [~xs] ? lt xs~\nh %s %s %s" % (B, A, C), "9"),
-    (M + LT + "h : [~xs] ? lt xs~\nh %s %s" % (C, A), "__"),
+    (M + LT + "h : [~xs] ? lt xs~\nh %s %s" % (C, A), "!_"),
 ]
 D = tempfile.mkdtemp(); fails = 0
 def interp(f, *fl): return (subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), *fl, f], capture_output=True, text=True, timeout=60).stdout.strip().split("\n") or [""])[-1]

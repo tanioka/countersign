@@ -132,7 +132,7 @@ for k, (src, want, stops, *fl_) in enumerate(CASES):
     f = os.path.join(D, f"m{k}.sn"); open(f, "w").write(src + "\n")
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", f], capture_output=True, text=True, env=env, timeout=60)
     got = (r.stdout.strip().split("\n") or [""])[-1]
-    ok(f"{src!r} インタープリタ", got == ("__" if want == "!_" else want), (got, r.stderr[-200:]))      # 試験用の最後の値の表示は `!_` を `__` と綴る
+    ok(f"{src!r} インタープリタ", got == want, (got, r.stderr[-200:]))
     a = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--asm", "--no-lint", *fl_, "--target=linux", "--elf=" + os.path.join(D, f"m{k}.elf"), "-o", os.path.join(D, f"m{k}.s"), f],
                        capture_output=True, text=True, env=env, timeout=300)
     if stops is None:
@@ -141,14 +141,14 @@ for k, (src, want, stops, *fl_) in enumerate(CASES):
     if a.returncode: ok(f"{src!r} コンパイル", False, a.stderr[-300:]); continue
     q = subprocess.run(["qemu-aarch64", os.path.join(D, f"m{k}.elf")], capture_output=True, text=True, timeout=20)
     if stops: ok(f"{src!r} 機械語は最小値で止まる", q.returncode == 3 and "Int minimum" in q.stderr, (q.returncode, q.stdout[-100:], q.stderr[-200:]))
-    else: ok(f"{src!r} 機械語", q.returncode == 0 and (q.stdout.strip().split("\n") or [""])[-1] == ("__" if want == "!_" else want), (q.returncode, q.stdout[-100:], q.stderr[-200:]))
+    else: ok(f"{src!r} 機械語", q.returncode == 0 and (q.stdout.strip().split("\n") or [""])[-1] == want, (q.returncode, q.stdout[-100:], q.stderr[-200:]))
 # 前置 `-` と `|x|` も、最小値に着けば答えが Int の外(2^63)になるので `!_` と int-overflow(V5。算術・`!!` と同じ。インタープリタのみ)
 for src, want in [("-(-9223372036854775808)", "!_"), ("neg : a ? -a\nneg (-9223372036854775808)", "!_"), ("|(-9223372036854775808)|", "!_"),
                   (f"-(0 - {M})", M), (f"|(0 - {M})|", M), ("|(-5)|", "5")]:
     f = os.path.join(D, "u.sn"); open(f, "w").write(src + "\n")
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", f], capture_output=True, text=True, env=env, timeout=60)
     got = (r.stdout.strip().split("\n") or [""])[-1]
-    ok(f"{src!r} 単項(インタープリタ)", got == ("__" if want == "!_" else want), (got, r.stderr[-200:]))
+    ok(f"{src!r} 単項(インタープリタ)", got == want, (got, r.stderr[-200:]))
 # 裸の機械(bare)では、原因の印 7 で止まる
 p = os.path.join(D, "b.sn"); open(p, "w").write("f : x ? x - 1\nf (@0x20000)\n")
 import io, contextlib

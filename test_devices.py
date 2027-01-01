@@ -41,7 +41,7 @@ def uart(src, data):
     finally: os.unlink(n)
 check("UART: 標準入力を 1 バイト読む", uart("@0x9000000", b"A").strip(), "65")
 check("UART: 続けて読むと次のバイト", uart("(@0x9000000) , (@0x9000000)", b"AB").strip(), "[65, 66]")
-check("UART: 入力の終わりは __", uart("@0x9000000", b"").strip(), "__")
+check("UART: 入力の終わりは __", uart("@0x9000000", b"").strip(), "!_")
 check("UART: echo.sn は入力をそのまま返す", uart(open(sample_path.sample("echo.sn"), encoding="utf-8").read(), b"hi\n").split("\n")[0], "hi")
 # --- BLIT(スプライト) ---
 IMG = 0x600000

@@ -78,12 +78,20 @@ F32 = [False]                                  # --check-f32 : Vector のレー�
 def f32(x):
     try: return struct.unpack("<f", struct.pack("<f", x))[0]
     except OverflowError: return math.copysign(float("inf"), x)
+def float_text(x):
+    """Float の外部表現(docs/external_form.md): 読み戻せる最短の桁を、いつも固定小数で書く。Sign の数の字面に指数は無い(grammar.pegjs の number)ので、
+    `1e-05` は `0.00001`、`1e+23` は `100000000000000000000000.0`"""
+    t = repr(float(x))
+    if "e" not in t: return t
+    m, e = t.lstrip("-").split("e"); a, _, b = m.partition("."); k = len(a) + int(e); d = a + b
+    t = "0." + "0" * -k + d if k <= 0 else d.ljust(k, "0") + "." + (d[k:] or "0") if k >= len(d) else d[:k] + "." + d[k:]
+    return ("-" if x < 0 else "") + t
 def f32_repr(x):                               # binary32 として読み戻せる最短の十進表記
     if x != x or x in (float("inf"), float("-inf")): return repr(x)
     for p_ in range(1, 10):
         t = "%.*g" % (p_, x)
-        if f32(float(t)) == x: return repr(float(t))
-    return repr(x)
+        if f32(float(t)) == x: return float_text(float(t))
+    return float_text(x)
 def _float_lit(m):
     """Float の字面(`1.5`、負号つきの `-1.5`)の値。そうでなければ None。"""
     if m[0] == "lit" and isinstance(m[1], float): return m[1]
@@ -481,11 +489,6 @@ REPL_STRICT = [None]
 REPL_PENDING = []                                 # REPL の定義の行で使った、まだ定義の無い名前
 REPL_ENV = [None]                                 # REPL の環境(いま走らせている入力が REPL の物か)
 REPL_VALUE = [False]                              # いまの入力を --strict の値の段で読んだか(表示の綴りと、出す知らせを、ファイルを走らせた時と揃える)
-def repl_show(v):
-    global STRICT_GATES
-    old_ = STRICT_GATES; STRICT_GATES = old_ or REPL_VALUE[0]
-    try: return show(v)
-    finally: STRICT_GATES = old_
 def repl_run(line, env):
     """REPL の1つの入力。既定のモードは --strict の値の段で走らせ、読む段か門で断られたら(効果を出す前なら)前からの既定の読みで走らせ直す"""
     global STRICT_GATES
@@ -1252,22 +1255,44 @@ def norm_hole(args):
         x = xs[0]
         return len(x) if isinstance(x, (list, str, Vec, Struct)) else 1
     return len(xs)
+def text_form(v):
+    """文字列の外部表現。`` `…` `` に入れられない文字(区切りの `` ` `` と改行)は `\\` の文字にして空白で並べる(余積でつながって同じ文字列に読み戻る): `` `a` \\` `b` ``"""
+    return " ".join("\\" + x if x in "`\n\r" else f"`{x}`" for x in re.split("([`\n\r])", v) if x)
+def named_def(f, env):
+    """env から外へたどって、関数 f と同じ定義から来た名前(いちばん外の範囲で先に定義された物。別名 `i : inc` は元の名前になる)。無ければ None"""
+    name = None
+    while env is not None:
+        for k, g in list(dict.items(env.vars)):
+            if (isinstance(g, Closure) and re.fullmatch(r"[^\W\d][\w$]*", k)
+                    and (g is f or g.body is f.body and g.native is f.native and (f.body is not None or f.native is not None) and fn_tree_same(f, g))): name = k; break
+        env = env.parent
+    return name
+def fn_addr_text(f, env, name=None):
+    """関数の番地の外部表現: 定義の名前 `$inc`、数や文字を当てた部分適用は `$[add 1]`、名前の無い関数は `$<fn/N>`"""
+    n = named_def(f, env)
+    if n is None and f.args and all(type(x) in (int, UInt, float, Char, Addr, WInt, Raw) for x in f.args):
+        b = named_def(_cp(f, args=[]), env)
+        if b: return "$[" + " ".join([b] + [show(x) for x in f.args]) + "]"
+    return "$" + (n or name or show(f))
 def show(v):
-    if STRICT_GATES and v is ID: return "_"                                   # --strict の綴り: 恒等射は `_`
-    if v is UNIT or v is ABS: return "!_"                                        # R138: void の綴りは `!_`(既定のモードも同じ。2026-11-29)
-    if STRICT_GATES and is_addr(v): return addr_hex(v)                        # R62: 番地は `0x…` で見せる
+    """値の外部表現(docs/external_form.md)。型と値が決まれば綴りは 1 つで、モード(--strict かどうか)に依らない。正規化もここだけでする"""
+    if v is UNIT or v is ABS: return "!_"                                        # R138: void の綴りは `!_`
+    if v is ID: return "_"
+    if is_addr(v): return addr_hex(v)                                         # R62: 番地は `0x…`(幅は値の一部でない)
+    if isinstance(v, UInt): return "0r%X" % int(v)                            # UInt は `0r…`(Int の `5` と見分ける)
     if isinstance(v, OpenRange): return repr(v)
     if isinstance(v, Lift): return "$?"
-    if isinstance(v, Vec): return "[" + " ".join((f32_repr(float(x)) if F32[0] else repr(float(x))) for x in v) + "]"
+    if isinstance(v, Vec): return "[" + " ".join(f32_repr(float(x)) if F32[0] else float_text(x) for x in v) + "]"      # Vector は空白、List は `,`(`[1.0 2.0 3.0 4.0]` は Vector の字面)
+    if isinstance(v, float): return float_text(v)
     if isinstance(v, Char): return "\\" + v
-    if isinstance(v, str): return f"`{v}`"
-    if isinstance(v, Stream): return "~" + show(list(v))
-    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(x)}" for k, x in v.items()) + "]"
-    if isinstance(v, list): return "[" + ", ".join(show(x) for x in v) + "]"
-    if isinstance(v, Closure):
-        return ("!_" if STRICT_GATES else "__") if v.dead else ("<fn *>" if v.variadic else f"<fn/{rem(v)}>")
-    if isinstance(v, Ref): return "$" + show(v.value)
-    if isinstance(v, VarRef): return "$" + v.name
+    if isinstance(v, str): return text_form(v) if v else "!_"                 # 空文字列は `!_` と同じ値
+    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(v[k])}" for k in sorted(v)) + "]" if v else "!_"      # 欄は名前の順(type_system.md §6.2・stack_abi.md §7.1 の正規順)
+    if isinstance(v, EmptyC): return "[]"                                      # --list-v2 の空の器は `!_` と別の値
+    if isinstance(v, list): return "[" + ", ".join(show(x) for x in v) + "]" if v else "!_"
+    if isinstance(v, Closure): return "!_" if v.dead else "<fn *>" if v.variadic else f"<fn/{rem(v)}>"
+    if isinstance(v, Ref): return fn_addr_text(v.value, v.value.env) if isinstance(v.value, Closure) else "$" + show(v.value)
+    if isinstance(v, VarRef):
+        f = dict.get(v.env.vars, v.name); return fn_addr_text(f, v.env, v.name) if isinstance(f, Closure) else "$" + v.name
     return str(v)
 
 # ============================== 余積 ==============================
@@ -4631,7 +4656,9 @@ class OpenRange:                               # stack_abi §1.3: 開端レン�
             info("int-overflow", f"Int(64 bit)の溢れなので _ です: 規則 {self!r} の {k} 番目は {INT_MIN} 〜 {INT_MAX} の外です")
             return UNIT
         return x
-    def __repr__(self): return f"[{show(self.start)} {self.op} {show(self.step)}]"
+    def __repr__(self):                                                       # 引く刻みは、足す刻みにそろえる(`[9 ~- 2]` と `[9 ~+ -2]` は同じ並び)
+        if self.op == "~-" and type(self.step) in (int, float): return f"[{show(self.start)} ~+ {show(-self.step)}]"
+        return f"[{show(self.start)} {self.op} {show(self.step)}]"
 def iterate_loop(it, fnref):
     f = fnref.value if isinstance(fnref, Ref) else fnref.env.vars.get(fnref.name)
     if isinstance(it, OpenRange):              # stack_abi §1.3: 終了条件は呼び出し元の責任(言語は保証しない)。結果は集めない。抜けるのは本体のエラー・終了だけ
@@ -9381,7 +9408,7 @@ def _cli():                                       # コマンド行の入口(`py
                 with open(sys.argv[1], encoding="utf-8") as fh: src_ = fh.read()
                 if not STRICT_GATES and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
                 else: res = run(src_)
-                if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print("__" if is_unit(res[-1]) else show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
+                if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print(show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
                 # V9: ファイルの定義でない行の値は捨てる(--strict も既定のモードも。利用者の決め 2026-11-30)。値を見るのは REPL か print の類
             except (SyntaxError, SignError, NotImplementedError) as e: report(e)
             except WorkLimit as e: report(e)
@@ -9428,7 +9455,7 @@ def _cli():                                       # コマンド行の入口(`py
                     line = "\n".join(more) + "\n"
                 WARNINGS.clear(); WARN_LINES.clear()
                 try:
-                    for v in repl_run(line, env): print(repl_show(v))
+                    for v in repl_run(line, env): print(show(v))
                     for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
                         if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
                         print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)

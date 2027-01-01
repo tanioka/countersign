@@ -150,7 +150,7 @@ check("UART: 書いた文字が標準出力へ出る(最後に結果の 10 進�
 k = fake_kernel.Kernel(stdin=b"A"); out = run_real("U : 0x9000000\n@U\n", k)
 check("UART: 標準入力から 1 バイト読む", out.strip(), "65")
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\n@U\n", k)
-check("UART: 入力の終わりは __", out.strip(), "__")
+check("UART: 入力の終わりは __", out.strip(), "!_")
 k = fake_kernel.Kernel(); out = run_real("U : 4x09000000\nch : 0u3042\nseq2 (U # ch) (U # 0u000A)\n", k, "utf32")
 check("UART(utf32): 幅 4 の書き込みは UTF-8 で出る", out.startswith("あ\n"), True)
 k = fake_kernel.Kernel(); out = run_real("U : 0x9000000\nseq2 (U # 0xE3) (U # 0x81)\n", k)

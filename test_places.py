@@ -98,7 +98,7 @@ def text(v, word=False):
     if isinstance(v, tuple): return "$" + v[1] if v[0] == "関数" else str(v[1]) if word else "0x%X" % v[1]
     if isinstance(v, dict): return "[" + ", ".join("%s: %s" % (k, text(x)) for k, x in v.items()) + "]"
     return "[" + ", ".join(text(x) for x in v) + "]" if isinstance(v, list) else str(v)
-def plain(s): return re.sub(r"\[([^\[\],:]+)\]", r"\1", re.sub(r"0x([0-9A-Fa-f]+)", lambda m: "0x%X" % int(m.group(1), 16), s.replace("`", "").replace("\\", "").replace("__", "!_")))
+def plain(s): return re.sub(r"\[([^\[\],:]+)\]", r"\1", re.sub(r"0x([0-9A-Fa-f]+)", lambda m: "0x%X" % int(m.group(1), 16), s.replace("`", "").replace("\\", "")))
 def interp(src):
     S.STRICT_GATES = True; S.MEMORY.clear(); S.WARNINGS.clear(); S.STORE_ROWS.clear()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): r = S.run(src)

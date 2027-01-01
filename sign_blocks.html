@@ -216,13 +216,12 @@ class Flt{constructor(v){this.v=v}}
 const U=null;
 const isU=v=>v===U, isNum=v=>typeof v==="bigint"||v instanceof Flt, nv=v=>v instanceof Flt?v.v:v;
 const toI=s=>BigInt(s);
-// 小数の書き方は Python の repr と同じ(sign_interp.py の印字): 2.0・-0.0・1e+16・1e-05・nan・inf
+// 小数の書き方は処理系の表示と同じ(docs/external_form.md): 2.0・-0.0・10000000000000000.0・0.00001・nan・inf。指数は使わない
 function showF(x){
   if(Number.isNaN(x))return"nan"; if(x===Infinity)return"inf"; if(x===-Infinity)return"-inf";
   if(x===0)return Object.is(x,-0)?"-0.0":"0.0";
-  const a=Math.abs(x);
-  if(a>=1e16||a<1e-4)return x.toExponential().replace(/e([+-])(\d)$/,"e$10$2");
-  return Number.isInteger(x)?x.toFixed(1):String(x);
+  const [m,e]=Math.abs(x).toExponential().split("e"), d=m.replace(".",""), k=Number(e)+1;
+  return (x<0?"-":"")+(k<=0?"0."+"0".repeat(-k)+d:k>=d.length?d.padEnd(k,"0")+".0":d.slice(0,k)+"."+d.slice(k));
 }
 function show(v){ if(isU(v))return"!_"; if(v instanceof Flt)return showF(v.v); return String(v) }
 // 小数の剰余は Python の % と同じ(割る数の符号。0 で割ると nan)【実装】。仕様は小数の剰余の符号を決めていない

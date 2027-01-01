@@ -14,5 +14,5 @@ s13: strict=2            default=2            sasm=2
 s14: strict=8            default=8            sasm=8             
 s15: strict=2            default=2            sasm=2             
 s16: strict=12           default=12           sasm=12            
-s17: strict=[s: [x: 1, y: 2], e: [x: 4, y: 6]] default=[s: [x: 1, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 1, y: 2], e: [x: 4, y: 6]]
-s18: strict=[s: [x: 11, y: 2], e: [x: 4, y: 6]] default=[s: [x: 11, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 11, y: 2], e: [x: 4, y: 6]]
+s17: strict=[e: [x: 4, y: 6], s: [x: 1, y: 2]] default=[e: [x: 4, y: 6], s: [x: 1, y: 2]] sasm=[e: [x: 4, y: 6], s: [x: 1, y: 2]]
+s18: strict=[e: [x: 4, y: 6], s: [x: 11, y: 2]] default=[e: [x: 4, y: 6], s: [x: 11, y: 2]] sasm=[e: [x: 4, y: 6], s: [x: 11, y: 2]]

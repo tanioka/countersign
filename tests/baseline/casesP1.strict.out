@@ -4,8 +4,8 @@ p3: strict=[2.5, 3.0]   default=[2.5, 3.0]   sasm=[2.5, 3.0]
 p4: strict=[1.0, 2.0, 1.5] default=[1.0, 2.0, 1.5] sasm=[1.0, 2.0, 1.5]
 p5: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
 p6: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
-p7: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=[1, 2]       sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
-p8: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+p7: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=[1, 0r2]     sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+p8: strict=[1, 0r2]     default=[1, 0r2]     sasm=[1, 0r2]      
 p9: strict=[16.0, 1.5]  default=[16.0, 1.5]  sasm=[16.0, 1.5]   
 p10: strict=[2.0, 3.0]   default=[2.0, 3.0]   sasm=[2.0, 3.0]    
 p11: strict=[2.5, 3.0]   default=[2.5, 3.0]   sasm=[2.5, 3.0]    
@@ -14,10 +14,10 @@ p13: strict=[2.5, -3.0, 7.0] default=[2.5, -3.0, 7.0] sasm=[2.5, -3.0, 7.0]
 r1: strict=!_           default=9223372036854775808 sasm=!_            
 r2: strict=0            default=0            sasm=0             
 r3: strict=-1           default=-1           sasm=-1            
-r4: strict=0            default=0            sasm=0             
-r5: strict=6            default=6            sasm=6             
+r4: strict=0r0          default=0r0          sasm=0r0           
+r5: strict=0r6          default=0r6          sasm=0r6           
 r6: strict=-1           default=-1           sasm=-1            
-r7: strict=18446744073709551615 default=18446744073709551615 sasm=18446744073709551615
+r7: strict=0rFFFFFFFFFFFFFFFF default=0rFFFFFFFFFFFFFFFF sasm=0rFFFFFFFFFFFFFFFF
 g1: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
 g2: strict=2.5          default=2.5          sasm=2.5           
 g3: strict=2            default=2            sasm=2             
@@ -91,7 +91,7 @@ ch8: strict=\b           default=\b           sasm=\b
 ch9: strict=\a           default=\a           sasm=\a            
 ch10: strict=\z           default=\z           sasm=\z            
 ch11: strict=\b           default=\b           sasm=\b            
-ch12: strict=``a`         default=``a`         sasm=``a`          
+ch12: strict=\` `a`       default=\` `a`       sasm=\` `a`        
 ch13: strict=\a           default=\a           sasm=\a            
 ch14: strict=\`           default=\`           sasm=\`            
 ch15: strict=\a           default=\a           sasm=\a            
@@ -101,10 +101,10 @@ ch18: strict=\{           default=\{           sasm=\{
 ch19: strict=`ab`         default=`ab`         sasm=`ab`          
 ch20: strict=`ab`         default=`ab`         sasm=`ab`          
 ch21: strict=`bc`         default=`bc`         sasm=`bc`          
-ch22: strict=``a`         default=``a`         sasm=``a`          
-ch23: strict=``a`         default=``a`         sasm=``a`          
-ch24: strict=``a`         default=``a`         sasm=``a`          
-ch25: strict=``b`         default=``b`         sasm=``b`          
+ch22: strict=\` `a`       default=\` `a`       sasm=\` `a`        
+ch23: strict=\` `a`       default=\` `a`       sasm=\` `a`        
+ch24: strict=\` `a`       default=\` `a`       sasm=\` `a`        
+ch25: strict=\` `b`       default=\` `b`       sasm=\` `b`        
 ch26: strict=\`           default=\`           sasm=\`            
 sp1: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 sp2: strict=2            default=2            sasm=2             
@@ -250,12 +250,12 @@ bt24: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]
 bt25: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
 bt26: strict=\a           default=\a           sasm=\a            
 bt27: strict=`ab`         default=`ab`         sasm=`ab`          
-bt28: strict=``a`         default=``a`         sasm=``a`          
+bt28: strict=\` `a`       default=\` `a`       sasm=\` `a`        
 bt29: strict=\`           default=\`           sasm=\`            
-bt30: strict=``ab`        default=``ab`        sasm=``ab`         
+bt30: strict=\` `ab`      default=\` `ab`      sasm=\` `ab`       
 bt31: strict=`bc`         default=`bc`         sasm=`bc`          
 bt32: strict=\`           default=\`           sasm=\`            
-bt33: strict=``a`         default=``a`         sasm=``a`          
+bt33: strict=\` `a`       default=\` `a`       sasm=\` `a`        
 bt34: strict=`bb`         default=`bb`         sasm=`bb`          
 bt35: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
 bt36: strict=!_           default=!_           sasm=!_            
@@ -446,7 +446,7 @@ pc2: strict=`bc3`        default=`bc3`        sasm=`bc3`
 pc3: strict=`ab1`        default=`ab1`        sasm=`ab1`         
 pc4: strict=`abc5`       default=`abc5`       sasm=`abc5`        
 pc5: strict=\`           default=\`           sasm=\`            
-pc6: strict=``a`         default=``a`         sasm=``a`          
+pc6: strict=\` `a`       default=\` `a`       sasm=\` `a`        
 pc7: strict=\b           default=\b           sasm=\b            
 pc8: strict=\b           default=\b           sasm=\b            
 pc9: strict=`bc`         default=`bc`         sasm=`bc`          
@@ -580,7 +580,7 @@ fz36: strict=-3           default=-3           sasm=-3
 fz37: strict=1            default=1            sasm=1             
 fz38: strict=!_           default=!_           sasm=!_            
 fz39: strict=-3           default=-3           sasm=-3            
-fz40: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=[d: !_, a: -3]
+fz40: strict=[a: -3, d: !_] default=[a: -3, d: !_] sasm=[a: -3, d: !_]
 fz41: strict=1            default=1            sasm=1             
 fz42: strict=1            default=1            sasm=1             
 fz43: strict=!_           default=!_           sasm=!_            
@@ -756,7 +756,7 @@ rk1: strict=5            default=5            sasm=5
 rk2: strict=1            default=1            sasm=1             
 rk3: strict=5            default=5            sasm=5             
 rk4: strict=!_           default=!_           sasm=!_            
-rk5: strict=[z: 5, p: 1] default=[z: 5, p: 1] sasm=[z: 5, p: 1]  
+rk5: strict=[p: 1, z: 5] default=[p: 1, z: 5] sasm=[p: 1, z: 5]  
 rk6: strict=2            default=2            sasm=2             
 rk7: strict=9            default=9            sasm=9             
 rk8: strict=!_           default=!_           sasm=!_            
@@ -809,14 +809,14 @@ sr9: strict=!_           default=!_           sasm=!_
 sr10: strict=!_           default=!_           sasm=!_            
 sr11: strict=!_           default=!_           sasm=!_            
 sr12: strict=!_           default=!_           sasm=!_            
-sr13: strict=[d: `\1`, c: `\1`] default=[d: `\1`, c: `\1`] sasm=[d: `\1`, c: `\1`]
-sr14: strict=[c: !_, d: 7, b: 7, a: 1] default=[c: !_, d: 7, b: 7, a: 1] sasm=[c: !_, d: 7, b: 7, a: 1]
-sr15: strict=[b: `\1`, d: 9, c: 2] default=[b: `\1`, d: 9, c: 2] sasm=[b: `\1`, d: 9, c: 2]
+sr13: strict=[c: `\1`, d: `\1`] default=[c: `\1`, d: `\1`] sasm=[c: `\1`, d: `\1`]
+sr14: strict=[a: 1, b: 7, c: !_, d: 7] default=[a: 1, b: 7, c: !_, d: 7] sasm=[a: 1, b: 7, c: !_, d: 7]
+sr15: strict=[b: `\1`, c: 2, d: 9] default=[b: `\1`, c: 2, d: 9] sasm=[b: `\1`, c: 2, d: 9]
 sr16: strict=[b: `\1`, c: !_, d: !_] default=[b: `\1`, c: !_, d: !_] sasm=[b: `\1`, c: !_, d: !_]
-sr17: strict=[a: 1, d: 1, c: !_] default=[a: 1, d: 1, c: !_] sasm=[a: 1, d: 1, c: !_]
-sr18: strict=[c: 7, a: !_, b: 9] default=[c: 7, a: !_, b: 9] sasm=[c: 7, a: !_, b: 9]
+sr17: strict=[a: 1, c: !_, d: 1] default=[a: 1, c: !_, d: 1] sasm=[a: 1, c: !_, d: 1]
+sr18: strict=[a: !_, b: 9, c: 7] default=[a: !_, b: 9, c: 7] sasm=[a: !_, b: 9, c: 7]
 sr19: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
-sr20: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=[d: !_, a: -3]
+sr20: strict=[a: -3, d: !_] default=[a: -3, d: !_] sasm=[a: -3, d: !_]
 sr21: strict=[d: 9, e: 4.5] default=[d: 9, e: 4.5] sasm=[d: 9, e: 4.5]
 sr22: strict=[d: 3, e: `ab`] default=[d: 3, e: `ab`] sasm=[d: 3, e: `ab`]
 sr23: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
@@ -1155,7 +1155,7 @@ wq6: strict=[3, 7]       default=[3, 7]       sasm=[3, 7]
 wq7: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
 wq8: strict=8            default=8            sasm=8             
 wq9: strict=9            default=9            sasm=9             
-lt1: strict=[b: 7, a: 8] default=[b: 7, a: 8] sasm=[b: 7, a: 8]  
+lt1: strict=[a: 8, b: 7] default=[a: 8, b: 7] sasm=[a: 8, b: 7]  
 lt2: strict=[7, 8, 3]    default=[7, 8, 3]    sasm=[7, 8, 3]     
 lt3: strict=7            default=7            sasm=7             
 lt4: strict=[7, 2]       default=[7, 2]       sasm=[7, 2]        
@@ -1366,12 +1366,12 @@ oy97: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]
 oy98: strict=4            default=4            sasm=4             
 oy99: strict=4            default=4            sasm=4             
 oy100: strict=5            default=5            sasm=5             
-oy101: strict=6            default=6            sasm=6             
-oy102: strict=4            default=4            sasm=4             
-oy103: strict=15           default=15           sasm=15            
-oy104: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073709551614
+oy101: strict=0r6          default=0r6          sasm=0r6           
+oy102: strict=0r4          default=0r4          sasm=0r4           
+oy103: strict=0rF          default=0rF          sasm=0rF           
+oy104: strict=0rFFFFFFFFFFFFFFFE default=0rFFFFFFFFFFFFFFFE sasm=0rFFFFFFFFFFFFFFFE
 oy105: strict=-2           default=-2           sasm=-2            
-oy106: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073709551614
+oy106: strict=0rFFFFFFFFFFFFFFFE default=0rFFFFFFFFFFFFFFFE sasm=0rFFFFFFFFFFFFFFFE
 oy107: strict=!_           default=!_           sasm=!_            
 oz1: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz2: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
@@ -1392,21 +1392,21 @@ oz16: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x
 oz17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(器を `~` で撒く形)   <<<
 oz18: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz19: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
-oz20: strict=[1, 15, 3]   default=[1, 15, 3]   sasm=[1, 15, 3]    
+oz20: strict=[0r1, 0rF, 0r3] default=[0r1, 0rF, 0r3] sasm=[0r1, 0rF, 0r3]
 oz21: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
-oz22: strict=[1, 7]       default=[1, 7]       sasm=[1, 7]        
+oz22: strict=[0r1, 0r7]   default=[0r1, 0r7]   sasm=[0r1, 0r7]    
 oz23: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
 oz24: strict=[0, 7]       default=[0, 7]       sasm=[0, 7]        
 oz25: strict=0            default=0            sasm=0             
 oz26: strict=[0, 7]       default=[0, 7]       sasm=[0, 7]        
 oz27: strict=4            default=4            sasm=4             
 oz28: strict=4            default=4            sasm=4             
-oz29: strict=15           default=15           sasm=15            
-oz30: strict=5            default=5            sasm=5             
-oz31: strict=5            default=5            sasm=5             
-oz32: strict=5            default=5            sasm=5             
+oz29: strict=0rF          default=0rF          sasm=0rF           
+oz30: strict=0r5          default=0r5          sasm=0r5           
+oz31: strict=0r5          default=0r5          sasm=0r5           
+oz32: strict=0r5          default=0r5          sasm=0r5           
 oz33: strict=0            default=0            sasm=0             
-oz34: strict=5            default=5            sasm=5             
+oz34: strict=0r5          default=0r5          sasm=0r5           
 ov1: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]       
 ov2: strict=27           default=27           sasm=27            
 ov3: strict=27           default=27           sasm=27            
@@ -2161,7 +2161,7 @@ ci01: strict=[x: 1, y: 2] default=[x: 1, y: 2] sasm=[x: 1, y: 2]
 ci02: strict=2            default=2            sasm=2             
 ci03: strict=2            default=2            sasm=2             
 ci04: strict=4            default=4            sasm=4             
-ci05: strict=[s: [x: 1, y: 2], e: [x: 4, y: 6]] default=[s: [x: 1, y: 2], e: [x: 4, y: 6]] sasm=[s: [x: 1, y: 2], e: [x: 4, y: 6]]
+ci05: strict=[e: [x: 4, y: 6], s: [x: 1, y: 2]] default=[e: [x: 4, y: 6], s: [x: 1, y: 2]] sasm=[e: [x: 4, y: 6], s: [x: 1, y: 2]]
 ci06: strict=5            default=5            sasm=5             
 ci07: strict=3            default=3            sasm=3             
 ci08: strict=2            default=2            sasm=2             
