@@ -3631,7 +3631,7 @@ def finalize(v):                               # 可変長・デフォルト引�
         if v.variadic and v.args:
             if len(v.args) < v.__dict__.get("sink", 0): return v
             if STRICT_GATES and v.__dict__.get("mapsec") and all(is_unit(a) and not isinstance(a, (list, Stream)) for a in v.args):
-                return _cp(v, args=[])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)
+                return _cp(v, args=[], ru=v.ru or FN_RETURN[0])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)
             _sf = STREAM_FEED[0]; STREAM_FEED[0] = _sf or getattr(v, 'sf', False)
             EFFECTS[0] += 1
             try: return v.native(v.args)
