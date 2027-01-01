@@ -183,7 +183,7 @@ for src_, want in [("f : c ? [(c - \\a) 1]\n\nf \\b\n", True), ("f : c ? [(c && 
     check("%s: %s" % ("None のはず" if want else "None でないはず(文字 * 数 は文字列)", src_.strip().replace("\n", " ⏎ ")), (r_ is None) == want, str(r_))
 # 名前の仮引数 + 残りだけの口(`putstr : base i [~s]`): 残りへ文字列・文字を 1 つ渡す呼びだけを通す
 M_ = "q : a b ? b\np : b i [~s] ?\n\ti >= ||s|| : 0\n\tq ((0x10000 + (0x8 * i)) # ((s ' (i)) - \\a)) (p b (i + 1) s)\n\n"
-for a_, want in [("`abc`", True), ("`c`", True), ("\\a", True), ("7", True), ("[1 2]", False), ("0x10", False), ("__", False), ("(@0x10008)", False)]:
+for a_, want in [("`abc`", True), ("`c`", True), ("\\a", True), ("7", True), ("[1 2]", True), ("[0x10 0x20]", False), ("0x10", False), ("__", False), ("(@0x10008)", False)]:
     r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0 " + a_ + "\n[(@0x10000) 5]\n"), os.path.join(HERE, "_.sn"))
     check("`名前… [~s]` の残りへ %s を渡す: %s" % (a_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
 r_ = V.sensitive_program(S.parse_source(M_ + "p 1 0\n"), os.path.join(HERE, "_.sn"))
@@ -209,6 +209,9 @@ check("積んだ文字列の名前から、関数の中で直に 1 行を引い�
 for src_, want in [("o : a b ?\n\ta < b : 1\n\t_\n\n[(o 1 2) (o 2 1) 5]\n", True), ("o : a b ?\n\ta < b : 1\n\t_\n\n||(o 2 1)||\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("穴を返す枝: %s %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+# 数の器を残りで受ける(`put : i [~v]` に `put 1 (newrec …)`): 要素は数
+r_ = V.sensitive_program(S.parse_source("nr : a b ? [a b (a * 2) 0]\np : i [~v] ? (0x10000 + (0x8 * i)) # ((v ' 0) + (v ' 2))\n\np 1 (nr 3 4)\n[(@0x10008) 1]\n"), os.path.join(HERE, "_.sn"))
+check("数の器を `名前… [~v]` の残りへ渡し、要素を記憶へ書く形は None のはず", r_ is None, str(r_))
 # 文字列をつなぐ呼び(括らずに並べる `pr `Hello, ` name`): どちらの読みでも、つないだ 1 つの文字列。括ると(`pr (`Hello, ` name)`)新しい読みでは 2 つの要素
 C_ = "pr : [~s] ? h (~s) 0\nh : s i ?\n\ti >= ||s|| : i\n\t(0x9000000 # (s ' (i))) : h (~s) (i + 1)\n\t0\n"
 for hl_, cl_, want in [("pr `Hello, ` name", "hello `Sign`", True), ("pr `<` name `>`", "hello \\a", True), ("pr (`Hello, ` name)", "hello `Sign`", False), ("pr `Hello, ` name", "hello 7", False)]:
