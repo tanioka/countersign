@@ -19,7 +19,7 @@ CASES = [      # (源, 最後の行の値)  見本は仕様の R116・R64・R24�
     ("a : 3\nwr : [~q] ? q # 7\nwr (a + 0)\na", "3"),
     ("wr : [~q] ? q # 7\nwr 3", "!_"),
     ("m : 1 2 , 3 4\nwr : [~q] ? q # 7\nwr m~", "!_"),
-    (f"m : 1 2 , 3 4\nwr : [~q] ? q # 7\nwr m~\nm {Q} 0", "[1, 2]"),
+    (f"m : 1 2 , 3 4\nwr : [~q] ? q # 7\nwr m~\nm {Q} 0", "[1 2]"),
     (f"us : 1 2 3\nwr : [~q] ? q # [7 8 9]\nwr [us]\nus {Q} 0", "1"),
     (f"us : 1 2 3\nwr : [~q] ? q # [7 8 9]\nwr (us)\nus {Q} 0", "1"),
     (f"us : 1 2 3\ng : [~t] ? t\nwr : [~q] ? q # [7 8 9]\nwr (g us)\nus {Q} 0", "1"),
@@ -29,13 +29,13 @@ CASES = [      # (源, 最後の行の値)  見本は仕様の R116・R64・R24�
     (f"us : 1 2 3\nwr : [~q] ? q # [7 8 9]\nd : us\nwr us\nus {Q} 0", "7"),
     (f"us : 1 2 3\ntwo : [~xs] ? xs xs\nwr : [~q] ? q # [7 8 9]\nd : two us\nwr us\nd {Q} 0", "1"),
     (f"us : 1 2 3\nhd : [~x] ? x {Q} 0\nhd us", "1"),
-    (f"us : 1 2 3\nhd : [~x] ? x {Q} 0\nhd [us]", "[1, 2, 3]"),
-    (f"us : 1 2 3\nhd : [~x] ? x {Q} 0\nhd ~us", "[1, 2, 3]"),
+    (f"us : 1 2 3\nhd : [~x] ? x {Q} 0\nhd [us]", "[1 2 3]"),
+    (f"us : 1 2 3\nhd : [~x] ? x {Q} 0\nhd ~us", "[1 2 3]"),
     (f"f : [~x] ? x {Q} 0\nf 3", "3"),
-    (f"us : 1 2 3\nus {Q} 1 # 5\nus", "[1, 5, 3]"),
+    (f"us : 1 2 3\nus {Q} 1 # 5\nus", "[1 5 3]"),
     (f"p : [a : 1]\np {Q} a # 9\np {Q} a", "9"),
-    (f"us : 1 2 3\nwr2 : [~q] ? (q {Q} 0) # 9\nwr2 us\nus", "[9, 2, 3]"),
-    ("us : 1 2 3\nw1 : [~q] ? q # [7 8 9]\nw2 : [~q] ? w1 q\nw2 us\nus", "[7, 8, 9]"),
+    (f"us : 1 2 3\nwr2 : [~q] ? (q {Q} 0) # 9\nwr2 us\nus", "[9 2 3]"),
+    ("us : 1 2 3\nw1 : [~q] ? q # [7 8 9]\nw2 : [~q] ? w1 q\nw2 us\nus", "[7 8 9]"),
     ("i : _\ni # 5", "!_"),
 ]
 sys.path.insert(0, HERE)
@@ -96,8 +96,8 @@ def text(v, word=False):
     """印字。word はメモリから読んだ語(種類を持たないので、番地も数で出る)"""
     if v is None: return "!_"
     if isinstance(v, tuple): return "$" + v[1] if v[0] == "関数" else str(v[1]) if word else "0x%X" % v[1]
-    if isinstance(v, dict): return "[" + ", ".join("%s: %s" % (k, text(x)) for k, x in sorted(v.items())) + "]"
-    return "[" + ", ".join(text(x) for x in v) + "]" if isinstance(v, list) else str(v)
+    if isinstance(v, dict): return "[" + ", ".join("%s: %s" % (k, text(x)) for k, x in v.items()) + "]"
+    return "[" + " ".join(text(x) for x in v) + "]" if isinstance(v, list) else str(v)
 def plain(s): return re.sub(r"\[([^\[\],:]+)\]", r"\1", re.sub(r"0x([0-9A-Fa-f]+)", lambda m: "0x%X" % int(m.group(1), 16), s.replace("`", "").replace("\\", "")))
 def interp(src):
     S.STRICT_GATES = True; S.MEMORY.clear(); S.WARNINGS.clear(); S.STORE_ROWS.clear()
@@ -131,7 +131,7 @@ for src, want, can in AT:
     ok("番地 " + src.replace("\n", "⏎"), T.norm(i) == T.norm(want) and (T.norm(c) == T.norm(want) if can else c.startswith("断り")), (want, i, c))
 # ---- R29・R116: `#` の右に残った恒等射(`_`・`i`)は `(unit _)` の `!_`。何も書かず、知らせない(前は恒等射で書き潰していた)
 _U = "i : _\nbox : 7\nvs : 1 2 3\nst : [a : 7]\n0x10000 # 5\n"
-for w_, look_, was_, ans_ in (("box # R", "box", "7", "!_"), ("(vs ' 1) # R", "vs", "[1, 2, 3]", "!_"), ("(vs ' [0 ~ 0]) # R", "vs", "[1, 2, 3]", "!_"), ("(st ' a) # R", "st", "[a: 7]", "!_"), ("0x10000 # R", "@0x10000", "5", "0x10000")):
+for w_, look_, was_, ans_ in (("box # R", "box", "7", "!_"), ("(vs ' 1) # R", "vs", "[1 2 3]", "!_"), ("(vs ' [0 ~ 0]) # R", "vs", "[1 2 3]", "!_"), ("(st ' a) # R", "st", "[a: 7]", "!_"), ("0x10000 # R", "@0x10000", "5", "0x10000")):
     for r_ in ("_", "i", "(_)", "[_]", "(3 < 2)"):
         o_ = S.STRICT_GATES; S.STRICT_GATES = True; S.WARNINGS.clear()
         try: v_ = [S.show(x) for x in S.run(_U + w_.replace("R", r_) + "\n" + look_ + "\n")][-2:]; n_ = [k[0] for k in S.WARNINGS]

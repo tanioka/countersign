@@ -3,7 +3,7 @@ d02: strict=3            default=3            sasm=3
 d03: strict=1            default=1            sasm=1             
 d04: strict=0            default=0            sasm=0
 d05: strict=\a           default=\a           sasm=\a            
-d06: strict=[1, 1, 3, 3] default=[1, 1, 3, 3] sasm=[1, 1, 3, 3]  
+d06: strict=[1 1 3 3]    default=[1 1 3 3]    sasm=[1 1 3 3]     
 d07: strict=!_           default=!_           sasm=!_
 d08: strict=!_           default=!_           sasm=!_
 d09: strict=6            default=6            sasm=6             

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """値の外部表現(docs/external_form.md)の試験。
 1. 型ごとの綴り(表のとおり)。既定と --strict で同じ
-2. 正規化: 同じ値は、どう書いても・どう計算しても同じ綴り(欄の順・番地の幅・別名・桁の書き方)
+2. 正規化: 同じ値は、どう書いても・どう計算しても同じ綴り(番地の幅・別名・桁の書き方)
 3. 読み戻し: 表示をそのまま源に書くと、同じ型の同じ値になる(読み戻せない物は NOT_BACK に書く)
 4. 乱数の値で 3 と、綴りが違えば `==` が成り立たない事
 python3 test_external_form.py [種] [件数]"""
@@ -36,14 +36,18 @@ TABLE = [      # (源, 外部表現)
     ("\\a", "\\a"), ("s", "`a`"), ("x : `abc`\nx", "`abc`"), ("x : `a` \\` `b`\nx", "`a` \\` `b`"), ("x : `a` \\\n `b`\nx", None), ("x : \\a \\b\nx", "`ab`"), ("x : ``\nx", "!_"),
     ("3 < 2", "!_"), ("nosuch", "!_"), ("i2 : _\n$i2", "$_"), ("$_", "$_"),
     ("$inc", "$inc"), ("$i", "$inc"), ("$j", "$inc"), ("$[i]", "$inc"), ("$p", "$p"), ("$[add 1]", "$p"), ("$[add 2]", "$[add 2]"), ("$[x ? x * 2]", "$<fn/1>"),
-    ("1 2 3", "[1, 2, 3]"), ("[1 2 3]", "[1, 2, 3]"), ("1 , 2 , 3", "[1, 2, 3]"), ("[1 ~ 3]", "[1, 2, 3]"), ("[5]", "5"), ("h 5", "[5]"), ("~[1 2]", "[[1, 2]]"), ("1 2 , 3 4", "[[1, 2], [3, 4]]"),
-    ("0r3 , 0r4", "[0r3, 0r4]"), ("0x10 , 0x20", "[0x10, 0x20]"), ("1 , 2.5", "[1.0, 2.5]"), ("1 , \\a", "[1, \\a]"), ("`ab` , `c`", "[`ab`, `c`]"), ("x : `a` \\` , `b`\nx", "[`a` \\`, `b`]"), ("$i , $inc", "[$inc, $inc]"),
-    ("[1.0 2.0 3.0 4.0]", "[1.0 2.0 3.0 4.0]"), ("1.0 , 2.0 , 3.0 , 4.0", "[1.0, 2.0, 3.0, 4.0]"),
-    (YX + "t", "[x: [a: \\c, b: `q`], y: 3]"), (XY + "t", "[x: [a: \\c, b: `q`], y: 3]"), (YX + "t , t", "[[x: [a: \\c, b: `q`], y: 3], [x: [a: \\c, b: `q`], y: 3]]"), (YX + "t ' 0", "3"),
+    ("1 2 3", "[1 2 3]"), ("[1 2 3]", "[1 2 3]"), ("1 , 2 , 3", "[1 2 3]"), ("[1 ~ 3]", "[1 2 3]"), ("[5]", "5"), ("h 5", "[5]"), ("~[1 2]", "[[1 2]]"), ("1 2 , 3 4", "[[1 2] [3 4]]"),
+    ("0r3 , 0r4", "[0r3 0r4]"), ("0x10 , 0x20", "[0x10 0x20]"), ("1 , 2.5", "[1.0 2.5]"), ("1 , \\a", "[1 \\a]"), ("`ab` , `c`", "[`ab` `c`]"), ("x : `a` \\` , `b`\nx", "[(`a` \\`) `b`]"), ("$i , $inc", "[$inc $inc]"),
+    ("[1.0 2.0 3.0 4.0]", "[1.0 2.0 3.0 4.0]"), ("1.0 , 2.0 , 3.0 , 4.0", "[1.0 2.0 3.0 4.0]"),
+    (YX + "t", "[y: 3, x: [b: `q`, a: \\c]]"), (XY + "t", "[x: [a: \\c, b: `q`], y: 3]"), (YX + "t , t", "[[y: 3, x: [b: `q`, a: \\c]] [y: 3, x: [b: `q`, a: \\c]]]"), (YX + "t ' 0", "3"),
     ("[1 ~+ 2]", "[1 ~+ 2]"), ("[1 ~- 2]", "[1 ~+ -2]"), ("[1 ~+ -2]", "[1 ~+ -2]"), ("[3 ~* 2]", "[3 ~* 2]"),
 ]
-NOT_BACK = {"h 5", "~[1 2]", "1.0 / 0.0", "-1.0 / 0.0", "0.0 / 0.0", "3 < 2", "nosuch", "x : ``\nx", "$[x ? x * 2]", YX + "t", XY + "t", YX + "t , t"}      # 長さ 1 の器・∞・NaN・`!_`・名前の無い関数・構造体(1 行では書けない)
-def back(text, strict=False): return form(PRE + "w__ : " + text + "\nw__", strict)
+NOT_BACK = {"h 5", "~[1 2]", "1.0 / 0.0", "-1.0 / 0.0", "0.0 / 0.0", "3 < 2", "nosuch", "x : ``\nx", "$[x ? x * 2]", YX + "t", XY + "t", YX + "t , t", "1 , \\a", "x : `a` \\` , `b`\nx"}      # 長さ 1 の器・∞・NaN・`!_`・名前の無い関数・構造体(1 行では書けない)・文字と数の混ざる List・区切りの文字を含む文字列の List
+V2 = ("[[", "[`", "[(")      # 入れ子・文字列の List は、括りの中を要素の席と読む時(--list-v2。チートシートの読み)に読み戻る
+def back(text, strict=False):
+    S.LIST_V2[0] = text.startswith(V2)
+    try: return form(PRE + "w__ : " + text + "\nw__", strict)
+    finally: S.LIST_V2[0] = False
 def table():
     for src, want in TABLE:
         for strict in (False, True):
@@ -71,15 +75,17 @@ def same(a, b):
 def rows(seed, n):
     r = random.Random(seed); seen = {}
     for _ in range(n):
-        v = rnd_value(r); t = S.show(v); w = value("w__ : " + t + "\nw__")
+        v = rnd_value(r); t = S.show(v)
+        if isinstance(v, list) and (any(isinstance(x, str) and "`" in x for x in v) or any(isinstance(x, list) and len(x) == 4 and type(x[0]) is float for x in v)): continue      # 区切りの文字を含む文字列の List・Float 4 つの行
+        S.LIST_V2[0] = t.startswith(V2); w = value("w__ : " + t + "\nw__"); S.LIST_V2[0] = False
+        if isinstance(w, S.Vec): ok("Float 4 つの List は Vector に読み戻る", isinstance(v, list) and len(v) == 4 and list(w) == v, True); continue
         ok("乱数 %s の読み戻し(型と値)" % t, same(v, w) or (type(w).__name__, w), True)
         ok("乱数 %s をもう一度表示" % t, S.show(w) if not (isinstance(w, str) and w.startswith("断り")) else w, t)
         if t in seen: ok("同じ綴り %s は同じ値" % t, same(seen[t], v), True)
         seen[t] = v
-    for _ in range(n // 4):                                    # 構造体: 欄をどの順に書いても同じ綴り
-        fs = [(k, r.randint(0, 99)) for k in r.sample(["a", "b", "ab", "x1", "zz", "k", "_q"], r.randint(2, 5))]; out = set()
-        for _ in range(3): r.shuffle(fs); out.add(form("t : [\n" + "".join("\t%s : %d\n" % f for f in fs) + "]\n\nt"))
-        ok("構造体 %r" % sorted(fs), out, {"[" + ", ".join("%s: %d" % f for f in sorted(fs)) + "]"})
+    for _ in range(n // 4):                                    # 構造体: 欄は書いた順
+        fs = [(k, r.randint(0, 99)) for k in r.sample(["a", "b", "ab", "x1", "zz", "k", "_q"], r.randint(2, 5))]
+        ok("構造体 %r" % fs, form("t : [\n" + "".join("\t%s : %d\n" % f for f in fs) + "]\n\nt"), "[" + ", ".join("%s: %d" % f for f in fs) + "]")
 if __name__ == "__main__":
     table(); rows(int(sys.argv[1]) if len(sys.argv) > 1 else 1, int(sys.argv[2]) if len(sys.argv) > 2 else 400)
     print("%d 件 ok、%d 件 NG" % (n_ok, bad)); sys.exit(1 if bad else 0)

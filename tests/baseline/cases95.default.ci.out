@@ -1,10 +1,10 @@
 p1: strict=[6]          default=[6]          sasm=[6]           
 p2: strict=[6]          default=[6]          sasm=[6]           
-p3: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
-p4: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
-p5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+p3: strict=[1 2 3]      default=[1 2 3]      sasm=[1 2 3]       
+p4: strict=[1 2 3]      default=[1 2 3]      sasm=[1 2 3]       
+p5: strict=[2 2 3]      default=[2 2 3]      sasm=[2 2 3]       
 p6: strict=1            default=1            sasm=1             
-p7: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+p7: strict=[6 6]        default=[6 6]        sasm=[6 6]         
 p8: strict=!_           default=!_           sasm=!_            
 p9: strict=!_           default=!_           sasm=!_            
 p10: strict=[1]          default=[1]          sasm=[1]           

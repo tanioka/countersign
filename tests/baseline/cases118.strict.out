@@ -16,9 +16,9 @@ y15: strict=1            default=1            sasm=1
 y16: strict=\a           default=\a           sasm=\a            
 y17: strict=`b`          default=`b`          sasm=`b`           
 y18: strict=!_           default=!_           sasm=!_            
-y21: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
-y22: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
-y23: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
-y24: strict=[[1], [2, 3, 4]] default=[[1], [2, 3, 4]] sasm=[[1], [2, 3, 4]]
-y25: strict=[[1, 2, 3], [4]] default=[[1, 2, 3], [4]] sasm=[[1, 2, 3], [4]]
-y26: strict=[1, 2, 0]    default=[1, 2, 0]    sasm=[1, 2, 0]     
+y21: strict=[[1] [2 3] [4]] default=[[1] [2 3] [4]] sasm=[[1] [2 3] [4]]
+y22: strict=[[1] [2 3] [4]] default=[[1] [2 3] [4]] sasm=[[1] [2 3] [4]]
+y23: strict=[[1] [2 3] [4]] default=[[1] [2 3] [4]] sasm=[[1] [2 3] [4]]
+y24: strict=[[1] [2 3 4]] default=[[1] [2 3 4]] sasm=[[1] [2 3 4]] 
+y25: strict=[[1 2 3] [4]] default=[[1 2 3] [4]] sasm=[[1 2 3] [4]] 
+y26: strict=[1 2 0]      default=[1 2 0]      sasm=[1 2 0]       

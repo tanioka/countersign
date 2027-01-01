@@ -6,7 +6,7 @@ import emu_cpu, sign_asm as A, sign_interp as S
 from fixblank import fix
 SAMPLES = [      # (形, 源, 答え)。答えが None なら、処理系もコンパイラも断る
     ("名前の添字", "l : 1 2 3\nk : 1\nl ' k\n", "!_"),
-    ("値の後ろに余った関数", "f : x ? x\nn : 4\nn f\n", "4"), ("値に挟まれた関数", "f : x ? x\n5 f 1\n", "[5, 1]"),
+    ("値の後ろに余った関数", "f : x ? x\nn : 4\nn f\n", "4"), ("値に挟まれた関数", "f : x ? x\n5 f 1\n", "[5 1]"),
     ("枝の値が `!_` でも答え", "f : x ?\n\tx < 3 : 5 / 0\n\t7\n(f 1) | 9\n", "9"),
     ("条件に立つ名前", "f : x ?\n\tx : 5\n\t7\nf 1\n", "5"), ("条件に立つ、定義の無い名前", "f : x ?\n\tzz : 5\n\t7\nf 1\n", None),
     ("比べの答え", "f : x y ? x != y\nf 3 4\n", "3"),

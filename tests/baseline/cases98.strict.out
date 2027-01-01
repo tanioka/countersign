@@ -1,6 +1,6 @@
-c1: strict=[10, 10]     default=[10, 10]     sasm=[10, 10]      
-c2: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
-c3: strict=[10, 12, 10, 12, 10, 12] default=[10, 12, 10, 12, 10, 12] sasm=[10, 12, 10, 12, 10, 12]
+c1: strict=[10 10]      default=[10 10]      sasm=[10 10]       
+c2: strict=[10 12 10 12] default=[10 12 10 12] sasm=[10 12 10 12] 
+c3: strict=[10 12 10 12 10 12] default=[10 12 10 12 10 12] sasm=[10 12 10 12 10 12]
 c4: strict=!_           default=!_           sasm=!_            
 c5: strict=2            default=2            sasm=2             
 c6: strict=6            default=6            sasm=6             
@@ -11,7 +11,7 @@ c10: strict=1            default=1            sasm=1
 c11: strict=44           default=44           sasm=44            
 c12: strict=[5]          default=[5]          sasm=[5]           
 c13: strict=10           default=10           sasm=10            
-c14: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
+c14: strict=[10 7]       default=[10 7]       sasm=[10 7]        
 d1: strict=[20]         default=[20]         sasm=[20]          
 d2: strict=[20]         default=[20]         sasm=[20]          
 d3: strict=[5]          default=[5]          sasm=[5]           

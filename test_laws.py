@@ -300,7 +300,7 @@ def check1(case):
 c = law("R5/M3", "4つの読み: 適用・合成・構築・逆適用(余積の左から縮める)")
 val(c, "inc 5", "6"); val(c, "sq : x ? x * x\nsq 3", "9"); val(c, "add 1 2", "3")
 val(c, "(add 1) 2", "3"); val(c, "x : add 1\nx 5", "6")
-val(c, "1 2", "[1, 2]"); val(c, "[1 2]~ 3", "[1, 2, 3]"); val(c, "[1 2] 3", "[[1, 2], 3]")   # ~ の付いた側だけ段を下ろす(list_model.md §2.2)
+val(c, "1 2", "[1 2]"); val(c, "[1 2]~ 3", "[1 2 3]"); val(c, "[1 2] 3", "[[1 2] 3]")   # ~ の付いた側だけ段を下ろす(list_model.md §2.2)
 
 c = law("R6/M4", "順: compose > apply > reverse-apply(図式の順 f g x = g (f x))")
 val(c, "double inc 5", "11"); val(c, "5 double inc", "11", strict="5"); val(c, "inc double 5", "12")   # strict(R47): 値の後ろの関数は積まれて余る
@@ -319,50 +319,50 @@ val(c, "(f2 10) inc 3", "8"); val(c, "f2 1 inc 2", "0", only="strict"); val(c, "
 
 # ============================================================ 余りと口
 c = law("R35/M16", "余りは後ろに積む。余りの印と G12 は廃止(左からの畳み込みで決まる)")
-val(c, "inc 1 2", "[2, 2]"); val(c, "k1 1 2", "1")
-val(c, "5 inc 3 4", "[5, 4, 4]", only="strict"); val(c, "inc 1 2 inc", "[2, 2]", only="strict")
+val(c, "inc 1 2", "[2 2]"); val(c, "k1 1 2", "1")
+val(c, "5 inc 3 4", "[5 4 4]", only="strict"); val(c, "inc 1 2 inc", "[2 2]", only="strict")
 val(c, "(adder 5) 3", "8", only="default"); val(c, "(adder 5) 3", "8", only="strict")      # 本体の根に残った関数は、関数のまま返る(#313 の問3 ウ)
 
 # ============================================================ 逆適用
 c = law("R47/逆適用", "逆適用は廃止(2026-10-24): 値の後ろの関数は積まれて右からだけ受ける。何も受けなければ余って消える(既定は旧 alpha の逆適用)")
 val(c, "5 inc", "6", strict="5"); val(c, "5 double inc", "11", strict="5"); val(c, "5 [x ? x + 1]", "6", strict="5")
 val(c, "5 (f2 1)", "5", only="strict"); val(c, "al : inc\n5 al", "5", only="strict"); val(c, "5 [inc]", "5", only="strict")
-val(c, "5 inc 3", "[5, 4]", only="strict"); val(c, "5 f2 1", "5", only="strict")
+val(c, "5 inc 3", "[5 4]", only="strict"); val(c, "5 f2 1", "5", only="strict")
 c = law("R47/左が2項以上", "値の後ろの関数は、左が2項以上でも何も取らない(1 2 inc は 1 2 の後ろに inc が余る)")
-val(c, "1 2 inc", "[1, 2]", only="strict"); val(c, "1 2 inc 3", "[1, 2, 4]", only="strict")
+val(c, "1 2 inc", "[1 2]", only="strict"); val(c, "1 2 inc 3", "[1 2 4]", only="strict")
 c = law("R47/点なし", "点なしも値の後ろに積まれて値を取らない(G10 は廃止)")
 val(c, "5 [+ 1]", "5", only="strict"); val(c, "5 inc [* 2]", "5", only="strict")
-val(c, "1 2 [+] 3 4", "[1, 2, 7]", only="strict"); val(c, "5 [-_]", "5", only="strict")
+val(c, "1 2 [+] 3 4", "[1 2 7]", only="strict"); val(c, "5 [-_]", "5", only="strict")
 c = law("R41", "可変長の口は並びの終わりまで受ける。後から合成された関数にも流れる")
 val(c, "[+] 1 2 inc 3", "7", only="strict"); val(c, "inc [+] 5 6", "12", only="strict")
-val(c, "n 1 2 3", "[1, 2, 3]"); val(c, "[+] 1 2 3", "6")
+val(c, "n 1 2 3", "[1 2 3]"); val(c, "[+] 1 2 3", "6")
 c = law("R47/G8G9廃止", "G8・G9 は廃止: 値の後ろに積まれた関数が、右の実引数を普通に受ける")
-val(c, "xs~ inc", "~[1, 2]", only="strict"); val(c, "5 add 3 _", "5", only="strict"); val(c, "5 f2 _ 3 4", "[5, -1]", only="strict")
+val(c, "xs~ inc", "~[1 2]", only="strict"); val(c, "5 add 3 _", "5", only="strict"); val(c, "5 f2 _ 3 4", "[5 -1]", only="strict")
 val(c, "5 f2", "5", only="strict"); val(c, "5 f2 _", "5", only="strict")
 c = law("R51/撒いた並び", "撒いた並びは流れの1項: 口が2つなら左からの畳み込み、口が1つなら書き下し(写像は [f,] だけ)、ほかは G19(2026-10-25 に決定)")
 M = "map : f [~l] ? [@f,] l~\nmap2 : f [~t] ? @f t~\nvs : 1 , 2 , 3\n"
-val(c, "inc vs~", "[2, 2, 3]", only="strict"); val(c, "add vs~", "6", only="strict"); val(c, "add 1 vs~", "[2, 2, 3]", only="strict")
-val(c, "[+ 1] [1 2 3]~", "[2, 2, 3]", only="strict"); val(c, "inc [5]~", "6", only="strict"); val(c, "add [5]~ 3", "[5, 3]", only="strict")
+val(c, "inc vs~", "[2 2 3]", only="strict"); val(c, "add vs~", "6", only="strict"); val(c, "add 1 vs~", "[2 2 3]", only="strict")
+val(c, "[+ 1] [1 2 3]~", "[2 2 3]", only="strict"); val(c, "inc [5]~", "6", only="strict"); val(c, "add [5]~ 3", "[5 3]", only="strict")
 val(c, "add []~", "__", only="strict")
-val(c, "5 add vs~", "[5, 6]", only="strict"); val(c, "5 (add 1) vs~", "[5, 2, 2, 3]", only="strict"); val(c, "5 add 7~ 3", "[5, 7, 3]", only="strict"); val(c, "5 add [7]~ 3", "[5, 7, 3]", only="strict")      # 値の後ろに積まれた関数へ来た流れも同じ(中身が 1 つでも)
-val(c, "tw : x ? x x\n5 tw vs~", "[5, 1, 1, 2, 3]", only="strict")                                                                    # 答えが器でも、残りと同じ階に積む
-val(c, M + "map2 $inc vs", "[2, 2, 3]", only="strict")
+val(c, "5 add vs~", "[5 6]", only="strict"); val(c, "5 (add 1) vs~", "[5 2 2 3]", only="strict"); val(c, "5 add 7~ 3", "[5 7 3]", only="strict"); val(c, "5 add [7]~ 3", "[5 7 3]", only="strict")      # 値の後ろに積まれた関数へ来た流れも同じ(中身が 1 つでも)
+val(c, "tw : x ? x x\n5 tw vs~", "[5 1 1 2 3]", only="strict")                                                                    # 答えが器でも、残りと同じ階に積む
+val(c, M + "map2 $inc vs", "[2 2 3]", only="strict")
 val(c, "inc []~ 5", "6"); val(c, "inc []~", "__", only="strict"); warns(c, "inc []~", "leftover-lambda"); gate(c, "f3 vs~", "G19"); gate(c, "[<<] vs~", "G19")
-val(c, "add 1 2 3", "[3, 3]", only="strict")
+val(c, "add 1 2 3", "[3 3]", only="strict")
 c = law("R50", "[F,] の写像: F は口が1つの関数(名前・@f・括り・点なし)。撒いた流れも器も要素ごとに写す")
-val(c, "[+ 1,] [1 2 3]~", "[2, 3, 4]", only="strict"); val(c, "[inc,] [1 2 3]~", "[2, 3, 4]", only="strict")
-val(c, M + "map $inc vs", "[2, 3, 4]", only="strict"); val(c, M + "map $[+ 10] vs", "[11, 12, 13]", only="strict")
+val(c, "[+ 1,] [1 2 3]~", "[2 3 4]", only="strict"); val(c, "[inc,] [1 2 3]~", "[2 3 4]", only="strict")
+val(c, M + "map $inc vs", "[2 3 4]", only="strict"); val(c, M + "map $[+ 10] vs", "[11 12 13]", only="strict")
 c = law("R42", "評価する所の終わりに残った未評価のラムダは _ 。: の右辺は式を指すだけで、関数のまま")
 val(c, "add 1", "__", only="strict"); val(c, "inc add 5", "__", only="strict")
 val(c, "a1 : add 1\na1 2", "3"); val(c, "c1 : inc inc\nc1 1", "3")
 
 # ============================================================ 門 G3–G7
 c = law("G3", "G3: L を含む括らない並びは , の直の被演算子にならない")
-val(c, "inc 1 , inc 2", "[2, 3]", only="strict"); val(c, "(inc 1) , (inc 2)", "[2, 3]")      # R121: `,` の辺も左から畳む(G3 は廃止)
-c = law("G4/R88", "前置 ~ の項が2項以上の並び。`~_` は書いた `[_]` と同じ項(R88。G4 は廃止)"); val(c, "~1 2 3", "[1, 2, 3]", only="strict"); same(c, "~_ 5", "[_] 5", only="strict"); same(c, "inc ~_", "inc [_]", only="strict"); val(c, "~[1 2 3]", "[1, 2, 3]")
+val(c, "inc 1 , inc 2", "[2 3]", only="strict"); val(c, "(inc 1) , (inc 2)", "[2 3]")      # R121: `,` の辺も左から畳む(G3 は廃止)
+c = law("G4/R88", "前置 ~ の項が2項以上の並び。`~_` は書いた `[_]` と同じ項(R88。G4 は廃止)"); val(c, "~1 2 3", "[1 2 3]", only="strict"); same(c, "~_ 5", "[_] 5", only="strict"); same(c, "inc ~_", "inc [_]", only="strict"); val(c, "~[1 2 3]", "[1 2 3]")
 c = law("G6", "G6: 前置 @ は並びの頭だけ"); val(c, "y : 3\ny @x", "3", only="strict")      # R126: G6 は廃止(種類の未知な項として値の段が畳む)
 c = law("G7/R87", "G7: 種類が未知(関数に値の印・値の演算子の被演算子に関数・撒けない器・穴の位置の外)")
-val(c, "-inc 5", "5", only="strict"); val(c, "inc + 1 5", "[1, 5]", only="strict"); val(c, "[-inc] 5", "5", only="strict")
+val(c, "-inc 5", "5", only="strict"); val(c, "inc + 1 5", "[1 5]", only="strict"); val(c, "[-inc] 5", "5", only="strict")
 for src in ("-inc 5", "inc + 1 5", "[-inc] 5", "inc + 1", "(add 1) + 2"): warns(c, "add : x y ? x + y\n" + src, "leftover-lambda")   # R87: 値の演算子の被演算子も評価する所
 
 gate(c, "[~_] 5", "G7"); gate(c, "[@_] 5", "G7"); err(c, "[#_] 5", "export-mark-position")   # 2026-11-16 §6.2 の表: `[#_]` は読む段の断り
@@ -374,8 +374,8 @@ for e in ("!_ + 1", "!_ , 1", "!_ == 1", "1 & !_"): gate(c, e, "G7")           #
 
 # ============================================================ 単位 _ と穴 !_
 c = law("R15/M31", "値だけの並びの _ は消える(R15)")
-val(c, "_ \\a", "\\a"); val(c, "\\a _", "\\a"); val(c, "_ 1 2", "[1, 2]"); val(c, "1 _ 2", "[1, 2]")
-val(c, "[1 _ 3]", "[1, 3]"); val(c, "_ _", "__"); val(c, "_ inc 5", "6")
+val(c, "_ \\a", "\\a"); val(c, "\\a _", "\\a"); val(c, "_ 1 2", "[1 2]"); val(c, "1 _ 2", "[1 2]")
+val(c, "[1 _ 3]", "[1 3]"); val(c, "_ _", "__"); val(c, "_ inc 5", "6")
 val(c, "_ + 1", "1")                                               # 法則 A: _ + x = x(alpha1 README)
 same(c, "(s 1 _ 3) 2", "(s 1 3) 2"); same(c, "s 1 2 3 _", "s 1 2 3")
 c = law("R28/M33", "末尾の _ は「ここで終わる」(足りなければ _、足りれば評価)")
@@ -387,7 +387,7 @@ for e in ("add _ _", "add _ inc", "inc inc _", "f4 _ 2 _ 3 _"): warns(c, e, "lef
 for e in ("f2 inc _ inc 5",): gate_not(c, e)      # R105: 値の口の書いた _ は関数を挟んでも単位律で消える(穴は !_ だけ)
 c = law("R43", "書いた _ は、値の隣と空の所で消える(逆適用の左の _ も通る)。G5 は口の読みが決まらない所だけ")
 val(c, "_ inc 5", "6", only="strict"); val(c, "5 _ inc", "6", strict="5"); val(c, "_ inc", "<fn/1>", strict="__"); val(c, "inc 5 _ inc", "6", only="strict")
-val(c, "inc 1 _ 2", "[2, 2]", only="strict")
+val(c, "inc 1 _ 2", "[2 2]", only="strict")
 c = law("G5/括り", "G5: 括りの関数の !_ と末尾の _")
 for e in ("s !_ 2 3", "5 io1 !_", "s !_"): gate(c, e, "G5", always=True)       # 括りの関数の !_
 for e in ("s _", "io1 _", "io1 _ inc", "pb 1 _"): warns(c, e, "leftover-lambda")
@@ -404,23 +404,23 @@ c = law("R34", "穴と実引数の数が合わない: 余りは前から穴に�
 val(c, "go !_ 7", "7"); val(c, "inc !_ 5", "6"); val(c, "f2 !_ 3 10", "7")
 val(c, "(f3 !_ 2) 1 3", "6"); val(c, "(f3 !_ !_ 5 6) 7", "18"); val(c, "(add !_) 1 2", "3")
 val(c, "inc 5 !_", "6", only="strict")                                    # R69: 前から n 個の外の閉じた恒等射
-val(c, "inc 5 !_ 6", "[6, 6]", only="strict"); same(c, "inc 5 _ 6", "inc 5 !_ 6", only="strict")  # R89: 口の外の !_ と _ は並びの単位
+val(c, "inc 5 !_ 6", "[6 6]", only="strict"); same(c, "inc 5 _ 6", "inc 5 !_ 6", only="strict")  # R89: 口の外の !_ と _ は並びの単位
 c = law("R38", "既定値の無い関数の内側の _ は、k ≠ n でも !_ と同じ")
 val(c, "(f3 _ 2) 1 3", "6"); val(c, "(f4 _ 2) 1 3 4", "10")
 c = law("G15", "G15: 既定値のある関数の実引数に書いた _")
 val(c, "g2 : gd\ng2 _ 3", "3", only="strict")                                  # R105: 別名の頭でも、既定値の無い口の _ は消える
-val(c, "gd 1 2 _ 3", "[1, 3]", only="strict"); gate_not(c, "gd 1 2 _ inc")      # R126: G15 は廃止(値の段が並びを左から読む)                         # 仮引数の外の内側の _ は数えられない。並びの終わりなら消える(R28)
+val(c, "gd 1 2 _ 3", "[1 3]", only="strict"); gate_not(c, "gd 1 2 _ inc")      # R126: G15 は廃止(値の段が並びを左から読む)                         # 仮引数の外の内側の _ は数えられない。並びの終わりなら消える(R28)
 c = law("R39", "既定値のある口に書いた _ は既定値")
 val(c, "gd2 1", "4"); val(c, "gd2 1 5", "6")
 val(c, "gd3 _ 5", "15", only="strict")                                   # 既定値のある口(ys)の _ は既定値
 
 # ============================================================ 括りの関数 R24–R26
 c = law("R24/M45", "括りの関数: 最後の仮引数の括りは、残りの値の並び全体を受ける")
-val(c, "n 1 2 3", "[1, 2, 3]"); same(c, "n 1 2 3", "n [1 2 3]")               # 法則2: 並びと括りで同じ
-val(c, "hd 1 2 3", "1"); val(c, "tl 1 2 3", "[2, 3]"); same(c, "tl 1 2 3", "tl [1 2 3]")
+val(c, "n 1 2 3", "[1 2 3]"); same(c, "n 1 2 3", "n [1 2 3]")               # 法則2: 並びと括りで同じ
+val(c, "hd 1 2 3", "1"); val(c, "tl 1 2 3", "[2 3]"); same(c, "tl 1 2 3", "tl [1 2 3]")
 val(c, "[x ? x + 1] 5", "6")
 c = law("R24/M47", "括りの関数の部分適用 k < n と、素の関数との一致(法則4)")
-val(c, "pair [1] [2]", "[1, 2]"); val(c, "(pair [1]) [2]", "[1, 2]")
+val(c, "pair [1] [2]", "[1 2]"); val(c, "(pair [1]) [2]", "[1 2]")
 same(c, "pair [1] [2]", "pr2 : a b ? a b\npr2 1 2", prelude=True)
 same(c, "pair 1 2", "pair [1] [2]")
 c = law("R25/M54", "呼ばれない括りの関数の本体は読まない(defer)")
@@ -432,12 +432,12 @@ val(c, "[-_] 5", "-5"); val(c, "[!!_] 5", "-6"); val(c, "[_!] 5", "120")
 val(c, "inc [-_] 5", "-6"); same(c, "(!_) 5", "!5")
 c = law("M29/R20", "二項の点なし: [+] は畳み込み(List モナドの代数)")
 val(c, "[+] 5 6", "11"); val(c, "[+] 1 2 3", "6"); val(c, "[+] [1 2 3]", "6")
-val(c, "[* 2,] 5", "[10]"); val(c, "[* 2,] [1 2]", "[2, 4]")
-val(c, "[< 3,] [* 2,] 1 5 2", "[2, 4]"); val(c, "[+] ([< 3,] 1 5 2)", "3")
+val(c, "[* 2,] 5", "[10]"); val(c, "[* 2,] [1 2]", "[2 4]")
+val(c, "[< 3,] [* 2,] 1 5 2", "[2 4]"); val(c, "[+] ([< 3,] 1 5 2)", "3")
 c = law("R27/M30", "||f|| は f の後にノルムを当てる合成。||!_|| は並び全体を数える関数")
 val(c, "||_||", "0"); val(c, "||$_||", "1"); val(c, "||$!_||", "1")
 val(c, "||inc|| 3", "1", only="default"); same(c, "||inc|| 3", "||inc 3||", only="default"); val(c, "||!_|| 1 2 3", "3")
-val(c, "||inc|| 3", "3", only="strict"); val(c, "||inc|| 1 2", "[1, 2]", only="strict"); warns(c, "||inc|| 1 2", "leftover-lambda")      # R27(2026-11-13): `||f||` も囲みごと `!_`、並びは残る
+val(c, "||inc|| 3", "3", only="strict"); val(c, "||inc|| 1 2", "[1 2]", only="strict"); warns(c, "||inc|| 1 2", "leftover-lambda")      # R27(2026-11-13): `||f||` も囲みごと `!_`、並びは残る
 gate(c, "pb : [a] [b] ? b\npb 1 _ , 2", "G5", only="strict")      # R121(R66 は廃止): `pb 1 _` の穴は括りの関数の口の穴(R46)
 val(c, "||[1 2 3]||", "3")
 
@@ -447,10 +447,10 @@ same(c, "z : h 1\nh : x ? k 1 + x\nk : y ? y * 10\nz", "z : h 1\nk : y ? y * 10\
 same(c, "h : x ? k 1 + x\nk : y ? y * 10\nz : h 1\nz", "k : y ? y * 10\nh : x ? k 1 + x\nz : h 1\nz", prelude=False)
 val(c, "v : f 3\nf : x ? x + 1\nv", "4", only="strict", prelude=False)
 c = law("R133", "仮引数の隠しは内側が勝つ(coproduct_spec R133)。断らずに information `name-shadow`。関数の中でその名前は仮引数、ファイルの外の行はそのまま。同じ範囲の同名(name-duplicate)は今のまま断る")
-val(c, "inc : x ? x + 1\nh : inc ? inc 5\nseq2 (h 2) 0", "[[2, 5], 0]", prelude=False)                 # 本体の inc は値 2(ファイルの inc なら 6)
+val(c, "inc : x ? x + 1\nh : inc ? inc 5\nseq2 (h 2) 0", "[[2 5] 0]", prelude=False)                 # 本体の inc は値 2(ファイルの inc なら 6)
 warns(c, "inc : x ? x + 1\nh : inc ? inc 5\nh 2", "name-shadow", only="strict", prelude=False)
 warns(c, "h : inc ? inc 5\ninc : x ? x + 1\nh 2", "name-shadow", only="strict", prelude=False)         # 定義の順に依らない
-val(c, "x : 5\ng : x ? x + 1\nseq2 (g 2) (x + 1)", "[3, 6]", prelude=False)                      # 外の行の x はファイルの x
+val(c, "x : 5\ng : x ? x + 1\nseq2 (g 2) (x + 1)", "[3 6]", prelude=False)                      # 外の行の x はファイルの x
 warns(c, "x : 5\ng : x ? x + 1\ng 2", "name-shadow", only="strict", prelude=False)               # 値の定義を隠しても出る
 warns(c, "f : x ? [x ? x + 1] 10\nf 3", "name-shadow", only="strict", prelude=False)              # 入れ子の関数の仮引数は外の関数の仮引数を隠す
 val(c, "f : x ? [x ? x + 1] 10\nf 3", "11", prelude=False)
@@ -470,10 +470,10 @@ static(c, "a : b 1\nb : a 2", "name-cycle")
 
 # ============================================================ List / r(type_system.md §3.2: 余りは最後の群に残る)
 c = law("List/分割", "list / r: 丈は ||list|| / r で、余りは最後の群に残る。丈が 0 なら元の器が残る")
-val(c, "[1 2 3 4] / 2", "[[1, 2], [3, 4]]", prelude=False)
-val(c, "[1 2 3] / 2", "[[1], [2, 3]]", prelude=False)
-val(c, "[1 2 3 4 5] / 3", "[[1], [2], [3, 4, 5]]", prelude=False)
-val(c, "[1 2] / 5", "[1, 2]", prelude=False)
+val(c, "[1 2 3 4] / 2", "[[1 2] [3 4]]", prelude=False)
+val(c, "[1 2 3] / 2", "[[1] [2 3]]", prelude=False)
+val(c, "[1 2 3 4 5] / 3", "[[1] [2] [3 4 5]]", prelude=False)
+val(c, "[1 2] / 5", "[1 2]", prelude=False)
 
 # ============================================================ Vector(type_system.md: 4 レーンの Float。要素ごと)
 c = law("Vector", "[f f f f] は Vector。+ - * / % ^ は要素ごと(スカラーは全レーンへ)。List の算術は型エラー(__)。0 除算は全体が __")
@@ -512,14 +512,14 @@ c = law("R53/G20", "$ の先が言い切れない物は G20: 後置の印の付�
 for src in ("$[5 inc]", "$vs~", "$inc!", "$inc~", "$[add (5 inc)]", "$[x ? x inc]", "p : add (5 inc)\n$p", "sq : x ? x inc\n$sq", "q : add (5 inc)\nq2 : q\n$q2"):
     gate(c, "vs : 1 , 2 , 3\n" + src, "G20")
 M2 = "map : f [~l] ? [@f,] l~\nvs : 1 , 2 , 3\n"
-val(c, M2 + "map $inc vs", "[2, 3, 4]", only="strict"); val(c, M2 + "map $[x ? x * 2] vs", "[2, 4, 6]", only="strict")
-val(c, M2 + "p : inc\nmap $p vs", "[2, 3, 4]", only="strict")
+val(c, M2 + "map $inc vs", "[2 3 4]", only="strict"); val(c, M2 + "map $[x ? x * 2] vs", "[2 4 6]", only="strict")
+val(c, M2 + "p : inc\nmap $p vs", "[2 3 4]", only="strict")
 gate(c, M2 + "map $||inc|| vs", "G20", only="strict")      # R27 の後: `||inc||` は `!_`。`$` の先が囲みの形で言い切れない(今の読み)
 val(c, "p : add (5 inc)\np 3", "8", only="strict")
 c = law("R60", "$ は Reader と Writer を作る接頭辞: 値の先も参照として通る。Reader は数ではない(値の演算子に置くと G7)。写す関数に置いても G7")
 for src, want in (("$vs", "$vs"), ("$zz", "!_"), ("$5", "$5"), ("$[1 2]", "$[1, 2]")):      # $zz: 未定義の名前は `!_` と分かる値(R21。前の R111 を置き換えた)で、それに当てた `$` も `!_`(R56)
     val(c, "vs : 1 , 2 , 3\n" + src, want, only="strict")
-val(c, "vs : 1 , 2 , 3\n@($vs)", "[1, 2, 3]", only="strict"); val(c, "@$5", "5", only="strict")
+val(c, "vs : 1 , 2 , 3\n@($vs)", "[1 2 3]", only="strict"); val(c, "@$5", "5", only="strict")
 val(c, "p : $inc\n$p", "$p", only="strict")
 val(c, "p5 : 5\nq : $p5\nq # 7\np5", "7", only="strict")
 for src in ("$inc + 1", "$inc == $inc", "[+ 1] $inc", "inc $inc"):
@@ -553,7 +553,7 @@ c = law("R99/2026-11-13", "`$` が受けるのは関数だけ: 値に当てた `
 PV = "vs : 5\nheavy : x ? x * 2\nptr : y ? $y\n"
 for src, want in (("$vs", "!_"), ("@[$vs]", "!_"), ("p : $vs\n@p", "!_"), ("$[heavy 5]", "!_"), ("ptr 5", "!_"), ("$vs ' 0", "!_"), ("$vs ' 1", "!_"), ("$[vs , 1]", "!_"),
                   ("$vs + $vs", "!_"), ("$[inc 5] + 1", "1"), ("inc $vs", "!_"), ("$$inc", "$inc"), ("$[$inc]", "$inc"), ("g9 : $inc\n$g9", "$inc"),
-                  ("@[$$inc] 5", "6"), ("($$inc ' 0) 5", "6"), ("($inc ' 0) 5", "6"), ("g9 : $inc\n@g9 5", "6"), ("5 @[$inc] 3", "[5, 4]")):
+                  ("@[$$inc] 5", "6"), ("($$inc ' 0) 5", "6"), ("($inc ' 0) 5", "6"), ("g9 : $inc\n@g9 5", "6"), ("5 @[$inc] 3", "[5 4]")):
     val(c, PV + src, want, only="strict")
 for src in ("$vs", "$[heavy 5]", "ptr 5", "$[vs , 1]", "$vs ' 0"): warns(c, PV + src, "dollar-non-function", only="strict")
 for src in ("$inc", "$$inc", "$[$inc]", "g9 : $inc\n$g9", "$_"):                       # 関数の番地・零射の番地は知らせない(name-shadow などほかの知らせは見ない)
@@ -565,9 +565,9 @@ gate(c, PV + "$$inc + 1", "G7"); gate(c, PV + "$[inc , heavy]", "G20")
 for src in ("$vs + 0x10", "0x1000 - $vs"): val(c, PV + src, "!_", only="strict")
 c = law("R64", "括りの名前は前からの射影: 足りなければ後ろの名前が _、余りは受けない(情報 bracket-excess)、空の List は分解が立たず _。[~xs] は空でも立つ")
 B = "fl : [a b c] ? [a b c]\nfabx : [a b ~c] ? a\nfx : [x ~xs] ? x\nfe : [~xs] ? 7\nsum : [x ~xs] ? x + (sum xs)\n"
-for src, want in (("fl 1 2 3", "[1, 2, 3]"), ("fl 1 2 3 4", "[1, 2, 3]"), ("fl [1 2 3 4]", "[1, 2, 3]"), ("fl 1 2", "[1, 2]"), ("fl _ 1 2", "[1, 2]"),
-                  ("fl 1 _ 2", "[1, 2]"), ("fl 1 2 _", "[1, 2]"), ("fl [1 2]", "[1, 2]"), ("fl []", "__"), ("fx []", "__"), ("fe []", "7"),
-                  ("sum [1 2 3]", "6"), ("sum []", "__"), ("fl vs", "[1, 2, 3]")):
+for src, want in (("fl 1 2 3", "[1 2 3]"), ("fl 1 2 3 4", "[1 2 3]"), ("fl [1 2 3 4]", "[1 2 3]"), ("fl 1 2", "[1 2]"), ("fl _ 1 2", "[1 2]"),
+                  ("fl 1 _ 2", "[1 2]"), ("fl 1 2 _", "[1 2]"), ("fl [1 2]", "[1 2]"), ("fl []", "__"), ("fx []", "__"), ("fe []", "7"),
+                  ("sum [1 2 3]", "6"), ("sum []", "__"), ("fl vs", "[1 2 3]")):
     val(c, B + src, want, only="strict")
 for src in ("fl 1 2 3 4", "fl [1 2 3 4]", "fl [1 , 2 , 3 , 4]"): warns(c, B + src, "bracket-excess")      # R121: `fl 1 , 2 , 3 , 4` は `[fl 1] , 2 , 3 , 4` で余りは出ない。積は括って渡す(R64)
 for src in ("fabx 1 2 3 4", "fl 1 2 3", "fl 1 2"): warns(c, B + src, "bracket-excess", no=True)
@@ -579,12 +579,12 @@ for src, want in (("add (3 < 2) 5 6", "11"), ("add no 5 6", "11"), ("add 5 no 6"
 warns(c, B + "inc no", "leftover-lambda"); warns(c, B + "add no 5", "leftover-lambda")
 c = law("R66→R121", "R66・R93 は廃止(R121)。`,` は口の種類に依らず適用の外で、`F … x , R` は `[F … x] , R`。coproduct_spec R121 の例")
 B = "inc : x ? x + 1\nf3 : a b c ? a\nfp : [a b c] ? a\npb : [a] [b] ? a\nfl : [a b c] ? [a b c]\n"
-for src, want in (("inc 1 , 2", "[2, 2]"), ("f3 1 , 2 , 3", "[2, 3]"), ("fp 1 , 2 , 3", "[1, 2, 3]"), ("fp [1 , 2 , 3]", "1"),
-                  ("fp 1 2 , 3", "[1, 3]"), ("pb 1 , 2", "2")):
+for src, want in (("inc 1 , 2", "[2 2]"), ("f3 1 , 2 , 3", "[2 3]"), ("fp 1 , 2 , 3", "[1 2 3]"), ("fp [1 , 2 , 3]", "1"),
+                  ("fp 1 2 , 3", "[1 3]"), ("pb 1 , 2", "2")):
     val(c, B + src, want, only="strict")
 for src in ("f3 1 , 2 , 3", "pb 1 , 2"): warns(c, B + src, "leftover-lambda", only="strict")
 for src in ("fp _ , 1 , 2", "fp 1 _ , 2"): gate(c, B + src, "G5", only="strict")                 # R121・R46: 括りの関数の `_` の穴
-val(c, B + "fl [1 , 2 , 3]", "[1, 2, 3]", only="strict")                                     # R64: 積は括って参照の口へ渡す
+val(c, B + "fl [1 , 2 , 3]", "[1 2 3]", only="strict")                                     # R64: 積は括って参照の口へ渡す
 c = law("R67", "仮引数の裸の ~xs は G22(括りの外の前置 ~、残りへの既定値も)。括りの中の [x ~xs] は残りを受ける綴りで当たらない")
 for src in ("gx : a ~y ? a", "gz : ~y ? y", "gv : [a] ~y ? a"): gate(c, src + "\n1", "G22", always=True)
 val(c, "g : [a ~y] ? a\ng 1 2 3", "1", only="strict")
@@ -599,12 +599,12 @@ val(c, "(gd _ 3) 20", "3", only="strict")                                      #
 warns(c, "gd _", "leftover-lambda"); warns(c, "gd _ _", "leftover-lambda")
 same(c, "(gd2 _ _) 5", "gd2 5", only="strict")                                  # 既定値のある関数は前から左に数える: 2つとも ys の口で消えて gd2
 c = law("R69", "前から n 個の外の !_ は、閉じた後ろの恒等射(inc 5 !_ は inc 5)。外に値もある形・!_ が2つは断る")
-for src, want in (("inc 5 !_", "6"), ("5 inc 7 !_", "[5, 8]"), ("(inc 5) !_", "6")): val(c, src, want, only="strict")
-val(c, "inc 5 !_ 6", "[6, 6]", only="strict"); gate(c, "inc 5 !_ !_", "G7"); val(c, "pq : a b ? a + b\npq 1 2 !_ 5", "[3, 5]", only="strict")
+for src, want in (("inc 5 !_", "6"), ("5 inc 7 !_", "[5 8]"), ("(inc 5) !_", "6")): val(c, src, want, only="strict")
+val(c, "inc 5 !_ 6", "[6 6]", only="strict"); gate(c, "inc 5 !_ !_", "G7"); val(c, "pq : a b ? a + b\npq 1 2 !_ 5", "[3 5]", only="strict")
 c = law("R83・R84", "空の流れ(`[]~`・`e0~`・`[[]]~`・`_~`)は書いた `_` と同じ印。値の口では単位律で消え(R105)、並びの終わりなら消えて関数が残る(R70 の G19 は無くなった)")
 E0 = "e0 : []\n"
 for src, want in (("inc []~ 5", "6"), ("(add []~ 3) 4", "7"), ("sub []~ 3 9", "-6"), ("[]~ 5", "5"), ("5 []~", "5"), ("inc e0~ 5", "6"), ("inc [[]]~ 5", "6"),
-                  ("inc _~ 5", "6"), ("fq []~ 1 2", "[1, 2]"), ("[]~ + 1", "1"), ("inc ([]~ + 1)", "2"), ("go 1 []~", "3")):
+                  ("inc _~ 5", "6"), ("fq []~ 1 2", "[1 2]"), ("[]~ + 1", "1"), ("inc ([]~ + 1)", "2"), ("go 1 []~", "3")):
     val(c, E0 + "add : x y ? x + y\nsub : x y ? x - y\nfq : [a b] ? [a b]\ngo :\n\t\tx\n\t\ty : 2\n\t? x + y\n" + src, want, only="strict")
 for src in ("inc []~", "add []~", "inc e0~", "inc []~ _", "5 inc []~"): warns(c, E0 + "add : x y ? x + y\n" + src, "leftover-lambda")
 for a, b in (("inc []~ 5", "inc _ 5"), ("add []~ 3 4", "add _ 3 4"), ("fq []~ 1 2", "fq _ 1 2"), ("[]~ 5", "_ 5"), ("5 []~", "5 _"), ("inc e0~ 5", "inc _ 5"), ("inc ([]~ + 1)", "inc (_ + 1)")):
@@ -649,7 +649,7 @@ for e in ("$[v , 1]", "$[inc , double]", "$(five , 99)", "$[(five , 1)]", "$[fiv
 for e in ("$[inc , !_]", "$[_ , 5]", "$[_ , !_]", "$[inc , i]", "[$five , 1]", "[$inc , $double]"): gate_not(c, PD + e, only="strict")
 c = law("R102", "`$x ' 0` は x を下ろした物(`@[$x]`)、`' k≠0` は領域の外で `_`")
 same(c, PD + "$vs ' 0", PD + "@[$vs]", only="strict"); same(c, PD + "[$five] ' 0", PD + "@[$five]", only="strict")
-val(c, "inc : x ? x + 1\n($inc ' 0) 5", "[$inc, 5]")   # 仕様(`$x ' k` の段): `$inc ' 0` は `$inc` のまま(下ろさない)なので、5 に当てると [$inc, 5]。前の期待 6 は古い読みだった
+val(c, "inc : x ? x + 1\n($inc ' 0) 5", "[$inc 5]")   # 仕様(`$x ' k` の段): `$inc ' 0` は `$inc` のまま(下ろさない)なので、5 に当てると [$inc 5]。前の期待 6 は古い読みだった
 val(c, PD + "$vs ' 1", "__", only="strict")
 c = law("R104", "長さ 0 と分かる流れの `$` は `$_`(零射の番地。知らせない)。ほかの後置の印は G20")
 for e in ("$[]~", "$_~", "$[_]~", "$e0~"): same(c, PD + e, PD + "$_", only="strict"); warns(c, PD + e, "dollar-non-function", no=True, only="strict")
@@ -698,8 +698,8 @@ for src_, w_ in (("1 > 0 : 3\n", "define-not-name"), ("_ : 5\n", "define-not-nam
 val(c, "f : [x ~xs] ? f [xs , xs]\n\nf [1]", "!_")      # R22: 断らず、行の `!_` と information(仕様 2026-12-01 の見本)。知らせは下の _shape_cut で見る
 val(c, "s :\n\ta : 1\n\tb : 2\ns'a", "1")                                                                                                  # 欄の `名前 : 値` は今までどおり構造体
 c = law("派生範囲", "stack_abi §1: `[a ~+ s ~ b]` は刻み付きレンジ、`[a ~+ s]` は開端レンジ(添字で取り出す)。`~-` `~*` `~/` `~^` も同じ作り。レンジの添字でスライス")
-for src, want in (("[0 ~+ 2 ~ 10]", "[0, 2, 4, 6, 8, 10]"), ("[10 ~- 3 ~ 0]", "[10, 7, 4, 1]"), ("[1 ~* 2 ~ 100]", "[1, 2, 4, 8, 16, 32, 64]"), ("[100 ~/ 2 ~ 5]", "[100, 50, 25, 12, 6]"),
-                  ("[2 ~^ 2 ~ 300]", "[2, 4, 16, 256]"), ("[0 ~+ 2 ~ 10] ' [1 ~ 3]", "[2, 4, 6]"), ("c : [5 ~+ 2]\nc ' 3", "11"), ("c : [5 ~+ 2]\nc ' [0 ~ 2]", "[5, 7, 9]"), ("c : [0 ~+ 1]\nc", "[0 ~+ 1]")):
+for src, want in (("[0 ~+ 2 ~ 10]", "[0 2 4 6 8 10]"), ("[10 ~- 3 ~ 0]", "[10 7 4 1]"), ("[1 ~* 2 ~ 100]", "[1 2 4 8 16 32 64]"), ("[100 ~/ 2 ~ 5]", "[100 50 25 12 6]"),
+                  ("[2 ~^ 2 ~ 300]", "[2 4 16 256]"), ("[0 ~+ 2 ~ 10] ' [1 ~ 3]", "[2 4 6]"), ("c : [5 ~+ 2]\nc ' 3", "11"), ("c : [5 ~+ 2]\nc ' [0 ~ 2]", "[5 7 9]"), ("c : [0 ~+ 1]\nc", "[0 ~+ 1]")):
     val(c, src, want)
 c = law("カウンタ", "stack_abi §3.3: 既定値が開端レンジの最後の口は、本体が繰り返されるカウンタ。c は回ごとに次の値で、本体が値を返した回で抜ける(再帰の底と同じ)。`_` で呼ぶ。値を渡せば1回だけ")
 CNT = "f :\n\t\tc : [0 ~+ 1]\n\t?\n\t\tc > 4 : c * 10\n"
@@ -727,8 +727,8 @@ static(c, "gg : a ?\n\txx : _\n\ta + xx\ngg 1", "undefined-identifier", no=True)
 for e in ("[0 ~+ 0 ~ 3]", "[1 ~* 1 ~ 5]", "[4 ~- 0 ~ 1]"): static(c, e, "range-no-progress")
 for e in ("[0 ~+ 2 ~ 6]", "[0 ~+ 0]", "[1 ~* 2 ~ 8]"): static(c, e, "range-no-progress", no=True)
 c = law("Iterator", "stack_abi §3: レンジは Iterator(規則 {start, step, end})。Reader(`$` の関数の番地)を右に並置するとループで、返値の並びを返す。普通のリストの隣の `$[…]` は今までどおり組。開端レンジ `[a ~+ s]` のループは止まらない(§1.3: 終了条件は呼び出し元の責任)")
-val(c, "[1 ~ 3] $[i ?\n\ti * 2\n]", "[2, 4, 6]", only="default")      # 仕様に無い形(行末の `?` の後の本体を括りの次の行に書く)。既定のモードの実装の結果だけ確かめる
-for src, want in (("[0 ~+ 2 ~ 6] $[i ? i * 2]", "[0, 4, 8, 12]"), ("f : i ? i * 2\n[1 ~ 3] $f", "[2, 4, 6]"), ("x : [1 ~ 3]\nx $[i ? i + 1]", "[2, 3, 4]"), ("[1 2 3] $[i ? i * 2]", "[[1, 2, 3], $<fn/1>]")):
+val(c, "[1 ~ 3] $[i ?\n\ti * 2\n]", "[2 4 6]", only="default")      # 仕様に無い形(行末の `?` の後の本体を括りの次の行に書く)。既定のモードの実装の結果だけ確かめる
+for src, want in (("[0 ~+ 2 ~ 6] $[i ? i * 2]", "[0 4 8 12]"), ("f : i ? i * 2\n[1 ~ 3] $f", "[2 4 6]"), ("x : [1 ~ 3]\nx $[i ? i + 1]", "[2 3 4]"), ("[1 2 3] $[i ? i * 2]", "[[1 2 3] $<fn/1>]")):
     val(c, src, want)
 openloop(c, "[0 ~+ 1] $f", [0, 1, 2, 3]); openloop(c, "[5 ~+ 0] $f", [5, 5, 5]); openloop(c, "[1 ~* 2] $f", [1, 2, 4, 8]); openloop(c, "[10 ~- 3] $f", [10, 7, 4, 1])
 gate(c, "fe : [a b c] ? $c == $c\nfe 1 2", "G7"); gate_not(c, "fe : [a b c] ? $c == $c\nfe 1 2 3")
@@ -766,7 +766,7 @@ same(c, "f2 _ inc 5", "f2 inc 5", only="strict")
 c = law("入れ子の字下げ", "字下げのブロックは `?` の本体・中置演算子の右に置ける。本体に局所の定義は無い(R128)ので、本体の中の `名前 : …` の行は枝で、字下げの入れ子は読めるだけで名前を定義しない。値で終わる行の下は block-after-value")
 NS = {"nf : x ?\n\tng : y ?\n\t\ty + 1\n\tng x\nnf 3": "3",
       "na : x ?\n\tnb : y ?\n\t\tnc : z ?\n\t\t\tz + 1\n\t\tnc y\n\tnb x\nna 1": "1",
-      "na : x ?\n\tnb : [p q] ?\n\t\tp + q\n\tnb [x 2]\nna 1": "[1, 2]",
+      "na : x ?\n\tnb : [p q] ?\n\t\tp + q\n\tnb [x 2]\nna 1": "[1 2]",
       "ns :\n\tng : x ?\n\t\tx + 1\n\tnh : 5\nns'nh": "5",
       "nn : 1 +\n\t2\nnn": "3",
       "nf : x ?\n\tny : x +\n\t\t10\n\tny\nnf 1": "__"}
@@ -828,29 +828,29 @@ static(c, FB + "fab 1 , 2 , 3", "bracket-excess", no=True); static(c, FB + "fab 
 for src in ("inc ~_", "inc [_]", "add _ 3", "(add _ 3) 4", "inc _ 5", "e0 : []\nadd e0~ 3", "add 1 _ 2"): static(c, IN + src, "completeness-axiom", no=True)
 static(c, IN + "inc ~_", "arith-type-mismatch", no=True)
 c = law("R89/積まれた頭", "値の後ろに積まれた頭も、閉じた後ろの口の外の !_ と _ は並びの単位(5 inc 7 !_ 3 は 5 inc 7 3)")
-same(c, "5 inc 7 !_ 3", "5 inc 7 3", only="strict"); same(c, "5 inc 7 _ 3", "5 inc 7 3", only="strict"); val(c, "5 inc 7 !_ 3", "[5, 8, 3]", only="strict")
-val(c, "pq : a b ? a + b\n5 pq 1 2 !_ 3", "[5, 3, 3]", only="strict"); gate(c, "5 inc 7 !_ !_", "G7"); gate(c, "5 inc !_ 3", "G7")
+same(c, "5 inc 7 !_ 3", "5 inc 7 3", only="strict"); same(c, "5 inc 7 _ 3", "5 inc 7 3", only="strict"); val(c, "5 inc 7 !_ 3", "[5 8 3]", only="strict")
+val(c, "pq : a b ? a + b\n5 pq 1 2 !_ 3", "[5 3 3]", only="strict"); gate(c, "5 inc 7 !_ !_", "G7"); gate(c, "5 inc !_ 3", "G7")
 c = law("R71", "_ , !_ は _ に落ちる(名前の恒等射も)。$[_ , !_] は $_ と同じ零射の番地。_ , 5 は 5")
 for src, want in (("_ , !_", "__"), ("!_ , _", "__"), ("v : _ , !_\nv", "__"), ("i : !_\ni , _", "__"), ("inc 1 , _ , !_", "2")):
     val(c, src, want, only="strict")
 same(c, "$[_ , !_]", "$_", only="strict"); same(c, "$[_]", "$_", only="strict"); same(c, "q : _\n$q", "$_", only="strict")
 gate(c, "!_ , 5", "G7")
 c = law("R72", "値の上で何も受けずに閉じた恒等射は消える: $[5 !_] は $5 と同じ、$[5 !_] + 0x10 は点。恒等射でない余りは今のまま G20")
-for src, want in (("5 !_", "5"), ("5 3 !_", "[5, 3]"), ("$[5 !_]", "$5"), ("$[5 !_] + 0x10", "$5 + 0x10")): val(c, src, want, only="strict")
+for src, want in (("5 !_", "5"), ("5 3 !_", "[5 3]"), ("$[5 !_]", "$5"), ("$[5 !_] + 0x10", "$5 + 0x10")): val(c, src, want, only="strict")
 gate(c, "$[5 inc]", "G20"); gate(c, "5 !_ !_", "G7")
 c = law("R74", "恒等射で始まる合成は、単位律で恒等射が消える(i inc 1 2 は inc 1 2)")
-for src, want in (("i inc 1 2", "[2, 2]"), ("!_ inc 3", "4"), ("i i inc 3", "4"), ("(i) inc 3", "4")): val(c, "i : !_\n" + src, want, only="strict")
+for src, want in (("i inc 1 2", "[2 2]"), ("!_ inc 3", "4"), ("i i inc 3", "4"), ("(i) inc 3", "4")): val(c, "i : !_\n" + src, want, only="strict")
 same(c, "i : !_\ni inc 1 2", "inc 1 2", only="strict")
 c = law("R76", "比べと論理(段5〜8)の被演算子に丸ごと残った関数は _ になり、知らせる")
 val(c, "inc == 5", "__", only="strict"); warns(c, "inc == 5", "leftover-lambda"); warns(c, "1 & inc | double", "leftover-lambda")
 c = law("R77", "段18 の片側の欠けた点なし([' k])は口1つで、1つ受ければ閉じる。余りは後ろに積む")
-for src, want in ((chr(91) + "' 0] [1 2] 5", "[1, 5]"), (chr(91) + "' 0] [1 2 3] inc 4", "[1, 5]")): val(c, src, want, only="strict")
+for src, want in ((chr(91) + "' 0] [1 2] 5", "[1 5]"), (chr(91) + "' 0] [1 2 3] inc 4", "[1 5]")): val(c, src, want, only="strict")
 warns(c, chr(91) + "' 0] [1 2 3] inc", "leftover-lambda")
 c = law("R78", "$ の印で指す先が分かる @x は位置に依らない。先の分からない @x だけ G6")
-for src, want in ((chr(53) + " @[$inc] 3", "[5, 4]"), ("inc @[$inc] 5", "7"), ("@[$inc] inc 5", "7")): val(c, src, want, only="strict")
+for src, want in ((chr(53) + " @[$inc] 3", "[5 4]"), ("inc @[$inc] 5", "7"), ("@[$inc] inc 5", "7")): val(c, src, want, only="strict")
 val(c, "x : 5\n5 @x", "5", only="strict")      # R126: G6 は廃止
 c = law("R79", "前置 ~ は単一の対象を要素1つの List に持ち上げる([x] と同じ項): ~1 2 3 は (~1) 2 3、inc ~5 は inc [5]")
-for src, want in (("~1 2 3", "[1, 2, 3]"), ("inc ~5", "6"), ("~(1 2 3) 4", "[[1, 2, 3], 4]"), ("~vs 1", "[[1, 2, 3], 1]"), ("~inc 5", "6")): val(c, src, want, only="strict")
+for src, want in (("~1 2 3", "[1 2 3]"), ("inc ~5", "6"), ("~(1 2 3) 4", "[[1 2 3] 4]"), ("~vs 1", "[[1 2 3] 1]"), ("~inc 5", "6")): val(c, src, want, only="strict")
 same(c, "$~vs", "$[vs]", only="strict"); same(c, "~_ 5", "[_] 5", only="strict")
 c = law("R128〜R130", "2026-11-04 の寄せ1: 関数の本体の `:` の行は左が名前1つでも枝で、本体に局所の定義は無い(R80 は廃止)。条件の成り立った最初の枝の値が、`!_` でも答え(2026-12-31 の決め。前の R129 は次の枝へ進んだ)。枝のある本体の最後でない裸の行は読む段で止める(R130)")
 for src, want in (("pr : x ?\n\ty : x + 1\n\ty * 2\npr 5", "2"), ("tt : x ?\n\tsq : z ? z * z\n\tsq x\ntt 5", "5"), ("tt : a ?\n\tk : z ? z + a\n\tk 5\ntt 1", "5"),
@@ -925,7 +925,7 @@ for e in ("v : f9 1\nf9 : x ? @[$v]", "v : 1 , ($v ' 0)", "f9 : x ? x , $v , v\n
 static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq", "bare-function-return", no=True); static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq y", "bare-function-return", no=True)
 MP2 = "mp2 : h [~l] ? [@h,] l~\n"
 gate(c, MP2 + "mp2 $[[x] ? x inc] [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n" + MP2 + "mp2 $bq [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n@[$bq] 5", "G20")
-val(c, MP2 + "mp2 $inc [1,2]", "[2, 3]", only="strict"); warns(c, "bq : [x] ? x inc\nbq 5", "leftover-lambda")
+val(c, MP2 + "mp2 $inc [1,2]", "[2 3]", only="strict"); warns(c, "bq : [x] ? x inc\nbq 5", "leftover-lambda")
 c = law("R63", "`$` の中で単位律により縮む `$[s , !_]` は `$s` と同じ(前は G7)")
 same(c, "q : 5\n$[q , !_]", "q : 5\n$q", only="strict"); val(c, "q : 5\n@$[q , !_]", "5", only="strict"); val(c, "q : _\n@$[q , !_] 1", "__", only="strict")
 gate(c, "q : 5\nq , !_", "G7")
@@ -944,10 +944,10 @@ for src, g in (("x : [\n\tsq : z ? z * z\n\t$sq\n]", "G20"), ("x : [\n\tsq : z ?
                ("tt : x ?\n\tx > 0 :\n\t\tsq : z ? z * z\n\t\tmap $sq x\ntt 3", "G20"), ("tt : x ?\n\tx > 0 :\n\t\tsq : z ? z * z\n\t\tsq x\ntt 3", "G7")): gate(c, src, g)
 val(c, "x : [\n\ta : 1\n\tb : 2\n]", "[a: 1, b: 2]", only="strict")
 c = law("R60/字面", "`$字面` は値を読む参照(既定でも。前は rodata アドレスは未実装で落ちた)")
-for src, want in (("$5", "$5"), ("@$5", "5"), ("@$5 + 1", "6"), ("@$[1 2]", "[1, 2]")): val(c, src, want)
+for src, want in (("$5", "$5"), ("@$5", "5"), ("@$5 + 1", "6"), ("@$[1 2]", "[1 2]")): val(c, src, want)
 c = law("R81", "素の関数も印のある実引数で実体を作る: 答えが口の開いた関数なら G16。定義の行の印の無い @ の門・自分の `$` を渡す再帰は静的に断る")
 U = "use : f x ? @f x\n"
-for src, want in ((U + "use $inc 5", "6"), (U + "use [$inc] 5", "6"), (U + "p : use $inc\np 5", "6"), (U + "(use $inc) 5", "6"), (U + "use $inc 5 3", "[6, 3]"), (U + "use !_ 5 $inc", "6")): val(c, src, want, only="strict")
+for src, want in ((U + "use $inc 5", "6"), (U + "use [$inc] 5", "6"), (U + "p : use $inc\np 5", "6"), (U + "(use $inc) 5", "6"), (U + "use $inc 5 3", "[6 3]"), (U + "use !_ 5 $inc", "6")): val(c, src, want, only="strict")
 val(c, U + "use $add 5", "__", only="strict"); warns(c, U + "use $add 5", "leftover-lambda", only="strict"); val(c, U + "use $add 5 3", "8", only="strict");      # 返った関数が後ろの 3 を受ける(#313 の問3 ウ)
 gate(c, "inc $inc", "G7")
 for e, k in (("tg : g9 ? @g9 vs~", "unknown-input"), ("tb : f ? [@f,] vs", "unknown-input"),
@@ -960,10 +960,10 @@ for e in (F + "f 1 2 3 4", F + "f [1 , 2 , 3 , 4]", F + "f [1 2 3 4]", F + "ws :
           PB + "pb [1 2 3] [4]", PB + "(pb [1 2 3]) [4]", PB + "pa : pb [1 2 3]\npa [4]", PB + "pb [1] [4 5]", I1 + F + "inc f 1 2 3 4"): static(c, e, "bracket-excess")
 for e in (F + "f 1 2 3", F + "f 1 2", F + "f 1 , 2 , 3 , 4", "fabc : [a b ~c] ? a\nfabc 1 2 3 4", PB + "pb [1] [4]"): static(c, e, "bracket-excess", no=True)
 c = law("既定値の括り", "1行の括りの中の既定値 `[x : 1]`(§3.4・§6.3 の gf・gb)。欠けた要素・書いた `_`・実行時の `_` で既定値が入る")
-for src, want in (("gf : [x : 1] y ? [x y]\ngf [5] 3", "[5, 3]"), ("gf : [x : 1] y ? [x y]\ngf _ 3", "[1, 3]"), ("gb : [x : 1] [y : 2] ? [x y]\ngb [7] [8]", "[7, 8]"),
-                  ("gb : [x : 1] [y : 2] ? [x y]\ngb [7] _", "[7, 2]"), ("gb : [x : 1] [y : 2] ? [x y]\ngb _ _", "[1, 2]"), ("gb2 : [x : 1 y : 2] ? [x y]\ngb2 [5]", "[5, 2]"),
+for src, want in (("gf : [x : 1] y ? [x y]\ngf [5] 3", "[5 3]"), ("gf : [x : 1] y ? [x y]\ngf _ 3", "[1 3]"), ("gb : [x : 1] [y : 2] ? [x y]\ngb [7] [8]", "[7 8]"),
+                  ("gb : [x : 1] [y : 2] ? [x y]\ngb [7] _", "[7 2]"), ("gb : [x : 1] [y : 2] ? [x y]\ngb _ _", "[1 2]"), ("gb2 : [x : 1 y : 2] ? [x y]\ngb2 [5]", "[5 2]"),
                   ("gb3 : [x : (1 + 1)] ? x\ngb3 _", "2"), ("gd1 : [x : 1] ? x\ngd1 [9]", "9")): err(c, src, "param-default-bracket", only="strict")      # R131: 括りの中の既定値は --strict では読む段で断る(既定のモードは旧 alpha のまま)
-val(c, "gf : [x : 1] y ? [x y]\ngf [5] 3", "[5, 3]", only="default"); val(c, "gb2 : [x : 1 y : 2] ? [x y]\ngb2 [5]", "[5, 2]", only="default")
+val(c, "gf : [x : 1] y ? [x y]\ngf [5] 3", "[5 3]", only="default"); val(c, "gb2 : [x : 1 y : 2] ? [x y]\ngb2 [5]", "[5 2]", only="default")
 c = law("R131", "仮引数の括りに既定値は書けない(--strict)。括りの中のどこかに `:` の行があれば、綴りに依らず読む段でファイルごと止める(param-default-bracket)。既定値は仮引数のブロックの `名前 : 既定値` の行に書く。既定のモードは旧 alpha のまま")
 err(c, "gq : x [#z : 1] ? x", "param-not-name", only="strict")   # 括りの仮引数の中の名前でない項は param-not-name が先(R127 の順: param-not-name → R131)
 for src in ("gq : x [y : 1] ? x + y", "gq : x [[y : 1]] ? x + y", "gq : x ([y : 1]) ? x + y", "gq : x [~y : 5] ? x", "gq : x [y : _] ? x",
@@ -979,7 +979,7 @@ val(c, "gq :\n\t\tx\n\t\ty : 1\n\t? x + y\ngq 2", "3", only="strict")           
 val(c, "gq : x [y : 1] ? x + y\ngq 2", "3", only="default")                               # 既定のモードは旧 alpha のまま
 for src, want in (("gq : [a b c] ? a\ngq [1 2 3]", "1"), ("gq : [x ~xs] ? x\ngq [1 2 3]", "1"), ("gq :\n\t\tx\n\t\tz : [a : 1]\n\t? x\ngq 2", "2")): val(c, src, want, only="strict")      # 当たらない形: 中に `:` の無い括り・ブロックの既定値の右辺の中の `:`
 c = law("R82", "前置 @ の値の定義の名前も右辺の印を読む(p : $inc の @p 3 は inc 3)")
-val(c, "p : $inc\n@p 3", "4", only="strict"); val(c, "p : $inc\n5 @p 3", "[5, 4]", only="strict")
+val(c, "p : $inc\n@p 3", "4", only="strict"); val(c, "p : $inc\n5 @p 3", "[5 4]", only="strict")
 c = law("R28/残り", "R28 の残り: 貪欲な点なしと [,] と @f の末尾の _ は消える。[+] 1 _ は既定では G5(--strict は R31 で 1)。既定値のある関数の部分適用や点なしの形の後ろの _ は G7。本体の根が add x _ は G16")
 val(c, "[* 2,] 1 _", "[2]", only="strict"); val(c, "[,] 1 _", "1", only="strict"); gate_default(c, "[+] 1 _", "G5"); val(c, "[+] 1 _", "1", only="strict")
 GQ = "gq :\n\t\tx\n\t\ty\n\t\tz : 1\n\t? x + y + z\n"
@@ -1010,16 +1010,16 @@ warns(c, "i inc _", "leftover-lambda"); warns(c, "i inc", "leftover-lambda")
 c = law("R58", "合成に来た流れは、合成全体の口の数で受ける: 2つなら畳み込み、1つなら書き下し、3つ以上・可変長は G19。名前にした合成も同じ")
 V = "vs : 1 , 2 , 3\n"
 val(c, V + "inc add vs~", "8", only="strict"); val(c, V + "add inc vs~", "8", only="strict")
-val(c, V + "inc double vs~", "[4, 2, 3]", only="strict"); val(c, "inc add [1 2]~", "4", only="strict")
+val(c, V + "inc double vs~", "[4 2 3]", only="strict"); val(c, "inc add [1 2]~", "4", only="strict")
 val(c, V + "g2 : inc add\ng2 vs~", "8", only="strict"); val(c, V + "(inc add) vs~", "8", only="strict")
-val(c, "inc add 1 2 3", "[4, 3]", only="strict")
+val(c, "inc add 1 2 3", "[4 3]", only="strict")
 for src in ("inc f3 vs~", "add add vs~", "inc [<<] vs~"): gate(c, V + src, "G19")
 c = law("R61", ", の被演算子の書いた _ は積の単位: 消えて、もう片方が答え。_ , inc 1 は G3 に当たらない。2 , _ , inc 1 は G3")
-val(c, "_ , 5", "5", only="strict"); val(c, "5 , _", "5", only="strict"); val(c, "1 , _ , 2", "[1, 2]", only="strict")
+val(c, "_ , 5", "5", only="strict"); val(c, "5 , _", "5", only="strict"); val(c, "1 , _ , 2", "[1 2]", only="strict")
 val(c, "_ , _", "__", only="strict"); val(c, "_ , inc 1", "2", only="strict"); val(c, "inc 1 , _", "2", only="strict")
-val(c, "2 , _ , inc 1", "[2, 2]", only="strict"); val(c, "_ , !_", "__", only="strict")      # R121: G3 は廃止
+val(c, "2 , _ , inc 1", "[2 2]", only="strict"); val(c, "_ , !_", "__", only="strict")      # R121: G3 は廃止
 c = law("R55/R56", "$!_ は1引数の恒等射 [x ? x]、$_ は零射 [x ? _]。map $!_ は恒等写像、map $[!_] は否定の写像")
-val(c, M2 + "map $!_ vs", "[1, 2, 3]", only="strict"); val(c, M2 + "map $[!_] vs", "__", only="strict")      # 値はどれも否定で `!_`: 要素は消え、全部消えて `!_`(R50・V4。2026-12-31)
+val(c, M2 + "map $!_ vs", "[1 2 3]", only="strict"); val(c, M2 + "map $[!_] vs", "__", only="strict")      # 値はどれも否定で `!_`: 要素は消え、全部消えて `!_`(R50・V4。2026-12-31)
 val(c, M2 + "map $_ vs", "[__, __, __]", only="strict")
 
 # ============================================================ 末尾再帰(TCO。処理系の性質で、言語の意味は変えない)
@@ -1067,8 +1067,8 @@ val(c, "zzz", "__", prelude=False); val(c, "inc zzz", "__")
 # ============================================================
 # ============================================================ 片イ R120〜R126 と value_spec V6・V9〜V11(--strict)
 c = law("R120〜R126", "片イ(2026-11-03): 並びは左から読む(R120)・`,` の辺も左から(R121)・括りの口は空と計算の `_` を受ける(R122)・`inc , 2` は 2(R123)・器の要素の既定値の部分適用は埋める(R124)・本体の返す所の裸の関数は _ と information(R125)・恒等射は途中でも単位(R126)")
-for src, want in (("(gq 1) 5", "6"), ("(gq 1) _", "2"), ("[3 (gq 1)]", "[3, 2]"), ("[3 (gq 1) 5]", "[3, 6]"), ("[gq 1] 5", "6"),
-                  ("inc , 2", "2"), ("f3 1 , 2", "2"), ("f3 1 , 2 , 3", "[2, 3]"), ("inc 1 , 2", "[2, 2]"), ("gq 1 , 2", "[2, 2]"), ("$inc , 2", "[$inc, 2]"),
+for src, want in (("(gq 1) 5", "6"), ("(gq 1) _", "2"), ("[3 (gq 1)]", "[3 2]"), ("[3 (gq 1) 5]", "[3 6]"), ("[gq 1] 5", "6"),
+                  ("inc , 2", "2"), ("f3 1 , 2", "2"), ("f3 1 , 2 , 3", "[2 3]"), ("inc 1 , 2", "[2 2]"), ("gq 1 , 2", "[2 2]"), ("$inc , 2", "[$inc 2]"),
                   ("second (3 < 2) 1", "1"), ("second [] 1", "1"), ("seven []", "__"), ("second 5 []", "__"),
                   ("adder 5", "__"), ("k 1 5", "6"), ("use $add 5 3", "8"),
                   ("inc i add 5 6", "12"), ("inc 5 i", "6"), ("5 i", "5")): val(c, "gq :\n\t\tx\n\t\ty : 1\n\t? x + y\nadd : x y ? x + y\nf3 : a b c ? a + b + c\nsecond : [a] [b] ? b\nseven : [a b c] ? 7\nadder : m ? [+ m]\nk : x ? inc\nuse : f x ? @f x\ni : !_\n" + src, want, only="strict")
@@ -1088,9 +1088,9 @@ val(c, "x : _\nx : 5\nx", "!_", only="strict", prelude=False)
 val(c, "x : 5\nx : 6\nx", "5", only="strict", prelude=False); warns(c, "x : 5\nx : 6\nx", "name-duplicate", only="strict", prelude=False)
 val(c, "f : x ? 1\nf : x ? 2\nf 0", "1", only="strict", prelude=False)
 c = law("J1", "設計者の答え 2026-11-25(Sign#302 の 7): 前置 ~ は余積(空白)を掴む(段 10)。`~1 2 3` は `~(1 2 3)`、`~1 + 2 , 0` は `(~(1 + 2)) , 0`。以前の門 G4 は無くなった")
-val(c, "~1 2 3", "[1, 2, 3]", only="strict", prelude=False)
-val(c, "~1 + 2 , 0", "[3, 0]", only="strict", prelude=False)
-val(c, "~1 2 , 3", "[[1, 2], 3]", only="strict", prelude=False)
+val(c, "~1 2 3", "[1 2 3]", only="strict", prelude=False)
+val(c, "~1 + 2 , 0", "[3 0]", only="strict", prelude=False)
+val(c, "~1 2 , 3", "[[1 2] 3]", only="strict", prelude=False)
 c = law("B1", "設計者の答え 2026-11-25(Sign#302 の 3): 欄の右辺の、`?` の下にない自分の名前は 1 つ外を指す(コンストラクタ `x : x`)。欄どうしの値の輪は知らせて `!_`")
 val(c, "Point : x y ? [\n\tx : x\n\ty : y\n]\n(Point 1 2) ' y", "2", only="strict", prelude=False)
 val(c, "Point : x y ? [\n\tx : x + 1\n\ty : y\n]\n(Point 3 2) ' x", "4", only="strict", prelude=False)
@@ -1304,10 +1304,10 @@ val(c, "[^] 2 3 2", "512", only="default", prelude=False); gate_default(c, "[+] 
 
 c = law("R137/単位律", "2026-11-07(value_spec V4・V7): `,`・`|`・`;` の辺は関数のまま読み、`_` の辺(出どころに依らず)は演算子ごと消える。辺が1つだけ残れば、その辺は行の置かれた所のまま(括りの中なら関数。評価する所なら `_`)。2つ以上残れば丸ごとの関数の辺は `_` で消える。`_` で `,` が消えた辺は平ら(`1 2 , (3 < 2)` は `1 2`)")
 for e, w in (("(inc , (3 < 2)) 5", "6"), ("(inc , (1 / 0)) 5", "6"), ("((3 < 2) , inc) 5", "6"), ("(f3 1 , (3 < 2)) 2 3", "6"),
-             ("(inc , double) 5", "5"), ("(inc , 3) 5", "[3, 5]"), ("(inc , (double , double)) 5", "6"), ("((inc , double) , double) 5", "10"),
-             ("1 2 , (3 < 2)", "[1, 2]"), ("1 2 , inc", "[1, 2]"),
+             ("(inc , double) 5", "5"), ("(inc , 3) 5", "[3 5]"), ("(inc , (double , double)) 5", "6"), ("((inc , double) , double) 5", "10"),
+             ("1 2 , (3 < 2)", "[1 2]"), ("1 2 , inc", "[1 2]"),
              ("((3 < 2) | inc) 5", "6"), ("(inc | (3 < 2)) 5", "6"), ("(inc ; (1 / 0)) 5", "6"), ("(c1 & inc | double) 5", "10"),
-             ("(inc | double) 5", "5"), ("(inc ; double) 5", "5"), ("(inc | 3) 5", "[3, 5]"),
+             ("(inc | double) 5", "5"), ("(inc ; double) 5", "5"), ("(inc | 3) 5", "[3 5]"),
              ("(inc | double | double) 5", "10"), ("(inc ; double ; double) 5", "10"), ("inc ; 3", "3"), ("3 ; 4", "__"), ("inc ; (1 / 0)", "__"), ("inc , (3 < 2)", "__"), ("inc | (3 < 2)", "__"), ("(3 < 2) | 5", "5"), ("5 | (3 < 2)", "5")):
     val(c, "c1 : 1\n" + e, w, only="strict")
 
@@ -1321,7 +1321,7 @@ val(c, "inc : x ? x + 1\ninc zzz", "!_", only="strict"); warns(c, "inc : x ? x +
 val(c, "inc : x ? x + 1\ninc 5", "6", only="strict")
 val(c, "5 | _", "5", only="strict")                  # `_` は恒等射: 単位律で `|` の辺が消える
 val(c, "3 < 2", "!_", only="strict")
-val(c, "_ , 1", "1", only="strict"); val(c, "1 , _", "1", only="strict"); val(c, "1 , _ , 2", "[1, 2]", only="strict")   # R45: 書いた `_`(id)は `,` の単位
+val(c, "_ , 1", "1", only="strict"); val(c, "1 , _", "1", only="strict"); val(c, "1 , _ , 2", "[1 2]", only="strict")   # R45: 書いた `_`(id)は `,` の単位
 val(c, "_ , _ , 7", "7", only="strict")
 gate(c, "_ , !_", "void-written", only="strict")
 for op_ in ("-_", "!_", "!!_", "_!"):                      # 1つの行を割った括りも、点なしの席(§7.61)。書いた void にならない
