@@ -6812,6 +6812,8 @@ class FnGen:
             if "M" in adoms: raise AsmError("番地と数の両方が来うる項の比べはまだ出せません(R62)")
             if "A" in adoms:                                   # R62: 番地と数の比べは混ぜで `!_`。layer 4 は番地の順序も `!_`。番地どうしは符号なし
                 bad = any(adoms[i_] != adoms[i_ + 1] for i_ in range(len(ops))) or (any(o_ not in ("=", "==", "!=", "!==") for o_ in ops) and layer4(self.name))
+                if len(ops) == 1 and ops[0] in ("!=", "!==") and any(self.mu(o_) for o_ in operands) and len(set(adoms)) > 1:
+                    raise AsmError("`!_` になりうる項と番地の `%s` はまだ出せません(片方だけ `!_` なら、有る方が答えになります)" % ops[0])
                 if bad:
                     for i_, o_ in enumerate(ops):
                         if adoms[i_] != adoms[i_ + 1]: mix_note(self.name, o_)
@@ -8235,6 +8237,7 @@ def eq_struct_unit(nodes):
             y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
             if y[0] == "cmp" and len(y[2]) == 1 and y[2][0] in ("=", "!=") and any(is_st(o) for o in y[1]):
                 if texts_(y[1]): return y
+                if y[2][0] == "!=" and any(un(o)[:1] == ("id",) and not is_st(o) for o in y[1]): raise AsmError("構造体・写像の答えと名前を `!=` で比べる形はまだ出せません(名前が `!_` なら、有る方が答えになります)")
                 if not all(pure(o) for o in y[1]): raise AsmError("構造体・写像の答えを `%s` で比べる形(答えは `!_`)のうち、項に字面でない物がある形はまだ出せません" % y[2][0])
                 return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
             if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 3 and isinstance(y[1][0], tuple) and y[1][0][:3] in (("sec", "fold", "="), ("sec", "fold", "!=")) \
@@ -19619,8 +19622,10 @@ def pre_lower(nodes, layer=None):
             if op == "%": return "A" if a == b == "A" else "X"            # R98: 番地どうしの `%` は番地
             if op == "<<": return "A" if (a, b) == ("A", "I") else "X"
             return "X"                                                  # R98: `番地 >> 数` は `番地 / 数` と同じ混ぜ
+        if u[0] == "bin" and len(u) == 4 and u[1] in ("==", "!=="): return "X" if "X" in (atype(u[2], env, depth), atype(u[3], env, depth)) else None      # 番地の混ぜの `!_` は運ばれる(R62)
         if u[0] == "cmp":
             ts = [atype(y, env, depth) for y in u[1]]
+            if len(u[2]) == 1 and u[2][0] in ("!=", "!==") and "X" not in ts and len(set(ts)) > 1 and not all(unb(y)[:1] == ("lit",) for y in u[1]): return None      # 片方だけ `!_` なら有る方が答え(#313 の問1 ウ)なので、混ぜでも `!_` と決めない
             if "X" in ts: return "X"
             if layer == 4 and "A" in ts and any(o not in ("=", "==", "!=", "!==") for o in u[2]): return "X"      # layer 4: 番地の順序は `!_`
             if None in ts: return None
@@ -19673,7 +19678,7 @@ def pre_lower(nodes, layer=None):
             if (k_[0] == "neg" and unb(k_[1])[0] == "lit" and type(unb(k_[1])[1]) is int and not writes_(x[2], [])) or (k_[0] == "lit" and type(k_[1]) is int and len(k_) == 2 and k_[1] < 0 and not writes_(x[2], [])):
                 return U_NODE                                # 負の鍵は `!_`(番地の先には終わりが無い)
             raise AsmError("番地の先を、字面の 0 以上の整数でない鍵で引く形はまだ出せません(`0x… ' 式`。alpha1 R26)")
-        if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X":
+        if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "==", "!=="))) and atype(x) == "X":
             say_mix_(x); r = U_NODE
             for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w), r))      # 中の書き込みは起きる
             return r
@@ -23372,6 +23377,7 @@ def d1_first(nodes, path, whole=False):
     後の段が、欄ごとの値に分けたり(`s : [a : 1 ⏎ b : w + 1]` の a は 1、にしない)、値の名前に当てた `$` を `!_` の項に置いたり(`v : 1 , $v`。項の `!_` は消えて 1 が残る)、処理系で前もって解いたりするより前に決める。
     左が数の字面の `5 | k` の右は読まれないので、まだ定義の無い名前がそこにあれば左だけを残す。
     whole: 取り込むファイル(後に d1_lower が来ない)。`x : x` も `!_` に置き、走らせる時に決まる行はここで断る"""
+    nodes = __import__("sign_interp").top_order(nodes)[0]      # 下の行の値の定義は引く行の前へ並べ、同名は先の定義を残す(処理系の run と同じ関数。同名の知らせは読む段が出す)。下の `!_` が残るのは、輪になる定義だけ
     def d_of(n): return n[1] if n[0] == "export" else n
     first = {}
     for i, n in enumerate(nodes):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_cmp_both.py — 比べは短絡しない(alpha1 value_spec V7「ほかの演算子は両側を読む」。短絡は `&`・`|` だけ)こと。
-左の項が `!_` でも、3 項の範囲が途中で外れても、残りの項を左から評価する(中の出力が出る)。機械語(a64emu.py)とインタープリタ(--check-int・--strict)で、
+`!=`・`!==` は、片方だけ `!_` なら成り立つ(#313 の問1 ウ)。左の項が `!_` でも、3 項の範囲が途中で外れても、残りの項を左から評価する(中の出力が出る)。機械語(a64emu.py)とインタープリタ(--check-int・--strict)で、
 出力の並びと答えを照らす。数・Float・文字・文字列・リストと、枝の条件・`&` の左の両方の形。
 使い方: python3 test_cmp_both.py"""
 import contextlib, io, os, subprocess, sys, tempfile
@@ -14,10 +14,10 @@ def check(name, c, why=""):
 PRE = '`std.sn`@~\n\nu : x ?\n\tx > 100 : x\n\np : x ? println_int x\n\ngi : x ? ((p x) & x) | x\n\ngu : x ?\n\t(p x) < 0 : x\n\ngf : x ? (gi x) * 0.5\n\nuf : x ?\n\tx > 100 : x * 0.5\n\ngc : x ?\n\t(p x) > 0 : \\a\n\t\\b\n\nuc : x ?\n\tx > 100 : \\a\n\ngs : x ?\n\t(p x) > 0 : `abc`\n\t`d`\n\nus : x ?\n\tx > 100 : `abc`\n\ngl : x ? (p x) , 2\n\nul : x ?\n\tx > 100 : (x , 2)\n\n'      # p は印字して返す。u*: 100 以下なら `!_`。g*: 印字してから値を返す
 #        形, a = 5・b = 9 の時の出力
 CASES = [
-    ("(u a) < (gi b)", "9"), ("(u a) = (gi b)", "9"), ("(u a) == (gi b)", "9"), ("(u a) != (gi b)", "9"), ("(gu a) < (gu b)", "5 9"), ("3 < (gi b)", "9 T"),
-    ("(u a) < (gf b)", "9"), ("(uf a) < (gi b)", "9"), ("(uf a) !== (gf b)", "9"), ("(gu a) = (gf b)", "5 9"), ("(gf a) < (gf b)", "5 9 T"),
-    ("(u a) != (gc b)", "9"), ("(uc a) !== (gi b)", "9"), ("(gi a) != (gc b)", "5 9 T"), ("(gf a) < (gc b)", "5 9"), ("(gf a) != (gc b)", "5 9 T"),
-    ("(us a) != (gc b)", "9"), ("(gs a) != (gc b)", "5 9 T"), ("(us a) !== (gi b)", "9"), ("(us a) = (gs b)", "9"), ("(u a) < (gl b)", "9"),
+    ("(u a) < (gi b)", "9"), ("(u a) = (gi b)", "9"), ("(u a) == (gi b)", "9"), ("(u a) != (gi b)", "9 T"), ("(gu a) < (gu b)", "5 9"), ("3 < (gi b)", "9 T"),
+    ("(u a) < (gf b)", "9"), ("(uf a) < (gi b)", "9"), ("(uf a) !== (gf b)", "9 T"), ("(gu a) = (gf b)", "5 9"), ("(gf a) < (gf b)", "5 9 T"),
+    ("(u a) != (gc b)", "9 T"), ("(uc a) !== (gi b)", "9 T"), ("(gi a) != (gc b)", "5 9 T"), ("(gf a) < (gc b)", "5 9"), ("(gf a) != (gc b)", "5 9 T"),
+    ("(us a) != (gc b)", "9 T"), ("(gs a) != (gc b)", "5 9 T"), ("(us a) !== (gi b)", "9 T"), ("(us a) = (gs b)", "9"), ("(u a) < (gl b)", "9"),
     ("(u a) < (gi b) < (gi a)", "9 5"), ("(gi a) < (gi b) < (gi a)", "5 9 5"), ("a > 100 > (gi b)", "9"), ("0 < (gu a) < (gi b)", "5 9"), ("1 < (gi a) < (gi b)", "5 9 T"),
     ("0.5 < (u a) < (gf b)", "9"), ("9.5 > (gf b) > (gi a)", "9 5"), ("(a * a) < b < (gi b)", "9"), ("(uc a) & (gc b)", ""), ("(gc a) & (gc b)", "5 9 T")]
 def one(j):
