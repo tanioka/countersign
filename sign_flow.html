@@ -60,6 +60,8 @@ main{flex:1;display:grid;grid-template-columns:200px minmax(320px,1fr) 360px;gap
 .form label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .form input,.form select{border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:var(--card);min-width:0;width:150px}
 .form .note{color:var(--muted);font-size:12px}
+.cmtog{display:inline-flex;gap:4px;align-items:center;font-size:12px;margin:2px 0 4px;cursor:pointer}
+pre#code .cm{color:#2f6f4f}
 pre#code{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre;overflow:auto;max-height:60vh}
 .status{font-size:12px;color:var(--muted);min-height:18px;word-break:break-all}
 .status.bad{color:var(--bad)} .status.ok{color:var(--ok)}
@@ -90,7 +92,7 @@ pre#code{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;backgr
   <aside class="col" id="side">
     <div class="tabs"><button class="btn" id="tabSet" aria-pressed="true">設定</button><button class="btn" id="tabCode" aria-pressed="false">できた Sign</button></div>
     <div id="paneSet" class="form"></div>
-    <div id="paneCode" hidden><pre id="code"></pre></div>
+    <div id="paneCode" hidden><label class="cmtog" title="` ` ではさんだ行は説明(コメント)で、コンピュータは読みとばします。どのブロックの行かが書いてあります"><input type="checkbox" id="showCm" checked> 説明の行も見せる</label><pre id="code"></pre></div>
     <img id="stage" alt="プレビュー" hidden>
     <div class="status" id="status"></div>
     <div>
@@ -420,11 +422,19 @@ document.addEventListener("keydown", e => {
 let lastCode = "", lastProject = null, server = false, genTimer = null, saveTimer = null;
 function setStatus(msg, cls) { const s = $("#status"); s.textContent = msg; s.className = "status " + (cls || ""); }
 function changed(rerender) { if (rerender) { render(); renderSet(); } try { localStorage.setItem("sign_flow_project", JSON.stringify(F)); } catch (e) {} clearTimeout(genTimer); genTimer = setTimeout(regen, 60); }
+// できた Sign を欄に出す。` で始まる行(説明)は色を変え、「説明の行も見せる」を外すと隠す。保存・ゲーム機へ渡す物は、いつも説明つき
+function showCode() {
+  const pre = $("#code"), on = $("#showCm").checked; pre.textContent = "";
+  if (!on) { pre.textContent = lastCode.split("\n").filter(l => !/^`/.test(l)).join("\n").replace(/^\s+/, ""); return; }
+  for (const part of lastCode.split(/((?:^`.*\n?)+)/m)) { if (!part) continue; if (part[0] === "`") { const s = document.createElement("span"); s.className = "cm"; s.textContent = part; pre.appendChild(s); } else pre.appendChild(document.createTextNode(part)); }
+}
+$("#showCm").addEventListener("change", () => { try { localStorage.setItem("sign_show_comments", $("#showCm").checked ? "1" : "0"); } catch (e) {} if (lastCode) showCode(); });
+try { if (localStorage.getItem("sign_show_comments") === "0") $("#showCm").checked = false; } catch (e) {}
 function regen() {
   if (!hasGen) { $("#code").textContent = "(ブロックの生成器がありません。sign_editor.py を起動して /flow を開いてください)"; return; }
   const r = FLOW.toProject(F); lastProject = r.project;
   try { lastCode = GEN.generate(lastProject); } catch (e) { $("#code").textContent = "生成に失敗: " + e.message; return; }
-  $("#code").textContent = lastCode.split("\n").filter(l => !/^`/.test(l)).join("\n").replace(/^\s+/, "");
+  showCode();
   if (r.warn.length) setStatus(r.warn.join(" / "), "bad");
   $("#cmdline").textContent = `python3 sign_console.py sign_projects/blocks_game.sn --display=window:5:${SCREEN}${GEN.consoleFlags(lastProject).map(f => " " + f).join("")}`;
   if (server && $("#auto").checked) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToConsole, 250); }

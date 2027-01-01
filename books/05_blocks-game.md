@@ -78,7 +78,7 @@ python3 sign_console.py sign_projects/blocks_game.sn --display=png:bc{n}.png:96x
 
 **実行結果** bc1.png から bc30.png までの 30 枚ができました。30 枚目は、エディタのプレビュー(30 フレーム目)と、画素まで同じでした。
 
-ボールの動きは、できた Sign の tick に出てきます(見本のとき)。
+ボールの動きは、できた Sign の tick に出てきます(見本のとき)。画面では、ブロックの文言を書いた説明の行(\` で始まる緑色の行)も出ます。下の例は、「説明の行も見せる」を外したときの形です。
 
 <!-- 引用 sign_projects/blocks_game.sn -->
 ```

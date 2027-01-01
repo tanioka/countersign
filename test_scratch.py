@@ -608,7 +608,13 @@ def ui():
             cb = pg.evaluate("""() => [...document.querySelectorAll('#palette .cblk')].map(w => { const h = w.querySelector('.head'), f = w.querySelector('.foot'), r = w.querySelector('.arm'); const cs = e => getComputedStyle(e); return [h.textContent.trim(), cs(h).backgroundColor, cs(f).backgroundColor, cs(r).borderLeftColor]; })""")
             check("画面: 棚の C 形のブロック(もし・くりかえし・各クローンについて)は、頭・腕・足が同じ色", [(n, h == f == r) for n, h, f, r in cb if "各クローン" in n or "もし" in n], [(n, True) for n, h, f, r in cb if "各クローン" in n or "もし" in n])
             check("画面: 棚に「各クローンについて」がある", any("各クローン" in n for n, *_ in cb), True)
+            full = pg.inner_text("#code"); pj_now = gen(json.loads(pg.evaluate("localStorage.getItem('sign_scratch_project')")) ) if pg.evaluate("localStorage.getItem('sign_scratch_project')") else None
+            check("画面: できた Sign に、ブロックの文言の説明の行も出る(色つき。生成したコードと同じ)", ("`変数 点(Sign の名前は point)`\npoint : 0x" in full, pg.locator("#code .cm").count() > 0, pj_now is None or full.rstrip("\n") == pj_now.rstrip("\n")), (True, True, True))
+            pg.uncheck("#showCm"); pg.wait_for_timeout(100)
+            check("画面: 「説明の行も見せる」を外すと、説明の行だけが消える", (re.findall(r"^`", pg.inner_text("#code"), re.M), [l for l in pg.inner_text("#code").split("\n") if l] == [l for l in full.split("\n") if l and not l.startswith("`")]), ([], True))
             check("clone 直後: 置いてあるゲーム(blocks_game.sn)は、エディタを開いた直後のコードと同じ(古いままだと、ゲーム機がすぐ終わる)", (open(game, encoding="utf-8").read() if had else None) == (pg.inner_text("#code").rstrip("\n") + "\n"), True)
+            pg.reload(); pg.wait_for_timeout(500); check("画面: 説明を隠したことは、開き直しても覚えている", pg.is_checked("#showCm"), False)
+            pg.check("#showCm"); pg.wait_for_timeout(100)
             code = lambda: pg.inner_text("#code")
             def drag(src, dst_xy, offset=(8, 8)):
                 src.scroll_into_view_if_needed(); pg.wait_for_timeout(80)
@@ -821,7 +827,7 @@ def ui():
             ch = pg.locator("#wsin .script", has=pg.locator(".blk.hat.fndef", has_text="ふやす")).locator(".blk.cmd", has_text="ずつ変える").first; ch.scroll_into_view_if_needed()
             sb = ch.locator(".slot").first.bounding_box()
             drag(pg.locator("#palette .blk.fn.num").filter(has_text=re.compile(r"^k$")).first, (sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2), (4, 6))
-            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nincrease : k \?\n\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
+            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nincrease : k \?\n(?:`[^\n]*`\n)?\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
             ih = pg.locator("#wsin .blk.hat", has_text="はじめに").first; ih.scroll_into_view_if_needed(); pg.wait_for_timeout(100); ib = ih.bounding_box()
             drag(pg.locator("#palette .blk.fn.cmd", has_text="ふやす").first, (ib["x"] + 14, ib["y"] + ib["height"] + 6))
             check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\t(increase 0)\n" in code().split("init : z ?")[1].split("tick :")[0], True)
