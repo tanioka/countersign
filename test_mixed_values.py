@@ -5,9 +5,11 @@
 - 例: 答えを名指しした例。機械語 = インタープリタ = 書いた答え(断りは不可)
 - 断: まだ出せない形。違う答えを出さずに断る(出せるようになれば、書いた答えであること)
 - 名: 関数の値(節・別名・口の残る適用・合成・畳み・写像・恒等射。名前を付けた物と、じかに書いた物)× 置く所 × 使い方 から、種を決めて選んだ組
+- 溢: 計算の溢れ・比べで消える実引数 × 既定値の口や括りの口のある関数・口より多い実引数 × 置く所 の表から、種を決めて選んだ組
+- 度: 溢れうる実引数を、値の時と `!_` の時に分けても、機械語で計算するのは 1 度だけ
 - 乱: 種を決めて作った源(既定値の口・写像を並べた器・残りの口を重ねた関数・構造体・書き込みのある項)
-使い方: python3 test_mixed_values.py [例|断|名|乱 [件数] [種]] …"""
-import itertools, multiprocessing as mp, os, random, re, sys, tempfile
+使い方: python3 test_mixed_values.py [度|例|断|溢|名|乱 [件数] [種]] …"""
+import contextlib, io, itertools, multiprocessing as mp, os, random, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
 import test_slots as T
 D = {"inc": "inc : v ? v + 1", "dbl": "dbl : v ? v * 2", "add": "add : a b ? a + b", "tl": "tl : [a ~r] ? r", "ln": "ln : [~v] ? ||v||", "id": "id : [~v] ? v", "sm": "sm : [~v] ? [+] v", "hd": "hd : [a ~r] ? a", "nm": "nm : a ? a",
@@ -16,6 +18,7 @@ D = {"inc": "inc : v ? v + 1", "dbl": "dbl : v ? v * 2", "add": "add : a b ? a +
      "mk": "mk : a b ? [\n\tx : a\n\ty : b\n]", "m1": "m1 : a b ? [\n\ty : b\n]", "zt": "zt :\n\tx : 7\n\ty : 1\n\tz : 4\n", "px": "px : p ? p ' x", "py": "py : p ? p ' y", "pw": "pw : a ? mk a 1", "pq": "pq : a b ? mk b a", "f0": "f0 : [~p] ? p", "h1": "h1 : [p ~r] ? p", "t1": "t1 : [p ~r] ? r", "l1": "l1 : [p ~r] ? ||r||",
      "ff": "ff : n ?\n\tn > 7 : mk n 2\n", "gg": "gg : n ?\n\tn > 7 : mk n 2\n\tmk 1 n\n", "kk": "kk : n ?\n\tn > 7 : mk n (gt n)\n\tmk n 1\n", "st": "st : `ab`", "s3": "s3 : `abc`", "v2": "v2 : 7 8",
      "wa": "wa : v ? (0x10008 # v) & (v + 1)", "wb": "wb : v ? (0x10010 # v) & (v * 2)", "wv": "wv : v ? (0x10018 # v) & (v > 9)",
+     "ov": "ov : n ? n * 4611686018427387904", "g3": "g3 : a [b ~r] ? a + b", "h2": "h2 : [a b ~r] ? a * 10 + b", "l3": "l3 : p [~r] ? ||r||", "ow": "ow : n ? n * 1844674407370955162", "ab": "ab : v ?\n\tv < 0 : 0 - v\n\tv\n",
      "ss": "ss : p ? p ' x + p ' y", "sw": "sw : p ? mk (p ' y) (p ' x)", "lp": "lp : p ? ||p||", "ad": "ad : p q ? mk (p ' x + q ' x) (p ' y + q ' y)"}
 def close(src, more=()):
     """使う定義だけを、呼ばれる物から先に並べる"""
@@ -26,6 +29,7 @@ def close(src, more=()):
     return "\n".join([D[w] for w in D if w in need] + [t for _, t in more])
 def fn(e, more=(), x=5): return "0x10000 # %d\n%s\nu : x ? %s\nu (@0x10000)" % (x, close(e, more), e)      # 関数の中で、走らせる時に決まる数 x を使う
 def top(e, more=(), x=5): return "0x10000 # %d\n%s\n%s" % (x, close(e, more), e)
+MT, FC = [("mt", "mt : p q ? (p * 4611686018427387904) q")], [("fc", "fc :\n\t\ta\n\t\tb : 4\n\t? a * 10 + b\n")]
 P1, P2 = [("p1", "p1 : [+ 1]")], [("p1", "p1 : _")]; QS = [("q", "q : (mk 5 6) (mk 7 8)")]; SL = [("sl", "sl : v ? [> 6,] v"), ("f", "f : [p ~r] ? (sl p) r~")]
 CASE = [# 左が必ずある `&` の右に残った恒等射・節(関数の長さは `!_`、計算で来た `!_` の長さは 0)
         (top("||((3 4) & _)||"), "0"), (top("||(3 & _)|| + 1"), "1"), (top("||(5 & [+ 1])||"), "0"),
@@ -63,10 +67,41 @@ CASE = [# 左が必ずある `&` の右に残った恒等射・節(関数の長�
         (close("add wb") + "\nu : a ? ((add 3 (a > 3)) 1 3) + (wb a)\nu 7\n@0x10010", "7"), (close("add wb") + "\nu : a ? ||add (a > 9) (wb a)||\n(u 7) + (@0x10010)", "7"), (fn("(wb x) / `ab` | 9"), "9"), (fn("1 (wb (wv x)) 3"), "[1 6]"),
         # 残りの口へ、構造体と続きの項。中の長さが違う器・構造体を並べた名前から、1 つを取り出す
         (top("ln (mk `ab`) 3"), "2"), (fn("ln (mk st) 3"), "2"), (top("ln 3 (mk st)"), "2"), (close("hd mk zt") + "\nq : zt (mk 1 5)\nu : x ? hd q\nu 1", "[x: 7, y: 1, z: 4]"), (close("hd") + "\nn2 : n ? n (n + 1)\nq : (7 1 4) , (n2 5)\nu : x ? hd q\nu 1", "[7 1 4]"),
+        # 数 1 つを写した器・器を答える関数の写像は、1 段上げて値の口へ渡しても、名前を付けても、要素 1 つの器のまま
+        (top("(fq (~([* 2,] 3))) - 1"), "!_"), (fn("(fq (~([> 2,] 3))) - x"), "!_"), (top("(fq (~(dm 3))) - 1", [("dm", "dm : [* 2,]")]), "!_"), (top("(fq (~p)) - 1", [("p", "p : [* 2,] 3")]), "!_"), (top("add (~p) 4", [("p", "p : [inc,] 3")]), "!_"),
+        (top("p ' 0", [("wd", "wd : v ? v v"), ("p", "p : [wd,] 3")]), "[3 3]"), (top("||nm (~p)||", [("wd", "wd : v ? v v"), ("p", "p : [wd,] 3")]), "1"), (fn("||[mx,] 6 x 7||", [("mx", "mx : v ?\n\tv > 5 : v v\n")]), "2"),
+        # いつも `!_` の実引数(`vs ' x` は欄の名前の鍵)が消えた呼びは口が残り、後ろの項を取る・合成になる
+        (fn("fo (x 3)~ (add 2 (vs ' x)) 7"), "[53 9]"), (fn("add (x 3)~ (add 2 (3 < 2)) 7"), "[8 9]"), (fn("1 (add 2 (vs ' x)) (~7)"), "[1 9]"),
+        # 1 段上げた器と並ぶ余りは、答えと組のまま 1 行。上げた並びの項が消えて 1 つだけ残れば、器でなくその数
+        (fn("||fq vs 1 (~(5 6))||"), "3"), (fn("||fq vs vs (~(5 6))||"), "3"), (fn("(fp (~(x (ev x)))) + 1"), "578"), (fn("(fp (~(x (ev x)))) + 1", (), 4), "8"), (fn("inc (~((gt x) x))"), "6"),
+        # 計算が溢れた実引数・要素は消えて、後ろの項が前の口へ詰まる。既定値の口なら既定値(V3・V5)
+        (top("hd (ov 5) 3"), "3"), (top("hd ([ov,] 0 5)"), "0"), (fn("hd (mt x 3)", MT), "3"), (fn("g3 (ov x) 3 4"), "7"), (fn("g3 3 (ov x) 4"), "7"), (fn("g3 (x * 4611686018427387904) 3 4"), "7"), (fn("l3 (ov x) 3 4"), "1"), (fn("h2 3 (ov x)"), "30"), (fn("h2 (ov x) (ov x) 3"), "30"),
+        (fn("fo (ov x) 3"), "34"), (fn("fo 3 (ov x)"), "34"), (fn("fo 3 (ov x) 4"), "[34 4]"), (fn("fp (ov x) 3 4"), "344"), (fn("fp 3 (ov x) 4"), "374"), (fn("(fo (ov x) 3) + 1"), "35"), (fn("1 (fo (ov x) 3) 4"), "[1 34]"), (fn("fo (ov 1) 3"), "3"), (fn("fo (ov 0) 3"), "3"),
+        # 口より多い実引数の呼び: 溢れた実引数が消えれば、余りが口へ入る。溢れた余りは消える(計算の項・実引数・並びの項に置いた時も)
+        (fn("inc (add (ov x) 3 4)"), "8"), (fn("(add (ov x) 3 4) + 1"), "8"), (fn("(add x 3 (ov x)) + 1"), "9"), (fn("add (add x 3 (ov x)) 2"), "10"), (fn("1 (fo (ov x) 3 x x) 4"), "[1 35 5 4]"), (fn("inc (fo (ov x) (ab x) x (ab x))"), "[56 5]"), (fn("(fo x x (ov x)) + 1"), "56"), (fn("2 * (fo (ov x) 3 x)"), "70"),
+        (fn("1 (fo (ov x) (gt x) (x - 7) 3) 4"), "[1 -17 4]"), (fn("inc (add (ov x) 3 4)", (), 1), "[4611686018427387908 4]"), (fn("(add (ov x) 3 4) + 1", (), 1), "!_"),
+        # 既定値の口のある関数の値の口へ、`!_` になりうる呼び・枝のある関数の呼びを渡す
+        (fn("fo (ab (x - 9)) 3"), "43"), (fn("1 (fo (ab x) 3) 4"), "[1 53 4]"), (fn("fo (fo x (dbl x)) 7"), "607"), (fn("fp (ab x) (ab (x - 9)) 1"), "541"), (fn("(fc (ab x) 3) + (fc (ab x))", FC), "107"),
+        (fn("fo (gt x) 3"), "34"), (fn("fo (gt (x + 1)) 3"), "63"), (fn("fo (vs ' (x)) 3"), "34"), (fn("inc (fo (gt x) 3) 4"), "35"), (top("w 5", [("w", "w : fo (gt 2) 3")]), "35"), (fn("fo (gt x) 3 4"), "34"),
+        # 溢れうる計算と器を一緒に渡した呼びを、並びの中に置く(溢れない時)
+        (fn("add ((fq (x + 1) vs) 3)"), "[9 6 3]"), (fn("add ((fq (x + 1)) vs 3)"), "[9 6 3]"), (fn("g3 ((fq (x + 1) vs) 3)"), "9"), (fn("1 (fq (x + 1) vs) 2"), "[1 4 5 6 2]"),
+        # 呼びの中と外の両方に、比べで消える実引数がある(溢れない時)
+        (fn("g3 (x > 9) (l1 (x > 9) (inc x) (x + 1) 3) (x * 2)"), "12"), (fn("(g3 (3 < 2) (l1 (3 < 2) (inc x) (x + 1) 3) (x * 2)) , 2"), "[12 2]"), (fn("||g3 (x > 9) ((x > 9) (x + 1))||"), "!_"),
+        # 余りのある呼びの計算は、ふだんいつも `!_` で消える。項・実引数に置いた時も(溢れない時)
+        (fn("l1 ((fc (inc x) 0 0) + 3) 3 4", FC), "1"), (fn("(l1 ((fc (inc x) 0 0) + 3) 3 4) , 2", FC), "[1 2]"), (fn("add ((add (inc x) 3 4) + 1) 2 3"), "5"), (fn("((add (inc x) 3 4) + 1) * 2"), "2"), (fn("fo 1 ((add (inc x) 3 4) + 1)"), "12"), (fn("1 (||1 (fc (inc x) 3)||) 2", FC), "[1 2 2]"),
+        # 口より多い実引数の呼びの長さを、並びの途中・実引数に置く(枝で組み立てる器は、枝ごとに数える)
+        (fn("3 ||fo 0 ((x + 1) - (dbl x)) x||"), "[3 2]"), (fn("||fo 0 ((x + 1) - (dbl x)) x||"), "2"), (fn("(x + 1) 9 ||fo 0 (x * (dbl x)) x|| (dbl x)"), "[6 9 2 10]"), (fn("l3 3 ||fo 0 ((x + 1) - (dbl x)) x|| (x > 9)"), "1"), (fn("(1 x) , (4 ||fo 0 ((x + 1) - (dbl x)) x||)"), "[[1 5] [4 2]]"),
+        # 答えの器の長さが、溢れた時だけ変わる関数の答えを、値の口へ配る(溢れない時)
+        ("0x10000 # 2\n" + close("inc") + "\nu : x ? (inc (x + 1) 2) | 9\ninc (u (@0x10000))", "[5 2]"), ("0x10000 # 3\n" + close("inc add") + "\nu : x ? add (inc x) 2 (x > 9) (inc x)\ninc (u (@0x10000))", "[7 4]"),
+        # 必ず器になる並びの符号・絶対値は `!_`
+        (fn("fc 1 (-(x x) 3)", FC), "13"), (fn("fc 1 (|x x|)", FC), "14"), (fn("1 (-(x x)) 3"), "[1 3]"), (fn("inc (-(x x)) 3"), "4"), (fn("||(-(x x)) 3||"), "1"), (fn("(-(x x)) + 3"), "3"),
         # 欄が 1 つの構造体も、数ではない。構造体は、ほかの欄の構造体・数と等しくない
         (top("(m1 1 (@0x10000)) > 1"), "!_"), (fn("((mk x x) == x) | 7"), "7"), (fn("((mk x 1) == (pw x)) & 7"), "7"), (fn("(mk (1 2) 3) > 2"), "!_")]
 STOP = [(fn("(sm (mk x 1)) + 1"), "!_"), (fn("(1 (wb (wv x)) 3) ' 1"), "6"), (fn("1 (wb (wv x)) `ab`"), "`1aab`"), (fn("||inc (wv x)|| | 9"), "9"), (fn("((mk x 1) == (m2 x 1)) | 7", [("m2", "m2 : a b ? [\n\tp : a\n\tq : b\n]")]), "7"), (top("||q ' 1||", [("s1", "s1 : sw zt"), ("q", "q : s1 zt")]), "3"), (fn("([|] ([* 2,] 5) (0x10008 # x)) & 7"), "7"), (fn("(([* 2,] x) ; (x > 9)) + 1"), "!_"), (top("(f0 zt (@0x10000)) + 1", [("f0", "f0 : [p ~r] ? (r 8) ' 1")]), "9"), (top("(mk (f0 (mk (@0x10000) 5)) 9) ' y"), "9"), (fn("(pq (f0 (mk 1 3)) x) ' 0"), "5"), (top("(pw (mk 1 5)) ' y", [("g", "g : [~p] ? mk p 1")]), "1"), (fn("(mk (h1 (mk 7 1) x) x) ' y"), "5"),
         (fn("(pw (tl vs)) * 2"), "[[x: 5, y: 1] 6 [x: 5, y: 1] 6]"), (fn("(mk \\a x) ' y"), "5"), (fn("-((mk 1 `a`) ' x)"), "-1"), (fn("((mk x x) == (x x)) | 7"), "7"), (fn("(m1 1 x) == 5"), "!_"), (top("(s2 (@0x10000) (gt (@0x10000))) * 2", (), 3), "[6 6]"), (fn("ln (p1 | (x > 9))", P1), "!_"), (fn("1 (p1 | (x > 9)) 8", P1), "[1 9]"), (fn("||((x > 9) , p1)||", P1), "!_"), (fn("inc ((x > 9) p1)", P2), "1"),
+        (fn("fq (add 7 (vs ' x)) 5 (~3)"), "10"), (fn("||fq vs (gt x) (~(5 6))||"), "2"), (top("(fc (~([inc,] (@0x10000)))) + 1", FC), "1"), (fn("fo (fo (gt x) 3) 4"), "75"),
+        ("0x10010 # 0\n" + fn("inc (add (wb x) ((@0x10010) > 3)) 1"), "[16 1]"), ("0x10010 # 0\n" + fn("fo (wb x) ((@0x10010) > 3)"), "105"), ("0x10010 # 0\n" + fn("fo (wb x) (x * (@0x10010))"), "125"), ("0x10010 # 0\n" + fn("1 (add (wb x) (gt (1 + (@0x10010)))) 2"), "[1 16 2]"), ("0x10010 # 0\n" + fn("inc (add (wb x) (gt (1 + (@0x10010)))) 1"), "[17 1]"),      # 先に読むと、書く前の値を見る
+        (fn("1 (g3 (gt x) (ov x) 3 (ab x)) 4"), "[1 8 4]"),
         (fn("fo (~(7 2)) (vs ' x) (2~)", (), 7), "2"), (fn("fq (~(tw (gt x))) 3"), "[3 4]"), (fn("((dr (gt x)) (gt x)) + 1"), "1")]
 # ---- 関数の値(名前を付けた物と、じかに書いた物)× 置く所 × 使い方
 FN = ["[+ 1]", "[1 +]", "inc", "add 1", "inc dbl", "[+]", "[* 2,]", "_", "(inc)", "([* 2])", "tl", "[> 3]", "[inc,]", "q ? q + 1", "[-_]"]
@@ -159,18 +194,42 @@ def go(p):
     finally: alarm(0)
     no = c == "罠" or c.startswith(("断り", "sign: stopped"))
     return src, want, w, c, (want is None and w.startswith("断り") or no or same(w, c)) and (want is None or T.norm(w) == T.norm(want)), no      # 答えを書いた例は、インタープリタの断りも違い
+# ---- 消える実引数の表。x が 5 なら、`ow x` と掛け算は溢れ、`gt x` は `!_`。1 なら、溢れない
+SEATS = {"hd": 1, "g3": 2, "h2": 2, "l3": 1, "fo": 1, "fp": 1, "fc": 1, "add": 2, "inc": 1}      # 関数と、値の口の数
+GOES = {"x": 1, "3": 1, "(ow x)": 0, "(ow 1)": 1, "(ab x)": 1, "(gt x)": 0, "(x * 1844674407370955162)": 0, "(x - 7)": 1, "(dbl x)": 1}      # 実引数と、x が 5 でも残るか
+def lost():
+    """残る実引数だけで値の口が埋まる呼び。まだ違う・出せない形(溢れと比べの両方で消える呼び、長さの中の既定値の口、並びの中で空になる `[~r]`)は除く"""
+    for f, k in SEATS.items():
+        for n in (1, 2, 3):
+            for as_ in itertools.product(GOES, repeat=n):
+                sure = sum(GOES[a] for a in as_)
+                if sure < k or sure == n or "(gt x)" in as_ and sure < n - 1: continue
+                for p in ("%s", "(%s) + 1", "1 (%s) 4", "inc (%s)", "add (%s) 3", "||1 (%s)||"):
+                    if not (f in ("fo", "fp", "fc") and p[0] == "|" or f == "l3" and p == "1 (%s) 4"): yield p % " ".join((f,) + as_)
+# ---- 溢れうる実引数を、値の時と `!_` の時に分けても、計算は 1 度だけ
+FA = [("fa", "fa : n ?\n\tn < 1 : 1\n\tn * (fa (n - 1))\n")]; ONCE = ["hd (fa x) 3", "g3 (fa x) 3 4", "fo (fa x) 3", "fo (fo (fa x) 3) 4", "1 (fo (fa x) 3) 4"]
+def times(e):
+    """式 e の機械語に、関数 fa を呼ぶ命令が出る数(fa の中の 1 つを除く)"""
+    f, o = os.path.join(T.D, "once.sn"), io.StringIO(); open(f, "w", encoding="utf-8").write(fn(e, FA) + "\n")
+    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): T.A.main([f, "--no-lint", "--target=linux", "--strict"])
+    return len(re.findall(r"\bbl fa\b", o.getvalue())) - 1
 if __name__ == "__main__":
-    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["例", "断", "名", "乱"]; n = nums[0] if nums else 0; bad = 0
+    args = sys.argv[1:]; nums = [int(a) for a in args if a.isdigit()]; what = [a for a in args if not a.isdigit()] or ["度", "例", "断", "溢", "名", "乱"]; n = nums[0] if nums else 0; bad = 0
+    if "度" in what:
+        ng = [(e, k) for e in ONCE for k in [times(e)] if k != 1]; bad += len(ng); what = [k for k in what if k != "度"]
+        for e, k in ng: print("NG  `%s` の中の fa x を %d 度計算しています" % (e, k))
+        print("度: %d 件、違い %d" % (len(ONCE), len(ng)))
     def rnd(k): return random.Random("%s %d" % (k, nums[1] if len(nums) > 1 else 1))      # 組ごとに種を分ける(1 組だけ流しても、同じ源)
     def some(k):
         if k in ("例", "断"): return CASE if k == "例" else STOP
         r = rnd(k); every = list(names()) if k == "名" else []
+        if k == "溢": return [(fn(e, FC, r.choice((5, 5, 1))), None) for e in r.sample(list(lost()), n or 500)]
         return [(s, None) for s in r.sample(every, min(n or 500, len(every)))] if k == "名" else [(writes(r) if kind == "書き込み" else prog(r, kind), None) for kind in KINDS for _ in range((n or 500) // len(KINDS))]
     with mp.Pool(min(3, os.cpu_count() or 1), maxtasksperchild=60) as pool:
         for k in what:
             res = pool.map(go, some(k), chunksize=4); ng = [x for x in res if not x[4] or k == "例" and x[5]]; bad += len(ng); no = sum(x[5] for x in res)
             for s, want, w, c, _, _ in ng: print("NG  %sインタープリタ %r / 機械語 %s\n    %s" % ("" if want is None else "はず %r / " % want, w[:120], c[-300:], s.replace("\n", "\n    ")))
-            lim = {"名": .2, "乱": .55}.get(k, 1)
+            lim = {"名": .2, "乱": .55, "溢": .05}.get(k, 1)
             if no > lim * len(res): bad += 1; print("NG  断る形・止まる形が多すぎます: %d / %d" % (no, len(res)))
             print("%s: %d 件、違い %d、出せない %d" % (k, len(res), len(ng), no))
     print("全部 ok" if not bad else "NG(%d)" % bad); sys.exit(bad > 0)

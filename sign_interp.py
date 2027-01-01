@@ -4228,7 +4228,7 @@ def comma_edge(v, keep=False, defer=False):
     keep なら、丸ごと残った関数は FnEdge で返す(知らせない。R137: 辺が1つだけ残るなら関数のまま)。"""
     if keep and v is ID and STRICT_GATES: return FnEdge(ID)                # R61 の 2: 恒等射も関数の因子(`,` が残れば一斉に `!_`、知らせない)
     if isinstance(v, Closure) and v is not ID and not v.dead:
-        w = finalize(v)
+        w = fill_pd(v) if STRICT_GATES and v.pd else finalize(v)              # 既定値の口だけが開いた適用で始まる合成 `(fo 1) (fo 3) , 3` も、括った辺と同じに埋める(R107)
         if defer and STRICT_GATES and not (isinstance(w, Closure) and w is not ID and not w.dead) and w is not v: return FillEdge(v, w)
         if isinstance(w, Closure) and w is not ID and not w.dead:
             if keep: return FnEdge(w)
@@ -7070,7 +7070,7 @@ def _ev(n, env):
             if holes and m == ("hole",): continue
             if pre_ids and m == ("not", ("hole",)): continue
             if m[0] == "seq" and len(m[1]) >= 2 and not any(x in (MARK, HOLE) for x in m[1]):
-                vs = [ev(x, env) for x in m[1]]
+                vs = [ev_head(x, env) for x in m[1]]                       # R121: 括らない `F … x , R` は `[F … x] , R` と同じ。辺の並びの項も、既定値の口の開いた適用のまま受ける(`(fo 1) 4 , 3` は `fo 1 4 , 3`)
                 if STRICT_GATES and any(isinstance(v, Closure) for v in vs):
                     _nf_ = NOFILL[0]; NOFILL[0] = True                      # R124・R61 の 2: 辺の既定値は辺を数えてから埋める(FillEdge)
                     try: _fv_ = fold_couple(vs)
