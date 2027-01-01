@@ -1762,7 +1762,8 @@ class FnGen:
     def flagged_sign(self, n):
         """`-x`・`|x|` の x が、値の語と印の対で出る項なら、印を読んで出す(最小値なら溢れの `!_`、`!_` なら `!_`)。そうでなければ False"""
         k_ = self.strip(n[1])
-        if k_[0] in ("seq", "prod") and not self.is_call(k_) or k_[0] == "neg" or k_[0] == "bin" and k_[1] in ("+", "-", "*", "/", "%"): return False      # 器は `!_`。整数の式は Lean の翻訳の模型と同じ形で出す(最小値なら止まる)
+        if k_[0] in ("seq", "prod") and not self.is_call(k_): return False      # 器は `!_`
+        if k_[0] in ("seq", "neg", "bin") and not self.prog.has_read(): return False      # 番地を読まない整数のプログラムは、Lean の翻訳の模型(読みを持たない)と同じ形で出す。最小値なら止まる
         if not self.mu(n[1]) or not self.ireq(n[1]): return False
         self.gen(n[1]); ok_, done_ = self.prog.label(), self.prog.label()
         self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_); self.emit("cbz x17, %s" % done_, "印 0: `!_`")
@@ -10419,6 +10420,12 @@ class Program:
         if y[0] == "bin" and len(y) == 4 and y[1] in (";", "|") and (self.blank(y[2]) or self.blank(y[3])): return self.root_uint(y[2] if self.blank(y[3]) else y[3])
         if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and self.half(y[3]): return self.dom(y[2]) == "U"
         raise AsmError("答えが UInt(`0r`・`0b`)か Int かが走らせる時に決まる形は、まだ出せません")
+    def has_read(self):
+        """番地から読む所(`@p`)のあるプログラムか"""
+        if "_has_read" not in self.__dict__:
+            def has(t): return any(has(y) for y in t) if isinstance(t, list) else isinstance(t, tuple) and bool(t) and (t[0] == "input" or any(has(y) for y in t if isinstance(y, (tuple, list))))
+            self._has_read = has(list(self.nodes))
+        return self._has_read
     def half(self, n):
         """2^63 より小さいと字面で分かる UInt か(Int として出しても同じ数。`(c << 1) ;; 0r31`)"""
         n = self.strip(n)
