@@ -8249,6 +8249,15 @@ def eq_struct_unit(nodes):
         if a[0] == "struct": return all(pure(v) for _, v in a[1]) if all(isinstance(fl, tuple) and len(fl) == 2 for fl in a[1]) else False
         if is_map(a): return all(pure(v) for v in a[1][1:]) and all(pure(v) for v in a[1][0][3:4] if isinstance(v, tuple))
         return False
+    def full_(its):
+        """写像の答えが必ず空でないと字面で分かるか(`[* 2,] 5`。溢れる字面は空になる)"""
+        def num(t):
+            t = un(t); v = num(t[1]) if t[0] == "neg" else t[1] if t[0] == "lit" and type(t[1]) is int and len(t) < 3 else None
+            return None if v is None else -v if t[0] == "neg" else v
+        h = un(its[0]); k = num(h[3]) if h[1] in ("left", "right") and isinstance(h[3], tuple) else None
+        if k is None or h[2] not in ("+", "-", "*"): return False
+        f = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b}[h[2]]
+        return any(v is not None and abs(f(v, k)) < 1 << 63 for v in map(num, its[1:]))
     def texts_(os_): return not any(not is_map(o) and is_st(o) for o in os_) and map_texts(os_, [un(o)[1] for o in os_ if is_map(o)], ds_, LAST[0])
     def rw(x):
         if isinstance(x, tuple) and x:
@@ -8256,7 +8265,7 @@ def eq_struct_unit(nodes):
             if y[0] == "cmp" and len(y[2]) == 1 and y[2][0] in ("=", "!=") and any(is_st(o) for o in y[1]):
                 if texts_(y[1]): return y
                 if y[2][0] == "!=" and any(un(o)[:1] == ("id",) and not is_st(o) for o in y[1]): raise AsmError("構造体・写像の答えと名前を `!=` で比べる形はまだ出せません(名前が `!_` なら、有る方が答えになります)")
-                if y[2][0] == "!=" and any(is_map(o) and not (un(o)[1][0][2] in ("+", "-", "*") and all(type(un(v)[1]) in (int, float) for v in un(o)[1][1:] if un(v)[0] == "lit")) for o in y[1]): return y      # 空(`!_`)になりうる: 後の段(map_args)が枝に分けるか断る
+                if y[2][0] == "!=" and any(is_map(o) and not full_(un(o)[1]) for o in y[1]): return y      # 空(`!_`)になりうる: 後の段(map_args)が枝に分けるか断る
                 if not all(pure(o) for o in y[1]): raise AsmError("構造体・写像の答えを `%s` で比べる形(答えは `!_`)のうち、項に字面でない物がある形はまだ出せません" % y[2][0])
                 return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
             if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 3 and isinstance(y[1][0], tuple) and y[1][0][:3] in (("sec", "fold", "="), ("sec", "fold", "!=")) \
