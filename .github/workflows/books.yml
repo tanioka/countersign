@@ -34,3 +34,22 @@ jobs:
         with:
           python-version: "3.13"
       - run: python3 books/check_books.py -v ${{ matrix.part.args }}
+
+  # 中学生向けの本は、教材のために変えずに残してある alpha に合わせる。設計者の alpha の処理系で走らせて、本の答えと比べる。
+  alpha:
+    name: 中学生向けの本を alpha で確かめる
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 設計者のリポジトリ(版を決めて取る)
+        run: |
+          git init -q sign-spec && cd sign-spec
+          git fetch -q --depth 1 https://github.com/johnny-shaman/Sign 5bc3018ca08f3d79293d0eff45a24655dc7c0bbe && git checkout -q FETCH_HEAD
+      - run: python3 books/check_alpha.py sign-spec
