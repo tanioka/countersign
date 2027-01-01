@@ -3,14 +3,14 @@
 出す先/sign-pi-kit/ に bin/(samples/ と src/ を --real-dev --elf で組んだ物)・exp/(同じ源をインタープリタで走らせた標準出力)・in/・iot/・run.sh・broker.py・README.txt を作り、sign-pi-kit.tar.gz にまとめる。
 exp/ は作るたびにインタープリタで走らせ直し、tools/pi-kit/exp(リポジトリの基準)と違えば知らせて 1 で終わる(キットは作る)。clang と ld.lld が要る。"""
 import os, shutil, subprocess, sys, tarfile
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import divlat; ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import divlat, layout; ROOT = os.path.dirname(os.path.dirname(HERE)); SIGN = os.path.join(ROOT, "sign.py")
 CHECK = "draw_circle fib_bench lt mt primes robust_csv se std_demo rot13 echo robust_csv_stdin wordfreq sys_demo regress regress2 regress3 regress4 regress5 regress6 regress7 regress8 regress9".split()          # 走らせて比べる
 WIRED = "led_gpio morse_led i2c_scan aht25_demo spi_loopback mqtt_demo".split()                                                           # 配線・ブローカーが要る(run.sh の引数で)
 SPEED = [("speed_" + n, s, f) for n in ("fib", "count", "primes", "collatz") for s, f in (("", []), ("_norange", ["--no-range"]), ("_noopt", ["--no-opt"]))]
 SPEED += [("speed_" + n, "_nointmin", ["--no-intmin"]) for n in ("fib", "count", "primes", "collatz", "div10", "div7", "mod", "time60")]     # 前の既定(--no-intmin。Int の最小値を印を読む所だけで運ぶ)と今の既定(run.sh intmin)
 SPEED += [("speed_" + n, s, f) for n in ("div10", "div7", "mod", "time60") for s, f in (("", []), ("_sdiv", ["--no-rangediv"]), ("_dc", ["--no-rangediv", "--divconst"]))]     # 字面で割る所: 範囲の掛け算(既定)・sdiv(--no-rangediv)・掛け算とずらし(--divconst)(run.sh div)
 SPEED += [("speed_" + n, s, f) for s, f in (("_mul32", ["--mul32"]), ("_nomul", ["--no-mul32"])) for n in ("primes", "collatz", "lcg", "wide", "wide2")] + [("speed_lcg", "", []), ("speed_wide", "", []), ("speed_wide2", "", [])]     # 値が 32 ビットに収まる時だけ短い掛け算を使う(--mul32)か(run.sh mul)
-SPEED += [("speed_" + n, "_early", ["--early"]) for n in ("fib", "tree", "deep")] + [("speed_tree", "", []), ("speed_deep", "", [])]     # すぐ返る呼びを、枠を作る前に返すか(run.sh call)
+SPEED += [("speed_" + n, "_noearly", ["--no-early"]) for n in ("fib", "tree", "deep")] + [("speed_tree", "", []), ("speed_deep", "", [])]     # すぐ返る呼びを、枠を作る前に返すか(run.sh call)
 SPEED += [(n, s, f) for n in ("speed_fib", "speed_pick") for s, f in (("", []), ("_par2", ["--par=2"]), ("_par4", ["--par=4"]), ("_spec4", ["--par=4", "--par-spec"]), ("_light0", ["--par=4", "--par-light=0"])) if s or n == "speed_pick"]      # 速さの比べ(run.sh speed)
 TOLD = {"regress9": (5, 1)}      # 行の打ち切りの知らせの数(標準エラーの resource-shape・resource-depth)。文は処理系とコンパイラで違うので、数だけを比べる
 WANT = {"regress9": "1\n2\n5\n8\n3\n1000\n4\n", "regress8": "[0 1 2 3]\n[0 1 2 3 4 5 5 6 7 8]\n[-5 -4 -3 -2 -1 0 0 1 2 3]\n[0 9 4 1 0 1 4 9]\n[1 3 0 2]\n", "regress7": "[1 4 9]\n[3 4]\n6\n3\n[1 2 3]\n[1 4 9]\n[8 10]\n718[8 2 5 5 9]\n[3 4]\nBobby\n", "regress6": "-5\n7\n4\napple\n-12\n0\nXYZ\n[1 4 9 16 25]\n[1 4 9 16 25]\n7\nnegzeropos\nBobby\n25\n", "regress5": "5\n7\n-3\n-1\n0\n-7\n0\n-7\n4611686018427387903\n1\n1152921504606846975\n7\n1\n4611686018427387903\n-4611686018427387903\n-1\n-1152921504606846975\n-7\n-1\n-4611686018427387903\n-4\n0\n-1\n0\n0\n-8\n111\n0\n1\n", "regress4": "77\n77\n77\n5\n77\n2\n77\n2\n-9223372036854775807\n-1\n9223372036854775806\n0\n5\n1000000\n0\n1000\n2\n",
@@ -52,6 +52,11 @@ def main():
     r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_primes"), "--target=linux", "--real-dev", "--charset=utf32"], capture_output=True, text=True, encoding="utf-8", env=env)
     if r.returncode: raise SystemExit("speed_primes を出せません:\n" + r.stderr[-800:])
     link(divlat.narrow(r.stdout), os.path.join(kit, "bin", "speed_primes_divw"), os.path.join(kit, "tmp"))
+    for p, fn in layout.PROGS:                     # 並ぶ位置だけをずらした物(run.sh align)
+        for v in layout.VERS:
+            r = subprocess.run([sys.executable, SIGN, "--asm", src("speed_" + p), "--target=linux", "--real-dev", "--charset=utf32", *layout.flags(v)], capture_output=True, text=True, encoding="utf-8", env=env)
+            if r.returncode: raise SystemExit("speed_%s を出せません:\n%s" % (p, r.stderr[-800:]))
+            for s in layout.SHIFTS: link(layout.make(r.stdout, fn, v, s), os.path.join(kit, "bin", layout.name(p, v, s)), os.path.join(kit, "tmp"))
     print("インタープリタで答えを作ります: %d 本" % len(CHECK), flush=True)
     for n in CHECK:
         i = os.path.join(HERE, "in", n + ".in"); stdin = open(i, "rb").read() if os.path.exists(i) else b""; stdin = stdin.replace(b"\r\n", b"\n") if os.name == "nt" else stdin; opt = ["--sys=" + os.path.join(kit, "tmp")] if n == "sys_demo" else []
@@ -78,7 +83,7 @@ def main():
         with open(os.path.join(d_, os.path.basename(a_)), "wb") as f_: f_.write(b_)
     for f in ("mqtt_demo.out", "mqtt_broker.log"): put_(os.path.join(HERE, "exp", f), os.path.join(kit, "exp"))
     for f in os.listdir(os.path.join(HERE, "in")): put_(os.path.join(HERE, "in", f), os.path.join(kit, "in"))
-    for f in ("run.sh", "broker.py", "speed.py", "divlat.py", "README.txt"): put_(os.path.join(HERE, f), kit)
+    for f in ("run.sh", "broker.py", "speed.py", "divlat.py", "layout.py", "README.txt"): put_(os.path.join(HERE, f), kit)
     r = subprocess.run([sys.executable, SIGN, "--asm", src("iot_demo"), "--target=linux", "--real-dev", "--real-db", "--charset=utf32", "--pi-bundle=" + os.path.join(kit, "iot")], capture_output=True, text=True)
     if r.returncode: raise SystemExit("iot_demo を組めません:\n" + r.stderr[-800:])
     t = os.path.join(out, "sign-pi-kit.tar.gz")

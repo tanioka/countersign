@@ -125,7 +125,7 @@ W1MIN = [True]      # 案 D(2026-12-26): `!_` にならない 1 語の Int は�
 INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語と印の対で運ぶ(alpha1 V5。2026-12-29 に既定にした。--no-intmin で前の「止まる」へ戻す)
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
-EARLY = [False]     # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする。--early で入れる。実機で測ってから既定にするかを決める
+EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
 MUL32FAST = [1]     # 値が 32 ビットに収まる時だけ、短い掛け算を使う(sign_mul32.py)。1(既定)= 2 乗・余り・前もって収まると分かる積。2(--mul32)= 小さい字面との積も。0(--no-mul32)= 使わない。実機の結果は docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
 PEEP = [True]       # 命令列の最適化(sign_opt.py と sign_peep.py)。--no-opt で全部切る。窓の置き換えだけなら --no-peephole
@@ -7276,6 +7276,8 @@ class FnGen:
                 k_ = next(k for k, l_ in enumerate(out) if l_ == "\tb.lo _sign_deep")
                 out[i_ + 1:k_] = [*(["\tadrp x9, _sign_shape_hit", "\tadd x9, x9, :lo12:_sign_shape_hit", "\tmov w10, #1", "\tstrb w10, [x9]"] if TARGET_LINUX[0] else []), "\tmov x10, #1", "\tcmp xzr, x10  // いつも打ち切る(R22)"]
             self.prog.deep_used = True
+        if quick is not None:                                  # 並ぶ位置で 1〜2 割動くので、始まりを 64 バイトの境目にそろえる(間は通らない nop。docs/interp_vs_compiler.md)
+            at_ = out.index("%s:" % label); out[at_:at_] = ["\t.p2align 6"]
         return out
 
 
@@ -10954,8 +10956,8 @@ class Program:
             try: text_ = self.kind(x, env_) == "S"
             except AsmError: text_ = False
             for it in its:
-                ty, y = self.item_info(it); ky_ = self.kind(y, env_) if ty == "scalar" and text_ else None      # 文字列の連結の項: 文字列はその長さ、数は十進の綴り(符号 + 19 桁)
-                if ty == "scalar" and ky_ != "S": M += 20 if ky_ == "I" else 1; continue
+                ty, y = self.item_info(it); ky_ = self.kind(y, env_) if ty == "scalar" and (text_ or x[0] == "prod") else None      # 文字列の連結の項: 文字列はその長さ、数は十進の綴り(符号 + 19 桁)
+                if ty == "scalar" and ky_ not in (("S",) if text_ else ("L", "S", "N")): M += 20 if ky_ == "I" and text_ else 1; continue      # 器を並べた積は、中の長さの総和(`q : (7 1 4) , (g2 5)` の `hd q` は 3 語)
                 sz = self.size_of(y, f)
                 if sz is None: return None
                 M += sz[0]
@@ -18061,6 +18063,8 @@ def struct_rows(nodes, strict):
                 if all(q[0] == "name" and not (len(q) > 2 and q[2] is not None) for q in ps):      # 長さの見える器・文字列は、要素が前から口へ入る(R142)。余った要素は、答えの隣に並ぶ(`mk `ab` 3` は 2 項)
                     jt = it[:1] + [z for y in it[1:] for z in (parts_(y, sh, vp) or [y])]
                     if len(jt) > len(it) and stof_(("seq", jt[:k + 1]), sh) is not None: it = jt; x = ("seq", it)
+                if ps and ps[-1][0] == "destr" and not (len(ps[-1]) > 3 and ps[-1][3]) and len(it) - 1 > k and any(stof_(y, sh) is not None for y in it[k:]) and all(one(y, sh, vp) for y in it[1:]):      # 残りの口へ、構造体と続きの項(rest_args と同じまとめ方)。構造体は 1 つの項
+                    return ("seq", it[:k] + [("block", ("prod", it[k:]))])
                 if len(it) - 1 <= k or any(q[0] != "name" or len(q) > 2 and q[2] is not None for q in ps) or not all(one(y, sh, vp, True) for y in it[1:k + 1]): return x
                 it = [("block", ("seq", it[:k + 1]))] + it[k + 1:]
             ss = [stof_(y, sh) for y in it]
