@@ -20,14 +20,15 @@ NEW = ["([5 6] ' 1~) + 1", "xs : 5 6 7\n\n(xs ' 2~) + 1", "g : [~xs] ? xs * 2\n\
        "||[[1 2] [3 4]]||", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0", "0x10000 # 1\nxs : 1 2\nys : 3 4\nm : [xs ys]\n\n(m ' (@0x10000)) ' 0", "m : [[1 2] [3 4] [5 6]]\n\nm ' 2",
        "len : [x ~xs] ?\n\txs ' 0 : 1 + (len xs)\n\t1\n\nys : 4 5 6\nlen ys", "0x10000 # 7\nsum : [x ~xs] ?\n\txs ' 0 : x + (sum xs)\n\tx\n\nsum 1 2 (@0x10000)", "f : [x ~xs] ? x + (xs ' 0)\n\n(f 5) + 1",
        "f : x ? x ' 0~\n\n(f 5) + 1", "0x10000 # 5\nf : x ? ||x||\n\n(f (@0x10000)) + 10", "f : x ? ||x||\n\nf (3 < 2)",
-       "xs : [10 20]\nxs ' -1~", "5 ' 0~", "f : [~xs] ? xs ' -1~\n\nf [4 5 6]", "f : x ? (x ' -1~) + 1\n\nf 5", "([10 , 20] ' 1~) == 20", "0x10000 # 6\nf : [~xs] ? xs ' -1~\n\nf [4 5 (@0x10000)]"]
+       "xs : [10 20]\nxs ' -1~", "5 ' 0~", "f : [~xs] ? xs ' -1~\n\nf [4 5 6]", "f : x ? (x ' -1~) + 1\n\nf 5", "([10 , 20] ' 1~) == 20", "0x10000 # 6\nf : [~xs] ? xs ' -1~\n\nf [4 5 (@0x10000)]",
+       "g : x ? x + 1\np : x ? g (x > 5)\nw : x ? ||(p x)||\n\nw 3", "g : x ? x + 1\np : x ? g (x > 5)\nw : x ? ||(p x)||\n\n(w 7) + 1", "0x10000 # 5\n||((@0x10000) - 9)||", "k : x y ? x + y\n[(||(k 2 (3 < 2))||) 9]"]
 for src in SAME:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")
     check("同じ答えの物は旗なしと同じ機械語: " + src.replace("\n", " ⏎ "), rc0 == 0 and rc1 == 0 and o0 == o1 and o0.strip() != "", "(rc %d %d %s)" % (rc0, rc1, e1[:120]))
 for src in DIFF:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")
     check("答えの変わる物は断る: " + src.replace("\n", " ⏎ "), rc1 != 0 and o1.strip() == "" and "--list-v2" in e1 and "新しい読み" in e1, "(rc %d %s)" % (rc1, (e1 or o1)[:120]))
-rc, o, e = asm("f : a ? a + 1\n\n||f (@0x10000)||", "--list-v2")
+rc, o, e = asm("xs : 1 2\n\n[xs (@0x10000)]", "--list-v2")
 check("読みの分かれうる形があって、書いていない番地を読む物(入力)は断る", rc != 0 and "書いていない番地" in e, e[:120])
 # 新しい読みの答え: インタープリタ(--list-v2)と機械語(--asm --list-v2、エミュレータ)を dt.py で照らす
 import glob, shutil
