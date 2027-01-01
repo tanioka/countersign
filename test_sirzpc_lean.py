@@ -6,7 +6,7 @@ import random, subprocess, sys, tempfile
 import test_sirzpe_lean as E
 E.G.FLAGS.append("--no-share")          # 枝をまたぐ共通部分式(同じ式を 1 回だけ求めて預ける)は、別の変換なので切る
 
-CMP = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "=": "eq"}
+CMP = E.CMP
 
 
 def gen_c(r, d):
