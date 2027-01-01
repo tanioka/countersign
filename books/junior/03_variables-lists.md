@@ -86,9 +86,9 @@ v # ((@v) + 1)
 <!-- 引用 sign_projects/jr3_record.sn -->
 ```
 `点 を 1 ずつ変える`
-	(point # ((@point) + 1))
+	point # (@point + 1)
 `マウスの x を 記録 に追加する`
-	(ladd record (@mouse_x))
+	ladd record @mouse_x
 ```
 
 > **【仕様】の知らせ** `python3 sign.py --strict` で `v : 0x200000` を打つと、「番地を `:` でしまう行です」という知らせが出ます。Sign の仕様が、番地に名前を付けた所を知らせることにしているからです。プログラムは、そのまま動きます。

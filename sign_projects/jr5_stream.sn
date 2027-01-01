@@ -136,110 +136,109 @@ max : 0x200008
 
 `ブロック「値 の平均」(リストを流れにして畳み込む。空なら 0)`
 blk1 : z ?
-	(@value) = 0 : 0
-	((([+] (lv value 1 (@value))~) / (@value)) | 0)
+	@value = 0 : 0
+	(([+] (lv value 1 @value)~) / @value) | 0
 
 `ブロック「値 の最大」(リストを流れにして畳み込む。空なら 0)`
 blk2 : z ?
-	(@value) = 0 : 0
-	([mx2] (lv value 1 (@value))~) | 0
+	@value = 0 : 0
+	([mx2] (lv value 1 @value)~) | 0
 
 `ブロック「二倍 の合計」(リストを流れにして畳み込む。空なら 0)`
 blk3 : z ?
-	(@double) = 0 : 0
-	([+] (lv double 1 (@double))~) | 0
+	@double = 0 : 0
+	([+] (lv double 1 @double)~) | 0
 
 `ブロック「もし (値 の長さ) > 8 なら」`
+`1 行目: そうなら、値 の 1 番目を削除する`
 blk4 : z ?
-`そうなら`
-`値 の 1 番目を削除する`
-	((@value) > 8) : (ldel value 1)
+	@value > 8 : ldel value 1
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「値 のうち ≧ 50 の要素だけを 大きい に入れる」(リストを流れにして 絞り込み の段に通す)`
 blk5 : z ?
-	(@value) = 0 : (big # 0) | 0
-	lfrom big ([>= 50,] (lv value 1 (@value))~)
+	@value = 0 : (big # 0) | 0
+	lfrom big ([>= 50,] (lv value 1 @value)~)
 
 `ブロック「値 の各要素に × 2 して 二倍 に入れる」(リストを流れにして 写像 の段に通す)`
 blk6 : z ?
-	(@value) = 0 : (double # 0) | 0
-	lfrom double ([* 2,] (lv value 1 (@value))~)
+	@value = 0 : (double # 0) | 0
+	lfrom double ([* 2,] (lv value 1 @value)~)
 
 `「クリックされたとき」の中身`
+`1 行目: 押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
 on_click_body : b ?
-`押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 `マウスの x を 値 に追加する`
-	(ladd value (@mouse_x))
+	ladd value @mouse_x
 `もし (値 の長さ) > 8 なら`
-	(blk4 0)
+	blk4 0
 `値 のうち ≧ 50 の要素だけを 大きい に入れる`
-	(blk5 0)
+	blk5 0
 `値 の各要素に × 2 して 二倍 に入れる`
-	(blk6 0)
+	blk6 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
 `「はじめに(1 回)」の帽子: 準備(乱数の種・終了の旗・マウス・変数を 0 に)のあと、ブロックを上から順に`
+`1 行目から: 準備(ブロックではありません)`
 init : z ?
-`準備(ブロックではありません)`
-	(SEED # 12345)
-	(QUIT # 0)
-	(MX # 0)
-	(MY # 0)
-	(MB # 0)
-	(value # 0)
-	(big # 0)
-	(double # 0)
+	SEED # 12345
+	QUIT # 0
+	MX # 0
+	MY # 0
+	MB # 0
+	value # 0
+	big # 0
+	double # 0
 `変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`
-	(average # 0)
-	(max # 0)
+	average # 0
+	max # 0
 `値 のすべてを削除する`
-	(value # 0)
+	value # 0
 `大きい のすべてを削除する`
-	(big # 0)
+	big # 0
 `二倍 のすべてを削除する`
-	(double # 0)
+	double # 0
 `平均 を 0 にする`
-	(average # 0)
+	average # 0
 `最大 を 0 にする`
-	(max # 0)
+	max # 0
 
 `「毎こま」の帽子: ブロックを上から順に、1 秒に 60 回(ゲーム機の fps)実行する`
+`1 行目: 平均 を 値 の平均 にする`
 tick : z ?
-`平均 を 値 の平均 にする`
-	(average # (blk1 0))
+	average # (blk1 0)
 `最大 を 値 の最大 にする`
-	(max # (blk2 0))
+	max # (blk2 0)
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `文字 AVG を x 4 y 6 倍率 1 #ffffff`
-	(ft1 4 6 1 0rFFFFFF)
+	ft1 4 6 1 0rFFFFFF
 `数字 平均 を x 40 y 6 #ffffff`
-	(number (ab (@average)) 40 6 0rFFFFFF)
+	number (ab @average) 40 6 0rFFFFFF
 `文字 MAX を x 4 y 20 倍率 1 #ffcc00`
-	(ft2 4 20 1 0rFFCC00)
+	ft2 4 20 1 0rFFCC00
 `数字 最大 を x 40 y 20 #ffcc00`
-	(number (ab (@max)) 40 20 0rFFCC00)
+	number (ab @max) 40 20 0rFFCC00
 `文字 >=50 を x 4 y 34 倍率 1 #66ccff`
-	(ft3 4 34 1 0r66CCFF)
+	ft3 4 34 1 0r66CCFF
 `数字 大きい の長さ を x 40 y 34 #66ccff`
-	(number (ab (@big)) 40 34 0r66CCFF)
+	number (ab @big) 40 34 0r66CCFF
 `四角 x 0 y 60 幅 (二倍 の合計) ÷ 20 高さ 6 #3fb950`
-	(rect 0 60 (((blk3 0) / 20) | 0) 6 0r3FB950)
+	rect 0 60 (((blk3 0) / 20) | 0) 6 0r3FB950
 `画面に出す(毎こまの終わり)`
-	(present 0)
+	present 0
 `つぎの出来事を読む(ゲームをおわるかも確かめる)`
-	(chk 0)
+	chk 0
 
+`1 行目: 「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 on_click : x y b ?
-`「クリックされたとき」の帽子。左ボタン(b = 1)だけ`
 	b = 1 : on_click_body b
 `押したボタンの番号(1 左・2 中・3 右)を MB に覚える`
-	(MB # b)
+	MB # b
 
+`1 行目: ボタンを離したので MB を 0 にする`
 on_release : x y b ?
-`ボタンを離したので MB を 0 にする`
-	(MB # 0)
+	MB # 0

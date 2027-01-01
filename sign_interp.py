@@ -7396,17 +7396,21 @@ def blank_note(hits):
 def check_definition_end_blank(merged, starts, hits=None):
     """いちばん外の定義が字下げのブロックで終わったら、続きの行でない次の行の前に空行を1行置く。無ければ definition-end-blank-line(§4 の表・P1・alpha1/README.md)。
     空行が要らない所: ブロックの中の深さの変わり目・ブロックの中の定義の終わり・1行で書き終えた定義・仮引数のブロックの後の `?` の行の前・括りで行をまたいだ定義・ファイルの終わり。
-    行頭のコメントの行は空行に数えない"""
-    saw_blank = False; bdepth = 0; depth = 0
+    行頭のコメントの行は空行に数えない。
+    --strict では、コメントの行をまたいで、前の行へ続ける行とブロックを開く行も断る(既定のモードとコンパイラの既定は、hits を渡して読み、断らない)"""
+    saw_blank = saw_comment = False; bdepth = 0; depth = 0
     top = {"logical": "", "had": False, "isdef": False}
     for j, ln in enumerate(merged):
         if not ln.strip(): saw_blank = True; continue
         ind = len(ln) - len(ln.lstrip("\t")); content = ln[ind:]
-        if ind == 0 and is_comment_line(content): continue
+        if ind == 0 and is_comment_line(content): saw_comment = True; continue
         if bdepth > 0:
             if not top["had"]: top["logical"] += " " + content.lstrip(" ")
-            saw_blank = False; bdepth += depth_of(content); continue
+            saw_blank = saw_comment = False; bdepth += depth_of(content); continue
         cont = content.startswith(" ") or content.startswith("?")
+        if saw_comment and hits is None and (cont or ind > depth):      # 式の途中にコメントは置けない(alpha1 lexer.js。続きの行と、前の行の下に開くブロック)
+            e = SyntaxError(f"コメントの行の後なので、{'前の行へ続けられません' if cont else '前の行の下にブロックを開けません'}。説明は、式の上に書きます(この行は `{content.strip()[:40]}`)")
+            e.loc = (PARSE_FILE, starts[j], 1); raise e
         if cont and saw_blank and (ind == 0 or depth == 0): cont = False
         if not cont and ind == 0:
             if top["had"] and top["isdef"] and not saw_blank and hits is not None:
@@ -7419,7 +7423,7 @@ def check_definition_end_blank(merged, starts, hits=None):
         if not cont and ind > depth and depth == 0:
             top["had"] = True; top["isdef"] = _top_define(top["logical"])
         if not cont: depth = ind
-        saw_blank = False
+        saw_blank = saw_comment = False
         bdepth = max(0, bdepth + depth_of(content))
     return
 

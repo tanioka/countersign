@@ -37,5 +37,23 @@ put("ff : n ?\n\tn + 1\ngg : 3\n", "lib.sn"); s = "`lib.sn`@~\n`std.sn`@~\nprint
 for nm, r in (("評価器", interp(s)), ("コンパイラ", comp(s))): check("取り込んだファイル(%s): 名前を言う" % nm, (r[0], "lib.sn の定義" in r[1]), ("4\n", True))
 r = interp("`std.sn`@~\nf : n ?\n\tn\nx : (1 +\n"); check("ほかの誤りは、その誤りとして断る", ("式が必要です" in r[1], r[2]), (True, 1))
 put("f : n ?\n\tn + 1\nf 3\n"); r = sh([os.path.join(R, "sign.py")], input="f : n ?\n\t0 < n < 10 : 1\n\t0\nf 5 + f 20\n\n"); check("REPL へ流し込む", "[1, 20]" in r.stdout, True)
+# 式の途中にコメントは置けない(alpha1 lexer.js・block_rules.test.js)。--strict は断り、既定のモードとコンパイラの既定は、コメントが無い時と同じに読む
+W = "コメントの行の後なので"
+for name, src, want in [
+  ("`?` の右のコメントの後のブロック", "f : x ?\n` 本体\n\tx + 1\n\nprintln_int (f 1)\n", "2\n"),
+  ("行末の演算子の右のコメントの後のブロック", "n : 1 +\n` 足す\n\t2\n\nprintln_int n\n", "3\n"),
+  ("コメントの後の空白(続きの行)", "width : 640\n` 幅\n + 16\nprintln_int width\n", "656\n"),
+  ("コメントの後の `?` の行", "f : x\n` 本体\n\t? x\n\nprintln_int (f 1)\n", "1\n")]:
+    src = "`std.sn`@~\n" + src
+    r = interp(src, "--strict"); check(name + ": --strict は断る", (r[0], W in r[1], r[2]), ("", True, 1))
+    r = comp(src, "--strict"); check(name + ": --asm --strict は断る", (r[0], W in r[1]), ("断り", True))
+    r = interp(src); check(name + ": 既定のモードは読む", (r[0], W in r[1]), (want, False)); r = comp(src); check(name + ": コンパイラの既定は読む", (r[0], W in r[1]), (want, False))
+for name, src, want in [
+  ("文の間のコメントの行", "f : x ?\n\tx\n` 次の行\n\tx + 1\n\nprintln_int (f 1)\n", "2\n"),
+  ("枝の間のコメントの行", "f : x ?\n\tx > 5 : 1\n` 次の枝\n\t7\n\nprintln_int (f 1)\n", "7\n"),
+  ("頭の上のコメントの行", "` 説明\nf : x ?\n\tx + 1\n\nprintln_int (f 1)\n", "2\n"),
+  ("括りの中のコメントの行", "q : [\n\t1\n` 次\n\t2\n]\nprintln_int (q ' 1)\n", "2\n")]:
+    src = "`std.sn`@~\n" + src
+    r = interp(src, "--strict"); check(name + ": --strict も通る", (r[0], W in r[1]), (want, False)); r = comp(src, "--strict"); check(name + ": --asm --strict も通る", (r[0], W in r[1]), (want, False))
 sys.path.insert(0, R)
 print("\n全部通った" if not bad else "\n%d 件 食い違い" % bad); sys.exit(1 if bad else 0)

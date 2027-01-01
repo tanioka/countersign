@@ -161,18 +161,16 @@ python3 iot_broker.py --inject 5.0:sign/temp:25 --inject 5.5:sign/temp:27 …
 <!-- 引用 sign_projects/jr9_flow.sn -->
 ```
 `ブロック「もし (平均3 の (i + 1) 番目) ≧ 28 なら」`
+`1 行目: そうなら、ヒステリシス4の状態 を 1 にする`
 blk7 : z ?
-`そうなら`
-`ヒステリシス4の状態 を 1 にする`
-	((lget average3 ((@var_i) + 1)) >= 28) : (hysteresis4_state # 1)
+	(lget average3 (@var_i + 1)) >= 28 : hysteresis4_state # 1
 `そうでなければ(何もしない)`
 	0
 
 `ブロック「もし (平均3 の (i + 1) 番目) ≦ 26 なら」`
+`1 行目: そうなら、ヒステリシス4の状態 を 0 にする`
 blk8 : z ?
-`そうなら`
-`ヒステリシス4の状態 を 0 にする`
-	((lget average3 ((@var_i) + 1)) <= 26) : (hysteresis4_state # 0)
+	(lget average3 (@var_i + 1)) <= 26 : hysteresis4_state # 0
 `そうでなければ(何もしない)`
 	0
 ```

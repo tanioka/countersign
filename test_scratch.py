@@ -92,7 +92,7 @@ def main():
     vsrc = gen(vp); vn = names_of(vsrc)
     check("変数: 半角英数字の名前はそのまま(px)", vn[0], "px")
     check("変数: 日本語・部品の名前・仮引数の名前・空白入りは英語の名前(部品・仮引数と重なれば var_ を付ける。どれも重ならない)", (vn[1:], len(set(vn))), (["point", "var_x", "var_rect", "a_b"], 5))
-    check("変数: 8 バイトずつ離した番地に名前を付ける(`px : 0x200000`、書くのは `px # 値`、読むのは `@px`)", ("\npx : 0x200000\n" in vsrc, "(px # ((@px) + (@point)))" in vsrc, "\npoint : 0x200008\n" in vsrc, "$px" in vsrc), (True, True, True, False))
+    check("変数: 8 バイトずつ離した番地に名前を付ける(`px : 0x200000`、書くのは `px # 値`、読むのは `@px`)", ("\npx : 0x200000\n" in vsrc, "\tpx # (@px + @point)\n" in vsrc, "\npoint : 0x200008\n" in vsrc, "$px" in vsrc), (True, True, True, False))
     check("変数: 日本語の名前はコメントで元の名前を示す", "`変数 点(Sign の名前は point)`" in vsrc, True)
     # --- 英語の名前の表(日本語 → 英語)・重なり・生徒が付けた名前 ---
     nn = lambda vs, **k: names_of(gen({**proj(vs), **k}))
@@ -113,6 +113,21 @@ def main():
         if "nodes" not in pj0 and gen(pj0) != have: stale.append(f)                      # フロー型の作品(nodes)は、変換がページの側にある
         numbered += [(f, x) for x in re.findall(r"Sign の名前は ((?:v|L|f)\d+)\b", have)]
     check("作品: 置いてある .sn は今の生成と同じで、番号だけの名前(v1・L1・f1)が無い", (stale, numbered), ([], []))
+    # --- 括弧と説明の置き場所 ---
+    ps = gen({**proj(["a", "b"], init=[SET("a", OP("-", N(0), V("b"))), {"t": "if", "c": {"t": "gpbtn", "p": N(27)}, "then": [SET("a", N(1))], "else": []}],
+                     tick=[{"t": "rect", "x": V("a"), "y": OP("+", V("b"), N(2)), "w": N(3), "h": N(4), "c": {"t": "c", "v": "#ffffff"}}, {"t": "if", "c": CMP("<", V("a"), N(0)), "then": [SET("a", N(0))], "else": []}])})
+    pb = ps[ps.index("`変数の置き場"):]
+    check("括弧: 行全体・枝の条件と値・@名前 は包まない。計算の順を示す括弧は残す", ("\tvar_a # (0 - @var_b)\n" in pb, "\trect @var_a (@var_b + 2) 3 4 0rFFFFFF\n" in pb, "\t@var_a < 0 : var_a # 0\n" in pb, re.findall(r"^\t\([^()]*\)$|\(@\w+\)", pb, re.M)), (True, True, True, []))
+    check("括弧: 比べの左の呼びは、括弧を残す(外すと alpha1 と alpha2 で読みが分かれる)", "\t(gpbtn 27) = 1 : var_a # 1\n" in pb, True)
+    def after_head(src):
+        """関数の頭のすぐ下(字下げの深くなる所)に置いた説明の数"""
+        ls = src.split("\n"); dp = lambda l: len(l) - len(l.lstrip("\t")); n = 0
+        for i, l in enumerate(ls):
+            j = i + 1
+            while j < len(ls) and ls[j][:1] == "`": j += 1
+            if l and l[0] != "`" and j > i + 1 and j < len(ls) and dp(ls[j]) > dp(l): n += 1
+        return n
+    check("説明: 関数の頭のすぐ下には置かない(式の途中にコメントは置けない)。頭の上に「1 行目」と書く", (after_head(ps), after_head("f : x ?\n`c`\n\tx\n"), "`1 行目: そうなら、a を 0 にする`\nblk" in pb), (0, 1, True))
     # --- 使わない道具は出さない。使う物は、道具の中でたどって使う物まで残る ---
     def tools_of(src):
         """(どこからも使われない道具の定義, 定義が無いのに使っている元の道具の名前)"""
@@ -130,7 +145,7 @@ def main():
         {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77))]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
         {"id": 3, "x": 0, "y": 0, "hat": "onnet", "tp": "t/in", "body": [SET("a", N(79))]}, {"id": 4, "x": 0, "y": 0, "hat": "key", "k": "←", "body": [SET("a", N(80))]}]}
     hsrc = gen(hp)
-    check("道具: 呼ぶブロックがまだ無い帽子(クローン・メッセージ・ネット・キー)の中身は消えない", [f"# {n})" in hsrc for n in (77, 78, 79, 80)], [True] * 4)
+    check("道具: 呼ぶブロックがまだ無い帽子(クローン・メッセージ・ネット・キー)の中身は消えない", [f"# {n}\n" in hsrc for n in (77, 78, 79, 80)], [True] * 4)
     vals, err, _, _ = play({**hp, "scripts": hp["scripts"][:1]}, frames=3)
     check("クローン: 帽子だけの作品も動く(クローンは作られないので、変数は 0 のまま。エラーなし)", (vals, err), ([0], ""))
     check("道具: ブロックを足しても、変数の名前は変わらない(数は、数字の道具が無い作品でも var_number)", names_of(gen(proj(["数"]))), ["var_number"])
@@ -140,11 +155,11 @@ def main():
     IFB = {"t": "if", "c": CMP(">", V("px"), N(3)), "then": [SET("px", N(1)), {"t": "change", "v": "px", "e": N(2)}], "else": [SET("px", N(9))]}
     cp = proj(["px"], init=[SET("px", N(5))], tick=[{"t": "rect", "x": V("px"), "y": N(1), "w": N(2), "h": N(3), "c": {"t": "c", "v": "#ff0000"}}, IFB])
     csrc = gen(cp)
-    check("手続き: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文。seq も | 0 も使わない)", ("`四角 x px y 1 幅 2 高さ 3 #ff0000`\n\t(rect (@px) 1 2 3 0rFF0000)\n" in csrc, "`px を 5 にする`\n\t(px # 5)\n" in csrc), (True, True))
+    check("手続き: 文ごとに、前の行にブロックの文言のコメント(1 行に 1 つの文。seq も | 0 も使わない)", ("`1 行目: 四角 x px y 1 幅 2 高さ 3 #ff0000`\ntick : z ?\n\trect @px 1 2 3 0rFF0000\n" in csrc, "`px を 5 にする`\n\tpx # 5\n" in csrc), (True, True))
     tk = csrc[csrc.index("tick : z ?"):]
     check("手続き: tick は seqN も | 0 も無い(行が並ぶだけ)", ("seq" in tk, "| 0" in tk, tk.startswith("tick : z ?\n")), (False, False, True))
-    check("手続き: もし の中身が複数の文なら、枝の無い小さな関数(blkN_then)に分け、1 つなら枝の行にそのまま書く", ("blk1_then : z ?" in csrc, "`px を 1 にする`\n\t(px # 1)\n`px を 2 ずつ変える`\n\t(px # ((@px) + 2))" in csrc, "((@px) > 3) : blk1_then 0" in csrc, "\t(px # 9)" in csrc), (True, True, True, True))
-    check("手続き: もし のブロックは、文言・「そうなら」「そうでなければ」・中の文のコメントつき", all(x in csrc for x in ["`ブロック「もし px > 3 なら」`", "`そうなら`", "`そうでなければ`", "`px を 1 にする`", "`px を 2 ずつ変える`", "`px を 9 にする`"]), True)
+    check("手続き: もし の中身が複数の文なら、枝の無い小さな関数(blkN_then)に分け、1 つなら枝の行にそのまま書く", ("blk1_then : z ?" in csrc, "`1 行目: px を 1 にする`\nblk1_then : z ?\n\tpx # 1\n`px を 2 ずつ変える`\n\tpx # (@px + 2)\n" in csrc, "\t@px > 3 : blk1_then 0\n" in csrc, "\tpx # 9\n" in csrc), (True, True, True, True))
+    check("手続き: もし のブロックは、文言・「そうなら」「そうでなければ」・中の文のコメントつき", all(x in csrc for x in ["`ブロック「もし px > 3 なら」`", "`1 行目: そうなら`", "`そうでなければ`", "`1 行目: px を 1 にする`", "`px を 2 ずつ変える`", "`px を 9 にする`"]), True)
     vals, err, con, src = play(cp, frames=1)
     check("手続き: 動かしてもとの意味のまま(px=5>3 → 1 → 3)", (vals, err), ([3], ""))
     many = proj(["px"], init=[], tick=[{"t": "change", "v": "px", "e": N(1)}] * 30)
@@ -157,7 +172,7 @@ def main():
     check("手続き: 生成した Sign は --strict でも構文エラーなし(R130 の「枝のある本体の裸の行」も出ない)", ("エラー" in r.stderr, "body-bare-row-between" in r.stderr), (False, False))
     # --- 変数の初期化: 準備で全部 0(ブロックではない)。変数の行の前にコメント。見本はどれも、ブロックでも 0 にする ---
     ip = gen(proj(["px", "s"], init=[SET("px", N(5))]))
-    check("初期化: 準備で変数をすべて 0 にし、その行の前に「ブロックではありません」のコメント", ("`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`\n\t(px # 0)\n\t(var_s # 0)\n" in ip, ip.index("(px # 0)") < ip.index("(px # 5)")), (True, True))
+    check("初期化: 準備で変数をすべて 0 にし、その行の前に「ブロックではありません」のコメント", ("`変数をすべて 0 にする(ブロックではありません。自分で 0 にするブロックを置くのが手本)`\n\tpx # 0\n\tvar_s # 0\n" in ip, ip.index("\tpx # 0") < ip.index("\tpx # 5")), (True, True))
     m = re.search(r"function example\(\) \{[\s\S]*?\n\}\n", HTML).group(0)
     check("初期化: ボールの見本は、使う変数(点も)を はじめに のブロックで 0 や初期値にする", all(('{t: "set", v: "%s"' % v) in m.split("hat: \"tick\"")[0] for v in ["x", "y", "vx", "vy", "点"]), True)
     # --- マウスの動きが続いても、クリックは押し出されない(動きは 1 つにまとめる) ---
@@ -460,7 +475,7 @@ def main():
         {"t": "if", "c": {"t": "lhas", "l": "L", "e": N(9)}, "then": [SET("f", N(1))], "else": [SET("f", N(2))]}]}]}
     vals, err, con, src = play(lp)
     check("リスト: 追加・入れる・削除・置き換え・長さ・番目・場所・入っている(範囲の外は何もしない)", (vals, err), ([3, 9, 3, 0, 0, 1], ""))
-    check("リスト: 置き場は名前 L の番地(先頭に長さ)。名前はコメントで示す", ("`リスト L`\nL : 0x300000" in src, "(ladd L 262)" in src), (True, True))
+    check("リスト: 置き場は名前 L の番地(先頭に長さ)。名前はコメントで示す", ("`リスト L`\nL : 0x300000" in src, "\tladd L 262\n" in src), (True, True))
     big = {"vars": ["a"], "lists": ["L"], "scripts": [{"id": 1, "x": 0, "y": 0, "hat": "init", "body": [{"t": "for", "v": "a", "n": N(600), "body": [LST("lins", e=V("a"), k=N(1))]}, SET("a", {"t": "llen", "l": "L"})]}]}
     vals, err, con, src = play(big)
     check("リスト: 511 個まで(それより後の追加は何もしない)。先頭に入れても深くならない", (vals, err), ([511], ""))
@@ -508,11 +523,11 @@ def main():
                      {"f": "jump", "body": [{"t": "for", "v": "数", "n": A("jump", "h"), "body": [{"t": "change", "v": "s", "e": A("jump", "i")}]}]}])
     vals, err, con, fsrc = play(fp)
     check("関数: 値を返す関数が自分を呼ぶ(階乗 5 = 120)。手続きの引数が、中の もし・くりかえし にも届く(3+4 → +4 → +100 → +3 を 2 回)", (vals, err), ([1, 120, 117], ""))
-    check("関数: 値を返す関数の「もし … なら … でなければ」は、そのまま枝の行になる(小さな関数に分けない)", "factorial : n ?\n`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`\n\t(n < 2) : 1\n\t(n * (factorial (n - 1)))\n" in fsrc, True)
+    check("関数: 値を返す関数の「もし … なら … でなければ」は、そのまま枝の行になる(小さな関数に分けない)", "`1 行目から: 値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`\nfactorial : n ?\n\tn < 2 : 1\n\tn * (factorial (n - 1))\n" in fsrc, True)
     check("関数: 日本語の関数の名前は英語にし、コメントに元の名前(引数の名前は、半角ならそのまま)", ("`関数「階乗 n」を定義する(値を返す関数)(Sign の名前は factorial n)`" in fsrc, "`関数「たす x y」を定義する(手続き)(Sign の名前は add x y)`" in fsrc), (True, True))
-    check("関数: 半角の名前はそのまま。中で作る小さな関数の引数(i)と重なる引数は arg_i のような別名", ("\njump : h arg_i ?\n" in fsrc, "(jump 2 3)" in fsrc), (True, True))
-    check("関数: 中の もし・くりかえし の小さな関数には、引数をそのまま渡す", ("blk1 : z x y ?" in fsrc, "(blk1 0 x y)" in fsrc, "blk2 : i h arg_i ?" in fsrc, "(blk2 (i + 1) h arg_i)" in fsrc), (True, True, True, True))
-    check("関数: 呼ぶブロックの前の行に、ブロックの文言のコメント", ("`たす 3 4`\n\t(add 3 4)\n" in fsrc, "`r を 階乗 数 にする`\n\t(r # (factorial (@var_number)))\n" in fsrc), (True, True))
+    check("関数: 半角の名前はそのまま。中で作る小さな関数の引数(i)と重なる引数は arg_i のような別名", ("\njump : h arg_i ?\n" in fsrc, "\tjump 2 3\n" in fsrc), (True, True))
+    check("関数: 中の もし・くりかえし の小さな関数には、引数をそのまま渡す", ("blk1 : z x y ?" in fsrc, "\tblk1 0 x y\n" in fsrc, "blk2 : i h arg_i ?" in fsrc, "\tblk2 (i + 1) h arg_i\n" in fsrc), (True, True, True, True))
+    check("関数: 呼ぶブロックの前の行に、ブロックの文言のコメント", ("`たす 3 4`\n\tadd 3 4\n" in fsrc, "`r を 階乗 数 にする`\n\tr # (factorial @var_number)\n" in fsrc), (True, True))
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(fsrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("関数: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
@@ -599,7 +614,7 @@ def main():
     check("流れ: 合計 105・最大 31・最小 20・平均 26、空のリストの最大は 0。× 2 の 4 番目 58、28 以上は 2 個(先頭 31)、≠ k(変数)は 3 個、÷ 3 の先頭 6、空を写すと空、自分へ絞り込むと 2 個",
           (vals, err), ([25, 105, 31, 20, 26, 0, 58, 2, 31, 3, 6, 0, 2], ""))
     check("流れ: 数を書いた段は Sign の演算子の節(写像 [* 2,]・絞り込み [>= 28,])、畳み込みは [+]・[mx2]。リストは lv で List にし、~ で流れにする",
-          all(x in ssrc for x in ["lfrom B ([* 2,] (lv A 1 (@A))~)", "lfrom C ([>= 28,] (lv A 1 (@A))~)", "([+] (lv A 1 (@A))~) | 0", "([mx2] (lv A 1 (@A))~) | 0", "lv : b k n ?"]), True)
+          all(x in ssrc for x in ["lfrom B ([* 2,] (lv A 1 @A)~)", "lfrom C ([>= 28,] (lv A 1 @A)~)", "([+] (lv A 1 @A)~) | 0", "([mx2] (lv A 1 @A)~) | 0", "lv : b k n ?"]), True)
     d = tempfile.mkdtemp(); path = os.path.join(d, "g.sn"); open(path, "w", encoding="utf-8").write(ssrc)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--strict", path], capture_output=True, text=True, timeout=120)
     check("流れ: 生成した Sign は --strict でもエラーなし", ("エラー" in r.stderr, r.returncode), (False, 0))
@@ -649,11 +664,11 @@ def ui():
                 src.scroll_into_view_if_needed(); pg.wait_for_timeout(80)
                 bb = src.bounding_box(); sx, sy = bb["x"] + offset[0], bb["y"] + offset[1]
                 pg.mouse.move(sx, sy); pg.mouse.down(); pg.mouse.move(sx + 40, sy + 20, steps=3); pg.mouse.move(*dst_xy, steps=12); pg.mouse.up(); pg.wait_for_timeout(250)
-            check("画面: 見本が読み込まれ Sign ができている", ("tick : z ?" in code(), "(rect " in code()), (True, True))
-            n0 = code().count("(rect ")
+            check("画面: 見本が読み込まれ Sign ができている", ("tick : z ?" in code(), "\trect " in code()), (True, True))
+            n0 = code().count("\trect ")
             tgt = pg.locator("#wsin .blk.cmd", has_text="数字").first; tb = tgt.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="四角").first, (tb["x"] + 12, tb["y"] + tb["height"] + 10))
-            check("画面: 棚の「四角」を積み重ねの下へ落とすと増える", code().count("(rect "), n0 + 1)
+            check("画面: 棚の「四角」を積み重ねの下へ落とすと増える", code().count("\trect "), n0 + 1)
             rects = pg.locator("#wsin .blk.cmd", has_text="四角"); last = rects.nth(rects.count() - 1)
             last.scroll_into_view_if_needed(); slot = last.locator(".slot").first; sb = slot.bounding_box()
             drag(pg.locator("#palette .blk.num", has_text="乱数").first, (sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2), (6, 8))
@@ -663,15 +678,15 @@ def ui():
             # 棚へ戻すと消える
             blk = pg.locator("#wsin .blk.cmd", has_text="四角").last; blk.scroll_into_view_if_needed(); bb = blk.bounding_box()
             pg.mouse.move(bb["x"] + 8, bb["y"] + 8); pg.mouse.down(); pg.mouse.move(bb["x"] - 100, bb["y"], steps=4); pg.mouse.move(120, 300, steps=8); pg.mouse.up(); pg.wait_for_timeout(250)
-            check("画面: ブロックを棚へ戻すと消える", code().count("(rect "), n0)
+            check("画面: ブロックを棚へ戻すと消える", code().count("\trect "), n0)
             # 置いたブロックをクリック・ダブルクリックしても(動かさなければ)消えない
             blk = pg.locator("#wsin .blk.cmd", has_text="四角").first; blk.scroll_into_view_if_needed(); bb = blk.bounding_box()
-            n1 = code().count("(rect "); nb1 = pg.locator("#wsin .blk").count()
+            n1 = code().count("\trect "); nb1 = pg.locator("#wsin .blk").count()
             pg.mouse.click(bb["x"] + 8, bb["y"] + 8); pg.wait_for_timeout(200)
-            check("画面: 置いたブロックをクリックしても消えない", (code().count("(rect "), pg.locator("#wsin .blk").count()), (n1, nb1))
+            check("画面: 置いたブロックをクリックしても消えない", (code().count("\trect "), pg.locator("#wsin .blk").count()), (n1, nb1))
             blk = pg.locator("#wsin .blk.cmd", has_text="四角").first; bb = blk.bounding_box()
             pg.mouse.dblclick(bb["x"] + 8, bb["y"] + 8); pg.wait_for_timeout(250)
-            check("画面: 置いたブロックをダブルクリックしても消えない", (code().count("(rect "), pg.locator("#wsin .blk").count()), (n1, nb1))
+            check("画面: 置いたブロックをダブルクリックしても消えない", (code().count("\trect "), pg.locator("#wsin .blk").count()), (n1, nb1))
             # 数の穴へ打ち込む
             inp = pg.locator("#wsin .blk.cmd", has_text="四角").first.locator("input[type=text]").first
             inp.fill("33"); pg.wait_for_timeout(200)
@@ -684,7 +699,7 @@ def ui():
             newhat.locator("select").select_option("space"); pg.wait_for_timeout(100)
             nb = newhat.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="ゲームをおわる").first, (nb["x"] + 14, nb["y"] + nb["height"] + 12), (10, 10))
-            check("画面: 帽子の下にブロックを積むと on_key に入る", "code = KEY_SPACE :" in code() and "KEY_SPACE : 32" in code() and "(QUIT # 1)" in code(), True)
+            check("画面: 帽子の下にブロックを積むと on_key に入る", "code = KEY_SPACE :" in code() and "KEY_SPACE : 32" in code() and "QUIT # 1" in code(), True)
             hn = pg.locator("#wsin .blk.hat").count()
             drag(pg.locator("#palette .blk.hat", has_text="ミリ秒ごと").first, (wb["x"] + wb["width"] - 140, wb["y"] + 330), (10, 10))
             check("画面: 「ミリ秒ごと」の帽子を置くと増える", pg.locator("#wsin .blk.hat").count(), hn + 1)
@@ -698,14 +713,14 @@ def ui():
             drag(pg.locator("#palette .blk.hat", has_text="受け取ったとき").first, (wb["x"] + wb["width"] - 140, wb["y"] + 450), (10, 10))
             mh = pg.locator("#wsin .blk.hat", has_text="受け取ったとき").last; mb = mh.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="に送る").first, (mb["x"] + 14, mb["y"] + mb["height"] + 12), (10, 10))
-            check("画面: 受け取る帽子と送るブロックで mh1・msend が出る", (pg.locator("#wsin .blk.hat").count(), "mh1 : v ?" in code(), "(msend " in code(), "(mdisp 0)" in code()), (hn + 1, True, True, True))
+            check("画面: 受け取る帽子と送るブロックで mh1・msend が出る", (pg.locator("#wsin .blk.hat").count(), "mh1 : v ?" in code(), "\tmsend " in code(), "\tmdisp 0\n" in code()), (hn + 1, True, True, True))
             hn = pg.locator("#wsin .blk.hat").count()
             drag(pg.locator("#palette .blk.hat", has_text="クローンができたとき").first, (wb["x"] + wb["width"] - 140, wb["y"] + 560), (10, 10))
             ch = pg.locator("#wsin .blk.hat", has_text="クローンができたとき").last; cb = ch.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="このクローンを消す").first, (cb["x"] + 14, cb["y"] + cb["height"] + 12), (10, 10))
             tb = pg.locator("#wsin .blk.cmd", has_text="数字").first.bounding_box()
             drag(pg.locator("#palette .cblk .head", has_text="各クローンについて").first, (tb["x"] + 12, tb["y"] + tb["height"] + 10))
-            check("画面: クローンの帽子・各クローンについて を置くと clhat と foreach の関数が出る", (pg.locator("#wsin .blk.hat").count(), "clhat1 : z ?" in code(), "(CK0 # i)" in code()), (hn + 1, True, True))
+            check("画面: クローンの帽子・各クローンについて を置くと clhat と foreach の関数が出る", (pg.locator("#wsin .blk.hat").count(), "clhat1 : z ?" in code(), "CK0 # i" in code()), (hn + 1, True, True))
             pg.click("#btnPrev"); pg.wait_for_function("!document.querySelector('#stage').hidden", timeout=30000)
             check("画面: プレビューの画像が出る", pg.evaluate("document.querySelector('#stage').src.startsWith('data:image/png')"), True)
             pg.check("#auto"); pg.wait_for_timeout(900)
@@ -736,7 +751,7 @@ def ui():
             # ブロックを置く: 「ほしを描く」を毎こまの積み重ねの下へ
             tb = pg.locator("#wsin .blk.cmd", has_text="数字").first.bounding_box()
             drag(pg.locator("#palette .blk.cmd", has_text="を描く").first, (tb["x"] + 12, tb["y"] + tb["height"] + 10))
-            check("画面: 「スプライトを描く」を積むと sdraw が出る", "(sdraw" in code().split("tick :")[1], True)
+            check("画面: 「スプライトを描く」を積むと sdraw が出る", "\tsdraw" in code().split("tick :")[1], True)
             check("画面: 絵が Sign に入る(状態の番地と BLIT)", ("ART" in code(), "cmd # 6" in code(), "loadart" in code()), (True, True, True))
             # 名前を変えるとブロックの指定も追いかける
             sel = pg.locator("#wsin .blk.sprite select").last; names = sel.locator("option").all_inner_texts()
@@ -829,7 +844,7 @@ def ui():
                     check("見本 net: つながっていなくても、クリックで点が増える(送るのは何もしない)。エラーなし", (vn_, en_, "ntcon1 1883" in sn_), ([2, 0], "", True))
                 if ex == "func":
                     vf, ef, _, sf = play(pj, frames=20, script="100:md:1:30:30,150:mu:1:30:30,200:md:1:30:30,250:mu:1:30:30,300:md:1:30:30")
-                    check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き draw_frame で描く", (vf, ef, sf.count("(draw_frame 4 "), "factorial : n ?" in sf), ([4, 24], "", 2, True))
+                    check("見本 func: クリック 3 回で 数 = 4、答え = 階乗 4 = 24。枠は手続き draw_frame で描く", (vf, ef, sf.count("\tdraw_frame 4 "), "factorial : n ?" in sf), ([4, 24], "", 2, True))
                 if ex == "watch":
                     vals4, err4, _, _ = play(pj, frames=300, script="")
                     check("見本 watch: 1 秒ごとに増える(300 こま ≒ 数秒)", (vals4[0] >= 1, err4), (True, ""))
@@ -856,10 +871,10 @@ def ui():
             ch = pg.locator("#wsin .script", has=pg.locator(".blk.hat.fndef", has_text="ふやす")).locator(".blk.cmd", has_text="ずつ変える").first; ch.scroll_into_view_if_needed()
             sb = ch.locator(".slot").first.bounding_box()
             drag(pg.locator("#palette .blk.fn.num").filter(has_text=re.compile(r"^k$")).first, (sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2), (4, 6))
-            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nincrease : k \?\n(?:`[^\n]*`\n)?\t\(\w+ # \(\(@\w+\) \+ k\)\)\n", code())), True)
+            check("画面: 定義の帽子の下に積んだブロックが中身になり、引数のブロックは引数の名前になる", bool(re.search(r"\nincrease : k \?\n\t\w+ # \(@\w+ \+ k\)\n", code())), True)
             ih = pg.locator("#wsin .blk.hat", has_text="はじめに").first; ih.scroll_into_view_if_needed(); pg.wait_for_timeout(100); ib = ih.bounding_box()
             drag(pg.locator("#palette .blk.fn.cmd", has_text="ふやす").first, (ib["x"] + 14, ib["y"] + ib["height"] + 6))
-            check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\t(increase 0)\n" in code().split("init : z ?")[1].split("tick :")[0], True)
+            check("画面: 呼ぶブロックを積むと、関数を呼ぶ行になる", "\n\tincrease 0\n" in code().split("init : z ?")[1].split("tick :")[0], True)
             # 英語の名前の欄: 自動で入り、書き直せて、保存され、空にすると自動に戻る
             ei = lambda n: pg.locator(f'#palette input[aria-label="{n} の英語の名前"]')
             pg.fill("#palette .varbox input", "温度"); pg.click("#palette .varbox button"); pg.wait_for_timeout(400)
@@ -872,7 +887,7 @@ def ui():
             pg.fill("#fnName", "二乗"); pg.fill("#fnParams", "n"); pg.click("#fnMakeVal"); pg.wait_for_timeout(400)
             check("画面: 値の関数をつくると、帽子に「の値は」の穴があり、棚に数の部品として出る", (pg.locator("#wsin .blk.hat.fndef", has_text="の値は").count(), pg.locator("#palette .blk.fn.num", has_text="二乗").count()), (1, 1))
             pg.locator("#palette .chip", has_text="ふやす").locator("button").click(); pg.wait_for_timeout(400)
-            check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "(increase 0)" in code(), "ふやす" in code()), (0, False, False))
+            check("画面: 関数を消すと、定義と呼ぶブロックも消える", (pg.locator("#wsin .blk.hat.fndef", has_text="ふやす").count(), "increase 0" in code(), "ふやす" in code()), (0, False, False))
             check("画面: 棚に ネット(MQTT)の帽子・つなぐ・送る・届いた数・つながっている がある", [pg.locator("#palette .blk.net, #palette .blk.nethat", has_text=x).count() >= 1 for x in ["に数が届いたとき", "番につなぐ", "を送る", "届いた数", "ネットにつながっている"]], [True] * 5)
             check("画面: 棚に 計測・制御 のブロック(ON/OFF・明るさ・測る・ボタン・ピンの値・温度・湿度)がある", [pg.locator("#palette .blk.io", has_text=x).count() >= 1 for x in ["にする", "の明るさを", "温湿度センサーで測る", "のボタンが押されている", "の値", "温度(℃)", "湿度(%)"]], [True] * 7)
             check("画面: 棚に 流れ のブロック(写像・絞り込み・畳み込み)がある", [pg.locator("#palette .blk.list", has_text=x).count() >= 1 for x in ["の各要素に", "の要素だけを"]] + [pg.locator("#palette .blk.list select option", has_text="平均").count() >= 1], [True] * 3)

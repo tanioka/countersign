@@ -63,22 +63,22 @@ python3 sign_console.py sign_projects/jr4_func.sn --display=png:jf{n}.png:96x96 
 <!-- 引用 sign_projects/jr4_func.sn -->
 ```
 `関数「枠を描く x y」を定義する(手続き)(Sign の名前は draw_frame x y)`
+`1 行目: 四角 x x y y 幅 88 高さ 20 #66ccff`
 draw_frame : x y ?
-`四角 x x y y 幅 88 高さ 20 #66ccff`
-	(rect x y 88 20 0r66CCFF)
+	rect x y 88 20 0r66CCFF
 `四角 x x + 2 y y + 2 幅 84 高さ 16 #101830`
-	(rect (x + 2) (y + 2) 84 16 0r101830)
+	rect (x + 2) (y + 2) 84 16 0r101830
 ```
 
 - `draw_frame : x y ?` は、「`x` と `y` を受け取る関数に、`draw_frame` という名前を付ける」という意味です【仕様】。`?` の左が引数、右(ここでは次の行から)が中身です。日本語の名前は、エディタが英語に置きかえます【拡張】。draw は「描く」、frame は「枠」です。
 - 中身の行は、上から順に行われます【仕様】。
 
-呼ぶ所は、`(draw_frame 4 20)` のように、名前のあとに渡す数を並べます【仕様】。
+呼ぶ所は、`draw_frame 4 20` のように、名前のあとに渡す数を並べます【仕様】。
 
 <!-- 引用 sign_projects/jr4_func.sn -->
 ```
 `枠を描く 4 20`
-	(draw_frame 4 20)
+	draw_frame 4 20
 ```
 
 第 3 章で見た `ladd` も、エディタが用意した関数でした。`rect` もそうです【拡張】。ブロックの多くは、Sign では関数を呼ぶ 1 行になります。
@@ -97,10 +97,10 @@ draw_frame : x y ?
 <!-- 引用 sign_projects/jr4_func.sn -->
 ```
 `関数「階乗 n」を定義する(値を返す関数)(Sign の名前は factorial n)`
+`1 行目から: 値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`
 factorial : n ?
-`値は もし n < 2 なら 1 でなければ (n × (階乗 (n − 1)))`
-	(n < 2) : 1
-	(n * (factorial (n - 1)))
+	n < 2 : 1
+	n * (factorial (n - 1))
 ```
 
 第 2 章の「条件 : すること」の形です【仕様】。`n < 2` が成り立てば 1 が答えになり、成り立たなければ次の行 `n * (factorial (n - 1))` が答えになります。
