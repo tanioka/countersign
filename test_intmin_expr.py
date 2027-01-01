@@ -63,13 +63,13 @@ def ev_(e, env, hit):
     if e[0] == "or":
         a = ev(e[1], env, hit); return ev(e[2], env, hit) if a is None else a
     if e[0] == "vc":                                        # 比べの値: 成り立てば最後の比べの左の項(`!=` は有る方)、外れれば `!_`
-        c = e[1]
-        if not ev_cond(c, env, hit): return None
-        if c[0] == "ch": return ev(c[2][-2][1] if len(c[2]) > 1 else c[1], env, hit)
+        c = e[1]; vs = []                                   # 項は 1 度だけ求める(2 度ずつだと、深い入れ子で倍々に遅くなる)
+        if not ev_cond(c, env, hit, vs): return None
+        if c[0] == "ch": return vs[-2]
         u = lambda x: abs(int(x if isinstance(x, str) else x[1])) if isinstance(x, str) and x in ("0", "1") or x == ("neg", "0") else None
         lit = lambda x: isinstance(x, str) and x.isdigit() or x[0] == "neg" and isinstance(x[1], str) and x[1].isdigit()
-        if (u(c[2]) == 0 and c[1] in ("<", "<=", ">", ">=") or u(c[2]) == 1 and c[1] in ("<=", ">=")) and not lit(c[3]): return ev(c[3], env, hit)      # 単位の形 `0 < x`・`1 <= x` は x を答える(#313 のオ)
-        a = ev(c[2], env, hit); return ev(c[3], env, hit) if a is None else a
+        if (u(c[2]) == 0 and c[1] in ("<", "<=", ">", ">=") or u(c[2]) == 1 and c[1] in ("<=", ">=")) and not lit(c[3]): return vs[1]      # 単位の形 `0 < x`・`1 <= x` は x を答える(#313 のオ)
+        return vs[1] if vs[0] is None else vs[0]
     if e[0] == "call":                                      # 実引数に `!_` があれば、呼び全体が `!_`
         vs = [ev(a, env, hit) for a in e[2]]
         if None in vs: return None
@@ -109,15 +109,17 @@ def src_body(e, t="\n\t"):
     return "".join(t + ("" if c is None else src_cond(c) + " :") + (src_body(v, t + "\t") if c is not None else src(v)) for c, v in e[1])
 
 
-def ev_cond(c, env, hit):
+def ev_cond(c, env, hit, out=None):
     """条件が成り立つか(成り立つ = `!_` でない。`!_` との比べは外れ)"""
     if c[0] == "&": return ev_cond(c[1], env, hit) and ev_cond(c[2], env, hit)
     if c[0] == "|": return ev_cond(c[1], env, hit) or ev_cond(c[2], env, hit)
     if c[0] == "val": return ev(c[1], env, hit) is not None
     if c[0] == "ch":
         vs = [ev(c[1], env, hit)] + [ev(e, env, hit) for _, e in c[2]]
+        if out is not None: out += vs
         return None not in vs and all({"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b}[o] for a, b, (o, _) in zip(vs, vs[1:], c[2]))
     a, b = ev(c[2], env, hit), ev(c[3], env, hit)
+    if out is not None: out += [a, b]
     if c[1] == "!=": return a != b                          # 片方だけ `!_` なら成り立ち、両方 `!_` なら外れ(#313 の問1 ウ)
     return a is not None and b is not None and {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b}[c[1]]
 
@@ -163,7 +165,7 @@ def code(e, flags, gs=()):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.sn"); open(p, "w").write("".join("g%d : %s ?%s\n\n" % (i, " ".join("xyz"[:k]), src_body(g)) for i, (k, g) in enumerate(gs)) + "f : x y z ?%s\n\nf (@0x10000) (@0x10008) (@0x10010)\n" % src_body(e)); o, er = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([p, "--no-lint"] + flags)
-    if rc and gs and ("として使う形" in er.getvalue() or "どの口に入るか" in er.getvalue()): return None, None      # 字面だけの `!_` の実引数(`g1 ((0 - 1) % 0)`)は、前段が部分適用と見て断る
+    if rc and gs and any(k in er.getvalue() for k in ("として使う形", "どの口に入るか", "その口に取る形")): return None, None      # 字面だけの `!_` の実引数(`g1 ((0 - 1) % 0)`)は、前段が部分適用と見て断る
     if rc: raise SystemExit("出せない: %s %s\n%s" % (src_body(e), [src_body(g) for _, g in gs], er.getvalue()[-300:]))
     P = sirzp_gen.CAP[-1]
     return o.getvalue(), "pair" if "f" in P.iflagfns else "may" if P.maybe(("seq", [("id", "f")] + [("lit", 5)] * 3)) else "w1"      # 答えの種類: 対・1 語(印のビット列は `!_`)・1 語(`!_` にならない。印のビット列は最小値)
@@ -177,7 +179,10 @@ FIXC = [(("rows", [(("|", ("val", ("neg", "x")), ("val", ("call", 0, [("/", "1",
         # 同じ形で、溢れるのが呼び先の中(`-y` の y が最小値)
         (("call", 0, ["1", "y", ("or", ("call", 0, ["3", ("+", "z", ("call", 0, ["x", "x", "x"])), ("/", "0", "z")]), "x")]), [(3, ("neg", "y"))]),
         # 式の中の枝(前段の場合分け)に置かれた呼びの答えが最小値: 1 語で安全に持てる関数かの解析(w1safe)が、枝を危ない所と見て、印を置かなかった
-        (("+", "x", ("call", 0, ["y", "y", ("or", ("call", 0, ["x", "3", ("/", "x", "z")]), "x")])), [(3, "y")])]
+        (("+", "x", ("call", 0, ["y", "y", ("or", ("call", 0, ["x", "3", ("/", "x", "z")]), "x")])), [(3, "y")]),
+        # 前段が付けた括りの印(seen)の中の呼びを、同じ解析が「ほか」と見て、印を置かなかった
+        (("rows", [(("cmp", "<", "z", "300"), ("rows", [(("cmp", "<=", "2", "x"), ("call", 0, [("call", 1, ["1", "z"]), "y", "y"]))]))]),
+         [(3, "y"), (2, ("rows", [(("val", "x"), ("rows", [(("cmp", "!=", "0", ("or", ("call", 0, ["y", "y", "x"]), ("call", 0, [("%", "x", "y"), "x", "y"]))), "7"), (None, "1")]))]))])]
 
 # 合流する形(`c & v`・入れ子の枝)の中の、必ず値の 1 語が最小値の時、`!_` に化けていた(2027-01-01)。既定の形で止まりもしない事まで見る
 LT = lambda a, b: ("cmp", "<", a, b); SX = ("sel", LT("x", "3"), "x"); NX = ("rows", [(LT("x", "3"), ("rows", [(LT("y", "4"), "x"), (LT("y", "5"), "2")])), (None, "7")])

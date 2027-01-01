@@ -126,6 +126,7 @@ INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 THREAD = [True]     # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--no-thread で切る(実機の比べは docs/interp_vs_compiler.md)
+LOOPALIGN = [True]  # 輪の頭を、16 で割った余りが 8 の番地に置く(sign_align.py)。--no-loopalign で切る(実機の比べは docs/interp_vs_compiler.md)
 EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
 MUL32FAST = [2]     # 値が小さい時だけ、短い掛け算を使う(sign_mul32.py)。2(既定)= 2 乗・余り・前もって収まると分かる積・小さい字面との積。1(--mul32=1)= 字面との積を除く。--no-mul32 で切る。実機の比べは docs/interp_vs_compiler.md
 OVFJUMP = [True]    # 比べの項の計算が溢れたら、`!_` を作らずに外れの道へ直に飛ぶ(ovf_jump)。--no-ovfjump で切る
@@ -223,7 +224,7 @@ def div_magic_good(d, m, s):
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
 
 
-import sign_mul32, sign_early, sign_thread
+import sign_mul32, sign_early, sign_thread, sign_align
 MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
 def to_smull(lines):
     """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
@@ -1799,7 +1800,7 @@ class FnGen:
         """V5(alpha1)段階 2: 計算が Int の最小値に着きうる項(和・差・積・ビット演算・シフト・冪・`!!`)。頼まれれば、最小値を
         値の語(niche と同じビット列)と印 x17 = 1 の対で出す(UInt の 2^63 と同じ対。value_representation.md §3.5)。頼むのは、
         印をその場で読み切る所だけ(根の答え、比べの項)【実装】"""
-        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem", "seen")): n = n[1]      # 括りは印をそのまま中へ頼む(gen の block)
         if n[:1] == ("block",) and len(n) > 3 and n[2] in ("sh", "ref") and n[3] in getattr(self, "cse_f", {}): return True
         if self.minlit(n): return True                 # Int の最小値の字面(畳んで出た物)
         if INTMIN[0] and n[0] in ("bin", "seq", "cases", "neg", "abs", "cmp") and self.prog.nomin(n): return False      # 値の範囲(vrange)から、最小値に着かないと分かる項      # --intmin: 印も預けた共通部分式
@@ -2014,7 +2015,7 @@ class FnGen:
                 aw_ = self.faware(); self.secelem_check(n)
                 if aw_: self._freq = True                # 写像の要素は印をそのまま中へ頼む(--intmin の器の要素)
                 return self.gen(n[1], tail)
-            if (len(n) == 2 or n[2] in ("spid", "inrange")) and self.faware(): self._freq = True        # 括り(器の渡し方の印つきも)は印をそのまま中へ頼む
+            if (len(n) == 2 or n[2] in ("spid", "inrange", "seen")) and self.faware(): self._freq = True        # 括り(器の渡し方の印つきも)は印をそのまま中へ頼む
             return self.gen(n[1], tail)
         if k == "seq" and n[1] and n[1][0][:1] == ("id",) and re.fullmatch(r"__spr_.+_0_0", n[1][0][1]):
             sp_ = self.spsel_of(n)                      # 口の数ちょうどの要素を書き並べた器を撒く呼びで、要素が `!_` で消えうる: 消えた数で答えが決まる(罠にしない)
@@ -7331,6 +7332,7 @@ class FnGen:
             self.prog.deep_used = True
         if quick is not None:                                  # 並ぶ位置で 1〜2 割動くので、始まりを 64 バイトの境目にそろえる(間は通らない nop。docs/interp_vs_compiler.md)
             at_ = out.index("%s:" % label); out[at_:at_] = ["\t.p2align 6"]
+        elif LOOPALIGN[0] and PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0" and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_align.align(out, label)      # 輪の頭の位置をそろえる
         return out
 
 
@@ -13107,7 +13109,7 @@ class Program:
                 return pos in ("val", "cond") or (pos == "ret" and (f in flg or f in rsafe)) or (isinstance(pos, tuple) and pos[1] in safe.get(pos[0], ()))
             def walk(x, pos):
                 if not isinstance(x, tuple) or not x: return
-                if x[0] == "block" and (len(x) == 2 or (len(x) == 4 and x[2] in ("spid", "sh"))): return walk(x[1], pos)
+                if x[0] == "block" and (len(x) == 2 or len(x) == 4 and x[2] in ("spid", "sh") or x[2:] in (("seen",), ("inrange",))): return walk(x[1], pos)
                 if x[0] == "id":
                     i_ = ps.get(x[1])
                     if i_ is not None and not ok(pos): bad_p.add(i_)
@@ -13519,7 +13521,7 @@ class Program:
         def cl(lo, hi): return (max(lo, IMIN), min(hi, INT_MAX)) if lo <= INT_MAX and hi >= IMIN and lo <= hi else None
         def un(a, b): return b if a is None else a if b is None else (min(a[0], b[0]), max(a[1], b[1]))
         n0 = n
-        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem")): n = n[1]
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem", "seen")): n = n[1]
         k = n[0]
         if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] is None): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
         if k == "lit" and type(n[1]) is int and n[2] == "Address": return None if not 0 <= n[1] < (1 << 64) else TOP      # 番地の字面: 入らなければ `!_`。番地は数の範囲で見ない(番地と数の混ぜは R62)
@@ -26618,6 +26620,8 @@ def main_(argv):
         elif a == "--no-thread": THREAD[0] = False
         elif a == "--early": EARLY[0] = True                    # すぐ返る呼びを、枠を作る前に返す(sign_early.py)
         elif a == "--no-early": EARLY[0] = False
+        elif a == "--loopalign": LOOPALIGN[0] = True             # 輪の頭の位置をそろえる(sign_align.py)
+        elif a == "--no-loopalign": LOOPALIGN[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)
         elif a == "--mul32=1": MUL32FAST[0] = 1                 # 2 乗・余りなどだけ(2027-01-01 までの既定)
         elif a == "--no-mul32": MUL32FAST[0] = 0
