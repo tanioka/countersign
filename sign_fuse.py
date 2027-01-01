@@ -20,7 +20,7 @@
     a.fusable("name")              # 純で終わる
     python3 sign_fuse.py file.sn   # 最上位の定義を一覧する
 """
-import sys
+import re, sys
 from sign_interp import kids
 
 PURE_NAMES = ("_", "i", "__")
@@ -458,6 +458,45 @@ def share_exprs(nodes):
     return out
 
 
+def share_calls(nodes):
+    """組み分けた枝(sign_rows の "nofall")の条件に立てた式 C を、その枝の値でもう一度使う `C : fo C 3` で、条件が求めた値を読む印(`sh`・`ref`)をつける。
+    C は、書き込みも読みも無い呼びと算術だけなので、求め直しても同じ値(省くのは手間だけ)"""
+    defs = {d[1]: d[2] for d in nodes if isinstance(d, tuple) and d[0] == "def" and len(d) > 2}; memo = {}
+    def pure(t):
+        if isinstance(t, list): return all(pure(y) for y in t)
+        if not isinstance(t, tuple) or not t: return True
+        if t[0] in ("input", "lam", "addr", "hole", "post") or t[:2] == ("bin", "#"): return False
+        if t[0] == "id" and len(t) == 2 and t[1] in defs:
+            if t[1] not in memo: memo[t[1]] = True; d = defs[t[1]]; memo[t[1]] = pure(d[2] if d[0] == "lam" else d)      # 輪の中は、ほかの所だけで決まる
+            return memo[t[1]]
+        return all(pure(y) for y in t[1:] if isinstance(y, (tuple, list)))
+    out = []
+    for d in nodes:
+        if not (isinstance(d, tuple) and d[0] == "def" and len(d) > 2 and d[2][0] == "lam"): out.append(d); continue
+        had = re.findall(r"'(?:sh|ref)', '[^']*@(\d+)'", repr(d[2][2])); n = [1 + max(map(int, had))] if had else [0]      # 前に付けた印のある木を、もう一度読むことがある
+        def walk(t):
+            if isinstance(t, list): return [walk(y) for y in t]
+            if not isinstance(t, tuple) or not t or t[0] in ("lam", "lit", "id"): return t
+            if t[0] != "cases" or t[2:] != ("nofall",): return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in t)
+            rows = []
+            for c, v in t[1]:
+                u = _strip(c) if c is not None else ("",)
+                if (u[0] == "seq" and len(u) == 2 and _strip(u[1][0])[:1] == ("id",) and _strip(u[1][0])[1] in defs or u[0] == "bin" and _size(u) >= 5) and pure(u):
+                    key, k = _shape_key(u), "%s@%d" % (d[1], n[0]); hit = [0]
+                    def rep(y):
+                        if isinstance(y, list): return [rep(z) for z in y]
+                        if not isinstance(y, tuple) or not y or y[0] in ("lam", "lit", "id"): return y
+                        if y[0] == "block" and y[2:3] in (("sh",), ("ref",), ("lazy",), ("secelem",)): return y      # secelem: 写像の要素は、出す時に呼びの形を確かめる
+                        if y[0] == u[0] and _shape_key(y) == key: hit[0] += 1; return ("block", y, "ref", k, "ある")      # 条件に立ったので、必ずある
+                        return tuple(rep(z) if isinstance(z, (tuple, list)) else z for z in y)
+                    w = rep(v)
+                    if hit[0]: n[0] += 1; rows.append((("block", u, "sh", k), walk(w))); continue
+                rows.append((walk(c) if c is not None else None, walk(v)))
+            return ("cases", rows, "nofall")
+        out.append(d[:2] + (d[2][:2] + (walk(d[2][2]),) + tuple(d[2][3:]),) + tuple(d[3:]))
+    return out
+
+
 # ---- ループ不変式: 自己再帰(末尾呼び)で変わらない引数だけの算術式は、最初に必要になった時に 1 回だけ計算する ----
 def _self_calls(t, name, out):
     if isinstance(t, list):
@@ -659,6 +698,22 @@ def _choice(a):
     return False
 
 
+def _ids(t):
+    """式に出る名前の集まり"""
+    if isinstance(t, tuple) and len(t) == 2 and t[0] == "id": return {t[1]}
+    return set().union(*[_ids(x) for x in t if isinstance(x, (tuple, list))]) if isinstance(t, (tuple, list)) else set()
+
+
+def _has_input(t, defs, seen=None):
+    """読み `@` か、読みのある関数の呼びがあるか"""
+    seen = set() if seen is None else seen
+    if isinstance(t, list): return any(_has_input(x, defs, seen) for x in t)
+    if not isinstance(t, tuple) or not t: return False
+    if t[0] == "input": return True
+    if t[0] == "id" and len(t) == 2 and t[1] in defs and t[1] not in seen: seen.add(t[1]); return _has_input(defs[t[1]][2], defs, seen)
+    return any(_has_input(x, defs, seen) for x in t[1:] if isinstance(x, (tuple, list)))
+
+
 def scalarize_records(nodes):
     """`c .. [e0 .. ek-1] ..`(c の仮引数が `[a0 .. ak-1]` の形、または `v ' 0` のような字面の添字でしか使われない)を、
     要素を仮引数へそのまま渡す作業用の関数 `_sr_c…` の呼びにする。器を作らない。要素は全部、値が必ず決まる式に限る。"""
@@ -704,8 +759,9 @@ def scalarize_records(nodes):
         if not isinstance(t, tuple) or not t: return t
         if t[0] == "bin" and len(t) == 4 and t[1] == "'" and _strip(t[2]) == ("id", v): return ("id", names[_strip(t[3])[1]])
         return tuple(subst_index(x, v, names) if isinstance(x, (tuple, list)) else x for x in t)
-    def worker(c, pos, k, whole=False):
-        key = (c, pos, k, whole)
+    def worker(c, pos, k, whole=False, short=False):
+        """short: 要素が消えて足りない呼び。来なかった名前・添字は `!_` に置く"""
+        key = (c, pos, k, whole) + (("short",) if short else ())
         if key in made: return made[key]
         d = defs[c]; ps = d[2][1]; p = ps[pos]
         # 器を丸ごと受けるのは、最後の括りの口(括りの口を器 1 本に直した `_d…` も)か、渡す側が `(~x)` で 1 段上げた時だけ。
@@ -714,22 +770,53 @@ def scalarize_records(nodes):
         if not whole and not (last_ and (p[0] == "destr" or (p[0] == "name" and p[1].startswith("_d")))): made[key] = None; return None
         taken = {q[1] for q in ps if q[0] == "name"}
         if p[0] == "destr":
-            if p[2] is not None or p[3] or p[4] or len(p[1]) != k or len(set(p[1])) != k or (set(p[1]) & taken): made[key] = None; return None
-            nps = ps[:pos] + [("name", n, None) for n in p[1]] + ps[pos + 1:]
+            if p[2] is not None or p[3] or p[4] or not (len(p[1]) == k or short and len(p[1]) > k) or len(set(p[1])) != len(p[1]) or (set(p[1]) & taken): made[key] = None; return None
+            nps = ps[:pos] + [("name", n, None) for n in p[1][:k]] + ps[pos + 1:]
             body = d[2][2]
+            if len(p[1]) > k: import sign_rows; body = sign_rows.blank(body, set(p[1][k:]))
         else:
             idx = uses_only_indexed(p[1], d[2][2])
-            if idx is None or max(idx) >= k: made[key] = None; return None
+            if idx is None or max(idx) >= k and not short: made[key] = None; return None
             names = ["%s_%d_" % (p[1], j) for j in range(k)]
             if set(names) & taken: made[key] = None; return None
             nps = ps[:pos] + [("name", n, None) for n in names] + ps[pos + 1:]
-            body = subst_index(d[2][2], p[1], names)
-        nm = "_sr_%s_%d_%d%s" % (c, pos, k, "w" if whole else "")
+            body = subst_index(d[2][2], p[1], names + ["__"] * (max(idx) + 1 - k))
+        nm = "_sr_%s_%d_%d%s%s" % (c, pos, k, "w" if whole else "", "s" if short else "")
         if nm in defs: made[key] = None; return None
         newdefs.append(("def", nm, ("lam", nps, body) + tuple(d[2][3:])))
         defs[nm] = newdefs[-1]
         made[key] = nm
         return nm
+    def spills(e):
+        """計算の溢れで `!_` になりうる要素で、2 度求めてよい物(組み分けて、消えた時の後ろの要素の詰めを書ける)か"""
+        e = _strip(e)
+        if not isinstance(e, tuple) or not e or e[0] in ("lit", "id", "input"): return False
+        if e[0] == "neg": return spills(e[1])
+        return e[0] in ("bin", "seq") and not _has_input(e, defs) and _size(e) <= 200
+    def loops(c, me):
+        """c が、自分か、いま見ている関数 me へ戻る輪の中にあるか"""
+        if (c, me) not in cyc:
+            seen, todo = set(), [c]
+            while todo: new = (_ids(defs[todo.pop()][2]) & set(defs)) - seen; seen |= new; todo += new
+            cyc[c, me] = c in seen or me in seen
+        return cyc[c, me]
+    cyc = {}; here = [None]
+    def packed(c, pos, ll, before, after, whole=False):
+        """要素 ll を仮引数へそのまま渡す呼び。計算の溢れうる要素があれば、消えた時(後ろの要素が前の口へ詰まる。V3・V5)を分ける。分けるのは、要素が 4 つまで、溢れうる要素が 3 つまでの、輪の外の呼びだけ
+        (分けた数だけ複製が増え、輪の中では、呼ぶたびの確かめと範囲の見立てが重くなる。状態をまとめて渡す長い並びは、今までどおり、溢れれば呼び全体が `!_`)。複製を作れなければ None"""
+        w = worker(c, pos, len(ll), whole)
+        if w is None: return None
+        ov = [i for i, x in enumerate(ll) if spills(x)]
+        if not ov or len(ll) > 4 or len(ov) > 3 or whole or loops(c, here[0]): return ("seq", [("id", w)] + before + ll + after)
+        def put(es, left, n):
+            """es: 残した要素、left: まだ見ていない溢れうる要素の番号、n: 消えた数"""
+            if not es: return ("id", "__")
+            if not left:
+                w_ = w if not n else worker(c, pos, len(es), short=True)
+                return None if w_ is None else ("seq", [("id", w_)] + before + es + after)
+            i, more = left[0], left[1:]; a = put(es, more, n); b = put(es[:i] + es[i + 1:], [j - 1 for j in more], n + 1)
+            return None if a is None or b is None else ("block", ("cases", [(es[i], a), (None, b)], "nofall"))
+        return put(ll, ov, 0) or ("seq", [("id", w)] + before + ll + after)
     def can_consume(c):
         d = defs.get(c)
         return d is not None and d[2][0] == "lam" and all(p[0] in ("name", "destr") for p in d[2][1])
@@ -799,7 +886,7 @@ def scalarize_records(nodes):
                 return ("cases", [(cc, T(e)) for cc, e in b[1]]) + tuple(b[2:])
             ll = _lit_list(b, dv())
             if ll is not None and len(ll) == k:
-                return ("seq", [("id", cw)] + build_args(ll))
+                return packed(c, pos, ll, [("id", x) for x in extra[:pos]], [("id", x) for x in extra[pos:]])
             if isinstance(b, tuple) and b and b[0] == "seq" and isinstance(b[1], list):
                 h = _strip(b[1][0])
                 if h[:1] == ("id",) and h[1] in dv() and defs[h[1]][2][0] == "lam":
@@ -841,9 +928,9 @@ def scalarize_records(nodes):
                         if any(_choice(o) for o in args[:pos]): break      # 前の実引数が器でありうる: どの口まで埋まるかが、実行で決まる
                         if ll is not None:
                             if not all(_scalar_total(x, defs, totals) for x in ll): continue
-                            w = worker(c, pos, len(ll), isinstance(a, tuple) and a[0] == "block" and isinstance(a[1], tuple) and a[1][0] == "block" and isinstance(a[1][1], tuple) and a[1][1][0] == "block")
-                            if w is None: continue
-                            return rw(("seq", [("id", w)] + args[:pos] + ll + args[pos + 1:]))
+                            y = packed(c, pos, ll, args[:pos], args[pos + 1:], isinstance(a, tuple) and a[0] == "block" and isinstance(a[1], tuple) and a[1][0] == "block" and isinstance(a[1][1], tuple) and a[1][1][0] == "block")
+                            if y is None: continue
+                            return rw(y)
                         # 引数が、器を作って返す関数の呼び: その関数と合成する(連なりの途中の器を作らない)
                         ab = _strip(a)
                         if isinstance(ab, tuple) and ab and ab[0] == "seq" and isinstance(ab[1], list) and ab[1]:
@@ -858,9 +945,9 @@ def scalarize_records(nodes):
         return t
     def rw_top(n):
         if isinstance(n, tuple) and n and n[0] == 'def' and len(n) > 2 and n[2][0] == 'lam':
-            shadow[0] = pnames(n[2]); WEAK[0] = frozenset(weak.get(n[1], ()))
+            shadow[0] = pnames(n[2]); WEAK[0] = frozenset(weak.get(n[1], ())); here[0] = n[1]
             try: return rw(n)
-            finally: shadow[0] = set(); WEAK[0] = frozenset()
+            finally: shadow[0] = set(); WEAK[0] = frozenset(); here[0] = None
         return rw(n)
     out = [rw_top(n) for n in nodes]
     if not newdefs: return nodes
