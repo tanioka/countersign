@@ -27,7 +27,7 @@ def static(text, only=None):
         st = s.strip()
         if st.startswith(".section") or st.startswith(".data") or st.startswith(".bss"): data = ".text" not in st
         elif st.startswith(".text"): data = False
-        if s[0] in " \t" and not st.startswith(".") and not data and (only is None or here == only): n += 1
+        if s[0] in " \t" and st != "nop" and not st.startswith(".") and not data and (only is None or here == only): n += 1
     return n
 
 def dynamic(text):
