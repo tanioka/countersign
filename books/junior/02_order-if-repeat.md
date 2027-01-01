@@ -51,19 +51,19 @@ python3 sign_console.py sign_projects/jr2_bounce.sn --display=png:jb{n}.png:96x9
 
 <!-- 引用 sign_projects/jr2_bounce.sn -->
 ```
+`1 行目: x を 速さ ずつ変える`
 tick : z ?
-`x を 速さ ずつ変える`
-	(var_x # ((@var_x) + (@speed)))
+	var_x # (@var_x + @speed)
 `もし x > 80 なら`
-	(blk1 0)
+	blk1 0
 `もし x < 0 なら`
-	(blk2 0)
+	blk2 0
 `画面を #101830 でぬりつぶす`
-	(clear 0r101830)
+	clear 0r101830
 `i を 0 から 8 未満まで 1 ずつ変えて`
-	(blk3 0)
+	blk3 0
 `四角 x x y 40 幅 16 高さ 16 #ffcc00`
-	(rect (@var_x) 40 16 16 0rFFCC00)
+	rect @var_x 40 16 16 0rFFCC00
 ```
 
 - まず箱を動かし、はしに来たかを調べ、画面をぬってから、草と箱を描きます。
@@ -76,10 +76,9 @@ tick : z ?
 
 <!-- 引用 sign_projects/jr2_bounce.sn -->
 ```
+`1 行目: そうなら、速さ を -2 にする`
 blk1 : z ?
-`そうなら`
-`速さ を -2 にする`
-	((@var_x) > 80) : (speed # (0 - 2))
+	@var_x > 80 : speed # (0 - 2)
 `そうでなければ(何もしない)`
 	0
 ```
@@ -135,16 +134,16 @@ judge 40
 <!-- 引用 sign_projects/jr2_bounce.sn -->
 ```
 blk3 : i ?
-	(i >= 8) : 0
+	i >= 8 : 0
 	blk3_step i
 
+`1 行目: i を i にする`
 blk3_step : i ?
-`i を i にする`
-	(var_i # i)
+	var_i # i
 `四角 x i × 12 y 80 幅 8 高さ 8 #2e8b57`
-	(rect ((@var_i) * 12) 80 8 8 0r2E8B57)
+	rect (@var_i * 12) 80 8 8 0r2E8B57
 `つぎの i へ(くり返し)`
-	(blk3 (i + 1))
+	blk3 (i + 1)
 ```
 
 Sign には `for` や `while` という言葉もありません。そのかわりに、**自分をもう一度呼ぶ** ことで、くりかえします【仕様】。

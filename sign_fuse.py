@@ -553,6 +553,8 @@ def _costly(t):
     """乗除剰(積の溢れの検査・除算)を含むか。足し引きだけの式は、スロットを読む(ldr・cmp・b)のと命令の数が同じで、得が無い。"""
     t = _strip(t)
     if not (isinstance(t, tuple) and t and t[0] == "bin"): return False
+    if t[1] == "*" and any(_strip(x)[0] == "lit" and isinstance(_strip(x)[1], int) and abs(_strip(x)[1]) < 1 << 15 for x in t[2:4]):
+        return _costly(t[2]) or _costly(t[3])                       # 小さい字面との積は短い道(sign_mul32)で 3 命令ほど: スロットを読む方が重い(2027-01-01)
     return t[1] in ("*", "/", "%") or _costly(t[2]) or _costly(t[3])
 
 

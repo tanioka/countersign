@@ -34,9 +34,10 @@ def val(r, e, ar):
 
 def gen_prog(r):
     ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
-    gs = [E.src(v) if r.random() < 0.6 else "".join("\n\t%s%s" % ("" if c is None else C.src_c(c) + " : ", E.src(v)) for c, v in C.gen_r(r)) for v in (E.gen(r, r.randrange(0, 3)) for _ in ar)]
+    gs = [E.src(v) if r.random() < 0.6 else C.src(C.gen_r(r)) for v in (E.gen(r, r.randrange(0, 3)) for _ in ar)]
     while True:
-        rows = [(None if c is None else cond(r, c, ar), val(r, v, ar)) for c, v in C.gen_r(r)]
+        def go(R): return [(None if c is None else cond(r, c, ar), go(v) if isinstance(v, list) else val(r, v, ar)) for c, v in R]
+        rows = go(C.gen_r(r))
         if "call" in str(rows): return ar, gs, rows
 
 
@@ -62,7 +63,7 @@ def main(n=150, seed=1):
     r = random.Random(seed); es = []
     while len(es) < n:
         ar, gs, rows = gen_prog(r); t = text(ar, gs, rows); w = E.asm_body(t); es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println (\";\".intercalate ((@rootW A 3 R).map shH))\n"
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW A (@rootAwR A (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ \";\".intercalate ((@rootW A 3 R).map shH))\n"
                           + "".join("#eval outK %s %s\n" % (a, C.lean(e)) for _, e, a, _ in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = 0
