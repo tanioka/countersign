@@ -318,6 +318,7 @@ def check(nodes, mixed, tops):
         if k == "bin" and len(t) == 4:
             if t[1] in VALUE_OPS: walk(t[2], "v", loc); walk(t[3], "v", loc); return
             if t[1] == "&": walk(t[2], "v", loc); walk(t[3], place, loc); return
+            if t[1] in ("|", ";") and strip(t[3])[0] == "lit": walk(t[2], "v", loc); return      # `(f 1) | 100`: 残った関数の辺は、値の辺があれば消える。`!_` と同じ
             if t[1] in ("|", ";"): walk(t[2], place, loc); walk(t[3], place, loc); return
         if k == "prod":
             for y in t[1]: walk(y, place, loc)
@@ -325,7 +326,7 @@ def check(nodes, mixed, tops):
         if k == "seq":
             its = t[1]; h = strip(its[0])
             if h[0] == "id" and h[1] in mixed and h[1] not in loc:
-                if place is None or len(its) - 1 != arity(h[1]) and not takes_all(h[1]) or any(isinstance(y, tuple) and y[0] == "post" for y in its[1:]) or not takes_all(h[1]) and any(box(y, OWN[0]) for y in its[1:]): bad(h[1])      # 器は口を 2 つ以上埋めうる(`q [0 5]`)
+                if place is None or sign_interp.BRANCH_FALL[0] or len(its) - 1 != arity(h[1]) and not takes_all(h[1]) or any(isinstance(y, tuple) and y[0] == "post" for y in its[1:]) or not takes_all(h[1]) and any(box(y, OWN[0]) for y in its[1:]): bad(h[1])      # 器は口を 2 つ以上埋めうる(`q [0 5]`)
                 return walk(list(its[1:]), None, loc)
         for y in kids(t): walk(y, None, loc)
     for n in nodes:
