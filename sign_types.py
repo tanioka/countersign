@@ -561,6 +561,7 @@ class Checker:
         if op in S.CMP:
             if op not in ("=", "==", "!=", "!==") and (is_list(lt) or is_struct(lt) or is_fn(lt) or is_list(rt)):
                 self.note("compare-non-scalar", f"{op} は Scalar か文字にだけ射を持つ"); return UNIT_T
+            if op in ("!=", "!==") and lt != rt and UNIT_T not in (lt, rt): return ANY      # 片方だけ `!_` なら有る方が答え(#313 の問1 ウ)なので、どちらの型かは走らせる時に決まる
             if (lt == ADDR) != (rt == ADDR) and lt in NUMERIC and rt in NUMERIC and SCALAR not in (lt, rt): return UNIT_T      # 番地と数は比べられない(R62)
             return lt if lt != UNIT_T else rt                          # 成り立てば左の値(V6)
         if op == "&": return rt

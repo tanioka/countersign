@@ -53,11 +53,11 @@ def fld(src, *m, **k):
     return out, [l for l in (r.stderr + "\n" + (r.stdout if k.get("prog") else "")).split("\n") if "field-undefined" in l], r
 for nm, src, val, has in [("打ち間違い", "println_int ((p ' hieght) + 1)\n", "1", ["`p` に、欄 `hieght`", "もしかして: `height`", "[9 行目]"]), ("鏡", "println_int ((hieght @ p) + 1)\n", "1", ["欄 `hieght`"]),
                           ("別名・入れ子", "r : p\nprintln_int ((r ' q ' ab) + 1)\n", "1", ["`r ' q` に、欄 `ab`"]), ("関数が組む", "mk : a ? [\n\tx : a\n]\nv : mk 1\nprintln_int ((v ' y) + 1)\n", "1", ["`v` に、欄 `y`", "在る欄: `x`"]),
-                          ("値のつもりの鍵", "f : k ? p ' k\nprintln_int ((f 1) + 1)\n", "1", ["`(k)` と括ります"])]:
+                          ("2 回の定義(先の定義が残る)", "s : [\n\ta : 1\n]\ns : [\n\tb : 1\n]\nprintln_int ((s ' b) + 1)\n", "1", ["`s` に、欄 `b`", "在る欄: `a`"]), ("値のつもりの鍵", "f : k ? p ' k\nprintln_int ((f 1) + 1)\n", "1", ["`(k)` と括ります"])]:
     for m in ([], ["--check-int"]): out, w, r = fld(src, *m); ok(f"無い欄: {nm} {m}", out == val and len(w) == 1 and all(h in w[0] for h in has), (out, r.stderr))
     out, w, r = fld(src, "--strict"); ok(f"無い欄: {nm} --strict は黙る", out == val and not w, (out, r.stderr))
 for nm, src in [("在る欄", "println_int ((p ' height) + (p ' q ' aa))\n"), ("仮引数", "g : s ? s ' hieght\ng p\n"), ("隠した名前", "g : p ? p ' zz\ng [5 6]\n"), ("括った鍵", "f : k ? p ' (k)\nprintln_int (f 1)\n"),
-                ("撒いた実引数", "mk : a ? [\n\tx : a\n]\n(mk [1]~) ' x\n"), ("2 回の定義", "s : [\n\ta : 1\n]\ns : [\n\tb : 1\n]\ns ' b\n")]:
+                ("撒いた実引数", "mk : a ? [\n\tx : a\n]\n(mk [1]~) ' x\n")]:
     out, w, r = fld(src); ok(f"無い欄: {nm}では出ない", not w, r.stderr)
 out, w, r = fld("println_int ((p ' hieght) + (tpyo + 1))\n", "--asm"); ok("コンパイラも既定で両方を言う", len(w) == 1 and r.stderr.count("name-undefined") == 1 and r.returncode == 0, r.stderr)
 out, w, r = fld("tick : z ? p ' hieght\n", "--display=null", "--frames=1", prog="sign_console.py"); ok("無い欄: ゲーム機", len(w) == 1, r.stdout + r.stderr)
