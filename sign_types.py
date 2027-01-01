@@ -1393,7 +1393,7 @@ class Checker:
                 if n and n[0] == "def" and len(n) == 3 and isinstance(n[1], str): where = n[1]
                 if n and n[0] == "lam" and len(n) == 3:
                     plain = all(sp[0] == "name" for sp in n[1])
-                    if plain and body_kind(n) == "L":
+                    if plain and not S.FN_RETURN[0] and body_kind(n) == "L":      # 本体の返す所に残った関数は、今は関数のまま返る(#313 の問3 ウ)
                         nested = n[2][0] == "lam"
                         self.where = where
                         self.note("bare-function-return",

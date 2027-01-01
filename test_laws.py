@@ -922,7 +922,7 @@ for _src, _d, _s in (("x9 : 3\nx9 + 1\n", "4\n", ""), ("1 + 1\n", "2\n", "")):
 c = law("R73/R75/R80輪", "`$v` の辺だけで閉じる輪は通る。値の輪・`@[$v]`・`$v ' 0` は name-cycle。局所の値の輪と局所関数の G16。`$` で開いた括りの余りは G20")
 for e in ("v : f9 1\nf9 : x ? x , $v", "v : 1 , $v", "v : $v", "v : 1 , ||$v||"): static(c, e, "name-cycle", no=True)
 for e in ("v : f9 1\nf9 : x ? @[$v]", "v : 1 , ($v ' 0)", "f9 : x ? x , $v , v\nv : f9 1", "w : v\nv : w", "tt : y ?\n\tw : v\n\tv : w\n\tv + 1"): static(c, e, "name-cycle")
-static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq", "bare-function-return"); static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq y", "bare-function-return", no=True)
+static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq", "bare-function-return", no=True); static(c, "tt : y ?\n\tsq : z ? z * z\n\tsq y", "bare-function-return", no=True)
 MP2 = "mp2 : h [~l] ? [@h,] l~\n"
 gate(c, MP2 + "mp2 $[[x] ? x inc] [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n" + MP2 + "mp2 $bq [1,2]", "G20"); gate(c, "bq : [x] ? x inc\n@[$bq] 5", "G20")
 val(c, MP2 + "mp2 $inc [1,2]", "[2, 3]", only="strict"); warns(c, "bq : [x] ? x inc\nbq 5", "leftover-lambda")
