@@ -90,9 +90,11 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 /* 右 */
 #side{display:flex;flex-direction:column;gap:8px;padding:8px}
 #stage{width:100%;image-rendering:pixelated;background:#000;border:1px solid var(--line);border-radius:6px;aspect-ratio:1/1;object-fit:contain}
+#toolsBox{margin:0 0 6px;font-size:12px}
+#toolsBox pre{max-height:40vh}
 .cmtog{display:inline-flex;gap:4px;align-items:center;font-size:12px;margin:2px 0 4px;cursor:pointer}
-pre#code .cm{color:#2f6f4f}
-pre#code{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;
+pre.sn .cm{color:#2f6f4f}
+pre.sn{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;
   overflow:auto;max-height:340px;white-space:pre;tab-size:2}
 .status{font-size:12px;color:var(--muted);min-height:18px;word-break:break-all}
 .status.bad{color:var(--bad)} .status.ok{color:var(--ok)}
@@ -145,7 +147,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
       <div style="font-size:12px;color:var(--muted);margin-bottom:3px">ゲーム機で動かす(保存先に反映されます)</div>
       <div class="cmdline" id="cmdline">python3 sign_console.py sign_projects/blocks_game.sn --display=window:5:96x96</div>
     </div>
-    <details open><summary>できた Sign</summary><label class="cmtog" title="` ` ではさんだ行は説明(コメント)で、コンピュータは読みとばします。どのブロックの行かが書いてあります"><input type="checkbox" id="showCm" checked> 説明の行も見せる</label><pre id="code"></pre></details>
+    <details open><summary>できた Sign</summary><label class="cmtog" title="` ` ではさんだ行は説明(コメント)で、コンピュータは読みとばします。どのブロックの行かが書いてあります"><input type="checkbox" id="showCm" checked> 説明の行も見せる</label><details id="toolsBox"><summary id="toolsSum" title="画面・入力・乱数などの、エディタが用意した関数です。保存した .sn には、いつも入っています">道具</summary><pre id="tools" class="sn"></pre></details><pre id="code" class="sn"></pre></details>
   </aside>
 </main>
 
@@ -437,7 +439,9 @@ ovl : a aw b bw ?
   // proj.eng は、生徒が自分で付けた英語の名前 {日本語の名前: 英語の名前}
   const engOf = (proj, n) => { const e = proj.eng && Object.prototype.hasOwnProperty.call(proj.eng, n) ? String(proj.eng[n]) : ""; return /^[A-Za-z][A-Za-z0-9_]*$/.test(e) ? {en: e, lv: "", how: "own"} : english(n); };
 
-  function generate(proj) { return fixBlank(generateRaw(proj).code); }
+  function generate(proj) { return split(proj).join(""); }
+  // できた Sign を [道具の部分, ブロックの部分] に分けて返す(つなぐと generate と同じ)。ブロックの部分は、変数・リストの置き場と、積んだブロックから作った関数
+  function split(proj) { const c = fixBlank(generateRaw(proj).code), i = c.indexOf("\uE00F"); return [c.slice(0, i), c.slice(i + 1)]; }
   function usesSound(proj) { return generateRaw(proj).sound; }
   function usesNet(proj) { return generateRaw(proj).net; }
   function consoleFlags(proj) { return generateRaw(proj).flags; }    // ゲーム機に付ける装置の指定(--sound --net --gpio --i2c)          // ネットのブロックがあるか(ゲーム機に --net を付ける)        // 音のブロックがあるか(ゲーム機に --sound を付ける)
@@ -455,7 +459,8 @@ ovl : a aw b bw ?
     return out.join("\n");
   }
   // 道具の部分 tools から、rest(ブロックの部分)がたどって使う定義だけを残す。説明の行は、次の説明か空行までの定義が 1 つも残らなければ外す
-  function prune(tools, rest) {
+  // own の名前の定義(帽子の中身)は、ブロックの部分へ移すために分けて返す: [道具, 帽子の中身]
+  function prune(tools, rest, own) {
     const ids = t => t.replace(/`[^`\n]*`/g, " ").match(/(?<![0-9A-Za-z_])[A-Za-z_][A-Za-z0-9_]*/g) || [];
     const groups = [], defs = new Map(); let g = null, note = null, d = null;
     const ls = tools.split("\n");
@@ -469,14 +474,16 @@ ovl : a aw b bw ?
         note.lines.push(l); d = null; return;
       }
       if (/^[\t ]/.test(l) && d) { d.lines.push(l); return; }
-      const m = /^([A-Za-z_][A-Za-z0-9_]*) :/.exec(l); d = {lines: [l], name: m ? m[1] : ""}; g.push(d); if (note) note.defs.push(d);
+      const m = /^([A-Za-z_][A-Za-z0-9_]*) :/.exec(l); d = {lines: [l], name: m ? m[1] : ""}; g.push(d); if (note) { if (!note.defs.length) d.note = note; note.defs.push(d); }
       if (m) defs.set(m[1], [...(defs.get(m[1]) || []), d]);
     });
-    const todo = ids(rest), seen = new Set();
+    const todo = [...ids(rest), ...own], seen = new Set();
     for (const x of groups.flat()) if (x.name === "" ) { x.keep = true; todo.push(...ids(x.lines.join("\n"))); }
     while (todo.length) { const n = todo.pop(); if (seen.has(n)) continue; seen.add(n); for (const x of defs.get(n) || []) { x.keep = true; todo.push(...ids(x.lines.join("\n"))); } }
     for (const x of groups.flat()) if (x.defs) x.keep = !x.defs.length || x.defs.some(y => y.keep);
-    return groups.map(gr => gr.filter(x => x.keep).flatMap(x => x.lines).join("\n")).filter(Boolean).join("\n\n") + "\n\n";
+    const mine = groups.flat().filter(x => x.keep && own.includes(x.name)).map(x => { x.keep = false; const t = [...(x.note ? x.note.lines : []), ...x.lines].join("\n"); if (x.note) x.note.keep = false; return t; });
+    const text = bs => bs.filter(Boolean).map(b => b + "\n\n").join("");
+    return [text(groups.map(gr => gr.filter(x => x.keep).flatMap(x => x.lines).join("\n"))), text(mine)];
   }
   function generateRaw(proj) {
     const vars = [...(proj.vars || [])];
@@ -990,6 +997,7 @@ ovl : a aw b bw ?
     const cloneHatBodies = sprites.map((_, i) => {
       const hs = (proj.scripts || []).filter(s => s.hat === "onclone" && spi(s.s) === i).sort(byY);
       if (!hs.length) return null;
+      usedClone = true;                                                // クローンを作るブロックがまだ無くても、積んだ中身を出す
       ctx.push({i, cell: "CK3"});
       const items = stl(hs.flatMap(h => h.body || []));
       ctx.pop(); return items;
@@ -1233,7 +1241,7 @@ ovl : a aw b bw ?
     // 同じ種類の名前どうしが重なれば、後ろに 2, 3, … を付ける。英語にできなければ v1・L1・f1・a1 の形(元の名前はコメントに書く)
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
     const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\uE00A${i}\uE00B\`\n\uE002${i}\uE003 : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
-    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + s32Defs() + ioDefs() + ntDefs() + listConsts;
+    const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + s32Defs() + ioDefs() + ntDefs();
     const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + (fnDefs.length ? fnDefs.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
     const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").replace(/\uE004\d+\uE005/g, " ").replace(/\uE006\d+_\d+\uE007/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
     // ゲーム機が呼ぶ名前(on_ で始まる名前・init・tick)と、u・x に 16 進の字が続く名前は使わない
@@ -1261,11 +1269,12 @@ ovl : a aw b bw ?
     // 道具の側に置く、帽子の中身(クローン・メッセージ・ネット)。呼ぶブロックがまだ無くても、積んだブロックは消さない
     const ownHats = [...sprites.map((_, i) => cloneHatBodies[i] ? `clhat${i + 1}` : ""), ...msgHats.map((_, i) => `mh${i + 1}`), ...netHats.map((_, i) => `nh${i + 1}`)];
     // 道具は使う物だけを出す(名前の重なりは、外す前の道具ぜんぶで見る。ブロックを足しても変数の名前が変わらないように)
-    const out = (prune(pre, [consts, post, ...ownHats].join("\n")) + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => lnames[+k]).replace(/\uE00A(\d+)\uE00B/g, (_, k) => lnames[+k] === String(lists[+k]) ? "" : `(Sign の名前は ${lnames[+k]})`)
+    const [tools, hatDefs] = prune(pre, consts + "\n" + post, ownHats.filter(Boolean));
+    const out = (tools + "\uE00F" + listConsts + (consts ? carry + consts + "\n\n" : "") + hatDefs + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => lnames[+k]).replace(/\uE00A(\d+)\uE00B/g, (_, k) => lnames[+k] === String(lists[+k]) ? "" : `(Sign の名前は ${lnames[+k]})`)
       .replace(/\uE004(\d+)\uE005/g, (_, k) => fnames[+k]).replace(/\uE006(\d+)_(\d+)\uE007/g, (_, i, j) => pnames[+i][+j]).replace(/\uE008(\d+)\uE009/g, (_, k) => fnNote(+k));
     return {code: out, names, lnames, fnames, pnames, sound: soundOn, net: netOn, flags: [soundOn ? "--sound" : "", netOn ? "--net" : "", gpioOn ? "--gpio" : "", ahtOn ? "--i2c" : ""].filter(Boolean)};
   }
-  return {generate, varNames, allNames, english, engOf, usesSound, usesNet, consoleFlags, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
+  return {generate, split, varNames, allNames, english, engOf, usesSound, usesNet, consoleFlags, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
 })();
 if (typeof module !== "undefined") module.exports = GEN;
 </script>
@@ -2252,17 +2261,23 @@ function schedule() {
   clearTimeout(genTimer); genTimer = setTimeout(regen, 60);
 }
 let lastCode = "";
-// できた Sign を欄に出す。` で始まる行(説明)は色を変え、「説明の行も見せる」を外すと隠す。保存・ゲーム機へ渡す物は、いつも説明つき
+let lastParts = ["", ""];                                             // [道具の部分, ブロックの部分]
+// できた Sign を欄に出す。道具の部分は折りたたみの中。` で始まる行(説明)は色を変え、「説明の行も見せる」を外すと隠す。保存・ゲーム機へ渡す物は、いつも全部
 function showCode() {
-  const pre = $("#code"), on = $("#showCm").checked; pre.textContent = "";
-  if (!on) { pre.textContent = lastCode.split("\n").filter(l => !/^`/.test(l)).join("\n").replace(/^\s+/, ""); return; }
-  for (const part of lastCode.split(/((?:^`.*\n?)+)/m)) { if (!part) continue; if (part[0] === "`") { const s = document.createElement("span"); s.className = "cm"; s.textContent = part; pre.appendChild(s); } else pre.appendChild(document.createTextNode(part)); }
+  const on = $("#showCm").checked; let n = 0;
+  for (const [id, text] of [["#tools", lastParts[0]], ["#code", lastParts[1]]]) {
+    const pre = $(id); pre.textContent = ""; if (id === "#tools") n = text.split("\n").filter(l => l && l[0] !== "`").length;
+    if (!on) { pre.textContent = text.split("\n").filter(l => !/^`/.test(l)).join("\n").replace(/^\s+/, ""); continue; }
+    for (const part of text.split(/((?:^`.*\n?)+)/m)) { if (!part) continue; if (part[0] === "`") { const s = document.createElement("span"); s.className = "cm"; s.textContent = part; pre.appendChild(s); } else pre.appendChild(document.createTextNode(part)); }
+  }
+  $("#toolsSum").textContent = `道具(エディタが用意した部分。${n} 行)`;
 }
+$("#toolsBox").addEventListener("toggle", () => { try { localStorage.setItem("sign_show_tools", $("#toolsBox").open ? "1" : "0"); } catch (e) {} });
+try { if (localStorage.getItem("sign_show_tools") === "1") $("#toolsBox").open = true; } catch (e) {}
 $("#showCm").addEventListener("change", () => { try { localStorage.setItem("sign_show_comments", $("#showCm").checked ? "1" : "0"); } catch (e) {} if (lastCode) showCode(); });
 try { if (localStorage.getItem("sign_show_comments") === "0") $("#showCm").checked = false; } catch (e) {}
 function regen() {
-  try { lastCode = GEN.generate(P); } catch (e) { $("#code").textContent = "生成に失敗: " + e.message; return; }
-  const body = lastCode.slice(lastCode.indexOf("\ngfx : ") + 1);
+  try { lastParts = GEN.split(P); lastCode = lastParts.join(""); } catch (e) { $("#tools").textContent = ""; $("#code").textContent = "生成に失敗: " + e.message; return; }
   showCode();
   if (server && $("#auto").checked) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToConsole, 250); }
 }
