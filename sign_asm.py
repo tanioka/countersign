@@ -5609,7 +5609,7 @@ class FnGen:
             c_ = self.prog.strip(x); f_ = c_[1][0][1]; args_ = list(c_[1][1:])
             if f_.startswith("_fold"): continue              # 当てた畳み `([+] xs) 5` は、xs が空なら `!_`: 関数は残らず、後ろの要素を取らない
             if len(self.prog.fns.get(f_, [])) != len(args_): continue
-            seat_ = {j for j, p_ in enumerate(self.prog.fns.get(f_, [])) if p_ in DESTR_FRESH}      # 括りの口に来た `!_` は席を取る(R122): 口は残らず、後ろの要素を取らない
+            seat_ = {j for j, p_ in enumerate(self.prog.fns.get(f_, [])) if p_ in DESTR_FRESH or (f_, p_) in DFL_SLOTS}      # 括りの口・既定値の口に来た `!_` は席を取る(R122): 口は残らず、後ろの要素を取らない
             js_ = [j for j, a in enumerate(args_) if j not in seat_ and (id(n), i, j) not in v3ok and self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L", "D", "Q")]      # まだ見ていない実引数(前は 1 つ見て終わりで、`add (x + 1) (x > 5) 7` の 2 つ目の `!_` を呼びごと消していた)
             # 溢れた時だけ `!_` になる物は後回しにして、組み分けるのは 1 つだけ(残りは下の罠で確かめる。組み分けるたびに、後ろの並びを丸ごともう 1 度出すので)
             j = next((j for j in js_ if not ovf_only(args_[j])), None if any(z[:2] == (id(n), i) for z in v3ok) else js_[0] if js_ else None)
@@ -25086,6 +25086,9 @@ def strict_lower(nodes, comp_only=False):
     def thin_(x):
         """計算の溢れのほかは、必ずある数か(溢れは、実引数なら呼び全体が `!_`・既定値の口なら既定値。後ろの項の口がずれる呼びは、前の段が分けてある。sign_rows.slips)"""
         return read_("kind", x) == "s" and read_("level", x) < 2 and not read_("mayfn", x)
+    def early_(x, before):
+        """式 x が `!_` かを先に確かめると、前の実引数 before の書き込みの、書く前の値を読んでしまうか"""
+        return read_("reads", x) and any(read_("noisy", y) for y in before)
     def gone_call_(x):
         """呼びか、無いかもしれない仮引数の名前で、`!_` になりうるか(計算の溢れのほかは必ずある数は、数えない)"""
         return may_unit_call(x) and not thin_(x) or read_("level", x) == 2 and (thin_name_(x) or unb(x)[0] == "seq" and unb(unb(x)[1][0])[:1] == ("id",))      # 呼びは、器が来た算術(`fe ([+ 5,] x) (2 9)` の `b * 10 + c`)も
@@ -25352,6 +25355,11 @@ def strict_lower(nodes, comp_only=False):
             if not g and (len(q) < 3 or q[2] is None or dv_mv_(q[2], frozenset(loc))): return True
             loc.add(q[1])
         return False
+    def dv_twice_(f, given, as_):
+        """埋める既定値が、呼びのある実引数(2 度読めない)を受けた仮引数を使うか(`fq (f x)`、fq : a、b : a)。実引数がどれも数の時だけ(器は、入口の中の呼びで、また前から口へ入ってしまう)"""
+        if any(read_("kind", a) != "s" or read_("mayfn", a) for a in as_): return False
+        ps = dfl_ps[f]; it = iter(as_); heavy = {q[1] for q, g in zip(ps, given) if g and not light_(next(it))}
+        return any(_ids_of(q[2]) & heavy for q, g in zip(ps, given) if not g)
     def dv_entry_(f, given):
         """given の呼び方の入口の関数の名前。残りの既定値は、書いた順に読む(後ろの既定値は、前の仮引数が `!_` でも読める)"""
         ps = dfl_ps[f]; body = bodies_[f][2]
@@ -25983,6 +25991,7 @@ def strict_lower(nodes, comp_only=False):
                             and not any(unit_arg_(y_) for y_ in items[1:i_]) and dv_mv_(ps_[i_ - 1][2], frozenset(q_[1] for q_ in ps_[:i_ - 1])):
                         # 実引数も既定値も `!_` になりうる: 実引数が値なら書いたとおり、`!_` なら既定値を読む入口へ
                         if not dv_dup_ok_(x_, items[0][1]) or len(NU_) >= 64: raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる実引数を渡し、既定値も `!_` になりうる形で、実引数を 2 度読めない形はまだ出せません" % items[0][1])
+                        if early_(x_, items[1:i_]): raise AsmError("%s: %s" % (items[0][1], sign_rows.HASTY))
                         NU_.add(nuk_(x_))
                         try:
                             a_ = low(("seq", list(items)) + tuple(n[2:]))
@@ -26006,12 +26015,18 @@ def strict_lower(nodes, comp_only=False):
                             return tuple(subd_(z_) if isinstance(z_, (tuple, list)) else z_ for z_ in y_)
                         ids_ = _ids_of(dv_) - {"__"}
                         if not (ids_ <= set(env_) and not (_node_kinds(dv_) & {"seq", "lam", "input", "post"}) and all(light_(env_[k_]) for k_ in ids_)):
-                            if not (maybe_unit_expr_(x_) or arith_rt_(x_)): continue      # 溢れるかもしれないだけの呼び: 今までどおり、溢れれば呼び全体が `!_`
+                            if not maybe_unit_expr_(x_):      # 溢れるかもしれないだけの呼び・計算: 値の時と `!_` の時に分ける。分けた形で出せなければ、溢れれば呼び全体が `!_`
+                                if not sign_rows.SLIP[0] or nuk_(x_) in NU_ or len(NU_) >= 64 or not dv_dup_ok_(x_, items[0][1]) or early_(x_, items[1:i_]): continue
+                                sign_rows.SLIPPED[0] = True; NU_.add(nuk_(x_))
+                                try: a_ = low(("seq", list(items)) + tuple(n[2:]))
+                                finally: NU_.discard(nuk_(x_))
+                                return ("cases", [(x_, a_), (None, low(("seq", items[:i_] + [("id", "__")] + without_(items, i_)) + tuple(n[2:])))], "nofall")
                             raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる実引数を渡し、既定値が前の仮引数より広い名前・呼びを使う形はまだ出せません(`!_` なら既定値で埋めるため)" % items[0][1])
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", subd_(dv_))))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and gone_call_(x_) and nuk_(x_) not in NU_ \
                             and not any(unit_arg_(y_) for y_ in items[1:i_]) and dv_dup_ok_(x_, items[0][1]) and len(NU_) < 64:
                         # 値なら書いたとおり、`!_` なら既定値で埋める(実引数は 2 度読んでよい式だけ)
+                        if early_(x_, items[1:i_]): raise AsmError("%s: %s" % (items[0][1], sign_rows.HASTY))
                         NU_.add(nuk_(x_))
                         try:
                             a_ = low(("seq", list(items)) + tuple(n[2:]))
@@ -26020,9 +26035,10 @@ def strict_lower(nodes, comp_only=False):
                         return ("cases", [(x_, a_), (None, b_)], "nofall")
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and gone_call_(x_) and nuk_(x_) not in NU_:
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or gone_call_(x_) or arith_rt_(x_)) and i_ < len(items) - 1 \
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or gone_call_(x_) or arith_rt_(x_) and (at_[0] or all(read_("kind", y_) == "s" for y_ in items[1:]))) and i_ < len(items) - 1 \
                             and nuk_(x_) not in NU_ and light_(x_) and all(light_(y_) or dv_dup_ok_(y_, items[0][1]) for y_ in items[1:]) and not any(unit_arg_(y_) for y_ in items[1:]) and len(NU_) < 64:
                         # 値の口の実引数が実行時に `!_` になりうる: `!_` でなければ書いたとおりの呼び、`!_` なら消えて後ろが詰まった呼び(V3)。実引数は副作用の無い軽い式だけ(条件と呼びで 2 度評価する)
+                        if early_(x_, items[1:i_]): raise AsmError("%s: %s" % (items[0][1], sign_rows.HASTY))
                         NU_.add(nuk_(x_))
                         try:
                             a_ = low(("seq", list(items)) + tuple(n[2:]))
@@ -26030,7 +26046,7 @@ def strict_lower(nodes, comp_only=False):
                         no_ = items[:i_] + without_(items, i_)
                         b_ = ("id", "__") if at_[0] and all(unb(y_) == ("id", "__") for y_ in no_[1:]) else low(("seq", no_) + tuple(n[2:]))      # 何も残らなければ、関数がそのまま残る。答えの所では `!_`(R125)
                         return ("cases", [(x_, a_), (None, b_)], "nofall")      # 値の側の呼びの答えが `!_`(`f 3 0` の 0 割りなど)でも、実引数を外した呼びへは落ちない
-                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 and nuk_(x_) not in NU_ and not (unb(x_)[:1] == ("seq",) and thin_(x_)):
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 and nuk_(x_) not in NU_ and not thin_(x_):
                         raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) >= 2 and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] in ("hole", "post") for y in items[1:]):
                 # 埋める既定値が実行時に `!_` になりうるなら、既定値を順に読む入口の関数を呼ぶ(R107・R139)
@@ -26040,7 +26056,7 @@ def strict_lower(nodes, comp_only=False):
                     elif not unit_arg_(x): giv_.append(True); as_.append(x)
                     elif ps_[len(giv_)][2] is not None: giv_.append(False)      # 既定値の口に来た `!_`。値の口の `!_` は消えて、口は開いたまま(V3)
                 giv_ = tuple(giv_) + (False,) * (len(ps_) - len(giv_))
-                if as_ and all(g_ or ps_[i_][2] is not None for i_, g_ in enumerate(giv_)) and not all(giv_) and dv_need_(items[0][1], giv_):
+                if as_ and all(g_ or ps_[i_][2] is not None for i_, g_ in enumerate(giv_)) and not all(giv_) and (dv_need_(items[0][1], giv_) or dv_twice_(items[0][1], giv_, as_)):
                     items = [("id", dv_entry_(items[0][1], giv_))] + as_ + over_
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。
@@ -26525,7 +26541,7 @@ def main_(argv):
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
                 try:
-                    ns_ = sign_rows.unlift(sign_rows.slips(sign_rows.keyless(ns_))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_rows.keyless(ns_)))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
                     if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
@@ -26541,19 +26557,12 @@ def main_(argv):
         def gen_(ns_): return generate(ns_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)
         import sign_rows
         def make_(ns_):
-            """木から機械語へ。計算の溢れで消える実引数を分けた形(sign_rows.slips)では出せないか、止まる所が増えるなら、分けずに出す"""
-            def once_(slip):
-                sign_rows.SLIP[0] = slip
-                try: return gen_(lower_all_(ns_)), None
-                except AsmError as e_: return None, e_
-            def halts_(t): return any(z_ in t for z_ in (".Ltrap_spread", ".Ltrap_kind"))
-            t_, why_ = once_(True)
-            if sign_rows.SLIPPED[0] and (t_ is None or halts_(t_)):
-                u_, why_ = once_(False)
-                if u_ is not None and (t_ is None or not halts_(u_)): return u_
-                if t_ is not None: t_, why_ = once_(True)      # 分けた形に戻す(後の段が見る印も)
-            if t_ is None: raise why_
-            return t_
+            """木から機械語へ。計算の溢れで消える実引数を分けた形(sign_rows.slips)で出せなければ、分けずに出す"""
+            sign_rows.SLIP[0] = True
+            try: return gen_(lower_all_(ns_))
+            except AsmError:
+                if not sign_rows.SLIPPED[0]: raise
+            sign_rows.SLIP[0] = False; return gen_(lower_all_(ns_))
         text = None
         if VIA_SIR[0]:                                         # 別の道(選んだ時だけ): strict の正規化中間表現 SIR(sign_sir.py)へ下げて木へ戻してから出す
             why_ = None
