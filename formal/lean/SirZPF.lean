@@ -8,7 +8,7 @@ import SirZPC
   * 表の検査(`chkTab`・`chkCalls`): 処理系が決めた性質(`!_` になりうるか・答えの範囲・対で返すか・仮引数の範囲)が本体と矛盾しないかを、1 段だけ見る。表の求め方は信用しない。
   * `spec`: 機械の出てこない、プログラムの意味(呼びの深さごと)。`lev`: 機械の実行(呼びと輪の 1 回りを段に数える)。
   * `run_ok`・`run_list`: 検査を通ったプログラムでは、止まる実引数で呼べば、どの関数も仕様の答えを約束の読み方で置いて戻る。
-今の `sign_asm.py` の出力との照合と、処理系の決めた表が検査を通ることは `test_sirzpf_lean.py`。
+今の `sign_asm.py` の出力との照合と、処理系の決めた表が検査を通ることは `test_sirzpf_lean.py`。実際の配置の機械へのつなぎは `SirZPG.lean`。
 -/
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -70,7 +70,11 @@ def never (c : CmpOp) (a b : Int × Int) : Bool := match c with
   | .lt => decide (b.2 ≤ a.1) | .le => decide (b.2 < a.1) | .gt => decide (a.2 ≤ b.1) | .ge => decide (a.2 < b.1)
   | .eq => decide (b.2 < a.1) || decide (a.2 < b.1)
 /-- 値なら入る範囲。溢れないと分かる時は、細かい方(`rng`) -/
-def valR (Γ : Ctx) (e : E) : Option (Int × Int) := match rng Γ e with | some r => some r | none => (an Γ e).1
+def valR (Γ : Ctx) (e : E) : Option (Int × Int) := match rng Γ e with
+  | some r => some r
+  | none => match e with
+    | .op o l r => if !mu Γ l && !mu Γ r then (match rngOp o (sqV l r) (an Γ l).1 (an Γ r).1 with | some q => some q | none => (an Γ e).1) else (an Γ e).1
+    | _ => (an Γ e).1
 /-- 条件が決して成り立たないか -/
 def deadQ (Γ : Ctx) : Cn → Bool
   | .val (.cmp c l r) => match valR Γ l, valR Γ r with | some a, some b => never c a b | _, _ => true
@@ -192,7 +196,7 @@ def Good (v : Option Int) (x fl : W) : Prop :=
   if Att.me then decodeP x fl = v else (decodeP x fl = v ∨ v = some x.toInt ∨ decode x = v)
 
 /-- 自分の本体の頭へ戻る輪の約束 -/
-def LoopOk (base : Nat) : Prop := ∀ vs (s : St), Env.Dom Att.slf vs → vs.length = base ∧ ((∀ i (h : i < vs.length), (s.m i).toInt = vs[i]) →
+def LoopOk (base : Nat) : Prop := ∀ vs (s : St), Env.Dom Att.slf vs → vs.length = base ∧ Env.LD vs ∧ ((∀ i (h : i < vs.length), (s.m i).toInt = vs[i]) →
   match Env.L s with
   | none => Env.Bad Att.slf vs
   | some t => Good (Env.Φ Att.slf vs) (t.r 0) (t.r 17))
@@ -233,8 +237,8 @@ theorem compT_ok {Γ : Ctx} {base d n f : Nat} {as : E} {s : St} (hL : LoopOk ba
       · subst hf; rw [ite_eq_left rfl]
         -- 自分へ: 仮引数の枠を書き換えて、頭へ
         obtain ⟨vs0, hvs0⟩ : ∃ vs, semA s.m as = some vs := by
-          have := loadA_ok as 0 d w hw.1 hv
-          unfold WP at this; split at this
+          have := (loadA_ok as 0 d w hw.1 hv).sound
+          split at this
           · exact this.elim
           · obtain ⟨-, -, -, vs, h, -⟩ := this; exact ⟨vs, h⟩
         have hd := hw.2.2 vs0 hvs0
@@ -244,14 +248,14 @@ theorem compT_ok {Γ : Ctx} {base d n f : Nat} {as : E} {s : St} (hL : LoopOk ba
         rintro k y ⟨rfl, -, vs, hvs, hi⟩
         rw [hvs0] at hvs; cases hvs
         have hse : semE s.m (.callN Att.slf as) = Env.Φ Att.slf vs0 := by simp only [semE, hvs0]
-        have hc := (hL vs0 y hd).2 (fun i h => by have := hi i h; rwa [Nat.zero_add] at this)
+        have hr : ∀ i (h : i < vs0.length), (y.m i).toInt = vs0[i] := fun i h => by have := hi i h; rwa [Nat.zero_add] at this
+        have hc := (hL vs0 y hd).2.2 hr
+        refine ⟨⟨vs0, (hL vs0 y hd).2.1, hr⟩, ?_⟩
         cases hK : Env.L y with
-        | none =>
-          rw [hK] at hc
-          simp only [WP, ex, actH, hK]; exact Or.inr ⟨vs0, hvs0, Or.inl hc⟩
+        | none => rw [hK] at hc; exact Or.inr ⟨vs0, hvs0, Or.inl hc⟩
         | some z =>
           rw [hK] at hc
-          simp only [WP, ex, actH, hK]
+          show WP U (U.length + n) z _ _
           exact WP.skip (k := n) (by omega) (Or.inl ⟨rfl, by rw [hse]; exact hc⟩)
       · rw [ite_eq_right hf]
         -- ほかの関数へ
@@ -259,14 +263,14 @@ theorem compT_ok {Γ : Ctx} {base d n f : Nat} {as : E} {s : St} (hL : LoopOk ba
         refine WP.mono (loadA_ok as 0 d w hw.1 hv) False.elim ?_
         rintro k y ⟨rfl, ym, -, vs, hvs, hj⟩
         have hse : semE s.m (.callN f as) = Env.Φ f vs := by simp only [semE, hvs]
-        have hc := EnvOk.call f vs y (hw.2.2 vs hvs) (fun i hi => by have := hj i hi; rwa [Nat.zero_add] at this)
+        have hr : ∀ i (h : i < vs.length), (y.r i).toInt = vs[i] := fun i hi => by have := hj i hi; rwa [Nat.zero_add] at this
+        have hc := EnvOk.call f vs y (hw.2.2 vs hvs) hr
+        refine ⟨⟨vs, hw.2.2 vs hvs, hr⟩, ?_⟩
         cases hK : Env.K f y with
-        | none =>
-          rw [hK] at hc
-          simp only [WP, ex, actH, hK]; exact Or.inr ⟨vs, hvs, Or.inl hc⟩
+        | none => rw [hK] at hc; exact Or.inr ⟨vs, hvs, Or.inl hc⟩
         | some z =>
           rw [hK] at hc
-          simp only [WP, ex, actH, hK]
+          show WP U (U.length + n) z _ _
           refine WP.skip (k := n) (by omega) (Or.inl ⟨rfl, ?_⟩)
           rw [hse]; have ha := hc.2; unfold AnsK at ha; unfold Good
           have hp : Att.me = true → Att.pr f = true := by
@@ -386,7 +390,29 @@ theorem valR_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e
     ∃ r, valR Γ e = some r ∧ r.1 ≤ z ∧ z ≤ r.2 := by
   unfold valR; cases h : rng Γ e with
   | some r => obtain ⟨z', h1, h2⟩ := rng_ok hΓ hw h; rw [hz] at h1; cases h1; exact ⟨r, rfl, h2⟩
-  | none => exact (an_ok hΓ hw).1 z hz
+  | none =>
+    have base' := (an_ok hΓ hw).1 z hz
+    cases e with
+    | op o l r =>
+      simp only; split
+      · rename_i hc
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
+        cases hq : rngOp o (sqV l r) (an Γ l).1 (an Γ r).1 with
+        | none => exact base'
+        | some q =>
+          obtain ⟨x, hx⟩ := (an_ok hΓ hw.1).2 hc.1
+          obtain ⟨y, hy⟩ := (an_ok hΓ hw.2).2 hc.2
+          obtain ⟨a, ha, a1⟩ := (an_ok hΓ hw.1).1 x hx
+          obtain ⟨b, hb, b1⟩ := (an_ok hΓ hw.2).1 y hy
+          rw [ha, hb] at hq
+          obtain ⟨z', h1, h2⟩ := rngOp_ok a1.1 a1.2 b1.1 b1.2 (semE_in hw.1 hx) (semE_in hw.2 hy) (by
+            intro hs
+            cases l <;> cases r <;> simp [sqV] at hs
+            subst hs; rw [hx] at hy; cases hy; rfl) hq
+          simp only [semE, hx, hy, arithD] at hz; rw [hz] at h1; cases h1
+          exact ⟨q, rfl, h2⟩
+      · exact base'
+    | _ => exact base'
 
 theorem deadQ_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (c : Cn) (hw : wfQ base m c) (h : deadQ Γ c = true) : trQ m c = false := by
   have val : ∀ e, wfA base m e → (valR Γ e).isNone = true → (semE m e).isSome = false := by
@@ -559,13 +585,14 @@ def codeF (A : Att) (P : Prog) (f : Nat) : List H := @bodyF (attF A f) (P.ar f) 
 /-- 深さ n までの呼び。`Φ` は答えの意味、`Dom` は「n 段のうちに止まり、どの呼びの実引数も仮引数の範囲にある」、`Bad` は「読む所の演算か呼びの答えが、ちょうど最小値になる」。
 `K` は、呼ばれた関数が新しい枠(中身は何でもよい `J`)で走る実行、`L` は、関数 `f` の輪の実行。輪の 1 回りも呼びと同じに数える -/
 @[instance_reducible] def lev (A : Att) (P : Prog) (J : St → Nat → W) : Nat → Nat → Env
-  | 0, _ => { Φ := fun _ _ => none, Dom := fun _ _ => False, Bad := fun _ _ => False, K := fun _ _ => none, L := fun _ => none }
+  | 0, _ => { Φ := fun _ _ => none, Dom := fun _ _ => False, Bad := fun _ _ => False, K := fun _ _ => none, L := fun _ => none, LD := fun _ => False }
   | n + 1, f =>
     { Φ := fun g vs => @semR (lev A P J n g) (argM vs) (P.R g)
       Dom := fun g vs => vs.length = P.ar g ∧ (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) ∧ GSP (P.ar g) (argM vs) (P.G g) ∧ @wfR (lev A P J n g) (P.ar g) (argM vs) (P.R g)
       Bad := fun g vs => @HitR (lev A P J n g) (argM vs) (P.R g)
       K := fun g s => match @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with | none => none | some (_, t) => some { t with m := s.m }
-      L := fun s => match @ex (lev A P J n f) (codeF A P f) 0 s with | none => none | some (_, t) => some t }
+      L := fun s => match @ex (lev A P J n f) (codeF A P f) 0 s with | none => none | some (_, t) => some t
+      LD := fun vs => vs.length = P.ar f ∧ (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) ∧ GSP (P.ar f) (argM vs) (P.G f) ∧ @wfR (lev A P J n f) (P.ar f) (argM vs) (P.R f) }
 
 theorem argM_get {vs : List Int} (hv : ∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) (i : Nat) (h : i < vs.length) : (argM vs i).toInt = vs[i] := by
   have := hv _ (List.getElem_mem h)
@@ -644,7 +671,7 @@ theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option
         exact run g vs t hl hv hG hw (fun i hi => by rw [t1 i (by omega)]; exact hr i hi)
       show match (match @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with | none => none | some (_, t) => some { t with m := s.m }) with
         | none => _ | some t => _
-      unfold WP at h
+      have h := @WP.sound (lev A P J n g) _ _ _ _ _ h
       cases he : @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with
       | none => rw [he] at h; exact h
       | some p => rw [he] at h; exact ⟨rfl, good g vs _ _ hd h.2⟩
@@ -656,11 +683,11 @@ theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option
     · intro g vs z hd hz; obtain ⟨r, hr, h⟩ := (ret g vs hd).2.2.1 z hz; exact ⟨r, hT.rg g r hr, h⟩
     · intro vs s hd
       obtain ⟨hl, hv, hG, hw⟩ := id hd
-      refine ⟨hl, fun hs => ?_⟩
+      refine ⟨hl, hd, fun hs => ?_⟩
       have h := run f vs s hl hv hG hw hs
       show match (match @ex (lev A P J n f) (codeF A P f) 0 s with | none => none | some (_, t) => some t) with
         | none => _ | some t => _
-      unfold WP at h
+      have h := @WP.sound (lev A P J n f) _ _ _ _ _ h
       cases he : @ex (lev A P J n f) (codeF A P f) 0 s with
       | none => rw [he] at h; exact h
       | some p => rw [he] at h; exact h.2
