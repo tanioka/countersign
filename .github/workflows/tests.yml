@@ -142,6 +142,12 @@ jobs:
           lean formal/divmagic/RangeMagic.lean 2>&1 | tee -a /tmp/divmagic.log
           lean formal/divmagic/Mul32.lean 2>&1 | tee -a /tmp/divmagic.log
           if grep -Eq "error|sorry" /tmp/divmagic.log; then echo "DivMagic: エラーか sorry"; exit 1; fi
+      - name: すぐ返る呼びを枠の前に返す段の証明(formal/divmagic/Early.lean)と、実際に出た関数の判定
+        run: |
+          set -euo pipefail
+          lean formal/divmagic/Early.lean 2>&1 | tee /tmp/early.log
+          if grep -Eq "error|sorry" /tmp/early.log; then echo "Early: エラーか sorry"; exit 1; fi
+          SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_early_lean.py 1 && SIRZ_LEAN="$HOME/lean/bin/lean" python3 test_early_lean.py 2
       - name: テンプレートが今の sign_asm.py の出力と同じか
         run: python3 sirzt_gen.py --check
       - name: 既定の形(最小値の対)のテンプレートが今の sign_asm.py の出力と同じか(SirZP)
