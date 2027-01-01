@@ -8984,18 +8984,31 @@ def top_order(nodes):
     def refs(i):
         if i not in names: d = d_of(rows[i]); names[i] = [x for x in dict.fromkeys(free_names(d[2] if d[0] == "def" and isinstance(d[1], str) else d)) if x in first]
         return names[i]
+    ops_ = [i for i, n in enumerate(rows) if n[0] == "opdef"]
+    def inert(t):
+        """番地を運ぶだけで、関数を走らせない式か(`q : $f`・`tb : $f , $g`)"""
+        if isinstance(t, list): return all(inert(y) for y in t)
+        return isinstance(t, tuple) and bool(t) and (t[0] in ("addr", "lit", "id") or t[0] in ("block", "prod") and inert(t[1]))
+    carry_ = {}
+    def carries(k):
+        """値の名前 k が運びうる、番地を取った関数の名前"""
+        if k in carry_: return carry_[k]
+        carry_[k] = []; i = first[k]
+        if inert(d_of(rows[i])[2]): carry_[k] = [y for x in refs(i) for y in ([x] if x not in late else carries(x))]
+        return carry_[k]
     need = {}
     def needs(i):
         """行 i を走らせるのに要る定義の行(関数の本体を通って引く物も。書いた順)"""
         if i in need: return need[i]
         if d_of(rows[i])[0] == "def" and d_of(rows[i])[1] in first and d_of(rows[i])[1] not in late: need[i] = []; return []      # 関数の定義の行は、何も引かない
-        got, done, todo = [], set(), list(reversed(refs(i)))
+        got, done, todo = [o for o in ops_ if o < i], set(), list(reversed(refs(i)))      # 前へ移す行は、それより上の演算子の上書きの後に走る
+        if d_of(rows[i])[0] == "def" and d_of(rows[i])[1] in first and inert(d_of(rows[i])[2]): got += [first[k] for k in todo]; need[i] = got; return got      # `q : $f` は f の本体を走らせない
         while todo:
             k = todo.pop()
             if k in done: continue
             done.add(k); j = first[k]
             got.append(j)
-            if k not in late: todo.extend(reversed(refs(j)))
+            todo.extend(reversed(refs(j) if k not in late else carries(k)))      # 番地を運ぶ名前を引く行は、その関数を走らせうる
         need[i] = got; return got
     if not any(j > i for i in range(len(rows)) for j in needs(i)): return rows, dup
     idx, low, st, comp, cnt = {}, {}, [], {}, [0]                # 輪(強連結成分)。入れ子の深さで落ちないよう、輪で回す
