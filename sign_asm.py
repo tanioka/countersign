@@ -7043,8 +7043,7 @@ class FnGen:
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
         if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
-            out, ok_ = sign_early.early(out, label)
-            if ok_: quick = next(k for k, l_ in enumerate(out) if l_.startswith(".Learly_"))      # 深さの検査は、すぐ返る道の後に置く
+            out, quick = sign_early.early(out, label)             # 深さの検査は、すぐ返る比べの後に置く
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
