@@ -164,6 +164,11 @@ def analyse(tops, nodes=()):
                 return ks_[j]
             for i_, y in enumerate(its):
                 ys = strip(y)
+                hs_ = ys
+                for _ in range(20):
+                    if hs_[0] == "id" and hs_[1] not in loc and isinstance(tops.get(hs_[1]), tuple): hs_ = strip(tops[hs_[1]])
+                    else: break
+                if i_ and hs_ in (("hole",), ("not", ("hole",))): continue             # 恒等射 `_`(と、その名前)は消えて、口を使わない(`add a _` は口が 1 つ残る)
                 if ys[0] == "post" and ys[1] == "~":             # 撒く並び: 残りの口を埋める
                     if open_ is not None: open_ = None; done = i_ if done is None else done; val = True
                     else: val = True

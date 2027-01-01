@@ -8,4 +8,4 @@ e07: strict=!_           default=!_           sasm=!_
 e08: strict=!_           default=!_           sasm=!_            
 e09: strict=5            default=5            sasm=5             
 e10: strict=!_           default=!_           sasm=!_            
-e11: strict=[4]          default=[4]          sasm=[4]           
+e11: strict=7            default=7            sasm=7

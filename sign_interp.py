@@ -550,6 +550,33 @@ def import_names(path, seen=()):
         if more is None: return None
         out |= more
     return out
+_IMPORT_DEFS = {}
+def spread_path(n, own):
+    """撒く取り込みの行 n(括った形も)の、ファイルの綴り。取り込みの行でなければ None"""
+    d = n[1] if n[0] == "export" else n
+    while d[0] == "block" and isinstance(d[1], tuple): d = d[1]
+    if d[0] != "importspread": return None
+    p = d[1]
+    while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
+    if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
+    return p[1] if p[0] == "lit" and isinstance(p[1], str) else None
+def import_defs(full, seen=()):
+    """撒く取り込みが範囲に入れる名前を、読んだ木で見る(欄の名前は数えない。走らせない)。読めなければ None"""
+    if full in seen: return set()
+    try: key = (full, os.stat(full).st_mtime_ns)
+    except OSError: return None
+    if key in _IMPORT_DEFS: return _IMPORT_DEFS[key]
+    try:
+        with open(full, encoding="utf-8") as fh: sub = parse_source(fh.read())
+    except Exception: return None
+    own = {d[1] for n in sub for d in [n[1] if n[0] == "export" else n] if d[0] == "def" and isinstance(d[1], str)}
+    pub = {n[1][1] for n in sub if n[0] == "export" and n[1][0] == "def" and isinstance(n[1][1], str)}
+    out = set(pub or own)
+    for n in () if pub else sub:
+        q = spread_path(n, own)
+        if q is not None: out |= import_defs(import_path(os.path.dirname(full), q), seen + (full,)) or set()
+    if not seen: _IMPORT_DEFS[key] = out                    # 輪の途中の答えは、全部の名前でないことがある
+    return out
 def lost_to_import(nodes, base):
     """取り込みの行より後に書いた、取り込んだ名前と同じ名前の自分の定義(先に書いた方が残るので、使わない)。[(名前, 行の節, 取り込みの節)]。取り込むファイルは字面だけを見る"""
     d_of = lambda n: n[1] if n[0] == "export" else n
@@ -559,12 +586,9 @@ def lost_to_import(nodes, base):
         if d[0] == "def" and isinstance(d[1], str): own.setdefault(d[1], i)
     lose = {}
     for i, n in enumerate(nodes if own else ()):
-        if d_of(n)[0] != "importspread": continue
-        p = d_of(n)[1]
-        while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
-        if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
-        if p[0] != "lit" or not isinstance(p[1], str): continue
-        for k in import_names(p[1], (os.path.join(base, "_"),)) or ():
+        q = spread_path(n, own)
+        if q is None: continue
+        for k in import_defs(import_path(base, q)) or ():
             if own.get(k, -1) > i: lose.setdefault(k, n)
     return [(d_of(n)[1], n, lose[d_of(n)[1]]) for n in nodes if d_of(n)[0] == "def" and d_of(n)[1] in lose]
 OTHER_WORDS = {                                # ほかの言語の言葉 → Sign での書き方【実装の案内】
@@ -9105,7 +9129,7 @@ def top_order(nodes):
     def inert(t):
         """番地を運ぶだけで、関数を走らせない式か(`q : $f`・`tb : $f , $g`)"""
         if isinstance(t, list): return all(inert(y) for y in t)
-        return isinstance(t, tuple) and bool(t) and (t[0] in ("addr", "lit", "id") or t[0] in ("block", "prod") and inert(t[1]))
+        return isinstance(t, tuple) and bool(t) and (t[0] in ("addr", "lit", "id") or t[0] in ("block", "prod") and inert(t[1]) or t[0] == "struct" and all(inert(f_[1]) for f_ in t[1]) and inert([y for z in t[2:3] for y in z]))
     carry_ = {}
     def carries(k):
         """値の名前 k が運びうる、番地を取った関数の名前"""
@@ -9143,6 +9167,8 @@ def top_order(nodes):
                         if j == i: break
             elif nx not in idx: idx[nx] = low[nx] = cnt[0]; cnt[0] += 1; st.append(nx); work.append((nx, iter(needs(nx))))
             elif nx not in comp: low[i] = min(low[i], idx[nx])
+    members = {}
+    for i in range(len(rows)): members.setdefault(comp[i], []).append(i)
     placed, out = set(), []
     for r0 in range(len(rows)):
         todo = [(r0, False)]
@@ -9150,8 +9176,9 @@ def top_order(nodes):
             i, ready = todo.pop()
             if i in placed: continue
             if ready: placed.add(i); out.append(rows[i]); continue
-            todo.append((i, True))
-            todo.extend((j, False) for j in reversed(needs(i)) if j not in placed and comp[j] != comp[i])
+            mates = [j for j in members[comp[i]] if j not in placed]      # 輪は、書いた順のまままとめて置く
+            todo.extend((j, True) for j in reversed(mates))
+            todo.extend((j, False) for k in reversed(mates) for j in reversed(needs(k)) if j not in placed and comp[j] != comp[i])
     return out, dup
 
 def run(src, env=None):
@@ -9170,7 +9197,7 @@ def run(src, env=None):
         if d_[0] == "importspread": env.row_ix.setdefault(repr(n_), i_)      # --opt が組み直した節のため
         if d_[0] == "def" and isinstance(d_[1], str): env.own_ix.setdefault(d_[1], i_)
     if fresh or id(env) in IMPORT_ENVS:
-        lost_ = lost_to_import(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd())
+        all_ = nodes; lost_ = lost_to_import(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd())
         for nm_, n_, i_ in lost_:                                 # 並べ替えの前に除く(負けた定義が、引く行の前へ移らないように)
             p_ = POS.get(id(i_)) or POS.get(id(i_[1]) if i_[0] == "export" else None); dup_import_note(nm_, p_[1] if p_ else None, "取り込んだ物")
         if lost_: nodes = [n_ for n_ in nodes if all(n_ is not m_ for _, m_, _ in lost_)]
@@ -9192,7 +9219,7 @@ def run(src, env=None):
         nodes = sign_pe.optimize(sys.modules[__name__], nodes)
     if STRICT_GATES and fresh:                                    # R127 の断りの順 5(仮引数: R134・param-not-name・R131・同じ関数の同名)→ 6(使う所の `#`)
         late = [(refusal_stage(e), getattr(e, "tdepth", 0), (getattr(e, "loc", None) or (0, 10**9))[1], 0, e) for e in DEFERRED]; DEFERRED.clear()
-        try: static_param_dup(nodes)
+        try: static_param_dup(all_)                                # 使わない2つ目の定義の仮引数も見る
         except (SyntaxError, SignError) as e_: late.append((5, getattr(e_, "tdepth", 0), (getattr(e_, "loc", None) or (0, 10**9))[1], 1, e_))      # 木の順(外の関数の `?` が先、既定値の中が後)。同じ `?` では、R134・param-not-name・R131 の後
         if late: raise sorted(late, key=lambda t: t[:4])[0][4]
     if fresh or REPL_ENV[0] is env or id(env) in IMPORT_ENVS:
