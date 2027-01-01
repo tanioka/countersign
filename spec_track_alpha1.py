@@ -12,7 +12,7 @@ ASM = "--asm" in sys.argv; PART, PARTS = map(int, next((a[7:] for a in sys.argv 
 lim_n = int(sys.argv[sys.argv.index("-n") + 1]) if "-n" in sys.argv else 10 ** 9
 if "-n" in sys.argv: args = [a for a in args if a != sys.argv[sys.argv.index("-n") + 1]]
 import sign_interp as S
-S.BRANCH_FALL[0] = True                        # 本体の枝は alpha1 の読み(V8・R128)で比べる。既定の読みは 2026-12-31 の決め(選んだ枝の値が `!_` でも答え)で、alpha1 と違う
+S.BRANCH_FALL[0] = True; S.FN_RETURN[0] = os.environ.get("FN_RETURN") == "1"                        # 本体の枝は alpha1 の読み(V8・R128)で比べる。既定の読みは 2026-12-31 の決め(選んだ枝の値が `!_` でも答え)で、alpha1 と違う
 def norm(v):
     v = (v or "").strip().replace("__", "!_")
     if v.startswith("[") and v.endswith("]") and "[" not in v[1:-1]: v = " ".join(x.strip() for x in v[1:-1].split(","))

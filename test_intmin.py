@@ -158,5 +158,15 @@ m = a64emu.Emu(o.getvalue(), b"", 1_000_000); m.mem_w = None
 for j in range(8): m.mem[0x20000 + j] = ((-int(M)) & ((1 << 64) - 1)) >> (8 * j) & 0xff
 why = m.run()
 ok("bare: 最小値で罠 7", why == "trap" and m.r[16] == 7, (why, m.r[16]))
+# 段ごとに変わる仮引数が最小値に着く(範囲を広げる下の端を -INT_MAX で止めていて、答えの印が無く `!_` に見えていた。2027-01-01)
+for body, want in [("(n < 1) : x\n\t(n < 2) : (f ((-1) - x) (n - 1))\n\tf (x + 1) (n - 1)", int(M) + 1), ("(n < 1) : (x / 2)\n\t(n < 2) : (f ((-1) - x) (n - 1))\n\tf (x + 1) (n - 1)", 1 << 62)]:
+    open(p, "w").write("f : x n ?\n\t%s\n\nf 9223372036854775806 (@0x20000)\n" % body)
+    for fl in ([], ["--no-peephole", "--no-opt", "--no-range"]):
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): sign_asm.main([p, "--no-lint"] + fl)
+        m = a64emu.Emu(o.getvalue(), b"", 1_000_000); m.mem_w = None; m.mem[0x20000] = 2
+        for j in range(1, 8): m.mem[0x20000 + j] = 0
+        why = m.run(); got = a64emu.s64(m.r[0])
+        ok(f"仮引数が最小値に着く輪 {body.split(chr(10))[0]!r} {fl[:1]}", why == "ret" and got == -want and (want < int(M) or m.r[2] == 0x56), (why, got, m.r[2]))
 print(f"{len(fails)} 件 NG" if fails else "全部 ok")
 sys.exit(1 if fails else 0)
