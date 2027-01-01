@@ -12,7 +12,7 @@
 掛け算の比べ(sh run.sh mul)は、短い掛け算なし(--no-mul32)・小さい字面との積も短くした版(--mul32)・今(既定。2 乗と余りなどだけ)の 3 通り。wide2 は、字面でない数との積で、値がいつも 32 ビットを超えるので、損だけをする形。
   lcg    48271 を掛けて 2147483647 で割った余り                wide   10^13 くらいの数の 3 倍と 2 倍(字面)
   wide2  同じ数の、字面でない 2〜3 倍と 1〜2 倍
-呼び出しの比べ(sh run.sh call)は、今(既定)と、すぐ返る呼びを枠を作る前に返す版(--early)。
+呼び出しの比べ(sh run.sh call)は、今(既定。すぐ返る呼びを、枠を作る前に返す)と、そうしない版(--no-early)。
   tree   二分木の形の呼び(半分がすぐ返る)                     deep   500 段の再帰(すぐ返るのは最後の 1 回だけ。得がほとんど無い形)
 並ぶ位置の比べ(sh run.sh align)は、fib・deep・tree の関数を 0・4・8・12 バイトずらした物(layout.py)。命令は同じで、位置だけが違う。
 割り算の幅の比べ(sh run.sh sdiv)は、割り算の命令 1 つの待ち時間(sdiv x と sdiv w。divlat.py)と、素数の割り算を手で sdiv w に替えた物。コンパイラにはまだ入れていない。
@@ -36,7 +36,7 @@ if MUL:                       # 掛け算の比べ(sh run.sh mul): --no-mul32・
     KIND = [("短い掛け算なし", "_nomul"), ("字面も", "_mul32"), ("今", "")]
 if CALL:                      # 呼び出しの比べ(sh run.sh call)
     WANT = {"fib": "14930352", "tree": "419430400", "deep": "50000000"}
-    KIND = [("早く返る", "_early"), ("今", "")]
+    KIND = [("今", ""), ("枠の後で返る", "_noearly")]
 if ALIGN: WANT = {}           # 並ぶ位置の比べ(sh run.sh align): 下で別に測る
 if SDIV:                      # 割り算の幅の比べ(sh run.sh sdiv)
     WANT = {"primes": "78498"}
@@ -74,7 +74,7 @@ if ALIGN:
                 t = time.perf_counter(); r = subprocess.run(RUN + [os.path.join(HERE, "bin", layout.name(p, v, s))], stdin=subprocess.DEVNULL, capture_output=True, text=True); T[v, s].append(time.perf_counter() - t)
                 if r.stdout.strip() != ans[p] or r.returncode: bad += 1; print("DIFF  %s rc=%d %r" % (layout.name(p, v, s), r.returncode, r.stdout[:80]))
         print("%-5s ずらし  %s   (中央、秒)" % (p, "  ".join("%5d" % s for s in layout.SHIFTS)))
-        for v, n in zip(layout.VERS, ("今        ", "早く返る・前の検査", "早く返る・短い検査")): print("  %s  %s" % (n, "  ".join("%.3f" % statistics.median(T[v, s]) for s in layout.SHIFTS)), flush=True)
+        for v, n in zip(layout.VERS, ("早く返らない", "早く返る・前の検査", "早く返る・短い検査")): print("  %s  %s" % (n, "  ".join("%.3f" % statistics.median(T[v, s]) for s in layout.SHIFTS)), flush=True)
 if SDIV:
     import divlat
     T = {j: [] for j in divlat.jobs()}
