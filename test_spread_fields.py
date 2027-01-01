@@ -17,6 +17,8 @@ CASES = [(q("p~ / x : x + 1", "q ' x"), "2"), (q("x : x + 1 / p~", "q ' x"), "2"
          (q("p~ / x : x + 1", "||q||"), "2"), (q("p~ / x : x + 1", "v : [\n\tq~\n\tx : x * 5\n]\nv ' x"), "10", 1), ("q : [\n\tp~\n\tx : x + 1\n]\np : [x : 1]\nq ' x", "2"), ("p : [x : 1]\nq : [\n\tp~\n\tx : x + 1\n]\nx : q ' x\nx", "2"),
          (up("t~ / x : x + 1", "x"), "2", 1), (up("t~ / y : x + 1", "y"), "2", 1), (up("t~ / x / k : 3", "x"), "9", 1), (up("t~ / k : 3", "z"), "7", 1), ("mk : a ? [x : a]\nq : [\n\t(mk 3)~\n\tx : x + 1\n]\nq ' x", "4", 1),
          ("x : 5\np : [x : 1]\ns : [\n\tx : [\n\t\tp~\n\t\tx : x + 1\n\t]\n]\n(s ' x) ' x", "2", 1),
+         (q("p~ / x : [r~ ⏎ x : x + 1]".replace("[r~ ⏎ x : x + 1]", "[\n\t\tr~\n\t\tx : x + 1\n\t]"), "(q ' x) ' x"), "21", 1), ("p : [x : 1]\nr : p\nx : q ' x\nq : [\n\tr~\n\tx : x + 1\n]\nx", "2", 1),
+         ("x : q ' y\nq : [\n\ta~\n\ty : x\n]\na : [\n\tb~\n\tk : 0\n]\nb : [\n\tc~\n\tk : 0\n]\nc : [\n\tp~\n\tk : 0\n]\np : [x : 1]\nx", "1", 1),
          # 撒く行の無い所: 裸の鍵と、内側の構造体の同じ名前の欄は、外の名前ではない
          ("s : [x : 5]\nx : s ' x\nx", "5"), ("s : [x : 5]\nx : (s ' x) + 1\nx", "6"), ("s : [x : 5]\nx : x @ s\nx", "5"), ("s : [x : 5]\nq : [\n\tx : s ' x\n\ty : x\n]\nq ' y", "5"), ("q : [\n\tq : 1\n\tx : q\n]\nq ' x", "1"),
          ("x : 5\ns : [\n\tx : [\n\t\tx : x + 1\n\t\ty : x\n\t]\n]\n(s ' x) ' y", "6"), ("x : 5\ns : [\n\tx : x + 1\n\ty : x\n]\ns ' y", "6"), ("x : 5\ns : [\n\ty : x\n\tx : 1\n]\ns ' y", "1")]

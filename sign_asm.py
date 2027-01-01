@@ -23593,8 +23593,9 @@ def unspread(nodes):
             if any(y[2][1] in base for y in t[2]): why(t[2][0])      # 撒いた欄の名前が、撒く物の名前を隠す
             out = []
             for k, v in t[1]:
+                v = walk(v, b_ | set(base))                        # 内側の撒く行を先に開く(内側で撒いた x は、外側の x ではない)
                 v_, hit = SI.outer_self(v, k) if k in base and k not in t[3] else (v, False)
-                out.append((k, walk(put(v_, ("id", SI.OUTER_PREFIX + k), ("block", base[k])) if hit else v, b_ | set(base))))
+                out.append((k, put(v_, ("id", SI.OUTER_PREFIX + k), ("block", base[k])) if hit else v))
             return ("struct", out + [(k, g) for k, g in base.items() if k not in own])
         new = tuple(walk(y, bound) if isinstance(y, (tuple, list)) else y for y in t)
         return t if all(a is b or a == b for a, b in zip(new, t)) else new

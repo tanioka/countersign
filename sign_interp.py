@@ -9115,10 +9115,14 @@ def top_order(nodes):
             first[d[1]] = len(rows)
         rows.append(n)
     BASE_KEYS[0] = {}
-    for _ in range(3):                                             # 撒いた物を撒く `q : [p~ …]` も
+    while True:                                                    # 撒いた物を撒く `q : [p~ …]`・別名 `r : p` も。増えなくなるまで
+        was_ = dict(BASE_KEYS[0])
         for k, i in first.items():
             v_ = d_of(rows[i])[2]
+            while isinstance(v_, tuple) and v_[:1] == ("block",): v_ = v_[1]
             if isinstance(v_, tuple) and v_[:1] == ("struct",): BASE_KEYS[0][k] = {f_[0] for f_ in v_[1] if isinstance(f_[0], str)} | base_keys(v_)
+            elif isinstance(v_, tuple) and v_[:1] == ("id",) and v_[1] in BASE_KEYS[0]: BASE_KEYS[0][k] = BASE_KEYS[0][v_[1]]
+        if was_ == BASE_KEYS[0]: break
     isfn = lambda d: isinstance(d[2], tuple) and d[2][:1] == ("lam",)
     late = {k for k, i in first.items() if not isfn(d_of(rows[i]))}
     names = {}
