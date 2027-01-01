@@ -40,4 +40,12 @@ check("仮引数は隠しなので、同名でない", S + "f : max ? max + 1\np
 check("同じ名前の定義が、仮引数にもある", S + "f : max ? max + 1\nmax : 3\nprintln_int (f 4)\nprintln_int (max 3 8)\n", "5\n8\n", ["max"])
 check("取り込みより前の行から引く", "k : min 3 4\nprintln_int k\n" + S, "3\n")
 check("同名が無ければ、今までどおり", S + "mymax : a b ? a * 100 + b\n\nprintln_int (mymax 3 4)\n", "304\n")
+W("x1.sn", "x : 1\n"); W("x2.sn", "x : 2\n"); W("x3.sn", "x : 1\n"); W("m1.sn", "`n1.sn`@~\nmm : 1\n"); W("n1.sn", "`m1.sn`@~\nnn : 2\n")
+check("後ろの取り込みが先に開かれても、書いた順で先の物", "`x1.sn`@~\nprintln_int 7\n`x2.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
+check("同じ定義の取り込みを挟んでも、いちばん先の物", "`x1.sn`@~\n`x2.sn`@~\nprintln_int 7\n`x3.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
+W("t.sn", "`m1.sn`@~\nmm : 3\nmm\n")      # 互いを取り込む: 循環と言って止まる
+for a in ((), ("--asm",)):
+    p = sh(os.path.join(HERE, "sign.py"), *a, "t.sn"); ok = "循環" in p.stderr and "Recursion" not in p.stderr; bad += not ok; print(("ok  " if ok else "NG  ") + "互いを取り込む" + " ".join(a), "" if ok else p.stderr[-300:])
+for i in range(1, 19): W("k%d.sn" % i, ("`k%d.sn`@~\n" % (i + 1) if i < 18 else "") + "v%d : %d\n" % (i, i))      # 深い取り込みの鎖: 開く回数が深さで倍々に増えない
+check("18 段の取り込み", "`k1.sn`@~\n`std.sn`@~\nz : 1\nprintln_int v18\n", "18\n")
 print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)

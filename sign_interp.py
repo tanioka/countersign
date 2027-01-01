@@ -550,6 +550,23 @@ def import_names(path, seen=()):
         if more is None: return None
         out |= more
     return out
+def lost_to_import(nodes, base):
+    """取り込みの行より後に書いた、取り込んだ名前と同じ名前の自分の定義(先に書いた方が残るので、使わない)。[(名前, 行の節, 取り込みの節)]。取り込むファイルは字面だけを見る"""
+    d_of = lambda n: n[1] if n[0] == "export" else n
+    own = {}
+    for i, n in enumerate(nodes):
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str): own.setdefault(d[1], i)
+    lose = {}
+    for i, n in enumerate(nodes if own else ()):
+        if d_of(n)[0] != "importspread": continue
+        p = d_of(n)[1]
+        while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
+        if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
+        if p[0] != "lit" or not isinstance(p[1], str): continue
+        for k in import_names(p[1], (os.path.join(base, "_"),)) or ():
+            if own.get(k, -1) > i: lose.setdefault(k, n)
+    return [(d_of(n)[1], n, lose[d_of(n)[1]]) for n in nodes if d_of(n)[0] == "def" and d_of(n)[1] in lose]
 OTHER_WORDS = {                                # ほかの言語の言葉 → Sign での書き方【実装の案内】
  "else": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "otherwise": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます", "default": "どの枝でもない時の答えは、`:` を付けずに最後の行に書きます",
  "return": "最後の行がそのまま答えになるので、`return` は要りません",
@@ -8959,7 +8976,7 @@ def spread_import(v, node, env, own_):
     def note(k, kept):
         p_ = POS.get(id(node)) or POS.get(id(d_)); dup_import_note(k, p_[1] if p_ else None, kept)
     for k, x in v.items():
-        if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
+        if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): at_[k] = min(at_.get(k, here_), here_); continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
         if k in own_ and env.__dict__.get("own_ix", {}).get(k, -1) < here_ and k not in env.dups: note(k, "自分の定義"); continue
         if k in imp_:
             note(k, "先の取り込み")
@@ -9119,6 +9136,10 @@ def run(src, env=None):
         if d_[0] == "importspread": env.row_ix.setdefault(repr(n_), i_)      # --opt が組み直した節のため
         if d_[0] == "def" and isinstance(d_[1], str): env.own_ix.setdefault(d_[1], i_)
     if fresh or id(env) in IMPORT_ENVS:
+        lost_ = lost_to_import(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd())
+        for nm_, n_, i_ in lost_:                                 # 並べ替えの前に除く(負けた定義が、引く行の前へ移らないように)
+            p_ = POS.get(id(i_)) or POS.get(id(i_[1]) if i_[0] == "export" else None); dup_import_note(nm_, p_[1] if p_ else None, "取り込んだ物")
+        if lost_: nodes = [n_ for n_ in nodes if all(n_ is not m_ for _, m_, _ in lost_)]
         nodes, dup_ = top_order(nodes)
         for nm_, n_ in dup_:
             p_ = POS.get(id(n_)) or POS.get(id(n_[1]) if n_[0] == "export" else None); dup_kept_note(nm_, p_[1] if p_ else None)
