@@ -84,14 +84,17 @@ def analyse(tops, nodes=()):
     def targets(nm, q, seen):
         """関数 nm の仮引数 q が運びうる関数の木の並び。呼びで分からなければ、番地を取った関数の全部"""
         if (nm, q) in seen: return []
-        seen.add((nm, q)); ps = [p[1] for p in fns[nm][1]] if nm in fns and plain(fns[nm]) else []
+        seen.add((nm, q)); ps = []
+        for p in fns[nm][1] or () if nm in fns else ():      # 前から続く名前の口(`mp : f [h ~t] ? …` の f も)
+            if p[0] != "name" or len(p) > 2 and p[2] is not None: break
+            ps.append(p[1])
         if q not in ps or not calls.get(nm) or None in calls[nm]: return taken
         i = ps.index(q); out = []
         for own, as_ in calls[nm]:
             if len(as_) <= i or any(isinstance(a, tuple) and a[0] == "post" for a in as_[:i + 1]): return taken
             a = strip(as_[i])
             if a[0] == "addr": out.append(a[1])
-            elif a[0] == "id" and own is not None and a[1] in {p[1] for p in fns[own][1] or ()}: out += targets(own, a[1], seen)
+            elif a[0] == "id" and own is not None and a[1] in {p[1] for p in fns[own][1] or () if isinstance(p[1], str)}: out += targets(own, a[1], seen)
             elif a[0] != "lit": return taken
         return out
     def through(q, n_args):
