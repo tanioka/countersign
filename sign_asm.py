@@ -749,27 +749,77 @@ def expand_aliases(nodes):
             return sured_[a[1], loose]
         if loose and a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*"): return sure_(a[2], True) and sure_(a[3], True)
         return a[0] == "lit" and type(a[1]) is int or a[0] == "neg" and sure_(a[1]) or a[0] == "id" and a[1] in plain_ or a[0] == "input" and len(a) == 2 and a[1][:1] == ("lit",)      # 番地が字面の読みは、いつも数
+    def mapish_(z, seen):
+        """写像の点なしの答えを返すことのある式か(呼びは、返す所をたどる)。seen は見た関数の名前"""
+        work = [z]
+        while work:
+            z = unb_(work.pop())
+            if not isinstance(z, tuple) or not z: continue
+            if mapsec_(z) is not None: return True
+            if z[0] == "cases": work += [v for _, v in z[1]]; continue
+            h = unb_(z[1][0]) if z[0] == "seq" and isinstance(z[1], list) and z[1] else z if z[0] == "id" else ("",)
+            if h[0] != "id":
+                if z[0] == "seq" and isinstance(z[1], list) and (h[0] not in ("sec", "lam") or h[1] == "fold" and h[2] in ("|", "&", ";")): work += z[1]      # 節・ラムダの適用は、並びではない(`[+] ([* 2,] v)` は数)
+            elif isinstance(h[1], str) and h[1] in top_defs and h[1] not in seen and len(top_defs[h[1]]) > 2: seen.add(h[1]); b = top_defs[h[1]][2]; work.append(b[2] if b[:1] == ("lam",) else b)
+        return False
+    def untag_(x):
+        """呼ぶ所の印("spid")と、ただの括りを外した形"""
+        if isinstance(x, list): return [untag_(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        return untag_(x[1]) if x[0] == "block" and (len(x) == 2 or x[2] == "spid") and isinstance(x[1], tuple) else tuple(untag_(y) if isinstance(y, (tuple, list)) else y for y in x)
+    def chars_(x): return isinstance(x, tuple) and x[:1] == ("lit",) and isinstance(x[1], str) or isinstance(x, (tuple, list)) and any(chars_(y) for y in x if isinstance(y, (tuple, list)))
+    def maprow_(its, g, own_, rest_):
+        """関数 g の返す並びが、写像の点なしの答えを項に持ち、それが 1 つだけ残ることがあるか: False 写像がない・"器" いつも 2 項以上・"いつも" 必ずある写像の答えが残る・"不明" 残るなら写像の答え・"混" 数が 1 つ残ることもある。
+        1 つ残った写像の答えは長さ 1 の器で、計算の項に置くと `!_`(数で運ぶと、計算の答えが出てしまう)。必ずある項が 2 つ以上あれば、いつも器。g の残りの口 rest_ の器も、1 つ残れば長さ 1 の器"""
+        if unb_(its[0])[0] in ("sec", "lam") or not any(mapish_(z, set()) for z in its): return False
+        def boxy_(z): z = unb_(z); z = unb_(z[2]) if z[:2] == ("post", "~") and len(z) == 3 else z; return z[0] == "id" and z[1] in rest_ or mapish_(z, set())
+        def solid_(z):
+            z = untag_(z)
+            if mapsec_(z) is None and not mapish_(z, set()): return own_(z) or unb_(z)[0] != "post" and num_(z) and (sure_(z) or ask_("level", z) in (0, 1) and not ask_("mayfn", z))
+            seen = set(); mapish_(z, seen)
+            if g in seen: return False
+            u = unb_(z); h = unb_(u[1][0]) if u[0] == "seq" and isinstance(u[1], list) and u[1] else ("",)
+            try: return mapempty_(z, True) == [] or mapsec_(z) is None and h[0] == "id" and mapfn_(h[1]) == "いつも" and all(own_(a) or sure_(a) for a in u[1][1:])
+            except AsmError: return False
+        ok = [z for z in its if solid_(z)]
+        if len(ok) != 1: return "器" if ok else "不明" if all(boxy_(z) for z in its) and not any(mapans_(z) == "混" for z in its) else "混"
+        return "いつも" if mapish_(ok[0], set()) else False
+    def bound_in_(x):
+        """式の中で、もう一度仮引数に取る名前"""
+        out, work = set(), [x]
+        while work:
+            x = work.pop()
+            if isinstance(x, tuple) and x[:1] == ("lam",): params_([x], out, out)
+            if isinstance(x, (tuple, list)): work += [y for y in x if isinstance(y, (tuple, list))]
+        return out
     mapret_ = {}
     def returns_(g):
         """関数 g の返す枝: (写像の点なしの答えの種類の集まり, 返す所で呼ぶ関数の名前, 数などの枝があるか, 写像の節)。いちばん外で 1 度だけ定義した関数でなければ None"""
         if g in mapret_: return mapret_[g]
         d = top_defs.get(g); lam = d[2] if d and len(d) > 2 else None; mapret_[g] = None
         if not (isinstance(lam, tuple) and lam[:1] == ("lam",)) or bound.get(g, 0) != 1: return None
-        ks, calls, num, maps, work = set(), set(), False, [], [lam[2]]
-        while g.startswith("__spr_") and work[0][0] == "block": work = [work[0][1]]      # 器の要素を口へ配る包み(spread_rewrite): 長さを確かめる印を外す
+        ks, calls, num, maps, work, know = set(), set(), False, [], [(lam[2], ())], [()]
+        mine_ = {q[1] for q in lam[1] or [] if q[0] == "name" and (len(q) < 3 or q[2] is None)}      # g の値の口の名前: 本体では必ず値(同じ綴りの名前を、ほかの関数が残りの口に使っていても)
+        def own_(a): a = unb_(a); return a[0] == "id" and len(a) == 2 and a[1] in mine_ and a[1] not in bound_in_(lam[2]) or untag_(a) in know[0]      # know: この枝の条件(枝の中では、必ず値)
+        def conj_(c): c = untag_(c); return conj_(c[2]) + conj_(c[3]) if c[:2] == ("bin", "&") and len(c) == 4 else (c,)
+        rest_ = {q[2] for q in lam[1] or [] if q[0] == "destr" and isinstance(q[2], str)}; rest_ -= bound_in_(lam[2]) if rest_ else set()
+        while g.startswith("__spr_") and work[0][0][0] == "block": work = [(work[0][0][1], ())]      # 器の要素を口へ配る包み(spread_rewrite): 長さを確かめる印を外す
         while work:
-            b = unb_(work.pop()); m = mapsec_(b); h = unb_(b[1][0]) if b[0] == "seq" and isinstance(b[1], list) and b[1] else ("",)
+            b, know[0] = work.pop(); b = unb_(b); m = mapsec_(b); h = unb_(b[1][0]) if b[0] == "seq" and isinstance(b[1], list) and b[1] else ("",)
             if m is not None: maps.append(b)
             if b[0] == "cases":
-                work += [v for _, v in b[1]]
+                work += [(v, know[0] if c is None else know[0] + conj_(c)) for c, v in b[1]]
                 if b[1][-1][0] is not None: ks.add("無い枝")
             elif b == ("id", "__"): ks.add("無い枝")
+            elif b[0] == "lift1": ks.add("いつも" if own_(b[1]) or sure_(b[1], True) else "不明")      # 前もって解いた、長さ 1 の器
             elif m is None:
                 if h[0] == "id" and isinstance(h[1], str): calls.add(h[1])
+                elif b[:2] == ("bin", ";") and len(b) == 4 and (mapish_(b[2], set()) or mapish_(b[3], set())): ks.add("不明"); num = True
+                elif b[0] == "seq" and len(b) == 2 and len(b[1]) > 1 and (k_ := maprow_(b[1], g, own_, rest_)): ks.add("不明" if k_ == "混" else k_); num = num or k_ == "混"      # 写像の答えを並べた行 `(db x) (f x)`(pre_lower が関数に切り出した物も)
                 else: num = True
             elif m[0] == "|": ks.add("いつも")
             elif van_(m): ks.add("選ぶ")
-            elif any(sure_(a) for a in m[2]): ks.add("いつも")
+            elif any(own_(a) or sure_(a) for a in m[2]): ks.add("いつも")
             else: ks.add("残り" if len(m[2]) == 1 and len(lam[1] or []) == 1 and lam[1][0][0] == "destr" and not lam[1][0][1] and unb_(m[2][0]) == ("id", lam[1][0][2]) else "不明")
         mapret_[g] = (ks, calls, num, maps); return mapret_[g]
     mapfns_ = {}
@@ -785,8 +835,8 @@ def expand_aliases(nodes):
             if h in seen: continue
             seen.add(h); q = returns_(h)
             if q is None: num = True; continue
-            far = far or bool(q[0] - {"無い枝"}); num = num or q[2]; work += q[1]
-        if not far and not ks - {"無い枝"}: k = None
+            far = far or bool(q[0] - {"無い枝", "器"}); num = num or q[2]; work += q[1]
+        if not far and not ks - {"無い枝", "器"}: k = None
         elif num: k = "混"
         elif g.startswith("__spr_") and len(calls) == 1:      # 配る包みは、中の呼びと同じ。器が空なら `!_`
             h = next(iter(calls)); b = top_defs[g][2][2]
@@ -794,7 +844,7 @@ def expand_aliases(nodes):
             k = mapfn_(h) if h != g and b[0] == "seq" and len(b[1]) - 1 == len(top_defs[h][2][1] or []) else "不明"
             if k == "残り": k = "不明"
         elif far: k = "不明"
-        else: k = next(iter(ks)) if len(ks) == 1 else "選ぶ" if ks <= {"選ぶ", "無い枝"} else "不明"
+        else: ks = {"いつも" if k == "器" else k for k in ks}; k = next(iter(ks)) if len(ks) == 1 else "選ぶ" if ks <= {"選ぶ", "無い枝"} else "不明"
         mapfns_[g] = k; return k
     def mapans_(y, seen=()):
         """写像の点なしの答えの器(空も含む)か。数の枝も持つ関数の答えなら "混" """
@@ -883,9 +933,30 @@ def expand_aliases(nodes):
             return all(pure_(z) for z in kids(y))
         if isinstance(y, list): return all(pure_(z) for z in y)
         return True
+    def sel_(y, rep=False):
+        """写像の答えを選ぶ形 `((v > 3) & ([* 2,] v))`・`((v > 9) | ([* 2,] v))` を、次の枝へ進まない枝に直した物(計算を枝の中へ入れるため)。写像の答えを選ばなければ、y のまま。
+        rep: 器を繰り返す・分ける計算の左(器のまま出せるので、必ずどれかが残る形は触らない)"""
+        u = unb_(y)
+        if u[:1] == ("block",) and u[2:] == ("choose",): u = unb_(u[1])
+        bs = [(u[2], u[3])] if u[:2] == ("bin", "&") and len(u) == 4 else [(None, u[2]), (None, u[3])] if u[:2] == ("bin", "|") and len(u) == 4 else u[1] if u[:1] == ("cases",) and u[2:] == ("fall",) else []
+        if rep and len(bs) > 1 and bs[-1][0] is None or not any(mapempty_(v) is not False for _, v in bs): return y
+        out = []
+        for c, v in bs:
+            c = None if c is not None and unb_(c)[0] == "lit" else c; e = mapempty_(v)
+            ps = [None] if e == [] or e is False and sure_(v, True) or v is bs[-1][1] else e or [v]      # その枝の値がある条件
+            out += [(p if c is None else c if p is None else ("bin", "&", ("block", c), ("block", p)), v) for p in ps]
+            if out[-1][0] is None: break
+        return ("block", ("cases", out if out[-1][0] is None else out + [(None, ("id", "__"))], "nofall"))
     def rw(t):
         if isinstance(t, tuple):
+            if t[:1] == ("cmp",) and isinstance(t[1], list): t = (t[0], [sel_(y_) for y_ in t[1]]) + t[2:]
+            if t[:1] == ("neg",) and len(t) == 2:
+                u_ = unb_(sel_(t[1]))
+                if u_[:1] == ("cases",) and u_[2:] == ("nofall",) and any(mapempty_(v_) is not False for _, v_ in u_[1]):
+                    if not quiet_(t): raise AsmError("写像の点なしの答えを枝の値に持つ式の符号を反す形で、書き込みや装置の読みがある物は、まだ出せません")
+                    return rw(("block", ("cases", [(c_, ("neg", ("block", v_))) for c_, v_ in u_[1]], "nofall")))
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
+                t = t[:2] + (sel_(t[2], t[1] in ("*", "/", "^")), sel_(t[3]))
                 for i_ in (2, 3):                      # 枝の値が写像の答え(sign_rows が、実引数の消える時と分けた形): 演算を枝の中へ入れる
                     u_ = unb_(t[i_])
                     if u_[0] == "cases" and isinstance(u_[1], list) and any(mapempty_(v_) is not False for _, v_ in u_[1]):
@@ -939,6 +1010,8 @@ def expand_aliases(nodes):
                     and t[3][2] in (("lit", 0), ("neg", ("lit", 1))) and scal_lit_(t[2]):
                 # 数の 0 番目からの切り出し(負の始まりはインタープリタで `!_`): 数は長さ 1 の器と同じに読めるので答えは長さ 1 の器(切り出しは段を変えない、原理8)。器に持ち上げる補助で出す
                 return ("lift1", rw(t[2]))
+            if any(u_[:2] == ("bin", ";") and len(u_) == 4 and (mapans_(u_[2]) or mapans_(u_[3])) for u_ in map(unb_, t[2:] if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;") else t[1] if t[:1] == ("cmp",) else t[1:] if t[:1] == ("neg",) else ())):
+                raise AsmError("写像の点なしの答えを辺に持つ `;` を、算術や比べの項に置く形は、まだ出せません(残った物が、長さ 1 の器か数かで値が違います)")
             if t[:1] == ("neg",) and len(t) == 2:
                 if mapempty_(t[1]) is not False:        # 器の符号を反すのも型どおり `!_`(原理8)。空でも `!_`
                     if not quiet_(t[1]): raise AsmError("写像の点なしの答えの符号を反して、項に書き込みや装置の読みがある形は、まだ出せません(答えは `!_`)")
@@ -949,7 +1022,14 @@ def expand_aliases(nodes):
                     if isinstance(u_, tuple) and u_[:1] == ("cases",) and isinstance(u_[1], list) and any(mapans_(v_) for _, v_ in u_[1]):
                         if u_[2:] != ("nofall",) or not quiet_(t): raise AsmError("写像の点なしの答えを枝の値に持つ式の比べは、まだ出せません")
                         return rw(("block", ("cases", [(c_, ("block", ("cmp", t[1][:i_] + [v_] + t[1][i_ + 1:]) + t[2:])) for c_, v_ in u_[1]], "nofall")))
-                ms_ = [mapans_(y_) for y_ in t[1]]
+                def row_(y):
+                    """写像の答えを項に持つ並び `(([inc,] x) ([> 3,] v))` は、要素が 1 つだけ残っても器"""
+                    u = unb_(y); h = unb_(u[1][0]) if u[0] == "seq" and len(u) == 2 and isinstance(u[1], list) and len(u[1]) > 1 else ("id",)
+                    return h[0] not in ("id", "sec", "post") and not chars_(t) and maprow_(u[1], None, lambda a: False, ())
+                ms_ = [mapans_(y_) for y_ in t[1]]; rs_ = [row_(y_) for y_ in t[1]]
+                if "混" in rs_: raise AsmError("写像の点なしの答えと数を並べた器の比べは、まだ出せません(写像の答えが空なら数、空でなければ器で、値が違います)")
+                if any(rs_) and all(quiet_(y_) for y_ in t[1]): return ("block", ("id", "__"))
+                if "いつも" in rs_ or "不明" in rs_: raise AsmError("写像の点なしの答えを並べた器を比べの項にして、項に書き込みや装置の読みがある形は、まだ出せません")
                 if any(ms_) and not (all(o_ in ("=", "!=") for o_ in t[2]) and map_texts(t[1], [w_ for y_, m_ in zip(t[1], ms_) if m_ for w_ in mapsof_(y_)], {k_: [v_[2]] for k_, v_ in top_defs.items() if len(v_) > 2})):      # 器と Int の比べは `!_`(`==`・`!==` は持ち上げて比べる)
                     if "混" in ms_: raise AsmError("数の枝と写像の点なしの答えの枝を持つ関数の答えの比べは、まだ出せません(答えが数か、長さ 1 の器かで値が違います)")
                     if t[2] == ["!="] and len(t[1]) == 2 and sum(map(bool, ms_)) == 1:      # 写した答えが空(`!_`)なら、有る方 o_ が答え
@@ -961,6 +1041,8 @@ def expand_aliases(nodes):
             if t[:1] == ("seq",) and isinstance(t[1], list) and len(t[1]) >= 3:
                 h_ = t[1][0]
                 while isinstance(h_, tuple) and h_[0] == "block" and len(h_) == 2: h_ = h_[1]
+                if h_[:3] in (("sec", "fold", "|"), ("sec", "fold", "&")) and len(t[1]) > 2 and any(mapans_(y_) for y_ in t[1][1:]):      # 書き込みの無い物は、sign_rows.unfold が中置に直してある
+                    raise AsmError("写像の点なしの答えを `[%s]` で選ぶ形で、項に書き込みや装置の読みがある物は、まだ出せません" % h_[2])
                 if h_[:1] == ("sec",) and h_[1] == "fold" and h_[2] not in ("=", "==", "!=", "!==", "|", "&"):      # 等しさは持ち上げて比べる・`|` `&` は値を選ぶだけ
                     if any(mapans_(y_) for y_ in t[1][1:]):
                         # 写像の答え(器)を項に持つ畳む点なし: R31 で `[op] x1 … xn` は中置を結合の向きに並べた物と同じ(`_` も中置の被演算子と同じに読む)。
@@ -1525,17 +1607,27 @@ class FnGen:
     def unwrap_ops(self, xs, unit_label):
         """書いた並びで `!_` が消えて1つ残りうる答え(Program.collapsible)の項を、長さ1なら要素の値にして仮の名前のセルへ預け、
         その名前に置き換えた項の並びを返す。長さが1でなければ unit_label へ飛ぶ(器と値で答えが変わる所の器の読み = `!_`)。
-        項は書いた順に評価する(並びの項より前の項も、ここで先に評価して預ける)"""
+        後ろに書き込みや装置の読みのある項が残っていれば、それを読んでから飛ぶ。項は書いた順に評価する(並びの項より前の項も、ここで先に評価して預ける)"""
         idx = [i for i, x in enumerate(xs) if self.prog.kind(x, self.kinds) == "L" and self.coll(x)]
         if not idx: return None
-        out = list(xs)
+        out = list(xs); end_ = unit_label
         for i, x in enumerate(xs):
             if i > max(idx): break
+            late_ = [y for y in xs[i + 1:] if not self.prog.effect_free(y)] if i in idx else []
+            unit_label = self.prog.label() if late_ else end_
+            def leave_():                                      # 器と決まった時の、残りの項の読み(答えは捨てる)
+                if not late_: return
+                go_ = self.prog.label(); self.emit("b %s" % go_); self.lines.append("%s:" % unit_label)
+                for y in late_:
+                    if self.prog.kind(y, self.kinds) == "L": self.load_list(y, "x9", "x10")
+                    elif self.prog.kind(y, self.kinds) == "I": self.gen(y)
+                    else: raise AsmError("走らせる時に器か数かが決まる答えの後ろに、書き込みや装置の読みのある、整数でない項を置く計算は、まだ出せません")
+                self.emit("b %s" % end_); self.lines.append("%s:" % go_)
             t_ = self.tmp(); nm_ = "_unwrap%d" % t_
             sp_ = self.spsel_of(x) if i in idx else None
             if sp_ is not None:
                 self.gen_spsel(sp_, unit_label)
-                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_); leave_()
                 self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
                 out[i] = ("id", nm_)
                 continue
@@ -1580,7 +1672,7 @@ class FnGen:
                 self.lines.append("%s:" % st_)
             elif self.prog.kind(x, self.kinds) == "I": self.gen(x)
             else: continue
-            self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+            self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_); leave_()
             self.slot[nm_] = t_; self.kinds[nm_] = "I"
             if i in idx or self.mu(x): self.prog.maybe_ids.add(nm_)            # 全部消えた並びは `!_`: 仮の名前は `!_` になりうる(数の項が `!_` になりうる時も)
             out[i] = ("id", nm_)
@@ -3744,7 +3836,7 @@ class FnGen:
         while h[0] == "block": h = h[1]
         if h[0] == "id" and h[1] in self.prog.fns:
             n = len(self.prog.fns[h[1]])
-            if len(items) - 1 < n: return None
+            if len(items) - 1 < n or len(items) - 1 > n and h[1].split("$")[0] in REST_LAST: return None      # 最後の括りの口は、後ろの実引数も受ける(`||sm 1 (inc (ln x))||` は 1)
             items = [("seq", items[:n + 1])] + items[n + 1:]
         if len(items) < 2 or len(items) > 16: return None
         for e in items:
@@ -12957,7 +13049,7 @@ class Program:
             if op in ("/", "%"):
                 rr = r
                 while rr[0] == "block": rr = rr[1]
-                nonzero = (rr[0] == "lit" and rr[1] != 0) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)
+                nonzero = (rr[0] == "lit" and (type(rr[1]) is Char and rr[1] != "\0" if isinstance(rr[1], str) else rr[1] != 0)) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 0)      # 文字列で割れば `!_`
                 m1_ = op == "/" and W1MIN[0] and not ((rr[0] == "lit" and rr[1] != -1) or (rr[0] == "neg" and rr[1][0] == "lit" and rr[1][1] != 1))      # 案 D: 最小値 ÷ -1 は溢れ
                 return (self.maybe(l) and self.maybe(r)) or not nonzero or op == "%" and box_(l) or m1_
             if op == "#": return self.maybe(l)                # 番地が答え。左が __ なら __(右は評価しない)
@@ -14857,7 +14949,7 @@ class Program:
             return x
         out = [pass_(n) for n in out]
         rf_ = unit_arg_ret_fold(out) if FLOAT_ON[0] or True else None      # 返す所の呼びの実引数が畳んで `!_` になった: 呼びは `!_`(V3・R125)
-        self.nodes = [self.stack_lift_(n) for n in self.lift_returns(rf_ if rf_ is not None else out)]
+        self.nodes = [self.stack_lift_(pass_(n)) for n in self.lift_returns(rf_ if rf_ is not None else out)]      # lift_returns が持ち上げた呼び `[+] (id v)`(id は長さ 1 の器を答える)も、数で運ぶ口へは数のまま渡す
         return True
 
     def stack_lift_(self, n2):
@@ -16790,7 +16882,7 @@ def key_lower(nodes):
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[2][0] == "lam" and d[2][1] is not None: fparams.setdefault(d[1], d[2][1]); fbodies.setdefault(d[1], d[2][2])
     import sign_inline, sign_rows; sign_inline.SPEC_FROM.clear()
-    SPREAD_POS.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); SPREAD_FOLD.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
+    SPREAD_POS.clear(); REST_LAST.clear(); WHOLE_ARGS.clear(); SPREAD_SITES.clear(); SPREAD_FOLD.clear(); R143_SEEN.clear(); VALUE_RHS.clear()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[2][0] != "lam" and d[1] not in VALUE_RHS: VALUE_RHS[d[1]] = sign_interp.READ_HEAD.get(d[1], sign_rows.NAMES.get(d[1], d[2]))
@@ -16800,6 +16892,7 @@ def key_lower(nodes):
             opt_ = (sp_[0] == "name" and len(sp_) > 2 and sp_[2] is not None) or (sp_[0] == "destr" and len(sp_) > 3 and bool(sp_[3]))
             if opt_: continue
             if sp_[0] == "name" or (sp_[0] == "destr" and k_ < len(ps_) - 1): SPREAD_POS.add((f_, k_))     # 器が来ると前から要素を取る口
+            else: REST_LAST.add(f_)                                                                             # 最後の括りの口: 残りの実引数を全部受ける(余りは出ない)
     busy = set()
     def box_ans(g, seen=()):
         """数だけを渡した関数 g の答えが、器になりうるか(分からなければ True)"""
@@ -17595,21 +17688,22 @@ def struct_view_(nodes, strict):
         if d[0] == "def":
             defs.setdefault(d[1], d[2])
             if d[2][0] == "lam": fnames.add(d[1])
-    def stof_(x, sh=frozenset(), dp=8):
-        """x の答えが必ず構造体なら、その欄の並び [(名前, 式), …](字面・その名前・それを返す関数の呼び・構造体の欄を引く式)。ほかは None"""
+    def stof_(x, sh=frozenset(), dp=8, env=None):
+        """x の答えが必ず構造体なら、その欄の並び [(名前, 式), …](字面・その名前・それを返す関数の呼び・構造体の欄を引く式)。ほかは None。env: 今読んでいる関数の仮引数のうち、構造体が来ている名前(`nm : a ? a` の `nm pt`)"""
         while isinstance(x, tuple) and x and x[0] == "block" and (len(x) == 2 or x[2] == "spid") and fields_of(x) is None: x = x[1]
         if dp < 0 or not isinstance(x, tuple) or not x: return None
         fs = fields_of(x)
         if fs is not None: return fs
+        if env and x[0] == "id" and len(x) == 2 and env.get(x[1]) is not None: return env[x[1]]
         if x[0] == "id" and len(x) == 2: return stof_(defs[x[1]], frozenset(), dp - 1) if x[1] in defs and x[1] not in fnames and x[1] not in sh else None
         if x[0] == "cases" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][-1][0] is None:
-            rs = [stof_(v, sh, dp - 1) for _, v in x[1]]
+            rs = [stof_(v, sh, dp - 1, env) for _, v in x[1]]
             return rs[0] if all(r is not None and [f[0] for f in r] == [f[0] for f in rs[0]] for r in rs) and rs[0] is not None else None
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) >= 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fnames and unb(x[1][0])[1] not in sh:
             l_ = defs[unb(x[1][0])[1]]
-            if len(l_) == 3 and len(l_[1]) == len(x[1]) - 1 and all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in l_[1]): return stof_(l_[2], frozenset(q[1] for q in l_[1]), dp - 1)
+            if len(l_) == 3 and len(l_[1]) == len(x[1]) - 1 and all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in l_[1]): return stof_(l_[2], frozenset(q[1] for q in l_[1]), dp - 1, {q[1]: stof_(a, sh, dp - 1, env) for q, a in zip(l_[1], x[1][1:])})
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("id",):
-            fs = stof_(x[2], sh, dp - 1); v = next((f[1] for f in fs or [] if f[0] == unb(x[3])[1]), None)
+            fs = stof_(x[2], sh, dp - 1, env); v = next((f[1] for f in fs or [] if f[0] == unb(x[3])[1]), None)
             return stof_(v, frozenset(), dp - 1) if v is not None else None
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("lit",) and type(unb(x[3])[1]) is int:      # 構造体を並べた物(積・並び、その名前)の項
             b = unb(x[2]); sh_ = sh
@@ -17690,6 +17784,17 @@ def struct_cut(nodes, strict):
     out = [cut(nd) for nd in nodes if not (nd[0] == "def" and nd[1] in alias)]      # 別名の定義は、引く所がもう無い
     return out if out != nodes else nodes
 
+def struct_plain(nodes):
+    """構造体の字面を、欄の値の積に置いた木(値の種類の見立て Info・Ink に読ませる。欄の名前が `id`・`seq` でも、木の印と取り違えない)"""
+    def go(x):
+        if isinstance(x, list): return [go(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        fs = sign_rows.Crates.fs(x) if x[0] in ("struct", "block") else None
+        if fs: return ("prod", [go(v) for _, v in fs]) if len(fs) > 1 else ("block", go(fs[0][1]))
+        return tuple(go(y) if isinstance(y, (tuple, list)) else y for y in x)
+    import sign_rows
+    return [go(nd) for nd in nodes]
+
 def sure_struct(x, sh, vp, view, dp=8):
     """答えが必ず構造体か。関数の呼びは、実引数がどれも必ず値 1 つの時だけ(`!_` の実引数は消えて、口の残る関数になる)"""
     unb, fields_of, defs, fnames, stof_ = view
@@ -17733,6 +17838,39 @@ def struct_rows(nodes, strict):
         if x[0] == "id" and x[1] in fnames: return x[1] not in seen and calm(defs[x[1]][2], seen | {x[1]})
         if x[0] == "id" and x[1] not in defs and not any(x[1] in lam_names(r[1]) for r in defs.values() if r[0] == "lam"): return False      # 組み込み・装置
         return all(calm(y, seen) for y in kids(x) if isinstance(y, (tuple, list)))
+    inf_, at_ = [None], [None]
+    def picked_(nm):
+        """並びの名前 nm(`q : (mk 1 2) (mk 3 4)`)を、どこでも `(q ' i) ' 欄` か `||q||` で使うか(欄を平らに並べたままで引ける形。ほかの使い方は、構造体を 1 つの要素に置いた積で持つ)"""
+        def ok(x):
+            if isinstance(x, list): return all(ok(y) for y in x)
+            if not isinstance(x, tuple) or not x: return True
+            if x[0] == "norm" and unb(x[1]) == ("id", nm): return True
+            if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[0] == "id" and unb(x[2])[0] == "bin" and len(unb(x[2])) == 4 and unb(x[2])[1] == "'" and unb(unb(x[2])[2]) == ("id", nm): return ok(unb(x[2])[3])
+            return x != ("id", nm) and all(ok(y) for y in x if isinstance(y, (tuple, list)))
+        return all(ok(nd[2] if nd[0] == "def" else nd) for nd in nodes)
+    def parts_(y, sh, vp, dp=8):
+        """長さの見える器・文字列(と、それに付けた名前)の要素。どの要素も必ず値 1 つの時だけ"""
+        y = unb(y)
+        if y[0] == "lit": return [("lit", Char(c_)) for c_ in y[1]] if isinstance(y[1], str) and len(y[1]) > 1 else None
+        if y[0] == "id":                                # 名前の付いた器は、字面だけの物
+            r = parts_(defs[y[1]], frozenset(), frozenset(), dp - 1) if dp and y[1] in defs and y[1] not in sh and y[1] not in fnames and sum(1 for nd in nodes if nd[0] == "def" and nd[1] == y[1]) == 1 else None
+            return r if r and all((unb(z[1]) if unb(z)[0] == "neg" else unb(z))[0] == "lit" for z in map(unb, r)) else None
+        return y[1] if y[0] == "seq" and len(y) == 2 and len(y[1]) > 1 and unb(y[1][0])[0] != "input" and all(one_value(z, sh, vp, view) for z in y[1]) else None      # 頭がメモリの読みの `((@a) 3)` は、長さの見えない器(R143)
+    def lone_(x, sh, vp):
+        """構造体を組む呼び `mk a b` で、どの実引数も値 1 つか `!_` なら 2、必ず値 1 つなら 1、ほか(器が前から口へ配られる・口の数と違う)は 0"""
+        import sign_rows
+        x = unb(x); h = unb(x[1][0]) if x[0] == "seq" and len(x) == 2 else ("",)
+        if h[:1] != ("id",) or h[1] not in fnames or h[1] in sh or len(defs[h[1]][1] or []) != len(x[1]) - 1 or any(q[0] != "name" or len(q) > 2 and q[2] is not None for q in defs[h[1]][1]): return 0
+        if inf_[0] is None: inf_[0] = sign_rows.Info(struct_plain(nodes))
+        loc = inf_[0].locs(at_[0]) if at_[0] in inf_[0].fns else {}; r = 1
+        for a in x[1][1:]:
+            if one_value(a, sh, vp, view): continue
+            if stof_(a, sh) is not None: k = 1 if sure_struct(a, sh, vp, view) else lone_(a, sh, vp)
+            elif one_value(a, sh, vp, view, 8, False): k = 2
+            else: k = 0 if sh - set(loc) or inf_[0].kind(a, loc) != "s" else 2 if inf_[0].level(a, loc) == 2 or inf_[0].mayfn(a, loc) else 1
+            if not k: return 0
+            r = max(r, k)
+        return r
     def rw(x, sh, vp, top=False):
         """sh: 仮引数の名前、vp: そのうち値を 1 つだけ受ける物(名前の口)"""
         if isinstance(x, list): return [rw(y, sh, vp) for y in x]
@@ -17745,18 +17883,32 @@ def struct_rows(nodes, strict):
         if x[0] == "norm" and unb(x[1])[:1] == ("id",) and unb(x[1])[1] not in sh and unb(x[1])[1] in defs and sum(1 for nd in nodes if nd[0] == "def" and nd[1] == unb(x[1])[1]) == 1:      # `||nn||`(`nn : pt qt`): 名前を付けた並びの項の数
             r = unb(defs[unb(x[1])[1]])
             if r[0] == "seq" and len(r) == 2 and len(r[1]) > 1 and all(stof_(y) is not None for y in r[1]): return ("lit", len(r[1]))
-        if any(stof_(y, sh) is not None for y in ops) and calm(ops): return UNIT
+        ss_ = [y for y in ops if stof_(y, sh) is not None]
+        if x[0] in ("cmp", "neg", "abs") and any(unb(y)[0] == "prod" and len(unb(y)[1]) > 1 and any(stof_(z, sh) is not None for z in unb(y)[1]) for y in ops) and calm(ops): return UNIT      # 構造体を項に持つ並びも、数ではない
+        if ss_:                                         # 実引数が消えうる `(mk (gt x) 1) + 1` は、組めれば `!_`、消えれば口の開いた関数が残って、もう一方の項 1(V4)
+            sure = x[0] != "bin" or any(sure_struct(y, sh, vp, view) or lone_(y, sh, vp) == 1 for y in ss_) or len(ss_) == len(ops) and all(lone_(y, sh, vp) for y in ss_)      # 符号・比べと、両辺とも構造体の形は、どちらでも `!_`
+            if sure: return UNIT if calm(ops) else x
+            if len(ss_) == 1 and lone_(ss_[0], sh, vp) == 2 and calm([y for y in ops if y is not ss_[0]]):
+                gone = ("cmp", [("block", ("bin", "|", ("block", ("bin", "&", ss_[0], ("lit", 1))), ("lit", 2))), ("lit", 2)], ["="])
+                return ("block", ("bin", "&", ("block", gone), ("block", ("bin", x[1]) + tuple(UNIT if y is ss_[0] else y for y in x[2:]))))
+            raise AsmError("構造体を組む呼びで、消えうる実引数や前から配られる器がある物を、算術の項に置く形は、まだ出せません(組めれば `!_`、消えれば口の開いた関数が残って、もう一方の項が答えになります)")
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] == ("id",) and unb(x[2])[0] == "prod" and len(unb(x[2])[1]) > 1 and any(stof_(y, sh) is not None for y in unb(x[2])[1]) and calm(x[2]): return UNIT      # 並びは欄を持たない(R26)
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and len(x[1]) > 1:
             it = x[1]; h = unb(it[0])
             if h[:1] == ("id",) and h[1] in fnames and h[1] not in sh:
                 ps = defs[h[1]][1] or []; k = len(ps)
+                if all(q[0] == "name" and not (len(q) > 2 and q[2] is not None) for q in ps):      # 長さの見える器・文字列は、要素が前から口へ入る(R142)。余った要素は、答えの隣に並ぶ(`mk `ab` 3` は 2 項)
+                    jt = it[:1] + [z for y in it[1:] for z in (parts_(y, sh, vp) or [y])]
+                    if len(jt) > len(it) and stof_(("seq", jt[:k + 1]), sh) is not None: it = jt; x = ("seq", it)
                 if len(it) - 1 <= k or any(q[0] != "name" or len(q) > 2 and q[2] is not None for q in ps) or not all(one(y, sh, vp, True) for y in it[1:k + 1]): return x
                 it = [("block", ("seq", it[:k + 1]))] + it[k + 1:]
             ss = [stof_(y, sh) for y in it]
-            if any(s is not None for s in ss) and all(one(y, sh, vp) for y in it) and not (top and it is x[1] and None not in ss): return ("block", ("prod", it))
+            if any(s is not None for s in ss) and all(one(y, sh, vp) for y in it) and not (top and it is x[1] and None not in ss and (all(unb(y)[0] == "id" and fields_of(defs.get(unb(y)[1], ("",))) is not None for y in it) or picked_(at_[0]))): return ("block", ("prod", it))
         return x
-    out = [("def", nd[1], rw(nd[2], frozenset(), frozenset(), True)) + tuple(nd[3:]) if nd[0] == "def" else rw(nd, frozenset(), frozenset()) for nd in nodes]
+    out = []
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd; at_[0] = d[1] if d[0] == "def" else None
+        out.append(("def", nd[1], rw(nd[2], frozenset(), frozenset(), True)) + tuple(nd[3:]) if nd[0] == "def" else rw(nd, frozenset(), frozenset()))
     for nd in nodes:
         r = unb(nd[2]) if nd[0] == "def" else ("",)
         if r[0] == "seq" and len(r) == 2 and len(r[1]) > 1 and all(stof_(y) is not None for y in r[1]): STRUCT_ROWS.add(nd[1])
@@ -17922,6 +18074,7 @@ def struct_flow(nodes, strict):
                 if hit(r) and any(a == ("L",) and q[0] == "name" for a, q in zip(as_, ps)): raise AsmError("器かもしれない物を、構造体を返す関数 `%s` の名前の口へ渡す形は、まだ出せません(前から 1 つずつ取られ、余りが答えの隣に並びます)" % h[1])
                 return r if len(as_) == len(ps) else row([r] + as_[len(ps):], False)
             if h[:1] in (("lam",), ("sec",)) or h[:1] == ("id",) and (h[1] in env and not hit(env[h[1]]) or h[1] not in defs and h[1] not in env):
+                if h[:1] == ("id",) and env.get(h[1]) in (N, M, B) and not count: raise AsmError(NUM)      # 残りの器 r に続けて積む並び `(r 8) ' 1`: r の数は、1 要素の器で持っている(項を数えるだけの `||r 8||` は同じ)
                 vs = [ev(y, env) for y in x[1][1:]]
                 if any(hit(v) and v[0] == "C" and v[2] for v in vs): raise AsmError(ROW)
                 if h[:1] == ("lam",) and len(vs) == len(h[1] or []) and all(q[0] == "name" for q in h[1]): return ev(h[2], {**env, **{q[1]: v for q, v in zip(h[1], vs)}})
@@ -18013,18 +18166,31 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         elif x[0] in ("neg", "abs", "norm_not") and len(x) == 2: ops_ = [x[1]]
         if any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in ops_): return True
         return any(arith_use_(z) for z in kids(x) if isinstance(z, (tuple, list)))
-    def one_unit_(x, sh=frozenset()):
+    view1_ = struct_view_(nodes, strict); keep_ = []
+    def spill_(ops):
+        """構造体を項に置いた算術・比べの答え `!_`。項の中の書き込みや装置の読みは、書いた順に残す"""
+        UNIT = ("cmp", [("lit", 1), ("lit", 2)], ["="])
+        if not keep_: keep_.append(acts_keeper(nodes))
+        def parts(z):
+            u = unb(z); fs = fields_of(z); h = unb(u[1][0]) if u[0] == "seq" and isinstance(u[1], list) and u[1] else ("",)
+            return [p for _, v in fs for p in parts(v)] if fs is not None else [p for y in u[1][1:] for p in parts(y)] if h[:1] == ("id",) and h[1] in fnames and stof_(z) is not None and keep_[0]([h], UNIT) is UNIT else [z]
+        return keep_[0]([p for z in ops for p in parts(z)], UNIT)
+    def one_unit_(x, sh=frozenset(), vp=frozenset()):
         """欄が 1 つの構造体は、下の段では中身の数と同じ物になる。算術の項なら先に `!_` に置き(処理系も `[k : 1] * 2` は `!_`)、値の口へ渡すなら断る"""
-        if isinstance(x, list): return [one_unit_(z, sh) for z in x]
+        if isinstance(x, list): return [one_unit_(z, sh, vp) for z in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam" and len(x) == 3: return (x[0], x[1], one_unit_(x[2], sh | lam_names(x[1])))
+        if x[0] == "lam" and len(x) == 3: return (x[0], x[1], one_unit_(x[2], sh | lam_names(x[1]), (vp - lam_names(x[1])) | {q[1] for q in x[1] or [] if q[0] == "name"}))
         one_ = lambda z: len(stof_(z, sh) or ()) == 1
-        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and (one_(x[2]) or one_(x[3])) or x[0] in ("neg", "abs") and len(x) == 2 and one_(x[1]): return ("cmp", [("lit", 1), ("lit", 2)], ["="])
+        rel_ = x[0] in ("neg", "abs") and len(x) == 2 or x[0] == "cmp" and not any(o_ in ("==", "!==") for o_ in x[2])
+        ones_ = [z for z in (x[2:] if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;") else x[1] if x[0] == "cmp" and rel_ else x[1:] if rel_ else ()) if one_(z)]
+        if ones_:
+            if rel_ or any(sure_struct(z, sh, vp, view1_) for z in ones_): return spill_(x[1] if x[0] == "cmp" else x[2:] if x[0] == "bin" else x[1:])      # 符号・比べは、口の開いた関数でも `!_`
+            raise AsmError("欄が 1 つの構造体を組む呼びで、消えうる実引数がある物を、算術の項に置く形は、まだ出せません(組めれば `!_`、消えれば口の開いた関数が残ります)")
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in fnames and unb(x[1][0])[1] not in sh:
             l_ = defs[unb(x[1][0])[1]]
             for q, a in zip(l_[1] or [], x[1][1:]):
                 if q[:1] == ("name",) and one_(a): raise AsmError("欄が 1 つの構造体を関数の値の口へ渡す形は、まだ出せません(中身の数と区別できなくなります。`[k : 1] + 1` は `!_`)。欄を引いて(`p ' k`)渡してください")
-        return tuple(one_unit_(z, sh) if isinstance(z, (tuple, list)) else z for z in x)
+        return tuple(one_unit_(z, sh, vp) if isinstance(z, (tuple, list)) else z for z in x)
     if strict and not _has_opdef(nodes): nodes = [one_unit_(n) for n in nodes]
     def arith_unit_(x):                                # 構造体を算術の項に置く形は `!_`(処理系も `p + 1`・`p * 2`・`-p` は `!_`)
         if isinstance(x, list): return [arith_unit_(z) for z in x]
@@ -18032,7 +18198,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if x[0] == "lam" and _shadow_(x): return x
         if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in (x[2], x[3]))) \
                 or (x[0] in ("neg", "abs") and len(x) == 2 and unb(x[1])[:1] == ("id",) and unb(x[1])[1] in snames_):
-            return ("cmp", [("lit", 1), ("lit", 2)], ["="])
+            return spill_(x[2:] if x[0] == "bin" else x[1:])
         return tuple(arith_unit_(z) if isinstance(z, (tuple, list)) else z for z in x)
     if snames_ and arith_use_(nodes) and not _has_opdef(nodes):
         nodes = [n if (n[0] == "def" and n[1] in snames_) else arith_unit_(n) for n in nodes]
@@ -18131,7 +18297,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         try: return stype(defs[nm], {})
         finally: dbusy.discard(nm)
     fret = {}                                           # 構造体を返す関数 → 返す構造体の型
-    arity = {f: len(defs[f][1]) for f in fnames if defs[f][1] is not None}
+    arity = {f: len(r[1]) for f, r in defs.items() if f in fnames and r[1] is not None}      # 定義の順(集合の順は、走らせるたびに変わる)
     calls = {f: [] for f in arity}; escaped = set(); caller = [None]
     def scan_calls(x):
         if isinstance(x, list):
@@ -18160,6 +18326,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if isinstance(b, tuple) and b and b[0] == "cases": return [v for _, v in b[1]]
         return [b]
     ptype = {}                                          # いちばん大きい不動点: 仮に置いて、合わない物を外していく
+    exported = set(nd[1][1] for nd in nodes if nd[0] == "export" and nd[1][0] == "def")
     for _r in range(6):
         for f, cs in calls.items():
             if f in escaped or not cs: continue
@@ -18171,8 +18338,9 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
             ts = [stype(v, ptype.get(f, {})) for v in rets(defs[f][2])]; ts = [t for t in ts if t is not None]
             if ts and all(t == ts[0] for t in ts): fret[f] = ts[0]
             else: fret.pop(f, None)
+        if mono < 6 and any(len({stype(c[1][i_], ptype.get(c[0], {}) if c[0] else {}) for c in cs} - {None}) > 1 for f, cs in calls.items() if f not in escaped and f not in exported for i_ in range(arity[f])):
+            break                                       # 1 つの口へ違う並びの構造体が来た(`pw (pw (mk 1 5))`)。回し続けると型が行き来して、分ける機会を失う
     if mono < 6:                                        # 同じ関数に違う並びの構造体が来る: 型ごとに関数を写して分ける(呼ぶ所は実引数の型で選ぶ)
-        exported = set(nd[1][1] for nd in nodes if nd[0] == "export" and nd[1][0] == "def")
         conflict = set()
         for f, cs in calls.items():
             if f in escaped or not cs or f in exported: continue
@@ -18196,7 +18364,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
                                 k_ = 1
                                 while "%s_s%d" % (h[1], k_) in used_: k_ += 1
                                 nm_ = "%s_s%d" % (h[1], k_); used_.add(nm_); cmap[(h[1], sg)] = nm_; fresh.add(nm_)
-                                newdefs.append(("def", nm_, defs[h[1]]))
+                                newdefs.append(("def", nm_, defs[h[1]])); SPREAD_POS.update([(nm_, k2_) for g2_, k2_ in SPREAD_POS if g2_ == h[1]])      # 写しの裸の口も、器が来れば前から要素を取る(構造体には「丸ごと渡す」印が要る)
                             items[0] = ("id", cmap[(h[1], sg)])
                     return ("seq", items) + tuple(x[2:])
                 return tuple(spec(y, env) if isinstance(y, (tuple, list)) else y for y in x)
@@ -18541,8 +18709,35 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
         if x[0] == "seq" and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity:
             f_ = unb(x[1][0])[1]
             return all(there_(a, bound, env, seen) if stype(a, env) is not None else one_value(a, bound, bound, view_) for a in x[1][1:]) \
-                and (f_ in seen or all(there_(v, lam_names(defs[f_][1]), ptype.get(f_, {}), seen | {f_}) for v in rets(defs[f_][2])))
+                and (f_ in seen or there_(defs[f_][2], lam_names(defs[f_][1]), ptype.get(f_, {}), seen | {f_}))      # どの枝にも当たらない関数は `!_`(長さ 0)
         return False
+    inkof_, plof_ = [None], []
+    def plain_():
+        import sign_rows
+        if not plof_: pl = struct_plain(nodes); plof_.extend((pl, sign_rows.Info(pl)))
+        return plof_
+    def here_(f): return plain_()[1].locs(f) if f in plain_()[1].fns else {}
+    def ink_(v, f):
+        """関数 f の中の式 v が、文字でありうるか(多めに見る)"""
+        import sign_rows
+        def strs(x): return isinstance(x, tuple) and x[:1] == ("lit",) and isinstance(x[1], str) or isinstance(x, (tuple, list)) and any(strs(y) for y in x if isinstance(y, (tuple, list)))
+        if inkof_[0] is None: inkof_[0] = sign_rows.Ink(*plain_()) if strs(nodes) else False
+        return bool(inkof_[0]) and inkof_[0].has(struct_plain([v])[0], here_(f))
+    def single_(y, bound, f):
+        """値 1 つか `!_` の式か"""
+        return one_value(y, bound, bound, view_, 8, False) or plain_()[1].kind(struct_plain([y])[0], here_(f)) == "s"
+    def inky_(v, f, seen=frozenset()):
+        """必ず文字か、文字列か"""
+        v = unb(v) if fields_of(v) is None else v
+        if v[0] == "lit": return isinstance(v[1], str)
+        if v[0] == "cases": return all(inky_(w, f, seen) for _, w in v[1])
+        if v[0] == "bin" and len(v) == 4 and v[1] in ("+", "-"): return inky_(v[2], f, seen) and not ink_(v[3], f)      # 文字 ± 数 は文字、文字 - 文字・数 + 文字 は数
+        if v[0] == "id":
+            if (f, v[1]) in seen: return True
+            if f in calls and v[1] in pnames(f): return f not in escaped and bool(calls[f]) and all(inky_(as_[pnames(f).index(v[1])], g, seen | {(f, v[1])}) for g, as_ in calls[f])
+            return v[1] in defs and v[1] not in fnames and inky_(defs[v[1]], None, seen | {(f, v[1])})
+        h = unb(v[1][0]) if v[0] == "seq" and isinstance(v[1], list) and v[1] else ("",)
+        return h[0] == "id" and h[1] in arity and len(v[1]) - 1 == arity[h[1]] and (h[1] in seen or inky_(defs[h[1]][2], h[1], seen | {h[1]}))
     def low(x, bound, env):
         if isinstance(x, list): return [low(y, bound, env) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -18554,6 +18749,9 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
                     if stype(v_, env) is not None and fields_of(u_) is None and (u_[0] != "id" or u_[1] in bound):      # 仮引数で受けた構造体も同じ(`ln : p q ? [s : p ⏎ e : q]`)
                         # 平らにしない読みは欄を空白の並びに置くので、呼びの答えの構造体(器)は同じ階に潰れる(`pt ' q ' y` が `!_` になっていた)
                         raise AsmError("構造体の欄 %s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません" % nm_)
+            if not flat and len(fs) > 1 and any(ink_(v, cur_f[0]) for _, v in fs) and not all(inky_(v, cur_f[0]) for _, v in fs):      # 文字の隣に並べた数は、同じ器では文字になる(`\\a 1` は文字列)
+                if not all(unb(v)[0] in ("lit", "neg") for _, v in fs): raise AsmError("文字の欄と、数の欄の両方がある構造体を、関数の答えや実引数で運ぶ形は、まだ出せません(欄の値を並べて持つので、数の欄が文字になります)。名前に置いた構造体 `pt` なら、`pt ' y` で引けます")
+                return ("block", ("prod", [("block", low(v, bound, env)) for _, v in fs]))
             vs = flat_leaves(fs, env, bound) if flat else [low(v, bound, env) for _, v in fs]
             if not flat and len(vs) > 1 and all(stype(v, env) is None and deep(v, cur_f[0]) for _, v in fs): return ("block", ("prod", [("block", v) for v in vs]))      # 器の欄どうしは積で並べる(空白の並びは同じ階を平らに繋ぐ)
             return ("block", vs[0]) if len(vs) == 1 else ("block", ("seq", [("block", v) for v in vs]))
@@ -18561,6 +18759,10 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
             b2 = set(bound) | lam_names(x[1]); e2 = {k_: v_ for k_, v_ in env.items() if k_ not in lam_names(x[1])}
             e2.update(cur_pt[0])
             return (x[0], x[1], low(x[2], b2, e2)) + tuple(x[3:])
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!=="):      # 構造体は、欄の値を並べた器と等しくない(下の段では同じ物になる)
+            ts_ = [stype(y, env) for y in x[2:]]
+            if any(ts_) and ts_[0] != ts_[1] and (all(ts_) or any(len(t) == 1 if t else not single_(y, bound, cur_f[0]) for y, t in zip(x[2:], ts_))):
+                raise AsmError("構造体と、形の違う物(器・数・ほかの欄の構造体)を `==`・`!==` で比べる形は、まだ出せません(構造体は、欄の値を並べた器と等しくありません)")
         if x[0] == "norm" and stype(x[1], env) is not None:      # `||x||` は欄の数。`!_` かもしれない答え(`mk (n > 9) 5` は、実引数が消えて関数のまま)なら 0
             n_ = ("lit", len(stype(x[1], env)))
             return n_ if there_(x[1], bound, env) else ("block", ("bin", "|", ("block", ("bin", "&", ("block", low(x[1], bound, env)), n_)), ("lit", 0)))
@@ -18604,6 +18806,41 @@ def struct_lower(nodes, strict, mono=0, cmap0=None, kept=False):
     for f_, d_ in ptype.items():
         for pn_ in d_:
             if f_ in arity and pn_ in pnames(f_): STRUCT_PARAMS.add((f_, pnames(f_).index(pn_)))
+    import sign_rows
+    crates_ = sign_rows.Crates(nodes); nested_ = any(crates_.fields.values())
+    def hazy_(x, env, f):
+        """構造体かもしれないが、型が決まらない式か(型の決まらない口を通った構造体): 下の段では、欄の値を並べた器と見分けられない"""
+        u = unb(x)
+        if u[0] == "bin" and len(u) == 4 and u[1] == "'" and unb(u[3])[0] in ("id", "lit") and stype(u[2], env) is not None: return False      # 欄の並びが決まった構造体の欄: 構造体なら stype が型を答える
+        return stype(x, env) is None and crates_.at(x, f) & 5
+    def haze_(x, env, f, count=False):
+        """型の決まらない構造体を、器と違う読みになる所に置いていないか。構造体は 1 つの項で、器のように前から要素を取られず、並びや欄に入れても 1 つのまま"""
+        if isinstance(x, list):
+            for y in x: haze_(y, env, f)
+            return
+        if not isinstance(x, tuple) or not x: return
+        fs = fields_of(x); u = unb(x[1][0]) if x[0] in ("seq", "prod") and isinstance(x[1], list) and x[1] else ("",); at = []
+        if fs is not None: at = [v for _, v in fs]
+        elif x[0] == "prod": at = [] if count else x[1]        # 項を数えるだけなら、積の辺はどれも 1 つ
+        elif x[0] == "seq" and len(x[1]) > 1 and not (u[0] == "id" and u[1] in fnames or u[0] in ("sec", "lam")): at = [a for a in x[1] if not count or crates_.at(a, f) & 1]      # `||a r||` の r が構造体を入れた器なら、そのままでよい
+        elif x[0] == "seq" and u[0] == "id" and u[1] in fnames: at = [a for k_, a in enumerate(x[1][1:]) if (u[1], k_) in SPREAD_POS]
+        elif x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^") or x[0] in ("cmp", "neg", "abs"): at = (list(x[1]) if x[0] == "cmp" else list(x[2:]) if x[0] == "bin" else [x[1]]) if crates_.one else []      # 欄が 1 つの構造体は、中の数と同じ物で運ぶ
+        elif x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (crates_.one or not any(single_(y, set(), f) for y in x[2:])): at = list(x[2:])      # 2 つ以上の欄の構造体は、数とは等しくない
+        elif nested_ and (x[0] == "norm" or x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[3])[:1] != ("id",)):
+            at = [x[1] if x[0] == "norm" else x[2]]            # 欄に構造体を置く構造体は、葉を平らに並べて運ぶので、位置と数が違う
+            kn_ = unb(at[0]); ty_ = {t for _, t in stype(kn_[2], env) or ()} if kn_[0] == "bin" and len(kn_) == 4 and kn_[1] == "'" else set()
+            if len(ty_) == 1 and None not in ty_ and all(t is None for _, t in next(iter(ty_))): at = []      # どの欄にも同じ並びの構造体がある `(ln p q) ' (@k) ' 0` は、葉の数がそろっている
+        if x[0] == "seq" and u[0] == "sec" and len(x[1]) > 1 and (u[1] in ("fold", "mapf") or len(u) > 4 and u[4]):
+            for a in x[1][1:]:
+                a = unb(unb(a)[2]) if unb(a)[0] == "post" and len(unb(a)) == 3 else a
+                if fields_of(a) is None and (stype(a, env) is not None or crates_.at(a, f) & 1): raise AsmError("構造体かもしれない物を、畳む点なし `[+] v`・写像の点なし `[* 2,] v` に当てる形は、まだ出せません(構造体は 1 つの項で、欄の値を並べた器ではありません)")
+        if any(hazy_(a, env, f) for a in at): raise AsmError("構造体かもしれない物で、欄の並びが前もって決まらない物(残りの口 `[~p]` を通した構造体など)を、並びの項・欄・ほかの関数の口に置く形は、まだ出せません(構造体は 1 つの項で、器のように要素を配りません)")
+        if x[0] == "lam": return haze_(x[2], env, f)
+        for y in kids(x):
+            if isinstance(y, (tuple, list)): haze_(y, env, f, x[0] == "norm" or count and x[0] == "block")
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd; f_ = d[1] if d[0] == "def" and d[2][0] == "lam" else None
+        haze_(d[2] if d[0] == "def" else d, ptype.get(f_, {}) if f_ else {}, f_)
     cur_pt = [{}]; cur_f = [None]
     out = []
     for nd in nodes:
@@ -18628,6 +18865,7 @@ FN_PARAMS = set()      # (関数, 口の番号): defunc で番地(閉包)が流�
 DEFUNCED = [False]     # 関数の番地を印に直した(defunc)後か
 SPREAD_DONE = [False]  # 器の受け方(前から要素を取る口)の検査を、直す前に済ませたか
 SPREAD_POS = set()     # (関数, 口の番号): 器が来ると前から要素を取る口(裸の口・最後でない括りの口)
+REST_LAST = set()      # 最後が括りの口の関数(残りの実引数を全部受ける)
 WHOLE_ARGS = set()     # (関数, 口の番号, 実引数の字面): `(~x)` を外して丸ごと渡した実引数
 STRUCT_PARAMS = set()  # (関数, 口の番号): 構造体を受ける口(構造体は前から要素を取らない)
 STRUCT_ROWS = set()    # 構造体を空白で並べた値の定義 `nn : pt qt` の名前(struct_rows が見つける)
@@ -19063,10 +19301,16 @@ def defunc(nodes):
         if x[0] == "cmp": return any(absorbing(y, f) for y in x[1]) and not all(o in ("==", "!==") for o in x[2])
         if x[0] == "neg": return absorbing(x[1], f)
         return False
+    keepf_ = acts_keeper(nodes)
+    def rest_(x, f):                                     # 吸う `!_` に畳む計算の、項(中の書き込みは起きる)
+        u = unb(x)
+        if u[0] == "bin" and len(u) == 4 and u[1] in ARITH_OPS and absorbing(u, f) and not isF(u, f): return rest_(u[2], f) + rest_(u[3], f)
+        if u[0] in ("cmp", "neg") and absorbing(u, f) and not isF(u, f): return [z for y in (u[1] if u[0] == "cmp" else u[1:]) for z in rest_(y, f)]
+        return [x]
     def kill(x, f):                                      # 関数を指す番地を当てた値の演算子の答えは `!_`(R62・level-mismatch。算術を通って吸う。`==`・`!==` は木の同一性で比べるので残す)
         if isinstance(x, list): return [kill(y, f) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] in ("bin", "cmp", "neg") and not isF(x, f) and (x[0] != "bin" or (len(x) == 4 and x[1] in ARITH_OPS)) and absorbing(x, f): return UNIT_NODE_S
+        if x[0] in ("bin", "cmp", "neg") and not isF(x, f) and (x[0] != "bin" or (len(x) == 4 and x[1] in ARITH_OPS)) and absorbing(x, f): return keepf_(rest_(x, f), UNIT_NODE_S)
         return tuple(kill(y, f) if isinstance(y, (tuple, list)) else y for y in x)
     ch_ = True
     while ch_:
@@ -19683,8 +19927,23 @@ def pre_lower(nodes, layer=None):
                 elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
                 if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
         return acc
-    def writes_(x, acc):                                     # 式の中の、いちばん外の書き込み(左から)
-        if isinstance(x, tuple) and x[:2] == ("bin", "#"): acc.append(x)
+    wfn_ = {}
+    def wfns_(x):                                            # 式の中か、呼ぶ関数の本体(その先も)に、書き込みがあるか
+        def here(y, out):
+            if isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and isinstance(y[1], str): out.add(y[1]); return False
+            return isinstance(y, tuple) and y[:2] == ("bin", "#") or isinstance(y, (tuple, list)) and any([here(z, out) for z in y if isinstance(z, (tuple, list))])
+        todo, seen = set(), set()
+        if here(x, todo): return True
+        for f in sorted(todo):
+            if f not in wfn_:
+                done, work, hit = {f}, [f], False
+                while work and not hit:
+                    new = set(); g = work.pop(); hit = wfn_.get(g) or any([here(nd[2], new) for nd in out if nd[0] == "def" and nd[1] == g and nd[2][0] == "lam"]); work += new - done; done |= new
+                wfn_[f] = bool(hit)
+            if wfn_[f]: return True
+        return False
+    def writes_(x, acc):                                     # 式の中の、いちばん外の書き込みと、書き込みのある関数の呼び(左から)。条件で選ぶ式は、選び方ごと残す
+        if isinstance(x, tuple) and (x[:2] == ("bin", "#") or (x[:1] == ("cases",) or x[:1] == ("bin",) and x[1] in ("&", "|", ";") or x[:1] == ("seq",) and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",)) and wfns_(x)): acc.append(x)
         elif isinstance(x, (tuple, list)):
             for y in x: writes_(y, acc)
         return acc
@@ -19717,7 +19976,7 @@ def pre_lower(nodes, layer=None):
             raise AsmError("番地の先を、字面の 0 以上の整数でない鍵で引く形はまだ出せません(`0x… ' 式`。alpha1 R26)")
         if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "==", "!=="))) and atype(x) == "X":
             say_mix_(x); r = U_NODE
-            for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w), r))      # 中の書き込みは起きる
+            for w in reversed(writes_(x, [])): r = ("block", ("bin", "&", ("block", w if w[:2] == ("bin", "#") else ("bin", "|", ("block", w), ("lit", 0))), r))      # 中の書き込みは起きる(答えが `!_` の呼びでも、後ろへ進む)
             return r
         return tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
     if anames or any("Address" in repr(nd) for nd in out):
@@ -22728,6 +22987,11 @@ def fn_addr_values(nodes):
     仮引数や局所の定義で同じ名前を束ね直す所の中は触らない。"""
     U = ("id", "__")
     AB = ("block", ("id", "__"), "absorbed")        # 番地の算術の `!_`: 外の値の演算子と比べは何段でも `!_` を運ぶ(R62。数の `x + !_` の単位律で消えない)
+    keepab_ = acts_keeper(nodes)
+    def isab(y): return isinstance(y, tuple) and y[:1] == ("block",) and y[2:] == ("absorbed",)
+    def absorb(*ys):
+        """項 ys を持つ計算の、運ぶ `!_`。項の中の書き込みや装置の読みは、書いた順に残す"""
+        r = keepab_([y for y in ys if y != AB], ("id", "__")); return AB if r == ("id", "__") else ("block", r, "absorbed")
     tops = [d for d in (n[1] if n[0] == "export" else n for n in nodes) if isinstance(d, tuple) and d[:1] == ("def",)]
     cnt = {}
     for d in tops: cnt[d[1]] = cnt.get(d[1], 0) + 1
@@ -22835,14 +23099,14 @@ def fn_addr_values(nodes):
             x = (x[0], x[1], U if st(x[2]) in HOLES else x[2], U if st(x[3]) in HOLES else x[3])
         if x[0] in ("neg", "abs") and len(x) == 2 and st(x[1]) in HOLES: return U        # `-_`・`|_|`(R87)
         if x[0] == "post" and len(x) == 3 and x[1] == "!" and st(x[2]) in HOLES: return U     # `_!`
-        if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return AB          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
+        if x[0] in ("neg", "abs") and len(x) == 2 and isfa(x[1], hid): return absorb(x[1])          # 関数の番地に当てた値の演算子(R62。`|$inc|`)
         if x[0] == "abs" and len(x) == 2 and st(x[1])[:1] == ("id",) and (st(x[1])[1] in funcs or st(x[1])[1] in idn) and st(x[1])[1] not in hid: return U     # 関数に当てた値の演算子は解なし(R87。`|inc| 5` は 5)
         if x[0] == "sec" and len(x) >= 4 and x[2] in VOPS and isinstance(x[3], tuple) and st(x[3])[:1] == ("id",) and (st(x[3])[1] in funcs or st(x[3])[1] in idn) and st(x[3])[1] not in hid: return U      # `[+ inc]`・`[+ i]` の被演算子の関数(R87)
-        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return AB      # 関数の番地と値の `==`(R62)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!==") and (isfa(x[2], hid) and nonfn(x[3], hid) or isfa(x[3], hid) and nonfn(x[2], hid)): return absorb(x[2], x[3])      # 関数の番地と値の `==`(R62)
         if x[0] == "input" and len(x) == 2:          # `!_` と分かる物を `@` で開いても `!_`(R78。`@[$w]`・`@w` の w が無い欄)
             y_ = st(walk(x[1], hid))
             if y_ in (U, AB) or y_ == st(AB) or y_[:1] == ("id",) and y_[1] in unit_names and y_[1] not in hid: return U
-        if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return AB
+        if x[0] == "bin" and len(x) == 4 and x[1] in ARITH and (isfa(x[2], hid) or isfa(x[3], hid)): return absorb(x[2], x[3])
         if x[0] == "bin" and len(x) == 4 and x[1] in ("&", "|") and st(x[2])[:1] == ("addr",) and st(walk(x[2], hid))[:1] == ("addr",) and fa_(st(walk(x[2], hid))[1], hid): return walk(x[3 if x[1] == "&" else 2], hid)      # 関数の番地は、いつも値(`!_` でない)
         if x[0] == "cases" and isinstance(x[1], list):
             x = ("cases", [(one_(c, hid) if c is not None else None, v) for c, v in x[1]]) + tuple(x[2:])
@@ -22855,19 +23119,19 @@ def fn_addr_values(nodes):
             c_ = k_[1] if k_[:1] == ("lit",) and type(k_[1]) is int else (-st(k_[1])[1] if k_[:1] == ("neg",) and st(k_[1])[:1] == ("lit",) and type(st(k_[1])[1]) is int else None)
             if c_ in (0, -1): return walk(x[2], hid)
             if c_ is not None: return U
-        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return AB
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) == 2 and st(x[1][0])[:1] == ("sec",) and st(x[1][0])[2] in ARITH and isfa(x[1][1], hid): return absorb(x[1][1])
         if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and st(x[1][0])[:1] == ("input",):      # `(@$[+ 1]) 3` は `[+ 1] 3`(番地を開けば元の関数、R99)
             a_ = st(walk(st(x[1][0])[1], hid))
             if a_[:1] == ("addr",) and st(a_[1])[0] in ("sec", "seq"): return walk((x[0], [("block", st(a_[1]))] + x[1][1:]) + tuple(x[2:]), hid)
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and st(x[3])[:1] == ("id",): r = (x[0], x[1], walk(x[2], hid), x[3])      # 裸の名前の鍵は欄の名前(R26)。同じ名前の定義が `!_` でも、鍵は置き換えない
         else: r = tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
-        if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (r[2] == AB or r[3] == AB): return AB      # 運ぶ
-        if r[0] == "cmp" and any(y == AB for y in r[1]): return AB
-        if r[0] == "block" and len(r) == 2 and r[1] == AB: return AB
-        if r[0] == "bin" and len(r) == 4 and r[1] == "'" and st(r[2]) in (U, st(AB)): return st(r[2]) if st(r[2]) == U else AB      # `!_` の添字は `!_`
-        if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2 and st(r[1][0])[:1] == ("sec",) and st(r[1][0])[2] in ARITH + ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and any(y == AB for y in r[1][1:]): return AB      # 値の演算子と比べの括りは運ぶ(`|`・`&` は運ばない)
+        if r[0] == "bin" and len(r) == 4 and (r[1] in ARITH or r[1] in ("==", "!==")) and (isab(r[2]) or isab(r[3])): return absorb(r[2], r[3])      # 運ぶ
+        if r[0] == "cmp" and any(isab(y) for y in r[1]): return absorb(*r[1])
+        if r[0] == "block" and len(r) == 2 and isab(r[1]): return r[1]
+        if r[0] == "bin" and len(r) == 4 and r[1] == "'" and (isab(r[2]) or st(r[2]) in (U, st(AB))): return st(r[2]) if st(r[2]) == U else absorb(r[2], r[3])      # `!_` の添字は `!_`
+        if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2 and st(r[1][0])[:1] == ("sec",) and st(r[1][0])[2] in ARITH + ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and any(isab(y) for y in r[1][1:]): return absorb(*r[1][1:])      # 値の演算子と比べの括りは運ぶ(`|`・`&` は運ばない)
         if r[0] == "id" and r[1] not in hid and r[1] in carry: return carry[r[1]]           # 名前は運ぶ(R62)
-        if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return AB      # 返値も運ぶ
+        if r[0] == "seq" and isinstance(r[1], list) and r[1] and st(r[1][0])[:1] == ("id",) and st(r[1][0])[1] in fcarry and st(r[1][0])[1] not in hid: return absorb(r)      # 返値も運ぶ
         return r
     # 括りの仮引数(`[a ~r]`)の名前で、呼ぶ所の実引数のどれにも関数(番地・関数の名前・括り)が無い物: 値だけが来る(`$a` は `!_`)
     heads, uses = {}, {}
@@ -22937,8 +23201,8 @@ def fn_addr_values(nodes):
         for n in out:
             if n[0] == "def" and cnt.get(n[1]) == 1:
                 b_ = st(n[2])
-                if b_ == U or b_ == st(AB) or n[2] == AB: c2[n[1]] = AB if (n[2] == AB or b_ == st(AB) and n[2] != U) else U
-                elif b_[:1] == ("lam",) and (b_[2] == AB or st(b_[2]) == st(AB)): f2.add(n[1])
+                if b_ == U or b_ == st(AB) or isab(n[2]): c2[n[1]] = AB if (isab(n[2]) or b_ == st(AB) and n[2] != U) else U
+                elif b_[:1] == ("lam",) and (isab(b_[2]) or st(b_[2]) == st(AB)): f2.add(n[1])
         if c2 == carry and f2 == fcarry: break
         carry, fcarry = c2, f2
     return out
@@ -23023,7 +23287,7 @@ def rest_args(nodes, undef=()):
         if x[0] == "seq" and x[1]:
             h = st(x[1][0])
             if h[0] == "sec" and sign_rows.is_map(h): i_, l_ = sight_(); return i_.fades(h, l_) or all(mayv(y, hid, seen) for y in x[1][1:])      # 答えの消えうる写像(選択写像など)は、空になりうる
-            if h[0] == "id" and h[1] not in hid and h[1] in top and any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[h[1]]): return True
+            if h[0] == "id" and h[1] not in hid and h[1] in top and any(isinstance(r, tuple) and r[:1] == ("lam",) for r in top[h[1]]): i_, l_ = sight_(); return i_.level(x, l_) == 2      # 必ず値を答える呼び `(ln x)` は消えない
             return len(x[1]) > 1 and all(mayv(y, hid, seen) for y in x[1])      # 書き並べた器 `((tl r) (tl r))` は、項が全部消えれば空
         return x[0] in ("neg", "abs") and mayv(x[1], hid, seen) or x[:2] == ("post", "~") and len(x) == 3 and mayv(x[2], hid, seen)
     def rw(x, hid):
@@ -24087,6 +24351,36 @@ def _walk_ids(x):
     elif isinstance(x, list):
         for y in x: yield from _walk_ids(y)
 
+def fn_names_(nodes):
+    """丸ごとの関数と分かる名前のうち、仮引数が名前だけの関数の定義でない物: 節・写像・関数・口の残る適用・合成に付けた名前(`p1 : [+ 1]`・`q1 : inc`・`ad : add 1`)と、括りの口のある関数(`tl : [a ~r] ? r`)。
+    論理の鎖・`,` の辺と、計算・比べの項に、じかに立つ名前だけを見る(ほかに立つ所では使わない)"""
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) >= 2: x = x[1]
+        return x
+    defs, at = {}, set()
+    def walk(x):
+        if isinstance(x, tuple) and x:
+            for y in x[1] if x[0] in ("prod", "cmp") and len(x) > 1 and isinstance(x[1], list) else x[2:4] if x[0] == "bin" and len(x) == 4 and x[1] not in ("'", "@", "#", "~") else x[1:2] if x[0] in ("neg", "abs", "norm") else ():
+                u = unb(y)
+                if isinstance(u, tuple) and u[:1] == ("id",) and len(u) == 2: at.add(u[1])
+        if isinstance(x, (tuple, list)):
+            for y in x:
+                if isinstance(y, (tuple, list)): walk(y)
+    for n in nodes:
+        d = n[1] if n[0] == "export" and len(n) > 1 and isinstance(n[1], tuple) else n
+        if d[0] == "def" and isinstance(d[1], str): defs[d[1]] = d[2]
+        walk(d)
+    def may(k):
+        u = unb(defs[k])
+        if not isinstance(u, tuple) or not u: return False
+        if u[0] == "lam": return any(isinstance(q, tuple) and q[:1] == ("destr",) for q in u[1] or [])
+        return u[0] in ("sec", "id", "seq") or u == HOLE_NODE
+    cand = {k for k in at if k in defs and may(k)}
+    if not cand: return frozenset()
+    import sign_rows
+    inf = sign_rows.Info(nodes, True)
+    return frozenset(k for k in cand if inf.whole(("id", k), {}))
+
 def drop_fn_factors(nodes):
     """当てない `,` の積(頭に置いて実引数を当てる `(f , g) x` でない物)の、関数の因子は消える(R47: 残った関数は消える)。
     処理系: `inc , 5` は 5、`inc , n , 2` は [n, 2]、`inc , double` は `!_`。因子が1つ残れば因子そのもの、無くなれば `!_`。
@@ -24097,7 +24391,8 @@ def drop_fn_factors(nodes):
         d_ = n_[1] if n_[0] == "export" and len(n_) > 1 and isinstance(n_[1], tuple) else n_
         if d_[0] == "def" and isinstance(d_[1], str) and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and d_[2][1] and d_[1] not in ar:
             ar[d_[1]] = sum(1 for q_ in d_[2][1] if not (isinstance(q_, tuple) and q_[:1] == ("name",) and len(q_) > 2 and q_[2] is not None)) or len(d_[2][1])      # 既定値の無い口の数。既定値の口だけが残る適用(`gq 1 , 2`)は、2 つ以上残る `,` では既定値で埋めた値(R124)
-    if not ar: return nodes
+    fnv_ = fn_names_(nodes)
+    if not ar and not fnv_: return nodes
     tot_ = {d_[1]: len(d_[2][1]) for n_ in nodes for d_ in [n_[1] if n_[0] == "export" and len(n_) > 1 and isinstance(n_[1], tuple) else n_] if d_[0] == "def" and isinstance(d_[1], str) and d_[1] in ar and d_[2][:1] == ("lam",)}      # 口の数
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
@@ -24129,7 +24424,8 @@ def drop_fn_factors(nodes):
         y = unb(y)
         if not isinstance(y, tuple) or not y: return False
         if y in (("hole",), ("not", ("hole",))): return True          # 恒等射 `_` も丸ごとの関数(V4 の 1: id の辺は単位でなく関数の辺)
-        if y[0] == "id" and y[1] in ar and y[1] not in sc: return True
+        if y[0] == "id" and (y[1] in ar or y[1] in fnv_) and y[1] not in sc: return True
+        if y[0] == "seq" and len(y) == 2 and isinstance(y[1], list) and len(y[1]) > 1 and all(isfn(z, sc) for z in y[1]): return True      # 関数だけを並べた合成 `(inc dbl)`
         if y[0] == "seq" and y[1] and unb(y[1][0])[:1] == ("id",) and unb(y[1][0])[1] in ar and unb(y[1][0])[1] not in sc \
                 and 1 <= len(y[1]) - 1 < ar[unb(y[1][0])[1]] and not any(unb(z)[:1] in (("hole",), ("not",), ("post",)) for z in y[1][1:]) \
                 and all(unb(z)[:1] in (("lit",), ("id",)) and (one_(z, sc) or unb(z) == ("id", "__")) for z in y[1][1:]):      # `(v3 vs) , 1`(vs : 10 20 30)の v3 は口が埋まっている
@@ -24465,12 +24761,13 @@ def strict_lower(nodes, comp_only=False):
         d = nd[1] if nd[0] == "export" else nd
         if d[0] != "def": return nd
         r = d[2]
-        while isinstance(r, tuple) and r and r[0] == "block" and isinstance(r[1], tuple) and r[1] and r[1][0] in ("block", "lam"): r = r[1]
-        if r is d[2] or r[0] != "lam": return nd
+        while isinstance(r, tuple) and r and r[0] == "block" and isinstance(r[1], tuple) and r[1] and (r[1][0] in ("block", "lam", "sec") or r[1] == HOLE_NODE): r = r[1]
+        if r is d[2] or r[0] not in ("lam", "sec") and r != HOLE_NODE: return nd      # 括った節・恒等射 `p1 : ([* 2])` も同じ
         d2 = ("def", d[1], r) + tuple(d[3:])
         return ("export", d2) if nd[0] == "export" else d2
     nodes = [unlam(nd) for nd in nodes]
-    nodes = merge_default_partials(nodes)
+    import sign_rows
+    nodes = sign_rows.unfold(merge_default_partials(nodes))      # 器を選ぶ畳み `[|] (1 2) 3` は、中置 `(1 2) | 3` と同じに読む
     idn, arity = set(), {}
     dfl_fns, dfl_ps = set(), {}                        # 既定値の口を持つ関数(仮引数が全部名前)と、その仮引数
     bodies_ = {}
@@ -24754,6 +25051,7 @@ def strict_lower(nodes, comp_only=False):
         if d[2] == HOLE_NODE: idn.add(d[1])
         elif d[2][0] == "lam" and d[2][1] is not None and all(isinstance(sp, tuple) and sp and sp[0] == "name" and (len(sp) < 3 or sp[2] is None) for sp in d[2][1]):
             arity[d[1]] = len(d[2][1])
+    fnv_ = fn_names_(nodes) if not comp_only else frozenset()      # ほかの、関数と分かる名前
     def is_id(x):
         while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
         return x == HOLE_NODE or (isinstance(x, tuple) and x and x[0] == "id" and x[1] in idn)
@@ -24787,7 +25085,7 @@ def strict_lower(nodes, comp_only=False):
         elif x[0] == "bin" and len(x) == 4 and x[1] in ("|", ";"):
             l, r = (None if k is None else ("f", left(e, c)) if k == "f" else ("u", None) for e in x[2:] for k, c in [chain_of(e)])
             if l is not None and r is not None: fc = r if l[0] == "u" else l if r[0] == "u" else ("u", None)      # V7: `!_` の辺は単位で消える。両方とも丸ごとの関数なら `!_`
-        if is_id(x) or x[0] == "id" and x[1] in arity: return "f", fc
+        if is_id(x) or x[0] == "id" and (x[1] in arity or x[1] in fnv_): return "f", fc
         if const_unit(x): return "u", fc
         return (None if fc is None else fc[0]), fc
     def edge_kind(x):
@@ -24844,7 +25142,7 @@ def strict_lower(nodes, comp_only=False):
         """値の所に丸ごと立つ関数(名前・関数だけの鎖・字面の実引数だけで口が残る適用)。恒等射は除く"""
         y = unb(x)
         if not isinstance(y, tuple) or not y or is_id(y): return False
-        if y[0] == "id": return y[1] in arity or (y[1] in dfl_ps and any(len(sp) < 3 or sp[2] is None for sp in dfl_ps[y[1]]))      # 既定値の口の関数も、既定値の無い口があれば関数(`gd (3 < 2)` の実引数が消えた形)
+        if y[0] == "id": return y[1] in arity or y[1] in fnv_ or (y[1] in dfl_ps and any(len(sp) < 3 or sp[2] is None for sp in dfl_ps[y[1]]))      # 既定値の口の関数も、既定値の無い口があれば関数(`gd (3 < 2)` の実引数が消えた形)
         if y[0] == "seq" and y[1] and unb(y[1][0])[0] == "id" and unb(y[1][0])[1] in arity:
             return 0 < len(y[1]) - 1 < arity[unb(y[1][0])[1]] and all(lit_only(a) for a in y[1][1:])
         if y[0] in ("prod", "bin") and fn_chain(y) is not None: return True
@@ -25132,6 +25430,7 @@ def strict_lower(nodes, comp_only=False):
             fl[0] = True; return ("F", x)                          # 口の残る適用(`add 1`)も丸ごとの関数
         if const_unit(x) or x == ("id", "__"): return ("U",)
         if x[0] == "seq" and x[1] and all(is_id(z) for z in x[1]): fl[0] = True; return ("F", HOLE_NODE)      # id の並び(`i i`)も丸ごとの関数(恒等射)
+        if x[0] == "seq" and len(x[1]) >= 2 and all(fnpart_(z) for z in x[1]): fl[0] = True; return ("F", x)
         if x[0] == "prod" and isinstance(x[1], list):
             rs = [hred_(e, fl) for e in x[1]]
             if any(r is None for r in rs): return None
@@ -25166,6 +25465,25 @@ def strict_lower(nodes, comp_only=False):
             return None
         if fnish(x) or _node_kinds(x) & {"lam", "addr", "faddr", "sec"}: return None      # 関数の番地・点なしの節などは、前からの読みに任せる
         return ("V", x)
+    def fnpart_(z):
+        """丸ごとの関数: 名前・恒等射・字面の実引数だけで口の残る適用・それだけを並べた合成"""
+        z = unb(z)
+        if not isinstance(z, tuple) or not z: return False
+        if is_id(z) or edge_kind(z) == "f" or z[0] == "id" and fnish(z): return True
+        if z[0] != "seq" or len(z) != 2 or len(z[1]) < 2: return False
+        h = unb(z[1][0]); return all(fnpart_(w) for w in z[1]) or h[:1] == ("id",) and isinstance(arity.get(h[1]), int) and len(z[1]) - 1 < arity[h[1]] and all(lit_only(a) and not const_unit(a) for a in z[1][1:])
+    def put_(f, args):
+        """関数 f に実引数を当てた並び。口の残る適用・既定値の口のある関数を含む合成は、左から順に通す(`(inc fo) 8` は `fo (inc 8)`)"""
+        u = unb(f)
+        if u[0] == "seq" and len(u[1]) >= 2 and all(fnpart_(z) for z in u[1]) and not all(edge_kind(z) == "f" and unb(z)[0] == "id" for z in u[1]):
+            if len(args) != 1 or read_("kind", args[0]) != "s": raise AsmError("適用の頭の鎖に残る、口の残る適用・既定値のある関数を含む合成へ、器か 2 つ以上の実引数を渡す形は、まだ出せません")
+            v = put_(u[1][0], args)
+            for z in u[1][1:]:
+                h = unb(v[1][0])                         # 途中の段の答えは値: 残った既定値の口は、既定値で埋める
+                if h[:1] == ("id",) and h[1] in dfl_ps: v = ("seq", list(v[1]) + [("id", "__")] * (len(dfl_ps[h[1]]) - len(v[1]) + 1))
+                v = put_(z, [("block", v)])
+            return v
+        return ("seq", list(u[1]) + args) if u[0] == "seq" and fnpart_(u) and not all(fnpart_(z) for z in u[1]) else ("seq", [f] + args)
     def hleaves_(x, fl, out):
         """頭の鎖の葉を分ける: ("F", 関数)・("U",)・("K", 値。`!_` にならない字面)・("M", 値。実行時に `!_` もある)。読めない葉があれば None"""
         x = unb(x)
@@ -25178,7 +25496,7 @@ def strict_lower(nodes, comp_only=False):
             return None if l is None or r is None else ("op", x[1], l, r)
         if is_id(x) or edge_kind(x) == "f": fl[0] = True; return ("F", surv(x) if not is_id(x) else HOLE_NODE)
         if x[0] == "seq" and x[1] and all(is_id(z) for z in x[1]): fl[0] = True; return ("F", HOLE_NODE)
-        if x[0] == "seq" and len(x[1]) >= 2 and all(is_id(z) or edge_kind(z) == "f" for z in x[1]): fl[0] = True; return ("F", x)      # 関数の名前だけの並び(`i i`)は合成で、丸ごとの関数
+        if x[0] == "seq" and len(x[1]) >= 2 and all(fnpart_(z) for z in x[1]): fl[0] = True; return ("F", x)      # 関数だけの並び(`i i`・`inc (add 1)`)は合成で、丸ごとの関数
         if x[0] == "seq" and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in arity and isinstance(arity[unb(x[1][0])[1]], int) \
                 and 0 < len(x[1]) - 1 < arity[unb(x[1][0])[1]] and all(lit_only(a) and not const_unit(a) for a in x[1][1:]):
             fl[0] = True; return ("F", x)
@@ -25273,7 +25591,7 @@ def strict_lower(nodes, comp_only=False):
                 # 値の辺が 2 つ以上残る組み合わせ(`,` が残る入れ子の器)は、枝ごとに入れ子か平らかが変わるのでまだ出せない
                 raise AsmError("適用の頭の `,` の鎖で、値の辺が 2 つ以上残りうる形はまだ出せません(入れ子かどうかが実行時に変わる。V4)")
             if r[0] == "U": return args[0] if len(args) == 1 else ("seq", list(args))
-            if r[0] == "F": return ("seq", [r[1]] + list(args))
+            if r[0] == "F": return put_(r[1], list(args))
             return ("seq", [("block", r[1])] + list(args))
         if any(recur_(x) for x in out.values()): raise AsmError("適用の頭の鎖で、`!_` かどうかで読みが変わる辺が、自分を呼びうる関数の呼びです。まだ出せません(前もって評価すると止まらないことがある。V4・V7)")
         rs_ = []
@@ -25356,6 +25674,7 @@ def strict_lower(nodes, comp_only=False):
         if not pure_(r[1]): raise AsmError("適用の頭の鎖で、`!_` かどうかで関数か値かが決まる辺が、書き込みを含む式です。まだ出せません(V4・V7)")
         return ("cases", [(r[1], ("seq", [("block", r[1])] + args)), (None, ("seq", [r[2]] + args))])
     in_blk_ = [False]                                  # いま直す節が、括りの中にじかに立つか
+    two_ = [False]                                     # いま直す節が、決まった口 2 つ以上の関数の実引数か
     def thin_name_(x):
         """無いかもしれない仮引数の名前か(残りの器 `[z ~r]` の r は空、`[a b]` の b は足りないことがある)"""
         u = unb(bare_(x)); f = sight_[0].fns.get(here_[0]) if u[:1] == ("id",) and sight_ else None
@@ -25417,7 +25736,7 @@ def strict_lower(nodes, comp_only=False):
             def plain_(y):                             # 関数になりえない項(名前・点なしの節・関数を含まない): `3 & inc` は処理系で関数の選びの読みになる
                 if isinstance(y, list): return all(plain_(z) for z in y)
                 if not isinstance(y, tuple) or not y: return True
-                if y[0] in ("id", "sec", "lam", "addr"): return False
+                if y[0] in ("id", "sec", "lam", "addr", "hole"): return False      # 恒等射 `_` も関数: `||(3 & _)||` は、`&` の右に残った関数が `!_`(V7)になって 0
                 return all(plain_(z) for z in kids(y) if isinstance(z, (tuple, list)))
             if nz_(n[2]) and (n[1] == "|" or plain_(n[3])):      # 左が `!_` にならない選び: `a | b` は a、`a & b` は b(処理系: `(@a) | 2.5` は a、`(@a) & 2.5` は 2.5)
                 return low(n[2]) if n[1] == "|" else low(n[3])
@@ -25468,7 +25787,7 @@ def strict_lower(nodes, comp_only=False):
         if not head and (n[0] == "prod" or n[0] == "bin" and len(n) == 4 and n[1] in ("|", ";", "&")):
             vc_ = vchain2_(n)
             if vc_ is not None: return low(vc_)
-        if n[0] in ("prod", "bin") and not head:
+        if n[0] in ("prod", "bin") and (not head or n[0] == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;", "==", "!==")):      # 計算の項は、並びの頭でも評価する所(`(x + p1) 8` は `[5, 8]`)
             m = tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
             def smalll_(y):
                 u = unb(y)
@@ -25477,6 +25796,10 @@ def strict_lower(nodes, comp_only=False):
                 raise AsmError("既定値のある関数に口より多い実引数を渡した答え(答えの後ろに余りを積んだ器)を、大きさの分からない数で繰り返す・分ける形はまだ出せません")
             if m[0] == "bin" and len(m) == 4 and m[1] not in ("|", ";"):           # 演算・`&` の項に立つ丸ごとの関数は `!_`(値の所の関数)
                 m = (m[0], m[1], unitize(m[2]), unitize(m[3]))
+            if fnv_ and not at_[0] and m[0] == "prod" or fnv_ and not at_[0] and m[0] == "bin" and len(m) == 4 and m[1] in ("|", ";"):
+                # 実引数・並びの項に置いた鎖 `ln (p1 | (x > 9))`: 値の辺が `!_` なら、関数 p1 が残って、口に入るか後ろの項を取る(V3・V7)。値の辺が必ず残る時だけ、関数の辺を消す
+                es_ = m[1] if m[0] == "prod" else m[2:]
+                if any(unb(surv(e_))[:1] == ("id",) and unb(surv(e_))[1] in fnv_ for e_ in es_ if edge_kind(e_) == "f") and not any(edge_kind(e_) is None and read_("level", e_) < 2 for e_ in es_): return m
             return vchain(m)
         if n[0] == "cmp":
             return (n[0], [unitize(low(x)) for x in n[1]]) + tuple(n[2:])
@@ -25523,7 +25846,9 @@ def strict_lower(nodes, comp_only=False):
                 it0_ = [("block", ("seq", it0_[:a0_ + 1]))] + it0_[a0_ + 1:]
             n = ("seq", nest_absorb_(it0_)) + tuple(n[2:])
             n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
-            items = [low(x, i == 0) for i, x in enumerate(n[1])]
+            h_, was_ = unb(n[1][0]), two_[0]; two_[0] = h_[:1] == ("id",) and (read_("kind", h_), h_[1] in sight_[0].fns)[1] and sight_[0].reach(h_[1]) >= 2
+            try: items = [low(x, i == 0) for i, x in enumerate(n[1])]
+            finally: two_[0] = was_
             if any(unb(z)[:1] == ("cases",) and ajar_(z) for z in items[1:]): raise AsmError("既定値のある関数に、空になりうる器を渡した適用を、並びの項に置く形は、まだ出せません(空なら既定値の口が開いたまま残り、合成になるか、後ろの項を取ります)")
             if len(items) >= 2 and not (unb(items[0])[:1] == ("id",) and (unb(items[0])[1] in arity or unb(items[0])[1] in dfl_ps)):      # `4 5 (sub (x - 0) (7 6 3))`: 組み分けた項の答えが器なら、並びごと枝に分ける
                 for i_, (y, z) in enumerate(zip(n[1], items)):
@@ -25572,11 +25897,12 @@ def strict_lower(nodes, comp_only=False):
                     es_, b_ = read_("elems", y_), unb(bare_(y_))
                     if es_ is None and b_[0] in ("seq", "prod") and len(b_) == 2 and all(read_("kind", z_) == "s" and not unit_arg_(z_) and not gone_(z_) for z_ in b_[1]): es_ = b_[1]
                     return es_ and [("block", z_) for z_ in es_]
+                def whole_(y_): return y_[:1] == ("block",) and y_[2:3] != ("spid",) and y_[1][:1] == ("block",) and y_[1][1][:1] == ("block",) and read_("level", y_) < 2 and not read_("mayfn", y_)      # 必ずある、1 段上げた器 `(~(7 2))`(三重の括りの印): 値の口に、丸ごと 1 つで入る
                 pos_, need_ = 0, sum(1 for q_ in ps_ if q_[2] is None)
                 for j_, y_ in enumerate(items[1:], 1):      # 値の口に来た器の後ろに、消える(消えうる)実引数 `f2 vk vk (x > 5)` があれば、要素に書き開いて、実引数と口を 1 つずつ合わせる(どの口に来るかで、既定値になるか消えるかが決まる)
                     if pos_ < need_ and unit_arg_(y_): continue
                     if pos_ >= need_ or gone_(y_): break
-                    if read_("kind", y_) == "s": pos_ += 1; continue
+                    if whole_(y_) or read_("kind", y_) == "s": pos_ += 1; continue
                     if not any(unit_arg_(z_) or gone_(z_) for z_ in items[j_ + 1:]): break
                     es_ = cells_(y_) if read_("kind", y_) == "l" else None
                     if es_ is None: raise AsmError("%s: 既定値のある関数に、長さの分からない器の後ろで、`!_`(か、`!_` になりうる物)を渡す形はまだ出せません(どの口に来るかが、器の長さで決まる)" % items[0][1])
@@ -25584,7 +25910,7 @@ def strict_lower(nodes, comp_only=False):
                 for j_, y_ in enumerate(items[1:len(ps_) + 1], 1):      # 席の決まった `!_` から、既定値に置く。値の口に消えうる実引数があれば、後ろの口がずれるので、そこまで
                     if ps_[j_ - 1][2] is not None:
                         if unit_arg_(y_) and plain_dflt_(ps_[j_ - 1][2]): items[j_] = ("block", ps_[j_ - 1][2])
-                    elif unit_arg_(y_) or gone_(y_) or read_("kind", y_) != "s": break
+                    elif unit_arg_(y_) or gone_(y_) or read_("kind", y_) != "s" and not whole_(y_): break
                 if any(unit_arg_(y_) for y_ in items[1:]) and any(not unit_arg_(y_) and not lit_known_(y_) and not sure_(y_) and (maybe_unit_expr_(y_) or gone_call_(y_)) for y_ in items[1:]):
                     raise AsmError("%s: 既定値のある関数に、字面の `!_` と、実行時に `!_` になりうる実引数を一緒に渡す形はまだ出せません(消える・既定値で埋める口の数え方が実行で決まる)" % items[0][1])
                 for i_ in range(1, len(items)):
@@ -25702,6 +26028,12 @@ def strict_lower(nodes, comp_only=False):
                 k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
+            if len(items) >= 2 and any(is_id(y) for y in items[1:]) and unb(items[0])[0] not in ("sec", "lam", "addr") and not (unb(items[0])[:1] == ("id",) and (unb(items[0])[1] in bodies_ or unb(items[0])[1] in fnv_)):      # 値の並びの途中・終わりの恒等射は、後ろの項をそのまま返すか、余って消える(V3)。前の項が消えうる時は、恒等射が残るので外さない
+                kept_ = []
+                for y in items:
+                    if is_id(y) and (at_[0] or any(read_("level", z) < 2 and not fnish(z) for z in kept_)): continue
+                    kept_.append(y)
+                if not two_[0] or len(kept_) > 1 or unb(kept_[0])[0] != "seq" or read_("kind", kept_[0]) == "s": items = kept_      # 決まった口 2 つ以上の関数へ渡す `((tl vs) _)` は、書いた並び(長さの見える器)。中の呼びだけを残すと、長さの見えない器(R143)に見える
             if items and items[0][0] == "id" and items[0][1] in arity:
                 k, got, out = arity[items[0][1]], 0, [items[0]]
                 for x in items[1:]:
@@ -26139,7 +26471,7 @@ def main_(argv):
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
                 try:
-                    nx_ = sign_rows.streams(ns_)                             # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    ns_ = sign_rows.unlift(ns_); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
                     if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
