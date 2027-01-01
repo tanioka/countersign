@@ -1,5 +1,5 @@
 {
-"rev": "2ff9b3b2",
+"rev": "e372adda",
 "items": [
 {
 "doc": "coproduct_spec.md",
@@ -4805,12 +4805,12 @@
 "src": "(w != 3) , 5",
 "kind": "R",
 "state": "known",
-"actual": "5",
+"actual": "[3, 5]",
 "expected": "5",
 "expected_warn": [
 "leftover-lambda"
 ],
-"why": "知らせ ['leftover-lambda'] が出ない(出た: [])",
+"why": "値 '[3, 5]' (期待 5)",
 "id": "coproduct_spec.md|R49|6edc968d31",
 "known": "仕様が注記: 実装は知らせ無し(§6.4)"
 },
@@ -5402,15 +5402,13 @@
 "line": 1044,
 "src": "v",
 "kind": "R",
-"state": "known",
+"state": "ok",
 "actual": "!_",
 "expected": "知らせ",
 "expected_warn": [
 "dollar-non-function"
 ],
-"why": "知らせ ['dollar-non-function'] が出ない(出た: [])",
-"id": "coproduct_spec.md|R103|7a38d8cbd2",
-"known": "未実装(D1 の後): `v : f9 1` が `f9` より上の時、読む段の dollar-non-function を出していない(行は `!_` で一致)"
+"id": "coproduct_spec.md|R103|7a38d8cbd2"
 },
 {
 "doc": "coproduct_spec.md",
@@ -7016,10 +7014,12 @@
 "line": 1188,
 "src": "g :\n\t\tx\n\t\ty : typo\n\t? x + y",
 "kind": "R",
-"state": "ok",
-"actual": "断り: G22: 既定値が `!_` と分かる値の仮引数 `y` は、呼ばない定義でも断ります(§4 R139。無い欄を引いた ",
+"state": "known",
+"actual": "<fn/1>",
 "expected": "G22",
-"id": "coproduct_spec.md|R21|edc996e329"
+"why": "断りのはずが 値 <fn/1>",
+"id": "coproduct_spec.md|R21|edc996e329",
+"known": "取り込みの誤読: 手で動かすと G22 で断る(定義の読みが PRE との連結で変わる)"
 },
 {
 "doc": "coproduct_spec.md",

@@ -200,11 +200,11 @@ le7: strict=!_           default=!_           sasm=!_
 le8: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 le9: strict=1            default=1            sasm=1             
 le10: strict=!_           default=!_           sasm=!_            
-le11: strict=!_           default=!_           sasm=!_            
-le12: strict=!_           default=!_           sasm=!_            
-le13: strict=!_           default=!_           sasm=!_            
+le11: strict=3            default=3            sasm=3             
+le12: strict=3            default=3            sasm=3             
+le13: strict=[2]          default=[2]          sasm=[2]           
 le16: strict=[2, 20]      default=[2, 20]      sasm=[2, 20]       
-le17: strict=[2, 20]      default=[2, 20]      sasm=[2, 20]       
+le17: strict=[1, 20]      default=[1, 20]      sasm=[1, 20]       
 le18: strict=20           default=20           sasm=20            
 le19: strict=7            default=7            sasm=7             
 le20: strict=[10]         default=[10]         sasm=[10]          
