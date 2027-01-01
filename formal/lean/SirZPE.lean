@@ -190,7 +190,7 @@ def guardCode : G → Bool → List J
       let b : List J := if lw then [] else [.subI1 12 10, .cbz 12 4]
       [.i (.smulh 12 9 10), .addI1 12 12, .cbnz 12 (a.length + b.length + 4)] ++ a ++ b ++ exactT .mul aw
 def coldCode (g : G) (aw : Bool) : Array J :=
-  (guardCode g aw ++ ovfTail aw ++ (if aw = true ∧ g ≠ G.none then [J.mov1 17, J.i (.movz 0), J.done] else [])).toArray
+  (guardCode g aw ++ ovfTail aw ++ (if aw then [J.mov1 17, J.i (.movz 0), J.done] else [])).toArray
 
 /-! ## 命令列 -/
 
@@ -200,6 +200,8 @@ inductive H
   | cold (o : AOp) (g : G) (aw : Bool)                -- b.vs 冷たい道(次の 1 命令を飛ばした所へ戻る)
   | trapNz (r : Nat)                                  -- cbnz xr, .Ltrap_intmin
   | call (f : Nat)                                    -- bl f
+  | tail (f n : Nat)                                  -- フレームを戻して b f(末尾の呼び)。n は、この後ろに残る命令の数(関数の終わりまで。命令には無い、模型の添え書き)
+  | loop (n : Nat)                                    -- b 本体の頭(自分への末尾の呼び。仮引数の枠は書き換え済み)。n は同じ
 
 abbrev h (x : I) : H := .j (.i x)
 
@@ -355,6 +357,7 @@ class Env where
   Dom : Nat → List Int → Prop              -- 約束の成り立つ実引数(止まる・範囲の中、など)
   Bad : Nat → List Int → Prop              -- 呼び先の中で、罠で止まりうる実引数
   K : Nat → St → Option St
+  L : St → Option St                       -- 今の関数の本体の頭へ、今の枠のまま戻って、関数の終わりまで走った状態
 
 section Calls
 variable [Att] [Env]
@@ -384,6 +387,8 @@ def actH (i : H) (s : St) : Option (Nat × St) :=
   | .trapEq => if s.z then none else some (0, s)
   | .trapNz r => if s.r r = 0 then some (0, s) else none
   | .call f => match Env.K f s with | none => none | some t => some (0, t)
+  | .tail f n => match Env.K f s with | none => none | some t => some (n, t)
+  | .loop n => match Env.L s with | none => none | some t => some (n, t)
   | .cold _ g aw => if s.v then (match exC (coldCode g aw).toList 0 s with | none => none | some t => some (1, t)) else some (0, s)
 
 /-- 本体の実行: 初めの k 命令を飛ばして始め、終わりを越えて飛ぶ残りの数も返す -/
@@ -1670,7 +1675,7 @@ def nwH : H → Bool
   | .j x => dstJ x != some 16
   | .trapEq => true
   | .trapNz _ => true
-  | .call _ => false                                -- 呼び先は x16 を壊しうる
+  | .call _ | .tail _ _ | .loop _ => false          -- 呼び先は x16 を壊しうる
   | .cold _ g aw => (coldCode g aw).toList.all (fun x => dstJ x != some 16)
 
 omit [Att] [Env] [EnvOk] in
@@ -1721,6 +1726,8 @@ theorem ex_16 {c : List H} {k k' : Nat} {s t : St} (h : c.all nwH = true) (e : e
         | trapEq => simp only [actH] at ha; split at ha <;> cases ha; rfl
         | trapNz r => simp only [actH] at ha; split at ha <;> cases ha; rfl
         | call f => exact absurd h.1 (by simp [nwH])
+        | tail f n => exact absurd h.1 (by simp [nwH])
+        | loop n => exact absurd h.1 (by simp [nwH])
         | cold o g aw =>
           simp only [actH] at ha; split at ha
           · cases hc : exC (coldCode g aw).toList 0 s with
@@ -2593,7 +2600,7 @@ def phi : List Int → Option Int
   | _ => none
 @[reducible] def env : Env :=
   { Φ := fun _ => phi, Dom := fun _ vs => vs.length = 2, Bad := fun _ _ => False,
-    K := fun _ s => let v := phi [(s.r 0).toInt, (s.r 1).toInt]; some ((s.set 0 (BitVec.ofInt 64 (v.getD MINI))).set 17 (if v.isSome then 1#64 else 0#64)) }
+    L := fun _ => none, K := fun _ s => let v := phi [(s.r 0).toInt, (s.r 1).toInt]; some ((s.set 0 (BitVec.ofInt 64 (v.getD MINI))).set 17 (if v.isSome then 1#64 else 0#64)) }
 
 theorem envOk : @EnvOk att env := by
   letI := att; letI := env

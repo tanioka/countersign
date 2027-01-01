@@ -187,7 +187,7 @@ def analyse(tops, nodes=()):
                     open_ = ar if open_ is None else open_ + ar - 1
                 elif open_ is None: val = True; solid = solid or sure(y, loc)
                 else:
-                    unsure = unsure or not sure(y, loc); open_ -= 1
+                    unsure = unsure or not sure(y, loc); open_ -= len(ys[1]) if ys[0] == "seq" and len(ys[1]) > 1 and all(sure(z, loc) for z in ys[1]) else 1      # 値を書き並べた括り `(n n n)` は、口を項の数だけ埋める
                     if open_ <= 0: open_ = None; val = True; done = i_ if done is None else done
             hd = strip(its[0])
             if unsure and any(strip(y)[0] not in ("id", "lam", "sec", "post") and kd(j) - {V} for j, y in enumerate(its)): return {V, ANY}      # `(k x) (1 / x)`: 返った関数は、`!_` を受けても関数のまま
