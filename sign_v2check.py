@@ -45,7 +45,7 @@ class Check:
                 if isinstance(n[2], tuple) and n[2][:1] == ("lam",): self.fns[nm] = n[2]
                 else: self.defs[nm] = n[2]
         self.mem_scalar = True
-        self.napar = set(); self.retna = {}; self.munit = set()      # munit: 残りへ `!_` かもしれない値を渡す呼びのある `名前… [~s]` の関数
+        self.napar = set(); self.retna = {}; self.munit = set(); self.nontext = set()      # munit: 残りへ `!_` かもしれない値を渡す呼びのある `名前… [~s]` の関数。nontext: 文字列をつなぐ形でない、2 つ以上の実引数の呼びのある `[~s]` の関数
         self.nparams = set()                                   # 今歩いている関数の、名前だけの仮引数(`!_` の実引数は消えるので、本体が動く時は必ず `!_` でない)
         self.rargs = {}                                        # `[~xs]` の関数 → 実引数 1 つの呼びの、実引数の形の並び
         self.pshape = {}                                       # 関数 → 仮引数ごとの形(呼ぶ所の実引数の形の合わせ)。infer が決める
@@ -89,7 +89,7 @@ class Check:
         """start から、割り当てが変わらなくなるまで繰り返す。収まれば True。収まらなければ、全部「分からない」にして False"""
         self.pshape = start; self.ret = {}
         for _ in range(40):
-            new = {}; self.rargs = {}; self.munit = set()
+            new = {}; self.rargs = {}; self.munit = set(); nt = set()
             def rec(f, i, sh):
                 ps = self.pnames(f)
                 if not ps or i >= len(ps): return
@@ -111,6 +111,9 @@ class Check:
                     return
                 if x[0] == "lam": return
                 if x[0] == "cases": env = self.case_env(x, env)
+                if x[0] == "seq" and len(x[1]) > 2 and x[1][0][0] == "id" and x[1][0][1] not in env and self.rest0(x[1][0][1]) is not None:
+                    if all(self.text_lit(a) or (a[0] == "id" and env.get(a[1]) == "W") for a in x[1][1:]): self.rargs.setdefault(x[1][0][1], []).append("T")
+                    else: nt.add(x[1][0][1])
                 if x[0] == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and x[1][0][1] not in env and self.rest0(x[1][0][1]) is not None:
                     self.rargs.setdefault(x[1][0][1], []).append(self.rarg(x[1][1], env))      # "N" = 番地でないと字面で分かる数
                 if x[0] == "seq" and len(x[1]) >= 2:
@@ -132,9 +135,10 @@ class Check:
                     if env is not None: col(lam[2], env)
                     cur[0] = None; cur[1] = []
                 else: col(n[2] if n[0] == "def" else n, {})
-            if new == self.pshape: return True
-            self.pshape = new; self.ret = {}
+            if new == self.pshape and nt == self.nontext: return True
+            self.pshape = new; self.ret = {}; self.nontext = nt
         self.pshape = {f: ["U"] * len(self.pnames(f)) for f in self.fns if self.pnames(f)}; self.ret = {}
+        self.nontext = {f for f in self.fns if self.rest0(f) is not None}
         return False
 
     def text_rows(self, n, depth=0):
@@ -194,7 +198,15 @@ class Check:
         if self.rest0(nm) is None or nm in self.other or not self.calls.get(nm): return None
         ks = self.calls[nm]
         if all(k == 1 for k in ks): return "whole" if self.wbody(self.fns[nm][2], self.rest0(nm)) else "one"
+        if nm not in self.nontext and self.wbody(self.fns[nm][2], self.rest0(nm)): return "whole"      # 2 つ以上渡す呼びは、どれも文字列をつなぐ呼び(`println `Hello, ` name`)
         return "many" if all(k >= 2 for k in ks) else None
+
+    def text_arg(self, a, env):
+        """文字列をつなぐ呼びの実引数: 字面の文字列(空でない)か、文字列・文字だけを受ける `[~s]` の関数の中の、その s"""
+        if self.text_lit(a): return True
+        f = env.get(FN)
+        return (a[0] == "id" and env.get(a[1]) == "W" and f is not None and self.rest0(f) == a[1]
+                and bool(self.rargs.get(f)) and all(x in ("T", "C") for x in self.rargs[f]))
 
     def wbody(self, body, r, norm=False):
         """本体が名前 r を「丸ごとの値」としてだけ使う: 要素を引く `r ' k`、丸ごと渡す `(~r)`、`[~xs]` の関数へそのまま渡す。
@@ -219,6 +231,7 @@ class Check:
             if norm and k == "norm" and x[1] == ("id", r): return      # 長さ(文字列・文字だけを受ける `名前… [~s]` の残り。どちらの読みでも同じ)
             if k == "bin" and len(x) == 4 and x[1] == "'" and x[2] == ("id", r) and not (isinstance(x[3], tuple) and x[3][:1] == ("post",)): return go(x[3])
             if k == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and x[1][1] == ("id", r): return
+            if k == "seq" and len(x[1]) > 2 and x[1][0][0] == "id" and self.rest0(x[1][0][1]) is not None and all(y == ("id", r) or self.text_lit(y) for y in x[1][1:]): return      # 文字列とつないで渡す
             if k == "seq" and len(x[1]) >= 3 and x[1][0][0] == "id" and self.mfn(x[1][0][1]) is not None and x[1][-1] == ("id", r) and len(x[1]) - 1 == len(self.mfn(x[1][0][1])[0]) + 1:
                 for y in x[1][1:-1]: go(y)                     # 最後の実引数として、同じ形(名前… + `[~s]`)の関数へそのまま渡す
                 return
@@ -403,6 +416,7 @@ class Check:
         if self.rest0(h[1]) is not None:
             m = self.rmode(h[1])
             if m == "one": return h[1] if self.shape(items[1], env) == "I" else None      # 実引数 1 つ: lower が本体の xs を `(xs ' 0)` に書き直した形だけ(walk が見る)
+            if m == "whole" and len(items) > 2: return h[1] if all(self.text_arg(a, env) for a in items[1:]) else None      # 文字列を並べて渡す: どちらの読みでも、つないだ 1 つの文字列を受ける
             if m == "whole": return h[1] if self.shape(items[1], env) in ("I", "C", "T", "L", "W") else None      # 丸ごとの値としてだけ使う本体: 数・文字・文字列・数の器を 1 つ
             if m != "many": return None
             # 字面の Int を 2 つ以上渡す呼びは、どちらの読みでも xs がその器(`!_` の実引数は消えて数が変わるので、字面の Int だけ)

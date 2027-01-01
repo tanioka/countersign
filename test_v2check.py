@@ -209,6 +209,13 @@ check("積んだ文字列の名前から、関数の中で直に 1 行を引い�
 for src_, want in [("o : a b ?\n\ta < b : 1\n\t_\n\n[(o 1 2) (o 2 1) 5]\n", True), ("o : a b ?\n\ta < b : 1\n\t_\n\n||(o 2 1)||\n", False)]:
     r_ = V.sensitive_program(S.parse_source(src_), os.path.join(HERE, "_.sn"))
     check("穴を返す枝: %s %s" % (src_.strip().replace("\n", " ⏎ "), "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+# 文字列をつなぐ呼び(括らずに並べる `pr `Hello, ` name`): どちらの読みでも、つないだ 1 つの文字列。括ると(`pr (`Hello, ` name)`)新しい読みでは 2 つの要素
+C_ = "pr : [~s] ? h (~s) 0\nh : s i ?\n\ti >= ||s|| : i\n\t(0x9000000 # (s ' (i))) : h (~s) (i + 1)\n\t0\n"
+for hl_, cl_, want in [("pr `Hello, ` name", "hello `Sign`", True), ("pr `<` name `>`", "hello \\a", True), ("pr (`Hello, ` name)", "hello `Sign`", False), ("pr `Hello, ` name", "hello 7", False)]:
+    r_ = V.sensitive_program(S.parse_source(C_ + "hello : [~name] ? " + hl_ + "\n\n" + cl_ + "\n"), os.path.join(HERE, "_.sn"))
+    check("文字列をつなぐ呼び %s / %s: %s" % (hl_, cl_, "None のはず" if want else "None でないはず"), (r_ is None) == want, str(r_))
+r_ = V.sensitive_program(S.parse_source(C_ + "\npr `ab` 5\n"), os.path.join(HERE, "_.sn"))
+check("文字列と数を並べて `[~s]` へ渡す呼びは None でないはず", r_ is not None, str(r_))
 # 無いかもしれない残り(`k1 … (l ' (i))`): 本体が長さを `||e|| = k :` の形でだけ見るなら通す
 U_ = "w : [~l] ? d (~l) 0\nd : l i ?\n\ti >= 4 : i\n\t(k1 3 i (l ' (i))) | (d (~l) (i + 1))\n\nw [5 6 7]\n"
 for b_, want in [("\t||e|| = 1 : e ' 0\n\t__\n", True), ("\t||e|| > 0 : e ' 0\n\t__\n", False), ("\t||e|| = 0 : 5\n\t__\n", False)]:
