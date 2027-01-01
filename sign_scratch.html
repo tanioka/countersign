@@ -81,6 +81,11 @@ main{flex:1;display:grid;grid-template-columns:270px minmax(320px,1fr) 340px;gap
 .varbox input{flex:1;min-width:0;border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:var(--card)}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px}
 .chip{background:var(--c-var);color:#fff;border-radius:11px;padding:1px 4px 1px 9px;font-size:12px;font-weight:600;display:flex;gap:4px;align-items:center}
+.chip{flex-wrap:wrap}
+.eng{display:inline-flex;gap:3px;align-items:center;font-weight:400}
+.eng input{border:0;border-radius:6px;padding:0 4px;height:18px;font:12px ui-monospace,Consolas,monospace;background:#fff;color:#1b2430;max-width:130px}
+.eng input.need{outline:2px solid #ffd54a}
+.neweng{font-size:10px;background:#fff3c4;color:#5b4300;border-radius:7px;padding:0 5px;white-space:nowrap}
 .chip button{border:0;background:rgba(0,0,0,.25);color:#fff;border-radius:50%;width:16px;height:16px;line-height:14px;padding:0;font-size:11px}
 /* 右 */
 #side{display:flex;flex-direction:column;gap:8px;padding:8px}
@@ -326,11 +331,116 @@ ovl : a aw b bw ?
   const lit = v => { let n = Math.trunc(Number(v)); if (!Number.isFinite(n)) n = 0; return n < 0 ? `(0 - ${-n})` : String(n); };
   const col = v => { const m = /^#([0-9a-fA-F]{6})$/.exec(String(v || "")); return m ? "0r" + m[1].toUpperCase() : "0r000000"; };   // 色は数(UInt の 16 進、0r…)。0x… は番地の字面(仕様 R62)
 
+  // 日本語の名前 → 英語の名前の表(Sign の名前に使える字は、半角の英数字と _ だけ)。「日本語(空白で区切る)=英語:段」を / で区切る。
+  // 段は『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室(http://www.cefr-j.org/download.html より 2027 年 1 月ダウンロード)による。
+  // A1 は、その表の説明で「小学校~中学1年程度」。段の無い語は、その表に無いか、品詞が違う語。日本語と英語の組は、このエディタで付けた
+  const WORDS = `
+    点 てん ポイント=point:A1/得点 とくてん スコア=score:B1/点数 てんすう=points:A1/数 かず 番号 ばんごう=number:A1/個数 こすう 回数 かいすう カウント=count:B1/合計 ごうけい=total:B1
+    答え 答 こたえ=answer:A1/問題 もんだい 質問 しつもん=question:A1/結果 けっか=result:A1/値 あたい=value:A2/平均 へいきん=average:A2/最大 さいだい=max:A2
+    最小 さいしょう=min/最高 さいこう=best:A1/最低 さいてい=lowest/記録 きろく=record:B1/指数 しすう=index:B2/差=difference:A1
+    和=sum:A1/半分 はんぶん=half:A1/二倍 2倍 にばい 倍 ばい=double:A2/割合 わりあい=rate:A2/順番 じゅんばん=order:A1/順位 じゅんい ランク=rank:B1
+    速さ はやさ 速度 そくど スピード=speed:A2/時間 じかん 時刻 じこく=time:A1/秒 びょう 秒数 びょうすう=second:A2/分 ふん=minute:A1/時=hour:A1/日 日にち=day:A1
+    週 しゅう=week:A1/月 つき=month:A1/年 とし=year:A1/今日 きょう=today:A1/昨日 きのう=yesterday/明日 あした=tomorrow:A1
+    朝 あさ=morning:A1/昼 ひる=noon:A2/夜 よる=night:A1/今 いま=now:A1/前 まえ=before:A1/後 あと=after:A2
+    次 つぎ=next/最初 さいしょ はじめ=first:A1/最後 さいご=last/始まり はじまり 開始 かいし スタート=start:A1/終わり おわり 終り 終了 しゅうりょう=end:A1/止まる とまる 停止 ていし ストップ=stop:A1
+    位置 いち=position:A2/場所 ばしょ=place:A1/横 よこ 幅 はば=width:B2/縦 たて 高さ たかさ=height:B1/長さ ながさ=length:B1/重さ おもさ=weight:A2
+    大きさ おおきさ サイズ=size:A1/深さ ふかさ=depth:B1/距離 きょり=distance:B1/角度 かくど=angle:B1/向き むき 方向 ほうこう=direction:A2/上 うえ=up:A2
+    下 した=down:A1/左 ひだり=left:A2/右 みぎ=right:A2/中 なか=inside:A2/外 そと=outside:A1/真ん中 まんなか 中心 ちゅうしん=center:A2
+    端 はし=edge:B1/角 かど=corner:A1/線 せん=line:A1/丸 まる 円 えん=circle:A1/四角 しかく=square:A2/三角 さんかく=triangle:B2
+    形 かたち=shape:A2/箱 はこ=box:A1/枠 わく=frame:A2/面 めん ステージ=stage:A1/大きい おおきい=big:A1/小さい ちいさい=small:A1
+    長い ながい=long:A1/短い みじかい=short:A1/高い たかい=high:A1/低い ひくい=low:A2/速い はやい=fast:A1/遅い おそい=slow:A1
+    新しい あたらしい=new:A1/古い ふるい=old:A1/多い おおい=many:A1/少ない すくない=few:A2/強い つよい=strong:A1/弱い よわい=weak:A2
+    重い おもい=heavy:A1/軽い かるい=light:A1/暑い 熱い あつい=hot:A1/寒い さむい 冷たい つめたい=cold:A1/良い よい いい=good:A1/悪い わるい=bad:A1
+    同じ おなじ=same:A1/違う ちがう=different:A1/全部 ぜんぶ 全て すべて=all:A1/残り のこり=rest:B1/温度 おんど 気温 きおん=temperature:A2/湿度 しつど=humidity
+    明るさ あかるさ=brightness/音 おと=sound:A2/音量 おんりょう=volume:B1/声 こえ=voice:A2/歌 うた=song:A1/曲 きょく 音楽 おんがく=music:A1
+    メロディ メロディー=melody:B2/音符 おんぷ=note:A1/光 ひかり 電気 でんき ライト=light:A1/電圧 でんあつ=voltage/電池 でんち=battery:A2/水 みず=water:A1
+    火 炎 ほのお=fire:A1/風 かぜ=wind:A1/雨 あめ=rain:A1/雪 ゆき=snow:A1/天気 てんき=weather:A1/空 そら=sky:A1
+    海 うみ=sea:A1/山 やま=mountain:A1/川 かわ=river:A1/木=tree:A1/花 はな=flower:A1/星 ほし=star:A1
+    月面 げつめん=moon:A1/太陽 たいよう=sun:A1/石 いし=stone:A1/岩 いわ=rock:A2/草 くさ=grass:A1/地面 じめん=ground:A1
+    床 ゆか=floor:A1/壁 かべ=wall:A1/道 みち=road:A2/橋=bridge:A1/家 いえ=house:A1/部屋 へや=room:A1
+    ドア 扉 とびら=door:A1/窓 まど=window:A1/学校 がっこう=school:A1/町 まち=town:A1/店 みせ=shop:A1/地図 ちず マップ=map:A1
+    国 くに=country:A2/世界 せかい=world:A1/人 ひと=person:A1/人数 にんずう=people:A1/名前 なまえ=name:A1/年齢 ねんれい 年れい=age:A1
+    友達 友だち ともだち=friend:A1/自分 じぶん 私 わたし 僕 ぼく=me:A1/先生 せんせい=teacher:A1/生徒 せいと 学生 がくせい=student:A1/子供 子ども こども=child:A1/チーム=team:A1
+    プレイヤー プレーヤー 選手 せんしゅ=player:A1/主人公 しゅじんこう ヒーロー=hero:A2/敵 てき=enemy:B1/ボス=boss:A2/王 王様 おうさま=king:A1/おばけ お化け=ghost:A1
+    モンスター 怪物 かいぶつ=monster:B1/ロボット=robot:B1/命 いのち ライフ 残機 ざんき=life:A1/体力 たいりょく=health:A1/力 ちから パワー=power:A2/攻撃 こうげき=attack:A2
+    レベル=level:A2/経験値 けいけんち 経験 けいけん=experience:A2/弾 たま 玉 球 ボール=ball:A1/剣 けん=sword:B1/盾=shield:B2/爆弾 ばくだん=bomb:B1
+    鍵 かぎ キー=key:A1/宝 たから 宝物 たからもの=treasure:A2/お金 おかね 金額 きんがく=money:A1/コイン=coin:A2/値段 ねだん 価格 かかく=price:A1/道具 どうぐ=tool:A1
+    アイテム 品物 しなもの=item:A1/ゲーム=game:A1/勝ち かち 勝つ かつ=win:A1/負け まけ 負ける まける=lose:A2/成功 せいこう=success:A2/失敗 しっぱい=failure:B1
+    当たり あたり 当たる あたる=hit:A2/はずれ 外れ=miss:A1/正しい ただしい 正解 せいかい=correct:A1/間違い まちがい=mistake:A2/エラー=error:A2/難しさ むずかしさ 難易度 なんいど=difficulty:A2
+    動物 どうぶつ=animal:A1/犬 いぬ=dog:A1/猫 ねこ=cat:A1/鳥 とり=bird:A1/魚 さかな=fish:A1/虫 むし=insect:A2
+    うさぎ ウサギ=rabbit:A1/馬 うま=horse:A1/食べ物 たべもの=food:A1/りんご リンゴ=apple:A1/みかん ミカン オレンジ=orange:A1/バナナ=banana:A1
+    パン=bread:A1/ケーキ=cake:A1/牛乳 ぎゅうにゅう ミルク=milk:A1/車 くるま 自動車 じどうしゃ=car:A1/電車 でんしゃ 列車 れっしゃ=train:A1/自転車 じてんしゃ=bike:A1
+    船 ふね=ship:A1/飛行機 ひこうき=plane:A1/ロケット=rocket:B2/本 ほん=book:A1/紙 かみ=paper:A1/手紙 てがみ=letter:A1
+    文字 もじ=character:A1/言葉 ことば 単語 たんご=word:A1/文 ぶん=sentence:A1/絵 画像 がぞう=picture:A1/写真 しゃしん=photo:A1/画面 がめん=screen:A2
+    ページ=page:A1/時計 とけい=clock:A1/電話 でんわ=phone:A1/机 つくえ=desk:A1/いす 椅子=chair:A1/ボタン=button:A1
+    スイッチ=switch:B1/センサー センサ=sensor/モーター モータ=motor:B1/機械 きかい=machine:A1/色 いろ=color:A1/赤 あか=red:A2
+    青 あお=blue:A1/緑 みどり=green:A2/黄色 きいろ=yellow:A1/白 しろ=white:A1/黒 くろ=black:A1/目=eye:A1
+    手=hand:A1/足 あし=foot:B1/頭 あたま=head:A1/顔 かお=face:A1/体 からだ=body:A1/状態 じょうたい=state:A2
+    種類 しゅるい=type:A1/データ=data:B2/情報 じょうほう=information:A1/一覧 いちらん リスト=list:A1/表 ひょう=table:A1/行 ぎょう=row:A1
+    列 れつ=column:A2/条件 じょうけん=condition:A2/目標 もくひょう ゴール=goal:A1/計画 けいかく=plan:A1/メッセージ=message:A1/通知 つうち お知らせ おしらせ=notice:A2
+    警報 けいほう 警告 けいこく=warning:B1/安全 あんぜん=safe:A2/危険 きけん=danger:A2/届いた とどいた 到着 とうちゃく=arrived:A1/送った おくった=sent:A2/押した おした=pressed:B1
+    乱数 らんすう ランダム=random/計算 けいさん=calculation:B1/足す たす 足し算 たしざん=add:A1/引く ひく 引き算 ひきざん=subtract:B2/掛ける かける 掛け算 かけざん=multiply:B2/割る わる 割り算 わりざん=divide:A2
+    増やす ふやす 増える ふえる=increase:A2/減らす へらす 減る へる=decrease:B1/階乗 かいじょう=factorial/動く うごく 動かす うごかす 移動 いどう=move:A2/走る はしる=run:A1/歩く あるく=walk:A1
+    跳ぶ とぶ ジャンプ=jump:A1/跳ねる はねる=bounce:B1/回る まわる 回す まわす 回転 かいてん=turn:A1/落ちる おちる 落とす おとす=drop:A1/描く かく えがく=draw:A1/消す けす=erase
+    作る つくる=make:A1/使う つかう=use:A1/見る みる=look:A1/見せる みせる 表示 ひょうじ=show:A1/聞く きく=listen:A1/話す はなす=speak:A1
+    読む よむ=read:A1/調べる しらべる 確認 かくにん=check:A2/選ぶ えらぶ=choose:A1/開く ひらく 開ける あける=open:A1/閉じる とじる 閉める しめる=close:A1/入れる いれる=put:A1
+    取る とる=take:A1/投げる なげる=throw:A2/捕る 受け止める キャッチ=catch:A1/待つ まつ=wait:A1/鳴らす ならす 遊ぶ あそぶ=play:A1/不快 ふかい=discomfort:B1
+    快適 かいてき=comfort:B1/座標 ざひょう=position:A2/最高点 ハイスコア=high_score:B1/温湿度 おんしつど=climate:B1/入力 にゅうりょく=input:B2/出力 しゅつりょく=output:B2
+    受信 じゅしん=receive:A2/送信 そうしん=send:A2/ヒステリシス=hysteresis/リセット=reset/タイマー=timer/カウンター カウンタ=counter:B2
+    キャラクター キャラ=character:A1`;
+  const DICT = new Map();
+  for (const e of WORDS.trim().split(/\s*[\/\n]\s*/)) { const [js, r] = e.split("="), [en, lv] = r.split(":"); for (const j of js.split(" ")) DICT.set(j, {en, lv: lv || ""}); }
+  const ROMA = (() => {
+    const m = {}, rows = {"": "あいうえお", k: "かきくけこ", s: "さしすせそ", t: "たちつてと", n: "なにぬねの", h: "はひふへほ", m: "まみむめも", r: "らりるれろ", g: "がぎぐげご", z: "ざじずぜぞ", d: "だぢづでど", b: "ばびぶべぼ", p: "ぱぴぷぺぽ"};
+    for (const c in rows) [...rows[c]].forEach((k, i) => { m[k] = c + "aiueo"[i]; });
+    Object.assign(m, {"し": "shi", "ち": "chi", "つ": "tsu", "ふ": "fu", "じ": "ji", "ぢ": "ji", "づ": "zu", "や": "ya", "ゆ": "yu", "よ": "yo", "わ": "wa", "を": "o", "ん": "n", "ゔ": "vu", "ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o"});
+    for (const k of "きぎにひびぴみりしちじ") for (const [y, v] of [["ゃ", "a"], ["ゅ", "u"], ["ょ", "o"]]) m[k + y] = "しちじ".includes(k) ? m[k].slice(0, -1) + v : m[k].slice(0, -1) + "y" + v;
+    return m;
+  })();
+  function romaji(s) {                                                  // かなだけの名前をローマ字に(長音の - は書かない)。かなでない字があれば ""
+    const h = s.replace(/[ァ-ヴ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)); let out = "", dbl = false;
+    for (let i = 0; i < h.length; i++) {
+      if (h[i] === "ー") continue;
+      if (h[i] === "っ") { dbl = true; continue; }
+      let r = ROMA[h.slice(i, i + 2)]; if (r) i++; else r = ROMA[h[i]];
+      if (!r) return "";
+      out += (dbl ? (r.startsWith("ch") ? "t" : r[0]) : "") + r; dbl = false;
+    }
+    return out;
+  }
+  // 名前 n の英語: {en, lv, how}。how は dict(表の語)・parts(表の語に分けて _ でつなぐ)・roma(ローマ字)・""(決められない)
+  function english(n) {
+    const s = String(n).normalize("NFKC"), d = DICT.get(s) || DICT.get(s.replace(/ー$/, ""));
+    if (/^[A-Za-z][A-Za-z0-9_]*$/.test(s)) return {en: s, lv: "", how: "self"};
+    if (d) return {en: d.en, lv: d.lv, how: "dict"};
+    const wo = /^(.+)を(.+)$/.exec(s);                                   // 「枠を描く」は、英語の並び draw_frame にする
+    if (wo) { const a = english(wo[1]), b = english(wo[2]); if (/dict|parts|self/.test(a.how) && b.how === "dict") return {en: b.en + "_" + a.en, lv: b.lv === "A1" ? a.lv : b.lv, how: "parts"}; }
+    if (/[^ぁ-んー]/.test(s)) {                                           // ひらがなだけの名前は、区切りが分からないので分けない
+      const memo = new Map();
+      const cut = i => {                                                // i 文字目から後ろを表の語に分ける(語の少ない分け方)
+        if (i >= s.length) return [];
+        if (memo.has(i)) return memo.get(i);
+        let best = null; const take = (w, k) => { const r = cut(k); if (r && (!best || (w ? 1 : 0) + r.length < best.length)) best = w ? [w, ...r] : r; };
+        for (let k = s.length; k > i; k--) { const w = DICT.get(s.slice(i, k)); if (w) take(w, k); }
+        const m = /^(?:[0-9]+|[A-Za-z]+)/.exec(s.slice(i)); if (m) take({en: m[0], lv: "A1"}, i + m[0].length);
+        if (i && /[の・_\- ]/.test(s[i])) take(null, i + 1);
+        memo.set(i, best); return best;
+      };
+      const ws = cut(0);
+      if (ws && ws.length && /^[A-Za-z]/.test(ws[0].en)) return {en: ws.map(w => w.en).join("_").replace(/_(?=[0-9]+(?:_|$))/g, ""), lv: ws.every(w => w.lv === "A1") ? "A1" : (ws.find(w => w.lv !== "A1").lv), how: "parts"};
+    }
+    const r = romaji(s.replace(/[0-9]+$/, "")); if (r) return {en: r + (/[0-9]+$/.exec(s) || [""])[0], lv: "", how: "roma"};
+    return {en: "", lv: "", how: ""};
+  }
+  // proj.eng は、生徒が自分で付けた英語の名前 {日本語の名前: 英語の名前}
+  const engOf = (proj, n) => { const e = proj.eng && Object.prototype.hasOwnProperty.call(proj.eng, n) ? String(proj.eng[n]) : ""; return /^[A-Za-z][A-Za-z0-9_]*$/.test(e) ? {en: e, lv: "", how: "own"} : english(n); };
+
   function generate(proj) { return fixBlank(generateRaw(proj).code); }
   function usesSound(proj) { return generateRaw(proj).sound; }
   function usesNet(proj) { return generateRaw(proj).net; }
   function consoleFlags(proj) { return generateRaw(proj).flags; }    // ゲーム機に付ける装置の指定(--sound --net --gpio --i2c)          // ネットのブロックがあるか(ゲーム機に --net を付ける)        // 音のブロックがあるか(ゲーム機に --sound を付ける)
   function varNames(proj) { return generateRaw(proj).names; }       // 変数(proj.vars の並び)ごとの、Sign での名前
+  function allNames(proj) { const r = generateRaw(proj); return {vars: r.names, lists: r.lnames, funcs: r.fnames, params: r.pnames}; }   // 変数・リスト・関数・引数の、Sign での名前
   // --strict: いちばん外の定義が字下げのブロックで終わったら、次の行の前に空行を1行置く(alpha1/README「定義の終わりの空行」)
   function fixBlank(code) {
     const ls = code.split("\n"), out = [];
@@ -374,7 +484,7 @@ ovl : a aw b bw ?
     const sprites = (proj.sprites || []).slice(0, MAXSP).map(cleanSprite);
     const lists = [...(proj.lists || [])].slice(0, MAXLIST);
     const lsi = name => { let i = lists.indexOf(name); if (i < 0 && lists.length < MAXLIST) { lists.push(name); i = lists.length - 1; } return i < 0 ? 0 : i; };
-    const LN = name => "\uE002" + lsi(name) + "\uE003";                  // リスト i 番目の仮の名前(最後に本当の名前 L1, L2, … に替える)
+    const LN = name => "\uE002" + lsi(name) + "\uE003";                  // リスト i 番目の仮の名前(最後に本当の名前に替える)
     const projJson = JSON.stringify(proj.scripts || []);
     const uses = ts => ts.some(k => projJson.includes(`"t":"${k}"`));
     const penOn = sprites.length > 0 && uses(["pdown", "pup", "pcolor", "psize", "pstamp", "pclear"]);
@@ -1093,40 +1203,40 @@ ovl : a aw b bw ?
     };
     // 変数の番地(使われた順で増えるので、式の生成が済んだあとに並べる)
     const init = initFn(), tick = tickFn();
-    // 変数の名前: 半角の英数字で、ほかの名前(部品・仮引数)と重ならなければ、ブロックの名前のまま。そうでなければ v1, v2, …(元の名前はコメントに書く)
+    // 変数・リスト・関数の名前: 英語の名前(表・ローマ字・生徒が付けた物)。部品の名前や仮引数・ほかの種類の名前と重なれば、前に var_・list_・func_・arg_ を付ける。
+    // 同じ種類の名前どうしが重なれば、後ろに 2, 3, … を付ける。英語にできなければ v1・L1・f1・a1 の形(元の名前はコメントに書く)
     const keyConsts = usedKeys.size ? "`キーの番号(キーが押されているかは、keys の先から 4 × 番号 の所を読む。1 なら押されている)`\n" + [...usedKeys].map(([n, c]) => `${n} : ${c}`).join("\n") + "\n\n" : "";
-    const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\`\nL${i + 1} : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
+    const listConsts = usedList ? "`リストの置き場: 1 つにつき 0x1000 バイト。名前は先頭の番地(長さが入る所)`\n" + lists.map((l, i) => `\`リスト ${String(l).replace(/\`/g, "'")}\uE00A${i}\uE00B\`\n\uE002${i}\uE003 : ${hx(LISTB + LISTSTEP * i)}`).join("\n") + "\n\n" : "";
     const pre = src + "\n" + keyConsts + spDefs() + tmDefs() + msgDefs() + clDefs() + textDefs() + sndDefs() + penDefs() + listDefs() + s32Defs() + ioDefs() + ntDefs() + listConsts;
     const post = (helpers.length ? helpers.join("\n\n") + "\n\n" : "") + (fnDefs.length ? fnDefs.join("\n\n") + "\n\n" : "") + init + "\n\n" + tick + "\n" + (events.length ? "\n" + events.join("\n\n") + "\n" : "");
     const taken = new Set((pre + post).replace(/^`.*`$/gm, "").replace(/\uE000\d+\uE001/g, " ").replace(/\uE004\d+\uE005/g, " ").replace(/\uE006\d+_\d+\uE007/g, " ").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
-    const names = [];
-    vars.forEach((n, i) => {
-      const ok = nm => !taken.has(nm) && !names.includes(nm) && !/^[ux][0-9a-f]*$/i.test(nm);
-      let id = /^[A-Za-z][A-Za-z0-9_]*$/.test(n) && ok(n) ? n : "v" + (i + 1);
-      while (!ok(id)) id += "_";
-      names.push(id);
-    });
-    // 関数と引数の名前: 半角の英数字で、ほかの名前と重ならなければそのまま。そうでなければ f1, f2, … / a1, a2, …(元の名前はコメントに書く)
-    // on_ で始まる名前・init・tick は、ゲーム機が呼ぶ名前なので使わない
-    const free = (nm, also) => !taken.has(nm) && !names.includes(nm) && !also.includes(nm) && !/^[ux][0-9a-f]*$/i.test(nm) && !/^on_/.test(nm) && nm !== "init" && nm !== "tick";
-    const asc = n => /^[A-Za-z][A-Za-z0-9_]*$/.test(n);
-    const fnames = [];
-    funcs.forEach((f, i) => { let id = asc(f.name) && free(f.name, fnames) ? f.name : "f" + (i + 1); while (!free(id, fnames)) id += "_"; fnames.push(id); });
-    // 引数は関数の中だけの名前なので、重なってはいけないのは、外で定義した名前・変数・関数・中で作る小さな関数の引数(z と i)だけ
-    const globals = new Set(((pre + post).replace(/^`.*`$/gm, "").match(/^[A-Za-z_][A-Za-z0-9_]*(?= :)/gm) || []));
-    const pfree = (nm, also) => !globals.has(nm) && !names.includes(nm) && !also.includes(nm) && !/^[ux][0-9a-f]+$/i.test(nm) && nm !== "z" && nm !== "i";
-    const pnames = funcs.map(f => { const ps = []; f.params.forEach((p, j) => { const also = [...fnames, ...ps]; let id = asc(p) && pfree(p, also) ? p : "a" + (j + 1); while (!pfree(id, also)) id += "_"; ps.push(id); }); return ps; });
+    // ゲーム機が呼ぶ名前(on_ で始まる名前・init・tick)と、u・x に 16 進の字が続く名前は使わない
+    const good = (nm, used, mine) => !used.has(nm) && !mine.includes(nm) && !(used === globals ? /^[ux][0-9a-f]+$/i : /^[ux][0-9a-f]*$/i).test(nm) && !/^on_/.test(nm) && nm !== "init" && nm !== "tick";
+    const pick = (n, used, other, same, kind, alt) => {                  // other: ほかの種類の名前、same: 同じ種類の名前
+      const mine = [...other, ...same];
+      const en = engOf(proj, n).en; if (!en) { let id = alt; while (!good(id, used, mine)) id += "_"; return id; }
+      const base = good(en, used, other) ? en : kind + "_" + en; let id = base, k = 2;
+      while (!good(id, used, mine)) id = base + (/[0-9]$/.test(base) ? "_" : "") + k++;
+      return id;
+    };
+    let globals = null; const names = [], lnames = [], fnames = [];
+    vars.forEach((n, i) => names.push(pick(n, taken, [], names, "var", "v" + (i + 1))));
+    lists.forEach((n, i) => lnames.push(pick(n, taken, names, lnames, "list", "L" + (i + 1))));
+    funcs.forEach((f, i) => fnames.push(pick(f.name, taken, [...names, ...lnames], fnames, "func", "f" + (i + 1))));
+    // 引数は関数の中だけの名前なので、重なってはいけないのは、外で定義した名前・変数・リスト・関数・中で作る小さな関数の引数(z と i)だけ
+    globals = new Set([...((pre + post).replace(/^`.*`$/gm, "").match(/^[A-Za-z_][A-Za-z0-9_]*(?= :)/gm) || []), ...names, ...lnames, ...fnames, "z", "i"]);
+    const pnames = funcs.map(f => { const ps = []; f.params.forEach((p, j) => ps.push(pick(p, globals, [], ps, "arg", "a" + (j + 1)))); return ps; });
     const fnNote = i => {
       const f = funcs[i], same = fnames[i] === f.name && f.params.every((p, j) => pnames[i][j] === p);
       return same ? "" : `(Sign の名前は ${[fnames[i], ...pnames[i]].join(" ")})`;
     };
     const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0x${(0x200000 + 8 * i).toString(16).toUpperCase()}`).join("\n");
     const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
-    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => "L" + (+k + 1))
+    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => lnames[+k]).replace(/\uE00A(\d+)\uE00B/g, (_, k) => lnames[+k] === String(lists[+k]) ? "" : `(Sign の名前は ${lnames[+k]})`)
       .replace(/\uE004(\d+)\uE005/g, (_, k) => fnames[+k]).replace(/\uE006(\d+)_(\d+)\uE007/g, (_, i, j) => pnames[+i][+j]).replace(/\uE008(\d+)\uE009/g, (_, k) => fnNote(+k));
-    return {code: out, names, sound: soundOn, net: netOn, flags: [soundOn ? "--sound" : "", netOn ? "--net" : "", gpioOn ? "--gpio" : "", ahtOn ? "--i2c" : ""].filter(Boolean)};
+    return {code: out, names, lnames, fnames, pnames, sound: soundOn, net: netOn, flags: [soundOn ? "--sound" : "", netOn ? "--net" : "", gpioOn ? "--gpio" : "", ahtOn ? "--i2c" : ""].filter(Boolean)};
   }
-  return {generate, varNames, usesSound, usesNet, consoleFlags, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
+  return {generate, varNames, allNames, english, engOf, usesSound, usesNet, consoleFlags, keyCode, KEYS, PAL16, PALCH, MAXSP, MAXSIDE, NOTES, TIMBRES};
 })();
 if (typeof module !== "undefined") module.exports = GEN;
 </script>
@@ -1510,7 +1620,7 @@ function ghostSprite() {
     ["..eeee..", ".eeeeee.", "eebbebbe", "eebaebae", "eeeeeeee", "eeeeeeee", ".ee..ee.", "ee....ee"]]};
 }
 const newRestart = () => Date.now().toString(36);
-function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.funcs = Array.isArray(p.funcs) ? p.funcs.filter(f => f && f.name).map(f => ({name: String(f.name), params: Array.isArray(f.params) ? f.params.map(String) : [], val: !!f.val})) : []; p.lists = Array.isArray(p.lists) ? p.lists : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.next = p.next || 100; return p; }
+function normalizeProject(p) { p.restart = p.restart || newRestart(); p.msgs = Array.isArray(p.msgs) ? p.msgs : []; p.funcs = Array.isArray(p.funcs) ? p.funcs.filter(f => f && f.name).map(f => ({name: String(f.name), params: Array.isArray(f.params) ? f.params.map(String) : [], val: !!f.val})) : []; p.lists = Array.isArray(p.lists) ? p.lists : []; p.sprites = Array.isArray(p.sprites) ? p.sprites : []; p.eng = p.eng && typeof p.eng === "object" && !Array.isArray(p.eng) ? p.eng : {}; p.next = p.next || 100; return p; }
 
 /* ---------- 描画(モデル → DOM) ---------- */
 const palette = $("#palette"), wsin = $("#wsin"), wsEl = $("#ws");
@@ -1714,8 +1824,29 @@ function renderSpriteList() {
   gh.addEventListener("click", () => { if (P.sprites.length >= GEN.MAXSP) return; const g = ghostSprite(); g.name = uniqueName(g.name); P.sprites.push(g); changed(true); });
   bar.append(nw, gh); palette.appendChild(bar);
 }
+// 名前の札に付ける、英語の名前の欄。表から入った名前を見せ、生徒が書き直せる(空にすると自動に戻る)
+function engEl(n, now) {
+  const box = el("span", "eng"), e = GEN.engOf(P, n), inp = el("input");
+  inp.value = now; inp.size = Math.max(3, now.length); inp.maxLength = 24; inp.spellcheck = false; inp.autocapitalize = "off"; inp.setAttribute("aria-label", n + " の英語の名前");
+  inp.title = "Sign のコードでの名前(半角の英字で始まり、英数字と _ だけ)。書き直せます。空にすると自動に戻ります";
+  inp.addEventListener("pointerdown", ev => ev.stopPropagation());
+  inp.addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Enter") inp.blur(); });
+  inp.addEventListener("change", () => {
+    const v = inp.value.normalize("NFKC").trim(); P.eng = P.eng || {};
+    if (v && !/^[A-Za-z][A-Za-z0-9_]*$/.test(v)) { inp.value = now; setStatus("英語の名前は、半角の英字で始め、英数字と _ だけで書きます", "bad"); return; }
+    if (v) P.eng[n] = v; else delete P.eng[n];
+    changed(true);
+    const r = GEN.allNames(P), all = [...r.vars, ...r.lists, ...r.funcs, ...r.params.flat()];
+    if (v && !all.includes(v)) setStatus(`「${v}」はほかの所で使っている名前なので、少し変えた名前にしました`, "ok");
+  });
+  box.append("=", inp);
+  if (e.lv && e.lv !== "A1") { const b = el("span", "neweng", "新しい語"); b.title = "CEFR-J Wordlist Version 1.6 で A1(小学校~中学1年程度)より上の語です"; box.appendChild(b); }
+  if (!e.en) { inp.classList.add("need"); inp.title = "英語の名前が表にありません。意味の分かる英語かローマ字を書いてください。" + inp.title; }
+  return box;
+}
 function renderPalette() {
   palette.textContent = "";
+  let NM; try { NM = GEN.allNames(P); } catch (e) { NM = {vars: [], lists: [], funcs: [], params: []}; }
   const sec = t => palette.appendChild(el("h3", "", t));
   const add = (kind, key, obj) => {
     const def = kind === "hat" ? null : (kind === "cmd" ? CMDS[key] : REPS[key]);
@@ -1738,7 +1869,7 @@ function renderPalette() {
   bt.addEventListener("click", make); inp.addEventListener("keydown", e => { if (e.key === "Enter") make(); });
   box.append(inp, bt); palette.appendChild(box);
   const chips = el("div", "chips");
-  P.vars.forEach((n, i) => { const c = el("span", "chip", n); const x = el("button", "", "×"); x.title = "この変数を消す"; x.setAttribute("aria-label", n + " を消す");
+  P.vars.forEach((n, i) => { const c = el("span", "chip", n); c.appendChild(engEl(n, NM.vars[i] || "")); const x = el("button", "", "×"); x.title = "この変数を消す"; x.setAttribute("aria-label", n + " を消す");
     x.addEventListener("click", () => { P.vars.splice(i, 1); changed(true); }); c.appendChild(x); chips.appendChild(c); });
   palette.appendChild(chips);
   add("cmd", "set"); add("cmd", "change"); add("rep", "v");
@@ -1759,7 +1890,7 @@ function renderPalette() {
   lbt.addEventListener("click", lmake); linp.addEventListener("keydown", e => { if (e.key === "Enter") lmake(); });
   lbox.append(linp, lbt); palette.appendChild(lbox);
   const lchips = el("div", "chips");
-  P.lists.forEach((n, i) => { const c = el("span", "chip", n); c.style.background = "var(--c-list)"; const x = el("button", "", "×"); x.title = "このリストを消す"; x.setAttribute("aria-label", n + " を消す");
+  P.lists.forEach((n, i) => { const c = el("span", "chip", n); c.style.background = "var(--c-list)"; c.appendChild(engEl(n, NM.lists[i] || "")); const x = el("button", "", "×"); x.title = "このリストを消す"; x.setAttribute("aria-label", n + " を消す");
     x.addEventListener("click", () => { P.lists.splice(i, 1); changed(true); }); c.appendChild(x); lchips.appendChild(c); });
   palette.appendChild(lchips);
   ["ladd", "ldel", "lclear", "lins", "lset"].forEach(k => add("cmd", k));
@@ -1799,7 +1930,7 @@ function renderPalette() {
   for (const b of [fb1, fb2]) b.style.flex = "1 1 40%";
   fbox.append(fname, fpar, fb1, fb2); palette.appendChild(fbox);
   const fchips = el("div", "chips");
-  P.funcs.forEach((f, i) => { const c = el("span", "chip", f.name + (f.params.length ? " " + f.params.join(" ") : "")); c.style.background = "var(--c-fn)"; const x = el("button", "", "×"); x.title = "この関数を消す(定義と、呼んでいるブロックも消す)"; x.setAttribute("aria-label", f.name + " を消す");
+  P.funcs.forEach((f, i) => { const c = el("span", "chip", f.name); c.style.background = "var(--c-fn)"; c.appendChild(engEl(f.name, NM.funcs[i] || "")); f.params.forEach((p, j) => { c.append(" " + p); if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(p)) c.appendChild(engEl(p, (NM.params[i] || [])[j] || "")); }); const x = el("button", "", "×"); x.title = "この関数を消す(定義と、呼んでいるブロックも消す)"; x.setAttribute("aria-label", f.name + " を消す");
     x.addEventListener("click", () => { P.funcs.splice(i, 1); removeFunc(f.name); changed(true); }); c.appendChild(x); fchips.appendChild(c); });
   palette.appendChild(fchips);
   for (const f of P.funcs) {
