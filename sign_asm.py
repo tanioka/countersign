@@ -7093,8 +7093,7 @@ class FnGen:
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
         if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
-            out, ok_ = sign_early.early(out, label)
-            if ok_: quick = next(k for k, l_ in enumerate(out) if l_.startswith(".Learly_"))      # 深さの検査は、すぐ返る道の後に置く
+            out, quick = sign_early.early(out, label)             # 深さの検査は、すぐ返る比べの後に置く
         if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
                 and any(l_.startswith("\tbl ") for l_ in lines):
             # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
@@ -13801,10 +13800,11 @@ class Program:
                     if o is not None:
                         r = (min(r[0], o[0]), max(r[1], o[1]))       # 範囲は増える一方(止まるため)
                         if rnd >= 2 and not more:
+                            lcap_ = -(1 << 63) if INTMIN[0] and (f, j) not in aff else -aff.get((f, j), INT_MAX)      # 下の端は最小値まで(-INT_MAX で止めていて、最小値に着く仮引数を「着かない」と見ていた。2027-01-01)
                             cap_ = aff.get((f, j), INT_MAX)                                  # 足し引きの段だけで変わる仮引数は、その段の回数の上限で止まる(affine_params)
                             if INTMIN[0]:              # --intmin: 伸びる端は、まずプログラムの比べの字面(閾値)で止めてみる(`n < 2` の再帰の n は 0 で止まる)
                                 wl_, wh_ = wid_.get((f, j, 0), 0), wid_.get((f, j, 1), 0); thr_ = thrall_      # 閾値で止めるのは端ごとに 12 度まで(そのあとは前のとおり値域の端まで)
-                                lo_ = (max([t_ for t_ in thr_ if t_ <= r[0]] + [-cap_]) if wl_ < 12 else -cap_) if r[0] < o[0] else r[0]
+                                lo_ = (max([t_ for t_ in thr_ if t_ <= r[0]] + [lcap_]) if wl_ < 12 else lcap_) if r[0] < o[0] else r[0]
                                 hi_ = (min([t_ for t_ in thr_ if t_ >= r[1]] + [cap_]) if wh_ < 12 else cap_) if r[1] > o[1] else r[1]
                                 if r[0] < o[0]: wid_[(f, j, 0)] = wl_ + 1
                                 if r[1] > o[1]: wid_[(f, j, 1)] = wh_ + 1
@@ -13831,7 +13831,7 @@ class Program:
                     nw[f] = d2
                 if nw == cur: break
                 cur = nw
-        self.prange = cur
+        self.prange = {f: {p_: r for p_, r in d.items() if r != (-(1 << 63), INT_MAX)} for f, d in cur.items()}      # 値域の全部は「分からない」と同じ
 
     def g7_real(self):
         """--strict: 関数の撒き(G7)になりうると印を付けた呼び(`(f a)~`)のうち、本当に実引数が `!_` になりうるものが残るか。

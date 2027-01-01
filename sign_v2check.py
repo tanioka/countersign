@@ -45,7 +45,7 @@ class Check:
                 if isinstance(n[2], tuple) and n[2][:1] == ("lam",): self.fns[nm] = n[2]
                 else: self.defs[nm] = n[2]
         self.mem_scalar = True
-        self.napar = set(); self.retna = {}; self.munit = set(); self.nontext = set()      # munit: 残りへ `!_` かもしれない値を渡す呼びのある `名前… [~s]` の関数。nontext: 文字列をつなぐ形でない、2 つ以上の実引数の呼びのある `[~s]` の関数
+        self.napar = set(); self.retna = {}; self.munit = set(); self.mtext = set(); self.nontext = set()      # munit: 残りへ `!_` かもしれない値を渡す呼びのある `名前… [~s]` の関数。nontext: 文字列をつなぐ形でない、2 つ以上の実引数の呼びのある `[~s]` の関数
         self.nparams = set()                                   # 今歩いている関数の、名前だけの仮引数(`!_` の実引数は消えるので、本体が動く時は必ず `!_` でない)
         self.rargs = {}                                        # `[~xs]` の関数 → 実引数 1 つの呼びの、実引数の形の並び
         self.pshape = {}                                       # 関数 → 仮引数ごとの形(呼ぶ所の実引数の形の合わせ)。infer が決める
@@ -89,7 +89,7 @@ class Check:
         """start から、割り当てが変わらなくなるまで繰り返す。収まれば True。収まらなければ、全部「分からない」にして False"""
         self.pshape = start; self.ret = {}
         for _ in range(40):
-            new = {}; self.rargs = {}; self.munit = set(); nt = set()
+            new = {}; self.rargs = {}; mu0, mt0 = self.munit, self.mtext; self.munit = set(); self.mtext = set(); nt = set()
             def rec(f, i, sh):
                 ps = self.pnames(f)
                 if not ps or i >= len(ps): return
@@ -122,6 +122,7 @@ class Check:
                         c = (x[1][0][1], 0)                    # `名前… [~s]`: 名前の仮引数の形も、呼ぶ所から決める
                         l_ = x[1][-1]
                         if self.shape(l_, env) not in ("T", "C") and not (l_[0] == "id" and env.get(l_[1]) == "W") and not self.nonunit(l_, env, None): self.munit.add(c[0])
+                        if self.shape(l_, env) not in ("I", "L"): self.mtext.add(c[0])      # 数・数の器でない物を残りへ渡す呼びがある: 残りの要素は数とは限らない
                     if c is not None and self.spread_n(x[1], env) is None:
                         for j, a in enumerate(x[1][1:]):
                             if not same_param(a, c[0], c[1] + j): rec(c[0], c[1] + j, self.shape(a, env))
@@ -135,10 +136,11 @@ class Check:
                     if env is not None: col(lam[2], env)
                     cur[0] = None; cur[1] = []
                 else: col(n[2] if n[0] == "def" else n, {})
-            if new == self.pshape and nt == self.nontext: return True
+            if new == self.pshape and nt == self.nontext and mu0 == self.munit and mt0 == self.mtext: return True
             self.pshape = new; self.ret = {}; self.nontext = nt
         self.pshape = {f: ["U"] * len(self.pnames(f)) for f in self.fns if self.pnames(f)}; self.ret = {}
         self.nontext = {f for f in self.fns if self.rest0(f) is not None}
+        self.munit = {f for f in self.fns if self.mfn(f) is not None}; self.mtext = set(self.munit)
         return False
 
     def text_rows(self, n, depth=0):
@@ -294,6 +296,8 @@ class Check:
             a, b = self.shape(n[2], env), self.shape(n[3], env) if isinstance(n[3], tuple) and n[3][:1] != ("post",) else "U"
             if op == "'":
                 if a == "X1": return "I" if n[3] == ("lit", 0) else "U"
+                if a == "W" and b in ("I", "E") and n[2][0] == "id" and env.get(FN) in self.fns and self.mfn(env[FN]) is not None and self.mfn(env[FN])[1] == n[2][1] and env[FN] not in self.mtext and n[2][1] not in env.get(LOC, ()):
+                    return "I"                                 # 数・数の器だけを受ける `名前… [~v]` の残りの要素: 数(か `!_`)
                 if a in ("W", "T") and b in ("I", "E"): return "E"     # 丸ごとの値・文字列の要素: 数か文字(か `!_`)
                 if a == "N" and b == "I": return "L"
                 if a == "S":                                   # 構造体の欄(名前で引く)
@@ -426,7 +430,7 @@ class Check:
             if not all(self.shape(a, env) in ("I", "C", "E") or (self.shape(a, env) in ("W", "WR") and self.is_lift(a)) for a in items[1:-1]): return None
             l_ = items[-1]
             if self.shape(l_, env) in ("T", "C") or (l_[0] == "id" and env.get(l_[1]) == "W"): return h[1]
-            return h[1] if self.shape(l_, env) in ("I", "E") and self.na(l_, env) else None      # 数・文字 1 つ(番地でなく、番地は、新しい読みで残りがその番地そのものになる。`!_` かもしれない時は、本体で残りの長さを `||e|| = k :` の形でしか見られない)
+            return h[1] if self.shape(l_, env) in ("I", "E", "L") and self.na(l_, env) else None      # 数・文字 1 つか、数の平らな器 1 つ(番地でなく、番地は、新しい読みで残りがその番地そのものになる。`!_` かもしれない時は、本体で残りの長さを `||e|| = k :` の形でしか見られない)
         ps = self.simple_fn(h[1])
         if ps is None: return None
         if self.spread_n(items, env) is not None: return h[1]
