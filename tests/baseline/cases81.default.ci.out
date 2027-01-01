@@ -179,7 +179,7 @@ f19: strict=3            default=3            sasm=3
 f20: strict=[0, 1, 9]    default=[0, 1, 9]    sasm=[0, 1, 9]     
 f21: strict=[0, 1, 9, 0] default=[0, 1, 9, 0] sasm=[0, 1, 9, 0]  
 f22: strict=1            default=1            sasm=1             
-f23: strict=[9223372036854775808, 7] default=[9223372036854775808, 7] sasm=[9223372036854775808, 7]
+f23: strict=[0r8000000000000000, 0r7] default=[0r8000000000000000, 0r7] sasm=[0r8000000000000000, 0r7]
 f24: strict=0            default=0            sasm=0             
 f25: strict=2            default=2            sasm=2             
 f26: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)

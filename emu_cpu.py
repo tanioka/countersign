@@ -298,7 +298,7 @@ def interp(src):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--check-int"], capture_output=True, text=True, timeout=60)
     if r.returncode != 0 or "罠" in r.stderr + r.stdout: return ("trap", None)
     last = r.stdout.strip().splitlines()[-1]
-    return ("ok", "__" if last == "__" else int(last))
+    return ("ok", "__" if last == "!_" else int(last))
 
 
 def asm_of(src, target="bare"):

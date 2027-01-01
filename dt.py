@@ -83,7 +83,7 @@ def asm(src, strict):
     if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n(?:\tmov sp, x29[^\n]*\n)?\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
         import struct
         if x == 1: return "!_"
-        return repr(struct.unpack("<d", struct.pack("<Q", int(mf0.group(1))))[0])
+        return S.float_text(struct.unpack("<d", struct.pack("<Q", int(mf0.group(1))))[0])
     if mk and mk.group(1) == "M":                              # 文字と数の混ざる並び: 語(w0)と印のバイト(t0。1 = 文字)を処理系の綴り `[\a, 1, 2]` に
         mt = re.search(r" t0=([0-9a-f]+)", e.stdout)
         n_ = int(mx1.group(1)) if mx1 else 0
@@ -93,7 +93,7 @@ def asm(src, strict):
         def fl_(w_):
             import struct
             w_ &= (1 << 64) - 1
-            return "-0.0" if w_ == 0x7FF0000000000002 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0])
+            return "-0.0" if w_ == 0x7FF0000000000002 else S.float_text(struct.unpack("<d", struct.pack("<Q", w_))[0])
         els_ = [fl_(w_) if t_ == 2 else "\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
     if mk and mk.group(1) == "G":                              # Float のリスト(要素は binary64 のビット列の語)
@@ -102,24 +102,24 @@ def asm(src, strict):
         if n_ == 0: return "!_"
         if not mw: return "FLIST?"
         ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
-        els_ = ["-0.0" if w_ == 0x7FF0000000000002 else "!_" if w_ == 1 << 63 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_]      # 素の -0.0 のビット列は `!_` の要素(-0.0 は別の印で持つ)
+        els_ = ["-0.0" if w_ == 0x7FF0000000000002 else "!_" if w_ == 1 << 63 else S.float_text(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_]      # 素の -0.0 のビット列は `!_` の要素(-0.0 は別の印で持つ)
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
     if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
         import struct
         ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
-        return "[" + " ".join(repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_) + "]"
+        return "[" + " ".join(S.float_text(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_) + "]"
     if mk and mk.group(1) == "Q":                              # Int か Float かが実行で決まる答え: x1 が種類の印(1 = Float)
         if x == -(1 << 63): return "!_"
         if mx1 and int(mx1.group(1)) == 1:
             import struct
             if (x & ((1 << 64) - 1)) == 0x7FF0000000000002: return "-0.0"
-            return repr(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
+            return S.float_text(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
         return str(x)
     if mk and mk.group(1) == "D":                              # Float(binary64 のビット列。`!_` は niche、-0.0 は NEGZ)
         import struct
         if x == -(1 << 63): return "!_"
         if (x & ((1 << 64) - 1)) == 0x7FF0000000000002: return "-0.0"
-        return repr(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
+        return S.float_text(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
     if mk and mk.group(1) == "C" and x == 0: return "!_"      # 文字の答えの 0 は `!_`(文字の `!_` は 0 で持つ約束。文字コード 0 は出さない)
     if mk and mk.group(1) == "T": return "!_" if mx1 and int(mx1.group(1)) == 0 else "SNEST %d" % int(mx1.group(1) if mx1 else 0)      # 文字列の入れ子: 要素は deepchk が1つずつ引いて比べる
     if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
@@ -134,6 +134,14 @@ def minflag(src, iv, sa):
     if sa == "MINTRAP" and re.search(r"\d{18}", src) and not iv.startswith("ERR"): return "  (最小値を通る: 出す側は止まる)"
     if sa.startswith("ASMERR") and ("Int の最小値" in sa or "9223372036854775808" in sa) and MN in iv: return "  (最小値の字面: 出す側はまだ断る)"
     return None
+TEXT = r"(?:`[^`\r\n]*`|\\[`\r\n])(?: (?:`[^`\r\n]*`|\\[`\r\n]))*"      # 文字列の外部表現(区切りと改行は `\` の文字にして並べる。docs/external_form.md)
+def untext(t):
+    """文字列の外部表現を中身へ。文字列でなければ None"""
+    if not re.fullmatch(TEXT, t) or len(t) == 2 and t[0] == "\\": return None
+    return "".join(x[1:-1] if x[0] == "`" else x[1] for x in re.findall(r"`[^`\r\n]*`|\\[`\r\n]", t))
+def plain_uint(t):
+    """`0r…`(UInt の外部表現)を 10 進に直した綴り(文字列の中は変えない)。出す側の答えは語なので、数で比べる。型は見ない"""
+    return re.sub(TEXT + r"|\\.|\b0r([0-9A-F]+)", lambda m: str(int(m.group(1), 16)) if m.group(1) else m.group(0), t)
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
 def main_():                                                  # CLI と同じ大きいスタックで(入れ子の深さの上限を CLI と揃える。V10)
     for line in open(sys.argv[1], encoding='utf-8'):
@@ -169,8 +177,8 @@ def main_():                                                  # CLI と同じ大
             """答えが文字・文字列の時: 文字は文字コード、文字列は `(行) ' k` で 1 文字ずつ文字コードを比べる(出す側は文字・文字列を番地と数で持つ)"""
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             if len(iv) == 2 and iv[0] == '\\': return iv
-            if not (len(iv) >= 2 and iv[0] == '`' and iv[-1] == '`'): return None
-            body = iv[1:-1]
+            body = untext(iv)
+            if body is None: return None
             if body.isascii() and S0.get((src, strict)) == body.encode('ascii'): return iv      # 答えのバイトがそのまま綴り(`\` を含む綴りも、処理系はそのまま刷る)
             if '\\' in body: return None
             if '`' in body: return None                      # 1 文字ずつの読み直しは、綴りの中の ` を区切りと取り違えるのでしない(答えのバイトで比べた物だけ)      # 答えの番地の x1 バイトが文字列そのもの(出す側の文字列はバイトの並び)
@@ -203,7 +211,7 @@ def main_():                                                  # CLI と同じ大
             def val():
                 while i[0] < len(t) and t[i[0]] == ' ': i[0] += 1
                 if t.startswith('!_', i[0]): i[0] += 2; return ('u',)
-                ms_ = re.match(r'`[^`]*`', t[i[0]:])      # `\` を含む文字列も(葉は strchk がバイトで比べる)
+                ms_ = re.match(TEXT, t[i[0]:]) if t[i[0]:i[0] + 2] != '\\`' or t[i[0] + 2:i[0] + 3] == ' ' else None      # `\` を含む文字列も(葉は strchk がバイトで比べる)
                 if ms_: i[0] += len(ms_.group(0)); return ('s', ms_.group(0))
                 if t[i[0]:i[0] + 1] == '\\' and i[0] + 1 < len(t) and t[i[0] + 1] not in ' ,]':      # 文字の葉 `\a`
                     i[0] += 2; return ('c', t[i[0] - 1])
@@ -292,22 +300,24 @@ def main_():                                                  # CLI と同じ大
             return iv.startswith("<fn") and re.match(r"[A-Za-z_][\w$]* :", last) is not None and not sa.startswith(("ASMERR", "EMU", "END"))
         def uintok(iv, sa): return iv.isdigit() and sa.lstrip("-").isdigit() and (1 << 63) <= int(iv) < (1 << 64) and int(iv) - (1 << 64) == int(sa)    # UInt の 2^63 以上は、x0 の 64 ビットを符号つきで読むと負
         if mode == "default":
-            sa = asm(src, False)
-            if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
+            sa = asm(src, False); dp = plain_uint(di)
+            if dp.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, dp, False) or sa
             DEEPERR[0] = None
-            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or flist1ok(src, di, sa, False) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
-            if DEEPERR[0] and sa != di: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
-            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
+            if uintok(dp, sa) or deflast(src, dp, sa) or str1ok(dp, sa) or flist1ok(src, dp, sa, False) or deepchk(src, dp, sa, False) or collok(src, dp, sa, False): sa = dp
+            if DEEPERR[0] and sa != dp: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
+            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(dp, sa) or fnok(dp, sa) or addrok(dp, sa) or unitok(src, dp, sa, False) or oneok(src, dp, sa, False) or (dp[:1] in ("`", "\\") and strchk(src, dp, False) == dp)): sa = dp
+            if sa == dp: sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" \
                 else minflag(src, di, sa) or "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
-            sa = asm(src, True) if mode != "noasm" else "-"
-            if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
+            sa = asm(src, True) if mode != "noasm" else "-"; sp = plain_uint(si)
+            if sp.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, sp, True) or sa
             DEEPERR[0] = None
-            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or flist1ok(src, si, sa, True) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
-            if DEEPERR[0] and sa != si: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
-            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
+            if uintok(sp, sa) or deflast(src, sp, sa) or str1ok(sp, sa) or flist1ok(src, sp, sa, True) or deepchk(src, sp, sa, True) or collok(src, sp, sa, True): sa = sp
+            if DEEPERR[0] and sa != sp: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
+            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(sp, sa) or fnok(sp, sa) or addrok(sp, sa) or unitok(src, sp, sa, True) or oneok(src, sp, sa, True) or (sp[:1] in ("`", "\\") and strchk(src, sp, True) == sp)): sa = sp
+            if sa == sp: sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" \
                 else minflag(src, si, sa) or "  <<<"

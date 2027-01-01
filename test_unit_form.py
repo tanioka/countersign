@@ -12,7 +12,7 @@ def interp(src, *flags):
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), *flags, write(src)], capture_output=True, text=True); return r.stdout.strip() or "出力なし " + r.stderr[-200:]
 def strict(src):
     """--strict は最後の行の値を出さないので、値の段をじかに呼ぶ"""
-    code = "import sys; sys.path.insert(0, %r); import sign_interp as S; S.STRICT_GATES = True; v = S.run(open(%r, encoding='utf-8').read())[-1]; print('__' if S.is_unit(v) else S.show(v))" % (HERE, write(src))
+    code = "import sys; sys.path.insert(0, %r); import sign_interp as S; S.STRICT_GATES = True; v = S.run(open(%r, encoding='utf-8').read())[-1]; print(S.show(v))" % (HERE, write(src))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True); return r.stdout.strip() or "出力なし " + r.stderr[-200:]
 def machine(src):
     o, e = io.StringIO(), io.StringIO()
@@ -25,12 +25,12 @@ def check(src, want, asm=True):
     ng = {k: v for k, v in got.items() if v != want}
     print(("NG  " if ng else "ok  ") + repr(src) + " → " + want, ng or ""); bad += bool(ng)
 P, N, Z = "x : 5\n", "x : 0 - 3\n", "x : 0\n"
-for s, w in ((P + "0 < x", "5"), (P + "0 <= x", "5"), (P + "1 <= x", "5"), (P + "1 >= x", "__"), (N + "0 > x", "-3"), (N + "0 >= x", "-3"), (N + "1 >= x", "-3"), (N + "0 < x", "__"),
-             (Z + "0 < x", "__"), (Z + "0 <= x", "0"), (Z + "1 <= x", "__"), (Z + "0 < x + 1", "1"), (P + "(0) < x", "5"), (P + "-0 < x", "5"), (P + "0.0 < x", "5"), (P + "1.0 <= x", "5"),
+for s, w in ((P + "0 < x", "5"), (P + "0 <= x", "5"), (P + "1 <= x", "5"), (P + "1 >= x", "!_"), (N + "0 > x", "-3"), (N + "0 >= x", "-3"), (N + "1 >= x", "-3"), (N + "0 < x", "!_"),
+             (Z + "0 < x", "!_"), (Z + "0 <= x", "0"), (Z + "1 <= x", "!_"), (Z + "0 < x + 1", "1"), (P + "(0) < x", "5"), (P + "-0 < x", "5"), (P + "0.0 < x", "5"), (P + "1.0 <= x", "5"),
              # 単位の形でない物は、左のまま
-             (P + "1 < x", "1"), (N + "1 > x", "1"), (P + "2 < x", "2"), ("0 < 5", "0"), ("0 < (5)", "0"), ("0 > -5", "0"), ("1 <= 5", "1"), (Z + "y : 5\n\nx < y", "0"), (P + "-(0) < x", "0"), ("u : 0r5\n0r0 < u", "0"),
+             (P + "1 < x", "1"), (N + "1 > x", "1"), (P + "2 < x", "2"), ("0 < 5", "0"), ("0 < (5)", "0"), ("0 > -5", "0"), ("1 <= 5", "1"), (Z + "y : 5\n\nx < y", "0"), (P + "-(0) < x", "0"), ("u : 0r5\n0r0 < u", "0r0"),
              # 右が UInt・並び、`=` は単位の形に入らない
-             ("u : 0r5\n0 < u", "5"), (P + "0 = x", "__"), ("0 < 5 (3 < 2)", "5"), (P + "0 < (3 < 2)", "__"),
+             ("u : 0r5\n0 < u", "0r5"), (P + "0 = x", "!_"), ("0 < 5 (3 < 2)", "5"), (P + "0 < (3 < 2)", "!_"),
              # 3 項の範囲は真ん中、畳みの点なしは min・max のまま
              (P + "0 < x < 9", "5"), (P + "(0 < x) < 9", "5"), (P + "[<] 0 x", "0"), (N + "[>] 0 x", "0"),
              # 答えは使う側へ流れる

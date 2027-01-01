@@ -1,11 +1,11 @@
 """test_fmt.py — sign_fmt.py(Float の十進表記を書く AArch64 ルーチン)の試験。
-同じ手順の Python 版(下の ref: Burger–Dybvig の free-format)が、処理系の `repr`(binary64)・`f32_repr`(binary32)と一致するかを
+同じ手順の Python 版(下の ref: Burger–Dybvig の free-format)が、処理系の `float_text`(binary64)・`f32_repr`(binary32)と一致するかを
 乱数 12 万件で確かめ(--ref)、そのうえで asm のルーチンをエミュレータで動かして Python 版と突き合わせる(既定は端の値と乱数を数百件。
 `python3 test_fmt.py 7 250` で 777 件)。"""
 import sample_path          # 試験の置き場と、最後の値の印字を用意する(最初に取り込む)
 import os, random, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from sign_interp import f32_repr
+from sign_interp import f32_repr, float_text
 import sign_fmt
 from emu_cpu import Cpu
 def decompose(bits, f32):
@@ -69,12 +69,8 @@ def fmt(bits,f32):
     if ex==EMAX: return "nan" if fr else sg+"inf"
     if ex==0 and fr==0: return sg+"0.0"
     ds,k=shortest(bits,f32); n=len(ds); x=k-1; s="".join(map(str,ds))
-    if -4<=x<16:
-        if x>=0:
-            ip=s[:x+1].ljust(x+1,"0"); fp=s[x+1:] or "0"; return sg+ip+"."+fp
-        return sg+"0."+"0"*(-x-1)+s
-    m=s[0]+("."+s[1:] if n>1 else "")
-    return sg+m+"e"+("-" if x<0 else "+")+"%02d"%abs(x)
+    if x>=0: return sg+s[:x+1].ljust(x+1,"0")+"."+(s[x+1:] or "0")
+    return sg+"0."+"0"*(-x-1)+s
 
 TEXT = "\t.text\n" + sign_fmt.routine() + sign_fmt.data()
 def run_asm_fmt(bits, f32):
@@ -85,16 +81,16 @@ def run_asm_fmt(bits, f32):
 if __name__ == "__main__":
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1; N = int(sys.argv[2]) if len(sys.argv) > 2 else 40
     bad = 0; rnd = random.Random(seed)
-    # 1. Python 版 = repr / f32_repr(端の値と乱数)
+    # 1. Python 版 = float_text / f32_repr(端の値と乱数)
     for i in range(6000):
         x = struct.unpack("<d", struct.pack("<Q", rnd.getrandbits(64)))[0] if i % 2 else rnd.uniform(-1000, 1000)
         if i % 7 == 0: x = float(rnd.randint(-10 ** 6, 10 ** 6)) / rnd.choice([1, 10, 100, 3, 7])
         b = struct.unpack("<Q", struct.pack("<d", x))[0]
-        if repr(x) != fmt(b, False): bad += 1; print("NG ref f64", repr(x), fmt(b, False))
+        if float_text(x) != fmt(b, False): bad += 1; print("NG ref f64", float_text(x), fmt(b, False))
         y = struct.unpack("<f", struct.pack("<I", rnd.getrandbits(32)))[0] if i % 2 else struct.unpack("<f", struct.pack("<f", rnd.uniform(-100, 100)))[0]
         b = struct.unpack("<I", struct.pack("<f", y))[0]
         if f32_repr(y) != fmt(b, True): bad += 1; print("NG ref f32", repr(y), fmt(b, True))
-    print("Python 版と repr / f32_repr: 12000 件、不一致", bad)
+    print("Python 版と float_text / f32_repr: 12000 件、不一致", bad)
     # 2. asm のルーチン = Python 版
     cases = [(struct.unpack("<Q", struct.pack("<d", x))[0], False) for x in [0.0, -0.0, 1.0, 0.1, 3.14, 1e22, 1e-5, 5e-324, 1.7976931348623157e308, float("inf"), float("-inf"), float("nan"), 123456789012345678.0, 0.0001, 12345.678, 2.5e-5, 1e16, 9999999999999998.0]]
     cases += [(struct.unpack("<I", struct.pack("<f", x))[0], True) for x in [1.5, 0.1, 0.6666667, 1e-45, 3.4028235e38, 16777216.0, 2617107.25, 1e-5, 123456.79]]

@@ -78,12 +78,20 @@ F32 = [False]                                  # --check-f32 : Vector のレー�
 def f32(x):
     try: return struct.unpack("<f", struct.pack("<f", x))[0]
     except OverflowError: return math.copysign(float("inf"), x)
+def float_text(x):
+    """Float の外部表現(docs/external_form.md): 読み戻せる最短の桁を、いつも固定小数で書く。Sign の数の字面に指数は無い(grammar.pegjs の number)ので、
+    `1e-05` は `0.00001`、`1e+23` は `100000000000000000000000.0`"""
+    t = repr(float(x))
+    if "e" not in t: return t
+    m, e = t.lstrip("-").split("e"); a, _, b = m.partition("."); k = len(a) + int(e); d = a + b
+    t = "0." + "0" * -k + d if k <= 0 else d.ljust(k, "0") + "." + (d[k:] or "0") if k >= len(d) else d[:k] + "." + d[k:]
+    return ("-" if x < 0 else "") + t
 def f32_repr(x):                               # binary32 として読み戻せる最短の十進表記
     if x != x or x in (float("inf"), float("-inf")): return repr(x)
     for p_ in range(1, 10):
         t = "%.*g" % (p_, x)
-        if f32(float(t)) == x: return repr(float(t))
-    return repr(x)
+        if f32(float(t)) == x: return float_text(float(t))
+    return float_text(x)
 def _float_lit(m):
     """Float の字面(`1.5`、負号つきの `-1.5`)の値。そうでなければ None。"""
     if m[0] == "lit" and isinstance(m[1], float): return m[1]
@@ -481,11 +489,6 @@ REPL_STRICT = [None]
 REPL_PENDING = []                                 # REPL の定義の行で使った、まだ定義の無い名前
 REPL_ENV = [None]                                 # REPL の環境(いま走らせている入力が REPL の物か)
 REPL_VALUE = [False]                              # いまの入力を --strict の値の段で読んだか(表示の綴りと、出す知らせを、ファイルを走らせた時と揃える)
-def repl_show(v):
-    global STRICT_GATES
-    old_ = STRICT_GATES; STRICT_GATES = old_ or REPL_VALUE[0]
-    try: return show(v)
-    finally: STRICT_GATES = old_
 def repl_run(line, env):
     """REPL の1つの入力。既定のモードは --strict の値の段で走らせ、読む段か門で断られたら(効果を出す前なら)前からの既定の読みで走らせ直す"""
     global STRICT_GATES
@@ -1209,7 +1212,7 @@ def has_name(env, name):
 def param_scope(env, name):
     """name を持つ範囲が関数の呼び出し(仮引数の範囲)か。ファイルのいちばん外・欄の範囲は違う"""
     o = env.owner(name)
-    return o is not None and o.parent is not None and not isinstance(o, FieldEnv) and not name.startswith(OUTER_PREFIX)
+    return o is not None and o.parent is not None and not isinstance(o, (FieldEnv, BaseEnv)) and not name.startswith(OUTER_PREFIX)
 OUTER_PREFIX = "\x00outer:"
 _OUTER_CACHE = {}
 def outer_self(node, name):
@@ -1222,6 +1225,18 @@ def outer_self(node, name):
         if isinstance(n, tuple):
             if n == ("id", name): hit[0] = True; return ("id", OUTER_PREFIX + name)
             if n and n[0] == "lam" and len(n) > 2: return n
+            if len(n) == 4 and n[0] == "bin" and n[1] in ("'", "@"):      # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前(R26)
+                i_ = 3 if n[1] == "'" else 2
+                if n[i_] == ("id", name):
+                    c_ = walk(n[5 - i_])
+                    if c_ is n[5 - i_]: return n
+                    m = (n[0], n[1], c_, n[3]) if i_ == 3 else (n[0], n[1], n[2], c_)
+                    p_ = POS.get(id(n))
+                    if p_: POS[id(m)] = p_; POS_KEEP.append(m)
+                    return m
+            if n and n[0] == "struct" and isinstance(n[1], list) and any(f_[0] == name for f_ in n[1]):      # 内側の構造体の同じ名前の欄が隠す。その欄の右辺だけは、外を指す
+                m = [(f_[0], walk(f_[1])) if f_[0] == name else f_ for f_ in n[1]]
+                return n if all(a[1] is b[1] for a, b in zip(m, n[1])) else (n[0], m) + tuple(n[2:])
             # (前の版: 自分を指す `$v` は持ち上げの輪として残した。alpha1 の P2 で、自分の行の右辺の `$v` の v も前の定義を指す形に替わった)
             m = tuple(walk(x) for x in n)
             if m == n: return n
@@ -1277,6 +1292,10 @@ class FieldEnv(Env):
         if name in self.fnodes and not self.vars.done(name): self.force(name)
         return super().owner(name)
 
+class BaseEnv(Env):
+    """撒いた構造体 `p~` の欄の名前。同じ括りの欄は、外の名前より先にここを引く。上書きする欄の右辺の自分の名前(`x : x + 1`)は、撒いた x を指す
+    (設計者の答え 2027-01-01、#313「名前はブロックで決まる。右辺でこれから定義する名前を使えば、古い定義」。core0.2 と同じ)"""
+
 class EmptyC(list): pass                      # --list-v2: 空の器(位置 > 0 の残りが空の時など)。`!_` と違って条件の席で present(list_cheat_sheet.md §2)。余積の行では長さ 0 の器として落ちる
 def is_unit(v):
     if v is UNIT or v is ABS: return True
@@ -1302,22 +1321,44 @@ def norm_hole(args):
         x = xs[0]
         return len(x) if isinstance(x, (list, str, Vec, Struct)) else 1
     return len(xs)
+def text_form(v):
+    """文字列の外部表現。`` `…` `` に入れられない文字(区切りの `` ` `` と改行)は `\\` の文字にして空白で並べる(余積でつながって同じ文字列に読み戻る): `` `a` \\` `b` ``"""
+    return " ".join("\\" + x if x in "`\n\r" else f"`{x}`" for x in re.split("([`\n\r])", v) if x)
+def named_def(f, env):
+    """env から外へたどって、関数 f と同じ定義から来た名前(いちばん外の範囲で先に定義された物。別名 `i : inc` は元の名前になる)。無ければ None"""
+    name = None
+    while env is not None:
+        for k, g in list(dict.items(env.vars)):
+            if (isinstance(g, Closure) and re.fullmatch(r"[^\W\d][\w$]*", k)
+                    and (g is f or g.body is f.body and g.native is f.native and (f.body is not None or f.native is not None) and fn_tree_same(f, g))): name = k; break
+        env = env.parent
+    return name
+def fn_addr_text(f, env, name=None):
+    """関数の番地の外部表現: 定義の名前 `$inc`、数や文字を当てた部分適用は `$[add 1]`、名前の無い関数は `$<fn/N>`"""
+    n = named_def(f, env)
+    if n is None and f.args and all(type(x) in (int, UInt, float, Char, Addr, WInt, Raw) for x in f.args):
+        b = named_def(_cp(f, args=[]), env)
+        if b: return "$[" + " ".join([b] + [show(x) for x in f.args]) + "]"
+    return "$" + (n or name or show(f))
 def show(v):
-    if STRICT_GATES and v is ID: return "_"                                   # --strict の綴り: 恒等射は `_`
-    if v is UNIT or v is ABS: return "!_"                                        # R138: void の綴りは `!_`(既定のモードも同じ。2026-11-29)
-    if STRICT_GATES and is_addr(v): return addr_hex(v)                        # R62: 番地は `0x…` で見せる
+    """値の外部表現(docs/external_form.md)。型と値が決まれば綴りは 1 つで、モード(--strict かどうか)に依らない。正規化もここだけでする"""
+    if v is UNIT or v is ABS: return "!_"                                        # R138: void の綴りは `!_`
+    if v is ID: return "_"
+    if is_addr(v): return addr_hex(v)                                         # R62: 番地は `0x…`(幅は値の一部でない)
+    if isinstance(v, UInt): return "0r%X" % int(v)                            # UInt は `0r…`(Int の `5` と見分ける)
     if isinstance(v, OpenRange): return repr(v)
     if isinstance(v, Lift): return "$?"
-    if isinstance(v, Vec): return "[" + " ".join((f32_repr(float(x)) if F32[0] else repr(float(x))) for x in v) + "]"
+    if isinstance(v, Vec): return "[" + " ".join(f32_repr(float(x)) if F32[0] else float_text(x) for x in v) + "]"      # Vector は空白、List は `,`(`[1.0 2.0 3.0 4.0]` は Vector の字面)
+    if isinstance(v, float): return float_text(v)
     if isinstance(v, Char): return "\\" + v
-    if isinstance(v, str): return f"`{v}`"
-    if isinstance(v, Stream): return "~" + show(list(v))
-    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(x)}" for k, x in v.items()) + "]"
-    if isinstance(v, list): return "[" + ", ".join(show(x) for x in v) + "]"
-    if isinstance(v, Closure):
-        return ("!_" if STRICT_GATES else "__") if v.dead else ("<fn *>" if v.variadic else f"<fn/{rem(v)}>")
-    if isinstance(v, Ref): return "$" + show(v.value)
-    if isinstance(v, VarRef): return "$" + v.name
+    if isinstance(v, str): return text_form(v) if v else "!_"                 # 空文字列は `!_` と同じ値
+    if isinstance(v, Struct): return "[" + ", ".join(f"{k}: {show(v[k])}" for k in sorted(v)) + "]" if v else "!_"      # 欄は名前の順(type_system.md §6.2・stack_abi.md §7.1 の正規順)
+    if isinstance(v, EmptyC): return "[]"                                      # --list-v2 の空の器は `!_` と別の値
+    if isinstance(v, list): return "[" + ", ".join(show(x) for x in v) + "]" if v else "!_"
+    if isinstance(v, Closure): return "!_" if v.dead else "<fn *>" if v.variadic else f"<fn/{rem(v)}>"
+    if isinstance(v, Ref): return fn_addr_text(v.value, v.value.env) if isinstance(v.value, Closure) else "$" + show(v.value)
+    if isinstance(v, VarRef):
+        f = dict.get(v.env.vars, v.name); return fn_addr_text(f, v.env, v.name) if isinstance(f, Closure) else "$" + v.name
     return str(v)
 
 # ============================== 余積 ==============================
@@ -4729,7 +4770,9 @@ class OpenRange:                               # stack_abi §1.3: 開端レン�
             info("int-overflow", f"Int(64 bit)の溢れなので _ です: 規則 {self!r} の {k} 番目は {INT_MIN} 〜 {INT_MAX} の外です")
             return UNIT
         return x
-    def __repr__(self): return f"[{show(self.start)} {self.op} {show(self.step)}]"
+    def __repr__(self):                                                       # 引く刻みは、足す刻みにそろえる(`[9 ~- 2]` と `[9 ~+ -2]` は同じ並び)
+        if self.op == "~-" and type(self.step) in (int, float): return f"[{show(self.start)} ~+ {show(-self.step)}]"
+        return f"[{show(self.start)} {self.op} {show(self.step)}]"
 def iterate_loop(it, fnref):
     f = fnref.value if isinstance(fnref, Ref) else fnref.env.vars.get(fnref.name)
     if isinstance(it, OpenRange):              # stack_abi §1.3: 終了条件は呼び出し元の責任(言語は保証しない)。結果は集めない。抜けるのは本体のエラー・終了だけ
@@ -6955,6 +6998,12 @@ def _ev(n, env):
         return v
     if k == "struct":
         if STRICT_GATES and type(n) is ErasedNode: erased_shadow(n, env)
+        base_ = [v_ for v_ in (ev(sn_, env) for sn_ in n[2]) if isinstance(v_, Struct)] if len(n) > 2 else ()      # 撒く行 `p~`
+        if base_:
+            env = BaseEnv(env)
+            for v_ in base_:
+                for kk_, vv_ in v_.items():
+                    if kk_ not in n[3]: env.vars.setdefault(kk_, vv_); env.vars.setdefault(OUTER_PREFIX + str(kk_), vv_)      # 名前だけの行 `x`(`x : x` の略)の x は、撒いた x でなく 1 つ外
         if STRICT_GATES:                                           # P2・R133: 欄は同じ範囲から順序に依らず引け、外の名前を隠す
             seen_ = set()
             for key, vn in n[1]:
@@ -6976,11 +7025,8 @@ def _ev(n, env):
         if STRICT_GATES:
             for key, vn in n[1]:
                 if holds_addr(st_.get(key)): store_warn(node_line(vn), "`:`")     # R62: 欄の行(`ob :` ⏎ `⇥run : $inc` は run の行)
-        if len(n) > 2:                                            # 撒く行: 書かれなかった欄だけを足す
-            for sn_ in n[2]:
-                sv_ = ev(sn_, env)
-                if isinstance(sv_, Struct):
-                    for kk_, vv_ in sv_.items(): st_.setdefault(kk_, vv_)
+        for v_ in base_:                                          # 撒く行: 書かれなかった欄だけを足す
+            for kk_, vv_ in v_.items(): st_.setdefault(kk_, vv_)
         return st_
     if k == "fieldblock":                                         # P2・R133(R80 は使わない番号): 欄でない行も、同じ括りの欄を順序に依らず引ける(`[sq : z ? z * z` ⏎ `$sq]`)
         fe_ = FieldEnv(env, n[1])
@@ -7797,10 +7843,10 @@ def make_block_value(rows, in_brackets=False, real_bracket=False):  # 字下げ/
 def block_items_value(items, in_brackets=False):
     """行の (鍵, 節) の並びから、構造体か行の列の節を組む(字下げのブロック・括りのブロック・改行で割った括りに共通)"""
     if any(k is not None for k, _ in items):   # 1つでも `名前 : 値` があれば構造体
-        fields, extras, spreads = [], [], []
+        fields, extras, spreads, short = [], [], [], []
         for k, node in items:
             if k is not None: fields.append((k, node))
-            elif node[0] == "id" and not STRICT_GATES: fields.append((node[1], node))      # 既定: 裸の識別子は名前も値もそれ(--strict では欄でない行、R133)
+            elif node[0] == "id" and not STRICT_GATES: fields.append((node[1], node)); short.append(node[1])      # 既定: 裸の識別子は名前も値もそれ(--strict では欄でない行、R133)
             elif STRICT_GATES and node[0] == "id" and not any(k_ == node[1] for k_, _ in items if k_ is not None): fields.append((node[1], node))      # #302 の 3: 名前だけの行は `x : x` の略(右の x は1つ外を指す)
             elif not STRICT_GATES and node[0] == "post" and node[1] == "~": spreads.append(node)      # 既定: 器に撒く行(`[ foo : v / this~ ]`)。書いた行が勝ち、撒く行は書かれなかった残りを埋める(list_model.md §5.3)
             elif STRICT_GATES: extras.append(node)                    # R80: 欄でない行(欄を指す名前なら local-field で断る。評価の所で)
@@ -7814,7 +7860,7 @@ def block_items_value(items, in_brackets=False):
             if len(kept) != len(fields):
                 gone = [k for k, v in fields if v == ("hole",) and k not in {kk for kk, _ in kept}]
                 return erased_node(("struct", kept) if kept else ("lit", []), gone)
-        return ("struct", fields, spreads) if spreads else ("struct", fields)
+        return ("struct", fields, spreads, short) if spreads else ("struct", fields)
     nodes = [n for _, n in items]
     if in_brackets and not STRICT_GATES and len(nodes) >= 2 and all(n[0] == "id" for n in nodes):   # 既定: [ x \n y ] は省略記法(--strict では名前1つの行も要素、R133・list_model)
         return ("struct", [(n[1], n) for n in nodes])
@@ -9040,6 +9086,13 @@ def quiet_import(node, seen=()):
         elif not (d[0] == "def" and (d[2][0] == "lam" or still(d[2]))): return False
     return True
 
+BASE_KEYS = [{}]      # いちばん外の構造体の定義の名前 → 欄の名前(撒く行のある構造体の中で、外の名前を引かない物を見分ける。top_order が置く)
+def base_keys(t, bound=frozenset()):
+    """構造体の節 t の撒く行 `p~` が持つと、書いたままで分かる欄の名前"""
+    ks = set()
+    for y in t[2] if len(t) > 3 else ():
+        if y[2][:1] == ("id",) and y[2][1] not in bound: ks |= BASE_KEYS[0].get(y[2][1], set())
+    return ks
 def free_names(t, bound=frozenset(), acc=None):
     """木 t が引く名前(仮引数・構造体の欄で隠れた物を除く)を、書いた順に集める"""
     if acc is None: acc = []
@@ -9065,8 +9118,9 @@ def free_names(t, bound=frozenset(), acc=None):
         return free_names(list(t[2:]), b_, acc)
     if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、欄の右辺の同じ名前を隠す(P2)
         b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
+        ks_ = base_keys(t, bound); b_ = b_ | ks_                    # 撒いた欄の名前は、括りの中の名前
         for f_ in t[1]:
-            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
+            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound and (f_[0] not in ks_ or f_[0] in t[3]) else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
             free_names([c for c in (f_[1:] if isinstance(f_, tuple) else ()) if isinstance(c, (tuple, list))], b_ if own is None else b_ - {own} | {("own", own)}, acc)
         return free_names(list(t[2:]), bound, acc)                  # 撒く行 `p~` は、外の名前を引く
     if t[0] == "bin" and len(t) > 3 and t[1] in ("'", "@"):        # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前で、値の名前を引かない(R26)
@@ -9078,6 +9132,11 @@ def free_names(t, bound=frozenset(), acc=None):
     return acc
 
 def top_order(nodes):
+    """top_order_ の答え。使った表は空に戻す(残すと、取り込むファイルの読みの使い回し read_state が効かない)"""
+    was = BASE_KEYS[0]
+    try: return top_order_(nodes)
+    finally: BASE_KEYS[0] = was
+def top_order_(nodes):
     """ファイルのいちばん外の行を、走らせる順にする(設計者の答え 2026-12-31・2027-01-01、Discussion #313 の問1 ア・問3 ク。下の行の決まりは alpha2 の README「定義の順」)。(行の並び, 2つ目からの同名の定義)を返す。
     - 同じ名前の定義は、先の定義を残す。2つ目からは走らせない
     - 下の行の定義は、引く行の前へ移す(値も関数も。呼ぶ関数の本体を通って引く物も)
@@ -9091,6 +9150,15 @@ def top_order(nodes):
             if d[1] in first: dup.append((d[1], n)); continue
             first[d[1]] = len(rows)
         rows.append(n)
+    BASE_KEYS[0] = {}
+    while True:                                                    # 撒いた物を撒く `q : [p~ …]`・別名 `r : p` も。増えなくなるまで
+        was_ = dict(BASE_KEYS[0])
+        for k, i in first.items():
+            v_ = d_of(rows[i])[2]
+            while isinstance(v_, tuple) and v_[:1] == ("block",): v_ = v_[1]
+            if isinstance(v_, tuple) and v_[:1] == ("struct",): BASE_KEYS[0][k] = {f_[0] for f_ in v_[1] if isinstance(f_[0], str)} | base_keys(v_)
+            elif isinstance(v_, tuple) and v_[:1] == ("id",) and v_[1] in BASE_KEYS[0]: BASE_KEYS[0][k] = BASE_KEYS[0][v_[1]]
+        if was_ == BASE_KEYS[0]: break
     isfn = lambda d: isinstance(d[2], tuple) and d[2][:1] == ("lam",)
     late = {k for k, i in first.items() if not isfn(d_of(rows[i]))}
     names = {}
@@ -9486,7 +9554,7 @@ def _cli():                                       # コマンド行の入口(`py
                 with open(sys.argv[1], encoding="utf-8") as fh: src_ = fh.read()
                 if not STRICT_GATES and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
                 else: res = run(src_)
-                if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print("__" if is_unit(res[-1]) else show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
+                if os.environ.get("SIGN_SHOW_LAST") == "1" and res and (DVS[0] or not STRICT_GATES): print(show(res[-1]))      # 試験用: 環境変数を付けたときだけ、最後の行の値を出す
                 # V9: ファイルの定義でない行の値は捨てる(--strict も既定のモードも。利用者の決め 2026-11-30)。値を見るのは REPL か print の類
             except (SyntaxError, SignError, NotImplementedError) as e: report(e)
             except WorkLimit as e: report(e)
@@ -9533,7 +9601,7 @@ def _cli():                                       # コマンド行の入口(`py
                     line = "\n".join(more) + "\n"
                 WARNINGS.clear(); WARN_LINES.clear()
                 try:
-                    for v in repl_run(line, env): print(repl_show(v))
+                    for v in repl_run(line, env): print(show(v))
                     for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
                         if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
                         print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)

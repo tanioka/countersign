@@ -15,9 +15,9 @@ def ng(what, src, got, want): global bad; bad += 1; print("NG  %s 答え %s / %s
 for n in ["zz1"] + sorted(sign_asm.NODE_KINDS):
     for f, (s, want) in FORM.items():
         src, want = s.replace("N", n) + "\n", want.replace("N", n)
+        if f == "印字": want = "[%s]" % ", ".join("%s: %d" % x for x in sorted([(n, 4), ("zz", 5)]))      # 欄は名前の順(docs/external_form.md)
         i = T.interp(src)
         if i != want: ng("処理系 " + f, src, i, want)
-        if f == "印字": continue                                      # 構造体そのものの印字は、コンパイラの綴りが違う
         try: c = T.comp(src)
         except Exception as e: c = "落ちた %s %s" % (type(e).__name__, e)
         if T.norm(c) != T.norm(want): ng("コンパイラ " + f, src, c, want)

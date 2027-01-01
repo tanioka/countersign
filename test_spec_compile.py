@@ -51,7 +51,7 @@ def same(i, a):
     if i == a: return True
     if re.fullmatch(r"0x[0-9A-F]+", i) and re.fullmatch(r"-?\d+", a): return int(i, 16) == int(a)
     if re.fullmatch(r"\$\w+", i) and re.fullmatch(r"\d+", a): return True
-    if i == "__" and a == "[]": return True          # 空の器は `!_`(試験用の表示は `[]` と出す)
+    if i == "!_" and a == "[]": return True          # 空の器は `!_`(試験用の表示は `[]` と出す)
     return False
 
 def one(job, W):

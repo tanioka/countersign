@@ -69,19 +69,19 @@ def has_spec(src, **kw): return "_sign_spec_alloc" in run(src, 4, True, **kw)[2]
 
 # (1)(2) 答えと罠
 matrix("| 左が決める・右は罠", FIB + "h : n ? (slow n) = 45 | (ov n)\nh 10\n", b"45\n")
-matrix("| 左が __・右は罠(直列と同じに止まる)", FIB + "h : n ? (slow n) = 99 | (ov n)\nh 10\n", b"__\n")
+matrix("| 左が __・右は罠(直列と同じに止まる)", FIB + "h : n ? (slow n) = 99 | (ov n)\nh 10\n", b"!_\n")
 matrix("| 左が __・右が答え", FIB + "h : n ? (slow n) = 99 | (cnt 20)\nh 10\n", b"20\n")
-matrix("& 左が __ なら __", FIB + "h : n ? ((slow n) = 99) & (cnt 20)\nh 10\n", b"__\n")
+matrix("& 左が __ なら __", FIB + "h : n ? ((slow n) = 99) & (cnt 20)\nh 10\n", b"!_\n")
 matrix("& 左が決まれば右", FIB + "h : n ? ((slow n) = 45) & (cnt 20)\nh 10\n", b"20\n")
-matrix("& 左が決まる・右は罠(直列と同じに止まる)", FIB + "h : n ? ((slow n) = 45) & (ov n)\nh 10\n", b"__\n")
-matrix("& 左が __・右は罠(止まらない)", FIB + "h : n ? ((slow n) = 99) & (ov n)\nh 10\n", b"__\n")
+matrix("& 左が決まる・右は罠(直列と同じに止まる)", FIB + "h : n ? ((slow n) = 45) & (ov n)\nh 10\n", b"!_\n")
+matrix("& 左が __・右は罠(止まらない)", FIB + "h : n ? ((slow n) = 99) & (ov n)\nh 10\n", b"!_\n")
 matrix("枝 条件が成り立つ", FIB + "h : n ?\n\t(slow n) = 45 : cnt 30\n\t7\nh 10\n", b"30\n")
 matrix("枝 条件が外れる", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t7\nh 10\n", b"7\n")
 matrix("枝 成り立つ・値は溢れて `!_`(それが答え)", FIB + "h : n ?\n\t(slow n) = 45 : ov 3\n\t7\n(h 10) | 9\n", b"9\n")
 matrix("枝 外れる・投機の罠は捨てる", FIB + "h : n ?\n\t(slow n) = 5 : ov 3\n\t7\nh 10\n", b"7\n")
 matrix("枝 次の行も投機", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 45 : cnt 31\n\t7\nh 10\n", b"31\n")
 matrix("枝 最後の行は既定", FIB + "h : n ?\n\t(slow n) = 1 : cnt 30\n\t(slow n) = 2 : cnt 31\n\t9\nh 10\n", b"9\n")
-matrix("左が __ になる n・右の罠が要る(止まる)", FIB + "h : n ? (slow n) = 45 | (ov n)\nh 11\n", b"__\n")
+matrix("左が __ になる n・右の罠が要る(止まる)", FIB + "h : n ? (slow n) = 45 | (ov n)\nh 11\n", b"!_\n")
 # 協力して止める: 捨てられた投機は、再帰する関数の入口で気づいて巻き戻して抜ける(入れ物の失敗の印が立つ)
 sign_asm.SPEC_ABORT[0] = True
 _tx = run(FIB + "h : n ? ((slow n) = 5 & (cnt 3000)) | (slow 20) + (cnt 30)\nh 12\n", 4, True)[2]
@@ -98,7 +98,7 @@ _ab = sign_asm.SPEC_ABORT[0]; sign_asm.SPEC_ABORT[0] = False      # 複製あり
 sign_asm.SPEC_ABORT[0] = _ab
 matrix("先読み 3 行目が成り立つ", _lk, b"32\n")
 matrix("先読み 全部外れて既定", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 6 : cnt 31\n\tcnt 20\nh 10\n", b"20\n")
-matrix("先読み 全部外れて既定が無い(__)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 6 : cnt 31\nh 10\n", b"__\n")
+matrix("先読み 全部外れて既定が無い(__)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 6 : cnt 31\nh 10\n", b"!_\n")
 matrix("先読み 1 行目が成り立つ(後ろは捨てる)", FIB + "h : n ?\n\t(slow n) = 45 : cnt 30\n\t(slow n) = 6 : cnt 31\n\t(slow n) = 45 : cnt 32\n\t7\nh 10\n", b"30\n")
 fl2 = matrix("先読み 外れる行の値は罠(捨てる)", FIB + "h : n ?\n\t(slow n) = 5 : ov 3\n\t(slow n) = 6 : ov 4\n\t(slow n) = 45 : cnt 31\n\t7\nh 10\n", b"31\n")
 matrix("先読み 成り立つ行の値は溢れて `!_`(それが答え)", FIB + "h : n ?\n\t(slow n) = 5 : cnt 30\n\t(slow n) = 45 : ov 3\n\t7\n(h 10) | 9\n", b"9\n")
@@ -112,7 +112,7 @@ check("--par-spec 無しでは投機のコードが出ない", "_sign_spec_alloc
 matrix("右が仮引数の算術の実引数で再帰関数を呼ぶ関数(slow n)", FIB + "h : n ? (cnt 40) = 0 | (slow (n + 1))\nh 9\n", b"%d\n" % (55 - 10))
 matrix("枝の値が slow n", FIB + "h : n ?\n\t(cnt 40) = 0 : slow n\n\t(slow (n - 1))\nh 10\n", b"%d\n" % (34 - 9))
 # n + 1 は溢れで `!_` になりうる。今の規則の読みでは投機に入れるが、答えも溢れの知らせも直列と同じ(捨てた側の溢れは知らせない)
-matrix("溢れて `!_` になる実引数: 右を使う", FIB + "h : n ? (cnt 40) = 0 | (slow (n + 1))\nh 9223372036854775807\n", b"__\n")
+matrix("溢れて `!_` になる実引数: 右を使う", FIB + "h : n ? (cnt 40) = 0 | (slow (n + 1))\nh 9223372036854775807\n", b"!_\n")
 matrix("溢れて `!_` になる実引数: 右を捨てる", FIB + "h : n ? (cnt 40) = 40 | (slow (n + 1))\nh 9223372036854775807\n", b"40\n")
 check("slow を使う所に投機のコードが出ている(引数が溢れない)", has_spec(FIB + "h : n ? (cnt 40) = 0 | (slow n)\nh 9\n"), True)
 

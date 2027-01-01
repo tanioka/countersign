@@ -52,7 +52,7 @@ H = "--compare-high"
 ra, rb = interp(DEFS + "inc 4 < 5", H), interp(DEFS + "inc [4 < 5]", H); check("--compare-high は alpha1 の読み: `inc 4 < 5` は `inc [4 < 5]`", ra == rb and ra[0] == 0, "%r / %r" % (ra, rb))
 # 値まで見る: alpha2 では (inc 4) = 5 が 5 < 5 なので外れ、(inc 4 < 6) は成り立つ
 r1 = interp(DEFS + "inc 4 < 6", F)[1].strip(); r2 = interp(DEFS + "inc 4 < 5", F)[1].strip()
-check("値: `inc 4 < 6` は成り立ち(左の値 5)、`inc 4 < 5` は外れて `!_`", (r1, r2) == ("5", "__") or (r1, r2) == ("5", ""), repr((r1, r2)))
+check("値: `inc 4 < 6` は成り立ち(左の値 5)、`inc 4 < 5` は外れて `!_`", (r1, r2) == ("5", "!_") or (r1, r2) == ("5", ""), repr((r1, r2)))
 # コンパイラ: 括らない綴りと括りの綴りで機械語の答えが同じ
 for name, a, b in SAME[:6]:
     ma, mb = machine(a, F), machine(b, F); check("機械語: " + name, ma == mb and not ma.startswith("断り"), "%s / %s" % (ma, mb))

@@ -429,10 +429,10 @@ class Gen:
     def start(self, kind):
         """--target=linux の入口: 結果(v0 = Vector / d0 = Float)を処理系と同じ綴りで書いて exit(0)。Vector は binary32 の最短、Float は binary64 の最短。"""
         L = ["\t.globl _start", "_start:", "\tbl _.main"]
-        if getattr(self, "may_void", False):                                   # x0 = 1 なら結果は `__`
-            L += ["\tcbz x0, .LKv", "\tsub sp, sp, #16", "\tmov w3, #95", "\tstrb w3, [sp]", "\tstrb w3, [sp, #1]", "\tmov w3, #10", "\tstrb w3, [sp, #2]",
+        if getattr(self, "may_void", False):                                   # x0 = 1 なら結果は `!_`
+            L += ["\tcbz x0, .LKv", "\tsub sp, sp, #16", "\tmov w3, #33", "\tstrb w3, [sp]", "\tmov w3, #95", "\tstrb w3, [sp, #1]", "\tmov w3, #10", "\tstrb w3, [sp, #2]",
                   "\tmov x0, #1", "\tmov x1, sp", "\tmov x2, #3", "\tmov x8, #64", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93", "\tsvc #0", ".LKv:"]
-        L += ["\tsub sp, sp, #%d" % (16 * ((26 * getattr(self, "mlen", 0) + 270) // 16)) if kind == "M" else "\tsub sp, sp, #256", "\tmov x21, sp"]
+        L += ["\tmov x9, #%d" % (16 * ((FLOAT_TEXT * (getattr(self, "mlen", 0) + 1) + 15) // 16)), "\tsub sp, sp, x9"] if kind == "M" else ["\tsub sp, sp, #512"]; L.append("\tmov x21, sp")
         def ch(c): L.extend(["\tmov w3, #%d" % ord(c), "\tstrb w3, [x21]", "\tadd x21, x21, #1"])
         def num(mode): L.extend(["\tmov x1, #%d" % mode, "\tmov x2, x21", "\tbl _sign_fmt_float", "\tadd x21, x21, x0"])
         if kind == "M":
@@ -442,9 +442,9 @@ class Gen:
                 if k < self.mlen - 1: ch(","); ch(" ")
             ch("]")
         elif kind == "V":
-            L.append("\tstr q0, [sp, #192]"); ch("[")
+            L.append("\tstr q0, [sp, #496]"); ch("[")
             for k in range(4):
-                L.append("\tldr w0, [sp, #%d]" % (192 + 4 * k)); num(1)
+                L.append("\tldr w0, [sp, #%d]" % (496 + 4 * k)); num(1)
                 if k < 3: ch(" ")
             ch("]")
         else:
@@ -452,6 +452,8 @@ class Gen:
         ch("\n")
         L.extend(["\tmov x0, #1", "\tmov x1, sp", "\tsub x2, x21, x1", "\tmov x8, #64", "\tsvc #0", "\tmov x0, #0", "\tmov x8, #93", "\tsvc #0"])
         return "\n".join(L) + "\n"
+
+FLOAT_TEXT = 352                               # Float 1 つの綴りの長さの上限(指数を使わないので、いちばん長い物は `-0.` と 0 が 323 個と 17 桁)と、区切りの 2 文字
 
 def sig_result(g, name, sig):
     if sig == ["L"]: return "M" if g.map_shape(g.defs[name][2], g.defs[name][1][0][1]) is not None else "F"      # `[op] (map $g xs)` の答えは Float、`map $g xs` は Float の List
