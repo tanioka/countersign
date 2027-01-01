@@ -163,9 +163,12 @@ def expr(n, params, arity):
     if k == "struct":
         names = [f[0] for f in n[1]]
         if len(set(names)) != len(names): raise Unsup("欄の名前が同じ括りで 2 回(P2。strict が断る)")
-        out, seen = [], set(params)
-        for name, fe in n[1]:
-            out.append((name, expr(fe, seen, arity))); seen = seen | {name}
+        if len(n) > 2 and n[2]: raise Unsup("撒く行のある構造体")
+        out, seen, old = [], set(params), FIELDS[0]
+        try:
+            for name, fe in n[1]:
+                out.append((name, expr(fe, seen, arity))); seen = seen | {name}; FIELDS[0] = FIELDS[0] | {name}
+        finally: FIELDS[0] = old
         return ("struct", out)
     if k == "neg":
         x = expr(n[1], params, arity)
@@ -499,10 +502,12 @@ def evaluate(funcs, top, fuel=200000):
     return ("void",) if v is None else ("val", v)
 
 # ---- SIR → 旧 AST(段階 C の試作): strict_rewrite を通さずに generate へ渡せる木を、SIR から作る ----
+FIELDS = [frozenset()]                                                          # いま読んでいる構造体の、前の欄の名前。仮引数と違い `!_` でありうる
+def has_field(e): return isinstance(e, (tuple, list)) and (e[:1] == ("var",) and e[1] in FIELDS[0] or any(has_field(y) for y in e))
 def ne_(op, a, b):
     """Sign の `a != b`: 片方だけ void なら有る方(設計者の答え 2026-12-31、#313 の問1 ウ)。SIR の "cmp" は両方ある時だけの比べなので、残りを枝で足す"""
     c = ("cmp", op, a, b)
-    if nonvoid(a) and nonvoid(b): return c
+    if nonvoid(a) and nonvoid(b) and not (FIELDS[0] and (has_field(a) or has_field(b))): return c
     if has_call(a) or has_call(b): raise Unsup("`%s` の void になりうる被演算子が呼びを含む" % op)      # 被演算子を 2 回書くので
     return ("or", c, ("rows", [(("and", a, b), ("void",)), (None, ("or", a, b))], True))
 def nonvoid(e):

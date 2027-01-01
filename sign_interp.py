@@ -9006,12 +9006,18 @@ def free_names(t, bound=frozenset(), acc=None):
         for sp in t[1] or []:
             if isinstance(sp, tuple) and sp[:1] == ("name",): ps.add(sp[1]); dfl.extend(y for y in sp[2:] if isinstance(y, tuple))
             elif isinstance(sp, tuple) and sp[:1] == ("destr",): w(list(sp[1:5]))
-        b_ = bound | ps
+        b_ = bound | ps | {m_[1] for m_ in bound if isinstance(m_, tuple)}      # ("own", 欄): 関数の本体の中では、自分の名前も欄を指す(outer_self と同じ)
         for y in dfl: free_names(y, b_, acc)
         return free_names(list(t[2:]), b_, acc)
     if t[0] == "struct" and len(t) > 1 and isinstance(t[1], list):      # 欄の名前は、欄の右辺の同じ名前を隠す(P2)
         b_ = bound | {f_[0] for f_ in t[1] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str)}
-        for f_ in t[1]: free_names([c for c in (f_[1:] if isinstance(f_, tuple) else ()) if isinstance(c, (tuple, list))], b_, acc)
+        for f_ in t[1]:
+            own = f_[0] if isinstance(f_, tuple) and f_ and isinstance(f_[0], str) and f_[0] not in bound else None      # 欄 x の右辺の x は、1つ外の x(#302 の 3)
+            free_names([c for c in (f_[1:] if isinstance(f_, tuple) else ()) if isinstance(c, (tuple, list))], b_ if own is None else b_ - {own} | {("own", own)}, acc)
+        return free_names(list(t[2:]), bound, acc)                  # 撒く行 `p~` は、外の名前を引く
+    if t[0] == "bin" and len(t) > 3 and t[1] in ("'", "@"):        # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前で、値の名前を引かない(R26)
+        key, box_ = (t[3], t[2]) if t[1] == "'" else (t[2], t[3])
+        for y in (box_,) if isinstance(key, tuple) and key[:1] == ("id",) else (t[2], t[3]): free_names(y, bound, acc)
         return acc
     for c in t if not isinstance(t[0], str) else t[1:]:             # 枝の行 (条件, 値) は、頭が節の種類でない
         if isinstance(c, (tuple, list)): free_names(c, bound, acc)

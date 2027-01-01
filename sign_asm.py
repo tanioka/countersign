@@ -23442,6 +23442,10 @@ def _d1_refs(t, bound=frozenset(), in_lam=False, acc=None, sure=True):
             if isinstance(c_, (tuple, list)): _d1_refs(c_, bound, in_lam, acc, sure and j_ == 0)
             _d1_refs([y for y in rest_ if isinstance(y, (tuple, list))], bound, in_lam, acc, sure and j_ == 0 and c_ is None)
         return acc
+    if k == "bin" and len(t) > 3 and t[1] in ("'", "@"):               # 裸の名前の鍵 `s ' x`・`x @ s` は欄の名前で、値の名前を引かない(R26)
+        key_, box_ = (t[3], t[2]) if t[1] == "'" else (t[2], t[3])
+        for c in (box_,) if isinstance(key_, tuple) and key_[:1] == ("id",) else (t[2], t[3]): _d1_refs(c, bound, in_lam, acc, sure)
+        return acc
     if k in ("bin", "cmp") and len(t) > 2:
         if k == "bin" and t[1] in ("|", "&"):                          # 左だけが必ず評価される(右は左で決まる)
             _d1_refs(t[2], bound, in_lam, acc, sure); l_ = t[2]

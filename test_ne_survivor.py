@@ -16,11 +16,18 @@ CASES = [("(3 < 2) != 3", "3"), ("3 != (3 < 2)", "3"), ("(3 < 2) != (1 / 0)", "_
          ("[!=] (3 < 2) 3", "__"), ("[!= 3] (3 < 2)", "__"), ("[!= 3] (f %s)" % Z, "__", 1), ("1 != 2 != 1", "2", 1),
          # 並び・値の定義・器の混ざる所(前もって `!_` に畳む段が、片方の `!_` だけで `!_` にしていた)
          ("1 [6 (3 != (3 < 2))] 3", "[1, 6, 3, 3]"), ("w : ((3 < 2) != 3)\n(w + 1) 2 w", "[4, 2, 3]"), ("g : [~q] ? ||q||\ng ((1 / 0) != (l 3)) 7", "3", 1),
-         ("u : x ?\n\t((1 / 0) !== (l 3)) : 1\n\t2\n\nu 6", "1"), ("d : a b ? a * 10 + b\nd ((3 != (f 1)) + 3) ([1 2] != (1 / 0))", "[61, 2]", 1)]
+         ("u : x ?\n\t((1 / 0) !== (l 3)) : 1\n\t2\n\nu 6", "1"), ("d : a b ? a * 10 + b\nd ((3 != (f 1)) + 3) ([1 2] != (1 / 0))", "[61, 2]", 1),
+         ("j : x ? x + 1\ng : a ? 1 (a != j)\ng 3", "[1, 3]"), ("j : x ? x + 1\ng : a ? (j !== a) + 1\ng 3", "4"),      # 比べの辺に残った関数は `!_`
+         ("o : x ? (x + 1) != 7\no (9223372036854775800 + 2 * %s + 1)" % M, "7"),      # 項が溢れた時は、有る方
+         # 定義の順(#313 の問1 ア): 欄の右辺の自分の名前と撒く行は外の名前を引き、裸の名前の鍵は引かない
+         ("p : [x : x]\nx : 5\np ' x", "5"), ("p : [\n\ta : 1\n\tq~\n]\nq : [b : 5]\np ' b", "5", 1), ("x : t\nt : p ' x\np : [x : 5]\nx", "5"), ("p : [x : 5]\nt : p ' x\nx : 7\nx + t", "12")]
+import sign_sir, sign_interp
+for src, w in [("p : [\n\ta : 1 / 0\n\tb : a != 3\n]\np ' b\n", 3), ("p : [\n\ta : 4\n\tb : a != 3\n]\np ' b\n", 4)]:      # SIR: 前の欄は `!_` でありうる
+    g = sign_sir.evaluate(*sign_sir.lower(sign_interp.parse_source(src))); bad += g != ("val", w); print("ok  " if g == ("val", w) else "NG  ", "SIR", repr(src), g)
 for e, w, *no in CASES:
     open(P, "w", encoding="utf-8").write(PRE + e + "\n"); i = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), "--check-int", P], capture_output=True, text=True).stdout.strip()
     o, er = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(er): rc = sign_asm.main([P, "--no-lint", "--target=linux"])
-    m = None if rc else emu_cpu.run_asm(o.getvalue(), linux=True)[1].strip(); refused += m is None; n = lambda v: v.strip("\\").replace("0x", "")
+    m = None if rc else emu_cpu.run_asm(o.getvalue(), linux=True)[1].split("\n知らせ")[0].strip(); refused += m is None; n = lambda v: v.strip("\\").replace("0x", "")
     good = i == w and (m is None and bool(no) or m is not None and (n(m) == n(w) or w == "0x10" and m == "16")); bad += not good; print("ok  " if good else "NG  ", e, "" if good else (w, i, m or er.getvalue()[-160:]))
 print("断った形", refused); print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)
