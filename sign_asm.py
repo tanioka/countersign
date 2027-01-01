@@ -2944,6 +2944,7 @@ class FnGen:
         """x9 = 左の値、x10 = 右の値 から、演算 op の答えを x0 へ(`__` の扱い・溢れの罠を含む)。連なりの畳み込みにも使う。"""
         done = None
         dl, dr = self.prog.dom(l, self.name), self.prog.dom(r, self.name)      # UInt の域(左辺が域を決める。type_system.md §3.6)
+        dl0, dr0 = dl, dr
         if getattr(self.prog, "uint_on", False) and "U" in (dl, dr):          # 読んだ語(`@p`)は相手が型を決める(sign_interp.raw_pair: 相手が UInt なら UInt)
             fr_ = None if self.name == "_.main" else self.name
             if dl == "I" and self.prog._dom(l, fr_) == "R": dl = "U"
@@ -2990,13 +2991,15 @@ class FnGen:
                 nl = self.prog.label()
                 self.emit("cmp x9, x13"); self.emit("b.ne %s" % nl)
                 if lf: self.emit("cbnz x16, %s" % nl, "左の印が 1 なら 2^63 の値")
-                self.emit("mov x0, x10"); pass_flag("r"); self.emit("b %s" % done)
+                if dr0 == "U" and op != ";": self.emit("mov x0, x13", "UInt の算術では `!_` は吸収元(#313 の問22)"); self.emit("mov x17, #0"); self.emit("b %s" % done)
+                else: self.emit("mov x0, x10"); pass_flag("r"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nl)
             if mr:
                 nr = self.prog.label()
                 self.emit("cmp x10, x13"); self.emit("b.ne %s" % nr)
                 if rf: self.emit("cbnz x17, %s" % nr, "右の印が 1 なら 2^63 の値")
-                self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
+                if dl0 == "U" and op != ";": self.emit("mov x0, x13", "UInt の算術では `!_` は吸収元(#313 の問22)"); self.emit("mov x17, #0"); self.emit("b %s" % done)
+                else: self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nr)
         iaw_ = aw and op in ("+", "-", "*") and dl == dr == "I"     # Int の最小値の対: 印は冷たい道で置く(ふつうの道の答えは印のビット列にならない。項が `!_` の道は pass_flag が置く)
         if aw and not iaw_: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
@@ -7072,7 +7075,8 @@ class FnGen:
 IMPORT_DIR = [None]      # `f`@~ の相対パスの基準(読み込んだ原文のあるディレクトリ。無ければカレント)
 
 def split_dups(items):
-    """取り込んだ物どうし・取り込みと自分の定義の同名(設計者の答え 2026-11-25、#302 の 2): 知らせて、この範囲のその名前は `!_`(どの定義も使わない)。
+    """取り込んだ物どうし・取り込みと自分の定義の同名: 知らせて、先に書いた方を残す(#313 の問1、2027-01-01)。自分の定義が後の物は drop_import_dups が除いてあるので、
+    ここに残る自分の定義は先の物。取り込んだ物どうしは、先に開いた物が残る。
     取り込んだファイルの中では、その名前は自分の定義を指したままなので、別の名前(`名前$i<番号>`)へ付け替える。items は節と ("sub", 節の並び) の並び"""
     names = lambda ns: {d[1] for d in (n[1] if n[0] == "export" else n for n in ns) if d[0] == "def" and isinstance(d[1], str)}
     own = [n for n in items if n[0] != "sub"]; subs = [names(n[1]) for n in items if n[0] == "sub"]
@@ -7088,10 +7092,12 @@ def split_dups(items):
         if len(x) == 2 and x[0] == "id": return ("id", m.get(x[1], x[1])) if isinstance(x[1], str) else x
         if x and x[0] == "def" and isinstance(x[1], str): return ("def", m.get(x[1], x[1])) + tuple(ren(y, m) for y in x[2:])
         return tuple(ren(y, m) if isinstance(y, (tuple, list)) else y for y in x)
-    maps = []                                                  # 取り込んだ物ごとの付け替え
+    maps = []; own_ = names(own); won = set(own_ & dups)       # 取り込んだ物ごとの付け替え
     for s in subs:
         m = {}
-        for k in sorted(s & dups): _PRIV[0] += 1; m[k] = "%s$i%d" % (k, _PRIV[0])
+        for k in sorted(s & dups):
+            if k not in won: won.add(k); m[k] = k; continue      # 残る物は、名前のまま
+            _PRIV[0] += 1; m[k] = "%s$i%d" % (k, _PRIV[0])
         maps.append(m)
     out, i, done = [], 0, set()
     for n in items:
@@ -7103,29 +7109,30 @@ def split_dups(items):
                     if len(at) != 1: raise AsmError("取り込んだファイルが使う名前 %s の定義が 2 つ以上の取り込みにあります。この形はまだ出せません" % k)
                     m[k] = at[0]
             out.extend(ren(ns, m)); continue
-        d = n[1] if n[0] == "export" else n
-        if d[0] == "def" and isinstance(d[1], str) and d[1] in dups: continue
         out.append(n)
-    for k in sorted(dups):
-        out.insert(0, ("def", k, ("id", "__")))
-        dup_said(k)
+    for k in sorted(dups): dup_said(k, "自分の定義" if k in own_ else "先の取り込み")
     return out
 DUP_SAID = set()
-def dup_said(k):
+def dup_said(k, kept):
     import sys
     if k in DUP_SAID: return
-    DUP_SAID.add(k); print("知らせ: name-duplicate: 名前 %s が取り込みと定義(か2つの取り込み)の両方にあります。どの定義も使わず、%s は `!_` です(P2。設計者の答え 2026-11-25)。自分の定義の名前を変えると、どちらも使えます" % (k, k), file=__import__("sys").stderr)
+    DUP_SAID.add(k); print("知らせ: name-duplicate: 名前 %s が、取り込みと定義(か2つの取り込み)の両方にあります。先に書いた方(%s)を使います(設計者の答え 2027-01-01)。名前を変えると、どちらも使えます" % (k, kept), file=sys.stderr)
 def drop_import_dups(nodes):
-    """取り込んだ名前と同じ名前の、自分の定義を `!_` の定義に替える(split_dups の前触れ。取り込みはまだ開かない)"""
-    imps = [n for n in nodes if n[0] == "importspread"]; own = {d[1] for d in (n[1] if n[0] == "export" else n for n in nodes) if d[0] == "def" and isinstance(d[1], str)}
-    if not imps or not own: return nodes
-    try: got = {n[1] for n in (x[1] if x[0] == "export" else x for x in expand_imports(imps, _nested=True)) if n[0] == "def" and isinstance(n[1], str)}
-    except (AsmError, SyntaxError): return nodes               # 開けない取り込みは、開く段が言う
-    dups = own & got
-    if not dups: return nodes
-    for k in sorted(dups): dup_said(k)
-    out = [n for n in nodes if not ((n[1] if n[0] == "export" else n)[0] == "def" and (n[1] if n[0] == "export" else n)[1] in dups)]
-    return [("def", k, ("id", "__")) for k in sorted(dups)] + out
+    """取り込んだ名前と同じ名前の自分の定義が、取り込みの行より後にあれば除く(先に書いた方が残る。取り込みはまだ開かない)"""
+    d_of = lambda n: n[1] if n[0] == "export" else n
+    own = {}
+    for i, n in enumerate(nodes):
+        d = d_of(n)
+        if d[0] == "def" and isinstance(d[1], str): own.setdefault(d[1], i)
+    lose = set()
+    for i, n in enumerate(nodes):
+        if d_of(n)[0] != "importspread" or not own: continue
+        try: got = {d_of(x)[1] for x in expand_imports([n], _nested=True) if d_of(x)[0] == "def" and isinstance(d_of(x)[1], str)}
+        except (AsmError, SyntaxError): return nodes               # 開けない取り込みは、開く段が言う
+        for k in got & set(own): lose |= {k} if own[k] > i else set()
+    if not lose: return nodes
+    for k in sorted(lose): dup_said(k, "取り込んだ物")
+    return [n for n in nodes if not (d_of(n)[0] == "def" and d_of(n)[1] in lose)]
 
 NODE_KINDS = frozenset("lit id bin neg abs norm cmp input cases prod struct not addr seq lam def export block lift post sec proc hole import importspread importspec opdef rows fieldblock name destr dyn sub nrow symbody".split())
 FIELD_MAP = [{}]       # 付け替えた欄の名前: 元の綴り → 付け替えた綴り
@@ -7266,7 +7273,7 @@ def expand_imports(nodes, seen=None, stack=(), _nested=False, again=False):
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
             sub, undef_ = read_import(full, p[1])
-            sub = d1_first(d1_imports(sub, full), p[1], True)                      # V9: 取り込むファイルも、上の行から順に走る
+            sub = d1_first(d1_imports(drop_import_dups(sub), full), p[1], True)                      # V9: 取り込むファイルも、上の行から順に走る
             sub = undef_to_unit(sub, undef_)
             sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
@@ -10283,6 +10290,19 @@ class Program:
             return "I" if o in ("I", "R", "Q", None) else o
         return one(a_, b_, False), one(b_, a_, True)
 
+    def blank(self, n):
+        """いつも `!_` と字面で分かる項か"""
+        if self.strip(n) == ("id", "__"): return True
+        try: return self.const_val(n) is None
+        except Exception: return False
+
+    def gone(self, n, f):
+        """n(関数 f の中の式)が `!_` になりうるか"""
+        oc_ = self.cur_fn; self.cur_fn = f
+        try: return self.maybe(n)
+        except Exception: return True
+        finally: self.cur_fn = oc_
+
     def _dom(self, n, f=None, d=0, m="U"):
         if d > 40 or not isinstance(n, tuple) or not n: return None
         while n[0] == "block": n = n[1]
@@ -10313,7 +10333,11 @@ class Program:
                 if a_ == "R":                                     # 読んだ語は相手の演算が型を決める(type_system.md §1)。相手も語なら Int
                     b_ = self._dom(n[3], f, d + 1, m)
                     return "I" if b_ in (None, "R") else b_
+                if a_ in ("U", "M"):                              # 左の UInt が `!_` なら、答えは残った右(Int ならその Int。#313 の問22)
+                    b_ = self._dom(n[3], f, d + 1, m)
+                    if b_ in ("I", "R") and self.gone(n[2], f) and not self.blank(n[3]): return "M"
                 return a_
+            if op == "!==": return self._dom(("cmp", [n[2], n[3]], ["!=="]), f, d, m) if m == "U" else "I"
             if op == "&": return self._dom(n[3], f, d + 1, m)
             if op == "#": return self._dom(n[2], f, d + 1, m) if m == "A" else "I"      # 書き込みの答えは番地(左)
             if op == "|":                                         # 左が `!_` になりえなければ、答えはいつも左
@@ -10332,6 +10356,9 @@ class Program:
         if k == "cmp":
             if len(n[1]) < 2: return None
             a_ = self._dom(n[1][-2], f, d + 1, m)
+            if m == "U" and n[2] in (["!="], ["!=="]) and a_ in ("U", "I", "M"):      # 片方だけ `!_` なら有る方(#313 の問1 ウ)
+                b_ = self._dom(n[1][-1], f, d + 1, m)
+                if b_ != a_ and b_ in ("U", "M", "I", "R") and self.gone(n[1][0], f): return "M" if "U" in (a_, b_) or "M" in (a_, b_) else a_
             if a_ == "R":
                 b_ = self._dom(n[1][-1], f, d + 1, m)
                 return "I" if b_ in (None, "R", "Q") else b_
@@ -12911,7 +12938,8 @@ class Program:
             return self.maybe(n[1])                     # 番地が `!_`(番地と数の混ぜ `0x… + n`・比べの答え)なら、読みの答えも `!_`
         if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n, self.cur_fn) == "U":      # 域は左が決める(左が読んだ語なら相手が決める)
             op, l, r = n[1], n[2], n[3]
-            if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
+            if self.maybe(l) or self.maybe(r): return True                              # `!_` は吸収元(#313 の問22)
+            if op in ("+", "-", "*", "&&", "||", ";;"): return False                    # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
             rr = self.strip(r)
             pos = rr[0] == "lit" and isinstance(rr[1], int) and (rr[1] > 0 or (len(rr) > 2 and rr[2] == "UInt" and rr[1] != 0))
             nonneg = rr[0] == "lit" and isinstance(rr[1], int) and (rr[1] >= 0 or (len(rr) > 2 and rr[2] == "UInt"))
@@ -12924,6 +12952,7 @@ class Program:
                 try: c_ = self.kind(r, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) == "C"
                 except AsmError: c_ = False
                 if c_ and self.maybe(l): return True
+            if getattr(self, "uint_on", False) and op in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "/", "%") and self.dom(r, self.cur_fn) == "U" and self.maybe(l): return True      # 右の UInt だけが残れば `!_`(#313 の問22)
             if op in ("&&", "||", ";;", "<<", ">>", "/", "%") and STRICT[0] and self.range_of(n) is not None: return False      # 範囲が言えるのは、必ず値の時だけ
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):
@@ -15455,7 +15484,9 @@ class Program:
                     oc_, orng_ = self.cur_fn, self.rng
                     self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
                     try:
-                        if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
+                        d_ = self.dom(n[2][2], n[1])
+                        if d_ == "M" and self.dstate["U"][1].get(n[1]) == "U": raise AsmError("関数 %s の答えが、UInt にも Int にもなりうる形はまだ出せません(UInt の項が `!_` の時に、Int の項が残ります)" % n[1])
+                        if d_ == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
         self._known = {}                                 # ここから、範囲が決まるまで
         self.refine_ranges()

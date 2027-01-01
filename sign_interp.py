@@ -4612,9 +4612,13 @@ INTCHK = [False]                               # --check-int : Int の値域(int
 INT_MAX = (1 << 63) - 1
 INT_MIN = -(1 << 63)                            # V5(alpha1 536cfb43): Int は 2 の補数の 64 ビットの全部。最小値は字面 `-9223372036854775808` で書け、計算で届いても溢れない(コンパイラは最小値に着くと止まる【実装】)
 _arith_plain = _arith_core
+def uint_absorb(a, b, r):
+    """UInt(`0r`・`0b`)の算術とビット演算では、`!_` は吸収元(設計者の答え 2027-01-01、#313 の問22)。相手が消えて UInt がそのまま残った答えを `!_` に"""
+    return r is a and type(a) is UInt and not isinstance(b, (int, float)) or r is b and type(b) is UInt and not isinstance(a, (int, float))
 def arith(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_core(op, a, b)
+    if type(r) is UInt and uint_absorb(a, b, r): return UNIT
     if STRICT_GATES and not DVS[0] and type(r) is int and (r > INT_MAX or r < INT_MIN):        # V5: Int(64 bit)の溢れは _。生まれた行に information `int-overflow`
         if ("int-overflow", CURLINE[0]) not in OVF_SEEN:            # V11: 同じ理由と行の組は1回だけ(最初の溢れの式を言う)
             OVF_SEEN.add(("int-overflow", CURLINE[0]))
@@ -4650,6 +4654,7 @@ def rt_key_field(n, env):
 def arith_checked(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
+    if type(r) is UInt and uint_absorb(a, b, r): return UNIT
     if type(r) is int and (r > INT_MAX or r < INT_MIN):
         ovf_note(f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)")
         return UNIT
@@ -7044,6 +7049,7 @@ def _ev(n, env):
             elif not v.dead:
                 if v is not ID: warn("leftover-lambda", LEFTOVER_MSG + "(前置 - の核。R87)")
                 v = UNIT
+        if type(v) is UInt: return UInt(-int(v) & UMASK)              # UInt は環の上で回る(コンパイラ・core0.2 と同じ)
         return unary_ovf(-v, "-", v) if is_num(v) else UNIT
     if k == "bnot":
         v = ev(n[1], env)
@@ -8816,19 +8822,14 @@ def same_def(a, b):
     try: return type(a) is type(b) and not isinstance(a, Closure) and a == b
     except Exception: return False
 DUP_SEEN = set()
-def dup_note(name, line, why):
-    """#302 の 2: 同じ名前の定義は知らせて、その名前は `!_`"""
-    msg = f"名前 {name} が{why}。どの定義も使わず、{name} は `!_` です(P2。設計者の答え 2026-11-25)" + ("。自分の定義の名前を変えると、どちらも使えます" if "取り込みと" in why else "")
-    if STRICT_GATES:
-        _cl = CURLINE[0]
-        if line: CURLINE[0] = line
-        try: info("name-duplicate", msg)
-        finally: CURLINE[0] = _cl
-        return
-    if (name, why) in DUP_SEEN: return
-    DUP_SEEN.add((name, why))
-    try: sys.stderr.write("知らせ: name-duplicate: " + msg + (f" [{line} 行目]" if line else "") + "\n")
-    except Exception: pass
+def dup_import_note(name, line, kept):
+    """取り込みと定義(か2つの取り込み)の同名は、先に書いた方を残す。既定のモードでも知らせる"""
+    if (name, kept) in DUP_SEEN: return
+    DUP_SEEN.add((name, kept)); msg = f"名前 {name} が、取り込みと定義(か2つの取り込み)の両方にあります。先に書いた方({kept})を使います(設計者の答え 2027-01-01)。名前を変えると、どちらも使えます"
+    _cl = CURLINE[0]
+    if line: CURLINE[0] = line
+    try: info("name-duplicate", msg)
+    finally: CURLINE[0] = _cl
 def dup_kept_note(name, line):
     """いちばん外の同名の定義は、先の定義を残す(#313 の問1 ア)。既定のモードでも知らせる"""
     if (name, line) in DUP_SEEN: return
@@ -8945,18 +8946,22 @@ def depth_gate(a):
         raise Cut("resource-shape", CURLINE[0], f"括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えた(形が1段ずつ深くなる再帰)")      # R22: 断らず、走っている行を打ち切る
 
 def spread_import(v, node, env, own_):
-    """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする"""
+    """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする。同名は、ファイルの中で先に書いた方(取り込みの行か、自分の定義の行)が残る(#313 の問1、2027-01-01)"""
     imp_ = env.__dict__.setdefault("imported", {}); d_ = node[1] if node[0] == "export" else node
+    at_ = env.__dict__.setdefault("import_at", {}); row_ = env.__dict__.get("row_ix", {}); here_ = row_.get(id(node), row_.get(repr(node), 1 << 60))
+    def note(k, kept):
+        p_ = POS.get(id(node)) or POS.get(id(d_)); dup_import_note(k, p_[1] if p_ else None, kept)
     for k, x in v.items():
-        if k in env.dups: continue
         if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
-        if k in own_ or k in imp_:                        # #302 の 2: 枚を跨ぐ同名も、知らせて `!_`
-            p_ = POS.get(id(node)) or POS.get(id(d_))
-            dup_note(k, p_[1] if p_ else None, "取り込みと定義(か2つの取り込み)の両方にあります")
-            env.dups.add(k); env.set(k, UNIT)
+        if k in own_ and env.__dict__.get("own_ix", {}).get(k, -1) < here_ and k not in env.dups: note(k, "自分の定義"); continue
+        if k in imp_:
+            note(k, "先の取り込み")
+            if at_.get(k, -1) < here_: continue
+        elif k in own_:
+            note(k, "取り込んだ物"); env.dups.add(k)
             if env.__dict__.get("pending"): env.pending.pop(k, None)
-            continue
-        imp_[k] = x; env.set(k, x)
+            if env.__dict__.get("later"): env.later.pop(k, None)
+        imp_[k] = x; at_[k] = here_; env.set(k, x)
 
 def quiet_import(node, seen=()):
     """`file`@~ の取り込みが、先に済ませても観測の変わらない物か: 取り込む先(の先)のいちばん外が、関数の定義と、呼び・読み・書きの無い値の定義だけ"""
@@ -9082,24 +9087,16 @@ def run(src, env=None):
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
+    env.row_ix = {id(n_): i_ for i_, n_ in enumerate(nodes)}; env.own_ix = {}      # 取り込みと自分の定義の、ファイルの中の先後(並べ替える前に覚える)
+    for i_, n_ in enumerate(nodes):
+        d_ = n_[1] if n_[0] == "export" else n_
+        if d_[0] == "importspread": env.row_ix.setdefault(repr(n_), i_)      # --opt が組み直した節のため
+        if d_[0] == "def" and isinstance(d_[1], str): env.own_ix.setdefault(d_[1], i_)
     if fresh or id(env) in IMPORT_ENVS:
         nodes, dup_ = top_order(nodes)
         for nm_, n_ in dup_:
             p_ = POS.get(id(n_)) or POS.get(id(n_[1]) if n_[0] == "export" else None); dup_kept_note(nm_, p_[1] if p_ else None)
     dups_ = set()
-    if False:                                                    # (前の版: #302 の 2 で同名の定義は `!_` だった。alpha1 の Q137 で、トップレベルの自分の2つ目の定義は新しく同じ名前を付ける形に替わった)
-        seen_ = {}
-        for node in nodes:
-            d_ = node[1] if node[0] == "export" else node
-            if d_[0] == "def" and not (STRICT_GATES and d_[2] == ("hole",)) and isinstance(d_[1], str):
-                if d_[1] in seen_ and d_[1] not in dups_:
-                    p_ = POS.get(id(node)) or POS.get(id(d_))
-                    dup_note(d_[1], p_[1] if p_ else None, "ファイルのいちばん外で2回定義されています")
-                    dups_.add(d_[1])
-                seen_[d_[1]] = d_
-        if dups_:
-            nodes = [(("not", ("hole",)) if (lambda d: d[0] == "def" and d[1] in dups_)(n_[1] if n_[0] == "export" else n_) else n_) for n_ in nodes]
-            for nm_ in dups_: env.set(nm_, UNIT)
     own_names_ = set()
     if env.parent is None:
         for n_ in nodes:
