@@ -19,7 +19,8 @@ DIFF = ["||[[1 2] 3]||", "g : [~xs] ? xs\n\ng 5\ng 5 6", "f : [x ~xs] ? xs & 1 |
 NEW = ["([5 6] ' 1~) + 1", "xs : 5 6 7\n\n(xs ' 2~) + 1", "g : [~xs] ? xs * 2\n\ng 5", "0x10000 # 5\ng : [~xs] ? xs + 1\n\ng (@0x10000)", "g : [~xs] ? xs * 2\n\n(g (3 < 2)) + 1",
        "||[[1 2] [3 4]]||", "m : [[1 2] [3 4]]\n\n(m ' 1) ' 0", "0x10000 # 1\nxs : 1 2\nys : 3 4\nm : [xs ys]\n\n(m ' (@0x10000)) ' 0", "m : [[1 2] [3 4] [5 6]]\n\nm ' 2",
        "len : [x ~xs] ?\n\txs ' 0 : 1 + (len xs)\n\t1\n\nys : 4 5 6\nlen ys", "0x10000 # 7\nsum : [x ~xs] ?\n\txs ' 0 : x + (sum xs)\n\tx\n\nsum 1 2 (@0x10000)", "f : [x ~xs] ? x + (xs ' 0)\n\n(f 5) + 1",
-       "f : x ? x ' 0~\n\n(f 5) + 1", "0x10000 # 5\nf : x ? ||x||\n\n(f (@0x10000)) + 10", "f : x ? ||x||\n\nf (3 < 2)"]
+       "f : x ? x ' 0~\n\n(f 5) + 1", "0x10000 # 5\nf : x ? ||x||\n\n(f (@0x10000)) + 10", "f : x ? ||x||\n\nf (3 < 2)",
+       "xs : [10 20]\nxs ' -1~", "5 ' 0~", "f : [~xs] ? xs ' -1~\n\nf [4 5 6]", "f : x ? (x ' -1~) + 1\n\nf 5", "([10 , 20] ' 1~) == 20", "0x10000 # 6\nf : [~xs] ? xs ' -1~\n\nf [4 5 (@0x10000)]"]
 for src in SAME:
     rc0, o0, e0 = asm(src); rc1, o1, e1 = asm(src, "--list-v2")
     check("同じ答えの物は旗なしと同じ機械語: " + src.replace("\n", " ⏎ "), rc0 == 0 and rc1 == 0 and o0 == o1 and o0.strip() != "", "(rc %d %d %s)" % (rc0, rc1, e1[:120]))

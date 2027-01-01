@@ -1,6 +1,6 @@
-"""formal/lean/SirZPF.lean の関数の本体の翻訳 `bodyF` を、今の sign_asm.py の既定の出力と並べて比べる。
+"""formal/lean/SirZPG.lean の、関数まるごとの並び `codeT`(仮引数を枠へ置く所・本体・`ret`・後ろに置く冷たい道の塊)を、今の sign_asm.py の既定の出力と、位置まで並べて比べる。
 自分への呼び・互いの呼び・末尾の呼び(輪と飛び)を含む乱数のプログラムの、どの関数も見る。関数の性質と仮引数の範囲は、処理系が決めた物をそのまま Lean へ渡し、
-定理 `run_list` の前提の検査(`chkTab`・`chkCalls`)が通ることも見る。
+定理 `flat_list`・`run_list` の前提の検査(`chkTab`・`chkCalls`)が通ることも見る。
 旗は test_sirzpc_lean.py と同じで、ループ不変式の預け(`--no-hoist`)も切る。使い方: python3 test_sirzpf_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, sys
@@ -46,21 +46,24 @@ def text(ar, bs, top):
 
 
 def bodies(ls, ar):
-    """どの関数も、仮引数の str の後から、終わりの ldp の前まで"""
+    """どの関数も、フレームを作った後から冷たい道の終わりまで。フレームを戻す命令は、続く `ret`・`b g` と合わせて 1 つに数える。
+    本体の飛びと塊の中の飛びは相対、`b.vs`・合流点へ戻る `b`・輪の `b` は、関数の中の位置(@)で書く"""
     out = []
     for i, n in enumerate(ar):
-        a = ls.index("g%d:" % i); e = next((j for j in range(a + 1, len(ls)) if re.fullmatch(r"(g\d+|_\.main|\w+\.rec):|\.(globl|global|section).*", ls[j])), len(ls)); f = ls[a + 1:e]
-        ret = f.index("ret"); s = f.index("mov x29, sp") + 1
-        if f[s:s + n] != ["str x%d, [x29, #%d]" % (j, 16 + 8 * j) for j in range(n)]: raise SystemExit("仮引数の置き方が違う: %s" % f[:8])
-        hot, head = f[s + n:ret - 1], None
-        if hot and re.fullmatch(r"\.L\w+:", hot[0]): head = hot[0][:-1]
-        h2, j = [], 0
-        while j < len(hot):
-            m = re.fullmatch(r"b g(\d+)", hot[j + 1]) if hot[j].startswith("ldp x29, x30") and j + 1 < len(hot) else None
-            if m: h2.append("@tail " + m[1]); j += 2
-            elif head and hot[j] == "b " + head: h2.append("@loop"); j += 1
-            else: h2.append(hot[j]); j += 1
-        out.append(E.seq(h2, f[ret + 1:]))
+        a = ls.index("g%d:" % i); e = next((j for j in range(a + 1, len(ls)) if re.fullmatch(r"(g\d+|_\.main|\w+\.rec):|\.(globl|global|section).*", ls[j])), len(ls)); f = ls[ls.index("mov x29, sp", a) + 1:e]
+        u, pos = [], {}
+        for l in f:
+            if l.startswith("ldp x29, x30"): continue
+            if l.endswith(":"): pos[l[:-1]] = len(u)
+            else: u.append(l)
+        end = u.index("ret"); r = []
+        for k, l in enumerate(u):
+            m = re.fullmatch(r"b\.vs (\S+)|b (\.L\w+)", l); t = re.fullmatch(r"b g(\d+)", l)
+            if t: r.append("tail " + t[1])
+            elif l == "ret": r.append("ret")
+            elif m and (m[1] or pos[m[2]] <= k): r.append("%s @%d" % ("b.vs" if m[1] else "b", pos[m[1] or m[2]]))
+            else: r.append(E.ins(l, lambda x, k=k: str(pos[x] - k)))
+        out.append(";".join(r))
     return out
 
 
@@ -73,8 +76,10 @@ def table(P, ar, bs):
         rng(vf.get(fn(i), KT.TOP)), b(fn(i) in P.fret_none), sorted(P._w1safe.get(fn(i), ()))) for i, n in enumerate(ar))
 
 
-HEAD = E.HEAD.replace("import SirZPE", "import SirZPF") + """def outP (L : List Fn) : IO Unit := do
-  for f in List.range L.length do IO.println (";".intercalate ((codeF (attOf L) (progOf L) f).map shH))
+HEAD = E.HEAD.replace("import SirZPE", "import SirZPG") + """def shT (hd : Nat) : T → String
+  | .h (.loop _) => s!"b @{hd}" | .h x => shH x | .bvs t => s!"b.vs @{t}" | .c x => shJ x | .bk t => s!"b @{t}" | .ret => "ret"
+def outP (L : List Fn) : IO Unit := do
+  for f in List.range L.length do IO.println (";".intercalate ((codeT (attOf L) (progOf L) f).map (shT ((progOf L).ar f))))
   IO.println s!"{chkTab L} {chkCalls L}"
 """
 
@@ -84,7 +89,7 @@ def main(n=100, seed=1):
     r = random.Random(seed); es = []
     for _ in range(n):
         ar, bs, top = gen_prog(r); t = text(ar, bs, top); w = bodies(E.G.compile_text(t), ar); es.append((t, w, table(E.G.CAP[-1], ar, bs)))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC", "SirZPF"), HEAD + "".join("#eval outP %s\n" % L for _, _, L in es))
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC", "SirZPF", "SirZPG"), HEAD + "".join("#eval outP %s\n" % L for _, _, L in es))
     if len(got) != sum(len(w) + 1 for _, w, _ in es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = ng = far = k = 0; show = int(os.environ.get("SHOW", "3"))
     for t, w, L in es:
@@ -98,8 +103,8 @@ def main(n=100, seed=1):
             ng += 1
             if ng <= show: print("表の検査に落ちた: %s\n%s" % (ck, t), "\n  表:", L)
     ws = [x for _, w, _ in es for x in w]
-    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d)"
-          % (n, len(ws), *(sum(w.count(k) for w in ws) for k in ("loop", "tail", "bl ")), bad, ng, far)); return 1 if bad or ng else 0
+    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d・冷たい道 %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d)"
+          % (n, len(ws), sum(x.startswith("b @") for w in ws for x in w.split(";ret")[0].split(";")), *(sum(w.count(k) for w in ws) for k in ("tail", "bl ", "b.vs")), bad, ng, far)); return 1 if bad or ng else 0
 
 
 if __name__ == "__main__":
