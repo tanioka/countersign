@@ -4612,13 +4612,9 @@ INTCHK = [False]                               # --check-int : Int の値域(int
 INT_MAX = (1 << 63) - 1
 INT_MIN = -(1 << 63)                            # V5(alpha1 536cfb43): Int は 2 の補数の 64 ビットの全部。最小値は字面 `-9223372036854775808` で書け、計算で届いても溢れない(コンパイラは最小値に着くと止まる【実装】)
 _arith_plain = _arith_core
-def uint_absorb(a, b, r):
-    """UInt(`0r`・`0b`)の算術とビット演算では、`!_` は吸収元(設計者の答え 2027-01-01、#313 の問22)。相手が消えて UInt がそのまま残った答えを `!_` に"""
-    return r is a and type(a) is UInt and not isinstance(b, (int, float)) or r is b and type(b) is UInt and not isinstance(a, (int, float))
 def arith(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_core(op, a, b)
-    if type(r) is UInt and uint_absorb(a, b, r): return UNIT
     if STRICT_GATES and not DVS[0] and type(r) is int and (r > INT_MAX or r < INT_MIN):        # V5: Int(64 bit)の溢れは _。生まれた行に information `int-overflow`
         if ("int-overflow", CURLINE[0]) not in OVF_SEEN:            # V11: 同じ理由と行の組は1回だけ(最初の溢れの式を言う)
             OVF_SEEN.add(("int-overflow", CURLINE[0]))
@@ -4654,7 +4650,6 @@ def rt_key_field(n, env):
 def arith_checked(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
-    if type(r) is UInt and uint_absorb(a, b, r): return UNIT
     if type(r) is int and (r > INT_MAX or r < INT_MIN):
         ovf_note(f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は {INT_MIN} 〜 {INT_MAX} の外です(V5・V11)")
         return UNIT

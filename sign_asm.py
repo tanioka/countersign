@@ -2993,7 +2993,6 @@ class FnGen:
         """x9 = 左の値、x10 = 右の値 から、演算 op の答えを x0 へ(`__` の扱い・溢れの罠を含む)。連なりの畳み込みにも使う。"""
         done = None
         dl, dr = self.prog.dom(l, self.name), self.prog.dom(r, self.name)      # UInt の域(左辺が域を決める。type_system.md §3.6)
-        dl0, dr0 = dl, dr
         if getattr(self.prog, "uint_on", False) and "U" in (dl, dr):          # 読んだ語(`@p`)は相手が型を決める(sign_interp.raw_pair: 相手が UInt なら UInt)
             fr_ = None if self.name == "_.main" else self.name
             if dl == "I" and self.prog._dom(l, fr_) == "R": dl = "U"
@@ -3040,15 +3039,13 @@ class FnGen:
                 nl = self.prog.label()
                 self.emit("cmp x9, x13"); self.emit("b.ne %s" % nl)
                 if lf: self.emit("cbnz x16, %s" % nl, "左の印が 1 なら 2^63 の値")
-                if dr0 == "U" and op != ";": self.emit("mov x0, x13", "UInt の算術では `!_` は吸収元(#313 の問22)"); self.emit("mov x17, #0"); self.emit("b %s" % done)
-                else: self.emit("mov x0, x10"); pass_flag("r"); self.emit("b %s" % done)
+                self.emit("mov x0, x10"); pass_flag("r"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nl)
             if mr:
                 nr = self.prog.label()
                 self.emit("cmp x10, x13"); self.emit("b.ne %s" % nr)
                 if rf: self.emit("cbnz x17, %s" % nr, "右の印が 1 なら 2^63 の値")
-                if dl0 == "U" and op != ";": self.emit("mov x0, x13", "UInt の算術では `!_` は吸収元(#313 の問22)"); self.emit("mov x17, #0"); self.emit("b %s" % done)
-                else: self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
+                self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nr)
         iaw_ = aw and op in ("+", "-", "*") and dl == dr == "I"     # Int の最小値の対: 印は冷たい道で置く(ふつうの道の答えは印のビット列にならない。項が `!_` の道は pass_flag が置く)
         if aw and not iaw_: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
@@ -10437,9 +10434,9 @@ class Program:
                 if a_ == "R":                                     # 読んだ語は相手の演算が型を決める(type_system.md §1)。相手も語なら Int
                     b_ = self._dom(n[3], f, d + 1, m)
                     return "I" if b_ in (None, "R") else b_
-                if a_ in ("U", "M"):                              # 左の UInt が `!_` なら、答えは残った右(Int ならその Int。#313 の問22)
+                if m == "U" and a_ in ("U", "M", "I"):            # 左が `!_` なら、答えは残った右。種類が違えば、どちらになるかは走らせる時に決まる
                     b_ = self._dom(n[3], f, d + 1, m)
-                    if b_ in ("I", "R") and self.gone(n[2], f) and not self.blank(n[3]): return "M"
+                    if (b_ in ("I", "R") if a_ != "I" else b_ in ("U", "M")) and self.gone(n[2], f) and not self.blank(n[3]): return b_ if self.blank(n[2]) else "M"
                 return a_
             if op == "!==": return self._dom(("cmp", [n[2], n[3]], ["!=="]), f, d, m) if m == "U" else "I"
             if op == "&": return self._dom(n[3], f, d + 1, m)
@@ -13042,8 +13039,7 @@ class Program:
             return self.maybe(n[1])                     # 番地が `!_`(番地と数の混ぜ `0x… + n`・比べの答え)なら、読みの答えも `!_`
         if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n, self.cur_fn) == "U":      # 域は左が決める(左が読んだ語なら相手が決める)
             op, l, r = n[1], n[2], n[3]
-            if self.maybe(l) or self.maybe(r): return True                              # `!_` は吸収元(#313 の問22)
-            if op in ("+", "-", "*", "&&", "||", ";;"): return False                    # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
+            if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
             rr = self.strip(r)
             pos = rr[0] == "lit" and isinstance(rr[1], int) and (rr[1] > 0 or (len(rr) > 2 and rr[2] == "UInt" and rr[1] != 0))
             nonneg = rr[0] == "lit" and isinstance(rr[1], int) and (rr[1] >= 0 or (len(rr) > 2 and rr[2] == "UInt"))
@@ -13056,7 +13052,6 @@ class Program:
                 try: c_ = self.kind(r, dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}) == "C"
                 except AsmError: c_ = False
                 if c_ and self.maybe(l): return True
-            if getattr(self, "uint_on", False) and op in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "/", "%") and self.dom(r, self.cur_fn) == "U" and self.maybe(l): return True      # 右の UInt だけが残れば `!_`(#313 の問22)
             if op in ("&&", "||", ";;", "<<", ">>", "/", "%") and STRICT[0] and self.range_of(n) is not None: return False      # 範囲が言えるのは、必ず値の時だけ
             if op == "-" and any((o[0] == "lit" and isinstance(o[1], Char) and len(o) == 2) or (o[0] == "id" and o[1] in self.chars) for o in (self.strip(l), self.strip(r))): return True        # 文字 - 文字: 片方が範囲の外なら __
             if op in ("+", "-", "*", "||", ";;", "&&"):
