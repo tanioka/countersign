@@ -646,8 +646,8 @@ class Info:
     def beats(self, x, loc):
         """`a | f`・`a ; f`(どちらの順でも)で、f が丸ごとの関数、a が必ず残る値なら、a が残る(V7)。違えば None"""
         if x[0] != "bin" or len(x) != 4 or x[1] not in ("|", ";"): return None
-        z = x[2] if x[1] == "|" and (self.mayfn(x[3], loc) or any(self.whole(y, loc) for y in ends(x[3]))) and self.firm(x[2], loc) and not self.mayfn(x[2], loc) else \
-            next((x[i] for i, f in ((2, x[3]), (3, x[2])) if self.whole(f, loc) and self.firm(x[i], loc) and not self.mayfn(x[i], loc) and not self.noisy(f)), None)      # `a | …` は、a が残れば右を見ない
+        z = x[2] if x[1] == "|" and (any(self.whole(y, loc) for y in ends(x[3])) or self.mayfn(x[3], loc) and self.level(x[2], loc) == 0) and self.firm(x[2], loc) and not self.mayfn(x[2], loc) else \
+            next((x[i] for i, f in ((2, x[3]), (3, x[2])) if self.whole(f, loc) and self.firm(x[i], loc) and not self.mayfn(x[i], loc) and not self.noisy(f)), None)      # `a | …` は、a が残れば右を見ない。溢れて `!_` になりうる左 `(-x) | (g (0 / y))` は、右が丸ごとの関数でなければ右も残す(2027-01-01。捨てていて、溢れた時に外れになっていた)
         return z if z is None else self.beats(unb(z), loc) or z
 
     def firm(self, x, loc):
