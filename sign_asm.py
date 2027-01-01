@@ -6981,7 +6981,7 @@ class FnGen:
             else:
                 n0_, c0_ = len(self.lines), len(self.__dict__.get("cold", []))
                 self.gen(o)
-                if pure_next and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
+                if pure_next and not (len(ops) == 1 and ops[0] in ("!=", "!==")) and self.ovf_jump(o, n0_, c0_, false_label, rq): never.add(ix); rq = False      # 合流するのは値だけ(最小値も値)なので、印は要らない
             t = self.tmp(); held += 1
             self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項")
             if rq:
