@@ -7,7 +7,7 @@ t06: strict=5            default=5            sasm=5
 t07: strict=!_           default=!_           sasm=!_            
 t08: strict=12           default=12           sasm=12            
 t09: strict=9            default=9            sasm=9             
-t10: strict=[8, 4]       default=[8, 4]       sasm=[8, 4]        
+t10: strict=[8 4]        default=[8 4]        sasm=[8 4]         
 t11: strict=!_           default=!_           sasm=!_            
 t12: strict=7            default=7            sasm=7             
 t13: strict=4            default=4            sasm=4             

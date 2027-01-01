@@ -1,13 +1,13 @@
 s83a1: strict=3            default=3            sasm=3             
 s83a2: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=1             
-s83a3: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+s83a3: strict=[1 2 3]      default=[1 2 3]      sasm=[1 2 3]       
 s83a4: strict=[4]          default=[4]          sasm=[4]           
-s83a5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
-s83a6: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
+s83a5: strict=[2 2 3]      default=[2 2 3]      sasm=[2 2 3]       
+s83a6: strict=[8 5]        default=[8 5]        sasm=[8 5]         
 s83a7: strict=3            default=3            sasm=3             
 s83a8: strict=!_           default=!_           sasm=!_            
-s83a9: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
-s83a10: strict=[1, 3]       default=[1, 3]       sasm=[1, 3]        
+s83a9: strict=[1 5]        default=[1 5]        sasm=[1 5]         
+s83a10: strict=[1 3]        default=[1 3]        sasm=[1 3]         
 s83a11: strict=[6]          default=[6]          sasm=[6]           
 s83a12: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=!_           sasm=!_            
 s83a15: strict=3            default=3            sasm=3             
@@ -25,7 +25,7 @@ s83a26: strict=!_           default=!_           sasm=!_
 s83a28: strict=!_           default=!_           sasm=!_            
 s83a29: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=1            sasm=1             
 s83a30: strict=ERR G19: 畳まない2項の点なし(`[<<]` `[>>]` `[!=]` `[!==]`)は、撒いた default=4            sasm=4             
-s83p1: strict=[4611686018427387904, 1] default=[4611686018427387904, 1] sasm=[4611686018427387904, 1]
+s83p1: strict=[4611686018427387904 1] default=[4611686018427387904 1] sasm=[4611686018427387904 1]
 s83p2: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p3: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p4: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
@@ -50,7 +50,7 @@ s83r7: strict=5            default=5            sasm=5
 s83u1: strict=[4]          default=[4]          sasm=[4]           
 s83u2: strict=!_           default=!_           sasm=!_            
 s83u3: strict=!_           default=!_           sasm=!_            
-s83u4: strict=[12, 18]     default=[12, 18]     sasm=[12, 18]      
+s83u4: strict=[12 18]      default=[12 18]      sasm=[12 18]       
 s83u5: strict=[-9223372036854775808] default=[-9223372036854775808] sasm=[-9223372036854775808]
 s83e1: strict=0            default=0            sasm=0             
 s83e2: strict=0            default=0            sasm=0             
@@ -58,7 +58,7 @@ s83e3: strict=0            default=0            sasm=0
 s83e4: strict=2            default=2            sasm=2             
 s83e5: strict=!_           default=!_           sasm=!_            
 s83e6: strict=!_           default=!_           sasm=!_            
-s83e7: strict=[-9223372036854775808, 4, 3] default=[-9223372036854775808, 4, 3] sasm=[-9223372036854775808, 4, 3]
+s83e7: strict=[-9223372036854775808 4 3] default=[-9223372036854775808 4 3] sasm=[-9223372036854775808 4 3]
 s83c1: strict=0            default=0            sasm=0             
 s83c2: strict=7            default=7            sasm=7             
 s83c3: strict=!_           default=!_           sasm=!_            

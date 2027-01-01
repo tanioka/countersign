@@ -43,7 +43,7 @@ check("空白: 何も描かず x+6", (r, sum(1 for p in d.pix if p)), ("9", 0))
 
 # SCALE・FLIP が元に戻り、COLOR は引数の色になる
 r, d = run(f"font_char 65 0 0 3 0xABCDEF\n(@{G_ + 0x30}) , (@{G_ + 0x34}) , (@{G_ + 0x08})")
-check("描いた後: SCALE=1・FLIP=0・COLOR=引数", r, f"[1, 0, {0xABCDEF}]")
+check("描いた後: SCALE=1・FLIP=0・COLOR=引数", r, f"[1 0 {0xABCDEF}]")
 
 # 全 95 字を並べ、各字の画素数が表と合う
 sheet = " ".join(f"(font_char {c} {1 + ((c - 32) % 10) * 6} {1 + ((c - 32) // 10) * 8} 1 0xFFFFFF)" for c in range(32, 127))

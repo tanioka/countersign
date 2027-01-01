@@ -439,7 +439,7 @@ class Gen:
             L += ["\tadrp x22, _neon_out", "\tadd x22, x22, :lo12:_neon_out"]; ch("[")
             for k in range(self.mlen):
                 L.append("\tldr x0, [x22, #%d]" % (8 * k)); num(0)
-                if k < self.mlen - 1: ch(","); ch(" ")
+                if k < self.mlen - 1: ch(" ")
             ch("]")
         elif kind == "V":
             L.append("\tstr q0, [sp, #496]"); ch("[")

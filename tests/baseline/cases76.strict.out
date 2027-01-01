@@ -22,19 +22,19 @@ x20: strict=!_           default=!_           sasm=!_
 x21: strict=!_           default=!_           sasm=!_            
 x22: strict=4            default=4            sasm=4             
 x23: strict=7            default=7            sasm=7             
-x24: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
-x25: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
-x26: strict=[2, 4, 6]    default=[2, 4, 6]    sasm=[2, 4, 6]     
-x27: strict=[1, 0, 3]    default=[1, 0, 3]    sasm=[1, 0, 3]     
-x28: strict=[0, 0]       default=[0, 0]       sasm=[0, 0]        
-x29: strict=[2, 10, 6]   default=[2, 10, 6]   sasm=[2, 10, 6]    
-x30: strict=[4, 9]       default=[4, 9]       sasm=[4, 9]        
+x24: strict=[4 5]        default=[4 5]        sasm=[4 5]         
+x25: strict=[1 2]        default=[1 2]        sasm=[1 2]         
+x26: strict=[2 4 6]      default=[2 4 6]      sasm=[2 4 6]       
+x27: strict=[1 0 3]      default=[1 0 3]      sasm=[1 0 3]       
+x28: strict=[0 0]        default=[0 0]        sasm=[0 0]         
+x29: strict=[2 10 6]     default=[2 10 6]     sasm=[2 10 6]      
+x30: strict=[4 9]        default=[4 9]        sasm=[4 9]         
 x31: strict=[5]          default=[5]          sasm=[5]           
-x32: strict=[9, 8]       default=[9, 8]       sasm=[9, 8]        
+x32: strict=[9 8]        default=[9 8]        sasm=[9 8]         
 x33: strict=[4]          default=[4]          sasm=[4]           
-x34: strict=[5, 4]       default=[5, 4]       sasm=[5, 4]        
-x35: strict=[10, 12]     default=[10, 12]     sasm=[10, 12]      
-x36: strict=[11, 21]     default=[11, 21]     sasm=[11, 21]      
+x34: strict=[5 4]        default=[5 4]        sasm=[5 4]         
+x35: strict=[10 12]      default=[10 12]      sasm=[10 12]       
+x36: strict=[11 21]      default=[11 21]      sasm=[11 21]       
 x37: strict=!_           default=!_           sasm=!_            
 x38: strict=!_           default=!_           sasm=!_            
 x39: strict=!_           default=!_           sasm=!_            

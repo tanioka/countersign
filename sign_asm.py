@@ -16216,16 +16216,16 @@ def struct_printer(shape):
     def level(sh, depth):
         if depth > 3: raise AsmError("構造体の入れ子が深すぎて、印字はまだ出せません")
         reg = "x%d" % (23 + depth); r = []
-        for k_, i_ in enumerate(sorted(range(len(sh)), key=lambda j: sh[j][0])):      # 欄は名前の順(docs/external_form.md)
-            nm, sub = sh[i_]; r += text((", " if k_ else "[") + nm + ": ")
+        for k_, (nm, sub) in enumerate(sh):      # 欄は書いた順(docs/external_form.md)
+            i_ = k_; r += text((", " if k_ else "[") + nm + ": ")
             r += ["\tldr x19, [%s, #%d]" % (reg, 16 * i_), "\tldr x20, [%s, #%d]" % (reg, 16 * i_ + 8)]
             if sub is None: r += ["\tbl _sign_pn_one"]; continue
             nreg = "x%d" % (24 + depth); lf, le = lab(), lab()
             r += ["\tlsr %s, x19, #3" % nreg, "\tlsl %s, %s, #3" % (nreg, nreg), "\ttbz x19, #2, %s" % lf]
             r += level(sub, depth + 1) + ["\tb %s" % le, "%s:" % lf]
             if all(ss is None for _, ss in sub):       # 平らな Int のリスト
-                for k2_, j_ in enumerate(sorted(range(len(sub)), key=lambda j: sub[j][0])):
-                    r += text((", " if k2_ else "[") + sub[j_][0] + ": ") + ["\tldr x0, [%s, #%d]" % (nreg, 8 * j_), "\tbl _sign_put_int"]
+                for j_, (n2, _) in enumerate(sub):
+                    r += text((", " if j_ else "[") + n2 + ": ") + ["\tldr x0, [%s, #%d]" % (nreg, 8 * j_), "\tbl _sign_put_int"]
                 r += text("]")
             else: r += ["\tbl _sign_pn_one"]
             r += ["%s:" % le]
@@ -16301,11 +16301,11 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             for ch in (list(txt) if CW == 4 else list(txt.encode("utf-8"))):
                 r += ["\tmov x0, #%d" % (ord(ch) if isinstance(ch, str) else ch), "\tbl _sign_putc"]
             return r
-        def walk(t, at=0):                            # at: この構造体の葉の先頭の位置(葉は書いた順に並ぶ)。欄は名前の順に出す
+        def walk(t, at=0):                            # at: この構造体の葉の先頭の位置(葉は書いた順に並ぶ)。欄は書いた順に出す
             r = []; pos = []
             for _, sub in t: pos.append(at); at += 1 if sub is None else nleaf_(sub)
-            for k_, i_ in enumerate(sorted(range(len(t)), key=lambda j: t[j][0])):
-                r += puttext((", " if k_ else "[") + t[i_][0] + ": ")
+            for i_ in range(len(t)):
+                r += puttext((", " if i_ else "[") + t[i_][0] + ": ")
                 if t[i_][1] is None: r += ["\tldr x0, [x19, #%d]" % (8 * pos[i_]), "\tbl _sign_put_int"]
                 else: r += walk(t[i_][1], pos[i_])
             return r + puttext("]")
@@ -16323,7 +16323,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x21, 3f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tldrb w9, [x23, x21]", "\tcbz w9, 5f",
             "\tmov x0, #92", "\tbl _sign_putc", "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_putc", "\tb 6f",
@@ -16339,7 +16339,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += put_helpers()
     elif prints and top == "L":
         s += [
-            "// リスト(x0 = 先頭, x1 = 長さ)を `[10, 20, 30]` の綴りで 1 行。空は !_",
+            "// リスト(x0 = 先頭, x1 = 長さ)を `[10 20 30]` の綴りで 1 行。空は !_",
             "_sign_print_list:",
             "\tmov x22, x30",
             *(["\tcmp x1, #1", "\tb.ne 5f", "\tcmp x2, #1", "\tb.ne 5f",
@@ -16353,7 +16353,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x21, 3f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_int",
             "\tadd x21, x21, #1", "\tcmp x21, x20", "\tb.lo 2b",
@@ -16387,7 +16387,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "10:",
             "\tcmp x21, x20", "\tb.hs 11f",
             "\tcbz x21, 12f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "12:",
             "\tldr x0, [x22, x21, lsl #3]", "\tbl _sign_put_int",
             "\tadd x21, x21, #1", "\tb 10b",
@@ -16404,7 +16404,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "1:",
             "\tcmp x23, x25", "\tb.hs 3f",
             "\tcbz x23, 2f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "2:",
             "\tlsl x9, x23, #4", "\tadd x9, x24, x9", "\tldr x19, [x9]", "\tldr x20, [x9, #8]",
             "\tbl _sign_pn_one",
@@ -16451,7 +16451,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x23, 3f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tlsl x9, x23, #4", "\tadd x9, x24, x9", "\tldr x19, [x9]", "\tldr x20, [x9, #8]", "\tmov x21, #0",
             "\tmov x0, #96", "\tbl _sign_putc",
@@ -16481,14 +16481,14 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x23, 3f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tlsl x9, x23, #4", "\tadd x9, x24, x9", "\tldr x19, [x9]", "\tldr x20, [x9, #8]", "\tmov x21, #0",
             "\tmov x0, #91", "\tbl _sign_putc",
             "\tcbz x20, 6f",
             "4:",
             "\tcbz x21, 5f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "5:",
             "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_int",
             "\tadd x21, x21, #1", "\tcmp x21, x20", "\tb.lo 4b",
@@ -16504,7 +16504,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += put_helpers()
     elif prints and top == "R":
         s += [
-            "// 規則(x0 = start, x1 = step, x2 = end)を `[10, 20, 30]` の綴りで 1 行。0 個は `[]`",
+            "// 規則(x0 = start, x1 = step, x2 = end)を `[10 20 30]` の綴りで 1 行。0 個は `[]`",
             "_sign_print_rule:",
             "\tmov x22, x30",
             "\tmov x19, x0", "\tmov x20, x1", "\tmov x21, x2",
@@ -16517,7 +16517,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x25, #0", "\tcbz x24, 4f",
             "2:",
             "\tcbz x25, 3f",
-            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tmul x13, x25, x20", "\tadd x0, x19, x13", "\tbl _sign_put_int",
             "\tadd x25, x25, #1", "\tcmp x25, x24", "\tb.lo 2b",
@@ -19183,7 +19183,7 @@ def litfold(nodes):
     if ri:                                              # 根の最後の行が深さの揃わない入れ子の字面: 決まった綴りで表示する
         v = chain(out[ri[-1]])
         if isinstance(v, list) and not even(v):
-            def show(v): return str(v) if isinstance(v, int) else "[" + ", ".join(show(e) for e in v) + "]"
+            def show(v): return str(v) if isinstance(v, int) else "[" + " ".join(show(e) for e in v) + "]"
             if not STRICT[0] or DVS_ASM[0]: ROOT_TEXT[0] = show(v)
             out[ri[-1]] = ("lit", 0); changed[0] = True
     def refs(x, acc):

@@ -6,7 +6,7 @@ s5: strict=3            default=3            sasm=3
 s6: strict=30           default=30           sasm=30            
 s7: strict=[6]          default=[6]          sasm=[6]           
 s8: strict=12           default=12           sasm=12            
-s9: strict=[20, 4]      default=[20, 4]      sasm=[20, 4]       
+s9: strict=[20 4]       default=[20 4]       sasm=[20 4]        
 s10: strict=5            default=5            sasm=5             
 s11: strict=1            default=1            sasm=1             
 s12: strict=!_           default=!_           sasm=!_            
