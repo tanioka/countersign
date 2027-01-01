@@ -20,7 +20,8 @@ def body(r, ar):
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]
         if "var" not in str(args): args[0] = ("var", 0)
         return ("call", v[1], args)
-    return [(None if c is None else once(KT.cond(r, c, ar)), fill(val(v))) for c, v in C.gen_r(r)]
+    def rows(R): return [(None if c is None else once(KT.cond(r, c, ar)), rows(v) if isinstance(v, list) else fill(val(v))) for c, v in R]      # 値は枝の入れ子のことがある
+    return rows(C.gen_r(r))
 
 
 def once(c):

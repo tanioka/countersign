@@ -6,7 +6,8 @@ import SirZPE
 
   * `cuP`: 枝の条件が成り立った・外れた所で分かる、名前の範囲(処理系の `cond_ranges`・`side_range`)。`SirZPE` の範囲の文脈 `Γ` を絞る。
   * `compQ`: 条件。成り立てば下へ流れ、外れれば、後ろの n 命令を飛ばす(処理系の `gen_cond`・`gen_cmp`)。
-  * `compW`: 枝(処理系の `gen_cases`)。条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の決め)。
+  * `compW`: 枝(処理系の `gen_cases`)。条件の成り立った最初の行の値が、`!_` でも答え(2026-12-31 の決め)。行の値は、枝の入れ子でもよい。
+  * `ckW`: 印なしで出す所の検査。定理の前提は、これが通ること。
 実際の `sign_asm.py` の出力(`--no-peephole --no-opt --no-range`)との照合は `test_sirzpc_lean.py`、呼びを含む物は `test_sirzpk_lean.py`。
 -/
 set_option linter.unusedSimpArgs false
@@ -24,11 +25,11 @@ inductive Cn
   | ch (l : E) (xs : List (CmpOp × E))
   | and (a b : Cn)
   | or (a b : Cn)
-/-- 枝の行の並び -/
+/-- 枝の行の並び。行の値は、式(`.dflt e`)か、枝の入れ子 -/
 inductive Rows
   | nil
   | dflt (e : E)
-  | row (c : Cn) (v : E) (rest : Rows)
+  | row (c : Cn) (v : Rows) (rest : Rows)
 variable [Att]
 
 /-! ## 条件で絞る範囲 -/
@@ -184,23 +185,52 @@ def compQ (Γ : Ctx) (base d : Nat) : Nat → Cn → List H
 def compV (Γ : Ctx) (base d : Nat) (aw : Bool) (e : E) : List H :=
   compP Γ base (aw && imay Γ e) d e ++ (if aw && !imay Γ e then [.j (if kd Γ e = .w1 then .mov1 17 else .mov0 17)] else [])
 
-/-- 枝(処理系の `gen_cases`)。条件は前の行までの範囲で、値は、この行の条件でも絞った範囲で翻訳する -/
-def compW (base d : Nat) (aw : Bool) : Ctx → Rows → List H
-  | _, .nil => [h (.movz 0)] ++ (if aw then [.j (.mov0 17), .j (.mov0 17)] else [])
-  | Γ, .dflt e => compV Γ base d aw e
-  | Γ, .row c v rest =>
-      let V := compV (cuP Γ c true) base d aw v
-      let R := compW base d aw (cuP Γ c false) rest
-      compQ Γ base d (V.length + 1) c ++ (V ++ ([h (.b (R.length + 1))] ++ R))
-
-/-- どの枝の値も、最小値に着かないと分かるか -/
+/-- どの枝の値も、最小値に着かないと分かるか(`vrange` の枝) -/
 def nomR : Ctx → Rows → Bool
   | _, .nil => true
   | Γ, .dflt e => nomin Γ e
-  | Γ, .row c v rest => nomin (cuP Γ c true) v && nomR (cuP Γ c false) rest
+  | Γ, .row c v rest => nomR (cuP Γ c true) v && nomR (cuP Γ c false) rest
+/-- 枝の答えが `!_` になりうるか(`maybe` の枝) -/
+def muR : Ctx → Rows → Bool
+  | _, .nil => true
+  | Γ, .dflt e => mu Γ e
+  | Γ, .row c v rest => muR (cuP Γ c true) v || muR (cuP Γ c false) rest
+/-- 枝の値のどれかが、対で受ける項か、`m`(全体は `!_` になりうる)の時に最小値を持ちうる 1 語の値か(`imay`・`mmin` の枝。値は、どの行も入り口の範囲 `Γ` で見る) -/
+def anyV (Γ : Ctx) : Bool → Rows → Bool
+  | _, .nil => false
+  | m, .dflt e => imay Γ e || (m && !mu Γ e && !nomin Γ e)
+  | m, .row _ v rest =>
+      (match v with
+        | .dflt e => anyV Γ m (.dflt e)
+        | v => (!nomR Γ v && anyV Γ (muR Γ v) v) || (m && !muR Γ v && !nomR Γ v)) || anyV Γ m rest
+/-- 枝の値としての `imay` -/
+def imayV (Γ : Ctx) : Rows → Bool
+  | .dflt e => imay Γ e
+  | v => !nomR Γ v && anyV Γ (muR Γ v) v
+/-- 印を頼まずに出した値の印: 必ず値で最小値に着きうる 1 語なら 1 -/
+def markV (Γ : Ctx) (v : Rows) : J := if !muR Γ v && !nomR Γ v then .mov1 17 else .mov0 17
+
+/-- 枝(処理系の `gen_cases`)。条件は前の行までの範囲で、値は、この行の条件でも絞った範囲で翻訳する。値が枝の入れ子でも同じ規則(`rowval`) -/
+def compW (base d : Nat) : Bool → Ctx → Rows → List H
+  | aw, _, .nil => [h (.movz 0)] ++ ((if Att.me || aw then [.j (.mov0 17)] else []) ++ (if aw then [.j (.mov0 17)] else []))
+  | aw, Γ, .dflt e => compV Γ base d aw e
+  | aw, Γ, .row c v rest =>
+      let Γt := cuP Γ c true
+      let V := compW base d (aw && imayV Γt v) Γt v ++ (if aw && !imayV Γt v then [.j (markV Γt v)] else [])
+      let R := compW base d aw (cuP Γ c false) rest
+      compQ Γ base d (V.length + 1) c ++ (V ++ ([h (.b (R.length + 1))] ++ R))
+
+/-- 印なしで出す所の検査: `m` なら niche を `!_` と読む所なので、どの値も `!_` になりうるか最小値に着かない。`m` でなければ、どの値も必ず値。
+印も置く所では、対で受ける項があるのは、答えを対で返す関数の中だけ -/
+def ckW : Bool → Bool → Ctx → Rows → Bool
+  | aw, m, _, .nil => aw || m
+  | aw, m, Γ, .dflt e => if aw then Att.me || !imay Γ e else (if m then mu Γ e || nomin Γ e else !mu Γ e)
+  | aw, m, Γ, .row c v rest =>
+      ckW (aw && imayV (cuP Γ c true) v) (if aw then muR (cuP Γ c true) v || nomR (cuP Γ c true) v else m) (cuP Γ c true) v && ckW aw m (cuP Γ c false) rest
 
 /-- 関数の答えとしての枝: 対で返す関数(`Att.me`)か、最小値に着きうる枝なら、印も置く -/
-def rootW (base : Nat) (R : Rows) : List H := compW base 0 (Att.me || !nomR (fun _ => none) R) (fun _ => none) R
+def rootAwR (Γ : Ctx) (R : Rows) : Bool := Att.me || !nomR Γ R
+def rootW (base : Nat) (R : Rows) : List H := compW base 0 (rootAwR (fun _ => none) R) (fun _ => none) R
 
 variable [Env] [EnvOk]
 
@@ -233,7 +263,7 @@ def trQ (m : Nat → W) : Cn → Bool
 def semR (m : Nat → W) : Rows → Option Int
   | .nil => none
   | .dflt e => semE m e
-  | .row c v rest => if trQ m c then semE m v else semR m rest
+  | .row c v rest => if trQ m c then semR m v else semR m rest
 
 /-- 連ねた比べの残りの項(前の比べが成り立つ時だけ読む) -/
 def wfH (base : Nat) (m : Nat → W) : Option Int → List (CmpOp × E) → Prop
@@ -251,7 +281,7 @@ def wfQ (base : Nat) (m : Nat → W) : Cn → Prop
 def wfR (base : Nat) (m : Nat → W) : Rows → Prop
   | .nil => True
   | .dflt e => wfA base m e
-  | .row c v rest => wfQ base m c ∧ (trQ m c = true → wfA base m v) ∧ (trQ m c = false → wfR base m rest)
+  | .row c v rest => wfQ base m c ∧ (trQ m c = true → wfR base m v) ∧ (trQ m c = false → wfR base m rest)
 
 /-! ## 範囲の絞りは正しい -/
 
@@ -1149,56 +1179,100 @@ theorem compV_ok {Γ : Ctx} {base d : Nat} {aw : Bool} {e : E} {s : St} (hΓ : G
 def HitR (m : Nat → W) : Rows → Prop
   | .nil => False
   | .dflt e => Hit m e
-  | .row c v rest => HitQ m c ∨ (if trQ m c = true then Hit m v else HitR m rest)
+  | .row c v rest => HitQ m c ∨ (if trQ m c = true then HitR m v else HitR m rest)
 
 omit [Att] [EnvOk] in
 theorem semR_congr {m m' : Nat → W} {base : Nat} {R : Rows} (hw : wfR base m R) (h : ∀ i, i < base → m' i = m i) : semR m' R = semR m R := by
   induction R with
   | nil => rfl
   | dflt e => exact semE_congr hw h
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     simp only [semR]; rw [trQ_congr hw.1 h]
     cases hc : trQ m c
     · simp only [Bool.false_eq_true, ite_false]; exact ih (hw.2.2 hc)
-    · simp only [ite_true]; exact semE_congr (hw.2.1 hc) h
+    · simp only [ite_true]; exact iv (hw.2.1 hc)
 omit [Att] [EnvOk] in
 theorem wfR_congr {m m' : Nat → W} {base : Nat} {R : Rows} (hw : wfR base m R) (h : ∀ i, i < base → m' i = m i) : wfR base m' R := by
   induction R with
   | nil => trivial
   | dflt e => exact wfA_congr hw h
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     have e := trQ_congr hw.1 h
-    exact ⟨wfQ_congr hw.1 h, fun hc => wfA_congr (hw.2.1 (by rw [← e]; exact hc)) h, fun hc => ih (hw.2.2 (by rw [← e]; exact hc))⟩
+    exact ⟨wfQ_congr hw.1 h, fun hc => iv (hw.2.1 (by rw [← e]; exact hc)), fun hc => ih (hw.2.2 (by rw [← e]; exact hc))⟩
 omit [Att] [EnvOk] in
 theorem HitR_congr {m m' : Nat → W} {base : Nat} {R : Rows} (hw : wfR base m R) (h : ∀ i, i < base → m' i = m i) (hh : HitR m' R) : HitR m R := by
   induction R with
   | nil => exact hh
   | dflt e => exact Hit_congr hw h hh
-  | row c v rest ih =>
+  | row c v rest iv ih =>
     simp only [HitR] at hh ⊢; rw [trQ_congr hw.1 h] at hh
     refine hh.imp (HitQ_congr hw.1 h) ?_
     cases hc : trQ m c
     · simp only [Bool.false_eq_true, ite_false]; exact ih (hw.2.2 hc)
-    · simp only [ite_true]; exact Hit_congr (hw.2.1 hc) h
+    · simp only [ite_true]; exact iv (hw.2.1 hc)
 
-/-- **枝の意味保存**: 終わりに着けば、条件の成り立った最初の行の値(`!_` でも)が答え。罠 7 で止まるのは、読んだ所の演算の値がちょうど最小値になる時だけ -/
-theorem compW_ok {base : Nat} (R : Rows) (d : Nat) (aw : Bool) (Γ : Ctx) (s : St) (hΓ : GSP base s.m Γ) (hw : wfR base s.m R) (hn : aw = false → nomR Γ R = true) :
-    WP (compW base d aw Γ R) 0 s (HitR s.m R) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ RP aw (semR s.m R) (t.r 0) (t.r 17)) := by
-  induction R generalizing Γ s with
+/-- 枝の答えの読み。`aw`: 値の語と印の対。印なしで `m`: niche は `!_`。印なしで `m` でない: どのビット列も値 -/
+def PW (aw m : Bool) (v : Option Int) (x f : W) : Prop := if aw then decodeP x f = v else if m then decode x = v else v = some x.toInt
+
+/-- 印なしで出した枝の値 -/
+theorem leaf0_ok {Γ : Ctx} {base d : Nat} {m : Bool} {e : E} {s : St} (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hk : (if m then mu Γ e || nomin Γ e else !mu Γ e) = true) :
+    WP (compV Γ base d false e) 0 s (Hit s.m e) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ PW false m (semE s.m e) (t.r 0) (t.r 17)) := by
+  have e0 : compV Γ base d false e = compP Γ base false d e := by unfold compV; simp
+  rw [e0]
+  refine WP.mono (compP_ok base e false d s hΓ hw) id ?_
+  rintro k t ⟨rfl, tm, tp⟩
+  refine ⟨rfl, tm, ?_⟩
+  have pw := post_word hΓ hw tp
+  simp only [PW, Bool.false_eq_true, ite_false]
+  cases hm : mu Γ e
+  · have hv := pw.2 hm
+    cases m
+    · exact hv
+    · have hn : nomin Γ e = true := by simpa [hm] using hk
+      have hne : t.r 0 ≠ NICHE := by
+        intro hx; exact (nomin_ok hΓ hw hn hv) (by rw [hx, toInt_niche]; rfl)
+      simp only [ite_true, decode, hne, ite_false, hv]
+  · cases m
+    · simp [hm] at hk
+    · exact pw.1 hm
+
+omit [EnvOk] in
+theorem mark_act (Γ : Ctx) (v : Rows) (t : St) : actH (.j (markV Γ v)) t = some (0, stepJ (markV Γ v) t) := by unfold markV; split <;> rfl
+omit [EnvOk] [Env] in
+theorem mark_m (Γ : Ctx) (v : Rows) (t : St) : (stepJ (markV Γ v) t).m = t.m := by unfold markV; split <;> rfl
+/-- 印なしで出した値に、後から印を付ける -/
+theorem mark_ok {Γ : Ctx} {m : Bool} {v : Rows} {z : Option Int} {t : St} (h2 : PW false (muR Γ v || nomR Γ v) z (t.r 0) (t.r 17)) :
+    PW true m z ((stepJ (markV Γ v) t).r 0) ((stepJ (markV Γ v) t).r 17) := by
+  cases hm : muR Γ v <;> cases hn' : nomR Γ v <;> simp only [markV, hm, hn', Bool.not_false, Bool.not_true, Bool.and_self, Bool.and_false, Bool.false_and, Bool.or_self, Bool.or_true, Bool.true_or, Bool.or_false, Bool.false_eq_true, ite_true, ite_false, PW] at h2 ⊢
+  all_goals
+    first | rw [h2] | rw [← h2]
+    by_cases hx : t.r 0 = NICHE
+    · simp [stepJ, St.set, decodeP, decode, hx]; try rw [toInt_niche]; rfl
+    · simp [stepJ, St.set, decodeP, decode, hx]
+
+/-- **枝の意味保存**: 終わりに着けば、条件の成り立った最初の行の値(`!_` でも。値は枝の入れ子でもよい)が答え。罠 7 で止まるのは、読んだ所の演算の値がちょうど最小値になる時だけ -/
+theorem compW_ok {base : Nat} (R : Rows) (d : Nat) (aw m : Bool) (Γ : Ctx) (s : St) (hΓ : GSP base s.m Γ) (hw : wfR base s.m R) (hn : ckW aw m Γ R = true) :
+    WP (compW base d aw Γ R) 0 s (HitR s.m R) (fun k t => k = 0 ∧ (∀ i, i < base + d → t.m i = s.m i) ∧ PW aw m (semR s.m R) (t.r 0) (t.r 17)) := by
+  induction R generalizing Γ s aw m with
   | nil =>
     cases aw
-    · exact ⟨rfl, fun _ _ => rfl, by simp [RP, semR, decode, stepJ, step, St.set]⟩
-    · exact ⟨rfl, fun _ _ => rfl, by simp [RP, semR, decodeP, stepJ, step, St.set]⟩
-  | dflt e => exact compV_ok hΓ hw hn
-  | row c v rest ih =>
+    · have hm : m = true := by simpa [ckW] using hn
+      subst hm; cases hme : Att.me <;> simp only [compW, hme] <;> exact ⟨rfl, fun _ _ => rfl, by simp [PW, semR, decode, stepJ, step, St.set]⟩
+    · have e0 : compW base d true Γ .nil = [h (.movz 0), .j (.mov0 17), .j (.mov0 17)] := by simp [compW]
+      rw [e0]; exact ⟨rfl, fun _ _ => rfl, by simp [PW, semR, decodeP, stepJ, step, St.set]⟩
+  | dflt e =>
+    cases aw
+    · exact leaf0_ok hΓ hw (by simpa [ckW] using hn)
+    · exact compV_ok (aw := true) hΓ hw (by intro h; cases h)
+  | row c v rest iv ih =>
     obtain ⟨wc, wv, wr⟩ := hw
+    simp only [ckW, Bool.and_eq_true] at hn
+    obtain ⟨nv, nr⟩ := hn
     simp only [compW]
     apply WP.append
     refine WP.mono (compQ_ok c d _ s hΓ wc) Or.inl ?_
     rintro k t ⟨hk, tm⟩
     have tb : ∀ i, i < base → t.m i = s.m i := fun i hi => tm i (by omega)
-    have nm : aw = false → nomin (cuP Γ c true) v = true ∧ nomR (cuP Γ c false) rest = true := by
-      intro h; have := hn h; simpa [nomR] using this
     cases hc : trQ s.m c
     · rw [hc] at hk; simp only [Bool.false_eq_true, ite_false] at hk
       -- 外れ: 値と「終わりへ」を飛ばして、次の行
@@ -1206,28 +1280,41 @@ theorem compW_ok {base : Nat} (R : Rows) (d : Nat) (aw : Bool) (Γ : Ctx) (s : S
       refine WP.skip (k := 1) hk ?_
       apply WP.append
       refine WP.skip (k := 0) rfl ?_
-      refine WP.mono (ih _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wr hc) tb) (fun h => (nm h).2)) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wr hc) tb h)) ?_
+      refine WP.mono (ih aw m _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wr hc) tb) nr) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wr hc) tb h)) ?_
       rintro k t' ⟨rfl, h1, h2⟩
       rw [semR_congr (wr hc) tb] at h2
       exact ⟨rfl, fun i hi => by rw [h1 i hi]; exact tm i hi, by simp only [semR, hc]; exact h2⟩
     · rw [hc] at hk; simp only [ite_true] at hk; subst hk
+      have fin : ∀ t' : St, (∀ i, i < base + d → t'.m i = s.m i) → PW aw m (semR s.m v) (t'.r 0) (t'.r 17) →
+          WP ([h (.b ((compW base d aw (cuP Γ c false) rest).length + 1))] ++ compW base d aw (cuP Γ c false) rest) 0 t' (HitR s.m (.row c v rest))
+            (fun k u => k = 0 ∧ (∀ i, i < base + d → u.m i = s.m i) ∧ PW aw m (semR s.m (.row c v rest)) (u.r 0) (u.r 17)) := by
+        intro t' h1 h2
+        refine WP.append (wp_b ?_)
+        exact WP.skip (k := 0) (by omega) ⟨rfl, h1, by simp only [semR, hc]; exact h2⟩
       apply WP.append
-      refine WP.mono (compV_ok ((cuP_ok c hΓ wc hc).congr tb) (wfA_congr (wv hc) tb) (fun h => (nm h).1)) (fun h => Or.inr (by rw [hc]; exact Hit_congr (wv hc) tb h)) ?_
+      apply WP.append
+      refine WP.mono (iv _ _ _ t ((cuP_ok c hΓ wc hc).congr tb) (wfR_congr (wv hc) tb) nv) (fun h => Or.inr (by rw [hc]; exact HitR_congr (wv hc) tb h)) ?_
       rintro k t' ⟨rfl, h1, h2⟩
-      rw [semE_congr (wv hc) tb] at h2
-      refine WP.append (wp_b ?_)
-      exact WP.skip (k := 0) (by omega) ⟨rfl, fun i hi => by rw [h1 i hi]; exact tm i hi, by simp only [semR, hc]; exact h2⟩
+      rw [semR_congr (wv hc) tb] at h2
+      have h1' : ∀ i, i < base + d → t'.m i = s.m i := fun i hi => by rw [h1 i hi]; exact tm i hi
+      cases aw
+      · simp only [Bool.false_and, Bool.false_eq_true, ite_false] at h2 ⊢
+        exact fin t' h1' h2
+      · cases hi : imayV (cuP Γ c true) v
+        · simp only [hi, Bool.and_false, ite_true, Bool.not_false, Bool.and_self] at h2 ⊢
+          exact wp_act (mark_act _ _ _) (fin _ (by rw [mark_m]; exact h1') (mark_ok h2))
+        · simp only [hi, Bool.and_true, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false] at h2 ⊢
+          exact fin t' h1' h2
 
 /-- 関数の答えとしての枝: 対で返す関数か、最小値に着きうるなら対の読み、ほかは 1 語の読み -/
-theorem rootW_ok (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) :
-    WP (rootW base R) 0 s (HitR s.m R) (fun k t => k = 0 ∧ (∀ i, i < base → t.m i = s.m i) ∧
-      RP (Att.me || !nomR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17)) :=
-  compW_ok R 0 _ _ s (GSP.empty base s.m) hw (by intro h; simp only [Bool.or_eq_false_iff] at h; simpa using h.2)
+theorem rootW_ok (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hk : ckW (rootAwR (fun _ => none) R) true (fun _ => none) R = true) :
+    WP (rootW base R) 0 s (HitR s.m R) (fun k t => k = 0 ∧ (∀ i, i < base → t.m i = s.m i) ∧ RP (rootAwR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17)) :=
+  compW_ok R 0 _ true _ s (GSP.empty base s.m) hw hk
 
 /-- 読む所の、どの演算の値も最小値にならなければ、必ず終わりに着いて、答えは枝の値 -/
-theorem rootW_reaches (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hh : ¬ HitR s.m R) :
-    ∃ t, ex (rootW base R) 0 s = some (0, t) ∧ (∀ i, i < base → t.m i = s.m i) ∧ RP (Att.me || !nomR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17) := by
-  have h := (rootW_ok base R s hw).sound
+theorem rootW_reaches (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hk : ckW (rootAwR (fun _ => none) R) true (fun _ => none) R = true) (hh : ¬ HitR s.m R) :
+    ∃ t, ex (rootW base R) 0 s = some (0, t) ∧ (∀ i, i < base → t.m i = s.m i) ∧ RP (rootAwR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17) := by
+  have h := (rootW_ok base R s hw hk).sound
   cases he : ex (rootW base R) 0 s with
   | none => rw [he] at h; exact absurd h hh
   | some p => obtain ⟨k, t⟩ := p; rw [he] at h; obtain ⟨rfl, h1, h2⟩ := h; exact ⟨t, rfl, h1, h2⟩
