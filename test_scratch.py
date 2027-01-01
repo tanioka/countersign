@@ -123,7 +123,7 @@ def main():
     left = {f: tools_of(open(os.path.join(HERE, "sign_projects", f), encoding="utf-8").read()) for f in sorted(os.listdir(os.path.join(HERE, "sign_projects"))) if re.fullmatch(r"jr.*\.sn", f)}
     check("道具: 作品のどれにも、使わない道具の定義が残っていない", {f: v for f, v in left.items() if v}, {})
     hp = {"vars": ["a"], "msgs": ["m"], "sprites": [{"name": "s", "w": 8, "h": 8, "costumes": [["........"] * 8]}], "scripts": [
-        {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77))]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
+        {"id": 1, "x": 0, "y": 0, "hat": "onclone", "s": "s", "body": [SET("a", N(77)), {"t": "cldel"}]}, {"id": 2, "x": 0, "y": 0, "hat": "onmsg", "m": "m", "me": "", "body": [SET("a", N(78))]},
         {"id": 3, "x": 0, "y": 0, "hat": "onnet", "tp": "t/in", "body": [SET("a", N(79))]}, {"id": 4, "x": 0, "y": 0, "hat": "key", "k": "←", "body": [SET("a", N(80))]}]}
     hsrc = gen(hp)
     check("道具: 呼ぶブロックがまだ無い帽子(クローン・メッセージ・ネット・キー)の中身は消えない", [f"# {n})" in hsrc for n in (77, 78, 79, 80)], [True] * 4)
