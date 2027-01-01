@@ -8074,6 +8074,7 @@ IMPORT_NOTED = set()
 IMPORT_FAILED = []                             # 失敗した import のパス(診断 information の材料)
 
 IMPORT_ENVS = set()                             # いま読んでいる取り込み先の環境(その中の未定義の名前も、ファイルの名前を添えて知らせる)
+IMPORT_SRC = [{}]
 def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイルの全定義を展開する。pkg: 名前のパッケージ(`tools@~`)の名前
     import os
     if not isinstance(path, str): raise NotImplementedError("標準ライブラリの import(IO@ など)は未実装。名前のパッケージは撒き `名前@~` だけ読みます(【実装だけ】N36。引き `foo @ Foo@`・持つ `lib : Foo@` は設計者の experimental でも今は止める形)")
@@ -8098,6 +8099,7 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
         finally: IMPORT_STACK.pop(); IMPORT_ENVS.discard(id(env))
         MODULES[full] = (env, last)
     env, last = MODULES[full]
+    if spread: IMPORT_SRC[0] = {k: env.__dict__.get("import_src", {}).get(k, full) for k in env.vars}      # 名前 → 定義を書いたファイル(spread_import が、同じ定義か、別の同名かを見分ける)
     if env.exports: return Struct(env.exports)   # `#` の公開があれば、撒く/返すのは公開だけ(execution_model.md §2)
     return Struct(env.vars) if spread else path   # 公開が無い(alpha の自己ホストのソース): @~ は頂の束縛を全部、@ は字面の文字列
 
@@ -8863,11 +8865,6 @@ def ev_addr_strict(n, env):
     if not is_unit(v) or v == [] or v is ABS: dollar_warn(n, None)               # R100(計算に当てた `$` も。`$($inc + 1)`): 先が関数でない `$` の項は `!_` で、知らせる(撒かない空の括り `$[]` も。§5 Q78 (e))
     return UNIT                                                      # R99(2026-11-13): 値に当てた `$` は `!_`(データの番地は作らない。番地は `0x…` で書く、R62)
 
-def same_def(a, b):
-    """2つの取り込みの値が、同じファイルの同じ定義から来た物か(関数は本体の木が同じ物、値は等しい物)"""
-    if isinstance(a, Closure) and isinstance(b, Closure): return a.body is not None and a.body is b.body or (a.native is not None and a.native is b.native)
-    try: return type(a) is type(b) and not isinstance(a, Closure) and a == b
-    except Exception: return False
 DUP_SEEN = set()
 def dup_import_note(name, line, kept):
     """取り込みと定義(か2つの取り込み)の同名は、先に書いた方を残す。既定のモードでも知らせる"""
@@ -8996,10 +8993,11 @@ def spread_import(v, node, env, own_):
     """`file`@~ : 取り込んだ物の公開を、今の範囲の名前にする。同名は、ファイルの中で先に書いた方(取り込みの行か、自分の定義の行)が残る(#313 の問1、2027-01-01)"""
     imp_ = env.__dict__.setdefault("imported", {}); d_ = node[1] if node[0] == "export" else node
     at_ = env.__dict__.setdefault("import_at", {}); row_ = env.__dict__.get("row_ix", {}); here_ = row_.get(id(node), row_.get(repr(node), 1 << 60))
+    src_ = env.__dict__.setdefault("import_src", {}); org_ = IMPORT_SRC[0]
     def note(k, kept):
         p_ = POS.get(id(node)) or POS.get(id(d_)); dup_import_note(k, p_[1] if p_ else None, kept)
     for k, x in v.items():
-        if k in imp_ and (imp_[k] is x or same_def(imp_[k], x)): at_[k] = min(at_.get(k, here_), here_); continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
+        if k in imp_ and src_.get(k) == org_.get(k, src_.get(k)): at_[k] = min(at_.get(k, here_), here_); continue      # 同じ定義を2つの道で取り込んだ物(菱形)は同名でない
         if k in own_ and env.__dict__.get("own_ix", {}).get(k, -1) < here_ and k not in env.dups: note(k, "自分の定義"); continue
         if k in imp_:
             note(k, "先の取り込み")
@@ -9008,7 +9006,7 @@ def spread_import(v, node, env, own_):
             note(k, "取り込んだ物"); env.dups.add(k)
             if env.__dict__.get("pending"): env.pending.pop(k, None)
             if env.__dict__.get("later"): env.later.pop(k, None)
-        imp_[k] = x; at_[k] = here_; env.set(k, x)
+        imp_[k] = x; at_[k] = here_; src_[k] = org_.get(k); env.set(k, x)
 
 def quiet_import(node, seen=()):
     """`file`@~ の取り込みが、先に済ませても観測の変わらない物か: 取り込む先(の先)のいちばん外が、関数の定義と、呼び・読み・書きの無い値の定義だけ"""

@@ -43,6 +43,7 @@ check("同名が無ければ、今までどおり", S + "mymax : a b ? a * 100 +
 W("x1.sn", "x : 1\n"); W("x2.sn", "x : 2\n"); W("x3.sn", "x : 1\n"); W("m1.sn", "`n1.sn`@~\nmm : 1\n"); W("n1.sn", "`m1.sn`@~\nnn : 2\n")
 check("後ろの取り込みが先に開かれても、書いた順で先の物", "`x1.sn`@~\nprintln_int 7\n`x2.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
 check("同じ定義の取り込みを挟んでも、いちばん先の物", "`x1.sn`@~\n`x2.sn`@~\nprintln_int 7\n`x3.sn`@~\nprintln_int x\n`std.sn`@~\n", "7\n1\n", ["x"])
+check("別のファイルの、同じ値の同名も知らせる", "`x1.sn`@~\n`x3.sn`@~\nprintln_int x\n`std.sn`@~\n", "1\n", ["x"])
 W("t.sn", "`m1.sn`@~\nmm : 3\nmm\n")      # 互いを取り込む: 循環と言って止まる
 for a in ((), ("--asm",)):
     p = sh(os.path.join(HERE, "sign.py"), *a, "t.sn"); ok = "循環" in p.stderr and "Recursion" not in p.stderr; bad += not ok; print(("ok  " if ok else "NG  ") + "互いを取り込む" + " ".join(a), "" if ok else p.stderr[-300:])
