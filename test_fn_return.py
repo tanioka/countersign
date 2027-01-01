@@ -246,6 +246,7 @@ MORE = [      # alpha2 がまだ持たない形。値は core0.2 の今の答え
     ("g : x ? [+ x]\n\ng 1 5", "6"), ("s : x ? [a : inc]\n\n(s 1) ' a 5", "6"), ("use : f x ? @f x\n\nuse $add 5 3", "8"),
     ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4001 5", "5"), ("r : n ?\n\tn < 1 : inc\n\tinc | r (n - 1)\n\nr 4000 5", "6"),
     ("[x ? inc] 1 5", "6"),
+    ("mk : a ? add a _\nmk 5 3", "8"), ("ap : f x ? @f x\nmk : a ? add a _\nap $(mk 5) 3", "8"),
     ("w : x ? [y ? inc] x\nw 1 5", "6"),
     ("k : [x ? inc]\nk 1 5", "6"),
     ("0x10000 # 0\nk : x ?\n\t(@0x10000) = 0 : inc\n\tdbl\n\n(k 1) ((0x10000 # 1) & 5)", "6"),
