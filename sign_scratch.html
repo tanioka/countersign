@@ -454,6 +454,30 @@ ovl : a aw b bw ?
     }
     return out.join("\n");
   }
+  // 道具の部分 tools から、rest(ブロックの部分)がたどって使う定義だけを残す。説明の行は、次の説明か空行までの定義が 1 つも残らなければ外す
+  function prune(tools, rest) {
+    const ids = t => t.replace(/`[^`\n]*`/g, " ").match(/(?<![0-9A-Za-z_])[A-Za-z_][A-Za-z0-9_]*/g) || [];
+    const groups = [], defs = new Map(); let g = null, note = null, d = null;
+    const ls = tools.split("\n");
+    ls.forEach((l, i) => {
+      if (l === "") { g = note = d = null; return; }
+      if (!g) groups.push(g = []);
+      if (l[0] === "`") {
+        let j = i; while (j < ls.length && ls[j][0] === "`") j++;
+        if (d && /^[\t ]/.test(ls[j] || "")) { d.lines.push(l); return; }               // 定義の途中の説明
+        if (!note || note.defs.length) g.push(note = {lines: [], defs: []});
+        note.lines.push(l); d = null; return;
+      }
+      if (/^[\t ]/.test(l) && d) { d.lines.push(l); return; }
+      const m = /^([A-Za-z_][A-Za-z0-9_]*) :/.exec(l); d = {lines: [l], name: m ? m[1] : ""}; g.push(d); if (note) note.defs.push(d);
+      if (m) defs.set(m[1], [...(defs.get(m[1]) || []), d]);
+    });
+    const todo = ids(rest), seen = new Set();
+    for (const x of groups.flat()) if (x.name === "" ) { x.keep = true; todo.push(...ids(x.lines.join("\n"))); }
+    while (todo.length) { const n = todo.pop(); if (seen.has(n)) continue; seen.add(n); for (const x of defs.get(n) || []) { x.keep = true; todo.push(...ids(x.lines.join("\n"))); } }
+    for (const x of groups.flat()) if (x.defs) x.keep = !x.defs.length || x.defs.some(y => y.keep);
+    return groups.map(gr => gr.filter(x => x.keep).flatMap(x => x.lines).join("\n")).filter(Boolean).join("\n\n") + "\n\n";
+  }
   function generateRaw(proj) {
     const vars = [...(proj.vars || [])];
     const helpers = [];
@@ -1234,7 +1258,10 @@ ovl : a aw b bw ?
     };
     const consts = vars.map((n, i) => `\`変数 ${n.replace(/`/g, "'")}${names[i] === n ? "" : "(Sign の名前は " + names[i] + ")"}\`\n${names[i]} : 0x${(0x200000 + 8 * i).toString(16).toUpperCase()}`).join("\n");
     const carry = vars.length ? "`変数の置き場: 8 バイト(Int 1 つ)ずつ離した番地に名前を付ける。読むときは @名前、書くときは 名前 # 値`\n" : "";
-    const out = (pre + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => lnames[+k]).replace(/\uE00A(\d+)\uE00B/g, (_, k) => lnames[+k] === String(lists[+k]) ? "" : `(Sign の名前は ${lnames[+k]})`)
+    // 道具の側に置く、帽子の中身(クローン・メッセージ・ネット)。呼ぶブロックがまだ無くても、積んだブロックは消さない
+    const ownHats = [...sprites.map((_, i) => cloneHatBodies[i] ? `clhat${i + 1}` : ""), ...msgHats.map((_, i) => `mh${i + 1}`), ...netHats.map((_, i) => `nh${i + 1}`)];
+    // 道具は使う物だけを出す(名前の重なりは、外す前の道具ぜんぶで見る。ブロックを足しても変数の名前が変わらないように)
+    const out = (prune(pre, [consts, post, ...ownHats].join("\n")) + (consts ? carry + consts + "\n\n" : "") + post).replace(/\uE000(\d+)\uE001/g, (_, k) => names[+k]).replace(/\uE002(\d+)\uE003/g, (_, k) => lnames[+k]).replace(/\uE00A(\d+)\uE00B/g, (_, k) => lnames[+k] === String(lists[+k]) ? "" : `(Sign の名前は ${lnames[+k]})`)
       .replace(/\uE004(\d+)\uE005/g, (_, k) => fnames[+k]).replace(/\uE006(\d+)_(\d+)\uE007/g, (_, i, j) => pnames[+i][+j]).replace(/\uE008(\d+)\uE009/g, (_, k) => fnNote(+k));
     return {code: out, names, lnames, fnames, pnames, sound: soundOn, net: netOn, flags: [soundOn ? "--sound" : "", netOn ? "--net" : "", gpioOn ? "--gpio" : "", ahtOn ? "--i2c" : ""].filter(Boolean)};
   }

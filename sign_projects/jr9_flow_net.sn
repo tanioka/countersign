@@ -20,10 +20,6 @@ g_y : gfx + 0x10
 g_cmd : gfx + 0x14
 g_arg0 : gfx + 0x18
 g_arg1 : gfx + 0x1C
-tmid : 4x9200008
-tmafter : 4x920000C
-tmevery : 4x9200010
-tmcancel : 4x9200014
 g_src : gfx + 0x28
 g_scale : gfx + 0x30
 g_flip : gfx + 0x34
@@ -31,13 +27,7 @@ ev_count : inp + 0x00
 ev_type : inp + 0x04
 ev_code : inp + 0x08
 ev_pop : inp + 0x14
-mouse_x : inp + 0x20
-mouse_y : inp + 0x24
-keys : inp + 0x100
 SEED : 0x1FFF58
-TMV : 0x1FFF28
-MQN : 0x1FFF30
-MQB : 0x1FFC00
 QUIT : 0x1FFF60
 MX : 0x1FFF40
 MY : 0x1FFF48
@@ -57,14 +47,6 @@ ab : v ?
 	v < 0 : 0 - v
 	v
 
-mx2 : a b ?
-	a > b : a
-	b
-
-mn2 : a b ?
-	a < b : a
-	b
-
 ne : a b ?
 	a < b : 1
 	a > b : 1
@@ -72,7 +54,6 @@ ne : a b ?
 
 clear : c ? seq2 (g_color # c) (g_cmd # 2)
 rect : x y w h c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # w) (g_arg1 # h) (g_cmd # 5) 0 0
-line : x y x2 y2 c ? seq8 (g_color # c) (g_x # x) (g_y # y) (g_arg0 # x2) (g_arg1 # y2) (g_cmd # 4) 0 0
 present : z ? g_cmd # 3
 
 mask : d ?
@@ -94,9 +75,6 @@ seg : m k x y w h c ?
 digit : d x y c ? seq8 (seg (mask d) 1 x y 3 1 c) (seg (mask d) 2 (x + 2) y 1 3 c) (seg (mask d) 4 (x + 2) (y + 2) 1 3 c) (seg (mask d) 8 x (y + 4) 3 1 c) (seg (mask d) 16 x (y + 2) 1 3 c) (seg (mask d) 32 x y 1 3 c) (seg (mask d) 64 x (y + 2) 3 1 c) 0
 number : v x y c ? seq4 (digit ((v / 1000) % 10) x y c) (digit ((v / 100) % 10) (x + 4) y c) (digit ((v / 10) % 10) (x + 8) y c) (digit (v % 10) (x + 12) y c)
 
-rnd2 : n s ? seq2 (SEED # s) ((s / 65536) % n)
-rnd : n ? rnd2 n ((((@SEED) * 1103515245) + 12345) % 2147483648)
-
 drain : q ?
 	@ev_count = 0 : q
 	@ev_type = 6 : seq2 (ev_pop # 0) (0 - 1)
@@ -106,10 +84,6 @@ drain : q ?
 fin : z ?
 	(@QUIT) = 1 : 0 - 1
 	drain 0
-
-chk : z ?
-	(@QUIT) = 1 : 0 - 1
-	0
 
 `文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`
 FTB : 4x1FFE00
@@ -142,11 +116,6 @@ lget : b k ?
 	k > (@b) : 0
 	@(b + (0x8 * k))
 
-lput : b k v ?
-	k < 1 : 0
-	k > (@b) : 0
-	seq2 (((b + (0x8 * k)) # v) | 0) 0
-
 `くり返しの関数は、1 回分の仕事を次の呼びの最後の引数(w)で行う(呼びが行の最後にあるので、深くならない)`
 lshl : b k w ?
 	k >= (@b) : 0
@@ -157,34 +126,10 @@ ldel : b k ?
 	k > (@b) : 0
 	seq3 (lshl b k 0) ((b # ((@b) - 1)) | 0) 0
 
-lshr : b k j w ?
-	j < k : 0
-	lshr b k (j - 1) (((b + (0x8 * (j + 1))) # (@(b + (0x8 * j)))) | 0)
-
-lins : b k v ?
-	(@b) >= 511 : 0
-	k < 1 : 0
-	k > ((@b) + 1) : 0
-	seq4 (lshr b k (@b) 0) (((b + (0x8 * k)) # v) | 0) ((b # ((@b) + 1)) | 0) 0
-
-lfind : b v k ?
-	k > (@b) : 0
-	(@(b + (0x8 * k))) = v : k
-	lfind b v (k + 1)
-
 `流れ: メモリのリスト(先頭に長さ)の k〜n 番目を Sign の List にする(n ≥ k ≥ 1)。後ろに ~ を付けると流れになり、[* 2,] などの段に通せる`
 lv : b k n ?
 	k >= n : [(@(b + (0x8 * k)))]
 	[(@(b + (0x8 * k))) (lv b (k + 1) n)~]
-
-`Sign の List ys をメモリのリスト b に書く(器は最後の口 [~ys] で受ける)`
-lfrom : b [~ys] ? seq2 (lw b 0 ||ys|| ys) ((b # ||ys||) | 0)
-lw : b k n [~ys] ?
-	k >= n : 0
-	seq2 (((b + (0x8 * (k + 1))) # (ys ' (k))) | 0) (lw b (k + 1) n ys)
-
-`段に式を使うとき、その値を先に 1 回だけ計算して置く所`
-SK : 0x1FFF88
 
 `装置の結果は 32 ビットなので、負の数(-エラー番号)に戻す`
 s32 : v ?
@@ -195,21 +140,10 @@ s32 : v ?
 `  ゲーム機は --gpio を付けて動かす(パソコンでの練習は --gpio=fake)。GPU はボタンの設定を済ませたピンの印`
 GPIO : 4x9500000
 GPU : 4x330000
-`ボタン: ピンを内蔵プルアップの入力にし(最初の 1 回だけ)、GND につながっていれば(0 なら)押されている。装置が無ければ押されていない`
-gpbtn : p ? seq2 (gpup p) (gprd ((@(GPIO + (0x4 * p))) | 1))
-gpup : p ?
-	(@(GPU + (0x4 * p))) = 1 : 0
-	seq3 ((((GPIO + 0x100) + (0x4 * p)) # 2) | 0) (((GPU + (0x4 * p)) # 1) | 0) 0
-
-gprd : v ?
-	v = 0 : 1
-	0
-
 `はじめに、ボタンの設定の印を消す(ゲーム機を動かし直しても、ピンをもう一度プルアップの入力にする)`
 gpclr : p ?
 	p >= 64 : 0
 	seq2 (((GPU + (0x4 * p)) # 0) | 0) (gpclr (p + 1))
-
 
 `ネット(MQTT 3.1.1 の QoS 0。ネットワーク装置 sign_net.py の上で動く。ゲーム機は --net を付けて動かす。数は 10 進の文字で送り合う)`
 `  送る・受け取るバイトは、1 語(4 バイト)に 1 バイトずつ置く(NOUT は送る分、NIN は受け取った分)。MQH は接続の番号(0 ならつないでいない)、MQV は届いた数`
@@ -257,24 +191,6 @@ ntcon1 : port ? (seq10 (ntclose 0) (((NOUT + (0x4 * 0)) # 49) | 0) (((NOUT + (0x
 `購読: SUBSCRIBE(種類 8、印 2)。トピックを 4 バイト目から書き(e は書いた後ろの位置)、QoS 0 を足して送る`
 ntsub1 : h id e ? seq6 ((NOUT # 130) | 0) (((NOUT + 0x4) # (e - 1)) | 0) (((NOUT + 0x8) # 0) | 0) (((NOUT + 0xC) # id) | 0) (((NOUT + (0x4 * e)) # 0) | 0) (ntcall 2 h NOUT (e + 1))
 ntsub : h ? (seq2 (ntsub1 h 1 (nts1 4)) 0)
-`送る: PUBLISH(種類 3、QoS 0)。トピックを 2 バイト目から書き、数を 10 進の文字で後ろに書いたものを送る(e は書いた後ろの位置)`
-ntpub : e ?
-	(@MQH) <= 0 : 0
-	seq3 ((NOUT # 48) | 0) (((NOUT + 0x4) # (e - 2)) | 0) (ntsent (ntcall 2 (@MQH) NOUT e))
-
-ntsent : r ?
-	r < 0 : ntbad (@MQH)
-	0
-
-ntb : off v ? seq2 (((NOUT + (0x4 * off)) # v) | 0) (off + 1)
-ntnum : off v ?
-	v < 0 : ntdig (ntb off 45) (0 - v)
-	ntdig off v
-
-ntdig : off v ?
-	v < 10 : ntb off (48 + v)
-	ntb (ntdig off ((v / 10) | 0)) (48 + (v % 10))
-
 `トピック sign/temp(長さ 2 バイト + 中身)を off から書き、後ろの位置を返す`
 nts1 : off ? (seq10 (((NOUT + (0x4 * off)) # 0) | 0) (((NOUT + (0x4 * (off + 1))) # 9) | 0) (((NOUT + (0x4 * (off + 2))) # 115) | 0) (((NOUT + (0x4 * (off + 3))) # 105) | 0) (((NOUT + (0x4 * (off + 4))) # 103) | 0) (((NOUT + (0x4 * (off + 5))) # 110) | 0) (((NOUT + (0x4 * (off + 6))) # 47) | 0) (((NOUT + (0x4 * (off + 7))) # 116) | 0) (((NOUT + (0x4 * (off + 8))) # 101) | 0) (seq3 (((NOUT + (0x4 * (off + 9))) # 109) | 0) (((NOUT + (0x4 * (off + 10))) # 112) | 0) (off + 11)))
 `届いた物を読む(毎こまの頭。1 こまに 16 個まで)。来ていなければ待たない`
