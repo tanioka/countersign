@@ -26,6 +26,9 @@ def body(r, ar):
 def once(c):
     """負の字面とその字面を含む式の比べ `(-9) < (y + (-9))` は、共通部分式の預けが `--no-share` でも残るので外す"""
     if c[0] in ("and", "or"): return (c[0], once(c[1]), once(c[2]))
+    if c[0] in ("ne", "ch"):                                                       # 連ねた比べ・`!=` は、負の字面を正に
+        f = lambda x: ("lit", 4) if x[0] == "neg" and x[1][0] == "lit" else x
+        return ("ne", f(c[1]), f(c[2])) if c[0] == "ne" else ("ch", f(c[1]), [(o, f(x)) for o, x in c[2]])
     return ("cmp", c[1], *(("lit", 4) if x[0] == "neg" and x[1][0] == "lit" and str(x) in str(y) else x for x, y in ((c[2], c[3]), (c[3], c[2])))) if c[0] == "cmp" else c
 
 
