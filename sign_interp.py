@@ -723,13 +723,20 @@ def static_short(nodes, env, repl=False):
         if x[0] == "seq" and isinstance(x[1], list) and x[1]:
             k = need(x[1][0], bound, busy)
             if not k: return 0
-            for y in x[1][1:]:
+            lam_ = strip(x[1][0]); seen_ = busy
+            while lam_[0] == "id" and lam_[1] not in bound and lam_[1] in tops and lam_[1] not in many and lam_[1] not in seen_: seen_ += (lam_[1],); lam_ = strip(tops[lam_[1]])
+            for i_, y in enumerate(x[1][1:]):
                 f = need(y, bound, busy)
-                if f: k += f - 1
+                if f: k += f - 1; lam_ = ("?",)
                 elif openpd(y, bound): pass                          # 既定値の口だけが開いた `(f 5)` は、渡す所では関数のまま(R124)。値に数えず、合成になる
                 elif scalar(y, bound): k -= 1
                 else: return 0
-                if k <= 0: return 0
+                if k <= 0:                                           # `h : y ? sq` の `h 3` は、関数 sq のまま返る(#313 の問3 ウ)
+                    if FN_RETURN[0] and lam_[0] == "lam" and len(seen_) < 20 and strip(lam_[2])[0] in ("id", "lam", "seq"):
+                        k = need(lam_[2], {sp[1]: True for sp in lam_[1]}, seen_); lam_ = ("?",)
+                        if k and i_ < len(x[1]) - 2: continue
+                        return k
+                    return 0
             return k
         return 0
     def openpd(x, bound):
@@ -763,6 +770,7 @@ def static_short(nodes, env, repl=False):
             pd = [head(y)[1] for y in its[1:] if openpd(y, bound)]
             if not fs and pd: more = f"。`{pd[0]}` には既定値のある仮引数があり、`({pd[0]} …)` は関数のまま渡るので、値に数えません(§4 R124)。計算の中に置くか(`({pd[0]} …) + 0`)、`{pd[0]}` を呼ぶだけの関数を挟みます"
         what = f"関数 `{h[1]}` に渡す値が {k} つ足りません" + (f"({whole} つ受ける関数に、{g_} つ)" if g_ >= 0 else "")
+        if len(its) - 1 - i >= whole > 0: what = f"`{h[1]}` の呼びの答えは関数で、その関数に渡す値が {k} つ足りません"      # 返す所に残った関数(#313 の問3 ウ)
         if ret: kind, m_ = "bare-function-return", what + "。本体の返す所に残った関数は `!_` になります(§4 R125)。足りないまま返すなら `$[…]` で持ち上げます"
         else: kind, m_ = "leftover-lambda", what + "。足りないままの関数は `!_` になって消えます(§4 R48)" + (tight.get(id(h)) or more)
         STATIC_NOTES.add((kind, m_))
