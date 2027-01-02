@@ -6608,8 +6608,10 @@ def _ev_seq(items, env, pre=None):
         if bad is not None:
             pass                                                       # R126: G6 は廃止。先の分からない `@x` は種類の未知な項(R120)として値の段が畳む
     if WRITES[0] and STRICT_GATES and pre is None and len(items) >= 3 and not any(m == MARK or m == HOLE for m in items):
-        items, pre, done = by_turn(items, env)
-        if done: return done[0]
+        pre = PAR[0].seq_vals(items, env) if PAR[0] is not None and not has_in else None      # 外へ何もしない呼びだけを同時に計算できるなら、順は問わない
+        if pre is None:
+            items, pre, done = by_turn(items, env)
+            if done: return done[0]
     if STRICT_GATES and pre is None and any(m[0] == "post" and m[1] == "~" for m in items):
         r90_stream_gate(items, env)
         _s = spread_vals(items, env); _w = None

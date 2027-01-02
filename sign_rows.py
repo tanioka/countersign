@@ -2105,8 +2105,8 @@ class Rows:
             LEFT[0] = True
             if sv is not None and (sv.weak or sv.held): HIT[0] = True
             if sv.risky() if sv is not None else self.unread(x, loc): raise Refuse("`!_` になりうる実引数と、長さの分からない器か関数の項を一緒に渡す並びは、どの項がどの口に入るかが実行で決まるので、まだ出せません(V3・R122)")
-            if any(self.calls(unb(y), loc) and any(self.info.mayfn(a, loc) for a in unb(y)[1][1:]) for y in (x[1][1:] if fn else x[1][:-1])) or fn and self.info.noisy(x) and rest_only(self.info.fns[h[1]][0], 0) and any(self.info.mayfn(a, loc) for a in x[1][1:]): raise Refuse(LEFTFN)
-            if fn and self.adrift(x, loc): raise Refuse(ADRIFT)      # 後の段は、実引数に来て、そのまま返った関数を、`!_` と読んで落とす
+            if any(self.calls(unb(y), loc) and any(self.info.mayfn(a, loc) for a in unb(y)[1][1:]) for y in (x[1][1:] if fn else x[1][:-1])) or fn and self.info.noisy(x) and rest_only(self.info.fns[h[1]][0], 0) and any(self.info.mayfn(a, loc) for a in x[1][1:]): raise Refuse(LEFTFN)      # 後の段は、実引数に来て、そのまま返った関数を、`!_` と読んで落とす
+            if fn and self.adrift(x, loc): raise Refuse(ADRIFT)
         y = self.plain(self.voids(x, loc), loc)
         if fn and y is not x and y[0] == "seq" and len(y) == 2:      # 読んだ後で、いつも `!_` と分かった実引数が、流れの前にある `add (ft 5 6 vs) xs~`
             p = self.slide(y, self.info.fns[h[1]][0], loc)
@@ -2534,7 +2534,7 @@ class Solve:
             elif type(v) is list and len(v) == 1 and self.asg.get(v[0].key) is False: v = S.UNIT
             env.set(nm, S.WLen(v) if type(v) is list and not any(e.lst for e in v) else v)
         if self.did is not None:
-            loud, get = {nm for nm in self.atoms if self.acts(self.src.get(nm, ()))}, env.get
+            loud, get = {nm for nm in self.atoms if self.touches(self.src.get(nm, ()))}, env.get
             def look(nm):
                 if nm in loud: loud.discard(nm); v = self.atoms[nm]; d = self.src[nm] if not isinstance(v, (Sy, list)) else (v[0] if isinstance(v, list) else v).node if not isinstance(v, list) or v[0].lst else v[0].grp[3]; self.did.append(d); self.solid.add(repr(unb(d)))
                 return get(nm)
@@ -2912,7 +2912,7 @@ class Solve:
         elif (("id", "__") in args or self.info.tails(f)) and self.r.dying(("seq", [("id", f)] + args), self.loc): return S.UNIT      # 残りだけの口が空で、本体の答えがいつも `!_`(`sm : [~v] ? [+] v` の `sm r`、r が空)。残りがいつも空の `tl 5`
         else: x = ("seq", [("id", f)] + args); s = self.sy(("block", x), 2 if kind is None else 0 if self.info.leaves(x, self.loc) or self.info.sure and repr(x) in self.info.sure else self.info.rv[f] if self.hard is None else self.hard, False); self.hard = None
         s.call = f; s.guard = frozenset(guard); s.kind = "?" if kind == "?" else "s"
-        if self.did is not None and self.acts(unb(s.node)[1][0] if unb(s.node)[0] == "seq" else s.node): self.did.append(s.node)
+        if self.did is not None and self.touches(unb(s.node)[1][0] if unb(s.node)[0] == "seq" else s.node): self.did.append(s.node)
         if self.asg.get(s.key) is False: self.told = True; return S.UNIT      # この枝では `!_` と確かめてある
         if kind == "l": s.lst = True; return S.WLen([s])
         return s
@@ -2972,7 +2972,7 @@ class Solve:
             return ("v", ("seq", its), frozenset(), any(hasattr(e, "void") for e in v), True)
         raise GiveUp
 
-    def acts(self, y):
+    def touches(self, y):
         """外へ働くか、メモリを読む式か"""
         return self.info.noisy(y) or self.info.reads(y)
 

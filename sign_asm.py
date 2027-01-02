@@ -16931,7 +16931,7 @@ def spread_rewrite(nodes, ns):
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         return info_[0].rv.get(f, 2) == 2
     def drop(ys):
-        """R143 の `!_` に飲まれて、落とす項。実引数は、いつも全部計算されるので、中の書き込みと装置の読みは起きる。前の段(sign_rows.drowned)が残せなかった形は断る"""
+        """R143 の `!_` に飲まれて、落とす項。実引数は、いつも全部計算されるので、中の書き込みと装置の読みは起きる。前の段(sign_order.drowned)が残せなかった形は断る"""
         import sign_rows
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         if info_[0].noisy(list(ys)): raise AsmError("長さの見えない器を決まった口2つ以上へ渡す適用(R143)で、書き込みや装置の読みのある実引数と、この並べ方の項を一緒に渡す形は、まだ出せません(答えは `!_` でも、書き込みは起きます)")
