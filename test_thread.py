@@ -10,10 +10,10 @@ def check(nm, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + nm, "" if c else why); bad += not c
 def asm(src, *a):
-    open(P, "w", encoding="utf-8").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO(); t0 = sign_asm.THREAD[0]
+    open(P, "w", encoding="utf-8").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO(); t0, u0 = sign_asm.THREAD[0], sign_asm.TRACE[0]
     try:
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
-    finally: sign_asm.THREAD[0] = t0
+    finally: sign_asm.THREAD[0], sign_asm.TRACE[0] = t0, u0
     return o.getvalue() if rc == 0 else None
 def run(t):
     m = a64emu.Emu(t, b"", 3_000_000); m.prof = {}; why = m.run(); return bytes(m.out).decode(errors="replace"), why, sum(m.prof.values())
@@ -23,6 +23,10 @@ def interp(): return subprocess.run([sys.executable, os.path.join(HERE, "sign.py
 L = "len : n c ?\n\tn < 2 : c\n\tn % 2 = 0 : len (n / 2) (c + 1)\n\tlen (n * 3 + 1) (c + 1)\n\nprintln_int (len 27 0)\n"
 t1, t0 = asm(L, "--thread"), asm(L, "--no-thread"); a1, a0 = run(t1), run(t0)
 check("コラッツ 27: 答えが同じ 111 で、走る命令が 1 割より多く減る(%d → %d)" % (a0[2], a1[2]), a1[:2] == a0[:2] and a1[0] == "111\n" and a1[2] < a0[2] * 0.9, str((a1, a0)))
+
+W = "w : i x ?\n\ti < 1 : x\n\tw (i - 1) (((x * 3) - (x * 2)) + 1)\n\nprintln_int (w 500 10000000000000)\n"
+t1, t0 = asm(W, "--trace"), asm(W, "--no-trace"); a1, a0 = run(t1), run(t0)
+check("溢れない道を分ける: 答えが同じで、走る命令が 15 %% より多く減る(%d → %d)" % (a0[2], a1[2]), a1[:2] == a0[:2] and a1[2] < a0[2] * 0.85, str((a1, a0)))
 
 # 2. 溢れを通るプログラム(旗なし・インタープリタと比べる)
 V = [0, 1, 2, 5, -1, -3, 2**31, 2**61, 2**62, 2**63 - 1, -2**62, -2**63 + 1, 3074457345618258602, 3074457345618258603, 4611686018427387903]
@@ -35,7 +39,7 @@ for k in range(NP):
     src = "g : a b ?\n\t%s : %s\n\t%s\n\nh : i a b ?\n\ti < 1 : (a | 11) + (b | 22)\n\th (i - 1) (%s) (%s)\n\n" % (c, ex(2), ex(3), ex(2), r.choice(["a", "b + 1", ex(1)]))
     src += "".join("0x%x # %d\n" % (0x20000 + 8 * i, r.choice(V)) for i in range(6))
     src += "".join("println_int ((%s) | 12345)\n" % q for q in ["g (@0x20000) (@0x20008)", "g (@0x20010) (@0x20018)", "h 3 (@0x20020) (@0x20028)", "h 2 (@0x20000) (@0x20018)", "g 3 5", "h 4 1 2"])
-    t1, t0 = asm(src, "--thread"), asm(src, "--no-thread")
+    t1, t0 = asm(src, "--thread", *(["--trace"] if k % 2 else ["--no-trace"])), asm(src, "--no-thread")
     if t1 is None or t0 is None:
         if (t1 is None) != (t0 is None): ng.append((src, "出せる・出せないが違う"))
         continue
@@ -64,7 +68,7 @@ for k in range(NL):
     for q in labs[:-1]:
         ls += ["%s:" % q] + ["\t" + x for x in block(R, labs)]
         if r.random() < 0.35: ls += ["\tsub x6, x6, #1", "\tcbz x6, .Lend", "\tb %s" % r.choice(labs)]
-    ls += [".Lend:", "\tret"]; new = sign_thread.thread(list(ls), "f"); ch += new != ls
+    ls += [".Lend:", "\tret"]; new = sign_thread.thread(list(ls), "f", k % 2 == 1); ch += new != ls
     for _ in range(4):
         g = {q: r.choice([0, 1, 2, 1 << 63, (1 << 63) - 1, (1 << 64) - 1, 1 << 62]) for q in R}
         try: w0, w1 = emu_regs(ls, g), emu_regs(new, g)
