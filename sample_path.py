@@ -52,13 +52,3 @@ def beside(d, name=""):
         for f in ("aht25.sn", "sqlite.sn", "mqtt.sn", "font.sn", "judge.sn"): os.symlink(sample(f), os.path.join(x, f))
         utf8_dir(x)
     return os.path.join(d, "ja", name)
-
-
-def known(s):
-    """値を隠すために番地から読んだ数 `(@0x…)` を、`val : x ? x` に通す。--strict が断る形(読んだ物の見える並びを `~` で撒く。G7、test_spread_unknown.py)の時だけ。ほかの源はそのまま"""
-    import sign_interp as S
-    keep = S.STRICT_GATES, list(S.WARNINGS), S.PARSE_FILE; S.STRICT_GATES = True
-    try: hit = S.static_spread(S.parse_source(s)) is not None
-    except Exception: hit = False                       # 読めない源は、そのまま渡して断りを見る
-    finally: S.STRICT_GATES, S.WARNINGS[:], S.PARSE_FILE = keep
-    return "val : x ? x\n\n" + re.sub(r"\(@(0x[0-9A-Fa-f]+)\)", r"(val (@\1))", s) if hit else s

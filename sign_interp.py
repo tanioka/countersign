@@ -1186,7 +1186,7 @@ def static_spread(nodes):
             if sub is None: continue
             defs(sub, os.path.dirname(full), seen | {full})
     defs(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd(), frozenset())
-    memo, busy, used, found, gone = {}, {}, [set()], [None], set()
+    table, seen_, moved, found, gone = {}, set(), [False], [None], set()
     def strip(x):
         while isinstance(x, tuple) and len(x) == 2 and x[0] == "block" and isinstance(x[1], tuple): x = x[1]
         return x
@@ -1210,20 +1210,12 @@ def static_spread(nodes):
         if d[0] != "seq": return False
         f = func(d[1][0], {})
         return f is not None and len(d[1]) - 1 == len(f[0][1])
-    def once(key, fn):                                                 # 再帰は「値」から始めて、変わらなくなるまで。途中の答えに頼らない物だけを覚える
-        if key in memo: return memo[key]
-        if key in busy: used[0].add(key); return busy[key]
-        busy[key] = A; outer = used[0]
-        while True:
-            used[0] = set(); r = fn(); mine = used[0]
-            if key not in mine or r == busy[key]: break
-            n_ = "L" if "L" in (r, busy[key]) else join([r, busy[key]])
-            if n_ == busy[key]: break
-            busy[key] = n_
-        del busy[key]; mine.discard(key)
-        if not mine: memo[key] = r
-        outer |= mine; used[0] = outer
-        return r
+    def once(key, fn):                                                 # 再帰は「値」から始める。1 回りに 1 度だけ読み、表が変わらなくなるまで全体を回す(下の輪)
+        if key in seen_: return table.get(key, A)
+        seen_.add(key); r = fn(); o_ = table.get(key, A)
+        n_ = r if r == o_ else "L" if "L" in (r, o_) else join([r, o_])
+        if n_ != o_: table[key] = n_; moved[0] = True
+        return n_
     def func(x, sc):                                                   # 関数なら (節, 範囲, 鍵)
         x = strip(x)
         if x[0] == "lam": return x, sc, id(x)
@@ -1322,15 +1314,17 @@ def static_spread(nodes):
             return (any(k != "L" and k[0] for k in (a, b)), 2 if any(k != "L" and k[1] == 2 for k in (a, b)) else 0 if x[1] in ("|", "&") else 0)
         ks = [kind(y, sc) for y in x[1:] if isinstance(y, tuple)]
         return (any(k != "L" and k[0] for k in ks), 0)
-    for n in nodes:
-        d = n[1] if n[0] == "export" else n
-        v = d[2] if d[0] == "def" else d
-        if d[0] in ("importspread", "opdef"): continue
-        f = strip(v)
-        if f[0] == "lam":
-            if all(sp[0] == "name" for sp in f[1]): call((f, {}, id(f)), [])
-        else: kind(v, {})
-        if found[0] is not None: return found[0]
+    for _ in range(50):                                                # 種類は「未知」の方へだけ動くので、じきに止まる
+        seen_.clear(); moved[0] = False; found[0] = None
+        for n in nodes:
+            d = n[1] if n[0] == "export" else n
+            v = d[2] if d[0] == "def" else d
+            if d[0] in ("importspread", "opdef"): continue
+            f = strip(v)
+            if f[0] == "lam":
+                if all(sp[0] == "name" for sp in f[1]): call((f, {}, id(f)), [])
+            else: kind(v, {})
+        if not moved[0]: return found[0]
     return None
 
 def strict_gate(msg, node=None):

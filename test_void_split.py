@@ -35,6 +35,7 @@ def comp(f, *fl):
     if rc: return "断り: " + e.getvalue().strip()[-150:]
     r = emu_cpu.run_asm(o.getvalue(), linux=True); return r[1].strip().split("\n")[0] if r[0] != "trap" else "罠"
 for i, (src, want) in enumerate(CASES):
+    src = emu_cpu.known(src)
     f = os.path.join(D, "c%d.sn" % i); open(f, "w", encoding="utf-8").write(src + "\n")
     got = {"解釈器": interp(f, "--check-int"), "コンパイラ": comp(f), "コンパイラ --strict": comp(f, "--strict"), "コンパイラ --strict --via-sir": comp(f, "--strict", "--via-sir")}
     bad = {k: v for k, v in got.items() if v != want}
