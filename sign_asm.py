@@ -5016,6 +5016,14 @@ class FnGen:
                     else: self.emit("ldr %s, [x29, #%d]" % (ARG_REGS[r], self.off(t)))
                 else: extra.append(t)                       # 9 語目から先はスタックで渡す(AAPCS64: 呼ぶ側の sp の所から 8 バイトずつ)
                 r += 1
+        reent = (f == self.name and self.prog.grow.get(f)) or ringcall          # 再帰の入口 `<名前>.rec` から入る呼び
+        for j_, a_ in enumerate(self.prog.fns[f]) if reent else ():             # 前へ足す累積の作業領域の頭も渡す(実引数の後ろの 1 語。finish の `.rec` が受ける)
+            if (f, j_) not in self.prog.grow_pre: continue
+            if accs.get(j_) not in self.pbase: raise AsmError("%s: 前へ伸びる累積を、作業領域の頭を持たない関数から渡す形はまだ出せません" % f)
+            t = self.pbase[accs[j_]]
+            if r < len(ARG_REGS): self.emit("ldr %s, [x29, #%d]" % (ARG_REGS[r], self.off(t)), "作業領域の頭(再帰の入口だけが受ける)")
+            else: extra.append(t)
+            r += 1
         for _ in range(nslots): self.free()
         bd = self.prog.bound.get(f)
         if bd:
@@ -5040,7 +5048,7 @@ class FnGen:
                 if t in late: emit_imm(self.lines, "x9", late[t], "実引数(字面)")
                 else: self.emit("ldr x9, [x29, #%d]" % self.off(t))
                 self.emit("str x9, [sp, #%d]" % (8 * k))
-        self.emit("bl %s" % (symbol_of(f) + ".rec" if ((f == self.name and self.prog.grow.get(f)) or ringcall) else symbol_of(f)), "再帰の入口(作業領域は自分のものを渡す)" if ((f == self.name and self.prog.grow.get(f)) or ringcall) else None)
+        self.emit("bl %s" % (symbol_of(f) + ".rec" if reent else symbol_of(f)), "再帰の入口(作業領域は自分のものを渡す)" if reent else None)
         if extra: self.emit("add sp, sp, #%d" % area)
         self.has_call = True
         if f in getattr(self.prog, "uflagfns", ()) and not caw:       # 印を読まない所へ出る返値: 印 1 の 2^63 は罠(前のとおり)
@@ -7315,6 +7323,10 @@ class FnGen:
             # 呼ぶ側の作業領域をそのまま使う(再帰の深さごとに作業領域が積み上がらない)。末尾呼び出しの飛び先 entry は両方の合流点
             rec = ["\tb %s" % self.entry, "%s.rec:" % label,
                    "\tstp x29, x30, [sp, #-%d]!  // フレーム %d バイト(再帰の入口。作業領域は呼ぶ側のものを使う)" % (frame, frame), "\tmov x29, sp"] + head[head.index("\tmov x29, sp") + 1:]
+            for p in self.pbase:                       # 前へ足す累積の作業領域の頭: 外からの入口は自分で決め、再帰の入口は実引数の後ろの 1 語で受ける
+                if r < len(ARG_REGS): rec.append("\tstr %s, [x29, #%d]  // 作業領域の頭(呼ぶ側のもの)" % (ARG_REGS[r], self.off(self.pbase[p])))
+                else: rec += ["\tldr x9, [x29, #%d]  // スタックで渡された作業領域の頭" % (frame + 8 * (r - len(ARG_REGS))), "\tstr x9, [x29, #%d]" % self.off(self.pbase[p])]
+                r += 1
             lines = lines[:self.entry_pos] + rec + ["%s:" % self.entry] + lines[self.entry_pos:]
         elif looped:      # 末尾呼び出しが使ったときだけ
             if self.entry_pos is None: head.append("%s:" % self.entry)
@@ -9920,11 +9932,11 @@ class Program:
             if eat:
                 self.note_estimate(f, "回る回数を、食える器の長さの総和で見積もった(毎回食っていることは証明できない)")
                 if ints:
-                    eat = eat + ints + self.up_counters(f); self.note_estimate(f, "変わらずに渡される Int の仮引数の値も回る回数の見積もりに足した")
+                    eat = eat + ints + self.up_counters(f) + self.down_counters(f); self.note_estimate(f, "変わらずに渡される Int の仮引数の値も回る回数の見積もりに足した")
             else:
                 eat = tuple(j for j, k in enumerate(self.pkind[f]) if k == "I" and j not in {x for x, _ in gl} and any(isinstance(ax, tuple) and self.strip(ax) == ("id", self.fns[f][j]) for ax in [args[j]]))
                 if eat:
-                    eat = eat + self.up_counters(f)          # カウンタが負から始まれば、そのぶん多く回る(`isort (-5) 4 0`)
+                    eat = eat + self.up_counters(f) + self.down_counters(f)          # カウンタが負から始まれば、そのぶん多く回る(`isort (-5) 4 0`)
                     self.note_estimate(f, "回る回数を、変わらずに渡される Int の仮引数の値で見積もった(カウンタがそこまで進むことは証明できない)")
                 else:
                     eat = None
@@ -9940,6 +9952,19 @@ class Program:
         """f の自分への呼びの全部が `k + c`(c ≥ 1)で進める Int の仮引数 k ごとに ("neg", k の番号)。見積もり(終わりの値まで)に、入口の値が負の分を足すため。"""
         ks = tuple(("neg", j) for j, k in enumerate(self.pkind[f]) if k == "I" and self.self_calls(f) and self.monotone_arg(f, j, 1))
         return ks + (("k", 1),) if ks else ()                # 終わりの値を越えて抜ける形(`k > n`)は 1 回多く回る
+
+    def down_counters(self, f):
+        """f の自分への呼びの全部が `n - c`(c ≥ 1 の定数)か `n - p`(p は、どの呼びでも変わらずに渡す Int の仮引数)で進める Int の仮引数 n。
+        変わらない仮引数だけで見積もると、歩く幅 p の値を回る回数と見てしまう(`ac (n - b) b (n s~)`)ので、n の入口の値 + 1 回を足す。"""
+        calls, ps, ks = self.self_calls(f), self.fns[f], ()
+        still = {j for j, k in enumerate(self.pkind[f]) if k == "I" and all(self.strip(c[j]) == ("id", ps[j]) for c in calls)}
+        for j, k in enumerate(self.pkind[f]):
+            if k != "I" or j in still or not calls: continue
+            for c in calls:
+                a = self.strip(c[j])
+                if not (a[0] == "bin" and a[1] == "-" and self.strip(a[2]) == ("id", ps[j]) and ((self.const_int(a[3]) or 0) >= 1 or self.strip(a[3]) in [("id", ps[q]) for q in still])): break
+            else: ks += (j,)
+        return ks + (("k", 1),) if ks else ()
 
     def note_estimate(self, f, why):
         if (f, why) not in self.infos: self.infos.append((f, why))
