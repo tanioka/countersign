@@ -16,7 +16,7 @@ def body(r, ar):
         return ("call", r.randrange(len(ar)), None) if r.random() < 0.3 else v
     def fill(v):
         if v[0] != "call" or v[2] is not None: return v
-        args = [KT.with_calls(r, E.gen(r, r.randrange(0, 3), False), ar, 0.1) for _ in range(ar[v[1]])]
+        args = [KT.with_calls(r, E.gen(r, r.randrange(0, 3), False), ar, 0.1, True) for _ in range(ar[v[1]])]
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]
         if "var" not in str(args): args[0] = ("var", 0)
         return ("call", v[1], args)
@@ -98,8 +98,14 @@ def outP (L : List Fn) : IO Unit := do
 def main(n=100, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
-    for _ in range(n):
-        ar, bs, top = gen_prog(r); t = text(ar, bs, top); w = bodies(E.G.compile_text(t), ar); es.append((t, w, table(E.G.CAP[-1], ar, bs), entry(E.G.CAP[-1], ar)))
+    no = 0
+    while len(es) < n:
+        ar, bs, top = gen_prog(r); t = text(ar, bs, top); ls = E.G.compile_text(t)
+        if not ls:                                                                   # 処理系が断る形(消えうる実引数と `(g x) | y` を並べて渡す物)は引き直す
+            no += 1
+            if no > 5 + n // 5: print("断った物が多すぎる: %d" % no, t); return 1
+            continue
+        w = bodies(ls, ar); es.append((t, w, table(E.G.CAP[-1], ar, bs), entry(E.G.CAP[-1], ar)))
     got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC", "SirZPF", "SirZPG"), HEAD + "".join("#eval outP %s\n" % L for _, _, L, _ in es))
     if len(got) != sum(len(w) + 1 for _, w, _, _ in es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = ng = far = stp = k = 0; show = int(os.environ.get("SHOW", "3"))
@@ -115,8 +121,8 @@ def main(n=100, seed=1):
             ng += 1
             if ng <= show: print("表の検査に落ちた: %s\n%s" % (ck, t), "\n  表:", L)
     ws = [x for _, w, _, _ in es for x in w]
-    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d・冷たい道 %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d、最小値を入口で止める関数のある物 %d)"
-          % (n, len(ws), sum(x.startswith("b @") for w in ws for x in w.split(";ret")[0].split(";")), *(sum(w.count(k) for w in ws) for k in ("tail", "bl ", "b.vs")), bad, ng, far, stp)); return 1 if bad or ng else 0
+    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d・冷たい道 %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d、最小値を入口で止める関数のある物 %d、処理系が断って引き直した %d)"
+          % (n, len(ws), sum(x.startswith("b @") for w in ws for x in w.split(";ret")[0].split(";")), *(sum(w.count(k) for w in ws) for k in ("tail", "bl ", "b.vs")), bad, ng, far, stp, no)); return 1 if bad or ng else 0
 
 
 if __name__ == "__main__":

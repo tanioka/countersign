@@ -21,7 +21,7 @@ def gen(r, d, root=True):
     if r.random() < 0.15:                                                       # 比べの値 `(x < 3) + 1`。字面どうしは前段が畳み、`(7 / 0) < y` は必ず `!_` と見て実引数から消す
         a, b = (("lit", 3) if "var" not in str(x) and ("op" in str(x) or "vcmp" in str(x)) else x for x in (gen(r, d - 1, False), gen(r, d - 1, False))); return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
     if not root and r.random() < 0.25:                                            # 選ぶ演算 `(c & v) + 1`・`(a | b) + 1`。根(関数の答え)に直に置いた物は、処理系が別の並びで出す
-        a, b = gen(r, d - 1, False), gen(r, d - 1, False); return (r.choice(["sel", "alt"]), a if "var" in str(a) else ("var", r.randrange(3)), b)
+        a, b = gen(r, d - 1, False), gen(r, d - 1, False); return (r.choice(["sel", "alt"]), a if "var" in str(a) else ("var", r.randrange(3)), b if "var" in str(b) or b[0] in ("lit", "neg") else ("lit", 3))      # 字面だけの計算は、`x & (1 / 0)` のように必ず `!_` だと前段が消す
     return ("op", r.choice("++--**//%"), gen(r, d - 1, False), gen(r, d - 1, False))
 
 
