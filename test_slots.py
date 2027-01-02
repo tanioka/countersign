@@ -181,6 +181,31 @@ def norm(v):
     """比べる形。長さ 1 の器 `[x]` と値 `x` は分ける(2026-12-26 まで同じと見ていて、`[2, 7]` と `[[2], [7]]` の違いが隠れていた)。空の器の `[]` は `!_`、番地は十進。
     器の要素の `!_`(`[/ 0,] 5 6` は [!_, !_])を、試験用の印字は `!_` の印のビット列の数で出すことがある"""
     return re.sub(r"-9223372036854775808(?=[,\]])", "!_", re.sub(r"0x[0-9a-fA-F]+", lambda m: str(int(m[0], 16)), v).replace("[]", "!_").replace(": ", ":")).replace(", ", ",").replace(" ", ",")
+def tree(v):
+    """答えの綴りを木に: 構造体は {欄の名前: 木} の組の並び ("構", …)、器は ("器", …)、ほかは綴り"""
+    at = [0]
+    def one():
+        if v[at[0]] != "[":
+            m = re.compile(r"`[^`]*`|\\.|[^\s\[\],]+|.").match(v, at[0]); at[0] = m.end(); return m[0]
+        at[0] += 1; out = []; names = []
+        while at[0] < len(v) and v[at[0]] != "]":
+            m = re.compile(r"[,\s]*([^\W\d]\w*): ?").match(v, at[0])
+            if m: names.append(m[1]); at[0] = m.end()
+            out.append(one()); at[0] = re.compile(r"[,\s]*").match(v, at[0]).end()
+        at[0] += 1; return ("構",) + tuple(zip(names, out)) if names else ("器",) + tuple(out)
+    return one() if v else v
+def same(w, g):
+    """処理系の答え w と、機械語の試験用の印字 g が同じか。機械語の印字は、形が字面で決まる所でだけ構造体の欄の名前を出す(`(pt qt) ' 0` は `[3 4]`)ので、名前が無ければ値だけを比べる。
+    欄が 1 つの構造体は値だけを出し、構造体と並ぶ数は `5` でなく `[5]` と出す"""
+    if norm(w) == norm(g): return True
+    def eq(a, b, near=False):
+        if a[:1] == ("構",):
+            a = [v for _, v in a[1:]]
+            return eq(a[0], b) if len(a) == 1 and b[:1] != ("器",) else b[:1] == ("器",) and len(a) == len(b) - 1 and all(map(eq, a, b[1:]))
+        if a[:1] == ("器",): return b[:1] == ("器",) and len(a) == len(b) and all(eq(x, y, any(z[:1] == ("構",) for z in a[1:])) for x, y in zip(a[1:], b[1:]))
+        return a == b or near and b == ("器", a)
+    def named(t): return isinstance(t, tuple) and (t[0] == "構" or any(map(named, t[1:])))
+    a, b = tree(norm(w).replace(",", " ")), tree(norm(g).replace(",", " ")); return named(a) and not named(b) and eq(a, b)
 def both(progs, cap, what):
     """(名前, 源) を全部照合する。違いは 0 件、出せない物(断り・罠)は cap 件まで"""
     cnt, bad = collections.Counter(), 0
@@ -190,7 +215,7 @@ def both(progs, cap, what):
         except TO: w, g = "", "時間"
         finally:
             if hasattr(signal, "SIGALRM"): signal.alarm(0)
-        k = "処理系の断り" if w.startswith("断り") else "出せない" if g.startswith("断り") or g in ("罠", "時間") else "一致" if norm(w) == norm(g) else "違い"
+        k = "処理系の断り" if w.startswith("断り") else "出せない" if g.startswith("断り") or g in ("罠", "時間") else "一致" if same(w, g) else "違い"
         cnt[k] += 1
         if k == "違い": bad += 1; print("NG   %s 処理系 %s / コンパイラ %s\n%s" % (nm, w, g, src))
     if cnt["出せない"] > cap: bad += 1; print("NG   %s: 出せない形が %d 件(上限 %d)" % (what, cnt["出せない"], cap))

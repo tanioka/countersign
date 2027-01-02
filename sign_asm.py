@@ -43,7 +43,7 @@ import contextlib, os
     構造体を返す所と返さない所が混ざる関数のあるファイルは触らない(印字が List と違う)。
   - --strict の --target=linux は、根の行の値を表示しない(V9: 定義でない行の値はファイルでは捨てる。インタープリタの --strict と同じ)。
   - 既定の --target=linux で根の最後の行が構造体(欄が2つ以上)なら、`[x: 3, y: 4]` の綴りで表示する。欄に構造体・List を入れた入れ子
-    (`[x: 3, y: [a: 7, b: 8]]`・`[x: [1, 2], y: 4]`)も、名前と形が字面で決まるので表示する(struct_printer)。
+    (`[x: 3, y: [a: 7, b: 8]]`・`[x: [1, 2], y: 4]`)も、名前と形が字面で決まるので表示する(数でない欄は sign_show.py)。
   - 構造体の欄に構造体を入れた入れ子(深さが揃わない形)は、葉(Int)を書いた順に平らな List に並べ、欄の取り出しの鎖を葉の位置に、
     下の構造体そのものを `' [a ~ b]` の切り出しに、`||x||` を欄の数に直す(葉が Int と字面から分かり、構造体の値が取り出し・型の付いた
     仮引数・構造体を返す所・根・定義にだけ出る時。ほかは平らにしない)。
@@ -16163,7 +16163,7 @@ class Program:
                         elif inner and inner[0] == "n": out += ["\t.quad %s+4" % inner[1], "\t.quad %d" % inner[2]]      # 入れ子の要素: bit2(ptr は内側の記述子の表、len はその数)
                         else: out += ["\t.quad %s" % self.rodata[(is_str == "NS", tuple(inner))], "\t.quad %d" % len(inner)]
                 else: out += ["\t.balign 8", "%s:" % label, *["\t.quad %d" % v for v in vals]]
-        if MIXED[0] and top in ("N", "E") and target == "linux":
+        if MIXED[0] and top in ("N", "E", "T") and target == "linux":
             out += ["\t.section .bss", "\t.balign 16", "_sign_pn_stack:", "\t.skip 2048"]      # 入れ子の印字の再帰用の専用スタック(x27)
         if self.dyn:
             out += ["\t.section .bss", "\t.balign 8"]
@@ -16250,49 +16250,13 @@ def put_helpers():
     return (_UTF8_PUTC + _LINUX_PUT_HELPERS[next(i for i, l in enumerate(_LINUX_PUT_HELPERS) if l.startswith("// x0 を 10 進")):]) if CW == 4 else list(_LINUX_PUT_HELPERS)
 
 
-def struct_printer(shape):
-    """入れ子の構造体の印字(欄の名前と形は字面で決まる)。x0 = 記述子の表、x1 = 欄の数。欄の値は記述子 {印つき ptr, len}:
-    Int でない欄・形の分からない欄は _sign_pn_one に任せ、構造体の欄は、記述子の表(bit2)なら下の段へ、平らな Int のリストなら欄の名前を付けて出す。
-    段ごとの表の先頭は x23・x24・x25・x26(_sign_pn_one・_sign_pn_elems はこれらを保つ)"""
-    out = ["// 構造体(入れ子)を `[x: 3, y: [a: 7, b: 8]]` の綴りで 1 行", "_sign_print_struct:",
-           "\tadrp x27, _sign_pn_stack", "\tadd x27, x27, :lo12:_sign_pn_stack", "\tadd x27, x27, #2048",
-           "\tmov x28, x30", "\tcmp x1, #%d" % len(shape), "\tb.eq .Lsps_go",
-           "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb .Lsps_end", ".Lsps_go:", "\tmov x23, x0"]
-    cnt = [0]
-    def lab():
-        cnt[0] += 1; return ".Lsps%d" % cnt[0]
-    def text(t):
-        r = []
-        for ch in (list(t) if CW == 4 else list(t.encode("utf-8"))):
-            r += ["\tmov x0, #%d" % (ord(ch) if isinstance(ch, str) else ch), "\tbl _sign_putc"]
-        return r
-    def level(sh, depth):
-        if depth > 3: raise AsmError("構造体の入れ子が深すぎて、印字はまだ出せません")
-        reg = "x%d" % (23 + depth); r = []
-        for k_, (nm, sub) in enumerate(sh):      # 欄は書いた順(docs/external_form.md)
-            i_ = k_; r += text((", " if k_ else "[") + nm + ": ")
-            r += ["\tldr x19, [%s, #%d]" % (reg, 16 * i_), "\tldr x20, [%s, #%d]" % (reg, 16 * i_ + 8)]
-            if sub is None: r += ["\tbl _sign_pn_one"]; continue
-            nreg = "x%d" % (24 + depth); lf, le = lab(), lab()
-            r += ["\tlsr %s, x19, #3" % nreg, "\tlsl %s, %s, #3" % (nreg, nreg), "\ttbz x19, #2, %s" % lf]
-            r += level(sub, depth + 1) + ["\tb %s" % le, "%s:" % lf]
-            if all(ss is None for _, ss in sub):       # 平らな Int のリスト
-                for j_, (n2, _) in enumerate(sub):
-                    r += text((", " if j_ else "[") + n2 + ": ") + ["\tldr x0, [%s, #%d]" % (nreg, 8 * j_), "\tbl _sign_put_int"]
-                r += text("]")
-            else: r += ["\tbl _sign_pn_one"]
-            r += ["%s:" % le]
-        return r + text("]")
-    out += level(shape, 0)
-    out += [".Lsps_end:", "\tmov x0, #10", "\tbl _sign_putc", "\tmov x30, x28", "\tret", ""]
-    return out
-
-
 def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, fn_text=None, imin=False, uint=False, box=False):
     """単体の Linux 実行ファイル用の足場(この実装だけの選択)。結果を 10 進で 1 行出して exit(0) する。box: 答えの語は、長さ 1 の器の中身(`!_` なら `!_`)"""
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     if box: s += ["\tsub sp, sp, #16", "\tstr x0, [sp]", "\tmovz x13, #0x8000, lsl #48", "\tcmp x0, x13", "\tcset x1, ne  // 長さ(`!_` なら 0)"] + (["\tcmp x2, #0x56", "\tcsinc x1, x1, xzr, ne  // 印のビット列でも、Int の最小値(根の答えの印)なら 1"] if imin else []) + ["\tmov x0, sp", "\tmov x2, #0"]
-    struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
+    import sign_show; struct_n = prints and sign_show.SHAPE[0] is not None
+    if struct_n and top == "T": top = "N"                   # 文字列だけの積も、要素の印を見て出す
+    if struct_n and not (top == "N" and MIXED[0]): raise AsmError("根の構造体の欄に Int でない値があると、構造体の印字(`[x: 3, y: 4]`)はまだ出せません")
     if struct_n: s.append("\tbl _sign_print_struct")
     elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
     elif prints and top in ("D", "Q", "V"): raise AsmError("Float の答えの印字はまだ出せません(--target=bare だけ)")
@@ -16312,7 +16276,9 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             emit_imm(tmp, "x9", v)
             s += tmp + ["\tstr x9, [sp, #%d]" % i]
         s += ["\tmov x0, #2", "\tmov x1, sp", "\tmov x2, #%d" % len(msg.rstrip(b"\0")), "\tmov x8, #64", "\tsvc #0", "\tadd sp, sp, #%d" % (len(msg) + 16), "\tret", ""]
-    if prints and top == "S" and CW == 4:
+    if prints and top == "S" and STRUCT_ROOT[0] and (STRUCT_ROOT[0][1] or all(sub is None for _, sub in STRUCT_ROOT[0][0])):
+        s += sign_show.chars(STRUCT_ROOT[0][0], CW == 4) + put_helpers()
+    elif prints and top == "S" and CW == 4:
         s += _UTF32_PRINT_STR + put_helpers()
     elif prints and top == "S":
         s += [
@@ -16347,7 +16313,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         def nleaf_(t): return sum(1 if sub is None else nleaf_(sub) for _, sub in t)
         s += ["// 構造体(x0 = 葉の値を書いた順に平らに並べたもの, x1 = 葉の数)を `[x: 3, y: [a: 7, b: 8]]` の綴りで 1 行(欄の名前と形は字面で決まる)。空は !_",
               "_sign_print_list:", "\tmov x22, x30", "\tmov x19, x0", "\tmov x20, x1",
-              "\tcmp x20, #%d" % nleaf_(shp), "\tb.eq 1f",
+              "\tcmp x20, #%d" % nleaf_(shp), "\tb.eq 1f", "\tcbz x20, 2f", "3:", "\twfi  // 欄に器があり、葉の数と合わない(並べた器からは、欄の境が分からない)", "\tb 3b", "2:",
               "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f", "1:"]
         def puttext(txt):
             r = []
@@ -16507,6 +16473,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tlsl x9, x23, #4", "\tadd x9, x24, x9", "\tldr x19, [x9]", "\tldr x20, [x9, #8]", "\tmov x21, #0",
+            *(["\tlsr x19, x19, #3", "\tlsl x19, x19, #3"] if MIXED[0] else []),      # 番地の下の 3 ビットは要素の印
             "\tmov x0, #96", "\tbl _sign_putc",
             "4:",
             "\tcmp x21, x20", "\tb.hs 6f",
@@ -16652,7 +16619,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tret",
             "",
         ]
-    if struct_n: s += struct_printer(STRUCT_ROOT[0][0])
+    if struct_n: s += sign_show.printer(CW == 4)
     return s
 
 
@@ -17838,7 +17805,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if any(is_unit(v) for _, v in fs): targets[nm] = fs
         if mixed_(fs): targets[nm] = fs; inline_.add(nm)
     if not targets: return nodes
-    if nodes and nodes[-1][0] not in ("def", "export") and unb(nodes[-1])[:1] == ("id",) and unb(nodes[-1])[1] in targets \
+    if os.environ.get("SIGN_SHOW_LAST") != "1" and nodes and nodes[-1][0] not in ("def", "export") and unb(nodes[-1])[:1] == ("id",) and unb(nodes[-1])[1] in targets \
             and kinds_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {"lit", "id", "bin", "cmp", "neg", "block", "abs", "norm"} \
             and ids_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {f for f, _ in targets[unb(nodes[-1])[1]]} | {"__"} | {d_ for d_, r_ in defs.items() if d_ not in fnames and not (isinstance(unb(r_), tuple) and unb(r_)[:1] == ("lam",))}:      # 関数でない値の定義の名前(分けた欄 `p$a` など)は、その定義が自分の行で評価される
         # 最上位の最後の行が、`!_` の欄・List に並べると読みが変わる欄を持つ構造体の名前だけ: 根の行の値は出さない(V9)ので、欄を評価せず 0 を置く
@@ -18224,7 +18191,8 @@ def struct_flow(nodes, strict):
     空白で並べたまま名前を付けた構造体を、位置と欄の名前で引く・数えるほかに使う形。
     見立て: ("S", {欄: 見立て}, 積から取り出したか)・("C", [項の見立て] か ("*", 見立て), 空白の並びか)・("B",) 積の中の数・("L",) 器かもしれない物・
     ("U",) 必ず `!_`(構造体の算術の答え)・None(ほか・分からない)。("M",) 積の中の数か構造体か(位置が走らせる時に決まる)と、欄が器の構造体と並べた数・
-    ("N",) 積の切り出し・残りで、数だけが残る(かもしれない)物: `(pt , 1 , 2) ' 1~` は平らな [1, 2] だが、[[1], [2]] と持っている。項の数 `||…||` にだけ使える"""
+    ("N",) 積の切り出し・残りで、数だけが残る(かもしれない)物: `(pt , 1 , 2) ' 1~` は平らな [1, 2] だが、[[1], [2]] と持っている。項の数 `||…||` にだけ使える。
+    積の項の見立ては、`!_` になって消えうる項なら ("?", 見立て)。その後ろの項は、前へ詰まることがある"""
     unb, fields_of, defs, fnames, stof_ = struct_view_(nodes, strict)
     if not any(fields_of(r) is not None or fields_of(unb(r)) is not None for r in defs.values()) and "'struct'" not in repr(nodes): return nodes
     MIX = "構造体と、ほかの物(器・数えられない物)を並べた並び・積は、まだ出せません(欄を並べて持つので、項の数が変わります)"
@@ -18232,13 +18200,28 @@ def struct_flow(nodes, strict):
     PICK = "並びから取り出した構造体を、算術や並びに使う形は、まだ出せません(欄を並べて持つので、器の繰り返しや並びと見分けられません)"
     NAME = "式の答えの構造体を括りの仮引数 `[%s]` へ渡す形は、まだ出せません(欄の名前で当てる口(R115)を、位置で当ててしまいます。名前に置いてから渡せば出せます) [関数 %s]"
     ROW = "空白で並べて名前を付けた構造体(`nn : pt qt`)で出せるのは、`nn ' i ' 欄` と `||nn||` だけです。`nn : pt , qt` と書くか、並びをその場に書いてください"
+    EITHER = "`(pt , 9) ' i` の答えが数か構造体かが、走らせる時に決まる形は、まだ出せません(位置が式の時と、前の項が `!_` になって消えうる時)"
     BOT, B, M, N = ("BOT",), ("B",), ("M",), ("N",)
-    def numy(v): return v in (B, M) or isinstance(v, tuple) and v[0] == "C" and any(numy(w) for w in (v[1][1:] if v[1] and v[1][0] == "*" else v[1]))      # 1 要素の器で持つ数がある
+    def slip(v): return isinstance(v, tuple) and v[0] == "?"
+    def sole(v): return v[1] if slip(v) else v
+    def numy(v): v = sole(v); return v in (B, M) or isinstance(v, tuple) and v[0] == "C" and any(numy(w) for w in (v[1][1:] if v[1] and v[1][0] == "*" else v[1]))      # 1 要素の器で持つ数がある
     def plain(*vs):
         if any(numy(v) for v in vs): raise AsmError(NUM)
     def part(sub_):
         """積の切り出し・残りの見立て: 構造体が 1 つも残らなければ、数だけの平らな器"""
-        return N if any(v in (B, M) for v in sub_) and not any(hit(v) for v in sub_) else ("C", sub_, False) if sub_ else None
+        return N if any(sole(v) in (B, M) for v in sub_) and not any(hit(sole(v)) for v in sub_) else ("C", sub_, False) if sub_ else None
+    def rest(c, k):
+        """積 c の頭から k 個を除いた残り"""
+        if c[1] and c[1][0] == "*": return N if numy(c) else c
+        return (N if numy(c) else ("C", ("*", any_(c)), False)) if any(map(slip, c[1][:k])) else part(c[1][k:])
+    def pick(c, i):
+        """積 c の i 番目。前の項が消えうる時は、そこへ来うる項を合わせる"""
+        if c[1] and c[1][0] == "*": return c[1][1]
+        r = BOT; sure = 0; i, its = (i, c[1]) if i >= 0 else (-i - 1, c[1][::-1])
+        for j, v in enumerate(its):
+            if sure <= i <= j: r = join(r, sole(v))
+            sure += not slip(v)
+        return None if r == BOT else r
     def join(a, b):
         if a == BOT or a == b: return b
         if b == BOT: return a
@@ -18252,9 +18235,25 @@ def struct_flow(nodes, strict):
     def any_(c):
         if c[1] and c[1][0] == "*": return c[1][1]
         r = BOT
-        for v in c[1]: r = join(r, v)
+        for v in c[1]: r = join(r, sole(v))
         return None if r == BOT else r
     def hit(v): return isinstance(v, tuple) and v[0] in ("S", "C")
+    info = []; loose = set()                                 # 見立ての表と、どこかの構造体で値が `!_` になりうる欄の名前
+    def may(y, env):
+        """積の項 y が `!_` になって消えうるか(溢れの時だけの物は数えない)"""
+        import sign_rows
+        def level(z, f, names=()): return info[0].level(z, {**{n: ("?", 2, False) for n in names if n is not None}, **(info[0].locs(f) if f in info[0].fns else {})}) == 2
+        def look(z, f):
+            for n, v in fields_of(z) or []:
+                if level(v, f): loose.add(n)
+            for w in z[1:] if isinstance(z, tuple) else z:
+                if isinstance(w, (tuple, list)): look(w, f)
+        if not info:
+            info.append(sign_rows.Info(nodes))
+            for n, r in defs.items(): look(r, n if n in fnames else None)
+            for nd in nodes: look(nd, None) if nd[0] not in ("def", "export") else None
+        z = unb(y); k = unb(z[3]) if z[:2] == ("bin", "'") else ("",); s = ev(z[2], env) if k[0] == "id" else None
+        return k[1] not in s[1] or k[1] in loose if hit(s) and s[0] == "S" else level(y, env.get(None), env)
     def row(its, prod):
         """並び・積の答えの見立て"""
         if not any(hit(v) or v == M for v in its): plain(*its); return ("L",) if len(its) > 1 else None
@@ -18268,14 +18267,14 @@ def struct_flow(nodes, strict):
     def names_in(x, n): return x == ("id", n) or isinstance(x, (tuple, list)) and any(names_in(y, n) for y in x)
     def is_row(y): y = unb(y); return y[0] == "prod" or y[0] == "seq" and len(y[1]) > 1 and unb(y[1][0])[0] in ("lit", "neg", "input")      # 見て分かる器
     memo, busy = {}, set()
-    def key(v): return None if v is None else v if len(v) == 1 else (v[0], tuple(sorted((k, key(w)) for k, w in v[1].items())), v[2]) if v[0] == "S" else (v[0], ("*", key(v[1][1])) if v[1] and v[1][0] == "*" else tuple(key(w) for w in v[1]), v[2])
+    def key(v): return None if v is None else v if len(v) == 1 else ("?", key(v[1])) if slip(v) else (v[0], tuple(sorted((k, key(w)) for k, w in v[1].items())), v[2]) if v[0] == "S" else (v[0], ("*", key(v[1][1])) if v[1] and v[1][0] == "*" else tuple(key(w) for w in v[1]), v[2])
     def call(f, args):
         if any(hit(a) and a[0] == "C" and a[2] for a in args): raise AsmError(ROW)
         k = (f, tuple(key(a) for a in args))
         if k in busy: return BOT
         if k in memo: return memo[k]
         if len(busy) > 60: return None
-        env = {}
+        env = {None: f}                                      # None: 読んでいる関数の名前
         if M in args or any(a == B and q[0] == "destr" and not q[1] for q, a in zip(defs[f][1] or [], args)): raise AsmError(NUM)      # `[~r]` は、1 要素の器をもう 1 段上げて受ける
         for q, a in zip(defs[f][1] or [], args):
             if q[0] == "name": env[q[1]] = a if hit(a) else None      # 名前の口は、1 要素の器から数を取る
@@ -18284,11 +18283,11 @@ def struct_flow(nodes, strict):
                 for i, n in enumerate(q[1] or []):
                     if not isinstance(n, str): continue
                     if hit(a) and a[0] == "S": env[n] = a[1].get(n)
-                    elif hit(a): w = a[1][1] if a[1] and a[1][0] == "*" else a[1][i] if i < len(a[1]) else None; env[n] = ("S", w[1], True) if hit(w) and w[0] == "S" else w
+                    elif hit(a): w = pick(a, i); env[n] = ("S", w[1], True) if hit(w) and w[0] == "S" else w
                     else: env[n] = None
                 if isinstance(q[2], str) and not hit(a): env[q[2]] = ("L",)
                 elif isinstance(q[2], str):
-                    env[q[2]] = a if not hit(a) or a[0] == "S" else (N if numy(a) else a) if a[1] and a[1][0] == "*" else ("C", a[1][len(q[1] or []):], True) if a[2] and a[1][len(q[1] or []):] else part(a[1][len(q[1] or []):])
+                    env[q[2]] = a if a[0] == "S" else ("C", a[1][len(q[1] or []):], True) if a[2] and a[1][0] != "*" and a[1][len(q[1] or []):] else rest(a, len(q[1] or []))
         for q in defs[f][1] or []:
             for n in lam_names([q]): env.setdefault(n, None)
         busy.add(k)
@@ -18344,10 +18343,12 @@ def struct_flow(nodes, strict):
                     if box[2]: raise AsmError(ROW)
                     at = lambda y: (lambda y: y[1] if y[0] == "lit" and type(y[1]) is int else -y[1][1] if y[0] == "neg" and y[1][:1] == ("lit",) and type(y[1][1]) is int else None)(unb(y)) if isinstance(y, tuple) and y else None
                     lo, hi = (at(kx[-1]), len(box[1]) - 1) if kx[:2] == ("post", "~") else (at(kx[1]), at(kx[1])) if kx[0] == "lift" else (at(kx[2]), at(kx[3])) if kx[:2] == ("bin", "~") else (None, None)
-                    if box[1] and box[1][0] == "*" or lo is None or hi is None: return N if numy(box) else ("C", ("*", any_(box)), False)
+                    loose_ = any(map(slip, box[1]))
+                    if loose_ and kx[:2] == ("post", "~") and lo is not None and 0 <= lo < len(box[1]): return rest(box, lo)
+                    if box[1] and box[1][0] == "*" or lo is None or hi is None or loose_: return N if numy(box) else ("C", ("*", any_(box)), False)
                     lo, hi = [z + len(box[1]) if z < 0 else z for z in (lo, hi)]
                     return part(box[1][max(lo, 0):hi + 1] if lo <= hi else box[1][max(hi, 0):lo + 1])
-                w = any_(box) if i is None or box[1] and box[1][0] == "*" else box[1][i] if -len(box[1]) <= i < len(box[1]) else None
+                w = any_(box) if i is None else pick(box, i)
                 return ("S", w[1], True) if hit(w) and w[0] == "S" else w
             a, b = ev(x[2], env), ev(x[3], env)
             if op == "&": return b
@@ -18367,7 +18368,8 @@ def struct_flow(nodes, strict):
         if k == "prod":
             vs = [ev(y, env) for y in x[1]]
             if any(hit(v) and v[0] == "S" for v in vs) and any(v == ("L",) or v is None and is_row(y) for v, y in zip(vs, x[1])): raise AsmError(MIX)      # 器と並べた構造体は、1 要素の器に上がる(`pt , (4 6)`)
-            return row(vs, True)
+            r = row(vs, True)
+            return ("C", [("?", v) if may(y, env) else v for v, y in zip(r[1], x[1])], r[2]) if r is not None and r[0] == "C" and r[1][0] != "*" else r
         if k == "seq" and isinstance(x[1], list) and x[1]:
             h = unb(x[1][0])
             if h[:1] == ("id",) and h[1] in fnames and h[1] not in env:
@@ -18403,7 +18405,7 @@ def struct_flow(nodes, strict):
             if d[2][0] != "lam" and isinstance(d[1], str): ev(("id", d[1]), {})
         else:
             v = ev(d, {})
-            if v == M: raise AsmError(NUM)                       # 数か構造体かが走らせる時に決まる
+            if v == M: raise AsmError(EITHER)
             if v == B: nd = ("bin", "'", ("block", d), ("lit", 0))      # 行の答えが積の中の数 `(pt , 9) ' 1` なら、1 要素の器から取り出した数にする
         out.append(nd)
     return out
@@ -26837,6 +26839,8 @@ def main_(argv):
         nodes_ = float_site_split(nodes_) or nodes_           # Float と Int の字面で呼ばれる関数は、Float で呼ぶ所を複製へ向ける(前段の書き換えより前: 手で書き分けたのと同じ)
         nodes_ = char_call_fold(nodes_) or nodes_             # 文字・数の字面だけで呼ぶ、文字と数の計算だけの関数は、答えの字面に置く(前段の書き換えより前: ソースの字面と同じに扱われる)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
+        import sign_show
+        nodes_, shown_ = sign_show.fields(nodes_, old_name) if target == "linux" else (nodes_, None)      # 試験用の印字: 数でない欄のある構造体の答えは、欄を並べた積に直して出す
         nodes_ = one_cut(at_to_get(nodes_))                   # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)。`xs ' ~k` は 1 つだけの切り出し
         nodes_ = prod_flat_mu(nodes_)                         # `,` の辺の `xs~`(数の字面の器)は撒かず、器のまま(list_model.md §3.2、N15)
         import sign_rows
@@ -26899,7 +26903,10 @@ def main_(argv):
             if R51_SEEN[0] and R51_G19[0]: raise AsmError("G19 で前からの読みに切り替わる源の中の、2つの口への撒き `f xs~` は、まだ出せません(R51)")
             ns_ = struct_lower(ns_, True)                      # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
             return sign_rows.guarded(strict_lower(ns_))        # 既定のモードも、値の読みは --strict と同じ(R26・V3 ほか。2026-11-29 既定も仕様に揃える)
-        def gen_(ns_): return generate(ns_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)
+        def gen_(ns_):
+            sign_show.SHAPE[0] = shown_
+            try: return generate(ns_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)
+            finally: sign_show.SHAPE[0] = None
         import sign_rows
         def make_(ns_):
             """木から機械語へ。計算の溢れで消える実引数を分けた形(sign_rows.slips)で出せなければ、分けずに出す"""

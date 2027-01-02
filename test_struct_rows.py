@@ -49,7 +49,7 @@ def rnd(seed, n):
         FN.clear(); e = R.choice([num, num, lambda d: "(%s) ' %s" % (st(d), R.choice("xy01")), lambda d: "||%s||" % R.choice([row, prod])(d), lambda d: "((%s) ' 1) + 1" % R.choice([row, prod])(d), lambda d: "(%s) ' 1" % R.choice([row, prod])(d)])(3)
         yield "r%d" % i, M + MK + S + "".join(FN) + ("nn : %s\n%s" % (e, R.choice(["nn", "nn + 1", "||nn||"])) if R.random() < .3 else e)
 def main(what):
-    bad = 0; plain = lambda ps: [p for p in ps if ": " not in T.interp(p[1] + "\n")]      # 答えが構造体の物は、印字の綴りが違うので除く
+    bad = 0
     if "例" in what:
         for src, want in CASES:
             src = M + MK + S + src; w, c = T.interp(src + "\n"), T.comp(src + "\n")
@@ -57,8 +57,8 @@ def main(what):
         print("例: %d 件" % len(CASES))
     if "表" in what:
         ps = [("%s | %s" % (r, u.replace("\n", "⏎")), M + MK + S + (e[0] if isinstance(e, tuple) else "") + u.replace("%s", e[1] if isinstance(e, tuple) else e)) for (r, e), u in itertools.product(ROW.items(), USE)]
-        bad += T.both(plain(ps), 860, "表")
-    if "乱数" in what: bad += T.both(plain(rnd(1225, 700)), 460, "乱数")
+        bad += T.both(ps, 890, "表")
+    if "乱数" in what: bad += T.both(rnd(1225, 700), 460, "乱数")
     return bad
 if __name__ == "__main__":
     b = main(sys.argv[1:] or ["例", "表", "乱数"]); print("%d 件 NG" % b if b else "全部 ok"); sys.exit(1 if b else 0)
