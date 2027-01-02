@@ -132,7 +132,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
     <select id="exSel" class="btn" aria-label="見本を選ぶ" title="見本を選ぶ(選ぶとその見本を開く)"></select>
     <button class="btn" id="btnTidy" title="重なったスクリプトを、列ごとに縦に並べ直す">並べる</button>
     <button class="btn" id="btnEx">見本に戻す</button>
-    <a class="btn" id="toFlow" href="/flow" title="ノードを線でつなぐ、データフロー型のエディタ(サーバー版)" style="text-decoration:none;display:inline-flex;align-items:center">フロー型へ</a>
+    <a class="btn" id="toFlow" href="/flow" title="ノードを線でつなぐ、データフロー型のエディタ" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">フロー型へ</a>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -2377,7 +2377,8 @@ $("#btnTidy").addEventListener("click", () => { tidy(); schedule(); setStatus("�
   try { if (localStorage.getItem("sign_scratch_auto")) $("#auto").checked = true; } catch (e) {}
   render(); if (fresh || P.tidy) { tidy(); delete P.tidy; schedule(); } regen();   // P.tidy: フローのエディタから渡された作品は、開いたときに並べる
   if (window.SignWeb) {                            // ブラウザだけで動く版: サーバーは無く、右の欄でそのまま動かす
-    for (const x of [$("#autolbl"), $("#btnPrev"), $("#toFlow"), $("#cmdline").parentElement]) x.hidden = true;
+    for (const x of [$("#autolbl"), $("#btnPrev"), $("#cmdline").parentElement]) x.hidden = true;
+    $("#toFlow").href = "./flow.html"; $("#toFlow").hidden = !!window.SIGN_WORKER;      // HTML 1 個にまとめた形には、フロー型のページは入っていない
     web = window.SignWeb.mount($("#side"), {get: () => ({code: lastCode, flags: GEN.consoleFlags(P), restart: P.restart}), status: setStatus}); web.update(); return;
   }
   try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }

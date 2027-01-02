@@ -425,6 +425,7 @@ class Sound(DevMem):
             if cmd == TONE:
                 f, ms, vol, tb = r.get(FREQ, 440), r.get(MS, 200), r.get(VOL, 100), r.get(TIMBRE, 0)
                 if not 20 <= f <= 20000 or not 1 <= ms <= 10000 or not 0 <= vol <= 100 or not 0 <= tb < len(TIMBRES): return -EINVAL
+                if hasattr(self.backend(), "play_tone"): self.be.play_tone(f, ms, vol, tb); return 0      # 波形を自分で作るバックエンド(ブラウザ版の web/webrun.py)
                 self.backend().play_bytes(tone_wav(f, ms, vol, tb), f"tone {f}Hz {ms}ms" + (f" {TIMBRES[tb][0]}" if tb else "")); return 0
             return -EINVAL
         except ImportError: return -ENODEV

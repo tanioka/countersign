@@ -6,7 +6,7 @@
     python3 web/build.py --out=フォルダ
     python3 web/build.py --single=x.html HTML 1 個(約 9 MB)にまとめる。ファイルを開くだけで動く(サーバーも通信も要らない。URL が無い時や、USB メモリで配る時に)
 
-中身: index.html(sign_scratch.html に web/run.js を入れた物)・worker.mjs・sign.zip(処理系。今のファイルのまま)・pyodide/(ブラウザで動く Python)。
+中身: index.html(sign_scratch.html に web/run.js を入れた物)・flow.html(フロー型)・worker.mjs・sw.js と manifest.json(アプリとして入れる・オフライン)・sign.zip(処理系。今のファイルのまま)・pyodide/(ブラウザで動く Python)。
 Pyodide は、版と中身のハッシュを決めて npm の置き場から取り、web/.cache/ に残す(リポジトリには入れない)。"""
 import base64, gzip, hashlib, io, json, os, shutil, sys, tarfile, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -47,11 +47,32 @@ def engine():
     return buf.getvalue()
 
 
-def page():
-    html = open(os.path.join(ROOT, "sign_scratch.html"), encoding="utf-8").read(); mark = '<script id="webrun"></script>'
-    assert html.count(mark) == 1, "sign_scratch.html に、run.js を入れる所がありません"
+def page(flow=False):
+    """エディタのページに run.js を入れる。flow ならフロー型のページ(生成器を入れる所は sign_editor.py と同じ)。"""
+    if flow:
+        sys.path.insert(0, ROOT); import sign_editor; html = sign_editor.flow_page()
+    else: html = open(os.path.join(ROOT, "sign_scratch.html"), encoding="utf-8").read()
+    mark = '<script id="webrun"></script>'
+    assert html.count(mark) == 1, "ページに、run.js を入れる所がありません"
     js = open(os.path.join(HERE, "run.js"), encoding="utf-8").read(); assert "</script" not in js
     return html.replace(mark, '<script id="webrun">\n' + js + "</script>")
+
+
+MANIFEST = {"id": "./", "name": "Sign ブロックでゲーム", "short_name": "Sign", "lang": "ja", "description": "ブロックを積んで、Sign のゲームや計測・制御の作品を作る", "start_url": "./index.html", "scope": "./",
+            "display": "standalone", "background_color": "#ffffff", "theme_color": "#142140", "categories": ["education"],
+            "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (128, 256, 512)],
+            "shortcuts": [{"name": "フロー型", "url": "./flow.html"}]}
+HEAD = '<link rel="manifest" href="./manifest.json">\n<meta name="theme-color" content="#142140">\n'
+
+
+def worker_js(out):
+    """オフライン用の sw.js。サイトの全部のファイルを端末に置き、次からはそれを使う。
+    大きい pyodide/ は別の箱に入れ、版が同じなら取り直さない。中身が変わると sw.js も変わるので、ブラウザが新しい版に気づく。"""
+    names = sorted(os.path.relpath(os.path.join(d, f), out).replace(os.sep, "/") for d, _, fs in os.walk(out) for f in fs)
+    site = [n for n in names if not n.startswith(("pyodide/", "license/", ".")) and n != "NOTICE.txt"]; h = hashlib.sha256()
+    for n in site: h.update(n.encode() + b"\0" + open(os.path.join(out, n), "rb").read())
+    return open(os.path.join(HERE, "sw.js"), encoding="utf-8").read().replace("/*SITE*/[]", json.dumps(["./"] + ["./" + n for n in site])).replace("/*PYODIDE*/[]", json.dumps(["./pyodide/" + n for n in PYFILES])) \
+        .replace("/*VERSION*/", h.hexdigest()[:16]).replace("/*PYVERSION*/", PYODIDE)
 
 
 def build(out):
@@ -59,9 +80,12 @@ def build(out):
     for n, b in pyodide().items(): open(os.path.join(out, "pyodide", n), "wb").write(b)
     open(os.path.join(out, "sign.zip"), "wb").write(engine())
     shutil.copyfile(os.path.join(HERE, "worker.mjs"), os.path.join(out, "worker.mjs"))
-    for n, s in (("index.html", page()), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
+    for n in (128, 256, 512): shutil.copyfile(os.path.join(ROOT, "assets", f"countersign_{n}.png"), os.path.join(out, f"icon-{n}.png"))
+    head = lambda s: s.replace("</title>", "</title>\n" + HEAD.rstrip("\n"), 1)
+    for n, s in (("index.html", head(page())), ("flow.html", head(page(True))), ("manifest.json", json.dumps(MANIFEST, ensure_ascii=False, indent=1)), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
     shutil.copytree(os.path.join(ROOT, "license"), os.path.join(out, "license"))
     open(os.path.join(out, ".nojekyll"), "w").close()                    # GitHub Pages に、置いたファイルをそのまま配らせる
+    with open(os.path.join(out, "sw.js"), "w", encoding="utf-8", newline="\n") as f: f.write(worker_js(out))      # 最後に作る(ほかのファイルの名前と中身を見る)
     return out
 
 

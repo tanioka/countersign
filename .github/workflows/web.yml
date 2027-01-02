@@ -4,9 +4,9 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
+    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'sign_flow.html', 'assets/**', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
   pull_request:
-    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
+    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'sign_flow.html', 'assets/**', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
   workflow_dispatch:
 
 concurrency:
