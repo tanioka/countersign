@@ -429,6 +429,9 @@ def share_exprs(nodes):
                         k = _shape_key(t); cnt[k] = cnt.get(k, 0) + 1
                         if k not in first: first[k] = (ci, in_cond and strict)
                     nstrict = strict and (t[0] in ("block", "neg", "input", "cmp") or (t[0] == "bin" and t[1] in SHARE_STRICT))
+                    if t[0] == "cmp" and isinstance(t[1], list):      # 連ねた比べの 3 つ目からの項は、前の比べが外れると求めない(2027-01-02)
+                        for i, x in enumerate(t[1]): walk(x, ci, in_cond, nstrict and i < 2)
+                        return
                     for x in t[1:]: walk(x, ci, in_cond, nstrict)
                 else:
                     for x in t: walk(x, ci, in_cond, strict)

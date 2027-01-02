@@ -37,4 +37,11 @@ for name, src, want_share in CASES:
     ok = r[True][0] == want and r[False][0] == want and (r[True][1] < r[False][1]) == want_share     # 働いたかは、2 で割る所の命令(`lsr #63`。div_pow2)が減ったかで見る(使われない保存は消される)
     print(("ok  " if ok else "NG  ") + name, "" if ok else "処理系=%s 共通化=%s なし=%s" % (want, r[True], r[False]))
     ng += (not ok)
+# 連ねた比べの 3 つ目からの項は、前の比べが外れると求めない。そこで初めて出る式を、後の枝で「もう置いてある」と読んではいけない(2027-01-02)
+C1 = "k : x y ?\n\t0 < x < (y * 3 + 7) : 1\n\ty * 3 + 7\n\n"
+C2 = "k : x y ?\n\t(y * 3 + 7) < x < 90 : 1\n\ty * 3 + 7\n\n"      # 1 つ目の項は必ず求めるので、預けてよい
+for name, src in [("連ねた比べの 3 つ目の項(外れ)", C1 + "k (0 - 1) 5\n"), ("連ねた比べの 3 つ目の項(成り立つ)", C1 + "k 3 5\n"), ("連ねた比べの 3 つ目の項(続けて呼ぶ)", C1 + "(k 30 5) * 1000 + (k (0 - 1) 9)\n"),
+                  ("連ねた比べの 1 つ目の項", C2 + "(k 30 5) * 1000 + (k (0 - 1) 9)\n")]:
+    want = interp(src); got = [run_asm(gen(src, sh)) for sh in (True, False)]; ok = got == [want, want]; ng += not ok
+    print(("ok  " if ok else "NG  ") + name, "" if ok else "処理系=%s 共通化・なし=%s" % (want, got))
 print("全部 ok" if not ng else "NG %d 件" % ng); sys.exit(1 if ng else 0)
