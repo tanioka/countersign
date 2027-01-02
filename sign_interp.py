@@ -3232,11 +3232,11 @@ def ev_tail(n, env):
             return ev_tail(items[1], env)
         if WRITES[0] and STRICT_GATES and len(items) >= 3 and not seq_special(n):
             _it, vals, done = by_turn(items, env)
-            return done[0] if done else seq_tail(n, items, env, vals) if _it == list(items) else ev_seq(_it, env, vals)
+            return done[0] if done else seq_tail(n, items, env, vals) if _it == list(items) else shut(ev_seq(_it, env, vals))
         if STRICT_GATES and any(m[0] == "post" and m[1] == "~" for m in items):
             if STRICT_GATES: r90_stream_gate(items, env)
             _s = spread_vals(items, env)
-            if _s is not None: return ev_seq(_s[0], env, _s[1]) if _s[0] != list(items) or seq_special(n) else seq_tail(n, items, env, _s[1])
+            if _s is not None: return shut(ev_seq(_s[0], env, _s[1])) if _s[0] != list(items) or seq_special(n) else seq_tail(n, items, env, _s[1])
             _w = r84_whole(items, env)
             if _w is not None: return ev(("seq", _w), env)
             _it = empty_streams_to_marks(items, env)                  # R84: 空の流れは書いた `_` と同じ印(本体の根でも)
@@ -3245,6 +3245,10 @@ def ev_tail(n, env):
         vals = [ev_head(m, env) for m in items]                            # 項は評価する所でないので、既定値の口だけが開いた適用は関数のまま(R107。根の並びの _ev_seq と同じ。`h : x ? g (f x)` も `g (f 5)` も `!_`)
         return seq_tail(n, items, env, vals)
     return ev(n, env)
+
+def shut(v):
+    """返す所の並びの値。空の流れを `!_` に置いて、既定値の口だけが開いたまま残った呼び `ft 5 r~` は、既定値で埋める(R107)"""
+    return fill_pd(v) if type(v) is Closure and v.pd else v
 
 def seat_tail(f, items, vals, env):
     """`!_` の実引数がどれも括りの口に来て、実引数と口が 1 つずつ合う呼びを、末尾で呼べる形に(apply と同じく、空の器で席を取る)。合わなければ None"""
