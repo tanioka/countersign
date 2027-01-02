@@ -97,6 +97,25 @@ jobs:
           python tools/compile_cost.py --quick --rounds=1
           if ($LASTEXITCODE) { exit 1 }
 
+  # README が求めるのは 3.12 以上。手元の古い Python でもキットを組めるように、読めない書き方(3.10 からの `x[i := 1]`、3.9 からの辞書の `|`)が混ざったら気付く
+  oldpy:
+    name: 古い Python(3.8)でコンパイラが動く
+    runs-on: ubuntu-22.04      # 新しい Ubuntu には 3.8 の用意が無い
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: 根と tools/ の全部の .py が読める
+        run: python -W ignore -m compileall -q -l . tools tools/pi-kit
+      - name: 見本を組む(覚えを使う道も)・選ぶ形と前へ伸びる再帰の試験
+        run: |
+          set -e
+          for s in draw_circle fib_bench; do python sign.py --asm samples/$s.sn --target=linux --real-dev --charset=utf32 > /tmp/$s.s; test -s /tmp/$s.s; done
+          python test_choose.py | tail -3
+          python test_grow_front.py | tail -3
+
   lean:
     name: Lean(SIR → AArch64 の意味保存。今の処理系)
     runs-on: ubuntu-latest
