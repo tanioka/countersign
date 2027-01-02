@@ -1,6 +1,6 @@
 """formal/lean/SirZPE.lean の式の翻訳 `rootP` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の式で並べて比べる。
 既定の形 = Int の最小値を値の語と印 x17 の対で運ぶ(2026-12-29 から)。`--no-peephole --no-opt --no-range`、深さの検査なし。
-式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`・`(x != y) + 1`・`(0 < x < 9) + 1`)・選ぶ演算(`(c & v) + 1`・`(a | b) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+式は、名前(仮引数)・字面(大きな物も)・符号・`+ - * / %`・比べの値(`(x < 3) + 1`・`(x != y) + 1`・`(0 < x < 9) + 1`)・選ぶ演算(`(c & v) + 1`・`(a | b) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, shutil, subprocess, sys, tempfile
 import sirzp_gen as G
@@ -11,11 +11,20 @@ CMP = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "=": "eq"}
 OPS = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod"}
 
 
+M = (1 << 63) - 1
+BIG = [65535, 65536, 65537, 70000, 1 << 32, (1 << 32) - 1, 5000000000, 1 << 47, (1 << 48) - 1, 0x1234000056780000, 1 << 62, M >> 1, M // 3, M - 65536, M - 1, M]
+
+
+def lit(r):
+    """字面。大きな物(機械語では 2〜4 命令)も混ぜる"""
+    q = r.random(); return r.choice([0, 1, 1, 2, 3, 5, 7, 100]) if q < 0.8 else r.choice(BIG) if q < 0.95 else r.randrange(1 << r.randrange(16, 63))
+
+
 def gen(r, d, root=True):
     if d == 0 or r.random() < 0.15:
         q = r.random()
         if q < 0.6: return ("var", r.randrange(3))
-        n = r.choice([0, 1, 1, 2, 3, 5, 7, 100]); return ("lit", n) if q < 0.85 else ("neg", ("lit", max(n, 1)))
+        n = lit(r); return ("lit", n) if q < 0.85 else ("neg", ("lit", max(n, 1)))
     if r.random() < 0.12:
         a = gen(r, d - 1, False); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
     if r.random() < 0.15:                                                       # 比べの値 `(x < 3) + 1`。字面どうしは前段が畳み、`(7 / 0) < y` は必ず `!_` と見て実引数から消す
@@ -68,7 +77,7 @@ def ins(l, rel):
     r = lambda x: x[1:]
     m = re.fullmatch(r"(ldr|str) (x\d+), \[x29, #(\d+)\]", l)
     if m: return "%s %s %d" % (m[1], r(m[2]), (int(m[3]) - 16) // 8)
-    m = re.fullmatch(r"mov (x\d+), #(\d+)", l)
+    m = re.fullmatch(r"mov (x\d+), #(-?\d+)", l)
     if m: return "movi %s %s" % (r(m[1]), m[2])
     m = re.fullmatch(r"movn (x\d+), #(0x[0-9a-f]+|0)", l)
     if m: return "movi %s %d" % (r(m[1]), -int(m[2], 0) - 1)
@@ -183,6 +192,16 @@ def diff(w, g):
     return "\n  %d 番目から\n  asm : %s\n  lean: %s" % (i, ";".join(a[z]), ";".join(b[z]))
 
 
+def imm_check():
+    """ここまでに出た字面の命令の並びが、どれも Lean の `immSeq` と同じか(SirZPI.lean)。違う数を返す"""
+    ks = sorted(G.IMM, key=str)
+    got, err = run_lean(("SirZT", "SirZPI"), "import SirZPI\nopen SirZP\n" + "".join('#eval IO.println (";".intercalate ((immSeq (BitVec.ofInt 64 (%d))).map (shMv %s)))\n' % (v, x[1:]) for x, v in ks))
+    bad = [(k, G.IMM[k], g) for k, g in zip(ks, got) if ";".join(G.IMM[k]) != g]
+    if len(got) != len(ks): print("Lean の出力が足りない(字面):", err[-500:]); return 1
+    for b in bad[:3]: print("字面の並びの食い違い:", b)
+    print("字面を置く並び: %d 通り(2 命令以上 %d)、食い違い %d" % (len(ks), sum(len(v) > 1 for v in G.IMM.values()), len(bad))); return len(bad)
+
+
 def main(n=150, seed=1):
     if not LEAN or not os.path.exists(LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
@@ -197,7 +216,7 @@ def main(n=150, seed=1):
         if w != g:
             bad += 1
             if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), diff(w, g))
-    print("既定の形の算術の式: 名前と字面の組 %d 個・乱数 %d 個、食い違い %d" % (len(FIX), n, bad)); return 1 if bad else 0
+    print("既定の形の算術の式: 名前と字面の組 %d 個・乱数 %d 個、食い違い %d" % (len(FIX), n, bad)); return 1 if imm_check() or bad else 0
 
 
 if __name__ == "__main__":

@@ -108,6 +108,8 @@ def rngOp (o : AOp) (sq : Bool) (x y : Option (Int × Int)) : Option (Int × Int
         let m : Int := (max b.1.natAbs b.2.natAbs : Nat) - 1
         some (if a.1 < 0 then max (-m) a.1 else 0, if 0 < a.2 then min m a.2 else 0)
   | _, _ => none
+/-- `a | b` の範囲: a が必ず値(`m = false`)なら a だけ -/
+def altR (m : Bool) (a b : Option (Int × Int)) : Option (Int × Int) := if m then un a b else a
 /-- 呼び・選ぶ演算の範囲: 必ず値で、値域全部より絞れている時だけ -/
 def rngCall : Bool → Option (Int × Int) → Option (Int × Int)
   | false, some r => if r = (MINI, M) ∨ r.2 < r.1 then none else some r
@@ -122,7 +124,7 @@ def rng [Att] (Γ : Ctx) : E → Option (Int × Int)
   | .op o l r => rngOp o (sqV l r) (rng Γ l) (rng Γ r)
   | .callN f as => rngCall (Att.rm f || (an Γ as).2) (Att.rg f)
   | .sel c v => rngCall ((an Γ c).2 || (an Γ v).2) (an Γ v).1
-  | .alt a b => rngCall ((an Γ a).2 && (an Γ b).2) (un (an Γ a).1 (an Γ b).1)
+  | .alt a b => rngCall ((an Γ a).2 && (an Γ b).2) (altR (an Γ a).2 (an Γ a).1 (an Γ b).1)
   | _ => none
 
 /-- 値の範囲と、`!_` になりうるか。実引数の鎖(`acons`・`anil`)では、どれかが `!_` になりうるか -/
@@ -151,7 +153,7 @@ def an [Att] (Γ : Ctx) : E → Option (Int × Int) × Bool
   | .neV l r => (un (an Γ l).1 (an Γ r).1, true)
   | .ch3 _ _ a b e => (un (un (an Γ a).1 (an Γ b).1) (an Γ e).1, true)
   | .sel c v => ((an Γ v).1, (an Γ c).2 || (an Γ v).2)
-  | .alt a b => (un (an Γ a).1 (an Γ b).1, (an Γ a).2 && (an Γ b).2)
+  | .alt a b => (altR (an Γ a).2 (an Γ a).1 (an Γ b).1, (an Γ a).2 && (an Γ b).2)
   | .acons a r => (none, (an Γ a).2 || (an Γ r).2)
   | .anil => (none, false)
 end
@@ -1776,7 +1778,10 @@ theorem an_bd {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e :
   | neV l r ihl ihr => simp only [an]; exact un_bd (ihl hw.1) (ihr hw.2)
   | ch3 c1 c2 a b e iha ihb ihe => simp only [an]; exact un_bd (un_bd (iha hw.1) (ihb hw.2.1)) (ihe hw.2.2)
   | sel c v _ ihv => intro q h; simp only [an] at h; exact ihv hw.2 q h
-  | alt a b iha ihb => simp only [an]; exact un_bd (iha hw.1) (ihb hw.2)
+  | alt a b iha ihb =>
+    simp only [an]; cases (an Γ a).2
+    · exact iha hw.1
+    · exact un_bd (iha hw.1) (ihb hw.2)
   | acons a r _ _ => intro q h; cases h
   | anil => intro q h; cases h
 
@@ -2012,8 +2017,16 @@ theorem both_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (e
   | alt a b iha ihb =>
     refine ⟨fun hw => rc _ rfl (fun z h => ?_) (fun h => ?_), fun hw => hw.elim⟩
     · simp only [semE] at h; simp only [an]; split at h
-      · obtain ⟨r, hr, h1⟩ := (iha.1 hw.1).2.1 z h; exact un_l hr h1
-      · rename_i ha; obtain ⟨r, hr, h1⟩ := (ihb.1 (hw.2.2 (by simpa using ha))).2.1 z h; exact un_r hr h1
+      · obtain ⟨r, hr, h1⟩ := (iha.1 hw.1).2.1 z h
+        cases (an Γ a).2
+        · exact ⟨r, hr, h1⟩
+        · exact un_l hr h1
+      · rename_i ha; obtain ⟨r, hr, h1⟩ := (ihb.1 (hw.2.2 (by simpa using ha))).2.1 z h
+        have hm : (an Γ a).2 = true := by
+          cases hm : (an Γ a).2
+          · obtain ⟨y, hy⟩ := (iha.1 hw.1).2.2 hm; rw [hy] at ha; exact (ha rfl).elim
+          · rfl
+        rw [hm]; exact un_r hr h1
     · simp only [an, Bool.and_eq_false_iff] at h
       cases ha : semE m a with
       | some y => exact ⟨y, by simp only [semE, ha]; rfl⟩
