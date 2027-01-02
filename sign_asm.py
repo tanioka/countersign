@@ -19832,11 +19832,54 @@ def defunc(nodes):
     return out
 
 U_NODE = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # `!_` の字面(`(1 < 0)`)
+def addr_keys(nodes, layer):
+    """番地と分かる物を字面の数で引く形(alpha1 R26)を、読みと足し算に書き直す: `p ' 0` は `@p`、`p ' k` は `@(p + k 語)`、`p ' k~` は `p + k 語`。
+    メモリの読みだと分かる形にするので、値の定義を動かす段が、書き込みとの順を守れる(V9)。k ≥ 1 は layer 0〜3 だけ(layer 4 は番地を作れない)"""
+    d_of = lambda n: n[1] if n[0] == "export" else n
+    defs, many = {}, set()
+    for n in nodes:
+        d = d_of(n)
+        if d[0] == "opdef": return nodes                     # 演算子の上書きがある源では、足し算が足し算とは限らない
+        if d[0] == "def" and isinstance(d[1], str): many |= {d[1]} & set(defs); defs.setdefault(d[1], d[2])
+    def un(x):
+        while isinstance(x, tuple) and len(x) >= 2 and x[0] == "block" and isinstance(x[1], tuple): x = x[1]
+        return x
+    def width(x, hid, busy=()):                              # 番地なら 1 語の幅(`0x…` は 8、`4x…` は 4)。番地と言えなければ 0
+        x = un(x)
+        if not isinstance(x, tuple) or not x: return 0
+        if x[0] == "lit": return (x[1].w if type(x[1]).__name__ == "WInt" and x[1].w in (1, 2, 4) else 8) if len(x) > 2 and x[2] == "Address" else 0
+        if x[0] == "id": return width(defs[x[1]], frozenset(), busy + (x[1],)) if len(x) == 2 and x[1] in defs and x[1] not in hid and x[1] not in many and x[1] not in busy else 0
+        if x[0] == "bin" and len(x) == 4:
+            if x[1] == "#": return width(x[2], hid, busy) if un(x[3])[:1] == ("lit",) else 0      # 書いた答えは番地。書く値が `!_` になりうる物は数えない
+            if x[1] == "+": return width(x[2], hid, busy) if width(x[3], hid, busy) else 0
+            if x[1] == "'": return width(x[2], hid, busy) if num(x[3])[0] is not None and num(x[3])[1] and layer != 4 else 0
+        return 0
+    def num(k):                                              # 鍵が 0 以上の字面の数なら (数, `~` が付くか)
+        k = un(k); far = k[:2] == ("post", "~"); k = un(k[2]) if far else k
+        return (k[1], far) if k[:1] == ("lit",) and len(k) == 2 and type(k[1]) is int and k[1] >= 0 else (None, far)
+    def walk(x, hid):
+        if isinstance(x, list): return [walk(y, hid) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            own = set()
+            for q in x[1] or []:
+                if isinstance(q, tuple): own |= {y for y in (q[1] if isinstance(q[1], list) else [q[1]]) + [q[2] if q[0] == "destr" else None] if isinstance(y, str)}
+            return (x[0], walk(x[1], hid), walk(x[2], hid | own)) + tuple(x[3:])
+        if x[0] == "struct" and isinstance(x[1], list): hid = hid | {f[0] for f in x[1] if isinstance(f, tuple) and f and isinstance(f[0], str)}      # 欄の名前は、外の同じ名前を隠す
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'":
+            w = width(x[2], hid); k, far = num(x[3])
+            if w and k is not None and (k == 0 or layer != 4):
+                l = walk(x[2], hid); p = l if k == 0 else ("block", ("bin", "+", ("block", l), ("lit", w * k, "Address")))
+                return p if far else ("input", p if p[0] == "block" else ("block", p))
+        return tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
+    return [walk(n, frozenset()) for n in nodes]
+
 def pre_lower(nodes, layer=None):
     """値の読みを、出せる形に先に直す(2026-11-29。答えはインタープリタの --strict の値の段と同じ):
     export の印(`#`・`##`・`###`)は外す(ファイル1つを出すので段は要らない)。行に割った括り(rows)は、仮引数の名前だけなら構造体(`x : x` の略、#302 の 3)、
     ほかは行ごとの入れ子の並び(list_model §3.1)。欄の右辺の同じ括りの欄の名前は、その欄の右辺に置き換える(P2・R133。自分の名前は1つ外、輪の欄は `!_`)。
     ファイルのいちばん外の値の定義の輪と、右辺に自分の名前を書いた定義は `!_`(#302 の 3)"""
+    nodes = addr_keys(nodes, layer)
     import sign_interp
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
@@ -20261,6 +20304,26 @@ def pre_lower(nodes, layer=None):
             for i_, o_ in enumerate(x[2]):
                 if {atype(x[1][i_]), atype(x[1][i_ + 1])} == {"A", "I"}: mix_note(CUR_[0], o_)
         for y in x: say_mix_(y)
+    tops_ = {nd[1]: nd[2] for nd in reversed(out) if nd[0] == "def" and isinstance(nd[1], str)}
+    def awid_(x, depth=0):                                   # 番地の 1 語の幅(`0x…` は 8、`4x…` は 4)。言えなければ None
+        u = unb(x)
+        if not isinstance(u, tuple) or not u or depth > 8: return None
+        if u[0] == "lit": return u[1].w if type(u[1]).__name__ == "WInt" and u[1].w in (1, 2, 4) else 8 if len(u) > 2 and u[2] == "Address" else None
+        if u[0] == "id": return awid_(tops_[u[1]], depth + 1) if u[1] in tops_ and u[1] not in SHADOW[0] and tops_[u[1]][0] != "lam" else None
+        if u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "#", "'", "*", "<<"): return awid_(u[2], depth + 1)
+        if u[0] == "seq" and len(u[1]) >= 2 and unb(u[1][0])[:1] == ("id",) and unb(u[1][0])[1] in afns: return awid_(afns[unb(u[1][0])[1]][2], depth + 1)
+        return None
+    def step_(l, k):                                         # 番地 l を k 語ずらした番地(alpha1 R26 の `0x… ' k~`)
+        if k == 0: return l
+        w = awid_(l)
+        if w is None: raise AsmError("番地をずらす語の幅が、書いた所で決まらない形はまだ出せません(`番地 ' k~`。alpha1 R26。`番地 + 0x…` と書けます)")
+        return ("block", ("bin", "+", ("block", l), ("lit", w * k, "Address")))
+    def solo_(x):                                            # 並べた物が消えて、番地 1 つだけが残りうる器か(残れば、引く先は番地の先。[x] ≅ x)
+        u = unb(x); u = unb(tops_[u[1]]) if u[:1] == ("id",) and u[1] in tops_ and u[1] not in SHADOW[0] else u
+        if u[:1] not in (("prod",), ("seq",)) or not isinstance(u[1], list) or len(u[1]) < 2: return False
+        if u[0] == "seq" and unb(u[1][0])[:1] in (("id",), ("sec",), ("lam",)) and atype(u[1][0]) is None: return False      # 関数の呼び
+        ts = [atype(y) for y in u[1]]
+        return "A" in ts and sum(t in ("A", "I") for t in ts) == 1 and not any(unb(y)[:1] in (("lit",), ("input",)) for t, y in zip(ts, u[1]) if t != "A")
     def akill(x):
         if isinstance(x, list): return [akill(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -20268,6 +20331,13 @@ def pre_lower(nodes, layer=None):
             sv = SHADOW[0]; SHADOW[0] = sv | pnames(x[1])
             try: return (x[0], x[1], akill(x[2])) + tuple(x[3:])
             finally: SHADOW[0] = sv
+        if x[:2] == ("bin", "'") and len(x) == 4 and isinstance(x[3], tuple):
+            k_ = unb(x[3]); far_ = k_[:2] == ("post", "~"); k_ = unb(k_[2]) if far_ else k_
+            if k_[:1] == ("lit",) and len(k_) == 2 and type(k_[1]) is int and k_[1] >= 1 and layer != 4 and solo_(x[2]): raise AsmError("並べた物が消えて番地 1 つだけが残るかもしれない器を引く形はまだ出せません(残れば、引くのは番地の先。alpha1 R26)")
+            if far_ and atype(x[2]) == "A":                          # `0x… ' k~`: k 語ずらした番地
+                if k_[:1] == ("lit",) and len(k_) == 2 and type(k_[1]) is int and k_[1] >= 0: return step_(akill(x[2]), k_[1]) if layer != 4 or k_[1] == 0 else tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
+                if (k_[:1] == ("neg",) and unb(k_[1])[0] == "lit" or k_[:1] == ("lit",) and type(k_[1]) is int and k_[1] < 0) and not writes_(x[2], []): return U_NODE
+                if layer != 4: raise AsmError("番地を、字面の 0 以上の整数でない鍵でずらす形はまだ出せません(`番地 ' 式~`。alpha1 R26)")
         if x[:2] == ("bin", "'") and len(x) == 4 and isinstance(x[3], tuple) and unb(x[3])[:1] not in (("post",), ("lift",), ("id",)) and atype(x[2]) == "A":
             # 番地の先を引く `0x… ' k`(alpha1 R26: k 語先の中身。`0x10 ' 0` は `@0x10` と同じ)。前は番地そのものを長さ 1 の値として引いていた
             k_ = unb(x[3])
@@ -20293,7 +20363,10 @@ def pre_lower(nodes, layer=None):
         for f_, lam_ in afns.items():
             ps_ = [q[1] for q in lam_[1]]
             def find_(x, acc):
-                if isinstance(x, tuple) and x[:2] == ("bin", "'") and len(x) == 4 and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in ps_ and isinstance(x[3], tuple) and unb(x[3])[:1] not in (("post",), ("lift",), ("id",)): acc.add(ps_.index(unb(x[2])[1]))
+                def base_(y):                                # 書き込みの答え・ずらした番地なら、元の番地
+                    y = unb(y)
+                    return base_(y[2]) if y[:1] == ("bin",) and len(y) == 4 and y[1] in ("#", "+") else y
+                if isinstance(x, tuple) and x[:2] == ("bin", "'") and len(x) == 4 and base_(x[2])[:1] == ("id",) and base_(x[2])[1] in ps_ and isinstance(x[3], tuple) and (unb(x[3])[:1] not in (("post",), ("lift",), ("id",)) or layer != 4 and unb(x[3])[:2] == ("post", "~")): acc.add(ps_.index(base_(x[2])[1]))
                 if isinstance(x, (tuple, list)):
                     for y in x: find_(y, acc)
                 return acc
