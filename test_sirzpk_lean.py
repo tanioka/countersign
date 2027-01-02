@@ -17,6 +17,8 @@ def with_calls(r, e, ar, p, arg=False):
         if "var" not in str(args): args[0] = ("var", 2)
         return ("call", f, args)
     if e[0] in ("op", "vcmp"): return (e[0], e[1], with_calls(r, e[2], ar, p, arg), with_calls(r, e[3], ar, p, arg))
+    if e[0] == "neq": return ("neq", with_calls(r, e[1], ar, p, arg), with_calls(r, e[2], ar, p, arg))
+    if e[0] == "ch3": return e[:3] + tuple(with_calls(r, x, ar, p, arg) for x in e[3:])
     if arg and e[0] == "alt": return e
     if e[0] in ("sel", "alt"):
         a, b = with_calls(r, e[1], ar, p, arg), with_calls(r, e[2], ar, p, arg)

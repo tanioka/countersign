@@ -1245,7 +1245,9 @@ ovl : a aw b bw ?
       `lins : b k v ?\n\t(@b) >= ${LMAX} : 0\n\tk < 1 : 0\n\tk > ((@b) + 1) : 0\n\tseq4 (lshr b k (@b) 0) (((b + (${step("k", 8)})) # v) | 0) ((b # ((@b) + 1)) | 0) 0`,
       "lfind : b v k ?\n\tk > (@b) : 0\n\t(@(b + (" + step("k", 8) + "))) = v : k\n\tlfind b v (k + 1)",
       ...(usedStream ? ["`流れ: メモリのリスト(先頭に長さ)の k〜n 番目を Sign の List にする(n ≥ k ≥ 1)。後ろに ~ を付けると流れになり、[* 2,] などの段に通せる`",
-        `lv : b k n ?\n\tk >= n : [(@(b + (${step("k", 8)})))]\n\t[(@(b + (${step("k", 8)}))) (lv b (k + 1) n)~]\n`,
+        `lv : b k n ?\n\tk >= n : [(val (@(b + (${step("k", 8)}))))]\n\t[(val (@(b + (${step("k", 8)})))) (lv b (k + 1) n)~]\n`,
+        // 番地から読んだ物は種類が未知で、未知の見える器は ~ で撒けない(alpha1 coproduct_spec.md R78・G7)。裸の仮引数で受けた物は値(§3.1 の表)
+        "`番地から読んだ物を、値として受け取る`", "val : x ? x\n",
         "`Sign の List ys をメモリのリスト b に書く(器は最後の口 [~ys] で受ける)`",
         "lfrom : b [~ys] ? seq2 (lw b 0 ||ys|| ys) ((b # ||ys||) | 0)",
         `lw : b k n [~ys] ?\n\tk >= n : 0\n\tseq2 (((b + (${step("(k + 1)", 8)})) # (ys ' (k))) | 0) (lw b (k + 1) n ys)\n`,

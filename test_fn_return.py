@@ -265,6 +265,12 @@ MORE = [      # alpha2 がまだ持たない形。値は core0.2 の今の答え
 MUST = ["k 1 5", "g : x ? add x\n\ng 1 5", "q : x ? y ? z ? x + y + z\nq 1 2 3", "r : n ?\n\tn < 1 : inc\n\tdbl\n\nr 1 5"]      # コンパイラも値を出す物
 n_ = lambda v: (v[1:-1] if v[:1] == "[" and v.count("[") == 1 else v).replace(",", "").replace("__", "!_")      # 平らな並びの括りだけ外す(入れ子は残す)
 bad = ref = 0; P = os.path.join(tempfile.mkdtemp(), "t.sn"); S.STRICT_GATES = True
+# 関数を返す関数を合成の途中に置いた形(設計者の答え 2027-01-02、#313 の問25: 14)。後ろの実引数は、返った関数の残った口に入り、その答えが次の段へ流れる。
+# alpha2 の interpret.js(5bc3018c)は 12 を返すので、ここは alpha2 でなく、この答えに合わせる。
+KA = "ka : x ? add x\n\n"
+MORE += [(KA + e, w) for e, w in [("ka dbl 2 5", "14"), ("ka dbl dbl 2 5", "28"), ("ka dbl inc 2 5", "15"), ("dbl ka dbl 2 5", "18"), ("ka ka 2 5 6", "13"),
+    ("ka ka dbl 2 5 6", "26"), ("k dbl 1 5", "12"), ("[ka dbl] 2 5", "14"), ("(ka dbl 2) 5", "14"), ("f : x ? ka dbl x 5\n\nf 2", "14"), ("g : ka dbl\n\ng 2 5", "14")]]
+MUST += [KA + "ka dbl 2 5"]
 for src, want in CASES + MORE + [(m, None) for m in MUST]:
     with contextlib.redirect_stderr(io.StringIO()):
         try: v = S.run(PRE + src + "\n")[-1]; i = "!_" if S.is_unit(v) else n_(S.show(v))

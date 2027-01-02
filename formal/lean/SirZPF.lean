@@ -134,7 +134,8 @@ def okE (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : E → Boo
   | .lit n => decide (0 ≤ n ∧ n ≤ M)
   | .var k => decide (k < base)
   | .neg a => okE ar G base Γ a
-  | .op _ l r | .cmp _ l r | .sel l r | .alt l r => okE ar G base Γ l && okE ar G base Γ r
+  | .ch3 _ _ a b e => okE ar G base Γ a && (okE ar G base Γ b && okE ar G base Γ e)
+  | .op _ l r | .cmp _ l r | .neV l r | .sel l r | .alt l r => okE ar G base Γ l && okE ar G base Γ r
   | .callN f as => okE ar G base Γ as && decide (lenA as = ar f ∧ lenA as ≤ 8) && (someNone Γ as || fits Γ (G f) 0 as)
   | .acons a r => okE ar G base Γ a && okE ar G base Γ r
   | .anil => true
@@ -842,6 +843,8 @@ theorem sem_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (e : E) : @semE E1 m e = @se
   | op o l r ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | callN f as ih => exact ⟨by simp only [semE, ih.2, h], rfl⟩
   | cmp c l r ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
+  | neV l r ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
+  | ch3 c1 c2 a b e iha ihb ihe => exact ⟨by simp only [semE, iha.1, ihb.1, ihe.1], rfl⟩
   | sel c v ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | alt a b ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | acons a r iha ihr => exact ⟨rfl, by simp only [semA, iha.1, ihr.2]⟩
@@ -871,6 +874,8 @@ theorem Hit_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (e : 
   | neg a ih => exact ih
   | op o l r ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m (.op o l r)).1]
   | cmp c l r ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m (.cmp c l r)).1]
+  | neV l r ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m (.neV l r)).1]
+  | ch3 c1 c2 a b e iha ihb ihe => simp only [Hit, iha, ihb, ihe, (sem_phi h m (.ch3 c1 c2 a b e)).1]
   | sel c v ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m c).1, (sem_phi h m v).1]
   | alt a b ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m a).1, (sem_phi h m b).1]
   | callN f as ih => simp only [Hit, ih, (sem_phi h m as).2, h, hb]
@@ -913,6 +918,14 @@ theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
     refine ⟨fun hw => ?_, fun h => h.elim⟩
     obtain ⟨a1, a2, a3⟩ := ihl.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihr.1 hw.2
     exact ⟨⟨a1, b1⟩, by simp only [semE, a2, b2], by simp only [Hit, semE, a2, b2, a3, b3]⟩
+  | neV l r ihl ihr =>
+    refine ⟨fun hw => ?_, fun h => h.elim⟩
+    obtain ⟨a1, a2, a3⟩ := ihl.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihr.1 hw.2
+    exact ⟨⟨a1, b1⟩, by simp only [semE, a2, b2], by simp only [Hit, semE, a2, b2, a3, b3]⟩
+  | ch3 c1 c2 a b e iha ihb ihe =>
+    refine ⟨fun hw => ?_, fun h => h.elim⟩
+    obtain ⟨a1, a2, a3⟩ := iha.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihb.1 hw.2.1; obtain ⟨e1, e2, e3⟩ := ihe.1 hw.2.2
+    exact ⟨⟨a1, b1, e1⟩, by simp only [semE, a2, b2, e2], by simp only [Hit, semE, a2, b2, e2, a3, b3, e3]⟩
   | sel c v ihc ihv =>
     refine ⟨fun hw => ?_, fun h => h.elim⟩
     obtain ⟨a1, a2, a3⟩ := ihc.1 hw.1
@@ -1086,6 +1099,12 @@ theorem up_E (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
   | cmp c l r ihl ihr =>
     simp only [okE, Bool.and_eq_true] at ho
     exact ⟨fun hw => ⟨(ihl ho.1).1 hw.1, (ihr ho.2).1 hw.2⟩, fun h => h.elim⟩
+  | neV l r ihl ihr =>
+    simp only [okE, Bool.and_eq_true] at ho
+    exact ⟨fun hw => ⟨(ihl ho.1).1 hw.1, (ihr ho.2).1 hw.2⟩, fun h => h.elim⟩
+  | ch3 c1 c2 a b e iha ihb ihe =>
+    simp only [okE, Bool.and_eq_true] at ho
+    exact ⟨fun hw => ⟨(iha ho.1).1 hw.1, (ihb ho.2.1).1 hw.2.1, (ihe ho.2.2).1 hw.2.2⟩, fun h => h.elim⟩
   | sel c v ihc ihv =>
     simp only [okE, Bool.and_eq_true] at ho
     exact ⟨fun hw => ⟨(ihc ho.1).1 hw.1, hw.2.1, fun hc => (ihv ho.2).1 (hw.2.2 (by rw [(sem_phi hΦ m c).1]; exact hc))⟩, fun h => h.elim⟩

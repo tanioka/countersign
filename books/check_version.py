@@ -27,9 +27,9 @@ EXPECT = {
         ("06", "hit 44 38"): "54", ("06", "hit 84 80"): "96",
     },
 }
-# 断りも警告も無く読む見本。流れは、道具の `lv` の形を alpha1・alpha2 が断る。alpha は番地の掛け算(0x8 * i)と、読み取りを実引数に渡す形((@x))で止まる
-NINE = {"ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net", "sense"}
-SAMPLES = {"alpha1": NINE, "alpha2": NINE, "alpha": {"watch", "func"}}
+# 断りも警告も無く読む見本。alpha は番地の掛け算(0x8 * i)と、読み取りを実引数に渡す形((@x))で止まる
+ALL = {"ball", "catch", "ghost", "watch", "shoot", "draw", "func", "net", "sense", "stream"}
+SAMPLES = {"alpha1": ALL, "alpha2": ALL, "alpha": {"watch", "func"}}
 
 def examples():
     """本の例 [(章, 行, 源, 本の答え)]"""

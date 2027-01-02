@@ -47,6 +47,8 @@ def src_c(c):
 
 def lean_c(c):
     if c[0] == "cmp": return "(SirZP.Cn.val (SirZP.E.cmp .%s %s %s))" % (CMP[c[1]], E.lean(c[2]), E.lean(c[3]))
+    if c[0] == "val" and c[1][0] == "neq": c = ("ne",) + c[1][1:]                  # 条件に置いた `!=`・連ねた比べは、値でなく条件の形で出る
+    if c[0] == "val" and c[1][0] == "ch3": c = ("ch", c[1][3], [(c[1][1], c[1][4]), (c[1][2], c[1][5])])
     if c[0] == "ne": return "(SirZP.Cn.ne %s %s)" % (E.lean(c[1]), E.lean(c[2]))
     if c[0] == "ch": return "(SirZP.Cn.ch %s [%s])" % (E.lean(c[1]), ", ".join("(.%s, %s)" % (CMP[o], E.lean(e)) for o, e in c[2]))
     return "(SirZP.Cn.val %s)" % E.lean(c[1]) if c[0] == "val" else "(SirZP.Cn.%s %s %s)" % (c[0], lean_c(c[1]), lean_c(c[2]))

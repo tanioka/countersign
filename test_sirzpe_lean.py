@@ -1,6 +1,6 @@
 """formal/lean/SirZPE.lean の式の翻訳 `rootP` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の式で並べて比べる。
 既定の形 = Int の最小値を値の語と印 x17 の対で運ぶ(2026-12-29 から)。`--no-peephole --no-opt --no-range`、深さの検査なし。
-式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`)・選ぶ演算(`(c & v) + 1`・`(a | b) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+式は、名前(仮引数)・小さい字面・符号・`+ - * / %`・比べの値(`(x < 3) + 1`・`(x != y) + 1`・`(0 < x < 9) + 1`)・選ぶ演算(`(c & v) + 1`・`(a | b) + 1`)。使い方: python3 test_sirzpe_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, shutil, subprocess, sys, tempfile
 import sirzp_gen as G
@@ -19,7 +19,14 @@ def gen(r, d, root=True):
     if r.random() < 0.12:
         a = gen(r, d - 1, False); return a if a[0] == "neg" and a[1][0] == "lit" else ("neg", a)
     if r.random() < 0.15:                                                       # 比べの値 `(x < 3) + 1`。字面どうしは前段が畳み、`(7 / 0) < y` は必ず `!_` と見て実引数から消す
-        a, b = (("lit", 3) if "var" not in str(x) and ("op" in str(x) or "vcmp" in str(x)) else x for x in (gen(r, d - 1, False), gen(r, d - 1, False))); return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
+        q = r.random(); k = 3 if q < 0.25 else 2
+        a, b, *e = (("lit", 3) if "var" not in str(x) and x[0] not in ("lit", "neg") else x for x in [gen(r, d - 1, False) for _ in range(k)])
+        if k == 3 or q < 0.5:                                                   # `!=` の値と、3 項の連ねた比べの値。字面どうしが隣り合う物は、前段が畳む
+            if "var" not in str(a): a = ("var", r.randrange(3))
+            if k == 2: return ("neq", a, b)
+            if "var" not in str(b): b = ("var", r.randrange(3))
+            os_ = r.choice([["<", "<="], [">", ">="], ["="]]); return ("ch3", r.choice(os_), r.choice(os_), a, b, e[0])
+        return ("vcmp", r.choice(list(CMP)), a if "var" in str(a) + str(b) else ("var", r.randrange(3)), b)
     if not root and r.random() < 0.25:                                            # 選ぶ演算 `(c & v) + 1`・`(a | b) + 1`。根(関数の答え)に直に置いた物は、処理系が別の並びで出す
         a, b = gen(r, d - 1, False), gen(r, d - 1, False); return (r.choice(["sel", "alt"]), a if "var" in str(a) else ("var", r.randrange(3)), b if "var" in str(b) or b[0] in ("lit", "neg") else ("lit", 3))      # 字面だけの計算は、`x & (1 / 0)` のように必ず `!_` だと前段が消す
     return ("op", r.choice("++--**//%"), gen(r, d - 1, False), gen(r, d - 1, False))
@@ -36,6 +43,8 @@ def src(e):
     if e[0] == "lit": return str(e[1])
     if e[0] == "neg": return "(-%s)" % src(e[1])
     if e[0] == "call": return "(g%d %s)" % (e[1], " ".join(src(a) for a in e[2]))
+    if e[0] == "neq": return "(%s != %s)" % (src(e[1]), src(e[2]))
+    if e[0] == "ch3": return "(%s %s %s %s %s)" % (src(e[3]), e[1], src(e[4]), e[2], src(e[5]))
     if e[0] in ("sel", "alt"): return "(%s %s %s)" % (src(e[1]), "&" if e[0] == "sel" else "|", src(e[2]))
     return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))
 
@@ -48,6 +57,8 @@ def lean(e):
         for a in reversed(e[2]): c = "(SirZP.E.acons %s %s)" % (lean(a), c)
         return "(SirZP.E.callN %d %s)" % (e[1], c)
     if e[0] == "vcmp": o, a, b = flip(*e[1:]); return "(SirZP.E.cmp .%s %s %s)" % (CMP[o], lean(a), lean(b))
+    if e[0] == "neq": return "(SirZP.E.neV %s %s)" % (lean(e[1]), lean(e[2]))
+    if e[0] == "ch3": return "(SirZP.E.ch3 .%s .%s %s %s %s)" % (CMP[e[1]], CMP[e[2]], lean(e[3]), lean(e[4]), lean(e[5]))
     if e[0] in ("sel", "alt"): return "(SirZP.E.%s %s %s)" % (e[0], lean(e[1]), lean(e[2]))
     return "(SirZP.E.op .%s %s %s)" % (OPS[e[1]], lean(e[2]), lean(e[3]))
 
@@ -65,6 +76,8 @@ def ins(l, rel):
     if m: return "movz " + r(m[1])
     m = re.fullmatch(r"ccmp xzr, (x\d+), #1, (vc|eq)", l)
     if m: return "ccmp%s %s" % (m[2], r(m[1]))
+    m = re.fullmatch(r"csel (x\d+), (x\d+), (x\d+), eq", l)
+    if m: return "cseleq %s %s %s" % (r(m[1]), r(m[2]), r(m[3]))
     m = re.fullmatch(r"cset (x\d+), eq", l)
     if m: return "cseteq " + r(m[1])
     if l[:1] == "@": return l[1:]                            # 末尾の呼び(test_sirzpf_lean.py が印にした物)
@@ -136,6 +149,7 @@ def shI : I → String
   | .movz d => s!"movz {d}" | .mov d a => s!"mov {d} {a}" | .cmpR a b => s!"cmp {a} {b}" | .cmpI a n => s!"cmp {a} #{n}"
   | .cmpAsr a b _ => s!"cmpasr {a} {b}" | .adds d a b => s!"adds {d} {a} {b}" | .subs d a b => s!"subs {d} {a} {b}"
   | .mul d a b => s!"mul {d} {a} {b}" | .smulh d a b => s!"smulh {d} {a} {b}" | .sdiv d a b => s!"sdiv {d} {a} {b}"
+  | .csel d a b .eq => s!"cseleq {d} {a} {b}"
   | .msub d a b c => s!"msub {d} {a} {b} {c}" | .bc c t => s!"b.{shC c} {t}" | .b t => s!"b {t}" | .movi d n => s!"movi {d} {n}"
   | .str a k => s!"str {a} {k}" | .ldr d k => s!"ldr {d} {k}" | .neg d a => s!"neg {d} {a}"
   | .ccmpVc a => s!"ccmpvc {a}" | .ccmpEq a => s!"ccmpeq {a}" | .adrpI => "adrp" | .strF => "iovf 13" | _ => "?"
