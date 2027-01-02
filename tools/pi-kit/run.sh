@@ -12,6 +12,7 @@
 #         sh run.sh align      (並ぶ位置の比べ。fib・deep・tree の関数を 0〜12 バイトずらした 36 本を 5 周。2 分ほど)
 #         sh run.sh thread     (確かめを飛ばす段と、短い掛け算の比べ。3 つのプログラムを 4 つの版・4 通りの位置で 5 周。5 分ほど)
 #         sh run.sh loop       (輪の頭の位置の比べ。5 つのプログラムを 9 通りの位置で 5 周。3 分ほど)
+#         sh run.sh copies     (レジスタの写しを減らす段(--copies)の比べ。10 のプログラムを 今 と 2 つの版で 5 周。1 分ほど)
 #         速さの比べは、後ろに周の数を書ける(sh run.sh call 20。書かなければ 5)
 #         sh run.sh led        (GPIO17 の LED を点滅: led_gpio。Ctrl+C で止める)
 #         sh run.sh morse      (GPIO17 の LED でモールス: morse_led。Ctrl+C で止める)
@@ -29,6 +30,7 @@ case "$1" in
   intmin) shift; exec python3 speed.py intmin "$@" ;;
   mul)   shift; exec python3 speed.py mul "$@" ;;
   sdiv)  shift; exec python3 speed.py sdiv "$@" ;;
+  copies) shift; exec python3 speed.py copies "$@" ;;
   call)  shift; exec python3 speed.py call "$@" ;;
   thread) shift; exec python3 speed.py thread "$@" ;;
   loop)  shift; exec python3 speed.py loop "$@" ;;

@@ -126,6 +126,7 @@ INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 THREAD = [True]     # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--no-thread で切る(実機の比べは docs/interp_vs_compiler.md)
+COPIES = [False]    # レジスタの写しを減らす(sign_copy.py)。--copies で入れる。実機で測ってから既定にするかを決める
 LOOPALIGN = [True]  # 輪の頭を、16 で割った余りが 8 の番地に置く(sign_align.py)。--no-loopalign で切る(実機の比べは docs/interp_vs_compiler.md)
 EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
 MUL32FAST = [2]     # 値が小さい時だけ、短い掛け算を使う(sign_mul32.py)。2(既定)= 2 乗・余り・前もって収まると分かる積・小さい字面との積。1(--mul32=1)= 字面との積を除く。--no-mul32 で切る。実機の比べは docs/interp_vs_compiler.md
@@ -224,7 +225,7 @@ def div_magic_good(d, m, s):
     return d >= 2 and P < m * d <= P + (1 << (s + 1))
 
 
-import sign_mul32, sign_early, sign_thread, sign_align
+import sign_mul32, sign_early, sign_thread, sign_align, sign_copy
 MUL32 = "積は 64 ビットに収まる(両方とも 32 ビットに収まる数)"
 def to_smull(lines):
     """div_range が印(MUL32)を付けた掛け算を、短い smull(32 ビットどうしの積)にする。両方の項の値が 32 ビットに収まるので、答えは mul と同じ。
@@ -7313,6 +7314,7 @@ class FnGen:
             out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))
             if THREAD[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_thread.thread(out, label)
             if MUL32FAST[0] and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_mul32.short(out, MUL32FAST[0] >= 2)
+            if COPIES[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_copy.copies(out, label)
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
         if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
@@ -15865,7 +15867,7 @@ class Program:
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
                     if n[1] in self.uflagfns or n[1] in self.iflagfns: g._freq = True          # 返値の印を x17 に置く
-                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63):      # 答えが最小値に着かない関数は頼まない
+                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63) and not self.nomin(n[2][2]):      # 答えが最小値に着かない関数は頼まない(繰り返しで解いた vfret が粗い時は、今の仮引数の範囲で本体を見直す)
                         g._freq = True                 # --intmin: 答えが安全に使われる関数は、答えの最小値を 1 語の値で返す(枝の値の最小値を止めない)
                     ocf_ = self.cur_fn
                     self.cur_fn = n[1]
@@ -26625,6 +26627,8 @@ def main_(argv):
         elif a == "--no-thread": THREAD[0] = False
         elif a == "--early": EARLY[0] = True                    # すぐ返る呼びを、枠を作る前に返す(sign_early.py)
         elif a == "--no-early": EARLY[0] = False
+        elif a == "--copies": COPIES[0] = True                  # レジスタの写しを減らす(sign_copy.py)
+        elif a == "--no-copies": COPIES[0] = False
         elif a == "--loopalign": LOOPALIGN[0] = True             # 輪の頭の位置をそろえる(sign_align.py)
         elif a == "--no-loopalign": LOOPALIGN[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)

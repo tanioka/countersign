@@ -423,27 +423,58 @@ theorem compQ_nt (Γ : Ctx) (base d : Nat) (c : Cn) : ∀ n, NT (compQ Γ base d
   | ch l xs => intro n; simp only [compQ]; exact NT.app (opdC_nt _ _ _ _) (chC_nt _ _ _ _ _ _ _)
   | and a b iha ihb => intro n; simp only [compQ]; exact NT.app (iha _) (ihb _)
   | or a b iha ihb => intro n; simp only [compQ]; exact NT.app (iha _) (NT.app rfl (ihb _))
-theorem compV_nt (Γ : Ctx) (base d : Nat) (aw : Bool) (e : E) : NT (compV Γ base d aw e) = true := by
-  unfold compV; exact NT.app ((compB_nt _ _ _).1 _ _) (ite_nt rfl rfl)
 theorem unitT_nt : NT unitT = true := by unfold unitT; exact NT.app rfl (ite_nt rfl rfl)
-theorem compVT_tw (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : Tw n (compVT Γ base d n aw e) = true := by
+theorem compT_tw (Γ : Ctx) (base d n f : Nat) (as : E) : Tw n (compT Γ base d n f as) = true := by
+  unfold compT; simp only
+  have hnU : NT (if anyU Γ f 0 as = true then unitT else []) = true := ite_nt unitT_nt rfl
+  generalize (if anyU Γ f 0 as = true then unitT else [] : List H) = U at hnU ⊢
+  refine Tw.app _ _ (NT.tw ((compB_nt _ _ _).2 _ _ _ _) _) (Tw.app _ _ (NT.tw (NT.app (ite_nt rfl rfl) (chkA_nt _ _ _ _ _ _ _)) _) (Tw.app _ _ ?_ (NT.tw hnU _)))
+  by_cases hf : f = Att.slf
+  · rw [ite_eq_left hf]; refine Tw.app _ _ (NT.tw (copyA_nt _ _ _ _) _) ?_
+    show (decide _ && true) = true
+    rw [Bool.and_true]; exact decide_eq_true (by simp)
+  · rw [ite_eq_right hf]; refine Tw.app _ _ (NT.tw (loadA_nt _ _ _ _) _) ?_
+    show (decide _ && true) = true
+    rw [Bool.and_true]; exact decide_eq_true (by simp)
+theorem lfT_tw (Γ : Ctx) (base d n : Nat) (a : Bool) (e : E) : Tw n (lfT Γ base d n a e) = true := by
   cases e with
   | callN f as =>
-    simp only [compVT]; split
-    · refine Tw.app _ _ ?_ (NT.tw (ite_nt rfl rfl) _)
-      unfold compT; simp only
-      have hnU : NT (if anyU Γ f 0 as = true then unitT else []) = true := ite_nt unitT_nt rfl
-      generalize (if anyU Γ f 0 as = true then unitT else [] : List H) = U at hnU ⊢
-      refine Tw.app _ _ (NT.tw ((compB_nt _ _ _).2 _ _ _ _) _) (Tw.app _ _ (NT.tw (NT.app (ite_nt rfl rfl) (chkA_nt _ _ _ _ _ _ _)) _) (Tw.app _ _ ?_ (NT.tw hnU _)))
-      by_cases hf : f = Att.slf
-      · rw [ite_eq_left hf]; refine Tw.app _ _ (NT.tw (copyA_nt _ _ _ _) _) ?_
-        show (decide _ && true) = true
-        rw [Bool.and_true]; exact decide_eq_true (by simp)
-      · rw [ite_eq_right hf]; refine Tw.app _ _ (NT.tw (loadA_nt _ _ _ _) _) ?_
-        show (decide _ && true) = true
-        rw [Bool.and_true]; exact decide_eq_true (by simp)
-    · exact NT.tw (compV_nt _ _ _ _ _) _
-  | _ => exact NT.tw (compV_nt _ _ _ _ _) _
+    simp only [lfT]; split
+    · exact compT_tw _ _ _ _ _ _
+    · exact NT.tw ((compB_nt _ _ _).1 _ _) _
+  | _ => exact NT.tw ((compB_nt _ _ _).1 _ _) _
+theorem mkV_nt (Γ : Ctx) (aw : Bool) (e : E) : NT (mkV Γ aw e) = true := by
+  unfold mkV; split
+  · split <;> rfl
+  · rfl
+theorem selU_nt (q a : Bool) (n : Nat) : NT (selU q a n) = true := by cases q <;> cases a <;> rfl
+theorem orS_nt (q : Bool) (n : Nat) : NT (orS q n) = true := by cases q <;> rfl
+/-- 選ばれた側 -/
+theorem side_tw {Γ : Ctx} {base d n : Nat} {a : Bool} {e : E} (h : ∀ n a, Tw n (tB (lfT Γ base d) Γ base d n a e) = true) :
+    Tw n (tB (lfT Γ base d) Γ base d ((mkV Γ a e).length + n) (a && imay Γ e) e ++ mkV Γ a e) = true := Tw.app _ _ (h _ _) (NT.tw (mkV_nt _ _ _) _)
+theorem tB_tw (Γ : Ctx) (base d : Nat) : ∀ (e : E) (n : Nat) (a : Bool), Tw n (tB (lfT Γ base d) Γ base d n a e) = true
+  | .sel c v, n, a => by
+    simp only [tB]
+    exact Tw.app _ _ (NT.tw ((compB_nt _ _ _).1 _ _) _) (Tw.app _ _ (NT.tw (ite_nt (selU_nt _ _ _) rfl) _) (side_tw (tB_tw Γ base d v)))
+  | .alt x b, n, a => by
+    have hb := side_tw (n := n) (a := a) (tB_tw Γ base d b)
+    have gen : Tw n (compP Γ base (a && imay Γ x) d x ++ (mkV Γ a x ++ (if mu Γ x then altT (a && imay Γ x) (tB (lfT Γ base d) Γ base d ((mkV Γ a b).length + n) (a && imay Γ b) b ++ mkV Γ a b).length ++
+        (tB (lfT Γ base d) Γ base d ((mkV Γ a b).length + n) (a && imay Γ b) b ++ mkV Γ a b) else []))) = true := by
+      refine Tw.app _ _ (NT.tw ((compB_nt _ _ _).1 _ _) _) (Tw.app _ _ (NT.tw (mkV_nt _ _ _) _) ?_)
+      split
+      · exact Tw.app _ _ (NT.tw (altT_nt _ _) _) hb
+      · rfl
+    cases x with
+    | sel c v =>
+      simp only [tB]; split
+      · exact gen
+      · generalize hB : tB (lfT Γ base d) Γ base d ((mkV Γ a b).length + n) (a && imay Γ b) b ++ mkV Γ a b = B at hb
+        refine Tw.app _ _ (NT.tw ((compB_nt _ _ _).1 _ _) _) (Tw.app _ _ (NT.tw (ite_nt (orS_nt _ _) rfl) _) (Tw.app _ _ ?_ (Tw.app _ _ rfl hb)))
+        have := side_tw (n := B.length + 1 + n) (a := a) (tB_tw Γ base d v)
+        rwa [show ([h (.b (B.length + 1))] ++ B).length + n = B.length + 1 + n by simp]
+    | _ => exact gen
+  | .lit _, _, _ | .var _, _, _ | .neg _, _, _ | .op _ _ _, _, _ | .cmp _ _ _, _, _ | .callN _ _, _, _ | .anil, _, _ | .acons _ _, _, _ => lfT_tw _ _ _ _ _ _
+theorem compVT_tw (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : Tw n (compVT Γ base d n aw e) = true := side_tw (tB_tw Γ base d e)
 theorem compWT_tw (base d : Nat) (R : Rows) : ∀ (n : Nat) (aw : Bool) (Γ : Ctx), Tw n (compWT base d n aw Γ R) = true := by
   induction R with
   | nil => intro n aw Γ; exact NT.tw (NT.app rfl (NT.app (ite_nt rfl rfl) (ite_nt rfl rfl))) _

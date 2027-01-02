@@ -40,12 +40,13 @@ def compT (Γ : Ctx) (base d n f : Nat) (as : E) : List H :=
   let C : List H := (if anyL Γ f 0 as then [h (.movz 13)] else []) ++ chkA Γ base f 0 d J.length as
   compA Γ base f 0 d (C.length + J.length) as ++ (C ++ (J ++ U))
 
-/-- 枝の値(末尾の呼びを含む) -/
-def compVT (Γ : Ctx) (base d n : Nat) (aw : Bool) : E → List H
-  | .callN f as =>
-      let S : List H := if aw && !imay Γ (.callN f as) then [.j (if kd Γ (.callN f as) = .w1 then .mov1 17 else .mov0 17)] else []
-      if isTail f then compT Γ base d (S.length + n) f as ++ S else compV Γ base d aw (.callN f as)
-  | e => compV Γ base d aw e
+/-- `&`・`|` でない式の、末尾での出し方: 末尾の呼びになれるなら飛ぶ -/
+def lfT (Γ : Ctx) (base d n : Nat) (a : Bool) : E → List H
+  | .callN f as => if isTail f then compT Γ base d n f as else compP Γ base a d (.callN f as)
+  | e => compP Γ base a d e
+/-- 枝の値(末尾の呼びを含む)。`c & v`・`a | b` の選ばれた側の呼びも、末尾の呼びになる -/
+def compVT (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : List H :=
+  tB (lfT Γ base d) Γ base d ((mkV Γ aw e).length + n) (aw && imay Γ e) e ++ mkV Γ aw e
 
 /-- 枝(末尾の呼びを含む)。`n` は、この並びの後ろに残る、関数の終わりまでの命令の数。入れ子の内側の末尾の呼びも、関数の終わりへ直に飛ぶ -/
 def compWT (base d : Nat) : Nat → Bool → Ctx → Rows → List H
@@ -316,42 +317,69 @@ theorem good_rp {aw : Bool} {v : Option Int} {x fl : W} (h1 : Att.me = true → 
     · exact Or.inl h
   · rw [h1 hm] at h; exact h
 
-/-- 枝の値: 並びの後ろへ流れるか(k = 0)、末尾の呼びで関数の終わりへ飛ぶ(k = n) -/
-theorem compVT_ok {Γ : Ctx} {base d n : Nat} {aw m : Bool} {e : E} {s : St} (hL : LoopOk base) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hn : ckW aw m Γ (.dflt e) = true) :
-    WP (compVT Γ base d n aw e) 0 s (Hit s.m e) (fun k t => (k = n ∧ Good (semE s.m e) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semE s.m e) (t.r 0) (t.r 17))) := by
-  have plain : WP (compV Γ base d aw e) 0 s (Hit s.m e) (fun k t => (k = n ∧ Good (semE s.m e) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semE s.m e) (t.r 0) (t.r 17))) :=
-    WP.mono (compW_ok (.dflt e) d aw m Γ s hΓ hw hn) id (fun k t h => Or.inr ⟨h.1, h.2.2⟩)
+/-- 選ぶ演算でない式。対で出すなら、末尾の呼びの検査 `tailCk` を通ること -/
+theorem lfT_ok {Γ : Ctx} {base d : Nat} (hL : LoopOk base) (n : Nat) (a : Bool) (e : E) (s : St) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hC : a = true → imay Γ e = true ∧ tailCk Γ e = true) :
+    WP (lfT Γ base d n a e) 0 s (Hit s.m e) (QT Good False (PostE Γ a e (semE s.m e)) (base + d) n s.m (semE s.m e)) := by
+  have plain : WP (compP Γ base a d e) 0 s (Hit s.m e) (QT Good False (PostE Γ a e (semE s.m e)) (base + d) n s.m (semE s.m e)) :=
+    WP.mono (compP_ok base e a d s hΓ hw) id (fun k t h => Or.inr ⟨h.1, False.elim, h.2.2⟩)
   cases e with
   | callN f as =>
-    simp only [compVT]
+    simp only [lfT]
     cases ht : isTail f
     · simp only [Bool.false_eq_true, ite_false]; exact plain
     · simp only [ite_true]
-      apply WP.append
       refine WP.mono (compT_ok hL hΓ hw ht) id ?_
       rintro k t (⟨rfl, hg⟩ | ⟨rfl, hs, h0, h17⟩)
-      · exact WP.skip rfl (Or.inl ⟨rfl, hg⟩)
+      · exact Or.inl ⟨rfl, hg⟩
       · have hse : semE s.m (.callN f as) = none := by simp only [semE, hs]
         have hmu : mu Γ (.callN f as) = true := by
           cases h : mu Γ (.callN f as)
           · obtain ⟨z, hz⟩ := (an_ok hΓ hw).2 h; rw [hse] at hz; cases hz
           · rfl
-        rw [hse]
-        cases aw
-        · have hm : m = true := by cases m
-                                   · simp [ckW, hmu] at hn
-                                   · rfl
-          subst hm
-          simp only [Bool.false_and, Bool.false_eq_true, ite_false]
-          exact Or.inr ⟨rfl, by simp [PW, decode, h0]⟩
-        · cases hi : imay Γ (.callN f as)
-          · have hk : kd Γ (.callN f as) = .may := by unfold kd; rw [hi, hmu]; rfl
-            simp only [Bool.not_false, Bool.and_self, ite_true, hk]
-            exact Or.inr ⟨rfl, by simp [PW, decodeP, stepJ, St.set, h0]⟩
-          · simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false]
-            have hme : Att.me = true := by simpa [ckW, hi] using hn
-            exact Or.inr ⟨rfl, by simp [PW, decodeP, h0, h17 hme]⟩
+        refine Or.inr ⟨rfl, False.elim, ?_⟩
+        rw [hse]; simp only [PostE, hmu, ite_true]
+        cases a
+        · simp [decode, h0]
+        · cases imay Γ (.callN f as)
+          · simp [decode, h0]
+          · have hme : Att.me = true := by
+              obtain ⟨h1, h2⟩ := hC rfl
+              simpa [tailCk, h1, hmu] using h2
+            simp [decodeP, h0, h17 hme]
   | _ => exact plain
+
+/-- 枝の値: 並びの後ろへ流れるか(k = 0)、末尾の呼びで関数の終わりへ飛ぶ(k = n) -/
+theorem compVT_ok {Γ : Ctx} {base d n : Nat} {aw m : Bool} {e : E} {s : St} (hL : LoopOk base) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hn : ckW aw m Γ (.dflt e) = true) :
+    WP (compVT Γ base d n aw e) 0 s (Hit s.m e) (fun k t => (k = n ∧ Good (semE s.m e) (t.r 0) (t.r 17)) ∨ (k = 0 ∧ PW aw m (semE s.m e) (t.r 0) (t.r 17))) := by
+  have h := side_ok (G := Good) (fr := False) (n := n) (a := aw) hΓ hw
+    (tB_ok (C := fun a e => a = true → imay Γ e = true ∧ tailCk Γ e = true) (lf := lfT Γ base d)
+      (fun n a e s _ h1 h2 h3 => lfT_ok hL n a e s h1 h2 h3)
+      (fun a c v h hq => by obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ hq; exact ⟨h2, (h h1).2⟩)
+      (fun a x b h hq => by
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ hq
+        have h3 := (h h1).2
+        refine ⟨h2, ?_⟩
+        cases x with
+        | sel c v => simp only [tailCk, Bool.and_eq_true] at h3; exact h3.2
+        | _ => exact h3)
+      (fun a c v b hm h hq => by
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ hq
+        have h3 := (h h1).2
+        simp only [tailCk, hm, Bool.false_or, Bool.and_eq_true] at h3
+        exact ⟨h2, h3.1⟩) e ((mkV Γ aw e).length + n) (aw && imay Γ e) s hΓ hw
+      (fun h => by
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ h
+        subst h1; exact ⟨h2, by simpa [ckW, h2] using hn⟩)
+      (fun h hs => by
+        cases aw
+        · have h1 : ((if m then mu Γ e || nomin Γ e else !mu Γ e) && (!isS e || !imay Γ e)) = true := hn
+          have := (Bool.and_eq_true _ _ ▸ h1).2
+          simpa [hs] using this
+        · simpa using h))
+  unfold compVT; refine WP.mono h id ?_
+  rintro k t (⟨rfl, hg⟩ | ⟨rfl, _, h2⟩)
+  · exact Or.inl ⟨rfl, hg⟩
+  · exact Or.inr ⟨rfl, pv_pw hΓ hw hn h2⟩
 
 /-- **末尾の呼びを含む枝の意味保存**: 関数の終わりへ飛ぶか、並びの後ろへ流れる。どちらでも、条件の成り立った最初の行の値が答え -/
 theorem compWT_ok {base : Nat} (hL : LoopOk base) (R : Rows) (d n : Nat) (aw m : Bool) (Γ : Ctx) (s : St) (hΓ : GSP base s.m Γ) (hw : wfR base s.m R) (hn : ckW aw m Γ R = true) :
