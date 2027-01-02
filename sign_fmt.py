@@ -207,5 +207,29 @@ def routine():
 def data():
     return "\t.section .bss\n\t.balign 16\n_fmt_bn:\n\t.skip %d\n_fmt_dig:\n\t.skip 64\n" % (5 * BN)
 
+NEGZ = 0x7FF0000000000002                      # sign_asm の NEGZ_BITS: 種類 D と器の中の -0.0 の持ち方
+
+PUT_AREA = 1024                                # 綴りの置き場(352 バイトまで)と、その上のスタック
+
+def put_float():
+    """`_sign_put_float`: x0 = 種類 D の語(`!_` でない物。-0.0 は NEGZ でも素のビット列でもよい)を標準出力へ。x19〜x28 は変えない。sign_asm の --target=linux の印字が使う"""
+    return ("\n".join(["// x0 = Float の語を、読み戻せる最短の桁で標準出力へ(docs/external_form.md)", "_sign_put_float:",
+        "\tmov x9, sp  // 答えの器は、返った関数のスタックの跡に在ることがある。壊さないように、自分のスタックで動く", "\tadrp x10, _fmt_text", "\tadd x10, x10, :lo12:_fmt_text", "\tadd x10, x10, #%d" % PUT_AREA, "\tmov sp, x10", "\tstp x9, x30, [sp, #-16]!",
+        "\tmovz x9, #0x%x" % (NEGZ & 0xFFFF), "\tmovk x9, #0x%x, lsl #48" % (NEGZ >> 48), "\tcmp x0, x9", "\tb.ne 1f", "\tmovz x0, #0x8000, lsl #48  // -0.0", "1:",
+        "\tmov x1, #0", "\tadrp x2, _fmt_text", "\tadd x2, x2, :lo12:_fmt_text", "\tbl _sign_fmt_float", "\tmov x2, x0", "\tmov x0, #1", "\tadrp x1, _fmt_text", "\tadd x1, x1, :lo12:_fmt_text",
+        "\tmov x8, #64  // write", "\tsvc #0", "\tldp x9, x30, [sp]", "\tmov sp, x9", "\tret", ""]) + routine() + data() + "\t.balign 16\n_fmt_text:\n\t.skip %d\n\t.text\n" % PUT_AREA).split("\n")
+
+def printer(top, flag=False):
+    """--target=linux の試験用の印字: 答えの種類 D(Float)・Q(Int か Float かが実行で決まる数。x1 = 1 なら Float)・G と V(Float の並び。x0 = 先頭, x1 = 長さ)を 1 行"""
+    def ch(c): return ["\tmov x0, #%d" % ord(c), "\tbl _sign_putc"]
+    unit = ch("!") + ch("_")
+    if top in ("D", "Q"):
+        return ["_sign_print_%s:" % ("float" if top == "D" else "num"), "\tmov x22, x30", "\tmovz x13, #0x8000, lsl #48  // !_", "\tcmp x0, x13", "\tb.ne 1f"] + unit + ["\tb 3f", "1:"] \
+            + (["\tcmp x1, #1", "\tb.eq 2f", "\tbl _sign_put_int", "\tb 3f", "2:"] if top == "Q" else []) + ["\tbl _sign_put_float", "3:"] + ch("\n") + ["\tmov x30, x22", "\tret", ""]
+    return ["_sign_print_floats:", "\tmov x22, x30", "\tmov x19, x0", "\tmov x20, x1", "\tmov x21, #0"] \
+        + (["\tcmp x1, #1", "\tb.ne 5f", "\tcmp x2, #1", "\tb.ne 5f", "\tldr x0, [x0]", "\tbl _sign_put_float", "\tb 4f", "5:"] if flag else []) \
+        + ["\tcbnz x20, 1f"] + unit + ["\tb 4f", "1:"] + ch("[") + ["2:", "\tcbz x21, 3f"] + ch(" ") \
+        + ["3:", "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_float", "\tadd x21, x21, #1", "\tcmp x21, x20", "\tb.lo 2b"] + ch("]") + ["4:"] + ch("\n") + ["\tmov x30, x22", "\tret", ""]
+
 if __name__ == "__main__":
     print("\t.text"); print(routine(), end=""); print(data(), end="")
