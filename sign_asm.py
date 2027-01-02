@@ -26732,7 +26732,7 @@ def main_(argv):
     _OPDEF_MEMO.clear()
     INTMIN[0] = True; W1MIN[0] = True                  # 既定(同じ処理系で何度も呼ばれても、前の呼びの --no-intmin・--par を持ち越さない)
     import sign_interp as _siv; _siv.NODES_HOOK[0] = None; _siv.LIST_V2[0] = False      # コンパイラの中の読み(前もって解く段も)は前のまま。--list-v2 は下の list_v2_gate が、答えの変わらないプログラムだけを通す
-    _siv.BRANCH_FALL[0] = False
+    _siv.BRANCH_FALL[0] = _siv.FLOAT_DIV[0] = False
     if "--compare-high" not in argv and "--compare-low" not in argv:      # 比較演算の段も同じ(前の呼びの --compare-high を持ち越さない)
         import sign_interp as _si0; _si0.COMPARE_LOW[0] = True
     for a in argv:
@@ -26817,6 +26817,7 @@ def main_(argv):
         elif a == "--no-estimate": os.environ["SIGN_ESTIMATE"] = "0"          # 上界を見積もりで通さず、証明できないものは断る
         elif a == "-o" or a.startswith("-o="): pass
         elif a in ("-h", "--help"): print(USAGE); return 0
+        elif a == "--float-div": print("エラー: --float-div(整数どうしの `/` を小数にする読み)は、まだインタープリタだけです。コンパイラは出せません", file=sys.stderr); return 1
         elif a.startswith("-") and a != "-": print("エラー: 知らないオプションです: %s\n%s" % (a, USAGE), file=sys.stderr); return 1
     if par_spec and (par and par > 1) and "--intmin" not in argv:   # --par-spec: 投機の包み・枝の投機は返値の印(x17)を運ばないので、最小値は前の既定のとおり(印を読む所だけ。--no-intmin と同じ)【実装の制限】
         INTMIN[0] = False; W1MIN[0] = os.environ.get("SIGN_W1MIN") == "1"
