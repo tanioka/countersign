@@ -8,3 +8,7 @@ __pycache__/
 # 中学生向けの本の PDF(books/junior/build_pdf.py が作る)
 books/junior/*.pdf
 books/junior/.book.html
+
+# ブラウザだけで動く版(web/build.py が作る物と、取ってきた Pyodide)
+/web/dist/
+/web/.cache/

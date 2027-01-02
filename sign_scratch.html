@@ -132,7 +132,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
     <select id="exSel" class="btn" aria-label="見本を選ぶ" title="見本を選ぶ(選ぶとその見本を開く)"></select>
     <button class="btn" id="btnTidy" title="重なったスクリプトを、列ごとに縦に並べ直す">並べる</button>
     <button class="btn" id="btnEx">見本に戻す</button>
-    <a class="btn" href="/flow" title="ノードを線でつなぐ、データフロー型のエディタ(サーバー版)" style="text-decoration:none;display:inline-flex;align-items:center">フロー型へ</a>
+    <a class="btn" id="toFlow" href="/flow" title="ノードを線でつなぐ、データフロー型のエディタ(サーバー版)" style="text-decoration:none;display:inline-flex;align-items:center">フロー型へ</a>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -181,6 +181,7 @@ details summary{cursor:pointer;font-size:12px;color:var(--muted)}
   </div>
 </dialog>
 
+<script id="webrun"></script><!-- ブラウザだけで動く版では、web/build.py がここに web/run.js を入れる(空なら、sign_editor.py から開く今までの形) -->
 <script id="gen">
 /* ---------- コード生成(画面に触らない純粋な部分。試験は test_scratch.py がこの部分だけ取り出して走らせる) ---------- */
 const GEN = (() => {
@@ -2278,7 +2279,7 @@ $("#spClose").addEventListener("click", () => dlg.close());
 dlg.addEventListener("close", () => { ed.down = false; changed(true); });
 
 /* ---------- 生成・保存 ---------- */
-let genTimer = null, saveTimer = null, server = false;
+let genTimer = null, saveTimer = null, server = false, web = null;      // web: ブラウザだけで動く版の、右の欄の画面(web/run.js)
 function changedNoRender() { schedule(); }
 function changed(rerender) {
   if (rerender) render();
@@ -2306,7 +2307,7 @@ $("#showCm").addEventListener("change", () => { try { localStorage.setItem("sign
 try { if (localStorage.getItem("sign_show_comments") === "0") $("#showCm").checked = false; } catch (e) {}
 function regen() {
   try { lastParts = GEN.split(P); lastCode = lastParts.join(""); } catch (e) { $("#tools").textContent = ""; $("#code").textContent = "生成に失敗: " + e.message; return; }
-  showCode();
+  showCode(); if (web) web.update();
   if (server && $("#auto").checked) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToConsole, 250); }
 }
 async function api(path, body) {
@@ -2375,6 +2376,10 @@ $("#btnTidy").addEventListener("click", () => { tidy(); schedule(); setStatus("�
   normalizeProject(P);
   try { if (localStorage.getItem("sign_scratch_auto")) $("#auto").checked = true; } catch (e) {}
   render(); if (fresh || P.tidy) { tidy(); delete P.tidy; schedule(); } regen();   // P.tidy: フローのエディタから渡された作品は、開いたときに並べる
+  if (window.SignWeb) {                            // ブラウザだけで動く版: サーバーは無く、右の欄でそのまま動かす
+    for (const x of [$("#autolbl"), $("#btnPrev"), $("#toFlow"), $("#cmdline").parentElement]) x.hidden = true;
+    web = window.SignWeb.mount($("#side"), {get: () => ({code: lastCode, flags: GEN.consoleFlags(P), restart: P.restart}), status: setStatus}); web.update(); return;
+  }
   try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }
   $("#btnPrev").disabled = !server; $("#autolbl").hidden = !server;
   if (!server) { $("#cmdline").textContent = "(sign_editor.py を起動して開くと、ゲーム機へ自動で反映できます。いまは「.sn を保存」で書き出せます)"; }

@@ -98,6 +98,11 @@ def main():
     write(DEMO)
     con.frame()
     check("直すと始まる", con.frames, 1)
+    # 終わらない再帰: 落ちずに知らせて止まり、直すと続きから動く(init でも tick でも)
+    for where, src in (("init", "f : n ? 1 + (f (n + 1))\n\ninit : z ? f 1\n\ntick : z ? 0\n"), ("tick", "f : n ? 1 + (f (n + 1))\n\ntick : z ? f 1\n"), ("tick の同じ呼び", "f : n ? 1 + (f n)\n\ntick : z ? f 1\n")):
+        write(src); con, out = make(); con.frame(); con.frame(); p0 = con.paused; n0 = out.getvalue().count("エラー:")
+        write("tick : z ? 0\n"); con.frame()
+        check(f"終わらない再帰({where}): 知らせて止まり、直すと動く", (p0, n0, con.paused, con.frames > 0), (True, 1, False, True))
     # スイカ版: 動かしたまま定義を替える(果物の置き場は残る)
     SU = open(sample_path.sample("suika_flat.sn"), encoding="utf-8").read()
     i_ = SU.index("\nloop : n q ?"); j_ = SU.index("\nseq8 (runs_all 0)"); rows = [l for l in SU[j_ + 1:].split("\n") if l.strip() and not l.startswith("loop")]

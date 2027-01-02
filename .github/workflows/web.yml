@@ -1,0 +1,42 @@
+# ブラウザだけで動く版(web/)を作り、Chromium で見本と操作を試す(test_web.py)。作ったサイトは「web-site」として残す。公開(配る)はまだしない。
+name: web
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', 'sign_*.py', 'sign_scratch.html', 'std.sn', 'install_manifest.txt', 'license/**', 'test_web.py', 'test_blocks_native.py', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: ブラウザだけで動く版
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install playwright && python3 -m playwright install --with-deps chromium
+      - run: python3 test_web.py
+        env:
+          SIGN_WEB_TEST: "1"
+      - run: python3 web/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-site
+          path: web/dist
+          include-hidden-files: true
+          retention-days: 14
