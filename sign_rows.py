@@ -652,13 +652,13 @@ class Info:
 
     def mayopen(self, x, loc, sure=False):
         """値の口に来うる `!_` で、口の開いたまま残りうる適用か(`inc (f (x > 5)) 3` の `f (x > 5)`: 外れれば f そのもの)。
-        sure: 比べのように、外れが見えている実引数だけを数える(割り算・関数の答えなど、見立てで `!_` になりうるだけの物は除く)"""
+        sure: 比べのように、外れが見えている実引数だけを数える(割り算・関数の答えなど、見立てで `!_` になりうるだけの物は除く)。"答え" なら、関数の答えも中を見る(misses)"""
         x = unb(x)
         if x[0] != "seq" or len(x) > 2 or not isinstance(x[1], list) or len(x[1]) < 2: return False
         h = unb(x[1][0])
         if h[0] != "id" or h[1] not in self.fns or h[1] in loc: return False
         ps, as_ = self.fns[h[1]][0], x[1][1:]
-        def gone(a): return self.level(a, loc) == 2 and (not sure or self.seen_void(a) or self.void(a, loc))
+        def gone(a): return self.level(a, loc) == 2 and (not sure or (self.misses(a) if sure == "答え" else self.seen_void(a)) or self.void(a, loc))
         if len(as_) > len(ps) and FLOWN[0]:                      # 余りの項も、前の項が消えれば口へ詰まる。消えうる項が全部消えても、口が埋まるか(括りの口は、消える項も座る)。流れを書き直した並び `||((bl r) r~ (f z))||` で見る
             left = list(as_)
             for q in ps:
@@ -667,6 +667,25 @@ class Info:
                 left.pop(0)
             return False
         return len(as_) == len(ps) and any(q[0] == "name" and not optional(q) and gone(a) for q, a in zip(ps, as_))
+
+    def misses(self, x, seen=frozenset()):
+        """外れが見えている `!_` を答えうる式か: 比べ・条件の無い枝で終わらない枝の並び・それを答える関数の呼び。メモリの読み・割り算・溢れのように、見立てで `!_` になりうるだけの物は数えない"""
+        x = unb(x); k = x[0]
+        if k == "cmp" or x == ("id", "__"): return True
+        if k == "cases": return x[1][-1][0] is not None or any(self.misses(v, seen) for _, v in x[1])
+        if k == "bin" and len(x) == 4: return x[1] in ("==", "!==") or x[1] in ("|", "&") and (all if x[1] == "|" else any)(self.misses(y, seen) for y in x[2:])
+        if k != "seq" or not isinstance(x[1], list) or not x[1]: return False
+        h = unb(x[1][0]); return h[0] == "id" and h[1] in self.fns and h[1] not in seen and self.misses(self.fns[h[1]][1], seen | {h[1]})
+
+    def leftfn(self, x, loc):
+        """値の口に来た `!_` で口の開いたまま残った関数を、答えうるか(`inc (gt 3)` の inc)。外れが見えている `!_` だけを数え(misses)、渡された関数の呼び `@f x` の答えと、いつも関数の形は数えない"""
+        x = unb(x); k = x[0]
+        if k == "block" and x[1][:2] == ("post", "~"): return self.leftfn(x[1][2], loc)
+        if k == "lift" and len(x) == 2: return self.leftfn(x[1], loc)
+        if k == "bin" and len(x) == 4: return x[1] in ("|", "&", ";") and any(self.leftfn(y, loc) for y in x[2:] if isinstance(y, tuple))
+        if k == "cases": return any(self.arms(x, lambda v: self.leftfn(v, loc), cut_early(x)))
+        if k != "seq" or not isinstance(x[1], list): return False
+        h = unb(x[1][0]); return self.mayopen(x, loc, "答え") or any(isinstance(a, tuple) and self.leftfn(a, loc) for a in x[1][h[0] == "id" and h[1] in self.fns and h[1] not in loc:])
 
     def two(self, x, loc):
         """節を当てた並び `[+ 1] a …`(`p : [+ 1]` の `p a …` も)を、二項の式で始まる並び `(a + 1) …` と見た形。違えば None"""
@@ -2105,7 +2124,7 @@ class Rows:
             LEFT[0] = True
             if sv is not None and (sv.weak or sv.held): HIT[0] = True
             if sv.risky() if sv is not None else self.unread(x, loc): raise Refuse("`!_` になりうる実引数と、長さの分からない器か関数の項を一緒に渡す並びは、どの項がどの口に入るかが実行で決まるので、まだ出せません(V3・R122)")
-            if any(self.calls(unb(y), loc) and any(self.info.mayfn(a, loc) for a in unb(y)[1][1:]) for y in (x[1][1:] if fn else x[1][:-1])) or fn and self.info.noisy(x) and rest_only(self.info.fns[h[1]][0], 0) and any(self.info.mayfn(a, loc) for a in x[1][1:]): raise Refuse(LEFTFN)      # 後の段は、実引数に来て、そのまま返った関数を、`!_` と読んで落とす
+            if any(self.calls(unb(y), loc) and any(self.info.leftfn(a, loc) for a in unb(y)[1][1:]) for y in (x[1][1:] if fn else x[1][:-1])) or fn and self.info.noisy(x) and rest_only(self.info.fns[h[1]][0], 0) and any(self.info.leftfn(a, loc) for a in x[1][1:]): raise Refuse(LEFTFN)      # 後の段は、実引数に来て、そのまま返った関数を、`!_` と読んで落とす
             if fn and self.adrift(x, loc): raise Refuse(ADRIFT)
         y = self.plain(self.voids(x, loc), loc)
         if fn and y is not x and y[0] == "seq" and len(y) == 2:      # 読んだ後で、いつも `!_` と分かった実引数が、流れの前にある `add (ft 5 6 vs) xs~`
@@ -2121,7 +2140,7 @@ class Rows:
         if not 0 < n < len(ps) or len(x[1]) <= n + 2 and all(self.info.kind(a, loc) == "s" for a in x[1][1:]): return False      # 消えれば、残りの口が開いたままの呼び `l3 (wv x) 3` は、後の段が読む
         for a in x[1][1:]:
             if sure >= n: return False
-            if self.info.noisy(a) and self.info.level(a, loc) == 2: return True
+            if self.info.noisy(a) and self.info.level(a, loc) == 2 and self.info.kind(a, loc) == "s" and self.info.misses(a): return True
             sure += self.info.least(a, loc)
         return False
 
