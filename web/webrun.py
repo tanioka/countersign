@@ -1,6 +1,6 @@
 """webrun.py — ブラウザの中(Pyodide)でゲーム機(sign_console.py)を 1 こまずつ動かす。web/worker.mjs が呼ぶ。
 装置・読み込み・出来事・エラーの知らせは、窓で動かす時と同じ sign_console.py の物。違うのは、画面を窓に出す代わりに画素を返すことと、待ちをページの側がすること。"""
-import json, os, re, sys, time
+import builtins, codecs, importlib, io, json, os, re, sys, time
 from array import array
 import sign_audio, sign_bus, sign_console as sc, sign_gpio, sign_interp as si
 
@@ -88,4 +88,72 @@ class Run:
     def pixels(self): return memoryview(array("I", self.disp.pix))       # 0xRRGGBB が 96×96 個
 
 
+# --- 「Sign を文字で書く」の頁(web/repl.html): REPL と、ファイルを 1 つ動かすこと ---
+WORK = "/work"
+MAX_OUT = 200_000                                # 1 回に出す文字の数の上限。終わらずに出し続けても、ページが重くならないように
+
+
+class Out(io.RawIOBase):
+    """標準出力・標準エラーの行き先。UTF-8 のバイト列を文字に直してページへ渡す。"""
+    def __init__(self, text, kind): self.text, self.kind, self.dec = text, kind, codecs.getincrementaldecoder("utf-8")("replace")
+    def writable(self): return True
+    def write(self, b):
+        s = self.dec.decode(bytes(b)); t = self.text
+        if s and t.left > 0:
+            t.emit(self.kind, s[:t.left]); t.left -= len(s)
+            if t.left <= 0: t.emit("err", "\n(出す文字が多すぎるので、ここから先は出しません。終わらないときは「止める」を押してください)\n")
+        return len(b)
+
+
+class Text:
+    """端末で `python3 sign.py` と打つ時と同じ入口(sign_interp._cli)で動かす。動かすたびに処理系を読み直すので、前の作品の跡は残らない。"""
+    def __init__(self): self.emit = lambda kind, s: None; self.left = MAX_OUT; self.env = None; self.mods = {}
+
+    def _cli(self, args):
+        for n in [n for n in sys.modules if n.startswith("sign_")]: del sys.modules[n]
+        it = importlib.import_module("sign_interp")
+        def direct(fn): sys.setrecursionlimit(LIMIT); fn()              # ブラウザの中では、大きいスタックのスレッドを作れない
+        it.run_with_big_stack = direct
+        def end(prompt=""): raise EOFError
+        old, builtins.input, sys.argv = builtins.input, end, ["sign.py", *args]
+        try: it._cli()
+        except SystemExit: pass
+        finally: builtins.input = old
+        return it
+
+    def _out(self, fn):
+        os.makedirs(WORK, exist_ok=True); os.chdir(WORK); self.left = MAX_OUT; old = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = (io.TextIOWrapper(io.BufferedWriter(Out(self, k)), encoding="utf-8", errors="replace", write_through=True, newline="\n") for k in ("out", "err"))
+        try: return fn()
+        finally:
+            for f in (sys.stdout, sys.stderr): f.flush()
+            sys.stdout, sys.stderr = old
+
+    def open(self, flags=()):
+        """REPL を始める(前の定義は消える)。"""
+        def go(): self.it = self._cli(list(flags)); self.env, self.more = self.it.Env(), None      # 入力が無いので、_cli は指定を読んだだけで戻る
+        self._out(go); self.mods = {n: m for n, m in sys.modules.items() if n.startswith("sign_")}
+
+    def line(self, s):
+        """1 行を打つ。定義の続きを待っていれば True。続きの読み方は、端末の REPL と同じ(空行か、字下げの無い行まで)。"""
+        for n in [n for n in sys.modules if n.startswith("sign_")]: del sys.modules[n]
+        sys.modules.update(self.mods)
+        def go():
+            if self.more is not None:
+                if s.strip() and s[0] in " \t]": self.more.append(s); return
+                src, self.more = "\n".join(self.more) + "\n", None; self.it.repl_input(src, self.env)
+                if not s.strip(): return
+            if s.rstrip().endswith(("?", "[", ":")): self.more = [s]; return
+            self.it.repl_input(s, self.env)
+        self._out(go); return self.more is not None
+
+    def file(self, src, flags=()):
+        """`python3 sign.py program.sn` と同じ。"""
+        def go():
+            with open(os.path.join(WORK, "program.sn"), "w", encoding="utf-8") as f: f.write(src)
+            self._cli([*flags, "program.sn"])
+        self._out(go)
+
+
 RUN = Run()
+TEXT = Text()

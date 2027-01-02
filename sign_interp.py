@@ -504,6 +504,19 @@ def repl_run(line, env):
         STRICT_GATES = False; DVS[0] = False; REPL_VALUE[0] = False
         r_ = list(run(line, env)); refusal_note(str(e_)); return r_
     finally: STRICT_GATES = False; DVS[0] = False
+def repl_input(line, env):
+    """REPL の 1 つの入力(定義の続きの行は、つないだ後の物)を走らせて、答えと知らせを出す。端末の REPL と、ブラウザ版(web/webrun.py)が使う"""
+    WARNINGS.clear(); WARN_LINES.clear()
+    try:
+        for v in repl_run(line, env): print(show(v))
+        for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
+            if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
+            print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
+    except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}" + ("\n" + error_hint(e) if error_hint(e) else ""))
+    except WorkLimit as e: print(f"エラー: {e}")
+    except RecursionError: print("エラー: 再帰が深すぎます")
+    except MemoryError: print("エラー: メモリが足りません。この入力は処理を続けられません")
+    except Exception as e: print(f"エラー: 内部エラー({type(e).__name__}): この入力は処理を続けられません。{e}")       # 次の入力へ続ける
 def strict_read(src, path, lenient=False):
     """--asm --strict の前に、--strict の読む段を通す。断りは (False, [言い分の行]) で返し、通れば (True, [知らせの行])。
     行は走らせないので、走らせて初めて当たる門(値の段の G7 など)は見えない。lenient は既定のモード: 定義の終わりの空行が無くても断らない"""
@@ -9862,17 +9875,7 @@ def _cli():                                       # コマンド行の入口(`py
                             pending.append(nxt); break
                         more.append(nxt)
                     line = "\n".join(more) + "\n"
-                WARNINGS.clear(); WARN_LINES.clear()
-                try:
-                    for v in repl_run(line, env): print(show(v))
-                    for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
-                        if not REPL_STRICT[0] and REPL_VALUE[0] and not default_note(kind, msg): continue
-                        print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
-                except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}" + ("\n" + error_hint(e) if error_hint(e) else ""))
-                except WorkLimit as e: print(f"エラー: {e}")
-                except RecursionError: print("エラー: 再帰が深すぎます")
-                except MemoryError: print("エラー: メモリが足りません。この入力は処理を続けられません")
-                except Exception as e: print(f"エラー: 内部エラー({type(e).__name__}): この入力は処理を続けられません。{e}")       # 次の入力へ続ける
+                repl_input(line, env)
             if hist:
                 try: readline.write_history_file(hist)
                 except OSError: pass

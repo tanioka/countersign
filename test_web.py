@@ -4,7 +4,7 @@
   3. 落ちない: 終わらないくりかえし・深すぎる再帰・スタックを使い切る式の後も、作品が残り、もう一度動かせる
 Playwright か Pyodide の用意が無ければ飛ばす(環境変数 SIGN_WEB_TEST=1 なら、飛ばさずに落ちる。CI の web.yml が使う)。"""
 import sample_path          # 試験の置き場を用意する(最初に取り込む)
-import json, os, sys, tempfile, threading
+import json, os, re, subprocess, sys, tempfile, threading
 from array import array
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "web")]
 MUST = os.environ.get("SIGN_WEB_TEST") == "1"
@@ -127,6 +127,43 @@ def main():
         check("新しい版: 知らせが出て、開いている間は前の版のまま。Pyodide は取り直さない", (old, len([n for n in names if "site" in n]), len([n for n in names if "pyodide" in n])), (True, 2, 1))
         pf.close(); pf = fl.new_page(); pf.wait_for_timeout(500); pf.goto(url); pf.wait_for_timeout(1500)
         check("新しい版: 全部閉じて開き直すと、新しくなる", ("<!-- new -->" in pf.evaluate("fetch('./index.html').then(r => r.text())"), len([n for n in pf.evaluate("caches.keys()") if "site" in n])), (True, 1)); fl.close()
+
+        # --- 本の作品 ---
+        for path, flow in (("", False), ("flow.html", True)):
+            pb = b.new_page(); pb.on("pageerror", lambda e: errs.append(str(e))); pb.goto(url + path); pb.wait_for_function(can, timeout=60000)
+            for k, name, _ in web_build.book(flow):
+                pb.select_option("#exSel", k); pb.wait_for_timeout(300)
+                pb.click("#webGo"); pb.wait_for_function("document.getElementById('webfps').textContent", timeout=30000)
+                check(f"本の作品 {name}: 選んで動かせる(エラーの知らせが無い)", ("動いています" in pb.inner_text("#status"), pb.is_visible("#weblog")), (True, False)); pb.click("#webStop"); pb.wait_for_timeout(100)
+            pb.close()
+
+        # --- 文字で書く頁: 端末の sign.py と同じ出力か ---
+        pt = b.new_page(); pt.on("pageerror", lambda e: errs.append(str(e))); idle = "!document.getElementById('run').disabled"
+        pt.goto(url); pt.wait_for_function(can, timeout=60000); pt.click("#toText"); pt.wait_for_function(idle, timeout=60000)
+        plain = {k: v for k, v in os.environ.items() if k != "SIGN_SHOW_LAST"}      # 試験用の「最後の行の値も出す」は外す(利用者が端末で打つ時と同じに)
+        def typed(lines, *flags):
+            """(ブラウザの答え, 端末の答え)。知らせは別の口に出るので、行を並べかえて比べる"""
+            pt.click("#reset"); pt.wait_for_function(idle)
+            for l in lines: pt.fill("#in", l); pt.press("#in", "Enter"); pt.wait_for_function(idle, timeout=60000)
+            web = [l for l in pt.evaluate("[...document.getElementById('log').children].filter(x => x.className !== 'you').map(x => x.textContent).join('')").split("\n") if l]
+            r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), *flags], input="\n".join(lines) + "\n", capture_output=True, text=True, encoding="utf-8", cwd=tempfile.mkdtemp(), env={**plain, "HOME": tempfile.mkdtemp(), "PYTHONIOENCODING": "utf-8"})
+            return sorted(web), sorted(l for l in (r.stdout.replace("sign> ", "").replace("  ... ", "") + r.stderr).split("\n") if l)
+        L = ["2 + 3", "7 / 2", "2 ^ 70", "v : 0x200000", "v # 7", "@v", "fact : n ?", "\tn < 2 : 1", "\tn * (fact (n - 1))", "", "fact 5", "fact 21", "g : x ?", "\tx + 1", "g 4", "sqare 3", "1 +", "[1 2 3]", "[* 2,] [1 2 3]~", "1 / 0", "`abc`"]
+        got, want = typed(L); check(f"文字で書く: REPL に {len(L)} 行打った答えと知らせが、端末と同じ", got, want); check("文字で書く:   比べる答えがある(120・51090942171709440000)", ("120" in want, "51090942171709440000" in want), (True, True))
+        pt.check("#strict"); pt.wait_for_function(idle); got, want = typed(L, "--strict"); check("文字で書く: 「仕様どおり」は --strict と同じ", got, want); check("文字で書く:   仕様どおりの fact 21 は !_", "51090942171709440000" in got, False); pt.uncheck("#strict"); pt.wait_for_function(idle)
+        pt.click("#reset"); pt.wait_for_function(idle); pt.fill("#in", "a : n ? 1 + (a (n + 1))"); pt.press("#in", "Enter"); pt.wait_for_function(idle); pt.fill("#in", "a 1"); pt.press("#in", "Enter"); pt.wait_for_function(idle); pt.fill("#in", "40 + 2"); pt.press("#in", "Enter"); pt.wait_for_function(idle)
+        check("文字で書く: 終わらない再帰の後も、続けて打てる", ("resource-depth" in pt.inner_text("#log"), pt.inner_text("#log").rstrip().endswith("42")), (True, True))
+        def filed(src, *flags):
+            pt.fill("#src", src); pt.click("#run"); pt.wait_for_function("document.getElementById('status').textContent.includes('終わりました')", timeout=60000)
+            d = tempfile.mkdtemp(); open(os.path.join(d, "program.sn"), "w", encoding="utf-8").write(src)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), *flags, "program.sn"], capture_output=True, text=True, encoding="utf-8", cwd=d, env={**plain, "PYTHONIOENCODING": "utf-8"})
+            return pt.evaluate("document.getElementById('fileOut').textContent"), r.stdout + r.stderr
+        progs = re.findall(r"<!-- 例[^\n]*-->\n```\n(`std\.sn`@~\n.*?)```", open(os.path.join(HERE, "books", "junior", "10_write-sign.md"), encoding="utf-8").read(), re.S)
+        check("文字で書く: 第 10 章のプログラムを取り出せた", len(progs) >= 4, True)
+        for i, src in enumerate(progs + ["println 5\n", "1 +\n"]): got, want = filed(src); check(f"文字で書く: ファイル {i + 1} の出力と知らせが、端末と同じ({want.strip()[:20]!r})", got, want)
+        pt.check("#utf"); pt.wait_for_function(idle); got, want = filed("`std.sn`@~\nprintln `こんにちは`\n", "--charset=utf32"); check("文字で書く: 「日本語の文字を使う」は --charset=utf32 と同じ", (got, "こんにちは" in got), (want, True)); pt.uncheck("#utf"); pt.wait_for_function(idle)
+        pt.fill("#src", "f : n ? f (n + 1)\n\nf 1\n"); pt.click("#run"); pt.wait_for_timeout(1000); pt.click("#stop"); pt.wait_for_function(idle, timeout=60000); pt.fill("#in", "6 * 7"); pt.press("#in", "Enter"); pt.wait_for_function(idle)
+        check("文字で書く: 終わらないプログラムを止めて、また使える。書いた物は残る", (pt.inner_text("#log").rstrip().endswith("42"), pt.input_value("#src")[:5]), (True, "f : n")); pt.close()
 
         # --- 3. 落ちない ---
         keep = lambda: pg.locator("#wsin .script").count()

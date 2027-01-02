@@ -481,6 +481,8 @@ $("#file").addEventListener("change", async e => {
 });
 const exSel = $("#exSel");
 EXAMPLES.forEach(([id, nm]) => { const o = el("option", "", nm); o.value = id; exSel.appendChild(o); });
+// ブラウザ版では、本の作品も選べる(web/build.py が SIGN_BOOK に入れる)
+if (window.SIGN_BOOK) { const g = el("optgroup"); g.label = "本の作品(Sign ではじめるプログラミング)"; for (const [id, nm, p] of window.SIGN_BOOK) { EXAMPLES.push([id, nm, () => JSON.parse(JSON.stringify(p))]); const o = el("option", "", nm); o.value = id; g.appendChild(o); } exSel.appendChild(g); }
 const loadExample = msg => { const e = EXAMPLES.find(x => x[0] === exSel.value) || EXAMPLES[0]; F = normalize(e[2]()); F.restart = Date.now().toString(36); sel = null; changed(true); setStatus(msg + "(" + e[1] + ")"); };
 $("#btnEx").addEventListener("click", () => loadExample("見本に戻しました"));
 exSel.addEventListener("change", () => loadExample("見本を開きました"));

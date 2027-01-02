@@ -184,6 +184,8 @@ window.SignWeb = (() => {
         keys.append(b);
       }
     }
+    const tools = document.querySelector(".tools");
+    if (!window.SIGN_WORKER && tools) tools.append(el("a", {className: "btn", id: "toText", href: "./repl.html", textContent: "文字で書く", title: "Sign の文を自分で打って動かす(電卓としても使える)", style: "text-decoration:none;display:inline-flex;align-items:center;color:inherit"}));
     boot();
     return {
       update() {                                   // ブロックが変わった

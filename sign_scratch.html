@@ -2348,6 +2348,8 @@ $("#file").addEventListener("change", async e => {
 });
 const exSel = $("#exSel");
 EXAMPLES.forEach(([id, name]) => { const o = el("option", "", name); o.value = id; exSel.appendChild(o); });
+// ブラウザ版では、本の作品も選べる(web/build.py が SIGN_BOOK に入れる)
+if (window.SIGN_BOOK) { const g = el("optgroup"); g.label = "本の作品(Sign ではじめるプログラミング)"; for (const [id, nm, p] of window.SIGN_BOOK) { EXAMPLES.push([id, nm, () => JSON.parse(JSON.stringify(p))]); const o = el("option", "", nm); o.value = id; g.appendChild(o); } exSel.appendChild(g); }
 // 並べる: 描いたスクリプトの大きさを測り、重ならないように置き直す。左にあるものから列に分け(左端の差が 150 より小さければ同じ列)、
 // 列の中は上から順に縦に積み、次の列は前の列のいちばん広いスクリプトの右に置く。字の形や大きさは計算機ごとに違うので、決めた座標ではなく測って置く
 function tidy() {
