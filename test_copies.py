@@ -10,10 +10,10 @@ def check(nm, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + nm, "" if c else why); bad += not c
 def asm(src, *a):
-    open(P, "w", encoding="utf-8").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO(); t0 = sign_asm.COPIES[0]
+    open(P, "w", encoding="utf-8").write("`std.sn`@~\n" + src); o = io.StringIO(); e = io.StringIO(); t0, u0 = sign_asm.COPIES[0], sign_asm.TRACE[0]
     try:
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = sign_asm.main([P, "--no-lint", *a])
-    finally: sign_asm.COPIES[0] = t0
+    finally: sign_asm.COPIES[0], sign_asm.TRACE[0] = t0, u0
     return o.getvalue() if rc == 0 else None
 def run(t):
     m = a64emu.Emu(t, b"", 3_000_000); m.prof = {}; why = m.run(); return bytes(m.out).decode(errors="replace"), why, sum(m.prof.values())
@@ -35,7 +35,7 @@ for k in range(NP):
     src = "g : a b ?\n\t%s : %s\n\t%s\n\nh : i a b ?\n\ti < 1 : (a | 11) + (b | 22)\n\th (i - 1) (%s) (%s)\n\n" % (c, ex(2), ex(3), ex(2), r.choice(["a", "b + 1", ex(1)]))
     src += "".join("0x%x # %d\n" % (0x20000 + 8 * i, r.choice(V)) for i in range(6))
     src += "".join("println_int ((%s) | 12345)\n" % q for q in ["g (@0x20000) (@0x20008)", "g (@0x20010) (@0x20018)", "h 3 (@0x20020) (@0x20028)", "h 2 (@0x20000) (@0x20018)", "g 3 5", "h 4 1 2"])
-    t1, t0 = asm(src, "--copies"), asm(src, "--no-copies")
+    t1, t0 = asm(src, "--copies", *(["--trace"] if k % 2 else ["--no-trace"])), asm(src, "--no-copies", "--no-trace")
     if t1 is None or t0 is None:
         if (t1 is None) != (t0 is None): ng.append((src, "出せる・出せないが違う"))
         continue
@@ -65,7 +65,7 @@ for k in range(NL):
     for q in labs[:-1]:
         ls += ["%s:" % q] + ["\t" + x for x in block(labs)]
         if r.random() < 0.35: ls += ["\tsub x6, x6, #1", "\tcbz x6, .Lend", "\tb %s" % r.choice(labs)]
-    ls += [".Lend:", "\tmov x30, x28", "\tret"]; new = sign_copy.copies(list(ls), "f"); ch += new != ls; gone += len(ls) - len(new)
+    ls += [".Lend:", "\tmov x30, x28", "\tret"]; new = sign_copy.copies(list(ls), "f", k % 2 == 1); ch += new != ls; gone += len(ls) - len(new)
     for _ in range(3):
         g = {q: r.choice([0, 1, 2, 3, 5, 1 << 63, (1 << 63) - 1, (1 << 64) - 1, 1 << 62]) for q in R}
         try: w0, w1 = emu_regs(ls, g), emu_regs(new, g)

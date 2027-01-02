@@ -126,6 +126,7 @@ INTMIN = [True]     # Int の最小値を返値・実引数・器でも値の語
 RANGEDIV = [True]   # 割られる数の範囲が分かる時、字面で割る所を 1 つの掛け算とずらしにする(div_range)。--no-rangediv で切る。Pi 4 で time60 -54%・div7 -46%、UNO Q で -5%・-12%(2026-12-31)なので既定
 DIVCONST = [False]  # 2 の冪でない字面で割る所を掛け算とずらしにする(div_const)。--divconst で入れる。実機の A72(Pi 4)・A53(UNO Q)では sdiv の方が速いか同じだったので、既定は sdiv(2026-12-25)
 THREAD = [True]     # 道ごとに分かっている事で、`!_` かの確かめを飛ばす(sign_thread.py)。--no-thread で切る(実機の比べは docs/interp_vs_compiler.md)
+TRACE = [False]     # 溢れない道を、溢れた道と合わさらないように分ける(sign_thread._clone・sign_copy._sink)。--trace で入れる。実機で測ってから既定にするかを決める
 COPIES = [True]     # レジスタの写しを減らす(sign_copy.py)。--no-copies で切る(実機の比べは docs/interp_vs_compiler.md)
 LOOPALIGN = [True]  # 輪の頭を、16 で割った余りが 8 の番地に置く(sign_align.py)。--no-loopalign で切る(実機の比べは docs/interp_vs_compiler.md)
 EARLY = [True]      # すぐ返る呼びを、枠を作る前に返す(sign_early.py)・深さの検査を 1 命令短くする・関数の始まりを 64 バイトにそろえる。--no-early で切る(実機の比べは docs/interp_vs_compiler.md)
@@ -7312,9 +7313,9 @@ class FnGen:
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
             out = to_smull(sign_opt.optimize(out) if SHELF[0] is None else SHELF[0].optimized(out, sign_opt.optimize))
-            if THREAD[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_thread.thread(out, label)
+            if THREAD[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_thread.thread(out, label, TRACE[0])
             if MUL32FAST[0] and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_mul32.short(out, MUL32FAST[0] >= 2)
-            if COPIES[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_copy.copies(out, label)
+            if COPIES[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0": out = sign_copy.copies(out, label, TRACE[0])
             # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
         quick = None
         if EARLY[0] and PEEP[0] and self.name != SHAPE_FN and os.environ.get("SIGN_SMULL", "1") != "0":
@@ -26624,6 +26625,8 @@ def main_(argv):
         elif a == "--no-early": EARLY[0] = False
         elif a == "--copies": COPIES[0] = True                  # レジスタの写しを減らす(sign_copy.py)
         elif a == "--no-copies": COPIES[0] = False
+        elif a == "--trace": TRACE[0] = True                    # 溢れない道を、溢れた道と分ける
+        elif a == "--no-trace": TRACE[0] = False
         elif a == "--loopalign": LOOPALIGN[0] = True             # 輪の頭の位置をそろえる(sign_align.py)
         elif a == "--no-loopalign": LOOPALIGN[0] = False
         elif a == "--mul32": MUL32FAST[0] = 2                   # 小さい字面との積も、溢れない大きさの時だけ短い道にする(sign_mul32.py)
