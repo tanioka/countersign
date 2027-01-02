@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign を文字で書く</title>
+<style>
+:root{color-scheme:light;--bg:#edf1f6;--panel:#f8fafc;--ink:#1b2430;--muted:#5a6675;--line:#c9d2dd;--accent:#1f57d6;--bad:#b3261e;--ok:#1d7a46;--card:#fff;--mono:"Noto Sans Mono CJK JP","BIZ UDGothic",Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a22;--panel:#1b232d;--ink:#e7ecf2;--muted:#a3afbd;--line:#3a4654;--accent:#7ea6ff;--bad:#ff9d94;--ok:#7ad6a0;--card:#10161d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;padding:12px 16px 32px}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+h1{font-size:1.15rem;margin:0} h2{font-size:1rem;margin:0}
+.btn{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{border-color:var(--accent)} .btn:disabled{opacity:.45;cursor:default} .btn.main{border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px} @media (max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{font-size:13px;color:var(--muted);margin:0}
+pre,textarea,#in{font:14px/1.55 var(--mono);tab-size:4}
+pre{margin:0;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;height:44vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#fileOut{height:22vh} textarea{width:100%;height:30vh;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre;overflow:auto;resize:vertical}
+pre .you{color:var(--muted)} pre .err{color:var(--bad)}
+#line{display:flex;gap:8px;align-items:center} #prompt{font:14px var(--mono);white-space:pre;min-width:3.2em} #in{flex:1;min-width:0;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;min-height:40px}
+label{display:inline-flex;gap:6px;align-items:center;font-size:14px} #status{font-size:13px;color:var(--muted);min-height:1.6em} #status.bad{color:var(--bad)}
+</style></head><body>
+<header>
+  <h1>Sign を文字で書く</h1>
+  <button class="btn" id="stop" disabled>■ 止める</button>
+  <label><input type="checkbox" id="strict"> 仕様どおり(<code>--strict</code>)</label>
+  <label><input type="checkbox" id="utf"> 日本語の文字を使う(<code>--charset=utf32</code>)</label>
+  <a class="btn" href="./index.html">ブロック型へ</a> <a class="btn" href="./flow.html">フロー型へ</a>
+</header>
+<div id="status" role="status">処理系を読み込んでいます(初めての時は、少しかかります)…</div>
+<main>
+  <section aria-labelledby="h1">
+    <h2 id="h1">1 行ずつ打つ(REPL)</h2>
+    <p class="hint">式を打って Enter を押すと、答えが出ます。例: <code>2 + 3</code>。<code>?</code> で終わる行の後は、中身の行を Tab で字下げして打ち、空の行で終わります。↑ で前の行に戻れます。</p>
+    <pre id="log" tabindex="0" aria-label="打った行と答え"></pre>
+    <div id="line"><label id="prompt" for="in">sign&gt;</label><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Sign の 1 行" disabled><button class="btn" id="tab" title="Tab(字下げ)を入れる">Tab</button><button class="btn main" id="enter" disabled>Enter</button></div>
+    <div class="row"><button class="btn" id="reset" disabled>初めから(定義を消す)</button></div>
+  </section>
+  <section aria-labelledby="h2">
+    <h2 id="h2">ファイルに書いて動かす</h2>
+    <p class="hint">何行ものプログラムを書いて、まとめて動かします。書いた物は、この端末のブラウザに残ります。Ctrl+Enter でも動きます。</p>
+    <textarea id="src" spellcheck="false" autocapitalize="off" aria-label="Sign のプログラム"></textarea>
+    <div class="row"><button class="btn main" id="run" disabled>▶ 動かす</button><button class="btn" id="tab2" title="Tab(字下げ)を入れる">Tab</button><button class="btn" id="save">.sn を保存</button><button class="btn" id="load">.sn を開く</button><input type="file" id="file" accept=".sn,text/plain" hidden></div>
+    <pre id="fileOut" tabindex="0" aria-label="出力と知らせ"></pre>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = s => document.getElementById(s), TEXT = "sign_text_program", FIRST = "`std.sn`@~\nprintln `Hello, Sign`\n";
+const say = (t, bad) => { $("status").textContent = t; $("status").className = bad ? "bad" : ""; };
+const keep = {get() { try { return localStorage.getItem(TEXT); } catch (e) { return null; } }, set(v) { try { localStorage.setItem(TEXT, v); } catch (e) {} }};
+let w = null, busy = true, more = false, to = null, hist = [], at = 0, lines = [], opened = false;
+const flags = () => [$("strict").checked && "--strict", $("utf").checked && "--charset=utf32"].filter(Boolean);
+function put(box, cls, s) {
+  const last = box.lastChild;
+  if (last && last.className === cls) last.textContent += s; else { const x = document.createElement("span"); x.className = cls; x.textContent = s; box.append(x); }
+  while (box.childNodes.length > 1 && box.textContent.length > 60000) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+function set(b) { busy = b; for (const x of ["in", "enter", "run", "reset"]) $(x).disabled = b && x !== "in"; $("in").disabled = !opened; $("stop").disabled = !(b && opened); $("prompt").textContent = more ? "  ..." : "sign>"; }
+function ask(op, s) { to = op === "file" ? $("fileOut") : $("log"); set(true); w.postMessage({t: "text", op, s, flags: flags()}); }
+function next() { if (!busy && lines.length) { const s = lines.shift(); put($("log"), "you", (more ? "  ... " : "sign> ") + s + "\n"); ask("line", s); } }
+function boot(why) {
+  if (w) w.terminate();
+  opened = false; more = false; lines = []; set(true); if (why) say(why, true);
+  w = new Worker("./worker.mjs", {type: "module"});
+  w.onerror = e => { e.preventDefault(); say("ブラウザの中の処理系を始められませんでした。ページを開き直してください。", true); };
+  w.onmessage = ({data: m}) => {
+    if (m.t === "ready") { if (!why) say("打ってみましょう"); ask("open"); }
+    else if (m.t === "out") put(to, m.kind, m.s);
+    else if (m.t === "done") { const first = !opened; opened = true; more = m.more; set(false); if (m.op === "file") say("動かし終わりました"); if (first && matchMedia("(hover:hover)").matches) $("in").focus(); next(); }
+    else if (m.t === "fatal") { if (!opened && m.why !== "stack") say("ブラウザの中の処理系を始められませんでした。ページを開き直してください。(" + m.message + ")", true); else boot("呼び出しか式が深すぎて、続けられませんでした。処理系を読み直しました(打った定義は消えています)。"); }
+  };
+}
+function enter() { const s = $("in").value; if (!opened) return; if (s.trim() && hist[hist.length - 1] !== s) hist.push(s); at = hist.length; $("in").value = ""; lines.push(s); next(); $("in").focus(); }
+function tab(x) { x.setRangeText("\t", x.selectionStart, x.selectionEnd, "end"); x.focus(); x.dispatchEvent(new Event("input")); }
+$("enter").onclick = enter; $("tab").onclick = () => tab($("in")); $("tab2").onclick = () => tab($("src"));
+$("in").onkeydown = e => {
+  if (e.isComposing) return;
+  if (e.key === "Enter") { e.preventDefault(); enter(); }
+  else if (e.key === "Tab" && !e.shiftKey && more) { e.preventDefault(); tab($("in")); }
+  else if (e.key === "ArrowUp" && at > 0) { e.preventDefault(); $("in").value = hist[--at]; }
+  else if (e.key === "ArrowDown" && at < hist.length) { e.preventDefault(); $("in").value = hist[++at] || ""; }
+};
+$("in").onpaste = e => { const t = e.clipboardData.getData("text").replace(/\r/g, ""); if (!t.includes("\n") || !opened) return; e.preventDefault(); const a = ($("in").value + t).split("\n"); $("in").value = a.pop(); lines.push(...a); next(); };      // 何行も貼ると、1 行ずつ打ったのと同じ
+let leave = false;      // Esc の後の Tab は、字下げでなく次の部品へ移る(キーボードだけで使う時のため)
+$("src").onkeydown = e => { if (e.key === "Escape") { leave = true; return; } if (e.key === "Tab" && !e.shiftKey && !leave) { e.preventDefault(); tab($("src")); } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } leave = false; };
+$("src").value = keep.get() ?? FIRST; $("src").oninput = () => keep.set($("src").value);
+function run() { if (busy) return; $("fileOut").textContent = ""; say("動かしています…"); ask("file", $("src").value); }
+$("run").onclick = run;
+$("reset").onclick = $("strict").onchange = $("utf").onchange = () => { if (busy) { if (opened) boot("止めて、初めからにしました"); return; } $("log").textContent = ""; more = false; say("初めからにしました(打った定義は消えています)"); ask("open"); };
+$("stop").onclick = () => boot("止めました。処理系を読み直しています(打った定義は消えています)");
+$("save").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([$("src").value], {type: "text/plain"})); a.download = "program.sn"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$("load").onclick = () => $("file").click();
+$("file").onchange = async e => { const f = e.target.files[0]; if (f) { $("src").value = (await f.text()).replace(/\r\n/g, "\n"); keep.set($("src").value); say("開きました: " + f.name); } e.target.value = ""; };
+if (navigator.serviceWorker && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("./sw.js").catch(() => {});
+boot();
+</script>
+</body></html>

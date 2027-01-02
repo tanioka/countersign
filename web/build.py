@@ -6,7 +6,7 @@
     python3 web/build.py --out=フォルダ
     python3 web/build.py --single=x.html HTML 1 個(約 9 MB)にまとめる。ファイルを開くだけで動く(サーバーも通信も要らない。URL が無い時や、USB メモリで配る時に)
 
-中身: index.html(sign_scratch.html に web/run.js を入れた物)・flow.html(フロー型)・worker.mjs・sw.js と manifest.json(アプリとして入れる・オフライン)・sign.zip(処理系。今のファイルのまま)・pyodide/(ブラウザで動く Python)。
+中身: index.html(sign_scratch.html に web/run.js を入れた物)・flow.html(フロー型)・repl.html(文字で書く)・worker.mjs・sw.js と manifest.json(アプリとして入れる・オフライン)・sign.zip(処理系。今のファイルのまま)・pyodide/(ブラウザで動く Python)。
 Pyodide は、版と中身のハッシュを決めて npm の置き場から取り、web/.cache/ に残す(リポジトリには入れない)。"""
 import base64, gzip, hashlib, io, json, os, shutil, sys, tarfile, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -47,6 +47,18 @@ def engine():
     return buf.getvalue()
 
 
+# 本(books/junior/)の作品。エディタの見本の欄に「本の作品」として出す
+BOOK = {"jr1_hello": "第1章 最初の絵", "jr2_bounce": "第2章 はね返る箱", "jr3_record": "第3章 クリックを記録する", "jr4_func": "第4章 枠と階乗", "jr5_stream": "第5章 平均と最大", "jr6_catch": "第6章 落ちてくる四角をつかまえる",
+        "jr7_net": "第7章 点を送り合う(ネット)", "jr8_sense": "第8章 暑いと LED が点く", "jr9_flow": "第9章 温度で LED", "jr9_flow_net": "第9章 §5 ネットの温度", "jr11_comfort": "第11章 不快指数"}
+
+
+def book(flow):
+    have = {f[:-5] for f in os.listdir(os.path.join(ROOT, "sign_projects")) if f.startswith("jr") and f.endswith(".json")}
+    assert have == set(BOOK), f"本の作品の表(BOOK)と sign_projects/ が合いません: {have ^ set(BOOK)}"
+    works = [(k, n, json.load(open(os.path.join(ROOT, "sign_projects", k + ".json"), encoding="utf-8"))) for k, n in BOOK.items()]
+    return [w for w in works if ("nodes" in w[2]) == flow]
+
+
 def page(flow=False):
     """エディタのページに run.js を入れる。flow ならフロー型のページ(生成器を入れる所は sign_editor.py と同じ)。"""
     if flow:
@@ -55,7 +67,7 @@ def page(flow=False):
     mark = '<script id="webrun"></script>'
     assert html.count(mark) == 1, "ページに、run.js を入れる所がありません"
     js = open(os.path.join(HERE, "run.js"), encoding="utf-8").read(); assert "</script" not in js
-    return html.replace(mark, '<script id="webrun">\n' + js + "</script>")
+    return html.replace(mark, '<script id="webrun">\n' + f"window.SIGN_BOOK = {json.dumps(book(flow), ensure_ascii=False)};\n".replace("</", "<\\/") + js + "</script>")
 
 
 MANIFEST = {"id": "./", "name": "Sign ブロックでゲーム", "short_name": "Sign", "lang": "ja", "description": "ブロックを積んで、Sign のゲームや計測・制御の作品を作る", "start_url": "./index.html", "scope": "./",
@@ -82,7 +94,7 @@ def build(out):
     shutil.copyfile(os.path.join(HERE, "worker.mjs"), os.path.join(out, "worker.mjs"))
     for n in (128, 256, 512): shutil.copyfile(os.path.join(ROOT, "assets", f"countersign_{n}.png"), os.path.join(out, f"icon-{n}.png"))
     head = lambda s: s.replace("</title>", "</title>\n" + HEAD.rstrip("\n"), 1)
-    for n, s in (("index.html", head(page())), ("flow.html", head(page(True))), ("about.html", open(os.path.join(HERE, "about.html"), encoding="utf-8").read().replace("@PYODIDE@", PYODIDE)), ("manifest.json", json.dumps(MANIFEST, ensure_ascii=False, indent=1)), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
+    for n, s in (("index.html", head(page())), ("flow.html", head(page(True))), ("repl.html", head(open(os.path.join(HERE, "repl.html"), encoding="utf-8").read())), ("about.html", open(os.path.join(HERE, "about.html"), encoding="utf-8").read().replace("@PYODIDE@", PYODIDE)), ("manifest.json", json.dumps(MANIFEST, ensure_ascii=False, indent=1)), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
     shutil.copytree(os.path.join(ROOT, "license"), os.path.join(out, "license"))
     open(os.path.join(out, ".nojekyll"), "w").close()                    # GitHub Pages に、置いたファイルをそのまま配らせる
     with open(os.path.join(out, "sw.js"), "w", encoding="utf-8", newline="\n") as f: f.write(worker_js(out))      # 最後に作る(ほかのファイルの名前と中身を見る)
