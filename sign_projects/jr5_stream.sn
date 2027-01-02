@@ -70,11 +70,13 @@ chk : z ?
 	(@QUIT) = 1 : 0 - 1
 	0
 
-`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`
-FTB : 4x1FFE00
-ffill : g i ?
-	i > 34 : 0
-	((FTB + (0x4 * i)) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)
+`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。字の形は、その字を初めて描く時に 1 回だけ FTB からの番地に並べ、次からはそれを使う。fch は 1 文字を型抜きで描く)`
+FTB : 4x1E0000
+`文字 c の i 番目の点の番地(1 文字に 36 個。0〜34 が点、35 は「並べ終わった」の印)`
+fdot : c i ? FTB + (0x4 * ((c * 36) + i))
+ffill : c g i ?
+	i > 34 : ((fdot c 35) # 1)
+	((fdot c i) # ((g >> (34 - i)) && 1)) : ffill c g (i + 1)
 	0
 
 fglyph : c ?
@@ -89,7 +91,11 @@ fglyph : c ?
 	c = 88 : 0r462A22A31
 	0r0
 
-fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))
+fload : c ?
+	(@(fdot c 35)) = 1 : 0
+	ffill c (fglyph c) 0
+
+fch : c x y k col ? seq9 (fload c) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # (fdot c 0)) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))
 ft1 : x y k col ? (seq4 ((fch 65 (x + (0 * k)) y k col) | 0) ((fch 86 (x + (6 * k)) y k col) | 0) ((fch 71 (x + (12 * k)) y k col) | 0) ((g_scale # 1) | 0))
 ft2 : x y k col ? (seq4 ((fch 77 (x + (0 * k)) y k col) | 0) ((fch 65 (x + (6 * k)) y k col) | 0) ((fch 88 (x + (12 * k)) y k col) | 0) ((g_scale # 1) | 0))
 ft3 : x y k col ? (seq5 ((fch 62 (x + (0 * k)) y k col) | 0) ((fch 61 (x + (6 * k)) y k col) | 0) ((fch 53 (x + (12 * k)) y k col) | 0) ((fch 48 (x + (18 * k)) y k col) | 0) ((g_scale # 1) | 0))

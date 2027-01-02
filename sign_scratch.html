@@ -1067,10 +1067,13 @@ ovl : a aw b bw ?
     const textDefs = () => {
       if (!textBlocks.length) return "";
       const used = [...new Set(textBlocks.flat())].filter(c => c !== 32).sort((a, b) => a - b);
-      const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。fch は 1 文字を型抜きで描いて次の x を返す)`", "FTB : 4x1FFE00",
-        `ffill : g i ?\n\ti > 34 : 0\n\t((FTB + (${step("i", 4)})) # ((g >> (34 - i)) && 1)) : ffill g (i + 1)\n\t0`,
+      const out = ["`文字(5×7 の字の形。35 ビットの数で、上の行から左から右へ。字の形は、その字を初めて描く時に 1 回だけ FTB からの番地に並べ、次からはそれを使う。fch は 1 文字を型抜きで描く)`", "FTB : 4x1E0000",
+        "`文字 c の i 番目の点の番地(1 文字に 36 個。0〜34 が点、35 は「並べ終わった」の印)`",
+        `fdot : c i ? FTB + (${step("((c * 36) + i)", 4)})`,
+        "ffill : c g i ?\n\ti > 34 : ((fdot c 35) # 1)\n\t((fdot c i) # ((g >> (34 - i)) && 1)) : ffill c g (i + 1)\n\t0\n",
         "fglyph : c ?\n" + used.map(c => `\tc = ${c} : ${hx(FONT5[c]).replace("0x", "0r")}`).join("\n") + "\n\t0r0",
-        "fch : c x y k col ? seq9 (ffill (fglyph c) 0) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # FTB) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
+        "fload : c ?\n\t(@(fdot c 35)) = 1 : 0\n\tffill c (fglyph c) 0\n",
+        "fch : c x y k col ? seq9 (fload c) (g_color # col) (g_x # x) (g_y # y) (g_arg0 # 5) (g_arg1 # 7) (g_src # (fdot c 0)) (g_scale # k) (seq3 (g_flip # 4) (g_cmd # 6) ((g_flip # 0) | 0))"];
       textBlocks.forEach((chars, i) => out.push(`ft${i + 1} : x y k col ? ${seqOf([...chars.map((c, j) => safe(`(fch ${c} (x + (${6 * j} * k)) y k col)`)), safe("(g_scale # 1)")])}`));
       return out.join("\n") + "\n\n";
     };
