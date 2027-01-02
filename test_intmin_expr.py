@@ -15,9 +15,12 @@ FIX = ["(x + y) + ((y - z) % 300)", "(x + y) + ((z - y) / 7)", "(x * y) - ((y - 
 MERGE = [0.0]; NEST = [0]      # 合流する形(`c & v`・`a | b`・比べの値)を混ぜる割合と、枝の入れ子の深さ
 
 
+BIG = [65536, 70000, 1 << 32, (1 << 48) - 1, 1 << 62, (1 << 62) + 1, MAX - 1, MAX, -65536, -(1 << 62), -MAX]
+
+
 def gen(r, d):
     if d == 0 or r.random() < 0.12:
-        return r.choice("xyz") if r.random() < 0.65 else str(r.choice([0, 1, 1, 2, 3, 7, 300, -1, -2]))
+        return r.choice("xyz") if r.random() < 0.65 else str(r.choice([0, 1, 1, 2, 3, 7, 300, -1, -2]) if r.random() < 0.85 else r.choice(BIG))      # 大きな字面(機械語では 2〜4 命令)も混ぜる
     if r.random() < 0.1: return ("neg", gen(r, d - 1))
     if r.random() < MERGE[0]:                               # 合流する形: `c & v`・`a | b`・比べの値
         q = r.random()

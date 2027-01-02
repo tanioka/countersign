@@ -27,6 +27,25 @@ CAP = []
 UNKNOWN = set()
 
 
+IMM = {}                                   # 字面の並び: (レジスタ, 値) → 命令の並び(即値は 10 進)。test_sirzpe_lean.py が Lean の `immSeq` と比べる
+
+
+def group_imm(ls):
+    """字面を置く `movz`・`movn` + `movk` のまとまりを、模型の `movi` に当たる 1 行 `mov xd, #値` にまとめる(SirZPI.lean の `immSeq_ok`)。`!_` の印 `movz xd, #0x8000, lsl #48` はそのまま"""
+    out, i = [], 0
+    while i < len(ls):
+        m = re.fullmatch(r"mov(z|n)? (x\d+), #(0x[0-9a-f]+|\d+)(?:, lsl #(\d+))?", ls[i]); j = i + 1
+        if not m or ls[i].endswith("#0x8000, lsl #48") and m[1] == "z": out.append(ls[i]); i += 1; continue
+        c, s = int(m[3], 0), int(m[4] or 0); u = c << s if m[1] != "n" else (~(c << s)) & (1 << 64) - 1
+        seq = ["mov%s %s, #%d%s" % (m[1] or "", m[2], c, ", lsl #%d" % s if s else "")]
+        while m[1] and j < len(ls):
+            k = re.fullmatch(r"movk %s, #(0x[0-9a-f]+|\d+)(?:, lsl #(\d+))?" % m[2], ls[j])
+            if not k: break
+            c, s = int(k[1], 0), int(k[2] or 0); u = u & ~(0xFFFF << s) | c << s; seq.append("movk %s, #%d%s" % (m[2], c, ", lsl #%d" % s if s else "")); j += 1
+        v = u - (1 << 64) if u >> 63 else u; IMM[m[2], v] = seq; out.append("mov %s, #%d" % (m[2], v)); i = j
+    return out
+
+
 def compile_text(src):
     CAP.clear()
     with tempfile.TemporaryDirectory() as d:
@@ -35,7 +54,7 @@ def compile_text(src):
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             A.main([p] + FLAGS)
     ls = [re.sub(r"//.*", "", l).strip() for l in buf.getvalue().split("\n")]
-    return [l for l in ls if l]
+    return group_imm([l for l in ls if l])
 
 
 def func(ls, name="f"):

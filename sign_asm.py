@@ -1367,9 +1367,9 @@ class FnGen:
 
     # ---- 式 ----
     def late_imm(self, a):
-        """実引数 a が整数の字面(アドレスなど印の付く字面・桁の大きい字面を除く)なら、その値。呼びの直前にレジスタへ直に入れてよい物。"""
+        """実引数 a が整数の字面(アドレスなど印の付く字面・Int に入らない字面を除く)なら、その値。呼びの直前にレジスタへ直に入れてよい物。"""
         t = self.strip(a)
-        if t[0] == "lit" and len(t) == 2 and isinstance(t[1], int) and not isinstance(t[1], bool) and abs(t[1]) < (1 << 62):
+        if t[0] == "lit" and len(t) == 2 and isinstance(t[1], int) and not isinstance(t[1], bool) and abs(t[1]) < (1 << 63):      # Int の値域の中。入らない字面は溢れの `!_` なので、ここでは扱わない
             return t[1]
         return None
 
@@ -13580,7 +13580,7 @@ class Program:
         if k == "cmp" and isinstance(n[1], list) and n[1]: return self.vrange(n[1][0])      # 比べの値は(成り立てば)左の項
         if k == "bin" and n[1] in ("<", "<=", ">", ">=", "=", "==", "!=", "!=="): return self.vrange(n[2])
         if k == "bin" and n[1] == "&": return self.vrange(n[3])
-        if k == "bin" and n[1] == "|": return un(self.vrange(n[2]), self.vrange(n[3]))
+        if k == "bin" and n[1] == "|": return un(self.vrange(n[2]), self.vrange(n[3])) if self.maybe(n[2]) else self.vrange(n[2])      # 左が必ず値なら、答えは左だけ
         if k == "bin" and n[1] in ("&&", "||", ";;", "<<", ">>"): return self.range_of(n) or TOP
         return TOP
 
