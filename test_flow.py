@@ -59,6 +59,9 @@ def strict_ok(code):
     return ("エラー" in r.stderr, r.returncode)
 
 def main():
+    # --- 置いてある作品(本の 9 章)---
+    PJ = os.path.join(HERE, "sign_projects"); rd = lambda f: open(os.path.join(PJ, f), encoding="utf-8").read()
+    check("作品: 置いてあるフロー型の .sn は今の生成と同じ", [f for f in sorted(os.listdir(PJ)) if re.fullmatch(r"jr.*\.json", f) and "nodes" in json.loads(rd(f)) and conv(json.loads(rd(f)))["code"] != rd(f[:-5] + ".sn")], [])
     # --- 範囲 → 写像 → 絞り込み → 畳み込み(合計)→ 画面、写像 → 畳み込み(最大)→ 画面 ---
     f1 = {"nodes": [nd(1, "range", a=1, b=10), nd(2, "map", o="*", k=2), nd(3, "filter", o=">=", k=10), nd(4, "fold", f="sum"), nd(5, "screen", text="SUM"),
                     nd(6, "fold", f="max"), nd(7, "screen", text="MAX")],
