@@ -9,15 +9,20 @@ E = C.E
 TOP = (-(1 << 63), (1 << 63) - 1)
 
 
-def with_calls(r, e, ar, p):
-    """式 e の所々を、関数 g0〜 への呼びに替える"""
+def with_calls(r, e, ar, p, arg=False):
+    """式 e の所々を、関数 g0〜 への呼びに替える。arg は、e が実引数の中か(そこの `a | (g b)` は、前段が場合分けに開くので、呼びを入れない)"""
     if r.random() < p:
-        f = r.randrange(len(ar)); args = [with_calls(r, E.gen(r, r.randrange(0, 3)), ar, p * 0.5) for _ in range(ar[f])]
+        f = r.randrange(len(ar)); args = [with_calls(r, E.gen(r, r.randrange(0, 3), False), ar, p * 0.5, True) for _ in range(ar[f])]
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]      # 字面だけの計算・字面だけの実引数の呼びは、前段が畳む
         if "var" not in str(args): args[0] = ("var", 2)
         return ("call", f, args)
-    if e[0] in ("op", "vcmp"): return (e[0], e[1], with_calls(r, e[2], ar, p), with_calls(r, e[3], ar, p))
-    if e[0] == "neg" and e[1][0] != "lit": return ("neg", with_calls(r, e[1], ar, p))
+    if e[0] in ("op", "vcmp"): return (e[0], e[1], with_calls(r, e[2], ar, p, arg), with_calls(r, e[3], ar, p, arg))
+    if arg and e[0] == "alt": return e
+    if e[0] in ("sel", "alt"):
+        a, b = with_calls(r, e[1], ar, p, arg), with_calls(r, e[2], ar, p, arg)
+        if "call" in str(b) and "call" not in str(a): a = ("op", "/", a, ("var", r.randrange(3)))       # 左が必ず値だと、右の実引数が消えうる呼びは、前段が捨てる
+        return (e[0], a, b)
+    if e[0] == "neg" and e[1][0] != "lit": return ("neg", with_calls(r, e[1], ar, p, arg))
     return e
 
 
@@ -30,7 +35,11 @@ def cond(r, c, ar):
 
 
 def val(r, e, ar):
-    e = with_calls(r, e, ar, 0.25); return e if e[0] != "call" else ("op", r.choice("+-*"), e, ("var", 0))
+    """値そのものの呼びは飛びになる(`test_sirzpf_lean.py` が見る)ので、算術に包む。`c & v`・`a | b` の選ばれる側も同じ"""
+    def keep(e):
+        if e[0] == "call": return ("op", r.choice("+-*"), e, ("var", 0))
+        return ("sel", e[1], keep(e[2])) if e[0] == "sel" else ("alt", keep(e[1]), keep(e[2])) if e[0] == "alt" else e
+    return keep(with_calls(r, e, ar, 0.25))
 
 
 def gen_prog(r):
@@ -61,9 +70,15 @@ def att(P, n):
 
 def main(n=150, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
-    r = random.Random(seed); es = []
+    r = random.Random(seed); es = []; no = 0
     while len(es) < n:
-        ar, gs, rows = gen_prog(r); t = text(ar, gs, rows); w = E.asm_body(t); es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
+        ar, gs, rows = gen_prog(r); t = text(ar, gs, rows)
+        try: w = E.asm_body(t)
+        except ValueError:                                                           # 処理系が断る形は引き直す
+            no += 1
+            if no > 5 + n // 5: print("断った物が多すぎる: %d" % no, t); return 1
+            continue
+        es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
     got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW A (@rootAwR A (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ \";\".intercalate ((@rootW A 3 R).map shH))\n"
                           + "".join("#eval outK %s %s\n" % (a, C.lean(e)) for _, e, a, _ in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
@@ -72,7 +87,7 @@ def main(n=150, seed=1):
         if w != g:
             bad += 1
             if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", t, "\n  性質:", a, E.diff(w, g))
-    print("既定の形の呼びを含む枝: %d 本(呼び %d 個)、食い違い %d" % (n, sum(w.count("bl ") for *_, w in es), bad)); return 1 if bad else 0
+    print("既定の形の呼びを含む枝: %d 本(呼び %d 個)、食い違い %d(ほかに、処理系が断って引き直した %d)" % (n, sum(w.count("bl ") for *_, w in es), bad, no)); return 1 if bad else 0
 
 
 if __name__ == "__main__":

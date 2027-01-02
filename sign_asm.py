@@ -15867,7 +15867,7 @@ class Program:
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
                     if n[1] in self.uflagfns or n[1] in self.iflagfns: g._freq = True          # 返値の印を x17 に置く
-                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63):      # 答えが最小値に着かない関数は頼まない
+                    elif INTMIN[0] and self.retk.get(n[1]) == "I" and (self.w1safe() is not None) and n[1] in self._w1ret and self.vfret.get(n[1], (-(1 << 63),))[0] == -(1 << 63) and not self.nomin(n[2][2]):      # 答えが最小値に着かない関数は頼まない(繰り返しで解いた vfret が粗い時は、今の仮引数の範囲で本体を見直す)
                         g._freq = True                 # --intmin: 答えが安全に使われる関数は、答えの最小値を 1 語の値で返す(枝の値の最小値を止めない)
                     ocf_ = self.cur_fn
                     self.cur_fn = n[1]

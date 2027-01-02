@@ -34,8 +34,8 @@ def gen_c(r, d):
 
 def gen_r(r, d=2):
     """行の並び [(条件, 値)]。値は、式か、行の並び(枝の入れ子)。既定の行の条件は None"""
-    val = lambda: gen_r(r, d - 1) if d and r.random() < 0.2 else E.gen(r, r.randrange(0, 3))
-    return [(gen_c(r, r.randrange(0, 3)), val()) for _ in range(r.randrange(1, 4))] + ([(None, E.gen(r, r.randrange(0, 3)))] if r.random() < 0.8 else [])
+    val = lambda: gen_r(r, d - 1) if d and r.random() < 0.2 else E.gen(r, r.randrange(0, 4), False)
+    return [(gen_c(r, r.randrange(0, 3)), val()) for _ in range(r.randrange(1, 4))] + ([(None, E.gen(r, r.randrange(0, 4), False))] if r.random() < 0.8 else [])
 
 
 def src_c(c):
