@@ -3755,7 +3755,10 @@ def choose(nodes, all_=False):
         """`|` で並べた、(条件, 値) の並び。条件が無ければ None"""
         u = unb(x)
         if u[:2] == ("bin", "|") and len(u) == 4: return alts(u[2]) + alts(u[3])
-        return [(u[2], u[3])] if u[:2] == ("bin", "&") and len(u) == 4 else [(None, x)]
+        if u[:2] != ("bin", "&") or len(u) != 4: return [(None, x)]
+        c, v = u[2], u[3]
+        while unb(v)[:2] == ("bin", "&") and len(unb(v)) == 4: c, v = ("block", ("bin", "&", c, unb(v)[2])), unb(v)[3]      # `a & (b & v)` は `(a & b) & v`: 値 v の種類(器か数か)が、後の段から見える
+        return [(c, v)]
     def pick(x): u = unb(x); return u[:1] == ("bin",) and len(u) == 4 and u[1] in ("&", "|")
     def shut(v): return ("block", v) if v[:2] == ("post", "~") else shut(unb(v)) if is_seen(v) else v      # 値の `xs~` は、閉じた器 `(xs~)`。見える器の印は、実引数の物なので外す
     def ends_(x): return [y for _, v in alts(x) for y in (ends_(v) if pick(v) else [shut(v)])]
