@@ -89,6 +89,7 @@ ARG_REGS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]
 FRAME_MARK = "@@FRAME@@"
 OPEN_USED = [False]       # 終端の無い規則を使うプログラム(表示の補助が罠の検査を持つ)
 NEGZ_BITS = 0x7FF0000000000002        # Float の -0.0 の持ち方(-0.0 のビット列は `__` の niche と同じなので、使わない sNaN に置き換えて持つ)
+NEST_F = [None]                         # --target=linux の試験用の印字: 根の入れ子の、Float の行(nest_floats の答え)
 FLOAT_ON = [False]                      # Float(binary64)の値を Int の道で出す(種類 D。NEON の道で出せない時)
 LOOSE_G = [False]                       # Float のリストで、Float の項がみな `!_` で消えうる並び(下の LOOSE_MSG)も出す。止まる所の無い出し直しが無い時だけ、最後に
 LOOSE_HIT, LOOSE_USED = [False], [False]      # そういう並びに当たったか・当たったまま出したか
@@ -4227,13 +4228,11 @@ class FnGen:
                 else: put(0)
                 self.lines.append("%s:" % skip)
             elif k == "D" and not strmode:
-                if self.prog.target != "bare": raise AsmError("Int と Float の混ざる並びの答えは --target=bare だけ出せます(印字はまだ)")
                 skip = self.prog.label()
                 self.gen(x)
                 if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
                 put(2); self.lines.append("%s:" % skip)
             elif k == "Q" and not strmode:            # Int か Float かが実行で決まる数: 印(x1)のまま書く
-                if self.prog.target != "bare": raise AsmError("Int と Float の混ざる並びの答えは --target=bare だけ出せます(印字はまだ)")
                 skip = self.prog.label()
                 self.gen_q(x, False)
                 if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
@@ -14592,6 +14591,17 @@ class Program:
             except AsmError: return False
         return False
 
+    def nest_floats(self, e):
+        """根の答えの入れ子 e の、行の種類(試験用の印字): None = 全部 Int、"G" = 全部 Float、リスト = 行ごとに Float か(揃わない積 "Y")。決まらなければ断る"""
+        if self.nest_ik in ("G", "Y") and (self.nest_depth or 1) > 1: raise AsmError("Float のある 3 段以上の入れ子の答えの印字は、まだ出せません(--target=bare だけ)")
+        if self.nest_ik != "Y": return "G" if self.nest_ik == "G" else None
+        e = self.strip(e)
+        if e[0] == "id": e = self.strip(self.__dict__.get("fnest_defs", {}).get(e[1], e))
+        if e[0] == "seq" and len(e[1]) == 2 and e[1][0][0] == "id" and re.fullmatch(r"mkrow\d+_q", e[1][0][1] or ""): e = self.strip(self.bodies.get(e[1][0][1], e))
+        ks = [self.kind(y, {}) for y in e[1]] if e[0] == "prod" else ["?"]
+        if set(ks) <= {"L", "I", "G", "D"}: return [k in ("G", "D") for k in ks]
+        raise AsmError("Int の行と Float の行が並ぶ入れ子の答えの印字で、行の種類が決まりません(--target=bare だけ)")
+
     def yrow(self, p, k):
         """揃わない積(prod_nest_y。行に実行時の値が入る)を字面の添字 k で引いた行の種類("L" = Int の行・"G" = Float の行。範囲の外は長さ 0 の "L" = `!_`)。
         積が最上位の行を持ち上げた補助(mkrowN_q)の本体でもよい。分からなければ None"""
@@ -16150,6 +16160,7 @@ class Program:
             uint_ = bool(exprs) and top == "I" and self.uint_on and self.root_uint(exprs[-1], pr_)
             if pr_ and top in ("L", "N", "E", "R", "M") and self.uint_on: raise AsmError("UInt のあるプログラムの器の答えの印字(要素ごとの `0r…` の綴り)はまだ出せません(--target=bare と、印字しない実行は出せます)")
             box_ = pr_ and top == "I" and not uint_ and self.map_one(exprs[-1])      # 長さ 1 の器の答えを、中身の 1 語で持っている
+            NEST_F[0] = self.nest_floats(exprs[-1]) if pr_ and top in ("N", "E") and FLOAT_ON[0] else None
             out += linux_start(pr_, pr_ and top == "I" and (self.maybe(exprs[-1]) or cut_), "L" if box_ else top, self.flagged, getattr(self, "ovf_used", False), None, getattr(self, "root_imin", False), uint_, box_)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
         if self.rodata:
             out += ["\t.section .rodata"]
@@ -16254,12 +16265,13 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     """単体の Linux 実行ファイル用の足場(この実装だけの選択)。結果を 10 進で 1 行出して exit(0) する。box: 答えの語は、長さ 1 の器の中身(`!_` なら `!_`)"""
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     if box: s += ["\tsub sp, sp, #16", "\tstr x0, [sp]", "\tmovz x13, #0x8000, lsl #48", "\tcmp x0, x13", "\tcset x1, ne  // 長さ(`!_` なら 0)"] + (["\tcmp x2, #0x56", "\tcsinc x1, x1, xzr, ne  // 印のビット列でも、Int の最小値(根の答えの印)なら 1"] if imin else []) + ["\tmov x0, sp", "\tmov x2, #0"]
+    nf = NEST_F[0] if prints and top in ("N", "E") else None
+    if nf and (top == "E" or MIXED[0] and nf != "G"): raise AsmError("数と器の混ざる入れ子に Float がある答えの印字は、まだ出せません(--target=bare だけ)")
     import sign_show; struct_n = prints and sign_show.SHAPE[0] is not None
     if struct_n and top == "T": top = "N"                   # 文字列だけの積も、要素の印を見て出す
     if struct_n and not (top == "N" and MIXED[0]): raise AsmError("根の構造体の欄に Int でない値があると、構造体の印字(`[x: 3, y: 4]`)はまだ出せません")
     if struct_n: s.append("\tbl _sign_print_struct")
-    elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
-    elif prints and top in ("D", "Q", "V"): raise AsmError("Float の答えの印字はまだ出せません(--target=bare だけ)")
+    elif prints and top in ("D", "Q", "V", "G"): s.append("\tbl _sign_print_" + {"D": "float", "Q": "num"}.get(top, "floats"))
     elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed", "T": "snest"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
@@ -16276,7 +16288,9 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             emit_imm(tmp, "x9", v)
             s += tmp + ["\tstr x9, [sp, #%d]" % i]
         s += ["\tmov x0, #2", "\tmov x1, sp", "\tmov x2, #%d" % len(msg.rstrip(b"\0")), "\tmov x8, #64", "\tsvc #0", "\tadd sp, sp, #%d" % (len(msg) + 16), "\tret", ""]
-    if prints and top == "S" and STRUCT_ROOT[0] and (STRUCT_ROOT[0][1] or all(sub is None for _, sub in STRUCT_ROOT[0][0])):
+    if prints and top in ("D", "Q", "V", "G"):
+        import sign_fmt; s += sign_fmt.printer(top, flag) + put_helpers() + sign_fmt.put_float()
+    elif prints and top == "S" and STRUCT_ROOT[0] and (STRUCT_ROOT[0][1] or all(sub is None for _, sub in STRUCT_ROOT[0][0])):
         s += sign_show.chars(STRUCT_ROOT[0][0], CW == 4) + put_helpers()
     elif prints and top == "S" and CW == 4:
         s += _UTF32_PRINT_STR + put_helpers()
@@ -16339,12 +16353,14 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tcbnz x20, 1f",
             "\tmov x0, #33", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
             "1:",
+            *(["\tcmp x20, #1", "\tb.ne 8f", "\tldrb w9, [x23]", "\tldr x0, [x19]", "\tcmp w9, #2", "\tb.ne 7f", "\tbl _sign_put_float", "\tb 4f", "7:", "\tcbnz w9, 8f", "\tbl _sign_put_int", "\tb 4f", "8:"] if FLOAT_ON[0] else []),      # 1 つだけ残った並びは数(R24)
             "\tmov x0, #91", "\tbl _sign_putc",
             "2:",
             "\tcbz x21, 3f",
             "\tmov x0, #32", "\tbl _sign_putc",
             "3:",
             "\tldrb w9, [x23, x21]", "\tcbz w9, 5f",
+            *(["\tcmp w9, #2", "\tb.ne 7f", "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_float", "\tb 6f", "7:"] if FLOAT_ON[0] else []),      # 印 2 = Float
             "\tmov x0, #92", "\tbl _sign_putc", "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_putc", "\tb 6f",
             "5:",
             "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_int",
@@ -16356,6 +16372,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x30, x22", "\tret", "",
         ]
         s += put_helpers()
+        if FLOAT_ON[0]: import sign_fmt; s += sign_fmt.put_float()
     elif prints and top == "L":
         s += [
             "// リスト(x0 = 先頭, x1 = 長さ)を `[10 20 30]` の綴りで 1 行。空は !_",
@@ -16384,6 +16401,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
         s += put_helpers()
     elif prints and top in ("N", "E") and MIXED[0]:
         gb = ["\tldrb w0, [x22, x21]"] if CW == 1 else ["\tldr w0, [x22, x21, lsl #2]"]
+        at_ = len(s)
         s += [
             "// 作業用の入れ子の印字はスタックを使わず(返値の置き場が捨てられたスタックの下にあるので、上書きしない)、.bss の専用の小さなスタック(x27)で再帰する\n// 入れ子の要素の印字(ptr の下位 3 ビットが印: bit0 = スカラー(ptr − 1 が値のセル)、bit1 = 文字列、bit2 = 入れ子の表、印なし = Int のリスト)。再帰して回る",
             "// _sign_pn_one: x19 = 印つきの ptr、x20 = len の 1 つの要素を出す(x21, x22 を壊す)。_sign_pn_elems: x0 = 記述子の表、x1 = 数 を `[…]` で出す(x19-x25 を保つ)",
@@ -16457,6 +16475,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x0, #10", "\tbl _sign_putc",
             "\tldr x30, [x27]", "\tadd x27, x27, #16", "\tret", "",
         ]
+        if nf == "G": import sign_fmt; s[at_:] = [l_.replace("bl _sign_put_int", "bl _sign_put_float") for l_ in s[at_:]] + sign_fmt.put_float()      # 行がどれも Float
         s += put_helpers()
     elif prints and top == "T":
         s += [
@@ -16510,7 +16529,9 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tcbz x21, 5f",
             "\tmov x0, #32", "\tbl _sign_putc",
             "5:",
-            "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_int",
+            "\tldr x0, [x19, x21, lsl #3]",
+            *(["\tbl _sign_put_int"] if nf is None else ["\tbl _sign_put_float"] if nf == "G" else
+              ["\tadrp x9, _sign_row_float", "\tadd x9, x9, :lo12:_sign_row_float", "\tldrb w9, [x9, x23]", "\tcbz w9, 9f", "\tbl _sign_put_float", "\tb 10f", "9:", "\tbl _sign_put_int", "10:"]),
             "\tadd x21, x21, #1", "\tcmp x21, x20", "\tb.lo 4b",
             "6:",
             "\tmov x0, #93", "\tbl _sign_putc",
@@ -16522,6 +16543,8 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "\tmov x30, x22", "\tret", "",
         ]
         s += put_helpers()
+        if nf: import sign_fmt; s += sign_fmt.put_float()
+        if isinstance(nf, list): s += ["\t.section .rodata", "_sign_row_float:  // 行ごとに、Float の行なら 1", "\t.byte " + ", ".join("1" if f_ else "0" for f_ in nf), "\t.text", ""]
     elif prints and top == "R":
         s += [
             "// 規則(x0 = start, x1 = step, x2 = end)を `[10 20 30]` の綴りで 1 行。0 個は `[]`",

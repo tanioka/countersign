@@ -10,6 +10,13 @@ class Trap(Exception): pass
 
 def s64(x): x &= M64; return x - (1 << 64) if x >> 63 else x
 
+def d_val(w): return struct.unpack("<d", struct.pack("<Q", w & M64))[0]
+def d_bits(v): return struct.unpack("<Q", struct.pack("<d", v))[0]
+def d_op(op, a, b):
+    """binary64 の四則(0 で割った答えは IEEE 754 の ±∞ か NaN)"""
+    if op != "fdiv": return a + b if op == "fadd" else a - b if op == "fsub" else a * b
+    if b: return a / b
+    return float("nan") if a == 0 or a != a else math.copysign(float("inf"), a) * math.copysign(1.0, b)
 class Cpu:
     def __init__(self, text):
         self.prog, self.labels, self.locals = [], {}, []
@@ -267,6 +274,15 @@ class Cpu:
             elif op == "mrs":
                 self.setreg(args[0], getattr(self, "tpidr", 0) if args[1] == "tpidr_el0" else self.steps)       # cntvct_el0 は実行した命令の数
             elif op == "msr": self.tpidr = self.reg(args[1])
+            elif op == "fmov": self.setreg(args[0], self.reg(args[1]))      # 1 つの Float(d0〜)の命令。Vector と NEON の道は fp_op が受ける
+            elif op in ("fadd", "fsub", "fmul", "fdiv"): self.setreg(args[0], d_bits(d_op(op, d_val(self.reg(args[1])), d_val(self.reg(args[2])))))
+            elif op == "fneg": self.setreg(args[0], self.reg(args[1]) ^ (1 << 63))
+            elif op == "fabs": self.setreg(args[0], self.reg(args[1]) & ~(1 << 63))
+            elif op == "scvtf": self.setreg(args[0], d_bits(float(s64(self.reg(args[1])))))
+            elif op == "ucvtf": self.setreg(args[0], d_bits(float(self.reg(args[1]))))
+            elif op == "fcmp":
+                a, b = d_val(self.reg(args[0])), d_val(self.reg(args[1]))
+                self.nzcv = [0, 0, 1, 1] if a != a or b != b else [0, 1, 1, 0] if a == b else [1, 0, 0, 0] if a < b else [0, 0, 1, 0]
             else: raise RuntimeError("エミュレータに無い命令: " + line)
 
     def mov(self, op, args):
