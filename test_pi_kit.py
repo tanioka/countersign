@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory() as d:
         check("qemu: speed.py align(位置をずらした 36 本とも答えが正しい)", p.returncode == 0 and "答えは全部正しい" in p.stdout and p.stdout.count("ずらし") == 3, p.stdout[-600:] + p.stderr[-300:])
         p = subprocess.run(["sh", os.path.join(k, "run.sh"), "thread", "1", qemu], capture_output=True, text=True, timeout=1800)
         check("qemu: speed.py thread(48 本とも答えが正しい)", p.returncode == 0 and "答えは全部正しい" in p.stdout and p.stdout.count("ずらし") == 3, p.stdout[-600:] + p.stderr[-300:])
+        p = subprocess.run(["sh", os.path.join(k, "run.sh"), "copies", "1", qemu], capture_output=True, text=True, timeout=1800)
+        check("qemu: speed.py copies(20 本とも答えが正しい)", p.returncode == 0 and "答えは全部正しい" in p.stdout and p.stdout.count("写しを減らす") == 10, p.stdout[-600:] + p.stderr[-300:])
         p = subprocess.run(["sh", os.path.join(k, "run.sh"), "loop", "1", qemu], capture_output=True, text=True, timeout=1800)
         check("qemu: speed.py loop(45 本とも答えが正しい)", p.returncode == 0 and "答えは全部正しい" in p.stdout and p.stdout.count("ずらし") == 5, p.stdout[-600:] + p.stderr[-300:])
         for n in ("led_gpio", "morse_led"):                       # 輪を回し続ける見本(ピンの動きは test_asm_real.py)。2026-12-18 に morse_led が何もせず終わっていた
