@@ -5688,6 +5688,16 @@ class FnGen:
         try: return f(*a)
         finally: self._inrow = o_
 
+    def keep_first(self, args, first, why):
+        """呼びの実引数 args の first 番目(`!_` になりうる、軽くない物)を、先に 1 度だけ計算して預け、預けた名前に置いた実引数の並び。順の替わる、前の実引数も一緒に(before)"""
+        args = list(args)
+        for j in self.prog.before(args, first):
+            t_ = self.tmp(); self.gen(args[j]); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の%s)" % why if j in first else "その前の実引数も、書いた順に計算して預ける")
+            nm_ = "__v3h%s" % self.prog.label()[2:]; self.slot[nm_] = t_; self.kinds[nm_] = self.prog.kind(args[j], self.kinds)
+            if j in first or self.mu(args[j]): self.prog.maybe_ids.add(nm_)
+            args[j] = ("id", nm_)
+        return args
+
     def gen_build(self, n, tail=False):
         """要素を式で組み立てて(`x~` は展開して繋いで)返す: もらった置き場(x8)へ左から書き、x0 = 先頭、x1 = 個数。
         要る個数を先に数えて、もらった個数(x15)に入らなければ何も書かずに器を作らない(`__`。stack_abi.md §4.7)。
@@ -5744,13 +5754,9 @@ class FnGen:
                 # 軽くない実引数(関数の呼び `sh … (bv …)`)が `!_` になりうる: 1 度だけ先に計算して置き場に預け、預けた値を軽い実引数として組み分ける。
                 # 先に計算するので、並びの前の要素は外に何も起こさない物だけ(処理系と同じ順の効果。実引数は処理系でも 1 度だけ評価される)
                 hv_ = [jj for jj, a in enumerate(args_) if jj not in seat_ and self.mu(a) and not light0(a)]
-                if len(hv_) == 1 and self.prog.kind(args_[hv_[0]], self.kinds) in ("I", "D") and all(self.prog.effect_free(it_) for it_ in items[:i]) and not self.prog.hasty(args_, hv_) \
-                        and self.__dict__.get("_v3hoist", 0) < 8:
-                    jh_ = hv_[0]; kh_ = self.prog.kind(args_[jh_], self.kinds)
-                    t_ = self.tmp(); self.gen(args_[jh_]); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の組み分け)")
-                    nm_ = "__v3h%s" % self.prog.label()[2:]
-                    self.slot[nm_] = t_; self.kinds[nm_] = kh_; self.prog.maybe_ids.add(nm_)
-                    call2_ = ("seq", [c_[1][0]] + args_[:jh_] + [("id", nm_)] + args_[jh_ + 1:])
+                if len(hv_) == 1 and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8 \
+                        and all(self.prog.kind(args_[jj], self.kinds) in ("I", "D") for jj in self.prog.before(args_, hv_)):
+                    call2_ = ("seq", [c_[1][0]] + self.keep_first(args_, hv_, "組み分け"))
                     n2_ = ("seq", list(items[:i]) + [("block", call2_)] + list(items[i + 1:])) + tuple(n[2:])
                     self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1
                     try: return self.gen_build(n2_, tail)
@@ -5782,8 +5788,8 @@ class FnGen:
             return
         hoisted = self.build_hoist(infos)            # --par: 要素の中の独立な純粋な呼び出しは、先に並列で評価して名前に置く
         rspr = {i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.prog.kind(x, self.kinds) == "R"}      # 規則の展開: 3 つ組を 1 度だけ求めて預ける
-        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x) and i not in rspr]
-        bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == ("G" if tgtG else "L")]      # Float のリストを組む所へは Float のリストを返す関数だけ(Int の語をそのまま書かせない)
+        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and (self.is_call(x) or not self.prog.effect_free(x)) and i not in rspr]      # 1 度だけ計算して預ける。呼びでなくても、外に何かを起こす物(`id (ct x)`)は、数える時と写す時の 2 度走らせない
+        bcalls = [i for i in calls if self.is_call(infos[i][1]) and self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == ("G" if tgtG else "L")]      # Float のリストを組む所へは Float のリストを返す関数だけ(Int の語をそのまま書かせない)
         cons = tail and len(infos) > 1 and infos[-1][0] == "spread" and self.cons_ok(infos[-1][1])      # 最後に自分を呼んで撒く: 前の要素を書いてから、呼ばずに、続きを書く所から先頭へ戻る
         if cons: last_ = infos[-1][1]; infos = infos[:-1]; calls = [i for i in calls if i < len(infos)]; bcalls = [i for i in bcalls if i < len(infos)]
         inpl = bcalls[0] if len(bcalls) == 1 else None
@@ -5823,17 +5829,9 @@ class FnGen:
             if not all(light(a) and self.prog.kind(a, self.kinds) in ("I", "D") for a in ms_):
                 # 軽くない実引数(関数の呼び)を 1 度だけ先に計算して預け、預けた値を軽い実引数として、下の罠の確かめに乗せる(前の要素は外に何も起こさない物だけ。
                 # 実引数は処理系でも 1 度だけ評価される)。組み分けの深さの上限に達した後も、`!_` でない時は正しい値、`!_` の時は罠(誤った値は出さない)
-                hv_ = [a for a in c_[1][1:] if self.mu(a) and not light(a)]
-                if all(self.prog.kind(a, self.kinds) in ("I", "D") for a in hv_) and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8 \
-                        and not self.prog.hasty(c_[1][1:], [j_ for j_, a in enumerate(c_[1][1:]) if any(a is h_ for h_ in hv_)]):
-                    args2_ = []
-                    for a in c_[1][1:]:
-                        if any(a is h_ for h_ in hv_):
-                            t_ = self.tmp(); self.gen(a); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の確かめ)")
-                            nm_ = "__v3h%s" % self.prog.label()[2:]
-                            self.slot[nm_] = t_; self.kinds[nm_] = self.prog.kind(a, self.kinds); self.prog.maybe_ids.add(nm_)
-                            args2_.append(("id", nm_))
-                        else: args2_.append(a)
+                as_ = list(c_[1][1:]); hv_ = [j_ for j_, a in enumerate(as_) if self.mu(a) and not light(a)]
+                if all(self.prog.kind(as_[j_], self.kinds) in ("I", "D") for j_ in self.prog.before(as_, hv_)) and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8:
+                    args2_ = self.keep_first(as_, hv_, "確かめ")
                     n2_ = ("seq", list(items[:i]) + [("block", ("seq", [c_[1][0]] + args2_))] + list(items[i + 1:])) + tuple(n[2:])
                     self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1; d0_ = self.__dict__.get("_v3depth", 0); self._v3depth = 6      # 預けた後は組み分けず、罠で確かめる
                     try: return self.gen_build(n2_, tail)
@@ -13013,22 +13011,26 @@ class Program:
         try: return walk(x)
         except RecursionError: return False
 
-    def hasty(self, args, first):
-        """実引数 args の first 番目を先に計算すると、その前の実引数の書き込みの、書く前の値を読んでしまうか(先に計算する物どうしの順は変わらない)"""
-        memo = self.__dict__.setdefault("_write_memo", {})
-        def writes(y, seen):
-            """書き込みのある式か(呼ぶ関数も)"""
-            if isinstance(y, list): return any(writes(z, seen) for z in y)
-            if not isinstance(y, tuple) or not y: return False
-            if y[0] in ("import", "export", "dev", "write", "print") or y[0] == "bin" and len(y) > 1 and y[1] == "#": return True
-            if y[0] == "id" and len(y) == 2 and isinstance(y[1], str) and y[1] in self.fns:
-                if y[1] in memo: return memo[y[1]]
-                if y[1] in seen: return False
-                seen.add(y[1]); r = self.bodies.get(y[1]) is None or writes(self.bodies[y[1]], seen)
-                if r or len(seen) == 1: memo[y[1]] = r
-                return r
-            return any(writes(z, seen) for z in kids(y) if isinstance(z, (tuple, list)))
-        return any(not self.effect_free(args[j]) and any(writes(a, set()) for i, a in enumerate(args[:j]) if i not in first) for j in first)
+    def writes(self, y, seen=None):
+        """書き込みのある式か(呼ぶ関数も)"""
+        memo = self.__dict__.setdefault("_write_memo", {}); seen = set() if seen is None else seen
+        if isinstance(y, list): return any(self.writes(z, seen) for z in y)
+        if not isinstance(y, tuple) or not y: return False
+        if y[0] in ("import", "export", "dev", "write", "print") or y[0] == "bin" and len(y) > 1 and y[1] == "#": return True
+        if y[0] == "id" and len(y) == 2 and isinstance(y[1], str) and y[1] in self.fns:
+            if y[1] in memo: return memo[y[1]]
+            if y[1] in seen: return False
+            seen.add(y[1]); r = self.bodies.get(y[1]) is None or self.writes(self.bodies[y[1]], seen)
+            if r or len(seen) == 1: memo[y[1]] = r
+            return r
+        return any(self.writes(z, seen) for z in kids(y) if isinstance(z, (tuple, list)))
+
+    def before(self, args, first):
+        """実引数 args の first 番目を先に計算するなら、一緒に先に計算する物の番号(書く順に)。その前の実引数と、片方が書き、もう片方が書くか読むなら、順を替えると値が変わる"""
+        out = set(first)
+        for j in range(len(args) - 1, -1, -1):
+            if j in out and not self.effect_free(args[j]): out |= {i for i, a in enumerate(args[:j]) if not self.effect_free(a) and (self.writes(a) or self.writes(args[j]))}
+        return sorted(out)
 
     def par_elig(self):                                # --par: 並列にできる純粋な整数関数 {名前: 仮引数の数}(最初に聞かれた時に求める)
         if not hasattr(self, "_par_elig"):
@@ -16931,6 +16933,11 @@ def spread_rewrite(nodes, ns):
         import sign_rows
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         return info_[0].rv.get(f, 2) == 2
+    def drop(ys):
+        """R143 の `!_` に飲まれて、落とす項。実引数は、いつも全部計算されるので、中の書き込みと装置の読みは起きる。前の段(sign_order.drowned)が残せなかった形は断る"""
+        import sign_rows
+        if info_[0] is None: info_[0] = sign_rows.Info(nodes)
+        if info_[0].noisy(list(ys)): raise AsmError("長さの見えない器を決まった口2つ以上へ渡す適用(R143)で、書き込みや装置の読みのある実引数と、この並べ方の項を一緒に渡す形は、まだ出せません(答えは `!_` でも、書き込みは起きます)")
     def helper(f, k, t, L=None):
         nm = "__spr_%s_%d_%d" % (f, k, t) + (("_u%d" % L[1]) if isinstance(L, tuple) else ("_x%d" % L) if L else "")
         if nm in helpers: return nm
@@ -17014,7 +17021,7 @@ def spread_rewrite(nodes, ns):
             for j, a in enumerate(x[1]):
                 if j and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" and ns.get(a[3]) == "r143":
                     if cut[0] > c0: continue             # 中で R143 を切った: 長さの見えない器かは、切った形で次の回に決め直す
-                    cut[0] += 1
+                    drop(x[1][1:]); cut[0] += 1
                     hit[0] = True
                     if a[3] not in R143_SEEN:
                         R143_SEEN.add(a[3])
@@ -17035,8 +17042,8 @@ def spread_rewrite(nodes, ns):
             for j, a in enumerate(x[1]):
                 if a == R143_UNIT or (isinstance(a, tuple) and a[0] == "block" and len(a) == 2 and a[1] == R143_UNIT):
                     if j < len(x[1]) - 1 and (id(a) in drinks or id(a[1]) in drinks): raise AsmError("長さの見えない器を決まった口2つ以上へ渡す適用(R143)に、長さが実行で決まる流れ `xs~` も渡し、口が埋まるかどうかが長さで変わる時に、後ろへ項を続ける形は、まだ出せません(埋まらなければ、その項も飲みます)")
-                    if j and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and x[1][0][1] in fparams and j - 1 < len(fparams[x[1][0][1]]): return R143_UNIT   # 切った残りが部分適用か裸の関数(R125)なら `!_`
-                    cut[0] += 1
+                    if j and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and x[1][0][1] in fparams and j - 1 < len(fparams[x[1][0][1]]): drop(x[1][1:]); return R143_UNIT   # 切った残りが部分適用か裸の関数(R125)なら `!_`
+                    drop(x[1][j + 1:]); cut[0] += 1
                     if j == 0: return R143_UNIT
                     if j == 1: return x[1][0]                # 後ろに書いた項ごと `!_`。1 項なら項そのもの(R65 で `!_` が消え、R24 の [x] ≅ x)
                     if all(isinstance(y, tuple) and y and y[0] == "lit" for y in x[1][:j]):
@@ -26702,6 +26709,8 @@ def main_(argv):
         import sign_fnret
         try: raw_ = sign_fnret.lower(raw_)                       # 本体の返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         except sign_fnret.Refuse as e: raise AsmError(str(e)) from e
+        import sign_order
+        raw_ = sign_order.pack(raw_)                            # 外へ働く、`!_` になりうる実引数は、器に集めてから配る
         raw_ = chain_fields(rest_args(close_flows(shut_values(fn_addr_values(raw_))), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
@@ -26796,7 +26805,7 @@ def main_(argv):
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
                 try:
-                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_rows.keyless(ns_)))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_order.drowned(sign_rows.keyless(ns_))))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
                     if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e

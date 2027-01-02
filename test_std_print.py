@@ -108,6 +108,8 @@ for lib in ("std@~\n", "`std.sn`@~\n"):
     both("a : 1\nprintln_int a\na : a + 5\nprintln_int (sm a xs~)", "1\n7\n", lib=lib, modes=(True,)); both("b : 1\nprintln_int (a | b)\nprintln_int (n b)", "1\n1\n", lib=lib)
     both("k : n\nn : 3\nprintln_int (k | 7)\nprintln_int n", "3\n3\n", lib=lib, modes=(True,)); both("b : i\nprintln_int b\nprintln_int (b | 2)", "2\n", lib=lib, modes=(True,))
     comp(lib + "println_int (prnt 5)\n"); check("定義の無い名前を知らせる " + lib, "name-undefined: 名前 `prnt`" in SAID[0], True)
+# 並びの途中で口の埋まった呼びは、次の項を計算する前に走る(OPEN_QUESTIONS.md の W11)。前のインタープリタは、後ろの項から印字して 231 だった
+both("u : x ? print_int 1 (print_int 2) (print_int 3)\n||u 1||", "123")
 
 # 8. 数を文字列にする int_to_str。返るのは Sign の文字列で、並べる・測る・切り出す・渡す・選ぶ
 def its(body, want): both(body, want, skip=H)
