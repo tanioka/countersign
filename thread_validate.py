@@ -29,12 +29,23 @@ def opd(o):
 def regs(c): return sum(1 << n for n in {int(x) for x in re.findall(r"(?<![\w.:])[xw](\d+)\b", c)})
 
 
+def entries(lines, label):
+    """ほかの関数から呼ばれうる札(`.` で始まらない物)のうち、label のほかの物"""
+    return [l[:-1] for l in map(code, lines) if re.fullmatch(r"[A-Za-z_$][\w.$]*:", l) and l[:-1] != label]
+
+
 def program(lines, label, tag):
     """アセンブリの列 → 模型の命令の並び(飛び先は番号)。tag は、名前だけの命令の番号(前と後で同じ文なら同じ番号)"""
-    cs = [code(l) for l in lines]; cs = [c for c in cs if c]; cs = cs[cs.index(label + ":"):]; out = []; where = {}; fix = []
+    cs = [code(l) for l in lines]; cs = [c for c in cs if c]; label, _, entry = label.partition("@"); cs = cs[cs.index(label + ":"):]; cs = (["b " + entry] if entry else []) + cs; out = []; where = {}; fix = []
     def T(s): return tag.setdefault(s, len(tag))
+    known = {}; done = 0                                # この一続きで入れた字面(movk で継ぎ足す大きな字面を、1 つの字面として見る)
     for c in cs:
-        if c.endswith(":"): where[c[:-1]] = len(out); continue
+        for x in out[done:]:
+            if x[0] in ("mov", "pur"): known.pop(x[1] if x[0] == "mov" else x[3], None)
+            if x[0] == "act": known = {d: v for d, v in known.items() if not x[3] >> d & 1}
+            if x[0] == "mov" and x[2][0] == "i": known[x[1]] = x[2][1]
+        done = len(out)
+        if c.endswith(":"): where[c[:-1]] = len(out); known = {}; continue
         mn, p = split(c)
         if mn.startswith("."): raise Bad("指示 " + c)
         if mn == "ret": out.append(("hlt", T("ret"))); continue
@@ -54,6 +65,8 @@ def program(lines, label, tag):
         if mn == "cmp" and len(p) == 2 and opd(p[0]) and opd(p[1]): out.append(("cmp", opd(p[0]), opd(p[1]))); continue
         if mn == "ccmp" and p[0] == "xzr" and p[2] == "#1" and opd(p[1]) and opd(p[1])[0] == "r" and CC.get(p[3], p[3]) in CCS: out.append(("ccn", opd(p[1])[1], CC.get(p[3], p[3]))); continue
         if mn in PUR and d and d[0] == "r" and "sp" not in p and "[" not in c: out.append(("pur", T(c), regs(" ".join(p[1:])), d[1])); continue
+        if mn == "movk" and d and d[1] in known:
+            q = int(p[2][5:]) if len(p) == 3 else 0; out.append(("mov", d[1], ("i", known[d[1]] & ~(0xFFFF << q) & M64 | int(p[1][1:], 0) << q))); continue
         if mn == "movk" and d: out.append(("pur", T(c), 1 << d[1], d[1])); continue
         # ほかの全部: 書く先の分かる形は、そこだけを書く。分からなければ、全部を読み書きするとする
         rf, wf = mn in FLAGR, mn in FLAGW; back = regs(re.search(r"\[(x\d+)", c).group(1)) if "[" in c and ("!" in c or c[-1] != "]") and re.search(r"\[(x\d+)", c) else 0
@@ -193,6 +206,7 @@ def capture(path, *flags):
     def hook(lines, label, *t):
         a = list(lines); r = f0(lines, label, *t)
         if r != a: got.append((label, a, list(r)))
+        if r != a: got.extend(("%s@%s" % (label, e), a, list(r)) for e in entries(a, label))      # 再帰の時だけ使う入口など、2 つ目からの入口
         return r
     sign_thread.thread = hook; t0 = sign_asm.THREAD[0]; sign_asm.THREAD[0] = True
     try:

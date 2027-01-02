@@ -30,9 +30,14 @@ def mask(s): return sum(1 << n for n in set(nums(s)))
 def shape(mn, ops): return mn + " " + _R.sub(lambda m: m.group(1) + "#", ops)
 
 
+def entries(lines, label):
+    """ほかの関数から呼ばれうる札(`.` で始まらない物)のうち、label のほかの物"""
+    return [l[:-1] for l in map(code, lines) if re.fullmatch(r"[A-Za-z_$][\w.$]*:", l) and l[:-1] != label]
+
+
 def program(lines, label, tag):
     """アセンブリの列 → 模型の命令の並び(飛び先は番号)。tag は、計算の名前の番号(レジスタの番号を除いた形が同じなら、同じ番号)"""
-    cs = [c for c in map(code, lines) if c]; cs = cs[cs.index(label + ":"):]; out = []; where = {}; T = lambda s: tag.setdefault(s, len(tag))
+    cs = [c for c in map(code, lines) if c]; label, _, entry = label.partition("@"); cs = cs[cs.index(label + ":"):]; cs = (["b " + entry] if entry else []) + cs; out = []; where = {}; T = lambda s: tag.setdefault(s, len(tag))
     for c in cs:
         if c.endswith(":"): where[c[:-1]] = len(out); continue
         mn, p = split(c); wb = "[" in c and ("!" in c or c[-1] != "]"); rest = ", ".join(p[1:]); x0 = bool(p) and re.fullmatch(r"[xw]\d+", p[0]) is not None
@@ -163,6 +168,7 @@ def capture(path, *flags):
     def hook(lines, label, *t):
         a = list(lines); r = f0(lines, label, *t)
         if r != a: got.append((label, a, list(r)))
+        if r != a: got.extend(("%s@%s" % (label, e), a, list(r)) for e in entries(a, label))      # 再帰の時だけ使う入口など、2 つ目からの入口
         return r
     sign_copy.copies = hook; t0 = sign_asm.COPIES[0]; sign_asm.COPIES[0] = True
     try:

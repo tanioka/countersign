@@ -104,10 +104,16 @@ def _refine(f, cc, taken):
     return f
 
 
+def entries(lines):
+    """外から入られうる行: 列の頭と、ほかの関数から呼ばれうる札(`.` で始まらない物。再帰の時だけ使う入口 `<名前>.rec` など)"""
+    return [0] + [k for k, l in enumerate(lines) if k and re.match(r"[A-Za-z_$][\w.$]*:", l)]
+
+
 def facts(lines):
     """各行の前で分かっている事(届かない行は None)と、行 k の次へ流れ込む時に分かっている事"""
     where = {m.group(1): k for k, l in enumerate(lines) for m in [_LAB.match(l)] if m}
-    at = [None] * (len(lines) + 1); out = [None] * len(lines); work = [0]; at[0] = {}
+    at = [None] * (len(lines) + 1); out = [None] * len(lines); work = entries(lines)
+    for k in work: at[k] = {}                                          # 入口では、何も分かっていない
     def push(k, f):
         g = f if at[k] is None else _meet(at[k], f)
         if g != at[k]: at[k] = g; work.append(k)
@@ -146,7 +152,7 @@ def _one(lines, fresh):
         # 比べの前の、外へ何も起こさない命令。その前が札なら、札の前から流れ込む道だけで見る
         i = j - 1
         while i > 0 and _pure(lines[i - 1]): i -= 1
-        lab = _LAB.match(lines[i - 1]) if i else None
+        lab = _LAB.match(lines[i - 1]) if i and lines[i - 1].startswith(".") else None
         if at[j - 1] is not None and _cmp(at[j - 1], a, b) is not None: lab, f = None, at[j - 1]          # どの道でも決まっている
         else:
             if not lab or i < 2 or out[i - 2] is None or not lines[i - 2].startswith("\t"): continue
@@ -188,7 +194,7 @@ def _one(lines, fresh):
 
 def _dominated(lines, where, k, j):
     """行 j へは、必ず行 k を通って着くか(入口から k を通らずに j へ着けないか)"""
-    seen, todo = {k}, [0]
+    seen, todo = {k}, entries(lines)
     while todo:
         q = todo.pop()
         if q in seen or q >= len(lines): continue
@@ -209,7 +215,7 @@ def _clone(lines, room):
     if at is None: return None
     where = {m.group(1): k for k, l in enumerate(lines) for m in [_LAB.match(l)] if m}
     for L, k in where.items():
-        if k == 0 or out[k - 1] is None or out[k - 1] == at[k] or _split(_code(lines[k - 1]))[0] in ("b", "ret", "br"): continue
+        if k == 0 or not L.startswith(".") or out[k - 1] is None or out[k - 1] == at[k] or _split(_code(lines[k - 1]))[0] in ("b", "ret", "br"): continue
         f, found = out[k - 1], False
         for j in range(k + 1, min(len(lines), k + 80)):
             c = _code(lines[j]); mn, p = _split(c)
@@ -229,7 +235,7 @@ def _clone(lines, room):
 
 
 def thread(lines, label, trace=False):
-    """関数 1 つの列を直す(変えなければ、そのまま)。trace: 道の合わさる先を、上からの道と分けて写すか(--trace)"""
+    """関数 1 つの列を直す(変えなければ、そのまま)。trace: 道の合わさる先を、上からの道と分けて写すか(既定。--no-trace で切る)"""
     last = next((l for l in reversed(lines) if l.strip()), "")
     if _split(_code(last))[0] not in ("b", "ret") or not last.startswith("\t"): return lines
     n = [0]

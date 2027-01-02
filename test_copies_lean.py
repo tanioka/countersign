@@ -7,20 +7,26 @@ HERE = os.path.dirname(os.path.abspath(__file__)); r = random.Random(int(sys.arg
 def check(nm, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + nm, "" if c else why, flush=True); bad += not c
+def every(l, a, b):
+    """どの入口から始めても、前後が並ぶか"""
+    for x in [l] + ["%s@%s" % (l, e) for e in V.entries(a, l)]: V.cert(x, a, b)
 def ex(d):
     if d == 0: return r.choice(["a", "b", "1", "3", "7"])
     return "(%s %s %s)" % (ex(d - 1), r.choice("**+-+"), ex(r.randrange(d)))
 
 got = []                                              # (名前, 札, 前, 後)
-for p in sorted(glob.glob(os.path.join(HERE, "tools", "pi-kit", "src", "speed_*.sn")) + glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "examples", "*.sn"))):
+for p in sorted(glob.glob(os.path.join(HERE, "tools", "pi-kit", "src", "*.sn")) + glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "examples", "*.sn"))):
     got += [(os.path.basename(p) + " の " + l, l, a, b) for l, a, b in V.capture(p, "--target=linux")]
 n0 = len(got)
 with tempfile.TemporaryDirectory() as d:
     q = os.path.join(d, "t.sn")
     for k in range(N):
         src = "g : a b ?\n\t%s < %s : %s\n\t%s\n\nh : i a b ?\n\ti < 1 : a + b\n\th (i - 1) (%s) (%s)\n\n" % (ex(1), ex(1), ex(2), ex(3), ex(2), ex(1))
-        open(q, "w", encoding="utf-8").write(src + "g (@0x20000) (@0x20008)\nh 3 (@0x20000) (@0x20008)\n")
+        open(os.path.join(d, "option.ms"), "w").write("layer : 1\n"); open(q, "w", encoding="utf-8").write(src + "g (@0x20000) (@0x20008)\nh 3 (@0x20000) (@0x20008)\n")
         got += [("乱数 %d の %s" % (k, l), l, a, b) for l, a, b in V.capture(q, "--target=linux")]
+        src = "ac : n [~s] ? n > 0 & (ac (n - 1) (%s)) | s\nac (@0x10000) 9\n" % r.choice(["s~ n", "n s~", "s~ (n * n) 3", "s~ (n * 3)"])      # 再帰の時だけ使う入口(ac.rec)を持つ関数
+        open(q, "w", encoding="utf-8").write(src); got += [("再帰の入口 %d の %s" % (k, l), l, a, b) for l, a, b in V.capture(q, "--target=linux")]
+check("2 つ目の入口から始めた形: %d" % sum("@" in x[1] for x in got), sum("@" in x[1] for x in got) >= 4)
 check("段が変えた関数: 手元の例 %d、乱数 %d" % (n0, len(got) - n0), n0 >= 100 and len(got) - n0 >= N)
 
 certs, ng, seen = [], [], set()
@@ -35,11 +41,11 @@ print("    大きいので Lean に渡さない(並べられることだけを�
 
 # わざと壊す 1: 後の列の、読むレジスタ・行き先を 1 つ替える → 並べられない(替えても同じ値を読む時だけは、並べてよい)
 passed = []; nb = 0
-for nm, l, a, b in r.sample(got, min(len(got), 150)):
-    h = next(i for i, x in enumerate(b) if x == l + ":"); ks = [i for i in range(h + 1, len(b)) if re.match(r"\t(add|adds|sub|cmp|str|mul) ", b[i]) and "sp" not in b[i].split("//")[0]]
+for nm, l, a, b in r.sample([x for x in got if "@" not in x[1]], 150):
+    h = next(i for i, x in enumerate(b) if x == l.split("@")[0] + ":"); ks = [i for i in range(h + 1, len(b)) if re.match(r"\t(add|adds|sub|cmp|str|mul) ", b[i]) and "sp" not in b[i].split("//")[0]]
     if not ks: continue
     i = r.choice(ks); c = V.code(b[i]); ms = list(V._R.finditer(c)); m = r.choice(ms); new = c[:m.start(2)] + str(r.choice([n for n in (3, 4, 5, 21, 25) if str(n) != m.group(2)])) + c[m.end(2):]; nb += 1
-    try: V.cert(l, a, b[:i] + [new] + b[i + 1:]); passed.append((nm, c.strip(), new.strip()))
+    try: every(l, a, b[:i] + [new] + b[i + 1:]); passed.append((nm, c.strip(), new.strip()))
     except (V.Bad, KeyError): pass
 check("列を壊した %d 個のうち、断らない物は 1 割まで(同じ値を持つレジスタに当たった・読まれない計算に当たった)" % nb, nb > 80 and len(passed) <= nb // 10, str(passed[:8]))
 print("    断らなかった物 %d: %s" % (len(passed), passed[:4]))
