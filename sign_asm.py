@@ -15876,7 +15876,7 @@ class Program:
         for _r in range(2):                              # 範囲の分かった増分だけを足していく仮引数(`acc + (n % 10)`・`acc + (f i)`)の上限を足して、数え直す
             ax_ = self.affine_steps(); old_ = self.__dict__.get("aff_ext", {})
             if not {q: c for q, c in ax_.items() if c < old_.get(q, INT_MAX)}: break
-            self.aff_ext = {q: min(c, old_.get(q, INT_MAX)) for q, c in ax_.items()} | {q: c for q, c in old_.items() if q not in ax_}
+            self.aff_ext = {**{q: min(c, old_.get(q, INT_MAX)) for q, c in ax_.items()}, **{q: c for q, c in old_.items() if q not in ax_}}
             self.refine_ranges()
         if STRICT[0]:                                    # 絞れた範囲で、関数の答えが `!_` になりうるかを決め直す(溢れないと分かった関数の答えは `!_` にならない)
             old_ = self.ret_maybe; self.ret_maybe = {}; self.ret_known = False
@@ -23911,7 +23911,7 @@ def split_widths(nodes):
             return ret.get((g, sig(g, x, env)), 0) if g and g not in env else 0
         return 0
     def sig(g, x, env): return tuple(width(a, env) if (g, i) in M else 0 for i, a in enumerate(x[1][1:]))
-    def envof(f, s): return {q: w for q, w in zip(pn(f), s) if q} | {q: 0 for q in bound(fns[f][1]) if q not in pn(f)}
+    def envof(f, s): return {**{q: w for q, w in zip(pn(f), s) if q}, **{q: 0 for q in bound(fns[f][1]) if q not in pn(f)}}
     found = []
     def need(g, s):
         if s not in insts.setdefault(g, []): insts[g].append(s); found.append(1)

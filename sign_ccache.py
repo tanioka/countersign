@@ -25,6 +25,7 @@ def folder(): return os.environ.get("SIGN_CACHE_DIR") or os.path.join(os.path.ex
 
 def state(path):
     """ファイルの今の様子: 中身の印か、"dir"(ファイルでない)か、""(無い)"""
+    if os.path.exists(path) and not os.path.isfile(path): return "dir"      # フォルダと装置。Python 3.10 までの random は /dev/urandom を開くので、読むと終わらない
     try:
         with open(path, "rb") as f: return hashlib.sha256(f.read()).hexdigest()
     except OSError: return "dir" if os.path.isdir(path) else ""
