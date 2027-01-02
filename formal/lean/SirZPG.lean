@@ -363,6 +363,14 @@ theorem stG_nt (base d : Nat) (q : Bool) : NT (stG base d q) = true := by unfold
 theorem valCmp_nt (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (c : CmpOp) (l r : E) : NT (valCmp Γ base d dr aw ql qr c l r) = true := by
   unfold valCmp; simp only
   exact NT.app (pairG_nt _ _ _ _ _ _ _ _ _ _) (NT.app (NT.app rfl (NT.app (ite_nt rfl (ite_nt rfl rfl)) rfl)) (NT.app rfl (ite_nt rfl rfl)))
+theorem presG_nt (base d reg n : Nat) (q : Bool) : NT (presG base d reg n q) = true := by unfold presG; exact ite_nt rfl rfl
+theorem nePG_nt (Γ : Ctx) (base dl dr n : Nat) (ql qr : Bool) (l r : E) : NT (nePG Γ base dl dr n ql qr l r) = true := by
+  unfold nePG; simp only
+  exact NT.app rfl (NT.app (ite_nt rfl rfl)
+    (NT.app (ite_nt (NT.app (presG_nt _ _ _ _ _) (NT.app (unitG_nt _ _ _ _ _ _ _) rfl)) rfl) (NT.app (unitG_nt _ _ _ _ _ _ _) rfl)))
+theorem valNe_nt (Γ : Ctx) (base d dr : Nat) (aw ql qr : Bool) (l r : E) : NT (valNe Γ base d dr aw ql qr l r) = true := by
+  unfold valNe; simp only
+  exact NT.app (nePG_nt _ _ _ _ _ _ _ _ _) (NT.app (NT.app rfl (NT.app (ite_nt (ite_nt rfl rfl) rfl) (NT.app (ite_nt rfl (ite_nt rfl rfl)) rfl))) (NT.app rfl (ite_nt rfl rfl)))
 theorem tailV_nt (Γ : Ctx) (aw g : Bool) (e : E) : NT (tailV Γ aw g e) = true := by
   unfold tailV; exact ite_nt (ite_nt rfl (by unfold markE; split <;> rfl)) (ite_nt rfl rfl)
 theorem selT_nt (q aw : Bool) (n : Nat) : NT (selT q aw n) = true := by cases q <;> cases aw <;> rfl
@@ -383,6 +391,15 @@ theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base 
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
     exact NT.app (ite_nt rfl (NT.app (ihl.1 _ _) (stG_nt _ _ _))) (NT.app (ite_nt rfl (NT.app (ihr.1 _ _) (stG_nt _ _ _))) (valCmp_nt _ _ _ _ _ _ _ _ _ _))
+  | neV l r ihl ihr =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact NT.app (ite_nt rfl (NT.app (ihl.1 _ _) (stG_nt _ _ _))) (NT.app (ite_nt rfl (NT.app (ihr.1 _ _) (stG_nt _ _ _))) (valNe_nt _ _ _ _ _ _ _ _ _))
+  | ch3 c1 c2 a b e iha ihb ihe =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact NT.app (ite_nt rfl (NT.app (iha.1 _ _) (stG_nt _ _ _))) (NT.app (ite_nt rfl (NT.app (ihb.1 _ _) (stG_nt _ _ _)))
+      (NT.app (pairG_nt _ _ _ _ _ _ _ _ _ _) (NT.app (ite_nt rfl (NT.app (ihe.1 _ _) (stG_nt _ _ _))) (valCmp_nt _ _ _ _ _ _ _ _ _ _))))
   | sel c v ihc ihv =>
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
@@ -407,11 +424,8 @@ theorem chC_nt (Γ : Ctx) (base n : Nat) (xs : List (CmpOp × E)) : ∀ dp d p, 
   induction xs with
   | nil => intro dp d p; rfl
   | cons x xs ih => intro dp d p; simp only [chC]; exact NT.app (opdC_nt _ _ _ _) (NT.app (pairC_nt _ _ _ _ _ _ _ _) (ih _ _ _))
-theorem presB_nt (Γ : Ctx) (base d reg n : Nat) (e : E) : NT (presB Γ base d reg n e) = true := by unfold presB; exact ite_nt rfl rfl
 theorem neC_nt (Γ : Ctx) (base d n : Nat) (l r : E) : NT (neC Γ base d n l r) = true := by
-  unfold neC nePC; simp only
-  exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (NT.app rfl (NT.app (ite_nt rfl rfl)
-    (NT.app (ite_nt (NT.app (presB_nt _ _ _ _ _ _) (NT.app (unitB_nt _ _ _ _ _ _) rfl)) rfl) (NT.app (unitB_nt _ _ _ _ _ _) rfl)))))
+  unfold neC; exact NT.app (opdC_nt _ _ _ _) (NT.app (opdC_nt _ _ _ _) (nePG_nt _ _ _ _ _ _ _ _ _))
 theorem valC_nt (Γ : Ctx) (base d n : Nat) (e : E) : NT (valC Γ base d n e) = true := by
   unfold valC; exact NT.app ((compB_nt _ _ _).1 _ _) (ite_nt rfl (ite_nt rfl rfl))
 theorem compQ_nt (Γ : Ctx) (base d : Nat) (c : Cn) : ∀ n, NT (compQ Γ base d n c) = true := by
@@ -473,7 +487,7 @@ theorem tB_tw (Γ : Ctx) (base d : Nat) : ∀ (e : E) (n : Nat) (a : Bool), Tw n
         have := side_tw (n := B.length + 1 + n) (a := a) (tB_tw Γ base d v)
         rwa [show ([h (.b (B.length + 1))] ++ B).length + n = B.length + 1 + n by simp]
     | _ => exact gen
-  | .lit _, _, _ | .var _, _, _ | .neg _, _, _ | .op _ _ _, _, _ | .cmp _ _ _, _, _ | .callN _ _, _, _ | .anil, _, _ | .acons _ _, _, _ => lfT_tw _ _ _ _ _ _
+  | .lit _, _, _ | .var _, _, _ | .neg _, _, _ | .op _ _ _, _, _ | .cmp _ _ _, _, _ | .neV _ _, _, _ | .ch3 _ _ _ _ _, _, _ | .callN _ _, _, _ | .anil, _, _ | .acons _ _, _, _ => lfT_tw _ _ _ _ _ _
 theorem compVT_tw (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : Tw n (compVT Γ base d n aw e) = true := side_tw (tB_tw Γ base d e)
 theorem compWT_tw (base d : Nat) (R : Rows) : ∀ (n : Nat) (aw : Bool) (Γ : Ctx), Tw n (compWT base d n aw Γ R) = true := by
   induction R with
