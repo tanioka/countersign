@@ -35,5 +35,10 @@ python3 web/build.py --single=sign-blocks.html      # HTML 1 個(約 9 MB)。開
 - アプリとして入れる・オフライン: https(か自分の計算機)で配った時だけ働きます。1 回開くと、次からは通信が無くても開けます。新しい版は裏で取っておき、ページを全部閉じて開き直した時に入れ替わります。**置き場の URL は後から変えない**でください(学校の管理者が一斉に入れた端末は、URL が変わると自動で移りません)。
 - HTML 1 個の形に入るのは、ブロック型だけです。
 
+## 公開
+main に入ると、`.github/workflows/web.yml` が試験の後に GitHub Pages へ公開します(https://tanioka.github.io/countersign/ )。初めの 1 回だけ、リポジトリの持ち主が Settings → Pages → Build and deployment → Source で「GitHub Actions」を選び、Actions → web → Run workflow で走らせます。止める時は、同じ Settings → Pages で公開をやめます。
+
+作品の扱い・出典・ライセンスは `about.html` に書き、右の欄の下からたどれます。
+
 ## 試験
 `python3 test_web.py`(Playwright と Chromium が要ります。無ければ飛ばします)。見本 10 個の 70 こまの画面と音を手元の Python と比べ、画面の操作、練習用の装置、フロー型、オフライン、新しい版への入れ替わりと、終わらない作品・終わらない再帰の後に続けられることを確かめます。CI は `.github/workflows/web.yml` です。

@@ -1,4 +1,5 @@
-# ブラウザだけで動く版(web/)を作り、Chromium で見本と操作を試す(test_web.py)。作ったサイトは「web-site」として残す。公開(配る)はまだしない。
+# ブラウザだけで動く版(web/)を作り、Chromium で見本と操作を試す(test_web.py)。作ったサイトは「web-site」として残す。
+# 試験が通ったら GitHub Pages に公開する。Pages を使う設定(Settings → Pages → Source: GitHub Actions)にするまでは、公開の段は飛ばす。
 name: web
 
 on:
@@ -40,3 +41,26 @@ jobs:
           path: web/dist
           include-hidden-files: true
           retention-days: 14
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    name: 公開(GitHub Pages)
+    needs: web
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && github.event.repository.has_pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

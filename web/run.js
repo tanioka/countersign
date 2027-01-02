@@ -120,7 +120,8 @@ window.SignWeb = (() => {
     const cv = el("canvas", {id: "webcv", width: 96, height: 96, tabIndex: 0}); cv.setAttribute("aria-label", "ゲームの画面");
     const g = cv.getContext("2d");
     const spk = speaker(), dev = bench(el, (...e) => ev(...e)), bar = el("div", {className: "row"}, go, stop, fps);
-    side.prepend(el("div", {id: "web", className: small ? "small" : ""}, bar, cv, keys, dev.box, log)); app(el, bar, status);
+    side.prepend(el("div", {id: "web", className: small ? "small" : ""}, bar, cv, keys, dev.box, log));
+    if (!window.SIGN_WORKER) side.append(el("a", {href: "./about.html", textContent: "このサイトについて(作品の扱い・使っている物)", style: "font-size:12px;color:var(--muted)"})); app(el, bar, status);
     let w = null, ok = false, playing = false, quiet = 0, last = {}, shown = "", held = new Set(), logs = "";
     const send = m => w.postMessage(m);
     const ev = (...e) => { if (playing) send({t: "ev", e}); };

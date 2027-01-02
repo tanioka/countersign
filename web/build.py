@@ -19,7 +19,7 @@ NOTICE = """このサイトに入っている物
 - Sign 言語: https://github.com/johnny-shaman/Sign(利用の条件は license/ の文書)
 - Pyodide %s(pyodide/ の中): Mozilla Public License 2.0。源は https://github.com/pyodide/pyodide
 - CPython の標準ライブラリ(pyodide/python_stdlib.zip): Python Software Foundation License。https://docs.python.org/3/license.html
-- 英語の段の表: 『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室。http://www.cefr-j.org/download.html
+- 英語の段の表: 『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室。(URL: http://www.cefr-j.org/download.html より 2027 年 1 月ダウンロード)
 """ % PYODIDE
 
 
@@ -82,7 +82,7 @@ def build(out):
     shutil.copyfile(os.path.join(HERE, "worker.mjs"), os.path.join(out, "worker.mjs"))
     for n in (128, 256, 512): shutil.copyfile(os.path.join(ROOT, "assets", f"countersign_{n}.png"), os.path.join(out, f"icon-{n}.png"))
     head = lambda s: s.replace("</title>", "</title>\n" + HEAD.rstrip("\n"), 1)
-    for n, s in (("index.html", head(page())), ("flow.html", head(page(True))), ("manifest.json", json.dumps(MANIFEST, ensure_ascii=False, indent=1)), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
+    for n, s in (("index.html", head(page())), ("flow.html", head(page(True))), ("about.html", open(os.path.join(HERE, "about.html"), encoding="utf-8").read().replace("@PYODIDE@", PYODIDE)), ("manifest.json", json.dumps(MANIFEST, ensure_ascii=False, indent=1)), ("NOTICE.txt", NOTICE)): open(os.path.join(out, n), "w", encoding="utf-8", newline="\n").write(s)
     shutil.copytree(os.path.join(ROOT, "license"), os.path.join(out, "license"))
     open(os.path.join(out, ".nojekyll"), "w").close()                    # GitHub Pages に、置いたファイルをそのまま配らせる
     with open(os.path.join(out, "sw.js"), "w", encoding="utf-8", newline="\n") as f: f.write(worker_js(out))      # 最後に作る(ほかのファイルの名前と中身を見る)
