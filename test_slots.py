@@ -161,6 +161,7 @@ def al(*_): raise TO()
 if hasattr(signal, "SIGALRM"): signal.signal(signal.SIGALRM, al)
 D = tempfile.mkdtemp()
 def interp(t):
+    t = emu_cpu.known(t)
     S.STRICT_GATES = True; S.MEMORY.clear(); S.WARNINGS.clear()
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): r = S.run(t)
@@ -168,6 +169,7 @@ def interp(t):
     except TO: raise
     except BaseException as e: return "断り %s %s" % (type(e).__name__, str(e)[:80])
 def comp(t):
+    t = emu_cpu.known(t)
     f = os.path.join(D, "s.sn"); open(f, "w", encoding="utf-8").write(t); o, e = io.StringIO(), io.StringIO()
     A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False      # 前の呼びの指定を持ち越さない
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([f, "--no-lint", "--target=linux", "--strict"])

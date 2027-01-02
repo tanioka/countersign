@@ -71,7 +71,7 @@ MEND = [("([+ 1,] `abca`) = `bcdb`", "`bcdb`"), ("s : `abca`\n`bc` = ([> \\a,] s
         ("rp : n ? [n 1] * 2\nnx : n ? n + 1\n\n[nx,] (rp 3)", "[4 2 4 2]"), ("0x10000 # 3\nrp : n ? [n 1] * 2\n\n[+ 1,] (rp (@0x10000))", "[4 2 4 2]"),
         ("0x10000 # 65\n0x10000 # (`abc` ' 9)\n@0x10000", "65"), ("tl : [x ~r] ? r\n\ntl (\\a , \\b , \\c)", "`bc`"), (UP + "[up,] \\a \\b", "`AB`")]
 KEEP = [("m : [1 2 3] , [4 5 6]\nid : [~v] ? ||v||\n\n(id m~) + (id m)", "8"), ("dv : x ? 6 / (x - 2)\n" + LEN + "\n(len ([dv,] 1 2 3)) + (len ([dv,] 1 2 3)~)", "4"), ("ad : a [~v] ? a + ||v||\nmk : n ? [n (n + 1)]\nev : x ? (x % 2 = 0) & x\n\nad (ev 3) (mk 7)~", "8"), ("dup : c ? c c\n\n||[dup,] `ab`||", "2"),
-        ("s : `hello`\n" + UP + "r : [up,] (s ' [8 ~ 9])\n\n||r||", "!_"), ("s : `hello`\ndg : c ? (c < \\e) & (c - \\a)\ngo : [~q] ? [dg,] q\n\n||go (s ' 1)||", "0"), (LEN + "mk : n ? [n (n + 1)] , [n n]\nap : f n ? len (@f n)~\n\nap $mk 3", "4")]
+        ("s : `hello`\n" + UP + "r : [up,] (s ' [8 ~ 9])\n\n||r||", "!_"), ("s : `hello`\ndg : c ? (c < \\e) & (c - \\a)\ngo : [~q] ? [dg,] q\n\n||go (s ' 1)||", "0"), (LEN + "mk : n ? [n (n + 1)] , [n n]\nval : x ? x\n\nap : f n ? len (val (@f n))~\n\nap $mk 3", "4")]
 def same(v):
     v = T.norm(v); m = re.fullmatch(r"\[(\\.(?:,\\.)*)\]", v); v = "`" + m[1][1::3] + "`" if m else v      # 要素が文字だけの器は文字列(数の答えが消えて、文字だけが残った並び)
     return re.sub(r"^`(.)`$", r"\\\1", v)                        # 長さ 1 の文字列と文字は、出した字が同じ

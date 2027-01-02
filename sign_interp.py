@@ -198,6 +198,7 @@ FIXES = [
     ("G7: 関数に", "関数を呼んで値にしてから使う。`-inc 5` → `-(inc 5)`、`|inc| 5` → `|inc 5|`"),
     ("G7: 前置・後置の点なし", "`[-_,]` などの代わりに `x ? -x` のような名前付きの関数を書く"),
     ("G7: [~_]", "`x ? ~x` のような名前付きの関数を書く"),
+    ("G7: 中身に種類の未知な物が見える器", "読んだ所を `val : x ? x` のような関数に通してから並べる"),
     ("G7:", "関数を名前付きにして、実引数の位置に並べる"),
     ("G13:", "穴 `!_` を前から数えた個数の中に置く。`inc 5 !_` → `inc !_ 5` か `inc 5`"),
     ("G15:", "既定値のある口には `_`(既定値を使う)でなく、穴 `!_` を書く。`gd _ xs` → `gd !_ xs`"),
@@ -554,6 +555,7 @@ def import_names(path, seen=()):
         out |= more
     return out
 _IMPORT_DEFS = {}
+_BESIDE = {}                                    # 読んだ木の控え。見るだけで、書き換えも走らせもしない
 def spread_path(n, own):
     """撒く取り込みの行 n(括った形も)の、ファイルの綴り。取り込みの行でなければ None"""
     d = n[1] if n[0] == "export" else n
@@ -563,15 +565,26 @@ def spread_path(n, own):
     while p[0] == "block" and isinstance(p[1], tuple): p = p[1]
     if p[0] == "id" and len(p) == 2 and p[1] not in own: p = ("lit", p[1] + ".sn")
     return p[1] if p[0] == "lit" and isinstance(p[1], str) else None
+def parse_beside(full):
+    """ほかのファイルを読んで木にする。いま読んでいるファイルの行の控え(知らせに載せる行)は変えない。読めなければ None"""
+    global PARSE_FILE
+    try: key = (full, os.stat(full).st_mtime_ns, COMPARE_LOW[0], LIST_V2[0])
+    except OSError: return None
+    if key in _BESIDE: return _BESIDE[key]
+    keep = PARSE_FILE, CURLINE[0]; IMPORT_STACK.append(full)
+    try:
+        with open(full, encoding="utf-8") as fh: _BESIDE[key] = parse_source(fh.read())
+    except Exception: return None
+    finally: IMPORT_STACK.pop(); PARSE_FILE, CURLINE[0] = keep
+    return _BESIDE[key]
 def import_defs(full, seen=()):
     """撒く取り込みが範囲に入れる名前を、読んだ木で見る(欄の名前は数えない。走らせない)。読めなければ None"""
     if full in seen: return set()
     try: key = (full, os.stat(full).st_mtime_ns)
     except OSError: return None
     if key in _IMPORT_DEFS: return _IMPORT_DEFS[key]
-    try:
-        with open(full, encoding="utf-8") as fh: sub = parse_source(fh.read())
-    except Exception: return None
+    sub = parse_beside(full)
+    if sub is None: return None
     own = {d[1] for n in sub for d in [n[1] if n[0] == "export" else n] if d[0] == "def" and isinstance(d[1], str)}
     pub = {n[1][1] for n in sub if n[0] == "export" and n[1][0] == "def" and isinstance(n[1][1], str)}
     out = set(pub or own)
@@ -1155,6 +1168,165 @@ def static_param_dup(nodes):
                 elif sp[0] != "name" and len(sp) > 3 and isinstance(sp[3], dict): walk(list(sp[3].values()), depth + 1)
     walk(nodes, 0)
     if found: raise min(found, key=lambda t: t[:3])[3]
+def static_spread(nodes):
+    """G7(§5 Q20): 中身に種類の未知な物(先の分からない `@x`、R78)の見える器を、後置 `~` で撒く所を探す。見つけた節を返す(無ければ None)。
+    種類は (根が未知か, 中身に見える未知: 0 無い・1 その場だけ〔`,` の並びなど。関数の答えを通すと見えない〕・2 関数の答えを通しても見える)。関数は "L"。裸の仮引数は値(§3.1 の表)なので、未知は関数の口で値になる。
+    括りの仮引数は、渡された物の種類ごとに本体を読む(R24)。見落としはあるが、断りすぎない側に倒す"""
+    A, U = (False, 0), (True, 0)
+    tops = {}
+    def defs(ns, base, seen):
+        d_of = lambda n: n[1] if n[0] == "export" else n
+        own = {d_of(n)[1] for n in ns if d_of(n)[0] == "def" and isinstance(d_of(n)[1], str)}
+        for n in ns:
+            if d_of(n)[0] == "def" and isinstance(d_of(n)[1], str): tops.setdefault(d_of(n)[1], d_of(n)[2])
+        for n in ns:                                                   # 撒く取り込みの定義。読めなければ、その名前は値と見る
+            q = spread_path(n, own); full = import_path(base, q) if q is not None else None
+            if full is None or full in seen: continue
+            sub = parse_beside(full)
+            if sub is None: continue
+            defs(sub, os.path.dirname(full), seen | {full})
+    defs(nodes, os.path.dirname(IMPORT_STACK[-1]) if IMPORT_STACK else os.getcwd(), frozenset())
+    table, seen_, moved, found, gone = {}, set(), [False], [None], set()
+    def strip(x):
+        while isinstance(x, tuple) and len(x) == 2 and x[0] == "block" and isinstance(x[1], tuple): x = x[1]
+        return x
+    def join(ks):
+        ks = [k for k in ks if k != "L"]
+        return (any(k[0] for k in ks), max((k[1] for k in ks), default=0))
+    def box(ks, n=2):                                                       # 並べた物の器。1 つならその物(`[x] ≅ x`)
+        if len(ks) == 1: return ks[0]
+        return (False, max(0 if k == "L" else n if k[0] else min(n, k[1]) for k in ks)) if ks else A
+    def spread(x, sc):                                                 # `x~`
+        s = strip(x)
+        if s[0] == "post" and s[1] == "~": return A                    # `x~~` は撒く項の撒き。表に無い形なので見ない
+        k = kind(x, sc)
+        if x[0] == "id" and x[1] not in sc and called(x[1]): k = (k[0], 0) if k != "L" else k      # `q : k 1`。呼びの答えに付けた名前の中身は見えない
+        named = x[0] == "id" and not (x[1] not in sc and tops.get(x[1], ("",))[0] == "block")      # `q : @p` の `q~` は断らず、`q : (@p)` の `q~` は断る
+        plain = x[0] in ("id", "block", "struct", "norm", "abs")           # 印の付いた核(`@i~`・`-(@p)~`)は表に無い形なので見ない
+        if plain and k != "L" and (k[1] or k[0] and not named) and found[0] is None: found[0] = x
+        return A
+    def called(nm):
+        d = strip(tops.get(nm, ("",)))
+        if d[0] != "seq": return False
+        f = func(d[1][0], {})
+        return f is not None and len(d[1]) - 1 == len(f[0][1])
+    def once(key, fn):                                                 # 再帰は「値」から始める。1 回りに 1 度だけ読み、表が変わらなくなるまで全体を回す(下の輪)
+        if key in seen_: return table.get(key, A)
+        seen_.add(key); r = fn(); o_ = table.get(key, A)
+        n_ = r if r == o_ else "L" if "L" in (r, o_) else join([r, o_])
+        if n_ != o_: table[key] = n_; moved[0] = True
+        return n_
+    def func(x, sc):                                                   # 関数なら (節, 範囲, 鍵)
+        x = strip(x)
+        if x[0] == "lam": return x, sc, id(x)
+        if x[0] == "id":
+            if x[1] in sc: return None
+            d = tops.get(x[1]); return func(d, {}) if d is not None and d is not x else None
+        if x[0] == "input":
+            y = strip(x[1])
+            if y[0] == "addr": return func(y[1], sc)
+            if y[0] == "id" and ("$", y[1]) in sc: return sc["$", y[1]]
+            if y[0] == "id" and y[1] not in sc and y[1] in tops and strip(tops[y[1]])[0] == "addr": return func(strip(tops[y[1]])[1], {})
+        return None
+    def names(sp):
+        return [sp[1]] if sp[0] == "name" else [q for q in sp[1] if isinstance(q, str)] + ([sp[2]] if isinstance(sp[2], str) else [])
+    def call(f, args, src=(), at=None):                                # src は実引数の節、at はその範囲
+        x, sc, key = f; sc = dict(sc)
+        for sp, y in zip(x[1], src):                                   # 渡した `$f` の先は、呼んだ所で分かる
+            y = strip(y); g = y[0] == "addr" and func(y[1], at) or y[0] == "id" and at.get(("$", y[1]))
+            if g and sp[0] == "name": sc["$", sp[1]] = g
+        y = strip(x[2])
+        if y[0] == "input" and strip(y[1])[0] == "id":                     # `g : p ? @p` に `$f` を渡せば、答えは関数
+            for sp, z in zip(x[1], src):
+                if sp[0] == "name" and sp[1] == strip(y[1])[1] and strip(z)[0] == "addr" and func(strip(z)[1], at): return "L"
+        for sp, a in zip(x[1], args + [A] * len(x[1])):
+            if sp[0] == "name": sc[sp[1]] = A
+            else:
+                sub = a if isinstance(a, list) else [a]
+                ns = [q for q in sp[1] if isinstance(q, str)]
+                for i, q in enumerate(ns): sc[q] = (sub[i][0], 0) if i < len(sub) and sub[i] != "L" else A
+                if isinstance(sp[2], str): gone.add(sp[2]); sc[sp[2]] = (False, 1 if any(k != "L" and k[0] for k in sub[len(ns):]) and (ns or len(sub) > 1) else 0)
+        return once((key, tuple(sorted((str(k), str(v[2]) if k[0] == "$" else v) for k, v in sc.items() if v != A))), lambda: ret(x[2], sc))
+    def ret(x, sc):                                                    # 関数の答え。中身が見えるのは、空白の並びだけ
+        y = strip(x)
+        if y[0] == "cases":
+            for c, v in y[1]:
+                if isinstance(c, tuple): kind(c, sc)
+            return join([ret(v, sc) for _, v in y[1] if isinstance(v, tuple)])
+        k = kind(y, sc)
+        return (k[0], k[1] if k[1] == 2 and not (y[0] == "id" and y[1] in sc) else 0) if k != "L" else k
+    def row(items, sc):                                                # 空白の並び。頭から、関数は口の数だけ取る
+        out, i = [], 0
+        while i < len(items):
+            x = items[i]; s = strip(x); i += 1
+            if s[0] == "post" and s[1] == "~" and x[0] != "block": spread(s[2], sc); out.append(A); continue
+            f = func(x, sc)
+            if f is None and s[0] == "sec":
+                kind(s, sc)
+                for y in items[i:]: arg(y, sc)
+                out.append(A); break
+            if f is not None:
+                n = len(f[0][1]); got = items[i:]
+                if any(strip(y)[0] == "sec" for y in got): out.append(A); break      # 点なしが後ろを取るので、口の数が書いた数と違う
+                flow = any(strip(y)[0] == "post" and strip(y)[1] == "~" for y in got)
+                last = f[0][1][-1][0] == "destr" if f[0][1] else False
+                ks = [arg(y, sc) for y in got]
+                if any(strip(y)[0] == "id" and (strip(y)[1] in gone if strip(y)[1] in sc else strip(y)[1] not in tops) for y in got): out.append(A); break      # 消える実引数(定義の無い名前・空かもしれない残り)があると、口が足りなくなる
+                if flow: out.append(A if any(sp[0] != "name" for sp in f[0][1]) else call(f, [])); break
+                if len(ks) < n: out.append("L"); continue
+                if last: r = call(f, ks[:n - 1] + [ks[n - 1:]], got[:n - 1], sc); i = len(items)
+                else: r = call(f, ks[:n], got[:n], sc); i += n
+                if r == "L" : out.append("L"); continue
+                out.append(r); continue
+            out.append(kind(x, sc))
+        return box(out)
+    def arg(y, sc):
+        if y[0] == "post" and y[1] == "~": return spread(y[2], sc)
+        return kind(y, sc)
+    def kind(x, sc):
+        if not isinstance(x, tuple) or not x: return A
+        t = x[0]
+        if t == "lit": return A
+        if t == "block" and isinstance(x[1], tuple) and len(x) == 2: return kind(x[1], sc)
+        if t == "id":
+            if x[1] in sc: return sc[x[1]]
+            if x[1] not in tops: return A
+            d = tops[x[1]]
+            return "L" if strip(d)[0] == "lam" else once(("名", x[1]), lambda: kind(d, {}))
+        if t == "lam": return "L"
+        if t == "sec":
+            if len(x) > 3 and isinstance(x[3], tuple): kind(x[3], sc)
+            return "L"
+        if t == "input":
+            if func(x, sc): return "L"
+            k = kind(x[1], sc); y = strip(x[1])
+            return A if y[0] == "id" and y[1] not in sc and y[1] not in tops else U
+        if t == "addr": return A
+        if t == "seq": return row(x[1], sc)
+        if t == "prod": return box([arg(y, sc) for y in x[1]], 1)
+        if t == "struct": return (False, max([0] + [1 for k in [kind(v, sc) for _, v in x[1] if isinstance(v, tuple)] if k != "L" and (k[0] or k[1])]))
+        if t == "post" and x[1] == "~": spread(x[2], sc); return A
+        if t == "cases": return join([kind(y, sc) for c, v in x[1] for y in (c, v) if isinstance(y, tuple)][0:] and [kind(v, sc) for c, v in x[1] if isinstance(v, tuple)])
+        if t == "cmp": ks = [kind(y, sc) for y in x[1]]; return (any(k != "L" and k[0] for k in ks), 0)
+        if t == "bin":
+            a, b = arg(x[2], sc), arg(x[3], sc)
+            if x[1] == "'" and a != "L" and a[1]: return U
+            return (any(k != "L" and k[0] for k in (a, b)), 2 if any(k != "L" and k[1] == 2 for k in (a, b)) else 0 if x[1] in ("|", "&") else 0)
+        ks = [kind(y, sc) for y in x[1:] if isinstance(y, tuple)]
+        return (any(k != "L" and k[0] for k in ks), 0)
+    for _ in range(50):                                                # 種類は「未知」の方へだけ動くので、じきに止まる
+        seen_.clear(); moved[0] = False; found[0] = None
+        for n in nodes:
+            d = n[1] if n[0] == "export" else n
+            v = d[2] if d[0] == "def" else d
+            if d[0] in ("importspread", "opdef"): continue
+            f = strip(v)
+            if f[0] == "lam":
+                if all(sp[0] == "name" for sp in f[1]): call((f, {}, id(f)), [])
+            else: kind(v, {})
+        if not moved[0]: return found[0]
+    return None
+
 def strict_gate(msg, node=None):
     if STRICT_GATES:
         e = locate(Gate(msg), node)
@@ -9350,6 +9522,10 @@ def run(src, env=None):
             if d_[0] == "def" and d_[1] not in fd_: fd_[d_[1]] = d_[2]
         DEFRHS[0] = fd_                                            # R143: 両方のモードで、名前の右辺が実体の結果か(長さの見えない器)を綴りで見る
         if STRICT_GATES: FILE_DEFNODES[0] = fd_
+    if STRICT_GATES and not DVS[0] and not BLANK_OK[0] and (fresh or id(env) in IMPORT_ENVS):      # 既定のモード(DVS・lenient)は、今までどおり走らせる
+        try: u_ = static_spread(nodes0)
+        except Exception: u_ = None                                # 読み切れない源は断らない
+        if u_ is not None: strict_gate("G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は、数か関数か分からない。R78・§5 Q20)", u_)
     if READ_ONLY[0]:                                              # --asm --strict: 読む段(断り・知らせ・関数の定義の門)だけを通し、行は走らせない
         try: hoist_lambdas(nodes, env, True)                      # 関数の定義の門は、行を走らせずに見る(D1 で走る時は自分の行で見る。ここは門を見るだけ)
         finally: RO_UNKNOWN.clear(); RO_READS.clear()

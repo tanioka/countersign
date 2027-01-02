@@ -7,11 +7,11 @@ HERE = os.path.dirname(os.path.abspath(__file__)); D = tempfile.mkdtemp(); bad =
 shutil.copy(os.path.join(HERE, "std.sn"), D); open(os.path.join(D, "option.ms"), "w").write("layer : 1\n")
 def sh(*a): return subprocess.run([sys.executable, *a], cwd=D, capture_output=True, text=True, input="", timeout=300)
 HEAD = "`std.sn`@~\nsq : x ? x * x\npos : x ? x > 2\nsay : x ? seq2 (print_int x) (x + 1)\nls : [~l] ? (say 1) l~\n\n"
-def check(src, want, asm=True):
+def check(src, want, asm=True, strict=True):
     """asm: True なら出せる事、False なら断る事、None ならどちらでもよい"""
     global bad
     open(os.path.join(D, "t.sn"), "w").write(HEAD + src); why = []
-    for a in ((), ("--check-int",), ("--strict",)):
+    for a in ((), ("--check-int",), ("--strict",))[:3 if strict else 2]:
         p = sh(os.path.join(HERE, "sign.py"), *a, "t.sn")
         if p.stdout != want: why.append((a, p.stdout, p.stderr[-200:]))
     c = sh(os.path.join(HERE, "sign.py"), "--asm", "--no-lint", "t.sn")
@@ -27,7 +27,7 @@ for e, w in [("[sq,] [1 2 3]~", "[1 4 9]"), ("[sq,] 1 2 3", "[1 4 9]"), ("[sq,] 
              ("[sq,] 1 (3 < 2) 3", "[1 9]"), ("([sq,] 1 2 3) ([sq,] 4 5)~", "[1 4 9 16 25]")]: check(L(e), w + "\n")      # 実引数の `!_` は消える(R95)
 check("xs : 1 2 3\n" + L("[sq,] xs~") + L("[sq,] xs"), "[1 4 9]\n[1 4 9]\n")
 check("xs : [sq,] [1 2 3]~\nprintln_int (xs ' 1)\n", "4\n"); check("println_int ||([sq,] [1 2 3]~)||\n", "3\n"); check("println_int ([+] ([sq,] 1 2 3)~)\n", "14\n"); check("println_int ([sq,] 4)\n", "16\n")
-check("0x20000 # 7\nxs : 1 (@0x20000) 2\n" + L("[sq,] xs~"), "[1 49 4]\n"); check("0x20000 # 2\n" + L("[sq,] 1 (3 < (@0x20000)) 3"), "[1 9]\n")
+check("0x20000 # 7\nxs : 1 (@0x20000) 2\n" + L("[sq,] xs~"), "[1 49 4]\n", strict=False); check("0x20000 # 7\nval : x ? x\n\nxs : 1 (val (@0x20000)) 2\n" + L("[sq,] xs~"), "[1 49 4]\n")      # --strict は、読んだ物の見える並びを `~` で撒く形を断る(G7。test_spread_unknown.py); check("0x20000 # 2\n" + L("[sq,] 1 (3 < (@0x20000)) 3"), "[1 9]\n")
 check("fib : n ?\n\tn < 2 : n\n\t(fib (n - 1)) + (fib (n - 2))\n\n" + L("[fib,] [1 ~ 10]~"), "[1 1 2 3 5 8 13 21 34 55]\n")
 check("println_int ([+] ([pos,] 1 2 3 4)~)\nprintln_int ||([pos,] 1 2 3 4)||\n", "7\n2\n")                       # 答えが `!_` の要素は消える(R50 の `F a , F b` と V4)
 check("big : x ? x * 9223372036854775807\nprintln_int ((([big,] 1 2) ' 0) = 9223372036854775807 & 1)\n", "1\n", None)

@@ -1357,14 +1357,14 @@ oy88: strict=[-5 0]       default=[-5 0]       sasm=[-5 0]
 oy89: strict=[-5 0]       default=[-5 0]       sasm=[-5 0]        
 oy90: strict=[7 -5 0]     default=[7 -5 0]     sasm=[7 -5 0]      
 oy91: strict=[7 -5]       default=[7 -5]       sasm=[7 -5]        
-oy92: strict=5            default=5            sasm=5             
-oy93: strict=5            default=5            sasm=5             
-oy94: strict=5            default=5            sasm=5             
-oy95: strict=5            default=5            sasm=5             
+oy92: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=5            sasm=5             
+oy93: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=5            sasm=5             
+oy94: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=5            sasm=5             
+oy95: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=5            sasm=5             
 oy96: strict=5            default=5            sasm=5             
 oy97: strict=[4 6]        default=[4 6]        sasm=[4 6]         
 oy98: strict=4            default=4            sasm=4             
-oy99: strict=4            default=4            sasm=4             
+oy99: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=4            sasm=4             
 oy100: strict=5            default=5            sasm=5             
 oy101: strict=0r6          default=0r6          sasm=0r6           
 oy102: strict=0r4          default=0r4          sasm=0r4           
@@ -1434,20 +1434,20 @@ ow5: strict=5            default=5            sasm=5
 ow6: strict=[5 6]        default=[5 6]        sasm=[5 6]         
 ow7: strict=[6]          default=[6]          sasm=[6]           
 ow8: strict=5            default=5            sasm=5             
-ow9: strict=6            default=6            sasm=6             
+ow9: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=6            sasm=6             
 ow10: strict=`bc`         default=`bc`         sasm=`bc`          
-ow11: strict=20           default=20           sasm=20            
-ow12: strict=[2 9]        default=[2 9]        sasm=[2 9]         
-ow13: strict=11           default=11           sasm=11            
-ow14: strict=21           default=21           sasm=21            
-ow15: strict=20           default=20           sasm=20            
-ow16: strict=10           default=10           sasm=10            
-ow17: strict=10           default=10           sasm=10            
-ow18: strict=!_           default=!_           sasm=!_            
-ow19: strict=!_           default=!_           sasm=!_            
-ow20: strict=21           default=21           sasm=21            
-ow21: strict=21           default=21           sasm=21            
-ow22: strict=3            default=3            sasm=3             
+ow11: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=20           sasm=20            
+ow12: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=[2 9]        sasm=[2 9]         
+ow13: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=11           sasm=11            
+ow14: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=21           sasm=21            
+ow15: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=20           sasm=20            
+ow16: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=10           sasm=10            
+ow17: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=10           sasm=10            
+ow18: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=!_           sasm=!_            
+ow19: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=!_           sasm=!_            
+ow20: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=21           sasm=21            
+ow21: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=21           sasm=21            
+ow22: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=3            sasm=3             
 ou1: strict=[[1 2] [3 4 5]] default=[[1 2] [3 4 5]] sasm=[[1 2] [3 4 5]]
 ou2: strict=5            default=5            sasm=5             
 ou3: strict=[1 2]        default=[1 2]        sasm=END trap        <<<
@@ -1602,7 +1602,7 @@ ln08: strict=4            default=4            sasm=4
 ln09: strict=4            default=4            sasm=4             
 ln10: strict=4            default=4            sasm=4             
 ln11: strict=2            default=2            sasm=2             
-xq01: strict=[4 5]        default=[4 5]        sasm=[4 5]         
+xq01: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=[4 5]        sasm=[4 5]         
 xq02: strict=[4 5]        default=[4 5]        sasm=[4 5]         
 xq03: strict=[1 2 4 5]    default=[1 2 4 5]    sasm=[1 2 4 5]     
 xq04: strict=[6 9]        default=[6 9]        sasm=[6 9]         
@@ -1898,18 +1898,18 @@ mq13: strict=[[10] [10]]  default=[[10] [10]]  sasm=[[10] [10]]
 mq14: strict=[[10]]       default=[[10]]       sasm=[[10]]        
 mq15: strict=[[10 12]]    default=[[10 12]]    sasm=[[10 12]]     
 pz01: strict=[2 3]        default=[2 3]        sasm=[2 3]         
-pz02: strict=2            default=2            sasm=2             
-pz03: strict=6            default=6            sasm=6             
-pz04: strict=18           default=18           sasm=18            
-pz05: strict=6            default=6            sasm=6             
-pz06: strict=[5 3]        default=[5 3]        sasm=[5 3]         
-pz07: strict=[5 3]        default=[5 3]        sasm=[5 3]         
-pz08: strict=8            default=8            sasm=8             
-pz09: strict=8            default=8            sasm=8             
-pz10: strict=[6 4]        default=[6 4]        sasm=[6 4]
+pz02: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=2            sasm=2             
+pz03: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=6            sasm=6             
+pz04: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=18           sasm=18            
+pz05: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=6            sasm=6             
+pz06: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=[5 3]        sasm=[5 3]         
+pz07: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=[5 3]        sasm=[5 3]         
+pz08: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=8            sasm=8             
+pz09: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=8            sasm=8             
+pz10: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=[6 4]        sasm=[6 4]         
 pz11: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(前置の `~`)   <<<
 pz12: strict=-10          default=-10          sasm=-10           
-pz13: strict=8            default=8            sasm=8             
+pz13: strict=ERR G7: 中身に種類の未知な物が見える器は、後置の `~` で撒けません(番地から読んだ `@p` は default=8            sasm=8             
 fs01: strict=3            default=3            sasm=3             
 fs02: strict=30           default=30           sasm=ASMERR t.sn: 出せません: まだ出せない形です(点なしの関数 `[+ 1]`・`[* n,]`)   <<<
 fs03: strict=3            default=3            sasm=3             

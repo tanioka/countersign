@@ -293,6 +293,15 @@ def run_asm(text, entry="_.main", linux=False):
     return ("ok", "__" if cpu.r["x0"] == 0x8000000000000000 else s64(cpu.r["x0"]))
 
 
+def known(s):
+    """値を隠すために番地から読んだ数 `(@0x…)` を、`val : x ? x` に通す。--strict が断る形(読んだ物の見える並びを `~` で撒く。G7、test_spread_unknown.py)の時だけ。ほかの源はそのまま"""
+    import re, sign_interp as S
+    keep = S.STRICT_GATES, list(S.WARNINGS), S.PARSE_FILE; S.STRICT_GATES = True
+    try: hit = S.static_spread(S.parse_source(s)) is not None
+    except Exception: hit = False                       # 読めない源は、そのまま渡して断りを見る
+    finally: S.STRICT_GATES, S.WARNINGS[:], S.PARSE_FILE = keep
+    return "val : x ? x\n\n" + re.sub(r"\(@(0x[0-9A-Fa-f]+)\)", r"(val (@\1))", s) if hit else s
+
 def interp(src):
     d = tempfile.mkdtemp(); p = os.path.join(d, "t.sn"); open(p, "w", encoding="utf-8").write(src)
     r = subprocess.run([sys.executable, os.path.join(HERE, "sign.py"), p, "--check-int"], capture_output=True, text=True, timeout=60)
