@@ -555,6 +555,7 @@ def import_names(path, seen=()):
         out |= more
     return out
 _IMPORT_DEFS = {}
+_BESIDE = {}                                    # 読んだ木の控え。見るだけで、書き換えも走らせもしない
 def spread_path(n, own):
     """撒く取り込みの行 n(括った形も)の、ファイルの綴り。取り込みの行でなければ None"""
     d = n[1] if n[0] == "export" else n
@@ -567,11 +568,15 @@ def spread_path(n, own):
 def parse_beside(full):
     """ほかのファイルを読んで木にする。いま読んでいるファイルの行の控え(知らせに載せる行)は変えない。読めなければ None"""
     global PARSE_FILE
+    try: key = (full, os.stat(full).st_mtime_ns, COMPARE_LOW[0], LIST_V2[0])
+    except OSError: return None
+    if key in _BESIDE: return _BESIDE[key]
     keep = PARSE_FILE, CURLINE[0]; IMPORT_STACK.append(full)
     try:
-        with open(full, encoding="utf-8") as fh: return parse_source(fh.read())
+        with open(full, encoding="utf-8") as fh: _BESIDE[key] = parse_source(fh.read())
     except Exception: return None
     finally: IMPORT_STACK.pop(); PARSE_FILE, CURLINE[0] = keep
+    return _BESIDE[key]
 def import_defs(full, seen=()):
     """撒く取り込みが範囲に入れる名前を、読んだ木で見る(欄の名前は数えない。走らせない)。読めなければ None"""
     if full in seen: return set()
