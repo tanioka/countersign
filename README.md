@@ -107,6 +107,7 @@ T=30.57 C RH=38.44 %
 | `std.sn` | 実装が用意した標準の部品(印字・文字列・並び ほか)【実装】 |
 | `samples/` | 見本。[`DEMOS.md`](samples/DEMOS.md) に動かし方 |
 | `sign_editor.py`・`sign_blocks.html`・`sign_scratch.html`・`sign_projects/` | ブロック編集とゲーム作り(`python3 sign_editor.py`) |
+| `web/` | ブロックのエディタとゲーム機を、ブラウザだけで動く Web サイトにまとめる(`python3 web/build.py --serve`。`web/README.md`) |
 | `sentinel/` | 検証できる判定の見本 |
 | `tests/`・`test_*.py`・`dt.py`・`a64emu.py`・`emu_cpu.py`・`emu_dev.py` | 試験 |
 | `tools/thermometer.py` | **デモ: Sign の温度計**。`python3 tools/thermometer.py --practice` で部品なしでも試せる。配線は [第11巻の第5章](books/11_raspberry-pi.md) |

@@ -46,7 +46,7 @@ import sign_interp as si
 import sign_gfx
 
 DEF_KINDS = ("def", "export", "opdef")
-CAUGHT = (SyntaxError, si.SignError, NotImplementedError, RecursionError, OSError)
+CAUGHT = (SyntaxError, si.SignError, NotImplementedError, RecursionError, OSError, si.Cut, si.WorkLimit)      # 後ろの 2 つは、終わらない再帰などの打ち切り(V10)
 
 
 class Console:
@@ -78,7 +78,10 @@ class Console:
             if src and 0 < ln <= len(src):
                 self.say(f"  {ln:>4} | {src[ln - 1]}")
                 self.say(f"       | {''.join(c if c == chr(9) else ' ' for c in src[ln - 1][:col - 1])}^")
-        elif isinstance(e, RecursionError): self.say("エラー: 再帰が深すぎます")
+        elif isinstance(e, RecursionError) or isinstance(e, si.Cut) and e.reason == "resource-depth":
+            at = f"{e.line} 行目の" if getattr(e, "line", None) else ""
+            self.say(f"エラー: {at}関数の呼び出しが深くなりすぎたので、打ち切りました(自分を呼び続けて終わらない関数かもしれません)")
+        elif isinstance(e, si.Cut): self.say(f"エラー: {f'{e.line} 行目で' if e.line else ''}{e.what or '計算の量が多すぎる'}ので、打ち切りました")
         else: self.say(f"エラー: {e}")
 
     def reading(self, src):
@@ -224,6 +227,7 @@ class Console:
     # --- 1 こま ---
     def frame(self):
         """1 こま進める。終わりなら False。"""
+        si.WORK[0] = si.DEPTH[0] = 0; si.ACTIVE.clear()                  # 計算の量と深さは、こまごとに数え直す(打ち切った後に前の数が残ると、直しても動かない)
         if self.env is None or self.changed():
             first = self.env is None
             if self.load():
