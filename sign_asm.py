@@ -26705,8 +26705,7 @@ def main_(argv):
         try: raw_ = sign_fnret.lower(raw_)                       # 本体の返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         except sign_fnret.Refuse as e: raise AsmError(str(e)) from e
         import sign_order
-        try: raw_ = sign_order.ahead(raw_)                      # 並びの項は、全部計算してから関数を当てる(書き込みとメモリの読みの順)
-        except sign_rows.Refuse as e: raise AsmError(str(e)) from e
+        raw_ = sign_order.pack(raw_)                            # 外へ働く、`!_` になりうる実引数は、器に集めてから配る
         raw_ = chain_fields(rest_args(close_flows(shut_values(fn_addr_values(raw_))), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}

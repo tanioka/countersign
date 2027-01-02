@@ -3230,6 +3230,9 @@ def ev_tail(n, env):
             PLACE_PENDING.pop(); return ev(n, env)
         if STRICT_GATES and len(items) == 2 and items[0] == HOLE and items[1][0] in ("seq", "block"):    # V10(e1a9e30): 頭の id に当てた呼び出し(`_ (cd (q - 1))`)も返す所
             return ev_tail(items[1], env)
+        if WRITES[0] and STRICT_GATES and len(items) >= 3 and not seq_special(n):
+            _it, vals, done = by_turn(items, env)
+            return done[0] if done else seq_tail(n, items, env, vals) if _it == list(items) else ev_seq(_it, env, vals)
         if STRICT_GATES and any(m[0] == "post" and m[1] == "~" for m in items):
             if STRICT_GATES: r90_stream_gate(items, env)
             _s = spread_vals(items, env)
@@ -4099,8 +4102,8 @@ def resolve_fold(vs):
     並びは左から1項ずつ畳み、次の項はいちばん上の項とだけ結ぶ。
       値·値は積む / 関数·値は口を1つ埋める / 関数·関数は合成 / 値·関数は積む(関数は右からだけ受ける。逆適用は廃止)
     可変長の口は並びの終わりまで受ける。値の上に積まれて口の開いたまま閉じた関数は余ったラムダで、消えて警告する(R48・R52)。"""
-    items = list(vs)
-    acc, pre = items[0], None                            # pre: 積まれた関数の下に残る値
+    it = iter(vs)                                        # 書き込みのある源では、次の項を、前の項を畳んだ後に計算する(by_turn)
+    acc, pre = next(it), None                            # pre: 積まれた関数の下に残る値
     if isinstance(acc, Closure): acc = Pipe(acc)
     def settle(out):                                     # 値になったら、下に残した値と並べる(答えの後ろに流れの残りを積んだ並びは、同じ階に続ける。R51)
         nonlocal acc, pre
@@ -4108,7 +4111,7 @@ def resolve_fold(vs):
             for e in out: pre = join(pre, e)
             acc, pre = pre, None
         else: acc, pre = (join(pre, out) if pre is not None else out), None
-    for x in items[1:]:
+    for x in it:
         if isinstance(acc, Pipe):
             if isinstance(x, Closure):
                 acc.stages.extend(parts_of(x))
@@ -6149,34 +6152,35 @@ def empty_streams_to_marks(items, env):
         except SignError: continue
         if empty_value(v) or (is_unit(v) and x[0] in ("block", "id") and not isinstance(v, (int, str))): out[i] = NOFLOW
     return out
-def spread_vals(items, env):
-    """撒く実引数 `x~` に、2 度評価すると跡の残りうる式(呼びなど)がある並び: 項を書いた順に 1 回ずつ評価し、空の流れを `_` の印に替えて
-    (並び, 値の並び) を返す(r84_whole・empty_streams_to_marks と同じ読み)。そういう実引数が無ければ None(今までどおり、調べてから評価する)"""
-    def cand(m):
-        if not (m[0] == "post" and m[1] == "~"): return None
-        x = m[2]
-        while x[0] in ("block", "seq") and isinstance(x[1], list) and len(x[1]) == 1 and isinstance(x[1][0], tuple): x = x[1][0]
-        return x if x != MARK and x[0] in ("block", "prod") and not pure_node(x) else None
-    if not any(cand(m) is not None for m in items): return None
-    out, vals = list(items), [None] * len(items)
-    for i, m in enumerate(items):
-        if m == MARK or m == HOLE: continue
-        x = cand(m)
-        if x is None:
-            z = empty_streams_to_marks([m], env)[0] if m[0] == "post" and m[1] == "~" else m
-            if z == MARK: out[i] = MARK
-            elif z == NOFLOW: out[i] = NOFLOW; vals[i] = UNIT
-            else: vals[i] = ev_head(m, env)
-            continue
-        v = ev(m[2], env)
-        if empty_value(v) or (is_unit(v) and x[0] == "block" and not isinstance(v, (int, str))): out[i] = NOFLOW; vals[i] = UNIT; continue
-        if v is ID: strict_gate("G7: 恒等射に後置の `~` は付けられません(中身に関数の見える器を撒く形。`inc _~`・`i~`。R138・§5 Q20)", m)
-        vals[i] = expand(v)
-    if len(items) >= 2 and out[1] in (MARK, NOFLOW) and items[1] != MARK and all(m == MARK or m[0] in ("id", "block") for m in items[2:]):      # R84(r84_whole)
+def spread_twice(m):
+    """撒く実引数 `x~` の、2 度評価すると跡の残りうる x(呼びなど)。違えば None"""
+    if not (m[0] == "post" and m[1] == "~"): return None
+    x = m[2]
+    while x[0] in ("block", "seq") and isinstance(x[1], list) and len(x[1]) == 1 and isinstance(x[1][0], tuple): x = x[1][0]
+    return x if x != MARK and x[0] in ("block", "prod") and not pure_node(x) else None
+def spread_item(m, env):
+    """並びの項 m を 1 回だけ評価し、空の流れを `_` の印か計算の `!_` に替えて、(項, 値) を返す"""
+    x = spread_twice(m)
+    if x is None:
+        z = empty_streams_to_marks([m], env)[0] if m[0] == "post" and m[1] == "~" else m
+        return (MARK, None) if z == MARK else (NOFLOW, UNIT) if z == NOFLOW else (m, ev_head(m, env))
+    v = ev(m[2], env)
+    if empty_value(v) or (is_unit(v) and x[0] == "block" and not isinstance(v, (int, str))): return NOFLOW, UNIT
+    if v is ID: strict_gate("G7: 恒等射に後置の `~` は付けられません(中身に関数の見える器を撒く形。`inc _~`・`i~`。R138・§5 Q20)", m)
+    return m, expand(v)
+def spread_whole(items, out, vals):
+    """R84(r84_whole): 括りの関数が、長さ 0 の流れ 1 つだけを受け、後ろに関数か書いた `_` しか続かなければ、空の器を丸ごと受ける"""
+    if len(items) >= 2 and out[1] in (MARK, NOFLOW) and items[1] != MARK and all(m == MARK or m[0] in ("id", "block") for m in items[2:]):
         f = vals[0]
         if all(m == MARK or isinstance(v, Closure) for m, v in zip(out[2:], vals[2:])) and isinstance(f, Closure) and f.native is None and not f.variadic \
                 and f.params is not None and len(f.params) == len(f.args) + 1 and f.params[-1][0] == "destr": out[1] = ("lit", []); vals[1] = []
     return out, vals
+def spread_vals(items, env):
+    """撒く実引数 `x~` に、2 度評価すると跡の残りうる式(呼びなど)がある並び: 項を書いた順に 1 回ずつ評価し、空の流れを `_` の印に替えて
+    (並び, 値の並び) を返す(r84_whole・empty_streams_to_marks と同じ読み)。そういう実引数が無ければ None(今までどおり、調べてから評価する)"""
+    if not any(spread_twice(m) is not None for m in items): return None
+    got = [(m, None) if m == MARK or m == HOLE else spread_item(m, env) for m in items]
+    return spread_whole(items, [m for m, _ in got], [v for _, v in got])
 def ev_head(m, env):                              # R107: 並びの頭は、既定値の部分適用のまま受ける
     if not STRICT_GATES or m[0] not in ("block", "id"): return ev(m, env)
     _k = KEEP[0]; KEEP[0] = m
@@ -6416,7 +6420,10 @@ def element_seat(items, env):
         if m in (MARK, HOLE) or m[0] in ("post", "input", "hole") or (m[0] == "not" and m[1] == ("hole",)): return NOSEAT
     v0 = ev_head(items[0], env)
     if items[0][0] == "id" and (isinstance(v0, Closure) or v0 is ID or callable(v0)): return NOSEAT      # 名前の関数が頭: 呼び(今の道。末尾呼びもそのまま)
-    raw = [v0] + [ev_head(m, env) for m in items[1:]]
+    if WRITES[0] and STRICT_GATES and len(items) >= 3:
+        _, raw, done = by_turn(items, env, v0)
+        if done: return done[0]
+    else: raw = [v0] + [ev_head(m, env) for m in items[1:]]
     vals = []
     for v in raw:
         if isinstance(v, Open): v = close(v)
@@ -6549,6 +6556,48 @@ def unsized_note():
 def sink_fn(need=0):
     """R143 で `!_` になる適用の残り: 後ろの項を飲む。need は、口がまだ開いている項の数(届くまでは、括りの外の項も飲む。`1 (add3 (g 3) 4) 2` は 1)"""
     c = Closure(native=_sink, variadic=True, arity=0, dead=True); c.sink = need; return c
+WRITES = [False]                                 # 今走らせている源に、書き込み `#` か装置の番地があるか
+def has_writes(nodes):
+    """木に、書き込み `#` か、装置の番地(0x9000000〜0x9FFFFFF)の字面があるか"""
+    work = [nodes]
+    while work:
+        for x in work.pop():
+            if type(x) is tuple and x and (x[0] in ("bin", "sec") and "#" in x[1:3] or x[0] == "lit" and len(x) > 2 and x[2] == "Address" and isinstance(x[1], int) and 0x9000000 <= x[1] < 0xA000000): return True
+            if type(x) is tuple or type(x) is list: work.append(x)
+    return False
+def by_turn(items, env, head=None):
+    """書き込みのある源の並び: 項は書いた順に計算し、口の埋まった関数は、次の項を計算する前に走る(`wb 1 (wb 2)` は 1 を先に書く)。alpha1 に決まりは無く、設計者の alpha2 のコンパイラ
+    (「書き換えのあるプログラムは、どの式も書いた順に計算する」)に合わせた(OPEN_QUESTIONS.md の W11)。
+    途中で埋まる関数が無ければ (並び, 項の値の並び, None) で、今までの道が畳む(空の流れは印に替えてある)。あれば畳み終えて (None, None, (答え,))。head: もう計算した、頭の項の値"""
+    its, vals, n, left = list(items), [], len(items), None        # left: いちばん上の関数の、開いている段の残りの口の数。値なら None
+    def take(i):
+        if i == 0 and head is not None: v = head
+        elif items[i][0] == "post": its[i], v = spread_item(items[i], env)
+        else: v = ev_head(items[i], env)
+        vals.append(v); return v
+    for i in range(n):
+        v = take(i)
+        if v is ID or v is None:                                 # 恒等射か書いた `_` のある並びは、今の道が読み直す
+            for k in range(i + 1, n): take(k)
+            return (*spread_whole(items, its, vals), None)
+        if isinstance(v, Closure):
+            if left is None: f = parts_of(v)[0]; left = float("inf") if f.variadic or f.params and f.params[-1][0] == "destr" else arity(f) - len(f.args)      # 最後の括りの口・可変長の口は、並びの終わりまで受ける
+        elif left is not None: left -= (max(1, len(v)) if isinstance(v, (list, str)) and not isinstance(v, (Struct, Char)) else not is_unit(v))      # 器は、幾つもの口を埋めうる
+        if left is not None and left <= 0 and i < n - 1: break
+    else: return (*spread_whole(items, its, vals), None)
+    k, marked = len(vals), []
+    r90_uncount(items[:k], vals, env)
+    if type(vals[0]) is Closure: vals[0] = hid_tag(vals[0], items, env)
+    def turn():
+        for j in range(n):
+            v = vals[j] if j < k else take(j)
+            if j and (v is ID or v is None): continue           # R126・R43: 途中の恒等射と、値の隣の `_` は消える
+            if items[j][0] == "post": v = flow_scalars(its[:j + 1], vals)[j]
+            if j and SPREAD_ARGS[0]: marked.extend(mark_unseen((items[0], items[j]), (vals[0], v), env) or ())
+            yield v
+    try: return None, None, (resolve_fold(turn()),)
+    finally:
+        for k_ in marked: UNSEEN.pop(k_, None)
 def _ev_seq(items, env, pre=None):
     bracket_concat_note(items)
     has_in = False
@@ -6558,6 +6607,9 @@ def _ev_seq(items, env, pre=None):
         bad = next((m for m in items[1:] if m[0] == "input" and not _known_at(m, env)), None)
         if bad is not None:
             pass                                                       # R126: G6 は廃止。先の分からない `@x` は種類の未知な項(R120)として値の段が畳む
+    if WRITES[0] and STRICT_GATES and pre is None and len(items) >= 3 and not any(m == MARK or m == HOLE for m in items):
+        items, pre, done = by_turn(items, env)
+        if done: return done[0]
     if STRICT_GATES and pre is None and any(m[0] == "post" and m[1] == "~" for m in items):
         r90_stream_gate(items, env)
         _s = spread_vals(items, env); _w = None
@@ -7070,7 +7122,16 @@ def _ev(n, env):
             if holes and m == ("hole",): continue
             if pre_ids and m == ("not", ("hole",)): continue
             if m[0] == "seq" and len(m[1]) >= 2 and not any(x in (MARK, HOLE) for x in m[1]):
-                vs = [ev_head(x, env) for x in m[1]]                       # R121: 括らない `F … x , R` は `[F … x] , R` と同じ。辺の並びの項も、既定値の口の開いた適用のまま受ける(`(fo 1) 4 , 3` は `fo 1 4 , 3`)
+                if WRITES[0] and STRICT_GATES and len(m[1]) >= 3 and not any(x[0] == "post" for x in m[1]):
+                    _nf_ = NOFILL[0]; NOFILL[0] = True
+                    try: _, vs, _done = by_turn(m[1], env)
+                    finally: NOFILL[0] = _nf_
+                    if _done:
+                        _e = comma_edge(_done[0], keep=True, defer=True)
+                        if _e is DROPPED: dropped = True
+                        else: out.append(_e)
+                        continue
+                else: vs = [ev_head(x, env) for x in m[1]]                       # R121: 括らない `F … x , R` は `[F … x] , R` と同じ。辺の並びの項も、既定値の口の開いた適用のまま受ける(`(fo 1) 4 , 3` は `fo 1 4 , 3`)
                 if STRICT_GATES and any(isinstance(v, Closure) for v in vs):
                     _nf_ = NOFILL[0]; NOFILL[0] = True                      # R124・R61 の 2: 辺の既定値は辺を数えてから埋める(FillEdge)
                     try: _fv_ = fold_couple(vs)
@@ -9231,6 +9292,7 @@ def run(src, env=None):
     DEFERRED.clear() if fresh else None
     (NEST_SHAPE.clear(), CUT_SEEN.clear(), DUP_SEEN.clear(), OVF_SEEN.clear(), NOTE_SEEN.clear()) if fresh else None
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
+    WRITES[0] = not fresh and WRITES[0] or has_writes(nodes)
     check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
     env.row_ix = {id(n_): i_ for i_, n_ in enumerate(nodes)}; env.own_ix = {}      # 取り込みと自分の定義の、ファイルの中の先後(並べ替える前に覚える)
