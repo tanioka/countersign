@@ -404,6 +404,7 @@ class Info:
         self.secs = {n: s for n, s in ((n, self.end(n)) for n in self.vals) if is_sec(s)}      # 節の名前 `p : [+ 1]`(`q : p` も)
         def flt(x): return any(flt(y) for y in x) if isinstance(x, (tuple, list)) else type(x) is float
         self.flt = flt(list(nodes))                             # Float の字面がどこかにあるか
+        self.wraps = {}                                          # 並びを包んだ関数(Rows.wrap)の名前 → 中身。まだ関数の一覧に無い物の、外への働きを見るため
         self.dev = devs(list(nodes)); self.louds = {}; self.peeks = {}             # 装置の番地の字面がどこかにあるか。関数 → 書き込み・装置の読みを含むか
         self.fnarg = {}                                         # 関数 → 関数が渡されうる仮引数の番号
         self.crates = None; self.crate_ = {}                    # 関数 → 構造体そのものでありうる残りの口の名前。器と決めると、`mk (f0 (mk 1 5)) 1`(`f0 : [~p] ? p`)を、長さの見えない器を口 2 つへ渡す呼び(R143)と読んでしまう
@@ -1263,6 +1264,7 @@ class Info:
             if isinstance(y, list): return any(walk(z, out) for z in y)
             if not isinstance(y, tuple) or not y: return False
             if hits(y): return True
+            if y[0] == "id" and len(y) == 2 and y[1] in self.wraps: return walk(self.wraps[y[1]], out)
             if y[0] == "id" and len(y) == 2 and y[1] in self.fns: out.add(y[1])
             return any(walk(z, out) for z in kids(y) if isinstance(z, (tuple, list)))
         def inner(f):
@@ -2246,7 +2248,7 @@ class Rows:
             raise Refuse("並びの答えが、値になるか器になるかが走らせる時に決まる形(実引数が `!_` なら後ろの項が前へ詰まる)を、演算の項・実引数に置いた所は、まだ出せません。関数に包んで返してください")
         k = 1
         while "row%d_q" % k in self.names: k += 1
-        nm = "row%d_q" % k; self.names.add(nm)
+        nm = "row%d_q" % k; self.names.add(nm); self.info.wraps[nm] = unb(r)
         self.done.append(("def", nm, ("lam", [("name", n, None) for n in names or ["_rwz_"]], unb(r))))
         return ("seq", [("id", nm)] + ([("id", n) for n in names] or [("lit", 0)]))
 
