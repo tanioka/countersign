@@ -2066,7 +2066,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         return ("(%s if (%s := %s) is not None else %s)" % (tv, tv, a[0], b[0]), ("y" if b[1] in ("u", "y") else "x") if wd else ("u" if b[1] in ("u", "y") else "?"))
     if k == "bin" and len(n) == 4:
         op = n[1]
-        if op not in _PURE_BIN: return None
+        if op not in _PURE_BIN or op == "/" and FLOAT_DIV[0]: return None        # --float-div: 速い道の `/` は整数の商なので、普通の道へ
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
         b = _pure_expr(n[3], nd, nodes, index, depth, "i")
         if a is None or b is None: return None
@@ -4729,6 +4729,11 @@ def f_div(a, b):                                   # Float は IEEE 754 倍精�
     except ZeroDivisionError:
         if a != a or a == 0: return _NAN
         return math.copysign(_INF, a) * math.copysign(1.0, b)
+def int_fdiv(a, b):                                # --float-div: 整数どうしの `/`(b は 0 でない)。それぞれを f64 に直してから割る(NumPy・scvtf と fdiv と同じ)。桁無しの Int で f64 に入らない時だけ、正確な商を丸める
+    try: return float(a) / float(b)
+    except OverflowError:
+        try: return a / b
+        except OverflowError: return _INF if (a < 0) == (b < 0) else -_INF
 def f_mod(a, b):
     try: return a % b
     except ZeroDivisionError: return _NAN              # x % 0.0 は NaN
@@ -4742,7 +4747,7 @@ def _arith_core(op, a, b):
         if op == "+": return a + b
         if op == "-": return a - b
         if op == "*": return a * b
-        if b:
+        if b and not (op == "/" and FLOAT_DIV[0] and type(op) is str):
             if op == "%": return abs(a) % abs(b) if a >= 0 else -(abs(a) % abs(b))
             if op == "/":
                 q = abs(a) // abs(b)
@@ -4841,6 +4846,7 @@ def _arith_core(op, a, b):
             if b == 0:
                 if STRICT_GATES: info("zero-division", "0 で割ったので `!_` です(V5・V11)")
                 return UNIT                                     # 0 で割れば商も剰余も __
+            if FLOAT_DIV[0] and type(op) is str and not isinstance(b, UInt): return int_fdiv(a, b)
             q = abs(a) // abs(b)
             return q if (a < 0) == (b < 0) else -q
         return f_div(float(a), float(b))
@@ -5448,7 +5454,7 @@ def tokenize(src, nodes=None):                 # \x01 は括りブロックの�
             if line: err.loc = (PARSE_FILE, line, ind + i + 1)
             raise err
         k = "OP" if m.lastgroup == "OP2" else m.lastgroup
-        if k != "SP": toks.append(Tok(k, m.group(), m.start(), m.end(), line=line, col=ind + m.start() + 1))
+        if k != "SP": toks.append(Tok(k, WORD_DIV if IN_STD[0] and m.group() == "/" else m.group(), m.start(), m.end(), line=line, col=ind + m.start() + 1))
         i = m.end()
     pending = list(nodes or [])
     for t in toks:
@@ -5554,6 +5560,10 @@ INFIX = {"#": (40, True), ";": (50, False), "|": (60, False), "&": (70, False), 
          "||": (190, False), ";;": (200, False), "&&": (210, False)}
 PROBE_OPEN = [None]                             # --v2-probe の間だけ数: 装置・標準入力からの読みの回数
 LIST_V2 = [False]                               # --list-v2: リスト操作チートシート(documents/ja-jp/guide/list_cheat_sheet.md、2026-12-25)の読み。括りの中の項は器のまま1つの要素(要素の席)。段階的に入れる途中の旗
+FLOAT_DIV = [False]                            # --float-div: プレフィックスの無い整数どうしの `/` の答えを f64 にする(NumPy の形。`7 / 2` は 3.5。designer_questions N49)。番地・UInt・文字・器の `/` と `%`・`~/` は変えない
+class WordDiv(str):                            # std.sn の `/`(綴りは "/" のまま): 整数の商で桁を切る所に使うので、--float-div でも 0 へ切り捨てる
+    __slots__ = ()
+WORD_DIV = WordDiv("/"); IN_STD = [False]
 BRANCH_FALL = [False]                          # 前の alpha1 の読み(V8・R128: 条件が成り立っても、値が `!_` の枝は次の枝へ進む)。既定は、条件の成り立った最初の枝の値が、`!_` でも答え(2026-12-31 の設計者の決め。alpha2・core-v02)。--branch-fall
 def decided(n):
     """枝の節 n は、選んだ枝の値が `!_` でも答えか。印 "nofall"(コンパイラが作った呼び分け)はいつも答え、印 "fall"(`(c & a) | b` を枝に直した物。V7)はいつも次の枝へ進む。
@@ -8439,6 +8449,10 @@ def parse_source(src, defer=False):
     return parse_source_(src, defer)
 def parse_source_(src, defer=False):
     global PARSE_FILE
+    if FLOAT_DIV[0] and src.startswith(STD_HEAD):                                # std.sn: 木に WordDiv を置くので、キャッシュは通さない
+        IN_STD[0] = True
+        try: return _parse_source(src, defer)
+        finally: IN_STD[0] = False
     if not CACHE_ON[0] or STRICT_GATES or len(src) < 400: return _parse_source(src, defer)
     path = None
     try:
@@ -9724,6 +9738,8 @@ def _cli():                                       # コマンド行の入口(`py
         LIST_V2[0] = True; sys.argv.remove("--list-v2")
     if "--compare-high" in sys.argv:                    # 前の alpha1 の読み: 比較演算が空白1つの余積より強い
         COMPARE_LOW[0] = False; sys.argv.remove("--compare-high")
+    if "--float-div" in sys.argv:                       # 整数どうしの `/` の答えを f64 にする(NumPy の形。既定は alpha1 の V5 のとおり 0 へ切り捨て)
+        FLOAT_DIV[0] = True; sys.argv.remove("--float-div")
     if "--branch-fall" in sys.argv:                     # 前の alpha1 の読み(V8・R128): 値が `!_` の枝は、次の枝へ進む
         BRANCH_FALL[0] = True; sys.argv.remove("--branch-fall")
     if "--no-group-space" in sys.argv:                  # 空白2つ以上の余積(alpha2)を読まない: alpha1 のとおり、空白の数を数えない
