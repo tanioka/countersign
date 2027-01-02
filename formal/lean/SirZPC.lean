@@ -993,8 +993,10 @@ theorem imay_altb {x b : E} (h : imay Γ (.alt x b) = false) : imay Γ x = false
   cases hn : nomin Γ (.alt x b)
   · simp only [imay, hn, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff] at h
     exact ⟨h.1, fun hm => by have := h.2; rw [hm] at this; simpa using this⟩
-  · obtain ⟨h1, h2⟩ := un_nomin (show nominR (un (an Γ x).1 (an Γ b).1) = true from hn)
-    exact ⟨imay_nomin h1, fun _ => imay_nomin h2⟩
+  · have hn : nominR (altR (mu Γ x) (an Γ x).1 (an Γ b).1) = true := hn
+    cases hm : mu Γ x
+    · rw [hm] at hn; exact ⟨imay_nomin hn, fun h => by cases h⟩
+    · rw [hm] at hn; obtain ⟨h1, h2⟩ := un_nomin hn; exact ⟨imay_nomin h1, fun _ => imay_nomin h2⟩
 
 /-- `a | b` の b を読んだ時 -/
 theorem post_altb {x b : E} {a : Bool} {z : Option Int} {y f : W} (hm : mu Γ x = true) (hp : PostV Γ a false b z y f) : PostE Γ a (.alt x b) z y f := by

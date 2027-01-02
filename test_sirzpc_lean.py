@@ -15,7 +15,7 @@ def gen_c(r, d):
     q = r.random()
     con = lambda x: "var" not in str(x)                # 字面だけの条件・字面どうしの比べは、前段が畳む
     if q < 0.12: x = E.gen(r, r.randrange(1, 3)); return ("val", ("var", 0) if con(x) else x)
-    op = r.choice(list(CMP)); v = ("var", r.randrange(3)); n = ("lit", r.choice([0, 1, 2, 3, 5, 9, 100]))
+    op = r.choice(list(CMP)); v = ("var", r.randrange(3)); n = ("lit", r.choice([0, 1, 2, 3, 5, 9, 100]) if r.random() < 0.85 else r.choice(E.BIG))
     if r.random() < 0.25: n = ("neg", ("lit", max(n[1], 1)))
     if q < 0.5: a, b = v, n                                                      # 範囲の分かる形
     elif q < 0.62: a, b = v, ("var", r.randrange(3))
