@@ -100,7 +100,7 @@ jobs:
   # README が求めるのは 3.12 以上。手元の古い Python でもキットを組めるように、読めない書き方(3.10 からの `x[i := 1]`、3.9 からの辞書の `|`)が混ざったら気付く
   oldpy:
     name: 古い Python(3.8)でコンパイラが動く
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04      # 新しい Ubuntu には 3.8 の用意が無い
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
