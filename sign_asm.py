@@ -16928,6 +16928,11 @@ def spread_rewrite(nodes, ns):
         import sign_rows
         if info_[0] is None: info_[0] = sign_rows.Info(nodes)
         return info_[0].rv.get(f, 2) == 2
+    def drop(ys):
+        """R143 の `!_` に飲まれて、落とす項。実引数は、いつも全部計算されるので、中の書き込みと装置の読みは起きる。前の段(sign_rows.drowned)が残せなかった形は断る"""
+        import sign_rows
+        if info_[0] is None: info_[0] = sign_rows.Info(nodes)
+        if info_[0].noisy(list(ys)): raise AsmError("長さの見えない器を決まった口2つ以上へ渡す適用(R143)で、書き込みや装置の読みのある実引数と、この並べ方の項を一緒に渡す形は、まだ出せません(答えは `!_` でも、書き込みは起きます)")
     def helper(f, k, t, L=None):
         nm = "__spr_%s_%d_%d" % (f, k, t) + (("_u%d" % L[1]) if isinstance(L, tuple) else ("_x%d" % L) if L else "")
         if nm in helpers: return nm
@@ -17011,7 +17016,7 @@ def spread_rewrite(nodes, ns):
             for j, a in enumerate(x[1]):
                 if j and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" and ns.get(a[3]) == "r143":
                     if cut[0] > c0: continue             # 中で R143 を切った: 長さの見えない器かは、切った形で次の回に決め直す
-                    cut[0] += 1
+                    drop(x[1][1:]); cut[0] += 1
                     hit[0] = True
                     if a[3] not in R143_SEEN:
                         R143_SEEN.add(a[3])
@@ -17032,8 +17037,8 @@ def spread_rewrite(nodes, ns):
             for j, a in enumerate(x[1]):
                 if a == R143_UNIT or (isinstance(a, tuple) and a[0] == "block" and len(a) == 2 and a[1] == R143_UNIT):
                     if j < len(x[1]) - 1 and (id(a) in drinks or id(a[1]) in drinks): raise AsmError("長さの見えない器を決まった口2つ以上へ渡す適用(R143)に、長さが実行で決まる流れ `xs~` も渡し、口が埋まるかどうかが長さで変わる時に、後ろへ項を続ける形は、まだ出せません(埋まらなければ、その項も飲みます)")
-                    if j and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and x[1][0][1] in fparams and j - 1 < len(fparams[x[1][0][1]]): return R143_UNIT   # 切った残りが部分適用か裸の関数(R125)なら `!_`
-                    cut[0] += 1
+                    if j and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and x[1][0][1] in fparams and j - 1 < len(fparams[x[1][0][1]]): drop(x[1][1:]); return R143_UNIT   # 切った残りが部分適用か裸の関数(R125)なら `!_`
+                    drop(x[1][j + 1:]); cut[0] += 1
                     if j == 0: return R143_UNIT
                     if j == 1: return x[1][0]                # 後ろに書いた項ごと `!_`。1 項なら項そのもの(R65 で `!_` が消え、R24 の [x] ≅ x)
                     if all(isinstance(y, tuple) and y and y[0] == "lit" for y in x[1][:j]):
@@ -26695,6 +26700,8 @@ def main_(argv):
         import sign_fnret
         try: raw_ = sign_fnret.lower(raw_)                       # 本体の返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         except sign_fnret.Refuse as e: raise AsmError(str(e)) from e
+        try: raw_ = sign_rows.ahead(raw_)                       # 並びの項は、全部計算してから関数を当てる(書き込みとメモリの読みの順)
+        except sign_rows.Refuse as e: raise AsmError(str(e)) from e
         raw_ = chain_fields(rest_args(close_flows(shut_values(fn_addr_values(raw_))), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
         undef_ = {FIELD_MAP[0].get(z_, z_) for z_ in undef_}
@@ -26789,7 +26796,7 @@ def main_(argv):
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
                 try:
-                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_rows.keyless(ns_)))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_rows.drowned(sign_rows.keyless(ns_))))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
                     if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
