@@ -160,8 +160,8 @@ def cert(label, a, b):
 def capture(path, *flags):
     """プログラムを訳し、段が変えた関数の (名前, 前, 後) を集める"""
     got = []; f0 = sign_copy.copies
-    def hook(lines, label):
-        a = list(lines); r = f0(lines, label)
+    def hook(lines, label, *t):
+        a = list(lines); r = f0(lines, label, *t)
         if r != a: got.append((label, a, list(r)))
         return r
     sign_copy.copies = hook; t0 = sign_asm.COPIES[0]; sign_asm.COPIES[0] = True

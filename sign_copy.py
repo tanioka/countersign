@@ -167,20 +167,51 @@ def _sweep(lines, ins, nx, live, out):
     return c
 
 
-def copies(lines, label):
-    """関数 1 つの列を直す(扱えない形なら、そのまま)"""
+def _sink(lines, ins, nx, live, label):
+    """冷たい道(溢れた時・短い掛け算に乗らない時)だけが読む写しを、その道の入口へ移す。1 つ移したら True"""
+    for k in range(len(ins) - 1, -1, -1):
+        i = ins[k]
+        if i.mn != "mov" or i.kind != "d" or not re.fullmatch(r"x\d+", i.p[0]) or not re.fullmatch(r"x\d+", i.p[1]) or i.df & NOKEEP or not live[k + 1] & i.df: continue
+        ex, j = [], k + 1
+        while j < len(ins) and live[j] & i.df:
+            q = ins[j]
+            if q.kind == "-" or q.use & i.df or q.df & (i.df | i.use) or _opaque(q) or q.mn in ("b", "ret", "bl", "blr") or len(ex) > 4: ex = None; break
+            t = [t for t in nx[j] if t != j + 1]
+            if t and live[t[0]] & i.df:
+                if q.mn != "b.vs" and not re.search(r"\d+m\d+$|^\.Lsnk_", q.p[-1]): ex = None; break
+                ex.append(j)
+            j += 1
+        if not ex or j >= len(ins): continue
+        mv = lines[k]; add = []
+        for n, e in enumerate(ex):
+            m = re.match(r"(\t\S+\s+(?:.*,\s*)?)(\.[\w$.]+)(.*)$", lines[e]); t = m.group(2)
+            at = next((z for z, l in enumerate(lines) if l == t + ":"), None)
+            if t.startswith(".Lsnk_") and sum(t in _code(l) for l in lines) == 2: lines[at] = lines[at] + "\n" + mv; continue
+            c = sum(l.count(":") and l.startswith(".Lsnk_") for l in lines) + len(add) // 3; new = ".Lsnk_%s_%d" % (re.sub(r"\W", "_", label), c)
+            lines[e] = m.group(1) + new + m.group(3); add += [new + ":", mv, "\tb " + t]
+        lines[k] = "\tnop"; lines += add
+        return True
+    return False
+
+
+def copies(lines, label, trace=False):
+    """関数 1 つの列を直す(扱えない形なら、そのまま)。trace: 冷たい道だけが読む写しを、そちらへ移すか(--trace)"""
     if any(_code(l) == "\tnop" for l in lines): return lines
     lines = list(lines); at = next((k for k, l in enumerate(lines) if l == label + ":"), None)
     if at is None: return lines
     head, body = lines[:at], lines[at:]
     while body and not body[-1].strip(): body.pop()
     tail = lines[at + len(body):]; old = list(body)
-    for _ in range(6):
+    for _ in range(10 if trace else 6):
         ins = [_Ins(l) for l in body]; fl = _flow(body, ins)
         if fl is None: return lines
         nx, out = fl; live, pv = _live(ins, nx, out); c = _forward(body, ins, nx, pv)
         live, pv = _live(ins, nx, out); c += _back(body, ins, nx, pv, live, out)
         live, pv = _live(ins, nx, out); c += _sweep(body, ins, nx, live, out)
         body = [l for l in body if l != "\tnop"]
+        for _ in range(40 if trace and not c else 0):
+            ins = [_Ins(l) for l in body]; nx, out = _flow(body, ins); live, pv = _live(ins, nx, out)
+            if not _sink(body, ins, nx, live, label): break
+            c += 1; body = [l for y in body for l in y.split("\n") if l != "\tnop"]
         if not c: break
     return lines if body == old else head + body + tail

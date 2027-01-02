@@ -1,0 +1,8 @@
+`speed_poly.sn - three products by small literals, a difference and a sum in each turn`
+`std.sn`@~
+
+poly : i x acc ?
+	i < 1 : acc
+	poly (i - 1) (x + 3) (((x * 5) - (acc * 3)) + (acc * 2))
+
+println_int (poly 40000000 11 1)

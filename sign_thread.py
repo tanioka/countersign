@@ -186,14 +186,63 @@ def _one(lines, fresh):
     return None
 
 
-def thread(lines, label):
-    """関数 1 つの列を直す(変えなければ、そのまま)"""
+def _dominated(lines, where, k, j):
+    """行 j へは、必ず行 k を通って着くか(入口から k を通らずに j へ着けないか)"""
+    seen, todo = {k}, [0]
+    while todo:
+        q = todo.pop()
+        if q in seen or q >= len(lines): continue
+        if q == j: return False
+        seen.add(q); mn, p = _split(_code(lines[q]))
+        if mn in ("ret", "br"): continue
+        if mn is not None and (mn == "b" or mn[:2] == "b." or mn in ("cbz", "cbnz", "tbz", "tbnz")):
+            if p[-1] in where: todo.append(where[p[-1]])
+            if mn == "b": continue
+        todo.append(q + 1)
+    return True
+
+
+def _clone(lines, room):
+    """道の合わさる札 L で、上から流れ込む道だけが知っている事により、先の比べの結果が決まるなら、L から次の札(か飛び)までのひと続きを
+    ほかの道のために関数の後ろへ写し、上からの道は合わさらないようにする。直した列と、増えた行数。無ければ None"""
+    at, out = facts(lines)
+    if at is None: return None
+    where = {m.group(1): k for k, l in enumerate(lines) for m in [_LAB.match(l)] if m}
+    for L, k in where.items():
+        if k == 0 or out[k - 1] is None or out[k - 1] == at[k] or _split(_code(lines[k - 1]))[0] in ("b", "ret", "br"): continue
+        f, found = out[k - 1], False
+        for j in range(k + 1, min(len(lines), k + 80)):
+            c = _code(lines[j]); mn, p = _split(c)
+            if mn in ("b", "ret", "br", "bl", "blr", "svc"): break
+            if mn in ("b.eq", "b.ne") and "F" in f and f["F"][0] == "cmp":
+                if at[j] is not None and _cmp(f, *f["F"][1:]) is not None and _cmp(at[j], *f["F"][1:]) is None: found = True; break
+            f = _refine(f, mn[2:], False) if mn is not None and mn[:2] == "b." else f if mn in (None, "cbz", "cbnz", "tbz", "tbnz") else _step(f, c)
+        if not found: continue
+        e = k + 1
+        while e < len(lines) and lines[e].startswith("\t") and _split(_code(lines[e]))[0] not in ("b", "ret", "br"): e += 1
+        if e >= len(lines): continue
+        ends = lines[e].startswith("\t"); seg = lines[k + 1:e + ends]
+        if len(seg) > room or any(_code(l).startswith("\tadr ") for l in seg): continue
+        if any(_dominated(lines, where, k, j) for j, l in enumerate(lines) if l.startswith("\t") and re.search(r"(?<![\w.$])%s$" % re.escape(L), _code(l))): continue      # 輪の頭は分けない
+        return lines[:k] + lines[k + 1:] + [L + ":"] + seg + ([] if ends else ["\tb " + lines[e][:-1]]), len(seg) + 1
+    return None
+
+
+def thread(lines, label, trace=False):
+    """関数 1 つの列を直す(変えなければ、そのまま)。trace: 道の合わさる先を、上からの道と分けて写すか(--trace)"""
     last = next((l for l in reversed(lines) if l.strip()), "")
     if _split(_code(last))[0] not in ("b", "ret") or not last.startswith("\t"): return lines
     n = [0]
     def fresh(): n[0] += 1; return ".Lthr_%s_%d" % (re.sub(r"\W", "_", label), n[0])
+    room = min(160, len(lines))                    # 写してよい行の数
     for _ in range(200):
         new = _one(lines, fresh)
+        if new is None and trace and room > 0:
+            r = _clone(lines, room)
+            if r: new = r[0]; room -= r[1]
         if new is None: break
         lines = new
+    if trace:                                                          # 分けた後に、どこからも着かなくなった行を消す
+        at, _ = facts(lines)
+        if at is not None: lines = [l for k, l in enumerate(lines) if at[k] is not None or not l.startswith("\t") or l.startswith("\t.")]
     return lines
