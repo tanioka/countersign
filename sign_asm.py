@@ -21053,6 +21053,38 @@ def inline_nest_ret(nodes):
         if a[0] == "id": return a[1] in intdefs
         if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*"): return intish(a[2]) and intish(a[3])
         return False
+    def open_(y, env):
+        """項が関数(か、途中まで当てた関数)なら、開いた、値か決まった数の要素を取る口の数。関数でなければ 0"""
+        u = unb(y); h = unb(u[1][0]) if u[:1] == ("seq",) and isinstance(u[1], list) and u[1] else u
+        if h[:1] != ("id",) or h[1] not in slots_ or h[1] in env: return 0
+        return sum(1 for q in slots_[h[1]] if q[0] == "name" or q[1]) - (len(u[1]) - 1 if h is not u else 0)
+    def writes_(x, seen):
+        """式(と、呼ぶ関数)の書く番地の集まり。字面でない番地へ書くなら None"""
+        out = set()
+        for y in x if isinstance(x, list) else [x]:
+            if not isinstance(y, tuple) or not y:
+                if isinstance(y, list): r_ = writes_(y, seen)
+                else: continue
+            elif y[0] == "bin" and len(y) == 4 and y[1] == "#":
+                a_ = unb(y[2]); r_ = writes_(y[3], seen); r_ = None if r_ is None or a_[:1] != ("lit",) or not isinstance(a_[1], int) else r_ | {a_[1]}
+            elif y[0] == "id" and len(y) == 2: r_ = writes_(body_[y[1]], seen | {y[1]}) if y[1] in body_ and y[1] not in seen else set()
+            elif y[0] == "seq" and isinstance(y[1], list) and y[1] and unb(y[1][0])[:1] == ("input",) and unb(unb(y[1][0])[1])[:1] != ("lit",): r_ = None      # 渡された関数の呼び `@f x`: 何を書くか分からない
+            else: r_ = writes_([z for z in kids(y) if isinstance(z, (tuple, list))], seen)
+            if r_ is None: return None
+            out |= r_
+        return out
+    def calm_(ps, b, as_):
+        """実引数のメモリの読みを本体の中へ移しても、値が変わらないか: 本体の書く番地と重ならず、装置の番地は本体でちょうど 1 度読む"""
+        def reads(y, acc):
+            if isinstance(y, tuple) and y[:1] == ("input",): acc.add(unb(y[1])[1])
+            elif isinstance(y, (tuple, list)):
+                for z in (kids(y) if isinstance(y, tuple) and y else y): reads(z, acc)
+            return acc
+        def uses(y, n): return sum(uses(z, n) for z in (kids(y) if isinstance(y, tuple) and y else y) if isinstance(z, (tuple, list))) + (y == ("id", n)) if isinstance(y, (tuple, list)) else 0
+        rs = [(n, r) for (_, n), a in zip(ps, as_) for r in reads(a, set())]
+        if not rs: return True
+        ws = writes_(b, frozenset())
+        return ws is not None and all(abs(r - w_) >= 8 for _, r in rs for w_ in ws) and all(uses(b, n) == 1 for n, r in rs if 0x9000000 <= r < 0xA000000)
     def sub(x, env):
         if isinstance(x, list): return [sub(y, env) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -21060,13 +21092,14 @@ def inline_nest_ret(nodes):
         if x[0] == "bin" and len(x) == 4 and x[1] in ("'", "@"):      # 裸の名前の鍵 `vs ' x`・`x @ vs` は欄の名前(R26)。仮引数ではない
             key = 3 if x[1] == "'" else 2
             if isinstance(x[key], tuple) and x[key][:1] == ("id",): return tuple(y if j == key else sub(y, env) if isinstance(y, (tuple, list)) else y for j, y in enumerate(x))
-        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in slots_ and unb(x[1][0])[1] not in env:
+        many_ = next((i for i, y in enumerate(x[1]) if open_(y, env) >= 2), None) if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) > 1 else None      # 並びの途中に立つ関数 `1 w2 (x 3)` も、後ろの項を取る
+        if many_ is not None:
             def head_(y):                                  # 口 2 つ以上の関数に渡す、書いた並び `h (x 7)` と、書いた並びを受けた仮引数 `h r`: 頭が番地の読みに変わっても、長さの見える器のまま(R143 に数えない)
                 u = unb(y)
-                if u[:1] == ("id",) and u[1] in env and unb(env[u[1]])[:1] == ("seq",): u = unb(env[u[1]]); return unb(u[1][0])[:1] == ("input",) and sum(1 for q in slots_[unb(x[1][0])[1]] if q[0] == "name" or q[1]) >= 2
+                if u[:1] == ("id",) and u[1] in env and unb(env[u[1]])[:1] == ("seq",): u = unb(env[u[1]]); return unb(u[1][0])[:1] == ("input",)
                 n_ = unb(u[1][0])[1] if u[:1] == ("seq",) and isinstance(u[1], list) and u[1] and unb(u[1][0])[:1] == ("id",) else None
-                return n_ in env and unb(env[n_])[:1] == ("input",) and sum(1 for q in slots_[unb(x[1][0])[1]] if q[0] == "name" or q[1]) >= 2
-            return (x[0], [("block", sub(y, env), "seen") if i and head_(y) else sub(y, env) for i, y in enumerate(x[1])]) + tuple(x[2:])
+                return n_ in env and unb(env[n_])[:1] == ("input",)
+            return (x[0], [("block", sub(y, env), "seen") if i > many_ and head_(y) else sub(y, env) for i, y in enumerate(x[1])]) + tuple(x[2:])
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
     ch = [False]
     fns_ = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}
@@ -21077,7 +21110,7 @@ def inline_nest_ret(nodes):
         r_ = unb(nd[2]) if nd[0] == "def" and isinstance(nd[2], tuple) else ()
         c_ = unb(r_[1]) if r_[:1] in (("nestdec",), ("nestflat",)) else ()
         if c_[:1] == ("seq",) and len(c_) == 2 and len(c_[1]) >= 2 and unb(c_[1][0])[:1] == ("id",) and unb(c_[1][0])[1] in fns_ and all(flat_(y) for y in c_[1][1:]): called[nd[1]] = r_
-    slots_ = {nd[1]: nd[2][1] or [] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}
+    slots_ = {nd[1]: nd[2][1] or [] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",)}; body_ = {nd[1]: nd[2][2] for nd in nodes if nd[0] == "def" and nd[1] in slots_}
     def unseen_arg_(its, i, hid, cur):
         """並び its の i 番目が、決まった口 2 つ以上へ届く、器を返す呼びか(R143 で並びごと `!_`)。書き開くと長さの見える器になり、要素が口へ入ってしまう"""
         h_, c_ = unb(its[0]), unb(its[i])
@@ -21120,7 +21153,7 @@ def inline_nest_ret(nodes):
                 if len(ps_) == 1 and rng_(u_): return True
                 if len(ps_) == 1 and u_[0] != "seq" and intish(a_): return True      # 数 1 つ: xs は要素 1 つの器 [a](処理系: `f : [~xs] ? xs ^ 2` の `f 5` は [[5], [5]])
                 return u_[0] == "seq" and isinstance(u_[1], list) and len(u_[1]) >= 2 and all(intish(y_) for y_ in u_[1]) and not (unb(u_[1][0])[:1] == ("id",) and unb(u_[1][0])[1] in cand)
-            if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])):
+            if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])) and calm_(ps_, b_, x[1][1:]):
                 ch[0] = True
                 def av_(pk, a_):
                     if pk[0] != "n" and unb(a_)[0] != "seq" and intish(a_): return ("lift1", a_)
