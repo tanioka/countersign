@@ -229,7 +229,7 @@ def _clone(lines, room):
 
 
 def thread(lines, label, trace=False):
-    """関数 1 つの列を直す(変えなければ、そのまま)。trace: 道の合わさる先を、上からの道と分けて写すか(--trace)"""
+    """関数 1 つの列を直す(変えなければ、そのまま)。trace: 道の合わさる先を、上からの道と分けて写すか(既定。--no-trace で切る)"""
     last = next((l for l in reversed(lines) if l.strip()), "")
     if _split(_code(last))[0] not in ("b", "ret") or not last.startswith("\t"): return lines
     n = [0]

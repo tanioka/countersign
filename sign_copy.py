@@ -195,7 +195,7 @@ def _sink(lines, ins, nx, live, label):
 
 
 def copies(lines, label, trace=False):
-    """関数 1 つの列を直す(扱えない形なら、そのまま)。trace: 冷たい道だけが読む写しを、そちらへ移すか(--trace)"""
+    """関数 1 つの列を直す(扱えない形なら、そのまま)。trace: 冷たい道だけが読む写しを、そちらへ移すか(既定。--no-trace で切る)"""
     if any(_code(l) == "\tnop" for l in lines): return lines
     lines = list(lines); at = next((k for k, l in enumerate(lines) if l == label + ":"), None)
     if at is None: return lines
