@@ -36,22 +36,22 @@ PICK = ["%s", "(%s) ' 0", "(%s) ' 1", "(%s) ' -1", "(%s) ' 1~", "(%s) ' ~1", "(%
 THEN = ["%s", "(%s) ' 1", "((%s) ' 0) ' 0", "((%s) ' 1) ' 0", "((%s) | 9) ' 0", "(%s) + 1", "((%s) ' 0) + 1", "((%s) ' 1) + 1", "||%s||", "[+] (%s)", "[* 2] (%s)", "(%s) = 1", "((%s) = 9) | 8", "(%s) ' x", "((%s) ' 0) ' x", "((%s) ' 0) ' y", "-(%s)", "g (%s)", "ad (%s)", "(%s) , 9", "||(%s) , 9||", "1 (%s)", "||1 (%s)||", "sm (%s)", "(sm (%s)) + 1", "ln (%s)", "||(%s) ' 1~||"]
 FD = {"rs": "rs : [~r] ? r\n", "rt": "rt : [a ~r] ? r\n", "hd": "hd : [a ~r] ? a\n", "sd": "sd : [a b ~r] ? b\n", "g": "g : v ? v + 1\n", "ad": "ad : [a b] ? a * 10 + b\n", "sm": "sm : [~r] ? [+] r\n", "ln": "ln : [~r] ? ||r||\n"}
 def beside(k, seed):
-    """構造体と数の積 × 取り出し方 × 使い方 × 置き場(その場・名前・関数の中)。答えに構造体が残る物は除く"""
+    """構造体と数の積 × 取り出し方 × 使い方 × 置き場(その場・名前・関数の中)"""
     out = []
     for r, a, b, w, nm in itertools.product(ROW, PICK, THEN, ["%s", "w : %s\nw", "u : k ? %s\nu 1"], (0, 1)):
         t = ("ps : " + r + "\n" if nm else "") + w.replace("%s", b.replace("%s", a.replace("%s", "ps" if nm else r))); ws = set(re.findall(r"[a-z]+", t))
         out.append(("%s | %s | %s" % (r, a, b), M + ("0x10010 # 1\n" if "0x10010" in t else "") + "".join(SD[z] for z in SD if z in ws) + "".join(FD[z] for z in FD if z in ws) + t))
-    return [p for p in random.Random(seed).sample(out, k) if ": " not in T.interp(p[1] + "\n")]
+    return random.Random(seed).sample(out, k)
 def main(what):
     bad = 0
     if "例" in what:
         for src, want in CASES:
-            w, c = T.interp(src + "\n"), T.comp(src + "\n"); shown = want.startswith("[")      # 構造体そのものの印字は、コンパイラの綴りが違うので処理系だけ見る
-            if w != want or not shown and T.norm(c) != T.norm(want) and not c.startswith("断り"): bad += 1; print("NG   答え %s / 処理系 %s / コンパイラ %s\n%s" % (want, w, c, src))
+            w, c = T.interp(src + "\n"), T.comp(src + "\n")
+            if w != want or not T.same(want, c) and not c.startswith("断り"): bad += 1; print("NG   答え %s / 処理系 %s / コンパイラ %s\n%s" % (want, w, c, src))
         print("例: %d 件" % len(CASES))
     if "表" in what:
         ps = [("%s | %s" % (s, u.replace("\n", "⏎")), d + u) for (s, d), u in itertools.product(SHAPE.items(), USE)]
-        bad += T.both([p for p in ps if ": " not in T.interp(p[1] + "\n")], 850, "表(答えが構造体の物は除く)")
+        bad += T.both(ps, 925, "表")
     if "数と" in what:
         k, seed = ([int(z) for z in what if z.isdigit()] + [600, 1][len([z for z in what if z.isdigit()]):])[:2]; bad += T.both(beside(k, seed), .97 * k, "数と並べた積")
     return bad
