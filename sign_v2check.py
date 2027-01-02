@@ -797,6 +797,7 @@ class Check:
             if op == "'" and a[0] == "id" and env.get(a[1]) == "RS" and not (isinstance(b, tuple) and b[:1] == ("post",)) and self.shape(b, env) == "I":
                 return self.walk(b, env, at)                    # 残りの要素 `xs ' k`
             if op == "&" and a[0] == "id" and b == ("norm", a) and self.shape(a, env) == "I": return      # lower が作る形 `x & ||x||`(数の長さ。`!_` なら `!_`)
+            if op == "&" and a[0] == "block" and b == ("norm", a[1]) and self.shape(a, env) == "I": return self.walk(a[1], env, at)      # lower が作る形 `(式) & ||式||`
             self.walk(a, env, at); self.walk(b, env, at)
             if op in ("'", "&", "|", "#") or op in EQ: return
             if op in BITS:
@@ -890,6 +891,8 @@ def lower_(nodes):
     def flat_prod(a, env):                                    # 数の字面だけを積んだ `[10 , 20]`: 長さ(それ以外は None)
         while a[0] == "block": a = a[1]
         return len(a[1]) if a[0] == "prod" and len(a[1]) >= 2 and all(y[0] == "lit" and type(y[1]) is int and len(y) == 2 for y in a[1]) else None
+    def pure(a):                                              # 書き込みも関数の定義も無い式(2 度評価しても同じ)
+        return not any(isinstance(y, tuple) and y and ((y[0] == "bin" and len(y) > 1 and y[1] == "#") or y[0] in ("lam", "output", "hole")) for y in c._all(a))      # 穴 `_` のある式は関数(節)を作る
     def numlike(a, env):                                      # 数(か `!_`)か、数の平らな器と分かる物
         if c.shape(a, env) == "I": return True
         if c.shape(a, env) == "L":                             # 平らと字面で分かる物だけ(入れ子の器を括った `[[1 2] [3 4]]` も形は L だが、新しい読みでは行の器)
@@ -922,6 +925,9 @@ def lower_(nodes):
             return ("block", ("prod", list(x[1][1])))         # 要素の席に長さの分かる器が並ぶ: 行の器(前の読みでは積 `,` が同じ値)
         if k == "norm" and x[1][0] == "id" and x[1][1] not in env and c.defs.get(x[1][1]) is not None and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None if env else 1 << 30):
             return ("bin", "&", x[1], x)
+        if k == "norm" and x[1][0] != "id" and c.shape(x[1], env) == "I" and not c.nonunit(x[1], env, None) and pure(x[1]):
+            y = rw(x[1], env)                                  # 数(か `!_`)になる式の長さ: 式が `!_` なら `!_`(式は 2 度評価するので、書き込みの無い式だけ)
+            return ("bin", "&", ("block", y), ("norm", y))
         if k == "lam":
             env = dict(env)
             for p in x[1] or []:
