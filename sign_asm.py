@@ -6254,6 +6254,13 @@ class FnGen:
             if kd == "build":
                 for k, (t, x) in enumerate(d):
                     if t == "scalar" and self.mu(x): mc[(i, k)] = self.tmp()
+        # 呼びの答えと、消えうる要素は、写す前に計算する。その中に外へ働く物があれば、ほかの、メモリを読むか外へ働く要素も、書いた順に 1 度だけ、先に計算して預ける
+        each_ = [((i, k), t, x, kd != "build" or t != "scalar" or (i, k) in mc) for i, (kd, d) in enumerate(plan) for k, (t, x) in enumerate(d if kd == "build" else [(kd, d)])]
+        free_ = {at: self.prog.effect_free(x) for at, _, x, _ in each_}; acts_ = [at for at, _, x, _ in each_ if self.prog.acts(x)]; hot_ = bool(acts_) and len([at for at in free_ if not free_[at]]) > 1
+        pre_ = {at: self.tmp() for at, t, x, _ in each_ if t in ("scalar", "sc") and at not in mc and hot_ and not free_[at]}
+        two_ = {at: (self.tmp(), self.tmp()) for at, t, x, _ in each_ if t == "spread" and (at in acts_ or hot_ and not free_[at])}
+        for at, t, x, _ in each_:
+            if at in two_ and self.prog.kind(x, self.kinds) not in ("L", "G") or t in ("view", "viewm") and hot_ and not free_[at]: raise AsmError("入れ子の行に、書き込みや装置の読みのある、この形の器を置く形は、まだ出せません。先に名前を付けて計算してください")
         nscalar = sum(1 for i, (kd, d) in enumerate(plan) if kd == "build" for k, (t, _) in enumerate(d) if t == "scalar" and (i, k) not in mc) + sum(1 for kd, _ in plan if kd == "sc")
         emit_imm(self.lines, "x9", nscalar, "要る内容の語数(定数ぶん)")
         self.emit("str x9, [x29, #%d]" % self.off(tot))
@@ -6274,8 +6281,10 @@ class FnGen:
                 self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "`!_` の因子は行ごと消える")
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
                 self.lines.append("%s:" % sk)
+            elif kd == "sc" and (i, 0) in pre_: self.in_row(self.gen, d); self.emit("str x0, [x29, #%d]" % self.off(pre_[i, 0]), "書いた順に、先に 1 度だけ計算して預ける")
             elif kd == "build":
                 for k, (t, x) in enumerate(d):
+                    if (i, k) in pre_: self.in_row(self.gen_gitem if fk_.get((i, k)) == "Q" else self.gen, x); self.emit("str x0, [x29, #%d]" % self.off(pre_[i, k]), "書いた順に、先に 1 度だけ計算して預ける")
                     if (i, k) in mc:
                         sk = self.prog.label()
                         self.in_row(self.gen, x); self.emit("str x0, [x29, #%d]" % self.off(mc[(i, k)]), "`__` になりうる要素(1 度だけ評価)")
@@ -6284,7 +6293,10 @@ class FnGen:
                         self.lines.append("%s:" % sk)
                         continue
                     if t != "spread": continue
-                    self.spread_total(x)
+                    if (i, k) in two_:
+                        self.in_row(self.load_list, x, "x11", "x12")
+                        for c_, w_ in zip(two_[i, k], ("x11", "x12")): self.emit("str %s, [x29, #%d]" % (w_, self.off(c_)), "撒く器は 1 度だけ計算して預ける")
+                    else: self.spread_total(x)
                     self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12", "展開する器の長さを足す")
                     self.emit("str x9, [x29, #%d]" % self.off(tot))
         if box_ is not None: self.prog.trap_used = True; self.prog.kind_trap = True; self.emit("ldr x9, [x29, #%d]" % self.off(box_)); self.emit("cbz x9, .Ltrap_kind", "どの辺も数: 答えは平らな器で、入れ子では表せない(罠)")
@@ -6321,16 +6333,20 @@ class FnGen:
                             sk = self.prog.label()
                             if (i, k) in mc:
                                 self.emit("ldr x0, [x29, #%d]" % self.off(mc[(i, k)])); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は書かない")
+                            elif (i, k) in pre_: self.emit("ldr x0, [x29, #%d]" % self.off(pre_[i, k]))
                             else: self.in_row(self.gen_gitem if fk_.get((i, k)) == "Q" else self.gen, x)
                             if fk_.get((i, k)) == "I": self.to_d0(x); self.emit("fmov x0, d0")
                             self.emit("ldr x9, [x29, #%d]" % self.off(self.scon))
                             self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
                             self.lines.append("%s:" % sk)
-                        elif i in frow_ and self.prog.kind(x, self.kinds) == "L":
-                            st_ = self.tmp(); self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x9, [x29, #%d]" % self.off(st_), "上げる所の始まり")
-                            self.in_row(self.spread_copy, x, self.scon); self.words_to_float(st_, self.scon, x); self.free()
                         else:
-                            self.in_row(self.spread_copy, x, self.scon)
+                            up_ = i in frow_ and self.prog.kind(x, self.kinds) == "L"
+                            if up_: st_ = self.tmp(); self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x9, [x29, #%d]" % self.off(st_), "上げる所の始まり")
+                            if (i, k) in two_:
+                                for c_, w_ in zip(two_[i, k], ("x11", "x12")): self.emit("ldr %s, [x29, #%d]" % (w_, self.off(c_)))
+                                self.copy_words(self.scon)
+                            else: self.in_row(self.spread_copy, x, self.scon)
+                            if up_: self.words_to_float(st_, self.scon, x); self.free()
                 self.emit("ldr x11, [x29, #%d]" % self.off(cur)); self.emit("ldr x10, [x29, #%d]" % self.off(self.scon))
                 self.emit("sub x12, x10, x11"); self.emit("lsr x12, x12, #3", "内側のリストの長さ")
             elif kd == "row1m":
@@ -6338,7 +6354,8 @@ class FnGen:
                 self.emit("ldr x11, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x11]", "要素 1 つの行")
                 self.emit("add x9, x11, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon)); self.emit("mov x12, #1", "行の長さ 1")
             elif kd == "sc":
-                self.in_row(self.gen, d)
+                if (i, 0) in pre_: self.emit("ldr x0, [x29, #%d]" % self.off(pre_[i, 0]))
+                else: self.in_row(self.gen, d)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scon)); self.emit("str x0, [x9]", "スカラーの値のセル")
                 self.emit("orr x11, x9, #1", "記述子の ptr = セル | 1(bit0 = スカラーの印)"); self.emit("mov x12, #1")
                 self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
@@ -6364,7 +6381,7 @@ class FnGen:
         self.emit("b %s" % done)
         self.lines.append("%s:" % fail); self.unit_result("N")
         self.lines.append("%s:" % done)
-        for _ in range(3 + 2 * len(cells) + len(mc) + (box_ is not None)): self.free()
+        for _ in range(3 + 2 * len(cells) + len(mc) + len(pre_) + 2 * len(two_) + (box_ is not None)): self.free()
 
     def is_call(self, n):
         while n[0] == "block": n = n[1]
@@ -13024,6 +13041,12 @@ class Program:
             if r or len(seen) == 1: memo[y[1]] = r
             return r
         return any(self.writes(z, seen) for z in kids(y) if isinstance(z, (tuple, list)))
+
+    def acts(self, y):
+        """外へ働く式か: 書き込みか、装置の番地のあるプログラムの、メモリの読み(呼ぶ関数も)"""
+        if self.writes(y): return True
+        if self.__dict__.get("_has_dev") is None: import sign_rows; self._has_dev = sign_rows.devs([b for b in self.bodies.values() if b is not None] + list(self.nodes))
+        return self._has_dev and not self.effect_free(y)
 
     def before(self, args, first):
         """実引数 args の first 番目を先に計算するなら、一緒に先に計算する物の番号(書く順に)。その前の実引数と、片方が書き、もう片方が書くか読むなら、順を替えると値が変わる"""
