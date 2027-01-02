@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>このサイトについて — Sign ブロックでゲーム</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.8 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.5rem} h2{font-size:1.15rem;margin-top:2rem} li{margin:.3rem 0} a{overflow-wrap:anywhere}
+</style></head><body>
+<p><a href="./index.html">← ブロックのエディタへ戻る</a></p>
+<h1>このサイトについて</h1>
+<p>ブロックを積んで、小さな言語 <a href="https://github.com/johnny-shaman/Sign">Sign</a> のゲームや、計測・制御の作品を作るページです。作品は、このブラウザの中だけで動きます。料金も、登録も要りません。</p>
+
+<h2>作品とデータの扱い</h2>
+<ul>
+<li>作った作品は、この端末のブラウザの中にだけ残ります。外へは送りません。</li>
+<li>同じ端末・同じ利用者で使うと、前の人の作品が見えることがあります。残したい作品は「作品を保存」でファイルにしてください。ブラウザの閲覧データを消すと、作品も消えます。</li>
+<li>名前・メールアドレスなどは集めません。広告や、利用を調べる仕組みも入れていません。</li>
+<li>このサイトのファイルは GitHub Pages から配っています。ページを開いた時の通信の記録(IP アドレスなど)は、GitHub の側に残ることがあります(<a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHub のプライバシーの説明</a>)。</li>
+</ul>
+
+<h2>学校で使う方へ</h2>
+<ul>
+<li>初めて開く時だけ、1 台あたり 7〜14 MB ほどを読み込みます。2 回目からは端末の中の物を使い、通信が無くても開けます。</li>
+<li>Chromebook などでは、アプリとして入れられます。通信の制限がある時は、このサイトの置き場(<span id="host">このページの URL</span>)を許可してください。ほかの場所とは通信しません。</li>
+<li>温度センサー・LED・ボタンは、画面の中の練習用です。MQTT(ネット)のブロックは、このページではまだつながりません。</li>
+<li>開発の途中の物で、無保証です。授業での効果は、まだ確かめていません。</li>
+</ul>
+
+<h2>作った物と、使っている物</h2>
+<ul>
+<li>このエディタと処理系は <a href="https://github.com/tanioka/countersign">countersign</a> です。Sign の設計者の処理系とは別に作った、派生した実装です。不具合は <a href="https://github.com/tanioka/countersign/issues">GitHub の Issues</a> へお知らせください。</li>
+<li>言語 Sign のオリジナルは <a href="https://github.com/johnny-shaman/Sign">johnny-shaman/Sign</a> です。言語の設計と仕様の著作権は、一般社団法人 Sign Foundation にあります。このサイトの処理系も <a href="https://github.com/tanioka/countersign/blob/main/license/sign-language-license.ja-jp.md">Sign Language License</a> に従います(写しは<a href="./license/sign-language-license.ja-jp.md">このサイトの中</a>にも置いています)。</li>
+<li>変数の英語の名前に付く「新しい語」の印は、次の表の段によります。日本語と英語の組は、このエディタで付けた物です。<br>『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室.(URL: http://www.cefr-j.org/download.html より 2027 年 1 月ダウンロード)</li>
+<li>ブラウザで Python を動かす <a href="https://github.com/pyodide/pyodide">Pyodide</a> @PYODIDE@(Mozilla Public License 2.0)と、<a href="https://docs.python.org/3/license.html">Python の標準ライブラリ</a>(Python Software Foundation License)を使っています。</li>
+</ul>
+<script>document.getElementById("host").textContent = location.host || "このページの URL";</script>
+</body></html>

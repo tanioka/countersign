@@ -45,7 +45,8 @@ def main():
     from playwright.sync_api import sync_playwright
     webrun.DIR = tempfile.mkdtemp(); webrun.PATH = os.path.join(webrun.DIR, "blocks_game.sn")
     out = web_build.build(os.path.join(tempfile.mkdtemp(), "site"))
-    srv = web_build.server(out, 0); srv_ok = [True]; real = srv.verify_request; srv.verify_request = lambda *a: srv_ok[0] and real(*a); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv = web_build.server(os.path.dirname(out), 0);      # 公開の時(…github.io/countersign/)と同じく、下のフォルダで配る
+    srv_ok = [True]; real = srv.verify_request; srv.verify_request = lambda *a: srv_ok[0] and real(*a); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}/site/"
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1366, "height": 768}); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("response", lambda r: r.status >= 400 and errs.append(f"{r.status} {r.url}")); pg.on("request", lambda r: r.url.startswith(("http", "ws")) and not r.url.startswith(url) and errs.append("外への通信: " + r.url))
@@ -57,6 +58,11 @@ def main():
         check("開く: 準備ができると「動かす」が押せる。サーバー用の物(自動の反映・プレビュー・命令の行)は出ない",
               ("動かす" in st(), [pg.is_visible(x) for x in ("#autolbl", "#btnPrev", "#cmdline")]), (True, [False] * 3))
         check("開く: run.js の文字がページに見えない", "use strict" in pg.inner_text("body"), False)
+
+        ab = b.new_page(); ab.on("response", lambda r: r.status >= 400 and errs.append(f"{r.status} {r.url}")); ab.goto(pg.evaluate("[...document.querySelectorAll('#side a')].find(a => a.href.endsWith('about.html')).href")); text = ab.inner_text("body")
+        check("このサイトについて: 作品の扱いと、使っている物の出典が読める", [w in text for w in ("外へは送りません", "『CEFR-J Wordlist Version 1.6』 東京外国語大学投野由紀夫研究室", "Sign Language License", "johnny-shaman/Sign", web_build.PYODIDE)], [True] * 5)
+        for a in ("./index.html", "./license/sign-language-license.ja-jp.md"): check(f"このサイトについて: {a} がある", ab.evaluate("a => fetch(a).then(r => r.status)", a), 200)
+        ab.close()
 
         # --- 1. 見本 ---
         for k, name, src in tb.examples(open(os.path.join(HERE, "sign_scratch.html"), encoding="utf-8").read()):
