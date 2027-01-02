@@ -15,7 +15,7 @@
 import collections, contextlib, io, itertools, os, random, re, signal, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(200000)
 os.environ.update(SIGN_SHOW_LAST="1", SIGN_NO_CACHE="1")
-import emu_cpu, sign_asm as A, sign_interp as S
+import emu_cpu, sample_path, sign_asm as A, sign_interp as S
 M = "0x10000 # 6\n"; a, no = "(@0x10000)", "((@0x10000) > 9)"      # a は 6、no は実行時の `!_`
 TW = "tw : x ? x (x + 1)\n"; V1 = "f : x ? x * 10\n"; V2 = "f : a b ? a * 10 + b\n"; BA = "f : [a] [b] ? a\n"; BB = "f : [a] [b] ? b\n"; INC = "inc : x ? x + 1\n"; SB = "sb : a b ? a - b\n"
 I582 = INC + "dbl : x ? x * 2\nadd : x y ? x + y\nsub : x y ? x - y\n"
@@ -161,6 +161,7 @@ def al(*_): raise TO()
 if hasattr(signal, "SIGALRM"): signal.signal(signal.SIGALRM, al)
 D = tempfile.mkdtemp()
 def interp(t):
+    t = sample_path.known(t)
     S.STRICT_GATES = True; S.MEMORY.clear(); S.WARNINGS.clear()
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): r = S.run(t)
@@ -168,6 +169,7 @@ def interp(t):
     except TO: raise
     except BaseException as e: return "断り %s %s" % (type(e).__name__, str(e)[:80])
 def comp(t):
+    t = sample_path.known(t)
     f = os.path.join(D, "s.sn"); open(f, "w", encoding="utf-8").write(t); o, e = io.StringIO(), io.StringIO()
     A.STRICT[0] = A.DVS_ASM[0] = S.STRICT_GATES = False      # 前の呼びの指定を持ち越さない
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = A.main([f, "--no-lint", "--target=linux", "--strict"])
