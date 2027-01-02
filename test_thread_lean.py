@@ -7,6 +7,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); r = random.Random(int(sys.arg
 def check(nm, c, why=""):
     global bad
     print(("ok  " if c else "NG  ") + nm, "" if c else why, flush=True); bad += not c
+def every(l, a, b):
+    """どの入口から始めても、前後が並ぶか"""
+    for x in [l] + ["%s@%s" % (l, e) for e in V.entries(a, l)]: V.cert(x, a, b)
 def ex(d):
     if d == 0: return r.choice(["a", "b", "1", "3", "7"])
     return "(%s %s %s)" % (ex(d - 1), r.choice("**+-+"), ex(r.randrange(d)))
@@ -39,7 +42,7 @@ print("    大きいので Lean に渡さない(並べられることだけを�
 
 # わざと壊す 1: 後の列の、枝を 1 つ反す・命令を 1 つ抜く・字面を 1 つ変える → 並べられないか、並べても Lean に渡す前に断る
 NEG = {"eq": "ne", "ne": "eq", "lt": "ge", "ge": "lt", "gt": "le", "le": "gt", "vs": "vc", "vc": "vs"}; passed = []; nb = 0
-for nm, l, a, b in got:
+for nm, l, a, b in [x for x in got if "@" not in x[1]]:
     h = next(i for i, x in enumerate(b) if x == l.split("@")[0] + ":"); ins = [i for i in range(h + 1, len(b)) if b[i].startswith("\t") and V.code(b[i])]
     for kind in ("枝", "抜く", "字面"):
         if kind == "枝": ks = [i for i in ins if re.match(r"\tb\.(%s) " % "|".join(NEG), b[i])]; f = lambda x: [re.sub(r"\tb\.(\w+)", lambda m: "\tb." + NEG[m.group(1)], x)]
@@ -47,7 +50,7 @@ for nm, l, a, b in got:
         else: ks = [i for i in ins if re.match(r"\tmov x[0-8], #\d+$", V.code(b[i]) and "\t" + V.code(b[i]))]; f = lambda x: [re.sub(r"#(\d+)", lambda m: "#%d" % (int(m.group(1)) + 1), V.code(x) and "\t" + V.code(x))]
         if not ks: continue
         i = r.choice(ks); nb += 1
-        try: V.cert(l, a, b[:i] + f(b[i]) + b[i + 1:]); passed.append((nm, kind, b[i]))
+        try: every(l, a, b[:i] + f(b[i]) + b[i + 1:]); passed.append((nm, kind, b[i]))
         except (V.Bad, KeyError): pass
 check("列を壊した %d 個を、全部断る" % nb, nb > 50 and not passed, str(passed[:5]))
 
