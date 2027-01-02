@@ -20,7 +20,20 @@ def lit(r):
     q = r.random(); return r.choice([0, 1, 1, 2, 3, 5, 7, 100]) if q < 0.8 else r.choice(BIG) if q < 0.95 else r.randrange(1 << r.randrange(16, 63))
 
 
+POOL = []                                     # 何度も使い回す算術の式(共通部分式の預けを起こす。枝の試験だけが使う)
+
+
+def pool(r, often=0.7):
+    """使い回す式を決め直す。大きさが 5 以上の算術で、割る数は 0・-1 でない字面(sign_fuse の `_arith_ok`)"""
+    v = lambda: ("var", r.randrange(3)); n = lambda: ("lit", r.choice([2, 3, 5, 7, 100, 300, 65536, 1 << 62]))
+    def one(d):
+        if d == 0: return v() if r.random() < 0.7 else n()
+        o = r.choice("+-*+-*/%"); return ("op", o, one(d - 1) if r.random() < 0.8 else v(), n() if o in "/%" else one(r.randrange(d)))
+    a = ("op", r.choice("+-*"), one(1), v()); POOL[:] = [a, ("op", r.choice("+-*/%"), a, n()), ("op", r.choice("+-*"), one(1), one(1))][:r.randrange(1, 4)] if r.random() < often else []
+
+
 def gen(r, d, root=True):
+    if POOL and r.random() < 0.3: return r.choice(POOL)
     if d == 0 or r.random() < 0.15:
         q = r.random()
         if q < 0.6: return ("var", r.randrange(3))
@@ -48,6 +61,7 @@ def flip(op, a, b):
 
 
 def src(e):
+    if e[0] in ("sh", "rf"): return src(e[3])
     if e[0] == "var": return "xyz"[e[1]]
     if e[0] == "lit": return str(e[1])
     if e[0] == "neg": return "(-%s)" % src(e[1])
@@ -58,7 +72,72 @@ def src(e):
     return "(%s %s %s)" % (src(e[2]), e[1], src(e[3]))
 
 
+# ---- 共通部分式(sign_fuse.share_exprs)の預け: 処理系が付けた印を、こちらの式の木に写す ----
+CSE = {"keys": [], "slot": {}, "flag": {}}
+
+
+def _cse_hook():
+    """枝の関数 f に付いた印(式ごとの鍵)と、預け場所・印のスロットを覚える"""
+    import sign_fuse, sign_asm
+    se, rs = sign_fuse.share_exprs, next(c for c in vars(sign_asm).values() if isinstance(c, type) and "reserve_shared" in vars(c))
+    rs_ = rs.reserve_shared
+    def share_exprs(nodes):
+        out = se(nodes)
+        for d in out:
+            if isinstance(d, tuple) and d[0] == "def":
+                ks = {}
+                def walk(t):
+                    if isinstance(t, tuple) and t[:1] == ("block",) and len(t) > 3 and t[2] == "sh" and "#" in str(t[3]): ks[t[3]] = tree(t[1])
+                    if isinstance(t, (tuple, list)):
+                        for x in t: walk(x)
+                walk(d); CSE["keys"].append((d[1], [(k, ks[k]) for k in sorted(ks, key=lambda k: int(k.rsplit("#", 1)[1]))]))
+        return out
+    def reserve(self, body):
+        rs_(self, body); CSE["slot"][self.name] = dict(self.cse); CSE["flag"][self.name] = dict(self.cse_f)
+    sign_fuse.share_exprs, rs.reserve_shared = share_exprs, reserve
+
+
+def tree(t):
+    """処理系の算術の木を、こちらの書き方に"""
+    while t[0] == "block": t = t[1]
+    if t[0] == "id": return ("name", t[1])
+    if t[0] == "lit": return ("lit", t[1])
+    if t[0] == "neg": return ("neg", tree(t[1]))
+    return ("op", t[1], tree(t[2]), tree(t[3]))
+
+
+def bare(e):
+    """印を外した式"""
+    if e[0] in ("sh", "rf"): return bare(e[3])
+    return tuple(bare(x) if isinstance(x, tuple) else x for x in e)
+
+
+def share(t, fn="f", names="xyz"):
+    """木 t(式・条件・行の並び)に、関数 fn の預けの印を付ける。同じ式のうち、初めに求める所が `sh`、後は `rf`"""
+    ks = dict(CSE["keys"]).get(fn, []); slot, flag = CSE["slot"].get(fn, {}), CSE["flag"].get(fn, {})
+    nm = lambda e: ("var", names.index(e[1])) if e[0] == "name" else tuple(nm(x) if isinstance(x, tuple) else x for x in e)
+    for i, (k, key) in enumerate(ks):
+        key, seen = nm(key), []
+        def rep(x):
+            if isinstance(x, list): return [rep(y) for y in x]
+            if not isinstance(x, tuple): return x
+            if x and x[0] in ("op", "sh", "rf") and bare(x) == key:
+                seen.append(1); return ("sh" if len(seen) == 1 else "rf", i, k in flag, x)
+            return tuple(rep(y) for y in x)
+        t = rep(t)
+    return t
+
+
+def slots(w, fn="f", n=3):
+    """枠の番号を模型の番号に: 預け場所は 1000 + 2i(印は隣)、一時の枠は預け場所の数だけ前へ"""
+    ks = [k for k, _ in dict(CSE["keys"]).get(fn, [])]; slot, flag = CSE["slot"].get(fn, {}), CSE["flag"].get(fn, {})
+    to = {slot[k]: 1000 + 2 * i for i, k in enumerate(ks) if k in slot}; to.update({flag[k]: 1001 + 2 * i for i, k in enumerate(ks) if k in flag})
+    s = len(slot) + len(flag)
+    return re.sub(r"\b(str|ldr) (\d+) (\d+)", lambda m: "%s %s %d" % (m[1], m[2], to.get(int(m[3]), int(m[3]) - s if int(m[3]) >= n + s else int(m[3]))), w)
+
+
 def lean(e):
+    if e[0] in ("sh", "rf"): return "(SirZP.E.%s %d %s %s)" % (e[0], e[1], "true" if e[2] else "false", lean(e[3]))
     if e[0] in ("var", "lit"): return "(SirZP.E.%s %d)" % e
     if e[0] == "neg": return "(SirZP.E.neg %s)" % lean(e[1])
     if e[0] == "call":
@@ -94,7 +173,7 @@ def ins(l, rel):
     m = re.fullmatch(r"str (x1[34]), \[x12, :lo12:_sign_iovf\]", l)
     if m: return "iovf " + r(m[1])
     if l == "b.eq .Ltrap_intmin": return "trapeq"
-    if l == "cbnz x17, .Ltrap_intmin": return "trapnz 17"
+    if l in ("cbnz x17, .Ltrap_intmin", "cbnz x14, .Ltrap_intmin"): return "trapnz " + l[6:8]
     m = re.fullmatch(r"bl g(\d+)", l)
     if m: return "bl " + m[1]
     m = re.fullmatch(r"cbz (x\d+), \.Ltrap_intmin", l)
@@ -168,6 +247,7 @@ def shJ : J → String
   | .mov0 d => s!"movi {d} 0" | .mov1 d => s!"movi {d} 1" | .cmn1 a => s!"cmn {a} #1" | .csetEq d => s!"cseteq {d}"
   | .subI1 d a => s!"sub {d} {a} #1" | .addI1 d a => s!"add {d} {a} #1" | .strF14 => "iovf 14"
 def shH : H → String
+  | .stC k q _ => if q then s!"str 17 {cv k + 1}" else s!"str 0 {cv k}" | .ldC k _ _ => s!"ldr 0 {cv k}"
   | .j x => shJ x | .trapEq => "trapeq" | .trapNz r => s!"trapnz {r}" | .call f => s!"bl {f}" | .tail f _ => s!"tail {f}" | .loop _ => "loop" | .cold _ g aw => "cold[" ++ ",".intercalate ((coldCode g aw).toList.map shJ) ++ "]"
 instance noCall : Att := ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => none, fun _ _ => false, 0, false⟩          -- 呼びの無い式では使わない
 def out (e : SirZP.E) : IO Unit := IO.println (";".intercalate ((rootP (fun _ => none) 3 e).map shH))

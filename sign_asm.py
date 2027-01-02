@@ -6672,7 +6672,7 @@ class FnGen:
 
     def gen_cond(self, c, false_label):
         """条件 c が成り立たなければ false_label へ飛ぶ(成り立てば下へ流れる)。成り立つ = `__` でない。"""
-        while c[0] == "block" and not (len(c) > 3 and (c[2] == "secfold" or c[2] in ("sh", "ref") and "@" in c[3] and c[3] in self.cse)): c = c[1]      # 比べの点なし(`[>] 3 100` は max、R31)は中置の連鎖比較でないので、値を求めて `__` かを見る。組み分けた枝の中で読む値(sign_fuse.share_calls の印)も、求めて置く
+        while c[0] == "block" and not (len(c) > 3 and (c[2] == "secfold" or c[2] in ("sh", "ref") and c[3] in self.cse)): c = c[1]      # 比べの点なし(`[>] 3 100` は max、R31)は中置の連鎖比較でないので、値を求めて `__` かを見る。組み分けた枝の中で読む値(sign_fuse.share_calls の印)も、求めて置く
         if c[0] == "bin" and c[1] in ("==", "!=="): c = ("cmp", [c[2], c[3]], [c[1]])
         if c[0] == "cmp": return self.gen_cmp(c, false_label)
         if c[0] == "not" and len(c) == 2 and c[1] != ("hole",):
@@ -13574,7 +13574,7 @@ class Program:
         def cl(lo, hi): return (max(lo, IMIN), min(hi, INT_MAX)) if lo <= INT_MAX and hi >= IMIN and lo <= hi else None
         def un(a, b): return b if a is None else a if b is None else (min(a[0], b[0]), max(a[1], b[1]))
         n0 = n
-        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem", "seen")): n = n[1]
+        while n[:1] == ("block",) and (len(n) == 2 or n[2] in ("spid", "inrange", "secelem", "seen", "sh", "ref")): n = n[1]      # 共通部分式(sh・ref)の値は、中の式の値
         k = n[0]
         if k == "lit" and type(n[1]) is int and (len(n) == 2 or n[2] is None): return (n[1], n[1]) if IMIN <= n[1] <= INT_MAX else None      # 入らない字面は `!_`
         if k == "lit" and type(n[1]) is int and n[2] == "Address": return None if not 0 <= n[1] < (1 << 64) else TOP      # 番地の字面: 入らなければ `!_`。番地は数の範囲で見ない(番地と数の混ぜは R62)

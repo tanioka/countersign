@@ -1,10 +1,10 @@
 """formal/lean/SirZPC.lean の枝の翻訳 `rootW` が出す命令列(冷たい道の中身を含む)と、今の sign_asm.py の既定の出力を、乱数の行の並びで並べて比べる。
 条件は、比べ(`< <= > >= =`・`!=`・連ねた比べ)・`&`・`|`・式の値。行の値は、式か、枝の入れ子。定理の前提の検査 `ckW` が通るかも見る(落ちた物は別に数え、多ければ失敗にする)。枝の条件で名前の範囲が絞られ、対や見張りが要らなくなる所も同じか見る。
-旗は test_sirzpe_lean.py と同じで、枝をまたぐ共通部分式も切る(`--no-share`)。使い方: python3 test_sirzpc_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+旗は test_sirzpe_lean.py と同じ。枝をまたぐ共通部分式の預けは、処理系の付けた印を写し、読む前に必ず置いてあるか(`chkD`)も見る。使い方: python3 test_sirzpc_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, subprocess, sys, tempfile
 import test_sirzpe_lean as E
-E.G.FLAGS.append("--no-share")          # 枝をまたぐ共通部分式(同じ式を 1 回だけ求めて預ける)は、別の変換なので切る
+E._cse_hook()
 
 CMP = E.CMP
 
@@ -39,6 +39,7 @@ def gen_r(r, d=2):
 
 
 def src_c(c):
+    while c[0] in ("sh", "rf"): c = c[3]
     if c[0] == "cmp": return "(%s %s %s)" % (E.src(c[2]), c[1], E.src(c[3]))
     if c[0] == "ne": return "(%s != %s)" % (E.src(c[1]), E.src(c[2]))
     if c[0] == "ch": return "(%s%s)" % (E.src(c[1]), "".join(" %s %s" % (o, E.src(e)) for o, e in c[2]))
@@ -61,20 +62,25 @@ def lean(rows):
     return "(SirZP.Rows.dflt %s)" % E.lean(v) if c is None else "(SirZP.Rows.row %s %s %s)" % (lean_c(c), lean(v) if isinstance(v, list) else "(SirZP.Rows.dflt %s)" % E.lean(v), lean(rows[1:]))
 
 
+def body(t):
+    """行の並びの関数 f の本体の命令。預けの印も覚え直す"""
+    E.CSE.update(keys=[], slot={}, flag={}); return E.asm_body("f : x y z ?" + t)
+
+
 def main(n=150, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
-    for _ in range(n): e = gen_r(r); w = E.asm_body("f : x y z ?%s" % src(e)); es.append((e, w, "f" in E.G.CAP[-1].iflagfns))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (me : Bool) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW { noCall with me := me } (@rootAwR { noCall with me := me } (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ \";\".intercalate ((@rootW { noCall with me := me } 3 R).map shH))\n"
+    for _ in range(n): E.pool(r); e = gen_r(r); w = body(src(e)); e = E.share(e); es.append((e, E.slots(w), "f" in E.G.CAP[-1].iflagfns))
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outW (me : Bool) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW { noCall with me := me } (@rootAwR { noCall with me := me } (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ (if chkD 3 (@rootW ({ noCall with me := me }) 3 R) [some []] then \"\" else \"置く前に読む \") ++ \";\".intercalate ((@rootW { noCall with me := me } 3 R).map shH))\n"
                           + "".join("#eval outW %s %s\n" % ("true" if me else "false", lean(e)) for e, _, me in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
-    bad = out = 0
+    bad = out = 0; cse = sum("'rf'" in str(e) for e, _, _ in es)
     for (e, w, _), g in zip(es, got):
         if g.startswith("検査落ち"): out += 1      # 決して通らない行(`z < 3` の中の `z = 100`)で範囲の見積もりが粗くなり、処理系が余分な見張りを置く所。模型は見張りを持たず、前提の外と断る
         elif w != g:
             bad += 1
             if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", src(e), E.diff(w, g))
-    print("既定の形の枝: 行の並び %d 個、食い違い %d(ほかに、前提の検査を通らない %d)" % (n, bad, out)); return 1 if bad or out > 1 + n // 300 else 0
+    print("既定の形の枝: 行の並び %d 個(共通部分式を預けて読む物 %d)、食い違い %d(ほかに、前提の検査を通らない %d)" % (n, cse, bad, out)); return 1 if bad or out > 1 + n // 300 else 0
 
 
 if __name__ == "__main__":

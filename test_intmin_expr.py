@@ -18,7 +18,19 @@ MERGE = [0.0]; NEST = [0]      # 合流する形(`c & v`・`a | b`・比べの�
 BIG = [65536, 70000, 1 << 32, (1 << 48) - 1, 1 << 62, (1 << 62) + 1, MAX - 1, MAX, -65536, -(1 << 62), -MAX]
 
 
+POOL = []                  # 何度も使い回す算術の式(枝をまたぐ共通部分式の預けを起こす)
+
+
+def pool(r):
+    """使い回す式を決め直す(3 割は無し)。割る数は 0・-1 でない字面"""
+    v = lambda: r.choice("xyz"); n = lambda: str(r.choice([2, 3, 7, 300, 65536, 1 << 62]))
+    a = (r.choice("+-*"), (r.choice("+-*"), v(), v() if r.random() < 0.6 else n()), v())
+    POOL[:] = [a, (r.choice("+-*/%"), a, n()), (r.choice("+-*"), (r.choice("*/%"), v(), n()), v())][:r.randrange(1, 4)] if r.random() < 0.7 else []
+    return r
+
+
 def gen(r, d):
+    if POOL and r.random() < 0.3: return r.choice(POOL)
     if d == 0 or r.random() < 0.12:
         return r.choice("xyz") if r.random() < 0.65 else str(r.choice([0, 1, 1, 2, 3, 7, 300, -1, -2]) if r.random() < 0.85 else r.choice(BIG))      # 大きな字面(機械語では 2〜4 命令)も混ぜる
     if r.random() < 0.1: return ("neg", gen(r, d - 1))
@@ -134,7 +146,8 @@ def ev_body(e, env, hit):
 
 
 def calls(r, e, ar, p):
-    """式 e の所々を、関数 g0〜(実引数の数 ar)への呼びに替える(実引数の中にも入る)"""
+    """式 e の所々を、関数 g0〜(実引数の数 ar)への呼びに替える(実引数の中にも入る)。使い回す式は、そのまま残す"""
+    if e in POOL: return e
     if ar and p and r.random() < p:
         f = r.randrange(len(ar)); return ("call", f, [calls(r, gen(r, r.choice([0, 0, 1, 2])), ar, p * 0.6) for _ in range(ar[f])])
     if e[0] == "rows": return ("rows", [(calls_cond(r, c, ar), calls(r, v, ar, 0.3)) for c, v in e[1]])
@@ -195,11 +208,12 @@ FIXM = [("+", SX, "1"), ("+", "1", SX), ("-", "y", SX), ("*", SX, "1"), ("/", SX
 
 def main(n=40, seed=1, merge=0):
     MERGE[0], NEST[0] = (0.25, 2) if merge else (0.0, 0)
-    r = random.Random(seed); bad = runs = stops = no = 0
-    for i, (e, gs) in enumerate([(parse(s), ()) for s in FIX] + FIXC + [(e, ()) for e in FIXM] + [gen_calls(r) if k % 4 > 1 else (gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(r, NEST[0]), ()) for k in range(n)]):
+    r = random.Random(seed); bad = runs = stops = no = cse = 0; POOL.clear()
+    for i, (e, gs) in enumerate([(parse(s), ()) for s in FIX] + FIXC + [(e, ()) for e in FIXM] + [gen_calls(pool(r)) if k % 4 > 1 else (gen(r, r.randrange(2, 5)) if k % 2 else gen_rows(pool(r), NEST[0]), ()) for k in range(n)]):
         flags = ["--no-peephole", "--no-opt", "--no-range"] if i % 3 == 0 else []
         t, rk = code(e, flags, gs)
         if t is None: no += 1; continue
+        cse += "共通部分式の値を読む" in str(t)
         m = a64emu.Emu(t, b"", 100000); m.labels["_.main"] = m.labels["f"]
         for _ in range(60):
             env = {c: r.choice(EDGE) for c in "xyz"}
@@ -218,7 +232,7 @@ def main(n=40, seed=1, merge=0):
             if got != want:
                 bad += 1
                 if bad <= 5: print("食い違い:", src_body(e), [src_body(g) for _, g in gs], flags, env, "正", want, "機械語", got)
-    print("既定の形の算術の式・枝・呼び: %d 本・%d 回、最小値で止まった %d 回、断った %d 本、食い違い %d" % (len(FIX) + len(FIXC) + len(FIXM) + n, runs, stops, no, bad)); return 1 if bad or no * 20 > n + 20 else 0
+    print("既定の形の算術の式・枝・呼び: %d 本(共通部分式を預けて読む物 %d)・%d 回、最小値で止まった %d 回、断った %d 本、食い違い %d" % (len(FIX) + len(FIXC) + len(FIXM) + n, cse, runs, stops, no, bad)); return 1 if bad or no * 20 > n + 20 else 0
 
 
 if __name__ == "__main__": sys.exit(main(*(int(a) for a in sys.argv[1:4])))

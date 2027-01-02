@@ -1,7 +1,7 @@
 """formal/lean/SirZPG.lean の、関数まるごとの並び `codeT`(仮引数を枠へ置く所・本体・`ret`・後ろに置く冷たい道の塊)を、今の sign_asm.py の既定の出力と、位置まで並べて比べる。
 自分への呼び・互いの呼び・末尾の呼び(輪と飛び)を含む乱数のプログラムの、どの関数も見る。関数の性質と仮引数の範囲は、処理系が決めた物をそのまま Lean へ渡し、
 定理 `flat_list`・`run_list` の前提の検査(`chkTab`・`chkCalls`)が通ることも見る。
-旗は test_sirzpc_lean.py と同じで、ループ不変式の預け(`--no-hoist`)も切る。使い方: python3 test_sirzpf_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
+旗は test_sirzpc_lean.py と同じで、ループ不変式の預けは切る(`--no-hoist`)。使い方: python3 test_sirzpf_lean.py [本数] [種](lean が PATH に無ければ飛ばす)"""
 import os; os.environ["SIGN_DEPTH_CHECK"] = "0"
 import random, re, sys
 import test_sirzpk_lean as KT
@@ -20,20 +20,12 @@ def body(r, ar):
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]
         if "var" not in str(args): args[0] = ("var", 0)
         return ("call", v[1], args)
-    def rows(R): return [(None if c is None else once(KT.cond(r, c, ar)), rows(v) if isinstance(v, list) else fill(val(v))) for c, v in R]      # 値は枝の入れ子のことがある
+    def rows(R): return [(None if c is None else KT.cond(r, c, ar), rows(v) if isinstance(v, list) else fill(val(v))) for c, v in R]      # 値は枝の入れ子のことがある
     return rows(C.gen_r(r))
 
 
-def once(c):
-    """負の字面とその字面を含む式の比べ `(-9) < (y + (-9))` は、共通部分式の預けが `--no-share` でも残るので外す"""
-    if c[0] in ("and", "or"): return (c[0], once(c[1]), once(c[2]))
-    if c[0] in ("ne", "ch"):                                                       # 連ねた比べ・`!=` は、負の字面を正に
-        f = lambda x: ("lit", 4) if x[0] == "neg" and x[1][0] == "lit" else x
-        return ("ne", f(c[1]), f(c[2])) if c[0] == "ne" else ("ch", f(c[1]), [(o, f(x)) for o, x in c[2]])
-    return ("cmp", c[1], *(("lit", 4) if x[0] == "neg" and x[1][0] == "lit" and str(x) in str(y) else x for x, y in ((c[2], c[3]), (c[3], c[2])))) if c[0] == "cmp" else c
-
-
 def gen_prog(r):
+    E.pool(r, 0.5)
     ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
     return ar, [[(None if c is None else names(c, n), names(v, n)) for c, v in body(r, ar)] for n in ar], [[r.choice([None, None, None, 0, 1, 7]) for _ in range(n)] for n in ar]
 
@@ -98,14 +90,15 @@ def outP (L : List Fn) : IO Unit := do
 def main(n=100, seed=1):
     if not E.LEAN or not os.path.exists(E.LEAN): print("lean が無いので飛ばす"); return 1 if os.environ.get("SIRZ_REQUIRE_LEAN") else 0
     r = random.Random(seed); es = []
-    no = 0
+    no = cse = 0
     while len(es) < n:
-        ar, bs, top = gen_prog(r); t = text(ar, bs, top); ls = E.G.compile_text(t)
+        ar, bs, top = gen_prog(r); t = text(ar, bs, top); E.CSE.update(keys=[], slot={}, flag={}); ls = E.G.compile_text(t)
         if not ls:                                                                   # 処理系が断る形(消えうる実引数と `(g x) | y` を並べて渡す物)は引き直す
             no += 1
             if no > 5 + n // 5: print("断った物が多すぎる: %d" % no, t); return 1
             continue
-        w = bodies(ls, ar); es.append((t, w, table(E.G.CAP[-1], ar, bs), entry(E.G.CAP[-1], ar)))
+        bs = [E.share(b, "g%d" % i) for i, b in enumerate(bs)]; cse += sum("'rf'" in str(b) for b in bs)
+        w = [E.slots(x, "g%d" % i, ar[i]) for i, x in enumerate(bodies(ls, ar))]; es.append((t, w, table(E.G.CAP[-1], ar, bs), entry(E.G.CAP[-1], ar)))
     got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC", "SirZPF", "SirZPG"), HEAD + "".join("#eval outP %s\n" % L for _, _, L, _ in es))
     if len(got) != sum(len(w) + 1 for _, w, _, _ in es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = ng = far = stp = k = 0; show = int(os.environ.get("SHOW", "3"))
@@ -121,8 +114,8 @@ def main(n=100, seed=1):
             ng += 1
             if ng <= show: print("表の検査に落ちた: %s\n%s" % (ck, t), "\n  表:", L)
     ws = [x for _, w, _, _ in es for x in w]
-    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d・冷たい道 %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d、最小値を入口で止める関数のある物 %d、処理系が断って引き直した %d)"
-          % (n, len(ws), sum(x.startswith("b @") for w in ws for x in w.split(";ret")[0].split(";")), *(sum(w.count(k) for w in ws) for k in ("tail", "bl ", "b.vs")), bad, ng, far, stp, no)); return 1 if bad or ng else 0
+    print("既定の形の関数: プログラム %d 本・関数 %d 個(輪 %d・飛び %d・呼び %d・冷たい道 %d。共通部分式を預けて読む物 %d)、食い違い %d、表の検査に落ちた %d(ほかに、呼びの回数の上限を使う範囲で、呼びの検査を通らない %d、最小値を入口で止める関数のある物 %d、処理系が断って引き直した %d)"
+          % (n, len(ws), sum(x.startswith("b @") for w in ws for x in w.split(";ret")[0].split(";")), *(sum(w.count(k) for w in ws) for k in ("tail", "bl ", "b.vs")), cse, bad, ng, far, stp, no)); return 1 if bad or ng else 0
 
 
 if __name__ == "__main__":
