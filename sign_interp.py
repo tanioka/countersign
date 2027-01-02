@@ -8192,7 +8192,7 @@ def build_block_def(text, children):           # name :  / 仮引数ブロック
     return wrap_export(("def", name, ("lam", params, body)), exported)
 
 IMPORT_STACK = []                              # 読み込み中のファイル(相対パスの基準・循環の検出)
-MODULES = {}                                   # 絶対パス → ファイルの値(1回だけ評価)
+MODULES = {}                                   # 絶対パス → ファイルの値と、書き込みがあるか(1回だけ評価)
 
 IMPORT_NOTED = set()
 IMPORT_FAILED = []                             # 失敗した import のパス(診断 information の材料)
@@ -8216,13 +8216,14 @@ def import_file(path, spread=False, pkg=None):  # spread: `f`@~ はファイル�
             elif _m not in IMPORT_NOTED:                   # 既定は終わりにまとめて出さない(終わらない入力でも読めるように、その場で stderr へ)
                 IMPORT_NOTED.add(_m); print(f"知らせ: import-not-found: {_m}", file=sys.stderr)
             return Struct() if spread else UNIT
-        IMPORT_STACK.append(full)
+        IMPORT_STACK.append(full); was = WRITES[0]; WRITES[0] = False
         try:
             env, last = Env(), UNIT; IMPORT_ENVS.add(id(env))
             for v in run(open(full, encoding="utf-8").read(), env): last = v
-        finally: IMPORT_STACK.pop(); IMPORT_ENVS.discard(id(env))
-        MODULES[full] = (env, last)
-    env, last = MODULES[full]
+            MODULES[full] = (env, last, WRITES[0])
+        finally: IMPORT_STACK.pop(); IMPORT_ENVS.discard(id(env)); WRITES[0] = was or WRITES[0]
+    env, last, loud = MODULES[full]
+    if loud: WRITES[0] = True                                    # 2 度目の取り込みは走らせないが、中の関数は書く(by_turn)
     if spread: IMPORT_SRC[0] = {k: env.__dict__.get("import_src", {}).get(k, full) for k in env.vars}      # 名前 → 定義を書いたファイル(spread_import が、同じ定義か、別の同名かを見分ける)
     if env.exports: return Struct(env.exports)   # `#` の公開があれば、撒く/返すのは公開だけ(execution_model.md §2)
     return Struct(env.vars) if spread else path   # 公開が無い(alpha の自己ホストのソース): @~ は頂の束縛を全部、@ は字面の文字列
