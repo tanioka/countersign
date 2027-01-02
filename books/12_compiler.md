@@ -119,8 +119,8 @@ _.main:
 ```
 python3 sign.py --asm add.sn | grep -A 2 adds
 
-	adds x9, x0, #2
-	ccmp xzr, x9, #1, vc  // 溢れたか、INT64_MIN に着いたら冷たい道へ(最小値は冷たい道で見分ける)
+	adds x0, x0, #2
+	ccmp xzr, x0, #1, vc  // 溢れたか、INT64_MIN に着いたら冷たい道へ(最小値は冷たい道で見分ける)
 	b.vs .L1
 ```
 

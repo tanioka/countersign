@@ -21,10 +21,9 @@ f (@0x20000)
 ```
 python3 sign.py --asm ov.sn | sed -n '/^f:/,/ret$/p' | grep -v -e 'x29' -e '^\.'
 
-	adds x9, x0, #1
-	ccmp xzr, x9, #1, vc  // 溢れたか、INT64_MIN に着いたら冷たい道へ(最小値は冷たい道で見分ける)
+	adds x0, x0, #1
+	ccmp xzr, x0, #1, vc  // 溢れたか、INT64_MIN に着いたら冷たい道へ(最小値は冷たい道で見分ける)
 	b.vs .L3
-	mov x0, x9
 	ret
 ```
 
