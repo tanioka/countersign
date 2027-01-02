@@ -50,7 +50,7 @@ for l in asm:
     if l.endswith(":") and not l.startswith((".", "\t", " ")): cur = l[:-1]
     w = l.split("//")[0].split()
     if cur in LOOP and len(w) == 2 and w[0] == "bl" and w[1] in LOOP: calls.append((cur, w[1]))
-check("Pi 用: 測る輪は積みを増やさない(戻りのある呼びは next から wait だけ)", calls, [("next", "wait")])
+check("Pi 用: 測る輪は積みを増やさない(戻りのある呼びは next から wait だけ)", sorted(set(calls)), [("next", "wait")])      # 道を分ける段(--trace)が、同じ呼びを 2 か所に書くことがある
 
 sys_, mach, which, exists, access = T.platform.system, T.platform.machine, T.shutil.which, T.os.path.exists, T.os.access
 def lack(have, ok=True):
