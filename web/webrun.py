@@ -1,8 +1,8 @@
 """webrun.py — ブラウザの中(Pyodide)でゲーム機(sign_console.py)を 1 こまずつ動かす。web/worker.mjs が呼ぶ。
 装置・読み込み・出来事・エラーの知らせは、窓で動かす時と同じ sign_console.py の物。違うのは、画面を窓に出す代わりに画素を返すことと、待ちをページの側がすること。"""
-import json, os, re, sys
+import json, os, re, sys, time
 from array import array
-import sign_console as sc, sign_interp as si
+import sign_audio, sign_bus, sign_console as sc, sign_gpio, sign_interp as si
 
 # 再帰の上限。ブラウザはスタックが小さく、3000 では Pyodide ごと落ちる(Chromium 159 で測った)。2000 なら、深い再帰は今までどおり `!_` と知らせになる
 LIMIT = 2000
@@ -19,8 +19,25 @@ class Log:
     def take(self): s = "".join(self.parts); self.parts.clear(); return s
 
 
+class PageSound:
+    """音のバックエンド: 何を鳴らすかだけをためて、ページ(web/run.js)に鳴らしてもらう。波形は、ページが sign_audio.py と同じ手順で作る。"""
+    name = "page"
+    def __init__(self, now): self.now, self.out, self.end = now, [], 0
+    def play_tone(self, freq, ms, vol, timbre): self.out.append([freq, ms, vol, timbre]); self.end = max(self.end, self.now() + ms)
+    def play_file(self, path, secs=None): raise OSError(sign_audio.ENODEV, "WAV は鳴らせない")
+    def stop(self): self.out.append(None); self.end = 0
+    def busy(self): return self.now() < self.end
+    def close(self): pass
+    def take(self): o = self.out[:]; self.out.clear(); return o
+
+
+def timbres():
+    """音色の表。ページが波形を作るのに使う(表は sign_audio.py の 1 つだけにする)。"""
+    return json.dumps([{"a": t[1], "b": t[2], "p": sign_audio.timbre_params(i)} for i, t in enumerate(sign_audio.TIMBRES)])
+
+
 class Run:
-    def __init__(self): self.con = None; self.log = Log(); self.src = None
+    def __init__(self): self.con = None; self.log = Log(); self.src = None; self.sound = self.gpio = self.aht = None; self.pins = {}
 
     def put(self, src):
         """源を置く。動いていれば、次のこまでゲーム機が読み直す(定義だけが入れ替わる)。"""
@@ -37,9 +54,14 @@ class Run:
         si.MEMORY.clear(); si.WARNINGS.clear(); si.WARN_LINES.clear(); del si.IMPORT_STACK[:]; si.STRICT_GATES = False
         self.src = None; self.put(src)
         dev = {}
-        if "--gpio" in flags: dev["gpio"] = "fake:quiet"                 # 練習用の偽の装置
+        if "--gpio" in flags: dev["gpio"] = "fake:quiet"                 # 練習用の偽の装置。ページの LED・ボタン・つまみとつなぐ
         if "--i2c" in flags: dev["i2c"] = "aht25:23.5,61"
+        if "--sound" in flags: dev["sound"] = "fake:quiet"
         self.disp, self.timer, self.inp = sc.setup("null:" + SCREEN, virtual, script, **dev)
+        find = lambda cls: next((d for d in si.DEVICES if isinstance(d, cls)), None)
+        g, i, s = find(sign_gpio.Gpio), find(sign_bus.I2c), find(sign_audio.Sound)
+        self.gpio, self.aht, self.pins, self.sound = g and g.be, i and i.be, {}, None
+        if s: self.sound = s.be = PageSound(lambda: self.timer.fake if virtual else time.monotonic() * 1000)
         self.con = sc.Console(PATH, 60, False, self.log)
         self.con.display, self.con.timer = self.disp, self.timer
 
@@ -48,12 +70,20 @@ class Run:
         self.log.take()
 
     def frame(self, events="[]"):
-        """1 こま進める。{go: 続けるか, paused: 止まって直しを待っているか, reload: 直した物を読み込めたか, log: 知らせ}"""
-        for e in json.loads(events): self.inp.push(*e)
+        """1 こま進める。events は [種類, 符号, x, y](キーとマウス)か、["pin", ピン, 電圧]・["air", 温度, 湿度](練習用の装置)。
+        {go: 続けるか, paused: 止まって直しを待っているか, reload: 直した物を読み込めたか, log: 知らせ, sound: 鳴らす音, pins: 変わったピン {番号: [向き, 値]}}"""
+        for e in json.loads(events):
+            if e[0] == "pin":
+                if self.gpio: self.gpio.inputs[e[1]] = e[2]
+            elif e[0] == "air":
+                if self.aht: self.aht.t, self.aht.h = e[1], e[2]
+            else: self.inp.push(*e)
         con, n = self.con, self.con.loads
         go = con.frame(); log = re.sub(r"^再読み込み\(\d+ 回目\)\n", "", self.log.take(), flags=re.M)
         log = log.replace("直して保存して", "直して").replace("直して保存すると", "直すと")                          # ここでは保存しなくても、ブロックを直せば届く
-        return json.dumps({"go": bool(go), "paused": con.paused or con.env is None, "reload": con.loads != n and n > 0, "log": log}, ensure_ascii=False)
+        pins = {p: [m, self.gpio.levels.get(p, 0)] for p, m in self.gpio.modes.items()} if self.gpio else {}
+        new = {p: v for p, v in pins.items() if self.pins.get(p) != v}; self.pins = pins
+        return json.dumps({"sound": self.sound.take() if self.sound else [], "pins": new, "go": bool(go), "paused": con.paused or con.env is None, "reload": con.loads != n and n > 0, "log": log}, ensure_ascii=False)
 
     def pixels(self): return memoryview(array("I", self.disp.pix))       # 0xRRGGBB が 96×96 個
 

@@ -83,7 +83,7 @@ pre.sn{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;backgrou
     <button class="btn" id="btnLoad">フローを開く</button>
     <select id="exSel" class="btn" aria-label="見本を選ぶ"></select>
     <button class="btn" id="btnEx">見本に戻す</button>
-    <a class="btn" href="/scratch" title="ブロックのエディタへ" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">ブロック型へ</a>
+    <a class="btn" id="toBlocks" href="/scratch" title="ブロックのエディタへ" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">ブロック型へ</a>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -105,6 +105,7 @@ pre.sn{margin:0;font-family:var(--mono);font-size:12px;line-height:1.45;backgrou
 </main>
 
 <!-- ブロックの生成器(GEN)。sign_editor.py が /flow で配るとき、sign_scratch.html の同じ名前の script の中身をここへ入れる -->
+<script id="webrun"></script><!-- ブラウザだけで動く版では、web/build.py がここに web/run.js を入れる -->
 <script id="gen"></script>
 
 <script id="flow">
@@ -421,7 +422,7 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- 生成・保存 ---------- */
-let lastCode = "", lastProject = null, server = false, genTimer = null, saveTimer = null;
+let lastCode = "", lastProject = null, server = false, web = null, genTimer = null, saveTimer = null;
 function setStatus(msg, cls) { const s = $("#status"); s.textContent = msg; s.className = "status " + (cls || ""); }
 function changed(rerender) { if (rerender) { render(); renderSet(); } try { localStorage.setItem("sign_flow_project", JSON.stringify(F)); } catch (e) {} clearTimeout(genTimer); genTimer = setTimeout(regen, 60); }
 let lastParts = ["", ""];                                             // [道具の部分, ブロックの部分]
@@ -443,7 +444,7 @@ function regen() {
   if (!hasGen) { $("#code").textContent = "(ブロックの生成器がありません。sign_editor.py を起動して /flow を開いてください)"; return; }
   const r = FLOW.toProject(F); lastProject = r.project;
   try { lastParts = GEN.split(lastProject); lastCode = lastParts.join(""); } catch (e) { $("#tools").textContent = ""; $("#code").textContent = "生成に失敗: " + e.message; return; }
-  showCode();
+  showCode(); if (web) web.update();
   if (r.warn.length) setStatus(r.warn.join(" / "), "bad");
   $("#cmdline").textContent = `python3 sign_console.py sign_projects/blocks_game.sn --display=window:5:${SCREEN}${GEN.consoleFlags(lastProject).map(f => " " + f).join("")}`;
   if (server && $("#auto").checked) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToConsole, 250); }
@@ -465,7 +466,7 @@ $("#btnBlocks").addEventListener("click", () => {
   if (!lastProject) return;
   const p = clone(lastProject); p.restart = Date.now().toString(36); p.tidy = true;   // ブロックのエディタが開いたときに並べる
   try { localStorage.setItem("sign_scratch_project", JSON.stringify(p)); } catch (e) { setStatus("ブロックのエディタへ渡せませんでした", "bad"); return; }
-  window.open("/scratch", "_blank");
+  window.open(web ? "./index.html" : "/scratch", "_blank");
   setStatus("ブロックのエディタで開きました(読むための写し。ブロックで直しても、フローへは戻りません)", "ok");
 });
 function download(name, text, type) { const a = el("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
@@ -492,6 +493,11 @@ for (const [b, show] of [["#tabSet", "#paneSet"], ["#tabCode", "#paneCode"]]) $(
   try { saved = JSON.parse(localStorage.getItem("sign_flow_project") || "null"); } catch (e) {}
   F = normalize(saved && Array.isArray(saved.nodes) ? saved : EXAMPLES[0][2]());
   changed(true);
+  if (window.SignWeb) {                            // ブラウザだけで動く版: サーバーは無く、右の欄でそのまま動かす
+    for (const x of [$("#autolbl"), $("#btnPrev"), $("#cmdline").parentElement]) x.hidden = true;
+    $("#toBlocks").href = "./index.html"; regen();
+    web = window.SignWeb.mount($("#side"), {small: true, get: () => ({code: lastCode, flags: lastProject ? GEN.consoleFlags(lastProject) : [], restart: F.restart}), status: setStatus}); web.update(); return;
+  }
   try { const r = await fetch("/api/ping"); server = r.ok; } catch (e) { server = false; }
   $("#btnPrev").disabled = !server; $("#autolbl").hidden = !server; $("#btnBlocks").disabled = !server;
 })();

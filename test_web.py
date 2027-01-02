@@ -8,7 +8,7 @@ import json, os, sys, tempfile, threading
 from array import array
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "web")]
 MUST = os.environ.get("SIGN_WEB_TEST") == "1"
-import build as web_build, sign_interp as si, webrun
+import build as web_build, sign_audio, sign_interp as si, webrun
 import test_blocks_native as tb
 
 bad = 0
@@ -24,16 +24,16 @@ FLAGS = {"net": ["--net"], "sense": ["--gpio", "--i2c"], "draw": ["--sound"]}
 
 def native(src, flags):
     """手元の Python で同じ台本を動かし、毎こまの画素(0xRRGGBB)を返す。"""
-    R = webrun.RUN; R.start(src, flags, True, SCRIPT); out = []; log = ""
+    R = webrun.RUN; R.start(src, flags, True, SCRIPT); out = []; log = ""; snd = []
     for _ in range(FRAMES):
-        r = json.loads(R.frame()); log += r["log"]; out.append(list(R.pixels())); R.timer.write(4, 16)
+        r = json.loads(R.frame()); log += r["log"]; snd += r["sound"]; out.append(list(R.pixels())); R.timer.write(4, 16)
         if not r["go"]: break
-    R.stop(); return out, log
+    R.stop(); return out, log, snd
 
 BENCH = """([src, flags, frames, script]) => new Promise(done => {
   const w = window.benchWorker ||= new Worker("./worker.mjs", {type: "module"});
   w.onmessage = ({data: m}) => { if (m.t === "fatal") done({fatal: m.message});
-    if (m.t === "bench") done({log: m.log, pix: m.pix.map(b => { const a = new Uint32Array(b); return Array.from(a, c => (c & 255) << 16 | c & 0xff00 | c >>> 16 & 255); })}); };
+    if (m.t === "bench") done({log: m.log, sound: m.sound, pix: m.pix.map(b => { const a = new Uint32Array(b); return Array.from(a, c => (c & 255) << 16 | c & 0xff00 | c >>> 16 & 255); })}); };
   w.postMessage({t: "bench", src, flags, frames, script}); })"""
 
 N = lambda v: {"t": "n", "v": str(v)}
@@ -45,23 +45,24 @@ def main():
     from playwright.sync_api import sync_playwright
     webrun.DIR = tempfile.mkdtemp(); webrun.PATH = os.path.join(webrun.DIR, "blocks_game.sn")
     out = web_build.build(os.path.join(tempfile.mkdtemp(), "site"))
-    srv = web_build.server(out, 0); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv = web_build.server(out, 0); srv_ok = [True]; real = srv.verify_request; srv.verify_request = lambda *a: srv_ok[0] and real(*a); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_address[1]}/"
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1366, "height": 768}); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("response", lambda r: r.status >= 400 and errs.append(f"{r.status} {r.url}")); pg.on("request", lambda r: r.url.startswith(("http", "ws")) and not r.url.startswith(url) and errs.append("外への通信: " + r.url))
         st, can = (lambda: pg.inner_text("#status")), "!document.getElementById('webGo').disabled"
         wait = lambda js, t=60: pg.wait_for_function(js, timeout=t * 1000)
         shot = lambda: pg.evaluate("Array.from(new Uint32Array(document.getElementById('webcv').getContext('2d').getImageData(0, 0, 96, 96).data.buffer), c => (c & 255) << 16 | c & 0xff00 | c >>> 16 & 255)")
+        pg.add_init_script("window.rang = 0; const s0 = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer && this.context.state === 'running') window.rang++; return s0.apply(this, a); };")
         pg.goto(url); wait(can)
-        check("開く: 準備ができると「動かす」が押せる。サーバー用の物(自動の反映・プレビュー・フロー型・命令の行)は出ない",
-              ("動かす" in st(), [pg.is_visible(x) for x in ("#autolbl", "#btnPrev", "#toFlow", "#cmdline")]), (True, [False] * 4))
+        check("開く: 準備ができると「動かす」が押せる。サーバー用の物(自動の反映・プレビュー・命令の行)は出ない",
+              ("動かす" in st(), [pg.is_visible(x) for x in ("#autolbl", "#btnPrev", "#cmdline")]), (True, [False] * 3))
         check("開く: run.js の文字がページに見えない", "use strict" in pg.inner_text("body"), False)
 
         # --- 1. 見本 ---
         for k, name, src in tb.examples(open(os.path.join(HERE, "sign_scratch.html"), encoding="utf-8").read()):
-            fl = FLAGS.get(k, []); want, wlog = native(src, fl); got = pg.evaluate(BENCH, [src, fl, FRAMES, SCRIPT])
+            fl = FLAGS.get(k, []); want, wlog, snd = native(src, fl); got = pg.evaluate(BENCH, [src, fl, FRAMES, SCRIPT])
             diff = [i for i, (x, y) in enumerate(zip(got.get("pix", []), want)) if x != y]
-            check(f"見本 {name}: {len(want)} こまの画面が手元の Python と同じ・知らせも同じ", (got.get("fatal"), len(got.get("pix", [])), diff[:5], got.get("log")), (None, FRAMES, [], wlog))
+            check(f"見本 {name}: {len(want)} こまの画面が手元の Python と同じ・知らせと鳴らす音({len(snd)} 個)も同じ", (got.get("fatal"), len(got.get("pix", [])), diff[:5], got.get("log"), got.get("sound")), (None, FRAMES, [], wlog, snd))
             check(f"見本 {name}:   {'画面が途中で変わる(比べる意味がある)' if k != 'sense' else '練習用のセンサーはいつも同じ温度なので、画面も同じ'}", len({tuple(x) for x in want}) > 1, k != "sense")
         pg.evaluate("window.benchWorker.terminate()")
 
@@ -85,6 +86,41 @@ def main():
         pg.click("#webGo"); wait("document.getElementById('webfps').textContent"); pg.select_option("#exSel", "shoot"); pg.wait_for_timeout(1500)
         check("見本の切り替え: 動かしたまま選ぶと、その見本が初めから動く", ("動いています" in st(), 0x3FB950 in shot() or len(set(shot())) > 2), (True, True))
         load(proj([], [clear, {"t": "stop"}])); pg.wait_for_timeout(300); check("おわる: ゲームが終わると知らせる", (st(), pg.is_enabled("#webGo")), ("ゲームが終わりました", True))
+
+        # --- 音・練習用の装置 ---
+        T = json.loads(webrun.timbres()); tones = [(440, 200, 100, t) for t in range(8)] + [(20, 30, 100, 0), (20000, 30, 50, 2), (1234, 1, 7, 3), (40, 50, 0, 1), (41, 1500, 33, 4)]
+        for t in tones:
+            js = pg.evaluate("([T, t]) => Array.from(SignWeb.tone(T, ...t))", [T, list(t)]); py = sign_audio.tone_samples(*t)
+            check(f"音: {t[0]} Hz・{t[1]} ミリ秒・音量 {t[2]}・{sign_audio.TIMBRES[t[3]][0]} の標本 {len(py)} 個が sign_audio.py と同じ", next((i for i, (x, y) in enumerate(zip(js, py)) if x != y), len(js)), len(py))
+        pg.select_option("#exSel", "draw"); pg.wait_for_timeout(400); pg.click("#webGo"); wait("document.getElementById('webfps').textContent")
+        pg.mouse.move(*(lambda q: (q["x"] + q["width"] / 2, q["y"] + q["height"] / 2))(pg.locator("#webcv").bounding_box())); pg.mouse.down(); wait("window.rang > 0"); pg.mouse.up()
+        check("音: 音の見本の画面を押すと、ブラウザの音の仕組みで鳴る(エラーの知らせも無い)", pg.is_visible("#weblog"), False)
+        pg.select_option("#exSel", "sense"); pg.wait_for_timeout(400); pg.click("#webGo"); wait("document.querySelector('#webdev [data-pin=\"27\"]')")
+        led = lambda s: f"document.getElementById('webdev').textContent.includes('LED(ピン 17) {s}')"
+        slide = lambda v: pg.evaluate("v => { const i = document.getElementById('web_t'); i.value = v; i.dispatchEvent(new Event('input')); }", v)
+        wait(led("OFF")); slide(35); wait(led("ON")); slide(20); wait(led("OFF")); check("練習用の装置: 温度のつまみを 28 ℃ より上げると LED が点き、下げると消える", True, True)
+        bar = lambda on: f"(() => {{ const d = document.getElementById('webcv').getContext('2d').getImageData(50, 90, 1, 1).data; return (d[0] > 200) === {str(on).lower()}; }})()"
+        btn = pg.locator('#webdev [data-pin="27"]'); bx = btn.bounding_box(); wait(bar(False))
+        pg.mouse.move(bx["x"] + 10, bx["y"] + 10); pg.mouse.down(); wait(bar(True)); pg.mouse.up(); wait(bar(False)); btn.focus(); pg.keyboard.down(" "); wait(bar(True)); pg.keyboard.up(" "); wait(bar(False))
+        check("練習用の装置: ボタン(マウスでもキーでも)を押している間だけ、帯が出る", True, True)
+        pg.click("#webStop")
+
+        # --- フロー型・オフライン・新しい版 ---
+        fl = b.new_context(); pf = fl.new_page(); pf.on("pageerror", lambda e: errs.append(str(e))); wf = lambda js, t=60: pf.wait_for_function(js, timeout=t * 1000)
+        pf.goto(url); wf("navigator.serviceWorker.controller"); check("アプリ: 入れられる条件のエラーが無い", fl.new_cdp_session(pf).send("Page.getInstallabilityErrors")["installabilityErrors"], [])
+        fl.set_offline(True); srv_ok[0] = False
+        pf.goto(url); wf(can); pf.click("#webGo"); wf("document.getElementById('webfps').textContent"); check("オフライン: サーバーが止まっていても、開いて動く", True, True)
+        pf.click("#toFlow"); wf("document.title.includes('フロー')"); wf(can); pf.click("#webGo"); wf(led("OFF")); pf.evaluate("(() => { const i = document.getElementById('web_t'); i.value = 45; i.dispatchEvent(new Event('input')); })()"); wf(led("ON"))
+        check("フロー型: ブロック型から移れて、オフラインでも動き、温度を上げると LED が点く", "動いています" in pf.inner_text("#status"), True)
+        fl.set_offline(False); srv_ok[0] = True
+        with open(os.path.join(out, "index.html"), "a", encoding="utf-8") as f: f.write("<!-- new -->")
+        os.remove(os.path.join(out, "sw.js"))                          # 版の計算に入れないように、消してから作る
+        with open(os.path.join(out, "sw.js"), "w", encoding="utf-8", newline="\n") as f: f.write(web_build.worker_js(out))
+        reqs = []; fl.on("request", lambda r: reqs.append(r.url)); pf.goto(url); wf("/新しい版/.test(document.getElementById('status').textContent)")
+        names = pf.evaluate("caches.keys()"); old = "<!-- new -->" not in pf.evaluate("fetch('./index.html').then(r => r.text())")
+        check("新しい版: 知らせが出て、開いている間は前の版のまま。Pyodide は取り直さない", (old, len([n for n in names if "site" in n]), len([n for n in names if "pyodide" in n])), (True, 2, 1))
+        pf.close(); pf = fl.new_page(); pf.wait_for_timeout(500); pf.goto(url); pf.wait_for_timeout(1500)
+        check("新しい版: 全部閉じて開き直すと、新しくなる", ("<!-- new -->" in pf.evaluate("fetch('./index.html').then(r => r.text())"), len([n for n in pf.evaluate("caches.keys()") if "site" in n])), (True, 1)); fl.close()
 
         # --- 3. 落ちない ---
         keep = lambda: pg.locator("#wsin .script").count()
