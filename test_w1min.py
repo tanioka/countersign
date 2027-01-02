@@ -17,7 +17,7 @@ CASES = [
     ("x - y", -1, MIN + 1), ("x * 2", 0, None), ("x * y", -1, None), ("x * y", 2, None), ("x * x", 0, None), ("x + x", 0, None),
     ("x / (0 - 1)", 0, None), ("x / y", -1, None), ("x / y", 1, MIN), ("x / 2", 0, tdiv(MIN, 2)), ("x / y", 3, tdiv(MIN, 3)),
     ("x % y", -1, 0), ("x % y", 3, MIN - tdiv(MIN, 3) * 3), ("0 - x", 0, None), ("y - x", -1, MAX),
-    ("-x", 0, None), ("|x|", 0, None), ("(x + 1) - 1", 0, "STOP"),     # 出す側が式をまとめる(共有の印 sh)形は、まだ印を運ばず止まる
+    ("-x", 0, None), ("|x|", 0, None), ("(x + 1) - 1", 0, MIN),     # 前は、1 度しか出ない式にも共有の印が付き、印を運ばずに止まっていた(2027-01-02)
 ]
 GUARD = [f"\t(%s) < (0 - {MAX}) : 1", "\t(%s) < 0 : 2", "\t(%s) >= 0 : 3", "\t4"]
 def code(v): return "終わり trap" if v == "STOP" else 4 if v is None else 1 if v == MIN else 2 if v < 0 else 3

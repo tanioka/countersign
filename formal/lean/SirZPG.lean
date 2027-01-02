@@ -73,6 +73,8 @@ def step1 (code : Nat → List T) (Jk : St → Nat → W) (hd : Nat → Nat) (c 
       | .trapEq => if c.s.z then .trap else .go ⟨c.f, c.i + 1, c.s, c.stk⟩
       | .trapNz r => if c.s.r r = 0 then .go ⟨c.f, c.i + 1, c.s, c.stk⟩ else .trap
       | .cold _ _ _ => .stop
+      | .stC k q _ => .go ⟨c.f, c.i + 1, putC k q c.s, c.stk⟩
+      | .ldC k _ _ => .go ⟨c.f, c.i + 1, c.s.set 0 (c.s.m (cv k)), c.stk⟩
       | .j x => match actJ x c.s with | none => .trap | some (k, t) => .go ⟨c.f, c.i + 1 + k, t, c.stk⟩
 
 section Mach
@@ -106,10 +108,6 @@ theorem At.right {X : List T} {p : Nat} {A B : List T} (h : At X p (A ++ B)) : A
 
 /-! ## 冷たい道の塊 -/
 
-/-- 飛ぶ命令が飛ばす数(最大) -/
-def jm : J → Nat
-  | .i (.b t) | .i (.bc _ t) | .tbnz _ t | .tbz _ t | .cbz _ t | .cbnz _ t => t - 1
-  | _ => 0
 /-- 塊の中の飛び先は塊の中にあり、終わりは必ず `done` -/
 def okC : List J → Bool
   | [] => true
@@ -174,10 +172,15 @@ def Tw (a : Nat) : List H → Bool
   | .tail _ n :: c | .loop n :: c => decide (n = c.length + a) && Tw a c
   | _ :: c => Tw a c
 
-theorem WP.skip_inv [Env] {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WP c (c.length + k) s T Q) : Q k s := by
+theorem WPs.skip_inv [Env] {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WPs c (c.length + k) s T Q) : Q k s := by
   induction c with
-  | nil => simpa [WP] using h
+  | nil => simpa [WPs] using h
   | cons i c ih => rw [show (i :: c).length + k = (c.length + k) + 1 by simp; omega] at h; exact ih h
+
+theorem WPs.after [Env] (a : List H) {b : List H} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WPs b 0 s T Q) : WPs (a ++ b) a.length s T Q := by
+  induction a with
+  | nil => exact h
+  | cons i a ih => exact ih
 
 /-- 呼び先(`g` の頭から)が、戻り先へ着くか、罠に着く -/
 def SimK (code : Nat → List T) (Jk : St → Nat → W) (hd : Nat → Nat) (E : Env) : Prop := ∀ g s, @Leg E g s →
@@ -192,7 +195,7 @@ def SimL (code : Nat → List T) (Jk : St → Nat → W) (hd : Nat → Nat) (E :
 
 /-- **本体のつなぎ**: 大きな歩みで言えたこと(`WP`)は、置いた後の並びを 1 命令ずつ走らせても言える -/
 theorem hot_sim {E : Env} {f : Nat} (hK : SimK code Jk hd E) (hL : SimL code Jk hd E f) {g' i' : Nat} {m' : Nat → W} {K : List (Nat × Nat × (Nat → W))} {T : Prop} {Q : Nat → St → Prop}
-    (c : List H) : ∀ i q k s, At (code f) i (hotT q c) → At (code f) q (coldT i c) → Tw 0 c = true → @WP E c k s T Q →
+    (c : List H) : ∀ i q k s, At (code f) i (hotT q c) → At (code f) q (coldT i c) → Tw 0 c = true → @WPs E c k s T Q →
     (Traps code Jk hd ⟨f, i + k, s, (g', i', m') :: K⟩ ∧ T) ∨
     ∃ k' t, Q k' t ∧ (Reach code Jk hd ⟨f, i + k, s, (g', i', m') :: K⟩ ⟨f, i + c.length + k', t, (g', i', m') :: K⟩ ∨
       Reach code Jk hd ⟨f, i + k, s, (g', i', m') :: K⟩ ⟨g', i', { t with m := m' }, K⟩) := by
@@ -211,7 +214,7 @@ theorem hot_sim {E : Env} {f : Nat} (hK : SimK code Jk hd E) (hL : SimL code Jk 
       | _ => exact ⟨q, At.tail hh, hc⟩
     obtain ⟨q', n1, n2⟩ := next
     -- 1 歩(または塊)で進んだ後
-    have go : ∀ k2 t, Reach code Jk hd ⟨f, i, s, (g', i', m') :: K⟩ ⟨f, i + 1 + k2, t, (g', i', m') :: K⟩ → @WP E c k2 t T Q →
+    have go : ∀ k2 t, Reach code Jk hd ⟨f, i, s, (g', i', m') :: K⟩ ⟨f, i + 1 + k2, t, (g', i', m') :: K⟩ → @WPs E c k2 t T Q →
         (Traps code Jk hd ⟨f, i + 0, s, (g', i', m') :: K⟩ ∧ T) ∨
         ∃ k' t, Q k' t ∧ (Reach code Jk hd ⟨f, i + 0, s, (g', i', m') :: K⟩ ⟨f, i + (x :: c).length + k', t, (g', i', m') :: K⟩ ∨
           Reach code Jk hd ⟨f, i + 0, s, (g', i', m') :: K⟩ ⟨g', i', { t with m := m' }, K⟩) := by
@@ -252,7 +255,7 @@ theorem hot_sim {E : Env} {f : Nat} (hK : SimK code Jk hd E) (hL : SimL code Jk 
         | none => rw [he] at hk hw; exact Or.inl ⟨(Reach.step h1 (.refl _)).traps (hk _ _), hw⟩
         | some t =>
           rw [he] at hk hw; rw [ht.1] at hw
-          exact Or.inr ⟨0, t, WP.skip_inv hw, Or.inr (.step h1 (hk.2 _ _ _ _))⟩
+          exact Or.inr ⟨0, t, WPs.skip_inv hw, Or.inr (.step h1 (hk.2 _ _ _ _))⟩
       | loop n =>
         have hx : (code f)[i]? = some (.h (.loop n)) := At.head hh
         obtain ⟨hl, hw⟩ : LegL s ∧ _ := h
@@ -263,10 +266,10 @@ theorem hot_sim {E : Env} {f : Nat} (hK : SimK code Jk hd E) (hL : SimL code Jk 
         | none => rw [he] at hk hw; exact Or.inl ⟨(Reach.step h1 (.refl _)).traps (hk _ _), hw⟩
         | some t =>
           rw [he] at hk hw; rw [ht.1] at hw
-          exact Or.inr ⟨0, t, WP.skip_inv hw, Or.inr (.step h1 (hk _ _ _ _))⟩
+          exact Or.inr ⟨0, t, WPs.skip_inv hw, Or.inr (.step h1 (hk _ _ _ _))⟩
       | cold o g aw =>
         have hx : (code f)[i]? = some (.bvs q) := At.head hh
-        rw [WP.cons rfl] at h; simp only [actH] at h
+        rw [WPs.cons rfl] at h; simp only [actH] at h
         cases hv : s.v
         · rw [hv] at h; simp only [Bool.false_eq_true, ite_false] at h
           refine go 0 s (.step ?_ (.refl _)) h
@@ -280,19 +283,25 @@ theorem hot_sim {E : Env} {f : Nat} (hK : SimK code Jk hd E) (hL : SimL code Jk 
           | some t => rw [he] at h hb; exact go 1 t (.step h1 hb) h
       | trapEq =>
         have hx : (code f)[i]? = some (.h .trapEq) := At.head hh
-        rw [WP.cons rfl] at h; simp only [actH] at h
+        rw [WPs.cons rfl] at h; simp only [actH] at h
         cases hz : s.z
         · rw [hz] at h; exact go 0 s (.step (by simp only [step1, hx, hz]; rfl) (.refl _)) h
         · rw [hz] at h; exact Or.inl ⟨⟨_, .refl _, by simp only [step1, Nat.add_zero, hx, hz]; rfl⟩, h⟩
       | trapNz r =>
         have hx : (code f)[i]? = some (.h (.trapNz r)) := At.head hh
-        rw [WP.cons rfl] at h; simp only [actH] at h
+        rw [WPs.cons rfl] at h; simp only [actH] at h
         by_cases hz : s.r r = 0
         · rw [ite_eq_left hz] at h; exact go 0 s (.step (by simp only [step1, hx, hz, ite_true, Nat.add_zero]) (.refl _)) h
         · rw [ite_eq_right hz] at h; exact Or.inl ⟨⟨_, .refl _, by simp only [step1, Nat.add_zero, hx, hz, ite_false]⟩, h⟩
+      | stC k q e =>
+        have hx : (code f)[i]? = some (.h (.stC k q e)) := At.head hh
+        exact go 0 _ (.step (by simp only [step1, hx]) (.refl _)) h
+      | ldC k q e =>
+        have hx : (code f)[i]? = some (.h (.ldC k q e)) := At.head hh
+        exact go 0 _ (.step (by simp only [step1, hx]) (.refl _)) h
       | j y =>
         have hx : (code f)[i]? = some (.h (.j y)) := At.head hh
-        rw [WP.cons rfl] at h; simp only [actH] at h
+        rw [WPs.cons rfl] at h; simp only [actH] at h
         cases ha : actJ y s with
         | none => rw [ha] at h; exact Or.inl ⟨⟨_, .refl _, by simp only [step1, Nat.add_zero, hx, ha]⟩, h⟩
         | some p => rw [ha] at h; exact go p.1 p.2 (.step (by simp only [step1, hx, ha]) (.refl _)) h
@@ -375,6 +384,8 @@ theorem tailV_nt (Γ : Ctx) (aw g : Bool) (e : E) : NT (tailV Γ aw g e) = true 
   unfold tailV; exact ite_nt (ite_nt rfl (by unfold markE; split <;> rfl)) (ite_nt rfl rfl)
 theorem selT_nt (q aw : Bool) (n : Nat) : NT (selT q aw n) = true := by cases q <;> cases aw <;> rfl
 theorem altT_nt (q : Bool) (n : Nat) : NT (altT q n) = true := by cases q <;> rfl
+theorem cseM_nt (Γ : Ctx) (e : E) (aw : Bool) : NT (cseM aw (markE Γ e)) = true := by
+  unfold cseM; exact ite_nt (by unfold markE; split <;> rfl) rfl
 theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base aw d e) = true) ∧ (∀ f i d n, NT (compA Γ base f i d n e) = true) := by
   induction e with
   | neg a ih =>
@@ -408,6 +419,14 @@ theorem compB_nt (Γ : Ctx) (base : Nat) (e : E) : (∀ aw d, NT (compP Γ base 
     refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
     simp only [compP]
     exact NT.app (iha.1 _ _) (ite_nt (NT.app (altT_nt _ _) (NT.app (ihb.1 _ _) (tailV_nt _ _ _ _))) (tailV_nt _ _ _ _))
+  | sh k q e ih =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact ite_nt (ih.1 _ _) (NT.app (ih.1 _ _) (ite_nt (NT.app rfl (ite_nt rfl rfl)) (NT.app rfl (cseM_nt Γ e aw))))
+  | rf k q e ih =>
+    refine ⟨fun aw d => ?_, fun _ _ _ _ => rfl⟩
+    simp only [compP]
+    exact ite_nt (NT.app rfl (ite_nt rfl rfl)) (NT.app rfl (cseM_nt Γ e aw))
   | callN f as ih => exact ⟨fun aw d => by simp only [compP]; exact callP_nt _ _ _ _ _ _ _ (ih.2 _ _ _ _), fun _ _ _ _ => rfl⟩
   | acons a r iha ihr =>
     refine ⟨fun aw d => rfl, fun f i d n => ?_⟩
@@ -487,7 +506,7 @@ theorem tB_tw (Γ : Ctx) (base d : Nat) : ∀ (e : E) (n : Nat) (a : Bool), Tw n
         have := side_tw (n := B.length + 1 + n) (a := a) (tB_tw Γ base d v)
         rwa [show ([h (.b (B.length + 1))] ++ B).length + n = B.length + 1 + n by simp]
     | _ => exact gen
-  | .lit _, _, _ | .var _, _, _ | .neg _, _, _ | .op _ _ _, _, _ | .cmp _ _ _, _, _ | .neV _ _, _, _ | .ch3 _ _ _ _ _, _, _ | .callN _ _, _, _ | .anil, _, _ | .acons _ _, _, _ => lfT_tw _ _ _ _ _ _
+  | .sh _ _ _, _, _ | .rf _ _ _, _, _ | .lit _, _, _ | .var _, _, _ | .neg _, _, _ | .op _ _ _, _, _ | .cmp _ _ _, _, _ | .neV _ _, _, _ | .ch3 _ _ _ _ _, _, _ | .callN _ _, _, _ | .anil, _, _ | .acons _ _, _, _ => lfT_tw _ _ _ _ _ _
 theorem compVT_tw (Γ : Ctx) (base d n : Nat) (aw : Bool) (e : E) : Tw n (compVT Γ base d n aw e) = true := side_tw (tB_tw Γ base d e)
 theorem compWT_tw (base d : Nat) (R : Rows) : ∀ (n : Nat) (aw : Bool) (Γ : Ctx), Tw n (compWT base d n aw Γ R) = true := by
   induction R with
@@ -529,7 +548,7 @@ theorem body_wp {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Optio
 
 /-- 位置 `k`(頭か、本体の頭)から、戻り先か罠まで -/
 theorem fn_sim {A : Att} {P : Prog} {J : St → Nat → W} {n f k : Nat} {s : St} (hK : SimK (codeT A P) J P.ar (lev A P J n f)) (hL : SimL (codeT A P) J P.ar (lev A P J n f) f)
-    (h : @WP (lev A P J n f) (fnH A P f) k s True (fun k _ => k = 0)) :
+    (h : @WPs (lev A P J n f) (fnH A P f) k s True (fun k _ => k = 0)) :
     match @ex (lev A P J n f) (fnH A P f) k s with
     | none => ∀ r K, Traps (codeT A P) J P.ar ⟨f, k, s, r :: K⟩
     | some (_, t) => ∀ g' i' m' K, Reach (codeT A P) J P.ar ⟨f, k, s, (g', i', m') :: K⟩ ⟨g', i', { t with m := m' }, K⟩ := by
@@ -539,7 +558,7 @@ theorem fn_sim {A : Att} {P : Prog} {J : St → Nat → W} {n f k : Nat} {s : St
   rw [hotT_len, Nat.zero_add] at hr
   have hret : (codeT A P f)[(fnH A P f).length]? = some .ret := At.head (At.left hr)
   have hc : At (codeT A P f) ((fnH A P f).length + 1) (coldT 0 (fnH A P f)) := At.right hr
-  have h' := @WP.self (lev A P J n f) _ _ _ _ _ h
+  have h' := @WPs.self (lev A P J n f) _ _ _ _ _ h
   have main := fun g' i' m' K => hot_sim (g' := g') (i' := i') (m' := m') (K := K) hK hL (fnH A P f) 0 _ k s hh hc (fnH_tw A P f) h'
   simp only [Nat.zero_add] at main
   cases he : @ex (lev A P J n f) (fnH A P f) k s with
@@ -573,7 +592,7 @@ theorem lev_sim {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Optio
         refine WP.mono (prolog_ok (P.ar g) { s with m := J s }) False.elim ?_
         rintro k t ⟨rfl, -, t1, -⟩
         exact body_wp hT n g hl hv hG hw (fun i hi => by rw [t1 i (by omega)]; exact hr i hi)
-      have hs := fn_sim (ih g).1 (ih g).2 h
+      have hs := fn_sim (ih g).1 (ih g).2 (@WP.lift (lev A P J n g) (P.ar g) (hT.cb g) (lev_m n g) _ _ _ _ _ _ (hT.cs g) (@atD_nil (lev A P J n g) _ _) h)
       show match (match @ex (lev A P J n g) (fnH A P g) 0 { s with m := J s } with | none => none | some (_, t) => some { t with m := s.m }) with
         | none => _ | some t => _
       cases he : @ex (lev A P J n g) (fnH A P g) 0 { s with m := J s } with
@@ -581,11 +600,10 @@ theorem lev_sim {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Optio
       | some p => rw [he] at hs; exact ⟨rfl, hs⟩
     · obtain ⟨vs, hd, hr⟩ := hl
       obtain ⟨hl, hv, hG, hw⟩ : _ ∧ _ ∧ _ ∧ @wfR (lev A P J n f) _ _ _ := hd
-      have hb := body_wp (J := J) hT n f hl hv hG hw hr
-      have h : @WP (lev A P J n f) (fnH A P f) (P.ar f) s True (fun k _ => k = 0) := by
-        letI := lev A P J n f
-        apply WP.append
-        exact WP.skip (k := 0) (by rw [prolog_len]; rfl) hb
+      have hb := @WP.lift (lev A P J n f) (P.ar f) (hT.cb f) (lev_m n f) _ _ _ _ _ _ (hT.cs' f) (@atD_nil (lev A P J n f) _ _) (body_wp (J := J) hT n f hl hv hG hw hr)
+      have h : @WPs (lev A P J n f) (fnH A P f) (P.ar f) s True (fun k _ => k = 0) := by
+        have := @WPs.after (lev A P J n f) (prolog (P.ar f)) _ _ _ _ hb
+        rw [prolog_len] at this; exact this
       have hs := fn_sim (ih f).1 (ih f).2 h
       have e : @ex (lev A P J n f) (fnH A P f) (P.ar f) s = @ex (lev A P J n f) (codeF A P f) 0 s := by
         have := @ex_skip (lev A P J n f) (prolog (P.ar f)) 0 s

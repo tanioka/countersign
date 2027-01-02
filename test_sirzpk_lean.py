@@ -11,6 +11,7 @@ TOP = (-(1 << 63), (1 << 63) - 1)
 
 def with_calls(r, e, ar, p, arg=False):
     """式 e の所々を、関数 g0〜 への呼びに替える。arg は、e が実引数の中か(そこの `a | (g b)` は、前段が場合分けに開くので、呼びを入れない)"""
+    if e in E.POOL and r.random() < 0.9: return e                       # 使い回す式は、そのまま残す(呼びを入れると、共通部分式でなくなる)
     if r.random() < p:
         f = r.randrange(len(ar)); args = [with_calls(r, E.gen(r, r.randrange(0, 3), False), ar, p * 0.5, True) for _ in range(ar[f])]
         args = [a if "var" in str(a) or a[0] == "lit" or a[0] == "neg" and a[1][0] == "lit" else ("var", 1) for a in args]      # 字面だけの計算・字面だけの実引数の呼びは、前段が畳む
@@ -45,6 +46,7 @@ def val(r, e, ar):
 
 
 def gen_prog(r):
+    E.pool(r, 0.5)
     ar = [r.randrange(1, 4) for _ in range(r.randrange(1, 4))]
     gs = [E.src(v) if r.random() < 0.6 else C.src(C.gen_r(r)) for v in (E.gen(r, r.randrange(0, 3)) for _ in ar)]
     while True:
@@ -75,13 +77,14 @@ def main(n=150, seed=1):
     r = random.Random(seed); es = []; no = 0
     while len(es) < n:
         ar, gs, rows = gen_prog(r); t = text(ar, gs, rows)
-        try: w = E.asm_body(t)
+        E.CSE.update(keys=[], slot={}, flag={})
+        try: w = E.slots(E.asm_body(t)); rows = E.share(rows)
         except ValueError:                                                           # 処理系が断る形は引き直す
             no += 1
             if no > 5 + n // 5: print("断った物が多すぎる: %d" % no, t); return 1
             continue
         es.append((t, rows, att(E.G.CAP[-1], len(ar)), w))
-    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW A (@rootAwR A (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ \";\".intercalate ((@rootW A 3 R).map shH))\n"
+    got, err = E.run_lean(("SirZT", "SirZP", "SirZPE", "SirZPC"), E.HEAD.replace("import SirZPE", "import SirZPC") + "def outK (A : Att) (R : SirZP.Rows) : IO Unit := IO.println ((if @ckW A (@rootAwR A (fun _ => none) R) true (fun _ => none) R then \"\" else \"検査落ち \") ++ (if chkD 3 (@rootW (A) 3 R) [some []] then \"\" else \"置く前に読む \") ++ \";\".intercalate ((@rootW A 3 R).map shH))\n"
                           + "".join("#eval outK %s %s\n" % (a, C.lean(e)) for _, e, a, _ in es))
     if len(got) != len(es): print("Lean の出力が足りない:", got[-1:], err[-900:]); return 1
     bad = 0
@@ -89,7 +92,7 @@ def main(n=150, seed=1):
         if w != g:
             bad += 1
             if bad <= int(os.environ.get("SHOW", "3")): print("食い違い:", t, "\n  性質:", a, E.diff(w, g))
-    print("既定の形の呼びを含む枝: %d 本(呼び %d 個)、食い違い %d(ほかに、処理系が断って引き直した %d)" % (n, sum(w.count("bl ") for *_, w in es), bad, no)); return 1 if bad else 0
+    print("既定の形の呼びを含む枝: %d 本(呼び %d 個。共通部分式を預けて読む物 %d)、食い違い %d(ほかに、処理系が断って引き直した %d)" % (n, sum(w.count("bl ") for *_, w in es), sum("'rf'" in str(e) for _, e, _, _ in es), bad, no)); return 1 if bad else 0
 
 
 if __name__ == "__main__":

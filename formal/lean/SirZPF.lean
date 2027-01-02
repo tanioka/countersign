@@ -134,6 +134,7 @@ def okE (ar : Nat → Nat) (G : Nat → Ctx) (base : Nat) (Γ : Ctx) : E → Boo
   | .lit n => decide (0 ≤ n ∧ n ≤ M)
   | .var k => decide (k < base)
   | .neg a => okE ar G base Γ a
+  | .sh _ _ e | .rf _ _ e => okE ar G base Γ e
   | .ch3 _ _ a b e => okE ar G base Γ a && (okE ar G base Γ b && okE ar G base Γ e)
   | .op _ l r | .cmp _ l r | .neV l r | .sel l r | .alt l r => okE ar G base Γ l && okE ar G base Γ r
   | .callN f as => okE ar G base Γ as && decide (lenA as = ar f ∧ lenA as ≤ 8) && (someNone Γ as || fits Γ (G f) 0 as)
@@ -157,6 +158,11 @@ end Code
 section Body
 variable [Att] [Env] [EnvOk]
 
+omit [Att] [Env] [EnvOk] in
+theorem loadA_ld (base : Nat) (as : E) : ∀ i d, (loadA base i d as).all (fun x => !isLd x) = true := by
+  induction as with
+  | acons a r _ ih => intro i d; simp only [loadA, List.all_cons, ih]; rfl
+  | _ => intro i d; rfl
 omit [Att] [EnvOk] in
 theorem semA_len {m : Nat → W} (as : E) : ∀ vs, semA m as = some vs → vs.length = lenA as := by
   induction as with
@@ -256,7 +262,7 @@ theorem compT_ok {Γ : Ctx} {base d n f : Nat} {as : E} {s : St} (hL : LoopOk ba
       · subst hf; rw [ite_eq_left rfl]
         -- 自分へ: 仮引数の枠を書き換えて、頭へ
         obtain ⟨vs0, hvs0⟩ : ∃ vs, semA s.m as = some vs := by
-          have := (loadA_ok as 0 d w hw.1 hv).sound
+          have := ((loadA_ok as 0 d w hw.1 hv).plain (loadA_ld base as 0 d)).sound
           split at this
           · exact this.elim
           · obtain ⟨-, -, -, vs, h, -⟩ := this; exact ⟨vs, h⟩
@@ -750,6 +756,35 @@ structure Tab (A : Att) (P : Prog) (rg' : Nat → Option (Int × Int)) : Prop wh
   bd : ∀ f r, A.rg f = some r → MINI ≤ r.1 ∧ r.1 ≤ M ∧ MINI ≤ r.2 ∧ r.2 ≤ M
   ret : ∀ f, @chkRet { A with rg := rg' } f (P.G f) (P.R f) = true
   ck : ∀ f, @ckW (attF A f) (@rootAwR (attF A f) (P.G f) (P.R f)) true (P.G f) (P.R f) = true
+  cb : ∀ f, P.ar f ≤ CB
+  cs : ∀ f, chkD (P.ar f) (prolog (P.ar f) ++ codeF A P f) [some []] = true
+
+/-- 呼びは、呼ぶ側の枠を変えない -/
+theorem lev_m {A : Att} {P : Prog} {J : St → Nat → W} (n f : Nat) : ∀ g s t, (lev A P J n f).K g s = some t → t.m = s.m := by
+  intro g s t h
+  cases n with
+  | zero => cases h
+  | succ n =>
+    have h : (match @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with | none => none | some (_, t) => some { t with m := s.m }) = some t := h
+    split at h
+    · cases h
+    · cases h; rfl
+theorem atD_nil [Env] (b : Nat) (s : St) : AtD b [some []] 0 s := ⟨[], rfl, fun x hx => by cases hx⟩
+/-- 仮引数を枠に置く所の後ろだけを走らせる時(輪)も、検査は通っている -/
+theorem chkD_drop {b : Nat} {c : List H} : ∀ (n : Nat), n ≤ b → ∀ m, chkD b ((List.range' m n).map (fun i => SirZP.h (.str i i)) ++ c) [some []] = true → m + n ≤ b → chkD b c [some []] = true := by
+  intro n
+  induction n with
+  | zero => intro _ m h _; exact h
+  | succ n ih =>
+    intro hn m h hm
+    refine ih (by omega) (m + 1) ?_ (by omega)
+    have h : (okD b (SirZP.h (.str m m)) [] && chkD b ((List.range' (m + 1) n).map (fun i => SirZP.h (.str i i)) ++ c)
+      (putD (putD [] 0 (adv b (SirZP.h (.str m m)) [])) 0 (adv b (SirZP.h (.str m m)) []))) = true := h
+    have e : adv b (SirZP.h (.str m m)) [] = [] := by simp only [adv, strJ]; exact ite_eq_left (by omega)
+    rw [e] at h; exact (Bool.and_eq_true _ _ ▸ h).2
+theorem Tab.cs' {A : Att} {P : Prog} {rg' : Nat → Option (Int × Int)} (hT : Tab A P rg') (f : Nat) : chkD (P.ar f) (codeF A P f) [some []] = true := by
+  refine chkD_drop (P.ar f) (Nat.le_refl _) 0 ?_ (by omega)
+  have := hT.cs f; unfold prolog at this; rw [List.range_eq_range'] at this; exact this
 
 /-- **約束は、どの深さの、どの関数でも成り立つ** -/
 theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option (Int × Int)} (hT : Tab A P rg') (n : Nat) : ∀ f,
@@ -801,7 +836,7 @@ theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option
         exact run g vs t hl hv hG hw (fun i hi => by rw [t1 i (by omega)]; exact hr i hi)
       show match (match @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with | none => none | some (_, t) => some { t with m := s.m }) with
         | none => _ | some t => _
-      have h := @WP.sound (lev A P J n g) _ _ _ _ _ h
+      have h := @WPs.sound (lev A P J n g) _ _ _ _ _ (@WP.lift (lev A P J n g) (P.ar g) (hT.cb g) (lev_m n g) _ _ _ _ _ _ (hT.cs g) (@atD_nil (lev A P J n g) _ _) h)
       cases he : @ex (lev A P J n g) (prolog (P.ar g) ++ codeF A P g) 0 { s with m := J s } with
       | none => rw [he] at h; exact h
       | some p => rw [he] at h; exact ⟨rfl, good g vs _ _ hd h.2⟩
@@ -817,7 +852,7 @@ theorem lev_ok {A : Att} {P : Prog} {J : St → Nat → W} {rg' : Nat → Option
       have h := run f vs s hl hv hG hw hs
       show match (match @ex (lev A P J n f) (codeF A P f) 0 s with | none => none | some (_, t) => some t) with
         | none => _ | some t => _
-      have h := @WP.sound (lev A P J n f) _ _ _ _ _ h
+      have h := @WPs.sound (lev A P J n f) _ _ _ _ _ (@WP.lift (lev A P J n f) (P.ar f) (hT.cb f) (lev_m n f) _ _ _ _ _ _ (hT.cs' f) (@atD_nil (lev A P J n f) _ _) h)
       cases he : @ex (lev A P J n f) (codeF A P f) 0 s with
       | none => rw [he] at h; exact h
       | some p => rw [he] at h; exact h.2
@@ -848,6 +883,8 @@ theorem sem_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (e : E) : @semE E1 m e = @se
   | sel c v ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | alt a b ihl ihr => exact ⟨by simp only [semE, ihl.1, ihr.1], rfl⟩
   | acons a r iha ihr => exact ⟨rfl, by simp only [semA, iha.1, ihr.2]⟩
+  | sh k q e ih => exact ⟨ih.1, rfl⟩
+  | rf k q e ih => exact ⟨ih.1, rfl⟩
   | _ => exact ⟨rfl, rfl⟩
 theorem trH_phi (h : E1.Φ = E2.Φ) (m : Nat → W) (xs : List (CmpOp × E)) : ∀ v, @trH E1 m v xs = @trH E2 m v xs := by
   induction xs with
@@ -880,6 +917,8 @@ theorem Hit_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (e : 
   | alt a b ihl ihr => simp only [Hit, ihl, ihr, (sem_phi h m a).1, (sem_phi h m b).1]
   | callN f as ih => simp only [Hit, ih, (sem_phi h m as).2, h, hb]
   | acons a r iha ihr => simp only [Hit, iha, ihr]
+  | sh k q e ih => exact ih
+  | rf k q e ih => exact ih
   | _ => rfl
 theorem HitH_phi (h : E1.Φ = E2.Φ) (hb : E1.Bad = E2.Bad) (m : Nat → W) (xs : List (CmpOp × E)) : ∀ v, @HitH E1 m v xs = @HitH E2 m v xs := by
   induction xs with
@@ -954,6 +993,8 @@ theorem step_E (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ
     refine ⟨fun h => h.elim, fun hw => ?_⟩
     obtain ⟨a1, a2, a3⟩ := iha.1 hw.1; obtain ⟨b1, b2, b3⟩ := ihr.2 hw.2
     exact ⟨⟨a1, b1⟩, by simp only [semA, a2, b2], by simp only [Hit, a3, b3]⟩
+  | sh k q e ih => exact ⟨fun hw => by obtain ⟨a1, a2, a3⟩ := ih.1 hw.2; exact ⟨⟨hw.1, a1⟩, by simp only [semE, a2], a3⟩, fun h => h.elim⟩
+  | rf k q e ih => exact ⟨fun hw => by obtain ⟨a1, a2, a3⟩ := ih.1 hw.2; exact ⟨⟨hw.1, a1⟩, by simp only [semE, a2], a3⟩, fun h => h.elim⟩
   | anil => exact ⟨fun h => h.elim, fun h => ⟨h, rfl, Iff.rfl⟩⟩
 theorem step_H (h : ∀ f vs, E1.Dom f vs → E2.Dom f vs ∧ E2.Φ f vs = E1.Φ f vs ∧ (E2.Bad f vs ↔ E1.Bad f vs)) {base : Nat} {m : Nat → W} (xs : List (CmpOp × E)) : ∀ v, @wfH E1 base m v xs →
     @wfH E2 base m v xs ∧ @trH E2 m v xs = @trH E1 m v xs ∧ (@HitH E2 m v xs ↔ @HitH E1 m v xs) := by
@@ -1127,6 +1168,8 @@ theorem up_E (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar 
   | acons a r iha ihr =>
     simp only [okE, Bool.and_eq_true] at ho
     exact ⟨fun h => h.elim, fun hw => ⟨(iha ho.1).1 hw.1, (ihr ho.2).2 hw.2⟩⟩
+  | sh k q e ih => exact ⟨fun hw => ⟨hw.1, (ih ho).1 hw.2⟩, fun h => h.elim⟩
+  | rf k q e ih => exact ⟨fun hw => ⟨hw.1, (ih ho).1 hw.2⟩, fun h => h.elim⟩
   | anil => exact ⟨fun h => h.elim, fun h => h⟩
 theorem up_H (hE : @EnvOk B E2) (hΦ : E1.Φ = E2.Φ) (hG : ∀ f k r, k < P.ar f → P.G f k = some r → MINI ≤ r.1 ∧ r.2 ≤ M)
     (hD : ∀ f vs, E1.Dom f vs → vs.length = P.ar f → (∀ v ∈ vs, MINI ≤ v ∧ v ≤ M) → GSP (P.ar f) (argM vs) (P.G f) → E2.Dom f vs)
@@ -1225,7 +1268,8 @@ def rgOf (L : List Fn) (f : Nat) : Option (Int × Int) := if (fnAt L f).nv then 
 def chkTab (L : List Fn) : Bool := (List.range L.length).all fun f =>
   @chkRet { attOf L with rg := rgOf L } f ((progOf L).G f) ((progOf L).R f) &&
   @ckW (attF (attOf L) f) (@rootAwR (attF (attOf L) f) ((progOf L).G f) ((progOf L).R f)) true ((progOf L).G f) ((progOf L).R f) &&
-  (match (fnAt L f).rg with | none => true | some r => decide (MINI ≤ r.1 ∧ r.1 ≤ M ∧ MINI ≤ r.2 ∧ r.2 ≤ M))
+  (match (fnAt L f).rg with | none => true | some r => decide (MINI ≤ r.1 ∧ r.1 ≤ M ∧ MINI ≤ r.2 ∧ r.2 ≤ M)) &&
+  (decide ((progOf L).ar f ≤ CB) && chkD ((progOf L).ar f) (prolog ((progOf L).ar f) ++ codeF (attOf L) (progOf L) f) [some []])
 /-- 呼びの検査(全部の関数) -/
 def chkCalls (L : List Fn) : Bool := (List.range L.length).all fun f =>
   @okR { attOf L with rg := rgOf L } (progOf L).ar (progOf L).G ((progOf L).ar f) ((progOf L).G f) ((progOf L).R f) &&
@@ -1237,17 +1281,17 @@ theorem chkRet_nil [Att] {f : Nat} (Γ : Ctx) (h1 : Att.rm f = true) (h2 : Att.p
   simp [chkRet, allR, h1, h2, h3]
 theorem tab_of {L : List Fn} (h : chkTab L = true) : Tab (attOf L) (progOf L) (rgOf L) := by
   simp only [chkTab, List.all_eq_true, List.mem_range, Bool.and_eq_true] at h
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro f r hr; simp only [rgOf] at hr; split at hr
     · cases hr
     · exact hr
   · intro f r hr
     by_cases hf : f < L.length
-    · have := (h f hf).2; have hr : (fnAt L f).rg = some r := hr; rw [hr] at this; simpa using this
+    · have := (h f hf).1.2; have hr : (fnAt L f).rg = some r := hr; rw [hr] at this; simpa using this
     · have hr : (fnAt L f).rg = some r := hr; rw [fnAt_ge hf] at hr; cases hr
   · intro f
     by_cases hf : f < L.length
-    · exact (h f hf).1.1
+    · exact (h f hf).1.1.1
     · have e := fnAt_ge hf
       have h1 : @Att.rm { attOf L with rg := rgOf L } f = true := by show (fnAt L f).rm = true; rw [e]
       have h2 : @Att.pr { attOf L with rg := rgOf L } f = true := by show (fnAt L f).pr = true; rw [e]
@@ -1256,9 +1300,22 @@ theorem tab_of {L : List Fn} (h : chkTab L = true) : Tab (attOf L) (progOf L) (r
       rw [h4]; exact @chkRet_nil { attOf L with rg := rgOf L } f _ h1 h2 h3
   · intro f
     by_cases hf : f < L.length
-    · exact (h f hf).1.2
+    · exact (h f hf).1.1.2
     · have h4 : (progOf L).R f = .nil := by show (fnAt L f).R = _; rw [fnAt_ge hf]
       rw [h4]; simp [ckW]
+  · intro f
+    by_cases hf : f < L.length
+    · simpa using (h f hf).2.1
+    · show (fnAt L f).ar ≤ CB; rw [fnAt_ge hf]; exact Nat.zero_le _
+  · intro f
+    by_cases hf : f < L.length
+    · exact (h f hf).2.2
+    · have h1 : (progOf L).ar f = 0 := by show (fnAt L f).ar = 0; rw [fnAt_ge hf]
+      have h4 : (progOf L).R f = .nil := by show (fnAt L f).R = _; rw [fnAt_ge hf]
+      have h2 : (attOf L).pr f = true := by show (fnAt L f).pr = true; rw [fnAt_ge hf]
+      unfold codeF bodyF; rw [h1, h4]
+      have h3 : (attF (attOf L) f).me = true := h2
+      simp only [rootAwR, compWT, compW, nomR, Bool.not_true, Bool.or_false, h3]; rfl
 theorem calls_of {L : List Fn} (h : chkCalls L = true) : Calls (attOf L) (progOf L) (rgOf L) := by
   simp only [chkCalls, List.all_eq_true, List.mem_range, Bool.and_eq_true] at h
   refine ⟨?_, ?_⟩

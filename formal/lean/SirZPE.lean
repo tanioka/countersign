@@ -9,6 +9,7 @@ import SirZP
   * 選ぶ演算: 読まない側は計算しない。関数・行の答えに直に置いた物は、処理系が別の並びで出す(`SirZPC` の `tB`)。
   * 冷たい道(溢れ・最小値)は、模型では `b.vs` の 1 歩 `H.cold` で進む。実際に関数の後ろに置かれる列は `coldCode` で、
     それが 1 歩と同じ所に着くことを `cold_ok` で示す。
+  * 共通部分式(`sh`・`rf`): 初めに求めた所で枠に預け、後の所で読む。読む前に必ず置いてあることは、命令の並びの検査 `chkD` で示す(`WP.lift`)。
   * 呼び(`callP`・`compA`): 呼び先の性質は表 `Att`(処理系が決めた物)、意味と実行は `Env` で受け取り、呼び先が約束どおりに答えること(`EnvOk`)を前提に、
     呼ぶ側の正しさを示す。約束がどの関数でも成り立つこと(関数の表と再帰)は、まだ示していない。
 実際の `sign_asm.py` の出力(`--no-peephole --no-opt --no-range`)との照合は `test_sirzpe_lean.py`、呼びを含む物は `test_sirzpk_lean.py`。
@@ -33,6 +34,18 @@ inductive E
   | anil                               -- 実引数の鎖の終わり(`callN` の中だけで使う)
   | acons (a rest : E)                 -- 実引数の鎖(`callN` の中だけで使う)
   | callN (f : Nat) (args : E)         -- 呼び(引数 n 個。`args` は `acons`/`anil` の鎖)
+  | sh (k : Nat) (q : Bool) (e : E)    -- 共通部分式: e を求めて、預け場所 k にも置く。`q` は、印も隣に預けるか
+  | rf (k : Nat) (q : Bool) (e : E)    -- 共通部分式: 預け場所 k から e の値を読む(意味は e と同じ)
+  deriving DecidableEq
+
+/-- 共通部分式の印を全部外した式(預け場所の添え書きに使う。同じ式かを、印の付き方に依らずに見る) -/
+def bareE : E → E
+  | .lit n => .lit n
+  | .var k => .var k
+  | .op o l r => .op o (bareE l) (bareE r)
+  | .neg e => .neg (bareE e)
+  | .sh _ _ e | .rf _ _ e => bareE e
+  | e => e
 
 /-! ## 呼び先の性質
 
@@ -123,6 +136,7 @@ def rng [Att] (Γ : Ctx) : E → Option (Int × Int)
   | .neg a => rngNeg (rng Γ a)
   | .op o l r => rngOp o (sqV l r) (rng Γ l) (rng Γ r)
   | .callN f as => rngCall (Att.rm f || (an Γ as).2) (Att.rg f)
+  | .sh _ _ e | .rf _ _ e => rng Γ e
   | .sel c v => rngCall ((an Γ c).2 || (an Γ v).2) (an Γ v).1
   | .alt a b => rngCall ((an Γ a).2 && (an Γ b).2) (altR (an Γ a).2 (an Γ a).1 (an Γ b).1)
   | _ => none
@@ -149,6 +163,7 @@ def an [Att] (Γ : Ctx) : E → Option (Int × Int) × Bool
         | .div => !g && ((ml && mr) || !(c.isSome && c != some 0) || !(c.isSome && c != some (-1)))
         | .mod => !g && ((ml && mr) || !(c.isSome && c != some 0)))
   | .callN f as => (Att.rg f, Att.rm f || (an Γ as).2)
+  | .sh _ _ e | .rf _ _ e => an Γ e
   | .cmp _ l _ => ((an Γ l).1, true)
   | .neV l r => (un (an Γ l).1 (an Γ r).1, true)
   | .ch3 _ _ a b e => (un (un (an Γ a).1 (an Γ b).1) (an Γ e).1, true)
@@ -169,6 +184,7 @@ def imay [Att] (Γ : Ctx) : E → Bool
   | .ch3 c1 c2 a b e => !nomin Γ (.ch3 c1 c2 a b e)
   | .sel c v => !nomin Γ v && (imay Γ v || (mu Γ (.sel c v) && !mu Γ v))
   | .alt a b => !nomin Γ (.alt a b) && (imay Γ a || (mu Γ a && imay Γ b))
+  | .sh _ q _ | .rf _ q _ => q                         -- 印のスロットがあるか(処理系の `cse_f`。預け場所を取る時に 1 度だけ決まる)
   | _ => false
 
 def kd [Att] (Γ : Ctx) (e : E) : K := if imay Γ e then .pair else if mu Γ e then .may else if nomin Γ e then .val else .w1
@@ -230,9 +246,18 @@ inductive H
   | trapNz (r : Nat)                                  -- cbnz xr, .Ltrap_intmin
   | call (f : Nat)                                    -- bl f
   | tail (f n : Nat)                                  -- フレームを戻して b f(末尾の呼び)。n は、この後ろに残る命令の数(関数の終わりまで。命令には無い、模型の添え書き)
+  | stC (k : Nat) (q : Bool) (e : E)                  -- 共通部分式の預けの終わり: `q` なら印 x17 を、でなければ値 x0 を、預け場所 k へ置く。e は、何の値かの添え書き(命令には無い)
+  | ldC (k : Nat) (q : Bool) (e : E)                  -- ldr x0, 預け場所 k の値。e は同じ
   | loop (n : Nat)                                    -- b 本体の頭(自分への末尾の呼び。仮引数の枠は書き換え済み)。n は同じ
 
 abbrev h (x : I) : H := .j (.i x)
+
+/-- 共通部分式の預け場所 k の番地(値。印はその隣)。模型では、一時の枠(`base` から上)とぶつからない遠くの番地に置く。
+実際の枠では、仮引数と一時の枠の間にある(`base` は、仮引数と預け場所の数の和)。番地の付け替えだけの違い -/
+def CB : Nat := 1000
+def cv (k : Nat) : Nat := CB + 2 * k
+/-- 印を頼まずに置いた値に、求めに応じて付ける印 -/
+def cseM (aw : Bool) (m : J) : List H := if aw then [.j m] else []
 
 /-- 片方の項が `!_` で、残った項(種類 `k`、印は `f`)が答えになる時の印の始末(処理系の `pass_flag`) -/
 def passF (aw : Bool) (k : K) (left : Bool) : List H :=
@@ -308,7 +333,7 @@ def ff [Att] (Γ : Ctx) : E → Bool
   | .neg a => ff Γ a
   | .op _ l r => ff Γ l && ff Γ r && !imay Γ l
   | .callN _ _ => false
-  | .cmp _ _ _ | .neV _ _ | .ch3 _ _ _ _ _ | .sel _ _ | .alt _ _ => false
+  | .cmp _ _ _ | .neV _ _ | .ch3 _ _ _ _ _ | .sel _ _ | .alt _ _ | .sh _ _ _ | .rf _ _ _ => false
   | _ => true
 
 /-! ### 呼び -/
@@ -446,6 +471,13 @@ def compP [Att] (Γ : Ctx) (base : Nat) : Bool → Nat → E → List H
   | aw, d, .alt a b =>
       let B := compP Γ base (aw && imay Γ b) d b ++ tailV Γ aw false b
       compP Γ base (aw && imay Γ a) d a ++ (if mu Γ a then altT (aw && imay Γ a) B.length ++ B else tailV Γ aw false a)
+  | aw, d, .sh k q e =>
+      if CB < base + d then compP Γ base aw d e else            -- 一時の枠が預け場所に届く深さ(起こらない)では、預けない
+      compP Γ base q d e ++ (if q then [h (.str 0 (cv k)), .stC k true (bareE e)] ++ (if aw then [] else [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 2), .trapNz 17])
+        else [.stC k false (bareE e)] ++ cseM aw (markE Γ e))
+  | aw, _, .rf k q e =>
+      if q then [.ldC k true (bareE e)] ++ (if aw then [h (.ldr 17 (cv k + 1))] else [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 3), h (.ldr 14 (cv k + 1)), .trapNz 14])
+      else [.ldC k false (bareE e)] ++ cseM aw (markE Γ e)
   | _, _, _ => []
 
 /-- 実引数の翻訳: 左から順に求めて枠に置く。最小値を渡してよい口の、対で受ける項は、`!_` ならその場で「呼び全体が `!_`」(この並びの後ろの n 命令の先)へ -/
@@ -485,6 +517,66 @@ class Env where
 section Calls
 variable [Att] [Env]
 
+/-! ### 式の意味 -/
+
+/-- 符号の意味: 最小値の符号を変えると値域の外(`!_`) -/
+def negD : Option Int → Option Int
+  | none => none
+  | some z => clampD (-z)
+
+/-- 比べが成り立つか(どちらかが `!_` なら外れ) -/
+def trC (c : CmpOp) : Option Int → Option Int → Bool
+  | some a, some b => c.holds a b
+  | _, _ => false
+
+/-- `!=`: 片方だけ `!_` なら成り立つ。両方 `!_` なら外れ -/
+def trN : Option Int → Option Int → Bool
+  | some a, some b => decide (a ≠ b)
+  | none, none => false
+  | _, _ => true
+
+mutual
+/-- 式の意味(値域 `[-2^63, M]`。`!_` は算術の単位元)。名前の値は、枠の語をそのまま読んだ数(どのビット列も値)。呼びは、`!_` の実引数があれば呼び全体が `!_` -/
+def semE (m : Nat → W) : E → Option Int
+  | .lit n => some n
+  | .var k => some (m k).toInt
+  | .neg a => negD (semE m a)
+  | .op o l r => arithD o (semE m l) (semE m r)
+  | .callN f as => match semA m as with | some vs => Env.Φ f vs | none => none
+  | .cmp c l r => if trC c (semE m l) (semE m r) then semE m l else none
+  | .neV l r => if trN (semE m l) (semE m r) then (if (semE m l).isSome then semE m l else semE m r) else none
+  | .ch3 c1 c2 a b e => if trC c1 (semE m a) (semE m b) && trC c2 (semE m b) (semE m e) then semE m b else none
+  | .sel c v => if (semE m c).isSome then semE m v else none
+  | .alt a b => if (semE m a).isSome then semE m a else semE m b
+  | .sh _ _ e | .rf _ _ e => semE m e
+  | _ => none
+/-- 実引数の並び: 全部が値なら、その並び -/
+def semA (m : Nat → W) : E → Option (List Int)
+  | .acons a r => match semE m a, semA m r with | some x, some xs => some (x :: xs) | _, _ => none
+  | .anil => some []
+  | _ => none
+end
+
+/-- 答えの読み: 受ける所が印を読むなら対の読み、読まないなら 1 語の読み(`NICHE` は `!_`。最小値はそこへ出ない) -/
+def RP (aw : Bool) (v : Option Int) (x f : W) : Prop := if aw then decodeP x f = v else decode x = v
+
+omit [Att] in
+theorem bareE_sem (m : Nat → W) (e : E) : semE m (bareE e) = semE m e := by
+  induction e with
+  | op o l r ihl ihr => simp only [bareE, semE, ihl, ihr]
+  | neg a ih => simp only [bareE, semE, ih]
+  | sh k q e ih => simp only [bareE, semE, ih]
+  | rf k q e ih => simp only [bareE, semE, ih]
+  | _ => rfl
+
+/-- 共通部分式の預け場所 k に、e の値が(`q` なら対の読みで、でなければ 1 語の読みで)入っている -/
+def CellOk (k : Nat) (q : Bool) (e : E) (s : St) : Prop := RP q (semE s.m e) (s.m (cv k)) (s.m (cv k + 1))
+/-- 預けの終わりの 1 命令 -/
+def putC (k : Nat) (q : Bool) (s : St) : St := { s with m := fun i => if i = (if q then cv k + 1 else cv k) then s.r (if q then 17 else 0) else s.m i }
+
+/-! ### 1 命令の意味 -/
+
+
 def actJ (j : J) (s : St) : Option (Nat × St) :=
   match j with
   | .i (.b t) => some (t - 1, s)
@@ -512,6 +604,8 @@ def actH (i : H) (s : St) : Option (Nat × St) :=
   | .call f => match Env.K f s with | none => none | some t => some (0, t)
   | .tail f n => match Env.K f s with | none => none | some t => some (n, t)
   | .loop n => match Env.L s with | none => none | some t => some (n, t)
+  | .stC k q _ => some (0, putC k q s)
+  | .ldC k _ _ => some (0, s.set 0 (s.m (cv k)))
   | .cold _ g aw => if s.v then (match exC (coldCode g aw).toList 0 s with | none => none | some t => some (1, t)) else some (0, s)
 
 /-- 本体の実行: 初めの k 命令を飛ばして始め、終わりを越えて飛ぶ残りの数も返す -/
@@ -545,7 +639,9 @@ def Leg (f : Nat) (s : St) : Prop := ∃ vs, Env.Dom f vs ∧ ∀ i (h : i < vs.
 /-- 約束の中の輪か: 仮引数の枠に、約束の成り立つ実引数がある -/
 def LegL (s : St) : Prop := ∃ vs, Env.LD vs ∧ ∀ i (h : i < vs.length), (s.m i).toInt = vs[i]
 
-/-- `c` を、初めの k 命令を飛ばして走らせると、止まるなら `T`、着くなら `Q`。通る呼びは、どれも約束の中 -/
+/-- `c` を、初めの k 命令を飛ばして走らせると、止まるなら `T`、着くなら `Q`。通る呼びは、どれも約束の中。
+共通部分式の預け場所は、置く所では正しい値を置くことまで言い、読む所では正しい値が入っていることを仮定してよい。
+仮定は、命令の並びの検査 `chkD`(どの道を通っても、読む前に置いてある)で外す(`WP.lift`) -/
 def WP : List H → Nat → St → Prop → (Nat → St → Prop) → Prop
   | [], k, s, _, Q => Q k s
   | _ :: c, k + 1, s, T, Q => WP c k s T Q
@@ -553,45 +649,19 @@ def WP : List H → Nat → St → Prop → (Nat → St → Prop) → Prop
       | .call f => Leg f s ∧ match Env.K f s with | none => T | some t => WP c 0 t T Q
       | .tail f n => Leg f s ∧ match Env.K f s with | none => T | some t => WP c n t T Q
       | .loop n => LegL s ∧ match Env.L s with | none => T | some t => WP c n t T Q
+      | .stC k q e => CellOk k q e (putC k q s) ∧ WP c 0 (putC k q s) T Q
+      | .ldC k q e => CellOk k q e s → WP c 0 (s.set 0 (s.m (cv k))) T Q
       | i => match actH i s with | none => T | some (k, t) => WP c k t T Q
 
 /-- 呼び・末尾の呼び・輪か -/
 def isCtl : H → Bool
-  | .call _ | .tail _ _ | .loop _ => true
+  | .call _ | .tail _ _ | .loop _ | .stC _ _ _ | .ldC _ _ _ => true
   | _ => false
 
 omit [Att] in
 theorem WP.cons {i : H} (hi : isCtl i = false) (c : List H) (s : St) (T : Prop) (Q : Nat → St → Prop) :
     WP (i :: c) 0 s T Q = match actH i s with | none => T | some (k, t) => WP c k t T Q := by
   cases i <;> first | rfl | cases hi
-
-omit [Att] in
-theorem WP.sound {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WP c k s T Q) :
-    match ex c k s with | none => T | some (k', t) => Q k' t := by
-  induction c generalizing k s with
-  | nil => exact h
-  | cons i c ih =>
-    cases k with
-    | succ k => exact ih h
-    | zero =>
-      by_cases hi : isCtl i = false
-      · rw [WP.cons hi] at h; simp only [ex]
-        cases ha : actH i s with
-        | none => rw [ha] at h; exact h
-        | some p => rw [ha] at h; exact ih h
-      · cases i <;> first | exact absurd rfl hi | skip
-        · simp only [ex, actH]; have h := h.2
-          split at h <;> rename_i hk <;> simp only [hk]
-          · exact h
-          · exact ih h
-        · simp only [ex, actH]; have h := h.2
-          split at h <;> rename_i hk <;> simp only [hk]
-          · exact h
-          · exact ih h
-        · simp only [ex, actH]; have h := h.2
-          split at h <;> rename_i hk <;> simp only [hk]
-          · exact h
-          · exact ih h
 
 omit [Att] in
 /-- 呼びを含まない並びは、走らせた結果で見てよい -/
@@ -630,6 +700,8 @@ theorem WP.append {a b : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St �
         | none => rw [ha] at h; exact h
         | some p => rw [ha] at h; exact ih h
       · cases i <;> first | exact absurd rfl hi | skip
+        case stC => exact ⟨h.1, ih h.2⟩
+        case ldC => exact fun hc => ih (h hc)
         all_goals
           refine ⟨h.1, ?_⟩; have h := h.2
           split at h <;> first | exact h | exact ih h
@@ -650,6 +722,8 @@ theorem WP.self {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → P
         | none => rw [ha] at h; exact ⟨rfl, h⟩
         | some p => rw [ha] at h; exact ih h
       · cases i <;> first | exact absurd rfl hi | skip
+        case stC => exact ⟨h.1, ih h.2⟩
+        case ldC => exact fun hc => ih (h hc)
         all_goals
           refine ⟨h.1, ?_⟩; have h := h.2; simp only [ex, actH]
           split at h <;> rename_i hk <;> simp only [hk]
@@ -671,6 +745,8 @@ theorem WP.mono {c : List H} {k : Nat} {s : St} {T T' : Prop} {Q Q' : Nat → St
         | none => rw [ha] at h; exact ht h
         | some p => rw [ha] at h; exact ih h
       · cases i <;> first | exact absurd rfl hi | skip
+        case stC => exact ⟨h.1, ih h.2⟩
+        case ldC => exact fun hc => ih (h hc)
         all_goals
           refine ⟨h.1, ?_⟩; have h := h.2
           split at h <;> first | exact ht h | exact ih h
@@ -907,8 +983,6 @@ theorem guard_mul {lc rc : Option Int} {lw rw : Bool} {x y w : W} (hw : w = x * 
 
 /-! ## 演算そのもの(両方の項が値の時) -/
 
-/-- 答えの読み: 受ける所が印を読むなら対の読み、読まないなら 1 語の読み(`NICHE` は `!_`。最小値はそこへ出ない) -/
-def RP (aw : Bool) (v : Option Int) (x f : W) : Prop := if aw then decodeP x f = v else decode x = v
 
 omit [Att] [Env] in
 theorem rp_val (aw : Bool) {x f : W} {z : Int} (h : x.toInt = z) (hn : z ≠ -(2 ^ 63)) : RP aw (some z) x f := by
@@ -1335,42 +1409,10 @@ theorem tail_ok (o : AOp) (kl kr : K) (ul ur : Bool) (aw nz nm big : Bool) (g : 
 
 /-! ## 式の意味と、範囲の見積もりの正しさ -/
 
-/-- 符号の意味: 最小値の符号を変えると値域の外(`!_`) -/
-def negD : Option Int → Option Int
-  | none => none
-  | some z => clampD (-z)
-
-/-- 比べが成り立つか(どちらかが `!_` なら外れ) -/
-def trC (c : CmpOp) : Option Int → Option Int → Bool
-  | some a, some b => c.holds a b
-  | _, _ => false
-
-/-- `!=`: 片方だけ `!_` なら成り立つ。両方 `!_` なら外れ -/
-def trN : Option Int → Option Int → Bool
-  | some a, some b => decide (a ≠ b)
-  | none, none => false
-  | _, _ => true
-
-mutual
-/-- 式の意味(値域 `[-2^63, M]`。`!_` は算術の単位元)。名前の値は、枠の語をそのまま読んだ数(どのビット列も値)。呼びは、`!_` の実引数があれば呼び全体が `!_` -/
-def semE (m : Nat → W) : E → Option Int
-  | .lit n => some n
-  | .var k => some (m k).toInt
-  | .neg a => negD (semE m a)
-  | .op o l r => arithD o (semE m l) (semE m r)
-  | .callN f as => match semA m as with | some vs => Env.Φ f vs | none => none
-  | .cmp c l r => if trC c (semE m l) (semE m r) then semE m l else none
-  | .neV l r => if trN (semE m l) (semE m r) then (if (semE m l).isSome then semE m l else semE m r) else none
-  | .ch3 c1 c2 a b e => if trC c1 (semE m a) (semE m b) && trC c2 (semE m b) (semE m e) then semE m b else none
-  | .sel c v => if (semE m c).isSome then semE m v else none
-  | .alt a b => if (semE m a).isSome then semE m a else semE m b
-  | _ => none
-/-- 実引数の並び: 全部が値なら、その並び -/
-def semA (m : Nat → W) : E → Option (List Int)
-  | .acons a r => match semE m a, semA m r with | some x, some xs => some (x :: xs) | _, _ => none
-  | .anil => some []
-  | _ => none
-end
+/-- 演算か(共通部分式として預けるのは、演算だけ) -/
+def isOp : E → Bool
+  | .op _ _ _ => true
+  | _ => false
 
 /-- 実引数の数 -/
 def lenA : E → Nat
@@ -1385,6 +1427,7 @@ def stA (base : Nat) : E → Prop
   | .op _ l r | .cmp _ l r | .neV l r | .sel l r | .alt l r | .acons l r => stA base l ∧ stA base r
   | .ch3 _ _ a b e => stA base a ∧ stA base b ∧ stA base e
   | .callN _ as => stA base as
+  | .sh _ _ e | .rf _ _ e => stA base e
   | .anil => True
 
 mutual
@@ -1399,6 +1442,7 @@ def wfA (base : Nat) (m : Nat → W) : E → Prop
   | .ch3 _ _ a b e => wfA base m a ∧ wfA base m b ∧ wfA base m e
   | .sel c v => wfA base m c ∧ stA base v ∧ ((semE m c).isSome = true → wfA base m v)
   | .alt a b => wfA base m a ∧ stA base b ∧ ((semE m a).isSome = false → wfA base m b)
+  | .sh _ _ e | .rf _ _ e => isOp e = true ∧ wfA base m e
   | _ => False
 def wfL (base : Nat) (m : Nat → W) : E → Prop
   | .acons a r => wfA base m a ∧ wfL base m r
@@ -1495,6 +1539,8 @@ theorem semE_in {m : Nat → W} {base : Nat} {e : E} (hw : wfA base m e) {z : In
     simp only [semE] at h; split at h
     · exact iha hw.1 h
     · rename_i ha; exact ihb (hw.2.2 (by simpa using ha)) h
+  | sh k q e ih => exact ih hw.2 h
+  | rf k q e ih => exact ih hw.2 h
   | _ => exact absurd hw (by simp [wfA])
 
 /-! 積と商は、範囲の 4 つの角の間 -/
@@ -1739,6 +1785,8 @@ theorem wf_st {m : Nat → W} {base : Nat} (e : E) : (wfA base m e → stA base 
   | callN f as ih => exact ⟨fun h => ih.2 h.1, fun h => h.elim⟩
   | acons a r iha ihr => exact ⟨fun h => h.elim, fun h => ⟨iha.1 h.1, ihr.2 h.2⟩⟩
   | anil => exact ⟨fun h => h.elim, id⟩
+  | sh k q e ih => exact ⟨fun h => ih.1 h.2, fun h => h.elim⟩
+  | rf k q e ih => exact ⟨fun h => ih.1 h.2, fun h => h.elim⟩
 
 theorem an_bd {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : stA base e) : Bd (an Γ e).1 := by
   induction e with
@@ -1784,6 +1832,8 @@ theorem an_bd {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e :
     · exact un_bd (iha hw.1) (ihb hw.2)
   | acons a r _ _ => intro q h; cases h
   | anil => intro q h; cases h
+  | sh k q e ih => exact fun r h => ih hw r h
+  | rf k q e ih => exact fun r h => ih hw r h
 
 /-- 範囲の見積もりの正しさ(`rng` が答えた式は必ず値で範囲の中。`an` の範囲と、`!_` になりうるかの見分け。実引数の並びは、なりえなければ全部が値) -/
 theorem both_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (e : E) :
@@ -1816,6 +1866,8 @@ theorem both_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) (e
       cases hg : Γ k with
       | none => exact semE_in (e := .var k) hw h
       | some q => have := hΓ k hw q hg; simp only [semE] at h; cases h; exact ⟨this.2.1, this.2.2.1⟩
+  | sh k q e ih => exact ⟨fun hw => ih.1 hw.2, fun hw => hw.elim⟩
+  | rf k q e ih => exact ⟨fun hw => ih.1 hw.2, fun hw => hw.elim⟩
   | neg a ih =>
     refine ⟨fun hw => ?_, fun hw => hw.elim⟩
     obtain ⟨i0, i1, i2⟩ := ih.1 hw
@@ -2063,6 +2115,7 @@ def nwH : H → Bool
   | .j x => dstJ x != some 16
   | .trapEq => true
   | .trapNz _ => true
+  | .stC _ _ _ | .ldC _ _ _ => true
   | .call _ | .tail _ _ | .loop _ => false          -- 呼び先は x16 を壊しうる
   | .cold _ g aw => (coldCode g aw).toList.all (fun x => dstJ x != some 16)
 
@@ -2116,6 +2169,8 @@ theorem ex_16 {c : List H} {k k' : Nat} {s t : St} (h : c.all nwH = true) (e : e
         | call f => exact absurd h.1 (by simp [nwH])
         | tail f n => exact absurd h.1 (by simp [nwH])
         | loop n => exact absurd h.1 (by simp [nwH])
+        | stC k q e => cases ha; rfl
+        | ldC k q e => cases ha; rfl
         | cold o g aw =>
           simp only [actH] at ha; split at ha
           · cases hc : exC (coldCode g aw).toList 0 s with
@@ -2191,6 +2246,8 @@ theorem compP_nw (Γ : Ctx) (base : Nat) (e : E) (aw : Bool) (d : Nat) (h : ff �
   | ch3 c1 c2 a b e _ _ _ => cases h
   | sel c v _ _ => cases h
   | alt a b _ _ => cases h
+  | sh k q e _ => cases h
+  | rf k q e _ => cases h
   | _ => rfl
 
 /-! ## 式の翻訳の正しさ -/
@@ -2204,6 +2261,7 @@ def PostE (Γ : Ctx) (aw : Bool) : E → Option Int → W → W → Prop
   | .cmp _ _ _, v, x, f | .neV _ _, v, x, f | .ch3 _ _ _ _ _, v, x, f => RP aw v x f
   | .sel c e, v, x, f => if aw then decodeP x f = v else if mu Γ (.sel c e) then decode x = v else v = some x.toInt
   | .alt a b, v, x, f => if aw then decodeP x f = v else if mu Γ (.alt a b) then decode x = v else v = some x.toInt
+  | .sh _ _ _, v, x, f | .rf _ _ _, v, x, f => RP aw v x f
   | .callN g as, v, x, f => if aw && imay Γ (.callN g as) then decodeP x f = v else if mu Γ (.callN g as) then decode x = v else v = some x.toInt
   | _, _, _, _ => False
 
@@ -2218,6 +2276,7 @@ def Hit (m : Nat → W) : E → Prop
   | .ch3 c1 c2 a b e => semE m (.ch3 c1 c2 a b e) = some MINI ∨ Hit m a ∨ Hit m b ∨ Hit m e
   | .sel c v => Hit m c ∨ ((semE m c).isSome = true ∧ (semE m v = some MINI ∨ Hit m v))
   | .alt a b => Hit m a ∨ ((semE m a).isSome = false ∧ (semE m b = some MINI ∨ Hit m b))
+  | .sh _ _ e | .rf _ _ e => Hit m e
   | _ => False
 
 omit [Att] [EnvOk] in
@@ -2231,6 +2290,8 @@ theorem semB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i
   | callN f as ih => exact ⟨fun hw => by simp only [semE]; rw [ih.2 hw.1], fun h => h.elim⟩
   | acons a r iha ihr => exact ⟨fun h => h.elim, fun hw => by simp only [semA]; rw [iha.1 hw.1, ihr.2 hw.2]⟩
   | anil => exact ⟨fun h => h.elim, fun _ => rfl⟩
+  | sh k q e ih => exact ⟨fun hw => by simp only [semE]; exact ih.1 hw.2, fun h => h.elim⟩
+  | rf k q e ih => exact ⟨fun hw => by simp only [semE]; exact ih.1 hw.2, fun h => h.elim⟩
   | cmp c l r ihl ihr => exact ⟨fun hw => by simp only [semE]; rw [ihl.1 hw.1, ihr.1 hw.2], fun h => h.elim⟩
   | neV l r ihl ihr => exact ⟨fun hw => by simp only [semE]; rw [ihl.1 hw.1, ihr.1 hw.2], fun h => h.elim⟩
   | ch3 c1 c2 a b e iha ihb ihe => exact ⟨fun hw => by simp only [semE]; rw [iha.1 hw.1, ihb.1 hw.2.1, ihe.1 hw.2.2], fun h => h.elim⟩
@@ -2259,6 +2320,8 @@ theorem wfB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i 
   | callN f as ih => exact ⟨fun hw => ⟨ih.2 hw.1, hw.2.1, fun vs hv => hw.2.2 vs (by rw [← semA_congr hw.1 h]; exact hv)⟩, fun h => h.elim⟩
   | acons a r iha ihr => exact ⟨fun h => h.elim, fun hw => ⟨iha.1 hw.1, ihr.2 hw.2⟩⟩
   | anil => exact ⟨fun h => h.elim, fun h => h⟩
+  | sh k q e ih => exact ⟨fun hw => ⟨hw.1, ih.1 hw.2⟩, fun h => h.elim⟩
+  | rf k q e ih => exact ⟨fun hw => ⟨hw.1, ih.1 hw.2⟩, fun h => h.elim⟩
   | cmp c l r ihl ihr => exact ⟨fun hw => ⟨ihl.1 hw.1, ihr.1 hw.2⟩, fun h => h.elim⟩
   | neV l r ihl ihr => exact ⟨fun hw => ⟨ihl.1 hw.1, ihr.1 hw.2⟩, fun h => h.elim⟩
   | ch3 c1 c2 a b e iha ihb ihe => exact ⟨fun hw => ⟨iha.1 hw.1, ihb.1 hw.2.1, ihe.1 hw.2.2⟩, fun h => h.elim⟩
@@ -2272,6 +2335,8 @@ omit [Att] [EnvOk] in
 theorem HitB_congr {m m' : Nat → W} {base : Nat} (h : ∀ i, i < base → m' i = m i) (e : E) : (wfA base m e ∨ wfL base m e) → Hit m' e → Hit m e := by
   induction e with
   | neg a ih => intro hw hh; exact ih (Or.inl (hw.elim id False.elim)) hh
+  | sh k q e ih => intro hw hh; exact ih (Or.inl (hw.elim And.right False.elim)) hh
+  | rf k q e ih => intro hw hh; exact ih (Or.inl (hw.elim And.right False.elim)) hh
   | op o l r ihl ihr =>
     intro hw hh
     have hw := hw.elim id False.elim
@@ -2335,6 +2400,391 @@ theorem decode_some {x : W} {z : Int} (h : decode x = some z) : x ≠ NICHE ∧ 
   · cases h
   · cases h; rename_i h; exact ⟨h, rfl⟩
 
+/-! ## 共通部分式の読みの仮定を外す
+
+`WP` は、預け場所を読む所で、正しい値が入っていることを仮定していた。ここでは、命令の並びを前から 1 度だけ見る検査 `chkD` で、その仮定を外す。
+検査は、並びの位置ごとに「そこへ着くどの道でも、もう置いてある預け場所」の表を運ぶ。飛び先では、着く道ごとの表の共通部分を取る。 -/
+
+/-- 預けてある物: 場所・印も預けたか・何の値か -/
+abbrev Dt := Nat × Bool × E
+
+/-- 走らせた結果の形で言う、仮定の無い `WP` -/
+def WPs : List H → Nat → St → Prop → (Nat → St → Prop) → Prop
+  | [], k, s, _, Q => Q k s
+  | _ :: c, k + 1, s, T, Q => WPs c k s T Q
+  | i :: c, 0, s, T, Q => match i with
+      | .call f => Leg f s ∧ match Env.K f s with | none => T | some t => WPs c 0 t T Q
+      | .tail f n => Leg f s ∧ match Env.K f s with | none => T | some t => WPs c n t T Q
+      | .loop n => LegL s ∧ match Env.L s with | none => T | some t => WPs c n t T Q
+      | i => match actH i s with | none => T | some (k, t) => WPs c k t T Q
+
+/-- 呼び・輪か(`WPs` で特別に扱う命令) -/
+def isCs : H → Bool
+  | .call _ | .tail _ _ | .loop _ => true
+  | _ => false
+omit [Att] [EnvOk] in
+theorem WPs.cons {i : H} (hi : isCs i = false) (c : List H) (s : St) (T : Prop) (Q : Nat → St → Prop) :
+    WPs (i :: c) 0 s T Q = match actH i s with | none => T | some (k, t) => WPs c k t T Q := by
+  cases i <;> first | rfl | cases hi
+
+omit [Att] [EnvOk] in
+theorem WPs.sound {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WPs c k s T Q) :
+    match ex c k s with | none => T | some (k', t) => Q k' t := by
+  induction c generalizing k s with
+  | nil => exact h
+  | cons i c ih =>
+    cases k with
+    | succ k => exact ih h
+    | zero =>
+      by_cases hi : isCs i = false
+      · rw [WPs.cons hi] at h; simp only [ex]
+        cases ha : actH i s with
+        | none => rw [ha] at h; exact h
+        | some p => rw [ha] at h; exact ih h
+      · cases i <;> first | exact absurd rfl hi | skip
+        · simp only [ex, actH]; have h := h.2
+          split at h <;> rename_i hk <;> simp only [hk]
+          · exact h
+          · exact ih h
+        · simp only [ex, actH]; have h := h.2
+          split at h <;> rename_i hk <;> simp only [hk]
+          · exact h
+          · exact ih h
+        · simp only [ex, actH]; have h := h.2
+          split at h <;> rename_i hk <;> simp only [hk]
+          · exact h
+          · exact ih h
+
+omit [Att] [EnvOk] in
+theorem WPs.mono {c : List H} {k : Nat} {s : St} {T T' : Prop} {Q Q' : Nat → St → Prop}
+    (h : WPs c k s T Q) (ht : T → T') (hq : ∀ k t, Q k t → Q' k t) : WPs c k s T' Q' := by
+  induction c generalizing k s with
+  | nil => exact hq _ _ h
+  | cons i c ih =>
+    cases k with
+    | succ k => exact ih h
+    | zero =>
+      by_cases hi : isCs i = false
+      · rw [WPs.cons hi] at h ⊢
+        cases ha : actH i s with
+        | none => rw [ha] at h; exact ht h
+        | some p => rw [ha] at h; exact ih h
+      · cases i <;> first | exact absurd rfl hi | skip
+        all_goals
+          refine ⟨h.1, ?_⟩; have h := h.2
+          split at h <;> first | exact ht h | exact ih h
+omit [Att] [EnvOk] in
+theorem WPs.self {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (h : WPs c k s T Q) :
+    WPs c k s (ex c k s = none ∧ T) (fun k' t => ex c k s = some (k', t) ∧ Q k' t) := by
+  induction c generalizing k s with
+  | nil => exact ⟨rfl, h⟩
+  | cons i c ih =>
+    cases k with
+    | succ k => exact ih h
+    | zero =>
+      by_cases hi : isCs i = false
+      · rw [WPs.cons hi] at h ⊢; simp only [ex]
+        cases ha : actH i s with
+        | none => rw [ha] at h; exact ⟨rfl, h⟩
+        | some p => rw [ha] at h; exact ih h
+      · cases i <;> first | exact absurd rfl hi | skip
+        all_goals
+          refine ⟨h.1, ?_⟩; have h := h.2; simp only [ex, actH]
+          split at h <;> rename_i hk <;> simp only [hk]
+          · exact ⟨trivial, h⟩
+          · exact ih h
+
+/-- 値が仮引数だけで決まる式(共通部分式にする形): 名前・字面・符号・算術 -/
+def pureE (b : Nat) : E → Bool
+  | .lit _ => true
+  | .var k => decide (k < b)
+  | .neg a => pureE b a
+  | .op _ l r => pureE b l && pureE b r
+  | .sh _ _ e | .rf _ _ e => pureE b e
+  | _ => false
+omit [Att] [EnvOk] in
+theorem pureE_congr {b : Nat} {m m' : Nat → W} (h : ∀ i, i < b → m' i = m i) {e : E} (hp : pureE b e = true) : semE m' e = semE m e := by
+  induction e with
+  | lit n => rfl
+  | var k => simp only [pureE, decide_eq_true_eq] at hp; simp only [semE]; rw [h k hp]
+  | neg a ih => simp only [semE]; rw [ih hp]
+  | op o l r ihl ihr => simp only [pureE, Bool.and_eq_true] at hp; simp only [semE]; rw [ihl hp.1, ihr hp.2]
+  | sh k q e ih => simp only [semE]; exact ih hp
+  | rf k q e ih => simp only [semE]; exact ih hp
+  | _ => cases hp
+
+/-- 飛ぶ命令が飛ばす数(最大) -/
+def jm : J → Nat
+  | .i (.b t) | .i (.bc _ t) | .tbnz _ t | .tbz _ t | .cbz _ t | .cbnz _ t => t - 1
+  | _ => 0
+def jmH : H → Nat
+  | .j x => jm x
+  | .cold _ _ _ => 1
+  | .tail _ n | .loop n => n
+  | _ => 0
+/-- 次の命令へそのまま進むことがあるか -/
+def ftJ : J → Bool
+  | .i (.b _) => false
+  | _ => true
+def ft : H → Bool
+  | .j x => ftJ x
+  | .tail _ _ | .loop _ => false
+  | _ => true
+/-- 枠に書く番地 -/
+def strJ : J → Option Nat
+  | .i (.str _ j) => some j
+  | _ => none
+def drop (k : Nat) (D : List Dt) : List Dt := D.filter fun x => x.1 != k
+/-- 命令の後の表。仮引数の枠を書き換えたら(輪の前)、全部を忘れる -/
+def adv (b : Nat) : H → List Dt → List Dt
+  | .stC k q e, D => (k, q, e) :: drop k D
+  | .j x, D => match strJ x with
+      | some j => if j < b then [] else D.filter fun x => j != cv x.1 && j != cv x.1 + 1
+      | none => D
+  | .tail _ _, _ | .loop _, _ => []
+  | _, D => D
+def okD (b : Nat) : H → List Dt → Bool
+  | .stC _ _ e, _ => pureE b e
+  | .ldC k q e, D => D.contains (k, q, e)
+  | _, _ => true
+/-- 前からの道の表に、もう 1 つの道の表を合わせる -/
+def putD : List (Option (List Dt)) → Nat → List Dt → List (Option (List Dt))
+  | [], 0, D => [some D]
+  | [], n + 1, D => none :: putD [] n D
+  | none :: l, 0, D => some D :: l
+  | some A :: l, 0, D => some (A.filter D.contains) :: l
+  | x :: l, n + 1, D => x :: putD l n D
+/-- 預け場所の検査: どの道を通っても、読む前に、同じ式の値が置いてある。`v` は、この先の位置ごとの表(無ければ、まだ誰も来ない) -/
+def chkD (b : Nat) : List H → List (Option (List Dt)) → Bool
+  | [], _ => true
+  | i :: c, v => match v.head?.join with
+      | none => chkD b c v.tail
+      | some D => okD b i D && chkD b c (putD (if ft i then putD v.tail 0 (adv b i D) else v.tail) (jmH i) (adv b i D))
+
+/-- 表のとおりに値が入っている -/
+def InvD (b : Nat) (D : List Dt) (s : St) : Prop := ∀ x ∈ D, pureE b x.2.2 = true ∧ CellOk x.1 x.2.1 x.2.2 s
+def AtD (b : Nat) (v : List (Option (List Dt))) (k : Nat) (s : St) : Prop := ∃ D, v[k]? = some (some D) ∧ InvD b D s
+
+omit [Att] [EnvOk] in
+theorem putD_new {b : Nat} {D : List Dt} {s : St} (h : InvD b D s) : ∀ (n : Nat) (v : List (Option (List Dt))), AtD b (putD v n D) n s := by
+  intro n
+  induction n with
+  | zero =>
+    intro v; cases v with
+    | nil => exact ⟨D, rfl, h⟩
+    | cons x l => cases x with
+      | none => exact ⟨D, rfl, h⟩
+      | some A => exact ⟨_, rfl, fun x hx => h x (by have := (List.mem_filter.1 hx).2; simpa using this)⟩
+  | succ n ih =>
+    intro v; cases v with
+    | nil => exact ih []
+    | cons x l => cases x <;> exact ih l
+omit [Att] [EnvOk] in
+theorem putD_old {b : Nat} {D : List Dt} {s : St} {k : Nat} : ∀ (n : Nat) (v : List (Option (List Dt))) , AtD b v k s → AtD b (putD v n D) k s := by
+  intro n v; induction v generalizing n k with
+  | nil => rintro ⟨_, h, _⟩; cases h
+  | cons x l ih =>
+    rintro ⟨A, h, hA⟩
+    cases n with
+    | zero => cases x with
+      | none => cases k with
+        | zero => cases h
+        | succ k => exact ⟨A, h, hA⟩
+      | some B => cases k with
+        | zero => cases h; exact ⟨_, rfl, fun x hx => hA x (List.mem_filter.1 hx).1⟩
+        | succ k => exact ⟨A, h, hA⟩
+    | succ n =>
+      have e : putD (x :: l) (n + 1) D = x :: putD l n D := by cases x <;> rfl
+      rw [e]
+      cases k with
+      | zero => exact ⟨A, h, hA⟩
+      | succ k => exact ih (k := k) n ⟨A, h, hA⟩
+
+omit [Att] [Env] [EnvOk] in
+theorem actJ_jm {x : J} {s t : St} {k : Nat} (h : actJ x s = some (k, t)) : (k = 0 ∧ ftJ x = true) ∨ k = jm x := by
+  cases x with
+  | i y =>
+    cases y <;> simp only [actJ, Option.some.injEq, Prod.mk.injEq] at h <;> obtain ⟨rfl, -⟩ := h <;> simp only [jm, ftJ] <;>
+      first | (split <;> simp) | simp
+  | cbzT a => simp only [actJ] at h; split at h <;> cases h; exact Or.inl ⟨rfl, rfl⟩
+  | _ => simp only [actJ, Option.some.injEq, Prod.mk.injEq] at h <;> obtain ⟨rfl, -⟩ := h <;> simp only [jm, ftJ] <;>
+      first | (split <;> simp) | simp
+omit [Att] [Env] [EnvOk] in
+theorem actJ_m {x : J} {s t : St} {k : Nat} (h : actJ x s = some (k, t)) : ∀ i, strJ x ≠ some i → t.m i = s.m i := by
+  intro i hi
+  cases x with
+  | i y =>
+    cases y <;> simp only [actJ, stepJ, step, Option.some.injEq, Prod.mk.injEq] at h <;> obtain ⟨rfl, rfl⟩ := h <;>
+      first | rfl | (split <;> rfl) | (simp only [strJ, ne_eq, Option.some.injEq] at hi; exact ite_eq_right (fun h => hi h.symm))
+  | cbzT a => simp only [actJ] at h; split at h <;> cases h; rfl
+  | _ => simp only [actJ, stepJ, Option.some.injEq, Prod.mk.injEq] at h <;> obtain ⟨rfl, rfl⟩ := h <;> first | rfl | (split <;> rfl)
+omit [Att] [Env] [EnvOk] in
+theorem exC_m {c : List J} {k : Nat} {s t : St} (h : c.all (fun x => (strJ x).isNone) = true) (e : exC c k s = some t) : t.m = s.m := by
+  induction c generalizing k s with
+  | nil => cases e; rfl
+  | cons x c ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    cases k with
+    | succ k => exact ih h.2 e
+    | zero =>
+      by_cases hd : x = .done
+      · subst hd; cases e; rfl
+      · have : exC (x :: c) 0 s = match actJ x s with | none => none | some (k, t) => exC c k t := by cases x <;> first | rfl | exact absurd rfl hd
+        rw [this] at e
+        cases ha : actJ x s with
+        | none => rw [ha] at e; cases e
+        | some p =>
+          rw [ha] at e; rw [ih h.2 e]; funext i
+          exact actJ_m ha i (by have := h.1; cases hx : strJ x with | none => simp | some j => rw [hx] at this; cases this)
+omit [Att] [Env] [EnvOk] in
+theorem cold_str (g : G) (aw : Bool) : (coldCode g aw).toList.all (fun x => (strJ x).isNone) = true := by
+  cases g with
+  | gen o lw rw => cases o <;> cases lw <;> cases rw <;> cases aw <;> rfl
+  | _ => cases aw <;> rfl
+
+omit [Att] [EnvOk] in
+/-- 枠が変わらなければ、表はそのまま成り立つ -/
+theorem InvD.same {b : Nat} {D : List Dt} {s t : St} (h : InvD b D s) (hm : t.m = s.m) : InvD b D t := by
+  intro x hx; obtain ⟨h1, h2⟩ := h x hx; exact ⟨h1, by unfold CellOk; rw [hm]; exact h2⟩
+omit [Att] [EnvOk] in
+theorem InvD.cells {b : Nat} {D D' : List Dt} {s t : St} (h : InvD b D s) (hb : ∀ i, i < b → t.m i = s.m i)
+    (hs : ∀ x ∈ D', x ∈ D ∧ t.m (cv x.1) = s.m (cv x.1) ∧ t.m (cv x.1 + 1) = s.m (cv x.1 + 1)) : InvD b D' t := by
+  intro x hx; obtain ⟨h0, e1, e2⟩ := hs x hx; obtain ⟨h1, h2⟩ := h x h0
+  exact ⟨h1, by unfold CellOk; rw [pureE_congr hb h1, e1, e2]; exact h2⟩
+
+omit [Att] [EnvOk] in
+/-- **読みの仮定を外す**: 検査を通った並びでは、`WP` で言えたことが、仮定なしに言える -/
+theorem WP.lift {b : Nat} (hcb : b ≤ CB) (hK : ∀ f s t, Env.K f s = some t → t.m = s.m) {c : List H} : ∀ {v : List (Option (List Dt))} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop},
+    chkD b c v = true → AtD b v k s → WP c k s T Q → WPs c k s T Q := by
+  induction c with
+  | nil => intro v k s T Q _ _ h; exact h
+  | cons i c ih =>
+    intro v k s T Q hc hv h
+    obtain ⟨D, hD, hI⟩ := hv
+    cases v with
+    | nil => cases hD
+    | cons x l =>
+    cases k with
+    | succ k =>
+      have hD' : AtD b l k s := ⟨D, hD, hI⟩
+      cases x with
+      | none => exact ih (v := l) hc hD' h
+      | some A =>
+        have hc : (okD b i A && chkD b c (putD (if ft i then putD l 0 (adv b i A) else l) (jmH i) (adv b i A))) = true := hc
+        rw [Bool.and_eq_true] at hc
+        refine ih hc.2 (putD_old _ _ ?_) h
+        split
+        · exact putD_old _ _ hD'
+        · exact hD'
+    | zero =>
+      have hx : x = some D := by simpa using hD
+      subst hx
+      have hc : (okD b i D && chkD b c (putD (if ft i then putD l 0 (adv b i D) else l) (jmH i) (adv b i D))) = true := hc
+      rw [Bool.and_eq_true] at hc
+      obtain ⟨ho, hc⟩ := hc
+      -- 次の状態の表から、残りへ
+      have next : ∀ k2 t, ((k2 = 0 ∧ ft i = true) ∨ k2 = jmH i) → InvD b (adv b i D) t → WP c k2 t T Q → WPs c k2 t T Q := by
+        intro k2 t hk ht hw
+        refine ih hc ?_ hw
+        rcases hk with ⟨rfl, hf⟩ | rfl
+        · rw [ite_eq_left hf]; exact putD_old _ _ (putD_new ht 0 l)
+        · exact putD_new ht _ _
+      cases i with
+      | call f =>
+        refine ⟨h.1, ?_⟩; have h := h.2
+        cases hk : Env.K f s with
+        | none => rw [hk] at h; exact h
+        | some t => rw [hk] at h; exact next 0 t (Or.inl ⟨rfl, rfl⟩) (hI.same (hK f s t hk)) h
+      | tail f n =>
+        refine ⟨h.1, ?_⟩; have h := h.2
+        cases hk : Env.K f s with
+        | none => rw [hk] at h; exact h
+        | some t => rw [hk] at h; exact next n t (Or.inr rfl) (fun x hx => by cases hx) h
+      | loop n =>
+        refine ⟨h.1, ?_⟩; have h := h.2
+        cases hk : Env.L s with
+        | none => rw [hk] at h; exact h
+        | some t => rw [hk] at h; exact next n t (Or.inr rfl) (fun x hx => by cases hx) h
+      | stC k q e =>
+        refine next 0 (putC k q s) (Or.inl ⟨rfl, rfl⟩) ?_ h.2
+        intro x hx
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact ⟨ho, h.1⟩
+        · obtain ⟨hx, hn⟩ := List.mem_filter.1 hx
+          have hn : x.1 ≠ k := by simpa using hn
+          refine InvD.cells (D' := [x]) hI (fun i hi => ?_) (fun y hy => ?_) x (List.mem_singleton.2 rfl)
+          · simp only [putC]; exact ite_eq_right (by unfold cv; split <;> omega)
+          · have hy := List.mem_singleton.1 hy; subst hy
+            refine ⟨hx, ?_, ?_⟩ <;> simp only [putC] <;> exact ite_eq_right (by unfold cv; split <;> omega)
+      | ldC k q e =>
+        have hm : (k, q, e) ∈ D := by simpa [okD] using ho
+        exact next 0 _ (Or.inl ⟨rfl, rfl⟩) (hI.same rfl) (h (hI _ hm).2)
+      | trapEq =>
+        rw [WP.cons rfl] at h; rw [WPs.cons rfl]; simp only [actH] at h ⊢
+        cases hz : s.z
+        · rw [hz] at h; exact next 0 s (Or.inl ⟨rfl, rfl⟩) hI h
+        · rw [hz] at h; exact h
+      | trapNz r =>
+        rw [WP.cons rfl] at h; rw [WPs.cons rfl]; simp only [actH] at h ⊢
+        by_cases hz : s.r r = 0
+        · rw [ite_eq_left hz] at h ⊢; exact next 0 s (Or.inl ⟨rfl, rfl⟩) hI h
+        · rw [ite_eq_right hz] at h ⊢; exact h
+      | cold o g aw =>
+        rw [WP.cons rfl] at h; rw [WPs.cons rfl]; simp only [actH] at h ⊢
+        cases hsv : s.v
+        · rw [hsv] at h; exact next 0 s (Or.inl ⟨rfl, rfl⟩) hI h
+        · rw [hsv] at h; simp only [ite_true] at h ⊢
+          cases he : exC (coldCode g aw).toList 0 s with
+          | none => rw [he] at h; exact h
+          | some t => rw [he] at h; exact next 1 t (Or.inr rfl) (hI.same (exC_m (cold_str g aw) he)) h
+      | j x =>
+        rw [WP.cons rfl] at h; rw [WPs.cons rfl]; simp only [actH] at h ⊢
+        cases ha : actJ x s with
+        | none => rw [ha] at h; exact h
+        | some p =>
+          obtain ⟨k2, t⟩ := p
+          rw [ha] at h
+          refine next k2 t (actJ_jm ha) ?_ h
+          simp only [adv]
+          cases hs : strJ x with
+          | none => exact hI.same (funext fun i => actJ_m ha i (by rw [hs]; simp))
+          | some j =>
+            simp only
+            split
+            · intro x hx; cases hx
+            · rename_i hj
+              refine hI.cells (fun i hi => actJ_m ha i (by rw [hs]; simp; omega)) (fun y hy => ?_)
+              obtain ⟨h1, h2⟩ := List.mem_filter.1 hy
+              simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h2
+              exact ⟨h1, actJ_m ha _ (by rw [hs]; simp; exact h2.1), actJ_m ha _ (by rw [hs]; simp; exact h2.2)⟩
+
+def isLd : H → Bool
+  | .ldC _ _ _ => true
+  | _ => false
+omit [Att] [EnvOk] in
+/-- 預け場所を読まない並びでは、仮定はもともと無い -/
+theorem WP.plain {c : List H} {k : Nat} {s : St} {T : Prop} {Q : Nat → St → Prop} (hc : c.all (fun i => !isLd i) = true) (h : WP c k s T Q) : WPs c k s T Q := by
+  induction c generalizing k s with
+  | nil => exact h
+  | cons i c ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at hc
+    cases k with
+    | succ k => exact ih hc.2 h
+    | zero =>
+      by_cases hi : isCtl i = false
+      · rw [WP.cons hi] at h; rw [WPs.cons (by cases i <;> first | rfl | cases hi)]
+        cases ha : actH i s with
+        | none => rw [ha] at h; exact h
+        | some p => rw [ha] at h; exact ih hc.2 h
+      · cases i <;> first | exact absurd rfl hi | skip
+        case stC => exact ih hc.2 h.2
+        case ldC => exact absurd hc.1 (by simp [isLd])
+        all_goals
+          refine ⟨h.1, ?_⟩; have h := h.2
+          split at h <;> first | exact h | exact ih hc.2 h
+
+/-! ## 式の翻訳の正しさ(続き) -/
+
 /-- 項の種類の見分けは正しい -/
 theorem opd_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : wfA base m e) {x f : W} (h : PostE Γ (imay Γ e) e (semE m e) x f) :
     decK (kd Γ e) x f = semE m e ∧ pre (kd Γ e) x ∧ (present (kd Γ e) x f = true → Opd (cint e) (isK (kd Γ e)) x) := by
@@ -2385,6 +2835,18 @@ theorem opd_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e 
         exact ⟨h, trivial, fun _ h2 => by simp [isK] at h2⟩
     | ch3 c1 c2 a b e =>
       cases hi : imay Γ (.ch3 c1 c2 a b e)
+      · rw [hi] at h; exact two h hi
+      · rw [hi] at h
+        unfold kd; rw [hi]; simp only [ite_true]
+        exact ⟨h, trivial, fun _ h2 => by simp [isK] at h2⟩
+    | sh k q e =>
+      cases hi : imay Γ (.sh k q e)
+      · rw [hi] at h; exact two h hi
+      · rw [hi] at h
+        unfold kd; rw [hi]; simp only [ite_true]
+        exact ⟨h, trivial, fun _ h2 => by simp [isK] at h2⟩
+    | rf k q e =>
+      cases hi : imay Γ (.rf k q e)
       · rw [hi] at h; exact two h hi
       · rw [hi] at h
         unfold kd; rw [hi]; simp only [ite_true]
@@ -2580,6 +3042,8 @@ theorem post_word {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) 
   | cmp c l r => exact ⟨fun _ => h, fromDec h⟩
   | neV l r => exact ⟨fun _ => h, fromDec h⟩
   | ch3 c1 c2 a b e => exact ⟨fun _ => h, fromDec h⟩
+  | sh k q e => exact ⟨fun _ => h, fromDec h⟩
+  | rf k q e => exact ⟨fun _ => h, fromDec h⟩
   | sel c e => simp only [PostE, Bool.false_eq_true, ite_false] at h; exact ⟨fun hu => by rw [hu] at h; exact h, fun hu => by rw [hu] at h; exact h⟩
   | alt c e => simp only [PostE, Bool.false_eq_true, ite_false] at h; exact ⟨fun hu => by rw [hu] at h; exact h, fun hu => by rw [hu] at h; exact h⟩
   | callN g as =>
@@ -3456,6 +3920,8 @@ theorem tailV_ok {Γ : Ctx} {m : Nat → W} {base : Nat} {aw g : Bool} {e : E} {
       | cmp c l r => exact hp
       | neV l r => exact hp
       | ch3 c1 c2 a b e => exact hp
+      | sh k q e => exact hp
+      | rf k q e => exact hp
       | sel c v => exact hp
       | alt c v => exact hp
       | callN f as => simp only [PostE, Bool.true_and, hi, ite_true] at hp; exact hp
@@ -3508,6 +3974,44 @@ theorem Sl_congr {Γ : Ctx} {m m' : Nat → W} {base f : Nat} {u : Nat → W} (h
     intro i d hw hs
     exact ⟨fun hl => by have := hs.1 hl; rw [semE_congr hw.1 h] at this; exact this, ihr _ _ hw.2 hs.2⟩
   | _ => intro i d _ _; trivial
+
+/-! ### 共通部分式の部品 -/
+
+/-- 印なしで読んだ値に、印を付ける -/
+theorem cseM_ok {Γ : Ctx} {m : Nat → W} {base : Nat} (hΓ : GSP base m Γ) {e : E} (hw : wfA base m e) (aw : Bool) {s : St} {f : W} (hp : RP false (semE m e) (s.r 0) f) :
+    WP (cseM aw (markE Γ e)) 0 s False (fun k t => k = 0 ∧ t.m = s.m ∧ RP aw (semE m e) (t.r 0) (t.r 17)) := by
+  have hd : decode (s.r 0) = semE m e := hp
+  cases aw
+  · exact ⟨rfl, rfl, hd⟩
+  · have act : actH (.j (markE Γ e)) s = some (0, stepJ (markE Γ e) s) := by unfold markE; split <;> rfl
+    refine wp_act act ⟨rfl, by unfold markE; split <;> rfl, ?_⟩
+    show decodeP _ _ = _
+    by_cases hh : s.r 0 = NICHE
+    · have hn : semE m e = none := by rw [← hd, hh]; simp [decode]
+      have hm : mu Γ e = true := by
+        cases hm : mu Γ e
+        · obtain ⟨z, hz⟩ := (an_ok hΓ hw).2 hm; rw [hn] at hz; cases hz
+        · rfl
+      rw [hn]; simp [markE, hm, stepJ, St.set, decodeP, hh]
+    · rw [← hd]; unfold markE; split <;> simp [stepJ, St.set, decodeP, decode, hh]
+omit [Att] [EnvOk] in
+/-- 対で置いた後、印を読まない所へ出す: 最小値なら罠 7 -/
+theorem unflag14_ok {v : Option Int} {s : St} (hp : decodeP (s.r 0) (s.r 17) = v) :
+    WP [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 2), .trapNz 17] 0 s (v = some MINI) (fun k t => k = 0 ∧ t.m = s.m ∧ RP false v (t.r 0) (t.r 17)) := by
+  by_cases hh : s.r 0 = NICHE
+  · by_cases hf : s.r 17 = 0#64
+    · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, hf, RP, decode, ← hp, decodeP]
+    · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, hf, ← hp, decodeP]
+  · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, RP, decode, ← hp, decodeP]
+omit [Att] [EnvOk] in
+/-- 預けた対を、印を読まない所で読む: 最小値なら罠 7 -/
+theorem unflagL_ok {v : Option Int} {s : St} {j : Nat} (hp : decodeP (s.r 0) (s.m j) = v) :
+    WP [h (.movz 13), h (.cmpR 0 13), h (.bc .ne 3), h (.ldr 14 j), .trapNz 14] 0 s (v = some MINI) (fun k t => k = 0 ∧ t.m = s.m ∧ RP false v (t.r 0) (t.r 17)) := by
+  by_cases hh : s.r 0 = NICHE
+  · by_cases hf : s.m j = 0#64
+    · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, hf, RP, decode, ← hp, decodeP]
+    · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, hf, ← hp, decodeP]
+  · simp [WP, ex, actH, actJ, stepJ, step, St.set, St.flagsSub, Cond.holds, hh, RP, decode, ← hp, decodeP]
 
 /-- 式と、実引数の並びの翻訳の正しさ(1 つの帰納で) -/
 theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
@@ -3719,6 +4223,8 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
         | cmp c l r => exact tp
         | neV l r => exact tp
         | ch3 c1 c2 a b e => exact tp
+        | sh k q e => exact tp
+        | rf k q e => exact tp
         | sel c v => exact tp
         | alt c v => exact tp
         | callN g as => simp only [PostE, hp.2, Bool.and_self, ite_true] at tp; exact tp
@@ -3949,6 +4455,76 @@ theorem compB_ok {Γ : Ctx} (base : Nat) (e : E) :
               have hf : ¬ t.r 17 = 0#64 := by simpa [hn] using this.symm
               simp [decodeP, hn, hf]; rw [toInt_niche]; rfl
           · simp [decodeP, hn]
+  | sh k q e ih =>
+    refine ⟨fun aw d s hΓ hw => ?_, fun f i d n s _ hw => hw.elim⟩
+    obtain ⟨ho, hwe⟩ := hw
+    obtain ⟨o, l, r, rfl⟩ : ∃ o l r, e = .op o l r := by cases e <;> first | exact ⟨_, _, _, rfl⟩ | cases ho
+    simp only [compP]; split
+    · exact ih.1 aw d s hΓ hwe
+    · rename_i hb
+      have hcv : ∀ i, i < base + d → i ≠ cv k ∧ i ≠ cv k + 1 := by intro i hi; unfold cv; omega
+      have hmin : semE s.m (.op o l r) = some MINI → Hit s.m (.sh k q (.op o l r)) := fun h => Or.inl h
+      cases q
+      · simp only [Bool.false_eq_true, ite_false]
+        apply WP.append
+        refine WP.mono (ih.1 false d s hΓ hwe) id ?_
+        rintro k' t ⟨rfl, tm, tp⟩
+        have hse : ∀ m' : Nat → W, (∀ i, i < base → m' i = s.m i) → semE m' (.op o l r) = semE s.m (.op o l r) := fun m' h => semE_congr hwe h
+        have um : ∀ i, i < base + d → (putC k false t).m i = s.m i := fun i hi => by
+          simp only [putC, Bool.false_eq_true, ite_false, (hcv i hi).1]; exact tm i hi
+        refine ⟨?_, ?_⟩
+        · show RP false (semE (putC k false t).m (bareE (.op o l r))) _ _
+          rw [bareE_sem, hse _ (fun i hi => um i (by omega))]
+          have : (putC k false t).m (cv k) = t.r 0 := by simp [putC]
+          rw [this]; exact tp
+        · refine WP.mono (cseM_ok (m := s.m) hΓ hwe aw (s := putC k false t) tp) False.elim ?_
+          rintro k'' u ⟨rfl, um', up⟩; exact ⟨rfl, fun i hi => by rw [um']; exact um i hi, up⟩
+      · simp only [ite_true]
+        apply WP.append
+        refine WP.mono (ih.1 true d s hΓ hwe) id ?_
+        rintro k' t ⟨rfl, tm, tp⟩
+        have hse : ∀ m' : Nat → W, (∀ i, i < base → m' i = s.m i) → semE m' (.op o l r) = semE s.m (.op o l r) := fun m' h => semE_congr hwe h
+        let t1 : St := stepJ (.i (.str 0 (cv k))) t
+        have um : ∀ i, i < base + d → (putC k true t1).m i = s.m i := fun i hi => by
+          simp only [putC, ite_true, (hcv i hi).2, ite_false, t1, stepJ, step, (hcv i hi).1]; exact tm i hi
+        have h0 : (putC k true t1).r 0 = t.r 0 := rfl
+        have h17 : (putC k true t1).r 17 = t.r 17 := rfl
+        show CellOk k true (bareE (.op o l r)) (putC k true t1) ∧ _
+        refine ⟨?_, ?_⟩
+        · show RP true (semE (putC k true t1).m (bareE (.op o l r))) _ _
+          rw [bareE_sem, hse _ (fun i hi => um i (by omega))]
+          have e1 : (putC k true t1).m (cv k) = t.r 0 := by simp [putC, t1, stepJ, step]
+          have e2 : (putC k true t1).m (cv k + 1) = t.r 17 := by simp [putC, t1, stepJ, step]
+          rw [e1, e2]; exact tp
+        · cases aw
+          · simp only [Bool.false_eq_true, ite_false]
+            refine WP.mono (unflag14_ok (v := semE s.m (.op o l r)) (s := putC k true t1) tp) hmin ?_
+            rintro k'' u ⟨rfl, um', up⟩; exact ⟨rfl, fun i hi => by rw [um']; exact um i hi, up⟩
+          · simp only [ite_true]
+            exact ⟨rfl, um, tp⟩
+  | rf k q e ih =>
+    refine ⟨fun aw d s hΓ hw => ?_, fun f i d n s _ hw => hw.elim⟩
+    obtain ⟨ho, hwe⟩ := hw
+    have hmin : semE s.m e = some MINI → Hit s.m (.rf k q e) := by
+      intro h; cases e <;> first | exact Or.inl h | cases ho
+    simp only [compP]
+    cases q
+    · simp only [Bool.false_eq_true, ite_false]
+      intro hc
+      have hp : RP false (semE s.m e) ((s.set 0 (s.m (cv k))).r 0) 0 := by rw [← bareE_sem]; exact hc
+      refine WP.mono (cseM_ok (m := s.m) hΓ hwe aw (s := s.set 0 (s.m (cv k))) hp) False.elim ?_
+      rintro k'' u ⟨rfl, um', up⟩; exact ⟨rfl, fun i hi => by rw [um']; rfl, up⟩
+    · simp only [ite_true]
+      intro hc
+      have hp : decodeP (s.m (cv k)) (s.m (cv k + 1)) = semE s.m e := by rw [← bareE_sem]; exact hc
+      cases aw
+      · simp only [Bool.false_eq_true, ite_false]
+        refine WP.mono (unflagL_ok (v := semE s.m e) (s := s.set 0 (s.m (cv k))) hp) hmin ?_
+        rintro k'' u ⟨rfl, um', up⟩; exact ⟨rfl, fun i hi => by rw [um']; rfl, up⟩
+      · simp only [ite_true]
+        refine wp_act rfl ⟨rfl, fun i hi => rfl, ?_⟩
+        show decodeP _ _ = semE s.m e
+        simpa [stepJ, step, St.set] using hp
   | anil => exact ⟨fun aw d s _ hw => hw.elim, fun f i d n s _ _ => ⟨fun _ _ => rfl, Or.inl ⟨rfl, trivial⟩⟩⟩
 
 /-- **式の意味保存**: 翻訳した命令の並びを走らせると、終わりに着けば、x0(と、頼まれた時は印 x17)に式の値が置かれ、枠の `base + d` より前は変わらない。
@@ -3959,7 +4535,7 @@ theorem compP_ok {Γ : Ctx} (base : Nat) (e : E) (aw : Bool) (d : Nat) (s : St) 
 /-- 関数の答えの読み: 演算は、頼まれていれば対の読み・そうでなければ 1 語の読み。名前は対の読み(印 1 を添える)、呼びは `PostE` の読み、字面・符号は 1 語の読み -/
 def RootE (Γ : Ctx) (e : E) (v : Option Int) (x f : W) : Prop :=
   match e with
-  | .op _ _ _ | .cmp _ _ _ | .neV _ _ | .ch3 _ _ _ _ _ => RP (rootAw Γ e) v x f
+  | .op _ _ _ | .cmp _ _ _ | .neV _ _ | .ch3 _ _ _ _ _ | .sh _ _ _ | .rf _ _ _ => RP (rootAw Γ e) v x f
   | .var _ => decodeP x f = v
   | .callN _ _ | .sel _ _ | .alt _ _ => PostE Γ (rootAw Γ e) e v x f
   | _ => decode x = v
@@ -3993,16 +4569,19 @@ theorem rootP_ok {Γ : Ctx} (base : Nat) (e : E) (s : St) (hΓ : GSP base s.m Γ
   | cmp c l r => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | neV l r => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | ch3 c1 c2 a b e => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
+  | sh k q e => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
+  | rf k q e => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | sel c v => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | alt c v => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | callN f as => exact ⟨rfl, fun i hi => hm i (by omega), hp⟩
   | _ => exact absurd hw (by simp [wfA])
 
 /-- 途中のどの演算の値も最小値にならなければ、必ず終わりに着いて、答えは式の値 -/
-theorem rootP_reaches {Γ : Ctx} (base : Nat) (e : E) (s : St) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hh : ¬ Hit s.m e) :
+theorem rootP_reaches {Γ : Ctx} (base : Nat) (e : E) (s : St) (hΓ : GSP base s.m Γ) (hw : wfA base s.m e) (hh : ¬ Hit s.m e)
+    (hcb : base ≤ CB) (hK : ∀ f s t, Env.K f s = some t → t.m = s.m) (hc : chkD base (rootP Γ base e) [some []] = true) :
     ∃ t, ex (rootP Γ base e) 0 s = some (0, t) ∧ (∀ i, i < base → t.m i = s.m i) ∧
       RootE Γ e (semE s.m e) (t.r 0) (t.r 17) := by
-  have h := (rootP_ok base e s hΓ hw).sound
+  have h := ((rootP_ok base e s hΓ hw).lift hcb hK hc ⟨[], rfl, fun x hx => by cases hx⟩).sound
   cases he : ex (rootP Γ base e) 0 s with
   | none => rw [he] at h; exact absurd h hh
   | some p => obtain ⟨k, t⟩ := p; rw [he] at h; obtain ⟨rfl, h1, h2⟩ := h; exact ⟨t, rfl, h1, h2⟩

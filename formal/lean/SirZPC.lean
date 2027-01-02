@@ -77,10 +77,15 @@ def affP (Γ : Ctx) (x y : E) (o : CmpOp) (truth : Bool) : Option (Nat × (Int �
       else none
   | _ => none
 
-def sideOf (Γ : Ctx) (x y : E) (o : CmpOp) (truth : Bool) : Option (Nat × (Int × Int)) :=
+def sideOf0 (Γ : Ctx) (x y : E) (o : CmpOp) (truth : Bool) : Option (Nat × (Int × Int)) :=
   match x with
   | .var k => sideP Γ k (rbP Γ y o truth) o
   | _ => affP Γ x y o truth
+/-- 共通部分式の印を外した形(処理系の `strip`) -/
+def unS : E → E
+  | .sh _ _ e | .rf _ _ e => unS e
+  | e => e
+def sideOf (Γ : Ctx) (x y : E) (o : CmpOp) (truth : Bool) : Option (Nat × (Int × Int)) := sideOf0 Γ (unS x) y o truth
 
 def neR (p : Int × Int) (c : Int) : Int × Int := (if p.1 = c then p.1 + 1 else p.1, if p.2 = c then p.2 - 1 else p.2)
 /-- `x = c` が外れた: x の範囲の端が c なら、端を 1 つ内へ -/
@@ -456,15 +461,15 @@ theorem affP_ok {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y
   | _ => exact hn
 
 omit [Env] [EnvOk] in
-theorem sideOf_bd {base : Nat} {Γ : Ctx} (h : BdC base Γ) (x y : E) (o : CmpOp) (t : Bool) : UBd base (sideOf Γ x y o t) := by
-  unfold sideOf; split
+theorem sideOf0_bd {base : Nat} {Γ : Ctx} (h : BdC base Γ) (x y : E) (o : CmpOp) (t : Bool) : UBd base (sideOf0 Γ x y o t) := by
+  unfold sideOf0; split
   · exact sideP_bd h _ _ _
   · exact affP_bd h _ _ _ _
 
-/-- 両方が値で比べが成り立つなら、`sideOf` が付ける範囲は正しい -/
-theorem sideOf_ok {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp} {t : Bool} {zx zy : Int}
-    (hx : semE m x = some zx) (hy : semE m y = some zy) (ho : o.holds zx zy = true) : UOk base m (sideOf Γ x y o t) := by
-  unfold sideOf; split
+/-- 両方が値で比べが成り立つなら、`sideOf0` が付ける範囲は正しい -/
+theorem sideOf0_ok {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp} {t : Bool} {zx zy : Int}
+    (hx : semE m x = some zx) (hy : semE m y = some zy) (ho : o.holds zx zy = true) : UOk base m (sideOf0 Γ x y o t) := by
+  unfold sideOf0; split
   · simp only [semE] at hx; cases hx
     refine sideP_ok h _ (zb := zy) ?_ ho
     intro r hr; unfold rbP at hr
@@ -476,10 +481,10 @@ theorem sideOf_ok {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x
   · exact affP_ok h hwx hwy hx hy ho
 
 /-- 外れた側で範囲が付くのは、両辺が必ず値の時だけ -/
-theorem sideOf_vals {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp}
-    {u : Nat × (Int × Int)} (hu : sideOf Γ x y o false = some u) : ∃ zx zy, semE m x = some zx ∧ semE m y = some zy := by
+theorem sideOf0_vals {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp}
+    {u : Nat × (Int × Int)} (hu : sideOf0 Γ x y o false = some u) : ∃ zx zy, semE m x = some zx ∧ semE m y = some zy := by
   have hyv : ∀ r, rng Γ y = some r → ∃ zy, semE m y = some zy := fun r hr => by obtain ⟨z, hz, _⟩ := rng_ok (m := m) h hwy hr; exact ⟨z, hz⟩
-  unfold sideOf at hu; split at hu
+  unfold sideOf0 at hu; split at hu
   · rename_i k
     refine ⟨(m k).toInt, ?_⟩
     have : ∃ zy, semE m y = some zy := by
@@ -506,6 +511,21 @@ theorem sideOf_vals {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) 
           · cases hu
       · cases hu
     · cases hu
+
+theorem unS_sem (m : Nat → W) (base : Nat) (e : E) : semE m (unS e) = semE m e ∧ (wfA base m e → wfA base m (unS e)) := by
+  induction e with
+  | sh k q e ih => exact ⟨ih.1, fun h => ih.2 h.2⟩
+  | rf k q e ih => exact ⟨ih.1, fun h => ih.2 h.2⟩
+  | _ => exact ⟨rfl, id⟩
+omit [Env] [EnvOk] in
+theorem sideOf_bd {base : Nat} {Γ : Ctx} (h : BdC base Γ) (x y : E) (o : CmpOp) (t : Bool) : UBd base (sideOf Γ x y o t) := sideOf0_bd h _ _ _ _
+theorem sideOf_ok {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp} {t : Bool} {zx zy : Int}
+    (hx : semE m x = some zx) (hy : semE m y = some zy) (ho : o.holds zx zy = true) : UOk base m (sideOf Γ x y o t) :=
+  sideOf0_ok h ((unS_sem m base x).2 hwx) hwy (by rw [(unS_sem m base x).1]; exact hx) hy ho
+theorem sideOf_vals {base : Nat} {m : Nat → W} {Γ : Ctx} (h : GSP base m Γ) {x y : E} (hwx : wfA base m x) (hwy : wfA base m y) {o : CmpOp}
+    {u : Nat × (Int × Int)} (hu : sideOf Γ x y o false = some u) : ∃ zx zy, semE m x = some zx ∧ semE m y = some zy := by
+  have := sideOf0_vals h ((unS_sem m base x).2 hwx) hwy hu
+  rwa [(unS_sem m base x).1] at this
 
 omit [Env] [EnvOk] in
 theorem neP_bd {base : Nat} {Γ : Ctx} (h : BdC base Γ) (x y : E) : UBd base (neP Γ x y) := by
@@ -882,10 +902,11 @@ theorem compQ_ok {Γ : Ctx} {base : Nat} (c : Cn) (d n : Nat) (s : St) (hΓ : GS
 /-! ### 答えに直に置いた選ぶ演算 -/
 
 omit [Env] [EnvOk] in
-theorem imay_nomin {Γ : Ctx} {e : E} (h : nomin Γ e = true) : imay Γ e = false := by
+theorem imay_nomin {Γ : Ctx} {e : E} (hs : isS e = true) (h : nomin Γ e = true) : imay Γ e = false := by
   cases e with
   | sel c v => have h2 : nomin Γ v = true := h; simp [imay, h2]
-  | _ => simp [imay, h]
+  | alt a b => simp [imay, h]
+  | _ => cases hs
 
 omit [Env] [EnvOk] in
 theorem mkV_tail (Γ : Ctx) (aw : Bool) (e : E) : mkV Γ aw e = tailV Γ aw false e := by
@@ -985,18 +1006,18 @@ theorem post_sel {c v : E} {a : Bool} {m : Nat → W} {x f : W} (hΓ : GSP base 
       rw [hmm]; exact hp.1 hmv
   · exact hp
 
-theorem imay_selv {c v : E} (h : imay Γ (.sel c v) = false) : imay Γ v = false := by
+theorem imay_selv {c v : E} (hs : isS v = true) (h : imay Γ (.sel c v) = false) : imay Γ v = false := by
   cases hn : nomin Γ v
   · simp only [imay, hn, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff] at h; exact h.1
-  · exact imay_nomin hn
-theorem imay_altb {x b : E} (h : imay Γ (.alt x b) = false) : imay Γ x = false ∧ (mu Γ x = true → imay Γ b = false) := by
+  · exact imay_nomin hs hn
+theorem imay_altb {x b : E} (h : imay Γ (.alt x b) = false) : (isS x = true → imay Γ x = false) ∧ (mu Γ x = true → isS b = true → imay Γ b = false) := by
   cases hn : nomin Γ (.alt x b)
   · simp only [imay, hn, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff] at h
-    exact ⟨h.1, fun hm => by have := h.2; rw [hm] at this; simpa using this⟩
+    exact ⟨fun _ => h.1, fun hm _ => by have := h.2; rw [hm] at this; simpa using this⟩
   · have hn : nominR (altR (mu Γ x) (an Γ x).1 (an Γ b).1) = true := hn
     cases hm : mu Γ x
-    · rw [hm] at hn; exact ⟨imay_nomin hn, fun h => by cases h⟩
-    · rw [hm] at hn; obtain ⟨h1, h2⟩ := un_nomin hn; exact ⟨imay_nomin h1, fun _ => imay_nomin h2⟩
+    · rw [hm] at hn; exact ⟨fun hs => imay_nomin hs hn, fun h => by cases h⟩
+    · rw [hm] at hn; obtain ⟨h1, h2⟩ := un_nomin hn; exact ⟨fun hs => imay_nomin hs h1, fun _ hs => imay_nomin hs h2⟩
 
 /-- `a | b` の b を読んだ時 -/
 theorem post_altb {x b : E} {a : Bool} {z : Option Int} {y f : W} (hm : mu Γ x = true) (hp : PostV Γ a false b z y f) : PostE Γ a (.alt x b) z y f := by
@@ -1100,7 +1121,7 @@ theorem tB_ok (hCv : ∀ (a : Bool) (c v : E), C a (.sel c v) → C (a && imay �
     obtain ⟨hwc, -, hwv⟩ := hw
     have hi' : a = false → imay Γ (.sel c v) = false := fun h => hi h rfl
     have ihv := fun (u : St) (h1 : GSP base u.m Γ) (h2 : wfA base u.m v) => tB_ok hCv hCb hCw v ((mkV Γ a v).length + n) (a && imay Γ v) u h1 h2 (hCv _ _ _ hC)
-      (fun h _ => by cases a with | false => exact imay_selv (hi' rfl) | true => simpa using h)
+      (fun h hs => by cases a with | false => exact imay_selv hs (hi' rfl) | true => simpa using h)
     simp only [tB]
     generalize hV : tB lf Γ base d ((mkV Γ a v).length + n) (a && imay Γ v) v ++ mkV Γ a v = V
     apply WP.append
@@ -1135,7 +1156,7 @@ theorem tB_ok (hCv : ∀ (a : Bool) (c v : E), C a (.sel c v) → C (a && imay �
   | .alt x b, n, a, s, hΓ, hw, hC, hi => by
     have hi' : a = false → imay Γ (.alt x b) = false := fun h => hi h rfl
     have ihb := fun (u : St) (h1 : GSP base u.m Γ) (h2 : wfA base u.m b) (hm : mu Γ x = true) => tB_ok hCv hCb hCw b ((mkV Γ a b).length + n) (a && imay Γ b) u h1 h2 (hCb _ _ _ hC)
-      (fun h _ => by cases a with | false => exact (imay_altb (hi' rfl)).2 hm | true => simpa using h)
+      (fun h hs => by cases a with | false => exact (imay_altb (hi' rfl)).2 hm hs | true => simpa using h)
     have gen := altG_ok hlf (n := n) (a := a) hΓ hw ihb
     cases x with
     | sel c v =>
@@ -1145,7 +1166,7 @@ theorem tB_ok (hCv : ∀ (a : Bool) (c v : E), C a (.sel c v) → C (a && imay �
         obtain ⟨⟨hwc, -, hwv⟩, -, hwb⟩ := hw
         generalize hB : tB lf Γ base d ((mkV Γ a b).length + n) (a && imay Γ b) b ++ mkV Γ a b = B
         have ihv := fun (u : St) (h1 : GSP base u.m Γ) (h2 : wfA base u.m v) => tB_ok hCv hCb hCw v ((mkV Γ a v).length + (B.length + 1 + n)) (a && imay Γ v) u h1 h2 (hCw _ _ _ _ hmv hC)
-          (fun h _ => by cases a with | false => exact imay_selv (imay_altb (hi' rfl)).1 | true => simpa using h)
+          (fun h hs => by cases a with | false => exact imay_selv hs ((imay_altb (hi' rfl)).1 rfl) | true => simpa using h)
         generalize hV : tB lf Γ base d ((mkV Γ a v).length + (B.length + 1 + n)) (a && imay Γ v) v ++ mkV Γ a v = V
         apply WP.append
         refine WP.mono (compP_ok base c (imay Γ c) d s hΓ hwc) (fun h => Or.inl (Or.inl h)) ?_
@@ -1171,7 +1192,7 @@ theorem tB_ok (hCv : ∀ (a : Bool) (c v : E), C a (.sel c v) → C (a && imay �
             refine WP.skip (k := 0) (by omega) (Or.inr ⟨rfl, wm, ?_⟩)
             -- v は必ず値なので、全体の読みでも同じ
             have hpv : PostV Γ a false (.sel c v) (semE s.m v) (w.r 0) (w.r 17) := by
-              have h1 := post_sel (c := c) hΓ hv (fun h => (imay_altb (hi' h)).1) wp
+              have h1 := post_sel (c := c) hΓ hv (fun h => (imay_altb (hi' h)).1 rfl) wp
               unfold PostV; simp only [PostE] at h1
               cases a
               · simp only [Bool.false_eq_true, ite_false] at h1 ⊢
@@ -1211,6 +1232,8 @@ theorem tB_ok (hCv : ∀ (a : Bool) (c v : E), C a (.sel c v) → C (a && imay �
   | .cmp c l r, n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
   | .neV l r, n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
   | .ch3 c1 c2 a' b' e', n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
+  | .sh k q e', n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
+  | .rf k q e', n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
   | .callN f as, n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
   | .anil, n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
   | .acons e r, n, a, s, hΓ, hw, hC, _ => hlf n a _ s rfl hΓ hw hC
@@ -1371,9 +1394,10 @@ theorem rootW_ok (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hk : ck
   compW_ok R 0 _ true _ s (GSP.empty base s.m) hw hk
 
 /-- 読む所の、どの演算の値も最小値にならなければ、必ず終わりに着いて、答えは枝の値 -/
-theorem rootW_reaches (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hk : ckW (rootAwR (fun _ => none) R) true (fun _ => none) R = true) (hh : ¬ HitR s.m R) :
+theorem rootW_reaches (base : Nat) (R : Rows) (s : St) (hw : wfR base s.m R) (hk : ckW (rootAwR (fun _ => none) R) true (fun _ => none) R = true) (hh : ¬ HitR s.m R)
+    (hcb : base ≤ CB) (hK : ∀ f s t, Env.K f s = some t → t.m = s.m) (hc : chkD base (rootW base R) [some []] = true) :
     ∃ t, ex (rootW base R) 0 s = some (0, t) ∧ (∀ i, i < base → t.m i = s.m i) ∧ RP (rootAwR (fun _ => none) R) (semR s.m R) (t.r 0) (t.r 17) := by
-  have h := (rootW_ok base R s hw hk).sound
+  have h := ((rootW_ok base R s hw hk).lift hcb hK hc ⟨[], rfl, fun x hx => by cases hx⟩).sound
   cases he : ex (rootW base R) 0 s with
   | none => rw [he] at h; exact absurd h hh
   | some p => obtain ⟨k, t⟩ := p; rw [he] at h; obtain ⟨rfl, h1, h2⟩ := h; exact ⟨t, rfl, h1, h2⟩
