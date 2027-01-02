@@ -5781,8 +5781,8 @@ class FnGen:
             return
         hoisted = self.build_hoist(infos)            # --par: 要素の中の独立な純粋な呼び出しは、先に並列で評価して名前に置く
         rspr = {i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.prog.kind(x, self.kinds) == "R"}      # 規則の展開: 3 つ組を 1 度だけ求めて預ける
-        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x) and i not in rspr]
-        bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == ("G" if tgtG else "L")]      # Float のリストを組む所へは Float のリストを返す関数だけ(Int の語をそのまま書かせない)
+        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and (self.is_call(x) or not self.prog.effect_free(x)) and i not in rspr]      # 1 度だけ計算して預ける。呼びでなくても、外に何かを起こす物(`id (ct x)`)は、数える時と写す時の 2 度走らせない
+        bcalls = [i for i in calls if self.is_call(infos[i][1]) and self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == ("G" if tgtG else "L")]      # Float のリストを組む所へは Float のリストを返す関数だけ(Int の語をそのまま書かせない)
         cons = tail and len(infos) > 1 and infos[-1][0] == "spread" and self.cons_ok(infos[-1][1])      # 最後に自分を呼んで撒く: 前の要素を書いてから、呼ばずに、続きを書く所から先頭へ戻る
         if cons: last_ = infos[-1][1]; infos = infos[:-1]; calls = [i for i in calls if i < len(infos)]; bcalls = [i for i in bcalls if i < len(infos)]
         inpl = bcalls[0] if len(bcalls) == 1 else None
@@ -26704,7 +26704,8 @@ def main_(argv):
         import sign_fnret
         try: raw_ = sign_fnret.lower(raw_)                       # 本体の返す所に残った関数は、関数のまま返る(#313 の問3 ウ)
         except sign_fnret.Refuse as e: raise AsmError(str(e)) from e
-        try: raw_ = sign_rows.ahead(raw_)                       # 並びの項は、全部計算してから関数を当てる(書き込みとメモリの読みの順)
+        import sign_order
+        try: raw_ = sign_order.ahead(raw_)                      # 並びの項は、全部計算してから関数を当てる(書き込みとメモリの読みの順)
         except sign_rows.Refuse as e: raise AsmError(str(e)) from e
         raw_ = chain_fields(rest_args(close_flows(shut_values(fn_addr_values(raw_))), undef_))
         raw_ = vec_reads(raw_); nodes_ = fn_arg_compose_(id_hole_(sign_rows.keep_seen(raw_, post_scalar_(raw_))))      # 取り込みと同じ名前の自分の定義は、どの段も使わないうちに `!_` にする
@@ -26800,7 +26801,7 @@ def main_(argv):
                 import sign_rows
                 sign_rows.NOTE[0] = say_note
                 try:
-                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_rows.drowned(sign_rows.keyless(ns_))))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
+                    ns_ = sign_rows.unlift(sign_rows.last_call(sign_rows.slips(sign_order.drowned(sign_rows.keyless(ns_))))); nx_ = sign_rows.streams(ns_)      # 器を撒いた呼びを、流れの無い呼びへ(出し直しの時だけ)
                     if sign_rows.FLOWN[0] and nx_ is ns_ and not FOLD_ALL[0]: raise sign_rows.Refuse(sign_rows.NO_FLOW)
                     ns_ = sign_rows.lone(sign_rows.smooth(nx_)); ns_ = sign_rows.surplus(sign_rows.lower(sign_rows.sections(ns_)), ns_)      # 並びの中の呼びを、口に 1 つずつ合った呼びへ(値で変わる当て方は枝に分ける)
                 except sign_rows.Refuse as e: raise AsmError(str(e)) from e
