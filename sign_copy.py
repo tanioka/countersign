@@ -8,6 +8,7 @@
 """
 import re
 from sign_early import _code, _split
+from sign_thread import entries
 _LAB = re.compile(r"(\.?[\w$.]+):$")
 _TOK = re.compile(r"(?<![\w.:#])([xw])(\d+)\b")
 ALL = (1 << 31) - 1; TMP = 0x1fe00; CALLW = 0x7ffff | 1 << 30        # x0〜x30・x9〜x16・呼びで変わる x0〜x18 と x30
@@ -86,7 +87,8 @@ def _root(cp, r): return cp.get(r, r)
 
 def _forward(lines, ins, nx, pv):
     """使う所を前へ。変えた数"""
-    n = len(ins); at = [None] * n; at[0] = {}; work = [0]
+    n = len(ins); at = [None] * n; work = entries(lines)
+    for k in work: at[k] = {}                                          # 入口では、何も写っていない
     def step(k, f):
         i = ins[k]
         if i.kind == "-": return f
@@ -123,7 +125,7 @@ def _rename(l, a, b, dest, uses):
 
 def _back(lines, ins, nx, pv, live, out):
     """置く所を後へ。変えた数。live は、変えた所を直しながら使う"""
-    c = 0
+    c = 0; ent = set(entries(lines))
     for k in range(len(ins)):
         i = ins[k]
         if i.mn != "mov" or i.kind != "d" or not re.fullmatch(r"x\d+", i.p[0]) or not re.fullmatch(r"x\d+", i.p[1]): continue
@@ -140,7 +142,7 @@ def _back(lines, ins, nx, pv, live, out):
             if j.df & A:
                 if j.kind != "d" or len(defs) > 8: ok = False
                 defs.add(q); continue
-            if q == 0 or j.df & B or j.use & B or j.kind == "x" or len(region) > 200: ok = False; break
+            if q in ent or j.df & B or j.use & B or j.kind == "x" or len(region) > 200: ok = False; break
             region.add(q); todo += pv[q]
         # region の各行の前で xb は要らず、region の外へ抜ける道では xa も xb も要らない。計算した所からは、region へだけ続く
         if not ok or not defs or k in defs: continue

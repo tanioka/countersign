@@ -12,15 +12,18 @@ def ex(d):
     return "(%s %s %s)" % (ex(d - 1), r.choice("**+-+"), ex(r.randrange(d)))
 
 got = []                                              # (名前, 札, 前, 後)
-for p in sorted(glob.glob(os.path.join(HERE, "tools", "pi-kit", "src", "speed_*.sn")) + glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "examples", "*.sn"))):
+for p in sorted(glob.glob(os.path.join(HERE, "tools", "pi-kit", "src", "*.sn")) + glob.glob(os.path.join(HERE, "samples", "*.sn")) + glob.glob(os.path.join(HERE, "examples", "*.sn"))):
     got += [(os.path.basename(p) + " の " + l, l, a, b) for l, a, b in V.capture(p, "--target=linux")]
 n0 = len(got)
 with tempfile.TemporaryDirectory() as d:
     q = os.path.join(d, "t.sn")
     for k in range(N):
         src = "g : a b ?\n\t%s < %s : %s\n\t%s\n\nh : i a b ?\n\ti < 1 : a + b\n\th (i - 1) (%s) (%s)\n\n" % (ex(1), ex(1), ex(2), ex(3), ex(2), ex(1))
-        open(q, "w", encoding="utf-8").write(src + "g (@0x20000) (@0x20008)\nh 3 (@0x20000) (@0x20008)\n")
+        open(os.path.join(d, "option.ms"), "w").write("layer : 1\n"); open(q, "w", encoding="utf-8").write(src + "g (@0x20000) (@0x20008)\nh 3 (@0x20000) (@0x20008)\n")
         got += [("乱数 %d の %s" % (k, l), l, a, b) for l, a, b in V.capture(q, "--target=linux")]
+        src = "ac : n [~s] ? n > 0 & (ac (n - 1) (%s)) | s\nac (@0x10000) 9\n" % r.choice(["s~ n", "n s~", "s~ (n * n) 3", "s~ (n * 3)"])      # 再帰の時だけ使う入口(ac.rec)を持つ関数
+        open(q, "w", encoding="utf-8").write(src); got += [("再帰の入口 %d の %s" % (k, l), l, a, b) for l, a, b in V.capture(q, "--target=linux")]
+check("2 つ目の入口から始めた形: %d" % sum("@" in x[1] for x in got), sum("@" in x[1] for x in got) >= 1)
 check("段が変えた関数: 手元の例 %d、乱数 %d" % (n0, len(got) - n0), n0 >= 40 and len(got) - n0 >= N // 2)
 
 certs, ng, seen = [], [], set()
@@ -37,7 +40,7 @@ print("    大きいので Lean に渡さない(並べられることだけを�
 # わざと壊す 1: 後の列の、枝を 1 つ反す・命令を 1 つ抜く・字面を 1 つ変える → 並べられないか、並べても Lean に渡す前に断る
 NEG = {"eq": "ne", "ne": "eq", "lt": "ge", "ge": "lt", "gt": "le", "le": "gt", "vs": "vc", "vc": "vs"}; passed = []; nb = 0
 for nm, l, a, b in got:
-    h = next(i for i, x in enumerate(b) if x == l + ":"); ins = [i for i in range(h + 1, len(b)) if b[i].startswith("\t") and V.code(b[i])]
+    h = next(i for i, x in enumerate(b) if x == l.split("@")[0] + ":"); ins = [i for i in range(h + 1, len(b)) if b[i].startswith("\t") and V.code(b[i])]
     for kind in ("枝", "抜く", "字面"):
         if kind == "枝": ks = [i for i in ins if re.match(r"\tb\.(%s) " % "|".join(NEG), b[i])]; f = lambda x: [re.sub(r"\tb\.(\w+)", lambda m: "\tb." + NEG[m.group(1)], x)]
         elif kind == "抜く": ks = [i for i in ins if re.match(r"\t(str|add|adds|mul|ldr|bl|ccmp) (?!x(9|1[0-6])\b)", b[i])]; f = lambda x: []

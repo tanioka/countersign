@@ -4,7 +4,7 @@
 import contextlib, io, os, random, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import a64emu, sign_asm, sign_thread
-r = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1); NP = int(sys.argv[2]) if len(sys.argv) > 2 else 50; NL = int(sys.argv[3]) if len(sys.argv) > 3 else 600; bad = 0
+r = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1); NP = int(sys.argv[2]) if len(sys.argv) > 2 else 50; NL = int(sys.argv[3]) if len(sys.argv) > 3 else 600; NR = 120; bad = 0
 D = tempfile.mkdtemp(); P = os.path.join(D, "t.sn")
 def check(nm, c, why=""):
     global bad
@@ -78,4 +78,26 @@ for k in range(NL):
         if w0 != w1: ng.append((g, w0, w1, "\n".join(ls), "\n".join(new))); break
 for b in ng[:1]: print(*b, sep="\n---\n")
 check("命令の列: %d 本(変わった物 %d 本、終わった実行 %d 回)で、終わりのレジスタが同じ" % (NL, ch, ran), not ng and ch >= NL // 10 and ran >= NL, "違い %d 本" % len(ng))
+# 4. 再帰の時だけ使う入口(`<名前>.rec`)を持つ関数: 伸びる器を渡して自分を呼ぶ形を乱数で作り、段を全部切った物と比べる(2027-01-02。入口を 1 つと見ていて、誤った答えが出た)
+open(os.path.join(D, "option.ms"), "w").write("layer : 1\n")
+def rec(src, *a):
+    open(P, "w", encoding="utf-8").write(src); o = io.StringIO(); F = [sign_asm.THREAD, sign_asm.COPIES, sign_asm.TRACE]; k0 = [f[0] for f in F]
+    try:
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): rc = sign_asm.main([P, "--no-lint", *a])
+    finally:
+        for f, v in zip(F, k0): f[0] = v
+    if rc: return None, False
+    t = o.getvalue(); m = a64emu.Emu(t, b"", 300_000); why = m.run(); n = m.r[1]
+    return (why, [m.rmem(m.r[0] + 8 * i, 8) for i in range(n)] if why == "ret" and 0 < n < 100 else n if why == "ret" else None), "bl ac.rec" in t
+ng = []; cn = cr = 0
+for k in range(NR):
+    e = r.choice(["s~ n", "s~ (n * n)", "s~ (n * 3)", "s~ n n", "n s~", "s~ (n + b)", "s~ b"]); c = r.choice(["n > 0", "n > b", "n != 0", "n > 0 & n < 50"]); nx = r.choice(["n - 1", "n - 2", "n - b"])
+    two = "b" in e + c + nx or r.random() < 0.3; ps, ar = ("n b [~s]", "(%s) b (%s)" % (nx, e)) if two else ("n [~s]", "(%s) (%s)" % (nx, e))
+    body = r.choice(["%s & (ac %s) | s" % (c, ar), "\n\t%s : ac %s\n\ts" % (c, ar), "%s & (ac %s) | (s~ 7)" % (c, ar)])
+    src = "0x10000 # %d\n0x10008 # 1\nac : %s ? %s\nac (@0x10000) %s9\n" % (r.choice([0, 1, 3, 6]), ps, body, "(@0x10008) " if two else "")
+    (x, h), (y, _) = rec(src), rec(src, "--no-thread", "--no-copies", "--no-trace")
+    cn += x is not None; cr += h
+    if x != y: ng.append((src, x, y))
+for b in ng[:2]: print(*b, sep="\n---\n")
+check("再帰の入口を持つ関数: %d 本(その入口を呼ぶ物 %d 本)で、段を切った物と同じ" % (cn, cr), not ng and cr >= NR // 4, "違い %d 本" % len(ng))
 print("全部 ok" if not bad else "NG %d 件" % bad); sys.exit(1 if bad else 0)
